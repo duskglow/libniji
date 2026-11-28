@@ -37,8 +37,25 @@ struct r_debug {
   int r_version;
   struct link_map * r_map;
   unsigned long r_brk;
-  unsigned int r_state;
+  enum { RT_CONSISTENT = 0, RT_ADD = 1, RT_DELETE = 2 } r_state;
   unsigned long r_ldbase;
+};
+# endif
+# ifndef __NIJI_D_struct_r_debug
+#  define __NIJI_D_struct_r_debug 1
+struct r_debug {
+  int r_version;
+  struct link_map * r_map;
+  unsigned long r_brk;
+  enum { RT_CONSISTENT = 0, RT_ADD = 1, RT_DELETE = 2 } r_state;
+  unsigned long r_ldbase;
+};
+# endif
+# ifndef __NIJI_D_struct_r_debug_extended
+#  define __NIJI_D_struct_r_debug_extended 1
+struct r_debug_extended {
+  struct r_debug base;
+  struct r_debug_extended * r_next;
 };
 # endif
 #endif

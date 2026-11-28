@@ -130,6 +130,14 @@ typedef struct {
   unsigned int p_align;
 } Elf32_Phdr;
 # endif
+# ifndef __NIJI_D_Elf32_RegInfo
+#  define __NIJI_D_Elf32_RegInfo 1
+typedef struct {
+  unsigned int ri_gprmask;
+  unsigned int ri_cprmask[4];
+  int ri_gp_value;
+} Elf32_RegInfo;
+# endif
 # ifndef __NIJI_D_Elf32_Rel
 #  define __NIJI_D_Elf32_Rel 1
 typedef struct {
@@ -251,6 +259,13 @@ typedef struct {
   unsigned int a_type;
   union { unsigned int a_val; } a_un;
 } Elf32_auxv_t;
+# endif
+# ifndef __NIJI_D_Elf32_gptab
+#  define __NIJI_D_Elf32_gptab 1
+typedef union {
+  struct { unsigned int gt_current_g_value; unsigned int gt_unused; } gt_header;
+  struct { unsigned int gt_g_value; unsigned int gt_bytes; } gt_entry;
+} Elf32_gptab;
 # endif
 # ifndef __NIJI_D_Elf64_Addr
 #  define __NIJI_D_Elf64_Addr 1
@@ -462,6 +477,38 @@ typedef struct {
   unsigned long a_type;
   union { unsigned long a_val; } a_un;
 } Elf64_auxv_t;
+# endif
+# ifndef __NIJI_D_Elf_MIPS_ABIFlags_v0
+#  define __NIJI_D_Elf_MIPS_ABIFlags_v0 1
+typedef struct {
+  unsigned short version;
+  unsigned char isa_level;
+  unsigned char isa_rev;
+  unsigned char gpr_size;
+  unsigned char cpr1_size;
+  unsigned char cpr2_size;
+  unsigned char fp_abi;
+  unsigned int isa_ext;
+  unsigned int ases;
+  unsigned int flags1;
+  unsigned int flags2;
+} Elf_MIPS_ABIFlags_v0;
+# endif
+# ifndef __NIJI_D_Elf_Options
+#  define __NIJI_D_Elf_Options 1
+typedef struct {
+  unsigned char kind;
+  unsigned char size;
+  unsigned short section;
+  unsigned int info;
+} Elf_Options;
+# endif
+# ifndef __NIJI_D_Elf_Options_Hw
+#  define __NIJI_D_Elf_Options_Hw 1
+typedef struct {
+  unsigned int hwp_flags1;
+  unsigned int hwp_flags2;
+} Elf_Options_Hw;
 # endif
 # ifndef __NIJI_D_anon_Val_GNU_MIPS_ABI_FP_64
 #  define __NIJI_D_anon_Val_GNU_MIPS_ABI_FP_64 1

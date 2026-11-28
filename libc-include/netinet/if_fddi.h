@@ -12,6 +12,16 @@
 
 __NIJI_BEGIN_C
 
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_fddi_header
+#  define __NIJI_D_struct_fddi_header 1
+struct fddi_header {
+  unsigned char fddi_fc;
+  unsigned char fddi_dhost[6];
+  unsigned char fddi_shost[6];
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1

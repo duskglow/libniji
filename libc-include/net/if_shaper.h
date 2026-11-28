@@ -16,6 +16,15 @@
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_shaperconf
+#  define __NIJI_D_struct_shaperconf 1
+struct shaperconf {
+  unsigned short ss_cmd;
+  union { char ssu_name[14]; unsigned int ssu_speed; } ss_u;
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
