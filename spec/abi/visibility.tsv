@@ -27916,6 +27916,7 @@ netatalk/at.h	__SOCKADDR_ARG	macro	!gnu,time64only
 netatalk/at.h	__SOCKADDR_ARG	typedef	gnu
 netatalk/at.h	__WORDSIZE_TIME64_COMPAT32	macro	!time64only
 netatalk/at.h	__atomic_wide_counter	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
+netatalk/at.h	__be16	typedef	!time64only
 netatalk/at.h	__blkcnt64_t	typedef	!time64only
 netatalk/at.h	__blkcnt_t	typedef	!time64only
 netatalk/at.h	__blksize_t	typedef	!time64only
@@ -27952,6 +27953,7 @@ netatalk/at.h	__int_least8_t	typedef	!time64only
 netatalk/at.h	__intmax_t	typedef	!time64only
 netatalk/at.h	__intptr_t	typedef	!time64only
 netatalk/at.h	__kernel_long_t	typedef	!time64only
+netatalk/at.h	__kernel_sa_family_t	typedef	!time64only
 netatalk/at.h	__kernel_ulong_t	typedef	!time64only
 netatalk/at.h	__key_t	typedef	!time64only
 netatalk/at.h	__loff_t	typedef	!time64only
@@ -27985,6 +27987,7 @@ netatalk/at.h	__timer_t	typedef	!time64only
 netatalk/at.h	__u16	typedef	!time64only
 netatalk/at.h	__u32	typedef	!time64only
 netatalk/at.h	__u64	typedef	!time64only
+netatalk/at.h	__u8	typedef	!time64only
 netatalk/at.h	__u_char	typedef	!time64only
 netatalk/at.h	__u_int	typedef	!time64only
 netatalk/at.h	__u_long	typedef	!time64only
