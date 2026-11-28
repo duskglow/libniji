@@ -157,10 +157,6 @@ def problems(ctx):
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, os.cpu_count() or 2)) as ex:
             for bad in ex.map(run, sorted(want.items())):
                 out += bad
-    seen = {k for ks in want.values() for k in ks}
-    for n in [x for x in names if x not in NOT_YET] + [f"sizeof_{t}" for t in TYPES_SHIPPED]:
-        if n not in seen:
-            out.append(f"GAPS-O go dump: {n} has no visibility row in a sweep configuration")
         # <sys/mount.h> alone (a multiarch header of the reference's tree): OPEN_TREE_CLOEXEC, which the kernel's
         # <linux/mount.h> defines as O_CLOEXEC, is dumped only when O_CLOEXEC is defined before it.
         src, go = os.path.join(work, "mount.c"), os.path.join(work, "mount.go")
@@ -170,6 +166,10 @@ def problems(ctx):
                            capture_output=True, text=True, timeout=300)
         if r.returncode != 0 or not os.path.exists(go) or "OPEN_TREE_CLOEXEC" not in set(CONST.findall(open(go).read())):
             out.append(f"GAPS-O go dump [sys/mount.h gnu]: no `const _OPEN_TREE_CLOEXEC` (rc {r.returncode})")
+    seen = {k for ks in want.values() for k in ks}
+    for n in [x for x in names if x not in NOT_YET] + [f"sizeof_{t}" for t in TYPES_SHIPPED]:
+        if n not in seen:
+            out.append(f"GAPS-O go dump: {n} has no visibility row in a sweep configuration")
     if not want:
         out.append("GAPS-O go dump: no shipped name has a visibility row (table or list lost)")
     return out
