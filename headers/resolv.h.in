@@ -6,6 +6,12 @@
 #include <features.h>
 #include <sys/types.h>
 #include <netinet/in.h>
+/* When this header is the first to include stdio.h, stdio.h's __OPTIMIZE__ macros (fread_unlocked, fwrite_unlocked)
+   are not defined, also when stdio.h is included again later; stdio.h included first keeps them (black-box probe of
+   the reference, both orders, HEADERS-STAGE2-GAPS-P). */
+#ifndef __NIJI_H_stdio_h
+# define __NIJI_STDIO_NO_OPT_MACROS 1
+#endif
 #include <stdio.h>
 #include <arpa/nameser.h>
 

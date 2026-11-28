@@ -998,11 +998,16 @@ __bswap_64 (unsigned long int __x)
 #endif
 # define IN6_ARE_ADDR_EQUAL(a, b) (((const uint32_t *) (a))[0] == ((const uint32_t *) (b))[0] && ((const uint32_t *) (a))[1] == ((const uint32_t *) (b))[1] && ((const uint32_t *) (a))[2] == ((const uint32_t *) (b))[2] && ((const uint32_t *) (a))[3] == ((const uint32_t *) (b))[3])
 
-#if __NIJI_FORTIFY >= 1
-# define ntohl(x) __builtin_bswap32 (x)
-# define ntohs(x) __builtin_bswap16 (x)
-# define htonl(x) __builtin_bswap32 (x)
-# define htons(x) __builtin_bswap16 (x)
+/* Macros when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE), in C and C++, as in the
+   reference (black-box probe: -O0 and -O2; an -O2 call references no library symbol; types unsigned int and
+   unsigned short). */
+#if 1
+# ifdef __OPTIMIZE__
+#  define ntohl(x) __builtin_bswap32 (x)
+#  define ntohs(x) __builtin_bswap16 (x)
+#  define htonl(x) __builtin_bswap32 (x)
+#  define htons(x) __builtin_bswap16 (x)
+# endif
 #endif
 
 /* The classes of an IPv4 address `a` in host byte order (RFC 791 section 3.2 classes A to C, RFC 1112 section 4
