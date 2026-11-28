@@ -51,17 +51,19 @@ pub(crate) fn c_string(addr: usize) -> &'static [u8] {
         // the NUL, so never past it.
         let b = unsafe { conv::bytes_at(addr.wrapping_add(len), 1) };
         if b.first().is_none_or(|&b| b == 0) {
-            break;
+            return measured(addr, len);
         }
         len = len.wrapping_add(1);
     }
-    if len >= SCAN_INLINE {
-        len = c_string_rest(addr, len);
-    }
-    // UNSAFE(slice): the string measured above.
+    measured(addr, c_string_rest(addr, len))
+}
+
+/// The `len` bytes at `addr` that [`c_string`] measured.
+fn measured(addr: usize, len: usize) -> &'static [u8] {
+    // UNSAFE(slice): the string measured by `c_string`.
     #[allow(unsafe_code)]
-    // SAFETY: the `len` bytes just read one by one are mapped; they stay unchanged while the
-    // caller uses them (the kernel's copies for the process, a `dl*` argument for the call).
+    // SAFETY: the `len` bytes `c_string` just read one by one are mapped; they stay unchanged while
+    // the caller uses them (the kernel's copies for the process, a `dl*` argument for the call).
     unsafe { conv::bytes_at(addr, len) }
 }
 

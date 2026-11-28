@@ -114,30 +114,33 @@ fn addr(w: u64) -> usize {
 }
 
 /// Set the calling thread's pending text to the concatenation of `parts`.
-/// The common path is the one a text that fits takes: compose into the first [`RECORD`] bytes of
-/// the record the thread has (every record has them). Only a text that fills that room (cut, or an
-/// exact fit) takes [`set_long`], so `set` stays small enough to inline where the library calls it
-/// on a start-up path (`locale::compat_ctype_objects`, in the layout gate's hot group).
+/// The common path is the one a text that fits [`RECORD`] takes: compose into the first `RECORD`
+/// bytes of the record the thread has (every record has them). A longer text takes [`set_long`]
+/// before anything is written (a text `dlerror` returned may still be in the record), so `set`
+/// stays small enough to inline where the library calls it on a start-up path
+/// (`locale::compat_ctype_objects`, in the layout gate's hot group; with constant parts the
+/// length folds away).
 pub fn set(parts: &[&[u8]]) {
     let r = record(true);
     if r == 0 {
         return;
     }
-    let (head, text) = first(r, RECORD).split_at_mut(TEXT);
-    if compose(text, parts) >= text.len().saturating_sub(1) {
-        set_long(r, parts);
+    let need = parts.iter().fold(TEXT.wrapping_add(1), |n, p| n.saturating_add(p.len()));
+    if need > RECORD {
+        set_long(r, parts, need);
         return;
     }
+    let (head, text) = first(r, RECORD).split_at_mut(TEXT);
+    compose(text, parts);
     put(head, PENDING, 1);
 }
 
-/// [`set`]'s rare half, for a text that filled the room of record `r`: when the whole text needs
-/// more, a record of its size replaces `r` ([`grow`]) and the text is composed again there; then
-/// the text is pending.
+/// [`set`]'s rare half, for a text of `need` bytes with its header and NUL, more than [`RECORD`]:
+/// when record `r` is smaller, a record of that size replaces it ([`grow`]); the text is composed
+/// there and is pending.
 #[cold]
 #[inline(never)]
-fn set_long(r: usize, parts: &[&[u8]]) {
-    let need = parts.iter().fold(TEXT.wrapping_add(1), |n, p| n.saturating_add(p.len()));
+fn set_long(r: usize, parts: &[&[u8]], need: usize) {
     let r = if need > size_of(r) { grow(r, need) } else { r };
     let (head, text) = bytes(r).split_at_mut(TEXT);
     compose(text, parts);
