@@ -42,5 +42,7 @@ layouts.tsv/visibility.tsv (header_check unit "GAPS-P gaih_addrtuple" checks it 
   C++ -O2, shows no fwrite_unlocked macro.
 
 ## Next step
-Land through the train if the jobs are green. Next story: item 3 + the gaih_addrtuple table rows + the two unit
+Land through the train if the jobs are green (final head 79df43626: gate3, plants3, proof4). Lesson: a macro argument
+parenthesized in the header moves a diagnostic location into the system header (gcc then suppresses
+-Wformat-security): s19 attr_probe caught it for the gettext family. Next story: item 3 + the gaih_addrtuple table rows + the two unit
 compiles as jobs (keke has an extracted systemd 257.13 tree from GAPS-L) + the uppercase class above.
