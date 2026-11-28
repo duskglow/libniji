@@ -6,9 +6,6 @@ use niji_ld::program;
 use crate::conv;
 use crate::ffi_sys::{niji_sys_exit_group, niji_sys_write};
 
-/// The longest argument read (an option is short; a longer argument is only echoed, cut here).
-const ARG_MAX_READ: usize = 4096;
-
 /// Write all of `bytes` to `fd` (short writes continued; errors give up: there is nowhere to report them).
 pub(crate) fn write_all(fd: i64, mut bytes: &[u8]) {
     while !bytes.is_empty() {
@@ -38,23 +35,29 @@ pub(crate) fn stack_word(addr: usize) -> u64 {
     w.first().copied().unwrap_or(0)
 }
 
-/// The NUL-terminated string at `addr` (an argv element), without its NUL, at most [`ARG_MAX_READ`] bytes.
+/// The NUL-terminated string at `addr`, without its NUL, whatever its length: an argv, envp or
+/// `AT_EXECFN` string, a `dlsym`/`dlvsym` name or version, a `dlopen` file name, an object's name.
+/// No length cap: a cut string would name another symbol or file (issue #29: a `dlsym` name
+/// longer than 4096 bytes was cut and so never found).
 pub(crate) fn c_string(addr: usize) -> &'static [u8] {
     let mut len = 0usize;
-    while len < ARG_MAX_READ {
-        // UNSAFE(slice): one byte of an argument string.
+    loop {
+        // UNSAFE(slice): one byte of a C string.
         #[allow(unsafe_code)]
-        // SAFETY: argv strings are NUL-terminated in the kernel's copy on the initial stack
-        // (⚑ KERN); bytes are read one at a time up to and excluding the NUL.
+        // SAFETY: every caller passes a NUL-terminated string: the kernel's copies on the initial
+        // stack (⚑ KERN) or a string the C contract of the calling `dl*` function makes readable
+        // through its NUL (dlsym(3), dlopen(3)); bytes are read one at a time up to and excluding
+        // the NUL, so never past it.
         let b = unsafe { conv::bytes_at(addr.wrapping_add(len), 1) };
         if b.first().is_none_or(|&b| b == 0) {
             break;
         }
         len = len.wrapping_add(1);
     }
-    // UNSAFE(slice): the argument string measured above.
+    // UNSAFE(slice): the string measured above.
     #[allow(unsafe_code)]
-    // SAFETY: the `len` bytes just read one by one are mapped and stay unchanged for the process.
+    // SAFETY: the `len` bytes just read one by one are mapped; they stay unchanged while the
+    // caller uses them (the kernel's copies for the process, a `dl*` argument for the call).
     unsafe { conv::bytes_at(addr, len) }
 }
 

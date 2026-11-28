@@ -128,7 +128,7 @@ fn clear_unsecure(envp: usize) -> usize {
     kept
 }
 
-/// The environment entries at `envp` (each without its NUL, at most [`ARG_MAX_READ`] bytes).
+/// The environment entries at `envp` (each without its NUL, whole: no length cap).
 pub(super) fn env_entries(envp: usize) -> impl Iterator<Item = &'static [u8]> {
     (0usize..).map(move |i| stack_word(envp.wrapping_add(i.wrapping_mul(8)))).take_while(|&p| p != 0).map(|p| c_string(usize::try_from(p).unwrap_or(0)))
 }
