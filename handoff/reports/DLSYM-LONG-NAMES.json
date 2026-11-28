@@ -1,0 +1,17 @@
+{"task": "DLSYM-LONG-NAMES",
+ "result": "dlsym/dlvsym find names of any length (issue #29): the loader's 4096-byte C-string cap is removed, the dlerror record grows to the text, and failure texts name argv[0] whole; libgccjit test-long-names, test-threads and test-combination pass under libniji",
+ "branch": "task/dlsym-long-names", "head": "76eea519a",
+ "jobs": [{"host": "mei", "label": "dlsym-long-names-gate"}, {"host": "mei", "label": "dlsym-long-names-plants"}, {"host": "mei", "label": "dlsym-long-names-jit5"}],
+ "rulings": [],
+ "informational": [
+  "dlopen of a name longer than PATH_MAX: stock's text ends 'File name too long', libniji's ends 'No such file or directory' (both refuse; libniji's search reports FILE_MISSING whatever the open errno). Not changed; a follow-up needs probes of stock's errno choice across candidates.",
+  "Plant record-not-grown was CAUGHT by check 10 (an earlier dlerror text overwritten in place), not the check 11 its msg names: WARN-NO-MSG, a real catch.",
+  "libgccjit was run in a trixie root from the local mirror under libniji's ld.so --library-path (a variant of pkgsrc_root.sh that copies the products in), not as an installed system flavour. test-threads PASSED counts differ by one (3505 stock, 3504 libniji) because the harness's thread output interleaves; stock's log has garbled lines too; same 3896 lines, rc 0 and 0 FAILED on both."
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "dlsym of a 5000-, 20000- and 1 MiB-byte name (probe)", "before": "NULL", "after": "found, as stock", "unit": "result", "measured": true},
+  {"kind": "correctness", "what": "dlerror length for a missing 20000-byte name", "before": 8183, "after": 20067, "unit": "bytes (stock 20067)", "measured": true},
+  {"kind": "unblock", "what": "gcc-14 libgccjit test-long-names, test-threads, test-combination under libniji", "before": "fail (Aqours R-H7)", "after": "0 FAILED, rc 0", "unit": "result", "measured": true},
+  {"kind": "coverage", "what": "crates/ld/tests/dlsym.rs s27_1_c_3_dlsym_long_names_any_length, 4 plants caught", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
