@@ -272,6 +272,12 @@ impl Gen<'_> {
             // A typedef that is an array type, or an aggregate with a layout of its own: it comes first.
             nested.push(format!("typedef {bare}"));
             format!("{qual}{bare}")
+        } else if let Some(ms) = (stars.is_empty() && bare == "enum <anon>").then(|| self.t.enums.get(&format!("member {key}.{}", r["member"]))).flatten() {
+            // An enumeration without a tag declared in this member (enumerators.tsv `member struct TAG.MEMBER`: struct
+            // r_debug's r_state): its enumerators are at file scope in C and in the structure's scope in C++, as the
+            // reference's; the emitter declares them nowhere else.
+            let es: Vec<String> = ms.iter().map(|(n, v)| format!("{n} = {v}")).collect();
+            format!("{qual}enum {{ {} }}", es.join(", "))
         } else if stars.is_empty() && bare.starts_with("enum ") {
             // An enumeration (four bytes, no negative enumerator; `enum <anon>` too): its underlying type.
             format!("{qual}unsigned int")

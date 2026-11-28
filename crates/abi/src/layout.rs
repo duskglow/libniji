@@ -149,6 +149,26 @@
 //! * `struct_ppp_idle.xmit_idle (__kernel_old_time_t)`
 //! * `struct_ppp_idle.recv_idle (__kernel_old_time_t)`
 //! * `struct_npioctl.mode (enum NPmode)`
+//! * `Elf32_RegInfo.ri_gprmask (Elf32_Word)`
+//! * `Elf32_RegInfo.ri_cprmask (Elf32_Word[4])`
+//! * `Elf32_RegInfo.ri_gp_value (Elf32_Sword)`
+//! * `Elf32_gptab__gt_header.gt_current_g_value (Elf32_Word)`
+//! * `Elf32_gptab__gt_header.gt_unused (Elf32_Word)`
+//! * `Elf32_gptab__gt_entry.gt_g_value (Elf32_Word)`
+//! * `Elf32_gptab__gt_entry.gt_bytes (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.version (Elf32_Half)`
+//! * `Elf_MIPS_ABIFlags_v0.isa_ext (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.ases (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.flags1 (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.flags2 (Elf32_Word)`
+//! * `Elf_Options.section (Elf32_Section)`
+//! * `Elf_Options.info (Elf32_Word)`
+//! * `Elf_Options_Hw.hwp_flags1 (Elf32_Word)`
+//! * `Elf_Options_Hw.hwp_flags2 (Elf32_Word)`
+//! * `struct_atalk_addr.s_net (__be16)`
+//! * `struct_atalk_netrange.nr_firstnet (__be16)`
+//! * `struct_atalk_netrange.nr_lastnet (__be16)`
+//! * `struct_sockaddr_at.sat_family (__kernel_sa_family_t)`
 
 #![allow(non_camel_case_types, non_snake_case, missing_docs, clippy::all)]
 
@@ -5022,5 +5042,232 @@ pub struct struct_timestamp {
     pub ptr: u8,
     pub flags: [u8; 1],
     pub data: [u32; 9],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_pkt {
+    pub spkt_family: u16,
+    pub spkt_device: [u8; 14],
+    pub spkt_protocol: u16,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_RegInfo {
+    pub ri_gprmask: [u32; 1],
+    pub ri_cprmask: [u32; 4],
+    pub ri_gp_value: [u32; 1],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Elf32_gptab__gt_header {
+    pub gt_current_g_value: [u32; 1],
+    pub gt_unused: [u32; 1],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Elf32_gptab__gt_entry {
+    pub gt_g_value: [u32; 1],
+    pub gt_bytes: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub union Elf32_gptab {
+    pub gt_header: Elf32_gptab__gt_header,
+    pub gt_entry: Elf32_gptab__gt_entry,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_MIPS_ABIFlags_v0 {
+    pub version: [u16; 1],
+    pub isa_level: u8,
+    pub isa_rev: u8,
+    pub gpr_size: u8,
+    pub cpr1_size: u8,
+    pub cpr2_size: u8,
+    pub fp_abi: u8,
+    pub isa_ext: [u32; 1],
+    pub ases: [u32; 1],
+    pub flags1: [u32; 1],
+    pub flags2: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_Options {
+    pub kind: u8,
+    pub size: u8,
+    pub section: [u16; 1],
+    pub info: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_Options_Hw {
+    pub hwp_flags1: [u32; 1],
+    pub hwp_flags2: [u32; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_atalk_addr {
+    pub s_net: [u16; 1],
+    pub s_node: u8,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_atalk_netrange {
+    pub nr_phase: u8,
+    pub nr_firstnet: [u16; 1],
+    pub nr_lastnet: [u16; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_at {
+    pub sat_family: [u16; 1],
+    pub sat_port: u8,
+    pub sat_addr: struct_atalk_addr,
+    pub sat_zero: [i8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_fddi_header {
+    pub fddi_fc: u8,
+    pub fddi_dhost: [u8; 6],
+    pub fddi_shost: [u8; 6],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_tr_statistics {
+    pub rx_packets: u64,
+    pub tx_packets: u64,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    pub rx_errors: u64,
+    pub tx_errors: u64,
+    pub rx_dropped: u64,
+    pub tx_dropped: u64,
+    pub multicast: u64,
+    pub transmit_collision: u64,
+    pub line_errors: u64,
+    pub internal_errors: u64,
+    pub burst_errors: u64,
+    pub A_C_errors: u64,
+    pub abort_delimiters: u64,
+    pub lost_frames: u64,
+    pub recv_congest_count: u64,
+    pub frame_copied_errors: u64,
+    pub frequency_errors: u64,
+    pub token_errors: u64,
+    pub dummy1: u64,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trh_hdr {
+    pub ac: u8,
+    pub fc: u8,
+    pub daddr: [u8; 6],
+    pub saddr: [u8; 6],
+    pub rcf: u16,
+    pub rseg: [u16; 8],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trllc {
+    pub dsap: u8,
+    pub ssap: u8,
+    pub llc: u8,
+    pub protid: [u8; 3],
+    pub ethertype: u16,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trn_hdr {
+    pub trn_ac: u8,
+    pub trn_fc: u8,
+    pub trn_dhost: [u8; 6],
+    pub trn_shost: [u8; 6],
+    pub trn_rcf: u16,
+    pub trn_rseg: [u16; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_shaperconf__ss_u {
+    pub ssu_name: [i8; 14],
+    pub ssu_speed: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_shaperconf {
+    pub ss_cmd: u16,
+    pub ss_u: struct_shaperconf__ss_u,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_iucv {
+    pub siucv_family: u16,
+    pub siucv_port: u16,
+    pub siucv_addr: u32,
+    pub siucv_nodeid: [i8; 8],
+    pub siucv_user_id: [i8; 8],
+    pub siucv_name: [i8; 8],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_r_debug_extended {
+    pub base: struct_r_debug,
+    pub r_next: usize,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ns_tsig_key {
+    pub name: [i8; 1025],
+    pub alg: [i8; 1025],
+    pub data: usize,
+    pub len: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ns_tcp_tsig_state {
+    pub counter: i32,
+    pub key: usize,
+    pub ctx: usize,
+    pub sig: [u8; 512],
+    pub siglen: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct__ns_flagdata {
+    pub mask: i32,
+    pub shift: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_gaih_addrtuple {
+    pub next: usize,
+    pub name: usize,
+    pub family: i32,
+    pub addr: [u32; 4],
+    pub scopeid: u32,
 }
 

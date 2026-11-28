@@ -26,8 +26,12 @@ _FRAG = os.path.join(_HERE, "..", "..", "header_probe.d", "stage2-gaps-o.py")
 # Names of the candidate list this story does not ship yet, each with the reason (handoff/HEADERS-STAGE2-GAPS-O.md).
 # RT_*: the reference declares them in an enumeration inside struct r_debug's r_state member (C only; in C++ they are
 # members of r_debug's scope), a construct the generator does not emit yet. The types: layouts not extracted yet.
-NOT_YET = {"RT_ADD", "RT_CONSISTENT", "RT_DELETE"}
-TYPES_SHIPPED = ("group_req", "group_filter", "ip_msfilter", "ip_opts", "timestamp")
+NOT_YET = set()  # RT_ADD, RT_CONSISTENT, RT_DELETE: shipped by HEADERS-STAGE2-GAPS-Q
+TYPES_SHIPPED = ("group_req", "group_filter", "ip_msfilter", "ip_opts", "timestamp",
+                 # HEADERS-STAGE2-GAPS-Q
+                 "atalk_addr", "atalk_netrange", "sockaddr_at", "fddi_header", "tr_statistics", "trh_hdr", "trllc",
+                 "trn_hdr", "shaperconf", "sockaddr_iucv", "sockaddr_pkt", "r_debug_extended", "ns_tsig_key",
+                 "ns_tcp_tsig_state", "_ns_flagdata", "gaih_addrtuple")
 # A name whose definition names a kernel UAPI macro: the dump keeps it only with that header included too.
 WITH = {"RTMSG_OVERRUN": "linux/netlink.h"}
 # The configurations of the Go-dump sweep (HEADERS-STAGE2-GAPS-N's six sets, by ftm-configs.tsv id where one matches).

@@ -3922,6 +3922,8 @@ arpa/nameser.h	_fpxreg	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time6
 arpa/nameser.h	_libc_fpstate	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 arpa/nameser.h	_libc_fpxreg	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 arpa/nameser.h	_libc_xmmreg	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
+arpa/nameser.h	_ns_flagdata	object	!time64only
+arpa/nameser.h	_ns_flagdata	struct	!time64only
 arpa/nameser.h	_xmmreg	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/nameser.h	access	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/nameser.h	acct	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -4228,6 +4230,10 @@ arpa/nameser.h	ns_t_unspec	enumerator	!time64only
 arpa/nameser.h	ns_t_uri	enumerator	!time64only
 arpa/nameser.h	ns_t_wks	enumerator	!time64only
 arpa/nameser.h	ns_t_x25	enumerator	!time64only
+arpa/nameser.h	ns_tcp_tsig_state	typedef	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+arpa/nameser.h	ns_tcp_tsig_state	struct	!time64only
+arpa/nameser.h	ns_tsig_key	typedef	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+arpa/nameser.h	ns_tsig_key	struct	!time64only
 arpa/nameser.h	ns_type	typedef	!time64only
 arpa/nameser.h	ns_uop_add	enumerator	!time64only
 arpa/nameser.h	ns_uop_delete	enumerator	!time64only
@@ -9359,6 +9365,7 @@ elf.h	Elf32_Move	typedef	!time64only
 elf.h	Elf32_Nhdr	typedef	!time64only
 elf.h	Elf32_Off	typedef	!time64only
 elf.h	Elf32_Phdr	typedef	!time64only
+elf.h	Elf32_RegInfo	typedef	!time64only
 elf.h	Elf32_Rel	typedef	!time64only
 elf.h	Elf32_Rela	typedef	!time64only
 elf.h	Elf32_Relr	typedef	!time64only
@@ -9376,6 +9383,7 @@ elf.h	Elf32_Versym	typedef	!time64only
 elf.h	Elf32_Word	typedef	!time64only
 elf.h	Elf32_Xword	typedef	!time64only
 elf.h	Elf32_auxv_t	typedef	!time64only
+elf.h	Elf32_gptab	typedef	!time64only
 elf.h	Elf64_Addr	typedef	!time64only
 elf.h	Elf64_Chdr	typedef	!time64only
 elf.h	Elf64_Dyn	typedef	!time64only
@@ -9403,6 +9411,9 @@ elf.h	Elf64_Versym	typedef	!time64only
 elf.h	Elf64_Word	typedef	!time64only
 elf.h	Elf64_Xword	typedef	!time64only
 elf.h	Elf64_auxv_t	typedef	!time64only
+elf.h	Elf_MIPS_ABIFlags_v0	typedef	!time64only
+elf.h	Elf_Options	typedef	!time64only
+elf.h	Elf_Options_Hw	typedef	!time64only
 elf.h	GNU_PROPERTY_1_NEEDED	macro	!time64only
 elf.h	GNU_PROPERTY_1_NEEDED_INDIRECT_EXTERN_ACCESS	macro	!time64only
 elf.h	GNU_PROPERTY_AARCH64_FEATURE_1_AND	macro	!time64only
@@ -16797,6 +16808,7 @@ link.h	Elf32_Move	typedef	!time64only
 link.h	Elf32_Nhdr	typedef	!time64only
 link.h	Elf32_Off	typedef	!time64only
 link.h	Elf32_Phdr	typedef	!time64only
+link.h	Elf32_RegInfo	typedef	!time64only
 link.h	Elf32_Rel	typedef	!time64only
 link.h	Elf32_Rela	typedef	!time64only
 link.h	Elf32_Relr	typedef	!time64only
@@ -16814,6 +16826,7 @@ link.h	Elf32_Versym	typedef	!time64only
 link.h	Elf32_Word	typedef	!time64only
 link.h	Elf32_Xword	typedef	!time64only
 link.h	Elf32_auxv_t	typedef	!time64only
+link.h	Elf32_gptab	typedef	!time64only
 link.h	Elf64_Addr	typedef	!time64only
 link.h	Elf64_Chdr	typedef	!time64only
 link.h	Elf64_Dyn	typedef	!time64only
@@ -16841,6 +16854,9 @@ link.h	Elf64_Versym	typedef	!time64only
 link.h	Elf64_Word	typedef	!time64only
 link.h	Elf64_Xword	typedef	!time64only
 link.h	Elf64_auxv_t	typedef	!time64only
+link.h	Elf_MIPS_ABIFlags_v0	typedef	!time64only
+link.h	Elf_Options	typedef	!time64only
+link.h	Elf_Options_Hw	typedef	!time64only
 link.h	FD_CLR	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	FD_ISSET	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	FD_SET	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -17235,6 +17251,9 @@ link.h	RTLD_NEXT	macro	!time64only
 link.h	RTLD_NODELETE	macro	!time64only
 link.h	RTLD_NOLOAD	macro	!time64only
 link.h	RTLD_NOW	macro	!time64only
+link.h	RT_ADD	enumerator	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+link.h	RT_CONSISTENT	enumerator	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+link.h	RT_DELETE	enumerator	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	R_386_16	macro	!time64only
 link.h	R_386_32	macro	!time64only
 link.h	R_386_32PLT	macro	!time64only
@@ -19611,6 +19630,7 @@ link.h	pthread_spinlock_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309
 link.h	pthread_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
 link.h	quad_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	r_debug	struct	!time64only
+link.h	r_debug_extended	struct	!time64only
 link.h	register_t	typedef	!time64only
 link.h	select	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	sigset_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -24358,6 +24378,7 @@ net/if_packet.h	_XOPEN_SOURCE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_packet.h	_XOPEN_SOURCE_EXTENDED	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_packet.h	__WORDSIZE_TIME64_COMPAT32	macro	!time64only
 net/if_packet.h	sa_family_t	typedef	!time64only
+net/if_packet.h	sockaddr_pkt	struct	!time64only
 net/if_ppp.h	-	include-error	time64only
 net/if_ppp.h	AF_ALG	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_ppp.h	AF_APPLETALK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -26334,6 +26355,7 @@ net/if_shaper.h	sendmmsg	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_shaper.h	sendmsg	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_shaper.h	sendto	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_shaper.h	setsockopt	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+net/if_shaper.h	shaperconf	struct	!time64only
 net/if_shaper.h	shutdown	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_shaper.h	sigset_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/if_shaper.h	size_t	typedef	!time64only
@@ -27981,6 +28003,8 @@ netatalk/at.h	__uintmax_t	typedef	!time64only
 netatalk/at.h	__useconds_t	typedef	!time64only
 netatalk/at.h	accept	function	!time64only
 netatalk/at.h	accept4	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netatalk/at.h	atalk_addr	struct	!time64only
+netatalk/at.h	atalk_netrange	struct	!time64only
 netatalk/at.h	be16toh	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netatalk/at.h	bind	function	!time64only
 netatalk/at.h	blkcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -28057,6 +28081,7 @@ netatalk/at.h	shutdown	function	!time64only
 netatalk/at.h	sigset_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netatalk/at.h	size_t	typedef	!time64only
 netatalk/at.h	sockaddr	struct	!time64only
+netatalk/at.h	sockaddr_at	struct	!time64only
 netatalk/at.h	sockaddr_storage	struct	!time64only
 netatalk/at.h	sockatmark	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,xopen,xopen500,xopenext,isoc99,isoc11,isoc2x,time64only
 netatalk/at.h	socket	function	!time64only
@@ -32662,6 +32687,7 @@ netinet/if_fddi.h	fd_mask	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,t
 netinet/if_fddi.h	fd_set	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_fddi.h	fddi_8022_1_hdr	struct	!time64only
 netinet/if_fddi.h	fddi_8022_2_hdr	struct	!time64only
+netinet/if_fddi.h	fddi_header	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_fddi.h	fddi_snap_hdr	struct	!time64only
 netinet/if_fddi.h	fddihdr	struct	!time64only
 netinet/if_fddi.h	fsblkcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -33055,6 +33081,10 @@ netinet/if_tr.h	time_t	typedef	!time64only
 netinet/if_tr.h	timer_t	typedef	!time64only
 netinet/if_tr.h	timespec	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_tr.h	timeval	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/if_tr.h	tr_statistics	struct	!time64only
+netinet/if_tr.h	trh_hdr	struct	!time64only
+netinet/if_tr.h	trllc	struct	!time64only
+netinet/if_tr.h	trn_hdr	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_tr.h	u_char	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_tr.h	u_int	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_tr.h	u_int16_t	typedef	!time64only
@@ -40075,6 +40105,7 @@ netiucv/iucv.h	_XOPEN_SOURCE_EXTENDED	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cx
 netiucv/iucv.h	__NETIUCV_IUCV_H	macro	!time64only
 netiucv/iucv.h	__WORDSIZE_TIME64_COMPAT32	macro	!time64only
 netiucv/iucv.h	sa_family_t	typedef	!time64only
+netiucv/iucv.h	sockaddr_iucv	struct	!time64only
 netpacket/packet.h	PACKET_ADD_MEMBERSHIP	macro	*
 netpacket/packet.h	PACKET_AUXDATA	macro	*
 netpacket/packet.h	PACKET_BROADCAST	macro	*
@@ -41126,6 +41157,7 @@ nss.h	fsblkcnt_t	typedef	!time64only
 nss.h	fsfilcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 nss.h	fsfilcnt_t	typedef	!time64only
 nss.h	fsid_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+nss.h	gaih_addrtuple	struct	!time64only
 nss.h	gid_t	typedef	!time64only
 nss.h	id_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
 nss.h	ino64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -47475,6 +47507,8 @@ resolv.h	_fpxreg	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dyns
 resolv.h	_libc_fpstate	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 resolv.h	_libc_fpxreg	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 resolv.h	_libc_xmmreg	struct	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
+resolv.h	_ns_flagdata	object	!time64only
+resolv.h	_ns_flagdata	struct	!time64only
 resolv.h	_res	macro	!time64only
 resolv.h	_xmmreg	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	accept	function	!time64only
@@ -47918,6 +47952,10 @@ resolv.h	ns_t_unspec	enumerator	!time64only
 resolv.h	ns_t_uri	enumerator	!time64only
 resolv.h	ns_t_wks	enumerator	!time64only
 resolv.h	ns_t_x25	enumerator	!time64only
+resolv.h	ns_tcp_tsig_state	typedef	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	ns_tcp_tsig_state	struct	!time64only
+resolv.h	ns_tsig_key	typedef	!time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	ns_tsig_key	struct	!time64only
 resolv.h	ns_type	typedef	!time64only
 resolv.h	ns_uop_add	enumerator	!time64only
 resolv.h	ns_uop_delete	enumerator	!time64only
@@ -53505,6 +53543,7 @@ sys/auxv.h	Elf32_Move	typedef	!time64only
 sys/auxv.h	Elf32_Nhdr	typedef	!time64only
 sys/auxv.h	Elf32_Off	typedef	!time64only
 sys/auxv.h	Elf32_Phdr	typedef	!time64only
+sys/auxv.h	Elf32_RegInfo	typedef	!time64only
 sys/auxv.h	Elf32_Rel	typedef	!time64only
 sys/auxv.h	Elf32_Rela	typedef	!time64only
 sys/auxv.h	Elf32_Relr	typedef	!time64only
@@ -53522,6 +53561,7 @@ sys/auxv.h	Elf32_Versym	typedef	!time64only
 sys/auxv.h	Elf32_Word	typedef	!time64only
 sys/auxv.h	Elf32_Xword	typedef	!time64only
 sys/auxv.h	Elf32_auxv_t	typedef	!time64only
+sys/auxv.h	Elf32_gptab	typedef	!time64only
 sys/auxv.h	Elf64_Addr	typedef	!time64only
 sys/auxv.h	Elf64_Chdr	typedef	!time64only
 sys/auxv.h	Elf64_Dyn	typedef	!time64only
@@ -53549,6 +53589,9 @@ sys/auxv.h	Elf64_Versym	typedef	!time64only
 sys/auxv.h	Elf64_Word	typedef	!time64only
 sys/auxv.h	Elf64_Xword	typedef	!time64only
 sys/auxv.h	Elf64_auxv_t	typedef	!time64only
+sys/auxv.h	Elf_MIPS_ABIFlags_v0	typedef	!time64only
+sys/auxv.h	Elf_Options	typedef	!time64only
+sys/auxv.h	Elf_Options_Hw	typedef	!time64only
 sys/auxv.h	GNU_PROPERTY_1_NEEDED	macro	!time64only
 sys/auxv.h	GNU_PROPERTY_1_NEEDED_INDIRECT_EXTERN_ACCESS	macro	!time64only
 sys/auxv.h	GNU_PROPERTY_AARCH64_FEATURE_1_AND	macro	!time64only

@@ -13,21 +13,6 @@ __NIJI_BEGIN_C
 @@owns NULL max_align_t
 @@emit
 
-/* struct gaih_addrtuple: one address of the list an NSS module's _nss_<service>_gethostbyname4_r fills (systemd's
-   nss-util.h and its modules use the members). Every configuration, C and C++; the layout of the reference (black-box
-   probe: size 40, alignment 8; next 0, name 8, family 16, addr 20 (16 bytes), scopeid 36; member types; R-H7). */
-#ifndef __NIJI_D_struct_gaih_addrtuple
-# define __NIJI_D_struct_gaih_addrtuple 1
-struct gaih_addrtuple
-{
-  struct gaih_addrtuple *next;
-  char *name;
-  int family;
-  uint32_t addr[4];
-  uint32_t scopeid;
-};
-#endif
-
 __NIJI_END_C
 
 #endif

@@ -724,6 +724,11 @@ impl Gen<'_> {
             if kind == "include-error" || generic || owned.contains(&name) || (kind == "macro" && self.owned_macros.contains(&name)) || omitted(&self.t.reserved, &name) || self.is_covered(&name, &kind) || (kind == "enumerator" && self.emitted.contains(&format!("enumerator {name}"))) {
                 continue;
             }
+            // An enumerator of an enumeration declared in a structure's member (enumerators.tsv `member struct
+            // TAG.MEMBER`): that structure's definition declares it (aggregates.rs), never a declaration of its own.
+            if kind == "enumerator" && self.t.enum_of.get(&name).is_some_and(|t| t.starts_with("member ")) {
+                continue;
+            }
             // An enumerator of a declared enumeration: that enumeration, once (its tag row, when this header has one
             // that is emitted: a reserved tag such as `__ns_rcode` is omitted as a row of its own, and its public
             // enumerators then declare it; HEADERS-ENUM-FOLLOWUPS).

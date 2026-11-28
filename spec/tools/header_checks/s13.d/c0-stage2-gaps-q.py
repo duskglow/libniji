@@ -89,6 +89,22 @@ VALUES = "#include <values.h>\n" + _assert("vals", "CHARBITS == 8 && SHORTBITS =
                                                   " && PTRBITS == 64 && FLOATBITS == 32 && DOUBLEBITS == 64")
 
 
+# struct r_debug's r_state is an enumeration declared in the member: C has RT_* at file scope, C++ in r_debug's scope
+# only (a file-scope enumerator of the same name then compiles).
+LINK_C = "#include <link.h>\n" + _assert("rt_c", "RT_CONSISTENT == 0 && RT_ADD == 1 && RT_DELETE == 2"
+                                                " && sizeof (((struct r_debug *) 0)->r_state) == 4") \
+         + "void niji_q_rs (struct r_debug *d) { d->r_state = RT_ADD; }\n"
+LINK_CXX = "#include <link.h>\nenum { RT_ADD = 7 };\n" + _assert("rt_cxx", "r_debug::RT_CONSISTENT == 0 && r_debug::RT_ADD == 1"
+                                                                  " && r_debug::RT_DELETE == 2 && RT_ADD == 7") \
+           + "void niji_q_rs (r_debug *d) { d->r_state = r_debug::RT_DELETE; }\n"
+# <netatalk/at.h> gives the kernel's AppleTalk structures and constants (ddp(7)), with the kernel's casts.
+ATALK = "#include <netatalk/at.h>\n" + _assert("at", "sizeof (ATADDR_BCAST) == 1 && ATADDR_BCAST == 255"
+                                                  " && sizeof (ATADDR_ANYNET) == 2 && ATADDR_ANYNET == 0"
+                                                  " && sizeof (struct sockaddr_at) == 16"
+                                                  " && sizeof (((struct sockaddr_at *) 0)->sat_addr) == 4") \
+        + "#ifndef SIOCATALKDIFADDR\n#error \"SIOCATALKDIFADDR\"\n#endif\n"
+
+
 def _absent(header, names):
     return f"#include <{header}>\n" + "".join(f"#ifdef {n}\n#error \"{n} shown by <{header}>\"\n#endif\n" for n in names)
 
@@ -99,8 +115,10 @@ def units(ctx):
     NetBSD queue(3)) (HEADERS-STAGE2-GAPS-Q): each macro's values and result type as the reference's, in the
     configurations its headers show it; the resolver's other names call the exported __* functions; <netinet/ip.h>,
     <net/route.h>, <netpacket/packet.h> show no <stdint.h> constant macro, <netpacket/packet.h>, <net/ppp_defs.h> and
-    <utmpx.h> no <endian.h> macro, <net/if_ppp.h> no <sys/socket.h> macro in strict C. Defects: a missing macro, a
-    wrong mask or offset, a result of another signedness, an alias to an undeclared name, a leaked include."""
+    <utmpx.h> no <endian.h> macro, <net/if_ppp.h> no <sys/socket.h> macro in strict C; struct r_debug declares RT_*
+    in its r_state member (C: file scope; C++: its own scope), <netatalk/at.h> the kernel's AppleTalk forms (ddp(7)).
+    Defects: a missing macro, a wrong mask or offset, a result of another signedness, an alias to an undeclared name,
+    a leaked include, an enumerator at the wrong scope."""
     shown = {}
     for r in ctx.vis:
         shown.setdefault((r["header"], r["name"]), set()).update(expand(r["configs"], ctx.ids))
@@ -119,6 +137,10 @@ def units(ctx):
     for key, label, src in plan:
         for cid in sorted(shown.get(key, set())):
             out.append((cid, f"GAPS-Q {label}", src))
+    for cid in sorted(shown.get(("link.h", "r_debug"), set())):
+        out.append((cid, "GAPS-Q r_state enumerators", LINK_CXX if cid.startswith("cxx") else LINK_C))
+    for cid in sorted(shown.get(("netatalk/at.h", "sockaddr_at"), set())):
+        out.append((cid, "GAPS-Q AppleTalk", ATALK))
     for cid in sorted(every):
         out.append((cid, "GAPS-Q no stdint macros", _absent("netinet/ip.h", ["INT8_C", "UINT32_MAX", "INTPTR_MAX"])
                     + _absent("net/route.h", ["INT16_C", "SIZE_MAX"]) + _absent("netpacket/packet.h", ["INT64_C"])))

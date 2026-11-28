@@ -18,6 +18,7 @@ typedef	Elf32_Move	elf.h	24	8	Elf32_Move
 typedef	Elf32_Nhdr	elf.h	12	4	Elf32_Nhdr
 typedef	Elf32_Off	elf.h	4	4	unsigned int
 typedef	Elf32_Phdr	elf.h	32	4	Elf32_Phdr
+typedef	Elf32_RegInfo	elf.h	24	4	Elf32_RegInfo
 typedef	Elf32_Rel	elf.h	8	4	Elf32_Rel
 typedef	Elf32_Rela	elf.h	12	4	Elf32_Rela
 typedef	Elf32_Relr	elf.h	4	4	unsigned int
@@ -35,6 +36,7 @@ typedef	Elf32_Versym	elf.h	2	2	unsigned short
 typedef	Elf32_Word	elf.h	4	4	unsigned int
 typedef	Elf32_Xword	elf.h	8	8	unsigned long
 typedef	Elf32_auxv_t	elf.h	8	4	Elf32_auxv_t
+typedef	Elf32_gptab	elf.h	8	4	Elf32_gptab
 typedef	Elf64_Addr	elf.h	8	8	unsigned long
 typedef	Elf64_Chdr	elf.h	24	8	Elf64_Chdr
 typedef	Elf64_Dyn	elf.h	16	8	Elf64_Dyn
@@ -62,6 +64,9 @@ typedef	Elf64_Versym	elf.h	2	2	unsigned short
 typedef	Elf64_Word	elf.h	4	4	unsigned int
 typedef	Elf64_Xword	elf.h	8	8	unsigned long
 typedef	Elf64_auxv_t	elf.h	16	8	Elf64_auxv_t
+typedef	Elf_MIPS_ABIFlags_v0	elf.h	24	4	Elf_MIPS_ABIFlags_v0
+typedef	Elf_Options	elf.h	8	4	Elf_Options
+typedef	Elf_Options_Hw	elf.h	8	4	Elf_Options_Hw
 typedef	FILE	argp.h	216	8	_IO_FILE
 typedef	FTS	fts.h	72	8	FTS
 typedef	FTS64	fts.h	72	8	FTS64
@@ -1052,6 +1057,8 @@ struct	_libc_fpxreg	arpa/nameser.h	16	2	_libc_fpxreg
 struct	_libc_xmmreg	arpa/nameser.h	16	4	_libc_xmmreg
 function	_longjmp	setjmp.h			void (__jmp_buf_tag*, int)
 function	_mcleanup	sys/gmon.h			void ()
+struct	_ns_flagdata	arpa/nameser.h	8	4	_ns_flagdata
+object	_ns_flagdata	arpa/nameser.h			_ns_flagdata const []
 function	_obstack_begin	obstack.h			int (obstack*, int, int, void* (*)(long), void (*)(void*))
 function	_obstack_begin_1	obstack.h			int (obstack*, int, int, void* (*)(void*, long), void (*)(void*, void*), void*)
 struct	_obstack_chunk	obstack.h	24	8	_obstack_chunk
@@ -1172,6 +1179,8 @@ function	asinhl	complex.h			long double (long double)
 function	asinl	complex.h			long double (long double)
 function	asprintf	argp.h			int (char**, char const*, ...)
 function	at_quick_exit	complex.h			int (void (*)())
+struct	atalk_addr	netatalk/at.h	4	2	atalk_addr
+struct	atalk_netrange	netatalk/at.h	6	2	atalk_netrange
 function	atan	complex.h			double (double)
 function	atan2	complex.h			double (double, double)
 function	atan2f	complex.h			float (float, float)
@@ -1618,6 +1627,7 @@ typedef	fd_set	aio.h	128	8	fd_set
 function	fdatasync	arpa/nameser.h			int (int)
 struct	fddi_8022_1_hdr	netinet/if_fddi.h	3	1	fddi_8022_1_hdr
 struct	fddi_8022_2_hdr	netinet/if_fddi.h	4	1	fddi_8022_2_hdr
+struct	fddi_header	netinet/if_fddi.h	13	1	fddi_header
 struct	fddi_snap_hdr	netinet/if_fddi.h	8	1	fddi_snap_hdr
 struct	fddihdr	netinet/if_fddi.h	21	1	fddihdr
 function	fdim	complex.h			double (double, double)
@@ -1939,6 +1949,7 @@ function	gai_error	netdb.h			int (gaicb*)
 function	gai_strerror	netdb.h			char const* (int)
 function	gai_suspend	netdb.h			int (gaicb const* const*, int, timespec const*)
 struct	gaicb	netdb.h	56	8	gaicb
+struct	gaih_addrtuple	nss.h	40	8	gaih_addrtuple
 function	gamma	complex.h			double (double)
 function	gammaf	complex.h			float (float)
 function	gammal	complex.h			long double (long double)
@@ -2791,6 +2802,10 @@ function	ns_skiprr	arpa/nameser.h			int (unsigned char const*, unsigned char con
 function	ns_sprintrr	arpa/nameser.h			int (__ns_msg const*, __ns_rr const*, char const*, char const*, char*, unsigned long)
 function	ns_sprintrrf	arpa/nameser.h			int (unsigned char const*, unsigned long, char const*, __ns_class, __ns_type, unsigned long, unsigned char const*, unsigned long, char const*, char const*, char*, unsigned long)
 function	ns_subdomain	arpa/nameser.h			int (char const*, char const*)
+typedef	ns_tcp_tsig_state	arpa/nameser.h	544	8	
+struct	ns_tcp_tsig_state	arpa/nameser.h	544	8	ns_tcp_tsig_state
+typedef	ns_tsig_key	arpa/nameser.h	2072	8	
+struct	ns_tsig_key	arpa/nameser.h	2072	8	ns_tsig_key
 typedef	ns_type	arpa/nameser.h	4	4	__ns_type
 function	ntohl	arpa/inet.h			unsigned int (unsigned int)
 function	ntohs	arpa/inet.h			unsigned short (unsigned short)
@@ -3140,6 +3155,7 @@ typedef	quad_t	aio.h	8	8	long
 function	quick_exit	complex.h			void (int)
 function	quotactl	sys/quota.h			int (int, char const*, int, char*)
 struct	r_debug	link.h	40	8	r_debug
+struct	r_debug_extended	link.h	48	8	r_debug_extended
 function	raise	arpa/nameser.h			int (int)
 function	rand	complex.h			int ()
 function	rand_r	complex.h			int (unsigned int*)
@@ -3434,6 +3450,7 @@ function	sgetsgent_r	gshadow.h			int (char const*, sgrp*, char*, unsigned long, 
 function	sgetspent	shadow.h			spwd* (char const*)
 function	sgetspent_r	shadow.h			int (char const*, spwd*, char*, unsigned long, spwd**)
 struct	sgrp	gshadow.h	32	8	sgrp
+struct	shaperconf	net/if_shaper.h	20	4	shaperconf
 struct	shm_info	sys/shm.h	48	8	shm_info
 function	shm_open	sys/mman.h			int (char const*, int, unsigned int)
 function	shm_unlink	sys/mman.h			int (char const*)
@@ -3526,12 +3543,15 @@ function	sleep	arpa/nameser.h			unsigned int (unsigned int)
 function	snprintf	argp.h			int (char*, unsigned long, char const*, ...)
 struct	sockaddr	arpa/inet.h	16	2	sockaddr
 struct	sockaddr_ash	netash/ash.h	32	4	sockaddr_ash
+struct	sockaddr_at	netatalk/at.h	16	2	sockaddr_at
 struct	sockaddr_ax25	netax25/ax25.h	16	4	sockaddr_ax25
 struct	sockaddr_ec	neteconet/ec.h	16	8	sockaddr_ec
 struct	sockaddr_in	arpa/inet.h	16	4	sockaddr_in
 struct	sockaddr_in6	arpa/inet.h	28	4	sockaddr_in6
 struct	sockaddr_ipx	netipx/ipx.h	16	4	sockaddr_ipx
+struct	sockaddr_iucv	netiucv/iucv.h	32	4	sockaddr_iucv
 struct	sockaddr_ll	netpacket/packet.h	20	4	sockaddr_ll
+struct	sockaddr_pkt	net/if_packet.h	18	2	sockaddr_pkt
 struct	sockaddr_rose	netrose/rose.h	28	4	sockaddr_rose
 struct	sockaddr_storage	arpa/inet.h	128	8	sockaddr_storage
 struct	sockaddr_un	sys/un.h	110	2	sockaddr_un
@@ -3928,6 +3948,10 @@ function	towlower	complex.h			unsigned int (unsigned int)
 function	towlower_l	complex.h			unsigned int (unsigned int, __locale_struct*)
 function	towupper	complex.h			unsigned int (unsigned int)
 function	towupper_l	complex.h			unsigned int (unsigned int, __locale_struct*)
+struct	tr_statistics	netinet/if_tr.h	168	8	tr_statistics
+struct	trh_hdr	netinet/if_tr.h	32	2	trh_hdr
+struct	trllc	netinet/if_tr.h	8	2	trllc
+struct	trn_hdr	netinet/if_tr.h	32	2	trn_hdr
 function	trunc	complex.h			double (double)
 function	truncate	arpa/nameser.h			int (char const*, long)
 function	truncate64	arpa/nameser.h			int (char const*, long)
