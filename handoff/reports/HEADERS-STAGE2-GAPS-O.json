@@ -1,0 +1,76 @@
+{
+  "task": "HEADERS-STAGE2-GAPS-O",
+  "result": "547 Go-dump nameonly names classified (217 public, 330 reserved not shipped); 161 public macros/enumerators, the C2X PRIb/SCNb rows and 5 public structs shipped from black-box probes; shipped group nameonly 0, 560 visibility rows 0 DIFF vs stock C and C++ both trees, header_check whole 0 failed; libgo sysinfo.c now lacks only reserved/kernel struct sizes",
+  "branch": "task/headers-stage2-gaps-o",
+  "head": "e17ee007e",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "headers-stage2-gaps-o-gate4"
+    },
+    {
+      "host": "mei",
+      "label": "headers-stage2-gaps-o-plants5"
+    },
+    {
+      "host": "mei",
+      "label": "headers-stage2-gaps-o-proof3"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "The 24 sizeof_* names of stock-internal or kernel-shared struct types (__FILE, __fpos_t, __pthread_*, __ptrace_*, prctl_mm_map, _fpreg/_xstate ...) that libgo's dump copies from stock only",
+      "recommendation": "do not ship stock-internal type names (plan/headers.md section 3); libgo builds without them today; revisit only if a libgo unit fails, then ship the kernel-shared ones by including the UAPI header as stock does"
+    }
+  ],
+  "informational": [
+    "Not shipped yet: RT_ADD/RT_CONSISTENT/RT_DELETE (stock declares them in an enumeration inside struct r_debug's r_state member, C only; the generator has no such construct) and 20 public struct types (elf.h MIPS, netatalk, if_tr, if_shaper, iucv, sockaddr_pkt, r_debug_extended, ns_tsig*, gaih_addrtuple, fddi_header): handoff/HEADERS-STAGE2-GAPS-O.md has the method for a follow-up.",
+    "Reserved and kernel-shared struct sizes libgo's dump has from stock only (__FILE, __fpos_t, __ptrace_*, prctl_mm_map, _fpreg/_xstate, __pthread_*): recorded not shipped; libgo names no constant of them.",
+    "spec/abi tables: a fresh enum_probe --derive and a fresh abi_extract --layouts-only both differ from the committed enumerators.tsv/layouts.tsv in rows this story did not touch (regrouped anon enums; 432 layout lines): only this story's rows were taken; the committed tables hold hand-merged rows a rerun does not reproduce.",
+    "proof3 runs the proof on the final code head without regenerating (headers-gen and so are the gate's); proof2 (ebb39f42c) gave the same tables.",
+    "COORDINATOR NOTE #8874: (a) multiarch sweep done, OPEN_TREE_CLOEXEC (the one order case) fixed; 304 further public names of multiarch headers (239 in sys/platform/x86.h) left for a follow-up, listed in the handoff; (b) RTCF_/RTMSG_/RT_CLASS_ shipped, the 24 reserved/kernel sizeof_ names not shipped (ruling)."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "Go-dump sweep nameonly names (153 headers x 6 sets), libniji vs stock",
+      "before": 547,
+      "after": 381,
+      "unit": "names",
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "nameonly names of the shipped group",
+      "before": 165,
+      "after": 0,
+      "unit": "names",
+      "measured": true
+    },
+    {
+      "kind": "unblock",
+      "what": "public names missing from libgo sysinfo.c's dump (Yohane flags)",
+      "before": 67,
+      "after": 0,
+      "unit": "names (62 constants, 5 struct sizes; sizes of reserved/kernel types excluded)",
+      "measured": true
+    },
+    {
+      "kind": "tooling",
+      "what": "headers/dup-listed.tsv accepted duplicate rows",
+      "before": 3261,
+      "after": 0,
+      "unit": "rows removed (inttypes.h/icmp6.h/ip6.h and elf.h/sys/auxv.h)",
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "macro-order drops in the multiarch headers (OPEN_TREE_CLOEXEC, sys/mount.h)",
+      "before": 5,
+      "after": 0,
+      "unit": "rows",
+      "measured": true
+    }
+  ]
+}

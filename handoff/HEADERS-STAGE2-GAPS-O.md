@@ -45,6 +45,18 @@ Sweep nameonly 547 -> 382, shipped group 0 (both trees); libgo sysinfo.c missing
 header_probe both trees vs stock for the shipped names, C and C++: 560 rows 0 DIFF; fragment 0 libniji and
 --reference; dup.py 0 (3261 dup-listed rows removed).
 
+## COORDINATOR NOTE #8874 (RELEASE-SNAPSHOT-1128A), arrived mid-run
+(a) Multiarch coverage: godiff.py now also takes a header present under /usr/include/x86_64-linux-gnu (1452 units,
+was 918). Order class there: OPEN_TREE_CLOEXEC only (<sys/mount.h> included <linux/mount.h> before <fcntl.h>):
+fixed, checked by the fragment and plant o-mount-order. `nameonly` with the multiarch headers: 727 names, 304 public
+names beyond this story's list, by header: sys/platform/x86.h 239 (CPUID_INDEX_* and the feature indexes),
+sys/quota.h 21, sys/rseq.h 9, sys/acct.h 8, gnu/lib-names.h 8, sys/gmon_out.h 6, sys/ptrace.h 5, sys/profil.h 3,
+ieee754.h 3, sys/raw.h 1, sys/debugreg.h 1; struct sizes acct, acct_v3, dqinfo, if_dq*, gmon*, rseq*, msgbuf,
+raw_config_request, rawarc, tostruct, ttychars, cpuid_register_index. NOT done here (list:
+mei:~/work/headers-stage2-gaps-o/sw3-new.txt, sweep mei:~/work/headers-stage2-gaps-o/sw3-nameonly.tsv).
+(b) The 12 net/route.h names: shipped. The 24 sizeof_* of reserved or kernel-shared types: not shipped (above);
+RULING NEEDED in the hand-back.
+
 ## Next step
-Land through the train if the jobs are green. Follow-up story: the 20 public struct types and the r_debug member
-enumeration above.
+Land through the train if the jobs are green. Follow-up story (same method, hp1-style `--names` probe, splice,
+values, layouts): the multiarch batch of (a), the 20 public struct types, and the r_debug member enumeration.
