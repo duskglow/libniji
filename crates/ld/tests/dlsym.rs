@@ -317,3 +317,135 @@ fn s27_1_f_0_static_program_dlsym_fails_with_text() {
     assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "static dlsym; stderr: {}", String::from_utf8_lossy(&o.stderr));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// The lengths of the long names (issue #29): the old cut, just past it, and well past it.
+const LONG_LENS: [usize; 4] = [4096, 5000, 20000, 1 << 20];
+/// A version node whose name is 5000 bytes long.
+fn long_ver() -> String {
+    format!("V{}", "v".repeat(4999))
+}
+/// The function named `f` then `x`s, `n` bytes in all.
+fn long_name(n: usize) -> String {
+    format!("f{}", "x".repeat(n - 1))
+}
+/// Declarations binding `g<n>` to the long names, and the table of their addresses.
+fn long_decls() -> String {
+    let mut s = String::new();
+    for n in LONG_LENS {
+        s += &format!("extern int g{n}(void) __asm__(\"{}\");\n", long_name(n));
+    }
+    s + &format!("static const int lens[] = {{{}}};\n", LONG_LENS.map(|n| n.to_string()).join(", "))
+}
+
+/// The program for names of any length: argv[1] the library by path (the start found it through
+/// `LD_LIBRARY_PATH`), argv[2] the version name.
+const LONG_PROG: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static int fail(int n, const char *what) { fprintf(stderr, "check %d: %s\n", n, what); return n; }
+static char *mk(size_t n, char c0) { char *s = malloc(n + 1); memset(s, 'x', n); s[0] = c0; s[n] = 0; return s; }
+/* The text is exactly OBJ ": undefined symbol: " NAME [", version " VER], whatever its length. */
+static int text_is(const char *e, const char *obj, const char *name, const char *ver) {
+    size_t lo = strlen(obj), ln = strlen(name);
+    if (!e || strncmp(e, obj, lo) != 0 || strncmp(e + lo, ": undefined symbol: ", 20) != 0 || strncmp(e + lo + 20, name, ln) != 0) return 0;
+    e += lo + 20 + ln;
+    if (!ver) return *e == 0;
+    return strncmp(e, ", version ", 10) == 0 && strcmp(e + 10, ver) == 0;
+}
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    int (*const table[])(void) = {g4096, g5000, g20000, g1048576};
+    for (int i = 0; i < 4; i++) {
+        /* Through the PLT (lazy binding unless LD_BIND_NOW), then a data relocation's address. */
+        int (*direct[])(void) = {g4096, g5000, g20000, g1048576};
+        if (direct[i]() != 100 + i) return fail(1, "a call through the PLT");
+        if (table[i]() != 100 + i) return fail(2, "a call through a relocated address");
+    }
+    if (g4096() != 100 || g5000() != 101 || g20000() != 102 || g1048576() != 103) return fail(3, "direct calls");
+    void *h = dlopen(argv[1], RTLD_NOW);
+    if (!h) return fail(4, dlerror());
+    for (int i = 0; i < 4; i++) {
+        char *s = mk(lens[i], 'f');
+        int (*f)(void) = (int (*)(void))dlsym(h, s);
+        if (!f || f() != 100 + i || (void *)f != (void *)table[i]) { fprintf(stderr, "length %d\n", lens[i]); return fail(5, "dlsym finds the long name"); }
+        if (dlsym(RTLD_DEFAULT, s) != (void *)table[i]) { fprintf(stderr, "length %d\n", lens[i]); return fail(6, "RTLD_DEFAULT finds the long name"); }
+        free(s);
+    }
+    int (*v)(void) = (int (*)(void))dlvsym(h, "vfn", argv[2]);
+    if (!v || v() != 7) return fail(7, "dlvsym with a 5000-byte version");
+    /* Failure texts are whole; a text dlerror returned stays readable after a longer failure, until the next dlerror call. */
+    if (dlsym(h, "no_such_sym") != NULL) return fail(8, "a missing short name");
+    const char *e1 = dlerror();
+    char *keep = e1 ? strdup(e1) : NULL;
+    char *m1 = mk(20000, 'm'), *m2 = mk(30000, 'n'), *mv = mk(9000, 'W');
+    if (dlsym(h, m1) != NULL || dlsym(h, m2) != NULL) return fail(9, "missing long names");
+    if (!keep || strcmp(e1, keep) != 0) return fail(10, "an earlier text stays readable until the next dlerror");
+    if (!text_is(dlerror(), argv[1], m2, NULL)) return fail(11, "the text of a missing 30000-byte name is whole");
+    if (dlerror() != NULL) return fail(12, "the text is reported once");
+    if (dlvsym(h, "vfn", mv) != NULL || !text_is(dlerror(), argv[1], "vfn", mv)) return fail(13, "the text of a missing 9000-byte version is whole");
+    if (dlsym(h, "no_such_sym") != NULL || !text_is(dlerror(), argv[1], "no_such_sym", NULL)) return fail(14, "a short text after long ones");
+    /* The program is named by its argv[0], whole (5000 bytes when kernel-started). */
+    if (dlsym(RTLD_DEFAULT, "no_such_sym") != NULL || !text_is(dlerror(), argv[0], "no_such_sym", NULL)) return fail(15, "the text names the program by its whole argv[0]");
+    return 0;
+}
+"#;
+
+/// s27_1_c_3, s27_1_c_5 (dlsym(3), dlerror(3); issue #29: no spec clause bounds a name's length):
+/// names of 4096, 5000, 20000 and 1 MiB bytes resolve through `dlsym` (a handle and
+/// `RTLD_DEFAULT`), through the PLT (lazily and with `LD_BIND_NOW`) and through a data relocation;
+/// `dlvsym` takes a 5000-byte version; failure texts for 30000-byte names and 9000-byte versions
+/// are whole, and a text `dlerror` returned stays readable after a longer failure until the next
+/// `dlerror` call; the start finds the library (`DT_NEEDED` by its soname) only through a directory
+/// more than 6000 bytes into `LD_LIBRARY_PATH`; a text names the program by a 5000-byte `argv[0]`. Each run kernel-started and through `ld.so PROGRAM`.
+#[test]
+fn s27_1_c_3_dlsym_long_names_any_length() {
+    let Some((d, ld, libc, crt1)) = setup("long") else { return };
+    let dir = d.to_str().unwrap();
+    let libc_s = libc.to_str().unwrap();
+    let mut lib = String::new();
+    for (i, n) in LONG_LENS.into_iter().enumerate() {
+        lib += &format!("int g{n}(void) __asm__(\"{}\");\nint g{n}(void) {{ return {}; }}\n", long_name(n), 100 + i);
+    }
+    lib += "int vfn(void) { return 7; }\n";
+    std::fs::write(d.join("liblong.map"), format!("{} {{ global: *; }};\n", long_ver())).unwrap();
+    let map = format!("-Wl,--version-script={dir}/liblong.map");
+    let so = cc(&d, "liblong.so", &lib, &["-nostdlib", "-fPIC", "-shared", "-Wl,-soname,liblong.so", &map]);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let src = format!("{}{LONG_PROG}", long_decls());
+    let p = cc(
+        &d,
+        "longprog",
+        &src,
+        &["-nostdlib", "-fPIE", "-pie", "-Wl,-z,lazy", "-Wl,--no-as-needed", &interp, crt1.to_str().unwrap(), so.to_str().unwrap(), libc_s, ld.to_str().unwrap(), "-lgcc"],
+    );
+    let mut path = String::new();
+    while path.len() < 6000 {
+        path += "/nonexistent-directory-before-the-library:";
+    }
+    path += dir;
+    for bind_now in [false, true] {
+        for (how, mut cmd) in [("kernel-started", {
+            use std::os::unix::process::CommandExt;
+            let mut c = Command::new(&p);
+            c.arg0(format!("longprog-{}", "a".repeat(4991)));
+            c
+        }), ("ld.so PROGRAM", {
+            let mut c = Command::new(&ld);
+            c.arg(&p);
+            c
+        })] {
+            use std::os::unix::process::ExitStatusExt;
+            cmd.env("LD_LIBRARY_PATH", &path).args([so.to_str().unwrap(), &long_ver()]);
+            if bind_now {
+                cmd.env("LD_BIND_NOW", "1");
+            }
+            let o = cmd.output().unwrap();
+            let err = String::from_utf8_lossy(&o.stderr);
+            let err = &err[..err.len().min(2000)];
+            assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{how}, LD_BIND_NOW {bind_now}: long-name check {:?} failed; stderr: {err}", o.status.code());
+        }
+    }
+    std::fs::remove_dir_all(&d).ok();
+}

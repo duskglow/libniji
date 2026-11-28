@@ -317,18 +317,32 @@ crate::internal_entry! {
 /// dlvsym(3); phase 14 DL-16b): `csys/src/machine/dl.S` passes the caller's return address. In a
 /// program `ld.so` started, the loader's entry does the work (`crates/boundary/src/ld/dlopen/dlsym.rs`).
 /// Elsewhere (a static program, ruling #5005, D-27.33) NULL with the text `<dlsym|dlvsym>: no
-/// symbols can be looked up in a statically linked program`, never a crash.
+/// symbols can be looked up in a statically linked program`, never a crash. Never inlined: the
+/// library's own callers (`locale::compat_ctype_objects`, in the start-up layout's hot group)
+/// then keep one shape whatever the inliner makes of the lookup (inlined, a loop of six lookups
+/// was unrolled to 1127 bytes against 600 on next and put mode tool over its release window
+/// budget; called, 671 bytes and within it).
+#[inline(never)]
 pub extern "C" fn niji_dl_sym(handle: *mut c_void, name: *const c_char, version: *const c_char, caller: usize) -> *mut c_void {
     let f = LOADER_DLSYM.load(Ordering::Acquire);
     if f == 0 {
-        let who: &[u8] = if version.is_null() { b"dlsym" } else { b"dlvsym" };
-        crate::dlerr::set(&[who, b": no symbols can be looked up in a statically linked program"]);
-        return core::ptr::null_mut();
+        return dl_sym_static(version);
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
     let r = crate::ffi::niji_machine_call4(f, w(handle.expose_provenance()), w(name.expose_provenance()), w(version.expose_provenance()), w(caller));
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
+
+/// [`niji_dl_sym`] in a program `ld.so` did not start: NULL with the static-program text. Out of
+/// line, so the lookup the library inlines into its own callers (`locale::compat_ctype_objects`,
+/// in the start-up layout's hot group) does not carry `dlerr::set`, whatever that function's size.
+#[cold]
+#[inline(never)]
+fn dl_sym_static(version: *const c_char) -> *mut c_void {
+    let who: &[u8] = if version.is_null() { b"dlsym" } else { b"dlvsym" };
+    crate::dlerr::set(&[who, b": no symbols can be looked up in a statically linked program"]);
+    core::ptr::null_mut()
+}
 
 export! { asm "GLIBC_2.34";
 /// `dlsym(handle, name)`: the symbol is `csys/src/machine/dl.S`'s (it captures the caller); this is
