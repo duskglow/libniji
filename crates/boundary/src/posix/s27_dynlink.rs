@@ -317,7 +317,12 @@ crate::internal_entry! {
 /// dlvsym(3); phase 14 DL-16b): `csys/src/machine/dl.S` passes the caller's return address. In a
 /// program `ld.so` started, the loader's entry does the work (`crates/boundary/src/ld/dlopen/dlsym.rs`).
 /// Elsewhere (a static program, ruling #5005, D-27.33) NULL with the text `<dlsym|dlvsym>: no
-/// symbols can be looked up in a statically linked program`, never a crash.
+/// symbols can be looked up in a statically linked program`, never a crash. Never inlined: the
+/// library's own callers (`locale::compat_ctype_objects`, in the start-up layout's hot group)
+/// then keep one shape whatever the inliner makes of the lookup (inlined, a loop of six lookups
+/// was unrolled to 1127 bytes against 600 on next and put mode tool over its release window
+/// budget; called, 671 bytes and within it).
+#[inline(never)]
 pub extern "C" fn niji_dl_sym(handle: *mut c_void, name: *const c_char, version: *const c_char, caller: usize) -> *mut c_void {
     let f = LOADER_DLSYM.load(Ordering::Acquire);
     if f == 0 {
