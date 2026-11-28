@@ -400,7 +400,7 @@ int main(int argc, char **argv) {
 /// `dlerror` call; the start finds the library (`DT_NEEDED` by its soname) only through a directory
 /// more than 6000 bytes into `LD_LIBRARY_PATH`; a text names the program by a 5000-byte `argv[0]`. Each run kernel-started and through `ld.so PROGRAM`.
 #[test]
-fn s27_1_c_3_dlsym_names_of_any_length() {
+fn s27_1_c_3_dlsym_long_names_any_length() {
     let Some((d, ld, libc, crt1)) = setup("long") else { return };
     let dir = d.to_str().unwrap();
     let libc_s = libc.to_str().unwrap();
