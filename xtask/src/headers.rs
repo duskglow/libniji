@@ -874,6 +874,11 @@ impl Gen<'_> {
     /// The declaration of one table name of a visibility.tsv kind: every placement (`@@emit`, the rows test of
     /// [`rows`]) goes through here to the emitter of its construct.
     fn item(&mut self, name: &str, kind: &str) {
+        // An enumerator of an enumeration declared in a structure's member: that structure's definition declares it
+        // (as in `emit`).
+        if kind == "enumerator" && self.t.enum_of.get(name).is_some_and(|tag| tag.starts_with("member ")) {
+            return;
+        }
         match kind {
             "macro" => {
                 let at = self.out.len();

@@ -169,6 +169,7 @@ function	__atanl	complex.h			long double (long double)
 typedef	__atomic_wide_counter	aio.h	8	8	__atomic_wide_counter
 function	__b64_ntop	resolv.h			int (unsigned char const*, unsigned long, char*, unsigned long)
 function	__b64_pton	resolv.h			int (char const*, unsigned char*, unsigned long)
+typedef	__be16	netatalk/at.h	2	2	unsigned short
 typedef	__blkcnt64_t	aio.h	8	8	long
 typedef	__blkcnt_t	aio.h	8	8	long
 typedef	__blksize_t	aio.h	8	8	long
@@ -577,6 +578,7 @@ function	__jnf64x	complex.h			_Float64x (int, _Float64x)
 function	__jnl	complex.h			long double (int, long double)
 typedef	__kernel_long_t	arpa/inet.h	8	8	long
 typedef	__kernel_old_time_t	net/if_ppp.h	8	8	long
+typedef	__kernel_sa_family_t	netatalk/at.h	2	2	unsigned short
 typedef	__kernel_ulong_t	arpa/inet.h	8	8	unsigned long
 typedef	__key_t	aio.h	4	4	int
 function	__ldexp	complex.h			double (double, int)
@@ -983,6 +985,7 @@ object	__tzname	pthread.h	16	8	char* [2]
 typedef	__u16	ftw.h	2	2	unsigned short
 typedef	__u32	ftw.h	4	4	unsigned int
 typedef	__u64	ftw.h	8	8	unsigned long long
+typedef	__u8	netatalk/at.h	1	1	unsigned char
 typedef	__u_char	aio.h	1	1	unsigned char
 typedef	__u_int	aio.h	4	4	unsigned int
 typedef	__u_long	aio.h	8	8	unsigned long
