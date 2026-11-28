@@ -2,18 +2,17 @@
   "task": "HEADERS-STAGE2-GAPS-P",
   "result": "Items 1-2: function-like macros over function names now match stock per language, __OPTIMIZE__ and __NO_CTYPE (class sweep 0 of 20086 units; Yohane's list empty both ways); struct gaih_addrtuple in <nss.h> with stock's layout. Item 3 (19 structs, RT_*) not started; llvm/systemd unit compiles not run.",
   "branch": "task/headers-stage2-gaps-p",
-  "head": "79df43626",
+  "head": "051b0f2bf",
   "jobs": [
-    {"host": "shiki", "label": "headers-stage2-gaps-p-gate3"},
-    {"host": "shiki", "label": "headers-stage2-gaps-p-plants3"},
-    {"host": "shiki", "label": "headers-stage2-gaps-p-proof4"}
+    {"host": "shiki", "label": "headers-stage2-gaps-p-gate4"},
+    {"host": "shiki", "label": "headers-stage2-gaps-p-plants4"}
   ],
   "rulings": [],
   "informational": [
     "Outside this class (follow-up): uppercase/leakage function-like macro differences (CMSG_*, INT8_C.. via netinet/ether.h, net/if_ppp.h, net/route.h, netinet/ip.h; be16toh.. via netpacket/packet.h, net/ppp_defs.h, utmpx.h; missing DT_*TAGIDX, IPTOS_*/IPOPT_*, SIMPLEQ_*, W_EXITCODE, DL_CALL_FCT, NL_LOCALE_NAME, NSS_DECLARE_MODULE_FUNCTIONS, sys/quota.h btodb..); list in handoff/HEADERS-STAGE2-GAPS-P.md; rerun with fnmacro_sweep.py --all",
     "sys/vm86.h compiles in libniji where stock's refuses x86-64",
     "time64only: headers that do not include features.h (arpa/ftp.h, arpa/telnet.h, arpa/tftp.h, net/if_slip.h, netpacket/packet.h, net/ppp-comp.h, sys/ttychars.h, sys/ttydefaults.h) compile in stock but not in libniji",
-    "Superseded: gate (precheck static red: release-notes front matter, fixed 2b0f36574), gate2 (s19 attr_probe: -Wformat-security lost through ngettext/dngettext macros, fixed 79df43626), plants/plants2, proof1-3 (older heads)",
+    "Superseded: gate (precheck static red: release-notes front matter, fixed 2b0f36574), gate2 (s19 attr_probe: -Wformat-security lost through ngettext/dngettext macros, fixed 79df43626), gate3 and plants3 (green, but their tested-content record caught a concurrent headers-gen of proof4 in the role), plants/plants2, proof1-3 (older heads); proof4 (79df43626: class sweep 0 of 20086, header_check 0 failed of 26548) is evidence, not a recorded job",
     "GAPS-L's systemd 257.13 tree on keke was fetched with curl (before the pkgsrc_root.sh rule); not used here"
   ],
   "refused": [],
