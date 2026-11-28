@@ -16,7 +16,8 @@
 //! * `@@owns A B ...`: the template owns these names too (it defines them itself under an `@@if`).
 //! * `@@owns-macro A B ...`: the template defines these macros itself; their function rows are still emitted.
 //! * `@@value(NAME)` (inline): the C literal of NAME from `macros.tsv`.
-//! * `@@when NAME`: `#if` with the condition of NAME, which the template does not own.
+//! * `@@when NAME [KIND]`: `#if` with the condition of NAME, which the template does not own (KIND: of its
+//!   visibility.tsv row of that kind, e.g. `function`; default the first row).
 //! * `@@enum TAG [plain]`: `enum TAG` from enumerators.tsv, its enumerators this header lists also self-naming macros
 //!   (`plain`: no macros, where the reference's header defines none).
 //! * `@@hidden-member MEMBER NAME...`: where an aggregate's member MEMBER is a structure whose tag this header shows
@@ -1224,7 +1225,9 @@ pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
                 Some("@@enum") => g.enumeration(&l.split_whitespace().skip(1).collect::<Vec<_>>()),
                 Some("@@if") | Some("@@when") => {
                     let n = l.split_whitespace().nth(1).unwrap_or("");
-                    let c = g.cond(n, None);
+                    // An optional third word names the row's kind (`@@when fwrite_unlocked function`): the condition of
+                    // that row, not of the first row of the name (a macro row only the -O2 probes show).
+                    let c = g.cond(n, l.split_whitespace().nth(2));
                     g.out.push(format!("#if {c}"));
                 }
                 _ => {

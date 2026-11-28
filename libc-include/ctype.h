@@ -491,11 +491,14 @@ enum {
 # endif
 #endif
 
-/* __tolower_l and __toupper_l: declared functions (the exports tolower_l and toupper_l call under _FORTIFY_SOURCE;
-   R-H7: postgresql-17), and under _FORTIFY_SOURCE also macros that call them, as the reference's header shows them. */
-#if __NIJI_FORTIFY >= 1
-# define __tolower_l(c, l) __tolower_l ((c), (l))
-# define __toupper_l(c, l) __toupper_l ((c), (l))
+/* __tolower_l and __toupper_l: declared functions (the exports tolower_l and toupper_l call when the compiler
+   optimizes; R-H7: postgresql-17), and in C when it optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE) also
+   macros that call them, as the reference's header shows them (black-box probe, -O0 and -O2, C and C++). */
+#if __NIJI_POSIX >= 200809
+# if defined __OPTIMIZE__ && !defined __cplusplus
+#  define __tolower_l(c, l) __tolower_l ((c), (l))
+#  define __toupper_l(c, l) __toupper_l ((c), (l))
+# endif
 #endif
 
 /* _ISbit (BIT): the mask of class bit BIT (0..15) in the table's little-endian 16-bit entries, the value the class
@@ -552,7 +555,11 @@ enum { _ISpunct = 4 };
 
 __NIJI_END_C
 
-#ifndef __cplusplus
+/* __NO_CTYPE (defined by the C++ library's configuration header, libstdc++'s os_defines.h, before any C header it
+   includes): no classification or case macro, so the C++ library's own functions of those names are declared as
+   written; the functions themselves stay declared (black-box probe of the reference, C and C++, with and without it;
+   HEADERS-STAGE2-GAPS-P). Only tolower_l and toupper_l below stay macros under it. */
+#if !defined __cplusplus && !defined __NO_CTYPE
 /* The mask of a class in the table's unsigned short entries (little-endian bit order, Appendix C.9). */
 # define __isctype(c, type) ((*__ctype_b_loc ())[(int) (c)] & (unsigned short) (type))
 # define isalnum(c) __isctype ((c), _ISalnum)
@@ -569,13 +576,16 @@ __NIJI_END_C
 #if __NIJI_ISOC >= 1999 && __NIJI_CXX < 1
 #  define isblank(c) __isctype ((c), _ISblank)
 #endif
-#if __NIJI_FORTIFY >= 1
+/* tolower and toupper are macros in C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE),
+   as in the reference (black-box probe: -O0 and -O2, each with and without _FORTIFY_SOURCE). */
+# ifdef __OPTIMIZE__
 #  define tolower(c) (__extension__ ({ int __c = (c); __c >= -128 && __c < 256 ? (*__ctype_tolower_loc ())[__c] : __c; }))
 #  define toupper(c) (__extension__ ({ int __c = (c); __c >= -128 && __c < 256 ? (*__ctype_toupper_loc ())[__c] : __c; }))
 #endif
 #endif
 
-/* The macros below are macros in C and in C++ (visibility.tsv). */
+/* The macros below are macros in C and in C++ (visibility.tsv), except under __NO_CTYPE (above). */
+#ifndef __NO_CTYPE
 #if defined __USE_MISC || __NIJI_XSI >= 400
 # define _tolower(c) ((int) (*__ctype_tolower_loc ())[(int) (c)])
 # define _toupper(c) ((int) (*__ctype_toupper_loc ())[(int) (c)])
@@ -584,6 +594,12 @@ __NIJI_END_C
 # define isascii(c) ((((c) & ~0x7f)) == 0)
 # define toascii(c) ((c) & 0x7f)
 #endif
+/* isascii_l and toascii_l: macros only (no library function), where __USE_MISC is; each evaluates c and l once and
+   is isascii or toascii of c, type int, whatever the locale (black-box probe of values, type and evaluations). */
+# ifdef __USE_MISC
+#  define isascii_l(c, l) ((void) (l), isascii (c))
+#  define toascii_l(c, l) ((void) (l), toascii (c))
+# endif
 /* The locale_t forms (POSIX.1-2008) are macros that call the exported functions of the same name (a macro does not
    expand inside its own replacement), so a call behaves exactly as the function does for every locale argument. */
 #if __NIJI_POSIX >= 200809
@@ -600,10 +616,15 @@ __NIJI_END_C
 # define isupper_l(c, l) isupper_l ((c), (l))
 # define isxdigit_l(c, l) isxdigit_l ((c), (l))
 #endif
-/* Under _FORTIFY_SOURCE a call to tolower_l or toupper_l references __tolower_l or __toupper_l (callsites.tsv). */
-#if __NIJI_FORTIFY >= 1
-# define tolower_l(c, l) __tolower_l ((c), (l))
-# define toupper_l(c, l) __toupper_l ((c), (l))
+#endif
+/* In C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE; also under __NO_CTYPE), a call to
+   tolower_l or toupper_l references __tolower_l or __toupper_l (callsites.tsv; black-box probe of the reference's
+   macros and of the symbol an -O2 call references). Not in C++. */
+#if __NIJI_POSIX >= 200809
+# if defined __OPTIMIZE__ && !defined __cplusplus
+#  define tolower_l(c, l) __tolower_l ((c), (l))
+#  define toupper_l(c, l) __toupper_l ((c), (l))
+# endif
 #endif
 
 #endif

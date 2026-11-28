@@ -4129,6 +4129,14 @@ enum {
 # define sigev_notify_attributes _sigev_un._sigev_thread._attribute
 #endif
 
+/* sigmask(sig): the sigblock(2) mask bit of signal sig, int (1 << (sig - 1), sigmask (32) the int of 0x80000000),
+   usable in a constant expression, where sigblock is declared; each use warns that it is deprecated (a GCC warning
+   pragma: an error under -Werror). Black-box probe of the reference: values, type, constant use, the diagnostic, C
+   and C++ (R-H7). */
+#if defined __USE_MISC
+# define sigmask(sig) _Pragma ("GCC warning \"sigmask is deprecated\"") ((int) (1u << ((sig) - 1)))
+#endif
+
 /* unistd.h's retry macro; signal.h shows it under the GNU levels as well (its body names errno and EINTR at the use). */
 #if defined __USE_GNU
 # ifndef TEMP_FAILURE_RETRY

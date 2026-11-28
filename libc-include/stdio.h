@@ -1415,10 +1415,17 @@ __NIJI_FORTIFY_FN int vsprintf (char *__p0, const char *__p1, __builtin_va_list 
 #endif
 __NIJI_END_C
 
-/* Under _FORTIFY_SOURCE fwrite_unlocked is also a macro (visibility.tsv); a call still references the exported
-   fwrite_unlocked (callsites.tsv), which this one calls (a macro does not expand inside its own replacement). */
-#if __NIJI_FORTIFY >= 1
-# define fwrite_unlocked(ptr, size, n, stream) fwrite_unlocked ((ptr), (size), (n), (stream))
+/* In C when the compiler optimizes (__OPTIMIZE__), fwrite_unlocked is also a macro, and so is fread_unlocked unless
+   _FORTIFY_SOURCE makes it the checking inline above; not in C++ (black-box probe of the reference: -O0 and -O2, each
+   with and without _FORTIFY_SOURCE, C and C++; R-H7: llvm-19's own C++ fwrite_unlocked). A call still references
+   the exported function (callsites.tsv), which each calls (a macro does not expand inside its own replacement). */
+#if defined __USE_MISC
+# if defined __OPTIMIZE__ && !defined __cplusplus && !defined __NIJI_STDIO_NO_OPT_MACROS
+#  define fwrite_unlocked(ptr, size, n, stream) fwrite_unlocked ((ptr), (size), (n), (stream))
+#  if !__NIJI_FORTIFY
+#   define fread_unlocked(ptr, size, n, stream) fread_unlocked ((ptr), (size), (n), (stream))
+#  endif
+# endif
 #endif
 
 #endif

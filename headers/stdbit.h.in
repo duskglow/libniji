@@ -98,77 +98,79 @@ extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_ceil_ui (
 extern __inline __attribute__ ((__gnu_inline__)) unsigned long stdc_bit_ceil_ul (unsigned long __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((unsigned long) (__v - 1))) - 0u); return __n >= 64u ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << __n); }
 extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_ull stdc_bit_ceil_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) (__v - 1))) - 0u); return __n >= 64u ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << __n); }
 
-/* The functions are also macros of their own name, so `#ifdef stdc_bit_width_uc` is true. */
-#define stdc_leading_zeros_uc stdc_leading_zeros_uc
-#define stdc_leading_zeros_us stdc_leading_zeros_us
-#define stdc_leading_zeros_ui stdc_leading_zeros_ui
-#define stdc_leading_zeros_ul stdc_leading_zeros_ul
-#define stdc_leading_zeros_ull stdc_leading_zeros_ull
-#define stdc_leading_ones_uc stdc_leading_ones_uc
-#define stdc_leading_ones_us stdc_leading_ones_us
-#define stdc_leading_ones_ui stdc_leading_ones_ui
-#define stdc_leading_ones_ul stdc_leading_ones_ul
-#define stdc_leading_ones_ull stdc_leading_ones_ull
-#define stdc_trailing_zeros_uc stdc_trailing_zeros_uc
-#define stdc_trailing_zeros_us stdc_trailing_zeros_us
-#define stdc_trailing_zeros_ui stdc_trailing_zeros_ui
-#define stdc_trailing_zeros_ul stdc_trailing_zeros_ul
-#define stdc_trailing_zeros_ull stdc_trailing_zeros_ull
-#define stdc_trailing_ones_uc stdc_trailing_ones_uc
-#define stdc_trailing_ones_us stdc_trailing_ones_us
-#define stdc_trailing_ones_ui stdc_trailing_ones_ui
-#define stdc_trailing_ones_ul stdc_trailing_ones_ul
-#define stdc_trailing_ones_ull stdc_trailing_ones_ull
-#define stdc_first_leading_zero_uc stdc_first_leading_zero_uc
-#define stdc_first_leading_zero_us stdc_first_leading_zero_us
-#define stdc_first_leading_zero_ui stdc_first_leading_zero_ui
-#define stdc_first_leading_zero_ul stdc_first_leading_zero_ul
-#define stdc_first_leading_zero_ull stdc_first_leading_zero_ull
-#define stdc_first_leading_one_uc stdc_first_leading_one_uc
-#define stdc_first_leading_one_us stdc_first_leading_one_us
-#define stdc_first_leading_one_ui stdc_first_leading_one_ui
-#define stdc_first_leading_one_ul stdc_first_leading_one_ul
-#define stdc_first_leading_one_ull stdc_first_leading_one_ull
-#define stdc_first_trailing_zero_uc stdc_first_trailing_zero_uc
-#define stdc_first_trailing_zero_us stdc_first_trailing_zero_us
-#define stdc_first_trailing_zero_ui stdc_first_trailing_zero_ui
-#define stdc_first_trailing_zero_ul stdc_first_trailing_zero_ul
-#define stdc_first_trailing_zero_ull stdc_first_trailing_zero_ull
-#define stdc_first_trailing_one_uc stdc_first_trailing_one_uc
-#define stdc_first_trailing_one_us stdc_first_trailing_one_us
-#define stdc_first_trailing_one_ui stdc_first_trailing_one_ui
-#define stdc_first_trailing_one_ul stdc_first_trailing_one_ul
-#define stdc_first_trailing_one_ull stdc_first_trailing_one_ull
-#define stdc_count_zeros_uc stdc_count_zeros_uc
-#define stdc_count_zeros_us stdc_count_zeros_us
-#define stdc_count_zeros_ui stdc_count_zeros_ui
-#define stdc_count_zeros_ul stdc_count_zeros_ul
-#define stdc_count_zeros_ull stdc_count_zeros_ull
-#define stdc_count_ones_uc stdc_count_ones_uc
-#define stdc_count_ones_us stdc_count_ones_us
-#define stdc_count_ones_ui stdc_count_ones_ui
-#define stdc_count_ones_ul stdc_count_ones_ul
-#define stdc_count_ones_ull stdc_count_ones_ull
-#define stdc_has_single_bit_uc stdc_has_single_bit_uc
-#define stdc_has_single_bit_us stdc_has_single_bit_us
-#define stdc_has_single_bit_ui stdc_has_single_bit_ui
-#define stdc_has_single_bit_ul stdc_has_single_bit_ul
-#define stdc_has_single_bit_ull stdc_has_single_bit_ull
-#define stdc_bit_width_uc stdc_bit_width_uc
-#define stdc_bit_width_us stdc_bit_width_us
-#define stdc_bit_width_ui stdc_bit_width_ui
-#define stdc_bit_width_ul stdc_bit_width_ul
-#define stdc_bit_width_ull stdc_bit_width_ull
-#define stdc_bit_floor_uc stdc_bit_floor_uc
-#define stdc_bit_floor_us stdc_bit_floor_us
-#define stdc_bit_floor_ui stdc_bit_floor_ui
-#define stdc_bit_floor_ul stdc_bit_floor_ul
-#define stdc_bit_floor_ull stdc_bit_floor_ull
-#define stdc_bit_ceil_uc stdc_bit_ceil_uc
-#define stdc_bit_ceil_us stdc_bit_ceil_us
-#define stdc_bit_ceil_ui stdc_bit_ceil_ui
-#define stdc_bit_ceil_ul stdc_bit_ceil_ul
-#define stdc_bit_ceil_ull stdc_bit_ceil_ull
+/* The functions are also function-like macros of their own name that call them, so `#ifdef stdc_bit_width_uc` is true
+   and `&stdc_bit_width_uc` still names the function (black-box probe of the reference: function-like, C and C++, every
+   configuration, results of the function's type, the argument evaluated once). */
+#define stdc_leading_zeros_uc(__x) stdc_leading_zeros_uc (__x)
+#define stdc_leading_zeros_us(__x) stdc_leading_zeros_us (__x)
+#define stdc_leading_zeros_ui(__x) stdc_leading_zeros_ui (__x)
+#define stdc_leading_zeros_ul(__x) stdc_leading_zeros_ul (__x)
+#define stdc_leading_zeros_ull(__x) stdc_leading_zeros_ull (__x)
+#define stdc_leading_ones_uc(__x) stdc_leading_ones_uc (__x)
+#define stdc_leading_ones_us(__x) stdc_leading_ones_us (__x)
+#define stdc_leading_ones_ui(__x) stdc_leading_ones_ui (__x)
+#define stdc_leading_ones_ul(__x) stdc_leading_ones_ul (__x)
+#define stdc_leading_ones_ull(__x) stdc_leading_ones_ull (__x)
+#define stdc_trailing_zeros_uc(__x) stdc_trailing_zeros_uc (__x)
+#define stdc_trailing_zeros_us(__x) stdc_trailing_zeros_us (__x)
+#define stdc_trailing_zeros_ui(__x) stdc_trailing_zeros_ui (__x)
+#define stdc_trailing_zeros_ul(__x) stdc_trailing_zeros_ul (__x)
+#define stdc_trailing_zeros_ull(__x) stdc_trailing_zeros_ull (__x)
+#define stdc_trailing_ones_uc(__x) stdc_trailing_ones_uc (__x)
+#define stdc_trailing_ones_us(__x) stdc_trailing_ones_us (__x)
+#define stdc_trailing_ones_ui(__x) stdc_trailing_ones_ui (__x)
+#define stdc_trailing_ones_ul(__x) stdc_trailing_ones_ul (__x)
+#define stdc_trailing_ones_ull(__x) stdc_trailing_ones_ull (__x)
+#define stdc_first_leading_zero_uc(__x) stdc_first_leading_zero_uc (__x)
+#define stdc_first_leading_zero_us(__x) stdc_first_leading_zero_us (__x)
+#define stdc_first_leading_zero_ui(__x) stdc_first_leading_zero_ui (__x)
+#define stdc_first_leading_zero_ul(__x) stdc_first_leading_zero_ul (__x)
+#define stdc_first_leading_zero_ull(__x) stdc_first_leading_zero_ull (__x)
+#define stdc_first_leading_one_uc(__x) stdc_first_leading_one_uc (__x)
+#define stdc_first_leading_one_us(__x) stdc_first_leading_one_us (__x)
+#define stdc_first_leading_one_ui(__x) stdc_first_leading_one_ui (__x)
+#define stdc_first_leading_one_ul(__x) stdc_first_leading_one_ul (__x)
+#define stdc_first_leading_one_ull(__x) stdc_first_leading_one_ull (__x)
+#define stdc_first_trailing_zero_uc(__x) stdc_first_trailing_zero_uc (__x)
+#define stdc_first_trailing_zero_us(__x) stdc_first_trailing_zero_us (__x)
+#define stdc_first_trailing_zero_ui(__x) stdc_first_trailing_zero_ui (__x)
+#define stdc_first_trailing_zero_ul(__x) stdc_first_trailing_zero_ul (__x)
+#define stdc_first_trailing_zero_ull(__x) stdc_first_trailing_zero_ull (__x)
+#define stdc_first_trailing_one_uc(__x) stdc_first_trailing_one_uc (__x)
+#define stdc_first_trailing_one_us(__x) stdc_first_trailing_one_us (__x)
+#define stdc_first_trailing_one_ui(__x) stdc_first_trailing_one_ui (__x)
+#define stdc_first_trailing_one_ul(__x) stdc_first_trailing_one_ul (__x)
+#define stdc_first_trailing_one_ull(__x) stdc_first_trailing_one_ull (__x)
+#define stdc_count_zeros_uc(__x) stdc_count_zeros_uc (__x)
+#define stdc_count_zeros_us(__x) stdc_count_zeros_us (__x)
+#define stdc_count_zeros_ui(__x) stdc_count_zeros_ui (__x)
+#define stdc_count_zeros_ul(__x) stdc_count_zeros_ul (__x)
+#define stdc_count_zeros_ull(__x) stdc_count_zeros_ull (__x)
+#define stdc_count_ones_uc(__x) stdc_count_ones_uc (__x)
+#define stdc_count_ones_us(__x) stdc_count_ones_us (__x)
+#define stdc_count_ones_ui(__x) stdc_count_ones_ui (__x)
+#define stdc_count_ones_ul(__x) stdc_count_ones_ul (__x)
+#define stdc_count_ones_ull(__x) stdc_count_ones_ull (__x)
+#define stdc_has_single_bit_uc(__x) stdc_has_single_bit_uc (__x)
+#define stdc_has_single_bit_us(__x) stdc_has_single_bit_us (__x)
+#define stdc_has_single_bit_ui(__x) stdc_has_single_bit_ui (__x)
+#define stdc_has_single_bit_ul(__x) stdc_has_single_bit_ul (__x)
+#define stdc_has_single_bit_ull(__x) stdc_has_single_bit_ull (__x)
+#define stdc_bit_width_uc(__x) stdc_bit_width_uc (__x)
+#define stdc_bit_width_us(__x) stdc_bit_width_us (__x)
+#define stdc_bit_width_ui(__x) stdc_bit_width_ui (__x)
+#define stdc_bit_width_ul(__x) stdc_bit_width_ul (__x)
+#define stdc_bit_width_ull(__x) stdc_bit_width_ull (__x)
+#define stdc_bit_floor_uc(__x) stdc_bit_floor_uc (__x)
+#define stdc_bit_floor_us(__x) stdc_bit_floor_us (__x)
+#define stdc_bit_floor_ui(__x) stdc_bit_floor_ui (__x)
+#define stdc_bit_floor_ul(__x) stdc_bit_floor_ul (__x)
+#define stdc_bit_floor_ull(__x) stdc_bit_floor_ull (__x)
+#define stdc_bit_ceil_uc(__x) stdc_bit_ceil_uc (__x)
+#define stdc_bit_ceil_us(__x) stdc_bit_ceil_us (__x)
+#define stdc_bit_ceil_ui(__x) stdc_bit_ceil_ui (__x)
+#define stdc_bit_ceil_ul(__x) stdc_bit_ceil_ul (__x)
+#define stdc_bit_ceil_ull(__x) stdc_bit_ceil_ull (__x)
 
 # ifndef __cplusplus
 #  define stdc_leading_zeros(__x) (_Generic ((__x), unsigned char: stdc_leading_zeros_uc, unsigned short: stdc_leading_zeros_us, unsigned int: stdc_leading_zeros_ui, unsigned long: stdc_leading_zeros_ul, unsigned long long: stdc_leading_zeros_ull) (__x))
