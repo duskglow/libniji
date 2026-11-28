@@ -2,22 +2,201 @@
  "task": "RELEASE-SNAPSHOT-1128A",
  "model": "opus",
  "tokens": null,
- "result": "COMPLETE: snapshot-ready at 051f93be210345e5462bca75432433cdf0457fff (serial 2026-11-28.1, staged on keke); Yohane's four units 12/12 on both flavours' packaged headers, libgo dump has _AF_INET/_AF_PACKET/_ENOTSUP, whole header_check 25760/25760 + problems 0 on system/coexist/tree, dupval 0, fixincl 0, gcc-14 libstdc++ configure 0 differing; known per ruling #8874 (to GAPS-O): OPEN_TREE_CLOEXEC order drop in <sys/mount.h> alone, 36 grepped names libgo does not use",
+ "result": "PENDING JOBS: snapshot-ready at 051f93be210345e5462bca75432433cdf0457fff (serial 2026-11-28.1, staged on keke); Yohane's four units 12/12 on both flavours' packaged headers, libgo dump has _AF_INET/_AF_PACKET/_ENOTSUP, whole header_check 25760/25760 + problems 0 on system/coexist/tree, dupval 0, fixincl 0, gcc-14 libstdc++ configure 0 differing; known per ruling #8874 (to GAPS-O): OPEN_TREE_CLOEXEC order drop in <sys/mount.h> alone, 36 grepped names libgo does not use; configure diff (mei cdiff-1) still running, 375/438 packages: no new row",
  "branch": "task/release-snapshot-1128a",
  "head": null,
- "jobs": [],
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "release-snapshot-1128a-smoke-sh1-1"
+  },
+  {
+   "host": "shiki",
+   "label": "release-snapshot-1128a-debs-1"
+  },
+  {
+   "host": "shiki",
+   "label": "release-snapshot-1128a-gate-1"
+  },
+  {
+   "host": "shiki",
+   "label": "release-snapshot-1128a-plants-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-hc-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-g14m-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-units-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-units2-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-addstock-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-kcmp-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-stage-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-install-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-pkgdiff-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-smoke-keke-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-startup-keke-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-kstart-keke-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-rstart-keke-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-startup215-keke-1"
+  },
+  {
+   "host": "keke",
+   "label": "release-snapshot-1128a-gaimass-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-gi-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-g14-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-cxxp-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-dupval-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-dupval-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-yb11-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-yb6-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-yb8-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-hp-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-hp2-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-hp3-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-cdiffg14-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-ybuild-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-cmp13a-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-cmp13b-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-tails-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-lint-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-smoke-mei-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-startup-mei-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-ystage2-niji-1"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1128a-cdiff-1"
+  }
+ ],
  "rulings": [
-  {"item": "#8874 two literal blocking failures (K1 OPEN_TREE_CLOEXEC order-only drop in <sys/mount.h>; K2 36 mksysinfo-grepped names missing, none used by libgo)", "recommendation": "ruled 11:46Z: cut 28.1, both to HEADERS-STAGE2-GAPS-O"}
+  {
+   "item": "#8874 two literal blocking failures (K1 OPEN_TREE_CLOEXEC order-only drop in <sys/mount.h>; K2 36 mksysinfo-grepped names missing, none used by libgo)",
+   "recommendation": "ruled 11:46Z: cut 28.1, both to HEADERS-STAGE2-GAPS-O"
+  }
  ],
  "informational": [
   "copy.sh copies regular files only and skips logs-*: x/r241's 66 symlinks and logs-ystage2-stock were lost on mei (false DIFFs in yb10-1/yb11-1, ystage2cmp-1 bad=4); restored from 1127C, reruns equal 27.3",
   "27.3's cdiff-1 result files were swept from RAM before this run; compared by class and count (its log's TWO-SIDE line); this run keeps its files on disk (mei ~/work/RELEASE-SNAPSHOT-1128A/keep/)",
   "GAPS-N's Go-dump sweep took only headers stock has at the top of /usr/include, so sys/*.h (multiarch on stock) were never swept; this run's packaged sweep covers them (1458 units vs 918)",
-  "gcc-14 bootstrap with the -dfsg orig: stage-1 s-tm-texi stop (genhooks: no place to document TARGET_ASM_OPEN_PAREN; 82-byte doc/tm.texi.in stub) identical on stock; harness fix g14b-tm (stamp-only s-tm-texi recipe) for the -2 pair"
+  "gcc-14 bootstrap with the -dfsg orig: stage-1 s-tm-texi stop (genhooks: no place to document TARGET_ASM_OPEN_PAREN; 82-byte doc/tm.texi.in stub) identical on stock; harness fix g14b-tm (stamp-only s-tm-texi recipe) for the -2 pair",
+  "gcc-14 bootstrap pair with the s-tm-texi harness fix: both built stage 1 and stopped identically in stage 2 at gcc/m2 doc/m2.info (-dfsg doc gap): no libniji-only stop"
  ],
  "refused": [],
  "impact": [
-  {"kind": "unblock", "what": "snapshot 2026-11-28.1 staged for Yohane's gcc-14 / llvm-19 / systemd / elogind retries", "before": null, "after": null, "unit": null, "measured": true},
-  {"kind": "correctness", "what": "gcc-14 libstdc++-v3 configure rows differing from stock", "before": 2, "after": 0, "unit": "rows", "measured": true}
+  {
+   "kind": "unblock",
+   "what": "snapshot 2026-11-28.1 staged for Yohane's gcc-14 / llvm-19 / systemd / elogind retries",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "gcc-14 libstdc++-v3 configure rows differing from stock",
+   "before": 2,
+   "after": 0,
+   "unit": "rows",
+   "measured": true
+  }
  ]
 }

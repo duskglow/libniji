@@ -1,6 +1,7 @@
 # RELEASE-SNAPSHOT-1128A: snapshot validation of 051f93be2 (serial 2026-11-28.1: HEADERS-STAGE2-GAPS-M, -N)
 
-COMPLETE: snapshot-ready at 051f93be210345e5462bca75432433cdf0457fff. Blocking steps pass, with the two known items
+PENDING JOBS (mei cdiff-1, the configure diff: 375 of 438 packages done, no new row): snapshot-ready at
+051f93be210345e5462bca75432433cdf0457fff. Blocking steps pass, with the two known items
 the coordinator ruled on (#8874, 11:46Z: "cut 28.1 ... both items go to HEADERS-STAGE2-GAPS-O, report COMPLETE with
 both listed as known"). The four units of Yohane's R-H7 report compile on both flavours' packaged headers (12/12).
 libgo's sysinfo dump has `_AF_INET`, `_AF_PACKET` and `_ENOTSUP`. Whole header_check: 25760/25760 units ok and 0
@@ -70,8 +71,38 @@ rows (27.3: 2). Package jobs equal 27.3.
   libgo sysinfo.c with Yohane's flags: `_AF_INET _AF_PACKET _ENOTSUP` present on both flavours; grepped names: K2.
   Also as 1127C: [cdiffg14-1] gcc-14 1142 probes, differing 0 (27.3: 2, the L2 strerror_r row, gone with GAPS-M).
   [keke g14m-1] same 10, diff 0. [g14-1] rc 0.
-  Non-blocking bootstrap: G14B_RESULT
-* 7 configure diff [cdiff-1], two sides as 1127C (stock 2.41 and Ubuntu's 2.39-0ubuntu8.12): CDIFF_RESULT
+  Non-blocking bootstrap (keke, system flavour, Debian's configure line and dpkg-buildflags,
+  DEB_BUILD_MAINT_OPTIONS=hardening=-format; the stock control is the same job without the libc swap, stock 2.41):
+  * [g14b-1] and [g14bstock-1] both stopped after 80 s in stage-1 gcc `s-tm-texi`: "genhooks: No place specified
+    to document hook TARGET_ASM_OPEN_PAREN". The -dfsg orig ships an 82-byte doc/tm.texi.in stub. Harness.
+  * Harness fix g14b-tm/b.sh (tmfix.sed): a later stamp-only `s-tm-texi` recipe appended to gcc/Makefile.in, the
+    same on both sides.
+  * [g14b-2] and [g14bstock-2] then both built all of stage 1 (prev-gcc, prev-libcpp, prev-libiberty, ...) and
+    stopped identically in stage 2 after ~5900 s at `gcc/m2/Make-lang.in:204: doc/m2.info` (Error 1, the same
+    -dfsg documentation gap).
+  * So there is **no libniji-only stop** up to stage-2 gcc. libstdc++'s configure in that log says yes to both C99
+    `<math.h>` checks. Next harness step: also stub the m2 info target, or build with Debian's packaging.
+* 7 configure diff [cdiff-1], two sides as 1127C (stock 2.41 and Ubuntu's 2.39-0ubuntu8.12): **still running at
+  hand-back** (438 packages, -j 20, started ~11:20Z; 375 done at 13:33Z, ~3.5 packages a minute, so it should end
+  near 13:55Z). PENDING JOBS: mei release-snapshot-1128a-cdiff-1. It keeps its result on disk:
+  mei `~/work/RELEASE-SNAPSHOT-1128A/keep/cdiff-1/` and run-cdiff2.out.
+  * Partial looks on copies of the finished packages' out/ dirs, the live run untouched:
+    * [cdpart-1] 112 packages: 9 rows, all libniji-vs-both, all recorded.
+    * [cdpart-2] 375 packages, 147659 probes: noisy 5, differing 46, `TWO-SIDE 2.41-only=3 libniji-vs-both=43
+      no-s239=0 as241=1`. Control (stockA vs stockB): differing 5.
+  * Every differing (package, probe) is in a recorded class:
+    * R1: `gl_cv_func_fflush_stdin` / `fclose_stdin`, FUNC_FFLUSH_STDIN, and the derived `ac_cv_func__fseeki64` /
+      HAVE_FSEEKO, in coreutils, diffutils, findutils, gettext, gnutls28, grep, gzip, inetutils, libtasn1-6, m4;
+    * R4: gnutls28 `gl_cv_func_pthread_rwlock_good_waitqueue` / PTHREAD_RWLOCK_BAD_WAITQUEUE;
+    * coreutils `gl_cv_clean_version_stddef`; fakechroot `dlmopen`; L14: p11-kit `HAVE___LIBC_ENABLE_SECURE`;
+    * 2.41-only: libsigsegv `sv_cv_host`.
+  * **No new row**, and none of GAPS-M's L2-L13/L15/B1 rows appear.
+  * 27.3's whole run had libniji-vs-both=209, 2.41-only=2, as241=11 (its log's TWO-SIDE line; its row files are
+    gone, see INFORMATIONAL).
+  * Next reader: `tail -3 ~/logs/release-snapshot-1128a-cdiff-1.log` on mei for the TWO-SIDE line, and
+    `keep/cdiff-1/diff.tsv`. Expected: only the classes above plus those in packages not done at 13:33 (GAPS-M's
+    kept list: perl Gconvert D-8.10 / sig_name D-20.1, texinfo EUC-CN, readline build32, diffutils timestamp
+    resolution).
 * 8 package units:
   * [ybuild-1]: util-linux 43 debs, inetutils 24, npth, gnupg2, libev, keyutils: every line = 27.3.
   * [keke units-1] 15/15; [keke units2-1] 4/4.
