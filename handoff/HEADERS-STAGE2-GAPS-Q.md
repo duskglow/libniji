@@ -42,7 +42,7 @@ names code uses; strict-mode leaks; form-only; then the structs); keep the sched
    PTR_INT_TYPE, ARGP_EI.
 
 ## Next step
-Check gate2/plants4 (below) if not yet read. Then item 1 (the generator construct for the ether.h include), then 3,
+A follow-up story (or leg): item 1 (the generator construct for the ether.h include), then 3,
 by effect; item 5 as RULING NEEDED lines with a recommendation. After each change: proof.sh, regen.sh (commit the
 libc-include files rsync -c brings back), precheck, gate, plants.
 Jobs of leg 2 on shiki (final head, the commit holding this note): headers-stage2-gaps-q-gate3,
