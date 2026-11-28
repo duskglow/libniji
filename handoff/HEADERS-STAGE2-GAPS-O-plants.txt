@@ -1,0 +1,16 @@
+# HEADERS-STAGE2-GAPS-O plants (docs/plants.md): id | path | pattern | cmd | msg:<regex>
+o-ipport-value | spec/abi/enumerators.tsv | perl:s/^(anon IPPORT_BIFFUDP\tIPPORT_WHOIS\t)43$/${1}44/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-O IPPORT"' | msg:FAIL.*GAPS-O IPPORT
+o-rtmsg-literal | headers/net/route.h.in | lit:# define RTMSG_OVERRUN NLMSG_OVERRUN ==> # define RTMSG_OVERRUN 4 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-O RTMSG_OVERRUN"' | msg:FAIL.*GAPS-O RTMSG_OVERRUN 0
+o-route-row-lost | spec/abi/visibility.tsv | perl:s/^net\/route\.h\tRTCF_LOG\tmacro\t[^\n]*\n//m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/s13.d/a0-stage2-gaps-o.py' | msg:FAIL GAPS-O go dump: RTCF_LOG has no visibility row
+o-timestamp-data | spec/abi/layouts.tsv | perl:s/^(struct timestamp\tdata\t4\t\tuint32_t)\[9\]/${1}[10]/m | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-O structures"' | msg:FAIL.*GAPS-O structures
+o-icmp6-no-inttypes | headers/netinet/icmp6.h.in | lit:#include <inttypes.h> ==> #include <stdint.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/dup.py' | msg:FAIL DUP macro PRIb8: defined in inttypes.h, netinet/icmp6.h
+o-auxv-no-elf | headers/sys/auxv.h.in | lit:#include <elf.h> ==> #include <stddef.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/dup.py' | msg:sys/auxv\.h: ELF64_[A-Z_]+ has no macros\.tsv value
+o-mount-order | headers/sys/mount.h.in | perl:s/^#include <fcntl.h>\n(\/\*.*?\*\/\n)#include <linux\/mount.h>\n/#include <linux\/mount.h>\n#include <fcntl.h>\n/ms | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/s13.d/a0-stage2-gaps-o.py' | msg:FAIL GAPS-O go dump \[sys/mount\.h gnu\]: no .const _OPEN_TREE_CLOEXEC
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# o-ipport-value: CAUGHT, caught by no test the log names
+# o-rtmsg-literal: CAUGHT, caught by no test the log names
+# o-route-row-lost: CAUGHT, caught by no test the log names
+# o-timestamp-data: CAUGHT, caught by no test the log names
+# o-icmp6-no-inttypes: CAUGHT, caught by no test the log names
+# o-auxv-no-elf: CAUGHT, caught by no test the log names
+# o-mount-order: CAUGHT, caught by no test the log names

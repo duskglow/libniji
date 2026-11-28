@@ -6,8 +6,11 @@
 #include <features.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <linux/mount.h>
 #include <fcntl.h>
+/* <fcntl.h> before the kernel's header: <linux/mount.h> defines OPEN_TREE_CLOEXEC as O_CLOEXEC, and a tool that
+   reads definitions in order (gcc -fdump-go-spec, libgo) keeps it only when O_CLOEXEC is defined first, as the
+   reference has it (HEADERS-STAGE2-GAPS-O). */
+#include <linux/mount.h>
 #include <sys/ioctl.h>
 
 __NIJI_BEGIN_C

@@ -4981,3 +4981,46 @@ pub struct struct_ifpppcstatsreq {
     pub stats: struct_ppp_comp_stats,
 }
 
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_group_req {
+    pub gr_interface: u32,
+    pub gr_group: struct_sockaddr_storage,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_group_filter {
+    pub gf_interface: u32,
+    pub gf_group: struct_sockaddr_storage,
+    pub gf_fmode: u32,
+    pub gf_numsrc: u32,
+    pub gf_slist: [struct_sockaddr_storage; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip_msfilter {
+    pub imsf_multiaddr: struct_in_addr,
+    pub imsf_interface: struct_in_addr,
+    pub imsf_fmode: u32,
+    pub imsf_numsrc: u32,
+    pub imsf_slist: [struct_in_addr; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip_opts {
+    pub ip_dst: struct_in_addr,
+    pub ip_opts: [i8; 40],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_timestamp {
+    pub len: u8,
+    pub ptr: u8,
+    pub flags: [u8; 1],
+    pub data: [u32; 9],
+}
+

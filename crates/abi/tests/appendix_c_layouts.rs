@@ -2,7 +2,7 @@
 // Each test checks one type: rustc's size, alignment and member offsets of the
 // `niji_abi::layout` definition against the spec table, read at test time.
 
-//! ABI data tests, one per type layout and static initializer of spec Appendix C (400 items, x86_64).
+//! ABI data tests, one per type layout and static initializer of spec Appendix C (405 items, x86_64).
 
 #![cfg(target_arch = "x86_64")]
 #![allow(non_snake_case, clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -4905,6 +4905,57 @@ fn abi_struct_ifpppcstatsreq() {
     expect_member("struct ifpppcstatsreq", "stats.d.in_count", offset_of!(struct_ifpppcstatsreq, stats.d.in_count));
     expect_member("struct ifpppcstatsreq", "stats.d.bytes_out", offset_of!(struct_ifpppcstatsreq, stats.d.bytes_out));
     expect_member("struct ifpppcstatsreq", "stats.d.ratio", offset_of!(struct_ifpppcstatsreq, stats.d.ratio));
+}
+
+#[test]
+fn abi_struct_group_req() {
+    expect_type("struct group_req", size_of::<struct_group_req>(), align_of::<struct_group_req>());
+    expect_member("struct group_req", "gr_interface", offset_of!(struct_group_req, gr_interface));
+    expect_member("struct group_req", "gr_group", offset_of!(struct_group_req, gr_group));
+    expect_member("struct group_req", "gr_group.ss_family", offset_of!(struct_group_req, gr_group.ss_family));
+    expect_member("struct group_req", "gr_group.__ss_padding", offset_of!(struct_group_req, gr_group.__ss_padding));
+    expect_member("struct group_req", "gr_group.__ss_align", offset_of!(struct_group_req, gr_group.__ss_align));
+}
+
+#[test]
+fn abi_struct_group_filter() {
+    expect_type("struct group_filter", size_of::<struct_group_filter>(), align_of::<struct_group_filter>());
+    expect_member("struct group_filter", "gf_interface", offset_of!(struct_group_filter, gf_interface));
+    expect_member("struct group_filter", "gf_group", offset_of!(struct_group_filter, gf_group));
+    expect_member("struct group_filter", "gf_group.ss_family", offset_of!(struct_group_filter, gf_group.ss_family));
+    expect_member("struct group_filter", "gf_group.__ss_padding", offset_of!(struct_group_filter, gf_group.__ss_padding));
+    expect_member("struct group_filter", "gf_group.__ss_align", offset_of!(struct_group_filter, gf_group.__ss_align));
+    expect_member("struct group_filter", "gf_fmode", offset_of!(struct_group_filter, gf_fmode));
+    expect_member("struct group_filter", "gf_numsrc", offset_of!(struct_group_filter, gf_numsrc));
+    expect_member("struct group_filter", "gf_slist", offset_of!(struct_group_filter, gf_slist));
+}
+
+#[test]
+fn abi_struct_ip_msfilter() {
+    expect_type("struct ip_msfilter", size_of::<struct_ip_msfilter>(), align_of::<struct_ip_msfilter>());
+    expect_member("struct ip_msfilter", "imsf_multiaddr", offset_of!(struct_ip_msfilter, imsf_multiaddr));
+    expect_member("struct ip_msfilter", "imsf_multiaddr.s_addr", offset_of!(struct_ip_msfilter, imsf_multiaddr.s_addr));
+    expect_member("struct ip_msfilter", "imsf_interface", offset_of!(struct_ip_msfilter, imsf_interface));
+    expect_member("struct ip_msfilter", "imsf_interface.s_addr", offset_of!(struct_ip_msfilter, imsf_interface.s_addr));
+    expect_member("struct ip_msfilter", "imsf_fmode", offset_of!(struct_ip_msfilter, imsf_fmode));
+    expect_member("struct ip_msfilter", "imsf_numsrc", offset_of!(struct_ip_msfilter, imsf_numsrc));
+    expect_member("struct ip_msfilter", "imsf_slist", offset_of!(struct_ip_msfilter, imsf_slist));
+}
+
+#[test]
+fn abi_struct_ip_opts() {
+    expect_type("struct ip_opts", size_of::<struct_ip_opts>(), align_of::<struct_ip_opts>());
+    expect_member("struct ip_opts", "ip_dst", offset_of!(struct_ip_opts, ip_dst));
+    expect_member("struct ip_opts", "ip_dst.s_addr", offset_of!(struct_ip_opts, ip_dst.s_addr));
+    expect_member("struct ip_opts", "ip_opts", offset_of!(struct_ip_opts, ip_opts));
+}
+
+#[test]
+fn abi_struct_timestamp() {
+    expect_type("struct timestamp", size_of::<struct_timestamp>(), align_of::<struct_timestamp>());
+    expect_member("struct timestamp", "len", offset_of!(struct_timestamp, len));
+    expect_member("struct timestamp", "ptr", offset_of!(struct_timestamp, ptr));
+    expect_member("struct timestamp", "data", offset_of!(struct_timestamp, data));
 }
 
 #[test]
