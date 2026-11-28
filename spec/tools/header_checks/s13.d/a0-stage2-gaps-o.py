@@ -161,6 +161,15 @@ def problems(ctx):
     for n in [x for x in names if x not in NOT_YET] + [f"sizeof_{t}" for t in TYPES_SHIPPED]:
         if n not in seen:
             out.append(f"GAPS-O go dump: {n} has no visibility row in a sweep configuration")
+        # <sys/mount.h> alone (a multiarch header of the reference's tree): OPEN_TREE_CLOEXEC, which the kernel's
+        # <linux/mount.h> defines as O_CLOEXEC, is dumped only when O_CLOEXEC is defined before it.
+        src, go = os.path.join(work, "mount.c"), os.path.join(work, "mount.go")
+        with open(src, "w") as f:
+            f.write("#include <sys/mount.h>\n")
+        r = subprocess.run(_cmd(ctx, "c", "-std=gnu17 -D_GNU_SOURCE", work) + [f"-fdump-go-spec={go}", "-c", src, "-o", os.devnull],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode != 0 or not os.path.exists(go) or "OPEN_TREE_CLOEXEC" not in set(CONST.findall(open(go).read())):
+            out.append(f"GAPS-O go dump [sys/mount.h gnu]: no `const _OPEN_TREE_CLOEXEC` (rc {r.returncode})")
     if not want:
         out.append("GAPS-O go dump: no shipped name has a visibility row (table or list lost)")
     return out
