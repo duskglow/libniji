@@ -1,0 +1,14 @@
+{"task": "HEADERS-STAGE2-GAPS-Q",
+ "result": "leg 1: widened macro sweep (both kinds); ~120 missing public macros added (0 DIFF vs reference, C/C++); stdint/endian/select/socket leaks of 7 headers stopped; structs (items 2-3) and a named follow-up list remain for leg 2",
+ "branch": "task/headers-stage2-gaps-q", "head": null,
+ "jobs": [{"host": "shiki", "label": "headers-stage2-gaps-q-gate1"}, {"host": "shiki", "label": "headers-stage2-gaps-q-plants3"}],
+ "rulings": [],
+ "informational": [
+   "Widened sweep on next 1df640847: 676 names differ (220 DROPPED, 451 EXTRA, 4 KIND); after leg 1: 105 DROPPED, 430 EXTRA, 4 KIND names (893 header-name pairs fixed, 2 new in the not-yet-fixed netinet/if_ether.h strict leak)",
+   "A conditional include around net/ethernet.h/net/if_arp.h in netinet/if_ether.h makes headers-gen re-emit the included names (DUP failures): the strict-mode leak of ~350 names needs a generator construct",
+   "DL_CALL_FCT is the plain call; libniji keeps no per-call profiling of loaded objects"],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "public macro names missing from libniji headers vs the reference (widened sweep, header-name pairs)", "before": 220, "after": 105, "unit": "names", "measured": true},
+   {"kind": "correctness", "what": "macro names leaked by libniji headers vs the reference (widened sweep)", "before": 451, "after": 430, "unit": "names", "measured": true},
+   {"kind": "coverage", "what": "header_check units of the GAPS-Q fragment", "before": 0, "after": 581, "unit": "units", "measured": true}]}

@@ -13,3 +13,18 @@ q-resolv | headers/resolv.h.d/020-aliases.frag | lit:# define p_class __p_class 
 q-stdint-leak | headers/netinet/ip.h.in | lit:#include <sys/types.h> ==> #include <stdint.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q no stdint macros"' | msg:FAIL GAPS-Q no stdint macros
 q-endian-leak | headers/netpacket/packet.h.in | lit:#include <features.h> ==> #include <sys/types.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q no endian macros"' | msg:FAIL GAPS-Q no endian macros
 q-socket-leak | headers/net/if_ppp.h.in | lit:#ifdef __USE_MISC ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q strict socket"' | msg:FAIL GAPS-Q strict socket
+# cargo xtask plants results (14 plants: 14 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# q-tos-mask: CAUGHT, caught by no test the log names
+# q-infotype: CAUGHT, caught by no test the log names
+# q-rt-sign: CAUGHT, caught by no test the log names
+# q-extratag: CAUGHT, caught by no test the log names
+# q-filter: CAUGHT, caught by no test the log names
+# q-deflate: CAUGHT, caught by no test the log names
+# q-quota: CAUGHT, caught by no test the log names
+# q-wcode: CAUGHT, caught by no test the log names
+# q-wstdlib: CAUGHT, caught by no test the log names
+# q-simpleq: CAUGHT, caught by no test the log names
+# q-resolv: CAUGHT, caught by no test the log names
+# q-stdint-leak: CAUGHT, caught by no test the log names
+# q-endian-leak: CAUGHT, caught by no test the log names
+# q-socket-leak: CAUGHT, caught by no test the log names

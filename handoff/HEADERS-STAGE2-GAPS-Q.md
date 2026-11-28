@@ -54,4 +54,4 @@ Check gate1/plants1 (labels below) on 9c7f42cfc; fix what they find. Then item 1
 types to abi_extract.py TYPES/HEADERS, run --layouts-only on shiki, take only their rows, typedefs.tsv rows, splice
 hp1's struct/typedef/enumerator rows, extend aggregates.rs for the member enumeration, move gaih_addrtuple out of
 headers/nss.h.in. Rerun proof.sh (sweep, probes, header_check) and the fragment.
-Jobs of leg 1 on shiki: headers-stage2-gaps-q-gate1, headers-stage2-gaps-q-plants1 (head 9c7f42cfc).
+Jobs of leg 1 on shiki: headers-stage2-gaps-q-gate1 (code head 9c7f42cfc: 7 suites, 743 passed), headers-stage2-gaps-q-plants3 (14/14 CAUGHT). SUPERSEDED: plants1 (refused: a | in a pattern), plants2 (one WARN-NO-MSG, plant retargeted).
