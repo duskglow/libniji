@@ -10,6 +10,68 @@
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_tr_statistics
+#  define __NIJI_D_struct_tr_statistics 1
+struct tr_statistics {
+  unsigned long rx_packets;
+  unsigned long tx_packets;
+  unsigned long rx_bytes;
+  unsigned long tx_bytes;
+  unsigned long rx_errors;
+  unsigned long tx_errors;
+  unsigned long rx_dropped;
+  unsigned long tx_dropped;
+  unsigned long multicast;
+  unsigned long transmit_collision;
+  unsigned long line_errors;
+  unsigned long internal_errors;
+  unsigned long burst_errors;
+  unsigned long A_C_errors;
+  unsigned long abort_delimiters;
+  unsigned long lost_frames;
+  unsigned long recv_congest_count;
+  unsigned long frame_copied_errors;
+  unsigned long frequency_errors;
+  unsigned long token_errors;
+  unsigned long dummy1;
+};
+# endif
+# ifndef __NIJI_D_struct_trh_hdr
+#  define __NIJI_D_struct_trh_hdr 1
+struct trh_hdr {
+  unsigned char ac;
+  unsigned char fc;
+  unsigned char daddr[6];
+  unsigned char saddr[6];
+  unsigned short rcf;
+  unsigned short rseg[8];
+};
+# endif
+# ifndef __NIJI_D_struct_trllc
+#  define __NIJI_D_struct_trllc 1
+struct trllc {
+  unsigned char dsap;
+  unsigned char ssap;
+  unsigned char llc;
+  unsigned char protid[3];
+  unsigned short ethertype;
+};
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_trn_hdr
+#  define __NIJI_D_struct_trn_hdr 1
+struct trn_hdr {
+  unsigned char trn_ac;
+  unsigned char trn_fc;
+  unsigned char trn_dhost[6];
+  unsigned char trn_shost[6];
+  unsigned short trn_rcf;
+  unsigned short trn_rseg[8];
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -25,6 +87,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # define EXTENDED_SAP 170
 # define LLC_FRAME 64
 # define TR_ALEN 6
+# define TR_HLEN 40UL
 # define TR_MAXRIFLEN 18
 # define TR_RCF_BROADCAST 32768
 # define TR_RCF_BROADCAST_MASK 49152

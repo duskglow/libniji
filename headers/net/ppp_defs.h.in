@@ -4,7 +4,6 @@
 #define __NIJI_H_net_ppp_defs_h 1
 
 #include <features.h>
-#include <sys/types.h>
 /* The statistics structures (struct ppp_stats, struct pppstat, struct vjstat, ...), ext_accm, enum NPmode and the
    PPP header macros are the kernel's (the reference's include closure: <asm/types.h>, <linux/ppp_defs.h>). */
 #include <asm/types.h>

@@ -5,8 +5,6 @@
 #define __NETPACKET_PACKET_H 1
 
 #include <features.h>
-#include <sys/types.h>
-#include <stdint.h>
 
 __NIJI_BEGIN_C
 

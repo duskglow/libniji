@@ -7,12 +7,24 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-#include <sys/socket.h>
+/* <sys/socket.h>'s names are shown here only where <net/if.h> shows them (__USE_MISC; HEADERS-STAGE2-GAPS-Q). */
+#ifdef __USE_MISC
+# include <sys/socket.h>
+#endif
 #include <net/if.h>
 #include <sys/ioctl.h>
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_shaperconf
+#  define __NIJI_D_struct_shaperconf 1
+struct shaperconf {
+  unsigned short ss_cmd;
+  union { char ssu_name[14]; unsigned int ssu_speed; } ss_u;
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1

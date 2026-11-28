@@ -22,6 +22,21 @@ __NIJI_BEGIN_C
 #  define ELF_NOTE_FDO "FDO"
 # endif
 #endif
+/* A dynamic tag's index in its range, counted down from the range's last tag (DT_VERNEEDNUM, DT_VALRNGHI,
+   DT_ADDRRNGHI); DT_EXTRATAGIDX: from 0x7fffffff down, bit 30 extended into bit 31 (one evaluation). */
+#if 1
+# define DT_VERSIONTAGIDX(tag) (DT_VERNEEDNUM - (tag))
+# define DT_EXTRATAGIDX(tag) ((Elf32_Word) ~((Elf32_Sword) ((Elf32_Word) (tag) << 1) >> 1))
+# define DT_VALTAGIDX(tag) (DT_VALRNGHI - (tag))
+# define DT_ADDRTAGIDX(tag) (DT_ADDRRNGHI - (tag))
+#endif
+/* The ARM EABI version of e_flags (the top byte); the PowerPC64 ELFv2 local-entry offset of st_other bits 5-7. */
+#if 1
+# define EF_ARM_EABI_VERSION(flags) ((flags) & EF_ARM_EABIMASK)
+#endif
+#if 1
+# define PPC64_LOCAL_ENTRY_OFFSET(other) (((1 << (((other) & 0xe0) >> 5)) >> 2) << 2)
+#endif
 #if 1
 # ifndef __NIJI_D_Elf32_Addr
 #  define __NIJI_D_Elf32_Addr 1
@@ -114,6 +129,14 @@ typedef struct {
   unsigned int p_flags;
   unsigned int p_align;
 } Elf32_Phdr;
+# endif
+# ifndef __NIJI_D_Elf32_RegInfo
+#  define __NIJI_D_Elf32_RegInfo 1
+typedef struct {
+  unsigned int ri_gprmask;
+  unsigned int ri_cprmask[4];
+  int ri_gp_value;
+} Elf32_RegInfo;
 # endif
 # ifndef __NIJI_D_Elf32_Rel
 #  define __NIJI_D_Elf32_Rel 1
@@ -236,6 +259,13 @@ typedef struct {
   unsigned int a_type;
   union { unsigned int a_val; } a_un;
 } Elf32_auxv_t;
+# endif
+# ifndef __NIJI_D_Elf32_gptab
+#  define __NIJI_D_Elf32_gptab 1
+typedef union {
+  struct { unsigned int gt_current_g_value; unsigned int gt_unused; } gt_header;
+  struct { unsigned int gt_g_value; unsigned int gt_bytes; } gt_entry;
+} Elf32_gptab;
 # endif
 # ifndef __NIJI_D_Elf64_Addr
 #  define __NIJI_D_Elf64_Addr 1
@@ -447,6 +477,38 @@ typedef struct {
   unsigned long a_type;
   union { unsigned long a_val; } a_un;
 } Elf64_auxv_t;
+# endif
+# ifndef __NIJI_D_Elf_MIPS_ABIFlags_v0
+#  define __NIJI_D_Elf_MIPS_ABIFlags_v0 1
+typedef struct {
+  unsigned short version;
+  unsigned char isa_level;
+  unsigned char isa_rev;
+  unsigned char gpr_size;
+  unsigned char cpr1_size;
+  unsigned char cpr2_size;
+  unsigned char fp_abi;
+  unsigned int isa_ext;
+  unsigned int ases;
+  unsigned int flags1;
+  unsigned int flags2;
+} Elf_MIPS_ABIFlags_v0;
+# endif
+# ifndef __NIJI_D_Elf_Options
+#  define __NIJI_D_Elf_Options 1
+typedef struct {
+  unsigned char kind;
+  unsigned char size;
+  unsigned short section;
+  unsigned int info;
+} Elf_Options;
+# endif
+# ifndef __NIJI_D_Elf_Options_Hw
+#  define __NIJI_D_Elf_Options_Hw 1
+typedef struct {
+  unsigned int hwp_flags1;
+  unsigned int hwp_flags2;
+} Elf_Options_Hw;
 # endif
 # ifndef __NIJI_D_anon_Val_GNU_MIPS_ABI_FP_64
 #  define __NIJI_D_anon_Val_GNU_MIPS_ABI_FP_64 1

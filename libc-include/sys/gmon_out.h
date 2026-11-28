@@ -8,6 +8,11 @@
 
 __NIJI_BEGIN_C
 
+#if 1
+# define GMON_MAGIC "gmon"
+# define GMON_SHOBJ_VERSION 131071
+# define GMON_VERSION 1
+#endif
 
 __NIJI_END_C
 

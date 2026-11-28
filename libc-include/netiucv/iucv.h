@@ -9,6 +9,17 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct_sockaddr_iucv
+#  define __NIJI_D_struct_sockaddr_iucv 1
+struct sockaddr_iucv {
+  unsigned short siucv_family;
+  unsigned short siucv_port;
+  unsigned int siucv_addr;
+  char siucv_nodeid[8];
+  char siucv_user_id[8];
+  char siucv_name[8];
+};
+# endif
 # ifndef __NIJI_D_sa_family_t
 #  define __NIJI_D_sa_family_t 1
 typedef unsigned short sa_family_t;

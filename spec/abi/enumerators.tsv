@@ -402,6 +402,9 @@ typedef td_thr_state_e	TD_THR_STOPPED_ASLEEP	7
 typedef td_thr_type_e	TD_THR_ANY_TYPE	0
 typedef td_thr_type_e	TD_THR_USER	1
 typedef td_thr_type_e	TD_THR_SYSTEM	2
+member struct r_debug.r_state	RT_CONSISTENT	0
+member struct r_debug.r_state	RT_ADD	1
+member struct r_debug.r_state	RT_DELETE	2
 anon ABDAY_1	_NL_CTYPE_CLASS	0
 anon ABDAY_1	_NL_CTYPE_TOUPPER	1
 anon ABDAY_1	_NL_CTYPE_TOLOWER	3

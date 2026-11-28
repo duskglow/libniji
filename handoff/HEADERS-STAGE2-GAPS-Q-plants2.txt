@@ -1,0 +1,10 @@
+# HEADERS-STAGE2-GAPS-Q leg-2 plants (docs/plants.md): id | path | pattern | cmd | msg:<regex>
+q-member-enum | xtask/src/headers/aggregates.rs | lit:format!("{qual}enum {{ {} }}", es.join(", ")) ==> format!("{qual}enum {{ {} }}", es[..1].join(", ")) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q r_state"' | msg:FAIL GAPS-Q r_state
+q-member-skip | xtask/src/headers.rs | lit:tag.starts_with("member ")) { ==> tag.starts_with("member! ")) { | sh -c 'cargo test -p xtask --bin xtask every_table_row_is_emitted' | msg:RT_ADD has no macros.tsv value
+q-atalk-kernel | headers/netatalk/at.h.in | lit:#include <linux/atalk.h> ==> /* no kernel AppleTalk header */ | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q AppleTalk"' | msg:FAIL GAPS-Q AppleTalk
+q-extract-member | spec/tools/abi_extract.py | lit:if not nm and len(in_member.get(off, ())) == 1 and not named_by.get(off): ==> if False: | sh -c 'T=$(mktemp -d); cp -r spec $T/; python3 $T/spec/tools/abi_extract.py --layouts-only > $T/log 2>&1; if ! grep -q "^member struct r_debug.r_state" $T/spec/abi/enumerators.tsv; then echo "MEMBER ENUM MISSING"; exit 1; fi' | msg:MEMBER ENUM MISSING
+# cargo xtask plants results, plants5 on 4ee67ce8b (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# q-member-enum: CAUGHT
+# q-member-skip: CAUGHT
+# q-atalk-kernel: CAUGHT
+# q-extract-member: CAUGHT

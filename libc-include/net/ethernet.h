@@ -377,6 +377,11 @@ typedef union pthread_attr_t pthread_attr_t;
 # define ETH_ZLEN 60
 #endif
 
+/* A frame length between ETHER_MIN_LEN and ETHER_MAX_LEN inclusive. */
+#if 1
+# define ETHER_IS_VALID_LEN(foo) ((foo) >= ETHER_MIN_LEN && (foo) <= ETHER_MAX_LEN)
+#endif
+
 __NIJI_END_C
 
 #endif

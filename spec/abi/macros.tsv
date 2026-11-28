@@ -23,6 +23,8 @@ ABORTED_COMMAND	scsi/scsi.h	int	11
 AC	netinet/if_tr.h	int	16
 ACCESSPERMS	ftw.h	int	511
 ACCOUNTING	lastlog.h	int	9
+ACCT_BYTEORDER	sys/acct.h	int	0
+ACCT_COMM	sys/acct.h	int	16
 ACK	arpa/tftp.h	int	4
 ADD	arpa/nameser.h	int	1
 ADDRB	pty.h	int	536870912
@@ -93,6 +95,7 @@ AF_VSOCK	arpa/inet.h	int	40
 AF_WANPIPE	arpa/inet.h	int	25
 AF_X25	arpa/inet.h	int	9
 AF_XDP	arpa/inet.h	int	44
+AHZ	sys/acct.h	int	100
 AIO_ALLDONE	aio.h	int	2
 AIO_CANCELED	aio.h	int	0
 AIO_NOTCANCELED	aio.h	int	1
@@ -469,6 +472,7 @@ CEOT	net/if_ppp.h	int	4
 CERASE	net/if_ppp.h	int	127
 CFLUSH	net/if_ppp.h	int	15
 CHANGE_DEFINITION	scsi/scsi.h	int	64
+CHARBITS	values.h	unsigned long	8
 CHARCLASS_NAME_MAX	argp.h	int	2048
 CHAR_BIT	argp.h	int	8
 CHAR_MAX	argp.h	int	127
@@ -680,9 +684,11 @@ DN_MULTISHOT	fcntl.h	unsigned int	2147483648
 DN_RENAME	fcntl.h	int	16
 DO	arpa/telnet.h	int	253
 DONT	arpa/telnet.h	int	254
+DOUBLEBITS	values.h	unsigned long	64
 DQF_ROOT_SQUASH	sys/quota.h	int	1
 DQF_SYS_FILE	sys/quota.h	int	65536
 DR_CONTROL	sys/debugreg.h	int	7
+DR_CONTROL_RESERVED	sys/debugreg.h	unsigned long long	18446744069414648832
 DR_CONTROL_SHIFT	sys/debugreg.h	int	16
 DR_CONTROL_SIZE	sys/debugreg.h	int	4
 DR_ENABLE_SIZE	sys/debugreg.h	int	2
@@ -1812,6 +1818,7 @@ FIONCLEX	net/if_ppp.h	int	21584
 FIONREAD	net/if_ppp.h	int	21531
 FIOQSIZE	net/if_ppp.h	int	21600
 FIOSETOWN	arpa/inet.h	int	35073
+FLOATBITS	values.h	unsigned long	32
 FLUSHO	pty.h	int	4096
 FMAXEXP	values.h	int	128
 FMINEXP	values.h	int	-125
@@ -2003,10 +2010,13 @@ GLOB_ONLYDIR	glob.h	int	8192
 GLOB_PERIOD	glob.h	int	128
 GLOB_TILDE	glob.h	int	4096
 GLOB_TILDE_CHECK	glob.h	int	16384
+GMON_MAGIC	sys/gmon_out.h	char[5]	"gmon"
 GMON_PROF_BUSY	sys/gmon.h	int	1
 GMON_PROF_ERROR	sys/gmon.h	int	2
 GMON_PROF_OFF	sys/gmon.h	int	3
 GMON_PROF_ON	sys/gmon.h	int	0
+GMON_SHOBJ_VERSION	sys/gmon_out.h	int	131071
+GMON_VERSION	sys/gmon_out.h	int	1
 GNU_PROPERTY_1_NEEDED	elf.h	unsigned int	2952822784
 GNU_PROPERTY_1_NEEDED_INDIRECT_EXTERN_ACCESS	elf.h	unsigned int	1
 GNU_PROPERTY_AARCH64_FEATURE_1_AND	elf.h	unsigned int	3221225472
@@ -2059,6 +2069,11 @@ HOST_NOT_FOUND	netdb.h	int	1
 HUGE_VAL	math.h	double	inf
 HUGE_VALF	math.h	float	inf
 HUGE_VALL	math.h	long double	inf
+HUGE_VAL_F128	math.h	_Float128	inf
+HUGE_VAL_F32	math.h	_Float32	inf
+HUGE_VAL_F32X	math.h	_Float32x	inf
+HUGE_VAL_F64	math.h	_Float64	inf
+HUGE_VAL_F64X	math.h	_Float64x	inf
 HUPCL	pty.h	int	1024
 HZ	arpa/nameser.h	int	100
 IAC	arpa/telnet.h	int	255
@@ -2188,6 +2203,9 @@ ICMP_UNREACH_SRCFAIL	netinet/ip_icmp.h	int	5
 ICMP_UNREACH_TOSHOST	netinet/ip_icmp.h	int	12
 ICMP_UNREACH_TOSNET	netinet/ip_icmp.h	int	11
 ICRNL	pty.h	int	256
+IEEE754_DOUBLE_BIAS	ieee754.h	int	1023
+IEEE754_FLOAT_BIAS	ieee754.h	int	127
+IEEE854_LONG_DOUBLE_BIAS	ieee754.h	int	16383
 IEXTEN	pty.h	int	32768
 IFF_ALLMULTI	net/if.h	int	512
 IFF_AUTOMEDIA	net/if.h	int	16384
@@ -2287,6 +2305,7 @@ INT8SZ	arpa/nameser.h	int	1
 INT8_MAX	arpa/nameser.h	int	127
 INT8_MIN	arpa/nameser.h	int	-128
 INT8_WIDTH	arpa/nameser.h	int	8
+INTBITS	values.h	unsigned long	32
 INTERMEDIATE_C_GOOD	scsi/scsi.h	int	10
 INTERMEDIATE_GOOD	scsi/scsi.h	int	8
 INTMAX_MAX	arpa/nameser.h	long	9223372036854775807
@@ -2796,6 +2815,7 @@ LOG_SYSLOG	sys/syslog.h	int	40
 LOG_USER	sys/syslog.h	int	8
 LOG_UUCP	sys/syslog.h	int	64
 LOG_WARNING	sys/syslog.h	int	4
+LONGBITS	values.h	unsigned long	64
 LONG_BIT	argp.h	int	64
 LONG_LONG_MAX	argp.h	long long	9223372036854775807
 LONG_LONG_MIN	argp.h	long long	-9223372036854775808
@@ -4259,6 +4279,7 @@ PTRACE_SEIZE	sys/ptrace.h	int	16902
 PTRACE_SETREGSET	sys/ptrace.h	int	16901
 PTRACE_SETSIGMASK	sys/ptrace.h	int	16907
 PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG	sys/ptrace.h	int	16912
+PTRBITS	values.h	unsigned long	64
 PTRDIFF_MAX	arpa/nameser.h	long	9223372036854775807
 PTRDIFF_MIN	arpa/nameser.h	long	-9223372036854775808
 PTRDIFF_WIDTH	arpa/nameser.h	int	64
@@ -4370,6 +4391,8 @@ QIF_TIMES	sys/quota.h	int	48
 QIF_USAGE	sys/quota.h	int	10
 QUERY	arpa/nameser.h	int	0
 QUEUE_FULL	scsi/scsi.h	int	20
+QUOTAFILENAME	sys/quota.h	char[6]	"quota"
+QUOTAGROUP	sys/quota.h	char[6]	"staff"
 QUOTA_NL_A_MAX	sys/quota.h	int	7
 QUOTA_NL_BHARDBELOW	sys/quota.h	int	9
 QUOTA_NL_BHARDWARN	sys/quota.h	int	4
@@ -4402,6 +4425,9 @@ R8	sys/reg.h	int	9
 R9	sys/reg.h	int	8
 RADIXCHAR	langinfo.h	int	65536
 RAND_MAX	stdlib.h	int	2147483647
+RAW_GETBIND	sys/raw.h	unsigned int	44033
+RAW_MAJOR	sys/raw.h	int	162
+RAW_SETBIND	sys/raw.h	unsigned int	44032
 RAX	sys/reg.h	int	10
 RBP	sys/reg.h	int	4
 RBX	sys/reg.h	int	5
@@ -6984,6 +7010,7 @@ SHN_PARISC_ANSI_COMMON	elf.h	int	65280
 SHN_PARISC_HUGE_COMMON	elf.h	int	65281
 SHN_UNDEF	elf.h	int	0
 SHN_XINDEX	elf.h	int	65535
+SHORTBITS	values.h	unsigned long	16
 SHORT_INODE	sys/personality.h	int	16777216
 SHRT_MAX	argp.h	int	32767
 SHRT_MIN	argp.h	int	-32768
@@ -7866,6 +7893,7 @@ TRAP_TRACE	arpa/nameser.h	int	2
 TRAP_UNK	arpa/nameser.h	int	5
 TRY_AGAIN	netdb.h	int	2
 TR_ALEN	netinet/if_tr.h	int	6
+TR_HLEN	netinet/if_tr.h	unsigned long	40
 TR_MAXRIFLEN	netinet/if_tr.h	int	18
 TR_RCF_BROADCAST	netinet/if_tr.h	int	32768
 TR_RCF_BROADCAST_MASK	netinet/if_tr.h	int	49152

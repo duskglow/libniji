@@ -13,6 +13,34 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct__ns_flagdata
+#  define __NIJI_D_struct__ns_flagdata 1
+struct _ns_flagdata {
+  int mask;
+  int shift;
+};
+# endif
+# ifndef __NIJI_D_struct_ns_tcp_tsig_state
+#  define __NIJI_D_struct_ns_tcp_tsig_state 1
+struct ns_tcp_tsig_state {
+  int counter;
+  struct dst_key * key;
+  void * ctx;
+  unsigned char sig[512];
+  int siglen;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_struct_ns_tsig_key
+#  define __NIJI_D_struct_ns_tsig_key 1
+struct ns_tsig_key {
+  char name[1025];
+  char alg[1025];
+  unsigned char * data;
+  int len;
+  int : 32;
+};
+# endif
 # ifndef __NIJI_D_enum___ns_cert_types
 #  define __NIJI_D_enum___ns_cert_types 1
 enum __ns_cert_types {
@@ -376,6 +404,37 @@ enum __ns_type {
 typedef enum __ns_type ns_type;
 # endif
 #endif
+#if __NIJI_CXX < 1
+# ifndef __NIJI_D_struct_ns_tcp_tsig_state
+#  define __NIJI_D_struct_ns_tcp_tsig_state 1
+struct ns_tcp_tsig_state {
+  int counter;
+  struct dst_key * key;
+  void * ctx;
+  unsigned char sig[512];
+  int siglen;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_ns_tcp_tsig_state
+#  define __NIJI_D_ns_tcp_tsig_state 1
+typedef struct ns_tcp_tsig_state ns_tcp_tsig_state;
+# endif
+# ifndef __NIJI_D_struct_ns_tsig_key
+#  define __NIJI_D_struct_ns_tsig_key 1
+struct ns_tsig_key {
+  char name[1025];
+  char alg[1025];
+  unsigned char * data;
+  int len;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_ns_tsig_key
+#  define __NIJI_D_ns_tsig_key 1
+typedef struct ns_tsig_key ns_tsig_key;
+# endif
+#endif
 #if __NIJI_POSIX >= 199309
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -387,6 +446,11 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+struct _ns_flagdata;
+# ifndef __NIJI_D__ns_flagdata
+#  define __NIJI_D__ns_flagdata 1
+extern struct _ns_flagdata const _ns_flagdata[];
+# endif
 # ifndef __NIJI_D_ns_datetosecs
 #  define __NIJI_D_ns_datetosecs 1
 extern unsigned int ns_datetosecs (const char *, int *) __NIJI_NOTHROW __attribute__ ((__deprecated__));

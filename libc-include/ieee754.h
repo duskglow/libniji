@@ -35,6 +35,9 @@ union ieee854_long_double {
   struct { unsigned int mantissa1 : 32; unsigned int mantissa0 : 30; unsigned int quiet_nan : 1; unsigned int one : 1; unsigned int exponent : 15; unsigned int negative : 1; unsigned int empty : 16; } ieee_nan;
 };
 # endif
+# define IEEE754_DOUBLE_BIAS 1023
+# define IEEE754_FLOAT_BIAS 127
+# define IEEE854_LONG_DOUBLE_BIAS 16383
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321

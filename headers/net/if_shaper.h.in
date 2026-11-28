@@ -6,7 +6,10 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-#include <sys/socket.h>
+/* <sys/socket.h>'s names are shown here only where <net/if.h> shows them (__USE_MISC; HEADERS-STAGE2-GAPS-Q). */
+#ifdef __USE_MISC
+# include <sys/socket.h>
+#endif
 #include <net/if.h>
 @@needs sys/ioctl.h
 

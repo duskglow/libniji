@@ -5,13 +5,16 @@ Usage: python3 spec/tools/fnmacro_sweep.py --inc LIBC_INCLUDE --work DIR [--head
 Every public header (libc-include minus bits/ and niji/) that stock has too, every configuration (ftm-configs.tsv
 ids, each at -O0 and -O2, plus C++ and C under _FORTIFY_SOURCE=2 at -O2). Compares the set of function-like macro
 names (`#define NAME(`) of the class: names visibility.tsv declares as a function in some header, and the three
-macro-only names R-H7 named (sigmask, isascii_l, toascii_l); --all: every name not reserved (C 7.1.3). C++ units
-put the C++ library's directories first, as a C++ build does. Only names are read from the reference's output (never
-bodies). Prints `cfg header EXTRA|DROPPED name` lines, then SUMMARY; exit 1 when any differs or a unit fails one way.
+macro-only names R-H7 named (sigmask, isascii_l, toascii_l); --all (HEADERS-STAGE2-GAPS-Q): every macro name not
+reserved (C 7.1.3), function-like and object-like, and a name one side defines function-like and the other
+object-like prints KIND. C++ units put the C++ library's directories first, as a C++ build does. Only names and
+whether a `(` follows are read from the reference's output (never bodies). Prints `cfg header
+EXTRA|DROPPED|KIND name` lines, then SUMMARY; exit 1 when any differs or a unit fails one way.
 """
 import argparse, concurrent.futures, os, re, subprocess, sys
 
 FN = re.compile(r"^#define ([A-Za-z_]\w*)\(")
+ANY = re.compile(r"^#define ([A-Za-z_]\w*)(\(?)")
 RESERVED = re.compile(r"^_[A-Z_]")
 
 
@@ -43,11 +46,16 @@ def names(cmd, src, keep):
     r = subprocess.run([*cmd, "-E", "-dM", src], capture_output=True, text=True)
     if r.returncode != 0:
         return None
-    s = set()
+    s = {}
     for line in r.stdout.splitlines():
-        m = FN.match(line)
-        if m and (m.group(1) in keep if keep is not None else not RESERVED.match(m.group(1))):
-            s.add(m.group(1))
+        if keep is not None:
+            m = FN.match(line)
+            if m and m.group(1) in keep:
+                s[m.group(1)] = True
+        else:
+            m = ANY.match(line)
+            if m and not RESERVED.match(m.group(1)):
+                s[m.group(1)] = m.group(2) == "("
     return s
 
 
@@ -59,7 +67,9 @@ def one(job):
         return []  # neither compiles (a header shipped to fail, or a configuration both reject)
     if s is None or n is None:
         return [f"{cfg} {hdr} COMPILE stock={'ok' if s is not None else 'fail'} niji={'ok' if n is not None else 'fail'}"]
-    return [f"{cfg} {hdr} EXTRA {k}" for k in sorted(n - s)] + [f"{cfg} {hdr} DROPPED {k}" for k in sorted(s - n)]
+    out = [f"{cfg} {hdr} EXTRA {k}" for k in sorted(n.keys() - s.keys())]
+    out += [f"{cfg} {hdr} DROPPED {k}" for k in sorted(s.keys() - n.keys())]
+    return out + [f"{cfg} {hdr} KIND {k}" for k in sorted(n.keys() & s.keys()) if n[k] != s[k]]
 
 
 def main():

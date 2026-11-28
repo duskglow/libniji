@@ -269,6 +269,16 @@ typedef union pthread_attr_t pthread_attr_t;
 # define ICMP_UNREACH_TOSNET 11
 #endif
 
+/* ICMP_ADVLEN: an error message's length with the quoted header and its first 8 data bytes (RFC 792).
+   ICMP_INFOTYPE: the informational types (RFC 792, RFC 950, RFC 1256): echo and its reply, router advertisement and
+   solicitation, timestamp, information and address-mask requests and their replies. */
+#if defined __USE_MISC
+# define ICMP_ADVLEN(p) (8 + ((p)->icmp_ip.ip_hl << 2) + 8)
+#endif
+#if defined __USE_MISC
+# define ICMP_INFOTYPE(type) ((type) == 0 || (type) == 8 || (type) == 9 || (type) == 10 || ((type) >= 13 && (type) <= 18))
+#endif
+
 /* The members of struct icmp's two unions by their message's field names (RFC 792, RFC 1191 for the path MTU, RFC 1256
    for router advertisements): each name is a macro for the nested member the layout table records. */
 #if defined __USE_MISC

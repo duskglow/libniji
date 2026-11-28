@@ -16,6 +16,8 @@ __NIJI_BEGIN_C
 @@owns icmp_pptr icmp_gwaddr icmp_id icmp_seq icmp_void icmp_pmvoid icmp_nextmtu icmp_num_addrs icmp_wpa icmp_lifetime icmp_otime icmp_rtime icmp_ttime icmp_ip icmp_radv icmp_mask icmp_data
 @@emit
 
+@@fragments
+
 /* The members of struct icmp's two unions by their message's field names (RFC 792, RFC 1191 for the path MTU, RFC 1256
    for router advertisements): each name is a macro for the nested member the layout table records. */
 @@when icmp

@@ -96,4 +96,19 @@
 #define CIRCLEQ_INSERT_BEFORE(head, listelm, elm, field) do { (elm)->field.cqe_next = (listelm); (elm)->field.cqe_prev = (listelm)->field.cqe_prev; if ((listelm)->field.cqe_prev == __NIJI_CQH (head)) (head)->cqh_first = (elm); else (listelm)->field.cqe_prev->field.cqe_next = (elm); (listelm)->field.cqe_prev = (elm); } while (0)
 #define CIRCLEQ_REMOVE(head, elm, field) do { if ((elm)->field.cqe_next == __NIJI_CQH (head)) (head)->cqh_last = (elm)->field.cqe_prev; else (elm)->field.cqe_next->field.cqe_prev = (elm)->field.cqe_prev; if ((elm)->field.cqe_prev == __NIJI_CQH (head)) (head)->cqh_first = (elm)->field.cqe_next; else (elm)->field.cqe_prev->field.cqe_next = (elm)->field.cqe_next; } while (0)
 
+/* SIMPLEQ: the BSD spelling of the singly-linked tail queue (STAILQ above), members sqh_first, sqh_last, sqe_next. */
+#define SIMPLEQ_HEAD(name, type) struct name { struct type *sqh_first; struct type **sqh_last; }
+#define SIMPLEQ_HEAD_INITIALIZER(head) { __NIJI_QNULL, &(head).sqh_first }
+#define SIMPLEQ_ENTRY(type) struct { struct type *sqe_next; }
+#define SIMPLEQ_INIT(head) do { (head)->sqh_first = __NIJI_QNULL; (head)->sqh_last = &(head)->sqh_first; } while (0)
+#define SIMPLEQ_EMPTY(head) ((head)->sqh_first == __NIJI_QNULL)
+#define SIMPLEQ_FIRST(head) ((head)->sqh_first)
+#define SIMPLEQ_NEXT(elm, field) ((elm)->field.sqe_next)
+#define SIMPLEQ_FOREACH(var, head, field) for ((var) = (head)->sqh_first; (var); (var) = (var)->field.sqe_next)
+#define SIMPLEQ_INSERT_HEAD(head, elm, field) do { if (((elm)->field.sqe_next = (head)->sqh_first) == __NIJI_QNULL) (head)->sqh_last = &(elm)->field.sqe_next; (head)->sqh_first = (elm); } while (0)
+#define SIMPLEQ_INSERT_TAIL(head, elm, field) do { (elm)->field.sqe_next = __NIJI_QNULL; *(head)->sqh_last = (elm); (head)->sqh_last = &(elm)->field.sqe_next; } while (0)
+#define SIMPLEQ_INSERT_AFTER(head, listelm, elm, field) do { if (((elm)->field.sqe_next = (listelm)->field.sqe_next) == __NIJI_QNULL) (head)->sqh_last = &(elm)->field.sqe_next; (listelm)->field.sqe_next = (elm); } while (0)
+#define SIMPLEQ_REMOVE_HEAD(head, field) do { if (((head)->sqh_first = (head)->sqh_first->field.sqe_next) == __NIJI_QNULL) (head)->sqh_last = &(head)->sqh_first; } while (0)
+#define SIMPLEQ_REMOVE(head, elm, type, field) do { if ((head)->sqh_first == (elm)) { SIMPLEQ_REMOVE_HEAD (head, field); } else { struct type *__cur = (head)->sqh_first; while (__cur->field.sqe_next != (elm)) __cur = __cur->field.sqe_next; if ((__cur->field.sqe_next = __cur->field.sqe_next->field.sqe_next) == __NIJI_QNULL) (head)->sqh_last = &__cur->field.sqe_next; } } while (0)
+
 #endif

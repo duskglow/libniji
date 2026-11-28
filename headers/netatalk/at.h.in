@@ -5,9 +5,16 @@
 
 #include <features.h>
 #include <sys/socket.h>
+/* The AppleTalk address structures (ddp(7)) and their constants are the kernel's: the reference's struct sockaddr_at
+   has the kernel's member types (__kernel_sa_family_t, __be16, __u8; black-box DWARF probe), as do its ATADDR_* casts. */
+#include <linux/atalk.h>
 
 __NIJI_BEGIN_C
 
+@@owns atalk_addr atalk_netrange sockaddr_at __u8 __be16 __kernel_sa_family_t
+@@owns-macro ATPORT_FIRST ATPORT_LAST ATPORT_RESERVED ATADDR_ANYNET ATADDR_ANYNODE ATADDR_ANYPORT ATADDR_BCAST
+@@owns-macro DDP_MAXHOPS DDP_MAXSZ SIOCATALKDIFADDR SOCK_BUF_LOCK_MASK SOCK_RCVBUF_LOCK SOCK_SNDBUF_LOCK
+@@owns-macro SOCK_TXREHASH_DEFAULT SOCK_TXREHASH_DISABLED SOCK_TXREHASH_ENABLED __LITTLE_ENDIAN
 @@emit
 
 __NIJI_END_C

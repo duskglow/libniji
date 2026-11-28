@@ -46,7 +46,8 @@ elf.h netinet/ip.h netinet/ip6.h netinet/tcp.h netinet/udp.h netinet/ip_icmp.h n
 net/ethernet.h net/if_arp.h netpacket/packet.h utime.h ieee754.h
 net/route.h netinet/if_ether.h arpa/tftp.h sys/mtio.h scsi/scsi.h scsi/sg.h
 netax25/ax25.h netrom/netrom.h netrose/rose.h netipx/ipx.h netash/ash.h neteconet/ec.h
-termio.h netinet/igmp.h protocols/talkd.h protocols/rwhod.h protocols/timed.h protocols/routed.h""".split()
+termio.h netinet/igmp.h protocols/talkd.h protocols/rwhod.h protocols/timed.h protocols/routed.h
+netinet/if_tr.h netatalk/at.h net/if_shaper.h netiucv/iucv.h net/if_packet.h netinet/if_fddi.h""".split()
 
 # (label, C type expression). Labels are the names used in Appendix C.
 TYPES = [
@@ -213,6 +214,14 @@ TYPES = [
  # <netinet/in.h>, and the IP timestamp option of <netinet/ip.h> (gcc-14's libgo copies their sizes).
  *[(f"struct {t}", f"struct {t}") for t in ("group_req", "group_source_req", "group_filter", "ip_msfilter",
                                             "ip_mreq_source", "ip_opts", "timestamp")],
+ # HEADERS-STAGE2-GAPS-Q: GAPS-O's other public types (the MIPS ELF records of <elf.h>, the AppleTalk, token ring,
+ # shaper, IUCV, packet-socket and FDDI headers, the extended r_debug, the TSIG records of <arpa/nameser.h>) and the
+ # struct gaih_addrtuple of <nss.h> that systemd's NSS modules fill.
+ *[(t, t) for t in ("Elf32_RegInfo", "Elf32_gptab", "Elf_MIPS_ABIFlags_v0", "Elf_Options", "Elf_Options_Hw")],
+ *[(f"struct {t}", f"struct {t}") for t in ("atalk_addr", "atalk_netrange", "sockaddr_at", "fddi_header",
+                                            "tr_statistics", "trh_hdr", "trllc", "trn_hdr", "shaperconf",
+                                            "sockaddr_iucv", "r_debug_extended", "ns_tsig_key",
+                                            "ns_tcp_tsig_state", "_ns_flagdata", "gaih_addrtuple")],
 ]
 
 # Static initializers whose bit patterns are ABI (programs embed them).
@@ -462,11 +471,27 @@ def enumerators(dies):
             e = dies.get(t) if t is not None else None
             if e is not None and e["tag"] == "DW_TAG_enumeration_type" and not e["attrs"].get("DW_AT_name"):
                 named_by.setdefault(t, set()).add(d["attrs"]["DW_AT_name"])
+    # An enumeration without a tag declared in a member of a named structure (`struct r_debug`'s `r_state`): the tag
+    # `member struct TAG.MEMBER` (HEADERS-STAGE2-GAPS-Q); the generator declares it in that member, so its enumerators
+    # are at file scope in C and in the structure's scope in C++, as the reference's.
+    in_member = {}
+    for d in dies.values():
+        kw = {"DW_TAG_structure_type": "struct", "DW_TAG_union_type": "union"}.get(d["tag"])
+        if kw is None or not d["attrs"].get("DW_AT_name"):
+            continue
+        for c in d["children"]:
+            m = dies[c]
+            t = ref(m["attrs"].get("DW_AT_type"))
+            if m["tag"] == "DW_TAG_member" and m["attrs"].get("DW_AT_name") and t in dies and \
+                    dies[t]["tag"] == "DW_TAG_enumeration_type" and not dies[t]["attrs"].get("DW_AT_name"):
+                in_member.setdefault(t, set()).add(f"member {kw} {d['attrs']['DW_AT_name']}.{m['attrs']['DW_AT_name']}")
     rows, seen = [], set()
     for off, d in dies.items():
         nm = d["attrs"].get("DW_AT_name")
         if d["tag"] != "DW_TAG_enumeration_type" or "DW_AT_declaration" in d["attrs"]:
             continue
+        if not nm and len(in_member.get(off, ())) == 1 and not named_by.get(off):
+            nm = in_member[off].pop()
         if not nm:
             names = named_by.get(off, set())
             if len(names) != 1:
@@ -477,7 +502,7 @@ def enumerators(dies):
         if nm in seen:
             raise SystemExit(f"enumerators: enum {nm} is defined twice")
         seen.add(nm)
-        tag = nm if nm.startswith("typedef ") else f"enum {nm}"
+        tag = nm if nm.startswith(("typedef ", "member ")) else f"enum {nm}"
         for c in d["children"]:
             e = dies[c]
             if e["tag"] == "DW_TAG_enumerator":

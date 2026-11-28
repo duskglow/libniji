@@ -101,6 +101,8 @@ extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 # ifndef QIF_USAGE
 #  define QIF_USAGE 10
 # endif
+# define QUOTAFILENAME "quota"
+# define QUOTAGROUP "staff"
 # ifndef QUOTA_NL_A_MAX
 #  define QUOTA_NL_A_MAX 7
 # endif
@@ -150,6 +152,16 @@ extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 # endif
 # define SUBCMDSHIFT 8
 # define USRQUOTA 0
+#endif
+
+/* Quota blocks are 1024 bytes (quotactl(2): dqb_curspace in bytes, the limits in these blocks). */
+#if 1
+# define dbtob(num) ((num) << 10)
+# define btodb(num) ((num) >> 10)
+# define fs_to_dq_blocks(num, blksize) (((num) * (blksize)) / 1024)
+#endif
+#if 1
+# define dqoff(UID) ((long int) ((UID) * sizeof (struct dqblk)))
 #endif
 
 /* quotactl(2)'s command word: the subcommand above SUBCMDSHIFT, the quota type in SUBCMDMASK (the kernel UAPI
