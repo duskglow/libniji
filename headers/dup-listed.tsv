@@ -209,6 +209,8 @@ macro	WCHAR_MAX	stdint.h,wchar.h
 macro	WEXITSTATUS	stdlib.h,sys/wait.h
 macro	WIFCONTINUED	stdlib.h,sys/wait.h
 macro	WIFEXITED	stdlib.h,sys/wait.h
+macro	WIFSIGNALED	stdlib.h,sys/wait.h
+macro	WIFSTOPPED	stdlib.h,sys/wait.h
 macro	WSTOPSIG	stdlib.h,sys/wait.h
 macro	WTERMSIG	stdlib.h,sys/wait.h
 macro	W_OK	fcntl.h,signal.h,sys/file.h,sys/pidfd.h,unistd.h
@@ -678,7 +680,7 @@ macro	_XOPEN_XCU_VERSION	signal.h,unistd.h
 macro	_XOPEN_XPG2	signal.h,unistd.h
 macro	_XOPEN_XPG3	signal.h,unistd.h
 macro	_XOPEN_XPG4	signal.h,unistd.h
-macro	__FD_SETSIZE	byteswap.h,ctype.h,dirent.h,endian.h,fcntl.h,grp.h,math.h,monetary.h,poll.h,pwd.h,sched.h,signal.h,stdbit.h,stdint.h,stdio.h,stdlib.h,sys/file.h,sys/ipc.h,sys/mman.h,sys/pidfd.h,sys/prctl.h,sys/ptrace.h,sys/resource.h,sys/select.h,sys/stat.h,sys/statfs.h,sys/statvfs.h,sys/sysinfo.h,sys/sysmacros.h,sys/time.h,sys/timeb.h,sys/times.h,sys/types.h,sys/ucontext.h,sys/wait.h,termios.h,time.h,uchar.h,unistd.h,utime.h,wctype.h
+macro	__FD_SETSIZE	byteswap.h,ctype.h,dirent.h,endian.h,fcntl.h,grp.h,math.h,monetary.h,net/ppp_defs.h,poll.h,pwd.h,sched.h,signal.h,stdbit.h,stdint.h,stdio.h,stdlib.h,sys/file.h,sys/ipc.h,sys/mman.h,sys/pidfd.h,sys/prctl.h,sys/ptrace.h,sys/resource.h,sys/select.h,sys/stat.h,sys/statfs.h,sys/statvfs.h,sys/sysinfo.h,sys/sysmacros.h,sys/time.h,sys/timeb.h,sys/times.h,sys/types.h,sys/ucontext.h,sys/wait.h,termios.h,time.h,uchar.h,unistd.h,utime.h,wctype.h
 macro	__NFDBITS	stdlib.h,sys/select.h,sys/time.h,sys/types.h
 macro	ifa_broadaddr	ifaddrs.h,net/if.h
 macro	ifa_dstaddr	ifaddrs.h,net/if.h

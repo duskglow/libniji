@@ -974,6 +974,13 @@ __bswap_64 (unsigned long int __x)
 }
 # endif
 #endif
+/* RFC 3678 section 8.2: the size of a source-filter request with `numsrc` sources. */
+#if defined __USE_MISC
+# define GROUP_FILTER_SIZE(numsrc) (sizeof (struct group_filter) - sizeof (struct sockaddr_storage) + (numsrc) * sizeof (struct sockaddr_storage))
+#endif
+#if defined __USE_MISC
+# define IP_MSFILTER_SIZE(numsrc) (sizeof (struct ip_msfilter) - sizeof (struct in_addr) + (numsrc) * sizeof (struct in_addr))
+#endif
 
 /* Spelled as the macro they equal, as linux/in.h spells them: its definition after this one repeats the replacement list
    token for token, so C 6.10.3p2 allows the redefinition in either include order. */

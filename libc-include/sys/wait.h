@@ -480,6 +480,13 @@ extern int wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;
 # define WIFCONTINUED(status) ((status) == 0xffff)
 #endif
 
+/* The inverse of the fields above: the status of a child that exited with `ret` (or was killed by `sig`), and
+   of one stopped by `sig`. */
+#if defined __USE_MISC
+# define W_EXITCODE(ret, sig) ((ret) << 8 | (sig))
+# define W_STOPCODE(sig) ((sig) << 8 | 0x7f)
+#endif
+
 #if defined __USE_MISC
 # define WCOREDUMP(status) ((status) & WCOREFLAG)
 #endif

@@ -46,6 +46,11 @@ extern void monstartup (long unsigned int, long unsigned int) __NIJI_NOTHROW;
 # define MINARCS 50
 #endif
 
+#if 1
+# define ROUNDDOWN(x, y) (((x) / (y)) * (y))
+# define ROUNDUP(x, y) ((((x) + (y) - 1) / (y)) * (y))
+#endif
+
 __NIJI_END_C
 
 #endif

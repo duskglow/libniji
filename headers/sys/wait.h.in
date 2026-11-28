@@ -9,7 +9,7 @@
 
 __NIJI_BEGIN_C
 
-@@owns NULL WEXITSTATUS WTERMSIG WSTOPSIG WIFEXITED WIFCONTINUED WCOREDUMP
+@@owns NULL WEXITSTATUS WTERMSIG WSTOPSIG WIFEXITED WIFSIGNALED WIFSTOPPED WIFCONTINUED WCOREDUMP W_EXITCODE W_STOPCODE
 @@emit
 
 @@if NULL
@@ -33,6 +33,13 @@ __NIJI_BEGIN_C
 
 @@if WIFCONTINUED
 # define WIFCONTINUED(status) ((status) == 0xffff)
+#endif
+
+/* The inverse of the fields above: the status of a child that exited with `ret` (or was killed by `sig`), and
+   of one stopped by `sig`. */
+@@if W_EXITCODE
+# define W_EXITCODE(ret, sig) ((ret) << 8 | (sig))
+# define W_STOPCODE(sig) ((sig) << 8 | 0x7f)
 #endif
 
 @@if WCOREDUMP

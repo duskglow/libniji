@@ -1722,6 +1722,11 @@ __NIJI_FORTIFY_FN int wctomb (char *__p0, wchar_t __p1) __NIJI_NOTHROW
 # define WIFEXITED(status) (WTERMSIG (status) == 0)
 #endif
 
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# define WIFSIGNALED(status) ((unsigned int) (WTERMSIG (status) - 1) < 0x7eu)
+# define WIFSTOPPED(status) (((status) & 0xff) == 0x7f)
+#endif
+
 /* WIFCONTINUED has its own condition: _XOPEN_SOURCE defined empty shows the four above but not it. */
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
 # define WIFCONTINUED(status) ((status) == 0xffff)

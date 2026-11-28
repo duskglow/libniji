@@ -5,7 +5,6 @@
 #define _NET_ROUTE_H 1
 
 #include <features.h>
-#include <stdint.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 
@@ -160,6 +159,14 @@ typedef union pthread_attr_t pthread_attr_t;
 # define RT_CLASS_MAIN 254
 # define RT_CLASS_MAX 255
 # define RT_CLASS_UNSPEC 0
+#endif
+
+/* RT_TOS: the TOS bits a route matches; RT_ADDRCLASS: the address-class bits of the route flags (bit 23 up);
+   RT_LOCALADDR: the class of a local interface address (RTF_LOCAL with RTF_INTERFACE, nothing else). */
+#if 1
+# define RT_TOS(tos) ((tos) & 0x1e)
+# define RT_ADDRCLASS(flags) ((unsigned int) (flags) >> 23)
+# define RT_LOCALADDR(flags) (((flags) & 0xf8000000u) == 0xc0000000u)
 #endif
 
 /* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,

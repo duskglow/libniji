@@ -159,6 +159,11 @@ typedef union pthread_attr_t pthread_attr_t;
 # define IP6_ALERT_RSVP 256
 #endif
 
+/* The action bits of an IPv6 option type (RFC 8200 section 4.2): the high two. */
+#if 1
+# define IP6OPT_TYPE(o) ((o) & 0xc0)
+#endif
+
 /* The fields of the IPv6 header (RFC 8200 section 3) by name: the first eight bytes are struct ip6_hdr's union of the
    control structure and the version byte; each name is a macro for the member the layout table records (the hop
    limit has two names). */

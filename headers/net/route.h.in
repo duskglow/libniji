@@ -4,7 +4,6 @@
 #define __NIJI_H_net_route_h 1
 
 #include <features.h>
-#include <stdint.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 
@@ -12,6 +11,8 @@ __NIJI_BEGIN_C
 
 @@owns rt_mss RTMSG_OVERRUN
 @@emit
+
+@@fragments
 
 /* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,
    HEADERS-STAGE2-GAPS-O: defined in every configuration, an identical redefinition as NLMSG_OVERRUN, 4 with

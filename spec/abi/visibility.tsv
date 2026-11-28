@@ -1577,6 +1577,7 @@ arpa/inet.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64
 arpa/inet.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/inet.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/inet.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+arpa/inet.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/inet.h	IN6ADDR_ANY_INIT	macro	!time64only
 arpa/inet.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
 arpa/inet.h	INADDR_ALLHOSTS_GROUP	macro	!time64only
@@ -1790,6 +1791,7 @@ arpa/inet.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 arpa/inet.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 arpa/inet.h	IP_MINTTL	macro	!time64only
 arpa/inet.h	IP_MSFILTER	macro	!time64only
+arpa/inet.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/inet.h	IP_MTU	macro	!time64only
 arpa/inet.h	IP_MTU_DISCOVER	macro	!time64only
 arpa/inet.h	IP_MULTICAST_ALL	macro	!time64only
@@ -5230,6 +5232,11 @@ complex.h	FP_SUBNORMAL	enumerator	cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	FP_ZERO	macro	cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	FP_ZERO	enumerator	cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	HUGE_VAL	macro	cxx11,cxx14,cxx17,cxx20,cxx23
+complex.h	HUGE_VAL_F128	macro	cxx11,cxx14,cxx17,cxx20,cxx23
+complex.h	HUGE_VAL_F32	macro	cxx11,cxx14,cxx17,cxx20,cxx23
+complex.h	HUGE_VAL_F32X	macro	cxx11,cxx14,cxx17,cxx20,cxx23
+complex.h	HUGE_VAL_F64	macro	cxx11,cxx14,cxx17,cxx20,cxx23
+complex.h	HUGE_VAL_F64X	macro	cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	I	macro	!time64only,cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	INFINITY	macro	cxx11,cxx14,cxx17,cxx20,cxx23
 complex.h	LC_ADDRESS	macro	cxx11,cxx14,cxx17,cxx20,cxx23
@@ -8597,6 +8604,7 @@ dlfcn.h	-	include-error	time64only
 dlfcn.h	DLFO_EH_SEGMENT_TYPE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 dlfcn.h	DLFO_STRUCT_HAS_EH_COUNT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 dlfcn.h	DLFO_STRUCT_HAS_EH_DBASE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+dlfcn.h	DL_CALL_FCT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 dlfcn.h	Dl_info	typedef	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 dlfcn.h	Dl_serinfo	typedef	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 dlfcn.h	Dl_serpath	typedef	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -8752,6 +8760,7 @@ elf.h	DT_AARCH64_VARIANT_PCS	macro	!time64only
 elf.h	DT_ADDRNUM	macro	!time64only
 elf.h	DT_ADDRRNGHI	macro	!time64only
 elf.h	DT_ADDRRNGLO	macro	!time64only
+elf.h	DT_ADDRTAGIDX	macro	!time64only
 elf.h	DT_ALPHA_NUM	macro	!time64only
 elf.h	DT_ALPHA_PLTRO	macro	!time64only
 elf.h	DT_AUDIT	macro	!time64only
@@ -8763,6 +8772,7 @@ elf.h	DT_DEBUG	macro	!time64only
 elf.h	DT_DEPAUDIT	macro	!time64only
 elf.h	DT_ENCODING	macro	!time64only
 elf.h	DT_EXTRANUM	macro	!time64only
+elf.h	DT_EXTRATAGIDX	macro	!time64only
 elf.h	DT_FEATURE_1	macro	!time64only
 elf.h	DT_FILTER	macro	!time64only
 elf.h	DT_FINI	macro	!time64only
@@ -8891,10 +8901,12 @@ elf.h	DT_TLSDESC_PLT	macro	!time64only
 elf.h	DT_VALNUM	macro	!time64only
 elf.h	DT_VALRNGHI	macro	!time64only
 elf.h	DT_VALRNGLO	macro	!time64only
+elf.h	DT_VALTAGIDX	macro	!time64only
 elf.h	DT_VERDEF	macro	!time64only
 elf.h	DT_VERDEFNUM	macro	!time64only
 elf.h	DT_VERNEED	macro	!time64only
 elf.h	DT_VERNEEDNUM	macro	!time64only
+elf.h	DT_VERSIONTAGIDX	macro	!time64only
 elf.h	DT_VERSIONTAGNUM	macro	!time64only
 elf.h	DT_VERSYM	macro	!time64only
 elf.h	DT_X86_64_NUM	macro	!time64only
@@ -8923,6 +8935,7 @@ elf.h	EF_ARM_EABI_VER2	macro	!time64only
 elf.h	EF_ARM_EABI_VER3	macro	!time64only
 elf.h	EF_ARM_EABI_VER4	macro	!time64only
 elf.h	EF_ARM_EABI_VER5	macro	!time64only
+elf.h	EF_ARM_EABI_VERSION	macro	!time64only
 elf.h	EF_ARM_HASENTRY	macro	!time64only
 elf.h	EF_ARM_INTERWORK	macro	!time64only
 elf.h	EF_ARM_LE8	macro	!time64only
@@ -9651,6 +9664,7 @@ elf.h	PF_R	macro	!time64only
 elf.h	PF_W	macro	!time64only
 elf.h	PF_X	macro	!time64only
 elf.h	PN_XNUM	macro	!time64only
+elf.h	PPC64_LOCAL_ENTRY_OFFSET	macro	!time64only
 elf.h	PPC64_OPT_LOCALENTRY	macro	!time64only
 elf.h	PPC64_OPT_MULTI_TOC	macro	!time64only
 elf.h	PPC64_OPT_TLS	macro	!time64only
@@ -14058,6 +14072,9 @@ iconv.h	iconv_open	function	!time64only
 iconv.h	iconv_t	typedef	!time64only
 iconv.h	size_t	typedef	!time64only
 ieee754.h	-	include-error	time64only
+ieee754.h	IEEE754_DOUBLE_BIAS	macro	!time64only
+ieee754.h	IEEE754_FLOAT_BIAS	macro	!time64only
+ieee754.h	IEEE854_LONG_DOUBLE_BIAS	macro	!time64only
 ieee754.h	_ATFILE_SOURCE	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 ieee754.h	_BITS_ENDIANNESS_H	macro	!time64only
 ieee754.h	_BITS_ENDIAN_H	macro	!time64only
@@ -16168,6 +16185,7 @@ link.h	DF_TEXTREL	macro	!time64only
 link.h	DLFO_EH_SEGMENT_TYPE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	DLFO_STRUCT_HAS_EH_COUNT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	DLFO_STRUCT_HAS_EH_DBASE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+link.h	DL_CALL_FCT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 link.h	DTF_1_CONFEXP	macro	!time64only
 link.h	DTF_1_PARINIT	macro	!time64only
 link.h	DT_AARCH64_BTI_PLT	macro	!time64only
@@ -16177,6 +16195,7 @@ link.h	DT_AARCH64_VARIANT_PCS	macro	!time64only
 link.h	DT_ADDRNUM	macro	!time64only
 link.h	DT_ADDRRNGHI	macro	!time64only
 link.h	DT_ADDRRNGLO	macro	!time64only
+link.h	DT_ADDRTAGIDX	macro	!time64only
 link.h	DT_ALPHA_NUM	macro	!time64only
 link.h	DT_ALPHA_PLTRO	macro	!time64only
 link.h	DT_AUDIT	macro	!time64only
@@ -16188,6 +16207,7 @@ link.h	DT_DEBUG	macro	!time64only
 link.h	DT_DEPAUDIT	macro	!time64only
 link.h	DT_ENCODING	macro	!time64only
 link.h	DT_EXTRANUM	macro	!time64only
+link.h	DT_EXTRATAGIDX	macro	!time64only
 link.h	DT_FEATURE_1	macro	!time64only
 link.h	DT_FILTER	macro	!time64only
 link.h	DT_FINI	macro	!time64only
@@ -16316,10 +16336,12 @@ link.h	DT_TLSDESC_PLT	macro	!time64only
 link.h	DT_VALNUM	macro	!time64only
 link.h	DT_VALRNGHI	macro	!time64only
 link.h	DT_VALRNGLO	macro	!time64only
+link.h	DT_VALTAGIDX	macro	!time64only
 link.h	DT_VERDEF	macro	!time64only
 link.h	DT_VERDEFNUM	macro	!time64only
 link.h	DT_VERNEED	macro	!time64only
 link.h	DT_VERNEEDNUM	macro	!time64only
+link.h	DT_VERSIONTAGIDX	macro	!time64only
 link.h	DT_VERSIONTAGNUM	macro	!time64only
 link.h	DT_VERSYM	macro	!time64only
 link.h	DT_X86_64_NUM	macro	!time64only
@@ -16351,6 +16373,7 @@ link.h	EF_ARM_EABI_VER2	macro	!time64only
 link.h	EF_ARM_EABI_VER3	macro	!time64only
 link.h	EF_ARM_EABI_VER4	macro	!time64only
 link.h	EF_ARM_EABI_VER5	macro	!time64only
+link.h	EF_ARM_EABI_VERSION	macro	!time64only
 link.h	EF_ARM_HASENTRY	macro	!time64only
 link.h	EF_ARM_INTERWORK	macro	!time64only
 link.h	EF_ARM_LE8	macro	!time64only
@@ -17113,6 +17136,7 @@ link.h	PF_R	macro	!time64only
 link.h	PF_W	macro	!time64only
 link.h	PF_X	macro	!time64only
 link.h	PN_XNUM	macro	!time64only
+link.h	PPC64_LOCAL_ENTRY_OFFSET	macro	!time64only
 link.h	PPC64_OPT_LOCALENTRY	macro	!time64only
 link.h	PPC64_OPT_MULTI_TOC	macro	!time64only
 link.h	PPC64_OPT_TLS	macro	!time64only
@@ -20002,6 +20026,11 @@ math.h	FP_ZERO	enumerator	!c89,time64only
 math.h	HUGE_VAL	macro	!time64only
 math.h	HUGE_VALF	macro	!c89,time64only
 math.h	HUGE_VALL	macro	!c89,time64only
+math.h	HUGE_VAL_F128	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+math.h	HUGE_VAL_F32	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+math.h	HUGE_VAL_F32X	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+math.h	HUGE_VAL_F64	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+math.h	HUGE_VAL_F64X	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 math.h	INFINITY	macro	!c89,time64only
 math.h	MATH_ERREXCEPT	macro	!c89,time64only
 math.h	MATH_ERRNO	macro	!c89,time64only
@@ -22504,6 +22533,7 @@ net/ethernet.h	ETHERTYPE_VLAN	macro	!time64only
 net/ethernet.h	ETHER_ADDR_LEN	macro	!time64only
 net/ethernet.h	ETHER_CRC_LEN	macro	!time64only
 net/ethernet.h	ETHER_HDR_LEN	macro	!time64only
+net/ethernet.h	ETHER_IS_VALID_LEN	macro	!time64only
 net/ethernet.h	ETHER_MAX_LEN	macro	!time64only
 net/ethernet.h	ETHER_MIN_LEN	macro	!time64only
 net/ethernet.h	ETHER_TYPE_LEN	macro	!time64only
@@ -26357,12 +26387,20 @@ net/if_slip.h	SL_OPT_ADAPTIVE	macro	*
 net/if_slip.h	SL_OPT_SIXBIT	macro	*
 net/if_slip.h	_NET_IF_SLIP_H	macro	*
 net/ppp-comp.h	BSD_CURRENT_VERSION	macro	*
+net/ppp-comp.h	BSD_MAKE_OPT	macro	*
 net/ppp-comp.h	BSD_MAX_BITS	macro	*
 net/ppp-comp.h	BSD_MIN_BITS	macro	*
+net/ppp-comp.h	BSD_NBITS	macro	*
+net/ppp-comp.h	BSD_VERSION	macro	*
+net/ppp-comp.h	CCP_CODE	macro	*
 net/ppp-comp.h	CCP_CONFACK	macro	*
 net/ppp-comp.h	CCP_CONFREQ	macro	*
 net/ppp-comp.h	CCP_HDRLEN	macro	*
+net/ppp-comp.h	CCP_ID	macro	*
+net/ppp-comp.h	CCP_LENGTH	macro	*
 net/ppp-comp.h	CCP_MAX_OPTION_LENGTH	macro	*
+net/ppp-comp.h	CCP_OPT_CODE	macro	*
+net/ppp-comp.h	CCP_OPT_LENGTH	macro	*
 net/ppp-comp.h	CCP_OPT_MINLEN	macro	*
 net/ppp-comp.h	CCP_RESETACK	macro	*
 net/ppp-comp.h	CCP_RESETREQ	macro	*
@@ -26380,9 +26418,12 @@ net/ppp-comp.h	CI_MPPE	macro	*
 net/ppp-comp.h	CI_PREDICTOR_1	macro	*
 net/ppp-comp.h	CI_PREDICTOR_2	macro	*
 net/ppp-comp.h	DEFLATE_CHK_SEQUENCE	macro	*
+net/ppp-comp.h	DEFLATE_MAKE_OPT	macro	*
 net/ppp-comp.h	DEFLATE_MAX_SIZE	macro	*
+net/ppp-comp.h	DEFLATE_METHOD	macro	*
 net/ppp-comp.h	DEFLATE_METHOD_VAL	macro	*
 net/ppp-comp.h	DEFLATE_MIN_SIZE	macro	*
+net/ppp-comp.h	DEFLATE_SIZE	macro	*
 net/ppp-comp.h	_NET_PPP_COMP_H	macro	*
 net/ppp_defs.h	-	include-error	time64only
 net/ppp_defs.h	NPMODE_DROP	enumerator	!time64only
@@ -26589,6 +26630,7 @@ net/route.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64
 net/route.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+net/route.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	IN6ADDR_ANY_INIT	macro	!time64only
 net/route.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
 net/route.h	INADDR_ALLHOSTS_GROUP	macro	!time64only
@@ -26802,6 +26844,7 @@ net/route.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 net/route.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 net/route.h	IP_MINTTL	macro	!time64only
 net/route.h	IP_MSFILTER	macro	!time64only
+net/route.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	IP_MTU	macro	!time64only
 net/route.h	IP_MTU_DISCOVER	macro	!time64only
 net/route.h	IP_MULTICAST_ALL	macro	!time64only
@@ -26989,11 +27032,14 @@ net/route.h	RTMSG_NEWDEVICE	macro	!time64only
 net/route.h	RTMSG_NEWROUTE	macro	!time64only
 net/route.h	RTMSG_NEWRULE	macro	!time64only
 net/route.h	RTMSG_OVERRUN	macro	!time64only
+net/route.h	RT_ADDRCLASS	macro	!time64only
 net/route.h	RT_CLASS_DEFAULT	macro	!time64only
 net/route.h	RT_CLASS_LOCAL	macro	!time64only
 net/route.h	RT_CLASS_MAIN	macro	!time64only
 net/route.h	RT_CLASS_MAX	macro	!time64only
 net/route.h	RT_CLASS_UNSPEC	macro	!time64only
+net/route.h	RT_LOCALADDR	macro	!time64only
+net/route.h	RT_TOS	macro	!time64only
 net/route.h	SCM_CREDENTIALS	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	SCM_CREDENTIALS	enumerator	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 net/route.h	SCM_PIDFD	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -28210,6 +28256,7 @@ netdb.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dyns
 netdb.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netdb.h	GAI_NOWAIT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netdb.h	GAI_WAIT	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netdb.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netdb.h	HOST_NOT_FOUND	macro	!posix200809,xopen700,time64only
 netdb.h	IN6ADDR_ANY_INIT	macro	!time64only
 netdb.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
@@ -28425,6 +28472,7 @@ netdb.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 netdb.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 netdb.h	IP_MINTTL	macro	!time64only
 netdb.h	IP_MSFILTER	macro	!time64only
+netdb.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netdb.h	IP_MTU	macro	!time64only
 netdb.h	IP_MTU_DISCOVER	macro	!time64only
 netdb.h	IP_MULTICAST_ALL	macro	!time64only
@@ -29303,6 +29351,8 @@ netinet/ether.h	ETHERTYPE_VLAN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob6
 netinet/ether.h	ETHER_ADDR_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ether.h	ETHER_CRC_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ether.h	ETHER_HDR_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ether.h	ETHER_IS_VALID_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ether.h	ETHER_MAP_IP_MULTICAST	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ether.h	ETHER_MAX_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ether.h	ETHER_MIN_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ether.h	ETHER_TYPE_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -30121,6 +30171,7 @@ netinet/icmp6.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,ti
 netinet/icmp6.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/icmp6.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/icmp6.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/icmp6.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/icmp6.h	ICMP6_DST_UNREACH	macro	!time64only
 netinet/icmp6.h	ICMP6_DST_UNREACH_ADDR	macro	!time64only
 netinet/icmp6.h	ICMP6_DST_UNREACH_ADMIN	macro	!time64only
@@ -30417,6 +30468,7 @@ netinet/icmp6.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 netinet/icmp6.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 netinet/icmp6.h	IP_MINTTL	macro	!time64only
 netinet/icmp6.h	IP_MSFILTER	macro	!time64only
+netinet/icmp6.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/icmp6.h	IP_MTU	macro	!time64only
 netinet/icmp6.h	IP_MTU_DISCOVER	macro	!time64only
 netinet/icmp6.h	IP_MULTICAST_ALL	macro	!time64only
@@ -31603,6 +31655,8 @@ netinet/if_ether.h	ETHERTYPE_VLAN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,f
 netinet/if_ether.h	ETHER_ADDR_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_ether.h	ETHER_CRC_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_ether.h	ETHER_HDR_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/if_ether.h	ETHER_IS_VALID_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/if_ether.h	ETHER_MAP_IP_MULTICAST	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_ether.h	ETHER_MAX_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_ether.h	ETHER_MIN_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_ether.h	ETHER_TYPE_LEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -32764,6 +32818,7 @@ netinet/if_tr.h	SIG_ATOMIC_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cx
 netinet/if_tr.h	SIZE_MAX	macro	!time64only
 netinet/if_tr.h	SIZE_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/if_tr.h	TR_ALEN	macro	!time64only
+netinet/if_tr.h	TR_HLEN	macro	!time64only
 netinet/if_tr.h	TR_MAXRIFLEN	macro	!time64only
 netinet/if_tr.h	TR_RCF_BROADCAST	macro	!time64only
 netinet/if_tr.h	TR_RCF_BROADCAST_MASK	macro	!time64only
@@ -33089,6 +33144,7 @@ netinet/igmp.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,tim
 netinet/igmp.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/igmp.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IGMP_AWAKENING_MEMBER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IGMP_DELAYING_MEMBER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IGMP_DVMRP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -33326,6 +33382,7 @@ netinet/igmp.h	IP_LOCAL_PORT_RANGE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,
 netinet/igmp.h	IP_MAX_MEMBERSHIPS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IP_MINTTL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IP_MSFILTER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/igmp.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IP_MTU	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IP_MTU_DISCOVER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/igmp.h	IP_MULTICAST_ALL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -33981,6 +34038,7 @@ netinet/in.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time6
 netinet/in.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/in.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/in.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/in.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/in.h	IN6ADDR_ANY_INIT	macro	!time64only
 netinet/in.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
 netinet/in.h	INADDR_ALLHOSTS_GROUP	macro	!time64only
@@ -34194,6 +34252,7 @@ netinet/in.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 netinet/in.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 netinet/in.h	IP_MINTTL	macro	!time64only
 netinet/in.h	IP_MSFILTER	macro	!time64only
+netinet/in.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/in.h	IP_MTU	macro	!time64only
 netinet/in.h	IP_MTU_DISCOVER	macro	!time64only
 netinet/in.h	IP_MULTICAST_ALL	macro	!time64only
@@ -35171,6 +35230,7 @@ netinet/ip.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time6
 netinet/ip.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip.h	IN6ADDR_ANY_INIT	macro	!time64only
 netinet/ip.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
 netinet/ip.h	INADDR_ALLHOSTS_GROUP	macro	!time64only
@@ -35206,8 +35266,10 @@ netinet/ip.h	IN_LOOPBACKNET	macro	!time64only
 netinet/ip.h	IN_MULTICAST	macro	!time64only
 netinet/ip.h	IPDEFTTL	macro	!time64only
 netinet/ip.h	IPFRAGTTL	macro	!time64only
+netinet/ip.h	IPOPT_CLASS	macro	!time64only
 netinet/ip.h	IPOPT_CLASS_MASK	macro	!time64only
 netinet/ip.h	IPOPT_CONTROL	macro	!time64only
+netinet/ip.h	IPOPT_COPIED	macro	!time64only
 netinet/ip.h	IPOPT_COPY	macro	!time64only
 netinet/ip.h	IPOPT_DEBMEAS	macro	!time64only
 netinet/ip.h	IPOPT_END	macro	!time64only
@@ -35217,6 +35279,7 @@ netinet/ip.h	IPOPT_MEASUREMENT	macro	!time64only
 netinet/ip.h	IPOPT_MINOFF	macro	!time64only
 netinet/ip.h	IPOPT_NOOP	macro	!time64only
 netinet/ip.h	IPOPT_NOP	macro	!time64only
+netinet/ip.h	IPOPT_NUMBER	macro	!time64only
 netinet/ip.h	IPOPT_NUMBER_MASK	macro	!time64only
 netinet/ip.h	IPOPT_OFFSET	macro	!time64only
 netinet/ip.h	IPOPT_OLEN	macro	!time64only
@@ -35339,6 +35402,7 @@ netinet/ip.h	IPPROTO_UDP	macro	!time64only
 netinet/ip.h	IPPROTO_UDP	enumerator	!time64only
 netinet/ip.h	IPPROTO_UDPLITE	macro	!time64only
 netinet/ip.h	IPPROTO_UDPLITE	enumerator	!time64only
+netinet/ip.h	IPTOS_CLASS	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_CS0	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_CS1	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_CS2	macro	!time64only
@@ -35349,6 +35413,7 @@ netinet/ip.h	IPTOS_CLASS_CS6	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_CS7	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_DEFAULT	macro	!time64only
 netinet/ip.h	IPTOS_CLASS_MASK	macro	!time64only
+netinet/ip.h	IPTOS_DSCP	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_AF11	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_AF12	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_AF13	macro	!time64only
@@ -35365,6 +35430,7 @@ netinet/ip.h	IPTOS_DSCP_EF	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_LE	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_MASK	macro	!time64only
 netinet/ip.h	IPTOS_DSCP_VA	macro	!time64only
+netinet/ip.h	IPTOS_ECN	macro	!time64only
 netinet/ip.h	IPTOS_ECN_CE	macro	!time64only
 netinet/ip.h	IPTOS_ECN_ECT0	macro	!time64only
 netinet/ip.h	IPTOS_ECN_ECT1	macro	!time64only
@@ -35373,6 +35439,7 @@ netinet/ip.h	IPTOS_ECN_NOT_ECT	macro	!time64only
 netinet/ip.h	IPTOS_LOWCOST	macro	!time64only
 netinet/ip.h	IPTOS_LOWDELAY	macro	!time64only
 netinet/ip.h	IPTOS_MINCOST	macro	!time64only
+netinet/ip.h	IPTOS_PREC	macro	!time64only
 netinet/ip.h	IPTOS_PREC_CRITIC_ECP	macro	!time64only
 netinet/ip.h	IPTOS_PREC_FLASH	macro	!time64only
 netinet/ip.h	IPTOS_PREC_FLASHOVERRIDE	macro	!time64only
@@ -35384,6 +35451,7 @@ netinet/ip.h	IPTOS_PREC_PRIORITY	macro	!time64only
 netinet/ip.h	IPTOS_PREC_ROUTINE	macro	!time64only
 netinet/ip.h	IPTOS_RELIABILITY	macro	!time64only
 netinet/ip.h	IPTOS_THROUGHPUT	macro	!time64only
+netinet/ip.h	IPTOS_TOS	macro	!time64only
 netinet/ip.h	IPTOS_TOS_MASK	macro	!time64only
 netinet/ip.h	IPTTLDEC	macro	!time64only
 netinet/ip.h	IPV6_2292DSTOPTS	macro	!time64only
@@ -35473,6 +35541,7 @@ netinet/ip.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 netinet/ip.h	IP_MF	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip.h	IP_MINTTL	macro	!time64only
 netinet/ip.h	IP_MSFILTER	macro	!time64only
+netinet/ip.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip.h	IP_MSS	macro	!time64only
 netinet/ip.h	IP_MTU	macro	!time64only
 netinet/ip.h	IP_MTU_DISCOVER	macro	!time64only
@@ -36136,6 +36205,7 @@ netinet/ip6.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time
 netinet/ip6.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip6.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip6.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip6.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip6.h	IN6ADDR_ANY_INIT	macro	!time64only
 netinet/ip6.h	IN6ADDR_LOOPBACK_INIT	macro	!time64only
 netinet/ip6.h	INADDR_ALLHOSTS_GROUP	macro	!time64only
@@ -36226,6 +36296,7 @@ netinet/ip6.h	IP6OPT_PAD1	macro	!time64only
 netinet/ip6.h	IP6OPT_PADN	macro	!time64only
 netinet/ip6.h	IP6OPT_ROUTER_ALERT	macro	!time64only
 netinet/ip6.h	IP6OPT_TUNNEL_LIMIT	macro	!time64only
+netinet/ip6.h	IP6OPT_TYPE	macro	!time64only
 netinet/ip6.h	IP6OPT_TYPE_DISCARD	macro	!time64only
 netinet/ip6.h	IP6OPT_TYPE_FORCEICMP	macro	!time64only
 netinet/ip6.h	IP6OPT_TYPE_ICMP	macro	!time64only
@@ -36414,6 +36485,7 @@ netinet/ip6.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 netinet/ip6.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 netinet/ip6.h	IP_MINTTL	macro	!time64only
 netinet/ip6.h	IP_MSFILTER	macro	!time64only
+netinet/ip6.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip6.h	IP_MTU	macro	!time64only
 netinet/ip6.h	IP_MTU_DISCOVER	macro	!time64only
 netinet/ip6.h	IP_MULTICAST_ALL	macro	!time64only
@@ -37363,8 +37435,10 @@ netinet/ip_icmp.h	FD_SETSIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,
 netinet/ip_icmp.h	FD_ZERO	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	FIOGETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	FIOSETOWN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	ICMP_ADDRESS	macro	!time64only
 netinet/ip_icmp.h	ICMP_ADDRESSREPLY	macro	!time64only
+netinet/ip_icmp.h	ICMP_ADVLEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	ICMP_ADVLENMIN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	ICMP_AFI_IP	macro	!time64only
 netinet/ip_icmp.h	ICMP_AFI_IP6	macro	!time64only
@@ -37391,6 +37465,7 @@ netinet/ip_icmp.h	ICMP_HOST_ISOLATED	macro	!time64only
 netinet/ip_icmp.h	ICMP_HOST_UNKNOWN	macro	!time64only
 netinet/ip_icmp.h	ICMP_HOST_UNREACH	macro	!time64only
 netinet/ip_icmp.h	ICMP_HOST_UNR_TOS	macro	!time64only
+netinet/ip_icmp.h	ICMP_INFOTYPE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	ICMP_INFO_REPLY	macro	!time64only
 netinet/ip_icmp.h	ICMP_INFO_REQUEST	macro	!time64only
 netinet/ip_icmp.h	ICMP_IREQ	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37533,8 +37608,10 @@ netinet/ip_icmp.h	IN_LOOPBACKNET	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fo
 netinet/ip_icmp.h	IN_MULTICAST	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPDEFTTL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPFRAGTTL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPOPT_CLASS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_CLASS_MASK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_CONTROL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPOPT_COPIED	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_COPY	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_DEBMEAS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_END	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37544,6 +37621,7 @@ netinet/ip_icmp.h	IPOPT_MEASUREMENT	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64
 netinet/ip_icmp.h	IPOPT_MINOFF	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_NOOP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_NOP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPOPT_NUMBER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_NUMBER_MASK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_OFFSET	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPOPT_OLEN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37666,6 +37744,7 @@ netinet/ip_icmp.h	IPPROTO_UDP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64
 netinet/ip_icmp.h	IPPROTO_UDP	enumerator	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPPROTO_UDPLITE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPPROTO_UDPLITE	enumerator	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPTOS_CLASS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_CLASS_CS0	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_CLASS_CS1	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_CLASS_CS2	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37676,6 +37755,7 @@ netinet/ip_icmp.h	IPTOS_CLASS_CS6	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,f
 netinet/ip_icmp.h	IPTOS_CLASS_CS7	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_CLASS_DEFAULT	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_CLASS_MASK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPTOS_DSCP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_DSCP_AF11	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_DSCP_AF12	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_DSCP_AF13	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37692,6 +37772,7 @@ netinet/ip_icmp.h	IPTOS_DSCP_EF	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob
 netinet/ip_icmp.h	IPTOS_DSCP_LE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_DSCP_MASK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_DSCP_VA	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPTOS_ECN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_ECN_CE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_ECN_ECT0	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_ECN_ECT1	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37700,6 +37781,7 @@ netinet/ip_icmp.h	IPTOS_ECN_NOT_ECT	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64
 netinet/ip_icmp.h	IPTOS_LOWCOST	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_LOWDELAY	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_MINCOST	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPTOS_PREC	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_PREC_CRITIC_ECP	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_PREC_FLASH	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_PREC_FLASHOVERRIDE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37711,6 +37793,7 @@ netinet/ip_icmp.h	IPTOS_PREC_PRIORITY	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs
 netinet/ip_icmp.h	IPTOS_PREC_ROUTINE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_RELIABILITY	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_THROUGHPUT	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IPTOS_TOS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTOS_TOS_MASK	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPTTLDEC	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IPV6_2292DSTOPTS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -37800,6 +37883,7 @@ netinet/ip_icmp.h	IP_MAX_MEMBERSHIPS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs6
 netinet/ip_icmp.h	IP_MF	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IP_MINTTL	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IP_MSFILTER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+netinet/ip_icmp.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IP_MSS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IP_MTU	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 netinet/ip_icmp.h	IP_MTU_DISCOVER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -45304,6 +45388,7 @@ resolv.h	F_TLOCK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	F_ULOCK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	GETLONG	macro	!time64only
 resolv.h	GETSHORT	macro	!time64only
+resolv.h	GROUP_FILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	HEADER	typedef	!time64only
 resolv.h	HFIXEDSZ	macro	!time64only
 resolv.h	HOST_NAME_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
@@ -45596,6 +45681,7 @@ resolv.h	IP_LOCAL_PORT_RANGE	macro	!time64only
 resolv.h	IP_MAX_MEMBERSHIPS	macro	!time64only
 resolv.h	IP_MINTTL	macro	!time64only
 resolv.h	IP_MSFILTER	macro	!time64only
+resolv.h	IP_MSFILTER_SIZE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	IP_MTU	macro	!time64only
 resolv.h	IP_MTU_DISCOVER	macro	!time64only
 resolv.h	IP_MULTICAST_ALL	macro	!time64only
@@ -47440,6 +47526,7 @@ resolv.h	daddr_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dyn
 resolv.h	daemon	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	dev_t	typedef	!time64only
 resolv.h	dn_comp	function	!time64only
+resolv.h	dn_count_labels	macro	!time64only
 resolv.h	dn_expand	function	!time64only
 resolv.h	dn_skipname	function	!time64only
 resolv.h	dprintf	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
@@ -47489,6 +47576,9 @@ resolv.h	fopen	function	!time64only
 resolv.h	fopen64	function	gnu,lfs64,fob64,time64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	fopencookie	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	fork	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	fp_nquery	macro	!time64only
+resolv.h	fp_query	macro	!time64only
+resolv.h	fp_resstat	macro	!time64only
 resolv.h	fpathconf	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	fpos64_t	typedef	gnu,lfs64,fob64,time64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	fpos_t	typedef	!time64only
@@ -47571,6 +47661,7 @@ resolv.h	group_member	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	group_req	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	group_source_req	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	gsignal	function	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	hostalias	macro	!time64only
 resolv.h	htonl	macro	fortify1,fortify2,fortify3
 resolv.h	htonl	function	!time64only
 resolv.h	htons	macro	fortify1,fortify2,fortify3
@@ -47638,6 +47729,8 @@ resolv.h	linger	struct	!time64only
 resolv.h	link	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	linkat	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	listen	function	!time64only
+resolv.h	loc_aton	macro	!time64only
+resolv.h	loc_ntoa	macro	!time64only
 resolv.h	lockf	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	lockf64	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	loff_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -47843,6 +47936,16 @@ resolv.h	opterr	object	xopen,xopen500,xopenext,gnu,dynstack,cxx98,cxx11,cxx14,cx
 resolv.h	optind	object	xopen,xopen500,xopenext,gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	optopt	object	xopen,xopen500,xopenext,gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	osockaddr	struct	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	p_cdname	macro	!time64only
+resolv.h	p_cdnname	macro	!time64only
+resolv.h	p_class	macro	!time64only
+resolv.h	p_fqname	macro	!time64only
+resolv.h	p_fqnname	macro	!time64only
+resolv.h	p_option	macro	!time64only
+resolv.h	p_query	macro	!time64only
+resolv.h	p_rcode	macro	!time64only
+resolv.h	p_time	macro	!time64only
+resolv.h	p_type	macro	!time64only
 resolv.h	pathconf	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	pause	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	pclose	function	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x,time64only
@@ -47878,7 +47981,9 @@ resolv.h	putc	function	!time64only
 resolv.h	putc_unlocked	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
 resolv.h	putchar	function	!time64only
 resolv.h	putchar_unlocked	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
+resolv.h	putlong	macro	!time64only
 resolv.h	puts	function	!time64only
+resolv.h	putshort	macro	!time64only
 resolv.h	putw	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,xopen600,xopen700,isoc99,isoc11,isoc2x,time64only
 resolv.h	pwrite	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	pwrite64	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -47896,11 +48001,15 @@ resolv.h	remove	function	!time64only
 resolv.h	rename	function	!time64only
 resolv.h	renameat	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 resolv.h	renameat2	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	res_close	macro	!time64only
 resolv.h	res_dnok	function	!time64only
 resolv.h	res_hnok	function	!time64only
+resolv.h	res_hostalias	macro	!time64only
 resolv.h	res_init	macro	!time64only
+resolv.h	res_isourserver	macro	!time64only
 resolv.h	res_mailok	function	!time64only
 resolv.h	res_mkquery	function	!time64only
+resolv.h	res_nameinquery	macro	!time64only
 resolv.h	res_nclose	macro	!time64only
 resolv.h	res_ninit	macro	!time64only
 resolv.h	res_nmkquery	function	!time64only
@@ -47909,8 +48018,10 @@ resolv.h	res_nquerydomain	function	!time64only
 resolv.h	res_nsearch	function	!time64only
 resolv.h	res_nsend	function	!time64only
 resolv.h	res_ownok	function	!time64only
+resolv.h	res_queriesmatch	macro	!time64only
 resolv.h	res_query	function	!time64only
 resolv.h	res_querydomain	function	!time64only
+resolv.h	res_randomid	macro	!time64only
 resolv.h	res_search	function	!time64only
 resolv.h	res_send	function	!time64only
 resolv.h	res_state	typedef	!time64only
@@ -48023,6 +48134,9 @@ resolv.h	stdout	macro	!time64only
 resolv.h	stdout	object	!time64only
 resolv.h	suseconds_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,posix200809,isoc99,isoc11,isoc2x,time64only
 resolv.h	swab	function	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+resolv.h	sym_ntop	macro	!time64only
+resolv.h	sym_ntos	macro	!time64only
+resolv.h	sym_ston	macro	!time64only
 resolv.h	symlink	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	symlinkat	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 resolv.h	sync	function	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -51873,6 +51987,8 @@ stdlib.h	WEXITED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix19950
 stdlib.h	WEXITSTATUS	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
 stdlib.h	WIFCONTINUED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 stdlib.h	WIFEXITED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
+stdlib.h	WIFSIGNALED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
+stdlib.h	WIFSTOPPED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
 stdlib.h	WNOHANG	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
 stdlib.h	WNOWAIT	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 stdlib.h	WSTOPPED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
@@ -52371,6 +52487,9 @@ strings.h	strcasecmp_l	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,p
 strings.h	strncasecmp	function	!time64only
 strings.h	strncasecmp_l	function	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 sys/acct.h	-	include-error	time64only
+sys/acct.h	ACCT_BYTEORDER	macro	!time64only
+sys/acct.h	ACCT_COMM	macro	!time64only
+sys/acct.h	AHZ	macro	!time64only
 sys/acct.h	BIG_ENDIAN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/acct.h	BYTE_ORDER	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/acct.h	FD_CLR	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -52787,6 +52906,7 @@ sys/auxv.h	DT_AARCH64_VARIANT_PCS	macro	!time64only
 sys/auxv.h	DT_ADDRNUM	macro	!time64only
 sys/auxv.h	DT_ADDRRNGHI	macro	!time64only
 sys/auxv.h	DT_ADDRRNGLO	macro	!time64only
+sys/auxv.h	DT_ADDRTAGIDX	macro	!time64only
 sys/auxv.h	DT_ALPHA_NUM	macro	!time64only
 sys/auxv.h	DT_ALPHA_PLTRO	macro	!time64only
 sys/auxv.h	DT_AUDIT	macro	!time64only
@@ -52798,6 +52918,7 @@ sys/auxv.h	DT_DEBUG	macro	!time64only
 sys/auxv.h	DT_DEPAUDIT	macro	!time64only
 sys/auxv.h	DT_ENCODING	macro	!time64only
 sys/auxv.h	DT_EXTRANUM	macro	!time64only
+sys/auxv.h	DT_EXTRATAGIDX	macro	!time64only
 sys/auxv.h	DT_FEATURE_1	macro	!time64only
 sys/auxv.h	DT_FILTER	macro	!time64only
 sys/auxv.h	DT_FINI	macro	!time64only
@@ -52926,10 +53047,12 @@ sys/auxv.h	DT_TLSDESC_PLT	macro	!time64only
 sys/auxv.h	DT_VALNUM	macro	!time64only
 sys/auxv.h	DT_VALRNGHI	macro	!time64only
 sys/auxv.h	DT_VALRNGLO	macro	!time64only
+sys/auxv.h	DT_VALTAGIDX	macro	!time64only
 sys/auxv.h	DT_VERDEF	macro	!time64only
 sys/auxv.h	DT_VERDEFNUM	macro	!time64only
 sys/auxv.h	DT_VERNEED	macro	!time64only
 sys/auxv.h	DT_VERNEEDNUM	macro	!time64only
+sys/auxv.h	DT_VERSIONTAGIDX	macro	!time64only
 sys/auxv.h	DT_VERSIONTAGNUM	macro	!time64only
 sys/auxv.h	DT_VERSYM	macro	!time64only
 sys/auxv.h	DT_X86_64_NUM	macro	!time64only
@@ -52958,6 +53081,7 @@ sys/auxv.h	EF_ARM_EABI_VER2	macro	!time64only
 sys/auxv.h	EF_ARM_EABI_VER3	macro	!time64only
 sys/auxv.h	EF_ARM_EABI_VER4	macro	!time64only
 sys/auxv.h	EF_ARM_EABI_VER5	macro	!time64only
+sys/auxv.h	EF_ARM_EABI_VERSION	macro	!time64only
 sys/auxv.h	EF_ARM_HASENTRY	macro	!time64only
 sys/auxv.h	EF_ARM_INTERWORK	macro	!time64only
 sys/auxv.h	EF_ARM_LE8	macro	!time64only
@@ -53686,6 +53810,7 @@ sys/auxv.h	PF_R	macro	!time64only
 sys/auxv.h	PF_W	macro	!time64only
 sys/auxv.h	PF_X	macro	!time64only
 sys/auxv.h	PN_XNUM	macro	!time64only
+sys/auxv.h	PPC64_LOCAL_ENTRY_OFFSET	macro	!time64only
 sys/auxv.h	PPC64_OPT_LOCALENTRY	macro	!time64only
 sys/auxv.h	PPC64_OPT_MULTI_TOC	macro	!time64only
 sys/auxv.h	PPC64_OPT_TLS	macro	!time64only
@@ -56262,6 +56387,7 @@ sys/cdefs.h	_XOPEN_SOURCE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/cdefs.h	_XOPEN_SOURCE_EXTENDED	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/cdefs.h	__WORDSIZE_TIME64_COMPAT32	macro	!time64only
 sys/debugreg.h	DR_CONTROL	macro	*
+sys/debugreg.h	DR_CONTROL_RESERVED	macro	*
 sys/debugreg.h	DR_CONTROL_SHIFT	macro	*
 sys/debugreg.h	DR_CONTROL_SIZE	macro	*
 sys/debugreg.h	DR_ENABLE_SIZE	macro	*
@@ -58377,6 +58503,8 @@ sys/gmon.h	MAXARCS	macro	!time64only
 sys/gmon.h	MINARCS	macro	!time64only
 sys/gmon.h	NFDBITS	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/gmon.h	PDP_ENDIAN	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+sys/gmon.h	ROUNDDOWN	macro	!time64only
+sys/gmon.h	ROUNDUP	macro	!time64only
 sys/gmon.h	_ATFILE_SOURCE	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 sys/gmon.h	_BITS_BYTESWAP_H	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/gmon.h	_BITS_ENDIANNESS_H	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -58569,6 +58697,9 @@ sys/gmon.h	ulong	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dyn
 sys/gmon.h	useconds_t	typedef	xopen,xopen500,xopen600,xopen700,xopenext,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/gmon.h	ushort	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/gmon_out.h	-	include-error	time64only
+sys/gmon_out.h	GMON_MAGIC	macro	!time64only
+sys/gmon_out.h	GMON_SHOBJ_VERSION	macro	!time64only
+sys/gmon_out.h	GMON_VERSION	macro	!time64only
 sys/gmon_out.h	_ATFILE_SOURCE	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 sys/gmon_out.h	_DEFAULT_SOURCE	macro	gnu17,gnu2x,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/gmon_out.h	_DYNAMIC_STACK_SIZE_SOURCE	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -63788,6 +63919,19 @@ sys/queue.h	LIST_INSERT_BEFORE	macro	*
 sys/queue.h	LIST_INSERT_HEAD	macro	*
 sys/queue.h	LIST_NEXT	macro	*
 sys/queue.h	LIST_REMOVE	macro	*
+sys/queue.h	SIMPLEQ_EMPTY	macro	*
+sys/queue.h	SIMPLEQ_ENTRY	macro	*
+sys/queue.h	SIMPLEQ_FIRST	macro	*
+sys/queue.h	SIMPLEQ_FOREACH	macro	*
+sys/queue.h	SIMPLEQ_HEAD	macro	*
+sys/queue.h	SIMPLEQ_HEAD_INITIALIZER	macro	*
+sys/queue.h	SIMPLEQ_INIT	macro	*
+sys/queue.h	SIMPLEQ_INSERT_AFTER	macro	*
+sys/queue.h	SIMPLEQ_INSERT_HEAD	macro	*
+sys/queue.h	SIMPLEQ_INSERT_TAIL	macro	*
+sys/queue.h	SIMPLEQ_NEXT	macro	*
+sys/queue.h	SIMPLEQ_REMOVE	macro	*
+sys/queue.h	SIMPLEQ_REMOVE_HEAD	macro	*
 sys/queue.h	SLIST_EMPTY	macro	*
 sys/queue.h	SLIST_ENTRY	macro	*
 sys/queue.h	SLIST_FIRST	macro	*
@@ -63874,6 +64018,8 @@ sys/quota.h	QIF_LIMITS	macro	!time64only
 sys/quota.h	QIF_SPACE	macro	!time64only
 sys/quota.h	QIF_TIMES	macro	!time64only
 sys/quota.h	QIF_USAGE	macro	!time64only
+sys/quota.h	QUOTAFILENAME	macro	!time64only
+sys/quota.h	QUOTAGROUP	macro	!time64only
 sys/quota.h	QUOTA_NL_A_MAX	macro	!time64only
 sys/quota.h	QUOTA_NL_BHARDBELOW	macro	!time64only
 sys/quota.h	QUOTA_NL_BHARDWARN	macro	!time64only
@@ -64027,14 +64173,18 @@ sys/quota.h	be16toh	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dy
 sys/quota.h	blkcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/quota.h	blkcnt_t	typedef	!time64only
 sys/quota.h	blksize_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
+sys/quota.h	btodb	macro	!time64only
 sys/quota.h	caddr_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/quota.h	clock_t	typedef	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,isoc99,isoc11,isoc2x,time64only
 sys/quota.h	clockid_t	typedef	!time64only
 sys/quota.h	daddr_t	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+sys/quota.h	dbtob	macro	!time64only
 sys/quota.h	dev_t	typedef	!time64only
 sys/quota.h	dqblk	struct	!time64only
+sys/quota.h	dqoff	macro	!time64only
 sys/quota.h	fd_mask	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/quota.h	fd_set	typedef	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+sys/quota.h	fs_to_dq_blocks	macro	!time64only
 sys/quota.h	fsblkcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/quota.h	fsblkcnt_t	typedef	!time64only
 sys/quota.h	fsfilcnt64_t	typedef	gnu,lfs64,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -64401,6 +64551,9 @@ sys/raw.h	N_X25	macro	!time64only
 sys/raw.h	PTRDIFF_MAX	macro	!time64only
 sys/raw.h	PTRDIFF_MIN	macro	!time64only
 sys/raw.h	PTRDIFF_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+sys/raw.h	RAW_GETBIND	macro	!time64only
+sys/raw.h	RAW_MAJOR	macro	!time64only
+sys/raw.h	RAW_SETBIND	macro	!time64only
 sys/raw.h	SIG_ATOMIC_MAX	macro	!time64only
 sys/raw.h	SIG_ATOMIC_MIN	macro	!time64only
 sys/raw.h	SIG_ATOMIC_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -72357,13 +72510,17 @@ sys/wait.h	WEXITED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199
 sys/wait.h	WEXITSTATUS	macro	!time64only
 sys/wait.h	WIFCONTINUED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 sys/wait.h	WIFEXITED	macro	!time64only
+sys/wait.h	WIFSIGNALED	macro	!time64only
+sys/wait.h	WIFSTOPPED	macro	!time64only
 sys/wait.h	WNOHANG	macro	!time64only
 sys/wait.h	WNOWAIT	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 sys/wait.h	WSTOPPED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 sys/wait.h	WSTOPSIG	macro	!time64only
 sys/wait.h	WTERMSIG	macro	!time64only
 sys/wait.h	WUNTRACED	macro	!time64only
+sys/wait.h	W_EXITCODE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/wait.h	W_OK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+sys/wait.h	W_STOPCODE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/wait.h	X_OK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 sys/wait.h	_ATFILE_SOURCE	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 sys/wait.h	_BITS_ENDIANNESS_H	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopenext,isoc99,isoc11,isoc2x,time64only
@@ -74553,6 +74710,11 @@ tgmath.h	FP_ZERO	enumerator	!c89,time64only
 tgmath.h	HUGE_VAL	macro	!time64only
 tgmath.h	HUGE_VALF	macro	cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 tgmath.h	HUGE_VALL	macro	cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+tgmath.h	HUGE_VAL_F128	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+tgmath.h	HUGE_VAL_F32	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+tgmath.h	HUGE_VAL_F32X	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+tgmath.h	HUGE_VAL_F64	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+tgmath.h	HUGE_VAL_F64X	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 tgmath.h	I	macro	!time64only
 tgmath.h	INFINITY	macro	!c89,time64only
 tgmath.h	MATH_ERREXCEPT	macro	!c89,time64only
@@ -79948,6 +80110,7 @@ values.h	BC_STRING_MAX	macro	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x,ti
 values.h	BITSPERBYTE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	BOOL_MAX	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	BOOL_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+values.h	CHARBITS	macro	!time64only
 values.h	CHARCLASS_NAME_MAX	macro	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x,time64only
 values.h	CHAR_BIT	macro	!time64only
 values.h	CHAR_MAX	macro	!time64only
@@ -79957,13 +80120,16 @@ values.h	COLL_WEIGHTS_MAX	macro	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x
 values.h	DELAYTIMER_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	DMAXEXP	macro	!time64only
 values.h	DMINEXP	macro	!time64only
+values.h	DOUBLEBITS	macro	!time64only
 values.h	EXPR_NEST_MAX	macro	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x,time64only
+values.h	FLOATBITS	macro	!time64only
 values.h	FMAXEXP	macro	!time64only
 values.h	FMINEXP	macro	!time64only
 values.h	HIBITL	macro	!time64only
 values.h	HIBITS	macro	!time64only
 values.h	HOST_NAME_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	INFINITY	macro	c2x,gnu2x
+values.h	INTBITS	macro	!time64only
 values.h	INT_MAX	macro	!time64only
 values.h	INT_MIN	macro	!time64only
 values.h	INT_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -79973,6 +80139,7 @@ values.h	LLONG_MAX	macro	!c89,time64only
 values.h	LLONG_MIN	macro	!c89,time64only
 values.h	LLONG_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	LOGIN_NAME_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
+values.h	LONGBITS	macro	!time64only
 values.h	LONG_BIT	macro	xopen,xopen500,xopen600,xopen700,xopenext,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	LONG_LONG_MAX	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	LONG_LONG_MIN	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -80008,12 +80175,14 @@ values.h	PIPE_BUF	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	PTHREAD_DESTRUCTOR_ITERATIONS	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	PTHREAD_KEYS_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	PTHREAD_STACK_MIN	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
+values.h	PTRBITS	macro	!time64only
 values.h	RE_DUP_MAX	macro	!c89,c99,c11,c17,c2x,posix1,isoc99,isoc11,isoc2x,time64only
 values.h	RTSIG_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
 values.h	SCHAR_MAX	macro	!time64only
 values.h	SCHAR_MIN	macro	!time64only
 values.h	SCHAR_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 values.h	SEM_VALUE_MAX	macro	!c89,c99,c11,c17,c2x,isoc99,isoc11,isoc2x,time64only
+values.h	SHORTBITS	macro	!time64only
 values.h	SHRT_MAX	macro	!time64only
 values.h	SHRT_MIN	macro	!time64only
 values.h	SHRT_WIDTH	macro	c2x,gnu2x,isoc2x,gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -80380,13 +80549,17 @@ wait.h	WEXITED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,
 wait.h	WEXITSTATUS	macro	!time64only
 wait.h	WIFCONTINUED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 wait.h	WIFEXITED	macro	!time64only
+wait.h	WIFSIGNALED	macro	!time64only
+wait.h	WIFSTOPPED	macro	!time64only
 wait.h	WNOHANG	macro	!time64only
 wait.h	WNOWAIT	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 wait.h	WSTOPPED	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,isoc99,isoc11,isoc2x,time64only
 wait.h	WSTOPSIG	macro	!time64only
 wait.h	WTERMSIG	macro	!time64only
 wait.h	WUNTRACED	macro	!time64only
+wait.h	W_EXITCODE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 wait.h	W_OK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+wait.h	W_STOPCODE	macro	gnu17,gnu2x,default,bsd,svid,gnu,lfs64,fob64,time64,dynstack,reentrant,fortify1,fortify2,fortify3,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 wait.h	X_OK	macro	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 wait.h	_ATFILE_SOURCE	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopen500,xopen600,xopenext,isoc99,isoc11,isoc2x,time64only
 wait.h	_BITS_ENDIANNESS_H	macro	!c89,c99,c11,c17,c2x,posix1,posix2,posix199309,posix199506,posix200112,xopen,xopenext,isoc99,isoc11,isoc2x,time64only

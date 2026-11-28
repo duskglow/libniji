@@ -119,9 +119,102 @@ extern int (__b64_ntop) (const unsigned char *, unsigned long, char *, unsigned 
 #  define __NIJI_D___b64_pton 1
 extern int (__b64_pton) (const char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
 # endif
+# ifndef __NIJI_D___dn_count_labels
+#  define __NIJI_D___dn_count_labels 1
+extern int (__dn_count_labels) (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_nquery
+#  define __NIJI_D___fp_nquery 1
+extern void (__fp_nquery) (const unsigned char *, int, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_query
+#  define __NIJI_D___fp_query 1
+extern void (__fp_query) (const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_resstat
+#  define __NIJI_D___fp_resstat 1
+extern void (__fp_resstat) (const res_state , FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___hostalias
+#  define __NIJI_D___hostalias 1
+extern const char *(__hostalias) (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___loc_aton
+#  define __NIJI_D___loc_aton 1
+extern int (__loc_aton) (const char *, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___loc_ntoa
+#  define __NIJI_D___loc_ntoa 1
+extern const char *(__loc_ntoa) (const unsigned char *, char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_cdname
+#  define __NIJI_D___p_cdname 1
+extern const unsigned char *(__p_cdname) (const unsigned char *, const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_cdnname
+#  define __NIJI_D___p_cdnname 1
+extern const unsigned char *(__p_cdnname) (const unsigned char *, const unsigned char *, int, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_class
+#  define __NIJI_D___p_class 1
+extern const char *(__p_class) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_fqname
+#  define __NIJI_D___p_fqname 1
+extern const unsigned char *(__p_fqname) (const unsigned char *, const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_fqnname
+#  define __NIJI_D___p_fqnname 1
+extern const unsigned char *(__p_fqnname) (const unsigned char *, const unsigned char *, int, char *, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_option
+#  define __NIJI_D___p_option 1
+extern const char *(__p_option) (long unsigned int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_query
+#  define __NIJI_D___p_query 1
+extern void (__p_query) (const unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_rcode
+#  define __NIJI_D___p_rcode 1
+extern const char *(__p_rcode) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_time
+#  define __NIJI_D___p_time 1
+extern const char *(__p_time) (unsigned int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_type
+#  define __NIJI_D___p_type 1
+extern const char *(__p_type) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___putlong
+#  define __NIJI_D___putlong 1
+extern void (__putlong) (unsigned int, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___putshort
+#  define __NIJI_D___putshort 1
+extern void (__putshort) (unsigned short, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_close
+#  define __NIJI_D___res_close 1
+extern void (__res_close) (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_hostalias
+#  define __NIJI_D___res_hostalias 1
+extern const char *(__res_hostalias) (const res_state , const char *, char *, unsigned long) __NIJI_NOTHROW;
+# endif
 # ifndef __NIJI_D___res_init
 #  define __NIJI_D___res_init 1
 extern int (__res_init) (void) __NIJI_NOTHROW;
+# endif
+struct sockaddr_in;
+# ifndef __NIJI_D___res_isourserver
+#  define __NIJI_D___res_isourserver 1
+extern int (__res_isourserver) (const struct sockaddr_in *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_nameinquery
+#  define __NIJI_D___res_nameinquery 1
+extern int (__res_nameinquery) (const char *, int, int, const unsigned char *, const unsigned char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D___res_nclose
 #  define __NIJI_D___res_nclose 1
@@ -131,10 +224,33 @@ extern void (__res_nclose) (res_state) __NIJI_NOTHROW;
 #  define __NIJI_D___res_ninit 1
 extern int (__res_ninit) (res_state) __NIJI_NOTHROW;
 # endif
+# ifndef __NIJI_D___res_queriesmatch
+#  define __NIJI_D___res_queriesmatch 1
+extern int (__res_queriesmatch) (const unsigned char *, const unsigned char *, const unsigned char *, const unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_randomid
+#  define __NIJI_D___res_randomid 1
+extern unsigned int (__res_randomid) (void) __NIJI_NOTHROW;
+# endif
 struct __res_state;
 # ifndef __NIJI_D___res_state
 #  define __NIJI_D___res_state 1
 extern struct __res_state *__res_state (void) __attribute__ ((__const__));
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ntop
+#  define __NIJI_D___sym_ntop 1
+extern const char *(__sym_ntop) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ntos
+#  define __NIJI_D___sym_ntos 1
+extern const char *(__sym_ntos) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ston
+#  define __NIJI_D___sym_ston 1
+extern int (__sym_ston) (const struct res_sym *, const char *, int *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_dn_comp
 #  define __NIJI_D_dn_comp 1
@@ -300,6 +416,37 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define b64_ntop __b64_ntop
 # define b64_pton __b64_pton
 # define _res (*__res_state ())
+#endif
+/* The resolver's other public names for the exported __* functions (declared above). */
+#if 1
+# define dn_count_labels __dn_count_labels
+# define fp_nquery __fp_nquery
+# define fp_query __fp_query
+# define fp_resstat __fp_resstat
+# define hostalias __hostalias
+# define loc_aton __loc_aton
+# define loc_ntoa __loc_ntoa
+# define p_cdname __p_cdname
+# define p_cdnname __p_cdnname
+# define p_class __p_class
+# define p_fqname __p_fqname
+# define p_fqnname __p_fqnname
+# define p_option __p_option
+# define p_query __p_query
+# define p_rcode __p_rcode
+# define p_time __p_time
+# define p_type __p_type
+# define putlong __putlong
+# define putshort __putshort
+# define res_close __res_close
+# define res_hostalias __res_hostalias
+# define res_isourserver __res_isourserver
+# define res_nameinquery __res_nameinquery
+# define res_queriesmatch __res_queriesmatch
+# define res_randomid __res_randomid
+# define sym_ntop __sym_ntop
+# define sym_ntos __sym_ntos
+# define sym_ston __sym_ston
 #endif
 
 __NIJI_END_C

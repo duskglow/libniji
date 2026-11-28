@@ -25,6 +25,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # define EXTENDED_SAP 170
 # define LLC_FRAME 64
 # define TR_ALEN 6
+# define TR_HLEN 40UL
 # define TR_MAXRIFLEN 18
 # define TR_RCF_BROADCAST 32768
 # define TR_RCF_BROADCAST_MASK 49152

@@ -12,14 +12,19 @@ __NIJI_BEGIN_C
 
 /* INFINITY and NAN are the compiler's <float.h> macros (C2X mode). */
 #if 1
+# define CHARBITS 8UL
 # define DMAXEXP 1024
 # define DMINEXP (-1021)
+# define DOUBLEBITS 64UL
+# define FLOATBITS 32UL
 # define FMAXEXP 128
 # define FMINEXP (-125)
 # define MINLONG LONG_MIN
 # define HIBITL MINLONG
 # define MINSHORT SHRT_MIN
 # define HIBITS MINSHORT
+# define INTBITS 32UL
+# define LONGBITS 64UL
 # define MAXDOUBLE (1.7976931348623157e+308)
 # define MAXFLOAT (3.40282347e+38f)
 # define MAXINT INT_MAX
@@ -28,6 +33,8 @@ __NIJI_BEGIN_C
 # define MINDOUBLE (2.2250738585072014e-308)
 # define MINFLOAT (1.17549435e-38f)
 # define MININT INT_MIN
+# define PTRBITS 64UL
+# define SHORTBITS 16UL
 #endif
 #if defined __USE_MISC
 # define BITSPERBYTE CHAR_BIT

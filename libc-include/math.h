@@ -5508,6 +5508,29 @@ enum { FP_INT_UPWARD = 0 };
 # define MAXFLOAT (3.40282347e+38f)
 #endif
 #if defined __USE_GNU
+# if __NIJI_FLOAT128
+# define HUGE_VAL_F128 (__builtin_inff128 ())
+# endif
+# if __NIJI_FLOATN
+# define HUGE_VAL_F32 (__builtin_inff32 ())
+# else
+# define HUGE_VAL_F32 (__builtin_inff ())
+# endif
+# if __NIJI_FLOATN
+# define HUGE_VAL_F32X (__builtin_inff32x ())
+# else
+# define HUGE_VAL_F32X (__builtin_inf ())
+# endif
+# if __NIJI_FLOATN
+# define HUGE_VAL_F64 (__builtin_inff64 ())
+# else
+# define HUGE_VAL_F64 (__builtin_inf ())
+# endif
+# if __NIJI_FLOATN
+# define HUGE_VAL_F64X (__builtin_inff64x ())
+# else
+# define HUGE_VAL_F64X (__builtin_infl ())
+# endif
 # define M_1_PIf (3.18309873e-1f)
 # if __NIJI_FLOAT128
 # define M_1_PIf128 (3.18309886183790671537767526745028737e-1f128)

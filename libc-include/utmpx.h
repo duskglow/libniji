@@ -8,7 +8,6 @@
 
 #include <features.h>
 #include <sys/time.h>
-#include <sys/types.h>
 
 __NIJI_BEGIN_C
 
@@ -35,6 +34,10 @@ struct utmpx {
   int ut_addr_v6[4];
   char __glibc_reserved[20];
 };
+# endif
+# ifndef __NIJI_D_pid_t
+#  define __NIJI_D_pid_t 1
+typedef int pid_t;
 # endif
 # ifndef __NIJI_D_endutxent
 #  define __NIJI_D_endutxent 1

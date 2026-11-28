@@ -8,7 +8,7 @@
 
 __NIJI_BEGIN_C
 
-@@owns NULL MB_CUR_MAX WEXITSTATUS WIFCONTINUED WIFEXITED WSTOPSIG WTERMSIG FD_CLR FD_ISSET FD_SET FD_ZERO
+@@owns NULL MB_CUR_MAX WEXITSTATUS WIFCONTINUED WIFEXITED WIFSIGNALED WIFSTOPPED WSTOPSIG WTERMSIG FD_CLR FD_ISSET FD_SET FD_ZERO
 @@owns-macro alloca be16toh le64toh
 @@emit
 
@@ -38,6 +38,11 @@ __NIJI_BEGIN_C
 # define WTERMSIG(status) ((status) & 0x7f)
 # define WSTOPSIG(status) WEXITSTATUS (status)
 # define WIFEXITED(status) (WTERMSIG (status) == 0)
+#endif
+
+@@if WIFSIGNALED
+# define WIFSIGNALED(status) ((unsigned int) (WTERMSIG (status) - 1) < 0x7eu)
+# define WIFSTOPPED(status) (((status) & 0xff) == 0x7f)
 #endif
 
 /* WIFCONTINUED has its own condition: _XOPEN_SOURCE defined empty shows the four above but not it. */

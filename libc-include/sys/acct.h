@@ -25,6 +25,9 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_acct 1
 extern int acct (const char *) __NIJI_NOTHROW;
 # endif
+# define ACCT_BYTEORDER 0
+# define ACCT_COMM 16
+# define AHZ 100
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321

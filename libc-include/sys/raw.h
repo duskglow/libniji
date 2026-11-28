@@ -10,6 +10,11 @@
 
 __NIJI_BEGIN_C
 
+#if 1
+# define RAW_GETBIND 44033U
+# define RAW_MAJOR 162
+# define RAW_SETBIND 44032U
+#endif
 
 __NIJI_END_C
 

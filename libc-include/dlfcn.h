@@ -202,6 +202,11 @@ enum {
 # define LM_ID_NEWLM (-1)
 #endif
 
+/* A call through a pointer into a loaded object (libniji keeps no per-call profile of loaded objects: the call). */
+#if defined __USE_GNU
+# define DL_CALL_FCT(fctp, args) ((*(fctp)) args)
+#endif
+
 /* dlsym(3): the pseudo-handles. RTLD_DEFAULT searches the global scope; RTLD_NEXT the objects after the caller. */
 #if 1
 # define RTLD_DEFAULT ((void *) 0L)
