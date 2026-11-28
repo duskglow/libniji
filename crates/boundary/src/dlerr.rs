@@ -88,10 +88,16 @@ fn size_of(r: usize) -> usize {
 
 /// The whole record at `r` (non-zero).
 fn bytes(r: usize) -> &'static mut [u8] {
-    let n = size_of(r);
+    first(r, size_of(r))
+}
+
+/// The first `n` bytes of the record at `r` (non-zero); `n` is at most its size: [`RECORD`] (the
+/// least any record has) or the record's size word.
+fn first(r: usize, n: usize) -> &'static mut [u8] {
     // UNSAFE(slice): the calling thread's dlerror record.
     #[allow(unsafe_code)]
-    // SAFETY: as for `header`; `n` is the size `map` gave the mapping, which its size word keeps.
+    // SAFETY: as for `header`; `n` is at most the size `map` gave the mapping (every record has at
+    // least RECORD bytes, and its size word keeps its size).
     unsafe {
         conv::bytes_at_mut(r, n)
     }
@@ -108,26 +114,40 @@ fn addr(w: u64) -> usize {
 }
 
 /// Set the calling thread's pending text to the concatenation of `parts`.
+/// The common path is the one a text that fits takes: compose into the first [`RECORD`] bytes of
+/// the record the thread has (every record has them). Only a text that fills that room (cut, or an
+/// exact fit) takes [`set_long`], so `set` stays small enough to inline where the library calls it
+/// on a start-up path (`locale::compat_ctype_objects`, in the layout gate's hot group).
 pub fn set(parts: &[&[u8]]) {
-    let mut r = record(true);
+    let r = record(true);
     if r == 0 {
         return;
     }
-    let need = parts.iter().fold(TEXT.wrapping_add(1), |n, p| n.saturating_add(p.len()));
-    if need > size_of(r) {
-        r = grow(r, need);
+    let (head, text) = first(r, RECORD).split_at_mut(TEXT);
+    if compose(text, parts) >= text.len().saturating_sub(1) {
+        set_long(r, parts);
+        return;
     }
+    put(head, PENDING, 1);
+}
+
+/// [`set`]'s rare half, for a text that filled the room of record `r`: when the whole text needs
+/// more, a record of its size replaces `r` ([`grow`]) and the text is composed again there; then
+/// the text is pending.
+#[cold]
+#[inline(never)]
+fn set_long(r: usize, parts: &[&[u8]]) {
+    let need = parts.iter().fold(TEXT.wrapping_add(1), |n, p| n.saturating_add(p.len()));
+    let r = if need > size_of(r) { grow(r, need) } else { r };
     let (head, text) = bytes(r).split_at_mut(TEXT);
     compose(text, parts);
     put(head, PENDING, 1);
 }
 
-/// [`set`]'s rare half: a record of `need` bytes replaces `r`, the calling thread's, and is
+/// [`set_long`]'s mapping step: a record of `need` bytes replaces `r`, the calling thread's, and is
 /// returned (`r` itself, keeping the cut text, when the mapping cannot be made). A record whose text
 /// `dlerror` may have returned (one made before the last `dlerror` call) stays mapped as the new
 /// record's old one; one made since (its text never returned) is unmapped now.
-#[cold]
-#[inline(never)]
 fn grow(r: usize, need: usize) -> usize {
     let Some(at) = need.checked_next_multiple_of(PAGE).and_then(map) else { return r };
     let old = addr(get(header(r), OLD));
