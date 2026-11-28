@@ -39,14 +39,14 @@ def _expect(want):
 GAIH = """#include <nss.h>
 #include <stddef.h>
 #include <stdint.h>
-typedef char niji_gaih[sizeof (struct gaih_addrtuple) == 40 && _Alignof (struct gaih_addrtuple) == 8
+typedef char niji_gaih[sizeof (struct gaih_addrtuple) == 40 && __alignof__ (struct gaih_addrtuple) == 8
   && offsetof (struct gaih_addrtuple, next) == 0 && offsetof (struct gaih_addrtuple, name) == 8
   && offsetof (struct gaih_addrtuple, family) == 16 && offsetof (struct gaih_addrtuple, addr) == 20
   && sizeof (((struct gaih_addrtuple *) 0)->addr) == 16 && offsetof (struct gaih_addrtuple, scopeid) == 36 ? 1 : -1];
 static struct gaih_addrtuple niji_t = { &niji_t, (char *) 0, 2, { 1, 2, 3, 4 }, 5U };
 typedef char niji_gaih_scope[sizeof (niji_t.scopeid) == sizeof (uint32_t) && sizeof (niji_t.family) == sizeof (int) ? 1 : -1];
 """
-GAIH_CXX = GAIH.replace("_Alignof", "alignof")
+GAIH_CXX = GAIH
 VALUES = """#include <ctype.h>
 #include <locale.h>
 int niji_ascii_l (locale_t l) { return isascii_l (65, l) + isascii_l (200, l) + toascii_l (200, l); }
