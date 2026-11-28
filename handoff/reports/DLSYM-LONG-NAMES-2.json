@@ -1,0 +1,23 @@
+{
+  "task": "DLSYM-LONG-NAMES-2",
+  "result": "issue #29 fix kept, release start-up layout red fixed: compat_ctype_objects no longer inlines niji_dl_sym/dlerr::set (600 -> 671 bytes, tool 2/2 windows); long dlerror texts and long C strings take cold paths",
+  "branch": "task/dlsym-long-names-2",
+  "head": "2f46615ad",
+  "jobs": [
+    {"host": "keke", "label": "dlsym-long-names-2-gate"},
+    {"host": "keke", "label": "dlsym-long-names-2-plants4"},
+    {"host": "keke", "label": "dlsym-long-names-2-release5"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Missing short-name dlsym + dlerror is +89 instructions per call (2853 -> 2942; stock 3333): dlerr::set in ld.so is now called out of line instead of inlined into the dlsym entry; fix-forward in handoff/DLSYM-LONG-NAMES.md",
+    "The tracked decision views are train-owned: D-27.99's corrected cost sentence is in records/decisions/D-27/D-27.99.toml only; the train regenerates plan/07-decisions/s26-29.md"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "dlsym/dlvsym find names of any length (issue #29); dlerror texts never cut", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "short found dlsym(printf) per call, release build, keke", "before": 1662, "after": 1651, "unit": "instr/call", "measured": true},
+    {"kind": "cost", "what": "missing short-name dlsym + dlerror per call, release build, keke (fix-forward: let dlerr::set inline again in ld.so)", "before": 2853, "after": 2942, "unit": "instr/call", "measured": true},
+    {"kind": "size", "what": "compat_ctype_objects (start-up hot group, mode tool), release plan", "before": 600, "after": 671, "unit": "bytes", "measured": true}
+  ]
+}
