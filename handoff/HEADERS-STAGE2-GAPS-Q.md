@@ -1,57 +1,52 @@
-# HEADERS-STAGE2-GAPS-Q: handoff (leg 1)
+# HEADERS-STAGE2-GAPS-Q: handoff (leg 2)
 
 Branch task/headers-stage2-gaps-q, cut from origin/next 1df640847, no merge. Role shiki:~/w/sh1. Job scripts and
-outputs in shiki:~/work/headers-stage2-gaps-q/ (sweep.sh, pat.py = sweep grouped by configuration set, probe1.sh =
-header_probe --names, values1.sh = type_probe --retry-missing, kinds.py = function-like or object-like from names
-only, fnprobe.c + fnprobe_w.c + fnrun.sh = the behaviour probes, summ.py, proof.sh, hcq.sh = the fragment alone).
-Plants: handoff/HEADERS-STAGE2-GAPS-Q-plants.txt. Coordinator note #8896: order by observable effect (missing names
-code uses; strict-mode leaks; form-only; then the structs); keep the sched_attr 2.41 family.
+outputs in shiki:~/work/headers-stage2-gaps-q/ (leg 1: sweep.sh, pat.py, probe1.sh, values1.sh, fnprobe*.c,
+fnrun.sh, proof.sh `<run>` = gen + widened sweep + behaviour probes + header_check whole; leg 2: ax/ = abi_extract
+--layouts-only in a scratch copy of spec/, tp2/ = type_probe of the new types, stprobe.c + strun.sh = the layout probe
+stock vs libniji, regen.sh = headers-gen + stubs and the files they touched). Plants: handoff/HEADERS-STAGE2-GAPS-Q-plants.txt
+(leg 1), handoff/HEADERS-STAGE2-GAPS-Q-plants2.txt (leg 2). Coordinator note #8896: order by observable effect (missing
+names code uses; strict-mode leaks; form-only; then the structs); keep the sched_attr 2.41 family.
 
-## Done (commit 9c7f42cfc)
-* spec/tools/fnmacro_sweep.py --all: every non-reserved macro name of both kinds, KIND lines (fn vs object).
-  Baseline sw0 on next: 676 names (220 DROPPED, 451 EXTRA, 4 KIND). After (p3): 105 DROPPED, 430 EXTRA, 4 KIND
-  names; 893 header-name pairs fixed, 2 new (ETHER_IS_VALID_LEN in strict modes of the if_ether.h leak below).
-* Missing names added (visibility rows spliced from hp1, values from val1, definitions from the probes; the list is
-  in the commit message). Function-like: values and result size/signedness from fnprobe.c, 0 DIFF C -O0/-O2/C++.
-  The resolver names need headers/reserved.tsv `emit` rows for their __* targets (the generator omits `__*`).
-* Leaks stopped: stdint.h via netinet/ip.h, net/route.h, netpacket/packet.h; sys/types.h (endian, select) via
-  netpacket/packet.h, net/ppp_defs.h, utmpx.h; sys/socket.h via net/if_ppp.h, net/if_shaper.h in strict C.
-* header_check fragment s13.d/c0-stage2-gaps-q.py (581 units, 0 failed); whole header_check 0 failed of 26587.
-* DL_CALL_FCT is the plain call `((*(fctp)) args)` (libniji has no per-call profiling of loaded objects).
+## Done
+* Leg 1 (9c7f42cfc): widened sweep `fnmacro_sweep.py --all`; about 120 missing public macros added; leaks of
+  <stdint.h>, <endian.h>, <sys/select.h>, strict <sys/socket.h> stopped; fragment s13.d/c0-stage2-gaps-q.py.
+* Leg 2 (cc332d572, a278c9844, 91a528491, then the kernel typedef visibility rows): brief items 2 and 3. GAPS-O's 19 types + _ns_flagdata + gaih_addrtuple from
+  abi_extract.py rows (TYPES/HEADERS extended; only their rows spliced: a fresh run differs elsewhere), hp1
+  visibility rows, type_probe typedefs.tsv rows; crates/abi layout.rs regenerated (abi-gen). gaih_addrtuple is no
+  longer hand-written in nss.h.in. RT_CONSISTENT/RT_ADD/RT_DELETE: abi_extract tags an unnamed enumeration of a
+  named struct's member `member struct TAG.MEMBER` (enumerators.tsv); aggregates.rs declares it in the member
+  (`enum { ... } r_state;`), headers.rs emits its enumerators nowhere else: C file scope, C++ r_debug:: scope, as
+  stock. <netatalk/at.h> includes <linux/atalk.h> (stock's struct sockaddr_at has the kernel's member types; also
+  gives ATADDR_* and SIOCATALKDIFADDR, leg 1's item 4 for those 5 names). GAPS-O fragment: NOT_YET empty,
+  TYPES_SHIPPED + the 16 struct tags (Go dump sizes). Release note in fragment form (leg 1's lacked front matter).
+* Proof leg 2 (run p4 on shiki): layout probe of every member of the 21 types + RT_* + ATADDR_*, stock vs libniji,
+  C gnu17 -O0/-O2, c11, C++ gnu++17, c++11: identical. Sweep DROPPED 8527 -> 8112 (COMPILE 83, EXTRA unchanged,
+  the 83 COMPILE units as in leg 1). Behaviour probes 0 DIFF. header_check whole 0 failed of 27285. precheck green.
 
-## Not done (named follow-up list: class, count, effect)
-1. Items 2 and 3 of the brief: GAPS-O's 19 struct types + RT_ADD/RT_CONSISTENT/RT_DELETE (r_debug's member
-   enumeration) + moving struct gaih_addrtuple into layouts.tsv/visibility.tsv. NOT STARTED. hp1 already holds
-   their visibility rows (shiki:~/work/headers-stage2-gaps-q/hp1/visibility.tsv: 19 struct, 19 typedef, 3
-   enumerator, _ns_flagdata object). Method: handoff/HEADERS-STAGE2-GAPS-O.md "public, NOT YET". Generator note:
-   aggregates.rs emits `enum <anon>` members as `unsigned int`; an enumerators.tsv tag for the member (e.g.
-   `member struct r_debug.r_state`) and an `enum { ... } r_state;` emission there gives C file-scope and C++
-   class-scope enumerators, as the reference (GAPS-O handoff).
-2. Strict-mode leak, netinet/ether.h + netinet/if_ether.h (~350 names: sys/socket.h, net/if_arp.h, net/ethernet.h,
-   stdint.h): stock shows only the kernel ETH_* there without __USE_MISC. Tried `#ifdef __USE_MISC` around the
-   includes: the generator then re-emits the included names in if_ether.h (DUP failures, struct ethhdr redefined).
-   Needs a generator construct for a conditional include whose names are not re-emitted. Effect: a strict-C program
-   that defines AF_*/ARPHRD_*/ETHERTYPE_* itself and includes <netinet/if_ether.h>.
-3. libintl.h at -O2 (27 LC_* names + NULL): the reference includes <locale.h> in an optimizing C compile, not C++;
-   libniji keys it on the fortify configurations (the probe table's only -O2 ones; GAPS-P cause (a)). Effect small.
-4. Unvalued object-like names (21): ARCINDEX, ICMP_TSLEN, RTMSG_ACK, SCM_SRCRT, SHAPER_BURST, SHAPER_LATENCY,
-   SIOCATALKDIFADDR, net/if_slip.h SIOC* (6), netrose/rose.h SIOC* (8): aliases of names the header itself does not
-   define; need spelling probes (identical-redefinition, exit status only). ATADDR_* (4): the generator has no
-   literal form for unsigned char/short (macro-spellings.tsv row or a cast form).
-5. Form-only (class 3; member names compile the same code): si_* (12, sys/pidfd.h), sigev_notify_* (aio.h,
-   netdb.h), sched_priority, ss_name/ss_speed, sipx_action, nsaddr, direct (sys/dir.h), dq_* (9, sys/quota.h); and
-   EXTRA sa_handler/sa_sigaction in posix1/posix2/xopen (6 headers). Match only where an #ifdef in real code tests one.
-6. Others (missing): gnu/lib-names.h LD_SO, LIBGCC_S_SO, LIBNSS_*_SO (8; needs a decision on the sonames libniji
-   ships), NL_LOCALE_NAME (needs nl_langinfo support of the item), NSS_DECLARE_MODULE_FUNCTIONS, CLK_TCK (old POSIX
-   levels), INITQFNAMES, HOST_STACK_END_ADDR/HOST_TEXT_START_ADDR, La_x32_regs/La_x32_retval, HISTCOUNTER,
+## Not done (sweep p4: shiki:~/work/headers-stage2-gaps-q/p4-pat.txt, by class and effect)
+1. Strict-mode leak, netinet/ether.h + netinet/if_ether.h (~350 names + 33 C2x *_WIDTH): needs a generator
+   construct for a conditional include whose names are not re-emitted (tried `#ifdef __USE_MISC` around the
+   includes in leg 1: DUP failures, struct ethhdr redefined). Largest remaining class.
+2. libintl.h at -O2 (LC_* 27 + NULL): the reference includes <locale.h> in an optimizing C compile, not C++; libniji
+   keys it on the fortify configurations. Small effect.
+3. Unvalued: ARCINDEX, ICMP_TSLEN, RTMSG_ACK, SCM_SRCRT (7 headers), SHAPER_BURST/LATENCY, net/if_slip.h SIOC* (6),
+   netrose/rose.h SIOC* (8): aliases of names the header does not define; need identical-redefinition probes.
+4. Form-only member macros (si_*, sigev_notify_*, sched_priority, ss_name/ss_speed, sipx_action, nsaddr, direct,
+   dq_*; EXTRA sa_handler/sa_sigaction in posix1/posix2/xopen of arpa/nameser.h): match only where real code
+   #ifdef-tests one.
+5. Need a decision: gnu/lib-names.h LD_SO, LIBGCC_S_SO, LIBNSS_*_SO (8: which sonames libniji ships);
+   SYS_listmount/SYS_lsm_*/SYS_statmount EXTRA (newer than the reference's kernel headers); KIND
+   GETLONG/GETSHORT/PUTLONG/PUTSHORT. Others missing: NL_LOCALE_NAME, NSS_DECLARE_MODULE_FUNCTIONS, CLK_TCK (old
+   POSIX levels), INITQFNAMES, HOST_STACK_END_ADDR/HOST_TEXT_START_ADDR, La_x32_regs/La_x32_retval, HISTCOUNTER,
    PTR_INT_TYPE, ARGP_EI.
-7. KIND (4): GETLONG/GETSHORT/PUTLONG/PUTSHORT (arpa/nameser.h, resolv.h). EXTRA SYS_listmount, SYS_lsm_* (3),
-   SYS_statmount: newer than the reference host's kernel headers (check against the syscall table's policy).
-   Kept: the sched_attr 2.41 family (13, coordinator #8896).
 
 ## Next step
-Check gate1/plants1 (labels below) on 9c7f42cfc; fix what they find. Then item 1 of the list (structs): add the 19
-types to abi_extract.py TYPES/HEADERS, run --layouts-only on shiki, take only their rows, typedefs.tsv rows, splice
-hp1's struct/typedef/enumerator rows, extend aggregates.rs for the member enumeration, move gaih_addrtuple out of
-headers/nss.h.in. Rerun proof.sh (sweep, probes, header_check) and the fragment.
-Jobs of leg 1 on shiki: headers-stage2-gaps-q-gate1 (code head 9c7f42cfc: 7 suites, 743 passed), headers-stage2-gaps-q-plants3 (14/14 CAUGHT). SUPERSEDED: plants1 (refused: a | in a pattern), plants2 (one WARN-NO-MSG, plant retargeted).
+Check gate2/plants4 (below) if not yet read. Then item 1 (the generator construct for the ether.h include), then 3,
+by effect; item 5 as RULING NEEDED lines with a recommendation. After each change: proof.sh, regen.sh (commit the
+libc-include files rsync -c brings back), precheck, gate, plants.
+Jobs of leg 2 on shiki (final head, the commit holding this note): headers-stage2-gaps-q-gate3,
+headers-stage2-gaps-q-plants5 (handoff/HEADERS-STAGE2-GAPS-Q-plants2.txt). SUPERSEDED: gate2 (a278c9844: the rows
+test lacked __u8/__be16/__kernel_sa_family_t typedefs.tsv rows and declared RT_* alone; fixed in 91a528491), plants4
+(a278c9844: 3 CAUGHT, q-member-skip WARN-NO-MSG, retargeted at Gen::item via the rows test). Leg 1: gate1, plants3
+(9c7f42cfc). Leg-1 plants (plants.txt) touch code this leg did not change.
