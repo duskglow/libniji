@@ -1,0 +1,7 @@
+# HEADERS-STAGE2-GAPS-R plants: <sys/rseq.h>'s registration objects, the kernel's definitions where <linux/rseq.h> is
+# reachable, the fallback without it (header_checks/s08.d/40-rseq.py; --only runs its problems via problems_title).
+rseq-no-size-decl | headers/reserved.tsv | lit:__rseq_size ==> __rseq_sizx | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "rseq"' | msg:FAIL.*rseq kernel definitions sys/rseq.h
+rseq-no-kernel-include | headers/sys/rseq.h.in | lit:#  include <linux/rseq.h> ==> #  include <stddef.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "rseq"' | msg:FAIL.*rseq kernel definitions sys/rseq.h
+rseq-fallback-type | headers/sys/rseq.h.in | lit:  uint64_t rseq_cs; ==>   unsigned long long rseq_cs; | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "rseq"' | msg:FAIL rseq without <linux/rseq.h>
+rseq-fallback-beside-kernel | headers/sys/rseq.h.in | lit:#ifndef _LINUX_RSEQ_H ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "rseq"' | msg:FAIL.*rseq kernel definitions sys/rseq.h
+rseq-own-little-endian | headers/sys/rseq.h.in | lit:@@owns NULL max_align_t rseq __LITTLE_ENDIAN ==> @@owns NULL max_align_t rseq | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "rseq"' | msg:FAIL rseq without <linux/rseq.h>

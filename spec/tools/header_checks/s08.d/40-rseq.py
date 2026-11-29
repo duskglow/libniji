@@ -15,6 +15,8 @@ FALLBACK = {"rseq": {"cpu_id_start": (0, "unsigned int"), "cpu_id": (4, "unsigne
                      "flags": (16, "unsigned int")},
             "rseq_cs": {"version": (0, "unsigned int"), "flags": (4, "unsigned int"), "start_ip": (8, "unsigned long"),
                         "post_commit_offset": (16, "unsigned long"), "abort_ip": (24, "unsigned long")}}
+# `--only` with a regex matching this runs problems() too (header_check.py; the plants' command).
+problems_title = "rseq without <linux/rseq.h>"
 
 
 def body(cxx, kernel):
@@ -25,7 +27,7 @@ def body(cxx, kernel):
     b += [f"#ifdef {n}\n#error {n} is a macro\n#endif" for n in VALUES]
     b += [f"typedef char niji_sz_{t}[sizeof (struct {t}) == 32 && __alignof__ (struct {t}) == 32 ? 1 : -1];" for t in FALLBACK]
     if kernel:
-        b += ["#ifndef _LINUX_RSEQ_H\n#error the kernel's <linux/rseq.h> not taken\n#endif",
+        b += ["#ifndef _LINUX_RSEQ_H\n#error the kernel header linux/rseq.h not taken\n#endif",
               "typedef char niji_k[__builtin_offsetof (struct rseq, mm_cid) == 24 ? 1 : -1];"]
     else:
         b += ["#if defined _LINUX_RSEQ_H || defined __LITTLE_ENDIAN\n#error kernel names without <linux/rseq.h>\n#endif"]
