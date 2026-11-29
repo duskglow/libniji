@@ -1500,11 +1500,6 @@ extern char *setstate (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 extern void srandom (unsigned int) __NIJI_NOTHROW;
 # endif
 #endif
-#if 1
-# define EXIT_FAILURE 1
-# define EXIT_SUCCESS 0
-# define RAND_MAX 2147483647
-#endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
 # ifndef WNOHANG
 #  define WNOHANG 1
@@ -1512,40 +1507,52 @@ extern void srandom (unsigned int) __NIJI_NOTHROW;
 # ifndef WUNTRACED
 #  define WUNTRACED 2
 # endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# ifndef WSTOPPED
+#  define WSTOPPED 2
+# endif
+# ifndef WEXITED
+#  define WEXITED 4
+# endif
+# ifndef WCONTINUED
+#  define WCONTINUED 8
+# endif
+# ifndef WNOWAIT
+#  define WNOWAIT 16777216
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef __WNOTHREAD
+#  define __WNOTHREAD 536870912
+# endif
 # ifndef __WALL
 #  define __WALL 1073741824
 # endif
 # ifndef __WCLONE
 #  define __WCLONE 2147483648U
 # endif
-# ifndef __WNOTHREAD
-#  define __WNOTHREAD 536870912
-# endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# ifndef WCONTINUED
-#  define WCONTINUED 8
-# endif
-# ifndef WEXITED
-#  define WEXITED 4
-# endif
-# ifndef WNOWAIT
-#  define WNOWAIT 16777216
-# endif
-# ifndef WSTOPPED
-#  define WSTOPPED 2
-# endif
+#if 1
+# define RAND_MAX 2147483647
+# define EXIT_FAILURE 1
+# define EXIT_SUCCESS 0
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# define __FD_SETSIZE 1024
 #endif
 #if defined __USE_MISC
-# define BIG_ENDIAN 4321
-# define BYTE_ORDER 1234
-# define FD_SETSIZE 1024
-# define LITTLE_ENDIAN 1234
-# define NFDBITS 64
-# define PDP_ENDIAN 3412
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -1557,18 +1564,13 @@ extern void srandom (unsigned int) __NIJI_NOTHROW;
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
+# define LITTLE_ENDIAN 1234
+# define BIG_ENDIAN 4321
+# define PDP_ENDIAN 3412
+# define BYTE_ORDER 1234
 # define __NFDBITS 64
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
-# define __FD_SETSIZE 1024
+# define FD_SETSIZE 1024
+# define NFDBITS 64
 #endif
 
 /* __bswap_16, __bswap_32, __bswap_64: the bytes of x in reverse order, as static inline functions of the 16-, 32- and

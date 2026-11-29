@@ -1001,22 +1001,37 @@ extern unsigned long wcslcpy (wchar_t *, const wchar_t *, unsigned long) __NIJI_
 # endif
 #endif
 #if 1
-# define WCHAR_MAX 2147483647
-# ifndef WCHAR_MIN
-#  define WCHAR_MIN (-2147483647-1)
-# endif
-# ifndef WEOF
-#  define WEOF 4294967295U
-# endif
 # ifndef _WINT_T
 #  define _WINT_T 1
 # endif
+# ifndef WCHAR_MIN
+#  define WCHAR_MIN (-2147483647-1)
+# endif
+# define WCHAR_MAX 2147483647
+# ifndef WEOF
+#  define WEOF 4294967295U
+# endif
 #endif
 #if __NIJI_ISOC < 2023 && __NIJI_XSI >= 400
+# ifndef __FD_SETSIZE
+#  define __FD_SETSIZE 1024
+# endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# ifndef __LITTLE_ENDIAN
+#  define __LITTLE_ENDIAN 1234
+# endif
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # ifndef __BIG_ENDIAN
 #  define __BIG_ENDIAN 4321
+# endif
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# ifndef __PDP_ENDIAN
+#  define __PDP_ENDIAN 3412
 # endif
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
@@ -1025,25 +1040,10 @@ extern unsigned long wcslcpy (wchar_t *, const wchar_t *, unsigned long) __NIJI_
 #  define __BYTE_ORDER 1234
 # endif
 # endif
-# ifndef __FD_SETSIZE
-#  define __FD_SETSIZE 1024
-# endif
 # ifndef __NIJI_D_m___FLOAT_WORD_ORDER
 #  define __NIJI_D_m___FLOAT_WORD_ORDER 1
 # ifndef __FLOAT_WORD_ORDER
 #  define __FLOAT_WORD_ORDER 1234
-# endif
-# endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# ifndef __LITTLE_ENDIAN
-#  define __LITTLE_ENDIAN 1234
-# endif
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# ifndef __PDP_ENDIAN
-#  define __PDP_ENDIAN 3412
 # endif
 # endif
 #endif

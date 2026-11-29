@@ -995,20 +995,59 @@ enum {
 #  endif
 # endif
 #endif
+#if defined __USE_MISC
+# if __NIJI_DYNSTACK
+#  define PTHREAD_STACK_MIN __sysconf (75)
+# else
+#  define PTHREAD_STACK_MIN 16384
+# endif
+#endif
 #if 1
-# define PTHREAD_CANCEL_ASYNCHRONOUS PTHREAD_CANCEL_ASYNCHRONOUS
-# define PTHREAD_CANCEL_DEFERRED PTHREAD_CANCEL_DEFERRED
-# define PTHREAD_CANCEL_DISABLE PTHREAD_CANCEL_DISABLE
-# define PTHREAD_CANCEL_ENABLE PTHREAD_CANCEL_ENABLE
-# define PTHREAD_CREATE_DETACHED PTHREAD_CREATE_DETACHED
 # define PTHREAD_CREATE_JOINABLE PTHREAD_CREATE_JOINABLE
-# define PTHREAD_EXPLICIT_SCHED PTHREAD_EXPLICIT_SCHED
+# define PTHREAD_CREATE_DETACHED PTHREAD_CREATE_DETACHED
+#endif
+#if 1
+# define PTHREAD_MUTEX_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, { 0, 0 } } }
+#endif
+#if 1
+#endif
+#if defined __USE_GNU
+# define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 1, 0, 0, { 0, 0 } } }
+# define PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 2, 0, 0, { 0, 0 } } }
+# define PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 3, 0, 0, { 0, 0 } } }
+#endif
+#if 1
+#endif
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+# define PTHREAD_RWLOCK_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 0 } }
+#endif
+#if 1
+#endif
+#if defined __USE_GNU
+# define PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 2 } }
+#endif
+#if 1
 # define PTHREAD_INHERIT_SCHED PTHREAD_INHERIT_SCHED
-# define PTHREAD_ONCE_INIT 0
+# define PTHREAD_EXPLICIT_SCHED PTHREAD_EXPLICIT_SCHED
+# define PTHREAD_SCOPE_SYSTEM PTHREAD_SCOPE_SYSTEM
+# define PTHREAD_SCOPE_PROCESS PTHREAD_SCOPE_PROCESS
 # define PTHREAD_PROCESS_PRIVATE PTHREAD_PROCESS_PRIVATE
 # define PTHREAD_PROCESS_SHARED PTHREAD_PROCESS_SHARED
-# define PTHREAD_SCOPE_PROCESS PTHREAD_SCOPE_PROCESS
-# define PTHREAD_SCOPE_SYSTEM PTHREAD_SCOPE_SYSTEM
+#endif
+#if 1
+# define PTHREAD_COND_INITIALIZER { { { 0 }, { 0 }, { 0, 0 }, { 0, 0 }, 0, 0, { 0, 0 } } }
+#endif
+#if 1
+# define PTHREAD_CANCEL_ENABLE PTHREAD_CANCEL_ENABLE
+# define PTHREAD_CANCEL_DISABLE PTHREAD_CANCEL_DISABLE
+# define PTHREAD_CANCEL_DEFERRED PTHREAD_CANCEL_DEFERRED
+# define PTHREAD_CANCEL_ASYNCHRONOUS PTHREAD_CANCEL_ASYNCHRONOUS
+#endif
+#if 1
+# define PTHREAD_CANCELED ((void *) ((void *) (-1L)))
+#endif
+#if 1
+# define PTHREAD_ONCE_INIT 0
 #endif
 #if __NIJI_POSIX >= 200112
 # define PTHREAD_BARRIER_SERIAL_THREAD (-1)
@@ -1017,37 +1056,10 @@ enum {
 # define PTHREAD_ATTR_NO_SIGMASK_NP (-1)
 #endif
 
-#if 1
-# define PTHREAD_CANCELED ((void *) ((void *) (-1L)))
-#endif
 
 /* PTHREAD_STACK_MIN in <limits.h>'s form (see the header comment). */
-#if defined __USE_MISC
-# if __NIJI_DYNSTACK
-#  define PTHREAD_STACK_MIN __sysconf (75)
-# else
-#  define PTHREAD_STACK_MIN 16384
-# endif
-#endif
 
 /* Static initializers: the bytes of initializers.tsv, as the members of the object they initialise. */
-#if 1
-# define PTHREAD_MUTEX_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, { 0, 0 } } }
-#endif
-#if defined __USE_GNU
-# define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 1, 0, 0, { 0, 0 } } }
-# define PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 2, 0, 0, { 0, 0 } } }
-# define PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 3, 0, 0, { 0, 0 } } }
-#endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
-# define PTHREAD_RWLOCK_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 0 } }
-#endif
-#if defined __USE_GNU
-# define PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 2 } }
-#endif
-#if 1
-# define PTHREAD_COND_INITIALIZER { { { 0 }, { 0 }, { 0, 0 }, { 0, 0 }, 0, 0, { 0, 0 } } }
-#endif
 
 /* The handler chain of the pre-unwinding interface: the buffer is the caller's, linked through __prev. */
 #if 1

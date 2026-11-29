@@ -539,75 +539,85 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define _PATH_PROTOCOLS "/etc/protocols"
 # define _PATH_SERVICES "/etc/services"
 #endif
-#if __NIJI_POSIX >= 200112
-# define AI_ADDRCONFIG 32
-# define AI_ALL 16
-# define AI_CANONNAME 2
-# define AI_NUMERICHOST 4
-# define AI_NUMERICSERV 1024
-# define AI_PASSIVE 1
-# define AI_V4MAPPED 8
-# define EAI_AGAIN (-3)
-# define EAI_BADFLAGS (-1)
-# define EAI_FAIL (-4)
-# define EAI_FAMILY (-6)
-# define EAI_MEMORY (-10)
-# define EAI_NONAME (-2)
-# define EAI_OVERFLOW (-12)
-# define EAI_SERVICE (-8)
-# define EAI_SOCKTYPE (-7)
-# define EAI_SYSTEM (-11)
-# define NI_DGRAM 16
-# define NI_NAMEREQD 8
-# define NI_NOFQDN 4
-# define NI_NUMERICHOST 1
-# define NI_NUMERICSERV 2
+#if defined __USE_MISC || __NIJI_POSIX < 200809
+# define HOST_NOT_FOUND 1
+# define TRY_AGAIN 2
+# define NO_RECOVERY 3
+# define NO_DATA 4
+#endif
+#if defined __USE_MISC
+# define NETDB_INTERNAL (-1)
+# define NETDB_SUCCESS 0
+# define NO_ADDRESS NO_DATA
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
 # define IPPORT_RESERVED 1024
 #endif
 #if defined __USE_GNU
-# define AI_CANONIDN 128
-# define AI_IDN 64
-# define AI_IDN_ALLOW_UNASSIGNED 256
-# define AI_IDN_USE_STD3_ASCII_RULES 512
-# define EAI_ADDRFAMILY (-9)
-# define EAI_ALLDONE (-103)
-# define EAI_CANCELED (-101)
-# define EAI_IDN_ENCODE (-105)
-# define EAI_INPROGRESS (-100)
-# define EAI_INTR (-104)
-# define EAI_NODATA (-5)
-# define EAI_NOTCANCELED (-102)
-# define GAI_NOWAIT 1
-# define GAI_WAIT 0
-# define NI_IDN 32
-# define NI_IDN_ALLOW_UNASSIGNED 64
-# define NI_IDN_USE_STD3_ASCII_RULES 128
 # define SCOPE_DELIMITER '%'
 #endif
 #if defined __USE_MISC
-# define NETDB_INTERNAL (-1)
-# define NETDB_SUCCESS 0
+# define h_addr h_addr_list[0]
+#endif
+#if defined __USE_GNU
+# define GAI_WAIT 0
+# define GAI_NOWAIT 1
+#endif
+#if __NIJI_POSIX >= 200112
+# define AI_PASSIVE 1
+# define AI_CANONNAME 2
+# define AI_NUMERICHOST 4
+# define AI_V4MAPPED 8
+# define AI_ALL 16
+# define AI_ADDRCONFIG 32
+#endif
+#if defined __USE_GNU
+# define AI_IDN 64
+# define AI_CANONIDN 128
+# define AI_IDN_ALLOW_UNASSIGNED 256
+# define AI_IDN_USE_STD3_ASCII_RULES 512
+#endif
+#if __NIJI_POSIX >= 200112
+# define AI_NUMERICSERV 1024
+# define EAI_BADFLAGS (-1)
+# define EAI_NONAME (-2)
+# define EAI_AGAIN (-3)
+# define EAI_FAIL (-4)
+# define EAI_FAMILY (-6)
+# define EAI_SOCKTYPE (-7)
+# define EAI_SERVICE (-8)
+# define EAI_MEMORY (-10)
+# define EAI_SYSTEM (-11)
+# define EAI_OVERFLOW (-12)
+#endif
+#if defined __USE_GNU
+# define EAI_NODATA (-5)
+# define EAI_ADDRFAMILY (-9)
+# define EAI_INPROGRESS (-100)
+# define EAI_CANCELED (-101)
+# define EAI_NOTCANCELED (-102)
+# define EAI_ALLDONE (-103)
+# define EAI_INTR (-104)
+# define EAI_IDN_ENCODE (-105)
+#endif
+#if defined __USE_MISC
 # define NI_MAXHOST 1025
 # define NI_MAXSERV 32
 #endif
-#if defined __USE_MISC || __NIJI_POSIX < 200809
-# define NO_DATA 4
+#if __NIJI_POSIX >= 200112
+# define NI_NUMERICHOST 1
+# define NI_NUMERICSERV 2
+# define NI_NOFQDN 4
+# define NI_NAMEREQD 8
+# define NI_DGRAM 16
 #endif
-#if defined __USE_MISC
-# define NO_ADDRESS NO_DATA
-#endif
-#if defined __USE_MISC || __NIJI_POSIX < 200809
-# define HOST_NOT_FOUND 1
-# define NO_RECOVERY 3
-# define TRY_AGAIN 2
+#if defined __USE_GNU
+# define NI_IDN 32
+# define NI_IDN_ALLOW_UNASSIGNED 64
+# define NI_IDN_USE_STD3_ASCII_RULES 128
 #endif
 
 /* The first address of h_addr_list, by the name of the single address struct hostent once held (gethostbyname(3)). */
-#if defined __USE_MISC
-# define h_addr h_addr_list[0]
-#endif
 
 #if defined __USE_MISC || __NIJI_POSIX < 200809
 # define h_errno (*__h_errno_location ())

@@ -21,9 +21,9 @@ struct ar_hdr {
   char ar_fmag[2];
 };
 # endif
-# define ARFMAG "`\012"
 # define ARMAG "!<arch>\012"
 # define SARMAG 8
+# define ARFMAG "`\012"
 #endif
 
 __NIJI_END_C

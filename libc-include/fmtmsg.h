@@ -100,25 +100,25 @@ enum {
 };
 #  endif
 # endif
-# define MM_APPL MM_APPL
-# define MM_CONSOLE MM_CONSOLE
-# define MM_ERROR MM_ERROR
-# define MM_FIRM MM_FIRM
-# define MM_HALT MM_HALT
 # define MM_HARD MM_HARD
-# define MM_INFO MM_INFO
-# define MM_NOCON MM_NOCON
-# define MM_NOMSG MM_NOMSG
-# define MM_NOSEV MM_NOSEV
-# define MM_NOTOK MM_NOTOK
-# define MM_NRECOV MM_NRECOV
-# define MM_OK MM_OK
-# define MM_OPSYS MM_OPSYS
-# define MM_PRINT MM_PRINT
-# define MM_RECOVER MM_RECOVER
 # define MM_SOFT MM_SOFT
+# define MM_FIRM MM_FIRM
+# define MM_APPL MM_APPL
 # define MM_UTIL MM_UTIL
+# define MM_OPSYS MM_OPSYS
+# define MM_RECOVER MM_RECOVER
+# define MM_NRECOV MM_NRECOV
+# define MM_PRINT MM_PRINT
+# define MM_CONSOLE MM_CONSOLE
+# define MM_NOSEV MM_NOSEV
+# define MM_HALT MM_HALT
+# define MM_ERROR MM_ERROR
 # define MM_WARNING MM_WARNING
+# define MM_INFO MM_INFO
+# define MM_NOTOK MM_NOTOK
+# define MM_OK MM_OK
+# define MM_NOMSG MM_NOMSG
+# define MM_NOCON MM_NOCON
 #endif
 
 /* The "no value" arguments of fmtmsg (XSH fmtmsg). */

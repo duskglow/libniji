@@ -9,33 +9,35 @@
 __NIJI_BEGIN_C
 
 #if 1
-# define AREGTYPE '\000'
-# define BLKTYPE '4'
-# define CHRTYPE '3'
-# define CONTTYPE '7'
-# define DIRTYPE '5'
-# define FIFOTYPE '6'
-# define LNKTYPE '1'
-# define REGTYPE '0'
-# define SYMTYPE '2'
-# define TGEXEC 8
-# define TGREAD 32
-# define TGWRITE 16
-# define TMAGIC "ustar"
-# define TMAGLEN 6
-# define TOEXEC 1
-# define TOREAD 4
-# define TOWRITE 2
-# define TSGID 1024
 # define TSUID 2048
-# define TUEXEC 64
-# define TUREAD 256
-# define TUWRITE 128
-# define TVERSION "00"
-# define TVERSLEN 2
+# define TSGID 1024
 #endif
 #if __NIJI_POSIX < 200112 || __NIJI_XSI >= 400
 # define TSVTX 512
+#endif
+#if 1
+# define TUREAD 256
+# define TUWRITE 128
+# define TUEXEC 64
+# define TGREAD 32
+# define TGWRITE 16
+# define TGEXEC 8
+# define TOREAD 4
+# define TOWRITE 2
+# define TOEXEC 1
+# define REGTYPE '0'
+# define AREGTYPE '\000'
+# define LNKTYPE '1'
+# define SYMTYPE '2'
+# define CHRTYPE '3'
+# define BLKTYPE '4'
+# define DIRTYPE '5'
+# define FIFOTYPE '6'
+# define CONTTYPE '7'
+# define TMAGIC "ustar"
+# define TMAGLEN 6
+# define TVERSION "00"
+# define TVERSLEN 2
 #endif
 
 __NIJI_END_C

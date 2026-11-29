@@ -144,34 +144,11 @@ extern int getutline_r (const struct utmp *, struct utmp *, struct utmp **) __NI
 # endif
 #endif
 #if 1
-# define ACCOUNTING 9
-# define BOOT_TIME 2
-# define DEAD_PROCESS 8
-# define EMPTY 0
-# define INIT_PROCESS 5
-# define LOGIN_PROCESS 6
-# define NEW_TIME 3
-# define OLD_TIME 4
-# define RUN_LVL 1
-# define USER_PROCESS 7
-# define UTMP_FILE "/var/run/utmp"
-# define UTMP_FILENAME "/var/run/utmp"
-# define UT_HOSTSIZE 256
-# define UT_LINESIZE 32
-# define UT_NAMESIZE 32
-# define UT_UNKNOWN EMPTY
-# define WTMP_FILE "/var/log/wtmp"
-# define WTMP_FILENAME "/var/log/wtmp"
-# define _HAVE_UT_HOST 1
-# define _HAVE_UT_ID 1
-# define _HAVE_UT_PID 1
-# define _HAVE_UT_TV 1
-# define _HAVE_UT_TYPE 1
+# define _PATH_DEFPATH "/usr/bin:/bin"
+# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
 # define _PATH_BSHELL "/bin/sh"
 # define _PATH_CONSOLE "/dev/console"
 # define _PATH_CSHELL "/bin/csh"
-# define _PATH_DEFPATH "/usr/bin:/bin"
-# define _PATH_DEV "/dev/"
 # define _PATH_DEVDB "/var/run/dev.db"
 # define _PATH_DEVNULL "/dev/null"
 # define _PATH_DRUM "/dev/drum"
@@ -190,16 +167,39 @@ extern int getutline_r (const struct utmp *, struct utmp *, struct utmp **) __NI
 # define _PATH_SENDMAIL "/usr/sbin/sendmail"
 # define _PATH_SHADOW "/etc/shadow"
 # define _PATH_SHELLS "/etc/shells"
-# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
-# define _PATH_TMP "/tmp/"
 # define _PATH_TTY "/dev/tty"
 # define _PATH_UNIX "/boot/vmlinux"
 # define _PATH_UTMP "/var/run/utmp"
+# define _PATH_VI "/usr/bin/vi"
+# define _PATH_WTMP "/var/log/wtmp"
+# define _PATH_DEV "/dev/"
+# define _PATH_TMP "/tmp/"
 # define _PATH_VARDB "/var/lib/misc/"
 # define _PATH_VARRUN "/var/run/"
 # define _PATH_VARTMP "/var/tmp/"
-# define _PATH_VI "/usr/bin/vi"
-# define _PATH_WTMP "/var/log/wtmp"
+# define UT_LINESIZE 32
+# define UT_NAMESIZE 32
+# define UT_HOSTSIZE 256
+# define EMPTY 0
+# define RUN_LVL 1
+# define BOOT_TIME 2
+# define NEW_TIME 3
+# define OLD_TIME 4
+# define INIT_PROCESS 5
+# define LOGIN_PROCESS 6
+# define USER_PROCESS 7
+# define DEAD_PROCESS 8
+# define ACCOUNTING 9
+# define UT_UNKNOWN EMPTY
+# define _HAVE_UT_TYPE 1
+# define _HAVE_UT_PID 1
+# define _HAVE_UT_ID 1
+# define _HAVE_UT_TV 1
+# define _HAVE_UT_HOST 1
+# define UTMP_FILE "/var/run/utmp"
+# define UTMP_FILENAME "/var/run/utmp"
+# define WTMP_FILE "/var/log/wtmp"
+# define WTMP_FILENAME "/var/log/wtmp"
 #endif
 
 /* struct timeval <-> struct timespec: the same text as <sys/time.h>. */

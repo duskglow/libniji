@@ -662,14 +662,140 @@ extern long timegm (struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
-# define CLOCKS_PER_SEC 1000000L
 # define __FD_SETSIZE 1024
+# define CLOCKS_PER_SEC 1000000L
+#endif
+#if __NIJI_POSIX >= 199309
+# define CLOCK_REALTIME 0
+# define CLOCK_MONOTONIC 1
+# define CLOCK_PROCESS_CPUTIME_ID 2
+# define CLOCK_THREAD_CPUTIME_ID 3
+# define CLOCK_MONOTONIC_RAW 4
+# define CLOCK_REALTIME_COARSE 5
+# define CLOCK_MONOTONIC_COARSE 6
+# define CLOCK_BOOTTIME 7
+# define CLOCK_REALTIME_ALARM 8
+# define CLOCK_BOOTTIME_ALARM 9
+# define CLOCK_TAI 11
+# ifndef TIMER_ABSTIME
+#  define TIMER_ABSTIME 1
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef ADJ_OFFSET
+#  define ADJ_OFFSET 1
+# endif
+# ifndef ADJ_FREQUENCY
+#  define ADJ_FREQUENCY 2
+# endif
+# ifndef ADJ_MAXERROR
+#  define ADJ_MAXERROR 4
+# endif
+# ifndef ADJ_ESTERROR
+#  define ADJ_ESTERROR 8
+# endif
+# ifndef ADJ_STATUS
+#  define ADJ_STATUS 16
+# endif
+# ifndef ADJ_TIMECONST
+#  define ADJ_TIMECONST 32
+# endif
+# ifndef ADJ_TAI
+#  define ADJ_TAI 128
+# endif
+# ifndef ADJ_SETOFFSET
+#  define ADJ_SETOFFSET 256
+# endif
+# ifndef ADJ_MICRO
+#  define ADJ_MICRO 4096
+# endif
+# ifndef ADJ_NANO
+#  define ADJ_NANO 8192
+# endif
+# ifndef ADJ_TICK
+#  define ADJ_TICK 16384
+# endif
+# ifndef ADJ_OFFSET_SINGLESHOT
+#  define ADJ_OFFSET_SINGLESHOT 32769
+# endif
+# ifndef ADJ_OFFSET_SS_READ
+#  define ADJ_OFFSET_SS_READ 40961
+# endif
+# define MOD_OFFSET ADJ_OFFSET
+# define MOD_FREQUENCY ADJ_FREQUENCY
+# define MOD_MAXERROR ADJ_MAXERROR
+# define MOD_ESTERROR ADJ_ESTERROR
+# define MOD_STATUS ADJ_STATUS
+# define MOD_TIMECONST ADJ_TIMECONST
+# define MOD_CLKB ADJ_TICK
+# define MOD_CLKA ADJ_OFFSET_SINGLESHOT
+# define MOD_TAI ADJ_TAI
+# define MOD_MICRO ADJ_MICRO
+# define MOD_NANO ADJ_NANO
+# ifndef STA_PLL
+#  define STA_PLL 1
+# endif
+# ifndef STA_PPSFREQ
+#  define STA_PPSFREQ 2
+# endif
+# ifndef STA_PPSTIME
+#  define STA_PPSTIME 4
+# endif
+# ifndef STA_FLL
+#  define STA_FLL 8
+# endif
+# ifndef STA_INS
+#  define STA_INS 16
+# endif
+# ifndef STA_DEL
+#  define STA_DEL 32
+# endif
+# ifndef STA_UNSYNC
+#  define STA_UNSYNC 64
+# endif
+# ifndef STA_FREQHOLD
+#  define STA_FREQHOLD 128
+# endif
+# ifndef STA_PPSSIGNAL
+#  define STA_PPSSIGNAL 256
+# endif
+# ifndef STA_PPSJITTER
+#  define STA_PPSJITTER 512
+# endif
+# ifndef STA_PPSWANDER
+#  define STA_PPSWANDER 1024
+# endif
+# ifndef STA_PPSERROR
+#  define STA_PPSERROR 2048
+# endif
+# ifndef STA_CLOCKERR
+#  define STA_CLOCKERR 4096
+# endif
+# ifndef STA_NANO
+#  define STA_NANO 8192
+# endif
+# ifndef STA_MODE
+#  define STA_MODE 16384
+# endif
+# ifndef STA_CLK
+#  define STA_CLK 32768
+# endif
+# ifndef STA_RONLY
+#  define STA_RONLY 65280
+# endif
 #endif
 #if __NIJI_ISOC >= 2011
-# define TIME_UTC 1
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -681,133 +807,7 @@ extern long timegm (struct tm *) __NIJI_NOTHROW;
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# define CLOCK_BOOTTIME 7
-# define CLOCK_BOOTTIME_ALARM 9
-# define CLOCK_MONOTONIC 1
-# define CLOCK_MONOTONIC_COARSE 6
-# define CLOCK_MONOTONIC_RAW 4
-# define CLOCK_PROCESS_CPUTIME_ID 2
-# define CLOCK_REALTIME 0
-# define CLOCK_REALTIME_ALARM 8
-# define CLOCK_REALTIME_COARSE 5
-# define CLOCK_TAI 11
-# define CLOCK_THREAD_CPUTIME_ID 3
-# ifndef TIMER_ABSTIME
-#  define TIMER_ABSTIME 1
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef ADJ_ESTERROR
-#  define ADJ_ESTERROR 8
-# endif
-# ifndef ADJ_FREQUENCY
-#  define ADJ_FREQUENCY 2
-# endif
-# ifndef ADJ_MAXERROR
-#  define ADJ_MAXERROR 4
-# endif
-# ifndef ADJ_MICRO
-#  define ADJ_MICRO 4096
-# endif
-# ifndef ADJ_NANO
-#  define ADJ_NANO 8192
-# endif
-# ifndef ADJ_OFFSET
-#  define ADJ_OFFSET 1
-# endif
-# ifndef ADJ_OFFSET_SINGLESHOT
-#  define ADJ_OFFSET_SINGLESHOT 32769
-# endif
-# ifndef ADJ_OFFSET_SS_READ
-#  define ADJ_OFFSET_SS_READ 40961
-# endif
-# ifndef ADJ_SETOFFSET
-#  define ADJ_SETOFFSET 256
-# endif
-# ifndef ADJ_STATUS
-#  define ADJ_STATUS 16
-# endif
-# ifndef ADJ_TAI
-#  define ADJ_TAI 128
-# endif
-# ifndef ADJ_TICK
-#  define ADJ_TICK 16384
-# endif
-# ifndef ADJ_TIMECONST
-#  define ADJ_TIMECONST 32
-# endif
-# define MOD_CLKA ADJ_OFFSET_SINGLESHOT
-# define MOD_CLKB ADJ_TICK
-# define MOD_ESTERROR ADJ_ESTERROR
-# define MOD_FREQUENCY ADJ_FREQUENCY
-# define MOD_MAXERROR ADJ_MAXERROR
-# define MOD_MICRO ADJ_MICRO
-# define MOD_NANO ADJ_NANO
-# define MOD_OFFSET ADJ_OFFSET
-# define MOD_STATUS ADJ_STATUS
-# define MOD_TAI ADJ_TAI
-# define MOD_TIMECONST ADJ_TIMECONST
-# ifndef STA_CLK
-#  define STA_CLK 32768
-# endif
-# ifndef STA_CLOCKERR
-#  define STA_CLOCKERR 4096
-# endif
-# ifndef STA_DEL
-#  define STA_DEL 32
-# endif
-# ifndef STA_FLL
-#  define STA_FLL 8
-# endif
-# ifndef STA_FREQHOLD
-#  define STA_FREQHOLD 128
-# endif
-# ifndef STA_INS
-#  define STA_INS 16
-# endif
-# ifndef STA_MODE
-#  define STA_MODE 16384
-# endif
-# ifndef STA_NANO
-#  define STA_NANO 8192
-# endif
-# ifndef STA_PLL
-#  define STA_PLL 1
-# endif
-# ifndef STA_PPSERROR
-#  define STA_PPSERROR 2048
-# endif
-# ifndef STA_PPSFREQ
-#  define STA_PPSFREQ 2
-# endif
-# ifndef STA_PPSJITTER
-#  define STA_PPSJITTER 512
-# endif
-# ifndef STA_PPSSIGNAL
-#  define STA_PPSSIGNAL 256
-# endif
-# ifndef STA_PPSTIME
-#  define STA_PPSTIME 4
-# endif
-# ifndef STA_PPSWANDER
-#  define STA_PPSWANDER 1024
-# endif
-# ifndef STA_RONLY
-#  define STA_RONLY 65280
-# endif
-# ifndef STA_UNSYNC
-#  define STA_UNSYNC 64
-# endif
+# define TIME_UTC 1
 #endif
 
 #if 1

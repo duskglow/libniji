@@ -115,26 +115,26 @@ extern void *reallocarray (void *, unsigned long, unsigned long) __NIJI_NOTHROW 
 #  define __NIJI_D_valloc 1
 extern void *valloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1))) __NIJI_FWUR;
 # endif
-# define M_ARENA_MAX (-8)
-# define M_ARENA_TEST (-7)
-# define M_CHECK_ACTION (-5)
-# ifndef M_GRAIN
-#  define M_GRAIN 3
-# endif
-# ifndef M_KEEP
-#  define M_KEEP 4
-# endif
-# define M_MMAP_MAX (-4)
-# define M_MMAP_THRESHOLD (-3)
 # ifndef M_MXFAST
 #  define M_MXFAST 1
 # endif
 # ifndef M_NLBLKS
 #  define M_NLBLKS 2
 # endif
-# define M_PERTURB (-6)
-# define M_TOP_PAD (-2)
+# ifndef M_GRAIN
+#  define M_GRAIN 3
+# endif
+# ifndef M_KEEP
+#  define M_KEEP 4
+# endif
 # define M_TRIM_THRESHOLD (-1)
+# define M_TOP_PAD (-2)
+# define M_MMAP_THRESHOLD (-3)
+# define M_MMAP_MAX (-4)
+# define M_CHECK_ACTION (-5)
+# define M_PERTURB (-6)
+# define M_ARENA_TEST (-7)
+# define M_ARENA_MAX (-8)
 #endif
 
 __NIJI_END_C

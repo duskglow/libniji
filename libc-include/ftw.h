@@ -163,28 +163,28 @@ enum {
 # endif
 #endif
 #if 1
+# define FTW_F FTW_F
 # define FTW_D FTW_D
 # define FTW_DNR FTW_DNR
-# define FTW_F FTW_F
 # define FTW_NS FTW_NS
 #endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# define FTW_SL FTW_SL
+#endif
 #if __NIJI_XSI >= 450
+# define FTW_DP FTW_DP
+# define FTW_SLN FTW_SLN
+# define FTW_PHYS FTW_PHYS
+# define FTW_MOUNT FTW_MOUNT
 # define FTW_CHDIR FTW_CHDIR
 # define FTW_DEPTH FTW_DEPTH
-# define FTW_DP FTW_DP
-# define FTW_MOUNT FTW_MOUNT
-# define FTW_PHYS FTW_PHYS
-# define FTW_SLN FTW_SLN
 #endif
 #if defined __USE_GNU
 # define FTW_ACTIONRETVAL FTW_ACTIONRETVAL
 # define FTW_CONTINUE FTW_CONTINUE
-# define FTW_SKIP_SIBLINGS FTW_SKIP_SIBLINGS
-# define FTW_SKIP_SUBTREE FTW_SKIP_SUBTREE
 # define FTW_STOP FTW_STOP
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
-# define FTW_SL FTW_SL
+# define FTW_SKIP_SUBTREE FTW_SKIP_SUBTREE
+# define FTW_SKIP_SIBLINGS FTW_SKIP_SIBLINGS
 #endif
 
 #if __NIJI_XSI >= 450

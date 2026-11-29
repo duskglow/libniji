@@ -46,20 +46,20 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define EXPIRE_TIME 180
-# define GARBAGE_TIME 240
-# define HOPCNT_INFINITY 16
-# define MAXPACKETSIZE 512
-# define MAX_WAITTIME 5
-# define MIN_WAITTIME 2
-# define RIPCMD_MAX 5
+# define RIPVERSION 1
 # define RIPCMD_REQUEST 1
 # define RIPCMD_RESPONSE 2
-# define RIPCMD_TRACEOFF 4
 # define RIPCMD_TRACEON 3
-# define RIPVERSION 1
-# define SUPPLY_INTERVAL 30
+# define RIPCMD_TRACEOFF 4
+# define RIPCMD_MAX 5
+# define HOPCNT_INFINITY 16
+# define MAXPACKETSIZE 512
 # define TIMER_RATE 30
+# define SUPPLY_INTERVAL 30
+# define MIN_WAITTIME 2
+# define MAX_WAITTIME 5
+# define EXPIRE_TIME 180
+# define GARBAGE_TIME 240
 #endif
 
 /* routed(8), RFC 1058: rip_nets and rip_tracefile name the members of struct rip's union. */

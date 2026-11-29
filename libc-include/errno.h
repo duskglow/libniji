@@ -29,6 +29,10 @@ extern char * program_invocation_short_name;
 #  define __NIJI_D___errno_location 1
 extern int *__errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
+# define EOPNOTSUPP 95
+# ifndef ENOTSUP
+#  define ENOTSUP EOPNOTSUPP
+# endif
 # define E2BIG 7
 # define EACCES 13
 # define EADDRINUSE 98
@@ -126,10 +130,6 @@ extern int *__errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # define ENOTNAM 118
 # define ENOTRECOVERABLE 131
 # define ENOTSOCK 88
-# define EOPNOTSUPP 95
-# ifndef ENOTSUP
-#  define ENOTSUP EOPNOTSUPP
-# endif
 # define ENOTTY 25
 # define ENOTUNIQ 76
 # define ENXIO 6

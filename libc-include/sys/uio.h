@@ -120,20 +120,20 @@ extern long pwritev (int, const struct iovec *, int, long) __asm__ ("pwritev64")
 # define UIO_MAXIOV 1024
 #endif
 #if defined __USE_GNU
-# ifndef RWF_APPEND
-#  define RWF_APPEND 16
+# ifndef RWF_HIPRI
+#  define RWF_HIPRI 1
 # endif
 # ifndef RWF_DSYNC
 #  define RWF_DSYNC 2
 # endif
-# ifndef RWF_HIPRI
-#  define RWF_HIPRI 1
+# ifndef RWF_SYNC
+#  define RWF_SYNC 4
 # endif
 # ifndef RWF_NOWAIT
 #  define RWF_NOWAIT 8
 # endif
-# ifndef RWF_SYNC
-#  define RWF_SYNC 4
+# ifndef RWF_APPEND
+#  define RWF_APPEND 16
 # endif
 #endif
 

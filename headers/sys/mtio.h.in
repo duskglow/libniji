@@ -30,6 +30,7 @@ __NIJI_BEGIN_C
 #endif
 
 /* The initializer of a struct mt_tape_info table: one row per drive type, ending in a zero row. */
+@@place MT_TAPE_INFO
 @@when MT_TAPE_INFO
 # define MT_TAPE_INFO { \
 	{ MT_ISUNKNOWN, "Unknown type of tape device" }, \
@@ -51,6 +52,7 @@ __NIJI_BEGIN_C
 	{ 0, 0 } \
 }
 #endif
+@@end
 
 __NIJI_END_C
 

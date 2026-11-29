@@ -392,47 +392,31 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
+# define __FD_SETSIZE 1024
 # ifndef MAP_32BIT
 #  define MAP_32BIT 64
 # endif
 # ifndef MAP_ABOVE4G
 #  define MAP_ABOVE4G 128
 # endif
-# ifndef MAP_ANONYMOUS
-#  define MAP_ANONYMOUS 32
+#endif
+#if defined __USE_MISC
+# ifndef SHADOW_STACK_SET_TOKEN
+#  define SHADOW_STACK_SET_TOKEN 1
 # endif
-# define MAP_ANON MAP_ANONYMOUS
+#endif
+#if 1
+# ifndef MAP_GROWSDOWN
+#  define MAP_GROWSDOWN 256
+# endif
 # ifndef MAP_DENYWRITE
 #  define MAP_DENYWRITE 2048
 # endif
 # ifndef MAP_EXECUTABLE
 #  define MAP_EXECUTABLE 4096
 # endif
-# define MAP_FAILED ((void *) (-1L))
-# define MAP_FILE 0
-# ifndef MAP_FIXED
-#  define MAP_FIXED 16
-# endif
-# ifndef MAP_FIXED_NOREPLACE
-#  define MAP_FIXED_NOREPLACE 1048576
-# endif
-# ifndef MAP_GROWSDOWN
-#  define MAP_GROWSDOWN 256
-# endif
-# ifndef MAP_HUGETLB
-#  define MAP_HUGETLB 262144
-# endif
-# ifndef MAP_HUGE_MASK
-#  define MAP_HUGE_MASK 63
-# endif
-# ifndef MAP_HUGE_SHIFT
-#  define MAP_HUGE_SHIFT 26
-# endif
 # ifndef MAP_LOCKED
 #  define MAP_LOCKED 8192
-# endif
-# ifndef MAP_NONBLOCK
-#  define MAP_NONBLOCK 65536
 # endif
 # ifndef MAP_NORESERVE
 #  define MAP_NORESERVE 16384
@@ -440,43 +424,20 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # ifndef MAP_POPULATE
 #  define MAP_POPULATE 32768
 # endif
-# ifndef MAP_PRIVATE
-#  define MAP_PRIVATE 2
-# endif
-# ifndef MAP_SHARED
-#  define MAP_SHARED 1
-# endif
-# ifndef MAP_SHARED_VALIDATE
-#  define MAP_SHARED_VALIDATE 3
+# ifndef MAP_NONBLOCK
+#  define MAP_NONBLOCK 65536
 # endif
 # ifndef MAP_STACK
 #  define MAP_STACK 131072
 # endif
+# ifndef MAP_HUGETLB
+#  define MAP_HUGETLB 262144
+# endif
 # ifndef MAP_SYNC
 #  define MAP_SYNC 524288
 # endif
-# ifndef MAP_TYPE
-#  define MAP_TYPE 15
-# endif
-# ifndef MCL_CURRENT
-#  define MCL_CURRENT 1
-# endif
-# define MCL_FUTURE 2
-# define MCL_ONFAULT 4
-# define MS_ASYNC 1
-# define MS_INVALIDATE 2
-# define MS_SYNC 4
-# ifndef PROT_EXEC
-#  define PROT_EXEC 4
-# endif
-# ifndef PROT_GROWSDOWN
-#  define PROT_GROWSDOWN 16777216
-# endif
-# ifndef PROT_GROWSUP
-#  define PROT_GROWSUP 33554432
-# endif
-# ifndef PROT_NONE
-#  define PROT_NONE 0
+# ifndef MAP_FIXED_NOREPLACE
+#  define MAP_FIXED_NOREPLACE 1048576
 # endif
 # ifndef PROT_READ
 #  define PROT_READ 1
@@ -484,24 +445,99 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # ifndef PROT_WRITE
 #  define PROT_WRITE 2
 # endif
-# define __FD_SETSIZE 1024
+# ifndef PROT_EXEC
+#  define PROT_EXEC 4
+# endif
+# ifndef PROT_NONE
+#  define PROT_NONE 0
+# endif
+# ifndef PROT_GROWSDOWN
+#  define PROT_GROWSDOWN 16777216
+# endif
+# ifndef PROT_GROWSUP
+#  define PROT_GROWSUP 33554432
+# endif
+# ifndef MAP_SHARED
+#  define MAP_SHARED 1
+# endif
+# ifndef MAP_PRIVATE
+#  define MAP_PRIVATE 2
+# endif
+# ifndef MAP_SHARED_VALIDATE
+#  define MAP_SHARED_VALIDATE 3
+# endif
+# ifndef MAP_TYPE
+#  define MAP_TYPE 15
+# endif
+# ifndef MAP_FIXED
+#  define MAP_FIXED 16
+# endif
+# define MAP_FILE 0
+# ifndef MAP_ANONYMOUS
+#  define MAP_ANONYMOUS 32
+# endif
+# define MAP_ANON MAP_ANONYMOUS
+# ifndef MAP_HUGE_SHIFT
+#  define MAP_HUGE_SHIFT 26
+# endif
+# ifndef MAP_HUGE_MASK
+#  define MAP_HUGE_MASK 63
+# endif
+# define MS_ASYNC 1
+# define MS_SYNC 4
+# define MS_INVALIDATE 2
+#endif
+#if defined __USE_MISC
+# define MADV_NORMAL 0
+# define MADV_RANDOM 1
+# define MADV_SEQUENTIAL 2
+# define MADV_WILLNEED 3
+# define MADV_DONTNEED 4
+# define MADV_FREE 8
+# define MADV_REMOVE 9
+# define MADV_DONTFORK 10
+# define MADV_DOFORK 11
+# define MADV_MERGEABLE 12
+# define MADV_UNMERGEABLE 13
+# define MADV_HUGEPAGE 14
+# define MADV_NOHUGEPAGE 15
+# ifndef MADV_DONTDUMP
+#  define MADV_DONTDUMP 16
+# endif
+# define MADV_DODUMP 17
+# define MADV_WIPEONFORK 18
+# define MADV_KEEPONFORK 19
+# define MADV_COLD 20
+# define MADV_PAGEOUT 21
+# define MADV_POPULATE_READ 22
+# define MADV_POPULATE_WRITE 23
+# define MADV_DONTNEED_LOCKED 24
+# define MADV_COLLAPSE 25
+# define MADV_HWPOISON 100
 #endif
 #if __NIJI_POSIX >= 200112
-# define POSIX_MADV_DONTNEED 4
 # define POSIX_MADV_NORMAL 0
 # define POSIX_MADV_RANDOM 1
 # define POSIX_MADV_SEQUENTIAL 2
 # define POSIX_MADV_WILLNEED 3
+# define POSIX_MADV_DONTNEED 4
+#endif
+#if 1
+# ifndef MCL_CURRENT
+#  define MCL_CURRENT 1
+# endif
+# define MCL_FUTURE 2
+# define MCL_ONFAULT 4
 #endif
 #if defined __USE_GNU
-# ifndef MFD_ALLOW_SEALING
-#  define MFD_ALLOW_SEALING 2U
-# endif
+# define MREMAP_MAYMOVE 1
+# define MREMAP_FIXED 2
+# define MREMAP_DONTUNMAP 4
 # ifndef MFD_CLOEXEC
 #  define MFD_CLOEXEC 1U
 # endif
-# ifndef MFD_EXEC
-#  define MFD_EXEC 16U
+# ifndef MFD_ALLOW_SEALING
+#  define MFD_ALLOW_SEALING 2U
 # endif
 # ifndef MFD_HUGETLB
 #  define MFD_HUGETLB 4U
@@ -509,12 +545,12 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 # ifndef MFD_NOEXEC_SEAL
 #  define MFD_NOEXEC_SEAL 8U
 # endif
+# ifndef MFD_EXEC
+#  define MFD_EXEC 16U
+# endif
 # ifndef MLOCK_ONFAULT
 #  define MLOCK_ONFAULT 1U
 # endif
-# define MREMAP_DONTUNMAP 4
-# define MREMAP_FIXED 2
-# define MREMAP_MAYMOVE 1
 # ifndef PKEY_DISABLE_ACCESS
 #  define PKEY_DISABLE_ACCESS 1
 # endif
@@ -522,36 +558,8 @@ extern int mincore (void *, unsigned long, unsigned char *) __NIJI_NOTHROW;
 #  define PKEY_DISABLE_WRITE 2
 # endif
 #endif
-#if defined __USE_MISC
-# define MADV_COLD 20
-# define MADV_COLLAPSE 25
-# define MADV_DODUMP 17
-# define MADV_DOFORK 11
-# ifndef MADV_DONTDUMP
-#  define MADV_DONTDUMP 16
-# endif
-# define MADV_DONTFORK 10
-# define MADV_DONTNEED 4
-# define MADV_DONTNEED_LOCKED 24
-# define MADV_FREE 8
-# define MADV_HUGEPAGE 14
-# define MADV_HWPOISON 100
-# define MADV_KEEPONFORK 19
-# define MADV_MERGEABLE 12
-# define MADV_NOHUGEPAGE 15
-# define MADV_NORMAL 0
-# define MADV_PAGEOUT 21
-# define MADV_POPULATE_READ 22
-# define MADV_POPULATE_WRITE 23
-# define MADV_RANDOM 1
-# define MADV_REMOVE 9
-# define MADV_SEQUENTIAL 2
-# define MADV_UNMERGEABLE 13
-# define MADV_WILLNEED 3
-# define MADV_WIPEONFORK 18
-# ifndef SHADOW_STACK_SET_TOKEN
-#  define SHADOW_STACK_SET_TOKEN 1
-# endif
+#if 1
+# define MAP_FAILED ((void *) (-1L))
 #endif
 
 __NIJI_END_C

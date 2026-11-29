@@ -1181,6 +1181,8 @@ enum {
 };
 #  endif
 # endif
+# define NL_SETD 1
+# define NL_CAT_LOCALE 1
 # define ABDAY_1 ABDAY_1
 # define ABDAY_2 ABDAY_2
 # define ABDAY_3 ABDAY_3
@@ -1188,10 +1190,14 @@ enum {
 # define ABDAY_5 ABDAY_5
 # define ABDAY_6 ABDAY_6
 # define ABDAY_7 ABDAY_7
+# define DAY_1 DAY_1
+# define DAY_2 DAY_2
+# define DAY_3 DAY_3
+# define DAY_4 DAY_4
+# define DAY_5 DAY_5
+# define DAY_6 DAY_6
+# define DAY_7 DAY_7
 # define ABMON_1 ABMON_1
-# define ABMON_10 ABMON_10
-# define ABMON_11 ABMON_11
-# define ABMON_12 ABMON_12
 # define ABMON_2 ABMON_2
 # define ABMON_3 ABMON_3
 # define ABMON_4 ABMON_4
@@ -1200,27 +1206,10 @@ enum {
 # define ABMON_7 ABMON_7
 # define ABMON_8 ABMON_8
 # define ABMON_9 ABMON_9
-# define ALT_DIGITS ALT_DIGITS
-# define AM_STR AM_STR
-# define CODESET CODESET
-# define CRNCYSTR _NL_MONETARY_CRNCYSTR
-# define DAY_1 DAY_1
-# define DAY_2 DAY_2
-# define DAY_3 DAY_3
-# define DAY_4 DAY_4
-# define DAY_5 DAY_5
-# define DAY_6 DAY_6
-# define DAY_7 DAY_7
-# define D_FMT D_FMT
-# define D_T_FMT D_T_FMT
-# define ERA ERA
-# define ERA_D_FMT ERA_D_FMT
-# define ERA_D_T_FMT ERA_D_T_FMT
-# define ERA_T_FMT ERA_T_FMT
+# define ABMON_10 ABMON_10
+# define ABMON_11 ABMON_11
+# define ABMON_12 ABMON_12
 # define MON_1 MON_1
-# define MON_10 MON_10
-# define MON_11 MON_11
-# define MON_12 MON_12
 # define MON_2 MON_2
 # define MON_3 MON_3
 # define MON_4 MON_4
@@ -1229,22 +1218,29 @@ enum {
 # define MON_7 MON_7
 # define MON_8 MON_8
 # define MON_9 MON_9
-# define NL_CAT_LOCALE 1
-# define NL_SETD 1
-# define NOEXPR __NOEXPR
+# define MON_10 MON_10
+# define MON_11 MON_11
+# define MON_12 MON_12
+# define AM_STR AM_STR
 # define PM_STR PM_STR
-# define RADIXCHAR RADIXCHAR
-# define THOUSEP THOUSEP
+# define D_T_FMT D_T_FMT
+# define D_FMT D_FMT
 # define T_FMT T_FMT
 # define T_FMT_AMPM T_FMT_AMPM
-# define YESEXPR __YESEXPR
+# define ERA ERA
+#endif
+#if defined __USE_GNU
+# define ERA_YEAR __ERA_YEAR
+#endif
+#if 1
+# define ERA_D_FMT ERA_D_FMT
+# define ALT_DIGITS ALT_DIGITS
+# define ERA_D_T_FMT ERA_D_T_FMT
+# define ERA_T_FMT ERA_T_FMT
 # define _DATE_FMT _DATE_FMT
 #endif
 #if defined __USE_GNU
 # define ALTMON_1 __ALTMON_1
-# define ALTMON_10 __ALTMON_10
-# define ALTMON_11 __ALTMON_11
-# define ALTMON_12 __ALTMON_12
 # define ALTMON_2 __ALTMON_2
 # define ALTMON_3 __ALTMON_3
 # define ALTMON_4 __ALTMON_4
@@ -1253,35 +1249,61 @@ enum {
 # define ALTMON_7 __ALTMON_7
 # define ALTMON_8 __ALTMON_8
 # define ALTMON_9 __ALTMON_9
-# define CURRENCY_SYMBOL __CURRENCY_SYMBOL
-# define DECIMAL_POINT RADIXCHAR
-# define ERA_YEAR __ERA_YEAR
-# define FRAC_DIGITS __FRAC_DIGITS
-# define GROUPING __GROUPING
+# define ALTMON_10 __ALTMON_10
+# define ALTMON_11 __ALTMON_11
+# define ALTMON_12 __ALTMON_12
+#endif
+#if 1
+# define CODESET CODESET
+#endif
+#if defined __USE_GNU
 # define INT_CURR_SYMBOL __INT_CURR_SYMBOL
-# define INT_FRAC_DIGITS __INT_FRAC_DIGITS
-# define INT_N_CS_PRECEDES __INT_N_CS_PRECEDES
-# define INT_N_SEP_BY_SPACE __INT_N_SEP_BY_SPACE
-# define INT_N_SIGN_POSN __INT_N_SIGN_POSN
-# define INT_P_CS_PRECEDES __INT_P_CS_PRECEDES
-# define INT_P_SEP_BY_SPACE __INT_P_SEP_BY_SPACE
-# define INT_P_SIGN_POSN __INT_P_SIGN_POSN
+# define CURRENCY_SYMBOL __CURRENCY_SYMBOL
 # define MON_DECIMAL_POINT __MON_DECIMAL_POINT
-# define MON_GROUPING __MON_GROUPING
 # define MON_THOUSANDS_SEP __MON_THOUSANDS_SEP
-# define NEGATIVE_SIGN __NEGATIVE_SIGN
-# define N_CS_PRECEDES __N_CS_PRECEDES
-# define N_SEP_BY_SPACE __N_SEP_BY_SPACE
-# define N_SIGN_POSN __N_SIGN_POSN
+# define MON_GROUPING __MON_GROUPING
 # define POSITIVE_SIGN __POSITIVE_SIGN
+# define NEGATIVE_SIGN __NEGATIVE_SIGN
+# define INT_FRAC_DIGITS __INT_FRAC_DIGITS
+# define FRAC_DIGITS __FRAC_DIGITS
 # define P_CS_PRECEDES __P_CS_PRECEDES
 # define P_SEP_BY_SPACE __P_SEP_BY_SPACE
+# define N_CS_PRECEDES __N_CS_PRECEDES
+# define N_SEP_BY_SPACE __N_SEP_BY_SPACE
 # define P_SIGN_POSN __P_SIGN_POSN
+# define N_SIGN_POSN __N_SIGN_POSN
+#endif
+#if 1
+# define CRNCYSTR _NL_MONETARY_CRNCYSTR
+#endif
+#if defined __USE_GNU
+# define INT_P_CS_PRECEDES __INT_P_CS_PRECEDES
+# define INT_P_SEP_BY_SPACE __INT_P_SEP_BY_SPACE
+# define INT_N_CS_PRECEDES __INT_N_CS_PRECEDES
+# define INT_N_SEP_BY_SPACE __INT_N_SEP_BY_SPACE
+# define INT_P_SIGN_POSN __INT_P_SIGN_POSN
+# define INT_N_SIGN_POSN __INT_N_SIGN_POSN
+#endif
+#if 1
+# define RADIXCHAR RADIXCHAR
+#endif
+#if defined __USE_GNU
+# define DECIMAL_POINT RADIXCHAR
+#endif
+#if 1
+# define THOUSEP THOUSEP
+#endif
+#if defined __USE_GNU
 # define THOUSANDS_SEP THOUSEP
+# define GROUPING __GROUPING
+#endif
+#if 1
+# define YESEXPR __YESEXPR
+# define NOEXPR __NOEXPR
 #endif
 #if defined __USE_GNU || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
-# define NOSTR __NOSTR
 # define YESSTR __YESSTR
+# define NOSTR __NOSTR
 #endif
 
 __NIJI_END_C

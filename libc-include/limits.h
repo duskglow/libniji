@@ -14,98 +14,59 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
-# define CHAR_BIT 8
-# define SCHAR_MAX 127
-# define CHAR_MAX SCHAR_MAX
-# define SCHAR_MIN (-128)
-# define CHAR_MIN SCHAR_MIN
-# define INT_MAX 2147483647
-# define INT_MIN (-2147483647-1)
-# define LONG_MAX 9223372036854775807L
-# define LONG_MIN (-9223372036854775807L-1)
 # define MB_LEN_MAX 16
-# define SHRT_MAX 32767
-# define SHRT_MIN (-32768)
-# define UCHAR_MAX 255
-# define UINT_MAX 4294967295U
-# define ULONG_MAX 18446744073709551615UL
-# define USHRT_MAX 65535
 #endif
 #if __NIJI_ISOC >= 1999
-# define LLONG_MAX 9223372036854775807LL
 # define LLONG_MIN (-9223372036854775807LL-1)
+# define LLONG_MAX 9223372036854775807LL
 # define ULLONG_MAX 18446744073709551615ULL
 #endif
 #if __NIJI_ISOC >= 2023
+# ifndef CHAR_WIDTH
+#  define CHAR_WIDTH 8
+# endif
+# ifndef SCHAR_WIDTH
+#  define SCHAR_WIDTH 8
+# endif
+# ifndef UCHAR_WIDTH
+#  define UCHAR_WIDTH 8
+# endif
+# ifndef SHRT_WIDTH
+#  define SHRT_WIDTH 16
+# endif
+# ifndef USHRT_WIDTH
+#  define USHRT_WIDTH 16
+# endif
+# ifndef INT_WIDTH
+#  define INT_WIDTH 32
+# endif
+# ifndef UINT_WIDTH
+#  define UINT_WIDTH 32
+# endif
+# ifndef LONG_WIDTH
+#  define LONG_WIDTH 64
+# endif
+# ifndef ULONG_WIDTH
+#  define ULONG_WIDTH 64
+# endif
+# ifndef LLONG_WIDTH
+#  define LLONG_WIDTH 64
+# endif
+# ifndef ULLONG_WIDTH
+#  define ULLONG_WIDTH 64
+# endif
 # ifndef BOOL_MAX
 #  define BOOL_MAX 1
 # endif
 # ifndef BOOL_WIDTH
 #  define BOOL_WIDTH 1
 # endif
-# ifndef CHAR_WIDTH
-#  define CHAR_WIDTH 8
-# endif
-# ifndef INT_WIDTH
-#  define INT_WIDTH 32
-# endif
-# ifndef LLONG_WIDTH
-#  define LLONG_WIDTH 64
-# endif
-# ifndef LONG_WIDTH
-#  define LONG_WIDTH 64
-# endif
-# ifndef SCHAR_WIDTH
-#  define SCHAR_WIDTH 8
-# endif
-# ifndef SHRT_WIDTH
-#  define SHRT_WIDTH 16
-# endif
-# ifndef UCHAR_WIDTH
-#  define UCHAR_WIDTH 8
-# endif
-# ifndef UINT_WIDTH
-#  define UINT_WIDTH 32
-# endif
-# ifndef ULLONG_WIDTH
-#  define ULLONG_WIDTH 64
-# endif
-# ifndef ULONG_WIDTH
-#  define ULONG_WIDTH 64
-# endif
-# ifndef USHRT_WIDTH
-#  define USHRT_WIDTH 16
-# endif
 #endif
 #if __NIJI_POSIX >= 1
-# define AIO_PRIO_DELTA_MAX 20
-# define DELAYTIMER_MAX 2147483647
-# define HOST_NAME_MAX 64
-# define LOGIN_NAME_MAX 256
-# define MAX_CANON 255
-# define MAX_INPUT 255
-# define MQ_PRIO_MAX 32768
-# define NAME_MAX 255
-# define NGROUPS_MAX 65536
-# define PATH_MAX 4096
-# define PIPE_BUF 4096
-# define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
-# define PTHREAD_DESTRUCTOR_ITERATIONS _POSIX_THREAD_DESTRUCTOR_ITERATIONS
-# define PTHREAD_KEYS_MAX 1024
-# define RTSIG_MAX 32
-# define SEM_VALUE_MAX 2147483647
-# ifndef SSIZE_MAX
-#  define SSIZE_MAX LONG_MAX
-# endif
-# define TTY_NAME_MAX 32
-# define XATTR_LIST_MAX 65536
-# define XATTR_NAME_MAX 255
-# define XATTR_SIZE_MAX 65536
 # define _POSIX_AIO_LISTIO_MAX 2
 # define _POSIX_AIO_MAX 1
 # define _POSIX_ARG_MAX 4096
 # define _POSIX_CHILD_MAX 25
-# define _POSIX_CLOCKRES_MIN 20000000
 # define _POSIX_DELAYTIMER_MAX 32
 # define _POSIX_HOST_NAME_MAX 255
 # define _POSIX_LINK_MAX 8
@@ -117,6 +78,11 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define _POSIX_NAME_MAX 14
 # define _POSIX_NGROUPS_MAX 8
 # define _POSIX_OPEN_MAX 20
+#endif
+#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
+# define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
+#endif
+#if __NIJI_POSIX >= 1
 # define _POSIX_PATH_MAX 256
 # define _POSIX_PIPE_BUF 512
 # define _POSIX_RE_DUP_MAX 255
@@ -128,61 +94,73 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define _POSIX_STREAM_MAX 8
 # define _POSIX_SYMLINK_MAX 255
 # define _POSIX_SYMLOOP_MAX 8
-# define _POSIX_THREAD_KEYS_MAX 128
-# define _POSIX_THREAD_THREADS_MAX 64
 # define _POSIX_TIMER_MAX 32
 # define _POSIX_TTY_NAME_MAX 9
 # define _POSIX_TZNAME_MAX 6
 #endif
+#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
+# define _POSIX_QLIMIT 1
+# define _POSIX_HIWAT _POSIX_PIPE_BUF
+# define _POSIX_UIO_MAXIOV 16
+#endif
+#if __NIJI_POSIX >= 1
+# define _POSIX_CLOCKRES_MIN 20000000
+# define _POSIX_THREAD_KEYS_MAX 128
+# define PTHREAD_KEYS_MAX 1024
+# define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
+# define PTHREAD_DESTRUCTOR_ITERATIONS _POSIX_THREAD_DESTRUCTOR_ITERATIONS
+# define _POSIX_THREAD_THREADS_MAX 64
+# define AIO_PRIO_DELTA_MAX 20
+# define DELAYTIMER_MAX 2147483647
+# define TTY_NAME_MAX 32
+# define LOGIN_NAME_MAX 256
+# define HOST_NAME_MAX 64
+# define MQ_PRIO_MAX 32768
+# define SEM_VALUE_MAX 2147483647
+#endif
+#if 1
+# define LONG_MAX 9223372036854775807L
+#endif
+#if __NIJI_POSIX >= 1
+# ifndef SSIZE_MAX
+#  define SSIZE_MAX LONG_MAX
+# endif
+#endif
 #if __NIJI_POSIX >= 2
 # define _POSIX2_BC_BASE_MAX 99
+# define _POSIX2_BC_DIM_MAX 2048
+# define _POSIX2_BC_SCALE_MAX 99
+# define _POSIX2_BC_STRING_MAX 1000
+# define _POSIX2_COLL_WEIGHTS_MAX 2
+# define _POSIX2_EXPR_NEST_MAX 32
+# define _POSIX2_LINE_MAX 2048
+# define _POSIX2_RE_DUP_MAX 255
+# define _POSIX2_CHARCLASS_NAME_MAX 14
 # ifndef BC_BASE_MAX
 #  define BC_BASE_MAX _POSIX2_BC_BASE_MAX
 # endif
-# define _POSIX2_BC_DIM_MAX 2048
 # ifndef BC_DIM_MAX
 #  define BC_DIM_MAX _POSIX2_BC_DIM_MAX
 # endif
-# define _POSIX2_BC_SCALE_MAX 99
 # ifndef BC_SCALE_MAX
 #  define BC_SCALE_MAX _POSIX2_BC_SCALE_MAX
 # endif
-# define _POSIX2_BC_STRING_MAX 1000
 # ifndef BC_STRING_MAX
 #  define BC_STRING_MAX _POSIX2_BC_STRING_MAX
-# endif
-# ifndef CHARCLASS_NAME_MAX
-#  define CHARCLASS_NAME_MAX 2048
 # endif
 # ifndef COLL_WEIGHTS_MAX
 #  define COLL_WEIGHTS_MAX 255
 # endif
-# define _POSIX2_EXPR_NEST_MAX 32
 # ifndef EXPR_NEST_MAX
 #  define EXPR_NEST_MAX _POSIX2_EXPR_NEST_MAX
 # endif
-# define _POSIX2_LINE_MAX 2048
 # ifndef LINE_MAX
 #  define LINE_MAX _POSIX2_LINE_MAX
 # endif
+# ifndef CHARCLASS_NAME_MAX
+#  define CHARCLASS_NAME_MAX 2048
+# endif
 # define RE_DUP_MAX 32767
-# define _POSIX2_CHARCLASS_NAME_MAX 14
-# define _POSIX2_COLL_WEIGHTS_MAX 2
-# define _POSIX2_RE_DUP_MAX 255
-#endif
-#if __NIJI_XSI >= 400
-# define IOV_MAX 1024
-# define LONG_BIT 64
-# define NL_ARGMAX _POSIX_ARG_MAX
-# define NL_LANGMAX _POSIX2_LINE_MAX
-# define NL_MSGMAX INT_MAX
-# define NL_SETMAX INT_MAX
-# define NL_TEXTMAX INT_MAX
-# define NZERO 20
-# define WORD_BIT 32
-#endif
-#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
-# define _POSIX_UIO_MAXIOV 16
 #endif
 #if __NIJI_XSI >= 400
 # if __NIJI_ISOC >= 2023 || __NIJI_POSIX < 200112
@@ -190,19 +168,57 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # else
 #  define _XOPEN_IOV_MAX 16
 # endif
+# define IOV_MAX 1024
+# define NL_ARGMAX _POSIX_ARG_MAX
+# define NL_LANGMAX _POSIX2_LINE_MAX
+#endif
+#if 1
+# define INT_MAX 2147483647
+#endif
+#if __NIJI_XSI >= 400
+# define NL_MSGMAX INT_MAX
+#endif
+#if defined __USE_GNU || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 400)
+# define NL_NMAX INT_MAX
+#endif
+#if __NIJI_XSI >= 400
+# define NL_SETMAX INT_MAX
+# define NL_TEXTMAX INT_MAX
+# define NZERO 20
+# define WORD_BIT 32
+# define LONG_BIT 64
+#endif
+#if 1
+# define CHAR_BIT 8
+# define SCHAR_MAX 127
+# define CHAR_MAX SCHAR_MAX
+# define SCHAR_MIN (-128)
+# define CHAR_MIN SCHAR_MIN
+# define INT_MIN (-2147483647-1)
+# define LONG_MIN (-9223372036854775807L-1)
+# define SHRT_MAX 32767
+# define SHRT_MIN (-32768)
+# define UCHAR_MAX 255
+# define UINT_MAX 4294967295U
+# define ULONG_MAX 18446744073709551615UL
+# define USHRT_MAX 65535
+#endif
+#if __NIJI_POSIX >= 1
+# define MAX_CANON 255
+# define MAX_INPUT 255
+# define NAME_MAX 255
+# define NGROUPS_MAX 65536
+# define PATH_MAX 4096
+# define PIPE_BUF 4096
+# define RTSIG_MAX 32
+# define XATTR_LIST_MAX 65536
+# define XATTR_NAME_MAX 255
+# define XATTR_SIZE_MAX 65536
 #endif
 #if defined __USE_GNU
 # define LONG_LONG_MAX 9223372036854775807LL
 # define LONG_LONG_MIN (-9223372036854775807LL-1)
 # define ULONG_LONG_MAX 18446744073709551615ULL
-#endif
-#if defined __USE_GNU || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 400)
-# define NL_NMAX INT_MAX
-#endif
-#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
-# define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
-# define _POSIX_HIWAT _POSIX_PIPE_BUF
-# define _POSIX_QLIMIT 1
 #endif
 
 /* Under _DYNAMIC_STACK_SIZE_SOURCE the minimum stack size is the run-time value of sysconf(3); otherwise

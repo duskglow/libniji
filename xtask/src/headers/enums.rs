@@ -194,6 +194,10 @@ impl Gen<'_> {
         };
         let mut names: Vec<String> = members.iter().map(|(n, _)| n.clone()).filter(|n| self.t.vis_row(&self.header, n, "enumerator").is_some()).collect();
         names.sort();
+        // Their macros in the reference's order of definition (macro-order.tsv; HEADERS-STAGE2-GAPS-S), unranked last.
+        if let Some(ranks) = self.t.macro_order.get(&self.header) {
+            names.sort_by_key(|n| ranks.get(n).copied().unwrap_or(u32::MAX));
+        }
         self.tag(tag, "enum");
         self.emitted.insert(key.clone());
         if !plain {

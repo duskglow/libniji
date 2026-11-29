@@ -63,88 +63,36 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_m_PPPIOCGASYNCMAP
-#  define __NIJI_D_m_PPPIOCGASYNCMAP 1
-# define PPPIOCGASYNCMAP _IOR('t', 88, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGDEBUG
-#  define __NIJI_D_m_PPPIOCGDEBUG 1
-# define PPPIOCGDEBUG _IOR('t', 65, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGFLAGS
-#  define __NIJI_D_m_PPPIOCGFLAGS 1
-# define PPPIOCGFLAGS _IOR('t', 90, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGIDLE
-#  define __NIJI_D_m_PPPIOCGIDLE 1
-# define PPPIOCGIDLE _IOR('t', 63, struct ppp_idle)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGMRU
-#  define __NIJI_D_m_PPPIOCGMRU 1
-# define PPPIOCGMRU _IOR('t', 83, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGNPMODE
-#  define __NIJI_D_m_PPPIOCGNPMODE 1
-# define PPPIOCGNPMODE _IOWR('t', 76, struct npioctl)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGRASYNCMAP
-#  define __NIJI_D_m_PPPIOCGRASYNCMAP 1
-# define PPPIOCGRASYNCMAP _IOR('t', 85, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGUNIT
-#  define __NIJI_D_m_PPPIOCGUNIT 1
-# define PPPIOCGUNIT _IOR('t', 86, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCGXASYNCMAP
-#  define __NIJI_D_m_PPPIOCGXASYNCMAP 1
-# define PPPIOCGXASYNCMAP _IOR('t', 80, ext_accm)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSASYNCMAP
-#  define __NIJI_D_m_PPPIOCSASYNCMAP 1
-# define PPPIOCSASYNCMAP _IOW('t', 87, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSCOMPRESS
-#  define __NIJI_D_m_PPPIOCSCOMPRESS 1
-# define PPPIOCSCOMPRESS _IOW('t', 77, struct ppp_option_data)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSDEBUG
-#  define __NIJI_D_m_PPPIOCSDEBUG 1
-# define PPPIOCSDEBUG _IOW('t', 64, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSFLAGS
-#  define __NIJI_D_m_PPPIOCSFLAGS 1
-# define PPPIOCSFLAGS _IOW('t', 89, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSMAXCID
-#  define __NIJI_D_m_PPPIOCSMAXCID 1
-# define PPPIOCSMAXCID _IOW('t', 81, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSMRU
-#  define __NIJI_D_m_PPPIOCSMRU 1
-# define PPPIOCSMRU _IOW('t', 82, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSNPMODE
-#  define __NIJI_D_m_PPPIOCSNPMODE 1
-# define PPPIOCSNPMODE _IOW('t', 75, struct npioctl)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSRASYNCMAP
-#  define __NIJI_D_m_PPPIOCSRASYNCMAP 1
-# define PPPIOCSRASYNCMAP _IOW('t', 84, int)
-# endif
-# ifndef __NIJI_D_m_PPPIOCSXASYNCMAP
-#  define __NIJI_D_m_PPPIOCSXASYNCMAP 1
-# define PPPIOCSXASYNCMAP _IOW('t', 79, ext_accm)
-# endif
-# ifndef __NIJI_D_m_PPPIOCXFERUNIT
-#  define __NIJI_D_m_PPPIOCXFERUNIT 1
-# define PPPIOCXFERUNIT _IO('t', 78)
-# endif
-# define PPP_MAGIC 20482
-# define PPP_MAXMRU 65000
 # define PPP_MTU 1500
+# define PPP_MAXMRU 65000
 # define PPP_VERSION "2.2.0"
-# define PROTO_DNA_RT 39
+# define PPP_MAGIC 20482
 # define PROTO_IPX 43
+# define PROTO_DNA_RT 39
+# ifndef __NIJI_D_m_SC_COMP_PROT
+#  define __NIJI_D_m_SC_COMP_PROT 1
+# define SC_COMP_PROT 0x00000001
+# endif
+# ifndef __NIJI_D_m_SC_COMP_AC
+#  define __NIJI_D_m_SC_COMP_AC 1
+# define SC_COMP_AC 0x00000002
+# endif
+# ifndef __NIJI_D_m_SC_COMP_TCP
+#  define __NIJI_D_m_SC_COMP_TCP 1
+# define SC_COMP_TCP 0x00000004
+# endif
+# ifndef __NIJI_D_m_SC_NO_TCP_CCID
+#  define __NIJI_D_m_SC_NO_TCP_CCID 1
+# define SC_NO_TCP_CCID 0x00000008
+# endif
+# ifndef __NIJI_D_m_SC_REJ_COMP_AC
+#  define __NIJI_D_m_SC_REJ_COMP_AC 1
+# define SC_REJ_COMP_AC 0x00000010
+# endif
+# ifndef __NIJI_D_m_SC_REJ_COMP_TCP
+#  define __NIJI_D_m_SC_REJ_COMP_TCP 1
+# define SC_REJ_COMP_TCP 0x00000020
+# endif
 # ifndef __NIJI_D_m_SC_CCP_OPEN
 #  define __NIJI_D_m_SC_CCP_OPEN 1
 # define SC_CCP_OPEN 0x00000040
@@ -153,47 +101,21 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_m_SC_CCP_UP 1
 # define SC_CCP_UP 0x00000080
 # endif
-# ifndef __NIJI_D_m_SC_COMP_AC
-#  define __NIJI_D_m_SC_COMP_AC 1
-# define SC_COMP_AC 0x00000002
-# endif
-# ifndef __NIJI_D_m_SC_COMP_PROT
-#  define __NIJI_D_m_SC_COMP_PROT 1
-# define SC_COMP_PROT 0x00000001
+# ifndef __NIJI_D_m_SC_ENABLE_IP
+#  define __NIJI_D_m_SC_ENABLE_IP 1
+# define SC_ENABLE_IP 0x00000100
 # endif
 # ifndef __NIJI_D_m_SC_COMP_RUN
 #  define __NIJI_D_m_SC_COMP_RUN 1
 # define SC_COMP_RUN 0x00001000
 # endif
-# ifndef __NIJI_D_m_SC_COMP_TCP
-#  define __NIJI_D_m_SC_COMP_TCP 1
-# define SC_COMP_TCP 0x00000004
-# endif
-# ifndef __NIJI_D_m_SC_DC_ERROR
-#  define __NIJI_D_m_SC_DC_ERROR 1
-# define SC_DC_ERROR 0x00400000
-# endif
-# ifndef __NIJI_D_m_SC_DC_FERROR
-#  define __NIJI_D_m_SC_DC_FERROR 1
-# define SC_DC_FERROR 0x00800000
-# endif
-# ifndef __NIJI_D_m_SC_DEBUG
-#  define __NIJI_D_m_SC_DEBUG 1
-# define SC_DEBUG 0x00010000
-# endif
 # ifndef __NIJI_D_m_SC_DECOMP_RUN
 #  define __NIJI_D_m_SC_DECOMP_RUN 1
 # define SC_DECOMP_RUN 0x00002000
 # endif
-# ifndef __NIJI_D_m_SC_ENABLE_IP
-#  define __NIJI_D_m_SC_ENABLE_IP 1
-# define SC_ENABLE_IP 0x00000100
-# endif
-# define SC_ESCAPED 2147483648U
-# define SC_FLUSH 1073741824
-# ifndef __NIJI_D_m_SC_LOG_FLUSH
-#  define __NIJI_D_m_SC_LOG_FLUSH 1
-# define SC_LOG_FLUSH 0x00100000
+# ifndef __NIJI_D_m_SC_DEBUG
+#  define __NIJI_D_m_SC_DEBUG 1
+# define SC_DEBUG 0x00010000
 # endif
 # ifndef __NIJI_D_m_SC_LOG_INPKT
 #  define __NIJI_D_m_SC_LOG_INPKT 1
@@ -207,46 +129,120 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_m_SC_LOG_RAWIN 1
 # define SC_LOG_RAWIN 0x00080000
 # endif
+# ifndef __NIJI_D_m_SC_LOG_FLUSH
+#  define __NIJI_D_m_SC_LOG_FLUSH 1
+# define SC_LOG_FLUSH 0x00100000
+# endif
 # ifndef __NIJI_D_m_SC_MASK
 #  define __NIJI_D_m_SC_MASK 1
 # define SC_MASK 266403839
 # endif
-# ifndef __NIJI_D_m_SC_NO_TCP_CCID
-#  define __NIJI_D_m_SC_NO_TCP_CCID 1
-# define SC_NO_TCP_CCID 0x00000008
-# endif
-# ifndef __NIJI_D_m_SC_RCV_B7_0
-#  define __NIJI_D_m_SC_RCV_B7_0 1
-# define SC_RCV_B7_0 0x01000000
-# endif
-# ifndef __NIJI_D_m_SC_RCV_B7_1
-#  define __NIJI_D_m_SC_RCV_B7_1 1
-# define SC_RCV_B7_1 0x02000000
-# endif
-# ifndef __NIJI_D_m_SC_RCV_EVNP
-#  define __NIJI_D_m_SC_RCV_EVNP 1
-# define SC_RCV_EVNP 0x04000000
-# endif
-# ifndef __NIJI_D_m_SC_RCV_ODDP
-#  define __NIJI_D_m_SC_RCV_ODDP 1
-# define SC_RCV_ODDP 0x08000000
-# endif
-# ifndef __NIJI_D_m_SC_REJ_COMP_AC
-#  define __NIJI_D_m_SC_REJ_COMP_AC 1
-# define SC_REJ_COMP_AC 0x00000010
-# endif
-# ifndef __NIJI_D_m_SC_REJ_COMP_TCP
-#  define __NIJI_D_m_SC_REJ_COMP_TCP 1
-# define SC_REJ_COMP_TCP 0x00000020
-# endif
+# define SC_ESCAPED 2147483648U
+# define SC_FLUSH 1073741824
 # define SC_VJ_RESET 536870912
 # ifndef __NIJI_D_m_SC_XMIT_BUSY
 #  define __NIJI_D_m_SC_XMIT_BUSY 1
 # define SC_XMIT_BUSY 0x10000000
 # endif
-# ifndef __NIJI_D_m_SIOCGPPPCSTATS
-#  define __NIJI_D_m_SIOCGPPPCSTATS 1
-# define SIOCGPPPCSTATS (SIOCDEVPRIVATE + 2)
+# ifndef __NIJI_D_m_SC_RCV_ODDP
+#  define __NIJI_D_m_SC_RCV_ODDP 1
+# define SC_RCV_ODDP 0x08000000
+# endif
+# ifndef __NIJI_D_m_SC_RCV_EVNP
+#  define __NIJI_D_m_SC_RCV_EVNP 1
+# define SC_RCV_EVNP 0x04000000
+# endif
+# ifndef __NIJI_D_m_SC_RCV_B7_1
+#  define __NIJI_D_m_SC_RCV_B7_1 1
+# define SC_RCV_B7_1 0x02000000
+# endif
+# ifndef __NIJI_D_m_SC_RCV_B7_0
+#  define __NIJI_D_m_SC_RCV_B7_0 1
+# define SC_RCV_B7_0 0x01000000
+# endif
+# ifndef __NIJI_D_m_SC_DC_FERROR
+#  define __NIJI_D_m_SC_DC_FERROR 1
+# define SC_DC_FERROR 0x00800000
+# endif
+# ifndef __NIJI_D_m_SC_DC_ERROR
+#  define __NIJI_D_m_SC_DC_ERROR 1
+# define SC_DC_ERROR 0x00400000
+# endif
+# ifndef __NIJI_D_m_PPPIOCGFLAGS
+#  define __NIJI_D_m_PPPIOCGFLAGS 1
+# define PPPIOCGFLAGS _IOR('t', 90, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSFLAGS
+#  define __NIJI_D_m_PPPIOCSFLAGS 1
+# define PPPIOCSFLAGS _IOW('t', 89, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGASYNCMAP
+#  define __NIJI_D_m_PPPIOCGASYNCMAP 1
+# define PPPIOCGASYNCMAP _IOR('t', 88, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSASYNCMAP
+#  define __NIJI_D_m_PPPIOCSASYNCMAP 1
+# define PPPIOCSASYNCMAP _IOW('t', 87, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGUNIT
+#  define __NIJI_D_m_PPPIOCGUNIT 1
+# define PPPIOCGUNIT _IOR('t', 86, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGRASYNCMAP
+#  define __NIJI_D_m_PPPIOCGRASYNCMAP 1
+# define PPPIOCGRASYNCMAP _IOR('t', 85, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSRASYNCMAP
+#  define __NIJI_D_m_PPPIOCSRASYNCMAP 1
+# define PPPIOCSRASYNCMAP _IOW('t', 84, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGMRU
+#  define __NIJI_D_m_PPPIOCGMRU 1
+# define PPPIOCGMRU _IOR('t', 83, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSMRU
+#  define __NIJI_D_m_PPPIOCSMRU 1
+# define PPPIOCSMRU _IOW('t', 82, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSMAXCID
+#  define __NIJI_D_m_PPPIOCSMAXCID 1
+# define PPPIOCSMAXCID _IOW('t', 81, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGXASYNCMAP
+#  define __NIJI_D_m_PPPIOCGXASYNCMAP 1
+# define PPPIOCGXASYNCMAP _IOR('t', 80, ext_accm)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSXASYNCMAP
+#  define __NIJI_D_m_PPPIOCSXASYNCMAP 1
+# define PPPIOCSXASYNCMAP _IOW('t', 79, ext_accm)
+# endif
+# ifndef __NIJI_D_m_PPPIOCXFERUNIT
+#  define __NIJI_D_m_PPPIOCXFERUNIT 1
+# define PPPIOCXFERUNIT _IO('t', 78)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSCOMPRESS
+#  define __NIJI_D_m_PPPIOCSCOMPRESS 1
+# define PPPIOCSCOMPRESS _IOW('t', 77, struct ppp_option_data)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGNPMODE
+#  define __NIJI_D_m_PPPIOCGNPMODE 1
+# define PPPIOCGNPMODE _IOWR('t', 76, struct npioctl)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSNPMODE
+#  define __NIJI_D_m_PPPIOCSNPMODE 1
+# define PPPIOCSNPMODE _IOW('t', 75, struct npioctl)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGDEBUG
+#  define __NIJI_D_m_PPPIOCGDEBUG 1
+# define PPPIOCGDEBUG _IOR('t', 65, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCSDEBUG
+#  define __NIJI_D_m_PPPIOCSDEBUG 1
+# define PPPIOCSDEBUG _IOW('t', 64, int)
+# endif
+# ifndef __NIJI_D_m_PPPIOCGIDLE
+#  define __NIJI_D_m_PPPIOCGIDLE 1
+# define PPPIOCGIDLE _IOR('t', 63, struct ppp_idle)
 # endif
 # ifndef __NIJI_D_m_SIOCGPPPSTATS
 #  define __NIJI_D_m_SIOCGPPPSTATS 1
@@ -255,6 +251,10 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef __NIJI_D_m_SIOCGPPPVER
 #  define __NIJI_D_m_SIOCGPPPVER 1
 # define SIOCGPPPVER (SIOCDEVPRIVATE + 1)
+# endif
+# ifndef __NIJI_D_m_SIOCGPPPCSTATS
+#  define __NIJI_D_m_SIOCGPPPCSTATS 1
+# define SIOCGPPPCSTATS (SIOCDEVPRIVATE + 2)
 # endif
 #endif
 

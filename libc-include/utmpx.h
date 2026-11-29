@@ -93,29 +93,11 @@ extern void updwtmpx (const char *, const struct utmpx *);
 #  define __NIJI_D_utmpxname 1
 extern int utmpxname (const char *);
 # endif
-#endif
-#if 1
-# define BOOT_TIME 2
-# define DEAD_PROCESS 8
-# define EMPTY 0
-# define INIT_PROCESS 5
-# define LOGIN_PROCESS 6
-# define NEW_TIME 3
-# define OLD_TIME 4
-# define USER_PROCESS 7
-#endif
-#if defined __USE_GNU
-# define ACCOUNTING 9
-# define RUN_LVL 1
-# define UTMPX_FILE "/var/run/utmp"
-# define UTMPX_FILENAME "/var/run/utmp"
-# define WTMPX_FILE "/var/log/wtmp"
-# define WTMPX_FILENAME "/var/log/wtmp"
+# define _PATH_DEFPATH "/usr/bin:/bin"
+# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
 # define _PATH_BSHELL "/bin/sh"
 # define _PATH_CONSOLE "/dev/console"
 # define _PATH_CSHELL "/bin/csh"
-# define _PATH_DEFPATH "/usr/bin:/bin"
-# define _PATH_DEV "/dev/"
 # define _PATH_DEVDB "/var/run/dev.db"
 # define _PATH_DEVNULL "/dev/null"
 # define _PATH_DRUM "/dev/drum"
@@ -134,18 +116,40 @@ extern int utmpxname (const char *);
 # define _PATH_SENDMAIL "/usr/sbin/sendmail"
 # define _PATH_SHADOW "/etc/shadow"
 # define _PATH_SHELLS "/etc/shells"
-# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
-# define _PATH_TMP "/tmp/"
 # define _PATH_TTY "/dev/tty"
 # define _PATH_UNIX "/boot/vmlinux"
 # define _PATH_UTMP "/var/run/utmp"
-# define _PATH_UTMPX "/var/run/utmp"
+# define _PATH_VI "/usr/bin/vi"
+# define _PATH_WTMP "/var/log/wtmp"
+# define _PATH_DEV "/dev/"
+# define _PATH_TMP "/tmp/"
 # define _PATH_VARDB "/var/lib/misc/"
 # define _PATH_VARRUN "/var/run/"
 # define _PATH_VARTMP "/var/tmp/"
-# define _PATH_VI "/usr/bin/vi"
-# define _PATH_WTMP "/var/log/wtmp"
+# define _PATH_UTMPX "/var/run/utmp"
 # define _PATH_WTMPX "/var/log/wtmp"
+#endif
+#if 1
+# define EMPTY 0
+#endif
+#if defined __USE_GNU
+# define RUN_LVL 1
+#endif
+#if 1
+# define BOOT_TIME 2
+# define NEW_TIME 3
+# define OLD_TIME 4
+# define INIT_PROCESS 5
+# define LOGIN_PROCESS 6
+# define USER_PROCESS 7
+# define DEAD_PROCESS 8
+#endif
+#if defined __USE_GNU
+# define ACCOUNTING 9
+# define UTMPX_FILE "/var/run/utmp"
+# define UTMPX_FILENAME "/var/run/utmp"
+# define WTMPX_FILE "/var/log/wtmp"
+# define WTMPX_FILENAME "/var/log/wtmp"
 #endif
 
 /* The sizes of struct utmpx's ut_host, ut_line and ut_user arrays (the UT_* values of <utmp.h>, layouts.tsv), under

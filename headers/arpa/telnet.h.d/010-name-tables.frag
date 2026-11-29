@@ -25,9 +25,11 @@ extern char *slc_names[];
 #define TELCMD(x) telcmds[(x) - TELCMD_FIRST]
 #define SLC_NAME_OK(x) ((unsigned int) (x) <= NSLC)
 #define SLC_NAME(x) slc_names[x]
+@@place SLC_NAMELIST
 #define SLC_NAMELIST (char *) "0", (char *) "SYNCH", (char *) "BRK", (char *) "IP", (char *) "AO", (char *) "AYT", \
   (char *) "EOR", (char *) "ABORT", (char *) "EOF", (char *) "SUSP", (char *) "EC", (char *) "EL", (char *) "EW", \
   (char *) "RP", (char *) "LNEXT", (char *) "XON", (char *) "XOFF", (char *) "FORW1", (char *) "FORW2", 0
+@@end
 
 #ifdef AUTH_NAMES
 char *authtype_names[] = {
@@ -75,4 +77,6 @@ char *telopts[NTELOPTS + 1] = {
 char *slc_names[] = { SLC_NAMELIST };
 # undef SLC_NAMES
 #endif
+@@place SLC_NAMES
 #define SLC_NAMES SLC_NAMELIST
+@@end

@@ -80,88 +80,97 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef DEFTAPE
-#  define DEFTAPE "/dev/tape"
+# define MTRESET 0
+# ifndef MTFSF
+#  define MTFSF 1
 # endif
 # define MTBSF 2
-# define MTBSFM 10
+# define MTFSR 3
 # define MTBSR 4
-# define MTBSS 26
-# define MTCOMPRESSION 32
+# define MTWEOF 5
+# define MTREW 6
+# define MTOFFL 7
+# define MTNOP 8
+# define MTRETEN 9
+# define MTBSFM 10
+# define MTFSFM 11
 # ifndef MTEOM
 #  define MTEOM 12
 # endif
 # define MTERASE 13
-# ifndef MTFSF
-#  define MTFSF 1
-# endif
-# define MTFSFM 11
-# define MTFSR 3
-# define MTFSS 25
-# ifndef __NIJI_D_m_MTIOCGET
-#  define __NIJI_D_m_MTIOCGET 1
-# define MTIOCGET _IOR('m', 2, struct mtget)
-# endif
-# ifndef __NIJI_D_m_MTIOCGETCONFIG
-#  define __NIJI_D_m_MTIOCGETCONFIG 1
-# define MTIOCGETCONFIG _IOR('m', 4, struct mtconfiginfo)
-# endif
-# ifndef __NIJI_D_m_MTIOCPOS
-#  define __NIJI_D_m_MTIOCPOS 1
-# define MTIOCPOS _IOR('m', 3, struct mtpos)
-# endif
-# ifndef __NIJI_D_m_MTIOCSETCONFIG
-#  define __NIJI_D_m_MTIOCSETCONFIG 1
-# define MTIOCSETCONFIG _IOW('m', 5, struct mtconfiginfo)
-# endif
-# ifndef __NIJI_D_m_MTIOCTOP
-#  define __NIJI_D_m_MTIOCTOP 1
-# define MTIOCTOP _IOW('m', 1, struct mtop)
-# endif
-# define MTLOAD 30
-# define MTLOCK 28
-# define MTMKPART 34
-# define MTNOP 8
-# define MTOFFL 7
 # define MTRAS1 14
 # define MTRAS2 15
 # define MTRAS3 16
-# define MTRESET 0
-# define MTRETEN 9
-# define MTREW 6
-# define MTSEEK 22
 # define MTSETBLK 20
 # define MTSETDENSITY 21
-# define MTSETDRVBUFFER 24
-# define MTSETPART 33
+# define MTSEEK 22
 # define MTTELL 23
-# define MTUNLOAD 31
-# define MTUNLOCK 29
-# define MTWEOF 5
+# define MTSETDRVBUFFER 24
+# define MTFSS 25
+# define MTBSS 26
 # define MTWSM 27
-# ifndef __NIJI_D_m_MT_ISARCHIVESC499
-#  define __NIJI_D_m_MT_ISARCHIVESC499 1
-# define MT_ISARCHIVESC499 0x0A
+# define MTLOCK 28
+# define MTUNLOCK 29
+# define MTLOAD 30
+# define MTUNLOAD 31
+# define MTCOMPRESSION 32
+# define MTSETPART 33
+# define MTMKPART 34
+# ifndef __NIJI_D_m_MT_ISUNKNOWN
+#  define __NIJI_D_m_MT_ISUNKNOWN 1
+# define MT_ISUNKNOWN 0x01
 # endif
-# ifndef __NIJI_D_m_MT_ISARCHIVE_2060L
-#  define __NIJI_D_m_MT_ISARCHIVE_2060L 1
-# define MT_ISARCHIVE_2060L 0x09
+# ifndef __NIJI_D_m_MT_ISQIC02
+#  define __NIJI_D_m_MT_ISQIC02 1
+# define MT_ISQIC02 0x02
 # endif
-# ifndef __NIJI_D_m_MT_ISARCHIVE_2150L
-#  define __NIJI_D_m_MT_ISARCHIVE_2150L 1
-# define MT_ISARCHIVE_2150L 0x08
+# ifndef __NIJI_D_m_MT_ISWT5150
+#  define __NIJI_D_m_MT_ISWT5150 1
+# define MT_ISWT5150 0x03
 # endif
 # ifndef __NIJI_D_m_MT_ISARCHIVE_5945L2
 #  define __NIJI_D_m_MT_ISARCHIVE_5945L2 1
 # define MT_ISARCHIVE_5945L2 0x04
 # endif
+# ifndef __NIJI_D_m_MT_ISCMSJ500
+#  define __NIJI_D_m_MT_ISCMSJ500 1
+# define MT_ISCMSJ500 0x05
+# endif
+# ifndef __NIJI_D_m_MT_ISTDC3610
+#  define __NIJI_D_m_MT_ISTDC3610 1
+# define MT_ISTDC3610 0x06
+# endif
 # ifndef __NIJI_D_m_MT_ISARCHIVE_VP60I
 #  define __NIJI_D_m_MT_ISARCHIVE_VP60I 1
 # define MT_ISARCHIVE_VP60I 0x07
 # endif
-# ifndef __NIJI_D_m_MT_ISCMSJ500
-#  define __NIJI_D_m_MT_ISCMSJ500 1
-# define MT_ISCMSJ500 0x05
+# ifndef __NIJI_D_m_MT_ISARCHIVE_2150L
+#  define __NIJI_D_m_MT_ISARCHIVE_2150L 1
+# define MT_ISARCHIVE_2150L 0x08
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVE_2060L
+#  define __NIJI_D_m_MT_ISARCHIVE_2060L 1
+# define MT_ISARCHIVE_2060L 0x09
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVESC499
+#  define __NIJI_D_m_MT_ISARCHIVESC499 1
+# define MT_ISARCHIVESC499 0x0A
+# endif
+# ifndef __NIJI_D_m_MT_ISQIC02_ALL_FEATURES
+#  define __NIJI_D_m_MT_ISQIC02_ALL_FEATURES 1
+# define MT_ISQIC02_ALL_FEATURES 0x0F
+# endif
+# ifndef __NIJI_D_m_MT_ISWT5099EEN24
+#  define __NIJI_D_m_MT_ISWT5099EEN24 1
+# define MT_ISWT5099EEN24 0x11
+# endif
+# ifndef __NIJI_D_m_MT_ISTEAC_MT2ST
+#  define __NIJI_D_m_MT_ISTEAC_MT2ST 1
+# define MT_ISTEAC_MT2ST 0x12
+# endif
+# ifndef __NIJI_D_m_MT_ISEVEREX_FT40A
+#  define __NIJI_D_m_MT_ISEVEREX_FT40A 1
+# define MT_ISEVEREX_FT40A 0x32
 # endif
 # ifndef __NIJI_D_m_MT_ISDDS1
 #  define __NIJI_D_m_MT_ISDDS1 1
@@ -171,26 +180,6 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_m_MT_ISDDS2 1
 # define MT_ISDDS2 0x52
 # endif
-# ifndef __NIJI_D_m_MT_ISEVEREX_FT40A
-#  define __NIJI_D_m_MT_ISEVEREX_FT40A 1
-# define MT_ISEVEREX_FT40A 0x32
-# endif
-# ifndef __NIJI_D_m_MT_ISFTAPE_FLAG
-#  define __NIJI_D_m_MT_ISFTAPE_FLAG 1
-# define MT_ISFTAPE_FLAG 0x800000
-# endif
-# ifndef __NIJI_D_m_MT_ISFTAPE_UNKNOWN
-#  define __NIJI_D_m_MT_ISFTAPE_UNKNOWN 1
-# define MT_ISFTAPE_UNKNOWN 0x800000
-# endif
-# ifndef __NIJI_D_m_MT_ISQIC02
-#  define __NIJI_D_m_MT_ISQIC02 1
-# define MT_ISQIC02 0x02
-# endif
-# ifndef __NIJI_D_m_MT_ISQIC02_ALL_FEATURES
-#  define __NIJI_D_m_MT_ISQIC02_ALL_FEATURES 1
-# define MT_ISQIC02_ALL_FEATURES 0x0F
-# endif
 # ifndef __NIJI_D_m_MT_ISSCSI1
 #  define __NIJI_D_m_MT_ISSCSI1 1
 # define MT_ISSCSI1 0x71
@@ -199,154 +188,15 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_m_MT_ISSCSI2 1
 # define MT_ISSCSI2 0x72
 # endif
-# ifndef __NIJI_D_m_MT_ISTDC3610
-#  define __NIJI_D_m_MT_ISTDC3610 1
-# define MT_ISTDC3610 0x06
+# ifndef __NIJI_D_m_MT_ISFTAPE_UNKNOWN
+#  define __NIJI_D_m_MT_ISFTAPE_UNKNOWN 1
+# define MT_ISFTAPE_UNKNOWN 0x800000
 # endif
-# ifndef __NIJI_D_m_MT_ISTEAC_MT2ST
-#  define __NIJI_D_m_MT_ISTEAC_MT2ST 1
-# define MT_ISTEAC_MT2ST 0x12
-# endif
-# ifndef __NIJI_D_m_MT_ISUNKNOWN
-#  define __NIJI_D_m_MT_ISUNKNOWN 1
-# define MT_ISUNKNOWN 0x01
-# endif
-# ifndef __NIJI_D_m_MT_ISWT5099EEN24
-#  define __NIJI_D_m_MT_ISWT5099EEN24 1
-# define MT_ISWT5099EEN24 0x11
-# endif
-# ifndef __NIJI_D_m_MT_ISWT5150
-#  define __NIJI_D_m_MT_ISWT5150 1
-# define MT_ISWT5150 0x03
-# endif
-# ifndef __NIJI_D_m_MT_ST_ASYNC_WRITES
-#  define __NIJI_D_m_MT_ST_ASYNC_WRITES 1
-# define MT_ST_ASYNC_WRITES 0x2
-# endif
-# ifndef __NIJI_D_m_MT_ST_AUTO_LOCK
-#  define __NIJI_D_m_MT_ST_AUTO_LOCK 1
-# define MT_ST_AUTO_LOCK 0x40
-# endif
-# ifndef __NIJI_D_m_MT_ST_BLKSIZE_MASK
-#  define __NIJI_D_m_MT_ST_BLKSIZE_MASK 1
-# define MT_ST_BLKSIZE_MASK 0xffffff
-# endif
-# define MT_ST_BLKSIZE_SHIFT 0
-# ifndef __NIJI_D_m_MT_ST_BOOLEANS
-#  define __NIJI_D_m_MT_ST_BOOLEANS 1
-# define MT_ST_BOOLEANS 0x10000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_BUFFER_WRITES
-#  define __NIJI_D_m_MT_ST_BUFFER_WRITES 1
-# define MT_ST_BUFFER_WRITES 0x1
-# endif
-# ifndef __NIJI_D_m_MT_ST_CAN_BSR
-#  define __NIJI_D_m_MT_ST_CAN_BSR 1
-# define MT_ST_CAN_BSR 0x100
-# endif
-# ifndef __NIJI_D_m_MT_ST_CAN_PARTITIONS
-#  define __NIJI_D_m_MT_ST_CAN_PARTITIONS 1
-# define MT_ST_CAN_PARTITIONS 0x400
-# endif
-# ifndef __NIJI_D_m_MT_ST_CLEARBOOLEANS
-#  define __NIJI_D_m_MT_ST_CLEARBOOLEANS 1
-# define MT_ST_CLEARBOOLEANS 0x40000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_CLEAR_DEFAULT
-#  define __NIJI_D_m_MT_ST_CLEAR_DEFAULT 1
-# define MT_ST_CLEAR_DEFAULT 0xfffff
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEBUGGING
-#  define __NIJI_D_m_MT_ST_DEBUGGING 1
-# define MT_ST_DEBUGGING 0x8
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_BLKSIZE
-#  define __NIJI_D_m_MT_ST_DEF_BLKSIZE 1
-# define MT_ST_DEF_BLKSIZE 0x50000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_OPTIONS
-#  define __NIJI_D_m_MT_ST_DEF_OPTIONS 1
-# define MT_ST_DEF_OPTIONS 0x60000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_COMPRESSION
-#  define __NIJI_D_m_MT_ST_DEF_COMPRESSION 1
-# define MT_ST_DEF_COMPRESSION (MT_ST_DEF_OPTIONS | 0x200000)
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_DENSITY
-#  define __NIJI_D_m_MT_ST_DEF_DENSITY 1
-# define MT_ST_DEF_DENSITY (MT_ST_DEF_OPTIONS | 0x100000)
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_DRVBUFFER
-#  define __NIJI_D_m_MT_ST_DEF_DRVBUFFER 1
-# define MT_ST_DEF_DRVBUFFER (MT_ST_DEF_OPTIONS | 0x300000)
-# endif
-# ifndef __NIJI_D_m_MT_ST_DEF_WRITES
-#  define __NIJI_D_m_MT_ST_DEF_WRITES 1
-# define MT_ST_DEF_WRITES 0x80
-# endif
-# ifndef __NIJI_D_m_MT_ST_DENSITY_MASK
-#  define __NIJI_D_m_MT_ST_DENSITY_MASK 1
-# define MT_ST_DENSITY_MASK 0xff000000
-# endif
-# define MT_ST_DENSITY_SHIFT 24
-# ifndef __NIJI_D_m_MT_ST_FAST_MTEOM
-#  define __NIJI_D_m_MT_ST_FAST_MTEOM 1
-# define MT_ST_FAST_MTEOM 0x20
-# endif
-# define MT_ST_HPLOADER_OFFSET 10000
-# ifndef __NIJI_D_m_MT_ST_NO_BLKLIMS
-#  define __NIJI_D_m_MT_ST_NO_BLKLIMS 1
-# define MT_ST_NO_BLKLIMS 0x200
-# endif
-# ifndef __NIJI_D_m_MT_ST_OPTIONS
-#  define __NIJI_D_m_MT_ST_OPTIONS 1
-# define MT_ST_OPTIONS 0xf0000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_READ_AHEAD
-#  define __NIJI_D_m_MT_ST_READ_AHEAD 1
-# define MT_ST_READ_AHEAD 0x4
-# endif
-# ifndef __NIJI_D_m_MT_ST_SCSI2LOGICAL
-#  define __NIJI_D_m_MT_ST_SCSI2LOGICAL 1
-# define MT_ST_SCSI2LOGICAL 0x800
-# endif
-# ifndef __NIJI_D_m_MT_ST_SETBOOLEANS
-#  define __NIJI_D_m_MT_ST_SETBOOLEANS 1
-# define MT_ST_SETBOOLEANS 0x30000000
-# endif
-# ifndef __NIJI_D_m_MT_ST_SOFTERR_MASK
-#  define __NIJI_D_m_MT_ST_SOFTERR_MASK 1
-# define MT_ST_SOFTERR_MASK 0xffff
-# endif
-# define MT_ST_SOFTERR_SHIFT 0
-# ifndef __NIJI_D_m_MT_ST_TWO_FM
-#  define __NIJI_D_m_MT_ST_TWO_FM 1
-# define MT_ST_TWO_FM 0x10
-# endif
-# ifndef __NIJI_D_m_MT_ST_WRITE_THRESHOLD
-#  define __NIJI_D_m_MT_ST_WRITE_THRESHOLD 1
-# define MT_ST_WRITE_THRESHOLD 0x20000000
+# ifndef __NIJI_D_m_MT_ISFTAPE_FLAG
+#  define __NIJI_D_m_MT_ISFTAPE_FLAG 1
+# define MT_ISFTAPE_FLAG 0x800000
 # endif
 #endif
-
-/* st(4): the generic status bits of mt_gstat, each a test of one bit of its argument (the mask's type is that of
-   the constant: unsigned int for the top bit, int for the others). */
-#if 1
-# define GMT_EOF(x) ((x) & 0x80000000)
-# define GMT_BOT(x) ((x) & 0x40000000)
-# define GMT_EOT(x) ((x) & 0x20000000)
-# define GMT_SM(x) ((x) & 0x10000000)
-# define GMT_EOD(x) ((x) & 0x08000000)
-# define GMT_WR_PROT(x) ((x) & 0x04000000)
-# define GMT_ONLINE(x) ((x) & 0x01000000)
-# define GMT_D_6250(x) ((x) & 0x00800000)
-# define GMT_D_1600(x) ((x) & 0x00400000)
-# define GMT_D_800(x) ((x) & 0x00200000)
-# define GMT_DR_OPEN(x) ((x) & 0x00040000)
-# define GMT_IM_REP_EN(x) ((x) & 0x00010000)
-#endif
-
-/* The initializer of a struct mt_tape_info table: one row per drive type, ending in a zero row. */
 #if 1
 # define MT_TAPE_INFO { \
 	{ MT_ISUNKNOWN, "Unknown type of tape device" }, \
@@ -368,6 +218,158 @@ typedef union pthread_attr_t pthread_attr_t;
 	{ 0, 0 } \
 }
 #endif
+#if 1
+# ifndef __NIJI_D_m_MTIOCTOP
+#  define __NIJI_D_m_MTIOCTOP 1
+# define MTIOCTOP _IOW('m', 1, struct mtop)
+# endif
+# ifndef __NIJI_D_m_MTIOCGET
+#  define __NIJI_D_m_MTIOCGET 1
+# define MTIOCGET _IOR('m', 2, struct mtget)
+# endif
+# ifndef __NIJI_D_m_MTIOCPOS
+#  define __NIJI_D_m_MTIOCPOS 1
+# define MTIOCPOS _IOR('m', 3, struct mtpos)
+# endif
+# ifndef __NIJI_D_m_MTIOCGETCONFIG
+#  define __NIJI_D_m_MTIOCGETCONFIG 1
+# define MTIOCGETCONFIG _IOR('m', 4, struct mtconfiginfo)
+# endif
+# ifndef __NIJI_D_m_MTIOCSETCONFIG
+#  define __NIJI_D_m_MTIOCSETCONFIG 1
+# define MTIOCSETCONFIG _IOW('m', 5, struct mtconfiginfo)
+# endif
+# define MT_ST_BLKSIZE_SHIFT 0
+# ifndef __NIJI_D_m_MT_ST_BLKSIZE_MASK
+#  define __NIJI_D_m_MT_ST_BLKSIZE_MASK 1
+# define MT_ST_BLKSIZE_MASK 0xffffff
+# endif
+# define MT_ST_DENSITY_SHIFT 24
+# ifndef __NIJI_D_m_MT_ST_DENSITY_MASK
+#  define __NIJI_D_m_MT_ST_DENSITY_MASK 1
+# define MT_ST_DENSITY_MASK 0xff000000
+# endif
+# define MT_ST_SOFTERR_SHIFT 0
+# ifndef __NIJI_D_m_MT_ST_SOFTERR_MASK
+#  define __NIJI_D_m_MT_ST_SOFTERR_MASK 1
+# define MT_ST_SOFTERR_MASK 0xffff
+# endif
+# ifndef __NIJI_D_m_MT_ST_OPTIONS
+#  define __NIJI_D_m_MT_ST_OPTIONS 1
+# define MT_ST_OPTIONS 0xf0000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_BOOLEANS
+#  define __NIJI_D_m_MT_ST_BOOLEANS 1
+# define MT_ST_BOOLEANS 0x10000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_SETBOOLEANS
+#  define __NIJI_D_m_MT_ST_SETBOOLEANS 1
+# define MT_ST_SETBOOLEANS 0x30000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_CLEARBOOLEANS
+#  define __NIJI_D_m_MT_ST_CLEARBOOLEANS 1
+# define MT_ST_CLEARBOOLEANS 0x40000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_WRITE_THRESHOLD
+#  define __NIJI_D_m_MT_ST_WRITE_THRESHOLD 1
+# define MT_ST_WRITE_THRESHOLD 0x20000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_BLKSIZE
+#  define __NIJI_D_m_MT_ST_DEF_BLKSIZE 1
+# define MT_ST_DEF_BLKSIZE 0x50000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_OPTIONS
+#  define __NIJI_D_m_MT_ST_DEF_OPTIONS 1
+# define MT_ST_DEF_OPTIONS 0x60000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_BUFFER_WRITES
+#  define __NIJI_D_m_MT_ST_BUFFER_WRITES 1
+# define MT_ST_BUFFER_WRITES 0x1
+# endif
+# ifndef __NIJI_D_m_MT_ST_ASYNC_WRITES
+#  define __NIJI_D_m_MT_ST_ASYNC_WRITES 1
+# define MT_ST_ASYNC_WRITES 0x2
+# endif
+# ifndef __NIJI_D_m_MT_ST_READ_AHEAD
+#  define __NIJI_D_m_MT_ST_READ_AHEAD 1
+# define MT_ST_READ_AHEAD 0x4
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEBUGGING
+#  define __NIJI_D_m_MT_ST_DEBUGGING 1
+# define MT_ST_DEBUGGING 0x8
+# endif
+# ifndef __NIJI_D_m_MT_ST_TWO_FM
+#  define __NIJI_D_m_MT_ST_TWO_FM 1
+# define MT_ST_TWO_FM 0x10
+# endif
+# ifndef __NIJI_D_m_MT_ST_FAST_MTEOM
+#  define __NIJI_D_m_MT_ST_FAST_MTEOM 1
+# define MT_ST_FAST_MTEOM 0x20
+# endif
+# ifndef __NIJI_D_m_MT_ST_AUTO_LOCK
+#  define __NIJI_D_m_MT_ST_AUTO_LOCK 1
+# define MT_ST_AUTO_LOCK 0x40
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_WRITES
+#  define __NIJI_D_m_MT_ST_DEF_WRITES 1
+# define MT_ST_DEF_WRITES 0x80
+# endif
+# ifndef __NIJI_D_m_MT_ST_CAN_BSR
+#  define __NIJI_D_m_MT_ST_CAN_BSR 1
+# define MT_ST_CAN_BSR 0x100
+# endif
+# ifndef __NIJI_D_m_MT_ST_NO_BLKLIMS
+#  define __NIJI_D_m_MT_ST_NO_BLKLIMS 1
+# define MT_ST_NO_BLKLIMS 0x200
+# endif
+# ifndef __NIJI_D_m_MT_ST_CAN_PARTITIONS
+#  define __NIJI_D_m_MT_ST_CAN_PARTITIONS 1
+# define MT_ST_CAN_PARTITIONS 0x400
+# endif
+# ifndef __NIJI_D_m_MT_ST_SCSI2LOGICAL
+#  define __NIJI_D_m_MT_ST_SCSI2LOGICAL 1
+# define MT_ST_SCSI2LOGICAL 0x800
+# endif
+# ifndef __NIJI_D_m_MT_ST_CLEAR_DEFAULT
+#  define __NIJI_D_m_MT_ST_CLEAR_DEFAULT 1
+# define MT_ST_CLEAR_DEFAULT 0xfffff
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_DENSITY
+#  define __NIJI_D_m_MT_ST_DEF_DENSITY 1
+# define MT_ST_DEF_DENSITY (MT_ST_DEF_OPTIONS | 0x100000)
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_COMPRESSION
+#  define __NIJI_D_m_MT_ST_DEF_COMPRESSION 1
+# define MT_ST_DEF_COMPRESSION (MT_ST_DEF_OPTIONS | 0x200000)
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_DRVBUFFER
+#  define __NIJI_D_m_MT_ST_DEF_DRVBUFFER 1
+# define MT_ST_DEF_DRVBUFFER (MT_ST_DEF_OPTIONS | 0x300000)
+# endif
+# define MT_ST_HPLOADER_OFFSET 10000
+# ifndef DEFTAPE
+#  define DEFTAPE "/dev/tape"
+# endif
+#endif
+
+/* st(4): the generic status bits of mt_gstat, each a test of one bit of its argument (the mask's type is that of
+   the constant: unsigned int for the top bit, int for the others). */
+#if 1
+# define GMT_EOF(x) ((x) & 0x80000000)
+# define GMT_BOT(x) ((x) & 0x40000000)
+# define GMT_EOT(x) ((x) & 0x20000000)
+# define GMT_SM(x) ((x) & 0x10000000)
+# define GMT_EOD(x) ((x) & 0x08000000)
+# define GMT_WR_PROT(x) ((x) & 0x04000000)
+# define GMT_ONLINE(x) ((x) & 0x01000000)
+# define GMT_D_6250(x) ((x) & 0x00800000)
+# define GMT_D_1600(x) ((x) & 0x00400000)
+# define GMT_D_800(x) ((x) & 0x00200000)
+# define GMT_DR_OPEN(x) ((x) & 0x00040000)
+# define GMT_IM_REP_EN(x) ((x) & 0x00010000)
+#endif
+
+/* The initializer of a struct mt_tape_info table: one row per drive type, ending in a zero row. */
 
 __NIJI_END_C
 

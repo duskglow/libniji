@@ -221,6 +221,142 @@ enum {
 };
 #  endif
 # endif
+# define BLOCK_SIZE_BITS 10
+# ifndef __NIJI_D_m_BLOCK_SIZE
+#  define __NIJI_D_m_BLOCK_SIZE 1
+# define BLOCK_SIZE (1<<BLOCK_SIZE_BITS)
+# endif
+# ifndef MS_RDONLY
+#  define MS_RDONLY MS_RDONLY
+# endif
+# ifndef MS_NOSUID
+#  define MS_NOSUID MS_NOSUID
+# endif
+# ifndef MS_NODEV
+#  define MS_NODEV MS_NODEV
+# endif
+# ifndef MS_NOEXEC
+#  define MS_NOEXEC MS_NOEXEC
+# endif
+# ifndef MS_SYNCHRONOUS
+#  define MS_SYNCHRONOUS MS_SYNCHRONOUS
+# endif
+# ifndef MS_REMOUNT
+#  define MS_REMOUNT MS_REMOUNT
+# endif
+# ifndef MS_MANDLOCK
+#  define MS_MANDLOCK MS_MANDLOCK
+# endif
+# ifndef MS_DIRSYNC
+#  define MS_DIRSYNC MS_DIRSYNC
+# endif
+# ifndef MS_NOSYMFOLLOW
+#  define MS_NOSYMFOLLOW MS_NOSYMFOLLOW
+# endif
+# ifndef MS_NOATIME
+#  define MS_NOATIME MS_NOATIME
+# endif
+# ifndef MS_NODIRATIME
+#  define MS_NODIRATIME MS_NODIRATIME
+# endif
+# ifndef MS_BIND
+#  define MS_BIND MS_BIND
+# endif
+# ifndef MS_MOVE
+#  define MS_MOVE MS_MOVE
+# endif
+# ifndef MS_REC
+#  define MS_REC MS_REC
+# endif
+# ifndef MS_SILENT
+#  define MS_SILENT MS_SILENT
+# endif
+# ifndef MS_POSIXACL
+#  define MS_POSIXACL MS_POSIXACL
+# endif
+# ifndef MS_UNBINDABLE
+#  define MS_UNBINDABLE MS_UNBINDABLE
+# endif
+# ifndef MS_PRIVATE
+#  define MS_PRIVATE MS_PRIVATE
+# endif
+# ifndef MS_SLAVE
+#  define MS_SLAVE MS_SLAVE
+# endif
+# ifndef MS_SHARED
+#  define MS_SHARED MS_SHARED
+# endif
+# ifndef MS_RELATIME
+#  define MS_RELATIME MS_RELATIME
+# endif
+# ifndef MS_KERNMOUNT
+#  define MS_KERNMOUNT MS_KERNMOUNT
+# endif
+# ifndef MS_I_VERSION
+#  define MS_I_VERSION MS_I_VERSION
+# endif
+# ifndef MS_STRICTATIME
+#  define MS_STRICTATIME MS_STRICTATIME
+# endif
+# ifndef MS_LAZYTIME
+#  define MS_LAZYTIME MS_LAZYTIME
+# endif
+# ifndef MS_ACTIVE
+#  define MS_ACTIVE MS_ACTIVE
+# endif
+# ifndef MS_NOUSER
+#  define MS_NOUSER MS_NOUSER
+# endif
+# ifndef MS_RMT_MASK
+#  define MS_RMT_MASK 41943121
+# endif
+# ifndef MS_MGC_VAL
+#  define MS_MGC_VAL 3236757504U
+# endif
+# ifndef MS_MGC_MSK
+#  define MS_MGC_MSK 4294901760U
+# endif
+# ifndef BLKROSET
+#  define BLKROSET 4701U
+# endif
+# ifndef BLKROGET
+#  define BLKROGET 4702U
+# endif
+# ifndef BLKRRPART
+#  define BLKRRPART 4703U
+# endif
+# ifndef BLKGETSIZE
+#  define BLKGETSIZE 4704U
+# endif
+# ifndef BLKFLSBUF
+#  define BLKFLSBUF 4705U
+# endif
+# ifndef BLKRASET
+#  define BLKRASET 4706U
+# endif
+# ifndef BLKRAGET
+#  define BLKRAGET 4707U
+# endif
+# ifndef __NIJI_D_m_BLKFRASET
+#  define __NIJI_D_m_BLKFRASET 1
+# define BLKFRASET _IO(0x12,100)
+# endif
+# ifndef __NIJI_D_m_BLKFRAGET
+#  define __NIJI_D_m_BLKFRAGET 1
+# define BLKFRAGET _IO(0x12,101)
+# endif
+# ifndef __NIJI_D_m_BLKSECTSET
+#  define __NIJI_D_m_BLKSECTSET 1
+# define BLKSECTSET _IO(0x12,102)
+# endif
+# ifndef __NIJI_D_m_BLKSECTGET
+#  define __NIJI_D_m_BLKSECTGET 1
+# define BLKSECTGET _IO(0x12,103)
+# endif
+# ifndef __NIJI_D_m_BLKSSZGET
+#  define __NIJI_D_m_BLKSSZGET 1
+# define BLKSSZGET _IO(0x12,104)
+# endif
 # ifndef __NIJI_D_m_BLKBSZGET
 #  define __NIJI_D_m_BLKBSZGET 1
 # define BLKBSZGET _IOR(0x12,112,size_t)
@@ -229,117 +365,53 @@ enum {
 #  define __NIJI_D_m_BLKBSZSET 1
 # define BLKBSZSET _IOW(0x12,113,size_t)
 # endif
-# ifndef BLKFLSBUF
-#  define BLKFLSBUF 4705U
-# endif
-# ifndef __NIJI_D_m_BLKFRAGET
-#  define __NIJI_D_m_BLKFRAGET 1
-# define BLKFRAGET _IO(0x12,101)
-# endif
-# ifndef __NIJI_D_m_BLKFRASET
-#  define __NIJI_D_m_BLKFRASET 1
-# define BLKFRASET _IO(0x12,100)
-# endif
-# ifndef BLKGETSIZE
-#  define BLKGETSIZE 4704U
-# endif
 # ifndef __NIJI_D_m_BLKGETSIZE64
 #  define __NIJI_D_m_BLKGETSIZE64 1
 # define BLKGETSIZE64 _IOR(0x12,114,size_t)
 # endif
-# ifndef BLKRAGET
-#  define BLKRAGET 4707U
-# endif
-# ifndef BLKRASET
-#  define BLKRASET 4706U
-# endif
-# ifndef BLKROGET
-#  define BLKROGET 4702U
-# endif
-# ifndef BLKROSET
-#  define BLKROSET 4701U
-# endif
-# ifndef BLKRRPART
-#  define BLKRRPART 4703U
-# endif
-# ifndef __NIJI_D_m_BLKSECTGET
-#  define __NIJI_D_m_BLKSECTGET 1
-# define BLKSECTGET _IO(0x12,103)
-# endif
-# ifndef __NIJI_D_m_BLKSECTSET
-#  define __NIJI_D_m_BLKSECTSET 1
-# define BLKSECTSET _IO(0x12,102)
-# endif
-# ifndef __NIJI_D_m_BLKSSZGET
-#  define __NIJI_D_m_BLKSSZGET 1
-# define BLKSSZGET _IO(0x12,104)
-# endif
-# define BLOCK_SIZE_BITS 10
-# ifndef __NIJI_D_m_BLOCK_SIZE
-#  define __NIJI_D_m_BLOCK_SIZE 1
-# define BLOCK_SIZE (1<<BLOCK_SIZE_BITS)
-# endif
-# ifndef FSMOUNT_CLOEXEC
-#  define FSMOUNT_CLOEXEC 1
-# endif
-# ifndef FSOPEN_CLOEXEC
-#  define FSOPEN_CLOEXEC 1
-# endif
-# ifndef FSPICK_CLOEXEC
-#  define FSPICK_CLOEXEC 1
-# endif
-# ifndef FSPICK_EMPTY_PATH
-#  define FSPICK_EMPTY_PATH 8
-# endif
-# ifndef FSPICK_NO_AUTOMOUNT
-#  define FSPICK_NO_AUTOMOUNT 4
-# endif
-# ifndef FSPICK_SYMLINK_NOFOLLOW
-#  define FSPICK_SYMLINK_NOFOLLOW 2
-# endif
-# ifndef LSMT_ROOT
-#  define LSMT_ROOT 18446744073709551615UL
-# endif
+# define MNT_FORCE MNT_FORCE
 # define MNT_DETACH MNT_DETACH
 # define MNT_EXPIRE MNT_EXPIRE
-# define MNT_FORCE MNT_FORCE
-# define MNT_ID_REQ_SIZE_VER0 24
-# ifndef MOUNT_ATTR_IDMAP
-#  define MOUNT_ATTR_IDMAP 1048576
-# endif
-# ifndef MOUNT_ATTR_NOATIME
-#  define MOUNT_ATTR_NOATIME 16
-# endif
-# ifndef MOUNT_ATTR_NODEV
-#  define MOUNT_ATTR_NODEV 4
-# endif
-# ifndef MOUNT_ATTR_NODIRATIME
-#  define MOUNT_ATTR_NODIRATIME 128
-# endif
-# ifndef MOUNT_ATTR_NOEXEC
-#  define MOUNT_ATTR_NOEXEC 8
-# endif
-# ifndef MOUNT_ATTR_NOSUID
-#  define MOUNT_ATTR_NOSUID 2
-# endif
-# ifndef MOUNT_ATTR_NOSYMFOLLOW
-#  define MOUNT_ATTR_NOSYMFOLLOW 2097152
+# define UMOUNT_NOFOLLOW UMOUNT_NOFOLLOW
+# ifndef FSMOUNT_CLOEXEC
+#  define FSMOUNT_CLOEXEC 1
 # endif
 # ifndef MOUNT_ATTR_RDONLY
 #  define MOUNT_ATTR_RDONLY 1
 # endif
-# ifndef MOUNT_ATTR_RELATIME
-#  define MOUNT_ATTR_RELATIME 0
+# ifndef MOUNT_ATTR_NOSUID
+#  define MOUNT_ATTR_NOSUID 2
 # endif
-# define MOUNT_ATTR_SIZE_VER0 32
-# ifndef MOUNT_ATTR_STRICTATIME
-#  define MOUNT_ATTR_STRICTATIME 32
+# ifndef MOUNT_ATTR_NODEV
+#  define MOUNT_ATTR_NODEV 4
+# endif
+# ifndef MOUNT_ATTR_NOEXEC
+#  define MOUNT_ATTR_NOEXEC 8
 # endif
 # ifndef MOUNT_ATTR__ATIME
 #  define MOUNT_ATTR__ATIME 112
 # endif
-# ifndef MOVE_MOUNT_BENEATH
-#  define MOVE_MOUNT_BENEATH 512
+# ifndef MOUNT_ATTR_RELATIME
+#  define MOUNT_ATTR_RELATIME 0
+# endif
+# ifndef MOUNT_ATTR_NOATIME
+#  define MOUNT_ATTR_NOATIME 16
+# endif
+# ifndef MOUNT_ATTR_STRICTATIME
+#  define MOUNT_ATTR_STRICTATIME 32
+# endif
+# ifndef MOUNT_ATTR_NODIRATIME
+#  define MOUNT_ATTR_NODIRATIME 128
+# endif
+# ifndef MOUNT_ATTR_IDMAP
+#  define MOUNT_ATTR_IDMAP 1048576
+# endif
+# ifndef MOUNT_ATTR_NOSYMFOLLOW
+#  define MOUNT_ATTR_NOSYMFOLLOW 2097152
+# endif
+# define MOUNT_ATTR_SIZE_VER0 32
+# ifndef MOVE_MOUNT_F_SYMLINKS
+#  define MOVE_MOUNT_F_SYMLINKS 1
 # endif
 # ifndef MOVE_MOUNT_F_AUTOMOUNTS
 #  define MOVE_MOUNT_F_AUTOMOUNTS 2
@@ -347,11 +419,8 @@ enum {
 # ifndef MOVE_MOUNT_F_EMPTY_PATH
 #  define MOVE_MOUNT_F_EMPTY_PATH 4
 # endif
-# ifndef MOVE_MOUNT_F_SYMLINKS
-#  define MOVE_MOUNT_F_SYMLINKS 1
-# endif
-# ifndef MOVE_MOUNT_SET_GROUP
-#  define MOVE_MOUNT_SET_GROUP 256
+# ifndef MOVE_MOUNT_T_SYMLINKS
+#  define MOVE_MOUNT_T_SYMLINKS 16
 # endif
 # ifndef MOVE_MOUNT_T_AUTOMOUNTS
 #  define MOVE_MOUNT_T_AUTOMOUNTS 32
@@ -359,117 +428,28 @@ enum {
 # ifndef MOVE_MOUNT_T_EMPTY_PATH
 #  define MOVE_MOUNT_T_EMPTY_PATH 64
 # endif
-# ifndef MOVE_MOUNT_T_SYMLINKS
-#  define MOVE_MOUNT_T_SYMLINKS 16
+# ifndef MOVE_MOUNT_SET_GROUP
+#  define MOVE_MOUNT_SET_GROUP 256
 # endif
-# ifndef MOVE_MOUNT__MASK
-#  define MOVE_MOUNT__MASK 887
+# ifndef MOVE_MOUNT_BENEATH
+#  define MOVE_MOUNT_BENEATH 512
 # endif
-# ifndef MS_ACTIVE
-#  define MS_ACTIVE MS_ACTIVE
+# ifndef FSPICK_CLOEXEC
+#  define FSPICK_CLOEXEC 1
 # endif
-# ifndef MS_BIND
-#  define MS_BIND MS_BIND
+# ifndef FSPICK_SYMLINK_NOFOLLOW
+#  define FSPICK_SYMLINK_NOFOLLOW 2
 # endif
-# ifndef MS_BORN
-#  define MS_BORN 536870912
+# ifndef FSPICK_NO_AUTOMOUNT
+#  define FSPICK_NO_AUTOMOUNT 4
 # endif
-# ifndef MS_DIRSYNC
-#  define MS_DIRSYNC MS_DIRSYNC
+# ifndef FSPICK_EMPTY_PATH
+#  define FSPICK_EMPTY_PATH 8
 # endif
-# ifndef MS_I_VERSION
-#  define MS_I_VERSION MS_I_VERSION
+# ifndef FSOPEN_CLOEXEC
+#  define FSOPEN_CLOEXEC 1
 # endif
-# ifndef MS_KERNMOUNT
-#  define MS_KERNMOUNT MS_KERNMOUNT
-# endif
-# ifndef MS_LAZYTIME
-#  define MS_LAZYTIME MS_LAZYTIME
-# endif
-# ifndef MS_MANDLOCK
-#  define MS_MANDLOCK MS_MANDLOCK
-# endif
-# ifndef MS_MGC_MSK
-#  define MS_MGC_MSK 4294901760U
-# endif
-# ifndef MS_MGC_VAL
-#  define MS_MGC_VAL 3236757504U
-# endif
-# ifndef MS_MOVE
-#  define MS_MOVE MS_MOVE
-# endif
-# ifndef MS_NOATIME
-#  define MS_NOATIME MS_NOATIME
-# endif
-# ifndef MS_NODEV
-#  define MS_NODEV MS_NODEV
-# endif
-# ifndef MS_NODIRATIME
-#  define MS_NODIRATIME MS_NODIRATIME
-# endif
-# ifndef MS_NOEXEC
-#  define MS_NOEXEC MS_NOEXEC
-# endif
-# ifndef MS_NOREMOTELOCK
-#  define MS_NOREMOTELOCK 134217728
-# endif
-# ifndef MS_NOSEC
-#  define MS_NOSEC 268435456
-# endif
-# ifndef MS_NOSUID
-#  define MS_NOSUID MS_NOSUID
-# endif
-# ifndef MS_NOSYMFOLLOW
-#  define MS_NOSYMFOLLOW MS_NOSYMFOLLOW
-# endif
-# ifndef MS_NOUSER
-#  define MS_NOUSER MS_NOUSER
-# endif
-# ifndef MS_POSIXACL
-#  define MS_POSIXACL MS_POSIXACL
-# endif
-# ifndef MS_PRIVATE
-#  define MS_PRIVATE MS_PRIVATE
-# endif
-# ifndef MS_RDONLY
-#  define MS_RDONLY MS_RDONLY
-# endif
-# ifndef MS_REC
-#  define MS_REC MS_REC
-# endif
-# ifndef MS_RELATIME
-#  define MS_RELATIME MS_RELATIME
-# endif
-# ifndef MS_REMOUNT
-#  define MS_REMOUNT MS_REMOUNT
-# endif
-# ifndef MS_RMT_MASK
-#  define MS_RMT_MASK 41943121
-# endif
-# ifndef MS_SHARED
-#  define MS_SHARED MS_SHARED
-# endif
-# ifndef MS_SILENT
-#  define MS_SILENT MS_SILENT
-# endif
-# ifndef MS_SLAVE
-#  define MS_SLAVE MS_SLAVE
-# endif
-# ifndef MS_STRICTATIME
-#  define MS_STRICTATIME MS_STRICTATIME
-# endif
-# ifndef MS_SUBMOUNT
-#  define MS_SUBMOUNT 67108864
-# endif
-# ifndef MS_SYNCHRONOUS
-#  define MS_SYNCHRONOUS MS_SYNCHRONOUS
-# endif
-# ifndef MS_UNBINDABLE
-#  define MS_UNBINDABLE MS_UNBINDABLE
-# endif
-# ifndef MS_VERBOSE
-#  define MS_VERBOSE 32768
-# endif
+# define OPEN_TREE_CLONE 1
 # ifndef OPEN_TREE_CLOEXEC
 #  if __NIJI_POSIX >= 200809
 #   define OPEN_TREE_CLOEXEC O_CLOEXEC
@@ -477,7 +457,28 @@ enum {
 #   define OPEN_TREE_CLOEXEC 524288
 #  endif
 # endif
-# define OPEN_TREE_CLONE 1
+# ifndef LSMT_ROOT
+#  define LSMT_ROOT 18446744073709551615UL
+# endif
+# define MNT_ID_REQ_SIZE_VER0 24
+# ifndef MOVE_MOUNT__MASK
+#  define MOVE_MOUNT__MASK 887
+# endif
+# ifndef MS_BORN
+#  define MS_BORN 536870912
+# endif
+# ifndef MS_NOREMOTELOCK
+#  define MS_NOREMOTELOCK 134217728
+# endif
+# ifndef MS_NOSEC
+#  define MS_NOSEC 268435456
+# endif
+# ifndef MS_SUBMOUNT
+#  define MS_SUBMOUNT 67108864
+# endif
+# ifndef MS_VERBOSE
+#  define MS_VERBOSE 32768
+# endif
 # ifndef STATMOUNT_FS_TYPE
 #  define STATMOUNT_FS_TYPE 32U
 # endif
@@ -496,7 +497,6 @@ enum {
 # ifndef STATMOUNT_SB_BASIC
 #  define STATMOUNT_SB_BASIC 1U
 # endif
-# define UMOUNT_NOFOLLOW UMOUNT_NOFOLLOW
 #endif
 
 #if 1

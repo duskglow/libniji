@@ -18,22 +18,22 @@ typedef unsigned short fpu_control_t;
 #  define __NIJI_D___fpu_control 1
 extern unsigned short __fpu_control;
 # endif
-# define _FPU_DEFAULT 895
-# define _FPU_DOUBLE 512
-# define _FPU_EXTENDED 768
-# define _FPU_IEEE 895
-# define _FPU_MASK_DM 2
 # define _FPU_MASK_IM 1
-# define _FPU_MASK_OM 8
-# define _FPU_MASK_PM 32
-# define _FPU_MASK_UM 16
+# define _FPU_MASK_DM 2
 # define _FPU_MASK_ZM 4
-# define _FPU_RC_DOWN 1024
+# define _FPU_MASK_OM 8
+# define _FPU_MASK_UM 16
+# define _FPU_MASK_PM 32
+# define _FPU_EXTENDED 768
+# define _FPU_DOUBLE 512
+# define _FPU_SINGLE 0
 # define _FPU_RC_NEAREST 0
+# define _FPU_RC_DOWN 1024
 # define _FPU_RC_UP 2048
 # define _FPU_RC_ZERO 3072
 # define _FPU_RESERVED 61632
-# define _FPU_SINGLE 0
+# define _FPU_DEFAULT 895
+# define _FPU_IEEE 895
 #endif
 
 # define _FPU_GETCW(cw) __asm__ __volatile__ ("fnstcw %0" : "=m" (*&(cw)))

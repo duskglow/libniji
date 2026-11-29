@@ -23,20 +23,20 @@ struct __attribute__ ((__packed__)) tftphdr {
   } th_u1;
 };
 # endif
-# define ACK 4
+# define SEGSIZE 512
+# define RRQ 1
+# define WRQ 2
 # define DATA 3
-# define EACCESS 2
-# define EBADID 5
-# define EBADOP 4
-# define EEXISTS 6
-# define ENOSPACE 3
-# define ENOTFOUND 1
-# define ENOUSER 7
+# define ACK 4
 # define ERROR 5
 # define EUNDEF 0
-# define RRQ 1
-# define SEGSIZE 512
-# define WRQ 2
+# define ENOTFOUND 1
+# define EACCESS 2
+# define ENOSPACE 3
+# define EBADOP 4
+# define EBADID 5
+# define EEXISTS 6
+# define ENOUSER 7
 #endif
 
 /* RFC 1350 packets: the fields after the opcode are named through the unions of struct tftphdr; each name is a macro

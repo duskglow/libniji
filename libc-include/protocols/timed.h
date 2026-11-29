@@ -33,34 +33,34 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define MAXHOSTNAMELEN 64
-# define TSPTYPENUMBER 25
 # define TSPVERSION 1
-# define TSP_ACCEPT 9
-# define TSP_ACK 2
-# define TSP_ADJTIME 1
+# define MAXHOSTNAMELEN 64
 # define TSP_ANY 0
-# define TSP_CONFLICT 11
-# define TSP_DATE 14
-# define TSP_DATEACK 16
-# define TSP_DATEREQ 15
-# define TSP_ELECTION 8
-# define TSP_LOOP 24
-# define TSP_MASTERACK 4
+# define TSP_ADJTIME 1
+# define TSP_ACK 2
 # define TSP_MASTERREQ 3
+# define TSP_MASTERACK 4
+# define TSP_SETTIME 5
 # define TSP_MASTERUP 6
+# define TSP_SLAVEUP 7
+# define TSP_ELECTION 8
+# define TSP_ACCEPT 9
+# define TSP_REFUSE 10
+# define TSP_CONFLICT 11
+# define TSP_RESOLVE 12
+# define TSP_QUIT 13
+# define TSP_DATE 14
+# define TSP_DATEREQ 15
+# define TSP_DATEACK 16
+# define TSP_TRACEON 17
+# define TSP_TRACEOFF 18
 # define TSP_MSITE 19
 # define TSP_MSITEREQ 20
-# define TSP_QUIT 13
-# define TSP_REFUSE 10
-# define TSP_RESOLVE 12
+# define TSP_TEST 21
 # define TSP_SETDATE 22
 # define TSP_SETDATEREQ 23
-# define TSP_SETTIME 5
-# define TSP_SLAVEUP 7
-# define TSP_TEST 21
-# define TSP_TRACEOFF 18
-# define TSP_TRACEON 17
+# define TSP_LOOP 24
+# define TSPTYPENUMBER 25
 #endif
 
 /* timed(8): tsp_time and tsp_hopcnt name the members of struct tsp's union; ANYADDR, any address, is NULL, which

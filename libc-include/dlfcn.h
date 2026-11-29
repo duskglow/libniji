@@ -186,20 +186,24 @@ enum {
 # endif
 #endif
 #if 1
+# define RTLD_LAZY 1
+# define RTLD_NOW 2
 # define RTLD_BINDING_MASK 3
+# define RTLD_NOLOAD 4
 # define RTLD_DEEPBIND 8
 # define RTLD_GLOBAL 256
-# define RTLD_LAZY 1
 # define RTLD_LOCAL 0
 # define RTLD_NODELETE 4096
-# define RTLD_NOLOAD 4
-# define RTLD_NOW 2
 #endif
 #if defined __USE_GNU
-# define DLFO_STRUCT_HAS_EH_COUNT 0
 # define DLFO_STRUCT_HAS_EH_DBASE 0
+# define DLFO_STRUCT_HAS_EH_COUNT 0
 # define LM_ID_BASE 0
 # define LM_ID_NEWLM (-1)
+#endif
+#if 1
+# define RTLD_NEXT ((void *) (-1L))
+# define RTLD_DEFAULT ((void *) 0L)
 #endif
 
 /* A call through a pointer into a loaded object (libniji keeps no per-call profile of loaded objects: the call). */
@@ -208,10 +212,6 @@ enum {
 #endif
 
 /* dlsym(3): the pseudo-handles. RTLD_DEFAULT searches the global scope; RTLD_NEXT the objects after the caller. */
-#if 1
-# define RTLD_DEFAULT ((void *) 0L)
-# define RTLD_NEXT ((void *) (-1L))
-#endif
 
 /* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). */
 #if defined __USE_GNU

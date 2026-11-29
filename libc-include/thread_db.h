@@ -741,12 +741,12 @@ extern td_err_e td_thr_tsd (const td_thrhandle_t *, const unsigned int , void **
 #  define __NIJI_D_td_thr_validate 1
 extern td_err_e td_thr_validate (const td_thrhandle_t *);
 # endif
-# define BT_NBIPUI 32
-# define BT_UIMASK 31
-# define BT_UISHIFT 5
-# define TD_EVENTSIZE 2
 # define TD_THR_ANY_USER_FLAGS 4294967295U
 # define TD_THR_LOWEST_PRIORITY (-20)
+# define TD_EVENTSIZE 2
+# define BT_UISHIFT 5
+# define BT_NBIPUI 32
+# define BT_UIMASK 31
 #endif
 
 #if 1

@@ -201,15 +201,15 @@ extern int posix_spawnattr_setcgroup_np (posix_spawnattr_t *, int) __NIJI_NOTHRO
 #if 1
 # define POSIX_SPAWN_RESETIDS 1
 # define POSIX_SPAWN_SETPGROUP 2
-# define POSIX_SPAWN_SETSCHEDPARAM 16
-# define POSIX_SPAWN_SETSCHEDULER 32
 # define POSIX_SPAWN_SETSIGDEF 4
 # define POSIX_SPAWN_SETSIGMASK 8
+# define POSIX_SPAWN_SETSCHEDPARAM 16
+# define POSIX_SPAWN_SETSCHEDULER 32
 #endif
 #if defined __USE_GNU
-# define POSIX_SPAWN_SETCGROUP 256
-# define POSIX_SPAWN_SETSID 128
 # define POSIX_SPAWN_USEVFORK 64
+# define POSIX_SPAWN_SETSID 128
+# define POSIX_SPAWN_SETCGROUP 256
 #endif
 
 #if 1

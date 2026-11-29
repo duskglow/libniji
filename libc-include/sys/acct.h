@@ -25,12 +25,17 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_acct 1
 extern int acct (const char *) __NIJI_NOTHROW;
 # endif
-# define ACCT_BYTEORDER 0
-# define ACCT_COMM 16
-# define AHZ 100
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -42,14 +47,9 @@ extern int acct (const char *) __NIJI_NOTHROW;
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
+# define ACCT_COMM 16
+# define ACCT_BYTEORDER 0
+# define AHZ 100
 #endif
 
 __NIJI_END_C

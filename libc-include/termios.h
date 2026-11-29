@@ -363,180 +363,64 @@ struct termios;
 extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # endif
 #endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# define __FD_SETSIZE 1024
+#endif
 #if 1
-# ifndef B0
-#  define B0 0
+# ifndef NCCS
+#  define NCCS 32
 # endif
-# ifndef B1000000
-#  define B1000000 4104
-# endif
-# ifndef B110
-#  define B110 3
-# endif
-# ifndef B115200
-#  define B115200 4098
-# endif
-# ifndef B1152000
-#  define B1152000 4105
-# endif
-# ifndef B1200
-#  define B1200 9
-# endif
-# ifndef B134
-#  define B134 4
-# endif
-# ifndef B150
-#  define B150 5
-# endif
-# ifndef B1500000
-#  define B1500000 4106
-# endif
-# ifndef B1800
-#  define B1800 10
-# endif
-# ifndef B19200
-#  define B19200 14
-# endif
-# ifndef B200
-#  define B200 6
-# endif
-# ifndef B2000000
-#  define B2000000 4107
-# endif
-# ifndef B230400
-#  define B230400 4099
-# endif
-# ifndef B2400
-#  define B2400 11
-# endif
-# ifndef B2500000
-#  define B2500000 4108
-# endif
-# ifndef B300
-#  define B300 7
-# endif
-# ifndef B3000000
-#  define B3000000 4109
-# endif
-# ifndef B3500000
-#  define B3500000 4110
-# endif
-# ifndef B38400
-#  define B38400 15
-# endif
-# ifndef B4000000
-#  define B4000000 4111
-# endif
-# ifndef B460800
-#  define B460800 4100
-# endif
-# ifndef B4800
-#  define B4800 12
-# endif
-# ifndef B50
-#  define B50 1
-# endif
-# ifndef B500000
-#  define B500000 4101
-# endif
-# ifndef B57600
-#  define B57600 4097
-# endif
-# ifndef B576000
-#  define B576000 4102
-# endif
-# ifndef B600
-#  define B600 8
-# endif
-# ifndef B75
-#  define B75 2
-# endif
-# ifndef B921600
-#  define B921600 4103
-# endif
-# ifndef B9600
-#  define B9600 13
+# define _HAVE_STRUCT_TERMIOS_C_ISPEED 1
+# define _HAVE_STRUCT_TERMIOS_C_OSPEED 1
+# define VINTR 0
+# define VQUIT 1
+# define VERASE 2
+# define VKILL 3
+# define VEOF 4
+# define VTIME 5
+# define VMIN 6
+# define VSWTC 7
+# define VSTART 8
+# define VSTOP 9
+# define VSUSP 10
+# define VEOL 11
+# define VREPRINT 12
+# define VDISCARD 13
+# define VWERASE 14
+# define VLNEXT 15
+# define VEOL2 16
+# ifndef IGNBRK
+#  define IGNBRK 1
 # endif
 # ifndef BRKINT
 #  define BRKINT 2
 # endif
-# ifndef CLOCAL
-#  define CLOCAL 2048
-# endif
-# ifndef CREAD
-#  define CREAD 128
-# endif
-# ifndef CS5
-#  define CS5 0
-# endif
-# ifndef CS6
-#  define CS6 16
-# endif
-# ifndef CS7
-#  define CS7 32
-# endif
-# ifndef CS8
-#  define CS8 48
-# endif
-# ifndef CSIZE
-#  define CSIZE 48
-# endif
-# ifndef CSTOPB
-#  define CSTOPB 64
-# endif
-# ifndef ECHO
-#  define ECHO 8
-# endif
-# ifndef ECHOE
-#  define ECHOE 16
-# endif
-# ifndef ECHOK
-#  define ECHOK 32
-# endif
-# ifndef ECHONL
-#  define ECHONL 64
-# endif
-# ifndef HUPCL
-#  define HUPCL 1024
-# endif
-# ifndef ICANON
-#  define ICANON 2
-# endif
-# ifndef ICRNL
-#  define ICRNL 256
-# endif
-# ifndef IEXTEN
-#  define IEXTEN 32768
-# endif
-# ifndef IGNBRK
-#  define IGNBRK 1
-# endif
-# ifndef IGNCR
-#  define IGNCR 128
-# endif
 # ifndef IGNPAR
 #  define IGNPAR 4
 # endif
-# ifndef IMAXBEL
-#  define IMAXBEL 8192
-# endif
-# ifndef INLCR
-#  define INLCR 64
+# ifndef PARMRK
+#  define PARMRK 8
 # endif
 # ifndef INPCK
 #  define INPCK 16
 # endif
-# ifndef ISIG
-#  define ISIG 1
-# endif
 # ifndef ISTRIP
 #  define ISTRIP 32
+# endif
+# ifndef INLCR
+#  define INLCR 64
+# endif
+# ifndef IGNCR
+#  define IGNCR 128
+# endif
+# ifndef ICRNL
+#  define ICRNL 256
 # endif
 # ifndef IUCLC
 #  define IUCLC 512
 # endif
-# ifndef IUTF8
-#  define IUTF8 16384
+# ifndef IXON
+#  define IXON 1024
 # endif
 # ifndef IXANY
 #  define IXANY 2048
@@ -544,23 +428,14 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # ifndef IXOFF
 #  define IXOFF 4096
 # endif
-# ifndef IXON
-#  define IXON 1024
+# ifndef IMAXBEL
+#  define IMAXBEL 8192
 # endif
-# ifndef NCCS
-#  define NCCS 32
+# ifndef IUTF8
+#  define IUTF8 16384
 # endif
-# ifndef NOFLSH
-#  define NOFLSH 128
-# endif
-# ifndef OCRNL
-#  define OCRNL 8
-# endif
-# ifndef OFDEL
-#  define OFDEL 128
-# endif
-# ifndef OFILL
-#  define OFILL 64
+# ifndef OPOST
+#  define OPOST 1
 # endif
 # ifndef OLCUC
 #  define OLCUC 2
@@ -568,171 +443,34 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # ifndef ONLCR
 #  define ONLCR 4
 # endif
-# ifndef ONLRET
-#  define ONLRET 32
+# ifndef OCRNL
+#  define OCRNL 8
 # endif
 # ifndef ONOCR
 #  define ONOCR 16
 # endif
-# ifndef OPOST
-#  define OPOST 1
+# ifndef ONLRET
+#  define ONLRET 32
 # endif
-# ifndef PARENB
-#  define PARENB 256
+# ifndef OFILL
+#  define OFILL 64
 # endif
-# ifndef PARMRK
-#  define PARMRK 8
-# endif
-# ifndef PARODD
-#  define PARODD 512
-# endif
-# define TCIFLUSH 0
-# define TCIOFF 2
-# define TCIOFLUSH 2
-# define TCION 3
-# define TCOFLUSH 1
-# define TCOOFF 0
-# define TCOON 1
-# define TCSADRAIN 1
-# define TCSAFLUSH 2
-# define TCSANOW 0
-# ifndef TOSTOP
-#  define TOSTOP 256
-# endif
-# define VDISCARD 13
-# define VEOF 4
-# define VEOL 11
-# define VEOL2 16
-# define VERASE 2
-# define VINTR 0
-# define VKILL 3
-# define VLNEXT 15
-# define VMIN 6
-# define VQUIT 1
-# define VREPRINT 12
-# define VSTART 8
-# define VSTOP 9
-# define VSUSP 10
-# define VSWTC 7
-# ifndef VT0
-#  define VT0 0
-# endif
-# ifndef VT1
-#  define VT1 16384
-# endif
-# ifndef VTDLY
-#  define VTDLY 16384
-# endif
-# define VTIME 5
-# define VWERASE 14
-# define _HAVE_STRUCT_TERMIOS_C_ISPEED 1
-# define _HAVE_STRUCT_TERMIOS_C_OSPEED 1
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# define __FD_SETSIZE 1024
-#endif
-#if defined __USE_MISC
-# ifndef ADDRB
-#  define ADDRB 536870912
-# endif
-# ifndef CBAUD
-#  define CBAUD 4111
-# endif
-# ifndef CBAUDEX
-#  define CBAUDEX 4096
-# endif
-# define CBRK '\000'
-# define CDISCARD 15
-# define CDSUSP 25
-# define CEOF 4
-# define CEOL '\000'
-# define CEOT CEOF
-# define CERASE 127
-# define CFLUSH CDISCARD
-# ifndef CIBAUD
-#  define CIBAUD 269418496
-# endif
-# define CINTR 3
-# define CKILL 21
-# define CLNEXT 22
-# define CMIN 1
-# ifndef CMSPAR
-#  define CMSPAR 1073741824
-# endif
-# define CQUIT 28
-# define CREPRINT 18
-# define CRPRNT CREPRINT
-# ifndef CRTSCTS
-#  define CRTSCTS 2147483648U
-# endif
-# define CSTART 17
-# define CSTATUS '\000'
-# define CSTOP 19
-# define CSUSP 26
-# define CTIME 0
-# define CWERASE 23
-# ifndef ECHOCTL
-#  define ECHOCTL 512
-# endif
-# ifndef ECHOKE
-#  define ECHOKE 2048
-# endif
-# ifndef ECHOPRT
-#  define ECHOPRT 1024
-# endif
-# define EXTA B19200
-# define EXTB B38400
-# ifndef EXTPROC
-#  define EXTPROC 65536
-# endif
-# ifndef FLUSHO
-#  define FLUSHO 4096
-# endif
-# ifndef PENDIN
-#  define PENDIN 16384
-# endif
-# ifndef __NIJI_D_m_TIOCSER_TEMT
-#  define __NIJI_D_m_TIOCSER_TEMT 1
-# define TIOCSER_TEMT 0x01
-# endif
-# ifndef __NIJI_D_m_TTYDEF_CFLAG
-#  define __NIJI_D_m_TTYDEF_CFLAG 1
-# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
-# endif
-# ifndef __NIJI_D_m_TTYDEF_IFLAG
-#  define __NIJI_D_m_TTYDEF_IFLAG 1
-# define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)
-# endif
-# ifndef __NIJI_D_m_TTYDEF_LFLAG
-#  define __NIJI_D_m_TTYDEF_LFLAG 1
-# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
-# endif
-# ifndef XTABS
-#  define XTABS 6144
-# endif
-# ifndef __NIJI_D_m_TTYDEF_OFLAG
-#  define __NIJI_D_m_TTYDEF_OFLAG 1
-# define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)
-# endif
-# ifndef __NIJI_D_m_TTYDEF_SPEED
-#  define __NIJI_D_m_TTYDEF_SPEED 1
-# define TTYDEF_SPEED B9600
-# endif
-#endif
-#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
-# ifndef XCASE
-#  define XCASE 4
+# ifndef OFDEL
+#  define OFDEL 128
 # endif
 #endif
 #if defined __USE_MISC || __NIJI_XSI >= 400
-# ifndef BS0
-#  define BS0 0
+# ifndef NLDLY
+#  define NLDLY 256
 # endif
-# ifndef BS1
-#  define BS1 8192
+# ifndef NL0
+#  define NL0 0
 # endif
-# ifndef BSDLY
-#  define BSDLY 8192
+# ifndef NL1
+#  define NL1 256
+# endif
+# ifndef CRDLY
+#  define CRDLY 1536
 # endif
 # ifndef CR0
 #  define CR0 0
@@ -746,26 +484,8 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # ifndef CR3
 #  define CR3 1536
 # endif
-# ifndef CRDLY
-#  define CRDLY 1536
-# endif
-# ifndef FF0
-#  define FF0 0
-# endif
-# ifndef FF1
-#  define FF1 32768
-# endif
-# ifndef FFDLY
-#  define FFDLY 32768
-# endif
-# ifndef NL0
-#  define NL0 0
-# endif
-# ifndef NL1
-#  define NL1 256
-# endif
-# ifndef NLDLY
-#  define NLDLY 256
+# ifndef TABDLY
+#  define TABDLY 6144
 # endif
 # ifndef TAB0
 #  define TAB0 0
@@ -779,9 +499,313 @@ extern int cfsetspeed (struct termios *, unsigned int) __NIJI_NOTHROW;
 # ifndef TAB3
 #  define TAB3 6144
 # endif
-# ifndef TABDLY
-#  define TABDLY 6144
+# ifndef BSDLY
+#  define BSDLY 8192
 # endif
+# ifndef BS0
+#  define BS0 0
+# endif
+# ifndef BS1
+#  define BS1 8192
+# endif
+# ifndef FFDLY
+#  define FFDLY 32768
+# endif
+# ifndef FF0
+#  define FF0 0
+# endif
+# ifndef FF1
+#  define FF1 32768
+# endif
+#endif
+#if 1
+# ifndef VTDLY
+#  define VTDLY 16384
+# endif
+# ifndef VT0
+#  define VT0 0
+# endif
+# ifndef VT1
+#  define VT1 16384
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef XTABS
+#  define XTABS 6144
+# endif
+#endif
+#if 1
+# ifndef B0
+#  define B0 0
+# endif
+# ifndef B50
+#  define B50 1
+# endif
+# ifndef B75
+#  define B75 2
+# endif
+# ifndef B110
+#  define B110 3
+# endif
+# ifndef B134
+#  define B134 4
+# endif
+# ifndef B150
+#  define B150 5
+# endif
+# ifndef B200
+#  define B200 6
+# endif
+# ifndef B300
+#  define B300 7
+# endif
+# ifndef B600
+#  define B600 8
+# endif
+# ifndef B1200
+#  define B1200 9
+# endif
+# ifndef B1800
+#  define B1800 10
+# endif
+# ifndef B2400
+#  define B2400 11
+# endif
+# ifndef B4800
+#  define B4800 12
+# endif
+# ifndef B9600
+#  define B9600 13
+# endif
+# ifndef B19200
+#  define B19200 14
+# endif
+# ifndef B38400
+#  define B38400 15
+# endif
+#endif
+#if defined __USE_MISC
+# define EXTA B19200
+# define EXTB B38400
+# ifndef CBAUD
+#  define CBAUD 4111
+# endif
+# ifndef CBAUDEX
+#  define CBAUDEX 4096
+# endif
+# ifndef CIBAUD
+#  define CIBAUD 269418496
+# endif
+# ifndef CMSPAR
+#  define CMSPAR 1073741824
+# endif
+# ifndef CRTSCTS
+#  define CRTSCTS 2147483648U
+# endif
+#endif
+#if 1
+# ifndef B57600
+#  define B57600 4097
+# endif
+# ifndef B115200
+#  define B115200 4098
+# endif
+# ifndef B230400
+#  define B230400 4099
+# endif
+# ifndef B460800
+#  define B460800 4100
+# endif
+# ifndef B500000
+#  define B500000 4101
+# endif
+# ifndef B576000
+#  define B576000 4102
+# endif
+# ifndef B921600
+#  define B921600 4103
+# endif
+# ifndef B1000000
+#  define B1000000 4104
+# endif
+# ifndef B1152000
+#  define B1152000 4105
+# endif
+# ifndef B1500000
+#  define B1500000 4106
+# endif
+# ifndef B2000000
+#  define B2000000 4107
+# endif
+# ifndef B2500000
+#  define B2500000 4108
+# endif
+# ifndef B3000000
+#  define B3000000 4109
+# endif
+# ifndef B3500000
+#  define B3500000 4110
+# endif
+# ifndef B4000000
+#  define B4000000 4111
+# endif
+# ifndef CSIZE
+#  define CSIZE 48
+# endif
+# ifndef CS5
+#  define CS5 0
+# endif
+# ifndef CS6
+#  define CS6 16
+# endif
+# ifndef CS7
+#  define CS7 32
+# endif
+# ifndef CS8
+#  define CS8 48
+# endif
+# ifndef CSTOPB
+#  define CSTOPB 64
+# endif
+# ifndef CREAD
+#  define CREAD 128
+# endif
+# ifndef PARENB
+#  define PARENB 256
+# endif
+# ifndef PARODD
+#  define PARODD 512
+# endif
+# ifndef HUPCL
+#  define HUPCL 1024
+# endif
+# ifndef CLOCAL
+#  define CLOCAL 2048
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef ADDRB
+#  define ADDRB 536870912
+# endif
+#endif
+#if 1
+# ifndef ISIG
+#  define ISIG 1
+# endif
+# ifndef ICANON
+#  define ICANON 2
+# endif
+#endif
+#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+# ifndef XCASE
+#  define XCASE 4
+# endif
+#endif
+#if 1
+# ifndef ECHO
+#  define ECHO 8
+# endif
+# ifndef ECHOE
+#  define ECHOE 16
+# endif
+# ifndef ECHOK
+#  define ECHOK 32
+# endif
+# ifndef ECHONL
+#  define ECHONL 64
+# endif
+# ifndef NOFLSH
+#  define NOFLSH 128
+# endif
+# ifndef TOSTOP
+#  define TOSTOP 256
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef ECHOCTL
+#  define ECHOCTL 512
+# endif
+# ifndef ECHOPRT
+#  define ECHOPRT 1024
+# endif
+# ifndef ECHOKE
+#  define ECHOKE 2048
+# endif
+# ifndef FLUSHO
+#  define FLUSHO 4096
+# endif
+# ifndef PENDIN
+#  define PENDIN 16384
+# endif
+#endif
+#if 1
+# ifndef IEXTEN
+#  define IEXTEN 32768
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef EXTPROC
+#  define EXTPROC 65536
+# endif
+# ifndef __NIJI_D_m_TIOCSER_TEMT
+#  define __NIJI_D_m_TIOCSER_TEMT 1
+# define TIOCSER_TEMT 0x01
+# endif
+#endif
+#if 1
+# define TCOOFF 0
+# define TCOON 1
+# define TCIOFF 2
+# define TCION 3
+# define TCIFLUSH 0
+# define TCOFLUSH 1
+# define TCIOFLUSH 2
+# define TCSANOW 0
+# define TCSADRAIN 1
+# define TCSAFLUSH 2
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_m_TTYDEF_IFLAG
+#  define __NIJI_D_m_TTYDEF_IFLAG 1
+# define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)
+# endif
+# ifndef __NIJI_D_m_TTYDEF_OFLAG
+#  define __NIJI_D_m_TTYDEF_OFLAG 1
+# define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)
+# endif
+# ifndef __NIJI_D_m_TTYDEF_LFLAG
+#  define __NIJI_D_m_TTYDEF_LFLAG 1
+# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
+# endif
+# ifndef __NIJI_D_m_TTYDEF_CFLAG
+#  define __NIJI_D_m_TTYDEF_CFLAG 1
+# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
+# endif
+# ifndef __NIJI_D_m_TTYDEF_SPEED
+#  define __NIJI_D_m_TTYDEF_SPEED 1
+# define TTYDEF_SPEED B9600
+# endif
+# define CEOF 4
+# define CEOL '\000'
+# define CERASE 127
+# define CINTR 3
+# define CSTATUS '\000'
+# define CKILL 21
+# define CMIN 1
+# define CQUIT 28
+# define CSUSP 26
+# define CTIME 0
+# define CDSUSP 25
+# define CSTART 17
+# define CSTOP 19
+# define CLNEXT 22
+# define CDISCARD 15
+# define CWERASE 23
+# define CREPRINT 18
+# define CEOT CEOF
+# define CBRK '\000'
+# define CRPRNT CREPRINT
+# define CFLUSH CDISCARD
 #endif
 
 #if defined __USE_MISC

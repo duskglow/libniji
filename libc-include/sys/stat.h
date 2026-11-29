@@ -635,56 +635,20 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # endif
 #endif
 #if 1
-# ifndef S_IRGRP
-#  define S_IRGRP 32
-# endif
-# ifndef S_IROTH
-#  define S_IROTH 4
-# endif
-# ifndef S_IRUSR
-#  define S_IRUSR 256
-# endif
-# ifndef S_IRWXG
-#  define S_IRWXG 56
-# endif
-# ifndef S_IRWXO
-#  define S_IRWXO 7
-# endif
-# ifndef S_IRWXU
-#  define S_IRWXU 448
-# endif
-# ifndef S_ISGID
-#  define S_ISGID 1024
-# endif
-# ifndef S_ISUID
-#  define S_ISUID 2048
-# endif
-# ifndef S_IWGRP
-#  define S_IWGRP 16
-# endif
-# ifndef S_IWOTH
-#  define S_IWOTH 2
-# endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
-# endif
-# ifndef S_IXGRP
-#  define S_IXGRP 8
-# endif
-# ifndef S_IXOTH
-#  define S_IXOTH 1
-# endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
-# endif
 # define __FD_SETSIZE 1024
 #endif
 #if __NIJI_POSIX >= 200809
-# define UTIME_NOW 1073741823L
-# define UTIME_OMIT 1073741822L
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -696,14 +660,100 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
+# define UTIME_NOW 1073741823L
+# define UTIME_OMIT 1073741822L
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_IFMT
+#  define S_IFMT 61440
 # endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
+# ifndef S_IFDIR
+#  define S_IFDIR 16384
 # endif
+# ifndef S_IFCHR
+#  define S_IFCHR 8192
+# endif
+# ifndef S_IFBLK
+#  define S_IFBLK 24576
+# endif
+# ifndef S_IFREG
+#  define S_IFREG 32768
+# endif
+# ifndef S_IFIFO
+#  define S_IFIFO 4096
+# endif
+# ifndef S_IFLNK
+#  define S_IFLNK 40960
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# ifndef S_IFSOCK
+#  define S_IFSOCK 49152
+# endif
+#endif
+#if 1
+# ifndef S_ISUID
+#  define S_ISUID 2048
+# endif
+# ifndef S_ISGID
+#  define S_ISGID 1024
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_ISVTX
+#  define S_ISVTX 512
+# endif
+#endif
+#if 1
+# ifndef S_IRUSR
+#  define S_IRUSR 256
+# endif
+# ifndef S_IWUSR
+#  define S_IWUSR 128
+# endif
+# ifndef S_IXUSR
+#  define S_IXUSR 64
+# endif
+# ifndef S_IRWXU
+#  define S_IRWXU 448
+# endif
+#endif
+#if defined __USE_MISC
+# define S_IREAD S_IRUSR
+# define S_IWRITE S_IWUSR
+# define S_IEXEC S_IXUSR
+#endif
+#if 1
+# ifndef S_IRGRP
+#  define S_IRGRP 32
+# endif
+# ifndef S_IWGRP
+#  define S_IWGRP 16
+# endif
+# ifndef S_IXGRP
+#  define S_IXGRP 8
+# endif
+# ifndef S_IRWXG
+#  define S_IRWXG 56
+# endif
+# ifndef S_IROTH
+#  define S_IROTH 4
+# endif
+# ifndef S_IWOTH
+#  define S_IWOTH 2
+# endif
+# ifndef S_IXOTH
+#  define S_IXOTH 1
+# endif
+# ifndef S_IRWXO
+#  define S_IRWXO 7
+# endif
+#endif
+#if defined __USE_MISC
+# define ACCESSPERMS 511
+# define ALLPERMS 4095
+# define DEFFILEMODE 438
+# define S_BLKSIZE 512
 #endif
 #if defined __USE_GNU
 # ifndef STATX_ALL
@@ -786,46 +836,6 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # endif
 # ifndef STATX__RESERVED
 #  define STATX__RESERVED 2147483648U
-# endif
-#endif
-#if defined __USE_MISC
-# define ACCESSPERMS 511
-# define ALLPERMS 4095
-# define DEFFILEMODE 438
-# define S_BLKSIZE 512
-# define S_IEXEC S_IXUSR
-# define S_IREAD S_IRUSR
-# define S_IWRITE S_IWUSR
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
-# ifndef S_IFBLK
-#  define S_IFBLK 24576
-# endif
-# ifndef S_IFCHR
-#  define S_IFCHR 8192
-# endif
-# ifndef S_IFDIR
-#  define S_IFDIR 16384
-# endif
-# ifndef S_IFIFO
-#  define S_IFIFO 4096
-# endif
-# ifndef S_IFLNK
-#  define S_IFLNK 40960
-# endif
-# ifndef S_IFMT
-#  define S_IFMT 61440
-# endif
-# ifndef S_IFREG
-#  define S_IFREG 32768
-# endif
-# ifndef S_ISVTX
-#  define S_ISVTX 512
-# endif
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 450
-# ifndef S_IFSOCK
-#  define S_IFSOCK 49152
 # endif
 #endif
 

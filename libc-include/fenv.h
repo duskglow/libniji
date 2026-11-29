@@ -185,16 +185,16 @@ enum { FE_UNDERFLOW = 16 };
 enum { FE_UPWARD = 2048 };
 #  endif
 # endif
-# define FE_ALL_EXCEPT 61
-# define FE_DIVBYZERO 4
-# define FE_DOWNWARD 1024
-# define FE_INEXACT 32
 # define FE_INVALID 1
+# define FE_DIVBYZERO 4
 # define FE_OVERFLOW 8
-# define FE_TONEAREST 0
-# define FE_TOWARDZERO 3072
 # define FE_UNDERFLOW 16
+# define FE_INEXACT 32
+# define FE_ALL_EXCEPT 61
+# define FE_TONEAREST 0
+# define FE_DOWNWARD 1024
 # define FE_UPWARD 2048
+# define FE_TOWARDZERO 3072
 #endif
 #ifdef __GNUC__
 # pragma GCC diagnostic pop

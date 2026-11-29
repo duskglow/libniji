@@ -12,9 +12,11 @@ __NIJI_BEGIN_C
 
 /* The default command timeout, sixty seconds in the kernel's clock ticks: HZ is the program's to define (the header
    does not), so the macro is usable only where it is. */
+@@place SG_DEFAULT_TIMEOUT
 @@when SG_DEFAULT_TIMEOUT
 # define SG_DEFAULT_TIMEOUT (60*HZ)
 #endif
+@@end
 
 __NIJI_END_C
 

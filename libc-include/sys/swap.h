@@ -19,10 +19,10 @@ extern int swapoff (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_swapon 1
 extern int swapon (const char *, int) __NIJI_NOTHROW;
 # endif
-# define SWAP_FLAG_DISCARD 65536
 # define SWAP_FLAG_PREFER 32768
 # define SWAP_FLAG_PRIO_MASK 32767
 # define SWAP_FLAG_PRIO_SHIFT 0
+# define SWAP_FLAG_DISCARD 65536
 #endif
 
 __NIJI_END_C

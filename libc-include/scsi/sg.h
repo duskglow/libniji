@@ -215,66 +215,68 @@ typedef struct sg_req_info sg_req_info_t;
 #  define __NIJI_D_size_t 1
 typedef unsigned long size_t;
 # endif
-# define SG_BIG_BUFF 32768
+# define SG_DXFER_NONE (-1)
+# define SG_DXFER_TO_DEV (-2)
+# define SG_DXFER_FROM_DEV (-3)
+# define SG_DXFER_TO_FROM_DEV (-4)
+# define SG_FLAG_DIRECT_IO 1
+# define SG_FLAG_LUN_INHIBIT 2
+# define SG_FLAG_NO_DXFER 65536
+# define SG_INFO_OK_MASK 1
+# define SG_INFO_OK 0
+# define SG_INFO_CHECK 1
+# define SG_INFO_DIRECT_IO_MASK 6
+# define SG_INFO_INDIRECT_IO 0
+# define SG_INFO_DIRECT_IO 2
+# define SG_INFO_MIXED_IO 4
+# define SG_EMULATED_HOST 8707
+# define SG_SET_TRANSFORM 8708
+# define SG_GET_TRANSFORM 8709
+# define SG_SET_RESERVED_SIZE 8821
+# define SG_GET_RESERVED_SIZE 8818
+# define SG_GET_SCSI_ID 8822
+# define SG_SET_FORCE_LOW_DMA 8825
+# define SG_GET_LOW_DMA 8826
+# define SG_SET_FORCE_PACK_ID 8827
+# define SG_GET_PACK_ID 8828
+# define SG_GET_NUM_WAITING 8829
+# define SG_GET_SG_TABLESIZE 8831
+# define SG_GET_VERSION_NUM 8834
+# define SG_SCSI_RESET 8836
+# define SG_SCSI_RESET_NOTHING 0
+# define SG_SCSI_RESET_DEVICE 1
+# define SG_SCSI_RESET_BUS 2
+# define SG_SCSI_RESET_HOST 3
+# define SG_IO 8837
+# define SG_GET_REQUEST_TABLE 8838
+# define SG_SET_KEEP_ORPHAN 8839
+# define SG_GET_KEEP_ORPHAN 8840
+# define SG_SCATTER_SZ 32768
 # define SG_DEFAULT_RETRIES 1
-# define SG_DEF_COMMAND_Q 0
 # define SG_DEF_FORCE_LOW_DMA 0
 # define SG_DEF_FORCE_PACK_ID 0
 # define SG_DEF_KEEP_ORPHAN 0
 # define SG_DEF_RESERVED_SIZE 32768
-# define SG_DEF_UNDERRUN_FLAG 0
-# define SG_DXFER_FROM_DEV (-3)
-# define SG_DXFER_NONE (-1)
-# define SG_DXFER_TO_DEV (-2)
-# define SG_DXFER_TO_FROM_DEV (-4)
-# define SG_EMULATED_HOST 8707
-# define SG_FLAG_DIRECT_IO 1
-# define SG_FLAG_LUN_INHIBIT 2
-# define SG_FLAG_NO_DXFER 65536
-# define SG_GET_COMMAND_Q 8816
-# define SG_GET_KEEP_ORPHAN 8840
-# define SG_GET_LOW_DMA 8826
-# define SG_GET_NUM_WAITING 8829
-# define SG_GET_PACK_ID 8828
-# define SG_GET_REQUEST_TABLE 8838
-# define SG_GET_RESERVED_SIZE 8818
-# define SG_GET_SCSI_ID 8822
-# define SG_GET_SG_TABLESIZE 8831
-# define SG_GET_TIMEOUT 8706
-# define SG_GET_TRANSFORM 8709
-# define SG_GET_VERSION_NUM 8834
-# define SG_INFO_CHECK 1
-# define SG_INFO_DIRECT_IO 2
-# define SG_INFO_DIRECT_IO_MASK 6
-# define SG_INFO_INDIRECT_IO 0
-# define SG_INFO_MIXED_IO 4
-# define SG_INFO_OK 0
-# define SG_INFO_OK_MASK 1
-# define SG_IO 8837
 # define SG_MAX_QUEUE 16
+# define SG_BIG_BUFF 32768
 # define SG_MAX_SENSE 16
-# define SG_NEXT_CMD_LEN 8835
-# define SG_SCATTER_SZ 32768
-# define SG_SCSI_RESET 8836
-# define SG_SCSI_RESET_BUS 2
-# define SG_SCSI_RESET_DEVICE 1
-# define SG_SCSI_RESET_HOST 3
-# define SG_SCSI_RESET_NOTHING 0
+# define SG_SET_TIMEOUT 8705
+# define SG_GET_TIMEOUT 8706
+# define SG_GET_COMMAND_Q 8816
 # define SG_SET_COMMAND_Q 8817
 # define SG_SET_DEBUG 8830
-# define SG_SET_FORCE_LOW_DMA 8825
-# define SG_SET_FORCE_PACK_ID 8827
-# define SG_SET_KEEP_ORPHAN 8839
-# define SG_SET_RESERVED_SIZE 8821
-# define SG_SET_TIMEOUT 8705
-# define SG_SET_TRANSFORM 8708
+# define SG_NEXT_CMD_LEN 8835
+#endif
+#if 1
+# define SG_DEFAULT_TIMEOUT (60*HZ)
+#endif
+#if 1
+# define SG_DEF_COMMAND_Q 0
+# define SG_DEF_UNDERRUN_FLAG 0
 #endif
 
 /* The default command timeout, sixty seconds in the kernel's clock ticks: HZ is the program's to define (the header
    does not), so the macro is usable only where it is. */
-#if 1
-# define SG_DEFAULT_TIMEOUT (60*HZ)
-#endif
 
 __NIJI_END_C
 

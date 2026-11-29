@@ -702,15 +702,17 @@ extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 # define __FD_SETSIZE 1024
 #endif
 #if defined __USE_MISC
-# define BIG_ENDIAN 4321
-# define BYTE_ORDER 1234
-# define FD_SETSIZE 1024
-# define LITTLE_ENDIAN 1234
-# define NFDBITS 64
-# define PDP_ENDIAN 3412
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -722,15 +724,13 @@ extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
+# define LITTLE_ENDIAN 1234
+# define BIG_ENDIAN 4321
+# define PDP_ENDIAN 3412
+# define BYTE_ORDER 1234
 # define __NFDBITS 64
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
+# define FD_SETSIZE 1024
+# define NFDBITS 64
 #endif
 
 /* __bswap_16, __bswap_32, __bswap_64: the bytes of x in reverse order, as static inline functions of the 16-, 32- and

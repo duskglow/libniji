@@ -638,39 +638,28 @@ extern int unshare (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
-# define SCHED_FIFO 1
-# define SCHED_OTHER 0
-# define SCHED_RR 2
-# ifndef _BITS_TYPES_STRUCT_SCHED_PARAM
-#  define _BITS_TYPES_STRUCT_SCHED_PARAM 1
+# define __FD_SETSIZE 1024
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
 # endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
 # define __BYTE_ORDER 1234
 # endif
-# define __FD_SETSIZE 1024
 # ifndef __NIJI_D_m___FLOAT_WORD_ORDER
 #  define __NIJI_D_m___FLOAT_WORD_ORDER 1
 # ifndef __FLOAT_WORD_ORDER
 #  define __FLOAT_WORD_ORDER 1234
 # endif
-# endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
-#endif
-#if __NIJI_ISOC >= 2011 && __NIJI_POSIX < 200112
-# ifndef TIME_UTC
-#  define TIME_UTC 1
 # endif
 #endif
 #if __NIJI_POSIX < 200112
@@ -679,91 +668,75 @@ extern int unshare (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 199309 && __NIJI_POSIX < 200112
-# ifndef CLOCK_BOOTTIME
-#  define CLOCK_BOOTTIME 7
-# endif
-# ifndef CLOCK_BOOTTIME_ALARM
-#  define CLOCK_BOOTTIME_ALARM 9
+# ifndef CLOCK_REALTIME
+#  define CLOCK_REALTIME 0
 # endif
 # ifndef CLOCK_MONOTONIC
 #  define CLOCK_MONOTONIC 1
 # endif
-# ifndef CLOCK_MONOTONIC_COARSE
-#  define CLOCK_MONOTONIC_COARSE 6
+# ifndef CLOCK_PROCESS_CPUTIME_ID
+#  define CLOCK_PROCESS_CPUTIME_ID 2
+# endif
+# ifndef CLOCK_THREAD_CPUTIME_ID
+#  define CLOCK_THREAD_CPUTIME_ID 3
 # endif
 # ifndef CLOCK_MONOTONIC_RAW
 #  define CLOCK_MONOTONIC_RAW 4
 # endif
-# ifndef CLOCK_PROCESS_CPUTIME_ID
-#  define CLOCK_PROCESS_CPUTIME_ID 2
+# ifndef CLOCK_REALTIME_COARSE
+#  define CLOCK_REALTIME_COARSE 5
 # endif
-# ifndef CLOCK_REALTIME
-#  define CLOCK_REALTIME 0
+# ifndef CLOCK_MONOTONIC_COARSE
+#  define CLOCK_MONOTONIC_COARSE 6
+# endif
+# ifndef CLOCK_BOOTTIME
+#  define CLOCK_BOOTTIME 7
 # endif
 # ifndef CLOCK_REALTIME_ALARM
 #  define CLOCK_REALTIME_ALARM 8
 # endif
-# ifndef CLOCK_REALTIME_COARSE
-#  define CLOCK_REALTIME_COARSE 5
+# ifndef CLOCK_BOOTTIME_ALARM
+#  define CLOCK_BOOTTIME_ALARM 9
 # endif
 # ifndef CLOCK_TAI
 #  define CLOCK_TAI 11
-# endif
-# ifndef CLOCK_THREAD_CPUTIME_ID
-#  define CLOCK_THREAD_CPUTIME_ID 3
 # endif
 # ifndef TIMER_ABSTIME
 #  define TIMER_ABSTIME 1
 # endif
 #endif
+#if __NIJI_ISOC >= 2011 && __NIJI_POSIX < 200112
+# ifndef TIME_UTC
+#  define TIME_UTC 1
+# endif
+#endif
+#if 1
+# define SCHED_OTHER 0
+# define SCHED_FIFO 1
+# define SCHED_RR 2
+#endif
 #if defined __USE_GNU
-# ifndef CLONE_CHILD_CLEARTID
-#  define CLONE_CHILD_CLEARTID 2097152
+# define SCHED_BATCH 3
+# define SCHED_ISO 4
+# define SCHED_IDLE 5
+# define SCHED_DEADLINE 6
+# ifndef SCHED_RESET_ON_FORK
+#  define SCHED_RESET_ON_FORK 1073741824
 # endif
-# ifndef CLONE_CHILD_SETTID
-#  define CLONE_CHILD_SETTID 16777216
+# ifndef CSIGNAL
+#  define CSIGNAL 255
 # endif
-# ifndef CLONE_DETACHED
-#  define CLONE_DETACHED 4194304
-# endif
-# ifndef CLONE_FILES
-#  define CLONE_FILES 1024
+# ifndef CLONE_VM
+#  define CLONE_VM 256
 # endif
 # ifndef CLONE_FS
 #  define CLONE_FS 512
 # endif
-# ifndef CLONE_IO
-#  define CLONE_IO 2147483648U
+# ifndef CLONE_FILES
+#  define CLONE_FILES 1024
 # endif
-# ifndef CLONE_NEWCGROUP
-#  define CLONE_NEWCGROUP 33554432
-# endif
-# ifndef CLONE_NEWIPC
-#  define CLONE_NEWIPC 134217728
-# endif
-# ifndef CLONE_NEWNET
-#  define CLONE_NEWNET 1073741824
-# endif
-# ifndef CLONE_NEWNS
-#  define CLONE_NEWNS 131072
-# endif
-# ifndef CLONE_NEWPID
-#  define CLONE_NEWPID 536870912
-# endif
-# ifndef CLONE_NEWTIME
-#  define CLONE_NEWTIME 128
-# endif
-# ifndef CLONE_NEWUSER
-#  define CLONE_NEWUSER 268435456
-# endif
-# ifndef CLONE_NEWUTS
-#  define CLONE_NEWUTS 67108864
-# endif
-# ifndef CLONE_PARENT
-#  define CLONE_PARENT 32768
-# endif
-# ifndef CLONE_PARENT_SETTID
-#  define CLONE_PARENT_SETTID 1048576
+# ifndef CLONE_SIGHAND
+#  define CLONE_SIGHAND 2048
 # endif
 # ifndef CLONE_PIDFD
 #  define CLONE_PIDFD 4096
@@ -771,38 +744,71 @@ extern int unshare (int) __NIJI_NOTHROW;
 # ifndef CLONE_PTRACE
 #  define CLONE_PTRACE 8192
 # endif
-# ifndef CLONE_SETTLS
-#  define CLONE_SETTLS 524288
+# ifndef CLONE_VFORK
+#  define CLONE_VFORK 16384
 # endif
-# ifndef CLONE_SIGHAND
-#  define CLONE_SIGHAND 2048
-# endif
-# ifndef CLONE_SYSVSEM
-#  define CLONE_SYSVSEM 262144
+# ifndef CLONE_PARENT
+#  define CLONE_PARENT 32768
 # endif
 # ifndef CLONE_THREAD
 #  define CLONE_THREAD 65536
 # endif
+# ifndef CLONE_NEWNS
+#  define CLONE_NEWNS 131072
+# endif
+# ifndef CLONE_SYSVSEM
+#  define CLONE_SYSVSEM 262144
+# endif
+# ifndef CLONE_SETTLS
+#  define CLONE_SETTLS 524288
+# endif
+# ifndef CLONE_PARENT_SETTID
+#  define CLONE_PARENT_SETTID 1048576
+# endif
+# ifndef CLONE_CHILD_CLEARTID
+#  define CLONE_CHILD_CLEARTID 2097152
+# endif
+# ifndef CLONE_DETACHED
+#  define CLONE_DETACHED 4194304
+# endif
 # ifndef CLONE_UNTRACED
 #  define CLONE_UNTRACED 8388608
 # endif
-# ifndef CLONE_VFORK
-#  define CLONE_VFORK 16384
+# ifndef CLONE_CHILD_SETTID
+#  define CLONE_CHILD_SETTID 16777216
 # endif
-# ifndef CLONE_VM
-#  define CLONE_VM 256
+# ifndef CLONE_NEWCGROUP
+#  define CLONE_NEWCGROUP 33554432
 # endif
+# ifndef CLONE_NEWUTS
+#  define CLONE_NEWUTS 67108864
+# endif
+# ifndef CLONE_NEWIPC
+#  define CLONE_NEWIPC 134217728
+# endif
+# ifndef CLONE_NEWUSER
+#  define CLONE_NEWUSER 268435456
+# endif
+# ifndef CLONE_NEWPID
+#  define CLONE_NEWPID 536870912
+# endif
+# ifndef CLONE_NEWNET
+#  define CLONE_NEWNET 1073741824
+# endif
+# ifndef CLONE_IO
+#  define CLONE_IO 2147483648U
+# endif
+# ifndef CLONE_NEWTIME
+#  define CLONE_NEWTIME 128
+# endif
+#endif
+#if 1
+# ifndef _BITS_TYPES_STRUCT_SCHED_PARAM
+#  define _BITS_TYPES_STRUCT_SCHED_PARAM 1
+# endif
+#endif
+#if defined __USE_GNU
 # define CPU_SETSIZE 1024
-# ifndef CSIGNAL
-#  define CSIGNAL 255
-# endif
-# define SCHED_BATCH 3
-# define SCHED_DEADLINE 6
-# define SCHED_IDLE 5
-# define SCHED_ISO 4
-# ifndef SCHED_RESET_ON_FORK
-#  define SCHED_RESET_ON_FORK 1073741824
-# endif
 #endif
 
 #if 1

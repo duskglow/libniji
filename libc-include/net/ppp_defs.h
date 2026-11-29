@@ -271,6 +271,7 @@ typedef unsigned int __useconds_t;
 #  define __NIJI_D_time_t 1
 typedef long time_t;
 # endif
+# define __FD_SETSIZE 1024
 # ifndef PPP_ALLSTATIONS
 #  define PPP_ALLSTATIONS 255
 # endif
@@ -364,7 +365,6 @@ typedef long time_t;
 # ifndef PPP_VJC_UNCOMP
 #  define PPP_VJC_UNCOMP 47
 # endif
-# define __FD_SETSIZE 1024
 #endif
 
 __NIJI_END_C

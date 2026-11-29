@@ -617,58 +617,27 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # endif
 #endif
 #if 1
-# define FD_CLOEXEC 1
-# define F_DUPFD 0
-# ifndef F_EXLCK
-#  define F_EXLCK 4
-# endif
-# define F_GETFD 1
-# define F_GETFL 3
+# define __FD_SETSIZE 1024
 # ifndef F_GETLK64
 #  define F_GETLK64 5
 # endif
-# ifndef F_GETLK
-#  define F_GETLK F_GETLK64
-# endif
-# ifndef F_RDLCK
-#  define F_RDLCK 0
-# endif
-# define F_SETFD 2
-# define F_SETFL 4
 # ifndef F_SETLK64
 #  define F_SETLK64 6
-# endif
-# ifndef F_SETLK
-#  define F_SETLK F_SETLK64
 # endif
 # ifndef F_SETLKW64
 #  define F_SETLKW64 7
 # endif
-# ifndef F_SETLKW
-#  define F_SETLKW F_SETLKW64
-# endif
-# define F_SHLCK 8
-# define F_UNLCK 2
-# define F_WRLCK 1
-# define LOCK_EX 2
-# ifndef LOCK_NB
-#  define LOCK_NB 4
-# endif
-# define LOCK_SH 1
-# define LOCK_UN 8
-# define L_INCR 1
-# ifndef L_SET
-#  define L_SET 0
-# endif
-# define L_XTND 2
 # ifndef O_ACCMODE
 #  define O_ACCMODE 3
 # endif
-# ifndef O_APPEND
-#  define O_APPEND 1024
+# ifndef O_RDONLY
+#  define O_RDONLY 0
 # endif
-# ifndef O_ASYNC
-#  define O_ASYNC 8192
+# ifndef O_WRONLY
+#  define O_WRONLY 1
+# endif
+# ifndef O_RDWR
+#  define O_RDWR 2
 # endif
 # ifndef O_CREAT
 #  define O_CREAT 64
@@ -676,36 +645,71 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # ifndef O_EXCL
 #  define O_EXCL 128
 # endif
-# ifndef O_SYNC
-#  define O_SYNC 1052672
+# ifndef O_NOCTTY
+#  define O_NOCTTY 256
 # endif
-# define O_FSYNC O_SYNC
+# ifndef O_TRUNC
+#  define O_TRUNC 512
+# endif
+# ifndef O_APPEND
+#  define O_APPEND 1024
+# endif
 # ifndef O_NONBLOCK
 #  define O_NONBLOCK 2048
 # endif
 # ifndef O_NDELAY
 #  define O_NDELAY O_NONBLOCK
 # endif
-# ifndef O_NOCTTY
-#  define O_NOCTTY 256
+# ifndef O_SYNC
+#  define O_SYNC 1052672
 # endif
-# ifndef O_RDONLY
-#  define O_RDONLY 0
+# define O_FSYNC O_SYNC
+# ifndef O_ASYNC
+#  define O_ASYNC 8192
 # endif
-# ifndef O_RDWR
-#  define O_RDWR 2
+# ifndef F_GETLK
+#  define F_GETLK F_GETLK64
 # endif
-# ifndef O_TRUNC
-#  define O_TRUNC 512
+# ifndef F_SETLK
+#  define F_SETLK F_SETLK64
 # endif
-# ifndef O_WRONLY
-#  define O_WRONLY 1
+# ifndef F_SETLKW
+#  define F_SETLKW F_SETLKW64
 # endif
-# define __FD_SETSIZE 1024
+#endif
+#if defined __USE_GNU
+# define F_OFD_GETLK 36
+# define F_OFD_SETLK 37
+# define F_OFD_SETLKW 38
 #endif
 #if __NIJI_LFS64
 # ifndef O_LARGEFILE
 #  define O_LARGEFILE 0
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef O_DIRECTORY
+#  define O_DIRECTORY 65536
+# endif
+# ifndef O_NOFOLLOW
+#  define O_NOFOLLOW 131072
+# endif
+# ifndef O_CLOEXEC
+#  define O_CLOEXEC 524288
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef O_DIRECT
+#  define O_DIRECT 16384
+# endif
+# ifndef O_NOATIME
+#  define O_NOATIME 262144
+# endif
+# ifndef O_PATH
+#  define O_PATH 2097152
+# endif
+# ifndef O_TMPFILE
+#  define O_TMPFILE 4259840
 # endif
 #endif
 #if __NIJI_POSIX >= 199309
@@ -714,47 +718,184 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # endif
 # define O_RSYNC O_SYNC
 #endif
+#if 1
+# define F_DUPFD 0
+# define F_GETFD 1
+# define F_SETFD 2
+# define F_GETFL 3
+# define F_SETFL 4
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# define F_SETOWN 8
+# define F_GETOWN 9
+#endif
+#if defined __USE_GNU
+# define F_SETSIG 10
+# define F_GETSIG 11
+# define F_SETOWN_EX 15
+# define F_GETOWN_EX 16
+# ifndef F_SETLEASE
+#  define F_SETLEASE 1024
+# endif
+# ifndef F_GETLEASE
+#  define F_GETLEASE 1025
+# endif
+# ifndef F_NOTIFY
+#  define F_NOTIFY 1026
+# endif
+# ifndef F_SETPIPE_SZ
+#  define F_SETPIPE_SZ 1031
+# endif
+# ifndef F_GETPIPE_SZ
+#  define F_GETPIPE_SZ 1032
+# endif
+# ifndef F_ADD_SEALS
+#  define F_ADD_SEALS 1033
+# endif
+# ifndef F_GET_SEALS
+#  define F_GET_SEALS 1034
+# endif
+# ifndef F_GET_RW_HINT
+#  define F_GET_RW_HINT 1035
+# endif
+# ifndef F_SET_RW_HINT
+#  define F_SET_RW_HINT 1036
+# endif
+# ifndef F_GET_FILE_RW_HINT
+#  define F_GET_FILE_RW_HINT 1037
+# endif
+# ifndef F_SET_FILE_RW_HINT
+#  define F_SET_FILE_RW_HINT 1038
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef F_DUPFD_CLOEXEC
+#  define F_DUPFD_CLOEXEC 1030
+# endif
+#endif
+#if 1
+# define FD_CLOEXEC 1
+# ifndef F_RDLCK
+#  define F_RDLCK 0
+# endif
+# define F_WRLCK 1
+# define F_UNLCK 2
+# ifndef F_EXLCK
+#  define F_EXLCK 4
+# endif
+# define F_SHLCK 8
+# define LOCK_SH 1
+# define LOCK_EX 2
+# ifndef LOCK_NB
+#  define LOCK_NB 4
+# endif
+# define LOCK_UN 8
+#endif
+#if defined __USE_GNU
+# define LOCK_MAND 32
+# define LOCK_READ 64
+# define LOCK_WRITE 128
+# define LOCK_RW 192
+# ifndef DN_ACCESS
+#  define DN_ACCESS 1
+# endif
+# ifndef DN_MODIFY
+#  define DN_MODIFY 2
+# endif
+# ifndef DN_CREATE
+#  define DN_CREATE 4
+# endif
+# ifndef DN_DELETE
+#  define DN_DELETE 8
+# endif
+# ifndef DN_RENAME
+#  define DN_RENAME 16
+# endif
+# ifndef DN_ATTRIB
+#  define DN_ATTRIB 32
+# endif
+# ifndef DN_MULTISHOT
+#  define DN_MULTISHOT 2147483648U
+# endif
+# ifndef F_SEAL_SEAL
+#  define F_SEAL_SEAL 1
+# endif
+# ifndef F_SEAL_SHRINK
+#  define F_SEAL_SHRINK 2
+# endif
+# ifndef F_SEAL_GROW
+#  define F_SEAL_GROW 4
+# endif
+# ifndef F_SEAL_WRITE
+#  define F_SEAL_WRITE 8
+# endif
+# ifndef F_SEAL_FUTURE_WRITE
+#  define F_SEAL_FUTURE_WRITE 16
+# endif
+# ifndef F_SEAL_EXEC
+#  define F_SEAL_EXEC 32
+# endif
+# define RWH_WRITE_LIFE_NOT_SET 0
+# define RWF_WRITE_LIFE_NOT_SET RWH_WRITE_LIFE_NOT_SET
+# define RWH_WRITE_LIFE_NONE 1
+# define RWH_WRITE_LIFE_SHORT 2
+# define RWH_WRITE_LIFE_MEDIUM 3
+# define RWH_WRITE_LIFE_LONG 4
+# define RWH_WRITE_LIFE_EXTREME 5
+#endif
+#if defined __USE_MISC
+# define FAPPEND O_APPEND
+# define FFSYNC O_FSYNC
+# ifndef FASYNC
+#  define FASYNC O_ASYNC
+# endif
+# define FNONBLOCK O_NONBLOCK
+# define FNDELAY O_NDELAY
+#endif
 #if __NIJI_POSIX >= 200112
-# define POSIX_FADV_DONTNEED 4
-# define POSIX_FADV_NOREUSE 5
 # define POSIX_FADV_NORMAL 0
 # define POSIX_FADV_RANDOM 1
 # define POSIX_FADV_SEQUENTIAL 2
 # define POSIX_FADV_WILLNEED 3
+# define POSIX_FADV_DONTNEED 4
+# define POSIX_FADV_NOREUSE 5
+#endif
+#if defined __USE_GNU
+# define SYNC_FILE_RANGE_WAIT_BEFORE 1
+# define SYNC_FILE_RANGE_WRITE 2
+# define SYNC_FILE_RANGE_WAIT_AFTER 4
+# ifndef __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT
+#  define __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT 1
+# define SYNC_FILE_RANGE_WRITE_AND_WAIT (SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WAIT_AFTER)
+# endif
+# define SPLICE_F_MOVE 1
+# define SPLICE_F_NONBLOCK 2
+# define SPLICE_F_MORE 4
+# define SPLICE_F_GIFT 8
+# define MAX_HANDLE_SZ 128
 #endif
 #if __NIJI_POSIX >= 200809
-# ifndef AT_EACCESS
-#  define AT_EACCESS 512
-# endif
-# ifndef AT_FDCWD
-#  define AT_FDCWD (-100)
-# endif
 # ifndef AT_REMOVEDIR
 #  define AT_REMOVEDIR 512
 # endif
-# ifndef AT_SYMLINK_FOLLOW
-#  define AT_SYMLINK_FOLLOW 1024
+#endif
+#if defined __USE_GNU
+# ifndef AT_HANDLE_FID
+#  define AT_HANDLE_FID AT_REMOVEDIR
 # endif
-# ifndef AT_SYMLINK_NOFOLLOW
-#  define AT_SYMLINK_NOFOLLOW 256
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
-# ifndef F_DUPFD_CLOEXEC
-#  define F_DUPFD_CLOEXEC 1030
-# endif
-# ifndef O_CLOEXEC
-#  define O_CLOEXEC 524288
-# endif
-# ifndef O_DIRECTORY
-#  define O_DIRECTORY 65536
-# endif
-# ifndef O_NOFOLLOW
-#  define O_NOFOLLOW 131072
-# endif
-# define UTIME_NOW 1073741823L
-# define UTIME_OMIT 1073741822L
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -766,27 +907,24 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
+# define UTIME_NOW 1073741823L
+# define UTIME_OMIT 1073741822L
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# define SEEK_CUR 1
-# define SEEK_END 2
-# define SEEK_SET 0
-# ifndef S_IFBLK
-#  define S_IFBLK 24576
+# ifndef S_IFMT
+#  define S_IFMT 61440
+# endif
+# ifndef S_IFDIR
+#  define S_IFDIR 16384
 # endif
 # ifndef S_IFCHR
 #  define S_IFCHR 8192
 # endif
-# ifndef S_IFDIR
-#  define S_IFDIR 16384
+# ifndef S_IFBLK
+#  define S_IFBLK 24576
+# endif
+# ifndef S_IFREG
+#  define S_IFREG 32768
 # endif
 # ifndef S_IFIFO
 #  define S_IFIFO 4096
@@ -794,108 +932,131 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # ifndef S_IFLNK
 #  define S_IFLNK 40960
 # endif
-# ifndef S_IFMT
-#  define S_IFMT 61440
-# endif
-# ifndef S_IFREG
-#  define S_IFREG 32768
-# endif
-# ifndef S_IRGRP
-#  define S_IRGRP 32
-# endif
-# ifndef S_IROTH
-#  define S_IROTH 4
-# endif
-# ifndef S_IRUSR
-#  define S_IRUSR 256
-# endif
-# ifndef S_IRWXG
-#  define S_IRWXG 56
-# endif
-# ifndef S_IRWXO
-#  define S_IRWXO 7
-# endif
-# ifndef S_IRWXU
-#  define S_IRWXU 448
-# endif
-# ifndef S_ISGID
-#  define S_ISGID 1024
-# endif
-# ifndef S_ISUID
-#  define S_ISUID 2048
-# endif
-# ifndef S_IWGRP
-#  define S_IWGRP 16
-# endif
-# ifndef S_IWOTH
-#  define S_IWOTH 2
-# endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
-# endif
-# ifndef S_IXGRP
-#  define S_IXGRP 8
-# endif
-# ifndef S_IXOTH
-#  define S_IXOTH 1
-# endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
-# endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# define F_GETOWN 9
-# define F_SETOWN 8
 # ifndef S_IFSOCK
 #  define S_IFSOCK 49152
 # endif
 #endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef S_ISUID
+#  define S_ISUID 2048
+# endif
+# ifndef S_ISGID
+#  define S_ISGID 1024
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_ISVTX
+#  define S_ISVTX 512
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef S_IRUSR
+#  define S_IRUSR 256
+# endif
+# ifndef S_IWUSR
+#  define S_IWUSR 128
+# endif
+# ifndef S_IXUSR
+#  define S_IXUSR 64
+# endif
+# ifndef S_IRWXU
+#  define S_IRWXU 448
+# endif
+# ifndef S_IRGRP
+#  define S_IRGRP 32
+# endif
+# ifndef S_IWGRP
+#  define S_IWGRP 16
+# endif
+# ifndef S_IXGRP
+#  define S_IXGRP 8
+# endif
+# ifndef S_IRWXG
+#  define S_IRWXG 56
+# endif
+# ifndef S_IROTH
+#  define S_IROTH 4
+# endif
+# ifndef S_IWOTH
+#  define S_IWOTH 2
+# endif
+# ifndef S_IXOTH
+#  define S_IXOTH 1
+# endif
+# ifndef S_IRWXO
+#  define S_IRWXO 7
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef R_OK
+#  define R_OK 4
+# endif
+# define W_OK 2
+# define X_OK 1
+# define F_OK 0
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# define SEEK_SET 0
+# define SEEK_CUR 1
+# define SEEK_END 2
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef AT_FDCWD
+#  define AT_FDCWD (-100)
+# endif
+# ifndef AT_SYMLINK_NOFOLLOW
+#  define AT_SYMLINK_NOFOLLOW 256
+# endif
+# ifndef AT_SYMLINK_FOLLOW
+#  define AT_SYMLINK_FOLLOW 1024
+# endif
+#endif
 #if defined __USE_GNU
-# ifndef AT_EMPTY_PATH
-#  define AT_EMPTY_PATH 4096
-# endif
-# ifndef AT_HANDLE_FID
-#  define AT_HANDLE_FID AT_REMOVEDIR
-# endif
 # ifndef AT_NO_AUTOMOUNT
 #  define AT_NO_AUTOMOUNT 2048
 # endif
-# ifndef AT_RECURSIVE
-#  define AT_RECURSIVE 32768
-# endif
-# ifndef AT_STATX_DONT_SYNC
-#  define AT_STATX_DONT_SYNC 16384
-# endif
-# ifndef AT_STATX_FORCE_SYNC
-#  define AT_STATX_FORCE_SYNC 8192
-# endif
-# ifndef AT_STATX_SYNC_AS_STAT
-#  define AT_STATX_SYNC_AS_STAT 0
+# ifndef AT_EMPTY_PATH
+#  define AT_EMPTY_PATH 4096
 # endif
 # ifndef AT_STATX_SYNC_TYPE
 #  define AT_STATX_SYNC_TYPE 24576
 # endif
-# ifndef DN_ACCESS
-#  define DN_ACCESS 1
+# ifndef AT_STATX_SYNC_AS_STAT
+#  define AT_STATX_SYNC_AS_STAT 0
 # endif
-# ifndef DN_ATTRIB
-#  define DN_ATTRIB 32
+# ifndef AT_STATX_FORCE_SYNC
+#  define AT_STATX_FORCE_SYNC 8192
 # endif
-# ifndef DN_CREATE
-#  define DN_CREATE 4
+# ifndef AT_STATX_DONT_SYNC
+#  define AT_STATX_DONT_SYNC 16384
 # endif
-# ifndef DN_DELETE
-#  define DN_DELETE 8
+# ifndef AT_RECURSIVE
+#  define AT_RECURSIVE 32768
 # endif
-# ifndef DN_MODIFY
-#  define DN_MODIFY 2
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef AT_EACCESS
+#  define AT_EACCESS 512
 # endif
-# ifndef DN_MULTISHOT
-#  define DN_MULTISHOT 2147483648U
+#endif
+#if defined __USE_MISC
+# define F_ULOCK 0
+# ifndef F_LOCK
+#  define F_LOCK 1
 # endif
-# ifndef DN_RENAME
-#  define DN_RENAME 16
+# define F_TLOCK 2
+# define F_TEST 3
+#endif
+#if 1
+# ifndef L_SET
+#  define L_SET 0
 # endif
+# define L_INCR 1
+# define L_XTND 2
+#endif
+#if defined __USE_GNU
 # ifndef FALLOC_FL_ALLOCATE_RANGE
 #  define FALLOC_FL_ALLOCATE_RANGE 0
 # endif
@@ -919,125 +1080,6 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # endif
 # ifndef FALLOC_FL_ZERO_RANGE
 #  define FALLOC_FL_ZERO_RANGE 16
-# endif
-# ifndef F_ADD_SEALS
-#  define F_ADD_SEALS 1033
-# endif
-# ifndef F_GETLEASE
-#  define F_GETLEASE 1025
-# endif
-# define F_GETOWN_EX 16
-# ifndef F_GETPIPE_SZ
-#  define F_GETPIPE_SZ 1032
-# endif
-# define F_GETSIG 11
-# ifndef F_GET_FILE_RW_HINT
-#  define F_GET_FILE_RW_HINT 1037
-# endif
-# ifndef F_GET_RW_HINT
-#  define F_GET_RW_HINT 1035
-# endif
-# ifndef F_GET_SEALS
-#  define F_GET_SEALS 1034
-# endif
-# ifndef F_NOTIFY
-#  define F_NOTIFY 1026
-# endif
-# define F_OFD_GETLK 36
-# define F_OFD_SETLK 37
-# define F_OFD_SETLKW 38
-# ifndef F_SEAL_EXEC
-#  define F_SEAL_EXEC 32
-# endif
-# ifndef F_SEAL_FUTURE_WRITE
-#  define F_SEAL_FUTURE_WRITE 16
-# endif
-# ifndef F_SEAL_GROW
-#  define F_SEAL_GROW 4
-# endif
-# ifndef F_SEAL_SEAL
-#  define F_SEAL_SEAL 1
-# endif
-# ifndef F_SEAL_SHRINK
-#  define F_SEAL_SHRINK 2
-# endif
-# ifndef F_SEAL_WRITE
-#  define F_SEAL_WRITE 8
-# endif
-# ifndef F_SETLEASE
-#  define F_SETLEASE 1024
-# endif
-# define F_SETOWN_EX 15
-# ifndef F_SETPIPE_SZ
-#  define F_SETPIPE_SZ 1031
-# endif
-# define F_SETSIG 10
-# ifndef F_SET_FILE_RW_HINT
-#  define F_SET_FILE_RW_HINT 1038
-# endif
-# ifndef F_SET_RW_HINT
-#  define F_SET_RW_HINT 1036
-# endif
-# define LOCK_MAND 32
-# define LOCK_READ 64
-# define LOCK_RW 192
-# define LOCK_WRITE 128
-# define MAX_HANDLE_SZ 128
-# ifndef O_DIRECT
-#  define O_DIRECT 16384
-# endif
-# ifndef O_NOATIME
-#  define O_NOATIME 262144
-# endif
-# ifndef O_PATH
-#  define O_PATH 2097152
-# endif
-# ifndef O_TMPFILE
-#  define O_TMPFILE 4259840
-# endif
-# define RWH_WRITE_LIFE_NOT_SET 0
-# define RWF_WRITE_LIFE_NOT_SET RWH_WRITE_LIFE_NOT_SET
-# define RWH_WRITE_LIFE_EXTREME 5
-# define RWH_WRITE_LIFE_LONG 4
-# define RWH_WRITE_LIFE_MEDIUM 3
-# define RWH_WRITE_LIFE_NONE 1
-# define RWH_WRITE_LIFE_SHORT 2
-# define SPLICE_F_GIFT 8
-# define SPLICE_F_MORE 4
-# define SPLICE_F_MOVE 1
-# define SPLICE_F_NONBLOCK 2
-# define SYNC_FILE_RANGE_WAIT_AFTER 4
-# define SYNC_FILE_RANGE_WAIT_BEFORE 1
-# define SYNC_FILE_RANGE_WRITE 2
-# ifndef __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT
-#  define __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT 1
-# define SYNC_FILE_RANGE_WRITE_AND_WAIT (SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WAIT_AFTER)
-# endif
-#endif
-#if defined __USE_MISC
-# define FAPPEND O_APPEND
-# ifndef FASYNC
-#  define FASYNC O_ASYNC
-# endif
-# define FFSYNC O_FSYNC
-# define FNDELAY O_NDELAY
-# define FNONBLOCK O_NONBLOCK
-# ifndef F_LOCK
-#  define F_LOCK 1
-# endif
-# define F_OK 0
-# define F_TEST 3
-# define F_TLOCK 2
-# define F_ULOCK 0
-# ifndef R_OK
-#  define R_OK 4
-# endif
-# define W_OK 2
-# define X_OK 1
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
-# ifndef S_ISVTX
-#  define S_ISVTX 512
 # endif
 #endif
 

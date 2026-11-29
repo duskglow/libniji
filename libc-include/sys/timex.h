@@ -83,8 +83,8 @@ struct ntptimeval;
 #  define __NIJI_D_ntp_gettimex 1
 extern int ntp_gettimex (struct ntptimeval *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
-# ifndef ADJ_ESTERROR
-#  define ADJ_ESTERROR 8
+# ifndef ADJ_OFFSET
+#  define ADJ_OFFSET 1
 # endif
 # ifndef ADJ_FREQUENCY
 #  define ADJ_FREQUENCY 2
@@ -92,14 +92,29 @@ extern int ntp_gettimex (struct ntptimeval *) __NIJI_NOTHROW __attribute__ ((__n
 # ifndef ADJ_MAXERROR
 #  define ADJ_MAXERROR 4
 # endif
+# ifndef ADJ_ESTERROR
+#  define ADJ_ESTERROR 8
+# endif
+# ifndef ADJ_STATUS
+#  define ADJ_STATUS 16
+# endif
+# ifndef ADJ_TIMECONST
+#  define ADJ_TIMECONST 32
+# endif
+# ifndef ADJ_TAI
+#  define ADJ_TAI 128
+# endif
+# ifndef ADJ_SETOFFSET
+#  define ADJ_SETOFFSET 256
+# endif
 # ifndef ADJ_MICRO
 #  define ADJ_MICRO 4096
 # endif
 # ifndef ADJ_NANO
 #  define ADJ_NANO 8192
 # endif
-# ifndef ADJ_OFFSET
-#  define ADJ_OFFSET 1
+# ifndef ADJ_TICK
+#  define ADJ_TICK 16384
 # endif
 # ifndef ADJ_OFFSET_SINGLESHOT
 #  define ADJ_OFFSET_SINGLESHOT 32769
@@ -107,92 +122,77 @@ extern int ntp_gettimex (struct ntptimeval *) __NIJI_NOTHROW __attribute__ ((__n
 # ifndef ADJ_OFFSET_SS_READ
 #  define ADJ_OFFSET_SS_READ 40961
 # endif
-# ifndef ADJ_SETOFFSET
-#  define ADJ_SETOFFSET 256
-# endif
-# ifndef ADJ_STATUS
-#  define ADJ_STATUS 16
-# endif
-# ifndef ADJ_TAI
-#  define ADJ_TAI 128
-# endif
-# ifndef ADJ_TICK
-#  define ADJ_TICK 16384
-# endif
-# ifndef ADJ_TIMECONST
-#  define ADJ_TIMECONST 32
-# endif
-# define MAXTC 6
-# define MOD_CLKA ADJ_OFFSET_SINGLESHOT
-# define MOD_CLKB ADJ_TICK
-# define MOD_ESTERROR ADJ_ESTERROR
+# define MOD_OFFSET ADJ_OFFSET
 # define MOD_FREQUENCY ADJ_FREQUENCY
 # define MOD_MAXERROR ADJ_MAXERROR
+# define MOD_ESTERROR ADJ_ESTERROR
+# define MOD_STATUS ADJ_STATUS
+# define MOD_TIMECONST ADJ_TIMECONST
+# define MOD_CLKB ADJ_TICK
+# define MOD_CLKA ADJ_OFFSET_SINGLESHOT
+# define MOD_TAI ADJ_TAI
 # define MOD_MICRO ADJ_MICRO
 # define MOD_NANO ADJ_NANO
-# define MOD_OFFSET ADJ_OFFSET
-# define MOD_STATUS ADJ_STATUS
-# define MOD_TAI ADJ_TAI
-# define MOD_TIMECONST ADJ_TIMECONST
-# define NTP_API 4
-# ifndef STA_CLK
-#  define STA_CLK 32768
-# endif
-# ifndef STA_CLOCKERR
-#  define STA_CLOCKERR 4096
-# endif
-# ifndef STA_DEL
-#  define STA_DEL 32
-# endif
-# ifndef STA_FLL
-#  define STA_FLL 8
-# endif
-# ifndef STA_FREQHOLD
-#  define STA_FREQHOLD 128
-# endif
-# ifndef STA_INS
-#  define STA_INS 16
-# endif
-# ifndef STA_MODE
-#  define STA_MODE 16384
-# endif
-# ifndef STA_NANO
-#  define STA_NANO 8192
-# endif
 # ifndef STA_PLL
 #  define STA_PLL 1
-# endif
-# ifndef STA_PPSERROR
-#  define STA_PPSERROR 2048
 # endif
 # ifndef STA_PPSFREQ
 #  define STA_PPSFREQ 2
 # endif
-# ifndef STA_PPSJITTER
-#  define STA_PPSJITTER 512
-# endif
-# ifndef STA_PPSSIGNAL
-#  define STA_PPSSIGNAL 256
-# endif
 # ifndef STA_PPSTIME
 #  define STA_PPSTIME 4
 # endif
-# ifndef STA_PPSWANDER
-#  define STA_PPSWANDER 1024
+# ifndef STA_FLL
+#  define STA_FLL 8
 # endif
-# ifndef STA_RONLY
-#  define STA_RONLY 65280
+# ifndef STA_INS
+#  define STA_INS 16
+# endif
+# ifndef STA_DEL
+#  define STA_DEL 32
 # endif
 # ifndef STA_UNSYNC
 #  define STA_UNSYNC 64
 # endif
-# define TIME_ERROR 5
-# define TIME_BAD TIME_ERROR
-# define TIME_DEL 2
-# define TIME_INS 1
+# ifndef STA_FREQHOLD
+#  define STA_FREQHOLD 128
+# endif
+# ifndef STA_PPSSIGNAL
+#  define STA_PPSSIGNAL 256
+# endif
+# ifndef STA_PPSJITTER
+#  define STA_PPSJITTER 512
+# endif
+# ifndef STA_PPSWANDER
+#  define STA_PPSWANDER 1024
+# endif
+# ifndef STA_PPSERROR
+#  define STA_PPSERROR 2048
+# endif
+# ifndef STA_CLOCKERR
+#  define STA_CLOCKERR 4096
+# endif
+# ifndef STA_NANO
+#  define STA_NANO 8192
+# endif
+# ifndef STA_MODE
+#  define STA_MODE 16384
+# endif
+# ifndef STA_CLK
+#  define STA_CLK 32768
+# endif
+# ifndef STA_RONLY
+#  define STA_RONLY 65280
+# endif
+# define NTP_API 4
 # define TIME_OK 0
+# define TIME_INS 1
+# define TIME_DEL 2
 # define TIME_OOP 3
 # define TIME_WAIT 4
+# define TIME_ERROR 5
+# define TIME_BAD TIME_ERROR
+# define MAXTC 6
 #endif
 
 /* struct timeval <-> struct timespec: the same text as <sys/time.h>. */
