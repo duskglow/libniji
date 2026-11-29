@@ -341,6 +341,12 @@ class Judging(Tmp):
         self.assertEqual(v.verdict(HEAD, out, diffs), "NOT-READY: hp")
         out2, diffs2 = v.judge(steps, cur, cur, al)
         self.assertEqual(v.verdict(HEAD, out2, diffs2), f"SNAPSHOT-READY {HEAD}")
+        # An entry with a serial explains that snapshot's differences only; a later snapshot's are new again.
+        al3 = self.allowed("[[allow]]\nid = 'A-2'\nsteps = '^hp$'\nchange = 'added|removed'\ntext = 'TOTAL'\n"
+                           "reason = 'one run'\nserial = '^2026-11-29\\.2$'\n")
+        for serial, want in (("2026-11-29.2", "recorded"), ("2026-11-30.1", "new"), (None, "new")):
+            _, d3 = v.judge(steps, cur, prev, al3, serial)
+            self.assertEqual(sorted({d["class"] for d in d3 if d["step"] == "hp"}), [want], serial)
 
     def test_blocking_failure_and_missing_step(self):
         steps = {"gate": step("gate", rule=["rc == 0", "bad == 0"]), "hc": step("hc")}

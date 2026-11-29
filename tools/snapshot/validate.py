@@ -149,7 +149,8 @@ def load_allowed(path=HERE / "allowed.toml"):
         ch = a["change"].split("|")
         if any(c not in CHANGES + ("any",) for c in ch):
             raise Error(f"allowed: {a['id']}: change {a['change']!r}")
-        out.append({**a, "_steps": re.compile(a["steps"]), "_text": re.compile(a["text"]), "_change": set(ch)})
+        out.append({**a, "_steps": re.compile(a["steps"]), "_text": re.compile(a["text"]), "_change": set(ch),
+                    "_serial": re.compile(a["serial"]) if "serial" in a else None})
     return out
 
 
@@ -238,10 +239,11 @@ def read_rows(path, key_cols):
     return rows
 
 
-def classify(diff, allowed):
+def classify(diff, allowed, serial=None):
     for a in allowed:
         if a["_steps"].search(diff["step"]) and ("any" in a["_change"] or diff["change"] in a["_change"]) \
-                and a["_text"].search(diff["text"]):
+                and a["_text"].search(diff["text"]) \
+                and (a["_serial"] is None or (serial is not None and a["_serial"].search(serial))):
             return {**diff, "class": "recorded", "allowed": a["id"], "reason": a["reason"]}
     return {**diff, "class": "new", "allowed": None, "reason": None}
 
@@ -264,7 +266,7 @@ def load_evidence(state):
     return ev
 
 
-def judge(steps, cur, prev, allowed):
+def judge(steps, cur, prev, allowed, serial=None):
     """Per-step status and every difference from the previous snapshot, classed."""
     out_steps, diffs = [], []
     for sid, st in steps.items():
@@ -324,7 +326,7 @@ def judge(steps, cur, prev, allowed):
         for sid in prev:
             if sid in steps and sid not in cur:
                 diffs.append({"step": sid, "change": "gone-step", "text": f"{sid}: ran at the previous snapshot"})
-    return out_steps, [classify(d, allowed) for d in diffs]
+    return out_steps, [classify(d, allowed, serial) for d in diffs]
 
 
 def verdict(head, out_steps, diffs):
@@ -365,7 +367,7 @@ def cmd_verdict(a):
     prev = load_evidence(prev_dir) if prev_dir else None
     if prev_dir:
         params["prev_serial"] = json.loads((Path(prev_dir) / "params.json").read_text()).get("serial")
-    out_steps, diffs = judge(steps, cur, prev, allowed)
+    out_steps, diffs = judge(steps, cur, prev, allowed, params.get("serial"))
     v = verdict(params["head"], out_steps, diffs)
     starts = [e["start"] for e in cur.values() if isinstance(e.get("start"), (int, float))]
     ends = [e["end"] for e in cur.values() if isinstance(e.get("end"), (int, float))]

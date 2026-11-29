@@ -7,6 +7,8 @@
 #
 # Each [[allow]]: id (A-<n>, never reused); steps (regex on the step id); change (added, removed, rc, row-added,
 # row-removed, new-step, gone-step, any; several joined with |); text (regex on the difference's text); reason;
+# serial (optional: regex on the snapshot serial; the entry explains that snapshot's differences only, for a one-time
+# cause such as the run's environment changing);
 # ref (where it was explained).
 
 # ---------------------------------------------------------------- configure diff: the recorded classes

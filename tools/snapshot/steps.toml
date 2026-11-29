@@ -484,7 +484,7 @@ id = "fp"
 area = "packages"
 class = "skylake-sp"
 shell = "bash"
-args = ["tree", "{kit}/debs/coexist", "{kit}/debs/system", "logs-fp"]
+args = ["tree", "{kit}/debs/coexist", "{kit}/debs/system", "{kit}/logs-fp"]
 needs = ["relay"]
 
 [[step]]
@@ -553,7 +553,7 @@ id = "eetwet"
 area = "packages"
 class = "skylake-sp"
 script = "y14/eetwet.sh"
-needs = ["relay"]
+needs = ["y14r"]  # reads y14r's logs-y14r
 results = '^eetwet: (RESULT|TOTAL)'
 
 [[step]]
