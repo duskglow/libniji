@@ -98,3 +98,12 @@ text = '^=== staged system debs vs the validated debs \((RELEASE-SNAPSHOT-1129A 
 serial = '^2026-11-29\.2$'
 reason = "a heading's wording: the kit port replaced the hand run's job label (RELEASE-SNAPSHOT-1129A debs-1) with the step it names; the comparison under it is unchanged"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-11"
+steps = '^pull$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: pull.sh is the kit's copy of the role's products to the hosts, written for the first driver run (the hand runs copied outside jobrun)"
+ref = "RELEASE-SNAPSHOT-1129B step 1"
+
