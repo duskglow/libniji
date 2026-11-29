@@ -4,43 +4,152 @@
   "branch": "task/release-snapshot-1129a",
   "head": null,
   "jobs": [
-    {"host": "shiki", "label": "release-snapshot-1129a-gate-1"},
-    {"host": "shiki", "label": "release-snapshot-1129a-plants-1"},
-    {"host": "shiki", "label": "release-snapshot-1129a-debs-1"},
-    {"host": "shiki", "label": "release-snapshot-1129a-smoke-sh1-1"},
-    {"host": "shiki", "label": "release-snapshot-1129a-heapnode-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-cdiff-2"},
-    {"host": "mei", "label": "release-snapshot-1129a-cdiffg14-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-dl29-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-dl29-ref282-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-jit-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-jit-ref282-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-yl-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-ysd-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-fm-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-gn-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-gi-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-stq-2"},
-    {"host": "mei", "label": "release-snapshot-1129a-dupval-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-dupval-2"},
-    {"host": "mei", "label": "release-snapshot-1129a-ybuild-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-cmp13a-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-cmp13b-1"},
-    {"host": "mei", "label": "release-snapshot-1129a-tails-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-hc-2"},
-    {"host": "keke", "label": "release-snapshot-1129a-hdrdiff-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-addstock-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-units-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-units2-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-g14m-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-stage-2"},
-    {"host": "keke", "label": "release-snapshot-1129a-install-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-kcmp-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-g14b-1"},
-    {"host": "keke", "label": "release-snapshot-1129a-g14bstock-1"}
+    {
+      "host": "shiki",
+      "label": "release-snapshot-1129a-gate-1"
+    },
+    {
+      "host": "shiki",
+      "label": "release-snapshot-1129a-plants-1"
+    },
+    {
+      "host": "shiki",
+      "label": "release-snapshot-1129a-debs-1"
+    },
+    {
+      "host": "shiki",
+      "label": "release-snapshot-1129a-smoke-sh1-1"
+    },
+    {
+      "host": "shiki",
+      "label": "release-snapshot-1129a-heapnode-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-cdiff-2"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-cdpart-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-cdiffg14-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-dl29-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-dl29-ref282-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-jit-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-jit-ref282-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-yl-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-ysd-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-fm-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-gn-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-gi-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-stq-2"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-dupval-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-dupval-2"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-ybuild-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-cmp13a-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-cmp13b-1"
+    },
+    {
+      "host": "mei",
+      "label": "release-snapshot-1129a-tails-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-hc-2"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-hdrdiff-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-addstock-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-units-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-units2-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-g14m-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-stage-2"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-install-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-kcmp-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-g14b-1"
+    },
+    {
+      "host": "keke",
+      "label": "release-snapshot-1129a-g14bstock-1"
+    }
   ],
   "rulings": [
-    {"item": "Configure-diff results on disk (brief step 7): cdiff-1 with its whole run dir on the RAID ran at 1.1 packages/min (disks 64-87% busy, CPU 88% idle; 22 G scratch vs 37 M results)", "recommendation": "keep results on disk and scratch in RAM (cdiff-z.sh, CDIFF_TMPDIR), as cdiff-2 does; the brief's rule then costs nothing"}
+    {
+      "item": "Configure-diff results on disk (brief step 7): cdiff-1 with its whole run dir on the RAID ran at 1.1 packages/min (disks 64-87% busy, CPU 88% idle; 22 G scratch vs 37 M results)",
+      "recommendation": "keep results on disk and scratch in RAM (cdiff-z.sh, CDIFF_TMPDIR), as cdiff-2 does; the brief's rule then costs nothing"
+    }
   ],
   "informational": [
     "dlopen of a 5000-byte name: stock's dlerror ends 'File name too long', libniji's 'No such file or directory' (DLSYM-LONG-NAMES' open item; both refuse). Every dlsym/dlvsym line and dlerror length equals stock's.",
@@ -51,7 +160,21 @@
   ],
   "refused": [],
   "impact": [
-    {"kind": "unblock", "what": "issue 29 fix (DLSYM-LONG-NAMES-2) in a validated snapshot for Yohane (libgccjit test-long-names, test-threads, test-combination on the installed system flavour)", "before": "28.2: rc 134 (abort)", "after": "rc 0, 0 FAILED", "unit": "result", "measured": true},
-    {"kind": "coverage", "what": "header_check units on the packaged headers (system, coexist, tree)", "before": 26098, "after": 26835, "unit": "units ok", "measured": true}
+    {
+      "kind": "unblock",
+      "what": "issue 29 fix (DLSYM-LONG-NAMES-2) in a validated snapshot for Yohane (libgccjit test-long-names, test-threads, test-combination on the installed system flavour)",
+      "before": "28.2: rc 134 (abort)",
+      "after": "rc 0, 0 FAILED",
+      "unit": "result",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "header_check units on the packaged headers (system, coexist, tree)",
+      "before": 26098,
+      "after": 26835,
+      "unit": "units ok",
+      "measured": true
+    }
   ]
 }

@@ -43,6 +43,7 @@ system, coexist and tree (28.2: 26098), problems 0; GAPS-Q's own layout probe on
 * 7 [cdiff-2] running (438 packages, -j 20; results on disk in /mnt/raid/claude/release-snapshot-1129a/cdiff/cdiff-2,
   scratch in RAM via cdtool/configure-diff/cdiff-z.sh CDIFF_TMPDIR). cdiff-1 (whole run dir on the RAID) was stopped
   after 25 packages: disk-bound, 1.1 packages/min (disks 64-87% busy, CPU 88% idle; 22 G scratch, 37 M results).
+  [cdpart-1] (cdpart3.sh, on disk) the first 29 finished packages: 4730 probes, differing 0, TWO-SIDE all 0.
   cdiffg14-1: 1142 probes, differing 0.
 * 8 ybuild-1 bad=0; cmp13a-1 18 jobs, differing 0 but roots (4 work-dir path lines); cmp13b-1 46 jobs differing 0;
   tails-1 21 SAME, DIFF yapt (seconds), startup/startup215-mei (glibc faults_max 51 -> 50), kstart/rstart-mei,
