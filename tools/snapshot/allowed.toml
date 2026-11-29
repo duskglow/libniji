@@ -70,3 +70,13 @@ change = "gone-step"
 text = '.'
 reason = "dropped at 29.2: their per-job comparisons were superseded by the driver's own comparison of every step, and their label lists named hand-run labels"
 ref = "RELEASE-SNAPSHOT-1129B"
+
+# ---------------------------------------------------------------- one-time: the first driver run (2026-11-29.2)
+[[allow]]
+id = "A-8"
+steps = '^(startup|startup215|kstart|rstart)-(zen1|skl)$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-29\.2$'
+reason = "start-up counts moved with the run's environment (the driver's kit paths and job environment instead of the hand run's): libc.so.6 and ld.so are byte-identical to 29.1's (products-so.sha), and the reference's own start-up moved by the same order (Zen 1 pie0 101359 -> 101016)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
