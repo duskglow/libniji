@@ -201,8 +201,17 @@ impl Gen<'_> {
         self.tag(tag, "enum");
         self.emitted.insert(key.clone());
         if !plain {
-            let body: Vec<String> = names.iter().flat_map(|n| [format!("# ifndef {n}"), format!("#  define {n} {n}"), "# endif".into()]).collect();
-            self.out.extend(body);
+            // Outside any conditional but the include guard, each macro is a block [`Gen::place_blocks`] moves to its
+            // place among the macros `@@emit` writes, where the reference defines other names of the family between
+            // them (sys/resource.h's RLIMIT_RSS between RLIMIT_CORE and RLIMIT_NOFILE; HEADERS-STAGE2-GAPS-S).
+            let top = self.cond_depth() <= 1;
+            for n in &names {
+                let from = self.out.len();
+                self.out.extend([format!("# ifndef {n}"), format!("#  define {n} {n}"), "# endif".into()]);
+                if top {
+                    self.blocks.push((n.clone(), from, self.out.len()));
+                }
+            }
         }
     }
 }

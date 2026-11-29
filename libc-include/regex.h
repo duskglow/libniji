@@ -217,10 +217,10 @@ extern unsigned long re_set_syntax (unsigned long);
 # define RE_SYNTAX_GREP 68166UL
 # define RE_SYNTAX_EGREP 2341468UL
 # define RE_SYNTAX_POSIX_EGREP RE_SYNTAX_EGREP
+# define _RE_SYNTAX_POSIX_COMMON 66244UL
 # define RE_SYNTAX_POSIX_BASIC 16843462UL
 # define RE_SYNTAX_ED RE_SYNTAX_POSIX_BASIC
 # define RE_SYNTAX_SED RE_SYNTAX_POSIX_BASIC
-# define _RE_SYNTAX_POSIX_COMMON 66244UL
 # define RE_SYNTAX_POSIX_MINIMAL_BASIC 67268UL
 # define RE_SYNTAX_POSIX_EXTENDED 242428UL
 # define RE_SYNTAX_POSIX_MINIMAL_EXTENDED 258796UL
@@ -258,6 +258,9 @@ extern unsigned long re_set_syntax (unsigned long);
 # define REG_ERPAREN _REG_ERPAREN
 #endif
 #if defined __USE_GNU
+# define RE_TRANSLATE_TYPE unsigned char *
+#endif
+#if defined __USE_GNU
 # define REGS_UNALLOCATED 0
 # define REGS_REALLOCATE 1
 # define REGS_FIXED 2
@@ -267,9 +270,6 @@ extern unsigned long re_set_syntax (unsigned long);
 #endif
 
 /* The type of a pattern buffer's translation table (its `translate` member), for programs that declare one. */
-#if defined __USE_GNU
-# define RE_TRANSLATE_TYPE unsigned char *
-#endif
 
 __NIJI_END_C
 

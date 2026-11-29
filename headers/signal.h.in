@@ -72,29 +72,43 @@ __NIJI_BEGIN_C
 # define si_value _sifields._rt.si_sigval
 #endif
 @@end
+@@place si_status
 @@when si_status
 # define si_status _sifields._sigchld.si_status
 #endif
+@@end
 /* sigaction(2): the bounds and protection key of a SEGV_BNDERR or SEGV_PKUERR fault, and the system call a seccomp
    filter trapped (SIGSYS): its address, number and audit architecture. */
+@@place si_lower
 @@when si_lower
 # define si_lower _sifields._sigfault._bounds._addr_bnd._lower
 #endif
+@@end
+@@place si_upper
 @@when si_upper
 # define si_upper _sifields._sigfault._bounds._addr_bnd._upper
 #endif
+@@end
+@@place si_pkey
 @@when si_pkey
 # define si_pkey _sifields._sigfault._bounds._pkey
 #endif
+@@end
+@@place si_call_addr
 @@when si_call_addr
 # define si_call_addr _sifields._sigsys._call_addr
 #endif
+@@end
+@@place si_syscall
 @@when si_syscall
 # define si_syscall _sifields._sigsys._syscall
 #endif
+@@end
+@@place si_arch
 @@when si_arch
 # define si_arch _sifields._sigsys._arch
 #endif
+@@end
 /* sigevent(3type): the thread-notification members are named at the top level of struct sigevent. */
 @@when sigevent
 # define sigev_notify_function _sigev_un._sigev_thread._function

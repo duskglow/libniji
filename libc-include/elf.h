@@ -1252,8 +1252,6 @@ enum {
 # ifndef DT_HIPROC
 #  define DT_HIPROC 2147483647
 # endif
-# define DT_MIPS_NUM 55
-# define DT_PROCNUM DT_MIPS_NUM
 # ifndef DT_VALRNGLO
 #  define DT_VALRNGLO 1879047424
 # endif
@@ -1969,6 +1967,8 @@ enum {
 # define DT_MIPS_RWPLT 1879048244
 # define DT_MIPS_RLD_MAP_REL 1879048245
 # define DT_MIPS_XHASH 1879048246
+# define DT_MIPS_NUM 55
+# define DT_PROCNUM DT_MIPS_NUM
 # define RHF_NONE 0
 # define RHF_QUICKSTART 1
 # define RHF_NOTPOT 2

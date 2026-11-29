@@ -873,16 +873,6 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # define MAX_HANDLE_SZ 128
 #endif
 #if __NIJI_POSIX >= 200809
-# ifndef AT_REMOVEDIR
-#  define AT_REMOVEDIR 512
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef AT_HANDLE_FID
-#  define AT_HANDLE_FID AT_REMOVEDIR
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234
@@ -1007,6 +997,16 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 # ifndef AT_SYMLINK_NOFOLLOW
 #  define AT_SYMLINK_NOFOLLOW 256
 # endif
+# ifndef AT_REMOVEDIR
+#  define AT_REMOVEDIR 512
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef AT_HANDLE_FID
+#  define AT_HANDLE_FID AT_REMOVEDIR
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
 # ifndef AT_SYMLINK_FOLLOW
 #  define AT_SYMLINK_FOLLOW 1024
 # endif

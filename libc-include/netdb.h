@@ -540,6 +540,9 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define _PATH_SERVICES "/etc/services"
 #endif
 #if defined __USE_MISC || __NIJI_POSIX < 200809
+# define h_errno (*__h_errno_location ())
+#endif
+#if defined __USE_MISC || __NIJI_POSIX < 200809
 # define HOST_NOT_FOUND 1
 # define TRY_AGAIN 2
 # define NO_RECOVERY 3
@@ -619,9 +622,6 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 
 /* The first address of h_addr_list, by the name of the single address struct hostent once held (gethostbyname(3)). */
 
-#if defined __USE_MISC || __NIJI_POSIX < 200809
-# define h_errno (*__h_errno_location ())
-#endif
 
 __NIJI_END_C
 

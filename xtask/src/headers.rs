@@ -843,28 +843,80 @@ impl Gen<'_> {
             }
             deps.push(d);
         }
-        fn visit(i: usize, deps: &[Vec<usize>], done: &mut [bool], order: &mut Vec<usize>) {
+        // The naming macro waits for the names, which keep their places: each item goes out as soon as every macro it
+        // names has, the earliest of the ready ones first (HEADERS-STAGE2-GAPS-S). Moving the named macro up instead
+        // would misplace it in the configurations that hide the naming one (fcntl.h's AT_REMOVEDIR, which
+        // AT_HANDLE_FID names only under _GNU_SOURCE). A named macro without a place in the reference's order
+        // (macro-order.tsv: a kernel header's ETH_ALEN, which net/ethernet.h's ETHER_ADDR_LEN names) moves up to just
+        // before its first user instead, so the user keeps its place. In a cycle, the earliest item left goes out.
+        let n = items.len();
+        let unranked: Vec<bool> = {
+            let r = self.t.macro_order.get(&self.header);
+            items.iter().map(|it| it.3 == "macro" && !r.is_some_and(|r| r.contains_key(&it.2))).collect()
+        };
+        let mut waiting = vec![0usize; n];
+        let mut users: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for (i, d) in deps.iter_mut().enumerate() {
+            d.sort_unstable();
+            d.dedup();
+            d.retain(|&x| x != i);
+            waiting[i] = d.len();
+            for &x in d.iter() {
+                users[x].push(i);
+            }
+        }
+        // (place, 0 for a moved-up macro, 1 otherwise): a moved-up macro takes its first user's place, just before it.
+        let mut key: Vec<(usize, u8)> = (0..n).map(|i| (i, 1)).collect();
+        for _ in 0..n {
+            let mut changed = false;
+            for i in 0..n {
+                for &x in &deps[i] {
+                    let k = (key[i].0, 0);
+                    if unranked[x] && k < key[x] {
+                        key[x] = k;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut ready: std::collections::BinaryHeap<std::cmp::Reverse<((usize, u8), usize)>> = (0..n).filter(|&i| waiting[i] == 0).map(|i| std::cmp::Reverse((key[i], i))).collect();
+        let mut done = vec![false; n];
+        let mut order = Vec::with_capacity(n);
+        while order.len() < n {
+            let i = match ready.pop() {
+                Some(std::cmp::Reverse((_, i))) => i,
+                None => (0..n).filter(|&i| !done[i]).min_by_key(|&i| key[i]).unwrap_or(0),
+            };
             if done[i] {
-                return;
+                continue;
             }
             done[i] = true;
-            for &d in &deps[i] {
-                visit(d, deps, done, order);
-            }
             order.push(i);
-        }
-        let mut done = vec![false; items.len()];
-        let mut order = Vec::with_capacity(items.len());
-        for i in 0..items.len() {
-            visit(i, &deps, &mut done, &mut order);
+            for &u in &users[i] {
+                waiting[u] = waiting[u].saturating_sub(1);
+                if waiting[u] == 0 && !done[u] {
+                    ready.push(std::cmp::Reverse((key[u], u)));
+                }
+            }
         }
         let mut slots: Vec<Option<(usize, String, String, String)>> = items.into_iter().map(Some).collect();
         order.into_iter().filter_map(|i| slots[i].take()).collect()
     }
 
+    /// How many conditionals (`#if`, `#ifdef`, `#ifndef`) are open at the end of the output so far, the include
+    /// guard's included.
+    fn cond_depth(&self) -> i32 {
+        self.out.iter().filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start)).map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif"))).sum()
+    }
+
     /// Moves each `@@place NAME` block of the template among the macros `@@emit` wrote, to NAME's place in the
-    /// reference's order (macro-order.tsv): after the last emitted macro ranked before it and after every emitted
-    /// macro its definitions name (HEADERS-STAGE2-GAPS-N's rule), before the first one when neither exists. A block
+    /// reference's order (macro-order.tsv): before the first emitted macro ranked after it when that keeps it after
+    /// every emitted macro its definitions name (HEADERS-STAGE2-GAPS-N's rule); otherwise after the last emitted
+    /// macro ranked before it or named by it, before the first one when neither exists. `@@enum`'s macros are such
+    /// blocks too. A block
     /// whose name has no rank, or a header without emitted macros, keeps its place. Inside an `#if` group of `@@emit`
     /// the block closes the group and opens it again after itself (HEADERS-STAGE2-GAPS-S).
     fn place_blocks(&mut self) {
@@ -892,6 +944,16 @@ impl Gen<'_> {
             let mut named = BTreeSet::new();
             for l in body.iter().filter_map(|l| l.trim_start_matches(['#', ' ']).strip_prefix("define ")) {
                 named.extend(identifiers(l.split_once(' ').map_or("", |(_, b)| b)).map(String::from));
+            }
+            // Before the first emitted macro ranked after NAME, unless a macro the block names comes later: a macro
+            // ranked before NAME may sit later, after a name it waits for (`definitions_first`).
+            let after_named = self.marks.iter().filter(|m| named.contains(&m.0)).max_by_key(|m| m.2);
+            let before = self.marks.iter().filter(|m| ranks.get(&m.0).is_some_and(|&mr| mr > r)).min_by_key(|m| m.1).filter(|b| after_named.is_none_or(|a| a.2 <= b.1));
+            if let Some(b) = before {
+                let lines = if b.4 { (b.1 - 1, body) } else { (b.1, [vec!["#endif".to_string()], body, vec![format!("#if {}", b.3)]].concat()) };
+                gone.extend(from..to);
+                moves.push((lines.0, r, lines.1));
+                continue;
             }
             let after = self.marks.iter().filter(|m| ranks.get(&m.0).is_some_and(|&mr| mr < r) || named.contains(&m.0)).max_by_key(|m| m.2);
             let lines = match after {

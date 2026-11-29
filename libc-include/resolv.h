@@ -408,22 +408,21 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define RES_PRF_INIT 16384
 #endif
 
-/* res_init, res_ninit and res_nclose name the exported __res_* functions (declared above). */
+/* The resolver's public names for the exported __* functions (declared above) and _res, in one block: the
+   reference defines them in this order, which `cc -E -dD` shows (HEADERS-STAGE2-GAPS-S). */
 #if 1
-# define res_init __res_init
-# define res_ninit __res_ninit
-# define res_nclose __res_nclose
-# define b64_ntop __b64_ntop
-# define b64_pton __b64_pton
 # define _res (*__res_state ())
-#endif
-/* The resolver's other public names for the exported __* functions (declared above). */
-#if 1
-# define dn_count_labels __dn_count_labels
 # define fp_nquery __fp_nquery
 # define fp_query __fp_query
-# define fp_resstat __fp_resstat
 # define hostalias __hostalias
+# define p_query __p_query
+# define res_close __res_close
+# define res_init __res_init
+# define res_isourserver __res_isourserver
+# define b64_ntop __b64_ntop
+# define b64_pton __b64_pton
+# define dn_count_labels __dn_count_labels
+# define fp_resstat __fp_resstat
 # define loc_aton __loc_aton
 # define loc_ntoa __loc_ntoa
 # define p_cdname __p_cdname
@@ -432,16 +431,15 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define p_fqname __p_fqname
 # define p_fqnname __p_fqnname
 # define p_option __p_option
-# define p_query __p_query
-# define p_rcode __p_rcode
 # define p_time __p_time
 # define p_type __p_type
+# define p_rcode __p_rcode
 # define putlong __putlong
 # define putshort __putshort
-# define res_close __res_close
 # define res_hostalias __res_hostalias
-# define res_isourserver __res_isourserver
 # define res_nameinquery __res_nameinquery
+# define res_nclose __res_nclose
+# define res_ninit __res_ninit
 # define res_queriesmatch __res_queriesmatch
 # define res_randomid __res_randomid
 # define sym_ntop __sym_ntop

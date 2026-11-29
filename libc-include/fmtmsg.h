@@ -115,6 +115,36 @@ enum {
 # define MM_ERROR MM_ERROR
 # define MM_WARNING MM_WARNING
 # define MM_INFO MM_INFO
+#endif
+#ifndef MM_NULLLBL
+# define MM_NULLLBL ((char *) 0L)
+#endif
+#if 1
+#endif
+#ifndef MM_NULLSEV
+# define MM_NULLSEV 0
+#endif
+#if 1
+#endif
+#ifndef MM_NULLMC
+# define MM_NULLMC 0L
+#endif
+#if 1
+#endif
+#ifndef MM_NULLTXT
+# define MM_NULLTXT ((char *) 0L)
+#endif
+#if 1
+#endif
+#ifndef MM_NULLACT
+# define MM_NULLACT ((char *) 0L)
+#endif
+#if 1
+#endif
+#ifndef MM_NULLTAG
+# define MM_NULLTAG ((char *) 0L)
+#endif
+#if 1
 # define MM_NOTOK MM_NOTOK
 # define MM_OK MM_OK
 # define MM_NOMSG MM_NOMSG
@@ -122,24 +152,6 @@ enum {
 #endif
 
 /* The "no value" arguments of fmtmsg (XSH fmtmsg). */
-#ifndef MM_NULLLBL
-# define MM_NULLLBL ((char *) 0L)
-#endif
-#ifndef MM_NULLSEV
-# define MM_NULLSEV 0
-#endif
-#ifndef MM_NULLMC
-# define MM_NULLMC 0L
-#endif
-#ifndef MM_NULLTXT
-# define MM_NULLTXT ((char *) 0L)
-#endif
-#ifndef MM_NULLACT
-# define MM_NULLACT ((char *) 0L)
-#endif
-#ifndef MM_NULLTAG
-# define MM_NULLTAG ((char *) 0L)
-#endif
 
 __NIJI_END_C
 

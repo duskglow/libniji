@@ -17,9 +17,11 @@ struct ps_prochandle;
 
 @@emit
 
+@@place TD_SIGNO_MASK
 @@if TD_SIGNO_MASK
 @@null TD_SIGNO_MASK
 #endif
+@@end
 
 /* Event sets: event N (1 ... TD_MAX_EVENT_NUM) is bit (N - 1) % 32 of word (N - 1) / 32 of event_bits.
    td_eventismember yields that word masked to the bit (nonzero when set); td_eventisempty yields 0 or 1. */

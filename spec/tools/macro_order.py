@@ -23,6 +23,7 @@ Modes:
 """
 import concurrent.futures
 import csv
+import heapq
 import os
 import re
 import subprocess
@@ -100,20 +101,29 @@ def family(name):
 
 def expected(seq, rank, deps):
     """The names of `seq` that `rank` places, in `rank`'s order except that each comes after the names of `seq` its
-    definition mentions (HEADERS-STAGE2-GAPS-N's rule; a cycle keeps `rank`'s order): {name: position}."""
+    definition mentions (HEADERS-STAGE2-GAPS-N's rule), as the generator applies it: the mentioning name waits, the
+    earliest ready name goes next, and in a cycle the earliest name left: {name: position}."""
     names = sorted((n for n in seq if n in rank), key=rank.get)
-    inside = set(names)
-    order, done = [], set()
-
-    def visit(n):
-        if n in done:
-            return
-        done.add(n)
-        for d in sorted(deps.get(n, ()) & inside, key=rank.get):
-            visit(d)
-        order.append(n)
+    at = {n: i for i, n in enumerate(names)}
+    need = {n: (set(deps.get(n, ())) & at.keys()) - {n} for n in names}
+    users = {n: [] for n in names}
     for n in names:
-        visit(n)
+        for d in need[n]:
+            users[d].append(n)
+    wait = {n: len(need[n]) for n in names}
+    ready = [at[n] for n in names if not wait[n]]
+    heapq.heapify(ready)
+    order, done = [], set()
+    while len(order) < len(names):
+        n = names[heapq.heappop(ready)] if ready else next(m for m in names if m not in done)
+        if n in done:
+            continue
+        done.add(n)
+        order.append(n)
+        for u in users[n]:
+            wait[u] -= 1
+            if not wait[u] and u not in done:
+                heapq.heappush(ready, at[u])
     return {n: i for i, n in enumerate(order)}
 
 

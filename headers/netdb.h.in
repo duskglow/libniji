@@ -19,9 +19,11 @@ __NIJI_BEGIN_C
 #endif
 @@end
 
+@@place h_errno
 @@when h_errno
 # define h_errno (*__h_errno_location ())
 #endif
+@@end
 
 __NIJI_END_C
 
