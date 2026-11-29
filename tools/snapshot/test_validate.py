@@ -238,7 +238,7 @@ class EachStepIsItsOwnJob(Tmp):
         self.assertEqual(len(self.tr.started), n, "a done step is not redone for the same inputs")
         for _, c in self.tr.started:
             self.assertIn("setsid nohup", c)
-            self.assertTrue(c.rstrip().endswith("&"), c)
+            self.assertTrue(c.rstrip().endswith("2>&1 & }"), c)  # only the job goes to the background
 
     def test_a_failed_need_blocks_and_changed_inputs_rerun(self):
         self.tick()
@@ -278,8 +278,9 @@ class ShellIsDeclared(Tmp):
         (kit / "g.sh").write_text("#!/bin/bash\n[[ -n x ]]\n")
         self.assertEqual(v.lint_kit(kit, sh_scripts={"g.sh"}), ["g.sh: a bash script run with sh"])
 
-    def test_registry_runs_kcmp_with_bash(self):
-        self.assertEqual(v.load_steps()["kcmp"]["shell"], "bash")
+    def test_registry_runs_hc_with_bash(self):
+        # hc.sh uses process substitution (kcmp.sh did too; the driver's own comparison replaced that step)
+        self.assertEqual(v.load_steps()["hc"]["shell"], "bash")
 
 
 class InputsAreParameters(Tmp):
@@ -463,6 +464,76 @@ class Registry(unittest.TestCase):
                     v.load_steps(d / "s.toml")
         finally:
             shutil.rmtree(d)
+
+
+
+class FirstFullRun(Tmp):
+    """RELEASE-SNAPSHOT-1129B, the driver's first full run: a start that held the ssh session until the job ended,
+    every ready step of a class started at once, the longest step queued behind short ones, no way to relay between
+    hosts that cannot reach each other, and lint flagging POSIX code and comments as bash or as literal inputs."""
+
+    def params(self):
+        return {"head": HEAD, "head12": HEAD[:12], "prefix": "snap-t", **v.serial_parts("2026-11-29.2")}
+
+    def test_start_returns_while_the_job_runs(self):
+        kit, go = self.d / "kit", self.d / "go"
+        kit.mkdir()
+        (kit / "a.sh").write_text("true\n")
+        jr = self.d / "jobrun.sh"
+        jr.write_text(f'shift 3\nwhile [ ! -e "{go}" ]; do sleep 0.05; done\n"$@"\n')
+        hosts = {"c1": {"ssh": v.LOCAL, "kit": str(kit), "ram": str(self.d / "ram"), "jobrun": f"sh {jr}",
+                        "logs": str(self.d / "logs")}}
+        (self.d / "logs").mkdir()
+        (self.d / "logs" / "jobs.tsv").write_text("")
+        import threading
+        t = threading.Thread(target=v.tick, args=({"a": step("a")}, self.params(), hosts, self.d / "st", v.Ssh(hosts)),
+                             kwargs={"log": lambda *_: None}, daemon=True)
+        t.start()
+        t.join(60)  # hang guard only: with the start held by the job, tick returns only after go exists
+        alive = t.is_alive()
+        go.write_text("")
+        self.assertFalse(alive, "tick waited for the job it started")
+        self.assertEqual(v.read_stamp(self.d / "st", "a")["label"], "snap-t-a-1")
+
+    def test_cap_starts_the_longest_first(self):
+        prev = self.d / "prev"
+        for sid, wall in (("short", 10), ("long", 7300), ("mid", 300)):
+            v.write_stamp(prev, {"id": sid, "ended": True, "rc": 0, "wall": wall})
+        steps = {s: step(s) for s in ("short", "long", "mid")}
+        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r", "jobs": 2}}
+        tr = FakeHosts()
+        left = v.tick(steps, {**self.params(), "prev_state": str(prev)}, hosts, self.d / "st", tr, log=lambda *_: None)
+        self.assertEqual([c.split("jobrun ", 1)[1].split()[0] for _, c in tr.started], ["snap-t-long-1", "snap-t-mid-1"])
+        self.assertEqual(left, 3)
+
+    def test_peer_vars_and_host_keys(self):
+        hosts = {"skylake-sp": {"ssh": "m", "kit": "/k/snap-{serial_compact}", "ram": "/r"},
+                 "zen1": {"ssh": "z", "kit": "/z", "ram": "/r", "pull_from": "x:{serial}", "jobs": 4}}
+        pv = v.peer_vars(self.params(), hosts)
+        self.assertEqual(pv["kit_skylake_sp"], "/k/snap-20261129.2")
+        self.assertEqual(pv["ssh_zen1"], "z")
+        jv = v.job_vars(self.params(), step("a"), hosts["zen1"], 1)
+        self.assertEqual(jv["pull_from"], "x:2026-11-29.2")
+        self.assertNotIn("ssh", jv)
+
+    def test_lint_posix_constructs_are_not_bash(self):
+        kit = self.d / "kit"
+        kit.mkdir()
+        (kit / "p.sh").write_text("#!/bin/sh\nN=${2:-101}\ngrep -E '^[[:space:]]+x$' f\nr='\\[[^]]*\\]'\n"
+                                  "grep -q '^a b $' f\n")
+        (kit / "b.sh").write_text("#!/bin/sh\nif [[ -n $x ]]; then :; fi\ny=${x:1}\nIFS=$'\\t'\n")
+        self.assertEqual(sorted(x.split(":", 1)[1] for x in v.lint_kit(kit)),
+                         ["2: [[ ]] in a script run with sh", "3: bash parameter expansion in a script run with sh",
+                          "4: $'...' quoting in a script run with sh"])
+
+    def test_lint_skips_source_comments_and_excluded_subtrees(self):
+        kit = self.d / "kit"
+        (kit / "g14" / "src").mkdir(parents=True)
+        (kit / "prog.c").write_text("/* RELEASE-SNAPSHOT-1120C: a probe */\n * RELEASE-SNAPSHOT-1120C\nint x;\n")
+        (kit / "g14" / "src" / "install-sh").write_text("scriptversion=2013-12-25.23;\n")
+        (kit / "g14" / "run.sh").write_text("W=$HOME/work/RELEASE-SNAPSHOT-1129A\n")
+        self.assertEqual(v.lint_kit(kit, exclude=["g14/src"]),
+                         ["g14/run.sh:1: literal input (a run's story or label); take it from a SNAP_* variable"])
 
 
 if __name__ == "__main__":

@@ -61,6 +61,11 @@ DEFAULT_MASKS = [
 KV = re.compile(r"(?<![\w.+-])([A-Za-z_][\w.+-]*)=(-?\d+)\b")
 COND = re.compile(r"^\s*([\w.+-]+)\s*(==|!=|>=|<=|>|<)\s*(prev|-?\d+)\s*$")
 RAM_FS = {"tmpfs", "ramfs"}
+LOCAL = "local"  # a host class whose ssh target is this value runs on the driver's machine
+HOST_ONLY = {"ssh", "logs", "jobrun"}  # host keys the driver uses itself, never passed to a job
+# Comment lines that lint skips, by file suffix (shell, Python, TOML and lists use #).
+COMMENT_PREFIX = {".c": ("//", "/*", "*"), ".h": ("//", "/*", "*"), ".cc": ("//", "/*", "*"),
+                  ".cpp": ("//", "/*", "*"), ".hh": ("//", "/*", "*"), ".adb": ("--",), ".ads": ("--",)}
 
 
 class Error(Exception):
@@ -378,12 +383,11 @@ def cmd_verdict(a):
 
 BASHISMS = [
     (re.compile(r"<\(|>\("), "process substitution"),
-    (re.compile(r"\[\["), "[[ ]]"),
+    (re.compile(r"(^|[\s;&|(!])\[\[\s"), "[[ ]]"),
     (re.compile(r"^\s*function\s+\w+"), "function keyword"),
-    (re.compile(r"\$\{\w+//|\$\{\w+/[^}]*/|\$\{\w+:-?\d"), "bash parameter expansion"),
+    (re.compile(r"\$\{\w+//|\$\{\w+/[^}]*/|\$\{\w+:(\d| -\d)"), "bash parameter expansion"),
     (re.compile(r"&>"), "&> redirection"),
     (re.compile(r"\bset -o pipefail\b"), "pipefail"),
-    (re.compile(r"\$'"), "$'...' quoting"),
     (re.compile(r"^\s*(source)\s"), "source"),
 ]
 LITERALS = [
@@ -393,6 +397,24 @@ LITERALS = [
 ]
 
 
+def dollar_quote(code):
+    """Whether a line uses $'...' quoting: a $' outside single quotes (inside them, '...$' is a regex anchor at the
+    end of a quoted string)."""
+    sq = dq = False
+    for i, c in enumerate(code):
+        if sq:
+            sq = c != "'"
+        elif c == "\\":
+            continue
+        elif c == '"':
+            dq = not dq
+        elif c == "'" and not dq:
+            if i and code[i - 1] == "$" and (i < 2 or code[i - 2] != "\\"):
+                return True
+            sq = True
+    return False
+
+
 def bashisms(text):
     hits = []
     for i, l in enumerate(text.splitlines(), 1):
@@ -400,6 +422,8 @@ def bashisms(text):
         for pat, what in BASHISMS:
             if pat.search(code):
                 hits.append((i, what))
+        if dollar_quote(code):
+            hits.append((i, "$'...' quoting"))
     return hits
 
 
@@ -411,7 +435,8 @@ def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
     pats = list(LITERALS) + [(re.compile(re.escape(f)), "a head or input given with --forbid") for f in forbid if f]
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
-        if rel.parts and any(fnmatch.fnmatch(rel.parts[0], e) for e in exclude):
+        # An exclude names a top-level entry or a deeper path (g14/src: an input source tree), as a glob.
+        if any(fnmatch.fnmatch("/".join(rel.parts[:i]), e) for e in exclude for i in range(1, len(rel.parts) + 1)):
             continue
         if rel.parts and rel.parts[0].startswith("logs-") or p.is_symlink() or not p.is_file():
             continue
@@ -421,8 +446,9 @@ def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
             text = p.read_text()
         except (UnicodeDecodeError, OSError):
             continue
+        skip = ("#",) + COMMENT_PREFIX.get(p.suffix, ())
         for i, l in enumerate(text.splitlines(), 1):
-            if l.lstrip().startswith("#"):
+            if l.lstrip().startswith(skip):
                 continue
             for pat, what in pats:
                 if pat.search(l):
@@ -525,7 +551,20 @@ def job_vars(params, step, host, attempt):
     v = {k: str(x) for k, x in params.items() if isinstance(x, (str, int))}
     v.update({"id": step["id"], "attempt": str(attempt), "label": label(params, step["id"], attempt)})
     v.update({k: expand(str(x), v) for k, x in host.items() if k in ("kit", "ram", "role", "prev_kit")})
+    # Any other string key of the class (a peer address a pull reads, say) reaches the job as SNAP_<KEY>.
+    v.update({k: expand(x, v) for k, x in host.items() if isinstance(x, str) and k not in v and k not in HOST_ONLY})
     return v
+
+
+def peer_vars(params, hosts):
+    """Each class's ssh target and kit as ssh_<class> and kit_<class> ('-' becomes '_'): what a relay step on the
+    agent side needs to copy from one class's kit to another's."""
+    out = {}
+    for cls, h in hosts.items():
+        n = cls.replace("-", "_")
+        out["ssh_" + n] = h["ssh"]
+        out["kit_" + n] = expand(h["kit"], {k: str(x) for k, x in params.items() if isinstance(x, (str, int))})
+    return out
 
 
 class Strict(dict):
@@ -569,13 +608,17 @@ class Ssh:
 
     def sh(self, cls, cmd, inp=None):
         h = self.hosts[cls]
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", h["ssh"], cmd], input=inp, capture_output=True, text=True)
+        # ssh = "local": the class is the machine the driver runs on (the agent side, which reaches every host; the
+        # relay between hosts that cannot reach each other runs there).
+        argv = ["sh", "-c", cmd] if h["ssh"] == LOCAL else ["ssh", "-o", "BatchMode=yes", h["ssh"], cmd]
+        r = subprocess.run(argv, input=inp, capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
     def fetch(self, cls, remote, local):
         Path(local).parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run(["rsync", "-a", f"{self.hosts[cls]['ssh']}:{remote}", str(local)], capture_output=True,
-                           text=True)
+        h = self.hosts[cls]
+        src = os.path.expanduser(remote) if h["ssh"] == LOCAL else f"{h['ssh']}:{remote}"
+        r = subprocess.run(["rsync", "-a", src, str(local)], capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
 
@@ -635,8 +678,16 @@ def plan_state(steps, params, state):
     return res
 
 
-def tick(steps, params, hosts, state, transport, only=None, log=print):
+def prev_wall(params, sid):
+    """The step's wall seconds in the previous snapshot (0 if unknown): ready steps start longest first, so a capped
+    class does not leave its longest step (the configure diff, two hours) queued behind short ones."""
+    s = read_stamp(params["prev_state"], sid) if params.get("prev_state") else None
+    return float((s or {}).get("wall") or 0)
+
+
+def tick(steps, params, hosts, state, transport, only=None, log=None):
     """One pass: collect ended jobs, start ready ones. Returns the count of steps still running or waiting."""
+    log = log or (lambda m: print(m, flush=True))  # a detached run's log file shows each line as it happens
     ps = plan_state(steps, params, state)
     running = [(sid, s) for sid, (k, _, s) in ps.items() if k == "running"]
     by_cls = collections.defaultdict(list)
@@ -675,19 +726,28 @@ def tick(steps, params, hosts, state, transport, only=None, log=print):
             log(f"ended {sid} {s['label']} rc={jrc} wall={wall:.0f}s" + (f" MISSING {missing}" if missing else ""))
     ps = plan_state(steps, params, state)
     left = 0
-    for sid in order(steps):
+    # A class's `jobs` (hosts file) caps the steps running there at once; the rest start on a later tick.
+    busy = collections.Counter(steps[sid]["class"] for sid, (k, _, _) in ps.items() if k == "running")
+    for sid in sorted(order(steps), key=lambda x: -prev_wall(params, x)):
         k, h, s = ps[sid]
         if k in ("running", "waiting"):
             left += 1
         if k != "ready" or (only and sid not in only):
             continue
         st = steps[sid]
+        cap = hosts[st["class"]].get("jobs")
+        if cap is not None and busy[st["class"]] >= int(cap):
+            left += 1
+            continue
+        busy[st["class"]] += 1
         attempt = (s or {}).get("attempt", 0) + 1
         v = job_vars(params, st, hosts[st["class"]], attempt)
         jobrun = hosts[st["class"]].get("jobrun", "~/bin/jobrun")
         inner = job_command(st, v)
-        cmd = (f"mkdir -p {shlex.quote(v['ram'])} && setsid nohup {jobrun} {shlex.quote(v['label'])} "
-               f"{shlex.quote(st['kind'])} -- sh -c {shlex.quote(inner)} </dev/null >/dev/null 2>&1 &")
+        # Only the job is put in the background, with its own redirections: `a && b >/dev/null &` backgrounds a
+        # subshell that keeps the ssh session's output open, so ssh (and the driver) waited for each job to end.
+        cmd = (f"mkdir -p {shlex.quote(v['ram'])} && {{ setsid nohup {jobrun} {shlex.quote(v['label'])} "
+               f"{shlex.quote(st['kind'])} -- sh -c {shlex.quote(inner)} </dev/null >/dev/null 2>&1 & }}")
         rc, out = transport.sh(st["class"], cmd)
         if rc != 0:
             log(f"start failed {sid}: {out.strip()[:200]}")
@@ -807,6 +867,7 @@ def cmd_run(a):
                 if isinstance(x, str) and x.startswith("~/") and k != "ssh":
                     h[k] = home + x[1:]
     check_ram_dirs(hosts, tr)
+    p.update(peer_vars(p, hosts))
     while True:
         left = tick(steps, p, hosts, a.state, tr, only)
         if not a.wait or left == 0:
