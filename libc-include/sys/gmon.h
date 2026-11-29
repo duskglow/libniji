@@ -30,20 +30,20 @@ extern void _mcleanup (void) __NIJI_NOTHROW;
 #  define __NIJI_D_monstartup 1
 extern void monstartup (long unsigned int, long unsigned int) __NIJI_NOTHROW;
 # endif
+# define HISTFRACTION 2
+# define HASHFRACTION 2
 # define ARCDENSITY 3
+# define MINARCS 50
+# define MAXARCS 1048576
+# define GMON_PROF_ON 0
 # define GMON_PROF_BUSY 1
 # define GMON_PROF_ERROR 2
 # define GMON_PROF_OFF 3
-# define GMON_PROF_ON 0
+# define GPROF_STATE 0
 # define GPROF_COUNT 1
 # define GPROF_FROMS 2
-# define GPROF_GMONPARAM 4
-# define GPROF_STATE 0
 # define GPROF_TOS 3
-# define HASHFRACTION 2
-# define HISTFRACTION 2
-# define MAXARCS 1048576
-# define MINARCS 50
+# define GPROF_GMONPARAM 4
 #endif
 
 #if 1

@@ -43,6 +43,12 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_quotactl 1
 extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 # endif
+# define MAX_IQ_TIME 604800
+# define MAX_DQ_TIME 604800
+# define QUOTAFILENAME "quota"
+# define QUOTAGROUP "staff"
+# define NR_DQHASH 43
+# define NR_DQUOTS 256
 # ifndef DQF_ROOT_SQUASH
 #  define DQF_ROOT_SQUASH 1
 # endif
@@ -57,10 +63,6 @@ extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 # define IIF_FLAGS 4
 # define IIF_IGRACE 2
 # define MAXQUOTAS 3
-# define MAX_DQ_TIME 604800
-# define MAX_IQ_TIME 604800
-# define NR_DQHASH 43
-# define NR_DQUOTS 256
 # define PRJQUOTA 2
 # define QFMT_OCFS2 3
 # define QFMT_SHMEM 5
@@ -101,8 +103,6 @@ extern int quotactl (int, const char *, int, char *) __NIJI_NOTHROW;
 # ifndef QIF_USAGE
 #  define QIF_USAGE 10
 # endif
-# define QUOTAFILENAME "quota"
-# define QUOTAGROUP "staff"
 # ifndef QUOTA_NL_A_MAX
 #  define QUOTA_NL_A_MAX 7
 # endif

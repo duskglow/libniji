@@ -52,8 +52,8 @@ struct option;
 extern int getopt_long_only (int, char *const *, const char *, const struct option *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 # endif
 # define no_argument 0
-# define optional_argument 2
 # define required_argument 1
+# define optional_argument 2
 #endif
 
 __NIJI_END_C

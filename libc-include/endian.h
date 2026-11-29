@@ -267,9 +267,17 @@ typedef unsigned int __useconds_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -281,20 +289,12 @@ typedef unsigned int __useconds_t;
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
-# endif
 #endif
 #if defined __USE_MISC
-# define BIG_ENDIAN 4321
-# define BYTE_ORDER 1234
 # define LITTLE_ENDIAN 1234
+# define BIG_ENDIAN 4321
 # define PDP_ENDIAN 3412
+# define BYTE_ORDER 1234
 # define __FD_SETSIZE 1024
 #endif
 

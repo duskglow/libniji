@@ -66,16 +66,16 @@ struct nr_route_struct {
   ax25_address digipeaters[8];
 };
 # endif
-# define NETROM_IDLE 7
-# define NETROM_KILL 99
-# define NETROM_N2 3
-# define NETROM_NEIGH 0
-# define NETROM_NODE 1
-# define NETROM_PACLEN 5
+# define SOL_NETROM 259
 # define NETROM_T1 1
 # define NETROM_T2 2
+# define NETROM_N2 3
+# define NETROM_PACLEN 5
 # define NETROM_T4 6
-# define SOL_NETROM 259
+# define NETROM_IDLE 7
+# define NETROM_KILL 99
+# define NETROM_NEIGH 0
+# define NETROM_NODE 1
 #endif
 
 /* The NET/ROM ioctl requests count from SIOCPROTOPRIVATE, which a program takes from <sys/ioctl.h> (black-box

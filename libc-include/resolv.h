@@ -352,78 +352,77 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 #endif
 #if 1
-# define LOCALDOMAINPARTS 2
+# define MAXNS 3
 # define MAXDFLSRCH 3
 # define MAXDNSRCH 6
-# define MAXNS 3
 # define MAXRESOLVSORT 10
-# define RES_AAONLY 4
-# define RES_BLAST 131072
-# define RES_DEBUG 2
-# define RES_DEFAULT 704
-# define RES_DEFNAMES 128
-# define RES_DFLRETRY 2
-# define RES_DNSRCH 512
-# define RES_IGNTC 32
-# define RES_INIT 1
-# define RES_KEEPTSIG 65536
+# define LOCALDOMAINPARTS 2
+# define RES_TIMEOUT 5
 # define RES_MAXNDOTS 15
 # define RES_MAXRETRANS 30
 # define RES_MAXRETRY 5
+# define RES_DFLRETRY 2
 # define RES_MAXTIME 65535
-# define RES_NOAAAA 134217728
-# define RES_NOALIASES 4096
-# define RES_NOCHECKNAME 32768
-# define RES_NORELOAD 33554432
-# define RES_NOTLDQUERY 16777216
-# define RES_PRF_ADD 128
-# define RES_PRF_ANS 32
-# define RES_PRF_AUTH 64
-# define RES_PRF_CLASS 4
-# define RES_PRF_CMD 8
-# define RES_PRF_HEAD1 256
-# define RES_PRF_HEAD2 512
-# define RES_PRF_HEADX 2048
-# define RES_PRF_INIT 16384
-# define RES_PRF_QUERY 4096
-# define RES_PRF_QUES 16
-# define RES_PRF_REPLY 8192
-# define RES_PRF_STATS 1
-# define RES_PRF_TTLID 1024
-# define RES_PRF_UPDATE 2
-# define RES_PRIMARY 16
-# define RES_RECURSE 64
-# define RES_ROTATE 16384
-# define RES_SNGLKUP 2097152
-# define RES_SNGLKUPREOP 4194304
-# define RES_STAYOPEN 256
-# define RES_TIMEOUT 5
-# define RES_TRUSTAD 67108864
-# define RES_USEVC 8
-# define RES_USE_DNSSEC 8388608
-# define RES_USE_EDNS0 1048576
+# define __RES 19991006
 # ifndef _PATH_RESCONF
 #  define _PATH_RESCONF "/etc/resolv.conf"
 # endif
-# define __RES 19991006
+# define RES_INIT 1
+# define RES_DEBUG 2
+# define RES_AAONLY 4
+# define RES_USEVC 8
+# define RES_PRIMARY 16
+# define RES_IGNTC 32
+# define RES_RECURSE 64
+# define RES_DEFNAMES 128
+# define RES_STAYOPEN 256
+# define RES_DNSRCH 512
+# define RES_NOALIASES 4096
+# define RES_ROTATE 16384
+# define RES_NOCHECKNAME 32768
+# define RES_KEEPTSIG 65536
+# define RES_BLAST 131072
+# define RES_USE_EDNS0 1048576
+# define RES_SNGLKUP 2097152
+# define RES_SNGLKUPREOP 4194304
+# define RES_USE_DNSSEC 8388608
+# define RES_NOTLDQUERY 16777216
+# define RES_NORELOAD 33554432
+# define RES_TRUSTAD 67108864
+# define RES_NOAAAA 134217728
+# define RES_DEFAULT 704
+# define RES_PRF_STATS 1
+# define RES_PRF_UPDATE 2
+# define RES_PRF_CLASS 4
+# define RES_PRF_CMD 8
+# define RES_PRF_QUES 16
+# define RES_PRF_ANS 32
+# define RES_PRF_AUTH 64
+# define RES_PRF_ADD 128
+# define RES_PRF_HEAD1 256
+# define RES_PRF_HEAD2 512
+# define RES_PRF_TTLID 1024
+# define RES_PRF_HEADX 2048
+# define RES_PRF_QUERY 4096
+# define RES_PRF_REPLY 8192
+# define RES_PRF_INIT 16384
 #endif
 
-/* res_init, res_ninit and res_nclose name the exported __res_* functions (declared above). */
+/* The resolver's public names for the exported __* functions (declared above) and _res, in one block: the
+   reference defines them in this order, which `cc -E -dD` shows (HEADERS-STAGE2-GAPS-S). */
 #if 1
-# define res_init __res_init
-# define res_ninit __res_ninit
-# define res_nclose __res_nclose
-# define b64_ntop __b64_ntop
-# define b64_pton __b64_pton
 # define _res (*__res_state ())
-#endif
-/* The resolver's other public names for the exported __* functions (declared above). */
-#if 1
-# define dn_count_labels __dn_count_labels
 # define fp_nquery __fp_nquery
 # define fp_query __fp_query
-# define fp_resstat __fp_resstat
 # define hostalias __hostalias
+# define p_query __p_query
+# define res_close __res_close
+# define res_init __res_init
+# define res_isourserver __res_isourserver
+# define b64_ntop __b64_ntop
+# define b64_pton __b64_pton
+# define dn_count_labels __dn_count_labels
+# define fp_resstat __fp_resstat
 # define loc_aton __loc_aton
 # define loc_ntoa __loc_ntoa
 # define p_cdname __p_cdname
@@ -432,16 +431,15 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define p_fqname __p_fqname
 # define p_fqnname __p_fqnname
 # define p_option __p_option
-# define p_query __p_query
-# define p_rcode __p_rcode
 # define p_time __p_time
 # define p_type __p_type
+# define p_rcode __p_rcode
 # define putlong __putlong
 # define putshort __putshort
-# define res_close __res_close
 # define res_hostalias __res_hostalias
-# define res_isourserver __res_isourserver
 # define res_nameinquery __res_nameinquery
+# define res_nclose __res_nclose
+# define res_ninit __res_ninit
 # define res_queriesmatch __res_queriesmatch
 # define res_randomid __res_randomid
 # define sym_ntop __sym_ntop

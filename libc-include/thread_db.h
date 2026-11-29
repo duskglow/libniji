@@ -741,14 +741,9 @@ extern td_err_e td_thr_tsd (const td_thrhandle_t *, const unsigned int , void **
 #  define __NIJI_D_td_thr_validate 1
 extern td_err_e td_thr_validate (const td_thrhandle_t *);
 # endif
-# define BT_NBIPUI 32
-# define BT_UIMASK 31
-# define BT_UISHIFT 5
-# define TD_EVENTSIZE 2
 # define TD_THR_ANY_USER_FLAGS 4294967295U
 # define TD_THR_LOWEST_PRIORITY (-20)
 #endif
-
 #if 1
 #  ifdef __cplusplus
 #   define TD_SIGNO_MASK __null
@@ -756,6 +751,13 @@ extern td_err_e td_thr_validate (const td_thrhandle_t *);
 #   define TD_SIGNO_MASK ((void *) 0)
 #  endif
 #endif
+#if 1
+# define TD_EVENTSIZE 2
+# define BT_UISHIFT 5
+# define BT_NBIPUI 32
+# define BT_UIMASK 31
+#endif
+
 
 /* Event sets: event N (1 ... TD_MAX_EVENT_NUM) is bit (N - 1) % 32 of word (N - 1) / 32 of event_bits.
    td_eventismember yields that word masked to the bit (nonzero when set); td_eventisempty yields 0 or 1. */

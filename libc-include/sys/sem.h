@@ -86,21 +86,21 @@ extern int semtimedop (int, struct sembuf *, unsigned long, const struct timespe
 # endif
 #endif
 #if 1
-# define GETALL 13
-# define GETNCNT 14
-# define GETPID 11
-# define GETVAL 12
-# define GETZCNT 15
 # ifndef SEM_UNDO
 #  define SEM_UNDO 4096
 # endif
-# define SETALL 17
+# define GETPID 11
+# define GETVAL 12
+# define GETALL 13
+# define GETNCNT 14
+# define GETZCNT 15
 # define SETVAL 16
+# define SETALL 17
 # define _SEM_SEMUN_UNDEFINED 1
 #endif
 #if defined __USE_MISC
-# define SEM_INFO 19
 # define SEM_STAT 18
+# define SEM_INFO 19
 # define SEM_STAT_ANY 20
 #endif
 

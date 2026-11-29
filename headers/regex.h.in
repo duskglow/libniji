@@ -12,9 +12,11 @@ __NIJI_BEGIN_C
 @@emit
 
 /* The type of a pattern buffer's translation table (its `translate` member), for programs that declare one. */
+@@place RE_TRANSLATE_TYPE
 @@if RE_TRANSLATE_TYPE
 # define RE_TRANSLATE_TYPE unsigned char *
 #endif
+@@end
 
 __NIJI_END_C
 

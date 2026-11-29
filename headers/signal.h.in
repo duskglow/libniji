@@ -22,18 +22,28 @@ __NIJI_BEGIN_C
 /* The job-control stop signal from <bits/niji-sigtstp.h>, so neither this file nor <sys/signal.h> spells its name:
    perl's Configure decides d_bsd by searching these two files for that text, and the reference's do not contain it
    (coordinator ruling #8815; the name stays visible exactly where visibility.tsv shows it). */
+@@place SIGTSTP
 @@if SIGTSTP
 # include <bits/niji-sigtstp.h>
 #endif
+@@end
 
 /* C 7.14.1: the dispositions; their addresses are macros.tsv's. */
+@@place SIG_DFL
 #define SIG_DFL ((__sighandler_t) @@value(SIG_DFL))
+@@end
+@@place SIG_IGN
 #define SIG_IGN ((__sighandler_t) @@value(SIG_IGN))
+@@end
+@@place SIG_ERR
 #define SIG_ERR ((__sighandler_t) @@value(SIG_ERR))
+@@end
 
+@@place SIG_HOLD
 @@if SIG_HOLD
 # define SIG_HOLD ((__sighandler_t) @@value(SIG_HOLD))
 #endif
+@@end
 
 /* The members of the anonymous unions of struct sigaction and siginfo_t (POSIX XSH <signal.h>: sa_handler, sa_sigaction
    and the si_* names are members there; the macros name the members the layout table records). */
@@ -41,6 +51,7 @@ __NIJI_BEGIN_C
 # define sa_handler __sigaction_handler.sa_handler
 # define sa_sigaction __sigaction_handler.sa_sigaction
 #endif
+@@place si_pid
 @@when siginfo_t
 # define si_pid _sifields._kill.si_pid
 # define si_uid _sifields._kill.si_uid
@@ -55,32 +66,49 @@ __NIJI_BEGIN_C
 # define si_band _sifields._sigpoll.si_band
 # define si_fd _sifields._sigpoll.si_fd
 #endif
+@@end
+@@place si_value
 @@when si_value
 # define si_value _sifields._rt.si_sigval
 #endif
+@@end
+@@place si_status
 @@when si_status
 # define si_status _sifields._sigchld.si_status
 #endif
+@@end
 /* sigaction(2): the bounds and protection key of a SEGV_BNDERR or SEGV_PKUERR fault, and the system call a seccomp
    filter trapped (SIGSYS): its address, number and audit architecture. */
+@@place si_lower
 @@when si_lower
 # define si_lower _sifields._sigfault._bounds._addr_bnd._lower
 #endif
+@@end
+@@place si_upper
 @@when si_upper
 # define si_upper _sifields._sigfault._bounds._addr_bnd._upper
 #endif
+@@end
+@@place si_pkey
 @@when si_pkey
 # define si_pkey _sifields._sigfault._bounds._pkey
 #endif
+@@end
+@@place si_call_addr
 @@when si_call_addr
 # define si_call_addr _sifields._sigsys._call_addr
 #endif
+@@end
+@@place si_syscall
 @@when si_syscall
 # define si_syscall _sifields._sigsys._syscall
 #endif
+@@end
+@@place si_arch
 @@when si_arch
 # define si_arch _sifields._sigsys._arch
 #endif
+@@end
 /* sigevent(3type): the thread-notification members are named at the top level of struct sigevent. */
 @@when sigevent
 # define sigev_notify_function _sigev_un._sigev_thread._function
@@ -107,6 +135,7 @@ __NIJI_BEGIN_C
 # define SIGRTMAX (__libc_current_sigrtmax ())
 #endif
 
+@@place MINSIGSTKSZ
 @@if MINSIGSTKSZ
 # if __NIJI_DYNSTACK
 /* The expansion calls __sysconf, so it is declared here (reserved.tsv: emit): C++ needs a declaration in view. */
@@ -123,6 +152,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #  define SIGSTKSZ @@value(SIGSTKSZ)
 # endif
 #endif
+@@end
 
 __NIJI_END_C
 

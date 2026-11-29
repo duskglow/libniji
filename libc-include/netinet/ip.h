@@ -77,93 +77,21 @@ union pthread_attr_t {
 typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
+#if defined __USE_MISC
+# define IP_RF 32768
+# define IP_DF 16384
+# define IP_MF 8192
+# define IP_OFFMASK 8191
+#endif
 #if 1
-# define IPDEFTTL 64
-# define IPFRAGTTL 60
-# ifndef IPOPT_CLASS_MASK
-#  define IPOPT_CLASS_MASK 96
-# endif
-# ifndef IPOPT_CONTROL
-#  define IPOPT_CONTROL 0
-# endif
-# ifndef IPOPT_COPY
-#  define IPOPT_COPY 128
-# endif
-# define IPOPT_DEBMEAS 64
-# ifndef IPOPT_EOL
-#  define IPOPT_EOL 0
-# endif
-# ifndef IPOPT_END
-#  define IPOPT_END IPOPT_EOL
-# endif
-# ifndef IPOPT_LSRR
-#  define IPOPT_LSRR 131
-# endif
-# ifndef IPOPT_MEASUREMENT
-#  define IPOPT_MEASUREMENT IPOPT_DEBMEAS
-# endif
-# define IPOPT_MINOFF 4
-# ifndef IPOPT_NOP
-#  define IPOPT_NOP 1
-# endif
-# ifndef IPOPT_NOOP
-#  define IPOPT_NOOP IPOPT_NOP
-# endif
-# ifndef IPOPT_NUMBER_MASK
-#  define IPOPT_NUMBER_MASK 31
-# endif
-# define IPOPT_OFFSET 2
-# define IPOPT_OLEN 1
-# define IPOPT_OPTVAL 0
-# ifndef IPOPT_RA
-#  define IPOPT_RA 148
-# endif
-# ifndef IPOPT_RESERVED1
-#  define IPOPT_RESERVED1 32
-# endif
-# ifndef IPOPT_RESERVED2
-#  define IPOPT_RESERVED2 96
-# endif
-# ifndef IPOPT_RR
-#  define IPOPT_RR 7
-# endif
-# define IPOPT_SATID 136
-# define IPOPT_SECURITY 130
-# ifndef IPOPT_SEC
-#  define IPOPT_SEC IPOPT_SECURITY
-# endif
-# define IPOPT_SECUR_CONFID 61749
-# define IPOPT_SECUR_EFTO 30874
-# define IPOPT_SECUR_MMMM 48205
-# define IPOPT_SECUR_RESTR 44819
-# define IPOPT_SECUR_SECRET 55176
-# define IPOPT_SECUR_TOPSECRET 27589
-# define IPOPT_SECUR_UNCLASS 0
-# ifndef IPOPT_SID
-#  define IPOPT_SID IPOPT_SATID
-# endif
-# ifndef IPOPT_SSRR
-#  define IPOPT_SSRR 137
-# endif
-# ifndef IPOPT_TS
-#  define IPOPT_TS 68
-# endif
-# ifndef IPOPT_TIMESTAMP
-#  define IPOPT_TIMESTAMP IPOPT_TS
-# endif
-# define IPOPT_TS_PRESPEC 3
-# define IPOPT_TS_TSANDADDR 1
-# define IPOPT_TS_TSONLY 0
-# define IPTOS_CLASS_CS0 0
-# define IPTOS_CLASS_CS1 32
-# define IPTOS_CLASS_CS2 64
-# define IPTOS_CLASS_CS3 96
-# define IPTOS_CLASS_CS4 128
-# define IPTOS_CLASS_CS5 160
-# define IPTOS_CLASS_CS6 192
-# define IPTOS_CLASS_CS7 224
-# define IPTOS_CLASS_DEFAULT IPTOS_CLASS_CS0
-# define IPTOS_CLASS_MASK 224
+# define IPVERSION 4
+# define IP_MAXPACKET 65535
+# define IPTOS_ECN_MASK 3
+# define IPTOS_ECN_NOT_ECT 0
+# define IPTOS_ECN_ECT1 1
+# define IPTOS_ECN_ECT0 2
+# define IPTOS_ECN_CE 3
+# define IPTOS_DSCP_MASK 252
 # define IPTOS_DSCP_AF11 40
 # define IPTOS_DSCP_AF12 48
 # define IPTOS_DSCP_AF13 56
@@ -177,35 +105,33 @@ typedef union pthread_attr_t pthread_attr_t;
 # define IPTOS_DSCP_AF42 144
 # define IPTOS_DSCP_AF43 152
 # define IPTOS_DSCP_EF 184
-# define IPTOS_DSCP_LE 4
-# define IPTOS_DSCP_MASK 252
 # define IPTOS_DSCP_VA 176
-# define IPTOS_ECN_CE 3
-# define IPTOS_ECN_ECT0 2
-# define IPTOS_ECN_ECT1 1
-# define IPTOS_ECN_MASK 3
-# define IPTOS_ECN_NOT_ECT 0
-# define IPTOS_LOWCOST 2
+# define IPTOS_DSCP_LE 4
+# define IPTOS_CLASS_MASK 224
+# define IPTOS_CLASS_CS0 0
+# define IPTOS_CLASS_CS1 32
+# define IPTOS_CLASS_CS2 64
+# define IPTOS_CLASS_CS3 96
+# define IPTOS_CLASS_CS4 128
+# define IPTOS_CLASS_CS5 160
+# define IPTOS_CLASS_CS6 192
+# define IPTOS_CLASS_CS7 224
+# define IPTOS_CLASS_DEFAULT IPTOS_CLASS_CS0
+# ifndef IPTOS_TOS_MASK
+#  define IPTOS_TOS_MASK 30
+# endif
 # ifndef IPTOS_LOWDELAY
 #  define IPTOS_LOWDELAY 16
 # endif
+# ifndef IPTOS_THROUGHPUT
+#  define IPTOS_THROUGHPUT 8
+# endif
+# ifndef IPTOS_RELIABILITY
+#  define IPTOS_RELIABILITY 4
+# endif
+# define IPTOS_LOWCOST 2
 # ifndef IPTOS_MINCOST
 #  define IPTOS_MINCOST IPTOS_LOWCOST
-# endif
-# ifndef IPTOS_PREC_CRITIC_ECP
-#  define IPTOS_PREC_CRITIC_ECP IPTOS_CLASS_CS5
-# endif
-# ifndef IPTOS_PREC_FLASH
-#  define IPTOS_PREC_FLASH IPTOS_CLASS_CS3
-# endif
-# ifndef IPTOS_PREC_FLASHOVERRIDE
-#  define IPTOS_PREC_FLASHOVERRIDE IPTOS_CLASS_CS4
-# endif
-# ifndef IPTOS_PREC_IMMEDIATE
-#  define IPTOS_PREC_IMMEDIATE IPTOS_CLASS_CS2
-# endif
-# ifndef IPTOS_PREC_INTERNETCONTROL
-#  define IPTOS_PREC_INTERNETCONTROL IPTOS_CLASS_CS6
 # endif
 # ifndef IPTOS_PREC_MASK
 #  define IPTOS_PREC_MASK IPTOS_CLASS_MASK
@@ -213,33 +139,107 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef IPTOS_PREC_NETCONTROL
 #  define IPTOS_PREC_NETCONTROL IPTOS_CLASS_CS7
 # endif
+# ifndef IPTOS_PREC_INTERNETCONTROL
+#  define IPTOS_PREC_INTERNETCONTROL IPTOS_CLASS_CS6
+# endif
+# ifndef IPTOS_PREC_CRITIC_ECP
+#  define IPTOS_PREC_CRITIC_ECP IPTOS_CLASS_CS5
+# endif
+# ifndef IPTOS_PREC_FLASHOVERRIDE
+#  define IPTOS_PREC_FLASHOVERRIDE IPTOS_CLASS_CS4
+# endif
+# ifndef IPTOS_PREC_FLASH
+#  define IPTOS_PREC_FLASH IPTOS_CLASS_CS3
+# endif
+# ifndef IPTOS_PREC_IMMEDIATE
+#  define IPTOS_PREC_IMMEDIATE IPTOS_CLASS_CS2
+# endif
 # ifndef IPTOS_PREC_PRIORITY
 #  define IPTOS_PREC_PRIORITY IPTOS_CLASS_CS1
 # endif
 # ifndef IPTOS_PREC_ROUTINE
 #  define IPTOS_PREC_ROUTINE IPTOS_CLASS_CS0
 # endif
-# ifndef IPTOS_RELIABILITY
-#  define IPTOS_RELIABILITY 4
+# ifndef IPOPT_COPY
+#  define IPOPT_COPY 128
 # endif
-# ifndef IPTOS_THROUGHPUT
-#  define IPTOS_THROUGHPUT 8
+# ifndef IPOPT_CLASS_MASK
+#  define IPOPT_CLASS_MASK 96
 # endif
-# ifndef IPTOS_TOS_MASK
-#  define IPTOS_TOS_MASK 30
+# ifndef IPOPT_NUMBER_MASK
+#  define IPOPT_NUMBER_MASK 31
 # endif
-# define IPTTLDEC 1
-# define IPVERSION 4
-# define IP_MAXPACKET 65535
-# define IP_MSS 576
-# define MAXTTL 255
+# ifndef IPOPT_CONTROL
+#  define IPOPT_CONTROL 0
+# endif
+# ifndef IPOPT_RESERVED1
+#  define IPOPT_RESERVED1 32
+# endif
+# define IPOPT_DEBMEAS 64
+# ifndef IPOPT_MEASUREMENT
+#  define IPOPT_MEASUREMENT IPOPT_DEBMEAS
+# endif
+# ifndef IPOPT_RESERVED2
+#  define IPOPT_RESERVED2 96
+# endif
+# ifndef IPOPT_EOL
+#  define IPOPT_EOL 0
+# endif
+# ifndef IPOPT_END
+#  define IPOPT_END IPOPT_EOL
+# endif
+# ifndef IPOPT_NOP
+#  define IPOPT_NOP 1
+# endif
+# ifndef IPOPT_NOOP
+#  define IPOPT_NOOP IPOPT_NOP
+# endif
+# ifndef IPOPT_RR
+#  define IPOPT_RR 7
+# endif
+# ifndef IPOPT_TS
+#  define IPOPT_TS 68
+# endif
+# ifndef IPOPT_TIMESTAMP
+#  define IPOPT_TIMESTAMP IPOPT_TS
+# endif
+# define IPOPT_SECURITY 130
+# ifndef IPOPT_SEC
+#  define IPOPT_SEC IPOPT_SECURITY
+# endif
+# ifndef IPOPT_LSRR
+#  define IPOPT_LSRR 131
+# endif
+# define IPOPT_SATID 136
+# ifndef IPOPT_SID
+#  define IPOPT_SID IPOPT_SATID
+# endif
+# ifndef IPOPT_SSRR
+#  define IPOPT_SSRR 137
+# endif
+# ifndef IPOPT_RA
+#  define IPOPT_RA 148
+# endif
+# define IPOPT_OPTVAL 0
+# define IPOPT_OLEN 1
+# define IPOPT_OFFSET 2
+# define IPOPT_MINOFF 4
 # define MAX_IPOPTLEN 40
-#endif
-#if defined __USE_MISC
-# define IP_DF 16384
-# define IP_MF 8192
-# define IP_OFFMASK 8191
-# define IP_RF 32768
+# define IPOPT_TS_TSONLY 0
+# define IPOPT_TS_TSANDADDR 1
+# define IPOPT_TS_PRESPEC 3
+# define IPOPT_SECUR_UNCLASS 0
+# define IPOPT_SECUR_CONFID 61749
+# define IPOPT_SECUR_EFTO 30874
+# define IPOPT_SECUR_MMMM 48205
+# define IPOPT_SECUR_RESTR 44819
+# define IPOPT_SECUR_SECRET 55176
+# define IPOPT_SECUR_TOPSECRET 27589
+# define MAXTTL 255
+# define IPDEFTTL 64
+# define IPFRAGTTL 60
+# define IPTTLDEC 1
+# define IP_MSS 576
 #endif
 
 /* The fields of the type-of-service octet (RFC 1349: precedence 0xe0, TOS 0x1e; RFC 2474 DSCP 0xfc, RFC 3168 ECN

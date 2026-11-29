@@ -46,13 +46,13 @@ extern struct fstab *getfsspec (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_setfsent 1
 extern int setfsent (void) __NIJI_NOTHROW;
 # endif
+# define _PATH_FSTAB "/etc/fstab"
 # define FSTAB "/etc/fstab"
-# define FSTAB_RO "ro"
-# define FSTAB_RQ "rq"
 # define FSTAB_RW "rw"
+# define FSTAB_RQ "rq"
+# define FSTAB_RO "ro"
 # define FSTAB_SW "sw"
 # define FSTAB_XX "xx"
-# define _PATH_FSTAB "/etc/fstab"
 #endif
 
 __NIJI_END_C

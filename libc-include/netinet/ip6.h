@@ -139,24 +139,24 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define IP6F_MORE_FRAG 256
 # define IP6F_OFF_MASK 63743
 # define IP6F_RESERVED_MASK 1536
-# define IP6OPT_JUMBO 194
-# define IP6OPT_JUMBO_LEN 6
-# define IP6OPT_NSAP_ADDR 195
-# define IP6OPT_PAD1 0
-# define IP6OPT_PADN 1
-# define IP6OPT_ROUTER_ALERT 5
-# define IP6OPT_TUNNEL_LIMIT 4
+# define IP6F_MORE_FRAG 256
+# define IP6OPT_TYPE_SKIP 0
 # define IP6OPT_TYPE_DISCARD 64
 # define IP6OPT_TYPE_FORCEICMP 128
 # define IP6OPT_TYPE_ICMP 192
 # define IP6OPT_TYPE_MUTABLE 32
-# define IP6OPT_TYPE_SKIP 0
-# define IP6_ALERT_AN 512
+# define IP6OPT_PAD1 0
+# define IP6OPT_PADN 1
+# define IP6OPT_JUMBO 194
+# define IP6OPT_NSAP_ADDR 195
+# define IP6OPT_TUNNEL_LIMIT 4
+# define IP6OPT_ROUTER_ALERT 5
+# define IP6OPT_JUMBO_LEN 6
 # define IP6_ALERT_MLD 0
 # define IP6_ALERT_RSVP 256
+# define IP6_ALERT_AN 512
 #endif
 
 /* The action bits of an IPv6 option type (RFC 8200 section 4.2): the high two. */

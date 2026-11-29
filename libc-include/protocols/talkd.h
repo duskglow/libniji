@@ -79,24 +79,24 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define ANNOUNCE 3
-# define BADADDR 7
-# define BADCTLADDR 8
-# define BADVERSION 6
-# define DELETE 2
-# define FAILED 2
+# define NAME_SIZE 12
+# define TTY_SIZE 16
+# define TALK_VERSION 1
 # define LEAVE_INVITE 0
 # define LOOK_UP 1
-# define MACHINE_UNKNOWN 3
-# define MAX_LIFE 60
-# define NAME_SIZE 12
-# define NOT_HERE 1
-# define PERMISSION_DENIED 4
-# define RING_WAIT 30
+# define DELETE 2
+# define ANNOUNCE 3
 # define SUCCESS 0
-# define TALK_VERSION 1
-# define TTY_SIZE 16
+# define NOT_HERE 1
+# define FAILED 2
+# define MACHINE_UNKNOWN 3
+# define PERMISSION_DENIED 4
 # define UNKNOWN_REQUEST 5
+# define BADVERSION 6
+# define BADADDR 7
+# define BADCTLADDR 8
+# define MAX_LIFE 60
+# define RING_WAIT 30
 #endif
 
 __NIJI_END_C

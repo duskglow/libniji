@@ -5,53 +5,15 @@
 #define _SYS_REG_H 1
 
 #if 1
-# ifndef CS
-#  define CS 17
-# endif
-# ifndef DS
-#  define DS 23
-# endif
-# ifndef EFLAGS
-#  define EFLAGS 18
-# endif
-# ifndef ES
-#  define ES 24
-# endif
-# ifndef FS
-#  define FS 25
-# endif
-# define FS_BASE 21
-# ifndef GS
-#  define GS 26
-# endif
-# define GS_BASE 22
-# ifndef ORIG_RAX
-#  define ORIG_RAX 15
-# endif
-# ifndef R10
-#  define R10 7
-# endif
-# ifndef R11
-#  define R11 6
-# endif
-# ifndef R12
-#  define R12 3
+# define R15 0
+# ifndef R14
+#  define R14 1
 # endif
 # ifndef R13
 #  define R13 2
 # endif
-# ifndef R14
-#  define R14 1
-# endif
-# define R15 0
-# ifndef R8
-#  define R8 9
-# endif
-# ifndef R9
-#  define R9 8
-# endif
-# ifndef RAX
-#  define RAX 10
+# ifndef R12
+#  define R12 3
 # endif
 # ifndef RBP
 #  define RBP 4
@@ -59,26 +21,64 @@
 # ifndef RBX
 #  define RBX 5
 # endif
+# ifndef R11
+#  define R11 6
+# endif
+# ifndef R10
+#  define R10 7
+# endif
+# ifndef R9
+#  define R9 8
+# endif
+# ifndef R8
+#  define R8 9
+# endif
+# ifndef RAX
+#  define RAX 10
+# endif
 # ifndef RCX
 #  define RCX 11
-# endif
-# ifndef RDI
-#  define RDI 14
 # endif
 # ifndef RDX
 #  define RDX 12
 # endif
+# ifndef RSI
+#  define RSI 13
+# endif
+# ifndef RDI
+#  define RDI 14
+# endif
+# ifndef ORIG_RAX
+#  define ORIG_RAX 15
+# endif
 # ifndef RIP
 #  define RIP 16
 # endif
-# ifndef RSI
-#  define RSI 13
+# ifndef CS
+#  define CS 17
+# endif
+# ifndef EFLAGS
+#  define EFLAGS 18
 # endif
 # ifndef RSP
 #  define RSP 19
 # endif
 # ifndef SS
 #  define SS 20
+# endif
+# define FS_BASE 21
+# define GS_BASE 22
+# ifndef DS
+#  define DS 23
+# endif
+# ifndef ES
+#  define ES 24
+# endif
+# ifndef FS
+#  define FS 25
+# endif
+# ifndef GS
+#  define GS 26
 # endif
 #endif
 

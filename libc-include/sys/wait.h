@@ -416,41 +416,43 @@ extern int wait3 (int *, int, struct rusage *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
+# define __FD_SETSIZE 1024
 # ifndef WNOHANG
 #  define WNOHANG 1
 # endif
 # ifndef WUNTRACED
 #  define WUNTRACED 2
 # endif
-# define __FD_SETSIZE 1024
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# ifndef WSTOPPED
+#  define WSTOPPED 2
+# endif
+# ifndef WEXITED
+#  define WEXITED 4
+# endif
+# ifndef WCONTINUED
+#  define WCONTINUED 8
+# endif
+# ifndef WNOWAIT
+#  define WNOWAIT 16777216
+# endif
+#endif
+#if 1
+# ifndef __WNOTHREAD
+#  define __WNOTHREAD 536870912
+# endif
 # ifndef __WALL
 #  define __WALL 1073741824
 # endif
 # ifndef __WCLONE
 #  define __WCLONE 2147483648U
 # endif
-# ifndef __WNOTHREAD
-#  define __WNOTHREAD 536870912
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# ifndef WCONTINUED
-#  define WCONTINUED 8
-# endif
-# ifndef WEXITED
-#  define WEXITED 4
-# endif
-# ifndef WNOWAIT
-#  define WNOWAIT 16777216
-# endif
-# ifndef WSTOPPED
-#  define WSTOPPED 2
-# endif
 #endif
 #if defined __USE_MISC
+# define WCOREFLAG 128
 # define WAIT_ANY (-1)
 # define WAIT_MYPGRP 0
-# define WCOREFLAG 128
 #endif
 
 #if __NIJI_DYNSTACK

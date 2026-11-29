@@ -479,29 +479,17 @@ enum {
 };
 #  endif
 # endif
-# define AIO_ALLDONE AIO_ALLDONE
-# define AIO_CANCELED AIO_CANCELED
-# define AIO_NOTCANCELED AIO_NOTCANCELED
-# define LIO_NOP LIO_NOP
-# define LIO_NOWAIT LIO_NOWAIT
-# define LIO_READ LIO_READ
-# define LIO_WAIT LIO_WAIT
-# define LIO_WRITE LIO_WRITE
-# ifndef SIGEV_NONE
-#  define SIGEV_NONE SIGEV_NONE
-# endif
-# ifndef SIGEV_SIGNAL
-#  define SIGEV_SIGNAL SIGEV_SIGNAL
-# endif
-# ifndef SIGEV_THREAD
-#  define SIGEV_THREAD SIGEV_THREAD
-# endif
-# ifndef SIGEV_THREAD_ID
-#  define SIGEV_THREAD_ID SIGEV_THREAD_ID
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
@@ -513,14 +501,26 @@ enum {
 #  define __FLOAT_WORD_ORDER 1234
 # endif
 # endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
+# ifndef SIGEV_SIGNAL
+#  define SIGEV_SIGNAL SIGEV_SIGNAL
 # endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
+# ifndef SIGEV_NONE
+#  define SIGEV_NONE SIGEV_NONE
 # endif
+# ifndef SIGEV_THREAD
+#  define SIGEV_THREAD SIGEV_THREAD
+# endif
+# ifndef SIGEV_THREAD_ID
+#  define SIGEV_THREAD_ID SIGEV_THREAD_ID
+# endif
+# define AIO_CANCELED AIO_CANCELED
+# define AIO_NOTCANCELED AIO_NOTCANCELED
+# define AIO_ALLDONE AIO_ALLDONE
+# define LIO_READ LIO_READ
+# define LIO_WRITE LIO_WRITE
+# define LIO_NOP LIO_NOP
+# define LIO_WAIT LIO_WAIT
+# define LIO_NOWAIT LIO_NOWAIT
 #endif
 
 __NIJI_END_C

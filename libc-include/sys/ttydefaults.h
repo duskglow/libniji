@@ -9,47 +9,47 @@
 __NIJI_BEGIN_C
 
 #if 1
-# define CBRK '\000'
-# define CDISCARD 15
-# define CDSUSP 25
-# define CEOF 4
-# define CEOL '\000'
-# define CEOT CEOF
-# define CERASE 127
-# define CFLUSH CDISCARD
-# define CINTR 3
-# define CKILL 21
-# define CLNEXT 22
-# define CMIN 1
-# define CQUIT 28
-# define CREPRINT 18
-# define CRPRNT CREPRINT
-# define CSTART 17
-# define CSTATUS '\000'
-# define CSTOP 19
-# define CSUSP 26
-# define CTIME 0
-# define CWERASE 23
-# ifndef __NIJI_D_m_TTYDEF_CFLAG
-#  define __NIJI_D_m_TTYDEF_CFLAG 1
-# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
-# endif
 # ifndef __NIJI_D_m_TTYDEF_IFLAG
 #  define __NIJI_D_m_TTYDEF_IFLAG 1
 # define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)
-# endif
-# ifndef __NIJI_D_m_TTYDEF_LFLAG
-#  define __NIJI_D_m_TTYDEF_LFLAG 1
-# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
 # endif
 # ifndef __NIJI_D_m_TTYDEF_OFLAG
 #  define __NIJI_D_m_TTYDEF_OFLAG 1
 # define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)
 # endif
+# ifndef __NIJI_D_m_TTYDEF_LFLAG
+#  define __NIJI_D_m_TTYDEF_LFLAG 1
+# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
+# endif
+# ifndef __NIJI_D_m_TTYDEF_CFLAG
+#  define __NIJI_D_m_TTYDEF_CFLAG 1
+# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
+# endif
 # ifndef __NIJI_D_m_TTYDEF_SPEED
 #  define __NIJI_D_m_TTYDEF_SPEED 1
 # define TTYDEF_SPEED B9600
 # endif
+# define CEOF 4
+# define CEOL '\000'
+# define CERASE 127
+# define CINTR 3
+# define CSTATUS '\000'
+# define CKILL 21
+# define CMIN 1
+# define CQUIT 28
+# define CSUSP 26
+# define CTIME 0
+# define CDSUSP 25
+# define CSTART 17
+# define CSTOP 19
+# define CLNEXT 22
+# define CDISCARD 15
+# define CWERASE 23
+# define CREPRINT 18
+# define CEOT CEOF
+# define CBRK '\000'
+# define CRPRNT CREPRINT
+# define CFLUSH CDISCARD
 #endif
 
 #if 1

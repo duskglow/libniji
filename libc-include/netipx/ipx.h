@@ -73,27 +73,27 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define IPX_CRTITF 1
+# define _SS_SIZE 128
+# define SOL_IPX 256
+# define IPX_TYPE 1
+# define IPX_NODE_LEN 6
+# define IPX_MTU 576
 # define IPX_DLTITF 0
-# define IPX_FRAME_8022 2
-# define IPX_FRAME_8023 4
-# define IPX_FRAME_ETHERII 3
+# define IPX_CRTITF 1
 # define IPX_FRAME_NONE 0
 # define IPX_FRAME_SNAP 1
+# define IPX_FRAME_8022 2
+# define IPX_FRAME_ETHERII 3
+# define IPX_FRAME_8023 4
 # define IPX_FRAME_TR_8022 5
-# define IPX_INTERNAL 2
-# define IPX_MTU 576
-# define IPX_NODE_LEN 6
+# define IPX_SPECIAL_NONE 0
 # define IPX_PRIMARY 1
+# define IPX_INTERNAL 2
 # define IPX_ROUTE_NO_ROUTER 0
+# define IPX_RT_SNAP 8
 # define IPX_RT_8022 4
 # define IPX_RT_BLUEBOOK 2
 # define IPX_RT_ROUTED 1
-# define IPX_RT_SNAP 8
-# define IPX_SPECIAL_NONE 0
-# define IPX_TYPE 1
-# define SOL_IPX 256
-# define _SS_SIZE 128
 #endif
 
 /* The IPX ioctl requests count from SIOCPROTOPRIVATE, which this header does not define: a program takes it from

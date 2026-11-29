@@ -520,64 +520,23 @@ enum {
 # endif
 #endif
 #if 1
-# define _DIRENT_MATCHES_DIRENT64 1
 # define __FD_SETSIZE 1024
+# define _DIRENT_MATCHES_DIRENT64 1
 #endif
 #if defined __USE_MISC
-# define _POSIX_OPEN_MAX 20
-#endif
-#if defined __USE_GNU
-# define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
-#endif
-#if defined __USE_MISC
-# define _POSIX_PIPE_BUF 512
-#endif
-#if defined __USE_GNU
-# define _POSIX_HIWAT _POSIX_PIPE_BUF
-# define _POSIX_QLIMIT 1
-# define _POSIX_UIO_MAXIOV 16
-#endif
-#if defined __USE_MISC
-# define AIO_PRIO_DELTA_MAX 20
-# define DELAYTIMER_MAX 2147483647
-# define DT_BLK DT_BLK
+# define DT_UNKNOWN DT_UNKNOWN
+# define DT_FIFO DT_FIFO
 # define DT_CHR DT_CHR
 # define DT_DIR DT_DIR
-# define DT_FIFO DT_FIFO
-# define DT_LNK DT_LNK
+# define DT_BLK DT_BLK
 # define DT_REG DT_REG
+# define DT_LNK DT_LNK
 # define DT_SOCK DT_SOCK
-# define DT_UNKNOWN DT_UNKNOWN
 # define DT_WHT DT_WHT
-# define HOST_NAME_MAX 64
-# define LOGIN_NAME_MAX 256
-# define NAME_MAX 255
-# ifndef MAXNAMLEN
-#  define MAXNAMLEN NAME_MAX
-# endif
-# define MAX_CANON 255
-# define MAX_INPUT 255
-# define MQ_PRIO_MAX 32768
-# define NGROUPS_MAX 65536
-# define PATH_MAX 4096
-# define PIPE_BUF 4096
-# define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
-# define PTHREAD_DESTRUCTOR_ITERATIONS _POSIX_THREAD_DESTRUCTOR_ITERATIONS
-# define PTHREAD_KEYS_MAX 1024
-# define RTSIG_MAX 32
-# define SEM_VALUE_MAX 2147483647
-# ifndef SSIZE_MAX
-#  define SSIZE_MAX 9223372036854775807L
-# endif
-# define TTY_NAME_MAX 32
-# define XATTR_LIST_MAX 65536
-# define XATTR_NAME_MAX 255
-# define XATTR_SIZE_MAX 65536
 # define _POSIX_AIO_LISTIO_MAX 2
 # define _POSIX_AIO_MAX 1
 # define _POSIX_ARG_MAX 4096
 # define _POSIX_CHILD_MAX 25
-# define _POSIX_CLOCKRES_MIN 20000000
 # define _POSIX_DELAYTIMER_MAX 32
 # define _POSIX_HOST_NAME_MAX 255
 # define _POSIX_LINK_MAX 8
@@ -588,7 +547,14 @@ enum {
 # define _POSIX_MQ_PRIO_MAX 32
 # define _POSIX_NAME_MAX 14
 # define _POSIX_NGROUPS_MAX 8
+# define _POSIX_OPEN_MAX 20
+#endif
+#if defined __USE_GNU
+# define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
+#endif
+#if defined __USE_MISC
 # define _POSIX_PATH_MAX 256
+# define _POSIX_PIPE_BUF 512
 # define _POSIX_RE_DUP_MAX 255
 # define _POSIX_RTSIG_MAX 8
 # define _POSIX_SEM_NSEMS_MAX 256
@@ -598,11 +564,45 @@ enum {
 # define _POSIX_STREAM_MAX 8
 # define _POSIX_SYMLINK_MAX 255
 # define _POSIX_SYMLOOP_MAX 8
-# define _POSIX_THREAD_KEYS_MAX 128
-# define _POSIX_THREAD_THREADS_MAX 64
 # define _POSIX_TIMER_MAX 32
 # define _POSIX_TTY_NAME_MAX 9
 # define _POSIX_TZNAME_MAX 6
+#endif
+#if defined __USE_GNU
+# define _POSIX_QLIMIT 1
+# define _POSIX_HIWAT _POSIX_PIPE_BUF
+# define _POSIX_UIO_MAXIOV 16
+#endif
+#if defined __USE_MISC
+# define _POSIX_CLOCKRES_MIN 20000000
+# define _POSIX_THREAD_KEYS_MAX 128
+# define PTHREAD_KEYS_MAX 1024
+# define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
+# define PTHREAD_DESTRUCTOR_ITERATIONS _POSIX_THREAD_DESTRUCTOR_ITERATIONS
+# define _POSIX_THREAD_THREADS_MAX 64
+# define AIO_PRIO_DELTA_MAX 20
+# define DELAYTIMER_MAX 2147483647
+# define TTY_NAME_MAX 32
+# define LOGIN_NAME_MAX 256
+# define HOST_NAME_MAX 64
+# define MQ_PRIO_MAX 32768
+# define SEM_VALUE_MAX 2147483647
+# ifndef SSIZE_MAX
+#  define SSIZE_MAX 9223372036854775807L
+# endif
+# define NAME_MAX 255
+# ifndef MAXNAMLEN
+#  define MAXNAMLEN NAME_MAX
+# endif
+# define MAX_CANON 255
+# define MAX_INPUT 255
+# define NGROUPS_MAX 65536
+# define PATH_MAX 4096
+# define PIPE_BUF 4096
+# define RTSIG_MAX 32
+# define XATTR_LIST_MAX 65536
+# define XATTR_NAME_MAX 255
+# define XATTR_SIZE_MAX 65536
 #endif
 
 /* d_fileno: the GNU C Library manual's other name of d_ino ("Directory Entries"), a macro in every configuration, so

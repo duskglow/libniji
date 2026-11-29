@@ -89,16 +89,16 @@ extern int msgsnd (int, const void *, unsigned long, int);
 # endif
 #endif
 #if defined __USE_GNU
-# ifndef MSG_COPY
-#  define MSG_COPY 16384
-# endif
 # ifndef MSG_EXCEPT
 #  define MSG_EXCEPT 8192
 # endif
+# ifndef MSG_COPY
+#  define MSG_COPY 16384
+# endif
 #endif
 #if defined __USE_MISC
-# define MSG_INFO 12
 # define MSG_STAT 11
+# define MSG_INFO 12
 # define MSG_STAT_ANY 13
 #endif
 

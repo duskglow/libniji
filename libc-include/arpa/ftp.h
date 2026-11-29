@@ -9,32 +9,32 @@
 __NIJI_BEGIN_C
 
 #if 1
-# define BLK_BYTECOUNT 2
-# define BLK_EOF 64
-# define BLK_EOR 128
-# define BLK_ERRORS 32
-# define BLK_RESTART 16
+# define PRELIM 1
 # define COMPLETE 2
 # define CONTINUE 3
-# define ERROR 5
-# define FORM_C 3
-# define FORM_N 1
-# define FORM_T 2
-# define MODE_B 2
-# define MODE_C 3
-# define MODE_S 1
-# define PRELIM 1
-# define REC_EOF '\002'
-# define REC_EOR '\001'
-# define REC_ESC '\377'
-# define STRU_F 1
-# define STRU_P 3
-# define STRU_R 2
 # define TRANSIENT 4
+# define ERROR 5
 # define TYPE_A 1
 # define TYPE_E 2
 # define TYPE_I 3
 # define TYPE_L 4
+# define FORM_N 1
+# define FORM_T 2
+# define FORM_C 3
+# define STRU_F 1
+# define STRU_R 2
+# define STRU_P 3
+# define MODE_S 1
+# define MODE_B 2
+# define MODE_C 3
+# define REC_ESC '\377'
+# define REC_EOR '\001'
+# define REC_EOF '\002'
+# define BLK_EOR 128
+# define BLK_EOF 64
+# define BLK_ERRORS 32
+# define BLK_RESTART 16
+# define BLK_BYTECOUNT 2
 #endif
 
 /* The printable names of RFC 959's representation types (TYPE_A .. TYPE_L), file structures (STRU_F .. STRU_P),

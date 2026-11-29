@@ -977,47 +977,53 @@ extern char *tempnam (const char *, const char *) __NIJI_NOTHROW __attribute__ (
 # endif
 #endif
 #if 1
-# define BUFSIZ 8192
-# define EOF (-1)
-# define FILENAME_MAX 4096
-# define FOPEN_MAX 16
-# define L_tmpnam 20
-# define SEEK_CUR 1
-# define SEEK_END 2
-# define SEEK_SET 0
-# define TMP_MAX 238328
-# define _IOFBF 0
-# define _IOLBF 1
-# define _IONBF 2
+# define __FD_SETSIZE 1024
 # define _IO_EOF_SEEN 16
 # define _IO_ERR_SEEN 32
 # define _IO_USER_LOCK 32768
-# define __FD_SETSIZE 1024
+# define _IOFBF 0
+# define _IOLBF 1
+# define _IONBF 2
+# define BUFSIZ 8192
+# define EOF (-1)
+# define SEEK_SET 0
+# define SEEK_CUR 1
+# define SEEK_END 2
 #endif
-#if __NIJI_ISOC >= 2023
-# define _PRINTF_NAN_LEN_MAX 4
+#if defined __USE_GNU
+# define SEEK_DATA 3
+# define SEEK_HOLE 4
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# define P_tmpdir "/tmp"
+#endif
+#if 1
+# define L_tmpnam 20
+# define TMP_MAX 238328
+# define FILENAME_MAX 4096
 #endif
 #if __NIJI_POSIX >= 1
 # define L_ctermid 9
 #endif
+#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
+# define L_cuserid 9
+#endif
+#if 1
+# define FOPEN_MAX 16
+#endif
+#if __NIJI_ISOC >= 2023
+# define _PRINTF_NAN_LEN_MAX 4
+#endif
 #if defined __USE_GNU
-# ifndef RENAME_EXCHANGE
-#  define RENAME_EXCHANGE 2
-# endif
 # ifndef RENAME_NOREPLACE
 #  define RENAME_NOREPLACE 1
+# endif
+# ifndef RENAME_EXCHANGE
+#  define RENAME_EXCHANGE 2
 # endif
 # ifndef RENAME_WHITEOUT
 #  define RENAME_WHITEOUT 4
 # endif
-# define SEEK_DATA 3
-# define SEEK_HOLE 4
-#endif
-#if defined __USE_GNU || (__NIJI_POSIX >= 1 && __NIJI_POSIX < 200112)
-# define L_cuserid 9
-#endif
-#if defined __USE_MISC || __NIJI_XSI >= 400
-# define P_tmpdir "/tmp"
 #endif
 
 #if __NIJI_ISOC < 2011 || (__NIJI_CXX >= 1 && __NIJI_CXX < 3)

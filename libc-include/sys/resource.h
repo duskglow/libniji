@@ -34,27 +34,6 @@ enum __rlimit_resource {
   __RLIM_NLIMITS = 16,
 };
 # endif
-# ifndef RLIMIT_AS
-#  define RLIMIT_AS RLIMIT_AS
-# endif
-# ifndef RLIMIT_CORE
-#  define RLIMIT_CORE RLIMIT_CORE
-# endif
-# ifndef RLIMIT_CPU
-#  define RLIMIT_CPU RLIMIT_CPU
-# endif
-# ifndef RLIMIT_DATA
-#  define RLIMIT_DATA RLIMIT_DATA
-# endif
-# ifndef RLIMIT_FSIZE
-#  define RLIMIT_FSIZE RLIMIT_FSIZE
-# endif
-# ifndef RLIMIT_NOFILE
-#  define RLIMIT_NOFILE RLIMIT_NOFILE
-# endif
-# ifndef RLIMIT_STACK
-#  define RLIMIT_STACK RLIMIT_STACK
-# endif
 # ifndef __NIJI_D_enum___priority_which
 #  define __NIJI_D_enum___priority_which 1
 enum __priority_which {
@@ -62,15 +41,6 @@ enum __priority_which {
   PRIO_PGRP = 1,
   PRIO_USER = 2,
 };
-# endif
-# ifndef PRIO_PGRP
-#  define PRIO_PGRP PRIO_PGRP
-# endif
-# ifndef PRIO_PROCESS
-#  define PRIO_PROCESS PRIO_PROCESS
-# endif
-# ifndef PRIO_USER
-#  define PRIO_USER PRIO_USER
 # endif
 
 /* The type of getpriority's and setpriority's first parameter: the enumeration in C under _GNU_SOURCE, int otherwise
@@ -527,37 +497,78 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # endif
 #endif
 #if 1
-# define PRIO_MAX 20
-# define PRIO_MIN (-20)
-# ifndef PRIO_PGRP
-#  define PRIO_PGRP PRIO_PGRP
-# endif
-# ifndef PRIO_PROCESS
-#  define PRIO_PROCESS PRIO_PROCESS
-# endif
-# ifndef PRIO_USER
-#  define PRIO_USER PRIO_USER
-# endif
-# ifndef RLIMIT_AS
-#  define RLIMIT_AS RLIMIT_AS
-# endif
-# ifndef RLIMIT_CORE
-#  define RLIMIT_CORE RLIMIT_CORE
-# endif
+# define __FD_SETSIZE 1024
 # ifndef RLIMIT_CPU
 #  define RLIMIT_CPU RLIMIT_CPU
 # endif
+#endif
+# ifndef RLIMIT_CPU
+#  define RLIMIT_CPU RLIMIT_CPU
+# endif
+#if 1
+# ifndef RLIMIT_FSIZE
+#  define RLIMIT_FSIZE RLIMIT_FSIZE
+# endif
+#endif
+# ifndef RLIMIT_FSIZE
+#  define RLIMIT_FSIZE RLIMIT_FSIZE
+# endif
+#if 1
 # ifndef RLIMIT_DATA
 #  define RLIMIT_DATA RLIMIT_DATA
 # endif
-# ifndef RLIMIT_FSIZE
-#  define RLIMIT_FSIZE RLIMIT_FSIZE
+#endif
+# ifndef RLIMIT_DATA
+#  define RLIMIT_DATA RLIMIT_DATA
+# endif
+#if 1
+# ifndef RLIMIT_STACK
+#  define RLIMIT_STACK RLIMIT_STACK
+# endif
+#endif
+# ifndef RLIMIT_STACK
+#  define RLIMIT_STACK RLIMIT_STACK
+# endif
+#if 1
+# ifndef RLIMIT_CORE
+#  define RLIMIT_CORE RLIMIT_CORE
+# endif
+#endif
+# ifndef RLIMIT_CORE
+#  define RLIMIT_CORE RLIMIT_CORE
+# endif
+#if 1
+# ifndef RLIMIT_RSS
+#  define RLIMIT_RSS __RLIMIT_RSS
+# endif
+# ifndef RLIMIT_NOFILE
+#  define RLIMIT_NOFILE RLIMIT_NOFILE
+# endif
+#endif
+# ifndef RLIMIT_NOFILE
+#  define RLIMIT_NOFILE RLIMIT_NOFILE
+# endif
+#if 1
+# define RLIMIT_OFILE RLIMIT_NOFILE
+# ifndef RLIMIT_AS
+#  define RLIMIT_AS RLIMIT_AS
+# endif
+#endif
+# ifndef RLIMIT_AS
+#  define RLIMIT_AS RLIMIT_AS
+# endif
+#if 1
+# ifndef RLIMIT_NPROC
+#  define RLIMIT_NPROC __RLIMIT_NPROC
+# endif
+# ifndef RLIMIT_MEMLOCK
+#  define RLIMIT_MEMLOCK __RLIMIT_MEMLOCK
 # endif
 # ifndef RLIMIT_LOCKS
 #  define RLIMIT_LOCKS __RLIMIT_LOCKS
 # endif
-# ifndef RLIMIT_MEMLOCK
-#  define RLIMIT_MEMLOCK __RLIMIT_MEMLOCK
+# ifndef RLIMIT_SIGPENDING
+#  define RLIMIT_SIGPENDING __RLIMIT_SIGPENDING
 # endif
 # ifndef RLIMIT_MSGQUEUE
 #  define RLIMIT_MSGQUEUE __RLIMIT_MSGQUEUE
@@ -565,48 +576,33 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # ifndef RLIMIT_NICE
 #  define RLIMIT_NICE __RLIMIT_NICE
 # endif
-# define RLIMIT_NLIMITS __RLIMIT_NLIMITS
-# ifndef RLIMIT_NOFILE
-#  define RLIMIT_NOFILE RLIMIT_NOFILE
-# endif
-# ifndef RLIMIT_NPROC
-#  define RLIMIT_NPROC __RLIMIT_NPROC
-# endif
-# define RLIMIT_OFILE RLIMIT_NOFILE
-# ifndef RLIMIT_RSS
-#  define RLIMIT_RSS __RLIMIT_RSS
-# endif
 # ifndef RLIMIT_RTPRIO
 #  define RLIMIT_RTPRIO __RLIMIT_RTPRIO
 # endif
 # ifndef RLIMIT_RTTIME
 #  define RLIMIT_RTTIME __RLIMIT_RTTIME
 # endif
-# ifndef RLIMIT_SIGPENDING
-#  define RLIMIT_SIGPENDING __RLIMIT_SIGPENDING
-# endif
-# ifndef RLIMIT_STACK
-#  define RLIMIT_STACK RLIMIT_STACK
+# define RLIMIT_NLIMITS __RLIMIT_NLIMITS
+# ifndef RLIM_NLIMITS
+#  define RLIM_NLIMITS __RLIMIT_NLIMITS
 # endif
 # ifndef RLIM_INFINITY
 #  define RLIM_INFINITY 18446744073709551615UL
 # endif
-# ifndef RLIM_NLIMITS
-#  define RLIM_NLIMITS __RLIMIT_NLIMITS
-# endif
-# define RLIM_SAVED_CUR RLIM_INFINITY
-# define RLIM_SAVED_MAX RLIM_INFINITY
-# ifndef RUSAGE_CHILDREN
-#  define RUSAGE_CHILDREN RUSAGE_CHILDREN
-# endif
-# ifndef RUSAGE_SELF
-#  define RUSAGE_SELF RUSAGE_SELF
-# endif
-# define __FD_SETSIZE 1024
 #endif
 #if __NIJI_LFS64
 # ifndef RLIM64_INFINITY
 #  define RLIM64_INFINITY 18446744073709551615ULL
+# endif
+#endif
+#if 1
+# define RLIM_SAVED_MAX RLIM_INFINITY
+# define RLIM_SAVED_CUR RLIM_INFINITY
+# ifndef RUSAGE_SELF
+#  define RUSAGE_SELF RUSAGE_SELF
+# endif
+# ifndef RUSAGE_CHILDREN
+#  define RUSAGE_CHILDREN RUSAGE_CHILDREN
 # endif
 #endif
 #if defined __USE_GNU
@@ -615,6 +611,32 @@ extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, stru
 # endif
 # define RUSAGE_LWP RUSAGE_THREAD
 #endif
+#if 1
+# define PRIO_MIN (-20)
+# define PRIO_MAX 20
+# ifndef PRIO_PROCESS
+#  define PRIO_PROCESS PRIO_PROCESS
+# endif
+#endif
+# ifndef PRIO_PROCESS
+#  define PRIO_PROCESS PRIO_PROCESS
+# endif
+#if 1
+# ifndef PRIO_PGRP
+#  define PRIO_PGRP PRIO_PGRP
+# endif
+#endif
+# ifndef PRIO_PGRP
+#  define PRIO_PGRP PRIO_PGRP
+# endif
+#if 1
+# ifndef PRIO_USER
+#  define PRIO_USER PRIO_USER
+# endif
+#endif
+# ifndef PRIO_USER
+#  define PRIO_USER PRIO_USER
+# endif
 
 
 __NIJI_END_C

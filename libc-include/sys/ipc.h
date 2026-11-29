@@ -300,6 +300,7 @@ typedef unsigned int uid_t;
 #  define __NIJI_D_ftok 1
 extern int ftok (const char *, int) __NIJI_NOTHROW;
 # endif
+# define __FD_SETSIZE 1024
 # ifndef IPC_CREAT
 #  define IPC_CREAT 512
 # endif
@@ -309,16 +310,17 @@ extern int ftok (const char *, int) __NIJI_NOTHROW;
 # ifndef IPC_NOWAIT
 #  define IPC_NOWAIT 2048
 # endif
-# ifndef IPC_PRIVATE
-#  define IPC_PRIVATE 0
-# endif
 # define IPC_RMID 0
 # define IPC_SET 1
 # define IPC_STAT 2
-# define __FD_SETSIZE 1024
 #endif
 #if defined __USE_GNU
 # define IPC_INFO 3
+#endif
+#if 1
+# ifndef IPC_PRIVATE
+#  define IPC_PRIVATE 0
+# endif
 #endif
 
 __NIJI_END_C

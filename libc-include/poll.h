@@ -314,71 +314,75 @@ extern int ppoll (struct pollfd *, unsigned long, const struct timespec *, const
 # endif
 #endif
 #if 1
-# ifndef POLLERR
-#  define POLLERR 8
-# endif
-# ifndef POLLHUP
-#  define POLLHUP 16
-# endif
 # ifndef POLLIN
 #  define POLLIN 1
-# endif
-# ifndef POLLNVAL
-#  define POLLNVAL 32
-# endif
-# ifndef POLLOUT
-#  define POLLOUT 4
 # endif
 # ifndef POLLPRI
 #  define POLLPRI 2
 # endif
+# ifndef POLLOUT
+#  define POLLOUT 4
+# endif
 #endif
 #if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# ifndef POLLRDBAND
-#  define POLLRDBAND 128
-# endif
 # ifndef POLLRDNORM
 #  define POLLRDNORM 64
 # endif
-# ifndef POLLWRBAND
-#  define POLLWRBAND 512
+# ifndef POLLRDBAND
+#  define POLLRDBAND 128
 # endif
 # ifndef POLLWRNORM
 #  define POLLWRNORM 256
+# endif
+# ifndef POLLWRBAND
+#  define POLLWRBAND 512
 # endif
 #endif
 #if defined __USE_GNU
 # ifndef POLLMSG
 #  define POLLMSG 1024
 # endif
+# ifndef POLLREMOVE
+#  define POLLREMOVE 4096
+# endif
 # ifndef POLLRDHUP
 #  define POLLRDHUP 8192
 # endif
-# ifndef POLLREMOVE
-#  define POLLREMOVE 4096
+#endif
+#if 1
+# ifndef POLLERR
+#  define POLLERR 8
+# endif
+# ifndef POLLHUP
+#  define POLLHUP 16
+# endif
+# ifndef POLLNVAL
+#  define POLLNVAL 32
+# endif
+#endif
+#if defined __USE_GNU
+# define __FD_SETSIZE 1024
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
 # ifndef __NIJI_D_m___BIG_ENDIAN
 #  define __NIJI_D_m___BIG_ENDIAN 1
 # define __BIG_ENDIAN 4321
 # endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
 # ifndef __NIJI_D_m___BYTE_ORDER
 #  define __NIJI_D_m___BYTE_ORDER 1
 # define __BYTE_ORDER 1234
 # endif
-# define __FD_SETSIZE 1024
 # ifndef __NIJI_D_m___FLOAT_WORD_ORDER
 #  define __NIJI_D_m___FLOAT_WORD_ORDER 1
 # ifndef __FLOAT_WORD_ORDER
 #  define __FLOAT_WORD_ORDER 1234
 # endif
-# endif
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# define __LITTLE_ENDIAN 1234
-# endif
-# ifndef __NIJI_D_m___PDP_ENDIAN
-#  define __NIJI_D_m___PDP_ENDIAN 1
-# define __PDP_ENDIAN 3412
 # endif
 #endif
 #if __NIJI_FORTIFY > 0
