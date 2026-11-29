@@ -1,6 +1,6 @@
 # HEADERS-STAGE2-GAPS-S: handoff (leg 1)
 
-Branch task/headers-stage2-gaps-s, cut from origin/next 580cff740, no merge. Role keke:~/w/n1. Job scripts and
+Branch task/headers-stage2-gaps-s, cut from origin/next 580cff740, no merge; leg-1 code head c33507b54 (precheck GREEN, job headers-stage2-gaps-s-precheck-2; no gate or plants yet). Role keke:~/w/n1. Job scripts and
 outputs in keke:~/work/headers-stage2-gaps-s/ (gen.sh = headers-gen + sweep + distinct.py for a run tag; regen.sh =
 the same after a fresh probe; show.py HEADER CFG = libniji's sequence with stock ranks, `**` = out of order;
 dbg.py HEADER CFG NAME... = deps/unit/expected position; fails.py = libniji -E failures; sweep-r8.txt and

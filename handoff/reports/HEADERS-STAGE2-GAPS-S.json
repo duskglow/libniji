@@ -1,0 +1,8 @@
+{"task": "HEADERS-STAGE2-GAPS-S",
+ "result": "leg 1 (WIP): headers emit macros in the reference's -dD order (spec/abi/macro-order.tsv, @@place); apparmor repro matches stock; family sweep 879015 -> 899, residue 19 names for leg 2",
+ "branch": "task/headers-stage2-gaps-s", "head": "c33507b54",
+ "jobs": [{"host": "keke", "label": "headers-stage2-gaps-s-precheck-2"}],
+ "rulings": [{"item": "GAPS-N's rule (a macro after the macros it names) conflicts with the reference's order in 1029 name placements across the sweep's sequences (SIGIO/SIGPOLL, SIGCLD/SIGCHLD, IP_RECVRETOPTS/IP_RETOPTS, AT_HANDLE_FID/AT_REMOVEDIR): a first-match table by value then picks the other name of the pair than the reference does", "recommendation": "keep GAPS-N's rule as the brief says (the sweep measures against the reference's order adjusted by it); revisit only if a package reads one of these pairs"}],
+ "informational": ["Cross-header interleaving (where an included header's block of macros lands among the including header's own) differs in 35926 places; not readable by a family or first-match table, so outside the sweep's blocking measure"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "macro-order sweep, differences within a family in one public header (9204 header x configuration sequences)", "before": 879015, "after": 899, "unit": "names out of order", "measured": true}]}
