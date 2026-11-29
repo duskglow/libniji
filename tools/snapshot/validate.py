@@ -610,7 +610,9 @@ class Ssh:
         h = self.hosts[cls]
         # ssh = "local": the class is the machine the driver runs on (the agent side, which reaches every host; the
         # relay between hosts that cannot reach each other runs there).
-        argv = ["sh", "-c", cmd] if h["ssh"] == LOCAL else ["ssh", "-o", "BatchMode=yes", h["ssh"], cmd]
+        # (bash, as the hosts' login shells run an ssh command: dash execs the last command of a background list,
+        # which would hide a start that keeps the session open)
+        argv = ["bash", "-c", cmd] if h["ssh"] == LOCAL else ["ssh", "-o", "BatchMode=yes", h["ssh"], cmd]
         r = subprocess.run(argv, input=inp, capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
