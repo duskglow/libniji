@@ -1,8 +1,19 @@
 {"task": "HEADERS-STAGE2-GAPS-S",
- "result": "leg 1 (WIP): headers emit macros in the reference's -dD order (spec/abi/macro-order.tsv, @@place); apparmor repro matches stock; family sweep 879015 -> 899, residue 19 names for leg 2",
- "branch": "task/headers-stage2-gaps-s", "head": "c33507b54",
- "jobs": [{"host": "keke", "label": "headers-stage2-gaps-s-precheck-2"}],
- "rulings": [{"item": "GAPS-N's rule (a macro after the macros it names) conflicts with the reference's order in 1029 name placements across the sweep's sequences (SIGIO/SIGPOLL, SIGCLD/SIGCHLD, IP_RECVRETOPTS/IP_RETOPTS, AT_HANDLE_FID/AT_REMOVEDIR): a first-match table by value then picks the other name of the pair than the reference does", "recommendation": "keep GAPS-N's rule as the brief says (the sweep measures against the reference's order adjusted by it); revisit only if a package reads one of these pairs"}],
- "informational": ["Cross-header interleaving (where an included header's block of macros lands among the including header's own) differs in 35926 places; not readable by a family or first-match table, so outside the sweep's blocking measure"],
+ "result": "Public headers define each macro family in the reference's -dD order: sweep 0 within a family over 9204 header x configuration sequences (879015 before); libapparmor's af_protos.h identical to stock's, protocol 0 -> ip",
+ "branch": "task/headers-stage2-gaps-s",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "headers-stage2-gaps-s-gate2"},
+          {"host": "keke", "label": "headers-stage2-gaps-s-plants2"},
+          {"host": "keke", "label": "headers-stage2-gaps-s-hc3"}],
+ "rulings": [],
+ "informational": [
+   "GAPS-N's rule (a macro after the macros it names) now delays the naming macro instead of moving the named one up; an unranked named macro still moves up to just before its user (D-X.183)",
+   "header_check whole was not run in leg 1: leg 1's @@place SLC_NAMES broke arpa/telnet.h's SLC_NAMES switch (85 failures); fixed in 4943153b5",
+   "a plants command `python3 spec/tools/header_checks/<subdir>/<file>` is not recognised as product-free by cargo xtask plants (only one path component), so every plant rebuilt the products; the fragment now runs through header_check.py --only"
+ ],
  "refused": [],
- "impact": [{"kind": "correctness", "what": "macro-order sweep, differences within a family in one public header (9204 header x configuration sequences)", "before": 879015, "after": 899, "unit": "names out of order", "measured": true}]}
+ "impact": [
+   {"kind": "correctness", "what": "macro definitions out of the reference's order within a family (sweep, 9204 sequences)", "before": 879015, "after": 0, "unit": "names", "measured": true},
+   {"kind": "unblock", "what": "libapparmor testcase_unix_02 (Protocol: ip) on Aqours stage 2", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "cost", "what": "header_check whole: one more sweep (every public header x accepted configuration, C and C++, cc -E -dD)", "before": null, "after": 145, "unit": "s wall on keke for the sweep alone (--only run)", "measured": true}
+ ]}

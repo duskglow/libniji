@@ -10,3 +10,13 @@ place-not-moved | xtask/src/headers.rs | lit:(ranks.get(&name), self.marks.first
 expected-ignores-names | spec/tools/macro_order.py | lit:            if not wait[u] and u not in done: ==>             if False: | python3 spec/tools/header_check.py --only "macro order" | msg:FAIL GAPS-S family order differs
 sweep-blind | spec/tools/macro_order.py | lit:        famb = [n for g in groups.values() for n in out_of_order(g, exp)] ==>         famb = [] | python3 spec/tools/header_check.py --only "macro order" | msg:FAIL GAPS-S macro order: no difference reported
 enum-rank-sort | xtask/src/headers/enums.rs | lit:ranks.get(n).copied().unwrap_or(u32::MAX) ==> 0u32 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "macro order"' | equivalent:every @@enum in the tree is at the top level, so each of its macros is a block place_blocks moves by its own rank; the sort orders only the macros of an @@enum inside a conditional (none today)
+# cargo xtask plants results (9 plants: 8 CAUGHT, 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# emit-rank-sort: CAUGHT, caught by no test the log names
+# enum-blocks-unplaced: CAUGHT, caught by no test the log names
+# names-not-waited-for: CAUGHT, caught by no test the log names
+# unranked-not-moved-up: CAUGHT, caught by no test the log names
+# place-after-only: CAUGHT, caught by no test the log names
+# place-not-moved: CAUGHT, caught by no test the log names
+# expected-ignores-names: CAUGHT, caught by no test the log names
+# sweep-blind: CAUGHT, caught by no test the log names
+# enum-rank-sort: EQUIVALENT
