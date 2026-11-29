@@ -13,6 +13,15 @@ import macro_order  # noqa: E402
 
 # A header that defines protocol 0's names the other way round from the reference: the sweep must report it.
 MISORDERED = "#define IPPROTO_HOPOPTS 0\n#define IPPROTO_IP 0\n"
+# `header_check.py --only "macro order"` runs `problems` and the unit below (a plant's command).
+problems_title = "macro order"
+
+
+def units(ctx):
+    """No spec clause beyond the reference's headers: protocol 0's first `IPPROTO_*` name in <netinet/in.h> is
+    `IPPROTO_IP` (the name libapparmor's table keeps), and the two are the same number."""
+    return [("gnu", "macro order: IPPROTO_IP is protocol 0",
+             "#include <netinet/in.h>\ntypedef char niji_s_ip[(IPPROTO_IP == 0 && IPPROTO_HOPOPTS == 0) ? 1 : -1];\n")]
 
 
 def problems(ctx, headers=None):
@@ -44,5 +53,7 @@ if __name__ == "__main__":
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")
     ctx = types.SimpleNamespace(inc=os.path.abspath(os.path.join(root, "libc-include")))
     a = sys.argv[1:]
-    for f in problems(ctx, [a[i + 1] for i, x in enumerate(a[:-1]) if x == "--header"] or None):
+    fails = problems(ctx, [a[i + 1] for i, x in enumerate(a[:-1]) if x == "--header"] or None)
+    for f in fails:
         print(f"FAIL {f}")
+    sys.exit(1 if fails else 0)
