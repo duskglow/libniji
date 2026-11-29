@@ -23,6 +23,7 @@ expanded arguments. No job script is ever rewritten.
 """
 import argparse
 import collections
+import fnmatch
 import hashlib
 import json
 import os
@@ -398,7 +399,7 @@ def bashisms(text):
     return hits
 
 
-def lint_kit(root, forbid=(), sh_scripts=None):
+def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
     """Problems in a kit dir: literal snapshot inputs in any text file outside logs-* (a copy that a substitution
     must rewrite is how a label list kept the previous run's labels), and bash syntax in a script run with sh."""
     root = Path(root)
@@ -406,6 +407,8 @@ def lint_kit(root, forbid=(), sh_scripts=None):
     pats = list(LITERALS) + [(re.compile(re.escape(f)), "a head or input given with --forbid") for f in forbid if f]
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
+        if rel.parts and any(fnmatch.fnmatch(rel.parts[0], e) for e in exclude):
+            continue
         if rel.parts and rel.parts[0].startswith("logs-") or p.is_symlink() or not p.is_file():
             continue
         if p.stat().st_size > 2 << 20:
@@ -435,7 +438,6 @@ def lint_kit(root, forbid=(), sh_scripts=None):
 def inventory(root, exclude=()):
     """{relative path: kind} for every entry under root (kind 'd', 'f' or 'l -> target'), skipping excluded
     top-level names (glob patterns)."""
-    import fnmatch
     root = Path(root)
     inv = {}
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -487,9 +489,12 @@ def is_ram_path(path, mounts_text):
     return ram
 
 
+MOUNTS = "/proc/mounts"
+
+
 def need_disk(path):
     try:
-        mounts = Path("/proc/mounts").read_text()
+        mounts = Path(MOUNTS).read_text()
     except OSError:
         return
     if is_ram_path(path, mounts):
@@ -675,10 +680,16 @@ def tick(steps, params, hosts, state, transport, only=None, log=print):
 
 
 def _num(x):
+    """A jobs.tsv time (ISO 8601 UTC, as jobrun writes it, or epoch seconds) as epoch seconds; None if neither."""
     try:
         return float(x)
     except (TypeError, ValueError):
-        return x
+        pass
+    try:
+        import datetime
+        return datetime.datetime.strptime(str(x), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError:
+        return None
 
 
 def load_hosts(path):
@@ -756,6 +767,15 @@ def cmd_run(a):
         for v in steps.values():
             v["needs"] = [n for n in v["needs"] if n in only]
     tr = Ssh(hosts)
+    for cls, h in hosts.items():
+        # A quoted "~/x" is never expanded by the remote shell: resolve it against that host's $HOME once.
+        if any(isinstance(x, str) and x.startswith("~/") for x in h.values()):
+            rc, home = tr.sh(cls, 'printf %s "$HOME"')
+            if rc != 0 or not home.startswith("/"):
+                raise Error(f"hosts: class {cls}: cannot read $HOME ({home.strip()[:100]})")
+            for k, x in list(h.items()):
+                if isinstance(x, str) and x.startswith("~/") and k != "ssh":
+                    h[k] = home + x[1:]
     while True:
         left = tick(steps, p, hosts, a.state, tr, only)
         if not a.wait or left == 0:
@@ -776,9 +796,10 @@ def cmd_kit(a):
 
 
 def cmd_lint(a):
-    steps = load_steps(a.steps)
-    sh_scripts = {st["script"] for st in steps.values() if st["shell"] == "sh"} if a.steps_only else None
-    probs = lint_kit(a.kit, a.forbid or [], sh_scripts)
+    sh_scripts = None
+    if a.steps_only:
+        sh_scripts = {st["script"] for st in load_steps(a.steps).values() if st["shell"] == "sh"}
+    probs = lint_kit(a.kit, a.forbid or [], sh_scripts, a.exclude or [])
     for x in probs[: a.max]:
         print("lint: " + x)
     print(f"lint: {len(probs)} problem(s)")
@@ -882,6 +903,7 @@ def main(argv=None):
     p.add_argument("kit")
     p.add_argument("--steps", default=HERE / "steps.toml")
     p.add_argument("--forbid", action="append")
+    p.add_argument("--exclude", action="append", help="top-level name or glob not scanned (input trees)")
     p.add_argument("--steps-only", action="store_true", help="bash checks only on the scripts steps run with sh")
     p.add_argument("--max", type=int, default=40)
     p.set_defaults(fn=cmd_lint)

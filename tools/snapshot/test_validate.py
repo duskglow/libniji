@@ -30,8 +30,12 @@ def step(sid="s", **kw):
 class Tmp(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp(prefix="snapval-"))
+        # The host's TMPDIR may be a RAM dir (the gate's is): the tests' state dirs are on disk by this table.
+        (self.d / "mounts").write_text("/dev/sda1 / ext4 rw 0 0\n")
+        self.saved_mounts, v.MOUNTS = v.MOUNTS, str(self.d / "mounts")
 
     def tearDown(self):
+        v.MOUNTS = self.saved_mounts
         shutil.rmtree(self.d, ignore_errors=True)
 
     def evidence(self, name, logs, head=HEAD, serial="2026-11-28.2", rcs=None, files=None):
@@ -113,6 +117,15 @@ class EvidenceStaysOnDisk(Tmp):
         for p in ("/srv/snapshots/2026-11-29.1", "/mnt/raid/state", "/mnt/zramx/y"):
             self.assertFalse(v.is_ram_path(p, self.MOUNTS), p)
 
+    def test_a_state_dir_on_ram_is_refused(self):
+        (self.d / "mounts").write_text(f"/dev/sda1 / ext4 rw 0 0\ntmpfs {self.d} tmpfs rw 0 0\n")
+        logs = self.d / "logs"
+        logs.mkdir()
+        rc = v.main(["ingest", "--state", str(self.d / "state"), "--head", HEAD, "--serial", "2026-11-28.2",
+                     "--prefix", "release-snapshot-1128b", "--logs", str(logs)])
+        self.assertEqual(rc, 2)
+        self.assertFalse((self.d / "state").exists())
+
     def test_ingest_copies_logs_and_kept_rows(self):
         logs = self.d / "logs"
         logs.mkdir()
@@ -120,7 +133,7 @@ class EvidenceStaysOnDisk(Tmp):
         rows = self.d / "diff.tsv"
         rows.write_text("pkg\tclass\tprobe\tstock\tlibniji\tstock239\tvs\n")
         jobs = self.d / "jobs.tsv"
-        jobs.write_text("release-snapshot-1128b-cdiff-1\ttest\t1\t2\t0\t1.0\n")
+        jobs.write_text("release-snapshot-1128b-cdiff-1\ttest\t2026-11-29T03:00:00Z\t2026-11-29T03:00:10Z\t0\t10.0\n")
         st = self.d / "state"
         rc = v.main(["ingest", "--state", str(st), "--head", HEAD, "--serial", "2026-11-28.2", "--prefix",
                      "release-snapshot-1128b", "--logs", str(logs), "--jobs", str(jobs), "--file",
@@ -132,6 +145,7 @@ class EvidenceStaysOnDisk(Tmp):
         self.assertEqual(ev["cdiff"]["rc"], 0)
         self.assertTrue((ev["cdiff"]["dir"] / "diff.tsv").is_file())
         self.assertIn("probes=5", ev["cdiff"]["log"].read_text())
+        self.assertEqual(ev["cdiff"]["end"] - ev["cdiff"]["start"], 10.0, "jobrun times are ISO 8601 UTC")
 
 
 class NoDataIsNotAPass(Tmp):
