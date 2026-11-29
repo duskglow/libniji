@@ -83,7 +83,7 @@ def load_steps(path=HERE / "steps.toml"):
         sid = s["id"]
         if sid in steps:
             raise Error(f"steps: duplicate id {sid}")
-        unknown = set(s) - {"id", "area", "class", "script", "shell", "args", "env", "kind", "needs", "blocking",
+        unknown = set(s) - {"id", "area", "class", "script", "shell", "args", "env", "kind", "needs", "after", "blocking",
                             "pass", "results", "masks", "extract", "rows", "keep", "note", "report", "outputs"}
         if unknown:
             raise Error(f"steps: {sid}: unknown keys {sorted(unknown)}")
@@ -97,6 +97,8 @@ def load_steps(path=HERE / "steps.toml"):
             "extract": dict(s.get("extract", {})), "rows": s.get("rows"), "keep": list(s.get("keep", [])),
             "note": s.get("note", ""), "report": bool(s.get("report", False)),
             "outputs": list(s.get("outputs", [])),
+            # after: order only (the step waits for these to end, whatever their rc; needs wants rc 0)
+            "after": list(s.get("after", [])),
         }
         if st["shell"] not in ("sh", "bash", "python3", "none"):
             raise Error(f"steps: {sid}: shell {st['shell']!r} (sh, bash, python3 or none)")
@@ -108,7 +110,7 @@ def load_steps(path=HERE / "steps.toml"):
         re.compile(st["results"])
         steps[sid] = st
     for st in steps.values():
-        for n in st["needs"]:
+        for n in st["needs"] + st["after"]:
             if n not in steps:
                 raise Error(f"steps: {st['id']}: needs unknown step {n}")
     order(steps)  # rejects a cycle
@@ -125,7 +127,7 @@ def order(steps):
         if sid in busy:
             raise Error(f"steps: needs cycle through {sid}")
         busy.add(sid)
-        for n in steps[sid]["needs"]:
+        for n in steps[sid]["needs"] + steps[sid].get("after", []):
             visit(n)
         busy.discard(sid)
         done.add(sid)
@@ -661,7 +663,8 @@ def plan_state(steps, params, state):
     res, hashes = {}, {}
     for sid in order(steps):
         st = steps[sid]
-        nh = {n: hashes.get(n) for n in st["needs"]}
+        after = st.get("after", [])
+        nh = {n: hashes.get(n) for n in st["needs"] + after}
         h = inputs_hash(params, st, nh)
         hashes[sid] = h
         s = read_stamp(state, sid)
@@ -673,9 +676,10 @@ def plan_state(steps, params, state):
             res[sid] = ("running", h, s)
             continue
         needs = [res[n][0] for n in st["needs"]]
-        if any(x in ("done-fail", "blocked") for x in needs):
+        ends = [res[n][0] for n in after]
+        if any(x in ("done-fail", "blocked") for x in needs) or "blocked" in ends:
             res[sid] = ("blocked", h, s)
-        elif all(x == "done-pass" for x in needs):
+        elif all(x == "done-pass" for x in needs) and all(x in ("done-pass", "done-fail") for x in ends):
             res[sid] = ("ready", h, s)
         else:
             res[sid] = ("waiting", h, s)
@@ -860,6 +864,7 @@ def cmd_run(a):
         steps = collections.OrderedDict((k, v) for k, v in steps.items() if k in only)
         for v in steps.values():
             v["needs"] = [n for n in v["needs"] if n in only]
+            v["after"] = [n for n in v["after"] if n in only]
     tr = Ssh(hosts)
     for cls, h in hosts.items():
         # A quoted "~/x" is never expanded by the remote shell: resolve it against that host's $HOME once.

@@ -241,12 +241,16 @@ class EachStepIsItsOwnJob(Tmp):
             self.assertTrue(c.rstrip().endswith("2>&1 & }"), c)  # only the job goes to the background
 
     def test_a_failed_need_blocks_and_changed_inputs_rerun(self):
+        # after = order only: ee waits for debs to end and then starts whatever debs' rc (eetwet after y14r).
+        self.steps["ee"] = {**step("ee"), "after": ["debs"]}
         self.tick()
+        self.assertEqual(self.labels(), ["snap-t-debs-1"], "ee waits while debs runs")
         self.tr.end("snap-t-debs-1", rc=1)
         self.tick()
         ps = v.plan_state(self.steps, self.params, self.st)
         self.assertEqual(ps["hp"][0], "blocked")
-        self.assertEqual(self.labels(), ["snap-t-debs-1"])
+        self.assertEqual(self.labels(), ["snap-t-debs-1", "snap-t-ee-1"])
+        del self.steps["ee"]
         self.steps["debs"]["args"] = ["--fixed"]
         self.tick()
         self.assertEqual(self.labels()[-1], "snap-t-debs-2", "a new attempt gets a new label")

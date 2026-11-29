@@ -554,7 +554,8 @@ id = "eetwet"
 area = "packages"
 class = "skylake-sp"
 script = "y14/eetwet.sh"
-needs = ["y14r"]  # reads y14r's logs-y14r
+needs = ["relay"]
+after = ["y14r"]  # reads y14r's logs-y14r; y14r ends rc 1 by design (fail=1, as at 29.1)
 results = '^eetwet: (RESULT|TOTAL)'
 
 [[step]]
