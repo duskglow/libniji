@@ -28,6 +28,7 @@ args = ["{role}", "1", "{ram}/smoke-role"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/tree.tgz", "{kit}/tree.sha", "{kit}/products.tgz", "{kit}/products.sha", "{kit}/products-so.sha"]
+masks = [['tree=\d+ products=\d+', 'tree=N products=N']]  # the packed sizes move with every head
 note = "smoke.sh on the role's fresh products, then packs tree.tgz and products.tgz (each .sha last) for the relay"
 
 [[step]]

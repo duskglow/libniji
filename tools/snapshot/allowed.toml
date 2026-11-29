@@ -80,3 +80,12 @@ text = '^K?COUNT '
 serial = '^2026-11-29\.2$'
 reason = "start-up counts moved with the run's environment (the driver's kit paths and job environment instead of the hand run's): libc.so.6 and ld.so are byte-identical to 29.1's (products-so.sha), and the reference's own start-up moved by the same order (Zen 1 pie0 101359 -> 101016)"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-9"
+steps = '^smoke$'
+change = "added"
+text = '^PACK: RESULT tree=N products=N$'
+serial = '^2026-11-29\.2$'
+reason = "the driver's role-smoke.sh packs tree.tgz and products.tgz for the relay and prints their sizes; the hand runs packed outside the smoke job, so 29.1's log has no PACK line (steps.toml masks the sizes from now on)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
