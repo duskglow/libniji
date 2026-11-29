@@ -1,11 +1,44 @@
-{"task": "HEADERS-STAGE2-GAPS-R",
+{
+ "task": "HEADERS-STAGE2-GAPS-R",
  "result": "<sys/rseq.h> declares __rseq_offset/__rseq_size/__rseq_flags and takes the kernel's <linux/rseq.h> where reachable (stock's fallback otherwise); probe 0 DIFF both modes C and C++; llvm-19 BenchmarkRunner.cpp compiles on the system flavour",
- "branch": "task/headers-stage2-gaps-r", "head": "96980eedb",
- "jobs": [{"host": "keke", "label": "headers-stage2-gaps-r-gate4"}, {"host": "keke", "label": "headers-stage2-gaps-r-plants4"},
-          {"host": "keke", "label": "headers-stage2-gaps-r-hc5"}, {"host": "keke", "label": "headers-stage2-gaps-r-pkg"}],
+ "branch": "task/headers-stage2-gaps-r",
+ "head": "96980eedb",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "headers-stage2-gaps-r-gate4"
+  },
+  {
+   "host": "keke",
+   "label": "headers-stage2-gaps-r-plants4"
+  },
+  {
+   "host": "keke",
+   "label": "headers-stage2-gaps-r-hc5"
+  }
+ ],
  "rulings": [],
- "informational": ["header_check.py: under --only, a module's problems() now run when the regex matches its problems_title (used by the rseq fragment's plants); no other module names one",
-                   "headers-stage2-gaps-r-pkg ran on a32a57f49: the later commits change only header_check scripts, a reserved.tsv reason and handoff files, so the shipped headers and debs are the same as at the final head"],
+ "informational": [
+  "header_check.py: under --only, a module's problems() now run when the regex matches its problems_title (used by the rseq fragment's plants); no other module names one",
+  "headers-stage2-gaps-r-pkg (system-flavour proof: repro C/C++ with and without linux/rseq.h, BenchmarkRunner.cpp, stock and libniji, 10 of 10 rc 0) ran on a32a57f49: later commits change only header_check scripts, a reserved.tsv reason text and handoff files (headers-gen output unchanged, --check clean in hc5), so it is evidence, listed as SUPERSEDED, not a final-head job"
+ ],
  "refused": [],
- "impact": [{"kind": "unblock", "what": "llvm-19 llvm-exegesis BenchmarkRunner.cpp compiles against the system flavour (Yohane stage 2's last stop)", "before": null, "after": null, "unit": null, "measured": true},
-            {"kind": "correctness", "what": "<sys/rseq.h> vs stock 2.39, black-box probe, every configuration, C and C++, kernel header reachable and hidden: DIFF rows (before: the p0 check set, 3231 per mode; after: p1, 3372 per mode)", "before": 3408, "after": 0, "unit": "probe rows", "measured": true}]}
+ "impact": [
+  {
+   "kind": "unblock",
+   "what": "llvm-19 llvm-exegesis BenchmarkRunner.cpp compiles against the system flavour (Yohane stage 2's last stop)",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "<sys/rseq.h> vs stock 2.39, black-box probe, every configuration, C and C++, kernel header reachable and hidden: DIFF rows (before: the p0 check set, 3231 per mode; after: p1, 3372 per mode)",
+   "before": 3408,
+   "after": 0,
+   "unit": "probe rows",
+   "measured": true
+  }
+ ]
+}
