@@ -1,0 +1,22 @@
+{
+  "task": "HEADER-CHECK-PARALLEL",
+  "result": "header_check.py runs units, clang P5, P8 and the modules' problems in parallel under a CPU-budget compiler cap; output identical to the serial script; 1049 -> 508 s on 4 CPUs (keke), 141 s on 16",
+  "branch": "task/header-check-parallel",
+  "head": "cbf55dfe9",
+  "jobs": [
+    {"host": "keke", "label": "header-check-parallel-gate"},
+    {"host": "keke", "label": "header-check-parallel-plants"},
+    {"host": "keke", "label": "header-check-parallel-proof"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Timings are on keke (Zen 1, 4-CPU taskset sets), not the Skylake-SP CI class; the full-gate after-number is the CI train's once landed (agents run no FULL gate).",
+    "Modules keep their own min(16, os.cpu_count()) pools; the token cap holds them to the budget, but on slots wider than 16 CPUs form's problems (180 s serial share on keke) may become the long pole: raise its pool to the budget if CI shows it."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "header_check.py whole run, 4 CPUs (keke, median of 3)", "before": 1049.4, "after": 507.9, "unit": "s", "measured": true},
+    {"kind": "tooling", "what": "header_check.py whole run, 16 CPUs (keke, 1 run; before not run at 16)", "before": null, "after": 141.1, "unit": "s", "measured": true},
+    {"kind": "coverage", "what": "new test header_check_parallel_prints_the_serial_result (5 plants caught)", "before": 0, "after": 1, "unit": "tests", "measured": true}
+  ]
+}
