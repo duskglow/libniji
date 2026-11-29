@@ -89,3 +89,12 @@ text = '^PACK: RESULT tree=N products=N$'
 serial = '^2026-11-29\.2$'
 reason = "the driver's role-smoke.sh packs tree.tgz and products.tgz for the relay and prints their sizes; the hand runs packed outside the smoke job, so 29.1's log has no PACK line (steps.toml masks the sizes from now on)"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-10"
+steps = '^install$'
+change = "added|removed"
+text = '^=== staged system debs vs the validated debs \((RELEASE-SNAPSHOT-1129A debs-1|this snapshot.s debs step)\)$'
+serial = '^2026-11-29\.2$'
+reason = "a heading's wording: the kit port replaced the hand run's job label (RELEASE-SNAPSHOT-1129A debs-1) with the step it names; the comparison under it is unchanged"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
