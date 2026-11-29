@@ -94,7 +94,7 @@ ref = "RELEASE-SNAPSHOT-1129B leg 2"
 id = "A-10"
 steps = '^install$'
 change = "added|removed"
-text = '^=== staged system debs vs the validated debs \((RELEASE-SNAPSHOT-1129A debs-1|this snapshot.s debs step)\)$'
+text = '^=== staged system debs vs the validated debs \((<story> debs-1|this snapshot.s debs step)\)$'
 serial = '^2026-11-29\.2$'
 reason = "a heading's wording: the kit port replaced the hand run's job label (RELEASE-SNAPSHOT-1129A debs-1) with the step it names; the comparison under it is unchanged"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
