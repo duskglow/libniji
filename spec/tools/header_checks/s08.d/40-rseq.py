@@ -55,7 +55,7 @@ def units(ctx):
 
 def problems(ctx):
     """No spec clause (black-box probe, as units): with <linux/rseq.h> not reachable (a kernel UAPI directory without
-    it), in every configuration that shows __rseq_offset, C and C++: the objects and enumerators as above, struct rseq
+    it; an include directory's own linux, asm and asm-generic entries hidden), in every configuration that shows __rseq_offset, C and C++: the objects and enumerators as above, struct rseq
     and struct rseq_cs with the reference's fallback members, offsets and types (32 bytes, 32-aligned), and neither
     _LINUX_RSEQ_H nor __LITTLE_ENDIAN defined. Defects: the header needs the kernel's header (a compile failure),
     a fallback layout that differs from the kernel's (the loader's registered area misread), kernel names shown."""
@@ -75,6 +75,17 @@ def problems(ctx):
             for f in os.listdir(src):
                 if f != "rseq.h" and not os.path.lexists(os.path.join(kern, d, f)):
                     os.symlink(os.path.join(src, f), os.path.join(kern, d, f))
+    # An include directory that carries the kernel's UAPI directories itself (the coexist flavour links linux, asm
+    # and asm-generic to the system's) would reach <linux/rseq.h> through them: compile against a view of it
+    # without those entries, so the kernel directory above is the only kernel UAPI the header sees.
+    inc = ctx.inc
+    uapi = [d for d in ("linux", "asm", "asm-generic") if os.path.lexists(os.path.join(ctx.inc, d))]
+    if uapi:
+        inc = os.path.join(ctx.work, "include-no-kernel-uapi")
+        os.makedirs(inc, exist_ok=True)
+        for f in os.listdir(ctx.inc):
+            if f not in uapi and not os.path.lexists(os.path.join(inc, f)):
+                os.symlink(os.path.join(ctx.inc, f), os.path.join(inc, f))
     lang = {c["id"]: c for c in ctx.cfgs}
     shown = expand({r["name"]: r["configs"] for r in ctx.vis if r["header"] == "sys/rseq.h"}.get("__rseq_offset", ""), ctx.ids)
     out = []
@@ -82,7 +93,7 @@ def problems(ctx):
         if cid not in shown:
             continue
         cxx = lang[cid]["language"] == "c++"
-        cmd = ["g++" if cxx else "gcc", *lang[cid]["flags"].split(), "-nostdinc", "-isystem", ctx.inc, "-isystem", gccinc,
+        cmd = ["g++" if cxx else "gcc", *lang[cid]["flags"].split(), "-nostdinc", "-isystem", inc, "-isystem", gccinc,
                "-isystem", kern, "-fsyntax-only", "-Wall", "-Wextra", "-Werror",
                *deprecation_flags(lang[cid]["flags"].split()), "-x", "c++" if cxx else "c", "-"]
         r = subprocess.run(cmd, input=body(cxx, False), capture_output=True, text=True)
