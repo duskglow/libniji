@@ -15,8 +15,8 @@ Modes:
   configuration, C and C++; writes `header name order` rows, one per macro name visibility.tsv shows in the header,
   `order` its rank in the header's merged definition sequence (spec/abi/macro-order.tsv; headers-gen sorts a header's
   macros by it).
-* `sweep [--inc DIR] [--table TSV]`: the same runs against libniji's tree (DIR, default libc-include) and the
-  comparison with the reference's order (the table; `--live` runs the reference's headers instead): per header and
+* `sweep [--inc DIR] [--table TSV] [--header H]...`: the same runs (`--header`: those headers only) against
+  libniji's tree (DIR, default libc-include) and the comparison with the reference's order (the table; `--live` runs the reference's headers instead): per header and
   configuration, the names both define that are out of the reference's relative order (the names outside a longest
   common subsequence). Prints `order differs` lines and `macro-order: N differences, M sequences`; exit 1 when N > 0.
   `--inc /usr/include` (with the table) checks the table against the build host's own headers.
@@ -251,9 +251,9 @@ def probe(out_path, jobs=None):
     print(f"macro-order probe: {len(rows)} rows, {len(headers)} headers, {len(stock)} sequences")
 
 
-def sweep(inc, table, live, jobs=None, show=50, all_lines=False):
+def sweep(inc, table, live, jobs=None, show=50, all_lines=False, headers=None):
     cfgs = configs()
-    headers = public_headers(inc if inc != "/usr/include" else None)
+    headers = headers or public_headers(inc if inc != "/usr/include" else None)
     niji = run_all(None if inc == "/usr/include" else inc, headers, cfgs, jobs, with_deps=True)
     t = table_ranks(table)
     if live:
@@ -297,7 +297,8 @@ if __name__ == "__main__":
         inc = a[a.index("--inc") + 1] if "--inc" in a else os.path.join(ROOT, "libc-include")
         tbl = a[a.index("--table") + 1] if "--table" in a else os.path.join(ROOT, TABLE)
         n = int(a[a.index("--show") + 1]) if "--show" in a else 50
-        d, _ = sweep(inc, tbl, "--live" in a, j, n, "--all" in a)
+        hs = [a[i + 1] for i, x in enumerate(a[:-1]) if x == "--header"] or None
+        d, _ = sweep(inc, tbl, "--live" in a, j, n, "--all" in a, hs)
         sys.exit(1 if d else 0)
     else:
         print(__doc__)

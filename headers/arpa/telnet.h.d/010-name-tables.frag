@@ -72,11 +72,11 @@ char *telopts[NTELOPTS + 1] = {
 };
 #endif
 
+@@place SLC_NAMES
 /* SLC_NAMES, the program's switch, is the list itself after the header (as SLC_NAMELIST), defined or not before. */
 #ifdef SLC_NAMES
 char *slc_names[] = { SLC_NAMELIST };
 # undef SLC_NAMES
 #endif
-@@place SLC_NAMES
 #define SLC_NAMES SLC_NAMELIST
 @@end

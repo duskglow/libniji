@@ -122,6 +122,11 @@ __NIJI_BEGIN_C
   (char *) "RP", (char *) "LNEXT", (char *) "XON", (char *) "XOFF", (char *) "FORW1", (char *) "FORW2", 0
 #if 1
 #endif
+/* SLC_NAMES, the program's switch, is the list itself after the header (as SLC_NAMELIST), defined or not before. */
+#ifdef SLC_NAMES
+char *slc_names[] = { SLC_NAMELIST };
+# undef SLC_NAMES
+#endif
 #define SLC_NAMES SLC_NAMELIST
 #if 1
 # define SLC_NOSUPPORT 0
@@ -238,11 +243,6 @@ char *telopts[NTELOPTS + 1] = {
 };
 #endif
 
-/* SLC_NAMES, the program's switch, is the list itself after the header (as SLC_NAMELIST), defined or not before. */
-#ifdef SLC_NAMES
-char *slc_names[] = { SLC_NAMELIST };
-# undef SLC_NAMES
-#endif
 
 __NIJI_END_C
 
