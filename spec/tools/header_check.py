@@ -34,7 +34,8 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
           a `p1` 1 header, not defined where it does not (see `guard_units`).
 
 Prints one FAIL line per failing unit and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
-only the units whose title matches (no slice-module problems, no P8; a plant's command); selecting none fails.
+only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
+a plant's command); selecting none fails.
 """
 import argparse
 import glob
@@ -502,7 +503,8 @@ def main():
     for cid, us in guard_units(ctx).items():
         p1s.setdefault(cid, []).extend(us)
     for name, mod in mods:
-        if not only:
+        # Under --only, a module's problems run when the regex matches its `problems_title` (a plant's command).
+        if not only or (getattr(mod, "problems_title", "") and only.search(mod.problems_title)):
             problems += getattr(mod, "problems", lambda _ctx: [])(ctx)
         for cid, what, body in getattr(mod, "units", lambda _ctx: [])(ctx):
             p1s.setdefault(cid, []).append((what, body))
