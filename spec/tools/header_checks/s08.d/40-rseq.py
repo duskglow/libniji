@@ -3,7 +3,7 @@ header_checks/README.md)."""
 import os
 import subprocess
 
-from header_check import expand
+from header_check import deprecation_flags, expand
 
 OBJECTS = {"__rseq_offset": "const long", "__rseq_size": "const unsigned int", "__rseq_flags": "const unsigned int"}
 VALUES = {"RSEQ_CPU_ID_UNINITIALIZED": -1, "RSEQ_CPU_ID_REGISTRATION_FAILED": -2, "RSEQ_FLAG_UNREGISTER": 1,
@@ -83,7 +83,8 @@ def problems(ctx):
             continue
         cxx = lang[cid]["language"] == "c++"
         cmd = ["g++" if cxx else "gcc", *lang[cid]["flags"].split(), "-nostdinc", "-isystem", ctx.inc, "-isystem", gccinc,
-               "-isystem", kern, "-fsyntax-only", "-Wall", "-Wextra", "-Werror", "-x", "c++" if cxx else "c", "-"]
+               "-isystem", kern, "-fsyntax-only", "-Wall", "-Wextra", "-Werror",
+               *deprecation_flags(lang[cid]["flags"].split()), "-x", "c++" if cxx else "c", "-"]
         r = subprocess.run(cmd, input=body(cxx, False), capture_output=True, text=True)
         if r.returncode:
             out.append(f"rseq without <linux/rseq.h> sys/rseq.h {cid}: {' | '.join(r.stderr.strip().splitlines()[:3])[:400]}")
