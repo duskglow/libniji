@@ -51,3 +51,12 @@ change = "new-step"
 text = '.'
 reason = "first run at 28.2: GAPS-P's function-like-macro sweep and Yohane's llvm-19 and systemd 257 units with their previous-snapshot controls"
 ref = "RELEASE-SNAPSHOT-1128B steps 4 and 6"
+
+# ---------------------------------------------------------------- the first full driver run, 29.2
+[[allow]]
+id = "A-6"
+steps = '^(rseq|relay)$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: rseq is HEADERS-STAGE2-GAPS-R's units (Yohane's <sys/rseq.h> repro, llvm-19 BenchmarkRunner.cpp); relay is the role-to-hosts copy the hand runs did outside jobrun"
+ref = "RELEASE-SNAPSHOT-1129B"
