@@ -107,3 +107,11 @@ text = '.'
 reason = "first run at 29.2: pull.sh is the kit's copy of the role's products to the hosts, written for the first driver run (the hand runs copied outside jobrun)"
 ref = "RELEASE-SNAPSHOT-1129B step 1"
 
+[[allow]]
+id = "A-12"
+steps = '^hdrdiff$'
+change = "added"
+text = '^hdrdiff: REMOVED sys/rseq\.h \[(-D_GNU_SOURCE)?\] macros: __NIJI_D_m___LITTLE_ENDIAN __NIJI_D_struct_rseq  \| identifiers: ?$'
+serial = '^2026-11-29\.2$'
+reason = "HEADERS-STAGE2-GAPS-R: <sys/rseq.h> takes the kernel's <linux/rseq.h> when it is reachable, as the reference does, so libniji's two internal guard macros (__NIJI_ prefix, not public) went away; no public name was removed"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
