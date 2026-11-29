@@ -68,6 +68,7 @@ area = "role"
 class = "zen1"
 needs = ["debs"]
 pass = ["rc == 0"]
+outputs = ["{kit}/tree.tgz", "{kit}/products.tgz", "{kit}/debs/system", "{kit}/debs/coexist"]
 note = "copies the role's products and debs to the zen1 kit, sha256-checked; hand-run snapshots did this outside jobrun"
 
 [[step]]
@@ -398,7 +399,8 @@ results = '^TWO-SIDE '
 masks = [['=\d+', '=N']]
 rows = { file = "diff.tsv", key = [0, 2, 6] }
 keep = ["{ram}/cdiff-{attempt}/diff.tsv"]
-note = "the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
+outputs = ["{ram}/cdiff-{attempt}/diff.tsv"]
+note = "scratch in the class's RAM dir (run refuses a ram dir that is not RAM; on disk it was disk-bound), the rows kept in the state dir; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
 
 # ---------------------------------------------------------------- 8 package units and builds
 [[step]]

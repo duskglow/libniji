@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests of tools/snapshot/validate.py (run: python3 -I tools/snapshot/test_validate.py; xtask/tests/snapshot_validate.rs
 runs it in the gate). Trace: no spec clause (release tooling). Each harness defect of the hand-run snapshots
-(#8882, #8883, #8908, #8909, #8910) has a test named after what the driver does instead."""
+(#8882, #8883, #8908, #8909, #8910) and of RELEASE-SNAPSHOT-1129A (#8930, #8934, #8935) has a test named after
+what the driver does instead."""
 import json
 import os
 import shutil
@@ -20,7 +21,8 @@ PREV = "051f93be210345e5462bca75432433cdf0457fff"
 def step(sid="s", **kw):
     st = {"id": sid, "area": "x", "class": "c1", "script": f"{sid}.sh", "shell": "sh", "args": [], "env": {},
           "kind": "test", "needs": [], "blocking": True, "pass": ["rc == 0"], "results": v.DEFAULT_RESULTS,
-          "masks": [], "extract": {}, "rows": None, "keep": [], "note": "", "report": False}
+          "masks": [], "extract": {}, "rows": None, "keep": [], "note": "", "report": False,
+          "outputs": []}
     if "rule" in kw:
         kw["pass"] = kw.pop("rule")
     st.update(kw)
@@ -383,6 +385,57 @@ class Judging(Tmp):
         _, diffs = v.judge({"hdrdiff": st}, cur, prev, [])
         self.assertEqual([(d["change"], d["class"]) for d in diffs], [("added", "new")],
                          "a removal equal to last time's is still this snapshot's removal")
+
+
+class FromSnapshot1129A(Tmp):
+    """RELEASE-SNAPSHOT-1129A (#8930, #8934, #8935): the configure diff's scratch on a disk dir ran disk-bound;
+    a job script that started jobs lost its waiting subshells; pull.sh ended rc 0 without tree.tgz."""
+
+    def test_a_ram_dir_that_is_not_ram_is_refused(self):
+        class Mounts(FakeHosts):
+            def sh(self, cls, cmd, inp=None):
+                return 0, "/dev/sda1 / ext4 rw 0 0\n/dev/md0 /mnt/raid ext4 rw 0 0\ntmpfs /dev/shm tmpfs rw 0 0\n"
+        ok = {"c1": {"ssh": "h", "kit": "/k", "ram": "/dev/shm/u/snap"}}
+        v.check_ram_dirs(ok, Mounts())
+        bad = {"c1": {"ssh": "h", "kit": "/k", "ram": "/dev/shm/u/snap"},
+               "c2": {"ssh": "h2", "kit": "/k", "ram": "/mnt/raid/u/snap"}}
+        with self.assertRaisesRegex(v.Error, "class c2: ram /mnt/raid/u/snap is not on a RAM file system"):
+            v.check_ram_dirs(bad, Mounts())
+
+    def test_a_job_script_that_starts_jobs_is_flagged(self):
+        kit = self.d / "kit"
+        kit.mkdir()
+        (kit / "run-yu.sh").write_text("#!/bin/sh\n( ~/bin/jobrun x-fm-1 test -- sh fm.sh ) &\nwait\n")
+        (kit / "fm.sh").write_text("#!/bin/sh\n# no jobrun here, only in this comment\necho ok\n")
+        probs = v.lint_kit(kit)
+        self.assertTrue(any(p.startswith("run-yu.sh:2: starts a job from a job script") for p in probs), probs)
+        self.assertFalse(any(p.startswith("fm.sh") for p in probs), probs)
+
+    def test_a_missing_output_fails_the_step_and_blocks_its_needers(self):
+        class NoTree(FakeHosts):
+            def sh(self, cls, cmd, inp=None):
+                if cmd.startswith("for f in "):
+                    return 0, "MISSING /k/tree.tgz\n"
+                return super().sh(cls, cmd, inp)
+        steps = {"pull": step("pull", outputs=["{kit}/tree.tgz", "{kit}/debs"]), "hc": step("hc", needs=["pull"])}
+        params = {"head": HEAD, "serial": "2026-11-29.1", "prefix": "snap-t"}
+        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r"}}
+        tr = NoTree()
+        st = self.d / "state"
+        v.tick(steps, params, hosts, st, tr, log=lambda *_: None)
+        tr.end("snap-t-pull-1", rc=0)
+        v.tick(steps, params, hosts, st, tr, log=lambda *_: None)
+        self.assertEqual(v.plan_state(steps, params, st)["hc"][0], "blocked")
+        self.assertFalse(any("snap-t-hc-1" in c for _, c in tr.started))
+        out, _ = v.judge(steps, v.load_evidence(st), None, [])
+        self.assertEqual(out[0]["status"], "fail")
+        self.assertIn("missing outputs: /k/tree.tgz", out[0]["why"])
+
+    def test_the_registry_declares_the_pull_outputs_and_ram_scratch(self):
+        steps = v.load_steps()
+        self.assertIn("{kit}/tree.tgz", steps["pull"]["outputs"])
+        self.assertTrue(all(a.startswith("{ram}/") for a in steps["cdiff"]["args"]), steps["cdiff"]["args"])
+        self.assertTrue(steps["cdiff"]["keep"])
 
 
 class Registry(unittest.TestCase):

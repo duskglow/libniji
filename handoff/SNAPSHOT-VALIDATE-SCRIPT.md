@@ -19,6 +19,14 @@
   stops the snapshot. Non-blocking failures are advisory.
 * Jobs that measure several product builds (pNNN): only the newest product's lines are compared. Without this, 28.1's
   own 27.3→28.1 res0 step (+667 instructions) showed up as a false difference.
+* RELEASE-SNAPSHOT-1129A's defects (coordinator note 03:29Z: #8930, #8934, #8935):
+  * `run` refuses a host class whose `ram` dir is not on a RAM file system. The configure diff run on a disk dir
+    was disk-bound at 1.1 packages a minute. Kept results go to the state dir on disk.
+  * `lint` flags any kit script that calls jobrun. Only the driver starts jobs, and it waits by polling jobs.tsv.
+  * A step's `outputs` are checked on the host when it ends rc 0. A missing one fails the step and blocks the
+    steps that need it. `pull` declares tree.tgz, products.tgz and both debs dirs.
+  * Tested on the real hosts: the live rerun passed the RAM check and started nothing; a hosts file with a disk
+    `ram` dir was refused (rc 2).
 * kcmp, tails and cmp13a/b: the driver's own comparison supersedes their DIFF lines (`results = '(?!)'`). cmp13
   keeps its missing-log check (the #8910 symptom).
 

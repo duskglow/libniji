@@ -79,7 +79,7 @@ def load_steps(path=HERE / "steps.toml"):
         if sid in steps:
             raise Error(f"steps: duplicate id {sid}")
         unknown = set(s) - {"id", "area", "class", "script", "shell", "args", "env", "kind", "needs", "blocking",
-                            "pass", "results", "masks", "extract", "rows", "keep", "note", "report"}
+                            "pass", "results", "masks", "extract", "rows", "keep", "note", "report", "outputs"}
         if unknown:
             raise Error(f"steps: {sid}: unknown keys {sorted(unknown)}")
         st = {
@@ -91,6 +91,7 @@ def load_steps(path=HERE / "steps.toml"):
             "results": s.get("results", DEFAULT_RESULTS), "masks": [tuple(m) for m in s.get("masks", [])],
             "extract": dict(s.get("extract", {})), "rows": s.get("rows"), "keep": list(s.get("keep", [])),
             "note": s.get("note", ""), "report": bool(s.get("report", False)),
+            "outputs": list(s.get("outputs", [])),
         }
         if st["shell"] not in ("sh", "bash", "python3", "none"):
             raise Error(f"steps: {sid}: shell {st['shell']!r} (sh, bash, python3 or none)")
@@ -253,6 +254,7 @@ def load_evidence(state):
             log = d / "log"
             ev[s["id"]] = {"rc": s.get("rc"), "label": s.get("label"), "dir": d,
                            "log": log if log.is_file() else None, "wall": s.get("wall"),
+                           "missing": s.get("missing") or [],
                            "start": s.get("start"), "end": s.get("end")}
     return ev
 
@@ -278,6 +280,8 @@ def judge(steps, cur, prev, allowed):
         why = check(st["pass"], cv, pv)
         if c["log"] is None:
             why.insert(0, "no log")
+        if c.get("missing"):
+            why.append("missing outputs: " + ", ".join(c["missing"]))
         out_steps.append({**rec, "status": "fail" if why else "pass", "why": why, "label": c["label"],
                           "rc": c["rc"], "evidence": str(c["dir"]), "values": cv})
         if prev is None:
@@ -423,6 +427,12 @@ def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
             for pat, what in pats:
                 if pat.search(l):
                     probs.append(f"{rel}:{i}: literal input ({what}); take it from a SNAP_* variable")
+                    break
+        if p.suffix == ".sh":
+            for i, l in enumerate(text.splitlines(), 1):
+                if re.search(r"\bjobrun\b", l.split("#", 1)[0]):
+                    probs.append(f"{rel}:{i}: starts a job from a job script (jobrun ends a parent's waiting "
+                                 "subshells); the driver starts each step")
                     break
         if p.suffix == ".sh" and (sh_scripts is None or str(rel) in sh_scripts):
             first = text.split("\n", 1)[0]
@@ -610,7 +620,7 @@ def plan_state(steps, params, state):
         s = read_stamp(state, sid)
         if s and s.get("inputs") == h:
             if s.get("ended"):
-                ok = s.get("rc") == 0 or not s.get("need_rc0", True)
+                ok = s.get("rc") == 0 and not s.get("missing")
                 res[sid] = ("done-pass" if ok else "done-fail", h, s)
                 continue
             res[sid] = ("running", h, s)
@@ -649,10 +659,20 @@ def tick(steps, params, hosts, state, transport, only=None, log=print):
                 krc, kout = transport.fetch(cls, expand(k, v), ev / Path(expand(k, v)).name)
                 if krc != 0:
                     log(f"keep: {sid}: {expand(k, v)}: {kout.strip()[:200]}")
+            missing = []
+            outs = [expand(o, v) for o in steps[sid]["outputs"]]
+            if outs and jrc == 0:
+                # A step's declared outputs must exist and be non-empty when it ends rc 0 (a pull that never pulled
+                # tree.tgz ended rc 0): otherwise it failed, and the steps that need it do not start.
+                q = " ".join(shlex.quote(o) for o in outs)
+                orc, oout = transport.sh(cls, f'for f in {q}; do [ -s "$f" ] || echo "MISSING $f"; done')
+                missing = [l[len("MISSING "):] for l in oout.splitlines() if l.startswith("MISSING ")]
+                if orc != 0 and not missing:
+                    missing = [f"output check failed: {oout.strip()[:100]}"]
             s.update({"ended": True, "rc": jrc, "start": _num(start), "end": _num(end), "wall": wall,
-                      "fetched": frc == 0})
+                      "fetched": frc == 0, "missing": missing})
             write_stamp(state, s)
-            log(f"ended {sid} {s['label']} rc={jrc} wall={wall:.0f}s")
+            log(f"ended {sid} {s['label']} rc={jrc} wall={wall:.0f}s" + (f" MISSING {missing}" if missing else ""))
     ps = plan_state(steps, params, state)
     left = 0
     for sid in order(steps):
@@ -739,6 +759,16 @@ def open_state(a):
     return p
 
 
+def check_ram_dirs(hosts, transport):
+    """Every class's job scratch dir is on a RAM file system: the configure diff run on a disk dir was disk-bound
+    (1.1 packages a minute). What a step must keep is copied to the state dir, which is on disk."""
+    for cls, h in hosts.items():
+        rc, mounts = transport.sh(cls, "cat /proc/mounts")
+        if rc != 0 or not is_ram_path(h["ram"], mounts):
+            raise Error(f"hosts: class {cls}: ram {h['ram']} is not on a RAM file system (job scratch runs in RAM; "
+                        "results are kept on disk in the state dir)")
+
+
 def cmd_plan(a):
     steps = load_steps(a.steps)
     p = open_state(a)
@@ -776,6 +806,7 @@ def cmd_run(a):
             for k, x in list(h.items()):
                 if isinstance(x, str) and x.startswith("~/") and k != "ssh":
                     h[k] = home + x[1:]
+    check_ram_dirs(hosts, tr)
     while True:
         left = tick(steps, p, hosts, a.state, tr, only)
         if not a.wait or left == 0:
