@@ -11,22 +11,18 @@
 /* The compiler's <stddef.h> (max_align_t, ptrdiff_t, offsetof, ...), as the reference shows it in every configuration:
    its own definition of max_align_t, so the program's <stddef.h> in either order declares the one type. */
 #include <stddef.h>
+/* The kernel's definitions (struct rseq, struct rseq_cs, the rseq enumerations, and what <linux/rseq.h> itself
+   includes) where its UAPI header is reachable, as the reference takes them (black-box probe, HEADERS-STAGE2-GAPS-R):
+   a program that also includes <linux/rseq.h>, before or after, sees the one definition of each. */
+#ifdef __has_include
+# if __has_include (<linux/rseq.h>)
+#  include <linux/rseq.h>
+# endif
+#endif
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_rseq
-#  define __NIJI_D_struct_rseq 1
-struct __attribute__ ((__aligned__ (32))) rseq {
-  unsigned int cpu_id_start;
-  unsigned int cpu_id;
-  unsigned long long rseq_cs;
-  unsigned int flags;
-  unsigned int node_id;
-  unsigned int mm_cid;
-  char end[];
-};
-# endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
 typedef unsigned long size_t;
@@ -41,13 +37,67 @@ typedef __WCHAR_TYPE__ wchar_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___rseq_flags
+#  define __NIJI_D___rseq_flags 1
+extern unsigned int const __rseq_flags;
+# endif
+# ifndef __NIJI_D___rseq_offset
+#  define __NIJI_D___rseq_offset 1
+extern long const __rseq_offset;
+# endif
+# ifndef __NIJI_D___rseq_size
+#  define __NIJI_D___rseq_size 1
+extern unsigned int const __rseq_size;
+# endif
 # define RSEQ_SIG 1392848979
-# ifndef __NIJI_D_m___LITTLE_ENDIAN
-#  define __NIJI_D_m___LITTLE_ENDIAN 1
-# ifndef __LITTLE_ENDIAN
-#  define __LITTLE_ENDIAN 1234
+#endif
+
+#ifndef _LINUX_RSEQ_H
+/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STAGE2-GAPS-R): the kernel's
+   four enumerations (no macros of their names), struct rseq_cs, and struct rseq with the members up to flags only;
+   the kernel's offsets, size 32 and alignment 32 (the area the loader registers). */
+# ifndef __NIJI_D_enum_rseq_cpu_id_state
+#  define __NIJI_D_enum_rseq_cpu_id_state 1
+enum rseq_cpu_id_state {
+  RSEQ_CPU_ID_UNINITIALIZED = -1,
+  RSEQ_CPU_ID_REGISTRATION_FAILED = -2,
+};
 # endif
+# ifndef __NIJI_D_enum_rseq_flags
+#  define __NIJI_D_enum_rseq_flags 1
+enum rseq_flags {
+  RSEQ_FLAG_UNREGISTER = 1,
+};
 # endif
+# ifndef __NIJI_D_enum_rseq_cs_flags_bit
+#  define __NIJI_D_enum_rseq_cs_flags_bit 1
+enum rseq_cs_flags_bit {
+  RSEQ_CS_FLAG_NO_RESTART_ON_PREEMPT_BIT = 0,
+  RSEQ_CS_FLAG_NO_RESTART_ON_SIGNAL_BIT = 1,
+  RSEQ_CS_FLAG_NO_RESTART_ON_MIGRATE_BIT = 2,
+};
+# endif
+# ifndef __NIJI_D_enum_rseq_cs_flags
+#  define __NIJI_D_enum_rseq_cs_flags 1
+enum rseq_cs_flags {
+  RSEQ_CS_FLAG_NO_RESTART_ON_PREEMPT = 1,
+  RSEQ_CS_FLAG_NO_RESTART_ON_SIGNAL = 2,
+  RSEQ_CS_FLAG_NO_RESTART_ON_MIGRATE = 4,
+};
+# endif
+struct rseq_cs {
+  uint32_t version;
+  uint32_t flags;
+  uint64_t start_ip;
+  uint64_t post_commit_offset;
+  uint64_t abort_ip;
+} __attribute__ ((__aligned__ (32)));
+struct rseq {
+  uint32_t cpu_id_start;
+  uint32_t cpu_id;
+  uint64_t rseq_cs;
+  uint32_t flags;
+} __attribute__ ((__aligned__ (32)));
 #endif
 
 #if 1

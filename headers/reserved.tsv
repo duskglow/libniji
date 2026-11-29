@@ -200,3 +200,6 @@ __exp10f32x	emit	R-H7: as __exp10
 __exp10f64x	emit	R-H7: as __exp10
 __exp10f128	emit	R-H7: as __exp10
 __cpu_mask	emit	R-H7: elogind 255 src/test/test-sizeof.c (the element type of cpu_set_t's bit array)
+__rseq_offset	emit	R-H7: read by llvm-19 llvm-exegesis BenchmarkRunner.cpp (Yohane stage 2, HEADERS-STAGE2-GAPS-R)
+__rseq_size	emit	R-H7: read by llvm-19 llvm-exegesis BenchmarkRunner.cpp (Yohane stage 2, HEADERS-STAGE2-GAPS-R)
+__rseq_flags	emit	R-H7: declared with __rseq_offset and __rseq_size in sys/rseq.h (black-box probe, HEADERS-STAGE2-GAPS-R)
