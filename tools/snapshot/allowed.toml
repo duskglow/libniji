@@ -60,3 +60,11 @@ change = "new-step"
 text = '.'
 reason = "first run at 29.2: rseq is HEADERS-STAGE2-GAPS-R's units (Yohane's <sys/rseq.h> repro, llvm-19 BenchmarkRunner.cpp); relay is the role-to-hosts copy the hand runs did outside jobrun"
 ref = "RELEASE-SNAPSHOT-1129B"
+
+[[allow]]
+id = "A-7"
+steps = '^(cmp13a|cmp13b|tails|kcmp)$'
+change = "gone-step"
+text = '.'
+reason = "dropped at 29.2: their per-job comparisons were superseded by the driver's own comparison of every step, and their label lists named hand-run labels"
+ref = "RELEASE-SNAPSHOT-1129B"
