@@ -1,0 +1,11 @@
+# SNAPSHOT-VALIDATE-SCRIPT plants: cargo xtask plants handoff/SNAPSHOT-VALIDATE-SCRIPT-plants.txt (docs/plants.md).
+# Each plant breaks one guarantee of tools/snapshot/validate.py or its data; the suite must name the test that holds it.
+svs-copy-drops-links | tools/snapshot/validate.py | lit:cmd = ["rsync", "-a"] ==> cmd = ["rsync", "-r"] | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_copy_keeps_links_dirs_and_logs_inputs
+svs-missing-value-passes | tools/snapshot/validate.py | lit:bad.append(f"{key}: no value in the log ({c})") ==> pass | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_an_empty_log_fails
+svs-start-before-needs-end | tools/snapshot/validate.py | lit:elif all(x == "done-pass" for x in needs): ==> elif True: | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_needs_order_and_idempotence
+svs-lint-sh-files-only | tools/snapshot/validate.py | lit:or p.is_symlink() or not p.is_file(): ==> or p.is_symlink() or not p.is_file() or p.suffix != ".sh": | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_literal_labels_and_serials_in_any_file
+svs-zram-not-ram | tools/snapshot/validate.py | lit:f[2] in RAM_FS or f[0].startswith("/dev/zram") ==> f[2] in RAM_FS | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_ram_paths_are_refused
+svs-old-product-compared | tools/snapshot/validate.py | lit:    if len(ids) > 1: ==>     if False: | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_only_the_newest_product_is_compared
+svs-allowed-ignored | tools/snapshot/validate.py | lit:return {**diff, "class": "recorded" ==> return {**diff, "class": "new" | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_differences_recorded_or_new
+svs-kcmp-under-sh | tools/snapshot/steps.toml | perl:s/(needs = \["startup-zen1", "stage", "install", "hc"\]\n)shell = "bash"/$1shell = "sh"/ | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_registry_runs_kcmp_with_bash
+svs-nodata-rule-dropped | tools/snapshot/steps.toml | lit:pass = ["rc == 0", "probes > 0", "differing == 0", "nodata == 0"] ==> pass = ["rc == 0", "differing == 0"] | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_nodata_with_rc0_fails

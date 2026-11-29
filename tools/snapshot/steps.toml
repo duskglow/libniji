@@ -1,0 +1,949 @@
+# The snapshot validation steps (tools/snapshot/validate.py; README.md beside it).
+#
+# Each [[step]]: id; area (the snapshot brief's step: role, headers, fixincludes, units, configure, packages,
+# startup); class (host class: role = the build role, zen1, skylake-sp; the hosts file maps a class to a machine);
+# script and args (run in the class's kit dir as `<shell> <script> <args>`; {kit} {ram} {head} {head12} {serial}
+# {serial_compact} {prev_kit} {label} {attempt} ... are parameters, and every job also gets them as SNAP_* variables);
+# kind (jobrun kind); needs; blocking (a failed or missing blocking step stops the snapshot); pass (conditions
+# `<key> <op> <int|prev>` over rc, the key=value numbers on the result lines and the `extract` patterns: a pattern
+# with a group takes its last match's number, one without counts its matches; `prev` is the previous snapshot's
+# value, and a value missing from the log fails); results (the lines compared with the previous snapshot, after the
+# masks); rows (a kept tsv compared row by row: file, key columns); keep (files copied to the state dir on disk).
+#
+# Invocations come from the hand-run procedure of 2026-11-28 (its run and chain scripts); a step whose invocation a
+# scripted run has not yet used says so in `note`.
+
+[defaults]
+shell = "sh"
+pass = ["rc == prev"]
+
+# ---------------------------------------------------------------- role: products, debs, gate, plants
+[[step]]
+id = "smoke"
+area = "role"
+class = "role"
+kind = "build"
+args = ["{role}", "1", "smoke-role"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "debs"
+area = "role"
+class = "role"
+kind = "build"
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "gate"
+area = "role"
+class = "role"
+kind = "gate"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "plants"
+area = "role"
+class = "role"
+kind = "plants"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "survived == 0", "caught > 0"]
+extract = { survived = '(\d+) SURVIVED', caught = '(\d+) CAUGHT' }
+
+[[step]]
+id = "heapnode"
+area = "role"
+class = "role"
+needs = ["debs"]
+results = '^test \S+ \.\.\. FAILED'
+note = "rc 101 by design: one known failing test (#21); the failing names are compared"
+
+[[step]]
+id = "pull"
+area = "role"
+class = "zen1"
+needs = ["debs"]
+pass = ["rc == 0"]
+note = "copies the role's products and debs to the zen1 kit, sha256-checked; hand-run snapshots did this outside jobrun"
+
+[[step]]
+id = "stage"
+area = "role"
+class = "zen1"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0"]
+
+[[step]]
+id = "install"
+area = "role"
+class = "zen1"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0"]
+
+# ---------------------------------------------------------------- 4 header rows and sweeps
+[[step]]
+id = "hc"
+area = "headers"
+class = "zen1"
+shell = "bash"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0", "failed == 0", "units > 0"]
+extract = { failed = 'header_check: (\d+) failed of', units = 'header_check: \d+ failed of (\d+)' }
+results = '^(header_check: |hc: .*differ)'
+masks = [['failed of \d+', 'failed of N']]
+
+[[step]]
+id = "hp"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "hp2"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "hp3"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "hp4"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+pass = ["rc == prev", "diff == prev"]
+note = "diff 14: the syslog names"
+
+[[step]]
+id = "yb6"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "yb7"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "yb8"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "yb9"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+pass = ["rc == prev", "diff == prev"]
+note = "diff 20: the recorded 2.41 sched_attr family"
+
+[[step]]
+id = "yb10"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+pass = ["rc == prev", "diff == prev"]
+note = "diff 6: ftp-tables order"
+
+[[step]]
+id = "yb11"
+area = "headers"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "same > 0"]
+
+[[step]]
+id = "dupval"
+area = "headers"
+class = "skylake-sp"
+shell = "python3"
+script = "dupval.py"
+args = ["{kit}/dup-listed-base.tsv", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "niji-only-fail == 0", "same > 0"]
+masks = [['same=\d+', 'same=N'], ['headers=\d+', 'headers=N']]
+
+[[step]]
+id = "dupval-listed"
+area = "headers"
+class = "skylake-sp"
+shell = "python3"
+script = "dupval.py"
+args = ["{kit}/tree/headers/dup-listed.tsv", "{kit}/debs/system"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "diff == 0", "niji-only-fail == 0", "same > 0"]
+masks = [['same=\d+', 'same=N'], ['headers=\d+', 'headers=N']]
+
+[[step]]
+id = "addstock"
+area = "headers"
+class = "zen1"
+shell = "bash"
+args = ["{prev_kit}/debs/system", "{kit}/debs/system"]
+needs = ["pull"]
+pass = ["rc == 0", "user-namespace-not-in-stock == 0"]
+extract = { user-namespace-not-in-stock = 'user-namespace-not-in-stock[ =]+(\d+)' }
+results = '^addstock: (TOTAL|RESULT)'
+masks = [['(added|not-in-stock)=\d+', '\1=N']]
+note = "the added and not-in-stock counts follow the headers each snapshot ships; the rule judges the user namespace"
+
+[[step]]
+id = "hdrdiff"
+area = "headers"
+class = "zen1"
+shell = "bash"
+args = ["{prev_kit}/debs/system", "{kit}/debs/system"]
+needs = ["pull"]
+results = '^hdrdiff: REMOVED'
+report = true
+note = "each line is a removal against the previous snapshot's libc6-dev, so each is a difference; against the previous snapshot's libc6-dev; rc 1 when any name was removed"
+
+[[step]]
+id = "fm"
+area = "headers"
+class = "skylake-sp"
+script = "yu/fm.sh"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "bad == 0", "units > 0"]
+masks = [['units=\d+', 'units=N']]
+
+[[step]]
+id = "gn"
+area = "headers"
+class = "skylake-sp"
+needs = ["debs"]
+pass = ["rc == prev", "order-nonzero <= prev", "grepped-missing <= prev", "FAIL == 0"]
+extract = { order-nonzero = '^gn: ORDER lines \w+: [1-9]', grepped-missing = '^GREPPED-MISSING (\d+)' }
+results = '^gn: (ORDER|UNITS)|^GREPPED-MISSING'
+masks = [['(ORDER lines \w+:|GREPPED-MISSING) \d+', '\1 N']]
+note = "rc 1 by its strict GREPPED test while the reserved sizeof_ names are open"
+
+# ---------------------------------------------------------------- 5 fixincludes
+[[step]]
+id = "gi"
+area = "fixincludes"
+class = "skylake-sp"
+shell = "bash"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "fail <= prev", "ok > 0"]
+extract = { rewritten = '(\d+) rewritten' }
+
+# ---------------------------------------------------------------- 6 compiler and Yohane units
+[[step]]
+id = "units"
+area = "units"
+class = "zen1"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0", "niji-only == 0"]
+extract = { niji-only = 'RESULT \S+ stock=0 niji=[1-9]' }
+
+[[step]]
+id = "units2"
+area = "units"
+class = "zen1"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0", "niji-only == 0"]
+extract = { niji-only = 'RESULT \S+ stock=0 niji=[1-9]' }
+
+[[step]]
+id = "g14m"
+area = "units"
+class = "zen1"
+shell = "bash"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0", "diffs == 0"]
+extract = { diffs = '^g14m: DIFF' }
+
+[[step]]
+id = "g14"
+area = "units"
+class = "skylake-sp"
+shell = "bash"
+needs = ["debs"]
+
+[[step]]
+id = "cdiffg14"
+area = "units"
+class = "skylake-sp"
+script = "cdg14-2.sh"
+args = ["{ram}/cdiffg14-{attempt}"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "probes > 0", "differing == 0", "nodata == 0"]
+extract = { nodata = '\bNODATA\b' }
+
+[[step]]
+id = "llsrc"
+area = "units"
+class = "skylake-sp"
+script = "yu/pkgsrc2.sh"
+args = ["llvm-toolchain-19", "{ram}/llsrc", "yu/hook-llvm.sh"]
+needs = ["debs"]
+pass = ["rc == 0"]
+
+[[step]]
+id = "yl"
+area = "units"
+class = "skylake-sp"
+script = "yu/yl.sh"
+args = ["{ram}/llsrc"]
+needs = ["llsrc"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "yl-ref"
+area = "units"
+class = "skylake-sp"
+script = "yu/yl.sh"
+args = ["{ram}/llsrc", "{prev_kit}/debs"]
+needs = ["llsrc"]
+note = "control on the previous snapshot's debs"
+
+[[step]]
+id = "ysd"
+area = "units"
+class = "skylake-sp"
+script = "yu/pkgsrc2.sh"
+args = ["systemd", "{ram}/ysd-{attempt}", "yu/hook-sd.sh"]
+env = { NIJI_DEBS = "{kit}/debs/system" }
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0"]
+extract = { hook = 'hook rc (\d+)' }
+
+[[step]]
+id = "ysd-ref"
+area = "units"
+class = "skylake-sp"
+script = "yu/pkgsrc2.sh"
+args = ["systemd", "{ram}/ysd-ref-{attempt}", "yu/hook-sd.sh"]
+env = { NIJI_DEBS = "{prev_kit}/debs/system" }
+needs = ["debs"]
+note = "control on the previous snapshot's debs"
+
+[[step]]
+id = "g14b"
+area = "units"
+class = "zen1"
+script = "g14b3.sh"
+args = ["debs/system", "logs-g14b3"]
+needs = ["pull"]
+note = "non-blocking gcc-14 bootstrap; stops in stage 2 on the -dfsg documentation gap, as its stock control"
+
+[[step]]
+id = "g14bstock"
+area = "units"
+class = "zen1"
+script = "g14bs3.sh"
+args = ["debs/system", "logs-g14bs3"]
+needs = ["pull"]
+
+# ---------------------------------------------------------------- 7 configure diff
+[[step]]
+id = "cdiff"
+area = "configure"
+class = "skylake-sp"
+script = "run-cdiff2.sh"
+args = ["{ram}/cdiff-{attempt}"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "probes > 0", "two-side > 0"]
+extract = { two-side = 'TWO-SIDE .*libniji-vs-both=(\d+)' }
+results = '^TWO-SIDE '
+masks = [['=\d+', '=N']]
+rows = { file = "diff.tsv", key = [0, 2, 6] }
+keep = ["{ram}/cdiff-{attempt}/diff.tsv"]
+note = "the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
+
+# ---------------------------------------------------------------- 8 package units and builds
+[[step]]
+id = "ybuild"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "cmp13a"
+area = "packages"
+class = "skylake-sp"
+script = "cmp13.sh"
+args = ["cmp13-a.list"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "missing-logs == 0"]
+extract = { missing-logs = 'missing log' }
+results = '(?!)'
+note = "its per-job comparisons are superseded by this driver's; a missing log (a label list naming another run) fails"
+
+[[step]]
+id = "cmp13b"
+area = "packages"
+class = "skylake-sp"
+script = "cmp13.sh"
+args = ["cmp13-b.list"]
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "missing-logs == 0"]
+extract = { missing-logs = 'missing log' }
+results = '(?!)'
+note = "its per-job comparisons are superseded by this driver's; a missing log (a label list naming another run) fails"
+
+[[step]]
+id = "tails"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0"]
+results = '(?!)'
+note = "superseded by this driver's own comparison of every step with the previous snapshot"
+
+[[step]]
+id = "ystage2"
+area = "packages"
+class = "skylake-sp"
+args = ["niji"]
+needs = ["debs"]
+
+[[step]]
+id = "ystage2cmp"
+area = "packages"
+class = "skylake-sp"
+needs = ["ystage2"]
+note = "bad=1 (perl's 8 failing tests, the same 8 on stock)"
+
+[[step]]
+id = "lint"
+area = "packages"
+class = "skylake-sp"
+script = "validate.sh"
+args = ["lint"]
+needs = ["debs"]
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "roots"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+pass = ["rc == 0", "bad == 0"]
+
+[[step]]
+id = "mint"
+area = "packages"
+class = "skylake-sp"
+args = ["debs/system", "logs-mint", "{prev_kit}/logs-mint"]
+needs = ["debs"]
+masks = [['internal_rows_differing_from_stock=\d+', 'internal_rows_differing_from_stock=N']]
+
+[[step]]
+id = "fp"
+area = "packages"
+class = "skylake-sp"
+shell = "bash"
+args = ["tree", "{kit}/debs/coexist", "{kit}/debs/system", "logs-fp"]
+needs = ["debs"]
+
+[[step]]
+id = "pkgdiff"
+area = "packages"
+class = "zen1"
+needs = ["pull"]
+results = '^=== .* (missing|MISSING)'
+
+[[step]]
+id = "c19"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "cxxp"
+area = "packages"
+class = "skylake-sp"
+kind = "check"
+args = ["{kit}/debs/system"]
+needs = ["debs"]
+
+[[step]]
+id = "dlc"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "dlcd"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "dpo600"
+area = "packages"
+class = "skylake-sp"
+args = ["{ram}/dpo600-{attempt}"]
+needs = ["debs"]
+
+[[step]]
+id = "drp"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "drp-ref"
+area = "packages"
+class = "skylake-sp"
+script = "drp.sh"
+args = ["{prev_kit}/debs/system", "logs-drp-ref"]
+needs = ["debs"]
+
+[[step]]
+id = "dyn22"
+area = "packages"
+class = "skylake-sp"
+script = "dyn.sh"
+needs = ["debs"]
+
+[[step]]
+id = "eetwet"
+area = "packages"
+class = "skylake-sp"
+script = "y14/eetwet.sh"
+needs = ["debs"]
+results = '^eetwet: (RESULT|TOTAL)'
+
+[[step]]
+id = "exp"
+area = "packages"
+class = "skylake-sp"
+args = ["{kit}/debs/system", "{kit}/debs/coexist"]
+needs = ["debs"]
+
+[[step]]
+id = "gai6"
+area = "packages"
+class = "skylake-sp"
+args = ["{kit}/debs/coexist"]
+needs = ["debs"]
+
+[[step]]
+id = "gai6s"
+area = "packages"
+class = "skylake-sp"
+args = ["{kit}/debs/system"]
+needs = ["debs"]
+
+[[step]]
+id = "gaimass"
+area = "packages"
+class = "zen1"
+needs = ["pull"]
+results = '^gaimass: (RESULT|TOTAL)'
+
+[[step]]
+id = "many"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "sig32"
+area = "packages"
+class = "skylake-sp"
+args = ["{ram}/sig32-{attempt}"]
+needs = ["debs"]
+
+[[step]]
+id = "yapt"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "yh"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "yhc"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+masks = [['fail=\d+', 'fail=N']]
+note = "fails for every header in the nijicc C row (known class), so the count follows the shipped header count"
+
+[[step]]
+id = "yohane"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "ypk"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "yres"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "ysk"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y6"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y6c"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y6r"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y6r-ref"
+area = "packages"
+class = "skylake-sp"
+script = "y6r.sh"
+args = ["{prev_kit}/debs/system", "logs-y6r-ref"]
+needs = ["debs"]
+
+[[step]]
+id = "y10"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y12"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y13"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y13s"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y13s-ref"
+area = "packages"
+class = "skylake-sp"
+script = "y13s.sh"
+args = ["{prev_kit}/debs/system", "logs-y13s-ref"]
+needs = ["debs"]
+
+[[step]]
+id = "y13v"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y13v-ref"
+area = "packages"
+class = "skylake-sp"
+script = "y13v.sh"
+args = ["{prev_kit}/debs/system", "logs-y13v-ref"]
+needs = ["debs"]
+
+[[step]]
+id = "y14"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y14l"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y14r"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y19"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y20"
+area = "packages"
+class = "skylake-sp"
+args = ["{ram}/y20-{attempt}"]
+needs = ["debs"]
+
+[[step]]
+id = "y21"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y21-ref"
+area = "packages"
+class = "skylake-sp"
+script = "y21.sh"
+args = ["{prev_kit}/debs/system", "logs-y21-ref"]
+needs = ["debs"]
+
+[[step]]
+id = "y23"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y23p"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y24"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y2411"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y25"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y25c"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y25n"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y25s"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y26"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y26t"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y27"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+[[step]]
+id = "y28"
+area = "packages"
+class = "skylake-sp"
+needs = ["debs"]
+
+# ---------------------------------------------------------------- 9 start-up and the comparison
+[[step]]
+id = "startup-zen1"
+area = "startup"
+class = "zen1"
+script = "startup.sh"
+args = ["{ram}/startup-{attempt}"]
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0"]
+results = '^COUNT '
+masks = [['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "startup215-zen1"
+area = "startup"
+class = "zen1"
+script = "startup215.sh"
+args = ["{ram}/startup215-{attempt}"]
+needs = ["pull"]
+results = '^COUNT '
+masks = [['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "kstart-zen1"
+area = "startup"
+class = "zen1"
+script = "kstart.sh"
+args = ["{ram}/kstart-{attempt}"]
+needs = ["pull"]
+results = '^KCOUNT '
+masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "rstart-zen1"
+area = "startup"
+class = "zen1"
+script = "rstart.sh"
+args = ["{ram}/rstart-{attempt}"]
+needs = ["pull"]
+results = '^KCOUNT '
+masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "smoke-zen1"
+area = "startup"
+class = "zen1"
+script = "smoke.sh"
+args = ["tree", "0", "smoke-zen1"]
+needs = ["pull"]
+pass = ["rc == 0"]
+results = '^SMOKE'
+
+[[step]]
+id = "startup-skl"
+area = "startup"
+class = "skylake-sp"
+script = "startup.sh"
+args = ["{ram}/startup-{attempt}"]
+needs = ["debs"]
+results = '^COUNT '
+masks = [['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "startup215-skl"
+area = "startup"
+class = "skylake-sp"
+script = "startup215.sh"
+args = ["{ram}/startup215-{attempt}"]
+needs = ["debs"]
+results = '^COUNT '
+masks = [['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "kstart-skl"
+area = "startup"
+class = "skylake-sp"
+script = "kstart.sh"
+args = ["{ram}/kstart-{attempt}"]
+needs = ["debs"]
+results = '^KCOUNT '
+masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "rstart-skl"
+area = "startup"
+class = "skylake-sp"
+script = "rstart.sh"
+args = ["{ram}/rstart-{attempt}"]
+needs = ["debs"]
+results = '^KCOUNT '
+masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
+
+[[step]]
+id = "smoke-skl"
+area = "startup"
+class = "skylake-sp"
+script = "smoke.sh"
+args = ["tree", "0", "smoke-skl"]
+needs = ["debs"]
+pass = ["rc == 0", "bad == 0"]
+results = '^SMOKE'
+
+[[step]]
+id = "kcmp"
+area = "startup"
+class = "zen1"
+needs = ["startup-zen1", "stage", "install", "hc"]
+shell = "bash"
+blocking = true
+pass = ["rc == 0"]
+results = '(?!)'
+note = "its comparisons are superseded by this driver's; kcmp.sh uses process substitution: it runs under bash, never sh"

@@ -1,0 +1,39 @@
+# tools/snapshot/validate.py ingest --map: the hand-run snapshots' job label stems -> step ids (steps.toml).
+# Kept under handoff/ because the hand-run labels name lab hosts. Keys: a stem (label without -<attempt>, with
+# -refNNN already turned into -ref) or an exact stem-attempt; "-" skips the label.
+
+[release-snapshot-1128a]
+smoke-sh1 = "smoke"
+smoke-mei = "smoke-skl"
+smoke-keke = "smoke-zen1"
+startup-mei = "startup-skl"
+startup215-mei = "startup215-skl"
+kstart-mei = "kstart-skl"
+rstart-mei = "rstart-skl"
+startup-keke = "startup-zen1"
+startup215-keke = "startup215-zen1"
+kstart-keke = "kstart-zen1"
+rstart-keke = "rstart-zen1"
+dupval-1 = "dupval"
+dupval-2 = "dupval-listed"
+ystage2-niji = "ystage2"
+cdpart = "-"
+hbc-pre-7ddcdbf16 = "-"
+
+[release-snapshot-1128b]
+smoke-s1 = "smoke"
+smoke-mei = "smoke-skl"
+smoke-keke = "smoke-zen1"
+startup-mei = "startup-skl"
+startup215-mei = "startup215-skl"
+kstart-mei = "kstart-skl"
+rstart-mei = "rstart-skl"
+startup-keke = "startup-zen1"
+startup215-keke = "startup215-zen1"
+kstart-keke = "kstart-zen1"
+rstart-keke = "rstart-zen1"
+dupval-1 = "dupval"
+dupval-2 = "dupval-listed"
+ystage2-niji = "ystage2"
+cdpart = "-"
+hbc-pre-cb78354a8 = "-"

@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Tests of tools/snapshot/validate.py (run: python3 -I tools/snapshot/test_validate.py; xtask/tests/snapshot_validate.rs
+runs it in the gate). Trace: no spec clause (release tooling). Each harness defect of the hand-run snapshots
+(#8882, #8883, #8908, #8909, #8910) has a test named after what the driver does instead."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import validate as v  # noqa: E402
+
+HEAD = "1df640847f9fb43231aa84e45a183b3f334fcd3a"
+PREV = "051f93be210345e5462bca75432433cdf0457fff"
+
+
+def step(sid="s", **kw):
+    st = {"id": sid, "area": "x", "class": "c1", "script": f"{sid}.sh", "shell": "sh", "args": [], "env": {},
+          "kind": "test", "needs": [], "blocking": True, "pass": ["rc == 0"], "results": v.DEFAULT_RESULTS,
+          "masks": [], "extract": {}, "rows": None, "keep": [], "note": "", "report": False}
+    if "rule" in kw:
+        kw["pass"] = kw.pop("rule")
+    st.update(kw)
+    return st
+
+
+class Tmp(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="snapval-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def evidence(self, name, logs, head=HEAD, serial="2026-11-28.2", rcs=None, files=None):
+        """A state dir holding one ended step per {id: log text}."""
+        st = self.d / name
+        (st / "steps").mkdir(parents=True)
+        (st / "params.json").write_text(json.dumps({"head": head, "serial": serial, "prefix": name}))
+        for sid, text in logs.items():
+            ev = st / "evidence" / sid
+            ev.mkdir(parents=True)
+            (ev / "log").write_text(text)
+            for fname, body in (files or {}).get(sid, {}).items():
+                (ev / fname).write_text(body)
+            v.write_stamp(st, {"id": sid, "label": f"{name}-{sid}-1", "ended": True,
+                               "rc": (rcs or {}).get(sid, 0), "wall": 1.0, "start": 0.0, "end": 1.0})
+        return st
+
+
+class CopyKeepsLinksAndEveryDir(Tmp):
+    """#8882: a copier that took regular files only lost 66 symbolic links (false header DIFFs) and the logs-*
+    inputs a comparison job reads (bad=4). The kit copy is rsync -a, proven by an inventory of the copy."""
+
+    def make_src(self):
+        src = self.d / "src"
+        (src / "logs-ystage2-stock").mkdir(parents=True)
+        (src / "logs-ystage2-stock" / "out.log").write_text("x\n")
+        (src / "x" / "r241" / "asm-generic").mkdir(parents=True)
+        (src / "x" / "r241" / "asm-generic" / "types.h").write_text("/* t */\n")
+        os.symlink("asm-generic", src / "x" / "r241" / "asm")
+        os.symlink("/nonexistent/target", src / "dangling")
+        (src / "empty").mkdir()
+        (src / "run.sh").write_text("echo hi\n")
+        (src / "debs").mkdir()
+        (src / "debs" / "old.deb").write_text("old\n")
+        return src
+
+    def test_copy_keeps_links_dirs_and_logs_inputs(self):
+        src = self.make_src()
+        probs = v.copy_kit(src, self.d / "dst", exclude=["debs"])
+        self.assertEqual(probs, [])
+        inv = v.inventory(self.d / "dst")
+        self.assertEqual(inv["x/r241/asm"], "l -> asm-generic")
+        self.assertEqual(inv["dangling"], "l -> /nonexistent/target")
+        self.assertEqual(inv["logs-ystage2-stock/out.log"], "f")
+        self.assertEqual(inv["empty"], "d")
+        self.assertNotIn("debs", inv, "an excluded output dir must not be copied")
+
+    def test_inventory_names_what_a_files_only_copy_lost(self):
+        src = self.make_src()
+        dst = self.d / "bad"
+        for p in src.rglob("*"):  # the old copier: regular files only, logs-* skipped
+            rel = p.relative_to(src)
+            if p.is_file() and not p.is_symlink() and not str(rel).startswith("logs-"):
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(p, dst / rel)
+        probs = "\n".join(v.inventory_diff(v.inventory(src, ["debs"]), v.inventory(dst, ["debs"])))
+        self.assertIn("x/r241/asm: source l -> asm-generic, copy missing", probs)
+        self.assertIn("logs-ystage2-stock/out.log: source f, copy missing", probs)
+        self.assertIn("empty: source d, copy missing", probs)
+
+    def test_copy_refuses_a_non_empty_target(self):
+        src = self.make_src()
+        (self.d / "dst").mkdir()
+        (self.d / "dst" / "old").write_text("x")
+        with self.assertRaises(v.Error):
+            v.copy_kit(src, self.d / "dst")
+
+
+class EvidenceStaysOnDisk(Tmp):
+    """#8883: the previous snapshot's configure-diff rows lived in a RAM dir and were swept before the next run
+    compared with them. The state dir must be on disk, and the evidence is a copy, not a pointer."""
+
+    MOUNTS = ("/dev/sda1 / ext4 rw 0 0\ntmpfs /dev/shm tmpfs rw 0 0\n/dev/zram0 /mnt/zram ext4 rw 0 0\n"
+              "/dev/sdb1 /mnt/raid ext4 rw 0 0\ntmpfs /mnt/raid/tmp tmpfs rw 0 0\n")
+
+    def test_ram_paths_are_refused(self):
+        for p in ("/dev/shm/claude/x", "/mnt/zram/claude/snap", "/mnt/raid/tmp/a"):
+            self.assertTrue(v.is_ram_path(p, self.MOUNTS), p)
+        for p in ("/srv/snapshots/2026-11-29.1", "/mnt/raid/state", "/mnt/zramx/y"):
+            self.assertFalse(v.is_ram_path(p, self.MOUNTS), p)
+
+    def test_ingest_copies_logs_and_kept_rows(self):
+        logs = self.d / "logs"
+        logs.mkdir()
+        (logs / "release-snapshot-1128b-cdiff-1.log").write_text("TOTAL packages=1 probes=5\n")
+        rows = self.d / "diff.tsv"
+        rows.write_text("pkg\tclass\tprobe\tstock\tlibniji\tstock239\tvs\n")
+        jobs = self.d / "jobs.tsv"
+        jobs.write_text("release-snapshot-1128b-cdiff-1\ttest\t1\t2\t0\t1.0\n")
+        st = self.d / "state"
+        rc = v.main(["ingest", "--state", str(st), "--head", HEAD, "--serial", "2026-11-28.2", "--prefix",
+                     "release-snapshot-1128b", "--logs", str(logs), "--jobs", str(jobs), "--file",
+                     f"cdiff={rows}:diff.tsv"])
+        self.assertEqual(rc, 0)
+        shutil.rmtree(logs)
+        rows.unlink()
+        ev = v.load_evidence(st)
+        self.assertEqual(ev["cdiff"]["rc"], 0)
+        self.assertTrue((ev["cdiff"]["dir"] / "diff.tsv").is_file())
+        self.assertIn("probes=5", ev["cdiff"]["log"].read_text())
+
+
+class NoDataIsNotAPass(Tmp):
+    """#8908: the gcc-14 configure diff's root failed on its first try and the job still ended rc 0 with NODATA.
+    A step's rule needs positive evidence: a missing value fails, and NODATA is counted."""
+
+    def setUp(self):
+        super().setUp()
+        self.st = v.load_steps()["cdiffg14"]
+
+    def judge_one(self, text, rc=0):
+        cur = v.load_evidence(self.evidence("cur", {"cdiffg14": text}, rcs={"cdiffg14": rc}))
+        steps = {"cdiffg14": self.st}
+        out, _ = v.judge(steps, cur, None, [])
+        return out[0]
+
+    def test_nodata_with_rc0_fails(self):
+        s = self.judge_one("gcc-14                       NODATA \nTOTAL packages=0 probes=0 noisy=0 differing=0\n")
+        self.assertEqual(s["status"], "fail")
+        self.assertTrue(any("probes=0" in w for w in s["why"]), s["why"])
+
+    def test_an_empty_log_fails(self):
+        s = self.judge_one("")
+        self.assertEqual(s["status"], "fail")
+        self.assertTrue(any("no value" in w for w in s["why"]), s["why"])
+
+    def test_real_data_passes(self):
+        s = self.judge_one("gcc-14  probes=1142   noisy=0    differing=0\n"
+                           "TOTAL packages=1 probes=1142 noisy=0 differing=0\n")
+        self.assertEqual(s["status"], "pass", s["why"])
+
+
+class FakeHosts:
+    """A transport that records starts and answers polls from a jobs.tsv text the test writes."""
+
+    def __init__(self):
+        self.started, self.rows = [], ""
+
+    def sh(self, cls, cmd, inp=None):
+        if cmd.startswith("cat "):
+            return 0, self.rows
+        self.started.append((cls, cmd))
+        return 0, ""
+
+    def fetch(self, cls, remote, local):
+        Path(local).parent.mkdir(parents=True, exist_ok=True)
+        Path(local).write_text(f"fetched {remote}\n")
+        return 0, ""
+
+    def end(self, lab, rc=0):
+        self.rows += f"{lab}\ttest\t10\t20\t{rc}\t10.0\n"
+
+
+class EachStepIsItsOwnJob(Tmp):
+    """#8909: the hand-run driver started dependent jobs from waiting subshells inside a job, and jobrun ended them
+    with their parent. Here the driver itself holds the order: a step starts only after its needs ended, as its own
+    detached job; a second pass over the same inputs starts nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.steps = {"debs": step("debs"), "hp": step("hp", needs=["debs"]), "yl": step("yl", needs=["hp"])}
+        self.params = {"head": HEAD, "head12": HEAD[:12], "serial": "2026-11-29.1", "prefix": "snap-t",
+                       "prev_head": PREV, "prev_serial": "2026-11-28.2"}
+        self.hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r"}}
+        self.st = self.d / "state"
+        self.tr = FakeHosts()
+
+    def labels(self):
+        return [c.split("jobrun ", 1)[1].split()[0] for _, c in self.tr.started]
+
+    def tick(self):
+        return v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None)
+
+    def test_needs_order_and_idempotence(self):
+        self.assertEqual(self.tick(), 3)
+        self.assertEqual(self.labels(), ["snap-t-debs-1"])
+        self.tick()
+        self.assertEqual(self.labels(), ["snap-t-debs-1"], "nothing new while debs runs")
+        self.tr.end("snap-t-debs-1")
+        self.tick()
+        self.assertEqual(self.labels(), ["snap-t-debs-1", "snap-t-hp-1"])
+        self.tr.end("snap-t-hp-1")
+        self.tick()
+        self.tr.end("snap-t-yl-1")
+        self.assertEqual(self.tick(), 0)
+        n = len(self.tr.started)
+        self.assertEqual(self.tick(), 0)
+        self.assertEqual(len(self.tr.started), n, "a done step is not redone for the same inputs")
+        for _, c in self.tr.started:
+            self.assertIn("setsid nohup", c)
+            self.assertTrue(c.rstrip().endswith("&"), c)
+
+    def test_a_failed_need_blocks_and_changed_inputs_rerun(self):
+        self.tick()
+        self.tr.end("snap-t-debs-1", rc=1)
+        self.tick()
+        ps = v.plan_state(self.steps, self.params, self.st)
+        self.assertEqual(ps["hp"][0], "blocked")
+        self.assertEqual(self.labels(), ["snap-t-debs-1"])
+        self.steps["debs"]["args"] = ["--fixed"]
+        self.tick()
+        self.assertEqual(self.labels()[-1], "snap-t-debs-2", "a new attempt gets a new label")
+
+    def test_a_state_dir_keeps_its_inputs(self):
+        args = ["plan", "--state", str(self.st), "--head", HEAD, "--serial", "2026-11-29.1", "--epoch", "1"]
+        self.assertEqual(v.main(args), 0)
+        other = "0" * 40
+        self.assertEqual(v.main(["plan", "--state", str(self.st), "--head", other, "--serial", "2026-11-29.1",
+                                 "--epoch", "1"]), 2)
+
+
+class ShellIsDeclared(Tmp):
+    """#8909 (kcmp-1 rc 2): a script with process substitution ran under sh. A step names its shell; lint finds bash
+    syntax in scripts run with sh, and a bash script run with sh."""
+
+    def test_bash_syntax_in_sh_script(self):
+        kit = self.d / "kit"
+        kit.mkdir()
+        (kit / "kcmp.sh").write_text("#!/bin/sh\nwhile read l; do :; done < <(ls)\ndiff <(a) <(b)\n")
+        (kit / "ok.sh").write_text("#!/bin/sh\n# [[ in a comment ]] is fine\n[ -n \"$x\" ] && echo ok\n")
+        probs = v.lint_kit(kit)
+        self.assertTrue(any(p.startswith("kcmp.sh:2: process substitution") for p in probs), probs)
+        self.assertFalse(any(p.startswith("ok.sh") for p in probs), probs)
+
+    def test_bash_script_run_with_sh(self):
+        kit = self.d / "kit"
+        kit.mkdir()
+        (kit / "g.sh").write_text("#!/bin/bash\n[[ -n x ]]\n")
+        self.assertEqual(v.lint_kit(kit, sh_scripts={"g.sh"}), ["g.sh: a bash script run with sh"])
+
+    def test_registry_runs_kcmp_with_bash(self):
+        self.assertEqual(v.load_steps()["kcmp"]["shell"], "bash")
+
+
+class InputsAreParameters(Tmp):
+    """#8910: cmp13b-1 compared the previous run's labels because a substitution rewrote *.sh files only and the
+    label list was a .list file. Jobs get their inputs as SNAP_* variables and expanded arguments; no script is
+    rewritten, and lint finds a literal run identity in any kit file."""
+
+    def test_literal_labels_and_serials_in_any_file(self):
+        kit = self.d / "kit"
+        (kit / "logs-old").mkdir(parents=True)
+        (kit / "cmp13-b.list").write_text("y13v-ref273\nrelease-snapshot-1128a-y21-1\n")
+        (kit / "s.sh").write_text("#!/bin/sh\nV=2.39+niji20261128.1-1\n")
+        (kit / "clean.sh").write_text("#!/bin/sh\necho \"$SNAP_HEAD $SNAP_PREFIX\"\n")
+        (kit / "logs-old" / "x.log").write_text("release-snapshot-1127c\n")
+        (kit / "h.sh").write_text("#!/bin/sh\ngit checkout " + PREV[:9] + "\n")
+        probs = v.lint_kit(kit, forbid=[PREV[:9]])
+        self.assertTrue(any(p.startswith("cmp13-b.list:1:") for p in probs), probs)
+        self.assertTrue(any(p.startswith("cmp13-b.list:2:") for p in probs), probs)
+        self.assertTrue(any(p.startswith("s.sh:2:") for p in probs), probs)
+        self.assertTrue(any(p.startswith("h.sh:2:") for p in probs), probs)
+        self.assertFalse(any(p.startswith(("clean.sh", "logs-old")) for p in probs), probs)
+
+    def test_job_command_passes_parameters(self):
+        st = step("hp", args=["{kit}/debs/coexist", "{ram}/hp-{attempt}"], env={"NIJI_DEBS": "{kit}/debs"})
+        params = {"head": HEAD, "serial": "2026-11-29.1", "prefix": "snap-x"}
+        vv = v.job_vars(params, st, {"ssh": "h", "kit": "/k/{serial}", "ram": "/r"}, 2)
+        cmd = v.job_command(st, vv)
+        self.assertIn(f"SNAP_HEAD={HEAD}", cmd)
+        self.assertIn("SNAP_LABEL=snap-x-hp-2", cmd)
+        self.assertIn("NIJI_DEBS=/k/2026-11-29.1/debs", cmd)
+        self.assertTrue(cmd.endswith("sh hp.sh /k/2026-11-29.1/debs/coexist /r/hp-2"), cmd)
+        with self.assertRaises(v.Error):
+            v.expand("{no_such_input}", vv)
+
+
+class Judging(Tmp):
+    """The verdict: per-step status, differences classed by the allowed list, the first line."""
+
+    def allowed(self, text):
+        p = self.d / "allowed.toml"
+        p.write_text(text)
+        return v.load_allowed(p)
+
+    def test_differences_recorded_or_new(self):
+        steps = {"hp": step("hp", rule=["rc == 0", "diff == 0"]),
+                 "yb9": step("yb9", blocking=False, rule=["rc == prev", "diff == prev"]),
+                 "fm": step("fm")}
+        prev = v.load_evidence(self.evidence("prev", {"hp": "hp: TOTAL same=104 diff=0\n",
+                                                      "yb9": "yb9: TOTAL same=28 diff=20\n"}, rcs={"yb9": 1}))
+        cur = v.load_evidence(self.evidence("cur", {"hp": "hp: TOTAL same=105 diff=0\n",
+                                                    "yb9": "yb9: TOTAL same=28 diff=20\n", "fm": "fm: RESULT bad=0\n"},
+                                            rcs={"yb9": 1}))
+        al = self.allowed("[[allow]]\nid = 'A-1'\nsteps = '^fm$'\nchange = 'new-step'\ntext = '.'\nreason = 'first run'\n")
+        out, diffs = v.judge(steps, cur, prev, al)
+        self.assertEqual([s["status"] for s in out], ["pass", "pass", "pass"])
+        cls = sorted((d["step"], d["change"], d["class"]) for d in diffs)
+        self.assertEqual(cls, [("fm", "new-step", "recorded"), ("hp", "added", "new"), ("hp", "removed", "new")])
+        self.assertEqual(v.verdict(HEAD, out, diffs), "NOT-READY: hp")
+        out2, diffs2 = v.judge(steps, cur, cur, al)
+        self.assertEqual(v.verdict(HEAD, out2, diffs2), f"SNAPSHOT-READY {HEAD}")
+
+    def test_blocking_failure_and_missing_step(self):
+        steps = {"gate": step("gate", rule=["rc == 0", "bad == 0"]), "hc": step("hc")}
+        cur = v.load_evidence(self.evidence("cur", {"gate": "=== GATE bad=1\n"}, rcs={"gate": 1}))
+        out, diffs = v.judge(steps, cur, None, [])
+        self.assertEqual(v.verdict(HEAD, out, diffs), "NOT-READY: gate, hc")
+        self.assertEqual(out[1]["status"], "not-run")
+
+    def test_rows_compared_by_key(self):
+        hdr = "pkg\tclass\tprobe\tstock\tlibniji\tstock239\tvs\n"
+        r4 = "\tfunc\tac:.:gl_cv_func_pthread_rwlock_good_waitqueue\tyes\tno\tyes\tlibniji-vs-both\n"
+        steps = {"cdiff": step("cdiff", rows={"file": "diff.tsv", "key": [0, 2, 6]})}
+        prev = v.load_evidence(self.evidence("prev", {"cdiff": "x\n"}, files={"cdiff": {"diff.tsv": hdr + "gnutls28" + r4}}))
+        cur = v.load_evidence(self.evidence("cur", {"cdiff": "x\n"},
+                                            files={"cdiff": {"diff.tsv": hdr + "libunistring" + r4 + "bash\tfunc\tac:.:ac_cv_func_new\tno\tyes\tno\tlibniji-vs-both\n"}}))
+        al = self.allowed("[[allow]]\nid = 'A-2'\nsteps = '^cdiff$'\nchange = 'row-added|row-removed'\n"
+                          "text = 'pthread_rwlock_good_waitqueue'\nreason = 'R4'\n")
+        _, diffs = v.judge(steps, cur, prev, al)
+        got = sorted((d["change"], d["text"].split("\t")[0], d["class"]) for d in diffs)
+        self.assertEqual(got, [("row-added", "bash", "new"), ("row-added", "libunistring", "recorded"),
+                               ("row-removed", "gnutls28", "recorded")])
+
+    def test_only_the_newest_product_is_compared(self):
+        st = step("rstart", results="^KCOUNT ", masks=[[r"kernel\[[^\]]*\]?.*", "kernel[..]"]])
+        steps = {"rstart": st}
+        prev = v.load_evidence(self.evidence("prev", {"rstart": "KCOUNT res0 p232 user[instr_median 233635] kernel[9]\n"
+                                                                "KCOUNT res0 p233 user[instr_median 234302] kernel[8]\n"}))
+        same = v.load_evidence(self.evidence("same", {"rstart": "KCOUNT res0 p233 user[instr_median 234302] kernel[1]\n"
+                                                                "KCOUNT res0 p234 user[instr_median 234302] kernel[2]\n"}))
+        _, diffs = v.judge(steps, same, prev, [])
+        self.assertEqual(diffs, [])
+        worse = v.load_evidence(self.evidence("worse", {"rstart": "KCOUNT res0 p233 user[instr_median 234302]\n"
+                                                                  "KCOUNT res0 p234 user[instr_median 234900]\n"}))
+        _, diffs = v.judge(steps, worse, prev, [])
+        self.assertEqual(sorted(d["change"] for d in diffs), ["added", "removed"])
+        self.assertIn("234900", [d for d in diffs if d["change"] == "added"][0]["text"])
+
+    def test_report_mode_lines_are_differences(self):
+        st = step("hdrdiff", blocking=False, rule=["rc == prev"], results="^hdrdiff: REMOVED", report=True)
+        line = "hdrdiff: REMOVED x.h [] macros: FOO  | identifiers:\n"
+        prev = v.load_evidence(self.evidence("prev", {"hdrdiff": line}, rcs={"hdrdiff": 1}))
+        cur = v.load_evidence(self.evidence("cur", {"hdrdiff": line}, rcs={"hdrdiff": 1}))
+        _, diffs = v.judge({"hdrdiff": st}, cur, prev, [])
+        self.assertEqual([(d["change"], d["class"]) for d in diffs], [("added", "new")],
+                         "a removal equal to last time's is still this snapshot's removal")
+
+
+class Registry(unittest.TestCase):
+    def test_registry_and_allowed_list_load(self):
+        steps = v.load_steps()
+        self.assertGreater(len(steps), 100)
+        v.load_allowed()
+        for st in steps.values():
+            if st["blocking"]:
+                absolute = [c for c in st["pass"] if not c.rstrip().endswith("prev")]
+                self.assertTrue(absolute, f"{st['id']}: a blocking step needs a rule that does not lean on the "
+                                          "previous snapshot")
+            for a in st["args"] + [st["script"]] + list(st["env"].values()):
+                self.assertNotRegex(a, r"20\d{6}\.\d|-ref\d{3}|release-snapshot-", st["id"])
+
+    def test_bad_registry_is_refused(self):
+        d = Path(tempfile.mkdtemp(prefix="snapval-reg-"))
+        try:
+            for body in ("[[step]]\nid='a'\nclass='c'\nneeds=['b']\n",
+                         "[[step]]\nid='a'\nclass='c'\nneeds=['a']\n",
+                         "[[step]]\nid='a'\nclass='c'\npass=['rc is 0']\n",
+                         "[[step]]\nid='a'\nclass='c'\nscirpt='x.sh'\n"):
+                (d / "s.toml").write_text(body)
+                with self.assertRaises(v.Error, msg=body):
+                    v.load_steps(d / "s.toml")
+        finally:
+            shutil.rmtree(d)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

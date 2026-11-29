@@ -1,0 +1,53 @@
+# Differences from the previous snapshot that are recorded (explained), for tools/snapshot/validate.py verdict.
+#
+# A difference is one of: a result line added or removed (after the step's masks), an rc change, a kept row added
+# or removed (the configure diff), a step new since the previous snapshot or gone from it. One that an entry here
+# matches is "recorded"; any other is "new" and stops the snapshot until someone looks. Adding or widening an entry
+# is a reviewed commit: say in it which run showed the difference and why it is not a defect.
+#
+# Each [[allow]]: id (A-<n>, never reused); steps (regex on the step id); change (added, removed, rc, row-added,
+# row-removed, new-step, gone-step, any; several joined with |); text (regex on the difference's text); reason;
+# ref (where it was explained).
+
+# ---------------------------------------------------------------- configure diff: the recorded classes
+[[allow]]
+id = "A-1"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_func_fflush_stdin|gl_cv_func_fclose_stdin|FUNC_FFLUSH_STDIN|ac_cv_func__fseeki64|HAVE_FSEEKO)\t'
+reason = "R1: gnulib's fflush/fclose-on-stdin probe and what it derives (_fseeki64, HAVE_FSEEKO)"
+ref = "RELEASE-SNAPSHOT-1128A step 7"
+
+[[allow]]
+id = "A-2"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_func_pthread_rwlock_good_waitqueue|PTHREAD_RWLOCK_BAD_WAITQUEUE)\t'
+reason = "R4: the rwlock wait-queue probe times threads, so which package shows it varies from run to run"
+ref = "RELEASE-SNAPSHOT-1128B step 7 (libunistring at 28.2, gnutls28 at 28.1)"
+
+[[allow]]
+id = "A-3"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_clean_version_stddef|ac_cv_func_dlmopen|HAVE_DLMOPEN|HAVE___LIBC_ENABLE_SECURE|sv_cv_host)\t'
+reason = "recorded single rows: coreutils stddef version, fakechroot dlmopen, p11-kit __libc_enable_secure (L14), libsigsegv host (2.41-only)"
+ref = "RELEASE-SNAPSHOT-1128A step 7"
+
+# ---------------------------------------------------------------- header rows
+[[allow]]
+id = "A-4"
+steps = '^hdrdiff$'
+change = "added"
+text = '^hdrdiff: REMOVED \S+ \[[^\]]*\] macros:( __NIJI_\w+)* +\| identifiers:( __\w+)*$'
+reason = "removals of reserved names only (libniji-internal __NIJI_* macros, __-prefixed identifiers); no public macro name"
+ref = "RELEASE-SNAPSHOT-1128A step 4 (__warn_unused_result__, GAPS-M L2); RELEASE-SNAPSHOT-1128B step 4 (__NIJI_D_anon_IPPORT_RESERVED)"
+
+# ---------------------------------------------------------------- steps first run at 28.2
+[[allow]]
+id = "A-5"
+steps = '^(fm|llsrc|yl|yl-ref|ysd|ysd-ref)$'
+change = "new-step"
+text = '.'
+reason = "first run at 28.2: GAPS-P's function-like-macro sweep and Yohane's llvm-19 and systemd 257 units with their previous-snapshot controls"
+ref = "RELEASE-SNAPSHOT-1128B steps 4 and 6"
