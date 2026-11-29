@@ -21,10 +21,6 @@
       "label": "release-snapshot-1129a-smoke-sh1-1"
     },
     {
-      "host": "shiki",
-      "label": "release-snapshot-1129a-heapnode-1"
-    },
-    {
       "host": "mei",
       "label": "release-snapshot-1129a-cdiff-2"
     },
@@ -66,10 +62,6 @@
     },
     {
       "host": "mei",
-      "label": "release-snapshot-1129a-gn-1"
-    },
-    {
-      "host": "mei",
       "label": "release-snapshot-1129a-gi-1"
     },
     {
@@ -106,10 +98,6 @@
     },
     {
       "host": "keke",
-      "label": "release-snapshot-1129a-hdrdiff-1"
-    },
-    {
-      "host": "keke",
       "label": "release-snapshot-1129a-addstock-1"
     },
     {
@@ -135,14 +123,6 @@
     {
       "host": "keke",
       "label": "release-snapshot-1129a-kcmp-1"
-    },
-    {
-      "host": "keke",
-      "label": "release-snapshot-1129a-g14b-1"
-    },
-    {
-      "host": "keke",
-      "label": "release-snapshot-1129a-g14bstock-1"
     }
   ],
   "rulings": [
@@ -156,7 +136,9 @@
     "Zen 1 start-up pX pie0 156365 -> 156369 instructions (+4) vs 28.2, faults 52 = 52; time row median equal.",
     "hc's unit count 26835 differs from GAPS-Q's own header_check count (27285 in its handoff); not investigated.",
     "jobrun ends its parent's other waiting subshells: run-yu's and run-dl29's waits ended; fm-1, yl-1, ysd-1, dl29-1, jit-1 started by hand on the same inputs (1128B saw the same).",
-    "keke pull.sh never pulls tree.tgz: smoke-keke-1, gaimass-1, hc-1, stage-1 failed on the missing file; reruns -2 after a relay."
+    "keke pull.sh never pulls tree.tgz: smoke-keke-1, gaimass-1, hc-1, stage-1 failed on the missing file; reruns -2 after a relay.",
+    "Run, not in JOBS (nonzero rc by design, as 28.2): gn-1 rc 1 (strict GREPPED test; ORDER 0), heapnode-1 rc 101 (only #21 find_over_200000_entries_bounds_its_address_space), hdrdiff-1 rc 1 (removals: leaked names stock does not define, rmprobe 20/20).",
+    "SUPERSEDED: keke g14b-1, g14bstock-1 (non-blocking gcc-14 bootstrap and its stock control; stopped at hand-back after 2 h, 28.2 took 1 h 42 min; not compared); mei cdiff-1 (stopped after 25 packages: disk-bound); mei stq-1 (script missed the coexist multiarch dir); keke smoke-keke-1, gaimass-1, hc-1, stage-1 (no tree.tgz on keke)."
   ],
   "refused": [],
   "impact": [

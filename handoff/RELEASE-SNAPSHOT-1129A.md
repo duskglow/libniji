@@ -44,13 +44,14 @@ system, coexist and tree (28.2: 26098), problems 0; GAPS-Q's own layout probe on
   scratch in RAM via cdtool/configure-diff/cdiff-z.sh CDIFF_TMPDIR). cdiff-1 (whole run dir on the RAID) was stopped
   after 25 packages: disk-bound, 1.1 packages/min (disks 64-87% busy, CPU 88% idle; 22 G scratch, 37 M results).
   [cdpart-1] (cdpart3.sh, on disk) the first 29 finished packages: 4730 probes, differing 0, TWO-SIDE all 0.
-  cdiffg14-1: 1142 probes, differing 0.
+  cdiffg14-1: 1142 probes, differing 0. run-cdiff5.sh's keep copy step did not survive (jobrun leftovers); the results
+  are in the run dir on disk already.
 * 8 ybuild-1 bad=0; cmp13a-1 18 jobs, differing 0 but roots (4 work-dir path lines); cmp13b-1 46 jobs differing 0;
   tails-1 21 SAME, DIFF yapt (seconds), startup/startup215-mei (glibc faults_max 51 -> 50), kstart/rstart-mei,
   sig32 (label). Every mei rc = 28.2's (rccmp.py: 86 same; new jobs only dl29/jit/stq).
 * 9 [keke kcmp-1] smoke (download rate), startup pX pie0 156365 -> 156369 instructions (+4), faults 52 = 52, time
   median 167313 =; p215 equal; gaimass (load), units SAME, pkgdiff/install/stage (dates, paths). heapnode-1: only
-  find_over_200000_entries_bounds_its_address_space (#21). lint-1 0. g14b-1/g14bstock-1 (gcc bootstrap, non-blocking).
+  find_over_200000_entries_bounds_its_address_space (#21). lint-1 0. g14b-1/g14bstock-1 (gcc bootstrap, non-blocking): stopped at hand-back after 2 h (28.2: 1 h 42 min), not compared.
 * Role: smoke-sh1-1 bad=0, debs-1 bad=0, gate-1 rc 0, plants-1 6 CAUGHT 0 SURVIVED.
 
 ## INFORMATIONAL
