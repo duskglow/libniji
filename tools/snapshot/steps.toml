@@ -99,7 +99,7 @@ pass = ["rc == 0"]
 id = "install"
 area = "role"
 class = "zen1"
-needs = ["pull"]
+needs = ["stage"]  # reads the staged debs
 blocking = true
 pass = ["rc == 0"]
 
@@ -303,6 +303,8 @@ on stock and on libniji (first run 2026-11-29.2)"""
 id = "units"
 area = "units"
 class = "zen1"
+script = "units/run.sh"
+shell = "bash"
 needs = ["pull"]
 blocking = true
 pass = ["rc == 0", "niji-only == 0"]
@@ -489,7 +491,7 @@ needs = ["relay"]
 id = "pkgdiff"
 area = "packages"
 class = "zen1"
-needs = ["pull"]
+needs = ["stage"]  # reads the staged debs
 results = '^=== .* (missing|MISSING)'
 
 [[step]]
