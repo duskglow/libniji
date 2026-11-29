@@ -115,3 +115,12 @@ text = '^hdrdiff: REMOVED sys/rseq\.h \[(-D_GNU_SOURCE)?\] macros: __NIJI_D_m___
 serial = '^2026-11-29\.2$'
 reason = "HEADERS-STAGE2-GAPS-R: <sys/rseq.h> takes the kernel's <linux/rseq.h> when it is reachable, as the reference does, so libniji's two internal guard macros (__NIJI_ prefix, not public) went away; no public name was removed"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-13"
+steps = '^(g14b|g14bstock)$'
+change = "rc"
+text = '^rc None -> 1$'
+serial = '^2026-11-29\.2$'
+reason = "29.1's hand-run gcc-14 bootstrap jobs have no recorded rc (null at ingest); at 29.2 libniji's and the stock control's both end rc 1 with the same result line as at 29.1 (RESULT bootstrap stopped rc=2, the -dfsg documentation gap)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
