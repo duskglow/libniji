@@ -36,16 +36,25 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 Prints one FAIL line per failing unit and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
 a plant's command); selecting none fails.
+
+The units run in parallel (HEADER-CHECK-PARALLEL): at most `--jobs` compilers at a time (default and ceiling: the
+CPUs this process may use, `cpu_budget`), counted over the units, the clang P5 and P8 units and every compiler the
+slice modules' `problems(ctx)` start, each module's `problems` in a process of its own. The output does not depend on
+the order the units finish: every line, the result list and the exit status are a serial run's, in a serial run's
+order (`--jobs 1` runs one compiler at a time).
 """
 import argparse
+import concurrent.futures
 import glob
 import hashlib
 import importlib.util
 import os
+import pickle
 import re
 import subprocess
 import sys
 import tempfile
+import traceback
 import types
 
 # Check fragments (header_checks/<slice>.d/*.py) import shared helpers (`expand`) from this module by name, also when
@@ -357,36 +366,55 @@ def reference_works(work):
     return subprocess.run(["gcc", "-fsyntax-only", src], capture_output=True).returncode == 0
 
 
+def stderr_head(r):
+    """The first three lines of a compiler's diagnostics, joined, at most 400 characters (a FAIL line's tail)."""
+    return " | ".join(r.stderr.strip().splitlines()[:3])[:400]
+
+
+def compile_unit(src, text, cmd, check):
+    """A unit's job: write `text` to `src`, run `cmd` and return `check(result)`, (failed, lines to print, result list
+    line or None). Jobs run in any order and at the same time; the caller prints their results in the order of the
+    jobs (`run_jobs`)."""
+    with open(src, "w") as f:
+        f.write(text)
+    return check(subprocess.run(cmd, capture_output=True, text=True))
+
+
+def run_jobs(jobs, n):
+    """The results of `jobs` (each a function of no argument), in the order of `jobs`, run by `n` threads."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=n) as ex:
+        return list(ex.map(lambda job: job(), jobs))
+
+
 def p8(inc, gccinc, work, pairs):
-    """(failures, units) of the P8 include-order units. The kernel's own headers conflict with a libc's for most
+    """The jobs (`compile_unit`) of the P8 include-order units. The kernel's own headers conflict with a libc's for most
     of these pairs (only `linux/libc-compat.h`'s set has a protocol); a unit that does not compile with the reference
     system's headers either is printed as a NOTE and is not a failure (black-box parity, plan/headers.md 2.2)."""
     ref = reference_works(work)
     uapi = uapi_flags()
     dirs = [uapi[i + 1] for i in range(0, len(uapi), 2)]
-    fails = total = 0
+    jobs = []
     for a, b in pairs:
         if not any(os.path.isfile(os.path.join(d, b)) for d in dirs):
             continue
         for lang, flags in P8_MODES:
             for order in ((a, b), (b, a)):
-                src = os.path.join(work, f"p8-{total}.{'cc' if lang == 'c++' else 'c'}")
-                with open(src, "w") as f:
-                    f.write("".join(f"#include <{h}>\n" for h in order) + "int niji_p8_tu;\n")
-                cmd = ["g++" if lang == "c++" else "gcc", *flags.split(), "-nostdinc", "-isystem", inc, "-isystem", gccinc, *uapi,
+                src = os.path.join(work, f"p8-{len(jobs)}.{'cc' if lang == 'c++' else 'c'}")
+                cc = "g++" if lang == "c++" else "gcc"
+                cmd = [cc, *flags.split(), "-nostdinc", "-isystem", inc, "-isystem", gccinc, *uapi,
                        "-fsyntax-only", "-Wall", "-Wextra", "-Werror", src]  # a program's flags: no -Wsystem-headers (P5 has it)
-                r = subprocess.run(cmd, capture_output=True, text=True)
-                total += 1
-                if r.returncode != 0 and ref:
-                    rr = subprocess.run(["g++" if lang == "c++" else "gcc", *flags.split(), "-fsyntax-only", "-Wall", "-Wextra", "-Werror", src],
-                                        capture_output=True)
-                    if rr.returncode != 0:
-                        print(f"NOTE P8 {order[0]} then {order[1]} [{flags}]: the reference system does not compile it either")
-                        continue
-                if r.returncode != 0:
-                    fails += 1
-                    print(f"FAIL P8 {order[0]} then {order[1]} [{flags}]: rc {r.returncode}: {' | '.join(r.stderr.strip().splitlines()[:3])[:400]}")
-    return fails, total
+
+                def check(r, src=src, cc=cc, flags=flags, order=order):
+                    if r.returncode != 0 and ref:
+                        rr = subprocess.run([cc, *flags.split(), "-fsyntax-only", "-Wall", "-Wextra", "-Werror", src], capture_output=True)
+                        if rr.returncode != 0:
+                            return False, [f"NOTE P8 {order[0]} then {order[1]} [{flags}]: the reference system does not compile it either"], None
+                    if r.returncode != 0:
+                        return True, [f"FAIL P8 {order[0]} then {order[1]} [{flags}]: rc {r.returncode}: {stderr_head(r)}"], None
+                    return False, [], None
+                text = "".join(f"#include <{h}>\n" for h in order) + "int niji_p8_tu;\n"
+                jobs.append(lambda src=src, text=text, cmd=cmd, check=check: compile_unit(src, text, cmd, check))
+    return jobs
 
 
 # P5 under clang (HEADERS-GETTEXT-CLANG: postgresql-17 compiles its JIT code with clang, which has none of the _FloatN
@@ -413,30 +441,121 @@ def clang_compilers():
 def clang_p5(inc, kern, work, headers, only):
     """P5 with clang: each header alone and twice, in each CLANG_CONFIGS mode, `-Wall -Wextra -Werror`. The search
     order is the compiler driver's own: clang's resource directory (its <stddef.h>, <float.h>, <tgmath.h>, ...) before
-    the C library's. Skipped, with the reason printed, where no clang is installed. Returns (failed, run)."""
+    the C library's. Skipped, with the reason printed, where no clang is installed. Returns (lines to print before the
+    units' results, the units' jobs (`compile_unit`))."""
     cc = clang_compilers()
     if not cc:
-        print("header_check: clang P5 skipped: no clang-19 or clang (and its clang++) on PATH, NIJI_CLANG unset")
-        return 0, 0
+        return ["header_check: clang P5 skipped: no clang-19 or clang (and its clang++) on PATH, NIJI_CLANG unset"], []
     res = subprocess.run([cc[0], "-print-resource-dir"], capture_output=True, text=True, check=True).stdout.strip()
-    fails = total = 0
+    jobs = []
     for cid, lang, flags in CLANG_CONFIGS:
         units = [(f"P5 {h} {cid}", f"#include <{h}>\n#include <{h}>\nint niji_check_tu;\n") for h in headers]
         if only:
             units = [u for u in units if only.search(u[0])]
         for i, (what, text) in enumerate(units):
             src = os.path.join(work, f"{cid}-{i}.{'cc' if lang == 'c++' else 'c'}")
-            with open(src, "w") as f:
-                f.write(text)
             cmd = [cc[1] if lang == "c++" else cc[0], *flags.split(), "-nostdinc", "-isystem", os.path.join(res, "include"),
                    "-isystem", inc, *(uapi_flags() if os.environ.get("NIJI_UAPI") else ["-isystem", kern]),
                    "-fsyntax-only", "-Wall", "-Wextra", "-Werror", src]
-            r = subprocess.run(cmd, capture_output=True, text=True)
-            total += 1
-            if r.returncode != 0:
-                fails += 1
-                print(f"FAIL {what}: rc {r.returncode}: {' | '.join(r.stderr.strip().splitlines()[:3])[:400]}")
-    return fails, total
+
+            def check(r, what=what):
+                return (True, [f"FAIL {what}: rc {r.returncode}: {stderr_head(r)}"], None) if r.returncode != 0 else (False, [], None)
+            jobs.append(lambda src=src, text=text, cmd=cmd, check=check: compile_unit(src, text, cmd, check))
+    return [], jobs
+
+
+def cpu_budget():
+    """The CPUs this process may use: its affinity mask (a gate slot pins its job to its CPUs), lowered to the CPU
+    quota (cgroup v2 `cpu.max`, rounded up) of its cgroup and of every cgroup above it; at least 1."""
+    n = len(os.sched_getaffinity(0))
+    try:
+        with open("/proc/self/cgroup") as f:
+            rel = next((line.split(":", 2)[2].strip() for line in f if line.startswith("0::")), None)
+    except OSError:
+        rel = None
+    while rel is not None:
+        try:
+            with open(os.path.join("/sys/fs/cgroup", rel.lstrip("/"), "cpu.max")) as f:
+                quota, period = f.read().split()[:2]
+            if quota != "max":
+                n = min(n, -(-int(quota) // int(period)))
+        except (OSError, ValueError):
+            pass
+        if rel in ("", "/"):
+            break
+        rel = os.path.dirname(rel)
+    return max(1, n)
+
+
+def limit_compilers(n):
+    """At most `n` `subprocess.run` calls at a time in this process, its threads and the processes it forks (the slice
+    modules' `problems` and their own thread pools included): a token pipe holding one byte per free slot; a call takes
+    a byte before it starts its command and gives it back when the command has ended."""
+    r, w = os.pipe()
+    os.write(w, b"+" * n)
+    run = subprocess.run
+
+    def limited(*args, **kwargs):
+        os.read(r, 1)
+        try:
+            return run(*args, **kwargs)
+        finally:
+            os.write(w, b"+")
+
+    subprocess.run = limited
+
+
+def fork_problems(mods, ctx, only, work):
+    """Start the `problems(ctx)` of each slice module (under --only, of those whose `problems_title` matches) in a
+    child process of its own, its standard output in a file. Call it before this process starts a thread. Returns
+    (module name, pid, output file) in module order; `join_problems` reads them."""
+    out_dir = os.path.join(work, "problems")
+    os.makedirs(out_dir, exist_ok=True)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    runs = []
+    for name, mod in mods:
+        if not hasattr(mod, "problems") or (only and not (getattr(mod, "problems_title", "") and only.search(mod.problems_title))):
+            continue
+        out = os.path.join(out_dir, f"{len(runs)}.out")
+        pid = os.fork()
+        if pid == 0:
+            try:
+                fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+                os.dup2(fd, 1)
+                os.close(fd)
+                result = ("ok", list(mod.problems(ctx)))
+            except BaseException:  # noqa: B036 (the parent reports it as the serial run would have raised it)
+                result = ("raised", traceback.format_exc())
+            try:
+                sys.stdout.flush()
+                with open(out + ".result", "wb") as f:
+                    pickle.dump(result, f)
+            finally:
+                os._exit(0)
+        runs.append((name, pid, out))
+    return runs
+
+
+def join_problems(runs):
+    """Wait for every `fork_problems` child, then print each one's output and return the problems of all, in module
+    order (a serial run's). A module whose `problems` raised, or whose process died, ends the run with its traceback."""
+    status = {pid: os.waitpid(pid, 0)[1] for _, pid, _ in runs}
+    problems = []
+    for name, pid, out in runs:
+        with open(out) as f:
+            sys.stdout.write(f.read())
+        try:
+            with open(out + ".result", "rb") as f:
+                kind, value = pickle.load(f)
+        except (OSError, EOFError, pickle.UnpicklingError):
+            kind, value = "raised", f"process ended with wait status {status[pid]} and no result\n"
+        if kind != "ok":
+            sys.stdout.flush()
+            sys.stderr.write(value)
+            sys.exit(f"header_check: the problems of {name} raised")
+        problems += value
+    return problems
 
 
 def rows(rel):
@@ -464,7 +583,12 @@ def main():
     # The result list (HEADERS-FRAGMENTS): one line per configuration unit, `config  index  title  text-sha1  ok|FAIL`,
     # so a restructuring of the checks can show that it ran the same units with the same results (diff two lists).
     ap.add_argument("--list", default="", metavar="FILE")
+    # Compilers at a time (module docstring); 0, the default, and anything above it: the CPUs this process may use.
+    ap.add_argument("--jobs", type=int, default=0, metavar="N")
     args = ap.parse_args()
+    budget = cpu_budget()
+    njobs = min(args.jobs, budget) if args.jobs > 0 else budget
+    limit_compilers(njobs)
     listing = open(args.list, "w") if args.list else None
     only = re.compile(args.only) if args.only else None
     inc = os.path.abspath(args.include)
@@ -503,15 +627,13 @@ def main():
     for cid, us in guard_units(ctx).items():
         p1s.setdefault(cid, []).extend(us)
     for name, mod in mods:
-        # Under --only, a module's problems run when the regex matches its `problems_title` (a plant's command).
-        if not only or (getattr(mod, "problems_title", "") and only.search(mod.problems_title)):
-            problems += getattr(mod, "problems", lambda _ctx: [])(ctx)
         for cid, what, body in getattr(mod, "units", lambda _ctx: [])(ctx):
             p1s.setdefault(cid, []).append((what, body))
-    fails, total = len(problems), len(problems)
-    for p in problems:
-        print(f"FAIL {p}")
-    kern = kernel_dir(work)
+    kern = kernel_dir(work)  # before the modules' processes, which may make the same links
+    # Under --only, a module's problems run when the regex matches its `problems_title` (a plant's command). Forked
+    # before any thread starts; they run while this process runs the units.
+    runs = fork_problems(mods, ctx, only, work)
+    jobs = []
     for c in cfgs:
         cxx = c["language"] == "c++"
         ext = "cc" if cxx else "c"
@@ -529,30 +651,41 @@ def main():
             units = [u for u in units if only.search(u[0])]
         for i, (what, text) in enumerate(units):
             src = os.path.join(work, f"{c['id']}-{i}.{ext}")
-            with open(src, "w") as f:
-                f.write(text)
-            r = subprocess.run(base + [src], capture_output=True, text=True)
-            total += 1
-            if what.endswith(" must fail"):
-                # libniji's own header: the failure must be its #error, not a missing file or a syntax slip.
-                ok = r.returncode != 0 and "is not provided" in r.stderr
-            else:
-                ok = (r.returncode != 0) if (rejected and what == "levels") else (r.returncode == 0)
-            if listing:
-                digest = hashlib.sha1(text.encode()).hexdigest()
-                listing.write(f"{c['id']}\t{i}\t{what}\t{digest}\t{'ok' if ok else 'FAIL'}\n")
-            if not ok:
-                fails += 1
-                print(f"FAIL {what} {c['id']}: rc {r.returncode}: {' | '.join(r.stderr.strip().splitlines()[:3])[:400]}")
-    f5, t5 = clang_p5(inc, kern, work, [r["header"] for r in srows if r["header"] not in must_fail], only)
-    fails, total = fails + f5, total + t5
-    if only:
-        if total == 0:
-            print(f"FAIL --only {args.only}: no unit selected")
-            fails = 1
-    else:
-        f8, t8 = p8(inc, gccinc, work, p8_pairs(srows))
-        fails, total = fails + f8, total + t8
+
+            def check(r, cid=c["id"], i=i, what=what, text=text, rejected=rejected):
+                if what.endswith(" must fail"):
+                    # libniji's own header: the failure must be its #error, not a missing file or a syntax slip.
+                    ok = r.returncode != 0 and "is not provided" in r.stderr
+                else:
+                    ok = (r.returncode != 0) if (rejected and what == "levels") else (r.returncode == 0)
+                listed = f"{cid}\t{i}\t{what}\t{hashlib.sha1(text.encode()).hexdigest()}\t{'ok' if ok else 'FAIL'}\n"
+                return not ok, ([] if ok else [f"FAIL {what} {cid}: rc {r.returncode}: {stderr_head(r)}"]), listed
+            jobs.append(lambda src=src, text=text, cmd=base + [src], check=check: compile_unit(src, text, cmd, check))
+    clang_lines, clang_jobs = clang_p5(inc, kern, work, [r["header"] for r in srows if r["header"] not in must_fail], only)
+    p8_jobs = [] if only else p8(inc, gccinc, work, p8_pairs(srows))
+    try:
+        results = run_jobs(jobs + clang_jobs + p8_jobs, njobs)
+    except BaseException:
+        for _, pid, _ in runs:
+            os.waitpid(pid, 0)
+        raise
+    problems += join_problems(runs)
+    # Printed in a serial run's order: the problems, the units, clang P5, P8.
+    fails, total = len(problems), len(problems)
+    for p in problems:
+        print(f"FAIL {p}")
+    for before, segment in (([], results[:len(jobs)]), (clang_lines, results[len(jobs):])):
+        for line in before:
+            print(line)
+        for failed, lines, listed in segment:
+            for line in lines:
+                print(line)
+            if listing and listed is not None:
+                listing.write(listed)
+            fails, total = fails + failed, total + 1
+    if only and total == 0:
+        print(f"FAIL --only {args.only}: no unit selected")
+        fails = 1
     if listing:
         listing.close()
     print(f"header_check: {fails} failed of {total}")
