@@ -124,3 +124,10 @@ WRDE_BADCHAR (WRDE_NOSYS) from an enum_probe.py run and its --derive, only those
 regroups unrelated committed groups). layouts.tsv: the five structures' rows from abi_extract.py --layouts-only
 (types added to TYPES), only those rows taken (a fresh run differs from the committed table elsewhere); typedefs.tsv
 `struct` rows from their layouts. No header text read.
+HEADERS-STAGE2-GAPS-S: macro-order.tsv is a new table made by spec/tools/macro_order.py `probe` on the reference
+system (glibc 2.39, GCC 13.3): every public header alone (238), in every ftm-configs.tsv configuration that the header
+accepts, C and C++ (9165 runs of `cc -E -dD`). The tool reads only the names of the object-like `#define` lines in the
+C library's own files and their order (line markers tell those from the kernel UAPI headers), never a definition's
+text; the per-configuration sequences are merged into one order per header, and each macro visibility.tsv shows in
+the header gets its rank: 39348 rows. headers-gen emits a header's macros in that order (Yohane's report of 11-29:
+libapparmor builds its protocol-name table from <netinet/in.h>'s `-dD` order, first name per value).
