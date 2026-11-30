@@ -50,7 +50,8 @@ and maps with `MAP_PRIVATE|MAP_ANONYMOUS` only, with no `mbind`.
 
 ## Exact next step
 
-Jobs on keke: gate (green), plants2 (3 CAUGHT; no-mark folded), plants3 (no-mark alone, `plants-no-mark.txt`),
+Jobs on keke: gate (green), plants2 (3 CAUGHT; no-mark folded), startup (pending at hand-back). NOT RUN: the no-mark
+plant alone (`cargo xtask plants handoff/MALLOC-SECCOMP-SSHD/plants-no-mark.txt`, two-node host). Startup:
 startup (`cargo xtask test` plus the full-profile hot_text_products). If plants3 is not CAUGHT, look at its `.so.log`
 first: a plant that leaves PLAIN with no reachable `true` store breaks the build, not the test. Then the ruling on
 dropping `mbind` (report json).

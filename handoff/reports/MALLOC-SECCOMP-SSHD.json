@@ -1,6 +1,6 @@
 {
   "task": "MALLOC-SECCOMP-SSHD",
-  "result": "malloc works inside OpenSSH's preauth seccomp sandbox: the filter's mmap flag mask refused the heap's MAP_NORESERVE with EINVAL; a refused mapping is retried plain and the heap then skips mbind/prlimit64 (which that filter kills)",
+  "result": "PENDING JOBS: malloc works inside OpenSSH's preauth seccomp sandbox: the filter's mmap flag mask refused the heap's MAP_NORESERVE with EINVAL; a refused mapping is retried plain and the heap then skips mbind/prlimit64 (which that filter kills)",
   "branch": "task/malloc-seccomp-sshd",
   "head": null,
   "jobs": [
@@ -11,10 +11,6 @@
     {
       "host": "keke",
       "label": "malloc-seccomp-sshd-plants2"
-    },
-    {
-      "host": "keke",
-      "label": "malloc-seccomp-sshd-plants3"
     },
     {
       "host": "keke",
@@ -31,7 +27,7 @@
     "thread.rs (thread stacks) and nscache.rs also map with MAP_NORESERVE; under OpenSSH's filter neither is reached (no clone; nscache degrades to no cache). Not changed.",
     "The affected set escalated to FULL (crates/libc-so/startup-state.list is a product linker input); the gate ran the bounded set it names, green; FULL: the train's.",
     "VM proof (kanon, copy of yohane.img as of 16:46Z with the Debian-layout build of this branch: libc package libraries replaced): sshd-auth attached its seccomp filter, key accepted, remote command ran; before: assemble_algorithms: macs: memory allocation failed [preauth], exit 255. Copies removed. yohane.img itself shows mtime 18:48Z (its owner rebuilt it; this run only read it).",
-    "Plants: plants2 = no-retry, no-guard-mbind, no-guard-limit CAUGHT; no-mark built no mutant there (store folded away), rerun alone as plants3 with a runtime value."
+    "Plants: plants2 = no-retry, no-guard-mbind, no-guard-limit CAUGHT; no-mark built no mutant (its store folded away: WARN-NO-MSG). The fixed no-mark line (a runtime value) is in plants.txt and alone in plants-no-mark.txt, NOT yet run: the role stayed BUSY with the startup job until the 45-minute mark. Next leg: cargo xtask plants handoff/MALLOC-SECCOMP-SSHD/plants-no-mark.txt on a two-node host."
   ],
   "refused": [],
   "impact": [
