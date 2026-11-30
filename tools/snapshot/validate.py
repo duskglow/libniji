@@ -61,6 +61,11 @@ DEFAULT_MASKS = [
 KV = re.compile(r"(?<![\w.+-])([A-Za-z_][\w.+-]*)=(-?\d+)\b")
 COND = re.compile(r"^\s*([\w.+-]+)\s*(==|!=|>=|<=|>|<)\s*(prev|-?\d+)\s*$")
 RAM_FS = {"tmpfs", "ramfs"}
+LOCAL = "local"  # a host class whose ssh target is this value runs on the driver's machine
+HOST_ONLY = {"ssh", "logs", "jobrun"}  # host keys the driver uses itself, never passed to a job
+# Comment lines that lint skips, by file suffix (shell, Python, TOML and lists use #).
+COMMENT_PREFIX = {".c": ("//", "/*", "*"), ".h": ("//", "/*", "*"), ".cc": ("//", "/*", "*"),
+                  ".cpp": ("//", "/*", "*"), ".hh": ("//", "/*", "*"), ".adb": ("--",), ".ads": ("--",)}
 
 
 class Error(Exception):
@@ -78,7 +83,7 @@ def load_steps(path=HERE / "steps.toml"):
         sid = s["id"]
         if sid in steps:
             raise Error(f"steps: duplicate id {sid}")
-        unknown = set(s) - {"id", "area", "class", "script", "shell", "args", "env", "kind", "needs", "blocking",
+        unknown = set(s) - {"id", "area", "class", "script", "shell", "args", "env", "kind", "needs", "after", "blocking",
                             "pass", "results", "masks", "extract", "rows", "keep", "note", "report", "outputs"}
         if unknown:
             raise Error(f"steps: {sid}: unknown keys {sorted(unknown)}")
@@ -92,6 +97,8 @@ def load_steps(path=HERE / "steps.toml"):
             "extract": dict(s.get("extract", {})), "rows": s.get("rows"), "keep": list(s.get("keep", [])),
             "note": s.get("note", ""), "report": bool(s.get("report", False)),
             "outputs": list(s.get("outputs", [])),
+            # after: order only (the step waits for these to end, whatever their rc; needs wants rc 0)
+            "after": list(s.get("after", [])),
         }
         if st["shell"] not in ("sh", "bash", "python3", "none"):
             raise Error(f"steps: {sid}: shell {st['shell']!r} (sh, bash, python3 or none)")
@@ -103,7 +110,7 @@ def load_steps(path=HERE / "steps.toml"):
         re.compile(st["results"])
         steps[sid] = st
     for st in steps.values():
-        for n in st["needs"]:
+        for n in st["needs"] + st["after"]:
             if n not in steps:
                 raise Error(f"steps: {st['id']}: needs unknown step {n}")
     order(steps)  # rejects a cycle
@@ -120,7 +127,7 @@ def order(steps):
         if sid in busy:
             raise Error(f"steps: needs cycle through {sid}")
         busy.add(sid)
-        for n in steps[sid]["needs"]:
+        for n in steps[sid]["needs"] + steps[sid].get("after", []):
             visit(n)
         busy.discard(sid)
         done.add(sid)
@@ -144,7 +151,8 @@ def load_allowed(path=HERE / "allowed.toml"):
         ch = a["change"].split("|")
         if any(c not in CHANGES + ("any",) for c in ch):
             raise Error(f"allowed: {a['id']}: change {a['change']!r}")
-        out.append({**a, "_steps": re.compile(a["steps"]), "_text": re.compile(a["text"]), "_change": set(ch)})
+        out.append({**a, "_steps": re.compile(a["steps"]), "_text": re.compile(a["text"]), "_change": set(ch),
+                    "_serial": re.compile(a["serial"]) if "serial" in a else None})
     return out
 
 
@@ -233,10 +241,11 @@ def read_rows(path, key_cols):
     return rows
 
 
-def classify(diff, allowed):
+def classify(diff, allowed, serial=None):
     for a in allowed:
         if a["_steps"].search(diff["step"]) and ("any" in a["_change"] or diff["change"] in a["_change"]) \
-                and a["_text"].search(diff["text"]):
+                and a["_text"].search(diff["text"]) \
+                and (a["_serial"] is None or (serial is not None and a["_serial"].search(serial))):
             return {**diff, "class": "recorded", "allowed": a["id"], "reason": a["reason"]}
     return {**diff, "class": "new", "allowed": None, "reason": None}
 
@@ -259,7 +268,7 @@ def load_evidence(state):
     return ev
 
 
-def judge(steps, cur, prev, allowed):
+def judge(steps, cur, prev, allowed, serial=None):
     """Per-step status and every difference from the previous snapshot, classed."""
     out_steps, diffs = [], []
     for sid, st in steps.items():
@@ -319,7 +328,7 @@ def judge(steps, cur, prev, allowed):
         for sid in prev:
             if sid in steps and sid not in cur:
                 diffs.append({"step": sid, "change": "gone-step", "text": f"{sid}: ran at the previous snapshot"})
-    return out_steps, [classify(d, allowed) for d in diffs]
+    return out_steps, [classify(d, allowed, serial) for d in diffs]
 
 
 def verdict(head, out_steps, diffs):
@@ -360,7 +369,7 @@ def cmd_verdict(a):
     prev = load_evidence(prev_dir) if prev_dir else None
     if prev_dir:
         params["prev_serial"] = json.loads((Path(prev_dir) / "params.json").read_text()).get("serial")
-    out_steps, diffs = judge(steps, cur, prev, allowed)
+    out_steps, diffs = judge(steps, cur, prev, allowed, params.get("serial"))
     v = verdict(params["head"], out_steps, diffs)
     starts = [e["start"] for e in cur.values() if isinstance(e.get("start"), (int, float))]
     ends = [e["end"] for e in cur.values() if isinstance(e.get("end"), (int, float))]
@@ -378,12 +387,11 @@ def cmd_verdict(a):
 
 BASHISMS = [
     (re.compile(r"<\(|>\("), "process substitution"),
-    (re.compile(r"\[\["), "[[ ]]"),
+    (re.compile(r"(^|[\s;&|(!])\[\[\s"), "[[ ]]"),
     (re.compile(r"^\s*function\s+\w+"), "function keyword"),
-    (re.compile(r"\$\{\w+//|\$\{\w+/[^}]*/|\$\{\w+:-?\d"), "bash parameter expansion"),
+    (re.compile(r"\$\{\w+//|\$\{\w+/[^}]*/|\$\{\w+:(\d| -\d)"), "bash parameter expansion"),
     (re.compile(r"&>"), "&> redirection"),
     (re.compile(r"\bset -o pipefail\b"), "pipefail"),
-    (re.compile(r"\$'"), "$'...' quoting"),
     (re.compile(r"^\s*(source)\s"), "source"),
 ]
 LITERALS = [
@@ -393,6 +401,24 @@ LITERALS = [
 ]
 
 
+def dollar_quote(code):
+    """Whether a line uses $'...' quoting: a $' outside single quotes (inside them, '...$' is a regex anchor at the
+    end of a quoted string)."""
+    sq = dq = False
+    for i, c in enumerate(code):
+        if sq:
+            sq = c != "'"
+        elif c == "\\":
+            continue
+        elif c == '"':
+            dq = not dq
+        elif c == "'" and not dq:
+            if i and code[i - 1] == "$" and (i < 2 or code[i - 2] != "\\"):
+                return True
+            sq = True
+    return False
+
+
 def bashisms(text):
     hits = []
     for i, l in enumerate(text.splitlines(), 1):
@@ -400,6 +426,8 @@ def bashisms(text):
         for pat, what in BASHISMS:
             if pat.search(code):
                 hits.append((i, what))
+        if dollar_quote(code):
+            hits.append((i, "$'...' quoting"))
     return hits
 
 
@@ -411,7 +439,8 @@ def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
     pats = list(LITERALS) + [(re.compile(re.escape(f)), "a head or input given with --forbid") for f in forbid if f]
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
-        if rel.parts and any(fnmatch.fnmatch(rel.parts[0], e) for e in exclude):
+        # An exclude names a top-level entry or a deeper path (g14/src: an input source tree), as a glob.
+        if any(fnmatch.fnmatch("/".join(rel.parts[:i]), e) for e in exclude for i in range(1, len(rel.parts) + 1)):
             continue
         if rel.parts and rel.parts[0].startswith("logs-") or p.is_symlink() or not p.is_file():
             continue
@@ -421,8 +450,9 @@ def lint_kit(root, forbid=(), sh_scripts=None, exclude=()):
             text = p.read_text()
         except (UnicodeDecodeError, OSError):
             continue
+        skip = ("#",) + COMMENT_PREFIX.get(p.suffix, ())
         for i, l in enumerate(text.splitlines(), 1):
-            if l.lstrip().startswith("#"):
+            if l.lstrip().startswith(skip):
                 continue
             for pat, what in pats:
                 if pat.search(l):
@@ -525,7 +555,20 @@ def job_vars(params, step, host, attempt):
     v = {k: str(x) for k, x in params.items() if isinstance(x, (str, int))}
     v.update({"id": step["id"], "attempt": str(attempt), "label": label(params, step["id"], attempt)})
     v.update({k: expand(str(x), v) for k, x in host.items() if k in ("kit", "ram", "role", "prev_kit")})
+    # Any other string key of the class (a peer address a pull reads, say) reaches the job as SNAP_<KEY>.
+    v.update({k: expand(x, v) for k, x in host.items() if isinstance(x, str) and k not in v and k not in HOST_ONLY})
     return v
+
+
+def peer_vars(params, hosts):
+    """Each class's ssh target and kit as ssh_<class> and kit_<class> ('-' becomes '_'): what a relay step on the
+    agent side needs to copy from one class's kit to another's."""
+    out = {}
+    for cls, h in hosts.items():
+        n = cls.replace("-", "_")
+        out["ssh_" + n] = h["ssh"]
+        out["kit_" + n] = expand(h["kit"], {k: str(x) for k, x in params.items() if isinstance(x, (str, int))})
+    return out
 
 
 class Strict(dict):
@@ -569,13 +612,19 @@ class Ssh:
 
     def sh(self, cls, cmd, inp=None):
         h = self.hosts[cls]
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", h["ssh"], cmd], input=inp, capture_output=True, text=True)
+        # ssh = "local": the class is the machine the driver runs on (the agent side, which reaches every host; the
+        # relay between hosts that cannot reach each other runs there).
+        # (bash, as the hosts' login shells run an ssh command: dash execs the last command of a background list,
+        # which would hide a start that keeps the session open)
+        argv = ["bash", "-c", cmd] if h["ssh"] == LOCAL else ["ssh", "-o", "BatchMode=yes", h["ssh"], cmd]
+        r = subprocess.run(argv, input=inp, capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
     def fetch(self, cls, remote, local):
         Path(local).parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run(["rsync", "-a", f"{self.hosts[cls]['ssh']}:{remote}", str(local)], capture_output=True,
-                           text=True)
+        h = self.hosts[cls]
+        src = os.path.expanduser(remote) if h["ssh"] == LOCAL else f"{h['ssh']}:{remote}"
+        r = subprocess.run(["rsync", "-a", src, str(local)], capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
 
@@ -614,7 +663,8 @@ def plan_state(steps, params, state):
     res, hashes = {}, {}
     for sid in order(steps):
         st = steps[sid]
-        nh = {n: hashes.get(n) for n in st["needs"]}
+        after = st.get("after", [])
+        nh = {n: hashes.get(n) for n in st["needs"] + after}
         h = inputs_hash(params, st, nh)
         hashes[sid] = h
         s = read_stamp(state, sid)
@@ -626,17 +676,26 @@ def plan_state(steps, params, state):
             res[sid] = ("running", h, s)
             continue
         needs = [res[n][0] for n in st["needs"]]
-        if any(x in ("done-fail", "blocked") for x in needs):
+        ends = [res[n][0] for n in after]
+        if any(x in ("done-fail", "blocked") for x in needs) or "blocked" in ends:
             res[sid] = ("blocked", h, s)
-        elif all(x == "done-pass" for x in needs):
+        elif all(x == "done-pass" for x in needs) and all(x in ("done-pass", "done-fail") for x in ends):
             res[sid] = ("ready", h, s)
         else:
             res[sid] = ("waiting", h, s)
     return res
 
 
-def tick(steps, params, hosts, state, transport, only=None, log=print):
+def prev_wall(params, sid):
+    """The step's wall seconds in the previous snapshot (0 if unknown): ready steps start longest first, so a capped
+    class does not leave its longest step (the configure diff, two hours) queued behind short ones."""
+    s = read_stamp(params["prev_state"], sid) if params.get("prev_state") else None
+    return float((s or {}).get("wall") or 0)
+
+
+def tick(steps, params, hosts, state, transport, only=None, log=None):
     """One pass: collect ended jobs, start ready ones. Returns the count of steps still running or waiting."""
+    log = log or (lambda m: print(m, flush=True))  # a detached run's log file shows each line as it happens
     ps = plan_state(steps, params, state)
     running = [(sid, s) for sid, (k, _, s) in ps.items() if k == "running"]
     by_cls = collections.defaultdict(list)
@@ -675,19 +734,28 @@ def tick(steps, params, hosts, state, transport, only=None, log=print):
             log(f"ended {sid} {s['label']} rc={jrc} wall={wall:.0f}s" + (f" MISSING {missing}" if missing else ""))
     ps = plan_state(steps, params, state)
     left = 0
-    for sid in order(steps):
+    # A class's `jobs` (hosts file) caps the steps running there at once; the rest start on a later tick.
+    busy = collections.Counter(steps[sid]["class"] for sid, (k, _, _) in ps.items() if k == "running")
+    for sid in sorted(order(steps), key=lambda x: -prev_wall(params, x)):
         k, h, s = ps[sid]
         if k in ("running", "waiting"):
             left += 1
         if k != "ready" or (only and sid not in only):
             continue
         st = steps[sid]
+        cap = hosts[st["class"]].get("jobs")
+        if cap is not None and busy[st["class"]] >= int(cap):
+            left += 1
+            continue
+        busy[st["class"]] += 1
         attempt = (s or {}).get("attempt", 0) + 1
         v = job_vars(params, st, hosts[st["class"]], attempt)
         jobrun = hosts[st["class"]].get("jobrun", "~/bin/jobrun")
         inner = job_command(st, v)
-        cmd = (f"mkdir -p {shlex.quote(v['ram'])} && setsid nohup {jobrun} {shlex.quote(v['label'])} "
-               f"{shlex.quote(st['kind'])} -- sh -c {shlex.quote(inner)} </dev/null >/dev/null 2>&1 &")
+        # Only the job is put in the background, with its own redirections: `a && b >/dev/null &` backgrounds a
+        # subshell that keeps the ssh session's output open, so ssh (and the driver) waited for each job to end.
+        cmd = (f"mkdir -p {shlex.quote(v['ram'])} && {{ setsid nohup {jobrun} {shlex.quote(v['label'])} "
+               f"{shlex.quote(st['kind'])} -- sh -c {shlex.quote(inner)} </dev/null >/dev/null 2>&1 & }}")
         rc, out = transport.sh(st["class"], cmd)
         if rc != 0:
             log(f"start failed {sid}: {out.strip()[:200]}")
@@ -796,6 +864,7 @@ def cmd_run(a):
         steps = collections.OrderedDict((k, v) for k, v in steps.items() if k in only)
         for v in steps.values():
             v["needs"] = [n for n in v["needs"] if n in only]
+            v["after"] = [n for n in v["after"] if n in only]
     tr = Ssh(hosts)
     for cls, h in hosts.items():
         # A quoted "~/x" is never expanded by the remote shell: resolve it against that host's $HOME once.
@@ -807,6 +876,7 @@ def cmd_run(a):
                 if isinstance(x, str) and x.startswith("~/") and k != "ssh":
                     h[k] = home + x[1:]
     check_ram_dirs(hosts, tr)
+    p.update(peer_vars(p, hosts))
     while True:
         left = tick(steps, p, hosts, a.state, tr, only)
         if not a.wait or left == 0:

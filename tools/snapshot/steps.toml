@@ -23,17 +23,23 @@ id = "smoke"
 area = "role"
 class = "role"
 kind = "build"
-args = ["{role}", "1", "smoke-role"]
+script = "role-smoke.sh"
+args = ["{role}", "1", "{ram}/smoke-role"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
+outputs = ["{kit}/tree.tgz", "{kit}/tree.sha", "{kit}/products.tgz", "{kit}/products.sha", "{kit}/products-so.sha"]
+masks = [['tree=\d+ products=\d+', 'tree=N products=N']]  # the packed sizes move with every head
+note = "smoke.sh on the role's fresh products, then packs tree.tgz and products.tgz (each .sha last) for the relay"
 
 [[step]]
 id = "debs"
 area = "role"
 class = "role"
 kind = "build"
+needs = ["smoke"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
+outputs = ["{kit}/debs.sha"]
 
 [[step]]
 id = "gate"
@@ -63,13 +69,24 @@ results = '^test \S+ \.\.\. FAILED'
 note = "rc 101 by design: one known failing test (#21); the failing names are compared"
 
 [[step]]
+id = "relay"
+area = "role"
+class = "agent"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0"]
+note = """copies the role's tree, products and debs to the skylake-sp and zen1 kits, sha256-checked there, each .sha
+last; runs on the driver's side (the role host and the skylake-sp host do not reach each other)"""
+
+[[step]]
 id = "pull"
 area = "role"
 class = "zen1"
-needs = ["debs"]
+needs = ["relay"]
+blocking = true
 pass = ["rc == 0"]
 outputs = ["{kit}/tree.tgz", "{kit}/products.tgz", "{kit}/debs/system", "{kit}/debs/coexist"]
-note = "copies the role's products and debs to the zen1 kit, sha256-checked; hand-run snapshots did this outside jobrun"
+note = "checks the relayed artefacts in the zen1 kit against their sha files"
 
 [[step]]
 id = "stage"
@@ -83,7 +100,7 @@ pass = ["rc == 0"]
 id = "install"
 area = "role"
 class = "zen1"
-needs = ["pull"]
+needs = ["stage"]  # reads the staged debs
 blocking = true
 pass = ["rc == 0"]
 
@@ -105,7 +122,7 @@ id = "hp"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -114,7 +131,7 @@ id = "hp2"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -123,7 +140,7 @@ id = "hp3"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -132,7 +149,7 @@ id = "hp4"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == prev", "diff == prev"]
 note = "diff 14: the syslog names"
 
@@ -141,7 +158,7 @@ id = "yb6"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -150,7 +167,7 @@ id = "yb7"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -159,7 +176,7 @@ id = "yb8"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -168,7 +185,7 @@ id = "yb9"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == prev", "diff == prev"]
 note = "diff 20: the recorded 2.41 sched_attr family"
 
@@ -177,7 +194,7 @@ id = "yb10"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == prev", "diff == prev"]
 note = "diff 6: ftp-tables order"
 
@@ -186,7 +203,7 @@ id = "yb11"
 area = "headers"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "same > 0"]
 
@@ -197,7 +214,7 @@ class = "skylake-sp"
 shell = "python3"
 script = "dupval.py"
 args = ["{kit}/dup-listed-base.tsv", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "niji-only-fail == 0", "same > 0"]
 masks = [['same=\d+', 'same=N'], ['headers=\d+', 'headers=N']]
@@ -209,7 +226,7 @@ class = "skylake-sp"
 shell = "python3"
 script = "dupval.py"
 args = ["{kit}/tree/headers/dup-listed.tsv", "{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "diff == 0", "niji-only-fail == 0", "same > 0"]
 masks = [['same=\d+', 'same=N'], ['headers=\d+', 'headers=N']]
@@ -243,7 +260,7 @@ id = "fm"
 area = "headers"
 class = "skylake-sp"
 script = "yu/fm.sh"
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "bad == 0", "units > 0"]
 masks = [['units=\d+', 'units=N']]
@@ -252,7 +269,7 @@ masks = [['units=\d+', 'units=N']]
 id = "gn"
 area = "headers"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == prev", "order-nonzero <= prev", "grepped-missing <= prev", "FAIL == 0"]
 extract = { order-nonzero = '^gn: ORDER lines \w+: [1-9]', grepped-missing = '^GREPPED-MISSING (\d+)' }
 results = '^gn: (ORDER|UNITS)|^GREPPED-MISSING'
@@ -265,16 +282,30 @@ id = "gi"
 area = "fixincludes"
 class = "skylake-sp"
 shell = "bash"
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "fail <= prev", "ok > 0"]
 extract = { rewritten = '(\d+) rewritten' }
 
 # ---------------------------------------------------------------- 6 compiler and Yohane units
 [[step]]
+id = "rseq"
+area = "units"
+class = "zen1"
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0", "ok == 10"]
+results = '^(RSEQ: RESULT|rseq: )'
+note = """HEADERS-STAGE2-GAPS-R's units on the system-flavour debs in a trixie root: Yohane's <sys/rseq.h> repro (C and
+C++, with and without <linux/rseq.h> reachable) and llvm-19's llvm-exegesis BenchmarkRunner.cpp with llvm's flags,
+on stock and on libniji (first run 2026-11-29.2)"""
+
+[[step]]
 id = "units"
 area = "units"
 class = "zen1"
+script = "units/run.sh"
+shell = "bash"
 needs = ["pull"]
 blocking = true
 pass = ["rc == 0", "niji-only == 0"]
@@ -304,7 +335,7 @@ id = "g14"
 area = "units"
 class = "skylake-sp"
 shell = "bash"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "cdiffg14"
@@ -312,7 +343,7 @@ area = "units"
 class = "skylake-sp"
 script = "cdg14-2.sh"
 args = ["{ram}/cdiffg14-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "probes > 0", "differing == 0", "nodata == 0"]
 extract = { nodata = '\bNODATA\b' }
@@ -323,7 +354,7 @@ area = "units"
 class = "skylake-sp"
 script = "yu/pkgsrc2.sh"
 args = ["llvm-toolchain-19", "{ram}/llsrc", "yu/hook-llvm.sh"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == 0"]
 
 [[step]]
@@ -352,7 +383,7 @@ class = "skylake-sp"
 script = "yu/pkgsrc2.sh"
 args = ["systemd", "{ram}/ysd-{attempt}", "yu/hook-sd.sh"]
 env = { NIJI_DEBS = "{kit}/debs/system" }
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0"]
 extract = { hook = 'hook rc (\d+)' }
@@ -364,7 +395,7 @@ class = "skylake-sp"
 script = "yu/pkgsrc2.sh"
 args = ["systemd", "{ram}/ysd-ref-{attempt}", "yu/hook-sd.sh"]
 env = { NIJI_DEBS = "{prev_kit}/debs/system" }
-needs = ["debs"]
+needs = ["relay"]
 note = "control on the previous snapshot's debs"
 
 [[step]]
@@ -391,7 +422,7 @@ area = "configure"
 class = "skylake-sp"
 script = "run-cdiff2.sh"
 args = ["{ram}/cdiff-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "probes > 0", "two-side > 0"]
 extract = { two-side = 'TWO-SIDE .*libniji-vs-both=(\d+)' }
@@ -407,52 +438,16 @@ note = "scratch in the class's RAM dir (run refuses a ram dir that is not RAM; o
 id = "ybuild"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
-
-[[step]]
-id = "cmp13a"
-area = "packages"
-class = "skylake-sp"
-script = "cmp13.sh"
-args = ["cmp13-a.list"]
-needs = ["debs"]
-blocking = true
-pass = ["rc == 0", "missing-logs == 0"]
-extract = { missing-logs = 'missing log' }
-results = '(?!)'
-note = "its per-job comparisons are superseded by this driver's; a missing log (a label list naming another run) fails"
-
-[[step]]
-id = "cmp13b"
-area = "packages"
-class = "skylake-sp"
-script = "cmp13.sh"
-args = ["cmp13-b.list"]
-needs = ["debs"]
-blocking = true
-pass = ["rc == 0", "missing-logs == 0"]
-extract = { missing-logs = 'missing log' }
-results = '(?!)'
-note = "its per-job comparisons are superseded by this driver's; a missing log (a label list naming another run) fails"
-
-[[step]]
-id = "tails"
-area = "packages"
-class = "skylake-sp"
-needs = ["debs"]
-blocking = true
-pass = ["rc == 0"]
-results = '(?!)'
-note = "superseded by this driver's own comparison of every step with the previous snapshot"
 
 [[step]]
 id = "ystage2"
 area = "packages"
 class = "skylake-sp"
 args = ["niji"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "ystage2cmp"
@@ -467,14 +462,14 @@ area = "packages"
 class = "skylake-sp"
 script = "validate.sh"
 args = ["lint"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == 0", "bad == 0"]
 
 [[step]]
 id = "roots"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == 0", "bad == 0"]
 
 [[step]]
@@ -482,7 +477,7 @@ id = "mint"
 area = "packages"
 class = "skylake-sp"
 args = ["debs/system", "logs-mint", "{prev_kit}/logs-mint"]
-needs = ["debs"]
+needs = ["relay"]
 masks = [['internal_rows_differing_from_stock=\d+', 'internal_rows_differing_from_stock=N']]
 
 [[step]]
@@ -490,21 +485,21 @@ id = "fp"
 area = "packages"
 class = "skylake-sp"
 shell = "bash"
-args = ["tree", "{kit}/debs/coexist", "{kit}/debs/system", "logs-fp"]
-needs = ["debs"]
+args = ["tree", "{kit}/debs/coexist", "{kit}/debs/system", "{kit}/logs-fp"]
+needs = ["relay"]
 
 [[step]]
 id = "pkgdiff"
 area = "packages"
 class = "zen1"
-needs = ["pull"]
+needs = ["stage"]  # reads the staged debs
 results = '^=== .* (missing|MISSING)'
 
 [[step]]
 id = "c19"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "cxxp"
@@ -512,32 +507,32 @@ area = "packages"
 class = "skylake-sp"
 kind = "check"
 args = ["{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "dlc"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "dlcd"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "dpo600"
 area = "packages"
 class = "skylake-sp"
 args = ["{ram}/dpo600-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "drp"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "drp-ref"
@@ -545,21 +540,22 @@ area = "packages"
 class = "skylake-sp"
 script = "drp.sh"
 args = ["{prev_kit}/debs/system", "logs-drp-ref"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "dyn22"
 area = "packages"
 class = "skylake-sp"
 script = "dyn.sh"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "eetwet"
 area = "packages"
 class = "skylake-sp"
 script = "y14/eetwet.sh"
-needs = ["debs"]
+needs = ["relay"]
+after = ["y14r"]  # reads y14r's logs-y14r; y14r ends rc 1 by design (fail=1, as at 29.1)
 results = '^eetwet: (RESULT|TOTAL)'
 
 [[step]]
@@ -567,21 +563,21 @@ id = "exp"
 area = "packages"
 class = "skylake-sp"
 args = ["{kit}/debs/system", "{kit}/debs/coexist"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "gai6"
 area = "packages"
 class = "skylake-sp"
 args = ["{kit}/debs/coexist"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "gai6s"
 area = "packages"
 class = "skylake-sp"
 args = ["{kit}/debs/system"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "gaimass"
@@ -594,32 +590,32 @@ results = '^gaimass: (RESULT|TOTAL)'
 id = "many"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "sig32"
 area = "packages"
 class = "skylake-sp"
 args = ["{ram}/sig32-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "yapt"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "yh"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "yhc"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 masks = [['fail=\d+', 'fail=N']]
 note = "fails for every header in the nijicc C row (known class), so the count follows the shipped header count"
 
@@ -627,43 +623,43 @@ note = "fails for every header in the nijicc C row (known class), so the count f
 id = "yohane"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "ypk"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "yres"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "ysk"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y6"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y6c"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y6r"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y6r-ref"
@@ -671,31 +667,31 @@ area = "packages"
 class = "skylake-sp"
 script = "y6r.sh"
 args = ["{prev_kit}/debs/system", "logs-y6r-ref"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y10"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y12"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y13"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y13s"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y13s-ref"
@@ -703,13 +699,13 @@ area = "packages"
 class = "skylake-sp"
 script = "y13s.sh"
 args = ["{prev_kit}/debs/system", "logs-y13s-ref"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y13v"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y13v-ref"
@@ -717,44 +713,44 @@ area = "packages"
 class = "skylake-sp"
 script = "y13v.sh"
 args = ["{prev_kit}/debs/system", "logs-y13v-ref"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y14"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y14l"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y14r"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y19"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y20"
 area = "packages"
 class = "skylake-sp"
 args = ["{ram}/y20-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y21"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y21-ref"
@@ -762,79 +758,79 @@ area = "packages"
 class = "skylake-sp"
 script = "y21.sh"
 args = ["{prev_kit}/debs/system", "logs-y21-ref"]
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y23"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y23p"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y24"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y2411"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y25"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y25c"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y25n"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y25s"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y26"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y26t"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y27"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 [[step]]
 id = "y28"
 area = "packages"
 class = "skylake-sp"
-needs = ["debs"]
+needs = ["relay"]
 
 # ---------------------------------------------------------------- 9 start-up and the comparison
 [[step]]
@@ -895,7 +891,7 @@ area = "startup"
 class = "skylake-sp"
 script = "startup.sh"
 args = ["{ram}/startup-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 results = '^COUNT '
 masks = [['(instr|faults)_max \d+', '\1_max N']]
 
@@ -905,7 +901,7 @@ area = "startup"
 class = "skylake-sp"
 script = "startup215.sh"
 args = ["{ram}/startup215-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 results = '^COUNT '
 masks = [['(instr|faults)_max \d+', '\1_max N']]
 
@@ -915,7 +911,7 @@ area = "startup"
 class = "skylake-sp"
 script = "kstart.sh"
 args = ["{ram}/kstart-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 results = '^KCOUNT '
 masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
 
@@ -925,7 +921,7 @@ area = "startup"
 class = "skylake-sp"
 script = "rstart.sh"
 args = ["{ram}/rstart-{attempt}"]
-needs = ["debs"]
+needs = ["relay"]
 results = '^KCOUNT '
 masks = [['kernel\[[^\]]*\]?.*', 'kernel[..]'], ['(instr|faults)_max \d+', '\1_max N']]
 
@@ -935,17 +931,7 @@ area = "startup"
 class = "skylake-sp"
 script = "smoke.sh"
 args = ["tree", "0", "smoke-skl"]
-needs = ["debs"]
+needs = ["relay"]
 pass = ["rc == 0", "bad == 0"]
 results = '^SMOKE'
 
-[[step]]
-id = "kcmp"
-area = "startup"
-class = "zen1"
-needs = ["startup-zen1", "stage", "install", "hc"]
-shell = "bash"
-blocking = true
-pass = ["rc == 0"]
-results = '(?!)'
-note = "its comparisons are superseded by this driver's; kcmp.sh uses process substitution: it runs under bash, never sh"

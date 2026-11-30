@@ -7,6 +7,8 @@
 #
 # Each [[allow]]: id (A-<n>, never reused); steps (regex on the step id); change (added, removed, rc, row-added,
 # row-removed, new-step, gone-step, any; several joined with |); text (regex on the difference's text); reason;
+# serial (optional: regex on the snapshot serial; the entry explains that snapshot's differences only, for a one-time
+# cause such as the run's environment changing);
 # ref (where it was explained).
 
 # ---------------------------------------------------------------- configure diff: the recorded classes
@@ -51,3 +53,74 @@ change = "new-step"
 text = '.'
 reason = "first run at 28.2: GAPS-P's function-like-macro sweep and Yohane's llvm-19 and systemd 257 units with their previous-snapshot controls"
 ref = "RELEASE-SNAPSHOT-1128B steps 4 and 6"
+
+# ---------------------------------------------------------------- the first full driver run, 29.2
+[[allow]]
+id = "A-6"
+steps = '^(rseq|relay)$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: rseq is HEADERS-STAGE2-GAPS-R's units (Yohane's <sys/rseq.h> repro, llvm-19 BenchmarkRunner.cpp); relay is the role-to-hosts copy the hand runs did outside jobrun"
+ref = "RELEASE-SNAPSHOT-1129B"
+
+[[allow]]
+id = "A-7"
+steps = '^(cmp13a|cmp13b|tails|kcmp)$'
+change = "gone-step"
+text = '.'
+reason = "dropped at 29.2: their per-job comparisons were superseded by the driver's own comparison of every step, and their label lists named hand-run labels"
+ref = "RELEASE-SNAPSHOT-1129B"
+
+# ---------------------------------------------------------------- one-time: the first driver run (2026-11-29.2)
+[[allow]]
+id = "A-8"
+steps = '^(startup|startup215|kstart|rstart)-(zen1|skl)$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-29\.2$'
+reason = "start-up counts moved with the run's environment (the driver's kit paths and job environment instead of the hand run's): libc.so.6 and ld.so are byte-identical to 29.1's (products-so.sha), and the reference's own start-up moved by the same order (Zen 1 pie0 101359 -> 101016)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-9"
+steps = '^smoke$'
+change = "added"
+text = '^PACK: RESULT tree=N products=N$'
+serial = '^2026-11-29\.2$'
+reason = "the driver's role-smoke.sh packs tree.tgz and products.tgz for the relay and prints their sizes; the hand runs packed outside the smoke job, so 29.1's log has no PACK line (steps.toml masks the sizes from now on)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-10"
+steps = '^install$'
+change = "added|removed"
+text = '^=== staged system debs vs the validated debs \((<story> debs-1|this snapshot.s debs step)\)$'
+serial = '^2026-11-29\.2$'
+reason = "a heading's wording: the kit port replaced the hand run's job label (RELEASE-SNAPSHOT-1129A debs-1) with the step it names; the comparison under it is unchanged"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-11"
+steps = '^pull$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: pull.sh is the kit's copy of the role's products to the hosts, written for the first driver run (the hand runs copied outside jobrun)"
+ref = "RELEASE-SNAPSHOT-1129B step 1"
+
+[[allow]]
+id = "A-12"
+steps = '^hdrdiff$'
+change = "added"
+text = '^hdrdiff: REMOVED sys/rseq\.h \[(-D_GNU_SOURCE)?\] macros: __NIJI_D_m___LITTLE_ENDIAN __NIJI_D_struct_rseq  \| identifiers: ?$'
+serial = '^2026-11-29\.2$'
+reason = "HEADERS-STAGE2-GAPS-R: <sys/rseq.h> takes the kernel's <linux/rseq.h> when it is reachable, as the reference does, so libniji's two internal guard macros (__NIJI_ prefix, not public) went away; no public name was removed"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-13"
+steps = '^(g14b|g14bstock)$'
+change = "rc"
+text = '^rc None -> 1$'
+serial = '^2026-11-29\.2$'
+reason = "29.1's hand-run gcc-14 bootstrap jobs have no recorded rc (null at ingest); at 29.2 libniji's and the stock control's both end rc 1 with the same result line as at 29.1 (RESULT bootstrap stopped rc=2, the -dfsg documentation gap)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
