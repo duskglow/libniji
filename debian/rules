@@ -24,6 +24,9 @@ export LC_ALL := C.UTF-8
 d := target/debian
 export CARGO_HOME := $(CURDIR)/$(d)/cargo-home
 export CARGO_NET_OFFLINE := true
+# The start-up data list is declared by rule; its proof traces page faults with perf, which a build root
+# cannot run (tools/hottext/startup_data.py). The gate runs that proof; the list is the same without it.
+export NIJI_STARTUP_DATA_TRACE := skip
 ifneq (,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 export CARGO_BUILD_JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 endif
