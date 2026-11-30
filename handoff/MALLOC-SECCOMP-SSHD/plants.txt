@@ -1,0 +1,6 @@
+# MALLOC-SECCOMP-SSHD plants on D-3.27 (cargo xtask plants; format docs/plants.md). Run on a two-node host:
+# no-guard-mbind and no-guard-limit are reached only with NUMA placement on.
+no-retry | crates/boundary/src/heap.rs | lit:    if err != Errno::EINVAL { ==>     if err == err { | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:returned NULL
+no-mark | crates/boundary/src/heap.rs | lit:    PLAIN.store(true, Relaxed); ==> | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:killed by SIGSYS
+no-guard-mbind | crates/boundary/src/heap.rs | lit:    if !PLAIN.load(Relaxed) { ==>     if true { | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:killed by SIGSYS
+no-guard-limit | crates/boundary/src/heap.rs | lit:        if PLAIN.load(Relaxed) { ==>         if false { | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:moved to CPU .*killed by SIGSYS

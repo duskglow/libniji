@@ -13,7 +13,7 @@
 //!   whose block accesses ([`BlockMem`]) are this module's third kind of conversion.
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
@@ -47,12 +47,11 @@ impl Pages for KernelPages {
         let total = len.checked_add(slack)?;
         // The `Region` is dropped, which leaks the mapping on purpose: the heap owns it by
         // address from here on and releases it through `raw`.
-        let Ok(region) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0) else {
+        let Some(base) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0).map_or_else(|e| map_plain(e, 0, total, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr())) else {
             // The over-mapping may not fit under an address-space limit (T14): an aligned range
             // without the slack, found from where the kernel would place `len` bytes.
             return if slack > 0 { map_aligned_exactly(0, len, align, node) } else { None };
         };
-        let base = region.addr();
         let addr = base.checked_next_multiple_of(align.max(PAGE))?;
         let head = addr.saturating_sub(base);
         if head > 0 {
@@ -62,9 +61,8 @@ impl Pages for KernelPages {
         if tail > 0 {
             let _ = raw::munmap(addr.saturating_add(len), tail);
         }
-        // A preference only; without `CONFIG_NUMA` (`ENOSYS`) the default policy stands.
         if let Some(n) = node {
-            let _ = raw::mbind_preferred(addr, len, n);
+            prefer_node(addr, len, n);
         }
         Some(addr)
     }
@@ -74,11 +72,10 @@ impl Pages for KernelPages {
         // room above the kept part was free a moment ago, and the kernel places later mappings
         // at the top of that gap first, so the mapping can usually grow in place.
         let total = head.checked_add(room.max(len))?.checked_add(align)?;
-        let Ok(region) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0) else {
+        let Some(base) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0).map_or_else(|e| map_plain(e, 0, total, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr())) else {
             // Under an address-space limit the over-mapping may not fit (T14).
             return map_aligned_exactly(head, len, align, node);
         };
-        let base = region.addr();
         let addr = base.checked_add(head)?.checked_next_multiple_of(align.max(PAGE))?;
         let start = addr.saturating_sub(head);
         if start > base {
@@ -89,21 +86,21 @@ impl Pages for KernelPages {
             let _ = raw::munmap(end, top.saturating_sub(end));
         }
         if let Some(n) = node {
-            let _ = raw::mbind_preferred(start, head.saturating_add(len), n);
+            prefer_node(start, head.saturating_add(len), n);
         }
         Some(addr)
     }
     fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
         use niji_kernel::uapi::MAP_FIXED_NOREPLACE;
         let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE;
-        let Ok(region) = CSys.mmap(addr, len, PROT_READ | PROT_WRITE, flags, None, 0) else { return false };
-        if region.addr() != addr {
+        let Some(got) = CSys.mmap(addr, len, PROT_READ | PROT_WRITE, flags, None, 0).map_or_else(|e| map_plain(e, addr, len, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE), |r| Some(r.addr())) else { return false };
+        if got != addr {
             // A kernel without MAP_FIXED_NOREPLACE (before 4.17) takes the address as a hint.
-            let _ = raw::munmap(region.addr(), len);
+            let _ = raw::munmap(got, len);
             return false;
         }
         if let Some(n) = node {
-            let _ = raw::mbind_preferred(addr, len, n);
+            prefer_node(addr, len, n);
         }
         true
     }
@@ -162,7 +159,12 @@ impl Pages for KernelPages {
         crate::thread::heap_cache_word()
     }
     fn address_limit(&self) -> Option<usize> {
-        // `RLIMIT_AS` (9); `RLIM_INFINITY` is none.
+        // `RLIMIT_AS` (9); `RLIM_INFINITY` is none. Not asked under a policy that inspects the
+        // heap's calls (D-3.27): `prlimit64` is not an allocator's call there, and the heap
+        // then proceeds as without a limit (a segment that does not fit falls back as under one).
+        if PLAIN.load(Relaxed) {
+            return None;
+        }
         CSys.prlimit(0, 9, None).ok().map(|l| l.cur).filter(|&c| c != u64::MAX).and_then(|c| usize::try_from(c).ok())
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
@@ -213,8 +215,7 @@ fn map_aligned_exactly(head: usize, len: usize, align: usize, node: Option<u32>)
     let mut held = 0usize;
     let mut found = None;
     for _ in 0..EXACT_ROUNDS {
-        let Ok(region) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, flags, None, 0) else { break };
-        let probe = region.addr();
+        let Some(probe) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, flags, None, 0).map_or_else(|e| map_plain(e, 0, total, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr())) else { break };
         let Some(after_head) = probe.checked_add(head) else { break };
         if after_head.checked_rem(align) == Some(0) {
             found = Some(after_head);
@@ -251,7 +252,7 @@ fn map_aligned_exactly(head: usize, len: usize, align: usize, node: Option<u32>)
     }
     let addr = found?;
     if let Some(n) = node {
-        let _ = raw::mbind_preferred(addr.saturating_sub(head), total, n);
+        prefer_node(addr.saturating_sub(head), total, n);
     }
     Some(addr)
 }
@@ -270,13 +271,50 @@ const EXACT_BLOCKERS: usize = 9;
 fn map_fixed_noreplace(start: usize, len: usize, prot: u32) -> Option<usize> {
     use niji_kernel::uapi::MAP_FIXED_NOREPLACE;
     let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE;
-    let got = CSys.mmap(start, len, prot, flags, None, 0).ok()?.addr();
+    let got = CSys.mmap(start, len, prot, flags, None, 0).map_or_else(|e| map_plain(e, start, len, prot, MAP_FIXED_NOREPLACE), |r| Some(r.addr()))?;
     if got == start {
         Some(got)
     } else {
         // A kernel without MAP_FIXED_NOREPLACE (before 4.17) takes the address as a hint.
         let _ = raw::munmap(got, len);
         None
+    }
+}
+
+/// D-3.27 (MALLOC-SECCOMP-SSHD): set once a heap mapping with `MAP_NORESERVE` was refused with
+/// `EINVAL` and the same mapping without that flag succeeded. That refusal is a policy's, not the
+/// kernel's (the kernel takes the flag in every mode): a seccomp filter that allows `mmap` only
+/// with listed flags, as OpenSSH's preauth sandbox does. A policy that inspects the heap's
+/// mapping calls may kill a call it does not list, so from then on the heap makes none of its
+/// optional calls (the node preference, the address-space limit's question): only `mmap`,
+/// `munmap`, `mremap` and `madvise` remain, the calls a sandbox expects of an allocator.
+static PLAIN: AtomicBool = AtomicBool::new(false);
+
+/// A heap mapping whose `MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | extra` form failed with
+/// `err`: on `EINVAL`, the same mapping without `MAP_NORESERVE` (D-3.27). `MAP_NORESERVE` only
+/// spares the never-touched room of a reservation from the commit charge; without it the
+/// mapping is the same memory. Any other error is a real refusal and stands. Off every hot
+/// path: reached only when a mapping failed.
+#[cold]
+#[inline(never)]
+fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Option<usize> {
+    if err != Errno::EINVAL {
+        return None;
+    }
+    let addr = CSys.mmap(hint, len, prot, MAP_PRIVATE | MAP_ANONYMOUS | extra, None, 0).ok()?.addr();
+    PLAIN.store(true, Relaxed);
+    Some(addr)
+}
+
+/// Prefer node `node` for the heap's mapping at `addr` (D-3.10), unless the process has shown it
+/// runs under a policy that inspects the heap's calls (D-3.27). A preference only; without
+/// `CONFIG_NUMA` (`ENOSYS`) the default policy stands. Out of line: reached only with NUMA
+/// placement on.
+#[cold]
+#[inline(never)]
+fn prefer_node(addr: usize, len: usize, node: u32) {
+    if !PLAIN.load(Relaxed) {
+        let _ = raw::mbind_preferred(addr, len, node);
     }
 }
 
