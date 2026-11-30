@@ -1,0 +1,5 @@
+# RELEASE-SNAPSHOT-1130A: plants for the new snapshot steps aaproto (GAPS-S) and jemcpp (GAPS-T) in tools/snapshot/steps.toml.
+# Each weakens a step's registry entry; test_consumer_proofs_fail_on_their_controls_even_at_rc0 judges the step's
+# 29.2 control lines (rc 0) and its fixed lines with the registry.
+rs30a-aaproto-rule-rc-only | tools/snapshot/steps.toml | lit:pass = ["rc == 0", "diff == 0", "bad == 0", "lines > 0"] ==> pass = ["rc == 0", "bad == 0", "lines > 0"] | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_consumer_proofs_fail_on_their_controls_even_at_rc0
+rs30a-jemcpp-rule-rc-only | tools/snapshot/steps.toml | lit:pass = ["rc == 0", "make_rc == 0", "repro_fail == 0"] ==> pass = ["rc == 0"] | python3 -I tools/snapshot/test_validate.py | msg:FAIL: test_consumer_proofs_fail_on_their_controls_even_at_rc0
