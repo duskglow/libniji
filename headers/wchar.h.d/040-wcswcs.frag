@@ -3,7 +3,7 @@
 # ifdef __cplusplus
 extern "C++" {
 extern const wchar_t *wcswcs (const wchar_t *, const wchar_t *) __NIJI_NOTHROW __asm__ ("wcswcs") @@attrs(wcswcs);
-inline wchar_t *wcswcs (wchar_t *__s, const wchar_t *__a) __NIJI_NOTHROW { return const_cast<wchar_t *> (wcswcs (static_cast<const wchar_t *> (__s), __a)); }
+extern wchar_t *wcswcs (wchar_t *, const wchar_t *) __NIJI_NOTHROW __asm__ ("wcswcs") @@attrs(wcswcs);
 }
 # else
 extern wchar_t *wcswcs (const wchar_t *, const wchar_t *) __NIJI_NOTHROW @@attrs(wcswcs);
