@@ -25,7 +25,20 @@ refused call, the VM harness and the image notes.
 
 ## Measurements (keke, two nodes, EPYC 7551; `~/work/MALLOC-SECCOMP-SSHD-2/measure.sh`, numa_place.c)
 
-See the report json (`impact`) and the hand-back for before/after numbers.
+Before = the inherited head 3ba67b622 (mbind on), after = this leg's products; 3 runs each, thread A on CPU 2
+(node 0) then thread B on CPU 32 (node 1), each 128 MiB of small blocks and 8 x 1 MiB written:
+- placement: 34880 of 34880 pages on the thread's own node, both threads, before and after (0 remote);
+- minor faults: thread A 37205 -> 37207..37208, thread B 37200 -> 37200, process 74537..74538 -> 74541..74542;
+- empty static program: +2 start-up calls (prlimit64, get_mempolicy), user instructions 2613 -> 2798 (perf -r 20),
+  faults 8 -> 8. A program that allocates made both calls before at its first allocation (moved, not added).
+- layout-bins (start-up bin 0): runtime::start 5850 -> 6840 bytes (the start-up reads, inlined), bin 0 total
+  60831 -> 61040 bytes; other bins within +/-500 bytes after rebinning.
+
+## Rulings in force
+
+- #8968: drop mbind; prlimit64/get_mempolicy read at start-up; thread/nscache fallback.
+- #8983: the allowed-node answer still decides whether shards follow nodes (`Heap::shard_of`), so it is read at
+  start-up, and DYN-START-RING's three bounds rose by exactly 1 (empty 24, three 51, clock 24; ff3cf17af).
 
 ## Open (in the hand-back)
 
@@ -39,3 +52,12 @@ See the report json (`impact`) and the hand-back for before/after numbers.
 
 - Plants: `handoff/MALLOC-SECCOMP-SSHD-2/plants.txt` (supersedes the first leg's files; their PLAIN plants no
   longer apply).
+- plants2 (keke, c637ec080 code): no-retry, no-start-limit, no-thread-retry, mbind-back, no-note-limit CAUGHT;
+  no-start-nodes WARN-NO-MSG (its mutant dropped the NODES static, build refused); fixed line run alone as plants3.
+
+## Exact next step
+
+Read the pending jobs on keke: malloc-seccomp-sshd-2-gate3 (direct gate, final code), then
+malloc-seccomp-sshd-2-startup (section 9: `cargo xtask test`, full-profile so + hot_text_products; chained after
+gate3 by `~/work/MALLOC-SECCOMP-SSHD-2/chain.sh`), and malloc-seccomp-sshd-2-plants3 (no-start-nodes). A red there
+is this story's to fix. Then the ruling on pthread_create's first-call prlimit64/uname (report json).
