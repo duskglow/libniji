@@ -45,6 +45,7 @@
 //! 6. `head` (`--head <sha>`): the role holds that commit, synced from a clean worktree, so the jobs and checks above
 //!    judged the head you hand back.
 //! 7. `clippy`: `cargo xtask clippy` (the gate's flags), last because it is the slowest.
+//! 8. `msrv` (D-X.185): the workspace's `rust-version`, an exact release, still builds the tree: [`msrv_verdict`].
 //!
 //! Changed files and added lines come from git in a checkout (merge base with `--base`, default `origin/next`), and
 //! in a role directory (no `.git`) from what the sync wrote: `.changed` (files changed against the merge base),
@@ -96,6 +97,7 @@ pub(crate) fn fix(name: &str) -> String {
         "trace" => "name the spec clause each new test covers (or `no spec clause`)".into(),
         "fuzz-check" => "make the fuzz harnesses build again (fuzz/)".into(),
         "clippy" => "fix the lints (`cargo xtask clippy`; full output in target/precheck-clippy.log)".into(),
+        "msrv" => "build with the declared minimum compiler (full output in target/precheck-msrv.log): use only what that release has, or raise rust-version and debian/control's Build-Depends together (a ruling: packagers build with it, D-X.185)".into(),
         n if n.starts_with("validation:") => "run the self-test named above (`bash <it>`) and fix it".into(),
         _ => "see the message above (the check's own text names the rule)".into(),
     }
@@ -288,7 +290,7 @@ fn own_host() -> String {
 
 fn check_names() -> BTreeSet<&'static str> {
     let mut s: BTreeSet<&'static str> = CHEAP_STEPS.iter().copied().collect();
-    s.extend(["validation", "static", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy"]);
+    s.extend(["validation", "static", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy", "msrv"]);
     s
 }
 
@@ -386,6 +388,9 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
     }
     if wanted(opts, "clippy") {
         timed("clippy", &mut || clippy_verdict(root));
+    }
+    if wanted(opts, "msrv") {
+        timed("msrv", &mut || msrv_verdict(root));
     }
     out
 }
@@ -936,10 +941,66 @@ fn clippy_verdict(root: &Path) -> Verdict {
     }
 }
 
+/// The workspace's declared minimum compiler: `rust-version = "X.Y.Z"` in the root Cargo.toml, an exact release
+/// (the one `msrv` builds with; `tools/deb/manifest.py lint` keeps debian/control's Build-Depends at it).
+pub(crate) fn declared_min_rust(cargo_toml: &str) -> Result<String, String> {
+    let v: Vec<&str> = cargo_toml.lines().filter_map(|l| l.strip_prefix("rust-version = \"")?.strip_suffix('"')).collect();
+    match v.as_slice() {
+        [m] if m.split('.').count() == 3 && m.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) => Ok(m.to_string()),
+        _ => Err(format!("Cargo.toml: rust-version {v:?}: want one exact release \"X.Y.Z\" (the minimum `msrv` builds with)")),
+    }
+}
+
+/// `msrv` (RUST-VERSION-TRUE, D-X.185): `cargo check` with the declared minimum toolchain (rustup's `X.Y.Z`) of what a
+/// package build compiles: the main workspace's libraries and programs (xtask among them) and the product
+/// workspace (crates/Cargo.toml), in `target/msrv`. Language and library features newer than the minimum fail
+/// here; code generation is the pinned compiler's, and the product flags state what differs by default
+/// (`-Csymbol-mangling-version=v0`, align.rs). A host without that toolchain gets a note naming the install, not a red:
+/// the check needs it installed, nothing else (cost: one check build per toolchain, then incremental).
+fn msrv_verdict(root: &Path) -> Verdict {
+    let min = match fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("Cargo.toml: {e}")).and_then(|t| declared_min_rust(&t)) {
+        Ok(m) => m,
+        Err(e) => return Verdict { level: Level::Red, lines: vec![e, format!("fix: {}", fix("msrv"))] },
+    };
+    let installed = Command::new("rustup").args(["toolchain", "list"]).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.starts_with(&format!("{min}-")))).unwrap_or(false);
+    if !installed {
+        return Verdict { level: Level::Note, lines: vec![format!("not run: rustup toolchain {min} (rust-version) is not installed on this host: `rustup toolchain install {min} --profile minimal`")] };
+    }
+    let target = root.join("target/msrv");
+    let mut err = String::new();
+    for manifest in ["Cargo.toml", "crates/Cargo.toml"] {
+        // `rustup run`: the toolchain's own cargo and rustc, whatever `cargo xtask` was started with (CARGO, PATH).
+        let o = Command::new("rustup").current_dir(root).env("RUSTUP_AUTO_INSTALL", "0").env_remove("CARGO").env_remove("RUSTC").env_remove("RUSTUP_TOOLCHAIN").env_remove("RUSTFLAGS").env_remove("CARGO_ENCODED_RUSTFLAGS")
+            .args(["run", &min, "cargo", "check", "-q", "--workspace", "--lib", "--bins", "--manifest-path", manifest, "--target-dir"]).arg(&target).output();
+        match o {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => err.push_str(&format!("{manifest}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr))),
+            Err(e) => return Verdict { level: Level::Red, lines: vec![format!("cannot run rustup run {min} cargo check: {e}")] },
+        }
+    }
+    if err.is_empty() {
+        return Verdict::ok(format!("rustc {min} (rust-version) checks the workspace and the products"));
+    }
+    let _ = fs::create_dir_all(root.join("target"));
+    let _ = fs::write(root.join("target/precheck-msrv.log"), &err);
+    let lines: Vec<&str> = err.lines().filter(|l| l.starts_with("error") || l.trim_start().starts_with("-->")).take(6).collect();
+    Verdict { level: Level::Red, lines: vec![format!("rustc {min} (rust-version): {}", lines.join(" | ")), format!("fix: {}", fix("msrv"))] }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn the_declared_minimum_compiler_is_one_exact_release() {
+        // no spec clause: RUST-VERSION-TRUE (D-X.185). `msrv` builds with the toolchain rust-version names, so a
+        // bare "X.Y" (no such rustup toolchain to match), a second declaration or none is red, never a guess.
+        assert_eq!(declared_min_rust("[workspace.package]\nrust-version = \"1.96.1\"\n").as_deref(), Ok("1.96.1"));
+        for bad in ["rust-version = \"1.96\"\n", "edition = \"2024\"\n", "rust-version = \"1.96.1\"\nrust-version = \"1.99.1\"\n", "rust-version = \"1.96.x\"\n"] {
+            assert!(declared_min_rust(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn the_sync_files_are_not_role_content() {

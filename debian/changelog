@@ -1,0 +1,6 @@
+niji (2.39+niji0-0) UNRELEASED; urgency=medium
+
+  * Placeholder: tools/deb/source.sh replaces this entry with the snapshot's
+    (its version, libniji commit and that commit's time).
+
+ -- Liella Maintainers <liella@koiren.ai>  Thu, 01 Jan 1970 00:00:01 +0000

@@ -8,7 +8,9 @@ tools/deb/control.tsv (the control fields), each documented in its header.
       charmap rows are exactly spec/encoding/charmaps.tsv's (SYS-ICONV-COVERAGE); with
       --products, every product a file row names is in DIR (the build's products, target/niji),
       and every product in DIR (its top level and each directory a file row reads from) is
-      named by a file row or listed in UNSHIPPED.
+      named by a file row or listed in UNSHIPPED. debian/control has one binary stanza per package
+      of either flavour, with exactly control.tsv's Architecture, Section, Priority, Essential and
+      Multi-Arch and its description's synopsis.
   manifest.py rows FLAVOUR
       The flavour's rows, resolved (both rows mapped to the coexist packages and sysroot):
       package, path, kind, source, mode, strip, tab-separated (build.sh installs them).
@@ -199,6 +201,93 @@ def lint_errors(products=None):
                 errs.append("control.tsv: package %s has no %s" % (p, r))
         if not os.path.isfile(os.path.join(HERE, "description", p)):
             errs.append("tools/deb/description/%s is missing" % p)
+    if not errs:
+        errs += debian_control_errors(ctl)
+    return errs
+
+
+# The fields of debian/control's binary stanzas that repeat control.tsv (dpkg-source and dpkg-genchanges
+# read them; the packages' own control files come from control.tsv through build.sh).
+DEBIAN_FIELDS = ("Architecture", "Section", "Priority", "Essential", "Multi-Arch")
+
+
+def toolchain_errors(build_depends):
+    """The compiler the tree declares, in step with the ones it is built with (owner 2026-11-30, D-X.185): the
+    workspace's rust-version is the minimum, an exact release X.Y.Z (cargo refuses an older compiler up front;
+    `cargo xtask precheck`'s `msrv` builds the tree with that release), no newer than rust-toolchain.toml's pin
+    (what the gate tests), and debian/control's Build-Depends name cargo (>= X.Y.Z) and rustc (>= X.Y.Z)."""
+    top = os.path.join(HERE, "..", "..")
+    try:
+        with open(os.path.join(top, "rust-toolchain.toml"), encoding="utf-8") as f:
+            pin = re.search(r'^channel = "(\d+)\.(\d+)\.(\d+)"$', f.read(), re.M)
+        with open(os.path.join(top, "Cargo.toml"), encoding="utf-8") as f:
+            declared = re.findall(r'^rust-version = "([^"]*)"$', f.read(), re.M)
+    except OSError as e:
+        return ["toolchain: %s" % e]
+    if not pin:
+        return ['rust-toolchain.toml: no channel = "X.Y.Z" (an exact stable release)']
+    if len(declared) != 1 or not re.fullmatch(r"\d+\.\d+\.\d+", declared[0]):
+        return ['Cargo.toml: rust-version %s: want one exact release "X.Y.Z", the minimum compiler (D-X.185)' % (declared or "missing")]
+    full, low = ".".join(pin.groups()), declared[0]
+    errs = []
+    if tuple(map(int, low.split("."))) > tuple(map(int, pin.groups())):
+        errs.append("Cargo.toml: rust-version %s is newer than rust-toolchain.toml's pin %s" % (low, full))
+    deps = {d.strip() for d in build_depends.split(",")}
+    for tool in ("cargo", "rustc"):
+        if "%s (>= %s)" % (tool, low) not in deps:
+            errs.append("debian/control: Build-Depends has no %s (>= %s) (Cargo.toml's rust-version)" % (tool, low))
+    return errs
+
+
+def debian_control_errors(ctl):
+    """debian/control's binary stanzas against the tables: one per package of either flavour, each with
+    exactly control.tsv's DEBIAN_FIELDS and its description's synopsis, no other field."""
+    path = os.path.join(HERE, "..", "..", "debian", "control")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        return ["debian/control: %s" % e]
+    stanzas, cur, key = [], {}, None
+    for line in text.split("\n"):
+        if line.startswith("#"):
+            continue
+        if not line.strip():
+            if cur:
+                stanzas.append(cur)
+            cur, key = {}, None
+        elif line[0] in " \t" and key:
+            cur[key] += "\n" + line
+        elif ":" in line:
+            key, value = line.split(":", 1)
+            cur[key] = value.strip()
+        else:
+            return ["debian/control: not a field: %s" % line[:80]]
+    if cur:
+        stanzas.append(cur)
+    errs = []
+    if not stanzas or "Source" not in stanzas[0]:
+        return ["debian/control: the first stanza is not the Source stanza"]
+    errs += toolchain_errors(stanzas[0].get("Build-Depends", ""))
+    want = set(packages("coexist")) | set(packages("system"))
+    got = [s.get("Package", "") for s in stanzas[1:]]
+    if sorted(got) != sorted(want):
+        errs.append("debian/control: binary stanzas %s, the tables' packages %s" % (" ".join(sorted(got)), " ".join(sorted(want))))
+    for s in stanzas[1:]:
+        p = s.get("Package", "")
+        if p not in want:
+            continue
+        fs = {k: v for k, v in fields(p) if k in DEBIAN_FIELDS}
+        have = {k: v for k, v in s.items() if k in DEBIAN_FIELDS}
+        if have != fs:
+            errs.append("debian/control: %s has %s, control.tsv %s" % (p, sorted(have.items()), sorted(fs.items())))
+        extra = sorted(set(s) - set(DEBIAN_FIELDS) - {"Package", "Description"})
+        if extra:
+            errs.append("debian/control: %s has %s (the package's control file comes from control.tsv)" % (p, ", ".join(extra)))
+        with open(os.path.join(HERE, "description", p), encoding="utf-8") as f:
+            synopsis = f.readline().rstrip("\n")
+        if s.get("Description") != synopsis:
+            errs.append("debian/control: %s's Description is not tools/deb/description/%s's synopsis %r" % (p, p, synopsis))
     return errs
 
 

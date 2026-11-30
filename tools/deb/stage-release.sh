@@ -1,7 +1,8 @@
 #!/bin/sh
-# Stage release assets: copy .debs under the names GitHub publishes, write SHA256SUMS over those names.
+# Stage release assets: copy .debs (and the source package: .dsc and its tarballs, tools/deb/source.sh) under the
+# names GitHub publishes, write SHA256SUMS over those names.
 #
-# usage: stage-release.sh --out DIR [--head SHA] [--note TEXT] FILE.deb...
+# usage: stage-release.sh --out DIR [--head SHA] [--note TEXT] FILE.deb|FILE.dsc|FILE.tar.xz...
 #
 # GitHub does not allow `~` in a release asset name and publishes it with `.` in its place (issue #3:
 # `niji6_0.0~snapshot...deb` became `niji6_0.0.snapshot...deb`, so a SHA256SUMS naming the `~` file
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
     esac
 done
-[ -n "$out" ] && [ $# -gt 0 ] || { echo "usage: stage-release.sh --out DIR [--head SHA] [--note TEXT] FILE.deb..." >&2; exit 2; }
+[ -n "$out" ] && [ $# -gt 0 ] || { echo "usage: stage-release.sh --out DIR [--head SHA] [--note TEXT] FILE.deb|FILE.dsc|FILE.tar.xz..." >&2; exit 2; }
 [ ! -e "$out" ] || { echo "stage-release: $out exists; not overwriting" >&2; exit 1; }
 
 # The published name of a file name: `~` becomes `.`; anything outside the safe set is an error.
@@ -40,6 +41,10 @@ published() {
 seen=
 for f in "$@"; do
     [ -f "$f" ] || { echo "stage-release: $f is not a file" >&2; exit 1; }
+    case $f in
+    *.deb | *.dsc | *.tar.xz) ;;
+    *) echo "stage-release: $f: a .deb, .dsc or .tar.xz (a source package's tarball) is expected" >&2; exit 1 ;;
+    esac
     p=$(published "$(basename "$f")") || exit 1
     case " $seen " in *" $p "*) echo "stage-release: two files stage as $p" >&2; exit 1 ;; esac
     seen="$seen $p"
@@ -51,7 +56,8 @@ for f in "$@"; do
 done
 
 cd "$out"
-sha256sum -- *.deb > SHA256SUMS
+# Only the staged files are here yet: the glob is expanded before the redirection creates SHA256SUMS.
+sha256sum -- * > SHA256SUMS
 sha256sum -c SHA256SUMS >/dev/null
 {
     echo "libniji release assets (staged, not published)"
@@ -61,9 +67,16 @@ sha256sum -c SHA256SUMS >/dev/null
     echo "Asset names use '.' where the Debian version has '~' (GitHub does not allow '~' in asset names)."
     echo
     printf '%-14s %-36s %-6s %10s  %s\n' package version arch bytes asset
-    for f in *.deb; do
-        printf '%-14s %-36s %-6s %10s  %s\n' "$(dpkg-deb -f "$f" Package)" "$(dpkg-deb -f "$f" Version)" \
-            "$(dpkg-deb -f "$f" Architecture)" "$(stat -c %s "$f")" "$f"
+    for f in *; do
+        case $f in
+        SHA256SUMS | MANIFEST) ;;
+        *.deb) printf '%-14s %-36s %-6s %10s  %s\n' "$(dpkg-deb -f "$f" Package)" "$(dpkg-deb -f "$f" Version)" \
+            "$(dpkg-deb -f "$f" Architecture)" "$(stat -c %s "$f")" "$f" ;;
+        # The source package: its name and version from the .dsc; its tarballs as part of it.
+        *.dsc) printf '%-14s %-36s %-6s %10s  %s\n' "$(sed -n 's/^Source: //p' "$f")" "$(sed -n 's/^Version: //p' "$f")" \
+            source "$(stat -c %s "$f")" "$f" ;;
+        *) printf '%-14s %-36s %-6s %10s  %s\n' "(source)" - source "$(stat -c %s "$f")" "$f" ;;
+        esac
     done
     echo
     echo "Verify: sha256sum -c SHA256SUMS"

@@ -8,7 +8,9 @@
 //!   text source and description exists, every product a file row names is one the build
 //!   writes (`target/niji`), and every product the build writes is shipped by a file row or
 //!   listed in manifest.py's `UNSHIPPED`: a bad or missing row fails here, not in a package build;
-//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s;
+//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s; `debian/control`'s binary stanzas
+//!   repeat `control.tsv`'s fields, and its Build-Depends, the workspace's `rust-version` and the
+//!   pin in `rust-toolchain.toml` name one compiler;
 //! * a file in a product directory that file rows read from (`charmaps/`) with no row of its own
 //!   fails the lint;
 //! * the coexisting flavour (niji6, niji6-dev) built from the products with `build.sh --products`
@@ -36,13 +38,18 @@ fn root() -> PathBuf {
 
 /// The data and the code that read it, named here as paths so that `cargo xtask affected` selects
 /// this test for a change to any of them.
-const FILES: [&str; 7] = [
+const FILES: [&str; 10] = [
     "tools/deb/manifest.tsv",
     "tools/deb/control.tsv",
     "tools/deb/manifest.py",
     "tools/deb/build.sh",
     "tools/deb/check.sh",
     "tools/deb/check-system.sh",
+    // Its binary stanzas repeat control.tsv's fields: lint checks them.
+    "debian/control",
+    // The toolchain pin and the declared rust-version, which lint keeps in step with Build-Depends.
+    "rust-toolchain.toml",
+    "Cargo.toml",
     // The charmaps libc6 ships: lint checks the manifest's charmap rows against it.
     "spec/encoding/charmaps.tsv",
 ];
@@ -54,6 +61,50 @@ const LIBM_SO: [&str; 4] = ["tools/deb/coexist/libm-so.ld", "tools/deb/system/li
 fn lint(products: &std::path::Path) -> (bool, String) {
     let o = Command::new("python3").arg(root().join(FILES[2])).arg("lint").arg("--products").arg(products).output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+/// `manifest.py lint` on a copy of the files it reads, after `edit` rewrote one of them (`path`, `from` -> `to`).
+fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (bool, String) {
+    let _ = std::fs::remove_dir_all(dir);
+    for p in ["tools/deb", "debian", "spec/encoding"] {
+        std::fs::create_dir_all(dir.join(p).parent().unwrap()).unwrap();
+        assert!(Command::new("cp").arg("-a").arg(root().join(p)).arg(dir.join(p)).status().unwrap().success(), "copy {p}");
+    }
+    for p in ["Cargo.toml", "rust-toolchain.toml"] {
+        std::fs::copy(root().join(p), dir.join(p)).unwrap();
+    }
+    let text = std::fs::read_to_string(dir.join(path)).unwrap();
+    assert_eq!(text.matches(from).count(), 1, "{path}: {from:?} once");
+    std::fs::write(dir.join(path), text.replacen(from, to, 1)).unwrap();
+    let o = Command::new("python3").arg(dir.join("tools/deb/manifest.py")).arg("lint").output().unwrap();
+    (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+#[test]
+fn debian_control_or_compiler_drift_fails_lint() {
+    // no spec clause (packaging: debian/control repeats control.tsv; Build-Depends names the declared minimum compiler).
+    if tools_missing(&["python3", "cp"]) {
+        return;
+    }
+    let dir = root().join("target/deb-manifest-drift").join(std::process::id().to_string());
+    let (ok, out) = lint_drifted(&dir, "Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95.0\"");
+    assert!(ok, "lint fails on an unchanged copy:\n{out}");
+    let cases = [
+        ("debian/control", "Priority: required", "Priority: optional", "libc-bin has"),
+        ("debian/control", "Package: niji6-dev\n", "Package: niji7-dev\n", "binary stanzas"),
+        ("debian/control", "Description: libniji C library: shared libraries", "Description: shared libraries", "synopsis"),
+        ("debian/control", "Package: libc6\n", "Package: libc6\nDepends: x\n", "libc6 has Depends"),
+        ("debian/control", "rustc (>= 1.95.0)", "rustc (>= 1.85)", "no rustc"),
+        // rust-version moves without Build-Depends, is not an exact release, or is newer than the pin.
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.96.1\"", "no cargo (>= 1.96.1)"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95\"", "exact release"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.100.0\"", "newer than"),
+    ];
+    for (path, from, to, want) in cases {
+        let (ok, out) = lint_drifted(&dir, path, from, to);
+        assert!(!ok && out.contains(want), "{path}: {from:?} -> {to:?} gives no lint failure naming {want:?}:\n{out}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn tools_missing(tools: &[&str]) -> bool {

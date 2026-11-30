@@ -186,6 +186,35 @@ The products are built with `NIJI_PREFIX=/` and `NIJI_LIBDIR=usr/lib/x86_64-linu
 own sonames resolve to `/usr/lib/x86_64-linux-gnu`, the cache is `/etc/ld.so.cache`, and the default
 directories are the system ones. The design is decision D-X.106 (`records/decisions/D-X/D-X.106.toml`).
 
+### The source package
+
+`tools/deb/source.sh` makes libniji's Debian source package for a commit: `niji_<version>.dsc`, the orig tarball
+`niji_<upstream>.orig.tar.xz` (the exported tree without `debian/`) and `niji_<version>.debian.tar.xz`, source
+format `3.0 (quilt)`, unsigned. `<version>` is the system flavour's (`2.39+niji<YYYYMMDD>.<n>-<rev>`, the same
+`NIJI_DEB_SERIAL` and `NIJI_DEB_REVISION`), and the changelog entry it writes names the commit and has the
+commit's time as its date. The same commit gives the same three files (the orig tarball's names are sorted, every
+time is the commit's, the owners are 0 and the modes are normalised). Like `build.sh`, it exports `HEAD` from a git
+tree, or packages a copy without `.git` when you set `NIJI_DEB_COMMIT` and `SOURCE_DATE_EPOCH`.
+
+```sh
+tools/deb/source.sh                   # writes target/deb-source/niji_*.dsc and its two tarballs
+dpkg-source -x niji_<version>.dsc     # then, offline, in a build root with the Build-Depends:
+cd niji-<upstream> && dpkg-buildpackage -us -uc -b   # the nine packages, in ..
+```
+
+`debian/rules` runs `tools/deb/build.sh` twice: once for the system flavour (seven packages) and once for
+the coexisting flavour (`niji6`, `niji6-dev`). What each package ships still comes only from `tools/deb/`.
+The build needs no network, because the workspace has no crates.io dependencies. `Build-Depends` names
+`cargo (>= 1.95.0)` and `rustc (>= 1.95.0)`, the workspace's `rust-version`: the oldest release that
+builds the tree. The gate tests with the toolchain pinned in `rust-toolchain.toml` (1.99.1), so that is
+the compiler of record. It also names `gdb`, which the build uses to trace start-up and lay out the
+library; `locales`, whose en_US source and UTF-8 charmap that trace compiles with the build root's
+`localedef`; and `python3`, which runs the packaging scripts. Build-essential covers everything else.
+Rust 1.85 cannot build the tree. `tools/deb/manifest.py lint` keeps `Build-Depends` at `rust-version`,
+and `cargo xtask precheck` builds the tree with that release. The start-up data list is declared by rule.
+Its proof traces page faults with `perf`, which a build root cannot run, so `debian/rules` skips that
+trace (`NIJI_STARTUP_DATA_TRACE=skip`). The gate still runs it.
+
 What a Debian binary can expect of these packages (from `snapshot-2026-11-17`; the
 [release notes](RELEASE-NOTES.md) give the details):
 
