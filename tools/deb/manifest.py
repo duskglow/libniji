@@ -211,6 +211,31 @@ def lint_errors(products=None):
 DEBIAN_FIELDS = ("Architecture", "Section", "Priority", "Essential", "Multi-Arch")
 
 
+def toolchain_errors(build_depends):
+    """The compiler the tree declares, in step with the one it is built and tested with (owner 2026-11-30):
+    rust-toolchain.toml's pinned channel X.Y.Z; the workspace's rust-version is X.Y (cargo refuses an older
+    compiler up front) and debian/control's Build-Depends name cargo (>= X.Y.Z) and rustc (>= X.Y.Z)."""
+    top = os.path.join(HERE, "..", "..")
+    try:
+        with open(os.path.join(top, "rust-toolchain.toml"), encoding="utf-8") as f:
+            pin = re.search(r'^channel = "(\d+)\.(\d+)\.(\d+)"$', f.read(), re.M)
+        with open(os.path.join(top, "Cargo.toml"), encoding="utf-8") as f:
+            declared = re.findall(r'^rust-version = "([^"]*)"$', f.read(), re.M)
+    except OSError as e:
+        return ["toolchain: %s" % e]
+    if not pin:
+        return ['rust-toolchain.toml: no channel = "X.Y.Z" (an exact stable release)']
+    full, minor = ".".join(pin.groups()), "%s.%s" % pin.groups()[:2]
+    errs = []
+    if declared != [minor]:
+        errs.append('Cargo.toml: rust-version %s, the pinned toolchain %s wants "%s"' % (declared or "missing", full, minor))
+    deps = {d.strip() for d in build_depends.split(",")}
+    for tool in ("cargo", "rustc"):
+        if "%s (>= %s)" % (tool, full) not in deps:
+            errs.append("debian/control: Build-Depends has no %s (>= %s) (rust-toolchain.toml's pin)" % (tool, full))
+    return errs
+
+
 def debian_control_errors(ctl):
     """debian/control's binary stanzas against the tables: one per package of either flavour, each with
     exactly control.tsv's DEBIAN_FIELDS and its description's synopsis, no other field."""
@@ -240,6 +265,7 @@ def debian_control_errors(ctl):
     errs = []
     if not stanzas or "Source" not in stanzas[0]:
         return ["debian/control: the first stanza is not the Source stanza"]
+    errs += toolchain_errors(stanzas[0].get("Build-Depends", ""))
     want = set(packages("coexist")) | set(packages("system"))
     got = [s.get("Package", "") for s in stanzas[1:]]
     if sorted(got) != sorted(want):

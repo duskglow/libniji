@@ -8,7 +8,9 @@
 //!   text source and description exists, every product a file row names is one the build
 //!   writes (`target/niji`), and every product the build writes is shipped by a file row or
 //!   listed in manifest.py's `UNSHIPPED`: a bad or missing row fails here, not in a package build;
-//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s;
+//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s; `debian/control`'s binary stanzas
+//!   repeat `control.tsv`'s fields, and its Build-Depends, the workspace's `rust-version` and the
+//!   pin in `rust-toolchain.toml` name one compiler;
 //! * a file in a product directory that file rows read from (`charmaps/`) with no row of its own
 //!   fails the lint;
 //! * the coexisting flavour (niji6, niji6-dev) built from the products with `build.sh --products`
@@ -36,7 +38,7 @@ fn root() -> PathBuf {
 
 /// The data and the code that read it, named here as paths so that `cargo xtask affected` selects
 /// this test for a change to any of them.
-const FILES: [&str; 8] = [
+const FILES: [&str; 10] = [
     "tools/deb/manifest.tsv",
     "tools/deb/control.tsv",
     "tools/deb/manifest.py",
@@ -45,6 +47,9 @@ const FILES: [&str; 8] = [
     "tools/deb/check-system.sh",
     // Its binary stanzas repeat control.tsv's fields: lint checks them.
     "debian/control",
+    // The toolchain pin and the declared rust-version, which lint keeps in step with Build-Depends.
+    "rust-toolchain.toml",
+    "Cargo.toml",
     // The charmaps libc6 ships: lint checks the manifest's charmap rows against it.
     "spec/encoding/charmaps.tsv",
 ];
