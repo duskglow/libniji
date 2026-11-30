@@ -1,0 +1,8 @@
+id = "D-X.185"
+section = "x"
+status = "active"
+story = "NIJI-SOURCE-PACKAGE"
+date = "2026-11-30"
+body = '''
+**libniji's Debian source package `niji` (`debian/`, `tools/deb/source.sh`) builds the nine packages through `tools/deb/build.sh`, and the toolchain it declares is the pinned one.** `debian/rules` runs `build.sh` once per flavour, so `manifest.tsv` and `control.tsv` stay the only package data. `debian/control`'s binary stanzas repeat only what dpkg-source and dpkg-genchanges read, and `manifest.py lint` checks those stanzas against the tables. `source.sh` writes `debian/changelog`'s entry with the commit and its time, so dpkg-buildpackage's `SOURCE_DATE_EPOCH` is the commit's. The orig tarball is a canonical GNU tar of the export (sorted names, the commit's time, owner 0, modes `u=rwX,go=rX`, `xz -9 -T1`), so it is deterministic for a commit. The owner ruled on 2026-11-30 that rustc 1.85 is not supported: it fails on let chains, `File::try_lock` and safe `#[target_feature]` functions in niji-math. `rust-version` is 1.99, and `Build-Depends` names `cargo`/`rustc (>= 1.99.1)`, the pin; the lint keeps the three in step. Yohane packages 1.99.1.
+'''
