@@ -1,0 +1,11 @@
+id = "D-3.27"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+story = "MALLOC-SECCOMP-SSHD"
+date = "2026-11-30"
+tests = ["crates/core/tests/heap_meta_products.rs"]
+body = '''
+**A heap mapping refused for `MAP_NORESERVE` is made without it, and the heap then makes only an allocator's plain calls** (MALLOC-SECCOMP-SSHD, Aqours' sshd report of 2026-11-30). OpenSSH's preauth sandbox (`sandbox-seccomp-filter.c`, 10.0p1) answers `mmap` with `EINVAL` when a flag lies outside `MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED|MAP_FIXED_NOREPLACE`, and kills any call it does not list (`mbind`, `prlimit64`, `get_mempolicy` among them). Every heap mapping carried `MAP_NORESERVE`, so once sshd-auth's heap had to grow under the filter, `malloc` returned NULL ("assemble_algorithms: macs: memory allocation failed [preauth]", every ssh login on Aqours' alpha image). Now a heap mapping that fails with `EINVAL` is retried once without `MAP_NORESERVE` (the flag only spares a reservation's never-touched room from the commit charge; the kernel accepts it in every mode, so `EINVAL` there is a policy's), in one cold function off the hot paths; any other error stands. When the retry succeeds the process is marked as under such a policy, and from then on the heap skips its two optional calls a filter of that kind may kill: the node preference (`mbind`, D-3.10; the kernel's first-touch placement stands) and the address-space question (`prlimit64`, T14; the heap proceeds as without a limit). Each later mapping still tries `MAP_NORESERVE` first (one refused call per new mapping inside such a sandbox, none elsewhere), which keeps the hot mapping paths as they were. Probed: the same steps linked against the host's glibc 2.39 pass under the same filter, mapping with `MAP_PRIVATE|MAP_ANONYMOUS` only. Test: `heap_meta_products::the_heap_grows_under_the_openssh_preauth_filter`. Not covered: a filter that allows `MAP_NORESERVE` but kills `mbind` on a multi-node machine (open: whether to drop the node preference altogether; maintainer ruling requested).
+'''
