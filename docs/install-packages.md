@@ -206,7 +206,8 @@ cd niji-<upstream> && dpkg-buildpackage -us -uc -b   # the nine packages, in ..
 the coexisting flavour (`niji6`, `niji6-dev`). What each package ships still comes only from `tools/deb/`.
 The build needs no network, because the workspace has no crates.io dependencies. `Build-Depends` names
 `cargo (>= 1.99.1)` and `rustc (>= 1.99.1)`, which is the toolchain pinned in `rust-toolchain.toml`. It
-also names `gdb`, which the build uses to trace start-up and lay out the library, and `python3`, which
+also names `gdb`, which the build uses to trace start-up and lay out the library; `locales`, whose en_US
+source and UTF-8 charmap that trace compiles with the build root's `localedef`; and `python3`, which
 runs the packaging scripts. Build-essential covers everything else. Rust 1.85 cannot build the tree.
 The workspace's `rust-version` is 1.99, and `tools/deb/manifest.py lint` keeps it, the pin and
 `Build-Depends` in step.
