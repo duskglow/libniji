@@ -1,0 +1,73 @@
+# The source package of libniji's nine Debian packages (docs/install-packages.md). debian/rules builds
+# them with tools/deb/build.sh, whose control data (tools/deb/control.tsv, tools/deb/description/)
+# writes each package's control file. The binary stanzas below repeat what dpkg-source and
+# dpkg-genchanges read (Architecture, Section, Priority, Essential, Multi-Arch, the synopsis);
+# tools/deb/manifest.py lint fails when they differ from that data.
+Source: niji
+Section: libs
+Priority: optional
+Maintainer: Liella Maintainers <liella@koiren.ai>
+Build-Depends: cargo (>= 1.99.1), rustc (>= 1.99.1), gdb, python3
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+
+Package: libc-bin
+Architecture: amd64
+Section: libs
+Priority: required
+Essential: yes
+Multi-Arch: foreign
+Description: libniji C library: configuration and programs
+
+Package: libc-dev-bin
+Architecture: amd64
+Section: libdevel
+Priority: optional
+Multi-Arch: foreign
+Description: libniji C library: development programs
+
+Package: libc-l10n
+Architecture: all
+Section: localization
+Priority: standard
+Multi-Arch: foreign
+Description: libniji C library: translations (placeholder)
+
+Package: libc6
+Architecture: amd64
+Section: libs
+Priority: optional
+Multi-Arch: same
+Description: libniji C library: shared libraries
+
+Package: libc6-dbg
+Architecture: amd64
+Section: debug
+Priority: optional
+Multi-Arch: same
+Description: libniji C library: detached debugging symbols
+
+Package: libc6-dev
+Architecture: amd64
+Section: libdevel
+Priority: optional
+Multi-Arch: same
+Description: libniji C library: development files
+
+Package: locales
+Architecture: all
+Section: localization
+Priority: standard
+Description: libniji C library: locale support
+
+Package: niji6
+Architecture: amd64
+Section: libs
+Priority: optional
+Description: libniji C library (run time, beside the system's C library)
+
+Package: niji6-dev
+Architecture: amd64
+Section: libdevel
+Priority: optional
+Description: libniji C library (development files and compiler wrapper)

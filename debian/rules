@@ -1,0 +1,60 @@
+#!/usr/bin/make -f
+# debian/rules: libniji's nine packages from the unpacked source package (tools/deb/source.sh makes it).
+#
+# A thin layer over tools/deb/build.sh, the one packaging path (what each package ships is
+# tools/deb/manifest.tsv, its control fields tools/deb/control.tsv): build.sh --flavour system writes
+# libc6, libc-bin, libc-dev-bin, libc6-dev, libc6-dbg, locales and libc-l10n; build.sh (the coexisting
+# flavour) writes niji6 and niji6-dev. Each flavour is its own build of the tree (the loader's prefix
+# differs). The unpacked source is not a git tree, so build.sh packages its files as the commit
+# debian/changelog names, at SOURCE_DATE_EPOCH (dpkg-buildpackage sets it from the changelog's date,
+# which tools/deb/source.sh writes as the commit's time); the version's serial and revision come from the
+# changelog too, and the build stops when build.sh's version differs from the changelog's.
+# Offline: the workspace has no crates.io dependencies.
+
+SHELL := /bin/sh
+version := $(shell dpkg-parsechangelog -S Version)
+upstream := $(shell echo '$(version)' | sed 's/-[^-]*$$//')
+revision := $(shell echo '$(version)' | sed 's/.*-//')
+serial := $(shell echo '$(upstream)' | sed 's/.*\.//')
+commit := $(shell dpkg-parsechangelog -S Changes | sed -n 's/.*libniji commit \([0-9a-f]\{40\}\).*/\1/p' | head -n 1)
+SOURCE_DATE_EPOCH ?= $(shell dpkg-parsechangelog -S Timestamp)
+export SOURCE_DATE_EPOCH
+export LC_ALL := C.UTF-8
+# The build's own directories, all under target/debian (build.sh's tree copy leaves target/ out).
+d := target/debian
+export CARGO_HOME := $(CURDIR)/$(d)/cargo-home
+export CARGO_NET_OFFLINE := true
+ifneq (,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+export CARGO_BUILD_JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+endif
+niji := NIJI_DEB_COMMIT=$(commit) NIJI_DEB_SERIAL=$(serial) NIJI_DEB_REVISION=$(revision)
+
+build build-arch build-indep: $(d)/stamp
+
+$(d)/stamp:
+	test -n '$(commit)' || { echo 'debian/rules: debian/changelog names no libniji commit (tools/deb/source.sh writes it)' >&2; exit 1; }
+	$(niji) sh tools/deb/build.sh --flavour system --out $(d)/system --work $(d)/system-work
+	$(niji) sh tools/deb/build.sh --out $(d)/coexist --work $(d)/coexist-work
+	test -f $(d)/system/libc6_$(version)_amd64.deb || { echo 'debian/rules: build.sh did not write libc6 $(version): debian/changelog and tools/deb/version.sh disagree' >&2; exit 1; }
+	touch $@
+
+# add ARCH-PATTERN: each built package of those architectures into .. and debian/files.
+add = for f in $(d)/system/*_$(1).deb $(d)/coexist/*_$(1).deb; do \
+	  [ -f "$$f" ] || continue; \
+	  cp "$$f" ..; \
+	  dpkg-distaddfile "$$(basename "$$f")" "$$(dpkg-deb -f "$$f" Section)" "$$(dpkg-deb -f "$$f" Priority)"; \
+	done
+
+binary-arch: build-arch
+	$(call add,amd64)
+
+binary-indep: build-indep
+	$(call add,all)
+
+binary: binary-arch binary-indep
+
+clean:
+	rm -rf $(d)
+	rm -f debian/files
+
+.PHONY: build build-arch build-indep binary binary-arch binary-indep clean

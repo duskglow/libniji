@@ -36,13 +36,15 @@ fn root() -> PathBuf {
 
 /// The data and the code that read it, named here as paths so that `cargo xtask affected` selects
 /// this test for a change to any of them.
-const FILES: [&str; 7] = [
+const FILES: [&str; 8] = [
     "tools/deb/manifest.tsv",
     "tools/deb/control.tsv",
     "tools/deb/manifest.py",
     "tools/deb/build.sh",
     "tools/deb/check.sh",
     "tools/deb/check-system.sh",
+    // Its binary stanzas repeat control.tsv's fields: lint checks them.
+    "debian/control",
     // The charmaps libc6 ships: lint checks the manifest's charmap rows against it.
     "spec/encoding/charmaps.tsv",
 ];

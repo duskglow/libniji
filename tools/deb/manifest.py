@@ -8,7 +8,9 @@ tools/deb/control.tsv (the control fields), each documented in its header.
       charmap rows are exactly spec/encoding/charmaps.tsv's (SYS-ICONV-COVERAGE); with
       --products, every product a file row names is in DIR (the build's products, target/niji),
       and every product in DIR (its top level and each directory a file row reads from) is
-      named by a file row or listed in UNSHIPPED.
+      named by a file row or listed in UNSHIPPED. debian/control has one binary stanza per package
+      of either flavour, with exactly control.tsv's Architecture, Section, Priority, Essential and
+      Multi-Arch and its description's synopsis.
   manifest.py rows FLAVOUR
       The flavour's rows, resolved (both rows mapped to the coexist packages and sysroot):
       package, path, kind, source, mode, strip, tab-separated (build.sh installs them).
@@ -199,6 +201,64 @@ def lint_errors(products=None):
                 errs.append("control.tsv: package %s has no %s" % (p, r))
         if not os.path.isfile(os.path.join(HERE, "description", p)):
             errs.append("tools/deb/description/%s is missing" % p)
+    if not errs:
+        errs += debian_control_errors(ctl)
+    return errs
+
+
+# The fields of debian/control's binary stanzas that repeat control.tsv (dpkg-source and dpkg-genchanges
+# read them; the packages' own control files come from control.tsv through build.sh).
+DEBIAN_FIELDS = ("Architecture", "Section", "Priority", "Essential", "Multi-Arch")
+
+
+def debian_control_errors(ctl):
+    """debian/control's binary stanzas against the tables: one per package of either flavour, each with
+    exactly control.tsv's DEBIAN_FIELDS and its description's synopsis, no other field."""
+    path = os.path.join(HERE, "..", "..", "debian", "control")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        return ["debian/control: %s" % e]
+    stanzas, cur, key = [], {}, None
+    for line in text.split("\n"):
+        if line.startswith("#"):
+            continue
+        if not line.strip():
+            if cur:
+                stanzas.append(cur)
+            cur, key = {}, None
+        elif line[0] in " \t" and key:
+            cur[key] += "\n" + line
+        elif ":" in line:
+            key, value = line.split(":", 1)
+            cur[key] = value.strip()
+        else:
+            return ["debian/control: not a field: %s" % line[:80]]
+    if cur:
+        stanzas.append(cur)
+    errs = []
+    if not stanzas or "Source" not in stanzas[0]:
+        return ["debian/control: the first stanza is not the Source stanza"]
+    want = set(packages("coexist")) | set(packages("system"))
+    got = [s.get("Package", "") for s in stanzas[1:]]
+    if sorted(got) != sorted(want):
+        errs.append("debian/control: binary stanzas %s, the tables' packages %s" % (" ".join(sorted(got)), " ".join(sorted(want))))
+    for s in stanzas[1:]:
+        p = s.get("Package", "")
+        if p not in want:
+            continue
+        fs = {k: v for k, v in fields(p) if k in DEBIAN_FIELDS}
+        have = {k: v for k, v in s.items() if k in DEBIAN_FIELDS}
+        if have != fs:
+            errs.append("debian/control: %s has %s, control.tsv %s" % (p, sorted(have.items()), sorted(fs.items())))
+        extra = sorted(set(s) - set(DEBIAN_FIELDS) - {"Package", "Description"})
+        if extra:
+            errs.append("debian/control: %s has %s (the package's control file comes from control.tsv)" % (p, ", ".join(extra)))
+        with open(os.path.join(HERE, "description", p), encoding="utf-8") as f:
+            synopsis = f.readline().rstrip("\n")
+        if s.get("Description") != synopsis:
+            errs.append("debian/control: %s's Description is not tools/deb/description/%s's synopsis %r" % (p, p, synopsis))
     return errs
 
 
