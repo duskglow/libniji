@@ -1,0 +1,35 @@
+{
+  "task": "MALLOC-SECCOMP-SSHD-2",
+  "result": "PENDING JOBS: after start-up the allocator makes only an allocator's plain calls: mbind dropped (D-3.28 supersedes D-3.10), RLIMIT_AS and the allowed nodes read at start-up, a stateless no-optional-flags mmap retry shared by heap, thread stacks and nscache; placement unchanged on two nodes",
+  "branch": "task/malloc-seccomp-sshd-2",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "malloc-seccomp-sshd-2-gate2"},
+    {"host": "keke", "label": "malloc-seccomp-sshd-2-plants2"},
+    {"host": "keke", "label": "malloc-seccomp-sshd-2-startup"}
+  ],
+  "rulings": [
+    {
+      "item": "pthread_create's first call asks prlimit64(RLIMIT_STACK) (default stack size) and uname (the MADV_NOHUGEPAGE decision, D-22.9): a filter that allows clone but kills those kills the process; the reference reads RLIMIT_STACK at start-up (strace probe)",
+      "recommendation": "read RLIMIT_STACK at start-up with RLIMIT_AS (one more start-up call) and take the kernel release from the auxiliary vector or decide MADV_NOHUGEPAGE without uname; a separate story"
+    }
+  ],
+  "informational": [
+    "FULL: the train's (crates/libc-so/startup-state.list is a product linker input); the gate ran the bounded set it names.",
+    "First gate (malloc-seccomp-sshd-2-gate) failed in products: libm.a held a section named for the heap (thread/nscache code linked into libm called heap::map_plain); fixed by moving the retry to raw.rs (c637ec080).",
+    "node_hint falls back to the getcpu system call where there is no vDSO (multi-node only); not changed.",
+    "Black-box probe: the reference's pthread_create fails under the flag-mask filter (MAP_STACK refused, exit 17); libniji's succeeds: differences row added, no compat option (reason in the row).",
+    "VM proof (Aqours image) not re-run on this leg's head; the first leg's ran on its head. The filter test covers the same filter with the filter installed after a warm-up, before the first allocation, and with a thread.",
+    "Predecessor's malloc-seccomp-sshd-startup job (old head, 2 h in) was stopped: superseded by this leg's change."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "malloc never killed or NULL under an OpenSSH-shaped filter installed before the first allocation, or on a multi-node host (no mbind/prlimit64/get_mempolicy after start-up)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "pthread_create under a filter that refuses MAP_NORESERVE/MAP_STACK (was EAGAIN)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "faults", "what": "numa_place (2 threads on 2 nodes, 128 MiB small + 8 MiB large each), process minor faults", "before": 74538, "after": 74542, "unit": "faults", "measured": true},
+    {"kind": "none", "what": "numa_place pages on the allocating thread's node (of 34880 per thread, both nodes)", "before": 34880, "after": 34880, "unit": "pages", "measured": true},
+    {"kind": "cost", "what": "empty static program start-up, user instructions (perf stat -r 20); +2 system calls (prlimit64, get_mempolicy moved from the first allocation to start-up; net 0 for a program that allocates); faults 8 -> 8", "before": 2613, "after": 2798, "unit": "instr/run", "measured": true},
+    {"kind": "size", "what": "runtime::start text (layout-bins, start-up bin 0); bin 0 total 60831 -> 61040", "before": 5850, "after": 6840, "unit": "bytes", "measured": true},
+    {"kind": "unblock", "what": "Aqours alpha 1 release blocker (sshd-auth preauth sandbox)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
