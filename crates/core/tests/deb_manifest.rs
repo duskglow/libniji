@@ -63,6 +63,47 @@ fn lint(products: &std::path::Path) -> (bool, String) {
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
+/// `manifest.py lint` on a copy of the files it reads, after `edit` rewrote one of them (`path`, `from` -> `to`).
+fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (bool, String) {
+    let _ = std::fs::remove_dir_all(dir);
+    for p in ["tools/deb", "debian", "spec/encoding"] {
+        std::fs::create_dir_all(dir.join(p).parent().unwrap()).unwrap();
+        assert!(Command::new("cp").arg("-a").arg(root().join(p)).arg(dir.join(p)).status().unwrap().success(), "copy {p}");
+    }
+    for p in ["Cargo.toml", "rust-toolchain.toml"] {
+        std::fs::copy(root().join(p), dir.join(p)).unwrap();
+    }
+    let text = std::fs::read_to_string(dir.join(path)).unwrap();
+    assert_eq!(text.matches(from).count(), 1, "{path}: {from:?} once");
+    std::fs::write(dir.join(path), text.replacen(from, to, 1)).unwrap();
+    let o = Command::new("python3").arg(dir.join("tools/deb/manifest.py")).arg("lint").output().unwrap();
+    (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+#[test]
+fn debian_control_or_compiler_drift_fails_lint() {
+    // no spec clause (packaging: debian/control repeats control.tsv; the declared compiler is the pinned one).
+    if tools_missing(&["python3", "cp"]) {
+        return;
+    }
+    let dir = root().join("target/deb-manifest-drift").join(std::process::id().to_string());
+    let (ok, out) = lint_drifted(&dir, "Cargo.toml", "rust-version = \"1.99\"", "rust-version = \"1.99\"");
+    assert!(ok, "lint fails on an unchanged copy:\n{out}");
+    let cases = [
+        ("debian/control", "Priority: required", "Priority: optional", "libc-bin has"),
+        ("debian/control", "Package: niji6-dev\n", "Package: niji7-dev\n", "binary stanzas"),
+        ("debian/control", "Description: libniji C library: shared libraries", "Description: shared libraries", "synopsis"),
+        ("debian/control", "Package: libc6\n", "Package: libc6\nDepends: x\n", "libc6 has Depends"),
+        ("debian/control", "rustc (>= 1.99.1)", "rustc (>= 1.85)", "no rustc"),
+        ("Cargo.toml", "rust-version = \"1.99\"", "rust-version = \"1.85\"", "rust-version"),
+    ];
+    for (path, from, to, want) in cases {
+        let (ok, out) = lint_drifted(&dir, path, from, to);
+        assert!(!ok && out.contains(want), "{path}: {from:?} -> {to:?} gives no lint failure naming {want:?}:\n{out}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn tools_missing(tools: &[&str]) -> bool {
     if let Some(t) = tools.iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));
