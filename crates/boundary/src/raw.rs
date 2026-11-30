@@ -304,6 +304,25 @@ pub(crate) fn set_fs(tp: usize) -> KResult<()> {
     Errno::decode(niji_sys_arch_prctl(i64::from(niji_kernel::uapi::ARCH_SET_FS), tp as i64)).map(|_| ())
 }
 
+/// A private anonymous mapping whose `MAP_PRIVATE | MAP_ANONYMOUS | optional | extra` form failed
+/// with `err`: on `EINVAL`, the same mapping as `MAP_PRIVATE | MAP_ANONYMOUS | extra` (D-3.27).
+/// The optional flags (`MAP_NORESERVE` for the heap and the name-service cache, `MAP_NORESERVE |
+/// MAP_STACK` for thread stacks) change the commit charge or a placement hint, never the memory,
+/// and the kernel takes them in every mode: `EINVAL` for them is a policy's, a seccomp filter
+/// that allows `mmap` only with listed flags, as OpenSSH's preauth sandbox does. Any other error
+/// is a real refusal and stands. Nothing is remembered: each mapping tries its optional flags
+/// first (one refused call per new mapping inside such a sandbox, none elsewhere). Off every hot
+/// path: reached only when a mapping failed.
+#[cold]
+#[inline(never)]
+pub(crate) fn map_plain(err: Errno, hint: usize, len: usize, prot: i32, extra: i32) -> KResult<usize> {
+    if err != Errno::EINVAL {
+        return Err(err);
+    }
+    let plain = i32::try_from(niji_kernel::uapi::MAP_PRIVATE | niji_kernel::uapi::MAP_ANONYMOUS).unwrap_or(0x22);
+    mmap(hint, len, prot, plain | extra, -1, 0)
+}
+
 /// A NUMA node mask of 1024 bits (the x86-64 `MAX_NUMNODES` of distribution kernels).
 const NODE_MASK_WORDS: usize = 16;
 

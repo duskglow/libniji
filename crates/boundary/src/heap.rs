@@ -267,22 +267,11 @@ fn map_fixed_noreplace(start: usize, len: usize, prot: u32) -> Option<usize> {
     }
 }
 
-/// A private anonymous mapping whose `MAP_PRIVATE | MAP_ANONYMOUS | optional | extra` form failed
-/// with `err`: on `EINVAL`, the same mapping as `MAP_PRIVATE | MAP_ANONYMOUS | extra` (D-3.27).
-/// The optional flags (`MAP_NORESERVE` for the heap and the name-service cache, `MAP_NORESERVE |
-/// MAP_STACK` for thread stacks) change the commit charge or a placement hint, never the memory,
-/// and the kernel takes them in every mode: `EINVAL` for them is a policy's, a seccomp filter
-/// that allows `mmap` only with listed flags, as OpenSSH's preauth sandbox does. Any other error
-/// is a real refusal and stands. Nothing is remembered: each mapping tries its optional flags
-/// first (one refused call per new mapping inside such a sandbox, none elsewhere). Off every hot
-/// path: reached only when a mapping failed.
+/// A heap mapping refused with `err`: [`raw::map_plain`] (D-3.27). Off every hot path.
 #[cold]
 #[inline(never)]
-pub(crate) fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Option<usize> {
-    if err != Errno::EINVAL {
-        return None;
-    }
-    CSys.mmap(hint, len, prot, MAP_PRIVATE | MAP_ANONYMOUS | extra, None, 0).ok().map(|r| r.addr())
+fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Option<usize> {
+    raw::map_plain(err, hint, len, i32::try_from(prot).unwrap_or(0), i32::try_from(extra).unwrap_or(0)).ok()
 }
 
 /// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,

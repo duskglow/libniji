@@ -747,7 +747,7 @@ fn map_thread(len: usize, guard: usize) -> KResult<usize> {
 #[cold]
 #[inline(never)]
 fn map_plain(err: Errno, len: usize, prot: i32) -> KResult<usize> {
-    crate::heap::map_plain(err, 0, len, u32::try_from(prot).unwrap_or(0), 0).ok_or(err)
+    raw::map_plain(err, 0, len, prot, 0)
 }
 
 // ------------------------------------------------------------------------------ the thread list

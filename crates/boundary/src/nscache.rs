@@ -36,7 +36,7 @@ impl nscache::Memory for Memory {
     fn map_private(&self, len: usize) -> Option<usize> {
         // Without `MAP_NORESERVE` where a policy refuses the flag (D-3.27).
         CSys.mmap(0, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0)
-            .map_or_else(|e| crate::heap::map_plain(e, 0, len, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr()))
+            .map_or_else(|e| raw::map_plain(e, 0, len, i32::try_from(PROT_READ | PROT_WRITE).unwrap_or(3), 0).ok(), |r| Some(r.addr()))
     }
     fn unmap(&self, addr: usize, len: usize) {
         let _ = raw::munmap(addr, len);
