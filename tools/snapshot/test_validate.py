@@ -179,6 +179,23 @@ class NoDataIsNotAPass(Tmp):
                            "TOTAL packages=1 probes=1142 noisy=0 differing=0\n")
         self.assertEqual(s["status"], "pass", s["why"])
 
+    def test_consumer_proofs_fail_on_their_controls_even_at_rc0(self):
+        # RELEASE-SNAPSHOT-1130A: aaproto (GAPS-S) and jemcpp (GAPS-T) logs from 29.2's debs, which predate both
+        # stories, must fail the registry's rule from their numbers alone; the fixed side's lines must pass.
+        steps = v.load_steps()
+        aa = ("aaproto: {s} 35 table lines, first: AA_GEN_PROTO_ENT(IPPROTO_{f}); protocol 0 -> 0 {p}\n"
+              "AAPROTO: RESULT diff={d} bad=0 lines=35\n")
+        jem = ("jemcpp: configure rc=0\njemcpp: make jemalloc_cpp rc={m}\njemcpp: repro c++17 system {r}\n"
+               "JEMCPP: RESULT make_rc={m} errors={e} repro_fail={n}\n")
+        cases = {"aaproto": (aa.format(s="system", f='AH, "ah"', p="hopopts", d=112),
+                             aa.format(s="system", f='IP, "ip"', p="ip", d=0)),
+                 "jemcpp": (jem.format(m=2, r="FAIL", e=46, n=3), jem.format(m=0, r="ok", e=0, n=0))}
+        for sid, (control, fixed) in cases.items():
+            for text, want in ((control, "fail"), (fixed, "pass")):
+                cur = v.load_evidence(self.evidence(f"{sid}-{want}", {sid: text}))
+                s = v.judge({sid: steps[sid]}, cur, None, [])[0][0]
+                self.assertEqual(s["status"], want, f"{sid}: {s['why']}")
+
 
 class FakeHosts:
     """A transport that records starts and answers polls from a jobs.tsv text the test writes."""

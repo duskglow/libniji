@@ -124,3 +124,29 @@ text = '^rc None -> 1$'
 serial = '^2026-11-29\.2$'
 reason = "29.1's hand-run gcc-14 bootstrap jobs have no recorded rc (null at ingest); at 29.2 libniji's and the stock control's both end rc 1 with the same result line as at 29.1 (RESULT bootstrap stopped rc=2, the -dfsg documentation gap)"
 ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-14"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-11-30\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 29.2 removed sys/rseq.h's two internal __NIJI_ guards (A-12), 30.1 removes none (no REMOVED line), so rc 0 is the expected value"
+ref = "RELEASE-SNAPSHOT-1130A"
+
+[[allow]]
+id = "A-15"
+steps = '^(aaproto|jemcpp)$'
+change = "new-step"
+text = '.'
+reason = "first run at 30.1: the consumer proofs of HEADERS-STAGE2-GAPS-S (libapparmor's af_protos.h table) and GAPS-T (jemalloc_cpp.cpp, Yohane's math.h repro), added to the kit with their 29.2 controls failing"
+ref = "RELEASE-SNAPSHOT-1130A step 2"
+
+[[allow]]
+id = "A-16"
+steps = '^(startup215|kstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-30\.1$'
+reason = "instr_median/instr_min moved by 1 or 2 instructions (largest: libniji pie0 741136 -> 741134) with libc.so.6 and ld.so byte-identical to 29.2's (products-so.sha), and the reference's own counts moved by the same amount (pie0 101253 -> 101254): run-to-run spread of the count, not a change"
+ref = "RELEASE-SNAPSHOT-1130A"
