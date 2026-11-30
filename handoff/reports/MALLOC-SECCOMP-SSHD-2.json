@@ -10,11 +10,7 @@
     },
     {
       "host": "keke",
-      "label": "malloc-seccomp-sshd-2-plants2"
-    },
-    {
-      "host": "keke",
-      "label": "malloc-seccomp-sshd-2-plants3"
+      "label": "malloc-seccomp-sshd-2-plants4"
     },
     {
       "host": "keke",
@@ -35,7 +31,8 @@
     "Predecessor's malloc-seccomp-sshd-startup job (old head, 2 h in) was stopped: superseded by this leg's change.",
     "Superseded jobs: malloc-seccomp-sshd-2-gate (products refused: libm.a held a section named for the heap; fixed in c637ec080), malloc-seccomp-sshd-2-plants (stopped with that build), malloc-seccomp-sshd-2-gate2 (green but for DYN-START-RING +1, raised per ruling #8983 in ff3cf17af).",
     "Ruling #8983 case: the allowed-node answer is still consumed by Heap::shard_of (shards follow nodes, D-3.28), so get_mempolicy stays, read at start-up, and the three DYN-START-RING bounds rose by 1. The static empty program's +2 calls / +185 user instructions (2613 -> 2798) stand as measured.",
-    "plants2: no-start-nodes WARN-NO-MSG (the mutant removed every store to NODES, the compiler dropped the static and the start-up state list refused the build); the fixed line runs alone as plants3."
+    "plants2: no-start-nodes WARN-NO-MSG (the mutant removed every store to NODES, the compiler dropped the static and the start-up state list refused the build); the fixed line runs alone as plants3.",
+    "Superseded: malloc-seccomp-sshd-2-plants2 (5 CAUGHT, ran before the DYN-START-RING bound commit ff3cf17af) and malloc-seccomp-sshd-2-plants3 (no-start-nodes alone; plants4 runs the whole file on the final content)."
   ],
   "refused": [],
   "impact": [

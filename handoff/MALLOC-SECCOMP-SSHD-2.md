@@ -57,7 +57,8 @@ Before = the inherited head 3ba67b622 (mbind on), after = this leg's products; 3
 
 ## Exact next step
 
-Read the pending jobs on keke: malloc-seccomp-sshd-2-gate3 (direct gate, final code), then
+Read the pending jobs on keke: malloc-seccomp-sshd-2-gate3 (direct gate, final code), malloc-seccomp-sshd-2-plants4
+(the whole plants file on the final content; plants2 and plants3 are superseded), then
 malloc-seccomp-sshd-2-startup (section 9: `cargo xtask test`, full-profile so + hot_text_products; chained after
 gate3 by `~/work/MALLOC-SECCOMP-SSHD-2/chain.sh`), and malloc-seccomp-sshd-2-plants3 (no-start-nodes). A red there
 is this story's to fix. Then the ruling on pthread_create's first-call prlimit64/uname (report json).
