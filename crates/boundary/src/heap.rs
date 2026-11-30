@@ -13,7 +13,7 @@
 //!   whose block accesses ([`BlockMem`]) are this module's third kind of conversion.
 
 use core::alloc::{GlobalAlloc, Layout};
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
@@ -41,7 +41,7 @@ impl Pages for KernelPages {
     }
     // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
     #[inline(never)]
-    fn map(&self, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
+    fn map(&self, len: usize, align: usize, _node: Option<u32>) -> Option<usize> {
         // Over-map by the alignment and cut the ends off, so that the range is aligned.
         let slack = if align > PAGE { align } else { 0 };
         let total = len.checked_add(slack)?;
@@ -50,7 +50,7 @@ impl Pages for KernelPages {
         let Some(base) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0).map_or_else(|e| map_plain(e, 0, total, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr())) else {
             // The over-mapping may not fit under an address-space limit (T14): an aligned range
             // without the slack, found from where the kernel would place `len` bytes.
-            return if slack > 0 { map_aligned_exactly(0, len, align, node) } else { None };
+            return if slack > 0 { map_aligned_exactly(0, len, align) } else { None };
         };
         let addr = base.checked_next_multiple_of(align.max(PAGE))?;
         let head = addr.saturating_sub(base);
@@ -61,12 +61,9 @@ impl Pages for KernelPages {
         if tail > 0 {
             let _ = raw::munmap(addr.saturating_add(len), tail);
         }
-        if let Some(n) = node {
-            prefer_node(addr, len, n);
-        }
         Some(addr)
     }
-    fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize> {
+    fn map_room(&self, head: usize, len: usize, room: usize, align: usize, _node: Option<u32>) -> Option<usize> {
         // Over-map by the room and the alignment (address space only, never touched), keep
         // `head + len` bytes with the aligned address after `head`, and cut the rest off: the
         // room above the kept part was free a moment ago, and the kernel places later mappings
@@ -74,7 +71,7 @@ impl Pages for KernelPages {
         let total = head.checked_add(room.max(len))?.checked_add(align)?;
         let Some(base) = CSys.mmap(0, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, None, 0).map_or_else(|e| map_plain(e, 0, total, PROT_READ | PROT_WRITE, 0), |r| Some(r.addr())) else {
             // Under an address-space limit the over-mapping may not fit (T14).
-            return map_aligned_exactly(head, len, align, node);
+            return map_aligned_exactly(head, len, align);
         };
         let addr = base.checked_add(head)?.checked_next_multiple_of(align.max(PAGE))?;
         let start = addr.saturating_sub(head);
@@ -85,12 +82,9 @@ impl Pages for KernelPages {
         if top > end {
             let _ = raw::munmap(end, top.saturating_sub(end));
         }
-        if let Some(n) = node {
-            prefer_node(start, head.saturating_add(len), n);
-        }
         Some(addr)
     }
-    fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
+    fn grow(&self, addr: usize, len: usize, _node: Option<u32>) -> bool {
         use niji_kernel::uapi::MAP_FIXED_NOREPLACE;
         let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE;
         let Some(got) = CSys.mmap(addr, len, PROT_READ | PROT_WRITE, flags, None, 0).map_or_else(|e| map_plain(e, addr, len, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE), |r| Some(r.addr())) else { return false };
@@ -98,9 +92,6 @@ impl Pages for KernelPages {
             // A kernel without MAP_FIXED_NOREPLACE (before 4.17) takes the address as a hint.
             let _ = raw::munmap(got, len);
             return false;
-        }
-        if let Some(n) = node {
-            prefer_node(addr, len, n);
         }
         true
     }
@@ -140,12 +131,11 @@ impl Pages for KernelPages {
         node_hint()
     }
     fn allowed_nodes(&self) -> usize {
-        // One system call, once per process (D-3.20). A mask too small for the machine's nodes
-        // means many; no NUMA support (or any other refusal) means one.
-        match raw::allowed_node_count() {
-            Ok(n) => usize::try_from(n).unwrap_or(usize::MAX),
-            Err(Errno::EINVAL) => usize::MAX,
-            Err(_) => 1,
+        // The answer read at start-up (D-3.27); asked here only in a process libniji's start
+        // code did not start (the heap asks once per process, D-3.20).
+        match NODES.load(Relaxed) {
+            0 => ask_nodes(),
+            n => n,
         }
     }
     fn cache_slot(&self) -> Option<&AtomicUsize> {
@@ -159,13 +149,13 @@ impl Pages for KernelPages {
         crate::thread::heap_cache_word()
     }
     fn address_limit(&self) -> Option<usize> {
-        // `RLIMIT_AS` (9); `RLIM_INFINITY` is none. Not asked under a policy that inspects the
-        // heap's calls (D-3.27): `prlimit64` is not an allocator's call there, and the heap
-        // then proceeds as without a limit (a segment that does not fit falls back as under one).
-        if PLAIN.load(Relaxed) {
-            return None;
-        }
-        CSys.prlimit(0, 9, None).ok().map(|l| l.cur).filter(|&c| c != u64::MAX).and_then(|c| usize::try_from(c).ok())
+        // The answer read at start-up (D-3.27); asked here only in a process libniji's start
+        // code did not start.
+        let l = match AS_LIMIT.load(Relaxed) {
+            0 => ask_address_limit(),
+            l => l,
+        };
+        (l != usize::MAX).then_some(l)
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
         // The heap passes only its metadata ranges (segment records, the large table): parts
@@ -205,7 +195,7 @@ pub struct OwnPages;
 /// removed before returning. Off every hot path: reached only when the over-mapping is refused.
 #[cold]
 #[inline(never)]
-fn map_aligned_exactly(head: usize, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
+fn map_aligned_exactly(head: usize, len: usize, align: usize) -> Option<usize> {
     use niji_kernel::uapi::PROT_NONE;
     let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
     let total = head.checked_add(len)?;
@@ -250,11 +240,7 @@ fn map_aligned_exactly(head: usize, len: usize, align: usize, node: Option<u32>)
     for &b in blockers.get(..held).unwrap_or(&[]) {
         let _ = raw::munmap(b, PAGE);
     }
-    let addr = found?;
-    if let Some(n) = node {
-        prefer_node(addr.saturating_sub(head), total, n);
-    }
-    Some(addr)
+    found
 }
 
 /// Gaps [`map_aligned_exactly`] asks the kernel for before it gives up.
@@ -281,40 +267,72 @@ fn map_fixed_noreplace(start: usize, len: usize, prot: u32) -> Option<usize> {
     }
 }
 
-/// D-3.27 (MALLOC-SECCOMP-SSHD): set once a heap mapping with `MAP_NORESERVE` was refused with
-/// `EINVAL` and the same mapping without that flag succeeded. That refusal is a policy's, not the
-/// kernel's (the kernel takes the flag in every mode): a seccomp filter that allows `mmap` only
-/// with listed flags, as OpenSSH's preauth sandbox does. A policy that inspects the heap's
-/// mapping calls may kill a call it does not list, so from then on the heap makes none of its
-/// optional calls (the node preference, the address-space limit's question): only `mmap`,
-/// `munmap`, `mremap` and `madvise` remain, the calls a sandbox expects of an allocator.
-static PLAIN: AtomicBool = AtomicBool::new(false);
-
-/// A heap mapping whose `MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | extra` form failed with
-/// `err`: on `EINVAL`, the same mapping without `MAP_NORESERVE` (D-3.27). `MAP_NORESERVE` only
-/// spares the never-touched room of a reservation from the commit charge; without it the
-/// mapping is the same memory. Any other error is a real refusal and stands. Off every hot
+/// A private anonymous mapping whose `MAP_PRIVATE | MAP_ANONYMOUS | optional | extra` form failed
+/// with `err`: on `EINVAL`, the same mapping as `MAP_PRIVATE | MAP_ANONYMOUS | extra` (D-3.27).
+/// The optional flags (`MAP_NORESERVE` for the heap and the name-service cache, `MAP_NORESERVE |
+/// MAP_STACK` for thread stacks) change the commit charge or a placement hint, never the memory,
+/// and the kernel takes them in every mode: `EINVAL` for them is a policy's, a seccomp filter
+/// that allows `mmap` only with listed flags, as OpenSSH's preauth sandbox does. Any other error
+/// is a real refusal and stands. Nothing is remembered: each mapping tries its optional flags
+/// first (one refused call per new mapping inside such a sandbox, none elsewhere). Off every hot
 /// path: reached only when a mapping failed.
 #[cold]
 #[inline(never)]
-fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Option<usize> {
+pub(crate) fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Option<usize> {
     if err != Errno::EINVAL {
         return None;
     }
-    let addr = CSys.mmap(hint, len, prot, MAP_PRIVATE | MAP_ANONYMOUS | extra, None, 0).ok()?.addr();
-    PLAIN.store(true, Relaxed);
-    Some(addr)
+    CSys.mmap(hint, len, prot, MAP_PRIVATE | MAP_ANONYMOUS | extra, None, 0).ok().map(|r| r.addr())
 }
 
-/// Prefer node `node` for the heap's mapping at `addr` (D-3.10), unless the process has shown it
-/// runs under a policy that inspects the heap's calls (D-3.27). A preference only; without
-/// `CONFIG_NUMA` (`ENOSYS`) the default policy stands. Out of line: reached only with NUMA
-/// placement on.
-#[cold]
-#[inline(never)]
-fn prefer_node(addr: usize, len: usize, node: u32) {
-    if !PLAIN.load(Relaxed) {
-        let _ = raw::mbind_preferred(addr, len, node);
+/// The process's address-space limit as the heap sees it (`RLIMIT_AS`, T14; D-3.27): 0 until read,
+/// `usize::MAX` for none, otherwise the limit in bytes. Read at start-up ([`read_at_start`]) and
+/// kept by libniji's own `setrlimit` and `prlimit` ([`note_address_limit`]), so that after
+/// start-up the heap asks the kernel nothing an allocator is not expected to ask: a program may
+/// put itself under a seccomp filter that kills `prlimit64` before its first allocation. A limit
+/// another process sets with `prlimit(1)` reaches the heap at the next start; until then the heap
+/// sizes its registries for the limit it knows, and a mapping the real limit refuses takes the
+/// paths it takes under any limit.
+static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
+
+/// How many NUMA nodes the process may allocate on (D-3.20 as amended by D-3.27): 0 until read
+/// at start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
+static NODES: AtomicUsize = AtomicUsize::new(0);
+
+/// `RLIMIT_AS` (9) in [`AS_LIMIT`]'s form; a refusal is no limit, as `RLIM_INFINITY` is.
+fn ask_address_limit() -> usize {
+    CSys.prlimit(0, 9, None).map_or(usize::MAX, |l| limit_word(l.cur))
+}
+
+/// A `RLIMIT_AS` value in [`AS_LIMIT`]'s form (never 0, the unread mark).
+fn limit_word(cur: u64) -> usize {
+    if cur == u64::MAX { usize::MAX } else { usize::try_from(cur).unwrap_or(usize::MAX - 1).clamp(1, usize::MAX - 1) }
+}
+
+/// One system call (D-3.20). A mask too small for the machine's nodes means many; no NUMA
+/// support (or any other refusal) means one.
+fn ask_nodes() -> usize {
+    match raw::allowed_node_count() {
+        Ok(n) => usize::try_from(n).unwrap_or(usize::MAX).max(1),
+        Err(Errno::EINVAL) => usize::MAX,
+        Err(_) => 1,
+    }
+}
+
+/// At process start (`crate::runtime`), before any code of the program runs and so before it can
+/// install a filter: the two answers the heap needs from calls a sandbox does not expect of an
+/// allocator (D-3.27).
+pub(crate) fn read_at_start() {
+    AS_LIMIT.store(ask_address_limit(), Relaxed);
+    NODES.store(ask_nodes(), Relaxed);
+}
+
+/// The process set its own `RLIMIT_AS` soft limit to `cur` through libniji (`setrlimit`,
+/// `prlimit` naming itself): the heap's copy follows (D-3.27). Left unread in a process libniji's
+/// start code did not start: there the heap asks the kernel each time.
+pub(crate) fn note_address_limit(cur: u64) {
+    if AS_LIMIT.load(Relaxed) != 0 {
+        AS_LIMIT.store(limit_word(cur), Relaxed);
     }
 }
 

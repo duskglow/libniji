@@ -29,6 +29,18 @@ use crate::ret;
 use crate::strz;
 use crate::sys::CSys;
 
+/// `prlimit64` for the setters: when the process sets its own `RLIMIT_AS`, the heap's copy of it
+/// follows (D-3.27: the heap reads the limit at start-up, not after it).
+fn set_limit(pid: c_int, resource: c_int, new: Option<&Rlimit>) -> Result<Rlimit, Errno> {
+    let r = CSys.prlimit(pid, conv::bits(resource), new);
+    if let (Ok(_), Some(l)) = (&r, new) {
+        if conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS && (pid == 0 || pid == CSys.getpid()) {
+            crate::heap::note_address_limit(l.cur);
+        }
+    }
+    r
+}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn getrlimit(resource: c_int, rl: Option<&mut Rlimit>) -> c_int {
     ret::store(rl, CSys.prlimit(0, conv::bits(resource), None))
@@ -41,22 +53,22 @@ pub extern "C" fn getrlimit64(resource: c_int, rl: Option<&mut Rlimit>) -> c_int
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setrlimit(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| CSys.prlimit(0, conv::bits(resource), Some(l))).map(drop))
+    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setrlimit64(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| CSys.prlimit(0, conv::bits(resource), Some(l))).map(drop))
+    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
 }}
 
 export! { "GLIBC_2.13";
 pub extern "C" fn prlimit(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, CSys.prlimit(pid, conv::bits(resource), new))
+    ret::store_if(old, set_limit(pid, resource, new))
 }}
 
 export! { "GLIBC_2.13";
 pub extern "C" fn prlimit64(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, CSys.prlimit(pid, conv::bits(resource), new))
+    ret::store_if(old, set_limit(pid, resource, new))
 }}
 
 export! { "NIJI_PRIVATE";

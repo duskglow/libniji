@@ -7,9 +7,14 @@
  * alloc, 3 after alloc, 4 after refill (exit 5: the move failed, 6: not running there after it).
  * With the argument "sshd", no limit: the steps run under a filter shaped like OpenSSH's preauth
  * sandbox, installed after the first allocation as sshd installs it after start-up, then the
- * large-block steps (exit 7: the filter could not be installed; 13..16: a large step failed). */
+ * large-block steps (exit 7: the filter could not be installed; 13..16: a large step failed).
+ * "sshd-first" installs the same filter before the first allocation (as a program that sandboxes
+ * itself first thing in main). "sshd-threads" installs, before the first allocation, a filter that
+ * narrows only `mmap`'s flags as OpenSSH's does and allows every other call, then creates a thread
+ * that allocates (exit 17: pthread_create failed, 18: the thread's allocation failed). */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <pthread.h>
 #include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -65,7 +70,7 @@ static int quiet;
 #define MMAP_FLAGS (MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_FIXED_NOREPLACE)
 #define RW (PROT_READ | PROT_WRITE)
 
-static int sandbox(void) {
+static int sandbox(int strict) {
     struct sock_filter f[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
         JEQ(AUDIT_ARCH_X86_64, 1, 0),
@@ -95,7 +100,12 @@ static int sandbox(void) {
         ALLOW(__NR_rt_sigprocmask), ALLOW(__NR_getuid), ALLOW(__NR_geteuid),
         /* Not OpenSSH's: the migration case's own move (move_point). */
         ALLOW(__NR_sched_setaffinity), ALLOW(__NR_getcpu),
-        KILL,
+        /* "sshd-threads": every call not listed is allowed (only mmap's flags are narrowed). */
+#ifdef SECCOMP_RET_KILL_PROCESS
+        RET(strict ? SECCOMP_RET_KILL_PROCESS : SECCOMP_RET_ALLOW),
+#else
+        RET(strict ? SECCOMP_RET_KILL : SECCOMP_RET_ALLOW),
+#endif
     };
     struct sock_fprog prog = {(unsigned short)(sizeof f / sizeof f[0]), f};
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0)
@@ -122,6 +132,25 @@ static int large_steps(void) {
     free(z);
     return 0;
 }
+/* "sshd-threads": a thread whose stack and allocator cache are mapped under the filter. */
+static void *thread_body(void *arg) {
+    char *p = malloc(200);
+    if (!p) return arg;
+    p[199] = 1;
+    free(p);
+    return 0;
+}
+
+static char thread_failed;
+
+static int thread_steps(void) {
+    pthread_t t;
+    void *res = 0;
+    if (pthread_create(&t, 0, thread_body, &thread_failed) != 0) return 17;
+    if (pthread_join(t, &res) != 0 || res != 0) return 18;
+    return 0;
+}
+
 static void step(const char *name) {
     if (quiet) return;
     char line[64];
@@ -143,7 +172,9 @@ static void move_point(int at) {
 }
 
 int main(int argc, char **argv) {
-    int sshd = argc > 1 && strcmp(argv[1], "sshd") == 0;
+    int sshd = argc > 1 && strncmp(argv[1], "sshd", 4) == 0;
+    int first = sshd && strcmp(argv[1], "sshd-first") == 0;
+    int threads = sshd && strcmp(argv[1], "sshd-threads") == 0;
     if (argc > 1 && !sshd && strcmp(argv[1], "-") != 0) {
         rlim_t lim = ((rlim_t)vmsize() + (rlim_t)strtol(argv[1], 0, 10)) * 1024;
         struct rlimit rl = {lim, lim};
@@ -153,10 +184,15 @@ int main(int argc, char **argv) {
         move_cpu = (int)strtol(argv[2], 0, 10);
         move_at = (int)strtol(argv[3], 0, 10);
     }
+    if ((first || threads) && sandbox(first) != 0) return 7;
+    if (threads) {
+        int r = thread_steps();
+        if (r) return r;
+    }
     step("start");
     void *one = malloc(16);
     if (!one) return 9;
-    if (sshd && sandbox() != 0) return 7;
+    if (sshd && !first && !threads && sandbox(1) != 0) return 7;
     step("malloc1");
     move_point(1);
     for (int i = 0; i < N; i++) {

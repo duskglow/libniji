@@ -304,22 +304,8 @@ pub(crate) fn set_fs(tp: usize) -> KResult<()> {
     Errno::decode(niji_sys_arch_prctl(i64::from(niji_kernel::uapi::ARCH_SET_FS), tp as i64)).map(|_| ())
 }
 
-/// The NUMA nodes `mbind` can name: a 1024-bit mask (the x86-64 `MAX_NUMNODES` of
-/// distribution kernels).
+/// A NUMA node mask of 1024 bits (the x86-64 `MAX_NUMNODES` of distribution kernels).
 const NODE_MASK_WORDS: usize = 16;
-
-/// `mbind(MPOL_PREFERRED)`: prefer node `node` for the pages of `[addr, addr + len)`, faulted
-/// in from now on (D-3.10). A preference, not a binding: the kernel falls back to other nodes
-/// when `node` is full. `ENOSYS` without `CONFIG_NUMA`. Contract: the range is a mapping the
-/// caller owns.
-pub(crate) fn mbind_preferred(addr: usize, len: usize, node: u32) -> KResult<()> {
-    let mut mask = [0u64; NODE_MASK_WORDS];
-    let word = mask.get_mut(node as usize / 64).ok_or(Errno::EINVAL)?;
-    *word = 1u64 << (node % 64);
-    let maxnode = (NODE_MASK_WORDS * 64 + 1) as i64;
-    let rc = niji_sys_mbind(addr as i64, len as i64, i64::from(niji_kernel::uapi::MPOL_PREFERRED), mask.as_ptr().cast(), maxnode, 0);
-    Errno::decode(rc).map(|_| ())
-}
 
 /// How many NUMA nodes the calling process may allocate on (`get_mempolicy(MPOL_F_MEMS_ALLOWED)`,
 /// its cpuset's memory nodes). `EINVAL` when a node lies beyond the 1024-bit mask (more nodes than
