@@ -5975,9 +5975,11 @@ enum { FP_INT_UPWARD = 0 };
    library declares none of them). Their form is the reference's (black-box probe, HEADERS-STAGE2-GAPS-L, C++98 to
    C++23): issignaling and iscanonical one overload per floating type (int; _Float128 where the compiler has it as a
    C++ type), iszero one template (bool), iseqsig one template over both argument types (int, noexcept), whose
-   integer arguments compare as double (C 7.12.17). */
+   integer arguments compare as double (C 7.12.17). They have C++ linkage through an extern "C++" block of their own,
+   which holds also where the program includes <math.h> inside an extern "C" block (jemalloc's src/jemalloc_cpp.cpp;
+   HEADERS-STAGE2-GAPS-T): one C function per name, so ending the header's own C block would leave the program's. */
 #if __NIJI_CXX >= 1 && __NIJI_ISOC >= 2023
-} /* extern "C" */
+extern "C++" {
 # if defined __GNUC__ && !defined __clang__ && __GNUC__ >= 13
 #  define __NIJI_CXX_F128 1
 # endif
@@ -6020,7 +6022,7 @@ inline int iseqsig (__L __l, __R __r) __NIJI_NOTHROW
   return ((__t) __l <= (__t) __r) && ((__t) __l >= (__t) __r);
 }
 # undef __NIJI_CXX_F128
-extern "C" {
+} /* extern "C++" */
 #endif
 
 __NIJI_END_C

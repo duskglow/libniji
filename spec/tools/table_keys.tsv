@@ -45,6 +45,7 @@ spec/abi/compat-missing-libm.tsv	symbol	key	row
 spec/abi/compat-missing.tsv	symbol	key	row
 spec/abi/compat-plan.tsv	library,symbol,version	key	row
 spec/abi/constants.tsv	macro	key	row
+spec/abi/cxx-linkage.tsv	unit,mode,form	key	row
 spec/abi/diagattrs.tsv	name	key	row
 spec/abi/empty-versions.tsv	library,version	-	row
 spec/abi/enum-macros.tsv	name	key	row

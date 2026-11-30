@@ -1114,6 +1114,107 @@ fn identifiers(s: &str) -> impl Iterator<Item = &str> {
     out.into_iter()
 }
 
+/// The code of one template line: comments (`in_comment` carries a `/* */` comment across lines) and the text of
+/// string and character literals blanked, so a brace or a keyword in either is not read.
+fn code_of(line: &str, in_comment: &mut bool) -> String {
+    let b = line.as_bytes();
+    let mut out = String::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if *in_comment {
+            if b[i..].starts_with(b"*/") {
+                *in_comment = false;
+                i += 2;
+            } else {
+                i += 1;
+            }
+        } else if b[i..].starts_with(b"/*") {
+            *in_comment = true;
+            i += 2;
+        } else if b[i..].starts_with(b"//") {
+            break;
+        } else if b[i] == b'"' || b[i] == b'\'' {
+            let q = b[i];
+            out.push(q as char);
+            i += 1;
+            let start = i;
+            while i < b.len() && b[i] != q {
+                i += if b[i] == b'\\' { 2 } else { 1 };
+            }
+            // `extern "C"` and `extern "C++"` keep their string: it is what the rule reads.
+            let s = &line[start..i.min(b.len())];
+            if s == "C" || s == "C++" {
+                out.push_str(s);
+            }
+            out.push(q as char);
+            i += 1;
+        } else {
+            out.push(b[i] as char);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The C++-only declarations of a template (HEADERS-STAGE2-GAPS-T): a line starting with `template` or `inline` (C++
+/// in a libniji template; C code uses `static` or the `__extern_inline` forms) must be in an `extern "C++" { }`
+/// block, and the template opens or closes no `extern "C"` block of its own (its C block is `__NIJI_BEGIN_C` ..
+/// `__NIJI_END_C`). A program may include the header inside an `extern "C" { }` of its own (jemalloc's
+/// src/jemalloc_cpp.cpp): ending the header's C block there leaves the program's open, and a C function has one
+/// declaration per name, so overloads or a template fail; `extern "C++"` gives C++ linkage inside any block.
+/// Preprocessor lines are not read; braces are counted per `#if` branch (an `#else` starts again from the depth at
+/// its `#if`), so a `}` below the template's own depth is a C block the template did not open.
+/// The first words of a template line that make it a C++ declaration ([`cxx_linkage_problems`]).
+const CXX_ONLY: [&str; 2] = ["template", "inline"];
+
+fn cxx_linkage_problems(h: &str, text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut in_comment, mut directive) = (false, false);
+    let (mut depth, mut cxx) = (0i64, None::<i64>);
+    let mut branches: Vec<i64> = Vec::new();
+    let braces = |c: &str| c.matches('{').count() as i64 - c.matches('}').count() as i64;
+    for (n, line) in text.lines().enumerate() {
+        let n = n + 1;
+        let code = code_of(line, &mut in_comment);
+        let c = code.trim();
+        if directive || c.starts_with('#') {
+            directive = line.trim_end().ends_with('\\');
+            let d = c.trim_start_matches('#').trim_start();
+            if d.starts_with("if") {
+                branches.push(depth);
+            } else if d.starts_with("el") {
+                depth = *branches.last().unwrap_or(&depth);
+            } else if d.starts_with("endif") {
+                branches.pop();
+            }
+            continue;
+        }
+        let words: Vec<&str> = c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '"' || ch == '+')).filter(|w| !w.is_empty()).collect();
+        if words.first() == Some(&"extern") && words.get(1) == Some(&"\"C++\"") && c.contains('{') {
+            cxx = Some(cxx.unwrap_or(0) + braces(c));
+            continue;
+        }
+        if let Some(d) = cxx {
+            let d = d + braces(c);
+            cxx = (d > 0).then_some(d);
+            continue;
+        }
+        if words.first() == Some(&"extern") && words.get(1) == Some(&"\"C\"") && c.contains('{') {
+            out.push(format!("headers/{h}: line {n}: opens an extern \"C\" block of its own; declare C++-only declarations in extern \"C++\" {{ }} instead"));
+            continue;
+        }
+        if words.first().is_some_and(|w| CXX_ONLY.contains(w)) {
+            out.push(format!("headers/{h}: line {n}: a C++ declaration (`{}`) outside an extern \"C++\" {{ }} block: it has C linkage inside a program's extern \"C\" block", words[0]));
+        }
+        depth += braces(c);
+        if depth < 0 {
+            out.push(format!("headers/{h}: line {n}: closes a block the template did not open (its extern \"C\"); declare C++-only declarations in extern \"C++\" {{ }} instead"));
+            depth = 0;
+        }
+    }
+    out
+}
+
 /// Every file below `base` (paths relative to it, sorted; symbolic links followed); none when `base` does
 /// not exist.
 fn files_below(base: &Path) -> Result<Vec<String>, String> {
@@ -1314,6 +1415,9 @@ pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
     let mut texts = BTreeMap::new();
     for h in &names {
         texts.insert(h.clone(), template_text(root, h)?);
+    }
+    for (h, text) in &texts {
+        errors.extend(cxx_linkage_problems(h, text));
     }
     errors.extend(orphan_fragment_dirs(root, &names)?);
     // `#include <x>` of another template, at any depth: x's names are not emitted again.
@@ -1535,6 +1639,28 @@ mod tests {
     fn identifiers_skip_literals_and_number_suffixes() {
         let got: Vec<&str> = super::identifiers(r#"(PF_INET | 0x10UL | 1.5e3f) "AF_X\"Q" 'Y' __A_1"#).collect();
         assert_eq!(got, ["PF_INET", "__A_1"]);
+    }
+
+    /// No spec clause beyond C++'s linkage rules (one C function per name; a template has no C linkage): the
+    /// generator's rule (HEADERS-STAGE2-GAPS-T) that a template's C++-only declarations are in `extern "C++"`, never
+    /// after a `}` that ends the header's own C block. Defect: <math.h>'s issignaling overloads, which the program's
+    /// own `extern "C"` around the include gave C linkage (jemalloc's src/jemalloc_cpp.cpp).
+    #[test]
+    fn cxx_declarations_need_an_extern_cxx_block() {
+        let ok = "/* template inline extern \"C\" { } */\n#define __X extern \"C\" {\n#if A\nstruct s {\n#else\nstruct t {\n#endif\n  int a; };\n\
+                  extern \"C++\" {\ntemplate <class T> inline int f (T x)\n{\n  return x == 0;\n}\ninline int g (int) { return 0; }\n} /* extern \"C++\" */\nint h (void);\n";
+        assert_eq!(super::cxx_linkage_problems("ok.h", ok), Vec::<String>::new());
+        let reopen = "#if __NIJI_CXX\n} /* extern \"C\" */\ninline int g (int) { return 0; }\ninline int g (double) { return 0; }\nextern \"C\" {\n#endif\n";
+        let got = super::cxx_linkage_problems("m.h", reopen);
+        assert_eq!(got.len(), 4, "{got:?}");
+        assert!(got[0].contains("line 2: closes a block") && got[1].contains("line 3: a C++ declaration (`inline`)"), "{got:?}");
+        assert!(got[3].contains("line 5: opens an extern \"C\" block"), "{got:?}");
+        let bare = "template <class T> struct u;\n";
+        assert_eq!(super::cxx_linkage_problems("t.h", bare).len(), 1);
+        // Each `#if` branch opens one brace; the `}` after the one `};` closes the header's C block.
+        let branches = "#if A\nstruct s {\n#else\nstruct t {\n#endif\n  int a; };\n}\n";
+        let got = super::cxx_linkage_problems("b.h", branches);
+        assert!(got.len() == 1 && got[0].contains("line 7: closes a block"), "{got:?}");
     }
 
     use super::values::literal;

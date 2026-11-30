@@ -130,8 +130,8 @@ __NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
 extern "C++" {
 extern const char *index (const char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
 extern const char *rindex (const char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *index (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (index (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *rindex (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (rindex (static_cast<const char *> (__s), __c)); }
+extern char *index (char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *rindex (char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
 }
 #  else
 extern char *index (const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));

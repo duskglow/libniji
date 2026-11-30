@@ -1,0 +1,21 @@
+{"task": "HEADERS-STAGE2-GAPS-T",
+ "result": "C++-only header declarations have C++ linkage of their own (extern \"C++\"), enforced by headers-gen for every template; Yohane's repro and jemalloc's src/jemalloc_cpp.cpp compile; C++ linkage sweep 174 -> 0 differences over 1004 units",
+ "branch": "task/headers-stage2-gaps-t",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "headers-stage2-gaps-t-gate2"},
+          {"host": "mei", "label": "headers-stage2-gaps-t-plants2"},
+          {"host": "mei", "label": "headers-stage2-gaps-t-hc2"},
+          {"host": "mei", "label": "headers-stage2-gaps-t-jem2"}],
+ "rulings": [],
+ "informational": [
+   "C++ with -U_GNU_SOURCE (e.g. -std=c++11 -U_GNU_SOURCE -D_POSIX_C_SOURCE=200809L): libstdc++'s <cstdlib> fails on libniji (quick_exit/at_quick_exit hidden: ISOC level comes from __STDC_VERSION__, absent in C++), the reference's compiles; 6 units (stdlib.h, complex.h, tgmath.h, lib mode). Outside ftm-configs.tsv (every C++ row has g++'s _GNU_SOURCE), so outside the sweep; a level-model story would cover it",
+   "the non-const C++ search overloads of string.h/strings.h/wchar.h are now asm-labelled declarations (no weak _Z6strchrPci etc. in a -O0 object), found by the sweep's nm comparison: 168 of the 174 differences",
+   "88 unit-configurations compile only with libniji (sys/vm86.h; libniji's own bits/niji-sigtstp.h): not linkage, not blocking",
+   "gate1 (headers-stage2-gaps-t-gate) red only on static table-keys (spec/abi/cxx-linkage.tsv had no table_keys.tsv line), fixed in 36aecf18d; plants1 refused one ambiguous pattern, re-anchored"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "jemalloc 5.3.0 src/jemalloc_cpp.cpp (Aqours stage 3) without Yohane's patch", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "correctness", "what": "C++ linkage sweep against the reference (compile bare/extern \"C\", _Z symbols)", "before": 174, "after": 0, "unit": "differences", "measured": true},
+   {"kind": "cost", "what": "header_check whole: one more sweep (1004 units x 11 C++ configurations x 2 forms x 2 modes)", "before": null, "after": 7, "unit": "s wall on mei for the sweep alone", "measured": true}
+ ]}

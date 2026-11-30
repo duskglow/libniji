@@ -454,7 +454,9 @@ __NIJI_FORTIFY_FN char *strncpy (char *__p0, const char *__p1, unsigned long __p
 #if 1
 # ifdef __cplusplus
 /* Tells the C++ library's <cstring> that these overloads are declared here, so it declares none of its own in std
-   (R-H2, D-X.169). */
+   (R-H2, D-X.169). Each overload here and in <strings.h> and <wchar.h> declares the one C function under its own
+   name (an asm label), as the reference's do (black-box `nm` probe, HEADERS-STAGE2-GAPS-T): a call or an address of
+   either reaches the C symbol, and a program's object defines no C++ symbol of its own for them. */
 #  define __CORRECT_ISO_CPP_STRING_H_PROTO 1
 extern "C++" {
 extern const char *strchr (const char *, int) __NIJI_NOTHROW __asm__ ("strchr") __attribute__ ((__nonnull__ (1), __pure__));
@@ -462,11 +464,11 @@ extern const char *strrchr (const char *, int) __NIJI_NOTHROW __asm__ ("strrchr"
 extern const char *strpbrk (const char *, const char *) __NIJI_NOTHROW __asm__ ("strpbrk") __attribute__ ((__nonnull__ (1, 2), __pure__));
 extern const char *strstr (const char *, const char *) __NIJI_NOTHROW __asm__ ("strstr") __attribute__ ((__nonnull__ (1, 2), __pure__));
 extern const void *memchr (const void *, int, size_t) __NIJI_NOTHROW __asm__ ("memchr") __attribute__ ((__nonnull__ (1), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *strchr (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (strchr (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *strrchr (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (strrchr (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1, 2), __pure__)) char *strpbrk (char *__s, const char *__a) __NIJI_NOTHROW { return const_cast<char *> (strpbrk (static_cast<const char *> (__s), __a)); }
-inline __attribute__ ((__nonnull__ (1, 2), __pure__)) char *strstr (char *__s, const char *__a) __NIJI_NOTHROW { return const_cast<char *> (strstr (static_cast<const char *> (__s), __a)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) void *memchr (void *__s, int __c, size_t __n) __NIJI_NOTHROW { return const_cast<void *> (memchr (static_cast<const void *> (__s), __c, __n)); }
+extern char *strchr (char *, int) __NIJI_NOTHROW __asm__ ("strchr") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *strrchr (char *, int) __NIJI_NOTHROW __asm__ ("strrchr") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *strpbrk (char *, const char *) __NIJI_NOTHROW __asm__ ("strpbrk") __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern char *strstr (char *, const char *) __NIJI_NOTHROW __asm__ ("strstr") __attribute__ ((__nonnull__ (1, 2), __pure__));
+extern void *memchr (void *, int, size_t) __NIJI_NOTHROW __asm__ ("memchr") __attribute__ ((__nonnull__ (1), __pure__));
 }
 # else
 extern char *strchr (const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
@@ -484,8 +486,8 @@ extern void *memchr (const void *, int, size_t) __NIJI_NOTHROW __attribute__ ((_
 extern "C++" {
 extern const char *strchrnul (const char *, int) __NIJI_NOTHROW __asm__ ("strchrnul") __attribute__ ((__nonnull__ (1), __pure__));
 extern const char *strcasestr (const char *, const char *) __NIJI_NOTHROW __asm__ ("strcasestr") __attribute__ ((__nonnull__ (1, 2), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *strchrnul (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (strchrnul (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1, 2), __pure__)) char *strcasestr (char *__s, const char *__a) __NIJI_NOTHROW { return const_cast<char *> (strcasestr (static_cast<const char *> (__s), __a)); }
+extern char *strchrnul (char *, int) __NIJI_NOTHROW __asm__ ("strchrnul") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *strcasestr (char *, const char *) __NIJI_NOTHROW __asm__ ("strcasestr") __attribute__ ((__nonnull__ (1, 2), __pure__));
 }
 # else
 extern char *strchrnul (const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
@@ -499,12 +501,12 @@ extern char *strcasestr (const char *, const char *) __NIJI_NOTHROW __attribute_
 extern "C++" {
 #  ifndef basename
 extern const char *basename (const char *) __NIJI_NOTHROW __asm__ ("basename") __attribute__ ((__nonnull__ (1)));
-inline __attribute__ ((__nonnull__ (1))) char *basename (char *__s) __NIJI_NOTHROW { return const_cast<char *> (basename (static_cast<const char *> (__s))); }
+extern char *basename (char *) __NIJI_NOTHROW __asm__ ("basename") __attribute__ ((__nonnull__ (1)));
 #  endif
 extern const void *memrchr (const void *, int, size_t) __NIJI_NOTHROW __asm__ ("memrchr") __attribute__ ((__nonnull__ (1), __pure__));
 extern const void *rawmemchr (const void *, int) __NIJI_NOTHROW __asm__ ("rawmemchr") __attribute__ ((__nonnull__ (1), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) void *memrchr (void *__s, int __c, size_t __n) __NIJI_NOTHROW { return const_cast<void *> (memrchr (static_cast<const void *> (__s), __c, __n)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) void *rawmemchr (void *__s, int __c) __NIJI_NOTHROW { return const_cast<void *> (rawmemchr (static_cast<const void *> (__s), __c)); }
+extern void *memrchr (void *, int, size_t) __NIJI_NOTHROW __asm__ ("memrchr") __attribute__ ((__nonnull__ (1), __pure__));
+extern void *rawmemchr (void *, int) __NIJI_NOTHROW __asm__ ("rawmemchr") __attribute__ ((__nonnull__ (1), __pure__));
 }
 # else
 #  ifndef basename
@@ -521,8 +523,8 @@ extern void *rawmemchr (const void *, int) __NIJI_NOTHROW __attribute__ ((__nonn
 extern "C++" {
 extern const char *index (const char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
 extern const char *rindex (const char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *index (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (index (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *rindex (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (rindex (static_cast<const char *> (__s), __c)); }
+extern char *index (char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *rindex (char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
 }
 #  else
 extern char *index (const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));
