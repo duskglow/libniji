@@ -141,3 +141,12 @@ change = "new-step"
 text = '.'
 reason = "first run at 30.1: the consumer proofs of HEADERS-STAGE2-GAPS-S (libapparmor's af_protos.h table) and GAPS-T (jemalloc_cpp.cpp, Yohane's math.h repro), added to the kit with their 29.2 controls failing"
 ref = "RELEASE-SNAPSHOT-1130A step 2"
+
+[[allow]]
+id = "A-16"
+steps = '^(startup215|kstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-30\.1$'
+reason = "instr_median/instr_min moved by 1 or 2 instructions (largest: libniji pie0 741136 -> 741134) with libc.so.6 and ld.so byte-identical to 29.2's (products-so.sha), and the reference's own counts moved by the same amount (pie0 101253 -> 101254): run-to-run spread of the count, not a change"
+ref = "RELEASE-SNAPSHOT-1130A"
