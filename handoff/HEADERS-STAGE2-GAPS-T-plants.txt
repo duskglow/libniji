@@ -2,7 +2,7 @@
 # math.h overloads and string.h/strings.h/wchar.h search overloads, and the sweep that checks them (spec/tools/
 # cxx_linkage.py; header_checks/s13.d/e0-stage2-gaps-t.py, through header_check.py --only "cxx linkage").
 math-reopens-c-block | headers/math.h.d/190-cxx-c2x-functions.frag | lit:extern "C++" { ==> } /* extern "C" */ | cargo xtask headers-gen --check | msg:closes a block the template did not open
-rule-close-unchecked | xtask/src/headers.rs | lit:        if depth < 0 { ==>         if depth < -1000 { | cargo test -p xtask --bins cxx_declarations | msg:panicked
+rule-close-unchecked | xtask/src/headers.rs | lit:depth += braces(c); ==> depth += braces(c).max(0); | cargo test -p xtask --bins cxx_declarations | msg:panicked
 rule-cxx-unchecked | xtask/src/headers.rs | lit:const CXX_ONLY: [&str; 2] = ["template", "inline"]; ==> const CXX_ONLY: [&str; 2] = ["niji_never", "inline"]; | cargo test -p xtask --bins cxx_declarations | msg:panicked
 rule-open-unchecked | xtask/src/headers.rs | lit:if words.first() == Some(&"extern") && words.get(1) == Some(&"\"C\"") && c.contains('{') { ==> if false { | cargo test -p xtask --bins cxx_declarations | msg:panicked
 rule-else-keeps-depth | xtask/src/headers.rs | lit:depth = *branches.last().unwrap_or(&depth); ==> | cargo test -p xtask --bins cxx_declarations | msg:panicked
