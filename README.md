@@ -78,7 +78,7 @@ implemented).
 
 ## Quick start
 
-Linux x86-64 (or WSL), Rust stable, `cc` and `ar`. From the repository root:
+Linux x86-64 (or WSL), Rust 1.99.1 (the pin; 1.95.0 or newer builds), `cc` and `ar`. From the repository root:
 
 ```bash
 cargo xtask stubs             # regenerate the test stubs from the spec

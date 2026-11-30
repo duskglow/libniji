@@ -212,9 +212,10 @@ DEBIAN_FIELDS = ("Architecture", "Section", "Priority", "Essential", "Multi-Arch
 
 
 def toolchain_errors(build_depends):
-    """The compiler the tree declares, in step with the one it is built and tested with (owner 2026-11-30):
-    rust-toolchain.toml's pinned channel X.Y.Z; the workspace's rust-version is X.Y (cargo refuses an older
-    compiler up front) and debian/control's Build-Depends name cargo (>= X.Y.Z) and rustc (>= X.Y.Z)."""
+    """The compiler the tree declares, in step with the ones it is built with (owner 2026-11-30, D-X.185): the
+    workspace's rust-version is the minimum, an exact release X.Y.Z (cargo refuses an older compiler up front;
+    `cargo xtask precheck`'s `msrv` builds the tree with that release), no newer than rust-toolchain.toml's pin
+    (what the gate tests), and debian/control's Build-Depends name cargo (>= X.Y.Z) and rustc (>= X.Y.Z)."""
     top = os.path.join(HERE, "..", "..")
     try:
         with open(os.path.join(top, "rust-toolchain.toml"), encoding="utf-8") as f:
@@ -225,14 +226,16 @@ def toolchain_errors(build_depends):
         return ["toolchain: %s" % e]
     if not pin:
         return ['rust-toolchain.toml: no channel = "X.Y.Z" (an exact stable release)']
-    full, minor = ".".join(pin.groups()), "%s.%s" % pin.groups()[:2]
+    if len(declared) != 1 or not re.fullmatch(r"\d+\.\d+\.\d+", declared[0]):
+        return ['Cargo.toml: rust-version %s: want one exact release "X.Y.Z", the minimum compiler (D-X.185)' % (declared or "missing")]
+    full, low = ".".join(pin.groups()), declared[0]
     errs = []
-    if declared != [minor]:
-        errs.append('Cargo.toml: rust-version %s, the pinned toolchain %s wants "%s"' % (declared or "missing", full, minor))
+    if tuple(map(int, low.split("."))) > tuple(map(int, pin.groups())):
+        errs.append("Cargo.toml: rust-version %s is newer than rust-toolchain.toml's pin %s" % (low, full))
     deps = {d.strip() for d in build_depends.split(",")}
     for tool in ("cargo", "rustc"):
-        if "%s (>= %s)" % (tool, full) not in deps:
-            errs.append("debian/control: Build-Depends has no %s (>= %s) (rust-toolchain.toml's pin)" % (tool, full))
+        if "%s (>= %s)" % (tool, low) not in deps:
+            errs.append("debian/control: Build-Depends has no %s (>= %s) (Cargo.toml's rust-version)" % (tool, low))
     return errs
 
 

@@ -205,12 +205,15 @@ cd niji-<upstream> && dpkg-buildpackage -us -uc -b   # the nine packages, in ..
 `debian/rules` runs `tools/deb/build.sh` twice: once for the system flavour (seven packages) and once for
 the coexisting flavour (`niji6`, `niji6-dev`). What each package ships still comes only from `tools/deb/`.
 The build needs no network, because the workspace has no crates.io dependencies. `Build-Depends` names
-`cargo (>= 1.99.1)` and `rustc (>= 1.99.1)`, which is the toolchain pinned in `rust-toolchain.toml`. It
-also names `gdb`, which the build uses to trace start-up and lay out the library; `locales`, whose en_US
-source and UTF-8 charmap that trace compiles with the build root's `localedef`; and `python3`, which
-runs the packaging scripts. Build-essential covers everything else. Rust 1.85 cannot build the tree.
-The workspace's `rust-version` is 1.99, and `tools/deb/manifest.py lint` keeps it, the pin and
-`Build-Depends` in step.
+`cargo (>= 1.95.0)` and `rustc (>= 1.95.0)`, the workspace's `rust-version`: the oldest release that
+builds the tree. The gate tests with the toolchain pinned in `rust-toolchain.toml` (1.99.1), so that is
+the compiler of record. It also names `gdb`, which the build uses to trace start-up and lay out the
+library; `locales`, whose en_US source and UTF-8 charmap that trace compiles with the build root's
+`localedef`; and `python3`, which runs the packaging scripts. Build-essential covers everything else.
+Rust 1.85 cannot build the tree. `tools/deb/manifest.py lint` keeps `Build-Depends` at `rust-version`,
+and `cargo xtask precheck` builds the tree with that release. The start-up data list is declared by rule.
+Its proof traces page faults with `perf`, which a build root cannot run, so `debian/rules` skips that
+trace (`NIJI_STARTUP_DATA_TRACE=skip`). The gate still runs it.
 
 What a Debian binary can expect of these packages (from `snapshot-2026-11-17`; the
 [release notes](RELEASE-NOTES.md) give the details):

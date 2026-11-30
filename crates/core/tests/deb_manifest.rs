@@ -82,20 +82,23 @@ fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (boo
 
 #[test]
 fn debian_control_or_compiler_drift_fails_lint() {
-    // no spec clause (packaging: debian/control repeats control.tsv; the declared compiler is the pinned one).
+    // no spec clause (packaging: debian/control repeats control.tsv; Build-Depends names the declared minimum compiler).
     if tools_missing(&["python3", "cp"]) {
         return;
     }
     let dir = root().join("target/deb-manifest-drift").join(std::process::id().to_string());
-    let (ok, out) = lint_drifted(&dir, "Cargo.toml", "rust-version = \"1.99\"", "rust-version = \"1.99\"");
+    let (ok, out) = lint_drifted(&dir, "Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95.0\"");
     assert!(ok, "lint fails on an unchanged copy:\n{out}");
     let cases = [
         ("debian/control", "Priority: required", "Priority: optional", "libc-bin has"),
         ("debian/control", "Package: niji6-dev\n", "Package: niji7-dev\n", "binary stanzas"),
         ("debian/control", "Description: libniji C library: shared libraries", "Description: shared libraries", "synopsis"),
         ("debian/control", "Package: libc6\n", "Package: libc6\nDepends: x\n", "libc6 has Depends"),
-        ("debian/control", "rustc (>= 1.99.1)", "rustc (>= 1.85)", "no rustc"),
-        ("Cargo.toml", "rust-version = \"1.99\"", "rust-version = \"1.85\"", "rust-version"),
+        ("debian/control", "rustc (>= 1.95.0)", "rustc (>= 1.85)", "no rustc"),
+        // rust-version moves without Build-Depends, is not an exact release, or is newer than the pin.
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.96.1\"", "no cargo (>= 1.96.1)"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95\"", "exact release"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.100.0\"", "newer than"),
     ];
     for (path, from, to, want) in cases {
         let (ok, out) = lint_drifted(&dir, path, from, to);

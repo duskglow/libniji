@@ -7,7 +7,7 @@ Source: niji
 Section: libs
 Priority: optional
 Maintainer: Liella Maintainers <liella@koiren.ai>
-Build-Depends: cargo (>= 1.99.1), rustc (>= 1.99.1), gdb, locales, python3
+Build-Depends: cargo (>= 1.95.0), rustc (>= 1.95.0), gdb, locales, python3
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 

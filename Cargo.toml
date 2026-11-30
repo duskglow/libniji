@@ -74,10 +74,10 @@ default-members = [
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-# The oldest compiler that builds the tree: the pin in rust-toolchain.toml, the only one tested (owner
-# 2026-11-30; 1.85 does not build it). tools/deb/manifest.py lint keeps this, the pin and debian/control's
-# Build-Depends in step.
-rust-version = "1.99"
+# The oldest compiler that builds the tree, an exact release (D-X.185): `cargo xtask precheck` (check `msrv`)
+# builds the tree with it; the gate tests with the pin in rust-toolchain.toml. tools/deb/manifest.py lint
+# keeps debian/control's Build-Depends at this and this no newer than the pin.
+rust-version = "1.95.0"
 license = "LGPL-2.1-or-later"
 publish = false
 

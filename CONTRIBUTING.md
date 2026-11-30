@@ -65,7 +65,7 @@ these grounds.
 
 ## Setup
 
-Linux x86-64 or WSL, Rust stable (`rust-toolchain.toml`), `cc`, `ar`. The reference system and
+Linux x86-64 or WSL, Rust 1.99.1 (pinned in `rust-toolchain.toml`; 1.95.0 is the minimum that builds), `cc`, `ar`. The reference system and
 every build command are in [docs/toolchain.md](docs/toolchain.md).
 
 ```bash

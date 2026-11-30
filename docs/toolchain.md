@@ -30,20 +30,30 @@ run there.
 | System | Ubuntu 24.04, x86_64, Linux 6.8 |
 | Rust (the workspace) | rustup, channel `1.99.1` (pinned exactly in `rust-toolchain.toml`), components `clippy` and `rustfmt` |
 | Rust (the dylib lr1) | rustup toolchain `1.99.0`, pinned (section 6): `rustup toolchain install 1.99.0 --profile minimal --target x86_64-unknown-linux-gnu` |
-| `rustc -vV` | `rustc 1.99.0 (b940084d7 2026-09-28)`, commit-hash `b940084d7eb6a299eb4bfeb8e34901bc051e7ac4`, commit-date `2026-09-28`, host `x86_64-unknown-linux-gnu`, LLVM version `23.1.1` |
-| `cargo -V` | `cargo 1.99.0 (5f94df478 2026-08-27)` |
+| `rustc -vV` (the workspace) | `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, commit-hash `58cf8f9c35b355199727627d07ae34a4e2846d67`, commit-date `2026-10-13`, host `x86_64-unknown-linux-gnu`, LLVM version `23.1.1` |
+| `cargo -V` (the workspace) | `cargo 1.99.1 (5f94df478 2026-08-27)` |
+| `rustc -vV` (the dylib lr1) | `rustc 1.99.0 (b940084d7 2026-09-28)`, commit-hash `b940084d7eb6a299eb4bfeb8e34901bc051e7ac4`, commit-date `2026-09-28`, host `x86_64-unknown-linux-gnu`, LLVM version `23.1.1` |
+| Minimum Rust | 1.95.0 (`rust-version` in `Cargo.toml`), checked by `cargo xtask precheck` (`msrv`) |
 | Target | `x86_64-unknown-linux-gnu` only |
 | C compiler | `cc` = GCC 13.3.0 (`cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`) |
 | Linker | GNU ld (BFD) 2.42 (`GNU ld (GNU Binutils for Ubuntu) 2.42`), through `cc` |
 | Other tools | `ar`, `nm`, `readelf` from the same binutils |
 
-The workspace's minimum Rust version is 1.85 (`rust-version` in `Cargo.toml`), edition 2024.
-`rust-toolchain.toml` names the channel `stable`, not a version, so the workspace's compiler
-moves with each stable release. That is harmless for everything except the Rust dylib
-(section 2), which is therefore never built by the workspace's toolchain: each Rust ABI
-version names a **pinned toolchain**, a rustup toolchain installed beside it (for lr1,
-`1.99.0`), and `cargo xtask rust-dylib` runs every rustc command through that one. The two
-are independent: updating `stable` changes neither the pinned toolchain nor the dylib.
+The workspace's compiler is the release pinned in `rust-toolchain.toml` (1.99.1): the gate,
+the benchmarks and the snapshots are built with it, and bumping it is a deliberate change. Edition 2024.
+The minimum Rust version is 1.95.0 (`rust-version` in `Cargo.toml`, an exact release; D-X.185):
+1.95.0 builds the libraries, the programs and `xtask`, and `cargo xtask precheck` (check `msrv`)
+runs `cargo check` with it, where it is installed (`rustup toolchain install 1.95.0 --profile minimal`).
+Older releases fail: 1.85 lacks let chains (1.88), `File::try_lock` (1.89) and safe
+`#[target_feature]` functions (1.86, 1.87). The products state `-Csymbol-mangling-version=v0`
+(`PRODUCT_RUSTFLAGS`, `xtask/src/align.rs`) because releases before 1.99 default to the legacy
+mangling, which the start-up and layout lists cannot key. Install a toolchain without the `rust-src`
+component for a product build. With `rust-src`, rustc writes the component's real path into the
+products' panic locations, and `xtask so` stops at PRODUCT-PATH-REMAP. The Rust dylib (section 2) is
+never built by the workspace's toolchain: each Rust ABI version names a **pinned toolchain**, a
+rustup toolchain installed beside it (for lr1, `1.99.0`), and `cargo xtask rust-dylib` runs every
+rustc command through that one. The two are independent: changing the workspace's pin changes
+neither the dylib's toolchain nor the dylib.
 
 libniji has no external dependencies: no crate from crates.io, no C library other than its
 own. Building needs only the tools above.
