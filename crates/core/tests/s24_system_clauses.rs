@@ -422,10 +422,7 @@ fn s24_6_c_2_caller_pointer() {
         len: u16,
         filter: *const Insn,
     }
-    #[cfg(target_arch = "x86_64")]
-    const SYS_SYSINFO: u32 = 99;
-    #[cfg(target_arch = "aarch64")]
-    const SYS_SYSINFO: u32 = 179;
+    const SYS_SYSINFO: u32 = 99; // x86_64, as fork 57, prctl 157, exit_group 231 and wait4 61 below
     const RET_ERRNO: u32 = 0x0005_0000;
     const RET_ALLOW: u32 = 0x7fff_0000;
     let mut si = niji_kernel::uapi::Sysinfo::default();
