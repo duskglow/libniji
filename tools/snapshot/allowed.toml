@@ -186,3 +186,30 @@ text = 'instr_median (156277|241484|167196|156245|241307|167164|234363|156360|24
 serial = '^2026-12-01\.1$'
 reason = "libniji start-up user instructions +83 on Skylake-SP (pie0 156277 -> 156360, pie3 241484 -> 241567, time 167196 -> 167279; kstart/rstart user pie0 156245 -> 156328, pie3 241307 -> 241390, time 167164 -> 167247, res0 234363 -> 234446), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237; A-18 is the Zen 1 move)"
 ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-21"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((558552|558544) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.2$'
+reason = "the loader's debug file 558552 -> 558544 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 7b9d3062... at 1201.1, 73bbd943... at 1201.2), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-22"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (101016|136245|241328|167106|100874|156126|136110|241173|103013|167074|162661|234058) instr_max N faults_median (48|50|52|54|56|64|67) faults_min (48|50|52|54|56|64|67) '
+serial = '^2026-12-01\.2$'
+reason = "instr_median moved by +1 to +4 on Zen 1 for the reference and libniji alike (reference pie0 101016 -> 101017, pie3 136245 -> 136247, kstart time 103013 -> 103015, res0 162661 -> 162664; libniji pie3 241328 -> 241330, time 167106 -> 167109, kstart pie3 241173 -> 241177, res0 234058 -> 234062) with every instr_min and fault count unchanged: run-to-run spread of the median, as A-16/A-19, not a change"
+ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-23"
+steps = '^yl-ref$'
+change = "rc|added|removed"
+text = '^(rc 0 -> 1|yl: RESULT bad=[01])$'
+serial = '^2026-12-01\.2$'
+reason = "yl-ref (advisory control on 1201.1's debs) ran at the same time as yl (yl-ref 5 s before yl, both 7 s long; at 1201.1 they ran one after the other), and both work in $SNAP_RAM/yl: yu/yl.sh names its dir from a third argument that neither step passes and removes it first, so yl's start removed yl-ref's files and its cx unit vfprintf.cpp failed. A shared work dir between two steps, not a change in either snapshot's debs; yl on 1201.2's debs: bad=0"
+ref = "RELEASE-SNAPSHOT-1201B-2"
