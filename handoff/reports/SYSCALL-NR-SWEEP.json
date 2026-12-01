@@ -4,7 +4,7 @@
  "tokens": null,
  "result": "Report: 319 wrappers probed under stock glibc 2.39 and libniji (strace, x86_64); 232 equal, 21 difference rows by impact in handoff/SYSCALL-NR-SWEEP.md; probe tool in tools/syscall_sweep/",
  "branch": "task/syscall-nr-sweep",
- "head": null,
+ "head": "4ddabe223",
  "jobs": [],
  "rulings": [
   {"item": "rename()/renameat() issue renameat2 with no fallback: under a filter returning ENOSYS for renameat2 they fail where stock (rename/renameat) succeeds", "recommendation": "issue rename/renameat as stock does (or fall back on ENOSYS); treat as a blocker candidate"},
