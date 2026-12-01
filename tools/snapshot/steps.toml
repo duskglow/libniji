@@ -36,24 +36,27 @@ id = "debs"
 area = "role"
 class = "role"
 kind = "build"
-needs = ["smoke"]
+needs = ["source"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/debs.sha"]
+note = """the .debs the snapshot validates and stages: built from step source's .dsc (dpkg-buildpackage) in a clean,
+offline trixie root with the minimum rustc (owner 11-30; coordinator #9060); in the same root tools/deb/build.sh (both
+flavours) on the same tree must give byte-identical .debs, else bad. debs.sha covers the .debs and the source package"""
 
 [[step]]
 id = "source"
 area = "role"
 class = "role"
 kind = "build"
-needs = ["debs"]
+needs = ["smoke"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/debs/source"]
 note = """the Debian source package of the head (tools/deb/source.sh, twice: identical) into {kit}/debs/source, for
-stage-release.sh to attach beside the .debs; the kit script is tools/snapshot/kit/source.sh (copy it into the role kit
-once). Blocking: owner 11-30, the snapshots after MALLOC-SECCOMP-SSHD's build their .debs from this .dsc in a trixie
-root (debian/rules)"""
+stage-release.sh to attach beside the .debs and for step debs to build them from; the kit script is
+tools/snapshot/kit/source.sh (copy it into the role kit once). Blocking: owner 11-30, the snapshots after
+MALLOC-SECCOMP-SSHD's build their .debs from this .dsc in a trixie root (debian/rules)"""
 
 [[step]]
 id = "gate"
