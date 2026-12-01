@@ -18,6 +18,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "expect_crash.h"
+
 #ifdef SECCOMP_RET_KILL_PROCESS
 #define KILL_RET SECCOMP_RET_KILL_PROCESS
 #else
@@ -43,9 +45,11 @@ static int no_accept4(void) {
 }
 
 /* Exit statuses of a child: 0 the call returned a connection, 2 it failed, 3 the filter was
- * refused, 77 the kernel has no seccomp filters (EINVAL). No core file from the kill. */
+ * refused, 77 the kernel has no seccomp filters (EINVAL). The accept4 child is killed on
+ * purpose; the accept child's kill would be a failure, so it may dump. */
 static int child(int l, int four) {
-    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    if (four)
+        expect_crash();
     int e = no_accept4();
     if (e != 0)
         _exit(e == EINVAL ? 77 : 3);
