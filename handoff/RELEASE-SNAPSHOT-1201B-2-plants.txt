@@ -4,3 +4,8 @@ rs1201b2-a21-dup-id | tools/snapshot/allowed.toml | lit:id = "A-21" ==> id = "A-
 rs1201b2-a22-dup-id | tools/snapshot/allowed.toml | lit:id = "A-22" ==> id = "A-21" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-21
 rs1201b2-a23-dup-id | tools/snapshot/allowed.toml | lit:id = "A-23" ==> id = "A-22" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-22
 rs1201b2-a23-no-reason | tools/snapshot/allowed.toml | lit:reason = "yl-ref (advisory control ==> reasn = "yl-ref (advisory control | python3 -I tools/snapshot/test_validate.py | msg:A-23 lacks reason
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# rs1201b2-a21-dup-id: CAUGHT, caught by no test the log names
+# rs1201b2-a22-dup-id: CAUGHT, caught by no test the log names
+# rs1201b2-a23-dup-id: CAUGHT, caught by no test the log names
+# rs1201b2-a23-no-reason: CAUGHT, caught by no test the log names
