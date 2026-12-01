@@ -1411,6 +1411,8 @@ fn build_archive_locked(root: &Path, product: &Path, out: &Path, rustflags: Opti
     let raw = LIBC_BUILD.raw_archive(product, profile);
     let archive = product.join(profile.name()).join("niji-processed.a");
     fs::copy(&raw, &archive).map_err(|e| format!("copy {}: {e}", raw.display()))?;
+    // No compiler-rt C object the library does not call (its x86 CPU model) in libc.a or libc.so.6.
+    leave_out_builtins_c(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), root, &archive, "libc")?;
     // libc's math exports (`copysign`, `frexp`, ...) must not merge with compiler_builtins' copies,
     // and its copies of libm's names (`fmod`, `ceil`, ...) must not be visible in libc.a: glibc's
     // libc.a does not define them, and a configure test that finds one there drops `-lm`
@@ -3933,11 +3935,14 @@ fn build_owner_dir(release: &Path) -> Result<(), String> {
 /// second heap, stdio, environment or tuning state in a library loaded beside libc.so.6).
 /// Returns the object and the names it defines.
 pub(crate) fn libresolv_object(root: &Path, ar: &str, profile: Profile, libc_so: &Path) -> Result<(std::path::PathBuf, BTreeSet<String>), String> {
-    let _ = ar;
     let product = root.join("target/product");
     run_timed("cargo-libresolv", &mut LIBRESOLV_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
     check_tag_covers(root, &LIBRESOLV_BUILD, &product, profile)?;
-    let raw = LIBRESOLV_BUILD.raw_archive(&product, profile);
+    // A copy (cargo owns its archive) without the toolchain's C objects the library does not call: the link
+    // below takes every member.
+    let raw = product.join("libresolv-raw.a");
+    fs::copy(LIBRESOLV_BUILD.raw_archive(&product, profile), &raw).map_err(|e| format!("copy {}: {e}", raw.display()))?;
+    leave_out_builtins_c(ar, root, &raw, "libresolv")?;
     let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
     let plan = crate::placeholders::plan(&table, "libresolv.so.2")?;
     let names = crate::placeholders::own_wanted(&plan);
@@ -4050,6 +4055,148 @@ fn localize_builtins(ar: &str, archive: &Path, names: &Path, work: &Path) -> Res
     run(Command::new(ar).current_dir(work).arg("r").arg(archive).args(&builtins))
 }
 
+/// The C objects in a `compiler_builtins` rlib (`listing`: its `ar t` lines), that is, the members that are
+/// neither rustc's metadata (`lib.rmeta`, `lib.rmeta-link`) nor a codegen unit. A toolchain built with compiler-rt's C sources (Debian's
+/// rustc) has them (`x86.c.o`, `divdc3.c.o`, ...); rustup's has none.
+fn builtins_c_members(listing: &str) -> BTreeSet<String> {
+    listing.lines().map(str::trim).filter(|m| !m.is_empty() && !m.starts_with("lib.rmeta") && !m.ends_with(".rcgu.o")).map(str::to_string).collect()
+}
+
+/// [`builtins_c_members`] of the `compiler_builtins` rlib of the toolchain the products build with: `RUSTC`,
+/// else the `rustc` that `root` resolves (rustup reads the same toolchain file cargo does).
+fn toolchain_builtins_c_members(ar: &str, root: &Path) -> Result<BTreeSet<String>, String> {
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let out = Command::new(&rustc).current_dir(root).args(["--print", "target-libdir"]).output().map_err(|e| format!("{rustc}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{rustc} --print target-libdir failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    let mut rlibs: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("libcompiler_builtins-") && n.ends_with(".rlib")))
+        .collect();
+    rlibs.sort();
+    if rlibs.is_empty() {
+        return Err(format!("no libcompiler_builtins-*.rlib in {} (the toolchain's target library directory)", dir.display()));
+    }
+    let mut members = BTreeSet::new();
+    for rlib in &rlibs {
+        let listing = Command::new(ar).arg("t").arg(rlib).output().map_err(|e| format!("ar: {e}"))?;
+        if !listing.status.success() {
+            return Err(format!("ar t {} failed", rlib.display()));
+        }
+        members.extend(builtins_c_members(&String::from_utf8_lossy(&listing.stdout)));
+    }
+    Ok(members)
+}
+
+/// Each member's global definitions and undefined references, from `nm -P` over an archive (a member's
+/// symbols follow its `archive[member]:` line). Defined: an upper-case kind other than `U` (weak and common
+/// included); undefined: `U` (a weak reference, `w`/`v`, pulls in no member).
+fn archive_member_symbols(text: &str) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
+    let mut out: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    let mut member: Option<String> = None;
+    for l in text.lines() {
+        if let Some(head) = l.strip_suffix(':').filter(|h| !h.contains(' ')) {
+            let name = head.rsplit_once('[').and_then(|(_, m)| m.strip_suffix(']')).unwrap_or(head);
+            out.entry(name.to_string()).or_default();
+            member = Some(name.to_string());
+            continue;
+        }
+        let (Some(m), mut f) = (member.as_ref(), l.split_whitespace()) else { continue };
+        let (Some(name), Some(kind)) = (f.next(), f.next()) else { continue };
+        let entry = out.entry(m.clone()).or_default();
+        if kind == "U" {
+            entry.1.insert(name.to_string());
+        } else if kind.len() == 1 && kind.chars().all(|c| c.is_ascii_uppercase()) {
+            entry.0.insert(name.to_string());
+        }
+    }
+    out
+}
+
+/// The members of `candidates` that the other members of the archive (`symbols`, [`archive_member_symbols`])
+/// need, directly or through one another: a candidate is needed when it defines a symbol that a member already
+/// taken leaves undefined and no member taken defines (what a link would pull from the archive for them).
+fn needed_members(symbols: &BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)>, candidates: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut defined = BTreeSet::new();
+    let mut wanted = BTreeSet::new();
+    for (_, (def, undef)) in symbols.iter().filter(|(m, _)| !candidates.contains(*m)) {
+        defined.extend(def.iter().cloned());
+        wanted.extend(undef.iter().cloned());
+    }
+    let mut kept = BTreeSet::new();
+    loop {
+        let open: BTreeSet<&String> = wanted.difference(&defined).collect();
+        let add: Vec<&String> = symbols.iter().filter(|(m, (def, _))| candidates.contains(*m) && !kept.contains(*m) && def.iter().any(|s| open.contains(s))).map(|(m, _)| m).collect();
+        if add.is_empty() {
+            return kept;
+        }
+        for m in add {
+            let (def, undef) = &symbols[m];
+            defined.extend(def.iter().cloned());
+            wanted.extend(undef.iter().cloned());
+            kept.insert(m.clone());
+        }
+    }
+}
+
+/// Whether `name` is a start-up or exit code section (`.init_array`, `.init_array.90`, `.ctors`, ...).
+fn startup_section(name: &str) -> bool {
+    [".init_array", ".fini_array", ".preinit_array", ".ctors", ".dtors", ".init", ".fini"].iter().any(|p| name == *p || name.strip_prefix(p).is_some_and(|r| r.starts_with('.')))
+}
+
+/// The toolchain's `compiler_builtins` C objects (`c_members`) in `archive` that hold start-up or exit code are
+/// taken out of it when no other member needs them (DSC-DEBIAN-RUSTC-BUILTINS). The library's archives are
+/// linked whole (`--whole-archive`: libc.so.6, libm.so.6, libresolv.so.2) and libc.a ships its members, so a
+/// toolchain built with compiler-rt's x86 CPU model (Debian's rustc: `x86.c.o`) would otherwise bring its
+/// constructor (`__cpu_indicator_init`, in `.init_array`) and its state (`__cpu_model`, `__cpu_features2`)
+/// into them. A needed one is an error naming the member and the section. The other C objects (rustup's
+/// toolchain has some: functions without start-up code or state) stay as they are, and an archive with no
+/// such member is not touched. Returns the members taken out, each with its first start-up section.
+fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
+    let headers = crate::hottext::archive_headers(archive)?;
+    let startup: BTreeMap<String, String> = headers
+        .iter()
+        .filter(|(m, _)| c_members.contains(m))
+        .filter_map(|(m, h)| h.iter().find(|s| startup_section(&s.name)).map(|s| (m.clone(), s.name.clone())))
+        .collect();
+    if startup.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(m) = startup.keys().find(|m| headers.iter().filter(|(x, _)| x == *m).count() > 1) {
+        return Err(format!("{}: the toolchain's compiler_builtins C object {m} is in it more than once: which copy a link takes is not decided here", archive.display()));
+    }
+    let nm = Command::new("nm").arg("-P").arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+    if !nm.status.success() {
+        return Err(format!("nm -P {} failed", archive.display()));
+    }
+    let candidates: BTreeSet<String> = startup.keys().cloned().collect();
+    if let Some(m) = needed_members(&archive_member_symbols(&String::from_utf8_lossy(&nm.stdout)), &candidates).first() {
+        return Err(format!(
+            "{}: the library needs the toolchain's compiler_builtins C object {m}, which holds {}: its start-up or exit code would run inside the product",
+            archive.display(),
+            startup[m]
+        ));
+    }
+    run(Command::new(ar).arg("d").arg(archive).args(&candidates))?;
+    Ok(startup.into_iter().collect())
+}
+
+/// [`drop_unneeded_builtins_c`] with the toolchain's C objects, for the archive `what` names; prints what it took out.
+fn leave_out_builtins_c(ar: &str, root: &Path, archive: &Path, what: &str) -> Result<(), String> {
+    let c_members = toolchain_builtins_c_members(ar, root)?;
+    if c_members.is_empty() {
+        return Ok(());
+    }
+    for (m, section) in drop_unneeded_builtins_c(ar, archive, &c_members)? {
+        println!("so: {what}: the toolchain's compiler_builtins C object {m} left out: it holds {section} and no member needs it");
+    }
+    Ok(())
+}
+
 /// The product crate's own object(s) in `libc.a` carry `DW.ref.rust_eh_personality` (the
 /// personality slot `.eh_frame` names) as a LOCAL symbol inside the COMDAT group of that name:
 /// the link keeps that group and drops the other members' copies, so their references (weak
@@ -4112,6 +4259,7 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
     fs::write(&keep, exports.iter().chain(&own).map(|s| format!("{s}\n")).collect::<String>()).map_err(|e| e.to_string())?;
     let staged = product.join("libm-raw.a");
     fs::copy(&raw, &staged).map_err(|e| format!("copy libm.a: {e}"))?;
+    leave_out_builtins_c(ar, root, &staged, "libm")?;
     localize_builtins(ar, &staged, &keep, &product.join("libm-work"))?;
     let all = product.join("libm-all.o");
     let mut ld = Command::new("ld");
@@ -5232,5 +5380,79 @@ mod tests {
         assert_eq!(got["1"], ".text.a");
         assert_eq!(got["2"], long);
         assert_eq!(got["3"], ".text.b");
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: the product build's inputs): the C objects of a
+    /// `compiler_builtins` rlib are its members other than rustc's metadata and codegen units, under both
+    /// namings (Debian's rustc, compiler-rt's sources built by CMake; rustup's, built by the cc crate).
+    #[test]
+    fn builtins_c_objects_are_the_rlibs_members_rustc_did_not_write() {
+        let listing = "lib.rmeta\nlib.rmeta-link\n\
+            compiler_builtins-0a1b2c3d4e5f6071.compiler_builtins.9f8e7d6c5b4a3921-cgu.117.rcgu.o\n\
+            x86.c.o\n45c91108d938afe8-divdc3.o\n";
+        assert_eq!(builtins_c_members(listing).into_iter().collect::<Vec<_>>(), ["45c91108d938afe8-divdc3.o", "x86.c.o"]);
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause): a candidate is needed through another needed candidate too
+    /// (a link pulls in the chain), and one only a dropped candidate refers to is not; a symbol another member
+    /// already defines pulls in nothing.
+    #[test]
+    fn needed_candidates_follow_the_chain_of_references() {
+        let set = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<BTreeSet<String>>();
+        let mut symbols = BTreeMap::new();
+        symbols.insert("rust.o".to_string(), (set(&["entry", "own"]), set(&["first", "own"])));
+        symbols.insert("a.c.o".to_string(), (set(&["first"]), set(&["second"])));
+        symbols.insert("b.c.o".to_string(), (set(&["second"]), set(&[])));
+        symbols.insert("c.c.o".to_string(), (set(&["third", "own"]), set(&["fourth"])));
+        symbols.insert("d.c.o".to_string(), (set(&["fourth"]), set(&[])));
+        let needed = needed_members(&symbols, &set(&["a.c.o", "b.c.o", "c.c.o", "d.c.o"]));
+        assert_eq!(needed.into_iter().collect::<Vec<_>>(), ["a.c.o", "b.c.o"]);
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: what the library's whole-archive links take): a toolchain C
+    /// object with a constructor and state that no member calls (compiler-rt's x86 CPU model, `x86.c.o`) leaves
+    /// the archive; the other C objects stay, needed or not; an archive without one is not touched; and one the
+    /// library does call is an error naming the member and its start-up section.
+    #[test]
+    fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
+        let dir = Dir(std::env::temp_dir().join(format!("xtask-builtins-c-{}", std::process::id())));
+        let _ = fs::remove_dir_all(&dir.0);
+        fs::create_dir_all(&dir.0).unwrap();
+        let sources = [
+            ("rust.o", "int needed_fn(int); int entry(int x) { return needed_fn(x); }"),
+            ("uses-model.o", "extern unsigned __cpu_model[4]; unsigned model(void) { return __cpu_model[0]; }"),
+            ("div.c.o", "int needed_fn(int x) { return x / 3; }"),
+            ("unused.c.o", "int unused_fn(int x) { return x + 1; }"),
+            ("x86.c.o", "unsigned __cpu_model[4]; unsigned __cpu_features2[3];\n__attribute__((constructor(90))) void __cpu_indicator_init(void) { __cpu_model[0] = 1; }"),
+        ];
+        for (o, text) in sources {
+            let c = dir.0.join(format!("{o}.c"));
+            fs::write(&c, text).unwrap();
+            assert!(Command::new("cc").args(["-c", "-O2"]).arg(&c).arg("-o").arg(dir.0.join(o)).status().unwrap().success(), "cc {o}");
+        }
+        let archive = |name: &str, members: &[&str]| {
+            let a = dir.0.join(name);
+            assert!(Command::new("ar").current_dir(&dir.0).arg("rcs").arg(&a).args(members).status().unwrap().success());
+            a
+        };
+        let listing = |a: &Path| String::from_utf8(Command::new("ar").arg("t").arg(a).output().unwrap().stdout).unwrap();
+        let c_members: BTreeSet<String> = ["div.c.o", "unused.c.o", "x86.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
+
+        let a = archive("debian.a", &["rust.o", "div.c.o", "unused.c.o", "x86.c.o"]);
+        let dropped = drop_unneeded_builtins_c("ar", &a, &c_members).unwrap();
+        assert_eq!(dropped.len(), 1, "{dropped:?}");
+        assert_eq!(dropped[0].0, "x86.c.o");
+        assert!(dropped[0].1.starts_with(".init_array"), "{dropped:?}");
+        assert_eq!(listing(&a), "rust.o\ndiv.c.o\nunused.c.o\n");
+
+        let r = archive("rustup.a", &["rust.o", "div.c.o", "unused.c.o"]);
+        let before = fs::read(&r).unwrap();
+        assert!(drop_unneeded_builtins_c("ar", &r, &c_members).unwrap().is_empty());
+        assert_eq!(fs::read(&r).unwrap(), before, "an archive without a C object holding start-up code is not rewritten");
+
+        let n = archive("needs.a", &["rust.o", "uses-model.o", "div.c.o", "x86.c.o"]);
+        let err = drop_unneeded_builtins_c("ar", &n, &c_members).unwrap_err();
+        assert!(err.contains("x86.c.o") && err.contains(".init_array"), "{err}");
+        assert!(listing(&n).contains("x86.c.o"), "a failed check leaves the archive as it was");
     }
 }
