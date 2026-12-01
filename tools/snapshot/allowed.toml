@@ -159,3 +159,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-01\.1$'
 reason = "the loader's debug file grew 557984 -> 558552 bytes (26 debug files installed, unchanged): ld.so changed with the allocator's plain-mapping retry (MALLOC-SECCOMP-SSHD, D-3.27), as the snapshot's ld.so sha256 differs from 30.1's"
 ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-18"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median (156075|241245|167023|156043|241091|166991|233975|156158|241328|167106|156126|241173|167074|234058) instr_min \d+ instr_max N faults_median (52|67|56) faults_min (52|67|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +82/+83 on Zen 1 (pie0 156075 -> 156158, pie3 241245 -> 241328, time 167023 -> 167106; kstart/rstart user the same, res0 233975 -> 234058), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237)"
+ref = "RELEASE-SNAPSHOT-1201A"
