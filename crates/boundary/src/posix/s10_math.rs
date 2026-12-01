@@ -108,11 +108,12 @@ pub extern "C" fn fegetexcept() -> c_int {
     fpu::enabled(&CSys).to_c()
 }}
 
-// The old (`GLIBC_2.2.5`) logarithms (LG-4, D-10.2; spec/behaviour/libm-compat.md). The reference's
-// old version gives the default's result, errno and flags on every input but a negative number
-// (finite or -infinity), where its NaN has the sign bit clear. These are their own entries, given
-// that version by the `.symver` stubs `cargo xtask compat-gen` generates in
-// `crates/libm-so/compat_aliases.S` (libm.so.6 only, never libm.a: R15-2); the names are local.
+// The old (`GLIBC_2.2.5`) logarithms `log`, `log2`, `logf`, `log2f` (LG-4, D-10.2;
+// spec/behaviour/libm-compat.md). The reference's old version gives the default's result, errno and
+// flags on every input but a negative number (finite or -infinity), where its NaN has the sign bit
+// clear. These are their own entries, given that version by the `.symver` stubs `cargo xtask
+// compat-gen` generates in `crates/libm-so/compat_aliases.S` (libm.so.6 only, never libm.a: R15-2);
+// the names are local.
 
 /// Whether `bits` is a negative number: not -0, not a NaN (a NaN argument keeps the default's NaN).
 const fn negative_number(bits: u64) -> bool {
@@ -122,6 +123,16 @@ const fn negative_number(bits: u64) -> bool {
 /// The old version's result: the default's `r` for `x`, its sign bit cleared for a negative `x`.
 const fn old_log_result(x: f64, r: f64) -> f64 {
     if negative_number(x.to_bits()) { f64::from_bits(r.to_bits() & !(1 << 63)) } else { r }
+}
+
+/// Whether `bits` is a negative `float` number: not -0, not a NaN.
+const fn negative_number_f(bits: u32) -> bool {
+    bits.wrapping_sub(0x8000_0001) < 0x7f80_0000
+}
+
+/// [`old_log_result`] for `float` (`logf`, `log2f`).
+const fn old_log_result_f(x: f32, r: f32) -> f32 {
+    if negative_number_f(x.to_bits()) { f32::from_bits(r.to_bits() & !(1 << 31)) } else { r }
 }
 
 export! { libm "NIJI_PRIVATE";
@@ -134,4 +145,16 @@ export! { libm "NIJI_PRIVATE";
 /// `log2@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_log2(x: f64) -> f64 {
     old_log_result(x, super::s10_math_gen::log2(x))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `logf@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat_logf(x: f32) -> f32 {
+    old_log_result_f(x, super::s10_math_gen::logf(x))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `log2f@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat_log2f(x: f32) -> f32 {
+    old_log_result_f(x, super::s10_math_gen::log2f(x))
 }}
