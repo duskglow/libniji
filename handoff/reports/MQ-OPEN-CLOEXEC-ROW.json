@@ -1,0 +1,9 @@
+{"task": "MQ-OPEN-CLOEXEC-ROW",
+ "result": "False premise (challenge #9061, accepted): the reference's mq_open descriptors are close-on-exec too (the kernel sets it; probe F_GETFD=1 without O_CLOEXEC), so there is no differences row and no flag; D-25.5 records the finding",
+ "branch": "task/mq-open-cloexec-row",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "mq-open-cloexec-row-gate"}],
+ "rulings": [{"item": "drop libniji's redundant O_CLOEXEC on the mq_open system call so a trace matches the reference line for line (behaviour identical on Linux)", "recommendation": "drop it (one line in crates/core/src/ipc.rs, D-25.5 amended); coordinator put it to the owner"}],
+ "informational": ["COMPAT-44 was reserved for this story and is unused; ops has no release command, so it stays listed in ops reservations", "plants: not applicable (no code or test changed; the change is one decision-record note)"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "Yohane strace group 4 (mq_open O_CLOEXEC) resolved as no behaviour difference; D-25.5 records it and no false differences row ships", "before": null, "after": null, "unit": null, "measured": true}]}
