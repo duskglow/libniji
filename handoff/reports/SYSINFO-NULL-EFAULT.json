@@ -1,0 +1,12 @@
+{"task": "SYSINFO-NULL-EFAULT",
+ "result": "sysinfo passes the caller's pointer to the kernel: strace shows sysinfo(NULL) = -1 EFAULT as stock does; test caught 3/3 plants; direct gate green",
+ "branch": "task/sysinfo-null-efault", "head": null,
+ "jobs": [{"host": "keke", "label": "sysinfo-null-efault-gate2"}, {"host": "keke", "label": "sysinfo-null-efault-plants2"}],
+ "rulings": [],
+ "informational": [
+  "Premise detail (flag #9059): libniji's sysinfo(NULL) already returned -1/EFAULT to the caller; only the traced system call differed (made into a libniji buffer).",
+  "ret::store/store_into make syscall-backed calls into a temporary for a NULL destination (uname, getrusage, getrlimit, sched_getparam, sched_rr_get_interval, clock_gettime, getitimer, timerfd_gettime, stat family, ...): listed in handoff/SYSINFO-NULL-EFAULT.md, not changed."
+ ],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "sysinfo(NULL) reaches the kernel as NULL (strace 6.13 test-suite group 2, sysinfo case)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "s24_6_c_2_caller_pointer: the pointer the kernel sees, under seccomp", "before": null, "after": null, "unit": null, "measured": true}]}
