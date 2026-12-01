@@ -204,3 +204,12 @@ text = 'instr_median \d+ instr_min (101016|136245|241328|167106|100874|156126|13
 serial = '^2026-12-01\.2$'
 reason = "instr_median moved by +1 to +4 on Zen 1 for the reference and libniji alike (reference pie0 101016 -> 101017, pie3 136245 -> 136247, kstart time 103013 -> 103015, res0 162661 -> 162664; libniji pie3 241328 -> 241330, time 167106 -> 167109, kstart pie3 241173 -> 241177, res0 234058 -> 234062) with every instr_min and fault count unchanged: run-to-run spread of the median, as A-16/A-19, not a change"
 ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-23"
+steps = '^yl-ref$'
+change = "rc|added|removed"
+text = '^(rc 0 -> 1|yl: RESULT bad=[01])$'
+serial = '^2026-12-01\.2$'
+reason = "yl-ref (advisory control on 1201.1's debs) ran at the same time as yl (yl-ref 5 s before yl, both 7 s long; at 1201.1 they ran one after the other), and both work in $SNAP_RAM/yl: yu/yl.sh names its dir from a third argument that neither step passes and removes it first, so yl's start removed yl-ref's files and its cx unit vfprintf.cpp failed. A shared work dir between two steps, not a change in either snapshot's debs; yl on 1201.2's debs: bad=0"
+ref = "RELEASE-SNAPSHOT-1201B-2"
