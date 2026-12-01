@@ -1,0 +1,9 @@
+{"task": "MQ-OPEN-CLOEXEC-ROW",
+ "result": "False premise (challenge #9061): the reference's mq_open descriptors are close-on-exec too (the kernel sets it), so no row and no flag; per the owner's ruling mq_open now passes the caller's flags unchanged (trace matches the reference), proven by a seccomp case in posixipc_equals_the_reference",
+ "branch": "task/mq-open-cloexec-row",
+ "head": "4645d8dc5",
+ "jobs": [{"host": "mei", "label": "mq-open-cloexec-row-gate-2"}, {"host": "mei", "label": "mq-open-cloexec-row-plants-2"}],
+ "rulings": [],
+ "informational": ["COMPAT-44 was reserved for this story and is unused; ops has no release command, so it stays listed in ops reservations", "superseded: mq-open-cloexec-row-gate (doc-only head), mq-open-cloexec-row-plants (baseline failed: a '|' in the plant pattern split the plants-file fields)"],
+ "refused": ["ssh mei 'sudo -n true && echo sudo-ok' (chained after a sync; the run's rules forbid probing sudo, my error)"],
+ "impact": [{"kind": "correctness", "what": "mq_open system-call trace matches the reference (no added O_CLOEXEC); descriptor still close-on-exec; Yohane strace group 4 resolved", "before": null, "after": null, "unit": null, "measured": true}]}

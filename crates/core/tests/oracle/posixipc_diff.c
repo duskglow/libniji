@@ -26,17 +26,23 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
 #include <mqueue.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -62,6 +68,7 @@ static const char *en(int e)
     switch (e) {
     case 0: return "0";
     case EPERM: return "EPERM";
+    case EXDEV: return "EXDEV";
     case ENOENT: return "ENOENT";
     case EBADF: return "EBADF";
     case EACCES: return "EACCES";
@@ -416,6 +423,56 @@ static void s_mq_attrs(void)
     mq_unlink("/attr");
 }
 
+/* The flags argument of the mq_open system call is the caller's (D-25.5): under a filter that
+   fails mq_open with EXDEV (an error mq_open never has otherwise) when that argument has
+   O_CLOEXEC, an open without O_CLOEXEC succeeds, on both paths (with and without O_CREAT), and
+   its descriptor is still close-on-exec (the kernel's doing); the open with O_CLOEXEC shows the
+   filter sees the flags. Run in a child: the filter stays with the process. */
+static void mq_flags_filtered(void)
+{
+#if defined(__x86_64__)
+#define POSIXIPC_AUDIT_ARCH AUDIT_ARCH_X86_64
+#else
+#define POSIXIPC_AUDIT_ARCH AUDIT_ARCH_AARCH64
+#endif
+    struct sock_filter f[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, POSIXIPC_AUDIT_ARCH, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_mq_open, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        /* The low word of the flags argument (little-endian), where O_CLOEXEC is. */
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, O_CLOEXEC, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EXDEV),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog prog = {.len = sizeof f / sizeof f[0], .filter = f};
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0) {
+        printf("filter on O_CLOEXEC in mq_open's flags: %s\n", en(errno));
+        return;
+    }
+    errno = 0;
+    mqd_t q = mq_open("/f", O_RDONLY);
+    printf("filtered, O_RDONLY: %s\n", q == (mqd_t)-1 ? en(errno) : "ok");
+    if (q != (mqd_t)-1) {
+        fd_flags("filtered, O_RDONLY descriptor", q);
+        mq_close(q);
+    }
+    errno = 0;
+    q = mq_open("/fc", O_RDWR | O_CREAT | O_EXCL, 0600, NULL);
+    printf("filtered, O_RDWR|O_CREAT|O_EXCL: %s\n", q == (mqd_t)-1 ? en(errno) : "ok");
+    if (q != (mqd_t)-1) {
+        fd_flags("filtered, O_RDWR|O_CREAT|O_EXCL descriptor", q);
+        mq_close(q);
+        mq_unlink("/fc");
+    }
+    errno = 0;
+    q = mq_open("/f", O_RDONLY | O_CLOEXEC);
+    printf("filtered, O_RDONLY|O_CLOEXEC: %s\n", q == (mqd_t)-1 ? en(errno) : "ok");
+}
+
 static void s_mq_flags(void)
 {
     printf("== mq_open flags and modes\n");
@@ -442,6 +499,7 @@ static void s_mq_flags(void)
     ssize_t r = mq_receive(q2, buf, sizeof buf, NULL);
     printf("mq_receive on O_WRONLY: %s\n", r < 0 ? en(errno) : "ok");
     mq_close(q2);
+    run_child("mq_open flags under a seccomp filter", mq_flags_filtered, 10);
     q2 = mq_open("/f", O_RDONLY);
     errno = 0;
     printf("mq_send on O_RDONLY: %s\n", rc(mq_send(q2, "x", 1, 0), errno));
