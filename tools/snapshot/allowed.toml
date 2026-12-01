@@ -168,3 +168,12 @@ text = 'instr_median (156075|241245|167023|156043|241091|166991|233975|156158|24
 serial = '^2026-12-01\.1$'
 reason = "libniji start-up user instructions +82/+83 on Zen 1 (pie0 156075 -> 156158, pie3 241245 -> 241328, time 167023 -> 167106; kstart/rstart user the same, res0 233975 -> 234058), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237)"
 ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-19"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT (glibc|p<n>) '
+serial = '^2026-12-01\.1$'
+reason = "instr_median/instr_min moved by 1 instruction (libniji pie0 741134 -> 741135, reference pie0 101254 -> 101253): the step counts the fixed 21.5 product set, which this snapshot does not change; run-to-run spread as A-16"
+ref = "RELEASE-SNAPSHOT-1201A"
