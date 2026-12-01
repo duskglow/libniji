@@ -194,6 +194,7 @@ pub(crate) const SOCKET: i64 = 41;
 pub(crate) const SOCKETPAIR: i64 = 53;
 pub(crate) const BIND: i64 = 49;
 pub(crate) const LISTEN: i64 = 50;
+pub(crate) const ACCEPT: i64 = 43;
 pub(crate) const ACCEPT4: i64 = 288;
 pub(crate) const CONNECT: i64 = 42;
 pub(crate) const SHUTDOWN: i64 = 48;

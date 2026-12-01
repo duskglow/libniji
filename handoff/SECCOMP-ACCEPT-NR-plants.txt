@@ -1,0 +1,9 @@
+accept-makes-accept4 | crates/boundary/src/sys.rs | lit:return accept_peer(peer, |a, l| sc!(nr::ACCEPT; f(fd), a, l)); ==> return accept_peer(peer, |a, l| sc!(nr::ACCEPT4; f(fd), a, l, 0i64)); | cargo xtask affected --only conformance:s15_accept_seccomp --with-exports --run | msg:accept\(\) was killed by a filter
+accept-routed-to-accept4 | crates/legacy/src/net_compat.rs | lit:None => sys.accept(fd, p)?, ==> None => sys.accept4(fd, p, 0)?, | cargo xtask affected --only conformance:s15_accept_seccomp --with-exports --run | msg:accept\(\) was killed by a filter
+accept4-makes-accept | crates/boundary/src/sys.rs | lit:accept_peer(peer, |a, l| sc!(nr::ACCEPT4; f(fd), a, l, u(flags))) ==> accept_peer(peer, |a, l| sc!(nr::ACCEPT; f(fd), a, l, u(flags))) | cargo xtask affected --only conformance:s15_accept_seccomp --with-exports --run | msg:accept4\(\) under the filter: status
+accept-peer-length-lost | crates/boundary/src/sys.rs | perl:s/(fn accept_peer.*?)p\.__set_len\(len\);/$1/s | cargo xtask affected --only conformance:s15_accept_seccomp --with-exports --run | msg:accept\(\) under the filter: status 0x200
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# accept-makes-accept4: CAUGHT, caught by no test the log names
+# accept-routed-to-accept4: CAUGHT, caught by no test the log names
+# accept4-makes-accept: CAUGHT, caught by no test the log names
+# accept-peer-length-lost: CAUGHT, caught by no test the log names

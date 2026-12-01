@@ -35,10 +35,15 @@ pub fn store_addr(src: &SockAddrBuf, out: Option<AddrOut<'_>>) {
     }
 }
 
+/// `accept(fd, addr, len)` (`flags` `None`: the kernel's `accept` call, D-15.9) or
 /// `accept4(fd, addr, len, flags)` (§15.1).
-pub fn accept<S: Sys>(sys: &S, fd: Fd, out: Option<AddrOut<'_>>, flags: u32) -> Result<Fd> {
+pub fn accept<S: Sys>(sys: &S, fd: Fd, out: Option<AddrOut<'_>>, flags: Option<u32>) -> Result<Fd> {
     let mut peer = SockAddrBuf::new();
-    let new = sys.accept4(fd, out.is_some().then_some(&mut peer), flags)?;
+    let p = out.is_some().then_some(&mut peer);
+    let new = match flags {
+        None => sys.accept(fd, p)?,
+        Some(flags) => sys.accept4(fd, p, flags)?,
+    };
     store_addr(&peer, out);
     Ok(new)
 }

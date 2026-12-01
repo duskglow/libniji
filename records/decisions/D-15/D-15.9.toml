@@ -1,0 +1,8 @@
+id = "D-15.9"
+section = "s15"
+spec = "§15.1"
+ann = "KERN"
+status = "active"
+body = '''
+**`accept()` makes the kernel's `accept` call on x86_64 (SECCOMP-ACCEPT-NR).** `accept` and `accept4` shared one path that always made the `accept4` call (288), so a seccomp filter that allows `accept` (43) and not `accept4`, as dhcpcd 10.1.0's privilege-separated helper has, killed a process calling `accept()` (reported by Aqours: `dhcpcd -U eth0` killed with SIGSYS). `accept()` now makes the `accept` call with the same arguments (descriptor, the library's peer buffer and length cell, or NULL for both) and is still a cancellation point; `accept4()` keeps the `accept4` call. Black-box probe of the reference (strace): `accept(3, {sa_family=AF_UNIX}, [110 => 2]) = 6` and `accept4(3, NULL, NULL, SOCK_CLOEXEC) = 7`. aarch64 keeps `accept4` with flags 0 until its numbers are compared with the reference (the wrapper sweep, #295). Test: `s15_sockets_clauses.rs` `s15_1_c_4_accept_call_under_seccomp` (`conformance/c/s15_accept_seccomp.c`); plants `handoff/SECCOMP-ACCEPT-NR-plants.txt`.
+'''

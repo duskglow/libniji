@@ -496,6 +496,9 @@ fallible {
     fn bind(&self, fd: Fd, addr: &[u8]) -> KResult<()>;
     /// `listen`.
     fn listen(&self, fd: Fd, backlog: i32) -> KResult<()>;
+    /// `accept`: the kernel's `accept` call where it has one (x86_64), so a seccomp filter that
+    /// allows only it admits `accept()` (D-15.9); elsewhere `accept4` with no flags.
+    fn accept(&self, fd: Fd, peer: Option<&mut SockAddrBuf>) -> KResult<Fd>;
     /// `accept4`.
     fn accept4(&self, fd: Fd, peer: Option<&mut SockAddrBuf>, flags: u32) -> KResult<Fd>;
     /// `connect`.

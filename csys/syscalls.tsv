@@ -213,6 +213,7 @@ socket	socket	socket	iii
 socketpair	socketpair	socket	iiip
 bind	bind	socket	ici
 listen	listen	socket	ii
+accept	accept	socket	ipp
 accept4	accept4	socket	ippi
 connect	connect	socket	ici
 shutdown	shutdown	socket	ii
