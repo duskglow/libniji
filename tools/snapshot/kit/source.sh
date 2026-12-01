@@ -17,5 +17,5 @@ b=$(cd "$W-again" && sha256sum -- * 2>/dev/null)
 [ -n "$a" ] && [ "$a" = "$b" ] || { echo "source: the two runs differ"; bad=1; }
 printf '%s\n' "$a"
 rm -rf "$W-again" "$SNAP_KIT/debs/source-work"
-echo "bad=$bad"
+echo "SOURCE: RESULT bad=$bad"   # a result line (validate.py DEFAULT_RESULTS): the rule bad == 0 reads it
 [ "$bad" = 0 ]

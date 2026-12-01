@@ -213,3 +213,38 @@ text = '^(rc 0 -> 1|yl: RESULT bad=[01])$'
 serial = '^2026-12-01\.2$'
 reason = "yl-ref (advisory control on 1201.1's debs) ran at the same time as yl (yl-ref 5 s before yl, both 7 s long; at 1201.1 they ran one after the other), and both work in $SNAP_RAM/yl: yu/yl.sh names its dir from a third argument that neither step passes and removes it first, so yl's start removed yl-ref's files and its cx unit vfprintf.cpp failed. A shared work dir between two steps, not a change in either snapshot's debs; yl on 1201.2's debs: bad=0"
 ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-24"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== ((RC 0 |STEP )sh tools/deb/build\.sh (--flavour system )?--out <kit>/debs/(system|coexist) --work <kit>/debs/(system|coexist)-work|RC 0 mmdebstrap(; [0-9:]{8})?|ROOT: trixie buildd root, rustc 1\.95\.0, offline(; [0-9:]{8})?)$'
+reason = "from 2026-12-01.3 on step debs builds the .debs from step source's .dsc with dpkg-buildpackage in a clean, offline trixie root with rustc 1.95.0 (owner 11-30; coordinator #9060), checked byte-identical to tools/deb/build.sh in the same root (9 of 9), instead of build.sh on the role host: the two host build.sh STEP/RC lines go and the root's ROOT/RC lines come. 2026-12-01.3's ROOT and RC lines carried the clock time, dropped from the kit script after that run, so the next snapshot shows the same lines without it"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-25"
+steps = '^source$'
+change = "new-step"
+text = '^source: no previous run$'
+serial = '^2026-12-01\.3$'
+reason = "step source (NIJI-SOURCE-PACKAGE) first ran at 2026-12-01.3, as a blocking step: 2026-12-01.2 left it out by design (its brief). Both runs gave the same .dsc, orig and debian tarballs (SOURCE: RESULT bad=0)"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-26"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((558544|555608) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.3$'
+reason = "the loader's debug file 558544 -> 555608 bytes (26 debug files installed, unchanged): 2026-12-01.3's .debs are built in a trixie root with gcc 14.2 and rustc 1.95.0, 2026-12-01.2's on the role host with gcc 13.3 and rustc 1.99.1, and the two heads differ in handoff/ and allowed.toml only, so the loader and its debug information come from another compiler pair; the file is still there and its build-id resolves (debs: DBG 25 of 25)"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-27"
+steps = '^(startup|startup215|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|136110|136245|136404|156126|162661|167074|167106|234058|241173|241328|741134|741135|763255|984067|984069) instr_max N faults_median (48|50|51|52|54|55|56|64|65|67) faults_min (48|50|51|52|54|55|56|64|65|67) faults_max N'
+serial = '^2026-12-01\.3$'
+reason = "Zen 1 start-up counts of products byte-identical to 2026-12-01.2's (the role's libc.so.6 and ld.so sha256, products-so.sha, unchanged; the heads differ in handoff/ and allowed.toml only): startup, kstart and rstart medians fell back by 1 to 4 to their unchanged minimums (A-22's moves undone), startup215 medians rose by 4 to 7 with minimums +0 to +2 for the reference and libniji alike (reference time 103392 -> 103393, libniji pie3 984067 -> 984069); every fault count unchanged. Run-to-run spread of the same binaries, as A-16/A-19/A-22"
+ref = "RELEASE-SNAPSHOT-1201C"

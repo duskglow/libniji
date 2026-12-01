@@ -1,8 +1,9 @@
 #!/bin/sh
 # Snapshot step relay (agent class: runs where the driver runs, which reaches every host class). Copies the role
-# kit's tree.tgz, products.tgz and .debs to the skylake-sp and zen1 kits (payload first, each .sha file last, so a
-# reader that finds a .sha file finds complete data), checks every sha256 on the receiving host and unpacks the tree
-# with the products into <kit>/tree. Inputs: SNAP_SSH_<CLASS> and SNAP_KIT_<CLASS> (the driver's peer variables).
+# kit's tree.tgz, products.tgz, .debs and source package to the skylake-sp and zen1 kits (payload first, each .sha
+# file last, so a reader that finds a .sha file finds complete data), checks every sha256 on the receiving host and
+# unpacks the tree with the products into <kit>/tree. Inputs: SNAP_SSH_<CLASS> and SNAP_KIT_<CLASS> (the driver's
+# peer variables).
 set -u
 R=$SNAP_SSH_ROLE
 RK=$SNAP_KIT_ROLE
@@ -16,7 +17,7 @@ for d in "$SNAP_SSH_SKYLAKE_SP|$SNAP_KIT_SKYLAKE_SP" "$SNAP_SSH_ZEN1|$SNAP_KIT_Z
     echo "=== relay to $K"
     ssh -o BatchMode=yes "$H" "mkdir -p $(q "$K") && cd $(q "$K") && rm -rf debs tree tree.sha products.sha debs.sha" \
         < /dev/null || { bad=1; continue; }
-    ssh -o BatchMode=yes "$R" "cd $(q "$RK") && tar cf - tree.tgz products.tgz products-so.sha debs/system/*.deb debs/coexist/*.deb" \
+    ssh -o BatchMode=yes "$R" "cd $(q "$RK") && tar cf - tree.tgz products.tgz products-so.sha debs/system/*.deb debs/coexist/*.deb debs/source/*" \
         < /dev/null | ssh -o BatchMode=yes "$H" "cd $(q "$K") && tar xf -" || { echo "relay: copy to $K FAILED"; bad=1; continue; }
     for f in tree.sha products.sha debs.sha; do
         dir=.

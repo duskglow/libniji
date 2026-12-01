@@ -464,6 +464,12 @@ class FromSnapshot1129A(Tmp):
         self.assertIn("{kit}/tree.tgz", steps["pull"]["outputs"])
         self.assertTrue(all(a.startswith("{ram}/") for a in steps["cdiff"]["args"]), steps["cdiff"]["args"])
         self.assertTrue(steps["cdiff"]["keep"])
+        # The .debs are built from the snapshot's source package (owner 11-30), which is staged beside them: step
+        # source blocks, step debs needs it, and the relay carries it to the zen1 kit that stages it.
+        self.assertTrue(steps["source"]["blocking"], "step source must block")
+        self.assertIn("source", steps["debs"]["needs"], "step debs must build from step source's .dsc")
+        relay = (Path(v.__file__).resolve().parent / "agent" / "relay.sh").read_text()
+        self.assertIn("debs/source/*", relay, "the relay must carry the source package")
 
 
 class Registry(unittest.TestCase):
