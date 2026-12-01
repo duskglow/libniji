@@ -12,7 +12,7 @@
     "since 1201.1's head be4224934 only tools/snapshot/allowed.toml changed under tools/snapshot/ (+36, A-17..A-20); 1201A's scratch scripts apply with names changed"
   ],
   "refused": [
-    "cd /home/claude/w/RELEASE-SNAPSHOT-1201B && git diff --stat be4224934 origin/next -- tools/snapshot | tail -3; git log --oneline be4224934..origin/next | wc -l; git diff --stat be4224934 origin/next | tail -1; ssh -o BatchMode=yes keke 'ls -d ~/work/snap-202612* ~/release-staging/* 2>&1 | tail -5' </dev/null; ssh -o BatchMode=yes mei 'ls -d ~/work/snap-202612* 2>&1' </dev/null"
+    "cd <worktree> && git diff --stat be4224934 origin/next -- tools/snapshot | tail -3; git log --oneline be4224934..origin/next | wc -l; git diff --stat be4224934 origin/next | tail -1; ssh -o BatchMode=yes keke 'ls -d ~/work/snap-202612* ~/release-staging/* 2>&1 | tail -5' </dev/null; ssh -o BatchMode=yes mei 'ls -d ~/work/snap-202612* 2>&1' </dev/null"
   ],
   "impact": [
     {"kind": "none", "what": "no snapshot cut; Yohane's item 3 still open", "before": null, "after": null, "unit": null, "measured": false}
