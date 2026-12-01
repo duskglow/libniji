@@ -1,0 +1,13 @@
+# RELEASE-SNAPSHOT-1201A: plants for the allowed.toml entries this snapshot adds (A-17..A-20). Each breaks one entry so
+# that load_allowed() refuses the list; test_registry_and_allowed_list_load loads the tracked list and must fail.
+rs1201a-a17-dup-id | tools/snapshot/allowed.toml | lit:id = "A-17" ==> id = "A-16" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-16
+rs1201a-a18-dup-id | tools/snapshot/allowed.toml | lit:id = "A-18" ==> id = "A-17" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-17
+rs1201a-a19-dup-id | tools/snapshot/allowed.toml | lit:id = "A-19" ==> id = "A-18" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-18
+rs1201a-a20-dup-id | tools/snapshot/allowed.toml | lit:id = "A-20" ==> id = "A-19" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-19
+rs1201a-a20-no-reason | tools/snapshot/allowed.toml | lit:reason = "libniji start-up user instructions +83 on Skylake-SP ==> reasn = "libniji start-up user instructions +83 on Skylake-SP | python3 -I tools/snapshot/test_validate.py | msg:A-20 lacks reason
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# rs1201a-a17-dup-id: CAUGHT, caught by no test the log names
+# rs1201a-a18-dup-id: CAUGHT, caught by no test the log names
+# rs1201a-a19-dup-id: CAUGHT, caught by no test the log names
+# rs1201a-a20-dup-id: CAUGHT, caught by no test the log names
+# rs1201a-a20-no-reason: CAUGHT, caught by no test the log names

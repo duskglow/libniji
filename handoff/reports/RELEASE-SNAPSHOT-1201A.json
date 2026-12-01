@@ -1,21 +1,26 @@
 {
- "task": "RELEASE-SNAPSHOT-1201A",
- "result": "WIP (leg 1, REFRESH): snapshot 2026-12-01.1 of be42249344288a38059b1b735bb88c257c5c0259 running; step 3 VM login proof PASS on the snapshot's libc.so.6/ld.so; 26 differences so far recorded (A-17..A-19)",
- "branch": "task/release-snapshot-1201a",
- "head": null,
- "jobs": [
-  {"host": "kanon", "label": "release-snapshot-1201a-vm"},
-  {"host": "keke", "label": "snap-20261201-1-gate-1"},
-  {"host": "keke", "label": "snap-20261201-1-plants-1"}
- ],
- "rulings": [],
- "informational": [
-  "next carries NIJI-SOURCE-PACKAGE's non-blocking snapshot step 'source' (no kit script in the 30.1 kits); run with --only without it (flag #9016)",
-  "role class on a Zen 1 role: smoke 1170 s vs 483 s, debs 2390 s vs 919 s on Skylake-SP at 30.1 (flag #9017)",
-  "validate.py kit: a nested --exclude (gn/libgo.sh) counts as an inventory mismatch; inventory() matches top-level names only"
- ],
- "refused": [],
- "impact": [
-  {"kind": "correctness", "what": "ssh login on a copy of Yohane's image with snapshot 2026-12-01.1's libc.so.6 and ld.so (control: preauth memory allocation failed)", "before": null, "after": null, "unit": "pass", "measured": true}
- ]
+  "task": "RELEASE-SNAPSHOT-1201A",
+  "result": "PENDING JOBS: snapshot 2026-12-01.1 of be42249344288a38059b1b735bb88c257c5c0259 staged (libc6 deb = the VM-proved one), interim verdict NOT-READY: cdiff only (112 pass, 0 fail, 0 NEW but cdiff still running); sshd login proof PASS on a copy of Yohane's image",
+  "branch": "task/release-snapshot-1201a",
+  "head": "32327f5fb",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1201a-gate"},
+    {"host": "keke", "label": "release-snapshot-1201a-plants"},
+    {"host": "kanon", "label": "release-snapshot-1201a-vm"},
+    {"host": "mei", "label": "snap-20261201-1-cdiff-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "next carries NIJI-SOURCE-PACKAGE's non-blocking snapshot step 'source' (no kit script in the 30.1 kits); run with --only without it (flag #9016)",
+    "role class on a Zen 1 role: smoke 1170 s vs 483 s, debs 2390 s vs 919 s on Skylake-SP at 30.1 (flag #9017); the run cannot end inside one run's wall time",
+    "Skylake-SP host load average about 29 during the run: ybuild 3196 s vs 2240 s at 30.1; cdiff likewise later than 30.1's 9087 s",
+    "validate.py kit: a nested --exclude (gn/libgo.sh) counts as an inventory mismatch; inventory() matches top-level names only",
+    "allowed.toml changes are docs-only to cargo xtask affected (0 test targets); test_validate.py checks only that the list loads, so plants on an entry can only break its form (duplicate id, missing key), not its match"
+  ],
+  "refused": ["for p in $(ps -eo pid,args | awk '$2==\"python3\" && $3==\"-I\" && $4==\"-\" && NF==4 {print $1}'); do kill $p && echo killed $p; done (killing my own stray python3 -I - left waiting on stdin by a mistyped command, agent side; the harness stops that background task at its 10 min limit)"],
+  "impact": [
+    {"kind": "correctness", "what": "ssh login on a copy of Yohane's image with snapshot 2026-12-01.1's staged libc.so.6 and ld.so (control: preauth memory allocation failed)", "before": null, "after": null, "unit": "pass", "measured": true},
+    {"kind": "unblock", "what": "snapshot 2026-12-01.1 (MALLOC-SECCOMP-SSHD-4, sshd logins) staged for Aqours' alpha 1; SNAPSHOT-READY pending cdiff", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "cost", "what": "libniji start-up user instructions per process (allocator start-up prlimit64/get_mempolicy reads; accepted by MSS-4's limit)", "before": 156277, "after": 156360, "unit": "instr (pie0, Skylake-SP)", "measured": true}
+  ]
 }
