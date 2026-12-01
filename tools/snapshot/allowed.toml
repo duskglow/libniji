@@ -238,3 +238,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-01\.3$'
 reason = "the loader's debug file 558544 -> 555608 bytes (26 debug files installed, unchanged): 2026-12-01.3's .debs are built in a trixie root with gcc 14.2 and rustc 1.95.0, 2026-12-01.2's on the role host with gcc 13.3 and rustc 1.99.1, and the two heads differ in handoff/ and allowed.toml only, so the loader and its debug information come from another compiler pair; the file is still there and its build-id resolves (debs: DBG 25 of 25)"
 ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-27"
+steps = '^(startup|startup215|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|136110|136245|136404|156126|162661|167074|167106|234058|241173|241328|741134|741135|763255|984067|984069) instr_max N faults_median (48|50|51|52|54|55|56|64|65|67) faults_min (48|50|51|52|54|55|56|64|65|67) faults_max N'
+serial = '^2026-12-01\.3$'
+reason = "Zen 1 start-up counts of products byte-identical to 2026-12-01.2's (the role's libc.so.6 and ld.so sha256, products-so.sha, unchanged; the heads differ in handoff/ and allowed.toml only): startup, kstart and rstart medians fell back by 1 to 4 to their unchanged minimums (A-22's moves undone), startup215 medians rose by 4 to 7 with minimums +0 to +2 for the reference and libniji alike (reference time 103392 -> 103393, libniji pie3 984067 -> 984069); every fault count unchanged. Run-to-run spread of the same binaries, as A-16/A-19/A-22"
+ref = "RELEASE-SNAPSHOT-1201C"
