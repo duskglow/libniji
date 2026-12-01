@@ -4,7 +4,7 @@
   "branch": "task/release-snapshot-1201c-cdiff",
   "head": "8d37ca4f3",
   "jobs": [
-    {"host": "keke", "label": "rs1201c-cdiff-gate"}
+    {"host": "keke", "label": "release-snapshot-1201c-cdiff-gate"}
   ],
   "rulings": [],
   "informational": [
