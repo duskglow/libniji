@@ -3,3 +3,7 @@
 rs1201c-source-not-blocking | tools/snapshot/steps.toml | perl:s/(id = "source"\n(?:.*\n){4})blocking = true/$1blocking = false/ | python3 -I tools/snapshot/test_validate.py | msg:step source must block
 rs1201c-debs-not-from-source | tools/snapshot/steps.toml | lit:needs = ["source"] ==> needs = ["smoke"] | python3 -I tools/snapshot/test_validate.py | msg:step debs must build from step source
 rs1201c-relay-no-source | tools/snapshot/agent/relay.sh | lit:debs/coexist/*.deb debs/source/*" ==> debs/coexist/*.deb" | python3 -I tools/snapshot/test_validate.py | msg:the relay must carry the source package
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# rs1201c-source-not-blocking: CAUGHT, caught by no test the log names
+# rs1201c-debs-not-from-source: CAUGHT, caught by no test the log names
+# rs1201c-relay-no-source: CAUGHT, caught by no test the log names
