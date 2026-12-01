@@ -435,22 +435,13 @@ fn the_heap_bounds_address_space_after_a_node_change() {
     // another node, one of the mask's when it has one, else that node's first online CPU (taken
     // for the moved part of a short run). Skipped only where no second node can be reached: a
     // machine with one node, or a cgroup cpuset that refuses every CPU of the others.
-    let nodes = node_cpus();
-    if nodes.len() < 2 {
-        eprintln!("skipped: the machine has {} NUMA node(s) with online CPUs; the migration case needs two", nodes.len());
-        return;
-    }
-    let mine = numa_nodes();
-    let first: Vec<usize> = mine.first().cloned().unwrap_or_else(|| nodes.first().cloned().unwrap_or_default());
-    let Some(to) = nodes
-        .iter()
-        .filter(|n| !n.contains(first.first().expect("a node in the list has a CPU")))
-        .find_map(|n| mine.iter().flatten().find(|c| n.contains(c)).copied().or_else(|| n.iter().copied().find(|&c| may_run_on(c))))
-    else {
-        eprintln!("skipped: {} NUMA nodes, but no CPU off the start node {first:?} may be used (cgroup cpuset?)", nodes.len());
-        return;
+    let (first, to) = match move_target() {
+        Ok(t) => t,
+        Err(why) => {
+            eprintln!("skipped: {why}");
+            return;
+        }
     };
-    eprintln!("start on CPUs {first:?} (mask per node {mine:?}), move to CPU {to}");
     let first = first.as_slice();
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
@@ -482,6 +473,97 @@ fn the_heap_bounds_address_space_after_a_node_change() {
             "moved to another node at {at}: under RLIMIT_AS = start + {need} KiB (ADDR_NO_RANDOMIZE) the issue's steps failed: {:?} (exit 9..12: a step; a node with no segment mapped one while other shards held slabs?)",
             o.status
         );
+    }
+}
+
+/// The migration case's CPUs: the start node's CPUs (the mask's on the lowest node with any) and
+/// a CPU of another node to move to, one of the mask's when it has one, else that node's first
+/// online CPU this process may run on; why not, when no second node can be reached (a machine
+/// with one node, or a cgroup cpuset that refuses every CPU of the others).
+fn move_target() -> Result<(Vec<usize>, usize), String> {
+    let nodes = node_cpus();
+    if nodes.len() < 2 {
+        return Err(format!("the machine has {} NUMA node(s) with online CPUs; the migration case needs two", nodes.len()));
+    }
+    let mine = numa_nodes();
+    let first: Vec<usize> = mine.first().cloned().unwrap_or_else(|| nodes.first().cloned().unwrap_or_default());
+    let to = nodes
+        .iter()
+        .filter(|n| !n.contains(first.first().expect("a node in the list has a CPU")))
+        .find_map(|n| mine.iter().flatten().find(|c| n.contains(c)).copied().or_else(|| n.iter().copied().find(|&c| may_run_on(c))))
+        .ok_or_else(|| format!("{} NUMA nodes, but no CPU off the start node {first:?} may be used (cgroup cpuset?)", nodes.len()))?;
+    eprintln!("start on CPUs {first:?} (mask per node {mine:?}), move to CPU {to}");
+    Ok((first, to))
+}
+
+/// What an exit of `heap_address_space.c sshd` means.
+fn sshd_step(o: &Output) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (o.status.code(), o.status.signal()) {
+        (Some(9..=12), _) => "an allocation of the issue's steps returned NULL (exit 9..12: malloc1, alloc, refill, realloc)".into(),
+        (Some(13..=16), _) => "a large-block step returned NULL (exit 13..16: malloc, posix_memalign, calloc, realloc)".into(),
+        (Some(5 | 6), _) => "the move to the other node failed".into(),
+        (Some(17), _) => "pthread_create failed (a thread's mapping refused for its flags?)".into(),
+        (Some(18), _) => "the new thread's allocation returned NULL".into(),
+        (_, Some(31)) => "killed by SIGSYS: the heap made a call outside the filter (mbind, prlimit64, get_mempolicy?)".into(),
+        _ => format!("{:?}", o.status),
+    }
+}
+
+#[test]
+fn the_heap_grows_under_the_openssh_preauth_filter() {
+    // Clauses: s3_1_c_1 (malloc returns a block while memory is available), s22_1_c_1 (a thread is
+    // created while resources allow); D-3.27, D-3.28, MALLOC-SECCOMP-SSHD (Aqours' sshd-auth:
+    // "assemble_algorithms: macs: memory allocation failed [preauth]"). OpenSSH's preauth sandbox
+    // answers `mmap` with EINVAL when a flag is outside
+    // MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED|MAP_FIXED_NOREPLACE and kills any call it does not
+    // list. The program warms the heap, installs a filter of that shape, and then grows the heap
+    // every way it grows (segments in place and new, large, aligned, zeroed and resized blocks):
+    // every allocation must succeed and nothing may be killed. "sshd-first" installs the filter
+    // before the first allocation (the heap's first-use questions, the address-space limit and
+    // the allowed nodes, are answered from start-up); "sshd-threads" narrows only `mmap`'s flags
+    // and creates a thread that allocates (its stack and its cache are mapped under the filter).
+    // Probed: the same program linked against the host's glibc 2.39 passes "sshd" and
+    // "sshd-first"; in "sshd-threads" its `pthread_create` fails (exit 17: its stack mapping asks
+    // for MAP_STACK and the refusal stands), a listed difference checked below. On a
+    // machine with two NUMA nodes the program also moves to the other node halfway through, so
+    // that a second node's segment is mapped under the filter.
+    let r = root();
+    assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("heap_address_space_sshd_niji");
+    build("heap_address_space.c", &exe);
+    let o = Command::new(&exe).arg("sshd").env_clear().stdin(Stdio::null()).output().unwrap();
+    if o.status.code() == Some(7) {
+        eprintln!("skipped: the kernel refused the seccomp filter (PR_SET_NO_NEW_PRIVS or PR_SET_SECCOMP)");
+        return;
+    }
+    assert!(o.status.success(), "under the OpenSSH-shaped filter: {}", sshd_step(&o));
+    for mode in ["sshd-first", "sshd-threads"] {
+        let o = Command::new(&exe).arg(mode).env_clear().stdin(Stdio::null()).output().unwrap();
+        assert!(o.status.success(), "{mode}: under the OpenSSH-shaped filter: {}", sshd_step(&o));
+    }
+    // The listed difference (docs/differences-from-glibc.md, `pthread_create` under such a
+    // filter): the reference's thread creation fails there.
+    let reference = dir.join("heap_address_space_sshd_glibc");
+    let src = r.join("crates/core/tests/oracle/heap_address_space.c");
+    if Command::new("cc").args(["-std=gnu17", "-O1", "-pthread"]).arg(&src).arg("-o").arg(&reference).status().is_ok_and(|s| s.success()) {
+        let o = Command::new(&reference).arg("sshd-threads").env_clear().stdin(Stdio::null()).output().unwrap();
+        assert_eq!(o.status.code(), Some(17), "the reference's pthread_create under the flag mask: the listed difference is gone? {}", sshd_step(&o));
+    } else {
+        eprintln!("note: the reference side is not run: cc could not build the oracle against the host's C library");
+    }
+    let (first, to) = match move_target() {
+        Ok(t) => t,
+        Err(why) => {
+            eprintln!("note: the node change under the filter is not run: {why}");
+            return;
+        }
+    };
+    for mode in ["sshd", "sshd-first"] {
+        let o = with_cpus(&first, || Command::new(&exe).args([mode, &to.to_string(), "2"]).env_clear().stdin(Stdio::null()).output().unwrap());
+        assert!(o.status.success(), "{mode}: under the OpenSSH-shaped filter, moved to CPU {to} halfway through: {}", sshd_step(&o));
     }
 }
 

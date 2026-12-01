@@ -727,11 +727,11 @@ fn no_huge_pages() -> bool {
 fn map_thread(len: usize, guard: usize) -> KResult<usize> {
     let none = i32::try_from(PROT_NONE).unwrap_or(0);
     let (base, protected) = if no_huge_pages() {
-        let base = raw::mmap(0, len, none, map_flags(), -1, 0)?;
+        let base = raw::mmap(0, len, none, map_flags(), -1, 0).or_else(|e| map_plain(e, len, none))?;
         let _ = raw::madvise(base, len, i32::try_from(MADV_NOHUGEPAGE).unwrap_or(0));
         (base, raw::mprotect(base + guard, len - guard, prot_rw()))
     } else {
-        let base = raw::mmap(0, len, prot_rw(), map_flags(), -1, 0)?;
+        let base = raw::mmap(0, len, prot_rw(), map_flags(), -1, 0).or_else(|e| map_plain(e, len, prot_rw()))?;
         (base, if guard > 0 { raw::mprotect(base, guard, none) } else { Ok(()) })
     };
     if protected.is_err() {
@@ -739,6 +739,15 @@ fn map_thread(len: usize, guard: usize) -> KResult<usize> {
         return Err(Errno::EAGAIN);
     }
     Ok(base)
+}
+
+/// A thread mapping refused for `MAP_NORESERVE | MAP_STACK` with `EINVAL`, made without them
+/// (D-3.27: a seccomp filter that allows `mmap` only with listed flags, as OpenSSH's preauth
+/// sandbox does); `err` stands for any other refusal.
+#[cold]
+#[inline(never)]
+fn map_plain(err: Errno, len: usize, prot: i32) -> KResult<usize> {
+    raw::map_plain(err, 0, len, prot, 0)
 }
 
 // ------------------------------------------------------------------------------ the thread list

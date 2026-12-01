@@ -850,42 +850,25 @@ fn sym_obstack_exit_failure() {
 
 // ------------------------------------------------------------------------------ page source
 
-/// Free bytes on NUMA node `n` (`/sys/devices/system/node/nodeN/meminfo`); `None` when unreadable.
-fn node_free_bytes(n: u32) -> Option<usize> {
-    let text = std::fs::read_to_string(format!("/sys/devices/system/node/node{n}/meminfo")).ok()?;
-    let line = text.lines().find(|l| l.contains("MemFree:"))?;
-    let kb: usize = line.split_whitespace().rev().nth(1)?.parse().ok()?;
-    Some(kb * 1024)
-}
-
 #[test]
-fn kernel_pages_align_and_prefer_a_node() {
-    // Trace: no spec clause (the heap's kernel page source); D-3.10, M3.
+fn kernel_pages_align_and_leave_placement_to_first_touch() {
+    // Trace: no spec clause (the heap's kernel page source); D-3.28, M3.
     use niji_boundary::heap::KernelPages;
     use niji_rt::heap::{Pages, SEG};
     let pages = KernelPages;
     let a = pages.map(SEG, SEG, Some(0)).unwrap();
-    assert_eq!(a % SEG, 0, "aligned as asked (segments are found by address, D-3.10)");
+    assert_eq!(a % SEG, 0, "aligned as asked (segments are found by address, D-3.28)");
     fill(a as *mut c_void, 7, SEG);
-    // libniji controls the policy, not the placement. Kernel doc (admin-guide/mm/numa_memory_policy):
-    // MPOL_PREFERRED "attempts to allocate pages from the preferred node, but will fall back to
-    // other nodes" - the kernel also weighs zone watermarks, reclaim and page-cache state, so a page
-    // can land elsewhere with free memory on node 0 (FLAKE-NUMA-NODE, seen twice). Asserted: the mode
-    // and mask via get_mempolicy. The placement is only printed as a diagnostic.
-    match selftest::policy_of(a) {
-        Ok((mode, mask)) => {
-            assert_eq!(mode, niji_kernel::uapi::MPOL_PREFERRED as i32, "the preferred-node policy was applied");
-            assert_eq!(mask & 1, 1, "and it names node 0");
-            eprintln!(
-                "diagnostic: page on node {:?}, node 0 MemFree {:?}",
-                selftest::node_of(a).ok(),
-                node_free_bytes(0)
-            );
-        }
-        Err(e) => assert_eq!(e, niji_kernel::Errno::ENOSYS, "only a kernel without CONFIG_NUMA may refuse"),
-    }
     let b = pages.map(3 * PAGE, PAGE, None).unwrap();
     assert_eq!(bytes(b as *const c_void, 3 * PAGE), vec![0; 3 * PAGE], "fresh mappings read as zero");
+    // D-3.28: a mapping for a node's shard gets no memory policy of its own (no `mbind`, a call a
+    // sandbox may kill): the policy governing it is the one governing a mapping for no node,
+    // the process's, and the kernel places each page where it is first touched. Compared, not
+    // assumed: the test process may run under a policy of its own (numactl).
+    match (selftest::policy_of(a), selftest::policy_of(b)) {
+        (Ok(pa), Ok(pb)) => assert_eq!(pa, pb, "the node's mapping has a memory policy of its own (mode, first mask word)"),
+        (Err(e), _) | (_, Err(e)) => assert_eq!(e, niji_kernel::Errno::ENOSYS, "only a kernel without CONFIG_NUMA may refuse"),
+    }
     pages.unmap(a, SEG);
     pages.unmap(b, 3 * PAGE);
 }

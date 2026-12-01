@@ -1,0 +1,12 @@
+id = "D-3.28"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+supersedes = ["D-3.10"]
+story = "MALLOC-SECCOMP-SSHD-2"
+date = "2026-11-30"
+tests = ["crates/boundary/tests/s03_memory_symbols.rs", "crates/core/tests/heap_meta_products.rs"]
+body = '''
+**The heap is sharded and NUMA-aware, and leaves page placement to first touch: it sets no memory policy** (MALLOC-SECCOMP-SSHD-2, coordinator ruling #8968 of 2026-11-30; supersedes D-3.10). As D-3.10 had it: 64 shards, one per NUMA node, each with its own lock, free lists, current segment and counters on its own cache lines; 16 MiB segments aligned to 16 MiB, each belonging to one shard; slab records carry their owner shard and `free` from any thread returns a block to its owner; the address-to-segment registry is insert-only and read without locks, segments are never unmapped, only their pages discarded; bitmaps and use counts change only by atomic read-modify-write; large blocks have their own lock, with their `mmap`/`munmap` outside it; capacity 16 TiB of small blocks and 786,432 live large blocks in lazily mapped tables. Changed: a shard's mappings are no longer followed by `mbind(MPOL_PREFERRED)` for its node. The kernel places each page on the node of the thread that first touches it, and a shard's slabs are handed to threads of its node, so placement follows the shard without a policy call. Why, on merit: a sandbox that kills unlisted calls is common (OpenSSH's preauth filter is one), it lists the calls it expects of an allocator (`mmap`, `munmap`, `mremap`, `brk`, `madvise` with plain flags), and `mbind` is not among them, so on a machine with two or more nodes the first new mapping under such a filter killed the process; a killed process is worse than any placement gain, and the reference makes no such call. The `Pages` interface still passes the node with each mapping (an implementation may use it); the kernel page source ignores it. Measured on a two-node host (MALLOC-SECCOMP-SSHD-2 hand-back): the faults and the node of each page of a two-thread, two-node allocation run before and after. Test: `s03_memory_symbols::kernel_pages_align_and_leave_placement_to_first_touch` (a node's mapping carries no policy of its own) and `heap_meta_products::the_heap_grows_under_the_openssh_preauth_filter` (a second node's segment mapped under the filter).
+'''

@@ -1,0 +1,11 @@
+# MALLOC-SECCOMP-SSHD-2 plants on D-3.27 and D-3.28 (cargo xtask plants; format docs/plants.md). Run on a two-node
+# host: mbind-back needs a kernel with CONFIG_NUMA, and the filter test's node-change runs need two nodes. A plant that
+# removes every store to NODES or AS_LIMIT lets the compiler drop the static (the start-up state list then refuses
+# the build): no-start-nodes stores `core::hint::black_box(0)`, a 0 the compiler cannot fold that reads no static data
+# (a start that touches undeclared data is refused by the start-up data check, which hid plants2's and plants4's run).
+no-retry | crates/boundary/src/raw.rs | perl:s/mmap\(hint, len, prot, plain \| extra, -1, 0\)/mmap(hint, len, prot, plain \| 0x4000 \| extra, -1, 0)/ | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:returned NULL
+no-start-nodes | crates/boundary/src/heap.rs | perl:s/NODES\.store\(ask_nodes\(\), Relaxed\);/let _ = ask_nodes; NODES.store(core::hint::black_box(0), Relaxed);/ | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:killed by SIGSYS
+no-start-limit | crates/boundary/src/heap.rs | perl:s/AS_LIMIT\.store\(ask_address_limit\(\), Relaxed\);/let _ = ask_address_limit;/ | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:killed by SIGSYS
+no-thread-retry | crates/boundary/src/thread.rs | perl:s/raw::map_plain\(err, 0, len, prot, 0\)/raw::map_plain(Errno::ENOMEM, 0, len, prot, 0)/ | cargo test -p niji --test heap_meta_products the_heap_grows_under_the_openssh_preauth_filter | msg:pthread_create failed
+mbind-back | crates/boundary/src/heap.rs | perl:s/(        let addr = base\.checked_next_multiple_of\(align\.max\(PAGE\)\)\?;)/$1 if let Some(n) = _node { let _ = crate::ffi_sys::niji_sys_mbind(base as i64, total as i64, 1, core::ptr::from_ref(&(1u64 << n)).cast(), 65, 0); }/ | cargo test -p niji-boundary --test s03_memory_symbols kernel_pages_align_and_leave_placement_to_first_touch | msg:memory policy of its own
+no-note-limit | crates/boundary/src/posix/s24_system.rs | perl:s/crate::heap::note_address_limit\(l\.cur\);/let _ = l;/ | cargo test -p niji --test heap_meta_products address_space | msg:panicked
