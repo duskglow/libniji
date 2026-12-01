@@ -221,3 +221,11 @@ change = "added|removed"
 text = '^=== ((RC 0 |STEP )sh tools/deb/build\.sh (--flavour system )?--out <kit>/debs/(system|coexist) --work <kit>/debs/(system|coexist)-work|RC 0 mmdebstrap(; [0-9:]{8})?|ROOT: trixie buildd root, rustc 1\.95\.0, offline(; [0-9:]{8})?)$'
 reason = "from 2026-12-01.3 on step debs builds the .debs from step source's .dsc with dpkg-buildpackage in a clean, offline trixie root with rustc 1.95.0 (owner 11-30; coordinator #9060), checked byte-identical to tools/deb/build.sh in the same root (9 of 9), instead of build.sh on the role host: the two host build.sh STEP/RC lines go and the root's ROOT/RC lines come. 2026-12-01.3's ROOT and RC lines carried the clock time, dropped from the kit script after that run, so the next snapshot shows the same lines without it"
 ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-25"
+steps = '^source$'
+change = "new-step"
+serial = '^2026-12-01\.3$'
+reason = "step source (NIJI-SOURCE-PACKAGE) first ran at 2026-12-01.3, as a blocking step: 2026-12-01.2 left it out by design (its brief). Both runs gave the same .dsc, orig and debian tarballs (SOURCE: RESULT bad=0)"
+ref = "RELEASE-SNAPSHOT-1201C"
