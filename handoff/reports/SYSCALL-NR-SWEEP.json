@@ -1,0 +1,25 @@
+{
+ "task": "SYSCALL-NR-SWEEP",
+ "model": "opus",
+ "tokens": null,
+ "result": "Report: 319 wrappers probed under stock glibc 2.39 and libniji (strace, x86_64); 232 equal, 21 difference rows by impact in handoff/SYSCALL-NR-SWEEP.md; probe tool in tools/syscall_sweep/",
+ "branch": "task/syscall-nr-sweep",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "rename()/renameat() issue renameat2 with no fallback: under a filter returning ENOSYS for renameat2 they fail where stock (rename/renameat) succeeds", "recommendation": "issue rename/renameat as stock does (or fall back on ENOSYS); treat as a blocker candidate"},
+  {"item": "localtime/localtime_r/mktime/tzset first use issues prctl(PR_GET_TSC), in no allowlist read (dhcpcd, chrony, sshd preauth); dhcpcd logprintdate() calls localtime_r", "recommendation": "drop the prctl from the local-time path or move it before any user code; blocker candidate"},
+  {"item": "first mremap-path realloc per process opens /proc/sys/vm/mmap_min_addr (openat): KILL in dhcpcd's helper, EACCES in sshd preauth", "recommendation": "avoid the file read (a fixed bound or the auxiliary vector) or do it at start-up; blocker candidate"},
+  {"item": "accept -> accept4 also kills chronyd -F 1 (Debian default) on its NTS-KE accept()", "recommendation": "SECCOMP-ACCEPT-NR (briefed) covers it; mention chrony in its test"}
+ ],
+ "informational": [
+  "epoll_wait->epoll_pwait, poll->ppoll, pthread_create clone instead of clone3 plus first-use prlimit64, legacy path calls -> *at forms, malloc first use mmap+munmap instead of brk, stdio ioctl(TCGETS) per FILE, NSS shared cache (fstatfs, MAP_SHARED /dev/shm file): rows 5-20 of the report",
+  "Under clone3 ENOSYS, libniji posix_spawn/system/popen fall back to clone without CLONE_VM (works; the child copies the address space)",
+  "Start-up under libniji adds uname and get_mempolicy (matters for systemd SystemCallFilter=, applied before exec)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "wrappers whose syscall set differs from stock (seccomp allowlist hazards), listed for case-by-case fixes", "before": null, "after": 87, "unit": "probes differing of 319", "measured": true},
+  {"kind": "tooling", "what": "tools/syscall_sweep: rerunnable black-box strace comparison, ENOSYS fallback mode", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}
