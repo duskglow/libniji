@@ -195,3 +195,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-01\.2$'
 reason = "the loader's debug file 558552 -> 558544 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 7b9d3062... at 1201.1, 73bbd943... at 1201.2), so its debug file changes size"
 ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-22"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (101016|136245|241328|167106|100874|156126|136110|241173|103013|167074|162661|234058) instr_max N faults_median (48|50|52|54|56|64|67) faults_min (48|50|52|54|56|64|67) '
+serial = '^2026-12-01\.2$'
+reason = "instr_median moved by +1 to +4 on Zen 1 for the reference and libniji alike (reference pie0 101016 -> 101017, pie3 136245 -> 136247, kstart time 103013 -> 103015, res0 162661 -> 162664; libniji pie3 241328 -> 241330, time 167106 -> 167109, kstart pie3 241173 -> 241177, res0 234058 -> 234062) with every instr_min and fault count unchanged: run-to-run spread of the median, as A-16/A-19, not a change"
+ref = "RELEASE-SNAPSHOT-1201B-2"
