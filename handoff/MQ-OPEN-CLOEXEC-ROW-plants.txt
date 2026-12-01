@@ -1,6 +1,7 @@
 # MQ-OPEN-CLOEXEC-ROW plants: mq_open passes the caller's flags to the system call unchanged
 # (D-25.5, owner ruling 12-01 #9061). Adding O_CLOEXEC back on either path (without and with
 # O_CREAT) must fail posixipc_equals_the_reference at its seccomp case, where the filter fails
-# mq_open with EXDEV when the flags argument has O_CLOEXEC.
-cloexec-open | crates/core/src/ipc.rs | lit:sys.mq_open(kname, flags, 0, None) ==> sys.mq_open(kname, flags | O_CLOEXEC, 0, None) | cargo test -p niji --test posixipc_products | msg:niji filtered, O_RDONLY: EXDEV
-cloexec-create | crates/core/src/ipc.rs | lit:sys.mq_open(kname, flags, mode, attr) ==> sys.mq_open(kname, flags | O_CLOEXEC, mode, attr) | cargo test -p niji --test posixipc_products | msg:niji filtered, O_RDWR\|O_CREAT\|O_EXCL: EXDEV
+# mq_open with EXDEV when the flags argument has O_CLOEXEC. (`BitOr::bitor` is `flags | O_CLOEXEC`
+# written without the field separator.)
+cloexec-open | crates/core/src/ipc.rs | lit:sys.mq_open(kname, flags, 0, None) ==> sys.mq_open(kname, core::ops::BitOr::bitor(flags, O_CLOEXEC), 0, None) | cargo test -p niji --test posixipc_products | msg:niji filtered, O_RDONLY: EXDEV
+cloexec-create | crates/core/src/ipc.rs | lit:sys.mq_open(kname, flags, mode, attr) ==> sys.mq_open(kname, core::ops::BitOr::bitor(flags, O_CLOEXEC), mode, attr) | cargo test -p niji --test posixipc_products | msg:niji filtered, O_RDWR.O_CREAT.O_EXCL: EXDEV
