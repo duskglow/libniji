@@ -1,0 +1,6 @@
+# RELEASE-SNAPSHOT-1201B-2: plants for the allowed.toml entries this snapshot adds (A-21..A-23). Each breaks one entry so
+# that load_allowed() refuses the list; test_registry_and_allowed_list_load loads the tracked list and must fail.
+rs1201b2-a21-dup-id | tools/snapshot/allowed.toml | lit:id = "A-21" ==> id = "A-20" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-20
+rs1201b2-a22-dup-id | tools/snapshot/allowed.toml | lit:id = "A-22" ==> id = "A-21" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-21
+rs1201b2-a23-dup-id | tools/snapshot/allowed.toml | lit:id = "A-23" ==> id = "A-22" | python3 -I tools/snapshot/test_validate.py | msg:duplicate id A-22
+rs1201b2-a23-no-reason | tools/snapshot/allowed.toml | lit:reason = "yl-ref (advisory control ==> reasn = "yl-ref (advisory control | python3 -I tools/snapshot/test_validate.py | msg:A-23 lacks reason
