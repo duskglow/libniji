@@ -1,0 +1,22 @@
+{
+  "task": "RELEASE-SNAPSHOT-1201C",
+  "result": "snapshot 2026-12-01.3 of faad8ee91: first with the source package (.dsc, orig, debian tarballs) staged and .debs built from the .dsc in an offline trixie root with rustc 1.95.0, 9 of 9 byte-identical to build.sh in the same root; verdict: see hand-back first line",
+  "branch": "task/release-snapshot-1201c",
+  "head": "6e45fa280",
+  "jobs": [
+    {"host": "mei", "label": "release-snapshot-1201c-gate-2"},
+    {"host": "mei", "label": "release-snapshot-1201c-plants-2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Steps that read products.tgz or the role tree (start-up counts, gate) measure the role host's build of the head (rustc 1.99.1, gcc 13.3), not the root-built binaries in the staged .debs; the measured libc.so.6 and ld.so were byte-identical to 1201.2's",
+    "Role kit plants.sh now builds the system-flavour products on the host when absent (the kit plants package them); debs-user.sh could copy the root's products out instead",
+    "tools/snapshot/kit/source.sh printed a bare bad=0, not a result line, so the blocking rule bad == 0 found no value; fixed (SOURCE: RESULT bad=N), step rerun",
+    "heapnode (issue #21 bound, 37752 > 35000 KiB), fp, yhc, drp, drp-ref, g14b, g14bstock, y14, y14r, dlcd, gn, hp4, yb9, yb10, yl-ref, ystage2cmp: rc != 0 as at 1201.2 (rc == prev), no new lines"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "snapshot .debs built from the published .dsc in a clean offline trixie root (rustc 1.95.0), reproducible against build.sh in the same root: 9 of 9 identical", "before": null, "after": 9, "unit": "identical debs", "measured": true},
+    {"kind": "unblock", "what": "Yohane item 3b: a published snapshot with the source package (tag for their sbuild comparison)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
