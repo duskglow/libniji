@@ -1,6 +1,19 @@
 # RELEASE-SNAPSHOT-1201A: blocker snapshot 2026-12-01.1 of be4224934 (MALLOC-SECCOMP-SSHD-4: sshd logins)
 
-## State (leg 2 hands back PENDING JOBS: the driver keeps running)
+## Final (leg 3, RELEASE-SNAPSHOT-1201A-2, branch `task/release-snapshot-1201a-2`): SNAPSHOT-READY, done
+* Verdict (08:40Z): `SNAPSHOT-READY be42249344288a38059b1b735bb88c257c5c0259`; 113 pass, 0 fail, 1 not run
+  (`source`, by design); differences: 0 new, 48 recorded. report.txt has no FAIL and no NEW line.
+* cdiff (mei, Skylake-SP) ended 08:39:32Z rc 0, 8674 s (30.1: 9087 s). The driver then exited by itself.
+* Blocker proof re-checked on the staged deb: libc6 deb sha256 94a621ad..., its libc.so.6 e2ba99e4... and
+  ld-linux-x86-64.so.2 7b9d3062... equal the ones in kanon `~/logs/release-snapshot-1201a-vm.log` (OVERALL PASS, ssh
+  login PASS); SHA256SUMS -c clean in keke `~/release-staging/snapshot-20261201.1/`. Staged: the driver's `stage`
+  step (done-pass); nothing more to do.
+* Validation wall, first job start to last end: 05:12:42Z to 08:39:32Z = 12410 s (30.1: 10666 s).
+* Leg 3 step 0 on the inherited head: clippy rc 0 (only the clippy.toml/Cargo.toml MSRV warning, NIJI-SOURCE-PACKAGE's),
+  static rc 0. No code change in leg 3; its commits touch handoff/ only, so leg 2's gate and plants still prove the tree.
+* Nothing left. Do not redo: kits, run, allowed.toml A-17..A-20, VM proof, staging.
+
+## State at leg 2's hand-back (history)
 * Branch `task/release-snapshot-1201a`. Snapshot head `be42249344288a38059b1b735bb88c257c5c0259`, serial
   **2026-12-01.1**, previous 30.1 (1130A's `~/w/.scratch/RELEASE-SNAPSHOT-1130A/st301`).
 * Gated head (tree of everything outside handoff/): `32327f5fb` (A-20). Later commits touch handoff/ only.
@@ -29,7 +42,7 @@
 * Story jobs on the gated head, keke: `release-snapshot-1201a-gate` (affected: ok; allowed.toml is docs-only, 0
   test targets, static) and `release-snapshot-1201a-plants` (5 CAUGHT of 5; `handoff/RELEASE-SNAPSHOT-1201A-plants.txt`).
 
-## Exact next step (whoever picks this up after cdiff ends)
+## Next step as leg 2 left it (done by leg 3; history)
 1. `ssh mei '~/bin/jobwait snap-20261201-1-cdiff-1'`; wait one driver interval (60 s) so it fetches the evidence.
 2. `python3 -I tools/snapshot/validate.py verdict --state ~/w/.scratch/RELEASE-SNAPSHOT-1201A/st011`: first line
    `SNAPSHOT-READY be42249...` means the staged debs are the snapshot (already staged, hash checked). A NEW line from
