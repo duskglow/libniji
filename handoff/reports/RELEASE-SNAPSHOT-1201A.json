@@ -1,0 +1,21 @@
+{
+ "task": "RELEASE-SNAPSHOT-1201A",
+ "result": "WIP (leg 1, REFRESH): snapshot 2026-12-01.1 of be42249344288a38059b1b735bb88c257c5c0259 running; step 3 VM login proof PASS on the snapshot's libc.so.6/ld.so; 26 differences so far recorded (A-17..A-19)",
+ "branch": "task/release-snapshot-1201a",
+ "head": null,
+ "jobs": [
+  {"host": "kanon", "label": "release-snapshot-1201a-vm"},
+  {"host": "keke", "label": "snap-20261201-1-gate-1"},
+  {"host": "keke", "label": "snap-20261201-1-plants-1"}
+ ],
+ "rulings": [],
+ "informational": [
+  "next carries NIJI-SOURCE-PACKAGE's non-blocking snapshot step 'source' (no kit script in the 30.1 kits); run with --only without it (flag #9016)",
+  "role class on a Zen 1 role: smoke 1170 s vs 483 s, debs 2390 s vs 919 s on Skylake-SP at 30.1 (flag #9017)",
+  "validate.py kit: a nested --exclude (gn/libgo.sh) counts as an inventory mismatch; inventory() matches top-level names only"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "ssh login on a copy of Yohane's image with snapshot 2026-12-01.1's libc.so.6 and ld.so (control: preauth memory allocation failed)", "before": null, "after": null, "unit": "pass", "measured": true}
+ ]
+}
