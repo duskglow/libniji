@@ -54,13 +54,13 @@ pub extern "C" fn listen(fd: c_int, backlog: c_int) -> c_int {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn accept(fd: c_int, addr: *mut c_void, len: Option<&mut c_uint>) -> c_int {
     // UNSAFE(slice) SAFETY: addr is NULL or holds *len writable bytes (§15.1).
-    cancel::point(ret::fd(unsafe { conv::addr_out(addr, len) }.and_then(|o| net_compat::accept(&CP, conv::fd(fd), o, 0))))
+    cancel::point(ret::fd(unsafe { conv::addr_out(addr, len) }.and_then(|o| net_compat::accept(&CP, conv::fd(fd), o, None))))
 }}
 
 export! { "GLIBC_2.10";
 pub extern "C" fn accept4(fd: c_int, addr: *mut c_void, len: Option<&mut c_uint>, flags: c_int) -> c_int {
     // UNSAFE(slice) SAFETY: addr is NULL or holds *len writable bytes (§15.1).
-    cancel::point(ret::fd(unsafe { conv::addr_out(addr, len) }.and_then(|o| net_compat::accept(&CP, conv::fd(fd), o, conv::bits(flags)))))
+    cancel::point(ret::fd(unsafe { conv::addr_out(addr, len) }.and_then(|o| net_compat::accept(&CP, conv::fd(fd), o, Some(conv::bits(flags))))))
 }}
 
 export! { "GLIBC_2.2.5";

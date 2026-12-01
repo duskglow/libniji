@@ -26,6 +26,11 @@ long niji_sys_listen(long a0, long a1)
     return niji_raw2(NIJI_NR_listen, a0, a1);
 }
 
+long niji_sys_accept(long a0, void *a1, void *a2)
+{
+    return niji_raw3(NIJI_NR_accept, a0, (long)a1, (long)a2);
+}
+
 long niji_sys_accept4(long a0, void *a1, void *a2, long a3)
 {
     return niji_raw4(NIJI_NR_accept4, a0, (long)a1, (long)a2, a3);

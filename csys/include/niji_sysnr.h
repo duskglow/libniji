@@ -195,6 +195,7 @@
 #define NIJI_NR_socketpair 53
 #define NIJI_NR_bind 49
 #define NIJI_NR_listen 50
+#define NIJI_NR_accept 43
 #define NIJI_NR_accept4 288
 #define NIJI_NR_connect 42
 #define NIJI_NR_shutdown 48
