@@ -6,13 +6,19 @@
  * first) and the raised exception flags, and whether all three equal the default version's. The
  * reference and libniji must print the same text (crates/core/tests/crt_products.rs).
  *
+ * It also binds libc.so.6's pthread_getattr_np@GLIBC_2.2.5 (upstream's Rust release binaries bind it
+ * beside log2f and exp2) and compares the attributes it reports with the default's, and it checks that
+ * dlvsym(RTLD_DEFAULT, name, "GLIBC_2.2.5") finds each old version this program binds.
+ *
  * Build: cc -O1 -fno-builtin libm_compat_versions.c -lm
  * With -DPROBE_ALL it also binds the old versions libniji does not export (the reference's record,
  * spec/behaviour/libm-compat.glibc.txt), and prints only a summary per name and the differing cases. */
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fenv.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,16 +36,18 @@ OLD(hypot, double, (double, double)) NEW(hypot, "GLIBC_2.35", double, (double, d
 OLD(hypotf, float, (float, float)) NEW(hypotf, "GLIBC_2.35", float, (float, float))
 OLD(log, double, (double)) NEW(log, "GLIBC_2.29", double, (double))
 OLD(log2, double, (double)) NEW(log2, "GLIBC_2.29", double, (double))
-#ifdef PROBE_ALL
 OLD(exp2, double, (double)) NEW(exp2, "GLIBC_2.29", double, (double))
-OLD(lgamma, double, (double)) NEW(lgamma, "GLIBC_2.23", double, (double))
 OLD(expf, float, (float)) NEW(expf, "GLIBC_2.27", float, (float))
 OLD(exp2f, float, (float)) NEW(exp2f, "GLIBC_2.27", float, (float))
-OLD(exp10f, float, (float)) NEW(exp10f, "GLIBC_2.32", float, (float))
 OLD(logf, float, (float)) NEW(logf, "GLIBC_2.27", float, (float))
 OLD(log2f, float, (float)) NEW(log2f, "GLIBC_2.27", float, (float))
-OLD(lgammaf, float, (float)) NEW(lgammaf, "GLIBC_2.23", float, (float))
 OLD(powf, float, (float, float)) NEW(powf, "GLIBC_2.27", float, (float, float))
+OLD(pthread_getattr_np, int, (pthread_t, pthread_attr_t *))
+NEW(pthread_getattr_np, "GLIBC_2.32", int, (pthread_t, pthread_attr_t *))
+#ifdef PROBE_ALL
+OLD(lgamma, double, (double)) NEW(lgamma, "GLIBC_2.23", double, (double))
+OLD(exp10f, float, (float)) NEW(exp10f, "GLIBC_2.32", float, (float))
+OLD(lgammaf, float, (float)) NEW(lgammaf, "GLIBC_2.23", float, (float))
 OLD(lgammal, long double, (long double)) NEW(lgammal, "GLIBC_2.23", long double, (long double))
 #endif
 
@@ -174,7 +182,6 @@ static void run_d1(const char *name, d1 old, d1 def, int n)
     summary(name);
 }
 
-#ifdef PROBE_ALL
 static void run_f1(const char *name, f1 old, f1 def, int n)
 {
     for (int i = 0; i < n; i++) {
@@ -189,6 +196,61 @@ static void run_f1(const char *name, f1 old, f1 def, int n)
     summary(name);
 }
 
+/* pthread_getattr_np's two versions on the calling thread: the return value, whether the stack (address
+ * and size) is the same, the guard size and the detach state. */
+static void attrs(const char *who)
+{
+    pthread_attr_t a, b;
+    void *sa = 0, *sb = 0;
+    size_t za = 0, zb = 0, ga = 0, gb = 0;
+    int da = -1, db = -1;
+    int ra = pthread_getattr_np_old(pthread_self(), &a), rb = pthread_getattr_np_new(pthread_self(), &b);
+    if (!ra)
+        pthread_attr_getstack(&a, &sa, &za), pthread_attr_getguardsize(&a, &ga), pthread_attr_getdetachstate(&a, &da);
+    if (!rb)
+        pthread_attr_getstack(&b, &sb, &zb), pthread_attr_getguardsize(&b, &gb), pthread_attr_getdetachstate(&b, &db);
+    int same = ra == rb && sa == sb && za == zb && ga == gb && da == db;
+    cases++;
+    diffs += !same;
+    if (verbose || !same)
+        printf("pthread_getattr_np@GLIBC_2.2.5(%s) = %d guard %zu detach %d: %s\n", who, ra, ga, da,
+               same ? "same as default" : "DIFFERS from default");
+    if (!ra)
+        pthread_attr_destroy(&a);
+    if (!rb)
+        pthread_attr_destroy(&b);
+}
+
+static void *attrs_thread(void *who)
+{
+    attrs(who);
+    return 0;
+}
+
+static void run_attrs(void)
+{
+    pthread_t t;
+    pthread_attr_t at;
+    attrs("initial thread");
+    if (!pthread_create(&t, 0, attrs_thread, "default thread"))
+        pthread_join(t, 0);
+    pthread_attr_init(&at);
+    pthread_attr_setstacksize(&at, 1 << 20);
+    pthread_attr_setguardsize(&at, 3 * 4096);
+    if (!pthread_create(&t, &at, attrs_thread, "1 MiB stack, 12 KiB guard"))
+        pthread_join(t, 0);
+    pthread_attr_destroy(&at);
+    summary("pthread_getattr_np");
+}
+
+/* dlvsym finds each old version by its version name; the address must be the one the link bound. */
+static void found(const char *name, void *bound)
+{
+    void *p = dlvsym(RTLD_DEFAULT, name, "GLIBC_2.2.5");
+    printf("dlvsym(%s, GLIBC_2.2.5): %s\n", name, !p ? "not found" : p == bound ? "the bound old version" : "another address");
+}
+
+#ifdef PROBE_ALL
 static void run_l1(const char *name)
 {
     for (int i = 0; i < N; i++) {
@@ -216,16 +278,21 @@ int main(int argc, char **argv)
     run_f2("hypotf", hypotf_old, hypotf_new);
     run_d1("log", log_old, log_new, NLOG);
     run_d1("log2", log2_old, log2_new, NLOG);
-#ifdef PROBE_ALL
     run_d1("exp2", exp2_old, exp2_new, N);
-    run_d1("lgamma", lgamma_old, lgamma_new, N);
     run_f1("expf", expf_old, expf_new, N);
     run_f1("exp2f", exp2f_old, exp2f_new, N);
-    run_f1("exp10f", exp10f_old, exp10f_new, N);
     run_f1("logf", logf_old, logf_new, NLOG);
     run_f1("log2f", log2f_old, log2f_new, NLOG);
-    run_f1("lgammaf", lgammaf_old, lgammaf_new, N);
     run_f2("powf", powf_old, powf_new);
+    run_attrs();
+#define FOUND(n) found(#n, (void *)n##_old)
+    FOUND(fmod), FOUND(fmodf), FOUND(exp), FOUND(exp10), FOUND(pow), FOUND(hypot), FOUND(hypotf), FOUND(log);
+    FOUND(log2), FOUND(exp2), FOUND(expf), FOUND(exp2f), FOUND(logf), FOUND(log2f), FOUND(powf);
+    FOUND(pthread_getattr_np);
+#ifdef PROBE_ALL
+    run_d1("lgamma", lgamma_old, lgamma_new, N);
+    run_f1("exp10f", exp10f_old, exp10f_new, N);
+    run_f1("lgammaf", lgammaf_old, lgammaf_new, N);
     run_l1("lgammal");
 #endif
     return 0;

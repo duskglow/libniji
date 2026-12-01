@@ -1,0 +1,18 @@
+{"task": "COMPAT-OLD-VERSIONS-2-2-5",
+ "result": "exp2, expf, exp2f, powf (aliases), logf, log2f (own entries: +NaN for a negative argument) and pthread_getattr_np (alias) exported at GLIBC_2.2.5, probe-proven against stock via dlvsym; upstream cargo/rustc/rustdoc 1.94.0 run --version on libniji with LD_BIND_NOW=1, all 446 GLIBC references resolve",
+ "branch": "task/compat-old-versions-2-2-5",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "compat-old-versions-2-2-5-gate"}, {"host": "mei", "label": "compat-old-versions-2-2-5-plants-2"}],
+ "rulings": [],
+ "informational": [
+  "sweep: 141 non-default versions stock defines that no libniji library exports (105 libc, 22 libm, 7 libcrypt.so.1 = libxcrypt not glibc, 6 libnsl GLIBC_PRIVATE, 1 ld.so placeholder): handoff/COMPAT-OLD-VERSIONS-2-2-5-sweep.tsv",
+  "affected names FULL escalations (generated compat_aliases.S, compat-missing-libm.tsv): FULL is the train's; the direct tier ran green (2803 passed)",
+  "role mei:~/w/s1 has a 10-hour-old process not from this run (snap-t-a-1, /tmp/snapval-*), left untouched",
+  "Yohane's message says 'eight symbols' but lists seven; the brief's seven are what was done"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "programs binding exp2, expf, exp2f, logf, log2f, powf or pthread_getattr_np at GLIBC_2.2.5 load (upstream Rust 1.94.0 cargo/rustc/rustdoc; trixie consumers 4, 2, 1, 3, 3, 1, 1)", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "unblock", "what": "Yohane's rustc 1.95 bootstrap seeded with upstream 1.94.0 binaries", "before": null, "after": null, "unit": null, "measured": false},
+  {"kind": "coverage", "what": "old_libm_versions_bind_and_match_the_reference: six more libm old versions, pthread_getattr_np, and a dlvsym check of all sixteen", "before": null, "after": null, "unit": null, "measured": true}
+ ]}

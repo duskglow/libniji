@@ -7,16 +7,10 @@
 symbol	version
 _LIB_VERSION	GLIBC_2.2.5
 exp10f	GLIBC_2.2.5
-exp2	GLIBC_2.2.5
-exp2f	GLIBC_2.2.5
-expf	GLIBC_2.2.5
 lgamma	GLIBC_2.2.5
 lgammaf	GLIBC_2.2.5
 lgammal	GLIBC_2.2.5
-log2f	GLIBC_2.2.5
-logf	GLIBC_2.2.5
 matherr	GLIBC_2.2.5
-powf	GLIBC_2.2.5
 totalorder	GLIBC_2.25
 totalorderf	GLIBC_2.25
 totalorderf128	GLIBC_2.26

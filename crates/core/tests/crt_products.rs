@@ -7,7 +7,8 @@
 //! checked against the x86-64 psABI's `.init`/`.fini` layout. Needs the products
 //! (`cargo xtask so`), `cc`, `c++`, `gprof`, `readelf`, `objcopy` and `nm`; without the tools the test
 //! says so and passes. The same plain link also builds a program that binds `libm.so.6`'s old
-//! versions (`fmod@GLIBC_2.2.5`, SYS-COMPAT-VERSIONS; `log`, `log2`) and one that binds `libc.so.6`'s
+//! versions (`fmod@GLIBC_2.2.5`, SYS-COMPAT-VERSIONS; `log`, `log2`; the float set, `exp2` and
+//! `libc.so.6`'s `pthread_getattr_np`, COMPAT-OLD-VERSIONS-2-2-5) and one that binds `libc.so.6`'s
 //! `pthread_sigmask@GLIBC_2.2.5` (SYS-COMPAT-VERSIONS-REST), and compares each with the reference.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "support/skip_note.rs"]
@@ -508,8 +509,11 @@ fn old_libm_versions_bind_and_match_the_reference() {
     drive("cc", Some(&lib), &[ldso(), format!("-L{}", s(&soname)), format!("-Wl,-rpath-link={}", s(&p)), s(&obj), "-lm".into(), "-o".into(), s(&exe)]);
     let bound = bound_versions(&exe);
     // (name, default version, cases, cases where the old version differs from the default): the old
-    // versions Debian trixie's programs bind. The old logarithms give a NaN with the sign bit clear for
-    // a negative argument (8 cases; a NaN argument, of either sign, is not one of them).
+    // versions Debian trixie's programs bind, and those upstream's Rust 1.94.0 release binaries bind
+    // (exp2, log2f, pthread_getattr_np; COMPAT-OLD-VERSIONS-2-2-5) with the rest of the float set. The
+    // old logarithms give a NaN with the sign bit clear for a negative argument (8 cases; a NaN
+    // argument, of either sign, is not one of them). pthread_getattr_np (libc.so.6): the initial
+    // thread, a default thread and one with its own stack and guard sizes.
     let names = [
         ("fmod", "GLIBC_2.38", 484, 0),
         ("fmodf", "GLIBC_2.38", 484, 0),
@@ -520,6 +524,13 @@ fn old_libm_versions_bind_and_match_the_reference() {
         ("hypotf", "GLIBC_2.35", 484, 0),
         ("log", "GLIBC_2.29", 24, 8),
         ("log2", "GLIBC_2.29", 24, 8),
+        ("exp2", "GLIBC_2.29", 22, 0),
+        ("expf", "GLIBC_2.27", 22, 0),
+        ("exp2f", "GLIBC_2.27", 22, 0),
+        ("logf", "GLIBC_2.27", 24, 8),
+        ("log2f", "GLIBC_2.27", 24, 8),
+        ("powf", "GLIBC_2.27", 484, 0),
+        ("pthread_getattr_np", "GLIBC_2.32", 3, 0),
     ];
     for (name, default, ..) in names {
         for pair in [format!("{name}@GLIBC_2.2.5"), format!("{name}@{default}")] {
@@ -545,18 +556,27 @@ fn old_libm_versions_bind_and_match_the_reference() {
         assert!(want.contains(&format!("\n{name}@GLIBC_2.2.5: {cases} cases, {diffs} differ from the default\n")), "the reference, {name}:\n{want}");
     }
     let got = run_v(&exe, Some(&p));
-    // Cases where libniji's DEFAULT pow differs from the reference's (both libraries print "same as
-    // default" for them, so the old version is still the default's alias): an exact subnormal
-    // result raises FE_UNDERFLOW in the reference only (IEEE 754 7.5: underflow needs an inexact
-    // tiny result). pow(-1, +-1e308) = 1 and the signalling-NaN cases (sNaN^+-0, 1^sNaN: a quiet
-    // NaN with FE_INVALID) are compared like every other case (MATH-POW-EDGES).
-    const DEFAULT_POW: [&str; 3] = [
+    // dlvsym(RTLD_DEFAULT, name, "GLIBC_2.2.5") finds each old version, at the address the link bound
+    // (a program that looks the old version up at run time gets the same function).
+    for (name, ..) in names {
+        let line = format!("\ndlvsym({name}, GLIBC_2.2.5): the bound old version\n");
+        assert!(want.contains(&line) && got.contains(&line), "{}: the reference and libniji:\n{want}\n{got}", line.trim());
+    }
+    // Cases where libniji's DEFAULT pow and powf differ from the reference's (both libraries print
+    // "same as default" for them, so the old version is still the default's alias): an exact
+    // subnormal result raises FE_UNDERFLOW in the reference only (IEEE 754 7.5: underflow needs an
+    // inexact tiny result; docs/differences-from-glibc.md). pow(-1, +-1e308) = 1 and the
+    // signalling-NaN cases (sNaN^+-0, 1^sNaN: a quiet NaN with FE_INVALID) are compared like every
+    // other case (MATH-POW-EDGES).
+    const DEFAULT_POW: [&str; 5] = [
         "pow@GLIBC_2.2.5(0x1p-1, 0x1p+10)",
         "pow@GLIBC_2.2.5(0x0.012688b70e62bp-1022, 0x1p+0)",
         "pow@GLIBC_2.2.5(-0x0.012688b70e62bp-1022, 0x1p+0)",
+        "powf@GLIBC_2.2.5(0x1.16c2p-133, 0x1p+0)",
+        "powf@GLIBC_2.2.5(-0x1.16c2p-133, 0x1p+0)",
     ];
     for g in got.lines().filter(|g| DEFAULT_POW.iter().any(|k| g.starts_with(&format!("{k} = ")))) {
-        assert!(g.ends_with(": same as default"), "libniji's old pow is its default's alias: {g}");
+        assert!(g.ends_with(": same as default"), "libniji's old pow and powf are their defaults' aliases: {g}");
     }
     let differ: Vec<String> = got
         .lines()

@@ -59,7 +59,6 @@ pthread_atfork	GLIBC_2.2.5
 pthread_attr_getaffinity_np	GLIBC_2.3.3
 pthread_attr_setaffinity_np	GLIBC_2.3.3
 pthread_getaffinity_np	GLIBC_2.3.3
-pthread_getattr_np	GLIBC_2.2.5
 pthread_kill_other_threads_np	GLIBC_2.2.5
 pthread_setaffinity_np	GLIBC_2.3.3
 quick_exit	GLIBC_2.10
