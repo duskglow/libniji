@@ -104,6 +104,12 @@ O_RDWR|O_NONBLOCK: flags 0x800 maxmsg 2 msgsize 8 curmsgs 0
 O_RDWR|O_NONBLOCK descriptor: cloexec=yes access=RDWR append=no nonblock=yes
 O_WRONLY|O_CLOEXEC descriptor: cloexec=yes access=WRONLY append=no nonblock=no
 mq_receive on O_WRONLY: EBADF
+filtered, O_RDONLY: ok
+filtered, O_RDONLY descriptor: cloexec=yes access=RDONLY append=no nonblock=no
+filtered, O_RDWR|O_CREAT|O_EXCL: ok
+filtered, O_RDWR|O_CREAT|O_EXCL descriptor: cloexec=yes access=RDWR append=no nonblock=no
+filtered, O_RDONLY|O_CLOEXEC: EXDEV
+mq_open flags under a seccomp filter: child exited 0
 mq_send on O_RDONLY: EBADF
 access mode 3: EINVAL
 O_TRUNC: ok
