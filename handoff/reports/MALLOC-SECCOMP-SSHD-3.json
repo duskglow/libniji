@@ -1,0 +1,26 @@
+{
+  "task": "MALLOC-SECCOMP-SSHD-3",
+  "result": "COMPLETE: the allocator's sandbox fix (chain MALLOC-SECCOMP-SSHD, -2) is proven: direct gate, start-up checks and all 6 plants CAUGHT; the no-start-nodes plant fixed (its mutant read undeclared start-up data, so it never built); ruling #8983 second case (the allowed-node answer still decides shard-by-node), bounds +1 stand",
+  "branch": "task/malloc-seccomp-sshd-3",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "malloc-seccomp-sshd-2-gate3"},
+    {"host": "keke", "label": "malloc-seccomp-sshd-2-startup"},
+    {"host": "mei", "label": "malloc-seccomp-sshd-3-plants2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Ruling #8983 case: with mbind gone the allowed-node answer is still consumed: Heap::decide_topology sets numa from allowed_nodes() > 1 and Heap::shard_of then chooses the shard by the thread's node (first touch keeps each shard's slabs on that node, D-3.28). So get_mempolicy stays, read at start-up, and the three DYN-START-RING bounds stay raised by exactly 1 (empty 24, three 51, clock 24; ff3cf17af, reason D-3.27). Static empty program: +2 start-up calls, user instructions 2613 -> 2798 (+185), faults 8 -> 8, as measured on the last leg; a program whose first slow path runs made both calls before (moved, not added).",
+    "Ruling #8984 followed: pthread_create's first-call prlimit64(RLIMIT_STACK) and uname are left for the owner's restricted-environments line.",
+    "FULL: the train's (crates/libc-so/startup-state.list is a product linker input); gate3 ran the bounded set it names.",
+    "The code is MALLOC-SECCOMP-SSHD-2's head c95486987 unchanged; this leg's commits touch handoff/ only. gate3 and startup ran on that code (keke role r2), plants2 on mei role s1.",
+    "Superseded: keke:malloc-seccomp-sshd-2-plants4 (5 CAUGHT, no-start-nodes WARN-NO-MSG: the mutant stored process::secure() so the start code read SECURE, undeclared start-up data, and the products build was refused); mei:malloc-seccomp-sshd-3-plants (the fixed plant alone, CAUGHT; plants2 runs the whole file); keke:malloc-seccomp-sshd-2-plants3 (rc 124, the old mutant).",
+    "node_hint falls back to the getcpu system call without a vDSO (multi-node only); unchanged.",
+    "VM proof (Aqours image, sshd-auth login) ran on the first leg's head, not on this code; the oracle heap_address_space.c modes sshd, sshd-first and sshd-threads cover the filter in the gate."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "malloc inside OpenSSH's preauth seccomp filter (sshd-auth): no MAP_NORESERVE refusal, no killed mbind/prlimit64/get_mempolicy after start-up; Aqours alpha-1 blocker", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "coverage", "what": "no-start-nodes plant builds and is CAUGHT (6 of 6 plants on the chain)", "before": 5, "after": 6, "unit": "plants CAUGHT", "measured": true}
+  ]
+}
