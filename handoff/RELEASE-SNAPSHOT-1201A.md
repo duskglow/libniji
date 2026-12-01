@@ -33,6 +33,11 @@
   Each entry pins its values and serial 2026-12-01.1.
 
 ## Exact next step (leg 2)
+DEADLINE: the refresh keeps the run's wall-time deadline (2026-12-01T09:08:32Z); cdiff ends about 08:50Z. While
+waiting, do 2 and 3 for every step already ended (interim verdicts are safe: they only rewrite st011's verdict.json
+and report.txt). If cdiff (or another step) is still running at about 08:20Z: push, and hand back `PENDING JOBS:`
+naming `mei:snap-20261201-1-cdiff-1` (and any other running step) plus the gate/plants of the final head, with
+the interim verdict's lines; staging then waits for the coordinator (flag #9017 names the cause).
 1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1201A/status.sh` (driver alive? counts). Wait with `ssh mei '~/bin/jobwait
    snap-20261201-1-cdiff-1'` (critical path; started ~06:19Z, 30.1 took 9087 s) and the skylake-sp start-up steps.
 2. `python3 -I tools/snapshot/validate.py verdict --state <scratch>/st011`; read report.txt's FAIL and NEW lines.
