@@ -380,7 +380,10 @@ pub extern "C" fn gnu_get_libc_release() -> *const c_char {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn sysinfo(info: Option<&mut Sysinfo>) -> c_int {
-    ret::store(info, CSys.sysinfo())
+    // A thin wrapper (§24.6): the kernel writes into the caller's structure and answers a NULL
+    // one with EFAULT itself, so a tracer sees the call as the caller made it.
+    let p = info.map_or(core::ptr::null(), |i| core::ptr::from_mut(i).cast_const());
+    ret::zero(raw::syscall(nr::SYSINFO, [addr_word(p), 0, 0, 0, 0, 0]).map(drop))
 }}
 
 export! { "GLIBC_2.2.5";

@@ -401,6 +401,89 @@ fn s24_6_c_2() {
     assert!(i.uptime > 0 && i.procs > 0 && i.freeram <= i.totalram);
 }
 #[test]
+fn s24_6_c_2_caller_pointer() {
+    // s24_6_c_2 (and no spec clause for NULL: the reference, probed with strace, makes the call
+    // with NULL and returns the kernel's -1/EFAULT): sysinfo hands the kernel the caller's pointer
+    // as given, so a tracer sees `sysinfo(NULL) = -1 EFAULT` and the kernel fills the caller's
+    // structure. A forked child runs it under a seccomp filter that answers SYS_sysinfo with NULL
+    // with the marker errno 121 (the call was made, with NULL, and its result reported), lets it
+    // through with the caller's address and fails any other address (a buffer of libniji's own)
+    // with 120; it exits 10 for a wrong NULL result, 11 for a wrong filled one, or 100 when it
+    // cannot install the filter. Without the filter the kernel answers NULL with EFAULT.
+    #[repr(C)]
+    struct Insn {
+        code: u16,
+        jt: u8,
+        jf: u8,
+        k: u32,
+    }
+    #[repr(C)]
+    struct Prog {
+        len: u16,
+        filter: *const Insn,
+    }
+    const SYS_SYSINFO: u32 = 99; // x86_64, as fork 57, prctl 157, exit_group 231 and wait4 61 below
+    const RET_ERRNO: u32 = 0x0005_0000;
+    const RET_ALLOW: u32 = 0x7fff_0000;
+    let mut si = niji_kernel::uapi::Sysinfo::default();
+    let addr = (&raw mut si).addr() as u64;
+    let (lo, hi) = (addr as u32, (addr >> 32) as u32);
+    // seccomp_data: nr at 0, args[0] at 16 (low word) and 20 (high word, little-endian).
+    let ld = |k| Insn { code: 0x20, jt: 0, jf: 0, k };
+    let jeq = |k, jt, jf| Insn { code: 0x15, jt, jf, k };
+    let ret = |k| Insn { code: 0x06, jt: 0, jf: 0, k };
+    let f = [
+        ld(0),
+        jeq(SYS_SYSINFO, 1, 0),
+        ret(RET_ALLOW), // not sysinfo
+        ld(16),
+        jeq(0, 0, 3),
+        ld(20),
+        jeq(0, 0, 1),
+        ret(RET_ERRNO | 121), // NULL: the call was made with it
+        ld(16),
+        jeq(lo, 0, 3),
+        ld(20),
+        jeq(hi, 0, 1),
+        ret(RET_ALLOW), // the caller's structure
+        ret(RET_ERRNO | 120),
+    ];
+    let prog = Prog { len: u16::try_from(f.len()).unwrap(), filter: f.as_ptr() };
+    let pid = x::niji_syscall7(57, 0, 0, 0, 0, 0, 0); // fork
+    assert!(pid >= 0, "fork");
+    if pid == 0 {
+        // The child: raw system calls and the wrappers only (no allocation, no panic).
+        let code = (|| {
+            if x::niji_syscall7(157, 38, 1, 0, 0, 0, 0) != 0 {
+                return 100; // PR_SET_NO_NEW_PRIVS
+            }
+            if x::niji_syscall7(157, 22, 2, (&raw const prog) as i64, 0, 0, 0) != 0 {
+                return 100; // PR_SET_SECCOMP, SECCOMP_MODE_FILTER
+            }
+            errno::set_raw(0);
+            if x::sysinfo(None) != -1 || errno::get() != 121 {
+                return 10;
+            }
+            errno::set_raw(0);
+            if x::sysinfo(Some(&mut si)) != 0 || si.procs == 0 || si.uptime <= 0 || si.mem_unit == 0 {
+                return 11;
+            }
+            0
+        })();
+        x::niji_syscall7(231, code, 0, 0, 0, 0, 0); // exit_group
+        std::process::abort();
+    }
+    let mut status = 0i32;
+    assert_eq!(x::niji_syscall7(61, pid, (&raw mut status) as i64, 0, 0, 0, 0), pid, "wait4");
+    errno::set_raw(0);
+    assert_eq!((x::sysinfo(None), errno::get()), (-1, Errno::EFAULT.get()), "sysinfo(NULL): the kernel's EFAULT");
+    if status == 100 << 8 {
+        eprintln!("s24_6_c_2_caller_pointer: seccomp filter unavailable here, not checked");
+        return;
+    }
+    assert_eq!(status, 0, "child status {status:#x}: exit 10 = sysinfo(NULL) did not reach the kernel as NULL, 11 = sysinfo(&si) did not have the kernel fill si");
+}
+#[test]
 fn s24_6_c_3() {
     let mut a = [-1f64; 5];
     assert_eq!(x::getloadavg(a.as_mut_ptr(), 5), 3, "up to three");
