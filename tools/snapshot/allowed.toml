@@ -186,3 +186,12 @@ text = 'instr_median (156277|241484|167196|156245|241307|167164|234363|156360|24
 serial = '^2026-12-01\.1$'
 reason = "libniji start-up user instructions +83 on Skylake-SP (pie0 156277 -> 156360, pie3 241484 -> 241567, time 167196 -> 167279; kstart/rstart user pie0 156245 -> 156328, pie3 241307 -> 241390, time 167164 -> 167247, res0 234363 -> 234446), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237; A-18 is the Zen 1 move)"
 ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-21"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((558552|558544) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.2$'
+reason = "the loader's debug file 558552 -> 558544 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 7b9d3062... at 1201.1, 73bbd943... at 1201.2), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1201B-2"
