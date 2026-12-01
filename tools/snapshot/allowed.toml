@@ -150,3 +150,39 @@ text = '^K?COUNT '
 serial = '^2026-11-30\.1$'
 reason = "instr_median/instr_min moved by 1 or 2 instructions (largest: libniji pie0 741136 -> 741134) with libc.so.6 and ld.so byte-identical to 29.2's (products-so.sha), and the reference's own counts moved by the same amount (pie0 101253 -> 101254): run-to-run spread of the count, not a change"
 ref = "RELEASE-SNAPSHOT-1130A"
+
+[[allow]]
+id = "A-17"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((557984|558552) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.1$'
+reason = "the loader's debug file grew 557984 -> 558552 bytes (26 debug files installed, unchanged): ld.so changed with the allocator's plain-mapping retry (MALLOC-SECCOMP-SSHD, D-3.27), as the snapshot's ld.so sha256 differs from 30.1's"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-18"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median (156075|241245|167023|156043|241091|166991|233975|156158|241328|167106|156126|241173|167074|234058) instr_min \d+ instr_max N faults_median (52|67|56) faults_min (52|67|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +82/+83 on Zen 1 (pie0 156075 -> 156158, pie3 241245 -> 241328, time 167023 -> 167106; kstart/rstart user the same, res0 233975 -> 234058), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237)"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-19"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT (glibc|p<n>) '
+serial = '^2026-12-01\.1$'
+reason = "instr_median/instr_min moved by 1 instruction (libniji pie0 741134 -> 741135, reference pie0 101254 -> 101253): the step counts the fixed 21.5 product set, which this snapshot does not change; run-to-run spread as A-16"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-20"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = 'instr_median (156277|241484|167196|156245|241307|167164|234363|156360|241567|167279|156328|241390|167247|234446) instr_min \d+ instr_max N faults_median (52|67|55|56) faults_min (52|67|55|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +83 on Skylake-SP (pie0 156277 -> 156360, pie3 241484 -> 241567, time 167196 -> 167279; kstart/rstart user pie0 156245 -> 156328, pie3 241307 -> 241390, time 167164 -> 167247, res0 234363 -> 234446), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237; A-18 is the Zen 1 move)"
+ref = "RELEASE-SNAPSHOT-1201A"

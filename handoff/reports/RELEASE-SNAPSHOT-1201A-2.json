@@ -1,0 +1,26 @@
+{
+  "task": "RELEASE-SNAPSHOT-1201A-2",
+  "result": "snapshot-ready at be42249344288a38059b1b735bb88c257c5c0259 (serial 2026-12-01.1, MALLOC-SECCOMP-SSHD-4 sshd logins; 113 pass, 0 fail, 1 not run (source, by design); differences: 0 new, 48 recorded; staged libc.so.6/ld.so = the VM-proved ones, ssh login PASS on a copy of Yohane's image)",
+  "branch": "task/release-snapshot-1201a-2",
+  "head": "32327f5fb",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1201a-gate"},
+    {"host": "keke", "label": "release-snapshot-1201a-plants"},
+    {"host": "kanon", "label": "release-snapshot-1201a-vm"},
+    {"host": "mei", "label": "snap-20261201-1-cdiff-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "head 32327f5fb is the gated tree; leg 3's commits touch handoff/ only (no code change in leg 3)",
+    "clippy prints 'the MSRV in clippy.toml and Cargo.toml differ; using 1.85.0 from clippy.toml' for every crate (rc 0); NIJI-SOURCE-PACKAGE owns the rust-version correction",
+    "snapshot validation wall 12410 s vs 10666 s at 30.1: smoke and debs ran on a Zen 1 role (flag #9017), ybuild 3196 s vs 2240 s under load; cdiff 8674 s vs 9087 s",
+    "agent wall: 1201A's three legs 05:08Z-08:50Z (about 3 h 42 min) vs 1130A's 3 h 07 min; tool calls: leg 3 about 30, earlier legs and 1130A not recorded",
+    "15 steps end done-fail by exit status (heapnode, hp4, yb9, yb10, gn, g14b, g14bstock, ystage2cmp, fp, dlcd, drp, drp-ref, y14r, yhc, y14); the verdict's rules judge their evidence as pass, as at 30.1"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-01.1 (MALLOC-SECCOMP-SSHD-4, sshd logins) SNAPSHOT-READY and staged for Aqours' alpha 1", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "ssh login on a copy of Yohane's image with the staged libc.so.6 (sha256 e2ba99e4...) and ld.so (7b9d3062...); control fails preauth", "before": null, "after": null, "unit": "pass", "measured": true},
+    {"kind": "tooling", "what": "snapshot validation wall, first job to last end", "before": 10666, "after": 12410, "unit": "s", "measured": true}
+  ]
+}
