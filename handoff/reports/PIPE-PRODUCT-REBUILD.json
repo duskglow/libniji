@@ -1,0 +1,22 @@
+{
+  "task": "PIPE-PRODUCT-REBUILD",
+  "result": "Premise false (challenge #9034 accepted): ci-instr has been bimodal since 11-25 (~370 s vs ~900 s so/total by whether product inputs changed; NIJI_BUILD_TAG ChangedEnv dirties niji-ld/niji-boundary and every product build); no regression at 231637e58, no fix",
+  "branch": "task/pipe-product-rebuild",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "pipe-product-rebuild-tag"},
+    {"host": "mei", "label": "pipe-product-rebuild-fp6"},
+    {"host": "mei", "label": "pipe-product-rebuild-rv2"}
+  ],
+  "rulings": [
+    {"item": "Narrow NIJI_BUILD_TAG invalidation to the crate that reads it (today niji-boundary, which every product build compiles)", "recommendation": "separate optional story after spin-up (coordinator: held, put to the owner as optional)"}
+  ],
+  "informational": [
+    "Exact trigger of 231637e58's own ci-instr rebuild not proven: tag-covered inputs unchanged vs eace848aa by tag_covers, rust-version ruled out (measured), state since overwritten; a CARGO_LOG=info line in ci-instr would name it next time",
+    "cargo 1.99.1 logs fingerprint reasons under target cargo::compiler::fingerprint; the documented cargo::core::compiler::fingerprint filter prints nothing"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "evidence only: alerts #3505/#3506 explained as train mix (product-changing trains), no code change", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
