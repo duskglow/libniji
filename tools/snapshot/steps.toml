@@ -47,13 +47,13 @@ area = "role"
 class = "role"
 kind = "build"
 needs = ["debs"]
-blocking = false
+blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/debs/source"]
 note = """the Debian source package of the head (tools/deb/source.sh, twice: identical) into {kit}/debs/source, for
 stage-release.sh to attach beside the .debs; the kit script is tools/snapshot/kit/source.sh (copy it into the role kit
-once). Not blocking, and the .debs are still debs.sh's: owner 11-30, the snapshots after MALLOC-SECCOMP-SSHD's build
-their .debs from this .dsc in a trixie root (debian/rules), and then this step blocks"""
+once). Blocking: owner 11-30, the snapshots after MALLOC-SECCOMP-SSHD's build their .debs from this .dsc in a trixie
+root (debian/rules)"""
 
 [[step]]
 id = "gate"
