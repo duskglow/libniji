@@ -326,9 +326,12 @@ pub(crate) fn map_plain(err: Errno, hint: usize, len: usize, prot: i32, extra: i
 /// A NUMA node mask of 1024 bits (the x86-64 `MAX_NUMNODES` of distribution kernels).
 const NODE_MASK_WORDS: usize = 16;
 
-/// How many NUMA nodes the calling process may allocate on (`get_mempolicy(MPOL_F_MEMS_ALLOWED)`,
-/// its cpuset's memory nodes). `EINVAL` when a node lies beyond the 1024-bit mask (more nodes than
-/// the mask holds); `ENOSYS` without `CONFIG_NUMA`.
+/// Whether the calling process may allocate on more than one NUMA node
+/// (`get_mempolicy(MPOL_F_MEMS_ALLOWED)`, its cpuset's memory nodes): 1 for one node (or an empty
+/// mask), 2 for more than one. The heap asks only that (D-3.28), and this runs in every process's
+/// start code (D-3.27), so the mask is not counted: words 1 to 15 are or-ed together, and when they
+/// are all zero (every node below 64) word 0 alone answers. `EINVAL` when a node lies beyond the
+/// 1024-bit mask (more nodes than the mask holds); `ENOSYS` without `CONFIG_NUMA`.
 ///
 /// Through the generic entry (`niji_sys_syscall`), not the `get_mempolicy` stub: this runs once
 /// per process, on the first heap slow path of start-up, and the build's traced text order puts a
@@ -342,7 +345,33 @@ pub(crate) fn allowed_node_count() -> KResult<u32> {
     let flags = i64::from(niji_kernel::uapi::MPOL_F_MEMS_ALLOWED);
     let at = mask.as_mut_ptr().expose_provenance() as i64;
     syscall(crate::nr::GET_MEMPOLICY, [0, at, maxnode, 0, flags, 0])?;
-    Ok(mask.iter().map(|w| w.count_ones()).sum())
+    Ok(one_or_more_nodes(&mask))
+}
+
+/// [`allowed_node_count`]'s answer from the node mask: 1 for at most one set bit, 2 for more.
+#[inline(always)]
+fn one_or_more_nodes(mask: &[u64; NODE_MASK_WORDS]) -> u32 {
+    let [first, high @ ..] = mask;
+    if high.iter().fold(0, |a, &w| a | w) != 0 {
+        return one_or_more_high_nodes(mask);
+    }
+    if first & first.wrapping_sub(1) == 0 { 1 } else { 2 }
+}
+
+/// [`one_or_more_nodes`] for a mask with a node at 64 or above: 2 at the second set bit.
+#[cold]
+#[inline(never)]
+fn one_or_more_high_nodes(mask: &[u64]) -> u32 {
+    let mut seen = false;
+    for &w in mask {
+        if w != 0 {
+            if seen || w & w.wrapping_sub(1) != 0 {
+                return 2;
+            }
+            seen = true;
+        }
+    }
+    1
 }
 
 /// The NUMA node holding the page at `addr` (`get_mempolicy(MPOL_F_NODE | MPOL_F_ADDR)`); the
@@ -522,4 +551,43 @@ pub(crate) fn io_uring_probe(fd: i32, buf: &mut [u8], nr: u32) -> KResult<()> {
         return Err(Errno::EINVAL);
     }
     Errno::decode(niji_sys_io_uring_register(i64::from(fd), 8, buf.as_mut_ptr().cast(), i64::from(nr))).map(|_| ())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// A node mask with the given nodes set.
+    fn mask_of(nodes: &[usize]) -> [u64; NODE_MASK_WORDS] {
+        let mut m = [0u64; NODE_MASK_WORDS];
+        for &n in nodes {
+            m[n / 64] |= 1 << (n % 64);
+        }
+        m
+    }
+
+    #[test]
+    fn the_node_answer_is_one_or_more_than_one() {
+        // Trace: D-3.27, D-3.28 (no spec clause: the heap asks only whether more than one node is
+        // allowed). Word 0 alone (nodes below 64, every host here), then nodes at 64 or above (the
+        // cold walk): a second set bit anywhere, in the same word or another, means more than one.
+        let cases: [(&[usize], u32); 12] = [
+            (&[], 1),
+            (&[0], 1),
+            (&[5], 1),
+            (&[63], 1),
+            (&[0, 1], 2),
+            (&[2, 63], 2),
+            (&[64], 1),
+            (&[1023], 1),
+            (&[0, 64], 2),
+            (&[63, 1023], 2),
+            (&[700, 701], 2),
+            (&[130, 900], 2),
+        ];
+        for (nodes, want) in cases {
+            assert_eq!(one_or_more_nodes(&mask_of(nodes)), want, "allowed nodes {nodes:?}");
+        }
+    }
 }

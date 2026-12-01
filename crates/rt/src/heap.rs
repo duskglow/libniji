@@ -99,7 +99,8 @@ pub trait Pages {
     /// The [`Self::General`] source.
     fn general(&self) -> &Self::General;
     /// How many NUMA nodes the process may allocate on (`get_mempolicy(MPOL_F_MEMS_ALLOWED)`);
-    /// 1 when that cannot be asked. Asked once per heap, on its first slow path (D-3.20), by
+    /// 1 when that cannot be asked. The heap asks only whether it is above 1, so a source may
+    /// stop counting at 2. Asked once per heap, on its first slow path (D-3.20), by
     /// whichever source that path took: a source that wraps another (an `OwnPages`-style fast
     /// source) must pass the question on, or that one answer would turn NUMA placement off for
     /// the whole process. Required, so a wrapper cannot inherit a silent 1.

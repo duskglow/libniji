@@ -284,8 +284,9 @@ fn map_plain(err: Errno, hint: usize, len: usize, prot: u32, extra: u32) -> Opti
 /// paths it takes under any limit.
 static AS_LIMIT: AtomicUsize = AtomicUsize::new(0);
 
-/// How many NUMA nodes the process may allocate on (D-3.20 as amended by D-3.27): 0 until read
-/// at start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
+/// Whether the process may allocate on more than one NUMA node (D-3.20 as amended by D-3.27): 1
+/// for one, above 1 for several ([`raw::allowed_node_count`] stops at 2); 0 until read at
+/// start-up ([`read_at_start`]), for the reason [`AS_LIMIT`] gives (`get_mempolicy`).
 static NODES: AtomicUsize = AtomicUsize::new(0);
 
 /// `RLIMIT_AS` (9) in [`AS_LIMIT`]'s form; a refusal is no limit, as `RLIM_INFINITY` is.
