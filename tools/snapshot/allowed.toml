@@ -226,6 +226,7 @@ ref = "RELEASE-SNAPSHOT-1201C"
 id = "A-25"
 steps = '^source$'
 change = "new-step"
+text = '^source: no previous run$'
 serial = '^2026-12-01\.3$'
 reason = "step source (NIJI-SOURCE-PACKAGE) first ran at 2026-12-01.3, as a blocking step: 2026-12-01.2 left it out by design (its brief). Both runs gave the same .dsc, orig and debian tarballs (SOURCE: RESULT bad=0)"
 ref = "RELEASE-SNAPSHOT-1201C"
