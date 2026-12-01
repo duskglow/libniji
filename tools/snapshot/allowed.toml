@@ -177,3 +177,12 @@ text = '^COUNT (glibc|p<n>) '
 serial = '^2026-12-01\.1$'
 reason = "instr_median/instr_min moved by 1 instruction (libniji pie0 741134 -> 741135, reference pie0 101254 -> 101253): the step counts the fixed 21.5 product set, which this snapshot does not change; run-to-run spread as A-16"
 ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-20"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = 'instr_median (156277|241484|167196|156245|241307|167164|234363|156360|241567|167279|156328|241390|167247|234446) instr_min \d+ instr_max N faults_median (52|67|55|56) faults_min (52|67|55|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +83 on Skylake-SP (pie0 156277 -> 156360, pie3 241484 -> 241567, time 167196 -> 167279; kstart/rstart user pie0 156245 -> 156328, pie3 241307 -> 241390, time 167164 -> 167247, res0 234363 -> 234446), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237; A-18 is the Zen 1 move)"
+ref = "RELEASE-SNAPSHOT-1201A"
