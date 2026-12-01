@@ -1,9 +1,10 @@
 # MALLOC-SECCOMP-SSHD-4 plants on the start-up node answer (raw::allowed_node_count, "one or more than one";
 # D-3.27, D-3.28; cargo xtask plants, format docs/plants.md). Run on a two-node host: first-word-one-product needs
-# two allowed nodes (the rseq node test skips on one). The cold walk (a node at 64 or above) runs on no host here,
+# two allowed nodes; the products build refuses it first (trace-at-build answers two nodes; a build that then reads
+# no node fails the trace check), so its msg names that refusal. The cold walk (a node at 64 or above) runs on no host here,
 # so the unit test proves it from masks.
 first-word-one | crates/boundary/src/raw.rs | lit:if first & first.wrapping_sub(1) == 0 { 1 } else { 2 } ==> let _ = first; 1 | cargo test -p niji-boundary --lib the_node_answer_is_one_or_more_than_one | msg:allowed nodes \[0, 1\]
 high-ignored | crates/boundary/src/raw.rs | perl:s/if high\.iter\(\)\.fold\(0, \|a, &w\| a \| w\) != 0 \{/let _ = high; if false {/ | cargo test -p niji-boundary --lib the_node_answer_is_one_or_more_than_one | msg:allowed nodes \[0, 64\]
 walk-one-bit-per-word | crates/boundary/src/raw.rs | lit:if seen || w & w.wrapping_sub(1) != 0 { ==> if w & w.wrapping_sub(1) != 0 { let _ = seen; | cargo test -p niji-boundary --lib the_node_answer_is_one_or_more_than_one | msg:allowed nodes \[0, 64\]
 walk-no-second-bit | crates/boundary/src/raw.rs | lit:if seen || w & w.wrapping_sub(1) != 0 { ==> if seen { | cargo test -p niji-boundary --lib the_node_answer_is_one_or_more_than_one | msg:allowed nodes \[700, 701\]
-first-word-one-product | crates/boundary/src/raw.rs | lit:if first & first.wrapping_sub(1) == 0 { 1 } else { 2 } ==> let _ = first; 1 | cargo test -p niji --test heap_meta_products several_nodes_read_the_node_from_rseq | msg:took a slab placed on node
+first-word-one-product | crates/boundary/src/raw.rs | lit:if first & first.wrapping_sub(1) == 0 { 1 } else { 2 } ==> let _ = first; 1 | cargo test -p niji --test heap_meta_products several_nodes_read_the_node_from_rseq | msg:asked no node count or node read
