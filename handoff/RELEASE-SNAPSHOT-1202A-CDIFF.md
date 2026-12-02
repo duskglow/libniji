@@ -54,5 +54,5 @@ Before the change (the coordinator's run at 07:37Z): `NOT-READY: cdiff`, 2 new, 
 
 - Do not rerun the repeats. The next step is the coordinator's: record 2026-12-02.1 as READY using the verdict
   above. The published debs were not touched and nothing was restaged.
-- Scratch: `/home/claude/w/.scratch/RELEASE-SNAPSHOT-1202A-CDIFF/` (state copy st021, verdict-after.txt, secs.txt),
+- Scratch: `~/w/.scratch/RELEASE-SNAPSHOT-1202A-CDIFF/` (state copy st021, verdict-after.txt, secs.txt),
   mei `/mnt/zram/claude/RELEASE-SNAPSHOT-1202A-CDIFF/rep-1`.
