@@ -12,6 +12,6 @@ table-pipe-in-code | website/build.py | lit:if c == "|" and tick == 0: ==> if c 
 row-id-dropped | website/build.py | lit:if ROW_ID.match(key) and key not in self.page.ids: ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_(table_with_pipe_in_code_and_row_id|decision_rows_are_anchored_and_indexed)
 root-rel-flat | website/build.py | lit:    return "../" * depth ==>     return "" | cargo test -p xtask --test website | msg:FAIL: test_checks_clean
 title-fallback | website/build.py | lit:p.title = p.headings[0][1] if p.headings else posixpath.basename(p.src) ==> p.title = posixpath.basename(p.src) | cargo test -p xtask --test website | msg:FAIL: test_no_page_titled_by_file_name
-list-loose-type | website/build.py | lit:and nxt.group(2)[0].isdigit() == ordered ==> and True | cargo test -p xtask --test website | msg:FAIL: test_nested_lists_and_code
+list-loose-delim | website/build.py | lit:and nxt.group(2)[-1] == delim): ==> and True): | cargo test -p xtask --test website | msg:FAIL: test_nested_lists_and_code
 affected-website-cmd | xtask/src/affected.rs | lit:        sel.xtask_cmds.insert("website".to_string()); ==> | cargo test -p xtask -- website_paths_select_the_site_check_only | msg:website_paths_select_the_site_check_only.*(FAILED|panicked)
 affected-website-class | xtask/src/affected.rs | lit:|| path.starts_with(WEBSITE_DIR) ==> | cargo test -p xtask -- website_paths_select_the_site_check_only | msg:website_paths_select_the_site_check_only.*(FAILED|panicked)
