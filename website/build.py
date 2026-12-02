@@ -881,7 +881,7 @@ def check_site(out):
             if target.startswith("../") or not os.path.isfile(os.path.join(out, target)):
                 errors.append(f"{page}: link {ref} does not resolve")
                 continue
-            if not target.endswith(".html"):
+            if hashed and not target.endswith(".html"):
                 with open(os.path.join(out, target), "rb") as fh:
                     if content_hash(fh.read()) != hashed.group(2):
                         errors.append(f"{page}: {ref}: the hash in its name is not that of its contents")
