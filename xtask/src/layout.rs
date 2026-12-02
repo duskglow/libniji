@@ -1014,6 +1014,43 @@ fn window_counts_block(p: &BTreeMap<String, String>, c: &Contract, profile: &str
     Ok(block.contains(&profile))
 }
 
+/// D-X.188: the pinned compiler is the release `rust-toolchain.toml`'s `channel` names, which every build of ours
+/// (rustup) runs. `Some(why)` when `rustc -vV` (`$RUSTC`, else `rustc`, run in the tree, as cargo runs it) reports
+/// another release: the windows per mode, a start-up budget calibrated to the pinned codegen, are then a
+/// non-blocking report. The commit hash does not tell a distribution's build of the same release apart (it comes
+/// from the same source tarball), so only the release is compared. An unreadable channel or a `rustc` that does not
+/// run is `None`: the counts block as they always have.
+fn foreign_compiler(channel: Option<&str>, vv: Option<&str>, profile: &str) -> Option<String> {
+    let field = |k: &str| vv?.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
+    let (pinned, release) = (channel?, field("release:")?);
+    if release == pinned {
+        return None;
+    }
+    let llvm = field("LLVM version:").unwrap_or("unknown");
+    Some(format!(
+        "D-X.188: built with rustc {release} (LLVM {llvm}), not the pinned {pinned} of rust-toolchain.toml whose codegen the windows-{profile} budgets are calibrated to; the build goes on, and start-up may cost more: each window a mode uses over its budget is one more page fault"
+    ))
+}
+
+/// D-X.188: the pinned release (`rust-toolchain.toml`'s `channel`) and the building compiler's `rustc -vV`
+/// (`$RUSTC`, else `rustc`, run in the tree as cargo runs it); `None` where unreadable.
+fn compiler_identity(root: &Path) -> (Option<String>, Option<String>) {
+    let channel = std::fs::read_to_string(root.join("rust-toolchain.toml")).ok().and_then(|t| t.lines().filter_map(|l| l.trim().strip_prefix("channel")).find_map(|v| v.split('"').nth(1).map(str::to_string)));
+    let rustc = std::env::var_os("RUSTC").filter(|r| !r.is_empty()).unwrap_or_else(|| "rustc".into());
+    let vv = Command::new(rustc).current_dir(root).arg("-vV").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    (channel, vv)
+}
+
+/// The windows per mode's verdict for `profile` (D-X.145, D-X.188): `None` blocks, `Some(why)` reports.
+fn window_counts_report(p: &BTreeMap<String, String>, c: &Contract, profile: &str, (channel, vv): (Option<&str>, Option<&str>)) -> Result<Option<String>, String> {
+    if !window_counts_block(p, c, profile)? {
+        return Ok(Some(format!(
+            "D-X.145: the {profile} profile's codegen-unit partition moves with unrelated edits and ships nowhere; the windows per mode block on the products of windows-block, NIJI_FULL_PROFILE=1 cargo xtask so"
+        )));
+    }
+    Ok(foreign_compiler(channel, vv, profile))
+}
+
 fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Products) -> Result<String, Vec<String>> {
     use crate::binbudget::{Budgets, DataObject, Linked};
     let one = |e: String| vec![e];
@@ -1025,7 +1062,8 @@ fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Produc
     same(c, "head-room", head_room, crate::bins::HEAD_ROOM).map_err(one)?;
     let profile = pr.profile.clone().ok_or_else(|| one(format!("layout: {}: the products' profile is unknown (no {}/.profile)", c.id, pr.dir.display())))?;
     let modes = crate::binbudget::parse_budgets(param(p, c, &format!("windows-{profile}")).map_err(one)?).map_err(|e| one(format!("layout: {}: windows-{profile}: {e}", c.id)))?;
-    let counts_block = window_counts_block(p, c, &profile).map_err(one)?;
+    let (channel, vv) = compiler_identity(pr.root);
+    let counts_report = window_counts_report(p, c, &profile, (channel.as_deref(), vv.as_deref())).map_err(one)?;
     let rodata1 = param_num(p, c, "rodata1-windows").map_err(one)?;
     let data1 = param_num(p, c, &format!("data1-pages-{profile}")).map_err(one)?;
     let path = param(p, c, "signatures").map_err(one)?;
@@ -1056,7 +1094,7 @@ fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Produc
     let find = |n: &str| out.iter().find(|s| s.name == n).map(|s| Linked { start: s.start, end: s.end, name: s.name.clone() });
     let dbins = crate::binbudget::data_bins(&data, STARTUP_WINDOW, page, &data_budgets);
     let (data_report, data_broken) = crate::binbudget::data_verdict(&dbins, &data_budgets, &profile);
-    let b = Budgets { window, page, head_room, profile, modes, counts_block, rodata1: find(".rodata1").map(|s| (s, rodata1)), data1: find(".data1").map(|s| (s, data1)) };
+    let b = Budgets { window, page, head_room, profile, modes, counts_report, rodata1: find(".rodata1").map(|s| (s, rodata1)), data1: find(".data1").map(|s| (s, data1)) };
     let (mut report, mut broken) = crate::binbudget::verdict(&a, &b, base.as_ref());
     report.extend(data_report);
     broken.extend(data_broken);
@@ -1322,6 +1360,20 @@ mod tests {
         assert!(bad("windows-release=true:1; windows-block=").contains("names no profile"));
         assert!(bad("windows-release=true:1; windows-block=relaese").contains("windows-block names relaese, which has no windows-relaese budget"));
         assert!(bad("windows-release=true:1").contains("windows-block"));
+        // D-X.188: the shipped profile's counts block with the pinned compiler and report with another one.
+        let vv = |release: &str| format!("rustc {release} (0123456789 2026-01-01)\nbinary: rustc\ncommit-hash: 0123456789abcdef\nhost: x86_64-unknown-linux-gnu\nrelease: {release}\nLLVM version: 21.1.8\n");
+        let (pinned, foreign) = (vv("1.99.1"), vv("1.95.0"));
+        assert_eq!(window_counts_report(&p, &c, "release", (Some("1.99.1"), Some(&pinned))), Ok(None), "the pinned compiler's counts block");
+        let why = window_counts_report(&p, &c, "release", (Some("1.99.1"), Some(&foreign))).unwrap().expect("another compiler's counts report");
+        assert!(why.starts_with("D-X.188: built with rustc 1.95.0 (LLVM 21.1.8), not the pinned 1.99.1 of rust-toolchain.toml") && why.contains("windows-release budgets") && why.contains("start-up may cost more"), "{why}");
+        assert!(window_counts_report(&p, &c, "fast", (Some("1.99.1"), Some(&pinned))).unwrap().unwrap().starts_with("D-X.145: the fast profile's"), "the tool profile reports with any compiler");
+        assert_eq!(window_counts_report(&p, &c, "release", (None, Some(&foreign))), Ok(None), "no pinned release known: the counts block as before");
+        assert_eq!(window_counts_report(&p, &c, "release", (Some("1.99.1"), None)), Ok(None), "no compiler identity: the counts block as before");
+        assert_eq!(window_counts_report(&p, &c, "release", (Some("1.99.1"), Some("rustc 1.95.0\n"))), Ok(None), "no release field: the counts block as before");
+        // The tree names its pinned release and the building compiler reports one (the lookup works).
+        let (channel, vv) = compiler_identity(root);
+        assert!(channel.as_deref().is_some_and(|c| c.split('.').count() == 3), "rust-toolchain.toml's channel: {channel:?}");
+        assert!(vv.as_deref().is_some_and(|v| v.lines().any(|l| l.starts_with("release: "))), "rustc -vV: {vv:?}");
     }
 
     #[test]

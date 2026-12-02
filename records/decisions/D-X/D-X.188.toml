@@ -1,0 +1,8 @@
+id = "D-X.188"
+section = "x"
+status = "active"
+story = "DSC-LAYOUT-FOREIGN-COMPILER"
+date = "2026-12-02"
+body = '''
+**WINDOW-BIN-BYTES's windows per mode block only with the pinned compiler; with another one they are a non-blocking WINDOW-COUNT REPORT** (DSC-LAYOUT-FOREIGN-COMPILER; amends D-X.145). The window counts are a start-up performance budget calibrated to the pinned toolchain's codegen, not a correctness contract: a distribution building the source package with its own rustc (a Debian-built 1.95.0 with LLVM 21 used 3 windows for mode `tool` against a budget of 2, every bin within its bytes) is told the count and that start-up may cost more, and its build goes on. The pinned compiler is the release `rust-toolchain.toml`'s `channel` names; `rustc -vV` (`$RUSTC`, else `rustc`, run in the tree as cargo runs it) is compared on `release` only, since a distribution's build of the same release carries the same commit hash. Where either is unreadable the counts block as before. The budgets are unchanged, the bins' bytes and placement, the data bins and every other layout contract block with every compiler, and the products are the same (layout verdict only).
+'''
