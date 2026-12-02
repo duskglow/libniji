@@ -45,8 +45,8 @@ Kits: mei `~/work/snap-20261202.1-role`, mei `~/work/snap-20261202.1`, keke `~/w
 * Verdict at 05:06Z (state st021, with A-30): `NOT-READY: cdiff, g14b, g14bstock`; steps 111 pass, 0 fail, 3 not
   run; differences 3 new (the three gone-step lines of the steps still running), 20 recorded (A-24 x4, A-30 x16).
   Done-fail steps with rc equal to 1201.3's count as pass (heapnode, fp, yhc, y14, ... as in 1201C).
-* Handed back PENDING JOBS at 05:10Z: g14b and g14bstock (keke, started 03:23Z; 1201C's took ~6500 s) and cdiff
-  (mei) still running. The driver (`validate.py run`, local, started by start.sh) is left running to collect them.
+* Final verdict 05:18Z: `NOT-READY: cdiff`; 113 pass, 0 fail, 1 not run; 1 new (cdiff gone-step: not run yet), 20
+  recorded. g14b and g14bstock ended rc 1 as at 1201.3 (pass: rc == prev). Handed back `COMPLETE: snapshot-ready at 10d81ffb2 (cdiff pending)` (ruling #9083); cdiff (mei) and the local driver left running.
 
 ## Exact next step
 Once `~/bin/jobwait snap-20261202-1-g14b-1 snap-20261202-1-g14bstock-1` (keke) has ended, and the driver has
