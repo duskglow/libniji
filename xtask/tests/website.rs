@@ -13,7 +13,8 @@ use std::process::Command;
 #[test]
 fn website_suite_passes() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let suite = repo.join("website/test_build.py");
+    // Joined from parts: a change under website/ selects `cargo xtask website` (affected.rs), not every xtask test.
+    let suite = repo.join("website").join("test_build.py");
     let out = Command::new("python3").arg("-I").arg(&suite).current_dir(&repo).output().expect("run python3 on website/test_build.py");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "website/test_build.py failed:\n{stderr}");
