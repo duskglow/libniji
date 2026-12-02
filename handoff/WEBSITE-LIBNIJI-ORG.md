@@ -16,7 +16,7 @@ Branch `task/website-libniji-org`. Code head `23b393a67` (the handoff commit sit
 * Gate: `xtask/tests/website.rs` runs `website/test_build.py` (22 tests), and `cargo xtask website` runs it on its
   own. Coordinator note (owner 12-02): `affected` puts `website/` in the docs class and selects only
   `cargo xtask website` and `static` for it. Unit test `website_paths_select_the_site_check_only`. Decision D-X.187.
-* Plants: `handoff/WEBSITE-LIBNIJI-ORG-plants.txt` (16: 14 on build.py, 2 on affected.rs). plants-3: 15 CAUGHT, and list-loose-type SURVIVED (equivalent: the delimiter test beside it already separates bullet from ordered lists); replanted on the delimiter as list-loose-delim, run as plants-4.
+* Plants: `handoff/WEBSITE-LIBNIJI-ORG-plants.txt` (16: 14 on build.py, 2 on affected.rs). plants-3: 15 CAUGHT, and list-loose-type SURVIVED (equivalent: the delimiter test beside it already separates bullet from ordered lists); replanted on the delimiter as list-loose-delim; plants-4 showed that one survived too (the type test beside it separates bullet from ordered lists, so the delimiter test matters only between two bullet characters, which no test had), so test_nested_lists_and_code gained that case; the final runs are precheck-4, gate-3 and plants-5.
 
 ## Proof of "try it"
 

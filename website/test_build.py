@@ -160,6 +160,9 @@ class Markdown(unittest.TestCase):
         self.assertIn("<ul>\n<li>one\n<ul>\n<li>inner <code>x</code></li>\n</ul></li>\n<li>two</li>\n</ul>", body)
         self.assertIn("<ol>", body)
         self.assertIn('<pre><code class="language-sh">a &lt; b</code></pre>', body)
+        # Another bullet character starts another list; the blank line before it does not make the first loose.
+        _, body, _ = render("- a\n- b\n\n* c\n")
+        self.assertIn("<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>", body)
 
     def test_emphasis_leaves_snake_case(self):
         _, body, _ = render("a *b* _c_ snake_case_name **d**")
