@@ -45,8 +45,8 @@ class WholeSite(unittest.TestCase):
         self.assertGreater(checked, 3000)
 
     def test_required_sections_present(self):
-        for p in ["index.html", "search.html", "search-index.js", "search.js", "style.css", "mascot.webp",
-                  "LICENSE.html", "project.html", "docs/index.html", "spec/index.html", "glibc-functional-spec.html",
+        for p in [self.site.assets[a] for a in ("search-index.js", "search.js", "style.css", "mascot.webp")] + [
+                  "index.html", "search.html", "LICENSE.html", "project.html", "docs/index.html", "spec/index.html", "glibc-functional-spec.html",
                   "plan/07-decisions/index.html", "docs/RELEASE-NOTES.html", "docs/differences-from-glibc.html",
                   "docs/compat-flags.html", "docs/tunables.html", "docs/testing.html", "docs/clean-room.html",
                   "docs/PRINCIPLES.html", "docs/toolchain.html", "docs/install-packages.html",
@@ -54,7 +54,7 @@ class WholeSite(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(self.out, p)), p)
 
     def test_decision_rows_are_anchored_and_indexed(self):
-        with open(os.path.join(self.out, "search-index.js"), encoding="utf-8") as f:
+        with open(os.path.join(self.out, self.site.assets["search-index.js"]), encoding="utf-8") as f:
             idx = f.read()
         self.assertIn('"D-4.42"', idx)
         with open(os.path.join(self.out, "plan/07-decisions/s04-byte-arrays-and-strings.html"), encoding="utf-8") as f:
@@ -63,6 +63,79 @@ class WholeSite(unittest.TestCase):
     def test_no_page_titled_by_file_name(self):
         named = [p.out for p in self.site.pages.values() if p.title and p.title.endswith(".md")]
         self.assertEqual(named, [])
+
+    def test_assets_are_content_hashed(self):
+        # Defect: an asset written or referred to under its plain name, which a cache may keep serving.
+        for name in ("style.css", "search.js", "search-index.js", "mascot.webp"):
+            hashed = self.site.assets[name]
+            m = build.HASHED.match(hashed)
+            self.assertTrue(m, hashed)
+            with open(os.path.join(self.out, hashed), "rb") as f:
+                self.assertEqual(build.content_hash(f.read()), m.group(2), hashed)
+            self.assertFalse(os.path.exists(os.path.join(self.out, name)), name)
+        a = self.site.assets
+        with open(os.path.join(self.out, "docs", "index.html"), encoding="utf-8") as f:
+            self.assertIn(f'<link rel="stylesheet" href="../{a["style.css"]}">', f.read())
+        with open(os.path.join(self.out, "index.html"), encoding="utf-8") as f:
+            self.assertIn(f'<div class="hero-art"><img src="{a["mascot.webp"]}"', f.read())
+        with open(os.path.join(self.out, "search.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn(f'<script src="{a["search-index.js"]}"></script>', page)
+        self.assertIn(f'<script src="{a["search.js"]}"></script>', page)
+
+    def test_same_tree_builds_byte_identical(self):
+        # Defect: anything in the output that varies from run to run (order, time, randomness) or a stale file.
+        again = os.path.join(self.tmp, "again")
+        build.build(build.REPO, again)
+        self.assertEqual(tree_bytes(again), tree_bytes(self.out))
+
+
+def tree_bytes(top):
+    found = {}
+    for dirpath, _, files in os.walk(top):
+        for f in files:
+            path = os.path.join(dirpath, f)
+            with open(path, "rb") as fh:
+                found[os.path.relpath(path, top)] = fh.read()
+    return found
+
+
+class AssetNames(unittest.TestCase):
+    def test_changed_bytes_change_the_name(self):
+        # Defect: a changed asset keeping its old name (the name not derived from the bytes), or pages not
+        # following the new name.
+        tmp = tempfile.mkdtemp(prefix="niji-website-assets-")
+        old_here = build.HERE
+        try:
+            repo = os.path.join(tmp, "repo")
+            os.makedirs(os.path.join(repo, "docs"))
+            with open(os.path.join(repo, "docs", "ok.md"), "w", encoding="utf-8") as f:
+                f.write("# OK\n")
+            with open(os.path.join(repo, "LICENSE"), "w", encoding="utf-8") as f:
+                f.write("licence\n")
+            here = os.path.join(tmp, "website")
+            for d in ("static", "pages"):
+                shutil.copytree(os.path.join(old_here, d), os.path.join(here, d))
+            build.HERE = here
+            try:
+                a = build.build(repo, os.path.join(tmp, "a"))
+                with open(os.path.join(here, "static", "style.css"), "a", encoding="utf-8") as f:
+                    f.write("/* changed */\n")
+                b = build.build(repo, os.path.join(tmp, "b"))
+            finally:
+                build.HERE = old_here
+            self.assertNotEqual(a.assets["style.css"], b.assets["style.css"])
+            for name in ("search.js", "search-index.js", "mascot.webp"):
+                self.assertEqual(a.assets[name], b.assets[name], name)
+            with open(os.path.join(tmp, "b", "docs", "ok.html"), encoding="utf-8") as f:
+                page = f.read()
+            self.assertIn(f'href="../{b.assets["style.css"]}"', page)
+            self.assertNotIn(a.assets["style.css"], page)
+            # The tiny tree lacks pages the front page links to; only the asset references are judged here.
+            errors = build.check_site(os.path.join(tmp, "b"))[2]
+            self.assertEqual([e for e in errors if ".css" in e or ".js" in e or ".webp" in e or "hash" in e], [])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class Checker(unittest.TestCase):
@@ -81,11 +154,24 @@ class Checker(unittest.TestCase):
         return build.check_site(self.out)[2]
 
     def test_clean(self):
-        self.write("a.html", '<h1 id="x">x</h1><a href="b/c.html#y">c</a><img src="m.webp" alt="">')
+        m = build.hashed_name("m.webp", b"RIFF")
+        self.write("a.html", f'<h1 id="x">x</h1><a href="b/c.html#y">c</a><img src="{m}" alt="">')
         self.write("b/c.html", '<p id="y">y</p><a href="../a.html#x">a</a><a href="https://example.org/">e</a>')
-        with open(os.path.join(self.out, "m.webp"), "wb") as f:
+        with open(os.path.join(self.out, m), "wb") as f:
             f.write(b"RIFF")
         self.assertEqual(self.errors(), [])
+
+    def test_unhashed_asset(self):
+        self.write("a.html", '<link rel="stylesheet" href="style.css">')
+        with open(os.path.join(self.out, "style.css"), "wb") as f:
+            f.write(b"p{}")
+        self.assertTrue(any("style.css is not a content-hashed name" in e for e in self.errors()))
+
+    def test_hash_mismatch(self):
+        self.write("a.html", '<script src="s.00000000.js"></script>')
+        with open(os.path.join(self.out, "s.00000000.js"), "wb") as f:
+            f.write(b"x")
+        self.assertTrue(any("not that of its contents" in e for e in self.errors()))
 
     def test_missing_file(self):
         self.write("a.html", '<a href="nope.html">n</a>')

@@ -6,10 +6,11 @@ Usage: python3 website/build.py [--out DIR] [--no-check]
 
 Writes plain files (HTML, CSS, the mascot, two small JS files for the search) to DIR (default target/website, which
 git ignores), then checks the result: every page has a title, every internal link and anchor resolves, every image
-has alt text, and nothing is loaded from another site. Python standard library only; no network. See
-website/README.md.
+has alt text, nothing is loaded from another site, and every file that is not a page has a content-hashed name.
+Python standard library only; no network. See website/README.md.
 """
 
+import hashlib
 import html
 import os
 import posixpath
@@ -70,6 +71,22 @@ TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 REF_DEF = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+\"[^\"]*\")?\s*$")
 ROW_ID = re.compile(r"^(D-[A-Za-z0-9]+\.\d+[a-z]?|COMPAT-\d+)$")
+
+
+# Every file the site writes that is not a page is named after a hash of its bytes (style.<hash>.css): a changed
+# file always gets a new URL, so no cache, whatever its headers, serves an old copy under the new pages.
+HASH_LEN = 8
+HASHED = re.compile(r"^(.+)\.([0-9a-f]{%d})(\.[A-Za-z0-9]+)$" % HASH_LEN)
+
+
+def content_hash(data):
+    return hashlib.sha256(data).hexdigest()[:HASH_LEN]
+
+
+def hashed_name(path, data):
+    """`path` (posix, relative to the site's root) renamed for content `data`: dir/name.<hash>.ext."""
+    stem, ext = posixpath.splitext(path)
+    return f"{stem}.{content_hash(data)}{ext}"
 
 
 def slug(text):
@@ -462,6 +479,7 @@ class Site:
         self.by_src = {}        # repo path -> Page
         self.excluded = []      # (repo path, why)
         self.dropped_anchors = []  # (page out path, href) whose anchor does not exist: linked to the page
+        self.assets = {}        # non-page file as named in the tree -> its content-hashed out path
 
     # ---- the sources
     def sources(self):
@@ -516,6 +534,7 @@ class Site:
         target, frag, ext = t
         if ext is not None:
             return ext
+        target = self.assets.get(target, target)
         rel = posixpath.relpath(target, posixpath.dirname(page.out) or ".")
         if target == page.out:
             rel = ""
@@ -538,9 +557,11 @@ def root_rel(page_out):
     return "../" * depth
 
 
-def layout(page, body, section, crumbs=()):
-    """The whole HTML document for a page."""
+def layout(page, body, section, crumbs=(), assets=None):
+    """The whole HTML document for a page; `assets` maps a static file name to its hashed name."""
     r = root_rel(page.out)
+    assets = assets or {}
+    style, mascot = r + assets.get("style.css", "style.css"), r + assets.get("mascot.webp", "mascot.webp")
     nav = []
     for label, target in SECTIONS:
         cur = ' aria-current="page"' if label == section else ""
@@ -565,13 +586,13 @@ def layout(page, body, section, crumbs=()):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(full_title)}</title>
-<link rel="stylesheet" href="{r}style.css">
-<link rel="icon" href="{r}mascot.webp" type="image/webp">
+<link rel="stylesheet" href="{style}">
+<link rel="icon" href="{mascot}" type="image/webp">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
-<a class="brand" href="{r}index.html"><span class="logo"><img src="{r}mascot.webp" alt="" width="2000" height="1116"></span>libniji</a>
+<a class="brand" href="{r}index.html"><span class="logo"><img src="{mascot}" alt="" width="2000" height="1116"></span>libniji</a>
 <nav aria-label="Site"><ul>{"".join(nav)}</ul></nav>
 <form class="search" action="{r}search.html" role="search"><label class="vh" for="q">Search the documentation</label><input id="q" name="q" type="search" placeholder="Search"></form>
 </header>
@@ -699,14 +720,22 @@ def build_indexes(site):
     generated_page(site, "project.html", "Project", body, "Project")
 
 
+def static_refs(body):
+    """A hand-written page's references to the static files (src="mascot.webp") as root-path placeholders, which
+    build() replaces with the files' hashed names relative to the page."""
+    names = set(os.listdir(os.path.join(HERE, "static"))) | {"search-index.js"}
+    return re.sub(r'\b(src|href)="([^"]+)"',
+                  lambda m: f'{m.group(1)}="\x02{m.group(2)}\x02"' if m.group(2) in names else m.group(0), body)
+
+
 def front_page(site):
     with open(os.path.join(HERE, "pages", "home.html"), encoding="utf-8") as f:
         body = f.read()
-    body = re.sub(r"<!--.*?-->", "", body, flags=re.S).strip()
+    body = static_refs(re.sub(r"<!--.*?-->", "", body, flags=re.S).strip())
     p = generated_page(site, "index.html", SITE_NAME, body, "Home")
     p.title = SITE_NAME
     with open(os.path.join(HERE, "pages", "search.html"), encoding="utf-8") as f:
-        body = re.sub(r"<!--.*?-->", "", f.read(), flags=re.S).strip()
+        body = static_refs(re.sub(r"<!--.*?-->", "", f.read(), flags=re.S).strip())
     generated_page(site, "search.html", "Search", body, "Search")
     with open(os.path.join(site.repo, "LICENSE"), encoding="utf-8") as f:
         lic = f.read()
@@ -751,30 +780,38 @@ def build(repo, out):
     front_page(site)
     build_indexes(site)
 
+    # The files that are not pages, by the name the tree gives them: the static ones, the search index and the
+    # repository images a page shows. Each is written only under its content-hashed name, which every page uses.
+    files = {}
+    for name in sorted(os.listdir(os.path.join(HERE, "static"))):
+        with open(os.path.join(HERE, "static", name), "rb") as f:
+            files[name] = f.read()
+    files["search-index.js"] = search_index(site).encode("utf-8")
+    for p in site.pages.values():
+        for t in p.links:
+            if t[0] and not t[0].endswith(".html") and t[0] not in files:
+                with open(os.path.join(repo, t[0]), "rb") as f:
+                    files[t[0]] = f.read()
+    site.assets = {name: hashed_name(name, data) for name, data in files.items()}
+
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    images = set()
     for p in site.pages.values():
         site.resolve_links(p)
-        for t in p.links:
-            if t[0] and not t[0].endswith(".html"):
-                images.add(t[0])
-        body = re.sub(r"\x02([^\x02]+)\x02", lambda m: posixpath.relpath(m.group(1), posixpath.dirname(p.out) or "."), p.body)
+        body = re.sub(r"\x02([^\x02]+)\x02", lambda m: posixpath.relpath(site.assets.get(m.group(1), m.group(1)),
+                                                                          posixpath.dirname(p.out) or "."), p.body)
         crumbs = p.crumbs if p.out not in [t for _, t in p.crumbs] else ()
-        doc = layout(p, body, p.section, crumbs)
+        doc = layout(p, body, p.section, crumbs, site.assets)
         dest = os.path.join(out, p.out)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "w", encoding="utf-8") as f:
             f.write(doc)
-    for img in sorted(images):
-        dest = os.path.join(out, img)
+    for name in sorted(files):
+        dest = os.path.join(out, site.assets[name])
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copyfile(os.path.join(repo, img), dest)
-    for name in sorted(os.listdir(os.path.join(HERE, "static"))):
-        shutil.copyfile(os.path.join(HERE, "static", name), os.path.join(out, name))
-    with open(os.path.join(out, "search-index.js"), "w", encoding="utf-8") as f:
-        f.write(search_index(site))
+        with open(dest, "wb") as f:
+            f.write(files[name])
     return site
 
 
@@ -837,9 +874,17 @@ def check_site(out):
                 continue
             checked += 1
             target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(parts.path))) if parts.path else page
+            hashed = HASHED.match(posixpath.basename(target))
+            if not target.endswith(".html") and not hashed:
+                errors.append(f"{page}: {ref} is not a content-hashed name (a cache may serve an old copy)")
+                continue
             if target.startswith("../") or not os.path.isfile(os.path.join(out, target)):
                 errors.append(f"{page}: link {ref} does not resolve")
                 continue
+            if hashed and not target.endswith(".html"):
+                with open(os.path.join(out, target), "rb") as fh:
+                    if content_hash(fh.read()) != hashed.group(2):
+                        errors.append(f"{page}: {ref}: the hash in its name is not that of its contents")
             if parts.fragment and target.endswith(".html"):
                 frag = unquote(parts.fragment)
                 if frag not in scans[target].ids:

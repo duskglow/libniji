@@ -13,22 +13,36 @@ python3 -I website/test_build.py         # the generator's tests (the gate runs 
 
 It needs Python 3 and nothing else: the Markdown renderer is part of `build.py` (standard library only, no network).
 A build takes a few seconds and ends with the check: every page has a title, every internal link and anchor resolves,
-every image has alt text, and no page loads anything from another site. A failed check exits 1 and names the pages.
+every image has alt text, no page loads anything from another site, and every file that is not a page is referred to
+by its content-hashed name (below), whose hash matches its bytes. A failed check exits 1 and names the pages.
 The summary lines give the page count, the output size, any source that was left out, and any source link whose
 anchor does not exist (it links to the page instead).
 
 ## What goes to the web host
 
 Everything in the output directory (`target/website/` by default; `target/` is ignored by git), as it is. Upload
-the contents of that directory to the site's document root. The files are plain HTML, one stylesheet, the mascot
-image, and two small scripts used only by the search page (`search.js` and its index `search-index.js`). There is
+the contents of that directory to the site's document root, replacing the whole folder: files of earlier builds that
+the new one does not write may be deleted (no page refers to them). The files are plain HTML, one stylesheet, the
+mascot image, and two small scripts used only by the search page (`search.js` and its index `search-index.js`). There is
 nothing to run on the server; there are no cookies, trackers, web fonts or scripts from other sites. Every link
 between pages is relative, so the site also works from any directory and when opened from disk (`file://`).
+
+### Content-hashed names
+
+Every file that is not a page (the stylesheet, the scripts, the mascot, and any repository image a page shows) is
+written only under a name carrying the first 8 hex digits of the SHA-256 of its bytes, for example
+`style.40cb87f2.css`, and every page refers to that name. A file whose bytes change gets a new name and so a new URL,
+so no cache can serve an old copy under new pages, whatever cache headers the host sends (some send a lifetime of
+years for CSS and JavaScript; a cache once served another site's `style.css` under libniji.org's plain name). The
+pages themselves keep their plain names and links carry no query strings. The build is deterministic: the same tree
+gives byte-identical output, so an unchanged file keeps its name and stays cached.
 
 ## What the build reads
 
 * `website/pages/home.html` (the front page) and `website/pages/search.html` (the search page): the site's own text.
-* `website/static/`: `style.css`, `search.js` and `mascot.webp`, copied as they are.
+* `website/static/`: `style.css`, `search.js` and `mascot.webp`, copied as they are under their hashed names.
+  `home.html` and `search.html` refer to them by their plain names (`src="mascot.webp"`); the build rewrites those
+  references.
 * From the repository, every Markdown file of: the top level (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
   `AI_POLICY.md`, `CODE_OF_CONDUCT.md`, `glibc-functional-spec.md`, `implementation-plan.md`), `docs/`, `spec/`,
   `plan/` (with the generated decision views in `plan/07-decisions/`), `benchmarks/`, `validation/`, `conformance/`,
