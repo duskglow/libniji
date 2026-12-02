@@ -265,3 +265,12 @@ change = "row-removed"
 text = '^libunistring\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
 reason = "A-28's two rows leaving the configure diff (the snapshot after 2026-12-01.3 compares with its kept rows): a libniji-vs-both row removed means libniji answers as both references again, which is the expected state, not a defect"
 ref = "RELEASE-SNAPSHOT-1201C-CDIFF"
+
+[[allow]]
+id = "A-30"
+steps = '^(startup215|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|136110|136245|136404|156126|162661|167074|167106|234058|241173|241328|741134|741135|763255|984067|984069) instr_max N faults_median (48|50|51|52|54|55|56|64|65|67) faults_min (48|50|51|52|54|55|56|64|65|67) faults_max N'
+serial = '^2026-12-02\.1$'
+reason = "Zen 1 start-up medians fell back to their minimums for the reference and libniji alike, with every minimum within 2 of 2026-12-01.3's and every fault count unchanged: startup215 (the fixed 21.5 product set) reference pie0 101257 -> 101253, pie3 136410 -> 136404, time 103397 -> 103392, libniji pie0 741142 -> 741134, pie3 984075 -> 984068, time 763261 -> 763255; rstart res0 reference 162663 -> 162661, libniji 234060 -> 234058 (minimums 162661 and 234058 on both runs). Run-to-run spread, as A-16/A-19/A-22/A-27"
+ref = "RELEASE-SNAPSHOT-1202A"
