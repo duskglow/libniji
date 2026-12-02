@@ -1349,7 +1349,7 @@ mod tests {
     }
 
     #[test]
-    fn window_counts_block_in_the_shipped_profile_with_the_pinned_compiler_only() {
+    fn window_counts_block_in_the_shipped_profile_only() {
         // no spec clause: tooling (D-X.145).
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let c = load(root).unwrap().into_iter().find(|c| c.id == "WINDOW-BIN-BYTES").unwrap();
