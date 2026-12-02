@@ -1,0 +1,22 @@
+{
+  "task": "WEBSITE-ASSET-HASH-NOTES",
+  "result": "Site assets are written and referred to only by content-hashed names (style.40cb87f2.css, search.5003b9ed.js, search-index.<h>.js, mascot.f78dfeab.webp), checked by the build; same tree builds byte-identical; docs/RELEASE-NOTES.md gains the 29th to 45th pre-releases as published (45 sections); site 281 pages, 0 check errors",
+  "branch": "task/website-asset-hash-notes",
+  "head": "c791d8a60",
+  "jobs": [
+    {"host": "keke", "label": "website-asset-hash-notes-gate-3"},
+    {"host": "keke", "label": "website-asset-hash-notes-plants-2"},
+    {"host": "keke", "label": "website-asset-hash-notes-precheck"}
+  ],
+  "rulings": [],
+  "informational": [
+    "affected selects cargo xtask static, cargo xtask website and cargo test -p xtask (xtask/src/release_notes.rs and oldname.rs read docs/RELEASE-NOTES.md); run as selected on the coordinator's answer to #9109. Not FULL.",
+    "After landing, upload the built folder as a whole replacement; the plain style.css a cache holds is then simply never requested."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "libniji.org stylesheet and scripts get a new URL whenever their bytes change; a cached stale or foreign style.css is no longer requested", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "pre-releases in docs/RELEASE-NOTES.md (and on the site)", "before": 28, "after": 45, "unit": "sections", "measured": true},
+    {"kind": "coverage", "what": "website/test_build.py tests", "before": 22, "after": 27, "unit": "tests", "measured": true}
+  ]
+}
