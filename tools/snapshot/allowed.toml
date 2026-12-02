@@ -274,3 +274,20 @@ text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|13
 serial = '^2026-12-02\.1$'
 reason = "Zen 1 start-up medians fell back to their minimums for the reference and libniji alike, with every minimum within 2 of 2026-12-01.3's and every fault count unchanged: startup215 (the fixed 21.5 product set) reference pie0 101257 -> 101253, pie3 136410 -> 136404, time 103397 -> 103392, libniji pie0 741142 -> 741134, pie3 984075 -> 984068, time 763261 -> 763255; rstart res0 reference 162663 -> 162661, libniji 234060 -> 234058 (minimums 162661 and 234058 on both runs). Run-to-run spread, as A-16/A-19/A-22/A-27"
 ref = "RELEASE-SNAPSHOT-1202A"
+
+[[allow]]
+id = "A-31"
+steps = '^cdiff$'
+change = "row-added"
+text = '^inetutils\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+serial = '^2026-12-02\.1$'
+reason = "As A-28, in another package: inetutils's getcwd long-file-name check (and HAVE_MINIMALLY_WORKING_GETCWD, derived from it) said no on the niji side only because its conftest was killed by its own alarm (config.log: $? = 142, SIGALRM); stockA, stockB and s239 ran it to $? = 0. The same run, same 1202.1 libc, ran the same check to yes on the niji side of the 12 other packages that run it (bison, coreutils, cpio, cvs, findutils, gettext, libunistring, m4, man-db, sharutils, tar, wget), and the run had no other $? = 142 in any config.log on any side (438 packages x 4 sides). Repeated on the same Skylake-SP host with the staged 1202.1 system debs (sha256 equal to cdiff's inputs), inetutils alone, 6 runs in parallel: niji yes ($? = 0) 6 of 6, stock yes 12 of 12, no $? = 142 anywhere. A one-time timeout of one conftest under the snapshot's load (inetutils' niji configure 953 s against 807 to 831 s for the references in that run, 124 to 139 s each side when repeated), not a change in the libc"
+ref = "RELEASE-SNAPSHOT-1202A-CDIFF"
+
+[[allow]]
+id = "A-32"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^inetutils\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+reason = "A-31's two rows leaving the configure diff (the snapshot after 2026-12-02.1 compares with its kept rows), as A-29 for libunistring: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
+ref = "RELEASE-SNAPSHOT-1202A-CDIFF"
