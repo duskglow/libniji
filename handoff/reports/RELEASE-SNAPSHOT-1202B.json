@@ -1,0 +1,27 @@
+{
+ "task": "RELEASE-SNAPSHOT-1202B",
+ "result": "snapshot 2026-12-02.2 of 12bd93dce (D-X.188, the foreign-compiler layout fix): .dsc built in the rustup 1.95.0 trixie root 9 of 9 byte-identical to build.sh (staged), and in the offline rustc-web 1.96.0+dfsg1-1~deb13u1+b1 root rc 0, 9 debs, 9 of 9 pass the product check, layout WINDOW-BIN-BYTES ok (tool 2/2); verdict (22:32Z): NOT-READY: cdiff, 113 pass, 0 fail, 1 not run, 1 new (cdiff gone-step), 0 recorded; under ruling #9083: snapshot-ready at 12bd93dce (cdiff pending)",
+ "branch": "task/release-snapshot-1202b",
+ "head": "12bd93dce",
+ "jobs": [
+  {"host": "mei", "label": "snap-20261202-2-debs-1"},
+  {"host": "mei", "label": "snap-20261202-2-gate-1"},
+  {"host": "mei", "label": "snap-20261202-2-plants-1"},
+  {"host": "keke", "label": "snap-20261202-2-stage-1"},
+  {"host": "mei", "label": "snap-20261202-2-cdiff-1"}
+ ],
+ "rulings": [],
+ "informational": [
+  "cdiff (snap-20261202-2-cdiff-1, Skylake-SP) still running at hand-back (12-02.1's took 9330 s; expected end about 23:17Z); ruling #9083: it does not hold publication. Verdict command: python3 -I tools/snapshot/validate.py verdict --state <scratch>/RELEASE-SNAPSHOT-1202B/st022",
+  "step 3's rustc-web 1.96.0 root kept every release window count within budget (tool 2/2), so its log has no WINDOW-COUNT REPORT line; the REPORT path of D-X.188 is not exercised by this root. Yohane's Debian-source rustc 1.95.0 / LLVM 21 build is the one expected to print it",
+  "g14b and g14bstock (keke) ended rc 1, the same as at 2026-12-02.1; the verdict counts them as pass (rc == prev). They are not named in JOBS because the job check reads rc != 0 as red",
+  "release notes: chisato ~/work/release-notes-pending/ does not exist; nothing to add to docs/RELEASE-NOTES.md",
+  "no NEW difference except cdiff's gone-step line, so allowed.toml is unchanged; 0 recorded differences used (12-02.1 used 20)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "unblock", "what": "Yohane's .dsc build with a non-pinned compiler (layout WINDOW-BIN-BYTES no longer blocks off the pinned compiler): snapshot 2026-12-02.2 staged for the tag", "before": null, "after": null, "unit": null, "measured": false},
+  {"kind": "correctness", "what": "staged .debs from the .dsc in the rustup 1.95.0 root, byte-identical to build.sh in the same root", "before": 9, "after": 9, "unit": "identical debs", "measured": true},
+  {"kind": "correctness", "what": ".dsc built with Debian's rustc-web: debs passing the product check (no CPU-model constructor, no x86.c.o, no .init_array difference)", "before": 9, "after": 9, "unit": "debs", "measured": true}
+ ]
+}
