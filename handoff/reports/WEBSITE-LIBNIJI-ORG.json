@@ -1,7 +1,7 @@
 {"task": "WEBSITE-LIBNIJI-ORG",
  "result": "libniji.org static site in website/: friendly front page with try-it commands verified in a clean offline trixie root, generated documentation tree (281 pages, 7.3 MiB, 6545 internal links checked, 0 errors), static search, light/dark, stdlib-only build; affected selects only cargo xtask website for website/ changes",
  "branch": "task/website-libniji-org",
- "head": null,
+ "head": "a37671d81",
  "jobs": [{"host": "mei", "label": "website-libniji-org-gate-3"},
           {"host": "mei", "label": "website-libniji-org-precheck-4"},
           {"host": "mei", "label": "website-libniji-org-plants-5"},
@@ -16,7 +16,7 @@
  ],
  "refused": ["python3 - <<'X' (a heredoc, refused by the hook; not retried, used files instead)"],
  "impact": [
-   {"kind": "coverage", "what": "website generator suite in the gate (22 tests, 23 with the bullet-character case) and affected unit test website_paths_select_the_site_check_only", "before": 0, "after": 23, "unit": "tests", "measured": true},
+   {"kind": "coverage", "what": "website generator suite in the gate (22 tests) and affected unit test website_paths_select_the_site_check_only", "before": 0, "after": 23, "unit": "tests", "measured": true},
    {"kind": "tooling", "what": "website/ changes: affected selects cargo xtask website + static instead of an unknown path (FULL)", "before": null, "after": null, "unit": null, "measured": true},
    {"kind": "size", "what": "generated site output (target/website)", "before": 0, "after": 7681044, "unit": "bytes", "measured": true}
  ]}
