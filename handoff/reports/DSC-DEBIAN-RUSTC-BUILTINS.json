@@ -1,0 +1,10 @@
+{"task": "DSC-DEBIAN-RUSTC-BUILTINS",
+ "result": "The .dsc builds with Debian's rustc 1.96 (compiler_builtins with compiler-rt's x86.c.o) in a trixie root: the CPU-model object is left out of libc, libm and libresolv's archives when unneeded; rustup products byte-identical",
+ "branch": "task/dsc-debian-rustc-builtins", "head": "631d2ce4c",
+ "jobs": [{"host": "keke", "label": "dsc-debian-rustc-builtins-gate"}, {"host": "keke", "label": "dsc-debian-rustc-builtins-plants"}, {"host": "keke", "label": "dsc-debian-rustc-builtins-root"}, {"host": "keke", "label": "dsc-debian-rustc-builtins-before"}, {"host": "keke", "label": "dsc-debian-rustc-builtins-after"}],
+ "rulings": [],
+ "informational": ["Before the fix, a Debian-rustc build put compiler-rt's CPU-model constructor into libc.so.6 (.init_array 8 bytes) and x86.c.o into libc.a; the libresolv check stopped the build only after that", "rustup's compiler_builtins also carries about 45 compiler-rt C objects (no start-up code); they are unchanged", "The LAN mirror carries trixie only; trixie's rustc-web 1.96 is a Debian-built rustc >= 1.95"],
+ "refused": [],
+ "impact": [{"kind": "unblock", "what": "Yohane item 3b: niji .dsc builds with a Debian-built rustc (9 of 9 .debs, trixie root, rustc-web 1.96)", "before": 0, "after": 9, "unit": "debs", "measured": true},
+            {"kind": "correctness", "what": "products with compiler-rt CPU-model symbols or x86.c.o, Debian rustc build", "before": 2, "after": 0, "unit": "products", "measured": true},
+            {"kind": "none", "what": "rustup 1.95.0 and 1.99.1 products, files differing before/after (manifest head line excluded)", "before": 0, "after": 0, "unit": "files", "measured": true}]}

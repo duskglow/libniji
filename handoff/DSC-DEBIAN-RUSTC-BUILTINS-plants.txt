@@ -1,0 +1,19 @@
+# DSC-DEBIAN-RUSTC-BUILTINS plants: each breaks one part of leaving a toolchain C object with start-up code out of the
+# library's archives; the three so::tests (builtins_c_*, needed_candidates_*) must fail.
+dsc-rcgu-filter | xtask/src/so.rs | lit:!m.is_empty() && !m.starts_with("lib.rmeta") && !m.ends_with(".rcgu.o") ==> !m.is_empty() && !m.starts_with("lib.rmeta") | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-rmeta-filter | xtask/src/so.rs | lit:!m.is_empty() && !m.starts_with("lib.rmeta") && ==> !m.is_empty() && | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-chain | xtask/src/so.rs | perl:s/(defined\.extend\(def\.iter\(\)\.cloned\(\)\);\n\s+)wanted\.extend\(undef\.iter\(\)\.cloned\(\)\);(\n\s+kept\.insert)/$1$2/ | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-defined-pulls | xtask/src/so.rs | lit:let open: BTreeSet<&String> = wanted.difference(&defined).collect(); ==> let open: BTreeSet<&String> = wanted.iter().collect(); | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-undef-kind | xtask/src/so.rs | lit:if kind == "U" { ==> if kind == "w" { | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-numbered-section | xtask/src/so.rs | lit:name == *p || name.strip_prefix(p).is_some_and(|r| r.starts_with('.')) ==> name == *p | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-needed-error | xtask/src/so.rs | lit:if let Some(m) = needed_members(&archive_member_symbols(&String::from_utf8_lossy(&nm.stdout)), &candidates).first() { ==> if let Some(m) = BTreeSet::<String>::new().first() { | cargo test -p xtask --bin xtask -- builtins needed_candidates | msg:so::tests::(builtins_c|needed_candidates)[a-z_]* \.\.\. FAILED|panicked
+dsc-libresolv-call | xtask/src/so.rs | lit:leave_out_builtins_c(ar, root, &raw, "libresolv")?; ==> | cargo test -p xtask --bin xtask -- builtins needed_candidates | equivalent:under rustup's toolchain (the gate's) no compiler_builtins C object holds start-up code, so the call is a no-op; the Debian rustc root build (dsc-debian-rustc-builtins-root) proves it
+# cargo xtask plants results (8 plants: 7 CAUGHT, 0 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# dsc-rcgu-filter: CAUGHT, caught by xtask so::tests::builtins_c_objects_are_the_rlibs_members_rustc_did_not_write
+# dsc-rmeta-filter: CAUGHT, caught by xtask so::tests::builtins_c_objects_are_the_rlibs_members_rustc_did_not_write
+# dsc-chain: CAUGHT, caught by xtask so::tests::needed_candidates_follow_the_chain_of_references
+# dsc-defined-pulls: CAUGHT, caught by xtask so::tests::needed_candidates_follow_the_chain_of_references
+# dsc-undef-kind: CAUGHT, caught by xtask so::tests::builtins_c_constructor_no_member_needs_leaves_the_archive
+# dsc-numbered-section: CAUGHT, caught by xtask so::tests::builtins_c_constructor_no_member_needs_leaves_the_archive
+# dsc-needed-error: CAUGHT, caught by xtask so::tests::builtins_c_constructor_no_member_needs_leaves_the_archive
+# dsc-libresolv-call: EQUIVALENT
