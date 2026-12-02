@@ -52,7 +52,7 @@ Kits: mei `~/work/snap-20261202.1-role`, mei `~/work/snap-20261202.1`, keke `~/w
 Once `~/bin/jobwait snap-20261202-1-g14b-1 snap-20261202-1-g14bstock-1` (keke) has ended, and the driver has
 fetched them (`sh ~/w/.scratch/RELEASE-SNAPSHOT-1202A/status.sh`; if the driver is gone, `sh start.sh` again; it is
 idempotent), run from this worktree:
-`python3 -I tools/snapshot/validate.py verdict --state /home/claude/w/.scratch/RELEASE-SNAPSHOT-1202A/st021`.
+`python3 -I tools/snapshot/validate.py verdict --state ~/w/.scratch/RELEASE-SNAPSHOT-1202A/st021`.
 Under ruling #9083, a first line of `NOT-READY: cdiff` with no FAIL and no NEW line except cdiff's means
 `COMPLETE: snapshot-ready at 10d81ffb2 (cdiff pending)`. Look only at g14b/g14bstock FAIL or NEW lines (1201C: both
 rc 1 there, equal to prev). Run the same command again after cdiff ends for its NEW lines.
