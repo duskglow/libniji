@@ -1,0 +1,71 @@
+{
+  "task": "RELEASE-SNAPSHOT-1202A",
+  "result": "snapshot 2026-12-02.1 of 10d81ffb2 (D-X.186, SYSINFO-NULL-EFAULT, MQ-OPEN-CLOEXEC): .dsc built in the rustup 1.95.0 trixie root 9 of 9 byte-identical to build.sh (staged), and in a second offline trixie root with Debian's rustc-web 1.96.0+dfsg1-1~deb13u1+b1: rc 0, 9 debs, 0 CPU-model symbols, 0 x86.c.o, 0 .init_array differences; verdict at 05:06Z: 111 pass, 0 fail, no NEW line but A-30 (recorded); g14b, g14bstock and cdiff still running (PENDING JOBS)",
+  "branch": "task/release-snapshot-1202a",
+  "head": "90644988c",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "snap-20261202-1-debs-2"
+    },
+    {
+      "host": "mei",
+      "label": "snap-20261202-1-gate-1"
+    },
+    {
+      "host": "mei",
+      "label": "snap-20261202-1-plants-1"
+    },
+    {
+      "host": "keke",
+      "label": "snap-20261202-1-stage-1"
+    },
+    {
+      "host": "keke",
+      "label": "snap-20261202-1-g14b-1"
+    },
+    {
+      "host": "keke",
+      "label": "snap-20261202-1-g14bstock-1"
+    },
+    {
+      "host": "mei",
+      "label": "snap-20261202-1-cdiff-1"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "debs attempt 1 (snap-20261202-1-debs-1, rc 1) failed on the new kit check, not the build: libc6-dbg's .debug files are named by build-id, which differs between toolchains; value multisets were equal (25 none, 1 x 8 bytes). Fixed to compare them as a multiset; attempt 2 rc 0, its 18 deb hashes identical to attempt 1's",
+    "step 3 lives in the role kit's debs.sh (kit only, runs beside the rustup root, no added wall time); making it its own steps.toml step is optional for a later story",
+    "a foreground `sleep 240; ssh mei ...` call was refused by the harness; waits used ~/bin/jobwait after that"
+  ],
+  "refused": [
+    "sleep 240; ssh mei 'tail -3 ~/logs/snap-20261202-1-debs-1.log; ...'"
+  ],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "snapshot .dsc proven to build with Debian's own rustc-web (Yohane item 3b) with no CPU-model constructor in any product",
+      "before": 0,
+      "after": 9,
+      "unit": "rustc-web debs passing the product check",
+      "measured": true
+    },
+    {
+      "kind": "correctness",
+      "what": "staged .debs from the .dsc in the rustup 1.95.0 root, byte-identical to build.sh in the same root",
+      "before": 9,
+      "after": 9,
+      "unit": "identical debs",
+      "measured": true
+    },
+    {
+      "kind": "unblock",
+      "what": "Yohane item 3b: the snapshot tag for their own .dsc build comparison",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    }
+  ]
+}
