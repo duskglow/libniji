@@ -1,0 +1,8 @@
+id = "D-X.186"
+section = "x"
+status = "active"
+story = "DSC-DEBIAN-RUSTC-BUILTINS"
+date = "2026-12-02"
+body = '''
+**A toolchain C object with start-up or exit code that no member of the library needs is taken out of libc, libm and libresolv's archives before their whole-archive links** (DSC-DEBIAN-RUSTC-BUILTINS). Debian's rustc builds `compiler_builtins` with compiler-rt's C sources, among them its x86 CPU model (`x86.c.o`: `__cpu_model`, `__cpu_features2` and the constructor `__cpu_indicator_init` in `.init_array`); a staticlib carries every rlib member, and libc.so.6, libm.so.6 and libresolv.so.2 link theirs with `--whole-archive`. Only such members go (`so.rs` `drop_unneeded_builtins_c`: C objects named by the toolchain's own rlib, holding a start-up section, needed by no other member); one the library needs is a build error naming the member and section. The other C objects stay where they are: rustup's toolchain has about 45 (functions with no state or constructors), and its products are byte-identical before and after. libresolv's own-code check is unchanged.
+'''
