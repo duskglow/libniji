@@ -15,9 +15,9 @@ fn website_suite_passes() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     // Joined from parts: a change under website/ selects `cargo xtask website` (affected.rs), not every xtask test.
     let suite = repo.join("website").join("test_build.py");
-    let out = Command::new("python3").arg("-I").arg(&suite).current_dir(&repo).output().expect("run python3 on website/test_build.py");
+    let out = Command::new("python3").arg("-I").arg(&suite).current_dir(&repo).output().expect("run python3 on the website suite");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "website/test_build.py failed:\n{stderr}");
+    assert!(out.status.success(), "the website suite failed:\n{stderr}");
     let ran = stderr.lines().find_map(|l| l.strip_prefix("Ran ").and_then(|r| r.split(' ').next()).and_then(|n| n.parse::<u32>().ok()));
     assert!(ran.is_some_and(|n| n >= 20), "the suite ran {ran:?} tests (at least 20 expected):\n{stderr}");
 }
