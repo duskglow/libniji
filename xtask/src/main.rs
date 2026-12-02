@@ -215,6 +215,7 @@ fn main() -> ExitCode {
         "crash-audit" => policy::crash_audit(&root),
         "reexec-audit" => policy::reexec_audit(&root),
         "lab-names" => labnames::check(&root),
+        "website" => website_check(&root),
         "hottext-check" => hottext::static_check(&root),
         "private-paths" => privpaths::check(&root),
         "old-name" => oldname::check(&root),
@@ -265,7 +266,7 @@ fn main() -> ExitCode {
         "layout-check" => layout::run(&root, &args[1..]),
         "startup-ro-plan" => startup_ro::dump(&root, &args[1..]),
         _ => {
-            println!("usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>");
+            println!("usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | website | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>");
             Ok(())
         }
     };
@@ -301,6 +302,16 @@ fn arch_tools() -> arch::Tools {
 /// `cargo xtask static`: the gate's static checks (the first steps of `test`: arch-audit (ARCH-SEAMS), purity, unsafe-audit, csys-audit,
 /// env-audit, opaque-audit, crash-audit, k5 (ffi.rs against niji_csys.h), align, trace, lock-fresh, fuzz-check, compat-probes) in one command, all of them run (a failure does not hide the next), so they can be run
 /// on Zen 1 host before a long gate. `~/bin/static-checks` on the VMs is the same list.
+/// WEBSITE-LIBNIJI-ORG (D-X.187): `cargo xtask website`, the site's own check. The generator's suite builds the whole
+/// site from the tree into a scratch directory, checks every page's title and every internal link and anchor, and
+/// tests the checker and the renderer. `affected` selects it, and only it, for a change under the site's directory.
+/// The path is joined from parts so this source does not read as a reader of the suite (`names_path`).
+fn website_check(root: &Path) -> Result<(), String> {
+    let suite = root.join("website").join("test_build.py");
+    let st = Command::new("python3").arg("-I").arg(&suite).current_dir(root).status().map_err(|e| format!("python3: {e}"))?;
+    if st.success() { Ok(()) } else { Err(format!("{} failed ({st})", suite.display())) }
+}
+
 fn static_checks(root: &Path) -> Result<(), String> {
     let checks = static_list();
     let failed: Vec<&str> = checks.iter().filter(|(name, f)| f(root).map_err(|e| eprintln!("static: {name} FAILED: {e}")).is_err()).map(|(name, _)| *name).collect();

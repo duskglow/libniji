@@ -2306,7 +2306,7 @@ fn classify(path: &str) -> Option<Class> {
     }
     // XTASK-AFFECTED-DOCS-PATHS: `results/` (timing and sweep tables) and the prose under `spec/` (`*.md`: the errata,
     // `spec/security/`) join the docs; `docs_readers` then selects whatever names the file in code.
-    if path.starts_with("docs/") || path.starts_with("plan/") || path.starts_with("handoff/") || path.starts_with("results/") || path.starts_with("spec/behaviour/") || path == "spec/schedule.tsv" || path.starts_with("spec/tools/") || (path.starts_with("spec/") && path.ends_with(".md")) || path.starts_with("tools/") || (!path.contains('/') && path.ends_with(".md")) || file.starts_with("LICENSE") || file == ".gitignore" {
+    if path.starts_with("docs/") || path.starts_with("plan/") || path.starts_with("handoff/") || path.starts_with("results/") || path.starts_with("spec/behaviour/") || path == "spec/schedule.tsv" || path.starts_with("spec/tools/") || (path.starts_with("spec/") && path.ends_with(".md")) || path.starts_with("tools/") || path.starts_with(WEBSITE_DIR) || (!path.contains('/') && path.ends_with(".md")) || file.starts_with("LICENSE") || file == ".gitignore" {
         return Some(Class::Docs);
     }
     if path.starts_with("bench/") || path.starts_with("benchmarks/") {
@@ -2962,6 +2962,12 @@ fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
     for (_, _, via, why) in TOOL_REACH.iter().filter(|(dir, ext, _, _)| tool_reached(f, dir, ext)) {
         readers.extend(readers_of(repo, &format!("tools/{via}"), &format!("{f}: reached through tools/{via} ({why})"), sel));
     }
+    // WEBSITE-LIBNIJI-ORG (D-X.187): a file of the site's sources selects the site's own check (the whole build and
+    // its link check), and no test: the generator's suite is reached by that command, not named by a test.
+    if f.starts_with(WEBSITE_DIR) {
+        sel.xtask_cmds.insert("website".to_string());
+        readers.push("`cargo xtask website`".to_string());
+    }
     readers.sort();
     readers.dedup();
     if readers.is_empty() {
@@ -2976,6 +2982,10 @@ fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
 fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<String> {
     readers_of(repo, f, &format!("{f}: the source names the file"), sel)
 }
+
+/// WEBSITE-LIBNIJI-ORG (D-X.187): the libniji.org site's sources. A change under it is docs (`docs_readers`) and
+/// selects `cargo xtask website`.
+const WEBSITE_DIR: &str = "website/";
 
 /// XTASK-AFFECTED-TOOL-TESTS: operator tools under `tools/` (rule 2) that a test reaches at run time without naming
 /// the file, so `names_path` cannot see them: `(directory or file, extension, the path the test names, why)`, the
@@ -6631,6 +6641,21 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         for f in ["docs/differences-from-glibc.md", "plan/05.md", "handoff/process.md", "README.md", "spec/behaviour/x.md", "handoff/reports/PR-4.json", "tools/prof/prof.sh"] {
             let (_, s) = sel(&[f]);
             assert!(s.no_escalation() && s.tests.is_empty() && s.conf.is_empty() && s.libs.is_empty() && s.clippy.is_empty(), "{f}: {s:?}");
+        }
+    }
+
+    // WEBSITE-LIBNIJI-ORG (D-X.187); no spec clause. A file of the site's sources is docs: no escalation, no tests, no
+    // xtask tests, and the site's own check beside `static`, in the direct and wide tiers. A docs change does not
+    // select the site's check (docs_paths_select_static_only). Paths are built at run time so this text names none.
+    #[test]
+    fn website_paths_select_the_site_check_only() {
+        let files = ["build.py", "test_build.py", "static/style.css", "pages/home.html", "made-up/new.md"].map(|f| format!("{}/{f}", "website"));
+        for f in files.iter().map(String::as_str) {
+            for t in [Tier::Direct, Tier::Wide] {
+                let s = tier(&[f], t);
+                assert!(s.no_escalation() && s.tests.is_empty() && s.conf.is_empty() && s.libs.is_empty() && s.clippy.is_empty() && !s.xtask_tests, "{f} ({t:?}): {s:?}");
+                assert_eq!(s.xtask_cmds, BTreeSet::from(["static".to_string(), "website".to_string()]), "{f} ({t:?})");
+            }
         }
     }
 

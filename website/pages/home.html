@@ -1,0 +1,129 @@
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later. The front page's body; build.py wraps it in the site layout.
+     Every "try it" command below was run in a clean, offline Debian 13 (trixie) root with a snapshot's packages
+     before it was written here; change one only after running the new form the same way. -->
+<section class="hero">
+<div class="hero-art"><img src="mascot.webp" width="2000" height="1116"
+  alt="libniji's mascot: a smiling rainbow wearing a headset, holding a tablet with a star on it, standing on two clouds."></div>
+<div class="hero-text">
+<h1 id="libniji">libniji</h1>
+<p class="tagline">A C library for Linux, written in Rust, that programs built for glibc can use unchanged.</p>
+<p class="buttons"><a class="button" href="#try-it">Try it</a> <a class="button" href="docs/index.html">Read the docs</a>
+<a class="button" href="https://github.com/duskglow/libniji" rel="noopener">See the code</a></p>
+</div>
+</section>
+
+<section class="status-note" aria-labelledby="status">
+<h2 id="status">Before you start: this is a preview</h2>
+<p>libniji is published as <strong>pre-release snapshots</strong>. It is a work in progress: please don't use it in
+production. It has not had a security audit yet, and its interfaces, behaviour and build can change between
+snapshots without notice. Where libniji deliberately behaves differently from glibc, the difference and the reason
+are listed in <a href="docs/differences-from-glibc.html">Differences from glibc</a>; what doesn't work yet is in the
+known limitations of the <a href="docs/RELEASE-NOTES.html">release notes</a>.</p>
+</section>
+
+<h2 id="what-is-libniji">What is libniji?</h2>
+<p>Almost every program on a Linux system leans on a <em>C library</em>. It is the layer that opens files, starts
+threads, allocates memory, formats numbers, looks up host names and talks to the kernel for the program. On most
+Linux distributions that library is the GNU C Library, glibc.</p>
+<p>libniji is a new C library for 64-bit x86 Linux, written mostly in Rust (with a thin layer of C and a little
+assembly where it meets the kernel). It aims to be a <strong>drop-in replacement</strong>: it provides the same
+interface as glibc 2.39, down to the symbol names, symbol versions, calling conventions and data layouts, so that
+a program built for glibc can use libniji without being changed.</p>
+<p>It is written as a <strong>clean room</strong>. libniji is not a translation of glibc: it is written from a
+functional specification, manual pages, POSIX and the kernel's documentation, and checked by running small test
+programs against an installed glibc and comparing what they see. How that works, and an honest record of where the
+early work fell short of it, is on the <a href="docs/clean-room.html">clean-room page</a>.</p>
+
+<h2 id="what-is-it-for">What is it for?</h2>
+<ul>
+<li><strong>A C library you can run real programs on.</strong> Programs built for glibc should work on libniji as
+they are: that compatibility is the floor every change is held to.</li>
+<li><strong>A whole system.</strong> libniji can be the system C library of a Linux distribution:
+<a href="docs/install-packages.html#the-system-flavour-yohane-linux">Yohane Linux</a> runs on it.</li>
+<li><strong>Speed you can check.</strong> libniji is measured against glibc with deterministic counters
+(instructions, page faults, system calls) on every change, not with stopwatch timings alone. See
+<a href="docs/benchmarks.html">how performance is measured</a>.</li>
+<li><strong>An experiment.</strong> What does a C library look like when it is rewritten from documentation, with
+modern tools and a memory-safe language for most of the code?</li>
+</ul>
+
+<h2 id="where-to-find-it">Where to find it</h2>
+<ul>
+<li><strong>The source code</strong> is on GitHub: <a href="https://github.com/duskglow/libniji" rel="noopener">github.com/duskglow/libniji</a>.
+Bug reports go to its <a href="https://github.com/duskglow/libniji/issues" rel="noopener">issue tracker</a>; security
+problems go to the private channel described in the <a href="SECURITY.html">security policy</a>.</li>
+<li><strong>Snapshot releases</strong>, with Debian packages for Debian 13 (trixie) and Devuan 6 (excalibur) on amd64,
+are on the <a href="https://github.com/duskglow/libniji/releases" rel="noopener">releases page</a>. What changed in each
+snapshot is in the <a href="docs/RELEASE-NOTES.html">release notes</a>.</li>
+<li><strong>Yohane Linux</strong> is a distribution that uses libniji as its system C library, built from the same tree
+with Debian's package names (<a href="docs/install-packages.html#the-system-flavour-yohane-linux">the system packages</a>).</li>
+</ul>
+
+<h2 id="try-it">Try it</h2>
+<p>The easiest way to try libniji is the snapshot packages on Debian 13 (trixie). They install libniji
+<strong>beside</strong> your system's C library: glibc and every program you already have are left exactly as they
+are, and removing the packages puts everything back. Nothing changes unless a program is built to use libniji.</p>
+
+<ol class="steps">
+<li>
+<p>From the <a href="https://github.com/duskglow/libniji/releases" rel="noopener">releases page</a>, download the two
+packages of the latest snapshot, <code>niji6_&lt;version&gt;_amd64.deb</code> and
+<code>niji6-dev_&lt;version&gt;_amd64.deb</code>, and install them:</p>
+<pre><code>sudo apt install ./niji6_&lt;version&gt;_amd64.deb ./niji6-dev_&lt;version&gt;_amd64.deb</code></pre>
+<p><code>niji6-dev</code> needs <code>gcc</code> and <code>libc6-dev</code>; apt installs them too if you don't have
+them. Each release also has a <code>SHA256SUMS</code> file for checking the downloads (see
+<a href="docs/install-packages.html#installing">Installing</a>).</p>
+</li>
+<li>
+<p>Write a small program, <code>hello.c</code>:</p>
+<pre><code>#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    puts("Hello from libniji!");
+    return 0;
+}</code></pre>
+</li>
+<li>
+<p>Build it with <code>niji-gcc</code>, which links it against libniji, and run it:</p>
+<pre><code>$ niji-gcc -O2 hello.c -o hello
+$ ./hello
+Hello from libniji!</code></pre>
+</li>
+<li>
+<p>Check that it really runs on libniji: its program interpreter is libniji's loader, not the system's.</p>
+<pre><code>$ readelf -l hello | grep interpreter
+      [Requesting program interpreter: /usr/lib/niji/lib64/ld-linux-x86-64.so.2]</code></pre>
+</li>
+<li>
+<p>A static program, with libniji built in, works the same way:</p>
+<pre><code>$ niji-gcc -O2 -static hello.c -o hello-static
+$ ./hello-static
+Hello from libniji!</code></pre>
+</li>
+<li>
+<p>When you are done, remove the packages; your system is as it was:</p>
+<pre><code>sudo apt purge niji6 niji6-dev</code></pre>
+</li>
+</ol>
+<p>C++ (<code>niji-g++</code>), shared libraries, preloading and the system flavour are covered in
+<a href="docs/install-packages.html">Installing the packages</a>. To build libniji itself from source, start with the
+<a href="README.html#quick-start">quick start</a> and <a href="CONTRIBUTING.html">contributing</a>.</p>
+
+<h2 id="learn-more">Learn more</h2>
+<div class="cards">
+<a class="card" href="docs/index.html"><strong>Documentation</strong><span>Architecture, testing, tunables, the build
+and the packages.</span></a>
+<a class="card" href="spec/index.html"><strong>Specification</strong><span>The contract libniji is written from, and the
+behaviour notes from black-box probes.</span></a>
+<a class="card" href="plan/07-decisions/index.html"><strong>Decisions</strong><span>Every design decision, with its
+reason.</span></a>
+<a class="card" href="docs/differences-from-glibc.html"><strong>Differences from glibc</strong><span>Where libniji
+behaves differently on purpose, and the options that restore glibc's behaviour.</span></a>
+<a class="card" href="docs/RELEASE-NOTES.html"><strong>Release notes</strong><span>What changed in each snapshot, and
+what doesn't work yet.</span></a>
+<a class="card" href="project.html"><strong>Project</strong><span>Contributing, the security policy, the AI policy and
+the plan.</span></a>
+</div>
+<p class="small">libniji was written with Claude Code under the direction of a human maintainer; see the
+<a href="AI_POLICY.html">AI policy</a>.</p>
