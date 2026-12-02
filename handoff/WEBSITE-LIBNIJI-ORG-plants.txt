@@ -1,0 +1,15 @@
+# WEBSITE-LIBNIJI-ORG plants: website/build.py, caught by xtask/tests/website.rs (which runs website/test_build.py).
+page-link-to-github | website/build.py | lit:            return (self.by_src[repo_path].out, frag, None) ==>             return (None, None, f"{GITHUB}/blob/main/{repo_path}") | cargo test -p xtask --test website | msg:FAIL: test_link_to_page_becomes_relative_html
+check-missing-file | website/build.py | lit:if target.startswith("../") or not os.path.isfile(os.path.join(out, target)): ==> if target.startswith("../"): | cargo test -p xtask --test website | msg:FAIL: test_missing_file
+check-no-title | website/build.py | lit:if not s.title.strip(): ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_missing_title
+check-no-anchor | website/build.py | lit:if frag not in scans[target].ids: ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_missing_anchor
+check-third-party | website/build.py | lit:if tag in ("img", "script", "link") and ==> if False and | cargo test -p xtask --test website | msg:FAIL: test_third_party_load
+check-absolute | website/build.py | lit:if ref.startswith("/"): ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_absolute_link
+anchor-not-dropped | website/build.py | lit:if tp is not None and frag not in tp.ids: ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_(checks_clean|existing_anchor_kept)
+clean-room-filter | website/build.py | lit:        if marker: ==>         if False: | cargo test -p xtask --test website | msg:FAIL: test_clean_room_marker_excludes_page
+html-not-escaped | website/build.py | lit:s = html.escape(s, quote=False) ==> s = s | cargo test -p xtask --test website | msg:FAIL: test_html_is_escaped
+table-pipe-in-code | website/build.py | lit:if c == "|" and tick == 0: ==> if c == "|": | cargo test -p xtask --test website | msg:FAIL: test_table_with_pipe_in_code_and_row_id
+row-id-dropped | website/build.py | lit:if ROW_ID.match(key) and key not in self.page.ids: ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_(table_with_pipe_in_code_and_row_id|decision_rows_are_anchored_and_indexed)
+root-rel-flat | website/build.py | lit:    return "../" * depth ==>     return "" | cargo test -p xtask --test website | msg:FAIL: test_checks_clean
+title-fallback | website/build.py | lit:p.title = p.headings[0][1] if p.headings else posixpath.basename(p.src) ==> p.title = posixpath.basename(p.src) | cargo test -p xtask --test website | msg:FAIL: test_no_page_titled_by_file_name
+list-loose-type | website/build.py | lit:and nxt.group(2)[0].isdigit() == ordered ==> and True | cargo test -p xtask --test website | msg:FAIL: test_nested_lists_and_code
