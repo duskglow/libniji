@@ -1,0 +1,8 @@
+# WEBSITE-ASSET-HASH-NOTES plants: content-hashed asset names in website/build.py, caught by xtask/tests/website.rs
+# (which runs website/test_build.py).
+layout-unhashed-style | website/build.py | lit:style, mascot = r + assets.get("style.css", "style.css"), ==> style, mascot = r + "style.css", | cargo test -p xtask --test website | msg:FAIL: test_(checks_clean|assets_are_content_hashed)
+page-unhashed-static | website/build.py | lit:if m.group(2) in names else m.group(0), body) ==> if False else m.group(0), body) | cargo test -p xtask --test website | msg:FAIL: test_(checks_clean|assets_are_content_hashed)
+check-unhashed | website/build.py | lit:if not target.endswith(".html") and not hashed: ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_unhashed_asset
+check-hash-mismatch | website/build.py | lit:if content_hash(fh.read()) != hashed.group(2): ==> if False: | cargo test -p xtask --test website | msg:FAIL: test_hash_mismatch
+hash-ignores-bytes | website/build.py | lit:return hashlib.sha256(data).hexdigest()[:HASH_LEN] ==> return "0" * HASH_LEN | cargo test -p xtask --test website | msg:FAIL: test_changed_bytes_change_the_name
+build-not-deterministic | website/build.py | lit:return "window.NIJI_SEARCH=[\n" ==> return f"// {os.urandom(4).hex()}\nwindow.NIJI_SEARCH=[\n" | cargo test -p xtask --test website | msg:FAIL: test_same_tree_builds_byte_identical

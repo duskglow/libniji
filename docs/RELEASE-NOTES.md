@@ -3,10 +3,1196 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-11-24.1` below.
+snapshot's list is in `snapshot-2026-12-02.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: forty-fifth pre-release, 2026-12-02 (`snapshot-2026-12-02.1`)
+
+This is the forty-fifth public pre-release. `main` is promoted to commit `10d81ffb`, tagged `snapshot-2026-12-02.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-01.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-01.3).
+
+It is published for Yohane Linux. Its source package now builds with Debian's own Rust compiler.
+
+### Summary
+
+- **The source package builds with a Debian-built rustc.** Debian builds Rust's `compiler_builtins` with
+  compiler-rt's C objects. One of them, the x86 CPU model, holds a start-up constructor and some state. libniji's
+  build linked it into `libc.so.6` and `libc.a`, and the build stopped later at a libresolv check. Toolchain objects
+  with start-up or exit code that the library does not need are now left out of libc, libm and libresolv. Builds with
+  upstream's rustc give byte-identical products before and after the change.
+- **`sysinfo(NULL)`:** the kernel now gets the caller's pointer, so a trace shows the same call as stock's. The result
+  for the caller is unchanged: -1 with `EFAULT`.
+- **`mq_open`:** the flags reach the system call as the caller gave them. libniji used to add `O_CLOEXEC`, which the
+  kernel sets on message queue descriptors anyway, so programs see no difference.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261202.1+10d81ffb2541`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261202.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261202.1-1.dsc`, with `niji_2.39+niji20261202.1.orig.tar.xz` and
+  `niji_2.39+niji20261202.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root with gcc
+14.2 and upstream's rustc 1.95.0.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 1201.3, run on the attached packages | 113 steps pass, 0 fail; 0 new differences; 20 recorded. The configure comparison runs after publication (see below) |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical, 9 of 9 |
+| The `.dsc` built with Debian's `rustc-web` 1.96.0 in a second clean root | builds; in all 9 packages, no CPU-model symbol or object, and start-up sections the same size as the upstream build's |
+
+The configure comparison against stock (cdiff) takes about two hours and is still running at publication. For
+snapshots that carry a fix Yohane Linux is waiting for, it now runs after publication. If it finds a new difference,
+the fix goes into the next snapshot.
+
+### Known limitations
+
+Unchanged from 1201.3:
+
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- `dlmopen` is not provided yet.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: forty-fourth pre-release, 2026-12-01 (`snapshot-2026-12-01.3`)
+
+This is the forty-fourth public pre-release. `main` is promoted to commit `faad8ee9`, tagged `snapshot-2026-12-01.3`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-01.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-01.2).
+
+It is published for Yohane Linux. It is the first snapshot that ships libniji's Debian source package.
+
+### Summary
+
+- **The source package is published.** The `.dsc`, the `.orig.tar.xz` and the `.debian.tar.xz` are attached, so the
+  packages can be rebuilt with the usual Debian tools.
+- **The binary packages are built from that source package.** They were built with `dpkg-buildpackage` in a clean,
+  offline Debian 13 (trixie) root with gcc 14.2 and rustc 1.95.0. In the same root, `tools/deb/build.sh` gives
+  byte-identical packages (9 of 9). Earlier snapshots were built on the build host with other compiler versions.
+- **No library changes.** The code is the same as 1201.2's; the commits since then change only notes and the
+  validation's records.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261201.3+faad8ee91495`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261201.3-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261201.3-1.dsc`, with `niji_2.39+niji20261201.3.orig.tar.xz` and
+  `niji_2.39+niji20261201.3-1.debian.tar.xz`.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 1201.2, run on the attached packages | 114 steps pass; 0 new differences; 57 recorded |
+| The source package, built twice | the same `.dsc` and tarballs both times |
+| Packages from the `.dsc` against `build.sh` in the same trixie root | byte-identical, 9 of 9 |
+
+The recorded differences new in this snapshot come from the build change. The loader's debug file is a little
+smaller with the other compilers, and its build ID still resolves. In one run of the configure comparison,
+libunistring's long-path `getcwd` test hit its own timer on the libniji side. Run again, it answered as stock did,
+4 of 4 times. Twelve other packages running the same test agreed with stock. A direct `getcwd` probe on directory trees
+up to 66,004 bytes deep gives the same results as stock.
+
+### Known limitations
+
+Unchanged from 1201.2:
+
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- `dlmopen` is not provided yet.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+Fixed on `next` since this commit, not in this snapshot: `sysinfo(NULL)` now fails with `EFAULT`, and `mq_open` passes
+the caller's flags to the kernel unchanged.
+
+## libniji: forty-third pre-release, 2026-12-01 (`snapshot-2026-12-01.2`)
+
+This is the forty-third public pre-release. `main` is promoted to commit `915c1dde`, tagged `snapshot-2026-12-01.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-01.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-01.1).
+
+It is published for Yohane Linux. It fixes dhcpcd's control commands and adds old symbol versions that Rust's
+release binaries need.
+
+### Summary
+
+- **`accept()` issues the `accept` system call.** On x86_64 it used to issue `accept4` with no flags. A seccomp filter
+  that allows `accept` but not `accept4` killed the caller. dhcpcd's control-socket helper has such a filter, so
+  `dhcpcd -U`, `dhcpcd -n` and similar commands failed with "Connection reset by peer". `accept4()` is unchanged.
+  aarch64 still issues `accept4`.
+- **Old symbol versions.** `exp2`, `expf`, `exp2f`, `logf`, `log2f` and `powf` (in libm) and `pthread_getattr_np`
+  (in libc) now also have their `GLIBC_2.2.5` versions. Programs linked against a glibc older than 2.27 to 2.32 load
+  again; Rust's own release binaries are one example.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261201.2+915c1dde69be`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261201.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 1201.1 | 112 steps pass; 0 new differences; 37 recorded |
+| dhcpcd control commands on Yohane Linux's alpha image, with this snapshot's packages | `dhcpcd -U` and `dhcpcd -n` pass with no seccomp kill; with 1201.1's, the helper is killed as reported |
+| ssh login on the same image | passes |
+| The seven `GLIBC_2.2.5` versions in the packaged libraries | present; absent from 1201.1's |
+| `accept()` under a filter that refuses `accept4`, in the test suite | passes |
+| Start-up cost | unchanged |
+
+### Known limitations
+
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. Among them: `rename()` issues `renameat2` without a
+  fallback; the first `localtime` makes a `prctl` call; the first growing `realloc` reads
+  `/proc/sys/vm/mmap_min_addr`; `pthread_create` uses `clone` and a first-use `prlimit64`; `epoll_wait` and `poll`
+  issue `epoll_pwait` and `ppoll`. None is known to break a program on Yohane Linux's alpha image. The list is in
+  `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail.
+- **Source package.** The binary packages of this snapshot are still built the earlier way, not from the `.dsc`.
+- Unchanged from 1201.1:
+  - `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+    "File name too long"; both refuse it.
+  - Some macros still differ from stock's in strict feature configurations, for example through
+    `<netinet/if_ether.h>`.
+  - gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+  - `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+  - `dlmopen` is not provided yet.
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: forty-second pre-release, 2026-12-01 (`snapshot-2026-12-01.1`)
+
+This is the forty-second public pre-release. `main` is promoted to commit `be422493`, tagged `snapshot-2026-12-01.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-30.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-30.1).
+
+It is published for Yohane Linux's alpha image. It fixes a blocker that stopped ssh logins.
+
+### Summary
+
+- **`malloc` works inside OpenSSH's seccomp sandbox.** `sshd-auth` runs its pre-authentication child under a seccomp
+  filter that allows only some `mmap` flags and refuses the rest with `EINVAL`. When that child's heap grew, the
+  allocator asked for a mapping with a refused flag. `malloc` then returned NULL, and the login failed with "memory
+  allocation failed [preauth]".
+  - The allocator now retries such a mapping without the refused flag.
+  - It no longer calls `mbind`, which such filters may kill on hosts with more than one memory node. First touch
+    already places memory on the node of the thread that takes it.
+  - It reads the address-space limit and the allowed memory nodes once at start-up, before any sandbox is in place,
+    instead of on the first heap growth.
+- **Source package.** libniji can now be built as a Debian source package (`.dsc`). It needs rustc 1.95.0 or later,
+  which is now the documented minimum. The binary packages of this snapshot are still built the earlier way.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261201.1+be4224934428`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261201.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 30.1 | 113 steps pass; 0 new differences; 48 recorded |
+| ssh login on Yohane Linux's alpha image, with this snapshot's packages | passes; with 30.1's, it fails as reported |
+| OpenSSH's sandbox filter, in the test suite (pre-authentication, first allocation, threads) | passes |
+| Start-up cost | +82 to +83 user-mode instructions per program (two system calls at start-up); page faults unchanged |
+
+### Known limitations
+
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail. sshd's sandboxed child creates no threads.
+- **Old symbol versions.** Programs linked against a glibc older than 2.27 to 2.32 fail to load if they call `exp2`,
+  `expf`, `exp2f`, `logf`, `log2f`, `powf` or `pthread_getattr_np`. Rust's own release binaries are one example. This
+  snapshot has only those symbols' newer versions; their `GLIBC_2.2.5` versions are fixed on `next` and will ship in
+  the next snapshot.
+- Unchanged from 30.1:
+  - `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+    "File name too long"; both refuse it.
+  - Some macros still differ from stock's in strict feature configurations, for example through
+    `<netinet/if_ether.h>`.
+  - gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+  - `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+  - `dlmopen` is not provided yet.
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: forty-first pre-release, 2026-11-30 (`snapshot-2026-11-30.1`)
+
+This is the forty-first public pre-release. `main` is promoted to commit `4695df00`, tagged `snapshot-2026-11-30.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-29.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-29.2).
+
+It is published for Yohane Linux's distribution build, which has reached its stage 3 / stage 4 fixpoint on 29.2. It
+changes headers only.
+
+### Summary
+
+- **Macros are defined in stock's order.** Within each header, `gcc -E -dD` now lists macros in the order stock does.
+  Builds that turn that output into a table and take the first match depend on it: libapparmor's protocol table now
+  names protocol 0 `ip`, as with stock, where 29.2 gave `hopopts`. A `-dD` order comparison against stock now runs on
+  every public header in every snapshot.
+- **C++ declarations in C headers keep C++ linkage inside a program's own `extern "C"`.** `<math.h>`'s `issignaling`
+  and `iscanonical` overloads (and its `iszero` and `iseqsig` templates) failed to compile when a C++ program
+  included `<math.h>` inside `extern "C" { }`, as jemalloc's `jemalloc_cpp.cpp` does. Every C++-only declaration in
+  the public headers now has explicit C++ linkage. A check now compiles every public header in C++, bare and inside
+  `extern "C"`, in every snapshot.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261130.1+4695df006246`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261130.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 29.2 | 112 steps pass; 0 new differences; 19 recorded |
+| libapparmor's protocol table, built by its own `Makefile.am` rule | equal to stock's (35 lines, protocol 0 is `ip`) |
+| jemalloc 5.3.0's `jemalloc_cpp.cpp`, and `<math.h>` inside `extern "C"` in C++98, C++17 and GNU C++23 | compile |
+| `-dD` macro order and C++ linkage, every public header | as stock |
+| Every header unit, C and C++, every configuration, on the packaged headers | 0 failed, both flavours |
+
+### Known limitations
+
+- **`malloc` can return NULL inside OpenSSH's seccomp sandbox** (`sshd-auth`) on a large enough pre-authentication
+  heap, which stops ssh logins. Found by Yohane Linux's alpha image; the fix is in progress and will ship in its own
+  snapshot.
+- Unchanged from 29.2:
+  - `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+    "File name too long"; both refuse it.
+  - Some macros still differ from stock's in strict feature configurations, for example through
+    `<netinet/if_ether.h>`.
+  - gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+  - `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+  - `dlmopen` is not provided yet.
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: fortieth pre-release, 2026-11-29 (`snapshot-2026-11-29.2`)
+
+This is the fortieth public pre-release. `main` is promoted to commit `d6277baf`, tagged `snapshot-2026-11-29.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-29.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-29.1).
+
+It is published ahead of the usual schedule for Aqours' distribution build. It changes headers only.
+
+### Summary
+
+- **`<sys/rseq.h>` as with stock.** It declares `__rseq_offset`, `__rseq_size` and `__rseq_flags`, which libniji's
+  loader already exports. When the kernel's `<linux/rseq.h>` is available, it takes `struct rseq`, `enum rseq_flags`
+  and `enum rseq_cs_flags` from there, as stock does. llvm-19's `llvm-exegesis` needs both.
+- **This snapshot was validated by the new scripted validation** (`tools/snapshot/validate.py`). It runs every check
+  of the earlier hand-run validations as jobs and gives one verdict against the previous snapshot.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261129.2+d6277baf0214`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261129.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 29.1 | 109 steps pass; 0 new differences; 100 recorded (the configure probes' behaviour and 2.41-only rows) |
+| `<sys/rseq.h>` with and without the kernel's `<linux/rseq.h>`, C and C++ | as stock |
+| llvm-19's `BenchmarkRunner.cpp` | compiles |
+| Every header unit, C and C++, every configuration, on the packaged headers | 0 failed, both flavours |
+| `dlsym` with long names, gcc-14, systemd and every other check of 29.1 | unchanged |
+
+### Known limitations
+
+- **`dlopen` of a file name longer than the system's limit** reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- **Some macros still differ from stock's in strict feature configurations,** for example through
+  `<netinet/if_ether.h>`.
+- **gcc's Go dump** lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 29.1:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-ninth pre-release, 2026-11-29 (`snapshot-2026-11-29.1`)
+
+This is the thirty-ninth public pre-release. `main` is promoted to commit `545809de`, tagged `snapshot-2026-11-29.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-28.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-28.2).
+
+It is published ahead of the usual schedule for Aqours' distribution build.
+
+### Summary
+
+- **`dlsym` finds symbol names of any length**, as stock does
+  ([#29](https://github.com/duskglow/libniji/issues/29)). Before, names longer than about 4 KiB were not found, and
+  three of gcc-14 libgccjit's tests failed. The same holds for `dlvsym`, lazy binding and relocations. An ordinary
+  short lookup costs what it did; only longer names take a separate path.
+- **More public macros and types as with stock:**
+  - the wait-status macros (`WIFSIGNALED`, `WIFSTOPPED` and the others) through `<stdlib.h>`;
+  - `W_EXITCODE` and `W_STOPCODE`;
+  - `<sys/queue.h>`'s `SIMPLEQ_*`;
+  - `<netinet/ip.h>`'s `IPTOS_*` and `IPOPT_*`;
+  - `<gnu/lib-names.h>`'s `LD_SO` and `LIBGCC_S_SO`;
+  - 21 public structure types (in `<elf.h>`, netatalk, token ring, `iucv`, `sockaddr_pkt`, `r_debug_extended`, the
+    `ns_tsig` family and others), with stock's layouts;
+  - `RT_ADD`, `RT_CONSISTENT` and `RT_DELETE`.
+- Several headers no longer show names in strict feature configurations that stock's do not show there.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261129.1+545809dec818`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261129.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| `dlsym`/`dlvsym` with names of 4 KiB to 1 MiB; libgccjit's `test-long-names`, `test-threads`, `test-combination` | as stock; pass |
+| Every header unit, C and C++, every configuration, on the packaged headers | 26,835 of 26,835 |
+| gcc-14's fixincludes over the installed headers | 0 headers rewritten |
+| Configure probes of 437 Debian packages against stock 2.39 and 2.41 | 100 rows differ, all recorded behaviour differences or 2.41-only; none new |
+| Start-up of an empty program | 156,369 user-space instructions (+4), 52 page faults |
+| gcc-14, systemd, llvm-19's libc units, util-linux, inetutils, perl 5.40.1, apt and every other check of 28.2 | unchanged |
+
+### Known limitations
+
+- **`<sys/rseq.h>`** does not declare `__rseq_offset`, `__rseq_size` and `__rseq_flags`, and does not take the kernel's
+  rseq definitions as stock's does. llvm-19's `llvm-exegesis` stops on this. A fix is in progress.
+- **`dlopen` of a file name longer than the system's limit** reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- **Some macros still differ from stock's in strict feature configurations,** for example through
+  `<netinet/if_ether.h>`.
+- **gcc's Go dump** lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 28.2:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-eighth pre-release, 2026-11-28 (`snapshot-2026-11-28.2`)
+
+This is the thirty-eighth public pre-release. `main` is promoted to commit `1df64084`, tagged `snapshot-2026-11-28.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-28.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-28.1).
+
+It is published ahead of the usual schedule for Aqours' distribution build. It changes headers only.
+
+### Summary
+
+- **Function-like macros over public function names match stock's in C and C++.** For example, `<stdio.h>` no longer
+  defines `fwrite_unlocked(...)` as a macro in C++, so a C++ program can declare a function of that name, as llvm's
+  libc does. `sigmask`, `isascii_l` and `toascii_l` are defined as with stock. Every public header was compared
+  with stock's: 0 of 20,086 units differ.
+- **`struct gaih_addrtuple`** is declared in `<nss.h>`, with stock's members and layout (used by systemd's NSS code).
+- **Public names stock's headers define, added:** `<netinet/in.h>`'s `IPPORT_*`, `<net/route.h>`'s `RTCF_*`, `RTMSG_*`
+  and `RT_CLASS_*`, `<netinet/icmp6.h>`'s `ICMPV6_EXT_ECHO_*` and `ND_OPT_RTR_ADV_INTERVAL`, `<netinet/ip.h>`'s
+  `IPTOS_DSCP_VA`, and others.
+- **`<sys/mount.h>` alone** defines `OPEN_TREE_CLOEXEC` after `O_CLOEXEC`, as stock does, so gcc's Go header dump
+  sees it.
+- `<sys/auxv.h>`, `<netinet/icmp6.h>` and `<netinet/ip6.h>` include `<elf.h>` and `<inttypes.h>` as stock's do,
+  instead of repeating their definitions.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261128.2+1df640847f9f`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261128.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every header unit, C and C++, every configuration, on the packaged headers | 0 failed, both flavours |
+| Function-like macros of every public header, C and C++, against stock | 0 differ |
+| gcc's Go header dump, every public header including the multiarch ones, against stock | 0 order-only drops |
+| llvm-19's libc `vfprintf_internal.h`, systemd 257's `test-nss-hosts.c` | compile |
+| Configure probes of 436 Debian packages against stock 2.39 and 2.41 | 100 rows differ, all recorded behaviour differences or 2.41-only; none new |
+| gcc-14, util-linux, inetutils, perl 5.40.1, apt and every other check of 28.1 | unchanged |
+
+### Known limitations
+
+- **`dlsym` does not find symbol names longer than about 4 KiB**
+  ([#29](https://github.com/duskglow/libniji/issues/29)). The fix has landed and is in the next snapshot.
+- **gcc's Go dump** lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- **Some macros still differ from stock's in strict feature configurations** (headers that show names stock's do not,
+  for example through `<netinet/if_ether.h>`). These are being fixed.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 28.1:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-seventh pre-release, 2026-11-28 (`snapshot-2026-11-28.1`)
+
+This is the thirty-seventh public pre-release. `main` is promoted to commit `051f93be`, tagged `snapshot-2026-11-28.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-27.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-27.3).
+
+It is published ahead of the usual schedule for Aqours' distribution build.
+
+### Summary
+
+- **gcc's Go header dump (`-fdump-go-spec`) sees every macro that stock's shows.** A macro defined in terms of another
+  is now defined after it, as with stock. Before, gcc's libgo saw no `AF_*` names and no `ENOTSUP`. 152 names were
+  affected in all.
+- **Configure probes answer as with stock.** A comparison of the configure step of 437 Debian packages found
+  libniji-specific answers in 45 packages; every one of those header causes is fixed:
+  - `__GNUC_PREREQ`, `_GNU_GLOB_INTERFACE_VERSION`, the `__stub_*` macros, `struct dirent`'s `d_fileno`,
+    `<bits/types.h>`, `__UT_HOSTSIZE` and the `PTHREAD_MUTEX_*_NP` names;
+  - `strtoll` and `strtoull` with `_REENTRANT` alone (that macro no longer turns the default feature set off);
+  - the `_BSD_SOURCE` deprecation warning;
+  - GNU `strerror_r`'s attributes;
+  - perl's `d_bsd` answer.
+- **Other header gaps closed:**
+  - `<pthread.h>`'s cleanup functions in C++ built without exceptions;
+  - `QCMD` in `<sys/quota.h>`;
+  - `__cpu_mask` in `<sched.h>`.
+- **`abort()` called again in one process ends it.** On stock 2.39 a SIGABRT handler that calls `abort()` again ran
+  the next handler; libniji now ends the process by SIGABRT, as stock 2.41 does. This is recorded as a difference
+  from 2.39.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261128.1+051f93be2103`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261128.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every header unit, C and C++, every configuration, on the packaged headers | 25,760 of 25,760, both flavours |
+| Every macro defined in more than one header | 0 differ from stock |
+| gcc-14's fixincludes over the installed headers | 0 headers rewritten |
+| gcc-14's libstdc++ configure | 0 rows differ from stock |
+| gcc-14 libgo's `sysinfo.c` dump | has `AF_*` and `ENOTSUP`, as stock |
+| llvm-19 tsan, systemd 257 `quota-util.h`, elogind 255 `test-sizeof.c` | compile |
+| Configure probes of 437 Debian packages against stock 2.39 and 2.41 | 100 rows differ, all recorded behaviour differences or 2.41-only; none new |
+| util-linux, inetutils, npth, gnupg2, libev, keyutils, perl 5.40.1, apt and every other check of 27.3 | unchanged |
+
+### Known limitations
+
+- **gcc's Go dump:**
+  - `OPEN_TREE_CLOEXEC` is missing when `<sys/mount.h>` is included alone (libgo's dump has it);
+  - libgo's dump lacks the `RTCF_*`, `RTMSG_*` and `RT_CLASS_*` names of `<net/route.h>`, and the sizes of 24
+    stock-internal or kernel-shared types. libgo uses none of them; the route names are fixed for the next snapshot.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 27.3:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-sixth pre-release, 2026-11-27 (`snapshot-2026-11-27.3`)
+
+This is the thirty-sixth public pre-release. `main` is promoted to commit `af6f8aca`, tagged `snapshot-2026-11-27.3`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-27.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-27.2).
+
+It is published ahead of the usual schedule for Aqours' distribution build. It changes headers only: `libc.so.6` and
+`ld.so` are byte-identical to 27.2's.
+
+### Summary
+
+- **C++ sees `<math.h>`'s C99 macros, as with stock.** `fpclassify`, `isfinite`, `isnan`, `signbit` and the comparison
+  macros, and the C2X ones, are macros in C++ as well. gcc-14's libstdc++ configure now finds C99 math support for
+  C++98 and C++11, so its `<cmath>` builds.
+- **Header gaps closed:**
+  - the `<printf.h>` argument types `PA_INT` ... `PA_LAST`, with stock's values;
+  - `__environ` in `<unistd.h>`;
+  - `TTYDEF_*` with `<sys/ioctl.h>` alone, as stock;
+  - the three `<netipx/ipx.h>` request macros llvm-19's sanitizer uses.
+- **Fixed from 27.2's known limitations:**
+  - `<protocols/timed.h>` no longer declares `struct osockaddr`;
+  - `<termios.h>` and `<sys/ioctl.h>` in one file no longer redefine `TTYDEF_SPEED` and `TIOCSER_TEMT`;
+  - in C++, the nested structure tags of `struct icmp` and `struct ip6_hdr` are named as with stock.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261127.3+af6f8acaf2fb`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261127.3-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The header units this snapshot adds (218), C and C++, every configuration, on the packaged headers | 0 failed, both flavours |
+| Every macro defined in more than one header | 0 differ from stock |
+| gcc-14's fixincludes over the installed headers | 0 headers rewritten |
+| gcc-14's libstdc++ configure: C99 `<math.h>` for C++98 and C++11 | yes, as on stock |
+| llvm-19's `sanitizer_platform_limits_posix.cpp` | compiles with clang and g++ |
+| Configure probes of 266 Debian packages, against stock 2.39 and 2.41 | no new difference; the 9 math and `__environ` rows of 27.2 gone |
+| util-linux, inetutils, npth, gnupg2, libev, keyutils, perl 5.40.1, apt and every other check of 27.2 | unchanged |
+
+### Start-up
+
+Unchanged from 27.2 (156,365 user-space instructions and 52 page faults for an empty program).
+
+### Known limitations
+
+- **Configure probes that still answer differently from stock** (a header story is fixing them):
+  - `__GNUC_PREREQ`, `_GNU_GLOB_INTERFACE_VERSION`, the `__stub_*` macros, `d_fileno`, `<bits/types.h>`,
+    `__UT_HOSTSIZE` and the `PTHREAD_MUTEX_*_NP` names;
+  - `strtoll` with `_REENTRANT` alone;
+  - the `_BSD_SOURCE` deprecation warning;
+  - GNU `strerror_r`'s unused-result warning.
+
+  These change some packages' configuration without stopping their builds.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 27.2:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-fifth pre-release, 2026-11-27 (`snapshot-2026-11-27.2`)
+
+This is the thirty-fifth public pre-release. `main` is promoted to commit `16e03637`, tagged `snapshot-2026-11-27.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-26.3`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-26.3).
+(`snapshot-2026-11-27.1` was built and checked but not published.)
+
+It is published ahead of the usual schedule for Aqours' distribution build.
+
+### Summary
+
+- **util-linux and inetutils build from source** against libniji as with stock.
+- **gcc's fixincludes step no longer rewrites libniji's headers.** `va_list`, `size_t` and `wchar_t` now come from the
+  compiler's `<stdarg.h>` and `<stddef.h>`, so gcc's in-tree compiler sees them as it does with stock. gcc's
+  libstdc++ locale code and libgomp compile with no libniji-specific error.
+- **Two glibc 2.41 additions, taken whole:**
+  - `struct sched_attr`, `sched_setattr` and `sched_getattr` are declared in `<sched.h>`. The functions were already
+    exported.
+  - `__USE_TIME_BITS64` is defined on x86-64 in every configuration. This lets packages such as util-linux build their
+    64-bit time interfaces; libuuid then exports `uuid_time64`.
+
+  Stock 2.39 has neither.
+- **Header gaps closed:**
+  - the `<arpa/ftp.h>` `FTP_NAMES` tables;
+  - the `<protocols/*>` headers (talkd, rwhod, timed, routed), including `whod::whoent` in C++;
+  - the `<langinfo.h>` item names and `_ISbit`;
+  - `comparison_fn_t`, `struct termio`, and the members of `glob64_t`, `struct igmp`, `struct aiocb64` and `fpos64_t`;
+  - `<netax25/ax25.h>`, `<netrom/netrom.h>` and `<net/if_ppp.h>`.
+- **Macros defined in several headers** now carry each header's own value, as stock's do. Before, `<protocols/talkd.h>`
+  `DELETE` and `<scsi/scsi.h>` `ABORT` and `NOP` had the values of other headers' macros of the same name.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261127.2+16e03637e78a`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261127.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every header name this snapshot adds or checked for 26.3, C and C++, both flavours | 0 differ from stock 2.39, except the two 2.41 additions, which match 2.41 |
+| Every macro defined in more than one header (6,532 name and header pairs) | 0 differ from stock |
+| gcc-14's fixincludes over the installed headers | 0 headers rewritten |
+| util-linux, inetutils, npth, gnupg2, libev, keyutils from source | build as with stock |
+| gcc-14's libstdc++ locale files and libgomp, with the flags of a Debian gcc-14 build | 0 libniji-specific errors |
+| perl 5.40.1, apt 3.0.4, the Debian packages and every other check of 26.3 | unchanged |
+
+### Start-up
+
+Unchanged from 26.3 (for example 156,365 user-space instructions and 52 page faults for an empty program).
+
+### Known limitations
+
+- **`<protocols/timed.h>` declares `struct osockaddr`**, which stock's does not, so a program that includes it and
+  declares its own `struct osockaddr` fails to compile. None of the packages checked does this.
+- **llvm-19's sanitizer** (`sanitizer_platform_limits_posix.cpp`) stops on three `<netipx/ipx.h>` request macros
+  (`SIOCAIPXITFCRT`, `SIOCAIPXPRISLT`, `SIOCIPXCFGDATA`).
+- **`<termios.h>` and `<sys/ioctl.h>` in one file** redefine `TTYDEF_SPEED` and `TIOCSER_TEMT` (a warning).
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 26.3:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-fourth pre-release, 2026-11-26 (`snapshot-2026-11-26.3`)
+
+This is the thirty-fourth public pre-release. `main` is promoted to commit `0f7aa018`, tagged `snapshot-2026-11-26.3`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-26.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-26.2).
+
+It is published ahead of the usual schedule for Aqours' distribution build.
+
+### Summary
+
+- **`getaddrinfo` with `AI_ADDRCONFIG`** now treats loopback and link-local IPv6 addresses as stock does: on a host
+  whose only IPv6 addresses are those, a lookup of `::1` or `ip6-localhost` returns the address.
+- **`bindresvport` and `__libc_sa_len`** are exported at their default version, `GLIBC_2.2.5`, as in stock.
+- **Header gaps closed:**
+  - the XSI form of `strerror_r`;
+  - the `__BYTE_ORDER` family and `__bswap_16`, `__bswap_32` and `__bswap_64`;
+  - `CTRL` through the terminal headers;
+  - `n_time`, `n_short` and `n_long` in `<netinet/in_systm.h>`;
+  - the kernel includes of `<sys/fanotify.h>` and `<net/ethernet.h>`;
+  - `FTS64` and `FTSENT64`;
+  - clang with `_FORTIFY_SOURCE`;
+  - the obstack macros, ELF note names, IGMP and FDDI.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261126.3+0f7aa018052b`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261126.3-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every name this snapshot adds, and every name checked for 26.2, C and C++, both flavours | 0 differ from stock |
+| The `__USE_*` set across feature-test macro combinations | 0 differ from stock |
+| 15 source files from systemd, elogind, eudev, openssh, liburing, iptables, fakechroot, libssh, glib and libunwind that failed with 26.1's headers | compile as with stock |
+| `getaddrinfo` for `::1`, `ip6-localhost` and the IPv6 wildcard, with and without `AI_ADDRCONFIG` | equal to stock |
+| perl 5.40.1, apt 3.0.4, the Debian packages and every other check of 26.2 | unchanged |
+
+### Start-up
+
+Every start costs 76 more user-space instructions than with 26.2 (for example 156,289 to 156,365 for an empty
+program), with the same page faults.
+
+### Known limitations
+
+- **util-linux and inetutils still do not build from source**, though each gets further than with 26.2:
+  - util-linux stops in `chrt`: libniji exports `sched_setattr` and `sched_getattr` (a glibc 2.41 addition), but its
+    `<sched.h>` does not declare them or `struct sched_attr`;
+  - inetutils stops in `ftpd`: `<arpa/ftp.h>` with `FTP_NAMES` lacks the `typenames`, `strunames`, `modenames` and
+    `formnames` tables.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 26.2:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-third pre-release, 2026-11-26 (`snapshot-2026-11-26.2`)
+
+This is the thirty-third public pre-release. `main` is promoted to commit `dff0cc5c`, tagged `snapshot-2026-11-26.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-26.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-26.1).
+
+It is published ahead of the usual schedule for Aqours' distribution build. It changes headers only: `libc.so.6` and
+`ld.so` are byte-identical to 26.1's.
+
+### Summary
+
+- **Header gaps closed:** the port I/O functions of `<sys/io.h>` (`inb`, `outb` and the rest, including the string
+  forms), the authentication and encryption name macros of `<arpa/telnet.h>` (`AUTHTYPE_NAME`, `ENCTYPE_NAME` and
+  their `_OK` forms), and `__int8_t` to `__uint64_t` in `<sys/types.h>`.
+- **Macro forms closer to stock:** `FD_SET`, `ifa_broadaddr`, `ifa_dstaddr` and `_PATH_RESCONF` now have stock's form,
+  and most include-guard names are as stock keeps them.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261126.2+dff0cc5c1c07`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261126.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every name this snapshot adds, C and C++, both flavours (1,408 rows) | 0 differ from stock |
+| The `__USE_*` set across feature-test macro combinations (3,217 rows) | 0 differ from stock |
+| Headers changed since 26.1 | 143, none removes a name |
+| perl 5.40.1, apt 3.0.4, the Debian packages and every other check of 26.1 | unchanged |
+
+### Start-up
+
+Unchanged: `libc.so.6` and `ld.so` are identical to 26.1's.
+
+### Known limitations
+
+- **util-linux and inetutils still do not build from source**, though each gets further than with 26.1:
+  - util-linux stops on `CTRL`, which `<sys/ttydefaults.h>` and the terminal headers do not define;
+  - inetutils stops on `n_time`, which `<netinet/in_systm.h>` lacks.
+- **`getaddrinfo` with `AI_ADDRCONFIG`:** on a host whose only IPv6 addresses are loopback and link-local, a lookup of
+  `::1` or `ip6-localhost` fails, where stock returns the address. This is fixed on the development branch, for a
+  later snapshot.
+- **`bindresvport` and `__libc_sa_len`** are not exported at their default versions. This is also fixed on the
+  development branch, for a later snapshot.
+- **`SLC_NAMES` in `<arpa/telnet.h>`:** a program's own definition is replaced where stock keeps it.
+- **`dlmopen`** is not provided yet.
+- Unchanged from 26.1:
+  - en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+  - `<resolv.h>` does not define `__RES`.
+  - `finclude/math-vector-fortran.h` is not shipped.
+  - `niji-cc` is not packaged.
+  - The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+    [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+  - Start-up costs as in 26.1.
+  - `$ORIGIN` in set-user-ID programs is limited on purpose.
+  - Thread debugging of dynamically linked programs waits for the loader's debugger interface.
+
+## libniji: thirty-second pre-release, 2026-11-26 (`snapshot-2026-11-26.1`)
+
+This is the thirty-second public pre-release. `main` is promoted to commit `cd31515d`, tagged `snapshot-2026-11-26.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-25.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-25.2).
+
+It is published ahead of the usual schedule for Aqours' distribution build: it closes the header gaps their stage 2
+found on 25.2.
+
+### Summary
+
+- **perl 5.40.1 builds from source** against the system flavour and produces the same 7 packages as with stock. Its
+  test suite fails the same 8 tests as with stock (ICMP pings, which need raw sockets). Four IPv6 tests skip on hosts
+  that have no global IPv6 address (see Known limitations).
+- **A static busybox builds**, and its applets print the same as stock's.
+- **gnupg2, npth, libev and keyutils build** from source (25.2: none of them did).
+- **Feature-test macros:** `<features.h>` defines the whole `__USE_*` set with stock's meaning for every combination
+  of feature-test macros. Third-party headers that test them (npth's, for example) now declare what they should.
+- **Header gaps closed**, among them: `__priority_which_t` (`<sys/resource.h>`), `h_addr` (`<netdb.h>`),
+  `struct ip_mreq_source` and `IPPROTO_MAX` (`<netinet/in.h>`), `IN_MULTICAST`, the member names of the
+  `__SOCKADDR_ARG` unions, `struct tftphdr`'s member names (`<arpa/tftp.h>`), the `ns_msg_*` and `ns_rr_*` accessors
+  (`<arpa/nameser.h>`), `fd_mask` and `NFDBITS`, the `__u_char` family, `<ftw.h>`'s `S_IS*`, `F_OWNER_*`,
+  `TIMESPEC_TO_TIMEVAL`, `SUN_LEN`, the `SOL_*` levels, `__WALL`, `__timezone` and the procfs `pr*` types.
+
+### Packages
+
+The same two flavours as before, built by `tools/deb/build.sh` for Debian 13 (trixie) and Devuan 6 (excalibur), amd64,
+attached with `SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its
+place. `SHA256SUMS` lists the names as published, and the package versions inside the files are unchanged.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261126.1+cd31515dc8be`. It sorts above 25.2's.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261126.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every item of Aqours' three stage-2 reports, C and C++, both flavours | 0 differ from stock |
+| The `__USE_*` set across feature-test macro combinations (3,217 rows) | 0 differ from stock (25.2: 1,488) |
+| perl 5.40.1 against the system flavour | builds, 7 packages as stock, same failing tests as stock |
+| apt 3.0.4 and the 7 Debian packages of 25.2's checks | unchanged: build, tests pass |
+| Every other check of 25.2 | equal |
+
+### Start-up
+
+`libc.so.6` has changed since 25.2, but start-up is unchanged: the same instructions and page faults per start in
+every row.
+
+### Known limitations
+
+- **util-linux does not build from source:** `<sys/io.h>` lacks the port I/O functions (`inb`, `outb` and the rest;
+  `ioperm` and `iopl` are present).
+- **inetutils does not build from source:** `<arpa/telnet.h>` lacks `AUTHTYPE_NAME`, `AUTHTYPE_NAME_OK`,
+  `ENCTYPE_NAME` and `ENCTYPE_NAME_OK`.
+- **`<sys/types.h>` lacks `__int8_t` to `__uint64_t`.**
+- **`getaddrinfo` with `AI_ADDRCONFIG`:** loopback and link-local IPv6 addresses do not count as configured, so on a
+  host whose only IPv6 addresses are those, a lookup of `::1` or `ip6-localhost` with `AI_ADDRCONFIG` fails, where
+  stock returns the address. This is a documented difference; it makes 4 of perl's IPv6 tests skip on such hosts.
+- **en_US.UTF-8's identification metadata** (`LC_IDENTIFICATION`) differs from stock's.
+- **`<resolv.h>` does not define `__RES`.** apt builds and passes its tests without it, using its other code path.
+- **`finclude/math-vector-fortran.h` is not shipped.**
+- **`niji-cc` is not packaged:** the flavour beside glibc ships `niji-gcc` and `niji-g++`.
+- **[#21](https://github.com/duskglow/libniji/issues/21), the rest:** the address space at start-up is still larger
+  than stock's. The issue's formula passes with the packages, but our own in-tree version of that test measures
+  38,464 KiB against an allowance of 35,000 and fails, as in 25.2.
+- **Start-up** is about 2,000 user instructions per start above 24.1, and about 12,100 above it with three
+  libraries, as in 25.2. The cause is not yet known.
+- **[#6](https://github.com/duskglow/libniji/issues/6), the rest:** some character-set names convert differently from
+  stock, and some names stock lists have no libniji converter.
+- **`$ORIGIN` in set-user-ID and set-group-ID programs:** expanded only for libraries in the default system library
+  directories. This is deliberate.
+- **Thread debugging of dynamically linked programs** waits for the loader's debugger interface (`_r_debug`).
+
+## libniji: thirty-first pre-release, 2026-11-25 (`snapshot-2026-11-25.2`)
+
+This is the thirty-first public pre-release. `main` is promoted to commit `5a0acbb3`, tagged `snapshot-2026-11-25.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-25.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-25.1).
+
+It is published ahead of the usual schedule for Aqours' distribution build: **apt now builds** against the system
+flavour.
+
+### Summary
+
+- **apt builds:** apt 3.0.4 builds against the system flavour, produces the same 10 packages as with stock, and its
+  tests pass. The three gaps that stopped it are closed: `siginfo_t` has `si_syscall`, `si_arch` and `si_call_addr`;
+  `<arpa/nameser.h>` provides `HEADER`; and in C++, a `struct sockaddr *` or a null pointer passed to `connect`,
+  `bind`, `accept`, `getsockname`, `getpeername`, `recvfrom` or `sendto` converts as with stock. The last one fixes
+  any C++ program that uses sockets this way.
+- **`max_align_t`:** `<sys/un.h>` (and `<sys/rseq.h>`) no longer declare a `max_align_t` of their own, so including
+  `<stddef.h>` before or after them works in C and C++. This stopped exim4, openssl, curl, dbus, dpkg and many others.
+- **`<langinfo.h>`:** the `nl_item` constants of the address, identification, measurement, name and telephone
+  categories, and `_NL_ITEM`/`_NL_ITEM_INDEX`. `nl_langinfo` returns stock's values for them in the C and
+  en_US.UTF-8 locales, except en_US.UTF-8's identification metadata (below).
+- **New headers:** `complex.h`, `tgmath.h`, `aio.h`, `mqueue.h`, `thread_db.h` and `proc_service.h` are shipped.
+- **busybox's header gaps, part one:** `struct ifreq`'s member names (`ifr_name`, `ifr_ifindex`, ...),
+  `<sys/mtio.h>`'s tape interface and the `PACKET_*` constants.
+- **C++ types of enumerator macros** match stock's.
+
+### Packages
+
+The same two flavours as before, built by `tools/deb/build.sh` for Debian 13 (trixie) and Devuan 6 (excalibur), amd64,
+attached with `SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its
+place. `SHA256SUMS` lists the names as published, and the package versions inside the files are unchanged.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261125.2+5a0acbb35533`. It sorts above 25.1's.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261125.2-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every check of 25.1 | equal (54 sets; the differences are the 6 new headers' rows) |
+| apt 3.0.4 against the system flavour | builds, 10 packages as stock, tests pass (25.1: did not build) |
+| apt's gaps, 24 probes in 4 feature modes, C and C++ | 0 differ from stock (25.1: 20) |
+| 104 identifiers across feature-macro modes, C and C++ | 0 differ from stock |
+| `<stddef.h>` and `<sys/un.h>` in both orders, 5 C and 6 C++ modes | 0 differ from stock |
+| Debian packages built against the headers | 7 of 7 |
+
+### Start-up
+
+`libc.so.6` has changed since 25.1, but start-up is unchanged: the same instructions and page faults per start in
+every row.
+
+### Known limitations
+
+- **Header gaps found by Aqours' distribution build** are being closed in three stories in progress. Among them:
+  `<signal.h>` declares the `exec` functions (breaks openssh); `<sys/socket.h>` defines `AF_*` as numbers rather than
+  as the `PF_*` names (systemd); `<netinet/tcp.h>` lacks the `TCP_*` options; `<netdb.h>` lacks `h_addr`;
+  `<sys/resource.h>` lacks `__priority_which_t`; `<utime.h>` lacks `struct utimbuf`; `<ar.h>` is empty; programs that
+  test stock's include-guard macros (such as `_STDIO_H`) do not find them; `<elf.h>` lacks some 32/64-bit pairs and
+  the relocation macros; the gettext functions lack the `format_arg` attribute. Several other headers are incomplete.
+- **perl 5.40.1 does not build from source** (`__priority_which_t`, `h_addr`), and **a static busybox does not build**
+  (`struct ip6_hdr` member names, `IN_MULTICAST`, `TCP_NODELAY`).
+- **`<resolv.h>` does not define `__RES`.** apt builds and passes its tests without it, using its other code path.
+- **en_US.UTF-8's identification metadata** (`LC_IDENTIFICATION`: title, source, address, email, language, revision,
+  date) differs from stock's. It will take stock's values.
+- **`finclude/math-vector-fortran.h` is not shipped.**
+- **`niji-cc` is not packaged:** the flavour beside glibc ships `niji-gcc` and `niji-g++`.
+- **[#21](https://github.com/duskglow/libniji/issues/21), the rest:** the address space at start-up is still larger
+  than stock's. The issue's formula passes with the packages, but our own in-tree version of that test measures
+  38,464 KiB against an allowance of 35,000 and fails, as in 25.1.
+- **Start-up** is about 2,000 user instructions per start above 24.1, and about 12,100 above it with three
+  libraries, as in 25.1. The cause is not yet known.
+- **[#6](https://github.com/duskglow/libniji/issues/6), the rest:** some character-set names convert differently from
+  stock, and some names stock lists have no libniji converter.
+- **`$ORIGIN` in set-user-ID and set-group-ID programs:** expanded only for libraries in the default system library
+  directories. This is deliberate.
+- **Thread debugging of dynamically linked programs** waits for the loader's debugger interface (`_r_debug`).
+
+## libniji: thirtieth pre-release, 2026-11-25 (`snapshot-2026-11-25.1`)
+
+This is the thirtieth public pre-release. `main` is promoted to commit `522900c6`, tagged `snapshot-2026-11-25.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-24.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-24.2).
+
+It closes the header gaps found in 24.2 and is published ahead of the usual schedule for Aqours' distribution build.
+apt does not build against it yet; the fix is in progress, and a following snapshot will carry it.
+
+### Summary
+
+- **Header gaps from 24.2 closed:** `<signal.h>` declares `sig_t` and `sighandler_t`, `<sys/types.h>` declares
+  `u_long` in the default mode, `<regex.h>` declares `RE_TRANSLATE_TYPE`, `<paths.h>`, `<utmp.h>` and `<utmpx.h>`
+  define the `wtmp`/`utmp` path macros, and `S_IFMT`/`S_ISDIR` and their family are visible in strict standard modes.
+  A probe of 104 identifiers across the feature-macro modes, in C and C++, finds 0 differences from stock (24.2: 48).
+- **Debian packages:** all seven packages we build as a check (lz4, dash, tree, libyaml, xxhash, tinyxml2,
+  libjsoncpp) build against the system flavour. In 24.2, tree and xxhash failed.
+- **C++ exception specifications** in `stdbit.h` and `math.h` match stock's, and `stdio_ext.h` declares its
+  documented `__f*` functions.
+- **Package descriptions** no longer say there are no C headers.
+
+### Packages
+
+The same two flavours as before, built by `tools/deb/build.sh` for Debian 13 (trixie) and Devuan 6 (excalibur), amd64,
+attached with `SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its
+place. `SHA256SUMS` lists the names as published, and the package versions inside the files are unchanged.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261125.1+522900c6fc20`. It sorts above 24.2's.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261125.1-1`, **experimental**.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every check of 24.2 | equal (45 of 45 sets) |
+| 104 identifiers across feature-macro modes, C and C++ | 0 differ from stock (24.2: 48) |
+| Debian packages built against the headers | 7 of 7 (24.2: 5 of 7) |
+| Each of the 236 shipped headers included on its own, C and C++ | 234 compile, link and run; 2 refuse direct inclusion as Debian's do; 0 fail |
+| apt 3.0.4 against the system flavour | configures; does not build (below) |
+
+### Start-up
+
+`libc.so.6` and the loader are byte-identical to 24.2's, so start-up is unchanged from 24.2.
+
+### Known limitations
+
+- **apt does not build yet.** Its configure step passes, but 15 files fail on three header gaps:
+  `siginfo_t` lacks `si_syscall`, `si_arch` and `si_call_addr`; `<arpa/nameser.h>` lacks `HEADER`; and in C++, a
+  `struct sockaddr *` passed to `connect`, `bind`, `accept`, `getsockname`, `getpeername`, `recvfrom` or `sendto` does
+  not convert to the parameter type, nor does a null pointer. The last one breaks any C++ program that uses sockets
+  through these functions; C is not affected. The fix is in progress.
+- **A static busybox does not build:** `<net/if.h>` lacks the `struct ifreq` member names (`ifr_name`, `ifr_hwaddr`,
+  `ifr_flags`, `ifr_ifindex`, `ifr_qlen`), `<sys/mtio.h>` lacks `struct mtop`/`mtpos` and the `MT*` codes, and
+  `<netpacket/packet.h>` lacks the `PACKET_*` constants.
+- **Headers not shipped yet:** among them `thread_db.h` and `proc_service.h` (needed by gdb), `aio.h`, `mqueue.h`,
+  `complex.h`/`tgmath.h`, and `finclude/math-vector-fortran.h`.
+- **`niji-cc` is not packaged:** the flavour beside glibc ships `niji-gcc` and `niji-g++`.
+- **[#21](https://github.com/duskglow/libniji/issues/21), the rest:** the address space at start-up is still larger
+  than stock's (8,656 KiB against 3,988 in the issue's probe). The issue's formula passes with the packages, but our
+  own in-tree version of that test measures 36,672 to 38,464 KiB against an allowance of 35,000 and fails, as in 24.2.
+- **Start-up** is about 2,000 user instructions per start above 24.1, and about 12,100 above it with three
+  libraries, as in 24.2. The cause is not yet known.
+- **[#6](https://github.com/duskglow/libniji/issues/6), the rest:** some character-set names convert differently from
+  stock, and some names stock lists have no libniji converter.
+- **`$ORIGIN` in set-user-ID and set-group-ID programs:** expanded only for libraries in the default system library
+  directories. This is deliberate.
+- **Thread debugging of dynamically linked programs** waits for the loader's debugger interface (`_r_debug`).
+
+## libniji: twenty-ninth pre-release, 2026-11-24 (`snapshot-2026-11-24.2`)
+
+This is the twenty-ninth public pre-release. `main` is promoted to commit `44304e70`, tagged `snapshot-2026-11-24.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-11-24.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-11-24.1).
+
+It is published ahead of the usual schedule because Aqours' distribution build is waiting for C headers. It has known
+gaps, listed below, and fixes for them come in a following snapshot.
+
+### Summary
+
+- **libniji's own C headers.** Both flavours now ship libniji's generated headers. In the system flavour, `libc6-dev`
+  installs them in `/usr/include`. In the flavour beside glibc, they live under `/usr/lib/niji/usr/include`, and
+  `niji-gcc`/`niji-g++` compile against them while the system's own headers are left unchanged. Of the 236 header
+  names shipped, 234 compile, link and run when included on their own in C and in C++. The other two (`regexp.h`,
+  `sys/elf.h`) refuse direct inclusion with an `#error`, as Debian's do. C++ programs that use `<iostream>`,
+  `<locale>`, `<cwchar>` and `<thread>` behave as with stock, 4 of 4. Five of the seven Debian packages tried build
+  against them.
+- **Vector math:** with `-O3 -ffast-math`, `math.h` declares the SIMD variants of the functions libniji's `libmvec`
+  provides, so vectorised calls still go to `libmvec` as with stock headers.
+- **`MINSIGSTKSZ`/`SIGSTKSZ`** have the same form as glibc 2.34 and later: a run-time `sysconf` value, not a
+  compile-time constant.
+- **[#14](https://github.com/duskglow/libniji/issues/14), utilities:** the system flavour ships `tzselect`, `pldd`,
+  `locale-gen`, `validlocale` and `update-locale`, plus the `/usr/bin/ld.so` link. `setlocale` honours
+  `/etc/locale.conf`. `/etc/locale.alias` is installed as a configuration file but has no aliases yet.
+- **[#21](https://github.com/duskglow/libniji/issues/21):** the loader reserves less address space at start-up. The
+  issue's `find` formula passes 5 of 5. `find` over 200,000 entries needs 45,744 KiB in all (24.1: 45,728).
+
+### Packages
+
+The same two flavours as before, built by `tools/deb/build.sh` for Debian 13 (trixie) and Devuan 6 (excalibur), amd64,
+attached with `SHA256SUMS`. GitHub does not allow `~` in asset names, so the `niji6` files are published with `.` in its
+place. `SHA256SUMS` lists the names as published, and the package versions inside the files are unchanged.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261124.2+44304e709fe9`. It sorts above 24.1's.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261124.2-1`, **experimental**. `libc6-dev` now ships the headers.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Every check of 24.1 | equal or better in 37 of 42 sets; the rest are listed here |
+| Each of the 236 shipped headers included on its own, C and C++ | 234 compile, link and run; 2 refuse direct inclusion as Debian's do; 0 fail |
+| Aqours' first sample program (cmocka) against the system flavour | passes (24.1: fails, no headers) |
+| Debian packages built against the headers | 5 of 7; tree and xxhash fail (below) |
+| Root checks of the system flavour | 31 pass, 0 fail (24.1: 21) |
+| [#21](https://github.com/duskglow/libniji/issues/21): the issue's `find` formula | passes 5 of 5 |
+
+### Start-up
+
+Per dynamic program, ASLR off, median of 101 runs, user instructions / page faults:
+
+| Program | CPU class | glibc 2.39 | 24.1 | this snapshot |
+|---|---|---|---|---|
+| empty `main` | Skylake-SP | 107,738 / 49 | 154,535 / 52 | 156,531 / 52 |
+| three libraries | Skylake-SP | 143,080 / 65 | 229,676 / 67 | 241,821 / 67 |
+| `clock_gettime` | Skylake-SP | 109,848 / 50 | 165,510 / 55 | 167,450 / 55 |
+| empty `main` | Zen 1 | 101,533 / 48 | 154,296 / 52 | 156,289 / 52 |
+
+Start-up rose by about 2,000 user instructions per start, and by about 12,100 (5%) for a program with three libraries,
+on both CPU classes. Page faults are unchanged. The cause is not yet known.
+
+### Known limitations
+
+- **Header gaps that break real builds:** `<sys/types.h>` lacks `u_long` in the default mode; `<regex.h>` lacks
+  `RE_TRANSLATE_TYPE` under `_GNU_SOURCE`; `<paths.h>`, `<utmp.h>` and `<utmpx.h>` lack the `wtmp`/`utmp` path macros
+  (`_PATH_WTMP`, `WTMP_FILE`, `_PATH_UTMP`, `WTMPX_FILE`, `UTMPX_FILE`); and xxhash's build fails on the `S_IF*`
+  file-type macros. tree, xxhash and a static busybox do not build yet.
+- **Headers not shipped yet:** among them `thread_db.h` and `proc_service.h` (needed by gdb), `aio.h`, `mqueue.h`,
+  `complex.h`/`tgmath.h`, and `finclude/math-vector-fortran.h`. Compared with Debian's `libc6-dev` 2.41, 242 of its
+  478 header names are missing, 11 of them outside `bits/`.
+- **`niji-cc` is not packaged:** the flavour beside glibc ships `niji-gcc` and `niji-g++`.
+- **Package descriptions are stale:** `apt show libc6-dev` (system flavour) and the README still say there are no C
+  headers.
+- **[#21](https://github.com/duskglow/libniji/issues/21), the rest:** the address space at start-up is still larger
+  than stock's (8,656 KiB against 3,988 in the issue's probe). The issue's formula passes with the packages (200,000
+  entries need 33,200 KiB more than 3; allowance 35,000), but our own in-tree version of that test measures 36,672 to
+  38,464 KiB and fails. The cause is being looked into.
+- **[#6](https://github.com/duskglow/libniji/issues/6), the rest:** some character-set names convert differently from
+  stock, and some names stock lists have no libniji converter.
+- **`$ORIGIN` in set-user-ID and set-group-ID programs:** expanded only for libraries in the default system library
+  directories. This is deliberate.
+- **Thread debugging of dynamically linked programs** waits for the loader's debugger interface (`_r_debug`).
 
 ## libniji: twenty-eighth pre-release, 2026-11-24 (`snapshot-2026-11-24.1`)
 
