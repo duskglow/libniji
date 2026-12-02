@@ -1,0 +1,28 @@
+{
+  "task": "REVIEW-20261202-1",
+  "result": "Periodic review 11-29..12-02: continue with named changes; Yohane-path work on target (alpha 1 shipped, USD/landing 9.0 -> 5.8), but the E4 frame check counts costs as gains (#32), snapshot agent-h rose 2.2 -> 3.3 after validate.py, and the previous review's bookkeeping items are undone (115 DUE owes, 3,044 alerts, FINISH-LINE stale)",
+  "branch": "task/review-20261202-1",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "cdiff as a publish gate for blocker snapshots: 0 real NEW rows in 6 runs in the window, 1 false hold (01.3, ~3 h), 116-145 min on the critical path and 11-13 CPU-h per run; blocker fix-to-publish 4.4 h on 12-01", "recommendation": "for a Yohane-blocker snapshot publish when every other step passes and run cdiff right after; a NEW row means a fix story and the next snapshot; keep cdiff blocking for ordinary snapshots"},
+    {"item": "Bookkeeping before spin-down (115 DUE owes, 3,044 unresolved alerts, FINISH-LINE.md status from 11-29, no decision recorded on REVIEW-20261129-1's items)", "recommendation": "yes: count it as freeze-path work; one pass before spin-down so spin-up starts from true state"}
+  ],
+  "informational": [
+    "Frame check and tripwire report costs as gains: digest 12-02 'RELEASE-SNAPSHOT-1201A gain: yes (snapshot validation wall 10666 -> 12410 s)'; tripwire 12-01 counted +990 B and +4 faults (#9009); owe #32 DUE since 11-20: pay it now",
+    "Snapshot agent-h per published snapshot after validate.py: 3.12, 3.59, 2.65, 3.77 (mean 3.3) vs 2.2 before; the agent waits on cdiff; run validate.py as a head-keyed job and admit the agent on its verdict (estimated ~2.3 agent-h saved per snapshot); SNAPSHOT-PROCEDURE.md last changed 11-23",
+    "FINISH-LINE.md status 11-29 lists steps 2-4 'not started'; alpha 1 shipped 12-01",
+    "Strace-report briefs rested on trace-only differences: SYSINFO-NULL-EFAULT (caller already got EFAULT, #9059) and MQ-OPEN-CLOEXEC-ROW (kernel sets close-on-exec, #9061): 4.0 agent-h, 3 owner decisions, 1 Yohane scan; probe caller-visible vs trace-only before briefing the remaining strace groups and SYSCALL-NR-SWEEP's 21 rows",
+    "REVIEW-20261129-1's coordinator items undone with no decline in LOG: owes DUE 113 -> 115, #7 still DUE, alerts 3,006 -> 3,044, trend-alert text unchanged, frame check not grouped by series",
+    "P2's nightly wl_kits red (alert #2274 since 11-21, re-notified daily; static 3 rows and dynamic 24 rows over 1.10x) has no owe or story",
+    "CI gate job rows in the window average 15-22 min a day (17.5 on 12-01, n=13); the open trend alerts pool modes and quote recorded causes (owes #291, #298, #215)",
+    "DSC-DEBIAN-RUSTC-BUILTINS was proven with trixie rustc-web 1.96.0 as a stand-in for Yohane's Debian-source 1.95; the first proof on their compiler is theirs or the 1202A snapshot",
+    "Clippy MSRV mismatch warning reported in 3 hand-backs (#9030, #9071, #8974 follow-up): route once",
+    "COMPAT-44 reserved and unused; ops has no release command (#9064, #9070)",
+    "E3 improving: landings per agent-h 0.34 -> 0.46 -> 0.50 across the last three 72 h windows"
+  ],
+  "refused": ["Bash heredoc (cat > scratch/mk.py <<'EOF') refused by the no-heredocs hook; used the Write tool instead"],
+  "impact": [
+    {"kind": "none", "what": "review document only; effects depend on the coordinator and owner acting on it", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
