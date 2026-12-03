@@ -63,8 +63,8 @@ fn lint(products: &std::path::Path) -> (bool, String) {
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
 }
 
-/// `manifest.py lint` on a copy of the files it reads, after `edit` rewrote one of them (`path`, `from` -> `to`).
-fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (bool, String) {
+/// A copy of the files `manifest.py` reads in `dir`, with one of them rewritten (`path`, `from` -> `to`, once).
+fn drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) {
     let _ = std::fs::remove_dir_all(dir);
     for p in ["tools/deb", "debian", "spec/encoding"] {
         std::fs::create_dir_all(dir.join(p).parent().unwrap()).unwrap();
@@ -76,8 +76,67 @@ fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (boo
     let text = std::fs::read_to_string(dir.join(path)).unwrap();
     assert_eq!(text.matches(from).count(), 1, "{path}: {from:?} once");
     std::fs::write(dir.join(path), text.replacen(from, to, 1)).unwrap();
+}
+
+/// `manifest.py lint` on a copy of the files it reads, after one of them was rewritten (`drifted`).
+fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (bool, String) {
+    drifted(dir, path, from, to);
     let o = Command::new("python3").arg(dir.join("tools/deb/manifest.py")).arg("lint").output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+/// `manifest.py control system PKG` (the copy in `dir`) of source version 2.39+niji20261202.2-1 with the
+/// binNMU suffix `binnmu`: (Version, the relation and Provides lines).
+fn control_fields(dir: &std::path::Path, pkg: &str, binnmu: &str) -> (String, Vec<String>) {
+    let o = Command::new("python3")
+        .arg(dir.join("tools/deb/manifest.py"))
+        .args(["control", "system", pkg, "--version", "2.39+niji20261202.2-1", "--abi", "2.39", "--maint", "M"])
+        .args(["--installed-size", "1", "--provides", "p", "--binnmu", binnmu])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "manifest.py control {pkg}: {}", String::from_utf8_lossy(&o.stderr));
+    let text = String::from_utf8(o.stdout).unwrap();
+    let version = text.lines().find_map(|l| l.strip_prefix("Version: ")).unwrap_or_default().to_string();
+    let rels = text.lines().filter(|l| ["Depends:", "Recommends:", "Provides:"].iter().any(|f| l.starts_with(f))).map(str::to_string).collect();
+    (version, rels)
+}
+
+#[test]
+fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
+    // no spec clause (packaging; DSC-BINNMU, deb-control(5), deb-changelog(5) binary-only): a binNMU rebuilds
+    // the Architecture: amd64 packages only, so their versions and the `(= ...)` relations among them carry
+    // the suffix, while an Architecture: all package (locales, libc-l10n) and every relation on one keep the
+    // source version. control.tsv has no relation on locales or libc-l10n yet: the copy adds one to libc6.
+    if tools_missing(&["python3", "cp"]) {
+        return;
+    }
+    let dir = root().join("target/deb-manifest-binnmu").join(std::process::id().to_string());
+    let row = "libc6\tRecommends\tlocales (= $version), libc-l10n (= $version) | libc6-dbg (= $version)\n";
+    drifted(&dir, "tools/deb/control.tsv", "libc6\tProvides\t$provides\n", &format!("libc6\tProvides\t$provides\n{row}"));
+    let (src, bin) = ("2.39+niji20261202.2-1", "2.39+niji20261202.2-1+0yohane1");
+    let (v, rels) = control_fields(&dir, "libc6", "+0yohane1");
+    assert_eq!(v, bin, "libc6's version");
+    let want = format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {bin})");
+    assert!(rels.contains(&want), "libc6: {rels:?}, not {want:?}");
+    for pkg in ["locales", "libc-l10n"] {
+        assert_eq!(control_fields(&dir, pkg, "+0yohane1").0, src, "{pkg} (Architecture: all) keeps the source version");
+    }
+    let (v, rels) = control_fields(&dir, "libc6-dev", "+0yohane1");
+    assert_eq!(v, bin, "libc6-dev's version");
+    let want = [
+        format!("Depends: libc6 (= {bin}), libc-dev-bin (= {bin}), linux-libc-dev, libcrypt-dev, rpcsvc-proto"),
+        format!("Provides: libc-dev (= {bin})"),
+    ];
+    assert_eq!(rels, want, "libc6-dev's relations");
+    for pkg in ["libc-bin", "libc-dev-bin", "libc6-dbg"] {
+        let (v, rels) = control_fields(&dir, pkg, "+0yohane1");
+        assert_eq!(v, bin, "{pkg}'s version");
+        assert!(rels.contains(&format!("Depends: libc6 (= {bin})")), "{pkg}: {rels:?}");
+    }
+    // A plain build: one version everywhere.
+    let (v, rels) = control_fields(&dir, "libc6", "");
+    assert_eq!((v.as_str(), rels.iter().any(|r| r == &format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {src})"))), (src, true), "plain: {rels:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -193,9 +252,15 @@ fn an_unshipped_file_in_a_shipped_product_directory_fails_lint() {
 /// The coexisting flavour's packages built from `products` with `build.sh --products` into `work`;
 /// returns the directory holding the `.deb` files.
 fn build_coexist(products: &std::path::Path, work: &std::path::Path) -> PathBuf {
+    build_coexist_binnmu(products, work, "")
+}
+
+/// `build_coexist` with the binNMU suffix `binnmu` (NIJI_DEB_BINNMU; empty: a plain build).
+fn build_coexist_binnmu(products: &std::path::Path, work: &std::path::Path, binnmu: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(work);
     let out = work.join("out");
     let o = Command::new("sh")
+        .env("NIJI_DEB_BINNMU", binnmu)
         .arg(root().join(FILES[3]))
         .args(["--version", "0.0~snapshot19700101+000000000000"])
         .arg("--products")
@@ -218,9 +283,38 @@ fn coexist_packages_are_the_manifest() {
     }
     let work = root().join("target/deb-manifest").join(std::process::id().to_string());
     let out = build_coexist(&products(), &work);
-    let o = Command::new("python3").arg(root().join(FILES[2])).args(["check", "coexist"]).arg(&out).output().unwrap();
-    let report = String::from_utf8_lossy(&o.stdout);
-    assert!(o.status.success() && report.is_empty(), "the packages differ from the manifest:\n{report}{}", String::from_utf8_lossy(&o.stderr));
+    let check = |dir: &std::path::Path, binnmu: &str| {
+        let mut c = Command::new("python3");
+        c.arg(root().join(FILES[2])).args(["check", "coexist"]).arg(dir);
+        if !binnmu.is_empty() {
+            c.args(["--binnmu", binnmu]);
+        }
+        let o = c.output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (ok, report) = check(&out, "");
+    assert!(ok && report.is_empty(), "the packages differ from the manifest:\n{report}");
+    // DSC-BINNMU (deb-changelog(5) binary-only): the same packages as a binNMU carry the suffix in their
+    // versions, file names and `(= ...)` relations, and pass the check that is told the suffix.
+    let nmu_work = work.join("binnmu");
+    let nmu = build_coexist_binnmu(&products(), &nmu_work, "+0yohane1");
+    let v = "0.0~snapshot19700101+000000000000+0yohane1";
+    for p in ["niji6", "niji6-dev"] {
+        assert!(nmu.join(format!("{p}_{v}_amd64.deb")).exists(), "{p}_{v}_amd64.deb was not written");
+    }
+    let (ok, report) = check(&nmu, "+0yohane1");
+    assert!(ok && report.is_empty(), "the binNMU packages differ from the manifest:\n{report}");
+    // Wrong or missing suffixes, and two source versions in one set, fail the check.
+    for (dir, binnmu, want) in [(&nmu, "+0yohane2", "lacks the binNMU suffix"), (&out, "+0yohane1", "lacks the binNMU suffix")] {
+        let (ok, report) = check(dir, binnmu);
+        assert!(!ok && report.contains(want), "{} --binnmu {binnmu}: no failure naming {want:?}:\n{report}", dir.display());
+    }
+    let mixed = work.join("mixed");
+    std::fs::create_dir_all(&mixed).unwrap();
+    std::fs::copy(out.join("niji6_0.0~snapshot19700101+000000000000_amd64.deb"), mixed.join("niji6.deb")).unwrap();
+    std::fs::copy(nmu.join(format!("niji6-dev_{v}_amd64.deb")), mixed.join("niji6-dev.deb")).unwrap();
+    let (ok, report) = check(&mixed, "");
+    assert!(!ok && report.contains("more than one source version"), "a plain niji6 with a binNMU niji6-dev passes:\n{report}");
     let _ = std::fs::remove_dir_all(&work);
 }
 

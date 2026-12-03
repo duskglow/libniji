@@ -10,7 +10,10 @@
 #    tools/deb/control.tsv names them; their contents: tools/deb/check-symbols.sh), the control
 #    text from control.tsv and tools/deb/description/, Installed-Size and md5sums. libc6-dbg
 #    holds one .build-id file per strip debug row. Identity (R1, R2): every package Source: niji,
-#    the project's Maintainer, one version <abi>+niji<YYYYMMDD>.<n>-<rev> (no epoch).
+#    the project's Maintainer, one version <abi>+niji<YYYYMMDD>.<n>-<rev> (no epoch). With --binnmu
+#    SUFFIX (a binNMU build, debian/rules): every Architecture: amd64 package's version is that one
+#    followed by SUFFIX, the Architecture: all ones' that one alone (manifest.py check --binnmu also
+#    checks each relation against its target's version).
 # 2. The products: the loader was built with prefix / (no sysroot path in it); each shared
 #    library's SONAME is its file name; each of libc6-dev's development links resolves to a file.
 # 3. libc6-dbg (SYS-DBG-PACKAGE), below.
@@ -30,7 +33,13 @@
 # Prints "check: PASS" or one "check: FAIL ..." line per problem (exit 1).
 set -eu
 export LC_ALL=C
-[ $# -eq 1 ] || { echo "usage: tools/deb/check-system.sh DIR" >&2; exit 2; }
+binnmu=""
+if [ $# -eq 3 ] && [ "$2" = --binnmu ]; then
+    binnmu=$3
+elif [ $# -ne 1 ]; then
+    echo "usage: tools/deb/check-system.sh DIR [--binnmu SUFFIX]" >&2
+    exit 2
+fi
 dir=$(cd "$1" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 ma=x86_64-linux-gnu
@@ -49,7 +58,7 @@ debs=$(find "$dir" -maxdepth 1 -name '*.deb' | sort)
 [ -n "$debs" ] || { echo "check: FAIL no .deb in $dir"; exit 1; }
 # 1. The manifest's rows and control fields.
 rc=0
-python3 "$here/manifest.py" check system "$dir" > "$tmp/manifest" || rc=$?
+python3 "$here/manifest.py" check system "$dir" ${binnmu:+--binnmu "$binnmu"} > "$tmp/manifest" || rc=$?
 n=$(grep -c '^check: FAIL' "$tmp/manifest" || true)
 cat "$tmp/manifest"
 fails=$((fails + n))
@@ -61,6 +70,10 @@ mkdir "$tmp/root"
 for deb in $debs; do
     pkg=$(field "$deb" Package)
     v=$(field "$deb" Version)
+    # A binNMU's architecture-dependent packages: the source version, then the suffix.
+    if [ -n "$binnmu" ] && [ "$(field "$deb" Architecture)" != all ]; then
+        case $v in *"$binnmu") v=${v%"$binnmu"} ;; *) fail "$pkg: version $v lacks the binNMU suffix $binnmu" ;; esac
+    fi
     [ -n "$version" ] || version=$v
     [ "$v" = "$version" ] || fail "$pkg: version $v, the others $version"
     echo "$v" | grep -q -E '^2\.[0-9]+\+niji[0-9]{8}\.[0-9]+-[0-9]+$' || fail "$pkg: version $v is not <abi>+niji<YYYYMMDD>.<n>-<rev>"
