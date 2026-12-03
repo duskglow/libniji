@@ -334,3 +334,12 @@ text = '^(rc 1 -> 0|yl: RESULT bad=[01])$'
 serial = '^2026-12-03\.1$'
 reason = "the control step now passes (rc 1 -> 0, bad=1 -> bad=0): at 2026-12-02.2 yl-ref and yl both worked in {ram}/yl and ran side by side, and yl-ref's one failing unit came with a garbled shared last.err ('binary file matches'), the race. From 2026-12-03.1 yl-ref has its own work dir, {ram}/yl-ref (steps.toml), and all 12 of its units compile, as yl's do. The previous snapshot's debs are unchanged; the step's pass rule (rc equal to the previous snapshot's) lists it as an advisory FAIL this once"
 ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-38"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT p<n> +time '
+serial = '^2026-12-03\.2$'
+reason = "instr_median moved by 1 instruction (libniji time 763256 -> 763255, back to 2026-12-02.2's value; instr_min unchanged at 763255; pie0 unchanged at median 741135, min 741134): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-03.1's (products-so.sha equal; between the two heads only tools/deb, a deb_manifest test and snapshot data changed, no library source); run-to-run spread as A-16/A-19/A-36"
+ref = "RELEASE-SNAPSHOT-1203B"
