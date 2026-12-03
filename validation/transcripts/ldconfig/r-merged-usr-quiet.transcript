@@ -33,3 +33,11 @@ dir: usr/local/lib
 elf: opt/a/libaa.so.1.0 soname=libaa.so.1
 elf: usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 soname=ld-linux-x86-64.so.2
 elf: usr/lib/libnos.so
+status: exit 0
+stdout:
+stderr:
+written-file: etc/ld.so.cache
+| 0x303 libnos.so /lib/libnos.so
+| 0x303 libaa.so.1 /opt/a/libaa.so.1
+| 0x303 ld-linux-x86-64.so.2 /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+written-link: opt/a/libaa.so.1 -> libaa.so.1.0

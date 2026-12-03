@@ -3,10 +3,16 @@
 //! engine serves the hosted front end (the transcript harness) and the freestanding product.
 //!
 //! Probe-settled behaviour (black box, the reference ldconfig in private roots, UTIL-LDCONFIG):
-//! * configured directories are collected first (`Can't stat <dir>: <error>` for a missing one;
-//!   ``Path `<dir>' given more than once`` with `(from <later> and <earlier>)` for one reached
-//!   twice, by file identity, the first name kept), then scanned in order: command-line operands
-//!   (`<cmdline>:0`), the configuration, the trusted directories (`<builtin>:0`);
+//! * configured directories are collected first (with `-v`, `Can't stat <dir>: <error>` for a
+//!   missing one and ``Path `<dir>' given more than once`` with `(from <later> and <earlier>)` for
+//!   one reached twice, by file identity, the first name kept), then scanned in order: command-line
+//!   operands (`<cmdline>:0`), the configuration, the trusted directories (`<builtin>:0`);
+//! * which messages need `-v` (LDCONFIG-QUIET probe, plain and `-v` on a merged-/usr root): the
+//!   scan's diagnostics (a directory missing, unreadable or reached twice, the dynamic linker found
+//!   in a scanned directory, a link that cannot be followed) only with it; anything that changes the
+//!   result or is wrong in the input (a truncated library, a soname path that is not a link, a link
+//!   or cache that cannot be written, an unreadable or malformed configuration file, a bad command
+//!   line) always, with its exit status;
 //! * a directory's files named `lib*.so*` or `ld-*.so*` are read; files that are not ELF are
 //!   skipped silently, a short one is reported as truncated; a symlink that cannot be followed is
 //!   reported with `-v` (`Cannot stat <path>: <error>`) and, unless `-X` or its name ends in `.so`,

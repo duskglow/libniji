@@ -33,3 +33,31 @@ dir: usr/local/lib
 elf: opt/a/libaa.so.1.0 soname=libaa.so.1
 elf: usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 soname=ld-linux-x86-64.so.2
 elf: usr/lib/libnos.so
+status: exit 0
+stdout:
+| /usr/local/lib: (from @ROOT@/etc/ld.so.conf.d/libc.conf:2)
+| /lib/x86_64-linux-gnu: (from @ROOT@/etc/ld.so.conf.d/x86_64-linux-gnu.conf:3)
+| \tld-linux-x86-64.so.2 -> ld-linux-x86-64.so.2
+| /opt/a: (from @ROOT@/etc/ld.so.conf.d/zz-opt.conf:1)
+| \tlibaa.so.1 -> libaa.so.1.0 (changed)
+| /lib: (from <builtin>:0)
+| \tlibnos.so -> libnos.so
+stderr:
+| ldconfig: Can't stat /usr/local/lib/x86_64-linux-gnu: No such file or directory
+| ldconfig: Path `/usr/lib/x86_64-linux-gnu' given more than once
+| (from @ROOT@/etc/ld.so.conf.d/x86_64-linux-gnu.conf:4 and @ROOT@/etc/ld.so.conf.d/x86_64-linux-gnu.conf:3)
+| ldconfig: Path `/opt/a' given more than once
+| (from @ROOT@/etc/ld.so.conf.d/zz-opt.conf:2 and @ROOT@/etc/ld.so.conf.d/zz-opt.conf:1)
+| ldconfig: Path `/lib/x86_64-linux-gnu' given more than once
+| (from <builtin>:0 and @ROOT@/etc/ld.so.conf.d/x86_64-linux-gnu.conf:3)
+| ldconfig: Path `/usr/lib/x86_64-linux-gnu' given more than once
+| (from <builtin>:0 and @ROOT@/etc/ld.so.conf.d/x86_64-linux-gnu.conf:3)
+| ldconfig: Path `/usr/lib' given more than once
+| (from <builtin>:0 and <builtin>:0)
+| ldconfig: /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 is the dynamic linker, ignoring
+|
+written-file: etc/ld.so.cache
+| 0x303 libnos.so /lib/libnos.so
+| 0x303 libaa.so.1 /opt/a/libaa.so.1
+| 0x303 ld-linux-x86-64.so.2 /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+written-link: opt/a/libaa.so.1 -> libaa.so.1.0
