@@ -3,10 +3,88 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-02.1` below.
+snapshot's list is in `snapshot-2026-12-02.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: forty-sixth pre-release, 2026-12-02 (`snapshot-2026-12-02.2`)
+
+This is the forty-sixth public pre-release. `main` is promoted to commit `12bd93dc`, tagged `snapshot-2026-12-02.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-02.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-02.1).
+
+It is published for Yohane Linux, whose build of the source package with its own Rust compiler stopped at one of
+libniji's start-up layout budgets.
+
+### Summary
+
+- **The source package builds with a compiler libniji is not pinned to.** The build checks how many 64 KiB windows
+  the start-up code of each program mode needs. That count is a performance budget tuned to the pinned compiler's
+  code generation, not a correctness check. A different compiler can lay out a little more code and need one more
+  window. With a compiler other than the pinned one, a count over its budget is now printed in the build log as a
+  report, naming the windows used against the budget, and the build continues. With the pinned compiler it still stops
+  the build, the budgets are unchanged, and every other layout check still stops the build with any compiler. Builds
+  with the pinned compiler give byte-identical products before and after the change.
+- **Documentation:** the repository's `docs/RELEASE-NOTES.md` now carries the notes of every pre-release; those of the
+  twenty-ninth to the forty-fifth had not been added. The repository also has the sources of the libniji.org website
+  (`website/`).
+
+The configure comparison of `snapshot-2026-12-02.1`, still running when it was published, finished with no new
+difference.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261202.2+12bd93dcea43`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261202.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261202.2-1.dsc`, with `niji_2.39+niji20261202.2.orig.tar.xz` and
+  `niji_2.39+niji20261202.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root with gcc
+14.2 and upstream's rustc 1.95.0.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-02.1, run on the attached packages | 113 steps pass, 0 fail; 0 new differences. The configure comparison runs after publication (see below) |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical, 9 of 9 |
+| The `.dsc` built with Debian's `rustc-web` 1.96.0 in a second clean root | builds; all 9 packages pass the product check; every layout budget is met with this compiler, so the new report does not appear |
+
+The configure comparison against stock (cdiff) takes about two and a half hours and is still running at publication.
+For snapshots that carry a fix Yohane Linux is waiting for, it runs after publication. If it finds a new difference,
+the fix goes into the next snapshot.
+
+### Known limitations
+
+Unchanged from 12-02.1:
+
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- `dlmopen` is not provided yet.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: forty-fifth pre-release, 2026-12-02 (`snapshot-2026-12-02.1`)
 

@@ -419,9 +419,10 @@ id = "yl-ref"
 area = "units"
 class = "skylake-sp"
 script = "yu/yl.sh"
-args = ["{ram}/llsrc", "{prev_kit}/debs"]
+args = ["{ram}/llsrc", "{prev_kit}/debs", "ref"]
 needs = ["llsrc"]
-note = "control on the previous snapshot's debs"
+note = """control on the previous snapshot's debs. The tag "ref" gives it its own work dir, {ram}/yl-ref: without one it
+shared {ram}/yl with step yl (yl.sh empties and refills its work dir), and the two raced when run side by side"""
 
 [[step]]
 id = "ysd"

@@ -297,8 +297,7 @@ id = "A-33"
 steps = '^cdiff$'
 change = "row-added"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\tlibniji-vs-both$'
-serial = '^2026-12-02\.2$'
-reason = "automake's file-system timestamp-resolution check in diffutils answered 0.1 on the niji side and 0.2 on stockA, stockB and s239. The check times file writes with sleeps (config.log keeps only its result line), and its answer spreads on every side, the references included: repeated on the same Skylake-SP host with the staged 2026-12-02.2 system debs (sha256 equal to cdiff's inputs), the snapshot's cdiff tool unchanged, diffutils alone, 6 runs one after another, all four sides: niji 0.1 x2 and 0.2 x4, stockA 0.1 x4 and 0.2 x2, stockB 0.1 x4 and 0.2 x2, s239 0.1 x1 and 0.2 x5; stockA and stockB (the same libc) differed in 2 of the 6 runs, and all four sides agreed in only 2. A second cdiff run on 2026-12-02.2 debs from another builder answered 0.2 on all four sides, and diffutils was the only package of the 375 it had configured so far that runs the check (the snapshot run's config.logs were swept with its RAM dir). None of the 13 earlier kept cdiff runs has this row. Timing spread of the check, not a change in the libc"
+reason = "A standing entry (no serial; owner #9128): the row comes and goes with timing, so it can appear at any snapshot (RELEASE-SNAPSHOT-1202B-CDIFF's reruns below). automake's file-system timestamp-resolution check in diffutils answered 0.1 on the niji side and 0.2 on stockA, stockB and s239. The check times file writes with sleeps (config.log keeps only its result line), and its answer spreads on every side, the references included: repeated on the same Skylake-SP host with the staged 2026-12-02.2 system debs (sha256 equal to cdiff's inputs), the snapshot's cdiff tool unchanged, diffutils alone, 6 runs one after another, all four sides: niji 0.1 x2 and 0.2 x4, stockA 0.1 x4 and 0.2 x2, stockB 0.1 x4 and 0.2 x2, s239 0.1 x1 and 0.2 x5; stockA and stockB (the same libc) differed in 2 of the 6 runs, and all four sides agreed in only 2. A second cdiff run on 2026-12-02.2 debs from another builder answered 0.2 on all four sides, and diffutils was the only package of the 375 it had configured so far that runs the check (the snapshot run's config.logs were swept with its RAM dir). None of the 13 earlier kept cdiff runs has this row. Timing spread of the check, not a change in the libc"
 ref = "RELEASE-SNAPSHOT-1202B-CDIFF"
 
 [[allow]]
@@ -306,5 +305,32 @@ id = "A-34"
 steps = '^cdiff$'
 change = "row-removed"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\tlibniji-vs-both$'
-reason = "A-33's row leaving the configure diff (the snapshot after 2026-12-02.2 compares with its kept rows), as A-29/A-32: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
+reason = "A standing entry, as A-33 (owner #9128): the row comes and goes with timing (RELEASE-SNAPSHOT-1202B-CDIFF's reruns), so it can leave at any snapshot after one that kept it. A-33's row leaving the configure diff, as A-29/A-32: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
 ref = "RELEASE-SNAPSHOT-1202B-CDIFF"
+
+[[allow]]
+id = "A-35"
+steps = '^debs$'
+change = "added"
+text = '^=== (STEP|RC 0) (sh tools/deb/check-system\.sh <kit>/debs/nmu/system|python3 tools/deb/manifest\.py check coexist <kit>/debs/nmu/coexist) --binnmu \+0yohane1$'
+serial = '^2026-12-03\.1$'
+reason = "new checks, not a change in the packages: from 2026-12-03.1 the role kit's debs.sh also builds the .dsc as a binNMU (the binary-only changelog entry sbuild --append-to-version=+0yohane1 writes, DSC-BINNMU) in the same rustup root, and runs check-system.sh --binnmu and manifest.py check coexist --binnmu on those .debs; these are their STEP lines and their rc 0 lines. The next snapshot compares with them"
+ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-36"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT p<n> +(pie0|time) '
+serial = '^2026-12-03\.1$'
+reason = "instr_median moved by 1 instruction (libniji pie0 741134 -> 741135, time 763255 -> 763256; instr_min unchanged at 741134 and 763255, the spread 741134-741136 and 763255-763257): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-02.2's (products-so.sha equal; no library source changed between the two heads); run-to-run spread as A-16/A-19"
+ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-37"
+steps = '^yl-ref$'
+change = "rc|added|removed"
+text = '^(rc 1 -> 0|yl: RESULT bad=[01])$'
+serial = '^2026-12-03\.1$'
+reason = "the control step now passes (rc 1 -> 0, bad=1 -> bad=0): at 2026-12-02.2 yl-ref and yl both worked in {ram}/yl and ran side by side, and yl-ref's one failing unit came with a garbled shared last.err ('binary file matches'), the race. From 2026-12-03.1 yl-ref has its own work dir, {ram}/yl-ref (steps.toml), and all 12 of its units compile, as yl's do. The previous snapshot's debs are unchanged; the step's pass rule (rc equal to the previous snapshot's) lists it as an advisory FAIL this once"
+ref = "RELEASE-SNAPSHOT-1203A"
