@@ -68,8 +68,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/host.conf` | crates/legacy/src/nss.rs:85 |
 | `/etc/hostid` | crates/legacy/src/sys_compat.rs:282 |
 | `/etc/hosts` | crates/legacy/src/nss.rs:87 |
-| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:175 |
-| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:173 |
+| `/etc/ld.so.cache` | crates/ld/src/ldconfig/mod.rs:181 |
+| `/etc/ld.so.conf` | crates/ld/src/ldconfig/mod.rs:179 |
 | `/etc/locale.conf` | crates/locale/src/cmds.rs:17 |
 | `/etc/locale.gen` | crates/locale/src/cmds.rs:15 |
 | `/etc/localtime` | crates/core/src/time.rs:42 |
