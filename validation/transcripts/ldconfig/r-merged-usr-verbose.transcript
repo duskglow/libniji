@@ -1,0 +1,35 @@
+# The same root as r-merged-usr-quiet.transcript, run with -v: a plain run's case
+# on a merged-/usr root shaped like a distribution's (LDCONFIG-QUIET): the scan diagnostics a plain run leaves out
+# (missing directory, a directory reached again, the dynamic linker) are printed. One soname per directory, so -v
+# does not depend on the order the reference lists a directory in.
+name: ldconfig -r ROOT -v prints the scan diagnostics on a merged-/usr root and writes the cache
+clause: s31_2_c_1
+clause: s31_2_i_3
+clause: s31_2_g_5
+# The reference is Debian's wrapper script, which execs /sbin/ldconfig.real: its program name is normalised.
+normalise: /sbin/ldconfig.real => ldconfig
+normalise: ldconfig.real => ldconfig
+command: ldconfig
+env: LC_ALL=C
+arg: -r
+arg: @ROOT@
+arg: -v
+as-cache: etc/ld.so.cache
+file: etc/ld.so.conf
+| include /etc/ld.so.conf.d/*.conf
+file: etc/ld.so.conf.d/libc.conf
+| # libc default configuration
+| /usr/local/lib
+file: etc/ld.so.conf.d/x86_64-linux-gnu.conf
+| # Multiarch support
+| /usr/local/lib/x86_64-linux-gnu
+| /lib/x86_64-linux-gnu
+| /usr/lib/x86_64-linux-gnu
+file: etc/ld.so.conf.d/zz-opt.conf
+| /opt/a
+| /opt/a
+link: lib -> usr/lib
+dir: usr/local/lib
+elf: opt/a/libaa.so.1.0 soname=libaa.so.1
+elf: usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 soname=ld-linux-x86-64.so.2
+elf: usr/lib/libnos.so

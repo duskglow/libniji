@@ -1,0 +1,35 @@
+# A plain run (no -v) on a merged-/usr root shaped like a distribution's (LDCONFIG-QUIET): /lib a link to usr/lib,
+# the multiarch configuration naming a /usr/local directory that does not exist and the two multiarch directories
+# that are also trusted, one configured directory named twice, and the dynamic linker in a scanned directory. Scan
+# diagnostics (missing directory, a directory reached again, the dynamic linker) are printed only with -v: see
+# r-merged-usr-verbose.transcript for the same root with -v. The cache is the same either way.
+name: ldconfig -r ROOT without -v prints no scan diagnostics on a merged-/usr root and writes the cache
+clause: s31_2_c_1
+clause: s31_2_i_3
+clause: s31_2_g_5
+# The reference is Debian's wrapper script, which execs /sbin/ldconfig.real: its program name is normalised.
+normalise: /sbin/ldconfig.real => ldconfig
+normalise: ldconfig.real => ldconfig
+command: ldconfig
+env: LC_ALL=C
+arg: -r
+arg: @ROOT@
+as-cache: etc/ld.so.cache
+file: etc/ld.so.conf
+| include /etc/ld.so.conf.d/*.conf
+file: etc/ld.so.conf.d/libc.conf
+| # libc default configuration
+| /usr/local/lib
+file: etc/ld.so.conf.d/x86_64-linux-gnu.conf
+| # Multiarch support
+| /usr/local/lib/x86_64-linux-gnu
+| /lib/x86_64-linux-gnu
+| /usr/lib/x86_64-linux-gnu
+file: etc/ld.so.conf.d/zz-opt.conf
+| /opt/a
+| /opt/a
+link: lib -> usr/lib
+dir: usr/local/lib
+elf: opt/a/libaa.so.1.0 soname=libaa.so.1
+elf: usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 soname=ld-linux-x86-64.so.2
+elf: usr/lib/libnos.so
