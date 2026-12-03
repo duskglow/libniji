@@ -1,0 +1,15 @@
+{"task": "DSC-BINNMU",
+ "result": "the .dsc builds as a binNMU (+0yohane1): amd64 packages and their (= ...) relations carry the suffix, locales/libc-l10n keep the source version; plain build 9 of 9 byte-identical to before",
+ "branch": "task/dsc-binnmu", "head": "f28a757c4",
+ "jobs": [{"host": "mei", "label": "dsc-binnmu-gate-2"}, {"host": "mei", "label": "dsc-binnmu-plants"}, {"host": "mei", "label": "dsc-binnmu-root"}],
+ "rulings": [],
+ "informational": [
+   "lintian on the .changes is not comparable on the build host (Ubuntu's lintian 2.117 rejects both 'unstable' and 'excalibur' as distributions and then stops); lintian on the 9 .debs gives 20 E / 74 W for both the plain and the binNMU build, with identical tags once the suffix is removed",
+   "the binNMU proof used the equivalent binary-only changelog entry and dpkg-buildpackage -b, not sbuild: the root's rustc is rustup's 1.95.0 in /opt/rust, which sbuild's build-dependency resolution cannot see",
+   "changelog.sh skips binary-only entries even when their text names a commit (stricter than 'the first entry that names one'); a sourceful entry above the snapshot's is refused",
+   "the packaged changelog stays the snapshot's (no changelog.Debian.amd64.gz with the binNMU entry); lintian on the debs shows no tag for it"],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "Yohane's binNMU build of the libniji source package (sbuild --append-to-version=+0yohane1)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "correctness", "what": "plain dpkg-buildpackage of the .dsc, debs byte-identical to the base's build", "before": 9, "after": 9, "unit": "debs of 9", "measured": true},
+   {"kind": "coverage", "what": "plants caught (handoff/DSC-BINNMU-plants.txt)", "before": 0, "after": 10, "unit": "plants", "measured": true}]}
