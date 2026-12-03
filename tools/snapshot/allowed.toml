@@ -307,3 +307,12 @@ change = "row-removed"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\tlibniji-vs-both$'
 reason = "A standing entry, as A-33 (owner #9128): the row comes and goes with timing (RELEASE-SNAPSHOT-1202B-CDIFF's reruns), so it can leave at any snapshot after one that kept it. A-33's row leaving the configure diff, as A-29/A-32: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
 ref = "RELEASE-SNAPSHOT-1202B-CDIFF"
+
+[[allow]]
+id = "A-35"
+steps = '^debs$'
+change = "added"
+text = '^=== (STEP|RC 0) (sh tools/deb/check-system\.sh <kit>/debs/nmu/system|python3 tools/deb/manifest\.py check coexist <kit>/debs/nmu/coexist) --binnmu \+0yohane1$'
+serial = '^2026-12-03\.1$'
+reason = "new checks, not a change in the packages: from 2026-12-03.1 the role kit's debs.sh also builds the .dsc as a binNMU (the binary-only changelog entry sbuild --append-to-version=+0yohane1 writes, DSC-BINNMU) in the same rustup root, and runs check-system.sh --binnmu and manifest.py check coexist --binnmu on those .debs; these are their STEP lines and their rc 0 lines. The next snapshot compares with them"
+ref = "RELEASE-SNAPSHOT-1203A"
