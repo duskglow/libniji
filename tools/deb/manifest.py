@@ -18,9 +18,12 @@ tools/deb/control.tsv (the control fields), each documented in its header.
       The flavour's packages; the one holding the detached debugging information; the one with
       a symbols file (each empty when there is none).
   manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P] [--binnmu S]
-      The package's DEBIAN/control. V is the source version; with a binNMU suffix S (tools/deb/build.sh,
+                      [--source-version SV]
+      The package's DEBIAN/control. V is the flavour's version; with a binNMU suffix S (tools/deb/build.sh,
       NIJI_DEB_BINNMU) an Architecture: all package keeps V and every other is V followed by S, and each
       `$version` in a relation is the version of the package it names (package_version, relations).
+      SV is the source package's version (default V; required for coexist, whose V is never the
+      source's): Source is `niji (SV)` when the package's version differs from SV, else `niji`.
   manifest.py member FLAVOUR PACKAGE conffiles|triggers
       The member's text (empty: the package has no such member).
   manifest.py check FLAVOUR DEBDIR [--binnmu S]
@@ -29,7 +32,9 @@ tools/deb/control.tsv (the control fields), each documented in its header.
       rows' paths and their directories (root:root, the rows' types, modes, link targets, text
       contents), every file row stripped as its strip column says, each charmap naming itself
       in its <code_set_name> line (SYS-ICONV-COVERAGE), the control members and their
-      contents, the control text, Installed-Size and md5sums. Prints one "check: FAIL ..." line per
+      contents, the control text (Source: `niji (<source version>)` exactly when the version
+      differs from it; a coexist package's source version is the system flavour's of the same
+      date and serial, <abi>+niji<date>.<n>-<rev>), Installed-Size and md5sums. Prints one "check: FAIL ..." line per
       problem and exits 1 when there is any.
 """
 import gzip
@@ -390,17 +395,30 @@ def relations(text, version, binnmu):
     return ",".join("|".join(atom(a) for a in alt.split("|")) for alt in text.split(","))
 
 
-def control(flavour, pkg, version, abi, maint, size, provides, binnmu=""):
+def source_field(own, source):
+    """The Source field of a package of version OWN built from source version SOURCE: the version in
+    parentheses when the two differ (Debian Policy 5.6.1), so that an archive (reprepro, dak) can match the
+    binary to its source: niji6/niji6-dev always, every Architecture: amd64 package of a binNMU."""
+    return "niji" if own == source else "niji (%s)" % source
+
+
+def control(flavour, pkg, version, abi, maint, size, provides, binnmu="", source=None):
     # The administrator's programs (usr/sbin) first, then usr/bin, each sorted by name.
     progs = [os.path.basename(q) for (_d, q) in sorted(
         (q.split("/")[1] != "sbin", q) for (p, q, kind, _s, _m, _t) in rows(flavour)
         if p == pkg and kind == "file" and q.split("/")[:2] in (["usr", "bin"], ["usr", "sbin"]))]
+    # The source package's version: the system flavour's own (tools/deb/source.sh); a coexist package's
+    # version is never the source's, so it must be named.
+    if source is None:
+        if flavour == "coexist":
+            die("%s: the coexist flavour needs the source version (--source-version)" % pkg)
+        source = version
     own = package_version(pkg, version, binnmu)
     subst = {"version": own, "abi": abi, "provides": provides, "programs": ", ".join(progs)}
     fs = dict(fields(pkg))
     if "Provides" in fs and "$provides" in fs["Provides"] and not provides:
         die("%s: Provides names $provides and none was given" % pkg)
-    lines = ["Package: " + pkg, "Source: niji", "Version: " + own, "Architecture: " + fs["Architecture"],
+    lines = ["Package: " + pkg, "Source: " + source_field(own, source), "Version: " + own, "Architecture: " + fs["Architecture"],
              "Maintainer: " + maint, "Installed-Size: " + str(size)]
     lines += ["%s: %s" % (k, expand(relations(fs[k], version, binnmu) if k in RELATIONS else fs[k], subst))
               for k in ORDER if k in fs]
@@ -602,7 +620,21 @@ def check_package(flavour, pkg, deb, is_dbg, ndebug, fail, binnmu=""):
             source = version[:-len(binnmu)]
         else:
             fail("%s: version %s lacks the binNMU suffix %s" % (pkg, version, binnmu))
-    expect = control(flavour, pkg, source, abi, f.get("Maintainer", ""), f.get("Installed-Size", ""), f.get("Provides", "") or "-", binnmu)
+    # The source package's version (Source, Debian Policy 5.6.1): the system flavour's version before any
+    # suffix; a coexist package names it, and it must be the system version of the same date and serial
+    # (tools/deb/version.sh; any revision). control() then expects `niji (...)` exactly when it differs.
+    srcv = source
+    if flavour == "coexist":
+        m = re.match(r"0\.0~snapshot([0-9]{8})\.([1-9][0-9]*)\+", source)
+        s = re.fullmatch(r"niji \((%s\+niji([0-9]{8})\.([1-9][0-9]*)-[A-Za-z0-9.+~]+)\)" % re.escape(abi), f.get("Source", ""))
+        if not m:
+            fail("%s: version %s is not 0.0~snapshot<date>.<n>+<commit>" % (pkg, version))
+        elif not s or s.group(2, 3) != m.group(1, 2):
+            fail("%s: Source is '%s', not 'niji (%s+niji%s.%s-<revision>)'" % (pkg, f.get("Source", ""), abi, m.group(1), m.group(2)))
+        else:
+            srcv = s.group(1)
+    expect = control(flavour, pkg, source, abi, f.get("Maintainer", ""), f.get("Installed-Size", ""), f.get("Provides", "") or "-",
+                     binnmu, srcv)
     if got != expect:
         g, e = got.splitlines(), expect.splitlines()
         i = next((k for k in range(max(len(g), len(e))) if k >= len(g) or k >= len(e) or g[k] != e[k]), 0)
@@ -615,7 +647,7 @@ def check_package(flavour, pkg, deb, is_dbg, ndebug, fail, binnmu=""):
         sums[path] = h
     if sums != {k: hashlib.md5(v).hexdigest() for k, v in files.items()}:
         fail("%s: md5sums does not list exactly the package's files with their sums" % pkg)
-    return source
+    return source if srcv == source else "%s (source %s)" % (source, srcv)
 
 
 def main(argv):
@@ -653,9 +685,9 @@ def main(argv):
         opts = dict(zip(args[2::2], args[3::2]))
         need = ("--version", "--abi", "--maint", "--installed-size")
         if len(args) < 2 or any(k not in opts for k in need):
-            die("usage: manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P] [--binnmu S]")
+            die("usage: manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P] [--binnmu S] [--source-version SV]")
         sys.stdout.write(control(flavour, args[1], opts["--version"], opts["--abi"], opts["--maint"], opts["--installed-size"],
-                                 opts.get("--provides", ""), opts.get("--binnmu", "")))
+                                 opts.get("--provides", ""), opts.get("--binnmu", ""), opts.get("--source-version")))
     elif cmd == "member":
         if len(args) != 3:
             die("usage: manifest.py member FLAVOUR PACKAGE conffiles|triggers")

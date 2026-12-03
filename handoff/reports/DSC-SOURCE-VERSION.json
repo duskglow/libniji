@@ -1,0 +1,14 @@
+{"task": "DSC-SOURCE-VERSION",
+ "result": "Each deb's Source is `niji (<source version>)` exactly when its version differs (niji6/niji6-dev always, binNMU amd64 debs); checks refuse it wrong either way; reprepro accepts the plain and binNMU .changes",
+ "branch": "task/dsc-source-version", "head": "6e6459f71",
+ "jobs": [{"host": "mei", "label": "dsc-source-version-gate"}, {"host": "mei", "label": "dsc-source-version-plants"},
+          {"host": "mei", "label": "dsc-source-version-root"}, {"host": "mei", "label": "dsc-source-version-proof"}],
+ "rulings": [],
+ "informational": [
+   "reprepro also refuses the current plain build's .changes (niji6 'lists source version 0.0~snapshot..., but .changes says 2.39+niji...-1'), not only the binNMU; fixed by the same change",
+   "check-system.sh prints 'readelf: Error: Unable to find program interpreter name' on stderr for both builds (pre-existing; the check passes)"],
+ "refused": ["two Bash calls with heredocs (hook: no heredocs); redone with Write/Edit"],
+ "impact": [
+   {"kind": "unblock", "what": "Yohane's reprepro publication of the binNMU snapshot (reprepro include of the binNMU .changes)", "before": "rc=255", "after": "rc=0", "unit": "reprepro include", "measured": true},
+   {"kind": "correctness", "what": "plain build: debs byte-identical to before", "before": null, "after": 7, "unit": "of 9 (niji6, niji6-dev: Source line only, data identical)", "measured": true},
+   {"kind": "coverage", "what": "plants on the Source field and its checks", "before": null, "after": 5, "unit": "plants caught of 5", "measured": true}]}

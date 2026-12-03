@@ -1,0 +1,11 @@
+suffixed-source-unversioned | tools/deb/manifest.py | lit:    return "niji" if own == source else "niji (%s)" % source ==>     return "niji" | cargo test -p niji --test deb_manifest binnmu_control | msg:binnmu_control_versions_and_relations_follow_each_packages_architecture.*FAILED
+plain-source-versioned | tools/deb/manifest.py | lit:    return "niji" if own == source else "niji (%s)" % source ==>     return "niji (%s)" % source | cargo test -p niji --test deb_manifest binnmu_control | msg:binnmu_control_versions_and_relations_follow_each_packages_architecture.*FAILED
+check-coexist-as-system | tools/deb/manifest.py | perl:s/(srcv = source\n    )if flavour == "coexist":/$1if False:/ | cargo test -p niji --test deb_manifest coexist_packages_are_the_manifest | msg:coexist_packages_are_the_manifest.*FAILED
+check-source-snapshot-unchecked | tools/deb/manifest.py | lit:        elif not s or s.group(2, 3) != m.group(1, 2): ==>         elif not s: | cargo test -p niji --test deb_manifest coexist_packages_are_the_manifest | msg:coexist_packages_are_the_manifest.*FAILED
+build-no-source-version | tools/deb/build.sh | lit:        ${srcversion:+--source-version "$srcversion"} \ ==>         \ | cargo test -p niji --test deb_manifest coexist_packages_are_the_manifest | msg:coexist_packages_are_the_manifest.*FAILED
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# suffixed-source-unversioned: CAUGHT, caught by deb_manifest binnmu_control_versions_and_relations_follow_each_packages_architecture
+# plain-source-versioned: CAUGHT, caught by deb_manifest binnmu_control_versions_and_relations_follow_each_packages_architecture
+# check-coexist-as-system: CAUGHT, caught by deb_manifest coexist_packages_are_the_manifest
+# check-source-snapshot-unchecked: CAUGHT, caught by deb_manifest coexist_packages_are_the_manifest
+# build-no-source-version: CAUGHT, caught by deb_manifest coexist_packages_are_the_manifest
