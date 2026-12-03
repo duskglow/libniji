@@ -1,0 +1,10 @@
+{"task": "RELEASE-SNAPSHOT-1202B-CDIFF",
+ "result": "snapshot 2026-12-02.2 SNAPSHOT-READY: diffutils am_cv_filesystem_timestamp_resolution row is timing spread on every side (6 reruns: 0.1 and 0.2 on niji, stockA, stockB, s239; stockA != stockB in 2), recorded as A-33/A-34",
+ "branch": "task/release-snapshot-1202b-cdiff", "head": "87f2eeb2b",
+ "jobs": [{"host": "mei", "label": "release-snapshot-1202b-cdiff-gate"}],
+ "rulings": [{"item": "A-33 is serial-scoped as briefed, but the timestamp-resolution check disagreed across sides in 4 of 6 reruns, so the row can reappear at any snapshot", "recommendation": "a standing entry like A-2 (no serial) for diffutils' am_cv_filesystem_timestamp_resolution, or have cdiff class the probe as noisy"}],
+ "informational": ["brief said 'as A-31'; A-31/A-32 were already taken by 1202A-CDIFF and ops reserve has no A series, so A-33/A-34 were used (flag #9127)",
+                   "the snapshot's cdiff RAM dir had been swept before this story, so its config.logs were unavailable; evidence is diff.tsv, the reruns and a second cdiff run on Yohane-built 2026-12-02.2 debs (diffutils 0.2 on all sides, the only one of 375 configured packages running the check)",
+                   "reruns ran on the only Skylake-SP host at load average 25-29 of 48 CPUs (another cdiff run), not fully unloaded"],
+ "refused": ["jobrun label rs1202b-cdiff-gate (role labels must start with the story id); rerun as release-snapshot-1202b-cdiff-gate"],
+ "impact": [{"kind": "unblock", "what": "snapshot 2026-12-02.2 verdict NOT-READY: cdiff -> SNAPSHOT-READY (record of the published snapshot)", "before": 1, "after": 0, "unit": "new differences", "measured": true}]}
