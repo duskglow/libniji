@@ -86,7 +86,7 @@ fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (boo
 }
 
 /// `manifest.py control system PKG` (the copy in `dir`) of source version 2.39+niji20261202.2-1 with the
-/// binNMU suffix `binnmu`: (Version, the relation and Provides lines).
+/// binNMU suffix `binnmu`: (Version, the Source, relation and Provides lines).
 fn control_fields(dir: &std::path::Path, pkg: &str, binnmu: &str) -> (String, Vec<String>) {
     let o = Command::new("python3")
         .arg(dir.join("tools/deb/manifest.py"))
@@ -97,7 +97,7 @@ fn control_fields(dir: &std::path::Path, pkg: &str, binnmu: &str) -> (String, Ve
     assert!(o.status.success(), "manifest.py control {pkg}: {}", String::from_utf8_lossy(&o.stderr));
     let text = String::from_utf8(o.stdout).unwrap();
     let version = text.lines().find_map(|l| l.strip_prefix("Version: ")).unwrap_or_default().to_string();
-    let rels = text.lines().filter(|l| ["Depends:", "Recommends:", "Provides:"].iter().any(|f| l.starts_with(f))).map(str::to_string).collect();
+    let rels = text.lines().filter(|l| ["Source:", "Depends:", "Recommends:", "Provides:"].iter().any(|f| l.starts_with(f))).map(str::to_string).collect();
     (version, rels)
 }
 
@@ -107,6 +107,8 @@ fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
     // the Architecture: amd64 packages only, so their versions and the `(= ...)` relations among them carry
     // the suffix, while an Architecture: all package (locales, libc-l10n) and every relation on one keep the
     // source version. control.tsv has no relation on locales or libc-l10n yet: the copy adds one to libc6.
+    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): a package whose version is not the source's names the source
+    // version in Source, so an archive can match it to the .dsc; one whose version is the source's does not.
     if tools_missing(&["python3", "cp"]) {
         return;
     }
@@ -118,12 +120,16 @@ fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
     assert_eq!(v, bin, "libc6's version");
     let want = format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {bin})");
     assert!(rels.contains(&want), "libc6: {rels:?}, not {want:?}");
+    assert!(rels.contains(&format!("Source: niji ({src})")), "libc6: {rels:?}");
     for pkg in ["locales", "libc-l10n"] {
-        assert_eq!(control_fields(&dir, pkg, "+0yohane1").0, src, "{pkg} (Architecture: all) keeps the source version");
+        let (v, rels) = control_fields(&dir, pkg, "+0yohane1");
+        assert_eq!(v, src, "{pkg} (Architecture: all) keeps the source version");
+        assert!(rels.contains(&"Source: niji".to_string()), "{pkg}: {rels:?}");
     }
     let (v, rels) = control_fields(&dir, "libc6-dev", "+0yohane1");
     assert_eq!(v, bin, "libc6-dev's version");
     let want = [
+        format!("Source: niji ({src})"),
         format!("Depends: libc6 (= {bin}), libc-dev-bin (= {bin}), linux-libc-dev, libcrypt-dev, rpcsvc-proto"),
         format!("Provides: libc-dev (= {bin})"),
     ];
@@ -132,10 +138,12 @@ fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
         let (v, rels) = control_fields(&dir, pkg, "+0yohane1");
         assert_eq!(v, bin, "{pkg}'s version");
         assert!(rels.contains(&format!("Depends: libc6 (= {bin})")), "{pkg}: {rels:?}");
+        assert!(rels.contains(&format!("Source: niji ({src})")), "{pkg}: {rels:?}");
     }
     // A plain build: one version everywhere.
     let (v, rels) = control_fields(&dir, "libc6", "");
     assert_eq!((v.as_str(), rels.iter().any(|r| r == &format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {src})"))), (src, true), "plain: {rels:?}");
+    assert!(rels.contains(&"Source: niji".to_string()), "plain libc6: {rels:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -249,6 +257,10 @@ fn an_unshipped_file_in_a_shipped_product_directory_fails_lint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The source package's version of the coexist builds below (tools/deb/source.sh: the system flavour's
+/// version of the same date and serial).
+const COEXIST_SOURCE: &str = "2.39+niji19700101.1-1";
+
 /// The coexisting flavour's packages built from `products` with `build.sh --products` into `work`;
 /// returns the directory holding the `.deb` files.
 fn build_coexist(products: &std::path::Path, work: &std::path::Path) -> PathBuf {
@@ -262,7 +274,7 @@ fn build_coexist_binnmu(products: &std::path::Path, work: &std::path::Path, binn
     let o = Command::new("sh")
         .env("NIJI_DEB_BINNMU", binnmu)
         .arg(root().join(FILES[3]))
-        .args(["--version", "0.0~snapshot19700101+000000000000"])
+        .args(["--version", "0.0~snapshot19700101.1+000000000000", "--source-version", COEXIST_SOURCE])
         .arg("--products")
         .arg(products)
         .arg("--work")
@@ -298,7 +310,7 @@ fn coexist_packages_are_the_manifest() {
     // versions, file names and `(= ...)` relations, and pass the check that is told the suffix.
     let nmu_work = work.join("binnmu");
     let nmu = build_coexist_binnmu(&products(), &nmu_work, "+0yohane1");
-    let v = "0.0~snapshot19700101+000000000000+0yohane1";
+    let v = "0.0~snapshot19700101.1+000000000000+0yohane1";
     for p in ["niji6", "niji6-dev"] {
         assert!(nmu.join(format!("{p}_{v}_amd64.deb")).exists(), "{p}_{v}_amd64.deb was not written");
     }
@@ -311,10 +323,37 @@ fn coexist_packages_are_the_manifest() {
     }
     let mixed = work.join("mixed");
     std::fs::create_dir_all(&mixed).unwrap();
-    std::fs::copy(out.join("niji6_0.0~snapshot19700101+000000000000_amd64.deb"), mixed.join("niji6.deb")).unwrap();
+    std::fs::copy(out.join("niji6_0.0~snapshot19700101.1+000000000000_amd64.deb"), mixed.join("niji6.deb")).unwrap();
     std::fs::copy(nmu.join(format!("niji6-dev_{v}_amd64.deb")), mixed.join("niji6-dev.deb")).unwrap();
     let (ok, report) = check(&mixed, "");
     assert!(!ok && report.contains("more than one source version"), "a plain niji6 with a binNMU niji6-dev passes:\n{report}");
+    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): niji6's version is never the source's, so its Source names the
+    // source version, plain or binNMU; a Source without it, or of another snapshot, fails the check.
+    for (dir, want) in [(&out, "0.0~snapshot19700101.1+000000000000"), (&nmu, v)] {
+        let deb = dir.join(format!("niji6_{want}_amd64.deb"));
+        let o = Command::new("dpkg-deb").arg("-f").arg(&deb).args(["Source", "Version"]).output().unwrap();
+        let got = String::from_utf8_lossy(&o.stdout).to_string();
+        assert_eq!(got, format!("Source: niji ({COEXIST_SOURCE})\nVersion: {want}\n"), "{}", deb.display());
+    }
+    for (bad, want) in [("niji", "Source is 'niji'"), ("niji (2.39+niji19700102.1-1)", "Source is 'niji (2.39+niji19700102.1-1)'")] {
+        let set = work.join("bad-source");
+        let _ = std::fs::remove_dir_all(&set);
+        std::fs::create_dir_all(&set).unwrap();
+        std::fs::copy(out.join("niji6-dev_0.0~snapshot19700101.1+000000000000_amd64.deb"), set.join("niji6-dev.deb")).unwrap();
+        let tree = work.join("bad-source-tree");
+        let _ = std::fs::remove_dir_all(&tree);
+        let ok = Command::new("dpkg-deb").arg("-R").arg(out.join("niji6_0.0~snapshot19700101.1+000000000000_amd64.deb")).arg(&tree).status().unwrap();
+        assert!(ok.success(), "dpkg-deb -R niji6");
+        let control = tree.join("DEBIAN/control");
+        let text = std::fs::read_to_string(&control).unwrap();
+        let from = format!("Source: niji ({COEXIST_SOURCE})\n");
+        assert!(text.contains(&from), "niji6's control has no {from:?}");
+        std::fs::write(&control, text.replace(&from, &format!("Source: {bad}\n"))).unwrap();
+        let ok = Command::new("dpkg-deb").args(["--root-owner-group", "-b"]).arg(&tree).arg(set.join("niji6.deb")).output().unwrap();
+        assert!(ok.status.success(), "dpkg-deb -b: {}", String::from_utf8_lossy(&ok.stderr));
+        let (ok, report) = check(&set, "");
+        assert!(!ok && report.contains(want), "niji6 with Source: {bad} passes or fails otherwise:\n{report}");
+    }
     let _ = std::fs::remove_dir_all(&work);
 }
 

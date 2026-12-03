@@ -10,7 +10,8 @@
 #    tools/deb/control.tsv names them; their contents: tools/deb/check-symbols.sh), the control
 #    text from control.tsv and tools/deb/description/, Installed-Size and md5sums. libc6-dbg
 #    holds one .build-id file per strip debug row. Identity (R1, R2): every package Source: niji,
-#    the project's Maintainer, one version <abi>+niji<YYYYMMDD>.<n>-<rev> (no epoch). With --binnmu
+#    followed by " (<source version>)" when its own version differs (a binNMU's Architecture: amd64
+#    packages; Debian Policy 5.6.1), the project's Maintainer, one version <abi>+niji<YYYYMMDD>.<n>-<rev> (no epoch). With --binnmu
 #    SUFFIX (a binNMU build, debian/rules): every Architecture: amd64 package's version is that one
 #    followed by SUFFIX, the Architecture: all ones' that one alone (manifest.py check --binnmu also
 #    checks each relation against its target's version).
@@ -77,7 +78,10 @@ for deb in $debs; do
     [ -n "$version" ] || version=$v
     [ "$v" = "$version" ] || fail "$pkg: version $v, the others $version"
     echo "$v" | grep -q -E '^2\.[0-9]+\+niji[0-9]{8}\.[0-9]+-[0-9]+$' || fail "$pkg: version $v is not <abi>+niji<YYYYMMDD>.<n>-<rev>"
-    [ "$(field "$deb" Source)" = niji ] || fail "$pkg: Source is '$(field "$deb" Source)', not niji"
+    # Source: the source version in parentheses exactly when the package's own differs (Debian Policy 5.6.1).
+    src=niji
+    [ "$(field "$deb" Version)" = "$v" ] || src="niji ($v)"
+    [ "$(field "$deb" Source)" = "$src" ] || fail "$pkg: Source is '$(field "$deb" Source)', not '$src'"
     [ "$(field "$deb" Maintainer)" = "${DEB_MAINTAINER:-Liella Maintainers <liella@koiren.ai>}" ] || fail "$pkg: Maintainer is '$(field "$deb" Maintainer)'"
     dpkg-deb -x "$deb" "$tmp/root"
 done
