@@ -2,7 +2,7 @@
  "task": "YOHANE-DEBS-VALIDATE-12022",
  "result": "our 12-02.2 validation on Yohane's sbuild debs (sha256 checked, libc6 f867837c...): 91 pass, 2 fail, 21 skipped; both fails (yl/yl-ref) are a shared-RAM-dir race between the two steps (reruns bad=0); no program-visible difference; only symbol-table difference = stack-protected compiler-runtime helpers (libm imports __stack_chk_fail@GLIBC_2.4), accepted by #9126 with its pre-TLS condition shown by evidence",
  "branch": "task/yohane-debs-validate-12022",
- "head": null,
+ "head": "fdf13c8b6",
  "jobs": [
   {"host": "mei", "label": "ydv-12022-debschk-1"},
   {"host": "mei", "label": "ydv-12022-elfcmp-1"},
