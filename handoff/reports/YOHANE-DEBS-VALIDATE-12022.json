@@ -1,0 +1,25 @@
+{
+ "task": "YOHANE-DEBS-VALIDATE-12022",
+ "result": "our 12-02.2 validation on Yohane's sbuild debs (sha256 checked, libc6 f867837c...): 91 pass, 2 fail, 21 skipped; both fails (yl/yl-ref) are a shared-RAM-dir race between the two steps (reruns bad=0); no program-visible difference; only symbol-table difference = stack-protected compiler-runtime helpers (libm imports __stack_chk_fail@GLIBC_2.4), accepted by #9126 with its pre-TLS condition shown by evidence",
+ "branch": "task/yohane-debs-validate-12022",
+ "head": "fdf13c8b6",
+ "jobs": [
+  {"host": "mei", "label": "ydv-12022-debschk-1"},
+  {"host": "mei", "label": "ydv-12022-elfcmp-1"},
+  {"host": "mei", "label": "ydv-12022-ylrerun-1"},
+  {"host": "mei", "label": "ydv-12022-cdiff-1"},
+  {"host": "keke", "label": "ydv-12022-install-1"},
+  {"host": "keke", "label": "ydv-12022-pkgdiff-1"}
+ ],
+ "rulings": [],
+ "informational": [
+  "steps.toml: yl and yl-ref share {ram}/yl (yl-ref has no tag arg) and run in parallel; one of them fails at random (yl here, yl-ref at 1202B). Fix: third arg 'ref' for yl-ref.",
+  "cdiff NEW row-removed diffutils am_cv_filesystem_timestamp_resolution: automake timing the file system, not libc behaviour",
+  "Yohane's files were on kanon only, not on mei or keke"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "cross-builder check: Yohane's sbuild of the 12-02.2 .dsc (rustc 1.95 Debian source, LLVM 21, gcc-14) behaves the same for programs as ours", "before": null, "after": null, "unit": null, "measured": true},
+  {"kind": "size", "what": "libc6-dev .deb, Yohane's build vs ours (compiler-only)", "before": 3525748, "after": 3805088, "unit": "bytes", "measured": true}
+ ]
+}
