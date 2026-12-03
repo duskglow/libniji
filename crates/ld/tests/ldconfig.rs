@@ -27,6 +27,7 @@ const ENOENT: i32 = 2;
 const ENOTDIR: i32 = 20;
 const ENOMEM: i32 = 12;
 const ELOOP: i32 = 40;
+const EACCES: i32 = 13;
 
 fn comps(p: &[u8]) -> Vec<Vec<u8>> {
     p.split(|&c| c == b'/').filter(|c| !c.is_empty() && *c != b".").map(<[u8]>::to_vec).collect()
@@ -139,6 +140,9 @@ impl Fs for Mem {
         self.meta(path, false)
     }
     fn list(&mut self, dir: &[u8], out: &mut Vec<Vec<u8>>) -> Result<(), i32> {
+        if dir.ends_with(b"/eacces") {
+            return Err(EACCES); // a directory that exists but cannot be listed
+        }
         let d = self.resolve(dir, true)?;
         if self.nodes.get(&d) != Some(&Node::Dir) {
             return Err(ENOTDIR);
@@ -166,6 +170,9 @@ impl Fs for Mem {
         Ok(n)
     }
     fn read_file(&mut self, path: &[u8], max: usize, out: &mut Vec<u8>) -> Result<(), i32> {
+        if path.ends_with(b"/eacces.conf") {
+            return Err(EACCES); // a file that exists but cannot be read
+        }
         if path.ends_with(b"/enomem.conf") {
             return Err(ENOMEM); // a file system that runs out of memory reading this file
         }
@@ -444,6 +451,55 @@ fn dangling_links_are_removed_unless_x_or_development_links() {
     let o = ldconfig(&mut m, &["-N", "-X", "-v"]);
     assert!(m.get("/opt/l/libx.so.1").is_some());
     assert_eq!(text(&o.err).matches("Cannot stat").count(), 2, "{}", text(&o.err));
+}
+
+/// s31_2_g_5 (probe LDCONFIG-QUIET, plain and -v on a merged-/usr root): the scan's diagnostics (a directory
+/// missing, unreadable or reached again, `/usr/lib` after `/lib` included, the dynamic linker in a scanned directory)
+/// are printed only with -v; an unreadable configuration file and a hwcap line are reported either way; the cache
+/// and the status are the same with and without -v. Defects caught: a plain run that prints a diagnostic (the
+/// output a distribution's postinst shows on every upgrade), a -v run that loses one, a warning that needs -v.
+#[test]
+fn scan_diagnostics_need_v_and_input_errors_do_not() {
+    let tree = || {
+        let mut m = Mem::new();
+        m.link("/lib", "usr/lib").dir("/usr/lib").dir("/usr/lib/x86_64-linux-gnu").dir("/opt/eacces");
+        m.file("/etc/ld.so.conf", b"include /etc/ld.so.conf.d/*.conf\nhwcap 1 x\n")
+            .file("/etc/ld.so.conf.d/a.conf", b"/usr/local/lib/x86_64-linux-gnu\n/lib/x86_64-linux-gnu\n/opt/a\n/opt/a\n/opt/eacces\n")
+            .file("/etc/ld.so.conf.d/eacces.conf", b"/opt/b\n")
+            .elf("/opt/a/libaa.so.1", Some("libaa.so.1"))
+            .elf("/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", Some("ld-linux-x86-64.so.2"));
+        m
+    };
+    let always = "ldconfig: Warning: ignoring configuration file that cannot be opened: /etc/ld.so.conf.d/eacces.conf: errno 13\n\
+                  ldconfig: /etc/ld.so.conf:2: hwcap directive ignored\n";
+    let (mut quiet, mut loud) = (tree(), tree());
+    let (q, v) = (ldconfig(&mut quiet, &["-X"]), ldconfig(&mut loud, &["-X", "-v"]));
+    assert_eq!((q.status, text(&q.err)), (0, always.to_string()), "a plain run prints no scan diagnostic");
+    assert_eq!(v.status, 0);
+    assert_eq!(
+        text(&v.err),
+        "ldconfig: Can't stat /usr/local/lib/x86_64-linux-gnu: errno 2\n\
+         ldconfig: Path `/opt/a' given more than once\n(from /etc/ld.so.conf.d/a.conf:4 and /etc/ld.so.conf.d/a.conf:3)\n\
+         ldconfig: Warning: ignoring configuration file that cannot be opened: /etc/ld.so.conf.d/eacces.conf: errno 13\n\
+         ldconfig: /etc/ld.so.conf:2: hwcap directive ignored\n\
+         ldconfig: Path `/lib/x86_64-linux-gnu' given more than once\n(from <builtin>:0 and /etc/ld.so.conf.d/a.conf:2)\n\
+         ldconfig: Path `/usr/lib/x86_64-linux-gnu' given more than once\n(from <builtin>:0 and /etc/ld.so.conf.d/a.conf:2)\n\
+         ldconfig: Path `/usr/lib' given more than once\n(from <builtin>:0 and <builtin>:0)\n\
+         ldconfig: /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 is the dynamic linker, ignoring\n\n\
+         ldconfig: Can't open directory /opt/eacces: errno 13\n",
+        "-v keeps every diagnostic"
+    );
+    let cache = |m: &Mem| m.get("/etc/ld.so.cache").cloned();
+    assert!(cache(&quiet).is_some(), "the cache is written");
+    assert_eq!(cache(&quiet), cache(&loud), "the same cache with and without -v");
+    // A configuration file that does not exist, or is a directory, is skipped silently (probe), -v or not.
+    for conf in ["/etc/none.conf", "/etc/ld.so.conf.d"] {
+        for v in [false, true] {
+            let mut m = tree();
+            let o = ldconfig(&mut m, &if v { vec!["-N", "-X", "-v", "-f", conf] } else { vec!["-N", "-X", "-f", conf] });
+            assert!(!text(&o.err).contains("configuration file"), "-f {conf}: {}", text(&o.err));
+        }
+    }
 }
 
 /// s31_2_g_5 (probe): a glibc-hwcaps subdirectory gets no link and its cache entry names the file itself.

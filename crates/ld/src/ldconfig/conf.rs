@@ -7,8 +7,14 @@
 //! * a relative include pattern is taken relative to the directory of the file that holds it,
 //!   and with `-r` it is an error that stops the run (`need absolute file name for configuration
 //!   file when using -r`, exit 1);
-//! * a file that does not exist, an unreadable file and a pattern without matches are skipped
-//!   silently; a bare `include` is a directory line named `include`.
+//! * a file that does not exist, a directory named as a file and a pattern without matches are
+//!   skipped silently; a bare `include` is a directory line named `include`;
+//! * a file that exists but cannot be read is skipped with a message printed with or without `-v`
+//!   (`Warning: ignoring configuration file that cannot be opened: <root><file>: <error>`), the
+//!   exit status unchanged (LDCONFIG-QUIET probe, plain and `-v`);
+//! * a configured directory that cannot be stat'ed and one reached twice are reported only with
+//!   `-v` (LDCONFIG-QUIET probe: the reference prints neither without it); `hwcap` lines and the
+//!   include refusals below are reported with or without it.
 //!
 //! **libniji rule:** an include that would re-enter a file already being read (a cycle, found by
 //! file identity) or nest deeper than [`DEPTH_MAX`] is refused with a message naming the file and
@@ -26,6 +32,10 @@ use super::{push, Fs, Kind, Oom, Text};
 const ENOTDIR: i32 = 20;
 /// `ENOMEM`: the file system ran out of memory reading a file.
 const ENOMEM: i32 = 12;
+/// `ENOENT`: a configuration file that does not exist (skipped silently).
+const ENOENT: i32 = 2;
+/// `EISDIR`: a configuration path that is a directory (skipped silently, probe).
+const EISDIR: i32 = 21;
 
 /// The deepest include nesting read; one deeper is refused with a message (it stops include
 /// cycles that file identity cannot see, such as a chain of distinct generated files).
@@ -61,6 +71,8 @@ impl From<Oom> for Fatal {
 pub struct Reader<'f, F: Fs> {
     fs: &'f mut F,
     rooted: bool,
+    /// `-v`: the scan diagnostics (a directory that cannot be stat'ed, one reached twice) are printed.
+    verbose: bool,
     /// File identities of the files being read (the include stack).
     stack: Vec<(u64, u64)>,
     /// The directories kept, in order, with their file identity (device, inode).
@@ -109,8 +121,8 @@ fn word(s: &[u8]) -> (&[u8], &[u8]) {
 
 impl<'f, F: Fs> Reader<'f, F> {
     /// A reader; `rooted` = a `-r` root is in use.
-    pub fn new(fs: &'f mut F, rooted: bool) -> Self {
-        Reader { fs, rooted, stack: Vec::new(), kept: Vec::new(), index: Vec::new() }
+    pub fn new(fs: &'f mut F, rooted: bool, verbose: bool) -> Self {
+        Reader { fs, rooted, verbose, stack: Vec::new(), kept: Vec::new(), index: Vec::new() }
     }
 
     /// The position in `kept` of the directory with file identity `id`.
@@ -148,23 +160,28 @@ impl<'f, F: Fs> Reader<'f, F> {
     }
 
     /// Takes `d` as the next directory to scan, checked at once (probe: the messages come in configuration order,
-    /// between the reader's own): one that cannot be stat'ed, or is not a directory, is reported and dropped
-    /// (`Can't stat <dir>: <error>`); one already kept under any name (same file identity) is reported with both
-    /// places and dropped, the first name staying.
+    /// between the reader's own): one that cannot be stat'ed, or is not a directory, is dropped (with `-v`
+    /// reported, `Can't stat <dir>: <error>`); one already kept under any name (same file identity) is dropped,
+    /// the first name staying (with `-v` reported with both places). On a merged-/usr system `/usr/lib` reaches
+    /// the trusted `/lib` again, so a plain run must not report it.
     pub fn add(&mut self, d: Dir, me: &[u8], err: &mut Text) -> Result<(), Oom> {
         let m = match self.fs.stat(&d.path) {
             Ok(m) if m.kind == Kind::Dir => m,
             other => {
-                err.bytes(me).bytes(b": Can't stat ").bytes(&d.path).bytes(b": ");
-                self.fs.error_text(other.err().unwrap_or(ENOTDIR), err);
-                err.bytes(b"\n");
+                if self.verbose {
+                    err.bytes(me).bytes(b": Can't stat ").bytes(&d.path).bytes(b": ");
+                    self.fs.error_text(other.err().unwrap_or(ENOTDIR), err);
+                    err.bytes(b"\n");
+                }
                 return Ok(());
             }
         };
         let id = (m.dev, m.ino);
         if let Some((first, _)) = self.find(id).and_then(|k| self.kept.get(k)) {
-            err.bytes(me).bytes(b": Path `").bytes(&d.path).bytes(b"' given more than once\n(from ").bytes(&d.from).bytes(b":").num(u64::from(d.line));
-            err.bytes(b" and ").bytes(&first.from).bytes(b":").num(u64::from(first.line)).bytes(b")\n");
+            if self.verbose {
+                err.bytes(me).bytes(b": Path `").bytes(&d.path).bytes(b"' given more than once\n(from ").bytes(&d.from).bytes(b":").num(u64::from(d.line));
+                err.bytes(b" and ").bytes(&first.from).bytes(b":").num(u64::from(first.line)).bytes(b")\n");
+            }
             return Ok(());
         }
         push(&mut self.kept, (d, id))?;
@@ -177,7 +194,16 @@ impl<'f, F: Fs> Reader<'f, F> {
         match self.fs.read_file(path, usize::MAX, &mut text) {
             Ok(()) => {}
             Err(ENOMEM) => return Err(Fatal::Oom),
-            Err(_) => return Ok(()), // probe: a missing or unreadable file is skipped silently
+            // Probe: a missing file and a directory are skipped silently.
+            Err(ENOENT | ENOTDIR | EISDIR) => return Ok(()),
+            // Probe: one that exists but cannot be read is skipped with a warning, with or without -v, the root
+            // in front of its name.
+            Err(e) => {
+                err.bytes(me).bytes(b": Warning: ignoring configuration file that cannot be opened: ").bytes(self.fs.root()).bytes(path).bytes(b": ");
+                self.fs.error_text(e, err);
+                err.bytes(b"\n");
+                return Ok(());
+            }
         }
         let id = match self.fs.stat(path) {
             Ok(m) => (m.dev, m.ino),

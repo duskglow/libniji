@@ -225,8 +225,11 @@ impl<A: Arch, F: Fs> Run<'_, A, F> {
     fn dir(&mut self, dir: &[u8], hwcaps: Option<&[u8]>, order: u32, r: &mut Outcome) -> Result<(), Oom> {
         let mut names = Vec::new();
         if let Err(e) = self.fs.list(dir, &mut names) {
-            r.err.bytes(self.me).bytes(b": Can't open directory ").bytes(dir);
-            errno_line(self.fs, &mut r.err, e);
+            // A directory that cannot be listed is skipped like a missing one: reported only with -v (probe).
+            if self.o.verbose {
+                r.err.bytes(self.me).bytes(b": Can't open directory ").bytes(dir);
+                errno_line(self.fs, &mut r.err, e);
+            }
             return Ok(());
         }
         names.sort_unstable();
@@ -276,7 +279,8 @@ impl<A: Arch, F: Fs> Run<'_, A, F> {
             if !name_ok(&soname) {
                 continue;
             }
-            if soname == A::INTERP.as_bytes() {
+            // The dynamic linker in a scanned directory is expected on every system: reported only with -v (probe).
+            if soname == A::INTERP.as_bytes() && self.o.verbose {
                 r.err.bytes(self.me).bytes(b": ").bytes(&path).bytes(b" is the dynamic linker, ignoring\n\n");
             }
             if is_link && name.as_slice() == soname.as_slice() {
@@ -487,7 +491,7 @@ fn go<A: Arch, F: Fs>(me: &[u8], o: &Options<'_>, fs: &mut F, generator: &[u8], 
         return Ok(0);
     }
     // 1. The directories, in order: operands, configuration, trusted; each checked as it is named.
-    let mut reader = Reader::new(fs, o.root.is_some());
+    let mut reader = Reader::new(fs, o.root.is_some(), o.verbose);
     for &op in &o.operands {
         let mut d = conf::Dir { path: Vec::new(), from: Vec::new(), line: 0 };
         extend(&mut d.path, op)?;
