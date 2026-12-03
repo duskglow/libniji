@@ -316,3 +316,12 @@ text = '^=== (STEP|RC 0) (sh tools/deb/check-system\.sh <kit>/debs/nmu/system|py
 serial = '^2026-12-03\.1$'
 reason = "new checks, not a change in the packages: from 2026-12-03.1 the role kit's debs.sh also builds the .dsc as a binNMU (the binary-only changelog entry sbuild --append-to-version=+0yohane1 writes, DSC-BINNMU) in the same rustup root, and runs check-system.sh --binnmu and manifest.py check coexist --binnmu on those .debs; these are their STEP lines and their rc 0 lines. The next snapshot compares with them"
 ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-36"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT p<n> +(pie0|time) '
+serial = '^2026-12-03\.1$'
+reason = "instr_median moved by 1 instruction (libniji pie0 741134 -> 741135, time 763255 -> 763256; instr_min unchanged at 741134 and 763255, the spread 741134-741136 and 763255-763257): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-02.2's (products-so.sha equal; no library source changed between the two heads); run-to-run spread as A-16/A-19"
+ref = "RELEASE-SNAPSHOT-1203A"
