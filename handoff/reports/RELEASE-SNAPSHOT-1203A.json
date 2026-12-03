@@ -1,0 +1,25 @@
+{
+  "task": "RELEASE-SNAPSHOT-1203A",
+  "result": "snapshot 2026-12-03.1 of 9ee980d0d (DSC-BINNMU): .dsc in the rustup 1.95.0 trixie root 9 of 9 byte-identical to build.sh (staged); binNMU +0yohane1 build rc 0, 9 debs, 7 suffixed and locales/libc-l10n plain, check-system and manifest.py check --binnmu pass; rustc-web 1.96.0+dfsg1-1~deb13u1+b1 root rc 0, 9 of 9 pass the product check, layout ok; verdict (07:29Z): NOT-READY: cdiff, 112 pass, 1 fail (yl-ref advisory: now passes, A-37), 1 not run, 1 new (cdiff gone-step), 11 recorded (A-35..A-37 new); under #9083: snapshot-ready at 9ee980d0d (cdiff pending)",
+  "branch": "task/release-snapshot-1203a",
+  "head": "9ee980d0d",
+  "jobs": [
+    {"host": "mei", "label": "snap-20261203-1-debs-1"},
+    {"host": "mei", "label": "snap-20261203-1-gate-1"},
+    {"host": "mei", "label": "snap-20261203-1-plants-1"},
+    {"host": "keke", "label": "snap-20261203-1-stage-1"},
+    {"host": "mei", "label": "release-snapshot-1203a-gate-2"},
+    {"host": "mei", "label": "snap-20261203-1-cdiff-1"}
+  ],
+  "rulings": [
+    {"item": "startup215-zen1 COUNT medians move by 1 instruction between snapshots with byte-identical products (A-16, A-19, A-36)", "recommendation": "a standing entry, or a +-1 instruction tolerance in the comparison of COUNT medians, so it stops needing a serial-scoped entry"}
+  ],
+  "informational": [
+    "the rustc-web root's layout check prints 'verdict cache: could not store ... (an ok line holds a newline); the check passed' for both flavours: the cache never stores there, harmless but repeated work"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "Yohane can build libniji from the 2026-12-03.1 .dsc as a binNMU (+0yohane1); proven in the snapshot's own root", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "tooling", "what": "yl-ref has its own work dir (no race with yl); A-33/A-34 standing", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
