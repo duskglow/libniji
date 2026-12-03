@@ -17,12 +17,15 @@ tools/deb/control.tsv (the control fields), each documented in its header.
   manifest.py packages FLAVOUR | debug-package FLAVOUR | symbols-package FLAVOUR
       The flavour's packages; the one holding the detached debugging information; the one with
       a symbols file (each empty when there is none).
-  manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P]
-      The package's DEBIAN/control.
+  manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P] [--binnmu S]
+      The package's DEBIAN/control. V is the source version; with a binNMU suffix S (tools/deb/build.sh,
+      NIJI_DEB_BINNMU) an Architecture: all package keeps V and every other is V followed by S, and each
+      `$version` in a relation is the version of the package it names (package_version, relations).
   manifest.py member FLAVOUR PACKAGE conffiles|triggers
       The member's text (empty: the package has no such member).
-  manifest.py check FLAVOUR DEBDIR
-      The .debs in DEBDIR against the tables: exactly the flavour's packages; in each, exactly the
+  manifest.py check FLAVOUR DEBDIR [--binnmu S]
+      The .debs in DEBDIR against the tables (with S: a binNMU's, whose versions and relations are
+      control()'s with S, all of one source version): exactly the flavour's packages; in each, exactly the
       rows' paths and their directories (root:root, the rows' types, modes, link targets, text
       contents), every file row stripped as its strip column says, each charmap naming itself
       in its <code_set_name> line (SYS-ICONV-COVERAGE), the control members and their
@@ -51,6 +54,8 @@ COEXIST = {"libc6": "niji6", "libc6-dev": "niji6-dev"}
 FIXED = ("Package", "Source", "Version", "Architecture", "Maintainer", "Installed-Size")
 ORDER = ("Essential", "Multi-Arch", "Pre-Depends", "Depends", "Recommends", "Suggests", "Provides",
          "Breaks", "Conflicts", "Replaces", "Section", "Priority")
+# The relation fields: each `$version` in them is the version of the package it names (relations()).
+RELATIONS = ("Pre-Depends", "Depends", "Recommends", "Suggests", "Breaks", "Conflicts", "Replaces")
 MEMBERS = ("triggers", "symbols", "debug")
 REQUIRED = ("Architecture", "Section", "Priority")
 # The products (regular files at the top of the build's products directory or in a directory a
@@ -365,18 +370,40 @@ def expand(text, subst):
     return text
 
 
-def control(flavour, pkg, version, abi, maint, size, provides):
+def package_version(pkg, version, binnmu):
+    """PKG's version in a build of source version VERSION: a binNMU (BINNMU, its suffix, e.g. +0yohane1)
+    rebuilds only the architecture-dependent packages, so an Architecture: all one keeps VERSION."""
+    return version if dict(fields(pkg)).get("Architecture") == "all" else version + binnmu
+
+
+def relations(text, version, binnmu):
+    """A relation field with each `$version` the version of the package its atom names: within the
+    architecture-dependent packages their binary version, on an Architecture: all package the source
+    version (a binNMU leaves those as they were)."""
+    def atom(a):
+        if "$version" not in a:
+            return a
+        name = a.split()[0].split(":")[0]
+        if not fields(name):
+            die("relation '%s': $version of a package control.tsv does not describe" % a.strip())
+        return a.replace("$version", package_version(name, version, binnmu))
+    return ",".join("|".join(atom(a) for a in alt.split("|")) for alt in text.split(","))
+
+
+def control(flavour, pkg, version, abi, maint, size, provides, binnmu=""):
     # The administrator's programs (usr/sbin) first, then usr/bin, each sorted by name.
     progs = [os.path.basename(q) for (_d, q) in sorted(
         (q.split("/")[1] != "sbin", q) for (p, q, kind, _s, _m, _t) in rows(flavour)
         if p == pkg and kind == "file" and q.split("/")[:2] in (["usr", "bin"], ["usr", "sbin"]))]
-    subst = {"version": version, "abi": abi, "provides": provides, "programs": ", ".join(progs)}
+    own = package_version(pkg, version, binnmu)
+    subst = {"version": own, "abi": abi, "provides": provides, "programs": ", ".join(progs)}
     fs = dict(fields(pkg))
     if "Provides" in fs and "$provides" in fs["Provides"] and not provides:
         die("%s: Provides names $provides and none was given" % pkg)
-    lines = ["Package: " + pkg, "Source: niji", "Version: " + version, "Architecture: " + fs["Architecture"],
+    lines = ["Package: " + pkg, "Source: niji", "Version: " + own, "Architecture: " + fs["Architecture"],
              "Maintainer: " + maint, "Installed-Size: " + str(size)]
-    lines += ["%s: %s" % (k, expand(fs[k], subst)) for k in ORDER if k in fs]
+    lines += ["%s: %s" % (k, expand(relations(fs[k], version, binnmu) if k in RELATIONS else fs[k], subst))
+              for k in ORDER if k in fs]
     with open(os.path.join(HERE, "description", pkg), encoding="utf-8") as f:
         desc = expand(f.read(), subst)
     # An expanded placeholder ($programs) can make a line longer than lintian's 80 columns
@@ -427,7 +454,7 @@ def norm(name):
     return name.rstrip("/")
 
 
-def check(flavour, debdir):
+def check(flavour, debdir, binnmu=""):
     fails = []
     fail = fails.append
     for e in lint_errors():
@@ -444,14 +471,18 @@ def check(flavour, debdir):
         fail("packages are '%s', not the manifest's '%s'" % (" ".join(sorted(by_pkg)), " ".join(want)))
     dbg = member_package(flavour, "debug")
     ndebug = sum(1 for r in rows(flavour) if r[5] == "debug")
+    sources = {}
     for pkg in want:
         if pkg not in by_pkg:
             continue
-        check_package(flavour, pkg, by_pkg[pkg], pkg == dbg, ndebug, fail)
+        sources[pkg] = check_package(flavour, pkg, by_pkg[pkg], pkg == dbg, ndebug, fail, binnmu)
+    # One build: every package of one source version (with a binNMU, the version before its suffix).
+    if len(set(sources.values()) - {None}) > 1:
+        fail("the packages are of more than one source version: %s" % ", ".join("%s %s" % kv for kv in sorted(sources.items())))
     return fails
 
 
-def check_package(flavour, pkg, deb, is_dbg, ndebug, fail):
+def check_package(flavour, pkg, deb, is_dbg, ndebug, fail, binnmu=""):
     mine = [r for r in rows(flavour) if r[0] == pkg]
     data = deb_tar(deb, "--fsys-tarfile")
     ctrl = deb_tar(deb, "--ctrl-tarfile")
@@ -563,7 +594,15 @@ def check_package(flavour, pkg, deb, is_dbg, ndebug, fail):
     f = dict(re.findall(r"^([A-Za-z-]+): (.*)$", got, re.M))
     version = f.get("Version", "")
     abi = version.split("+", 1)[0] if "+niji" in version else "2.39"
-    expect = control(flavour, pkg, version, abi, f.get("Maintainer", ""), f.get("Installed-Size", ""), f.get("Provides", "") or "-")
+    # The source version: an architecture-dependent package of a binNMU carries the suffix (control()
+    # then expects it back, and the relations at their targets' versions).
+    source = version
+    if binnmu and dict(fields(pkg)).get("Architecture") != "all":
+        if version.endswith(binnmu):
+            source = version[:-len(binnmu)]
+        else:
+            fail("%s: version %s lacks the binNMU suffix %s" % (pkg, version, binnmu))
+    expect = control(flavour, pkg, source, abi, f.get("Maintainer", ""), f.get("Installed-Size", ""), f.get("Provides", "") or "-", binnmu)
     if got != expect:
         g, e = got.splitlines(), expect.splitlines()
         i = next((k for k in range(max(len(g), len(e))) if k >= len(g) or k >= len(e) or g[k] != e[k]), 0)
@@ -576,6 +615,7 @@ def check_package(flavour, pkg, deb, is_dbg, ndebug, fail):
         sums[path] = h
     if sums != {k: hashlib.md5(v).hexdigest() for k, v in files.items()}:
         fail("%s: md5sums does not list exactly the package's files with their sums" % pkg)
+    return source
 
 
 def main(argv):
@@ -613,16 +653,17 @@ def main(argv):
         opts = dict(zip(args[2::2], args[3::2]))
         need = ("--version", "--abi", "--maint", "--installed-size")
         if len(args) < 2 or any(k not in opts for k in need):
-            die("usage: manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P]")
-        sys.stdout.write(control(flavour, args[1], opts["--version"], opts["--abi"], opts["--maint"], opts["--installed-size"], opts.get("--provides", "")))
+            die("usage: manifest.py control FLAVOUR PACKAGE --version V --abi A --maint M --installed-size N [--provides P] [--binnmu S]")
+        sys.stdout.write(control(flavour, args[1], opts["--version"], opts["--abi"], opts["--maint"], opts["--installed-size"],
+                                 opts.get("--provides", ""), opts.get("--binnmu", "")))
     elif cmd == "member":
         if len(args) != 3:
             die("usage: manifest.py member FLAVOUR PACKAGE conffiles|triggers")
         sys.stdout.write(member(flavour, args[1], args[2]))
     elif cmd == "check":
-        if len(args) != 2:
-            die("usage: manifest.py check FLAVOUR DEBDIR")
-        fails = check(flavour, args[1])
+        if len(args) not in (2, 4) or (len(args) == 4 and args[2] != "--binnmu"):
+            die("usage: manifest.py check FLAVOUR DEBDIR [--binnmu S]")
+        fails = check(flavour, args[1], args[3] if len(args) == 4 else "")
         for f in fails:
             print("check: FAIL " + f)
         return 1 if fails else 0

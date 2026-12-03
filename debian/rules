@@ -11,12 +11,24 @@
 # changelog too, and the build stops when build.sh's version differs from the changelog's.
 # Offline: the workspace has no crates.io dependencies.
 
+#
+# A binNMU (sbuild --append-to-version or --make-binNMU puts a binary-only entry on top of the changelog):
+# tools/deb/changelog.sh reads the commit, version and time from the snapshot's entry below it and the suffix
+# from the top entry's version. The version's date, serial and revision are the snapshot's; build.sh appends
+# the suffix (NIJI_DEB_BINNMU) to every Architecture: amd64 package's version, and the Architecture: all
+# packages keep the source version (tools/deb/manifest.py). SOURCE_DATE_EPOCH is dpkg-buildpackage's, the top
+# entry's time; the version's date comes from the snapshot's time (NIJI_DEB_SOURCE_EPOCH).
+
 SHELL := /bin/sh
-version := $(shell dpkg-parsechangelog -S Version)
-upstream := $(shell echo '$(version)' | sed 's/-[^-]*$$//')
-revision := $(shell echo '$(version)' | sed 's/.*-//')
+entry := $(shell sh tools/deb/changelog.sh)
+commit := $(word 1,$(entry))
+srcversion := $(word 2,$(entry))
+srcepoch := $(word 3,$(entry))
+binnmu := $(word 4,$(entry))
+version := $(srcversion)$(binnmu)
+upstream := $(shell echo '$(srcversion)' | sed 's/-[^-]*$$//')
+revision := $(shell echo '$(srcversion)' | sed 's/.*-//')
 serial := $(shell echo '$(upstream)' | sed 's/.*\.//')
-commit := $(shell dpkg-parsechangelog -S Changes | sed -n 's/.*libniji commit \([0-9a-f]\{40\}\).*/\1/p' | head -n 1)
 SOURCE_DATE_EPOCH ?= $(shell dpkg-parsechangelog -S Timestamp)
 export SOURCE_DATE_EPOCH
 export LC_ALL := C.UTF-8
@@ -30,15 +42,17 @@ export NIJI_STARTUP_DATA_TRACE := skip
 ifneq (,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 export CARGO_BUILD_JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 endif
-niji := NIJI_DEB_COMMIT=$(commit) NIJI_DEB_SERIAL=$(serial) NIJI_DEB_REVISION=$(revision)
+niji := NIJI_DEB_COMMIT=$(commit) NIJI_DEB_SERIAL=$(serial) NIJI_DEB_REVISION=$(revision) \
+	NIJI_DEB_SOURCE_EPOCH=$(srcepoch) NIJI_DEB_BINNMU=$(binnmu)
 
 build build-arch build-indep: $(d)/stamp
 
 $(d)/stamp:
-	test -n '$(commit)' || { echo 'debian/rules: debian/changelog names no libniji commit (tools/deb/source.sh writes it)' >&2; exit 1; }
+	test -n '$(commit)' || { echo 'debian/rules: debian/changelog names no libniji commit (tools/deb/changelog.sh)' >&2; exit 1; }
 	$(niji) sh tools/deb/build.sh --flavour system --out $(d)/system --work $(d)/system-work
 	$(niji) sh tools/deb/build.sh --out $(d)/coexist --work $(d)/coexist-work
 	test -f $(d)/system/libc6_$(version)_amd64.deb || { echo 'debian/rules: build.sh did not write libc6 $(version): debian/changelog and tools/deb/version.sh disagree' >&2; exit 1; }
+	test -f $(d)/system/locales_$(srcversion)_all.deb || { echo 'debian/rules: build.sh did not write locales $(srcversion) (Architecture: all keeps the source version)' >&2; exit 1; }
 	touch $@
 
 # add ARCH-PATTERN: each built package of those architectures into .. and debian/files.
