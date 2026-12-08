@@ -50,7 +50,7 @@ Brief: a plant never sees files an earlier plant's command wrote (team finding #
 7. Proof on keke (scratch keke:~/work/PLANTS-COPY-RESET-OUTPUTS: proof.sh <tag>, proof-29.plants (A, B1, D, B2),
    proof-29-alone.plants (B1, B2); copies of them in the scratch dir on chisato). BEFORE job
    `plants-copy-reset-outputs-before` was started at ~07:25Z on origin/next (note: started with an extra arg
-   `before` after the kind: check its log ~/logs/plants-copy-reset-outputs-before.log; if `tag` was unbound, rerun
+   `before` after the kind: it runs fine (tag arg accepted, 0 of 4 plants read products); if it ever needs a rerun, use a new label, e.g.
    as `jobrun --script <proof.sh> plants-copy-reset-outputs-before2 probe` with tag hard-coded or via env).
    Expected before: shared B1/B2 "CAUGHT (declared equivalent, but caught)"; alone EQUIVALENT. After the fix (sync,
    new label ...-after): shared B1/B2 EQUIVALENT.
