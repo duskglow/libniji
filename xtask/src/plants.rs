@@ -2024,9 +2024,9 @@ mod tests {
         let plants = [
             format!("A | src/value.txt | lit:answer=42 ==> answer=43 | {regen} && grep -q answer=42 gen/out.txt || {{ echo A-WRONG; exit 1; }} | msg:A-WRONG\n"),
             b("B1"),
-            format!("D | src/value.txt | lit:answer=42 ==> answer=47 | if grep -q answer=47 src/value.txt; then echo answer=0 > gen/out.txt; echo answer=0 > gen/made.txt; sleep 60; fi; true\n"),
+            "D | src/value.txt | lit:answer=42 ==> answer=47 | if grep -q answer=47 src/value.txt; then echo answer=0 > gen/out.txt; echo answer=0 > gen/made.txt; sleep 60; fi; true\n".to_string(),
             b("B2"),
-            format!("E | src/value.txt | lit:answer=42 ==> answer=48 | if grep -q answer=48 src/value.txt; then mkdir -p target && touch target/marker && echo E-WRONG && exit 1; fi | msg:E-WRONG\n"),
+            "E | src/value.txt | lit:answer=42 ==> answer=48 | if grep -q answer=48 src/value.txt; then mkdir -p target && touch target/marker && echo E-WRONG && exit 1; fi | msg:E-WRONG\n".to_string(),
             b("B3"),
         ]
         .concat();
