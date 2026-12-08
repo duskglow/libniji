@@ -21,10 +21,10 @@ enum Build {
     /// Measurement only (MEASURE-1): the libniji build linked with `--sort-section=name`: the same
     /// code in another order, to size the code-layout effect on a row.
     NijiSorted,
-    /// BENCH-COMPARE-LIBC: the products' `libc.so.6` (and `libm.so.6`), linked dynamically with libniji's
-    /// `ld-linux-x86-64.so.2` as the program interpreter and a `RUNPATH` of `$ORIGIN/..` (the program lies in
-    /// `target/niji/bench`), so it runs in the same fixed environment as every other build (no
-    /// `LD_LIBRARY_PATH`).
+    /// BENCH-COMPARE-LIBC: the products' `libc.so.6`, linked dynamically (position-independent, like the host
+    /// dynamic build) with libniji's `ld-linux-x86-64.so.2` as the program interpreter and the library named by
+    /// path (`DYNAMIC_LIBC`), so it runs in the same fixed environment as every other build (no
+    /// `LD_LIBRARY_PATH`). Not made for the libm bench (`c_build`).
     NijiDynamic,
     HostDynamic,
     HostStatic,
@@ -62,6 +62,13 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
         let exe = dir.join(exe_name(name, build));
         return if exe.exists() { Ok(exe) } else { Err(format!("{name}: --no-build: {} does not exist (run --build-only first)", exe.display())) };
     }
+    if build == Build::NijiDynamic {
+        if uses_libm(name) {
+            // libm.so.6 needs libc.so.6 by soname, which only an installed libniji loader finds (D-27.16).
+            return Err(format!("{name}: no libniji dynamic build: libniji's libm.so.6 needs libc.so.6 by soname, which libniji's loader takes from its installed prefix only (D-27.16)"));
+        }
+        crate::native_examples::libc_by_path(&root.join("target/niji/libc.so.6"), &dir)?;
+    }
     let (mut cmd, exe) = c_build_command(root, name, build);
     let built = cmd.output().map_err(|e| format!("{name}: {e}"))?;
     if !built.status.success() {
@@ -69,6 +76,22 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
 {}", String::from_utf8_lossy(&built.stderr)));
     }
     Ok(exe)
+}
+
+/// BENCH-COMPARE-LIBC: the copy of libniji's `libc.so.6` without its soname that `c_build` writes in
+/// `target/niji/bench` (`native_examples::libc_by_path`), so the libniji dynamic build names it by path.
+const DYNAMIC_LIBC: &str = "libc-by-path.so";
+
+/// The compiler's own start file `f` (`crtbeginS.o`, `crtendS.o`: `__dso_handle` and the frame tables), as
+/// `<cc> -print-file-name=<f>` names it; `f` itself when the compiler does not answer.
+fn crt_file(cc: &str, f: &str) -> String {
+    Command::new(cc)
+        .arg(format!("-print-file-name={f}"))
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| f.to_string())
 }
 
 /// The program interpreter (`PT_INTERP`) of the 64-bit little-endian ELF image `elf`; `None` for anything else.
@@ -101,26 +124,31 @@ fn dynamic_unrunnable(exe: &Path) -> Option<String> {
 fn c_build_command(root: &Path, name: &str, build: Build) -> (Command, std::path::PathBuf) {
     let dir = root.join("target/niji/bench");
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-    let mut cmd = Command::new(cc);
+    let mut cmd = Command::new(&cc);
     cmd.args(["-std=c17", "-O2", "-fno-builtin"]);
     let exe = dir.join(exe_name(name, build));
     match build {
         Build::NijiDynamic => {
-            // libniji's start object and libraries only, as the static build; the libraries by path, the
-            // interpreter and RUNPATH name libniji's own loader and products.
+            // A driver's link of a position-independent program (the host dynamic build's default), with libniji's
+            // start files, libniji's loader as the interpreter, and libniji's libc.so.6 named by path through the copy
+            // `c_build` writes (`DYNAMIC_LIBC`): libniji's loader takes the `libc.so.6` soname from its installed
+            // prefix only (D-27.16), never DT_RUNPATH, and the cold rows re-execute with a fixed environment, so
+            // neither a RUNPATH nor LD_LIBRARY_PATH would reach every process.
             let p = root.join("target/niji");
+            let gcc_file = |f: &str| crt_file(&cc, f);
             cmd.arg("-nostdlib")
                 .arg(format!("-Wl,--dynamic-linker={}", p.join("ld-linux-x86-64.so.2").display()))
-                .arg("-Wl,-rpath,$ORIGIN/..")
-                .arg("-Wl,--enable-new-dtags")
                 .arg(p.join("niji-crt1.o"))
+                .arg(p.join("niji-crti.o"))
+                .arg(gcc_file("crtbeginS.o"))
                 .arg("-I")
                 .arg(root.join("include"))
-                .arg(root.join(format!("bench/c/{name}.c")));
-            if uses_libm(name) {
-                cmd.arg(p.join("libm.so.6"));
-            }
-            cmd.arg(p.join("libc.so.6")).arg(p.join("libc_nonshared.a")).arg("-lgcc");
+                .arg(root.join(format!("bench/c/{name}.c")))
+                .arg(dir.join(DYNAMIC_LIBC))
+                .arg(p.join("libc_nonshared.a"))
+                .arg("-lgcc")
+                .arg(gcc_file("crtendS.o"))
+                .arg(p.join("niji-crtn.o"));
         }
         Build::Niji | Build::NijiV3 | Build::NijiSorted => {
             let lib = if build == Build::NijiV3 { "target/niji-v3/libc.a" } else { "target/niji/libc.a" };
@@ -944,9 +972,10 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
                     eprintln!("{name}: no static host build: {e}");
                     exes.push(None);
                 }
-                // A tree a `--build-only` run made before the libniji dynamic build existed: its column is left
-                // empty, said. When it is built here, a build or run failure is an error like the static one's.
-                Err(e) if *b == Build::NijiDynamic && no_build => {
+                // A tree a `--build-only` run made before the libniji dynamic build existed, or the libm bench
+                // (`c_build`): its column is left empty, said. Otherwise a build or run failure is an error like the
+                // static one's.
+                Err(e) if *b == Build::NijiDynamic && (no_build || uses_libm(name)) => {
                     eprintln!("{name}: no libniji dynamic build, its column is left empty: {e}");
                     exes.push(None);
                 }
@@ -2792,16 +2821,24 @@ ctr	short	1
     #[test]
     fn niji_dynamic_build_links_libniji_libc_so_under_its_loader() {
         let root = Path::new("/r");
-        for name in ["cbench_opt", "cbench_libm"] {
+        for name in ["cbench_opt", "cbench_time"] {
             let (cmd, exe) = c_build_command(root, name, Build::NijiDynamic);
             let a: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
             assert_eq!(exe, root.join(format!("target/niji/bench/{name}.niji-dynamic")));
             assert_eq!(a.last().map(String::as_str), Some(exe.to_str().unwrap()), "{a:?}");
-            for want in ["-nostdlib", "-Wl,--dynamic-linker=/r/target/niji/ld-linux-x86-64.so.2", "-Wl,-rpath,$ORIGIN/..", "-Wl,--enable-new-dtags", "/r/target/niji/niji-crt1.o", "/r/target/niji/libc.so.6"] {
+            for want in ["-nostdlib", "-Wl,--dynamic-linker=/r/target/niji/ld-linux-x86-64.so.2", "/r/target/niji/niji-crt1.o", "/r/target/niji/niji-crti.o", "/r/target/niji/niji-crtn.o", "/r/target/niji/bench/libc-by-path.so"] {
                 assert!(a.iter().any(|x| x == want), "{name}: {want} missing from {a:?}");
             }
-            assert!(!a.iter().any(|x| x == "-static" || x.ends_with(".a") && !x.ends_with("libc_nonshared.a")), "{name}: {a:?}");
-            assert_eq!(a.iter().any(|x| x == "/r/target/niji/libm.so.6"), name == "cbench_libm", "{name}: {a:?}");
+            assert!(a.iter().any(|x| x.ends_with("crtbeginS.o")) && a.iter().any(|x| x.ends_with("crtendS.o")), "{name}: __dso_handle: {a:?}");
+            assert!(!a.iter().any(|x| x == "-static" || x.contains("rpath") || x.ends_with("/libc.so.6") || x.ends_with(".a") && !x.ends_with("libc_nonshared.a")), "{name}: {a:?}");
+        }
+        // the libm bench has no dynamic build (its libm.so.6 needs libc.so.6 by soname): a stated reason, no link
+        {
+            let _run = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let tmp = std::env::temp_dir().join(format!("xtask-niji-dyn-libm-{}", std::process::id()));
+            let e = c_build(&tmp, "cbench_libm", Build::NijiDynamic).unwrap_err();
+            assert!(e.contains("D-27.16") && e.contains("no libniji dynamic build"), "{e}");
+            let _ = fs::remove_dir_all(&tmp);
         }
         // every build has its own program; --no-build finds the same names
         let names: std::collections::BTreeSet<String> = [Build::Niji, Build::NijiV3, Build::NijiSorted, Build::NijiDynamic, Build::HostDynamic, Build::HostStatic].into_iter().map(|b| exe_name("x", b)).collect();
