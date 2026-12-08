@@ -124,6 +124,10 @@ fn error_of(body: &[u8]) -> Option<i32> {
     u32_at(body, 0).map(|v| i32::from_ne_bytes(v.to_ne_bytes()))
 }
 
+/// The buffer a single-answer [`transact`] starts with (a route answer is a few hundred bytes;
+/// a larger one grows it).
+const SINGLE_START: usize = 1024;
+
 /// Send `req` on a new `NETLINK_ROUTE` socket and hand each reply message to `each` until the
 /// end of a dump (`dump`), or until the first message otherwise. A `NLMSG_ERROR` with a
 /// non-zero code is that error. Replies not from the kernel (port 0) or with another sequence
@@ -135,8 +139,11 @@ pub fn transact<S: Sys>(sys: &S, req: &[u8], seq: u32, dump: bool, mut each: imp
         let mut kernel = [0u8; 12];
         kernel.get_mut(..2).ok_or(Errno::EINVAL)?.copy_from_slice(&u16::try_from(AF_NETLINK).map_err(|_| Errno::EINVAL)?.to_ne_bytes());
         sys.sendto(fd, req, 0, Some(&kernel))?;
+        // A dump starts with room for the kernel's large dump batches; a single answer (a
+        // route) is small, and the peek below grows the buffer to any message's exact size, so
+        // the start only saves zeroing memory the answer never uses.
         let mut buf: TryVec<u8> = TryVec::new();
-        buf.resize(32 * 1024, 0)?;
+        buf.resize(if dump { 32 * 1024 } else { SINGLE_START }, 0)?;
         loop {
             let want = sys.recvfrom(fd, &mut buf, MSG_PEEK | MSG_TRUNC, None)?;
             if want > buf.len() {
