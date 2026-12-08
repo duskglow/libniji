@@ -1,0 +1,7 @@
+# HOT-TEXT-BOUNDS-TABLE-2 plants (cargo xtask plants). The merge of next carried three bounds into
+# crates/core/tests/data/hot_text_bounds.tsv (D-22.31, ruling #9205: EMPTY_CALLS 24 -> 25, THREE_CALLS 51 -> 52,
+# CLOCK_CALLS 24 -> 25). Each plant puts one row back to its value before the ruling: a start-up that makes the
+# ruled number of calls is then over the bound, and the test must fail through the table row.
+empty-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(EMPTY_CALLS\t)25\t/${1}24\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:empty: [0-9]+ calls besides [0-9]+ openat, over the bounds 24 and
+three-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(THREE_CALLS\t)52\t/${1}51\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:three: [0-9]+ calls besides [0-9]+ openat, over the bounds 51 and
+clock-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(CLOCK_CALLS\t)25\t/${1}24\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:clock: [0-9]+ calls besides [0-9]+ openat, over the bounds 24 and
