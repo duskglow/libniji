@@ -1,0 +1,12 @@
+id = "D-6.22"
+section = "s06"
+spec = "§6.4"
+ann = "ARB"
+status = "active"
+amends = ["D-6.8", "D-6.9"]
+story = "ICONV-ISO2022JP-UTF7"
+date = "2026-12-08"
+tests = ["crates/core/src/iconv/stateful.rs", "crates/core/tests/iconv_products.rs"]
+body = '''
+**ISO-2022-JP, UTF-7 and UTF-7-IMAP built in, with their shift state in the descriptor** (Yohane's survey: the two names its packages open that libniji lacked; ISO-2022-JP for Japanese mail and man pages, UTF-7 for IMAP mailbox names). Names as the reference groups them, probed to be one converter each: `ISO-2022-JP`, `CSISO2022JP`, `ISO2022JP`; `UTF-7`, `UTF7`; `UTF-7-IMAP`. Specifications: RFC 1468, RFC 2152, RFC 3501 section 5.1.3; every case they leave open (invalid input, a sequence split across calls, no room, the flush, `//IGNORE`, `//TRANSLIT`) follows the reference as black-box probes observed it, written down in `spec/encoding/iconv-stateful.md` with the probe (`tools/probe/iconv-steps/`). JIS X 0208 is EUC-JP's table (D-6.15), so the codec adds no data. A descriptor with a stateful side converts in its own loop (`crates/core/src/iconv/stateful.rs`), which reports a target-side failure at the last point where the source's state is known (the mark) and restores that state; every other pair keeps the main loop unchanged. The decoder and encoder states pack into the descriptor's state word, so `iconv(cd, NULL, NULL, &out, &left)` writes the return to the initial state (`ESC ( B`, the UTF-7 leftover bits and `-`) as the contract says. Proof: 7,764 probe cases in both directions, whole and chunked, with small output rooms (split escapes, unterminated shifts, `+-`, surrogate pairs whole and split); four lines differ, three from existing parts (the C locale's transliteration, D-6.9; the UCS-4 decoder's surrogate rule) and one by design: when a `//TRANSLIT` replacement needs the return to ASCII and the room ends after the escape, libniji writes the escape and the replacement after it, so the output stays well-formed ISO-2022-JP (`docs/differences.d/iconv/iso-2022-jp-translit-replacement-after-a-full-buffer.md`; no compat flag, as the reference's output there decodes as different text). D-6.9's recorded differences for ISO-2022-JP and UTF-7 are gone (`iconv_products.rs` finds none). The rest of the ISO-2022 family and stateful EBCDIC stay unsupported until a package asks.
+'''

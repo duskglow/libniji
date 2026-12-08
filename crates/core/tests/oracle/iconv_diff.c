@@ -101,7 +101,7 @@ int main(void) {
     /* Charmap charsets, both directions, and their aliases. */
     const char jp[] = "a\xe3\x81\x82\xef\xbd\xb1\xe4\xb8\x80\xe2\x80\x94z"; /* a あ ｱ 一 — z */
     const char *cms[] = { "EUC-JP", "eucjp", "SHIFT_JIS", "SJIS", "CP932", "ISO-2022-JP", "GB18030", "BIG5", "EUC-KR", "KOI8-R", "KOI8R",
-                          "CP1252", "WINDOWS-1252", "ISO-8859-15", "ISO885915", "LATIN-9", "TIS-620", "IBM037", "UTF-7", "NO-SUCH", NULL };
+                          "CP1252", "WINDOWS-1252", "ISO-8859-15", "ISO885915", "LATIN-9", "TIS-620", "IBM037", "UTF-7", "UTF-7-IMAP", "NO-SUCH", NULL };
     for (int k = 0; cms[k]; k++) conv(cms[k], "UTF-8", jp, sizeof jp - 1, 64);
     const unsigned char eucjp[] = { 'a', 0xa4, 0xa2, 0x8e, 0xb1, 0xb0, 0xec, 0x8f, 0xb0, 0xa1, 'z' }, eucbad[] = { 'a', 0xa4, 0x20 }, euccut[] = { 'a', 0x8f, 0xb0 };
     conv("UTF-8", "EUC-JP", eucjp, sizeof eucjp, 64);

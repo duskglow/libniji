@@ -3,7 +3,7 @@
 //! A descriptor with either side stateful converts here; every other pair takes the main loop.
 //! The behaviour at every edge (invalid input, split sequences, flush, `//IGNORE`,
 //! `//TRANSLIT`, no room) is the reference library's, as black-box probes observed it
-//! (`tools/probe/iconv_steps.c`, the proof table in `spec/encoding/iconv-stateful.md`).
+//! (`tools/probe/iconv-steps/steps.c`, the proof table in `spec/encoding/iconv-stateful.md`).
 //!
 //! **ISO-2022-JP.** Four escapes select a set: `ESC ( B` ASCII, `ESC ( J` JIS X 0201 Roman (0x5C
 //! is U+00A5, 0x7E U+203E), `ESC $ @` and `ESC $ B` JIS X 0208 (one table, EUC-JP's variant,
