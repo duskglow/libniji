@@ -1,0 +1,18 @@
+# LOADER-SMALL-PARITY-2 plants (cargo xtask plants; docs/plants.md). Each breaks one rule of D-27.106 or D-27.111.
+platform-no-vendor | crates/ld/src/arch.rs | lit:if Self::hwcaps(f).len() >= 2 && intel() { ==> if Self::hwcaps(f).len() >= 2 { | cargo test -p niji-ld --test search_cache platform | msg:platform_is_haswell_only_for_intel_from_v3.*FAILED|panicked
+platform-vendor-first | crates/ld/src/arch.rs | lit:if Self::hwcaps(f).len() >= 2 && intel() { ==> if intel() && Self::hwcaps(f).len() >= 2 { | cargo test -p niji-ld --test search_cache platform | msg:the vendor was asked
+platform-intel-any-level | crates/ld/src/arch.rs | lit:if Self::hwcaps(f).len() >= 2 && intel() { ==> if intel() { | cargo test -p niji-ld --test search_cache platform | msg:platform_is_haswell_only_for_intel_from_v3.*FAILED|panicked
+platform-decided-eagerly | crates/ld/src/search.rs | lit:    let mut rest = elem; ==>     let _ = ctx.platform.name::<A>(); let mut rest = elem; | cargo test -p niji-ld --test search_cache platform | msg:the vendor was asked
+platform-ref-fixed-name | crates/ld/src/search.rs | lit:PlatformRef::Of(f, intel) => A::platform(f, intel), ==> PlatformRef::Of(..) => "x86_64", | cargo test -p niji-ld --test search_cache platform | msg:platform_is_haswell_only_for_intel_from_v3.*FAILED|panicked
+vendor-ebx-only | crates/rt/src/cpu.rs | lit:(ebx, edx, ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e) ==> ebx == 0x756e_6547 | cargo test -p niji-rt --test core_contracts cpu_vendor | msg:cpu_vendor_is_read_from_leaf_zero.*FAILED|panicked
+vendor-register-order | crates/rt/src/cpu.rs | lit:(ebx, edx, ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e) ==> (ebx, ecx, edx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e) | cargo test -p niji-rt --test core_contracts cpu_vendor | msg:cpu_vendor_is_read_from_leaf_zero.*FAILED|panicked
+loader-vendor-never | crates/ld/src/arch.rs | lit:        niji_rt::cpu::intel(m) ==>         { let _ = m; false } | cargo test -p niji-ld --test ldso_program_options | msg:FAILED|panicked
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# platform-no-vendor: CAUGHT, caught by search_cache platform_is_haswell_only_for_intel_from_v3
+# platform-vendor-first: CAUGHT, caught by search_cache platform_is_haswell_only_for_intel_from_v3
+# platform-intel-any-level: CAUGHT, caught by search_cache platform_is_haswell_only_for_intel_from_v3
+# platform-decided-eagerly: CAUGHT, caught by search_cache platform_is_haswell_only_for_intel_from_v3
+# platform-ref-fixed-name: CAUGHT, caught by search_cache platform_is_haswell_only_for_intel_from_v3
+# vendor-ebx-only: CAUGHT, caught by core_contracts cpu_vendor_is_read_from_leaf_zero
+# vendor-register-order: CAUGHT, caught by core_contracts cpu_vendor_is_read_from_leaf_zero
+# loader-vendor-never: CAUGHT, caught by ldso_program_options ldso_program_inhibit_rpath_hwcaps_and_lists

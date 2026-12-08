@@ -1,0 +1,10 @@
+id = "D-27.107"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+story = "LOADER-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**`dlopen("linux-vdso.so.1")` returns the vDSO's handle (LOADER-SMALL-PARITY, spin-up #181).** Probed on the Zen 1, Haswell-EP and Skylake-SP hosts: the bare name, with or without `RTLD_NOLOAD`, gives one handle, the vDSO's link map (the one after the program's); a path ending in that name does not. The handle is that link map: `dlsym`/`dlvsym` search the vDSO's own dynamic symbols (read from the kernel's image without allocating, as `dladdr` does), a miss names `linux-vdso.so.1`; `dlclose` succeeds and unloads nothing. Not done: `RTLD_GLOBAL` on it does not add it to the global scope (the probe shows that the reference does); `dlinfo` on the handle says invalid handle (the reference answers `RTLD_DI_LINKMAP`). Test: `runpath_search::handle_scopes_hold_start_objects_without_soname_and_the_vdso`.
+'''

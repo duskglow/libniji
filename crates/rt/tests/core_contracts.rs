@@ -505,12 +505,14 @@ struct FakeCpu {
     l7: [u32; 2],
     e1: u32,
     xcr0: Option<u64>,
+    /// Leaf 0 EBX, ECX, EDX: the vendor string.
+    id: [u32; 3],
     calls: Cell<u32>,
 }
 
 impl FakeCpu {
     fn new(l1: [u32; 2], l7: [u32; 2], e1: u32, xcr0: Option<u64>) -> FakeCpu {
-        FakeCpu { max: 0xd, max_ext: 0x8000_0008, l1, l7, e1, xcr0, calls: Cell::new(0) }
+        FakeCpu { max: 0xd, max_ext: 0x8000_0008, l1, l7, e1, xcr0, id: [0; 3], calls: Cell::new(0) }
     }
 }
 
@@ -519,7 +521,7 @@ impl Machine for FakeCpu {
     fn cpuid(&self, leaf: u32, subleaf: u32) -> [u32; 4] {
         self.calls.set(self.calls.get() + 1);
         match (leaf, subleaf) {
-            (0, _) => [self.max, 0, 0, 0],
+            (0, _) => [self.max, self.id[0], self.id[1], self.id[2]],
             (1, _) if self.max >= 1 => [0, 0, self.l1[0], self.l1[1]],
             (7, 0) if self.max >= 7 => [0, self.l7[0], self.l7[1], 0],
             (0x8000_0000, _) => [self.max_ext, 0, 0, 0],
@@ -847,4 +849,34 @@ fn fatal_abort_dies_by_sigabrt() {
     let (err, _, sig) = child("fatal");
     assert_eq!(sig, Some(SIGABRT));
     assert_eq!(err, b"*** boom ***: terminated\n");
+}
+
+/// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106, D-27.111): the vendor comes from leaf 0's EBX, EDX,
+/// ECX in that order in one query of its own, only the whole `GenuineIntel` string counts, and the start-up detection does
+/// not depend on it.
+#[test]
+fn cpu_vendor_is_read_from_leaf_zero() {
+    let regs = |s: &[u8; 12]| {
+        let w = |i: usize| u32::from_le_bytes([s[i], s[i + 1], s[i + 2], s[i + 3]]);
+        [w(0), w(8), w(4)] // EBX, ECX, EDX
+    };
+    let with = |id: [u32; 3]| {
+        let mut cpu = FakeCpu::new([0, 0], [0, 0], 0, None);
+        cpu.id = id;
+        let yes = niji_rt::cpu::intel(&cpu);
+        assert_eq!(cpu.calls.get(), 1, "one query");
+        yes
+    };
+    assert!(with(regs(b"GenuineIntel")));
+    assert!(!with(regs(b"AuthenticAMD")));
+    assert!(!with(regs(b"HygonGenuine")));
+    assert!(!with(regs(b"GenuineIotel")), "one register differs");
+    assert!(!with(regs(b"ntelineGenuI")), "the registers in another order");
+    assert!(!with([0; 3]));
+    let detect = |id: [u32; 3]| {
+        let mut cpu = FakeCpu::new([1, 2], [3, 4], 5, Some(7));
+        cpu.id = id;
+        Features::detect(&cpu)
+    };
+    assert_eq!(detect(regs(b"GenuineIntel")), detect(regs(b"AuthenticAMD")));
 }

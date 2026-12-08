@@ -176,6 +176,7 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
             };
             (len, who)
         }
+        h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
         h => {
             let Some(i) = handle_index(l, h) else {
                 dlerr::set(&[fname, b": invalid handle"]);
@@ -233,6 +234,33 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
         _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
         _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
     }
+}
+
+/// `dlsym`/`dlvsym` on the vDSO's handle (`dlopen("linux-vdso.so.1")`, D-27.107): its own dynamic
+/// symbols only (it needs no object), read from the image the kernel mapped as `vdso_dladdr` reads it
+/// (nothing allocated); a miss names `linux-vdso.so.1` (probed on the Zen 1 host). Out of line: rare.
+#[cold]
+#[inline(never)]
+fn vdso_find(sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
+    use crate::posix::s27_dynlink::vdso_headers;
+    use niji_kernel::vdso::{image_len, HEADER_LEN};
+    let vd = crate::ld::readers::vdso();
+    let def = (vd != 0).then(|| image_len(crate::conv::kernel_image(vd, HEADER_LEN))).flatten().and_then(|len| {
+        let elf = niji_ld::elf::Elf::parse::<Native>(crate::conv::kernel_image(vd, len)).ok()?;
+        let dynm = elf.dynamic().ok().flatten()?;
+        let req = Request::new(sym, ver.map_or(Want::Default, Want::Version));
+        symbols::Object::new(dynm).ok()?.lookup(&req).ok().flatten()
+    });
+    let Some(def) = def else {
+        match ver {
+            Some(v) => dlerr::set(&[b"linux-vdso.so.1: undefined symbol: ", sym, b", version ", v]),
+            None => dlerr::set(&[b"linux-vdso.so.1: undefined symbol: ", sym]),
+        }
+        return None;
+    };
+    let at = |v: u64| usize::try_from(v).unwrap_or(0);
+    let bias = u64::try_from(vdso_headers(vd).2).unwrap_or(0);
+    Some(Answer::At(if def.st.shndx == SHN_ABS { at(def.st.value) } else { at(bias.wrapping_add(def.st.value)) }))
 }
 
 /// The name a failure text gives object `i`: the program's `argv[0]`; a `dlopen`ed object's path

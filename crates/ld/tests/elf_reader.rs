@@ -65,7 +65,7 @@ impl Arch for BigOther {
     fn hwcaps(_: &niji_rt::cpu::Features) -> &'static [&'static [u8]] {
         &[]
     }
-    fn platform(_: &niji_rt::cpu::Features) -> &'static str {
+    fn platform(_: &niji_rt::cpu::Features, _: fn() -> bool) -> &'static str {
         "other"
     }
     fn features(_: &niji_kernel::auxv::Auxv<'_>, _: &impl niji_kernel::machine::Machine) -> niji_rt::cpu::Features {
@@ -352,7 +352,7 @@ fn s27_1_f_0_wrong_class() {
         fn hwcaps(_: &niji_rt::cpu::Features) -> &'static [&'static [u8]] {
             &[]
         }
-        fn platform(_: &niji_rt::cpu::Features) -> &'static str {
+        fn platform(_: &niji_rt::cpu::Features, _: fn() -> bool) -> &'static str {
             "other"
         }
         fn features(_: &niji_kernel::auxv::Auxv<'_>, _: &impl niji_kernel::machine::Machine) -> niji_rt::cpu::Features {

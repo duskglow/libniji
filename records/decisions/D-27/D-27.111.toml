@@ -1,0 +1,11 @@
+id = "D-27.111"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+amends = ["D-27.106"]
+story = "LOADER-SMALL-PARITY-2"
+date = "2026-12-08"
+body = '''
+**The CPU vendor for `$PLATFORM` is read when a path expands the token, never at program start (LOADER-SMALL-PARITY-2; amends D-27.106's "`Features` records the vendor").** D-27.106's rule is unchanged (`haswell` for an Intel CPU of level x86-64-v3 or above). Reading the vendor inside `Features::detect` and keeping it as a fifth word cost every static start 15 user instructions on Zen 1 (`startup_instr_c` 2236 to 2251, limit 2237), though only the loader's `$PLATFORM` uses it. Now `niji_rt::cpu::intel` reads leaf 0 in one query of its own (cold); the loader reaches it only through the arch seam (`Arch::intel`), and `Ctx::platform` is a `PlatformRef`: the features and a plain vendor function (no closure object, as `CacheRef::Lazy`), decided by `Arch::platform` when `$PLATFORM` is expanded or `--list-diagnostics` prints it. No answer is kept: each expansion asks again (one query), and a CPU below v3 never asks. Cost: an expansion of the token runs one more CPUID query than D-27.106 did; a process whose paths do not name it runs none. Tests: `search_cache::platform_is_haswell_only_for_intel_from_v3` (the vendor is not asked below v3 or for a path without the token), `core_contracts::cpu_vendor_is_read_from_leaf_zero` (one query; `Features::detect` does not depend on the vendor).
+'''
