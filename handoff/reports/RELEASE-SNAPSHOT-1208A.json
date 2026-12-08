@@ -1,0 +1,26 @@
+{
+ "task": "RELEASE-SNAPSHOT-1208A",
+ "result": "snapshot 2026-12-08.1 of eb631ebb9 (Yohane's 12-06/12-08 blockers: HEADERS-ALWAYS-INLINE-BITS-POLL, HEADERS-STATX-KERNEL, HEADERS-SYS-SYSCALL-UNCOND, PTHREAD-STACK-RLIMIT-ONCE, LDCONFIG-QUIET): verdict SNAPSHOT-READY eb631ebb9 with cdiff ended (113 pass, 1 advisory fail hdrdiff explained by A-39, 0 new, 58 recorded; NEW differences recorded as A-39..A-44); .dsc in the clean trixie root 9 of 9 byte-identical to build.sh; binNMU 7 suffixed + 2 plain, Source/Version 18 of 18, reprepro rc 0 x2; rustc-web 9 of 9 + layout ok; Yohane's five probes pass (and fail on 12-03.2's debs); staged on keke, sha256sum -c 12 of 12 OK; branch gate 786 passed",
+ "branch": "task/release-snapshot-1208a",
+ "head": "eb631ebb9",
+ "jobs": [
+  {"host": "mei", "label": "snap-20261208-1-debs-1"},
+  {"host": "mei", "label": "snap-20261208-1-gate-1"},
+  {"host": "mei", "label": "snap-20261208-1-plants-1"},
+  {"host": "keke", "label": "snap-20261208-1-stage-1"},
+  {"host": "mei", "label": "snap-20261208-1-cdiff-1"},
+  {"host": "mei", "label": "release-snapshot-1208a-gate"}
+ ],
+ "rulings": [],
+ "informational": [
+  "5 release-note fragments that no published snapshot section describes were kept in docs/release-notes.d/: ICONV-LIST-ALIASES-2, NL-LOCALE-NAME-ABI, THREAD-CREATE-COST-2, UNWIND-EXIT-COST-2, XTASK-SO-PRODUCT-CACHE (they predate 12-03.2's commit); the coordinator may want them in 12-08.1's notes",
+  "start-up cost of PTHREAD-STACK-RLIMIT-ONCE seen in the snapshot counts: +22/+23 user instructions per process (startup), +36 (kstart/rstart), one more system call, page faults unchanged, on Zen 1 and Skylake-SP (A-41/A-42); within D-22.31's measured +30 on EPYC 7551 and the unchanged startup_instr_c limit",
+  "cdiff reran readline 8.2-6 once (a conftest ended by a signal) and kept its 25 rows, the same rows as 12-03.2: CDIFF-RERUN-ON-SIGNAL working as designed",
+  "one-instruction median moves with unchanged minimum recur every snapshot (A-16/19/36/38/43); 1203A's recommendation of a standing entry or a +-1 tolerance for COUNT medians still applies",
+  "the validation driver took 3h08m to the last non-cdiff step (1203B 2h43m), g14b/g14bstock about 1h55m each"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "unblock", "what": "Yohane's blockers (btrfs-progs, rpcbind __always_inline/<bits/poll.h>; struct statx; boost 1.83 and galera-4 SYS_*; chrony -F 1 thread creation under seccomp) are in a validated, staged snapshot 2026-12-08.1; their probes pass on its debs and fail on 12-03.2's", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}

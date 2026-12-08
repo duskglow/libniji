@@ -343,3 +343,57 @@ text = '^COUNT p<n> +time '
 serial = '^2026-12-03\.2$'
 reason = "instr_median moved by 1 instruction (libniji time 763256 -> 763255, back to 2026-12-02.2's value; instr_min unchanged at 763255; pie0 unchanged at median 741135, min 741134): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-03.1's (products-so.sha equal; between the two heads only tools/deb, a deb_manifest test and snapshot data changed, no library source); run-to-run spread as A-16/A-19/A-36"
 ref = "RELEASE-SNAPSHOT-1203B"
+
+[[allow]]
+id = "A-39"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 0 -> 1$'
+serial = '^2026-12-08\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; at 2026-12-08.1 the only removals are libniji-internal __NIJI_ helper macros (__NIJI_ASMNAME2, __NIJI_STR in sys/cdefs.h and its includers; __NIJI_D_struct_statx and __NIJI_D_struct_statx_timestamp in sys/stat.h), all recorded by A-4: <sys/cdefs.h> took the public declaration vocabulary (HEADERS-ALWAYS-INLINE-BITS-POLL) and <sys/stat.h> takes struct statx from the kernel UAPI (HEADERS-STATX-KERNEL), so the internal names went; no public name was removed"
+ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-40"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((555608|555624) bytes\); debug files installed: 26$'
+serial = '^2026-12-08\.1$'
+reason = "the loader's debug file 555608 -> 555624 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 41ba445c... at 2026-12-03.2, 5937220f... at 2026-12-08.1; niji-ld and niji-boundary sources changed with BUILD-TAG-NARROW, LDCONFIG-QUIET and PTHREAD-STACK-RLIMIT-ONCE), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-41"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median (156158|241328|167106|156181|241351|167128|156126|241173|167074|234058|156162|241209|167110|234094) instr_min \d+ instr_max N faults_median (52|67|56) faults_min (52|67|56) '
+serial = '^2026-12-08\.1$'
+reason = "libniji start-up user instructions +22/+23 on Zen 1 in startup (pie0 156158 -> 156181, pie3 241328 -> 241351, time 167106 -> 167128) and +36 in kstart/rstart (pie0 156126 -> 156162, pie3 241173 -> 241209, time 167074 -> 167110, res0 234058 -> 234094), page faults unchanged, kstart system calls 29 -> 30: the one start-up prlimit64 that reads RLIMIT_STACK before main (PTHREAD-STACK-RLIMIT-ONCE, D-22.31: +30 on EPYC 7551, startup_instr_c limit 2237 unchanged). The same runs measured 2026-12-03.2's products unchanged (p234 startup pie0 156158, kstart pie0 156126 with 29 system calls), so the move is the libraries, not the host"
+ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-42"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = 'instr_median (156360|241567|167279|156382|241589|167301|156328|241390|167247|234446|156364|241426|167283|234482) instr_min \d+ instr_max N faults_median (52|67|55|56) faults_min (52|67|55|56) '
+serial = '^2026-12-08\.1$'
+reason = "libniji start-up user instructions +22 on Skylake-SP in startup (pie0 156360 -> 156382, pie3 241567 -> 241589, time 167279 -> 167301) and +36 in kstart/rstart (pie0 156328 -> 156364, pie3 241390 -> 241426, time 167247 -> 167283, res0 234446 -> 234482), page faults unchanged, kstart system calls 30 -> 31: the one start-up prlimit64 that reads RLIMIT_STACK before main (PTHREAD-STACK-RLIMIT-ONCE, D-22.31; A-41 is the Zen 1 move). The same runs measured 2026-12-03.2's products unchanged (p234 kstart pie0 156328 with 30 system calls)"
+ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-43"
+steps = '^(startup|startup215)-zen1$'
+change = "added|removed"
+text = '^COUNT (glibc +pie0 +instr_median 10101[67] instr_min 101016 |p<n> +pie[03] +instr_median (741135|741134|984068|984067) instr_min (741134|984067) )'
+serial = '^2026-12-08\.1$'
+reason = "instr_median moved by 1 instruction with instr_min unchanged: the reference's pie0 row in startup-zen1 (101016 -> 101017, min 101016) and libniji's pie0/pie3 rows in startup215-zen1 (741135 -> 741134, 984068 -> 984067; mins 741134 and 984067), which counts the fixed 21.5 product set this snapshot does not change: run-to-run spread of the median, as A-16, A-19, A-36 and A-38"
+ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-44"
+steps = '^(cdiff|cdiffg14)$'
+change = "added"
+text = '^cdiff: RESULT rerun=\d+ rerun-kept=\d+ rerun-dropped=\d+$'
+serial = '^2026-12-08\.1$'
+reason = "first run of the configure diff tool that reruns a package once when a conftest was killed by a signal (CDIFF-RERUN-ON-SIGNAL, copied into the kit for 2026-12-08.1): it ends with this summary line, which 2026-12-03.2's copy did not print; a package whose difference survives its rerun still shows as its own row differences"
+ref = "RELEASE-SNAPSHOT-1208A"
