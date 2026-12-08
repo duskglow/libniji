@@ -92,6 +92,25 @@ A list of simple commands (`a && b`, `a; b`, `a || b`, bare or as `sh -c '...'`,
 command by command; a pipe, redirection, expansion, glob, subshell, variable assignment or nested shell counts as
 shell syntax. Besides `cargo test`, `cargo xtask headers-gen`, `python3 spec/tools/header_check.py` and
 `python3 spec/tools/header_checks/<file>` are known not to use the products (unless an argument names them).
+
+**Narrowed to the selected tests** (PLANTS-REBUILD-ONLY-NEEDED). A named test target the whole-target rule says uses
+the products is judged again by the tests the command's name filters select (libtest's rule, `--exact` included; no
+filter: all). The tool reads the target's source and the modules it declares (`mod x;`, `#[path]` within the tree)
+and walks from each selected `#[test]` fn through every module-level fn whose name the reached code mentions; the
+target uses the products only if a reached fn, or the text outside the fns (constants, statics, a renaming
+`use ... as`), names them by the same text rule, and it is unsure when a C source or header of a support directory the
+target names does. The judgement runs on the tree and on the tree with the plant's mutant (a mutant may change what
+its tests reach); either saying "uses" is enough. When the walk is unsure the target keeps the whole-target verdict
+(a full product build): a test-making attribute other than `#[test]` on a module-level fn (`#[tokio::test]`,
+`#[rstest]`, `#[cfg_attr(unix, test)]`), a `#[test]` that is not on a module-level fn (in an `impl`, made by a
+macro), `include!`, `mod x;` inside an inline module, a module file not found or a `#[path]` leaving the tree,
+unbalanced braces, a target that is a directory, or filters that select no test. Each plant prints one line per
+narrowed target, `plants: <id>: products: --test <t>: <why>` (its selected tests reach no code naming the products;
+reach `<fn or item text>`, which names them; or `whole-target rule, a full product build (unsure: <why>)`).
+`cargo xtask transcript check <file>...` reads no products when every operand is a relative path of an existing
+`*.transcript` file whose `command:` is `ldconfig` (its libniji side is the xtask binary itself, which the plant's
+own `cargo xtask` builds with the mutant) and whose text names no products; a directory operand, an option
+(`--niji`, `--reference`), another command or `record` may.
 A plant on a file no product build reads (under a crate's `tests/`, `benches/` or `examples/`, or `xtask/tests/`:
 the build tag check fails a build that reads one) reuses the baseline build even when its command uses the products.
 After a plant that rebuilt the products, the next plant whose command reads them first rebuilds them unmutated

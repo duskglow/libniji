@@ -48,6 +48,9 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
+mod reach;
+use reach::Reader;
+
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
 const EXIT_OK: u8 = 0;
 /// Exit status: at least one plant SURVIVED, or a step failed after the baseline.
@@ -164,20 +167,61 @@ pub struct Config {
 
 /// XTASK-PLANTS-PRODUCTS-REBUILD: per plant, whether its command may use the products, so that
 /// they are rebuilt with the mutant first. The test targets are judged by the rule
-/// `cargo xtask affected` uses to build the products (`Repo::test_uses_products`).
+/// `cargo xtask affected` uses to build the products (`Repo::test_uses_products`), narrowed to the tests the
+/// command selects ([`judge_plants`]).
 pub fn plants_use_products(copy: &Path, plants: &[Plant]) -> Vec<bool> {
-    let repo = crate::affected::Repo::load(copy);
-    plants.iter().map(|p| cmd_uses_products(&p.cmd, |krate, name| repo.test_uses_products(krate, name).or_else(|| xtask_test_uses_products(copy, krate, name)))).collect()
+    judge_plants(copy, plants, true)
 }
 
 /// PLANTS-PRODUCTS-ONCE: per plant, whether its command may read the products at all (so a copy that runs it builds
 /// them before the baselines): it may use them ([`plants_use_products`]), or it runs unit tests that may read them
 /// ([`crate::affected::unit_tests_may_read_products`], the rule the gate orders its steps with).
 pub fn plants_read_products(copy: &Path, plants: &[Plant]) -> Vec<bool> {
+    judge_plants(copy, plants, false)
+}
+
+/// PLANTS-REBUILD-ONLY-NEEDED: each plant's command judged ([`cmd_uses_products`] when `uses`, else
+/// [`cmd_reads_products`]) twice, on the tree and on the tree with the plant's mutant, and may use (read) the products
+/// when either says so: the mutant may change what its tests reach. A test target the whole-target rule says uses the
+/// products is narrowed to the tests the command's filters select ([`reach::selected_tests_read`]); when that walk is
+/// unsure the target keeps the whole-target verdict (a full product build), and the `uses` pass says so per plant.
+fn judge_plants(copy: &Path, plants: &[Plant], uses: bool) -> Vec<bool> {
     let repo = crate::affected::Repo::load(copy);
-    let lookup = |krate: Option<&str>, name: &str| repo.test_uses_products(krate, name).or_else(|| xtask_test_uses_products(copy, krate, name));
-    let units = |krate: Option<&str>, filters: &[String], exact: bool| crate::affected::unit_tests_may_read_products(copy, &repo, krate, filters, exact);
-    plants.iter().map(|p| cmd_reads_products(&p.cmd, lookup, units)).collect()
+    let disk = |rel: &str| fs::read_to_string(copy.join(rel)).ok();
+    plants
+        .iter()
+        .map(|p| {
+            let notes = std::cell::RefCell::new(std::collections::BTreeSet::new());
+            let mutated = disk(&p.path).and_then(|s| mutate(&s, &p.pattern).ok());
+            let with_mutant = |rel: &str| if rel == p.path { mutated.clone() } else { disk(rel) };
+            let verdict = [&disk as Reader, &with_mutant as Reader].into_iter().fold(false, |acc, file| {
+                let target = |krate: Option<&str>, name: &str, filters: &[String], exact: bool| match repo.test_uses_products(krate, name) {
+                    Some(true) => {
+                        let Some((dir, support)) = repo.test_target_dirs(krate, name) else { return Some(true) };
+                        let (reads, note) = match reach::selected_tests_read(copy, file, &dir, name, &support, filters, exact) {
+                            Ok(None) => (false, "its selected tests reach no code naming the products".to_string()),
+                            Ok(Some(w)) => (true, format!("its selected tests reach {w}, which names the products")),
+                            Err(e) => (true, format!("whole-target rule, a full product build (unsure: {e})")),
+                        };
+                        notes.borrow_mut().insert(format!("--test {name}: {note}"));
+                        Some(reads)
+                    }
+                    other => other.or_else(|| xtask_test_uses_products(copy, krate, name)),
+                };
+                let units = |krate: Option<&str>, filters: &[String], exact: bool| crate::affected::unit_tests_may_read_products(copy, &repo, krate, filters, exact);
+                let judge = Judge { target: &target, units: &units, file };
+                // Both passes run, so that the notes cover the mutant's walk too.
+                let this = if uses { cmd_uses_products(&p.cmd, &judge) } else { cmd_reads_products(&p.cmd, &judge) };
+                acc | this
+            });
+            if uses {
+                for n in notes.into_inner() {
+                    println!("plants: {}: products: {n}", p.id);
+                }
+            }
+            verdict
+        })
+        .collect()
 }
 
 /// PLANTS-PRODUCTS-ONCE: whether a change to `path` (relative to the tree's root) may change what `cargo xtask so`
@@ -261,25 +305,42 @@ fn xtask_test_uses_products(copy: &Path, krate: Option<&str>, name: &str) -> Opt
     Some(crate::affected::names_products(&text))
 }
 
+/// [`Judge::target`]: `(package, target, filters, exact)` to whether the selected tests may use the products.
+pub type TargetRule<'a> = dyn Fn(Option<&str>, &str, &[String], bool) -> Option<bool> + 'a;
+/// [`Judge::units`]: `(package, filters, exact)` to whether the selected unit tests may read the products.
+pub type UnitRule<'a> = dyn Fn(Option<&str>, &[String], bool) -> bool + 'a;
+
+/// What [`cmd_uses_products`] and [`cmd_reads_products`] know of the tree a plant's command runs in.
+pub struct Judge<'a> {
+    /// Whether the tests of test target `(package, name)` that libtest's `(filters, exact)` select may use the
+    /// products; `None`: unknown (no such target, or more than one).
+    pub target: &'a TargetRule<'a>,
+    /// Whether the unit tests of a package (`None`: unnamed) that libtest's `(filters, exact)` select may read them.
+    pub units: &'a UnitRule<'a>,
+    /// A file of the tree by its path relative to the root (with the plant's mutant when that is judged).
+    pub file: Reader<'a>,
+}
+
 /// Whether `cmd` may use the products. It is known not to only when it is one plain `cargo test`
 /// whose targets are all named (`--lib`, `--bin <name>`, `--test <name>`) and no named test target
-/// uses them (`lookup(package, target) == Some(false)`). Anything else (shell syntax, another
+/// uses them (`judge.target(package, target, filters, exact) == Some(false)`). Anything else (shell syntax, another
 /// program such as `cargo xtask affected`, an unknown option, all targets of a package, an unknown
 /// target) may: when unsure, rebuild.
 ///
 /// PLANTS-PRODUCTS-ONCE: a `sh -c '<list>'` (or the bare list) of simple commands joined by `&&`, `||` or `;` is
 /// judged command by command ([`simple_commands`]); besides `cargo test`, the commands of [`RUNS_NO_PRODUCTS`] are
-/// known not to use them (no argument naming them, [`crate::affected::names_products`]).
-pub fn cmd_uses_products(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>) -> bool {
+/// known not to use them (no argument naming them, [`crate::affected::names_products`]), and so are the transcript
+/// checks of [`transcripts_read_none`].
+pub fn cmd_uses_products(cmd: &str, judge: &Judge) -> bool {
     let Some(cmds) = simple_commands(cmd) else { return true };
-    cmds.iter().any(|w| simple_uses(w, &lookup))
+    cmds.iter().any(|w| simple_uses(w, judge))
 }
 
 /// PLANTS-PRODUCTS-ONCE: whether `cmd` may read the products at all: it may use them ([`cmd_uses_products`]), or a
-/// `cargo test` of it runs unit tests (`--lib`, `--bin`, `--bins`) that may (`units(package, filters, exact)`).
-pub fn cmd_reads_products(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>, units: impl Fn(Option<&str>, &[String], bool) -> bool) -> bool {
+/// `cargo test` of it runs unit tests (`--lib`, `--bin`, `--bins`) that may (`judge.units(package, filters, exact)`).
+pub fn cmd_reads_products(cmd: &str, judge: &Judge) -> bool {
     let Some(cmds) = simple_commands(cmd) else { return true };
-    cmds.iter().any(|w| simple_uses(w, &lookup) || cargo_test(w).is_some_and(|t| t.unit && units(t.package.as_deref(), &t.filters, t.exact)))
+    cmds.iter().any(|w| simple_uses(w, judge) || cargo_test(w).is_some_and(|t| t.unit && (judge.units)(t.package.as_deref(), &t.filters, t.exact)))
 }
 
 /// Commands known to read no products (PLANTS-PRODUCTS-ONCE), as word prefixes, with why: a plant whose command is
@@ -289,6 +350,10 @@ const RUNS_NO_PRODUCTS: &[(&[&str], &str)] = &[
     (&["python3", "spec/tools/header_check.py"], "compiles units against libc-include/ (-nostdinc, -fsyntax-only); target/niji/include only when an argument names it"),
     (&["python3", "spec/tools/header_checks/*"], "a slice's header checks, run like header_check.py's"),
 ];
+
+/// PLANTS-REBUILD-ONLY-NEEDED: the transcript commands whose libniji side is the xtask binary itself
+/// (`transcript::niji_default`: `ldconfig` is this binary, UTIL-3), which `cargo xtask` builds with the mutant.
+const TRANSCRIPTS_RUN_XTASK: &[&str] = &["ldconfig"];
 
 /// Whether simple command `words` is one of [`RUNS_NO_PRODUCTS`] with no argument naming the products.
 fn runs_no_products(words: &[String]) -> bool {
@@ -303,16 +368,33 @@ fn runs_no_products(words: &[String]) -> bool {
     RUNS_NO_PRODUCTS.iter().any(|(prefix, _)| prefix_ok(prefix)) && !words.iter().any(|w| crate::affected::names_products(w))
 }
 
+/// PLANTS-REBUILD-ONLY-NEEDED: whether `words` is `cargo xtask transcript check <file>...` that reads no products:
+/// every operand a relative path (no `..`, not an option) of an existing `*.transcript` file whose `command:` is one
+/// of [`TRANSCRIPTS_RUN_XTASK`] and whose text names no products ([`crate::affected::names_products`]: no setup or bind
+/// of a product). A directory operand, an option (`--niji`, `--reference`), another command or `record` may.
+fn transcripts_read_none(words: &[String], file: Reader) -> bool {
+    const PREFIX: [&str; 4] = ["cargo", "xtask", "transcript", "check"];
+    if words.len() <= PREFIX.len() || !words.iter().zip(PREFIX).all(|(w, p)| w == p) {
+        return false;
+    }
+    words[PREFIX.len()..].iter().all(|f| {
+        let plain = !f.starts_with('/') && !f.starts_with('-') && f.ends_with(".transcript") && !f.split('/').any(|c| c.is_empty() || c == "." || c == "..");
+        plain
+            && !crate::affected::names_products(f)
+            && file(f).is_some_and(|text| !crate::affected::names_products(&text) && crate::transcript::command_of(&text).is_some_and(|c| TRANSCRIPTS_RUN_XTASK.contains(&c.as_str())))
+    })
+}
+
 /// One simple command's verdict for [`cmd_uses_products`]: a `cargo test` by its targets, a [`RUNS_NO_PRODUCTS`]
-/// command no, anything else may.
-fn simple_uses(words: &[String], lookup: &impl Fn(Option<&str>, &str) -> Option<bool>) -> bool {
-    if runs_no_products(words) {
+/// command or a [`transcripts_read_none`] check no, anything else may.
+fn simple_uses(words: &[String], judge: &Judge) -> bool {
+    if runs_no_products(words) || transcripts_read_none(words, judge.file) {
         return false;
     }
     match cargo_test(words) {
         None => true,
         Some(t) if !t.unit && t.tests.is_empty() => true,
-        Some(t) => t.tests.iter().any(|n| lookup(t.package.as_deref(), n) != Some(false)),
+        Some(t) => t.tests.iter().any(|n| (judge.target)(t.package.as_deref(), n, &t.filters, t.exact) != Some(false)),
     }
 }
 
@@ -1714,8 +1796,88 @@ mod tests {
             ("cargo xtask affected --only conformance:printf --with-exports --run", true),
             ("sh tests/oracle/run.sh", true),
         ] {
-            assert_eq!(cmd_uses_products(cmd, lookup), want, "{cmd}");
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &[]).0, want, "{cmd}");
         }
+    }
+
+    /// (uses, reads) of `cmd` by a [`Judge`] made of a target lookup by name (the filters left out), a unit-test rule
+    /// and the files of a toy tree.
+    fn judged(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>, units: impl Fn(Option<&str>, &[String], bool) -> bool, files: &[(&str, &str)]) -> (bool, bool) {
+        let target = |k: Option<&str>, t: &str, _: &[String], _: bool| lookup(k, t);
+        let file = |p: &str| files.iter().find(|(f, _)| *f == p).map(|(_, t)| t.to_string());
+        let judge = Judge { target: &target, units: &units, file: &file };
+        (cmd_uses_products(cmd, &judge), cmd_reads_products(cmd, &judge))
+    }
+
+    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): `cargo xtask transcript check` of files whose command is the xtask
+    // binary itself (ldconfig) and whose text names no products reads none; any other command, a directory, an option,
+    // `record`, a missing or unparsable file or a text naming the products may
+    #[test]
+    fn transcript_checks_of_ldconfig_read_no_products() {
+        let ld = "name: quiet\nclause: s31_2_c_1\ncommand: ldconfig\narg: -r\narg: @ROOT@\n";
+        let files = [
+            ("v/a.transcript", ld),
+            ("v/b.transcript", ld),
+            ("v/getconf.transcript", "name: g\nclause: none (toy)\ncommand: getconf\narg: PAGESIZE\n"),
+            ("v/linked.transcript", "name: l\nclause: none (toy)\ncommand: ldconfig\nnamespace: user\nbind: lib /target/niji/lib\n"),
+            ("v/bad.transcript", "command ldconfig\n"),
+            ("v/notes.txt", ld),
+        ];
+        // The products-naming fixture parses, so only its text makes it read them.
+        let linked = files.iter().find(|(f, _)| *f == "v/linked.transcript").map(|(_, t)| *t).unwrap_or_default();
+        assert_eq!(crate::transcript::command_of(linked).as_deref(), Some("ldconfig"));
+        let lookup = |_: Option<&str>, _: &str| None;
+        for (cmd, want) in [
+            ("cargo xtask transcript check v/a.transcript", false),
+            ("cargo xtask transcript check v/a.transcript v/b.transcript", false),
+            ("sh -c 'cargo xtask transcript check v/a.transcript && cargo xtask headers-gen'", false),
+            ("cargo xtask transcript check v/a.transcript v/getconf.transcript", true),
+            ("cargo xtask transcript check v/linked.transcript", true),
+            ("cargo xtask transcript check v/bad.transcript", true),
+            ("cargo xtask transcript check v/absent.transcript", true),
+            ("cargo xtask transcript check v/notes.txt", true),
+            ("cargo xtask transcript check v", true),
+            ("cargo xtask transcript check ./v/a.transcript", true),
+            ("cargo xtask transcript check v/a.transcript --niji ldconfig=/x", true),
+            ("cargo xtask transcript record v/a.transcript", true),
+            ("cargo xtask transcript check", true),
+            ("cargo xtask so && cargo xtask transcript check v/a.transcript", true),
+        ] {
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &files), (want, want), "uses, reads: {cmd}");
+        }
+    }
+
+    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): a test target whose text names the products is narrowed to the tests
+    // the plant's command selects, judged on the tree and on the tree with the plant's mutant; a walk that is unsure
+    // keeps the whole-target verdict
+    #[test]
+    fn selected_tests_of_a_products_target_are_judged_by_what_they_reach() {
+        let copy = std::env::temp_dir().join(format!("plants-reach.{}", std::process::id()));
+        let _ = fs::remove_dir_all(&copy);
+        let w = |rel: &str, text: &str| {
+            let p = copy.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w("Cargo.toml", "[workspace]\nmembers = [\"crates/k\"]\n");
+        w("crates/k/Cargo.toml", "[package]\nname = \"niji-k\"\n");
+        w("crates/k/src/lib.rs", "pub fn f() {}\n");
+        let t = "fn product() -> bool { std::path::Path::new(\"target/niji/ld.so\").exists() }\nfn model() -> bool { true }\n#[test]\nfn quick_one() { assert!(model()); }\n#[test]\nfn on_product() { assert!(product()); }\n";
+        w("crates/k/tests/t.rs", t);
+        w("crates/k/tests/m.rs", &format!("{t}\nmacro_rules! m {{ () => {{ #[test] fn quick_gen() {{}} }} }}\nm!();\n"));
+        let plant = |id: &str, path: &str, pattern: &str, cmd: &str| parse_line(&format!("{id} | {path} | {pattern} | {cmd} | msg:x")).unwrap();
+        let plants = [
+            plant("quick", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t quick"),
+            plant("exact", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t quick_one -- --exact"),
+            plant("product", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t on_product"),
+            plant("all", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t"),
+            plant("none", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t absent"),
+            plant("mutant", "crates/k/tests/t.rs", "lit:assert!(model()) ==> assert!(product())", "cargo test -p niji-k --test t quick"),
+            plant("macro", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test m quick"),
+        ];
+        assert_eq!(plants_use_products(&copy, &plants), [false, false, true, true, true, true, true]);
+        assert_eq!(plants_read_products(&copy, &plants), [false, false, true, true, true, true, true]);
+        let _ = fs::remove_dir_all(&copy);
     }
 
     // no spec clause: an xtask test target is judged by the products text rule (Repo leaves xtask out); one naming
@@ -1829,7 +1991,16 @@ mod tests {
         assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
         assert!(dir.join("src/src/value.txt").is_file() && !warm.join("copy-1").exists(), "a cold copy, the busy warm copy untouched");
         drop(held);
-        assert!(take_warm(&warm, 0).unwrap().is_some(), "the lock ends with its holder");
+        // A child another test thread is spawning shares the lock's open file description until its exec closes it
+        // (close-on-exec), so the lock may outlive `held` by that moment: try again, a bounded number of times.
+        let free = (0..1000).any(|_| {
+            let got = take_warm(&warm, 0).unwrap().is_some();
+            if !got {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            got
+        });
+        assert!(free, "the lock ends with its holder");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
@@ -2229,8 +2400,7 @@ mod tests {
             ("sh -c 'cargo xtask headers-gen | tee x'", true),
             ("sh -c 'cargo xtask headers-gen && make check'", true),
         ] {
-            assert_eq!(cmd_uses_products(cmd, lookup), want, "uses: {cmd}");
-            assert_eq!(cmd_reads_products(cmd, lookup, units), want, "reads: {cmd}");
+            assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
         }
     }
 
@@ -2247,8 +2417,7 @@ mod tests {
             ("cargo test -p xtask --bin xtask other", false),
             ("cargo test -p xtask --lib -- --skip reads_them", false),
         ] {
-            assert!(!cmd_uses_products(cmd, lookup), "uses: {cmd}");
-            assert_eq!(cmd_reads_products(cmd, lookup, units), reads, "reads: {cmd}");
+            assert_eq!(judged(cmd, lookup, units, &[]), (false, reads), "uses, reads: {cmd}");
         }
     }
 

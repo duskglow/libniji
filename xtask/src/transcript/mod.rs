@@ -39,6 +39,11 @@ pub(crate) fn early() -> Option<ExitCode> {
     None
 }
 
+/// PLANTS-REBUILD-ONLY-NEEDED: the command a transcript's text runs (its `command:`); `None` when it does not parse.
+pub(crate) fn command_of(text: &str) -> Option<String> {
+    format::parse(text, "").ok().map(|t| t.command)
+}
+
 /// The reference's path for a command: the §31.1 locations (`/usr/sbin`, then `/usr/bin`).
 fn reference_default(command: &str) -> Option<PathBuf> {
     ["/usr/sbin", "/usr/bin"].iter().map(|d| Path::new(d).join(command)).find(|p| p.is_file())
