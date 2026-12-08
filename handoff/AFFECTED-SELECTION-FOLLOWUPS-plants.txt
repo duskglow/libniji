@@ -11,3 +11,16 @@ ldso-features | xtask/src/affected.rs | lit:on.as_ref().is_none_or(|on| !on.is_d
 prefilter-len | xtask/src/affected.rs | lit:lens |= 1 << s.len().min(127); ==> lens |= 1 << (s.len() + 1).min(127); | cargo test -p xtask --bin xtask affected::tests::csys_symbol_reading | msg:csys_symbol_reading.*(FAILED|panicked)
 prefilter-first | xtask/src/affected.rs | lit:first[usize::from(b >> 6)] |= 1 << (b & 63); ==> first[usize::from(b >> 6)] |= 1 << ((b + 1) & 63); | cargo test -p xtask --bin xtask affected::tests::csys_symbol_reading | msg:csys_symbol_reading.*(FAILED|panicked)
 through-crate | xtask/src/affected.rs | lit:            if t.text.lines().any(|l| l.contains(&through) && ==>             if t.text.lines().any(|l| l.contains("&through") && | cargo test -p xtask --bin xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it | msg:direct_tier_maps_a_support_rust_file.*(FAILED|panicked)
+# cargo xtask plants results (12 plants: 12 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# users-dir-rule: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# no-transitive: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# no-mod-rule: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# comments-count: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# no-literal-read: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# dir-module-known: CAUGHT, caught by xtask affected::tests::a_small_tree_reads_a_cut_off_support_file_whole_and_counts_hubs
+# text-all-files: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# ldso-off: CAUGHT, caught by xtask affected::tests::a_loader_change_does_not_select_the_math_suites
+# ldso-features: CAUGHT, caught by xtask affected::tests::a_loader_change_does_not_select_the_math_suites
+# prefilter-len: CAUGHT, caught by xtask affected::tests::csys_symbol_reading
+# prefilter-first: CAUGHT, caught by xtask affected::tests::csys_symbol_reading
+# through-crate: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
