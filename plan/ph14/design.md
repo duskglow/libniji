@@ -389,6 +389,14 @@ challenge #9393):
 Recommended: (a) now (smallest, zero start-up cost, no process-wide hazards), (c) as its own
 story when a program is found that needs the C library's state isolated.
 
+**Ruling (owner, 2026-12-08, #9393): option (a).** One `libc.so.6` per process, listed in every
+namespace as `ld.so` is; user libraries are isolated per namespace, the C library's state (heap,
+stdio, `errno`, locale, `environ`) is shared. The reason is the fixed-offset thread block above:
+a second copy would share it. Option (c), a second C-library flavour with its own TLS, is the
+future path when isolated C-library state is needed. In the code: `Loader::shared` (the one place
+that decides which objects every namespace shares); each namespace's list ends with link maps of
+the C library and `ld.so` (`debug::Space`), so a debugger walking `r_next` sees them in each.
+
 **2. Lookup.** Each namespace has its own object chain, global scope and `STB_GNU_UNIQUE` table;
 objects are matched by `DT_SONAME`, given name and `(st_dev, st_ino)` within the namespace only
 (the shared objects of item 1 match in every namespace). The global scope of a namespace other

@@ -312,7 +312,7 @@ fn tls_place(v: &View, i: usize) -> Option<Placed> {
 /// One `dlinfo` request on object `i`: its result, or the failure text.
 fn request(v: &View, i: usize, req: i32, arg: usize) -> Result<i32, &'static [u8]> {
     match req {
-        RTLD_DI_LMID => put(arg, 0i64),
+        RTLD_DI_LMID => put(arg, i64::from(v.ns(i))),
         RTLD_DI_LINKMAP => put(arg, v.node_addr(i)),
         RTLD_DI_SERINFO | RTLD_DI_SERINFOSIZE => serinfo(v, i, arg, req == RTLD_DI_SERINFO),
         RTLD_DI_ORIGIN => put_str(arg, origin(v, i).ok_or(&b"dlinfo: the origin of the object is unknown"[..])?),

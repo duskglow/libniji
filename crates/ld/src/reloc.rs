@@ -1313,6 +1313,18 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
         }
     }
 
+    /// The first entry for (`name`, `version`) whose definition `keep` accepts: one link-map
+    /// namespace's entries when the table holds several (DL-22, a unique table per namespace).
+    pub fn find_where(&self, name: &[u8], version: &[u8], keep: impl Fn(&Found) -> bool) -> Option<Found> {
+        let hash = symbols::gnu_hash(name);
+        let bytes = self.bytes.items();
+        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
+            let mid = e.at.checked_add(e.name_len)?;
+            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
+        };
+        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && keep(&e.found) && key(e) == Some((name, version))).map(|e| e.found)
+    }
+
     /// The defining objects of the entries recorded after mark `from` (each is pinned: design §5).
     pub fn owners(&self, from: usize) -> impl Iterator<Item = usize> + '_ {
         self.entries.items().get(from..).unwrap_or(&[]).iter().map(|e| e.found.obj)

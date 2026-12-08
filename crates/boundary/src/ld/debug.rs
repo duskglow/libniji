@@ -164,6 +164,11 @@ fn each(mut f: impl FnMut(&RDebugBase)) {
 /// published with the state.
 pub(super) fn change(state: State) {
     each(|r| r.r_state.store(state.word(), Release));
+    for k in 1..=spaces_made() {
+        if let Some(s) = space(k) {
+            s.rd.base.r_state.store(state.word(), Release);
+        }
+    }
     _dl_debug_state();
 }
 
@@ -226,4 +231,138 @@ fn check_copy(at: usize, (lo, hi): (usize, usize)) {
         c.r_brk.store(r.r_brk.load(Relaxed), Relaxed);
         c.r_ldbase.store(r.r_ldbase.load(Relaxed), Relaxed);
     }
+}
+
+/// Link-map namespaces past the base one (DL-22, design §11a, D-27.110): namespace `k` (1 up) has
+/// its own rendezvous, linked from the one of `k - 1` by `r_next` once made, never unlinked (probe
+/// N-9: an emptied namespace keeps its entry, `r_map` null). That chain is the loader's namespace
+/// table too: a namespace's `r_map` is its chain's head and [`Space::root`] the root of the first
+/// set loaded into it, whose local scope is the namespace's global scope. Made on the first
+/// `LM_ID_NEWLM`, in [`CHUNK`]-entry mappings: nothing at start.
+#[repr(C)]
+pub(super) struct Space {
+    rd: RDebug,
+    /// The first set's root plus one (0: none, or unloaded). Under the loader's lock.
+    root: AtomicUsize,
+    /// The link maps that list the objects every namespace shares (the C library, then `ld.so`;
+    /// ruling #9393) at the end of this namespace's list, as the reference lists `ld.so` (N-9).
+    /// The loader's walks end at them (they are no node of its own).
+    shared: [LinkMap; 2],
+}
+
+/// Namespaces per mapping.
+const CHUNK: usize = 256;
+/// Mappings: namespace ids are `u16` (`super::dlopen`'s node field), so 65535 namespaces past the
+/// base one at most.
+const CHUNKS: usize = 65_535usize.div_ceil(CHUNK);
+static SPACES: [AtomicUsize; CHUNKS] = [const { AtomicUsize::new(0) }; CHUNKS];
+/// Namespaces made (their ids are `1..=MADE`); written under the loader's lock.
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
+/// Namespace `k` (1 up) once made.
+pub(super) fn space(k: usize) -> Option<&'static Space> {
+    let i = k.checked_sub(1)?;
+    if k > MADE.load(Acquire) {
+        return None;
+    }
+    let at = SPACES.get(i / CHUNK)?.load(Acquire);
+    if at == 0 {
+        return None;
+    }
+    let at = at.checked_add((i % CHUNK).checked_mul(size_of::<Space>())?)?;
+    // UNSAFE(slice): entry `i % CHUNK` of a namespace mapping.
+    #[allow(unsafe_code)]
+    // SAFETY: the mapping is `CHUNK` zero-initialised `Space`s (all-zero is a valid `Space`:
+    // atomics and words), made by `space_new` and never unmapped; `at` is entry `i % CHUNK` of it.
+    Some(unsafe { &*core::ptr::with_exposed_provenance::<Space>(at) })
+}
+
+/// How many namespaces past the base one were made (ids `1..=` it); 0 until the first
+/// `LM_ID_NEWLM`, so walks over every namespace cost nothing before.
+pub(super) fn spaces_made() -> usize {
+    MADE.load(Acquire)
+}
+
+impl Space {
+    /// The namespace's chain head (0: empty).
+    pub(super) fn head(&self) -> usize {
+        self.rd.base.r_map.load(Acquire)
+    }
+    pub(super) fn set_head(&self, at: usize) {
+        self.rd.base.r_map.store(at, Release);
+    }
+    /// The first set's root (index), while it is loaded.
+    pub(super) fn root(&self) -> Option<usize> {
+        self.root.load(Relaxed).checked_sub(1)
+    }
+    pub(super) fn set_root(&self, root: Option<usize>) {
+        self.root.store(root.map_or(0, |r| r.saturating_add(1)), Relaxed);
+    }
+    fn addr(&self) -> usize {
+        core::ptr::from_ref(self).expose_provenance()
+    }
+    /// Fill the shared objects' link maps from `objs` (`(l_addr, l_name, l_ld)` each; an entry
+    /// with no name is left out) after `prev`, the namespace's last node: the address of the first
+    /// (0: none), which that node's `l_next` takes. Under the loader's lock, before the list is
+    /// published.
+    pub(super) fn link_shared(&self, objs: [(usize, usize, usize); 2], prev: usize) -> usize {
+        let mut first = 0usize;
+        let mut last: Option<&LinkMap> = None;
+        for (m, (a, name, ld)) in self.shared.iter().zip(objs) {
+            if name == 0 {
+                continue;
+            }
+            m.l_addr.store(a, Relaxed);
+            m.l_name.store(name, Relaxed);
+            m.l_ld.store(ld, Relaxed);
+            m.l_next.store(0, Relaxed);
+            match last {
+                Some(p) => {
+                    m.l_prev.store(core::ptr::from_ref(p).expose_provenance(), Relaxed);
+                    p.l_next.store(core::ptr::from_ref(m).expose_provenance(), Release);
+                }
+                None => {
+                    m.l_prev.store(prev, Relaxed);
+                    first = core::ptr::from_ref(m).expose_provenance();
+                }
+            }
+            last = Some(m);
+        }
+        first
+    }
+    /// The namespace's last node is now `prev` (0: the namespace is empty).
+    pub(super) fn shared_after(&self, prev: usize) {
+        if let Some(m) = self.shared.iter().find(|m| m.l_name.load(Relaxed) != 0) {
+            m.l_prev.store(prev, Relaxed);
+        }
+    }
+}
+
+/// A namespace for `LM_ID_NEWLM` (under the loader's lock): the lowest id whose namespace is
+/// empty (N-5), else a new one linked at the end of the `r_next` chain; `None` when no mapping can
+/// be made or every id is taken.
+pub(super) fn space_new() -> Option<usize> {
+    let made = MADE.load(Relaxed);
+    if let Some(k) = (1..=made).find(|&k| space(k).is_some_and(|s| s.head() == 0 && s.root().is_none())) {
+        return Some(k);
+    }
+    let k = made.checked_add(1).filter(|&k| k <= usize::from(u16::MAX))?;
+    let slot = SPACES.get(made / CHUNK)?;
+    if slot.load(Relaxed) == 0 {
+        let at = super::table::map_zeroed(CHUNK.saturating_mul(size_of::<Space>()));
+        if at == 0 {
+            return None;
+        }
+        slot.store(at, Release);
+    }
+    MADE.store(k, Release);
+    let s = space(k)?;
+    let r = &_r_debug.base;
+    s.rd.base.r_version.store(VERSION, Relaxed);
+    s.rd.base.r_brk.store(r.r_brk.load(Relaxed), Relaxed);
+    s.rd.base.r_ldbase.store(r.r_ldbase.load(Relaxed), Relaxed);
+    s.rd.base.r_state.store(r.r_state.load(Relaxed), Relaxed);
+    let before = if made == 0 { &_r_debug.r_next } else { &space(made)?.rd.r_next };
+    before.store(s.addr(), Release);
+    Some(k)
 }

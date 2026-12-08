@@ -527,7 +527,7 @@ impl<T: Copy> ZeroValid for MaybeUninit<T> {}
 impl ZeroValid for niji_ld::init::ExitWalk {}
 
 /// A private read-write anonymous mapping of `bytes` (rounded up to pages); 0 when it cannot be made.
-fn map_zeroed(bytes: usize) -> usize {
+pub(super) fn map_zeroed(bytes: usize) -> usize {
     let Some(bytes) = bytes.checked_next_multiple_of(4096) else { return 0 };
     raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).unwrap_or(0)
 }
