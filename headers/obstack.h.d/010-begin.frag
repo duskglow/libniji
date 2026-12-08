@@ -7,8 +7,10 @@
 # define obstack_begin(__h, __size) _obstack_begin ((__h), (__size), 0, (void *(*) (long int)) obstack_chunk_alloc, (void (*) (void *)) obstack_chunk_free)
 # define obstack_specify_allocation(__h, __size, __align, __chunkfun, __freefun) _obstack_begin ((__h), (__size), (__align), (void *(*) (long int)) (__chunkfun), (void (*) (void *)) (__freefun))
 # define obstack_specify_allocation_with_arg(__h, __size, __align, __chunkfun, __freefun, __arg) _obstack_begin_1 ((__h), (__size), (__align), (void *(*) (void *, long int)) (__chunkfun), (void (*) (void *, void *)) (__freefun), (__arg))
-# define obstack_chunkfun(__h, __f) ((__h)->chunkfun = (__typeof__ ((__h)->chunkfun)) (__f))
-# define obstack_freefun(__h, __f) ((__h)->freefun = (__typeof__ ((__h)->freefun)) (__f))
+/* The members have the reference's function types (D-X.204); the program's function (malloc, free) is converted
+   through void (*) (void), the type GCC's -Wcast-function-type accepts against any function type. */
+# define obstack_chunkfun(__h, __f) ((__h)->chunkfun = (__typeof__ ((__h)->chunkfun)) (void (*) (void)) (__f))
+# define obstack_freefun(__h, __f) ((__h)->freefun = (__typeof__ ((__h)->freefun)) (void (*) (void)) (__f))
 # define obstack_empty_p(__h) __extension__ ({ __typeof__ (__h) __o = (__h); (__o->chunk->prev == 0 && __o->next_free == (char *) (((__PTRDIFF_TYPE__) __o->chunk->contents + __o->alignment_mask) & ~ (__PTRDIFF_TYPE__) __o->alignment_mask)); })
 # define obstack_memory_used(__h) _obstack_memory_used (__h)
 #endif
