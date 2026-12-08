@@ -15,7 +15,8 @@ What a stored result is keyed on, all of it (`Run.key`):
   the sorted list of every file and directory name under it (a header added where a search would find it, or one
   removed, changes the key), and which of them are one directory (gcc drops a repeated one).
 A stored result is used only when every file the stored run read (gcc's own `-MD` list, taken on the stored run)
-still has the content it had then.
+still has the content it had then. A key keeps up to four results, one per content of those files (the ones used
+last).
 
 Runs that are not cached (they run as they always did): another program; no `-fsyntax-only`; output files (-o, -c, -S,
 -E, -M*), options that move the search (-B, --sysroot, -iprefix, ...), an unknown option that names a path, an input
@@ -39,6 +40,7 @@ import locale
 import os
 import pickle
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -46,7 +48,8 @@ import tempfile
 import threading
 import time
 
-VERSION = 1
+VERSION = 2
+VARIANTS = 4
 MAX_OUTPUT = 256 * 1024
 KEEP_DAYS = 30
 # Seconds: a file or directory younger than this when it is read is read again at the next use (the kernel's file
@@ -77,8 +80,10 @@ def now():
 
 
 class Store:
-    """The results of earlier runs and this process's new ones. `entries`: key -> (dep set id, digest of the deps'
-    contents, rc, stdout, stderr, last use); `depsets`: id -> tuple of deps ((dir position, name) or absolute path)."""
+    """The results of earlier runs and this process's new ones. `entries`: key -> list of results, newest first, each
+    (dep set id, digest of the deps' contents, rc, stdout, stderr, last use): one key holds a result per content of its
+    dependencies (a header edited and put back, or a role moving between branches, reuses the earlier result);
+    `depsets`: id -> tuple of deps ((dir position, name) or absolute path)."""
 
     def __init__(self, path):
         self.dir = path
@@ -94,10 +99,16 @@ class Store:
         except (OSError, EOFError, pickle.UnpicklingError, KeyError, AttributeError, TypeError, ValueError):
             pass
         self.files, self.trees, self.idents, self.implicit, self.printed = {}, {}, {}, {}, {}
+        # One directory's names, by path: (its signature, (subdirectories, files)), kept once it was older than RACY
+        # when listed; and a lock per tree, so that the threads wanting a tree wait for one walk of it.
+        self.listings, self.tree_locks = {}, {}
 
-    def count(self, what):
+    def count(self, what, since=None):
+        """One more `what`; with `since` (a `time.monotonic()` start), its seconds too (as `s:what`)."""
         with self.lock:
             self.stats[what] = self.stats.get(what, 0) + 1
+            if since is not None:
+                self.stats["s:" + what] = self.stats.get("s:" + what, 0.0) + time.monotonic() - since
 
     # --- the inputs: files, trees, compilers --------------------------------------------------------------------
     def digest(self, path):
@@ -121,34 +132,63 @@ class Store:
         return d
 
     def tree(self, top):
-        """A digest of every name under `top` (following links), and whether `top` is a directory."""
-        got = self.trees.get(top)
-        if got:
-            sigs, d, old = got
-            if old:
-                return d
-            if all(dir_sig(p) == s for p, s in sigs):
-                return d
-        names, sigs = [], []
-        youngest = 0.0
-        if os.path.isdir(top):
-            for dirpath, dirnames, filenames in os.walk(top, followlinks=True):
-                dirnames.sort()
-                rel = os.path.relpath(dirpath, top)
-                st = dir_sig(dirpath)
-                sigs.append((dirpath, st))
-                youngest = max(youngest, st[2] / 1e9 if st else now())
-                names += [f"d {rel}/{n}" for n in dirnames] + [f"f {rel}/{n}" for n in sorted(filenames)]
-            d = hashlib.sha256("\n".join(names).encode("utf-8", "surrogateescape")).hexdigest()
-        else:
-            d = "absent" if not os.path.lexists(top) else "not a directory"
-            st = dir_sig(top)
-            sigs.append((top, st))
-            youngest = st[2] / 1e9 if st else now()
-        age = now() - youngest
-        if age > RACY:
-            self.trees[top] = (sigs, d, age > OLD)
-        return d
+        """A digest of every name under `top` (following links), and whether `top` is a directory. Remembered while
+        no directory in it changes (not checked again once the youngest is older than OLD)."""
+        with self.lock:
+            lk = self.tree_locks.setdefault(top, threading.Lock())
+        with lk:
+            got = self.trees.get(top)
+            if got:
+                sigs, d, old, racy = got
+                if old or not racy and all(dir_sig(p) == s for p, s in sigs):
+                    return d
+            names, sigs = [], []
+            youngest = 0.0
+            if os.path.isdir(top):
+                todo = [(top, ".")]
+                while todo:
+                    path, rel = todo.pop()
+                    st, (dirs, files) = self.listing(path)
+                    sigs.append((path, st))
+                    youngest = max(youngest, st[2] / 1e9 if st else now())
+                    names += [f"d {rel}/{n}" for n in dirs] + [f"f {rel}/{n}" for n in files]
+                    todo += [(os.path.join(path, n), os.path.normpath(os.path.join(rel, n))) for n in reversed(dirs)]
+                d = hashlib.sha256("\n".join(names).encode("utf-8", "surrogateescape")).hexdigest()
+            else:
+                d = "absent" if not os.path.lexists(top) else "not a directory"
+                st = dir_sig(top)
+                sigs.append((top, st))
+                youngest = st[2] / 1e9 if st else now()
+            # Kept even when young, but then (racy: a directory's listing was not kept) walked again on the next call,
+            # where only the young directories are listed again (`listing`).
+            racy = any(st is None or self.listings.get(p, (None,))[0] != st for p, st in sigs)
+            self.trees[top] = (sigs, d, not racy and now() - youngest > OLD, racy)
+            return d
+
+    def listing(self, path):
+        """(signature, (sorted subdirectory names, sorted other names)) of one directory, links followed as os.walk
+        follows them. A listing taken more than RACY after the directory's last change is reused while its signature
+        is unchanged; a younger one could have missed a change made in the same clock tick, so it is taken again."""
+        st = dir_sig(path)
+        got = self.listings.get(path)
+        if st is not None and got and got[0] == st:
+            return got
+        t = now()
+        dirs, files = [], []
+        try:
+            with os.scandir(path) as it:
+                for e in it:
+                    try:
+                        is_dir = e.is_dir()
+                    except OSError:
+                        is_dir = False
+                    (dirs if is_dir else files).append(e.name)
+        except OSError:
+            pass
+        got = (st, (sorted(dirs), sorted(files)))
+        if st is not None and t - st[2] / 1e9 > RACY:
+            self.listings[path] = got
+        return got
 
     def ident(self, exe):
         """The compiler's identity: the content of the driver and of the cc1 and cc1plus it runs."""
@@ -181,28 +221,34 @@ class Store:
 
     # --- the store ----------------------------------------------------------------------------------------------
     def lookup(self, key, run):
-        e = self.new.get(key) or self.entries.get(key)
-        if e is None:
-            return None
-        deps = self.depsets.get(e[0])
-        if deps is None or run.deps_digest(self, deps) != e[1]:
-            return None
-        with self.lock:
-            self.used.add(key)
-        return e
+        """The stored result for `key` whose dependencies still have the content they had, or None."""
+        seen = {}
+        for e in self.new.get(key, []) + self.entries.get(key, []):
+            if e[0] not in seen:
+                deps = self.depsets.get(e[0])
+                seen[e[0]] = None if deps is None else run.deps_digest(self, deps)
+            if seen[e[0]] is not None and seen[e[0]] == e[1]:
+                with self.lock:
+                    self.used.add((key, e[0], e[1]))
+                return e
+        return None
 
     def add(self, key, deps, digest, rc, out, err):
         dep_id = hashlib.sha256(repr(deps).encode("utf-8", "surrogateescape")).hexdigest()[:24]
         with self.lock:
             self.depsets.setdefault(dep_id, deps)
-            self.new[key] = (dep_id, digest, rc, out, err, int(now()))
+            self.new.setdefault(key, []).insert(0, (dep_id, digest, rc, out, err, int(now())))
 
     def shard(self):
         """This process's new results and uses, in a file of its own (a forked child's, read by `finish`)."""
         if not self.new and not self.used:
             return
+        # The CPU this process spent itself (its programs' not counted): what the cache's own work costs.
+        ru = resource.getrusage(resource.RUSAGE_SELF)
+        self.stats["python processes"] = self.stats.get("python processes", 0) + 1
+        self.stats["s:python processes"] = self.stats.get("s:python processes", 0.0) + ru.ru_utime + ru.ru_stime
         os.makedirs(self.dir, exist_ok=True)
-        deps = {self.new[k][0] for k in self.new}
+        deps = {e[0] for v in self.new.values() for e in v}
         data = {"v": VERSION, "new": self.new, "used": self.used, "stats": self.stats,
                 "depsets": {d: self.depsets[d] for d in deps}}
         fd, tmp = tempfile.mkstemp(prefix=".shard-", dir=self.dir)
@@ -243,15 +289,19 @@ class Store:
                 if not s or s.get("v") != VERSION:
                     continue
                 depsets.update(s["depsets"])
-                entries.update(s["new"])
-                for k in s["used"]:
-                    if k in entries:
-                        entries[k] = entries[k][:5] + (t,)
+                for k, new in s["new"].items():
+                    ids = {e[:2] for e in new}
+                    entries[k] = new + [e for e in entries.get(k, []) if e[:2] not in ids]
+                for k, dep_id, digest in s["used"]:
+                    entries[k] = [e[:5] + (t,) if e[:2] == (dep_id, digest) else e for e in entries.get(k, [])]
                 if name.split("-")[1] != str(os.getpid()):
                     for k, v in s["stats"].items():
                         stats[k] = stats.get(k, 0) + v
-            entries = {k: v for k, v in entries.items() if t - v[5] < KEEP_DAYS * 86400}
-            live = {v[0] for v in entries.values()}
+            # Per key the VARIANTS results used last, of those used in the last KEEP_DAYS.
+            entries = {k: sorted((e for e in v if t - e[5] < KEEP_DAYS * 86400), key=lambda e: -e[5])[:VARIANTS]
+                       for k, v in entries.items()}
+            entries = {k: v for k, v in entries.items() if v}
+            live = {e[0] for v in entries.values() for e in v}
             depsets = {k: v for k, v in depsets.items() if k in live}
             fd, tmp = tempfile.mkstemp(prefix=".store-", dir=self.dir)
             with os.fdopen(fd, "wb") as f:
@@ -319,7 +369,7 @@ class Run:
             raise NotCached("process options")
         prog = os.path.basename(args[0])
         if not COMPILERS.match(prog):
-            raise NotCached("not a compiler")
+            raise NotCached("not a compiler" + (f": {prog}" if os.environ.get("NIJI_HEADER_CHECK_CACHE_STATS") == "1" else ""))
         env = kw.get("env")
         env = os.environ if env is None else env
         if env.get("DEPENDENCIES_OUTPUT") or env.get("SUNPRO_DEPENDENCIES"):
@@ -503,7 +553,7 @@ def deliver(run, kw, rc, out, err):
             enc, errors = text_codec(kw)
             return data.decode(enc, errors).replace("\r\n", "\n").replace("\r", "\n")
         return data
-    cp =subprocess.CompletedProcess(run.args, rc, shape(out, "stdout"), shape(err, "stderr"))
+    cp = subprocess.CompletedProcess(run.args, rc, shape(out, "stdout"), shape(err, "stderr"))
     if kw.get("check") and rc:
         raise subprocess.CalledProcessError(rc, run.args, cp.stdout, cp.stderr)
     return cp
@@ -533,15 +583,18 @@ def cached_run(args, **kw):
                 with store.lock:
                     store.printed[k] = got
         return got
+    t0 = time.monotonic()
     try:
         run = Run(store, args, kw)
     except NotCached as e:
-        store.count(f"not cached: {e}")
-        return NEXT_RUN(args, **kw)
+        got = NEXT_RUN(args, **kw)
+        store.count(f"not cached: {e}", t0)
+        return got
     e = store.lookup(run.key, run)
     if e is not None:
-        store.count("hit")
-        return deliver(run, kw, e[2], run.restore(e[3]), run.restore(e[4]))
+        got = deliver(run, kw, e[2], run.restore(e[3]), run.restore(e[4]))
+        store.count("hit", t0)
+        return got
     fd, mf = tempfile.mkstemp(prefix="niji-unit-deps-", suffix=".d")
     os.close(fd)
     try:
@@ -550,9 +603,12 @@ def cached_run(args, **kw):
         if "input" in kw2 and kw2["input"] is not None:
             kw2["input"] = run.stdin_text
         r = NEXT_RUN([*args, "-MD", "-MF", mf], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw2)
-        store.count("ran")
         out, err = r.stdout, r.stderr
         deps = read_deps(mf)
+        if deps is None and r.returncode == 0 and any(n == "-" for n, _ in run.inputs) and os.path.getsize(mf) == 0:
+            # A unit on standard input that read no file: gcc writes no list for it (it writes none either when a
+            # fatal error stops it, so only a run that succeeded means "nothing read").
+            deps = []
         if deps is not None and len(out) + len(err) <= MAX_OUTPUT:
             inputs = {g for g, _, _ in run.files} | {os.path.join(run.cwd, g) for g, _, _ in run.files}
             nd = tuple(run.norm_dep(p) for p in deps if p not in inputs and p != "-")
@@ -560,7 +616,9 @@ def cached_run(args, **kw):
             if digest is not None:
                 store.add(run.key, nd, digest, r.returncode, run.normalize(out), run.normalize(err))
                 store.count("stored")
-        return deliver(run, kw, r.returncode, out, err)
+        got = deliver(run, kw, r.returncode, out, err)
+        store.count("ran", t0)
+        return got
     finally:
         try:
             os.unlink(mf)
@@ -645,5 +703,88 @@ def finish():
     skipped = sum(v for k, v in s.items() if k.startswith("not cached"))
     line = f"compile cache: {s.get('hit', 0)} reused, {s.get('ran', 0)} ran ({s.get('stored', 0)} stored), {skipped} not cacheable"
     if os.environ.get("NIJI_HEADER_CHECK_CACHE_STATS") == "1":
-        line += "".join(f"\n  {v:7d} {k}" for k, v in sorted(s.items(), key=lambda x: -x[1]))
+        # Counts, and for the timed ones the seconds their calls took (summed over every thread and process).
+        rows = sorted(((v, k) for k, v in s.items() if not k.startswith("s:")), key=lambda x: -x[0])
+        line += "".join(f"\n  {v:7d} {k}" + (f" ({s['s:' + k]:.1f} s)" if "s:" + k in s else "") for v, k in rows)
     return line
+
+
+def self_test(inc, base):
+    """The cache's answers against the compiler's, on units of a copy of the headers `inc` (it changes files in it and
+    puts them back), work files and store under `base`. Each step runs a unit through the cache and once without
+    it, each run in a work directory of its own: the results (return code, output with the work directory as <w>)
+    must be the same, and the cache must have reused, run or passed by as the step says. Returns the failures."""
+    os.environ["NIJI_HEADER_CHECK_CACHE_DIR"] = os.path.join(base, "cache")
+    for k in ("NIJI_HEADER_CHECK_CACHE", "NIJI_TRAIN"):
+        os.environ.pop(k, None)
+    if not install(base):
+        return ["the cache did not install"]
+    gccinc = REAL_RUN(["gcc", "-print-file-name=include"], capture_output=True, text=True).stdout.strip()
+    fails, n = [], [0]
+
+    def unit(text, real, stdin=False):
+        n[0] += 1
+        w = os.path.join(base, f"w{n[0]}")
+        os.makedirs(w)
+        kw = {"capture_output": True, "text": True}
+        if stdin:
+            cmd = ["gcc", "-nostdinc", "-fsyntax-only", "-x", "c", "-"]
+            kw["input"] = text
+        else:
+            with open(os.path.join(w, "u.c"), "w") as f:
+                f.write(text)
+            cmd = ["gcc", "-std=gnu11", "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-fsyntax-only", os.path.join(w, "u.c")]
+        before = dict(_cache.stats)
+        r = (REAL_RUN if real else subprocess.run)(cmd, **kw)
+        how = next((k for k in ("hit", "ran") if _cache.stats.get(k, 0) > before.get(k, 0)), "passed by")
+        return how, r.returncode, r.stdout.replace(w, "<w>"), r.stderr.replace(w, "<w>")
+
+    def step(what, want, text="#include <stdio.h>\nint niji_u;\n", rc=None, stdin=False):
+        got, ref = unit(text, False, stdin), unit(text, True, stdin)
+        if got[0] != want or got[1:] != ref[1:] or rc is not None and ref[1] != rc:
+            fails.append(f"{what}: cache {got}, compiler {ref[1:]}, want {want} rc {rc}")
+
+    features = os.path.join(inc, "features.h")
+    with open(features) as f:
+        text = f.read()
+    step("first run", "ran", rc=0)
+    step("unchanged", "hit", rc=0)
+    with open(features, "w") as f:
+        f.write(text + "\n#error niji planted\n")
+    step("features.h changed", "ran", rc=1)
+    step("failing result replayed", "hit", rc=1)
+    with open(features, "w") as f:
+        f.write(text)
+    step("features.h put back", "hit", rc=0)
+    shadow = os.path.join(inc, "stdarg.h")
+    with open(shadow, "w") as f:
+        f.write("#error niji shadow\n")
+    step("stdarg.h added ahead of the compiler's", "ran", rc=1)
+    os.unlink(shadow)
+    step("stdarg.h removed", "hit", rc=0)
+    # Another compiler: a gcc of other content first on PATH (it runs the real one).
+    bin_dir = os.path.join(base, "bin")
+    os.makedirs(bin_dir)
+    with open(os.path.join(bin_dir, "gcc"), "w") as f:
+        f.write(f"#!/bin/sh\n# niji: another compiler\nexec {shutil.which('gcc')} \"$@\"\n")
+    os.chmod(os.path.join(bin_dir, "gcc"), 0o755)
+    path = os.environ["PATH"]
+    os.environ["PATH"] = bin_dir + ":" + path
+    step("another compiler", "ran", rc=0)
+    os.environ["PATH"] = path
+    # A "..." include searches the main file's own directory first (scratch): never cached.
+    step("main file naming a header as \"...\"", "passed by", text='#include "stdio.h"\nint niji_u;\n', rc=0)
+    # Units on standard input: keyed on their text.
+    step("standard input", "ran", text="int niji_a;\n", rc=0, stdin=True)
+    step("standard input, other text", "ran", text="#error niji\n", rc=1, stdin=True)
+    step("standard input, first text again", "hit", text="int niji_a;\n", rc=0, stdin=True)
+    return fails
+
+
+if __name__ == "__main__":
+    # unit_cache.py --self-test <copy of the headers> <scratch directory>
+    if len(sys.argv) == 4 and sys.argv[1] == "--self-test":
+        got = self_test(os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]))
+        print("\n".join(got) if got else "unit_cache self-test: ok")
+        sys.exit(1 if got else 0)
+    sys.exit("usage: unit_cache.py --self-test <headers copy> <scratch dir>")
