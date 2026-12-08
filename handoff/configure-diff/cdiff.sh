@@ -4,7 +4,10 @@
 # Usage: cdiff.sh -m <mirror url> -k <keyring> -d <libniji system debs dir> -o <run dir> [-j <parallel>] <pkglist>
 #   pkglist: lines "<source package> <version|->"; "-" = trixie's version. mklist.sh writes Aqours' stage-2 list.
 # Output: <run>/pkgs/<pkg>/out/{status.txt,*.log,stockA.tar,stockB.tar,niji.tar}, <run>/probes/<pkg>.<side>.tsv,
-#         <run>/diff.tsv (every differing probe), <run>/summary.txt (per package: compared, noisy, differing).
+#         <run>/diff.tsv (every differing probe), <run>/summary.txt (per package: compared, noisy, differing),
+#         <run>/{signals.tsv,rerun.list,rerun.tsv,differing.tar} (after.sh: the one rerun of a package whose
+#         difference may be a conftest ended by a signal, and every differing package's out/*.tar).
+#   CDIFF_TMPDIR: TMPDIR for the chroots (default <run>/tmp).
 set -u
 H=$(cd "$(dirname "$0")" && pwd)
 #   -s <dir>: stock 2.39's libc6, libc-bin, libc6-dev, libc-dev-bin (Ubuntu noble) for the second stock side
@@ -19,7 +22,7 @@ LIST=${1:?pkglist}
 [ -n "$M" ] && [ -n "$K" ] && [ -n "$D" ] && [ -n "$R" ] || { echo "cdiff: -m -k -d -o are required" >&2; exit 2; }
 mkdir -p "$R/tmp" "$R/stage/y/debs" "$R/pkgs" "$R/probes"
 R=$(cd "$R" && pwd)
-export TMPDIR=$R/tmp
+export TMPDIR=${CDIFF_TMPDIR:-$R/tmp}
 cp "$H/inside.sh" "$H/cfgrules.sh" "$R/stage/y/"
 cp "$D"/libc6_*.deb "$D"/libc-bin_*.deb "$D"/libc6-dev_*.deb "$D"/libc-dev-bin_*.deb "$R/stage/y/debs/" || exit 1
 if [ -n "$S" ]; then
@@ -43,5 +46,5 @@ export CDIFF_BASE=$R/base.tar CDIFF_STAGE=$R/stage
 grep -v '^#' "$LIST" | awk 'NF { print $1, ($2 == "" ? "-" : $2) }' > "$R/pkglist"
 echo "cdiff: $(wc -l < "$R/pkglist") packages, $J at a time"
 xargs -P "$J" -L 1 sh "$H/pkg.sh" "$R" < "$R/pkglist" > "$R/pkgs.txt" 2>&1
-python3 "$H/extract.py" "$R"
-python3 "$H/diff.py" "$R"
+# Extract, diff, rerun once the packages whose difference may be a killed conftest, keep the probe tars (after.sh).
+sh "$H/after.sh" "$R" "$J"
