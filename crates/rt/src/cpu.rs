@@ -26,7 +26,12 @@ pub struct Features {
     pub ext1_ecx: u32,
     /// OS-enabled state components (XCR0), 0 if `xgetbv` is unavailable.
     pub xcr0: u64,
+    /// The vendor from CPUID leaf 0 (EBX, EDX, ECX): [`VENDOR_INTEL`] for `GenuineIntel`, 0 otherwise.
+    pub vendor: u8,
 }
+
+/// [`Features::vendor`] of a `GenuineIntel` CPU.
+pub const VENDOR_INTEL: u8 = 1;
 
 /// Bit `b` of `v`.
 #[inline]
@@ -79,15 +84,20 @@ impl Features {
     pub fn detect(m: &impl Machine) -> Features {
         // At most five queries (startup cost); leaves past the reported maximum are not read,
         // as real parts answer them with another leaf's data.
-        let [max, ..] = m.cpuid(0, 0);
+        let [max, v_ebx, v_ecx, v_edx] = m.cpuid(0, 0);
+        let vendor = if (v_ebx, v_edx, v_ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e) { VENDOR_INTEL } else { 0 };
         let [_, _, leaf1_ecx, leaf1_edx] = if max >= 1 { m.cpuid(1, 0) } else { [0; 4] };
         let [_, leaf7_ebx, leaf7_ecx, leaf7_edx] = if max >= 7 { m.cpuid(7, 0) } else { [0; 4] };
         let [max_ext, ..] = m.cpuid(0x8000_0000, 0);
         let [_, _, ext1_ecx, _] = if max_ext >= 0x8000_0001 { m.cpuid(0x8000_0001, 0) } else { [0; 4] };
         let xcr0 = m.xcr0().unwrap_or(0);
-        Features { leaf1_ecx, leaf1_edx, leaf7_ebx, leaf7_ecx, leaf7_edx, ext1_ecx, xcr0 }
+        Features { leaf1_ecx, leaf1_edx, leaf7_ebx, leaf7_ecx, leaf7_edx, ext1_ecx, xcr0, vendor }
     }
 
+    /// A `GenuineIntel` CPU.
+    pub fn intel(&self) -> bool {
+        self.vendor == VENDOR_INTEL
+    }
     /// SSE2 (baseline for x86-64).
     pub fn sse2(&self) -> bool {
         bit(self.leaf1_edx, L1D_SSE2)
