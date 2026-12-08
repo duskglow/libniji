@@ -62,7 +62,7 @@ niji_boundary::thread::LOADER_RSEQ  # read by every start (init_initial) to find
 niji_boundary::thread::LOADER_RSEQ_TP  # written by a dynamic program's start when libniji's loader registered rseq (D-3.21)
 niji_boundary::process::LOADER_PIN  # written by a dynamic program's start: the loader's thread_local destructor pin (s1_2_c_6)
 niji_boundary::posix::s27_dynlink::LOADER_DLSYM  # written by a dynamic program's start; read by the first setlocale (CTYPE-OBJECTS-SETLOCALE)
-niji_boundary::locale::LOADER_CTYPE_COPIES  # written by the start of a dynamic program that copies a legacy ctype object: the loader's note of the program's COPY of the legacy ctype objects (D-5.13)
+niji_boundary::locale::LOADER_CTYPE_COPIES  # written by a dynamic program's start: the address of the loader's note of the program's COPY of the legacy ctype objects (D-5.13)
 niji_boundary::thread::FORBIDDEN
 niji_boundary::thread::TLS_IMAGE
 niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_STACK read at start-up (D-22.31)

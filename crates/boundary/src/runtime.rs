@@ -73,6 +73,26 @@ fn count_auxv(addr: usize) -> usize {
     }
 }
 
+/// `ld.so`'s note of the program's COPY of the six legacy ctype objects (D-5.13), whose address
+/// the start kept in [`crate::locale::LOADER_CTYPE_COPIES`]: each object's COPY or 0 (all 0 when
+/// the program copies none). Not called at start-up.
+pub(crate) fn loader_ctype_copies() -> [usize; 6] {
+    let note = crate::locale::LOADER_CTYPE_COPIES.load(Acquire);
+    if note == 0 {
+        return [0; 6];
+    }
+    // UNSAFE(slice): the loader's six-word note.
+    #[allow(unsafe_code)]
+    // SAFETY: `ld.so` passed the address of its static six-word array (aligned, never freed),
+    // written only while it relocated the program, before this library's start.
+    let words = unsafe { conv::words_at(note, 6) };
+    let mut at = [0usize; 6];
+    for (a, w) in at.iter_mut().zip(words) {
+        *a = usize::try_from(*w).unwrap_or(0);
+    }
+    at
+}
+
 /// The first 64 bytes of the page at `at`, which holds the executable's program headers: the
 /// candidate ELF header `niji_rt::start::bias` checks when the program has no `PT_PHDR`
 /// (`process::exe_bias`, D-27.21). Not called at start-up.
@@ -419,18 +439,9 @@ pub fn early_init(info: usize) {
     crate::posix::s27_dynlink::LOADER_DLOPEN.store(info.dlopen, Release);
     // Its `dlsym`/`dlvsym` entry (DL-16b), likewise.
     crate::posix::s27_dynlink::LOADER_DLSYM.store(info.dlsym, Release);
-    // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`:
-    // present only in a program that copies one of them.
-    if info.ctype_copies != 0 {
-        // UNSAFE(slice): the loader's six-word note.
-        #[allow(unsafe_code)]
-        // SAFETY: `ld.so` passed the address of its static six-word array (aligned, never freed),
-        // written only while it relocated the program, before this call.
-        let words = unsafe { conv::words_at(info.ctype_copies, 6) };
-        for (slot, w) in crate::locale::LOADER_CTYPE_COPIES.iter().zip(words) {
-            slot.store(usize::try_from(*w).unwrap_or(0), Release);
-        }
-    }
+    // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`
+    // through `loader_ctype_copies` (0: the program copies none).
+    crate::locale::LOADER_CTYPE_COPIES.store(info.ctype_copies, Release);
     // Its readers and its `fork` step (DL-16c): `dl_iterate_phdr` and `_dl_find_object` see every
     // loaded object, `dlopen`'d ones included.
     crate::posix::s27_dynlink::LOADER_ITERATE.store(info.dl_iterate, Release);

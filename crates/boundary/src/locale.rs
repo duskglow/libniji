@@ -486,8 +486,11 @@ fn publish_global() {
 }
 
 /// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
-/// (`StartInfo::ctype_copies`, copied at start when there is one): each object's COPY or 0.
-pub static LOADER_CTYPE_COPIES: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
+/// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
+/// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
+/// start-up data (`startup-state.list`), and the words are read only by a `setlocale` that needs
+/// them ([`crate::runtime::loader_ctype_copies`]).
+pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
 
 /// Where the six legacy ctype objects (`CTYPE_STORE_ORDER` of `xtask/src/compat_objects.rs`) are
 /// for [`crate::ffi::compat_ctype_store`]: an old binary's COPY of an object (every reference then
@@ -501,7 +504,7 @@ fn compat_ctype_objects() -> Option<[usize; 6]> {
     if crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire) == 0 {
         return None;
     }
-    Some(LOADER_CTYPE_COPIES.each_ref().map(|a| a.load(Acquire)))
+    Some(crate::runtime::loader_ctype_copies())
 }
 
 /// The six words of the legacy ctype objects for the global locale `l` (CTYPE-OBJECTS-SETLOCALE,
