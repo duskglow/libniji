@@ -9,3 +9,4 @@ default-ignores-start | crates/boundary/src/thread.rs | perl:s/0 => ask_default_
 no-version-note | crates/kernel/src/vdso.rs | perl:s/if kind == 0 && descsz >= 4/if kind == 7 && descsz >= 4/ | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_more
 note-any-type | crates/kernel/src/vdso.rs | perl:s/if kind == 0 && descsz >= 4/if descsz >= 4/ | cargo test -p niji-kernel --test kernel_types vdso_version_note_is_read_only_when_whole | msg:another type
 note-minor-ignored | crates/rt/src/thread.rs | perl:s/code >> 8 </code >> 16 </ | cargo test -p niji-rt --lib stacks_avoid_huge_pages_before_6_7 | msg:6\.7\.0
+no-start-version | crates/boundary/src/thread.rs | perl:s/(if let Some\(code\) = crate::sys::vdso_linux_version\(\) \{\s*)NO_HUGE\.store\([^;]*;/$1/s | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_more
