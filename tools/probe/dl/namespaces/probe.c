@@ -1,4 +1,4 @@
-/* probe.c - DL-22 black-box probe of dlmopen (N-1..N-14). argv[1]: the directory holding libC.so
+/* probe.c - DL-22 black-box probe of dlmopen (N-1..N-11). argv[1]: the directory holding libC.so
  * (lib.c plain), libT.so (TLS), libG.so (GDEF), libU.so (GUSE). Each item runs in its own child so
  * one crash cannot hide the others. Prints relations (same/distinct), never addresses.
  * Public interfaces only (dlmopen(3), dlinfo(3), dl_iterate_phdr(3), <link.h> r_debug_extended,
@@ -300,11 +300,25 @@ static void n10_exit(void) {
     fflush(stdout);
 }
 
+static void n11_dlopen_in_ns(void) {
+    void *a = dlmopen(LM_ID_NEWLM, P("libC.so"), RTLD_NOW);
+    if (!a) { printf("open failed: %s\n", E()); return; }
+    void *g = F(a, "ns_dlopen")(P("libG.so"));
+    printf("in-ns dlopen(libG): %s lmid=%ld\n", g ? "ok" : E(), g ? lmid(g) : -1);
+    void *gb = dlopen(P("libG.so"), RTLD_NOW | RTLD_NOLOAD);
+    printf("base NOLOAD of libG after in-ns dlopen: %s\n", gb ? "found" : "not loaded");
+    void *b = F(a, "ns_dlmopen_base")(P("libT.so"));
+    printf("in-ns dlmopen(LM_ID_BASE, libT): %s lmid=%ld\n", b ? "ok" : E(), b ? lmid(b) : -1);
+    void *lc = F(a, "ns_dlopen")("libc.so.6");
+    printf("in-ns dlopen(libc.so.6) lmid=%ld, %s base libc handle\n", lc ? lmid(lc) : -1,
+           SAME(lc, dlopen("libc.so.6", RTLD_NOW | RTLD_NOLOAD)));
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     dir = argv[1];
     static void (*items[])(void) = {n1_counter, n2_dlsym, n3_unwind, n4_libc, n5_limit,
-                                    n6_errors, n7_global, n8_tls, n9_rdebug, n10_exit};
+                                    n6_errors, n7_global, n8_tls, n9_rdebug, n10_exit, n11_dlopen_in_ns};
     unsigned only = argc > 2 ? (unsigned)atoi(argv[2]) : 0;
     for (unsigned i = 0; i < sizeof items / sizeof *items; i++) {
         if (only && i + 1 != only) continue;
