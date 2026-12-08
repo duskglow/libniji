@@ -11,7 +11,7 @@ slice: dlmopen exported and tested. Role keke:~/w/r5.
   `link_in_space` orders the shared tail by that index (C library, then ld.so).
 - Test: crates/ld/tests/dlopen.rs `s27_1_c_2_dlmopen_namespaces` (one C program; the reference passes it
   too with argv "own": run on keke by a scratch script, rc 0, gdb listing 3 copies). Covers N-1, N-2, N-3
-  (dladdr, _dl_find_object, libgcc `_Unwind_Backtrace`), N-5 id reuse, N-6, N-7, N-9 r_next, N-11, the
+  (dladdr, _dl_find_object, libgcc `_Unwind_Backtrace`), N-5 id reuse, N-6, N-7 (binding to the root), N-9 r_next, N-11, the
   ruling's shared C library (same malloc and errno; list tail check 55), gdb `info sharedlibrary`.
 - Records: differences fragments (shared C library, no compat option; no namespace cap COMPAT-49;
   dl_iterate_phdr lists every namespace COMPAT-50), records/compat/COMPAT-49/50.toml (registered),
@@ -21,8 +21,8 @@ slice: dlmopen exported and tested. Role keke:~/w/r5.
 
 ## Jobs (keke)
 
-- dl-namespaces-plants-1: plants on 0790ea4a8 (code identical to the final head: later commits touch
-  plan/ and handoff/ only).
+- dl-namespaces-plants-2: the 9 plants on the final head.
+- SUPERSEDED also: dl-namespaces-plants-1 (0790ea4a8: 8 caught, ns-local-scope survived; checks 16-18, probe N-7, added).
 - dl-namespaces-gate-4: direct gate + §9 start-up checks (`cargo xtask test`, full-profile
   hot_text_products) on the final head.
 - SUPERSEDED: dl-namespaces-gate-3 (stopped by me minutes after its start to gate the final head);

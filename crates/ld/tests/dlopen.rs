@@ -325,6 +325,14 @@ int main(int argc, char **argv) {
     void *(*ls)(const char *) = (void *(*)(const char *))dlsym(h1, "lib_sym");
     if (!ls || ls("main_only_sym") || ls("bump") != (void *)b1 || !ls("malloc")) return fail(14, "RTLD_DEFAULT in namespace 1: its root and the C library, not the program", "");
     if (dlsym(only, "bump")) return fail(15, "a handle's lookup stays in its dependencies", "found");
+    /* Probe N-7: a later object binds to namespace 1's root (opened RTLD_LOCAL), never across. */
+    snprintf(want, sizeof want, "%s: undefined symbol: bump", at(dir, "libuse.so"));
+    TEXT(16, dlopen(path, RTLD_NOW), want);
+    void *u = dlmopen(1, path, RTLD_NOW);
+    int (*ub)(void) = u ? (int (*)(void))dlsym(u, "use_bump") : 0;
+    if (!ub) return fail(17, "dlmopen(1, u) binds u to namespace 1's root", dlerror());
+    int k = b1();
+    if (ub() != k + 1) return fail(18, "u's bump is namespace 1's copy", "another copy");
     dlerror();
     /* Probe N-6, N-7: refusals and their texts. */
     snprintf(want, sizeof want, "%s: invalid target namespace in dlmopen(): Invalid argument", lib);
@@ -393,7 +401,8 @@ int main(int argc, char **argv) {
 /// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-11,
 /// ruling #9393): two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
 /// report namespaces 1, 2 and 0; `dlmopen` into an existing namespace or `LM_ID_BASE` returns that
-/// namespace's handle; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one);
+/// namespace's handle; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
+/// a later object's relocations binding to the namespace's root);
 /// the refusal texts; `dlopen` from inside a namespace loads into it; one C library serves every
 /// namespace; `dladdr`, `_dl_find_object` and libgcc's unwinder work through a namespace's object;
 /// `_r_debug`'s `r_next` lists each namespace; an emptied namespace's id is reused, lowest first.
@@ -406,6 +415,7 @@ fn s27_1_c_2_dlmopen_namespaces() {
     cc(&d, "libcount.so", LIB_COUNT, &[&shared[..], &["-fasynchronous-unwind-tables", libc.to_str().unwrap()]].concat());
     cc(&d, "libonly.so", "int only_fn(void) { return 1; }\n", &shared);
     cc(&d, "libother.so", "int other_fn(void) { return 2; }\n", &shared);
+    cc(&d, "libuse.so", "extern int bump(void);\nint use_bump(void) { return bump(); }\n", &shared);
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
     // libgcc's unwinder linked in (libgcc_eh): it finds frames through `_dl_find_object`.
     let p = cc(&d, "nsprog", NS_PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc_eh", "-lgcc"]);

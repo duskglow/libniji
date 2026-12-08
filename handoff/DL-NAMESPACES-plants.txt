@@ -14,7 +14,7 @@ ns-reuse | crates/boundary/src/ld/debug.rs | lit:s.head() == 0 && s.root().is_no
 ns-lmid | crates/boundary/src/ld/dlopen/dladdr.rs | lit:RTLD_DI_LMID => put(arg, i64::from(v.ns(i))), ==> RTLD_DI_LMID => put(arg, 0), | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
 # dlopen from inside a namespace loads into the base one (check 30).
 ns-caller | crates/boundary/src/ld/dlopen.rs | lit:.map_or(0, |nd| nd.ns), ==> .map_or(0, |_nd| 0), | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
-# A namespace's global scope without its root's local scope (check 14).
+# A namespace's global scope without its root's local scope: a later object cannot bind to the root (check 17).
 ns-local-scope | crates/boundary/src/ld/dlopen.rs | lit:for &o in &local[..llen] { ==> for &o in &local[..0] { | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
 # Address lookups skip the other namespaces' chains (check 40).
 ns-find-spaces | crates/boundary/src/ld/dlopen.rs | lit:if head == 0 { None } else { self.find_past(head, pred) } ==> { let _ = (head, &pred); None } | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
