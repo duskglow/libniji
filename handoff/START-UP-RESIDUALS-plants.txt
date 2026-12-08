@@ -1,0 +1,5 @@
+# START-UP-RESIDUALS plants (cargo xtask plants): the loader start's load/finish split, the found path kept in the
+# store, the cold secure-mode preload search. Each must be caught by the named loader tests.
+origin-path-dropped | crates/boundary/src/ld/link.rs | lit:paths[n] = at_path; ==> paths[n] = &[]; | cargo xtask so && cargo test -p niji-ld --test runpath_search --test ldso_search --test dlopen_process_objects | msg:(FAILED|panicked)
+finish-edges-dropped | crates/boundary/src/ld/link.rs | lit:&edges[..ne], &views, ==> &edges[..0], &views, | cargo xtask so && cargo test -p niji-ld --test init_order | msg:(FAILED|panicked)
+trusted-slash-dropped | crates/boundary/src/ld/link.rs | lit:cand.push(dir) && cand.push(b"/") && cand.push(name) ==> cand.push(dir) && cand.push(name) | cargo xtask so && cargo test -p niji-ld --test preload | msg:(FAILED|panicked)
