@@ -1,0 +1,16 @@
+{
+ "task": "HEADERS-SYSCALL-KERNEL-SUPERSET-ROW",
+ "model": "sonnet",
+ "tokens": null,
+ "result": "differences row for SYS_statmount, SYS_listmount, SYS_lsm_get_self_attr, SYS_lsm_set_self_attr, SYS_lsm_list_modules (2.39 lacks them; 2.41 defines them with the same numbers); gate and precheck green",
+ "branch": "task/headers-syscall-kernel-superset-row",
+ "head": "22db64e93",
+ "jobs": [{"host": "shiki", "label": "headers-syscall-kernel-superset-row-gate"}],
+ "rulings": [],
+ "informational": [
+  "libniji's sys/syscall.h has no SYS_mseal (462) or SYS_uretprobe (335); trixie 2.41 defines both with kernel 6.12 headers; no header changed (brief); a follow-up story could add them",
+  "no other SYS_ name differs in presence or value: 2.39 vs libniji on 6.8 headers differ only in the five; 2.41 vs libniji on 6.12 headers only in mseal and uretprobe"
+ ],
+ "refused": [],
+ "impact": [{"kind": "coverage", "what": "differences doc records the five extra SYS_ names", "before": null, "after": null, "unit": null, "measured": false}]
+}
