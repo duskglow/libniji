@@ -1,0 +1,13 @@
+{"task": "HEADERS-NSS-CONFIGURE-LOOKUP",
+ "result": "<nss.h> declares int __nss_configure_lookup(const char *, const char *) (reserved.tsv emit row); rpcbind's line: next red, branch and stock green",
+ "branch": "task/headers-nss-configure-lookup", "head": "a31b9435d",
+ "jobs": [{"host": "mei", "label": "headers-nss-configure-lookup-gate"},
+          {"host": "mei", "label": "headers-nss-configure-lookup-plants"}],
+ "rulings": [],
+ "informational": [
+   "__NIJI_NOTHROW is empty in C, so every generated C declaration lacks the nothrow/leaf attributes the reference's __THROW gives (black-box __builtin_has_attribute probe); codegen only, header-wide; not changed here",
+   "validation/headers_p4.py --no-cxx reports 1386 differences on mei with next's headers too (branch removes 3, adds none): a pre-existing host-level state of P4, not this change",
+   "direct gate escalated: FULL: the train's (headers/reserved.tsv, libc-include/nss.h: generated table or its input)"],
+ "refused": ["Bash: python3 - <<'EOF' ... EOF (heredoc hook; a no-op of mine, nothing lost)"],
+ "impact": [{"kind": "unblock", "what": "rpcbind 1.2.7 build (implicit declaration of __nss_configure_lookup)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "correctness", "what": "P4 callsites.tsv differences for nss.h __nss_configure_lookup", "before": 3, "after": 0, "unit": "differences", "measured": true}]}
