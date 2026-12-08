@@ -437,6 +437,9 @@ struct Loader {
     tls_mark: usize,
     /// `__niji_thread_walk`'s address once looked up (0: not yet).
     thread_walk: usize,
+    /// The C library's object index once the first load into a namespace other than the base one
+    /// looked it up (0: not yet, or none; index 0 is the program): [`Loader::shared`] (DL-22).
+    libc: usize,
     /// `__niji_owner_unload`'s address once looked up (0: not yet).
     owner_unload: usize,
     /// The TLS module IDs of `dlopen`ed modules (DL-17: an unloaded module's ID is reused).
@@ -1237,9 +1240,15 @@ impl Loader {
     /// in the reference, and the C library, whose state is the process's (its per-thread words are
     /// the thread block's, so a second copy would share them with the first; ruling #9393 decides
     /// whether this stays). The one place that decides it.
+    ///
+    /// The C library is the start object with the private start interface (`NIJI_PRIVATE`), not a
+    /// name: [`libc_of`] records it before the first object enters another namespace.
     fn shared(&self, j: usize) -> bool {
+        if j != 0 && j == self.libc {
+            return true;
+        }
         let Some(o) = self.objs_upto(self.n.max(j.saturating_add(1))).get(j) else { return false };
-        matches!(soname(o), Some(s) if s == b"libc.so.6" || s == Native::INTERP.as_bytes())
+        matches!(soname(o), Some(s) if s == Native::INTERP.as_bytes())
     }
 
     /// Whether object `j` can be matched by the call in progress: it is in [`Loader::space`], or
@@ -2551,6 +2560,9 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         dlerr::set(&[b"invalid mode", EINVAL_TEXT]);
         return (0, Ctors::none());
     }
+    if space != 0 {
+        libc_of(l);
+    }
     if given.is_empty() {
         // The program's handle from any namespace (N-2).
         reopen(l, 0, m);
@@ -2920,6 +2932,20 @@ fn grow_cold(l: &mut Loader, len: usize, written: usize) -> bool {
     }
     l.room = len;
     true
+}
+
+/// Records in [`Loader::libc`] the start object that defines `__niji_thread_walk` at `NIJI_PRIVATE`
+/// (the C library, whatever its name), once: only a load into another namespace asks (DL-22), so
+/// a program that never calls `dlmopen` never looks.
+#[cold]
+#[inline(never)]
+fn libc_of(l: &mut Loader) {
+    if l.libc != 0 {
+        return;
+    }
+    let req = Request::new(start::private::THREAD_WALK, Want::Version(start::private::NODE));
+    let n = START_N.load(Acquire).min(l.n);
+    l.libc = syms_of(&l.syms, n).iter().position(|s| s.lookup(&req).ok().flatten().is_some()).unwrap_or(0);
 }
 
 /// The C library's `__niji_thread_walk` (a start object's, at `NIJI_PRIVATE`), looked up once

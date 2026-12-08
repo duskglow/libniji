@@ -20,7 +20,7 @@ here should be used in production. In particular:
 * **The dynamic loader is complete enough to run real programs, but not every program.** `ld-linux` loads shared
   objects, honours `LD_PRELOAD` and provides `dlopen`, `dlsym` and `dlclose`. C++ programs linked against the shared
   `libstdc++.so.6` run: the loader binds C++ unique symbols (`STB_GNU_UNIQUE`) by the order of the global scope, and
-  the table `dlopen` keeps of them grows as needed. Some features (`dlmopen`, lazy
+  the table `dlopen` keeps of them grows as needed. Some features (lazy
   binding, `LD_AUDIT`) are not provided yet. Running unmodified glibc-linked binaries that need compatibility-only symbol versions (phase 15) is
   not supported yet and has not been demonstrated.
 * **libniji as the system C library is experimental.** The system packages (`libc6`, `libc-bin`, `libc6-dev` and
