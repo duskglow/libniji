@@ -1,4 +1,9 @@
-# LOCALE-ARCHIVE-LOAD-COST: handoff (leg 3, final)
+# LOCALE-ARCHIVE-LOAD-COST: handoff (leg 4, hand-back)
+
+Leg 4: plants7 (mei, on e3d7fa9bf, with a tested-content record): 7 plants, 7 CAUGHT; results in
+handoff/LOCALE-ARCHIVE-LOAD-COST-plants.txt. Gate3 (direct tier, e3d7fa9bf): 12798 passed, 2 failed = heap_meta_products find_over_200000_entries_bounds_its_address_space in the products and native modes only (fails on base 3c03c210b too, job findneed; INFORMATIONAL); conformance 148/0. Code unchanged since
+e3d7fa9bf; this leg added only handoff/report commits. Nothing remains for this story; the two "Not done" items below
+are follow-up stories.
 
 Branch task/locale-archive-load-cost, base origin/next 3c03c210b, head: see `git log -1` (code head e3d7fa9bf; later
 commits are handoff/report only). Role mei:~/w/s2. Mei scratch: ~/work/locale-archive-load-cost/ (run.sh + summ.py =
@@ -34,17 +39,5 @@ median-of-3 table; A/ = head build, B/ -> base build, C/ = leg-1-only build c5df
 - A codeset-mismatch archive case (record whose LC_CTYPE codeset differs from its name) for a plant on
   settled_category's `Some(true)` match: needs a crafted archive in the locale_data fixture.
 
-## Exact next step (leg 4; run deadline 17:24Z)
-1. `ssh mei '~/bin/jobwait locale-archive-load-cost-gate3'` (started 16:04 on e3d7fa9bf, ~60 min). Expected: green except
-   heap_meta_products find_over_200000 (fails on base too, job findneed; INFORMATIONAL in the report). Any other red: read it.
-2. Sync the branch head (c8a182de6 or later; only handoff/ differs from e3d7fa9bf):
-   `bash ~/src/liella-ops/tools/sync_role.sh --story LOCALE-ARCHIVE-LOAD-COST --base origin/next <worktree> mei s2`
-   (do not pipe it: a BUSY refusal must stop the next command).
-3. ops handback-check (leg 3 got: head RED = role not synced; check5/counts6/plants5 "no tested-content record, not
-   judged"; gate3 WAIT). plants5 ran on fcf976e71: e3d7fa9bf changed only an xtask unit test, so plants stand; if the
-   precheck insists on a judged plants job, rerun `cargo xtask plants handoff/LOCALE-ARCHIVE-LOAD-COST-plants.txt --dir
-   /dev/shm/claude/locale-archive-load-cost/plants6` under jobrun from ~/w/s2 (~19 min).
-4. Update head/jobs in handoff/reports/LOCALE-ARCHIVE-LOAD-COST.json (gate3 result), hand back with JOBS:.
-Never leave stray runners: killing a gate needs `~/bin/kill-label <label> --kill`, and its `xtask affected` may survive
-as an orphan (ppid 1) in ~/w/s2: kill that tree too (leg 3 had to).
-The two "Not done" items are follow-up stories.
+## Exact next step
+None for this story: handed back (leg 4). Review/merge is the coordinator's; the "Not done" items are follow-ups.

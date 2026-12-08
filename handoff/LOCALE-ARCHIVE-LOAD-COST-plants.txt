@@ -8,3 +8,11 @@ own-not-written | crates/boundary/src/locale.rs | lit:Some(crate::conv::loader_c
 note-wrong-slot | crates/boundary/src/ld/image.rs | lit:CTYPE_COPIES.get(k) ==> CTYPE_COPIES.get(5 - k) | cargo test -p niji-boundary --test s07_locale_symbols -- legacy_ctype_objects | msg:s05_ctype_legacy_objects
 prefix-refuses-all | crates/ld/src/reloc.rs | lit:if !rest.starts_with(b"__ctype") { ==> if rest.starts_with(b"__ctype") { | cargo test -p niji-ld --test reloc -- reloc_notes_the_programs_copy | msg:only the pointer-wide GLIBC_2.2.5 copies are noted
 settled-reads-ctype-slot | crates/core/src/locale/mod.rs | lit:Category::parse(record.category(cat)?).map(Data::File) ==> Category::parse(record.category(Cat::Ctype)?).map(Data::File) | cargo test -p niji --test locale_data -- find_cached_answers_every_category_as_find | msg:damaged LC_TIME slot
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# note-any-version: CAUGHT, caught by reloc reloc_notes_the_programs_copy_of_the_legacy_ctype_objects
+# note-narrow-copy: CAUGHT, caught by reloc reloc_notes_the_programs_copy_of_the_legacy_ctype_objects
+# note-not-passed: CAUGHT, caught by s07_locale_symbols legacy_ctype_objects_give_an_old_binary_the_c_tables
+# own-not-written: CAUGHT, caught by s07_locale_symbols legacy_ctype_objects_give_an_old_binary_the_c_tables
+# note-wrong-slot: CAUGHT, caught by s07_locale_symbols legacy_ctype_objects_give_an_old_binary_the_c_tables
+# prefix-refuses-all: CAUGHT, caught by reloc reloc_notes_the_programs_copy_of_the_legacy_ctype_objects
+# settled-reads-ctype-slot: CAUGHT, caught by locale_data find_cached_answers_every_category_as_find
