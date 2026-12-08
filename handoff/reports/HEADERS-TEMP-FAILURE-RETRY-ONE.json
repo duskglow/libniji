@@ -1,0 +1,25 @@
+{
+  "task": "HEADERS-TEMP-FAILURE-RETRY-ONE",
+  "result": "COMPLETE: <unistd.h> and <signal.h> carry one TEMP_FAILURE_RETRY text under one emit-once guard (GNU levels, as stock by probe); header_check gains samedef (two headers defining one macro differently fail) with 8 listed known rows (5 reference, 3 L_* defects for a generator story)",
+  "branch": "task/headers-temp-failure-retry-one",
+  "head": "d10f8e866",
+  "jobs": [
+    {"host": "mei", "label": "headers-temp-failure-retry-one-gate2"},
+    {"host": "mei", "label": "headers-temp-failure-retry-one-plants3"},
+    {"host": "mei", "label": "headers-temp-failure-retry-one-hcheck2"},
+    {"host": "mei", "label": "headers-temp-failure-retry-one-pre3"}
+  ],
+  "rulings": [
+    {"item": "L_SET/L_INCR/L_XTND: sys/file.h spells 0/1/2, unistd.h/signal.h SEEK_*; libniji guards each name separately, so unistd.h + sys/file.h redefines under -Wsystem-headers (listed as defect in headers/samedef-listed.tsv)", "recommendation": "brief a header-generator story: one group guard for the three names, then drop the three rows"}
+  ],
+  "informational": [
+    "header_probe visibility unistd.h,signal.h: libniji rerun byte-identical to the base headers' rerun; probe_compare shows 16 differences already present on next (signal.h siginfo si_* macros in strict levels, __sysconf), none for TEMP_FAILURE_RETRY",
+    "plants2 filter-too-narrow survived as an equivalent mutant (signal.h reached through its includers); replaced by a scsi/scsi.h skip, plants3 6/6",
+    "team channel #29: plants warm copies keep generated files an earlier plant's command wrote"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "signal.h + unistd.h under _GNU_SOURCE compile with -Wall -Werror against target/niji/include (C and C++, both orders): was a TEMP_FAILURE_RETRY redefinition", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "header_check samedef: cross-header macro identity over all accepted configurations (mei 35 s wall at 16 threads)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
