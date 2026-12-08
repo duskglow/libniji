@@ -25,8 +25,8 @@ Branch `task/affected-packaging-ld`, based on origin/next 74f575d95. Role mei:~/
 
 ## Jobs (mei)
 
-affected-packaging-ld-unit1 (124 affected tests ok on the uncommitted tree), then on 2c0d148ba: -precheck1,
--plants1 (9 plants), -gate1. See the report json for the final list.
+affected-packaging-ld-unit1 (124 affected tests ok, uncommitted tree); on 2c0d148ba: -precheck1 GREEN (35 checks),
+-gate1 ok (direct tier: xtask unit tests); -plants1 refused (lit: with " | "), -plants2 9/9 CAUGHT on 59b631049. Done: COMPLETE.
 
 ## Next step
 
