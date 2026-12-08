@@ -13,7 +13,7 @@ versions.tsv: 4818 versioned symbol rows, 14 libraries, 40 version nodes
 empty-versions.tsv: 3 version definitions no exported symbol carries
 libm-ulps.tsv: 284 rows, 73 functions
 ftm-configs.tsv: 40 configurations
-visibility.tsv: 82111 rows, 241 headers, 14862 names
+visibility.tsv: 82112 rows, 242 headers, 14862 names
 callsites.tsv: 7923 call-site rows, 3799 functions
 noexcept.tsv: 3798 rows
 diagattrs.tsv: 1024 functions
@@ -131,3 +131,4 @@ C library's own files and their order (line markers tell those from the kernel U
 text; the per-configuration sequences are merged into one order per header, and each macro visibility.tsv shows in
 the header gets its rank: 39348 rows. headers-gen emits a header's macros in that order (Yohane's report of 11-29:
 libapparmor builds its protocol-name table from <netinet/in.h>'s `-dD` order, first name per value).
+visibility.tsv (HEADERS-ALWAYS-INLINE-BITS-POLL, D-X.189, coordinator note #9154): one row added by hand, `bits/poll.h - include-error *`, from a black-box probe on the reference system (Ubuntu GLIBC 2.39-0ubuntu8.9, GCC 13): `#include <bits/poll.h>` alone fails in all 40 configurations of ftm-configs.tsv; no other row changed.
