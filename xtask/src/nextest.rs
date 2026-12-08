@@ -534,7 +534,9 @@ pub fn run(cargo: &str, root: &std::path::Path, args: &[String]) -> Result<(), S
 pub fn run_with(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)]) -> Result<(), String> {
     let mut cmd = Command::new(cargo);
     cmd.envs(env.iter().copied());
-    let skip_log = root.join("target/niji-skips.log");
+    // One file per run: `affected --run` runs several crates' steps side by side, and a shared file was emptied
+    // by each step's start, losing the lines of the steps already running (COST-TEST-COUNTS).
+    let skip_log = root.join(format!("target/niji-skips-{}.log", std::process::id()));
     let _ = std::fs::remove_file(&skip_log);
     poison(&mut cmd).current_dir(root).args(["nextest", "run"]).args(args).env("NIJI_SKIP_LOG", &skip_log).stderr(Stdio::piped());
     if let Some(t) = chosen_test_threads(args) {
@@ -553,7 +555,9 @@ pub fn run_with(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&s
         }
     }
     let status = child.wait().map_err(|e| format!("cannot wait for {cmd:?}: {e}"))?;
-    print!("{}{}", skip_report(&std::fs::read_to_string(&skip_log).unwrap_or_default()), tally.report(status.success()));
+    let report = skip_report(&std::fs::read_to_string(&skip_log).unwrap_or_default());
+    let _ = std::fs::remove_file(&skip_log);
+    print!("{report}{}", tally.report(status.success()));
     let _ = std::io::stdout().flush();
     if status.success() { Ok(()) } else { Err(format!("{cmd:?} failed: {status}")) }
 }
