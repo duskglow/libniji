@@ -1,0 +1,22 @@
+{
+  "task": "TRANSCRIPTS-SKIP-NO-ICONV",
+  "result": "xtask product tests share one guard: a missing or stale product skips with its reason outside a gate and fails inside one (the gate sets NIJI_PRODUCTS_BUILT after its products build); the gencat transcript test no longer fails on stale links",
+  "branch": "task/transcripts-skip-no-iconv",
+  "head": "b9553c59a",
+  "jobs": [
+    {"host": "mei", "label": "transcripts-skip-no-iconv-gate1"},
+    {"host": "mei", "label": "transcripts-skip-no-iconv-plants1"},
+    {"host": "mei", "label": "transcripts-skip-no-iconv-precheck2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Premise stale on next 700e17998 (flags #9210/#9211, coordinator agreed): with no products the whole cargo test -p xtask passes, every product test skipping with its reason (mei job transcripts-skip-no-iconv-noprod1). The real defect was the gencat transcript test on STALE products (target/niji-test kept, target/niji gone): ENOENT on every gencat transcript (job transcripts-skip-no-iconv-stale1); fixed.",
+    "Not covered by a plant: the NIJI_PRODUCTS_BUILT on cargo xtask test's workspace tests (main.rs workspace_tests, the escalated FULL path); a plant on it needs a FULL gate. The affected --run path is planted end to end (gate-planted-skip).",
+    "FULL: the train's (xtask/src/main.rs, xtask/src/nextest.rs: xtask commands are part of the gate); the direct tier ran."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "gencat transcript test on stale products: fails with ENOENT -> skips with the gone loader named", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "a product the gate's build leaves out now fails the xtask tests that need it instead of passing as a hidden skip (7 plants caught incl. one through affected --run)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
