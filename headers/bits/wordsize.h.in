@@ -1,0 +1,13 @@
+@@generated
+/* bits/wordsize.h: the x86-64 word size in bits (psABI), for programs that include it directly (the SL-HEADERS-1
+   corpus: two packages) and through <sys/cdefs.h>. Usable alone in every configuration, as the reference's
+   (black-box probe, HEADERS-ALWAYS-INLINE-BITS-POLL). */
+#ifndef __NIJI_H_bits_wordsize_h
+#define __NIJI_H_bits_wordsize_h 1
+
+#define __WORDSIZE 64
+#define __SYSCALL_WORDSIZE 64
+@@owns __WORDSIZE_TIME64_COMPAT32
+#define __WORDSIZE_TIME64_COMPAT32 @@value(__WORDSIZE_TIME64_COMPAT32)
+
+#endif
