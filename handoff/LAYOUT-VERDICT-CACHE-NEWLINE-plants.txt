@@ -1,0 +1,9 @@
+vc-newline-refused | xtask/src/layout_verdict.rs | lit:        t.push_str(&escape(l)); ==>         if l.contains('\n') { return Err("an ok line holds a newline".into()); } t.push_str(l); | cargo test -p xtask --bin xtask -- layout_verdict:: | msg:unwrap\(\)|an ok line holds a newline
+vc-no-unescape | xtask/src/layout_verdict.rs | lit:unescape(l)).collect::<Result<_, _>>()?)) ==> l.to_string()).collect())) | cargo test -p xtask --bin xtask -- layout_verdict:: | msg:left:|assertion
+vc-v1-accepted | xtask/src/layout_verdict.rs | lit:const MAGIC: &str = "niji layout verdict 2"; ==> const MAGIC: &str = "niji layout verdict 1"; | cargo test -p xtask --bin xtask -- layout_verdict:: | msg:left:|assertion|panicked
+vc-bad-escape-ok | xtask/src/layout_verdict.rs | lit:_ => return Err("a bad escape in a stored line".into()), ==> _ => o.push('?'), | cargo test -p xtask --bin xtask -- layout_verdict:: | msg:corrupt entry 1 read as a pass
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# vc-newline-refused: CAUGHT, caught by xtask layout_verdict::tests::a_multi_line_ok_verdict_round_trips
+# vc-no-unescape: CAUGHT, caught by xtask layout_verdict::tests::a_multi_line_ok_verdict_round_trips
+# vc-v1-accepted: CAUGHT, caught by xtask layout_verdict::tests::a_multi_line_ok_verdict_round_trips
+# vc-bad-escape-ok: CAUGHT, caught by xtask layout_verdict::tests::a_multi_line_ok_verdict_round_trips

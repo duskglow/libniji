@@ -16,6 +16,9 @@ three runs are compared per probe.
 | `cfgrules.sh` | chroot | `dpkg-buildpackage -T` rules file: the dh `build` sequence up to and including the configure step |
 | `extract.py` | build host | probe answers per side: autoconf cache and output variables, generated headers, perl `config.sh`, meson checks, CMake cache |
 | `diff.py` | build host | per package probes compared / noisy (stockA != stockB) / differing (stock agrees with itself, libniji differs) |
+| `after.sh` | build host | after the configure runs: extract, diff, the one rerun of a package whose difference may be a killed conftest, the final diff, `differing.tar` |
+| `signals.py` | build host | the differing packages with a config.log check whose conftest ended by a signal on a side while the check's result differs between sides |
+| `test_rerun.py` | build host / gate | the rerun and the kept tars on a recorded config.log pair (`xtask/tests/snapshot_validate.rs` runs it) |
 | `why.py` | build host | the config.log (or meson-log) blocks of one probe on both sides: command, compiler messages, test program |
 | `mklist.sh` | build host | the package list from Aqours' stage-2 `*.result` files |
 | `pilot.list` | | a 10-package set with the known gaps (the 1127B ybuild set, perl, apt, glib2.0, gcc-14) |
@@ -37,6 +40,24 @@ Outputs in the run dir: `summary.txt` (per package), `diff.tsv` (every differing
 (status, build-dep, source and configure logs, the probe files). A later snapshot story reruns it with its own
 debs and expects 0 libniji-class rows in `diff.tsv` beyond the recorded differences listed in
 `handoff/CONFIGURE-DIFF-report.md`.
+
+## A conftest ended by a signal: one rerun (CDIFF-RERUN-ON-SIGNAL)
+
+Under load a conftest can be killed by its own alarm (config.log `$? = 142`) and the check answers as if the
+feature were missing, on that side only (A-28 libunistring, A-31 inetutils: the getcwd long-file-name check). After
+the first diff, `signals.py` lists every package that has a `diff.tsv` row and a config.log check that, on some
+side, ran a command ending with exit status 128 or more while the check's result line differs between the sides
+(`signals.tsv`: package, side, status, config.log, check). Each listed package is configured once more on every
+side in `<run>/rerun` (never a second time), and `diff.py --rerun` keeps a row of such a package only if the rerun
+still has that probe differing (with the rerun's values). `rerun.tsv` says, per row, `kept still-differs`,
+`dropped rerun-agrees` or `kept rerun-nodata` (the rerun gave no probes); `summary.txt` marks the package
+`rerun:kept=K,dropped=D` and ends with `cdiff: RESULT rerun=P rerun-kept=K rerun-dropped=D`. config.log does not
+name the cache variable a check sets, so the rerun is triggered per package by the signalled check's differing
+result, not per row; a check killed the same way with the same result on every side never triggers it.
+
+`differing.tar` (beside `diff.tsv`) keeps every differing package's `pkgs/<pkg>/out/*.tar` and its rerun's, so
+`why.py` can be run on a difference after the RAM run dir is gone (untar it into an empty dir and point `why.py`
+at that dir).
 
 ## Known limits
 

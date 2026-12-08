@@ -11,7 +11,8 @@
 # each other or share a line. The test's parser (`parse_bounds`) rejects a table that breaks any of this.
 
 # The same as EMPTY_CALLS for the main calling clock_gettime (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
-CLOCK_CALLS	24	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
+# PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 24 -> 25.
+CLOCK_CALLS	25	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # The dynamic probe, one row per mode of DYN_PROBE_MODES (init_dynamic_startup_only_program_stays_within_its_page_fault_bound).
 # The history of the three rows (first the absolute bound, then the ratio):
@@ -170,7 +171,10 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	17040/15951	user in
 # (MALLOC-SECCOMP-SSHD-2, coordinator rulings #8968 and #8983): the heap's allowed-node question
 # (`get_mempolicy`, which still decides whether shards follow nodes, D-3.28) is asked at start-up,
 # so that after start-up the allocator makes no call a sandbox may kill.
-EMPTY_CALLS	24	system calls besides openat of a dynamic empty main (init_dynamic_start_system_calls_stay_within_their_bounds)
+# Each of the three bounds rose by 1 again for D-22.31 (PTHREAD-STACK-RLIMIT-ONCE, coordinator ruling #9205):
+# `RLIMIT_STACK` is read at start-up (one `prlimit64`), so that `pthread_create` makes no rlimit call after a
+# sandbox is in. 24 -> 25.
+EMPTY_CALLS	25	system calls besides openat of a dynamic empty main (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # The faults of a program's first `%.2f` (PERF-FIRSTCALL-MKTIME-SNPRINTF). `format_float` with the
 # full decimal expansion inlined had a 24 KiB frame whose prologue probed six stack pages.
@@ -264,7 +268,8 @@ LOCALTIME_RATIO	1125/1125	whole-process page faults up to the end of the first l
 STATE_DECLARED_MAX	8192	the largest object, in bytes, startup-state.list may declare (init_startup_data_accesses_are_in_the_data1_cluster)
 
 # The same as EMPTY_CALLS for the main calling three libraries (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
-THREE_CALLS	51	system calls besides openat of a dynamic main calling three libraries (init_dynamic_start_system_calls_stay_within_their_bounds)
+# PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 51 -> 52.
+THREE_CALLS	52	system calls besides openat of a dynamic main calling three libraries (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # "tool" mode: a coreutils-shaped program (setlocale, bindtextdomain, atexit, getenv, strtoimax,
 # printf), see `init_coreutils_shaped_program_stays_within_its_page_fault_bound`.

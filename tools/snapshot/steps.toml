@@ -477,9 +477,10 @@ extract = { two-side = 'TWO-SIDE .*libniji-vs-both=(\d+)' }
 results = '^TWO-SIDE '
 masks = [['=\d+', '=N']]
 rows = { file = "diff.tsv", key = [0, 2, 6] }
-keep = ["{ram}/cdiff-{attempt}/diff.tsv"]
+keep = ["{ram}/cdiff-{attempt}/diff.tsv", "{ram}/cdiff-{attempt}/rerun.tsv", "{ram}/cdiff-{attempt}/signals.tsv",
+        "{ram}/cdiff-{attempt}/differing.tar"]
 outputs = ["{ram}/cdiff-{attempt}/diff.tsv"]
-note = "scratch in the class's RAM dir (run refuses a ram dir that is not RAM; on disk it was disk-bound), the rows kept in the state dir; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
+note = "scratch in the class's RAM dir (run refuses a ram dir that is not RAM; on disk it was disk-bound), the rows kept in the state dir; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv. A differing package whose check's conftest ended by a signal is rerun once (rerun.tsv, signals.tsv); each differing package's out/*.tar is kept in differing.tar"
 
 # ---------------------------------------------------------------- 8 package units and builds
 [[step]]

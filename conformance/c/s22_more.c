@@ -5,7 +5,8 @@
  * one offset from the thread pointer in every thread; the rseq area is live; thread CPU clocks
  * advance; scheduling and affinity per thread; process-shared mutexes and semaphores across
  * fork; semaphore errors; close as a cancellation point still closes; jmp_buf pointers are
- * mangled; no shadow stack is enabled (D-21.3). */
+ * mangled; no shadow stack is enabled (D-21.3); the default stack size is the start-up
+ * RLIMIT_STACK and reading it makes no call a sandbox may forbid (stack_sandbox.h, D-22.31). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -25,6 +26,8 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "stack_sandbox.h"
 
 extern ptrdiff_t __rseq_offset;
 extern unsigned int __rseq_size;
@@ -187,6 +190,11 @@ int main(void)
 {
     signal(SIGALRM, stalled);
     alarm(60);
+    /* The default stack under a sandbox (stack_sandbox.h, D-22.31), first: before any thread
+     * call of this program could read a default attribute, so a library that reads the limit on
+     * first use is caught. The static start; s22_stack_sandbox runs it after a dynamic start. */
+    if (stack_sandbox_check() != 0)
+        return 32;
     /* Inheritance: mask, rounding mode, affinity. */
     sigset_t m;
     sigemptyset(&m);

@@ -37,7 +37,9 @@ deviating for its own sake is never enough.
 
 **Every accepted difference is documented and can be undone.** It gets a row in
 [docs/differences-from-glibc.md](differences-from-glibc.md) that states what libniji does and
-what it gains, in neutral words (describe libniji's behaviour; never characterise glibc's). It
+what it gains, in neutral words (describe libniji's behaviour; never characterise glibc's); the
+row is written as its own fragment in [docs/differences.d/](differences.d/README.md), from which
+the document is generated, so two changes that each add a difference do not edit one table. It
 also gets a compatibility option in [docs/compat-flags.md](compat-flags.md) that restores
 glibc's behaviour for a program that depends on it, unless, again, there is a very good reason
 not to offer one; that reason is recorded in the row. An option costs nothing when it is not
