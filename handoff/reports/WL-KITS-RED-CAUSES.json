@@ -2,7 +2,7 @@
  "result": "nightly wl_kits red rows grouped into 3 causes plus measurement notes (dynamic start: ctype-object dlsym builds the dlopen loader since 11-24 (+23 faults, +74k instr per start), ld.so whole-table passes, loader stack/relocated pages; static heap footprint: ls-l-enUS, du (regressed 11-24..11-25), tar-c; sed-s launch-context and per-host input), 6 ranked story proposals in docs/plans/WL-KITS-RED-CAUSES.md",
  "branch": "task/wl-kits-red-causes",
  "head": "f414f3b36",
- "jobs": [{"host": "mei", "label": "wl-kits-red-causes-kits"}, {"host": "mei", "label": "wl-kits-red-causes-precheck2"}],
+ "jobs": [{"host": "mei", "label": "wl-kits-red-causes-gate"}, {"host": "mei", "label": "wl-kits-red-causes-kits2"}, {"host": "mei", "label": "wl-kits-red-causes-kits"}],
  "rulings": [{"item": "The release criterion's wl_kits verdict differs by host: tree.tar differs (keke 30afe5ba72d1, mei 006fe7b231e5) and du static flips (keke 1.151, mei below glibc on both trees)", "recommendation": "name keke as the criterion's host, or ship one tree.tar to every host (story WL-KITS-ONE-INPUT)"}],
  "informational": ["CTYPE-OBJECTS-SETLOCALE-3 (0651a9714, merged dec27a871) made every dynamic start that changes LC_CTYPE build the dlopen loader state: 113 -> 136 faults for ls --version between the 11-23 and 11-24 products", "du static faults regressed between de86ab08b and 623550dac (keke 3544 -> 3786 per 10 runs); not bisected; heap-walk-address-space's in-place fit change is the likely cause"],
  "refused": [],
