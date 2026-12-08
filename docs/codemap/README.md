@@ -54,8 +54,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:370, crates/boundary/src/nscache.rs:59 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:914 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:966 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:930 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:982 |
 | `/dev/tty` | crates/boundary/src/stdio.rs:2225, crates/boundary/src/users.rs:914, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:42 |
