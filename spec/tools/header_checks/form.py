@@ -596,9 +596,14 @@ ACCEPTED = [
     # F1: the kernel's newer SYS_ numbers (ruling #9187, differences row; HEADERS-SYSCALL-KERNEL-SUPERSET-ROW).
     (frozenset(("SYS_listmount", "SYS_statmount", "SYS_lsm_get_self_attr", "SYS_lsm_set_self_attr", "SYS_lsm_list_modules")),
      "sys/syscall.h", "defined on one side only", "niji", "ruling #9187"),
-    # Outside the audit's groups; the proposed next story's scope (HEADERS-FORMS-FOLLOWUPS-2): libniji-only definitions.
-    (None, "sched.h", "defined on one side only", "niji", "HEADERS-FORMS-FOLLOWUPS-2"),
-    (frozenset(("__USE_TIME_BITS64",)), "features.h", "defined on one side only", "niji", "HEADERS-FORMS-FOLLOWUPS-2"),
+    # The 2.41 sched_attr names (D-24.12, ruling R3; differences row): stock 2.41 defines each where libniji does, with
+    # the same value and form (black-box probe, HEADERS-FORMS-FOLLOWUPS-2).
+    (frozenset(("SCHED_NORMAL", "SCHED_EXT", "SCHED_FLAG_RESET_ON_FORK", "SCHED_FLAG_RECLAIM", "SCHED_FLAG_DL_OVERRUN",
+                "SCHED_FLAG_KEEP_POLICY", "SCHED_FLAG_KEEP_PARAMS", "SCHED_FLAG_UTIL_CLAMP_MIN", "SCHED_FLAG_UTIL_CLAMP_MAX",
+                "SCHED_FLAG_KEEP_ALL", "SCHED_FLAG_UTIL_CLAMP")),
+     "sched.h", "defined on one side only", "niji", "D-24.12 (ruling R3)"),
+    # Defined as on 2.41 (D-X.178, ruling #8776; differences row).
+    (frozenset(("__USE_TIME_BITS64",)), "features.h", "defined on one side only", "niji", "D-X.178"),
 ]
 
 

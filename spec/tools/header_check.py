@@ -35,7 +35,8 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 
 Prints one FAIL line per failing unit and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
-a plant's command); selecting none fails.
+a plant's command); selecting none fails. A module's problems run counts one unit per FAIL line it returns, or one
+passed unit when it returns none.
 
 The units run in parallel (HEADER-CHECK-PARALLEL): at most `--jobs` compilers at a time (default and ceiling: the
 CPUs this process may use, `cpu_budget`), counted over the units, the clang P5 and P8 units and every compiler the
@@ -546,9 +547,10 @@ def fork_problems(mods, ctx, only, work):
 
 def join_problems(runs):
     """Wait for every `fork_problems` child, then print each one's output and return the problems of all, in module
-    order (a serial run's). A module whose `problems` raised, or whose process died, ends the run with its traceback."""
+    order (a serial run's), and how many modules' runs found none. A module whose `problems` raised, or whose process
+    died, ends the run with its traceback."""
     status = {pid: os.waitpid(pid, 0)[1] for _, pid, _ in runs}
-    problems = []
+    problems, clean = [], 0
     for name, pid, out in runs:
         with open(out) as f:
             sys.stdout.write(f.read())
@@ -562,7 +564,8 @@ def join_problems(runs):
             sys.stderr.write(value)
             sys.exit(f"header_check: the problems of {name} raised")
         problems += value
-    return problems
+        clean += not value
+    return problems, clean
 
 
 def rows(rel):
@@ -681,9 +684,12 @@ def main():
         for _, pid, _ in runs:
             os.waitpid(pid, 0)
         raise
-    problems += join_problems(runs)
-    # Printed in a serial run's order: the problems, the units, clang P5, P8.
-    fails, total = len(problems), len(problems)
+    found, clean = join_problems(runs)
+    problems += found
+    # Printed in a serial run's order: the problems, the units, clang P5, P8. Each FAIL line of a problems run is a
+    # failed unit; a module whose problems ran and found none is one passed unit (so `--only form` selects the form
+    # probe's run, HEADERS-FORMS-FOLLOWUPS-2).
+    fails, total = len(problems), len(problems) + clean
     for p in problems:
         print(f"FAIL {p}")
     for before, segment in (([], results[:len(jobs)]), (clang_lines, results[len(jobs):])):
