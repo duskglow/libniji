@@ -15,7 +15,8 @@ cc -std=c17 -O1 -static -nostdlib -fno-builtin -I "$T/include" "$T/niji-crt1.o" 
 python3 -I "$here/cases_edge.py" > cases1.txt
 python3 -I "$here/cases_bytes.py" > cases2.txt
 python3 -I "$here/cases_sweep.py" > cases3.txt
-for t in 1 2 3 4; do
+python3 -I "$here/cases_surrogates.py" > cases5.txt
+for t in 1 2 3 4 5; do
     if [ "$t" = 4 ]; then
         python3 -I "$here/back.py" r-3.txt > cases4.txt
     fi

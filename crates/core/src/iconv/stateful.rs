@@ -125,9 +125,6 @@ enum Step {
     /// Invalid, reported at the mark: `//IGNORE` skips the byte at the mark and continues outside
     /// base64.
     AtMark,
-    /// A low surrogate without a high one, reported at the mark: `//IGNORE` drops it and
-    /// continues in this state.
-    LowAlone(u32),
 }
 
 fn decode_iso2022jp(d: u32, rest: &[u8]) -> Step {
@@ -201,7 +198,8 @@ fn decode_utf7(d: u32, rest: &[u8], imap: bool) -> Step {
     let base = d_pack(count, bits & ((1 << count) - 1), None);
     match (high, unit) {
         (None, 0xD800..=0xDBFF) => Step::Shift(1, d_pack(count, bits & ((1 << count) - 1), Some(unit)), true),
-        (None, 0xDC00..=0xDFFF) => Step::LowAlone(base),
+        // Probed: a low surrogate alone is a character; the target decides (UCS-4 and UTF-7
+        // carry it, UTF-8 refuses it at the mark).
         (None, _) => Step::Char(unit, 1, base),
         (Some(h), 0xDC00..=0xDFFF) => Step::Char(0x1_0000 + (h << 10) + (unit - 0xDC00), 1, base),
         (Some(_), _) => Step::AtMark,
@@ -258,7 +256,8 @@ fn encode_step(to: Codec, e: u32, c: u32, put: &mut Put<'_>) -> Option<(usize, u
         _ => {
             let imap = to == Codec::Utf7Imap;
             let shift = if imap { b'&' } else { b'+' };
-            if c > 0x10_FFFF || super::is_surrogate(c) {
+            // Probed: a surrogate code point is written as its UTF-16 unit.
+            if c > 0x10_FFFF {
                 return None;
             }
             let (count, bits) = ((e >> 1 & 3) * 2, e >> 3 & 0xF);
@@ -384,10 +383,13 @@ fn stage(conv: &Conv, e: u32, c: u32, buf: &mut [u8; 64], loc: &Locale) -> Optio
 pub(super) fn convert(conv: &mut Conv, input: &[u8], out: &mut [u8], loc: &Locale, mut written: usize) -> Outcome {
     let (mut read, mut irreversible, mut ignored) = (0usize, 0usize, false);
     let end = |read, written, r: Result<usize, Errno>| Outcome { read, written, result: r };
-    // Where an error is reported that is not the source's own (no room, a character the target
-    // lacks) or concerns a UTF-7 surrogate, and the source state there: after the last character
-    // (or UTF-7 high surrogate), not after a shift.
+    // Where an error is reported that concerns a UTF-7 surrogate, and the source state there:
+    // after the last character or UTF-7 high surrogate, not after a shift. An error that is not
+    // the source's own (no room, a character the target lacks) is reported at `start`, the
+    // start of the character: after the last character (probed: a pair the target lacks is
+    // reported before its high surrogate).
     let mut mark = (0usize, conv.state.dec);
+    let mut start = mark;
     while read < input.len() {
         let rest = input.get(read..).unwrap_or(&[]);
         let (c, used, next) = match source_step(conv.from, conv.state.dec, rest, conv.state.order) {
@@ -428,22 +430,12 @@ pub(super) fn convert(conv: &mut Conv, input: &[u8], out: &mut [u8], loc: &Local
                 conv.state.dec = 0;
                 continue;
             }
-            Step::LowAlone(d) => {
-                if !conv.ignore {
-                    conv.state.dec = mark.1;
-                    return end(mark.0, written, Err(Errno::EILSEQ));
-                }
-                ignored = true;
-                read += 1;
-                conv.state.dec = d;
-                continue;
-            }
         };
         if conv.state.order.is_none() && matches!(conv.from, Codec::Utf16(None) | Codec::Utf32(None)) {
             conv.state.order = Some(Order::Le);
         }
         // A stateful source reports the target's errors at the mark, in the state there.
-        let at = if is_stateful(conv.from) { mark } else { (read, conv.state.dec) };
+        let at = if is_stateful(conv.from) { start } else { (read, conv.state.dec) };
         let mut buf = [0u8; 64];
         match stage(conv, conv.state.enc, c, &mut buf, loc) {
             Some(st) => {
@@ -471,6 +463,7 @@ pub(super) fn convert(conv: &mut Conv, input: &[u8], out: &mut [u8], loc: &Local
         read += used;
         conv.state.dec = next;
         mark = (read, next);
+        start = mark;
     }
     end(read, written, if ignored { Err(Errno::EILSEQ) } else { Ok(irreversible) })
 }
@@ -544,6 +537,10 @@ mod tests {
         let mut out = [0u8; 16];
         let o = ig.convert(b"\x1b$B)!0!", &mut out, &Locale::C);
         assert_eq!((o.read, o.result, &out[..o.written]), (6, Err(Errno::EINVAL), "＾".as_bytes()));
+        // No room after an escape: E2BIG at the last character, before the escape (probed).
+        let mut c = conv(Codec::Iso2022Jp, Codec::Utf8, false, false);
+        let o = c.convert(b"a\x1b$B0!", &mut out[..1], &Locale::C);
+        assert_eq!((o.read, o.written, o.result), (1, 1, Err(Errno::E2BIG)));
     }
 
     /// RFC 1468: text ends in ASCII; the flush writes `ESC ( B` (and E2BIG keeps the state).
@@ -583,6 +580,10 @@ mod tests {
         assert_eq!(run(&mut c, b"a+-b"), (4, Ok(0), b"a+b".to_vec()));
         assert_eq!(run(&mut c, b"Hi Mom -+Jjo--!"), (15, Ok(0), "Hi Mom -☺-!".as_bytes().to_vec()));
         assert_eq!(run(&mut c, b"+2D3eAQ-"), (8, Ok(0), "\u{1F601}".as_bytes().to_vec()));
+        // A direct byte ends base64 and is read again; leftover one bits are EILSEQ there (probed).
+        assert_eq!(run(&mut c, b"+Jjo.x"), (6, Ok(0), "☺.x".as_bytes().to_vec()));
+        assert_eq!(run(&mut c, b"+Jjr-"), (4, Err(Errno::EILSEQ), "☺".as_bytes().to_vec()));
+        c.reset();
         // A lone '+' at the end waits for more.
         let mut out = [0u8; 8];
         let o = c.convert(b"a+", &mut out, &Locale::C);
@@ -603,6 +604,12 @@ mod tests {
         assert_eq!(run(&mut ig, b"+2D3YPd4B-"), (10, Err(Errno::EILSEQ), b"Pd4B-".to_vec()));
         ig.reset();
         assert_eq!(run(&mut ig, b"+2D0AYQ"), (7, Err(Errno::EILSEQ), b"YQ".to_vec()));
+        // A low surrogate alone is a character: UTF-8 refuses it (above), UTF-7 carries it (probed).
+        let mut u = conv(Codec::Utf7, Codec::Utf7, false, false);
+        assert_eq!(run(&mut u, b"a+3gE-"), (6, Ok(0), b"a+3gE-".to_vec()));
+        // A pair the target lacks is reported before its high surrogate (probed).
+        let mut l = conv(Codec::Utf7, Codec::Iso2022Jp, false, false);
+        assert_eq!(run(&mut l, b"a+2D3eAQ-"), (1, Err(Errno::EILSEQ), b"a".to_vec()));
     }
 
     /// RFC 2152: the encoder's direct set, `+-`, and `-` only where the next byte needs it.
@@ -615,6 +622,8 @@ mod tests {
         assert_eq!(run(&mut c, "☺".as_bytes()).2, b"+Jjo-");
         assert_eq!(run(&mut c, "\u{1F601}".as_bytes()).2, b"+2D3eAQ-");
         assert_eq!(run(&mut c, "!~".as_bytes()).2, b"+ACEAfg-");
+        // `+` inside base64 is base64 (probed).
+        assert_eq!(run(&mut c, "☺+".as_bytes()).2, b"+JjoAKw-");
         // Room for less than a character (`+Jj`, the last bits kept): nothing written.
         let mut out = [0u8; 2];
         let o = c.convert("☺".as_bytes(), &mut out, &Locale::C);

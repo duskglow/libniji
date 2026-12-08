@@ -35,12 +35,15 @@ decides; nothing here comes from its source.
   surrogate is an error at the mark; six or more pending bits, or nonzero ones, are an error at the terminator;
   otherwise `-` is absorbed, a direct byte is read again in direct mode and any other byte is `EILSEQ`. The end of
   the input checks nothing (the state stays for the next call). The mark is the start of the call, moved after each
-  character written and after a high surrogate completes. A lone low surrogate is an error at the mark; `//IGNORE`
-  drops that unit and stays in base64. Other errors under `//IGNORE` skip one byte at the error (at the mark for the
-  surrogate errors), in direct mode with the bits cleared.
+  character written and after a high surrogate completes. A low surrogate alone is a character: a target that carries
+  surrogate code points (UCS-4, UTF-7) writes it, and one that does not (UTF-8) refuses it at the mark (`//IGNORE`
+  drops it and stays in base64). A high surrogate not followed by a low one is an error at the mark. Other errors
+  under `//IGNORE` skip one byte at the error (at the mark for the surrogate errors), in direct mode with the bits
+  cleared.
 * **Encoding UTF-7.** Direct: letters, digits, `'(),-./:?`, space, tab, CR, LF. `+` is `+-` (inside base64 it is
   base64-encoded). Everything else is base64 of UTF-16, whole sextets per character, the leftover bits written at the
-  next direct character or the flush (a last sextet, then `-`). Leaving base64 writes `-` only when the next
+  next direct character or the flush (a last sextet, then `-`). A surrogate code point is written as its own
+  UTF-16 unit. Leaving base64 writes `-` only when the next
   character is a base64 letter or `-`. Each character is written whole or not at all (`E2BIG`). Above U+10FFFF:
   `EILSEQ`.
 * **UTF-7-IMAP.** `&` shifts, `,` replaces `/` in base64. Direct: 0x20..0x7E except `&` (`&` is `&-`). In base64 only
@@ -49,7 +52,7 @@ decides; nothing here comes from its source.
 ## Conversion between two codecs
 
 A descriptor with a stateful side reports a failure of the target (`E2BIG`; `EILSEQ` for a character the target
-lacks) at the mark, with the source's state as it was there; an ISO-2022-JP escape does not move the mark. An
+lacks) at the start of that character, with the source's state as it was there: an ISO-2022-JP escape and a UTF-7 high surrogate do not move it. An
 `//IGNORE` skip does not move it either, and an incomplete end of input after a skip is still `EINVAL`. Under
 `//TRANSLIT` the first escape of a candidate may be written alone on `E2BIG`, so a four-byte buffer makes progress.
 
@@ -67,8 +70,9 @@ reference system (glibc 2.39), libniji at this change:
 | 2 | `cases_bytes.py` | every byte alone and after each prefix in each decoder; chunk 1..3 and output rooms 1..5; flush with no room; //TRANSLIT staging | 3,445 | 2 |
 | 3 | `cases_sweep.py` | every JIS X 0208 cell under both escapes; every BMP code point and an astral stride into the three encoders; 900 seeded random decoder inputs with chunking and small rooms | 1,835 | 0 |
 | 4 | `back.py` | the reference's encoder output of list 3 decoded back, whole and one byte at a time | 1,182 | 0 |
+| 5 | `cases_surrogates.py` | lone low and high surrogates, pairs and cut pairs from UTF-7 and UTF-7-IMAP into eleven targets (UCS-4, UTF-32, `WCHAR_T`, UTF-16, UCS-2, UTF-8, ISO-2022-JP, UTF-7, UTF-7-IMAP, ISO-8859-1), whole and one byte at a time, with and without //IGNORE | 1,056 | 168 |
 
-The four differing lines:
+The differing lines:
 
 1. `UTF-8` to `ISO-2022-JP//TRANSLIT` of U+FF71: the reference writes `?`, libniji the full-width katakana; of
    U+2460: the reference writes `(1)`, libniji `1`. Both come from libniji's C-locale transliteration table, shared by
@@ -78,3 +82,7 @@ The four differing lines:
 3. `UTF-8` to `ISO-2022-JP//TRANSLIT`, four bytes of room, "あ€": after the call that ends in JIS X 0208, libniji
    writes `ESC ( B` alone (`E2BIG`), then `EUR`; the reference writes `EUR` with no escape, so its output reads the
    ASCII letters as JIS X 0208. libniji's output is well-formed ISO-2022-JP (`docs/differences.d/iconv/`).
+4. List 5, 168 lines: a lone low surrogate from UTF-7 or UTF-7-IMAP into `UCS-4BE`, `UCS-4LE` or `WCHAR_T`. The
+   reference writes the surrogate code point; libniji's UCS-4 and `WCHAR_T` encoders refuse surrogates (`EILSEQ` at
+   the mark), the same rule as item 2 in the other direction. Into UTF-7 and UTF-7-IMAP the code point is written
+   as the reference does.
