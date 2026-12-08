@@ -484,7 +484,7 @@ pub fn selected_tests_read(root: &Path, read: Reader, crate_dir: &str, name: &st
     let segs: Vec<String> = files.iter().flat_map(|(_, i)| i.mod_names.iter().cloned()).collect();
     let selected = |f: &Func| f.test && (filters.is_empty() || filters.iter().any(|x| crate::affected::filter_may_select(x, &segs, &f.name, exact)));
     if !files.iter().any(|(_, i)| i.funcs.iter().any(selected)) {
-        return Err(format!("the filters select no #[test] fn of {first}"));
+        return Err(format!("the filters select no test function of {first}"));
     }
     let mut idents: BTreeSet<String> = BTreeSet::new();
     let mut reached: Vec<Vec<bool>> = files.iter().map(|(_, i)| vec![false; i.funcs.len()]).collect();
