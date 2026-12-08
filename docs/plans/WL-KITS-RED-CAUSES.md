@@ -34,7 +34,22 @@ sits at 1.093-1.111 and crosses on some nights.
 
 ### 1b. mei reproduction (current next 1a87f7fb5)
 
-RESULT_TABLE_MEI
+Job `wl-kits-red-causes-kits` (mei, exit 0, 1116 s: prep-static 444 s, workloads 667 s, 5 rounds). Verdicts:
+static FAIL (1 row over 1.10, geomean 0.8175), dynamic FAIL (24 rows, geomean 0.8731).
+
+| kit | metric | workload | mei ratio | glibc / libniji | keke 12-08 |
+|---|---|---|---|---|---|
+| static | page faults | ls-l-enUS | 1.141 | 2671 / 3047 | 1.139 |
+| static | page faults | du | 0.948 | 3118 / 2955 | **1.151** |
+| static | page faults | sed-s | 1.100 (not over) | 221 / 243 | 1.104 |
+| static | page faults | tar-c | 1.081 | 409 / 442 | 1.107 |
+| dynamic | instructions:u | printf-loop | 1.395 | 5.61e9 / 7.82e9 | 1.837 |
+| dynamic | page faults | printf-loop 1.564, bash-loop 1.426, ls-l-enUS 1.381, md5sum 1.345, cut-tr-uniq 1.316, seq 1.314, sed-utf8 1.279, tar-tv 1.271, tar-gz 1.271, sed-s 1.258, gzip-d 1.253, ls-lR 1.245, tar-c 1.237, gawk-utf8 1.230, pipe-mix 1.213, gawk-regex 1.198, gawk-sum 1.190, gawk-printf 1.180, gzip-c 1.171, du 1.158, grep-i-utf8 1.158, grep-E 1.144, grep-F 1.134 | | | the same 23 rows (wc 1.082 here) |
+
+Per start (`--version`, mei): ls glibc 379,384 instr / 78 faults, static 111,242 / 71, dynamic 474,679 / 136; printf
+338,801 / 75, 104,852 / 61, 412,512 / 129. The dynamic rows reproduce on both hosts. The static rows other than
+ls-l-enUS are near 1.10 or host-dependent (du, G3). printf-loop's instruction ratio differs by host because glibc's
+own per-iteration cost does (Skylake-SP 281k, Zen 1 218k); libniji's dynamic one is about 400k on both.
 
 ## 2. Causes (step 2)
 
