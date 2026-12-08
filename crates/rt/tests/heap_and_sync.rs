@@ -733,6 +733,23 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 8 * slab, "node 1's segment maps its metadata and 8 slabs first");
     big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 16 * slab, "then it grows by 8 slabs");
+    // LOCALE-ADDRESS-SPACE-2: another mapping inside the next step (a later segment's head in the
+    // window's last page, the locale archive under a limit): the growth maps the 3 slabs below
+    // it instead of ending the segment, and only a step with no slab free maps a new segment.
+    let seg1 = big[0] & !(SEG - 1);
+    pages.maps.borrow_mut().insert(seg1 + meta + 19 * slab, Mapping { len: PAGE, slot: usize::MAX, node: None });
+    // 31 blocks fill the 16 mapped slabs (the ninth holds one), the next one needs a seventeenth.
+    big.extend((0..31).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr));
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 16 * slab, "16 slabs filled, nothing grown");
+    big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 19 * slab, "the refused step maps the 3 slabs below the other mapping");
+    assert_eq!(big.last().map(|&p| p & !(SEG - 1)), Some(seg1), "the block lies in the grown segment");
+    big.extend((0..11).map(|_| heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr));
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 19 * slab, "19 slabs filled, nothing grown");
+    big.push(heap.alloc(&CSys, &pages, 65536, ALIGN).unwrap().addr);
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + 2 * meta + 27 * slab, "no slab fits: a new segment with its metadata and 8 slabs");
+    assert_ne!(big.last().map(|&p| p & !(SEG - 1)), Some(seg1), "the block lies in the new segment");
+    pages.maps.borrow_mut().remove(&(seg1 + meta + 19 * slab));
     for p in big.into_iter().chain([a]) {
         heap.free(&CSys, &pages, p).unwrap();
     }

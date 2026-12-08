@@ -1119,18 +1119,25 @@ impl Heap {
 
     /// Map more of the current segment of `shard` (its lock held) in place, doubling its mapped
     /// slabs by at most 8 (2 MiB: a segment never maps more than 2 MiB it does not use), and hand
-    /// out the first new slab (HEAP-ADDRESS-SPACE). `None` when the window's next part is taken
-    /// by another mapping: the segment then ends there and the caller maps a new one. Cold and
-    /// out of line: it runs once per doubling, never in a short program.
+    /// out the first new slab (HEAP-ADDRESS-SPACE). When that step is refused (another mapping
+    /// in the window's next part, or the address-space limit), as many fewer slabs as fit are
+    /// mapped instead, down to one (LOCALE-ADDRESS-SPACE-2). `None` when not even one
+    /// slab fits: the segment then ends there and the caller maps a new one. With the whole
+    /// step or nothing, a mapping that took the window's last page (the next segment's head,
+    /// 68 KiB at the first reservation) or one placed inside it (the locale archive under
+    /// `ulimit -v`) ended the segment up to 2 MiB early, and the walk mapped one more segment
+    /// (its metadata, 256 KiB, and a step of slabs). Cold and out of line: it runs once per
+    /// doubling, never in a short program; the smaller tries (at most 7 refused calls) only
+    /// where a segment ends.
     #[cold]
     #[inline(never)]
     fn grow_segment<P: Pages>(&self, pages: &P, shard: usize) -> Option<u64> {
         let sh = &self.shards[shard];
         let (idx, mapped) = (sh.seg.load(Relaxed).checked_sub(1)?, sh.mapped.load(Relaxed));
-        let more = mapped.min(SEG_STEP).min(SLABS.checked_sub(mapped)?);
-        if more == 0 || !pages.grow(self.seg_base(pages, idx) + META + mapped * SLAB, more * SLAB, self.node_for(shard)) {
-            return None;
-        }
+        let step = mapped.min(SEG_STEP).min(SLABS.checked_sub(mapped)?);
+        let at = self.seg_base(pages, idx) + META + mapped * SLAB;
+        let node = self.node_for(shard);
+        let more = (1..=step).rev().find(|&k| pages.grow(at, k * SLAB, node))?;
         self.seg_mapped.fetch_add(more * SLAB, Relaxed);
         self.peak_mapped.fetch_max(self.seg_mapped.load(Relaxed) + self.large_mapped.load(Relaxed), Relaxed);
         sh.mapped.store(mapped + more, Relaxed);
