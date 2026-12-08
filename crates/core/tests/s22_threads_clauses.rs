@@ -182,7 +182,7 @@ fn s22_2_c_4() {
 #[test]
 fn s22_2_g_0() {
     // "At startup": the size is taken by the start code (D-22.31), so under a seccomp filter that
-    // kills prlimit64, getrlimit, setrlimit and uname, default-attribute threads and the default
+    // kills prlimit64, getrlimit and setrlimit, default-attribute threads and the default
     // attributes still work, and a later setrlimit leaves the default as it was
     // (`stack_sandbox.h`: s22_more after the static start, s22_stack_sandbox after the dynamic
     // one, on the reference and on libniji).

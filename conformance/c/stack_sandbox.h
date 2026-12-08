@@ -1,12 +1,12 @@
 /* The default thread stack under a sandbox (spec §22.2 default attributes; D-22.31): a program
  * that installs a seccomp filter after start-up, as chrony's `-F 1` does, may forbid the rlimit
- * calls and uname. The default stack size is the RLIMIT_STACK soft limit at start-up, so creating
+ * calls. The default stack size is the RLIMIT_STACK soft limit at start-up, so creating
  * threads with default attributes and reading the default attributes make none of those calls,
  * and a setrlimit(RLIMIT_STACK) after start-up leaves the default for new threads as it was.
  *
  * stack_sandbox_check() runs two forked children and returns 0, or a code from 1 to 9 with a line
  * on standard error. The first lowers RLIMIT_STACK, installs a filter that kills prlimit64,
- * getrlimit, setrlimit and uname, then creates a thread with default attributes and reads the
+ * getrlimit and setrlimit, then creates a thread with default attributes and reads the
  * default size three ways; the second installs the same filter and calls getrlimit, which must
  * kill it (the filter is live). The first child touches no default attribute before the filter, so
  * a library that reads the limit on first use is killed there. A kernel without seccomp filters
@@ -33,7 +33,8 @@
 
 static int stack_sandbox_skipped;
 
-/* Kill prlimit64, getrlimit, setrlimit and uname; allow every other call. 0, or the errno of the
+/* Kill prlimit64, getrlimit and setrlimit; allow every other call (uname too: chrony's list allows
+ * it, and libniji's first new thread mapping asks it, D-22.9). 0, or the errno of the
  * refusal. */
 static int stack_sandbox_filter(void)
 {
@@ -42,10 +43,9 @@ static int stack_sandbox_filter(void)
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
         BPF_STMT(BPF_RET | BPF_K, STACK_SANDBOX_KILL),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_prlimit64, 4, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_getrlimit, 3, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setrlimit, 2, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_uname, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_prlimit64, 3, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_getrlimit, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_setrlimit, 1, 0),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, STACK_SANDBOX_KILL),
     };
@@ -143,7 +143,7 @@ static int stack_sandbox_check(void)
         return 0;
     }
     if (WIFSIGNALED(st) && WTERMSIG(st) == SIGSYS) {
-        fprintf(stderr, "stack_sandbox: killed by a filter that forbids prlimit64, getrlimit, setrlimit and uname: "
+        fprintf(stderr, "stack_sandbox: killed by a filter that forbids prlimit64, getrlimit and setrlimit: "
                         "a default-attribute thread call made one (the default stack size not taken at start-up?)\n");
         return 7;
     }

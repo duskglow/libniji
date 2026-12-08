@@ -5118,15 +5118,6 @@ fn k_vdso() {
     }
     assert_eq!(v.lookup(b"__vdso_clock_gettime", b"LINUX_9.9"), None, "version checked");
     assert_eq!(v.lookup(b"__vdso_nonexistent", b"LINUX_2.6"), None);
-    // The kernel's version note (D-22.31: the thread runtime's kernel version without `uname`):
-    // the major and minor of uname's release. The sublevel is not compared: the note saturates
-    // it at 255, and a distribution's release string may carry its own.
-    let code = vdso::linux_version(&image).expect("the x86_64 vDSO carries a `Linux` version note");
-    let u = K.uname().unwrap();
-    let release: Vec<u8> = u.release.iter().copied().take_while(|&b| b != 0).collect();
-    let mut parts = release.split(|b| !b.is_ascii_digit()).map(|p| std::str::from_utf8(p).unwrap().parse::<u32>().unwrap_or(u32::MAX));
-    let (major, minor) = (parts.next().unwrap(), parts.next().unwrap());
-    assert_eq!((code >> 16, (code >> 8) & 0xff), (major, minor), "note {code:#x} against release {}", String::from_utf8_lossy(&release));
     // Absent or malformed images: no symbols, never a panic.
     assert!(vdso::Vdso::parse(&[]).is_none());
     assert!(vdso::image_len(&[0u8; 64]).is_none());
@@ -5138,8 +5129,6 @@ fn k_vdso() {
         *b ^= 0x5a;
     }
     let _ = vdso::Vdso::parse(&corrupt).map(|v| v.lookup(b"__vdso_time", b"LINUX_2.6"));
-    assert_eq!(vdso::linux_version(&truncated), None, "a truncated image: no note read past its end");
-    let _ = vdso::linux_version(&corrupt);
 }
 
 #[test]

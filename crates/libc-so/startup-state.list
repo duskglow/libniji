@@ -65,7 +65,6 @@ niji_boundary::posix::s27_dynlink::LOADER_DLSYM  # written by a dynamic program'
 niji_boundary::thread::FORBIDDEN
 niji_boundary::thread::TLS_IMAGE
 niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_STACK read at start-up (D-22.31)
-niji_boundary::thread::NO_HUGE  # the huge-page decision of D-22.9, from the vDSO note at start-up (D-22.31)
 symbol __rseq_offset
 symbol __rseq_size
 symbol __libc_single_threaded

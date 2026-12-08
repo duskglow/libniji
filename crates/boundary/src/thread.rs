@@ -198,14 +198,9 @@ fn ask_default_stack() -> usize {
 /// At process start (`crate::runtime`), before any code of the program runs and so before it can
 /// install a seccomp filter: the default stack size from `RLIMIT_STACK` (D-22.31). After start-up,
 /// `pthread_create` and the attribute calls make no rlimit call, and a later `setrlimit` leaves
-/// the default for new threads as it was. Also the kernel version D-22.9's huge-page check needs,
-/// from the vDSO's version note while the vDSO is surely mapped (the program may unmap it later);
-/// without a note the first thread mapping asks `uname`.
+/// the default for new threads as it was.
 pub(crate) fn read_at_start() {
     ask_default_stack();
-    if let Some(code) = crate::sys::vdso_linux_version() {
-        NO_HUGE.store(if rt::stack_needs_nohugepage_code(code) { 1 } else { 2 }, Relaxed);
-    }
 }
 
 /// The initial thread of a process libniji started: its descriptor, the thread list, the
@@ -727,9 +722,6 @@ static NO_HUGE: AtomicU8 = AtomicU8::new(0);
 fn no_huge_pages() -> bool {
     match NO_HUGE.load(Relaxed) {
         0 => {
-            // Not decided at start-up from the vDSO's note (`read_at_start`, D-22.31): no note,
-            // or a process libniji's start code did not start. Never the vDSO here: the program
-            // may have unmapped it.
             let yes = CSys.uname().map_or(true, |u| {
                 let r = u.release.split(|&b| b == 0).next().unwrap_or(&[]);
                 rt::stack_needs_nohugepage(r)

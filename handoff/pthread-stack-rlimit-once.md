@@ -1,39 +1,46 @@
-# PTHREAD-STACK-RLIMIT-ONCE: handoff (shift 3)
+# PTHREAD-STACK-RLIMIT-ONCE: handoff (shift 3 -> 4)
 
 Branch `task/pthread-stack-rlimit-once`, role n1 on keke (EPYC 7551, the CPU of the `startup_instr_c` row).
 Head: the commit carrying this note. Merge base with next: c356487b9 (not merged; no merge named by the brief).
+NOT yet synced to n1, nor built/tested in this final form: the next shift starts at "Next steps".
 
-## What the branch does (decisions in force)
-- D-22.31 (records/decisions/D-22/D-22.31.toml, amends D-22.9): the default thread stack size is the `RLIMIT_STACK`
-  soft limit read once by both start paths (`thread::read_at_start` beside the heap's D-3.27 reads in runtime.rs);
-  `default_stack()` reads lazily only in a process libniji's start code did not start. A later `setrlimit` does not
-  change the default (as stock). The pre-6.7 huge-page check takes the kernel version from the vDSO `Linux` note
-  (`vdso::linux_version`, checked whole), `uname` only without one.
-- `niji_boundary::thread::DEFAULT_STACK` is declared in crates/libc-so/startup-state.list (WINDOW-BIN-BYTES).
-- Tests: conformance/c/stack_sandbox.h (seccomp KILL on prlimit64/getrlimit/setrlimit/uname, then default threads),
-  run by s22_more (static) and the new s22_stack_sandbox (dynamic, reference too), wired in s22_2_g_0;
-  kernel_types::vdso_version_note_is_read_only_when_whole; k_vdso version check; rt stacks_avoid_huge_pages_before_6_7.
-- plan/07-decisions/*.md are train-owned: never run records-gen output into a commit.
+## Final design (decisions in force)
+- D-22.31 (records/decisions/D-22/D-22.31.toml, amends D-22.9; D-22.9 only says "read once at startup (D-22.31)"):
+  RLIMIT_STACK read once by both start paths (`thread::read_at_start` beside the heap's D-3.27 reads, runtime.rs);
+  lazy read only in a process libniji's start code did not start. `DEFAULT_STACK` in crates/libc-so/startup-state.list.
+- `uname` on the first new thread mapping (D-22.9 huge-page check) is UNCHANGED, as base. The vDSO-note variant was
+  removed from the branch (files reverted to c356487b9: kernel vdso.rs, kernel_types.rs, sys.rs, rt thread.rs,
+  appendix_a_primitives.rs). Why: read lazily it faulted in `heap_meta_products::several_nodes_read_the_node_from_rseq`
+  (rseq_node.c unmaps the vDSO, then creates a thread); read at start-up it cost startup_instr_c 2460 (+254 vs base
+  2206; kinstr 163588 -> 167642) vs limit 2237. chrony's `-F 1` list allows uname and getrlimit (not prlimit64),
+  sys_linux.c "Miscellaneous". The variant's code is in commits 6e5438524/3582cd006/b90c265d5 if a ruling wants it.
+- Tests: conformance/c/stack_sandbox.h (filter kills prlimit64/getrlimit/setrlimit, NOT uname now), run by s22_more
+  (static) and new s22_stack_sandbox (dynamic, reference too), wired in s22_threads_clauses::s22_2_g_0.
+- plan/07-decisions/*.md are train-owned: do not commit records-gen output. Record keys in canonical order.
 
 ## Evidence (keke)
-- Counts (`cargo xtask bench --counters-only --count-runs 3 --only cbench_startup`, exact): startup_instr_c base
-  2206 -> branch 2236 (limit 2237 unchanged; headroom now 1); printf 65536 -> 65575, setloc 61800 -> 61815,
-  wctype 62264 -> 62294; startup_kinstr_c 160215 -> 163588. Jobs pthread-stack-rlimit-once-counts-base /
-  -counts-branch (branch job ran on 3582cd006's code; later commits are records/docs only).
-- chronyd 4.6.1 (Debian source, --enable-scfilter; built in a scratch work dir) `-d -F 1 -Q -t 8 -u root -f /dev/null`
-  in `unshare -r`: stock runs (timeout, no kill); base products: "Bad system call", killed at
-  `prlimit64(0, RLIMIT_STACK)` after "Loaded seccomp filter"; branch products: rc 0, offset printed, resolver
-  thread created after the filter.
-- Plants: handoff/PTHREAD-STACK-RLIMIT-ONCE-plants.txt, job pthread-stack-rlimit-once-plants-2: 7 of 7 CAUGHT.
-  (pthread-stack-rlimit-once-plants was stopped by me: it ran on a head before the records key-order fix.)
+- Counts (exact, 3 runs): startup_instr_c base 2206, read-at-start branch 2236 (jobs ...-counts-base, ...-counts-branch,
+  the latter on 3582cd006 whose start path equals the final one), variant B 2460 (job ...-verify-b).
+- chronyd 4.6.1 `-d -F 1 -Q -t 8 -u root -f /dev/null` in `unshare -r` (script keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/
+  run_chrony.sh TAG stock|niji, output dirs chrony_<TAG>_<who>): stock runs; base products: "Bad system call", killed
+  at prlimit64(RLIMIT_STACK) after "Loaded seccomp filter"; branch (3 legs' code, vDSO variant) rc 0. RE-RUN on final.
+- Plants file now 4 plants (vDSO plants removed). Earlier plants-2 (7/7 CAUGHT) and gate (red: rseq test) are SUPERSEDED.
 
-## Sweep (brief item 2), not fixed here
-- RULING NEEDED (channel #2): `pthread_getattr_np` makes sched_getscheduler + sched_getparam per call; stock makes
-  neither (reports a per-thread record). Spec §22.2 says "actual attributes".
+## Sweep (brief item 2), for the hand-back
+- RULING NEEDED: drop `uname` from the first pthread_create (stock makes none): vDSO note at start-up measured +254
+  instr/process; recommend no (chrony allows uname) unless a cheaper source is found.
+- RULING NEEDED (channel #2): pthread_getattr_np makes sched_getscheduler + sched_getparam per call; stock neither.
 - INFORMATIONAL (stock same): getattr_np on the initial thread reads /proc/self/maps + prlimit64;
   sysconf(_SC_NPROCESSORS_ONLN) reads /sys/devices/system/cpu/online.
-- Findings posted: #4 (static program with static TLS: default thread stack reported 8 MiB + 60), #10
-  (TEMP_FAILURE_RETRY defined differently in staged signal.h and unistd.h).
+- INFORMATIONAL: startup_instr_c headroom now 1 (2236 vs 2237). Findings posted #4 (static-TLS stack size), #10.
 
-## State / next step
-See the end of this file for the job status at hand-back.
+## Next steps (in order)
+1. Sync (`sync_role.sh --story PTHREAD-STACK-RLIMIT-ONCE --base origin/next <worktree> keke n1`), precheck job.
+2. Plants: `--dir /dev/shm/claude/PTHREAD-STACK-RLIMIT-ONCE/plants-3`, label pthread-stack-rlimit-once-plants-3.
+3. Gate: label pthread-stack-rlimit-once-gate-2 (affected --run). Then §9 job(s): `cargo xtask test`;
+   `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo test -p niji --test hot_text_products`;
+   diff target/product/release/layout-bins.tsv vs keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/base_layout/base.release.*.
+   Counts on final head (label ...-counts-final). Do not run headers-gen on the role (channel #13).
+4. chrony on final products: `sh ~/work/PTHREAD-STACK-RLIMIT-ONCE/run_chrony.sh final niji`.
+5. Report json, handoff, `ops handback-check`, hand-back (JOBS: precheck?, plants-3, gate-2, §9 labels, counts-final;
+   SUPERSEDED: plants (stopped, old head), plants-2 and gate (vDSO variant; gate red on rseq test), verify-b).

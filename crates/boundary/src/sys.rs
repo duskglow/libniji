@@ -394,18 +394,6 @@ fn resolve_vdso(base: usize) -> [usize; 5] {
     out
 }
 
-/// The running kernel's version code from the vDSO's version note ([`vdso::linux_version`]), from
-/// the base the process entry recorded. `None` without a vDSO or a note, and in a process the entry
-/// did not start (the caller then asks `uname`, rather than reading `/proc/self/auxv` here).
-pub(crate) fn vdso_linux_version() -> Option<u32> {
-    let base = SYSINFO_EHDR.load(Ordering::Acquire);
-    if base == 0 || base == usize::MAX {
-        return None;
-    }
-    let len = vdso::image_len(conv::kernel_image(base, vdso::HEADER_LEN))?;
-    vdso::linux_version(conv::kernel_image(base, len))
-}
-
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 fn vdso_fn(which: usize) -> Option<usize> {

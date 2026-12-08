@@ -1,7 +1,6 @@
 //! vDSO symbol lookup over a byte slice (spec Appendix A.2 "vDSO"; ELF is a normative reference,
 //! OD-2). This is the ELF subset of IP-24 needed before the dynamic linker exists: the dynamic
-//! section, the symbol and string tables, both hash tables, symbol versions, and the kernel's
-//! version note ([`linux_version`]).
+//! section, the symbol and string tables, both hash tables, and symbol versions.
 //!
 //! The boundary turns the kernel's mapping (`AT_SYSINFO_EHDR`) into a slice: first
 //! [`HEADER_LEN`] bytes, then [`image_len`] bytes. Everything here is bounds-checked; a
@@ -15,7 +14,6 @@ pub const MAX_IMAGE: usize = 1 << 20;
 
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
-const PT_NOTE: u32 = 4;
 const DT_NULL: u64 = 0;
 const DT_HASH: u64 = 4;
 const DT_STRTAB: u64 = 5;
@@ -304,50 +302,6 @@ impl<'a> Vdso<'a> {
         }
         None
     }
-}
-
-/// The running kernel's version code from the image's ELF note named `Linux` of type 0: one
-/// 32-bit word `(major << 16) | (minor << 8) | sublevel`, the form of the kernel's
-/// `LINUX_VERSION_CODE` (the sublevel saturates at 255). The x86-64 kernel builds that note into
-/// its vDSO, so a process learns the version from memory it already has, without `uname`, which a
-/// seccomp allow-list may not list (PTHREAD-STACK-RLIMIT-ONCE). `None` without such a note, or
-/// for a damaged image; never a panic.
-pub fn linux_version(image: &[u8]) -> Option<u32> {
-    image_len(image)?;
-    let phoff = usz(u64_at(image, 32)?)?;
-    let phentsize = usize::from(u16_at(image, 54)?);
-    let phnum = usize::from(u16_at(image, 56)?);
-    for i in 0..phnum {
-        let ph = phoff.checked_add(i.checked_mul(phentsize)?)?;
-        if u32_at(image, ph)? != PT_NOTE {
-            continue;
-        }
-        let off = usz(u64_at(image, ph.checked_add(8)?)?)?;
-        let size = usz(u64_at(image, ph.checked_add(32)?)?)?;
-        if let Some(code) = linux_note(image.get(off..off.checked_add(size)?)?) {
-            return Some(code);
-        }
-    }
-    None
-}
-
-/// The descriptor word of the first `Linux` note of type 0 in one note segment.
-fn linux_note(notes: &[u8]) -> Option<u32> {
-    const NAME: &[u8] = b"Linux\0";
-    let mut at = 0usize;
-    // Each note advances by at least its 12-byte header, so the walk ends.
-    while at < notes.len() {
-        let namesz = usz(u64::from(u32_at(notes, at)?))?;
-        let descsz = usz(u64::from(u32_at(notes, at.checked_add(4)?)?))?;
-        let kind = u32_at(notes, at.checked_add(8)?)?;
-        let name = at.checked_add(12)?;
-        let desc = name.checked_add(namesz.checked_next_multiple_of(4)?)?;
-        if kind == 0 && descsz >= 4 && same_bytes(notes.get(name..name.checked_add(namesz)?)?, NAME) {
-            return u32_at(notes, desc);
-        }
-        at = desc.checked_add(descsz.checked_next_multiple_of(4)?)?;
-    }
-    None
 }
 
 /// Number of symbols from a GNU hash table: one past the highest symbol any chain reaches.
