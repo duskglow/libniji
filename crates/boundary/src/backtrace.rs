@@ -25,7 +25,7 @@ use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::mem::IoVec;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{AT_PHDR, AT_PHNUM};
+use niji_kernel::uapi::{AT_BASE, AT_PHDR, AT_PHNUM};
 use niji_rt::start::PHDR_WORDS;
 use niji_rt::unwind::{self, Object, OwnMemory, Regs};
 
@@ -182,6 +182,7 @@ static HANDLER_OBJECTS: AtomicU64 = AtomicU64::new(0);
 /// What [`scan_object`] works with: this library's program headers (skipped), and its answer.
 struct Scan {
     own_phdr: usize,
+    loader: usize,
     key: Cell<u64>,
     found: Cell<bool>,
     from_cache: Cell<bool>,
@@ -204,7 +205,8 @@ pub(crate) fn handler_possible() -> bool {
         return true;
     }
     let own_phdr = unwind::program_headers(conv::loaded(ffi::niji_link_ehdr(), EHDR_LEN)).map_or(0, |(off, _)| ffi::niji_link_ehdr().wrapping_add(off));
-    let scan = Scan { own_phdr, key: Cell::new(0), found: Cell::new(false), from_cache: Cell::new(false) };
+    let loader = process::auxval(AT_BASE).and_then(|b| usize::try_from(b).ok()).unwrap_or(0);
+    let scan = Scan { own_phdr, loader, key: Cell::new(0), found: Cell::new(false), from_cache: Cell::new(false) };
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let cb = (scan_object as extern "C" fn(&struct_dl_phdr_info, usize, &Scan) -> c_int as *const ()).expose_provenance();
     let data = core::ptr::from_ref(&scan).expose_provenance();
@@ -234,13 +236,19 @@ extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan)
             return 1;
         }
     }
-    if info.dlpi_phdr == scan.own_phdr {
+    // This library's own image (its program headers, or its base: the shared product is linked
+    // at 0, so its bias is where its ELF header is).
+    if info.dlpi_phdr == scan.own_phdr || usize::try_from(info.dlpi_addr).is_ok_and(|b| b == ffi::niji_link_ehdr()) {
         return 0;
     }
     let phnum = usize::from(info.dlpi_phnum);
     let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
-    let obj = unwind::object(words, phnum, usize::try_from(info.dlpi_addr).unwrap_or(0), conv::loaded);
-    if unwind::object_has_handler(&obj, &[]) {
+    let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
+    let obj = unwind::object(words, phnum, bias, conv::loaded);
+    // The loader (`ld.so`, linked at 0: its bias is its base) links its own copies of this
+    // library's guards; they do not count, as this library's own are skipped by the walk.
+    let has = if scan.loader != 0 && bias == scan.loader { unwind::object_has_lsda_handler(&obj) } else { unwind::object_has_handler(&obj, &[]) };
+    if has {
         scan.found.set(true);
         return 1;
     }

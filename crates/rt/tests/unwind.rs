@@ -1013,6 +1013,13 @@ fn d22_36_object_has_handler() {
         assert!(answer(Some((2, Some(0x5000))), &[0x3000], table), "only h is skipped ({table})");
     }
     assert!(!unwind::object_has_handler(&Object::new(), &[]), "no call-frame information");
+    // The loader's image: a personality without L (its own guards' shape) does not count, an
+    // LSDA does.
+    let lsda_only = |handler| unwind::object_has_lsda_handler(&object(&handler_frames(handler)));
+    assert!(!lsda_only(Some((2, None))), "the loader: g has a personality and no L");
+    assert!(lsda_only(Some((2, Some(0x5000)))), "the loader: g has an LSDA");
+    assert!(!lsda_only(Some((2, Some(0)))), "the loader: g's LSDA is null");
+    assert!(!lsda_only(None), "the loader: plain CIEs only");
 }
 
 /// Where header_for puts the .eh_frame_hdr.
