@@ -85,14 +85,15 @@ def _tables(root):
 
 def units(ctx):
     """One unit per header libniji ships: the address of each name the reference's header declares, accept list
-    names left out. A failing unit's line names the first undeclared name (the compiler's error)."""
+    names left out. A failing unit's line names the first undeclared name (the compiler's error). Deprecation
+    warnings are off: a deprecated function is still declared."""
     _, accept, by_header = _tables(ctx.root)
     res = []
     for h in sorted(by_header):
         names = sorted(set(by_header[h]) - set(accept))
         if not names or not os.path.isfile(os.path.join(ctx.inc, h)):
             continue  # an unshipped header: problems()
-        body = (f"#include <{h}>\nvoid niji_export_decls (void);\nvoid niji_export_decls (void)\n{{\n"
+        body = (f"#include <{h}>\n#pragma GCC diagnostic ignored \"-Wdeprecated-declarations\"\nvoid niji_export_decls (void);\nvoid niji_export_decls (void)\n{{\n"
                 + "".join(f"  (void) &{n};\n" for n in names) + "}\n")
         res.append((CONFIG, f"exported prototypes <{h}>", body))
     return res
