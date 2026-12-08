@@ -1,0 +1,27 @@
+{
+  "task": "REVIEW-20261208-1",
+  "result": "Periodic review 12-02..12-08: continue with named changes; 12-02/03 Yohane-path work cheap and on target (13 landings, 19.0 agent-h, $3.5/landing), but spin-down decisions (12-06 ci_gate_cmd change, 12-07 team pilot) are missing from LOG.md, the pilot runs with no recorded baseline or in-run cost watch, and spin-up skipped its own 'first' items (#32, #313 rerun, handback-check snapshot sha)",
+  "branch": "task/review-20261208-1",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Owe #298 (narrow NIJI_BUILD_TAG): ~95 s per release build (GATE-COST-1206), two release builds per product train, 33 of 84 green full gates since 11-24 were product trains; 'optional, owner to schedule' until 12-15", "recommendation": "schedule it now: the largest measured lever left on ci-gate and ci-instr"},
+    {"item": "Trend metric pools product, non-product and docs-only trains against a 10-19 anchor (ci-gate 15.8 min; non-product median 22.7, product 34.9 since 11-24); 3 alerts open 11 days with recorded causes", "recommendation": "split by train class; set per-class anchors from the first 7 days after eb2cae3; until then the alerts name their recorded causes"},
+    {"item": "Team pilot phase 2 turns on next keeper, channel, known-red marking and shifts together; ~70 of ~165 real gate reds were shared reds (known-red list), continuations are a separate cause (shifts)", "recommendation": "measure known-red marking and shifts as separate switches so a cheaper subset is not missed"}
+  ],
+  "informational": [
+    "LOG.md has 0 lines on the owner's 12-06 rulings (gate cost; live ci_gate_cmd change eb2cae3) and 12-07 (team pilot); every context page shows the owner's latest words as of 12-02; backfill and log each ruling and live setting change whatever the system state",
+    "TEAM-MODEL.md status line 'design draft, nothing implemented' false since ebb28c6 (team_pilot=1, 9 Team: 1 briefs)",
+    "Owe #313 waits on 'when it ends' for weekly-exhaustive-20261202, stopped at spin-down at 41/58 (r42 killed rc 124 after 11.3 h; unit failed); the timer starts a new run 12-09 01:00Z with #292's yield-cap defect unfixed; re-point #313 to the rows-42-58 rerun and decide before then",
+    "SPINUP-BACKLOG 'first at spin-up' items not in the 9-story spin-up batch: #32 (frame check counts costs as gains; DUE since 11-20, third review), handback-check snapshot-sha defect (2 of 2 snapshot runs red, the release-engineer role will hit it next), P2 wl_kits red #9090 (no story since 11-21, second review)",
+    "CI-GATE-TREND-CAUSE's ci-gate half overlaps GATE-COST-1206 (measured causes, eb2cae3 -316 s per product train); its brief cites THROUGHPUT-1206 but not GATE-COST-1206 or #298; a COORDINATOR NOTE can focus it on ci-instr",
+    "Pilot baseline (landed stories, first run 11-19..12-03): S n=134 1.08 h/$2.77 median, 2.95 h/$4.99 p90; M n=208 1.93 h/$5.69, 3.23 h/$10.86; compare pilot stories per chain; run cost is known only at run end, so add an in-run cost alert if cost can be read",
+    "GitHub issue #21 (malloc address space, owner) alert open since 11-17, last LOG mention 11-23, no owe or story: close with a comment or give it an owner after one probe",
+    "Owe #295 (restricted environments standing test setting) should stay tied to PTHREAD-STACK-RLIMIT-ONCE, which fixes only the instance Aqours hit",
+    "YOHANE-DEBS-VALIDATE-12022 recorded 190,308 tokens for 134 calls and $5.8 (other runs 1.8-13.1 M tokens): the token column looks undercounted; E3 tokens-per-landing reads it"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review document only; effects depend on the coordinator and owner acting on it", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
