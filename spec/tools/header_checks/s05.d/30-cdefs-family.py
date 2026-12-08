@@ -5,7 +5,8 @@ No spec clause (reserved names; black-box probe of the reference's -dM output fo
 configuration of spec/abi/ftm-configs.tsv, HEADERS-ALWAYS-INLINE-BITS-POLL). One unit per configuration that uses
 each name the way programs do, under -Wall -Wextra -Wsystem-headers -Werror. Defects each line targets:
 
-* a name missing (btrfs-progs' `static __always_inline struct rb_node *` failed with "expected ';' before 'struct'");
+* a name missing (btrfs-progs' `static __always_inline struct rb_node *` failed with "expected ';' before 'struct'"),
+  or __always_inline without the always_inline attribute (GCC 9 and later: __builtin_has_attribute);
 * __extern_inline / __extern_always_inline without GNU inline semantics where C99 or C++ needs the attribute: the
   later ordinary definition of the same function is then a redefinition;
 * the asm label and the exception specification in the wrong order for the language (__REDIRECT_NTH(NL), __NTHNL);
@@ -69,6 +70,9 @@ int niji_cd_eai (int x) { return x + 2; }
 extern int niji_cd_vp (const char *, ...);
 __extern_always_inline int niji_cd_vp2 (const char *f, ...) { return niji_cd_vp (f, __va_arg_pack ()) + __va_arg_pack_len (); }
 struct niji_cd_node *niji_cd_use (struct niji_cd_node *n) { return niji_cd_art (0) ? n : niji_cd_next (n); }
+#if defined __GNUC__ && __GNUC__ >= 9 && !defined __clang__
+typedef char niji_cd_ai_attr[__builtin_has_attribute (niji_cd_next, __always_inline__) ? 1 : -1];
+#endif
 
 extern int niji_tnl (void) __THROWNL;
 extern int niji_nthnl (void) __THROWNL;
