@@ -1,0 +1,4 @@
+{"task": "LAYOUT-VERDICT-CACHE-NEWLINE", "result": "multi-line ok verdicts are stored escaped (format 2); release build stores, second check hits", "branch": "task/layout-verdict-cache-newline", "head": "see git",
+ "jobs": [{"host": "keke", "label": "layout-verdict-cache-newline-gate"}, {"host": "keke", "label": "layout-verdict-cache-newline-plants"}, {"host": "keke", "label": "layout-verdict-cache-newline-percall2"}],
+ "rulings": [], "informational": [], "refused": [],
+ "impact": [{"kind": "tooling", "what": "layout-check on unchanged release products", "before": 13.8, "after": 0.87, "unit": "s (cache miss vs hit)", "measured": true}]}
