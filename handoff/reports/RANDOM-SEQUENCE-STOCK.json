@@ -1,0 +1,12 @@
+{"task": "RANDOM-SEQUENCE-STOCK",
+ "result": "Re-scoped by owner ruling (OD-13 stands): added the missing differences fragment for the rand/random/random_r sequences; generator change withdrawn unpushed",
+ "branch": "task/random-sequence-stock",
+ "head": "02fb9fe67",
+ "jobs": [{"host": "shiki", "label": "random-sequence-stock-gate-2"}],
+ "rulings": [],
+ "informational": [
+   "spec/ERRATA.md E5 lists rand_r among the differing sequences; a black-box probe (seeds 0, 1, 7, 42, 127773, 2^31-1, 2^31, 2^32-1; 1,000 values each, by digest) shows libniji's rand_r formula gives the reference's sequence: E5's rand_r mention is stale",
+   "Superseded jobs on shiki, started for the withdrawn generator change and killed after the ruling: random-sequence-stock-gate, random-sequence-stock-plants, random-sequence-stock-percall"
+ ],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "docs: differences row for OD-13 (rand/random/random_r sequences)", "before": null, "after": null, "unit": null, "measured": false}]}
