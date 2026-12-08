@@ -1,0 +1,18 @@
+{"task": "LOCALE-ADDRESS-SPACE-3", "model": "opus", "tokens": null,
+ "result": "Fix 2 lands: dlsym(RTLD_DEFAULT) before any dlopen answers from the start scope (C.UTF-8 +592 -> +76 KiB, en_US.UTF-8 +3584 -> +3068 vs reference +2988); the 3.7 MiB was find_need bisecting a non-monotone success (archive refused -> C locale), fixed by counting only runs with the locale archive mapped; walk minus base 32196-32460 on both, so ISSUE_21_ALLOWANCE stays 35000 (ruling #9343, measured gain 0)",
+ "branch": "task/locale-address-space-3", "head": null,
+ "jobs": [{"host": "shiki", "label": "locale-address-space-3-gate"}, {"host": "shiki", "label": "locale-address-space-3-plants"}],
+ "superseded": ["locale-address-space-3-precheck (red: pending record section s27, fixed in 2e580ebea)", "locale-address-space-3-static (diagnosis of that red)", "locale-address-space-3-build2, -maps, -maps2, -scan, -walk (measurements, not gates)"],
+ "rulings": [{"item": "#9343 answered mid-run: land fix 2; find_need counts a 3-entry run only with the locale archive mapped; lower ISSUE_21_ALLOWANCE by the measured walk-minus-base gain", "recommendation": "done; the measured gain is 0 (both walk and base fell 516 KiB), so the allowance stays 35000; the ~34300 estimate mixed next's pre-fix-1 walk (45592)"}],
+ "informational": ["D-7.24 (LOCALE-ADDRESS-SPACE-1) still describes the +596 KiB loader state as left over; true until this lands", "FIND_PLACEMENT_SLACK (548) could tighten: at most 8 KiB over at all 8 phases on Haswell-EP; Zen 1 and Skylake-SP not measured", "The PreToolUse hook refused a heredoc (printf/cat <<EOF for the release note and plants file); the files were written with the Write tool as the hook directs"],
+ "refused": ["cat > docs/release-notes.d/LOCALE-ADDRESS-SPACE-3.md <<'EOF' ... (heredoc; hook: no heredocs)"],
+ "impact": [
+  {"kind": "size", "what": "find over 3 files, C.UTF-8 VmSize at exit over C (Haswell-EP)", "before": 592, "after": 76, "unit": "KiB", "measured": true},
+  {"kind": "size", "what": "find over 3 files, en_US.UTF-8 VmSize at exit over C (reference +2988)", "before": 3584, "after": 3068, "unit": "KiB", "measured": true},
+  {"kind": "size", "what": "find over 200000 entries, least ulimit -v with the locale, max of 8 phases", "before": 44860, "after": 44344, "unit": "KiB", "measured": true},
+  {"kind": "correctness", "what": "issue #21 check's 3-entry base measured with the locale archive mapped (was a C-locale run whenever the bisection's probe succeeded below the locale's need)", "before": 8684, "after": 11884, "unit": "KiB", "measured": true},
+  {"kind": "coverage", "what": "plants: start-scope off and wrong bias, 3-entry base without the archive check, oracle never reporting the archive", "before": 0, "after": 4, "unit": "plants", "measured": false}
+ ],
+ "improvement": "A least-limit bisection assumes success is monotone in the limit; under ulimit -v a refused optional map (locale archive) breaks that, so such searches need a predicate for the case being measured",
+ "next_step": "Train lands it once the coordinator assigns the pending record's id",
+ "report_file": "handoff/LOCALE-ADDRESS-SPACE-3.md"}
