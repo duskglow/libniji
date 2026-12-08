@@ -582,6 +582,12 @@ pub fn stack_needs_nohugepage(release: &[u8]) -> bool {
     }
 }
 
+/// [`stack_needs_nohugepage`] from the kernel's version code (the vDSO's version note,
+/// `(major << 16) | (minor << 8) | sublevel`) instead of `uname`'s release.
+pub fn stack_needs_nohugepage_code(code: u32) -> bool {
+    code >> 8 < (6 << 8 | 7)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing)]
@@ -753,5 +759,12 @@ mod tests {
         assert!(!stack_needs_nohugepage(b"10.0"));
         assert!(stack_needs_nohugepage(b""), "unknown: old");
         assert!(stack_needs_nohugepage(b"x.y"));
+        // The vDSO note's version code says the same as the release it stands for.
+        assert!(stack_needs_nohugepage_code(0x05_0f_ff), "5.15.255 (a saturated sublevel)");
+        assert!(stack_needs_nohugepage_code(0x06_06_1e), "6.6.30");
+        assert!(!stack_needs_nohugepage_code(0x06_07_00), "6.7.0");
+        assert!(!stack_needs_nohugepage_code(0x06_08_0c), "6.8.12");
+        assert!(!stack_needs_nohugepage_code(0x0a_00_00), "10.0.0");
+        assert!(stack_needs_nohugepage_code(0), "no version: old");
     }
 }
