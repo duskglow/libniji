@@ -17,6 +17,7 @@
 path	key	sort	unit
 headers/arrayparams.tsv	function,param	-	row
 headers/dup-listed.tsv	kind,name	key	row
+headers/export-decls-accept.tsv	name	key	row
 headers/fnmembers.tsv	type,member	-	row
 headers/fortify.tsv	name	key	row
 headers/iso10646.tsv	unicode	-	row
@@ -52,6 +53,7 @@ spec/abi/empty-versions.tsv	library,version	-	row
 spec/abi/enum-macros.tsv	name	key	row
 spec/abi/enumerators.tsv	tag,name	-	row
 spec/abi/errmsgs.tsv	errno	-	row
+spec/abi/export-decls.tsv	name	key	row
 spec/abi/exports-diff-aarch64.tsv	library,symbol	key	row
 spec/abi/ftm-configs.tsv	id	-	row
 spec/abi/getconf.tsv	name	-	row
