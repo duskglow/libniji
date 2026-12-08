@@ -1,6 +1,6 @@
 # LOCALE-ADDRESS-SPACE-3: handoff
 
-State: branch `task/locale-address-space-3` = origin/next (392fd46d8) + fix 2 cherry-picked from
+State (code head 2e580ebea, gated; later commits only handoff/): branch `task/locale-address-space-3` = origin/next (392fd46d8) + fix 2 cherry-picked from
 `task/locale-address-space-2-dlsym` (af0866fd1, conflicts resolved into this story's own files) + the issue #21
 measurement fix. Build role shiki `~/w/sh1` (Haswell-EP). Rulings: #9300 (fix 2 lands after a maps diff explains the
 3.7 MiB), #9343 (mid-run, this story: it is explained; land fix 2; `find_need` counts a 3-entry run only with the

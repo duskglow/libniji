@@ -1,6 +1,6 @@
 {"task": "LOCALE-ADDRESS-SPACE-3", "model": "opus", "tokens": null,
  "result": "Fix 2 lands: dlsym(RTLD_DEFAULT) before any dlopen answers from the start scope (C.UTF-8 +592 -> +76 KiB, en_US.UTF-8 +3584 -> +3068 vs reference +2988); the 3.7 MiB was find_need bisecting a non-monotone success (archive refused -> C locale), fixed by counting only runs with the locale archive mapped; walk minus base 32196-32460 on both, so ISSUE_21_ALLOWANCE stays 35000 (ruling #9343, measured gain 0)",
- "branch": "task/locale-address-space-3", "head": null,
+ "branch": "task/locale-address-space-3", "head": "2e580ebea",
  "jobs": [{"host": "shiki", "label": "locale-address-space-3-gate"}, {"host": "shiki", "label": "locale-address-space-3-plants2"}],
  "superseded": ["locale-address-space-3-plants (4 caught, 2 WARN-NO-MSG: \\d in grep -E msg regexes; fixed)", "locale-address-space-3-precheck (red: pending record section s27, fixed in 2e580ebea)", "locale-address-space-3-static (diagnosis of that red)", "locale-address-space-3-build2, -maps, -maps2, -scan, -walk (measurements, not gates)"],
  "rulings": [{"item": "#9343 answered mid-run: land fix 2; find_need counts a 3-entry run only with the locale archive mapped; lower ISSUE_21_ALLOWANCE by the measured walk-minus-base gain", "recommendation": "done; the measured gain is 0 (both walk and base fell 516 KiB), so the allowance stays 35000; the ~34300 estimate mixed next's pre-fix-1 walk (45592)"}],
