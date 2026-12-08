@@ -1185,7 +1185,9 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     d.arg.store(arg, Relaxed);
     d.map_base.store(base, Relaxed);
     d.map_len.store(lay.len, Relaxed);
-    let (lo, size) = a.stack.unwrap_or((base + lay.guard, lay.tls - lay.guard));
+    // The stack `pthread_getattr_np` reports (D-22.32): the caller's own, or the part of the
+    // mapping's stack the layout reports (no guard, no TLS block).
+    let (lo, size) = a.stack.unwrap_or((base + lay.stack_lo, lay.stack_size));
     d.stack_lo.store(lo, Relaxed);
     d.stack_size.store(size, Relaxed);
     d.guard.store(if a.stack.is_some() { 0 } else { lay.guard }, Relaxed);

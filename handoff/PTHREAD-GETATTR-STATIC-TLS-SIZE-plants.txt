@@ -1,0 +1,18 @@
+# PTHREAD-GETATTR-STATIC-TLS-SIZE plants on D-22.32 (cargo xtask plants; format docs/plants.md). s22_2_c_4 runs the
+# conformance programs of stack_bounds.h: s22_stack_bounds (static, TLS 4 bytes aligned to 4), s22_stack_bounds_a128
+# (static, 24/128) and s22_stack_bounds_dyn (dynamic, 24/128; libniji and the reference).
+old-range | crates/boundary/src/thread.rs | lit:a.stack.unwrap_or((base + lay.stack_lo, lay.stack_size)) ==> a.stack.unwrap_or((base + lay.guard, lay.tls - lay.guard)) | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:conformance: FAIL s22_stack_bounds \(
+tls-in-range | crates/boundary/src/thread.rs | lit:a.stack.unwrap_or((base + lay.stack_lo, lay.stack_size)) ==> a.stack.unwrap_or((base + lay.stack_lo + 64, lay.stack_size)) | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:conformance: FAIL s22_stack_bounds(_a128)? \(
+guard-in-range | crates/rt/src/thread.rs | lit:            s => s.min(stack), ==>            s => s.min(stack) + guard, | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:conformance: FAIL s22_stack_bounds_dyn on libniji
+round-up | crates/rt/src/thread.rs | lit:            s => s.min(stack), ==>            s => stack.max(s), | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:conformance: FAIL s22_stack_bounds_dyn on libniji
+no-align-round | crates/rt/src/thread.rs | lit:let stack_size = match requested & align.wrapping_neg() { ==> let stack_size = match requested & 64usize.wrapping_neg() { | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:conformance: FAIL s22_stack_bounds_a128 \(
+no-align-round-unit | crates/rt/src/thread.rs | lit:let stack_size = match requested & align.wrapping_neg() { ==> let stack_size = match requested & 64usize.wrapping_neg() { | cargo test -p niji-rt --lib thread:: | msg:the_reported_stack_is_the_requested_size_below_the_tls_block.*FAILED|panicked
+sp-above-top | crates/rt/src/thread.rs | lit:let sp = top.checked_sub(16)?; ==> let sp = (tls & !15).checked_sub(16)?; | cargo test -p niji-rt --lib thread:: | msg:the_reported_stack_is_the_requested_size_below_the_tls_block.*FAILED|panicked
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# old-range: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# tls-in-range: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# guard-in-range: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# round-up: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# no-align-round: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# no-align-round-unit: CAUGHT, caught by niji_rt thread::tests::the_reported_stack_is_the_requested_size_below_the_tls_block
+# sp-above-top: CAUGHT, caught by niji_rt thread::tests::the_layout_stacks_guard_stack_tls_block_descriptor_and_keys
