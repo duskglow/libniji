@@ -245,7 +245,8 @@ mod tests {
             return;
         }
         let mut m = 0;
-        let mut form = |cache: bool| {
+        // (exit code, output, [ran, not cacheable]); probe false: NIJI_FORM_PROBE=0 (the same run without the form probe).
+        let mut form = |cache: bool, probe: bool| {
             m += 1;
             let work = dir.join(format!("form-work-{m}"));
             let mut cmd = std::process::Command::new("python3");
@@ -263,6 +264,9 @@ mod tests {
             if !cache {
                 cmd.arg("--no-cache");
             }
+            if !probe {
+                cmd.env("NIJI_FORM_PROBE", "0");
+            }
             let out = cmd.output().expect("python3");
             let err = String::from_utf8_lossy(&out.stderr).into_owned();
             // `H reused, R ran (S stored), U not cacheable`: [R, U] (a probe the cache refuses counts in U, not R).
@@ -272,23 +276,25 @@ mod tests {
             });
             (out.status.code(), String::from_utf8_lossy(&out.stdout).replace(&work.display().to_string(), "<work>"), ran)
         };
-        let fresh = form(false);
+        let fresh = form(false, true);
         assert_eq!(fresh.0, Some(0), "form probe on <sys/vlimit.h>:\n{}", fresh.1);
-        let cold = form(true);
+        // The runs the cache refuses without the form probe (a clang the host has, ...): the probe adds none.
+        let floor = form(true, false).2.expect("cache summary")[1];
+        let cold = form(true, true);
         assert_eq!((&cold.0, &cold.1), (&fresh.0, &fresh.1), "form probe, cold cached run");
-        let warm = form(true);
-        assert_eq!((&warm.0, &warm.1, warm.2), (&fresh.0, &fresh.1, Some([0, 0])), "form probe, warm run: every compile and listing reused");
+        let warm = form(true, true);
+        assert_eq!((&warm.0, &warm.1, warm.2), (&fresh.0, &fresh.1, Some([0, floor])), "form probe, warm run: every compile and listing reused");
         let vlimit = inc.join("sys/vlimit.h");
         let good = std::fs::read_to_string(&vlimit).unwrap();
         assert!(good.contains("# define INFINITY 2147483647\n"), "sys/vlimit.h's INFINITY moved: update this test");
         std::fs::write(&vlimit, good.replace("# define INFINITY 2147483647\n", "# define INFINITY 2147483647L\n")).unwrap();
-        let planted = form(true);
-        let planted_fresh = form(false);
+        let planted = form(true, true);
+        let planted_fresh = form(false, true);
         assert_eq!((&planted.0, &planted.1), (&planted_fresh.0, &planted_fresh.1), "planted INFINITY: cached run differs from uncached");
         assert!(planted.0 == Some(1) && planted.1.contains("FAIL form INFINITY <sys/vlimit.h>"), "planted INFINITY must fail:\n{}", planted.1);
         std::fs::write(&vlimit, &good).unwrap();
-        let back = form(true);
-        assert_eq!((&back.0, &back.1, back.2), (&fresh.0, &fresh.1, Some([0, 0])), "sys/vlimit.h put back: passes from the store");
+        let back = form(true, true);
+        assert_eq!((&back.0, &back.1, back.2), (&fresh.0, &fresh.1, Some([0, floor])), "sys/vlimit.h put back: passes from the store");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
