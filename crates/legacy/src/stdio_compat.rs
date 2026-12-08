@@ -141,6 +141,41 @@ impl StreamLock {
         true
     }
 
+    /// [`StreamLock::lock`] for a caller that may be the process's only thread (`alone`, as
+    /// [`RawMutex::try_lock_alone`] takes it): a free lock is taken without an atomic.
+    #[inline]
+    pub fn lock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
+        if self.owner.load(Relaxed) == me {
+            self.depth.store(self.depth.load(Relaxed).wrapping_add(1), Relaxed);
+            return;
+        }
+        if self.raw.try_lock_alone(alone) {
+            self.owner.store(me, Relaxed);
+            self.depth.store(1, Relaxed);
+            return;
+        }
+        self.lock_slow(sys, me);
+    }
+
+    /// [`StreamLock::unlock`] with [`RawMutex::release_alone`] (`alone` asked anew: the holder
+    /// may have created a thread since it took the lock).
+    #[inline]
+    pub fn unlock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
+        if self.owner.load(Relaxed) != me {
+            return;
+        }
+        let d = self.depth.load(Relaxed);
+        if d > 1 {
+            self.depth.store(d - 1, Relaxed);
+            return;
+        }
+        self.depth.store(0, Relaxed);
+        self.owner.store(0, Relaxed);
+        if self.raw.release_alone(alone) {
+            self.wake(sys);
+        }
+    }
+
     /// [`StreamLock::lock`] when the lock is held by another thread: wait for it.
     #[cold]
     #[inline(never)]
@@ -448,6 +483,12 @@ pub trait Env {
     fn sys(&self) -> &Self::S;
     /// The calling thread's TID.
     fn tid(&self) -> u32;
+    /// Whether the calling thread is certainly the process's only thread, and stays so until
+    /// it creates another (MUTEX-2: once false, false for good). Library locks are then taken
+    /// and released without LOCK-prefixed instructions ([`RawMutex::try_lock_alone`]).
+    fn alone(&self) -> bool {
+        false
+    }
     /// The `len` bytes at `addr`: a buffer this module allocated, or memory a caller gave a
     /// stream. Used only while the stream's lock is held.
     #[allow(clippy::mut_from_ref)]
@@ -977,10 +1018,13 @@ static LIST: RawMutex = RawMutex::new();
 static FLUSHING: AtomicBool = AtomicBool::new(false);
 
 /// The calling thread holds the open-streams list lock while `f` runs.
+/// The only thread takes and releases it without atomics (`fopen` and `fclose` each pass here
+/// once; [`Env::alone`]).
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
-    LIST.lock_raw(env.sys(), Scope::Private);
+    LIST.lock_raw_alone(env.alone(), env.sys(), Scope::Private);
     let r = f();
-    LIST.unlock(env.sys(), Scope::Private);
+    // Asked again: `f` may have created a thread (a cookie stream's function, say).
+    LIST.unlock_alone(env.alone(), env.sys(), Scope::Private);
     r
 }
 
