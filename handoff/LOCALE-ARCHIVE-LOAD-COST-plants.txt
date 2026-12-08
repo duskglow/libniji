@@ -1,0 +1,8 @@
+# LOCALE-ARCHIVE-LOAD-COST plants (D-5.13 COPY note). The loader notes a program's COPY of the six legacy ctype
+# objects (GLIBC_2.2.5 references, pointer-wide copies only) and passes the note to libc.so.6; setlocale writes the
+# noted COPY, else the library's own object. Each plant breaks one part; the named test must fail.
+note-any-version | crates/ld/src/reloc.rs | lit:matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k) ==> { let _ = (me, sym, memo); Some(k) } | cargo test -p niji-ld --test reloc -- reloc_notes_the_programs_copy | msg:only the pointer-wide GLIBC_2.2.5 copies are noted
+note-narrow-copy | crates/ld/src/reloc.rs | lit:noted_copy(o, me, st.name, r.sym, memo).filter(|_| size >= 8) ==> noted_copy(o, me, st.name, r.sym, memo) | cargo test -p niji-ld --test reloc -- reloc_notes_the_programs_copy | msg:only the pointer-wide GLIBC_2.2.5 copies are noted
+note-not-passed | crates/boundary/src/ld/initfini.rs | lit:ctype_copies: super::image::ctype_copies_address(), ==> ctype_copies: 0, | cargo test -p niji-boundary --test s07_locale_symbols -- legacy_ctype_objects | msg:s05_ctype_legacy_objects
+own-not-written | crates/boundary/src/locale.rs | lit:        return Some([0; 6]); ==>         return None; | cargo test -p niji-boundary --test s07_locale_symbols -- legacy_ctype_objects | msg:s05_ctype_legacy_objects_got
+note-wrong-slot | crates/boundary/src/ld/image.rs | lit:CTYPE_COPIES.get(k) ==> CTYPE_COPIES.get(5 - k) | cargo test -p niji-boundary --test s07_locale_symbols -- legacy_ctype_objects | msg:s05_ctype_legacy_objects

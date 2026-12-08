@@ -405,6 +405,10 @@ pub mod private {
         /// `__cxa_thread_atexit_impl` registers, to a token that keeps the `dlopen`ed object holding
         /// `dso` loaded (0: none needed); `(1, token)` once that destructor has run; 0: none.
         pub dl_pin: usize,
+        /// The loader's note of the program's COPY relocations of the six legacy ctype objects
+        /// (D-5.13; `niji_ld::reloc::NOTED_COPIES` order): the address of six words, each that
+        /// object's COPY or 0 (none: the C library's own object); 0 when the program has none.
+        pub ctype_copies: usize,
     }
 
     #[cfg(test)]

@@ -740,8 +740,10 @@ fn legacy_ctype_objects_give_an_old_binary_the_c_tables() {
     // `__ctype_toupper`, `__ctype32_*` and `_obstack` at GLIBC_2.2.5 (COPY relocations, as a binary
     // linked before the `__ctype_*_loc` accessors) reads the "C" tables through them, on the
     // reference and on libniji alike. Needs libc.so.6's compat versions, hence a C program.
+    // `_got`: one that reaches the six ctype objects through its GOT (no COPY) sees the library's
+    // own objects follow `setlocale` (D-5.13: the loader noted no COPY, so the own ones are written).
     // Clauses: s0_6_c0_6_0, s5_1_c_0.
-    conformance(&["s05_ctype_legacy_objects"]);
+    conformance(&["s05_ctype_legacy_objects", "s05_ctype_legacy_objects_got"]);
 }
 
 /// Compile locale `lang`.`charset` into `dest` with the host's `localedef`, atomically: it is built

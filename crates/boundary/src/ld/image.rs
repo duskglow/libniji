@@ -376,6 +376,19 @@ pub(super) fn own_object(name: &'static [u8], maps: &mut [(usize, usize)]) -> ni
     niji_ld::reloc::Obj { elf, dynm, bias: u64::try_from(base).unwrap_or(0), name, tls: None }
 }
 
+/// The program's COPY of each of `niji_ld::reloc::NOTED_COPIES` (0: none), noted while the
+/// program is relocated at start (only the program has COPY relocations, and it is relocated once).
+static CTYPE_COPIES: [core::sync::atomic::AtomicUsize; 6] = [const { core::sync::atomic::AtomicUsize::new(0) }; 6];
+/// Whether [`CTYPE_COPIES`] holds a note.
+static CTYPE_COPIED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The address of the loader's COPY note for the C library (`StartInfo::ctype_copies`): six words,
+/// each the program's COPY of the legacy ctype object of that place or 0; 0 when the program has
+/// none of them (the common case: the C library then reads nothing).
+pub(super) fn ctype_copies_address() -> usize {
+    if CTYPE_COPIED.load(Relaxed) { CTYPE_COPIES.as_ptr().expose_provenance() } else { 0 }
+}
+
 /// The process's memory as the relocator writes it ([`niji_ld::reloc::Image`]).
 pub(super) struct ProcImage;
 
@@ -432,6 +445,13 @@ impl niji_ld::reloc::Image for ProcImage {
     fn warn(&mut self, parts: &[&[u8]]) {
         write_all(2, b"ld.so: ");
         parts.iter().for_each(|p| write_all(2, p));
+    }
+
+    fn noted_copy(&mut self, k: usize, to: u64) {
+        if let (Some(slot), Ok(to)) = (CTYPE_COPIES.get(k), word(to)) {
+            slot.store(to, Relaxed);
+            CTYPE_COPIED.store(true, Relaxed);
+        }
     }
 
     #[allow(clippy::inline_always)]

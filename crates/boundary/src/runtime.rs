@@ -419,6 +419,8 @@ pub fn early_init(info: usize) {
     crate::posix::s27_dynlink::LOADER_DLOPEN.store(info.dlopen, Release);
     // Its `dlsym`/`dlvsym` entry (DL-16b), likewise.
     crate::posix::s27_dynlink::LOADER_DLSYM.store(info.dlsym, Release);
+    // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`.
+    crate::locale::LOADER_CTYPE_COPIES.store(info.ctype_copies, Release);
     // Its readers and its `fork` step (DL-16c): `dl_iterate_phdr` and `_dl_find_object` see every
     // loaded object, `dlopen`'d ones included.
     crate::posix::s27_dynlink::LOADER_ITERATE.store(info.dl_iterate, Release);

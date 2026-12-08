@@ -826,6 +826,66 @@ fn reloc_quick_versions_bind_by_index_each_to_its_own() {
     }
 }
 
+/// [`Model`] that also records [`Image::noted_copy`]'s notes.
+struct Noting(Model, Vec<(usize, u64)>);
+
+impl Image for Noting {
+    fn store(&mut self, at: u64, bytes: &[u8]) {
+        self.0.store(at, bytes);
+    }
+    fn load(&mut self, at: u64, out: &mut [u8]) {
+        self.0.load(at, out);
+    }
+    fn copy(&mut self, to: u64, from: u64, len: u64) {
+        self.0.copy(to, from, len);
+    }
+    fn call(&mut self, resolver: u64) -> u64 {
+        self.0.call(resolver)
+    }
+    fn protect(&mut self, at: u64, len: u64, prot: i32) -> Result<(), ()> {
+        self.0.protect(at, len, prot)
+    }
+    fn noted_copy(&mut self, k: usize, to: u64) {
+        self.1.push((k, to));
+    }
+}
+
+/// no spec clause (D-5.13, CTYPE-OBJECTS-SETLOCALE: the C library writes an old binary's COPY of a
+/// legacy ctype object): the relocator notes a program's COPY of a `reloc::NOTED_COPIES` object only
+/// when the reference names `GLIBC_2.2.5` and the copy is at least a pointer wide, at the copy's
+/// address; a COPY of another version, a narrower one and one of another name are not noted.
+#[test]
+fn reloc_notes_the_programs_copy_of_the_legacy_ctype_objects() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("notedcopy");
+    std::fs::write(d.join("c.map"), "GLIBC_2.2.5 { global: __ctype_b; __ctype_toupper; __ctype32_b; plain; local: *; };\nOTHER_1 { global: __ctype_tolower; } GLIBC_2.2.5;\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("c.map").display());
+    let lib_src = "void *__ctype_b = (void *)1; void *__ctype_tolower = (void *)2; int __ctype_toupper = 3; void *__ctype32_b = (void *)4; void *plain = (void *)5;\n";
+    let lib = build(&d, "libc6.so", lib_src, &["-fPIC", "-shared", "-Wl,-soname,libc6.so", &map]);
+    let src = "extern void *__ctype_b, *__ctype_tolower, *__ctype32_b, *plain; extern int __ctype_toupper;\n\
+               void *volatile ps[5];\n\
+               void _start(void) { ps[0] = &__ctype_b; ps[1] = &__ctype_tolower; ps[2] = &__ctype_toupper; ps[3] = &__ctype32_b; ps[4] = &plain; for (;;) {} }\n";
+    let prog = build(&d, "prog", src, &["-fno-pie", "-no-pie", lib.to_str().unwrap()]);
+    let files = vec![std::fs::read(&prog).unwrap(), std::fs::read(&lib).unwrap()];
+    let names = vec![prog.to_str().unwrap().as_bytes().to_vec(), b"libc6.so".to_vec()];
+    let copies = std::process::Command::new("readelf").args(["-rW"]).arg(&prog).output().map(|o| String::from_utf8_lossy(&o.stdout).matches("R_X86_64_COPY").count()).unwrap_or(5);
+    assert_eq!(copies, 5, "the program copies all five objects");
+    let (m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let global: Vec<usize> = (0..objs.len()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &global };
+    reloc::check_versions(&objs).unwrap();
+    let mut img = Noting(m, vec![]);
+    reloc::relocate_all::<Native, _>(&set, &mut img, 4096, &mut ScopeOrder).unwrap();
+    let at = |name: &[u8]| bias(0) + sym_value(&files[0], name);
+    let mut noted = img.1.clone();
+    noted.sort_unstable();
+    assert_eq!(noted, vec![(0, at(b"__ctype_b")), (3, at(b"__ctype32_b"))], "only the pointer-wide GLIBC_2.2.5 copies are noted, each at its copy");
+    assert_eq!(word(&mut img.0, at(b"__ctype_b")), 1, "the COPY itself is applied as before");
+}
+
 /// no spec clause (owner rule 2026-11-17, loaded data is untrusted; LD-SYMBOL-VALIDATE-ONCE): a definer
 /// whose string table does not end in a NUL fails the map-time validation, so its lookups take the
 /// exact walk, which reports the unterminated name: the reference is neither bound nor skipped.

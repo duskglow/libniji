@@ -137,8 +137,8 @@ uintptr_t niji_link_eh_frame_start(void) { return (uintptr_t)niji_eh_frame_start
 uintptr_t niji_link_eh_frame_end(void) { return (uintptr_t)&niji_eh_frame_end; }
 
 /* 4. The global LC_CTYPE's tables for an old binary's legacy ctype objects (spec/behaviour/ctype-objects.md,
- *    D-5.13): setlocale passes the six words here, with the objects' addresses as the loader resolves their
- *    GLIBC_2.2.5 names (a program's COPY of an object is the one written), when the global LC_CTYPE changes.
+ *    D-5.13): setlocale passes the six words here, with the program's COPY of each object as ld.so noted it
+ *    while relocating the program (0: libc.so.6's own object), when the global LC_CTYPE changes.
  *    libc.so.6's generated compat_aliases.S defines the store and its strong definition replaces the weak
  *    empty one here in libc.so.6; libc.a has no such objects and keeps the empty one. */
 __attribute__((weak, visibility("hidden"))) void niji_compat_ctype_store(const uintptr_t at[6], const uintptr_t w[6]) { (void)at; (void)w; }

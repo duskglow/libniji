@@ -89,6 +89,9 @@ pub trait Image {
     }
     /// Report a warning that does not stop the load: `parts` make one line. Nothing by default.
     fn warn(&mut self, _parts: &[&[u8]]) {}
+    /// The program's COPY of object `k` of [`NOTED_COPIES`] (at version [`NOTED_COPY_VERSION`]) is
+    /// at `to`. Nothing by default.
+    fn noted_copy(&mut self, _k: usize, _to: u64) {}
     /// Add `bias` to the 8-byte word at `at + 8 * k` for each set bit `k` of `bits`, each word in
     /// little-endian byte order when `little`, else big-endian: one RELR bitmap, every word of
     /// which the relocator checked lies in a writable segment of the object. By default each word
@@ -661,6 +664,24 @@ fn put<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, r: &Rela,
     Ok(())
 }
 
+/// The objects whose COPY in the program the loader notes for the C library ([`Image::noted_copy`]):
+/// the six legacy ctype pointers `setlocale` moves with the global `LC_CTYPE` (D-5.13). An old
+/// binary's COPY of one is the object every reference binds to, so it is the one to write; the
+/// note spares the C library six lookups on its first such `setlocale`. The order is
+/// `xtask/src/compat_objects.rs`' `CTYPE_STORE_ORDER`.
+pub const NOTED_COPIES: [&[u8]; 6] = [b"__ctype_b", b"__ctype_tolower", b"__ctype_toupper", b"__ctype32_b", b"__ctype32_tolower", b"__ctype32_toupper"];
+/// The version a reference names for its COPY to be noted: the objects' only one.
+pub const NOTED_COPY_VERSION: &[u8] = b"GLIBC_2.2.5";
+
+/// The index in [`NOTED_COPIES`] of a COPY relocation's symbol `sym` (name at `name` in `o`'s string
+/// table, reference of lookup view `me`) when its reference names [`NOTED_COPY_VERSION`]; `None` for
+/// any other COPY (a malformed name or version table included: the relocation itself was resolved).
+fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionMemo) -> Option<usize> {
+    let name = o.dynm.string(u64::from(name)).ok()?;
+    let k = NOTED_COPIES.iter().position(|n| *n == name)?;
+    matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k)
+}
+
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
 /// true: only them). Returns whether the entry is deferred (pass 1) or was applied (pass 2).
 #[allow(clippy::too_many_arguments)]
@@ -699,7 +720,8 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
         RelocKind::Copy if deferred => Ok(false),
         RelocKind::Copy => {
             let me = set.syms.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
-            let size = me.symtab().get(r.sym).map_err(RelocError::Elf)?.size;
+            let st = me.symtab().get(r.sym).map_err(RelocError::Elf)?;
+            let size = st.size;
             let t = target(set, i, r.sym, true, unique, memo)?;
             let src = t.obj.filter(|&d| i == 0 && d != 0).and_then(|d| set.objs.get(d)).ok_or(RelocError::Copy(r.offset))?;
             // The program's size; a smaller definition copies only what it has.
@@ -708,6 +730,10 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
                 return Err(RelocError::Outside(r.offset));
             }
             img.copy(p, t.s, len);
+            // A noted object is a pointer: a COPY narrower than one is never written through.
+            if let Some(k) = noted_copy(o, me, st.name, r.sym, memo).filter(|_| size >= 8) {
+                img.noted_copy(k, p);
+            }
             Ok(false)
         }
         RelocKind::DtpMod | RelocKind::DtpOff | RelocKind::TpOff | RelocKind::TlsDesc if deferred => Ok(false),
