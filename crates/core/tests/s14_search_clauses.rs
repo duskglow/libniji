@@ -1484,7 +1484,7 @@ fn s14_7_f_0() {
     use niji_boundary::posix::s14_search as s;
     use pat::*;
     // Extended groups nest as deep as the pattern allows (no limit of the parser's own, HL-13;
-    // fnmatch_deep_nesting): only running out of memory is an error.
+    // fnmatch_differential, mod deep_nesting): only running out of memory is an error.
     let deep = "@(".repeat(100) + "a" + &")".repeat(100);
     assert_eq!(fm::fnmatch(deep.as_bytes(), b"a", fm::EXTMATCH, &c()), Ok(true));
     assert_eq!(s::fnmatch(z(&deep).as_ptr(), z("a").as_ptr(), fm::EXTMATCH), 0, "100 nested groups match");
