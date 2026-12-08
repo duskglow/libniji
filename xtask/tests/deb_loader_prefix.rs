@@ -1,12 +1,12 @@
 //! DEB-LOADER-PREFIX: the system packages' check that their dynamic loader was built with prefix `/`
-//! (`tools/deb/loader-prefix.sh`, called by `tools/deb/check-system.sh` section 2).
+//! (`tools/deb/loader-prefix.sh`, called by section 2 of the system flavour's package check; that call is
+//! checked by crates/core/tests/deb_manifest.rs, the reader of that check).
 //!
 //! * The loader `cargo xtask so` builds (prefix `/`, under target/niji) passes: it holds COMPAT-19's fixed vendor
 //!   directory `/usr/lib/niji/execstack.d` (D-27.102), the one `/usr/lib/niji` path every flavour names.
 //! * A sysroot (coexist) loader fails, in each form its prefix takes in the binary: one string `/usr/lib/niji/...`,
 //!   or the overlapping 8-byte immediates `/usr/lib` and `lib/niji` that leave no `/usr/lib/niji` string at all
 //!   (the form found in the coexist loader of snapshot 2026-12-08.1); also when the vendor directory is present too.
-//! * check-system.sh fails a system package set whose loader the script rejects, with the script's reason.
 //!
 //! Trace: no spec clause (release packaging).
 
@@ -81,14 +81,4 @@ fn deb_loader_prefix_sysroot_forms_fail() {
 fn deb_loader_prefix_missing_file_is_an_error() {
     let (rc, out) = check(Path::new("/nonexistent/deb-loader-prefix/ld.so"));
     assert_eq!(rc, 2, "a missing loader gave {rc}: {out}");
-}
-
-#[test]
-fn deb_loader_prefix_check_system_fails_on_its_reason() {
-    let text = fs::read_to_string(root().join("tools/deb/check-system.sh")).expect("read check-system.sh");
-    let call = text.lines().any(|l| {
-        let l = l.trim();
-        l.starts_with("why=$(sh \"$here/loader-prefix.sh\" \"$lib/ld-linux-x86-64.so.2\")") && l.ends_with("|| fail \"$why\"")
-    });
-    assert!(call, "check-system.sh does not fail the package set on loader-prefix.sh's verdict for its loader");
 }
