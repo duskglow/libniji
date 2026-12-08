@@ -27,4 +27,4 @@ zic `-v`: implement the warnings tzdata.zi triggers (messages above; byte rule s
 `-` not), then the other zic(8) `-v` items with a probe each; compare stderr of `zic -v` on tzdata.zi.
 
 ## Plants
-`handoff/TIME-TZ-FOLLOWUPS-plants.txt`: 6 plants. In a two-copy run the KNOWN_FAT plant passed in 0.00s (the corpus test returned early in that copy); run alone it is caught. Its command carries `--nocapture` so a skip shows.
+`handoff/TIME-TZ-FOLLOWUPS-plants.txt`: 6 plants, run as two jobs (plants-5: the five code plants; plants-6: the KNOWN_FAT plant alone). Run in a shared copy after a C-code plant, the corpus test skips: the reset leaves `target/niji-test/libc-by-path.so` missing and `cargo xtask so` does not relink it (SKIPPED line, plants-4).

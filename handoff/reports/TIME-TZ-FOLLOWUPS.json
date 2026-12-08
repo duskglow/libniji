@@ -1,9 +1,9 @@
 {"task": "TIME-TZ-FOLLOWUPS",
  "result": "zdump warnings and zic -t absolute paths match glibc 2.39; EET/WET type-0 indicators listed in KNOWN_FAT and now compared; zic symlink and strptime %Ey recorded as differences; zic -v warnings not done",
  "branch": "task/time-tz-followups", "head": null,
- "jobs": [{"host": "shiki", "label": "time-tz-followups-gate-3"}, {"host": "shiki", "label": "time-tz-followups-plants-4"}],
+ "jobs": [{"host": "shiki", "label": "time-tz-followups-gate-3"}, {"host": "shiki", "label": "time-tz-followups-plants-5"}, {"host": "shiki", "label": "time-tz-followups-plants-6"}],
  "rulings": [],
- "informational": ["zic -v extra warnings remain unimplemented (accepted and ignored); messages tzdata.zi triggers are in handoff/TIME-TZ-FOLLOWUPS.md", "COMPAT-48 reserved, unused", "plants: known-fat-eet-wet passed with 0.00s in a two-copy run (the test returned early in copy 2 after other plants), caught when run on its own (plants-3) and on the role (EET, WET listed); its command now has --nocapture so a skip shows in the log", "spin-up #11's premise was narrower than the probe: the reference's %Ey fails on every input in a locale without eras, not only invalid dates"],
+ "informational": ["zic -v extra warnings remain unimplemented (accepted and ignored); messages tzdata.zi triggers are in handoff/TIME-TZ-FOLLOWUPS.md", "COMPAT-48 reserved, unused", "plants tool: in a shared copy, after a C-code plant is reset, target/niji-test/libc-by-path.so is gone and cargo xtask so does not relink it (product cache), so tz_tools skips (SKIPPED: zic is left from an earlier build); seen twice (plants-2, plants-4, plant known-fat-eet-wet). Run alone it is caught (plants-3, plants-6)", "spin-up #11's premise was narrower than the probe: the reference's %Ey fails on every input in a locale without eras, not only invalid dates"],
  "refused": [],
  "impact": [
   {"kind": "correctness", "what": "zdump abbreviation warnings (over 6, other characters, empty not checked, once per run/zone) match the reference", "before": null, "after": null, "unit": null, "measured": true},
