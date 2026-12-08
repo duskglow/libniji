@@ -57,16 +57,11 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("tree root").to_path_buf()
 }
 
-/// libniji's test link of `name`, or None (with the reason printed) when it is missing.
+/// libniji's test link of `name`, or None (with the reason printed) when it is missing; in a gate that built the
+/// products, a missing link fails (D-X.197).
 fn link(name: &str) -> Option<PathBuf> {
     // XTASK-STALE-PRODUCTS: a link left by an earlier build whose loader or library is gone is skipped too.
-    match test_link::usable(&root().join("target/niji-test").join(name)) {
-        Ok(p) => Some(p),
-        Err(why) => {
-            println!("SKIPPED: {why}");
-            None
-        }
-    }
+    test_link::built(&root().join("target/niji-test").join(name))
 }
 
 /// libniji's test link of `name`, or None (with the reason printed) when it or the reference is missing.

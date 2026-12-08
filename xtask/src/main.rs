@@ -444,14 +444,16 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
 /// with `cargo test --doc`, which nextest does not run), else one `cargo test --workspace`.
 /// `extra` goes to whichever runs the tests.
 /// `name` is the steps' name: `<name>-nextest` and `<name>-doc` (`<name>-cargo-test` without nextest).
+/// They run after the products build ([`test_steps`]), so they carry [`nextest::PRODUCTS_BUILT`].
 fn workspace_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::Steps, name: &str) -> Result<(), String> {
+    let built = nextest::PRODUCTS_BUILT;
     if !nextest::available(cargo) {
-        return t.time(&format!("{name}-cargo-test"), || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace"]).args(extra)));
+        return t.time(&format!("{name}-cargo-test"), || run(nextest::poison(&mut Command::new(cargo)).env(built.0, built.1).current_dir(root).args(["test", "--workspace"]).args(extra)));
     }
     let mut args = vec!["--workspace".to_string()];
     args.extend(extra.iter().cloned());
     // Every failure of both steps is reported before the gate stops.
-    let tests = t.time(&format!("{name}-nextest"), || nextest::run(cargo, root, &args));
+    let tests = t.time(&format!("{name}-nextest"), || nextest::run_adding(cargo, root, &args, &[built]));
     let docs = t.time(&format!("{name}-doc"), || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace", "--doc"])));
     tests.and(docs)
 }

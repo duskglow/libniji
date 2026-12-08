@@ -2,6 +2,9 @@
 //! there too. A link left by an earlier build (its loader `target/niji/ld-linux-x86-64.so.2` removed since, or a
 //! role directory moved so the interpreter path names nothing) would otherwise fail with `ENOENT` at `execve`
 //! instead of being skipped with the reason.
+//!
+//! TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): every xtask test that runs a product takes it through [`built`] or
+//! [`built_program`], which skip with the reason outside a gate and fail inside one that built the products.
 
 use std::path::{Path, PathBuf};
 
@@ -64,4 +67,34 @@ pub fn usable(link: &Path) -> Result<PathBuf, String> {
         return Err(format!("{} is left from an earlier build: it loads {}, which is gone (run `cargo xtask so` to link it again)", link.display(), missing.join(" and ")));
     }
     Ok(link.to_path_buf())
+}
+
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): the variable a gate sets on the tests it runs after its own products build
+/// (xtask's `nextest::PRODUCTS_BUILT`).
+pub const PRODUCTS_BUILT: &str = "NIJI_PRODUCTS_BUILT";
+
+/// A product the test needs is not there (`why`): outside a gate, print `SKIPPED: <why>` (the caller returns, its
+/// checks not made); in a gate that built the products ([`PRODUCTS_BUILT`] set), fail: the build left it out, and a
+/// skip there would pass unseen.
+pub fn absent(why: &str) {
+    if std::env::var_os(PRODUCTS_BUILT).is_some_and(|v| !v.is_empty()) {
+        panic!("{why}; {PRODUCTS_BUILT} is set (this gate built the products), so a missing product fails the test");
+    }
+    println!("SKIPPED: {why}");
+}
+
+/// The test link `link` when it is [`usable`]; otherwise [`absent`] with the reason and `None`.
+pub fn built(link: &Path) -> Option<PathBuf> {
+    usable(link).map_err(|why| absent(&why)).ok()
+}
+
+/// A product `cargo xtask so` writes that names nothing to load by path (`target/niji/ldconfig`, the static
+/// `localedef`), when it is a file; otherwise [`absent`] and `None`.
+#[allow(dead_code, reason = "tz_tools.rs includes this module and runs only test links")]
+pub fn built_program(program: &Path) -> Option<PathBuf> {
+    if program.is_file() {
+        return Some(program.to_path_buf());
+    }
+    absent(&format!("{} is not built (run `cargo xtask so` first)", program.display()));
+    None
 }

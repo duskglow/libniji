@@ -4521,14 +4521,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
             steps.len() - 1
         });
         if sel.xtask_tests {
-            let mut xtask = |label: &str, args: &[String], after: Option<usize>| {
-                let mut cmd = Command::new(&cargo);
-                cmd.args(args);
-                let mut s = RunStep::new(label, cmd, Some("xtask"), false);
-                s.tests = true;
-                s.after.extend(after);
-                steps.push(s);
-            };
+            let mut xtask = |label: &str, args: &[String], after: Option<usize>| steps.push(xtask_test_step(&cargo, label, args, after));
             if let Some(p) = built {
                 // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
                 // products go beside the products build; the targets that run products go after it.
@@ -4959,6 +4952,25 @@ impl RunStep<'_> {
     fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
         RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None }
     }
+}
+
+/// A step running `cargo <args>` over the xtask tests, after the step `after` (the products build) when given.
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): a step after the products build carries [`crate::nextest::PRODUCTS_BUILT`],
+/// so an xtask test that finds a product missing fails rather than skips; any other step has it removed (it may run
+/// beside the build, on a half-written set).
+fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], after: Option<usize>) -> RunStep<'a> {
+    let mut cmd = Command::new(cargo);
+    cmd.args(args);
+    let built = crate::nextest::PRODUCTS_BUILT;
+    if after.is_some() {
+        cmd.env(built.0, built.1);
+    } else {
+        cmd.env_remove(built.0);
+    }
+    let mut s = RunStep::new(label, cmd, Some("xtask"), false);
+    s.tests = true;
+    s.after.extend(after);
+    s
 }
 
 /// Like [`check_logged`], the console line written to `out`.
@@ -5886,6 +5898,22 @@ mod tests {
         let lint = "a_product_build_leaves_no_earlier_product_for_the_manifest_lint".to_string();
         assert!(units.contains(&lint) && beside.windows(2).any(|w| w[0] == "--skip" && w[1] == lint), "{beside:?} {units:?}");
         println!("unit tests run after the products: {:?}", &units[5..]);
+    }
+
+    #[test]
+    fn xtask_steps_after_the_products_build_say_the_products_are_built() {
+        // no spec clause (test-harness tooling; TRANSCRIPTS-SKIP-NO-ICONV, D-X.197): an xtask step that waits for the
+        // products build carries the variable that makes a missing product fail the xtask tests; a step that may
+        // run beside the build has it removed, also when the gate's own environment holds it.
+        let built = crate::nextest::PRODUCTS_BUILT;
+        let var = |s: &RunStep<'_>| s.cmd.get_envs().find(|(k, _)| *k == built.0).map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+        let args = ["test".to_string(), "-p".to_string(), "xtask".to_string()];
+        let after = xtask_test_step("cargo", "after", &args, Some(3));
+        assert_eq!(var(&after), Some(Some(built.1.to_string())), "the step after the products build");
+        assert_eq!((after.after.as_slice(), after.tests, after.krate.as_deref()), (&[3][..], true, Some("xtask")));
+        let beside = xtask_test_step("cargo", "beside", &args, None);
+        assert_eq!(var(&beside), Some(None), "a step beside the products build: removed");
+        assert!(beside.after.is_empty());
     }
 
     // The memory room is the smallest `memory.max` on the cgroup's path (`max` is no limit); side by side needs
