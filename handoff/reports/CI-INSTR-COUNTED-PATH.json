@@ -1,0 +1,24 @@
+{
+  "task": "CI-INSTR-COUNTED-PATH",
+  "result": "bench --counters-only now checks the instruction limits; --time-only and --niji-only added; the CI instr command form with the same verdicts on keke: rounds 404->27 s, counters 616->253 s",
+  "branch": "task/ci-instr-counted-path",
+  "head": "017d0e036",
+  "jobs": [
+    {"host": "mei", "label": "ci-instr-counted-path-gate2"},
+    {"host": "mei", "label": "ci-instr-counted-path-plants1"},
+    {"host": "keke", "label": "ci-instr-counted-path-proof1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "ops/ci.py instr_cmd (coordinator): old `cargo xtask bench --counters --runs 1 --only <ci_instr_only>`; new `cargo xtask bench --counters-only --niji-only --runs 1 --only <ci_instr_only> --time-only cbench_startup`; instr_verdict needs no change",
+    "The new path also runs COUNT-SPREAD over counted limited rows without a budgets.tsv row (the existing --counters-only repeat test): 112 rows vs 100 on keke; a new red is possible only there",
+    "Team #18: 20 instr_limits.tsv rows have no budgets.tsv row and are never checked (unchanged here)",
+    "Team #21 CI-INSTR-COUNT-ONE-PASS also edits docs/benchmarks.md (one sentence): possible textual merge"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "CI instr job step bench/rounds (keke, cbench_memref,cbench_hot,cbench_startup)", "before": 404.3, "after": 27.1, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "CI instr job step bench/counters (keke)", "before": 616.4, "after": 252.7, "unit": "s", "measured": true},
+    {"kind": "correctness", "what": "bench --counters-only checks the instruction limits (it did not)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
