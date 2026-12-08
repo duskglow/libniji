@@ -1,0 +1,22 @@
+{"task": "PRODUCT-CACHE-KEY-INPUTS", "model": "opus", "tokens": null,
+ "result": "product and trace caches of cargo xtask so keyed on the files a product build reads (fanotify-proven per stored entry); a docs-only or test-only change now hits: fast so/total 255.7 s -> 2.4 s, release 247.5 s -> 5.3 s (shiki); plants 10/10 caught",
+ "branch": "task/product-cache-key-inputs", "head": "ae8d4f081",
+ "gate": {"affected": "803 passed / 0 failed (10 suites, xtask bounded set)", "peak": "4.9G"},
+ "jobs": [{"host": "shiki", "label": "product-cache-key-inputs-gate2"},
+          {"host": "shiki", "label": "product-cache-key-inputs-plants1"},
+          {"host": "shiki", "label": "product-cache-key-inputs-proof3"},
+          {"host": "shiki", "label": "product-cache-key-inputs-unit5"}],
+ "rulings": [
+   {"item": "stale-product risk: the set and trace caches now skip the product build when only files outside so_cache::in_key changed (docs, tests, other tools); a step that starts reading a new tree file without adding it to in_key would make a hit serve a stale product. Bounded per entry: an entry is stored only when the fanotify read watcher saw every tree file the build opened inside the key (otherwise the build says which and stores nothing; NIJI_SO_READS=strict makes it an error; the end-to-end plant proves it).", "recommendation": "yes (land as is)"},
+   {"item": "the CI train gate runs NIJI_TRAIN=1, so it never uses the product cache (flag #9180, post #8); only ci-instr, plants and developer gates gain. Using the cache under NIJI_TRAIN would save the gate's product build (so/total 210 s, libc-archive 149 s on mei) on non-product trains.", "recommendation": "keep the train off the cache for now; revisit after ci-instr has hit on non-product trains for about a week with no stale-product report"}],
+ "informational": [
+   "proof2 failed: after a NIJI_SO_READS=strict build, a docs-only change missed. Cause: layout_verdict::host_inputs hashes every NIJI_* variable, so the strict switch reached the key through the version lines. Fixed (so_cache::key_env_names, unit test the_strict_read_switch_is_in_no_part_of_the_host_key); each key's text is now left in target/so-cache/{set,trace}.key for diffing a miss.",
+   "proof3 ran with shiki loaded (load average about 11); quiet-host numbers (proof2, diag1): uncached fast so/total 203.3 s, a miss under the non-strict watcher 207.8-209.2 s, strict 219.7 s.",
+   "FULL: the train's (xtask/src/so.rs, so_cache.rs, partial_write.rs: xtask, its commands are part of the gate); the gate ran the xtask bounded set."],
+ "refused": [],
+ "impact": [
+   {"kind": "perf", "what": "cargo xtask so after a docs-only change, fast profile, so/total (shiki; before = the full build every such change made: the key took the whole tree)", "before": 255.7, "after": 2.4, "unit": "s wall", "measured": true},
+   {"kind": "perf", "what": "cargo xtask so after a docs-only change, release profile (NIJI_FULL_PROFILE=1), so/total (shiki)", "before": 247.5, "after": 5.3, "unit": "s wall", "measured": true},
+   {"kind": "cost", "what": "a product cache miss now runs the read watcher: fast so/total on a quiet shiki, uncached 203.3 s vs watched miss 207.8-209.2 s (strict 219.7 s); fix-forward: none planned (2-3 %, paid only on a miss)", "before": 203.3, "after": 209.2, "unit": "s wall", "measured": true}],
+ "improvement": "sync_role.sh returns BUSY (rc 4) while a plants job runs in the role; a gate chained after the sync with ';' started on the old tree. Check the sync rc before starting a job (I did not, once).",
+ "next_step": "land", "report_file": "handoff/PRODUCT-CACHE-KEY-INPUTS.md"}

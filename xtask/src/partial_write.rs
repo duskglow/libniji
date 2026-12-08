@@ -396,8 +396,10 @@ fn stamp_path(so: &Path) -> PathBuf {
 }
 
 /// The inputs of the product build, by path and contents (64-bit FNV-1a, stable across xtask builds): every file under
-/// `crates/` and `csys/` (no `target/` directory) and the workspace's `Cargo.toml`, `Cargo.lock`,
-/// `rust-toolchain.toml` and `.cargo/config.toml`. Equal digests mean `libm.so.6` came from these sources.
+/// `crates/` and `csys/` (no `target/` directory) that is a product cache key input ([`crate::so_cache::in_key`]) and
+/// the workspace's `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `.cargo/config.toml`. Equal digests mean
+/// `libm.so.6` came from these sources. No test or document: a product cache hit restores this digest with the set,
+/// so it must change exactly when the key's inputs do (PRODUCT-CACHE-KEY-INPUTS).
 pub(crate) fn source_digest(root: &Path) -> String {
     fn files(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -416,6 +418,8 @@ pub(crate) fn source_digest(root: &Path) -> String {
     let mut all = Vec::new();
     files(&root.join("crates"), &mut all);
     files(&root.join("csys"), &mut all);
+    let crates = crate::so::product_crates(root);
+    all.retain(|p| p.strip_prefix(root).ok().and_then(|r| r.to_str()).is_some_and(|r| crate::so_cache::in_key(r, &crates)));
     all.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"].iter().map(|f| root.join(f)).filter(|p| p.is_file()));
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut eat = |bytes: &[u8]| {
@@ -497,6 +501,12 @@ mod tests {
         assert!(static_check(&root).is_ok(), "a source changed since the build: skipped");
         std::fs::write(&src, "a").unwrap();
         assert!(static_check(&root).is_err(), "back to the built sources: checked");
+        // PRODUCT-CACHE-KEY-INPUTS: a product cache hit restores the digest, so a file outside the key (a test, a
+        // document) must keep it, or the check would be skipped after every test-only change.
+        std::fs::create_dir_all(root.join("crates/math/tests")).unwrap();
+        std::fs::write(root.join("crates/math/tests/t.rs"), "#[test] fn t() {}").unwrap();
+        std::fs::write(root.join("crates/math/NOTES.md"), "notes").unwrap();
+        assert!(static_check(&root).is_err(), "a test or a document added: still this tree's product, checked");
         let _ = std::fs::remove_dir_all(&root);
     }
 
