@@ -1,0 +1,11 @@
+{"task": "HOTTEXT-REFERENCE-COPY-RACE",
+ "result": "hot_text_products links each probe (reference and products') under a private per-call name removed on drop: stress next 324/800 runs failed, branch 0/800; fault counts identical",
+ "branch": "task/hottext-reference-copy-race", "head": "d2f3e6271",
+ "jobs": [{"host": "shiki", "label": "hottext-reference-copy-race-gate2"},
+          {"host": "shiki", "label": "hottext-reference-copy-race-plants"},
+          {"host": "shiki", "label": "hottext-reference-copy-race-stress"}],
+ "rulings": [],
+ "informational": ["On shiki the non-blocking FAULT-COUNT REPORT reads over its ratio bound for DYN_RATIO/true (1375 > 1355), DYN_RATIO/locale (1682 > 1410), DYN_RATIO/tool (1697 > 1440) and LOCALE_RATIO (1129 > 1103), identically on next and on the branch (not this change)."],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "hot_text_products stress, 4 parallel loops x 100, nextest + cargo test: failed runs", "before": 324, "after": 0, "unit": "failed runs of 800", "measured": true},
+            {"kind": "none", "what": "hot_text_products fault counts (11 tests, min of 5 runs)", "before": null, "after": null, "unit": "faults", "measured": true}]}
