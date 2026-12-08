@@ -1,0 +1,25 @@
+{
+ "task": "RELEASE-SNAPSHOT-1208A-2",
+ "result": "snapshot 2026-12-08.1 of eb631ebb9 (Yohane's 12-06/12-08 blockers: HEADERS-ALWAYS-INLINE-BITS-POLL, HEADERS-STATX-KERNEL, HEADERS-SYS-SYSCALL-UNCOND, PTHREAD-STACK-RLIMIT-ONCE, LDCONFIG-QUIET): verdict SNAPSHOT-READY eb631ebb9 with cdiff ended (113 pass, 1 advisory fail hdrdiff explained by A-39, 0 new, 58 recorded; NEW differences recorded as A-39..A-44); .dsc in the clean trixie root 9 of 9 byte-identical to build.sh; binNMU 7 suffixed + 2 plain, Source/Version 18 of 18, reprepro rc 0 x2; rustc-web 9 of 9 + layout ok; Yohane's five probes pass (and fail on 12-03.2's debs); staged on keke, sha256sum -c 12 of 12 OK; branch gate 786 passed",
+ "branch": "task/release-snapshot-1208a",
+ "head": "56c8f7cde",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "release-snapshot-1208a-gate"
+  }
+ ],
+ "rulings": [],
+ "informational": [],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "none",
+   "what": "re-hand-back with the branch head; no change",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}
