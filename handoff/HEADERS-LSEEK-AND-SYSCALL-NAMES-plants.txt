@@ -2,8 +2,8 @@
 # Catchers: spec/tools/header_checks/samedef.py units (both include orders, -Wsystem-headers -Werror, C and C++) and
 # spec/tools/header_checks/s09.d/40-kernel-names.py (problems()). Every command regenerates the headers first.
 # The group guard opens per header without the key test: both headers define the group, a redefinition in either order.
-group-guard-off | xtask/src/headers.rs | lit:let mut body = vec![format!("# ifndef {key}")]; ==> let mut body = vec![format!("# if 1")]; | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef
+group-guard-off | xtask/src/headers.rs | lit:let mut body = vec![format!("# ifndef {key}")]; ==> let mut body = vec![format!("# if 1")]; | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL samedef: L_SET group .*"L_SET" redefined
 # The group holds the key only: L_INCR and L_XTND are never defined.
-group-key-only | xtask/src/headers.rs | lit:if self.t.vis_row(&self.header, &m, "macro").is_none() { ==> if m != key || self.t.vis_row(&self.header, &m, "macro").is_none() { | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef
+group-key-only | xtask/src/headers.rs | lit:if self.t.vis_row(&self.header, &m, "macro").is_none() { ==> if m != key || self.t.vis_row(&self.header, &m, "macro").is_none() { | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL samedef: L_SET group .*L_INCR. undeclared
 # A name the build host's kernel headers define is missing from the table: SYS_pidfd_open is not generated.
-table-missing-name | spec/abi/syscalls.tsv | perl:s/^pidfd_open\t434\n//m | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only 'names every kernel'
+table-missing-name | spec/abi/syscalls.tsv | perl:s/^pidfd_open\t434\n//m | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only 'names every kernel' | msg:FAIL sys/syscall.h names every kernel __NR_ \(c\).*no SYS_: pidfd_open
