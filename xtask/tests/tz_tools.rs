@@ -332,7 +332,7 @@ fn zdump_full_range_and_options_match_the_reference() {
         assert_eq!(usage(&a), usage(&b), "zdump {c:?} usage text");
     }
     // An abbreviation under three characters (an empty one is not checked), over six, or with a character other
-    // than an ASCII letter, digit, '-' or '+' is warned about, once per run: the first one shown, in any zone
+    // than an ASCII letter, digit, '-' or '+' is warned about: the first one shown, once per run (plain) or per zone (-v)
     // (TZDIR names the zone directory). Plain output shows the current abbreviation (a zone name that is no file
     // reads as a TZ string; "AB3" gives an empty one); -v the transitions'.
     let dir = scratch("zdump-abbr");

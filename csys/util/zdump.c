@@ -76,8 +76,8 @@ static void put_date(const struct tm *tm) {
 
 static int width;
 
-/* Set once an abbreviation has been warned about: one warning per run, for the first unusual abbreviation shown
- * in any zone (probed: later zones and later abbreviations are not warned about). */
+/* Set once an abbreviation has been warned about: one warning per run (per zone for -v, -V, -i), for the first one shown
+ * (probed: later abbreviations are not warned about). */
 static int warned;
 
 /* The abbreviation shown for ZONE: under 3 characters (an empty one is not checked), over 6, or a character
@@ -214,6 +214,8 @@ static void show_zone(const char *zone, int mode, time_t lo, time_t hi) {
         exit(1);
     }
     tzset();
+    /* The plain listing warns once per run; the transition listings once per zone operand (probed). */
+    if (mode != 0) warned = 0;
     if (mode == 0) {
         time_t now = time(NULL);
         struct state s;
