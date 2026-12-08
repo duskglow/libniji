@@ -16,8 +16,8 @@ note and the report only). If jobs gate2/plants3/hc4 are not all rc 0 on keke: r
   libniji compiles (INFORMATIONAL).
 * xfsprogs 6.13 io/stat.c: builds against libniji with 6.12 and 6.8 kernel headers; with next's old sys/stat.h it fails
   with 6.12 exactly as Yohane reported.
-* Final head (the commit holding this note), keke: gate headers-statx-kernel-gate2, plants
-  headers-statx-kernel-plants3, header_check whole headers-statx-kernel-hc4 (reads the synced, committed
+* Final code+jobs head 744d053f5 (later: report head only), keke: gate headers-statx-kernel-gate2 rc 0 (752 passed), plants
+  headers-statx-kernel-plants3 10/10 CAUGHT, header_check whole headers-statx-kernel-hc4 0 failed of 28607 (reads the synced, committed
   libc-include; no headers-gen in the job).
 * On 74d1176da (same code; SUPERSEDED only because hc2/hc3 ran `cargo xtask headers-gen`, which rewrote all 244
   generated headers with identical content and so newer mtimes, and the role-side precheck judges staleness by mtime):

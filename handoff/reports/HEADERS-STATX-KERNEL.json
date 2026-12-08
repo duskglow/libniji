@@ -1,7 +1,7 @@
 {"task": "HEADERS-STATX-KERNEL",
  "result": "<sys/stat.h> takes struct statx/statx_timestamp/STATX_* from the kernel's <linux/stat.h> when installed (own definition as fallback), likewise <sys/prctl.h> (linux/prctl.h) and <sys/socket.h> (asm/socket.h under __USE_MISC); probes 0 DIFF vs stock 2.39 with 6.8 and 6.12 kernel headers, xfsprogs 6.13 io/stat.c builds",
  "branch": "task/headers-statx-kernel",
- "head": null,
+ "head": "744d053f5",
  "jobs": [{"host": "keke", "label": "headers-statx-kernel-gate2"},
           {"host": "keke", "label": "headers-statx-kernel-plants3"},
           {"host": "keke", "label": "headers-statx-kernel-hc4"}],
