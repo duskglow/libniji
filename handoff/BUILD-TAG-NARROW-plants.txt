@@ -10,3 +10,14 @@ libc-tag-outside-group | xtask/src/so.rs | lit:"libc-so-tag", crate::startup_ro:
 libc-tag-not-exported | xtask/src/so.rs | lit:have.extend(defined(&tag_obj)?); ==> | cargo xtask so | msg:does not define the private symbol __niji_build_tag
 start-check-compares-nothing | crates/ld/src/start.rs | lit:if theirs != *ours { ==> if theirs != *ours && ours[0] == 0 { | cargo test -p niji-ld --test reloc reloc_libc_build_tag_mismatch_refused | msg:a libc from another build ran
 loader-own-tag-lost | crates/boundary/src/ld/link.rs | lit:interp, &LOADER_BUILD_TAG, |at, out| ==> interp, &start::private::tag("unit-test"), |at, out| | cargo xtask so | msg:does not carry this build.s tag
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# tag-const-id: CAUGHT, caught by xtask so::tests::the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it
+# tag-local: CAUGHT, caught by xtask so::tests::the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it
+# tag-not-at-start: CAUGHT, caught by xtask so::tests::the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it
+# check-skips-products: CAUGHT, caught by xtask so::tests::the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it
+# mixed-build-ld: CAUGHT, caught by no test the log names
+# mixed-build-libc: CAUGHT, caught by no test the log names
+# libc-tag-outside-group: CAUGHT, caught by no test the log names
+# libc-tag-not-exported: CAUGHT, caught by no test the log names
+# start-check-compares-nothing: CAUGHT, caught by reloc reloc_libc_build_tag_mismatch_refused
+# loader-own-tag-lost: CAUGHT, caught by no test the log names

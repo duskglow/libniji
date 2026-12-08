@@ -38,16 +38,17 @@ crates/ld/tests/reloc.rs `reloc_libc_build_tag_mismatch_refused` (unchanged); pl
 (10). Jobs on shiki: build-tag-narrow-precheck3 (GREEN), -gate, -plants, then -startup (`cargo xtask test`;
 `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo test -p niji --test hot_text_products`).
 
-## Next step (shift 3)
+## Status (shift 3)
 
-1. Jobs running on shiki since ~05:26Z on head 8eb911a43 (pushed; the handoff commit after it changes only handoff/):
-   `ssh shiki ~/bin/jobwait build-tag-narrow-gate build-tag-narrow-plants` (logs ~/logs/<label>.log). The gate is the
-   direct tier plus `FULL: the train's (xtask/src/so.rs, xtask/src/startup_ro.rs: xtask commands are part of the gate)`:
-   write that line in the hand-back. Plants: 2 copies, dir /mnt/zram/claude/BUILD-TAG-NARROW/plants-1.
-2. Fix any red (team read --open / known-red first). After the gate ends (same role tree), start
-   `build-tag-narrow-startup`: `cargo xtask test` then `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo
-   test -p niji --test hot_text_products` (§9; the libc.so.6 tag moved to the start of .startup_ro).
-3. Report handoff/reports/BUILD-TAG-NARROW.json (impact: perf rows from the table, measured true; informational: (a),
-   (b) above), commit (non-WIP subject), push, sync, `cargo xtask precheck --jobs <labels> --head <sha>` on the role,
-   `ops handback-check`, hand-back with JOBS: build-tag-narrow-gate, build-tag-narrow-plants, build-tag-narrow-startup
-   (+ precheck label). SUPERSEDED: build-tag-narrow-precheck1/2 (red: unsafe-audit extern site, coverage), build1/2.
+Done on shiki: build-tag-narrow-gate GREEN (head 8eb911a43; `FULL: the train's (xtask/src/so.rs, xtask/src/startup_ro.rs:
+xtask commands are part of the gate)`), build-tag-narrow-startup GREEN (`cargo xtask test`; full-profile so +
+hot_text_products). build-tag-narrow-plants: 10/10 failed the mutant, 7 CAUGHT, 3 WARN-NO-MSG: all three were
+caught by `cargo xtask so`'s product checks (a loader that stops reading its tag drops `__niji_build_tag`, so
+check_products_tag refuses ld.so) before the named test ran. Fixed in 9e2451e53: start-check-compares-nothing
+now keeps the tag read (`&& ours[0] == 0`, never true) so it reaches the reloc test; the other two name the build
+check's message. build-tag-narrow-plants2 (the fixed file): 10/10 CAUGHT.
+
+Next: precheck job build-tag-narrow-precheck4 (`cargo xtask precheck --jobs
+build-tag-narrow-gate,build-tag-narrow-plants2,build-tag-narrow-startup --head <sha>`), handback-check, hand-back.
+SUPERSEDED: build-tag-narrow-plants (3 WARN-NO-MSG, file fixed), precheck1/2 (red: unsafe-audit extern site,
+coverage), build1/2.
