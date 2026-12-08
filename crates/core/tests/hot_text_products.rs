@@ -33,16 +33,17 @@ const BOUNDS_TSV: &str = include_str!("data/hot_text_bounds.tsv");
 /// repeated, an empty `what`, a value that is not one or two numbers.
 fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
     let mut rows: Vec<(&str, Vec<u64>)> = Vec::new();
-    let lines: Vec<&str> = text.lines().collect();
-    for (i, line) in lines.iter().enumerate() {
+    let mut lines = text.lines().zip(1usize..).peekable();
+    let mut above: Option<&str> = None;
+    while let Some((line, n)) = lines.next() {
+        let before = above.replace(line);
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let n = i + 1;
-        if i == 0 || !lines[i - 1].starts_with('#') {
+        if !before.is_some_and(|l| l.starts_with('#')) {
             return Err(format!("line {n}: a row without a `#` line of its own right above it (the rows must not touch)"));
         }
-        if lines.get(i + 1).is_some_and(|l| !l.is_empty()) {
+        if lines.peek().is_some_and(|(l, _)| !l.is_empty()) {
             return Err(format!("line {n}: a row not followed by an empty line (the rows must not touch)"));
         }
         let [key, value, what] = line.split('\t').collect::<Vec<_>>()[..] else {
