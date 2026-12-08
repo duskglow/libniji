@@ -2,12 +2,25 @@
 /* libintl.h: message translation (GNU C Library manual, gettext(3)). */
 #ifndef __NIJI_H_libintl_h
 #define __NIJI_H_libintl_h 1
+#ifndef _LIBINTL_H
+# define _LIBINTL_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if __NIJI_FORTIFY >= 1
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
 # ifndef __NIJI_D_struct_lconv
 #  define __NIJI_D_struct_lconv 1
 struct lconv {
@@ -37,6 +50,10 @@ struct lconv {
   char int_n_sign_posn;
 };
 # endif
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
@@ -53,27 +70,27 @@ extern char *bindtextdomain (const char *, const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_dcgettext
 #  define __NIJI_D_dcgettext 1
-extern char *dcgettext (const char *, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern char *dcgettext (const char *, const char *, int) __NIJI_NOTHROW __attribute__ ((__format_arg__ (2)));
 # endif
 # ifndef __NIJI_D_dcngettext
 #  define __NIJI_D_dcngettext 1
-extern char *dcngettext (const char *, const char *, const char *, long unsigned int, int) __NIJI_NOTHROW;
+extern char *dcngettext (const char *, const char *, const char *, long unsigned int, int) __NIJI_NOTHROW __attribute__ ((__format_arg__ (2), __format_arg__ (3)));
 # endif
 # ifndef __NIJI_D_dgettext
 #  define __NIJI_D_dgettext 1
-extern char *dgettext (const char *, const char *) __NIJI_NOTHROW;
+extern char *dgettext (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__format_arg__ (2)));
 # endif
 # ifndef __NIJI_D_dngettext
 #  define __NIJI_D_dngettext 1
-extern char *dngettext (const char *, const char *, const char *, long unsigned int) __NIJI_NOTHROW;
+extern char *dngettext (const char *, const char *, const char *, long unsigned int) __NIJI_NOTHROW __attribute__ ((__format_arg__ (2), __format_arg__ (3)));
 # endif
 # ifndef __NIJI_D_gettext
 #  define __NIJI_D_gettext 1
-extern char *gettext (const char *) __NIJI_NOTHROW;
+extern char *gettext (const char *) __NIJI_NOTHROW __attribute__ ((__format_arg__ (1)));
 # endif
 # ifndef __NIJI_D_ngettext
 #  define __NIJI_D_ngettext 1
-extern char *ngettext (const char *, const char *, long unsigned int) __NIJI_NOTHROW;
+extern char *ngettext (const char *, const char *, long unsigned int) __NIJI_NOTHROW __attribute__ ((__format_arg__ (1), __format_arg__ (2)));
 # endif
 # ifndef __NIJI_D_textdomain
 #  define __NIJI_D_textdomain 1
@@ -106,84 +123,92 @@ extern char *setlocale (int, const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_uselocale 1
 extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # endif
-# ifndef LC_ADDRESS
-#  define LC_ADDRESS 9
-# endif
-# ifndef LC_ADDRESS_MASK
-#  define LC_ADDRESS_MASK 512
-# endif
-# ifndef LC_ALL
-#  define LC_ALL 6
-# endif
-# ifndef LC_ALL_MASK
-#  define LC_ALL_MASK 8127
-# endif
-# ifndef LC_COLLATE
-#  define LC_COLLATE 3
-# endif
-# ifndef LC_COLLATE_MASK
-#  define LC_COLLATE_MASK 8
-# endif
 # ifndef LC_CTYPE
 #  define LC_CTYPE 0
-# endif
-# ifndef LC_CTYPE_MASK
-#  define LC_CTYPE_MASK 1
-# endif
-# ifndef LC_IDENTIFICATION
-#  define LC_IDENTIFICATION 12
-# endif
-# ifndef LC_IDENTIFICATION_MASK
-#  define LC_IDENTIFICATION_MASK 4096
-# endif
-# ifndef LC_MEASUREMENT
-#  define LC_MEASUREMENT 11
-# endif
-# ifndef LC_MEASUREMENT_MASK
-#  define LC_MEASUREMENT_MASK 2048
-# endif
-# ifndef LC_MESSAGES
-#  define LC_MESSAGES 5
-# endif
-# ifndef LC_MESSAGES_MASK
-#  define LC_MESSAGES_MASK 32
-# endif
-# ifndef LC_MONETARY
-#  define LC_MONETARY 4
-# endif
-# ifndef LC_MONETARY_MASK
-#  define LC_MONETARY_MASK 16
-# endif
-# ifndef LC_NAME
-#  define LC_NAME 8
-# endif
-# ifndef LC_NAME_MASK
-#  define LC_NAME_MASK 256
 # endif
 # ifndef LC_NUMERIC
 #  define LC_NUMERIC 1
 # endif
-# ifndef LC_NUMERIC_MASK
-#  define LC_NUMERIC_MASK 2
+# ifndef LC_TIME
+#  define LC_TIME 2
+# endif
+# ifndef LC_COLLATE
+#  define LC_COLLATE 3
+# endif
+# ifndef LC_MONETARY
+#  define LC_MONETARY 4
+# endif
+# ifndef LC_MESSAGES
+#  define LC_MESSAGES 5
+# endif
+# ifndef LC_ALL
+#  define LC_ALL 6
 # endif
 # ifndef LC_PAPER
 #  define LC_PAPER 7
 # endif
-# ifndef LC_PAPER_MASK
-#  define LC_PAPER_MASK 128
+# ifndef LC_NAME
+#  define LC_NAME 8
+# endif
+# ifndef LC_ADDRESS
+#  define LC_ADDRESS 9
 # endif
 # ifndef LC_TELEPHONE
 #  define LC_TELEPHONE 10
 # endif
-# ifndef LC_TELEPHONE_MASK
-#  define LC_TELEPHONE_MASK 1024
+# ifndef LC_MEASUREMENT
+#  define LC_MEASUREMENT 11
 # endif
-# ifndef LC_TIME
-#  define LC_TIME 2
+# ifndef LC_IDENTIFICATION
+#  define LC_IDENTIFICATION 12
+# endif
+# ifndef LC_CTYPE_MASK
+#  define LC_CTYPE_MASK 1
+# endif
+# ifndef LC_NUMERIC_MASK
+#  define LC_NUMERIC_MASK 2
 # endif
 # ifndef LC_TIME_MASK
 #  define LC_TIME_MASK 4
 # endif
+# ifndef LC_COLLATE_MASK
+#  define LC_COLLATE_MASK 8
+# endif
+# ifndef LC_MONETARY_MASK
+#  define LC_MONETARY_MASK 16
+# endif
+# ifndef LC_MESSAGES_MASK
+#  define LC_MESSAGES_MASK 32
+# endif
+# ifndef LC_PAPER_MASK
+#  define LC_PAPER_MASK 128
+# endif
+# ifndef LC_NAME_MASK
+#  define LC_NAME_MASK 256
+# endif
+# ifndef LC_ADDRESS_MASK
+#  define LC_ADDRESS_MASK 512
+# endif
+# ifndef LC_TELEPHONE_MASK
+#  define LC_TELEPHONE_MASK 1024
+# endif
+# ifndef LC_MEASUREMENT_MASK
+#  define LC_MEASUREMENT_MASK 2048
+# endif
+# ifndef LC_IDENTIFICATION_MASK
+#  define LC_IDENTIFICATION_MASK 4096
+# endif
+# ifndef LC_ALL_MASK
+#  define LC_ALL_MASK 8127
+# endif
+#endif
+
+/* The gettext interface revision this C library supports for a major revision (gettext.m4's AM_GNU_GETTEXT test
+   for "GNU gettext in libc"): minor revision 1 of major revision 0 (ngettext, dngettext and dcngettext with plural
+   forms, and the system-dependent format strings of a .mo file, `<PRId64>` and the like), -1 for any other major
+   revision. An int constant expression of a constant argument, which is evaluated once. */
+#if 1
+# define __GNU_GETTEXT_SUPPORTED_REVISION(major) ((major) == 0 ? 1 : -1)
 #endif
 
 #if __NIJI_FORTIFY >= 1
@@ -193,6 +218,20 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 #  else
 #   define NULL ((void *) 0)
 #  endif
+# endif
+#endif
+/* gettext, dgettext, ngettext and dngettext: in C when the compiler optimizes (__OPTIMIZE__, with or without
+   _FORTIFY_SOURCE) also macros that call dcgettext or dcngettext with a null domain where the function has none and
+   the category LC_MESSAGES (5), each argument evaluated once, as gettext(3) defines them; not in C++ (black-box probe
+   of the reference: the macro names at -O0 and -O2, C and C++, and the calls an -O2 program makes, interposed). The
+   arguments are not parenthesized: a function argument needs none, and -Wformat-security through dcgettext's
+   format_arg reports at the argument's own location, which a parenthesis spelled here would move into this header. */
+#if 1
+# if defined __OPTIMIZE__ && !defined __cplusplus
+#  define gettext(msgid) dcgettext ((const char *) 0, msgid, 5)
+#  define dgettext(domain, msgid) dcgettext (domain, msgid, 5)
+#  define ngettext(msgid1, msgid2, n) dcngettext ((const char *) 0, msgid1, msgid2, n, 5)
+#  define dngettext(domain, msgid1, msgid2, n) dcngettext (domain, msgid1, msgid2, n, 5)
 # endif
 #endif
 

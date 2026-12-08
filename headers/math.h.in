@@ -1,81 +1,20 @@
 @@generated
 /* math.h: mathematics (C 7.12, XSH <math.h>, TS 18661-1..4). The classification and comparison macros use
-   the compiler builtins GCC's manual documents (fpclassify, isinf_sign, ...). No `simd` declarations. */
+   the compiler builtins GCC's manual documents (fpclassify, isinf_sign, ...). The functions libmvec.so.1 has
+   vector variants of are declared `simd` under `__FAST_MATH__` (D-X.170). */
 #ifndef __NIJI_H_math_h
 #define __NIJI_H_math_h 1
 
 #include <features.h>
-#ifdef __cplusplus
-/* The C++ library's <math.h> wrapper takes <cmath>, which takes <cstdlib>: the names stdlib.h supplies are
-   visible after <math.h> in C++ (visibility.tsv shows them in math.h in the C++ configurations). */
-# include <stdlib.h>
-#endif
+/* visibility.tsv's C++ columns of math.h are the header alone (-nostdinc++, HEADERS-STAGE2-GAPS-L): the C++
+   library's own <math.h> and <cmath> add <stdlib.h> and undefine the classification macros themselves, and its
+   configure tests read this header without them. */
 
 __NIJI_BEGIN_C
 
-@@owns-macro fpclassify isfinite isnormal signbit issignaling iszero issubnormal iscanonical __iscanonical iseqsig isgreater isgreaterequal isless islessequal islessgreater isunordered
 @@emit
 
-@@if fpclassify
-# define fpclassify(x) __builtin_fpclassify (FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, x)
-#endif
-@@if isfinite
-# define isfinite(x) __builtin_isfinite (x)
-#endif
-@@if isnormal
-# define isnormal(x) __builtin_isnormal (x)
-#endif
-@@if isnan
-# define isnan(x) __builtin_isnan (x)
-#endif
-@@if isinf
-/* C 7.12.3.3 asks for non-zero; the sign (-1 for -inf, +1 for +inf) is the documented extension of the builtin. */
-# define isinf(x) __builtin_isinf_sign (x)
-#endif
-@@if signbit
-# define signbit(x) __builtin_signbit (x)
-#endif
-@@if issignaling
-# define issignaling(x) __builtin_issignaling (x)
-#endif
-@@if iszero
-# define iszero(x) (__builtin_fpclassify (FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, x) == FP_ZERO)
-#endif
-@@if issubnormal
-# define issubnormal(x) (__builtin_fpclassify (FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, x) == FP_SUBNORMAL)
-#endif
-@@if __iscanonical
-/* Every encoding of float, double and binary128 is canonical. The x87 types (long double, _Float64x) have encodings
-   that are not (pseudo-denormals, unnormals, pseudo-infinities, pseudo-NaNs): the library tests those bits. */
-# define __iscanonical(x) (__builtin_types_compatible_p (__typeof (x), long double) \
-			   || __builtin_types_compatible_p (__typeof (x), _Float64x) \
-			   ? __iscanonicall ((long double) (x)) : ((void) (x), 1))
-#endif
-@@if iscanonical
-# define iscanonical(x) __iscanonical (x)
-#endif
-@@if iseqsig
-/* C2X 7.12.17.7: the relational operators raise "invalid" for a quiet NaN too, as the signaling comparison needs. */
-# define iseqsig(x, y) (((x) <= (y)) && ((x) >= (y)))
-#endif
-@@if isgreater
-# define isgreater(x, y) __builtin_isgreater (x, y)
-#endif
-@@if isgreaterequal
-# define isgreaterequal(x, y) __builtin_isgreaterequal (x, y)
-#endif
-@@if isless
-# define isless(x, y) __builtin_isless (x, y)
-#endif
-@@if islessequal
-# define islessequal(x, y) __builtin_islessequal (x, y)
-#endif
-@@if islessgreater
-# define islessgreater(x, y) __builtin_islessgreater (x, y)
-#endif
-@@if isunordered
-# define isunordered(x, y) __builtin_isunordered (x, y)
-#endif
+@@fragments
 
 __NIJI_END_C
 

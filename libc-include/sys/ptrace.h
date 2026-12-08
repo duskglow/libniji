@@ -2,6 +2,9 @@
 /* sys/ptrace.h: ptrace(2): process trace. */
 #ifndef __NIJI_H_sys_ptrace_h
 #define __NIJI_H_sys_ptrace_h 1
+#ifndef _SYS_PTRACE_H
+# define _SYS_PTRACE_H 1
+#endif
 
 #include <features.h>
 
@@ -55,52 +58,171 @@ enum __ptrace_request {
   PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG = 16913,
 };
 # endif
-# ifndef PTRACE_GETREGSET
-#  define PTRACE_GETREGSET PTRACE_GETREGSET
+/* The PTRACE_SETOPTIONS option bits and the PTRACE_EVENT_* stop codes are enumerators, as the reference's header shows
+   them, with no macro of their names (black-box probe; R-H7: glib2.0). */
+# ifndef __NIJI_D_enum___ptrace_setoptions
+#  define __NIJI_D_enum___ptrace_setoptions 1
+enum __ptrace_setoptions {
+  PTRACE_O_TRACESYSGOOD = 1,
+  PTRACE_O_TRACEFORK = 2,
+  PTRACE_O_TRACEVFORK = 4,
+  PTRACE_O_TRACECLONE = 8,
+  PTRACE_O_TRACEEXEC = 16,
+  PTRACE_O_TRACEVFORKDONE = 32,
+  PTRACE_O_TRACEEXIT = 64,
+  PTRACE_O_TRACESECCOMP = 128,
+  PTRACE_O_EXITKILL = 1048576,
+  PTRACE_O_SUSPEND_SECCOMP = 2097152,
+  PTRACE_O_MASK = 3145983,
+};
 # endif
-# ifndef PTRACE_GETSIGMASK
-#  define PTRACE_GETSIGMASK PTRACE_GETSIGMASK
-# endif
-# ifndef PTRACE_GET_RSEQ_CONFIGURATION
-#  define PTRACE_GET_RSEQ_CONFIGURATION PTRACE_GET_RSEQ_CONFIGURATION
-# endif
-# ifndef PTRACE_GET_SYSCALL_INFO
-#  define PTRACE_GET_SYSCALL_INFO PTRACE_GET_SYSCALL_INFO
-# endif
-# ifndef PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
-#  define PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
-# endif
-# ifndef PTRACE_INTERRUPT
-#  define PTRACE_INTERRUPT PTRACE_INTERRUPT
-# endif
-# ifndef PTRACE_LISTEN
-#  define PTRACE_LISTEN PTRACE_LISTEN
-# endif
-# ifndef PTRACE_PEEKSIGINFO
-#  define PTRACE_PEEKSIGINFO PTRACE_PEEKSIGINFO
-# endif
-# ifndef PTRACE_SECCOMP_GET_FILTER
-#  define PTRACE_SECCOMP_GET_FILTER PTRACE_SECCOMP_GET_FILTER
-# endif
-# ifndef PTRACE_SECCOMP_GET_METADATA
-#  define PTRACE_SECCOMP_GET_METADATA PTRACE_SECCOMP_GET_METADATA
-# endif
-# ifndef PTRACE_SEIZE
-#  define PTRACE_SEIZE PTRACE_SEIZE
-# endif
-# ifndef PTRACE_SETREGSET
-#  define PTRACE_SETREGSET PTRACE_SETREGSET
-# endif
-# ifndef PTRACE_SETSIGMASK
-#  define PTRACE_SETSIGMASK PTRACE_SETSIGMASK
-# endif
-# ifndef PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
-#  define PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
+# ifndef __NIJI_D_enum___ptrace_eventcodes
+#  define __NIJI_D_enum___ptrace_eventcodes 1
+enum __ptrace_eventcodes {
+  PTRACE_EVENT_FORK = 1,
+  PTRACE_EVENT_VFORK = 2,
+  PTRACE_EVENT_CLONE = 3,
+  PTRACE_EVENT_EXEC = 4,
+  PTRACE_EVENT_VFORK_DONE = 5,
+  PTRACE_EVENT_EXIT = 6,
+  PTRACE_EVENT_SECCOMP = 7,
+  PTRACE_EVENT_STOP = 128,
+};
 # endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -110,140 +232,263 @@ typedef long __off_t;
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
 # endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
 # ifndef __NIJI_D_ptrace
 #  define __NIJI_D_ptrace 1
 extern long int ptrace (enum __ptrace_request, ...) __NIJI_NOTHROW;
 # endif
+# define __FD_SETSIZE 1024
+# define PT_TRACE_ME PTRACE_TRACEME
+# define PT_READ_I PTRACE_PEEKTEXT
+# define PT_READ_D PTRACE_PEEKDATA
+# define PT_READ_U PTRACE_PEEKUSER
+# define PT_WRITE_I PTRACE_POKETEXT
+# define PT_WRITE_D PTRACE_POKEDATA
+# define PT_WRITE_U PTRACE_POKEUSER
+# define PT_CONTINUE PTRACE_CONT
+# define PT_KILL PTRACE_KILL
+# define PT_STEP PTRACE_SINGLESTEP
+# define PT_GETREGS PTRACE_GETREGS
+# define PT_SETREGS PTRACE_SETREGS
+# define PT_GETFPREGS PTRACE_GETFPREGS
+# define PT_SETFPREGS PTRACE_SETFPREGS
+# define PT_ATTACH PTRACE_ATTACH
+# define PT_DETACH PTRACE_DETACH
+# define PT_GETFPXREGS PTRACE_GETFPXREGS
+# define PT_SETFPXREGS PTRACE_SETFPXREGS
+# define PT_SYSCALL PTRACE_SYSCALL
+# define PT_GET_THREAD_AREA PTRACE_GET_THREAD_AREA
+# define PT_SET_THREAD_AREA PTRACE_SET_THREAD_AREA
+# define PT_ARCH_PRCTL PTRACE_ARCH_PRCTL
+# define PT_SYSEMU PTRACE_SYSEMU
+# define PT_SYSEMU_SINGLESTEP PTRACE_SYSEMU_SINGLESTEP
+# define PT_STEPBLOCK PTRACE_SINGLEBLOCK
+# define PT_SETOPTIONS PTRACE_SETOPTIONS
+# define PT_GETEVENTMSG PTRACE_GETEVENTMSG
+# define PT_GETSIGINFO PTRACE_GETSIGINFO
+# define PT_SETSIGINFO PTRACE_SETSIGINFO
 # ifndef PTRACE_GETREGSET
-#  define PTRACE_GETREGSET 16900
-# endif
-# ifndef PTRACE_GETSIGMASK
-#  define PTRACE_GETSIGMASK 16906
-# endif
-# ifndef PTRACE_GET_RSEQ_CONFIGURATION
-#  define PTRACE_GET_RSEQ_CONFIGURATION 16911
-# endif
-# ifndef PTRACE_GET_SYSCALL_INFO
-#  define PTRACE_GET_SYSCALL_INFO 16910
-# endif
-# ifndef PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
-#  define PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG 16913
-# endif
-# ifndef PTRACE_INTERRUPT
-#  define PTRACE_INTERRUPT 16903
-# endif
-# ifndef PTRACE_LISTEN
-#  define PTRACE_LISTEN 16904
-# endif
-# ifndef PTRACE_PEEKSIGINFO
-#  define PTRACE_PEEKSIGINFO 16905
-# endif
-# ifndef PTRACE_SECCOMP_GET_FILTER
-#  define PTRACE_SECCOMP_GET_FILTER 16908
-# endif
-# ifndef PTRACE_SECCOMP_GET_METADATA
-#  define PTRACE_SECCOMP_GET_METADATA 16909
-# endif
-# ifndef PTRACE_SEIZE
-#  define PTRACE_SEIZE 16902
-# endif
-# ifndef PTRACE_SETREGSET
-#  define PTRACE_SETREGSET 16901
-# endif
-# ifndef PTRACE_SETSIGMASK
-#  define PTRACE_SETSIGMASK 16907
-# endif
-# ifndef PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
-#  define PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG 16912
-# endif
-# ifndef PT_ARCH_PRCTL
-#  define PT_ARCH_PRCTL 30
-# endif
-# ifndef PT_ATTACH
-#  define PT_ATTACH 16
-# endif
-# ifndef PT_CONTINUE
-#  define PT_CONTINUE 7
-# endif
-# ifndef PT_DETACH
-#  define PT_DETACH 17
-# endif
-# ifndef PT_GETEVENTMSG
-#  define PT_GETEVENTMSG 16897
-# endif
-# ifndef PT_GETFPREGS
-#  define PT_GETFPREGS 14
-# endif
-# ifndef PT_GETFPXREGS
-#  define PT_GETFPXREGS 18
-# endif
-# ifndef PT_GETREGS
-#  define PT_GETREGS 12
-# endif
-# ifndef PT_GETSIGINFO
-#  define PT_GETSIGINFO 16898
-# endif
-# ifndef PT_GET_THREAD_AREA
-#  define PT_GET_THREAD_AREA 25
-# endif
-# ifndef PT_KILL
-#  define PT_KILL 8
-# endif
-# ifndef PT_READ_D
-#  define PT_READ_D 2
-# endif
-# ifndef PT_READ_I
-#  define PT_READ_I 1
-# endif
-# ifndef PT_READ_U
-#  define PT_READ_U 3
-# endif
-# ifndef PT_SETFPREGS
-#  define PT_SETFPREGS 15
-# endif
-# ifndef PT_SETFPXREGS
-#  define PT_SETFPXREGS 19
-# endif
-# ifndef PT_SETOPTIONS
-#  define PT_SETOPTIONS 16896
-# endif
-# ifndef PT_SETREGS
-#  define PT_SETREGS 13
-# endif
-# ifndef PT_SETSIGINFO
-#  define PT_SETSIGINFO 16899
-# endif
-# ifndef PT_SET_THREAD_AREA
-#  define PT_SET_THREAD_AREA 26
-# endif
-# ifndef PT_STEP
-#  define PT_STEP 9
-# endif
-# ifndef PT_STEPBLOCK
-#  define PT_STEPBLOCK 33
-# endif
-# ifndef PT_SYSCALL
-#  define PT_SYSCALL 24
-# endif
-# ifndef PT_SYSEMU
-#  define PT_SYSEMU 31
-# endif
-# ifndef PT_SYSEMU_SINGLESTEP
-#  define PT_SYSEMU_SINGLESTEP 32
-# endif
-# ifndef PT_TRACE_ME
-#  define PT_TRACE_ME 0
-# endif
-# ifndef PT_WRITE_D
-#  define PT_WRITE_D 5
-# endif
-# ifndef PT_WRITE_I
-#  define PT_WRITE_I 4
-# endif
-# ifndef PT_WRITE_U
-#  define PT_WRITE_U 6
+#  define PTRACE_GETREGSET PTRACE_GETREGSET
 # endif
 #endif
+# ifndef PTRACE_GETREGSET
+#  define PTRACE_GETREGSET PTRACE_GETREGSET
+# endif
+#if 1
+# ifndef PTRACE_SETREGSET
+#  define PTRACE_SETREGSET PTRACE_SETREGSET
+# endif
+#endif
+# ifndef PTRACE_SETREGSET
+#  define PTRACE_SETREGSET PTRACE_SETREGSET
+# endif
+#if 1
+# ifndef PTRACE_SEIZE
+#  define PTRACE_SEIZE PTRACE_SEIZE
+# endif
+#endif
+# ifndef PTRACE_SEIZE
+#  define PTRACE_SEIZE PTRACE_SEIZE
+# endif
+#if 1
+# ifndef PTRACE_INTERRUPT
+#  define PTRACE_INTERRUPT PTRACE_INTERRUPT
+# endif
+#endif
+# ifndef PTRACE_INTERRUPT
+#  define PTRACE_INTERRUPT PTRACE_INTERRUPT
+# endif
+#if 1
+# ifndef PTRACE_LISTEN
+#  define PTRACE_LISTEN PTRACE_LISTEN
+# endif
+#endif
+# ifndef PTRACE_LISTEN
+#  define PTRACE_LISTEN PTRACE_LISTEN
+# endif
+#if 1
+# ifndef PTRACE_PEEKSIGINFO
+#  define PTRACE_PEEKSIGINFO PTRACE_PEEKSIGINFO
+# endif
+#endif
+# ifndef PTRACE_PEEKSIGINFO
+#  define PTRACE_PEEKSIGINFO PTRACE_PEEKSIGINFO
+# endif
+#if 1
+# ifndef PTRACE_GETSIGMASK
+#  define PTRACE_GETSIGMASK PTRACE_GETSIGMASK
+# endif
+#endif
+# ifndef PTRACE_GETSIGMASK
+#  define PTRACE_GETSIGMASK PTRACE_GETSIGMASK
+# endif
+#if 1
+# ifndef PTRACE_SETSIGMASK
+#  define PTRACE_SETSIGMASK PTRACE_SETSIGMASK
+# endif
+#endif
+# ifndef PTRACE_SETSIGMASK
+#  define PTRACE_SETSIGMASK PTRACE_SETSIGMASK
+# endif
+#if 1
+# ifndef PTRACE_SECCOMP_GET_FILTER
+#  define PTRACE_SECCOMP_GET_FILTER PTRACE_SECCOMP_GET_FILTER
+# endif
+#endif
+# ifndef PTRACE_SECCOMP_GET_FILTER
+#  define PTRACE_SECCOMP_GET_FILTER PTRACE_SECCOMP_GET_FILTER
+# endif
+#if 1
+# ifndef PTRACE_SECCOMP_GET_METADATA
+#  define PTRACE_SECCOMP_GET_METADATA PTRACE_SECCOMP_GET_METADATA
+# endif
+#endif
+# ifndef PTRACE_SECCOMP_GET_METADATA
+#  define PTRACE_SECCOMP_GET_METADATA PTRACE_SECCOMP_GET_METADATA
+# endif
+#if 1
+# ifndef PTRACE_GET_SYSCALL_INFO
+#  define PTRACE_GET_SYSCALL_INFO PTRACE_GET_SYSCALL_INFO
+# endif
+#endif
+# ifndef PTRACE_GET_SYSCALL_INFO
+#  define PTRACE_GET_SYSCALL_INFO PTRACE_GET_SYSCALL_INFO
+# endif
+#if 1
+# ifndef PTRACE_GET_RSEQ_CONFIGURATION
+#  define PTRACE_GET_RSEQ_CONFIGURATION PTRACE_GET_RSEQ_CONFIGURATION
+# endif
+#endif
+# ifndef PTRACE_GET_RSEQ_CONFIGURATION
+#  define PTRACE_GET_RSEQ_CONFIGURATION PTRACE_GET_RSEQ_CONFIGURATION
+# endif
+#if 1
+# ifndef PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
+#  define PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
+# endif
+#endif
+# ifndef PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
+#  define PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_SET_SYSCALL_USER_DISPATCH_CONFIG
+# endif
+#if 1
+# ifndef PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
+#  define PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
+# endif
+#endif
+# ifndef PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
+#  define PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
+# endif
 
 __NIJI_END_C
 

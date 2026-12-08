@@ -1,0 +1,24 @@
+# HEADERS-STATX-KERNEL plants: <sys/stat.h>, <sys/prctl.h> and <sys/socket.h> take the kernel's UAPI header where it is
+# reachable and keep their own definitions as the fallback (header_checks/s07.d/40-kernel-uapi.py; --only runs its
+# problems via problems_title "kernel uapi without or newer").
+stat-no-kernel-include | headers/sys/stat.h.in | lit:#   include <linux/stat.h> ==> #   include <stddef.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken
+stat-kernel-in-strict | headers/sys/stat.h.in | lit:#ifdef __USE_GNU ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken sys/stat.h sys/prctl.h sys/socket.h c17
+stat-fallback-beside-kernel | headers/sys/stat.h.in | lit:#if defined __USE_GNU && !defined _LINUX_STAT_H ==> #if defined __USE_GNU | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken
+stat-fallback-type | headers/sys/stat.h.in | lit:  __UINT64_TYPE__ stx_ino; ==>   unsigned long long stx_ino; | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:kernel uapi without gnu
+stat-fallback-scalars | headers/sys/stat.h.in | lit:  __UINT16_TYPE__ __niji_spare0; ==>   __UINT8_TYPE__ __niji_spare0[2]; | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:kernel uapi without, 43 scalars cxx
+stat-fallback-unique | headers/sys/stat.h.in | lit:@@owns-macro STATX_MNT_ID_UNIQUE ==> @@owns-macro | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:kernel uapi without gnu.*STATX_MNT_ID_UNIQUE
+gen-owns-kind | xtask/src/headers.rs | lit: || owned.contains(&format!("{kind}:{name}")) ==>  || false | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken
+prctl-no-kernel-include | headers/sys/prctl.h.in | lit:#  include <linux/prctl.h> ==> #  include <stddef.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken
+socket-no-kernel-include | headers/sys/socket.h.in | lit:#   include <asm/socket.h> ==> #   include <stddef.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:FAIL kernel uapi taken.*asm/socket.h not taken
+socket-kernel-in-strict | headers/sys/socket.h.in | lit:#ifdef __USE_MISC ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel uapi"' | msg:asm/socket.h taken outside __USE_MISC
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# stat-no-kernel-include: CAUGHT, caught by no test the log names
+# stat-kernel-in-strict: CAUGHT, caught by no test the log names
+# stat-fallback-beside-kernel: CAUGHT, caught by no test the log names
+# stat-fallback-type: CAUGHT, caught by no test the log names
+# stat-fallback-scalars: CAUGHT, caught by no test the log names
+# stat-fallback-unique: CAUGHT, caught by no test the log names
+# gen-owns-kind: CAUGHT, caught by no test the log names
+# prctl-no-kernel-include: CAUGHT, caught by no test the log names
+# socket-no-kernel-include: CAUGHT, caught by no test the log names
+# socket-kernel-in-strict: CAUGHT, caught by no test the log names

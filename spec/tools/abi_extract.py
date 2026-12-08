@@ -15,6 +15,9 @@ Sources, per the owner's decision on OD-1 (interface declarations, not implement
 Run on the reference system (Ubuntu 24.04, glibc 2.39):  python3 spec/tools/abi_extract.py
 Outputs go to spec/abi/. Nothing here reads glibc source code. `--versions-only` regenerates
 versions.tsv and versions.sha256 alone; `--prototypes-only` prototypes.tsv and prototypes.sha256 alone.
+The full run and `--empty-versions-only` record what they did as a fragment,
+spec/abi/provenance.d/<STORY-ID>.txt (`--story STORY-ID`, required for them; D-X.172): spec/abi/PROVENANCE
+is generated from the fragments and the tables by `cargo xtask records-gen`, never written here.
 """
 import csv, os, re, subprocess, sys, tempfile, collections, hashlib
 
@@ -30,18 +33,21 @@ fts.h ftw.h glob.h regex.h wordexp.h fnmatch.h search.h termios.h sys/ioctl.h pt
 utmpx.h pwd.h grp.h shadow.h gshadow.h netdb.h resolv.h arpa/inet.h arpa/nameser.h
 netinet/in.h netinet/ether.h net/if.h ifaddrs.h sys/socket.h sys/un.h poll.h sys/epoll.h
 sys/select.h sys/uio.h aio.h mqueue.h sys/ipc.h sys/msg.h sys/sem.h sys/shm.h spawn.h
-sys/wait.h dlfcn.h link.h mntent.h fstab.h getopt.h argp.h obstack.h printf.h malloc.h err.h
+sys/wait.h dlfcn.h link.h mntent.h ar.h utime.h fstab.h getopt.h argp.h obstack.h printf.h malloc.h err.h
 error.h syslog.h fmtmsg.h sys/mman.h fcntl.h unistd.h sched.h sys/sysmacros.h sys/inotify.h
 sys/signalfd.h sys/timerfd.h sys/eventfd.h sys/xattr.h sys/random.h sys/auxv.h execinfo.h
 inttypes.h stdint.h stddef.h stdarg.h envz.h argz.h libgen.h nl_types.h libintl.h
-thread_db.h sys/ptrace.h sys/prctl.h gnu/libc-version.h sys/single_threaded.h sys/rseq.h
+thread_db.h proc_service.h sys/ptrace.h sys/prctl.h gnu/libc-version.h sys/single_threaded.h sys/rseq.h
 stdbit.h sys/pidfd.h sys/mount.h sys/fanotify.h sys/quota.h sys/swap.h sys/klog.h
 sys/reboot.h ttyent.h aliases.h rpc/netdb.h ulimit.h sys/profil.h sys/gmon.h mcheck.h nss.h
 sys/platform/x86.h sys/fsuid.h sys/personality.h sys/io.h sys/file.h sys/sendfile.h
 sys/user.h sys/procfs.h sys/vlimit.h sys/vtimes.h sys/ustat.h
 elf.h netinet/ip.h netinet/ip6.h netinet/tcp.h netinet/udp.h netinet/ip_icmp.h netinet/icmp6.h
 net/ethernet.h net/if_arp.h netpacket/packet.h utime.h ieee754.h
-net/route.h netinet/if_ether.h arpa/tftp.h""".split()
+net/route.h netinet/if_ether.h arpa/tftp.h sys/mtio.h scsi/scsi.h scsi/sg.h
+netax25/ax25.h netrom/netrom.h netrose/rose.h netipx/ipx.h netash/ash.h neteconet/ec.h
+termio.h netinet/igmp.h protocols/talkd.h protocols/rwhod.h protocols/timed.h protocols/routed.h
+netinet/if_tr.h netatalk/at.h net/if_shaper.h netiucv/iucv.h net/if_packet.h netinet/if_fddi.h""".split()
 
 # (label, C type expression). Labels are the names used in Appendix C.
 TYPES = [
@@ -87,7 +93,8 @@ TYPES = [
  ("struct sysinfo", "struct sysinfo"), ("struct stat", "struct stat"), ("struct statx", "struct statx"), ("struct statx_timestamp", "struct statx_timestamp"),
  ("struct statfs", "struct statfs"), ("struct statvfs", "struct statvfs"),
  ("struct dirent", "struct dirent"), ("struct dirent64", "struct dirent64"),
- ("FTS", "FTS"), ("FTSENT", "FTSENT"), ("struct FTW", "struct FTW"), ("glob_t", "glob_t"),
+ ("FTS", "FTS"), ("FTSENT", "FTSENT"), ("FTS64", "FTS64"), ("FTSENT64", "FTSENT64"),
+ ("struct FTW", "struct FTW"), ("glob_t", "glob_t"),
  ("regex_t", "regex_t"), ("regmatch_t", "regmatch_t"), ("struct re_registers", "struct re_registers"),
  ("wordexp_t", "wordexp_t"), ("ENTRY", "ENTRY"), ("struct hsearch_data", "struct hsearch_data"),
  ("struct qelem", "struct qelem"),
@@ -98,7 +105,7 @@ TYPES = [
  ("struct sgrp", "struct sgrp"), ("struct hostent", "struct hostent"), ("struct netent", "struct netent"),
  ("struct servent", "struct servent"), ("struct protoent", "struct protoent"), ("struct rpcent", "struct rpcent"),
  ("struct addrinfo", "struct addrinfo"), ("struct gaicb", "struct gaicb"), ("struct aliasent", "struct aliasent"),
- ("struct __res_state", "struct __res_state"), ("ns_msg", "ns_msg"), ("ns_rr", "ns_rr"),
+ ("struct __res_state", "struct __res_state"), ("ns_msg", "ns_msg"), ("ns_rr", "ns_rr"), ("HEADER", "HEADER"),
  ("struct in_addr", "struct in_addr"), ("struct in6_addr", "struct in6_addr"),
  ("struct sockaddr", "struct sockaddr"), ("struct sockaddr_storage", "struct sockaddr_storage"),
  ("__SOCKADDR_ARG", "__SOCKADDR_ARG"), ("__CONST_SOCKADDR_ARG", "__CONST_SOCKADDR_ARG"),
@@ -150,14 +157,71 @@ TYPES = [
      "nd_redirect", "nd_opt_hdr", "nd_opt_prefix_info", "nd_opt_rd_hdr", "nd_opt_mtu", "nd_opt_adv_interval",
      "nd_opt_home_agent_info", "nd_opt_route_info", "nd_opt_rdnss", "nd_opt_dnssl", "mld_hdr", "icmp6_router_renum",
      "rr_pco_match", "rr_pco_use", "rr_result", "tftphdr")],
+ # HEADERS-BUSYBOX-GAPS: struct ifconf (netdevice(7)), the packet socket and tape structures (header_probe.py
+ # busybox_names() names the sources); a tag the reference does not define is dropped by available_types().
+ *[(f"struct {t}", f"struct {t}") for t in (
+     "ifconf", "ifaddr", "packet_mreq", "sockaddr_pkt", "tpacket_req", "tpacket_stats", "tpacket_auxdata", "tpacket_hdr",
+     "mtop", "mtget", "mtpos", "mtconfiginfo", "mt_tape_info")],
+ # HEADERS-STAGE2-GAPS-C: the archive member header of ar(5) (elfutils) and XSH <utime.h>'s struct utimbuf (bzip2, cmake).
+ ("struct ar_hdr", "struct ar_hdr"), ("struct utimbuf", "struct utimbuf"),
+ # The address, route and control structures of the amateur-radio and legacy protocol headers (header_probe.py
+ # radio_names() names the sources; net-tools names struct sockaddr_ax25).
+ ("ax25_address", "ax25_address"), ("rose_address", "rose_address"),
+ *[(f"struct {t}", f"struct {t}") for t in (
+     "sockaddr_ax25", "full_sockaddr_ax25", "ax25_routes_struct", "ax25_route_opt_struct", "ax25_ctl_struct",
+     "ax25_info_struct_deprecated", "ax25_info_struct", "ax25_fwd_struct", "nr_route_struct", "sockaddr_rose",
+     "full_sockaddr_rose", "rose_route_struct", "rose_cause_struct", "rose_facilities_struct", "sockaddr_ipx",
+     "ipx_route_definition", "ipx_interface_definition", "ipx_config_data", "ipx_route_def", "sockaddr_ec",
+     "ec_addr", "sockaddr_ash")],
+ # HEADERS-NET-SYS-NAMES: the TCP option, IPv6 extension header, syslog name table, SCSI generic and System V IPC_INFO
+ # structures (header_probe.py net_sys_names() names the sources).
+ *[(f"struct {t}", f"struct {t}") for t in (
+     "_code", "tcp_md5sig", "tcp_repair_opt", "tcp_repair_window", "tcp_cookie_transactions", "tcp_zerocopy_receive",
+     "tcp_diag_md5sig", "ip6_hdrctl", "ip6_ext", "ip6_hbh", "ip6_dest", "ip6_rthdr", "ip6_rthdr0", "ip6_frag",
+     "ip6_opt", "ip6_opt_jumbo", "ip6_opt_nsap", "ip6_opt_tunnel", "ip6_opt_router", "sg_io_hdr", "sg_scsi_id",
+     "sg_req_info", "sg_iovec", "sg_header", "ccs_modesel_head", "msginfo", "shminfo", "shm_info", "seminfo")],
  ("Elf32_Ehdr", "Elf32_Ehdr"), ("Elf64_Ehdr", "Elf64_Ehdr"), ("Elf32_Phdr", "Elf32_Phdr"), ("Elf64_Phdr", "Elf64_Phdr"),
  ("Elf32_Shdr", "Elf32_Shdr"), ("Elf64_Shdr", "Elf64_Shdr"), ("Elf32_Sym", "Elf32_Sym"), ("Elf64_Sym", "Elf64_Sym"),
  ("Elf32_Dyn", "Elf32_Dyn"), ("Elf64_Dyn", "Elf64_Dyn"), ("Elf32_Rel", "Elf32_Rel"), ("Elf64_Rel", "Elf64_Rel"),
  ("Elf32_Rela", "Elf32_Rela"), ("Elf64_Rela", "Elf64_Rela"), ("Elf32_Nhdr", "Elf32_Nhdr"), ("Elf64_Nhdr", "Elf64_Nhdr"),
  ("Elf64_Chdr", "Elf64_Chdr"), ("Elf64_auxv_t", "Elf64_auxv_t"), ("Elf64_Verdef", "Elf64_Verdef"),
  ("Elf64_Verdaux", "Elf64_Verdaux"), ("Elf64_Verneed", "Elf64_Verneed"), ("Elf64_Vernaux", "Elf64_Vernaux"),
+ # HEADERS-STAGE2-GAPS-B: the other half of each 32/64-bit ELF structure pair, and the gABI/GNU structures neither
+ # half had (header_probe.py ELF_TYPES); a name the reference does not define is dropped by available_types().
+ *[(f"Elf{w}_{t}", f"Elf{w}_{t}") for w, ts in (
+     (32, ("Chdr", "auxv_t", "Verdef", "Verdaux", "Verneed", "Vernaux", "Syminfo", "Move", "Lib")),
+     (64, ("Syminfo", "Move", "Lib"))) for t in ts],
  ("struct user", "struct user"), ("struct elf_prstatus", "struct elf_prstatus"),
  ("struct elf_prpsinfo", "struct elf_prpsinfo"), ("struct elf_siginfo", "struct elf_siginfo"),
+ # thread_db.h and proc_service.h (SL-HEADERS-UNSHIPPED-REST): the tags are the C++ names of typedefs.tsv's rows.
+ ("struct td_thrhandle", "struct td_thrhandle"), ("struct td_thr_events", "struct td_thr_events"),
+ ("struct td_notify", "struct td_notify"), ("struct td_event_msg", "struct td_event_msg"),
+ ("struct td_ta_stats", "struct td_ta_stats"), ("struct td_thrinfo", "struct td_thrinfo"),
+ ("struct td_eventbuf", "struct td_eventbuf"), ("td_eventbuf_t", "td_eventbuf_t"),
+ ("td_err_e", "td_err_e"), ("td_event_e", "td_event_e"), ("td_notify_e", "td_notify_e"),
+ ("td_thr_state_e", "td_thr_state_e"), ("td_thr_type_e", "td_thr_type_e"), ("ps_err_e", "ps_err_e"),
+ # The sys/procfs.h typedefs a debugger names (td_thr_getgregs, ps_lgetregs; core files) that no prototype spells.
+ ("prgregset_t", "prgregset_t"), ("elf_fpregset_t", "elf_fpregset_t"), ("prstatus_t", "prstatus_t"),
+ ("prpsinfo_t", "prpsinfo_t"),
+ # HEADERS-STAGE2-GAPS-I: the structures the headers gave without members (glob64_t: fakechroot; struct igmp:
+ # nftables; the LFS64 aiocb64 and fpos64_t), the System V struct termio (llvm-19's sanitizer) and the packet formats
+ # of <protocols/*.h> (header_probe.d/stage2-gaps-i.py names the sources).
+ ("glob64_t", "glob64_t"), ("struct igmp", "struct igmp"), ("struct aiocb64", "struct aiocb64"),
+ ("fpos64_t", "fpos64_t"), ("struct termio", "struct termio"), ("CTL_MSG", "CTL_MSG"),
+ ("CTL_RESPONSE", "CTL_RESPONSE"),
+ *[(f"struct {t}", f"struct {t}") for t in ("osockaddr", "whod", "whoent", "outmp", "tsp", "rip", "netinfo")],
+ # HEADERS-STAGE2-GAPS-O: the RFC 3678 multicast source-filter requests and the IP options structure of
+ # <netinet/in.h>, and the IP timestamp option of <netinet/ip.h> (gcc-14's libgo copies their sizes).
+ *[(f"struct {t}", f"struct {t}") for t in ("group_req", "group_source_req", "group_filter", "ip_msfilter",
+                                            "ip_mreq_source", "ip_opts", "timestamp")],
+ # HEADERS-STAGE2-GAPS-Q: GAPS-O's other public types (the MIPS ELF records of <elf.h>, the AppleTalk, token ring,
+ # shaper, IUCV, packet-socket and FDDI headers, the extended r_debug, the TSIG records of <arpa/nameser.h>) and the
+ # struct gaih_addrtuple of <nss.h> that systemd's NSS modules fill.
+ *[(t, t) for t in ("Elf32_RegInfo", "Elf32_gptab", "Elf_MIPS_ABIFlags_v0", "Elf_Options", "Elf_Options_Hw")],
+ *[(f"struct {t}", f"struct {t}") for t in ("atalk_addr", "atalk_netrange", "sockaddr_at", "fddi_header",
+                                            "tr_statistics", "trh_hdr", "trllc", "trn_hdr", "shaperconf",
+                                            "sockaddr_iucv", "r_debug_extended", "ns_tsig_key",
+                                            "ns_tcp_tsig_state", "_ns_flagdata", "gaih_addrtuple")],
 ]
 
 # Static initializers whose bit patterns are ABI (programs embed them).
@@ -209,6 +273,30 @@ def configure(argv):
 
 def cross():
     return ARCH != "x86_64"
+
+def story(argv):
+    """The story id of `--story ID` (capitals, digits, '-'): the name of the provenance fragment a run writes."""
+    sid = argv[argv.index("--story") + 1] if "--story" in argv and argv.index("--story") + 1 < len(argv) else ""
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]*", sid):
+        sys.exit("this run records its provenance: pass --story STORY-ID (capitals, digits and '-')")
+    return sid
+
+def write_fragment(sid, text):
+    """Write spec/abi/provenance.d/<sid>.txt (D-X.172), ordered after every fragment there; `text` is one
+    paragraph. A fragment of the same story is replaced, keeping its place."""
+    d = os.path.join(OUT, "provenance.d")
+    path = os.path.join(d, f"{sid}.txt")
+    orders = {}
+    for n in sorted(os.listdir(d)):
+        if n.endswith(".txt"):
+            m = re.match(r"---\norder: (\d+)\n", open(os.path.join(d, n)).read())
+            if m:
+                orders[n] = int(m.group(1))
+    order = orders.get(f"{sid}.txt", max(orders.values(), default=0) + 10)
+    body = "\n".join(l.rstrip() for l in text.strip().splitlines() if l.strip())
+    with open(path, "w", newline="\n") as f:
+        f.write(f"---\norder: {order}\n---\n{body}\n")
+    print(f"{path}:\n{body}")
 
 def section_bytes(obj, section):
     """The contents of one section of an object file, from `readelf -x` (hex dump)."""
@@ -370,19 +458,55 @@ def resolve_base(dies, off, depth=0):
     return off
 
 def enumerators(dies):
-    """(tag, enumerator, value) of every named enumeration the headers define, enumerators in declaration order."""
-    rows, seen = [], set()
+    """(tag, enumerator, value) of every named enumeration the headers define, enumerators in declaration order.
+
+    An enumeration without a tag that a typedef names directly (`typedef enum { ... } NAME;`: the DWARF typedef's
+    type is the unnamed enumeration) gets the tag `typedef NAME` (HEADERS-GEN-SHARED, ruling #7643): no other row
+    could name it, and the generator emits it as that typedef of an unnamed enumeration.
+    """
+    named_by = {}
     for d in dies.values():
-        nm = d["attrs"].get("DW_AT_name")
-        if d["tag"] != "DW_TAG_enumeration_type" or not nm or "DW_AT_declaration" in d["attrs"]:
+        if d["tag"] == "DW_TAG_typedef" and d["attrs"].get("DW_AT_name"):
+            t = ref(d["attrs"].get("DW_AT_type"))
+            e = dies.get(t) if t is not None else None
+            if e is not None and e["tag"] == "DW_TAG_enumeration_type" and not e["attrs"].get("DW_AT_name"):
+                named_by.setdefault(t, set()).add(d["attrs"]["DW_AT_name"])
+    # An enumeration without a tag declared in a member of a named structure (`struct r_debug`'s `r_state`): the tag
+    # `member struct TAG.MEMBER` (HEADERS-STAGE2-GAPS-Q); the generator declares it in that member, so its enumerators
+    # are at file scope in C and in the structure's scope in C++, as the reference's.
+    in_member = {}
+    for d in dies.values():
+        kw = {"DW_TAG_structure_type": "struct", "DW_TAG_union_type": "union"}.get(d["tag"])
+        if kw is None or not d["attrs"].get("DW_AT_name"):
             continue
+        for c in d["children"]:
+            m = dies[c]
+            t = ref(m["attrs"].get("DW_AT_type"))
+            if m["tag"] == "DW_TAG_member" and m["attrs"].get("DW_AT_name") and t in dies and \
+                    dies[t]["tag"] == "DW_TAG_enumeration_type" and not dies[t]["attrs"].get("DW_AT_name"):
+                in_member.setdefault(t, set()).add(f"member {kw} {d['attrs']['DW_AT_name']}.{m['attrs']['DW_AT_name']}")
+    rows, seen = [], set()
+    for off, d in dies.items():
+        nm = d["attrs"].get("DW_AT_name")
+        if d["tag"] != "DW_TAG_enumeration_type" or "DW_AT_declaration" in d["attrs"]:
+            continue
+        if not nm and len(in_member.get(off, ())) == 1 and not named_by.get(off):
+            nm = in_member[off].pop()
+        if not nm:
+            names = named_by.get(off, set())
+            if len(names) != 1:
+                # An enumeration no typedef names (its enumerators are plain constants), or one two typedefs name
+                # (no single tag): left to visibility.tsv and macros.tsv.
+                continue
+            nm = f"typedef {names.pop()}"
         if nm in seen:
             raise SystemExit(f"enumerators: enum {nm} is defined twice")
         seen.add(nm)
+        tag = nm if nm.startswith(("typedef ", "member ")) else f"enum {nm}"
         for c in d["children"]:
             e = dies[c]
             if e["tag"] == "DW_TAG_enumerator":
-                rows.append((f"enum {nm}", e["attrs"]["DW_AT_name"], num(e["attrs"].get("DW_AT_const_value"))))
+                rows.append((tag, e["attrs"]["DW_AT_name"], num(e["attrs"].get("DW_AT_const_value"))))
     return sorted(rows, key=lambda r: r[0])
 
 def members(dies, off, prefix="", base=0, out=None, depth=0):
@@ -865,12 +989,12 @@ def main():
         print(f"{ver}\nPrototypes: {len(pro)}  additions: {len(rows) - len(pro)}")
         return
     if "--empty-versions-only" in sys.argv:
-        # Write empty-versions.tsv alone and add its line to PROVENANCE (SYS-ABI-DT-RELR).
+        # Write empty-versions.tsv alone and record it in the story's provenance fragment (SYS-ABI-DT-RELR; D-X.172).
+        sid = story(sys.argv)
         emp = empty_versions()
         write("empty-versions.tsv", ["library", "version", "parent"], emp)
-        with open(os.path.join(OUT, "PROVENANCE"), "a", newline="\n") as f:
-            f.write(f"empty-versions.tsv: abi_extract.py --empty-versions-only ({ver}): {len(emp)} version "
-                    f"definitions no exported symbol carries.\n")
+        write_fragment(sid, f"empty-versions.tsv: abi_extract.py --empty-versions-only ({ver}): {len(emp)} version "
+                            f"definitions no exported symbol carries.")
         print(f"{ver}\nempty versions: {len(emp)}")
         return
     if "--prototypes-fortify" in sys.argv:
@@ -893,6 +1017,7 @@ def main():
         rows = write_versions(syms)
         print(f"{ver}\nversioned symbol rows: {len(syms)}  additions: {len(rows) - len(syms)}")
         return
+    sid = None if "--layouts-only" in sys.argv else story(sys.argv)
     with tempfile.TemporaryDirectory() as tmp:
         types = available_types(tmp)
         szmap = sizes(tmp, types)
@@ -914,12 +1039,10 @@ def main():
     write_versions(syms)
     emp = empty_versions()
     write("empty-versions.tsv", ["library", "version", "parent"], emp)
-    with open(os.path.join(OUT, "PROVENANCE"), "w", newline="\n") as f:
-        f.write(f"Generated by spec/tools/abi_extract.py on the reference system.\n{ver}\n"
-                f"Types: {len(types)}  layout rows: {len(lay)}  initializers: {len(ini)}\n"
-                f"Prototypes: {len(pro)}  constants: {len(mac)}  versioned symbol rows: {len(syms)}  "
-                f"empty version definitions: {len(emp)}\n")
-    print(open(os.path.join(OUT, "PROVENANCE")).read())
+    write_fragment(sid, f"Full run of spec/tools/abi_extract.py on the reference system ({sid}).\n{ver}\n"
+                        f"Types: {len(types)}  layout rows: {len(lay)}  initializers: {len(ini)}\n"
+                        f"Prototypes: {len(pro)}  constants: {len(mac)}  versioned symbol rows: {len(syms)}  "
+                        f"empty version definitions: {len(emp)}")
 
 if __name__ == "__main__":
     main()

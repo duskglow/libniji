@@ -6,12 +6,36 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-#include <sys/socket.h>
+/* <sys/socket.h>'s names are shown here only where <net/if.h> shows them (__USE_MISC; HEADERS-STAGE2-GAPS-Q). */
+#ifdef __USE_MISC
+# include <sys/socket.h>
+#endif
+#include <net/if.h>
 @@needs sys/ioctl.h
+/* The PPP statistics structures and protocol numbers (the reference's include closure). */
+#include <net/ppp_defs.h>
 
 __NIJI_BEGIN_C
 
+@@owns ifr_mtu
 @@emit
+
+/* The PPP header names ifr_mtu itself where <net/if.h> does not show struct ifreq's member names, as the metric
+   member (black-box form probe, HEADERS-BUSYBOX-GAPS); elsewhere the name is <net/if.h>'s. */
+@@if ifr_mtu
+# ifndef ifr_mtu
+#  define ifr_mtu ifr_ifru.ifru_metric
+# endif
+#endif
+
+/* The interface name and the statistics pointer of the statistics requests are members of their struct ifreq
+   (black-box probe: offsetof 0 and 16 in struct ifpppstatsreq and struct ifpppcstatsreq). */
+@@if ifr__name
+# define ifr__name b.ifr_ifrn.ifrn_name
+#endif
+@@if stats_ptr
+# define stats_ptr b.ifr_ifru.ifru_data
+#endif
 
 __NIJI_END_C
 

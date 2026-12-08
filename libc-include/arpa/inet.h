@@ -2,6 +2,9 @@
 /* arpa/inet.h: Internet address conversion (XSH <arpa/inet.h>) */
 #ifndef __NIJI_H_arpa_inet_h
 #define __NIJI_H_arpa_inet_h 1
+#ifndef _ARPA_INET_H
+# define _ARPA_INET_H 1
+#endif
 
 #include <features.h>
 #include <netinet/in.h>
@@ -56,7 +59,7 @@ extern const char *inet_ntop (int, const void *, char *, unsigned int) __NIJI_NO
 extern int inet_pton (int, const char *, void *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 struct in_addr;
 # ifndef __NIJI_D_inet_aton
 #  define __NIJI_D_inet_aton 1
@@ -72,7 +75,7 @@ extern int inet_net_pton (int, const char *, void *, unsigned long) __NIJI_NOTHR
 # endif
 # ifndef __NIJI_D_inet_neta
 #  define __NIJI_D_inet_neta 1
-extern char *inet_neta (unsigned int, char *, unsigned long) __NIJI_NOTHROW;
+extern char *inet_neta (unsigned int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_inet_nsap_addr
 #  define __NIJI_D_inet_nsap_addr 1

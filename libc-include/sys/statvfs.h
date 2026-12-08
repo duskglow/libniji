@@ -2,6 +2,9 @@
 /* sys/statvfs.h: VFS file system information (XSH <sys/statvfs.h>). */
 #ifndef __NIJI_H_sys_statvfs_h
 #define __NIJI_H_sys_statvfs_h 1
+#ifndef _SYS_STATVFS_H
+# define _SYS_STATVFS_H 1
+#endif
 
 #include <features.h>
 
@@ -48,9 +51,139 @@ struct statvfs64 {
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -60,22 +193,142 @@ typedef long __off_t;
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
 # endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
+# ifndef __NIJI_D_fsblkcnt_t
+#  define __NIJI_D_fsblkcnt_t 1
+typedef unsigned long fsblkcnt_t;
+# endif
+# ifndef __NIJI_D_fsfilcnt_t
+#  define __NIJI_D_fsfilcnt_t 1
+typedef unsigned long fsfilcnt_t;
+# endif
 struct statvfs;
 # ifndef __NIJI_D_fstatvfs
 #  define __NIJI_D_fstatvfs 1
 #  if !__NIJI_FOB64
-extern int fstatvfs (int, struct statvfs *) __NIJI_NOTHROW;
+extern int fstatvfs (int, struct statvfs *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 #  elif __NIJI_FOB64
-extern int fstatvfs (int, struct statvfs *) __NIJI_NOTHROW __asm__ ("fstatvfs64");
+extern int fstatvfs (int, struct statvfs *) __NIJI_NOTHROW __asm__ ("fstatvfs64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 struct statvfs;
 # ifndef __NIJI_D_statvfs
 #  define __NIJI_D_statvfs 1
 #  if !__NIJI_FOB64
-extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW;
+extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 #  elif __NIJI_FOB64
-extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW __asm__ ("statvfs64");
+extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW __asm__ ("statvfs64") __attribute__ ((__nonnull__ (1, 2)));
 #  endif
 # endif
 #endif
@@ -83,138 +336,101 @@ extern int statvfs (const char *, struct statvfs *) __NIJI_NOTHROW __asm__ ("sta
 struct statvfs64;
 # ifndef __NIJI_D_fstatvfs64
 #  define __NIJI_D_fstatvfs64 1
-extern int fstatvfs64 (int, struct statvfs64 *) __NIJI_NOTHROW;
+extern int fstatvfs64 (int, struct statvfs64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 struct statvfs64;
 # ifndef __NIJI_D_statvfs64
 #  define __NIJI_D_statvfs64 1
-extern int statvfs64 (const char *, struct statvfs64 *) __NIJI_NOTHROW;
+extern int statvfs64 (const char *, struct statvfs64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_enum_ST_NOSUID
-#  define __NIJI_D_enum_ST_NOSUID 1
-#  ifndef ST_NOSUID
-enum { ST_NOSUID = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ST_RDONLY
-#  define __NIJI_D_enum_ST_RDONLY 1
+# ifndef __NIJI_D_anon_ST_APPEND
+#  define __NIJI_D_anon_ST_APPEND 1
+#  if !defined ST_RDONLY || !defined ST_NOSUID || ((defined __USE_GNU) && !defined ST_NODEV) || ((defined __USE_GNU) && !defined ST_NOEXEC) || ((defined __USE_GNU) && !defined ST_SYNCHRONOUS) || ((defined __USE_GNU) && !defined ST_MANDLOCK) \
+    || ((defined __USE_GNU) && !defined ST_WRITE) || ((defined __USE_GNU) && !defined ST_APPEND) || ((defined __USE_GNU) && !defined ST_IMMUTABLE) || ((defined __USE_GNU) && !defined ST_NOATIME) || ((defined __USE_GNU) && !defined ST_NODIRATIME) || ((defined __USE_GNU) && !defined ST_RELATIME) \
+    || ((defined __USE_GNU) && !defined ST_NOSYMFOLLOW)
+enum {
 #  ifndef ST_RDONLY
-enum { ST_RDONLY = 1 };
+  ST_RDONLY = 1,
 #  endif
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_enum_ST_APPEND
-#  define __NIJI_D_enum_ST_APPEND 1
-#  ifndef ST_APPEND
-enum { ST_APPEND = 256 };
+#  ifndef ST_NOSUID
+  ST_NOSUID = 2,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_IMMUTABLE
-#  define __NIJI_D_enum_ST_IMMUTABLE 1
-#  ifndef ST_IMMUTABLE
-enum { ST_IMMUTABLE = 512 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ST_MANDLOCK
-#  define __NIJI_D_enum_ST_MANDLOCK 1
-#  ifndef ST_MANDLOCK
-enum { ST_MANDLOCK = 64 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ST_NOATIME
-#  define __NIJI_D_enum_ST_NOATIME 1
-#  ifndef ST_NOATIME
-enum { ST_NOATIME = 1024 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ST_NODEV
-#  define __NIJI_D_enum_ST_NODEV 1
+#  if defined __USE_GNU
 #  ifndef ST_NODEV
-enum { ST_NODEV = 4 };
+  ST_NODEV = 4,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_NODIRATIME
-#  define __NIJI_D_enum_ST_NODIRATIME 1
-#  ifndef ST_NODIRATIME
-enum { ST_NODIRATIME = 2048 };
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_NOEXEC
-#  define __NIJI_D_enum_ST_NOEXEC 1
+#  if defined __USE_GNU
 #  ifndef ST_NOEXEC
-enum { ST_NOEXEC = 8 };
+  ST_NOEXEC = 8,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_NOSYMFOLLOW
-#  define __NIJI_D_enum_ST_NOSYMFOLLOW 1
-#  ifndef ST_NOSYMFOLLOW
-enum { ST_NOSYMFOLLOW = 8192 };
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_RELATIME
-#  define __NIJI_D_enum_ST_RELATIME 1
-#  ifndef ST_RELATIME
-enum { ST_RELATIME = 4096 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ST_SYNCHRONOUS
-#  define __NIJI_D_enum_ST_SYNCHRONOUS 1
+#  if defined __USE_GNU
 #  ifndef ST_SYNCHRONOUS
-enum { ST_SYNCHRONOUS = 16 };
+  ST_SYNCHRONOUS = 16,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_ST_WRITE
-#  define __NIJI_D_enum_ST_WRITE 1
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_MANDLOCK
+  ST_MANDLOCK = 64,
+#  endif
+#  endif
+#  if defined __USE_GNU
 #  ifndef ST_WRITE
-enum { ST_WRITE = 128 };
+  ST_WRITE = 128,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_APPEND
+  ST_APPEND = 256,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_IMMUTABLE
+  ST_IMMUTABLE = 512,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_NOATIME
+  ST_NOATIME = 1024,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_NODIRATIME
+  ST_NODIRATIME = 2048,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_RELATIME
+  ST_RELATIME = 4096,
+#  endif
+#  endif
+#  if defined __USE_GNU
+#  ifndef ST_NOSYMFOLLOW
+  ST_NOSYMFOLLOW = 8192,
+#  endif
+#  endif
+};
 #  endif
 # endif
+# define __FD_SETSIZE 1024
+# define ST_RDONLY ST_RDONLY
+# define ST_NOSUID ST_NOSUID
 #endif
-#if 1
-# ifndef ST_NOSUID
-#  define ST_NOSUID 2
-# endif
-# ifndef ST_RDONLY
-#  define ST_RDONLY 1
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef ST_APPEND
-#  define ST_APPEND 256
-# endif
-# ifndef ST_IMMUTABLE
-#  define ST_IMMUTABLE 512
-# endif
-# ifndef ST_MANDLOCK
-#  define ST_MANDLOCK 64
-# endif
-# ifndef ST_NOATIME
-#  define ST_NOATIME 1024
-# endif
-# ifndef ST_NODEV
-#  define ST_NODEV 4
-# endif
-# ifndef ST_NODIRATIME
-#  define ST_NODIRATIME 2048
-# endif
-# ifndef ST_NOEXEC
-#  define ST_NOEXEC 8
-# endif
-# ifndef ST_NOSYMFOLLOW
-#  define ST_NOSYMFOLLOW 8192
-# endif
-# ifndef ST_RELATIME
-#  define ST_RELATIME 4096
-# endif
-# ifndef ST_SYNCHRONOUS
-#  define ST_SYNCHRONOUS 16
-# endif
-# ifndef ST_WRITE
-#  define ST_WRITE 128
-# endif
+#if defined __USE_GNU
+# define ST_NODEV ST_NODEV
+# define ST_NOEXEC ST_NOEXEC
+# define ST_SYNCHRONOUS ST_SYNCHRONOUS
+# define ST_MANDLOCK ST_MANDLOCK
+# define ST_WRITE ST_WRITE
+# define ST_APPEND ST_APPEND
+# define ST_IMMUTABLE ST_IMMUTABLE
+# define ST_NOATIME ST_NOATIME
+# define ST_NODIRATIME ST_NODIRATIME
+# define ST_RELATIME ST_RELATIME
+# define ST_NOSYMFOLLOW ST_NOSYMFOLLOW
 #endif
 
 

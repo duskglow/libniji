@@ -2,33 +2,261 @@
 /* arpa/nameser.h: domain name system messages (RFC 1035) */
 #ifndef __NIJI_H_arpa_nameser_h
 #define __NIJI_H_arpa_nameser_h 1
+#define _ARPA_NAMESER_H_
 
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
 #include <arpa/nameser_compat.h>
+#include <sys/param.h>
 
 __NIJI_BEGIN_C
 
-#if __has_include(<sys/param.h>)
-# include <sys/param.h>
-#endif
 #if 1
-# ifndef __NIJI_D_struct___ns_class
-#  define __NIJI_D_struct___ns_class 1
-struct __ns_class { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); };
+# ifndef __NIJI_D_struct__ns_flagdata
+#  define __NIJI_D_struct__ns_flagdata 1
+struct _ns_flagdata {
+  int mask;
+  int shift;
+};
+# endif
+# ifndef __NIJI_D_struct_ns_tcp_tsig_state
+#  define __NIJI_D_struct_ns_tcp_tsig_state 1
+struct ns_tcp_tsig_state {
+  int counter;
+  struct dst_key * key;
+  void * ctx;
+  unsigned char sig[512];
+  int siglen;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_struct_ns_tsig_key
+#  define __NIJI_D_struct_ns_tsig_key 1
+struct ns_tsig_key {
+  char name[1025];
+  char alg[1025];
+  unsigned char * data;
+  int len;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_enum___ns_cert_types
+#  define __NIJI_D_enum___ns_cert_types 1
+enum __ns_cert_types {
+  cert_t_pkix = 1,
+  cert_t_spki = 2,
+  cert_t_pgp = 3,
+  cert_t_url = 253,
+  cert_t_oid = 254,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_class
+#  define __NIJI_D_enum___ns_class 1
+enum __ns_class {
+  ns_c_invalid = 0,
+  ns_c_in = 1,
+  ns_c_2 = 2,
+  ns_c_chaos = 3,
+  ns_c_hs = 4,
+  ns_c_none = 254,
+  ns_c_any = 255,
+  ns_c_max = 65536,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_flag
+#  define __NIJI_D_enum___ns_flag 1
+enum __ns_flag {
+  ns_f_qr = 0,
+  ns_f_opcode = 1,
+  ns_f_aa = 2,
+  ns_f_tc = 3,
+  ns_f_rd = 4,
+  ns_f_ra = 5,
+  ns_f_z = 6,
+  ns_f_ad = 7,
+  ns_f_cd = 8,
+  ns_f_rcode = 9,
+  ns_f_max = 10,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_opcode
+#  define __NIJI_D_enum___ns_opcode 1
+enum __ns_opcode {
+  ns_o_query = 0,
+  ns_o_iquery = 1,
+  ns_o_status = 2,
+  ns_o_notify = 4,
+  ns_o_update = 5,
+  ns_o_max = 6,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_rcode
+#  define __NIJI_D_enum___ns_rcode 1
+enum __ns_rcode {
+  ns_r_noerror = 0,
+  ns_r_formerr = 1,
+  ns_r_servfail = 2,
+  ns_r_nxdomain = 3,
+  ns_r_notimpl = 4,
+  ns_r_refused = 5,
+  ns_r_yxdomain = 6,
+  ns_r_yxrrset = 7,
+  ns_r_nxrrset = 8,
+  ns_r_notauth = 9,
+  ns_r_notzone = 10,
+  ns_r_max = 11,
+  ns_r_badvers = 16,
+  ns_r_badsig = 16,
+  ns_r_badkey = 17,
+  ns_r_badtime = 18,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_sect
+#  define __NIJI_D_enum___ns_sect 1
+enum __ns_sect {
+  ns_s_qd = 0,
+  ns_s_zn = 0,
+  ns_s_an = 1,
+  ns_s_pr = 1,
+  ns_s_ns = 2,
+  ns_s_ud = 2,
+  ns_s_ar = 3,
+  ns_s_max = 4,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_type
+#  define __NIJI_D_enum___ns_type 1
+enum __ns_type {
+  ns_t_invalid = 0,
+  ns_t_a = 1,
+  ns_t_ns = 2,
+  ns_t_md = 3,
+  ns_t_mf = 4,
+  ns_t_cname = 5,
+  ns_t_soa = 6,
+  ns_t_mb = 7,
+  ns_t_mg = 8,
+  ns_t_mr = 9,
+  ns_t_null = 10,
+  ns_t_wks = 11,
+  ns_t_ptr = 12,
+  ns_t_hinfo = 13,
+  ns_t_minfo = 14,
+  ns_t_mx = 15,
+  ns_t_txt = 16,
+  ns_t_rp = 17,
+  ns_t_afsdb = 18,
+  ns_t_x25 = 19,
+  ns_t_isdn = 20,
+  ns_t_rt = 21,
+  ns_t_nsap = 22,
+  ns_t_nsap_ptr = 23,
+  ns_t_sig = 24,
+  ns_t_key = 25,
+  ns_t_px = 26,
+  ns_t_gpos = 27,
+  ns_t_aaaa = 28,
+  ns_t_loc = 29,
+  ns_t_nxt = 30,
+  ns_t_eid = 31,
+  ns_t_nimloc = 32,
+  ns_t_srv = 33,
+  ns_t_atma = 34,
+  ns_t_naptr = 35,
+  ns_t_kx = 36,
+  ns_t_cert = 37,
+  ns_t_a6 = 38,
+  ns_t_dname = 39,
+  ns_t_sink = 40,
+  ns_t_opt = 41,
+  ns_t_apl = 42,
+  ns_t_ds = 43,
+  ns_t_sshfp = 44,
+  ns_t_ipseckey = 45,
+  ns_t_rrsig = 46,
+  ns_t_nsec = 47,
+  ns_t_dnskey = 48,
+  ns_t_dhcid = 49,
+  ns_t_nsec3 = 50,
+  ns_t_nsec3param = 51,
+  ns_t_tlsa = 52,
+  ns_t_smimea = 53,
+  ns_t_hip = 55,
+  ns_t_ninfo = 56,
+  ns_t_rkey = 57,
+  ns_t_talink = 58,
+  ns_t_cds = 59,
+  ns_t_cdnskey = 60,
+  ns_t_openpgpkey = 61,
+  ns_t_csync = 62,
+  ns_t_spf = 99,
+  ns_t_uinfo = 100,
+  ns_t_uid = 101,
+  ns_t_gid = 102,
+  ns_t_unspec = 103,
+  ns_t_nid = 104,
+  ns_t_l32 = 105,
+  ns_t_l64 = 106,
+  ns_t_lp = 107,
+  ns_t_eui48 = 108,
+  ns_t_eui64 = 109,
+  ns_t_tkey = 249,
+  ns_t_tsig = 250,
+  ns_t_ixfr = 251,
+  ns_t_axfr = 252,
+  ns_t_mailb = 253,
+  ns_t_maila = 254,
+  ns_t_any = 255,
+  ns_t_uri = 256,
+  ns_t_caa = 257,
+  ns_t_avc = 258,
+  ns_t_ta = 32768,
+  ns_t_dlv = 32769,
+  ns_t_max = 65536,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_update_operation
+#  define __NIJI_D_enum___ns_update_operation 1
+enum __ns_update_operation {
+  ns_uop_delete = 0,
+  ns_uop_add = 1,
+  ns_uop_max = 2,
+};
+# endif
+# ifndef __NIJI_D_enum___ns_class
+#  define __NIJI_D_enum___ns_class 1
+enum __ns_class {
+  ns_c_invalid = 0,
+  ns_c_in = 1,
+  ns_c_2 = 2,
+  ns_c_chaos = 3,
+  ns_c_hs = 4,
+  ns_c_none = 254,
+  ns_c_any = 255,
+  ns_c_max = 65536,
+};
 # endif
 # ifndef __NIJI_D_ns_class
 #  define __NIJI_D_ns_class 1
-typedef struct __ns_class ns_class;
+typedef enum __ns_class ns_class;
 # endif
-# ifndef __NIJI_D_struct___ns_sect
-#  define __NIJI_D_struct___ns_sect 1
-struct __ns_sect { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); };
+# ifndef __NIJI_D_enum___ns_sect
+#  define __NIJI_D_enum___ns_sect 1
+enum __ns_sect {
+  ns_s_qd = 0,
+  ns_s_zn = 0,
+  ns_s_an = 1,
+  ns_s_pr = 1,
+  ns_s_ns = 2,
+  ns_s_ud = 2,
+  ns_s_ar = 3,
+  ns_s_max = 4,
+};
 # endif
 # ifndef __NIJI_D_ns_sect
 #  define __NIJI_D_ns_sect 1
-typedef struct __ns_sect ns_sect;
+typedef enum __ns_sect ns_sect;
 # endif
 # ifndef __NIJI_D_struct___ns_msg
 #  define __NIJI_D_struct___ns_msg 1
@@ -63,21 +291,148 @@ struct __ns_rr {
 #  define __NIJI_D_ns_rr 1
 typedef struct __ns_rr ns_rr;
 # endif
-# ifndef __NIJI_D_struct___ns_sect
-#  define __NIJI_D_struct___ns_sect 1
-struct __ns_sect { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); };
+# ifndef __NIJI_D_enum___ns_sect
+#  define __NIJI_D_enum___ns_sect 1
+enum __ns_sect {
+  ns_s_qd = 0,
+  ns_s_zn = 0,
+  ns_s_an = 1,
+  ns_s_pr = 1,
+  ns_s_ns = 2,
+  ns_s_ud = 2,
+  ns_s_ar = 3,
+  ns_s_max = 4,
+};
 # endif
 # ifndef __NIJI_D_ns_sect
 #  define __NIJI_D_ns_sect 1
-typedef struct __ns_sect ns_sect;
+typedef enum __ns_sect ns_sect;
 # endif
-# ifndef __NIJI_D_struct___ns_type
-#  define __NIJI_D_struct___ns_type 1
-struct __ns_type { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); };
+# ifndef __NIJI_D_enum___ns_type
+#  define __NIJI_D_enum___ns_type 1
+enum __ns_type {
+  ns_t_invalid = 0,
+  ns_t_a = 1,
+  ns_t_ns = 2,
+  ns_t_md = 3,
+  ns_t_mf = 4,
+  ns_t_cname = 5,
+  ns_t_soa = 6,
+  ns_t_mb = 7,
+  ns_t_mg = 8,
+  ns_t_mr = 9,
+  ns_t_null = 10,
+  ns_t_wks = 11,
+  ns_t_ptr = 12,
+  ns_t_hinfo = 13,
+  ns_t_minfo = 14,
+  ns_t_mx = 15,
+  ns_t_txt = 16,
+  ns_t_rp = 17,
+  ns_t_afsdb = 18,
+  ns_t_x25 = 19,
+  ns_t_isdn = 20,
+  ns_t_rt = 21,
+  ns_t_nsap = 22,
+  ns_t_nsap_ptr = 23,
+  ns_t_sig = 24,
+  ns_t_key = 25,
+  ns_t_px = 26,
+  ns_t_gpos = 27,
+  ns_t_aaaa = 28,
+  ns_t_loc = 29,
+  ns_t_nxt = 30,
+  ns_t_eid = 31,
+  ns_t_nimloc = 32,
+  ns_t_srv = 33,
+  ns_t_atma = 34,
+  ns_t_naptr = 35,
+  ns_t_kx = 36,
+  ns_t_cert = 37,
+  ns_t_a6 = 38,
+  ns_t_dname = 39,
+  ns_t_sink = 40,
+  ns_t_opt = 41,
+  ns_t_apl = 42,
+  ns_t_ds = 43,
+  ns_t_sshfp = 44,
+  ns_t_ipseckey = 45,
+  ns_t_rrsig = 46,
+  ns_t_nsec = 47,
+  ns_t_dnskey = 48,
+  ns_t_dhcid = 49,
+  ns_t_nsec3 = 50,
+  ns_t_nsec3param = 51,
+  ns_t_tlsa = 52,
+  ns_t_smimea = 53,
+  ns_t_hip = 55,
+  ns_t_ninfo = 56,
+  ns_t_rkey = 57,
+  ns_t_talink = 58,
+  ns_t_cds = 59,
+  ns_t_cdnskey = 60,
+  ns_t_openpgpkey = 61,
+  ns_t_csync = 62,
+  ns_t_spf = 99,
+  ns_t_uinfo = 100,
+  ns_t_uid = 101,
+  ns_t_gid = 102,
+  ns_t_unspec = 103,
+  ns_t_nid = 104,
+  ns_t_l32 = 105,
+  ns_t_l64 = 106,
+  ns_t_lp = 107,
+  ns_t_eui48 = 108,
+  ns_t_eui64 = 109,
+  ns_t_tkey = 249,
+  ns_t_tsig = 250,
+  ns_t_ixfr = 251,
+  ns_t_axfr = 252,
+  ns_t_mailb = 253,
+  ns_t_maila = 254,
+  ns_t_any = 255,
+  ns_t_uri = 256,
+  ns_t_caa = 257,
+  ns_t_avc = 258,
+  ns_t_ta = 32768,
+  ns_t_dlv = 32769,
+  ns_t_max = 65536,
+};
 # endif
 # ifndef __NIJI_D_ns_type
 #  define __NIJI_D_ns_type 1
-typedef struct __ns_type ns_type;
+typedef enum __ns_type ns_type;
+# endif
+#endif
+#if __NIJI_CXX < 1
+# ifndef __NIJI_D_struct_ns_tcp_tsig_state
+#  define __NIJI_D_struct_ns_tcp_tsig_state 1
+struct ns_tcp_tsig_state {
+  int counter;
+  struct dst_key * key;
+  void * ctx;
+  unsigned char sig[512];
+  int siglen;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_ns_tcp_tsig_state
+#  define __NIJI_D_ns_tcp_tsig_state 1
+typedef struct ns_tcp_tsig_state ns_tcp_tsig_state;
+# endif
+# ifndef __NIJI_D_struct_ns_tsig_key
+#  define __NIJI_D_struct_ns_tsig_key 1
+struct ns_tsig_key {
+  char name[1025];
+  char alg[1025];
+  unsigned char * data;
+  int len;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_ns_tsig_key
+#  define __NIJI_D_ns_tsig_key 1
+typedef struct ns_tsig_key ns_tsig_key;
 # endif
 #endif
 #if __NIJI_POSIX >= 199309
@@ -91,13 +446,18 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+struct _ns_flagdata;
+# ifndef __NIJI_D__ns_flagdata
+#  define __NIJI_D__ns_flagdata 1
+extern struct _ns_flagdata const _ns_flagdata[];
+# endif
 # ifndef __NIJI_D_ns_datetosecs
 #  define __NIJI_D_ns_datetosecs 1
-extern unsigned int ns_datetosecs (const char *, int *) __NIJI_NOTHROW;
+extern unsigned int ns_datetosecs (const char *, int *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_format_ttl
 #  define __NIJI_D_ns_format_ttl 1
-extern int ns_format_ttl (long unsigned int, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_format_ttl (long unsigned int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_get16
 #  define __NIJI_D_ns_get16 1
@@ -113,7 +473,7 @@ extern int ns_initparse (const unsigned char *, int, ns_msg *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_makecanon
 #  define __NIJI_D_ns_makecanon 1
-extern int ns_makecanon (const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_makecanon (const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_msg_getflag
 #  define __NIJI_D_ns_msg_getflag 1
@@ -157,7 +517,7 @@ extern int ns_name_unpack (const unsigned char *, const unsigned char *, const u
 # endif
 # ifndef __NIJI_D_ns_parse_ttl
 #  define __NIJI_D_ns_parse_ttl 1
-extern int ns_parse_ttl (const char *, long unsigned int *) __NIJI_NOTHROW;
+extern int ns_parse_ttl (const char *, long unsigned int *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_parserr
 #  define __NIJI_D_ns_parserr 1
@@ -173,11 +533,11 @@ extern void ns_put32 (long unsigned int, unsigned char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ns_samedomain
 #  define __NIJI_D_ns_samedomain 1
-extern int ns_samedomain (const char *, const char *) __NIJI_NOTHROW;
+extern int ns_samedomain (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_samename
 #  define __NIJI_D_ns_samename 1
-extern int ns_samename (const char *, const char *) __NIJI_NOTHROW;
+extern int ns_samename (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_skiprr
 #  define __NIJI_D_ns_skiprr 1
@@ -185,82 +545,101 @@ extern int ns_skiprr (const unsigned char *, const unsigned char *, ns_sect, int
 # endif
 # ifndef __NIJI_D_ns_sprintrr
 #  define __NIJI_D_ns_sprintrr 1
-extern int ns_sprintrr (const ns_msg *, const ns_rr *, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_sprintrr (const ns_msg *, const ns_rr *, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_sprintrrf
 #  define __NIJI_D_ns_sprintrrf 1
-extern int ns_sprintrrf (const unsigned char *, unsigned long, const char *, ns_class, ns_type, long unsigned int, const unsigned char *, unsigned long, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW;
+extern int ns_sprintrrf (const unsigned char *, unsigned long, const char *, ns_class, ns_type, long unsigned int, const unsigned char *, unsigned long, const char *, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_ns_subdomain
 #  define __NIJI_D_ns_subdomain 1
-extern int ns_subdomain (const char *, const char *) __NIJI_NOTHROW;
+extern int ns_subdomain (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
-# ifndef NS_CMPRSFLGS
-#  define NS_CMPRSFLGS 192
-# endif
-# ifndef NS_DEFAULTPORT
-#  define NS_DEFAULTPORT 53
-# endif
-# ifndef NS_HFIXEDSZ
-#  define NS_HFIXEDSZ 12
-# endif
-# ifndef NS_IN6ADDRSZ
-#  define NS_IN6ADDRSZ 16
-# endif
-# ifndef NS_INADDRSZ
-#  define NS_INADDRSZ 4
-# endif
-# ifndef NS_INT16SZ
-#  define NS_INT16SZ 2
-# endif
-# ifndef NS_INT32SZ
-#  define NS_INT32SZ 4
-# endif
-# ifndef NS_INT8SZ
-#  define NS_INT8SZ 1
-# endif
-# ifndef NS_MAXCDNAME
-#  define NS_MAXCDNAME 255
-# endif
-# ifndef NS_MAXDNAME
-#  define NS_MAXDNAME 1025
-# endif
-# ifndef NS_MAXLABEL
-#  define NS_MAXLABEL 63
-# endif
-# ifndef NS_MAXMSG
-#  define NS_MAXMSG 65535
-# endif
-# ifndef NS_OPT_DNSSEC_OK
-#  define NS_OPT_DNSSEC_OK 32768U
-# endif
-# ifndef NS_OPT_NSID
-#  define NS_OPT_NSID 3
-# endif
-# ifndef NS_PACKETSZ
-#  define NS_PACKETSZ 512
-# endif
-# ifndef NS_QFIXEDSZ
-#  define NS_QFIXEDSZ 4
-# endif
-# ifndef NS_RRFIXEDSZ
-#  define NS_RRFIXEDSZ 10
-# endif
-# ifndef NS_TSIG_ERROR_FORMERR
-#  define NS_TSIG_ERROR_FORMERR (-12)
-# endif
-# ifndef NS_TSIG_ERROR_NO_SPACE
-#  define NS_TSIG_ERROR_NO_SPACE (-11)
-# endif
-# ifndef NS_TSIG_ERROR_NO_TSIG
-#  define NS_TSIG_ERROR_NO_TSIG (-10)
-# endif
-# ifndef NS_TSIG_FUDGE
-#  define NS_TSIG_FUDGE 300
-# endif
-# ifndef NS_TSIG_TCP_COUNT
-#  define NS_TSIG_TCP_COUNT 100
-# endif
+# define NS_PACKETSZ 512
+# define NS_MAXDNAME 1025
+# define NS_MAXMSG 65535
+# define NS_MAXCDNAME 255
+# define NS_MAXLABEL 63
+# define NS_HFIXEDSZ 12
+# define NS_QFIXEDSZ 4
+# define NS_RRFIXEDSZ 10
+# define NS_INT32SZ 4
+# define NS_INT16SZ 2
+# define NS_INT8SZ 1
+# define NS_INADDRSZ 4
+# define NS_IN6ADDRSZ 16
+# define NS_CMPRSFLGS 192
+# define NS_DEFAULTPORT 53
+# define NS_TSIG_FUDGE 300
+# define NS_TSIG_TCP_COUNT 100
+# define NS_TSIG_ALG_HMAC_MD5 "HMAC-MD5.SIG-ALG.REG.INT"
+# define NS_TSIG_ERROR_NO_TSIG (-10)
+# define NS_TSIG_ERROR_NO_SPACE (-11)
+# define NS_TSIG_ERROR_FORMERR (-12)
+# define NS_OPT_DNSSEC_OK 32768U
+# define NS_OPT_NSID 3
+#endif
+
+/* Reading and writing the network-order (big-endian) fields of a DNS message, and the accessors of a parsed message
+   and record (black-box probed on the reference: GET* assign the value and advance the pointer by the field size,
+   PUT* write it and advance; the accessors yield the member, promoted as the arithmetic of the member's type, a
+   record name that is empty reads as "."; HEADERS-STAGE2-GAPS-C-2). */
+#if 1
+# define GETSHORT(s, cp) NS_GET16 (s, cp)
+#endif
+#if 1
+# define GETLONG(l, cp) NS_GET32 (l, cp)
+#endif
+#if 1
+# define PUTSHORT(s, cp) NS_PUT16 (s, cp)
+#endif
+#if 1
+# define PUTLONG(l, cp) NS_PUT32 (l, cp)
+#endif
+#if 1
+# define NS_GET16(s, cp) do { const unsigned char *__niji_p = (cp); (s) = (unsigned int) (__niji_p[0] << 8) | __niji_p[1]; (cp) += 2; } while (0)
+#endif
+#if 1
+# define NS_GET32(l, cp) do { const unsigned char *__niji_p = (cp); (l) = ((unsigned long) __niji_p[0] << 24) | ((unsigned long) __niji_p[1] << 16) | ((unsigned long) __niji_p[2] << 8) | __niji_p[3]; (cp) += 4; } while (0)
+#endif
+#if 1
+# define NS_PUT16(s, cp) do { unsigned int __niji_v = (s); unsigned char *__niji_p = (cp); __niji_p[0] = (unsigned char) (__niji_v >> 8); __niji_p[1] = (unsigned char) __niji_v; (cp) = __niji_p + 2; } while (0)
+#endif
+#if 1
+# define NS_PUT32(l, cp) do { unsigned long __niji_v = (l); unsigned char *__niji_p = (cp); __niji_p[0] = (unsigned char) (__niji_v >> 24); __niji_p[1] = (unsigned char) (__niji_v >> 16); __niji_p[2] = (unsigned char) (__niji_v >> 8); __niji_p[3] = (unsigned char) __niji_v; (cp) = __niji_p + 4; } while (0)
+#endif
+#if 1
+# define ns_msg_id(handle) ((handle)._id + 0)
+#endif
+#if 1
+# define ns_msg_base(handle) ((handle)._msg + 0)
+#endif
+#if 1
+# define ns_msg_end(handle) ((handle)._eom + 0)
+#endif
+#if 1
+# define ns_msg_size(handle) ((handle)._eom - (handle)._msg)
+#endif
+#if 1
+# define ns_msg_count(handle, section) ((handle)._counts[section] + 0)
+#endif
+#if 1
+# define ns_rr_name(rr) (((rr).name[0] != 0) ? (rr).name : ".")
+#endif
+#if 1
+# define ns_rr_type(rr) ((ns_type) ((rr).type + 0))
+#endif
+#if 1
+# define ns_rr_class(rr) ((ns_class) ((rr).rr_class + 0))
+#endif
+#if 1
+# define ns_rr_ttl(rr) ((rr).ttl + 0)
+#endif
+#if 1
+# define ns_rr_rdlen(rr) ((rr).rdlength + 0)
+#endif
+#if 1
+# define ns_rr_rdata(rr) ((rr).rdata + 0)
 #endif
 
 __NIJI_END_C

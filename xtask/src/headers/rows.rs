@@ -70,6 +70,32 @@ impl Tu {
         }
     }
 
+    /// A check line that names a tag headers/nested-tags.tsv defines inside another aggregate (`struct whoent` in
+    /// `struct whod`) names it as `whod::whoent` in C++, where the tag is the outer class's member; C keeps the line.
+    /// A tag that is the type of a member of an unnamed union inside the outer one (`icmp_hun.ih_idseq` in `struct
+    /// icmp`) is no member of the outer class: it is named as that member's type, which C++98 accepts too.
+    fn cxx_nested(&mut self, nested: &BTreeMap<String, String>, layouts: &BTreeMap<String, Rows>) {
+        let spell = |tag: &str, outer: &str| -> Option<String> {
+            let via_union = layouts.get(outer).into_iter().flatten().find(|r| r["member"].contains('.') && !r["member"].contains("<anon>") && r["member_type"].split('[').next() == Some(tag));
+            Some(match via_union {
+                Some(r) => format!("__typeof__ ((({outer} *) 0)->{}{})", r["member"], if r["member_type"].ends_with(']') { "[0]" } else { "" }),
+                None => format!("{}::{}", outer.split_once(' ')?.1, tag.split_once(' ')?.1),
+            })
+        };
+        let names: Vec<(String, String)> = nested.iter().filter_map(|(tag, outer)| Some((tag.clone(), spell(tag, outer)?))).collect();
+        let (lines, owner) = (std::mem::take(&mut self.lines), std::mem::take(&mut self.owner));
+        for (l, o) in lines.into_iter().zip(owner) {
+            let named = |n: &str| l.match_indices(n).any(|(at, _)| !l[at + n.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+            let found: Vec<&(String, String)> = names.iter().filter(|(n, _)| named(n)).collect();
+            if found.is_empty() {
+                self.put(o, [l]);
+                continue;
+            }
+            let cxx = found.iter().fold(l.clone(), |s, (n, x)| s.replace(n.as_str(), x));
+            self.put(o, ["#ifdef __cplusplus".to_string(), cxx, "#else".into(), l, "#endif".into()]);
+        }
+    }
+
     fn add(&mut self, other: &Tu) {
         self.lines.extend(other.lines.iter().cloned());
         self.owner.extend(other.owner.iter().copied());
@@ -270,7 +296,7 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
     // A function, object, macro or enumerator that the reserved-name policy leaves out (`omitted`: C 7.1.3, owner
     // rulings R-H2 and R-H3) is in no header; reserved typedefs and tags still are, where a declaration needs them.
     let named = |n: &str| wanted(n) && !omitted(&t.reserved, n);
-    let mut g = Gen { root, t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new() };
+    let mut g = Gen { root, t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
     let mut decls = Tu::default();
     let item = |c: &mut Check, g: &mut Gen, decls: &mut Tu, i: usize, name: &str, kind: &str| {
         if c.lang(i) == Some("*") {
@@ -323,7 +349,11 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
     // The prototypes redeclared from the table's own text: a declaration the emitter spelled differently is a
     // conflicting redeclaration (C) or a different exception specification (C++17).
     let mut redecl = Tu::default();
-    for (n, d) in t.protos.iter().filter(|(n, _)| named(n)) {
+    // A function some configuration binds to a headers/redirects.tsv symbol is declared there with that row's text
+    // (functions.rs `redirect_line`: XSI strerror_r returns int), which this placement-free unit can see in place of
+    // the prototypes.tsv one: no redeclaration for it (its per-configuration form is header_check's s05.d check).
+    let redirected: BTreeSet<String> = tsv(root, super::functions::REDIRECTS)?.into_iter().map(|r| r["symbol"].clone()).collect();
+    for (n, d) in t.protos.iter().filter(|(n, _)| named(n) && !t.addr.get(*n).is_some_and(|v| v.iter().any(|(_, s)| redirected.contains(s)))) {
         let i = c.row("prototypes", n);
         let nx = if t.nothrow.contains(n) { " NIJI_NX" } else { "" };
         // Spelling equivalences only: the decayed `va_list` and `complex`, the macro of <complex.h> for `_Complex`,
@@ -427,6 +457,20 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
         }
         c.put(&mut a, i, lines);
     }
+    // Enumerations without a tag that a typedef names (enumerators.tsv `typedef NAME`, ruling #7643): every member has
+    // its value and, in C++, the typedef's type, so the typedef names an enumeration (not an opaque structure of its
+    // size) and that enumeration has exactly these members.
+    for (tag, members) in t.enums.iter().filter(|(k, _)| k.strip_prefix("typedef ").is_some_and(|n| wanted(n) && t.typedefs.contains_key(&("typedef".to_string(), n.to_string())))) {
+        let td = &tag["typedef ".len()..];
+        let i = c.row("typedefs", &format!("typedef {td}"));
+        let mut lines = Vec::new();
+        for (n, v) in members {
+            let e = int128(v).ok_or(format!("enumerators.tsv {tag} {n}: value {v:?} is not an integer"))?;
+            lines.push(format!("NIJI_A ((__int128) ({n}) == {e}, \"enumerators {tag} {n}\");"));
+            lines.push(format!("NIJI_X (niji_same<decltype ({n}), {td}>::v, \"enumerators {n} is {td}\");"));
+        }
+        c.put(&mut a, i, lines);
+    }
     // Enumerators.
     for n in &enumerators {
         let i = c.row("visibility", &format!("enumerator {n}"));
@@ -479,6 +523,14 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
                 Some(e) => lines.push(format!("NIJI_A ((__int128) ({n}) == {e}, \"macros {n} = {v}\");")),
                 None => c.fail(i, format!("value {v:?} is not an integer of 64 bits")),
             }
+        } else if ty == "char" {
+            // A character constant (D-X.171): `int` in C, `char` in C++, the value of a `char`.
+            lines.push(format!("NIJI_C (_Generic (({n}), int: 1, default: 0), \"macros {n} is int in C\");"));
+            lines.push(format!("NIJI_X (niji_same<decltype ({n}), char>::v, \"macros {n} is char in C++\");"));
+            match int128(v) {
+                Some(e) => lines.push(format!("NIJI_A ((__int128) ({n}) == {e}, \"macros {n} = {v}\");")),
+                None => c.fail(i, format!("value {v:?} is not an integer")),
+            }
         } else if let Some(len) = ty.strip_prefix("char[").and_then(|l| l.strip_suffix(']')) {
             lines.push(format!("NIJI_C (sizeof ({n}) == {len} && _Generic (({n}), char *: 1, default: 0), \"macros {n} is {ty}\");"));
             lines.push(format!("NIJI_X (sizeof ({n}) == {len} && niji_streq ({n}, {v}), \"macros {n} value\");"));
@@ -528,6 +580,21 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
         let i = c.row("constants", n);
         c.fail(i, "no macros.tsv row: the generator has no value to emit".into());
     }
+    // macro-values.tsv: the value the generator gives the name in that header (HEADERS-STAGE2-GAPS-J).
+    let here = std::mem::take(&mut g.header);
+    for ((h, n), (ty, v)) in t.header_values.iter().filter(|((_, n), _)| named(n)) {
+        let i = c.row("macro-values", &format!("{h} {n}"));
+        g.header = h.clone();
+        let lit = g.value(n);
+        for e in std::mem::take(&mut g.errors) {
+            c.fail(i, format!("generator: {e}"));
+        }
+        match int128(v).filter(|_| INTS.contains(&ty.as_str())) {
+            Some(e) => c.put(&mut a, i, vec![format!("#undef {n}"), format!("#define {n} {lit}"), format!("NIJI_A ((__int128) ({n}) == {e}, \"macro-values {h} {n} = {v}\");"), format!("#undef {n}")]),
+            None => c.fail(i, format!("{ty} {v:?}: the rows test checks integer values only")),
+        }
+    }
+    g.header = here;
 
     // The run-time program: bit-fields and initializers.
     let mut run = Tu::default();
@@ -665,6 +732,7 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
     asserts.add(&redecl);
     asserts.put(None, ["__NIJI_END_C".to_string()]);
     asserts.put(None, ASSERT_HELPERS.lines().map(String::from));
+    a.cxx_nested(&t.nested_tags, &t.layouts);
     asserts.add(&a);
     let mut r = Tu::default();
     r.add(&decls);

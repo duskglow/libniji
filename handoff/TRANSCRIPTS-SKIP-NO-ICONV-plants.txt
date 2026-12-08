@@ -1,0 +1,12 @@
+# TRANSCRIPTS-SKIP-NO-ICONV plants (D-X.197): the product guard of the xtask tests and the gate's variable.
+# The guard: a missing product skips with its reason outside a gate, fails inside one.
+absent-never-fails | xtask/tests/test_link/mod.rs | lit:    if std::env::var_os(PRODUCTS_BUILT).is_some_and(|v| !v.is_empty()) { ==>     if false { | cargo test -p xtask --test transcripts a_missing_product | msg:link, in a gate
+absent-always-fails | xtask/tests/test_link/mod.rs | lit:    if std::env::var_os(PRODUCTS_BUILT).is_some_and(|v| !v.is_empty()) { ==>     if true { | cargo test -p xtask --test transcripts a_missing_product | msg:link, outside a gate
+built-silent-skip | xtask/tests/test_link/mod.rs | lit:    usable(link).map_err(|why| absent(&why)).ok() ==>     usable(link).ok() | cargo test -p xtask --test transcripts a_missing_product | msg:link, (outside|in) a gate
+program-silent-skip | xtask/tests/test_link/mod.rs | perl:s#\n    absent\(&format!\("\{\} is not built[^\n]*##s | cargo test -p xtask --test transcripts a_missing_product | msg:program, (outside|in) a gate
+# The gate: its xtask steps after the products build carry the variable; a step beside it has it removed.
+after-step-no-var | xtask/src/affected.rs | lit:        cmd.env(built.0, built.1); ==>         cmd.env_remove(built.0); | cargo test -p xtask --bins xtask_steps_after_the_products_build | msg:the step after the products build
+beside-step-inherits | xtask/src/affected.rs | lit:        cmd.env_remove(built.0); ==> | cargo test -p xtask --bins xtask_steps_after_the_products_build | msg:a step beside the products build
+# End to end through the gate's own run (affected --run: products build, then the xtask tests after it): a transcript
+# test whose product the build did not make fails the gate instead of skipping unseen.
+gate-planted-skip | xtask/tests/transcripts.rs | lit:.join("target/niji-test/iconv"); ==> .join("target/niji-test/iconv-planted-absent"); | cargo xtask affected --only xtask --run | msg:NIJI_PRODUCTS_BUILT is set

@@ -2,15 +2,148 @@
 /* stdint.h: integer types (C 7.20). */
 #ifndef __NIJI_H_stdint_h
 #define __NIJI_H_stdint_h 1
+#ifndef _STDINT_H
+# define _STDINT_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -19,6 +152,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_int16_t
 #  define __NIJI_D_int16_t 1
@@ -132,293 +377,108 @@ typedef unsigned long uintmax_t;
 #  define __NIJI_D_uintptr_t 1
 typedef unsigned long uintptr_t;
 # endif
-# ifndef INT16_MAX
-#  define INT16_MAX 32767
-# endif
-# ifndef INT16_MIN
-#  define INT16_MIN (-32768)
-# endif
-# ifndef INT32_MAX
-#  define INT32_MAX 2147483647
-# endif
-# ifndef INT32_MIN
-#  define INT32_MIN (-2147483647-1)
-# endif
-# ifndef INT64_MAX
-#  define INT64_MAX 9223372036854775807L
-# endif
-# ifndef INT64_MIN
-#  define INT64_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT8_MAX
-#  define INT8_MAX 127
-# endif
-# ifndef INT8_MIN
-#  define INT8_MIN (-128)
-# endif
-# ifndef INTMAX_MAX
-#  define INTMAX_MAX 9223372036854775807L
-# endif
-# ifndef INTMAX_MIN
-#  define INTMAX_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INTPTR_MAX
-#  define INTPTR_MAX 9223372036854775807L
-# endif
-# ifndef INTPTR_MIN
-#  define INTPTR_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT_FAST16_MAX
-#  define INT_FAST16_MAX 9223372036854775807L
-# endif
-# ifndef INT_FAST16_MIN
-#  define INT_FAST16_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT_FAST32_MAX
-#  define INT_FAST32_MAX 9223372036854775807L
-# endif
-# ifndef INT_FAST32_MIN
-#  define INT_FAST32_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT_FAST64_MAX
-#  define INT_FAST64_MAX 9223372036854775807L
-# endif
-# ifndef INT_FAST64_MIN
-#  define INT_FAST64_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT_FAST8_MAX
-#  define INT_FAST8_MAX 127
-# endif
-# ifndef INT_FAST8_MIN
-#  define INT_FAST8_MIN (-128)
-# endif
-# ifndef INT_LEAST16_MAX
-#  define INT_LEAST16_MAX 32767
-# endif
-# ifndef INT_LEAST16_MIN
-#  define INT_LEAST16_MIN (-32768)
-# endif
-# ifndef INT_LEAST32_MAX
-#  define INT_LEAST32_MAX 2147483647
-# endif
-# ifndef INT_LEAST32_MIN
-#  define INT_LEAST32_MIN (-2147483647-1)
-# endif
-# ifndef INT_LEAST64_MAX
-#  define INT_LEAST64_MAX 9223372036854775807L
-# endif
-# ifndef INT_LEAST64_MIN
-#  define INT_LEAST64_MIN (-9223372036854775807L-1)
-# endif
-# ifndef INT_LEAST8_MAX
-#  define INT_LEAST8_MAX 127
-# endif
-# ifndef INT_LEAST8_MIN
-#  define INT_LEAST8_MIN (-128)
-# endif
-# ifndef PTRDIFF_MAX
-#  define PTRDIFF_MAX 9223372036854775807L
-# endif
-# ifndef PTRDIFF_MIN
-#  define PTRDIFF_MIN (-9223372036854775807L-1)
-# endif
-# ifndef SIG_ATOMIC_MAX
-#  define SIG_ATOMIC_MAX 2147483647
-# endif
-# ifndef SIG_ATOMIC_MIN
-#  define SIG_ATOMIC_MIN (-2147483647-1)
-# endif
-# ifndef SIZE_MAX
-#  define SIZE_MAX 18446744073709551615UL
-# endif
-# ifndef UINT16_MAX
-#  define UINT16_MAX 65535
-# endif
-# ifndef UINT32_MAX
-#  define UINT32_MAX 4294967295U
-# endif
-# ifndef UINT64_MAX
-#  define UINT64_MAX 18446744073709551615UL
-# endif
-# ifndef UINT8_MAX
-#  define UINT8_MAX 255
-# endif
-# ifndef UINTMAX_MAX
-#  define UINTMAX_MAX 18446744073709551615UL
-# endif
-# ifndef UINTPTR_MAX
-#  define UINTPTR_MAX 18446744073709551615UL
-# endif
-# ifndef UINT_FAST16_MAX
-#  define UINT_FAST16_MAX 18446744073709551615UL
-# endif
-# ifndef UINT_FAST32_MAX
-#  define UINT_FAST32_MAX 18446744073709551615UL
-# endif
-# ifndef UINT_FAST64_MAX
-#  define UINT_FAST64_MAX 18446744073709551615UL
-# endif
-# ifndef UINT_FAST8_MAX
-#  define UINT_FAST8_MAX 255
-# endif
-# ifndef UINT_LEAST16_MAX
-#  define UINT_LEAST16_MAX 65535
-# endif
-# ifndef UINT_LEAST32_MAX
-#  define UINT_LEAST32_MAX 4294967295U
-# endif
-# ifndef UINT_LEAST64_MAX
-#  define UINT_LEAST64_MAX 18446744073709551615UL
-# endif
-# ifndef UINT_LEAST8_MAX
-#  define UINT_LEAST8_MAX 255
-# endif
-# ifndef WCHAR_MAX
-#  define WCHAR_MAX 2147483647
-# endif
+# define __FD_SETSIZE 1024
+# define INT8_MIN (-128)
+# define INT16_MIN (-32768)
+# define INT32_MIN (-2147483647-1)
+# define INT64_MIN (-9223372036854775807L-1)
+# define INT8_MAX 127
+# define INT16_MAX 32767
+# define INT32_MAX 2147483647
+# define INT64_MAX 9223372036854775807L
+# define UINT8_MAX 255
+# define UINT16_MAX 65535
+# define UINT32_MAX 4294967295U
+# define UINT64_MAX 18446744073709551615UL
+# define INT_LEAST8_MIN (-128)
+# define INT_LEAST16_MIN (-32768)
+# define INT_LEAST32_MIN (-2147483647-1)
+# define INT_LEAST64_MIN (-9223372036854775807L-1)
+# define INT_LEAST8_MAX 127
+# define INT_LEAST16_MAX 32767
+# define INT_LEAST32_MAX 2147483647
+# define INT_LEAST64_MAX 9223372036854775807L
+# define UINT_LEAST8_MAX 255
+# define UINT_LEAST16_MAX 65535
+# define UINT_LEAST32_MAX 4294967295U
+# define UINT_LEAST64_MAX 18446744073709551615UL
+# define INT_FAST8_MIN (-128)
+# define INT_FAST16_MIN (-9223372036854775807L-1)
+# define INT_FAST32_MIN (-9223372036854775807L-1)
+# define INT_FAST64_MIN (-9223372036854775807L-1)
+# define INT_FAST8_MAX 127
+# define INT_FAST16_MAX 9223372036854775807L
+# define INT_FAST32_MAX 9223372036854775807L
+# define INT_FAST64_MAX 9223372036854775807L
+# define UINT_FAST8_MAX 255
+# define UINT_FAST16_MAX 18446744073709551615UL
+# define UINT_FAST32_MAX 18446744073709551615UL
+# define UINT_FAST64_MAX 18446744073709551615UL
+# define INTPTR_MIN (-9223372036854775807L-1)
+# define INTPTR_MAX 9223372036854775807L
+# define UINTPTR_MAX 18446744073709551615UL
+# define INTMAX_MIN (-9223372036854775807L-1)
+# define INTMAX_MAX 9223372036854775807L
+# define UINTMAX_MAX 18446744073709551615UL
+# define PTRDIFF_MIN (-9223372036854775807L-1)
+# define PTRDIFF_MAX 9223372036854775807L
+# define SIG_ATOMIC_MIN (-2147483647-1)
+# define SIG_ATOMIC_MAX 2147483647
+# define SIZE_MAX 18446744073709551615UL
 # ifndef WCHAR_MIN
 #  define WCHAR_MIN (-2147483647-1)
 # endif
-# ifndef WINT_MAX
-#  define WINT_MAX 4294967295U
-# endif
-# ifndef WINT_MIN
-#  define WINT_MIN 0U
-# endif
+# define WCHAR_MAX 2147483647
+# define WINT_MIN 0U
+# define WINT_MAX 4294967295U
 #endif
 #if __NIJI_ISOC >= 2023
-# ifndef INT16_WIDTH
-#  define INT16_WIDTH 16
-# endif
-# ifndef INT32_WIDTH
-#  define INT32_WIDTH 32
-# endif
-# ifndef INT64_WIDTH
-#  define INT64_WIDTH 64
-# endif
-# ifndef INT8_WIDTH
-#  define INT8_WIDTH 8
-# endif
-# ifndef INTMAX_WIDTH
-#  define INTMAX_WIDTH 64
-# endif
-# ifndef INTPTR_WIDTH
-#  define INTPTR_WIDTH 64
-# endif
-# ifndef INT_FAST16_WIDTH
-#  define INT_FAST16_WIDTH 64
-# endif
-# ifndef INT_FAST32_WIDTH
-#  define INT_FAST32_WIDTH 64
-# endif
-# ifndef INT_FAST64_WIDTH
-#  define INT_FAST64_WIDTH 64
-# endif
-# ifndef INT_FAST8_WIDTH
-#  define INT_FAST8_WIDTH 8
-# endif
-# ifndef INT_LEAST16_WIDTH
-#  define INT_LEAST16_WIDTH 16
-# endif
-# ifndef INT_LEAST32_WIDTH
-#  define INT_LEAST32_WIDTH 32
-# endif
-# ifndef INT_LEAST64_WIDTH
-#  define INT_LEAST64_WIDTH 64
-# endif
-# ifndef INT_LEAST8_WIDTH
-#  define INT_LEAST8_WIDTH 8
-# endif
-# ifndef PTRDIFF_WIDTH
-#  define PTRDIFF_WIDTH 64
-# endif
-# ifndef SIG_ATOMIC_WIDTH
-#  define SIG_ATOMIC_WIDTH 32
-# endif
-# ifndef SIZE_WIDTH
-#  define SIZE_WIDTH 64
-# endif
-# ifndef UINT16_WIDTH
-#  define UINT16_WIDTH 16
-# endif
-# ifndef UINT32_WIDTH
-#  define UINT32_WIDTH 32
-# endif
-# ifndef UINT64_WIDTH
-#  define UINT64_WIDTH 64
-# endif
-# ifndef UINT8_WIDTH
-#  define UINT8_WIDTH 8
-# endif
-# ifndef UINTMAX_WIDTH
-#  define UINTMAX_WIDTH 64
-# endif
-# ifndef UINTPTR_WIDTH
-#  define UINTPTR_WIDTH 64
-# endif
-# ifndef UINT_FAST16_WIDTH
-#  define UINT_FAST16_WIDTH 64
-# endif
-# ifndef UINT_FAST32_WIDTH
-#  define UINT_FAST32_WIDTH 64
-# endif
-# ifndef UINT_FAST64_WIDTH
-#  define UINT_FAST64_WIDTH 64
-# endif
-# ifndef UINT_FAST8_WIDTH
-#  define UINT_FAST8_WIDTH 8
-# endif
-# ifndef UINT_LEAST16_WIDTH
-#  define UINT_LEAST16_WIDTH 16
-# endif
-# ifndef UINT_LEAST32_WIDTH
-#  define UINT_LEAST32_WIDTH 32
-# endif
-# ifndef UINT_LEAST64_WIDTH
-#  define UINT_LEAST64_WIDTH 64
-# endif
-# ifndef UINT_LEAST8_WIDTH
-#  define UINT_LEAST8_WIDTH 8
-# endif
-# ifndef WCHAR_WIDTH
-#  define WCHAR_WIDTH 32
-# endif
-# ifndef WINT_WIDTH
-#  define WINT_WIDTH 32
-# endif
+# define INT8_WIDTH 8
+# define UINT8_WIDTH 8
+# define INT16_WIDTH 16
+# define UINT16_WIDTH 16
+# define INT32_WIDTH 32
+# define UINT32_WIDTH 32
+# define INT64_WIDTH 64
+# define UINT64_WIDTH 64
+# define INT_LEAST8_WIDTH 8
+# define UINT_LEAST8_WIDTH 8
+# define INT_LEAST16_WIDTH 16
+# define UINT_LEAST16_WIDTH 16
+# define INT_LEAST32_WIDTH 32
+# define UINT_LEAST32_WIDTH 32
+# define INT_LEAST64_WIDTH 64
+# define UINT_LEAST64_WIDTH 64
+# define INT_FAST8_WIDTH 8
+# define UINT_FAST8_WIDTH 8
+# define INT_FAST16_WIDTH 64
+# define UINT_FAST16_WIDTH 64
+# define INT_FAST32_WIDTH 64
+# define UINT_FAST32_WIDTH 64
+# define INT_FAST64_WIDTH 64
+# define UINT_FAST64_WIDTH 64
+# define INTPTR_WIDTH 64
+# define UINTPTR_WIDTH 64
+# define INTMAX_WIDTH 64
+# define UINTMAX_WIDTH 64
+# define PTRDIFF_WIDTH 64
+# define SIG_ATOMIC_WIDTH 32
+# define SIZE_WIDTH 64
+# define WCHAR_WIDTH 32
+# define WINT_WIDTH 32
 #endif
 
 /* C 7.20.4: the integer-constant macros, from the typedefs.tsv rows of the least-width types. */
-# ifndef INT8_C
-#  define INT8_C(c) c
-# endif
-# ifndef UINT8_C
-#  define UINT8_C(c) c
-# endif
-# ifndef INT16_C
-#  define INT16_C(c) c
-# endif
-# ifndef UINT16_C
-#  define UINT16_C(c) c
-# endif
-# ifndef INT32_C
-#  define INT32_C(c) c
-# endif
-# ifndef UINT32_C
-#  define UINT32_C(c) c ## U
-# endif
-# ifndef INT64_C
-#  define INT64_C(c) c ## L
-# endif
-# ifndef UINT64_C
-#  define UINT64_C(c) c ## UL
-# endif
-# ifndef INTMAX_C
-#  define INTMAX_C(c) c ## L
-# endif
-# ifndef UINTMAX_C
-#  define UINTMAX_C(c) c ## UL
-# endif
+# define INT8_C(c) c
+# define UINT8_C(c) c
+# define INT16_C(c) c
+# define UINT16_C(c) c
+# define INT32_C(c) c
+# define UINT32_C(c) c ## U
+# define INT64_C(c) c ## L
+# define UINT64_C(c) c ## UL
+# define INTMAX_C(c) c ## L
+# define UINTMAX_C(c) c ## UL
 
 __NIJI_END_C
 

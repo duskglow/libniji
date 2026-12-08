@@ -1,0 +1,69 @@
+{
+ "task": "HEADERS-STAGE2-GAPS-Q",
+ "result": "legs 1-2: widened macro sweep, ~120 missing public macros, 7 include leaks stopped (leg 1); GAPS-O's 19 public struct types + _ns_flagdata + gaih_addrtuple from the tables with the reference's layouts, r_debug's RT_* member enumeration (C file scope, C++ r_debug::), <netatalk/at.h> on <linux/atalk.h> (leg 2); remaining sweep classes listed for a follow-up story",
+ "branch": "task/headers-stage2-gaps-q",
+ "head": null,
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "headers-stage2-gaps-q-gate3"
+  },
+  {
+   "host": "shiki",
+   "label": "headers-stage2-gaps-q-plants5"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "gnu/lib-names.h LD_SO, LIBGCC_S_SO, LIBNSS_{COMPAT,DB,DNS,FILES,HESIOD,LDAP}_SO (missing; sweep)",
+   "recommendation": "define LD_SO and LIBGCC_S_SO as the reference (the ABI loader name and gcc runtime soname); LIBNSS_*_SO only for the NSS modules libniji installs"
+  },
+  {
+   "item": "SYS_listmount, SYS_lsm_*, SYS_statmount shown by libniji, newer than the reference host kernel headers (EXTRA)",
+   "recommendation": "keep (the build host kernel UAPI defines them; the table is the kernel, not 2.39)"
+  }
+ ],
+ "informational": [
+  "Widened sweep on next 1df640847: 676 names differ (220 DROPPED, 451 EXTRA, 4 KIND); after leg 1: 105 DROPPED, 430 EXTRA, 4 KIND names (893 header-name pairs fixed, 2 new in the not-yet-fixed netinet/if_ether.h strict leak)",
+  "A conditional include around net/ethernet.h/net/if_arp.h in netinet/if_ether.h makes headers-gen re-emit the included names (DUP failures): the strict-mode leak of ~350 names needs a generator construct",
+  "DL_CALL_FCT is the plain call; libniji keeps no per-call profiling of loaded objects",
+  "Leg 2 layout probe (every member of the 21 types, RT_*, ATADDR_*), stock 2.39 vs libniji, C gnu17 -O0/-O2, c11, C++ gnu++17, c++11: identical; header_check whole 0 failed of 27285; sweep DROPPED 8527 -> 8112 unit-name rows",
+  "Generator: an enumeration without a tag declared in a named structure's member is the enumerators.tsv tag `member struct TAG.MEMBER` (abi_extract.py), declared in that member (aggregates.rs)",
+  "Leg 1's release note lacked the fragment front matter (static release-notes red); fixed in leg 2"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "public macro names missing from libniji headers vs the reference (widened sweep, header-name pairs)",
+   "before": 220,
+   "after": 105,
+   "unit": "names",
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "macro names leaked by libniji headers vs the reference (widened sweep)",
+   "before": 451,
+   "after": 430,
+   "unit": "names",
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "header_check units of the GAPS-Q fragment",
+   "before": 0,
+   "after": 581,
+   "unit": "units",
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "public struct types of the reference missing from libniji's headers (GAPS-O list)",
+   "before": 21,
+   "after": 0,
+   "unit": "types",
+   "measured": true
+  }
+ ]
+}

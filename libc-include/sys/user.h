@@ -2,6 +2,9 @@
 /* sys/user.h: the register and core-dump layouts of a traced process (user_regs_struct, struct user). */
 #ifndef __NIJI_H_sys_user_h
 #define __NIJI_H_sys_user_h 1
+#ifndef _SYS_USER_H
+# define _SYS_USER_H 1
+#endif
 
 #if 1
 # ifndef __NIJI_D_struct_user_regs_struct
@@ -126,21 +129,11 @@ struct user_regs_struct {
   unsigned long long gs;
 };
 # endif
-# ifndef NBPG
-#  define NBPG 4096UL
-# endif
-# ifndef PAGE_MASK
-#  define PAGE_MASK 18446744073709547520UL
-# endif
-# ifndef PAGE_SHIFT
-#  define PAGE_SHIFT 12
-# endif
-# ifndef PAGE_SIZE
-#  define PAGE_SIZE 4096UL
-# endif
-# ifndef UPAGES
-#  define UPAGES 1
-# endif
+# define PAGE_SHIFT 12
+# define PAGE_SIZE 4096UL
+# define PAGE_MASK 18446744073709547520UL
+# define NBPG PAGE_SIZE
+# define UPAGES 1
 #endif
 
 #endif

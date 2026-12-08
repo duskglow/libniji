@@ -2,19 +2,31 @@
 /* netash/ash.h: Ash family */
 #ifndef __NIJI_H_netash_ash_h
 #define __NIJI_H_netash_ash_h 1
+#define _NETASH_ASH_H 1
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct_sockaddr_ash
+#  define __NIJI_D_struct_sockaddr_ash 1
+struct sockaddr_ash {
+  unsigned short sash_family;
+  int sash_ifindex;
+  unsigned char sash_channel;
+  unsigned int sash_plen;
+  unsigned char sash_prefix[16];
+};
+# endif
 # ifndef __NIJI_D_sa_family_t
 #  define __NIJI_D_sa_family_t 1
 typedef unsigned short sa_family_t;
 # endif
-# ifndef _SS_SIZE
-#  define _SS_SIZE 128
-# endif
+# define _SS_SIZE 128
+# define ASH_CHANNEL_ANY 0
+# define ASH_CHANNEL_CONTROL 1
+# define ASH_CHANNEL_REALTIME 2
 #endif
 
 __NIJI_END_C

@@ -2,6 +2,9 @@
 /* sys/shm.h: System V shared memory (XSH <sys/shm.h>). */
 #ifndef __NIJI_H_sys_shm_h
 #define __NIJI_H_sys_shm_h 1
+#ifndef _SYS_SHM_H
+# define _SYS_SHM_H 1
+#endif
 
 #include <features.h>
 #include <sys/ipc.h>
@@ -9,21 +12,6 @@
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_ipc_perm
-#  define __NIJI_D_struct_ipc_perm 1
-struct ipc_perm {
-  int __key;
-  unsigned int uid;
-  unsigned int gid;
-  unsigned int cuid;
-  unsigned int cgid;
-  unsigned int mode;
-  unsigned short __seq;
-  unsigned short __pad2;
-  unsigned long __glibc_reserved1;
-  unsigned long __glibc_reserved2;
-};
-# endif
 # ifndef __NIJI_D_struct_shmid_ds
 #  define __NIJI_D_struct_shmid_ds 1
 struct shmid_ds {
@@ -39,6 +27,35 @@ struct shmid_ds {
   unsigned long __glibc_reserved6;
 };
 # endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_shm_info
+#  define __NIJI_D_struct_shm_info 1
+struct shm_info {
+  int used_ids;
+  unsigned long shm_tot;
+  unsigned long shm_rss;
+  unsigned long shm_swp;
+  unsigned long swap_attempts;
+  unsigned long swap_successes;
+};
+# endif
+# ifndef __NIJI_D_struct_shminfo
+#  define __NIJI_D_struct_shminfo 1
+struct shminfo {
+  unsigned long shmmax;
+  unsigned long shmmin;
+  unsigned long shmmni;
+  unsigned long shmseg;
+  unsigned long shmall;
+  unsigned long __glibc_reserved1;
+  unsigned long __glibc_reserved2;
+  unsigned long __glibc_reserved3;
+  unsigned long __glibc_reserved4;
+};
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_shmatt_t
 #  define __NIJI_D_shmatt_t 1
 typedef unsigned long shmatt_t;
@@ -76,52 +93,38 @@ extern int shmdt (const void *) __NIJI_NOTHROW;
 #  define __NIJI_D_shmget 1
 extern int shmget (int, unsigned long, int) __NIJI_NOTHROW;
 # endif
-# ifndef SHM_EXEC
-#  define SHM_EXEC 32768
-# endif
-# ifndef SHM_LOCK
-#  define SHM_LOCK 11
-# endif
 # ifndef SHM_R
 #  define SHM_R 256
-# endif
-# ifndef SHM_RDONLY
-#  define SHM_RDONLY 4096
-# endif
-# ifndef SHM_REMAP
-#  define SHM_REMAP 16384
-# endif
-# ifndef SHM_RND
-#  define SHM_RND 8192
-# endif
-# ifndef SHM_UNLOCK
-#  define SHM_UNLOCK 12
 # endif
 # ifndef SHM_W
 #  define SHM_W 128
 # endif
-#endif
-#if __NIJI_MISC
-# ifndef SHM_DEST
-#  define SHM_DEST 512
+# ifndef SHM_RDONLY
+#  define SHM_RDONLY 4096
 # endif
+# ifndef SHM_RND
+#  define SHM_RND 8192
+# endif
+# ifndef SHM_REMAP
+#  define SHM_REMAP 16384
+# endif
+# ifndef SHM_EXEC
+#  define SHM_EXEC 32768
+# endif
+# define SHM_LOCK 11
+# define SHM_UNLOCK 12
+#endif
+#if defined __USE_MISC
+# define SHM_STAT 13
+# define SHM_INFO 14
+# define SHM_STAT_ANY 15
+# define SHM_DEST 512
+# define SHM_LOCKED 1024
 # ifndef SHM_HUGETLB
 #  define SHM_HUGETLB 2048
 # endif
-# ifndef SHM_INFO
-#  define SHM_INFO 14
-# endif
-# ifndef SHM_LOCKED
-#  define SHM_LOCKED 1024
-# endif
 # ifndef SHM_NORESERVE
 #  define SHM_NORESERVE 4096
-# endif
-# ifndef SHM_STAT
-#  define SHM_STAT 13
-# endif
-# ifndef SHM_STAT_ANY
-#  define SHM_STAT_ANY 15
 # endif
 #endif
 

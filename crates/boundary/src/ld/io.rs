@@ -6,9 +6,6 @@ use niji_ld::program;
 use crate::conv;
 use crate::ffi_sys::{niji_sys_exit_group, niji_sys_write};
 
-/// The longest argument read (an option is short; a longer argument is only echoed, cut here).
-const ARG_MAX_READ: usize = 4096;
-
 /// Write all of `bytes` to `fd` (short writes continued; errors give up: there is nowhere to report them).
 pub(crate) fn write_all(fd: i64, mut bytes: &[u8]) {
     while !bytes.is_empty() {
@@ -38,24 +35,58 @@ pub(crate) fn stack_word(addr: usize) -> u64 {
     w.first().copied().unwrap_or(0)
 }
 
-/// The NUL-terminated string at `addr` (an argv element), without its NUL, at most [`ARG_MAX_READ`] bytes.
+/// The NUL-terminated string at `addr`, without its NUL, whatever its length: an argv, envp or
+/// `AT_EXECFN` string, a `dlsym`/`dlvsym` name or version, a `dlopen` file name, an object's name.
+/// No length cap: a cut string would name another symbol or file (issue #29: a `dlsym` name
+/// longer than 4096 bytes was cut and so never found). The first [`SCAN_INLINE`] bytes are
+/// measured here; a longer string's rest in [`c_string_rest`], off the common path.
 pub(crate) fn c_string(addr: usize) -> &'static [u8] {
     let mut len = 0usize;
-    while len < ARG_MAX_READ {
-        // UNSAFE(slice): one byte of an argument string.
+    while len < SCAN_INLINE {
+        // UNSAFE(slice): one byte of a C string.
         #[allow(unsafe_code)]
-        // SAFETY: argv strings are NUL-terminated in the kernel's copy on the initial stack
-        // (⚑ KERN); bytes are read one at a time up to and excluding the NUL.
+        // SAFETY: every caller passes a NUL-terminated string: the kernel's copies on the initial
+        // stack (⚑ KERN) or a string the C contract of the calling `dl*` function makes readable
+        // through its NUL (dlsym(3), dlopen(3)); bytes are read one at a time up to and excluding
+        // the NUL, so never past it.
         let b = unsafe { conv::bytes_at(addr.wrapping_add(len), 1) };
         if b.first().is_none_or(|&b| b == 0) {
-            break;
+            return measured(addr, len);
         }
         len = len.wrapping_add(1);
     }
-    // UNSAFE(slice): the argument string measured above.
+    measured(addr, c_string_rest(addr, len))
+}
+
+/// The `len` bytes at `addr` that [`c_string`] measured.
+fn measured(addr: usize, len: usize) -> &'static [u8] {
+    // UNSAFE(slice): the string measured by `c_string`.
     #[allow(unsafe_code)]
-    // SAFETY: the `len` bytes just read one by one are mapped and stay unchanged for the process.
+    // SAFETY: the `len` bytes `c_string` just read one by one are mapped; they stay unchanged while
+    // the caller uses them (the kernel's copies for the process, a `dl*` argument for the call).
     unsafe { conv::bytes_at(addr, len) }
+}
+
+/// Bytes of a C string [`c_string`] measures inline, the loop a short name or argument takes as it
+/// did before #29. Not a cap: a longer string goes on in [`c_string_rest`].
+const SCAN_INLINE: usize = 4096;
+
+/// [`c_string`]'s rare half: the length of the NUL-terminated string at `addr`, whose first `n`
+/// bytes hold no NUL.
+#[cold]
+#[inline(never)]
+fn c_string_rest(addr: usize, mut n: usize) -> usize {
+    loop {
+        // UNSAFE(slice): one byte of a C string past its first `SCAN_INLINE` bytes.
+        #[allow(unsafe_code)]
+        // SAFETY: as in `c_string` (a NUL-terminated string, readable through its NUL); the first
+        // `n` bytes were read and hold no NUL, so byte `n` is still part of the string or its NUL.
+        let b = unsafe { conv::bytes_at(addr.wrapping_add(n), 1) };
+        if b.first().is_none_or(|&b| b == 0) {
+            return n;
+        }
+        n = n.wrapping_add(1);
+    }
 }
 
 /// Whether the NUL-terminated string at `addr` (an argv or envp element) starts with `prefix`

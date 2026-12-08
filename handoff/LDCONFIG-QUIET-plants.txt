@@ -1,0 +1,22 @@
+# LDCONFIG-QUIET plants: each is caught by the unit test (crates/ld/tests/ldconfig.rs) or the merged-/usr transcripts.
+dup-plain | crates/ld/src/ldconfig/conf.rs | perl:s/if self\.verbose \{(\s+err\.bytes\(me\)\.bytes\(b": Path)/if true {$1/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic
+stat-plain | crates/ld/src/ldconfig/conf.rs | perl:s/if self\.verbose \{(\s+err\.bytes\(me\)\.bytes\(b": Can't stat)/if true {$1/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic
+stat-v-lost | crates/ld/src/ldconfig/conf.rs | perl:s/if self\.verbose \{(\s+err\.bytes\(me\)\.bytes\(b": Can't stat)/if false {$1/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:-v keeps every diagnostic
+interp-plain | crates/ld/src/ldconfig/scan.rs | lit:if soname == A::INTERP.as_bytes() && self.o.verbose { ==> if soname == A::INTERP.as_bytes() { | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic
+interp-v-lost | crates/ld/src/ldconfig/scan.rs | lit:if soname == A::INTERP.as_bytes() && self.o.verbose { ==> if soname == A::INTERP.as_bytes() && !self.o.verbose { | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic|-v keeps every diagnostic
+opendir-plain | crates/ld/src/ldconfig/scan.rs | perl:s/if self\.o\.verbose \{(\s+r\.err\.bytes\(self\.me\)\.bytes\(b": Can't open directory)/if true {$1/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic
+warn-lost | crates/ld/src/ldconfig/conf.rs | perl:s/Err\(ENOENT \| ENOTDIR \| EISDIR\) => return Ok\(\(\)\),/Err(_) => return Ok(()),/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:a plain run prints no scan diagnostic
+warn-on-dir | crates/ld/src/ldconfig/conf.rs | perl:s/ \| EISDIR\) => return Ok/) => return Ok/ | cargo test -p niji-ld --test ldconfig scan_diagnostics | msg:f /etc/ld.so.conf.d: ldconfig: Warning
+dup-plain-transcript | crates/ld/src/ldconfig/conf.rs | perl:s/if self\.verbose \{(\s+err\.bytes\(me\)\.bytes\(b": Path)/if true {$1/ | cargo xtask transcript check validation/transcripts/ldconfig/r-merged-usr-quiet.transcript | msg:MISMATCH
+interp-v-lost-transcript | crates/ld/src/ldconfig/scan.rs | lit:if soname == A::INTERP.as_bytes() && self.o.verbose { ==> if soname == A::INTERP.as_bytes() && !self.o.verbose { | cargo xtask transcript check validation/transcripts/ldconfig/r-merged-usr-verbose.transcript | msg:MISMATCH
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# dup-plain: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# stat-plain: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# stat-v-lost: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# interp-plain: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# interp-v-lost: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# opendir-plain: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# warn-lost: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# warn-on-dir: CAUGHT, caught by ldconfig scan_diagnostics_need_v_and_input_errors_do_not
+# dup-plain-transcript: CAUGHT, caught by no test the log names
+# interp-v-lost-transcript: CAUGHT, caught by no test the log names

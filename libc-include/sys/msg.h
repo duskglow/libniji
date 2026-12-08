@@ -2,6 +2,7 @@
 /* sys/msg.h: System V message queues (XSH <sys/msg.h>). */
 #ifndef __NIJI_H_sys_msg_h
 #define __NIJI_H_sys_msg_h 1
+#define _SYS_MSG_H
 
 #include <features.h>
 #include <sys/ipc.h>
@@ -9,21 +10,6 @@
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_ipc_perm
-#  define __NIJI_D_struct_ipc_perm 1
-struct ipc_perm {
-  int __key;
-  unsigned int uid;
-  unsigned int gid;
-  unsigned int cuid;
-  unsigned int cgid;
-  unsigned int mode;
-  unsigned short __seq;
-  unsigned short __pad2;
-  unsigned long __glibc_reserved1;
-  unsigned long __glibc_reserved2;
-};
-# endif
 # ifndef __NIJI_D_struct_msqid_ds
 #  define __NIJI_D_struct_msqid_ds 1
 struct msqid_ds {
@@ -40,6 +26,23 @@ struct msqid_ds {
   unsigned long __glibc_reserved5;
 };
 # endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_msginfo
+#  define __NIJI_D_struct_msginfo 1
+struct msginfo {
+  int msgpool;
+  int msgmap;
+  int msgmax;
+  int msgmnb;
+  int msgmni;
+  int msgssz;
+  int msgtql;
+  unsigned short msgseg;
+};
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_msglen_t
 #  define __NIJI_D_msglen_t 1
 typedef unsigned long msglen_t;
@@ -85,24 +88,24 @@ extern int msgsnd (int, const void *, unsigned long, int);
 #  define MSG_NOERROR 4096
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef MSG_COPY
-#  define MSG_COPY 16384
-# endif
+#if defined __USE_GNU
 # ifndef MSG_EXCEPT
 #  define MSG_EXCEPT 8192
 # endif
+# ifndef MSG_COPY
+#  define MSG_COPY 16384
+# endif
 #endif
-#if __NIJI_MISC
-# ifndef MSG_INFO
-#  define MSG_INFO 12
-# endif
-# ifndef MSG_STAT
-#  define MSG_STAT 11
-# endif
-# ifndef MSG_STAT_ANY
-#  define MSG_STAT_ANY 13
-# endif
+#if defined __USE_MISC
+# define MSG_STAT 11
+# define MSG_INFO 12
+# define MSG_STAT_ANY 13
+#endif
+
+/* The bytes now on a queue, by the name msgctl(2) gives them: a macro for the reserved member of struct msqid_ds that
+   holds them, in the configurations visibility.tsv lists (not the strict standards). */
+#if defined __USE_MISC
+# define msg_cbytes __msg_cbytes
 #endif
 
 __NIJI_END_C

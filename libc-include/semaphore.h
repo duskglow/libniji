@@ -2,6 +2,9 @@
 /* semaphore.h: semaphores (XSH <semaphore.h>). */
 #ifndef __NIJI_H_semaphore_h
 #define __NIJI_H_semaphore_h 1
+#ifndef _SEMAPHORE_H
+# define _SEMAPHORE_H 1
+#endif
 
 #include <features.h>
 #include <sys/types.h>
@@ -74,7 +77,14 @@ extern int sem_unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ 
 extern int sem_wait (sem_t *) __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_POSIX >= 200112
+struct timespec;
+# ifndef __NIJI_D_sem_timedwait
+#  define __NIJI_D_sem_timedwait 1
+extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if defined __USE_GNU
 struct timespec;
 # ifndef __NIJI_D_sem_clockwait
 #  define __NIJI_D_sem_clockwait 1
@@ -82,10 +92,27 @@ extern int sem_clockwait (sem_t *, int, const struct timespec *) __attribute__ (
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
-struct timespec;
-# ifndef __NIJI_D_sem_timedwait
-#  define __NIJI_D_sem_timedwait 1
-extern int sem_timedwait (sem_t *, const struct timespec *) __attribute__ ((__nonnull__ (1, 2)));
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
 # endif
 #endif
 

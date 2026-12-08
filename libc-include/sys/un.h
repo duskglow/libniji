@@ -2,11 +2,21 @@
 /* sys/un.h: UNIX-domain sockets (XSH <sys/un.h>) */
 #ifndef __NIJI_H_sys_un_h
 #define __NIJI_H_sys_un_h 1
+#ifndef _SYS_UN_H
+# define _SYS_UN_H 1
+#endif
 
 #include <features.h>
 
-#if __NIJI_MISC
+#if defined __USE_MISC
 # include <string.h>
+#endif
+
+/* max_align_t, ptrdiff_t, offsetof and the rest of the compiler's <stddef.h> where the reference shows them (its misc
+   configurations): the compiler's own definition, so a program's <stddef.h> before or after this one declares the one
+   type, whatever guard macros that compiler uses. */
+#if defined __USE_MISC
+# include <stddef.h>
 #endif
 
 __NIJI_BEGIN_C
@@ -19,23 +29,12 @@ struct sockaddr_un {
   char sun_path[108];
 };
 # endif
-#endif
-#if (__NIJI_MISC && __NIJI_CXX < 1) || __NIJI_CXX >= 2
-# ifndef __NIJI_D_max_align_t
-#  define __NIJI_D_max_align_t 1
-typedef struct {
-  long long __max_align_ll;
-  long double __max_align_ld;
-} max_align_t;
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D_sa_family_t
 #  define __NIJI_D_sa_family_t 1
 typedef unsigned short sa_family_t;
 # endif
 #endif
-#if __NIJI_MISC && __NIJI_CXX < 1
+#if defined __USE_MISC && __NIJI_CXX < 1
 # ifndef __NIJI_D_wchar_t
 #  define __NIJI_D_wchar_t 1
 #  ifndef __cplusplus
@@ -44,9 +43,12 @@ typedef __WCHAR_TYPE__ wchar_t;
 # endif
 #endif
 #if 1
-# ifndef _SS_SIZE
-#  define _SS_SIZE 128
-# endif
+# define _SS_SIZE 128
+#endif
+
+/* unix(7): the length of the address part of a struct sockaddr_un through the end of its sun_path string. */
+#if defined __USE_MISC
+# define SUN_LEN(ptr) (__builtin_offsetof (struct sockaddr_un, sun_path) + strlen ((ptr)->sun_path))
 #endif
 
 __NIJI_END_C

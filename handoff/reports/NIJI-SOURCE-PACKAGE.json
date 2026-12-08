@@ -1,0 +1,31 @@
+{
+  "task": "NIJI-SOURCE-PACKAGE",
+  "result": "Debian source package niji: from the .dsc, offline in a trixie buildd root with rustc 1.95.0, dpkg-buildpackage gives the nine debs, byte-identical to build.sh's and to a second build; rust-version is 1.95.0, the lowest release tried that builds, kept true by precheck msrv",
+  "branch": "task/niji-source-package",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "niji-source-package-gate-min"},
+    {"host": "mei", "label": "niji-source-package-plants"},
+    {"host": "mei", "label": "niji-source-package-proof-a4"},
+    {"host": "mei", "label": "niji-source-package-proof-b4"}
+  ],
+  "rulings": [
+    {"item": "Clippy stays the pin's tool: clippy 1.95 raises 24 lints of its own release (nonminimal_bool, manual !Range::contains) that clippy 1.99.1 does not; clippy.toml msrv = 1.85 keeps the lint set the tree was settled under", "recommendation": "accept; adopting the newer idioms (let chains, is_multiple_of, as_chunks) is a separate cleanup story"},
+    {"item": "msrv precheck check needs rustup toolchain 1.95.0 on every build/CI host (a note, not a red, where it is absent)", "recommendation": "ops installs `rustup toolchain install 1.95.0 --profile minimal` on keke, shiki, kanon and the CI hosts (mei has it)"}
+  ],
+  "informational": [
+    "gate-min ran with the pin 1.99.1 despite its label (~/bin/gate does not pass RUSTUP_TOOLCHAIN from the outer shell); it is the pin gate of the code head",
+    "gate-195 (rustc 1.95.0): products, every xtask suite and the niji and niji-math tests passed (948); red only for clippy and static, because the minimal toolchain had no clippy component; lint-195 with clippy added: static ok, clippy 1.95 24 lints of its own lint set",
+    "1.95.0 and 1.96.1 build every product with -Csymbol-mangling-version=v0; with the flag 1.99.1's 1684 product files are byte-identical; nothing below 1.95.0 was tried",
+    "a toolchain with rust-src writes its real path into the products' panic locations and xtask so stops at PRODUCT-PATH-REMAP (documented in docs/toolchain.md)",
+    "coexist packages niji6/niji6-dev carry Source: niji with their own version, which Debian Policy 5.6.1 asks to be written as Source: niji (<version>); unchanged because it changes the coexist bytes",
+    "the default (trace on) of NIJI_STARTUP_DATA_TRACE has no plant-catching test (one would need perf on built products)",
+    "a process of this user from another task (snap-t-a-1, /tmp/snapval-*) had its cwd in the role mei:~/w/s1; left alone"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "Yohane can build libniji's nine packages from niji_<version>.dsc offline with rustc/cargo >= 1.95.0", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "tooling", "what": "precheck msrv: cargo check of both workspaces with the declared minimum, cold on mei", "before": null, "after": 47.5, "unit": "s", "measured": true},
+    {"kind": "correctness", "what": "documented minimum Rust (was 1.85, which cannot build the tree)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

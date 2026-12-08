@@ -1,0 +1,8 @@
+id = "D-X.184"
+section = "x"
+status = "active"
+story = "HEADERS-STAGE2-GAPS-T"
+date = "2026-11-30"
+body = '''
+**A public header's C++-only declarations (overloads, templates) are in an `extern "C++" { }` block of their own, never after a `}` that ends the header's C block; headers-gen rejects a template line starting `template` or `inline` outside one, and any `extern "C"` block a template opens or closes itself; the C++ non-const search overloads of <string.h>, <strings.h> and <wchar.h> are declarations of the C function under an asm label, not inline bodies** (HEADERS-STAGE2-GAPS-T; Yohane's R-H7 report of 11-30, jemalloc's src/jemalloc_cpp.cpp includes <math.h> inside an `extern "C"` of its own). Evidence: black-box probe of the reference, spec/abi/cxx-linkage.tsv (spec/tools/cxx_linkage.py): every shipped header and the call units of the C++-only functions, C++98 to C++23 and the usual feature-macro sets, bare and inside `extern "C"`, with and without the C++ library's directories, compile in both forms; a call of a non-const overload defines no C++ symbol in the reference's object (`nm`), where libniji's inline bodies defined weak `_Z6strchrPci` and the like at -O0 (a C++ shared library built so exported them). Checked by header_check's fragment s13.d/e0-stage2-gaps-t.py, which the snapshot's header_check step reruns.
+'''

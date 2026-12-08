@@ -5,10 +5,15 @@
 
 #include <features.h>
 #include <stdint.h>
+#include <elf.h>
 
 __NIJI_BEGIN_C
 
+/* The ELF accessors and names come from <elf.h>, which the reference's <sys/auxv.h> shows whole (black-box probe,
+   HEADERS-STAGE2-GAPS-O: every <elf.h> name of visibility.tsv is shown by <sys/auxv.h> too). */
+@@fragments
 @@emit
+
 
 __NIJI_END_C
 

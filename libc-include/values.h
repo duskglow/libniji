@@ -2,6 +2,7 @@
 /* values.h: the SVID machine constants (legacy; shipped, plan/headers.md 5.1). */
 #ifndef __NIJI_H_values_h
 #define __NIJI_H_values_h 1
+#define _VALUES_H 1
 
 #include <features.h>
 #include <limits.h>
@@ -11,59 +12,32 @@ __NIJI_BEGIN_C
 
 /* INFINITY and NAN are the compiler's <float.h> macros (C2X mode). */
 #if 1
-# ifndef DMAXEXP
-#  define DMAXEXP 1024
-# endif
-# ifndef DMINEXP
-#  define DMINEXP (-1021)
-# endif
-# ifndef FMAXEXP
-#  define FMAXEXP 128
-# endif
-# ifndef FMINEXP
-#  define FMINEXP (-125)
-# endif
-# ifndef HIBITL
-#  define HIBITL (-9223372036854775807L-1)
-# endif
-# ifndef HIBITS
-#  define HIBITS (-32768)
-# endif
-# ifndef MAXDOUBLE
-#  define MAXDOUBLE (1.7976931348623157e+308)
-# endif
-# ifndef MAXFLOAT
-#  define MAXFLOAT (3.40282347e+38f)
-# endif
-# ifndef MAXINT
-#  define MAXINT 2147483647
-# endif
-# ifndef MAXLONG
-#  define MAXLONG 9223372036854775807L
-# endif
-# ifndef MAXSHORT
-#  define MAXSHORT 32767
-# endif
-# ifndef MINDOUBLE
-#  define MINDOUBLE (2.2250738585072014e-308)
-# endif
-# ifndef MINFLOAT
-#  define MINFLOAT (1.17549435e-38f)
-# endif
-# ifndef MININT
-#  define MININT (-2147483647-1)
-# endif
-# ifndef MINLONG
-#  define MINLONG (-9223372036854775807L-1)
-# endif
-# ifndef MINSHORT
-#  define MINSHORT (-32768)
-# endif
+# define CHARBITS 8UL
+# define SHORTBITS 16UL
+# define INTBITS 32UL
+# define LONGBITS 64UL
+# define PTRBITS 64UL
+# define DOUBLEBITS 64UL
+# define FLOATBITS 32UL
+# define MINSHORT SHRT_MIN
+# define MININT INT_MIN
+# define MINLONG LONG_MIN
+# define MAXSHORT SHRT_MAX
+# define MAXINT INT_MAX
+# define MAXLONG LONG_MAX
+# define HIBITS MINSHORT
+# define HIBITL MINLONG
+# define MAXDOUBLE (1.7976931348623157e+308)
+# define MAXFLOAT (3.40282347e+38f)
+# define MINDOUBLE (2.2250738585072014e-308)
+# define MINFLOAT (1.17549435e-38f)
+# define DMINEXP (-1021)
+# define FMINEXP (-125)
+# define DMAXEXP 1024
+# define FMAXEXP 128
 #endif
-#if __NIJI_MISC
-# ifndef BITSPERBYTE
-#  define BITSPERBYTE 8
-# endif
+#if defined __USE_MISC
+# define BITSPERBYTE CHAR_BIT
 #endif
 
 __NIJI_END_C

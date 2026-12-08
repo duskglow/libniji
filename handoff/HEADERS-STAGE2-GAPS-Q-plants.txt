@@ -1,0 +1,30 @@
+# HEADERS-STAGE2-GAPS-Q plants (docs/plants.md): id | path | pattern | cmd | msg:<regex>
+q-tos-mask | headers/netinet/ip.h.d/010-tos.frag | lit:# define IPTOS_TOS(tos) ((tos) & 0x1e) ==> # define IPTOS_TOS(tos) ((tos) & 0x1f) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q net$"' | msg:FAIL GAPS-Q net
+q-infotype | headers/netinet/ip_icmp.h.d/010-advlen.frag | lit:((type) >= 13 && (type) <= 18) ==> ((type) >= 11 && (type) <= 18) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q icmp"' | msg:FAIL GAPS-Q icmp
+q-rt-sign | headers/net/route.h.d/010-rtflags.frag | lit:# define RT_ADDRCLASS(flags) ((unsigned int) (flags) >> 23) ==> # define RT_ADDRCLASS(flags) ((flags) >> 23) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q route"' | msg:FAIL GAPS-Q route
+q-extratag | headers/elf.h.d/020-tagidx.frag | lit:# define DT_EXTRATAGIDX(tag) ((Elf32_Word) ~((Elf32_Sword) ((Elf32_Word) (tag) << 1) >> 1)) ==> # define DT_EXTRATAGIDX(tag) ((Elf32_Word) ~(Elf32_Word) (tag)) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q elf"' | msg:FAIL GAPS-Q elf
+q-filter | headers/netinet/in.h.d/020-filtersize.frag | lit:(sizeof (struct ip_msfilter) - sizeof (struct in_addr) + ==> (sizeof (struct ip_msfilter) + | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q filter"' | msg:FAIL GAPS-Q filter
+q-deflate | headers/net/ppp-comp.h.d/010-ccp.frag | lit:# define DEFLATE_MAKE_OPT(w) ((((w) - 8) << 4) + 8) ==> # define DEFLATE_MAKE_OPT(w) (((w) << 4) + 8) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q ppp-comp"' | msg:FAIL GAPS-Q ppp-comp
+q-quota | headers/sys/quota.h.d/010-blocks.frag | lit:# define dbtob(num) ((num) << 10) ==> # define dbtob(num) ((num) << 9) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q quota"' | msg:FAIL GAPS-Q quota
+q-wcode | headers/sys/wait.h.in | lit:# define W_STOPCODE(sig) ((sig) << 8 ==> # define W_STOPCODE(sig) ((sig) << 7 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q wait codes"' | msg:FAIL GAPS-Q wait codes
+q-wstdlib | headers/stdlib.h.in | lit:@@if WIFSIGNALED ==> #if 0 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q stdlib wait"' | msg:FAIL GAPS-Q stdlib wait
+q-simpleq | headers/sys/queue.h.in | lit:struct type *sqh_first; struct type **sqh_last; ==> struct type *stqh_first; struct type **sqh_last; | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q SIMPLEQ"' | msg:FAIL GAPS-Q SIMPLEQ
+q-resolv | headers/resolv.h.d/020-aliases.frag | lit:# define p_class __p_class ==> # define p_class __p_clas | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q resolver aliases"' | msg:FAIL GAPS-Q resolver aliases
+q-stdint-leak | headers/netinet/ip.h.in | lit:#include <sys/types.h> ==> #include <stdint.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q no stdint macros"' | msg:FAIL GAPS-Q no stdint macros
+q-endian-leak | headers/netpacket/packet.h.in | lit:#include <features.h> ==> #include <sys/types.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q no endian macros"' | msg:FAIL GAPS-Q no endian macros
+q-socket-leak | headers/net/if_ppp.h.in | lit:#ifdef __USE_MISC ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "GAPS-Q strict socket"' | msg:FAIL GAPS-Q strict socket
+# cargo xtask plants results (14 plants: 14 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# q-tos-mask: CAUGHT, caught by no test the log names
+# q-infotype: CAUGHT, caught by no test the log names
+# q-rt-sign: CAUGHT, caught by no test the log names
+# q-extratag: CAUGHT, caught by no test the log names
+# q-filter: CAUGHT, caught by no test the log names
+# q-deflate: CAUGHT, caught by no test the log names
+# q-quota: CAUGHT, caught by no test the log names
+# q-wcode: CAUGHT, caught by no test the log names
+# q-wstdlib: CAUGHT, caught by no test the log names
+# q-simpleq: CAUGHT, caught by no test the log names
+# q-resolv: CAUGHT, caught by no test the log names
+# q-stdint-leak: CAUGHT, caught by no test the log names
+# q-endian-leak: CAUGHT, caught by no test the log names
+# q-socket-leak: CAUGHT, caught by no test the log names

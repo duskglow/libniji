@@ -1,0 +1,345 @@
+# Differences from the previous snapshot that are recorded (explained), for tools/snapshot/validate.py verdict.
+#
+# A difference is one of: a result line added or removed (after the step's masks), an rc change, a kept row added
+# or removed (the configure diff), a step new since the previous snapshot or gone from it. One that an entry here
+# matches is "recorded"; any other is "new" and stops the snapshot until someone looks. Adding or widening an entry
+# is a reviewed commit: say in it which run showed the difference and why it is not a defect.
+#
+# Each [[allow]]: id (A-<n>, never reused); steps (regex on the step id); change (added, removed, rc, row-added,
+# row-removed, new-step, gone-step, any; several joined with |); text (regex on the difference's text); reason;
+# serial (optional: regex on the snapshot serial; the entry explains that snapshot's differences only, for a one-time
+# cause such as the run's environment changing);
+# ref (where it was explained).
+
+# ---------------------------------------------------------------- configure diff: the recorded classes
+[[allow]]
+id = "A-1"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_func_fflush_stdin|gl_cv_func_fclose_stdin|FUNC_FFLUSH_STDIN|ac_cv_func__fseeki64|HAVE_FSEEKO)\t'
+reason = "R1: gnulib's fflush/fclose-on-stdin probe and what it derives (_fseeki64, HAVE_FSEEKO)"
+ref = "RELEASE-SNAPSHOT-1128A step 7"
+
+[[allow]]
+id = "A-2"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_func_pthread_rwlock_good_waitqueue|PTHREAD_RWLOCK_BAD_WAITQUEUE)\t'
+reason = "R4: the rwlock wait-queue probe times threads, so which package shows it varies from run to run"
+ref = "RELEASE-SNAPSHOT-1128B step 7 (libunistring at 28.2, gnutls28 at 28.1)"
+
+[[allow]]
+id = "A-3"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '\t(ac|h):[^\t]*:(gl_cv_clean_version_stddef|ac_cv_func_dlmopen|HAVE_DLMOPEN|HAVE___LIBC_ENABLE_SECURE|sv_cv_host)\t'
+reason = "recorded single rows: coreutils stddef version, fakechroot dlmopen, p11-kit __libc_enable_secure (L14), libsigsegv host (2.41-only)"
+ref = "RELEASE-SNAPSHOT-1128A step 7"
+
+# ---------------------------------------------------------------- header rows
+[[allow]]
+id = "A-4"
+steps = '^hdrdiff$'
+change = "added"
+text = '^hdrdiff: REMOVED \S+ \[[^\]]*\] macros:( __NIJI_\w+)* +\| identifiers:( __\w+)*$'
+reason = "removals of reserved names only (libniji-internal __NIJI_* macros, __-prefixed identifiers); no public macro name"
+ref = "RELEASE-SNAPSHOT-1128A step 4 (__warn_unused_result__, GAPS-M L2); RELEASE-SNAPSHOT-1128B step 4 (__NIJI_D_anon_IPPORT_RESERVED)"
+
+# ---------------------------------------------------------------- steps first run at 28.2
+[[allow]]
+id = "A-5"
+steps = '^(fm|llsrc|yl|yl-ref|ysd|ysd-ref)$'
+change = "new-step"
+text = '.'
+reason = "first run at 28.2: GAPS-P's function-like-macro sweep and Yohane's llvm-19 and systemd 257 units with their previous-snapshot controls"
+ref = "RELEASE-SNAPSHOT-1128B steps 4 and 6"
+
+# ---------------------------------------------------------------- the first full driver run, 29.2
+[[allow]]
+id = "A-6"
+steps = '^(rseq|relay)$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: rseq is HEADERS-STAGE2-GAPS-R's units (Yohane's <sys/rseq.h> repro, llvm-19 BenchmarkRunner.cpp); relay is the role-to-hosts copy the hand runs did outside jobrun"
+ref = "RELEASE-SNAPSHOT-1129B"
+
+[[allow]]
+id = "A-7"
+steps = '^(cmp13a|cmp13b|tails|kcmp)$'
+change = "gone-step"
+text = '.'
+reason = "dropped at 29.2: their per-job comparisons were superseded by the driver's own comparison of every step, and their label lists named hand-run labels"
+ref = "RELEASE-SNAPSHOT-1129B"
+
+# ---------------------------------------------------------------- one-time: the first driver run (2026-11-29.2)
+[[allow]]
+id = "A-8"
+steps = '^(startup|startup215|kstart|rstart)-(zen1|skl)$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-29\.2$'
+reason = "start-up counts moved with the run's environment (the driver's kit paths and job environment instead of the hand run's): libc.so.6 and ld.so are byte-identical to 29.1's (products-so.sha), and the reference's own start-up moved by the same order (Zen 1 pie0 101359 -> 101016)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-9"
+steps = '^smoke$'
+change = "added"
+text = '^PACK: RESULT tree=N products=N$'
+serial = '^2026-11-29\.2$'
+reason = "the driver's role-smoke.sh packs tree.tgz and products.tgz for the relay and prints their sizes; the hand runs packed outside the smoke job, so 29.1's log has no PACK line (steps.toml masks the sizes from now on)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-10"
+steps = '^install$'
+change = "added|removed"
+text = '^=== staged system debs vs the validated debs \((<story> debs-1|this snapshot.s debs step)\)$'
+serial = '^2026-11-29\.2$'
+reason = "a heading's wording: the kit port replaced the hand run's job label (RELEASE-SNAPSHOT-1129A debs-1) with the step it names; the comparison under it is unchanged"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-11"
+steps = '^pull$'
+change = "new-step"
+text = '.'
+reason = "first run at 29.2: pull.sh is the kit's copy of the role's products to the hosts, written for the first driver run (the hand runs copied outside jobrun)"
+ref = "RELEASE-SNAPSHOT-1129B step 1"
+
+[[allow]]
+id = "A-12"
+steps = '^hdrdiff$'
+change = "added"
+text = '^hdrdiff: REMOVED sys/rseq\.h \[(-D_GNU_SOURCE)?\] macros: __NIJI_D_m___LITTLE_ENDIAN __NIJI_D_struct_rseq  \| identifiers: ?$'
+serial = '^2026-11-29\.2$'
+reason = "HEADERS-STAGE2-GAPS-R: <sys/rseq.h> takes the kernel's <linux/rseq.h> when it is reachable, as the reference does, so libniji's two internal guard macros (__NIJI_ prefix, not public) went away; no public name was removed"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-13"
+steps = '^(g14b|g14bstock)$'
+change = "rc"
+text = '^rc None -> 1$'
+serial = '^2026-11-29\.2$'
+reason = "29.1's hand-run gcc-14 bootstrap jobs have no recorded rc (null at ingest); at 29.2 libniji's and the stock control's both end rc 1 with the same result line as at 29.1 (RESULT bootstrap stopped rc=2, the -dfsg documentation gap)"
+ref = "RELEASE-SNAPSHOT-1129B leg 2"
+
+[[allow]]
+id = "A-14"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-11-30\.1$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 29.2 removed sys/rseq.h's two internal __NIJI_ guards (A-12), 30.1 removes none (no REMOVED line), so rc 0 is the expected value"
+ref = "RELEASE-SNAPSHOT-1130A"
+
+[[allow]]
+id = "A-15"
+steps = '^(aaproto|jemcpp)$'
+change = "new-step"
+text = '.'
+reason = "first run at 30.1: the consumer proofs of HEADERS-STAGE2-GAPS-S (libapparmor's af_protos.h table) and GAPS-T (jemalloc_cpp.cpp, Yohane's math.h repro), added to the kit with their 29.2 controls failing"
+ref = "RELEASE-SNAPSHOT-1130A step 2"
+
+[[allow]]
+id = "A-16"
+steps = '^(startup215|kstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT '
+serial = '^2026-11-30\.1$'
+reason = "instr_median/instr_min moved by 1 or 2 instructions (largest: libniji pie0 741136 -> 741134) with libc.so.6 and ld.so byte-identical to 29.2's (products-so.sha), and the reference's own counts moved by the same amount (pie0 101253 -> 101254): run-to-run spread of the count, not a change"
+ref = "RELEASE-SNAPSHOT-1130A"
+
+[[allow]]
+id = "A-17"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((557984|558552) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.1$'
+reason = "the loader's debug file grew 557984 -> 558552 bytes (26 debug files installed, unchanged): ld.so changed with the allocator's plain-mapping retry (MALLOC-SECCOMP-SSHD, D-3.27), as the snapshot's ld.so sha256 differs from 30.1's"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-18"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median (156075|241245|167023|156043|241091|166991|233975|156158|241328|167106|156126|241173|167074|234058) instr_min \d+ instr_max N faults_median (52|67|56) faults_min (52|67|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +82/+83 on Zen 1 (pie0 156075 -> 156158, pie3 241245 -> 241328, time 167023 -> 167106; kstart/rstart user the same, res0 233975 -> 234058), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237)"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-19"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT (glibc|p<n>) '
+serial = '^2026-12-01\.1$'
+reason = "instr_median/instr_min moved by 1 instruction (libniji pie0 741134 -> 741135, reference pie0 101254 -> 101253): the step counts the fixed 21.5 product set, which this snapshot does not change; run-to-run spread as A-16"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-20"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = 'instr_median (156277|241484|167196|156245|241307|167164|234363|156360|241567|167279|156328|241390|167247|234446) instr_min \d+ instr_max N faults_median (52|67|55|56) faults_min (52|67|55|56) '
+serial = '^2026-12-01\.1$'
+reason = "libniji start-up user instructions +83 on Skylake-SP (pie0 156277 -> 156360, pie3 241484 -> 241567, time 167196 -> 167279; kstart/rstart user pie0 156245 -> 156328, pie3 241307 -> 241390, time 167164 -> 167247, res0 234363 -> 234446), page faults unchanged: the allocator's start-up prlimit64/get_mempolicy reads (MALLOC-SECCOMP-SSHD-4: +82 on EPYC 7551, startup_instr_c limit 2237; A-18 is the Zen 1 move)"
+ref = "RELEASE-SNAPSHOT-1201A"
+
+[[allow]]
+id = "A-21"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((558552|558544) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.2$'
+reason = "the loader's debug file 558552 -> 558544 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 7b9d3062... at 1201.1, 73bbd943... at 1201.2), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-22"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (101016|136245|241328|167106|100874|156126|136110|241173|103013|167074|162661|234058) instr_max N faults_median (48|50|52|54|56|64|67) faults_min (48|50|52|54|56|64|67) '
+serial = '^2026-12-01\.2$'
+reason = "instr_median moved by +1 to +4 on Zen 1 for the reference and libniji alike (reference pie0 101016 -> 101017, pie3 136245 -> 136247, kstart time 103013 -> 103015, res0 162661 -> 162664; libniji pie3 241328 -> 241330, time 167106 -> 167109, kstart pie3 241173 -> 241177, res0 234058 -> 234062) with every instr_min and fault count unchanged: run-to-run spread of the median, as A-16/A-19, not a change"
+ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-23"
+steps = '^yl-ref$'
+change = "rc|added|removed"
+text = '^(rc 0 -> 1|yl: RESULT bad=[01])$'
+serial = '^2026-12-01\.2$'
+reason = "yl-ref (advisory control on 1201.1's debs) ran at the same time as yl (yl-ref 5 s before yl, both 7 s long; at 1201.1 they ran one after the other), and both work in $SNAP_RAM/yl: yu/yl.sh names its dir from a third argument that neither step passes and removes it first, so yl's start removed yl-ref's files and its cx unit vfprintf.cpp failed. A shared work dir between two steps, not a change in either snapshot's debs; yl on 1201.2's debs: bad=0"
+ref = "RELEASE-SNAPSHOT-1201B-2"
+
+[[allow]]
+id = "A-24"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== ((RC 0 |STEP )sh tools/deb/build\.sh (--flavour system )?--out <kit>/debs/(system|coexist) --work <kit>/debs/(system|coexist)-work|RC 0 mmdebstrap(; [0-9:]{8})?|ROOT: trixie buildd root, rustc 1\.95\.0, offline(; [0-9:]{8})?)$'
+reason = "from 2026-12-01.3 on step debs builds the .debs from step source's .dsc with dpkg-buildpackage in a clean, offline trixie root with rustc 1.95.0 (owner 11-30; coordinator #9060), checked byte-identical to tools/deb/build.sh in the same root (9 of 9), instead of build.sh on the role host: the two host build.sh STEP/RC lines go and the root's ROOT/RC lines come. 2026-12-01.3's ROOT and RC lines carried the clock time, dropped from the kit script after that run, so the next snapshot shows the same lines without it"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-25"
+steps = '^source$'
+change = "new-step"
+text = '^source: no previous run$'
+serial = '^2026-12-01\.3$'
+reason = "step source (NIJI-SOURCE-PACKAGE) first ran at 2026-12-01.3, as a blocking step: 2026-12-01.2 left it out by design (its brief). Both runs gave the same .dsc, orig and debian tarballs (SOURCE: RESULT bad=0)"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-26"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((558544|555608) bytes\); debug files installed: 26$'
+serial = '^2026-12-01\.3$'
+reason = "the loader's debug file 558544 -> 555608 bytes (26 debug files installed, unchanged): 2026-12-01.3's .debs are built in a trixie root with gcc 14.2 and rustc 1.95.0, 2026-12-01.2's on the role host with gcc 13.3 and rustc 1.99.1, and the two heads differ in handoff/ and allowed.toml only, so the loader and its debug information come from another compiler pair; the file is still there and its build-id resolves (debs: DBG 25 of 25)"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-27"
+steps = '^(startup|startup215|kstart|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|136110|136245|136404|156126|162661|167074|167106|234058|241173|241328|741134|741135|763255|984067|984069) instr_max N faults_median (48|50|51|52|54|55|56|64|65|67) faults_min (48|50|51|52|54|55|56|64|65|67) faults_max N'
+serial = '^2026-12-01\.3$'
+reason = "Zen 1 start-up counts of products byte-identical to 2026-12-01.2's (the role's libc.so.6 and ld.so sha256, products-so.sha, unchanged; the heads differ in handoff/ and allowed.toml only): startup, kstart and rstart medians fell back by 1 to 4 to their unchanged minimums (A-22's moves undone), startup215 medians rose by 4 to 7 with minimums +0 to +2 for the reference and libniji alike (reference time 103392 -> 103393, libniji pie3 984067 -> 984069); every fault count unchanged. Run-to-run spread of the same binaries, as A-16/A-19/A-22"
+ref = "RELEASE-SNAPSHOT-1201C"
+
+[[allow]]
+id = "A-28"
+steps = '^cdiff$'
+change = "row-added"
+text = '^libunistring\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+serial = '^2026-12-01\.3$'
+reason = "libunistring's getcwd long-file-name check (and HAVE_MINIMALLY_WORKING_GETCWD, derived from it) said no on the niji side only because its conftest was killed by its own alarm (config.log: $? = 142, SIGALRM); stockA, stockB and s239 ran it to $? = 0. The same run, same 1201.3 libc, ran the same check to yes ($? = 0) on the niji side of 12 other packages (bison, coreutils, cpio, cvs, findutils, gettext, inetutils, m4, man-db, sharutils, tar, wget), and the run had no other $? = 142 on any side. Repeated on one Zen 1 host, same directory, libunistring alone: niji yes ($? = 0) 4 of 4 with the staged 1201.3 debs and 4 of 4 with 1201.2's, stock yes 16 of 16; a direct getcwd probe on trees of 4091 to 66004 bytes (buffer 256 KiB, PATH_MAX and NULL,0) gives the same return, errno (ERANGE for the PATH_MAX buffer past it) and exact path for stock, 1201.3 and 1201.2, 3 of 3 each, every call under 8 ms CPU. A one-time timeout of one conftest in that run, not a change in the root-built libc"
+ref = "RELEASE-SNAPSHOT-1201C-CDIFF"
+
+[[allow]]
+id = "A-29"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^libunistring\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+reason = "A-28's two rows leaving the configure diff (the snapshot after 2026-12-01.3 compares with its kept rows): a libniji-vs-both row removed means libniji answers as both references again, which is the expected state, not a defect"
+ref = "RELEASE-SNAPSHOT-1201C-CDIFF"
+
+[[allow]]
+id = "A-30"
+steps = '^(startup215|rstart)-zen1$'
+change = "added|removed"
+text = 'instr_median \d+ instr_min (100874|101016|101253|103013|103392|103393|136110|136245|136404|156126|162661|167074|167106|234058|241173|241328|741134|741135|763255|984067|984069) instr_max N faults_median (48|50|51|52|54|55|56|64|65|67) faults_min (48|50|51|52|54|55|56|64|65|67) faults_max N'
+serial = '^2026-12-02\.1$'
+reason = "Zen 1 start-up medians fell back to their minimums for the reference and libniji alike, with every minimum within 2 of 2026-12-01.3's and every fault count unchanged: startup215 (the fixed 21.5 product set) reference pie0 101257 -> 101253, pie3 136410 -> 136404, time 103397 -> 103392, libniji pie0 741142 -> 741134, pie3 984075 -> 984068, time 763261 -> 763255; rstart res0 reference 162663 -> 162661, libniji 234060 -> 234058 (minimums 162661 and 234058 on both runs). Run-to-run spread, as A-16/A-19/A-22/A-27"
+ref = "RELEASE-SNAPSHOT-1202A"
+
+[[allow]]
+id = "A-31"
+steps = '^cdiff$'
+change = "row-added"
+text = '^inetutils\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+serial = '^2026-12-02\.1$'
+reason = "As A-28, in another package: inetutils's getcwd long-file-name check (and HAVE_MINIMALLY_WORKING_GETCWD, derived from it) said no on the niji side only because its conftest was killed by its own alarm (config.log: $? = 142, SIGALRM); stockA, stockB and s239 ran it to $? = 0. The same run, same 1202.1 libc, ran the same check to yes on the niji side of the 12 other packages that run it (bison, coreutils, cpio, cvs, findutils, gettext, libunistring, m4, man-db, sharutils, tar, wget), and the run had no other $? = 142 in any config.log on any side (438 packages x 4 sides). Repeated on the same Skylake-SP host with the staged 1202.1 system debs (sha256 equal to cdiff's inputs), inetutils alone, 6 runs in parallel: niji yes ($? = 0) 6 of 6, stock yes 12 of 12, no $? = 142 anywhere. A one-time timeout of one conftest under the snapshot's load (inetutils' niji configure 953 s against 807 to 831 s for the references in that run, 124 to 139 s each side when repeated), not a change in the libc"
+ref = "RELEASE-SNAPSHOT-1202A-CDIFF"
+
+[[allow]]
+id = "A-32"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^inetutils\t(ac:\.:gl_cv_func_getcwd_path_max|h:config\.h:HAVE_MINIMALLY_WORKING_GETCWD)\tlibniji-vs-both$'
+reason = "A-31's two rows leaving the configure diff (the snapshot after 2026-12-02.1 compares with its kept rows), as A-29 for libunistring: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
+ref = "RELEASE-SNAPSHOT-1202A-CDIFF"
+
+[[allow]]
+id = "A-33"
+steps = '^cdiff$'
+change = "row-added"
+text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\tlibniji-vs-both$'
+reason = "A standing entry (no serial; owner #9128): the row comes and goes with timing, so it can appear at any snapshot (RELEASE-SNAPSHOT-1202B-CDIFF's reruns below). automake's file-system timestamp-resolution check in diffutils answered 0.1 on the niji side and 0.2 on stockA, stockB and s239. The check times file writes with sleeps (config.log keeps only its result line), and its answer spreads on every side, the references included: repeated on the same Skylake-SP host with the staged 2026-12-02.2 system debs (sha256 equal to cdiff's inputs), the snapshot's cdiff tool unchanged, diffutils alone, 6 runs one after another, all four sides: niji 0.1 x2 and 0.2 x4, stockA 0.1 x4 and 0.2 x2, stockB 0.1 x4 and 0.2 x2, s239 0.1 x1 and 0.2 x5; stockA and stockB (the same libc) differed in 2 of the 6 runs, and all four sides agreed in only 2. A second cdiff run on 2026-12-02.2 debs from another builder answered 0.2 on all four sides, and diffutils was the only package of the 375 it had configured so far that runs the check (the snapshot run's config.logs were swept with its RAM dir). None of the 13 earlier kept cdiff runs has this row. Timing spread of the check, not a change in the libc"
+ref = "RELEASE-SNAPSHOT-1202B-CDIFF"
+
+[[allow]]
+id = "A-34"
+steps = '^cdiff$'
+change = "row-removed"
+text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\tlibniji-vs-both$'
+reason = "A standing entry, as A-33 (owner #9128): the row comes and goes with timing (RELEASE-SNAPSHOT-1202B-CDIFF's reruns), so it can leave at any snapshot after one that kept it. A-33's row leaving the configure diff, as A-29/A-32: a libniji-vs-both row removed means libniji answers as both references again, the expected state, not a defect"
+ref = "RELEASE-SNAPSHOT-1202B-CDIFF"
+
+[[allow]]
+id = "A-35"
+steps = '^debs$'
+change = "added"
+text = '^=== (STEP|RC 0) (sh tools/deb/check-system\.sh <kit>/debs/nmu/system|python3 tools/deb/manifest\.py check coexist <kit>/debs/nmu/coexist) --binnmu \+0yohane1$'
+serial = '^2026-12-03\.1$'
+reason = "new checks, not a change in the packages: from 2026-12-03.1 the role kit's debs.sh also builds the .dsc as a binNMU (the binary-only changelog entry sbuild --append-to-version=+0yohane1 writes, DSC-BINNMU) in the same rustup root, and runs check-system.sh --binnmu and manifest.py check coexist --binnmu on those .debs; these are their STEP lines and their rc 0 lines. The next snapshot compares with them"
+ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-36"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT p<n> +(pie0|time) '
+serial = '^2026-12-03\.1$'
+reason = "instr_median moved by 1 instruction (libniji pie0 741134 -> 741135, time 763255 -> 763256; instr_min unchanged at 741134 and 763255, the spread 741134-741136 and 763255-763257): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-02.2's (products-so.sha equal; no library source changed between the two heads); run-to-run spread as A-16/A-19"
+ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-37"
+steps = '^yl-ref$'
+change = "rc|added|removed"
+text = '^(rc 1 -> 0|yl: RESULT bad=[01])$'
+serial = '^2026-12-03\.1$'
+reason = "the control step now passes (rc 1 -> 0, bad=1 -> bad=0): at 2026-12-02.2 yl-ref and yl both worked in {ram}/yl and ran side by side, and yl-ref's one failing unit came with a garbled shared last.err ('binary file matches'), the race. From 2026-12-03.1 yl-ref has its own work dir, {ram}/yl-ref (steps.toml), and all 12 of its units compile, as yl's do. The previous snapshot's debs are unchanged; the step's pass rule (rc equal to the previous snapshot's) lists it as an advisory FAIL this once"
+ref = "RELEASE-SNAPSHOT-1203A"
+
+[[allow]]
+id = "A-38"
+steps = '^startup215-zen1$'
+change = "added|removed"
+text = '^COUNT p<n> +time '
+serial = '^2026-12-03\.2$'
+reason = "instr_median moved by 1 instruction (libniji time 763256 -> 763255, back to 2026-12-02.2's value; instr_min unchanged at 763255; pie0 unchanged at median 741135, min 741134): the step counts the fixed 21.5 product set, and libc.so.6 and ld-linux-x86-64.so.2 are byte-identical to 2026-12-03.1's (products-so.sha equal; between the two heads only tools/deb, a deb_manifest test and snapshot data changed, no library source); run-to-run spread as A-16/A-19/A-36"
+ref = "RELEASE-SNAPSHOT-1203B"

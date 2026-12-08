@@ -39,6 +39,11 @@ pub(crate) fn early() -> Option<ExitCode> {
     None
 }
 
+/// PLANTS-REBUILD-ONLY-NEEDED: the command a transcript's text runs (its `command:`); `None` when it does not parse.
+pub(crate) fn command_of(text: &str) -> Option<String> {
+    format::parse(text, "").ok().map(|t| t.command)
+}
+
 /// The reference's path for a command: the §31.1 locations (`/usr/sbin`, then `/usr/bin`).
 fn reference_default(command: &str) -> Option<PathBuf> {
     ["/usr/sbin", "/usr/bin"].iter().map(|d| Path::new(d).join(command)).find(|p| p.is_file())
@@ -61,6 +66,8 @@ fn niji_default(root: &Path, command: &str) -> Option<PathBuf> {
         "ldd" => Some(root.join(crate::so::LDD_TEST)).filter(|p| p.is_file()),
         // UTIL-12: the shipped localedef (static, no C library: the same program runs anywhere).
         "localedef" => Some(root.join("target/niji/localedef")).filter(|p| p.is_file()),
+        // UTIL-LOCALE-GEN: the locales package's commands are localedef run under their names (D-31.36).
+        "locale-gen" | "update-locale" | "validlocale" => Some(root.join("target/niji/localedef")).filter(|p| p.is_file()),
         // UTIL-14: the test link of gencat, as getent's.
         "gencat" => Some(root.join(crate::so::GENCAT_TEST)).filter(|p| p.is_file()),
         _ => None,

@@ -36,7 +36,16 @@ reference never called it.
   libniji exports `log` and `log2` (the old versions Debian trixie's programs bind: drc, libfreefem0,
   mgen, pluto-lunar, ries, tandem-mass; cbootimage) as their own entries, `niji_compat_log` and
   `niji_compat_log2` (crates/boundary/src/posix/s10_math.rs): the default's result, its sign bit
-  cleared for a negative argument. `logf` and `log2f` (no users) stay on compat-missing-libm.tsv.
+  cleared for a negative argument.
+* COMPAT-OLD-VERSIONS-2-2-5 (2026-12-01; upstream's Rust 1.94.0 release binaries bind `log2f`, `exp2` and
+  `pthread_getattr_np` at `GLIBC_2.2.5`): a second probe, `dlvsym` on the installed reference library
+  (Skylake-SP host, glibc 2.39), called each old and default version on -1, +-0, +-infinity, quiet NaN of
+  either sign, a signalling NaN, values past overflow and underflow, a subnormal and 0.5 (every pair for
+  `powf`), and found the same as above: `exp2`, `expf`, `exp2f`, `powf` equal the default in every case;
+  `logf`, `log2f` differ only in the NaN sign for a negative argument. libniji now exports all six: the
+  four as aliases, `logf` and `log2f` as their own entries `niji_compat_logf`, `niji_compat_log2f`
+  (D-10.136). The probe binds them all without `-DPROBE_ALL`, with `pthread_getattr_np@GLIBC_2.2.5`
+  (D-22.30), and checks that `dlvsym` finds each old version.
 
 Test: `old_libm_versions_bind_and_match_the_reference` (crates/core/tests/crt_products.rs) links the
 probe (without `-DPROBE_ALL`) against libniji's `libm.so.6` and the reference's and requires the same

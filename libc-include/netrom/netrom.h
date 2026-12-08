@@ -2,19 +2,90 @@
 /* netrom/netrom.h: NET/ROM */
 #ifndef __NIJI_H_netrom_netrom_h
 #define __NIJI_H_netrom_netrom_h 1
+#define _NETROM_NETROM_H 1
 
 #include <features.h>
+/* The AX.25 addresses, structures and requests NET/ROM uses (the reference's include closure). */
+#include <netax25/ax25.h>
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_sa_family_t
-#  define __NIJI_D_sa_family_t 1
-typedef unsigned short sa_family_t;
+# ifndef __NIJI_D_struct_nr_ctl_struct
+#  define __NIJI_D_struct_nr_ctl_struct 1
+struct nr_ctl_struct {
+  unsigned char index;
+  unsigned char id;
+  unsigned int cmd;
+  unsigned long arg;
+};
 # endif
-# ifndef _SS_SIZE
-#  define _SS_SIZE 128
+# ifndef __NIJI_D_struct_nr_parms_struct
+#  define __NIJI_D_struct_nr_parms_struct 1
+struct nr_parms_struct {
+  unsigned int quality;
+  unsigned int obs_count;
+  unsigned int ttl;
+  unsigned int timeout;
+  unsigned int ack_delay;
+  unsigned int busy_delay;
+  unsigned int tries;
+  unsigned int window;
+  unsigned int paclen;
+};
 # endif
+# ifndef __NIJI_D_ax25_address
+#  define __NIJI_D_ax25_address 1
+typedef struct {
+  char ax25_call[7];
+} ax25_address;
+# endif
+# ifndef __NIJI_D_ax25_address
+#  define __NIJI_D_ax25_address 1
+typedef struct {
+  char ax25_call[7];
+} ax25_address;
+# endif
+# ifndef __NIJI_D_ax25_address
+#  define __NIJI_D_ax25_address 1
+typedef struct {
+  char ax25_call[7];
+} ax25_address;
+# endif
+# ifndef __NIJI_D_struct_nr_route_struct
+#  define __NIJI_D_struct_nr_route_struct 1
+struct nr_route_struct {
+  int type;
+  ax25_address callsign;
+  char device[16];
+  unsigned int quality;
+  char mnemonic[7];
+  ax25_address neighbour;
+  unsigned int obs_count;
+  unsigned int ndigis;
+  ax25_address digipeaters[8];
+};
+# endif
+# define SOL_NETROM 259
+# define NETROM_T1 1
+# define NETROM_T2 2
+# define NETROM_N2 3
+# define NETROM_PACLEN 5
+# define NETROM_T4 6
+# define NETROM_IDLE 7
+# define NETROM_KILL 99
+# define NETROM_NEIGH 0
+# define NETROM_NODE 1
+#endif
+
+/* The NET/ROM ioctl requests count from SIOCPROTOPRIVATE, which a program takes from <sys/ioctl.h> (black-box
+   probe, HEADERS-STAGE2-GAPS-J: SIOCPROTOPRIVATE plus the request's number, the expansion parenthesised). */
+#if 1
+# define SIOCNRGETPARMS (SIOCPROTOPRIVATE+0)
+# define SIOCNRSETPARMS (SIOCPROTOPRIVATE+1)
+# define SIOCNRDECOBS (SIOCPROTOPRIVATE+2)
+# define SIOCNRRTCTL (SIOCPROTOPRIVATE+3)
+# define SIOCNRCTLCON (SIOCPROTOPRIVATE+4)
 #endif
 
 __NIJI_END_C

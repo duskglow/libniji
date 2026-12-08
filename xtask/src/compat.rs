@@ -518,20 +518,24 @@ mod tests {
             e.iter().filter(|e| !finite(e)).map(|e| (e.name.as_str(), e.version.as_str(), e.target.as_str())).collect();
         let v = "GLIBC_2.2.5";
         let renamed = [("pow10", v, "exp10"), ("pow10f", v, "exp10f"), ("pow10l", v, "exp10l")];
-        // SYS-COMPAT-VERSIONS (issue #7): the probe-identical old versions, each its own default.
-        let same = ["exp", "exp10", "fmod", "fmodf", "hypot", "hypotf", "pow"].map(|n| (n, v, n));
-        // SYS-COMPAT-VERSIONS-REST: the old logarithms, which differ from the default.
-        let own = [("log", v, "niji_compat_log"), ("log2", v, "niji_compat_log2")];
+        // SYS-COMPAT-VERSIONS (issue #7): the probe-identical old versions, each its own default;
+        // COMPAT-OLD-VERSIONS-2-2-5 (upstream's Rust 1.94.0 binaries): exp2, exp2f, expf, powf.
+        let same = ["exp", "exp10", "exp2", "exp2f", "expf", "fmod", "fmodf", "hypot", "hypotf", "pow", "powf"].map(|n| (n, v, n));
+        // SYS-COMPAT-VERSIONS-REST, COMPAT-OLD-VERSIONS-2-2-5: the old logarithms, which differ from
+        // the default.
+        let own = [("log", v, "niji_compat_log"), ("log2", v, "niji_compat_log2"), ("log2f", v, "niji_compat_log2f"), ("logf", v, "niji_compat_logf")];
         let mut want: Vec<(&str, &str, &str)> = renamed.into_iter().chain(same).chain(own).collect();
         want.sort_unstable();
         assert_eq!(rest, want, "libm compat entries outside __*_finite");
-        assert_eq!(e.len(), 107 + 3 + 7 + 2);
+        assert_eq!(e.len(), 107 + 3 + 11 + 4);
         assert!(e.iter().any(|e| e.name == "__exp_finite" && e.version == "GLIBC_2.15" && e.target == "exp"));
-        assert!(!e.iter().any(|e| e.name.starts_with("totalorder") || e.name == "matherr" || e.name == "logf"));
+        assert!(!e.iter().any(|e| e.name.starts_with("totalorder") || e.name == "matherr" || e.name == "lgammaf"));
         let text = render_libm(&e);
         assert!(text.contains("niji_compat_log_GLIBC_2_2_5:\n\tjmp niji_compat_log@PLT\n"));
         assert!(text.contains("\t.symver niji_compat_log2_GLIBC_2_2_5, log2@GLIBC_2.2.5\n"));
-        assert!(text.contains(": 117 aliases of a current function and 2 entries with their own contract."));
+        assert!(text.contains("niji_compat_logf_GLIBC_2_2_5:\n\tjmp niji_compat_logf@PLT\n"));
+        assert!(text.contains("\t.symver niji_compat_log2f_GLIBC_2_2_5, log2f@GLIBC_2.2.5\n"));
+        assert!(text.contains(": 121 aliases of a current function and 4 entries with their own contract."));
         assert!(text.contains("\t.symver niji_compat___exp_finite_GLIBC_2_15, __exp_finite@GLIBC_2.15\n"));
         assert!(text.contains("niji_compat_fmod_GLIBC_2_2_5:\n\tjmp fmod@PLT\n"));
         assert!(text.contains("\t.symver niji_compat_fmod_GLIBC_2_2_5, fmod@GLIBC_2.2.5\n"));

@@ -2,18 +2,46 @@
 /* netinet/igmp.h: IGMP (RFC 3376) */
 #ifndef __NIJI_H_netinet_igmp_h
 #define __NIJI_H_netinet_igmp_h 1
+#define _NETINET_IGMP_H 1
 
 #include <features.h>
 #include <sys/types.h>
 /* netinet/in.h's names only where they are visible here (visibility.tsv): elsewhere the header leaves them out, and
    so does not clash with a kernel UAPI header (linux/in.h) included before it. */
-#if __NIJI_MISC
+#if defined __USE_MISC
 # include <netinet/in.h>
 #endif
 
 __NIJI_BEGIN_C
 
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_igmp
+#  define __NIJI_D_struct_igmp 1
+struct igmp {
+  unsigned char igmp_type;
+  unsigned char igmp_code;
+  unsigned short igmp_cksum;
+  struct in_addr igmp_group;
+};
+# endif
+#endif
 #if __NIJI_LFS64 || __NIJI_FOB64
+# ifndef __NIJI_D_blkcnt64_t
+#  define __NIJI_D_blkcnt64_t 1
+typedef long blkcnt64_t;
+# endif
+# ifndef __NIJI_D_fsblkcnt64_t
+#  define __NIJI_D_fsblkcnt64_t 1
+typedef unsigned long fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D_fsfilcnt64_t
+#  define __NIJI_D_fsfilcnt64_t 1
+typedef unsigned long fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D_ino64_t
+#  define __NIJI_D_ino64_t 1
+typedef unsigned long ino64_t;
+# endif
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 typedef long off64_t;
@@ -27,6 +55,58 @@ union pthread_attr_t {
   long __align;
 };
 typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if defined __USE_MISC
+# define IGMP_MINLEN 8
+# define IGMP_MEMBERSHIP_QUERY 17
+# define IGMP_V1_MEMBERSHIP_REPORT 18
+# define IGMP_V2_MEMBERSHIP_REPORT 22
+# define IGMP_V2_LEAVE_GROUP 23
+# ifndef IGMP_DVMRP
+#  define IGMP_DVMRP 19
+# endif
+# ifndef IGMP_PIM
+#  define IGMP_PIM 20
+# endif
+# ifndef IGMP_TRACE
+#  define IGMP_TRACE 21
+# endif
+# ifndef IGMP_MTRACE_RESP
+#  define IGMP_MTRACE_RESP 30
+# endif
+# ifndef IGMP_MTRACE
+#  define IGMP_MTRACE 31
+# endif
+# define IGMP_MRDISC_ADV 48
+# define IGMP_MAX_HOST_REPORT_DELAY 10
+# define IGMP_TIMER_SCALE 10
+# ifndef IGMP_DELAYING_MEMBER
+#  define IGMP_DELAYING_MEMBER 1
+# endif
+# ifndef IGMP_IDLE_MEMBER
+#  define IGMP_IDLE_MEMBER 2
+# endif
+# ifndef IGMP_LAZY_MEMBER
+#  define IGMP_LAZY_MEMBER 3
+# endif
+# ifndef IGMP_SLEEPING_MEMBER
+#  define IGMP_SLEEPING_MEMBER 4
+# endif
+# ifndef IGMP_AWAKENING_MEMBER
+#  define IGMP_AWAKENING_MEMBER 5
+# endif
+# define IGMP_v1_ROUTER 1
+# define IGMP_v2_ROUTER 2
+# ifndef IGMP_HOST_MEMBERSHIP_QUERY
+#  define IGMP_HOST_MEMBERSHIP_QUERY 17
+# endif
+# ifndef IGMP_HOST_MEMBERSHIP_REPORT
+#  define IGMP_HOST_MEMBERSHIP_REPORT 18
+# endif
+# define IGMP_HOST_NEW_MEMBERSHIP_REPORT 22
+# ifndef IGMP_HOST_LEAVE_MESSAGE
+#  define IGMP_HOST_LEAVE_MESSAGE 23
 # endif
 #endif
 

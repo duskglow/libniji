@@ -1,0 +1,10 @@
+id = "D-10.136"
+section = "s10"
+spec = "§10.0"
+ann = "COMPAT"
+status = "active"
+story = "COMPAT-OLD-VERSIONS-2-2-5"
+date = "2026-12-01"
+body = '''
+**`exp2`, `expf`, `exp2f`, `powf`, `logf` and `log2f` are exported at `GLIBC_2.2.5` beside their default versions** (COMPAT-OLD-VERSIONS-2-2-5; upstream's Rust 1.94.0 release binaries bind `log2f@GLIBC_2.2.5` and `exp2@GLIBC_2.2.5` and did not load). Black-box probes of the reference (`dlvsym` on the installed library, and `crates/core/tests/oracle/libm_compat_versions.c`; spec/behaviour/libm-compat.md): the old `exp2`, `expf`, `exp2f`, `powf` give the default's result bits, `errno` and flags on every case (domain, pole, overflow, underflow, NaN), so each is an alias of its default; the old `logf`, `log2f` differ only for a negative argument (finite or -infinity), where the NaN has the sign bit clear, so each is its own entry (`niji_compat_logf`, `niji_compat_log2f`), as `log`, `log2` (D-10.2). `_LIB_VERSION` modes other than the initial one stay inert (D-10.6). No difference from the reference.
+'''

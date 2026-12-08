@@ -2,6 +2,9 @@
 /* sys/epoll.h: epoll(7): I/O event notification. */
 #ifndef __NIJI_H_sys_epoll_h
 #define __NIJI_H_sys_epoll_h 1
+#ifndef _SYS_EPOLL_H
+# define _SYS_EPOLL_H 1
+#endif
 
 #include <features.h>
 #include <stdint.h>
@@ -35,6 +38,26 @@ struct __attribute__ ((__packed__)) epoll_event {
 struct timespec {
   long tv_sec;
   long tv_nsec;
+};
+# endif
+# ifndef __NIJI_D_enum_EPOLL_EVENTS
+#  define __NIJI_D_enum_EPOLL_EVENTS 1
+enum EPOLL_EVENTS {
+  EPOLLIN = 1,
+  EPOLLPRI = 2,
+  EPOLLOUT = 4,
+  EPOLLRDNORM = 64,
+  EPOLLRDBAND = 128,
+  EPOLLWRNORM = 256,
+  EPOLLWRBAND = 512,
+  EPOLLMSG = 1024,
+  EPOLLERR = 8,
+  EPOLLHUP = 16,
+  EPOLLRDHUP = 8192,
+  EPOLLEXCLUSIVE = 268435456,
+  EPOLLWAKEUP = 536870912,
+  EPOLLONESHOT = 1073741824,
+  EPOLLET = 2147483648,
 };
 # endif
 # ifndef __NIJI_D_union_epoll_data
@@ -94,7 +117,7 @@ typedef struct {
 struct epoll_event;
 # ifndef __NIJI_D_epoll_pwait
 #  define __NIJI_D_epoll_pwait 1
-extern int epoll_pwait (int, struct epoll_event *, int, int, const __sigset_t *);
+extern int epoll_pwait (int, struct epoll_event *, int, int, const __sigset_t *) __attribute__ ((__nonnull__ (2)));
 # endif
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
@@ -106,166 +129,96 @@ struct epoll_event;
 struct timespec;
 # ifndef __NIJI_D_epoll_pwait2
 #  define __NIJI_D_epoll_pwait2 1
-extern int epoll_pwait2 (int, struct epoll_event *, int, const struct timespec *, const __sigset_t *);
+extern int epoll_pwait2 (int, struct epoll_event *, int, const struct timespec *, const __sigset_t *) __attribute__ ((__nonnull__ (2)));
 # endif
 struct epoll_event;
 # ifndef __NIJI_D_epoll_wait
 #  define __NIJI_D_epoll_wait 1
-extern int epoll_wait (int, struct epoll_event *, int, int);
+extern int epoll_wait (int, struct epoll_event *, int, int) __attribute__ ((__nonnull__ (2)));
 # endif
-# ifndef __NIJI_D_enum_EPOLLERR
-#  define __NIJI_D_enum_EPOLLERR 1
-#  ifndef EPOLLERR
-enum { EPOLLERR = 8U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLET
-#  define __NIJI_D_enum_EPOLLET 1
-#  ifndef EPOLLET
-enum { EPOLLET = 2147483648U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLEXCLUSIVE
-#  define __NIJI_D_enum_EPOLLEXCLUSIVE 1
-#  ifndef EPOLLEXCLUSIVE
-enum { EPOLLEXCLUSIVE = 268435456U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLHUP
-#  define __NIJI_D_enum_EPOLLHUP 1
-#  ifndef EPOLLHUP
-enum { EPOLLHUP = 16U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLIN
-#  define __NIJI_D_enum_EPOLLIN 1
-#  ifndef EPOLLIN
-enum { EPOLLIN = 1U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLMSG
-#  define __NIJI_D_enum_EPOLLMSG 1
-#  ifndef EPOLLMSG
-enum { EPOLLMSG = 1024U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLONESHOT
-#  define __NIJI_D_enum_EPOLLONESHOT 1
-#  ifndef EPOLLONESHOT
-enum { EPOLLONESHOT = 1073741824U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLOUT
-#  define __NIJI_D_enum_EPOLLOUT 1
-#  ifndef EPOLLOUT
-enum { EPOLLOUT = 4U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLPRI
-#  define __NIJI_D_enum_EPOLLPRI 1
-#  ifndef EPOLLPRI
-enum { EPOLLPRI = 2U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLRDBAND
-#  define __NIJI_D_enum_EPOLLRDBAND 1
-#  ifndef EPOLLRDBAND
-enum { EPOLLRDBAND = 128U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLRDHUP
-#  define __NIJI_D_enum_EPOLLRDHUP 1
-#  ifndef EPOLLRDHUP
-enum { EPOLLRDHUP = 8192U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLRDNORM
-#  define __NIJI_D_enum_EPOLLRDNORM 1
-#  ifndef EPOLLRDNORM
-enum { EPOLLRDNORM = 64U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLWAKEUP
-#  define __NIJI_D_enum_EPOLLWAKEUP 1
-#  ifndef EPOLLWAKEUP
-enum { EPOLLWAKEUP = 536870912U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLWRBAND
-#  define __NIJI_D_enum_EPOLLWRBAND 1
-#  ifndef EPOLLWRBAND
-enum { EPOLLWRBAND = 512U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLLWRNORM
-#  define __NIJI_D_enum_EPOLLWRNORM 1
-#  ifndef EPOLLWRNORM
-enum { EPOLLWRNORM = 256U };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_EPOLL_CLOEXEC
-#  define __NIJI_D_enum_EPOLL_CLOEXEC 1
+# ifndef __NIJI_D_anon_EPOLL_CLOEXEC
+#  define __NIJI_D_anon_EPOLL_CLOEXEC 1
+#  if !defined EPOLL_CLOEXEC
+enum {
 #  ifndef EPOLL_CLOEXEC
-enum { EPOLL_CLOEXEC = 524288 };
+  EPOLL_CLOEXEC = 524288,
+#  endif
+};
 #  endif
 # endif
-# ifndef EPOLLERR
-#  define EPOLLERR 8U
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
-# ifndef EPOLLET
-#  define EPOLLET 2147483648U
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
 # endif
-# ifndef EPOLLEXCLUSIVE
-#  define EPOLLEXCLUSIVE 268435456U
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
-# ifndef EPOLLHUP
-#  define EPOLLHUP 16U
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
 # endif
-# ifndef EPOLLIN
-#  define EPOLLIN 1U
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
 # endif
-# ifndef EPOLLMSG
-#  define EPOLLMSG 1024U
-# endif
-# ifndef EPOLLONESHOT
-#  define EPOLLONESHOT 1073741824U
-# endif
-# ifndef EPOLLOUT
-#  define EPOLLOUT 4U
-# endif
-# ifndef EPOLLPRI
-#  define EPOLLPRI 2U
-# endif
-# ifndef EPOLLRDBAND
-#  define EPOLLRDBAND 128U
-# endif
-# ifndef EPOLLRDHUP
-#  define EPOLLRDHUP 8192U
-# endif
-# ifndef EPOLLRDNORM
-#  define EPOLLRDNORM 64U
-# endif
-# ifndef EPOLLWAKEUP
-#  define EPOLLWAKEUP 536870912U
-# endif
-# ifndef EPOLLWRBAND
-#  define EPOLLWRBAND 512U
-# endif
-# ifndef EPOLLWRNORM
-#  define EPOLLWRNORM 256U
 # endif
 # ifndef EPOLL_CLOEXEC
-#  define EPOLL_CLOEXEC 524288
+#  define EPOLL_CLOEXEC EPOLL_CLOEXEC
 # endif
-# ifndef EPOLL_CTL_ADD
-#  define EPOLL_CTL_ADD 1
+# ifndef EPOLLIN
+#  define EPOLLIN EPOLLIN
 # endif
-# ifndef EPOLL_CTL_DEL
-#  define EPOLL_CTL_DEL 2
+# ifndef EPOLLPRI
+#  define EPOLLPRI EPOLLPRI
 # endif
-# ifndef EPOLL_CTL_MOD
-#  define EPOLL_CTL_MOD 3
+# ifndef EPOLLOUT
+#  define EPOLLOUT EPOLLOUT
 # endif
+# ifndef EPOLLRDNORM
+#  define EPOLLRDNORM EPOLLRDNORM
+# endif
+# ifndef EPOLLRDBAND
+#  define EPOLLRDBAND EPOLLRDBAND
+# endif
+# ifndef EPOLLWRNORM
+#  define EPOLLWRNORM EPOLLWRNORM
+# endif
+# ifndef EPOLLWRBAND
+#  define EPOLLWRBAND EPOLLWRBAND
+# endif
+# ifndef EPOLLMSG
+#  define EPOLLMSG EPOLLMSG
+# endif
+# ifndef EPOLLERR
+#  define EPOLLERR EPOLLERR
+# endif
+# ifndef EPOLLHUP
+#  define EPOLLHUP EPOLLHUP
+# endif
+# ifndef EPOLLRDHUP
+#  define EPOLLRDHUP EPOLLRDHUP
+# endif
+# ifndef EPOLLEXCLUSIVE
+#  define EPOLLEXCLUSIVE EPOLLEXCLUSIVE
+# endif
+# ifndef EPOLLWAKEUP
+#  define EPOLLWAKEUP EPOLLWAKEUP
+# endif
+# ifndef EPOLLONESHOT
+#  define EPOLLONESHOT EPOLLONESHOT
+# endif
+# ifndef EPOLLET
+#  define EPOLLET EPOLLET
+# endif
+# define EPOLL_CTL_ADD 1
+# define EPOLL_CTL_DEL 2
+# define EPOLL_CTL_MOD 3
 #endif
 
 __NIJI_END_C

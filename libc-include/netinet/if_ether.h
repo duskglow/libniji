@@ -2,6 +2,7 @@
 /* netinet/if_ether.h: Ethernet and ARP (ethernet(7)) */
 #ifndef __NIJI_H_netinet_if_ether_h
 #define __NIJI_H_netinet_if_ether_h 1
+#define __NETINET_IF_ETHER_H 1
 
 #include <features.h>
 #include <sys/types.h>
@@ -10,17 +11,7 @@
 
 __NIJI_BEGIN_C
 
-#if __NIJI_MISC
-# ifndef __NIJI_D_struct_arphdr
-#  define __NIJI_D_struct_arphdr 1
-struct arphdr {
-  unsigned short ar_hrd;
-  unsigned short ar_pro;
-  unsigned char ar_hln;
-  unsigned char ar_pln;
-  unsigned short ar_op;
-};
-# endif
+#if defined __USE_MISC
 # ifndef __NIJI_D_struct_ether_arp
 #  define __NIJI_D_struct_ether_arp 1
 struct ether_arp {
@@ -41,6 +32,24 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
+#endif
+
+/* The Ethernet group address of an IPv4 multicast address (RFC 1112 section 6.4): 01:00:5e, then the address's low
+   23 bits. `ipaddr` points to a struct in_addr, `enaddr` to six bytes. */
+#if defined __USE_MISC
+# define ETHER_MAP_IP_MULTICAST(ipaddr, enaddr) \
+  do { const unsigned char *__ip = (const unsigned char *) (ipaddr); unsigned char *__ea = (unsigned char *) (enaddr); \
+       __ea[0] = 0x01; __ea[1] = 0x00; __ea[2] = 0x5e; __ea[3] = __ip[1] & 0x7f; __ea[4] = __ip[2]; __ea[5] = __ip[3]; } while (0)
+#endif
+
+/* The fixed fields of an ARP packet (RFC 826) by name: struct ether_arp begins with a struct arphdr, and each name is a
+   macro for its member. */
+#if defined __USE_MISC
+# define arp_hrd ea_hdr.ar_hrd
+# define arp_pro ea_hdr.ar_pro
+# define arp_hln ea_hdr.ar_hln
+# define arp_pln ea_hdr.ar_pln
+# define arp_op ea_hdr.ar_op
 #endif
 
 __NIJI_END_C

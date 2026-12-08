@@ -1,0 +1,16 @@
+{"task": "CI-GATE-TREND-CAUSE",
+ "result": "ci-instr growth traced to 4 dated steps (env bench rows 10-22, ld.so product range 11-07, trace-at-build 11-13, product-build range 11-17); rounds gate nothing but 8 start-up rows; 4 ranked briefs, ~17 min of the 24-35 min job",
+ "branch": "task/ci-gate-trend-cause", "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "CI-INSTR-NO-ROUNDS: CI stops timing 137 ungated ratio_host rows (merge bench keeps them)", "recommendation": "yes"},
+  {"item": "CI-INSTR-NIJI-ONLY-COUNTS: CI log loses informational libniji/glibc count ratios", "recommendation": "yes"},
+  {"item": "PRODUCT-CACHE-KEY-INPUTS: product/trace cache keyed on product inputs, bounded by a read-trace test", "recommendation": "yes"}],
+ "informational": [
+  "ci-instr ended after the gate on 86% of W49 trains (median 154 s late); eb2cae3 makes that more frequent",
+  "every CI train misses the product and trace caches (whole-tree keys): docs-only change 261 s vs hit 5.2 s on the Skylake-SP host"],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "ci-instr bench/rounds per train (CI-INSTR-NO-ROUNDS)", "before": 422, "after": 27, "unit": "s", "measured": false},
+  {"kind": "tooling", "what": "ci-instr bench/counters per train (CI-INSTR-NIJI-ONLY-COUNTS)", "before": 625, "after": 245, "unit": "s", "measured": false},
+  {"kind": "tooling", "what": "release product build after a docs-only change, Skylake-SP host (PRODUCT-CACHE-KEY-INPUTS)", "before": 261, "after": 5.2, "unit": "s", "measured": true}]}

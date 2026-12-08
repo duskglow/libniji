@@ -2,6 +2,9 @@
 /* time.h: date and time (C 7.27, XSH <time.h>). */
 #ifndef __NIJI_H_time_h
 #define __NIJI_H_time_h 1
+#ifndef _TIME_H
+# define _TIME_H 1
+#endif
 
 #include <features.h>
 
@@ -25,7 +28,51 @@ struct tm {
 };
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_ISOC >= 2011
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+# endif
+#endif
+#if __NIJI_POSIX >= 199309
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+# endif
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+# endif
+# ifndef __NIJI_D_struct_itimerspec
+#  define __NIJI_D_struct_itimerspec 1
+struct itimerspec {
+  struct timespec it_interval;
+  struct timespec it_value;
+};
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
+#endif
+#if defined __USE_GNU
 # ifndef __NIJI_D_struct_timeval
 #  define __NIJI_D_struct_timeval 1
 struct timeval {
@@ -77,42 +124,140 @@ struct timex {
 };
 # endif
 #endif
-#if __NIJI_ISOC >= 2011
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-# endif
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-# endif
-# ifndef __NIJI_D_struct_itimerspec
-#  define __NIJI_D_struct_itimerspec 1
-struct itimerspec {
-  struct timespec it_interval;
-  struct timespec it_value;
-};
-# endif
-#endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -121,6 +266,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_clock_t
 #  define __NIJI_D_clock_t 1
@@ -152,19 +409,27 @@ typedef int pid_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
-# ifndef __NIJI_D_daylight
-#  define __NIJI_D_daylight 1
-extern int daylight;
+#if 1
+# ifndef __NIJI_D___daylight
+#  define __NIJI_D___daylight 1
+extern int __daylight;
 # endif
-# ifndef __NIJI_D_timezone
-#  define __NIJI_D_timezone 1
-extern long timezone;
+# ifndef __NIJI_D___timezone
+#  define __NIJI_D___timezone 1
+extern long __timezone;
+# endif
+# ifndef __NIJI_D___tzname
+#  define __NIJI_D___tzname 1
+extern char * __tzname[2];
 # endif
 #endif
 #if __NIJI_POSIX >= 1
@@ -177,6 +442,16 @@ extern char * tzname[2];
 # ifndef __NIJI_D_getdate_err
 #  define __NIJI_D_getdate_err 1
 extern int getdate_err;
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef __NIJI_D_daylight
+#  define __NIJI_D_daylight 1
+extern int daylight;
+# endif
+# ifndef __NIJI_D_timezone
+#  define __NIJI_D_timezone 1
+extern long timezone;
 # endif
 #endif
 #if 1
@@ -222,23 +497,6 @@ extern unsigned long strftime (char *, unsigned long, const char *, const struct
 extern long time (long *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
-struct timex;
-# ifndef __NIJI_D_clock_adjtime
-#  define __NIJI_D_clock_adjtime 1
-extern int clock_adjtime (int, struct timex *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-struct tm;
-# ifndef __NIJI_D_getdate_r
-#  define __NIJI_D_getdate_r 1
-extern int getdate_r (const char *, struct tm *);
-# endif
-struct tm;
-# ifndef __NIJI_D_strptime_l
-#  define __NIJI_D_strptime_l 1
-extern char *strptime_l (const char *, const char *, struct tm *, locale_t) __NIJI_NOTHROW;
-# endif
-#endif
 #if __NIJI_ISOC >= 2011
 struct timespec;
 # ifndef __NIJI_D_timespec_get
@@ -251,24 +509,6 @@ struct timespec;
 # ifndef __NIJI_D_timespec_getres
 #  define __NIJI_D_timespec_getres 1
 extern int timespec_getres (struct timespec *, int) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef __NIJI_D_dysize
-#  define __NIJI_D_dysize 1
-extern int dysize (int) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-struct tm;
-# ifndef __NIJI_D_timelocal
-#  define __NIJI_D_timelocal 1
-extern long timelocal (struct tm *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_ISOC >= 2023
-struct tm;
-# ifndef __NIJI_D_timegm
-#  define __NIJI_D_timegm 1
-extern long timegm (struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_POSIX >= 1
@@ -386,14 +626,64 @@ struct tm;
 extern struct tm *getdate (const char *);
 # endif
 #endif
-#if 1
-# ifndef CLOCKS_PER_SEC
-#  define CLOCKS_PER_SEC 1000000L
+#if defined __USE_GNU
+struct timex;
+# ifndef __NIJI_D_clock_adjtime
+#  define __NIJI_D_clock_adjtime 1
+extern int clock_adjtime (int, struct timex *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+struct tm;
+# ifndef __NIJI_D_getdate_r
+#  define __NIJI_D_getdate_r 1
+extern int getdate_r (const char *, struct tm *);
+# endif
+struct tm;
+# ifndef __NIJI_D_strptime_l
+#  define __NIJI_D_strptime_l 1
+extern char *strptime_l (const char *, const char *, struct tm *, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef ADJ_ESTERROR
-#  define ADJ_ESTERROR 8
+#if defined __USE_MISC
+# ifndef __NIJI_D_dysize
+#  define __NIJI_D_dysize 1
+extern int dysize (int) __NIJI_NOTHROW __attribute__ ((__const__));
+# endif
+struct tm;
+# ifndef __NIJI_D_timelocal
+#  define __NIJI_D_timelocal 1
+extern long timelocal (struct tm *) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_ISOC >= 2023
+struct tm;
+# ifndef __NIJI_D_timegm
+#  define __NIJI_D_timegm 1
+extern long timegm (struct tm *) __NIJI_NOTHROW;
+# endif
+#endif
+#if 1
+# define __FD_SETSIZE 1024
+# define CLOCKS_PER_SEC 1000000L
+#endif
+#if __NIJI_POSIX >= 199309
+# define CLOCK_REALTIME 0
+# define CLOCK_MONOTONIC 1
+# define CLOCK_PROCESS_CPUTIME_ID 2
+# define CLOCK_THREAD_CPUTIME_ID 3
+# define CLOCK_MONOTONIC_RAW 4
+# define CLOCK_REALTIME_COARSE 5
+# define CLOCK_MONOTONIC_COARSE 6
+# define CLOCK_BOOTTIME 7
+# define CLOCK_REALTIME_ALARM 8
+# define CLOCK_BOOTTIME_ALARM 9
+# define CLOCK_TAI 11
+# ifndef TIMER_ABSTIME
+#  define TIMER_ABSTIME 1
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef ADJ_OFFSET
+#  define ADJ_OFFSET 1
 # endif
 # ifndef ADJ_FREQUENCY
 #  define ADJ_FREQUENCY 2
@@ -401,14 +691,29 @@ extern struct tm *getdate (const char *);
 # ifndef ADJ_MAXERROR
 #  define ADJ_MAXERROR 4
 # endif
+# ifndef ADJ_ESTERROR
+#  define ADJ_ESTERROR 8
+# endif
+# ifndef ADJ_STATUS
+#  define ADJ_STATUS 16
+# endif
+# ifndef ADJ_TIMECONST
+#  define ADJ_TIMECONST 32
+# endif
+# ifndef ADJ_TAI
+#  define ADJ_TAI 128
+# endif
+# ifndef ADJ_SETOFFSET
+#  define ADJ_SETOFFSET 256
+# endif
 # ifndef ADJ_MICRO
 #  define ADJ_MICRO 4096
 # endif
 # ifndef ADJ_NANO
 #  define ADJ_NANO 8192
 # endif
-# ifndef ADJ_OFFSET
-#  define ADJ_OFFSET 1
+# ifndef ADJ_TICK
+#  define ADJ_TICK 16384
 # endif
 # ifndef ADJ_OFFSET_SINGLESHOT
 #  define ADJ_OFFSET_SINGLESHOT 32769
@@ -416,148 +721,93 @@ extern struct tm *getdate (const char *);
 # ifndef ADJ_OFFSET_SS_READ
 #  define ADJ_OFFSET_SS_READ 40961
 # endif
-# ifndef ADJ_SETOFFSET
-#  define ADJ_SETOFFSET 256
-# endif
-# ifndef ADJ_STATUS
-#  define ADJ_STATUS 16
-# endif
-# ifndef ADJ_TAI
-#  define ADJ_TAI 128
-# endif
-# ifndef ADJ_TICK
-#  define ADJ_TICK 16384
-# endif
-# ifndef ADJ_TIMECONST
-#  define ADJ_TIMECONST 32
-# endif
-# ifndef MOD_CLKA
-#  define MOD_CLKA 32769
-# endif
-# ifndef MOD_CLKB
-#  define MOD_CLKB 16384
-# endif
-# ifndef MOD_ESTERROR
-#  define MOD_ESTERROR 8
-# endif
-# ifndef MOD_FREQUENCY
-#  define MOD_FREQUENCY 2
-# endif
-# ifndef MOD_MAXERROR
-#  define MOD_MAXERROR 4
-# endif
-# ifndef MOD_MICRO
-#  define MOD_MICRO 4096
-# endif
-# ifndef MOD_NANO
-#  define MOD_NANO 8192
-# endif
-# ifndef MOD_OFFSET
-#  define MOD_OFFSET 1
-# endif
-# ifndef MOD_STATUS
-#  define MOD_STATUS 16
-# endif
-# ifndef MOD_TAI
-#  define MOD_TAI 128
-# endif
-# ifndef MOD_TIMECONST
-#  define MOD_TIMECONST 32
-# endif
-# ifndef STA_CLK
-#  define STA_CLK 32768
-# endif
-# ifndef STA_CLOCKERR
-#  define STA_CLOCKERR 4096
-# endif
-# ifndef STA_DEL
-#  define STA_DEL 32
-# endif
-# ifndef STA_FLL
-#  define STA_FLL 8
-# endif
-# ifndef STA_FREQHOLD
-#  define STA_FREQHOLD 128
-# endif
-# ifndef STA_INS
-#  define STA_INS 16
-# endif
-# ifndef STA_MODE
-#  define STA_MODE 16384
-# endif
-# ifndef STA_NANO
-#  define STA_NANO 8192
-# endif
+# define MOD_OFFSET ADJ_OFFSET
+# define MOD_FREQUENCY ADJ_FREQUENCY
+# define MOD_MAXERROR ADJ_MAXERROR
+# define MOD_ESTERROR ADJ_ESTERROR
+# define MOD_STATUS ADJ_STATUS
+# define MOD_TIMECONST ADJ_TIMECONST
+# define MOD_CLKB ADJ_TICK
+# define MOD_CLKA ADJ_OFFSET_SINGLESHOT
+# define MOD_TAI ADJ_TAI
+# define MOD_MICRO ADJ_MICRO
+# define MOD_NANO ADJ_NANO
 # ifndef STA_PLL
 #  define STA_PLL 1
-# endif
-# ifndef STA_PPSERROR
-#  define STA_PPSERROR 2048
 # endif
 # ifndef STA_PPSFREQ
 #  define STA_PPSFREQ 2
 # endif
-# ifndef STA_PPSJITTER
-#  define STA_PPSJITTER 512
-# endif
-# ifndef STA_PPSSIGNAL
-#  define STA_PPSSIGNAL 256
-# endif
 # ifndef STA_PPSTIME
 #  define STA_PPSTIME 4
 # endif
-# ifndef STA_PPSWANDER
-#  define STA_PPSWANDER 1024
+# ifndef STA_FLL
+#  define STA_FLL 8
 # endif
-# ifndef STA_RONLY
-#  define STA_RONLY 65280
+# ifndef STA_INS
+#  define STA_INS 16
+# endif
+# ifndef STA_DEL
+#  define STA_DEL 32
 # endif
 # ifndef STA_UNSYNC
 #  define STA_UNSYNC 64
 # endif
+# ifndef STA_FREQHOLD
+#  define STA_FREQHOLD 128
+# endif
+# ifndef STA_PPSSIGNAL
+#  define STA_PPSSIGNAL 256
+# endif
+# ifndef STA_PPSJITTER
+#  define STA_PPSJITTER 512
+# endif
+# ifndef STA_PPSWANDER
+#  define STA_PPSWANDER 1024
+# endif
+# ifndef STA_PPSERROR
+#  define STA_PPSERROR 2048
+# endif
+# ifndef STA_CLOCKERR
+#  define STA_CLOCKERR 4096
+# endif
+# ifndef STA_NANO
+#  define STA_NANO 8192
+# endif
+# ifndef STA_MODE
+#  define STA_MODE 16384
+# endif
+# ifndef STA_CLK
+#  define STA_CLK 32768
+# endif
+# ifndef STA_RONLY
+#  define STA_RONLY 65280
+# endif
 #endif
 #if __NIJI_ISOC >= 2011
-# ifndef TIME_UTC
-#  define TIME_UTC 1
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef CLOCK_BOOTTIME
-#  define CLOCK_BOOTTIME 7
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
 # endif
-# ifndef CLOCK_BOOTTIME_ALARM
-#  define CLOCK_BOOTTIME_ALARM 9
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
-# ifndef CLOCK_MONOTONIC
-#  define CLOCK_MONOTONIC 1
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
 # endif
-# ifndef CLOCK_MONOTONIC_COARSE
-#  define CLOCK_MONOTONIC_COARSE 6
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
 # endif
-# ifndef CLOCK_MONOTONIC_RAW
-#  define CLOCK_MONOTONIC_RAW 4
 # endif
-# ifndef CLOCK_PROCESS_CPUTIME_ID
-#  define CLOCK_PROCESS_CPUTIME_ID 2
-# endif
-# ifndef CLOCK_REALTIME
-#  define CLOCK_REALTIME 0
-# endif
-# ifndef CLOCK_REALTIME_ALARM
-#  define CLOCK_REALTIME_ALARM 8
-# endif
-# ifndef CLOCK_REALTIME_COARSE
-#  define CLOCK_REALTIME_COARSE 5
-# endif
-# ifndef CLOCK_TAI
-#  define CLOCK_TAI 11
-# endif
-# ifndef CLOCK_THREAD_CPUTIME_ID
-#  define CLOCK_THREAD_CPUTIME_ID 3
-# endif
-# ifndef TIMER_ABSTIME
-#  define TIMER_ABSTIME 1
-# endif
+# define TIME_UTC 1
 #endif
 
 #if 1

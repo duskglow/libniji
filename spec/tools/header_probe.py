@@ -38,8 +38,12 @@ A header whose bare `#include` fails in a configuration gets one row of kind `in
 shorter. Rows of header `-` are what the empty translation unit already shows (compiler predefines and the
 implicitly included stdc-predef.h); header rows leave those (name, kind, configuration) out.
 """
-import argparse, csv, os, re, shutil, subprocess, sys, tempfile
+import argparse, csv, glob, importlib.util, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+
+# The family fragments (header_probe.d/*.py) import the shared machinery from this module by name, also when it runs
+# as a script.
+sys.modules.setdefault("header_probe", sys.modules[__name__])
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 ABI = os.path.join(ROOT, "spec", "abi")
@@ -91,6 +95,10 @@ CONFIGS = [
 COMPILER = {"c": "gcc", "c++": "g++"}
 BASE = ["-fsyntax-only", "-w", "-fno-builtin", "-fmax-errors=0", "-fno-diagnostics-show-caret", "-fdiagnostics-plain-output",
         "-fno-diagnostics-show-option", "-fdiagnostics-color=never"]
+# Per-language flags after BASE. `--raw-cxx` puts `-nostdinc++` here for C++: the C library's headers alone, as the
+# C++ library's own `#include_next` reaches them and its configure tests see them, without the C++ library's
+# `<math.h>`/`<stdlib.h>`/... wrappers in front (which add and undefine names of their own).
+LANG_FLAGS = {"c": [], "c++": []}
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 KINDS = ("macro", "typedef", "function", "object", "enumerator", "struct", "union", "enum", "include-error")
 
@@ -110,220 +118,49 @@ def c_integer_names():
         out += [f"int{n}_t", f"uint{n}_t", f"int_least{n}_t", f"uint_least{n}_t", f"int_fast{n}_t", f"uint_fast{n}_t",
                 f"INT{n}_C", f"UINT{n}_C"]
     sizes = [f"{k}{n}" for k in kinds for n in (8, 16, 32, 64)] + ["MAX", "PTR"]
-    out += [f"PRI{c}{s}" for c in "diouxX" for s in sizes]
-    out += [f"SCN{c}{s}" for c in "diouxX" if c != "X" for s in sizes]
+    # C23 7.8.1 adds the binary conversions `b` and `B` (PRIb*, PRIB*, SCNb*).
+    out += [f"PRI{c}{s}" for c in "diouxXbB" for s in sizes]
+    out += [f"SCN{c}{s}" for c in "diouxXb" if c != "X" for s in sizes]
     return out
 
 
-def standard_names():
-    """Names that standards and man pages give headers whose names no other table holds (slice 17): the POSIX
-    <tar.h> and <cpio.h> constants (XBD 13), the exit codes of sysexits(3), the queue macros of list(3), slist(3),
-    stailq(3), tailq(3) and circleq(3), and the obstack macros of the GNU C Library manual (Obstacks). Also (slice 8): names the standards give that no other table spells: the integer type of the signal-handler flag
-    (`sig_atomic_t`, C 7.14 and POSIX <signal.h>), the notification structure's type name (`sigevent_t`,
-    POSIX <signal.h>), and the mutex kinds of pthread_mutexattr_settype (POSIX: NORMAL, ERRORCHECK, RECURSIVE,
-    DEFAULT) and the GNU timed kind `PTHREAD_MUTEX_TIMED_NP`, the name the layout notes of the pthread
-    types use for kind 0 (crates/abi/src/layout_init.rs). Also the other pthread attribute values that are
-    enumeration constants, which constants.tsv (macros only) cannot hold: the priority protocols
-    (pthread_mutexattr_setprotocol(3): PTHREAD_PRIO_NONE, _INHERIT, _PROTECT), the robustness values
-    (pthread_mutexattr_setrobust(3): PTHREAD_MUTEX_STALLED, _ROBUST and their `_NP` spellings) and the lock
-    preference kinds (pthread_rwlockattr_setkind_np(3): PTHREAD_RWLOCK_PREFER_READER_NP, _PREFER_WRITER_NP,
-    _PREFER_WRITER_NONRECURSIVE_NP, _DEFAULT_NP)."""
-    out = ["TMAGIC", "TMAGLEN", "TVERSION", "TVERSLEN", "REGTYPE", "AREGTYPE", "LNKTYPE", "SYMTYPE", "CHRTYPE",
-           "BLKTYPE", "DIRTYPE", "FIFOTYPE", "CONTTYPE", "TSUID", "TSGID", "TSVTX", "TUREAD", "TUWRITE", "TUEXEC",
-           "TGREAD", "TGWRITE", "TGEXEC", "TOREAD", "TOWRITE", "TOEXEC", "MAGIC"]
-    out += [f"C_I{c}" for c in ("RUSR", "WUSR", "XUSR", "RGRP", "WGRP", "XGRP", "ROTH", "WOTH", "XOTH", "SUID", "SGID",
-                                "SVTX", "SDIR", "SFIFO", "SREG", "SBLK", "SCHR", "SCTG", "SLNK", "SSOCK")]
-    out += [f"EX_{c}" for c in ("OK", "_BASE", "USAGE", "DATAERR", "NOINPUT", "NOUSER", "NOHOST", "UNAVAILABLE", "SOFTWARE",
-                                "OSERR", "OSFILE", "CANTCREAT", "IOERR", "TEMPFAIL", "PROTOCOL", "NOPERM", "CONFIG", "_MAX")]
-    common = ["ENTRY", "EMPTY", "FIRST", "NEXT", "HEAD", "HEAD_INITIALIZER", "INIT", "FOREACH", "REMOVE"]
-    more = {"LIST": ["INSERT_AFTER", "INSERT_BEFORE", "INSERT_HEAD"],
-            "SLIST": ["INSERT_AFTER", "INSERT_HEAD", "REMOVE_AFTER", "REMOVE_HEAD"],
-            "STAILQ": ["CONCAT", "INSERT_AFTER", "INSERT_HEAD", "INSERT_TAIL", "LAST", "REMOVE_AFTER", "REMOVE_HEAD"],
-            "TAILQ": ["CONCAT", "FOREACH_REVERSE", "INSERT_AFTER", "INSERT_BEFORE", "INSERT_HEAD", "INSERT_TAIL", "LAST", "PREV"],
-            "CIRCLEQ": ["FOREACH_REVERSE", "INSERT_AFTER", "INSERT_BEFORE", "INSERT_HEAD", "INSERT_TAIL", "LAST",
-                        "LOOP_NEXT", "LOOP_PREV", "PREV"]}
-    for q, ms in more.items():
-        out += [f"{q}_{m}" for m in common + ms]
-    out += ["SLIST_FOREACH_SAFE", "LIST_FOREACH_SAFE", "STAILQ_FOREACH_SAFE", "TAILQ_FOREACH_SAFE", "CIRCLEQ_FOREACH_SAFE"]
-    out += [f"obstack_{m}" for m in ("init", "alloc", "copy", "copy0", "free", "blank", "grow", "grow0", "1grow", "ptr_grow",
-                                     "int_grow", "finish", "object_size", "room", "make_room", "blank_fast", "1grow_fast",
-                                     "ptr_grow_fast", "int_grow_fast", "base", "next_free", "chunk_size",
-                                     "alignment_mask", "chunk_alloc", "chunk_free")]
-    out +=["sig_atomic_t", "sigevent_t", "PTHREAD_MUTEX_NORMAL", "PTHREAD_MUTEX_RECURSIVE",
-            "PTHREAD_MUTEX_ERRORCHECK", "PTHREAD_MUTEX_DEFAULT", "PTHREAD_MUTEX_TIMED_NP",
-            "PTHREAD_PRIO_NONE", "PTHREAD_PRIO_INHERIT", "PTHREAD_PRIO_PROTECT",
-            "PTHREAD_MUTEX_STALLED", "PTHREAD_MUTEX_ROBUST", "PTHREAD_MUTEX_STALLED_NP", "PTHREAD_MUTEX_ROBUST_NP",
-            "PTHREAD_RWLOCK_PREFER_READER_NP", "PTHREAD_RWLOCK_PREFER_WRITER_NP",
-            "PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP", "PTHREAD_RWLOCK_DEFAULT_NP"]
-    return out
+def guard_candidates(header):
+    """The include-guard names a program may test for `header` (HEADERS-STAGE2-GAPS-C; gmp's <gmp.h> declares its
+    `FILE *` functions only when it sees a stdio guard): the conventional shapes, generated from the header's path
+    (`sys/types.h` -> `_SYS_TYPES_H`, `__SYS_TYPES_H`, ...). A candidate is only a name to test: which headers define
+    it, and its value, are probed. xtask/src/headers.rs `guard_candidates` spells the same list."""
+    p = re.sub(r"[^A-Za-z0-9]", "_", header[:-2] if header.endswith(".h") else header).upper()
+    return [f"_{p}_H", f"__{p}_H", f"_{p}_H_", f"__{p}_H__", f"{p}_H", f"_{p}_H_INCLUDED", f"_{p}_INCLUDED"]
 
 
-def math_names():
-    """The identifiers of the math group of headers (slice 11), which no other table spells: the types and
-    macros of C 7.12 (<math.h>: float_t, double_t, HUGE_VAL*, SNAN*, FP_FAST_*), of the TS 18661 and C2X extended
-    suffixes (F32 ... F64X), the POSIX XSI constants (M_E ... M_SQRT1_2), the SVID error names and the SVID
-    <values.h> constants, C 7.3 (<complex.h>: _Complex_I, CMPLX*), C 7.6 (<fenv.h>) and the x87 control-word names
-    of <fpu_control.h>. Only names: their visibility, types and values are probed (ruling #6047 for the pattern)."""
-    suffixes = ["", "f", "l", "f32", "f64", "f128", "f32x", "f64x"]
-    out = ["isgreaterequal", "isless", "islessequal", "islessgreater", "float_t", "double_t", "MAXFLOAT", "HUGE", "X_TLOSS", "DOMAIN", "SING", "OVERFLOW", "UNDERFLOW", "TLOSS",
-           "PLOSS", "exception", "matherr", "_LIB_VERSION", "_IEEE_", "_SVID_", "_XOPEN_", "_POSIX_", "_ISOC_"]
-    out += [f"HUGE_VAL{s.upper()}" for s in suffixes] + [f"SNAN{s.upper()}" for s in suffixes]
-    out += ["FP_FAST_FMA", "FP_FAST_FMAF", "FP_FAST_FMAL"]
-    for op in ("ADD", "SUB", "MUL", "DIV", "FMA", "SQRT"):
-        out += [f"FP_FAST_{p}{op}{s}" for p in ("F", "D") for s in ("", "L") if not (p == "D" and s == "")]
-    for c in ("E", "LOG2E", "LOG10E", "LN2", "LN10", "PI", "PI_2", "PI_4", "1_PI", "2_PI", "2_SQRTPI", "SQRT2", "SQRT1_2"):
-        out += [f"M_{c}{s}" for s in suffixes]
-    out += ["complex", "imaginary", "_Complex_I", "_Imaginary_I", "I"] + [f"CMPLX{s.upper()}" for s in suffixes]
-    out += ["fenv_t", "fexcept_t", "femode_t", "FE_DFL_ENV", "FE_NOMASK_ENV", "FE_DFL_MODE", "FE_SNANS_ALWAYS_SIGNAL",
-            "FE_ENABLE", "FE_DISABLE"]
-    out += ["_FPU_MASK_IM", "_FPU_MASK_DM", "_FPU_MASK_ZM", "_FPU_MASK_OM", "_FPU_MASK_UM", "_FPU_MASK_PM",
-            "_FPU_EXTENDED", "_FPU_DOUBLE", "_FPU_SINGLE", "_FPU_RC_NEAREST", "_FPU_RC_DOWN", "_FPU_RC_UP",
-            "_FPU_RC_ZERO", "_FPU_RESERVED", "_FPU_DEFAULT", "_FPU_IEEE", "_FPU_GETCW", "_FPU_SETCW", "fpu_control_t",
-            "__fpu_control"]
-    out += ["BITSPERBYTE", "BITS", "MAXSHORT", "MAXINT", "MAXLONG", "MINSHORT", "MININT", "MINLONG", "HIBITS", "HIBITL",
-            "HIBITI", "DMAXEXP", "FMAXEXP", "DMINEXP", "FMINEXP", "DSIGNIF", "FSIGNIF", "DMAXPOWTWO", "FMAXPOWTWO",
-            "_DEXPLEN", "_FEXPLEN", "_HIDDENBIT", "LN_MAXDOUBLE", "LN_MINDOUBLE", "MAXDOUBLE", "MINDOUBLE", "MINFLOAT"]
-    return out
+FAMILIES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "header_probe.d")
+_families = None
 
 
-def net_names():
-    """(names, tags) of slice 13's network headers that no other table spells (HEADERS-TABLES-NET). Each group names
-    its source; a candidate is only a name to test: whether a header shows it, and its value and type, are probed.
-    * IPv4 (netinet/ip.h): the type-of-service bits of ip(7) (IP_TOS) and RFC 1349, the precedence levels of RFC 791
-      3.1, the codepoints of RFC 2474 (class selectors), RFC 2597 (AF), RFC 3246 (EF), RFC 8622 (LE) and the ECN field
-      of RFC 3168 5; the option numbers, classes and security levels of RFC 791 3.1 and RFC 2113 (router alert); the
-      timestamp option flags of RFC 791; the header constants of RFC 791 (version, time to live, fragment flags).
-    * ICMP (netinet/ip_icmp.h): the message types and codes of RFC 792, RFC 950 (address mask), RFC 1256 (router
-      discovery), RFC 1191 and RFC 1812 5.2.7.1 (unreachable codes), RFC 8335 (extended echo), in the spellings of the
-      kernel UAPI header linux/icmp.h and in the type-and-code spellings ICMP_<TYPE>_<CODE> of the same messages.
-    * ICMPv6 and neighbour discovery (netinet/icmp6.h): RFC 3542 2.2 and 3 (types, codes, ND messages, flags and
-      options, ICMP6_FILTER, MLD), RFC 4443 3.1 (codes 5 and 6), RFC 2894 (router renumbering), RFC 4191 (route
-      preference), RFC 6275 7 (mobile IPv6 options), RFC 8106 (DNS options).
-    * Routes (net/route.h): the kernel UAPI headers linux/route.h and linux/ipv6_route.h (struct rtentry, struct
-      in6_rtmsg, RTF_*, RTMSG_*), linux/in_route.h (RTCF_*).
-    * ARP (net/if_arp.h, netinet/if_ether.h): arp(7) (struct arpreq, ATF_*), the kernel UAPI header linux/if_arp.h
-      (struct arpreq_old), RFC 826 (the Ethernet ARP packet, struct ether_arp).
-    * TELNET (arpa/telnet.h): the commands of RFC 854, the option numbers of the IANA TELNET options registry
-      (RFC 855 ff.), the subnegotiation qualifiers of RFC 1091 and RFC 1572, the LINEMODE names of RFC 1184, the
-      toggle-flow-control values of RFC 1372, the authentication and encryption names of RFC 2941 and RFC 2946.
-    * FTP (arpa/ftp.h): the reply classes, representation types, formats, structures and transfer modes of RFC 959,
-      the block-mode descriptors of RFC 959 3.4.2. TFTP (arpa/tftp.h): the opcodes and error codes of RFC 1350 and
-      RFC 2347, its segment size.
-    * SLIP (net/if_slip.h) and PPP compression (net/ppp-comp.h): the kernel UAPI headers linux/if_slip.h and
-      linux/ppp-comp.h.
-    Not candidates: names the reference shows that are no integer constant in a unit including their header alone
-    (type_probe.py finds no value; the generator needs one for every macro row): ETHER_MAP_IP_MULTICAST (a
-    function-like macro), ICMP_TSLEN, and SIOCSKEEPALIVE, SIOCGKEEPALIVE, SIOCSOUTFILL, SIOCGOUTFILL, SIOCSLEASE,
-    SIOCGLEASE of net/if_slip.h. They wait for a template definition (handoff/HEADERS-TABLES-NET.md)."""
-    n = []
-    tos = ["LOWDELAY", "THROUGHPUT", "RELIABILITY", "MINCOST", "LOWCOST", "TOS_MASK", "PREC_MASK", "ECN_MASK", "DSCP_MASK",
-           "CLASS_MASK", "ECN_NOT_ECT", "ECN_ECT0", "ECN_ECT1", "ECN_CE", "CE", "ECT", "DSCP_EF", "DSCP_LE", "CLASS_DEFAULT"]
-    tos += [f"PREC_{p}" for p in ("NETCONTROL", "INTERNETCONTROL", "CRITIC_ECP", "FLASHOVERRIDE", "FLASH", "IMMEDIATE",
-                                  "PRIORITY", "ROUTINE")]
-    tos += [f"DSCP_AF{c}{d}" for c in "1234" for d in "123"] + [f"CLASS_CS{i}" for i in range(8)] + [f"DSCP_CS{i}" for i in range(8)]
-    n += [f"IPTOS_{t}" for t in tos]
-    opt = ["COPY", "CLASS_MASK", "NUMBER_MASK", "CONTROL", "RESERVED1", "DEBMEAS", "MEASUREMENT", "RESERVED2", "EOL", "END",
-           "NOP", "NOOP", "RR", "TS", "TIMESTAMP", "SECURITY", "SEC", "LSRR", "SATID", "SID", "SSRR", "RA", "OPTVAL", "OLEN",
-           "OFFSET", "MINOFF", "TS_TSONLY", "TS_TSANDADDR", "TS_PRESPEC"]
-    opt += [f"SECUR_{s}" for s in ("UNCLASS", "CONFID", "EFTO", "MMMM", "RESTR", "SECRET", "TOPSECRET", "PROG")]
-    n += [f"IPOPT_{o}" for o in opt]
-    n += ["IPVERSION", "IP_MAXPACKET", "MAXTTL", "IPDEFTTL", "IPFRAGTTL", "IPTTLDEC", "IP_MSS", "IP_RF", "IP_DF", "IP_MF",
-          "IP_OFFMASK", "MAX_IPOPTLEN"]
-    icmp = ["ECHOREPLY", "DEST_UNREACH", "UNREACH", "SOURCE_QUENCH", "SOURCEQUENCH", "REDIRECT", "ECHO", "ROUTERADVERT",
-            "ROUTERSOLICIT", "TIME_EXCEEDED", "TIMXCEED", "PARAMETERPROB", "PARAMPROB", "TIMESTAMP", "TSTAMP",
-            "TIMESTAMPREPLY", "TSTAMPREPLY", "INFO_REQUEST", "IREQ", "INFO_REPLY", "IREQREPLY", "ADDRESS", "MASKREQ",
-            "ADDRESSREPLY", "MASKREPLY", "ALTHOSTADDR", "MAXTYPE", "NET_UNREACH", "HOST_UNREACH", "PROT_UNREACH",
-            "PORT_UNREACH", "FRAG_NEEDED", "SR_FAILED", "NET_UNKNOWN", "HOST_UNKNOWN", "HOST_ISOLATED", "NET_ANO",
-            "HOST_ANO", "NET_UNR_TOS", "HOST_UNR_TOS", "PKT_FILTERED", "PREC_VIOLATION", "PREC_CUTOFF", "REDIR_NET",
-            "REDIR_HOST", "REDIR_NETTOS", "REDIR_HOSTTOS", "EXC_TTL", "EXC_FRAGTIME", "MINLEN", "MASKLEN",
-            "ADVLENMIN", "FILTER", "EXT_ECHO", "EXT_ECHOREPLY", "ROUTERADVERT_NORMAL", "ROUTERADVERT_NOROUTE_COMMON"]
-    icmp += [f"UNREACH_{c}" for c in ("NET", "HOST", "PROTOCOL", "PORT", "NEEDFRAG", "SRCFAIL", "NET_UNKNOWN",
-                                      "HOST_UNKNOWN", "ISOLATED", "NET_PROHIB", "HOST_PROHIB", "TOSNET", "TOSHOST",
-                                      "FILTER_PROHIB", "HOST_PRECEDENCE", "PRECEDENCE_CUTOFF")]
-    icmp += [f"REDIRECT_{c}" for c in ("NET", "HOST", "TOSNET", "TOSHOST")]
-    icmp += ["TIMXCEED_INTRANS", "TIMXCEED_REASS", "PARAMPROB_OPTABSENT", "PARAMPROB_ERRATPTR", "PARAMPROB_LENGTH"]
-    n += [f"ICMP_{c}" for c in icmp] + ["NR_ICMP_TYPES", "NR_ICMP_UNREACH"]
-    n += ["ICMP6_" + c for c in ("DST_UNREACH", "PACKET_TOO_BIG", "TIME_EXCEEDED", "PARAM_PROB", "INFOMSG_MASK",
-                                 "ECHO_REQUEST", "ECHO_REPLY", "MEMBERSHIP_QUERY", "MEMBERSHIP_REPORT",
-                                 "MEMBERSHIP_REDUCTION", "ROUTER_RENUMBERING", "DST_UNREACH_NOROUTE", "DST_UNREACH_ADMIN",
-                                 "DST_UNREACH_BEYONDSCOPE", "DST_UNREACH_NOTNEIGHBOR", "DST_UNREACH_ADDR",
-                                 "DST_UNREACH_NOPORT", "DST_UNREACH_POLICY", "DST_UNREACH_REJECT",
-                                 "TIME_EXCEED_TRANSIT", "TIME_EXCEED_REASSEMBLY", "PARAMPROB_HEADER",
-                                 "PARAMPROB_NEXTHEADER", "PARAMPROB_OPTION", "FILTER", "FILTER_PASS", "FILTER_BLOCK",
-                                 "FILTER_PASSONLY", "FILTER_BLOCKOTHERS", "RR_FLAGS_TEST", "RR_FLAGS_REQRESULT",
-                                 "RR_FLAGS_FORCEAPPLY", "RR_FLAGS_SPECSITE", "RR_FLAGS_PREVDONE",
-                                 "RR_PCOUSE_RAFLAGS_ONLINK", "RR_PCOUSE_RAFLAGS_AUTO", "RR_PCOUSE_FLAGS_DECRVLTIME",
-                                 "RR_PCOUSE_FLAGS_DECRPLTIME", "RR_RESULT_FLAGS_OOB", "RR_RESULT_FLAGS_FORBIDDEN")]
-    n += ["MLD_LISTENER_QUERY", "MLD_LISTENER_REPORT", "MLD_LISTENER_REDUCTION", "RPM_PCO_ADD", "RPM_PCO_CHANGE",
-          "RPM_PCO_SETGLOBAL", "RPM_PCO_MAX"]
-    n += ["ND_" + c for c in ("ROUTER_SOLICIT", "ROUTER_ADVERT", "NEIGHBOR_SOLICIT", "NEIGHBOR_ADVERT", "REDIRECT",
-                              "RA_FLAG_MANAGED", "RA_FLAG_OTHER", "RA_FLAG_HOME_AGENT", "RA_FLAG_PRF_MASK",
-                              "RA_FLAG_PRF_HIGH", "RA_FLAG_PRF_MEDIUM", "RA_FLAG_PRF_LOW", "RA_FLAG_PRF_INVALID",
-                              "NA_FLAG_ROUTER", "NA_FLAG_SOLICITED", "NA_FLAG_OVERRIDE", "OPT_SOURCE_LINKADDR",
-                              "OPT_TARGET_LINKADDR", "OPT_PREFIX_INFORMATION", "OPT_REDIRECTED_HEADER", "OPT_MTU",
-                              "OPT_ADV_INTERVAL", "OPT_ADVINTERVAL", "OPT_HOME_AGENT_INFO", "OPT_HOMEAGENT_INFO",
-                              "OPT_ROUTE_INFO", "OPT_RDNSS", "OPT_DNSSL", "OPT_PI_FLAG_ONLINK", "OPT_PI_FLAG_AUTO",
-                              "OPT_PI_FLAG_RADDR", "OPT_PI_FLAG_ROUTER")]
-    n += ["RTF_" + c for c in ("UP", "GATEWAY", "HOST", "REINSTATE", "DYNAMIC", "MODIFIED", "MTU", "MSS", "WINDOW", "IRTT",
-                               "REJECT", "STATIC", "XRESOLVE", "NOFORWARD", "THROW", "NOPMTUDISC", "DEFAULT", "ALLONLINK",
-                               "ADDRCONF", "PREFIX_RT", "ANYCAST", "NONEXTHOP", "EXPIRES", "ROUTEINFO", "CACHE", "FLOW",
-                               "POLICY", "PREF_MASK", "PCPU", "LOCAL", "LINKRT", "MAC", "INTERFACE", "MULTICAST",
-                               "BROADCAST", "NAT", "ADDRCLASSMASK")]
-    n += ["RTCF_" + c for c in ("DEAD", "ONLINK", "NOPMTUDISC", "NOTIFY", "DIRECTDST", "REDIRECTED", "TPROXY", "FAST",
-                                "MASQ", "SNAT", "DOREDIRECT", "DIRECTSRC", "DNAT", "BROADCAST", "MULTICAST", "REJECT",
-                                "LOCAL", "NAT")]
-    n += ["RTMSG_NEWDEVICE", "RTMSG_DELDEVICE", "RTMSG_NEWROUTE", "RTMSG_DELROUTE", "IP6_RT_PRIO_USER",
-          "IP6_RT_PRIO_ADDRCONF", "IP6_RT_PRIO_KERN"]
-    n += ["ATF_" + c for c in ("COM", "PERM", "PUBL", "USETRAILERS", "NETMASK", "DONTPUB", "MAGIC")]
-    n += ["MAX_ADDR_LEN"]
-    tel = ["IAC", "DONT", "DO", "WONT", "WILL", "SB", "GA", "EL", "EC", "AYT", "AO", "IP", "BREAK", "DM", "NOP", "SE",
-           "EOR", "ABORT", "SUSP", "xEOF", "SYNCH", "TELCMD_FIRST", "TELCMD_LAST", "NTELOPTS", "TELOPT_FIRST", "TELOPT_LAST"]
-    tel += ["TELOPT_" + o for o in ("BINARY", "ECHO", "RCP", "SGA", "NAMS", "STATUS", "TM", "RCTE", "NAOL", "NAOP",
-                                    "NAOCRD", "NAOHTS", "NAOHTD", "NAOFFD", "NAOVTS", "NAOVTD", "NAOLFD", "XASCII",
-                                    "LOGOUT", "BM", "DET", "SUPDUP", "SUPDUPOUTPUT", "SNDLOC", "TTYPE", "EOR", "TUID",
-                                    "OUTMRK", "TTYLOC", "3270REGIME", "X3PAD", "NAWS", "TSPEED", "LFLOW", "LINEMODE",
-                                    "XDISPLOC", "OLD_ENVIRON", "ENVIRON", "AUTHENTICATION", "ENCRYPT", "NEW_ENVIRON",
-                                    "TN3270E", "XAUTH", "CHARSET", "RSP", "COMPORT", "SLE", "STARTTLS", "KERMIT",
-                                    "SEND_URL", "FORWARD_X", "EXOPL")]
-    tel += ["TELQUAL_" + q for q in ("IS", "SEND", "INFO", "REPLY", "NAME")]
-    tel += ["LFLOW_OFF", "LFLOW_ON", "LFLOW_RESTART_ANY", "LFLOW_RESTART_XON", "LM_MODE", "LM_FORWARDMASK", "LM_SLC",
-            "MODE_EDIT", "MODE_TRAPSIG", "MODE_ACK", "MODE_SOFT_TAB", "MODE_LIT_ECHO", "MODE_MASK", "MODE_FLOW",
-            "MODE_ECHO", "MODE_INBIN", "MODE_OUTBIN", "MODE_FORCE", "NSLC", "SLC_LEVELBITS", "SLC_FUNC", "SLC_FLAGS",
-            "SLC_VALUE", "SLC_ACK", "SLC_FLUSHIN", "SLC_FLUSHOUT", "SLC_NOSUPPORT", "SLC_CANTCHANGE", "SLC_VARIABLE",
-            "SLC_DEFAULT"]
-    tel += ["SLC_" + s for s in ("SYNCH", "BRK", "IP", "AO", "AYT", "EOR", "ABORT", "EOF", "SUSP", "EC", "EL", "EW", "RP",
-                                 "LNEXT", "XON", "XOFF", "FORW1", "FORW2", "MCL", "MCR", "MCWL", "MCWR", "MCBOL", "MCEOL",
-                                 "INSRT", "OVER", "ECR", "EWR", "EBOL", "EEOL")]
-    tel += ["ENV_VALUE", "ENV_VAR", "ENV_ESC", "ENV_USERVAR", "OLD_ENV_VAR", "OLD_ENV_VALUE", "NEW_ENV_VAR", "NEW_ENV_VALUE"]
-    tel += ["AUTH_WHO_CLIENT", "AUTH_WHO_SERVER", "AUTH_WHO_MASK", "AUTH_HOW_ONE_WAY", "AUTH_HOW_MUTUAL", "AUTH_HOW_MASK",
-            "AUTH_ENCRYPT_OFF", "AUTH_ENCRYPT_MASK", "AUTHTYPE_CNT", "AUTHTYPE_TEST"]
-    tel += ["AUTHTYPE_" + a for a in ("NULL", "KERBEROS_V4", "KERBEROS_V5", "SPX", "MINK", "SRA", "RSA", "SSL")]
-    tel += ["ENCRYPT_" + e for e in ("IS", "SUPPORT", "REPLY", "START", "END", "REQSTART", "REQEND", "ENC_KEYID",
-                                     "DEC_KEYID", "CNT")]
-    tel += ["ENCTYPE_ANY", "ENCTYPE_DES_CFB64", "ENCTYPE_DES_OFB64", "ENCTYPE_CNT"]
-    n += tel
-    n += ["PRELIM", "COMPLETE", "CONTINUE", "TRANSIENT", "ERROR", "TYPE_A", "TYPE_E", "TYPE_I", "TYPE_L", "FORM_N",
-          "FORM_T", "FORM_C", "STRU_F", "STRU_R", "STRU_P", "MODE_S", "MODE_B", "MODE_C", "REC_ESC", "REC_EOR", "REC_EOF",
-          "BLK_EOR", "BLK_EOF", "BLK_ERRORS", "BLK_RESTART", "BLK_BYTECOUNT"]
-    n += ["SEGSIZE", "RRQ", "WRQ", "DATA", "ACK", "OACK", "EUNDEF", "ENOTFOUND", "EACCESS", "ENOSPACE", "EBADOP", "EBADID",
-          "EEXISTS", "ENOUSER", "EOPTNEG"]
-    n += ["SL_MODE_SLIP", "SL_MODE_CSLIP", "SL_MODE_KISS", "SL_MODE_SLIP6", "SL_MODE_CSLIP6", "SL_MODE_AX25",
-          "SL_MODE_ADAPTIVE", "SL_OPT_SIXBIT", "SL_OPT_ADAPTIVE"]
-    n += ["CCP_CONFREQ", "CCP_CONFACK", "CCP_TERMREQ", "CCP_TERMACK", "CCP_RESETREQ", "CCP_RESETACK",
-          "CCP_MAX_OPTION_LENGTH", "CCP_HDRLEN", "CCP_OPT_MINLEN", "CI_BSD_COMPRESS", "CILEN_BSD_COMPRESS",
-          "BSD_CURRENT_VERSION", "BSD_MIN_BITS", "BSD_MAX_BITS", "CI_DEFLATE", "CI_DEFLATE_DRAFT", "CILEN_DEFLATE",
-          "DEFLATE_MIN_SIZE", "DEFLATE_MAX_SIZE", "DEFLATE_METHOD_VAL", "DEFLATE_CHK_SEQUENCE", "CI_MPPE", "CILEN_MPPE",
-          "CI_PREDICTOR_1", "CILEN_PREDICTOR_1", "CI_PREDICTOR_2", "CILEN_PREDICTOR_2", "COMP_PROTO_LEN"]
-    tags = ["ip_timestamp", "rtentry", "in6_rtmsg", "arpreq", "arpreq_old", "arpd_request", "ether_arp", "icmp_ra_addr",
-            "icmp6_filter", "nd_router_solicit", "nd_router_advert", "nd_neighbor_solicit", "nd_neighbor_advert",
-            "nd_redirect", "nd_opt_hdr", "nd_opt_prefix_info", "nd_opt_rd_hdr", "nd_opt_mtu", "nd_opt_adv_interval",
-            "nd_opt_home_agent_info", "nd_opt_route_info", "nd_opt_rdnss", "nd_opt_dnssl", "mld_hdr",
-            "icmp6_router_renum", "rr_pco_match", "rr_pco_use", "rr_result", "tftphdr", "compressor"]
-    return n, tags
+def families():
+    """The candidate fragments header_probe.d/<family>.py, (family, module) in file-name order, loaded once. A header
+    story adds its names as a new fragment (header_probe.d/README.md), so two stories never edit the same lines."""
+    global _families
+    if _families is None:
+        _families = []
+        for path in sorted(glob.glob(os.path.join(FAMILIES, "*.py"))):
+            name = os.path.basename(path)[:-3]
+            spec = importlib.util.spec_from_file_location(f"header_probe_d_{name.replace('-', '_')}", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if not callable(getattr(mod, "candidates", None)):
+                raise SystemExit(f"{path}: no candidates() function")
+            _families.append((name, mod))
+    return _families
+
+
+def family(name):
+    """The fragment module of one family (header_checks/s07.py reads stage2-gaps-c's `_PATH_` names)."""
+    return dict(families())[name]
 
 
 def candidates():
-    """(ordinary names, tag names) from the existing spec/abi tables."""
+    """(ordinary names, tag names) from the existing spec/abi tables and the family fragments."""
     names, tags = set(), set()
     names.update(r["name"] for r in tsv("prototypes.tsv"))
     names.update(r["macro"] for r in tsv("constants.tsv"))
@@ -348,20 +185,39 @@ def candidates():
     with open(os.path.join(ROOT, "glibc-functional-spec.md"), encoding="utf-8") as f:
         names.update(re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)(?:\(\))?`", f.read()))
     names.update(c_integer_names())
-    names.update(standard_names())
-    names.update(math_names())
-    net, net_tags = net_names()
-    names.update(net)
-    tags.update(net_tags)
-    tags.update(["exception", "ieee754_float", "ieee754_double", "ieee754_long_double", "ieee854_long_double"])
+    # The candidates of each header family (header_probe.d/<family>.py, `candidates()` -> (names, tags)).
+    for _, mod in families():
+        fam_names, fam_tags = mod.candidates()
+        names.update(fam_names)
+        tags.update(fam_tags)
+    # The public type name of each reserved one (`__blksize_t` spells struct stat's member, `blksize_t` is the
+    # name XBD <sys/types.h> gives programs): a header that shows the reserved type may show its public name.
+    names.update(n[2:] for n in list(names) if n.startswith("__") and n.endswith("_t") and not n.startswith("___"))
+    # The enumerators and enumeration tags of enumerators.tsv (HEADERS-ENUM-FOLLOWUPS): `_REG_NOMATCH`, the
+    # enumerator the macro REG_NOMATCH names, its typedef `reg_errcode_t`, and `ns_t_a` of `enum __ns_type` are
+    # spelled in no other table.
+    for r in tsv("enumerators.tsv"):
+        if r["tag"].startswith("enum "):
+            tags.add(r["tag"][len("enum "):])
+        elif r["tag"].startswith("typedef "):
+            names.add(r["tag"][len("typedef "):])
+        names.add(r["name"])
+    # The reserved names headers-gen emits by policy (headers/reserved.tsv `emit`, rulings R-H2, R-H3): the generator
+    # declares them only where this table shows them, so they are probed whether or not another table spells them
+    # (slice 20: `__locale_t`, which the C++ library's locale support names, appears in no prototype).
+    with open(os.path.join(ROOT, "headers", "reserved.tsv"), newline="") as f:
+        names.update(r["name"] for r in csv.DictReader((l for l in f if not l.startswith("#")), delimiter="\t")
+                     if r["policy"] in ("emit", "emit-once"))
     names = {n for n in names if IDENT.match(n) and not n.startswith("__builtin")}
     tags = {n for n in tags if IDENT.match(n)}
     return sorted(names), sorted(tags)
 
 
-def error_lines(lang, flags, path):
-    """(exit status, set of line numbers of errors located in `path`). Nothing else is read."""
-    cmd = [COMPILER[lang]] + flags.split() + BASE + ["-x", "c" if lang == "c" else "c++", path]
+def _compile(lang, flags, path):
+    """(exit status, line numbers of errors located in `path`, count of errors located elsewhere, command)."""
+    # Without macro-expansion tracking an error inside a macro's expansion is located at the line that uses the macro
+    # where the compiler can do so; errors outside macros are located as before.
+    cmd = [COMPILER[lang]] + flags.split() + BASE + LANG_FLAGS[lang] + ["-ftrack-macro-expansion=0", "-x", "c" if lang == "c" else "c++", path]
     p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     # Only the location prefix of error lines is matched; the message after it is never looked at.
     pat = re.compile(r"^(.+?):(\d+):\d+: (?:fatal )?error:")
@@ -372,9 +228,20 @@ def error_lines(lang, flags, path):
             lines.add(int(m.group(2)))
         elif m:
             elsewhere += 1
-    if p.returncode != 0 and (elsewhere or not lines):
+    return p.returncode, lines, elsewhere, cmd
+
+
+def _located(rc, lines, elsewhere):
+    """Whether a compile's outcome is known line by line: it passed, or every error is on a line of the unit."""
+    return rc == 0 or (lines and not elsewhere)
+
+
+def error_lines(lang, flags, path):
+    """(exit status, set of line numbers of errors located in `path`). Nothing else is read."""
+    rc, lines, elsewhere, cmd = _compile(lang, flags, path)
+    if not _located(rc, lines, elsewhere):
         raise RuntimeError(f"{os.path.basename(path)}: the unit failed outside its own test lines ({' '.join(cmd[:2])} ...)")
-    return p.returncode, lines
+    return rc, lines
 
 
 class Unit:
@@ -392,11 +259,40 @@ class Unit:
         self.lines.append(text)
         self.tests[len(self.lines)] = key
 
-    def run(self, lang, flags, path):
+    def _write(self, path, active):
+        """Write the unit with only the test lines in `active` (the others blank, so line numbers do not move)."""
         with open(path, "w") as f:
-            f.write("\n".join(self.lines) + "\n")
-        rc, errs = error_lines(lang, flags, path)
+            f.write("\n".join("" if i + 1 in self.tests and i + 1 not in active else t
+                              for i, t in enumerate(self.lines)) + "\n")
+
+    def run(self, lang, flags, path):
+        """(exit status, keys of the tests that fail to compile)."""
+        every = set(self.tests)
+        self._write(path, every)
+        rc, errs, elsewhere, cmd = _compile(lang, flags, path)
+        if not _located(rc, errs, elsewhere):
+            # An error located outside the unit (an object-like alias of a function-like macro, `GETLONG` for
+            # `NS_GET32`, used as a value is reported at the alias's definition in the header, whatever the
+            # tracking flag): halve the set of tests until each such failure is pinned to one test. A unit that
+            # fails with no test at all is the header's own failure, as before.
+            self._write(path, set())
+            if not _located(*_compile(lang, flags, path)[:3]):
+                raise RuntimeError(f"{os.path.basename(path)}: the unit failed outside its own test lines "
+                                   f"({' '.join(cmd[:2])} ...)")
+            errs = self._bisect(lang, flags, path, sorted(every))
+            rc = 1
         return rc, {key for line, key in self.tests.items() if line in errs}
+
+    def _bisect(self, lang, flags, path, active):
+        """The lines of the tests in `active` that fail, each test of an unlocated failure found by halving."""
+        self._write(path, set(active))
+        rc, errs, elsewhere, _ = _compile(lang, flags, path)
+        if _located(rc, errs, elsewhere):
+            return errs
+        if len(active) == 1:
+            return set(active)
+        half = len(active) // 2
+        return self._bisect(lang, flags, path, active[:half]) | self._bisect(lang, flags, path, active[half:])
 
 
 def keywords(lang, names, work):
@@ -420,7 +316,7 @@ def probe(header, cfg, names, tags, work, macro_only=()):
     tag = (header or "-").replace("/", "_")
     path = os.path.join(work, f"{tag}.{cid}.{'c' if lang == 'c' else 'cc'}")
     if header:
-        rc = subprocess.run([COMPILER[lang]] + flags.split() + BASE + ["-x", "c" if lang == "c" else "c++", "-"],
+        rc = subprocess.run([COMPILER[lang]] + flags.split() + BASE + LANG_FLAGS[lang] + ["-x", "c" if lang == "c" else "c++", "-"],
                             input=f"#include <{header}>\n".encode(), stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL).returncode
         if rc != 0:
@@ -514,13 +410,31 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--headers", default="")
     ap.add_argument("--out", default=ABI)
+    ap.add_argument("--names", default="", help="FILE: probe only the candidates it lists (whitespace-separated)")
     ap.add_argument("--include", default="", help="probe the headers under DIR (libniji's libc-include/) instead of the system's")
+    ap.add_argument("--raw-cxx", action="store_true", help="C++ compiles get -nostdinc++ (the C headers without the C++ library's wrappers)")
+    ap.add_argument("--configs", default="", help="IDS: probe only these configurations (comma-separated; a partial table, for sweeps)")
     args = ap.parse_args()
+    global CONFIGS
+    if args.raw_cxx:
+        LANG_FLAGS["c++"].append("-nostdinc++")
+    if args.configs:
+        want = args.configs.split(",")
+        unknown = [c for c in want if c not in {c[0] for c in CONFIGS}]
+        if unknown:
+            ap.error(f"unknown configurations {unknown}")
+        CONFIGS = [c for c in CONFIGS if c[0] in want]
     if args.include:
         gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True, check=True).stdout.strip()
         BASE.extend(["-nostdinc", "-isystem", os.path.abspath(args.include), "-isystem", gccinc, *uapi_flags()])
     headers = args.headers.split(",") if args.headers else public_headers()
     names, tags = candidates()
+    if args.names:
+        # A name's rows depend on that name's units only, so probing a subset gives exactly the full run's rows
+        # for those names (rows to splice into the committed table).
+        with open(args.names) as f:
+            only = set(f.read().split())
+        names, tags = [n for n in names if n in only], [t for t in tags if t in only]
     work = tempfile.mkdtemp(prefix="header_probe.")
     try:
         langs = sorted({c[1] for c in CONFIGS})

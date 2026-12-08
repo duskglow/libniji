@@ -2,6 +2,9 @@
 /* ttyent.h: terminal table (ttyent(3)). */
 #ifndef __NIJI_H_ttyent_h
 #define __NIJI_H_ttyent_h 1
+#ifndef _TTYENT_H
+# define _TTYENT_H 1
+#endif
 
 #include <features.h>
 
@@ -37,12 +40,9 @@ extern struct ttyent *getttynam (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_setttyent 1
 extern int setttyent (void) __NIJI_NOTHROW;
 # endif
-# ifndef TTY_ON
-#  define TTY_ON 1
-# endif
-# ifndef TTY_SECURE
-#  define TTY_SECURE 2
-# endif
+# define _PATH_TTYS "/etc/ttys"
+# define TTY_ON 1
+# define TTY_SECURE 2
 #endif
 
 __NIJI_END_C

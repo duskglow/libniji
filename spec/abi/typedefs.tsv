@@ -1,51 +1,79 @@
 kind	name	header	size	align	cxx
 typedef	ACTION	search.h	4	4	ACTION
+typedef	CTL_MSG	protocols/talkd.h	84	4	CTL_MSG
+typedef	CTL_RESPONSE	protocols/talkd.h	24	4	CTL_RESPONSE
 typedef	DIR	dirent.h			__dirstream
 typedef	Dl_info	dlfcn.h	32	8	Dl_info
 typedef	Dl_serinfo	dlfcn.h	32	8	Dl_serinfo
 typedef	Dl_serpath	dlfcn.h	16	8	Dl_serpath
 typedef	ENTRY	search.h	16	8	entry
 typedef	Elf32_Addr	elf.h	4	4	unsigned int
+typedef	Elf32_Chdr	elf.h	12	4	Elf32_Chdr
+typedef	Elf32_Conflict	elf.h	4	4	unsigned int
 typedef	Elf32_Dyn	elf.h	8	4	Elf32_Dyn
 typedef	Elf32_Ehdr	elf.h	52	4	Elf32_Ehdr
 typedef	Elf32_Half	elf.h	2	2	unsigned short
+typedef	Elf32_Lib	elf.h	20	4	Elf32_Lib
+typedef	Elf32_Move	elf.h	24	8	Elf32_Move
 typedef	Elf32_Nhdr	elf.h	12	4	Elf32_Nhdr
 typedef	Elf32_Off	elf.h	4	4	unsigned int
 typedef	Elf32_Phdr	elf.h	32	4	Elf32_Phdr
+typedef	Elf32_RegInfo	elf.h	24	4	Elf32_RegInfo
 typedef	Elf32_Rel	elf.h	8	4	Elf32_Rel
 typedef	Elf32_Rela	elf.h	12	4	Elf32_Rela
+typedef	Elf32_Relr	elf.h	4	4	unsigned int
 typedef	Elf32_Section	elf.h	2	2	unsigned short
 typedef	Elf32_Shdr	elf.h	40	4	Elf32_Shdr
 typedef	Elf32_Sword	elf.h	4	4	int
+typedef	Elf32_Sxword	elf.h	8	8	long
 typedef	Elf32_Sym	elf.h	16	4	Elf32_Sym
+typedef	Elf32_Syminfo	elf.h	4	2	Elf32_Syminfo
+typedef	Elf32_Verdaux	elf.h	8	4	Elf32_Verdaux
+typedef	Elf32_Verdef	elf.h	20	4	Elf32_Verdef
+typedef	Elf32_Vernaux	elf.h	16	4	Elf32_Vernaux
+typedef	Elf32_Verneed	elf.h	16	4	Elf32_Verneed
+typedef	Elf32_Versym	elf.h	2	2	unsigned short
 typedef	Elf32_Word	elf.h	4	4	unsigned int
+typedef	Elf32_Xword	elf.h	8	8	unsigned long
+typedef	Elf32_auxv_t	elf.h	8	4	Elf32_auxv_t
+typedef	Elf32_gptab	elf.h	8	4	Elf32_gptab
 typedef	Elf64_Addr	elf.h	8	8	unsigned long
 typedef	Elf64_Chdr	elf.h	24	8	Elf64_Chdr
 typedef	Elf64_Dyn	elf.h	16	8	Elf64_Dyn
 typedef	Elf64_Ehdr	elf.h	64	8	Elf64_Ehdr
 typedef	Elf64_Half	elf.h	2	2	unsigned short
+typedef	Elf64_Lib	elf.h	20	4	Elf64_Lib
+typedef	Elf64_Move	elf.h	32	8	Elf64_Move
 typedef	Elf64_Nhdr	elf.h	12	4	Elf64_Nhdr
 typedef	Elf64_Off	elf.h	8	8	unsigned long
 typedef	Elf64_Phdr	elf.h	56	8	Elf64_Phdr
 typedef	Elf64_Rel	elf.h	16	8	Elf64_Rel
 typedef	Elf64_Rela	elf.h	24	8	Elf64_Rela
+typedef	Elf64_Relr	elf.h	8	8	unsigned long
 typedef	Elf64_Section	elf.h	2	2	unsigned short
 typedef	Elf64_Shdr	elf.h	64	8	Elf64_Shdr
+typedef	Elf64_Sword	elf.h	4	4	int
 typedef	Elf64_Sxword	elf.h	8	8	long
 typedef	Elf64_Sym	elf.h	24	8	Elf64_Sym
+typedef	Elf64_Syminfo	elf.h	4	2	Elf64_Syminfo
 typedef	Elf64_Verdaux	elf.h	8	4	Elf64_Verdaux
 typedef	Elf64_Verdef	elf.h	20	4	Elf64_Verdef
 typedef	Elf64_Vernaux	elf.h	16	4	Elf64_Vernaux
 typedef	Elf64_Verneed	elf.h	16	4	Elf64_Verneed
+typedef	Elf64_Versym	elf.h	2	2	unsigned short
 typedef	Elf64_Word	elf.h	4	4	unsigned int
 typedef	Elf64_Xword	elf.h	8	8	unsigned long
 typedef	Elf64_auxv_t	elf.h	16	8	Elf64_auxv_t
+typedef	Elf_MIPS_ABIFlags_v0	elf.h	24	4	Elf_MIPS_ABIFlags_v0
+typedef	Elf_Options	elf.h	8	4	Elf_Options
+typedef	Elf_Options_Hw	elf.h	8	4	Elf_Options_Hw
 typedef	FILE	argp.h	216	8	_IO_FILE
 typedef	FTS	fts.h	72	8	FTS
 typedef	FTS64	fts.h	72	8	FTS64
 typedef	FTSENT	fts.h	120	8	_ftsent
 typedef	FTSENT64	fts.h	120	8	_ftsent64
 struct	FTW	ftw.h	8	4	FTW
+typedef	HEADER	arpa/nameser.h	12	4	HEADER
 typedef	La_x86_64_regs	link.h	768	16	
 typedef	La_x86_64_retval	link.h	240	16	
 typedef	La_x86_64_vector	link.h	64	16	
@@ -53,6 +81,10 @@ typedef	La_x86_64_xmm	link.h	16	16	float __vector(4)
 typedef	La_x86_64_ymm	link.h	32	16	float __vector(8)
 typedef	La_x86_64_zmm	link.h	64	16	double __vector(8)
 typedef	Lmid_t	dlfcn.h	8	8	long
+enum	NPmode	net/if_ppp.h	4	4	NPmode
+typedef	Sg_io_hdr	scsi/sg.h	88	8	sg_io_hdr
+typedef	Sg_req_info	scsi/sg.h	24	8	sg_req_info
+typedef	Sg_scsi_id	scsi/sg.h	32	4	sg_scsi_id
 typedef	VISIT	search.h	4	4	VISIT
 function	_Exit	complex.h			void (int)
 function	_Fork	arpa/nameser.h			int ()
@@ -137,9 +169,13 @@ function	__atanl	complex.h			long double (long double)
 typedef	__atomic_wide_counter	aio.h	8	8	__atomic_wide_counter
 function	__b64_ntop	resolv.h			int (unsigned char const*, unsigned long, char*, unsigned long)
 function	__b64_pton	resolv.h			int (char const*, unsigned char*, unsigned long)
+typedef	__be16	netatalk/at.h	2	2	unsigned short
 typedef	__blkcnt64_t	aio.h	8	8	long
 typedef	__blkcnt_t	aio.h	8	8	long
 typedef	__blksize_t	aio.h	8	8	long
+function	__bswap_16	aio.h			unsigned short (unsigned short)
+function	__bswap_32	aio.h			unsigned int (unsigned int)
+function	__bswap_64	aio.h			unsigned long (unsigned long)
 typedef	__caddr_t	aio.h	8	8	char*
 struct	__cancel_jmp_buf_tag	pthread.h	72	8	__cancel_jmp_buf_tag
 function	__cbrt	complex.h			double (double)
@@ -194,6 +230,7 @@ function	__ctype_tolower_loc	argp.h			int const** ()
 function	__ctype_toupper_loc	argp.h			int const** ()
 function	__cyg_profile_func_enter	-			void (void*, void*)
 function	__cyg_profile_func_exit	-			void (void*, void*)
+typedef	__daddr_t	aio.h	4	4	int
 object	__daylight	pthread.h	4	4	int
 function	__dcgettext	libintl.h			char* (char const*, char const*, int)
 typedef	__dev_t	aio.h	8	8	unsigned long
@@ -485,8 +522,16 @@ function	__ilogbf64x	complex.h			int (_Float64x)
 function	__ilogbl	complex.h			int (long double)
 typedef	__ino64_t	aio.h	8	8	unsigned long
 typedef	__ino_t	aio.h	8	8	unsigned long
+typedef	__int16_t	aio.h	2	2	short
 typedef	__int32_t	aio.h	4	4	int
+typedef	__int64_t	aio.h	8	8	long
+typedef	__int8_t	aio.h	1	1	signed char
+typedef	__int_least16_t	aio.h	2	2	short
+typedef	__int_least32_t	aio.h	4	4	int
+typedef	__int_least64_t	aio.h	8	8	long
+typedef	__int_least8_t	aio.h	1	1	signed char
 typedef	__intmax_t	aio.h	8	8	long
+typedef	__intptr_t	aio.h	8	8	long
 function	__iscanonicall	complex.h			int (long double)
 function	__iseqsig	complex.h			int (double, double)
 function	__iseqsigf	complex.h			int (float, float)
@@ -532,6 +577,8 @@ function	__jnf64	complex.h			_Float64 (int, _Float64)
 function	__jnf64x	complex.h			_Float64x (int, _Float64x)
 function	__jnl	complex.h			long double (int, long double)
 typedef	__kernel_long_t	arpa/inet.h	8	8	long
+typedef	__kernel_old_time_t	net/if_ppp.h	8	8	long
+typedef	__kernel_sa_family_t	netatalk/at.h	2	2	unsigned short
 typedef	__kernel_ulong_t	arpa/inet.h	8	8	unsigned long
 typedef	__key_t	aio.h	4	4	int
 function	__ldexp	complex.h			double (double, int)
@@ -588,6 +635,8 @@ function	__llroundl	complex.h			long long (long double)
 function	__loc_aton	resolv.h			int (char const*, unsigned char*)
 function	__loc_ntoa	resolv.h			char const* (unsigned char const*, char*)
 struct	__locale_struct	argp.h	232	8	__locale_struct
+typedef	__locale_t	argp.h	8	8	__locale_struct*
+typedef	__loff_t	aio.h	8	8	long
 function	__log	complex.h			double (double)
 function	__log10	complex.h			double (double)
 function	__log10f	complex.h			float (float)
@@ -704,6 +753,14 @@ function	__nextupl	complex.h			long double (long double)
 typedef	__nftw64_func_t	ftw.h	8	8	int (*)(char const*, stat64 const*, int, FTW*)
 typedef	__nftw_func_t	ftw.h	8	8	int (*)(char const*, stat const*, int, FTW*)
 typedef	__nlink_t	aio.h	8	8	unsigned long
+enum	__ns_cert_types	arpa/nameser.h	4	4	__ns_cert_types
+enum	__ns_class	arpa/nameser.h	4	4	__ns_class
+enum	__ns_flag	arpa/nameser.h	4	4	__ns_flag
+enum	__ns_opcode	arpa/nameser.h	4	4	__ns_opcode
+enum	__ns_rcode	arpa/nameser.h	4	4	__ns_rcode
+enum	__ns_sect	arpa/nameser.h	4	4	__ns_sect
+enum	__ns_type	arpa/nameser.h	4	4	__ns_type
+enum	__ns_update_operation	arpa/nameser.h	4	4	__ns_update_operation
 function	__nss_configure_lookup	nss.h			int (char const*, char const*)
 typedef	__off64_t	aio.h	8	8	long
 typedef	__off_t	aio.h	8	8	long
@@ -742,6 +799,7 @@ typedef	__pthread_unwind_buf_t	pthread.h			__pthread_unwind_buf_t
 enum	__ptrace_request	sys/ptrace.h	4	4	__ptrace_request
 function	__putlong	resolv.h			void (unsigned int, unsigned char*)
 function	__putshort	resolv.h			void (unsigned short, unsigned char*)
+typedef	__quad_t	aio.h	8	8	long
 typedef	__re_long_size_t	re_comp.h	8	8	unsigned long
 typedef	__re_size_t	re_comp.h	4	4	unsigned int
 function	__remainder	complex.h			double (double, double)
@@ -779,6 +837,8 @@ function	__rintf32x	complex.h			_Float32x (_Float32x)
 function	__rintf64	complex.h			_Float64 (_Float64)
 function	__rintf64x	complex.h			_Float64x (_Float64x)
 function	__rintl	complex.h			long double (long double)
+typedef	__rlim64_t	aio.h	8	8	unsigned long
+typedef	__rlim_t	aio.h	8	8	unsigned long
 enum	__rlimit_resource	sys/resource.h	4	4	__rlimit_resource
 typedef	__rlimit_resource_t	sys/resource.h	4	4	int
 function	__round	complex.h			double (double)
@@ -825,6 +885,7 @@ function	__scalbnl	complex.h			long double (long double, int)
 function	__sched_cpualloc	complex.h			cpu_set_t* (unsigned long)
 function	__sched_cpucount	complex.h			int (unsigned long, cpu_set_t const*)
 function	__sched_cpufree	complex.h			void (cpu_set_t*)
+typedef	__sig_atomic_t	aio.h	4	4	int
 typedef	__sighandler_t	arpa/nameser.h	8	8	void (*)(int)
 function	__signbit	complex.h			int (double)
 function	__signbitf	complex.h			int (float)
@@ -874,6 +935,7 @@ typedef	__ssize_t	aio.h	8	8	long
 function	__stpcpy	argz.h			char* (char*, char const*)
 function	__stpncpy	argz.h			char* (char*, char const*, unsigned long)
 function	__strtok_r	argz.h			char* (char*, char const*, char**)
+typedef	__suseconds64_t	aio.h	8	8	long
 typedef	__suseconds_t	aio.h	8	8	long
 function	__sym_ntop	resolv.h			char const* (res_sym const*, int, int*)
 function	__sym_ntos	resolv.h			char const* (res_sym const*, int, int*)
@@ -907,6 +969,7 @@ function	__tgammaf64	complex.h			_Float64 (_Float64)
 function	__tgammaf64x	complex.h			_Float64x (_Float64x)
 function	__tgammal	complex.h			long double (long double)
 typedef	__time_t	aio.h	8	8	long
+typedef	__timer_t	aio.h	8	8	void*
 object	__timezone	pthread.h	8	8	long
 function	__tolower_l	argp.h			int (int, __locale_struct*)
 function	__toupper_l	argp.h			int (int, __locale_struct*)
@@ -922,6 +985,12 @@ object	__tzname	pthread.h	16	8	char* [2]
 typedef	__u16	ftw.h	2	2	unsigned short
 typedef	__u32	ftw.h	4	4	unsigned int
 typedef	__u64	ftw.h	8	8	unsigned long long
+typedef	__u8	netatalk/at.h	1	1	unsigned char
+typedef	__u_char	aio.h	1	1	unsigned char
+typedef	__u_int	aio.h	4	4	unsigned int
+typedef	__u_long	aio.h	8	8	unsigned long
+typedef	__u_quad_t	aio.h	8	8	unsigned long
+typedef	__u_short	aio.h	2	2	unsigned short
 function	__uflow	argp.h			int (_IO_FILE*)
 function	__ufromfp	complex.h			unsigned long (double, int, unsigned int)
 function	__ufromfpf	complex.h			unsigned long (float, int, unsigned int)
@@ -943,6 +1012,11 @@ typedef	__uid_t	aio.h	4	4	unsigned int
 typedef	__uint16_t	aio.h	2	2	unsigned short
 typedef	__uint32_t	aio.h	4	4	unsigned int
 typedef	__uint64_t	aio.h	8	8	unsigned long
+typedef	__uint8_t	aio.h	1	1	unsigned char
+typedef	__uint_least16_t	aio.h	2	2	unsigned short
+typedef	__uint_least32_t	aio.h	4	4	unsigned int
+typedef	__uint_least64_t	aio.h	8	8	unsigned long
+typedef	__uint_least8_t	aio.h	1	1	unsigned char
 typedef	__uintmax_t	aio.h	8	8	unsigned long
 typedef	__useconds_t	aio.h	4	4	unsigned int
 enum	__vlimit_resource	sys/vlimit.h	4	4	__vlimit_resource
@@ -980,11 +1054,14 @@ function	_flushlbf	stdio_ext.h			void ()
 struct	_fpstate	arpa/nameser.h	512	8	_fpstate
 struct	_fpxreg	arpa/nameser.h	16	2	_fpxreg
 struct	_ftsent	fts.h	120	8	_ftsent
+struct	_ftsent64	fts.h	120	8	_ftsent64
 struct	_libc_fpstate	arpa/nameser.h	512	8	_libc_fpstate
 struct	_libc_fpxreg	arpa/nameser.h	16	2	_libc_fpxreg
 struct	_libc_xmmreg	arpa/nameser.h	16	4	_libc_xmmreg
 function	_longjmp	setjmp.h			void (__jmp_buf_tag*, int)
 function	_mcleanup	sys/gmon.h			void ()
+struct	_ns_flagdata	arpa/nameser.h	8	4	_ns_flagdata
+object	_ns_flagdata	arpa/nameser.h			_ns_flagdata const []
 function	_obstack_begin	obstack.h			int (obstack*, int, int, void* (*)(long), void (*)(void*))
 function	_obstack_begin_1	obstack.h			int (obstack*, int, int, void* (*)(void*, long), void (*)(void*, void*), void*)
 struct	_obstack_chunk	obstack.h	24	8	_obstack_chunk
@@ -1050,6 +1127,7 @@ function	aligned_alloc	complex.h			void* (unsigned long, unsigned long)
 function	alloca	alloca.h			void* (unsigned long)
 function	alphasort	dirent.h			int (dirent const**, dirent const**)
 function	alphasort64	dirent.h			int (dirent64 const**, dirent64 const**)
+struct	ar_hdr	ar.h	60	1	ar_hdr
 function	arc4random	complex.h			unsigned int ()
 function	arc4random_buf	complex.h			void (void*, unsigned long)
 function	arc4random_uniform	complex.h			unsigned int (unsigned int)
@@ -1104,6 +1182,8 @@ function	asinhl	complex.h			long double (long double)
 function	asinl	complex.h			long double (long double)
 function	asprintf	argp.h			int (char**, char const*, ...)
 function	at_quick_exit	complex.h			int (void (*)())
+struct	atalk_addr	netatalk/at.h	4	2	atalk_addr
+struct	atalk_netrange	netatalk/at.h	6	2	atalk_netrange
 function	atan	complex.h			double (double)
 function	atan2	complex.h			double (double, double)
 function	atan2f	complex.h			float (float, float)
@@ -1133,6 +1213,15 @@ function	atof	complex.h			double (char const*)
 function	atoi	complex.h			int (char const*)
 function	atol	complex.h			long (char const*)
 function	atoll	complex.h			long long (char const*)
+object	authtype_names	arpa/telnet.h			char* []
+typedef	ax25_address	netax25/ax25.h	7	1	ax25_address
+struct	ax25_bpqaddr_struct	netax25/ax25.h	23	1	ax25_bpqaddr_struct
+struct	ax25_ctl_struct	netax25/ax25.h	104	8	ax25_ctl_struct
+struct	ax25_fwd_struct	netax25/ax25.h	14	1	ax25_fwd_struct
+struct	ax25_info_struct	netax25/ax25.h	52	4	ax25_info_struct
+struct	ax25_parms_struct	netax25/ax25.h	48	2	ax25_parms_struct
+struct	ax25_route_opt_struct	netax25/ax25.h	24	4	ax25_route_opt_struct
+struct	ax25_routes_struct	netax25/ax25.h	71	1	ax25_routes_struct
 function	backtrace	execinfo.h			int (void**, int)
 function	backtrace_symbols	execinfo.h			char** (void* const*, int)
 function	backtrace_symbols_fd	execinfo.h			void (void* const*, int, int)
@@ -1143,7 +1232,9 @@ function	bind_textdomain_codeset	libintl.h			char* (char const*, char const*)
 function	bindresvport	arpa/inet.h			int (int, sockaddr_in*)
 function	bindresvport6	arpa/inet.h			int (int, sockaddr_in6*)
 function	bindtextdomain	libintl.h			char* (char const*, char const*)
+typedef	blkcnt64_t	aio.h	8	8	long
 typedef	blkcnt_t	aio.h	8	8	long
+typedef	blksize_t	aio.h	8	8	long
 function	brk	arpa/nameser.h			int (void*)
 function	bsearch	complex.h			void* (void const*, void const*, unsigned long, unsigned long, int (*)(void const*, void const*))
 function	btowc	complex.h			unsigned int (int)
@@ -1151,6 +1242,7 @@ function	bzero	argz.h			void (void*, unsigned long)
 function	c16rtomb	uchar.h			unsigned long (char*, char16_t, __mbstate_t*)
 function	c32rtomb	uchar.h			unsigned long (char*, char32_t, __mbstate_t*)
 function	c8rtomb	uchar.h			unsigned long (char*, unsigned char, __mbstate_t*)
+typedef	caddr_t	aio.h	8	8	char*
 function	call_once	threads.h			void (__once_flag*, void (*)())
 function	calloc	complex.h			void* (unsigned long, unsigned long)
 function	canonicalize	complex.h			int (double*, double const*)
@@ -1174,6 +1266,7 @@ function	cbrtf64	complex.h			_Float64 (_Float64)
 function	cbrtf64x	complex.h			_Float64x (_Float64x)
 function	cbrtl	complex.h			long double (long double)
 typedef	cc_t	pty.h	1	1	unsigned char
+struct	ccs_modesel_head	scsi/scsi.h	12	1	ccs_modesel_head
 function	ceil	complex.h			double (double)
 function	ceilf	complex.h			float (float)
 function	ceilf128	complex.h			_Float128 (_Float128)
@@ -1221,6 +1314,8 @@ function	cnd_signal	threads.h			int (cnd_t*)
 typedef	cnd_t	threads.h	48	8	cnd_t
 function	cnd_timedwait	threads.h			int (cnd_t*, mtx_t*, timespec const*)
 function	cnd_wait	threads.h			int (cnd_t*, mtx_t*)
+typedef	comparison_fn_t	search.h	8	8	int (*)(void const*, void const*)
+struct	compstat	net/if_ppp.h	40	8	compstat
 function	confstr	arpa/nameser.h			unsigned long (int, char*, unsigned long)
 function	connect	arpa/inet.h			int (int, sockaddr const*, unsigned int)
 typedef	cookie_close_function_t	argp.h			int (void*)
@@ -1263,6 +1358,7 @@ function	ctime	complex.h			char* (long const*)
 function	ctime_r	complex.h			char* (long const*, char*)
 function	cuserid	argp.h			char* (char*)
 function	daddl	complex.h			double (long double, long double)
+typedef	daddr_t	aio.h	4	4	int
 function	daemon	arpa/nameser.h			int (int, int)
 object	daylight	pthread.h	4	4	int
 function	dcgettext	libintl.h			char* (char const*, char const*, int)
@@ -1312,13 +1408,17 @@ function	dup3	arpa/nameser.h			int (int, int, int)
 function	duplocale	complex.h			__locale_struct* (__locale_struct*)
 function	dysize	complex.h			int (int)
 function	eaccess	arpa/nameser.h			int (char const*, int)
+struct	ec_addr	neteconet/ec.h	2	1	ec_addr
 function	ecvt	complex.h			char* (double, int, int*, int*)
 function	ecvt_r	complex.h			int (double, int, int*, int*, char*, unsigned long)
+typedef	elf_fpregset_t	proc_service.h	512	8	user_fpregs_struct
 typedef	elf_greg_t	proc_service.h	8	8	unsigned long long
 typedef	elf_gregset_t	proc_service.h	216	8	unsigned long long [27]
 struct	elf_prpsinfo	proc_service.h	136	8	elf_prpsinfo
 struct	elf_prstatus	proc_service.h	336	8	elf_prstatus
 struct	elf_siginfo	proc_service.h	12	4	elf_siginfo
+object	encrypt_names	arpa/telnet.h			char* []
+object	enctype_names	arpa/telnet.h			char* []
 function	endaliasent	aliases.h			void ()
 function	endfsent	fstab.h			void ()
 function	endgrent	grp.h			void ()
@@ -1387,6 +1487,7 @@ function	ether_line	netinet/ether.h			int (char const*, ether_addr*, char*)
 function	ether_ntoa	netinet/ether.h			char* (ether_addr const*)
 function	ether_ntoa_r	netinet/ether.h			char* (ether_addr const*, char*)
 function	ether_ntohost	netinet/ether.h			int (char*, ether_addr const*)
+struct	ethhdr	net/ethernet.h	14	1	ethhdr
 function	euidaccess	arpa/nameser.h			int (char const*, int)
 function	eventfd	sys/eventfd.h			int (unsigned int, int)
 function	eventfd_read	sys/eventfd.h			int (int, unsigned long*)
@@ -1435,6 +1536,7 @@ function	expm1f32x	complex.h			_Float32x (_Float32x)
 function	expm1f64	complex.h			_Float64 (_Float64)
 function	expm1f64x	complex.h			_Float64x (_Float64x)
 function	expm1l	complex.h			long double (long double)
+typedef	ext_accm	net/if_ppp.h	32	4	unsigned int [8]
 function	f32addf128	complex.h			_Float32 (_Float128, _Float128)
 function	f32addf32x	complex.h			_Float32 (_Float32x, _Float32x)
 function	f32addf64	complex.h			_Float32 (_Float64, _Float64)
@@ -1509,6 +1611,7 @@ function	fadd	complex.h			float (double, double)
 function	faddl	complex.h			float (long double, long double)
 function	fallocate	fcntl.h			int (int, int, long, long)
 function	fallocate64	fcntl.h			int (int, int, long, long)
+struct	fanotify_event_metadata	sys/fanotify.h	24	8	fanotify_event_metadata
 function	fanotify_init	sys/fanotify.h			int (unsigned int, unsigned int)
 function	fanotify_mark	sys/fanotify.h			int (int, unsigned int, unsigned long, int, char const*)
 function	fchdir	arpa/nameser.h			int (int)
@@ -1522,8 +1625,14 @@ function	fcntl	fcntl.h			int (int, int, ...)
 function	fcntl64	fcntl.h			int (int, int, ...)
 function	fcvt	complex.h			char* (double, int, int*, int*)
 function	fcvt_r	complex.h			int (double, int, int*, int*, char*, unsigned long)
+typedef	fd_mask	aio.h	8	8	long
 typedef	fd_set	aio.h	128	8	fd_set
 function	fdatasync	arpa/nameser.h			int (int)
+struct	fddi_8022_1_hdr	netinet/if_fddi.h	3	1	fddi_8022_1_hdr
+struct	fddi_8022_2_hdr	netinet/if_fddi.h	4	1	fddi_8022_2_hdr
+struct	fddi_header	netinet/if_fddi.h	13	1	fddi_header
+struct	fddi_snap_hdr	netinet/if_fddi.h	8	1	fddi_snap_hdr
+struct	fddihdr	netinet/if_fddi.h	21	1	fddihdr
 function	fdim	complex.h			double (double, double)
 function	fdimf	complex.h			float (float, float)
 function	fdimf128	complex.h			_Float128 (_Float128, _Float128)
@@ -1777,6 +1886,8 @@ function	fromfpxf32x	complex.h			long (_Float32x, int, unsigned int)
 function	fromfpxf64	complex.h			long (_Float64, int, unsigned int)
 function	fromfpxf64x	complex.h			long (_Float64x, int, unsigned int)
 function	fromfpxl	complex.h			long (long double, int, unsigned int)
+typedef	fsblkcnt64_t	aio.h	8	8	unsigned long
+typedef	fsblkcnt_t	aio.h	8	8	unsigned long
 function	fscanf	argp.h			int (_IO_FILE*, char const*, ...)
 function	fsconfig	sys/mount.h			int (int, unsigned int, char const*, void const*, int)
 function	fseek	argp.h			int (_IO_FILE*, long, int)
@@ -1785,6 +1896,9 @@ function	fseeko64	argp.h			int (_IO_FILE*, long, int)
 function	fsetpos	argp.h			int (_IO_FILE*, _G_fpos_t const*)
 function	fsetpos64	argp.h			int (_IO_FILE*, _G_fpos64_t const*)
 function	fsetxattr	sys/xattr.h			int (int, char const*, void const*, unsigned long, int)
+typedef	fsfilcnt64_t	aio.h	8	8	unsigned long
+typedef	fsfilcnt_t	aio.h	8	8	unsigned long
+typedef	fsid_t	aio.h	8	4	__fsid_t
 function	fsmount	sys/mount.h			int (int, unsigned int, unsigned int)
 function	fsopen	sys/mount.h			int (char const*, unsigned int)
 function	fspick	sys/mount.h			int (int, char const*, unsigned int)
@@ -1822,6 +1936,8 @@ function	fts_read	fts.h			_ftsent* (FTS*)
 function	fts_set	fts.h			int (FTS*, _ftsent*, int)
 function	ftw	ftw.h			int (char const*, int (*)(char const*, stat const*, int), int)
 function	ftw64	ftw.h			int (char const*, int (*)(char const*, stat64 const*, int), int)
+struct	full_sockaddr_ax25	netax25/ax25.h	72	4	full_sockaddr_ax25
+struct	full_sockaddr_rose	netrose/rose.h	64	4	full_sockaddr_rose
 function	funlockfile	argp.h			void (_IO_FILE*)
 function	futimens	ftw.h			int (int, timespec const*)
 function	futimes	lastlog.h			int (int, timeval const*)
@@ -1836,6 +1952,7 @@ function	gai_error	netdb.h			int (gaicb*)
 function	gai_strerror	netdb.h			char const* (int)
 function	gai_suspend	netdb.h			int (gaicb const* const*, int, timespec const*)
 struct	gaicb	netdb.h	56	8	gaicb
+struct	gaih_addrtuple	nss.h	40	8	gaih_addrtuple
 function	gamma	complex.h			double (double)
 function	gammaf	complex.h			float (float)
 function	gammal	complex.h			long double (long double)
@@ -2018,9 +2135,12 @@ function	gnu_dev_minor	sys/sysmacros.h			unsigned int (unsigned long)
 function	gnu_get_libc_release	gnu/libc-version.h			char const* ()
 function	gnu_get_libc_version	gnu/libc-version.h			char const* ()
 function	grantpt	complex.h			int (int)
+typedef	greg_t	arpa/nameser.h	8	8	long long
 typedef	gregset_t	arpa/nameser.h	184	8	long long [23]
 struct	group	grp.h	32	8	group
+struct	group_filter	arpa/inet.h	272	8	group_filter
 function	group_member	arpa/nameser.h			int (unsigned int)
+struct	group_req	arpa/inet.h	136	8	group_req
 struct	group_source_req	arpa/inet.h	264	8	group_source_req
 function	gsignal	arpa/nameser.h			int (int)
 function	gtty	sgtty.h			int (int, sgttyb*)
@@ -2065,9 +2185,14 @@ function	if_indextoname	net/if.h			char* (unsigned int, char*)
 struct	if_nameindex	net/if.h	16	8	if_nameindex
 function	if_nameindex	net/if.h			if_nameindex* ()
 function	if_nametoindex	net/if.h			unsigned int (char const*)
+struct	ifaddr	net/if.h	48	8	ifaddr
 struct	ifaddrs	ifaddrs.h	56	8	ifaddrs
+struct	ifconf	net/if.h	16	8	ifconf
 struct	ifmap	net/if.h	24	8	ifmap
+struct	ifpppcstatsreq	net/if_ppp.h	120	8	ifpppcstatsreq
+struct	ifpppstatsreq	net/if_ppp.h	120	8	ifpppstatsreq
 struct	ifreq	net/if.h	40	8	ifreq
+struct	igmp	netinet/igmp.h	8	4	igmp
 struct	ih_idseq	netinet/ip_icmp.h	4	2	
 struct	ih_pmtu	netinet/ip_icmp.h	4	2	
 struct	ih_rtradv	netinet/ip_icmp.h	4	2	
@@ -2091,6 +2216,8 @@ struct	in_addr	arpa/inet.h	4	4	in_addr
 typedef	in_addr_t	arpa/inet.h	4	4	unsigned int
 struct	in_pktinfo	arpa/inet.h	12	4	in_pktinfo
 typedef	in_port_t	arpa/inet.h	2	2	unsigned short
+function	inb	sys/io.h			unsigned char (unsigned short)
+function	inb_p	sys/io.h			unsigned char (unsigned short)
 function	inet6_opt_append	arpa/inet.h			int (void*, unsigned int, int, unsigned char, unsigned int, unsigned char, void**)
 function	inet6_opt_find	arpa/inet.h			int (void*, unsigned int, int, unsigned char, unsigned int*, void**)
 function	inet6_opt_finish	arpa/inet.h			int (void*, unsigned int, int)
@@ -2127,14 +2254,20 @@ function	inet_pton	arpa/inet.h			int (int, char const*, void*)
 function	initgroups	grp.h			int (char const*, unsigned int)
 function	initstate	complex.h			char* (unsigned int, char*, unsigned long)
 function	initstate_r	complex.h			int (unsigned int, char*, unsigned long, random_data*)
+function	inl	sys/io.h			unsigned int (unsigned short)
+function	inl_p	sys/io.h			unsigned int (unsigned short)
 function	innetgr	netdb.h			int (char const*, char const*, char const*, char const*)
+typedef	ino64_t	aio.h	8	8	unsigned long
 typedef	ino_t	aio.h	8	8	unsigned long
 function	inotify_add_watch	sys/inotify.h			int (int, char const*, unsigned int)
 struct	inotify_event	sys/inotify.h	16	4	inotify_event
 function	inotify_init	sys/inotify.h			int ()
 function	inotify_init1	sys/inotify.h			int (int)
 function	inotify_rm_watch	sys/inotify.h			int (int, int)
+function	insb	sys/io.h			void (unsigned short, void*, unsigned long)
+function	insl	sys/io.h			void (unsigned short, void*, unsigned long)
 function	insque	search.h			void (void*, void*)
+function	insw	sys/io.h			void (unsigned short, void*, unsigned long)
 typedef	int16_t	aio.h	2	2	short
 typedef	int32_t	aio.h	4	4	int
 typedef	int64_t	aio.h	8	8	long
@@ -2149,20 +2282,40 @@ typedef	int_least64_t	arpa/nameser.h	8	8	long
 typedef	int_least8_t	arpa/nameser.h	1	1	signed char
 typedef	intmax_t	arpa/nameser.h	8	8	long
 typedef	intptr_t	arpa/nameser.h	8	8	long
+function	inw	sys/io.h			unsigned short (unsigned short)
+function	inw_p	sys/io.h			unsigned short (unsigned short)
 function	ioctl	net/if_ppp.h			int (int, unsigned long, ...)
 function	ioperm	sys/io.h			int (unsigned long, unsigned long, int)
 function	iopl	sys/io.h			int (int)
 struct	iovec	arpa/inet.h	16	8	iovec
 struct	ip	netinet/ip.h	20	4	ip
+struct	ip6_dest	netinet/ip6.h	2	1	ip6_dest
+struct	ip6_ext	netinet/ip6.h	2	1	ip6_ext
+struct	ip6_frag	netinet/ip6.h	8	4	ip6_frag
+struct	ip6_hbh	netinet/ip6.h	2	1	ip6_hbh
 struct	ip6_hdr	netinet/ip6.h	40	4	ip6_hdr
 struct	ip6_hdrctl	netinet/ip6.h	8	4	
 struct	ip6_mtuinfo	arpa/inet.h	32	4	ip6_mtuinfo
+struct	ip6_opt	netinet/ip6.h	2	1	ip6_opt
+struct	ip6_opt_jumbo	netinet/ip6.h	6	1	ip6_opt_jumbo
+struct	ip6_opt_nsap	netinet/ip6.h	4	1	ip6_opt_nsap
+struct	ip6_opt_router	netinet/ip6.h	4	1	ip6_opt_router
+struct	ip6_opt_tunnel	netinet/ip6.h	3	1	ip6_opt_tunnel
+struct	ip6_rthdr	netinet/ip6.h	4	1	ip6_rthdr
+struct	ip6_rthdr0	netinet/ip6.h	8	4	ip6_rthdr0
 struct	ip_mreq	arpa/inet.h	8	4	ip_mreq
+struct	ip_mreq_source	arpa/inet.h	12	4	ip_mreq_source
 struct	ip_mreqn	arpa/inet.h	12	4	ip_mreqn
+struct	ip_msfilter	arpa/inet.h	20	4	ip_msfilter
+struct	ip_opts	arpa/inet.h	44	4	ip_opts
 struct	ip_timestamp	netinet/ip.h	40	4	ip_timestamp
 struct	ipc_perm	sys/ipc.h	48	8	ipc_perm
 struct	iphdr	netinet/ip.h	20	4	iphdr
 struct	ipv6_mreq	arpa/inet.h	20	4	ipv6_mreq
+struct	ipx_config_data	netipx/ipx.h	2	1	ipx_config_data
+struct	ipx_interface_definition	netipx/ipx.h	32	8	ipx_interface_definition
+struct	ipx_route_def	netipx/ipx.h	40	8	ipx_route_def
+struct	ipx_route_definition	netipx/ipx.h	24	8	ipx_route_definition
 function	iruserok	netdb.h			int (unsigned int, int, char const*, char const*)
 function	iruserok_af	netdb.h			int (void const*, int, char const*, char const*, unsigned short)
 function	isalnum	argp.h			int (int)
@@ -2347,6 +2500,7 @@ function	localtime	complex.h			tm* (long const*)
 function	localtime_r	complex.h			tm* (long const*, tm*)
 function	lockf	arpa/nameser.h			int (int, int, long)
 function	lockf64	arpa/nameser.h			int (int, int, long)
+typedef	loff_t	aio.h	8	8	long
 function	log	complex.h			double (double)
 function	log10	complex.h			double (double)
 function	log10f	complex.h			float (float)
@@ -2519,12 +2673,18 @@ function	mremap	sys/mman.h			void* (void*, unsigned long, unsigned long, int, ..
 function	msgctl	sys/msg.h			int (int, int, msqid_ds*)
 function	msgget	sys/msg.h			int (int, int)
 struct	msghdr	arpa/inet.h	56	8	msghdr
+struct	msginfo	sys/msg.h	32	4	msginfo
 typedef	msglen_t	sys/msg.h	8	8	unsigned long
 typedef	msgqnum_t	sys/msg.h	8	8	unsigned long
 function	msgrcv	sys/msg.h			long (int, void*, unsigned long, long, int)
 function	msgsnd	sys/msg.h			int (int, void const*, unsigned long, int)
 struct	msqid_ds	sys/msg.h	120	8	msqid_ds
 function	msync	sys/mman.h			int (void*, unsigned long, int)
+struct	mt_tape_info	sys/mtio.h	16	8	mt_tape_info
+struct	mtconfiginfo	sys/mtio.h	48	8	mtconfiginfo
+struct	mtget	sys/mtio.h	48	8	mtget
+struct	mtop	sys/mtio.h	8	4	mtop
+struct	mtpos	sys/mtio.h	8	8	mtpos
 function	mtrace	mcheck.h			void ()
 function	mtx_destroy	threads.h			void (mtx_t*)
 function	mtx_init	threads.h			int (mtx_t*, int)
@@ -2537,6 +2697,9 @@ function	munlock	sys/mman.h			int (void const*, unsigned long)
 function	munlockall	sys/mman.h			int ()
 function	munmap	sys/mman.h			int (void*, unsigned long)
 function	muntrace	mcheck.h			void ()
+typedef	n_long	netinet/in_systm.h	4	4	unsigned int
+typedef	n_short	netinet/in_systm.h	2	2	unsigned short
+typedef	n_time	netinet/in_systm.h	4	4	unsigned int
 function	name_to_handle_at	fcntl.h			int (int, char const*, file_handle*, int*, int)
 function	nan	complex.h			double (char const*)
 function	nanf	complex.h			float (char const*)
@@ -2567,6 +2730,7 @@ function	nearbyintf64	complex.h			_Float64 (_Float64)
 function	nearbyintf64x	complex.h			_Float64x (_Float64x)
 function	nearbyintl	complex.h			long double (long double)
 struct	netent	netdb.h	24	8	netent
+struct	netinfo	protocols/routed.h	20	4	netinfo
 function	newlocale	complex.h			__locale_struct* (int, char const*, __locale_struct*)
 function	nextafter	complex.h			double (double, double)
 function	nextafterf	complex.h			float (float, float)
@@ -2605,6 +2769,10 @@ typedef	nl_item	langinfo.h	4	4	int
 function	nl_langinfo	langinfo.h			char* (int)
 function	nl_langinfo_l	langinfo.h			char* (int, __locale_struct*)
 typedef	nlink_t	aio.h	8	8	unsigned long
+struct	npioctl	net/if_ppp.h	8	4	npioctl
+struct	nr_ctl_struct	netrom/netrom.h	16	8	nr_ctl_struct
+struct	nr_parms_struct	netrom/netrom.h	36	4	nr_parms_struct
+struct	nr_route_struct	netrom/netrom.h	112	4	nr_route_struct
 function	nrand48	complex.h			long (unsigned short*)
 function	nrand48_r	complex.h			int (unsigned short*, drand48_data*, long*)
 typedef	ns_class	arpa/nameser.h	4	4	__ns_class
@@ -2637,6 +2805,10 @@ function	ns_skiprr	arpa/nameser.h			int (unsigned char const*, unsigned char con
 function	ns_sprintrr	arpa/nameser.h			int (__ns_msg const*, __ns_rr const*, char const*, char const*, char*, unsigned long)
 function	ns_sprintrrf	arpa/nameser.h			int (unsigned char const*, unsigned long, char const*, __ns_class, __ns_type, unsigned long, unsigned char const*, unsigned long, char const*, char const*, char*, unsigned long)
 function	ns_subdomain	arpa/nameser.h			int (char const*, char const*)
+typedef	ns_tcp_tsig_state	arpa/nameser.h	544	8	
+struct	ns_tcp_tsig_state	arpa/nameser.h	544	8	ns_tcp_tsig_state
+typedef	ns_tsig_key	arpa/nameser.h	2072	8	
+struct	ns_tsig_key	arpa/nameser.h	2072	8	ns_tsig_key
 typedef	ns_type	arpa/nameser.h	4	4	__ns_type
 function	ntohl	arpa/inet.h			unsigned int (unsigned int)
 function	ntohs	arpa/inet.h			unsigned short (unsigned short)
@@ -2670,6 +2842,17 @@ object	opterr	argp.h	4	4	int
 object	optind	argp.h	4	4	int
 struct	option	argp.h	32	8	option
 object	optopt	argp.h	4	4	int
+function	outb	sys/io.h			void (unsigned char, unsigned short)
+function	outb_p	sys/io.h			void (unsigned char, unsigned short)
+function	outl	sys/io.h			void (unsigned int, unsigned short)
+function	outl_p	sys/io.h			void (unsigned int, unsigned short)
+struct	outmp	protocols/rwhod.h	20	4	outmp
+function	outsb	sys/io.h			void (unsigned short, void const*, unsigned long)
+function	outsl	sys/io.h			void (unsigned short, void const*, unsigned long)
+function	outsw	sys/io.h			void (unsigned short, void const*, unsigned long)
+function	outw	sys/io.h			void (unsigned short, unsigned short)
+function	outw_p	sys/io.h			void (unsigned short, unsigned short)
+struct	packet_mreq	netpacket/packet.h	16	4	packet_mreq
 function	parse_printf_format	printf.h			unsigned long (char const*, unsigned long, int*)
 struct	passwd	pwd.h	48	8	passwd
 function	pathconf	arpa/nameser.h			long (char const*, int)
@@ -2739,6 +2922,13 @@ function	powf64	complex.h			_Float64 (_Float64, _Float64)
 function	powf64x	complex.h			_Float64x (_Float64x, _Float64x)
 function	powl	complex.h			long double (long double, long double)
 function	ppoll	poll.h			int (pollfd*, unsigned long, timespec const*, __sigset_t const*)
+struct	ppp_comp_stats	net/if_ppp.h	80	8	ppp_comp_stats
+struct	ppp_idle	net/if_ppp.h	16	8	ppp_idle
+struct	ppp_idle32	net/if_ppp.h	8	4	ppp_idle32
+struct	ppp_idle64	net/if_ppp.h	16	8	ppp_idle64
+struct	ppp_option_data	net/if_ppp.h	16	8	ppp_option_data
+struct	ppp_stats	net/if_ppp.h	76	4	ppp_stats
+struct	pppstat	net/if_ppp.h	44	4	pppstat
 function	prctl	sys/prctl.h			int (int, ...)
 function	pread	arpa/nameser.h			long (int, void*, unsigned long, long)
 function	pread64	arpa/nameser.h			long (int, void*, unsigned long, long)
@@ -2747,6 +2937,7 @@ function	preadv2	sys/uio.h			long (int, iovec const*, int, long, int)
 function	preadv64	sys/uio.h			long (int, iovec const*, int, long)
 function	preadv64v2	sys/uio.h			long (int, iovec const*, int, long, int)
 typedef	prfpregset_t	proc_service.h	512	8	user_fpregs_struct
+typedef	prgregset_t	proc_service.h	216	8	unsigned long long [27]
 function	printf	argp.h			int (char const*, ...)
 typedef	printf_arginfo_function	printf.h			int (printf_info const*, unsigned long, int*)
 typedef	printf_arginfo_size_function	printf.h			int (printf_info const*, unsigned long, int*, int*)
@@ -2766,10 +2957,24 @@ function	profil	arpa/nameser.h			int (unsigned short*, unsigned long, unsigned l
 object	program_invocation_name	argp.h	8	8	char*
 object	program_invocation_short_name	argp.h	8	8	char*
 struct	protoent	netdb.h	24	8	protoent
+typedef	prpsinfo_t	proc_service.h	136	8	elf_prpsinfo
+typedef	prstatus_t	proc_service.h	336	8	elf_prstatus
+typedef	ps_err_e	proc_service.h	4	4	ps_err_e
+function	ps_get_thread_area	proc_service.h			ps_err_e (ps_prochandle*, int, int, void**)
+function	ps_getpid	proc_service.h			int (ps_prochandle*)
+function	ps_lcontinue	proc_service.h			ps_err_e (ps_prochandle*, int)
+function	ps_lgetfpregs	proc_service.h			ps_err_e (ps_prochandle*, int, user_fpregs_struct*)
 function	ps_lgetregs	proc_service.h			ps_err_e (ps_prochandle*, int, unsigned long long*)
+function	ps_lsetfpregs	proc_service.h			ps_err_e (ps_prochandle*, int, user_fpregs_struct const*)
+function	ps_lsetregs	proc_service.h			ps_err_e (ps_prochandle*, int, unsigned long long const*)
+function	ps_lstop	proc_service.h			ps_err_e (ps_prochandle*, int)
+function	ps_pcontinue	proc_service.h			ps_err_e (ps_prochandle*)
 function	ps_pdread	proc_service.h			ps_err_e (ps_prochandle*, void*, void*, unsigned long)
 function	ps_pdwrite	proc_service.h			ps_err_e (ps_prochandle*, void*, void const*, unsigned long)
 function	ps_pglobal_lookup	proc_service.h			ps_err_e (ps_prochandle*, char const*, char const*, void**)
+function	ps_pstop	proc_service.h			ps_err_e (ps_prochandle*)
+function	ps_ptread	proc_service.h			ps_err_e (ps_prochandle*, void*, void*, unsigned long)
+function	ps_ptwrite	proc_service.h			ps_err_e (ps_prochandle*, void*, void const*, unsigned long)
 typedef	psaddr_t	proc_service.h	8	8	void*
 function	pselect	aio.h			int (int, fd_set*, fd_set*, fd_set*, timespec const*, __sigset_t const*)
 function	psiginfo	arpa/nameser.h			void (siginfo_t const*, char const*)
@@ -2949,9 +3154,11 @@ function	qfcvt_r	complex.h			int (long double, int, int*, int*, char*, unsigned 
 function	qgcvt	complex.h			char* (long double, int, char*)
 function	qsort	complex.h			void (void*, unsigned long, unsigned long, int (*)(void const*, void const*))
 function	qsort_r	complex.h			void (void*, unsigned long, unsigned long, int (*)(void const*, void const*, void*), void*)
+typedef	quad_t	aio.h	8	8	long
 function	quick_exit	complex.h			void (int)
 function	quotactl	sys/quota.h			int (int, char const*, int, char*)
 struct	r_debug	link.h	40	8	r_debug
+struct	r_debug_extended	link.h	48	8	r_debug_extended
 function	raise	arpa/nameser.h			int (int)
 function	rand	complex.h			int ()
 function	rand_r	complex.h			int (unsigned int*)
@@ -2988,6 +3195,7 @@ function	recv	arpa/inet.h			long (int, void*, unsigned long, int)
 function	recvfrom	arpa/inet.h			long (int, void*, unsigned long, int, sockaddr*, unsigned int*)
 function	recvmmsg	arpa/inet.h			int (int, mmsghdr*, unsigned int, int, timespec*)
 function	recvmsg	arpa/inet.h			long (int, msghdr*, int)
+typedef	reg_errcode_t	re_comp.h	4	4	reg_errcode_t
 typedef	reg_syntax_t	re_comp.h	8	8	unsigned long
 function	regcomp	re_comp.h			int (re_pattern_buffer*, char const*, int)
 function	regerror	re_comp.h			unsigned long (int, re_pattern_buffer const*, char*, unsigned long)
@@ -2998,6 +3206,7 @@ function	register_printf_function	printf.h			int (int, int (*)(_IO_FILE*, printf
 function	register_printf_modifier	printf.h			int (wchar_t const*)
 function	register_printf_specifier	printf.h			int (int, int (*)(_IO_FILE*, printf_info const*, void const* const*), int (*)(printf_info const*, unsigned long, int*, int*))
 function	register_printf_type	printf.h			int (void (*)(void*, __va_list_tag (*) [1]))
+typedef	register_t	aio.h	8	8	long
 typedef	regmatch_t	re_comp.h	8	4	regmatch_t
 typedef	regoff_t	re_comp.h	4	4	int
 function	remainder	complex.h			double (double, double)
@@ -3052,11 +3261,16 @@ function	rintf32x	complex.h			_Float32x (_Float32x)
 function	rintf64	complex.h			_Float64 (_Float64)
 function	rintf64x	complex.h			_Float64x (_Float64x)
 function	rintl	complex.h			long double (long double)
+struct	rip	protocols/routed.h	24	4	rip
 typedef	rlim64_t	sys/resource.h	8	8	unsigned long
 typedef	rlim_t	sys/resource.h	8	8	unsigned long
 struct	rlimit	sys/resource.h	16	8	rlimit
 struct	rlimit64	sys/resource.h	16	8	rlimit64
 function	rmdir	arpa/nameser.h			int (char const*)
+typedef	rose_address	netrose/rose.h	5	1	rose_address
+struct	rose_cause_struct	netrose/rose.h	2	1	rose_cause_struct
+struct	rose_facilities_struct	netrose/rose.h	128	4	rose_facilities_struct
+struct	rose_route_struct	netrose/rose.h	88	2	rose_route_struct
 function	round	complex.h			double (double)
 function	roundeven	complex.h			double (double)
 function	roundevenf	complex.h			float (float)
@@ -3144,6 +3358,7 @@ struct	sembuf	sys/sem.h	6	2	sembuf
 function	semctl	sys/sem.h			int (int, int, int, ...)
 function	semget	sys/sem.h			int (int, int, int)
 struct	semid_ds	sys/sem.h	104	8	semid_ds
+struct	seminfo	sys/sem.h	40	4	seminfo
 function	semop	sys/sem.h			int (int, sembuf*, unsigned long)
 function	semtimedop	sys/sem.h			int (int, sembuf*, unsigned long, timespec const*)
 function	send	arpa/inet.h			long (int, void const*, unsigned long, int)
@@ -3225,11 +3440,21 @@ function	setutent	lastlog.h			void ()
 function	setutxent	utmpx.h			void ()
 function	setvbuf	argp.h			int (_IO_FILE*, char*, int, unsigned long)
 function	setxattr	sys/xattr.h			int (char const*, char const*, void const*, unsigned long, int)
+struct	sg_header	scsi/sg.h	36	4	sg_header
+struct	sg_io_hdr	scsi/sg.h	88	8	sg_io_hdr
+typedef	sg_io_hdr_t	scsi/sg.h	88	8	sg_io_hdr
+struct	sg_iovec	scsi/sg.h	16	8	sg_iovec
+typedef	sg_iovec_t	scsi/sg.h	16	8	sg_iovec
+struct	sg_req_info	scsi/sg.h	24	8	sg_req_info
+typedef	sg_req_info_t	scsi/sg.h	24	8	sg_req_info
+struct	sg_scsi_id	scsi/sg.h	32	4	sg_scsi_id
 function	sgetsgent	gshadow.h			sgrp* (char const*)
 function	sgetsgent_r	gshadow.h			int (char const*, sgrp*, char*, unsigned long, sgrp**)
 function	sgetspent	shadow.h			spwd* (char const*)
 function	sgetspent_r	shadow.h			int (char const*, spwd*, char*, unsigned long, spwd**)
 struct	sgrp	gshadow.h	32	8	sgrp
+struct	shaperconf	net/if_shaper.h	20	4	shaperconf
+struct	shm_info	sys/shm.h	48	8	shm_info
 function	shm_open	sys/mman.h			int (char const*, int, unsigned int)
 function	shm_unlink	sys/mman.h			int (char const*)
 function	shmat	sys/shm.h			void* (int, void const*, int)
@@ -3238,8 +3463,10 @@ function	shmctl	sys/shm.h			int (int, int, shmid_ds*)
 function	shmdt	sys/shm.h			int (void const*)
 function	shmget	sys/shm.h			int (int, unsigned long, int)
 struct	shmid_ds	sys/shm.h	112	8	shmid_ds
+struct	shminfo	sys/shm.h	72	8	shminfo
 function	shutdown	arpa/inet.h			int (int, int)
 typedef	sig_atomic_t	arpa/nameser.h	4	4	int
+typedef	sig_t	arpa/nameser.h	8	8	void (*)(int)
 function	sigabbrev_np	argz.h			char const* (int)
 struct	sigaction	arpa/nameser.h	152	8	sigaction
 function	sigaction	arpa/nameser.h			int (int, sigaction const*, sigaction*)
@@ -3255,6 +3482,7 @@ struct	sigevent	aio.h	64	8	sigevent
 typedef	sigevent_t	aio.h	64	8	sigevent
 function	sigfillset	arpa/nameser.h			int (__sigset_t*)
 function	siggetmask	arpa/nameser.h			int ()
+typedef	sighandler_t	arpa/nameser.h	8	8	void (*)(int)
 function	sighold	arpa/nameser.h			int (int)
 function	sigignore	arpa/nameser.h			int (int)
 typedef	siginfo_t	arpa/nameser.h	128	8	siginfo_t
@@ -3285,6 +3513,7 @@ function	sigstack	arpa/nameser.h			int (sigstack*, sigstack*)
 function	sigsuspend	arpa/nameser.h			int (__sigset_t const*)
 function	sigtimedwait	arpa/nameser.h			int (__sigset_t const*, siginfo_t*, timespec const*)
 union	sigval	aio.h	8	8	sigval
+typedef	sigval_t	arpa/nameser.h	8	8	sigval
 function	sigwait	arpa/nameser.h			int (__sigset_t const*, int*)
 function	sigwaitinfo	arpa/nameser.h			int (__sigset_t const*, siginfo_t*)
 function	sin	complex.h			double (double)
@@ -3312,12 +3541,21 @@ function	sinhf64x	complex.h			_Float64x (_Float64x)
 function	sinhl	complex.h			long double (long double)
 function	sinl	complex.h			long double (long double)
 typedef	size_t	aio.h	8	8	unsigned long
+object	slc_names	arpa/telnet.h			char* []
 function	sleep	arpa/nameser.h			unsigned int (unsigned int)
 function	snprintf	argp.h			int (char*, unsigned long, char const*, ...)
 struct	sockaddr	arpa/inet.h	16	2	sockaddr
+struct	sockaddr_ash	netash/ash.h	32	4	sockaddr_ash
+struct	sockaddr_at	netatalk/at.h	16	2	sockaddr_at
+struct	sockaddr_ax25	netax25/ax25.h	16	4	sockaddr_ax25
+struct	sockaddr_ec	neteconet/ec.h	16	8	sockaddr_ec
 struct	sockaddr_in	arpa/inet.h	16	4	sockaddr_in
 struct	sockaddr_in6	arpa/inet.h	28	4	sockaddr_in6
+struct	sockaddr_ipx	netipx/ipx.h	16	4	sockaddr_ipx
+struct	sockaddr_iucv	netiucv/iucv.h	32	4	sockaddr_iucv
 struct	sockaddr_ll	netpacket/packet.h	20	4	sockaddr_ll
+struct	sockaddr_pkt	net/if_packet.h	18	2	sockaddr_pkt
+struct	sockaddr_rose	netrose/rose.h	28	4	sockaddr_rose
 struct	sockaddr_storage	arpa/inet.h	128	8	sockaddr_storage
 struct	sockaddr_un	sys/un.h	110	2	sockaddr_un
 function	sockatmark	arpa/inet.h			int (int)
@@ -3512,6 +3750,7 @@ function	strverscmp	argz.h			int (char const*, char const*)
 function	strxfrm	argz.h			unsigned long (char*, char const*, unsigned long)
 function	strxfrm_l	argz.h			unsigned long (char*, char const*, unsigned long, __locale_struct*)
 function	stty	sgtty.h			int (int, sgttyb const*)
+typedef	suseconds_t	aio.h	8	8	long
 function	swab	arpa/nameser.h			void (void const*, void*, long)
 function	swapcontext	ucontext.h			int (ucontext_t*, ucontext_t const*)
 function	swapoff	sys/swap.h			int (char const*)
@@ -3553,18 +3792,27 @@ function	tcflush	pty.h			int (int, int)
 function	tcgetattr	pty.h			int (int, termios*)
 function	tcgetpgrp	arpa/nameser.h			int (int)
 function	tcgetsid	pty.h			int (int)
+struct	tcp_cookie_transactions	netinet/tcp.h	544	2	tcp_cookie_transactions
 struct	tcp_info	netinet/tcp.h	104	4	tcp_info
+struct	tcp_md5sig	netinet/tcp.h	216	8	tcp_md5sig
+struct	tcp_repair_opt	netinet/tcp.h	8	4	tcp_repair_opt
+struct	tcp_repair_window	netinet/tcp.h	20	4	tcp_repair_window
 typedef	tcp_seq	netinet/tcp.h	4	4	unsigned int
+struct	tcp_zerocopy_receive	netinet/tcp.h	16	8	tcp_zerocopy_receive
 struct	tcphdr	netinet/tcp.h	20	4	tcphdr
 function	tcsendbreak	pty.h			int (int, int)
 function	tcsetattr	pty.h			int (int, int, termios const*)
 function	tcsetpgrp	arpa/nameser.h			int (int, int)
 typedef	td_err_e	thread_db.h	4	4	td_err_e
 typedef	td_event_e	thread_db.h	4	4	td_event_e
+struct	td_event_msg	thread_db.h	24	8	td_event_msg
 typedef	td_event_msg_t	thread_db.h	24	8	td_event_msg
+typedef	td_eventbuf_t	thread_db.h	24	8	td_eventbuf_t
 function	td_init	thread_db.h			td_err_e ()
 typedef	td_key_iter_f	thread_db.h			int (unsigned int, void (*)(void*), void*)
 function	td_log	thread_db.h			td_err_e ()
+struct	td_notify	thread_db.h	16	8	td_notify
+typedef	td_notify_e	thread_db.h	4	4	td_notify_e
 typedef	td_notify_t	thread_db.h	16	8	td_notify
 function	td_symbol_list	thread_db.h			char const** ()
 function	td_ta_clear_event	thread_db.h			td_err_e (td_thragent const*, td_thr_events*)
@@ -3581,6 +3829,7 @@ function	td_ta_new	thread_db.h			td_err_e (ps_prochandle*, td_thragent**)
 function	td_ta_reset_stats	thread_db.h			td_err_e (td_thragent const*)
 function	td_ta_set_event	thread_db.h			td_err_e (td_thragent const*, td_thr_events*)
 function	td_ta_setconcurrency	thread_db.h			td_err_e (td_thragent const*, int)
+struct	td_ta_stats	thread_db.h	40	4	td_ta_stats
 typedef	td_ta_stats_t	thread_db.h	40	4	td_ta_stats
 function	td_ta_thr_iter	thread_db.h			td_err_e (td_thragent const*, int (*)(td_thrhandle const*, void*), void*, td_thr_state_e, int, __sigset_t*, unsigned int)
 function	td_ta_tsd_iter	thread_db.h			td_err_e (td_thragent const*, int (*)(unsigned int, void (*)(void*), void*), void*)
@@ -3589,6 +3838,7 @@ function	td_thr_dbresume	thread_db.h			td_err_e (td_thrhandle const*)
 function	td_thr_dbsuspend	thread_db.h			td_err_e (td_thrhandle const*)
 function	td_thr_event_enable	thread_db.h			td_err_e (td_thrhandle const*, int)
 function	td_thr_event_getmsg	thread_db.h			td_err_e (td_thrhandle const*, td_event_msg*)
+struct	td_thr_events	thread_db.h	8	4	td_thr_events
 typedef	td_thr_events_t	thread_db.h	8	4	td_thr_events
 function	td_thr_get_info	thread_db.h			td_err_e (td_thrhandle const*, td_thrinfo*)
 function	td_thr_getfpregs	thread_db.h			td_err_e (td_thrhandle const*, user_fpregs_struct*)
@@ -3607,13 +3857,17 @@ typedef	td_thr_state_e	thread_db.h	4	4	td_thr_state_e
 function	td_thr_tls_get_addr	thread_db.h			td_err_e (td_thrhandle const*, void*, unsigned long, void**)
 function	td_thr_tlsbase	thread_db.h			td_err_e (td_thrhandle const*, unsigned long, void**)
 function	td_thr_tsd	thread_db.h			td_err_e (td_thrhandle const*, unsigned int, void**)
+typedef	td_thr_type_e	thread_db.h	4	4	td_thr_type_e
 function	td_thr_validate	thread_db.h			td_err_e (td_thrhandle const*)
 typedef	td_thragent_t	thread_db.h			td_thragent
+struct	td_thrhandle	thread_db.h	16	8	td_thrhandle
 typedef	td_thrhandle_t	thread_db.h	16	8	td_thrhandle
+struct	td_thrinfo	thread_db.h	384	8	td_thrinfo
 typedef	td_thrinfo_t	thread_db.h	384	8	td_thrinfo
 function	tdelete	search.h			void* (void const*, void**, int (*)(void const*, void const*))
 function	tdestroy	search.h			void (void*, void (*)(void*))
 function	tee	fcntl.h			long (int, int, unsigned long, unsigned int)
+object	telcmds	arpa/telnet.h			char* []
 function	telldir	dirent.h			long (__dirstream*)
 function	tempnam	argp.h			char* (char const*, char const*)
 struct	termios	pty.h	60	4	termios
@@ -3640,6 +3894,7 @@ typedef	thrd_start_t	threads.h	8	8	int (*)(void*)
 typedef	thrd_t	threads.h	8	8	unsigned long
 function	thrd_yield	threads.h			void ()
 typedef	thread_key_t	thread_db.h	4	4	unsigned int
+typedef	thread_t	thread_db.h	8	8	unsigned long
 function	time	complex.h			long (long*)
 typedef	time_t	aio.h	8	8	long
 struct	timeb	sys/timeb.h	16	8	timeb
@@ -3658,6 +3913,7 @@ function	times	sys/times.h			long (tms*)
 struct	timespec	aio.h	16	8	timespec
 function	timespec_get	complex.h			int (timespec*, int)
 function	timespec_getres	complex.h			int (timespec*, int)
+struct	timestamp	netinet/ip.h	40	4	timestamp
 struct	timeval	aio.h	16	8	timeval
 struct	timex	pthread.h	208	8	timex
 struct	timezone	lastlog.h	8	4	timezone
@@ -3695,6 +3951,10 @@ function	towlower	complex.h			unsigned int (unsigned int)
 function	towlower_l	complex.h			unsigned int (unsigned int, __locale_struct*)
 function	towupper	complex.h			unsigned int (unsigned int)
 function	towupper_l	complex.h			unsigned int (unsigned int, __locale_struct*)
+struct	tr_statistics	netinet/if_tr.h	168	8	tr_statistics
+struct	trh_hdr	netinet/if_tr.h	32	2	trh_hdr
+struct	trllc	netinet/if_tr.h	8	2	trllc
+struct	trn_hdr	netinet/if_tr.h	32	2	trn_hdr
 function	trunc	complex.h			double (double)
 function	truncate	arpa/nameser.h			int (char const*, long)
 function	truncate64	arpa/nameser.h			int (char const*, long)
@@ -3706,6 +3966,7 @@ function	truncf64	complex.h			_Float64 (_Float64)
 function	truncf64x	complex.h			_Float64x (_Float64x)
 function	truncl	complex.h			long double (long double)
 function	tsearch	search.h			void* (void const*, void**, int (*)(void const*, void const*))
+struct	tsp	protocols/timed.h	88	8	tsp
 function	tss_create	threads.h			int (unsigned int*, void (*)(void*))
 function	tss_delete	threads.h			void (unsigned int)
 typedef	tss_dtor_t	threads.h	8	8	void (*)(void*)
@@ -3720,6 +3981,15 @@ function	twalk	search.h			void (void const*, void (*)(void const*, VISIT, int))
 function	twalk_r	search.h			void (void const*, void (*)(void const*, VISIT, void*), void*)
 object	tzname	pthread.h	16	8	char* [2]
 function	tzset	complex.h			void ()
+typedef	u_char	aio.h	1	1	unsigned char
+typedef	u_int	aio.h	4	4	unsigned int
+typedef	u_int16_t	aio.h	2	2	unsigned short
+typedef	u_int32_t	aio.h	4	4	unsigned int
+typedef	u_int64_t	aio.h	8	8	unsigned long
+typedef	u_int8_t	aio.h	1	1	unsigned char
+typedef	u_long	aio.h	8	8	unsigned long
+typedef	u_quad_t	aio.h	8	8	unsigned long
+typedef	u_short	aio.h	2	2	unsigned short
 function	ualarm	arpa/nameser.h			unsigned int (unsigned int, unsigned int)
 typedef	ucontext_t	arpa/nameser.h	968	8	
 struct	ucontext_t	arpa/nameser.h	968	8	ucontext_t
@@ -3742,6 +4012,7 @@ function	ufromfpxf64	complex.h			unsigned long (_Float64, int, unsigned int)
 function	ufromfpxf64x	complex.h			unsigned long (_Float64x, int, unsigned int)
 function	ufromfpxl	complex.h			unsigned long (long double, int, unsigned int)
 typedef	uid_t	aio.h	4	4	unsigned int
+typedef	uint	aio.h	4	4	unsigned int
 typedef	uint16_t	arpa/inet.h	2	2	unsigned short
 typedef	uint32_t	arpa/inet.h	4	4	unsigned int
 typedef	uint64_t	arpa/inet.h	8	8	unsigned long
@@ -3758,6 +4029,7 @@ typedef	uintmax_t	arpa/nameser.h	8	8	unsigned long
 typedef	uintptr_t	arpa/nameser.h	8	8	unsigned long
 function	ulckpwdf	shadow.h			int ()
 function	ulimit	ulimit.h			long (int, ...)
+typedef	ulong	aio.h	8	8	unsigned long
 function	umask	ftw.h			unsigned int (unsigned int)
 function	umount	sys/mount.h			int (char const*)
 function	umount2	sys/mount.h			int (char const*, int)
@@ -3771,11 +4043,14 @@ function	unsetenv	complex.h			int (char const*)
 function	unshare	complex.h			int (int)
 function	updwtmp	lastlog.h			void (char const*, utmp const*)
 function	updwtmpx	utmpx.h			void (char const*, utmpx const*)
+typedef	useconds_t	aio.h	4	4	unsigned int
 function	uselocale	complex.h			__locale_struct* (__locale_struct*)
 struct	user	proc_service.h	912	8	user
 struct	user_fpregs_struct	proc_service.h	512	8	user_fpregs_struct
 struct	user_regs_struct	proc_service.h	216	8	user_regs_struct
+typedef	ushort	aio.h	2	2	unsigned short
 function	usleep	arpa/nameser.h			int (unsigned int)
+struct	utimbuf	utime.h	16	8	utimbuf
 function	utime	utime.h			int (char const*, utimbuf const*)
 function	utimensat	ftw.h			int (int, char const*, timespec const*, int)
 function	utimes	lastlog.h			int (char const*, timeval const*)
@@ -3798,6 +4073,7 @@ function	vfscanf	argp.h			int (_IO_FILE*, char const*, __va_list_tag*)
 function	vfwprintf	complex.h			int (_IO_FILE*, wchar_t const*, __va_list_tag*)
 function	vfwscanf	complex.h			int (_IO_FILE*, wchar_t const*, __va_list_tag*)
 function	vhangup	arpa/nameser.h			int ()
+struct	vjstat	net/if_ppp.h	32	4	vjstat
 function	vlimit	sys/vlimit.h			int (__vlimit_resource, int)
 function	vmsplice	fcntl.h			long (int, iovec const*, unsigned long, unsigned int)
 function	vprintf	argp.h			int (char const*, __va_list_tag*)
@@ -3889,6 +4165,8 @@ function	wctype	complex.h			unsigned long (char const*)
 function	wctype_l	complex.h			unsigned long (char const*, __locale_struct*)
 typedef	wctype_t	wctype.h	8	8	unsigned long
 function	wcwidth	complex.h			int (wchar_t)
+struct	whod	protocols/rwhod.h	1068	4	whod
+struct	whoent	protocols/rwhod.h	24	4	
 struct	winsize	net/if_ppp.h	8	2	winsize
 typedef	wint_t	gconv.h	4	4	unsigned int
 function	wmemcmp	complex.h			int (wchar_t const*, wchar_t const*, unsigned long)

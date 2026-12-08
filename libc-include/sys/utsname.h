@@ -2,6 +2,9 @@
 /* sys/utsname.h: system name structure (XSH <sys/utsname.h>). */
 #ifndef __NIJI_H_sys_utsname_h
 #define __NIJI_H_sys_utsname_h 1
+#ifndef _SYS_UTSNAME_H
+# define _SYS_UTSNAME_H 1
+#endif
 
 #include <features.h>
 
@@ -24,32 +27,26 @@ struct utsname;
 #  define __NIJI_D_uname 1
 extern int uname (struct utsname *) __NIJI_NOTHROW;
 # endif
-# ifndef _UTSNAME_DOMAIN_LENGTH
-#  define _UTSNAME_DOMAIN_LENGTH 65
-# endif
-# ifndef _UTSNAME_LENGTH
-#  define _UTSNAME_LENGTH 65
-# endif
-# ifndef _UTSNAME_MACHINE_LENGTH
-#  define _UTSNAME_MACHINE_LENGTH 65
+# define _UTSNAME_LENGTH 65
+# define _UTSNAME_DOMAIN_LENGTH _UTSNAME_LENGTH
+# ifndef _UTSNAME_SYSNAME_LENGTH
+#  define _UTSNAME_SYSNAME_LENGTH _UTSNAME_LENGTH
 # endif
 # ifndef _UTSNAME_NODENAME_LENGTH
-#  define _UTSNAME_NODENAME_LENGTH 65
+#  define _UTSNAME_NODENAME_LENGTH _UTSNAME_LENGTH
 # endif
 # ifndef _UTSNAME_RELEASE_LENGTH
-#  define _UTSNAME_RELEASE_LENGTH 65
-# endif
-# ifndef _UTSNAME_SYSNAME_LENGTH
-#  define _UTSNAME_SYSNAME_LENGTH 65
+#  define _UTSNAME_RELEASE_LENGTH _UTSNAME_LENGTH
 # endif
 # ifndef _UTSNAME_VERSION_LENGTH
-#  define _UTSNAME_VERSION_LENGTH 65
+#  define _UTSNAME_VERSION_LENGTH _UTSNAME_LENGTH
+# endif
+# ifndef _UTSNAME_MACHINE_LENGTH
+#  define _UTSNAME_MACHINE_LENGTH _UTSNAME_LENGTH
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef SYS_NMLN
-#  define SYS_NMLN 65
-# endif
+#if defined __USE_MISC
+# define SYS_NMLN _UTSNAME_LENGTH
 #endif
 
 

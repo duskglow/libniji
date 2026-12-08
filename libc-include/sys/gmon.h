@@ -2,6 +2,9 @@
 /* sys/gmon.h: the profiling run-time's interface (gprof(1): monstartup, _mcleanup and the gmon data structures). */
 #ifndef __NIJI_H_sys_gmon_h
 #define __NIJI_H_sys_gmon_h 1
+#ifndef _SYS_GMON_H
+# define _SYS_GMON_H 1
+#endif
 
 #include <features.h>
 #include <sys/types.h>
@@ -27,48 +30,25 @@ extern void _mcleanup (void) __NIJI_NOTHROW;
 #  define __NIJI_D_monstartup 1
 extern void monstartup (long unsigned int, long unsigned int) __NIJI_NOTHROW;
 # endif
-# ifndef ARCDENSITY
-#  define ARCDENSITY 3
-# endif
-# ifndef GMON_PROF_BUSY
-#  define GMON_PROF_BUSY 1
-# endif
-# ifndef GMON_PROF_ERROR
-#  define GMON_PROF_ERROR 2
-# endif
-# ifndef GMON_PROF_OFF
-#  define GMON_PROF_OFF 3
-# endif
-# ifndef GMON_PROF_ON
-#  define GMON_PROF_ON 0
-# endif
-# ifndef GPROF_COUNT
-#  define GPROF_COUNT 1
-# endif
-# ifndef GPROF_FROMS
-#  define GPROF_FROMS 2
-# endif
-# ifndef GPROF_GMONPARAM
-#  define GPROF_GMONPARAM 4
-# endif
-# ifndef GPROF_STATE
-#  define GPROF_STATE 0
-# endif
-# ifndef GPROF_TOS
-#  define GPROF_TOS 3
-# endif
-# ifndef HASHFRACTION
-#  define HASHFRACTION 2
-# endif
-# ifndef HISTFRACTION
-#  define HISTFRACTION 2
-# endif
-# ifndef MAXARCS
-#  define MAXARCS 1048576
-# endif
-# ifndef MINARCS
-#  define MINARCS 50
-# endif
+# define HISTFRACTION 2
+# define HASHFRACTION 2
+# define ARCDENSITY 3
+# define MINARCS 50
+# define MAXARCS 1048576
+# define GMON_PROF_ON 0
+# define GMON_PROF_BUSY 1
+# define GMON_PROF_ERROR 2
+# define GMON_PROF_OFF 3
+# define GPROF_STATE 0
+# define GPROF_COUNT 1
+# define GPROF_FROMS 2
+# define GPROF_TOS 3
+# define GPROF_GMONPARAM 4
+#endif
+
+#if 1
+# define ROUNDDOWN(x, y) (((x) / (y)) * (y))
+# define ROUNDUP(x, y) ((((x) + (y) - 1) / (y)) * (y))
 #endif
 
 __NIJI_END_C

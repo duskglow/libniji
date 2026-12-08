@@ -2,12 +2,15 @@
 /* dlfcn.h: dynamic linking (POSIX XSH <dlfcn.h>, dlopen(3), dlinfo(3), dladdr(3), dl_find_object(3)). */
 #ifndef __NIJI_H_dlfcn_h
 #define __NIJI_H_dlfcn_h 1
+#ifndef _DLFCN_H
+# define _DLFCN_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef __NIJI_D_struct_dl_find_object
 #  define __NIJI_D_struct_dl_find_object 1
 struct dl_find_object {
@@ -26,7 +29,7 @@ struct dl_find_object {
 typedef unsigned long size_t;
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef __NIJI_D_Dl_info
 #  define __NIJI_D_Dl_info 1
 typedef struct {
@@ -94,7 +97,7 @@ extern void *dlopen (const char *, int) __NIJI_NOTHROW;
 extern void *dlsym (void *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 struct dl_find_object;
 # ifndef __NIJI_D__dl_find_object
 #  define __NIJI_D__dl_find_object 1
@@ -124,56 +127,94 @@ extern void *dlmopen (long, const char *, int) __NIJI_NOTHROW;
 #  define __NIJI_D_dlvsym 1
 extern void *dlvsym (void *, const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 # endif
+# ifndef __NIJI_D_anon_RTLD_DI_CONFIGADDR
+#  define __NIJI_D_anon_RTLD_DI_CONFIGADDR 1
+#  if !defined RTLD_DI_LMID || !defined RTLD_DI_LINKMAP || !defined RTLD_DI_CONFIGADDR || !defined RTLD_DI_SERINFO || !defined RTLD_DI_SERINFOSIZE || !defined RTLD_DI_ORIGIN \
+    || !defined RTLD_DI_PROFILENAME || !defined RTLD_DI_PROFILEOUT || !defined RTLD_DI_TLS_MODID || !defined RTLD_DI_TLS_DATA || !defined RTLD_DI_MAX || !defined RTLD_DI_PHDR
+enum {
+#  ifndef RTLD_DI_LMID
+  RTLD_DI_LMID = 1,
+#  endif
+#  ifndef RTLD_DI_LINKMAP
+  RTLD_DI_LINKMAP = 2,
+#  endif
+#  ifndef RTLD_DI_CONFIGADDR
+  RTLD_DI_CONFIGADDR = 3,
+#  endif
+#  ifndef RTLD_DI_SERINFO
+  RTLD_DI_SERINFO = 4,
+#  endif
+#  ifndef RTLD_DI_SERINFOSIZE
+  RTLD_DI_SERINFOSIZE = 5,
+#  endif
+#  ifndef RTLD_DI_ORIGIN
+  RTLD_DI_ORIGIN = 6,
+#  endif
+#  ifndef RTLD_DI_PROFILENAME
+  RTLD_DI_PROFILENAME = 7,
+#  endif
+#  ifndef RTLD_DI_PROFILEOUT
+  RTLD_DI_PROFILEOUT = 8,
+#  endif
+#  ifndef RTLD_DI_TLS_MODID
+  RTLD_DI_TLS_MODID = 9,
+#  endif
+#  ifndef RTLD_DI_TLS_DATA
+  RTLD_DI_TLS_DATA = 10,
+#  endif
+#  ifndef RTLD_DI_MAX
+  RTLD_DI_MAX = 11,
+#  endif
+#  ifndef RTLD_DI_PHDR
+  RTLD_DI_PHDR = 11,
+#  endif
+};
+#  endif
+# endif
+# ifndef __NIJI_D_anon_RTLD_DL_LINKMAP
+#  define __NIJI_D_anon_RTLD_DL_LINKMAP 1
+#  if !defined RTLD_DL_SYMENT || !defined RTLD_DL_LINKMAP
+enum {
+#  ifndef RTLD_DL_SYMENT
+  RTLD_DL_SYMENT = 1,
+#  endif
+#  ifndef RTLD_DL_LINKMAP
+  RTLD_DL_LINKMAP = 2,
+#  endif
+};
+#  endif
+# endif
 #endif
 #if 1
-# ifndef RTLD_BINDING_MASK
-#  define RTLD_BINDING_MASK 3
-# endif
-# ifndef RTLD_DEEPBIND
-#  define RTLD_DEEPBIND 8
-# endif
-# ifndef RTLD_GLOBAL
-#  define RTLD_GLOBAL 256
-# endif
-# ifndef RTLD_LAZY
-#  define RTLD_LAZY 1
-# endif
-# ifndef RTLD_LOCAL
-#  define RTLD_LOCAL 0
-# endif
-# ifndef RTLD_NODELETE
-#  define RTLD_NODELETE 4096
-# endif
-# ifndef RTLD_NOLOAD
-#  define RTLD_NOLOAD 4
-# endif
-# ifndef RTLD_NOW
-#  define RTLD_NOW 2
-# endif
+# define RTLD_LAZY 1
+# define RTLD_NOW 2
+# define RTLD_BINDING_MASK 3
+# define RTLD_NOLOAD 4
+# define RTLD_DEEPBIND 8
+# define RTLD_GLOBAL 256
+# define RTLD_LOCAL 0
+# define RTLD_NODELETE 4096
 #endif
-#if __NIJI_GNU
-# ifndef DLFO_STRUCT_HAS_EH_COUNT
-#  define DLFO_STRUCT_HAS_EH_COUNT 0
-# endif
-# ifndef DLFO_STRUCT_HAS_EH_DBASE
-#  define DLFO_STRUCT_HAS_EH_DBASE 0
-# endif
-# ifndef LM_ID_BASE
-#  define LM_ID_BASE 0
-# endif
-# ifndef LM_ID_NEWLM
-#  define LM_ID_NEWLM (-1)
-# endif
+#if defined __USE_GNU
+# define DLFO_STRUCT_HAS_EH_DBASE 0
+# define DLFO_STRUCT_HAS_EH_COUNT 0
+# define LM_ID_BASE 0
+# define LM_ID_NEWLM (-1)
+#endif
+#if 1
+# define RTLD_NEXT ((void *) (-1L))
+# define RTLD_DEFAULT ((void *) 0L)
+#endif
+
+/* A call through a pointer into a loaded object (libniji keeps no per-call profile of loaded objects: the call). */
+#if defined __USE_GNU
+# define DL_CALL_FCT(fctp, args) ((*(fctp)) args)
 #endif
 
 /* dlsym(3): the pseudo-handles. RTLD_DEFAULT searches the global scope; RTLD_NEXT the objects after the caller. */
-#if 1
-# define RTLD_DEFAULT ((void *) 0L)
-# define RTLD_NEXT ((void *) (-1L))
-#endif
 
 /* dl_find_object(3): the segment type that carries the exception-handling frame table (PT_GNU_EH_FRAME). */
-#if __NIJI_GNU
+#if defined __USE_GNU
 # define DLFO_EH_SEGMENT_TYPE 1685382480
 #endif
 

@@ -1,0 +1,4 @@
+---
+order: 260
+---
+visibility.tsv (HEADERS-ALWAYS-INLINE-BITS-POLL, D-X.189, coordinator note #9154): one row added by hand, `bits/poll.h - include-error *`, from a black-box probe on the reference system (Ubuntu GLIBC 2.39-0ubuntu8.9, GCC 13): `#include <bits/poll.h>` alone fails in all 40 configurations of ftm-configs.tsv; no other row changed.

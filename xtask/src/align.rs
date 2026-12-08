@@ -15,7 +15,10 @@ use std::process::Command;
 
 /// Flags every product crate build gets (`libc-so`, `libm-so`), first in the list so a caller's
 /// own flags (`BENCH_RUSTFLAGS`, the v3 measurement build) are appended after them.
-pub const PRODUCT_RUSTFLAGS: &[&str] = &["-Cllvm-args=-align-all-functions=6"];
+/// `-Csymbol-mangling-version=v0`: the product tooling names Rust symbols by their v0 (`_R`) form
+/// (`hottext::key`, the start-up and layout lists). v0 is the pinned compiler's default but not that of
+/// every compiler `rust-version` admits (1.96's is the legacy form), so it is stated (D-X.185).
+pub const PRODUCT_RUSTFLAGS: &[&str] = &["-Cllvm-args=-align-all-functions=6", "-Csymbol-mangling-version=v0"];
 
 /// What the workspace root is spelled as in the products (PRODUCT-PATH-REMAP).
 pub const REMAP_ROOT: &str = "/niji";
@@ -155,7 +158,9 @@ mod tests {
         let e = encoded_rustflags(Path::new("/x/y"), Some("-Ctarget-cpu=x86-64-v3"));
         let v: Vec<&str> = e.split('\x1f').collect();
         assert_eq!(v[0], "-Cllvm-args=-align-all-functions=6");
-        assert_eq!(v[1], "--remap-path-prefix=/x/y=/niji", "the workspace root is remapped in every product build");
+        // D-X.185: the product tooling keys on v0 (`_R`) names, whatever the compiler's default mangling.
+        assert_eq!(v[1], "-Csymbol-mangling-version=v0", "every product build states v0 mangling");
+        assert_eq!(v[2], "--remap-path-prefix=/x/y=/niji", "the workspace root is remapped in every product build");
         assert_eq!(*v.last().unwrap(), "-Ctarget-cpu=x86-64-v3");
     }
 }

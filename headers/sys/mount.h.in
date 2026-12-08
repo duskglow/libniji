@@ -6,16 +6,20 @@
 #include <features.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <linux/mount.h>
 #include <fcntl.h>
-
-/* The terminal ioctl names and `struct winsize`, which <sys/ioctl.h> shows, are emitted below until libniji generates
-   <sys/ioctl.h> (slice 7's tail); this header includes it then. A <sys/ioctl.h> from outside libniji's tree is never
-   included: its definitions carry no __NIJI_D_ guard, so each would be defined a second time here. */
+/* <fcntl.h> before the kernel's header: <linux/mount.h> defines OPEN_TREE_CLOEXEC as O_CLOEXEC, and a tool that
+   reads definitions in order (gcc -fdump-go-spec, libgo) keeps it only when O_CLOEXEC is defined first, as the
+   reference has it (HEADERS-STAGE2-GAPS-O). */
+#include <linux/mount.h>
+#include <sys/ioctl.h>
 
 __NIJI_BEGIN_C
 
-@@owns NULL max_align_t mount_attr f_owner_ex TCSETS2 TTYDEF_CFLAG TTYDEF_IFLAG TTYDEF_LFLAG TTYDEF_OFLAG TTYDEF_SPEED
+@@owns NULL max_align_t mount_attr f_owner_ex
+/* The MS_* names: <linux/mount.h> (included above) defines each as a macro of its value; here each becomes an
+   enumerator of one enumeration and a macro naming it (D-X.173), MS_NOUSER included (the kernel's (1<<31) overflows
+   int; the enumerator's value is the same int). */
+@@replace-macros
 @@emit
 
 @@if NULL

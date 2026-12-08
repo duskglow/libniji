@@ -11,11 +11,7 @@ __NIJI_BEGIN_C
 @@owns-macro dgettext dngettext gettext ngettext
 @@emit
 
-@@if NULL
-# ifndef NULL
-@@null NULL
-# endif
-#endif
+@@fragments
 
 __NIJI_END_C
 

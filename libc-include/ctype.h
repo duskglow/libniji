@@ -4,15 +4,160 @@
    and (*__ctype_toupper_loc ())[c] (int32_t tables, index -128..255). */
 #ifndef __NIJI_H_ctype_h
 #define __NIJI_H_ctype_h 1
+#ifndef _CTYPE_H
+# define _CTYPE_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
+#endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -22,8 +167,124 @@ typedef long __off_t;
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
 # endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
 #endif
 #if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
@@ -95,37 +356,21 @@ extern int tolower (int) __NIJI_NOTHROW;
 extern int toupper (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_isctype
-#  define __NIJI_D_isctype 1
-extern int isctype (int, int) __NIJI_NOTHROW;
-# endif
-#endif
 #if __NIJI_ISOC >= 1999
 # ifndef __NIJI_D_isblank
 #  define __NIJI_D_isblank 1
 extern int isblank (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
-# ifndef __NIJI_D__tolower
-#  define __NIJI_D__tolower 1
-extern int _tolower (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D__toupper
-#  define __NIJI_D__toupper 1
-extern int _toupper (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isascii
-#  define __NIJI_D_isascii 1
-extern int isascii (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_toascii
-#  define __NIJI_D_toascii 1
-extern int toascii (int) __NIJI_NOTHROW;
-# endif
-#endif
 #if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D___tolower_l
+#  define __NIJI_D___tolower_l 1
+extern int __tolower_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___toupper_l
+#  define __NIJI_D___toupper_l 1
+extern int __toupper_l (int, locale_t) __NIJI_NOTHROW;
+# endif
 # ifndef __NIJI_D_isalnum_l
 #  define __NIJI_D_isalnum_l 1
 extern int isalnum_l (int, locale_t) __NIJI_NOTHROW;
@@ -183,19 +428,85 @@ extern int tolower_l (int, locale_t) __NIJI_NOTHROW;
 extern int toupper_l (int, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_isctype
+#  define __NIJI_D_isctype 1
+extern int isctype (int, int) __NIJI_NOTHROW;
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef __NIJI_D__tolower
+#  define __NIJI_D__tolower 1
+extern int _tolower (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D__toupper
+#  define __NIJI_D__toupper 1
+extern int _toupper (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isascii
+#  define __NIJI_D_isascii 1
+extern int isascii (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_toascii
+#  define __NIJI_D_toascii 1
+extern int toascii (int) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
-# ifndef __NIJI_D_enum__ISalnum
-#  define __NIJI_D_enum__ISalnum 1
+# ifndef __NIJI_D_anon__ISalnum
+#  define __NIJI_D_anon__ISalnum 1
+#  if !defined _ISalnum || !defined _ISupper
+enum {
 #  ifndef _ISalnum
-enum { _ISalnum = 8 };
+  _ISalnum = 8,
 #  endif
-# endif
-# ifndef __NIJI_D_enum__ISupper
-#  define __NIJI_D_enum__ISupper 1
 #  ifndef _ISupper
-enum { _ISupper = 256 };
+  _ISupper = 256,
+#  endif
+};
 #  endif
 # endif
+# define __FD_SETSIZE 1024
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+#endif
+
+/* __tolower_l and __toupper_l: declared functions (the exports tolower_l and toupper_l call when the compiler
+   optimizes; R-H7: postgresql-17), and in C when it optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE) also
+   macros that call them, as the reference's header shows them (black-box probe, -O0 and -O2, C and C++). */
+#if __NIJI_POSIX >= 200809
+# if defined __OPTIMIZE__ && !defined __cplusplus
+#  define __tolower_l(c, l) __tolower_l ((c), (l))
+#  define __toupper_l(c, l) __toupper_l ((c), (l))
+# endif
+#endif
+
+/* _ISbit (BIT): the mask of class bit BIT (0..15) in the table's little-endian 16-bit entries, the value the class
+   constants below have: bits 0-7 are the entry's high byte, 8-15 its low byte. Defined in every configuration, as in
+   the reference (black-box probe of its values; libstdc++'s GNU locale model, ctype_members.cc, names it;
+   HEADERS-STAGE2-GAPS-I). */
+#ifndef _ISbit
+# define _ISbit(bit) ((bit) < 8 ? ((1 << (bit)) << 8) : ((1 << (bit)) >> 8))
 #endif
 
 /* The class masks the macros below name: an enumeration of twelve constants. The visibility probes see macros only, so the
@@ -244,7 +555,11 @@ enum { _ISpunct = 4 };
 
 __NIJI_END_C
 
-#ifndef __cplusplus
+/* __NO_CTYPE (defined by the C++ library's configuration header, libstdc++'s os_defines.h, before any C header it
+   includes): no classification or case macro, so the C++ library's own functions of those names are declared as
+   written; the functions themselves stay declared (black-box probe of the reference, C and C++, with and without it;
+   HEADERS-STAGE2-GAPS-P). Only tolower_l and toupper_l below stay macros under it. */
+#if !defined __cplusplus && !defined __NO_CTYPE
 /* The mask of a class in the table's unsigned short entries (little-endian bit order, Appendix C.9). */
 # define __isctype(c, type) ((*__ctype_b_loc ())[(int) (c)] & (unsigned short) (type))
 # define isalnum(c) __isctype ((c), _ISalnum)
@@ -261,21 +576,30 @@ __NIJI_END_C
 #if __NIJI_ISOC >= 1999 && __NIJI_CXX < 1
 #  define isblank(c) __isctype ((c), _ISblank)
 #endif
-#if __NIJI_FORTIFY >= 1
+/* tolower and toupper are macros in C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE),
+   as in the reference (black-box probe: -O0 and -O2, each with and without _FORTIFY_SOURCE). */
+# ifdef __OPTIMIZE__
 #  define tolower(c) (__extension__ ({ int __c = (c); __c >= -128 && __c < 256 ? (*__ctype_tolower_loc ())[__c] : __c; }))
 #  define toupper(c) (__extension__ ({ int __c = (c); __c >= -128 && __c < 256 ? (*__ctype_toupper_loc ())[__c] : __c; }))
 #endif
 #endif
 
-/* The macros below are macros in C and in C++ (visibility.tsv). */
-#if __NIJI_MISC || __NIJI_XSI >= 400
+/* The macros below are macros in C and in C++ (visibility.tsv), except under __NO_CTYPE (above). */
+#ifndef __NO_CTYPE
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # define _tolower(c) ((int) (*__ctype_tolower_loc ())[(int) (c)])
 # define _toupper(c) ((int) (*__ctype_toupper_loc ())[(int) (c)])
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # define isascii(c) ((((c) & ~0x7f)) == 0)
 # define toascii(c) ((c) & 0x7f)
 #endif
+/* isascii_l and toascii_l: macros only (no library function), where __USE_MISC is; each evaluates c and l once and
+   is isascii or toascii of c, type int, whatever the locale (black-box probe of values, type and evaluations). */
+# ifdef __USE_MISC
+#  define isascii_l(c, l) ((void) (l), isascii (c))
+#  define toascii_l(c, l) ((void) (l), toascii (c))
+# endif
 /* The locale_t forms (POSIX.1-2008) are macros that call the exported functions of the same name (a macro does not
    expand inside its own replacement), so a call behaves exactly as the function does for every locale argument. */
 #if __NIJI_POSIX >= 200809
@@ -292,10 +616,15 @@ __NIJI_END_C
 # define isupper_l(c, l) isupper_l ((c), (l))
 # define isxdigit_l(c, l) isxdigit_l ((c), (l))
 #endif
-/* Under _FORTIFY_SOURCE a call to tolower_l or toupper_l references __tolower_l or __toupper_l (callsites.tsv). */
-#if __NIJI_FORTIFY >= 1
-# define tolower_l(c, l) __tolower_l ((c), (l))
-# define toupper_l(c, l) __toupper_l ((c), (l))
+#endif
+/* In C when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE; also under __NO_CTYPE), a call to
+   tolower_l or toupper_l references __tolower_l or __toupper_l (callsites.tsv; black-box probe of the reference's
+   macros and of the symbol an -O2 call references). Not in C++. */
+#if __NIJI_POSIX >= 200809
+# if defined __OPTIMIZE__ && !defined __cplusplus
+#  define tolower_l(c, l) __tolower_l ((c), (l))
+#  define toupper_l(c, l) __toupper_l ((c), (l))
+# endif
 #endif
 
 #endif

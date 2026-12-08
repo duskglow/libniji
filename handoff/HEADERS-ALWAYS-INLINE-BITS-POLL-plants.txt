@@ -1,0 +1,24 @@
+# Plants of HEADERS-ALWAYS-INLINE-BITS-POLL (cargo xtask plants; docs/plants.md): the <sys/cdefs.h> vocabulary of D-X.189, <bits/wordsize.h> and <bits/poll.h>, against header_check's units for them (headers-gen first: the templates are the planted files).
+aibp-no-undef | headers/sys/cdefs.h.in | lit:#undef __always_inline ==> | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "^uapi "' | msg:FAIL uapi linux/.* then 
+aibp-ai-no-attr | headers/sys/cdefs.h.in | lit:#define __always_inline __inline __attribute__ ((__always_inline__)) ==> #define __always_inline __inline | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-ai-gone | headers/sys/cdefs.h.in | lit:#define __always_inline __inline __attribute__ ((__always_inline__)) ==> | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-ei-no-gnu-inline | headers/sys/cdefs.h.in | lit:# define __extern_inline extern __inline __attribute__ ((__gnu_inline__)) ==> # define __extern_inline extern __inline | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-redirect-nth-cxx-order | headers/sys/cdefs.h.in | lit:# define __REDIRECT_NTH(name, proto, alias) name proto __THROW __asm__ (__ASMNAME (#alias)) ==> # define __REDIRECT_NTH(name, proto, alias) name proto __asm__ (__ASMNAME (#alias)) __THROW | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary cxx
+aibp-thrownl-cxx-empty | headers/sys/cdefs.h.in | lit:# define __THROWNL __THROW ==> # define __THROWNL | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary cxx
+aibp-maybe-unused-empty | headers/sys/cdefs.h.in | lit:#define __attribute_maybe_unused__ __attribute__ ((__unused__)) ==> #define __attribute_maybe_unused__ | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-static-assert-array | headers/sys/cdefs.h.in | lit:__extension__ _Static_assert (expr, diagnostic) ==> extern int __niji_static_assert[(expr) ? 1 : -1] | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-cdefs-no-wordsize | headers/sys/cdefs.h.in | lit:#include <bits/wordsize.h> ==> | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "sys/cdefs.h declaration vocabulary"' | msg:FAIL sys/cdefs.h declaration vocabulary
+aibp-wordsize-32 | headers/bits/wordsize.h.in | lit:#define __WORDSIZE 64 ==> #define __WORDSIZE 32 | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "bits/wordsize.h alone"' | msg:FAIL bits/wordsize.h alone
+aibp-bits-poll-inverted | headers/bits/poll.h.in | lit:#ifndef __NIJI_H_poll_h ==> #ifdef __NIJI_H_poll_h | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "bits/poll.h"' | msg:FAIL bits/poll.h after (sys/)?poll.h
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# aibp-no-undef: CAUGHT, caught by no test the log names
+# aibp-ai-no-attr: CAUGHT, caught by no test the log names
+# aibp-ai-gone: CAUGHT, caught by no test the log names
+# aibp-ei-no-gnu-inline: CAUGHT, caught by no test the log names
+# aibp-redirect-nth-cxx-order: CAUGHT, caught by no test the log names
+# aibp-thrownl-cxx-empty: CAUGHT, caught by no test the log names
+# aibp-maybe-unused-empty: CAUGHT, caught by no test the log names
+# aibp-static-assert-array: CAUGHT, caught by no test the log names
+# aibp-cdefs-no-wordsize: CAUGHT, caught by no test the log names
+# aibp-wordsize-32: CAUGHT, caught by no test the log names
+# aibp-bits-poll-inverted: CAUGHT, caught by no test the log names

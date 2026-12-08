@@ -1,0 +1,11 @@
+hcp-order | spec/tools/header_check.py | lit:return list(ex.map(lambda job: job(), jobs)) ==> return [f.result() for f in concurrent.futures.as_completed([ex.submit(job) for job in jobs])] | cargo test -p xtask --bin xtask header_check_parallel_prints_the_serial_result | msg:(differ|out of order|unit FAIL lines)
+hcp-cap | spec/tools/header_check.py | lit:    limit_compilers(njobs) ==> | cargo test -p xtask --bin xtask header_check_parallel_prints_the_serial_result | msg:compilers at a time
+hcp-problems | spec/tools/header_check.py | lit:    problems += join_problems(runs) ==>     join_problems(runs) | cargo test -p xtask --bin xtask header_check_parallel_prints_the_serial_result | msg:no problem of the rseq module
+hcp-phase | spec/tools/header_check.py | lit:for before, segment in (([], results[:len(jobs)]), (clang_lines, results[len(jobs):])): ==> for before, segment in ((clang_lines, results[len(jobs):]), ([], results[:len(jobs)])): | cargo test -p xtask --bin xtask header_check_parallel_prints_the_serial_result | msg:unit FAIL lines
+hcp-count | spec/tools/header_check.py | lit:fails, total = fails + failed, total + 1 ==> fails, total = fails + failed, total | cargo test -p xtask --bin xtask header_check_parallel_prints_the_serial_result | msg:failed of
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# hcp-order: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
+# hcp-cap: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
+# hcp-problems: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
+# hcp-phase: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
+# hcp-count: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result

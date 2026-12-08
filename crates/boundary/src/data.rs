@@ -217,13 +217,10 @@ pub static __rseq_size: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 #[allow(non_upper_case_globals)]
 pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
-/// `__niji_build_tag@NIJI_PRIVATE` (L14-10, D-27.22): libniji's `ld.so` refuses a `libc.so.6`
-/// whose tag differs from its own.
-// UNSAFE(export): as above; read only by `ld.so`.
-#[cfg_attr(feature = "runtime", unsafe(no_mangle))]
-#[allow(unsafe_code)]
-#[allow(non_upper_case_globals)]
-pub static __niji_build_tag: [u8; niji_rt::start::private::TAG_LEN] = niji_rt::start::private::tag(option_env!("NIJI_BUILD_TAG"));
+// `__niji_build_tag@NIJI_PRIVATE` (L14-10, D-27.22), which libniji's `ld.so` compares with its own, is not
+// defined here: `cargo xtask so` assembles the build's tag into an object it links into `libc.so.6` and
+// `ld.so` (BUILD-TAG-NARROW), so no crate is compiled with the tag and a source change does not
+// rebuild this crate and every crate built on it.
 
 /// `__niji_thread_db@NIJI_PRIVATE` (spec §22.10, D-22.17): where a debugger's
 /// `libthread_db.so.1` finds the thread list and this build's layout. Only read, by another

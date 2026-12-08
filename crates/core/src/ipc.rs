@@ -43,14 +43,15 @@ pub fn queue_name(name: KStr<'_>) -> Result<KStr<'_>> {
     }
 }
 
-/// `mq_open(name, flags, mode, attr)`: a queue descriptor (always close-on-exec). `mode` and
-/// `attr` are used only with `O_CREAT`.
+/// `mq_open(name, flags, mode, attr)`: a queue descriptor. `mode` and `attr` are used only with
+/// `O_CREAT`. The kernel gets the caller's flags as given; the descriptor is close-on-exec
+/// whatever they say, because Linux makes every queue descriptor so (mq_overview(7); D-25.5).
 pub fn mq_open<S: Sys>(sys: &S, name: KStr<'_>, flags: u32, mode: u32, attr: Option<&MqAttr>) -> Result<Fd> {
     let kname = queue_name(name)?;
     if flags & O_CREAT != 0 {
-        sys.mq_open(kname, flags | O_CLOEXEC, mode, attr)
+        sys.mq_open(kname, flags, mode, attr)
     } else {
-        sys.mq_open(kname, flags | O_CLOEXEC, 0, None)
+        sys.mq_open(kname, flags, 0, None)
     }
 }
 

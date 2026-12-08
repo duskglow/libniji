@@ -2,7 +2,7 @@
 /* pthread.h: threads (XSH <pthread.h>). Appendix C.9: PTHREAD_STACK_MIN (from <limits.h>) is the run-time
    sysconf (_SC_THREAD_STACK_MIN) under _DYNAMIC_STACK_SIZE_SOURCE; pthread_cleanup_push and pthread_cleanup_pop
    are a pair of macros: in C they open and close one block holding a __pthread_unwind_buf_t, registered with
-   __pthread_register_cancel after __sigsetjmp, and unregistered by __pthread_unregister_cancel; in C++ with
+   __pthread_register_cancel after a __sigsetjmp call, and unregistered by __pthread_unregister_cancel; in C++ with
    exceptions they hold a destructor object instead, so that cancellation, which unwinds the stack, runs the
    handler. */
 #ifndef __NIJI_H_pthread_h
@@ -14,36 +14,62 @@
 
 __NIJI_BEGIN_C
 
-/* Only what the cleanup macros call: pthread.h does not show the rest of <setjmp.h>. */
+/* Only what the cleanup macros call: pthread.h does not show the rest of <setjmp.h>, nor the name __sigsetjmp itself
+   (black-box probe: a program's own declaration of __sigsetjmp after <pthread.h>, with any parameter form, is its
+   first, so -Warray-parameter has nothing to compare). The macros call the __sigsetjmp symbol under libniji's own
+   name; that name no longer tells the compiler the call returns twice, so the attribute says it. */
 struct __jmp_buf_tag;
-extern int __sigsetjmp (struct __jmp_buf_tag *, int) __NIJI_NOTHROW;
+extern int __niji_sigsetjmp (struct __jmp_buf_tag *, int) __NIJI_NOTHROW __asm__ ("__sigsetjmp") __attribute__ ((__returns_twice__));
 
 @@owns NULL
 @@owns-macro PTHREAD_CANCELED PTHREAD_MUTEX_INITIALIZER PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP PTHREAD_RWLOCK_INITIALIZER PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP PTHREAD_COND_INITIALIZER pthread_cleanup_push
 @@emit
 
+@@place PTHREAD_CANCELED
 @@if PTHREAD_CANCELED
 # define PTHREAD_CANCELED ((void *) @@value(PTHREAD_CANCELED))
 #endif
+@@end
+
+/* PTHREAD_STACK_MIN in <limits.h>'s form (see the header comment). */
+@@place PTHREAD_STACK_MIN
+@@if PTHREAD_STACK_MIN
+# if __NIJI_DYNSTACK
+#  define PTHREAD_STACK_MIN __sysconf (@@value(_SC_THREAD_STACK_MIN))
+# else
+#  define PTHREAD_STACK_MIN @@value(PTHREAD_STACK_MIN)
+# endif
+#endif
+@@end
 
 /* Static initializers: the bytes of initializers.tsv, as the members of the object they initialise. */
+@@place PTHREAD_MUTEX_INITIALIZER
 @@if PTHREAD_MUTEX_INITIALIZER
 # define PTHREAD_MUTEX_INITIALIZER @@init(PTHREAD_MUTEX_INITIALIZER)
 #endif
+@@end
+@@place PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
 @@if PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
 # define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP @@init(PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP)
 # define PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP @@init(PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP)
 # define PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP @@init(PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP)
 #endif
+@@end
+@@place PTHREAD_RWLOCK_INITIALIZER
 @@if PTHREAD_RWLOCK_INITIALIZER
 # define PTHREAD_RWLOCK_INITIALIZER @@init(PTHREAD_RWLOCK_INITIALIZER)
 #endif
+@@end
+@@place PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP
 @@if PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP
 # define PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP @@init(PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP)
 #endif
+@@end
+@@place PTHREAD_COND_INITIALIZER
 @@if PTHREAD_COND_INITIALIZER
 # define PTHREAD_COND_INITIALIZER @@init(PTHREAD_COND_INITIALIZER)
 #endif
+@@end
 
 /* The handler chain of the pre-unwinding interface: the buffer is the caller's, linked through __prev. */
 @@if pthread_cleanup_push
@@ -78,12 +104,39 @@ public:
 # else
 /* C (and C++ without exceptions): the buffer lives in the block; a cancellation jumps back through the
    __sigsetjmp below and runs the handler, then continues unwinding with __pthread_unwind_next. */
+#  ifdef __cplusplus
+/* C++ without exceptions: the functions this form calls, which the tables show in C only (black-box probe: the
+   reference declares them in C++ exactly where this form is in use, every standard; compiler-rt's tsan runtime,
+   built with -fno-exceptions, calls pthread_cleanup_push). One guard each with their C declarations above. */
+#   ifndef __NIJI_D___pthread_register_cancel
+#    define __NIJI_D___pthread_register_cancel 1
+extern void __pthread_register_cancel (__pthread_unwind_buf_t *);
+#   endif
+#   ifndef __NIJI_D___pthread_unregister_cancel
+#    define __NIJI_D___pthread_unregister_cancel 1
+extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
+#   endif
+#   ifndef __NIJI_D___pthread_unwind_next
+#    define __NIJI_D___pthread_unwind_next 1
+extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
+#   endif
+#   if __NIJI_GNU
+#    ifndef __NIJI_D___pthread_register_cancel_defer
+#     define __NIJI_D___pthread_register_cancel_defer 1
+extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
+#    endif
+#    ifndef __NIJI_D___pthread_unregister_cancel_restore
+#     define __NIJI_D___pthread_unregister_cancel_restore 1
+extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
+#    endif
+#   endif
+#  endif
 #  define pthread_cleanup_push(routine, arg) \
   do { \
     __pthread_unwind_buf_t __cancel_buf; \
     void (*__cancel_routine) (void *) = (routine); \
     void *__cancel_arg = (arg); \
-    int __not_first_call = __sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
+    int __not_first_call = __niji_sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
     if (__builtin_expect (__not_first_call, 0)) \
       { \
         __cancel_routine (__cancel_arg); \
@@ -103,7 +156,7 @@ public:
     __pthread_unwind_buf_t __cancel_buf; \
     void (*__cancel_routine) (void *) = (routine); \
     void *__cancel_arg = (arg); \
-    int __not_first_call = __sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
+    int __not_first_call = __niji_sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
     if (__builtin_expect (__not_first_call, 0)) \
       { \
         __cancel_routine (__cancel_arg); \

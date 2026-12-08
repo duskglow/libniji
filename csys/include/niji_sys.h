@@ -257,6 +257,7 @@ long niji_sys_socket(long a0, long a1, long a2);
 long niji_sys_socketpair(long a0, long a1, long a2, void *a3);
 long niji_sys_bind(long a0, const void *a1, long a2);
 long niji_sys_listen(long a0, long a1);
+long niji_sys_accept(long a0, void *a1, void *a2);
 long niji_sys_accept4(long a0, void *a1, void *a2, long a3);
 long niji_sys_connect(long a0, const void *a1, long a2);
 long niji_sys_shutdown(long a0, long a1);

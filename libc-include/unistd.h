@@ -2,15 +2,148 @@
 /* unistd.h: standard symbolic constants and types (XSH <unistd.h>). The _SC_, _CS_ and _PC_ names are enumerators and macros of the same value. */
 #ifndef __NIJI_H_unistd_h
 #define __NIJI_H_unistd_h 1
+#ifndef _UNISTD_H
+# define _UNISTD_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -20,9 +153,124 @@ typedef long __off_t;
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
 # endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
-typedef unsigned long size_t;
+#  if !defined __STDC_VERSION_STDDEF_H__
+#   define __need_size_t
+#   include <stddef.h>
+#  endif
 # endif
 # ifndef __NIJI_D_ssize_t
 #  define __NIJI_D_ssize_t 1
@@ -33,12 +281,6 @@ typedef long ssize_t;
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
 typedef long off64_t;
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
-# ifndef __NIJI_D_socklen_t
-#  define __NIJI_D_socklen_t 1
-typedef unsigned int socklen_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
@@ -58,6 +300,10 @@ typedef int pid_t;
 #  define __NIJI_D_uid_t 1
 typedef unsigned int uid_t;
 # endif
+# ifndef __NIJI_D_useconds_t
+#  define __NIJI_D_useconds_t 1
+typedef unsigned int useconds_t;
+# endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
 # ifndef __NIJI_D_intptr_t
@@ -65,10 +311,16 @@ typedef unsigned int uid_t;
 typedef long intptr_t;
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_environ
-#  define __NIJI_D_environ 1
-extern char * * environ;
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef __NIJI_D_socklen_t
+#  define __NIJI_D_socklen_t 1
+typedef unsigned int socklen_t;
+# endif
+#endif
+#if 1
+# ifndef __NIJI_D___environ
+#  define __NIJI_D___environ 1
+extern char * * __environ;
 # endif
 #endif
 #if __NIJI_POSIX >= 2
@@ -89,6 +341,12 @@ extern int optind;
 extern int optopt;
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_environ
+#  define __NIJI_D_environ 1
+extern char * * environ;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D__exit
 #  define __NIJI_D__exit 1
@@ -104,11 +362,11 @@ extern unsigned int alarm (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_chdir
 #  define __NIJI_D_chdir 1
-extern int chdir (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int chdir (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_chown
 #  define __NIJI_D_chown 1
-extern int chown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int chown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_close
 #  define __NIJI_D_close 1
@@ -116,7 +374,7 @@ extern int close (int);
 # endif
 # ifndef __NIJI_D_dup
 #  define __NIJI_D_dup 1
-extern int dup (int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int dup (int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_dup2
 #  define __NIJI_D_dup2 1
@@ -124,15 +382,15 @@ extern int dup2 (int, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_execl
 #  define __NIJI_D_execl 1
-extern int execl (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __sentinel__ (0)));
+extern int execl (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_execle
 #  define __NIJI_D_execle 1
-extern int execle (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __sentinel__ (1)));
+extern int execle (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_execlp
 #  define __NIJI_D_execlp 1
-extern int execlp (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __sentinel__ (0)));
+extern int execlp (const char *, const char *, ...) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 # ifndef __NIJI_D_execv
 #  define __NIJI_D_execv 1
@@ -160,7 +418,7 @@ extern int fsync (int);
 # endif
 # ifndef __NIJI_D_getcwd
 #  define __NIJI_D_getcwd 1
-extern char *getcwd (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern char *getcwd (char *, unsigned long) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getegid
 #  define __NIJI_D_getegid 1
@@ -176,7 +434,7 @@ extern unsigned int getgid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getgroups
 #  define __NIJI_D_getgroups 1
-extern int getgroups (int, unsigned int *) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int getgroups (int, unsigned int *) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getlogin
 #  define __NIJI_D_getlogin 1
@@ -204,7 +462,7 @@ extern int isatty (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_link
 #  define __NIJI_D_link 1
-extern int link (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __warn_unused_result__));
+extern int link (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_lseek
 #  define __NIJI_D_lseek 1
@@ -224,11 +482,11 @@ extern int pause (void);
 # endif
 # ifndef __NIJI_D_pipe
 #  define __NIJI_D_pipe 1
-extern int pipe (int *) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int pipe (int [2]) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_read
 #  define __NIJI_D_read 1
-extern long read (int, void *, unsigned long) __attribute__ ((__warn_unused_result__));
+extern long read (int, void *, unsigned long) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_rmdir
 #  define __NIJI_D_rmdir 1
@@ -236,7 +494,7 @@ extern int rmdir (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)))
 # endif
 # ifndef __NIJI_D_setgid
 #  define __NIJI_D_setgid 1
-extern int setgid (unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setgid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setpgid
 #  define __NIJI_D_setpgid 1
@@ -248,7 +506,7 @@ extern int setsid (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setuid
 #  define __NIJI_D_setuid 1
-extern int setuid (unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setuid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sleep
 #  define __NIJI_D_sleep 1
@@ -272,7 +530,7 @@ extern char *ttyname (int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ttyname_r
 #  define __NIJI_D_ttyname_r 1
-extern int ttyname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2), __warn_unused_result__));
+extern int ttyname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_unlink
 #  define __NIJI_D_unlink 1
@@ -280,10 +538,204 @@ extern int unlink (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))
 # endif
 # ifndef __NIJI_D_write
 #  define __NIJI_D_write 1
-extern long write (int, const void *, unsigned long) __attribute__ ((__nonnull__ (2), __warn_unused_result__));
+extern long write (int, const void *, unsigned long) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_LFS64
+# ifndef __NIJI_D_ftruncate64
+#  define __NIJI_D_ftruncate64 1
+extern int ftruncate64 (int, long) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_lseek64
+#  define __NIJI_D_lseek64 1
+extern long lseek64 (int, long, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_pread64
+#  define __NIJI_D_pread64 1
+extern long pread64 (int, void *, unsigned long, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_pwrite64
+#  define __NIJI_D_pwrite64 1
+extern long pwrite64 (int, const void *, unsigned long, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_truncate64
+#  define __NIJI_D_truncate64 1
+extern int truncate64 (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 400
+# ifndef __NIJI_D_ctermid
+#  define __NIJI_D_ctermid 1
+extern char *ctermid (char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_cuserid
+#  define __NIJI_D_cuserid 1
+extern char *cuserid (char *);
+# endif
+#endif
+#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 500
+# ifndef __NIJI_D_pthread_atfork
+#  define __NIJI_D_pthread_atfork 1
+extern int pthread_atfork (void (*) (void), void (*) (void), void (*) (void)) __NIJI_NOTHROW;
+# endif
+#endif
+#if __NIJI_POSIX >= 199309
+# ifndef __NIJI_D_fdatasync
+#  define __NIJI_D_fdatasync 1
+extern int fdatasync (int);
+# endif
+#endif
+#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
+# ifndef __NIJI_D_ftruncate
+#  define __NIJI_D_ftruncate 1
+#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#   if __NIJI_FOB64
+extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+#   else
+extern int ftruncate (int, long) __NIJI_NOTHROW __NIJI_FWUR;
+#   endif
+#  elif __NIJI_FOB64
+extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 199506
+# ifndef __NIJI_D_getlogin_r
+#  define __NIJI_D_getlogin_r 1
+extern int getlogin_r (char *, unsigned long) __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if __NIJI_POSIX >= 2
+# ifndef __NIJI_D_confstr
+#  define __NIJI_D_confstr 1
+extern unsigned long confstr (int, char *, unsigned long) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_getopt
+#  define __NIJI_D_getopt 1
+extern int getopt (int, char *const *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_setegid
+#  define __NIJI_D_setegid 1
+extern int setegid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_seteuid
+#  define __NIJI_D_seteuid 1
+extern int seteuid (unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+# ifndef __NIJI_D_gethostname
+#  define __NIJI_D_gethostname 1
+extern int gethostname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_readlink
+#  define __NIJI_D_readlink 1
+extern long readlink (const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_symlink
+#  define __NIJI_D_symlink 1
+extern int symlink (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2))) __NIJI_FWUR;
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_faccessat
+#  define __NIJI_D_faccessat 1
+extern int faccessat (int, const char *, int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_fchownat
+#  define __NIJI_D_fchownat 1
+extern int fchownat (int, const char *, unsigned int, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_fexecve
+#  define __NIJI_D_fexecve 1
+extern int fexecve (int, char *const *, char *const *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_linkat
+#  define __NIJI_D_linkat 1
+extern int linkat (int, const char *, int, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_readlinkat
+#  define __NIJI_D_readlinkat 1
+extern long readlinkat (int, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_symlinkat
+#  define __NIJI_D_symlinkat 1
+extern int symlinkat (const char *, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_unlinkat
+#  define __NIJI_D_unlinkat 1
+extern int unlinkat (int, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
+# ifndef __NIJI_D_fchdir
+#  define __NIJI_D_fchdir 1
+extern int fchdir (int) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_fchown
+#  define __NIJI_D_fchown 1
+extern int fchown (int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_getpgid
+#  define __NIJI_D_getpgid 1
+extern int getpgid (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_getsid
+#  define __NIJI_D_getsid 1
+extern int getsid (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_lchown
+#  define __NIJI_D_lchown 1
+extern int lchown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_truncate
+#  define __NIJI_D_truncate 1
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#   if __NIJI_FOB64
+extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#   else
+extern int truncate (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#   endif
+#  elif __NIJI_FOB64
+extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# ifndef __NIJI_D_pread
+#  define __NIJI_D_pread 1
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+extern long pread (int, void *, unsigned long, long) __NIJI_FWUR;
+#  elif __NIJI_FOB64
+extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __NIJI_FWUR;
+#  endif
+# endif
+# ifndef __NIJI_D_pwrite
+#  define __NIJI_D_pwrite 1
+#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
+#   if __NIJI_FOB64
+extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
+#   else
+extern long pwrite (int, const void *, unsigned long, long) __NIJI_FWUR;
+#   endif
+#  elif __NIJI_FOB64
+extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __NIJI_FWUR;
+#  endif
+# endif
+#endif
+#if __NIJI_XSI >= 400
+# ifndef __NIJI_D_swab
+#  define __NIJI_D_swab 1
+extern void swab (const void *, void *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if defined __USE_GNU
 # ifndef __NIJI_D__Fork
 #  define __NIJI_D__Fork 1
 extern int _Fork (void) __NIJI_NOTHROW;
@@ -338,48 +790,22 @@ extern int group_member (unsigned int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_pipe2
 #  define __NIJI_D_pipe2 1
-extern int pipe2 (int *, int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int pipe2 (int [2], int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setresgid
 #  define __NIJI_D_setresgid 1
-extern int setresgid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setresgid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setresuid
 #  define __NIJI_D_setresuid 1
-extern int setresuid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setresuid (unsigned int, unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_syncfs
 #  define __NIJI_D_syncfs 1
 extern int syncfs (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_ftruncate64
-#  define __NIJI_D_ftruncate64 1
-extern int ftruncate64 (int, long) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_lseek64
-#  define __NIJI_D_lseek64 1
-extern long lseek64 (int, long, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_pread64
-#  define __NIJI_D_pread64 1
-extern long pread64 (int, void *, unsigned long, long) __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_pwrite64
-#  define __NIJI_D_pwrite64 1
-extern long pwrite64 (int, const void *, unsigned long, long) __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_truncate64
-#  define __NIJI_D_truncate64 1
-extern int truncate64 (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
-# endif
-#endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 # ifndef __NIJI_D_acct
 #  define __NIJI_D_acct 1
 extern int acct (const char *) __NIJI_NOTHROW;
@@ -394,7 +820,7 @@ extern char *crypt (const char *, const char *) __NIJI_NOTHROW __attribute__ ((_
 # endif
 # ifndef __NIJI_D_daemon
 #  define __NIJI_D_daemon 1
-extern int daemon (int, int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int daemon (int, int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_endusershell
 #  define __NIJI_D_endusershell 1
@@ -402,11 +828,11 @@ extern void endusershell (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_getdomainname
 #  define __NIJI_D_getdomainname 1
-extern int getdomainname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int getdomainname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getentropy
 #  define __NIJI_D_getentropy 1
-extern int getentropy (void *, unsigned long) __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int getentropy (void *, unsigned long) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getusershell
 #  define __NIJI_D_getusershell 1
@@ -418,19 +844,19 @@ extern int profil (short unsigned int *, unsigned long, unsigned long, unsigned 
 # endif
 # ifndef __NIJI_D_revoke
 #  define __NIJI_D_revoke 1
-extern int revoke (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int revoke (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setdomainname
 #  define __NIJI_D_setdomainname 1
-extern int setdomainname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int setdomainname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sethostid
 #  define __NIJI_D_sethostid 1
-extern int sethostid (long int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int sethostid (long int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sethostname
 #  define __NIJI_D_sethostname 1
-extern int sethostname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int sethostname (const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setlogin
 #  define __NIJI_D_setlogin 1
@@ -453,20 +879,20 @@ extern int ttyslot (void) __NIJI_NOTHROW;
 extern int vhangup (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
+#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
 # ifndef __NIJI_D_chroot
 #  define __NIJI_D_chroot 1
-extern int chroot (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int chroot (const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getpass
 #  define __NIJI_D_getpass 1
 extern char *getpass (const char *) __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if __NIJI_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 450)
 # ifndef __NIJI_D_brk
 #  define __NIJI_D_brk 1
-extern int brk (void *) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int brk (void *) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getdtablesize
 #  define __NIJI_D_getdtablesize 1
@@ -481,10 +907,10 @@ extern int getpagesize (void) __NIJI_NOTHROW __attribute__ ((__const__));
 extern void *sbrk (long) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
+#if defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)
 # ifndef __NIJI_D_getwd
 #  define __NIJI_D_getwd 1
-extern char *getwd (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __deprecated__, __warn_unused_result__));
+extern char *getwd (char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __deprecated__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_ualarm
 #  define __NIJI_D_ualarm 1
@@ -499,27 +925,27 @@ extern int usleep (unsigned int);
 extern int vfork (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # ifndef __NIJI_D_nice
 #  define __NIJI_D_nice 1
-extern int nice (int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int nice (int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_gethostid
 #  define __NIJI_D_gethostid 1
 extern long int gethostid (void);
 # endif
 # ifndef __NIJI_D_lockf
 #  define __NIJI_D_lockf 1
-#  if (__NIJI_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
 #   if __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __attribute__ ((__warn_unused_result__));
+extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
-extern int lockf (int, int, long) __attribute__ ((__warn_unused_result__));
+extern int lockf (int, int, long) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __attribute__ ((__warn_unused_result__));
+extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #  endif
 # endif
 # ifndef __NIJI_D_setpgrp
@@ -528,3234 +954,1429 @@ extern int setpgrp (void) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_setregid
 #  define __NIJI_D_setregid 1
-extern int setregid (unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setregid (unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_setreuid
 #  define __NIJI_D_setreuid 1
-extern int setreuid (unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern int setreuid (unsigned int, unsigned int) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_sync
 #  define __NIJI_D_sync 1
 extern void sync (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 400
-# ifndef __NIJI_D_ctermid
-#  define __NIJI_D_ctermid 1
-extern char *ctermid (char *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_cuserid
-#  define __NIJI_D_cuserid 1
-extern char *cuserid (char *);
-# endif
-#endif
-#if __NIJI_POSIX < 200112 && __NIJI_XSI >= 500
-# ifndef __NIJI_D_pthread_atfork
-#  define __NIJI_D_pthread_atfork 1
-extern int pthread_atfork (void (*) (void), void (*) (void), void (*) (void)) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef __NIJI_D_fdatasync
-#  define __NIJI_D_fdatasync 1
-extern int fdatasync (int);
-# endif
-#endif
-#if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_ftruncate
-#  define __NIJI_D_ftruncate 1
-#  if (__NIJI_POSIX >= 199309 && !__NIJI_FOB64) || __NIJI_XSI >= 450
-#   if __NIJI_FOB64
-extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __attribute__ ((__warn_unused_result__));
-#   else
-extern int ftruncate (int, long) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-#   endif
-#  elif __NIJI_FOB64
-extern int ftruncate (int, long) __NIJI_NOTHROW __asm__ ("ftruncate64") __attribute__ ((__warn_unused_result__));
+#if 1
+# ifndef __NIJI_D_anon__CS_GNU_LIBC_VERSION
+#  define __NIJI_D_anon__CS_GNU_LIBC_VERSION 1
+#  if !defined _CS_PATH || !defined _CS_V6_WIDTH_RESTRICTED_ENVS || !defined _CS_GNU_LIBC_VERSION || !defined _CS_GNU_LIBPTHREAD_VERSION || !defined _CS_V5_WIDTH_RESTRICTED_ENVS || !defined _CS_V7_WIDTH_RESTRICTED_ENVS \
+    || !defined _CS_LFS_CFLAGS || !defined _CS_LFS_LDFLAGS || !defined _CS_LFS_LIBS || !defined _CS_LFS_LINTFLAGS || !defined _CS_LFS64_CFLAGS || !defined _CS_LFS64_LDFLAGS \
+    || !defined _CS_LFS64_LIBS || !defined _CS_LFS64_LINTFLAGS || !defined _CS_XBS5_ILP32_OFF32_CFLAGS || !defined _CS_XBS5_ILP32_OFF32_LDFLAGS || !defined _CS_XBS5_ILP32_OFF32_LIBS || !defined _CS_XBS5_ILP32_OFF32_LINTFLAGS \
+    || !defined _CS_XBS5_ILP32_OFFBIG_CFLAGS || !defined _CS_XBS5_ILP32_OFFBIG_LDFLAGS || !defined _CS_XBS5_ILP32_OFFBIG_LIBS || !defined _CS_XBS5_ILP32_OFFBIG_LINTFLAGS || !defined _CS_XBS5_LP64_OFF64_CFLAGS || !defined _CS_XBS5_LP64_OFF64_LDFLAGS \
+    || !defined _CS_XBS5_LP64_OFF64_LIBS || !defined _CS_XBS5_LP64_OFF64_LINTFLAGS || !defined _CS_XBS5_LPBIG_OFFBIG_CFLAGS || !defined _CS_XBS5_LPBIG_OFFBIG_LDFLAGS || !defined _CS_XBS5_LPBIG_OFFBIG_LIBS || !defined _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS \
+    || !defined _CS_POSIX_V6_ILP32_OFF32_CFLAGS || !defined _CS_POSIX_V6_ILP32_OFF32_LDFLAGS || !defined _CS_POSIX_V6_ILP32_OFF32_LIBS || !defined _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS || !defined _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS || !defined _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS \
+    || !defined _CS_POSIX_V6_ILP32_OFFBIG_LIBS || !defined _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS || !defined _CS_POSIX_V6_LP64_OFF64_CFLAGS || !defined _CS_POSIX_V6_LP64_OFF64_LDFLAGS || !defined _CS_POSIX_V6_LP64_OFF64_LIBS || !defined _CS_POSIX_V6_LP64_OFF64_LINTFLAGS \
+    || !defined _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS || !defined _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS || !defined _CS_POSIX_V6_LPBIG_OFFBIG_LIBS || !defined _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS || !defined _CS_POSIX_V7_ILP32_OFF32_CFLAGS || !defined _CS_POSIX_V7_ILP32_OFF32_LDFLAGS \
+    || !defined _CS_POSIX_V7_ILP32_OFF32_LIBS || !defined _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS || !defined _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS || !defined _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS || !defined _CS_POSIX_V7_ILP32_OFFBIG_LIBS || !defined _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS \
+    || !defined _CS_POSIX_V7_LP64_OFF64_CFLAGS || !defined _CS_POSIX_V7_LP64_OFF64_LDFLAGS || !defined _CS_POSIX_V7_LP64_OFF64_LIBS || !defined _CS_POSIX_V7_LP64_OFF64_LINTFLAGS || !defined _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS || !defined _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS \
+    || !defined _CS_POSIX_V7_LPBIG_OFFBIG_LIBS || !defined _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS || !defined _CS_V6_ENV || !defined _CS_V7_ENV
+enum {
+#  ifndef _CS_PATH
+  _CS_PATH = 0,
+#  endif
+#  ifndef _CS_V6_WIDTH_RESTRICTED_ENVS
+  _CS_V6_WIDTH_RESTRICTED_ENVS = 1,
+#  endif
+#  ifndef _CS_GNU_LIBC_VERSION
+  _CS_GNU_LIBC_VERSION = 2,
+#  endif
+#  ifndef _CS_GNU_LIBPTHREAD_VERSION
+  _CS_GNU_LIBPTHREAD_VERSION = 3,
+#  endif
+#  ifndef _CS_V5_WIDTH_RESTRICTED_ENVS
+  _CS_V5_WIDTH_RESTRICTED_ENVS = 4,
+#  endif
+#  ifndef _CS_V7_WIDTH_RESTRICTED_ENVS
+  _CS_V7_WIDTH_RESTRICTED_ENVS = 5,
+#  endif
+#  ifndef _CS_LFS_CFLAGS
+  _CS_LFS_CFLAGS = 1000,
+#  endif
+#  ifndef _CS_LFS_LDFLAGS
+  _CS_LFS_LDFLAGS = 1001,
+#  endif
+#  ifndef _CS_LFS_LIBS
+  _CS_LFS_LIBS = 1002,
+#  endif
+#  ifndef _CS_LFS_LINTFLAGS
+  _CS_LFS_LINTFLAGS = 1003,
+#  endif
+#  ifndef _CS_LFS64_CFLAGS
+  _CS_LFS64_CFLAGS = 1004,
+#  endif
+#  ifndef _CS_LFS64_LDFLAGS
+  _CS_LFS64_LDFLAGS = 1005,
+#  endif
+#  ifndef _CS_LFS64_LIBS
+  _CS_LFS64_LIBS = 1006,
+#  endif
+#  ifndef _CS_LFS64_LINTFLAGS
+  _CS_LFS64_LINTFLAGS = 1007,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFF32_CFLAGS
+  _CS_XBS5_ILP32_OFF32_CFLAGS = 1100,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFF32_LDFLAGS
+  _CS_XBS5_ILP32_OFF32_LDFLAGS = 1101,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFF32_LIBS
+  _CS_XBS5_ILP32_OFF32_LIBS = 1102,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFF32_LINTFLAGS
+  _CS_XBS5_ILP32_OFF32_LINTFLAGS = 1103,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFFBIG_CFLAGS
+  _CS_XBS5_ILP32_OFFBIG_CFLAGS = 1104,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFFBIG_LDFLAGS
+  _CS_XBS5_ILP32_OFFBIG_LDFLAGS = 1105,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFFBIG_LIBS
+  _CS_XBS5_ILP32_OFFBIG_LIBS = 1106,
+#  endif
+#  ifndef _CS_XBS5_ILP32_OFFBIG_LINTFLAGS
+  _CS_XBS5_ILP32_OFFBIG_LINTFLAGS = 1107,
+#  endif
+#  ifndef _CS_XBS5_LP64_OFF64_CFLAGS
+  _CS_XBS5_LP64_OFF64_CFLAGS = 1108,
+#  endif
+#  ifndef _CS_XBS5_LP64_OFF64_LDFLAGS
+  _CS_XBS5_LP64_OFF64_LDFLAGS = 1109,
+#  endif
+#  ifndef _CS_XBS5_LP64_OFF64_LIBS
+  _CS_XBS5_LP64_OFF64_LIBS = 1110,
+#  endif
+#  ifndef _CS_XBS5_LP64_OFF64_LINTFLAGS
+  _CS_XBS5_LP64_OFF64_LINTFLAGS = 1111,
+#  endif
+#  ifndef _CS_XBS5_LPBIG_OFFBIG_CFLAGS
+  _CS_XBS5_LPBIG_OFFBIG_CFLAGS = 1112,
+#  endif
+#  ifndef _CS_XBS5_LPBIG_OFFBIG_LDFLAGS
+  _CS_XBS5_LPBIG_OFFBIG_LDFLAGS = 1113,
+#  endif
+#  ifndef _CS_XBS5_LPBIG_OFFBIG_LIBS
+  _CS_XBS5_LPBIG_OFFBIG_LIBS = 1114,
+#  endif
+#  ifndef _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS
+  _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS = 1115,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFF32_CFLAGS
+  _CS_POSIX_V6_ILP32_OFF32_CFLAGS = 1116,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFF32_LDFLAGS
+  _CS_POSIX_V6_ILP32_OFF32_LDFLAGS = 1117,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFF32_LIBS
+  _CS_POSIX_V6_ILP32_OFF32_LIBS = 1118,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS
+  _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS = 1119,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS
+  _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS = 1120,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS
+  _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS = 1121,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LIBS
+  _CS_POSIX_V6_ILP32_OFFBIG_LIBS = 1122,
+#  endif
+#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS
+  _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS = 1123,
+#  endif
+#  ifndef _CS_POSIX_V6_LP64_OFF64_CFLAGS
+  _CS_POSIX_V6_LP64_OFF64_CFLAGS = 1124,
+#  endif
+#  ifndef _CS_POSIX_V6_LP64_OFF64_LDFLAGS
+  _CS_POSIX_V6_LP64_OFF64_LDFLAGS = 1125,
+#  endif
+#  ifndef _CS_POSIX_V6_LP64_OFF64_LIBS
+  _CS_POSIX_V6_LP64_OFF64_LIBS = 1126,
+#  endif
+#  ifndef _CS_POSIX_V6_LP64_OFF64_LINTFLAGS
+  _CS_POSIX_V6_LP64_OFF64_LINTFLAGS = 1127,
+#  endif
+#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS
+  _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS = 1128,
+#  endif
+#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS
+  _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS = 1129,
+#  endif
+#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LIBS
+  _CS_POSIX_V6_LPBIG_OFFBIG_LIBS = 1130,
+#  endif
+#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS
+  _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS = 1131,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFF32_CFLAGS
+  _CS_POSIX_V7_ILP32_OFF32_CFLAGS = 1132,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFF32_LDFLAGS
+  _CS_POSIX_V7_ILP32_OFF32_LDFLAGS = 1133,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFF32_LIBS
+  _CS_POSIX_V7_ILP32_OFF32_LIBS = 1134,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS
+  _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS = 1135,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
+  _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS = 1136,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
+  _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS = 1137,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LIBS
+  _CS_POSIX_V7_ILP32_OFFBIG_LIBS = 1138,
+#  endif
+#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS
+  _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS = 1139,
+#  endif
+#  ifndef _CS_POSIX_V7_LP64_OFF64_CFLAGS
+  _CS_POSIX_V7_LP64_OFF64_CFLAGS = 1140,
+#  endif
+#  ifndef _CS_POSIX_V7_LP64_OFF64_LDFLAGS
+  _CS_POSIX_V7_LP64_OFF64_LDFLAGS = 1141,
+#  endif
+#  ifndef _CS_POSIX_V7_LP64_OFF64_LIBS
+  _CS_POSIX_V7_LP64_OFF64_LIBS = 1142,
+#  endif
+#  ifndef _CS_POSIX_V7_LP64_OFF64_LINTFLAGS
+  _CS_POSIX_V7_LP64_OFF64_LINTFLAGS = 1143,
+#  endif
+#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
+  _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS = 1144,
+#  endif
+#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
+  _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS = 1145,
+#  endif
+#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LIBS
+  _CS_POSIX_V7_LPBIG_OFFBIG_LIBS = 1146,
+#  endif
+#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS
+  _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS = 1147,
+#  endif
+#  ifndef _CS_V6_ENV
+  _CS_V6_ENV = 1148,
+#  endif
+#  ifndef _CS_V7_ENV
+  _CS_V7_ENV = 1149,
+#  endif
+};
 #  endif
 # endif
-#endif
-#if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_getlogin_r
-#  define __NIJI_D_getlogin_r 1
-extern int getlogin_r (char *, unsigned long) __attribute__ ((__nonnull__ (1)));
+# ifndef __NIJI_D_anon__PC_2_SYMLINKS
+#  define __NIJI_D_anon__PC_2_SYMLINKS 1
+#  if !defined _PC_LINK_MAX || !defined _PC_MAX_CANON || !defined _PC_MAX_INPUT || !defined _PC_NAME_MAX || !defined _PC_PATH_MAX || !defined _PC_PIPE_BUF \
+    || !defined _PC_CHOWN_RESTRICTED || !defined _PC_NO_TRUNC || !defined _PC_VDISABLE || !defined _PC_SYNC_IO || !defined _PC_ASYNC_IO || !defined _PC_PRIO_IO \
+    || !defined _PC_SOCK_MAXBUF || !defined _PC_FILESIZEBITS || !defined _PC_REC_INCR_XFER_SIZE || !defined _PC_REC_MAX_XFER_SIZE || !defined _PC_REC_MIN_XFER_SIZE || !defined _PC_REC_XFER_ALIGN \
+    || !defined _PC_ALLOC_SIZE_MIN || !defined _PC_SYMLINK_MAX || !defined _PC_2_SYMLINKS
+enum {
+#  ifndef _PC_LINK_MAX
+  _PC_LINK_MAX = 0,
+#  endif
+#  ifndef _PC_MAX_CANON
+  _PC_MAX_CANON = 1,
+#  endif
+#  ifndef _PC_MAX_INPUT
+  _PC_MAX_INPUT = 2,
+#  endif
+#  ifndef _PC_NAME_MAX
+  _PC_NAME_MAX = 3,
+#  endif
+#  ifndef _PC_PATH_MAX
+  _PC_PATH_MAX = 4,
+#  endif
+#  ifndef _PC_PIPE_BUF
+  _PC_PIPE_BUF = 5,
+#  endif
+#  ifndef _PC_CHOWN_RESTRICTED
+  _PC_CHOWN_RESTRICTED = 6,
+#  endif
+#  ifndef _PC_NO_TRUNC
+  _PC_NO_TRUNC = 7,
+#  endif
+#  ifndef _PC_VDISABLE
+  _PC_VDISABLE = 8,
+#  endif
+#  ifndef _PC_SYNC_IO
+  _PC_SYNC_IO = 9,
+#  endif
+#  ifndef _PC_ASYNC_IO
+  _PC_ASYNC_IO = 10,
+#  endif
+#  ifndef _PC_PRIO_IO
+  _PC_PRIO_IO = 11,
+#  endif
+#  ifndef _PC_SOCK_MAXBUF
+  _PC_SOCK_MAXBUF = 12,
+#  endif
+#  ifndef _PC_FILESIZEBITS
+  _PC_FILESIZEBITS = 13,
+#  endif
+#  ifndef _PC_REC_INCR_XFER_SIZE
+  _PC_REC_INCR_XFER_SIZE = 14,
+#  endif
+#  ifndef _PC_REC_MAX_XFER_SIZE
+  _PC_REC_MAX_XFER_SIZE = 15,
+#  endif
+#  ifndef _PC_REC_MIN_XFER_SIZE
+  _PC_REC_MIN_XFER_SIZE = 16,
+#  endif
+#  ifndef _PC_REC_XFER_ALIGN
+  _PC_REC_XFER_ALIGN = 17,
+#  endif
+#  ifndef _PC_ALLOC_SIZE_MIN
+  _PC_ALLOC_SIZE_MIN = 18,
+#  endif
+#  ifndef _PC_SYMLINK_MAX
+  _PC_SYMLINK_MAX = 19,
+#  endif
+#  ifndef _PC_2_SYMLINKS
+  _PC_2_SYMLINKS = 20,
+#  endif
+};
+#  endif
 # endif
-#endif
-#if __NIJI_POSIX >= 2
-# ifndef __NIJI_D_confstr
-#  define __NIJI_D_confstr 1
-extern unsigned long confstr (int, char *, unsigned long) __NIJI_NOTHROW;
+# ifndef __NIJI_D_anon__SC_2_CHAR_TERM
+#  define __NIJI_D_anon__SC_2_CHAR_TERM 1
+#  if !defined _SC_ARG_MAX || !defined _SC_CHILD_MAX || !defined _SC_CLK_TCK || !defined _SC_NGROUPS_MAX || !defined _SC_OPEN_MAX || !defined _SC_STREAM_MAX \
+    || !defined _SC_TZNAME_MAX || !defined _SC_JOB_CONTROL || !defined _SC_SAVED_IDS || !defined _SC_REALTIME_SIGNALS || !defined _SC_PRIORITY_SCHEDULING || !defined _SC_TIMERS \
+    || !defined _SC_ASYNCHRONOUS_IO || !defined _SC_PRIORITIZED_IO || !defined _SC_SYNCHRONIZED_IO || !defined _SC_FSYNC || !defined _SC_MAPPED_FILES || !defined _SC_MEMLOCK \
+    || !defined _SC_MEMLOCK_RANGE || !defined _SC_MEMORY_PROTECTION || !defined _SC_MESSAGE_PASSING || !defined _SC_SEMAPHORES || !defined _SC_SHARED_MEMORY_OBJECTS || !defined _SC_AIO_LISTIO_MAX \
+    || !defined _SC_AIO_MAX || !defined _SC_AIO_PRIO_DELTA_MAX || !defined _SC_DELAYTIMER_MAX || !defined _SC_MQ_OPEN_MAX || !defined _SC_MQ_PRIO_MAX || !defined _SC_VERSION \
+    || !defined _SC_PAGESIZE || !defined _SC_RTSIG_MAX || !defined _SC_SEM_NSEMS_MAX || !defined _SC_SEM_VALUE_MAX || !defined _SC_SIGQUEUE_MAX || !defined _SC_TIMER_MAX \
+    || !defined _SC_BC_BASE_MAX || !defined _SC_BC_DIM_MAX || !defined _SC_BC_SCALE_MAX || !defined _SC_BC_STRING_MAX || !defined _SC_COLL_WEIGHTS_MAX || !defined _SC_EQUIV_CLASS_MAX \
+    || !defined _SC_EXPR_NEST_MAX || !defined _SC_LINE_MAX || !defined _SC_RE_DUP_MAX || !defined _SC_CHARCLASS_NAME_MAX || !defined _SC_2_VERSION || !defined _SC_2_C_BIND \
+    || !defined _SC_2_C_DEV || !defined _SC_2_FORT_DEV || !defined _SC_2_FORT_RUN || !defined _SC_2_SW_DEV || !defined _SC_2_LOCALEDEF || !defined _SC_PII \
+    || !defined _SC_PII_XTI || !defined _SC_PII_SOCKET || !defined _SC_PII_INTERNET || !defined _SC_PII_OSI || !defined _SC_POLL || !defined _SC_SELECT \
+    || !defined _SC_IOV_MAX || !defined _SC_UIO_MAXIOV || !defined _SC_PII_INTERNET_STREAM || !defined _SC_PII_INTERNET_DGRAM || !defined _SC_PII_OSI_COTS || !defined _SC_PII_OSI_CLTS \
+    || !defined _SC_PII_OSI_M || !defined _SC_T_IOV_MAX || !defined _SC_THREADS || !defined _SC_THREAD_SAFE_FUNCTIONS || !defined _SC_GETGR_R_SIZE_MAX || !defined _SC_GETPW_R_SIZE_MAX \
+    || !defined _SC_LOGIN_NAME_MAX || !defined _SC_TTY_NAME_MAX || !defined _SC_THREAD_DESTRUCTOR_ITERATIONS || !defined _SC_THREAD_KEYS_MAX || !defined _SC_THREAD_STACK_MIN || !defined _SC_THREAD_THREADS_MAX \
+    || !defined _SC_THREAD_ATTR_STACKADDR || !defined _SC_THREAD_ATTR_STACKSIZE || !defined _SC_THREAD_PRIORITY_SCHEDULING || !defined _SC_THREAD_PRIO_INHERIT || !defined _SC_THREAD_PRIO_PROTECT || !defined _SC_THREAD_PROCESS_SHARED \
+    || !defined _SC_NPROCESSORS_CONF || !defined _SC_NPROCESSORS_ONLN || !defined _SC_PHYS_PAGES || !defined _SC_AVPHYS_PAGES || !defined _SC_ATEXIT_MAX || !defined _SC_PASS_MAX \
+    || !defined _SC_XOPEN_VERSION || !defined _SC_XOPEN_XCU_VERSION || !defined _SC_XOPEN_UNIX || !defined _SC_XOPEN_CRYPT || !defined _SC_XOPEN_ENH_I18N || !defined _SC_XOPEN_SHM \
+    || !defined _SC_2_CHAR_TERM || !defined _SC_2_C_VERSION || !defined _SC_2_UPE || !defined _SC_XOPEN_XPG2 || !defined _SC_XOPEN_XPG3 || !defined _SC_XOPEN_XPG4 \
+    || !defined _SC_CHAR_BIT || !defined _SC_CHAR_MAX || !defined _SC_CHAR_MIN || !defined _SC_INT_MAX || !defined _SC_INT_MIN || !defined _SC_LONG_BIT \
+    || !defined _SC_WORD_BIT || !defined _SC_MB_LEN_MAX || !defined _SC_NZERO || !defined _SC_SSIZE_MAX || !defined _SC_SCHAR_MAX || !defined _SC_SCHAR_MIN \
+    || !defined _SC_SHRT_MAX || !defined _SC_SHRT_MIN || !defined _SC_UCHAR_MAX || !defined _SC_UINT_MAX || !defined _SC_ULONG_MAX || !defined _SC_USHRT_MAX \
+    || !defined _SC_NL_ARGMAX || !defined _SC_NL_LANGMAX || !defined _SC_NL_MSGMAX || !defined _SC_NL_NMAX || !defined _SC_NL_SETMAX || !defined _SC_NL_TEXTMAX \
+    || !defined _SC_XBS5_ILP32_OFF32 || !defined _SC_XBS5_ILP32_OFFBIG || !defined _SC_XBS5_LP64_OFF64 || !defined _SC_XBS5_LPBIG_OFFBIG || !defined _SC_XOPEN_LEGACY || !defined _SC_XOPEN_REALTIME \
+    || !defined _SC_XOPEN_REALTIME_THREADS || !defined _SC_ADVISORY_INFO || !defined _SC_BARRIERS || !defined _SC_BASE || !defined _SC_C_LANG_SUPPORT || !defined _SC_C_LANG_SUPPORT_R \
+    || !defined _SC_CLOCK_SELECTION || !defined _SC_CPUTIME || !defined _SC_THREAD_CPUTIME || !defined _SC_DEVICE_IO || !defined _SC_DEVICE_SPECIFIC || !defined _SC_DEVICE_SPECIFIC_R \
+    || !defined _SC_FD_MGMT || !defined _SC_FIFO || !defined _SC_PIPE || !defined _SC_FILE_ATTRIBUTES || !defined _SC_FILE_LOCKING || !defined _SC_FILE_SYSTEM \
+    || !defined _SC_MONOTONIC_CLOCK || !defined _SC_MULTI_PROCESS || !defined _SC_SINGLE_PROCESS || !defined _SC_NETWORKING || !defined _SC_READER_WRITER_LOCKS || !defined _SC_SPIN_LOCKS \
+    || !defined _SC_REGEXP || !defined _SC_REGEX_VERSION || !defined _SC_SHELL || !defined _SC_SIGNALS || !defined _SC_SPAWN || !defined _SC_SPORADIC_SERVER \
+    || !defined _SC_THREAD_SPORADIC_SERVER || !defined _SC_SYSTEM_DATABASE || !defined _SC_SYSTEM_DATABASE_R || !defined _SC_TIMEOUTS || !defined _SC_TYPED_MEMORY_OBJECTS || !defined _SC_USER_GROUPS \
+    || !defined _SC_USER_GROUPS_R || !defined _SC_2_PBS || !defined _SC_2_PBS_ACCOUNTING || !defined _SC_2_PBS_LOCATE || !defined _SC_2_PBS_MESSAGE || !defined _SC_2_PBS_TRACK \
+    || !defined _SC_SYMLOOP_MAX || !defined _SC_STREAMS || !defined _SC_2_PBS_CHECKPOINT || !defined _SC_V6_ILP32_OFF32 || !defined _SC_V6_ILP32_OFFBIG || !defined _SC_V6_LP64_OFF64 \
+    || !defined _SC_V6_LPBIG_OFFBIG || !defined _SC_HOST_NAME_MAX || !defined _SC_TRACE || !defined _SC_TRACE_EVENT_FILTER || !defined _SC_TRACE_INHERIT || !defined _SC_TRACE_LOG \
+    || !defined _SC_LEVEL1_ICACHE_SIZE || !defined _SC_LEVEL1_ICACHE_ASSOC || !defined _SC_LEVEL1_ICACHE_LINESIZE || !defined _SC_LEVEL1_DCACHE_SIZE || !defined _SC_LEVEL1_DCACHE_ASSOC || !defined _SC_LEVEL1_DCACHE_LINESIZE \
+    || !defined _SC_LEVEL2_CACHE_SIZE || !defined _SC_LEVEL2_CACHE_ASSOC || !defined _SC_LEVEL2_CACHE_LINESIZE || !defined _SC_LEVEL3_CACHE_SIZE || !defined _SC_LEVEL3_CACHE_ASSOC || !defined _SC_LEVEL3_CACHE_LINESIZE \
+    || !defined _SC_LEVEL4_CACHE_SIZE || !defined _SC_LEVEL4_CACHE_ASSOC || !defined _SC_LEVEL4_CACHE_LINESIZE || !defined _SC_IPV6 || !defined _SC_RAW_SOCKETS || !defined _SC_V7_ILP32_OFF32 \
+    || !defined _SC_V7_ILP32_OFFBIG || !defined _SC_V7_LP64_OFF64 || !defined _SC_V7_LPBIG_OFFBIG || !defined _SC_SS_REPL_MAX || !defined _SC_TRACE_EVENT_NAME_MAX || !defined _SC_TRACE_NAME_MAX \
+    || !defined _SC_TRACE_SYS_MAX || !defined _SC_TRACE_USER_EVENT_MAX || !defined _SC_XOPEN_STREAMS || !defined _SC_THREAD_ROBUST_PRIO_INHERIT || !defined _SC_THREAD_ROBUST_PRIO_PROTECT || !defined _SC_MINSIGSTKSZ \
+    || !defined _SC_SIGSTKSZ
+enum {
+#  ifndef _SC_ARG_MAX
+  _SC_ARG_MAX = 0,
+#  endif
+#  ifndef _SC_CHILD_MAX
+  _SC_CHILD_MAX = 1,
+#  endif
+#  ifndef _SC_CLK_TCK
+  _SC_CLK_TCK = 2,
+#  endif
+#  ifndef _SC_NGROUPS_MAX
+  _SC_NGROUPS_MAX = 3,
+#  endif
+#  ifndef _SC_OPEN_MAX
+  _SC_OPEN_MAX = 4,
+#  endif
+#  ifndef _SC_STREAM_MAX
+  _SC_STREAM_MAX = 5,
+#  endif
+#  ifndef _SC_TZNAME_MAX
+  _SC_TZNAME_MAX = 6,
+#  endif
+#  ifndef _SC_JOB_CONTROL
+  _SC_JOB_CONTROL = 7,
+#  endif
+#  ifndef _SC_SAVED_IDS
+  _SC_SAVED_IDS = 8,
+#  endif
+#  ifndef _SC_REALTIME_SIGNALS
+  _SC_REALTIME_SIGNALS = 9,
+#  endif
+#  ifndef _SC_PRIORITY_SCHEDULING
+  _SC_PRIORITY_SCHEDULING = 10,
+#  endif
+#  ifndef _SC_TIMERS
+  _SC_TIMERS = 11,
+#  endif
+#  ifndef _SC_ASYNCHRONOUS_IO
+  _SC_ASYNCHRONOUS_IO = 12,
+#  endif
+#  ifndef _SC_PRIORITIZED_IO
+  _SC_PRIORITIZED_IO = 13,
+#  endif
+#  ifndef _SC_SYNCHRONIZED_IO
+  _SC_SYNCHRONIZED_IO = 14,
+#  endif
+#  ifndef _SC_FSYNC
+  _SC_FSYNC = 15,
+#  endif
+#  ifndef _SC_MAPPED_FILES
+  _SC_MAPPED_FILES = 16,
+#  endif
+#  ifndef _SC_MEMLOCK
+  _SC_MEMLOCK = 17,
+#  endif
+#  ifndef _SC_MEMLOCK_RANGE
+  _SC_MEMLOCK_RANGE = 18,
+#  endif
+#  ifndef _SC_MEMORY_PROTECTION
+  _SC_MEMORY_PROTECTION = 19,
+#  endif
+#  ifndef _SC_MESSAGE_PASSING
+  _SC_MESSAGE_PASSING = 20,
+#  endif
+#  ifndef _SC_SEMAPHORES
+  _SC_SEMAPHORES = 21,
+#  endif
+#  ifndef _SC_SHARED_MEMORY_OBJECTS
+  _SC_SHARED_MEMORY_OBJECTS = 22,
+#  endif
+#  ifndef _SC_AIO_LISTIO_MAX
+  _SC_AIO_LISTIO_MAX = 23,
+#  endif
+#  ifndef _SC_AIO_MAX
+  _SC_AIO_MAX = 24,
+#  endif
+#  ifndef _SC_AIO_PRIO_DELTA_MAX
+  _SC_AIO_PRIO_DELTA_MAX = 25,
+#  endif
+#  ifndef _SC_DELAYTIMER_MAX
+  _SC_DELAYTIMER_MAX = 26,
+#  endif
+#  ifndef _SC_MQ_OPEN_MAX
+  _SC_MQ_OPEN_MAX = 27,
+#  endif
+#  ifndef _SC_MQ_PRIO_MAX
+  _SC_MQ_PRIO_MAX = 28,
+#  endif
+#  ifndef _SC_VERSION
+  _SC_VERSION = 29,
+#  endif
+#  ifndef _SC_PAGESIZE
+  _SC_PAGESIZE = 30,
+#  endif
+#  ifndef _SC_RTSIG_MAX
+  _SC_RTSIG_MAX = 31,
+#  endif
+#  ifndef _SC_SEM_NSEMS_MAX
+  _SC_SEM_NSEMS_MAX = 32,
+#  endif
+#  ifndef _SC_SEM_VALUE_MAX
+  _SC_SEM_VALUE_MAX = 33,
+#  endif
+#  ifndef _SC_SIGQUEUE_MAX
+  _SC_SIGQUEUE_MAX = 34,
+#  endif
+#  ifndef _SC_TIMER_MAX
+  _SC_TIMER_MAX = 35,
+#  endif
+#  ifndef _SC_BC_BASE_MAX
+  _SC_BC_BASE_MAX = 36,
+#  endif
+#  ifndef _SC_BC_DIM_MAX
+  _SC_BC_DIM_MAX = 37,
+#  endif
+#  ifndef _SC_BC_SCALE_MAX
+  _SC_BC_SCALE_MAX = 38,
+#  endif
+#  ifndef _SC_BC_STRING_MAX
+  _SC_BC_STRING_MAX = 39,
+#  endif
+#  ifndef _SC_COLL_WEIGHTS_MAX
+  _SC_COLL_WEIGHTS_MAX = 40,
+#  endif
+#  ifndef _SC_EQUIV_CLASS_MAX
+  _SC_EQUIV_CLASS_MAX = 41,
+#  endif
+#  ifndef _SC_EXPR_NEST_MAX
+  _SC_EXPR_NEST_MAX = 42,
+#  endif
+#  ifndef _SC_LINE_MAX
+  _SC_LINE_MAX = 43,
+#  endif
+#  ifndef _SC_RE_DUP_MAX
+  _SC_RE_DUP_MAX = 44,
+#  endif
+#  ifndef _SC_CHARCLASS_NAME_MAX
+  _SC_CHARCLASS_NAME_MAX = 45,
+#  endif
+#  ifndef _SC_2_VERSION
+  _SC_2_VERSION = 46,
+#  endif
+#  ifndef _SC_2_C_BIND
+  _SC_2_C_BIND = 47,
+#  endif
+#  ifndef _SC_2_C_DEV
+  _SC_2_C_DEV = 48,
+#  endif
+#  ifndef _SC_2_FORT_DEV
+  _SC_2_FORT_DEV = 49,
+#  endif
+#  ifndef _SC_2_FORT_RUN
+  _SC_2_FORT_RUN = 50,
+#  endif
+#  ifndef _SC_2_SW_DEV
+  _SC_2_SW_DEV = 51,
+#  endif
+#  ifndef _SC_2_LOCALEDEF
+  _SC_2_LOCALEDEF = 52,
+#  endif
+#  ifndef _SC_PII
+  _SC_PII = 53,
+#  endif
+#  ifndef _SC_PII_XTI
+  _SC_PII_XTI = 54,
+#  endif
+#  ifndef _SC_PII_SOCKET
+  _SC_PII_SOCKET = 55,
+#  endif
+#  ifndef _SC_PII_INTERNET
+  _SC_PII_INTERNET = 56,
+#  endif
+#  ifndef _SC_PII_OSI
+  _SC_PII_OSI = 57,
+#  endif
+#  ifndef _SC_POLL
+  _SC_POLL = 58,
+#  endif
+#  ifndef _SC_SELECT
+  _SC_SELECT = 59,
+#  endif
+#  ifndef _SC_IOV_MAX
+  _SC_IOV_MAX = 60,
+#  endif
+#  ifndef _SC_UIO_MAXIOV
+  _SC_UIO_MAXIOV = 60,
+#  endif
+#  ifndef _SC_PII_INTERNET_STREAM
+  _SC_PII_INTERNET_STREAM = 61,
+#  endif
+#  ifndef _SC_PII_INTERNET_DGRAM
+  _SC_PII_INTERNET_DGRAM = 62,
+#  endif
+#  ifndef _SC_PII_OSI_COTS
+  _SC_PII_OSI_COTS = 63,
+#  endif
+#  ifndef _SC_PII_OSI_CLTS
+  _SC_PII_OSI_CLTS = 64,
+#  endif
+#  ifndef _SC_PII_OSI_M
+  _SC_PII_OSI_M = 65,
+#  endif
+#  ifndef _SC_T_IOV_MAX
+  _SC_T_IOV_MAX = 66,
+#  endif
+#  ifndef _SC_THREADS
+  _SC_THREADS = 67,
+#  endif
+#  ifndef _SC_THREAD_SAFE_FUNCTIONS
+  _SC_THREAD_SAFE_FUNCTIONS = 68,
+#  endif
+#  ifndef _SC_GETGR_R_SIZE_MAX
+  _SC_GETGR_R_SIZE_MAX = 69,
+#  endif
+#  ifndef _SC_GETPW_R_SIZE_MAX
+  _SC_GETPW_R_SIZE_MAX = 70,
+#  endif
+#  ifndef _SC_LOGIN_NAME_MAX
+  _SC_LOGIN_NAME_MAX = 71,
+#  endif
+#  ifndef _SC_TTY_NAME_MAX
+  _SC_TTY_NAME_MAX = 72,
+#  endif
+#  ifndef _SC_THREAD_DESTRUCTOR_ITERATIONS
+  _SC_THREAD_DESTRUCTOR_ITERATIONS = 73,
+#  endif
+#  ifndef _SC_THREAD_KEYS_MAX
+  _SC_THREAD_KEYS_MAX = 74,
+#  endif
+#  ifndef _SC_THREAD_STACK_MIN
+  _SC_THREAD_STACK_MIN = 75,
+#  endif
+#  ifndef _SC_THREAD_THREADS_MAX
+  _SC_THREAD_THREADS_MAX = 76,
+#  endif
+#  ifndef _SC_THREAD_ATTR_STACKADDR
+  _SC_THREAD_ATTR_STACKADDR = 77,
+#  endif
+#  ifndef _SC_THREAD_ATTR_STACKSIZE
+  _SC_THREAD_ATTR_STACKSIZE = 78,
+#  endif
+#  ifndef _SC_THREAD_PRIORITY_SCHEDULING
+  _SC_THREAD_PRIORITY_SCHEDULING = 79,
+#  endif
+#  ifndef _SC_THREAD_PRIO_INHERIT
+  _SC_THREAD_PRIO_INHERIT = 80,
+#  endif
+#  ifndef _SC_THREAD_PRIO_PROTECT
+  _SC_THREAD_PRIO_PROTECT = 81,
+#  endif
+#  ifndef _SC_THREAD_PROCESS_SHARED
+  _SC_THREAD_PROCESS_SHARED = 82,
+#  endif
+#  ifndef _SC_NPROCESSORS_CONF
+  _SC_NPROCESSORS_CONF = 83,
+#  endif
+#  ifndef _SC_NPROCESSORS_ONLN
+  _SC_NPROCESSORS_ONLN = 84,
+#  endif
+#  ifndef _SC_PHYS_PAGES
+  _SC_PHYS_PAGES = 85,
+#  endif
+#  ifndef _SC_AVPHYS_PAGES
+  _SC_AVPHYS_PAGES = 86,
+#  endif
+#  ifndef _SC_ATEXIT_MAX
+  _SC_ATEXIT_MAX = 87,
+#  endif
+#  ifndef _SC_PASS_MAX
+  _SC_PASS_MAX = 88,
+#  endif
+#  ifndef _SC_XOPEN_VERSION
+  _SC_XOPEN_VERSION = 89,
+#  endif
+#  ifndef _SC_XOPEN_XCU_VERSION
+  _SC_XOPEN_XCU_VERSION = 90,
+#  endif
+#  ifndef _SC_XOPEN_UNIX
+  _SC_XOPEN_UNIX = 91,
+#  endif
+#  ifndef _SC_XOPEN_CRYPT
+  _SC_XOPEN_CRYPT = 92,
+#  endif
+#  ifndef _SC_XOPEN_ENH_I18N
+  _SC_XOPEN_ENH_I18N = 93,
+#  endif
+#  ifndef _SC_XOPEN_SHM
+  _SC_XOPEN_SHM = 94,
+#  endif
+#  ifndef _SC_2_CHAR_TERM
+  _SC_2_CHAR_TERM = 95,
+#  endif
+#  ifndef _SC_2_C_VERSION
+  _SC_2_C_VERSION = 96,
+#  endif
+#  ifndef _SC_2_UPE
+  _SC_2_UPE = 97,
+#  endif
+#  ifndef _SC_XOPEN_XPG2
+  _SC_XOPEN_XPG2 = 98,
+#  endif
+#  ifndef _SC_XOPEN_XPG3
+  _SC_XOPEN_XPG3 = 99,
+#  endif
+#  ifndef _SC_XOPEN_XPG4
+  _SC_XOPEN_XPG4 = 100,
+#  endif
+#  ifndef _SC_CHAR_BIT
+  _SC_CHAR_BIT = 101,
+#  endif
+#  ifndef _SC_CHAR_MAX
+  _SC_CHAR_MAX = 102,
+#  endif
+#  ifndef _SC_CHAR_MIN
+  _SC_CHAR_MIN = 103,
+#  endif
+#  ifndef _SC_INT_MAX
+  _SC_INT_MAX = 104,
+#  endif
+#  ifndef _SC_INT_MIN
+  _SC_INT_MIN = 105,
+#  endif
+#  ifndef _SC_LONG_BIT
+  _SC_LONG_BIT = 106,
+#  endif
+#  ifndef _SC_WORD_BIT
+  _SC_WORD_BIT = 107,
+#  endif
+#  ifndef _SC_MB_LEN_MAX
+  _SC_MB_LEN_MAX = 108,
+#  endif
+#  ifndef _SC_NZERO
+  _SC_NZERO = 109,
+#  endif
+#  ifndef _SC_SSIZE_MAX
+  _SC_SSIZE_MAX = 110,
+#  endif
+#  ifndef _SC_SCHAR_MAX
+  _SC_SCHAR_MAX = 111,
+#  endif
+#  ifndef _SC_SCHAR_MIN
+  _SC_SCHAR_MIN = 112,
+#  endif
+#  ifndef _SC_SHRT_MAX
+  _SC_SHRT_MAX = 113,
+#  endif
+#  ifndef _SC_SHRT_MIN
+  _SC_SHRT_MIN = 114,
+#  endif
+#  ifndef _SC_UCHAR_MAX
+  _SC_UCHAR_MAX = 115,
+#  endif
+#  ifndef _SC_UINT_MAX
+  _SC_UINT_MAX = 116,
+#  endif
+#  ifndef _SC_ULONG_MAX
+  _SC_ULONG_MAX = 117,
+#  endif
+#  ifndef _SC_USHRT_MAX
+  _SC_USHRT_MAX = 118,
+#  endif
+#  ifndef _SC_NL_ARGMAX
+  _SC_NL_ARGMAX = 119,
+#  endif
+#  ifndef _SC_NL_LANGMAX
+  _SC_NL_LANGMAX = 120,
+#  endif
+#  ifndef _SC_NL_MSGMAX
+  _SC_NL_MSGMAX = 121,
+#  endif
+#  ifndef _SC_NL_NMAX
+  _SC_NL_NMAX = 122,
+#  endif
+#  ifndef _SC_NL_SETMAX
+  _SC_NL_SETMAX = 123,
+#  endif
+#  ifndef _SC_NL_TEXTMAX
+  _SC_NL_TEXTMAX = 124,
+#  endif
+#  ifndef _SC_XBS5_ILP32_OFF32
+  _SC_XBS5_ILP32_OFF32 = 125,
+#  endif
+#  ifndef _SC_XBS5_ILP32_OFFBIG
+  _SC_XBS5_ILP32_OFFBIG = 126,
+#  endif
+#  ifndef _SC_XBS5_LP64_OFF64
+  _SC_XBS5_LP64_OFF64 = 127,
+#  endif
+#  ifndef _SC_XBS5_LPBIG_OFFBIG
+  _SC_XBS5_LPBIG_OFFBIG = 128,
+#  endif
+#  ifndef _SC_XOPEN_LEGACY
+  _SC_XOPEN_LEGACY = 129,
+#  endif
+#  ifndef _SC_XOPEN_REALTIME
+  _SC_XOPEN_REALTIME = 130,
+#  endif
+#  ifndef _SC_XOPEN_REALTIME_THREADS
+  _SC_XOPEN_REALTIME_THREADS = 131,
+#  endif
+#  ifndef _SC_ADVISORY_INFO
+  _SC_ADVISORY_INFO = 132,
+#  endif
+#  ifndef _SC_BARRIERS
+  _SC_BARRIERS = 133,
+#  endif
+#  ifndef _SC_BASE
+  _SC_BASE = 134,
+#  endif
+#  ifndef _SC_C_LANG_SUPPORT
+  _SC_C_LANG_SUPPORT = 135,
+#  endif
+#  ifndef _SC_C_LANG_SUPPORT_R
+  _SC_C_LANG_SUPPORT_R = 136,
+#  endif
+#  ifndef _SC_CLOCK_SELECTION
+  _SC_CLOCK_SELECTION = 137,
+#  endif
+#  ifndef _SC_CPUTIME
+  _SC_CPUTIME = 138,
+#  endif
+#  ifndef _SC_THREAD_CPUTIME
+  _SC_THREAD_CPUTIME = 139,
+#  endif
+#  ifndef _SC_DEVICE_IO
+  _SC_DEVICE_IO = 140,
+#  endif
+#  ifndef _SC_DEVICE_SPECIFIC
+  _SC_DEVICE_SPECIFIC = 141,
+#  endif
+#  ifndef _SC_DEVICE_SPECIFIC_R
+  _SC_DEVICE_SPECIFIC_R = 142,
+#  endif
+#  ifndef _SC_FD_MGMT
+  _SC_FD_MGMT = 143,
+#  endif
+#  ifndef _SC_FIFO
+  _SC_FIFO = 144,
+#  endif
+#  ifndef _SC_PIPE
+  _SC_PIPE = 145,
+#  endif
+#  ifndef _SC_FILE_ATTRIBUTES
+  _SC_FILE_ATTRIBUTES = 146,
+#  endif
+#  ifndef _SC_FILE_LOCKING
+  _SC_FILE_LOCKING = 147,
+#  endif
+#  ifndef _SC_FILE_SYSTEM
+  _SC_FILE_SYSTEM = 148,
+#  endif
+#  ifndef _SC_MONOTONIC_CLOCK
+  _SC_MONOTONIC_CLOCK = 149,
+#  endif
+#  ifndef _SC_MULTI_PROCESS
+  _SC_MULTI_PROCESS = 150,
+#  endif
+#  ifndef _SC_SINGLE_PROCESS
+  _SC_SINGLE_PROCESS = 151,
+#  endif
+#  ifndef _SC_NETWORKING
+  _SC_NETWORKING = 152,
+#  endif
+#  ifndef _SC_READER_WRITER_LOCKS
+  _SC_READER_WRITER_LOCKS = 153,
+#  endif
+#  ifndef _SC_SPIN_LOCKS
+  _SC_SPIN_LOCKS = 154,
+#  endif
+#  ifndef _SC_REGEXP
+  _SC_REGEXP = 155,
+#  endif
+#  ifndef _SC_REGEX_VERSION
+  _SC_REGEX_VERSION = 156,
+#  endif
+#  ifndef _SC_SHELL
+  _SC_SHELL = 157,
+#  endif
+#  ifndef _SC_SIGNALS
+  _SC_SIGNALS = 158,
+#  endif
+#  ifndef _SC_SPAWN
+  _SC_SPAWN = 159,
+#  endif
+#  ifndef _SC_SPORADIC_SERVER
+  _SC_SPORADIC_SERVER = 160,
+#  endif
+#  ifndef _SC_THREAD_SPORADIC_SERVER
+  _SC_THREAD_SPORADIC_SERVER = 161,
+#  endif
+#  ifndef _SC_SYSTEM_DATABASE
+  _SC_SYSTEM_DATABASE = 162,
+#  endif
+#  ifndef _SC_SYSTEM_DATABASE_R
+  _SC_SYSTEM_DATABASE_R = 163,
+#  endif
+#  ifndef _SC_TIMEOUTS
+  _SC_TIMEOUTS = 164,
+#  endif
+#  ifndef _SC_TYPED_MEMORY_OBJECTS
+  _SC_TYPED_MEMORY_OBJECTS = 165,
+#  endif
+#  ifndef _SC_USER_GROUPS
+  _SC_USER_GROUPS = 166,
+#  endif
+#  ifndef _SC_USER_GROUPS_R
+  _SC_USER_GROUPS_R = 167,
+#  endif
+#  ifndef _SC_2_PBS
+  _SC_2_PBS = 168,
+#  endif
+#  ifndef _SC_2_PBS_ACCOUNTING
+  _SC_2_PBS_ACCOUNTING = 169,
+#  endif
+#  ifndef _SC_2_PBS_LOCATE
+  _SC_2_PBS_LOCATE = 170,
+#  endif
+#  ifndef _SC_2_PBS_MESSAGE
+  _SC_2_PBS_MESSAGE = 171,
+#  endif
+#  ifndef _SC_2_PBS_TRACK
+  _SC_2_PBS_TRACK = 172,
+#  endif
+#  ifndef _SC_SYMLOOP_MAX
+  _SC_SYMLOOP_MAX = 173,
+#  endif
+#  ifndef _SC_STREAMS
+  _SC_STREAMS = 174,
+#  endif
+#  ifndef _SC_2_PBS_CHECKPOINT
+  _SC_2_PBS_CHECKPOINT = 175,
+#  endif
+#  ifndef _SC_V6_ILP32_OFF32
+  _SC_V6_ILP32_OFF32 = 176,
+#  endif
+#  ifndef _SC_V6_ILP32_OFFBIG
+  _SC_V6_ILP32_OFFBIG = 177,
+#  endif
+#  ifndef _SC_V6_LP64_OFF64
+  _SC_V6_LP64_OFF64 = 178,
+#  endif
+#  ifndef _SC_V6_LPBIG_OFFBIG
+  _SC_V6_LPBIG_OFFBIG = 179,
+#  endif
+#  ifndef _SC_HOST_NAME_MAX
+  _SC_HOST_NAME_MAX = 180,
+#  endif
+#  ifndef _SC_TRACE
+  _SC_TRACE = 181,
+#  endif
+#  ifndef _SC_TRACE_EVENT_FILTER
+  _SC_TRACE_EVENT_FILTER = 182,
+#  endif
+#  ifndef _SC_TRACE_INHERIT
+  _SC_TRACE_INHERIT = 183,
+#  endif
+#  ifndef _SC_TRACE_LOG
+  _SC_TRACE_LOG = 184,
+#  endif
+#  ifndef _SC_LEVEL1_ICACHE_SIZE
+  _SC_LEVEL1_ICACHE_SIZE = 185,
+#  endif
+#  ifndef _SC_LEVEL1_ICACHE_ASSOC
+  _SC_LEVEL1_ICACHE_ASSOC = 186,
+#  endif
+#  ifndef _SC_LEVEL1_ICACHE_LINESIZE
+  _SC_LEVEL1_ICACHE_LINESIZE = 187,
+#  endif
+#  ifndef _SC_LEVEL1_DCACHE_SIZE
+  _SC_LEVEL1_DCACHE_SIZE = 188,
+#  endif
+#  ifndef _SC_LEVEL1_DCACHE_ASSOC
+  _SC_LEVEL1_DCACHE_ASSOC = 189,
+#  endif
+#  ifndef _SC_LEVEL1_DCACHE_LINESIZE
+  _SC_LEVEL1_DCACHE_LINESIZE = 190,
+#  endif
+#  ifndef _SC_LEVEL2_CACHE_SIZE
+  _SC_LEVEL2_CACHE_SIZE = 191,
+#  endif
+#  ifndef _SC_LEVEL2_CACHE_ASSOC
+  _SC_LEVEL2_CACHE_ASSOC = 192,
+#  endif
+#  ifndef _SC_LEVEL2_CACHE_LINESIZE
+  _SC_LEVEL2_CACHE_LINESIZE = 193,
+#  endif
+#  ifndef _SC_LEVEL3_CACHE_SIZE
+  _SC_LEVEL3_CACHE_SIZE = 194,
+#  endif
+#  ifndef _SC_LEVEL3_CACHE_ASSOC
+  _SC_LEVEL3_CACHE_ASSOC = 195,
+#  endif
+#  ifndef _SC_LEVEL3_CACHE_LINESIZE
+  _SC_LEVEL3_CACHE_LINESIZE = 196,
+#  endif
+#  ifndef _SC_LEVEL4_CACHE_SIZE
+  _SC_LEVEL4_CACHE_SIZE = 197,
+#  endif
+#  ifndef _SC_LEVEL4_CACHE_ASSOC
+  _SC_LEVEL4_CACHE_ASSOC = 198,
+#  endif
+#  ifndef _SC_LEVEL4_CACHE_LINESIZE
+  _SC_LEVEL4_CACHE_LINESIZE = 199,
+#  endif
+#  ifndef _SC_IPV6
+  _SC_IPV6 = 235,
+#  endif
+#  ifndef _SC_RAW_SOCKETS
+  _SC_RAW_SOCKETS = 236,
+#  endif
+#  ifndef _SC_V7_ILP32_OFF32
+  _SC_V7_ILP32_OFF32 = 237,
+#  endif
+#  ifndef _SC_V7_ILP32_OFFBIG
+  _SC_V7_ILP32_OFFBIG = 238,
+#  endif
+#  ifndef _SC_V7_LP64_OFF64
+  _SC_V7_LP64_OFF64 = 239,
+#  endif
+#  ifndef _SC_V7_LPBIG_OFFBIG
+  _SC_V7_LPBIG_OFFBIG = 240,
+#  endif
+#  ifndef _SC_SS_REPL_MAX
+  _SC_SS_REPL_MAX = 241,
+#  endif
+#  ifndef _SC_TRACE_EVENT_NAME_MAX
+  _SC_TRACE_EVENT_NAME_MAX = 242,
+#  endif
+#  ifndef _SC_TRACE_NAME_MAX
+  _SC_TRACE_NAME_MAX = 243,
+#  endif
+#  ifndef _SC_TRACE_SYS_MAX
+  _SC_TRACE_SYS_MAX = 244,
+#  endif
+#  ifndef _SC_TRACE_USER_EVENT_MAX
+  _SC_TRACE_USER_EVENT_MAX = 245,
+#  endif
+#  ifndef _SC_XOPEN_STREAMS
+  _SC_XOPEN_STREAMS = 246,
+#  endif
+#  ifndef _SC_THREAD_ROBUST_PRIO_INHERIT
+  _SC_THREAD_ROBUST_PRIO_INHERIT = 247,
+#  endif
+#  ifndef _SC_THREAD_ROBUST_PRIO_PROTECT
+  _SC_THREAD_ROBUST_PRIO_PROTECT = 248,
+#  endif
+#  ifndef _SC_MINSIGSTKSZ
+  _SC_MINSIGSTKSZ = 249,
+#  endif
+#  ifndef _SC_SIGSTKSZ
+  _SC_SIGSTKSZ = 250,
+#  endif
+};
+#  endif
 # endif
-# ifndef __NIJI_D_getopt
-#  define __NIJI_D_getopt 1
-extern int getopt (int, char *const *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_setegid
-#  define __NIJI_D_setegid 1
-extern int setegid (unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_seteuid
-#  define __NIJI_D_seteuid 1
-extern int seteuid (unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-# endif
-#endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_gethostname
-#  define __NIJI_D_gethostname 1
-extern int gethostname (char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_readlink
-#  define __NIJI_D_readlink 1
-extern long readlink (const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_symlink
-#  define __NIJI_D_symlink 1
-extern int symlink (const char *, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __warn_unused_result__));
-# endif
+# define _POSIX_VERSION 200809L
+# define _POSIX2_VERSION 200809L
+# define _POSIX2_C_VERSION 200809L
+# define _POSIX2_C_BIND 200809L
+# define _POSIX2_C_DEV 200809L
+# define _POSIX2_SW_DEV 200809L
+# define _POSIX2_LOCALEDEF 200809L
+# define _XOPEN_VERSION 700
+# define _XOPEN_XCU_VERSION 4
+# define _XOPEN_XPG2 1
+# define _XOPEN_XPG3 1
+# define _XOPEN_XPG4 1
+# define _XOPEN_UNIX 1
+# define _XOPEN_ENH_I18N 1
+# define _XOPEN_LEGACY 1
+# define _POSIX_JOB_CONTROL 1
+# define _POSIX_SAVED_IDS 1
+# define _POSIX_PRIORITY_SCHEDULING 200809L
+# define _POSIX_SYNCHRONIZED_IO 200809L
+# define _POSIX_FSYNC 200809L
+# define _POSIX_MAPPED_FILES 200809L
+# define _POSIX_MEMLOCK 200809L
+# define _POSIX_MEMLOCK_RANGE 200809L
+# define _POSIX_MEMORY_PROTECTION 200809L
+# define _POSIX_CHOWN_RESTRICTED 0
+# define _POSIX_VDISABLE '\000'
+# define _POSIX_NO_TRUNC 1
+# define _XOPEN_REALTIME 1
+# define _XOPEN_REALTIME_THREADS 1
+# define _XOPEN_SHM 1
+# define _POSIX_THREADS 200809L
+# define _POSIX_REENTRANT_FUNCTIONS 1
+# define _POSIX_THREAD_SAFE_FUNCTIONS 200809L
+# define _POSIX_THREAD_PRIORITY_SCHEDULING 200809L
+# define _POSIX_THREAD_ATTR_STACKSIZE 200809L
+# define _POSIX_THREAD_ATTR_STACKADDR 200809L
+# define _POSIX_THREAD_PRIO_INHERIT 200809L
+# define _POSIX_THREAD_PRIO_PROTECT 200809L
 #endif
 #if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_faccessat
-#  define __NIJI_D_faccessat 1
-extern int faccessat (int, const char *, int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_fchownat
-#  define __NIJI_D_fchownat 1
-extern int fchownat (int, const char *, unsigned int, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_fexecve
-#  define __NIJI_D_fexecve 1
-extern int fexecve (int, char *const *, char *const *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_linkat
-#  define __NIJI_D_linkat 1
-extern int linkat (int, const char *, int, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_readlinkat
-#  define __NIJI_D_readlinkat 1
-extern long readlinkat (int, const char *, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_symlinkat
-#  define __NIJI_D_symlinkat 1
-extern int symlinkat (const char *, int, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_unlinkat
-#  define __NIJI_D_unlinkat 1
-extern int unlinkat (int, const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 450
-# ifndef __NIJI_D_fchdir
-#  define __NIJI_D_fchdir 1
-extern int fchdir (int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_fchown
-#  define __NIJI_D_fchown 1
-extern int fchown (int, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_getpgid
-#  define __NIJI_D_getpgid 1
-extern int getpgid (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_getsid
-#  define __NIJI_D_getsid 1
-extern int getsid (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_lchown
-#  define __NIJI_D_lchown 1
-extern int lchown (const char *, unsigned int, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
-# endif
-# ifndef __NIJI_D_truncate
-#  define __NIJI_D_truncate 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 450
-#   if __NIJI_FOB64
-extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1), __warn_unused_result__));
-#   else
-extern int truncate (const char *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __warn_unused_result__));
-#   endif
-#  elif __NIJI_FOB64
-extern int truncate (const char *, long) __NIJI_NOTHROW __asm__ ("truncate64") __attribute__ ((__nonnull__ (1), __warn_unused_result__));
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_pread
-#  define __NIJI_D_pread 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
-extern long pread (int, void *, unsigned long, long) __attribute__ ((__warn_unused_result__));
-#  elif __NIJI_FOB64
-extern long pread (int, void *, unsigned long, long) __asm__ ("pread64") __attribute__ ((__warn_unused_result__));
-#  endif
-# endif
-# ifndef __NIJI_D_pwrite
-#  define __NIJI_D_pwrite 1
-#  if (__NIJI_POSIX >= 200809 && !__NIJI_FOB64) || __NIJI_XSI >= 500
-#   if __NIJI_FOB64
-extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-#   else
-extern long pwrite (int, const void *, unsigned long, long) __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-#   endif
-#  elif __NIJI_FOB64
-extern long pwrite (int, const void *, unsigned long, long) __asm__ ("pwrite64") __attribute__ ((__nonnull__ (2), __warn_unused_result__));
-#  endif
-# endif
-#endif
-#if __NIJI_XSI >= 400
-# ifndef __NIJI_D_swab
-#  define __NIJI_D_swab 1
-extern void swab (const void *, void *, long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
+# define _POSIX_THREAD_ROBUST_PRIO_INHERIT 200809L
+# define _POSIX_THREAD_ROBUST_PRIO_PROTECT (-1)
 #endif
 #if 1
-# ifndef __NIJI_D_enum__CS_GNU_LIBC_VERSION
-#  define __NIJI_D_enum__CS_GNU_LIBC_VERSION 1
-#  ifndef _CS_GNU_LIBC_VERSION
-enum { _CS_GNU_LIBC_VERSION = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_GNU_LIBPTHREAD_VERSION
-#  define __NIJI_D_enum__CS_GNU_LIBPTHREAD_VERSION 1
-#  ifndef _CS_GNU_LIBPTHREAD_VERSION
-enum { _CS_GNU_LIBPTHREAD_VERSION = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS64_CFLAGS
-#  define __NIJI_D_enum__CS_LFS64_CFLAGS 1
-#  ifndef _CS_LFS64_CFLAGS
-enum { _CS_LFS64_CFLAGS = 1004 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS64_LDFLAGS
-#  define __NIJI_D_enum__CS_LFS64_LDFLAGS 1
-#  ifndef _CS_LFS64_LDFLAGS
-enum { _CS_LFS64_LDFLAGS = 1005 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS64_LIBS
-#  define __NIJI_D_enum__CS_LFS64_LIBS 1
-#  ifndef _CS_LFS64_LIBS
-enum { _CS_LFS64_LIBS = 1006 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS64_LINTFLAGS
-#  define __NIJI_D_enum__CS_LFS64_LINTFLAGS 1
-#  ifndef _CS_LFS64_LINTFLAGS
-enum { _CS_LFS64_LINTFLAGS = 1007 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS_CFLAGS
-#  define __NIJI_D_enum__CS_LFS_CFLAGS 1
-#  ifndef _CS_LFS_CFLAGS
-enum { _CS_LFS_CFLAGS = 1000 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS_LDFLAGS
-#  define __NIJI_D_enum__CS_LFS_LDFLAGS 1
-#  ifndef _CS_LFS_LDFLAGS
-enum { _CS_LFS_LDFLAGS = 1001 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS_LIBS
-#  define __NIJI_D_enum__CS_LFS_LIBS 1
-#  ifndef _CS_LFS_LIBS
-enum { _CS_LFS_LIBS = 1002 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_LFS_LINTFLAGS
-#  define __NIJI_D_enum__CS_LFS_LINTFLAGS 1
-#  ifndef _CS_LFS_LINTFLAGS
-enum { _CS_LFS_LINTFLAGS = 1003 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_PATH
-#  define __NIJI_D_enum__CS_PATH 1
-#  ifndef _CS_PATH
-enum { _CS_PATH = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_CFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFF32_CFLAGS
-enum { _CS_POSIX_V6_ILP32_OFF32_CFLAGS = 1116 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LDFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFF32_LDFLAGS
-enum { _CS_POSIX_V6_ILP32_OFF32_LDFLAGS = 1117 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LIBS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFF32_LIBS
-enum { _CS_POSIX_V6_ILP32_OFF32_LIBS = 1118 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFF32_LINTFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS
-enum { _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS = 1119 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_CFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS
-enum { _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS = 1120 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS
-enum { _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS = 1121 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LIBS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LIBS
-enum { _CS_POSIX_V6_ILP32_OFFBIG_LIBS = 1122 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS
-enum { _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS = 1123 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_CFLAGS 1
-#  ifndef _CS_POSIX_V6_LP64_OFF64_CFLAGS
-enum { _CS_POSIX_V6_LP64_OFF64_CFLAGS = 1124 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LDFLAGS 1
-#  ifndef _CS_POSIX_V6_LP64_OFF64_LDFLAGS
-enum { _CS_POSIX_V6_LP64_OFF64_LDFLAGS = 1125 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LIBS 1
-#  ifndef _CS_POSIX_V6_LP64_OFF64_LIBS
-enum { _CS_POSIX_V6_LP64_OFF64_LIBS = 1126 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LP64_OFF64_LINTFLAGS 1
-#  ifndef _CS_POSIX_V6_LP64_OFF64_LINTFLAGS
-enum { _CS_POSIX_V6_LP64_OFF64_LINTFLAGS = 1127 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS 1
-#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS
-enum { _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS = 1128 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS 1
-#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS
-enum { _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS = 1129 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LIBS 1
-#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LIBS
-enum { _CS_POSIX_V6_LPBIG_OFFBIG_LIBS = 1130 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS
-enum { _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS = 1131 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_CFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFF32_CFLAGS
-enum { _CS_POSIX_V7_ILP32_OFF32_CFLAGS = 1132 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LDFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFF32_LDFLAGS
-enum { _CS_POSIX_V7_ILP32_OFF32_LDFLAGS = 1133 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LIBS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFF32_LIBS
-enum { _CS_POSIX_V7_ILP32_OFF32_LIBS = 1134 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFF32_LINTFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS
-enum { _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS = 1135 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_CFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
-enum { _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS = 1136 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
-enum { _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS = 1137 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LIBS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LIBS
-enum { _CS_POSIX_V7_ILP32_OFFBIG_LIBS = 1138 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS
-enum { _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS = 1139 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_CFLAGS 1
-#  ifndef _CS_POSIX_V7_LP64_OFF64_CFLAGS
-enum { _CS_POSIX_V7_LP64_OFF64_CFLAGS = 1140 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LDFLAGS 1
-#  ifndef _CS_POSIX_V7_LP64_OFF64_LDFLAGS
-enum { _CS_POSIX_V7_LP64_OFF64_LDFLAGS = 1141 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LIBS 1
-#  ifndef _CS_POSIX_V7_LP64_OFF64_LIBS
-enum { _CS_POSIX_V7_LP64_OFF64_LIBS = 1142 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LP64_OFF64_LINTFLAGS 1
-#  ifndef _CS_POSIX_V7_LP64_OFF64_LINTFLAGS
-enum { _CS_POSIX_V7_LP64_OFF64_LINTFLAGS = 1143 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS 1
-#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
-enum { _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS = 1144 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS 1
-#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
-enum { _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS = 1145 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LIBS 1
-#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LIBS
-enum { _CS_POSIX_V7_LPBIG_OFFBIG_LIBS = 1146 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS
-enum { _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS = 1147 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_V5_WIDTH_RESTRICTED_ENVS
-#  define __NIJI_D_enum__CS_V5_WIDTH_RESTRICTED_ENVS 1
-#  ifndef _CS_V5_WIDTH_RESTRICTED_ENVS
-enum { _CS_V5_WIDTH_RESTRICTED_ENVS = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_V6_ENV
-#  define __NIJI_D_enum__CS_V6_ENV 1
-#  ifndef _CS_V6_ENV
-enum { _CS_V6_ENV = 1148 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_V6_WIDTH_RESTRICTED_ENVS
-#  define __NIJI_D_enum__CS_V6_WIDTH_RESTRICTED_ENVS 1
-#  ifndef _CS_V6_WIDTH_RESTRICTED_ENVS
-enum { _CS_V6_WIDTH_RESTRICTED_ENVS = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_V7_ENV
-#  define __NIJI_D_enum__CS_V7_ENV 1
-#  ifndef _CS_V7_ENV
-enum { _CS_V7_ENV = 1149 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_V7_WIDTH_RESTRICTED_ENVS
-#  define __NIJI_D_enum__CS_V7_WIDTH_RESTRICTED_ENVS 1
-#  ifndef _CS_V7_WIDTH_RESTRICTED_ENVS
-enum { _CS_V7_WIDTH_RESTRICTED_ENVS = 5 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFF32_CFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFF32_CFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFF32_CFLAGS
-enum { _CS_XBS5_ILP32_OFF32_CFLAGS = 1100 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LDFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LDFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFF32_LDFLAGS
-enum { _CS_XBS5_ILP32_OFF32_LDFLAGS = 1101 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LIBS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LIBS 1
-#  ifndef _CS_XBS5_ILP32_OFF32_LIBS
-enum { _CS_XBS5_ILP32_OFF32_LIBS = 1102 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LINTFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFF32_LINTFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFF32_LINTFLAGS
-enum { _CS_XBS5_ILP32_OFF32_LINTFLAGS = 1103 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_CFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFFBIG_CFLAGS
-enum { _CS_XBS5_ILP32_OFFBIG_CFLAGS = 1104 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LDFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFFBIG_LDFLAGS
-enum { _CS_XBS5_ILP32_OFFBIG_LDFLAGS = 1105 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LIBS 1
-#  ifndef _CS_XBS5_ILP32_OFFBIG_LIBS
-enum { _CS_XBS5_ILP32_OFFBIG_LIBS = 1106 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_XBS5_ILP32_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_XBS5_ILP32_OFFBIG_LINTFLAGS
-enum { _CS_XBS5_ILP32_OFFBIG_LINTFLAGS = 1107 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LP64_OFF64_CFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LP64_OFF64_CFLAGS 1
-#  ifndef _CS_XBS5_LP64_OFF64_CFLAGS
-enum { _CS_XBS5_LP64_OFF64_CFLAGS = 1108 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LP64_OFF64_LDFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LP64_OFF64_LDFLAGS 1
-#  ifndef _CS_XBS5_LP64_OFF64_LDFLAGS
-enum { _CS_XBS5_LP64_OFF64_LDFLAGS = 1109 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LP64_OFF64_LIBS
-#  define __NIJI_D_enum__CS_XBS5_LP64_OFF64_LIBS 1
-#  ifndef _CS_XBS5_LP64_OFF64_LIBS
-enum { _CS_XBS5_LP64_OFF64_LIBS = 1110 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LP64_OFF64_LINTFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LP64_OFF64_LINTFLAGS 1
-#  ifndef _CS_XBS5_LP64_OFF64_LINTFLAGS
-enum { _CS_XBS5_LP64_OFF64_LINTFLAGS = 1111 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_CFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_CFLAGS 1
-#  ifndef _CS_XBS5_LPBIG_OFFBIG_CFLAGS
-enum { _CS_XBS5_LPBIG_OFFBIG_CFLAGS = 1112 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LDFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LDFLAGS 1
-#  ifndef _CS_XBS5_LPBIG_OFFBIG_LDFLAGS
-enum { _CS_XBS5_LPBIG_OFFBIG_LDFLAGS = 1113 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LIBS
-#  define __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LIBS 1
-#  ifndef _CS_XBS5_LPBIG_OFFBIG_LIBS
-enum { _CS_XBS5_LPBIG_OFFBIG_LIBS = 1114 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LINTFLAGS
-#  define __NIJI_D_enum__CS_XBS5_LPBIG_OFFBIG_LINTFLAGS 1
-#  ifndef _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS
-enum { _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS = 1115 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_2_SYMLINKS
-#  define __NIJI_D_enum__PC_2_SYMLINKS 1
-#  ifndef _PC_2_SYMLINKS
-enum { _PC_2_SYMLINKS = 20 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_ALLOC_SIZE_MIN
-#  define __NIJI_D_enum__PC_ALLOC_SIZE_MIN 1
-#  ifndef _PC_ALLOC_SIZE_MIN
-enum { _PC_ALLOC_SIZE_MIN = 18 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_ASYNC_IO
-#  define __NIJI_D_enum__PC_ASYNC_IO 1
-#  ifndef _PC_ASYNC_IO
-enum { _PC_ASYNC_IO = 10 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_CHOWN_RESTRICTED
-#  define __NIJI_D_enum__PC_CHOWN_RESTRICTED 1
-#  ifndef _PC_CHOWN_RESTRICTED
-enum { _PC_CHOWN_RESTRICTED = 6 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_FILESIZEBITS
-#  define __NIJI_D_enum__PC_FILESIZEBITS 1
-#  ifndef _PC_FILESIZEBITS
-enum { _PC_FILESIZEBITS = 13 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_LINK_MAX
-#  define __NIJI_D_enum__PC_LINK_MAX 1
-#  ifndef _PC_LINK_MAX
-enum { _PC_LINK_MAX = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_MAX_CANON
-#  define __NIJI_D_enum__PC_MAX_CANON 1
-#  ifndef _PC_MAX_CANON
-enum { _PC_MAX_CANON = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_MAX_INPUT
-#  define __NIJI_D_enum__PC_MAX_INPUT 1
-#  ifndef _PC_MAX_INPUT
-enum { _PC_MAX_INPUT = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_NAME_MAX
-#  define __NIJI_D_enum__PC_NAME_MAX 1
-#  ifndef _PC_NAME_MAX
-enum { _PC_NAME_MAX = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_NO_TRUNC
-#  define __NIJI_D_enum__PC_NO_TRUNC 1
-#  ifndef _PC_NO_TRUNC
-enum { _PC_NO_TRUNC = 7 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_PATH_MAX
-#  define __NIJI_D_enum__PC_PATH_MAX 1
-#  ifndef _PC_PATH_MAX
-enum { _PC_PATH_MAX = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_PIPE_BUF
-#  define __NIJI_D_enum__PC_PIPE_BUF 1
-#  ifndef _PC_PIPE_BUF
-enum { _PC_PIPE_BUF = 5 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_PRIO_IO
-#  define __NIJI_D_enum__PC_PRIO_IO 1
-#  ifndef _PC_PRIO_IO
-enum { _PC_PRIO_IO = 11 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_REC_INCR_XFER_SIZE
-#  define __NIJI_D_enum__PC_REC_INCR_XFER_SIZE 1
-#  ifndef _PC_REC_INCR_XFER_SIZE
-enum { _PC_REC_INCR_XFER_SIZE = 14 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_REC_MAX_XFER_SIZE
-#  define __NIJI_D_enum__PC_REC_MAX_XFER_SIZE 1
-#  ifndef _PC_REC_MAX_XFER_SIZE
-enum { _PC_REC_MAX_XFER_SIZE = 15 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_REC_MIN_XFER_SIZE
-#  define __NIJI_D_enum__PC_REC_MIN_XFER_SIZE 1
-#  ifndef _PC_REC_MIN_XFER_SIZE
-enum { _PC_REC_MIN_XFER_SIZE = 16 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_REC_XFER_ALIGN
-#  define __NIJI_D_enum__PC_REC_XFER_ALIGN 1
-#  ifndef _PC_REC_XFER_ALIGN
-enum { _PC_REC_XFER_ALIGN = 17 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_SOCK_MAXBUF
-#  define __NIJI_D_enum__PC_SOCK_MAXBUF 1
-#  ifndef _PC_SOCK_MAXBUF
-enum { _PC_SOCK_MAXBUF = 12 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_SYMLINK_MAX
-#  define __NIJI_D_enum__PC_SYMLINK_MAX 1
-#  ifndef _PC_SYMLINK_MAX
-enum { _PC_SYMLINK_MAX = 19 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_SYNC_IO
-#  define __NIJI_D_enum__PC_SYNC_IO 1
-#  ifndef _PC_SYNC_IO
-enum { _PC_SYNC_IO = 9 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__PC_VDISABLE
-#  define __NIJI_D_enum__PC_VDISABLE 1
-#  ifndef _PC_VDISABLE
-enum { _PC_VDISABLE = 8 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_CHAR_TERM
-#  define __NIJI_D_enum__SC_2_CHAR_TERM 1
-#  ifndef _SC_2_CHAR_TERM
-enum { _SC_2_CHAR_TERM = 95 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_C_BIND
-#  define __NIJI_D_enum__SC_2_C_BIND 1
-#  ifndef _SC_2_C_BIND
-enum { _SC_2_C_BIND = 47 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_C_DEV
-#  define __NIJI_D_enum__SC_2_C_DEV 1
-#  ifndef _SC_2_C_DEV
-enum { _SC_2_C_DEV = 48 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_C_VERSION
-#  define __NIJI_D_enum__SC_2_C_VERSION 1
-#  ifndef _SC_2_C_VERSION
-enum { _SC_2_C_VERSION = 96 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_FORT_DEV
-#  define __NIJI_D_enum__SC_2_FORT_DEV 1
-#  ifndef _SC_2_FORT_DEV
-enum { _SC_2_FORT_DEV = 49 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_FORT_RUN
-#  define __NIJI_D_enum__SC_2_FORT_RUN 1
-#  ifndef _SC_2_FORT_RUN
-enum { _SC_2_FORT_RUN = 50 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_LOCALEDEF
-#  define __NIJI_D_enum__SC_2_LOCALEDEF 1
-#  ifndef _SC_2_LOCALEDEF
-enum { _SC_2_LOCALEDEF = 52 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS
-#  define __NIJI_D_enum__SC_2_PBS 1
-#  ifndef _SC_2_PBS
-enum { _SC_2_PBS = 168 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS_ACCOUNTING
-#  define __NIJI_D_enum__SC_2_PBS_ACCOUNTING 1
-#  ifndef _SC_2_PBS_ACCOUNTING
-enum { _SC_2_PBS_ACCOUNTING = 169 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS_CHECKPOINT
-#  define __NIJI_D_enum__SC_2_PBS_CHECKPOINT 1
-#  ifndef _SC_2_PBS_CHECKPOINT
-enum { _SC_2_PBS_CHECKPOINT = 175 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS_LOCATE
-#  define __NIJI_D_enum__SC_2_PBS_LOCATE 1
-#  ifndef _SC_2_PBS_LOCATE
-enum { _SC_2_PBS_LOCATE = 170 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS_MESSAGE
-#  define __NIJI_D_enum__SC_2_PBS_MESSAGE 1
-#  ifndef _SC_2_PBS_MESSAGE
-enum { _SC_2_PBS_MESSAGE = 171 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_PBS_TRACK
-#  define __NIJI_D_enum__SC_2_PBS_TRACK 1
-#  ifndef _SC_2_PBS_TRACK
-enum { _SC_2_PBS_TRACK = 172 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_SW_DEV
-#  define __NIJI_D_enum__SC_2_SW_DEV 1
-#  ifndef _SC_2_SW_DEV
-enum { _SC_2_SW_DEV = 51 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_UPE
-#  define __NIJI_D_enum__SC_2_UPE 1
-#  ifndef _SC_2_UPE
-enum { _SC_2_UPE = 97 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_2_VERSION
-#  define __NIJI_D_enum__SC_2_VERSION 1
-#  ifndef _SC_2_VERSION
-enum { _SC_2_VERSION = 46 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_ADVISORY_INFO
-#  define __NIJI_D_enum__SC_ADVISORY_INFO 1
-#  ifndef _SC_ADVISORY_INFO
-enum { _SC_ADVISORY_INFO = 132 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_AIO_LISTIO_MAX
-#  define __NIJI_D_enum__SC_AIO_LISTIO_MAX 1
-#  ifndef _SC_AIO_LISTIO_MAX
-enum { _SC_AIO_LISTIO_MAX = 23 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_AIO_MAX
-#  define __NIJI_D_enum__SC_AIO_MAX 1
-#  ifndef _SC_AIO_MAX
-enum { _SC_AIO_MAX = 24 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_AIO_PRIO_DELTA_MAX
-#  define __NIJI_D_enum__SC_AIO_PRIO_DELTA_MAX 1
-#  ifndef _SC_AIO_PRIO_DELTA_MAX
-enum { _SC_AIO_PRIO_DELTA_MAX = 25 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_ARG_MAX
-#  define __NIJI_D_enum__SC_ARG_MAX 1
-#  ifndef _SC_ARG_MAX
-enum { _SC_ARG_MAX = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_ASYNCHRONOUS_IO
-#  define __NIJI_D_enum__SC_ASYNCHRONOUS_IO 1
-#  ifndef _SC_ASYNCHRONOUS_IO
-enum { _SC_ASYNCHRONOUS_IO = 12 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_ATEXIT_MAX
-#  define __NIJI_D_enum__SC_ATEXIT_MAX 1
-#  ifndef _SC_ATEXIT_MAX
-enum { _SC_ATEXIT_MAX = 87 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_AVPHYS_PAGES
-#  define __NIJI_D_enum__SC_AVPHYS_PAGES 1
-#  ifndef _SC_AVPHYS_PAGES
-enum { _SC_AVPHYS_PAGES = 86 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BARRIERS
-#  define __NIJI_D_enum__SC_BARRIERS 1
-#  ifndef _SC_BARRIERS
-enum { _SC_BARRIERS = 133 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BASE
-#  define __NIJI_D_enum__SC_BASE 1
-#  ifndef _SC_BASE
-enum { _SC_BASE = 134 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BC_BASE_MAX
-#  define __NIJI_D_enum__SC_BC_BASE_MAX 1
-#  ifndef _SC_BC_BASE_MAX
-enum { _SC_BC_BASE_MAX = 36 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BC_DIM_MAX
-#  define __NIJI_D_enum__SC_BC_DIM_MAX 1
-#  ifndef _SC_BC_DIM_MAX
-enum { _SC_BC_DIM_MAX = 37 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BC_SCALE_MAX
-#  define __NIJI_D_enum__SC_BC_SCALE_MAX 1
-#  ifndef _SC_BC_SCALE_MAX
-enum { _SC_BC_SCALE_MAX = 38 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_BC_STRING_MAX
-#  define __NIJI_D_enum__SC_BC_STRING_MAX 1
-#  ifndef _SC_BC_STRING_MAX
-enum { _SC_BC_STRING_MAX = 39 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CHARCLASS_NAME_MAX
-#  define __NIJI_D_enum__SC_CHARCLASS_NAME_MAX 1
-#  ifndef _SC_CHARCLASS_NAME_MAX
-enum { _SC_CHARCLASS_NAME_MAX = 45 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CHAR_BIT
-#  define __NIJI_D_enum__SC_CHAR_BIT 1
-#  ifndef _SC_CHAR_BIT
-enum { _SC_CHAR_BIT = 101 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CHAR_MAX
-#  define __NIJI_D_enum__SC_CHAR_MAX 1
-#  ifndef _SC_CHAR_MAX
-enum { _SC_CHAR_MAX = 102 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CHAR_MIN
-#  define __NIJI_D_enum__SC_CHAR_MIN 1
-#  ifndef _SC_CHAR_MIN
-enum { _SC_CHAR_MIN = 103 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CHILD_MAX
-#  define __NIJI_D_enum__SC_CHILD_MAX 1
-#  ifndef _SC_CHILD_MAX
-enum { _SC_CHILD_MAX = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CLK_TCK
-#  define __NIJI_D_enum__SC_CLK_TCK 1
-#  ifndef _SC_CLK_TCK
-enum { _SC_CLK_TCK = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CLOCK_SELECTION
-#  define __NIJI_D_enum__SC_CLOCK_SELECTION 1
-#  ifndef _SC_CLOCK_SELECTION
-enum { _SC_CLOCK_SELECTION = 137 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_COLL_WEIGHTS_MAX
-#  define __NIJI_D_enum__SC_COLL_WEIGHTS_MAX 1
-#  ifndef _SC_COLL_WEIGHTS_MAX
-enum { _SC_COLL_WEIGHTS_MAX = 40 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_CPUTIME
-#  define __NIJI_D_enum__SC_CPUTIME 1
-#  ifndef _SC_CPUTIME
-enum { _SC_CPUTIME = 138 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_C_LANG_SUPPORT
-#  define __NIJI_D_enum__SC_C_LANG_SUPPORT 1
-#  ifndef _SC_C_LANG_SUPPORT
-enum { _SC_C_LANG_SUPPORT = 135 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_C_LANG_SUPPORT_R
-#  define __NIJI_D_enum__SC_C_LANG_SUPPORT_R 1
-#  ifndef _SC_C_LANG_SUPPORT_R
-enum { _SC_C_LANG_SUPPORT_R = 136 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_DELAYTIMER_MAX
-#  define __NIJI_D_enum__SC_DELAYTIMER_MAX 1
-#  ifndef _SC_DELAYTIMER_MAX
-enum { _SC_DELAYTIMER_MAX = 26 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_DEVICE_IO
-#  define __NIJI_D_enum__SC_DEVICE_IO 1
-#  ifndef _SC_DEVICE_IO
-enum { _SC_DEVICE_IO = 140 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_DEVICE_SPECIFIC
-#  define __NIJI_D_enum__SC_DEVICE_SPECIFIC 1
-#  ifndef _SC_DEVICE_SPECIFIC
-enum { _SC_DEVICE_SPECIFIC = 141 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_DEVICE_SPECIFIC_R
-#  define __NIJI_D_enum__SC_DEVICE_SPECIFIC_R 1
-#  ifndef _SC_DEVICE_SPECIFIC_R
-enum { _SC_DEVICE_SPECIFIC_R = 142 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_EQUIV_CLASS_MAX
-#  define __NIJI_D_enum__SC_EQUIV_CLASS_MAX 1
-#  ifndef _SC_EQUIV_CLASS_MAX
-enum { _SC_EQUIV_CLASS_MAX = 41 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_EXPR_NEST_MAX
-#  define __NIJI_D_enum__SC_EXPR_NEST_MAX 1
-#  ifndef _SC_EXPR_NEST_MAX
-enum { _SC_EXPR_NEST_MAX = 42 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FD_MGMT
-#  define __NIJI_D_enum__SC_FD_MGMT 1
-#  ifndef _SC_FD_MGMT
-enum { _SC_FD_MGMT = 143 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FIFO
-#  define __NIJI_D_enum__SC_FIFO 1
-#  ifndef _SC_FIFO
-enum { _SC_FIFO = 144 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FILE_ATTRIBUTES
-#  define __NIJI_D_enum__SC_FILE_ATTRIBUTES 1
-#  ifndef _SC_FILE_ATTRIBUTES
-enum { _SC_FILE_ATTRIBUTES = 146 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FILE_LOCKING
-#  define __NIJI_D_enum__SC_FILE_LOCKING 1
-#  ifndef _SC_FILE_LOCKING
-enum { _SC_FILE_LOCKING = 147 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FILE_SYSTEM
-#  define __NIJI_D_enum__SC_FILE_SYSTEM 1
-#  ifndef _SC_FILE_SYSTEM
-enum { _SC_FILE_SYSTEM = 148 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_FSYNC
-#  define __NIJI_D_enum__SC_FSYNC 1
-#  ifndef _SC_FSYNC
-enum { _SC_FSYNC = 15 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_GETGR_R_SIZE_MAX
-#  define __NIJI_D_enum__SC_GETGR_R_SIZE_MAX 1
-#  ifndef _SC_GETGR_R_SIZE_MAX
-enum { _SC_GETGR_R_SIZE_MAX = 69 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_GETPW_R_SIZE_MAX
-#  define __NIJI_D_enum__SC_GETPW_R_SIZE_MAX 1
-#  ifndef _SC_GETPW_R_SIZE_MAX
-enum { _SC_GETPW_R_SIZE_MAX = 70 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_HOST_NAME_MAX
-#  define __NIJI_D_enum__SC_HOST_NAME_MAX 1
-#  ifndef _SC_HOST_NAME_MAX
-enum { _SC_HOST_NAME_MAX = 180 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_INT_MAX
-#  define __NIJI_D_enum__SC_INT_MAX 1
-#  ifndef _SC_INT_MAX
-enum { _SC_INT_MAX = 104 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_INT_MIN
-#  define __NIJI_D_enum__SC_INT_MIN 1
-#  ifndef _SC_INT_MIN
-enum { _SC_INT_MIN = 105 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_IOV_MAX
-#  define __NIJI_D_enum__SC_IOV_MAX 1
-#  ifndef _SC_IOV_MAX
-enum { _SC_IOV_MAX = 60 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_IPV6
-#  define __NIJI_D_enum__SC_IPV6 1
-#  ifndef _SC_IPV6
-enum { _SC_IPV6 = 235 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_JOB_CONTROL
-#  define __NIJI_D_enum__SC_JOB_CONTROL 1
-#  ifndef _SC_JOB_CONTROL
-enum { _SC_JOB_CONTROL = 7 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_DCACHE_ASSOC
-#  define __NIJI_D_enum__SC_LEVEL1_DCACHE_ASSOC 1
-#  ifndef _SC_LEVEL1_DCACHE_ASSOC
-enum { _SC_LEVEL1_DCACHE_ASSOC = 189 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_DCACHE_LINESIZE
-#  define __NIJI_D_enum__SC_LEVEL1_DCACHE_LINESIZE 1
-#  ifndef _SC_LEVEL1_DCACHE_LINESIZE
-enum { _SC_LEVEL1_DCACHE_LINESIZE = 190 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_DCACHE_SIZE
-#  define __NIJI_D_enum__SC_LEVEL1_DCACHE_SIZE 1
-#  ifndef _SC_LEVEL1_DCACHE_SIZE
-enum { _SC_LEVEL1_DCACHE_SIZE = 188 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_ICACHE_ASSOC
-#  define __NIJI_D_enum__SC_LEVEL1_ICACHE_ASSOC 1
-#  ifndef _SC_LEVEL1_ICACHE_ASSOC
-enum { _SC_LEVEL1_ICACHE_ASSOC = 186 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_ICACHE_LINESIZE
-#  define __NIJI_D_enum__SC_LEVEL1_ICACHE_LINESIZE 1
-#  ifndef _SC_LEVEL1_ICACHE_LINESIZE
-enum { _SC_LEVEL1_ICACHE_LINESIZE = 187 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL1_ICACHE_SIZE
-#  define __NIJI_D_enum__SC_LEVEL1_ICACHE_SIZE 1
-#  ifndef _SC_LEVEL1_ICACHE_SIZE
-enum { _SC_LEVEL1_ICACHE_SIZE = 185 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL2_CACHE_ASSOC
-#  define __NIJI_D_enum__SC_LEVEL2_CACHE_ASSOC 1
-#  ifndef _SC_LEVEL2_CACHE_ASSOC
-enum { _SC_LEVEL2_CACHE_ASSOC = 192 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL2_CACHE_LINESIZE
-#  define __NIJI_D_enum__SC_LEVEL2_CACHE_LINESIZE 1
-#  ifndef _SC_LEVEL2_CACHE_LINESIZE
-enum { _SC_LEVEL2_CACHE_LINESIZE = 193 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL2_CACHE_SIZE
-#  define __NIJI_D_enum__SC_LEVEL2_CACHE_SIZE 1
-#  ifndef _SC_LEVEL2_CACHE_SIZE
-enum { _SC_LEVEL2_CACHE_SIZE = 191 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL3_CACHE_ASSOC
-#  define __NIJI_D_enum__SC_LEVEL3_CACHE_ASSOC 1
-#  ifndef _SC_LEVEL3_CACHE_ASSOC
-enum { _SC_LEVEL3_CACHE_ASSOC = 195 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL3_CACHE_LINESIZE
-#  define __NIJI_D_enum__SC_LEVEL3_CACHE_LINESIZE 1
-#  ifndef _SC_LEVEL3_CACHE_LINESIZE
-enum { _SC_LEVEL3_CACHE_LINESIZE = 196 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL3_CACHE_SIZE
-#  define __NIJI_D_enum__SC_LEVEL3_CACHE_SIZE 1
-#  ifndef _SC_LEVEL3_CACHE_SIZE
-enum { _SC_LEVEL3_CACHE_SIZE = 194 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL4_CACHE_ASSOC
-#  define __NIJI_D_enum__SC_LEVEL4_CACHE_ASSOC 1
-#  ifndef _SC_LEVEL4_CACHE_ASSOC
-enum { _SC_LEVEL4_CACHE_ASSOC = 198 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL4_CACHE_LINESIZE
-#  define __NIJI_D_enum__SC_LEVEL4_CACHE_LINESIZE 1
-#  ifndef _SC_LEVEL4_CACHE_LINESIZE
-enum { _SC_LEVEL4_CACHE_LINESIZE = 199 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LEVEL4_CACHE_SIZE
-#  define __NIJI_D_enum__SC_LEVEL4_CACHE_SIZE 1
-#  ifndef _SC_LEVEL4_CACHE_SIZE
-enum { _SC_LEVEL4_CACHE_SIZE = 197 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LINE_MAX
-#  define __NIJI_D_enum__SC_LINE_MAX 1
-#  ifndef _SC_LINE_MAX
-enum { _SC_LINE_MAX = 43 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LOGIN_NAME_MAX
-#  define __NIJI_D_enum__SC_LOGIN_NAME_MAX 1
-#  ifndef _SC_LOGIN_NAME_MAX
-enum { _SC_LOGIN_NAME_MAX = 71 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_LONG_BIT
-#  define __NIJI_D_enum__SC_LONG_BIT 1
-#  ifndef _SC_LONG_BIT
-enum { _SC_LONG_BIT = 106 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MAPPED_FILES
-#  define __NIJI_D_enum__SC_MAPPED_FILES 1
-#  ifndef _SC_MAPPED_FILES
-enum { _SC_MAPPED_FILES = 16 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MB_LEN_MAX
-#  define __NIJI_D_enum__SC_MB_LEN_MAX 1
-#  ifndef _SC_MB_LEN_MAX
-enum { _SC_MB_LEN_MAX = 108 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MEMLOCK
-#  define __NIJI_D_enum__SC_MEMLOCK 1
-#  ifndef _SC_MEMLOCK
-enum { _SC_MEMLOCK = 17 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MEMLOCK_RANGE
-#  define __NIJI_D_enum__SC_MEMLOCK_RANGE 1
-#  ifndef _SC_MEMLOCK_RANGE
-enum { _SC_MEMLOCK_RANGE = 18 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MEMORY_PROTECTION
-#  define __NIJI_D_enum__SC_MEMORY_PROTECTION 1
-#  ifndef _SC_MEMORY_PROTECTION
-enum { _SC_MEMORY_PROTECTION = 19 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MESSAGE_PASSING
-#  define __NIJI_D_enum__SC_MESSAGE_PASSING 1
-#  ifndef _SC_MESSAGE_PASSING
-enum { _SC_MESSAGE_PASSING = 20 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MINSIGSTKSZ
-#  define __NIJI_D_enum__SC_MINSIGSTKSZ 1
-#  ifndef _SC_MINSIGSTKSZ
-enum { _SC_MINSIGSTKSZ = 249 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MONOTONIC_CLOCK
-#  define __NIJI_D_enum__SC_MONOTONIC_CLOCK 1
-#  ifndef _SC_MONOTONIC_CLOCK
-enum { _SC_MONOTONIC_CLOCK = 149 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MQ_OPEN_MAX
-#  define __NIJI_D_enum__SC_MQ_OPEN_MAX 1
-#  ifndef _SC_MQ_OPEN_MAX
-enum { _SC_MQ_OPEN_MAX = 27 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MQ_PRIO_MAX
-#  define __NIJI_D_enum__SC_MQ_PRIO_MAX 1
-#  ifndef _SC_MQ_PRIO_MAX
-enum { _SC_MQ_PRIO_MAX = 28 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_MULTI_PROCESS
-#  define __NIJI_D_enum__SC_MULTI_PROCESS 1
-#  ifndef _SC_MULTI_PROCESS
-enum { _SC_MULTI_PROCESS = 150 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NETWORKING
-#  define __NIJI_D_enum__SC_NETWORKING 1
-#  ifndef _SC_NETWORKING
-enum { _SC_NETWORKING = 152 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NGROUPS_MAX
-#  define __NIJI_D_enum__SC_NGROUPS_MAX 1
-#  ifndef _SC_NGROUPS_MAX
-enum { _SC_NGROUPS_MAX = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_ARGMAX
-#  define __NIJI_D_enum__SC_NL_ARGMAX 1
-#  ifndef _SC_NL_ARGMAX
-enum { _SC_NL_ARGMAX = 119 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_LANGMAX
-#  define __NIJI_D_enum__SC_NL_LANGMAX 1
-#  ifndef _SC_NL_LANGMAX
-enum { _SC_NL_LANGMAX = 120 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_MSGMAX
-#  define __NIJI_D_enum__SC_NL_MSGMAX 1
-#  ifndef _SC_NL_MSGMAX
-enum { _SC_NL_MSGMAX = 121 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_NMAX
-#  define __NIJI_D_enum__SC_NL_NMAX 1
-#  ifndef _SC_NL_NMAX
-enum { _SC_NL_NMAX = 122 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_SETMAX
-#  define __NIJI_D_enum__SC_NL_SETMAX 1
-#  ifndef _SC_NL_SETMAX
-enum { _SC_NL_SETMAX = 123 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NL_TEXTMAX
-#  define __NIJI_D_enum__SC_NL_TEXTMAX 1
-#  ifndef _SC_NL_TEXTMAX
-enum { _SC_NL_TEXTMAX = 124 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NPROCESSORS_CONF
-#  define __NIJI_D_enum__SC_NPROCESSORS_CONF 1
-#  ifndef _SC_NPROCESSORS_CONF
-enum { _SC_NPROCESSORS_CONF = 83 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NPROCESSORS_ONLN
-#  define __NIJI_D_enum__SC_NPROCESSORS_ONLN 1
-#  ifndef _SC_NPROCESSORS_ONLN
-enum { _SC_NPROCESSORS_ONLN = 84 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_NZERO
-#  define __NIJI_D_enum__SC_NZERO 1
-#  ifndef _SC_NZERO
-enum { _SC_NZERO = 109 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_OPEN_MAX
-#  define __NIJI_D_enum__SC_OPEN_MAX 1
-#  ifndef _SC_OPEN_MAX
-enum { _SC_OPEN_MAX = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PAGESIZE
-#  define __NIJI_D_enum__SC_PAGESIZE 1
-#  ifndef _SC_PAGESIZE
-enum { _SC_PAGESIZE = 30 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PASS_MAX
-#  define __NIJI_D_enum__SC_PASS_MAX 1
-#  ifndef _SC_PASS_MAX
-enum { _SC_PASS_MAX = 88 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PHYS_PAGES
-#  define __NIJI_D_enum__SC_PHYS_PAGES 1
-#  ifndef _SC_PHYS_PAGES
-enum { _SC_PHYS_PAGES = 85 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII
-#  define __NIJI_D_enum__SC_PII 1
-#  ifndef _SC_PII
-enum { _SC_PII = 53 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_INTERNET
-#  define __NIJI_D_enum__SC_PII_INTERNET 1
-#  ifndef _SC_PII_INTERNET
-enum { _SC_PII_INTERNET = 56 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_INTERNET_DGRAM
-#  define __NIJI_D_enum__SC_PII_INTERNET_DGRAM 1
-#  ifndef _SC_PII_INTERNET_DGRAM
-enum { _SC_PII_INTERNET_DGRAM = 62 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_INTERNET_STREAM
-#  define __NIJI_D_enum__SC_PII_INTERNET_STREAM 1
-#  ifndef _SC_PII_INTERNET_STREAM
-enum { _SC_PII_INTERNET_STREAM = 61 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_OSI
-#  define __NIJI_D_enum__SC_PII_OSI 1
-#  ifndef _SC_PII_OSI
-enum { _SC_PII_OSI = 57 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_OSI_CLTS
-#  define __NIJI_D_enum__SC_PII_OSI_CLTS 1
-#  ifndef _SC_PII_OSI_CLTS
-enum { _SC_PII_OSI_CLTS = 64 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_OSI_COTS
-#  define __NIJI_D_enum__SC_PII_OSI_COTS 1
-#  ifndef _SC_PII_OSI_COTS
-enum { _SC_PII_OSI_COTS = 63 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_OSI_M
-#  define __NIJI_D_enum__SC_PII_OSI_M 1
-#  ifndef _SC_PII_OSI_M
-enum { _SC_PII_OSI_M = 65 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_SOCKET
-#  define __NIJI_D_enum__SC_PII_SOCKET 1
-#  ifndef _SC_PII_SOCKET
-enum { _SC_PII_SOCKET = 55 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PII_XTI
-#  define __NIJI_D_enum__SC_PII_XTI 1
-#  ifndef _SC_PII_XTI
-enum { _SC_PII_XTI = 54 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PIPE
-#  define __NIJI_D_enum__SC_PIPE 1
-#  ifndef _SC_PIPE
-enum { _SC_PIPE = 145 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_POLL
-#  define __NIJI_D_enum__SC_POLL 1
-#  ifndef _SC_POLL
-enum { _SC_POLL = 58 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PRIORITIZED_IO
-#  define __NIJI_D_enum__SC_PRIORITIZED_IO 1
-#  ifndef _SC_PRIORITIZED_IO
-enum { _SC_PRIORITIZED_IO = 13 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_PRIORITY_SCHEDULING
-#  define __NIJI_D_enum__SC_PRIORITY_SCHEDULING 1
-#  ifndef _SC_PRIORITY_SCHEDULING
-enum { _SC_PRIORITY_SCHEDULING = 10 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_RAW_SOCKETS
-#  define __NIJI_D_enum__SC_RAW_SOCKETS 1
-#  ifndef _SC_RAW_SOCKETS
-enum { _SC_RAW_SOCKETS = 236 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_READER_WRITER_LOCKS
-#  define __NIJI_D_enum__SC_READER_WRITER_LOCKS 1
-#  ifndef _SC_READER_WRITER_LOCKS
-enum { _SC_READER_WRITER_LOCKS = 153 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_REALTIME_SIGNALS
-#  define __NIJI_D_enum__SC_REALTIME_SIGNALS 1
-#  ifndef _SC_REALTIME_SIGNALS
-enum { _SC_REALTIME_SIGNALS = 9 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_REGEXP
-#  define __NIJI_D_enum__SC_REGEXP 1
-#  ifndef _SC_REGEXP
-enum { _SC_REGEXP = 155 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_REGEX_VERSION
-#  define __NIJI_D_enum__SC_REGEX_VERSION 1
-#  ifndef _SC_REGEX_VERSION
-enum { _SC_REGEX_VERSION = 156 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_RE_DUP_MAX
-#  define __NIJI_D_enum__SC_RE_DUP_MAX 1
-#  ifndef _SC_RE_DUP_MAX
-enum { _SC_RE_DUP_MAX = 44 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_RTSIG_MAX
-#  define __NIJI_D_enum__SC_RTSIG_MAX 1
-#  ifndef _SC_RTSIG_MAX
-enum { _SC_RTSIG_MAX = 31 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SAVED_IDS
-#  define __NIJI_D_enum__SC_SAVED_IDS 1
-#  ifndef _SC_SAVED_IDS
-enum { _SC_SAVED_IDS = 8 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SCHAR_MAX
-#  define __NIJI_D_enum__SC_SCHAR_MAX 1
-#  ifndef _SC_SCHAR_MAX
-enum { _SC_SCHAR_MAX = 111 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SCHAR_MIN
-#  define __NIJI_D_enum__SC_SCHAR_MIN 1
-#  ifndef _SC_SCHAR_MIN
-enum { _SC_SCHAR_MIN = 112 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SELECT
-#  define __NIJI_D_enum__SC_SELECT 1
-#  ifndef _SC_SELECT
-enum { _SC_SELECT = 59 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SEMAPHORES
-#  define __NIJI_D_enum__SC_SEMAPHORES 1
-#  ifndef _SC_SEMAPHORES
-enum { _SC_SEMAPHORES = 21 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SEM_NSEMS_MAX
-#  define __NIJI_D_enum__SC_SEM_NSEMS_MAX 1
-#  ifndef _SC_SEM_NSEMS_MAX
-enum { _SC_SEM_NSEMS_MAX = 32 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SEM_VALUE_MAX
-#  define __NIJI_D_enum__SC_SEM_VALUE_MAX 1
-#  ifndef _SC_SEM_VALUE_MAX
-enum { _SC_SEM_VALUE_MAX = 33 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SHARED_MEMORY_OBJECTS
-#  define __NIJI_D_enum__SC_SHARED_MEMORY_OBJECTS 1
-#  ifndef _SC_SHARED_MEMORY_OBJECTS
-enum { _SC_SHARED_MEMORY_OBJECTS = 22 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SHELL
-#  define __NIJI_D_enum__SC_SHELL 1
-#  ifndef _SC_SHELL
-enum { _SC_SHELL = 157 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SHRT_MAX
-#  define __NIJI_D_enum__SC_SHRT_MAX 1
-#  ifndef _SC_SHRT_MAX
-enum { _SC_SHRT_MAX = 113 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SHRT_MIN
-#  define __NIJI_D_enum__SC_SHRT_MIN 1
-#  ifndef _SC_SHRT_MIN
-enum { _SC_SHRT_MIN = 114 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SIGNALS
-#  define __NIJI_D_enum__SC_SIGNALS 1
-#  ifndef _SC_SIGNALS
-enum { _SC_SIGNALS = 158 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SIGQUEUE_MAX
-#  define __NIJI_D_enum__SC_SIGQUEUE_MAX 1
-#  ifndef _SC_SIGQUEUE_MAX
-enum { _SC_SIGQUEUE_MAX = 34 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SIGSTKSZ
-#  define __NIJI_D_enum__SC_SIGSTKSZ 1
-#  ifndef _SC_SIGSTKSZ
-enum { _SC_SIGSTKSZ = 250 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SINGLE_PROCESS
-#  define __NIJI_D_enum__SC_SINGLE_PROCESS 1
-#  ifndef _SC_SINGLE_PROCESS
-enum { _SC_SINGLE_PROCESS = 151 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SPAWN
-#  define __NIJI_D_enum__SC_SPAWN 1
-#  ifndef _SC_SPAWN
-enum { _SC_SPAWN = 159 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SPIN_LOCKS
-#  define __NIJI_D_enum__SC_SPIN_LOCKS 1
-#  ifndef _SC_SPIN_LOCKS
-enum { _SC_SPIN_LOCKS = 154 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SPORADIC_SERVER
-#  define __NIJI_D_enum__SC_SPORADIC_SERVER 1
-#  ifndef _SC_SPORADIC_SERVER
-enum { _SC_SPORADIC_SERVER = 160 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SSIZE_MAX
-#  define __NIJI_D_enum__SC_SSIZE_MAX 1
-#  ifndef _SC_SSIZE_MAX
-enum { _SC_SSIZE_MAX = 110 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SS_REPL_MAX
-#  define __NIJI_D_enum__SC_SS_REPL_MAX 1
-#  ifndef _SC_SS_REPL_MAX
-enum { _SC_SS_REPL_MAX = 241 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_STREAMS
-#  define __NIJI_D_enum__SC_STREAMS 1
-#  ifndef _SC_STREAMS
-enum { _SC_STREAMS = 174 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_STREAM_MAX
-#  define __NIJI_D_enum__SC_STREAM_MAX 1
-#  ifndef _SC_STREAM_MAX
-enum { _SC_STREAM_MAX = 5 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SYMLOOP_MAX
-#  define __NIJI_D_enum__SC_SYMLOOP_MAX 1
-#  ifndef _SC_SYMLOOP_MAX
-enum { _SC_SYMLOOP_MAX = 173 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SYNCHRONIZED_IO
-#  define __NIJI_D_enum__SC_SYNCHRONIZED_IO 1
-#  ifndef _SC_SYNCHRONIZED_IO
-enum { _SC_SYNCHRONIZED_IO = 14 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SYSTEM_DATABASE
-#  define __NIJI_D_enum__SC_SYSTEM_DATABASE 1
-#  ifndef _SC_SYSTEM_DATABASE
-enum { _SC_SYSTEM_DATABASE = 162 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_SYSTEM_DATABASE_R
-#  define __NIJI_D_enum__SC_SYSTEM_DATABASE_R 1
-#  ifndef _SC_SYSTEM_DATABASE_R
-enum { _SC_SYSTEM_DATABASE_R = 163 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREADS
-#  define __NIJI_D_enum__SC_THREADS 1
-#  ifndef _SC_THREADS
-enum { _SC_THREADS = 67 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_ATTR_STACKADDR
-#  define __NIJI_D_enum__SC_THREAD_ATTR_STACKADDR 1
-#  ifndef _SC_THREAD_ATTR_STACKADDR
-enum { _SC_THREAD_ATTR_STACKADDR = 77 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_ATTR_STACKSIZE
-#  define __NIJI_D_enum__SC_THREAD_ATTR_STACKSIZE 1
-#  ifndef _SC_THREAD_ATTR_STACKSIZE
-enum { _SC_THREAD_ATTR_STACKSIZE = 78 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_CPUTIME
-#  define __NIJI_D_enum__SC_THREAD_CPUTIME 1
-#  ifndef _SC_THREAD_CPUTIME
-enum { _SC_THREAD_CPUTIME = 139 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_DESTRUCTOR_ITERATIONS
-#  define __NIJI_D_enum__SC_THREAD_DESTRUCTOR_ITERATIONS 1
-#  ifndef _SC_THREAD_DESTRUCTOR_ITERATIONS
-enum { _SC_THREAD_DESTRUCTOR_ITERATIONS = 73 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_KEYS_MAX
-#  define __NIJI_D_enum__SC_THREAD_KEYS_MAX 1
-#  ifndef _SC_THREAD_KEYS_MAX
-enum { _SC_THREAD_KEYS_MAX = 74 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_PRIORITY_SCHEDULING
-#  define __NIJI_D_enum__SC_THREAD_PRIORITY_SCHEDULING 1
-#  ifndef _SC_THREAD_PRIORITY_SCHEDULING
-enum { _SC_THREAD_PRIORITY_SCHEDULING = 79 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_PRIO_INHERIT
-#  define __NIJI_D_enum__SC_THREAD_PRIO_INHERIT 1
-#  ifndef _SC_THREAD_PRIO_INHERIT
-enum { _SC_THREAD_PRIO_INHERIT = 80 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_PRIO_PROTECT
-#  define __NIJI_D_enum__SC_THREAD_PRIO_PROTECT 1
-#  ifndef _SC_THREAD_PRIO_PROTECT
-enum { _SC_THREAD_PRIO_PROTECT = 81 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_PROCESS_SHARED
-#  define __NIJI_D_enum__SC_THREAD_PROCESS_SHARED 1
-#  ifndef _SC_THREAD_PROCESS_SHARED
-enum { _SC_THREAD_PROCESS_SHARED = 82 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_ROBUST_PRIO_INHERIT
-#  define __NIJI_D_enum__SC_THREAD_ROBUST_PRIO_INHERIT 1
-#  ifndef _SC_THREAD_ROBUST_PRIO_INHERIT
-enum { _SC_THREAD_ROBUST_PRIO_INHERIT = 247 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_ROBUST_PRIO_PROTECT
-#  define __NIJI_D_enum__SC_THREAD_ROBUST_PRIO_PROTECT 1
-#  ifndef _SC_THREAD_ROBUST_PRIO_PROTECT
-enum { _SC_THREAD_ROBUST_PRIO_PROTECT = 248 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_SAFE_FUNCTIONS
-#  define __NIJI_D_enum__SC_THREAD_SAFE_FUNCTIONS 1
-#  ifndef _SC_THREAD_SAFE_FUNCTIONS
-enum { _SC_THREAD_SAFE_FUNCTIONS = 68 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_SPORADIC_SERVER
-#  define __NIJI_D_enum__SC_THREAD_SPORADIC_SERVER 1
-#  ifndef _SC_THREAD_SPORADIC_SERVER
-enum { _SC_THREAD_SPORADIC_SERVER = 161 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_STACK_MIN
-#  define __NIJI_D_enum__SC_THREAD_STACK_MIN 1
-#  ifndef _SC_THREAD_STACK_MIN
-enum { _SC_THREAD_STACK_MIN = 75 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_THREAD_THREADS_MAX
-#  define __NIJI_D_enum__SC_THREAD_THREADS_MAX 1
-#  ifndef _SC_THREAD_THREADS_MAX
-enum { _SC_THREAD_THREADS_MAX = 76 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TIMEOUTS
-#  define __NIJI_D_enum__SC_TIMEOUTS 1
-#  ifndef _SC_TIMEOUTS
-enum { _SC_TIMEOUTS = 164 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TIMERS
-#  define __NIJI_D_enum__SC_TIMERS 1
-#  ifndef _SC_TIMERS
-enum { _SC_TIMERS = 11 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TIMER_MAX
-#  define __NIJI_D_enum__SC_TIMER_MAX 1
-#  ifndef _SC_TIMER_MAX
-enum { _SC_TIMER_MAX = 35 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE
-#  define __NIJI_D_enum__SC_TRACE 1
-#  ifndef _SC_TRACE
-enum { _SC_TRACE = 181 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_EVENT_FILTER
-#  define __NIJI_D_enum__SC_TRACE_EVENT_FILTER 1
-#  ifndef _SC_TRACE_EVENT_FILTER
-enum { _SC_TRACE_EVENT_FILTER = 182 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_EVENT_NAME_MAX
-#  define __NIJI_D_enum__SC_TRACE_EVENT_NAME_MAX 1
-#  ifndef _SC_TRACE_EVENT_NAME_MAX
-enum { _SC_TRACE_EVENT_NAME_MAX = 242 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_INHERIT
-#  define __NIJI_D_enum__SC_TRACE_INHERIT 1
-#  ifndef _SC_TRACE_INHERIT
-enum { _SC_TRACE_INHERIT = 183 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_LOG
-#  define __NIJI_D_enum__SC_TRACE_LOG 1
-#  ifndef _SC_TRACE_LOG
-enum { _SC_TRACE_LOG = 184 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_NAME_MAX
-#  define __NIJI_D_enum__SC_TRACE_NAME_MAX 1
-#  ifndef _SC_TRACE_NAME_MAX
-enum { _SC_TRACE_NAME_MAX = 243 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_SYS_MAX
-#  define __NIJI_D_enum__SC_TRACE_SYS_MAX 1
-#  ifndef _SC_TRACE_SYS_MAX
-enum { _SC_TRACE_SYS_MAX = 244 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TRACE_USER_EVENT_MAX
-#  define __NIJI_D_enum__SC_TRACE_USER_EVENT_MAX 1
-#  ifndef _SC_TRACE_USER_EVENT_MAX
-enum { _SC_TRACE_USER_EVENT_MAX = 245 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TTY_NAME_MAX
-#  define __NIJI_D_enum__SC_TTY_NAME_MAX 1
-#  ifndef _SC_TTY_NAME_MAX
-enum { _SC_TTY_NAME_MAX = 72 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TYPED_MEMORY_OBJECTS
-#  define __NIJI_D_enum__SC_TYPED_MEMORY_OBJECTS 1
-#  ifndef _SC_TYPED_MEMORY_OBJECTS
-enum { _SC_TYPED_MEMORY_OBJECTS = 165 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_TZNAME_MAX
-#  define __NIJI_D_enum__SC_TZNAME_MAX 1
-#  ifndef _SC_TZNAME_MAX
-enum { _SC_TZNAME_MAX = 6 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_T_IOV_MAX
-#  define __NIJI_D_enum__SC_T_IOV_MAX 1
-#  ifndef _SC_T_IOV_MAX
-enum { _SC_T_IOV_MAX = 66 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_UCHAR_MAX
-#  define __NIJI_D_enum__SC_UCHAR_MAX 1
-#  ifndef _SC_UCHAR_MAX
-enum { _SC_UCHAR_MAX = 115 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_UINT_MAX
-#  define __NIJI_D_enum__SC_UINT_MAX 1
-#  ifndef _SC_UINT_MAX
-enum { _SC_UINT_MAX = 116 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_UIO_MAXIOV
-#  define __NIJI_D_enum__SC_UIO_MAXIOV 1
-#  ifndef _SC_UIO_MAXIOV
-enum { _SC_UIO_MAXIOV = 60 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_ULONG_MAX
-#  define __NIJI_D_enum__SC_ULONG_MAX 1
-#  ifndef _SC_ULONG_MAX
-enum { _SC_ULONG_MAX = 117 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_USER_GROUPS
-#  define __NIJI_D_enum__SC_USER_GROUPS 1
-#  ifndef _SC_USER_GROUPS
-enum { _SC_USER_GROUPS = 166 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_USER_GROUPS_R
-#  define __NIJI_D_enum__SC_USER_GROUPS_R 1
-#  ifndef _SC_USER_GROUPS_R
-enum { _SC_USER_GROUPS_R = 167 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_USHRT_MAX
-#  define __NIJI_D_enum__SC_USHRT_MAX 1
-#  ifndef _SC_USHRT_MAX
-enum { _SC_USHRT_MAX = 118 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V6_ILP32_OFF32
-#  define __NIJI_D_enum__SC_V6_ILP32_OFF32 1
-#  ifndef _SC_V6_ILP32_OFF32
-enum { _SC_V6_ILP32_OFF32 = 176 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V6_ILP32_OFFBIG
-#  define __NIJI_D_enum__SC_V6_ILP32_OFFBIG 1
-#  ifndef _SC_V6_ILP32_OFFBIG
-enum { _SC_V6_ILP32_OFFBIG = 177 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V6_LP64_OFF64
-#  define __NIJI_D_enum__SC_V6_LP64_OFF64 1
-#  ifndef _SC_V6_LP64_OFF64
-enum { _SC_V6_LP64_OFF64 = 178 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V6_LPBIG_OFFBIG
-#  define __NIJI_D_enum__SC_V6_LPBIG_OFFBIG 1
-#  ifndef _SC_V6_LPBIG_OFFBIG
-enum { _SC_V6_LPBIG_OFFBIG = 179 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V7_ILP32_OFF32
-#  define __NIJI_D_enum__SC_V7_ILP32_OFF32 1
-#  ifndef _SC_V7_ILP32_OFF32
-enum { _SC_V7_ILP32_OFF32 = 237 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V7_ILP32_OFFBIG
-#  define __NIJI_D_enum__SC_V7_ILP32_OFFBIG 1
-#  ifndef _SC_V7_ILP32_OFFBIG
-enum { _SC_V7_ILP32_OFFBIG = 238 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V7_LP64_OFF64
-#  define __NIJI_D_enum__SC_V7_LP64_OFF64 1
-#  ifndef _SC_V7_LP64_OFF64
-enum { _SC_V7_LP64_OFF64 = 239 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_V7_LPBIG_OFFBIG
-#  define __NIJI_D_enum__SC_V7_LPBIG_OFFBIG 1
-#  ifndef _SC_V7_LPBIG_OFFBIG
-enum { _SC_V7_LPBIG_OFFBIG = 240 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_VERSION
-#  define __NIJI_D_enum__SC_VERSION 1
-#  ifndef _SC_VERSION
-enum { _SC_VERSION = 29 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_WORD_BIT
-#  define __NIJI_D_enum__SC_WORD_BIT 1
-#  ifndef _SC_WORD_BIT
-enum { _SC_WORD_BIT = 107 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XBS5_ILP32_OFF32
-#  define __NIJI_D_enum__SC_XBS5_ILP32_OFF32 1
-#  ifndef _SC_XBS5_ILP32_OFF32
-enum { _SC_XBS5_ILP32_OFF32 = 125 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XBS5_ILP32_OFFBIG
-#  define __NIJI_D_enum__SC_XBS5_ILP32_OFFBIG 1
-#  ifndef _SC_XBS5_ILP32_OFFBIG
-enum { _SC_XBS5_ILP32_OFFBIG = 126 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XBS5_LP64_OFF64
-#  define __NIJI_D_enum__SC_XBS5_LP64_OFF64 1
-#  ifndef _SC_XBS5_LP64_OFF64
-enum { _SC_XBS5_LP64_OFF64 = 127 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XBS5_LPBIG_OFFBIG
-#  define __NIJI_D_enum__SC_XBS5_LPBIG_OFFBIG 1
-#  ifndef _SC_XBS5_LPBIG_OFFBIG
-enum { _SC_XBS5_LPBIG_OFFBIG = 128 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_CRYPT
-#  define __NIJI_D_enum__SC_XOPEN_CRYPT 1
-#  ifndef _SC_XOPEN_CRYPT
-enum { _SC_XOPEN_CRYPT = 92 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_ENH_I18N
-#  define __NIJI_D_enum__SC_XOPEN_ENH_I18N 1
-#  ifndef _SC_XOPEN_ENH_I18N
-enum { _SC_XOPEN_ENH_I18N = 93 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_LEGACY
-#  define __NIJI_D_enum__SC_XOPEN_LEGACY 1
-#  ifndef _SC_XOPEN_LEGACY
-enum { _SC_XOPEN_LEGACY = 129 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_REALTIME
-#  define __NIJI_D_enum__SC_XOPEN_REALTIME 1
-#  ifndef _SC_XOPEN_REALTIME
-enum { _SC_XOPEN_REALTIME = 130 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_REALTIME_THREADS
-#  define __NIJI_D_enum__SC_XOPEN_REALTIME_THREADS 1
-#  ifndef _SC_XOPEN_REALTIME_THREADS
-enum { _SC_XOPEN_REALTIME_THREADS = 131 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_SHM
-#  define __NIJI_D_enum__SC_XOPEN_SHM 1
-#  ifndef _SC_XOPEN_SHM
-enum { _SC_XOPEN_SHM = 94 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_STREAMS
-#  define __NIJI_D_enum__SC_XOPEN_STREAMS 1
-#  ifndef _SC_XOPEN_STREAMS
-enum { _SC_XOPEN_STREAMS = 246 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_UNIX
-#  define __NIJI_D_enum__SC_XOPEN_UNIX 1
-#  ifndef _SC_XOPEN_UNIX
-enum { _SC_XOPEN_UNIX = 91 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_VERSION
-#  define __NIJI_D_enum__SC_XOPEN_VERSION 1
-#  ifndef _SC_XOPEN_VERSION
-enum { _SC_XOPEN_VERSION = 89 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_XCU_VERSION
-#  define __NIJI_D_enum__SC_XOPEN_XCU_VERSION 1
-#  ifndef _SC_XOPEN_XCU_VERSION
-enum { _SC_XOPEN_XCU_VERSION = 90 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_XPG2
-#  define __NIJI_D_enum__SC_XOPEN_XPG2 1
-#  ifndef _SC_XOPEN_XPG2
-enum { _SC_XOPEN_XPG2 = 98 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_XPG3
-#  define __NIJI_D_enum__SC_XOPEN_XPG3 1
-#  ifndef _SC_XOPEN_XPG3
-enum { _SC_XOPEN_XPG3 = 99 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum__SC_XOPEN_XPG4
-#  define __NIJI_D_enum__SC_XOPEN_XPG4 1
-#  ifndef _SC_XOPEN_XPG4
-enum { _SC_XOPEN_XPG4 = 100 };
-#  endif
-# endif
-# ifndef F_OK
-#  define F_OK 0
-# endif
-# ifndef R_OK
-#  define R_OK 4
-# endif
-# ifndef SEEK_CUR
-#  define SEEK_CUR 1
-# endif
-# ifndef SEEK_END
-#  define SEEK_END 2
-# endif
-# ifndef SEEK_SET
-#  define SEEK_SET 0
-# endif
-# ifndef STDERR_FILENO
-#  define STDERR_FILENO 2
-# endif
-# ifndef STDIN_FILENO
-#  define STDIN_FILENO 0
-# endif
-# ifndef STDOUT_FILENO
-#  define STDOUT_FILENO 1
-# endif
-# ifndef W_OK
-#  define W_OK 2
-# endif
-# ifndef X_OK
-#  define X_OK 1
-# endif
-# ifndef _CS_GNU_LIBC_VERSION
-#  define _CS_GNU_LIBC_VERSION 2
-# endif
-# ifndef _CS_GNU_LIBPTHREAD_VERSION
-#  define _CS_GNU_LIBPTHREAD_VERSION 3
-# endif
-# ifndef _CS_LFS64_CFLAGS
-#  define _CS_LFS64_CFLAGS 1004
-# endif
-# ifndef _CS_LFS64_LDFLAGS
-#  define _CS_LFS64_LDFLAGS 1005
-# endif
-# ifndef _CS_LFS64_LIBS
-#  define _CS_LFS64_LIBS 1006
-# endif
-# ifndef _CS_LFS64_LINTFLAGS
-#  define _CS_LFS64_LINTFLAGS 1007
-# endif
-# ifndef _CS_LFS_CFLAGS
-#  define _CS_LFS_CFLAGS 1000
-# endif
-# ifndef _CS_LFS_LDFLAGS
-#  define _CS_LFS_LDFLAGS 1001
-# endif
-# ifndef _CS_LFS_LIBS
-#  define _CS_LFS_LIBS 1002
-# endif
-# ifndef _CS_LFS_LINTFLAGS
-#  define _CS_LFS_LINTFLAGS 1003
-# endif
-# ifndef _CS_PATH
-#  define _CS_PATH 0
-# endif
-# ifndef _CS_POSIX_V5_WIDTH_RESTRICTED_ENVS
-#  define _CS_POSIX_V5_WIDTH_RESTRICTED_ENVS 4
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFF32_CFLAGS
-#  define _CS_POSIX_V6_ILP32_OFF32_CFLAGS 1116
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFF32_LDFLAGS
-#  define _CS_POSIX_V6_ILP32_OFF32_LDFLAGS 1117
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFF32_LIBS
-#  define _CS_POSIX_V6_ILP32_OFF32_LIBS 1118
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS
-#  define _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS 1119
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS
-#  define _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS 1120
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS
-#  define _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS 1121
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFFBIG_LIBS
-#  define _CS_POSIX_V6_ILP32_OFFBIG_LIBS 1122
-# endif
-# ifndef _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS
-#  define _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS 1123
-# endif
-# ifndef _CS_POSIX_V6_LP64_OFF64_CFLAGS
-#  define _CS_POSIX_V6_LP64_OFF64_CFLAGS 1124
-# endif
-# ifndef _CS_POSIX_V6_LP64_OFF64_LDFLAGS
-#  define _CS_POSIX_V6_LP64_OFF64_LDFLAGS 1125
-# endif
-# ifndef _CS_POSIX_V6_LP64_OFF64_LIBS
-#  define _CS_POSIX_V6_LP64_OFF64_LIBS 1126
-# endif
-# ifndef _CS_POSIX_V6_LP64_OFF64_LINTFLAGS
-#  define _CS_POSIX_V6_LP64_OFF64_LINTFLAGS 1127
-# endif
-# ifndef _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS
-#  define _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS 1128
-# endif
-# ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS
-#  define _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS 1129
-# endif
-# ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LIBS
-#  define _CS_POSIX_V6_LPBIG_OFFBIG_LIBS 1130
-# endif
-# ifndef _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS
-#  define _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS 1131
-# endif
-# ifndef _CS_POSIX_V6_WIDTH_RESTRICTED_ENVS
-#  define _CS_POSIX_V6_WIDTH_RESTRICTED_ENVS 1
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFF32_CFLAGS
-#  define _CS_POSIX_V7_ILP32_OFF32_CFLAGS 1132
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFF32_LDFLAGS
-#  define _CS_POSIX_V7_ILP32_OFF32_LDFLAGS 1133
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFF32_LIBS
-#  define _CS_POSIX_V7_ILP32_OFF32_LIBS 1134
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS
-#  define _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS 1135
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
-#  define _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS 1136
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
-#  define _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS 1137
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFFBIG_LIBS
-#  define _CS_POSIX_V7_ILP32_OFFBIG_LIBS 1138
-# endif
-# ifndef _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS
-#  define _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS 1139
-# endif
-# ifndef _CS_POSIX_V7_LP64_OFF64_CFLAGS
-#  define _CS_POSIX_V7_LP64_OFF64_CFLAGS 1140
-# endif
-# ifndef _CS_POSIX_V7_LP64_OFF64_LDFLAGS
-#  define _CS_POSIX_V7_LP64_OFF64_LDFLAGS 1141
-# endif
-# ifndef _CS_POSIX_V7_LP64_OFF64_LIBS
-#  define _CS_POSIX_V7_LP64_OFF64_LIBS 1142
-# endif
-# ifndef _CS_POSIX_V7_LP64_OFF64_LINTFLAGS
-#  define _CS_POSIX_V7_LP64_OFF64_LINTFLAGS 1143
-# endif
-# ifndef _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
-#  define _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS 1144
-# endif
-# ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
-#  define _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS 1145
-# endif
-# ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LIBS
-#  define _CS_POSIX_V7_LPBIG_OFFBIG_LIBS 1146
-# endif
-# ifndef _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS
-#  define _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS 1147
-# endif
-# ifndef _CS_POSIX_V7_WIDTH_RESTRICTED_ENVS
-#  define _CS_POSIX_V7_WIDTH_RESTRICTED_ENVS 5
-# endif
-# ifndef _CS_V5_WIDTH_RESTRICTED_ENVS
-#  define _CS_V5_WIDTH_RESTRICTED_ENVS 4
-# endif
-# ifndef _CS_V6_ENV
-#  define _CS_V6_ENV 1148
-# endif
-# ifndef _CS_V6_WIDTH_RESTRICTED_ENVS
-#  define _CS_V6_WIDTH_RESTRICTED_ENVS 1
-# endif
-# ifndef _CS_V7_ENV
-#  define _CS_V7_ENV 1149
-# endif
-# ifndef _CS_V7_WIDTH_RESTRICTED_ENVS
-#  define _CS_V7_WIDTH_RESTRICTED_ENVS 5
-# endif
-# ifndef _CS_XBS5_ILP32_OFF32_CFLAGS
-#  define _CS_XBS5_ILP32_OFF32_CFLAGS 1100
-# endif
-# ifndef _CS_XBS5_ILP32_OFF32_LDFLAGS
-#  define _CS_XBS5_ILP32_OFF32_LDFLAGS 1101
-# endif
-# ifndef _CS_XBS5_ILP32_OFF32_LIBS
-#  define _CS_XBS5_ILP32_OFF32_LIBS 1102
-# endif
-# ifndef _CS_XBS5_ILP32_OFF32_LINTFLAGS
-#  define _CS_XBS5_ILP32_OFF32_LINTFLAGS 1103
-# endif
-# ifndef _CS_XBS5_ILP32_OFFBIG_CFLAGS
-#  define _CS_XBS5_ILP32_OFFBIG_CFLAGS 1104
-# endif
-# ifndef _CS_XBS5_ILP32_OFFBIG_LDFLAGS
-#  define _CS_XBS5_ILP32_OFFBIG_LDFLAGS 1105
-# endif
-# ifndef _CS_XBS5_ILP32_OFFBIG_LIBS
-#  define _CS_XBS5_ILP32_OFFBIG_LIBS 1106
-# endif
-# ifndef _CS_XBS5_ILP32_OFFBIG_LINTFLAGS
-#  define _CS_XBS5_ILP32_OFFBIG_LINTFLAGS 1107
-# endif
-# ifndef _CS_XBS5_LP64_OFF64_CFLAGS
-#  define _CS_XBS5_LP64_OFF64_CFLAGS 1108
-# endif
-# ifndef _CS_XBS5_LP64_OFF64_LDFLAGS
-#  define _CS_XBS5_LP64_OFF64_LDFLAGS 1109
-# endif
-# ifndef _CS_XBS5_LP64_OFF64_LIBS
-#  define _CS_XBS5_LP64_OFF64_LIBS 1110
-# endif
-# ifndef _CS_XBS5_LP64_OFF64_LINTFLAGS
-#  define _CS_XBS5_LP64_OFF64_LINTFLAGS 1111
-# endif
-# ifndef _CS_XBS5_LPBIG_OFFBIG_CFLAGS
-#  define _CS_XBS5_LPBIG_OFFBIG_CFLAGS 1112
-# endif
-# ifndef _CS_XBS5_LPBIG_OFFBIG_LDFLAGS
-#  define _CS_XBS5_LPBIG_OFFBIG_LDFLAGS 1113
-# endif
-# ifndef _CS_XBS5_LPBIG_OFFBIG_LIBS
-#  define _CS_XBS5_LPBIG_OFFBIG_LIBS 1114
-# endif
-# ifndef _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS
-#  define _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS 1115
-# endif
-# ifndef _LFS64_ASYNCHRONOUS_IO
-#  define _LFS64_ASYNCHRONOUS_IO 1
-# endif
-# ifndef _LFS64_LARGEFILE
-#  define _LFS64_LARGEFILE 1
-# endif
-# ifndef _LFS64_STDIO
-#  define _LFS64_STDIO 1
-# endif
-# ifndef _LFS_ASYNCHRONOUS_IO
-#  define _LFS_ASYNCHRONOUS_IO 1
-# endif
-# ifndef _LFS_LARGEFILE
-#  define _LFS_LARGEFILE 1
-# endif
-# ifndef _PC_2_SYMLINKS
-#  define _PC_2_SYMLINKS 20
-# endif
-# ifndef _PC_ALLOC_SIZE_MIN
-#  define _PC_ALLOC_SIZE_MIN 18
-# endif
-# ifndef _PC_ASYNC_IO
-#  define _PC_ASYNC_IO 10
-# endif
-# ifndef _PC_CHOWN_RESTRICTED
-#  define _PC_CHOWN_RESTRICTED 6
-# endif
-# ifndef _PC_FILESIZEBITS
-#  define _PC_FILESIZEBITS 13
-# endif
-# ifndef _PC_LINK_MAX
-#  define _PC_LINK_MAX 0
-# endif
-# ifndef _PC_MAX_CANON
-#  define _PC_MAX_CANON 1
-# endif
-# ifndef _PC_MAX_INPUT
-#  define _PC_MAX_INPUT 2
-# endif
-# ifndef _PC_NAME_MAX
-#  define _PC_NAME_MAX 3
-# endif
-# ifndef _PC_NO_TRUNC
-#  define _PC_NO_TRUNC 7
-# endif
-# ifndef _PC_PATH_MAX
-#  define _PC_PATH_MAX 4
-# endif
-# ifndef _PC_PIPE_BUF
-#  define _PC_PIPE_BUF 5
-# endif
-# ifndef _PC_PRIO_IO
-#  define _PC_PRIO_IO 11
-# endif
-# ifndef _PC_REC_INCR_XFER_SIZE
-#  define _PC_REC_INCR_XFER_SIZE 14
-# endif
-# ifndef _PC_REC_MAX_XFER_SIZE
-#  define _PC_REC_MAX_XFER_SIZE 15
-# endif
-# ifndef _PC_REC_MIN_XFER_SIZE
-#  define _PC_REC_MIN_XFER_SIZE 16
-# endif
-# ifndef _PC_REC_XFER_ALIGN
-#  define _PC_REC_XFER_ALIGN 17
-# endif
-# ifndef _PC_SOCK_MAXBUF
-#  define _PC_SOCK_MAXBUF 12
-# endif
-# ifndef _PC_SYMLINK_MAX
-#  define _PC_SYMLINK_MAX 19
-# endif
-# ifndef _PC_SYNC_IO
-#  define _PC_SYNC_IO 9
-# endif
-# ifndef _PC_VDISABLE
-#  define _PC_VDISABLE 8
-# endif
-# ifndef _POSIX2_CHAR_TERM
-#  define _POSIX2_CHAR_TERM 200809L
-# endif
-# ifndef _POSIX2_C_BIND
-#  define _POSIX2_C_BIND 200809L
-# endif
-# ifndef _POSIX2_C_DEV
-#  define _POSIX2_C_DEV 200809L
-# endif
-# ifndef _POSIX2_C_VERSION
-#  define _POSIX2_C_VERSION 200809L
-# endif
-# ifndef _POSIX2_LOCALEDEF
-#  define _POSIX2_LOCALEDEF 200809L
-# endif
-# ifndef _POSIX2_SW_DEV
-#  define _POSIX2_SW_DEV 200809L
-# endif
-# ifndef _POSIX2_VERSION
-#  define _POSIX2_VERSION 200809L
-# endif
-# ifndef _POSIX_ADVISORY_INFO
-#  define _POSIX_ADVISORY_INFO 200809L
-# endif
-# ifndef _POSIX_ASYNCHRONOUS_IO
-#  define _POSIX_ASYNCHRONOUS_IO 200809L
-# endif
-# ifndef _POSIX_ASYNC_IO
-#  define _POSIX_ASYNC_IO 1
-# endif
-# ifndef _POSIX_BARRIERS
-#  define _POSIX_BARRIERS 200809L
-# endif
-# ifndef _POSIX_CHOWN_RESTRICTED
-#  define _POSIX_CHOWN_RESTRICTED 0
-# endif
-# ifndef _POSIX_CLOCK_SELECTION
-#  define _POSIX_CLOCK_SELECTION 200809L
-# endif
-# ifndef _POSIX_CPUTIME
-#  define _POSIX_CPUTIME 0
-# endif
-# ifndef _POSIX_FSYNC
-#  define _POSIX_FSYNC 200809L
-# endif
-# ifndef _POSIX_IPV6
-#  define _POSIX_IPV6 200809L
-# endif
-# ifndef _POSIX_JOB_CONTROL
-#  define _POSIX_JOB_CONTROL 1
-# endif
-# ifndef _POSIX_MAPPED_FILES
-#  define _POSIX_MAPPED_FILES 200809L
-# endif
-# ifndef _POSIX_MEMLOCK
-#  define _POSIX_MEMLOCK 200809L
-# endif
-# ifndef _POSIX_MEMLOCK_RANGE
-#  define _POSIX_MEMLOCK_RANGE 200809L
-# endif
-# ifndef _POSIX_MEMORY_PROTECTION
-#  define _POSIX_MEMORY_PROTECTION 200809L
-# endif
-# ifndef _POSIX_MESSAGE_PASSING
-#  define _POSIX_MESSAGE_PASSING 200809L
-# endif
-# ifndef _POSIX_MONOTONIC_CLOCK
-#  define _POSIX_MONOTONIC_CLOCK 0
-# endif
-# ifndef _POSIX_NO_TRUNC
-#  define _POSIX_NO_TRUNC 1
-# endif
-# ifndef _POSIX_PRIORITIZED_IO
-#  define _POSIX_PRIORITIZED_IO 200809L
-# endif
-# ifndef _POSIX_PRIORITY_SCHEDULING
-#  define _POSIX_PRIORITY_SCHEDULING 200809L
-# endif
-# ifndef _POSIX_RAW_SOCKETS
-#  define _POSIX_RAW_SOCKETS 200809L
-# endif
-# ifndef _POSIX_READER_WRITER_LOCKS
-#  define _POSIX_READER_WRITER_LOCKS 200809L
-# endif
-# ifndef _POSIX_REALTIME_SIGNALS
-#  define _POSIX_REALTIME_SIGNALS 200809L
-# endif
-# ifndef _POSIX_REENTRANT_FUNCTIONS
-#  define _POSIX_REENTRANT_FUNCTIONS 1
-# endif
-# ifndef _POSIX_REGEXP
-#  define _POSIX_REGEXP 1
-# endif
-# ifndef _POSIX_SAVED_IDS
-#  define _POSIX_SAVED_IDS 1
-# endif
-# ifndef _POSIX_SEMAPHORES
-#  define _POSIX_SEMAPHORES 200809L
-# endif
-# ifndef _POSIX_SHARED_MEMORY_OBJECTS
-#  define _POSIX_SHARED_MEMORY_OBJECTS 200809L
-# endif
-# ifndef _POSIX_SHELL
-#  define _POSIX_SHELL 1
-# endif
-# ifndef _POSIX_SPAWN
-#  define _POSIX_SPAWN 200809L
-# endif
-# ifndef _POSIX_SPIN_LOCKS
-#  define _POSIX_SPIN_LOCKS 200809L
-# endif
-# ifndef _POSIX_SPORADIC_SERVER
-#  define _POSIX_SPORADIC_SERVER (-1)
-# endif
-# ifndef _POSIX_SYNCHRONIZED_IO
-#  define _POSIX_SYNCHRONIZED_IO 200809L
-# endif
-# ifndef _POSIX_THREADS
-#  define _POSIX_THREADS 200809L
-# endif
-# ifndef _POSIX_THREAD_ATTR_STACKADDR
-#  define _POSIX_THREAD_ATTR_STACKADDR 200809L
-# endif
-# ifndef _POSIX_THREAD_ATTR_STACKSIZE
-#  define _POSIX_THREAD_ATTR_STACKSIZE 200809L
-# endif
-# ifndef _POSIX_THREAD_CPUTIME
-#  define _POSIX_THREAD_CPUTIME 0
-# endif
-# ifndef _POSIX_THREAD_PRIORITY_SCHEDULING
-#  define _POSIX_THREAD_PRIORITY_SCHEDULING 200809L
-# endif
-# ifndef _POSIX_THREAD_PRIO_INHERIT
-#  define _POSIX_THREAD_PRIO_INHERIT 200809L
-# endif
-# ifndef _POSIX_THREAD_PRIO_PROTECT
-#  define _POSIX_THREAD_PRIO_PROTECT 200809L
-# endif
-# ifndef _POSIX_THREAD_PROCESS_SHARED
-#  define _POSIX_THREAD_PROCESS_SHARED 200809L
-# endif
-# ifndef _POSIX_THREAD_SAFE_FUNCTIONS
-#  define _POSIX_THREAD_SAFE_FUNCTIONS 200809L
-# endif
-# ifndef _POSIX_THREAD_SPORADIC_SERVER
-#  define _POSIX_THREAD_SPORADIC_SERVER (-1)
-# endif
-# ifndef _POSIX_TIMEOUTS
-#  define _POSIX_TIMEOUTS 200809L
-# endif
-# ifndef _POSIX_TIMERS
-#  define _POSIX_TIMERS 200809L
-# endif
-# ifndef _POSIX_TRACE
-#  define _POSIX_TRACE (-1)
-# endif
-# ifndef _POSIX_TRACE_EVENT_FILTER
-#  define _POSIX_TRACE_EVENT_FILTER (-1)
-# endif
-# ifndef _POSIX_TRACE_INHERIT
-#  define _POSIX_TRACE_INHERIT (-1)
-# endif
-# ifndef _POSIX_TRACE_LOG
-#  define _POSIX_TRACE_LOG (-1)
-# endif
-# ifndef _POSIX_TYPED_MEMORY_OBJECTS
-#  define _POSIX_TYPED_MEMORY_OBJECTS (-1)
-# endif
-# ifndef _POSIX_VDISABLE
-#  define _POSIX_VDISABLE 0
-# endif
-# ifndef _POSIX_VERSION
-#  define _POSIX_VERSION 200809L
-# endif
-# ifndef _SC_2_CHAR_TERM
-#  define _SC_2_CHAR_TERM 95
-# endif
-# ifndef _SC_2_C_BIND
-#  define _SC_2_C_BIND 47
-# endif
-# ifndef _SC_2_C_DEV
-#  define _SC_2_C_DEV 48
-# endif
-# ifndef _SC_2_C_VERSION
-#  define _SC_2_C_VERSION 96
-# endif
-# ifndef _SC_2_FORT_DEV
-#  define _SC_2_FORT_DEV 49
-# endif
-# ifndef _SC_2_FORT_RUN
-#  define _SC_2_FORT_RUN 50
-# endif
-# ifndef _SC_2_LOCALEDEF
-#  define _SC_2_LOCALEDEF 52
-# endif
-# ifndef _SC_2_PBS
-#  define _SC_2_PBS 168
-# endif
-# ifndef _SC_2_PBS_ACCOUNTING
-#  define _SC_2_PBS_ACCOUNTING 169
-# endif
-# ifndef _SC_2_PBS_CHECKPOINT
-#  define _SC_2_PBS_CHECKPOINT 175
-# endif
-# ifndef _SC_2_PBS_LOCATE
-#  define _SC_2_PBS_LOCATE 170
-# endif
-# ifndef _SC_2_PBS_MESSAGE
-#  define _SC_2_PBS_MESSAGE 171
-# endif
-# ifndef _SC_2_PBS_TRACK
-#  define _SC_2_PBS_TRACK 172
-# endif
-# ifndef _SC_2_SW_DEV
-#  define _SC_2_SW_DEV 51
-# endif
-# ifndef _SC_2_UPE
-#  define _SC_2_UPE 97
-# endif
-# ifndef _SC_2_VERSION
-#  define _SC_2_VERSION 46
-# endif
-# ifndef _SC_ADVISORY_INFO
-#  define _SC_ADVISORY_INFO 132
-# endif
-# ifndef _SC_AIO_LISTIO_MAX
-#  define _SC_AIO_LISTIO_MAX 23
-# endif
-# ifndef _SC_AIO_MAX
-#  define _SC_AIO_MAX 24
-# endif
-# ifndef _SC_AIO_PRIO_DELTA_MAX
-#  define _SC_AIO_PRIO_DELTA_MAX 25
-# endif
-# ifndef _SC_ARG_MAX
-#  define _SC_ARG_MAX 0
-# endif
-# ifndef _SC_ASYNCHRONOUS_IO
-#  define _SC_ASYNCHRONOUS_IO 12
-# endif
-# ifndef _SC_ATEXIT_MAX
-#  define _SC_ATEXIT_MAX 87
-# endif
-# ifndef _SC_AVPHYS_PAGES
-#  define _SC_AVPHYS_PAGES 86
-# endif
-# ifndef _SC_BARRIERS
-#  define _SC_BARRIERS 133
-# endif
-# ifndef _SC_BASE
-#  define _SC_BASE 134
-# endif
-# ifndef _SC_BC_BASE_MAX
-#  define _SC_BC_BASE_MAX 36
-# endif
-# ifndef _SC_BC_DIM_MAX
-#  define _SC_BC_DIM_MAX 37
-# endif
-# ifndef _SC_BC_SCALE_MAX
-#  define _SC_BC_SCALE_MAX 38
-# endif
-# ifndef _SC_BC_STRING_MAX
-#  define _SC_BC_STRING_MAX 39
-# endif
-# ifndef _SC_CHARCLASS_NAME_MAX
-#  define _SC_CHARCLASS_NAME_MAX 45
-# endif
-# ifndef _SC_CHAR_BIT
-#  define _SC_CHAR_BIT 101
-# endif
-# ifndef _SC_CHAR_MAX
-#  define _SC_CHAR_MAX 102
-# endif
-# ifndef _SC_CHAR_MIN
-#  define _SC_CHAR_MIN 103
-# endif
-# ifndef _SC_CHILD_MAX
-#  define _SC_CHILD_MAX 1
-# endif
-# ifndef _SC_CLK_TCK
-#  define _SC_CLK_TCK 2
-# endif
-# ifndef _SC_CLOCK_SELECTION
-#  define _SC_CLOCK_SELECTION 137
-# endif
-# ifndef _SC_COLL_WEIGHTS_MAX
-#  define _SC_COLL_WEIGHTS_MAX 40
-# endif
-# ifndef _SC_CPUTIME
-#  define _SC_CPUTIME 138
-# endif
-# ifndef _SC_C_LANG_SUPPORT
-#  define _SC_C_LANG_SUPPORT 135
-# endif
-# ifndef _SC_C_LANG_SUPPORT_R
-#  define _SC_C_LANG_SUPPORT_R 136
-# endif
-# ifndef _SC_DELAYTIMER_MAX
-#  define _SC_DELAYTIMER_MAX 26
-# endif
-# ifndef _SC_DEVICE_IO
-#  define _SC_DEVICE_IO 140
-# endif
-# ifndef _SC_DEVICE_SPECIFIC
-#  define _SC_DEVICE_SPECIFIC 141
-# endif
-# ifndef _SC_DEVICE_SPECIFIC_R
-#  define _SC_DEVICE_SPECIFIC_R 142
-# endif
-# ifndef _SC_EQUIV_CLASS_MAX
-#  define _SC_EQUIV_CLASS_MAX 41
-# endif
-# ifndef _SC_EXPR_NEST_MAX
-#  define _SC_EXPR_NEST_MAX 42
-# endif
-# ifndef _SC_FD_MGMT
-#  define _SC_FD_MGMT 143
-# endif
-# ifndef _SC_FIFO
-#  define _SC_FIFO 144
-# endif
-# ifndef _SC_FILE_ATTRIBUTES
-#  define _SC_FILE_ATTRIBUTES 146
-# endif
-# ifndef _SC_FILE_LOCKING
-#  define _SC_FILE_LOCKING 147
-# endif
-# ifndef _SC_FILE_SYSTEM
-#  define _SC_FILE_SYSTEM 148
-# endif
-# ifndef _SC_FSYNC
-#  define _SC_FSYNC 15
-# endif
-# ifndef _SC_GETGR_R_SIZE_MAX
-#  define _SC_GETGR_R_SIZE_MAX 69
-# endif
-# ifndef _SC_GETPW_R_SIZE_MAX
-#  define _SC_GETPW_R_SIZE_MAX 70
-# endif
-# ifndef _SC_HOST_NAME_MAX
-#  define _SC_HOST_NAME_MAX 180
-# endif
-# ifndef _SC_INT_MAX
-#  define _SC_INT_MAX 104
-# endif
-# ifndef _SC_INT_MIN
-#  define _SC_INT_MIN 105
-# endif
-# ifndef _SC_IOV_MAX
-#  define _SC_IOV_MAX 60
-# endif
-# ifndef _SC_IPV6
-#  define _SC_IPV6 235
-# endif
-# ifndef _SC_JOB_CONTROL
-#  define _SC_JOB_CONTROL 7
-# endif
-# ifndef _SC_LEVEL1_DCACHE_ASSOC
-#  define _SC_LEVEL1_DCACHE_ASSOC 189
-# endif
-# ifndef _SC_LEVEL1_DCACHE_LINESIZE
-#  define _SC_LEVEL1_DCACHE_LINESIZE 190
-# endif
-# ifndef _SC_LEVEL1_DCACHE_SIZE
-#  define _SC_LEVEL1_DCACHE_SIZE 188
-# endif
-# ifndef _SC_LEVEL1_ICACHE_ASSOC
-#  define _SC_LEVEL1_ICACHE_ASSOC 186
-# endif
-# ifndef _SC_LEVEL1_ICACHE_LINESIZE
-#  define _SC_LEVEL1_ICACHE_LINESIZE 187
-# endif
-# ifndef _SC_LEVEL1_ICACHE_SIZE
-#  define _SC_LEVEL1_ICACHE_SIZE 185
-# endif
-# ifndef _SC_LEVEL2_CACHE_ASSOC
-#  define _SC_LEVEL2_CACHE_ASSOC 192
-# endif
-# ifndef _SC_LEVEL2_CACHE_LINESIZE
-#  define _SC_LEVEL2_CACHE_LINESIZE 193
-# endif
-# ifndef _SC_LEVEL2_CACHE_SIZE
-#  define _SC_LEVEL2_CACHE_SIZE 191
-# endif
-# ifndef _SC_LEVEL3_CACHE_ASSOC
-#  define _SC_LEVEL3_CACHE_ASSOC 195
-# endif
-# ifndef _SC_LEVEL3_CACHE_LINESIZE
-#  define _SC_LEVEL3_CACHE_LINESIZE 196
-# endif
-# ifndef _SC_LEVEL3_CACHE_SIZE
-#  define _SC_LEVEL3_CACHE_SIZE 194
-# endif
-# ifndef _SC_LEVEL4_CACHE_ASSOC
-#  define _SC_LEVEL4_CACHE_ASSOC 198
-# endif
-# ifndef _SC_LEVEL4_CACHE_LINESIZE
-#  define _SC_LEVEL4_CACHE_LINESIZE 199
-# endif
-# ifndef _SC_LEVEL4_CACHE_SIZE
-#  define _SC_LEVEL4_CACHE_SIZE 197
-# endif
-# ifndef _SC_LINE_MAX
-#  define _SC_LINE_MAX 43
-# endif
-# ifndef _SC_LOGIN_NAME_MAX
-#  define _SC_LOGIN_NAME_MAX 71
-# endif
-# ifndef _SC_LONG_BIT
-#  define _SC_LONG_BIT 106
-# endif
-# ifndef _SC_MAPPED_FILES
-#  define _SC_MAPPED_FILES 16
-# endif
-# ifndef _SC_MB_LEN_MAX
-#  define _SC_MB_LEN_MAX 108
-# endif
-# ifndef _SC_MEMLOCK
-#  define _SC_MEMLOCK 17
-# endif
-# ifndef _SC_MEMLOCK_RANGE
-#  define _SC_MEMLOCK_RANGE 18
-# endif
-# ifndef _SC_MEMORY_PROTECTION
-#  define _SC_MEMORY_PROTECTION 19
-# endif
-# ifndef _SC_MESSAGE_PASSING
-#  define _SC_MESSAGE_PASSING 20
-# endif
-# ifndef _SC_MINSIGSTKSZ
-#  define _SC_MINSIGSTKSZ 249
-# endif
-# ifndef _SC_MONOTONIC_CLOCK
-#  define _SC_MONOTONIC_CLOCK 149
-# endif
-# ifndef _SC_MQ_OPEN_MAX
-#  define _SC_MQ_OPEN_MAX 27
-# endif
-# ifndef _SC_MQ_PRIO_MAX
-#  define _SC_MQ_PRIO_MAX 28
-# endif
-# ifndef _SC_MULTI_PROCESS
-#  define _SC_MULTI_PROCESS 150
-# endif
-# ifndef _SC_NETWORKING
-#  define _SC_NETWORKING 152
-# endif
-# ifndef _SC_NGROUPS_MAX
-#  define _SC_NGROUPS_MAX 3
-# endif
-# ifndef _SC_NL_ARGMAX
-#  define _SC_NL_ARGMAX 119
-# endif
-# ifndef _SC_NL_LANGMAX
-#  define _SC_NL_LANGMAX 120
-# endif
-# ifndef _SC_NL_MSGMAX
-#  define _SC_NL_MSGMAX 121
-# endif
-# ifndef _SC_NL_NMAX
-#  define _SC_NL_NMAX 122
-# endif
-# ifndef _SC_NL_SETMAX
-#  define _SC_NL_SETMAX 123
-# endif
-# ifndef _SC_NL_TEXTMAX
-#  define _SC_NL_TEXTMAX 124
-# endif
-# ifndef _SC_NPROCESSORS_CONF
-#  define _SC_NPROCESSORS_CONF 83
-# endif
-# ifndef _SC_NPROCESSORS_ONLN
-#  define _SC_NPROCESSORS_ONLN 84
-# endif
-# ifndef _SC_NZERO
-#  define _SC_NZERO 109
-# endif
-# ifndef _SC_OPEN_MAX
-#  define _SC_OPEN_MAX 4
-# endif
-# ifndef _SC_PAGESIZE
-#  define _SC_PAGESIZE 30
-# endif
-# ifndef _SC_PAGE_SIZE
-#  define _SC_PAGE_SIZE 30
-# endif
-# ifndef _SC_PASS_MAX
-#  define _SC_PASS_MAX 88
-# endif
-# ifndef _SC_PHYS_PAGES
-#  define _SC_PHYS_PAGES 85
-# endif
-# ifndef _SC_PII
-#  define _SC_PII 53
-# endif
-# ifndef _SC_PII_INTERNET
-#  define _SC_PII_INTERNET 56
-# endif
-# ifndef _SC_PII_INTERNET_DGRAM
-#  define _SC_PII_INTERNET_DGRAM 62
-# endif
-# ifndef _SC_PII_INTERNET_STREAM
-#  define _SC_PII_INTERNET_STREAM 61
-# endif
-# ifndef _SC_PII_OSI
-#  define _SC_PII_OSI 57
-# endif
-# ifndef _SC_PII_OSI_CLTS
-#  define _SC_PII_OSI_CLTS 64
-# endif
-# ifndef _SC_PII_OSI_COTS
-#  define _SC_PII_OSI_COTS 63
-# endif
-# ifndef _SC_PII_OSI_M
-#  define _SC_PII_OSI_M 65
-# endif
-# ifndef _SC_PII_SOCKET
-#  define _SC_PII_SOCKET 55
-# endif
-# ifndef _SC_PII_XTI
-#  define _SC_PII_XTI 54
-# endif
-# ifndef _SC_PIPE
-#  define _SC_PIPE 145
-# endif
-# ifndef _SC_POLL
-#  define _SC_POLL 58
-# endif
-# ifndef _SC_PRIORITIZED_IO
-#  define _SC_PRIORITIZED_IO 13
-# endif
-# ifndef _SC_PRIORITY_SCHEDULING
-#  define _SC_PRIORITY_SCHEDULING 10
-# endif
-# ifndef _SC_RAW_SOCKETS
-#  define _SC_RAW_SOCKETS 236
-# endif
-# ifndef _SC_READER_WRITER_LOCKS
-#  define _SC_READER_WRITER_LOCKS 153
-# endif
-# ifndef _SC_REALTIME_SIGNALS
-#  define _SC_REALTIME_SIGNALS 9
-# endif
-# ifndef _SC_REGEXP
-#  define _SC_REGEXP 155
-# endif
-# ifndef _SC_REGEX_VERSION
-#  define _SC_REGEX_VERSION 156
-# endif
-# ifndef _SC_RE_DUP_MAX
-#  define _SC_RE_DUP_MAX 44
-# endif
-# ifndef _SC_RTSIG_MAX
-#  define _SC_RTSIG_MAX 31
-# endif
-# ifndef _SC_SAVED_IDS
-#  define _SC_SAVED_IDS 8
-# endif
-# ifndef _SC_SCHAR_MAX
-#  define _SC_SCHAR_MAX 111
-# endif
-# ifndef _SC_SCHAR_MIN
-#  define _SC_SCHAR_MIN 112
-# endif
-# ifndef _SC_SELECT
-#  define _SC_SELECT 59
-# endif
-# ifndef _SC_SEMAPHORES
-#  define _SC_SEMAPHORES 21
-# endif
-# ifndef _SC_SEM_NSEMS_MAX
-#  define _SC_SEM_NSEMS_MAX 32
-# endif
-# ifndef _SC_SEM_VALUE_MAX
-#  define _SC_SEM_VALUE_MAX 33
-# endif
-# ifndef _SC_SHARED_MEMORY_OBJECTS
-#  define _SC_SHARED_MEMORY_OBJECTS 22
-# endif
-# ifndef _SC_SHELL
-#  define _SC_SHELL 157
-# endif
-# ifndef _SC_SHRT_MAX
-#  define _SC_SHRT_MAX 113
-# endif
-# ifndef _SC_SHRT_MIN
-#  define _SC_SHRT_MIN 114
-# endif
-# ifndef _SC_SIGNALS
-#  define _SC_SIGNALS 158
-# endif
-# ifndef _SC_SIGQUEUE_MAX
-#  define _SC_SIGQUEUE_MAX 34
-# endif
-# ifndef _SC_SIGSTKSZ
-#  define _SC_SIGSTKSZ 250
-# endif
-# ifndef _SC_SINGLE_PROCESS
-#  define _SC_SINGLE_PROCESS 151
-# endif
-# ifndef _SC_SPAWN
-#  define _SC_SPAWN 159
-# endif
-# ifndef _SC_SPIN_LOCKS
-#  define _SC_SPIN_LOCKS 154
-# endif
-# ifndef _SC_SPORADIC_SERVER
-#  define _SC_SPORADIC_SERVER 160
-# endif
-# ifndef _SC_SSIZE_MAX
-#  define _SC_SSIZE_MAX 110
-# endif
-# ifndef _SC_SS_REPL_MAX
-#  define _SC_SS_REPL_MAX 241
-# endif
-# ifndef _SC_STREAMS
-#  define _SC_STREAMS 174
-# endif
-# ifndef _SC_STREAM_MAX
-#  define _SC_STREAM_MAX 5
-# endif
-# ifndef _SC_SYMLOOP_MAX
-#  define _SC_SYMLOOP_MAX 173
-# endif
-# ifndef _SC_SYNCHRONIZED_IO
-#  define _SC_SYNCHRONIZED_IO 14
-# endif
-# ifndef _SC_SYSTEM_DATABASE
-#  define _SC_SYSTEM_DATABASE 162
-# endif
-# ifndef _SC_SYSTEM_DATABASE_R
-#  define _SC_SYSTEM_DATABASE_R 163
-# endif
-# ifndef _SC_THREADS
-#  define _SC_THREADS 67
-# endif
-# ifndef _SC_THREAD_ATTR_STACKADDR
-#  define _SC_THREAD_ATTR_STACKADDR 77
-# endif
-# ifndef _SC_THREAD_ATTR_STACKSIZE
-#  define _SC_THREAD_ATTR_STACKSIZE 78
-# endif
-# ifndef _SC_THREAD_CPUTIME
-#  define _SC_THREAD_CPUTIME 139
-# endif
-# ifndef _SC_THREAD_DESTRUCTOR_ITERATIONS
-#  define _SC_THREAD_DESTRUCTOR_ITERATIONS 73
-# endif
-# ifndef _SC_THREAD_KEYS_MAX
-#  define _SC_THREAD_KEYS_MAX 74
-# endif
-# ifndef _SC_THREAD_PRIORITY_SCHEDULING
-#  define _SC_THREAD_PRIORITY_SCHEDULING 79
-# endif
-# ifndef _SC_THREAD_PRIO_INHERIT
-#  define _SC_THREAD_PRIO_INHERIT 80
-# endif
-# ifndef _SC_THREAD_PRIO_PROTECT
-#  define _SC_THREAD_PRIO_PROTECT 81
-# endif
-# ifndef _SC_THREAD_PROCESS_SHARED
-#  define _SC_THREAD_PROCESS_SHARED 82
-# endif
-# ifndef _SC_THREAD_ROBUST_PRIO_INHERIT
-#  define _SC_THREAD_ROBUST_PRIO_INHERIT 247
-# endif
-# ifndef _SC_THREAD_ROBUST_PRIO_PROTECT
-#  define _SC_THREAD_ROBUST_PRIO_PROTECT 248
-# endif
-# ifndef _SC_THREAD_SAFE_FUNCTIONS
-#  define _SC_THREAD_SAFE_FUNCTIONS 68
-# endif
-# ifndef _SC_THREAD_SPORADIC_SERVER
-#  define _SC_THREAD_SPORADIC_SERVER 161
-# endif
-# ifndef _SC_THREAD_STACK_MIN
-#  define _SC_THREAD_STACK_MIN 75
-# endif
-# ifndef _SC_THREAD_THREADS_MAX
-#  define _SC_THREAD_THREADS_MAX 76
-# endif
-# ifndef _SC_TIMEOUTS
-#  define _SC_TIMEOUTS 164
-# endif
-# ifndef _SC_TIMERS
-#  define _SC_TIMERS 11
-# endif
-# ifndef _SC_TIMER_MAX
-#  define _SC_TIMER_MAX 35
-# endif
-# ifndef _SC_TRACE
-#  define _SC_TRACE 181
-# endif
-# ifndef _SC_TRACE_EVENT_FILTER
-#  define _SC_TRACE_EVENT_FILTER 182
-# endif
-# ifndef _SC_TRACE_EVENT_NAME_MAX
-#  define _SC_TRACE_EVENT_NAME_MAX 242
-# endif
-# ifndef _SC_TRACE_INHERIT
-#  define _SC_TRACE_INHERIT 183
-# endif
-# ifndef _SC_TRACE_LOG
-#  define _SC_TRACE_LOG 184
-# endif
-# ifndef _SC_TRACE_NAME_MAX
-#  define _SC_TRACE_NAME_MAX 243
-# endif
-# ifndef _SC_TRACE_SYS_MAX
-#  define _SC_TRACE_SYS_MAX 244
-# endif
-# ifndef _SC_TRACE_USER_EVENT_MAX
-#  define _SC_TRACE_USER_EVENT_MAX 245
-# endif
-# ifndef _SC_TTY_NAME_MAX
-#  define _SC_TTY_NAME_MAX 72
-# endif
-# ifndef _SC_TYPED_MEMORY_OBJECTS
-#  define _SC_TYPED_MEMORY_OBJECTS 165
-# endif
-# ifndef _SC_TZNAME_MAX
-#  define _SC_TZNAME_MAX 6
-# endif
-# ifndef _SC_T_IOV_MAX
-#  define _SC_T_IOV_MAX 66
-# endif
-# ifndef _SC_UCHAR_MAX
-#  define _SC_UCHAR_MAX 115
-# endif
-# ifndef _SC_UINT_MAX
-#  define _SC_UINT_MAX 116
-# endif
-# ifndef _SC_UIO_MAXIOV
-#  define _SC_UIO_MAXIOV 60
-# endif
-# ifndef _SC_ULONG_MAX
-#  define _SC_ULONG_MAX 117
-# endif
-# ifndef _SC_USER_GROUPS
-#  define _SC_USER_GROUPS 166
-# endif
-# ifndef _SC_USER_GROUPS_R
-#  define _SC_USER_GROUPS_R 167
-# endif
-# ifndef _SC_USHRT_MAX
-#  define _SC_USHRT_MAX 118
-# endif
-# ifndef _SC_V6_ILP32_OFF32
-#  define _SC_V6_ILP32_OFF32 176
-# endif
-# ifndef _SC_V6_ILP32_OFFBIG
-#  define _SC_V6_ILP32_OFFBIG 177
-# endif
-# ifndef _SC_V6_LP64_OFF64
-#  define _SC_V6_LP64_OFF64 178
-# endif
-# ifndef _SC_V6_LPBIG_OFFBIG
-#  define _SC_V6_LPBIG_OFFBIG 179
-# endif
-# ifndef _SC_V7_ILP32_OFF32
-#  define _SC_V7_ILP32_OFF32 237
-# endif
-# ifndef _SC_V7_ILP32_OFFBIG
-#  define _SC_V7_ILP32_OFFBIG 238
-# endif
-# ifndef _SC_V7_LP64_OFF64
-#  define _SC_V7_LP64_OFF64 239
-# endif
-# ifndef _SC_V7_LPBIG_OFFBIG
-#  define _SC_V7_LPBIG_OFFBIG 240
-# endif
-# ifndef _SC_VERSION
-#  define _SC_VERSION 29
-# endif
-# ifndef _SC_WORD_BIT
-#  define _SC_WORD_BIT 107
-# endif
-# ifndef _SC_XBS5_ILP32_OFF32
-#  define _SC_XBS5_ILP32_OFF32 125
-# endif
-# ifndef _SC_XBS5_ILP32_OFFBIG
-#  define _SC_XBS5_ILP32_OFFBIG 126
-# endif
-# ifndef _SC_XBS5_LP64_OFF64
-#  define _SC_XBS5_LP64_OFF64 127
-# endif
-# ifndef _SC_XBS5_LPBIG_OFFBIG
-#  define _SC_XBS5_LPBIG_OFFBIG 128
-# endif
-# ifndef _SC_XOPEN_CRYPT
-#  define _SC_XOPEN_CRYPT 92
-# endif
-# ifndef _SC_XOPEN_ENH_I18N
-#  define _SC_XOPEN_ENH_I18N 93
-# endif
-# ifndef _SC_XOPEN_LEGACY
-#  define _SC_XOPEN_LEGACY 129
-# endif
-# ifndef _SC_XOPEN_REALTIME
-#  define _SC_XOPEN_REALTIME 130
-# endif
-# ifndef _SC_XOPEN_REALTIME_THREADS
-#  define _SC_XOPEN_REALTIME_THREADS 131
-# endif
-# ifndef _SC_XOPEN_SHM
-#  define _SC_XOPEN_SHM 94
-# endif
-# ifndef _SC_XOPEN_STREAMS
-#  define _SC_XOPEN_STREAMS 246
-# endif
-# ifndef _SC_XOPEN_UNIX
-#  define _SC_XOPEN_UNIX 91
-# endif
-# ifndef _SC_XOPEN_VERSION
-#  define _SC_XOPEN_VERSION 89
-# endif
-# ifndef _SC_XOPEN_XCU_VERSION
-#  define _SC_XOPEN_XCU_VERSION 90
-# endif
-# ifndef _SC_XOPEN_XPG2
-#  define _SC_XOPEN_XPG2 98
-# endif
-# ifndef _SC_XOPEN_XPG3
-#  define _SC_XOPEN_XPG3 99
-# endif
-# ifndef _SC_XOPEN_XPG4
-#  define _SC_XOPEN_XPG4 100
-# endif
-# ifndef _XOPEN_ENH_I18N
-#  define _XOPEN_ENH_I18N 1
-# endif
-# ifndef _XOPEN_LEGACY
-#  define _XOPEN_LEGACY 1
-# endif
-# ifndef _XOPEN_REALTIME
-#  define _XOPEN_REALTIME 1
-# endif
-# ifndef _XOPEN_REALTIME_THREADS
-#  define _XOPEN_REALTIME_THREADS 1
-# endif
-# ifndef _XOPEN_SHM
-#  define _XOPEN_SHM 1
-# endif
-# ifndef _XOPEN_UNIX
-#  define _XOPEN_UNIX 1
-# endif
-# ifndef _XOPEN_VERSION
-#  define _XOPEN_VERSION 700
-# endif
-# ifndef _XOPEN_XCU_VERSION
-#  define _XOPEN_XCU_VERSION 4
-# endif
-# ifndef _XOPEN_XPG2
-#  define _XOPEN_XPG2 1
-# endif
-# ifndef _XOPEN_XPG3
-#  define _XOPEN_XPG3 1
-# endif
-# ifndef _XOPEN_XPG4
-#  define _XOPEN_XPG4 1
-# endif
+# define _POSIX_SEMAPHORES 200809L
+# define _POSIX_REALTIME_SIGNALS 200809L
+# define _POSIX_ASYNCHRONOUS_IO 200809L
+# define _POSIX_ASYNC_IO 1
+# define _LFS_ASYNCHRONOUS_IO 1
+# define _POSIX_PRIORITIZED_IO 200809L
+# define _LFS64_ASYNCHRONOUS_IO 1
+# define _LFS_LARGEFILE 1
+# define _LFS64_LARGEFILE 1
+# define _LFS64_STDIO 1
+# define _POSIX_SHARED_MEMORY_OBJECTS 200809L
+# define _POSIX_CPUTIME 0
+# define _POSIX_THREAD_CPUTIME 0
+# define _POSIX_REGEXP 1
+# define _POSIX_READER_WRITER_LOCKS 200809L
+# define _POSIX_SHELL 1
+# define _POSIX_TIMEOUTS 200809L
+# define _POSIX_SPIN_LOCKS 200809L
+# define _POSIX_SPAWN 200809L
+# define _POSIX_TIMERS 200809L
+# define _POSIX_BARRIERS 200809L
+# define _POSIX_MESSAGE_PASSING 200809L
+# define _POSIX_THREAD_PROCESS_SHARED 200809L
+# define _POSIX_MONOTONIC_CLOCK 0
+# define _POSIX_CLOCK_SELECTION 200809L
+# define _POSIX_ADVISORY_INFO 200809L
+# define _POSIX_IPV6 200809L
+# define _POSIX_RAW_SOCKETS 200809L
+# define _POSIX2_CHAR_TERM 200809L
+# define _POSIX_SPORADIC_SERVER (-1)
+# define _POSIX_THREAD_SPORADIC_SERVER (-1)
+# define _POSIX_TRACE (-1)
+# define _POSIX_TRACE_EVENT_FILTER (-1)
+# define _POSIX_TRACE_INHERIT (-1)
+# define _POSIX_TRACE_LOG (-1)
+# define _POSIX_TYPED_MEMORY_OBJECTS (-1)
 #endif
-#if __NIJI_GNU
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
+# define _POSIX_V7_LPBIG_OFFBIG (-1)
+# define _POSIX_V6_LPBIG_OFFBIG (-1)
+# define _XBS5_LPBIG_OFFBIG (-1)
+# define _POSIX_V7_LP64_OFF64 1
+# define _POSIX_V6_LP64_OFF64 1
+# define _XBS5_LP64_OFF64 1
+#endif
+#if 1
+# define STDIN_FILENO 0
+# define STDOUT_FILENO 1
+# define STDERR_FILENO 2
+# define __FD_SETSIZE 1024
+# define R_OK 4
+# define W_OK 2
+# define X_OK 1
+# define F_OK 0
+# define SEEK_SET 0
+# define SEEK_CUR 1
+# define SEEK_END 2
+#endif
+#if defined __USE_GNU
+# define SEEK_DATA 3
+# define SEEK_HOLE 4
+#endif
+#if defined __USE_MISC
+# ifndef L_SET
+#  define L_SET SEEK_SET
+# endif
+# define L_INCR SEEK_CUR
+# define L_XTND SEEK_END
+#endif
+#if 1
+# define _PC_LINK_MAX _PC_LINK_MAX
+# define _PC_MAX_CANON _PC_MAX_CANON
+# define _PC_MAX_INPUT _PC_MAX_INPUT
+# define _PC_NAME_MAX _PC_NAME_MAX
+# define _PC_PATH_MAX _PC_PATH_MAX
+# define _PC_PIPE_BUF _PC_PIPE_BUF
+# define _PC_CHOWN_RESTRICTED _PC_CHOWN_RESTRICTED
+# define _PC_NO_TRUNC _PC_NO_TRUNC
+# define _PC_VDISABLE _PC_VDISABLE
+# define _PC_SYNC_IO _PC_SYNC_IO
+# define _PC_ASYNC_IO _PC_ASYNC_IO
+# define _PC_PRIO_IO _PC_PRIO_IO
+# define _PC_SOCK_MAXBUF _PC_SOCK_MAXBUF
+# define _PC_FILESIZEBITS _PC_FILESIZEBITS
+# define _PC_REC_INCR_XFER_SIZE _PC_REC_INCR_XFER_SIZE
+# define _PC_REC_MAX_XFER_SIZE _PC_REC_MAX_XFER_SIZE
+# define _PC_REC_MIN_XFER_SIZE _PC_REC_MIN_XFER_SIZE
+# define _PC_REC_XFER_ALIGN _PC_REC_XFER_ALIGN
+# define _PC_ALLOC_SIZE_MIN _PC_ALLOC_SIZE_MIN
+# define _PC_SYMLINK_MAX _PC_SYMLINK_MAX
+# define _PC_2_SYMLINKS _PC_2_SYMLINKS
+# define _SC_ARG_MAX _SC_ARG_MAX
+# define _SC_CHILD_MAX _SC_CHILD_MAX
+# define _SC_CLK_TCK _SC_CLK_TCK
+# define _SC_NGROUPS_MAX _SC_NGROUPS_MAX
+# define _SC_OPEN_MAX _SC_OPEN_MAX
+# define _SC_STREAM_MAX _SC_STREAM_MAX
+# define _SC_TZNAME_MAX _SC_TZNAME_MAX
+# define _SC_JOB_CONTROL _SC_JOB_CONTROL
+# define _SC_SAVED_IDS _SC_SAVED_IDS
+# define _SC_REALTIME_SIGNALS _SC_REALTIME_SIGNALS
+# define _SC_PRIORITY_SCHEDULING _SC_PRIORITY_SCHEDULING
+# define _SC_TIMERS _SC_TIMERS
+# define _SC_ASYNCHRONOUS_IO _SC_ASYNCHRONOUS_IO
+# define _SC_PRIORITIZED_IO _SC_PRIORITIZED_IO
+# define _SC_SYNCHRONIZED_IO _SC_SYNCHRONIZED_IO
+# define _SC_FSYNC _SC_FSYNC
+# define _SC_MAPPED_FILES _SC_MAPPED_FILES
+# define _SC_MEMLOCK _SC_MEMLOCK
+# define _SC_MEMLOCK_RANGE _SC_MEMLOCK_RANGE
+# define _SC_MEMORY_PROTECTION _SC_MEMORY_PROTECTION
+# define _SC_MESSAGE_PASSING _SC_MESSAGE_PASSING
+# define _SC_SEMAPHORES _SC_SEMAPHORES
+# define _SC_SHARED_MEMORY_OBJECTS _SC_SHARED_MEMORY_OBJECTS
+# define _SC_AIO_LISTIO_MAX _SC_AIO_LISTIO_MAX
+# define _SC_AIO_MAX _SC_AIO_MAX
+# define _SC_AIO_PRIO_DELTA_MAX _SC_AIO_PRIO_DELTA_MAX
+# define _SC_DELAYTIMER_MAX _SC_DELAYTIMER_MAX
+# define _SC_MQ_OPEN_MAX _SC_MQ_OPEN_MAX
+# define _SC_MQ_PRIO_MAX _SC_MQ_PRIO_MAX
+# define _SC_VERSION _SC_VERSION
+# define _SC_PAGESIZE _SC_PAGESIZE
+# define _SC_PAGE_SIZE _SC_PAGESIZE
+# define _SC_RTSIG_MAX _SC_RTSIG_MAX
+# define _SC_SEM_NSEMS_MAX _SC_SEM_NSEMS_MAX
+# define _SC_SEM_VALUE_MAX _SC_SEM_VALUE_MAX
+# define _SC_SIGQUEUE_MAX _SC_SIGQUEUE_MAX
+# define _SC_TIMER_MAX _SC_TIMER_MAX
+# define _SC_BC_BASE_MAX _SC_BC_BASE_MAX
+# define _SC_BC_DIM_MAX _SC_BC_DIM_MAX
+# define _SC_BC_SCALE_MAX _SC_BC_SCALE_MAX
+# define _SC_BC_STRING_MAX _SC_BC_STRING_MAX
+# define _SC_COLL_WEIGHTS_MAX _SC_COLL_WEIGHTS_MAX
+# define _SC_EQUIV_CLASS_MAX _SC_EQUIV_CLASS_MAX
+# define _SC_EXPR_NEST_MAX _SC_EXPR_NEST_MAX
+# define _SC_LINE_MAX _SC_LINE_MAX
+# define _SC_RE_DUP_MAX _SC_RE_DUP_MAX
+# define _SC_CHARCLASS_NAME_MAX _SC_CHARCLASS_NAME_MAX
+# define _SC_2_VERSION _SC_2_VERSION
+# define _SC_2_C_BIND _SC_2_C_BIND
+# define _SC_2_C_DEV _SC_2_C_DEV
+# define _SC_2_FORT_DEV _SC_2_FORT_DEV
+# define _SC_2_FORT_RUN _SC_2_FORT_RUN
+# define _SC_2_SW_DEV _SC_2_SW_DEV
+# define _SC_2_LOCALEDEF _SC_2_LOCALEDEF
+# define _SC_PII _SC_PII
+# define _SC_PII_XTI _SC_PII_XTI
+# define _SC_PII_SOCKET _SC_PII_SOCKET
+# define _SC_PII_INTERNET _SC_PII_INTERNET
+# define _SC_PII_OSI _SC_PII_OSI
+# define _SC_POLL _SC_POLL
+# define _SC_SELECT _SC_SELECT
+# define _SC_UIO_MAXIOV _SC_UIO_MAXIOV
+# define _SC_IOV_MAX _SC_IOV_MAX
+# define _SC_PII_INTERNET_STREAM _SC_PII_INTERNET_STREAM
+# define _SC_PII_INTERNET_DGRAM _SC_PII_INTERNET_DGRAM
+# define _SC_PII_OSI_COTS _SC_PII_OSI_COTS
+# define _SC_PII_OSI_CLTS _SC_PII_OSI_CLTS
+# define _SC_PII_OSI_M _SC_PII_OSI_M
+# define _SC_T_IOV_MAX _SC_T_IOV_MAX
+# define _SC_THREADS _SC_THREADS
+# define _SC_THREAD_SAFE_FUNCTIONS _SC_THREAD_SAFE_FUNCTIONS
+# define _SC_GETGR_R_SIZE_MAX _SC_GETGR_R_SIZE_MAX
+# define _SC_GETPW_R_SIZE_MAX _SC_GETPW_R_SIZE_MAX
+# define _SC_LOGIN_NAME_MAX _SC_LOGIN_NAME_MAX
+# define _SC_TTY_NAME_MAX _SC_TTY_NAME_MAX
+# define _SC_THREAD_DESTRUCTOR_ITERATIONS _SC_THREAD_DESTRUCTOR_ITERATIONS
+# define _SC_THREAD_KEYS_MAX _SC_THREAD_KEYS_MAX
+# define _SC_THREAD_STACK_MIN _SC_THREAD_STACK_MIN
+# define _SC_THREAD_THREADS_MAX _SC_THREAD_THREADS_MAX
+# define _SC_THREAD_ATTR_STACKADDR _SC_THREAD_ATTR_STACKADDR
+# define _SC_THREAD_ATTR_STACKSIZE _SC_THREAD_ATTR_STACKSIZE
+# define _SC_THREAD_PRIORITY_SCHEDULING _SC_THREAD_PRIORITY_SCHEDULING
+# define _SC_THREAD_PRIO_INHERIT _SC_THREAD_PRIO_INHERIT
+# define _SC_THREAD_PRIO_PROTECT _SC_THREAD_PRIO_PROTECT
+# define _SC_THREAD_PROCESS_SHARED _SC_THREAD_PROCESS_SHARED
+# define _SC_NPROCESSORS_CONF _SC_NPROCESSORS_CONF
+# define _SC_NPROCESSORS_ONLN _SC_NPROCESSORS_ONLN
+# define _SC_PHYS_PAGES _SC_PHYS_PAGES
+# define _SC_AVPHYS_PAGES _SC_AVPHYS_PAGES
+# define _SC_ATEXIT_MAX _SC_ATEXIT_MAX
+# define _SC_PASS_MAX _SC_PASS_MAX
+# define _SC_XOPEN_VERSION _SC_XOPEN_VERSION
+# define _SC_XOPEN_XCU_VERSION _SC_XOPEN_XCU_VERSION
+# define _SC_XOPEN_UNIX _SC_XOPEN_UNIX
+# define _SC_XOPEN_CRYPT _SC_XOPEN_CRYPT
+# define _SC_XOPEN_ENH_I18N _SC_XOPEN_ENH_I18N
+# define _SC_XOPEN_SHM _SC_XOPEN_SHM
+# define _SC_2_CHAR_TERM _SC_2_CHAR_TERM
+# define _SC_2_C_VERSION _SC_2_C_VERSION
+# define _SC_2_UPE _SC_2_UPE
+# define _SC_XOPEN_XPG2 _SC_XOPEN_XPG2
+# define _SC_XOPEN_XPG3 _SC_XOPEN_XPG3
+# define _SC_XOPEN_XPG4 _SC_XOPEN_XPG4
+# define _SC_CHAR_BIT _SC_CHAR_BIT
+# define _SC_CHAR_MAX _SC_CHAR_MAX
+# define _SC_CHAR_MIN _SC_CHAR_MIN
+# define _SC_INT_MAX _SC_INT_MAX
+# define _SC_INT_MIN _SC_INT_MIN
+# define _SC_LONG_BIT _SC_LONG_BIT
+# define _SC_WORD_BIT _SC_WORD_BIT
+# define _SC_MB_LEN_MAX _SC_MB_LEN_MAX
+# define _SC_NZERO _SC_NZERO
+# define _SC_SSIZE_MAX _SC_SSIZE_MAX
+# define _SC_SCHAR_MAX _SC_SCHAR_MAX
+# define _SC_SCHAR_MIN _SC_SCHAR_MIN
+# define _SC_SHRT_MAX _SC_SHRT_MAX
+# define _SC_SHRT_MIN _SC_SHRT_MIN
+# define _SC_UCHAR_MAX _SC_UCHAR_MAX
+# define _SC_UINT_MAX _SC_UINT_MAX
+# define _SC_ULONG_MAX _SC_ULONG_MAX
+# define _SC_USHRT_MAX _SC_USHRT_MAX
+# define _SC_NL_ARGMAX _SC_NL_ARGMAX
+# define _SC_NL_LANGMAX _SC_NL_LANGMAX
+# define _SC_NL_MSGMAX _SC_NL_MSGMAX
+# define _SC_NL_NMAX _SC_NL_NMAX
+# define _SC_NL_SETMAX _SC_NL_SETMAX
+# define _SC_NL_TEXTMAX _SC_NL_TEXTMAX
+# define _SC_XBS5_ILP32_OFF32 _SC_XBS5_ILP32_OFF32
+# define _SC_XBS5_ILP32_OFFBIG _SC_XBS5_ILP32_OFFBIG
+# define _SC_XBS5_LP64_OFF64 _SC_XBS5_LP64_OFF64
+# define _SC_XBS5_LPBIG_OFFBIG _SC_XBS5_LPBIG_OFFBIG
+# define _SC_XOPEN_LEGACY _SC_XOPEN_LEGACY
+# define _SC_XOPEN_REALTIME _SC_XOPEN_REALTIME
+# define _SC_XOPEN_REALTIME_THREADS _SC_XOPEN_REALTIME_THREADS
+# define _SC_ADVISORY_INFO _SC_ADVISORY_INFO
+# define _SC_BARRIERS _SC_BARRIERS
+# define _SC_BASE _SC_BASE
+# define _SC_C_LANG_SUPPORT _SC_C_LANG_SUPPORT
+# define _SC_C_LANG_SUPPORT_R _SC_C_LANG_SUPPORT_R
+# define _SC_CLOCK_SELECTION _SC_CLOCK_SELECTION
+# define _SC_CPUTIME _SC_CPUTIME
+# define _SC_THREAD_CPUTIME _SC_THREAD_CPUTIME
+# define _SC_DEVICE_IO _SC_DEVICE_IO
+# define _SC_DEVICE_SPECIFIC _SC_DEVICE_SPECIFIC
+# define _SC_DEVICE_SPECIFIC_R _SC_DEVICE_SPECIFIC_R
+# define _SC_FD_MGMT _SC_FD_MGMT
+# define _SC_FIFO _SC_FIFO
+# define _SC_PIPE _SC_PIPE
+# define _SC_FILE_ATTRIBUTES _SC_FILE_ATTRIBUTES
+# define _SC_FILE_LOCKING _SC_FILE_LOCKING
+# define _SC_FILE_SYSTEM _SC_FILE_SYSTEM
+# define _SC_MONOTONIC_CLOCK _SC_MONOTONIC_CLOCK
+# define _SC_MULTI_PROCESS _SC_MULTI_PROCESS
+# define _SC_SINGLE_PROCESS _SC_SINGLE_PROCESS
+# define _SC_NETWORKING _SC_NETWORKING
+# define _SC_READER_WRITER_LOCKS _SC_READER_WRITER_LOCKS
+# define _SC_SPIN_LOCKS _SC_SPIN_LOCKS
+# define _SC_REGEXP _SC_REGEXP
+# define _SC_REGEX_VERSION _SC_REGEX_VERSION
+# define _SC_SHELL _SC_SHELL
+# define _SC_SIGNALS _SC_SIGNALS
+# define _SC_SPAWN _SC_SPAWN
+# define _SC_SPORADIC_SERVER _SC_SPORADIC_SERVER
+# define _SC_THREAD_SPORADIC_SERVER _SC_THREAD_SPORADIC_SERVER
+# define _SC_SYSTEM_DATABASE _SC_SYSTEM_DATABASE
+# define _SC_SYSTEM_DATABASE_R _SC_SYSTEM_DATABASE_R
+# define _SC_TIMEOUTS _SC_TIMEOUTS
+# define _SC_TYPED_MEMORY_OBJECTS _SC_TYPED_MEMORY_OBJECTS
+# define _SC_USER_GROUPS _SC_USER_GROUPS
+# define _SC_USER_GROUPS_R _SC_USER_GROUPS_R
+# define _SC_2_PBS _SC_2_PBS
+# define _SC_2_PBS_ACCOUNTING _SC_2_PBS_ACCOUNTING
+# define _SC_2_PBS_LOCATE _SC_2_PBS_LOCATE
+# define _SC_2_PBS_MESSAGE _SC_2_PBS_MESSAGE
+# define _SC_2_PBS_TRACK _SC_2_PBS_TRACK
+# define _SC_SYMLOOP_MAX _SC_SYMLOOP_MAX
+# define _SC_STREAMS _SC_STREAMS
+# define _SC_2_PBS_CHECKPOINT _SC_2_PBS_CHECKPOINT
+# define _SC_V6_ILP32_OFF32 _SC_V6_ILP32_OFF32
+# define _SC_V6_ILP32_OFFBIG _SC_V6_ILP32_OFFBIG
+# define _SC_V6_LP64_OFF64 _SC_V6_LP64_OFF64
+# define _SC_V6_LPBIG_OFFBIG _SC_V6_LPBIG_OFFBIG
+# define _SC_HOST_NAME_MAX _SC_HOST_NAME_MAX
+# define _SC_TRACE _SC_TRACE
+# define _SC_TRACE_EVENT_FILTER _SC_TRACE_EVENT_FILTER
+# define _SC_TRACE_INHERIT _SC_TRACE_INHERIT
+# define _SC_TRACE_LOG _SC_TRACE_LOG
+# define _SC_LEVEL1_ICACHE_SIZE _SC_LEVEL1_ICACHE_SIZE
+# define _SC_LEVEL1_ICACHE_ASSOC _SC_LEVEL1_ICACHE_ASSOC
+# define _SC_LEVEL1_ICACHE_LINESIZE _SC_LEVEL1_ICACHE_LINESIZE
+# define _SC_LEVEL1_DCACHE_SIZE _SC_LEVEL1_DCACHE_SIZE
+# define _SC_LEVEL1_DCACHE_ASSOC _SC_LEVEL1_DCACHE_ASSOC
+# define _SC_LEVEL1_DCACHE_LINESIZE _SC_LEVEL1_DCACHE_LINESIZE
+# define _SC_LEVEL2_CACHE_SIZE _SC_LEVEL2_CACHE_SIZE
+# define _SC_LEVEL2_CACHE_ASSOC _SC_LEVEL2_CACHE_ASSOC
+# define _SC_LEVEL2_CACHE_LINESIZE _SC_LEVEL2_CACHE_LINESIZE
+# define _SC_LEVEL3_CACHE_SIZE _SC_LEVEL3_CACHE_SIZE
+# define _SC_LEVEL3_CACHE_ASSOC _SC_LEVEL3_CACHE_ASSOC
+# define _SC_LEVEL3_CACHE_LINESIZE _SC_LEVEL3_CACHE_LINESIZE
+# define _SC_LEVEL4_CACHE_SIZE _SC_LEVEL4_CACHE_SIZE
+# define _SC_LEVEL4_CACHE_ASSOC _SC_LEVEL4_CACHE_ASSOC
+# define _SC_LEVEL4_CACHE_LINESIZE _SC_LEVEL4_CACHE_LINESIZE
+# define _SC_IPV6 _SC_IPV6
+# define _SC_RAW_SOCKETS _SC_RAW_SOCKETS
+# define _SC_V7_ILP32_OFF32 _SC_V7_ILP32_OFF32
+# define _SC_V7_ILP32_OFFBIG _SC_V7_ILP32_OFFBIG
+# define _SC_V7_LP64_OFF64 _SC_V7_LP64_OFF64
+# define _SC_V7_LPBIG_OFFBIG _SC_V7_LPBIG_OFFBIG
+# define _SC_SS_REPL_MAX _SC_SS_REPL_MAX
+# define _SC_TRACE_EVENT_NAME_MAX _SC_TRACE_EVENT_NAME_MAX
+# define _SC_TRACE_NAME_MAX _SC_TRACE_NAME_MAX
+# define _SC_TRACE_SYS_MAX _SC_TRACE_SYS_MAX
+# define _SC_TRACE_USER_EVENT_MAX _SC_TRACE_USER_EVENT_MAX
+# define _SC_XOPEN_STREAMS _SC_XOPEN_STREAMS
+# define _SC_THREAD_ROBUST_PRIO_INHERIT _SC_THREAD_ROBUST_PRIO_INHERIT
+# define _SC_THREAD_ROBUST_PRIO_PROTECT _SC_THREAD_ROBUST_PRIO_PROTECT
+# define _SC_MINSIGSTKSZ _SC_MINSIGSTKSZ
+# define _SC_SIGSTKSZ _SC_SIGSTKSZ
+# define _CS_PATH _CS_PATH
+# define _CS_V6_WIDTH_RESTRICTED_ENVS _CS_V6_WIDTH_RESTRICTED_ENVS
+# define _CS_POSIX_V6_WIDTH_RESTRICTED_ENVS _CS_V6_WIDTH_RESTRICTED_ENVS
+# define _CS_GNU_LIBC_VERSION _CS_GNU_LIBC_VERSION
+# define _CS_GNU_LIBPTHREAD_VERSION _CS_GNU_LIBPTHREAD_VERSION
+# define _CS_V5_WIDTH_RESTRICTED_ENVS _CS_V5_WIDTH_RESTRICTED_ENVS
+# define _CS_POSIX_V5_WIDTH_RESTRICTED_ENVS _CS_V5_WIDTH_RESTRICTED_ENVS
+# define _CS_V7_WIDTH_RESTRICTED_ENVS _CS_V7_WIDTH_RESTRICTED_ENVS
+# define _CS_POSIX_V7_WIDTH_RESTRICTED_ENVS _CS_V7_WIDTH_RESTRICTED_ENVS
+# define _CS_LFS_CFLAGS _CS_LFS_CFLAGS
+# define _CS_LFS_LDFLAGS _CS_LFS_LDFLAGS
+# define _CS_LFS_LIBS _CS_LFS_LIBS
+# define _CS_LFS_LINTFLAGS _CS_LFS_LINTFLAGS
+# define _CS_LFS64_CFLAGS _CS_LFS64_CFLAGS
+# define _CS_LFS64_LDFLAGS _CS_LFS64_LDFLAGS
+# define _CS_LFS64_LIBS _CS_LFS64_LIBS
+# define _CS_LFS64_LINTFLAGS _CS_LFS64_LINTFLAGS
+# define _CS_XBS5_ILP32_OFF32_CFLAGS _CS_XBS5_ILP32_OFF32_CFLAGS
+# define _CS_XBS5_ILP32_OFF32_LDFLAGS _CS_XBS5_ILP32_OFF32_LDFLAGS
+# define _CS_XBS5_ILP32_OFF32_LIBS _CS_XBS5_ILP32_OFF32_LIBS
+# define _CS_XBS5_ILP32_OFF32_LINTFLAGS _CS_XBS5_ILP32_OFF32_LINTFLAGS
+# define _CS_XBS5_ILP32_OFFBIG_CFLAGS _CS_XBS5_ILP32_OFFBIG_CFLAGS
+# define _CS_XBS5_ILP32_OFFBIG_LDFLAGS _CS_XBS5_ILP32_OFFBIG_LDFLAGS
+# define _CS_XBS5_ILP32_OFFBIG_LIBS _CS_XBS5_ILP32_OFFBIG_LIBS
+# define _CS_XBS5_ILP32_OFFBIG_LINTFLAGS _CS_XBS5_ILP32_OFFBIG_LINTFLAGS
+# define _CS_XBS5_LP64_OFF64_CFLAGS _CS_XBS5_LP64_OFF64_CFLAGS
+# define _CS_XBS5_LP64_OFF64_LDFLAGS _CS_XBS5_LP64_OFF64_LDFLAGS
+# define _CS_XBS5_LP64_OFF64_LIBS _CS_XBS5_LP64_OFF64_LIBS
+# define _CS_XBS5_LP64_OFF64_LINTFLAGS _CS_XBS5_LP64_OFF64_LINTFLAGS
+# define _CS_XBS5_LPBIG_OFFBIG_CFLAGS _CS_XBS5_LPBIG_OFFBIG_CFLAGS
+# define _CS_XBS5_LPBIG_OFFBIG_LDFLAGS _CS_XBS5_LPBIG_OFFBIG_LDFLAGS
+# define _CS_XBS5_LPBIG_OFFBIG_LIBS _CS_XBS5_LPBIG_OFFBIG_LIBS
+# define _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS _CS_XBS5_LPBIG_OFFBIG_LINTFLAGS
+# define _CS_POSIX_V6_ILP32_OFF32_CFLAGS _CS_POSIX_V6_ILP32_OFF32_CFLAGS
+# define _CS_POSIX_V6_ILP32_OFF32_LDFLAGS _CS_POSIX_V6_ILP32_OFF32_LDFLAGS
+# define _CS_POSIX_V6_ILP32_OFF32_LIBS _CS_POSIX_V6_ILP32_OFF32_LIBS
+# define _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS _CS_POSIX_V6_ILP32_OFF32_LINTFLAGS
+# define _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS _CS_POSIX_V6_ILP32_OFFBIG_CFLAGS
+# define _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS _CS_POSIX_V6_ILP32_OFFBIG_LDFLAGS
+# define _CS_POSIX_V6_ILP32_OFFBIG_LIBS _CS_POSIX_V6_ILP32_OFFBIG_LIBS
+# define _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS _CS_POSIX_V6_ILP32_OFFBIG_LINTFLAGS
+# define _CS_POSIX_V6_LP64_OFF64_CFLAGS _CS_POSIX_V6_LP64_OFF64_CFLAGS
+# define _CS_POSIX_V6_LP64_OFF64_LDFLAGS _CS_POSIX_V6_LP64_OFF64_LDFLAGS
+# define _CS_POSIX_V6_LP64_OFF64_LIBS _CS_POSIX_V6_LP64_OFF64_LIBS
+# define _CS_POSIX_V6_LP64_OFF64_LINTFLAGS _CS_POSIX_V6_LP64_OFF64_LINTFLAGS
+# define _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS _CS_POSIX_V6_LPBIG_OFFBIG_CFLAGS
+# define _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS _CS_POSIX_V6_LPBIG_OFFBIG_LDFLAGS
+# define _CS_POSIX_V6_LPBIG_OFFBIG_LIBS _CS_POSIX_V6_LPBIG_OFFBIG_LIBS
+# define _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS _CS_POSIX_V6_LPBIG_OFFBIG_LINTFLAGS
+# define _CS_POSIX_V7_ILP32_OFF32_CFLAGS _CS_POSIX_V7_ILP32_OFF32_CFLAGS
+# define _CS_POSIX_V7_ILP32_OFF32_LDFLAGS _CS_POSIX_V7_ILP32_OFF32_LDFLAGS
+# define _CS_POSIX_V7_ILP32_OFF32_LIBS _CS_POSIX_V7_ILP32_OFF32_LIBS
+# define _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS _CS_POSIX_V7_ILP32_OFF32_LINTFLAGS
+# define _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS _CS_POSIX_V7_ILP32_OFFBIG_CFLAGS
+# define _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS _CS_POSIX_V7_ILP32_OFFBIG_LDFLAGS
+# define _CS_POSIX_V7_ILP32_OFFBIG_LIBS _CS_POSIX_V7_ILP32_OFFBIG_LIBS
+# define _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS _CS_POSIX_V7_ILP32_OFFBIG_LINTFLAGS
+# define _CS_POSIX_V7_LP64_OFF64_CFLAGS _CS_POSIX_V7_LP64_OFF64_CFLAGS
+# define _CS_POSIX_V7_LP64_OFF64_LDFLAGS _CS_POSIX_V7_LP64_OFF64_LDFLAGS
+# define _CS_POSIX_V7_LP64_OFF64_LIBS _CS_POSIX_V7_LP64_OFF64_LIBS
+# define _CS_POSIX_V7_LP64_OFF64_LINTFLAGS _CS_POSIX_V7_LP64_OFF64_LINTFLAGS
+# define _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS _CS_POSIX_V7_LPBIG_OFFBIG_CFLAGS
+# define _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS _CS_POSIX_V7_LPBIG_OFFBIG_LDFLAGS
+# define _CS_POSIX_V7_LPBIG_OFFBIG_LIBS _CS_POSIX_V7_LPBIG_OFFBIG_LIBS
+# define _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS _CS_POSIX_V7_LPBIG_OFFBIG_LINTFLAGS
+# define _CS_V6_ENV _CS_V6_ENV
+# define _CS_V7_ENV _CS_V7_ENV
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# define F_ULOCK 0
+# ifndef F_LOCK
+#  define F_LOCK 1
+# endif
+# define F_TLOCK 2
+# define F_TEST 3
+#endif
+#if defined __USE_GNU
 # ifndef CLOSE_RANGE_CLOEXEC
 #  define CLOSE_RANGE_CLOEXEC 4U
 # endif
 # ifndef CLOSE_RANGE_UNSHARE
 #  define CLOSE_RANGE_UNSHARE 2U
-# endif
-# ifndef SEEK_DATA
-#  define SEEK_DATA 3
-# endif
-# ifndef SEEK_HOLE
-#  define SEEK_HOLE 4
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef L_INCR
-#  define L_INCR 1
-# endif
-# ifndef L_SET
-#  define L_SET 0
-# endif
-# ifndef L_XTND
-#  define L_XTND 2
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 450
-# ifndef F_LOCK
-#  define F_LOCK 1
-# endif
-# ifndef F_TEST
-#  define F_TEST 3
-# endif
-# ifndef F_TLOCK
-#  define F_TLOCK 2
-# endif
-# ifndef F_ULOCK
-#  define F_ULOCK 0
-# endif
-#endif
-#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
-# ifndef _POSIX_V6_LP64_OFF64
-#  define _POSIX_V6_LP64_OFF64 1
-# endif
-# ifndef _POSIX_V6_LPBIG_OFFBIG
-#  define _POSIX_V6_LPBIG_OFFBIG (-1)
-# endif
-# ifndef _POSIX_V7_LP64_OFF64
-#  define _POSIX_V7_LP64_OFF64 1
-# endif
-# ifndef _POSIX_V7_LPBIG_OFFBIG
-#  define _POSIX_V7_LPBIG_OFFBIG (-1)
-# endif
-# ifndef _XBS5_LP64_OFF64
-#  define _XBS5_LP64_OFF64 1
-# endif
-# ifndef _XBS5_LPBIG_OFFBIG
-#  define _XBS5_LPBIG_OFFBIG (-1)
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef _POSIX_THREAD_ROBUST_PRIO_INHERIT
-#  define _POSIX_THREAD_ROBUST_PRIO_INHERIT 200809L
-# endif
-# ifndef _POSIX_THREAD_ROBUST_PRIO_PROTECT
-#  define _POSIX_THREAD_ROBUST_PRIO_PROTECT (-1)
 # endif
 #endif
 #if __NIJI_FORTIFY > 0
@@ -3805,7 +2426,7 @@ __NIJI_FORTIFY_FN char *getcwd (char *__p0, unsigned long __p1) __NIJI_NOTHROW
 }
 # endif
 #endif
-#if (__NIJI_MISC) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_getdomainname
 #  define __NIJI_F_getdomainname 1
 #  ifndef __NIJI_D___getdomainname_chk
@@ -3869,7 +2490,7 @@ __NIJI_FORTIFY_FN int getlogin_r (char *__p0, unsigned long __p1)
 }
 # endif
 #endif
-#if (__NIJI_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || (__NIJI_POSIX < 200809 && __NIJI_XSI >= 450)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_getwd
 #  define __NIJI_F_getwd 1
 #  ifndef __NIJI_D___getwd_chk
@@ -4006,9 +2627,15 @@ __NIJI_FORTIFY_FN int ttyname_r (int __p0, char *__p1, unsigned long __p2) __NIJ
 # endif
 #endif
 
-/* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. */
-#if __NIJI_GNU
-# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __result; do __result = (long int) (expression); while (__result == -1L && errno == EINTR); __result; }))
+/* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. signal.h carries this text token for
+   token (header_checks/samedef.py) under the same emit-once guard (the first header included defines it; a
+   program's earlier definition is replaced, D-X.198); the local is in libniji's own name space, so no other
+   implementation's local (`__result` is a common one) in the expression is shadowed. */
+#if defined __USE_GNU
+# ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
+#  define __NIJI_D_m_TEMP_FAILURE_RETRY 1
+#  define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
+# endif
 #endif
 
 __NIJI_END_C

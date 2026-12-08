@@ -1,0 +1,55 @@
+{
+ "task": "RELEASE-SNAPSHOT-1130A",
+ "result": "snapshot-ready at 4695df0062460be1a09a1578361e2f729a30767b (serial 2026-11-30.1, GAPS-S and GAPS-T; 112 pass, 1 fail, 0 not run; differences: 0 new, 19 recorded; new blocking steps aaproto and jemcpp)",
+ "branch": "task/release-snapshot-1130a",
+ "head": "2eccb4a38",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "release-snapshot-1130a-gate-2"
+  },
+  {
+   "host": "mei",
+   "label": "release-snapshot-1130a-plants-2"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "start-up count lines are compared exactly and move by 1-2 instructions between runs on byte-identical libc.so.6/ld.so (A-8 at 29.2, A-16 at 30.1)",
+   "recommendation": "compare within the step's own min..max spread when products-so.sha equals the previous snapshot's, instead of a per-serial entry each time"
+  }
+ ],
+ "informational": [
+  "hand step: the role class moved to this story's role host; its kit had to be copied across hosts and kept in a separate dir (the relay cleans the skylake-sp kit on the same host). Driver fix: kit takes host:path; run refuses two classes on the same host and kit dir",
+  "kit copied the previous run's outputs (gai-p23x oracle stamps, gn's regenerated libgo.sh/units.sh): lint 8 + 5 until removed. Driver fix: kit excludes each step's declared outputs",
+  "plants on tools/snapshot/steps.toml rebuild the products per plant (74 s each): a test_validate.py command is not recognised as product-free",
+  "advisory FAIL hdrdiff rc 0 vs 29.2's 1 (no name removed at 30.1; A-14)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "tooling",
+   "what": "snapshot validation wall, first job to last end",
+   "before": 9915,
+   "after": 10666,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "blocking snapshot steps for the GAPS-S and GAPS-T consumers (libapparmor af_protos.h, jemalloc_cpp.cpp + Yohane's repro), each failing on 29.2's debs",
+   "before": 0,
+   "after": 2,
+   "unit": "steps",
+   "measured": true
+  },
+  {
+   "kind": "unblock",
+   "what": "snapshot 2026-11-30.1 (GAPS-S -dD order, GAPS-T C++ linkage) staged and SNAPSHOT-READY for Yohane",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}

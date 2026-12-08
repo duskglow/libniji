@@ -2,6 +2,7 @@
 /* sys/acct.h: acct(2), process accounting */
 #ifndef __NIJI_H_sys_acct_h
 #define __NIJI_H_sys_acct_h 1
+#define _SYS_ACCT_H 1
 
 #include <features.h>
 #include <stdint.h>
@@ -24,6 +25,31 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_acct 1
 extern int acct (const char *) __NIJI_NOTHROW;
 # endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define ACCT_COMM 16
+# define ACCT_BYTEORDER 0
+# define AHZ 100
 #endif
 
 __NIJI_END_C

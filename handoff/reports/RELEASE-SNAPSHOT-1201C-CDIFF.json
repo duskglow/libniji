@@ -1,0 +1,18 @@
+{
+  "task": "RELEASE-SNAPSHOT-1201C-CDIFF",
+  "result": "the two NEW cdiff rows were libunistring's getcwd long-file-name conftest killed once by its own alarm ($? = 142) in the 1201.3 run, not a libc change: repeats yes 4/4 on 1201.3 and 4/4 on 1201.2, 12 other packages yes in the same run, direct getcwd probe identical; recorded as A-28/A-29; verdict SNAPSHOT-READY faad8ee91495c2bb0747802592763f3d06f4cf50",
+  "branch": "task/release-snapshot-1201c-cdiff",
+  "head": "8d37ca4f3",
+  "jobs": [
+    {"host": "keke", "label": "release-snapshot-1201c-cdiff-gate"}
+  ],
+  "rulings": [],
+  "informational": [
+    "evidence jobs on keke (rc 0, not head-bound): rs1201c-cdiff-rep1 (libunistring cdiff repeats), rs1201c-cdiff-deepcwd (direct getcwd probe)",
+    "why the conftest hit its alarm once (load on the Skylake-SP host during the 9714 s cdiff step) was not measured further"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-01.3 verdict NOT-READY: cdiff -> SNAPSHOT-READY (Yohane item 3b)", "before": 2, "after": 0, "unit": "new differences", "measured": true}
+  ]
+}

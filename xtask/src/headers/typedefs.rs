@@ -12,7 +12,15 @@ impl Gen<'_> {
         let cxx = r["cxx"].clone();
         let opaque = |kw: &str| format!("{kw} {{ char __niji_opaque[{}] __attribute__ ((__aligned__ ({}))); }}", r["size"], r["align"]);
         // A qualified scalar (pthread_spinlock_t is `int volatile`) is still a scalar typedef.
-        let body = if cxx.is_empty() && matches!(name, "wchar_t" | "char16_t" | "char32_t") {
+        let body = if matches!(name, "size_t" | "ptrdiff_t" | "wchar_t") && COMPILER_STDDEF_HEADERS.contains(&self.header.as_str()) {
+            // The compiler's <stddef.h> through its `__need_*` request (that type only): a header-rewriting build
+            // step such as gcc's fixincludes, which looks for a typedef of these three in these headers, then
+            // leaves the header alone (HEADERS-STAGE2-GAPS-I). wchar_t is a keyword in C++. Once the whole
+            // <stddef.h> is in (C23 7.21: it defines __STDC_VERSION_STDDEF_H__) the type is declared, and gcc 13's
+            // header entered again for one type in C2X mode redefines that macro (-Wsystem-headers; P9).
+            let cond = if name == "wchar_t" { "#  if !defined __cplusplus && !defined __STDC_VERSION_STDDEF_H__" } else { "#  if !defined __STDC_VERSION_STDDEF_H__" };
+            vec![cond.into(), format!("#   define __need_{name}"), "#   include <stddef.h>".into(), "#  endif".into()]
+        } else if cxx.is_empty() && matches!(name, "wchar_t" | "char16_t" | "char32_t") {
             // A keyword in C++ (typedefs.tsv leaves its spelling empty; char16_t and char32_t from C++11); in C the
             // compiler's type (C11 7.19, 7.28).
             let ty = format!("__{}_TYPE__", name.trim_end_matches("_t").to_uppercase());
@@ -60,6 +68,9 @@ impl Gen<'_> {
             // of that name, so the typedef names the tag.
             self.tag(name, kind);
             vec![format!("typedef {kind} {name} {name};")]
+        } else if let Some(body) = (cxx == name || cxx.is_empty()).then(|| self.typedef_enum_body(name)).flatten() {
+            // An enumeration without a tag (enumerators.tsv `typedef NAME`): `typedef enum { ... } NAME;`.
+            body
         } else if cxx == name || cxx.is_empty() {
             match self.aggregate(name) {
                 Some(a) => {
@@ -81,6 +92,12 @@ impl Gen<'_> {
             // Named for linkage by another typedef (C++ mangles through it): that one comes first.
             self.typedef(&cxx);
             vec![format!("typedef {cxx} {name};")]
+        } else if self.t.enums.contains_key(&format!("enum {cxx}")) {
+            // An enumeration named for linkage by its tag (`ns_type` is `enum __ns_type`, whose members are
+            // enumerators.tsv rows): the whole enumeration under its tag's guard, then the typedef
+            // (HEADERS-ENUM-FOLLOWUPS; before, a structure of the enumeration's size).
+            self.tag(&cxx, "enum");
+            vec![format!("typedef enum {cxx} {name};")]
         } else if !cxx.chars().all(|c| c.is_alphanumeric() || c == '_') {
             // A pointer to a structure (`locale_t` is `struct __locale_struct *`): the tag stays incomplete.
             vec![format!("typedef struct {} {name};", cxx.replace('*', " *"))]
@@ -91,7 +108,12 @@ impl Gen<'_> {
         } else {
             // The structure or union is named for linkage by `cxx` (`fpos_t` is `struct _G_fpos_t`, `__sigval_t`
             // `union sigval`): defined here, under the guard its tag row (tag()) uses, so it is defined once.
-            let a = self.aggregate(name);
+            // Its members are layouts.tsv rows under the typedef's name, or under the tag's (`td_thrhandle_t` is
+            // `struct td_thrhandle`, whose rows the tag keys).
+            let a = self.aggregate(name).or_else(|| {
+                let tag = ["struct", "union"].into_iter().map(|k| format!("{k} {cxx}")).find(|k| self.t.layouts.contains_key(k))?;
+                self.aggregate(&tag)
+            });
             let kind = ["union", "struct"].into_iter().find(|k| self.t.typedefs.contains_key(&(k.to_string(), cxx.clone()))).or(a.as_ref().map(|a| a.kw)).unwrap_or("struct");
             // Where this header shows the tag in fewer configurations than the typedef (`union sigval` beside
             // `__sigval_t` in sys/pidfd.h), the tag belongs to the program outside its condition (C 7.1.3): there the
@@ -158,3 +180,8 @@ impl Gen<'_> {
         self.t.typedefs.get(&("typedef".to_string(), name.to_string())).map(|r| r["cxx"].clone())
     }
 }
+
+/// The headers whose size_t, ptrdiff_t and wchar_t come from the compiler's <stddef.h>: the files gcc's fixincludes
+/// `gnu_types` fix tests for a typedef of one of the three (fixincludes/inclhack.def, gcc 14; the libniji headers of
+/// that name). Elsewhere the typedef stays.
+const COMPILER_STDDEF_HEADERS: &[&str] = &["stdlib.h", "unistd.h", "sys/types.h", "sys/stdtypes.h", "memory.h", "stddef.h"];

@@ -2,89 +2,63 @@
 /* sys/ttydefaults.h: the default terminal control characters and modes (tty(4)). */
 #ifndef __NIJI_H_sys_ttydefaults_h
 #define __NIJI_H_sys_ttydefaults_h 1
+#define _SYS_TTYDEFAULTS_H_
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef CBRK
-#  define CBRK 0
+# ifndef __NIJI_D_m_TTYDEF_IFLAG
+#  define __NIJI_D_m_TTYDEF_IFLAG 1
+# define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)
 # endif
-# ifndef CDISCARD
-#  define CDISCARD 15
+# ifndef __NIJI_D_m_TTYDEF_OFLAG
+#  define __NIJI_D_m_TTYDEF_OFLAG 1
+# define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)
 # endif
-# ifndef CDSUSP
-#  define CDSUSP 25
+# ifndef __NIJI_D_m_TTYDEF_LFLAG
+#  define __NIJI_D_m_TTYDEF_LFLAG 1
+# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
 # endif
-# ifndef CEOF
-#  define CEOF 4
+# ifndef __NIJI_D_m_TTYDEF_CFLAG
+#  define __NIJI_D_m_TTYDEF_CFLAG 1
+# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
 # endif
-# ifndef CEOL
-#  define CEOL 0
+# ifndef __NIJI_D_m_TTYDEF_SPEED
+#  define __NIJI_D_m_TTYDEF_SPEED 1
+# define TTYDEF_SPEED B9600
 # endif
-# ifndef CEOT
-#  define CEOT 4
-# endif
-# ifndef CERASE
-#  define CERASE 127
-# endif
-# ifndef CFLUSH
-#  define CFLUSH 15
-# endif
-# ifndef CINTR
-#  define CINTR 3
-# endif
-# ifndef CKILL
-#  define CKILL 21
-# endif
-# ifndef CLNEXT
-#  define CLNEXT 22
-# endif
-# ifndef CMIN
-#  define CMIN 1
-# endif
-# ifndef CQUIT
-#  define CQUIT 28
-# endif
-# ifndef CREPRINT
-#  define CREPRINT 18
-# endif
-# ifndef CRPRNT
-#  define CRPRNT 18
-# endif
-# ifndef CSTART
-#  define CSTART 17
-# endif
-# ifndef CSTATUS
-#  define CSTATUS 0
-# endif
-# ifndef CSTOP
-#  define CSTOP 19
-# endif
-# ifndef CSUSP
-#  define CSUSP 26
-# endif
-# ifndef CTIME
-#  define CTIME 0
-# endif
-# ifndef CWERASE
-#  define CWERASE 23
-# endif
-# ifndef TTYDEF_CFLAG
-#  define TTYDEF_CFLAG 1440
-# endif
-# ifndef TTYDEF_IFLAG
-#  define TTYDEF_IFLAG 11554
-# endif
-# ifndef TTYDEF_LFLAG
-#  define TTYDEF_LFLAG 35355
-# endif
-# ifndef TTYDEF_OFLAG
-#  define TTYDEF_OFLAG 6149
-# endif
-# ifndef TTYDEF_SPEED
-#  define TTYDEF_SPEED 13
+# define CEOF 4
+# define CEOL '\000'
+# define CERASE 127
+# define CINTR 3
+# define CSTATUS '\000'
+# define CKILL 21
+# define CMIN 1
+# define CQUIT 28
+# define CSUSP 26
+# define CTIME 0
+# define CDSUSP 25
+# define CSTART 17
+# define CSTOP 19
+# define CLNEXT 22
+# define CDISCARD 15
+# define CWERASE 23
+# define CREPRINT 18
+# define CEOT CEOF
+# define CBRK '\000'
+# define CRPRNT CREPRINT
+# define CFLUSH CDISCARD
+#endif
+
+#if 1
+/* CTRL: the control character typed with the key c (c & 037), an integer constant expression usable in #if, its
+   argument evaluated once (R-H7: sysvinit sulogin, bsd-mailx). Each header that shows it carries this definition under
+   one guard: the first one included defines it. */
+# ifndef __NIJI_D_CTRL
+#  define __NIJI_D_CTRL 1
+#  define CTRL(__c) ((__c) & 037)
 # endif
 #endif
 

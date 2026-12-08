@@ -2,6 +2,9 @@
 /* fcntl.h: file control (XSH <fcntl.h>). */
 #ifndef __NIJI_H_fcntl_h
 #define __NIJI_H_fcntl_h 1
+#ifndef _FCNTL_H
+# define _FCNTL_H 1
+#endif
 
 #include <features.h>
 
@@ -17,30 +20,6 @@ struct flock {
   long l_len;
   int l_pid;
   int : 32;
-};
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_struct_f_owner_ex
-#  define __NIJI_D_struct_f_owner_ex 1
-struct f_owner_ex {
-  unsigned int type;
-  int pid;
-};
-# endif
-# ifndef __NIJI_D_struct_file_handle
-#  define __NIJI_D_struct_file_handle 1
-struct file_handle {
-  unsigned int handle_bytes;
-  int handle_type;
-  unsigned char f_handle[0];
-};
-# endif
-# ifndef __NIJI_D_struct_iovec
-#  define __NIJI_D_struct_iovec 1
-struct iovec {
-  void * iov_base;
-  unsigned long iov_len;
 };
 # endif
 #endif
@@ -171,10 +150,173 @@ struct stat {
 };
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_struct_f_owner_ex
+#  define __NIJI_D_struct_f_owner_ex 1
+struct f_owner_ex {
+  unsigned int type;
+  int pid;
+};
+# endif
+# ifndef __NIJI_D_struct_file_handle
+#  define __NIJI_D_struct_file_handle 1
+struct file_handle {
+  unsigned int handle_bytes;
+  int handle_type;
+  unsigned char f_handle[0];
+};
+# endif
+# ifndef __NIJI_D_struct_iovec
+#  define __NIJI_D_struct_iovec 1
+struct iovec {
+  void * iov_base;
+  unsigned long iov_len;
+};
+# endif
+# ifndef __NIJI_D_enum___pid_type
+#  define __NIJI_D_enum___pid_type 1
+enum __pid_type {
+  F_OWNER_TID = 0,
+  F_OWNER_PID = 1,
+  F_OWNER_PGRP = 2,
+  F_OWNER_GID = 2,
+};
+# endif
+#endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -183,6 +325,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_mode_t
 #  define __NIJI_D_mode_t 1
@@ -197,12 +451,6 @@ typedef long off_t;
 typedef int pid_t;
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_size_t
-#  define __NIJI_D_size_t 1
-typedef unsigned long size_t;
-# endif
-#endif
 #if __NIJI_LFS64
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
@@ -213,6 +461,12 @@ typedef long off64_t;
 # ifndef __NIJI_D_time_t
 #  define __NIJI_D_time_t 1
 typedef long time_t;
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_size_t
+#  define __NIJI_D_size_t 1
+typedef unsigned long size_t;
 # endif
 #endif
 #if 1
@@ -241,7 +495,65 @@ extern int open (const char *, int, ...) __asm__ ("open64") __attribute__ ((__no
 #  endif
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_LFS64
+# ifndef __NIJI_D_creat64
+#  define __NIJI_D_creat64 1
+extern int creat64 (const char *, unsigned int) __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_fcntl64
+#  define __NIJI_D_fcntl64 1
+extern int fcntl64 (int, int, ...);
+# endif
+# ifndef __NIJI_D_lockf64
+#  define __NIJI_D_lockf64 1
+extern int lockf64 (int, int, long) __NIJI_FWUR;
+# endif
+# ifndef __NIJI_D_open64
+#  define __NIJI_D_open64 1
+extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_openat64
+#  define __NIJI_D_openat64 1
+extern int openat64 (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_posix_fadvise64
+#  define __NIJI_D_posix_fadvise64 1
+extern int posix_fadvise64 (int, long, long, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_posix_fallocate64
+#  define __NIJI_D_posix_fallocate64 1
+extern int posix_fallocate64 (int, long, long);
+# endif
+#endif
+#if __NIJI_POSIX >= 200112
+# ifndef __NIJI_D_posix_fadvise
+#  define __NIJI_D_posix_fadvise 1
+#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
+extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW;
+#  elif __NIJI_FOB64
+extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
+#  endif
+# endif
+# ifndef __NIJI_D_posix_fallocate
+#  define __NIJI_D_posix_fallocate 1
+#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
+extern int posix_fallocate (int, long, long);
+#  elif __NIJI_FOB64
+extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_openat
+#  define __NIJI_D_openat 1
+#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
+extern int openat (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
+#  elif __NIJI_FOB64
+extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute__ ((__nonnull__ (2)));
+#  endif
+# endif
+#endif
+#if defined __USE_GNU
 # ifndef __NIJI_D_fallocate
 #  define __NIJI_D_fallocate 1
 #  if __NIJI_FOB64
@@ -286,138 +598,42 @@ struct iovec;
 extern long vmsplice (int, const struct iovec *, unsigned long, unsigned int);
 # endif
 #endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_creat64
-#  define __NIJI_D_creat64 1
-extern int creat64 (const char *, unsigned int) __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_fcntl64
-#  define __NIJI_D_fcntl64 1
-extern int fcntl64 (int, int, ...);
-# endif
-# ifndef __NIJI_D_lockf64
-#  define __NIJI_D_lockf64 1
-extern int lockf64 (int, int, long) __attribute__ ((__warn_unused_result__));
-# endif
-# ifndef __NIJI_D_open64
-#  define __NIJI_D_open64 1
-extern int open64 (const char *, int, ...) __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_openat64
-#  define __NIJI_D_openat64 1
-extern int openat64 (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_posix_fadvise64
-#  define __NIJI_D_posix_fadvise64 1
-extern int posix_fadvise64 (int, long, long, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_posix_fallocate64
-#  define __NIJI_D_posix_fallocate64 1
-extern int posix_fallocate64 (int, long, long);
-# endif
-#endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 # ifndef __NIJI_D_lockf
 #  define __NIJI_D_lockf 1
-#  if (__NIJI_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
+#  if (defined __USE_MISC && !__NIJI_FOB64) || __NIJI_XSI >= 450
 #   if __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __attribute__ ((__warn_unused_result__));
+extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #   else
-extern int lockf (int, int, long) __attribute__ ((__warn_unused_result__));
+extern int lockf (int, int, long) __NIJI_FWUR;
 #   endif
 #  elif __NIJI_FOB64
-extern int lockf (int, int, long) __asm__ ("lockf64") __attribute__ ((__warn_unused_result__));
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_posix_fadvise
-#  define __NIJI_D_posix_fadvise 1
-#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
-extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW;
-#  elif __NIJI_FOB64
-extern int posix_fadvise (int, long, long, int) __NIJI_NOTHROW __asm__ ("posix_fadvise64");
-#  endif
-# endif
-# ifndef __NIJI_D_posix_fallocate
-#  define __NIJI_D_posix_fallocate 1
-#  if __NIJI_POSIX >= 200112 && !__NIJI_FOB64
-extern int posix_fallocate (int, long, long);
-#  elif __NIJI_FOB64
-extern int posix_fallocate (int, long, long) __asm__ ("posix_fallocate64");
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_openat
-#  define __NIJI_D_openat 1
-#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
-extern int openat (int, const char *, int, ...) __attribute__ ((__nonnull__ (2)));
-#  elif __NIJI_FOB64
-extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute__ ((__nonnull__ (2)));
+extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #  endif
 # endif
 #endif
 #if 1
-# ifndef FD_CLOEXEC
-#  define FD_CLOEXEC 1
-# endif
-# ifndef F_DUPFD
-#  define F_DUPFD 0
-# endif
-# ifndef F_EXLCK
-#  define F_EXLCK 4
-# endif
-# ifndef F_GETFD
-#  define F_GETFD 1
-# endif
-# ifndef F_GETFL
-#  define F_GETFL 3
-# endif
-# ifndef F_GETLK
-#  define F_GETLK 5
-# endif
+# define __FD_SETSIZE 1024
 # ifndef F_GETLK64
 #  define F_GETLK64 5
-# endif
-# ifndef F_RDLCK
-#  define F_RDLCK 0
-# endif
-# ifndef F_SETFD
-#  define F_SETFD 2
-# endif
-# ifndef F_SETFL
-#  define F_SETFL 4
-# endif
-# ifndef F_SETLK
-#  define F_SETLK 6
 # endif
 # ifndef F_SETLK64
 #  define F_SETLK64 6
 # endif
-# ifndef F_SETLKW
-#  define F_SETLKW 7
-# endif
 # ifndef F_SETLKW64
 #  define F_SETLKW64 7
-# endif
-# ifndef F_SHLCK
-#  define F_SHLCK 8
-# endif
-# ifndef F_UNLCK
-#  define F_UNLCK 2
-# endif
-# ifndef F_WRLCK
-#  define F_WRLCK 1
 # endif
 # ifndef O_ACCMODE
 #  define O_ACCMODE 3
 # endif
-# ifndef O_APPEND
-#  define O_APPEND 1024
+# ifndef O_RDONLY
+#  define O_RDONLY 0
 # endif
-# ifndef O_ASYNC
-#  define O_ASYNC 8192
+# ifndef O_WRONLY
+#  define O_WRONLY 1
+# endif
+# ifndef O_RDWR
+#  define O_RDWR 2
 # endif
 # ifndef O_CREAT
 #  define O_CREAT 64
@@ -425,64 +641,164 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 # ifndef O_EXCL
 #  define O_EXCL 128
 # endif
-# ifndef O_FSYNC
-#  define O_FSYNC 1052672
-# endif
-# ifndef O_NDELAY
-#  define O_NDELAY 2048
-# endif
 # ifndef O_NOCTTY
 #  define O_NOCTTY 256
-# endif
-# ifndef O_NONBLOCK
-#  define O_NONBLOCK 2048
-# endif
-# ifndef O_RDONLY
-#  define O_RDONLY 0
-# endif
-# ifndef O_RDWR
-#  define O_RDWR 2
-# endif
-# ifndef O_SYNC
-#  define O_SYNC 1052672
 # endif
 # ifndef O_TRUNC
 #  define O_TRUNC 512
 # endif
-# ifndef O_WRONLY
-#  define O_WRONLY 1
+# ifndef O_APPEND
+#  define O_APPEND 1024
+# endif
+# ifndef O_NONBLOCK
+#  define O_NONBLOCK 2048
+# endif
+# ifndef O_NDELAY
+#  define O_NDELAY O_NONBLOCK
+# endif
+# ifndef O_SYNC
+#  define O_SYNC 1052672
+# endif
+# define O_FSYNC O_SYNC
+# ifndef O_ASYNC
+#  define O_ASYNC 8192
+# endif
+# ifndef F_GETLK
+#  define F_GETLK F_GETLK64
+# endif
+# ifndef F_SETLK
+#  define F_SETLK F_SETLK64
+# endif
+# ifndef F_SETLKW
+#  define F_SETLKW F_SETLKW64
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef AT_EMPTY_PATH
-#  define AT_EMPTY_PATH 4096
+#if defined __USE_GNU
+# define F_OFD_GETLK 36
+# define F_OFD_SETLK 37
+# define F_OFD_SETLKW 38
+#endif
+#if __NIJI_LFS64
+# ifndef O_LARGEFILE
+#  define O_LARGEFILE 0
 # endif
-# ifndef AT_HANDLE_FID
-#  define AT_HANDLE_FID 512
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef O_DIRECTORY
+#  define O_DIRECTORY 65536
 # endif
-# ifndef AT_NO_AUTOMOUNT
-#  define AT_NO_AUTOMOUNT 2048
+# ifndef O_NOFOLLOW
+#  define O_NOFOLLOW 131072
 # endif
-# ifndef AT_RECURSIVE
-#  define AT_RECURSIVE 32768
+# ifndef O_CLOEXEC
+#  define O_CLOEXEC 524288
 # endif
-# ifndef AT_STATX_DONT_SYNC
-#  define AT_STATX_DONT_SYNC 16384
+#endif
+#if defined __USE_GNU
+# ifndef O_DIRECT
+#  define O_DIRECT 16384
 # endif
-# ifndef AT_STATX_FORCE_SYNC
-#  define AT_STATX_FORCE_SYNC 8192
+# ifndef O_NOATIME
+#  define O_NOATIME 262144
 # endif
-# ifndef AT_STATX_SYNC_AS_STAT
-#  define AT_STATX_SYNC_AS_STAT 0
+# ifndef O_PATH
+#  define O_PATH 2097152
 # endif
-# ifndef AT_STATX_SYNC_TYPE
-#  define AT_STATX_SYNC_TYPE 24576
+# ifndef O_TMPFILE
+#  define O_TMPFILE 4259840
 # endif
+#endif
+#if __NIJI_POSIX >= 199309
+# ifndef O_DSYNC
+#  define O_DSYNC 4096
+# endif
+# define O_RSYNC O_SYNC
+#endif
+#if 1
+# define F_DUPFD 0
+# define F_GETFD 1
+# define F_SETFD 2
+# define F_GETFL 3
+# define F_SETFL 4
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# define F_SETOWN 8
+# define F_GETOWN 9
+#endif
+#if defined __USE_GNU
+# define F_SETSIG 10
+# define F_GETSIG 11
+# define F_SETOWN_EX 15
+# define F_GETOWN_EX 16
+# ifndef F_SETLEASE
+#  define F_SETLEASE 1024
+# endif
+# ifndef F_GETLEASE
+#  define F_GETLEASE 1025
+# endif
+# ifndef F_NOTIFY
+#  define F_NOTIFY 1026
+# endif
+# ifndef F_SETPIPE_SZ
+#  define F_SETPIPE_SZ 1031
+# endif
+# ifndef F_GETPIPE_SZ
+#  define F_GETPIPE_SZ 1032
+# endif
+# ifndef F_ADD_SEALS
+#  define F_ADD_SEALS 1033
+# endif
+# ifndef F_GET_SEALS
+#  define F_GET_SEALS 1034
+# endif
+# ifndef F_GET_RW_HINT
+#  define F_GET_RW_HINT 1035
+# endif
+# ifndef F_SET_RW_HINT
+#  define F_SET_RW_HINT 1036
+# endif
+# ifndef F_GET_FILE_RW_HINT
+#  define F_GET_FILE_RW_HINT 1037
+# endif
+# ifndef F_SET_FILE_RW_HINT
+#  define F_SET_FILE_RW_HINT 1038
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef F_DUPFD_CLOEXEC
+#  define F_DUPFD_CLOEXEC 1030
+# endif
+#endif
+#if 1
+# define FD_CLOEXEC 1
+# ifndef F_RDLCK
+#  define F_RDLCK 0
+# endif
+# define F_WRLCK 1
+# define F_UNLCK 2
+# ifndef F_EXLCK
+#  define F_EXLCK 4
+# endif
+# define F_SHLCK 8
+#endif
+#if defined __USE_MISC
+# define LOCK_SH 1
+# define LOCK_EX 2
+# ifndef LOCK_NB
+#  define LOCK_NB 4
+# endif
+# define LOCK_UN 8
+#endif
+#if defined __USE_GNU
+# define LOCK_MAND 32
+# define LOCK_READ 64
+# define LOCK_WRITE 128
+# define LOCK_RW 192
 # ifndef DN_ACCESS
 #  define DN_ACCESS 1
 # endif
-# ifndef DN_ATTRIB
-#  define DN_ATTRIB 32
+# ifndef DN_MODIFY
+#  define DN_MODIFY 2
 # endif
 # ifndef DN_CREATE
 #  define DN_CREATE 4
@@ -490,15 +806,248 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 # ifndef DN_DELETE
 #  define DN_DELETE 8
 # endif
-# ifndef DN_MODIFY
-#  define DN_MODIFY 2
+# ifndef DN_RENAME
+#  define DN_RENAME 16
+# endif
+# ifndef DN_ATTRIB
+#  define DN_ATTRIB 32
 # endif
 # ifndef DN_MULTISHOT
 #  define DN_MULTISHOT 2147483648U
 # endif
-# ifndef DN_RENAME
-#  define DN_RENAME 16
+# ifndef F_SEAL_SEAL
+#  define F_SEAL_SEAL 1
 # endif
+# ifndef F_SEAL_SHRINK
+#  define F_SEAL_SHRINK 2
+# endif
+# ifndef F_SEAL_GROW
+#  define F_SEAL_GROW 4
+# endif
+# ifndef F_SEAL_WRITE
+#  define F_SEAL_WRITE 8
+# endif
+# ifndef F_SEAL_FUTURE_WRITE
+#  define F_SEAL_FUTURE_WRITE 16
+# endif
+# ifndef F_SEAL_EXEC
+#  define F_SEAL_EXEC 32
+# endif
+# define RWH_WRITE_LIFE_NOT_SET 0
+# define RWF_WRITE_LIFE_NOT_SET RWH_WRITE_LIFE_NOT_SET
+# define RWH_WRITE_LIFE_NONE 1
+# define RWH_WRITE_LIFE_SHORT 2
+# define RWH_WRITE_LIFE_MEDIUM 3
+# define RWH_WRITE_LIFE_LONG 4
+# define RWH_WRITE_LIFE_EXTREME 5
+#endif
+#if defined __USE_MISC
+# define FAPPEND O_APPEND
+# define FFSYNC O_FSYNC
+# ifndef FASYNC
+#  define FASYNC O_ASYNC
+# endif
+# define FNONBLOCK O_NONBLOCK
+# define FNDELAY O_NDELAY
+#endif
+#if __NIJI_POSIX >= 200112
+# define POSIX_FADV_NORMAL 0
+# define POSIX_FADV_RANDOM 1
+# define POSIX_FADV_SEQUENTIAL 2
+# define POSIX_FADV_WILLNEED 3
+# define POSIX_FADV_DONTNEED 4
+# define POSIX_FADV_NOREUSE 5
+#endif
+#if defined __USE_GNU
+# define SYNC_FILE_RANGE_WAIT_BEFORE 1
+# define SYNC_FILE_RANGE_WRITE 2
+# define SYNC_FILE_RANGE_WAIT_AFTER 4
+# ifndef __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT
+#  define __NIJI_D_m_SYNC_FILE_RANGE_WRITE_AND_WAIT 1
+# define SYNC_FILE_RANGE_WRITE_AND_WAIT (SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WAIT_AFTER)
+# endif
+# define SPLICE_F_MOVE 1
+# define SPLICE_F_NONBLOCK 2
+# define SPLICE_F_MORE 4
+# define SPLICE_F_GIFT 8
+# define MAX_HANDLE_SZ 128
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define UTIME_NOW 1073741823L
+# define UTIME_OMIT 1073741822L
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef S_IFMT
+#  define S_IFMT 61440
+# endif
+# ifndef S_IFDIR
+#  define S_IFDIR 16384
+# endif
+# ifndef S_IFCHR
+#  define S_IFCHR 8192
+# endif
+# ifndef S_IFBLK
+#  define S_IFBLK 24576
+# endif
+# ifndef S_IFREG
+#  define S_IFREG 32768
+# endif
+# ifndef S_IFIFO
+#  define S_IFIFO 4096
+# endif
+# ifndef S_IFLNK
+#  define S_IFLNK 40960
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+# ifndef S_IFSOCK
+#  define S_IFSOCK 49152
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef S_ISUID
+#  define S_ISUID 2048
+# endif
+# ifndef S_ISGID
+#  define S_ISGID 1024
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_ISVTX
+#  define S_ISVTX 512
+# endif
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# ifndef S_IRUSR
+#  define S_IRUSR 256
+# endif
+# ifndef S_IWUSR
+#  define S_IWUSR 128
+# endif
+# ifndef S_IXUSR
+#  define S_IXUSR 64
+# endif
+# ifndef S_IRWXU
+#  define S_IRWXU 448
+# endif
+# ifndef S_IRGRP
+#  define S_IRGRP 32
+# endif
+# ifndef S_IWGRP
+#  define S_IWGRP 16
+# endif
+# ifndef S_IXGRP
+#  define S_IXGRP 8
+# endif
+# ifndef S_IRWXG
+#  define S_IRWXG 56
+# endif
+# ifndef S_IROTH
+#  define S_IROTH 4
+# endif
+# ifndef S_IWOTH
+#  define S_IWOTH 2
+# endif
+# ifndef S_IXOTH
+#  define S_IXOTH 1
+# endif
+# ifndef S_IRWXO
+#  define S_IRWXO 7
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef R_OK
+#  define R_OK 4
+# endif
+# define W_OK 2
+# define X_OK 1
+# define F_OK 0
+#endif
+#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
+# define SEEK_SET 0
+# define SEEK_CUR 1
+# define SEEK_END 2
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef AT_FDCWD
+#  define AT_FDCWD (-100)
+# endif
+# ifndef AT_SYMLINK_NOFOLLOW
+#  define AT_SYMLINK_NOFOLLOW 256
+# endif
+# ifndef AT_REMOVEDIR
+#  define AT_REMOVEDIR 512
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef AT_HANDLE_FID
+#  define AT_HANDLE_FID AT_REMOVEDIR
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef AT_SYMLINK_FOLLOW
+#  define AT_SYMLINK_FOLLOW 1024
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef AT_NO_AUTOMOUNT
+#  define AT_NO_AUTOMOUNT 2048
+# endif
+# ifndef AT_EMPTY_PATH
+#  define AT_EMPTY_PATH 4096
+# endif
+# ifndef AT_STATX_SYNC_TYPE
+#  define AT_STATX_SYNC_TYPE 24576
+# endif
+# ifndef AT_STATX_SYNC_AS_STAT
+#  define AT_STATX_SYNC_AS_STAT 0
+# endif
+# ifndef AT_STATX_FORCE_SYNC
+#  define AT_STATX_FORCE_SYNC 8192
+# endif
+# ifndef AT_STATX_DONT_SYNC
+#  define AT_STATX_DONT_SYNC 16384
+# endif
+# ifndef AT_RECURSIVE
+#  define AT_RECURSIVE 32768
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef AT_EACCESS
+#  define AT_EACCESS 512
+# endif
+#endif
+#if defined __USE_MISC
+# define F_ULOCK 0
+# ifndef F_LOCK
+#  define F_LOCK 1
+# endif
+# define F_TLOCK 2
+# define F_TEST 3
+#endif
+#if defined __USE_GNU
 # ifndef FALLOC_FL_ALLOCATE_RANGE
 #  define FALLOC_FL_ALLOCATE_RANGE 0
 # endif
@@ -523,361 +1072,6 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 # ifndef FALLOC_FL_ZERO_RANGE
 #  define FALLOC_FL_ZERO_RANGE 16
 # endif
-# ifndef F_ADD_SEALS
-#  define F_ADD_SEALS 1033
-# endif
-# ifndef F_GETLEASE
-#  define F_GETLEASE 1025
-# endif
-# ifndef F_GETOWN_EX
-#  define F_GETOWN_EX 16
-# endif
-# ifndef F_GETPIPE_SZ
-#  define F_GETPIPE_SZ 1032
-# endif
-# ifndef F_GETSIG
-#  define F_GETSIG 11
-# endif
-# ifndef F_GET_FILE_RW_HINT
-#  define F_GET_FILE_RW_HINT 1037
-# endif
-# ifndef F_GET_RW_HINT
-#  define F_GET_RW_HINT 1035
-# endif
-# ifndef F_GET_SEALS
-#  define F_GET_SEALS 1034
-# endif
-# ifndef F_NOTIFY
-#  define F_NOTIFY 1026
-# endif
-# ifndef F_OFD_GETLK
-#  define F_OFD_GETLK 36
-# endif
-# ifndef F_OFD_SETLK
-#  define F_OFD_SETLK 37
-# endif
-# ifndef F_OFD_SETLKW
-#  define F_OFD_SETLKW 38
-# endif
-# ifndef F_SEAL_EXEC
-#  define F_SEAL_EXEC 32
-# endif
-# ifndef F_SEAL_FUTURE_WRITE
-#  define F_SEAL_FUTURE_WRITE 16
-# endif
-# ifndef F_SEAL_GROW
-#  define F_SEAL_GROW 4
-# endif
-# ifndef F_SEAL_SEAL
-#  define F_SEAL_SEAL 1
-# endif
-# ifndef F_SEAL_SHRINK
-#  define F_SEAL_SHRINK 2
-# endif
-# ifndef F_SEAL_WRITE
-#  define F_SEAL_WRITE 8
-# endif
-# ifndef F_SETLEASE
-#  define F_SETLEASE 1024
-# endif
-# ifndef F_SETOWN_EX
-#  define F_SETOWN_EX 15
-# endif
-# ifndef F_SETPIPE_SZ
-#  define F_SETPIPE_SZ 1031
-# endif
-# ifndef F_SETSIG
-#  define F_SETSIG 10
-# endif
-# ifndef F_SET_FILE_RW_HINT
-#  define F_SET_FILE_RW_HINT 1038
-# endif
-# ifndef F_SET_RW_HINT
-#  define F_SET_RW_HINT 1036
-# endif
-# ifndef LOCK_MAND
-#  define LOCK_MAND 32
-# endif
-# ifndef LOCK_READ
-#  define LOCK_READ 64
-# endif
-# ifndef LOCK_RW
-#  define LOCK_RW 192
-# endif
-# ifndef LOCK_WRITE
-#  define LOCK_WRITE 128
-# endif
-# ifndef MAX_HANDLE_SZ
-#  define MAX_HANDLE_SZ 128
-# endif
-# ifndef O_DIRECT
-#  define O_DIRECT 16384
-# endif
-# ifndef O_NOATIME
-#  define O_NOATIME 262144
-# endif
-# ifndef O_PATH
-#  define O_PATH 2097152
-# endif
-# ifndef O_TMPFILE
-#  define O_TMPFILE 4259840
-# endif
-# ifndef RWF_WRITE_LIFE_NOT_SET
-#  define RWF_WRITE_LIFE_NOT_SET 0
-# endif
-# ifndef RWH_WRITE_LIFE_EXTREME
-#  define RWH_WRITE_LIFE_EXTREME 5
-# endif
-# ifndef RWH_WRITE_LIFE_LONG
-#  define RWH_WRITE_LIFE_LONG 4
-# endif
-# ifndef RWH_WRITE_LIFE_MEDIUM
-#  define RWH_WRITE_LIFE_MEDIUM 3
-# endif
-# ifndef RWH_WRITE_LIFE_NONE
-#  define RWH_WRITE_LIFE_NONE 1
-# endif
-# ifndef RWH_WRITE_LIFE_NOT_SET
-#  define RWH_WRITE_LIFE_NOT_SET 0
-# endif
-# ifndef RWH_WRITE_LIFE_SHORT
-#  define RWH_WRITE_LIFE_SHORT 2
-# endif
-# ifndef SPLICE_F_GIFT
-#  define SPLICE_F_GIFT 8
-# endif
-# ifndef SPLICE_F_MORE
-#  define SPLICE_F_MORE 4
-# endif
-# ifndef SPLICE_F_MOVE
-#  define SPLICE_F_MOVE 1
-# endif
-# ifndef SPLICE_F_NONBLOCK
-#  define SPLICE_F_NONBLOCK 2
-# endif
-# ifndef SYNC_FILE_RANGE_WAIT_AFTER
-#  define SYNC_FILE_RANGE_WAIT_AFTER 4
-# endif
-# ifndef SYNC_FILE_RANGE_WAIT_BEFORE
-#  define SYNC_FILE_RANGE_WAIT_BEFORE 1
-# endif
-# ifndef SYNC_FILE_RANGE_WRITE
-#  define SYNC_FILE_RANGE_WRITE 2
-# endif
-# ifndef SYNC_FILE_RANGE_WRITE_AND_WAIT
-#  define SYNC_FILE_RANGE_WRITE_AND_WAIT 7
-# endif
-#endif
-#if __NIJI_LFS64
-# ifndef O_LARGEFILE
-#  define O_LARGEFILE 0
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef FAPPEND
-#  define FAPPEND 1024
-# endif
-# ifndef FASYNC
-#  define FASYNC 8192
-# endif
-# ifndef FFSYNC
-#  define FFSYNC 1052672
-# endif
-# ifndef FNDELAY
-#  define FNDELAY 2048
-# endif
-# ifndef FNONBLOCK
-#  define FNONBLOCK 2048
-# endif
-# ifndef F_LOCK
-#  define F_LOCK 1
-# endif
-# ifndef F_OK
-#  define F_OK 0
-# endif
-# ifndef F_TEST
-#  define F_TEST 3
-# endif
-# ifndef F_TLOCK
-#  define F_TLOCK 2
-# endif
-# ifndef F_ULOCK
-#  define F_ULOCK 0
-# endif
-# ifndef LOCK_EX
-#  define LOCK_EX 2
-# endif
-# ifndef LOCK_NB
-#  define LOCK_NB 4
-# endif
-# ifndef LOCK_SH
-#  define LOCK_SH 1
-# endif
-# ifndef LOCK_UN
-#  define LOCK_UN 8
-# endif
-# ifndef R_OK
-#  define R_OK 4
-# endif
-# ifndef W_OK
-#  define W_OK 2
-# endif
-# ifndef X_OK
-#  define X_OK 1
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
-# ifndef S_ISVTX
-#  define S_ISVTX 512
-# endif
-#endif
-#if __NIJI_POSIX >= 199309
-# ifndef O_DSYNC
-#  define O_DSYNC 4096
-# endif
-# ifndef O_RSYNC
-#  define O_RSYNC 1052672
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef POSIX_FADV_DONTNEED
-#  define POSIX_FADV_DONTNEED 4
-# endif
-# ifndef POSIX_FADV_NOREUSE
-#  define POSIX_FADV_NOREUSE 5
-# endif
-# ifndef POSIX_FADV_NORMAL
-#  define POSIX_FADV_NORMAL 0
-# endif
-# ifndef POSIX_FADV_RANDOM
-#  define POSIX_FADV_RANDOM 1
-# endif
-# ifndef POSIX_FADV_SEQUENTIAL
-#  define POSIX_FADV_SEQUENTIAL 2
-# endif
-# ifndef POSIX_FADV_WILLNEED
-#  define POSIX_FADV_WILLNEED 3
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef AT_EACCESS
-#  define AT_EACCESS 512
-# endif
-# ifndef AT_FDCWD
-#  define AT_FDCWD (-100)
-# endif
-# ifndef AT_REMOVEDIR
-#  define AT_REMOVEDIR 512
-# endif
-# ifndef AT_SYMLINK_FOLLOW
-#  define AT_SYMLINK_FOLLOW 1024
-# endif
-# ifndef AT_SYMLINK_NOFOLLOW
-#  define AT_SYMLINK_NOFOLLOW 256
-# endif
-# ifndef F_DUPFD_CLOEXEC
-#  define F_DUPFD_CLOEXEC 1030
-# endif
-# ifndef O_CLOEXEC
-#  define O_CLOEXEC 524288
-# endif
-# ifndef O_DIRECTORY
-#  define O_DIRECTORY 65536
-# endif
-# ifndef O_NOFOLLOW
-#  define O_NOFOLLOW 131072
-# endif
-# ifndef UTIME_NOW
-#  define UTIME_NOW 1073741823L
-# endif
-# ifndef UTIME_OMIT
-#  define UTIME_OMIT 1073741822L
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 400
-# ifndef SEEK_CUR
-#  define SEEK_CUR 1
-# endif
-# ifndef SEEK_END
-#  define SEEK_END 2
-# endif
-# ifndef SEEK_SET
-#  define SEEK_SET 0
-# endif
-# ifndef S_IFBLK
-#  define S_IFBLK 24576
-# endif
-# ifndef S_IFCHR
-#  define S_IFCHR 8192
-# endif
-# ifndef S_IFDIR
-#  define S_IFDIR 16384
-# endif
-# ifndef S_IFIFO
-#  define S_IFIFO 4096
-# endif
-# ifndef S_IFLNK
-#  define S_IFLNK 40960
-# endif
-# ifndef S_IFMT
-#  define S_IFMT 61440
-# endif
-# ifndef S_IFREG
-#  define S_IFREG 32768
-# endif
-# ifndef S_IRGRP
-#  define S_IRGRP 32
-# endif
-# ifndef S_IROTH
-#  define S_IROTH 4
-# endif
-# ifndef S_IRUSR
-#  define S_IRUSR 256
-# endif
-# ifndef S_IRWXG
-#  define S_IRWXG 56
-# endif
-# ifndef S_IRWXO
-#  define S_IRWXO 7
-# endif
-# ifndef S_IRWXU
-#  define S_IRWXU 448
-# endif
-# ifndef S_ISGID
-#  define S_ISGID 1024
-# endif
-# ifndef S_ISUID
-#  define S_ISUID 2048
-# endif
-# ifndef S_IWGRP
-#  define S_IWGRP 16
-# endif
-# ifndef S_IWOTH
-#  define S_IWOTH 2
-# endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
-# endif
-# ifndef S_IXGRP
-#  define S_IXGRP 8
-# endif
-# ifndef S_IXOTH
-#  define S_IXOTH 1
-# endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
-# endif
-#endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# ifndef F_GETOWN
-#  define F_GETOWN 9
-# endif
-# ifndef F_SETOWN
-#  define F_SETOWN 8
-# endif
-# ifndef S_IFSOCK
-#  define S_IFSOCK 49152
-# endif
 #endif
 #if __NIJI_FORTIFY > 0
 #ifndef __NIJI_FORTIFY_DEFS
@@ -897,6 +1091,7 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_open
 #  define __NIJI_F_open 1
+#  if !defined __clang__
 #  if __NIJI_FOB64
 #  ifndef __NIJI_D___open64_2
 #   define __NIJI_D___open64_2 1
@@ -952,11 +1147,13 @@ __NIJI_FORTIFY_FN int open (const char *__p0, int __p1, ...)
   return __niji_plain_open (__p0, __p1, __builtin_va_arg_pack ());
 }
 #  endif
+#  endif
 # endif
 #endif
 #if (__NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_open64
 #  define __NIJI_F_open64 1
+#  if !defined __clang__
 #  ifndef __NIJI_D___open64_2
 #   define __NIJI_D___open64_2 1
 extern int __open64_2 (const char *, int);
@@ -983,11 +1180,13 @@ __NIJI_FORTIFY_FN int open64 (const char *__p0, int __p1, ...)
     }
   return __niji_plain_open64 (__p0, __p1, __builtin_va_arg_pack ());
 }
+#  endif
 # endif
 #endif
 #if (__NIJI_POSIX >= 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_openat
 #  define __NIJI_F_openat 1
+#  if !defined __clang__
 #  if __NIJI_FOB64
 #  ifndef __NIJI_D___openat64_2
 #   define __NIJI_D___openat64_2 1
@@ -1043,11 +1242,13 @@ __NIJI_FORTIFY_FN int openat (int __p0, const char *__p1, int __p2, ...)
   return __niji_plain_openat (__p0, __p1, __p2, __builtin_va_arg_pack ());
 }
 #  endif
+#  endif
 # endif
 #endif
 #if (__NIJI_LFS64) && __NIJI_GNU && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_openat64
 #  define __NIJI_F_openat64 1
+#  if !defined __clang__
 #  ifndef __NIJI_D___openat64_2
 #   define __NIJI_D___openat64_2 1
 extern int __openat64_2 (int, const char *, int);
@@ -1074,7 +1275,15 @@ __NIJI_FORTIFY_FN int openat64 (int __p0, const char *__p1, int __p2, ...)
     }
   return __niji_plain_openat64 (__p0, __p1, __p2, __builtin_va_arg_pack ());
 }
+#  endif
 # endif
+#endif
+
+/* struct stat's times (POSIX XSH <sys/stat.h>), named as there: st_atime is the seconds of st_atim. */
+#if __NIJI_POSIX >= 200809
+# define st_atime st_atim.tv_sec
+# define st_mtime st_mtim.tv_sec
+# define st_ctime st_ctim.tv_sec
 #endif
 
 

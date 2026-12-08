@@ -14,6 +14,9 @@
 //! removed for the child: the bound is the plain pair's, not the poisoning fill's.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::as_conversions)]
 
+#[path = "../../core/tests/support/skip_note.rs"]
+mod skip_note;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -34,7 +37,10 @@ const MANY: u64 = 201_000;
 /// own few), in the test profile (unoptimised: the count is the test build's, not the products').
 /// Measured on a Zen 1 host (60 vCPU), 2026-11-20: 1911 in the first pass's build, 2063 with the
 /// exports interposed; the bound is the higher plus 37 (under 2%).
-const PAIR_BOUND: u64 = 2100;
+/// COST-TEST-COUNTS (the gate now records the count, `COUNT heap_foreign_pair_cost:` in `target/affected.log`):
+/// the direct gate on a Skylake-SP host, 2026-12-08, read 1620 in the first pass and 1629 with the exports
+/// interposed; 2100 -> 1662, the higher plus 33 (2%, the margin above). Only ratchets down.
+const PAIR_BOUND: u64 = 1662;
 
 /// The launcher: `launcher <program> <args>...` runs the program in a counted child and prints its
 /// count as `count <n>` after the child's own output, or `noperf <errno>` when the counter is refused.
@@ -111,7 +117,7 @@ fn counted(launcher: &std::path::Path, n: u64) -> Option<u64> {
     assert!(out.status.success(), "launcher failed ({}): {text}{}", out.status, String::from_utf8_lossy(&out.stderr));
     let last = text.lines().last().unwrap_or_default();
     if last.starts_with("noperf") {
-        println!("SKIP: no user-mode instruction counter for this process ({last}): perf_event_open refused");
+        skip_note::skipped(&format!("no user-mode instruction counter for this process ({last}): perf_event_open refused"));
         return None;
     }
     assert!(text.contains("running 1 test"), "the child ran no test: {text}");
@@ -136,7 +142,7 @@ fn foreign_malloc_free_pair_cost() {
     let Some(many) = counted(&launcher, MANY) else { return };
     let _ = std::fs::remove_dir_all(&dir);
     let per = many.saturating_sub(few) / (MANY - FEW);
-    println!("foreign malloc(64)/free pair: {per} user instructions ({FEW} pairs: {few}, {MANY} pairs: {many}); bound {PAIR_BOUND}");
+    skip_note::measured(&format!("foreign malloc(64)/free pair{}: {per} user instructions ({FEW} pairs: {few}, {MANY} pairs: {many}); bound {PAIR_BOUND}", if cfg!(feature = "export") { " (exports interposed)" } else { "" }));
     assert!(per > 0, "no instructions counted for {} pairs: the counter did not follow the test thread", MANY - FEW);
     assert!(per <= PAIR_BOUND, "foreign malloc(64)/free pair costs {per} user instructions, more than the bound {PAIR_BOUND}");
 }

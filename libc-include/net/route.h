@@ -2,33 +2,15 @@
 /* net/route.h: routing table interface */
 #ifndef __NIJI_H_net_route_h
 #define __NIJI_H_net_route_h 1
+#define _NET_ROUTE_H 1
 
 #include <features.h>
-#include <stdint.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_in6_rtmsg
 #  define __NIJI_D_struct_in6_rtmsg 1
 struct in6_rtmsg {
@@ -42,27 +24,6 @@ struct in6_rtmsg {
   unsigned long rtmsg_info;
   unsigned int rtmsg_flags;
   int rtmsg_ifindex;
-};
-# endif
-# ifndef __NIJI_D_struct_sockaddr
-#  define __NIJI_D_struct_sockaddr 1
-struct sockaddr {
-  unsigned short sa_family;
-  char sa_data[14];
-};
-# endif
-# ifndef __NIJI_D_struct_sockaddr
-#  define __NIJI_D_struct_sockaddr 1
-struct sockaddr {
-  unsigned short sa_family;
-  char sa_data[14];
-};
-# endif
-# ifndef __NIJI_D_struct_sockaddr
-#  define __NIJI_D_struct_sockaddr 1
-struct sockaddr {
-  unsigned short sa_family;
-  char sa_data[14];
 };
 # endif
 # ifndef __NIJI_D_struct_rtentry
@@ -97,41 +58,8 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef RTCF_DIRECTSRC
-#  define RTCF_DIRECTSRC 67108864
-# endif
-# ifndef RTCF_DOREDIRECT
-#  define RTCF_DOREDIRECT 16777216
-# endif
-# ifndef RTCF_MASQ
-#  define RTCF_MASQ 4194304
-# endif
-# ifndef RTCF_NAT
-#  define RTCF_NAT 8388608
-# endif
-# ifndef RTF_ADDRCLASSMASK
-#  define RTF_ADDRCLASSMASK 4160749568U
-# endif
-# ifndef RTF_ADDRCONF
-#  define RTF_ADDRCONF 262144
-# endif
-# ifndef RTF_ALLONLINK
-#  define RTF_ALLONLINK 131072
-# endif
-# ifndef RTF_BROADCAST
-#  define RTF_BROADCAST 268435456
-# endif
-# ifndef RTF_CACHE
-#  define RTF_CACHE 16777216
-# endif
-# ifndef RTF_DEFAULT
-#  define RTF_DEFAULT 65536
-# endif
-# ifndef RTF_DYNAMIC
-#  define RTF_DYNAMIC 16
-# endif
-# ifndef RTF_FLOW
-#  define RTF_FLOW 33554432
+# ifndef RTF_UP
+#  define RTF_UP 1
 # endif
 # ifndef RTF_GATEWAY
 #  define RTF_GATEWAY 2
@@ -139,78 +67,120 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef RTF_HOST
 #  define RTF_HOST 4
 # endif
-# ifndef RTF_INTERFACE
-#  define RTF_INTERFACE 1073741824
+# ifndef RTF_REINSTATE
+#  define RTF_REINSTATE 8
 # endif
-# ifndef RTF_IRTT
-#  define RTF_IRTT 256
-# endif
-# ifndef RTF_LINKRT
-#  define RTF_LINKRT 1048576
-# endif
-# ifndef RTF_LOCAL
-#  define RTF_LOCAL 2147483648U
+# ifndef RTF_DYNAMIC
+#  define RTF_DYNAMIC 16
 # endif
 # ifndef RTF_MODIFIED
 #  define RTF_MODIFIED 32
 # endif
-# ifndef RTF_MSS
-#  define RTF_MSS 64
-# endif
 # ifndef RTF_MTU
 #  define RTF_MTU 64
 # endif
-# ifndef RTF_MULTICAST
-#  define RTF_MULTICAST 536870912
+# define RTF_MSS RTF_MTU
+# ifndef RTF_WINDOW
+#  define RTF_WINDOW 128
 # endif
-# ifndef RTF_NAT
-#  define RTF_NAT 134217728
-# endif
-# ifndef RTF_NOFORWARD
-#  define RTF_NOFORWARD 4096
-# endif
-# ifndef RTF_NONEXTHOP
-#  define RTF_NONEXTHOP 2097152
-# endif
-# ifndef RTF_NOPMTUDISC
-#  define RTF_NOPMTUDISC 16384
-# endif
-# ifndef RTF_POLICY
-#  define RTF_POLICY 67108864
-# endif
-# ifndef RTF_REINSTATE
-#  define RTF_REINSTATE 8
+# ifndef RTF_IRTT
+#  define RTF_IRTT 256
 # endif
 # ifndef RTF_REJECT
 #  define RTF_REJECT 512
 # endif
-# ifndef RTF_STATIC
-#  define RTF_STATIC 1024
+# define RTF_STATIC 1024
+# define RTF_XRESOLVE 2048
+# define RTF_NOFORWARD 4096
+# define RTF_THROW 8192
+# define RTF_NOPMTUDISC 16384
+# ifndef RTF_DEFAULT
+#  define RTF_DEFAULT 65536
 # endif
-# ifndef RTF_THROW
-#  define RTF_THROW 8192
+# ifndef RTF_ALLONLINK
+#  define RTF_ALLONLINK 131072
 # endif
-# ifndef RTF_UP
-#  define RTF_UP 1
+# ifndef RTF_ADDRCONF
+#  define RTF_ADDRCONF 262144
 # endif
-# ifndef RTF_WINDOW
-#  define RTF_WINDOW 128
+# define RTF_LINKRT 1048576
+# ifndef RTF_NONEXTHOP
+#  define RTF_NONEXTHOP 2097152
 # endif
-# ifndef RTF_XRESOLVE
-#  define RTF_XRESOLVE 2048
+# ifndef RTF_CACHE
+#  define RTF_CACHE 16777216
+# endif
+# ifndef RTF_FLOW
+#  define RTF_FLOW 33554432
+# endif
+# ifndef RTF_POLICY
+#  define RTF_POLICY 67108864
+# endif
+# define RTCF_VALVE 2097152
+# ifndef RTCF_MASQ
+#  define RTCF_MASQ 4194304
+# endif
+# ifndef RTCF_NAT
+#  define RTCF_NAT 8388608
+# endif
+# ifndef RTCF_DOREDIRECT
+#  define RTCF_DOREDIRECT 16777216
+# endif
+# define RTCF_LOG 33554432
+# ifndef RTCF_DIRECTSRC
+#  define RTCF_DIRECTSRC 67108864
+# endif
+# ifndef RTF_LOCAL
+#  define RTF_LOCAL 2147483648U
+# endif
+# define RTF_INTERFACE 1073741824
+# define RTF_MULTICAST 536870912
+# define RTF_BROADCAST 268435456
+# define RTF_NAT 134217728
+# define RTF_ADDRCLASSMASK 4160749568U
+# define RT_CLASS_UNSPEC 0
+# define RT_CLASS_DEFAULT 253
+# define RT_CLASS_MAIN 254
+# define RT_CLASS_LOCAL 255
+# define RT_CLASS_MAX 255
+#endif
+#if 1
+# define RTMSG_OVERRUN NLMSG_OVERRUN
+#endif
+#if 1
+# ifndef RTMSG_NEWDEVICE
+#  define RTMSG_NEWDEVICE 17
 # endif
 # ifndef RTMSG_DELDEVICE
 #  define RTMSG_DELDEVICE 18
 # endif
-# ifndef RTMSG_DELROUTE
-#  define RTMSG_DELROUTE 34
-# endif
-# ifndef RTMSG_NEWDEVICE
-#  define RTMSG_NEWDEVICE 17
-# endif
 # ifndef RTMSG_NEWROUTE
 #  define RTMSG_NEWROUTE 33
 # endif
+# ifndef RTMSG_DELROUTE
+#  define RTMSG_DELROUTE 34
+# endif
+# define RTMSG_NEWRULE 49
+# define RTMSG_DELRULE 50
+# define RTMSG_CONTROL 64
+# define RTMSG_AR_FAILED 81
+#endif
+
+/* RT_TOS: the TOS bits a route matches; RT_ADDRCLASS: the address-class bits of the route flags (bit 23 up);
+   RT_LOCALADDR: the class of a local interface address (RTF_LOCAL with RTF_INTERFACE, nothing else). */
+#if 1
+# define RT_TOS(tos) ((tos) & 0x1e)
+# define RT_ADDRCLASS(flags) ((unsigned int) (flags) >> 23)
+# define RT_LOCALADDR(flags) (((flags) & 0xf8000000u) == 0xc0000000u)
+#endif
+
+/* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,
+   HEADERS-STAGE2-GAPS-O: defined in every configuration, an identical redefinition as NLMSG_OVERRUN, 4 with
+   <linux/netlink.h> in either order, no integer constant without it). */
+
+/* route(8)'s maximum segment size of a route is the MTU member of struct rtentry. */
+#if 1
+# define rt_mss rt_mtu
 #endif
 
 __NIJI_END_C

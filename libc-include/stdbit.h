@@ -5,6 +5,9 @@
    <stdbool.h> does (spec/abi/visibility.tsv lists them). */
 #ifndef __NIJI_H_stdbit_h
 #define __NIJI_H_stdbit_h 1
+#ifndef _STDBIT_H
+# define _STDBIT_H 1
+#endif
 
 #include <features.h>
 #include <stdbool.h>
@@ -12,9 +15,139 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -23,6 +156,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_int16_t
 #  define __NIJI_D_int16_t 1
@@ -92,6 +337,29 @@ typedef unsigned long uint_least64_t;
 #  define __NIJI_D_uint_least8_t 1
 typedef unsigned char uint_least8_t;
 # endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define __FD_SETSIZE 1024
 #endif
 
 #define __STDC_ENDIAN_LITTLE__ __ORDER_LITTLE_ENDIAN__
@@ -99,150 +367,158 @@ typedef unsigned char uint_least8_t;
 #define __STDC_ENDIAN_NATIVE__ __BYTE_ORDER__
 
 __extension__ typedef unsigned long long __niji_stdbit_ull;
+/* C++ has no _Bool (the compilers' <stdbool.h> define it as `bool` only in some C++ modes: clang's not under a strict
+   -std=c++NN): the same type there is `bool`. */
+#ifdef __cplusplus
+typedef bool __niji_stdbit_bool;
+#else
 __extension__ typedef _Bool __niji_stdbit_bool;
+#endif
 
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_uc (unsigned char __v) { return __v == 0 ? 8u : ((unsigned int) __builtin_clzll (__v) - 56u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_us (unsigned short __v) { return __v == 0 ? 16u : ((unsigned int) __builtin_clzll (__v) - 48u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ui (unsigned int __v) { return __v == 0 ? 32u : ((unsigned int) __builtin_clzll (__v) - 32u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ul (unsigned long __v) { return __v == 0 ? 64u : ((unsigned int) __builtin_clzll (__v) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ull (__niji_stdbit_ull __v) { return __v == 0 ? 64u : ((unsigned int) __builtin_clzll (__v) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_uc (unsigned char __v) { return ((unsigned char) ~__v) == 0 ? 8u : ((unsigned int) __builtin_clzll (((unsigned char) ~__v)) - 56u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_us (unsigned short __v) { return ((unsigned short) ~__v) == 0 ? 16u : ((unsigned int) __builtin_clzll (((unsigned short) ~__v)) - 48u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ui (unsigned int __v) { return ((unsigned int) ~__v) == 0 ? 32u : ((unsigned int) __builtin_clzll (((unsigned int) ~__v)) - 32u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ul (unsigned long __v) { return ((unsigned long) ~__v) == 0 ? 64u : ((unsigned int) __builtin_clzll (((unsigned long) ~__v)) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ull (__niji_stdbit_ull __v) { return ((__niji_stdbit_ull) ~__v) == 0 ? 64u : ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) ~__v)) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_uc (unsigned char __v) { return __v == 0 ? 8u : ((unsigned int) __builtin_ctzll (__v)); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_us (unsigned short __v) { return __v == 0 ? 16u : ((unsigned int) __builtin_ctzll (__v)); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ui (unsigned int __v) { return __v == 0 ? 32u : ((unsigned int) __builtin_ctzll (__v)); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ul (unsigned long __v) { return __v == 0 ? 64u : ((unsigned int) __builtin_ctzll (__v)); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ull (__niji_stdbit_ull __v) { return __v == 0 ? 64u : ((unsigned int) __builtin_ctzll (__v)); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_uc (unsigned char __v) { return ((unsigned char) ~__v) == 0 ? 8u : ((unsigned int) __builtin_ctzll (((unsigned char) ~__v))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_us (unsigned short __v) { return ((unsigned short) ~__v) == 0 ? 16u : ((unsigned int) __builtin_ctzll (((unsigned short) ~__v))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ui (unsigned int __v) { return ((unsigned int) ~__v) == 0 ? 32u : ((unsigned int) __builtin_ctzll (((unsigned int) ~__v))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ul (unsigned long __v) { return ((unsigned long) ~__v) == 0 ? 64u : ((unsigned int) __builtin_ctzll (((unsigned long) ~__v))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ull (__niji_stdbit_ull __v) { return ((__niji_stdbit_ull) ~__v) == 0 ? 64u : ((unsigned int) __builtin_ctzll (((__niji_stdbit_ull) ~__v))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_uc (unsigned char __v) { return ((unsigned char) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned char) ~__v)) - 56u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_us (unsigned short __v) { return ((unsigned short) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned short) ~__v)) - 48u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ui (unsigned int __v) { return ((unsigned int) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned int) ~__v)) - 32u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ul (unsigned long __v) { return ((unsigned long) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned long) ~__v)) - 0u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ull (__niji_stdbit_ull __v) { return ((__niji_stdbit_ull) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) ~__v)) - 0u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_uc (unsigned char __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 56u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_us (unsigned short __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 48u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ui (unsigned int __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 32u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ul (unsigned long __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 0u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ull (__niji_stdbit_ull __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 0u) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_uc (unsigned char __v) { return ((unsigned char) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned char) ~__v))) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_us (unsigned short __v) { return ((unsigned short) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned short) ~__v))) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ui (unsigned int __v) { return ((unsigned int) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned int) ~__v))) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ul (unsigned long __v) { return ((unsigned long) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned long) ~__v))) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ull (__niji_stdbit_ull __v) { return ((__niji_stdbit_ull) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((__niji_stdbit_ull) ~__v))) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_uc (unsigned char __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_us (unsigned short __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ui (unsigned int __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ul (unsigned long __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ull (__niji_stdbit_ull __v) { return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_uc (unsigned char __v) { return 8u - (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_us (unsigned short __v) { return 16u - (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ui (unsigned int __v) { return 32u - (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ul (unsigned long __v) { return 64u - (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ull (__niji_stdbit_ull __v) { return 64u - (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_uc (unsigned char __v) { return (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_us (unsigned short __v) { return (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ui (unsigned int __v) { return (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ul (unsigned long __v) { return (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ull (__niji_stdbit_ull __v) { return (unsigned int) __builtin_popcountll (__v); }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_uc (unsigned char __v) { return __v != 0 && ((unsigned char) (__v & (unsigned char) (__v - 1))) == 0; }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_us (unsigned short __v) { return __v != 0 && ((unsigned short) (__v & (unsigned short) (__v - 1))) == 0; }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ui (unsigned int __v) { return __v != 0 && ((unsigned int) (__v & (unsigned int) (__v - 1))) == 0; }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ul (unsigned long __v) { return __v != 0 && ((unsigned long) (__v & (unsigned long) (__v - 1))) == 0; }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ull (__niji_stdbit_ull __v) { return __v != 0 && ((__niji_stdbit_ull) (__v & (__niji_stdbit_ull) (__v - 1))) == 0; }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_uc (unsigned char __v) { return __v == 0 ? 0u : 8u - ((unsigned int) __builtin_clzll (__v) - 56u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_us (unsigned short __v) { return __v == 0 ? 0u : 16u - ((unsigned int) __builtin_clzll (__v) - 48u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ui (unsigned int __v) { return __v == 0 ? 0u : 32u - ((unsigned int) __builtin_clzll (__v) - 32u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ul (unsigned long __v) { return __v == 0 ? 0u : 64u - ((unsigned int) __builtin_clzll (__v) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ull (__niji_stdbit_ull __v) { return __v == 0 ? 0u : 64u - ((unsigned int) __builtin_clzll (__v) - 0u); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned char stdc_bit_floor_uc (unsigned char __v) { return __v == 0 ? (unsigned char) 0 : (unsigned char) ((unsigned char) 1 << (8u - 1u - ((unsigned int) __builtin_clzll (__v) - 56u))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned short stdc_bit_floor_us (unsigned short __v) { return __v == 0 ? (unsigned short) 0 : (unsigned short) ((unsigned short) 1 << (16u - 1u - ((unsigned int) __builtin_clzll (__v) - 48u))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_floor_ui (unsigned int __v) { return __v == 0 ? (unsigned int) 0 : (unsigned int) ((unsigned int) 1 << (32u - 1u - ((unsigned int) __builtin_clzll (__v) - 32u))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned long stdc_bit_floor_ul (unsigned long __v) { return __v == 0 ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << (64u - 1u - ((unsigned int) __builtin_clzll (__v) - 0u))); }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_ull stdc_bit_floor_ull (__niji_stdbit_ull __v) { return __v == 0 ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << (64u - 1u - ((unsigned int) __builtin_clzll (__v) - 0u))); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned char stdc_bit_ceil_uc (unsigned char __v) { unsigned int __n = __v <= 1 ? 0u : 8u - ((unsigned int) __builtin_clzll (((unsigned char) (__v - 1))) - 56u); return __n >= 8u ? (unsigned char) 0 : (unsigned char) ((unsigned char) 1 << __n); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned short stdc_bit_ceil_us (unsigned short __v) { unsigned int __n = __v <= 1 ? 0u : 16u - ((unsigned int) __builtin_clzll (((unsigned short) (__v - 1))) - 48u); return __n >= 16u ? (unsigned short) 0 : (unsigned short) ((unsigned short) 1 << __n); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_ceil_ui (unsigned int __v) { unsigned int __n = __v <= 1 ? 0u : 32u - ((unsigned int) __builtin_clzll (((unsigned int) (__v - 1))) - 32u); return __n >= 32u ? (unsigned int) 0 : (unsigned int) ((unsigned int) 1 << __n); }
-extern __inline __attribute__ ((__gnu_inline__)) unsigned long stdc_bit_ceil_ul (unsigned long __v) { unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((unsigned long) (__v - 1))) - 0u); return __n >= 64u ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << __n); }
-extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_ull stdc_bit_ceil_ull (__niji_stdbit_ull __v) { unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) (__v - 1))) - 0u); return __n >= 64u ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << __n); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? 8u : ((unsigned int) __builtin_clzll (__v) - 56u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? 16u : ((unsigned int) __builtin_clzll (__v) - 48u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? 32u : ((unsigned int) __builtin_clzll (__v) - 32u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? 64u : ((unsigned int) __builtin_clzll (__v) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_zeros_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? 64u : ((unsigned int) __builtin_clzll (__v) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_uc (unsigned char __v) __NIJI_NOTHROW {return ((unsigned char) ~__v) == 0 ? 8u : ((unsigned int) __builtin_clzll (((unsigned char) ~__v)) - 56u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_us (unsigned short __v) __NIJI_NOTHROW {return ((unsigned short) ~__v) == 0 ? 16u : ((unsigned int) __builtin_clzll (((unsigned short) ~__v)) - 48u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ui (unsigned int __v) __NIJI_NOTHROW {return ((unsigned int) ~__v) == 0 ? 32u : ((unsigned int) __builtin_clzll (((unsigned int) ~__v)) - 32u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ul (unsigned long __v) __NIJI_NOTHROW {return ((unsigned long) ~__v) == 0 ? 64u : ((unsigned int) __builtin_clzll (((unsigned long) ~__v)) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_leading_ones_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return ((__niji_stdbit_ull) ~__v) == 0 ? 64u : ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) ~__v)) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? 8u : ((unsigned int) __builtin_ctzll (__v)); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? 16u : ((unsigned int) __builtin_ctzll (__v)); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? 32u : ((unsigned int) __builtin_ctzll (__v)); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? 64u : ((unsigned int) __builtin_ctzll (__v)); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_zeros_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? 64u : ((unsigned int) __builtin_ctzll (__v)); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_uc (unsigned char __v) __NIJI_NOTHROW {return ((unsigned char) ~__v) == 0 ? 8u : ((unsigned int) __builtin_ctzll (((unsigned char) ~__v))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_us (unsigned short __v) __NIJI_NOTHROW {return ((unsigned short) ~__v) == 0 ? 16u : ((unsigned int) __builtin_ctzll (((unsigned short) ~__v))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ui (unsigned int __v) __NIJI_NOTHROW {return ((unsigned int) ~__v) == 0 ? 32u : ((unsigned int) __builtin_ctzll (((unsigned int) ~__v))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ul (unsigned long __v) __NIJI_NOTHROW {return ((unsigned long) ~__v) == 0 ? 64u : ((unsigned int) __builtin_ctzll (((unsigned long) ~__v))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_trailing_ones_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return ((__niji_stdbit_ull) ~__v) == 0 ? 64u : ((unsigned int) __builtin_ctzll (((__niji_stdbit_ull) ~__v))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_uc (unsigned char __v) __NIJI_NOTHROW {return ((unsigned char) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned char) ~__v)) - 56u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_us (unsigned short __v) __NIJI_NOTHROW {return ((unsigned short) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned short) ~__v)) - 48u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ui (unsigned int __v) __NIJI_NOTHROW {return ((unsigned int) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned int) ~__v)) - 32u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ul (unsigned long __v) __NIJI_NOTHROW {return ((unsigned long) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((unsigned long) ~__v)) - 0u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_zero_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return ((__niji_stdbit_ull) ~__v) == 0 ? 0u : ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) ~__v)) - 0u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 56u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 48u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 32u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 0u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_leading_one_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_clzll (__v) - 0u) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_uc (unsigned char __v) __NIJI_NOTHROW {return ((unsigned char) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned char) ~__v))) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_us (unsigned short __v) __NIJI_NOTHROW {return ((unsigned short) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned short) ~__v))) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ui (unsigned int __v) __NIJI_NOTHROW {return ((unsigned int) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned int) ~__v))) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ul (unsigned long __v) __NIJI_NOTHROW {return ((unsigned long) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((unsigned long) ~__v))) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_zero_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return ((__niji_stdbit_ull) ~__v) == 0 ? 0u : ((unsigned int) __builtin_ctzll (((__niji_stdbit_ull) ~__v))) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_first_trailing_one_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? 0u : ((unsigned int) __builtin_ctzll (__v)) + 1u; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_uc (unsigned char __v) __NIJI_NOTHROW {return 8u - (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_us (unsigned short __v) __NIJI_NOTHROW {return 16u - (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ui (unsigned int __v) __NIJI_NOTHROW {return 32u - (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ul (unsigned long __v) __NIJI_NOTHROW {return 64u - (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_zeros_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return 64u - (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_uc (unsigned char __v) __NIJI_NOTHROW {return (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_us (unsigned short __v) __NIJI_NOTHROW {return (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ui (unsigned int __v) __NIJI_NOTHROW {return (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ul (unsigned long __v) __NIJI_NOTHROW {return (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_count_ones_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return (unsigned int) __builtin_popcountll (__v); }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_uc (unsigned char __v) __NIJI_NOTHROW {return __v != 0 && ((unsigned char) (__v & (unsigned char) (__v - 1))) == 0; }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_us (unsigned short __v) __NIJI_NOTHROW {return __v != 0 && ((unsigned short) (__v & (unsigned short) (__v - 1))) == 0; }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ui (unsigned int __v) __NIJI_NOTHROW {return __v != 0 && ((unsigned int) (__v & (unsigned int) (__v - 1))) == 0; }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ul (unsigned long __v) __NIJI_NOTHROW {return __v != 0 && ((unsigned long) (__v & (unsigned long) (__v - 1))) == 0; }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_bool stdc_has_single_bit_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v != 0 && ((__niji_stdbit_ull) (__v & (__niji_stdbit_ull) (__v - 1))) == 0; }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? 0u : 8u - ((unsigned int) __builtin_clzll (__v) - 56u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? 0u : 16u - ((unsigned int) __builtin_clzll (__v) - 48u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? 0u : 32u - ((unsigned int) __builtin_clzll (__v) - 32u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? 0u : 64u - ((unsigned int) __builtin_clzll (__v) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_width_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? 0u : 64u - ((unsigned int) __builtin_clzll (__v) - 0u); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned char stdc_bit_floor_uc (unsigned char __v) __NIJI_NOTHROW {return __v == 0 ? (unsigned char) 0 : (unsigned char) ((unsigned char) 1 << (8u - 1u - ((unsigned int) __builtin_clzll (__v) - 56u))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned short stdc_bit_floor_us (unsigned short __v) __NIJI_NOTHROW {return __v == 0 ? (unsigned short) 0 : (unsigned short) ((unsigned short) 1 << (16u - 1u - ((unsigned int) __builtin_clzll (__v) - 48u))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_floor_ui (unsigned int __v) __NIJI_NOTHROW {return __v == 0 ? (unsigned int) 0 : (unsigned int) ((unsigned int) 1 << (32u - 1u - ((unsigned int) __builtin_clzll (__v) - 32u))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned long stdc_bit_floor_ul (unsigned long __v) __NIJI_NOTHROW {return __v == 0 ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << (64u - 1u - ((unsigned int) __builtin_clzll (__v) - 0u))); }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_ull stdc_bit_floor_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {return __v == 0 ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << (64u - 1u - ((unsigned int) __builtin_clzll (__v) - 0u))); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned char stdc_bit_ceil_uc (unsigned char __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 8u - ((unsigned int) __builtin_clzll (((unsigned char) (__v - 1))) - 56u); return __n >= 8u ? (unsigned char) 0 : (unsigned char) ((unsigned char) 1 << __n); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned short stdc_bit_ceil_us (unsigned short __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 16u - ((unsigned int) __builtin_clzll (((unsigned short) (__v - 1))) - 48u); return __n >= 16u ? (unsigned short) 0 : (unsigned short) ((unsigned short) 1 << __n); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned int stdc_bit_ceil_ui (unsigned int __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 32u - ((unsigned int) __builtin_clzll (((unsigned int) (__v - 1))) - 32u); return __n >= 32u ? (unsigned int) 0 : (unsigned int) ((unsigned int) 1 << __n); }
+extern __inline __attribute__ ((__gnu_inline__)) unsigned long stdc_bit_ceil_ul (unsigned long __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((unsigned long) (__v - 1))) - 0u); return __n >= 64u ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << __n); }
+extern __inline __attribute__ ((__gnu_inline__)) __niji_stdbit_ull stdc_bit_ceil_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) (__v - 1))) - 0u); return __n >= 64u ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << __n); }
 
-/* The functions are also macros of their own name, so `#ifdef stdc_bit_width_uc` is true. */
-#define stdc_leading_zeros_uc stdc_leading_zeros_uc
-#define stdc_leading_zeros_us stdc_leading_zeros_us
-#define stdc_leading_zeros_ui stdc_leading_zeros_ui
-#define stdc_leading_zeros_ul stdc_leading_zeros_ul
-#define stdc_leading_zeros_ull stdc_leading_zeros_ull
-#define stdc_leading_ones_uc stdc_leading_ones_uc
-#define stdc_leading_ones_us stdc_leading_ones_us
-#define stdc_leading_ones_ui stdc_leading_ones_ui
-#define stdc_leading_ones_ul stdc_leading_ones_ul
-#define stdc_leading_ones_ull stdc_leading_ones_ull
-#define stdc_trailing_zeros_uc stdc_trailing_zeros_uc
-#define stdc_trailing_zeros_us stdc_trailing_zeros_us
-#define stdc_trailing_zeros_ui stdc_trailing_zeros_ui
-#define stdc_trailing_zeros_ul stdc_trailing_zeros_ul
-#define stdc_trailing_zeros_ull stdc_trailing_zeros_ull
-#define stdc_trailing_ones_uc stdc_trailing_ones_uc
-#define stdc_trailing_ones_us stdc_trailing_ones_us
-#define stdc_trailing_ones_ui stdc_trailing_ones_ui
-#define stdc_trailing_ones_ul stdc_trailing_ones_ul
-#define stdc_trailing_ones_ull stdc_trailing_ones_ull
-#define stdc_first_leading_zero_uc stdc_first_leading_zero_uc
-#define stdc_first_leading_zero_us stdc_first_leading_zero_us
-#define stdc_first_leading_zero_ui stdc_first_leading_zero_ui
-#define stdc_first_leading_zero_ul stdc_first_leading_zero_ul
-#define stdc_first_leading_zero_ull stdc_first_leading_zero_ull
-#define stdc_first_leading_one_uc stdc_first_leading_one_uc
-#define stdc_first_leading_one_us stdc_first_leading_one_us
-#define stdc_first_leading_one_ui stdc_first_leading_one_ui
-#define stdc_first_leading_one_ul stdc_first_leading_one_ul
-#define stdc_first_leading_one_ull stdc_first_leading_one_ull
-#define stdc_first_trailing_zero_uc stdc_first_trailing_zero_uc
-#define stdc_first_trailing_zero_us stdc_first_trailing_zero_us
-#define stdc_first_trailing_zero_ui stdc_first_trailing_zero_ui
-#define stdc_first_trailing_zero_ul stdc_first_trailing_zero_ul
-#define stdc_first_trailing_zero_ull stdc_first_trailing_zero_ull
-#define stdc_first_trailing_one_uc stdc_first_trailing_one_uc
-#define stdc_first_trailing_one_us stdc_first_trailing_one_us
-#define stdc_first_trailing_one_ui stdc_first_trailing_one_ui
-#define stdc_first_trailing_one_ul stdc_first_trailing_one_ul
-#define stdc_first_trailing_one_ull stdc_first_trailing_one_ull
-#define stdc_count_zeros_uc stdc_count_zeros_uc
-#define stdc_count_zeros_us stdc_count_zeros_us
-#define stdc_count_zeros_ui stdc_count_zeros_ui
-#define stdc_count_zeros_ul stdc_count_zeros_ul
-#define stdc_count_zeros_ull stdc_count_zeros_ull
-#define stdc_count_ones_uc stdc_count_ones_uc
-#define stdc_count_ones_us stdc_count_ones_us
-#define stdc_count_ones_ui stdc_count_ones_ui
-#define stdc_count_ones_ul stdc_count_ones_ul
-#define stdc_count_ones_ull stdc_count_ones_ull
-#define stdc_has_single_bit_uc stdc_has_single_bit_uc
-#define stdc_has_single_bit_us stdc_has_single_bit_us
-#define stdc_has_single_bit_ui stdc_has_single_bit_ui
-#define stdc_has_single_bit_ul stdc_has_single_bit_ul
-#define stdc_has_single_bit_ull stdc_has_single_bit_ull
-#define stdc_bit_width_uc stdc_bit_width_uc
-#define stdc_bit_width_us stdc_bit_width_us
-#define stdc_bit_width_ui stdc_bit_width_ui
-#define stdc_bit_width_ul stdc_bit_width_ul
-#define stdc_bit_width_ull stdc_bit_width_ull
-#define stdc_bit_floor_uc stdc_bit_floor_uc
-#define stdc_bit_floor_us stdc_bit_floor_us
-#define stdc_bit_floor_ui stdc_bit_floor_ui
-#define stdc_bit_floor_ul stdc_bit_floor_ul
-#define stdc_bit_floor_ull stdc_bit_floor_ull
-#define stdc_bit_ceil_uc stdc_bit_ceil_uc
-#define stdc_bit_ceil_us stdc_bit_ceil_us
-#define stdc_bit_ceil_ui stdc_bit_ceil_ui
-#define stdc_bit_ceil_ul stdc_bit_ceil_ul
-#define stdc_bit_ceil_ull stdc_bit_ceil_ull
+/* The functions are also function-like macros of their own name that call them, so `#ifdef stdc_bit_width_uc` is true
+   and `&stdc_bit_width_uc` still names the function (black-box probe of the reference: function-like, C and C++, every
+   configuration, results of the function's type, the argument evaluated once). */
+#define stdc_leading_zeros_uc(__x) stdc_leading_zeros_uc (__x)
+#define stdc_leading_zeros_us(__x) stdc_leading_zeros_us (__x)
+#define stdc_leading_zeros_ui(__x) stdc_leading_zeros_ui (__x)
+#define stdc_leading_zeros_ul(__x) stdc_leading_zeros_ul (__x)
+#define stdc_leading_zeros_ull(__x) stdc_leading_zeros_ull (__x)
+#define stdc_leading_ones_uc(__x) stdc_leading_ones_uc (__x)
+#define stdc_leading_ones_us(__x) stdc_leading_ones_us (__x)
+#define stdc_leading_ones_ui(__x) stdc_leading_ones_ui (__x)
+#define stdc_leading_ones_ul(__x) stdc_leading_ones_ul (__x)
+#define stdc_leading_ones_ull(__x) stdc_leading_ones_ull (__x)
+#define stdc_trailing_zeros_uc(__x) stdc_trailing_zeros_uc (__x)
+#define stdc_trailing_zeros_us(__x) stdc_trailing_zeros_us (__x)
+#define stdc_trailing_zeros_ui(__x) stdc_trailing_zeros_ui (__x)
+#define stdc_trailing_zeros_ul(__x) stdc_trailing_zeros_ul (__x)
+#define stdc_trailing_zeros_ull(__x) stdc_trailing_zeros_ull (__x)
+#define stdc_trailing_ones_uc(__x) stdc_trailing_ones_uc (__x)
+#define stdc_trailing_ones_us(__x) stdc_trailing_ones_us (__x)
+#define stdc_trailing_ones_ui(__x) stdc_trailing_ones_ui (__x)
+#define stdc_trailing_ones_ul(__x) stdc_trailing_ones_ul (__x)
+#define stdc_trailing_ones_ull(__x) stdc_trailing_ones_ull (__x)
+#define stdc_first_leading_zero_uc(__x) stdc_first_leading_zero_uc (__x)
+#define stdc_first_leading_zero_us(__x) stdc_first_leading_zero_us (__x)
+#define stdc_first_leading_zero_ui(__x) stdc_first_leading_zero_ui (__x)
+#define stdc_first_leading_zero_ul(__x) stdc_first_leading_zero_ul (__x)
+#define stdc_first_leading_zero_ull(__x) stdc_first_leading_zero_ull (__x)
+#define stdc_first_leading_one_uc(__x) stdc_first_leading_one_uc (__x)
+#define stdc_first_leading_one_us(__x) stdc_first_leading_one_us (__x)
+#define stdc_first_leading_one_ui(__x) stdc_first_leading_one_ui (__x)
+#define stdc_first_leading_one_ul(__x) stdc_first_leading_one_ul (__x)
+#define stdc_first_leading_one_ull(__x) stdc_first_leading_one_ull (__x)
+#define stdc_first_trailing_zero_uc(__x) stdc_first_trailing_zero_uc (__x)
+#define stdc_first_trailing_zero_us(__x) stdc_first_trailing_zero_us (__x)
+#define stdc_first_trailing_zero_ui(__x) stdc_first_trailing_zero_ui (__x)
+#define stdc_first_trailing_zero_ul(__x) stdc_first_trailing_zero_ul (__x)
+#define stdc_first_trailing_zero_ull(__x) stdc_first_trailing_zero_ull (__x)
+#define stdc_first_trailing_one_uc(__x) stdc_first_trailing_one_uc (__x)
+#define stdc_first_trailing_one_us(__x) stdc_first_trailing_one_us (__x)
+#define stdc_first_trailing_one_ui(__x) stdc_first_trailing_one_ui (__x)
+#define stdc_first_trailing_one_ul(__x) stdc_first_trailing_one_ul (__x)
+#define stdc_first_trailing_one_ull(__x) stdc_first_trailing_one_ull (__x)
+#define stdc_count_zeros_uc(__x) stdc_count_zeros_uc (__x)
+#define stdc_count_zeros_us(__x) stdc_count_zeros_us (__x)
+#define stdc_count_zeros_ui(__x) stdc_count_zeros_ui (__x)
+#define stdc_count_zeros_ul(__x) stdc_count_zeros_ul (__x)
+#define stdc_count_zeros_ull(__x) stdc_count_zeros_ull (__x)
+#define stdc_count_ones_uc(__x) stdc_count_ones_uc (__x)
+#define stdc_count_ones_us(__x) stdc_count_ones_us (__x)
+#define stdc_count_ones_ui(__x) stdc_count_ones_ui (__x)
+#define stdc_count_ones_ul(__x) stdc_count_ones_ul (__x)
+#define stdc_count_ones_ull(__x) stdc_count_ones_ull (__x)
+#define stdc_has_single_bit_uc(__x) stdc_has_single_bit_uc (__x)
+#define stdc_has_single_bit_us(__x) stdc_has_single_bit_us (__x)
+#define stdc_has_single_bit_ui(__x) stdc_has_single_bit_ui (__x)
+#define stdc_has_single_bit_ul(__x) stdc_has_single_bit_ul (__x)
+#define stdc_has_single_bit_ull(__x) stdc_has_single_bit_ull (__x)
+#define stdc_bit_width_uc(__x) stdc_bit_width_uc (__x)
+#define stdc_bit_width_us(__x) stdc_bit_width_us (__x)
+#define stdc_bit_width_ui(__x) stdc_bit_width_ui (__x)
+#define stdc_bit_width_ul(__x) stdc_bit_width_ul (__x)
+#define stdc_bit_width_ull(__x) stdc_bit_width_ull (__x)
+#define stdc_bit_floor_uc(__x) stdc_bit_floor_uc (__x)
+#define stdc_bit_floor_us(__x) stdc_bit_floor_us (__x)
+#define stdc_bit_floor_ui(__x) stdc_bit_floor_ui (__x)
+#define stdc_bit_floor_ul(__x) stdc_bit_floor_ul (__x)
+#define stdc_bit_floor_ull(__x) stdc_bit_floor_ull (__x)
+#define stdc_bit_ceil_uc(__x) stdc_bit_ceil_uc (__x)
+#define stdc_bit_ceil_us(__x) stdc_bit_ceil_us (__x)
+#define stdc_bit_ceil_ui(__x) stdc_bit_ceil_ui (__x)
+#define stdc_bit_ceil_ul(__x) stdc_bit_ceil_ul (__x)
+#define stdc_bit_ceil_ull(__x) stdc_bit_ceil_ull (__x)
 
 # ifndef __cplusplus
 #  define stdc_leading_zeros(__x) (_Generic ((__x), unsigned char: stdc_leading_zeros_uc, unsigned short: stdc_leading_zeros_us, unsigned int: stdc_leading_zeros_ui, unsigned long: stdc_leading_zeros_ul, unsigned long long: stdc_leading_zeros_ull) (__x))
@@ -265,76 +541,76 @@ __NIJI_END_C
 
 #ifdef __cplusplus
 extern "C++" {
-inline unsigned int __niji_stdbit_leading_zeros (unsigned char __v) { return stdc_leading_zeros_uc (__v); }
-inline unsigned int __niji_stdbit_leading_zeros (unsigned short __v) { return stdc_leading_zeros_us (__v); }
-inline unsigned int __niji_stdbit_leading_zeros (unsigned int __v) { return stdc_leading_zeros_ui (__v); }
-inline unsigned int __niji_stdbit_leading_zeros (unsigned long __v) { return stdc_leading_zeros_ul (__v); }
-inline unsigned int __niji_stdbit_leading_zeros (__niji_stdbit_ull __v) { return stdc_leading_zeros_ull (__v); }
-inline unsigned int __niji_stdbit_leading_ones (unsigned char __v) { return stdc_leading_ones_uc (__v); }
-inline unsigned int __niji_stdbit_leading_ones (unsigned short __v) { return stdc_leading_ones_us (__v); }
-inline unsigned int __niji_stdbit_leading_ones (unsigned int __v) { return stdc_leading_ones_ui (__v); }
-inline unsigned int __niji_stdbit_leading_ones (unsigned long __v) { return stdc_leading_ones_ul (__v); }
-inline unsigned int __niji_stdbit_leading_ones (__niji_stdbit_ull __v) { return stdc_leading_ones_ull (__v); }
-inline unsigned int __niji_stdbit_trailing_zeros (unsigned char __v) { return stdc_trailing_zeros_uc (__v); }
-inline unsigned int __niji_stdbit_trailing_zeros (unsigned short __v) { return stdc_trailing_zeros_us (__v); }
-inline unsigned int __niji_stdbit_trailing_zeros (unsigned int __v) { return stdc_trailing_zeros_ui (__v); }
-inline unsigned int __niji_stdbit_trailing_zeros (unsigned long __v) { return stdc_trailing_zeros_ul (__v); }
-inline unsigned int __niji_stdbit_trailing_zeros (__niji_stdbit_ull __v) { return stdc_trailing_zeros_ull (__v); }
-inline unsigned int __niji_stdbit_trailing_ones (unsigned char __v) { return stdc_trailing_ones_uc (__v); }
-inline unsigned int __niji_stdbit_trailing_ones (unsigned short __v) { return stdc_trailing_ones_us (__v); }
-inline unsigned int __niji_stdbit_trailing_ones (unsigned int __v) { return stdc_trailing_ones_ui (__v); }
-inline unsigned int __niji_stdbit_trailing_ones (unsigned long __v) { return stdc_trailing_ones_ul (__v); }
-inline unsigned int __niji_stdbit_trailing_ones (__niji_stdbit_ull __v) { return stdc_trailing_ones_ull (__v); }
-inline unsigned int __niji_stdbit_first_leading_zero (unsigned char __v) { return stdc_first_leading_zero_uc (__v); }
-inline unsigned int __niji_stdbit_first_leading_zero (unsigned short __v) { return stdc_first_leading_zero_us (__v); }
-inline unsigned int __niji_stdbit_first_leading_zero (unsigned int __v) { return stdc_first_leading_zero_ui (__v); }
-inline unsigned int __niji_stdbit_first_leading_zero (unsigned long __v) { return stdc_first_leading_zero_ul (__v); }
-inline unsigned int __niji_stdbit_first_leading_zero (__niji_stdbit_ull __v) { return stdc_first_leading_zero_ull (__v); }
-inline unsigned int __niji_stdbit_first_leading_one (unsigned char __v) { return stdc_first_leading_one_uc (__v); }
-inline unsigned int __niji_stdbit_first_leading_one (unsigned short __v) { return stdc_first_leading_one_us (__v); }
-inline unsigned int __niji_stdbit_first_leading_one (unsigned int __v) { return stdc_first_leading_one_ui (__v); }
-inline unsigned int __niji_stdbit_first_leading_one (unsigned long __v) { return stdc_first_leading_one_ul (__v); }
-inline unsigned int __niji_stdbit_first_leading_one (__niji_stdbit_ull __v) { return stdc_first_leading_one_ull (__v); }
-inline unsigned int __niji_stdbit_first_trailing_zero (unsigned char __v) { return stdc_first_trailing_zero_uc (__v); }
-inline unsigned int __niji_stdbit_first_trailing_zero (unsigned short __v) { return stdc_first_trailing_zero_us (__v); }
-inline unsigned int __niji_stdbit_first_trailing_zero (unsigned int __v) { return stdc_first_trailing_zero_ui (__v); }
-inline unsigned int __niji_stdbit_first_trailing_zero (unsigned long __v) { return stdc_first_trailing_zero_ul (__v); }
-inline unsigned int __niji_stdbit_first_trailing_zero (__niji_stdbit_ull __v) { return stdc_first_trailing_zero_ull (__v); }
-inline unsigned int __niji_stdbit_first_trailing_one (unsigned char __v) { return stdc_first_trailing_one_uc (__v); }
-inline unsigned int __niji_stdbit_first_trailing_one (unsigned short __v) { return stdc_first_trailing_one_us (__v); }
-inline unsigned int __niji_stdbit_first_trailing_one (unsigned int __v) { return stdc_first_trailing_one_ui (__v); }
-inline unsigned int __niji_stdbit_first_trailing_one (unsigned long __v) { return stdc_first_trailing_one_ul (__v); }
-inline unsigned int __niji_stdbit_first_trailing_one (__niji_stdbit_ull __v) { return stdc_first_trailing_one_ull (__v); }
-inline unsigned int __niji_stdbit_count_zeros (unsigned char __v) { return stdc_count_zeros_uc (__v); }
-inline unsigned int __niji_stdbit_count_zeros (unsigned short __v) { return stdc_count_zeros_us (__v); }
-inline unsigned int __niji_stdbit_count_zeros (unsigned int __v) { return stdc_count_zeros_ui (__v); }
-inline unsigned int __niji_stdbit_count_zeros (unsigned long __v) { return stdc_count_zeros_ul (__v); }
-inline unsigned int __niji_stdbit_count_zeros (__niji_stdbit_ull __v) { return stdc_count_zeros_ull (__v); }
-inline unsigned int __niji_stdbit_count_ones (unsigned char __v) { return stdc_count_ones_uc (__v); }
-inline unsigned int __niji_stdbit_count_ones (unsigned short __v) { return stdc_count_ones_us (__v); }
-inline unsigned int __niji_stdbit_count_ones (unsigned int __v) { return stdc_count_ones_ui (__v); }
-inline unsigned int __niji_stdbit_count_ones (unsigned long __v) { return stdc_count_ones_ul (__v); }
-inline unsigned int __niji_stdbit_count_ones (__niji_stdbit_ull __v) { return stdc_count_ones_ull (__v); }
-inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned char __v) { return stdc_has_single_bit_uc (__v); }
-inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned short __v) { return stdc_has_single_bit_us (__v); }
-inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned int __v) { return stdc_has_single_bit_ui (__v); }
-inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned long __v) { return stdc_has_single_bit_ul (__v); }
-inline __niji_stdbit_bool __niji_stdbit_has_single_bit (__niji_stdbit_ull __v) { return stdc_has_single_bit_ull (__v); }
-inline unsigned int __niji_stdbit_bit_width (unsigned char __v) { return stdc_bit_width_uc (__v); }
-inline unsigned int __niji_stdbit_bit_width (unsigned short __v) { return stdc_bit_width_us (__v); }
-inline unsigned int __niji_stdbit_bit_width (unsigned int __v) { return stdc_bit_width_ui (__v); }
-inline unsigned int __niji_stdbit_bit_width (unsigned long __v) { return stdc_bit_width_ul (__v); }
-inline unsigned int __niji_stdbit_bit_width (__niji_stdbit_ull __v) { return stdc_bit_width_ull (__v); }
-inline unsigned char __niji_stdbit_bit_floor (unsigned char __v) { return stdc_bit_floor_uc (__v); }
-inline unsigned short __niji_stdbit_bit_floor (unsigned short __v) { return stdc_bit_floor_us (__v); }
-inline unsigned int __niji_stdbit_bit_floor (unsigned int __v) { return stdc_bit_floor_ui (__v); }
-inline unsigned long __niji_stdbit_bit_floor (unsigned long __v) { return stdc_bit_floor_ul (__v); }
-inline __niji_stdbit_ull __niji_stdbit_bit_floor (__niji_stdbit_ull __v) { return stdc_bit_floor_ull (__v); }
-inline unsigned char __niji_stdbit_bit_ceil (unsigned char __v) { return stdc_bit_ceil_uc (__v); }
-inline unsigned short __niji_stdbit_bit_ceil (unsigned short __v) { return stdc_bit_ceil_us (__v); }
-inline unsigned int __niji_stdbit_bit_ceil (unsigned int __v) { return stdc_bit_ceil_ui (__v); }
-inline unsigned long __niji_stdbit_bit_ceil (unsigned long __v) { return stdc_bit_ceil_ul (__v); }
-inline __niji_stdbit_ull __niji_stdbit_bit_ceil (__niji_stdbit_ull __v) { return stdc_bit_ceil_ull (__v); }
+inline unsigned int __niji_stdbit_leading_zeros (unsigned char __v) __NIJI_NOTHROW {return stdc_leading_zeros_uc (__v); }
+inline unsigned int __niji_stdbit_leading_zeros (unsigned short __v) __NIJI_NOTHROW {return stdc_leading_zeros_us (__v); }
+inline unsigned int __niji_stdbit_leading_zeros (unsigned int __v) __NIJI_NOTHROW {return stdc_leading_zeros_ui (__v); }
+inline unsigned int __niji_stdbit_leading_zeros (unsigned long __v) __NIJI_NOTHROW {return stdc_leading_zeros_ul (__v); }
+inline unsigned int __niji_stdbit_leading_zeros (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_leading_zeros_ull (__v); }
+inline unsigned int __niji_stdbit_leading_ones (unsigned char __v) __NIJI_NOTHROW {return stdc_leading_ones_uc (__v); }
+inline unsigned int __niji_stdbit_leading_ones (unsigned short __v) __NIJI_NOTHROW {return stdc_leading_ones_us (__v); }
+inline unsigned int __niji_stdbit_leading_ones (unsigned int __v) __NIJI_NOTHROW {return stdc_leading_ones_ui (__v); }
+inline unsigned int __niji_stdbit_leading_ones (unsigned long __v) __NIJI_NOTHROW {return stdc_leading_ones_ul (__v); }
+inline unsigned int __niji_stdbit_leading_ones (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_leading_ones_ull (__v); }
+inline unsigned int __niji_stdbit_trailing_zeros (unsigned char __v) __NIJI_NOTHROW {return stdc_trailing_zeros_uc (__v); }
+inline unsigned int __niji_stdbit_trailing_zeros (unsigned short __v) __NIJI_NOTHROW {return stdc_trailing_zeros_us (__v); }
+inline unsigned int __niji_stdbit_trailing_zeros (unsigned int __v) __NIJI_NOTHROW {return stdc_trailing_zeros_ui (__v); }
+inline unsigned int __niji_stdbit_trailing_zeros (unsigned long __v) __NIJI_NOTHROW {return stdc_trailing_zeros_ul (__v); }
+inline unsigned int __niji_stdbit_trailing_zeros (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_trailing_zeros_ull (__v); }
+inline unsigned int __niji_stdbit_trailing_ones (unsigned char __v) __NIJI_NOTHROW {return stdc_trailing_ones_uc (__v); }
+inline unsigned int __niji_stdbit_trailing_ones (unsigned short __v) __NIJI_NOTHROW {return stdc_trailing_ones_us (__v); }
+inline unsigned int __niji_stdbit_trailing_ones (unsigned int __v) __NIJI_NOTHROW {return stdc_trailing_ones_ui (__v); }
+inline unsigned int __niji_stdbit_trailing_ones (unsigned long __v) __NIJI_NOTHROW {return stdc_trailing_ones_ul (__v); }
+inline unsigned int __niji_stdbit_trailing_ones (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_trailing_ones_ull (__v); }
+inline unsigned int __niji_stdbit_first_leading_zero (unsigned char __v) __NIJI_NOTHROW {return stdc_first_leading_zero_uc (__v); }
+inline unsigned int __niji_stdbit_first_leading_zero (unsigned short __v) __NIJI_NOTHROW {return stdc_first_leading_zero_us (__v); }
+inline unsigned int __niji_stdbit_first_leading_zero (unsigned int __v) __NIJI_NOTHROW {return stdc_first_leading_zero_ui (__v); }
+inline unsigned int __niji_stdbit_first_leading_zero (unsigned long __v) __NIJI_NOTHROW {return stdc_first_leading_zero_ul (__v); }
+inline unsigned int __niji_stdbit_first_leading_zero (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_first_leading_zero_ull (__v); }
+inline unsigned int __niji_stdbit_first_leading_one (unsigned char __v) __NIJI_NOTHROW {return stdc_first_leading_one_uc (__v); }
+inline unsigned int __niji_stdbit_first_leading_one (unsigned short __v) __NIJI_NOTHROW {return stdc_first_leading_one_us (__v); }
+inline unsigned int __niji_stdbit_first_leading_one (unsigned int __v) __NIJI_NOTHROW {return stdc_first_leading_one_ui (__v); }
+inline unsigned int __niji_stdbit_first_leading_one (unsigned long __v) __NIJI_NOTHROW {return stdc_first_leading_one_ul (__v); }
+inline unsigned int __niji_stdbit_first_leading_one (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_first_leading_one_ull (__v); }
+inline unsigned int __niji_stdbit_first_trailing_zero (unsigned char __v) __NIJI_NOTHROW {return stdc_first_trailing_zero_uc (__v); }
+inline unsigned int __niji_stdbit_first_trailing_zero (unsigned short __v) __NIJI_NOTHROW {return stdc_first_trailing_zero_us (__v); }
+inline unsigned int __niji_stdbit_first_trailing_zero (unsigned int __v) __NIJI_NOTHROW {return stdc_first_trailing_zero_ui (__v); }
+inline unsigned int __niji_stdbit_first_trailing_zero (unsigned long __v) __NIJI_NOTHROW {return stdc_first_trailing_zero_ul (__v); }
+inline unsigned int __niji_stdbit_first_trailing_zero (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_first_trailing_zero_ull (__v); }
+inline unsigned int __niji_stdbit_first_trailing_one (unsigned char __v) __NIJI_NOTHROW {return stdc_first_trailing_one_uc (__v); }
+inline unsigned int __niji_stdbit_first_trailing_one (unsigned short __v) __NIJI_NOTHROW {return stdc_first_trailing_one_us (__v); }
+inline unsigned int __niji_stdbit_first_trailing_one (unsigned int __v) __NIJI_NOTHROW {return stdc_first_trailing_one_ui (__v); }
+inline unsigned int __niji_stdbit_first_trailing_one (unsigned long __v) __NIJI_NOTHROW {return stdc_first_trailing_one_ul (__v); }
+inline unsigned int __niji_stdbit_first_trailing_one (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_first_trailing_one_ull (__v); }
+inline unsigned int __niji_stdbit_count_zeros (unsigned char __v) __NIJI_NOTHROW {return stdc_count_zeros_uc (__v); }
+inline unsigned int __niji_stdbit_count_zeros (unsigned short __v) __NIJI_NOTHROW {return stdc_count_zeros_us (__v); }
+inline unsigned int __niji_stdbit_count_zeros (unsigned int __v) __NIJI_NOTHROW {return stdc_count_zeros_ui (__v); }
+inline unsigned int __niji_stdbit_count_zeros (unsigned long __v) __NIJI_NOTHROW {return stdc_count_zeros_ul (__v); }
+inline unsigned int __niji_stdbit_count_zeros (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_count_zeros_ull (__v); }
+inline unsigned int __niji_stdbit_count_ones (unsigned char __v) __NIJI_NOTHROW {return stdc_count_ones_uc (__v); }
+inline unsigned int __niji_stdbit_count_ones (unsigned short __v) __NIJI_NOTHROW {return stdc_count_ones_us (__v); }
+inline unsigned int __niji_stdbit_count_ones (unsigned int __v) __NIJI_NOTHROW {return stdc_count_ones_ui (__v); }
+inline unsigned int __niji_stdbit_count_ones (unsigned long __v) __NIJI_NOTHROW {return stdc_count_ones_ul (__v); }
+inline unsigned int __niji_stdbit_count_ones (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_count_ones_ull (__v); }
+inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned char __v) __NIJI_NOTHROW {return stdc_has_single_bit_uc (__v); }
+inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned short __v) __NIJI_NOTHROW {return stdc_has_single_bit_us (__v); }
+inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned int __v) __NIJI_NOTHROW {return stdc_has_single_bit_ui (__v); }
+inline __niji_stdbit_bool __niji_stdbit_has_single_bit (unsigned long __v) __NIJI_NOTHROW {return stdc_has_single_bit_ul (__v); }
+inline __niji_stdbit_bool __niji_stdbit_has_single_bit (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_has_single_bit_ull (__v); }
+inline unsigned int __niji_stdbit_bit_width (unsigned char __v) __NIJI_NOTHROW {return stdc_bit_width_uc (__v); }
+inline unsigned int __niji_stdbit_bit_width (unsigned short __v) __NIJI_NOTHROW {return stdc_bit_width_us (__v); }
+inline unsigned int __niji_stdbit_bit_width (unsigned int __v) __NIJI_NOTHROW {return stdc_bit_width_ui (__v); }
+inline unsigned int __niji_stdbit_bit_width (unsigned long __v) __NIJI_NOTHROW {return stdc_bit_width_ul (__v); }
+inline unsigned int __niji_stdbit_bit_width (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_bit_width_ull (__v); }
+inline unsigned char __niji_stdbit_bit_floor (unsigned char __v) __NIJI_NOTHROW {return stdc_bit_floor_uc (__v); }
+inline unsigned short __niji_stdbit_bit_floor (unsigned short __v) __NIJI_NOTHROW {return stdc_bit_floor_us (__v); }
+inline unsigned int __niji_stdbit_bit_floor (unsigned int __v) __NIJI_NOTHROW {return stdc_bit_floor_ui (__v); }
+inline unsigned long __niji_stdbit_bit_floor (unsigned long __v) __NIJI_NOTHROW {return stdc_bit_floor_ul (__v); }
+inline __niji_stdbit_ull __niji_stdbit_bit_floor (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_bit_floor_ull (__v); }
+inline unsigned char __niji_stdbit_bit_ceil (unsigned char __v) __NIJI_NOTHROW {return stdc_bit_ceil_uc (__v); }
+inline unsigned short __niji_stdbit_bit_ceil (unsigned short __v) __NIJI_NOTHROW {return stdc_bit_ceil_us (__v); }
+inline unsigned int __niji_stdbit_bit_ceil (unsigned int __v) __NIJI_NOTHROW {return stdc_bit_ceil_ui (__v); }
+inline unsigned long __niji_stdbit_bit_ceil (unsigned long __v) __NIJI_NOTHROW {return stdc_bit_ceil_ul (__v); }
+inline __niji_stdbit_ull __niji_stdbit_bit_ceil (__niji_stdbit_ull __v) __NIJI_NOTHROW {return stdc_bit_ceil_ull (__v); }
 }
 
 /* In C++ the type-generic names are macros too, over the overload set above. */

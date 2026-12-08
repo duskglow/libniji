@@ -1,0 +1,18 @@
+{"task": "RELEASE-SNAPSHOT-1129B",
+ "result": "snapshot-ready at d6277baf0214fdb1e26faf47fdb2c8bebda80d7e (serial 2026-11-29.2, the first validate.py run: 109 pass, 0 new, 100 recorded differences)",
+ "branch": "task/release-snapshot-1129b",
+ "head": "a8bfdd3c7",
+ "jobs": [{"host": "shiki", "label": "release-snapshot-1129b-gate-5"},
+          {"host": "shiki", "label": "release-snapshot-1129b-plants-5"}],
+ "rulings": [{"item": "#8946 hc's 39 coexist rseq failures: a defect in GAPS-R's check, not in the headers (the coexist include dir's own linux link reached <linux/rseq.h>)",
+              "recommendation": "answered by the coordinator: rerun hc with the fixed fragment over the same debs (done: 0 failed of 28544 on every flavour); the fix 38d2c8930 lands with this branch"}],
+ "informational": [
+   "gate-2 (old head) was ended by an outside SIGTERM at 07:20:19Z (rc 143) and its children kept running in the role until I ended them; gate-1 the same (rc 143)",
+   "driver findings not fixed here: run --retry <ids> (a retry still edits the stamp's inputs: dupval, hdrdiff, y14r, hc); kit/lint should check step input files that live outside the kit (dupval's base list); steps.toml is loaded once (restart after a change)",
+   "kit edits in leg 2 (the first run's defects): dup-listed-base.tsv added; y14r.sh temp dir shortened (PT_INTERP 28 bytes); hdrdiff.sh takes a debs directory; hc.sh applies a head-keyed overlay (hc-overlay/<head>/, logged with hashes) for the ruled fragment fix",
+   "lint after the run reports the run's own outputs (debs.sha, gai-p23x stamps: 17 on Zen 1, 14 on Skylake-SP); the kit scripts stay at 0"],
+ "refused": [],
+ "impact": [
+   {"kind": "tooling", "what": "snapshot validation wall, first job to last end (includes this leg's reruns of dupval, hdrdiff, y14r, eetwet, fp, hc)", "before": 12476, "after": 9915, "unit": "s", "measured": true},
+   {"kind": "correctness", "what": "rseq fallback check valid on an include dir that carries its own kernel UAPI links (coexist): false failures", "before": 39, "after": 0, "unit": "configs", "measured": true},
+   {"kind": "unblock", "what": "snapshot 2026-11-29.2 (GAPS-R's <sys/rseq.h> for Yohane's llvm-19) staged and SNAPSHOT-READY", "before": null, "after": null, "unit": null, "measured": true}]}

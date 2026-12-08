@@ -6,6 +6,17 @@
 
 #include <features.h>
 #include <sys/types.h>
+/* The kernel's SOL_SOCKET, SO_*, SCM_* and socket ioctl names (with what <asm/socket.h> itself includes) where its UAPI
+   header is reachable, in the configurations of __USE_MISC, as the reference takes them (black-box probe,
+   HEADERS-STATX-KERNEL): the options of the installed kernel's interface. Elsewhere, and without it, the definitions
+   below (the reference does not compile without it in those configurations). */
+#ifdef __USE_MISC
+# ifdef __has_include
+#  if __has_include (<asm/socket.h>)
+#   include <asm/socket.h>
+#  endif
+# endif
+#endif
 
 __NIJI_BEGIN_C
 

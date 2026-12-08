@@ -5,11 +5,45 @@
 
 #include <features.h>
 #include <stdint.h>
+/* The compiler's <stddef.h> (max_align_t, ptrdiff_t, offsetof, ...), as the reference shows it in every configuration:
+   its own definition of max_align_t, so the program's <stddef.h> in either order declares the one type. */
+#include <stddef.h>
+/* The kernel's definitions (struct rseq, struct rseq_cs, the rseq enumerations, and what <linux/rseq.h> itself
+   includes) where its UAPI header is reachable, as the reference takes them (black-box probe, HEADERS-STAGE2-GAPS-R):
+   a program that also includes <linux/rseq.h>, before or after, sees the one definition of each. */
+#ifdef __has_include
+# if __has_include (<linux/rseq.h>)
+#  include <linux/rseq.h>
+# endif
+#endif
 
 __NIJI_BEGIN_C
 
-@@owns NULL
+@@owns NULL max_align_t rseq __LITTLE_ENDIAN
 @@emit
+
+#ifndef _LINUX_RSEQ_H
+/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STAGE2-GAPS-R): the kernel's
+   four enumerations (no macros of their names), struct rseq_cs, and struct rseq with the members up to flags only;
+   the kernel's offsets, size 32 and alignment 32 (the area the loader registers). */
+@@enum rseq_cpu_id_state plain
+@@enum rseq_flags plain
+@@enum rseq_cs_flags_bit plain
+@@enum rseq_cs_flags plain
+struct rseq_cs {
+  uint32_t version;
+  uint32_t flags;
+  uint64_t start_ip;
+  uint64_t post_commit_offset;
+  uint64_t abort_ip;
+} __attribute__ ((__aligned__ (32)));
+struct rseq {
+  uint32_t cpu_id_start;
+  uint32_t cpu_id;
+  uint64_t rseq_cs;
+  uint32_t flags;
+} __attribute__ ((__aligned__ (32)));
+#endif
 
 @@if NULL
 # ifndef NULL

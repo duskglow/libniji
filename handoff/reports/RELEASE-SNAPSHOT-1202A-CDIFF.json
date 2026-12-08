@@ -1,0 +1,21 @@
+{
+  "task": "RELEASE-SNAPSHOT-1202A-CDIFF",
+  "result": "the two NEW cdiff rows of 2026-12-02.1 were inetutils' getcwd long-file-name conftest killed once by its own alarm ($? = 142, niji side only, the only 142 in the run), as A-28: repeats on the same Skylake-SP host with the staged 1202.1 debs niji yes 6/6, stock 12/12; recorded as A-31/A-32; verdict SNAPSHOT-READY 10d81ffb254194c9520149fad32d24553a0120f4",
+  "branch": "task/release-snapshot-1202a-cdiff",
+  "head": "bad3d513a",
+  "jobs": [
+    {"host": "mei", "label": "release-snapshot-1202a-cdiff-gate"}
+  ],
+  "rulings": [
+    {"item": "end the conftest-timeout class of cdiff rows (two runs in a row, libunistring then inetutils)", "recommendation": "cdiff reruns a package once when a side's config.log shows a conftest ended by a signal ($? >= 128) and that probe differs, before comparing; keep the row only if the rerun still differs"}
+  ],
+  "informational": [
+    "evidence job on mei (rc 0, not head-bound): rs1202a-cdiff-rep1 (inetutils cdiff repeats, 6 runs)",
+    "inetutils configure in the snapshot run: stockA 752 s (incl. setup), stockB 831 s, niji 953 s, s239 807 s; repeated without load 124-139 s each side; over 407 packages the niji/s239 configure time ratio is 0.998 (no systematic niji-side slowdown)",
+    "conftest duration itself is not in the logs (config.log has no timestamps)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-02.1 verdict NOT-READY: cdiff -> SNAPSHOT-READY (record of the published snapshot)", "before": 2, "after": 0, "unit": "new differences", "measured": true}
+  ]
+}

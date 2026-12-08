@@ -1,0 +1,23 @@
+{
+  "task": "REVIEW-MALLOC-SECCOMP-SSHD",
+  "result": "COMPLETE: chain MALLOC-SECCOMP-SSHD is not a rabbit hole: the fix was proven on Aqours' image in leg 1; 2 of 3 reds are hand-back procedure and 2 of 3 'gains' are costs; continue with named changes (re-prove the final code on the image, run -4 on the EPYC host, widen nothing more)",
+  "branch": "task/review-malloc-seccomp-sshd",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "A release blocker lands its smallest proven fix first (the snapshot ships with it); the general fix follows as a stacked story. Leg 1 had an image-proven fix 2.5 h after the report; the widening under #8968 brought the start-up cost, the instr red and two extra legs while Aqours waited about 10 h", "recommendation": "adopt as a standing rule for blocker stories"},
+    {"item": "Owe #297 (the hand-back check turns PENDING JOBS red when jobs are running) is deferred to after spin-up, yet it cost this blocker a whole leg (leg 3: 2 h 34 m, no code change)", "recommendation": "bring #297 forward; meanwhile the coordinator runs ops handback-check again after the named jobs end, instead of drafting a continuation, when the only reds are 'queued or running'"}
+  ],
+  "informational": [
+    "Flag #9003: the final code (c95486987) has no VM ssh-login proof; only leg 1's head (3ba67b622) was proven on the image; recommend one login on -4's final head before the blocker snapshot",
+    "Flag #9004: -4 runs on the Xeon build host, but the only startup_instr_c row is keyed AMD EPYC 7551, so it cannot verify the red on its role",
+    "Premise: the tripwire's 3 measured gains include runtime::start +990 B and numa_place +4 faults, which are costs filed under size and faults (owe #32: impact needs a direction); the real gain (correctness, unblock) has no numbers and counts as none",
+    "Section 9 start-up checks take about 2 h (cargo xtask test: 7574 tests in 3749 s) but leave out the cbench_startup instr-limit rows, the check that went red; add them, and have precheck compare start-up cost entries against bench/instr_limits.tsv",
+    "Plants: 8 jobs (5.2 h) for 6 plants; 4 were reruns from mutants that did not build or folded away; a non-building mutant should be reported before the baseline run",
+    "After the freeze (the restricted-environments line, with #8984): RLIMIT_AS by trying the reservation and halving on ENOMEM, and the topology from the vDSO getcpu node, could remove both start-up reads; not measured yet"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning review; no code", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

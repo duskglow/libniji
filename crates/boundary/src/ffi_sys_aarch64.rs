@@ -209,6 +209,7 @@ unsafe extern "C" {
     pub(crate) safe fn niji_sys_socketpair(a0: i64, a1: i64, a2: i64, a3: *mut c_void) -> i64;
     pub(crate) safe fn niji_sys_bind(a0: i64, a1: *const c_void, a2: i64) -> i64;
     pub(crate) safe fn niji_sys_listen(a0: i64, a1: i64) -> i64;
+    pub(crate) safe fn niji_sys_accept(a0: i64, a1: *mut c_void, a2: *mut c_void) -> i64;
     pub(crate) safe fn niji_sys_accept4(a0: i64, a1: *mut c_void, a2: *mut c_void, a3: i64) -> i64;
     pub(crate) safe fn niji_sys_connect(a0: i64, a1: *const c_void, a2: i64) -> i64;
     pub(crate) safe fn niji_sys_shutdown(a0: i64, a1: i64) -> i64;

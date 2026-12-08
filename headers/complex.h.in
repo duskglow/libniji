@@ -1,0 +1,20 @@
+@@generated
+/* complex.h: complex arithmetic (C 7.3, XSH <complex.h>, TS 18661-3 for the _FloatN forms). The imaginary unit is
+   GCC's imaginary constant (`1.0iF`, GCC manual "Complex Numbers") and the CMPLX family GCC's `__builtin_complex`
+   (manual "Other Built-in Functions"), so both are constant expressions usable in static initializers (C 7.3.1 p4,
+   7.3.9.3). `imaginary` and `_Imaginary_I` are not defined: the compiler has no imaginary types (C 7.3.1 p5, Annex G
+   optional). In C++ the C++ library's <complex.h> decides whether this header is read at all. */
+#ifndef __NIJI_H_complex_h
+#define __NIJI_H_complex_h 1
+
+#include <features.h>
+
+__NIJI_BEGIN_C
+
+@@emit-c
+
+__NIJI_END_C
+
+@@fragments
+
+#endif

@@ -76,6 +76,14 @@ prints limit lines in this format from a counted run (limit = count + max(2 inst
 diffs them against the current file (LOOSE = more than 5% above the proposal, WOULD-FAIL, NEW, NO-ROW) and edits nothing.
 The owner still edits the limit files.
 
+**A counted run of `cbench_hot` runs one round per row (D-X.195).** A timing run keeps the best of 7 rounds; a count
+needs no best-of, so with `CBENCH_COUNTERS` set its `MEASURE` takes the round count from `ctr_rounds()`
+(`bench/c/cbench_counters.h`: 1 when counted) and divides by the iterations of that round. Every limited row's
+count stayed within the limits' tolerance (before/after in D-X.195), and the counted run costs about a seventh of
+its 7-round time. `python3 bench/check_counted_pass.py <exe> <source.c> <row>` checks it with a counter of its own on
+the whole process: the counted run must account for 1 round of the row, the timing run for 7. The other C benchmarks
+still count all their rounds.
+
 **The counted runs repeat exactly (D-X.159).** Every counted run executes with address randomisation off (the
 counter header `bench/c/cbench_counters.h` sets `ADDR_NO_RANDOMIZE` and re-executes the program when
 `CBENCH_COUNTERS` is set), and the user-only instructions event is part of the pinned counter group, so the kernel
@@ -85,7 +93,22 @@ the user+kernel count (interrupts taken while the row runs: 0.1 to 0.3 instructi
 percent on 64 KiB copies). `cargo xtask bench --count-runs N` (default 3) sets the number of counted runs per side;
 a row with an instruction limit whose libniji count moves over them by more than the limits' tolerance,
 max(2 instructions, 2%), fails the run as `COUNT-SPREAD`, so the limit check never passes or fails by chance. `--counters-only` checks it
-too, so `cargo xtask bench --counters-only --count-runs 5 --only <benches>` is a repeat test of their counts.
+too (over every counted limited row, also one without a `budgets.tsv` row), so
+`cargo xtask bench --counters-only --count-runs 5 --only <benches>` is a repeat test of their counts.
+
+**The counted-only path (CI-INSTR-COUNTED-PATH).** `--counters-only` runs no timing round, and checks the counted run
+as a timed run does: the instruction limits (INSTR-REGRESS, or a limited row with no count), COUNT-SPREAD and a
+non-empty table. `--time-only a,b` (implies `--counters-only`) times those selected benchmarks alone and judges their
+rows (`max_ns`, `ratio_to`, `ratio_host`) as a full run does; every selected benchmark is still counted. Its success
+line names what it checked and what it did not time (`bench: all checked budgets met: 12 timed rows (cbench_startup),
+N instruction limits; M rows of ... not timed`): the untimed rows' time budgets are the merge bench's. A run that
+times nothing leaves the timing files of an earlier run (`ratio_host.tsv`, `rounds.tsv`, `bench_times.tsv`) as they
+are. `--niji-only` counts the libniji side only: no glibc build or counted run, the glibc and ratio columns print
+`-` (table and `counters.tsv`); the limits and COUNT-SPREAD, which bound libniji only, are unchanged. It is refused on
+a CPU of `bench/cycle_cpus.tsv` when a timed `ratio_host` row needs the cycles ratio. The CI instruction check runs
+`cargo xtask bench --counters-only --niji-only --runs 1 --only cbench_memref,cbench_hot,cbench_startup --time-only cbench_startup`:
+the 8 start-up `max_ns` rows are the only rows of those benchmarks gated by time on its host; the merge bench keeps
+the timing of all rows and both counted sides (owner rulings on CI-INSTR-NO-ROUNDS and CI-INSTR-NIJI-ONLY-COUNTS, 12-08).
 
 **Bands used on this page:** faster (< 0.95), at parity (0.95 to 1.05), slower (> 1.05).
 

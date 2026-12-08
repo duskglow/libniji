@@ -1,0 +1,25 @@
+# Plants of GATE-XTASK-TESTS-PATH (cargo xtask plants; docs/plants.md): the compile cache of the header checks
+# (spec/tools/unit_cache.py), against xtask's headers::slices::s12 header_check_cache_follows_its_inputs (three
+# header_check runs, then unit_cache.py --self-test). Not planted (timing only, no deterministic catch): the per-tree
+# walk lock and the RACY age rule of a directory listing (a change in the same clock tick as the listing).
+gxtp-no-dep-check | spec/tools/unit_cache.py | lit:            if seen[e[0]] is not None and seen[e[0]] == e[1]: ==>             if seen[e[0]] is not None: | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:features.h changed
+gxtp-no-listing | spec/tools/unit_cache.py | lit:        listing = [(o, store.tree(d)) for o, d in order + implicit] ==>         listing = [(o, "") for o, d in order + implicit] | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:stdarg.h added
+gxtp-stale-tree | spec/tools/unit_cache.py | lit:                if old or not racy and all(dir_sig(p) == s for p, s in sigs): ==>                 if True: | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:stdarg.h added
+gxtp-no-ident | spec/tools/unit_cache.py | lit:        for part in (repr(VERSION), store.ident(exe), repr(canon), ==>         for part in (repr(VERSION), repr(canon), | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:another compiler
+gxtp-no-content | spec/tools/unit_cache.py | lit:            h.update(hashlib.sha256(c).digest()) ==>             pass | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:cached run differs|first run|unchanged
+gxtp-no-normalize | spec/tools/unit_cache.py | lit:                store.add(run.key, nd, digest, r.returncode, run.normalize(out), run.normalize(err)) ==>                 store.add(run.key, nd, digest, r.returncode, out, err) | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:failing result replayed|cached run differs
+gxtp-no-angle-rule | spec/tools/unit_cache.py | lit:            if main and not names_only_angle(data): ==>             if False: | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:main file naming a header
+gxtp-no-stdin-key | spec/tools/unit_cache.py | lit:        h.update(hashlib.sha256(stdin_text).digest()) ==>         pass | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:standard input, other text
+gxtp-one-variant | spec/tools/unit_cache.py | lit:VARIANTS = 4 ==> VARIANTS = 1 | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:features.h put back
+gxtp-fatal-stored | spec/tools/unit_cache.py | lit:        if deps is None and r.returncode == 0 and any( ==>         if deps is None and any( | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:fatal error, features.h changed
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# gxtp-no-dep-check: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-listing: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-stale-tree: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-ident: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-content: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-normalize: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-angle-rule: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-no-stdin-key: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-one-variant: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# gxtp-fatal-stored: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs

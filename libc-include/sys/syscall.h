@@ -6,1869 +6,1123 @@
 #include <asm/unistd.h>
 
 #ifdef __NR_read
-# ifndef SYS_read
-#  define SYS_read __NR_read
-# endif
+# define SYS_read __NR_read
 #endif
 #ifdef __NR_write
-# ifndef SYS_write
-#  define SYS_write __NR_write
-# endif
+# define SYS_write __NR_write
 #endif
 #ifdef __NR_open
-# ifndef SYS_open
-#  define SYS_open __NR_open
-# endif
+# define SYS_open __NR_open
 #endif
 #ifdef __NR_close
-# ifndef SYS_close
-#  define SYS_close __NR_close
-# endif
+# define SYS_close __NR_close
 #endif
 #ifdef __NR_stat
-# ifndef SYS_stat
-#  define SYS_stat __NR_stat
-# endif
+# define SYS_stat __NR_stat
 #endif
 #ifdef __NR_fstat
-# ifndef SYS_fstat
-#  define SYS_fstat __NR_fstat
-# endif
+# define SYS_fstat __NR_fstat
 #endif
 #ifdef __NR_lstat
-# ifndef SYS_lstat
-#  define SYS_lstat __NR_lstat
-# endif
+# define SYS_lstat __NR_lstat
 #endif
 #ifdef __NR_poll
-# ifndef SYS_poll
-#  define SYS_poll __NR_poll
-# endif
+# define SYS_poll __NR_poll
 #endif
 #ifdef __NR_lseek
-# ifndef SYS_lseek
-#  define SYS_lseek __NR_lseek
-# endif
+# define SYS_lseek __NR_lseek
 #endif
 #ifdef __NR_mmap
-# ifndef SYS_mmap
-#  define SYS_mmap __NR_mmap
-# endif
+# define SYS_mmap __NR_mmap
 #endif
 #ifdef __NR_mprotect
-# ifndef SYS_mprotect
-#  define SYS_mprotect __NR_mprotect
-# endif
+# define SYS_mprotect __NR_mprotect
 #endif
 #ifdef __NR_munmap
-# ifndef SYS_munmap
-#  define SYS_munmap __NR_munmap
-# endif
+# define SYS_munmap __NR_munmap
 #endif
 #ifdef __NR_brk
-# ifndef SYS_brk
-#  define SYS_brk __NR_brk
-# endif
+# define SYS_brk __NR_brk
 #endif
 #ifdef __NR_rt_sigaction
-# ifndef SYS_rt_sigaction
-#  define SYS_rt_sigaction __NR_rt_sigaction
-# endif
+# define SYS_rt_sigaction __NR_rt_sigaction
 #endif
 #ifdef __NR_rt_sigprocmask
-# ifndef SYS_rt_sigprocmask
-#  define SYS_rt_sigprocmask __NR_rt_sigprocmask
-# endif
+# define SYS_rt_sigprocmask __NR_rt_sigprocmask
 #endif
 #ifdef __NR_rt_sigreturn
-# ifndef SYS_rt_sigreturn
-#  define SYS_rt_sigreturn __NR_rt_sigreturn
-# endif
+# define SYS_rt_sigreturn __NR_rt_sigreturn
 #endif
 #ifdef __NR_ioctl
-# ifndef SYS_ioctl
-#  define SYS_ioctl __NR_ioctl
-# endif
+# define SYS_ioctl __NR_ioctl
 #endif
 #ifdef __NR_pread64
-# ifndef SYS_pread64
-#  define SYS_pread64 __NR_pread64
-# endif
+# define SYS_pread64 __NR_pread64
 #endif
 #ifdef __NR_pwrite64
-# ifndef SYS_pwrite64
-#  define SYS_pwrite64 __NR_pwrite64
-# endif
+# define SYS_pwrite64 __NR_pwrite64
 #endif
 #ifdef __NR_readv
-# ifndef SYS_readv
-#  define SYS_readv __NR_readv
-# endif
+# define SYS_readv __NR_readv
 #endif
 #ifdef __NR_writev
-# ifndef SYS_writev
-#  define SYS_writev __NR_writev
-# endif
+# define SYS_writev __NR_writev
 #endif
 #ifdef __NR_access
-# ifndef SYS_access
-#  define SYS_access __NR_access
-# endif
+# define SYS_access __NR_access
 #endif
 #ifdef __NR_pipe
-# ifndef SYS_pipe
-#  define SYS_pipe __NR_pipe
-# endif
+# define SYS_pipe __NR_pipe
 #endif
 #ifdef __NR_select
-# ifndef SYS_select
-#  define SYS_select __NR_select
-# endif
+# define SYS_select __NR_select
 #endif
 #ifdef __NR_sched_yield
-# ifndef SYS_sched_yield
-#  define SYS_sched_yield __NR_sched_yield
-# endif
+# define SYS_sched_yield __NR_sched_yield
 #endif
 #ifdef __NR_mremap
-# ifndef SYS_mremap
-#  define SYS_mremap __NR_mremap
-# endif
+# define SYS_mremap __NR_mremap
 #endif
 #ifdef __NR_msync
-# ifndef SYS_msync
-#  define SYS_msync __NR_msync
-# endif
+# define SYS_msync __NR_msync
 #endif
 #ifdef __NR_mincore
-# ifndef SYS_mincore
-#  define SYS_mincore __NR_mincore
-# endif
+# define SYS_mincore __NR_mincore
 #endif
 #ifdef __NR_madvise
-# ifndef SYS_madvise
-#  define SYS_madvise __NR_madvise
-# endif
+# define SYS_madvise __NR_madvise
 #endif
 #ifdef __NR_shmget
-# ifndef SYS_shmget
-#  define SYS_shmget __NR_shmget
-# endif
+# define SYS_shmget __NR_shmget
 #endif
 #ifdef __NR_shmat
-# ifndef SYS_shmat
-#  define SYS_shmat __NR_shmat
-# endif
+# define SYS_shmat __NR_shmat
 #endif
 #ifdef __NR_shmctl
-# ifndef SYS_shmctl
-#  define SYS_shmctl __NR_shmctl
-# endif
+# define SYS_shmctl __NR_shmctl
 #endif
 #ifdef __NR_dup
-# ifndef SYS_dup
-#  define SYS_dup __NR_dup
-# endif
+# define SYS_dup __NR_dup
 #endif
 #ifdef __NR_dup2
-# ifndef SYS_dup2
-#  define SYS_dup2 __NR_dup2
-# endif
+# define SYS_dup2 __NR_dup2
 #endif
 #ifdef __NR_pause
-# ifndef SYS_pause
-#  define SYS_pause __NR_pause
-# endif
+# define SYS_pause __NR_pause
 #endif
 #ifdef __NR_nanosleep
-# ifndef SYS_nanosleep
-#  define SYS_nanosleep __NR_nanosleep
-# endif
+# define SYS_nanosleep __NR_nanosleep
 #endif
 #ifdef __NR_getitimer
-# ifndef SYS_getitimer
-#  define SYS_getitimer __NR_getitimer
-# endif
+# define SYS_getitimer __NR_getitimer
 #endif
 #ifdef __NR_alarm
-# ifndef SYS_alarm
-#  define SYS_alarm __NR_alarm
-# endif
+# define SYS_alarm __NR_alarm
 #endif
 #ifdef __NR_setitimer
-# ifndef SYS_setitimer
-#  define SYS_setitimer __NR_setitimer
-# endif
+# define SYS_setitimer __NR_setitimer
 #endif
 #ifdef __NR_getpid
-# ifndef SYS_getpid
-#  define SYS_getpid __NR_getpid
-# endif
+# define SYS_getpid __NR_getpid
 #endif
 #ifdef __NR_sendfile
-# ifndef SYS_sendfile
-#  define SYS_sendfile __NR_sendfile
-# endif
+# define SYS_sendfile __NR_sendfile
 #endif
 #ifdef __NR_socket
-# ifndef SYS_socket
-#  define SYS_socket __NR_socket
-# endif
+# define SYS_socket __NR_socket
 #endif
 #ifdef __NR_connect
-# ifndef SYS_connect
-#  define SYS_connect __NR_connect
-# endif
+# define SYS_connect __NR_connect
 #endif
 #ifdef __NR_accept
-# ifndef SYS_accept
-#  define SYS_accept __NR_accept
-# endif
+# define SYS_accept __NR_accept
 #endif
 #ifdef __NR_sendto
-# ifndef SYS_sendto
-#  define SYS_sendto __NR_sendto
-# endif
+# define SYS_sendto __NR_sendto
 #endif
 #ifdef __NR_recvfrom
-# ifndef SYS_recvfrom
-#  define SYS_recvfrom __NR_recvfrom
-# endif
+# define SYS_recvfrom __NR_recvfrom
 #endif
 #ifdef __NR_sendmsg
-# ifndef SYS_sendmsg
-#  define SYS_sendmsg __NR_sendmsg
-# endif
+# define SYS_sendmsg __NR_sendmsg
 #endif
 #ifdef __NR_recvmsg
-# ifndef SYS_recvmsg
-#  define SYS_recvmsg __NR_recvmsg
-# endif
+# define SYS_recvmsg __NR_recvmsg
 #endif
 #ifdef __NR_shutdown
-# ifndef SYS_shutdown
-#  define SYS_shutdown __NR_shutdown
-# endif
+# define SYS_shutdown __NR_shutdown
 #endif
 #ifdef __NR_bind
-# ifndef SYS_bind
-#  define SYS_bind __NR_bind
-# endif
+# define SYS_bind __NR_bind
 #endif
 #ifdef __NR_listen
-# ifndef SYS_listen
-#  define SYS_listen __NR_listen
-# endif
+# define SYS_listen __NR_listen
 #endif
 #ifdef __NR_getsockname
-# ifndef SYS_getsockname
-#  define SYS_getsockname __NR_getsockname
-# endif
+# define SYS_getsockname __NR_getsockname
 #endif
 #ifdef __NR_getpeername
-# ifndef SYS_getpeername
-#  define SYS_getpeername __NR_getpeername
-# endif
+# define SYS_getpeername __NR_getpeername
 #endif
 #ifdef __NR_socketpair
-# ifndef SYS_socketpair
-#  define SYS_socketpair __NR_socketpair
-# endif
+# define SYS_socketpair __NR_socketpair
 #endif
 #ifdef __NR_setsockopt
-# ifndef SYS_setsockopt
-#  define SYS_setsockopt __NR_setsockopt
-# endif
+# define SYS_setsockopt __NR_setsockopt
 #endif
 #ifdef __NR_getsockopt
-# ifndef SYS_getsockopt
-#  define SYS_getsockopt __NR_getsockopt
-# endif
+# define SYS_getsockopt __NR_getsockopt
 #endif
 #ifdef __NR_clone
-# ifndef SYS_clone
-#  define SYS_clone __NR_clone
-# endif
+# define SYS_clone __NR_clone
 #endif
 #ifdef __NR_fork
-# ifndef SYS_fork
-#  define SYS_fork __NR_fork
-# endif
+# define SYS_fork __NR_fork
 #endif
 #ifdef __NR_vfork
-# ifndef SYS_vfork
-#  define SYS_vfork __NR_vfork
-# endif
+# define SYS_vfork __NR_vfork
 #endif
 #ifdef __NR_execve
-# ifndef SYS_execve
-#  define SYS_execve __NR_execve
-# endif
+# define SYS_execve __NR_execve
 #endif
 #ifdef __NR_exit
-# ifndef SYS_exit
-#  define SYS_exit __NR_exit
-# endif
+# define SYS_exit __NR_exit
 #endif
 #ifdef __NR_wait4
-# ifndef SYS_wait4
-#  define SYS_wait4 __NR_wait4
-# endif
+# define SYS_wait4 __NR_wait4
 #endif
 #ifdef __NR_kill
-# ifndef SYS_kill
-#  define SYS_kill __NR_kill
-# endif
+# define SYS_kill __NR_kill
 #endif
 #ifdef __NR_uname
-# ifndef SYS_uname
-#  define SYS_uname __NR_uname
-# endif
+# define SYS_uname __NR_uname
 #endif
 #ifdef __NR_semget
-# ifndef SYS_semget
-#  define SYS_semget __NR_semget
-# endif
+# define SYS_semget __NR_semget
 #endif
 #ifdef __NR_semop
-# ifndef SYS_semop
-#  define SYS_semop __NR_semop
-# endif
+# define SYS_semop __NR_semop
 #endif
 #ifdef __NR_semctl
-# ifndef SYS_semctl
-#  define SYS_semctl __NR_semctl
-# endif
+# define SYS_semctl __NR_semctl
 #endif
 #ifdef __NR_shmdt
-# ifndef SYS_shmdt
-#  define SYS_shmdt __NR_shmdt
-# endif
+# define SYS_shmdt __NR_shmdt
 #endif
 #ifdef __NR_msgget
-# ifndef SYS_msgget
-#  define SYS_msgget __NR_msgget
-# endif
+# define SYS_msgget __NR_msgget
 #endif
 #ifdef __NR_msgsnd
-# ifndef SYS_msgsnd
-#  define SYS_msgsnd __NR_msgsnd
-# endif
+# define SYS_msgsnd __NR_msgsnd
 #endif
 #ifdef __NR_msgrcv
-# ifndef SYS_msgrcv
-#  define SYS_msgrcv __NR_msgrcv
-# endif
+# define SYS_msgrcv __NR_msgrcv
 #endif
 #ifdef __NR_msgctl
-# ifndef SYS_msgctl
-#  define SYS_msgctl __NR_msgctl
-# endif
+# define SYS_msgctl __NR_msgctl
 #endif
 #ifdef __NR_fcntl
-# ifndef SYS_fcntl
-#  define SYS_fcntl __NR_fcntl
-# endif
+# define SYS_fcntl __NR_fcntl
 #endif
 #ifdef __NR_flock
-# ifndef SYS_flock
-#  define SYS_flock __NR_flock
-# endif
+# define SYS_flock __NR_flock
 #endif
 #ifdef __NR_fsync
-# ifndef SYS_fsync
-#  define SYS_fsync __NR_fsync
-# endif
+# define SYS_fsync __NR_fsync
 #endif
 #ifdef __NR_fdatasync
-# ifndef SYS_fdatasync
-#  define SYS_fdatasync __NR_fdatasync
-# endif
+# define SYS_fdatasync __NR_fdatasync
 #endif
 #ifdef __NR_truncate
-# ifndef SYS_truncate
-#  define SYS_truncate __NR_truncate
-# endif
+# define SYS_truncate __NR_truncate
 #endif
 #ifdef __NR_ftruncate
-# ifndef SYS_ftruncate
-#  define SYS_ftruncate __NR_ftruncate
-# endif
+# define SYS_ftruncate __NR_ftruncate
 #endif
 #ifdef __NR_getdents
-# ifndef SYS_getdents
-#  define SYS_getdents __NR_getdents
-# endif
+# define SYS_getdents __NR_getdents
 #endif
 #ifdef __NR_getcwd
-# ifndef SYS_getcwd
-#  define SYS_getcwd __NR_getcwd
-# endif
+# define SYS_getcwd __NR_getcwd
 #endif
 #ifdef __NR_chdir
-# ifndef SYS_chdir
-#  define SYS_chdir __NR_chdir
-# endif
+# define SYS_chdir __NR_chdir
 #endif
 #ifdef __NR_fchdir
-# ifndef SYS_fchdir
-#  define SYS_fchdir __NR_fchdir
-# endif
+# define SYS_fchdir __NR_fchdir
 #endif
 #ifdef __NR_rename
-# ifndef SYS_rename
-#  define SYS_rename __NR_rename
-# endif
+# define SYS_rename __NR_rename
 #endif
 #ifdef __NR_mkdir
-# ifndef SYS_mkdir
-#  define SYS_mkdir __NR_mkdir
-# endif
+# define SYS_mkdir __NR_mkdir
 #endif
 #ifdef __NR_rmdir
-# ifndef SYS_rmdir
-#  define SYS_rmdir __NR_rmdir
-# endif
+# define SYS_rmdir __NR_rmdir
 #endif
 #ifdef __NR_creat
-# ifndef SYS_creat
-#  define SYS_creat __NR_creat
-# endif
+# define SYS_creat __NR_creat
 #endif
 #ifdef __NR_link
-# ifndef SYS_link
-#  define SYS_link __NR_link
-# endif
+# define SYS_link __NR_link
 #endif
 #ifdef __NR_unlink
-# ifndef SYS_unlink
-#  define SYS_unlink __NR_unlink
-# endif
+# define SYS_unlink __NR_unlink
 #endif
 #ifdef __NR_symlink
-# ifndef SYS_symlink
-#  define SYS_symlink __NR_symlink
-# endif
+# define SYS_symlink __NR_symlink
 #endif
 #ifdef __NR_readlink
-# ifndef SYS_readlink
-#  define SYS_readlink __NR_readlink
-# endif
+# define SYS_readlink __NR_readlink
 #endif
 #ifdef __NR_chmod
-# ifndef SYS_chmod
-#  define SYS_chmod __NR_chmod
-# endif
+# define SYS_chmod __NR_chmod
 #endif
 #ifdef __NR_fchmod
-# ifndef SYS_fchmod
-#  define SYS_fchmod __NR_fchmod
-# endif
+# define SYS_fchmod __NR_fchmod
 #endif
 #ifdef __NR_chown
-# ifndef SYS_chown
-#  define SYS_chown __NR_chown
-# endif
+# define SYS_chown __NR_chown
 #endif
 #ifdef __NR_fchown
-# ifndef SYS_fchown
-#  define SYS_fchown __NR_fchown
-# endif
+# define SYS_fchown __NR_fchown
 #endif
 #ifdef __NR_lchown
-# ifndef SYS_lchown
-#  define SYS_lchown __NR_lchown
-# endif
+# define SYS_lchown __NR_lchown
 #endif
 #ifdef __NR_umask
-# ifndef SYS_umask
-#  define SYS_umask __NR_umask
-# endif
+# define SYS_umask __NR_umask
 #endif
 #ifdef __NR_gettimeofday
-# ifndef SYS_gettimeofday
-#  define SYS_gettimeofday __NR_gettimeofday
-# endif
+# define SYS_gettimeofday __NR_gettimeofday
 #endif
 #ifdef __NR_getrlimit
-# ifndef SYS_getrlimit
-#  define SYS_getrlimit __NR_getrlimit
-# endif
+# define SYS_getrlimit __NR_getrlimit
 #endif
 #ifdef __NR_getrusage
-# ifndef SYS_getrusage
-#  define SYS_getrusage __NR_getrusage
-# endif
+# define SYS_getrusage __NR_getrusage
 #endif
 #ifdef __NR_sysinfo
-# ifndef SYS_sysinfo
-#  define SYS_sysinfo __NR_sysinfo
-# endif
+# define SYS_sysinfo __NR_sysinfo
 #endif
 #ifdef __NR_times
-# ifndef SYS_times
-#  define SYS_times __NR_times
-# endif
+# define SYS_times __NR_times
 #endif
 #ifdef __NR_ptrace
-# ifndef SYS_ptrace
-#  define SYS_ptrace __NR_ptrace
-# endif
+# define SYS_ptrace __NR_ptrace
 #endif
 #ifdef __NR_getuid
-# ifndef SYS_getuid
-#  define SYS_getuid __NR_getuid
-# endif
+# define SYS_getuid __NR_getuid
 #endif
 #ifdef __NR_syslog
-# ifndef SYS_syslog
-#  define SYS_syslog __NR_syslog
-# endif
+# define SYS_syslog __NR_syslog
 #endif
 #ifdef __NR_getgid
-# ifndef SYS_getgid
-#  define SYS_getgid __NR_getgid
-# endif
+# define SYS_getgid __NR_getgid
 #endif
 #ifdef __NR_setuid
-# ifndef SYS_setuid
-#  define SYS_setuid __NR_setuid
-# endif
+# define SYS_setuid __NR_setuid
 #endif
 #ifdef __NR_setgid
-# ifndef SYS_setgid
-#  define SYS_setgid __NR_setgid
-# endif
+# define SYS_setgid __NR_setgid
 #endif
 #ifdef __NR_geteuid
-# ifndef SYS_geteuid
-#  define SYS_geteuid __NR_geteuid
-# endif
+# define SYS_geteuid __NR_geteuid
 #endif
 #ifdef __NR_getegid
-# ifndef SYS_getegid
-#  define SYS_getegid __NR_getegid
-# endif
+# define SYS_getegid __NR_getegid
 #endif
 #ifdef __NR_setpgid
-# ifndef SYS_setpgid
-#  define SYS_setpgid __NR_setpgid
-# endif
+# define SYS_setpgid __NR_setpgid
 #endif
 #ifdef __NR_getppid
-# ifndef SYS_getppid
-#  define SYS_getppid __NR_getppid
-# endif
+# define SYS_getppid __NR_getppid
 #endif
 #ifdef __NR_getpgrp
-# ifndef SYS_getpgrp
-#  define SYS_getpgrp __NR_getpgrp
-# endif
+# define SYS_getpgrp __NR_getpgrp
 #endif
 #ifdef __NR_setsid
-# ifndef SYS_setsid
-#  define SYS_setsid __NR_setsid
-# endif
+# define SYS_setsid __NR_setsid
 #endif
 #ifdef __NR_setreuid
-# ifndef SYS_setreuid
-#  define SYS_setreuid __NR_setreuid
-# endif
+# define SYS_setreuid __NR_setreuid
 #endif
 #ifdef __NR_setregid
-# ifndef SYS_setregid
-#  define SYS_setregid __NR_setregid
-# endif
+# define SYS_setregid __NR_setregid
 #endif
 #ifdef __NR_getgroups
-# ifndef SYS_getgroups
-#  define SYS_getgroups __NR_getgroups
-# endif
+# define SYS_getgroups __NR_getgroups
 #endif
 #ifdef __NR_setgroups
-# ifndef SYS_setgroups
-#  define SYS_setgroups __NR_setgroups
-# endif
+# define SYS_setgroups __NR_setgroups
 #endif
 #ifdef __NR_setresuid
-# ifndef SYS_setresuid
-#  define SYS_setresuid __NR_setresuid
-# endif
+# define SYS_setresuid __NR_setresuid
 #endif
 #ifdef __NR_getresuid
-# ifndef SYS_getresuid
-#  define SYS_getresuid __NR_getresuid
-# endif
+# define SYS_getresuid __NR_getresuid
 #endif
 #ifdef __NR_setresgid
-# ifndef SYS_setresgid
-#  define SYS_setresgid __NR_setresgid
-# endif
+# define SYS_setresgid __NR_setresgid
 #endif
 #ifdef __NR_getresgid
-# ifndef SYS_getresgid
-#  define SYS_getresgid __NR_getresgid
-# endif
+# define SYS_getresgid __NR_getresgid
 #endif
 #ifdef __NR_getpgid
-# ifndef SYS_getpgid
-#  define SYS_getpgid __NR_getpgid
-# endif
+# define SYS_getpgid __NR_getpgid
 #endif
 #ifdef __NR_setfsuid
-# ifndef SYS_setfsuid
-#  define SYS_setfsuid __NR_setfsuid
-# endif
+# define SYS_setfsuid __NR_setfsuid
 #endif
 #ifdef __NR_setfsgid
-# ifndef SYS_setfsgid
-#  define SYS_setfsgid __NR_setfsgid
-# endif
+# define SYS_setfsgid __NR_setfsgid
 #endif
 #ifdef __NR_getsid
-# ifndef SYS_getsid
-#  define SYS_getsid __NR_getsid
-# endif
+# define SYS_getsid __NR_getsid
 #endif
 #ifdef __NR_capget
-# ifndef SYS_capget
-#  define SYS_capget __NR_capget
-# endif
+# define SYS_capget __NR_capget
 #endif
 #ifdef __NR_capset
-# ifndef SYS_capset
-#  define SYS_capset __NR_capset
-# endif
+# define SYS_capset __NR_capset
 #endif
 #ifdef __NR_rt_sigpending
-# ifndef SYS_rt_sigpending
-#  define SYS_rt_sigpending __NR_rt_sigpending
-# endif
+# define SYS_rt_sigpending __NR_rt_sigpending
 #endif
 #ifdef __NR_rt_sigtimedwait
-# ifndef SYS_rt_sigtimedwait
-#  define SYS_rt_sigtimedwait __NR_rt_sigtimedwait
-# endif
+# define SYS_rt_sigtimedwait __NR_rt_sigtimedwait
 #endif
 #ifdef __NR_rt_sigqueueinfo
-# ifndef SYS_rt_sigqueueinfo
-#  define SYS_rt_sigqueueinfo __NR_rt_sigqueueinfo
-# endif
+# define SYS_rt_sigqueueinfo __NR_rt_sigqueueinfo
 #endif
 #ifdef __NR_rt_sigsuspend
-# ifndef SYS_rt_sigsuspend
-#  define SYS_rt_sigsuspend __NR_rt_sigsuspend
-# endif
+# define SYS_rt_sigsuspend __NR_rt_sigsuspend
 #endif
 #ifdef __NR_sigaltstack
-# ifndef SYS_sigaltstack
-#  define SYS_sigaltstack __NR_sigaltstack
-# endif
+# define SYS_sigaltstack __NR_sigaltstack
 #endif
 #ifdef __NR_utime
-# ifndef SYS_utime
-#  define SYS_utime __NR_utime
-# endif
+# define SYS_utime __NR_utime
 #endif
 #ifdef __NR_mknod
-# ifndef SYS_mknod
-#  define SYS_mknod __NR_mknod
-# endif
+# define SYS_mknod __NR_mknod
 #endif
 #ifdef __NR_uselib
-# ifndef SYS_uselib
-#  define SYS_uselib __NR_uselib
-# endif
+# define SYS_uselib __NR_uselib
 #endif
 #ifdef __NR_personality
-# ifndef SYS_personality
-#  define SYS_personality __NR_personality
-# endif
+# define SYS_personality __NR_personality
 #endif
 #ifdef __NR_ustat
-# ifndef SYS_ustat
-#  define SYS_ustat __NR_ustat
-# endif
+# define SYS_ustat __NR_ustat
 #endif
 #ifdef __NR_statfs
-# ifndef SYS_statfs
-#  define SYS_statfs __NR_statfs
-# endif
+# define SYS_statfs __NR_statfs
 #endif
 #ifdef __NR_fstatfs
-# ifndef SYS_fstatfs
-#  define SYS_fstatfs __NR_fstatfs
-# endif
+# define SYS_fstatfs __NR_fstatfs
 #endif
 #ifdef __NR_sysfs
-# ifndef SYS_sysfs
-#  define SYS_sysfs __NR_sysfs
-# endif
+# define SYS_sysfs __NR_sysfs
 #endif
 #ifdef __NR_getpriority
-# ifndef SYS_getpriority
-#  define SYS_getpriority __NR_getpriority
-# endif
+# define SYS_getpriority __NR_getpriority
 #endif
 #ifdef __NR_setpriority
-# ifndef SYS_setpriority
-#  define SYS_setpriority __NR_setpriority
-# endif
+# define SYS_setpriority __NR_setpriority
 #endif
 #ifdef __NR_sched_setparam
-# ifndef SYS_sched_setparam
-#  define SYS_sched_setparam __NR_sched_setparam
-# endif
+# define SYS_sched_setparam __NR_sched_setparam
 #endif
 #ifdef __NR_sched_getparam
-# ifndef SYS_sched_getparam
-#  define SYS_sched_getparam __NR_sched_getparam
-# endif
+# define SYS_sched_getparam __NR_sched_getparam
 #endif
 #ifdef __NR_sched_setscheduler
-# ifndef SYS_sched_setscheduler
-#  define SYS_sched_setscheduler __NR_sched_setscheduler
-# endif
+# define SYS_sched_setscheduler __NR_sched_setscheduler
 #endif
 #ifdef __NR_sched_getscheduler
-# ifndef SYS_sched_getscheduler
-#  define SYS_sched_getscheduler __NR_sched_getscheduler
-# endif
+# define SYS_sched_getscheduler __NR_sched_getscheduler
 #endif
 #ifdef __NR_sched_get_priority_max
-# ifndef SYS_sched_get_priority_max
-#  define SYS_sched_get_priority_max __NR_sched_get_priority_max
-# endif
+# define SYS_sched_get_priority_max __NR_sched_get_priority_max
 #endif
 #ifdef __NR_sched_get_priority_min
-# ifndef SYS_sched_get_priority_min
-#  define SYS_sched_get_priority_min __NR_sched_get_priority_min
-# endif
+# define SYS_sched_get_priority_min __NR_sched_get_priority_min
 #endif
 #ifdef __NR_sched_rr_get_interval
-# ifndef SYS_sched_rr_get_interval
-#  define SYS_sched_rr_get_interval __NR_sched_rr_get_interval
-# endif
+# define SYS_sched_rr_get_interval __NR_sched_rr_get_interval
 #endif
 #ifdef __NR_mlock
-# ifndef SYS_mlock
-#  define SYS_mlock __NR_mlock
-# endif
+# define SYS_mlock __NR_mlock
 #endif
 #ifdef __NR_munlock
-# ifndef SYS_munlock
-#  define SYS_munlock __NR_munlock
-# endif
+# define SYS_munlock __NR_munlock
 #endif
 #ifdef __NR_mlockall
-# ifndef SYS_mlockall
-#  define SYS_mlockall __NR_mlockall
-# endif
+# define SYS_mlockall __NR_mlockall
 #endif
 #ifdef __NR_munlockall
-# ifndef SYS_munlockall
-#  define SYS_munlockall __NR_munlockall
-# endif
+# define SYS_munlockall __NR_munlockall
 #endif
 #ifdef __NR_vhangup
-# ifndef SYS_vhangup
-#  define SYS_vhangup __NR_vhangup
-# endif
+# define SYS_vhangup __NR_vhangup
 #endif
 #ifdef __NR_modify_ldt
-# ifndef SYS_modify_ldt
-#  define SYS_modify_ldt __NR_modify_ldt
-# endif
+# define SYS_modify_ldt __NR_modify_ldt
 #endif
 #ifdef __NR_pivot_root
-# ifndef SYS_pivot_root
-#  define SYS_pivot_root __NR_pivot_root
-# endif
+# define SYS_pivot_root __NR_pivot_root
 #endif
 #ifdef __NR__sysctl
-# ifndef SYS__sysctl
-#  define SYS__sysctl __NR__sysctl
-# endif
+# define SYS__sysctl __NR__sysctl
 #endif
 #ifdef __NR_prctl
-# ifndef SYS_prctl
-#  define SYS_prctl __NR_prctl
-# endif
+# define SYS_prctl __NR_prctl
 #endif
 #ifdef __NR_arch_prctl
-# ifndef SYS_arch_prctl
-#  define SYS_arch_prctl __NR_arch_prctl
-# endif
+# define SYS_arch_prctl __NR_arch_prctl
 #endif
 #ifdef __NR_adjtimex
-# ifndef SYS_adjtimex
-#  define SYS_adjtimex __NR_adjtimex
-# endif
+# define SYS_adjtimex __NR_adjtimex
 #endif
 #ifdef __NR_setrlimit
-# ifndef SYS_setrlimit
-#  define SYS_setrlimit __NR_setrlimit
-# endif
+# define SYS_setrlimit __NR_setrlimit
 #endif
 #ifdef __NR_chroot
-# ifndef SYS_chroot
-#  define SYS_chroot __NR_chroot
-# endif
+# define SYS_chroot __NR_chroot
 #endif
 #ifdef __NR_sync
-# ifndef SYS_sync
-#  define SYS_sync __NR_sync
-# endif
+# define SYS_sync __NR_sync
 #endif
 #ifdef __NR_acct
-# ifndef SYS_acct
-#  define SYS_acct __NR_acct
-# endif
+# define SYS_acct __NR_acct
 #endif
 #ifdef __NR_settimeofday
-# ifndef SYS_settimeofday
-#  define SYS_settimeofday __NR_settimeofday
-# endif
+# define SYS_settimeofday __NR_settimeofday
 #endif
 #ifdef __NR_mount
-# ifndef SYS_mount
-#  define SYS_mount __NR_mount
-# endif
+# define SYS_mount __NR_mount
 #endif
 #ifdef __NR_umount2
-# ifndef SYS_umount2
-#  define SYS_umount2 __NR_umount2
-# endif
+# define SYS_umount2 __NR_umount2
 #endif
 #ifdef __NR_swapon
-# ifndef SYS_swapon
-#  define SYS_swapon __NR_swapon
-# endif
+# define SYS_swapon __NR_swapon
 #endif
 #ifdef __NR_swapoff
-# ifndef SYS_swapoff
-#  define SYS_swapoff __NR_swapoff
-# endif
+# define SYS_swapoff __NR_swapoff
 #endif
 #ifdef __NR_reboot
-# ifndef SYS_reboot
-#  define SYS_reboot __NR_reboot
-# endif
+# define SYS_reboot __NR_reboot
 #endif
 #ifdef __NR_sethostname
-# ifndef SYS_sethostname
-#  define SYS_sethostname __NR_sethostname
-# endif
+# define SYS_sethostname __NR_sethostname
 #endif
 #ifdef __NR_setdomainname
-# ifndef SYS_setdomainname
-#  define SYS_setdomainname __NR_setdomainname
-# endif
+# define SYS_setdomainname __NR_setdomainname
 #endif
 #ifdef __NR_iopl
-# ifndef SYS_iopl
-#  define SYS_iopl __NR_iopl
-# endif
+# define SYS_iopl __NR_iopl
 #endif
 #ifdef __NR_ioperm
-# ifndef SYS_ioperm
-#  define SYS_ioperm __NR_ioperm
-# endif
+# define SYS_ioperm __NR_ioperm
 #endif
 #ifdef __NR_create_module
-# ifndef SYS_create_module
-#  define SYS_create_module __NR_create_module
-# endif
+# define SYS_create_module __NR_create_module
 #endif
 #ifdef __NR_init_module
-# ifndef SYS_init_module
-#  define SYS_init_module __NR_init_module
-# endif
+# define SYS_init_module __NR_init_module
 #endif
 #ifdef __NR_delete_module
-# ifndef SYS_delete_module
-#  define SYS_delete_module __NR_delete_module
-# endif
+# define SYS_delete_module __NR_delete_module
 #endif
 #ifdef __NR_get_kernel_syms
-# ifndef SYS_get_kernel_syms
-#  define SYS_get_kernel_syms __NR_get_kernel_syms
-# endif
+# define SYS_get_kernel_syms __NR_get_kernel_syms
 #endif
 #ifdef __NR_query_module
-# ifndef SYS_query_module
-#  define SYS_query_module __NR_query_module
-# endif
+# define SYS_query_module __NR_query_module
 #endif
 #ifdef __NR_quotactl
-# ifndef SYS_quotactl
-#  define SYS_quotactl __NR_quotactl
-# endif
+# define SYS_quotactl __NR_quotactl
 #endif
 #ifdef __NR_nfsservctl
-# ifndef SYS_nfsservctl
-#  define SYS_nfsservctl __NR_nfsservctl
-# endif
+# define SYS_nfsservctl __NR_nfsservctl
 #endif
 #ifdef __NR_getpmsg
-# ifndef SYS_getpmsg
-#  define SYS_getpmsg __NR_getpmsg
-# endif
+# define SYS_getpmsg __NR_getpmsg
 #endif
 #ifdef __NR_putpmsg
-# ifndef SYS_putpmsg
-#  define SYS_putpmsg __NR_putpmsg
-# endif
+# define SYS_putpmsg __NR_putpmsg
 #endif
 #ifdef __NR_afs_syscall
-# ifndef SYS_afs_syscall
-#  define SYS_afs_syscall __NR_afs_syscall
-# endif
+# define SYS_afs_syscall __NR_afs_syscall
 #endif
 #ifdef __NR_tuxcall
-# ifndef SYS_tuxcall
-#  define SYS_tuxcall __NR_tuxcall
-# endif
+# define SYS_tuxcall __NR_tuxcall
 #endif
 #ifdef __NR_security
-# ifndef SYS_security
-#  define SYS_security __NR_security
-# endif
+# define SYS_security __NR_security
 #endif
 #ifdef __NR_gettid
-# ifndef SYS_gettid
-#  define SYS_gettid __NR_gettid
-# endif
+# define SYS_gettid __NR_gettid
 #endif
 #ifdef __NR_readahead
-# ifndef SYS_readahead
-#  define SYS_readahead __NR_readahead
-# endif
+# define SYS_readahead __NR_readahead
 #endif
 #ifdef __NR_setxattr
-# ifndef SYS_setxattr
-#  define SYS_setxattr __NR_setxattr
-# endif
+# define SYS_setxattr __NR_setxattr
 #endif
 #ifdef __NR_lsetxattr
-# ifndef SYS_lsetxattr
-#  define SYS_lsetxattr __NR_lsetxattr
-# endif
+# define SYS_lsetxattr __NR_lsetxattr
 #endif
 #ifdef __NR_fsetxattr
-# ifndef SYS_fsetxattr
-#  define SYS_fsetxattr __NR_fsetxattr
-# endif
+# define SYS_fsetxattr __NR_fsetxattr
 #endif
 #ifdef __NR_getxattr
-# ifndef SYS_getxattr
-#  define SYS_getxattr __NR_getxattr
-# endif
+# define SYS_getxattr __NR_getxattr
 #endif
 #ifdef __NR_lgetxattr
-# ifndef SYS_lgetxattr
-#  define SYS_lgetxattr __NR_lgetxattr
-# endif
+# define SYS_lgetxattr __NR_lgetxattr
 #endif
 #ifdef __NR_fgetxattr
-# ifndef SYS_fgetxattr
-#  define SYS_fgetxattr __NR_fgetxattr
-# endif
+# define SYS_fgetxattr __NR_fgetxattr
 #endif
 #ifdef __NR_listxattr
-# ifndef SYS_listxattr
-#  define SYS_listxattr __NR_listxattr
-# endif
+# define SYS_listxattr __NR_listxattr
 #endif
 #ifdef __NR_llistxattr
-# ifndef SYS_llistxattr
-#  define SYS_llistxattr __NR_llistxattr
-# endif
+# define SYS_llistxattr __NR_llistxattr
 #endif
 #ifdef __NR_flistxattr
-# ifndef SYS_flistxattr
-#  define SYS_flistxattr __NR_flistxattr
-# endif
+# define SYS_flistxattr __NR_flistxattr
 #endif
 #ifdef __NR_removexattr
-# ifndef SYS_removexattr
-#  define SYS_removexattr __NR_removexattr
-# endif
+# define SYS_removexattr __NR_removexattr
 #endif
 #ifdef __NR_lremovexattr
-# ifndef SYS_lremovexattr
-#  define SYS_lremovexattr __NR_lremovexattr
-# endif
+# define SYS_lremovexattr __NR_lremovexattr
 #endif
 #ifdef __NR_fremovexattr
-# ifndef SYS_fremovexattr
-#  define SYS_fremovexattr __NR_fremovexattr
-# endif
+# define SYS_fremovexattr __NR_fremovexattr
 #endif
 #ifdef __NR_tkill
-# ifndef SYS_tkill
-#  define SYS_tkill __NR_tkill
-# endif
+# define SYS_tkill __NR_tkill
 #endif
 #ifdef __NR_time
-# ifndef SYS_time
-#  define SYS_time __NR_time
-# endif
+# define SYS_time __NR_time
 #endif
 #ifdef __NR_futex
-# ifndef SYS_futex
-#  define SYS_futex __NR_futex
-# endif
+# define SYS_futex __NR_futex
 #endif
 #ifdef __NR_sched_setaffinity
-# ifndef SYS_sched_setaffinity
-#  define SYS_sched_setaffinity __NR_sched_setaffinity
-# endif
+# define SYS_sched_setaffinity __NR_sched_setaffinity
 #endif
 #ifdef __NR_sched_getaffinity
-# ifndef SYS_sched_getaffinity
-#  define SYS_sched_getaffinity __NR_sched_getaffinity
-# endif
+# define SYS_sched_getaffinity __NR_sched_getaffinity
 #endif
 #ifdef __NR_set_thread_area
-# ifndef SYS_set_thread_area
-#  define SYS_set_thread_area __NR_set_thread_area
-# endif
+# define SYS_set_thread_area __NR_set_thread_area
 #endif
 #ifdef __NR_io_setup
-# ifndef SYS_io_setup
-#  define SYS_io_setup __NR_io_setup
-# endif
+# define SYS_io_setup __NR_io_setup
 #endif
 #ifdef __NR_io_destroy
-# ifndef SYS_io_destroy
-#  define SYS_io_destroy __NR_io_destroy
-# endif
+# define SYS_io_destroy __NR_io_destroy
 #endif
 #ifdef __NR_io_getevents
-# ifndef SYS_io_getevents
-#  define SYS_io_getevents __NR_io_getevents
-# endif
+# define SYS_io_getevents __NR_io_getevents
 #endif
 #ifdef __NR_io_submit
-# ifndef SYS_io_submit
-#  define SYS_io_submit __NR_io_submit
-# endif
+# define SYS_io_submit __NR_io_submit
 #endif
 #ifdef __NR_io_cancel
-# ifndef SYS_io_cancel
-#  define SYS_io_cancel __NR_io_cancel
-# endif
+# define SYS_io_cancel __NR_io_cancel
 #endif
 #ifdef __NR_get_thread_area
-# ifndef SYS_get_thread_area
-#  define SYS_get_thread_area __NR_get_thread_area
-# endif
+# define SYS_get_thread_area __NR_get_thread_area
 #endif
 #ifdef __NR_lookup_dcookie
-# ifndef SYS_lookup_dcookie
-#  define SYS_lookup_dcookie __NR_lookup_dcookie
-# endif
+# define SYS_lookup_dcookie __NR_lookup_dcookie
 #endif
 #ifdef __NR_epoll_create
-# ifndef SYS_epoll_create
-#  define SYS_epoll_create __NR_epoll_create
-# endif
+# define SYS_epoll_create __NR_epoll_create
 #endif
 #ifdef __NR_epoll_ctl_old
-# ifndef SYS_epoll_ctl_old
-#  define SYS_epoll_ctl_old __NR_epoll_ctl_old
-# endif
+# define SYS_epoll_ctl_old __NR_epoll_ctl_old
 #endif
 #ifdef __NR_epoll_wait_old
-# ifndef SYS_epoll_wait_old
-#  define SYS_epoll_wait_old __NR_epoll_wait_old
-# endif
+# define SYS_epoll_wait_old __NR_epoll_wait_old
 #endif
 #ifdef __NR_remap_file_pages
-# ifndef SYS_remap_file_pages
-#  define SYS_remap_file_pages __NR_remap_file_pages
-# endif
+# define SYS_remap_file_pages __NR_remap_file_pages
 #endif
 #ifdef __NR_getdents64
-# ifndef SYS_getdents64
-#  define SYS_getdents64 __NR_getdents64
-# endif
+# define SYS_getdents64 __NR_getdents64
 #endif
 #ifdef __NR_set_tid_address
-# ifndef SYS_set_tid_address
-#  define SYS_set_tid_address __NR_set_tid_address
-# endif
+# define SYS_set_tid_address __NR_set_tid_address
 #endif
 #ifdef __NR_restart_syscall
-# ifndef SYS_restart_syscall
-#  define SYS_restart_syscall __NR_restart_syscall
-# endif
+# define SYS_restart_syscall __NR_restart_syscall
 #endif
 #ifdef __NR_semtimedop
-# ifndef SYS_semtimedop
-#  define SYS_semtimedop __NR_semtimedop
-# endif
+# define SYS_semtimedop __NR_semtimedop
 #endif
 #ifdef __NR_fadvise64
-# ifndef SYS_fadvise64
-#  define SYS_fadvise64 __NR_fadvise64
-# endif
+# define SYS_fadvise64 __NR_fadvise64
 #endif
 #ifdef __NR_timer_create
-# ifndef SYS_timer_create
-#  define SYS_timer_create __NR_timer_create
-# endif
+# define SYS_timer_create __NR_timer_create
 #endif
 #ifdef __NR_timer_settime
-# ifndef SYS_timer_settime
-#  define SYS_timer_settime __NR_timer_settime
-# endif
+# define SYS_timer_settime __NR_timer_settime
 #endif
 #ifdef __NR_timer_gettime
-# ifndef SYS_timer_gettime
-#  define SYS_timer_gettime __NR_timer_gettime
-# endif
+# define SYS_timer_gettime __NR_timer_gettime
 #endif
 #ifdef __NR_timer_getoverrun
-# ifndef SYS_timer_getoverrun
-#  define SYS_timer_getoverrun __NR_timer_getoverrun
-# endif
+# define SYS_timer_getoverrun __NR_timer_getoverrun
 #endif
 #ifdef __NR_timer_delete
-# ifndef SYS_timer_delete
-#  define SYS_timer_delete __NR_timer_delete
-# endif
+# define SYS_timer_delete __NR_timer_delete
 #endif
 #ifdef __NR_clock_settime
-# ifndef SYS_clock_settime
-#  define SYS_clock_settime __NR_clock_settime
-# endif
+# define SYS_clock_settime __NR_clock_settime
 #endif
 #ifdef __NR_clock_gettime
-# ifndef SYS_clock_gettime
-#  define SYS_clock_gettime __NR_clock_gettime
-# endif
+# define SYS_clock_gettime __NR_clock_gettime
 #endif
 #ifdef __NR_clock_getres
-# ifndef SYS_clock_getres
-#  define SYS_clock_getres __NR_clock_getres
-# endif
+# define SYS_clock_getres __NR_clock_getres
 #endif
 #ifdef __NR_clock_nanosleep
-# ifndef SYS_clock_nanosleep
-#  define SYS_clock_nanosleep __NR_clock_nanosleep
-# endif
+# define SYS_clock_nanosleep __NR_clock_nanosleep
 #endif
 #ifdef __NR_exit_group
-# ifndef SYS_exit_group
-#  define SYS_exit_group __NR_exit_group
-# endif
+# define SYS_exit_group __NR_exit_group
 #endif
 #ifdef __NR_epoll_wait
-# ifndef SYS_epoll_wait
-#  define SYS_epoll_wait __NR_epoll_wait
-# endif
+# define SYS_epoll_wait __NR_epoll_wait
 #endif
 #ifdef __NR_epoll_ctl
-# ifndef SYS_epoll_ctl
-#  define SYS_epoll_ctl __NR_epoll_ctl
-# endif
+# define SYS_epoll_ctl __NR_epoll_ctl
 #endif
 #ifdef __NR_tgkill
-# ifndef SYS_tgkill
-#  define SYS_tgkill __NR_tgkill
-# endif
+# define SYS_tgkill __NR_tgkill
 #endif
 #ifdef __NR_utimes
-# ifndef SYS_utimes
-#  define SYS_utimes __NR_utimes
-# endif
+# define SYS_utimes __NR_utimes
 #endif
 #ifdef __NR_vserver
-# ifndef SYS_vserver
-#  define SYS_vserver __NR_vserver
-# endif
+# define SYS_vserver __NR_vserver
 #endif
 #ifdef __NR_mbind
-# ifndef SYS_mbind
-#  define SYS_mbind __NR_mbind
-# endif
+# define SYS_mbind __NR_mbind
 #endif
 #ifdef __NR_set_mempolicy
-# ifndef SYS_set_mempolicy
-#  define SYS_set_mempolicy __NR_set_mempolicy
-# endif
+# define SYS_set_mempolicy __NR_set_mempolicy
 #endif
 #ifdef __NR_get_mempolicy
-# ifndef SYS_get_mempolicy
-#  define SYS_get_mempolicy __NR_get_mempolicy
-# endif
+# define SYS_get_mempolicy __NR_get_mempolicy
 #endif
 #ifdef __NR_mq_open
-# ifndef SYS_mq_open
-#  define SYS_mq_open __NR_mq_open
-# endif
+# define SYS_mq_open __NR_mq_open
 #endif
 #ifdef __NR_mq_unlink
-# ifndef SYS_mq_unlink
-#  define SYS_mq_unlink __NR_mq_unlink
-# endif
+# define SYS_mq_unlink __NR_mq_unlink
 #endif
 #ifdef __NR_mq_timedsend
-# ifndef SYS_mq_timedsend
-#  define SYS_mq_timedsend __NR_mq_timedsend
-# endif
+# define SYS_mq_timedsend __NR_mq_timedsend
 #endif
 #ifdef __NR_mq_timedreceive
-# ifndef SYS_mq_timedreceive
-#  define SYS_mq_timedreceive __NR_mq_timedreceive
-# endif
+# define SYS_mq_timedreceive __NR_mq_timedreceive
 #endif
 #ifdef __NR_mq_notify
-# ifndef SYS_mq_notify
-#  define SYS_mq_notify __NR_mq_notify
-# endif
+# define SYS_mq_notify __NR_mq_notify
 #endif
 #ifdef __NR_mq_getsetattr
-# ifndef SYS_mq_getsetattr
-#  define SYS_mq_getsetattr __NR_mq_getsetattr
-# endif
+# define SYS_mq_getsetattr __NR_mq_getsetattr
 #endif
 #ifdef __NR_kexec_load
-# ifndef SYS_kexec_load
-#  define SYS_kexec_load __NR_kexec_load
-# endif
+# define SYS_kexec_load __NR_kexec_load
 #endif
 #ifdef __NR_waitid
-# ifndef SYS_waitid
-#  define SYS_waitid __NR_waitid
-# endif
+# define SYS_waitid __NR_waitid
 #endif
 #ifdef __NR_add_key
-# ifndef SYS_add_key
-#  define SYS_add_key __NR_add_key
-# endif
+# define SYS_add_key __NR_add_key
 #endif
 #ifdef __NR_request_key
-# ifndef SYS_request_key
-#  define SYS_request_key __NR_request_key
-# endif
+# define SYS_request_key __NR_request_key
 #endif
 #ifdef __NR_keyctl
-# ifndef SYS_keyctl
-#  define SYS_keyctl __NR_keyctl
-# endif
+# define SYS_keyctl __NR_keyctl
 #endif
 #ifdef __NR_ioprio_set
-# ifndef SYS_ioprio_set
-#  define SYS_ioprio_set __NR_ioprio_set
-# endif
+# define SYS_ioprio_set __NR_ioprio_set
 #endif
 #ifdef __NR_ioprio_get
-# ifndef SYS_ioprio_get
-#  define SYS_ioprio_get __NR_ioprio_get
-# endif
+# define SYS_ioprio_get __NR_ioprio_get
 #endif
 #ifdef __NR_inotify_init
-# ifndef SYS_inotify_init
-#  define SYS_inotify_init __NR_inotify_init
-# endif
+# define SYS_inotify_init __NR_inotify_init
 #endif
 #ifdef __NR_inotify_add_watch
-# ifndef SYS_inotify_add_watch
-#  define SYS_inotify_add_watch __NR_inotify_add_watch
-# endif
+# define SYS_inotify_add_watch __NR_inotify_add_watch
 #endif
 #ifdef __NR_inotify_rm_watch
-# ifndef SYS_inotify_rm_watch
-#  define SYS_inotify_rm_watch __NR_inotify_rm_watch
-# endif
+# define SYS_inotify_rm_watch __NR_inotify_rm_watch
 #endif
 #ifdef __NR_migrate_pages
-# ifndef SYS_migrate_pages
-#  define SYS_migrate_pages __NR_migrate_pages
-# endif
+# define SYS_migrate_pages __NR_migrate_pages
 #endif
 #ifdef __NR_openat
-# ifndef SYS_openat
-#  define SYS_openat __NR_openat
-# endif
+# define SYS_openat __NR_openat
 #endif
 #ifdef __NR_mkdirat
-# ifndef SYS_mkdirat
-#  define SYS_mkdirat __NR_mkdirat
-# endif
+# define SYS_mkdirat __NR_mkdirat
 #endif
 #ifdef __NR_mknodat
-# ifndef SYS_mknodat
-#  define SYS_mknodat __NR_mknodat
-# endif
+# define SYS_mknodat __NR_mknodat
 #endif
 #ifdef __NR_fchownat
-# ifndef SYS_fchownat
-#  define SYS_fchownat __NR_fchownat
-# endif
+# define SYS_fchownat __NR_fchownat
 #endif
 #ifdef __NR_futimesat
-# ifndef SYS_futimesat
-#  define SYS_futimesat __NR_futimesat
-# endif
+# define SYS_futimesat __NR_futimesat
 #endif
 #ifdef __NR_newfstatat
-# ifndef SYS_newfstatat
-#  define SYS_newfstatat __NR_newfstatat
-# endif
+# define SYS_newfstatat __NR_newfstatat
 #endif
 #ifdef __NR_unlinkat
-# ifndef SYS_unlinkat
-#  define SYS_unlinkat __NR_unlinkat
-# endif
+# define SYS_unlinkat __NR_unlinkat
 #endif
 #ifdef __NR_renameat
-# ifndef SYS_renameat
-#  define SYS_renameat __NR_renameat
-# endif
+# define SYS_renameat __NR_renameat
 #endif
 #ifdef __NR_linkat
-# ifndef SYS_linkat
-#  define SYS_linkat __NR_linkat
-# endif
+# define SYS_linkat __NR_linkat
 #endif
 #ifdef __NR_symlinkat
-# ifndef SYS_symlinkat
-#  define SYS_symlinkat __NR_symlinkat
-# endif
+# define SYS_symlinkat __NR_symlinkat
 #endif
 #ifdef __NR_readlinkat
-# ifndef SYS_readlinkat
-#  define SYS_readlinkat __NR_readlinkat
-# endif
+# define SYS_readlinkat __NR_readlinkat
 #endif
 #ifdef __NR_fchmodat
-# ifndef SYS_fchmodat
-#  define SYS_fchmodat __NR_fchmodat
-# endif
+# define SYS_fchmodat __NR_fchmodat
 #endif
 #ifdef __NR_faccessat
-# ifndef SYS_faccessat
-#  define SYS_faccessat __NR_faccessat
-# endif
+# define SYS_faccessat __NR_faccessat
 #endif
 #ifdef __NR_pselect6
-# ifndef SYS_pselect6
-#  define SYS_pselect6 __NR_pselect6
-# endif
+# define SYS_pselect6 __NR_pselect6
 #endif
 #ifdef __NR_ppoll
-# ifndef SYS_ppoll
-#  define SYS_ppoll __NR_ppoll
-# endif
+# define SYS_ppoll __NR_ppoll
 #endif
 #ifdef __NR_unshare
-# ifndef SYS_unshare
-#  define SYS_unshare __NR_unshare
-# endif
+# define SYS_unshare __NR_unshare
 #endif
 #ifdef __NR_set_robust_list
-# ifndef SYS_set_robust_list
-#  define SYS_set_robust_list __NR_set_robust_list
-# endif
+# define SYS_set_robust_list __NR_set_robust_list
 #endif
 #ifdef __NR_get_robust_list
-# ifndef SYS_get_robust_list
-#  define SYS_get_robust_list __NR_get_robust_list
-# endif
+# define SYS_get_robust_list __NR_get_robust_list
 #endif
 #ifdef __NR_splice
-# ifndef SYS_splice
-#  define SYS_splice __NR_splice
-# endif
+# define SYS_splice __NR_splice
 #endif
 #ifdef __NR_tee
-# ifndef SYS_tee
-#  define SYS_tee __NR_tee
-# endif
+# define SYS_tee __NR_tee
 #endif
 #ifdef __NR_sync_file_range
-# ifndef SYS_sync_file_range
-#  define SYS_sync_file_range __NR_sync_file_range
-# endif
+# define SYS_sync_file_range __NR_sync_file_range
 #endif
 #ifdef __NR_vmsplice
-# ifndef SYS_vmsplice
-#  define SYS_vmsplice __NR_vmsplice
-# endif
+# define SYS_vmsplice __NR_vmsplice
 #endif
 #ifdef __NR_move_pages
-# ifndef SYS_move_pages
-#  define SYS_move_pages __NR_move_pages
-# endif
+# define SYS_move_pages __NR_move_pages
 #endif
 #ifdef __NR_utimensat
-# ifndef SYS_utimensat
-#  define SYS_utimensat __NR_utimensat
-# endif
+# define SYS_utimensat __NR_utimensat
 #endif
 #ifdef __NR_epoll_pwait
-# ifndef SYS_epoll_pwait
-#  define SYS_epoll_pwait __NR_epoll_pwait
-# endif
+# define SYS_epoll_pwait __NR_epoll_pwait
 #endif
 #ifdef __NR_signalfd
-# ifndef SYS_signalfd
-#  define SYS_signalfd __NR_signalfd
-# endif
+# define SYS_signalfd __NR_signalfd
 #endif
 #ifdef __NR_timerfd_create
-# ifndef SYS_timerfd_create
-#  define SYS_timerfd_create __NR_timerfd_create
-# endif
+# define SYS_timerfd_create __NR_timerfd_create
 #endif
 #ifdef __NR_eventfd
-# ifndef SYS_eventfd
-#  define SYS_eventfd __NR_eventfd
-# endif
+# define SYS_eventfd __NR_eventfd
 #endif
 #ifdef __NR_fallocate
-# ifndef SYS_fallocate
-#  define SYS_fallocate __NR_fallocate
-# endif
+# define SYS_fallocate __NR_fallocate
 #endif
 #ifdef __NR_timerfd_settime
-# ifndef SYS_timerfd_settime
-#  define SYS_timerfd_settime __NR_timerfd_settime
-# endif
+# define SYS_timerfd_settime __NR_timerfd_settime
 #endif
 #ifdef __NR_timerfd_gettime
-# ifndef SYS_timerfd_gettime
-#  define SYS_timerfd_gettime __NR_timerfd_gettime
-# endif
+# define SYS_timerfd_gettime __NR_timerfd_gettime
 #endif
 #ifdef __NR_accept4
-# ifndef SYS_accept4
-#  define SYS_accept4 __NR_accept4
-# endif
+# define SYS_accept4 __NR_accept4
 #endif
 #ifdef __NR_signalfd4
-# ifndef SYS_signalfd4
-#  define SYS_signalfd4 __NR_signalfd4
-# endif
+# define SYS_signalfd4 __NR_signalfd4
 #endif
 #ifdef __NR_eventfd2
-# ifndef SYS_eventfd2
-#  define SYS_eventfd2 __NR_eventfd2
-# endif
+# define SYS_eventfd2 __NR_eventfd2
 #endif
 #ifdef __NR_epoll_create1
-# ifndef SYS_epoll_create1
-#  define SYS_epoll_create1 __NR_epoll_create1
-# endif
+# define SYS_epoll_create1 __NR_epoll_create1
 #endif
 #ifdef __NR_dup3
-# ifndef SYS_dup3
-#  define SYS_dup3 __NR_dup3
-# endif
+# define SYS_dup3 __NR_dup3
 #endif
 #ifdef __NR_pipe2
-# ifndef SYS_pipe2
-#  define SYS_pipe2 __NR_pipe2
-# endif
+# define SYS_pipe2 __NR_pipe2
 #endif
 #ifdef __NR_inotify_init1
-# ifndef SYS_inotify_init1
-#  define SYS_inotify_init1 __NR_inotify_init1
-# endif
+# define SYS_inotify_init1 __NR_inotify_init1
 #endif
 #ifdef __NR_preadv
-# ifndef SYS_preadv
-#  define SYS_preadv __NR_preadv
-# endif
+# define SYS_preadv __NR_preadv
 #endif
 #ifdef __NR_pwritev
-# ifndef SYS_pwritev
-#  define SYS_pwritev __NR_pwritev
-# endif
+# define SYS_pwritev __NR_pwritev
 #endif
 #ifdef __NR_rt_tgsigqueueinfo
-# ifndef SYS_rt_tgsigqueueinfo
-#  define SYS_rt_tgsigqueueinfo __NR_rt_tgsigqueueinfo
-# endif
+# define SYS_rt_tgsigqueueinfo __NR_rt_tgsigqueueinfo
 #endif
 #ifdef __NR_perf_event_open
-# ifndef SYS_perf_event_open
-#  define SYS_perf_event_open __NR_perf_event_open
-# endif
+# define SYS_perf_event_open __NR_perf_event_open
 #endif
 #ifdef __NR_recvmmsg
-# ifndef SYS_recvmmsg
-#  define SYS_recvmmsg __NR_recvmmsg
-# endif
+# define SYS_recvmmsg __NR_recvmmsg
 #endif
 #ifdef __NR_fanotify_init
-# ifndef SYS_fanotify_init
-#  define SYS_fanotify_init __NR_fanotify_init
-# endif
+# define SYS_fanotify_init __NR_fanotify_init
 #endif
 #ifdef __NR_fanotify_mark
-# ifndef SYS_fanotify_mark
-#  define SYS_fanotify_mark __NR_fanotify_mark
-# endif
+# define SYS_fanotify_mark __NR_fanotify_mark
 #endif
 #ifdef __NR_prlimit64
-# ifndef SYS_prlimit64
-#  define SYS_prlimit64 __NR_prlimit64
-# endif
+# define SYS_prlimit64 __NR_prlimit64
 #endif
 #ifdef __NR_name_to_handle_at
-# ifndef SYS_name_to_handle_at
-#  define SYS_name_to_handle_at __NR_name_to_handle_at
-# endif
+# define SYS_name_to_handle_at __NR_name_to_handle_at
 #endif
 #ifdef __NR_open_by_handle_at
-# ifndef SYS_open_by_handle_at
-#  define SYS_open_by_handle_at __NR_open_by_handle_at
-# endif
+# define SYS_open_by_handle_at __NR_open_by_handle_at
 #endif
 #ifdef __NR_clock_adjtime
-# ifndef SYS_clock_adjtime
-#  define SYS_clock_adjtime __NR_clock_adjtime
-# endif
+# define SYS_clock_adjtime __NR_clock_adjtime
 #endif
 #ifdef __NR_syncfs
-# ifndef SYS_syncfs
-#  define SYS_syncfs __NR_syncfs
-# endif
+# define SYS_syncfs __NR_syncfs
 #endif
 #ifdef __NR_sendmmsg
-# ifndef SYS_sendmmsg
-#  define SYS_sendmmsg __NR_sendmmsg
-# endif
+# define SYS_sendmmsg __NR_sendmmsg
 #endif
 #ifdef __NR_setns
-# ifndef SYS_setns
-#  define SYS_setns __NR_setns
-# endif
+# define SYS_setns __NR_setns
 #endif
 #ifdef __NR_getcpu
-# ifndef SYS_getcpu
-#  define SYS_getcpu __NR_getcpu
-# endif
+# define SYS_getcpu __NR_getcpu
 #endif
 #ifdef __NR_process_vm_readv
-# ifndef SYS_process_vm_readv
-#  define SYS_process_vm_readv __NR_process_vm_readv
-# endif
+# define SYS_process_vm_readv __NR_process_vm_readv
 #endif
 #ifdef __NR_process_vm_writev
-# ifndef SYS_process_vm_writev
-#  define SYS_process_vm_writev __NR_process_vm_writev
-# endif
+# define SYS_process_vm_writev __NR_process_vm_writev
 #endif
 #ifdef __NR_kcmp
-# ifndef SYS_kcmp
-#  define SYS_kcmp __NR_kcmp
-# endif
+# define SYS_kcmp __NR_kcmp
 #endif
 #ifdef __NR_finit_module
-# ifndef SYS_finit_module
-#  define SYS_finit_module __NR_finit_module
-# endif
+# define SYS_finit_module __NR_finit_module
 #endif
 #ifdef __NR_sched_setattr
-# ifndef SYS_sched_setattr
-#  define SYS_sched_setattr __NR_sched_setattr
-# endif
+# define SYS_sched_setattr __NR_sched_setattr
 #endif
 #ifdef __NR_sched_getattr
-# ifndef SYS_sched_getattr
-#  define SYS_sched_getattr __NR_sched_getattr
-# endif
+# define SYS_sched_getattr __NR_sched_getattr
 #endif
 #ifdef __NR_renameat2
-# ifndef SYS_renameat2
-#  define SYS_renameat2 __NR_renameat2
-# endif
+# define SYS_renameat2 __NR_renameat2
 #endif
 #ifdef __NR_seccomp
-# ifndef SYS_seccomp
-#  define SYS_seccomp __NR_seccomp
-# endif
+# define SYS_seccomp __NR_seccomp
 #endif
 #ifdef __NR_getrandom
-# ifndef SYS_getrandom
-#  define SYS_getrandom __NR_getrandom
-# endif
+# define SYS_getrandom __NR_getrandom
 #endif
 #ifdef __NR_memfd_create
-# ifndef SYS_memfd_create
-#  define SYS_memfd_create __NR_memfd_create
-# endif
+# define SYS_memfd_create __NR_memfd_create
 #endif
 #ifdef __NR_kexec_file_load
-# ifndef SYS_kexec_file_load
-#  define SYS_kexec_file_load __NR_kexec_file_load
-# endif
+# define SYS_kexec_file_load __NR_kexec_file_load
 #endif
 #ifdef __NR_bpf
-# ifndef SYS_bpf
-#  define SYS_bpf __NR_bpf
-# endif
+# define SYS_bpf __NR_bpf
 #endif
 #ifdef __NR_execveat
-# ifndef SYS_execveat
-#  define SYS_execveat __NR_execveat
-# endif
+# define SYS_execveat __NR_execveat
 #endif
 #ifdef __NR_userfaultfd
-# ifndef SYS_userfaultfd
-#  define SYS_userfaultfd __NR_userfaultfd
-# endif
+# define SYS_userfaultfd __NR_userfaultfd
 #endif
 #ifdef __NR_membarrier
-# ifndef SYS_membarrier
-#  define SYS_membarrier __NR_membarrier
-# endif
+# define SYS_membarrier __NR_membarrier
 #endif
 #ifdef __NR_mlock2
-# ifndef SYS_mlock2
-#  define SYS_mlock2 __NR_mlock2
-# endif
+# define SYS_mlock2 __NR_mlock2
 #endif
 #ifdef __NR_copy_file_range
-# ifndef SYS_copy_file_range
-#  define SYS_copy_file_range __NR_copy_file_range
-# endif
+# define SYS_copy_file_range __NR_copy_file_range
 #endif
 #ifdef __NR_preadv2
-# ifndef SYS_preadv2
-#  define SYS_preadv2 __NR_preadv2
-# endif
+# define SYS_preadv2 __NR_preadv2
 #endif
 #ifdef __NR_pwritev2
-# ifndef SYS_pwritev2
-#  define SYS_pwritev2 __NR_pwritev2
-# endif
+# define SYS_pwritev2 __NR_pwritev2
 #endif
 #ifdef __NR_pkey_mprotect
-# ifndef SYS_pkey_mprotect
-#  define SYS_pkey_mprotect __NR_pkey_mprotect
-# endif
+# define SYS_pkey_mprotect __NR_pkey_mprotect
 #endif
 #ifdef __NR_pkey_alloc
-# ifndef SYS_pkey_alloc
-#  define SYS_pkey_alloc __NR_pkey_alloc
-# endif
+# define SYS_pkey_alloc __NR_pkey_alloc
 #endif
 #ifdef __NR_pkey_free
-# ifndef SYS_pkey_free
-#  define SYS_pkey_free __NR_pkey_free
-# endif
+# define SYS_pkey_free __NR_pkey_free
 #endif
 #ifdef __NR_statx
-# ifndef SYS_statx
-#  define SYS_statx __NR_statx
-# endif
+# define SYS_statx __NR_statx
 #endif
 #ifdef __NR_io_pgetevents
-# ifndef SYS_io_pgetevents
-#  define SYS_io_pgetevents __NR_io_pgetevents
-# endif
+# define SYS_io_pgetevents __NR_io_pgetevents
 #endif
 #ifdef __NR_rseq
-# ifndef SYS_rseq
-#  define SYS_rseq __NR_rseq
-# endif
+# define SYS_rseq __NR_rseq
 #endif
 #ifdef __NR_pidfd_send_signal
-# ifndef SYS_pidfd_send_signal
-#  define SYS_pidfd_send_signal __NR_pidfd_send_signal
-# endif
+# define SYS_pidfd_send_signal __NR_pidfd_send_signal
 #endif
 #ifdef __NR_io_uring_setup
-# ifndef SYS_io_uring_setup
-#  define SYS_io_uring_setup __NR_io_uring_setup
-# endif
+# define SYS_io_uring_setup __NR_io_uring_setup
 #endif
 #ifdef __NR_io_uring_enter
-# ifndef SYS_io_uring_enter
-#  define SYS_io_uring_enter __NR_io_uring_enter
-# endif
+# define SYS_io_uring_enter __NR_io_uring_enter
 #endif
 #ifdef __NR_io_uring_register
-# ifndef SYS_io_uring_register
-#  define SYS_io_uring_register __NR_io_uring_register
-# endif
+# define SYS_io_uring_register __NR_io_uring_register
 #endif
 #ifdef __NR_open_tree
-# ifndef SYS_open_tree
-#  define SYS_open_tree __NR_open_tree
-# endif
+# define SYS_open_tree __NR_open_tree
 #endif
 #ifdef __NR_move_mount
-# ifndef SYS_move_mount
-#  define SYS_move_mount __NR_move_mount
-# endif
+# define SYS_move_mount __NR_move_mount
 #endif
 #ifdef __NR_fsopen
-# ifndef SYS_fsopen
-#  define SYS_fsopen __NR_fsopen
-# endif
+# define SYS_fsopen __NR_fsopen
 #endif
 #ifdef __NR_fsconfig
-# ifndef SYS_fsconfig
-#  define SYS_fsconfig __NR_fsconfig
-# endif
+# define SYS_fsconfig __NR_fsconfig
 #endif
 #ifdef __NR_fsmount
-# ifndef SYS_fsmount
-#  define SYS_fsmount __NR_fsmount
-# endif
+# define SYS_fsmount __NR_fsmount
 #endif
 #ifdef __NR_fspick
-# ifndef SYS_fspick
-#  define SYS_fspick __NR_fspick
-# endif
+# define SYS_fspick __NR_fspick
 #endif
 #ifdef __NR_pidfd_open
-# ifndef SYS_pidfd_open
-#  define SYS_pidfd_open __NR_pidfd_open
-# endif
+# define SYS_pidfd_open __NR_pidfd_open
 #endif
 #ifdef __NR_clone3
-# ifndef SYS_clone3
-#  define SYS_clone3 __NR_clone3
-# endif
+# define SYS_clone3 __NR_clone3
 #endif
 #ifdef __NR_close_range
-# ifndef SYS_close_range
-#  define SYS_close_range __NR_close_range
-# endif
+# define SYS_close_range __NR_close_range
 #endif
 #ifdef __NR_openat2
-# ifndef SYS_openat2
-#  define SYS_openat2 __NR_openat2
-# endif
+# define SYS_openat2 __NR_openat2
 #endif
 #ifdef __NR_pidfd_getfd
-# ifndef SYS_pidfd_getfd
-#  define SYS_pidfd_getfd __NR_pidfd_getfd
-# endif
+# define SYS_pidfd_getfd __NR_pidfd_getfd
 #endif
 #ifdef __NR_faccessat2
-# ifndef SYS_faccessat2
-#  define SYS_faccessat2 __NR_faccessat2
-# endif
+# define SYS_faccessat2 __NR_faccessat2
 #endif
 #ifdef __NR_process_madvise
-# ifndef SYS_process_madvise
-#  define SYS_process_madvise __NR_process_madvise
-# endif
+# define SYS_process_madvise __NR_process_madvise
 #endif
 #ifdef __NR_epoll_pwait2
-# ifndef SYS_epoll_pwait2
-#  define SYS_epoll_pwait2 __NR_epoll_pwait2
-# endif
+# define SYS_epoll_pwait2 __NR_epoll_pwait2
 #endif
 #ifdef __NR_mount_setattr
-# ifndef SYS_mount_setattr
-#  define SYS_mount_setattr __NR_mount_setattr
-# endif
+# define SYS_mount_setattr __NR_mount_setattr
 #endif
 #ifdef __NR_quotactl_fd
-# ifndef SYS_quotactl_fd
-#  define SYS_quotactl_fd __NR_quotactl_fd
-# endif
+# define SYS_quotactl_fd __NR_quotactl_fd
 #endif
 #ifdef __NR_landlock_create_ruleset
-# ifndef SYS_landlock_create_ruleset
-#  define SYS_landlock_create_ruleset __NR_landlock_create_ruleset
-# endif
+# define SYS_landlock_create_ruleset __NR_landlock_create_ruleset
 #endif
 #ifdef __NR_landlock_add_rule
-# ifndef SYS_landlock_add_rule
-#  define SYS_landlock_add_rule __NR_landlock_add_rule
-# endif
+# define SYS_landlock_add_rule __NR_landlock_add_rule
 #endif
 #ifdef __NR_landlock_restrict_self
-# ifndef SYS_landlock_restrict_self
-#  define SYS_landlock_restrict_self __NR_landlock_restrict_self
-# endif
+# define SYS_landlock_restrict_self __NR_landlock_restrict_self
 #endif
 #ifdef __NR_memfd_secret
-# ifndef SYS_memfd_secret
-#  define SYS_memfd_secret __NR_memfd_secret
-# endif
+# define SYS_memfd_secret __NR_memfd_secret
 #endif
 #ifdef __NR_process_mrelease
-# ifndef SYS_process_mrelease
-#  define SYS_process_mrelease __NR_process_mrelease
-# endif
+# define SYS_process_mrelease __NR_process_mrelease
 #endif
 #ifdef __NR_futex_waitv
-# ifndef SYS_futex_waitv
-#  define SYS_futex_waitv __NR_futex_waitv
-# endif
+# define SYS_futex_waitv __NR_futex_waitv
 #endif
 #ifdef __NR_set_mempolicy_home_node
-# ifndef SYS_set_mempolicy_home_node
-#  define SYS_set_mempolicy_home_node __NR_set_mempolicy_home_node
-# endif
+# define SYS_set_mempolicy_home_node __NR_set_mempolicy_home_node
 #endif
 #ifdef __NR_cachestat
-# ifndef SYS_cachestat
-#  define SYS_cachestat __NR_cachestat
-# endif
+# define SYS_cachestat __NR_cachestat
 #endif
 #ifdef __NR_fchmodat2
-# ifndef SYS_fchmodat2
-#  define SYS_fchmodat2 __NR_fchmodat2
-# endif
+# define SYS_fchmodat2 __NR_fchmodat2
 #endif
 #ifdef __NR_map_shadow_stack
-# ifndef SYS_map_shadow_stack
-#  define SYS_map_shadow_stack __NR_map_shadow_stack
-# endif
+# define SYS_map_shadow_stack __NR_map_shadow_stack
 #endif
 #ifdef __NR_futex_wake
-# ifndef SYS_futex_wake
-#  define SYS_futex_wake __NR_futex_wake
-# endif
+# define SYS_futex_wake __NR_futex_wake
 #endif
 #ifdef __NR_futex_wait
-# ifndef SYS_futex_wait
-#  define SYS_futex_wait __NR_futex_wait
-# endif
+# define SYS_futex_wait __NR_futex_wait
 #endif
 #ifdef __NR_futex_requeue
-# ifndef SYS_futex_requeue
-#  define SYS_futex_requeue __NR_futex_requeue
-# endif
+# define SYS_futex_requeue __NR_futex_requeue
 #endif
 #ifdef __NR_statmount
-# ifndef SYS_statmount
-#  define SYS_statmount __NR_statmount
-# endif
+# define SYS_statmount __NR_statmount
 #endif
 #ifdef __NR_listmount
-# ifndef SYS_listmount
-#  define SYS_listmount __NR_listmount
-# endif
+# define SYS_listmount __NR_listmount
 #endif
 #ifdef __NR_lsm_get_self_attr
-# ifndef SYS_lsm_get_self_attr
-#  define SYS_lsm_get_self_attr __NR_lsm_get_self_attr
-# endif
+# define SYS_lsm_get_self_attr __NR_lsm_get_self_attr
 #endif
 #ifdef __NR_lsm_set_self_attr
-# ifndef SYS_lsm_set_self_attr
-#  define SYS_lsm_set_self_attr __NR_lsm_set_self_attr
-# endif
+# define SYS_lsm_set_self_attr __NR_lsm_set_self_attr
 #endif
 #ifdef __NR_lsm_list_modules
-# ifndef SYS_lsm_list_modules
-#  define SYS_lsm_list_modules __NR_lsm_list_modules
-# endif
+# define SYS_lsm_list_modules __NR_lsm_list_modules
 #endif
 
 #endif

@@ -1,0 +1,16 @@
+{"task": "SECCOMP-ACCEPT-NR",
+ "result": "accept() makes the accept system call (43) on x86_64, accept4() keeps 288; dhcpcd-shaped seccomp test passes, 4/4 plants caught",
+ "branch": "task/seccomp-accept-nr",
+ "head": "9d0d14646",
+ "jobs": [{"host": "keke", "label": "seccomp-accept-nr-gate"}, {"host": "keke", "label": "seccomp-accept-nr-plants-2"}],
+ "rulings": [],
+ "informational": [
+   "aarch64 accept() still makes accept4 with flags 0 (unprobed there); left for the wrapper sweep #295",
+   "libniji's accept passes its own peer buffer with length 128 (sockaddr_storage) where the reference passes the caller's (110 in the probe); pre-existing D-15.5 copy-back, results identical, not changed here",
+   "plants job seccomp-accept-nr-plants was stopped and rerun as -plants-2 after a crash-audit fix to the test program"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "accept() under a seccomp filter allowing accept and not accept4 (dhcpcd 10.1.0 privsep helper): killed with SIGSYS before, returns a connection after", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "unblock", "what": "Aqours: dhcpcd control commands (-U/-k/-n, ifdown) on the release image", "before": null, "after": null, "unit": null, "measured": false}
+ ]}

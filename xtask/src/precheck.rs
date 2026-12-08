@@ -1,4 +1,4 @@
-//! `cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--base <ref>] [--logs <dir>]
+//! `cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--skip <check>,...] [--base <ref>] [--logs <dir>]
 //! [--base-src <dir>] [--host <name>] [--story <id>]` (HANDBACK-INLOOP-CHECKS): every cheap check that judges a
 //! hand-back, run in the agent's own loop on its role before it hands back. One verdict line per check
 //! (`precheck: <check> ok|RED|WAIT|note ...`), each red naming its fix; exit 0 = green, 1 = a red, 3 = no red but a
@@ -7,7 +7,9 @@
 //! Why: of 30 header-slice reds (11-14 to 11-18), 29 were decided by a check that ran only after the hand-back or was
 //! never read: jobs still queued at a budget checkpoint, named jobs that failed later, jobs that tested older content
 //! than the hand-back head, a FULL-tier `stubs` red, an undiagnosed gate, placeholder record ids. Each cost a whole new
-//! run. The checks, in order (`--only` runs a subset, for a quick rerun; its verdict says it is partial):
+//! run. The checks, in order (`--only` runs a subset, for a quick rerun; its verdict says it is partial. `--skip` leaves
+//! checks out; a skip of `static` and `clippy` alone, which `ops handback-check` runs on the head merged with next,
+//! says so and is still a hand-back precheck, any other skip is partial; XTASK-PRECHECK-SKIP-ASM-AFFECTED):
 //!
 //! 1. `stubs` and every other step of the FULL tier (`cargo xtask test`, `test_steps` in main.rs) that takes seconds:
 //!    the policy audits, `trace`, `fuzz-check`, every `*-gen --check`, `remez --check`, `tables --check`
@@ -22,7 +24,7 @@
 //!    `CloneGit.placeholders`): a line the branch adds that names a placeholder id (`COMPAT-`, `D-` or `SR-` with `NEW` as its number) is red, except
 //!    under `handoff/`, the placeholder machinery (`xtask/src/records/`, `tools/records_import.py`) and
 //!    `records/pending/` (a pending record is the documented hand-back without an id: a note, `pending_notes`). Also
-//!    red (rules/thread_common.txt, "Ids are assigned"): an added line of `docs/differences-from-glibc.md` or
+//!    red (rules/thread_common.txt, "Ids are assigned"): an added line of `docs/differences-from-glibc.md` (or a fragment of it, `docs/differences.d/`) or
 //!    `docs/compat-flags.md` that names an id as pending or to-be-assigned. The fix names `ops reserve`. Not mirrored:
 //!    the reservation check of a real id (`decision_id_problems`) needs the ops store; `ops handback-check` runs it.
 //! 4. `train-owned`: CI's train-owned rule (`ci.train_owned_changes`, also hand-back step b): a changed generated view
@@ -43,6 +45,7 @@
 //! 6. `head` (`--head <sha>`): the role holds that commit, synced from a clean worktree, so the jobs and checks above
 //!    judged the head you hand back.
 //! 7. `clippy`: `cargo xtask clippy` (the gate's flags), last because it is the slowest.
+//! 8. `msrv` (D-X.185): the workspace's `rust-version`, an exact release, still builds the tree: [`msrv_verdict`].
 //!
 //! Changed files and added lines come from git in a checkout (merge base with `--base`, default `origin/next`), and
 //! in a role directory (no `.git`) from what the sync wrote: `.changed` (files changed against the merge base),
@@ -94,6 +97,7 @@ pub(crate) fn fix(name: &str) -> String {
         "trace" => "name the spec clause each new test covers (or `no spec clause`)".into(),
         "fuzz-check" => "make the fuzz harnesses build again (fuzz/)".into(),
         "clippy" => "fix the lints (`cargo xtask clippy`; full output in target/precheck-clippy.log)".into(),
+        "msrv" => "build with the declared minimum compiler (full output in target/precheck-msrv.log): use only what that release has, or raise rust-version and debian/control's Build-Depends together (a ruling: packagers build with it, D-X.185)".into(),
         n if n.starts_with("validation:") => "run the self-test named above (`bash <it>`) and fix it".into(),
         _ => "see the message above (the check's own text names the rule)".into(),
     }
@@ -137,6 +141,8 @@ pub(crate) struct Opts {
     pub jobs: Vec<String>,
     pub head: Option<String>,
     pub only: Option<BTreeSet<String>>,
+    /// `--skip`: the checks not run (the complement of `--only`; `cheap` names every [`CHEAP_STEPS`] entry).
+    pub skip: BTreeSet<String>,
     pub base: String,
     pub logs: PathBuf,
     pub base_src: Option<PathBuf>,
@@ -144,7 +150,7 @@ pub(crate) struct Opts {
     pub story: Option<String>,
 }
 
-const USAGE: &str = "usage: cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--base <ref>] [--logs <dir>] [--base-src <dir>] [--host <name>] [--story <id>]";
+const USAGE: &str = "usage: cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--skip <check>,...] [--base <ref>] [--logs <dir>] [--base-src <dir>] [--host <name>] [--story <id>]";
 
 pub fn main(root: &Path, args: &[String]) -> ExitCode {
     let opts = match parse_args(args) {
@@ -172,7 +178,7 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
     for (name, secs, v) in run_checks(root, &opts) {
         report(&name, secs, v);
     }
-    let partial = if opts.only.is_some() { " (partial: --only; not a hand-back precheck)" } else { "" };
+    let partial = partial_note(&opts);
     let total = started.elapsed().as_secs_f64();
     match worst {
         Level::Red => {
@@ -221,6 +227,7 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             "--jobs" => o.jobs.extend(split_jobs(&val()?)),
             "--head" => o.head = Some(val()?),
             "--only" => o.only = Some(val()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()),
+            "--skip" => o.skip.extend(val()?.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty())),
             "--base" => o.base = val()?,
             "--logs" => o.logs = PathBuf::from(val()?),
             "--base-src" => o.base_src = Some(PathBuf::from(val()?)),
@@ -229,13 +236,37 @@ fn parse_args(args: &[String]) -> Result<Opts, String> {
             x => return Err(format!("unknown argument `{x}`")),
         }
     }
-    if let Some(only) = &o.only {
-        let known = check_names();
-        if let Some(bad) = only.iter().find(|c| !known.contains(c.as_str()) && c.as_str() != "cheap") {
-            return Err(format!("--only: unknown check `{bad}` (known: cheap, {})", known.iter().copied().collect::<Vec<_>>().join(", ")));
+    let known = check_names();
+    for (flag, set) in [("--only", o.only.as_ref()), ("--skip", Some(&o.skip))] {
+        if let Some(bad) = set.into_iter().flatten().find(|c| !known.contains(c.as_str()) && c.as_str() != "cheap") {
+            return Err(format!("{flag}: unknown check `{bad}` (known: cheap, {})", known.iter().copied().collect::<Vec<_>>().join(", ")));
         }
     }
+    if o.only.is_some() && !o.skip.is_empty() {
+        return Err("--only and --skip exclude each other".into());
+    }
     Ok(o)
+}
+
+/// The checks `ops handback-check` runs itself on the head merged with next, so a precheck that skips only these is
+/// still a hand-back precheck.
+const MERGED_ELSEWHERE: &[&str] = &["static", "clippy"];
+
+/// The verdict line's qualifier: empty for every check; partial for `--only`, or for a `--skip` of anything beyond
+/// [`MERGED_ELSEWHERE`]; a skip of those alone names them and why, and stays a hand-back precheck.
+fn partial_note(opts: &Opts) -> String {
+    if opts.only.is_some() {
+        return " (partial: --only; not a hand-back precheck)".into();
+    }
+    if opts.skip.is_empty() {
+        return String::new();
+    }
+    let list = opts.skip.iter().cloned().collect::<Vec<_>>().join(", ");
+    if opts.skip.iter().all(|s| MERGED_ELSEWHERE.contains(&s.as_str())) {
+        format!(" (skipped: {list}; `ops handback-check` runs them on the head merged with next)")
+    } else {
+        format!(" (partial: --skip {list}; not a hand-back precheck)")
+    }
 }
 
 /// `a, b (remark), host:c` -> labels; remarks in parentheses are dropped, as the hand-back's JOBS: line allows.
@@ -259,11 +290,14 @@ fn own_host() -> String {
 
 fn check_names() -> BTreeSet<&'static str> {
     let mut s: BTreeSet<&'static str> = CHEAP_STEPS.iter().copied().collect();
-    s.extend(["validation", "static", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy"]);
+    s.extend(["validation", "static", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy", "msrv"]);
     s
 }
 
 fn wanted(opts: &Opts, name: &str) -> bool {
+    if opts.skip.contains(name) || (opts.skip.contains("cheap") && CHEAP_STEPS.contains(&name)) {
+        return false;
+    }
     match &opts.only {
         None => true,
         Some(set) => set.contains(name) || (set.contains("cheap") && CHEAP_STEPS.contains(&name)),
@@ -354,6 +388,9 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
     }
     if wanted(opts, "clippy") {
         timed("clippy", &mut || clippy_verdict(root));
+    }
+    if wanted(opts, "msrv") {
+        timed("msrv", &mut || msrv_verdict(root));
     }
     out
 }
@@ -536,6 +573,8 @@ pub(crate) fn docs_unassigned_id(line: &str) -> bool {
 
 const PLACEHOLDER_EXEMPT: &[&str] = &["handoff/", "xtask/src/records/", "tools/records_import.py"];
 const DOCS_ID_FILES: &[&str] = &["docs/differences-from-glibc.md", "docs/compat-flags.md"];
+/// The fragments of `docs/differences-from-glibc.md` (D-X.194): a row is written there, so its ids are checked there.
+const DOCS_ID_DIR: &str = "docs/differences.d/";
 
 fn placeholder_verdict(c: &Changes, opts: &Opts) -> Verdict {
     let story = opts.story.clone().unwrap_or_else(|| "<your story>".into());
@@ -552,7 +591,7 @@ fn placeholder_verdict(c: &Changes, opts: &Opts) -> Verdict {
                     break;
                 }
                 red.push(format!("placeholder {f}: {}: reserve the id (`python3 ~/src/liella-ops/bin/ops reserve --story {story} COMPAT` or `D-X`) and use it, or move the record to records/pending/", l.trim().chars().take(120).collect::<String>()));
-            } else if DOCS_ID_FILES.contains(&f.as_str()) && docs_unassigned_id(l) {
+            } else if (DOCS_ID_FILES.contains(&f.as_str()) || f.starts_with(DOCS_ID_DIR)) && docs_unassigned_id(l) {
                 red.push(format!("unassigned id {f}: {}: a docs row names a real id (`ops reserve --story {story} COMPAT`)", l.trim().chars().take(120).collect::<String>()));
             }
         }
@@ -686,7 +725,7 @@ fn read_ignores(root: &Path, dir: &str, into: &mut Ignores) {
 /// the paths below its own directory, as git reads them: `fuzz/.gitignore`'s `target/` is `fuzz/**/target`).
 fn role_skip(rel: &str, ignores: &Ignores) -> bool {
     let first = rel.split('/').next().unwrap_or("");
-    if matches!(first, "target" | ".git" | ".synced" | ".released" | ".changed" | ".changed.hdr" | ".changed.xtask") {
+    if matches!(first, "target" | ".git" | ".synced" | ".released" | ".changed" | ".changed.hdr" | ".changed.xtask" | ".changed.abi") {
         return true;
     }
     ignores.iter().any(|(dir, pats)| {
@@ -904,10 +943,78 @@ fn clippy_verdict(root: &Path) -> Verdict {
     }
 }
 
+/// The workspace's declared minimum compiler: `rust-version = "X.Y.Z"` in the root Cargo.toml, an exact release
+/// (the one `msrv` builds with; `tools/deb/manifest.py lint` keeps debian/control's Build-Depends at it).
+pub(crate) fn declared_min_rust(cargo_toml: &str) -> Result<String, String> {
+    let v: Vec<&str> = cargo_toml.lines().filter_map(|l| l.strip_prefix("rust-version = \"")?.strip_suffix('"')).collect();
+    match v.as_slice() {
+        [m] if m.split('.').count() == 3 && m.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) => Ok(m.to_string()),
+        _ => Err(format!("Cargo.toml: rust-version {v:?}: want one exact release \"X.Y.Z\" (the minimum `msrv` builds with)")),
+    }
+}
+
+/// `msrv` (RUST-VERSION-TRUE, D-X.185): `cargo check` with the declared minimum toolchain (rustup's `X.Y.Z`) of what a
+/// package build compiles: the main workspace's libraries and programs (xtask among them) and the product
+/// workspace (crates/Cargo.toml), in `target/msrv`. Language and library features newer than the minimum fail
+/// here; code generation is the pinned compiler's, and the product flags state what differs by default
+/// (`-Csymbol-mangling-version=v0`, align.rs). A host without that toolchain gets a note naming the install, not a red:
+/// the check needs it installed, nothing else (cost: one check build per toolchain, then incremental).
+fn msrv_verdict(root: &Path) -> Verdict {
+    let min = match fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("Cargo.toml: {e}")).and_then(|t| declared_min_rust(&t)) {
+        Ok(m) => m,
+        Err(e) => return Verdict { level: Level::Red, lines: vec![e, format!("fix: {}", fix("msrv"))] },
+    };
+    let installed = Command::new("rustup").args(["toolchain", "list"]).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.starts_with(&format!("{min}-")))).unwrap_or(false);
+    if !installed {
+        return Verdict { level: Level::Note, lines: vec![format!("not run: rustup toolchain {min} (rust-version) is not installed on this host: `rustup toolchain install {min} --profile minimal`")] };
+    }
+    let target = root.join("target/msrv");
+    let mut err = String::new();
+    for manifest in ["Cargo.toml", "crates/Cargo.toml"] {
+        // `rustup run`: the toolchain's own cargo and rustc, whatever `cargo xtask` was started with (CARGO, PATH).
+        let o = Command::new("rustup").current_dir(root).env("RUSTUP_AUTO_INSTALL", "0").env_remove("CARGO").env_remove("RUSTC").env_remove("RUSTUP_TOOLCHAIN").env_remove("RUSTFLAGS").env_remove("CARGO_ENCODED_RUSTFLAGS")
+            .args(["run", &min, "cargo", "check", "-q", "--workspace", "--lib", "--bins", "--manifest-path", manifest, "--target-dir"]).arg(&target).output();
+        match o {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => err.push_str(&format!("{manifest}: {}\n{}", o.status, String::from_utf8_lossy(&o.stderr))),
+            Err(e) => return Verdict { level: Level::Red, lines: vec![format!("cannot run rustup run {min} cargo check: {e}")] },
+        }
+    }
+    if err.is_empty() {
+        return Verdict::ok(format!("rustc {min} (rust-version) checks the workspace and the products"));
+    }
+    let _ = fs::create_dir_all(root.join("target"));
+    let _ = fs::write(root.join("target/precheck-msrv.log"), &err);
+    let lines: Vec<&str> = err.lines().filter(|l| l.starts_with("error") || l.trim_start().starts_with("-->")).take(6).collect();
+    Verdict { level: Level::Red, lines: vec![format!("rustc {min} (rust-version): {}", lines.join(" | ")), format!("fix: {}", fix("msrv"))] }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn the_declared_minimum_compiler_is_one_exact_release() {
+        // no spec clause: RUST-VERSION-TRUE (D-X.185). `msrv` builds with the toolchain rust-version names, so a
+        // bare "X.Y" (no such rustup toolchain to match), a second declaration or none is red, never a guess.
+        assert_eq!(declared_min_rust("[workspace.package]\nrust-version = \"1.96.1\"\n").as_deref(), Ok("1.96.1"));
+        for bad in ["rust-version = \"1.96\"\n", "edition = \"2024\"\n", "rust-version = \"1.96.1\"\nrust-version = \"1.99.1\"\n", "rust-version = \"1.96.x\"\n"] {
+            assert!(declared_min_rust(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_sync_files_are_not_role_content() {
+        // no spec clause: AFFECTED-LAYOUT-ROWS-2. Every sync writes `.changed.abi` (#8697) beside `.changed.xtask`;
+        // read as content, it made every job look like it tested an older tree once the next sync rewrote it.
+        for f in [".synced", ".released", ".changed", ".changed.hdr", ".changed.xtask", ".changed.abi", "target/debug/x"] {
+            assert!(role_skip(f, &Vec::new()), "{f}");
+        }
+        for f in ["crates/abi/src/layout.rs", ".changed.abi.rs", "xtask/.changed.abi"] {
+            assert!(!role_skip(f, &Vec::new()), "{f}");
+        }
+    }
 
     #[test]
     fn slice_contract_names_a_slice_change_to_the_shared_generator() {
@@ -937,6 +1044,17 @@ mod tests {
     }
 
     #[test]
+    fn unassigned_id_in_a_differences_fragment_is_red() {
+        // no spec clause: D-X.194. A differences row is written as a fragment, so the rule for an added docs line that
+        // names an id as pending applies there as it does to the rendered document; other docs stay out of it.
+        let added = |f: &str| Changes { files: vec![f.into()], added: [(f.to_string(), vec!["decision: COMPAT-pending".to_string()])].into(), ..Changes::default() };
+        let opts = Opts::default();
+        let red = placeholder_verdict(&added("docs/differences.d/behaviour/x.md"), &opts);
+        assert!(red.level == Level::Red && red.lines.iter().any(|r| r.contains("unassigned id docs/differences.d/behaviour/x.md")), "{red:?}");
+        assert!(placeholder_verdict(&added(&format!("docs/{}.md", "made-up-other-doc")), &opts).level != Level::Red, "other docs stay out of it");
+    }
+
+    #[test]
     fn baseline_labels_are_the_dispatchers() {
         // no spec clause: dispatcher _BASELINE_LABEL
         for l in ["x-counts-before", "x-base", "x-percall-base-2", "x_pre.1", "pre-x", "x-baseline"] {
@@ -951,6 +1069,24 @@ mod tests {
     fn jobs_list_drops_remarks() {
         // no spec clause: the JOBS: line's remarks in parentheses
         assert_eq!(split_jobs("a-gate, b-plants (all caught), otherhost:c"), ["a-gate", "b-plants", "otherhost:c"]);
+    }
+
+    #[test]
+    fn skip_of_the_merged_checks_is_a_hand_back_precheck() {
+        // no spec clause: XTASK-PRECHECK-SKIP-ASM-AFFECTED. `--skip static,clippy` (what `ops handback-check` runs on
+        // the merged head) names what it skipped and why and is not partial; any other skip, or `--only`, is partial.
+        let args = |a: &[&str]| parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let merged = args(&["--skip", "static,clippy"]).unwrap();
+        assert_eq!(partial_note(&merged), " (skipped: clippy, static; `ops handback-check` runs them on the head merged with next)");
+        assert!(!wanted(&merged, "static") && !wanted(&merged, "clippy") && wanted(&merged, "jobs") && wanted(&merged, "stubs"));
+        let more = args(&["--skip", "clippy,jobs"]).unwrap();
+        assert_eq!(partial_note(&more), " (partial: --skip clippy, jobs; not a hand-back precheck)");
+        let cheap = args(&["--skip", "cheap"]).unwrap();
+        assert!(!wanted(&cheap, "stubs") && wanted(&cheap, "static"));
+        assert_eq!(partial_note(&args(&["--only", "jobs"]).unwrap()), " (partial: --only; not a hand-back precheck)");
+        assert_eq!(partial_note(&args(&[]).unwrap()), "");
+        assert!(args(&["--skip", "nosuch"]).unwrap_err().contains("--skip: unknown check `nosuch`"));
+        assert!(args(&["--skip", "static", "--only", "jobs"]).is_err());
     }
 
     fn copy_dir(from: &Path, to: &Path) {
@@ -1021,6 +1157,7 @@ mod tests {
             base_src: Some(base),
             host: "fixturehost".into(),
             story: None,
+            skip: BTreeSet::new(),
         };
         let r = run_checks(&role, &opts);
         let _ = fs::remove_dir_all(&tmp);

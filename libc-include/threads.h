@@ -2,6 +2,9 @@
 /* threads.h: C11 threads (C 7.26). */
 #ifndef __NIJI_H_threads_h
 #define __NIJI_H_threads_h 1
+#ifndef _THREADS_H
+# define _THREADS_H 1
+#endif
 
 #include <features.h>
 #include <time.h>
@@ -160,57 +163,67 @@ extern void *tss_get (unsigned int);
 #  define __NIJI_D_tss_set 1
 extern int tss_set (unsigned int, void *);
 # endif
-# ifndef __NIJI_D_enum_mtx_plain
-#  define __NIJI_D_enum_mtx_plain 1
+# ifndef __NIJI_D_anon_mtx_plain
+#  define __NIJI_D_anon_mtx_plain 1
+#  if !defined mtx_plain || !defined mtx_recursive || !defined mtx_timed
+enum {
 #  ifndef mtx_plain
-enum { mtx_plain = 0 };
+  mtx_plain = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_mtx_recursive
-#  define __NIJI_D_enum_mtx_recursive 1
 #  ifndef mtx_recursive
-enum { mtx_recursive = 1 };
+  mtx_recursive = 1,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_mtx_timed
-#  define __NIJI_D_enum_mtx_timed 1
 #  ifndef mtx_timed
-enum { mtx_timed = 2 };
+  mtx_timed = 2,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_thrd_busy
-#  define __NIJI_D_enum_thrd_busy 1
-#  ifndef thrd_busy
-enum { thrd_busy = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_thrd_error
-#  define __NIJI_D_enum_thrd_error 1
-#  ifndef thrd_error
-enum { thrd_error = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_thrd_nomem
-#  define __NIJI_D_enum_thrd_nomem 1
-#  ifndef thrd_nomem
-enum { thrd_nomem = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_thrd_success
-#  define __NIJI_D_enum_thrd_success 1
+# ifndef __NIJI_D_anon_thrd_busy
+#  define __NIJI_D_anon_thrd_busy 1
+#  if !defined thrd_success || !defined thrd_busy || !defined thrd_error || !defined thrd_nomem || !defined thrd_timedout
+enum {
 #  ifndef thrd_success
-enum { thrd_success = 0 };
+  thrd_success = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_thrd_timedout
-#  define __NIJI_D_enum_thrd_timedout 1
+#  ifndef thrd_busy
+  thrd_busy = 1,
+#  endif
+#  ifndef thrd_error
+  thrd_error = 2,
+#  endif
+#  ifndef thrd_nomem
+  thrd_nomem = 3,
+#  endif
 #  ifndef thrd_timedout
-enum { thrd_timedout = 4 };
+  thrd_timedout = 4,
+#  endif
+};
 #  endif
 # endif
-# ifndef TSS_DTOR_ITERATIONS
-#  define TSS_DTOR_ITERATIONS 4
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define TSS_DTOR_ITERATIONS 4
 #endif
 
 #if 1

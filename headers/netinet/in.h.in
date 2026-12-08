@@ -35,13 +35,23 @@ __NIJI_BEGIN_C
 #endif
 
 @@owns-macro htonl htons ntohl ntohs IP_RECVRETOPTS IP_RECVORIGDSTADDR IPV6_RECVORIGDSTADDR
+@@owns IN_CLASSA IN_CLASSB IN_CLASSC IN_CLASSD IN_MULTICAST IN_EXPERIMENTAL IN_BADCLASS
+@@owns IN6ADDR_ANY_INIT IN6ADDR_LOOPBACK_INIT
 @@emit
+
+@@fragments
 
 /* Spelled as the macro they equal, as linux/in.h spells them: its definition after this one repeats the replacement list
    token for token, so C 6.10.3p2 allows the redefinition in either include order. */
+@@place IP_RECVRETOPTS
 @@alias IP_RECVRETOPTS IP_RETOPTS
+@@end
+@@place IP_RECVORIGDSTADDR
 @@alias IP_RECVORIGDSTADDR IP_ORIGDSTADDR
+@@end
+@@place IPV6_RECVORIGDSTADDR
 @@alias IPV6_RECVORIGDSTADDR IPV6_ORIGDSTADDR
+@@end
 
 /* RFC 3493: the members of an IPv6 address by their names; the table names the union members (layouts.tsv). With the
    kernel's struct in6_addr in force (above), its own s6_addr names stand. */
@@ -54,12 +64,29 @@ __NIJI_BEGIN_C
 #endif
 # define IN6_ARE_ADDR_EQUAL(a, b) (((const uint32_t *) (a))[0] == ((const uint32_t *) (b))[0] && ((const uint32_t *) (a))[1] == ((const uint32_t *) (b))[1] && ((const uint32_t *) (a))[2] == ((const uint32_t *) (b))[2] && ((const uint32_t *) (a))[3] == ((const uint32_t *) (b))[3])
 
-@@when htonl
-# define ntohl(x) __builtin_bswap32 (x)
-# define ntohs(x) __builtin_bswap16 (x)
-# define htonl(x) __builtin_bswap32 (x)
-# define htons(x) __builtin_bswap16 (x)
+/* Macros when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE), in C and C++, as in the
+   reference (black-box probe: -O0 and -O2; an -O2 call references no library symbol; types unsigned int and
+   unsigned short). */
+@@when htonl function
+# ifdef __OPTIMIZE__
+#  define ntohl(x) __builtin_bswap32 (x)
+#  define ntohs(x) __builtin_bswap16 (x)
+#  define htonl(x) __builtin_bswap32 (x)
+#  define htons(x) __builtin_bswap16 (x)
+# endif
 #endif
+
+/* The classes of an IPv4 address `a` in host byte order (RFC 791 section 3.2 classes A to C, RFC 1112 section 4
+   class D, the multicast range, and E, the experimental range), from its leading bits, each 1 or 0 as an int:
+   EXPERIMENTAL is any address with the three leading bits set (classes D and E), BADCLASS the four (class E). The
+   argument is converted to in_addr_t and evaluated once (black-box probe, HEADERS-NET-SYS-NAMES). */
+# define IN_CLASSA(a) ((((in_addr_t) (a)) & 0x80000000U) == 0)
+# define IN_CLASSB(a) ((((in_addr_t) (a)) & 0xc0000000U) == 0x80000000U)
+# define IN_CLASSC(a) ((((in_addr_t) (a)) & 0xe0000000U) == 0xc0000000U)
+# define IN_CLASSD(a) ((((in_addr_t) (a)) & 0xf0000000U) == 0xe0000000U)
+# define IN_MULTICAST(a) IN_CLASSD (a)
+# define IN_EXPERIMENTAL(a) ((((in_addr_t) (a)) & 0xe0000000U) == 0xe0000000U)
+# define IN_BADCLASS(a) ((((in_addr_t) (a)) & 0xf0000000U) == 0xf0000000U)
 
 /* RFC 3493 section 6.7: tests on an IPv6 address `a` (a pointer to struct in6_addr), by its 32-bit words. */
 # define IN6_IS_ADDR_UNSPECIFIED(a) (((const uint32_t *) (a))[0] == 0 && ((const uint32_t *) (a))[1] == 0 && ((const uint32_t *) (a))[2] == 0 && ((const uint32_t *) (a))[3] == 0)
@@ -75,6 +102,16 @@ __NIJI_BEGIN_C
 # define IN6_IS_ADDR_MC_SITELOCAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0x5)
 # define IN6_IS_ADDR_MC_ORGLOCAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0x8)
 # define IN6_IS_ADDR_MC_GLOBAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0xe)
+
+/* RFC 3493 section 3.8: initializers of a struct in6_addr for the unspecified address (::) and the loopback address
+   (::1), braced for the structure, its union and the union's first member (the 16 address bytes, network order). The
+   kernel's struct in6_addr (above) has the same shape. */
+@@if IN6ADDR_ANY_INIT
+# define IN6ADDR_ANY_INIT { { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } }
+#endif
+@@if IN6ADDR_LOOPBACK_INIT
+# define IN6ADDR_LOOPBACK_INIT { { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 } } }
+#endif
 
 __NIJI_END_C
 

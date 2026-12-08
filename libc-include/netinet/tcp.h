@@ -2,19 +2,31 @@
 /* netinet/tcp.h: TCP (tcp(7), RFC 9293) */
 #ifndef __NIJI_H_netinet_tcp_h
 #define __NIJI_H_netinet_tcp_h 1
+#define _NETINET_TCP_H 1
 
 #include <features.h>
-#if __NIJI_MISC
+#if defined __USE_MISC
 # include <sys/socket.h>
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 # include <stdint.h>
 #endif
 
 __NIJI_BEGIN_C
 
 
-#if __NIJI_MISC
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_tcp_cookie_transactions
+#  define __NIJI_D_struct_tcp_cookie_transactions 1
+struct tcp_cookie_transactions {
+  unsigned short tcpct_flags;
+  unsigned char __tcpct_pad1;
+  unsigned char tcpct_cookie_desired;
+  unsigned short tcpct_s_data_desired;
+  unsigned short tcpct_used;
+  unsigned char tcpct_value[536];
+};
+# endif
 # ifndef __NIJI_D_struct_tcp_info
 #  define __NIJI_D_struct_tcp_info 1
 struct tcp_info {
@@ -50,6 +62,42 @@ struct tcp_info {
   unsigned int tcpi_rcv_rtt;
   unsigned int tcpi_rcv_space;
   unsigned int tcpi_total_retrans;
+};
+# endif
+# ifndef __NIJI_D_struct_tcp_md5sig
+#  define __NIJI_D_struct_tcp_md5sig 1
+struct tcp_md5sig {
+  struct sockaddr_storage tcpm_addr;
+  unsigned char tcpm_flags;
+  unsigned char tcpm_prefixlen;
+  unsigned short tcpm_keylen;
+  int tcpm_ifindex;
+  unsigned char tcpm_key[80];
+};
+# endif
+# ifndef __NIJI_D_struct_tcp_repair_opt
+#  define __NIJI_D_struct_tcp_repair_opt 1
+struct tcp_repair_opt {
+  unsigned int opt_code;
+  unsigned int opt_val;
+};
+# endif
+# ifndef __NIJI_D_struct_tcp_repair_window
+#  define __NIJI_D_struct_tcp_repair_window 1
+struct tcp_repair_window {
+  unsigned int snd_wl1;
+  unsigned int snd_wnd;
+  unsigned int max_window;
+  unsigned int rcv_wnd;
+  unsigned int rcv_wup;
+};
+# endif
+# ifndef __NIJI_D_struct_tcp_zerocopy_receive
+#  define __NIJI_D_struct_tcp_zerocopy_receive 1
+struct tcp_zerocopy_receive {
+  unsigned long address;
+  unsigned int length;
+  unsigned int recv_skip_hint;
 };
 # endif
 # ifndef __NIJI_D_struct_tcphdr
@@ -89,6 +137,16 @@ struct tcphdr {
   };
 };
 # endif
+# ifndef __NIJI_D_enum_tcp_ca_state
+#  define __NIJI_D_enum_tcp_ca_state 1
+enum tcp_ca_state {
+  TCP_CA_Open = 0,
+  TCP_CA_Disorder = 1,
+  TCP_CA_CWR = 2,
+  TCP_CA_Recovery = 3,
+  TCP_CA_Loss = 4,
+};
+# endif
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -101,6 +159,190 @@ typedef union pthread_attr_t pthread_attr_t;
 #  define __NIJI_D_tcp_seq 1
 typedef unsigned int tcp_seq;
 # endif
+# ifndef __NIJI_D_enum_TCP_CLOSE
+#  define __NIJI_D_enum_TCP_CLOSE 1
+#  ifndef TCP_CLOSE
+enum { TCP_CLOSE = 7 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_CLOSE_WAIT
+#  define __NIJI_D_enum_TCP_CLOSE_WAIT 1
+#  ifndef TCP_CLOSE_WAIT
+enum { TCP_CLOSE_WAIT = 8 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_CLOSING
+#  define __NIJI_D_enum_TCP_CLOSING 1
+#  ifndef TCP_CLOSING
+enum { TCP_CLOSING = 11 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_ESTABLISHED
+#  define __NIJI_D_enum_TCP_ESTABLISHED 1
+#  ifndef TCP_ESTABLISHED
+enum { TCP_ESTABLISHED = 1 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_FIN_WAIT1
+#  define __NIJI_D_enum_TCP_FIN_WAIT1 1
+#  ifndef TCP_FIN_WAIT1
+enum { TCP_FIN_WAIT1 = 4 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_FIN_WAIT2
+#  define __NIJI_D_enum_TCP_FIN_WAIT2 1
+#  ifndef TCP_FIN_WAIT2
+enum { TCP_FIN_WAIT2 = 5 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_LAST_ACK
+#  define __NIJI_D_enum_TCP_LAST_ACK 1
+#  ifndef TCP_LAST_ACK
+enum { TCP_LAST_ACK = 9 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_LISTEN
+#  define __NIJI_D_enum_TCP_LISTEN 1
+#  ifndef TCP_LISTEN
+enum { TCP_LISTEN = 10 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_NO_QUEUE
+#  define __NIJI_D_enum_TCP_NO_QUEUE 1
+#  ifndef TCP_NO_QUEUE
+enum { TCP_NO_QUEUE = 0 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_QUEUES_NR
+#  define __NIJI_D_enum_TCP_QUEUES_NR 1
+#  ifndef TCP_QUEUES_NR
+enum { TCP_QUEUES_NR = 3 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_RECV_QUEUE
+#  define __NIJI_D_enum_TCP_RECV_QUEUE 1
+#  ifndef TCP_RECV_QUEUE
+enum { TCP_RECV_QUEUE = 1 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_SEND_QUEUE
+#  define __NIJI_D_enum_TCP_SEND_QUEUE 1
+#  ifndef TCP_SEND_QUEUE
+enum { TCP_SEND_QUEUE = 2 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_SYN_RECV
+#  define __NIJI_D_enum_TCP_SYN_RECV 1
+#  ifndef TCP_SYN_RECV
+enum { TCP_SYN_RECV = 3 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_SYN_SENT
+#  define __NIJI_D_enum_TCP_SYN_SENT 1
+#  ifndef TCP_SYN_SENT
+enum { TCP_SYN_SENT = 2 };
+#  endif
+# endif
+# ifndef __NIJI_D_enum_TCP_TIME_WAIT
+#  define __NIJI_D_enum_TCP_TIME_WAIT 1
+#  ifndef TCP_TIME_WAIT
+enum { TCP_TIME_WAIT = 6 };
+#  endif
+# endif
+#endif
+#if 1
+# define TCP_NODELAY 1
+# define TCP_MAXSEG 2
+# define TCP_CORK 3
+# define TCP_KEEPIDLE 4
+# define TCP_KEEPINTVL 5
+# define TCP_KEEPCNT 6
+# define TCP_SYNCNT 7
+# define TCP_LINGER2 8
+# define TCP_DEFER_ACCEPT 9
+# define TCP_WINDOW_CLAMP 10
+# define TCP_INFO 11
+# define TCP_QUICKACK 12
+# define TCP_CONGESTION 13
+# define TCP_MD5SIG 14
+# define TCP_COOKIE_TRANSACTIONS 15
+# define TCP_THIN_LINEAR_TIMEOUTS 16
+# define TCP_THIN_DUPACK 17
+# define TCP_USER_TIMEOUT 18
+# define TCP_REPAIR 19
+# define TCP_REPAIR_QUEUE 20
+# define TCP_QUEUE_SEQ 21
+# define TCP_REPAIR_OPTIONS 22
+# define TCP_FASTOPEN 23
+# define TCP_TIMESTAMP 24
+# define TCP_NOTSENT_LOWAT 25
+# define TCP_CC_INFO 26
+# define TCP_SAVE_SYN 27
+# define TCP_SAVED_SYN 28
+# define TCP_REPAIR_WINDOW 29
+# define TCP_FASTOPEN_CONNECT 30
+# define TCP_ULP 31
+# define TCP_MD5SIG_EXT 32
+# define TCP_FASTOPEN_KEY 33
+# define TCP_FASTOPEN_NO_COOKIE 34
+# define TCP_ZEROCOPY_RECEIVE 35
+# define TCP_INQ 36
+# ifndef TCP_CM_INQ
+#  define TCP_CM_INQ 36
+# endif
+# define TCP_TX_DELAY 37
+# define TCP_REPAIR_ON 1
+# define TCP_REPAIR_OFF 0
+# ifndef TCP_REPAIR_OFF_NO_WP
+#  define TCP_REPAIR_OFF_NO_WP (-1)
+# endif
+#endif
+#if defined __USE_MISC
+# define TH_FIN 1
+# define TH_SYN 2
+# define TH_RST 4
+# define TH_PUSH 8
+# define TH_ACK 16
+# define TH_URG 32
+# define TCPOPT_EOL 0
+# define TCPOPT_NOP 1
+# define TCPOPT_MAXSEG 2
+# define TCPOLEN_MAXSEG 4
+# define TCPOPT_WINDOW 3
+# define TCPOLEN_WINDOW 3
+# define TCPOPT_SACK_PERMITTED 4
+# define TCPOLEN_SACK_PERMITTED 2
+# define TCPOPT_SACK 5
+# define TCPOPT_TIMESTAMP 8
+# define TCPOLEN_TIMESTAMP 10
+# define TCPOLEN_TSTAMP_APPA 12
+# define TCPOPT_TSTAMP_HDR 16844810
+# define TCP_MSS 512
+# define TCP_MAXWIN 65535
+# define TCP_MAX_WINSHIFT 14
+# define SOL_TCP 6
+# define TCPI_OPT_TIMESTAMPS 1
+# define TCPI_OPT_SACK 2
+# define TCPI_OPT_WSCALE 4
+# define TCPI_OPT_ECN 8
+# define TCPI_OPT_ECN_SEEN 16
+# define TCPI_OPT_SYN_DATA 32
+# define TCP_MD5SIG_MAXKEYLEN 80
+# ifndef TCP_MD5SIG_FLAG_PREFIX
+#  define TCP_MD5SIG_FLAG_PREFIX 1
+# endif
+# ifndef TCP_MD5SIG_FLAG_IFINDEX
+#  define TCP_MD5SIG_FLAG_IFINDEX 2
+# endif
+# define TCP_COOKIE_MIN 8
+# define TCP_COOKIE_MAX 16
+# define TCP_COOKIE_PAIR_SIZE 32
+# define TCP_COOKIE_IN_ALWAYS 1
+# define TCP_COOKIE_OUT_NEVER 2
+# define TCP_S_DATA_IN 4
+# define TCP_S_DATA_OUT 8
+# define TCP_MSS_DEFAULT 536U
+# define TCP_MSS_DESIRED 1220U
 #endif
 
 __NIJI_END_C

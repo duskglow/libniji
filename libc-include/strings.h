@@ -3,11 +3,26 @@
    argument, as <string.h> declares them too (one guard for both headers). */
 #ifndef __NIJI_H_strings_h
 #define __NIJI_H_strings_h 1
+#ifndef _STRINGS_H
+# define _STRINGS_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
@@ -15,6 +30,10 @@ typedef unsigned long size_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
 # ifndef __NIJI_D_locale_t
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
@@ -30,7 +49,17 @@ extern int strcasecmp (const char *, const char *) __NIJI_NOTHROW __attribute__ 
 extern int strncasecmp (const char *, const char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 #endif
-#if __NIJI_MISC
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_strcasecmp_l
+#  define __NIJI_D_strcasecmp_l 1
+extern int strcasecmp_l (const char *, const char *, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3), __pure__));
+# endif
+# ifndef __NIJI_D_strncasecmp_l
+#  define __NIJI_D_strncasecmp_l 1
+extern int strncasecmp_l (const char *, const char *, unsigned long, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 4), __pure__));
+# endif
+#endif
+#if defined __USE_MISC
 # ifndef __NIJI_D_ffsl
 #  define __NIJI_D_ffsl 1
 extern int ffsl (long int) __NIJI_NOTHROW __attribute__ ((__const__));
@@ -40,7 +69,7 @@ extern int ffsl (long int) __NIJI_NOTHROW __attribute__ ((__const__));
 extern int ffsll (long long int) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_POSIX < 200809
+#if defined __USE_MISC || __NIJI_POSIX < 200809
 # ifndef __NIJI_D_bcmp
 #  define __NIJI_D_bcmp 1
 extern int bcmp (const void *, const void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
@@ -54,20 +83,10 @@ extern void bcopy (const void *, void *, unsigned long) __NIJI_NOTHROW __attribu
 extern void bzero (void *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_POSIX < 200809 || __NIJI_XSI >= 400
+#if defined __USE_MISC || __NIJI_POSIX < 200809 || __NIJI_XSI >= 400
 # ifndef __NIJI_D_ffs
 #  define __NIJI_D_ffs 1
 extern int ffs (int) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef __NIJI_D_strcasecmp_l
-#  define __NIJI_D_strcasecmp_l 1
-extern int strcasecmp_l (const char *, const char *, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
-# endif
-# ifndef __NIJI_D_strncasecmp_l
-#  define __NIJI_D_strncasecmp_l 1
-extern int strncasecmp_l (const char *, const char *, unsigned long, locale_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 #endif
 #if __NIJI_FORTIFY > 0
@@ -85,7 +104,7 @@ extern int strncasecmp_l (const char *, const char *, unsigned long, locale_t) _
 # endif
 #endif
 #endif
-#if (__NIJI_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bcopy
 #  define __NIJI_F_bcopy 1
 __NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) __NIJI_NOTHROW
@@ -94,7 +113,7 @@ __NIJI_FORTIFY_FN void bcopy (const void *__p0, void *__p1, unsigned long __p2) 
 }
 # endif
 #endif
-#if (__NIJI_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC || __NIJI_POSIX < 200809) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_bzero
 #  define __NIJI_F_bzero 1
 __NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
@@ -104,15 +123,15 @@ __NIJI_FORTIFY_FN void bzero (void *__p0, unsigned long __p1) __NIJI_NOTHROW
 # endif
 #endif
 
-#if __NIJI_MISC || __NIJI_POSIX < 200809
+#if defined __USE_MISC || __NIJI_POSIX < 200809
 # ifndef __NIJI_D_index
 #  define __NIJI_D_index 1
 #  ifdef __cplusplus
 extern "C++" {
 extern const char *index (const char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
 extern const char *rindex (const char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *index (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (index (static_cast<const char *> (__s), __c)); }
-inline __attribute__ ((__nonnull__ (1), __pure__)) char *rindex (char *__s, int __c) __NIJI_NOTHROW { return const_cast<char *> (rindex (static_cast<const char *> (__s), __c)); }
+extern char *index (char *, int) __NIJI_NOTHROW __asm__ ("index") __attribute__ ((__nonnull__ (1), __pure__));
+extern char *rindex (char *, int) __NIJI_NOTHROW __asm__ ("rindex") __attribute__ ((__nonnull__ (1), __pure__));
 }
 #  else
 extern char *index (const char *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1), __pure__));

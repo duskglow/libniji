@@ -1,0 +1,28 @@
+{
+  "task": "HEADERS-ALWAYS-INLINE-BITS-POLL",
+  "result": "<sys/cdefs.h> defines the reference's declaration vocabulary (__always_inline and 61 more), <bits/wordsize.h> installed, <bits/poll.h> installed with the reference's verdicts; btrfs-progs 6.14 send-utils.c and rpcbind 1.2.7 rpcb_svc_com.c compile (D-X.189)",
+  "branch": "task/headers-always-inline-bits-poll",
+  "head": "fe653b5b7",
+  "jobs": [
+    {"host": "mei", "label": "headers-always-inline-bits-poll-gate"},
+    {"host": "mei", "label": "headers-always-inline-bits-poll-plants2"},
+    {"host": "mei", "label": "headers-always-inline-bits-poll-hcheck3"}
+  ],
+  "rulings": [
+    {"item": "D-X.189 rule: add every name of the reference's <sys/cdefs.h> that is declaration vocabulary (62 names), not only the names found in use (R-H3); machinery (long-double redirections, fortify plumbing, __GLIBC_USE/__USE_*) recorded, not added. Flag #9153 (info) had no answer.", "recommendation": "adopt as written (shared kernel-derived code in many packages uses the family; no run-time cost)"}
+  ],
+  "informational": [
+    "bits/poll.h (coordinator note #9154): alone it is rejected on the reference in all 40 configurations, Yohane's yp.c with -D_GNU_SOURCE too; after <poll.h> or <sys/poll.h> it compiles. libniji gives the same verdicts (its own #error names <poll.h>). Yohane's always_inline probe after sys/cdefs.h, stdio.h, stdlib.h: defined on both.",
+    "Survey of direct bits/ includes (results/headers-corpus-2026-11-15.md, 'direct bits/ and gnu/ includes'): of the C library headers the reference installs and libniji lacked, bits/wordsize.h is fixed; bits/long-double.h (only __LDOUBLE_REDIRECTS_TO_FLOAT128_ABI 0, machinery) and bits/sigcontext.h (the reference rejects it alone) are not added.",
+    "Pre-existing include graph: arpa/ftp.h, arpa/telnet.h, arpa/tftp.h, fnmatch.h, net/if_slip.h, net/ppp-comp.h, netpacket/packet.h, sys/ttychars.h, sys/ttydefaults.h reach <sys/cdefs.h> on libniji (so show the vocabulary) where the reference's show none; features-time64.h alone shows the word-size names on the reference, not on libniji.",
+    "Pre-existing -dM differences after <sys/cdefs.h>, unchanged by this story: __USE_LARGEFILE/__USE_LARGEFILE64 absent in the fob64/time64 configurations, __USE_EXTERN_INLINES present in the fortify configurations (recorded in D-X.189 under R-H2)."
+  ],
+  "refused": [
+    "Bash hook (no heredocs): a python3 - <<'X' ... X command I wrote by mistake; redone without a heredoc"
+  ],
+  "impact": [
+    {"kind": "correctness", "what": "btrfs-progs 6.14 libbtrfs/send-utils.c (static __always_inline) compiles against libniji's headers", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "rpcbind 1.2.7 src/rpcb_svc_com.c (#include <bits/poll.h>) compiles against libniji's headers", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "header_check units for the cdefs vocabulary, bits/wordsize.h and bits/poll.h; 11 plants, 11 CAUGHT", "before": null, "after": 11, "unit": "plants caught", "measured": true}
+  ]
+}

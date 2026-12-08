@@ -4,6 +4,7 @@
    widths and positions are the table's, and the generator checks them against the allocation of bit-fields. */
 #ifndef __NIJI_H_ieee754_h
 #define __NIJI_H_ieee754_h 1
+#define _IEEE754_H 1
 
 #include <features.h>
 
@@ -34,6 +35,31 @@ union ieee854_long_double {
   struct { unsigned int mantissa1 : 32; unsigned int mantissa0 : 30; unsigned int quiet_nan : 1; unsigned int one : 1; unsigned int exponent : 15; unsigned int negative : 1; unsigned int empty : 16; } ieee_nan;
 };
 # endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define IEEE754_FLOAT_BIAS 127
+# define IEEE754_DOUBLE_BIAS 1023
+# define IEEE854_LONG_DOUBLE_BIAS 16383
 #endif
 
 __NIJI_END_C

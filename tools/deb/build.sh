@@ -7,8 +7,9 @@
 #       are built there in the release profile with the packages' loader layout
 #       (NIJI_PREFIX=/usr/lib/niji, NIJI_LIBDIR=usr/lib/x86_64-linux-gnu), and the packages
 #       are written to OUT (default target/deb). Uncommitted changes are never packaged.
-#   tools/deb/build.sh --products DIR --version V [--out DIR] [--work DIR]
+#   tools/deb/build.sh --products DIR --version V [--source-version SV] [--out DIR] [--work DIR]
 #       Package an existing products directory (built with that layout) as version V; no build.
+#       SV, the source package's version (the Source field), is required for the coexist flavour.
 #   --flavour system (with either form; default --flavour coexist)
 #       The system build (plan/system-libc.md section 3, records/pending/SL-FLAVOUR-1.toml): the
 #       same tree built with prefix / (NIJI_PREFIX=/, NIJI_LIBDIR=lib/x86_64-linux-gnu),
@@ -39,7 +40,16 @@
 #
 # Version (tools/deb/version.sh): 0.0~snapshotYYYYMMDD.<n>+<12-hex commit> (YYYYMMDD: the commit's UTC
 # date, <n>: NIJI_DEB_SERIAL, default 1, the snapshot of the day, as in the system flavour), a native
-# version that sorts below any 0.0 release.
+# version that sorts below any 0.0 release. The source package (tools/deb/source.sh) has the system
+# flavour's version, so a package whose own version differs from it says `Source: niji (<that version>)`
+# (Debian Policy 5.6.1): niji6 and niji6-dev always, every Architecture: amd64 package of a binNMU.
+#
+# A binNMU (debian/rules, from a binary-only changelog entry: tools/deb/changelog.sh): NIJI_DEB_BINNMU, the
+# suffix (+0yohane1), is appended to the version of every Architecture: amd64 package (niji6's becomes
+# 0.0~snapshotYYYYMMDD.<n>+<commit>+0yohane1); the Architecture: all packages (locales, libc-l10n) keep the
+# source version, and each `$version` relation names its target's version (tools/deb/manifest.py control).
+# NIJI_DEB_SOURCE_EPOCH, the snapshot entry's time, gives the version's date and the packaged changelog's
+# (default SOURCE_DATE_EPOCH, which in a binNMU is the binNMU entry's time and still every file's time).
 set -eu
 umask 022
 export LC_ALL=C TZ=UTC
@@ -50,6 +60,7 @@ out=$root/target/deb
 work=$root/target/deb-work
 products=""
 version=""
+srcversion=""
 flavour=coexist
 outset=""
 workset=""
@@ -62,7 +73,8 @@ while [ $# -gt 0 ]; do
         --flavour) flavour=$2; shift 2 ;;
         --products) products=$2; shift 2 ;;
         --version) version=$2; shift 2 ;;
-        *) echo "usage: tools/deb/build.sh [--flavour coexist|system] [--out DIR] [--work DIR] [--products DIR --version V] [--symbols-only]" >&2; exit 2 ;;
+        --source-version) srcversion=$2; shift 2 ;;
+        *) echo "usage: tools/deb/build.sh [--flavour coexist|system] [--out DIR] [--work DIR] [--products DIR --version V [--source-version SV]] [--symbols-only]" >&2; exit 2 ;;
     esac
 done
 if [ -n "$symbols_only" ] && { [ "$flavour" != system ] || [ -z "$products" ]; }; then
@@ -93,6 +105,15 @@ libdir=usr/lib/$ma
 abi=2.39
 # The project's packaging address (owner 2026-11-13); DEB_MAINTAINER overrides it for a rebuild.
 maint=${DEB_MAINTAINER:-Liella Maintainers <liella@koiren.ai>}
+# A binNMU's version suffix (debian/rules, tools/deb/changelog.sh): appended to every Architecture: amd64
+# package's version, while the Architecture: all packages keep the source version (manifest.py control).
+binnmu=${NIJI_DEB_BINNMU:-}
+case $binnmu in
+    '') ;;
+    +*[!A-Za-z0-9.+~]* | +) echo "build.sh: NIJI_DEB_BINNMU=$binnmu: + then letters, digits, ., + or ~" >&2; exit 2 ;;
+    +*) ;;
+    *) echo "build.sh: NIJI_DEB_BINNMU=$binnmu: + then letters, digits, ., + or ~" >&2; exit 2 ;;
+esac
 
 if [ -z "$products" ]; then
     [ -z "$version" ] || { echo "build.sh: --version goes with --products" >&2; exit 2; }
@@ -125,7 +146,11 @@ if [ -z "$products" ]; then
         tar -x -C "$work/src" -f "$work/src.tar"
         rm -f "$work/src.tar"
     fi
-    version=$(NIJI_DEB_ABI=$abi sh "$here/version.sh" "$flavour" "$epoch" "$commit")
+    [ -z "$srcversion" ] || { echo "build.sh: --source-version goes with --products" >&2; exit 2; }
+    version=$(NIJI_DEB_ABI=$abi sh "$here/version.sh" "$flavour" "${NIJI_DEB_SOURCE_EPOCH:-$epoch}" "$commit")
+    # The source package's version: the system flavour's from the same inputs (tools/deb/source.sh names
+    # the .dsc so; debian/rules checks that libc6's version is the changelog's).
+    srcversion=$(NIJI_DEB_ABI=$abi sh "$here/version.sh" system "${NIJI_DEB_SOURCE_EPOCH:-$epoch}" "$commit")
     echo "build.sh: building the products of $commit (release profile, prefix $prefix) in $work/src"
     (cd "$work/src" && NIJI_PREFIX=$prefix NIJI_LIBDIR=$libdir NIJI_FULL_PROFILE=1 SOURCE_DATE_EPOCH=$epoch cargo xtask so)
     products=$work/src/target/niji
@@ -133,6 +158,7 @@ if [ -z "$products" ]; then
     spec=$work/src/spec
 else
     [ -n "$version" ] || { echo "build.sh: --products needs --version" >&2; exit 2; }
+    [ -n "$srcversion" ] || [ "$flavour" = system ] || { echo "build.sh: --products (coexist) needs --source-version" >&2; exit 2; }
     epoch=${SOURCE_DATE_EPOCH:-1}
     spec=$root/spec
 fi
@@ -175,7 +201,7 @@ mkdir -p "$work"
 python3 "$here/manifest.py" rows "$flavour" > "$rows"
 pkgs=$(python3 "$here/manifest.py" packages "$flavour")
 tab=$(printf '\t')
-date_r=$(date -u -d "@$epoch" -R)
+date_r=$(date -u -d "@${NIJI_DEB_SOURCE_EPOCH:-$epoch}" -R)
 
 # changelog: the text of every package's changelog row.
 changelog() {
@@ -222,7 +248,8 @@ strip_rows() {
 write_control() {
     p=$1
     mkdir -p "$stage/$p/DEBIAN"
-    python3 "$here/manifest.py" control "$flavour" "$p" --version "$version" --abi "$abi" --maint "$maint" \
+    python3 "$here/manifest.py" control "$flavour" "$p" --version "$version" --binnmu "$binnmu" --abi "$abi" --maint "$maint" \
+        ${srcversion:+--source-version "$srcversion"} \
         --installed-size "$(installed_size "$stage/$p")" --provides "${provides:-}" > "$stage/$p/DEBIAN/control"
     (cd "$stage/$p" && find . -path ./DEBIAN -prune -o -type f -printf '%P\n' | sort | xargs -r md5sum) > "$stage/$p/DEBIAN/md5sums"
     for m in conffiles triggers; do
@@ -243,7 +270,7 @@ finish() {
     mkdir -p "$out"
     for p in $pkgs; do
         arch=$(sed -n 's/^Architecture: //p' "$stage/$p/DEBIAN/control")
-        deb=$out/${p}_${version}_$arch.deb
+        deb=$out/${p}_$(sed -n 's/^Version: //p' "$stage/$p/DEBIAN/control")_$arch.deb
         dpkg-deb --root-owner-group -Zxz -z9 --build "$stage/$p" "$deb" >/dev/null
         echo "build.sh: $(sha256sum "$deb" | cut -c1-64)  $deb"
     done

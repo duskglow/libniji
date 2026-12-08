@@ -1,0 +1,1180 @@
+//! The product cache of `cargo xtask so` (XTASK-SO-PRODUCT-CACHE, coordinator ruling #8827, challenge #8851).
+//!
+//! A product build re-made every product on every run: a no-op build of the default (traced) layout took 329 s on
+//! the Zen 1 build host, 274 s of it the trace-at-build of `libc.a`. Two caches, both keyed on content only (sha256 of
+//! bytes, never a modification time), let a build skip work whose inputs are those of an earlier full build:
+//!
+//! * **The set** (`target/so-cache/sets/<key>`): every product of `target/niji` and the files later commands read
+//!   from `target/product` ([`side_files`]: the start-up lists the products' marker names, the bin plan, the trace
+//!   logs, the placeholder bodies). The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
+//!   [`tree_lines`]: what cargo compiles for a product, the Rust sources the compat scan reads, and the tables,
+//!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
+//!   the headers the build staged from the host before the key is taken
+//!   (the kernel UAPI copies, [`staged_lines`]), the system headers the trace's probes include ([`probe_lines`]),
+//!   the xtask binary, the tools by content and by version, the environment ([`env_lines`]) and the profile and
+//!   layout. Every cargo output is a function of those (the sources, `Cargo.lock`, the toolchain and the flags), so
+//!   the set key does not need them. A hit copies the set back, checks every copy against the stored sha256 and
+//!   writes the manifest afresh; a set that does not verify is a miss and the build runs in full.
+//! * **The trace** (`target/so-cache/traces/<key>`): the lists and log of a trace-at-build. Its key ([`trace_key`])
+//!   takes the archive the trace links (`hot-text.pre-group.a`, a cargo output after the post-processing) by
+//!   content instead of the Rust sources, so a change that leaves the library's archive as it was (a test, another
+//!   product's crate, a document) keeps the trace; the tree lines leave out `crates/**/*.rs` only (the trace reads no
+//!   Rust source: `tools/hottext/regen.sh` compiles C probes and reads `page_faults.c`).
+//!
+//! The input list is proven on every build that stores: a build that missed the set runs a read watcher
+//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree, every process included), and a set
+//! or trace is stored only when every tree file the build opened is in the key; otherwise the build says which files
+//! and stores nothing (`NIJI_SO_READS=strict`: a build error). So no entry is ever stored from a build that read an
+//! input the key does not take. A file the build looks for and does not find is not seen (an open that fails sends
+//! no event): the list names the optional files it knows of (`rust-toolchain`), and a file new in a key directory
+//! changes the key.
+//!
+//! Only a finished build is stored (the set after its manifest, the trace after a successful trace). An entry that
+//! does not read back exactly (magic, key, sum of its index, every file's sha256) is a miss, never a hit. Under the CI
+//! train (`NIJI_TRAIN` set, not `0`) and with `NIJI_SO_CACHE=0` ([`OFF_ENV`]) neither cache is read or written, as the
+//! layout verdict cache does (the train decision: RULING NEEDED in the story's hand-back).
+//!
+//! Each key's text (the lines it hashes) is left in `target/so-cache/set.key` and `trace.key`: a diff of two builds'
+//! texts names the input that made a miss.
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::import::Entry;
+use crate::sha256::{sha256_files, sha256_text};
+
+/// Where the entries live, relative to the workspace root.
+pub(crate) const DIR: &str = "target/so-cache";
+/// `0` turns both caches off.
+pub(crate) const OFF_ENV: &str = "NIJI_SO_CACHE";
+const SET_MAGIC: &str = "niji so set cache 1";
+const TRACE_MAGIC: &str = "niji so trace cache 1";
+/// Sets kept (about 34 MB each for the test profile), the newest by use.
+const KEEP_SETS: usize = 3;
+/// Traces kept (about 0.2 MB each).
+const KEEP_TRACES: usize = 4;
+/// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below.
+const ENV_EXTRA: &[&str] = &["AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "PYTHONPATH", "PYTHONHASHSEED", "TZ", "SHELL"];
+/// Every variable with one of these prefixes is a key input (`NIJI_FULL_PROFILE`, `NIJI_LAYOUT_TRACE`, the plants
+/// tag, `RUSTFLAGS`, `CARGO_*`, ...).
+const ENV_PREFIXES: &[&str] = &["NIJI_", "CARGO", "RUST"];
+/// Tools the build runs besides the compiler driver's (which `layout_verdict::host_inputs` covers), by content.
+const TOOLS_EXTRA: &[&str] = &["ar", "objcopy", "strip", "ld", "as", "nm", "readelf", "gzip", "python3", "bash", "sh", "sort", "sha256sum", "rustc", "cargo"];
+/// The trace's C probes and the start-up probe, preprocessed for the system headers they include.
+const PROBES_DIR: &str = "tools/hottext/probes";
+const PAGE_FAULTS: &str = "crates/core/tests/oracle/page_faults.c";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Mode {
+    Use,
+    Train,
+    Off,
+}
+
+pub(crate) fn mode(env: &dyn Fn(&str) -> Option<String>) -> Mode {
+    if env("NIJI_TRAIN").is_some_and(|v| !v.is_empty() && v != "0") {
+        Mode::Train
+    } else if env(OFF_ENV).is_some_and(|v| v == "0") {
+        Mode::Off
+    } else {
+        Mode::Use
+    }
+}
+
+/// What a key is taken from, besides the tree: the build's own process, or a test's stand-ins.
+pub(crate) struct Ctx<'a> {
+    pub root: &'a Path,
+    /// The xtask binary (the steps, their constants and flags).
+    pub exe: PathBuf,
+    pub env: &'a dyn Fn(&str) -> Option<String>,
+    pub env_names: Vec<String>,
+    /// Tools by name and resolved path (`None`: not found), hashed by content.
+    pub tools: Vec<(String, Option<PathBuf>)>,
+    /// Lines that need no hashing: tool versions, `rustc -vV`, the compiler's own tools and libraries.
+    pub versions: Vec<String>,
+    /// `<profile> <layout>`.
+    pub flags: String,
+    /// The C compiler that preprocesses the probes.
+    pub cc: String,
+}
+
+impl<'a> Ctx<'a> {
+    /// The context of this process.
+    pub(crate) fn of_process(root: &'a Path, env: &'a dyn Fn(&str) -> Option<String>, flags: String) -> Result<Ctx<'a>, String> {
+        Self::of_names(root, env, std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect(), flags)
+    }
+
+    /// The context of this process's binary and tools, with the set variables `names` (read through `env`).
+    fn of_names(root: &'a Path, env: &'a dyn Fn(&str) -> Option<String>, names: Vec<String>, flags: String) -> Result<Ctx<'a>, String> {
+        let exe = std::env::current_exe().map_err(|e| format!("the xtask binary's path: {e}"))?;
+        let env_names = key_env_names(names);
+        let path = env("PATH").unwrap_or_default();
+        let gdb = env("HOTTEXT_GDB").unwrap_or_else(|| "gdb".into());
+        let cc = env("CC").unwrap_or_else(|| "cc".into());
+        let mut tools: Vec<(String, Option<PathBuf>)> = TOOLS_EXTRA.iter().map(|t| (t.to_string(), crate::layout_verdict::which(t, &path).ok())).collect();
+        tools.push(("gdb".into(), crate::layout_verdict::which(&gdb, &path).ok()));
+        tools.push(("cc".into(), crate::layout_verdict::which(&cc, &path).ok()));
+        let mut versions = crate::layout_verdict::host_inputs(env, &env_names)?;
+        versions.extend(crate::import::toolchain(root));
+        Ok(Ctx { root, exe, env, env_names, tools, versions, flags, cc })
+    }
+}
+
+/// The names of the set variables a key may take: all but [`READS_ENV`] (it decides whether a read outside the key
+/// fails the build, never what the build makes: a strict build and a plain one share their entries). Every key part
+/// takes its names from here, `layout_verdict::host_inputs`' `NIJI_*` lines included.
+pub(crate) fn key_env_names(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|k| k != READS_ENV);
+    names
+}
+
+/// The key lines of the environment: every variable of [`ENV_EXTRA`], `layout_verdict`'s list and the
+/// [`ENV_PREFIXES`] ones, set or not, of [`key_env_names`].
+pub(crate) fn env_lines(env: &dyn Fn(&str) -> Option<String>, names: &[String]) -> Vec<String> {
+    let names = key_env_names(names.to_vec());
+    let mut keys: Vec<String> = ENV_EXTRA.iter().chain(crate::layout_verdict::ENV).map(|s| s.to_string()).chain(names.into_iter().filter(|k| ENV_PREFIXES.iter().any(|p| k.starts_with(p)))).collect();
+    keys.sort();
+    keys.dedup();
+    keys.into_iter().map(|k| format!("env {k}={:?}", env(&k))).collect()
+}
+
+/// The key lines of the host: the xtask binary and every tool by content, the environment and the version lines.
+pub(crate) fn host_lines(ctx: &Ctx) -> Result<Vec<String>, String> {
+    let mut out = vec![format!("checker {}", file_sha(&ctx.exe)?)];
+    out.extend(env_lines(ctx.env, &ctx.env_names));
+    for (name, p) in &ctx.tools {
+        out.push(match p {
+            Some(p) => format!("tool {name} {}", file_sha(p)?),
+            None => format!("tool {name} absent"),
+        });
+    }
+    out.extend(ctx.versions.iter().map(|v| format!("version {v}")));
+    Ok(out)
+}
+
+/// The sha256 of one file (symbolic links followed).
+pub(crate) fn file_sha(p: &Path) -> Result<String, String> {
+    let c = p.canonicalize().map_err(|e| format!("{}: {e}", p.display()))?;
+    sha256_files(Path::new("/"), &[c.display().to_string()])?.pop().ok_or_else(|| format!("{}: no sum", p.display()))
+}
+
+/// Whether a tree path (relative, `/`-separated) is left out of every key: the build's own output, git's data, and
+/// Python's bytecode caches (`__pycache__`, which a test run leaves beside `spec/tools/*.py`): Python derives them from
+/// the `.py` files, which are key inputs, and compiles the source again when a cache does not match it.
+fn outside_tree(rel: &str) -> bool {
+    rel == "target" || rel == "fuzz/target" || rel == ".git" || rel.rsplit('/').next() == Some("__pycache__")
+}
+
+/// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
+/// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
+/// files and toolchain, the trace's `page_faults.c`, the layout contracts, the package manifest, and the ABI tables
+/// the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
+const KEY_FILES: &[&str] = &[
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rust-toolchain",
+    "crates/Cargo.toml",
+    "crates/Cargo.lock",
+    "xtask/Cargo.toml",
+    PAGE_FAULTS,
+    "layout/contracts.tsv",
+    "tools/deb/manifest.tsv",
+    "spec/abi/compat-missing-libm.tsv",
+    "spec/abi/compat-missing.tsv",
+    "spec/abi/compat-plan.tsv",
+    "spec/abi/empty-versions.tsv",
+    "spec/abi/errmsgs.tsv",
+    "spec/abi/getconf.tsv",
+    "spec/abi/native.tsv",
+    "spec/abi/prototypes.tsv",
+    "spec/abi/sigmsgs.tsv",
+    "spec/abi/sysconf.tsv",
+    "spec/abi/versions.tsv",
+];
+/// The tree directories whose every file is a key input, for the same reason: cargo's configuration, the staged
+/// headers' source, the compiler wrapper, the trace's scripts and probes, and the data the locales and charmaps are
+/// made from (the build reads part of each; the whole directory is cheaper to keep exact than a file list).
+const KEY_DIRS: &[&str] = &[".cargo", "libc-include", "scripts", "tools/hottext", "spec/cldr", "spec/encoding", "spec/locale-probe", "spec/unicode"];
+/// The tree files a product build reads that are no product input: `.synced` (the commit a role was synced from,
+/// for the manifest's `head` line, which a restore writes afresh).
+const NOT_INPUTS: &[&str] = &[".synced"];
+
+/// Whether the tree path `rel` is a key input: a cargo input of a product crate ([`crate::so::tag_covers`], the
+/// list the build tag takes, which `check_tag_covers` proves against cargo's dep-info), the manifest of any crate of
+/// the workspace (it changes cargo's resolution), a Rust source of any crate outside a `tests` directory (the compat
+/// exports follow the functions the tree defines: `compat::defined_names` reads them), a [`KEY_FILES`] entry or a
+/// file below a [`KEY_DIRS`] entry. The read watcher ([`Reads`]) proves the list on every build that stores.
+pub(crate) fn in_key(rel: &str, crates: &std::collections::BTreeSet<String>) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    KEY_FILES.contains(&rel)
+        || KEY_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/')))
+        || matches!(parts.as_slice(), ["crates", _, "Cargo.toml"])
+        || (parts[0] == "crates" && rel.ends_with(".rs") && !parts[..parts.len() - 1].iter().any(|c| *c == "tests" || *c == "target"))
+        || crate::so::tag_covers(Path::new(rel), crates)
+}
+
+/// The key lines of the tree under `root`: `file <path> <sha256>` for every regular file [`in_key`],
+/// `link <path> <target>` for every such symbolic link (not followed), sorted by path, but [`outside_tree`] and, with
+/// `skip_rust`, the `crates/**/*.rs` files. Contents only: a file whose modification time alone changed keeps its
+/// line.
+pub(crate) fn tree_lines(root: &Path, skip_rust: bool) -> Result<Vec<String>, String> {
+    let crates = crate::so::product_crates(root);
+    let mut files = Vec::new();
+    let mut lines = Vec::new();
+    let mut stack = vec![String::new()];
+    while let Some(rel) = stack.pop() {
+        let dir = if rel.is_empty() { root.to_path_buf() } else { root.join(&rel) };
+        for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let e = e.map_err(|e| format!("{}: {e}", dir.display()))?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            let path = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+            if outside_tree(&path) {
+                continue;
+            }
+            let ft = e.file_type().map_err(|er| format!("{path}: {er}"))?;
+            if ft.is_dir() && !ft.is_symlink() {
+                stack.push(path);
+                continue;
+            }
+            if !in_key(&path, &crates) {
+                continue;
+            }
+            if ft.is_symlink() {
+                let t = fs::read_link(e.path()).map_err(|er| format!("{path}: {er}"))?;
+                lines.push(format!("link {path} {}", t.display()));
+            } else if ft.is_file() {
+                if !(skip_rust && path.starts_with("crates/") && path.ends_with(".rs")) {
+                    files.push(path);
+                }
+            } else {
+                lines.push(format!("other {path}"));
+            }
+        }
+    }
+    files.sort();
+    for (f, h) in files.iter().zip(sha256_files(root, &files)?) {
+        lines.push(format!("file {f} {h}"));
+    }
+    lines.sort();
+    Ok(lines)
+}
+
+/// The key lines of what the build has staged in `release` before the key is taken (the headers, among them the
+/// host's kernel UAPI copies).
+pub(crate) fn staged_lines(release: &Path) -> Result<Vec<String>, String> {
+    let entries = crate::import::hash_entries(release, owned_listing(release)?, str::to_string)?;
+    Ok(entries
+        .into_iter()
+        .map(|e| match e {
+            Entry::File { path, sha } => format!("staged {path} {sha}"),
+            Entry::Link { path, target } => format!("staged-link {path} {target}"),
+        })
+        .collect())
+}
+
+/// The key lines of the system headers the trace's probes include: each probe preprocessed by `cc`.
+pub(crate) fn probe_lines(root: &Path, cc: &str) -> Result<Vec<String>, String> {
+    let mut probes: Vec<String> = match fs::read_dir(root.join(PROBES_DIR)) {
+        Ok(rd) => rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".c")).map(|n| format!("{PROBES_DIR}/{n}")).collect(),
+        Err(_) => Vec::new(),
+    };
+    probes.sort();
+    if root.join(PAGE_FAULTS).is_file() {
+        probes.push(PAGE_FAULTS.to_string());
+    }
+    let mut out = Vec::new();
+    for p in probes {
+        let o = std::process::Command::new(cc).args(["-E", "-std=gnu17", "-O2"]).arg(root.join(&p)).current_dir(root).output().map_err(|e| format!("{cc} -E {p}: {e}"))?;
+        let body = if o.status.success() { sha256_text(&String::from_utf8_lossy(&o.stdout))? } else { "does-not-preprocess".into() };
+        out.push(format!("probe {p} {body}"));
+    }
+    Ok(out)
+}
+
+/// Whether a products path is the product build's own: not below another command's entry (`so::OTHER_COMMANDS`).
+fn owned(path: &str) -> bool {
+    !crate::so::OTHER_COMMANDS.contains(&path.split('/').next().unwrap_or(""))
+}
+
+/// The listing of `release` without the entries of other commands.
+fn owned_listing(release: &Path) -> Result<Vec<Entry>, String> {
+    Ok(crate::import::listing(release)?.into_iter().filter(|e| owned(e.path())).collect())
+}
+
+/// The key of `parts`; the text it hashes is left in `<root>/target/so-cache/<kind>.key` (best effort), so a miss
+/// can be explained by a diff of two builds' texts.
+fn key_of(root: &Path, kind: &str, magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
+    let mut t = format!("{magic}\n");
+    for (class, lines) in parts {
+        for l in *lines {
+            t.push_str(class);
+            t.push(' ');
+            t.push_str(l);
+            t.push('\n');
+        }
+    }
+    let dir = root.join(DIR);
+    if fs::create_dir_all(&dir).is_ok() {
+        let _ = fs::write(dir.join(format!("{kind}.key")), &t);
+    }
+    sha256_text(&t)
+}
+
+/// The set's key: the profile and layout, the tree's root, the host, the whole tree, the staged headers and the
+/// probes' system headers.
+pub(crate) fn set_key(ctx: &Ctx, release: &Path) -> Result<String, String> {
+    let flags = vec![ctx.flags.clone(), format!("root {}", ctx.root.canonicalize().map_err(|e| e.to_string())?.display())];
+    let (host, tree, staged, probes) = (host_lines(ctx)?, tree_lines(ctx.root, false)?, staged_lines(release)?, probe_lines(ctx.root, &ctx.cc)?);
+    key_of(ctx.root, "set", SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)])
+}
+
+/// The trace's key: the profile, the tree's root, the host, the archive it links by content, the tree but its
+/// Rust sources, and the probes' system headers.
+pub(crate) fn trace_key(ctx: &Ctx, archive: &Path) -> Result<String, String> {
+    let flags = vec![ctx.flags.clone(), format!("root {}", ctx.root.canonicalize().map_err(|e| e.to_string())?.display())];
+    let cargo = vec![format!("pre-group-archive {}", file_sha(archive)?)];
+    let (host, tree, probes) = (host_lines(ctx)?, tree_lines(ctx.root, true)?, probe_lines(ctx.root, &ctx.cc)?);
+    key_of(ctx.root, "trace", TRACE_MAGIC, &[("flags", &flags), ("host", &host), ("cargo", &cargo), ("tree", &tree), ("probes", &probes)])
+}
+
+/// The files of `product` (`target/product`) a later command reads: every regular file directly in the profile's
+/// directory but the archives and dep-info (`*.a`, `*.d`), and every regular file below `placeholders/`. Relative,
+/// sorted.
+pub(crate) fn side_files(product: &Path, profile: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(rd) = fs::read_dir(product.join(profile)) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if e.file_type().is_ok_and(|t| t.is_file()) && !n.ends_with(".a") && !n.ends_with(".d") {
+                out.push(format!("{profile}/{n}"));
+            }
+        }
+    }
+    let mut stack = vec!["placeholders".to_string()];
+    while let Some(rel) = stack.pop() {
+        let Ok(rd) = fs::read_dir(product.join(&rel)) else { continue };
+        for e in rd.flatten() {
+            let p = format!("{rel}/{}", e.file_name().to_string_lossy());
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(p),
+                Ok(t) if t.is_file() => out.push(p),
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// An entry's index: magic, key, one line per record, and the sha256 of all that.
+fn index_text(magic: &str, key: &str, records: &[String]) -> Result<String, String> {
+    let mut t = format!("{magic}\nkey {key}\n");
+    for r in records {
+        if r.contains('\n') {
+            return Err("a record holds a newline".into());
+        }
+        t.push_str(r);
+        t.push('\n');
+    }
+    let sum = sha256_text(&t)?;
+    Ok(format!("{t}sum {sum}\n"))
+}
+
+/// The records of the index at `dir/index` for `key`: `Ok(None)` when there is none, `Err` when it does not read
+/// back exactly.
+fn read_index(dir: &Path, magic: &str, key: &str) -> Result<Option<Vec<String>>, String> {
+    let text = match fs::read(dir.join("index")) {
+        Ok(b) => String::from_utf8(b).map_err(|_| "index not UTF-8".to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let body = text.strip_suffix('\n').ok_or("index: no final newline")?;
+    let (head, sum_line) = body.rsplit_once('\n').ok_or("index too short")?;
+    if sum_line.strip_prefix("sum ") != Some(sha256_text(&format!("{head}\n"))?.as_str()) {
+        return Err("index: the sum does not match the text".into());
+    }
+    let mut lines = head.lines();
+    if lines.next() != Some(magic) {
+        return Err("index: not an entry of this cache".into());
+    }
+    if lines.next().and_then(|l| l.strip_prefix("key ")) != Some(key) {
+        return Err("index: the entry is for another key".into());
+    }
+    Ok(Some(lines.map(str::to_string).collect()))
+}
+
+fn copy_into(src: &Path, dst: &Path) -> Result<(), String> {
+    if let Some(d) = dst.parent() {
+        fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    fs::copy(src, dst).map(|_| ()).map_err(|e| format!("copy {} to {}: {e}", src.display(), dst.display()))
+}
+
+/// The use count of the newest entry under `kind_dir`, plus one (the order kept by [`evict`]; never a time).
+fn next_stamp(kind_dir: &Path) -> u64 {
+    let Ok(rd) = fs::read_dir(kind_dir) else { return 1 };
+    rd.flatten().filter_map(|e| fs::read_to_string(e.path().join("stamp")).ok()).filter_map(|s| s.trim().parse::<u64>().ok()).max().unwrap_or(0) + 1
+}
+
+fn stamp(entry: &Path, kind_dir: &Path) {
+    let n = next_stamp(kind_dir);
+    let _ = fs::write(entry.join("stamp"), format!("{n}\n"));
+}
+
+/// Keeps the `keep` entries of `kind_dir` used last, and removes left-over temporary directories.
+fn evict(kind_dir: &Path, keep: usize) {
+    let Ok(rd) = fs::read_dir(kind_dir) else { return };
+    let mut entries: Vec<(u64, PathBuf)> = Vec::new();
+    for e in rd.flatten() {
+        let p = e.path();
+        if e.file_name().to_string_lossy().starts_with(".tmp-") {
+            let _ = fs::remove_dir_all(&p);
+            continue;
+        }
+        let n = fs::read_to_string(p.join("stamp")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        entries.push((n, p));
+    }
+    entries.sort();
+    let extra = entries.len().saturating_sub(keep);
+    for (_, p) in entries.into_iter().take(extra) {
+        let _ = fs::remove_dir_all(p);
+    }
+}
+
+/// Writes an entry: the files (`rel` under `from` -> `files/<tag>/<rel>`), its index, then moves it into place.
+fn write_entry(kind_dir: &Path, key: &str, magic: &str, records: &[String], files: &[(&str, &Path, String)]) -> Result<(), String> {
+    fs::create_dir_all(kind_dir).map_err(|e| format!("{}: {e}", kind_dir.display()))?;
+    let tmp = kind_dir.join(format!(".tmp-{}-{key}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    for (tag, from, rel) in files {
+        copy_into(&from.join(rel), &tmp.join("files").join(tag).join(rel))?;
+    }
+    fs::write(tmp.join("index"), index_text(magic, key, records)?).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let dst = kind_dir.join(key);
+    let _ = fs::remove_dir_all(&dst);
+    fs::rename(&tmp, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+    stamp(&dst, kind_dir);
+    Ok(())
+}
+
+/// The set cache of one build.
+pub(crate) struct Sets {
+    dir: PathBuf,
+    key: String,
+}
+
+impl Sets {
+    /// The set entry for this build's key (`None`, with the reason printed, when the cache is off or the key cannot
+    /// be taken: the build then runs in full and stores nothing).
+    pub(crate) fn open(cache_root: &Path, ctx: &Ctx, release: &Path) -> Option<Sets> {
+        match mode(ctx.env) {
+            Mode::Train => {
+                println!("so: product cache off: NIJI_TRAIN is set (the cache serves local builds only)");
+                None
+            }
+            Mode::Off => {
+                println!("so: product cache off: {OFF_ENV}=0");
+                None
+            }
+            Mode::Use => match set_key(ctx, release) {
+                Ok(key) => Some(Sets { dir: cache_root.join(DIR).join("sets"), key }),
+                Err(e) => {
+                    println!("so: product cache not usable ({e}): every product built");
+                    None
+                }
+            },
+        }
+    }
+
+    /// Restores the stored set into `release` (holding only what the build staged so far) and its side files into
+    /// `product`, each copy checked against its stored sha256, the profile marker last. `Ok(true)`: restored. On a
+    /// miss or an entry that does not verify, `Ok(false)` (the reason printed; `release` may hold partial copies but
+    /// no profile marker: the caller clears it).
+    pub(crate) fn restore(&self, release: &Path, product: &Path) -> Result<bool, String> {
+        let entry = self.dir.join(&self.key);
+        let records = match read_index(&entry, SET_MAGIC, &self.key) {
+            Ok(Some(r)) => r,
+            Ok(None) => {
+                println!("so: product cache miss {}: every product built", self.key);
+                return Ok(false);
+            }
+            Err(e) => {
+                println!("so: product cache entry {} is not usable ({e}): a miss, every product built", entry.display());
+                return Ok(false);
+            }
+        };
+        match restore_records(&entry, &records, release, product) {
+            Ok(n) => {
+                stamp(&entry, &self.dir);
+                println!("so: product cache hit {}: the tree, the staged headers, the tools, the xtask binary, the environment, the profile and the layout are those of a full build; {n} products restored and checked by sha256 ({OFF_ENV}=0 builds them)", self.key);
+                Ok(true)
+            }
+            Err(e) => {
+                let _ = fs::remove_file(release.join(".profile"));
+                println!("so: product cache entry {} does not verify ({e}): a miss, every product built", entry.display());
+                Ok(false)
+            }
+        }
+    }
+
+    /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
+    /// A failure is printed, never a build error.
+    pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
+        let r = (|| -> Result<usize, String> {
+            let text = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
+            let (_, entries) = crate::import::parse_manifest(&text)?;
+            let side = side_files(product, profile);
+            let side_sums = sha256_files(product, &side)?;
+            let mut records = Vec::new();
+            let mut files: Vec<(&str, &Path, String)> = Vec::new();
+            for e in entries.iter().filter(|e| owned(e.path())) {
+                match e {
+                    Entry::File { path, sha } => {
+                        records.push(format!("product file {sha} {path}"));
+                        files.push(("products", release, path.clone()));
+                    }
+                    Entry::Link { path, target } => records.push(format!("product link {target} {path}")),
+                }
+            }
+            for (p, h) in side.iter().zip(&side_sums) {
+                records.push(format!("side file {h} {p}"));
+                files.push(("side", product, p.clone()));
+            }
+            write_entry(&self.dir, &self.key, SET_MAGIC, &records, &files)?;
+            evict(&self.dir, KEEP_SETS);
+            Ok(entries.len())
+        })();
+        match r {
+            Ok(n) => println!("so: product cache stored {} ({n} products)", self.key),
+            Err(e) => println!("so: product cache: could not store {} ({e}); the build is complete", self.key),
+        }
+    }
+}
+
+/// Copies an entry's records into place and checks every copy; the number of products.
+fn restore_records(entry: &Path, records: &[String], release: &Path, product: &Path) -> Result<usize, String> {
+    let mut want: Vec<Entry> = Vec::new();
+    let mut side: Vec<(String, String)> = Vec::new();
+    for r in records {
+        let f: Vec<&str> = r.splitn(4, ' ').collect();
+        match f.as_slice() {
+            ["product", "file", sha, path] => want.push(Entry::File { path: (*path).to_string(), sha: (*sha).to_string() }),
+            ["product", "link", target, path] => want.push(Entry::Link { path: (*path).to_string(), target: (*target).to_string() }),
+            ["side", "file", sha, path] => side.push(((*path).to_string(), (*sha).to_string())),
+            _ => return Err(format!("unreadable record {r:?}")),
+        }
+    }
+    let unsafe_path = |p: &str| p.is_empty() || p.starts_with('/') || p.split('/').any(|c| c == ".." || c.is_empty());
+    if let Some(p) = want.iter().map(Entry::path).find(|p| !owned(p)) {
+        return Err(format!("record path {p:?} is another command's"));
+    }
+    if let Some(p) = want.iter().map(Entry::path).chain(side.iter().map(|(p, _)| p.as_str())).find(|p| unsafe_path(p)) {
+        return Err(format!("record path {p:?} leaves its directory"));
+    }
+    // The profile marker last, so a set that did not verify has none.
+    want.sort_by_key(|e| e.path() == ".profile");
+    for e in &want {
+        let dst = release.join(e.path());
+        match e {
+            Entry::File { path, .. } if path != ".profile" => copy_into(&entry.join("files/products").join(path), &dst)?,
+            Entry::File { .. } => {}
+            Entry::Link { target, .. } => {
+                if dst.symlink_metadata().is_ok() {
+                    fs::remove_file(&dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+                }
+                if let Some(d) = dst.parent() {
+                    fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+                }
+                std::os::unix::fs::symlink(target, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+            }
+        }
+    }
+    for (p, _) in &side {
+        copy_into(&entry.join("files/side").join(p), &product.join(p))?;
+    }
+    let mut found = crate::import::hash_entries(release, owned_listing(release)?, str::to_string)?;
+    let has_marker = want.iter().any(|e| e.path() == ".profile");
+    if has_marker {
+        // Checked before it is put in place: the copy beside the set.
+        let marker = entry.join("files/products/.profile");
+        found.push(Entry::File { path: ".profile".into(), sha: file_sha(&marker)? });
+        found.sort();
+    }
+    let mut sorted = want.clone();
+    sorted.sort();
+    let errs = crate::import::entry_errors(&sorted, &found);
+    if !errs.is_empty() {
+        return Err(errs.into_iter().take(3).collect::<Vec<_>>().join("; "));
+    }
+    let side_rel: Vec<String> = side.iter().map(|(p, _)| p.clone()).collect();
+    for ((p, want), got) in side.iter().zip(sha256_files(product, &side_rel)?) {
+        if *want != got {
+            return Err(format!("side file {p}: stored {want}, copied {got}"));
+        }
+    }
+    if has_marker {
+        let tmp = crate::so::tmp_name(&release.join(".profile"));
+        copy_into(&entry.join("files/products/.profile"), &tmp)?;
+        let marker_sha = want.iter().find_map(|e| if let Entry::File { path, sha } = e { (path == ".profile").then(|| sha.clone()) } else { None });
+        if Some(file_sha(&tmp)?) != marker_sha {
+            let _ = fs::remove_file(&tmp);
+            return Err("the profile marker's copy does not match".into());
+        }
+        crate::so::publish_verbatim(&tmp, &release.join(".profile"))?;
+    }
+    Ok(want.len())
+}
+
+/// The trace cache: `Ok(Some(lines))` when the stored trace for `key` was put into `lists` (its lists and log, each
+/// checked by sha256), `Ok(None)` on a miss (the reason printed).
+pub(crate) fn trace_restore(cache_root: &Path, key: &str, lists: &Path) -> Result<Option<Vec<String>>, String> {
+    let entry = cache_root.join(DIR).join("traces").join(key);
+    let records = match read_index(&entry, TRACE_MAGIC, key) {
+        Ok(Some(r)) => r,
+        Ok(None) => {
+            println!("so: trace cache miss {key}: tracing");
+            return Ok(None);
+        }
+        Err(e) => {
+            println!("so: trace cache entry {} is not usable ({e}): a miss, tracing", entry.display());
+            return Ok(None);
+        }
+    };
+    let (mut files, mut lines) = (Vec::new(), Vec::new());
+    for r in &records {
+        if let Some(l) = r.strip_prefix("line ") {
+            lines.push(l.to_string());
+        } else if let Some(rest) = r.strip_prefix("file ") {
+            let (sha, name) = rest.split_once(' ').ok_or_else(|| format!("unreadable record {r:?}"))?;
+            if name.contains('/') || name.is_empty() || name == ".." {
+                return Err(format!("trace cache entry {}: record path {name:?} leaves its directory", entry.display()));
+            }
+            files.push((name.to_string(), sha.to_string()));
+        } else {
+            println!("so: trace cache entry {} has an unreadable record: a miss, tracing", entry.display());
+            return Ok(None);
+        }
+    }
+    for (name, _) in &files {
+        copy_into(&entry.join("files/lists").join(name), &lists.join(name))?;
+    }
+    let names: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
+    for ((name, want), got) in files.iter().zip(sha256_files(lists, &names)?) {
+        if *want != got {
+            // The lists are rewritten by the full trace that follows.
+            println!("so: trace cache entry {} does not verify ({name}: stored {want}, copied {got}): a miss, tracing", entry.display());
+            return Ok(None);
+        }
+    }
+    stamp(&entry, &entry.parent().map(Path::to_path_buf).unwrap_or_default());
+    println!("so: trace cache hit {key}: the archive traced, the tree but its Rust sources, the tools, the xtask binary, the environment and the profile are those of a full trace; {} lists restored and checked by sha256 ({OFF_ENV}=0 traces)", files.len());
+    Ok(Some(lines))
+}
+
+/// Stores a finished trace: `names` in `lists` and the lines it printed. A failure is printed, never a build error.
+pub(crate) fn trace_store(cache_root: &Path, key: &str, lists: &Path, names: &[String], lines: &[String]) {
+    let kind = cache_root.join(DIR).join("traces");
+    let r = (|| -> Result<(), String> {
+        let present: Vec<String> = names.iter().filter(|n| lists.join(n).is_file()).cloned().collect();
+        let mut records: Vec<String> = present.iter().zip(sha256_files(lists, &present)?).map(|(n, h)| format!("file {h} {n}")).collect();
+        records.extend(lines.iter().map(|l| format!("line {l}")));
+        let files: Vec<(&str, &Path, String)> = present.iter().map(|n| ("lists", lists, n.clone())).collect();
+        write_entry(&kind, key, TRACE_MAGIC, &records, &files)?;
+        evict(&kind, KEEP_TRACES);
+        Ok(())
+    })();
+    match r {
+        Ok(()) => println!("so: trace cache stored {key}"),
+        Err(e) => println!("so: trace cache: could not store {key} ({e}); the trace is complete"),
+    }
+}
+
+/// The read watcher (`tools/so_reads.py`, an unprivileged fanotify listener on every directory of the tree).
+const READS_SCRIPT: &str = "tools/so_reads.py";
+/// `strict` makes a read outside the key a build error (the proof job and the plants); otherwise such a build
+/// stores nothing and says why.
+pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
+
+/// The read watcher of one build: every tree file any process opened since [`Reads::start`].
+pub(crate) struct Reads {
+    child: std::process::Child,
+    ctl: std::io::BufReader<std::process::ChildStdout>,
+    file: PathBuf,
+    sync_dir: PathBuf,
+    n: u32,
+}
+
+impl Reads {
+    /// Starts the watcher on `root` and returns once its marks are in place.
+    pub(crate) fn start(root: &Path) -> Result<Reads, String> {
+        use std::io::BufRead;
+        let dir = root.join(DIR).join("reads");
+        let _ = fs::remove_dir_all(&dir);
+        let sync_dir = dir.join("sync");
+        fs::create_dir_all(&sync_dir).map_err(|e| format!("{}: {e}", sync_dir.display()))?;
+        let file = dir.join("reads");
+        let mut child = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join(READS_SCRIPT))
+            .arg(root)
+            .arg(&file)
+            .arg(&sync_dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("python3 {READS_SCRIPT}: {e}"))?;
+        let mut ctl = std::io::BufReader::new(child.stdout.take().ok_or("the watcher's output")?);
+        let mut line = String::new();
+        let _ = ctl.read_line(&mut line);
+        if line.trim_end() != "ready" {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{READS_SCRIPT}: {}", if line.is_empty() { "ended before its marks were in place" } else { line.trim_end() }));
+        }
+        Ok(Reads { child, ctl, file, sync_dir, n: 0 })
+    }
+
+    /// The tree paths opened so far (`?<name>` for an open the watcher could not place), every open before this
+    /// call included: it opens a file the watcher waits for, and the kernel reports events in order.
+    pub(crate) fn so_far(&mut self) -> Result<Vec<String>, String> {
+        use std::io::BufRead;
+        self.n += 1;
+        let name = format!("sync-{}", self.n);
+        fs::File::create(self.sync_dir.join(&name)).map_err(|e| format!("{}: {e}", self.sync_dir.display()))?;
+        let want = format!("sync {name}");
+        loop {
+            let mut line = String::new();
+            if self.ctl.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                return Err(format!("{READS_SCRIPT} ended"));
+            }
+            if line.trim_end() == want {
+                break;
+            }
+        }
+        parse_reads(&fs::read_to_string(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?)
+    }
+}
+
+impl Drop for Reads {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The paths of a reads file; `Err` when the kernel dropped events (the record is incomplete).
+fn parse_reads(text: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        if l == "overflow" {
+            return Err("the kernel dropped open events (fanotify queue overflow): the record is incomplete".into());
+        } else if let Some(p) = l.strip_prefix("read ") {
+            out.push(p.to_string());
+        } else if let Some(n) = l.strip_prefix("unknown ") {
+            out.push(format!("?{n}"));
+        }
+    }
+    Ok(out)
+}
+
+/// The reads of `reads` that are no key input ([`in_key`], [`NOT_INPUTS`]), sorted.
+pub(crate) fn outside_key(reads: &[String], crates: &std::collections::BTreeSet<String>) -> Vec<String> {
+    let mut out: Vec<String> = reads.iter().filter(|p| !NOT_INPUTS.contains(&p.as_str()) && (p.starts_with('?') || !in_key(p, crates))).cloned().collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+static READS: std::sync::Mutex<Option<Reads>> = std::sync::Mutex::new(None);
+
+/// Starts this process's read watcher (a build that missed the set cache); a watcher that cannot start is printed,
+/// and the build then stores nothing.
+pub(crate) fn watch_reads(root: &Path) {
+    let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
+    *g = None;
+    match Reads::start(root) {
+        Ok(r) => *g = Some(r),
+        Err(e) => println!("so: product cache: no read watcher ({e}): this build stores no set and no trace"),
+    }
+}
+
+/// Whether this build may store an entry of `what`: its watcher runs and every tree file opened so far is a key
+/// input. Otherwise the reason is printed and the answer is no; under `NIJI_SO_READS=strict` a read outside the key
+/// (or no watcher) is an error.
+pub(crate) fn reads_in_key(root: &Path, what: &str) -> Result<bool, String> {
+    let strict = std::env::var(READS_ENV).is_ok_and(|v| v == "strict");
+    let mut g = READS.lock().unwrap_or_else(|e| e.into_inner());
+    let why = match g.as_mut().map(Reads::so_far) {
+        None => "no read watcher ran".to_string(),
+        Some(Err(e)) => e,
+        Some(Ok(reads)) => {
+            let out = outside_key(&reads, &crate::so::product_crates(root));
+            if out.is_empty() {
+                return Ok(true);
+            }
+            format!("the build read {} tree file(s) outside the product cache key: {} (add them to in_key in xtask/src/so_cache.rs)", out.len(), out.join(", "))
+        }
+    };
+    if strict {
+        return Err(format!("so: {what}: {why} ({READS_ENV}=strict)"));
+    }
+    println!("so: {what}: not stored: {why}");
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tree, its products and stand-ins for the xtask binary and a tool, in a fresh directory.
+    struct Fx {
+        root: PathBuf,
+        release: PathBuf,
+        product: PathBuf,
+        exe: PathBuf,
+        tool: PathBuf,
+        outside: PathBuf,
+    }
+
+    fn put(p: &Path, text: &str) {
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+
+    fn fx(tag: &str) -> Fx {
+        let d = std::env::temp_dir().join(format!("xtask-so-cache-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let root = d.join("tree");
+        put(&root.join("spec/abi/versions.tsv"), "name\tversion\n");
+        put(&root.join("crates/c/src/lib.rs"), "pub fn f() {}\n");
+        put(&root.join("crates/c/data.tsv"), "row\n");
+        put(&root.join("target/junk"), "build output\n");
+        let release = root.join("target/niji");
+        put(&release.join("include/stdio.h"), "/* staged */\n");
+        let product = root.join("target/product");
+        put(&product.join("fast/hot-text.pre-group.a"), "!<arch>\n1\n");
+        put(&d.join("bin/xtask"), "xtask 1\n");
+        put(&d.join("bin/ld"), "ld 1\n");
+        put(&d.join("outside/h.h"), "#define H 1\n");
+        // A trace probe including a header outside the tree (as the system headers are).
+        put(&root.join(PROBES_DIR).join("p_true.c"), &format!("#include \"{}\"\nint v = H;\n", d.join("outside/h.h").display()));
+        Fx { exe: d.join("bin/xtask"), tool: d.join("bin/ld"), outside: d.join("outside/h.h"), root, release, product }
+    }
+
+    fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let v: Vec<(String, String)> = pairs.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect();
+        move |k: &str| v.iter().find(|(n, _)| n == k).map(|(_, x)| x.clone())
+    }
+
+    fn ctx<'a>(f: &'a Fx, env: &'a dyn Fn(&str) -> Option<String>, names: &[&str], flags: &str) -> Ctx<'a> {
+        Ctx { root: &f.root, exe: f.exe.clone(), env, env_names: names.iter().map(|s| s.to_string()).collect(), tools: vec![("ld".into(), Some(f.tool.clone()))], versions: vec!["rustc 1.0".into()], flags: flags.into(), cc: "cc".into() }
+    }
+
+    fn set_key_of(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> String {
+        let env = env_of(pairs);
+        let names: Vec<&str> = pairs.iter().map(|(k, _)| *k).collect();
+        set_key(&ctx(f, &env, &names, flags), &f.release).unwrap()
+    }
+
+    /// Finishes the set (products, marker, manifest) and stores it under the key of `pairs` and `flags`.
+    fn build_and_store(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> Sets {
+        let key = set_key_of(f, pairs, flags);
+        put(&f.release.join("libc.so.6"), "\x7fELF libc\n");
+        put(&f.release.join("charmaps/UTF-8.gz"), "gz\n");
+        put(&f.release.join(".profile"), "fast\n");
+        put(&f.product.join("fast/hot-text.list"), "f1\nf2\n");
+        put(&f.product.join("placeholders/libnsl.so.1.bodies.c"), "int x;\n");
+        let h = crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: flags.into() };
+        crate::import::write_manifest(&f.release, &h).unwrap();
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        s.store(&f.release, &f.product, "fast");
+        s
+    }
+
+    /// The products as a fresh build starts them: the staged headers only.
+    fn clear(f: &Fx) {
+        crate::so::clear_products(&f.release).unwrap();
+        put(&f.release.join("include/stdio.h"), "/* staged */\n");
+    }
+
+    /// The claim of every input class: after `change`, the build's key is another, so no stored set serves it
+    /// (the products are built again), while the unchanged inputs are served.
+    fn assert_rebuilds(tag: &str, change: impl FnOnce(&Fx) -> (Vec<(&'static str, &'static str)>, &'static str)) {
+        let f = fx(tag);
+        let base = [("NIJI_LAYOUT_TRACE", "ungrouped")];
+        let stored = build_and_store(&f, &base, "fast ungrouped");
+        clear(&f);
+        assert!(stored.restore(&f.release, &f.product).unwrap(), "{tag}: the unchanged inputs are served");
+        clear(&f);
+        let (pairs, flags) = change(&f);
+        let key = set_key_of(&f, &pairs, flags);
+        assert_ne!(key, stored.key, "{tag}: the change must change the key");
+        let s = Sets { dir: f.root.join(DIR).join("sets"), key };
+        assert!(!s.restore(&f.release, &f.product).unwrap(), "{tag}: a changed input must rebuild the products");
+        assert!(!f.release.join(".profile").exists());
+    }
+
+    #[test]
+    fn a_tree_file_change_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a table, a Rust source and a C source of the tree.
+        assert_rebuilds("tree-table", |f| {
+            put(&f.root.join("spec/abi/versions.tsv"), "name\tversion\nx\tGLIBC_2.2.5\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+        assert_rebuilds("tree-rust", |f| {
+            put(&f.root.join("crates/c/src/lib.rs"), "pub fn f() { g() }\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+        assert_rebuilds("tree-new-file", |f| {
+            put(&f.root.join("csys/src/new.c"), "int y;\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+    }
+
+    #[test]
+    fn a_change_of_the_xtask_binary_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the steps, their constants and flags live in the binary.
+        assert_rebuilds("checker", |f| {
+            put(&f.exe, "xtask 2\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+    }
+
+    #[test]
+    fn a_change_of_a_tool_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a tool of the same version string with other bytes.
+        assert_rebuilds("tool", |f| {
+            put(&f.tool, "ld 1 patched\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+    }
+
+    #[test]
+    fn a_change_of_an_output_changing_variable_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the layout switch, the full profile, the compiler flags
+        // and the archiver.
+        for (tag, extra) in [("env-trace", ("NIJI_LAYOUT_TRACE", "1")), ("env-full", ("NIJI_FULL_PROFILE", "1")), ("env-rustflags", ("RUSTFLAGS", "-Copt-level=1")), ("env-ar", ("AR", "llvm-ar"))] {
+            assert_rebuilds(tag, |_| {
+                let mut v = vec![("NIJI_LAYOUT_TRACE", "ungrouped")];
+                if extra.0 == "NIJI_LAYOUT_TRACE" {
+                    v = vec![extra];
+                } else {
+                    v.push(extra);
+                }
+                (v, "fast ungrouped")
+            });
+        }
+    }
+
+    #[test]
+    fn a_change_of_the_profile_or_layout_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): `<profile> <layout>`.
+        assert_rebuilds("flags-profile", |_| (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "release ungrouped"));
+        assert_rebuilds("flags-layout", |_| (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast traced"));
+    }
+
+    #[test]
+    fn a_change_of_the_staged_headers_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the staged headers copy the host's kernel UAPI headers,
+        // which are not in the tree.
+        assert_rebuilds("staged", |f| {
+            put(&f.release.join("uapi/linux/types.h"), "/* host */\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+    }
+
+    #[test]
+    fn a_change_of_a_system_header_a_probe_includes_rebuilds_the_products() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the trace compiles its probes with the system headers.
+        let f = fx("probe");
+        let a = probe_lines(&f.root, "cc").unwrap();
+        put(&f.outside, "#define H 2\n");
+        let b = probe_lines(&f.root, "cc").unwrap();
+        assert_eq!(a.len(), 1);
+        assert_ne!(a, b, "a header outside the tree that a probe includes is a key input");
+        assert_rebuilds("probe-set", |f| {
+            put(&f.outside, "#define H 3\n");
+            (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
+        });
+    }
+
+    #[test]
+    fn a_modification_time_alone_keeps_the_key() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): contents only, never modification times, and no
+        // build output or bytecode cache.
+        let f = fx("mtime");
+        let a = set_key_of(&f, &[], "fast traced");
+        let file = fs::File::options().write(true).open(f.root.join("spec/abi/versions.tsv")).unwrap();
+        file.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000)).unwrap();
+        put(&f.root.join("target/junk"), "other build output\n");
+        // A test run's Python bytecode beside a tool of the tree.
+        put(&f.root.join("spec/tools/__pycache__/probe.cpython-312.pyc"), "bytecode\n");
+        assert_eq!(a, set_key_of(&f, &[], "fast traced"));
+        put(&f.root.join("tools/hottext/keys.py"), "print(1)\n");
+        assert_ne!(a, set_key_of(&f, &[], "fast traced"), "the Python source itself is a key input");
+    }
+
+    #[test]
+    fn a_change_outside_the_product_inputs_keeps_the_key() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): a document, a test, a spec tool or table the build does
+        // not read, or a non-product crate's data keep the set and the trace; a product input changes both.
+        let f = fx("narrow");
+        let env = env_of(&[]);
+        let archive = f.product.join("fast/hot-text.pre-group.a");
+        let keys = |f: &Fx| (set_key_of(f, &[], "fast traced"), trace_key(&ctx(f, &env, &[], "fast"), &archive).unwrap());
+        let a = keys(&f);
+        let text_of = |kind: &str| sha256_text(&fs::read_to_string(f.root.join(DIR).join(format!("{kind}.key"))).unwrap()).unwrap();
+        assert_eq!(text_of("trace"), a.1, "the trace key's text is left beside the cache");
+        assert_eq!(text_of("set"), set_key_of(&f, &[], "fast traced"), "the set key's text is left beside the cache");
+        put(&f.root.join("docs/notes.md"), "a document\n");
+        put(&f.root.join("crates/c/tests/t.rs"), "#[test] fn t() {}\n");
+        put(&f.root.join("crates/c/data.tsv"), "another row\n");
+        put(&f.root.join("spec/tools/probe.py"), "print(1)\n");
+        put(&f.root.join("spec/abi/visibility.tsv"), "header\tname\n");
+        put(&f.root.join("handoff/X.md"), "a note\n");
+        assert_eq!(a, keys(&f), "files the product build does not read keep both keys");
+        assert_eq!(a.0, set_key_of(&f, &[(READS_ENV, "strict")], "fast traced"), "a strict build shares the plain build's entries");
+        for (p, text) in [("spec/abi/versions.tsv", "name\tversion\ny\tGLIBC_2.3\n"), ("spec/encoding/charmaps.tsv", "UTF-8\n"), ("scripts/niji-cc", "#!/bin/sh\n"), ("crates/c/Cargo.toml", "[package]\n")] {
+            let before = keys(&f);
+            put(&f.root.join(p), text);
+            let after = keys(&f);
+            assert_ne!(before.0, after.0, "{p}: a product input changes the set key");
+            assert_ne!(before.1, after.1, "{p}: a product input changes the trace key");
+        }
+    }
+
+    #[test]
+    fn the_strict_read_switch_is_in_no_part_of_the_host_key() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): every host line (env_lines and layout_verdict's
+        // NIJI_* lines) leaves NIJI_SO_READS out, so a strict build stores the entry a plain build looks up; another
+        // NIJI_ variable still changes the lines (the comparison sees those parts).
+        let f = fx("strict-host");
+        let lines = |pairs: &[(&str, &str)]| {
+            // The given variables over the process's (PATH and the compiler's for the host's tools).
+            let given = env_of(pairs);
+            let env = |k: &str| given(k).or_else(|| std::env::var(k).ok());
+            let names = pairs.iter().map(|(k, _)| k.to_string()).collect();
+            host_lines(&Ctx::of_names(&f.root, &env, names, "fast".into()).unwrap()).unwrap()
+        };
+        let plain = lines(&[]);
+        assert_eq!(plain, lines(&[(READS_ENV, "strict")]), "the strict switch keeps the host lines");
+        assert_ne!(plain, lines(&[("NIJI_FULL_PROFILE", "1")]), "a NIJI_ variable that changes the build changes them");
+    }
+
+    #[test]
+    fn a_build_that_opened_a_file_outside_the_key_stores_nothing() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the watcher (tools/so_reads.py) sees every open of a
+        // tree file, and the store decision follows it.
+        let f = fx("watch");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(READS_SCRIPT);
+        put(&f.root.join(READS_SCRIPT), &fs::read_to_string(&script).unwrap());
+        put(&f.root.join("docs/x.md"), "a document\n");
+        if let Err(e) = Reads::start(&f.root) {
+            println!("skipped: this host gives no unprivileged fanotify watcher ({e})");
+            return;
+        }
+        watch_reads(&f.root);
+        fs::read(f.root.join("crates/c/src/lib.rs")).unwrap();
+        assert!(reads_in_key(&f.root, "test").unwrap(), "only key inputs opened: stored");
+        fs::read(f.root.join("docs/x.md")).unwrap();
+        assert!(!reads_in_key(&f.root, "test").unwrap(), "a document opened: not stored");
+        let reads = READS.lock().unwrap().as_mut().unwrap().so_far().unwrap();
+        assert!(reads.contains(&"crates/c/src/lib.rs".to_string()) && reads.contains(&"docs/x.md".to_string()), "{reads:?}");
+        *READS.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn the_key_takes_what_the_build_reads() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the input list against the reads of a full build.
+        let crates: std::collections::BTreeSet<String> = ["core".to_string()].into();
+        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS] {
+            assert_eq!(in_key(p, &crates), p != "spec/iconv-aliases.tsv", "{p}");
+        }
+        for p in ["crates/core/tests/t.rs", "crates/core/tests/oracle/x.c", "crates/native/src/tests/t.rs", "crates/native/link/nounwind.c", "crates/native/examples/data.txt", "docs/x.md", "spec/abi/visibility.tsv", "spec/tools/probe.py", "tools/deb/rules", "xtask/src/so.rs", "cargo.toml", "libc-includes/x.h"] {
+            assert!(!in_key(p, &crates), "{p}");
+        }
+        let reads = parse_reads("read Cargo.lock\nread docs/x.md\nread .synced\nunknown y.txt\nread docs/x.md\n").unwrap();
+        assert_eq!(outside_key(&reads, &crates), ["?y.txt", "docs/x.md"], "an unplaced open is never in the key; .synced is no input");
+        assert!(outside_key(&parse_reads("read Cargo.lock\nread csys/a.c\n").unwrap(), &crates).is_empty());
+        assert!(parse_reads("read Cargo.lock\noverflow\n").is_err(), "a record with dropped events proves nothing");
+    }
+
+    #[test]
+    fn a_restored_set_is_the_stored_one_and_a_damaged_entry_is_a_miss() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): every copy is checked by sha256, the marker last.
+        let f = fx("restore");
+        let s = build_and_store(&f, &[], "fast traced");
+        let before = fs::read_to_string(f.release.join(crate::import::MANIFEST)).unwrap();
+        clear(&f);
+        fs::remove_file(f.product.join("fast/hot-text.list")).unwrap();
+        assert!(s.restore(&f.release, &f.product).unwrap());
+        assert_eq!(fs::read(f.release.join("libc.so.6")).unwrap(), b"\x7fELF libc\n");
+        assert_eq!(fs::read(f.product.join("fast/hot-text.list")).unwrap(), b"f1\nf2\n");
+        assert_eq!(fs::read(f.release.join(".profile")).unwrap(), b"fast\n");
+        crate::import::write_manifest(&f.release, &crate::import::Header { tag: "src-1".into(), head: "unknown".into(), toolchain: vec![], profile: "fast traced".into() }).unwrap();
+        assert_eq!(before, fs::read_to_string(f.release.join(crate::import::MANIFEST)).unwrap());
+        // A stored product whose bytes changed.
+        put(&f.root.join(DIR).join("sets").join(&s.key).join("files/products/libc.so.6"), "\x7fELF other\n");
+        clear(&f);
+        assert!(!s.restore(&f.release, &f.product).unwrap());
+        assert!(!f.release.join(".profile").exists(), "a set that does not verify has no profile marker");
+        // An index whose text no longer matches its sum.
+        let s = build_and_store(&f, &[], "fast traced");
+        let idx = f.root.join(DIR).join("sets").join(&s.key).join("index");
+        let t = fs::read_to_string(&idx).unwrap().replace("product file", "product  file");
+        fs::write(&idx, t).unwrap();
+        clear(&f);
+        assert!(!s.restore(&f.release, &f.product).unwrap());
+    }
+
+    #[test]
+    fn the_trace_key_follows_the_archive_and_not_the_rust_sources() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the trace links the pre-group archive, a cargo output.
+        let f = fx("trace");
+        let env = env_of(&[]);
+        let archive = f.product.join("fast/hot-text.pre-group.a");
+        let k = |f: &Fx| trace_key(&ctx(f, &env, &[], "fast"), &archive).unwrap();
+        let a = k(&f);
+        put(&f.root.join("crates/c/src/lib.rs"), "pub fn f() { /* a test-only change */ }\n");
+        assert_eq!(a, k(&f), "a Rust source reaches the trace only through the archive");
+        put(&archive, "!<arch>\n2\n");
+        let b = k(&f);
+        assert_ne!(a, b, "another archive is another trace");
+        put(&f.root.join("tools/hottext/regen.sh"), "#!/bin/sh\n");
+        assert_ne!(b, k(&f), "a trace script is a trace input");
+        put(&f.exe, "xtask 3\n");
+        assert_ne!(b, k(&f));
+        let lists = f.product.join("fast");
+        put(&lists.join("hot-text.list"), "f1\n");
+        trace_store(&f.root, &b, &lists, &["hot-text.list".to_string(), "missing.keys".to_string()], &["so: trace-at-build: hot-text: 1".to_string()]);
+        put(&lists.join("hot-text.list"), "stale\n");
+        assert_eq!(trace_restore(&f.root, &b, &lists).unwrap(), Some(vec!["so: trace-at-build: hot-text: 1".to_string()]));
+        assert_eq!(fs::read(lists.join("hot-text.list")).unwrap(), b"f1\n");
+        assert_eq!(trace_restore(&f.root, &a, &lists).unwrap(), None);
+        put(&f.root.join(DIR).join("traces").join(&b).join("files/lists/hot-text.list"), "f9\n");
+        assert_eq!(trace_restore(&f.root, &b, &lists).unwrap(), None, "a stored list that changed is a miss");
+    }
+
+    #[test]
+    fn the_train_and_the_opt_out_never_use_the_cache() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): as the layout verdict cache.
+        assert_eq!(mode(&env_of(&[("NIJI_TRAIN", "1")])), Mode::Train);
+        assert_eq!(mode(&env_of(&[(OFF_ENV, "0")])), Mode::Off);
+        assert_eq!(mode(&env_of(&[("NIJI_TRAIN", "0")])), Mode::Use);
+        assert_eq!(mode(&env_of(&[])), Mode::Use);
+    }
+
+    #[test]
+    fn eviction_keeps_the_entries_used_last() {
+        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a use count orders them, never a time.
+        let f = fx("evict");
+        let kind = f.root.join(DIR).join("traces");
+        for k in ["k1", "k2", "k3"] {
+            write_entry(&kind, k, TRACE_MAGIC, &[], &[]).unwrap();
+        }
+        stamp(&kind.join("k1"), &kind);
+        evict(&kind, 2);
+        assert!(kind.join("k1").exists() && kind.join("k3").exists() && !kind.join("k2").exists());
+    }
+}

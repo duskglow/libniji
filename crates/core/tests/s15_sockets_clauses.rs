@@ -214,6 +214,14 @@ fn s15_1_c_4() {
     close(&[l, c, s]);
 }
 
+/// §15.1 Contract (`accept`/`accept4`), D-15.9: `accept()` makes the kernel's accept call, so a
+/// seccomp filter that allows it and kills accept4 (dhcpcd's privilege-separated helper) admits
+/// `accept()`; the same filter kills `accept4()` (`conformance/c/s15_accept_seccomp.c`).
+#[test]
+fn s15_1_c_4_accept_call_under_seccomp() {
+    conformance(&["s15_accept_seccomp"]);
+}
+
 #[test]
 fn s15_1_c_5() {
     // Non-blocking connect: EINPROGRESS (or immediate success on loopback), completion via

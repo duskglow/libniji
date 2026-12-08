@@ -2,29 +2,59 @@
 /* sys/mount.h: mount(2), umount(2), the mount flags */
 #ifndef __NIJI_H_sys_mount_h
 #define __NIJI_H_sys_mount_h 1
+#ifndef _SYS_MOUNT_H
+# define _SYS_MOUNT_H 1
+#endif
 
 #include <features.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <linux/mount.h>
 #include <fcntl.h>
-
-/* The terminal ioctl names and `struct winsize`, which <sys/ioctl.h> shows, are emitted below until libniji generates
-   <sys/ioctl.h> (slice 7's tail); this header includes it then. A <sys/ioctl.h> from outside libniji's tree is never
-   included: its definitions carry no __NIJI_D_ guard, so each would be defined a second time here. */
+/* <fcntl.h> before the kernel's header: <linux/mount.h> defines OPEN_TREE_CLOEXEC as O_CLOEXEC, and a tool that
+   reads definitions in order (gcc -fdump-go-spec, libgo) keeps it only when O_CLOEXEC is defined first, as the
+   reference has it (HEADERS-STAGE2-GAPS-O). */
+#include <linux/mount.h>
+#include <sys/ioctl.h>
 
 __NIJI_BEGIN_C
 
+/* The MS_* names: <linux/mount.h> (included above) defines each as a macro of its value; here each becomes an
+   enumerator of one enumeration and a macro naming it (D-X.173), MS_NOUSER included (the kernel's (1<<31) overflows
+   int; the enumerator's value is the same int). */
 #if 1
-# ifndef __NIJI_D_struct_winsize
-#  define __NIJI_D_struct_winsize 1
-struct winsize {
-  unsigned short ws_row;
-  unsigned short ws_col;
-  unsigned short ws_xpixel;
-  unsigned short ws_ypixel;
-};
-# endif
+# undef MNT_DETACH
+# undef MNT_EXPIRE
+# undef MNT_FORCE
+# undef MS_ACTIVE
+# undef MS_BIND
+# undef MS_DIRSYNC
+# undef MS_I_VERSION
+# undef MS_KERNMOUNT
+# undef MS_LAZYTIME
+# undef MS_MANDLOCK
+# undef MS_MOVE
+# undef MS_NOATIME
+# undef MS_NODEV
+# undef MS_NODIRATIME
+# undef MS_NOEXEC
+# undef MS_NOSUID
+# undef MS_NOSYMFOLLOW
+# undef MS_NOUSER
+# undef MS_POSIXACL
+# undef MS_PRIVATE
+# undef MS_RDONLY
+# undef MS_REC
+# undef MS_RELATIME
+# undef MS_REMOUNT
+# undef MS_SHARED
+# undef MS_SILENT
+# undef MS_SLAVE
+# undef MS_STRICTATIME
+# undef MS_SYNCHRONOUS
+# undef MS_UNBINDABLE
+# undef UMOUNT_NOFOLLOW
+#endif
+#if 1
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
 typedef unsigned long size_t;
@@ -55,10 +85,6 @@ extern int fsopen (const char *, unsigned int) __NIJI_NOTHROW;
 #  define __NIJI_D_fspick 1
 extern int fspick (int, const char *, unsigned int) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_ioctl
-#  define __NIJI_D_ioctl 1
-extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
-# endif
 # ifndef __NIJI_D_mount
 #  define __NIJI_D_mount 1
 extern int mount (const char *, const char *, const char *, long unsigned int, const void *) __NIJI_NOTHROW;
@@ -84,410 +110,308 @@ extern int umount (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_umount2 1
 extern int umount2 (const char *, int) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_enum_MNT_DETACH
-#  define __NIJI_D_enum_MNT_DETACH 1
-#  ifndef MNT_DETACH
-enum { MNT_DETACH = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MNT_EXPIRE
-#  define __NIJI_D_enum_MNT_EXPIRE 1
-#  ifndef MNT_EXPIRE
-enum { MNT_EXPIRE = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MNT_FORCE
-#  define __NIJI_D_enum_MNT_FORCE 1
+# ifndef __NIJI_D_anon_MNT_DETACH
+#  define __NIJI_D_anon_MNT_DETACH 1
+#  if !defined MNT_FORCE || !defined MNT_DETACH || !defined MNT_EXPIRE || !defined UMOUNT_NOFOLLOW
+enum {
 #  ifndef MNT_FORCE
-enum { MNT_FORCE = 1 };
+  MNT_FORCE = 1,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_MS_ACTIVE
-#  define __NIJI_D_enum_MS_ACTIVE 1
-#  ifndef MS_ACTIVE
-enum { MS_ACTIVE = 1073741824 };
+#  ifndef MNT_DETACH
+  MNT_DETACH = 2,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_MS_BIND
-#  define __NIJI_D_enum_MS_BIND 1
-#  ifndef MS_BIND
-enum { MS_BIND = 4096 };
+#  ifndef MNT_EXPIRE
+  MNT_EXPIRE = 4,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_MS_DIRSYNC
-#  define __NIJI_D_enum_MS_DIRSYNC 1
-#  ifndef MS_DIRSYNC
-enum { MS_DIRSYNC = 128 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_I_VERSION
-#  define __NIJI_D_enum_MS_I_VERSION 1
-#  ifndef MS_I_VERSION
-enum { MS_I_VERSION = 8388608 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_KERNMOUNT
-#  define __NIJI_D_enum_MS_KERNMOUNT 1
-#  ifndef MS_KERNMOUNT
-enum { MS_KERNMOUNT = 4194304 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_LAZYTIME
-#  define __NIJI_D_enum_MS_LAZYTIME 1
-#  ifndef MS_LAZYTIME
-enum { MS_LAZYTIME = 33554432 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_MANDLOCK
-#  define __NIJI_D_enum_MS_MANDLOCK 1
-#  ifndef MS_MANDLOCK
-enum { MS_MANDLOCK = 64 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_MOVE
-#  define __NIJI_D_enum_MS_MOVE 1
-#  ifndef MS_MOVE
-enum { MS_MOVE = 8192 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NOATIME
-#  define __NIJI_D_enum_MS_NOATIME 1
-#  ifndef MS_NOATIME
-enum { MS_NOATIME = 1024 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NODEV
-#  define __NIJI_D_enum_MS_NODEV 1
-#  ifndef MS_NODEV
-enum { MS_NODEV = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NODIRATIME
-#  define __NIJI_D_enum_MS_NODIRATIME 1
-#  ifndef MS_NODIRATIME
-enum { MS_NODIRATIME = 2048 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NOEXEC
-#  define __NIJI_D_enum_MS_NOEXEC 1
-#  ifndef MS_NOEXEC
-enum { MS_NOEXEC = 8 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NOSUID
-#  define __NIJI_D_enum_MS_NOSUID 1
-#  ifndef MS_NOSUID
-enum { MS_NOSUID = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NOSYMFOLLOW
-#  define __NIJI_D_enum_MS_NOSYMFOLLOW 1
-#  ifndef MS_NOSYMFOLLOW
-enum { MS_NOSYMFOLLOW = 256 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_NOUSER
-#  define __NIJI_D_enum_MS_NOUSER 1
-#  ifndef MS_NOUSER
-enum { MS_NOUSER = (-2147483647-1) };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_POSIXACL
-#  define __NIJI_D_enum_MS_POSIXACL 1
-#  ifndef MS_POSIXACL
-enum { MS_POSIXACL = 65536 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_PRIVATE
-#  define __NIJI_D_enum_MS_PRIVATE 1
-#  ifndef MS_PRIVATE
-enum { MS_PRIVATE = 262144 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_RDONLY
-#  define __NIJI_D_enum_MS_RDONLY 1
-#  ifndef MS_RDONLY
-enum { MS_RDONLY = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_REC
-#  define __NIJI_D_enum_MS_REC 1
-#  ifndef MS_REC
-enum { MS_REC = 16384 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_RELATIME
-#  define __NIJI_D_enum_MS_RELATIME 1
-#  ifndef MS_RELATIME
-enum { MS_RELATIME = 2097152 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_REMOUNT
-#  define __NIJI_D_enum_MS_REMOUNT 1
-#  ifndef MS_REMOUNT
-enum { MS_REMOUNT = 32 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_SHARED
-#  define __NIJI_D_enum_MS_SHARED 1
-#  ifndef MS_SHARED
-enum { MS_SHARED = 1048576 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_SILENT
-#  define __NIJI_D_enum_MS_SILENT 1
-#  ifndef MS_SILENT
-enum { MS_SILENT = 32768 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_SLAVE
-#  define __NIJI_D_enum_MS_SLAVE 1
-#  ifndef MS_SLAVE
-enum { MS_SLAVE = 524288 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_STRICTATIME
-#  define __NIJI_D_enum_MS_STRICTATIME 1
-#  ifndef MS_STRICTATIME
-enum { MS_STRICTATIME = 16777216 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_SYNCHRONOUS
-#  define __NIJI_D_enum_MS_SYNCHRONOUS 1
-#  ifndef MS_SYNCHRONOUS
-enum { MS_SYNCHRONOUS = 16 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_MS_UNBINDABLE
-#  define __NIJI_D_enum_MS_UNBINDABLE 1
-#  ifndef MS_UNBINDABLE
-enum { MS_UNBINDABLE = 131072 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_UMOUNT_NOFOLLOW
-#  define __NIJI_D_enum_UMOUNT_NOFOLLOW 1
 #  ifndef UMOUNT_NOFOLLOW
-enum { UMOUNT_NOFOLLOW = 8 };
+  UMOUNT_NOFOLLOW = 8,
+#  endif
+};
 #  endif
 # endif
-# ifndef BLKBSZGET
-#  define BLKBSZGET 2148012656UL
+# ifndef __NIJI_D_anon_MS_ACTIVE
+#  define __NIJI_D_anon_MS_ACTIVE 1
+#  if !defined MS_NOUSER || !defined MS_RDONLY || !defined MS_NOSUID || !defined MS_NODEV || !defined MS_NOEXEC || !defined MS_SYNCHRONOUS \
+    || !defined MS_REMOUNT || !defined MS_MANDLOCK || !defined MS_DIRSYNC || !defined MS_NOSYMFOLLOW || !defined MS_NOATIME || !defined MS_NODIRATIME \
+    || !defined MS_BIND || !defined MS_MOVE || !defined MS_REC || !defined MS_SILENT || !defined MS_POSIXACL || !defined MS_UNBINDABLE \
+    || !defined MS_PRIVATE || !defined MS_SLAVE || !defined MS_SHARED || !defined MS_RELATIME || !defined MS_KERNMOUNT || !defined MS_I_VERSION \
+    || !defined MS_STRICTATIME || !defined MS_LAZYTIME || !defined MS_ACTIVE
+enum {
+#  ifndef MS_NOUSER
+  MS_NOUSER = -2147483648,
+#  endif
+#  ifndef MS_RDONLY
+  MS_RDONLY = 1,
+#  endif
+#  ifndef MS_NOSUID
+  MS_NOSUID = 2,
+#  endif
+#  ifndef MS_NODEV
+  MS_NODEV = 4,
+#  endif
+#  ifndef MS_NOEXEC
+  MS_NOEXEC = 8,
+#  endif
+#  ifndef MS_SYNCHRONOUS
+  MS_SYNCHRONOUS = 16,
+#  endif
+#  ifndef MS_REMOUNT
+  MS_REMOUNT = 32,
+#  endif
+#  ifndef MS_MANDLOCK
+  MS_MANDLOCK = 64,
+#  endif
+#  ifndef MS_DIRSYNC
+  MS_DIRSYNC = 128,
+#  endif
+#  ifndef MS_NOSYMFOLLOW
+  MS_NOSYMFOLLOW = 256,
+#  endif
+#  ifndef MS_NOATIME
+  MS_NOATIME = 1024,
+#  endif
+#  ifndef MS_NODIRATIME
+  MS_NODIRATIME = 2048,
+#  endif
+#  ifndef MS_BIND
+  MS_BIND = 4096,
+#  endif
+#  ifndef MS_MOVE
+  MS_MOVE = 8192,
+#  endif
+#  ifndef MS_REC
+  MS_REC = 16384,
+#  endif
+#  ifndef MS_SILENT
+  MS_SILENT = 32768,
+#  endif
+#  ifndef MS_POSIXACL
+  MS_POSIXACL = 65536,
+#  endif
+#  ifndef MS_UNBINDABLE
+  MS_UNBINDABLE = 131072,
+#  endif
+#  ifndef MS_PRIVATE
+  MS_PRIVATE = 262144,
+#  endif
+#  ifndef MS_SLAVE
+  MS_SLAVE = 524288,
+#  endif
+#  ifndef MS_SHARED
+  MS_SHARED = 1048576,
+#  endif
+#  ifndef MS_RELATIME
+  MS_RELATIME = 2097152,
+#  endif
+#  ifndef MS_KERNMOUNT
+  MS_KERNMOUNT = 4194304,
+#  endif
+#  ifndef MS_I_VERSION
+  MS_I_VERSION = 8388608,
+#  endif
+#  ifndef MS_STRICTATIME
+  MS_STRICTATIME = 16777216,
+#  endif
+#  ifndef MS_LAZYTIME
+  MS_LAZYTIME = 33554432,
+#  endif
+#  ifndef MS_ACTIVE
+  MS_ACTIVE = 1073741824,
+#  endif
+};
+#  endif
 # endif
-# ifndef BLKBSZSET
-#  define BLKBSZSET 1074270833UL
+# define BLOCK_SIZE_BITS 10
+# ifndef __NIJI_D_m_BLOCK_SIZE
+#  define __NIJI_D_m_BLOCK_SIZE 1
+# define BLOCK_SIZE (1<<BLOCK_SIZE_BITS)
 # endif
-# ifndef BLKFLSBUF
-#  define BLKFLSBUF 4705U
+# ifndef MS_RDONLY
+#  define MS_RDONLY MS_RDONLY
 # endif
-# ifndef BLKFRAGET
-#  define BLKFRAGET 4709U
+# ifndef MS_NOSUID
+#  define MS_NOSUID MS_NOSUID
 # endif
-# ifndef BLKFRASET
-#  define BLKFRASET 4708U
+# ifndef MS_NODEV
+#  define MS_NODEV MS_NODEV
 # endif
-# ifndef BLKGETSIZE
-#  define BLKGETSIZE 4704U
+# ifndef MS_NOEXEC
+#  define MS_NOEXEC MS_NOEXEC
 # endif
-# ifndef BLKGETSIZE64
-#  define BLKGETSIZE64 2148012658UL
+# ifndef MS_SYNCHRONOUS
+#  define MS_SYNCHRONOUS MS_SYNCHRONOUS
 # endif
-# ifndef BLKRAGET
-#  define BLKRAGET 4707U
+# ifndef MS_REMOUNT
+#  define MS_REMOUNT MS_REMOUNT
 # endif
-# ifndef BLKRASET
-#  define BLKRASET 4706U
+# ifndef MS_MANDLOCK
+#  define MS_MANDLOCK MS_MANDLOCK
 # endif
-# ifndef BLKROGET
-#  define BLKROGET 4702U
+# ifndef MS_DIRSYNC
+#  define MS_DIRSYNC MS_DIRSYNC
+# endif
+# ifndef MS_NOSYMFOLLOW
+#  define MS_NOSYMFOLLOW MS_NOSYMFOLLOW
+# endif
+# ifndef MS_NOATIME
+#  define MS_NOATIME MS_NOATIME
+# endif
+# ifndef MS_NODIRATIME
+#  define MS_NODIRATIME MS_NODIRATIME
+# endif
+# ifndef MS_BIND
+#  define MS_BIND MS_BIND
+# endif
+# ifndef MS_MOVE
+#  define MS_MOVE MS_MOVE
+# endif
+# ifndef MS_REC
+#  define MS_REC MS_REC
+# endif
+# ifndef MS_SILENT
+#  define MS_SILENT MS_SILENT
+# endif
+# ifndef MS_POSIXACL
+#  define MS_POSIXACL MS_POSIXACL
+# endif
+# ifndef MS_UNBINDABLE
+#  define MS_UNBINDABLE MS_UNBINDABLE
+# endif
+# ifndef MS_PRIVATE
+#  define MS_PRIVATE MS_PRIVATE
+# endif
+# ifndef MS_SLAVE
+#  define MS_SLAVE MS_SLAVE
+# endif
+# ifndef MS_SHARED
+#  define MS_SHARED MS_SHARED
+# endif
+# ifndef MS_RELATIME
+#  define MS_RELATIME MS_RELATIME
+# endif
+# ifndef MS_KERNMOUNT
+#  define MS_KERNMOUNT MS_KERNMOUNT
+# endif
+# ifndef MS_I_VERSION
+#  define MS_I_VERSION MS_I_VERSION
+# endif
+# ifndef MS_STRICTATIME
+#  define MS_STRICTATIME MS_STRICTATIME
+# endif
+# ifndef MS_LAZYTIME
+#  define MS_LAZYTIME MS_LAZYTIME
+# endif
+# ifndef MS_ACTIVE
+#  define MS_ACTIVE MS_ACTIVE
+# endif
+# ifndef MS_NOUSER
+#  define MS_NOUSER MS_NOUSER
+# endif
+# ifndef MS_RMT_MASK
+#  define MS_RMT_MASK 41943121
+# endif
+# ifndef MS_MGC_VAL
+#  define MS_MGC_VAL 3236757504U
+# endif
+# ifndef MS_MGC_MSK
+#  define MS_MGC_MSK 4294901760U
 # endif
 # ifndef BLKROSET
 #  define BLKROSET 4701U
 # endif
+# ifndef BLKROGET
+#  define BLKROGET 4702U
+# endif
 # ifndef BLKRRPART
 #  define BLKRRPART 4703U
 # endif
-# ifndef BLKSECTGET
-#  define BLKSECTGET 4711U
+# ifndef BLKGETSIZE
+#  define BLKGETSIZE 4704U
 # endif
-# ifndef BLKSECTSET
-#  define BLKSECTSET 4710U
+# ifndef BLKFLSBUF
+#  define BLKFLSBUF 4705U
 # endif
-# ifndef BLKSSZGET
-#  define BLKSSZGET 4712U
+# ifndef BLKRASET
+#  define BLKRASET 4706U
 # endif
-# ifndef BLOCK_SIZE
-#  define BLOCK_SIZE 1024
+# ifndef BLKRAGET
+#  define BLKRAGET 4707U
 # endif
-# ifndef BLOCK_SIZE_BITS
-#  define BLOCK_SIZE_BITS 10
+# ifndef __NIJI_D_m_BLKFRASET
+#  define __NIJI_D_m_BLKFRASET 1
+# define BLKFRASET _IO(0x12,100)
 # endif
-# ifndef CBRK
-#  define CBRK 0
+# ifndef __NIJI_D_m_BLKFRAGET
+#  define __NIJI_D_m_BLKFRAGET 1
+# define BLKFRAGET _IO(0x12,101)
 # endif
-# ifndef CDISCARD
-#  define CDISCARD 15
+# ifndef __NIJI_D_m_BLKSECTSET
+#  define __NIJI_D_m_BLKSECTSET 1
+# define BLKSECTSET _IO(0x12,102)
 # endif
-# ifndef CDSUSP
-#  define CDSUSP 25
+# ifndef __NIJI_D_m_BLKSECTGET
+#  define __NIJI_D_m_BLKSECTGET 1
+# define BLKSECTGET _IO(0x12,103)
 # endif
-# ifndef CEOF
-#  define CEOF 4
+# ifndef __NIJI_D_m_BLKSSZGET
+#  define __NIJI_D_m_BLKSSZGET 1
+# define BLKSSZGET _IO(0x12,104)
 # endif
-# ifndef CEOL
-#  define CEOL 0
+# ifndef __NIJI_D_m_BLKBSZGET
+#  define __NIJI_D_m_BLKBSZGET 1
+# define BLKBSZGET _IOR(0x12,112,size_t)
 # endif
-# ifndef CEOT
-#  define CEOT 4
+# ifndef __NIJI_D_m_BLKBSZSET
+#  define __NIJI_D_m_BLKBSZSET 1
+# define BLKBSZSET _IOW(0x12,113,size_t)
 # endif
-# ifndef CERASE
-#  define CERASE 127
+# ifndef __NIJI_D_m_BLKGETSIZE64
+#  define __NIJI_D_m_BLKGETSIZE64 1
+# define BLKGETSIZE64 _IOR(0x12,114,size_t)
 # endif
-# ifndef CFLUSH
-#  define CFLUSH 15
-# endif
-# ifndef CINTR
-#  define CINTR 3
-# endif
-# ifndef CKILL
-#  define CKILL 21
-# endif
-# ifndef CLNEXT
-#  define CLNEXT 22
-# endif
-# ifndef CMIN
-#  define CMIN 1
-# endif
-# ifndef CQUIT
-#  define CQUIT 28
-# endif
-# ifndef CREPRINT
-#  define CREPRINT 18
-# endif
-# ifndef CRPRNT
-#  define CRPRNT 18
-# endif
-# ifndef CSTART
-#  define CSTART 17
-# endif
-# ifndef CSTATUS
-#  define CSTATUS 0
-# endif
-# ifndef CSTOP
-#  define CSTOP 19
-# endif
-# ifndef CSUSP
-#  define CSUSP 26
-# endif
-# ifndef CTIME
-#  define CTIME 0
-# endif
-# ifndef CWERASE
-#  define CWERASE 23
-# endif
-# ifndef FIOASYNC
-#  define FIOASYNC 21586
-# endif
-# ifndef FIOCLEX
-#  define FIOCLEX 21585
-# endif
-# ifndef FIONBIO
-#  define FIONBIO 21537
-# endif
-# ifndef FIONCLEX
-#  define FIONCLEX 21584
-# endif
-# ifndef FIONREAD
-#  define FIONREAD 21531
-# endif
-# ifndef FIOQSIZE
-#  define FIOQSIZE 21600
-# endif
+# define MNT_FORCE MNT_FORCE
+# define MNT_DETACH MNT_DETACH
+# define MNT_EXPIRE MNT_EXPIRE
+# define UMOUNT_NOFOLLOW UMOUNT_NOFOLLOW
 # ifndef FSMOUNT_CLOEXEC
 #  define FSMOUNT_CLOEXEC 1
-# endif
-# ifndef FSOPEN_CLOEXEC
-#  define FSOPEN_CLOEXEC 1
-# endif
-# ifndef FSPICK_CLOEXEC
-#  define FSPICK_CLOEXEC 1
-# endif
-# ifndef FSPICK_EMPTY_PATH
-#  define FSPICK_EMPTY_PATH 8
-# endif
-# ifndef FSPICK_NO_AUTOMOUNT
-#  define FSPICK_NO_AUTOMOUNT 4
-# endif
-# ifndef FSPICK_SYMLINK_NOFOLLOW
-#  define FSPICK_SYMLINK_NOFOLLOW 2
-# endif
-# ifndef IOCSIZE_MASK
-#  define IOCSIZE_MASK 1073676288
-# endif
-# ifndef IOCSIZE_SHIFT
-#  define IOCSIZE_SHIFT 16
-# endif
-# ifndef IOC_IN
-#  define IOC_IN 1073741824U
-# endif
-# ifndef IOC_INOUT
-#  define IOC_INOUT 3221225472U
-# endif
-# ifndef IOC_OUT
-#  define IOC_OUT 2147483648U
-# endif
-# ifndef LSMT_ROOT
-#  define LSMT_ROOT 18446744073709551615UL
-# endif
-# ifndef MNT_DETACH
-#  define MNT_DETACH 2
-# endif
-# ifndef MNT_EXPIRE
-#  define MNT_EXPIRE 4
-# endif
-# ifndef MNT_FORCE
-#  define MNT_FORCE 1
-# endif
-# ifndef MNT_ID_REQ_SIZE_VER0
-#  define MNT_ID_REQ_SIZE_VER0 24
-# endif
-# ifndef MOUNT_ATTR_IDMAP
-#  define MOUNT_ATTR_IDMAP 1048576
-# endif
-# ifndef MOUNT_ATTR_NOATIME
-#  define MOUNT_ATTR_NOATIME 16
-# endif
-# ifndef MOUNT_ATTR_NODEV
-#  define MOUNT_ATTR_NODEV 4
-# endif
-# ifndef MOUNT_ATTR_NODIRATIME
-#  define MOUNT_ATTR_NODIRATIME 128
-# endif
-# ifndef MOUNT_ATTR_NOEXEC
-#  define MOUNT_ATTR_NOEXEC 8
-# endif
-# ifndef MOUNT_ATTR_NOSUID
-#  define MOUNT_ATTR_NOSUID 2
-# endif
-# ifndef MOUNT_ATTR_NOSYMFOLLOW
-#  define MOUNT_ATTR_NOSYMFOLLOW 2097152
 # endif
 # ifndef MOUNT_ATTR_RDONLY
 #  define MOUNT_ATTR_RDONLY 1
 # endif
-# ifndef MOUNT_ATTR_RELATIME
-#  define MOUNT_ATTR_RELATIME 0
+# ifndef MOUNT_ATTR_NOSUID
+#  define MOUNT_ATTR_NOSUID 2
 # endif
-# ifndef MOUNT_ATTR_SIZE_VER0
-#  define MOUNT_ATTR_SIZE_VER0 32
+# ifndef MOUNT_ATTR_NODEV
+#  define MOUNT_ATTR_NODEV 4
 # endif
-# ifndef MOUNT_ATTR_STRICTATIME
-#  define MOUNT_ATTR_STRICTATIME 32
+# ifndef MOUNT_ATTR_NOEXEC
+#  define MOUNT_ATTR_NOEXEC 8
 # endif
 # ifndef MOUNT_ATTR__ATIME
 #  define MOUNT_ATTR__ATIME 112
 # endif
-# ifndef MOVE_MOUNT_BENEATH
-#  define MOVE_MOUNT_BENEATH 512
+# ifndef MOUNT_ATTR_RELATIME
+#  define MOUNT_ATTR_RELATIME 0
+# endif
+# ifndef MOUNT_ATTR_NOATIME
+#  define MOUNT_ATTR_NOATIME 16
+# endif
+# ifndef MOUNT_ATTR_STRICTATIME
+#  define MOUNT_ATTR_STRICTATIME 32
+# endif
+# ifndef MOUNT_ATTR_NODIRATIME
+#  define MOUNT_ATTR_NODIRATIME 128
+# endif
+# ifndef MOUNT_ATTR_IDMAP
+#  define MOUNT_ATTR_IDMAP 1048576
+# endif
+# ifndef MOUNT_ATTR_NOSYMFOLLOW
+#  define MOUNT_ATTR_NOSYMFOLLOW 2097152
+# endif
+# define MOUNT_ATTR_SIZE_VER0 32
+# ifndef MOVE_MOUNT_F_SYMLINKS
+#  define MOVE_MOUNT_F_SYMLINKS 1
 # endif
 # ifndef MOVE_MOUNT_F_AUTOMOUNTS
 #  define MOVE_MOUNT_F_AUTOMOUNTS 2
@@ -495,11 +419,8 @@ enum { UMOUNT_NOFOLLOW = 8 };
 # ifndef MOVE_MOUNT_F_EMPTY_PATH
 #  define MOVE_MOUNT_F_EMPTY_PATH 4
 # endif
-# ifndef MOVE_MOUNT_F_SYMLINKS
-#  define MOVE_MOUNT_F_SYMLINKS 1
-# endif
-# ifndef MOVE_MOUNT_SET_GROUP
-#  define MOVE_MOUNT_SET_GROUP 256
+# ifndef MOVE_MOUNT_T_SYMLINKS
+#  define MOVE_MOUNT_T_SYMLINKS 16
 # endif
 # ifndef MOVE_MOUNT_T_AUTOMOUNTS
 #  define MOVE_MOUNT_T_AUTOMOUNTS 32
@@ -507,56 +428,44 @@ enum { UMOUNT_NOFOLLOW = 8 };
 # ifndef MOVE_MOUNT_T_EMPTY_PATH
 #  define MOVE_MOUNT_T_EMPTY_PATH 64
 # endif
-# ifndef MOVE_MOUNT_T_SYMLINKS
-#  define MOVE_MOUNT_T_SYMLINKS 16
+# ifndef MOVE_MOUNT_SET_GROUP
+#  define MOVE_MOUNT_SET_GROUP 256
 # endif
+# ifndef MOVE_MOUNT_BENEATH
+#  define MOVE_MOUNT_BENEATH 512
+# endif
+# ifndef FSPICK_CLOEXEC
+#  define FSPICK_CLOEXEC 1
+# endif
+# ifndef FSPICK_SYMLINK_NOFOLLOW
+#  define FSPICK_SYMLINK_NOFOLLOW 2
+# endif
+# ifndef FSPICK_NO_AUTOMOUNT
+#  define FSPICK_NO_AUTOMOUNT 4
+# endif
+# ifndef FSPICK_EMPTY_PATH
+#  define FSPICK_EMPTY_PATH 8
+# endif
+# ifndef FSOPEN_CLOEXEC
+#  define FSOPEN_CLOEXEC 1
+# endif
+# define OPEN_TREE_CLONE 1
+# ifndef OPEN_TREE_CLOEXEC
+#  if __NIJI_POSIX >= 200809
+#   define OPEN_TREE_CLOEXEC O_CLOEXEC
+#  else
+#   define OPEN_TREE_CLOEXEC 524288
+#  endif
+# endif
+# ifndef LSMT_ROOT
+#  define LSMT_ROOT 18446744073709551615UL
+# endif
+# define MNT_ID_REQ_SIZE_VER0 24
 # ifndef MOVE_MOUNT__MASK
 #  define MOVE_MOUNT__MASK 887
 # endif
-# ifndef MS_ACTIVE
-#  define MS_ACTIVE 1073741824
-# endif
-# ifndef MS_BIND
-#  define MS_BIND 4096
-# endif
 # ifndef MS_BORN
 #  define MS_BORN 536870912
-# endif
-# ifndef MS_DIRSYNC
-#  define MS_DIRSYNC 128
-# endif
-# ifndef MS_I_VERSION
-#  define MS_I_VERSION 8388608
-# endif
-# ifndef MS_KERNMOUNT
-#  define MS_KERNMOUNT 4194304
-# endif
-# ifndef MS_LAZYTIME
-#  define MS_LAZYTIME 33554432
-# endif
-# ifndef MS_MANDLOCK
-#  define MS_MANDLOCK 64
-# endif
-# ifndef MS_MGC_MSK
-#  define MS_MGC_MSK 4294901760U
-# endif
-# ifndef MS_MGC_VAL
-#  define MS_MGC_VAL 3236757504U
-# endif
-# ifndef MS_MOVE
-#  define MS_MOVE 8192
-# endif
-# ifndef MS_NOATIME
-#  define MS_NOATIME 1024
-# endif
-# ifndef MS_NODEV
-#  define MS_NODEV 4
-# endif
-# ifndef MS_NODIRATIME
-#  define MS_NODIRATIME 2048
-# endif
-# ifndef MS_NOEXEC
-#  define MS_NOEXEC 8
 # endif
 # ifndef MS_NOREMOTELOCK
 #  define MS_NOREMOTELOCK 134217728
@@ -564,278 +473,11 @@ enum { UMOUNT_NOFOLLOW = 8 };
 # ifndef MS_NOSEC
 #  define MS_NOSEC 268435456
 # endif
-# ifndef MS_NOSUID
-#  define MS_NOSUID 2
-# endif
-# ifndef MS_NOSYMFOLLOW
-#  define MS_NOSYMFOLLOW 256
-# endif
-# ifndef MS_NOUSER
-#  define MS_NOUSER (-2147483647-1)
-# endif
-# ifndef MS_POSIXACL
-#  define MS_POSIXACL 65536
-# endif
-# ifndef MS_PRIVATE
-#  define MS_PRIVATE 262144
-# endif
-# ifndef MS_RDONLY
-#  define MS_RDONLY 1
-# endif
-# ifndef MS_REC
-#  define MS_REC 16384
-# endif
-# ifndef MS_RELATIME
-#  define MS_RELATIME 2097152
-# endif
-# ifndef MS_REMOUNT
-#  define MS_REMOUNT 32
-# endif
-# ifndef MS_RMT_MASK
-#  define MS_RMT_MASK 41943121
-# endif
-# ifndef MS_SHARED
-#  define MS_SHARED 1048576
-# endif
-# ifndef MS_SILENT
-#  define MS_SILENT 32768
-# endif
-# ifndef MS_SLAVE
-#  define MS_SLAVE 524288
-# endif
-# ifndef MS_STRICTATIME
-#  define MS_STRICTATIME 16777216
-# endif
 # ifndef MS_SUBMOUNT
 #  define MS_SUBMOUNT 67108864
 # endif
-# ifndef MS_SYNCHRONOUS
-#  define MS_SYNCHRONOUS 16
-# endif
-# ifndef MS_UNBINDABLE
-#  define MS_UNBINDABLE 131072
-# endif
 # ifndef MS_VERBOSE
 #  define MS_VERBOSE 32768
-# endif
-# ifndef NCC
-#  define NCC 8
-# endif
-# ifndef N_6PACK
-#  define N_6PACK 7
-# endif
-# ifndef N_AX25
-#  define N_AX25 5
-# endif
-# ifndef N_HCI
-#  define N_HCI 15
-# endif
-# ifndef N_HDLC
-#  define N_HDLC 13
-# endif
-# ifndef N_IRDA
-#  define N_IRDA 11
-# endif
-# ifndef N_MASC
-#  define N_MASC 8
-# endif
-# ifndef N_MOUSE
-#  define N_MOUSE 2
-# endif
-# ifndef N_PPP
-#  define N_PPP 3
-# endif
-# ifndef N_PROFIBUS_FDL
-#  define N_PROFIBUS_FDL 10
-# endif
-# ifndef N_R3964
-#  define N_R3964 9
-# endif
-# ifndef N_SLIP
-#  define N_SLIP 1
-# endif
-# ifndef N_SMSBLOCK
-#  define N_SMSBLOCK 12
-# endif
-# ifndef N_STRIP
-#  define N_STRIP 4
-# endif
-# ifndef N_SYNC_PPP
-#  define N_SYNC_PPP 14
-# endif
-# ifndef N_TTY
-#  define N_TTY 0
-# endif
-# ifndef N_X25
-#  define N_X25 6
-# endif
-# ifndef OPEN_TREE_CLOEXEC
-#  define OPEN_TREE_CLOEXEC 524288
-# endif
-# ifndef OPEN_TREE_CLONE
-#  define OPEN_TREE_CLONE 1
-# endif
-# ifndef SIOCADDDLCI
-#  define SIOCADDDLCI 35200
-# endif
-# ifndef SIOCADDMULTI
-#  define SIOCADDMULTI 35121
-# endif
-# ifndef SIOCADDRT
-#  define SIOCADDRT 35083
-# endif
-# ifndef SIOCDARP
-#  define SIOCDARP 35155
-# endif
-# ifndef SIOCDELDLCI
-#  define SIOCDELDLCI 35201
-# endif
-# ifndef SIOCDELMULTI
-#  define SIOCDELMULTI 35122
-# endif
-# ifndef SIOCDELRT
-#  define SIOCDELRT 35084
-# endif
-# ifndef SIOCDEVPRIVATE
-#  define SIOCDEVPRIVATE 35312
-# endif
-# ifndef SIOCDIFADDR
-#  define SIOCDIFADDR 35126
-# endif
-# ifndef SIOCDRARP
-#  define SIOCDRARP 35168
-# endif
-# ifndef SIOCGARP
-#  define SIOCGARP 35156
-# endif
-# ifndef SIOCGIFADDR
-#  define SIOCGIFADDR 35093
-# endif
-# ifndef SIOCGIFBR
-#  define SIOCGIFBR 35136
-# endif
-# ifndef SIOCGIFBRDADDR
-#  define SIOCGIFBRDADDR 35097
-# endif
-# ifndef SIOCGIFCONF
-#  define SIOCGIFCONF 35090
-# endif
-# ifndef SIOCGIFCOUNT
-#  define SIOCGIFCOUNT 35128
-# endif
-# ifndef SIOCGIFDSTADDR
-#  define SIOCGIFDSTADDR 35095
-# endif
-# ifndef SIOCGIFENCAP
-#  define SIOCGIFENCAP 35109
-# endif
-# ifndef SIOCGIFFLAGS
-#  define SIOCGIFFLAGS 35091
-# endif
-# ifndef SIOCGIFHWADDR
-#  define SIOCGIFHWADDR 35111
-# endif
-# ifndef SIOCGIFINDEX
-#  define SIOCGIFINDEX 35123
-# endif
-# ifndef SIOCGIFMAP
-#  define SIOCGIFMAP 35184
-# endif
-# ifndef SIOCGIFMEM
-#  define SIOCGIFMEM 35103
-# endif
-# ifndef SIOCGIFMETRIC
-#  define SIOCGIFMETRIC 35101
-# endif
-# ifndef SIOCGIFMTU
-#  define SIOCGIFMTU 35105
-# endif
-# ifndef SIOCGIFNAME
-#  define SIOCGIFNAME 35088
-# endif
-# ifndef SIOCGIFNETMASK
-#  define SIOCGIFNETMASK 35099
-# endif
-# ifndef SIOCGIFPFLAGS
-#  define SIOCGIFPFLAGS 35125
-# endif
-# ifndef SIOCGIFSLAVE
-#  define SIOCGIFSLAVE 35113
-# endif
-# ifndef SIOCGIFTXQLEN
-#  define SIOCGIFTXQLEN 35138
-# endif
-# ifndef SIOCGRARP
-#  define SIOCGRARP 35169
-# endif
-# ifndef SIOCPROTOPRIVATE
-#  define SIOCPROTOPRIVATE 35296
-# endif
-# ifndef SIOCRTMSG
-#  define SIOCRTMSG 35085
-# endif
-# ifndef SIOCSARP
-#  define SIOCSARP 35157
-# endif
-# ifndef SIOCSIFADDR
-#  define SIOCSIFADDR 35094
-# endif
-# ifndef SIOCSIFBR
-#  define SIOCSIFBR 35137
-# endif
-# ifndef SIOCSIFBRDADDR
-#  define SIOCSIFBRDADDR 35098
-# endif
-# ifndef SIOCSIFDSTADDR
-#  define SIOCSIFDSTADDR 35096
-# endif
-# ifndef SIOCSIFENCAP
-#  define SIOCSIFENCAP 35110
-# endif
-# ifndef SIOCSIFFLAGS
-#  define SIOCSIFFLAGS 35092
-# endif
-# ifndef SIOCSIFHWADDR
-#  define SIOCSIFHWADDR 35108
-# endif
-# ifndef SIOCSIFHWBROADCAST
-#  define SIOCSIFHWBROADCAST 35127
-# endif
-# ifndef SIOCSIFLINK
-#  define SIOCSIFLINK 35089
-# endif
-# ifndef SIOCSIFMAP
-#  define SIOCSIFMAP 35185
-# endif
-# ifndef SIOCSIFMEM
-#  define SIOCSIFMEM 35104
-# endif
-# ifndef SIOCSIFMETRIC
-#  define SIOCSIFMETRIC 35102
-# endif
-# ifndef SIOCSIFMTU
-#  define SIOCSIFMTU 35106
-# endif
-# ifndef SIOCSIFNAME
-#  define SIOCSIFNAME 35107
-# endif
-# ifndef SIOCSIFNETMASK
-#  define SIOCSIFNETMASK 35100
-# endif
-# ifndef SIOCSIFPFLAGS
-#  define SIOCSIFPFLAGS 35124
-# endif
-# ifndef SIOCSIFSLAVE
-#  define SIOCSIFSLAVE 35120
-# endif
-# ifndef SIOCSIFTXQLEN
-#  define SIOCSIFTXQLEN 35139
-# endif
-# ifndef SIOCSRARP
-#  define SIOCSRARP 35170
-# endif
-# ifndef SIOGIFINDEX
-#  define SIOGIFINDEX 35123
 # endif
 # ifndef STATMOUNT_FS_TYPE
 #  define STATMOUNT_FS_TYPE 32U
@@ -854,309 +496,6 @@ enum { UMOUNT_NOFOLLOW = 8 };
 # endif
 # ifndef STATMOUNT_SB_BASIC
 #  define STATMOUNT_SB_BASIC 1U
-# endif
-# ifndef TCFLSH
-#  define TCFLSH 21515
-# endif
-# ifndef TCGETA
-#  define TCGETA 21509
-# endif
-# ifndef TCGETS
-#  define TCGETS 21505
-# endif
-# ifndef TCGETX
-#  define TCGETX 21554
-# endif
-# ifndef TCSBRK
-#  define TCSBRK 21513
-# endif
-# ifndef TCSBRKP
-#  define TCSBRKP 21541
-# endif
-# ifndef TCSETA
-#  define TCSETA 21510
-# endif
-# ifndef TCSETAF
-#  define TCSETAF 21512
-# endif
-# ifndef TCSETAW
-#  define TCSETAW 21511
-# endif
-# ifndef TCSETS
-#  define TCSETS 21506
-# endif
-# ifndef TCSETSF
-#  define TCSETSF 21508
-# endif
-# ifndef TCSETSW
-#  define TCSETSW 21507
-# endif
-# ifndef TCSETX
-#  define TCSETX 21555
-# endif
-# ifndef TCSETXF
-#  define TCSETXF 21556
-# endif
-# ifndef TCSETXW
-#  define TCSETXW 21557
-# endif
-# ifndef TCXONC
-#  define TCXONC 21514
-# endif
-# ifndef TIOCCBRK
-#  define TIOCCBRK 21544
-# endif
-# ifndef TIOCCONS
-#  define TIOCCONS 21533
-# endif
-# ifndef TIOCEXCL
-#  define TIOCEXCL 21516
-# endif
-# ifndef TIOCGDEV
-#  define TIOCGDEV 2147767346UL
-# endif
-# ifndef TIOCGETD
-#  define TIOCGETD 21540
-# endif
-# ifndef TIOCGEXCL
-#  define TIOCGEXCL 2147767360UL
-# endif
-# ifndef TIOCGICOUNT
-#  define TIOCGICOUNT 21597
-# endif
-# ifndef TIOCGLCKTRMIOS
-#  define TIOCGLCKTRMIOS 21590
-# endif
-# ifndef TIOCGPGRP
-#  define TIOCGPGRP 21519
-# endif
-# ifndef TIOCGPKT
-#  define TIOCGPKT 2147767352UL
-# endif
-# ifndef TIOCGPTLCK
-#  define TIOCGPTLCK 2147767353UL
-# endif
-# ifndef TIOCGPTN
-#  define TIOCGPTN 2147767344UL
-# endif
-# ifndef TIOCGPTPEER
-#  define TIOCGPTPEER 21569U
-# endif
-# ifndef TIOCGRS485
-#  define TIOCGRS485 21550
-# endif
-# ifndef TIOCGSERIAL
-#  define TIOCGSERIAL 21534
-# endif
-# ifndef TIOCGSID
-#  define TIOCGSID 21545
-# endif
-# ifndef TIOCGSOFTCAR
-#  define TIOCGSOFTCAR 21529
-# endif
-# ifndef TIOCGWINSZ
-#  define TIOCGWINSZ 21523
-# endif
-# ifndef TIOCINQ
-#  define TIOCINQ 21531
-# endif
-# ifndef TIOCLINUX
-#  define TIOCLINUX 21532
-# endif
-# ifndef TIOCMBIC
-#  define TIOCMBIC 21527
-# endif
-# ifndef TIOCMBIS
-#  define TIOCMBIS 21526
-# endif
-# ifndef TIOCMGET
-#  define TIOCMGET 21525
-# endif
-# ifndef TIOCMIWAIT
-#  define TIOCMIWAIT 21596
-# endif
-# ifndef TIOCMSET
-#  define TIOCMSET 21528
-# endif
-# ifndef TIOCM_CAR
-#  define TIOCM_CAR 64
-# endif
-# ifndef TIOCM_CD
-#  define TIOCM_CD 64
-# endif
-# ifndef TIOCM_CTS
-#  define TIOCM_CTS 32
-# endif
-# ifndef TIOCM_DSR
-#  define TIOCM_DSR 256
-# endif
-# ifndef TIOCM_DTR
-#  define TIOCM_DTR 2
-# endif
-# ifndef TIOCM_LE
-#  define TIOCM_LE 1
-# endif
-# ifndef TIOCM_RI
-#  define TIOCM_RI 128
-# endif
-# ifndef TIOCM_RNG
-#  define TIOCM_RNG 128
-# endif
-# ifndef TIOCM_RTS
-#  define TIOCM_RTS 4
-# endif
-# ifndef TIOCM_SR
-#  define TIOCM_SR 16
-# endif
-# ifndef TIOCM_ST
-#  define TIOCM_ST 8
-# endif
-# ifndef TIOCNOTTY
-#  define TIOCNOTTY 21538
-# endif
-# ifndef TIOCNXCL
-#  define TIOCNXCL 21517
-# endif
-# ifndef TIOCOUTQ
-#  define TIOCOUTQ 21521
-# endif
-# ifndef TIOCPKT
-#  define TIOCPKT 21536
-# endif
-# ifndef TIOCPKT_DATA
-#  define TIOCPKT_DATA 0
-# endif
-# ifndef TIOCPKT_DOSTOP
-#  define TIOCPKT_DOSTOP 32
-# endif
-# ifndef TIOCPKT_FLUSHREAD
-#  define TIOCPKT_FLUSHREAD 1
-# endif
-# ifndef TIOCPKT_FLUSHWRITE
-#  define TIOCPKT_FLUSHWRITE 2
-# endif
-# ifndef TIOCPKT_IOCTL
-#  define TIOCPKT_IOCTL 64
-# endif
-# ifndef TIOCPKT_NOSTOP
-#  define TIOCPKT_NOSTOP 16
-# endif
-# ifndef TIOCPKT_START
-#  define TIOCPKT_START 8
-# endif
-# ifndef TIOCPKT_STOP
-#  define TIOCPKT_STOP 4
-# endif
-# ifndef TIOCSBRK
-#  define TIOCSBRK 21543
-# endif
-# ifndef TIOCSCTTY
-#  define TIOCSCTTY 21518
-# endif
-# ifndef TIOCSERCONFIG
-#  define TIOCSERCONFIG 21587
-# endif
-# ifndef TIOCSERGETLSR
-#  define TIOCSERGETLSR 21593
-# endif
-# ifndef TIOCSERGETMULTI
-#  define TIOCSERGETMULTI 21594
-# endif
-# ifndef TIOCSERGSTRUCT
-#  define TIOCSERGSTRUCT 21592
-# endif
-# ifndef TIOCSERGWILD
-#  define TIOCSERGWILD 21588
-# endif
-# ifndef TIOCSERSETMULTI
-#  define TIOCSERSETMULTI 21595
-# endif
-# ifndef TIOCSERSWILD
-#  define TIOCSERSWILD 21589
-# endif
-# ifndef TIOCSER_TEMT
-#  define TIOCSER_TEMT 1
-# endif
-# ifndef TIOCSETD
-#  define TIOCSETD 21539
-# endif
-# ifndef TIOCSIG
-#  define TIOCSIG 1074025526UL
-# endif
-# ifndef TIOCSLCKTRMIOS
-#  define TIOCSLCKTRMIOS 21591
-# endif
-# ifndef TIOCSPGRP
-#  define TIOCSPGRP 21520
-# endif
-# ifndef TIOCSPTLCK
-#  define TIOCSPTLCK 1074025521UL
-# endif
-# ifndef TIOCSRS485
-#  define TIOCSRS485 21551
-# endif
-# ifndef TIOCSSERIAL
-#  define TIOCSSERIAL 21535
-# endif
-# ifndef TIOCSSOFTCAR
-#  define TIOCSSOFTCAR 21530
-# endif
-# ifndef TIOCSTI
-#  define TIOCSTI 21522
-# endif
-# ifndef TIOCSWINSZ
-#  define TIOCSWINSZ 21524
-# endif
-# ifndef TIOCVHANGUP
-#  define TIOCVHANGUP 21559
-# endif
-# ifndef UMOUNT_NOFOLLOW
-#  define UMOUNT_NOFOLLOW 8
-# endif
-# ifndef _IOC_DIRBITS
-#  define _IOC_DIRBITS 2
-# endif
-# ifndef _IOC_DIRMASK
-#  define _IOC_DIRMASK 3
-# endif
-# ifndef _IOC_DIRSHIFT
-#  define _IOC_DIRSHIFT 30
-# endif
-# ifndef _IOC_NONE
-#  define _IOC_NONE 0U
-# endif
-# ifndef _IOC_NRBITS
-#  define _IOC_NRBITS 8
-# endif
-# ifndef _IOC_NRMASK
-#  define _IOC_NRMASK 255
-# endif
-# ifndef _IOC_NRSHIFT
-#  define _IOC_NRSHIFT 0
-# endif
-# ifndef _IOC_READ
-#  define _IOC_READ 2U
-# endif
-# ifndef _IOC_SIZEBITS
-#  define _IOC_SIZEBITS 14
-# endif
-# ifndef _IOC_SIZEMASK
-#  define _IOC_SIZEMASK 16383
-# endif
-# ifndef _IOC_SIZESHIFT
-#  define _IOC_SIZESHIFT 16
-# endif
-# ifndef _IOC_TYPEBITS
-#  define _IOC_TYPEBITS 8
-# endif
-# ifndef _IOC_TYPEMASK
-#  define _IOC_TYPEMASK 255
-# endif
-# ifndef _IOC_TYPESHIFT
-#  define _IOC_TYPESHIFT 8
-# endif
-# ifndef _IOC_WRITE
-#  define _IOC_WRITE 1U
 # endif
 #endif
 

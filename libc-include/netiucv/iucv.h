@@ -2,22 +2,34 @@
 /* netiucv/iucv.h: IUCV */
 #ifndef __NIJI_H_netiucv_iucv_h
 #define __NIJI_H_netiucv_iucv_h 1
+#define __NETIUCV_IUCV_H 1
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct_sockaddr_iucv
+#  define __NIJI_D_struct_sockaddr_iucv 1
+struct sockaddr_iucv {
+  unsigned short siucv_family;
+  unsigned short siucv_port;
+  unsigned int siucv_addr;
+  char siucv_nodeid[8];
+  char siucv_user_id[8];
+  char siucv_name[8];
+};
+# endif
 # ifndef __NIJI_D_sa_family_t
 #  define __NIJI_D_sa_family_t 1
 typedef unsigned short sa_family_t;
 # endif
-# ifndef SOL_IUCV
-#  define SOL_IUCV 277
-# endif
-# ifndef _SS_SIZE
-#  define _SS_SIZE 128
-# endif
+# define _SS_SIZE 128
+# define SOL_IUCV 277
+# define SO_IPRMDATA_MSG 128
+# define SO_MSGLIMIT 4096
+# define SO_MSGSIZE 2048
+# define SCM_IUCV_TRGCLS 1
 #endif
 
 __NIJI_END_C

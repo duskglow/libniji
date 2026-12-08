@@ -23,7 +23,9 @@ Read these first; this file is the short version:
    reasons are in CONTRIBUTING.md ("Clean-room design").
 2. **Don't break the ABI without a very good reason.** The userspace interface (symbols,
    versions, layouts, behaviour, edge cases) stays identical to glibc's unless there is a very
-   good reason to differ. An accepted difference needs a row in `docs/differences-from-glibc.md`
+   good reason to differ. An accepted difference needs a row in `docs/differences-from-glibc.md`,
+   written as its own fragment in `docs/differences.d/` (the document is generated from them;
+   `docs/differences.d/README.md`)
    (neutral wording: describe libniji, never characterise glibc) and a compatibility option in
    `docs/compat-flags.md` that restores glibc's behaviour (take the next free `COMPAT-N`; a
    static check rejects a duplicate id), unless there is a very good reason not to offer one,

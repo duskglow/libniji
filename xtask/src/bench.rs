@@ -1160,7 +1160,7 @@ fn check_counted(rows: usize, filter: &str) -> Result<(), String> {
     if rows > 0 {
         return Ok(());
     }
-    Err(format!("bench --counters: the counters table is empty for {filter}: no selected row of a C bench with a host build (a `ratio_host` row in bench/budgets.tsv) was counted on both sides"))
+    Err(format!("bench --counters: the counters table is empty for {filter}: no selected row of a C bench with a host build (a `ratio_host` row in bench/budgets.tsv) was counted (on both sides, or on libniji with --niji-only)"))
 }
 
 /// The `ctr<TAB>row<TAB>instructions<TAB>cycles<TAB>branch-misses<TAB>L1d-misses<TAB>user-instructions`
@@ -1223,28 +1223,36 @@ fn check_count_spread(limits: &[InstrLimit], cpu: &str, range: &BTreeMap<(String
 /// given), cycles, uops (issued) and instructions; `-` where the PMU lacks the event (TOOLS-5, MEASUREMENT RULE:
 /// time decides, counts explain). Also `counters.tsv` and `counters-<bench>.tsv` in `out_dir` (per-op values of
 /// both sides; `write_counters`), written also when a counted run fails, with the rows counted before it.
-fn counted_table(root: &Path, names: &[&str], no_build: bool, ns_ratio: &BTreeMap<(String, String), f64>) -> Result<Counted, String> {
+/// `niji_only` (`--niji-only`, CI-INSTR-COUNTED-PATH): no host build and no host-side counted run; every libniji row
+/// is in the table with `-` for the glibc columns and every ratio.
+fn counted_table(root: &Path, names: &[&str], no_build: bool, ns_ratio: &BTreeMap<(String, String), f64>, niji_only: bool) -> Result<Counted, String> {
     let (mut lines, mut started) = (Vec::new(), Vec::new());
-    let res = count_rows(root, names, no_build, ns_ratio, &mut lines, &mut started);
+    let res = count_rows(root, names, (no_build, niji_only), ns_ratio, &mut lines, &mut started);
     write_counters(&out_dir(root)?, &started, &lines)?;
     res
 }
 
 /// The counted runs of `counted_table`; each table line goes to `lines` (bench, line), each bench it starts to `started`.
-fn count_rows<'a>(root: &Path, names: &[&'a str], no_build: bool, ns_ratio: &BTreeMap<(String, String), f64>, lines: &mut Vec<(String, String)>, started: &mut Vec<&'a str>) -> Result<Counted, String> {
+fn count_rows<'a>(root: &Path, names: &[&'a str], (no_build, niji_only): (bool, bool), ns_ratio: &BTreeMap<(String, String), f64>, lines: &mut Vec<(String, String)>, started: &mut Vec<&'a str>) -> Result<Counted, String> {
     let mut instr: BTreeMap<(String, String), f64> = BTreeMap::new();
     let mut instr_range: BTreeMap<(String, String), (f64, f64)> = BTreeMap::new();
     let mut cyc: BTreeMap<(String, String), CycleCell> = BTreeMap::new();
     let mut printed = 0usize;
     NO_BUILD.store(no_build, std::sync::atomic::Ordering::Relaxed);
-    println!("\ncounters per operation (median of {} counted runs per side; ratio = libniji / glibc dynamic; `-` = event not available):", COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
+    if niji_only {
+        println!("\ncounters per operation (median of {} counted runs of libniji only, --niji-only: glibc columns and ratios `-`; `-` = event not available):", COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
+    } else {
+        println!("\ncounters per operation (median of {} counted runs per side; ratio = libniji / glibc dynamic; `-` = event not available):", COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
+    }
     println!("{:<14} {:<26} {:>7} {:>7} {:>7} {:>7}  {:>9} {:>9} {:>9}", "bench", "row", "ns", "cycles", "uops", "instr", "cyc/op L", "cyc/op G", "spread L/G");
     let q = |a: f64, b: f64| if a > 0.0 && b > 0.0 { Some(a / b) } else { None };
     let cell = |x: Option<f64>| x.map_or("-".to_string(), |v| format!("{v:.3}"));
     let abs = |v: f64| if v > 0.0 { format!("{v:.1}") } else { "-".to_string() };
+    // The glibc side of a `--niji-only` row: no counter, no spread, no time (every ratio and G cell prints `-`).
+    let uncounted: CountedRow = ([-1.0; 6], 0.0, 0.0, (0.0, 0.0));
     for b in names {
         started.push(b);
-        let host = host_build_cached(root, b)?;
+        let host = if niji_only { None } else { Some(host_build_cached(root, b)?) };
         let niji = if no_build { root.join(format!("target/niji/bench/{b}")) } else { c_build(root, b, Build::Niji)? };
         // TOOLS-6: three counted runs per side; per row the MEDIAN of every column, a spread column, and sanity flags.
         let run3 = |exe: &Path| -> Result<BTreeMap<String, CountedRow>, String> {
@@ -1280,13 +1288,17 @@ fn count_rows<'a>(root: &Path, names: &[&'a str], no_build: bool, ns_ratio: &BTr
             }
             Ok(res)
         };
-        let (l, g) = (run3(&niji)?, run3(&host)?);
+        let l = run3(&niji)?;
+        let g = match &host {
+            Some(h) => run3(h)?,
+            None => BTreeMap::new(),
+        };
         for (row, (lv, lsp, lns, irange)) in &l {
             if lv[0] > 0.0 {
                 instr.insert((b.to_string(), row.clone()), lv[0]);
                 instr_range.insert((b.to_string(), row.clone()), *irange);
             }
-            let Some((gv, gsp, gns, _)) = g.get(row) else { continue };
+            let Some((gv, gsp, gns, _)) = g.get(row).or(niji_only.then_some(&uncounted)) else { continue };
             let ns = ns_ratio.get(&(b.to_string(), row.clone())).copied();
             let (cy, up, ins) = (q(lv[1], gv[1]), q(lv[5], gv[5]), q(lv[0], gv[0]));
             // FALLBACK-CYCLES: the clock each side ran at in its counted runs (cycles per ns = GHz).
@@ -1306,7 +1318,7 @@ fn count_rows<'a>(root: &Path, names: &[&'a str], no_build: bool, ns_ratio: &BTr
                     flags.push_str(&format!(" {tag}:GHz={:.2}", v[1] / n));
                 }
             }
-            let sp = format!("{:.0}%/{:.0}%", lsp * 100.0, gsp * 100.0);
+            let sp = if niji_only { format!("{:.0}%/-", lsp * 100.0) } else { format!("{:.0}%/{:.0}%", lsp * 100.0, gsp * 100.0) };
             printed += 1;
             println!("{b:<14} {row:<26} {:>7} {:>7} {:>7} {:>7}  {:>9} {:>9} {:>9}{}", cell(ns), cell(cy), cell(up), cell(ins), abs(lv[1]), abs(gv[1]), sp, if flags.is_empty() { String::new() } else { format!("  SUSPECT:{flags}") });
             lines.push((b.to_string(), counters_line(b, row, ns, lv, gv, &sp, flags.trim())));
@@ -1318,7 +1330,7 @@ fn count_rows<'a>(root: &Path, names: &[&'a str], no_build: bool, ns_ratio: &BTr
 /// What the counted runs measured: instructions per call of libniji (the instruction limits) and, per row, the
 /// cycles ratio and the clock of each side (FALLBACK-CYCLES).
 struct Counted {
-    /// How many rows the table printed (both sides counted).
+    /// How many rows the table printed (both sides counted; with `--niji-only`, libniji counted).
     rows: usize,
     instr: BTreeMap<(String, String), f64>,
     /// The lowest and highest libniji instructions per call over the counted runs (`check_count_spread`).
@@ -1603,6 +1615,196 @@ fn bench_settled(b: &str, rows: &[Vec<&str>], limits: &[Limit], cpu: &str, parit
 /// informational; the regression limit is the gate.
 const TARGET: f64 = 1.10;
 
+/// CI-INSTR-COUNTED-PATH: the selected benches that get timing rounds, in run order. A plain run times every one;
+/// `--counters-only` times none, or only those `--time-only` names (each must be a selected bench: a misspelt name
+/// would otherwise time nothing and drop its `max_ns` rows from the run without a word).
+fn timed_benches<'a>(benches: &[&'a str], counters_only: bool, time_only: Option<&[String]>) -> Result<Vec<&'a str>, String> {
+    if !counters_only {
+        return Ok(benches.to_vec());
+    }
+    let Some(names) = time_only else { return Ok(Vec::new()) };
+    if let Some(bad) = names.iter().find(|n| !benches.contains(&n.as_str())) {
+        return Err(format!("--time-only: `{bad}` is not a selected bench (selected: {})", benches.join(", ")));
+    }
+    Ok(benches.iter().copied().filter(|b| names.iter().any(|n| n == b)).collect())
+}
+
+/// The `ratio_host` limits in force on this machine (`bench/host_limits.tsv` and its CPU model; `cycle_cpu`: the CPU
+/// is in `bench/cycle_cpus.tsv`, so these rows are decided on cycles after the counted run).
+struct HostLimits<'a> {
+    limits: &'a [Limit],
+    cpu: &'a str,
+    cycle_cpu: bool,
+}
+
+/// The verdicts of the timed budget rows (`judge_rows`).
+#[derive(Debug, Default)]
+struct Judged {
+    failures: Vec<String>,
+    known: Vec<String>,
+    /// Cycles CPU: ratio_host rows decided after the counted run (bench, row, ns median, ns worst).
+    pending: Vec<(String, String, f64, f64)>,
+    /// `ratio_host.tsv`.
+    out_tsv: String,
+    ratio_rows: usize,
+    target_misses: usize,
+    ungated: usize,
+    /// Rows of a timed bench (all judged) and rows of a bench that got no timing round (not judged here).
+    timed_rows: usize,
+    untimed_rows: usize,
+}
+
+/// Judges every budget row of a timed bench against the medians over the rounds (`max_ns`, `ratio_to`) and the
+/// `ratio_host` limits for this CPU; a timed row without a value is an error (`not measured`). The rows of a bench
+/// outside `timed` (`--counters-only`, `--time-only`) are skipped and only counted: their instruction limits are
+/// checked on the counted run, their time budgets by a timed run (the merge bench).
+fn judge_rows(rows: &[Vec<&str>], timed: &[&str], niji_rounds: &Rounds, host_rounds: &Rounds, host: &HostLimits) -> Result<Judged, String> {
+    let HostLimits { limits, cpu, cycle_cpu } = *host;
+    // The value a max_ns / ratio_to row uses is the median over the rounds.
+    let mut results: BTreeMap<(String, String), f64> = BTreeMap::new();
+    for ((b, name), v) in niji_rounds {
+        let (median, ..) = stats(v);
+        println!("{b:<14} {name:<26} {median:>10.2} ns/op");
+        results.insert((b.clone(), name.clone()), median);
+    }
+    let mut j = Judged { out_tsv: String::from("cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\n"), ..Judged::default() };
+    if !timed.is_empty() {
+        println!("\nratio_host rows (median libniji/glibc ratio over the rounds run; worst = slowest libniji / fastest glibc, diagnostic only; target {TARGET}):");
+    }
+    for r in rows {
+        let [bench, name, rule, bound, ..] = r.as_slice() else {
+            return Err(format!("budgets.tsv: short row {r:?}"));
+        };
+        if !timed.contains(bench) {
+            j.untimed_rows += 1;
+            continue;
+        }
+        j.timed_rows += 1;
+        let key = (bench.to_string(), name.to_string());
+        let got = *results.get(&key).ok_or(format!("{bench}/{name}: not measured"))?;
+        let (limit, what) = match *rule {
+            "max_ns" => (bound.parse::<f64>().map_err(|e| e.to_string())?, format!("{bound} ns")),
+            "ratio_to" => {
+                let (factor, other) = bound.split_once('x').ok_or(format!("{bench}/{name}: bad ratio `{bound}`"))?;
+                let base = *results.get(&(bench.to_string(), other.to_string())).ok_or(format!("{bench}/{other}: not measured"))?;
+                (factor.parse::<f64>().map_err(|e| e.to_string())? * base, format!("{factor} x {other} = {:.2} ns", factor.parse::<f64>().unwrap_or(0.0) * base))
+            }
+            "ratio_host" => {
+                j.ratio_rows += 1;
+                let target = bound.parse::<f64>().map_err(|e| format!("{bench}/{name}: {e}"))?;
+                let (lv, hv) = (niji_rounds.get(&key).map(Vec::as_slice).unwrap_or(&[]), host_rounds.get(&key).map(Vec::as_slice).unwrap_or(&[]));
+                let (med, worst) = ratio_stats(lv, hv).ok_or(format!("{bench}/{name}: not measured with the host C library"))?;
+                let lim = limit_for(limits, cpu, bench, name);
+                let verdict = match lim {
+                    // FALLBACK-CYCLES: decided after the counted run, on cycles; the ns verdict is advisory here.
+                    _ if cycle_cpu => {
+                        j.pending.push((bench.to_string(), name.to_string(), med, worst));
+                        "advisory (decided on cycles below)".to_string()
+                    }
+                    None => {
+                        j.ungated += 1;
+                        "not gated".to_string()
+                    }
+                    Some(l) if med > l.limit => match l.status {
+                        Status::Gate => {
+                            j.failures.push(format!("{bench}/{name}: median ratio {med:.3} exceeds the limit {:.3} (worst {worst:.2}; {})", l.limit, l.why));
+                            "FAIL".to_string()
+                        }
+                        Status::KnownRegression => {
+                            j.known.push(format!("{bench}/{name}: median ratio {med:.3} exceeds the limit {:.3} (worst {worst:.2}): known regression, PERF-REGRESS ({})", l.limit, l.why));
+                            "FAIL (known regression, PERF-REGRESS)".to_string()
+                        }
+                    },
+                    Some(_) => "ok".to_string(),
+                };
+                let miss = med > target;
+                j.target_misses += usize::from(miss);
+                println!(
+                    "  {bench}/{name}: median {med:.3} worst {worst:.2} limit {} {verdict}{}",
+                    lim.map_or("-".to_string(), |l| format!("{:.3}", l.limit)),
+                    if miss { format!(" (target {target} missed)") } else { String::new() }
+                );
+                j.out_tsv.push_str(&format!(
+                    "{cpu}\t{bench}\t{name}\t{:.2}\t{:.2}\t{med:.3}\t{worst:.3}\t{}\t{verdict}\n",
+                    stats(hv).0,
+                    stats(lv).0,
+                    lim.map_or("-".to_string(), |l| format!("{:.3}", l.limit))
+                ));
+                continue;
+            }
+            other => return Err(format!("{bench}/{name}: unknown rule `{other}`")),
+        };
+        if got > limit {
+            j.failures.push(format!("{bench}/{name}: {got:.2} ns exceeds {what}"));
+        }
+    }
+    Ok(j)
+}
+
+/// What a counted run is checked against (`counted_failures`).
+struct CountCheck<'a> {
+    limits: &'a [InstrLimit],
+    cpu: &'a str,
+    /// The selected budget rows (after `--only`, `--rows`, `--affected`).
+    selected: &'a std::collections::BTreeSet<(String, String)>,
+    /// The benches the counted run covered.
+    counted: &'a [&'a str],
+    /// `Some(the row filter)` when counters were asked for: an empty table is then a failure (`check_counted`).
+    filter: Option<&'a str>,
+    counters_only: bool,
+}
+
+/// The checks of a counted run (`counted_failures`): its failures, how many instruction limits were checked, how
+/// many limited rows the COUNT-SPREAD test covered and how many of them failed it.
+#[derive(Debug, Default)]
+struct CountVerdict {
+    failures: Vec<String>,
+    limited: usize,
+    spread_rows: usize,
+    spread: usize,
+}
+
+/// CI-INSTR-COUNTED-PATH: the checks of a counted run, the same for a timed run and for `--counters-only` (which
+/// until then checked only a non-empty table and COUNT-SPREAD, never the instruction limits): an empty table when
+/// counters were asked for (`check_counted`), the instruction limits of the selected rows of the counted benches
+/// (`check_instr_limits`, INSTR-REGRESS), and COUNT-SPREAD over the selected limited rows, with `--counters-only`
+/// also over every counted limited row (its repeat test, BUILD-REPRODUCIBLE-PATHS, covers rows without a budget row).
+fn counted_failures(c: &Counted, k: &CountCheck) -> CountVerdict {
+    let mut v = CountVerdict::default();
+    if let Some(filter) = k.filter {
+        if let Err(e) = check_counted(c.rows, filter) {
+            v.failures.push(e);
+        }
+    }
+    v.limited = k.limits.iter().filter(|l| l.applies(k.cpu) && k.counted.contains(&l.bench.as_str()) && k.selected.contains(&(l.bench.clone(), l.row.clone()))).count();
+    v.failures.extend(check_instr_limits(k.limits, k.cpu, &c.instr, k.selected, k.counted));
+    let mut spread_rows = k.selected.clone();
+    if k.counters_only {
+        spread_rows.extend(c.instr_range.keys().cloned());
+    }
+    v.spread_rows = k.limits.iter().filter(|l| l.applies(k.cpu) && spread_rows.contains(&(l.bench.clone(), l.row.clone())) && c.instr_range.contains_key(&(l.bench.clone(), l.row.clone()))).count();
+    let spread = check_count_spread(k.limits, k.cpu, &c.instr_range, &spread_rows);
+    v.spread = spread.len();
+    v.failures.extend(spread);
+    v
+}
+
+/// The line of a bench run whose checks all passed. A run that timed every selected bench says `all N budgets met`
+/// as before; one that timed fewer (`--counters-only`, `--time-only`) names what it checked and what it did not time,
+/// and never counts an untimed row as met. Both match `^bench: all .* budgets met` (the CI instr check's success line).
+fn met_line(benches: &[&str], timed: &[&str], timed_rows: usize, untimed_rows: usize, limited: usize, partial: bool) -> String {
+    let partial = if partial { " (PARTIAL BENCH: the selected benchmarks only; not a merge bench)" } else { "" };
+    if timed.len() == benches.len() {
+        return format!("bench: all {} budgets met{partial}", timed_rows + untimed_rows);
+    }
+    let untimed: Vec<&str> = benches.iter().copied().filter(|b| !timed.contains(b)).collect();
+    format!(
+        "bench: all checked budgets met: {timed_rows} timed rows ({}), {limited} instruction limits; {untimed_rows} rows of {} not timed (--counters-only: their time budgets are the merge bench's){partial}",
+        if timed.is_empty() { "no bench timed".to_string() } else { timed.join(", ") },
+        untimed.join(", ")
+    )
+}
+
 /// `cargo xtask bench [--runs N]`. Benchmarks with `ratio_host` rows run N rounds (default 5)
 /// after a discarded warm-up round, the libniji and host-library builds alternating; the gate
 /// statistic of such a row is the median libniji/glibc ratio over the rounds, checked against the
@@ -1626,7 +1828,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut staged_flag = false;
     let mut base_ref: Option<String> = None;
     let mut tunables_opt: Option<String> = None;
-    let (mut counters, mut counters_only) = (false, false);
+    let (mut counters, mut counters_only, mut niji_only) = (false, false, false);
+    let mut time_only: Option<Vec<String>> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -1635,6 +1838,17 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 counters = true;
                 counters_only = true;
             }
+            // CI-INSTR-COUNTED-PATH: the counted-only path plus timing rounds for these benches alone.
+            "--time-only" => {
+                let list: Vec<String> = it.next().filter(|v| !v.starts_with('-')).ok_or("--time-only needs a comma list of bench names (the benches that get timing rounds)")?.split(',').filter(|n| !n.is_empty()).map(str::to_string).collect();
+                if list.is_empty() {
+                    return Err("--time-only needs at least one bench name (`--counters-only` alone times none)".into());
+                }
+                time_only = Some(list);
+                counters = true;
+                counters_only = true;
+            }
+            "--niji-only" => niji_only = true,
             "--count-runs" => {
                 let n: usize = it.next().and_then(|v| v.parse().ok()).filter(|&n| n >= 2).ok_or("--count-runs needs a number of counted runs, 2 or more")?;
                 COUNT_RUNS.store(n, std::sync::atomic::Ordering::Relaxed);
@@ -1770,7 +1984,14 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         let mut seen = std::collections::BTreeSet::new();
         benches.retain(|b| seen.insert(*b));
     }
-    let mut results: BTreeMap<(String, String), f64> = BTreeMap::new();
+    // CI-INSTR-COUNTED-PATH: the benches that get timing rounds (all, or with `--counters-only` the `--time-only` ones).
+    let timed = timed_benches(&benches, counters_only, time_only.as_deref())?;
+    if niji_only && cycle_cpu && rows.iter().any(|r| r.get(2) == Some(&"ratio_host") && r.first().is_some_and(|b| timed.contains(b))) {
+        return Err(format!("bench --niji-only: this CPU is in {CYCLE_CPUS}, which decides timed ratio_host rows on the libniji/glibc cycles ratio of the counted runs; --niji-only counts no glibc side (drop it, or time no ratio_host row)"));
+    }
+    if niji_only {
+        println!("bench: --niji-only: the counted runs count libniji only (no glibc side; ratio columns `-`); instruction limits and COUNT-SPREAD are libniji's and unchanged");
+    }
     NO_BUILD.store(mode == Mode::NoBuild, std::sync::atomic::Ordering::Relaxed);
     if benches.iter().any(|b| b.starts_with("cbench_")) {
         if mode == Mode::NoBuild {
@@ -1781,7 +2002,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 return Err("target/niji holds products built with the fast test profile (or of unknown profile), which are never benchmarked: run `cargo xtask bench --build-only` (or `cargo xtask so` with NIJI_FULL_PROFILE=1) first".into());
             }
         } else {
+            let built = std::time::Instant::now();
             crate::so::run_so_as(root, crate::so::Profile::Release)?;
+            // XTASK-SO-PRODUCT-CACHE: the bench's own phases get step lines as the product build's do.
+            println!("{}", crate::steptime::line("bench/build", built.elapsed()));
         }
     }
     let host_benches: Vec<&str> = {
@@ -1848,23 +2072,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         let settle = settle_secs(std::env::var("BENCH_SETTLE_SECS").ok().as_deref());
         return crate::abbench::run_ab(root, dir_a, &benches, runs, settle);
     }
+    // TOOLS-5 / CI-INSTR-COUNTED-PATH: `--counters-only` runs no timing round but those of `--time-only` benches; the
+    // counted runs and every check on them (instruction limits, COUNT-SPREAD, a non-empty table) are the same as in
+    // a timed run.
     if counters_only {
-        // TOOLS-5: no timing rounds; the counted runs only (the baseline job runs this right after its timing run).
-        let names = counted_benches(&benches, &host_capable);
-        let c = counted_table(root, &names, mode == Mode::NoBuild, &BTreeMap::new())?;
-        check_counted(c.rows, &filter)?;
-        // The repeat test of the counts (`--counters-only --count-runs N`, BUILD-REPRODUCIBLE-PATHS): every counted
-        // row with an instruction limit for this CPU must repeat within its tolerance.
-        let counted: std::collections::BTreeSet<(String, String)> = c.instr_range.keys().cloned().collect();
-        let spread = check_count_spread(&instr_limits, &cpu, &c.instr_range, &counted);
-        let limited = instr_limits.iter().filter(|l| l.applies(&cpu) && counted.contains(&(l.bench.clone(), l.row.clone()))).count();
-        if !spread.is_empty() {
-            return Err(format!("bench --counters-only: {} of {limited} limited rows moved beyond their tolerance:\n  {}", spread.len(), spread.join("\n  ")));
-        }
-        println!("bench: COUNT-SPREAD ok: {limited} rows with an instruction limit repeated within max(2, 2%) over {} counted runs", COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
-        return Ok(());
+        println!("bench: --counters-only: timing rounds for {}; every selected bench is counted and its instruction limits checked", if timed.is_empty() { "no bench".to_string() } else { format!("{} only (--time-only)", timed.join(", ")) });
     }
-    let settle = settle_secs(std::env::var("BENCH_SETTLE_SECS").ok().as_deref());
+    let settle = if timed.is_empty() { 0 } else { settle_secs(std::env::var("BENCH_SETTLE_SECS").ok().as_deref()) };
     if settle > 0 {
         println!("bench: settling {settle} s idle before the first round (BENCH_SETTLE_SECS)");
         std::thread::sleep(std::time::Duration::from_secs(settle));
@@ -1874,7 +2088,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut rounds_run: BTreeMap<String, usize> = BTreeMap::new();
     let mut bench_secs: BTreeMap<String, f64> = BTreeMap::new();
     let started = std::time::Instant::now();
-    for (i, b) in benches.iter().enumerate() {
+    for (i, b) in timed.iter().enumerate() {
         // TOOLS-9 (BENCH_YIELD): between two bench programs a long run lets a waiting priority job go first
         // (`slots --yield`, run as $BENCH_YIELD_CMD). Exit 10 = it yielded (the machine was used meanwhile): settle again.
         if i > 0 && yield_point(std::env::var("BENCH_YIELD_CMD").ok().as_deref()) && settle > 0 {
@@ -1929,143 +2143,79 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         rounds_run.insert(b.to_string(), upto);
         bench_secs.insert(b.to_string(), bench_started.elapsed().as_secs_f64());
     }
-    println!(
-        "bench: {} benchmarks, {} rounds for the ratio_host ones, took {:.0} s",
-        benches.len(),
-        if adaptive { format!("{ROUNDS_FIRST} to {runs} (adaptive)") } else { runs.to_string() },
-        started.elapsed().as_secs_f64()
-    );
-    if adaptive {
-        let settled = rows.iter().filter(|r| r.get(2) == Some(&"ratio_host") && rounds_run.get(r[0]) == Some(&ROUNDS_FIRST)).count();
-        let full = rows.iter().filter(|r| r.get(2) == Some(&"ratio_host") && rounds_run.get(r[0]) == Some(&runs)).count();
-        println!("rounds: {settled} rows settled at {ROUNDS_FIRST}, {full} ran {runs}");
-    } else {
-        println!("rounds: fixed {runs} (BENCH_ROUNDS_FIXED or --runs)");
-    }
-    // The value a max_ns / ratio_to row uses is the median over the rounds.
-    for ((b, name), v) in &niji_rounds {
-        let (median, ..) = stats(v);
-        println!("{b:<14} {name:<26} {median:>10.2} ns/op");
-        results.insert((b.clone(), name.clone()), median);
-    }
-    let mut failures = Vec::new();
-    let mut known = Vec::new();
-    let mut target_misses = 0usize;
-    let mut ungated = 0usize;
-    let mut ratio_rows = 0usize;
-    let mut pending: Vec<(String, String, f64, f64)> = Vec::new();
-    let mut out_tsv = String::from("cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\n");
-    println!("\nratio_host rows (median libniji/glibc ratio over the rounds run; worst = slowest libniji / fastest glibc, diagnostic only; target {TARGET}):");
-    for r in &rows {
-        let [bench, name, rule, bound, ..] = r.as_slice() else {
-            return Err(format!("budgets.tsv: short row {r:?}"));
-        };
-        let key = (bench.to_string(), name.to_string());
-        let got = *results.get(&key).ok_or(format!("{bench}/{name}: not measured"))?;
-        let (limit, what) = match *rule {
-            "max_ns" => (bound.parse::<f64>().map_err(|e| e.to_string())?, format!("{bound} ns")),
-            "ratio_to" => {
-                let (factor, other) = bound.split_once('x').ok_or(format!("{bench}/{name}: bad ratio `{bound}`"))?;
-                let base = *results.get(&(bench.to_string(), other.to_string())).ok_or(format!("{bench}/{other}: not measured"))?;
-                (factor.parse::<f64>().map_err(|e| e.to_string())? * base, format!("{factor} x {other} = {:.2} ns", factor.parse::<f64>().unwrap_or(0.0) * base))
-            }
-            "ratio_host" => {
-                ratio_rows += 1;
-                let target = bound.parse::<f64>().map_err(|e| format!("{bench}/{name}: {e}"))?;
-                let (lv, hv) = (niji_rounds.get(&key).map(Vec::as_slice).unwrap_or(&[]), host_rounds.get(&key).map(Vec::as_slice).unwrap_or(&[]));
-                let (med, worst) = ratio_stats(lv, hv).ok_or(format!("{bench}/{name}: not measured with the host C library"))?;
-                let lim = limit_for(&limits, &cpu, bench, name);
-                let verdict = match lim {
-                    // FALLBACK-CYCLES: decided after the counted run, on cycles; the ns verdict is advisory here.
-                    _ if cycle_cpu => {
-                        pending.push((bench.to_string(), name.to_string(), med, worst));
-                        "advisory (decided on cycles below)".to_string()
-                    }
-                    None => {
-                        ungated += 1;
-                        "not gated".to_string()
-                    }
-                    Some(l) if med > l.limit => match l.status {
-                        Status::Gate => {
-                            failures.push(format!("{bench}/{name}: median ratio {med:.3} exceeds the limit {:.3} (worst {worst:.2}; {})", l.limit, l.why));
-                            "FAIL".to_string()
-                        }
-                        Status::KnownRegression => {
-                            known.push(format!("{bench}/{name}: median ratio {med:.3} exceeds the limit {:.3} (worst {worst:.2}): known regression, PERF-REGRESS ({})", l.limit, l.why));
-                            "FAIL (known regression, PERF-REGRESS)".to_string()
-                        }
-                    },
-                    Some(_) => "ok".to_string(),
-                };
-                let miss = med > target;
-                target_misses += usize::from(miss);
-                println!(
-                    "  {bench}/{name}: median {med:.3} worst {worst:.2} limit {} {verdict}{}",
-                    lim.map_or("-".to_string(), |l| format!("{:.3}", l.limit)),
-                    if miss { format!(" (target {target} missed)") } else { String::new() }
-                );
-                out_tsv.push_str(&format!(
-                    "{cpu}\t{bench}\t{name}\t{:.2}\t{:.2}\t{med:.3}\t{worst:.3}\t{}\t{verdict}\n",
-                    stats(hv).0,
-                    stats(lv).0,
-                    lim.map_or("-".to_string(), |l| format!("{:.3}", l.limit))
-                ));
-                continue;
-            }
-            other => return Err(format!("{bench}/{name}: unknown rule `{other}`")),
-        };
-        if got > limit {
-            failures.push(format!("{bench}/{name}: {got:.2} ns exceeds {what}"));
+    if !timed.is_empty() {
+        println!(
+            "bench: {} benchmarks, {} rounds for the ratio_host ones, took {:.0} s",
+            timed.len(),
+            if adaptive { format!("{ROUNDS_FIRST} to {runs} (adaptive)") } else { runs.to_string() },
+            started.elapsed().as_secs_f64()
+        );
+        println!("{}", crate::steptime::line("bench/rounds", started.elapsed()));
+        if adaptive {
+            let settled = rows.iter().filter(|r| r.get(2) == Some(&"ratio_host") && rounds_run.get(r[0]) == Some(&ROUNDS_FIRST)).count();
+            let full = rows.iter().filter(|r| r.get(2) == Some(&"ratio_host") && rounds_run.get(r[0]) == Some(&runs)).count();
+            println!("rounds: {settled} rows settled at {ROUNDS_FIRST}, {full} ran {runs}");
+        } else {
+            println!("rounds: fixed {runs} (BENCH_ROUNDS_FIXED or --runs)");
         }
     }
+    let host = HostLimits { limits: &limits, cpu: &cpu, cycle_cpu };
+    let Judged { mut failures, mut known, pending, out_tsv, ratio_rows, target_misses, ungated, timed_rows, untimed_rows } = judge_rows(&rows, &timed, &niji_rounds, &host_rounds, &host)?;
     // XTASK-BENCH-OUTPUTS: never into a staged tree's products (`out_dir`).
     let dir = out_dir(root)?;
-    let path = dir.join("ratio_host.tsv");
-    fs::write(&path, out_tsv).map_err(|e| format!("{}: {e}", path.display()))?;
-    // Every round of every ratio_host row, so the adaptive rule can be replayed on real data.
-    let mut rounds_tsv = String::from("bench\trow\tround\tniji_ns\thost_ns\n");
-    for (key, lv) in &niji_rounds {
-        if let Some(hv) = host_rounds.get(key) {
-            for (i, (l, h)) in lv.iter().zip(hv).enumerate() {
-                rounds_tsv.push_str(&format!("{}\t{}\t{}\t{l}\t{h}\n", key.0, key.1, i + 1));
+    if !timed.is_empty() {
+        // A run that timed nothing (`--counters-only` alone) leaves the timing files of an earlier timing run as they are.
+        let path = dir.join("ratio_host.tsv");
+        fs::write(&path, out_tsv).map_err(|e| format!("{}: {e}", path.display()))?;
+        // Every round of every ratio_host row, so the adaptive rule can be replayed on real data.
+        let mut rounds_tsv = String::from("bench\trow\tround\tniji_ns\thost_ns\n");
+        for (key, lv) in &niji_rounds {
+            if let Some(hv) = host_rounds.get(key) {
+                for (i, (l, h)) in lv.iter().zip(hv).enumerate() {
+                    rounds_tsv.push_str(&format!("{}\t{}\t{}\t{l}\t{h}\n", key.0, key.1, i + 1));
+                }
             }
         }
+        let times: String = timed.iter().map(|b| format!("{b}\t{}\t{:.1}\n", rounds_run.get(*b).copied().unwrap_or(0), bench_secs.get(*b).copied().unwrap_or(0.0))).collect();
+        let tpath = dir.join("bench_times.tsv");
+        fs::write(&tpath, format!("bench\trounds\tseconds\n{times}")).map_err(|e| format!("{}: {e}", tpath.display()))?;
+        let path = dir.join("rounds.tsv");
+        fs::write(&path, rounds_tsv).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("bench: ratio_host.tsv, rounds.tsv and bench_times.tsv in {}", dir.display());
+        println!(
+            "\nbench: {ratio_rows} ratio_host rows, {target_misses} above the target {TARGET} (informational), {ungated} not gated{}",
+            if gated { "" } else { " (no limits for this CPU)" }
+        );
     }
-    let times: String = benches.iter().map(|b| format!("{b}	{}	{:.1}
-", rounds_run.get(*b).copied().unwrap_or(0), bench_secs.get(*b).copied().unwrap_or(0.0))).collect();
-    let tpath = dir.join("bench_times.tsv");
-    fs::write(&tpath, format!("bench	rounds	seconds
-{times}")).map_err(|e| format!("{}: {e}", tpath.display()))?;
-    let path = dir.join("rounds.tsv");
-    fs::write(&path, rounds_tsv).map_err(|e| format!("{}: {e}", path.display()))?;
-    println!("bench: ratio_host.tsv, rounds.tsv and bench_times.tsv in {}", dir.display());
-    println!(
-        "\nbench: {ratio_rows} ratio_host rows, {target_misses} above the target {TARGET} (informational), {ungated} not gated{}",
-        if gated { "" } else { " (no limits for this CPU)" }
-    );
     // ICOUNT-LIMITS: rows with an instruction limit for this CPU are gated on the counted run, so that run happens
     // whether or not --counters was given, and a counted run that fails is then a bench failure.
     let selected: std::collections::BTreeSet<(String, String)> = rows.iter().filter(|r| r.len() > 1).map(|r| (r[0].to_string(), r[1].to_string())).collect();
     let instr_gated = instr_limits.iter().any(|l| l.applies(&cpu) && selected.contains(&(l.bench.clone(), l.row.clone())));
     let mut cells: BTreeMap<(String, String), CycleCell> = BTreeMap::new();
+    let mut limited = 0usize;
     if counters || instr_gated || !pending.is_empty() {
         let names = counted_benches(&benches, &host_capable);
         let ns: BTreeMap<(String, String), f64> = niji_rounds
             .iter()
             .filter_map(|(k, lv)| host_rounds.get(k).and_then(|hv| ratio_stats(lv, hv)).map(|(m, _)| (k.clone(), m)))
             .collect();
-        match counted_table(root, &names, mode == Mode::NoBuild, &ns) {
+        let counted_at = std::time::Instant::now();
+        let counted = counted_table(root, &names, mode == Mode::NoBuild, &ns, niji_only);
+        println!("{}", crate::steptime::line("bench/counters", counted_at.elapsed()));
+        match counted {
             Ok(c) => {
-                if counters {
-                    if let Err(e) = check_counted(c.rows, &filter) {
-                        failures.push(e);
-                    }
+                let check = CountCheck { limits: &instr_limits, cpu: &cpu, selected: &selected, counted: &names, filter: counters.then_some(filter.as_str()), counters_only };
+                let v = counted_failures(&c, &check);
+                limited = v.limited;
+                if counters_only && v.spread == 0 {
+                    // The repeat test of the counts (`--counters-only --count-runs N`, BUILD-REPRODUCIBLE-PATHS).
+                    println!("bench: COUNT-SPREAD ok: {} rows with an instruction limit repeated within max(2, 2%) over {} counted runs", v.spread_rows, COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
                 }
-                failures.extend(check_instr_limits(&instr_limits, &cpu, &c.instr, &selected, &names));
-                failures.extend(check_count_spread(&instr_limits, &cpu, &c.instr_range, &selected));
+                failures.extend(v.failures);
                 cells = c.cyc;
             }
             Err(e) if instr_gated => failures.push(format!("instruction limits ({INSTR_LIMITS}) could not be checked: counters table failed: {e}")),
+            Err(e) if counters_only => failures.push(format!("bench --counters-only: the counted runs failed: {e}")),
             Err(e) if !pending.is_empty() => println!("bench: counters table failed: {e}; the cycles CPU's rows fall back to their ns limits"),
             Err(e) => println!("bench: counters table failed (not a bench failure): {e}"),
         }
@@ -2094,7 +2244,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         fs::write(&path, dec).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     if failures.is_empty() && known.is_empty() {
-        println!("bench: all {} budgets met{}", rows.len(), if only.is_some() { " (PARTIAL BENCH: the selected benchmarks only; not a merge bench)" } else { "" });
+        println!("{}", met_line(&benches, &timed, timed_rows, untimed_rows, limited, only.is_some()));
         return Ok(());
     }
     let mut msg = String::from("bench: budget regressions:");
@@ -2348,6 +2498,91 @@ ctr	short	1
         assert!(check_instr_limits(&lim, "CPU B", &BTreeMap::new(), &sel, &["b1"]).iter().all(|x| x.starts_with("b1/r2") && x.contains("no counted")));
         assert_eq!(check_instr_limits(&lim, "CPU A", &BTreeMap::new(), &sel, &["b1", "b2"]).len(), 3);
         assert!(parse_instr_limits("*\tb\tr\tx\n").is_err() && parse_instr_limits("*\tb\tr\n").is_err());
+    }
+
+    /// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a counted run is checked the same way with and
+    /// without `--counters-only`: an over-limit libniji count fails as INSTR-REGRESS, a limited row without a count
+    /// fails, an empty table fails when counters were asked for. `--counters-only` also repeat-tests (COUNT-SPREAD)
+    /// every counted limited row, a timed run the selected ones only.
+    #[test]
+    fn a_counted_only_run_checks_the_instruction_limits() {
+        let lim = parse_instr_limits("*\tcbench_hot\tfast\t100\n*\tcbench_hot\tnobudget\t50\n").unwrap();
+        let key = |r: &str| ("cbench_hot".to_string(), r.to_string());
+        let sel: std::collections::BTreeSet<(String, String)> = [key("fast")].into_iter().collect();
+        let mut c = Counted { rows: 2, instr: BTreeMap::new(), instr_range: BTreeMap::new(), cyc: BTreeMap::new() };
+        c.instr.insert(key("fast"), 99.0);
+        c.instr_range.insert(key("fast"), (99.0, 99.5));
+        // a limited row without a budgets.tsv row, whose count moved 10 to 40 over the counted runs
+        c.instr.insert(key("nobudget"), 20.0);
+        c.instr_range.insert(key("nobudget"), (10.0, 40.0));
+        let check = |c: &Counted, counters_only: bool, filter: Option<&str>| counted_failures(c, &CountCheck { limits: &lim, cpu: "X", selected: &sel, counted: &["cbench_hot"], filter, counters_only });
+        for counters_only in [false, true] {
+            let v = check(&c, counters_only, Some("--only cbench_hot"));
+            assert_eq!(v.limited, 1);
+            assert_eq!(v.failures.len(), usize::from(counters_only), "{:?}", v.failures);
+            assert!(v.failures.iter().all(|f| f.starts_with("cbench_hot/nobudget") && f.contains("COUNT-SPREAD")), "{:?}", v.failures);
+            assert_eq!((v.spread, v.spread_rows), (usize::from(counters_only), 1 + usize::from(counters_only)));
+        }
+        c.instr_range.insert(key("nobudget"), (20.0, 20.1));
+        c.instr.insert(key("fast"), 101.0);
+        for counters_only in [false, true] {
+            let v = check(&c, counters_only, None);
+            assert!(v.failures.len() == 1 && v.failures[0].starts_with("cbench_hot/fast: 101.0 instructions per call exceed the limit 100") && v.failures[0].contains("INSTR-REGRESS"), "{:?}", v.failures);
+        }
+        c.instr.remove(&key("fast"));
+        assert!(check(&c, true, None).failures.iter().any(|f| f.contains("no counted instruction value")));
+        c.instr.insert(key("fast"), 99.0);
+        c.rows = 0;
+        assert!(check(&c, true, None).failures.is_empty());
+        assert!(check(&c, true, Some("--only cbench_hot")).failures.iter().any(|f| f.contains("counters table is empty for --only cbench_hot")));
+    }
+
+    /// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a plain run times every selected bench;
+    /// `--counters-only` none, or the `--time-only` ones alone; a name that is not a selected bench is an error, never
+    /// a run that silently times nothing.
+    #[test]
+    fn time_only_times_the_named_benches_alone() {
+        let b = ["cbench_memref", "cbench_hot", "cbench_startup"];
+        assert_eq!(timed_benches(&b, false, None).unwrap(), b);
+        assert_eq!(timed_benches(&b, false, Some(&["cbench_hot".to_string()])).unwrap(), b);
+        assert!(timed_benches(&b, true, None).unwrap().is_empty());
+        assert_eq!(timed_benches(&b, true, Some(&["cbench_startup".to_string()])).unwrap(), ["cbench_startup"]);
+        assert_eq!(timed_benches(&b, true, Some(&["cbench_startup".to_string(), "cbench_memref".to_string()])).unwrap(), ["cbench_memref", "cbench_startup"]);
+        assert!(timed_benches(&b, true, Some(&["cbench_startp".to_string()])).unwrap_err().contains("`cbench_startp` is not a selected bench"));
+    }
+
+    /// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): the rows of a timed bench are judged as before (a
+    /// start-up `max_ns` row over its bound fails; a timed row without a value is `not measured`); the rows of a bench
+    /// that got no timing round are counted as untimed and not judged.
+    #[test]
+    fn a_timed_start_up_row_over_its_bound_fails_and_untimed_rows_are_not_judged() {
+        let rows: Vec<Vec<&str>> = vec![vec!["cbench_startup", "spawn_bin_true", "max_ns", "5000000"], vec!["cbench_hot", "malloc_16", "ratio_host", "1.1"]];
+        let host = HostLimits { limits: &[], cpu: "X", cycle_cpu: false };
+        let key = ("cbench_startup".to_string(), "spawn_bin_true".to_string());
+        let mut nr: Rounds = BTreeMap::new();
+        nr.insert(key.clone(), vec![800_000.0]);
+        let j = judge_rows(&rows, &["cbench_startup"], &nr, &BTreeMap::new(), &host).unwrap();
+        assert!(j.failures.is_empty() && j.known.is_empty(), "{:?}", j.failures);
+        assert_eq!((j.timed_rows, j.untimed_rows, j.ratio_rows), (1, 1, 0));
+        nr.insert(key, vec![5_000_001.0]);
+        let j = judge_rows(&rows, &["cbench_startup"], &nr, &BTreeMap::new(), &host).unwrap();
+        assert_eq!(j.failures, ["cbench_startup/spawn_bin_true: 5000001.00 ns exceeds 5000000 ns"]);
+        assert!(judge_rows(&rows, &["cbench_startup", "cbench_hot"], &nr, &BTreeMap::new(), &host).unwrap_err().contains("cbench_hot/malloc_16: not measured"));
+        let j = judge_rows(&rows, &[], &nr, &BTreeMap::new(), &host).unwrap();
+        assert!(j.failures.is_empty() && (j.timed_rows, j.untimed_rows) == (0, 2));
+    }
+
+    /// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a fully timed run's success line is unchanged; a
+    /// partly timed one names its timed rows, instruction limits and untimed rows, and both match the CI instr check's
+    /// success pattern `^bench: all .* budgets met`.
+    #[test]
+    fn the_success_line_names_what_a_partly_timed_run_checked() {
+        let b = ["cbench_memref", "cbench_hot", "cbench_startup"];
+        assert_eq!(met_line(&b, &b, 10, 0, 5, false), "bench: all 10 budgets met");
+        let l = met_line(&b, &["cbench_startup"], 12, 137, 112, true);
+        assert!(l.starts_with("bench: all ") && l.contains(" budgets met"), "{l}");
+        assert!(l.contains("12 timed rows (cbench_startup), 112 instruction limits; 137 rows of cbench_memref, cbench_hot not timed") && l.ends_with("not a merge bench)"), "{l}");
+        assert!(met_line(&b, &[], 0, 149, 1, false).contains("0 timed rows (no bench timed)"));
     }
 
     #[test]

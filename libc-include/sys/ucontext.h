@@ -2,6 +2,9 @@
 /* sys/ucontext.h: machine context, user context and the register names (XSH <ucontext.h>, x86-64 psABI). */
 #ifndef __NIJI_H_sys_ucontext_h
 #define __NIJI_H_sys_ucontext_h 1
+#ifndef _SYS_UCONTEXT_H
+# define _SYS_UCONTEXT_H 1
+#endif
 
 #include <features.h>
 
@@ -128,9 +131,139 @@ struct ucontext_t {
   unsigned long long __ssp[4];
 };
 # endif
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -140,9 +273,125 @@ typedef long __off_t;
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
 # endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
+# endif
 # ifndef __NIJI_D_fpregset_t
 #  define __NIJI_D_fpregset_t 1
 typedef struct _libc_fpstate * fpregset_t;
+# endif
+# ifndef __NIJI_D_greg_t
+#  define __NIJI_D_greg_t 1
+typedef long long greg_t;
 # endif
 # ifndef __NIJI_D_gregset_t
 #  define __NIJI_D_gregset_t 1
@@ -269,219 +518,117 @@ struct ucontext_t {
 typedef struct ucontext_t ucontext_t;
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_enum_REG_CR2
-#  define __NIJI_D_enum_REG_CR2 1
-#  ifndef REG_CR2
-enum { REG_CR2 = 22 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_CSGSFS
-#  define __NIJI_D_enum_REG_CSGSFS 1
-#  ifndef REG_CSGSFS
-enum { REG_CSGSFS = 18 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_EFL
-#  define __NIJI_D_enum_REG_EFL 1
-#  ifndef REG_EFL
-enum { REG_EFL = 17 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_ERR
-#  define __NIJI_D_enum_REG_ERR 1
-#  ifndef REG_ERR
-enum { REG_ERR = 19 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_OLDMASK
-#  define __NIJI_D_enum_REG_OLDMASK 1
-#  ifndef REG_OLDMASK
-enum { REG_OLDMASK = 21 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R10
-#  define __NIJI_D_enum_REG_R10 1
-#  ifndef REG_R10
-enum { REG_R10 = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R11
-#  define __NIJI_D_enum_REG_R11 1
-#  ifndef REG_R11
-enum { REG_R11 = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R12
-#  define __NIJI_D_enum_REG_R12 1
-#  ifndef REG_R12
-enum { REG_R12 = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R13
-#  define __NIJI_D_enum_REG_R13 1
-#  ifndef REG_R13
-enum { REG_R13 = 5 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R14
-#  define __NIJI_D_enum_REG_R14 1
-#  ifndef REG_R14
-enum { REG_R14 = 6 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R15
-#  define __NIJI_D_enum_REG_R15 1
-#  ifndef REG_R15
-enum { REG_R15 = 7 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R8
-#  define __NIJI_D_enum_REG_R8 1
+#if defined __USE_GNU
+# ifndef __NIJI_D_anon_REG_CR2
+#  define __NIJI_D_anon_REG_CR2 1
+#  if !defined REG_R8 || !defined REG_R9 || !defined REG_R10 || !defined REG_R11 || !defined REG_R12 || !defined REG_R13 \
+    || !defined REG_R14 || !defined REG_R15 || !defined REG_RDI || !defined REG_RSI || !defined REG_RBP || !defined REG_RBX \
+    || !defined REG_RDX || !defined REG_RAX || !defined REG_RCX || !defined REG_RSP || !defined REG_RIP || !defined REG_EFL \
+    || !defined REG_CSGSFS || !defined REG_ERR || !defined REG_TRAPNO || !defined REG_OLDMASK || !defined REG_CR2
+enum {
 #  ifndef REG_R8
-enum { REG_R8 = 0 };
+  REG_R8 = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_R9
-#  define __NIJI_D_enum_REG_R9 1
 #  ifndef REG_R9
-enum { REG_R9 = 1 };
+  REG_R9 = 1,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RAX
-#  define __NIJI_D_enum_REG_RAX 1
-#  ifndef REG_RAX
-enum { REG_RAX = 13 };
+#  ifndef REG_R10
+  REG_R10 = 2,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RBP
-#  define __NIJI_D_enum_REG_RBP 1
-#  ifndef REG_RBP
-enum { REG_RBP = 10 };
+#  ifndef REG_R11
+  REG_R11 = 3,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RBX
-#  define __NIJI_D_enum_REG_RBX 1
-#  ifndef REG_RBX
-enum { REG_RBX = 11 };
+#  ifndef REG_R12
+  REG_R12 = 4,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RCX
-#  define __NIJI_D_enum_REG_RCX 1
-#  ifndef REG_RCX
-enum { REG_RCX = 14 };
+#  ifndef REG_R13
+  REG_R13 = 5,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RDI
-#  define __NIJI_D_enum_REG_RDI 1
+#  ifndef REG_R14
+  REG_R14 = 6,
+#  endif
+#  ifndef REG_R15
+  REG_R15 = 7,
+#  endif
 #  ifndef REG_RDI
-enum { REG_RDI = 8 };
+  REG_RDI = 8,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RDX
-#  define __NIJI_D_enum_REG_RDX 1
-#  ifndef REG_RDX
-enum { REG_RDX = 12 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RIP
-#  define __NIJI_D_enum_REG_RIP 1
-#  ifndef REG_RIP
-enum { REG_RIP = 16 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RSI
-#  define __NIJI_D_enum_REG_RSI 1
 #  ifndef REG_RSI
-enum { REG_RSI = 9 };
+  REG_RSI = 9,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_RSP
-#  define __NIJI_D_enum_REG_RSP 1
+#  ifndef REG_RBP
+  REG_RBP = 10,
+#  endif
+#  ifndef REG_RBX
+  REG_RBX = 11,
+#  endif
+#  ifndef REG_RDX
+  REG_RDX = 12,
+#  endif
+#  ifndef REG_RAX
+  REG_RAX = 13,
+#  endif
+#  ifndef REG_RCX
+  REG_RCX = 14,
+#  endif
 #  ifndef REG_RSP
-enum { REG_RSP = 15 };
+  REG_RSP = 15,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_REG_TRAPNO
-#  define __NIJI_D_enum_REG_TRAPNO 1
+#  ifndef REG_RIP
+  REG_RIP = 16,
+#  endif
+#  ifndef REG_EFL
+  REG_EFL = 17,
+#  endif
+#  ifndef REG_CSGSFS
+  REG_CSGSFS = 18,
+#  endif
+#  ifndef REG_ERR
+  REG_ERR = 19,
+#  endif
 #  ifndef REG_TRAPNO
-enum { REG_TRAPNO = 20 };
+  REG_TRAPNO = 20,
 #  endif
-# endif
-# ifndef REG_CR2
-#  define REG_CR2 22
-# endif
-# ifndef REG_CSGSFS
-#  define REG_CSGSFS 18
-# endif
-# ifndef REG_EFL
-#  define REG_EFL 17
-# endif
-# ifndef REG_ERR
-#  define REG_ERR 19
-# endif
-# ifndef REG_OLDMASK
-#  define REG_OLDMASK 21
-# endif
-# ifndef REG_R10
-#  define REG_R10 2
-# endif
-# ifndef REG_R11
-#  define REG_R11 3
-# endif
-# ifndef REG_R12
-#  define REG_R12 4
-# endif
-# ifndef REG_R13
-#  define REG_R13 5
-# endif
-# ifndef REG_R14
-#  define REG_R14 6
-# endif
-# ifndef REG_R15
-#  define REG_R15 7
-# endif
-# ifndef REG_R8
-#  define REG_R8 0
-# endif
-# ifndef REG_R9
-#  define REG_R9 1
-# endif
-# ifndef REG_RAX
-#  define REG_RAX 13
-# endif
-# ifndef REG_RBP
-#  define REG_RBP 10
-# endif
-# ifndef REG_RBX
-#  define REG_RBX 11
-# endif
-# ifndef REG_RCX
-#  define REG_RCX 14
-# endif
-# ifndef REG_RDI
-#  define REG_RDI 8
-# endif
-# ifndef REG_RDX
-#  define REG_RDX 12
-# endif
-# ifndef REG_RIP
-#  define REG_RIP 16
-# endif
-# ifndef REG_RSI
-#  define REG_RSI 9
-# endif
-# ifndef REG_RSP
-#  define REG_RSP 15
-# endif
-# ifndef REG_TRAPNO
-#  define REG_TRAPNO 20
+#  ifndef REG_OLDMASK
+  REG_OLDMASK = 21,
+#  endif
+#  ifndef REG_CR2
+  REG_CR2 = 22,
+#  endif
+};
+#  endif
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef NGREG
-#  define NGREG 23
-# endif
+#if 1
+# define __FD_SETSIZE 1024
+#endif
+#if defined __USE_MISC
+# define NGREG 23
+#endif
+#if defined __USE_GNU
+# define REG_R8 REG_R8
+# define REG_R9 REG_R9
+# define REG_R10 REG_R10
+# define REG_R11 REG_R11
+# define REG_R12 REG_R12
+# define REG_R13 REG_R13
+# define REG_R14 REG_R14
+# define REG_R15 REG_R15
+# define REG_RDI REG_RDI
+# define REG_RSI REG_RSI
+# define REG_RBP REG_RBP
+# define REG_RBX REG_RBX
+# define REG_RDX REG_RDX
+# define REG_RAX REG_RAX
+# define REG_RCX REG_RCX
+# define REG_RSP REG_RSP
+# define REG_RIP REG_RIP
+# define REG_EFL REG_EFL
+# define REG_CSGSFS REG_CSGSFS
+# define REG_ERR REG_ERR
+# define REG_TRAPNO REG_TRAPNO
+# define REG_OLDMASK REG_OLDMASK
+# define REG_CR2 REG_CR2
 #endif
 
 __NIJI_END_C

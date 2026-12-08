@@ -1,0 +1,4 @@
+# SYSINFO-NULL-EFAULT plants: the wrapper must hand the kernel the caller's pointer as given.
+own-buffer | crates/boundary/src/posix/s24_system.rs | lit:info.map_or(core::ptr::null(), |i| core::ptr::from_mut(i).cast_const()); ==> core::ptr::null::<Sysinfo>(); return ret::store(info, CSys.sysinfo()); | cargo test -p niji --test s24_system_clauses s24_6_c_2 | msg:s24_6_c_2_caller_pointer.*panicked
+null-no-call | crates/boundary/src/posix/s24_system.rs | lit:let p = info.map_or(core::ptr::null(), ==> let Some(info) = info else { return ret::zero(Err(Errno::EFAULT)); }; let p = Some(info).map_or(core::ptr::null(), | cargo test -p niji --test s24_system_clauses s24_6_c_2 | msg:s24_6_c_2_caller_pointer.*panicked
+result-dropped | crates/boundary/src/posix/s24_system.rs | lit:[addr_word(p), 0, 0, 0, 0, 0]).map(drop)) ==> [addr_word(p), 0, 0, 0, 0, 0]).map(drop).or(Ok(()))) | cargo test -p niji --test s24_system_clauses s24_6_c_2 | msg:s24_6_c_2_caller_pointer.*panicked

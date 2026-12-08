@@ -2,6 +2,26 @@
 //! symbol each configuration's call site references (callsites.tsv), checked against the default-version exports.
 use super::*;
 
+/// headers/redirects.tsv: the declaration a function has in the configurations whose calls bind to another symbol,
+/// where that form differs from prototypes.tsv's (strerror_r's XSI form, `__xpg_strerror_r`).
+pub(super) const REDIRECTS: &str = "headers/redirects.tsv";
+
+/// The declaration of `name` bound to `sym` in a redirects.tsv row's form: its declaration (spelled with `name`),
+/// its nonnull parameters and, `wur` 1, warn_unused_result (`fortify`: under _FORTIFY_SOURCE only).
+fn redirect_line(name: &str, sym: &str, nt: &str, r: &BTreeMap<String, String>) -> String {
+    let mut a = Vec::new();
+    if !r["nonnull"].is_empty() {
+        a.push(format!("__nonnull__ ({})", r["nonnull"].replace(',', ", ")));
+    }
+    if r["wur"] == "1" {
+        a.push("__warn_unused_result__".to_string());
+    }
+    let fw = fortify_wur(r);
+    let at = if a.is_empty() { fw.to_string() } else { format!(" __attribute__ (({})){fw}", a.join(", ")) };
+    let decl = r["declaration"].replacen(&format!("{sym} ("), &format!("{name} ("), 1);
+    format!("extern {decl}{nt} __asm__ (\"{sym}\"){at};")
+}
+
 impl Gen<'_> {
     pub(super) fn declaration(&mut self, name: &str) -> Option<String> {
         // A function whose prototype the reference's own header leaves unrecorded (its parameter is a tag only
@@ -51,7 +71,68 @@ impl Gen<'_> {
             self.out.push(t);
         }
         // The decayed form of the compiler's `va_list` (an array of one `__va_list_tag`).
-        Some(out.trim_end().replace("__va_list_tag *", "__builtin_va_list").replace("__va_list_tag*", "__builtin_va_list"))
+        let out = out.trim_end().replace("__va_list_tag *", "__builtin_va_list").replace("__va_list_tag*", "__builtin_va_list");
+        Some(self.array_params(name, out))
+    }
+
+    /// headers/arrayparams.tsv: the listed parameters of `name`, pointers to an array typedef's element type in `decl`,
+    /// spelled in the array form (`unsigned long long [27]`), which GCC's -Warray-parameter tells apart.
+    fn array_params(&mut self, name: &str, decl: String) -> String {
+        let Some(rows) = self.t.arrayparams.get(name).cloned() else { return decl };
+        let open = format!("{name} (");
+        let (Some(at), Some(head)) = (decl.find(&open).map(|i| i + open.len()), decl.strip_suffix(')')) else {
+            self.errors.push(format!("{}: {name}: arrayparams.tsv row, but `{decl}` is no prototype", self.header));
+            return decl;
+        };
+        // The parameters, split at the commas outside parentheses and brackets.
+        let mut params = vec![String::new()];
+        let mut depth = 0i32;
+        for c in head[at..].chars() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                ',' if depth == 0 => {
+                    params.push(String::new());
+                    continue;
+                }
+                _ => {}
+            }
+            if let Some(p) = params.last_mut() {
+                p.push(c);
+            }
+        }
+        for (k, td) in rows {
+            let Some(p) = params.get_mut(k - 1) else {
+                self.errors.push(format!("{}: {name}: arrayparams.tsv parameter {k} of {} parameters", self.header, params.len()));
+                continue;
+            };
+            let t = p.trim();
+            let (cst, base) = t.strip_prefix("const ").map_or(("", t), |b| ("const ", b));
+            // `[N]`: a plain bound on the parameter's own pointee (`const struct timespec [2]`).
+            let plain = td.strip_prefix('[').and_then(|n| n.strip_suffix(']')).filter(|n| n.parse::<u64>().is_ok());
+            let (elem, bound) = if let Some(n) = plain {
+                let Some(e) = base.strip_suffix('*').map(str::trim_end).filter(|e| !e.is_empty()) else {
+                    self.errors.push(format!("{}: {name}: parameter {k} `{t}` is no pointer for the bound `{td}`", self.header));
+                    continue;
+                };
+                (e.to_string(), n.to_string())
+            } else {
+                let ty = self.t.typedefs.get(&("typedef".to_string(), td.clone())).map(|r| r["cxx"].clone());
+                // `E [N]`: the element type and the bound.
+                let arr = ty.as_deref().and_then(|t| t.rsplit_once(" [")).and_then(|(e, n)| Some((e, n.strip_suffix(']')?))).filter(|(_, n)| n.parse::<u64>().is_ok());
+                let Some((elem, bound)) = arr else {
+                    self.errors.push(format!("{}: {name}: arrayparams.tsv typedef `{td}` is not an array typedef in typedefs.tsv", self.header));
+                    continue;
+                };
+                (self.c_words(elem), bound.to_string())
+            };
+            if base.strip_suffix('*').map(str::trim_end) != Some(elem.as_str()) {
+                self.errors.push(format!("{}: {name}: parameter {k} `{t}` is not a pointer to `{td}`'s element type `{elem}`", self.header));
+                continue;
+            }
+            *p = format!("{}{cst}{elem} [{bound}]", if k == 1 { "" } else { " " });
+        }
+        format!("{}{})", &head[..at], params.join(","))
     }
 
     /// The declaration of `name` binding to `sym`. A function that binds to its own name is redirected to its 64-bit twin under
@@ -60,16 +141,20 @@ impl Gen<'_> {
     pub(super) fn extern_lines(&self, name: &str, decl: &str, nt: &str, sym: &str, ind: &str, excl: bool) -> Vec<String> {
         // The attributes (slice 19) come after the assembler label (GCC's declarator order).
         let at = self.t.attrs.get(name).map(String::as_str).unwrap_or("");
+        // A libmvec function bound to its own name (the variants' names are the symbol's) is declared simd
+        // (D-X.170); `__NIJI_SIMD` comes from features.h (as `__NIJI_NOTHROW` does), empty unless the configuration
+        // vectorizes.
+        let simd = if sym == name && self.t.simd.contains(name) { " __NIJI_SIMD" } else { "" };
         match self.t.lfs.get(name) {
             Some(y) if sym == name && !excl && self.t.exported.contains(y) => vec![
                 format!("{ind}if __NIJI_FOB64"),
                 format!("extern {decl}{nt} __asm__ (\"{y}\"){at};"),
                 format!("{ind}else"),
-                format!("extern {decl}{nt}{at};"),
+                format!("extern {decl}{nt}{at}{simd};"),
                 format!("{ind}endif"),
             ],
             _ if sym != name => vec![format!("extern {decl}{nt} __asm__ (\"{sym}\"){at};")],
-            _ => vec![format!("extern {decl}{nt}{at};")],
+            _ => vec![format!("extern {decl}{nt}{at}{simd};")],
         }
     }
 
@@ -114,6 +199,8 @@ impl Gen<'_> {
 
     pub(super) fn function(&mut self, name: &str) {
         let Some(decl) = self.declaration(name) else { return };
+        // A rename target (`#define x __x` in the template): `(__x) (...)`, which no function-like macro expands.
+        let decl = if self.renamed.contains(name) { decl.replacen(&format!("{name} ("), &format!("({name}) ("), 1) } else { decl };
         let nt = if self.t.nothrow.contains(name) { " __NIJI_NOTHROW" } else { "" };
         // A configuration in which the probe's own `&f` did not compile (`!error`) says nothing about the symbol, and a
         // C++-mangled name that no library exports is a declaration without C linkage: libniji declares every function
@@ -138,6 +225,13 @@ impl Gen<'_> {
             let all = (1u64 << self.t.lv.ids.len()) - 1;
             // `addr` probes run in no fortify configuration (callsites.tsv): those do not decide the symbol.
             let care = all & !self.t.lv.reject & !self.fortify_mask();
+            let redirects: BTreeMap<String, BTreeMap<String, String>> = match tsv(self.root, REDIRECTS) {
+                Ok(rows) => rows.into_iter().map(|r| (r["symbol"].clone(), r)).collect(),
+                Err(e) => {
+                    self.errors.push(e);
+                    BTreeMap::new()
+                }
+            };
             for (i, (configs, sym)) in syms.iter().enumerate() {
                 if !self.t.exported.contains(sym) {
                     self.errors.push(format!("{}: {name} references {sym}, not exported at a default version", self.header));
@@ -148,7 +242,10 @@ impl Gen<'_> {
                     "0".into()
                 });
                 body.push(format!("#  {} {c}", if i == 0 { "if" } else { "elif" }));
-                body.extend(self.extern_lines(name, &decl, nt, sym, "#   ", c.contains("!__NIJI_FOB64") && !c.contains("||")));
+                match redirects.get(sym.as_str()) {
+                    Some(r) => body.push(redirect_line(name, sym, nt, r)),
+                    None => body.extend(self.extern_lines(name, &decl, nt, sym, "#   ", c.contains("!__NIJI_FOB64") && !c.contains("||"))),
+                }
             }
             body.push("#  endif".into());
         }

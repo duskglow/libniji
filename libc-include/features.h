@@ -5,6 +5,9 @@
    and the generated tests check this file against it. */
 #ifndef __NIJI_H_features_h
 #define __NIJI_H_features_h 1
+#ifndef _FEATURES_H
+# define _FEATURES_H 1
+#endif
 
 #include <stdc-predef.h>
 
@@ -59,9 +62,12 @@
 # define __NIJI_MISC 0
 #endif
 
-/* POSIX (XSH 2.2.1): _POSIX_C_SOURCE, _XOPEN_SOURCE's POSIX level, _POSIX_SOURCE; MISC implies the latest. */
+/* POSIX (XSH 2.2.1): _POSIX_C_SOURCE, _XOPEN_SOURCE's POSIX level, _POSIX_SOURCE; MISC implies the latest, and so
+   does a GNU language mode (no __STRICT_ANSI__) where no POSIX or X/Open macro is defined, _ISOC99_SOURCE or
+   _ISOC11_SOURCE alone included (black-box probe of the reference, HEADERS-STAGE2-GAPS-M). */
 #if __NIJI_GNU || __NIJI_MISC || (defined _XOPEN_SOURCE && _XOPEN_SOURCE - 0 >= 700) \
-  || (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE - 0 >= 200809L)
+  || (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE - 0 >= 200809L) \
+  || (!defined __STRICT_ANSI__ && !defined _POSIX_SOURCE && !defined _POSIX_C_SOURCE && !defined _XOPEN_SOURCE)
 # define __NIJI_POSIX 200809
 # define __NIJI_POSIX_C 200809L
 #elif (defined _XOPEN_SOURCE && _XOPEN_SOURCE - 0 >= 600) || (defined _POSIX_C_SOURCE && _POSIX_C_SOURCE - 0 >= 200112L)
@@ -81,6 +87,36 @@
 # define __NIJI_POSIX_C 1
 #else
 # define __NIJI_POSIX 0
+#endif
+/* _REENTRANT and _THREAD_SAFE (either, or both): below POSIX 1003.1c they raise the level to it, _POSIX_C_SOURCE
+   becomes 199506L (a lower value the program gave is replaced) and _POSIX_SOURCE is defined; they never lower a
+   level or turn the default set off (black-box probe of the reference, every -std with each other feature-test
+   macro, HEADERS-STAGE2-GAPS-M). */
+#if (defined _REENTRANT || defined _THREAD_SAFE) && __NIJI_POSIX < 199506
+# undef __NIJI_POSIX
+# undef __NIJI_POSIX_C
+# define __NIJI_POSIX 199506
+# define __NIJI_POSIX_C 199506L
+# define __NIJI_POSIX_RT 1
+#else
+# define __NIJI_POSIX_RT 0
+#endif
+/* A GNU language mode whose only feature-test macros are ISO C ones (_ISOC99_SOURCE, _ISOC11_SOURCE): the POSIX 2008
+   level above also defines _POSIX_C_SOURCE, _POSIX_SOURCE and _ATFILE_SOURCE, which the configuration conditions
+   below (strict -std rows) leave out (black-box probe of the reference, -std=gnu89/gnu17, HEADERS-STAGE2-GAPS-M). */
+#if !__NIJI_MISC && !defined __STRICT_ANSI__ && !defined _POSIX_SOURCE && !defined _POSIX_C_SOURCE \
+  && !defined _XOPEN_SOURCE
+# define __NIJI_POSIX_ISOGNU 1
+#else
+# define __NIJI_POSIX_ISOGNU 0
+#endif
+
+/* The C99 names under C90 (-std=c89 or gnu89): in the default set and from POSIX 2001 on, whose base is C99 (black-box
+   probe of the reference: strtoll, snprintf, llabs, round, wcstoll after -std=gnu89, -std=c89 -D_DEFAULT_SOURCE and
+   -std=c89 -D_POSIX_C_SOURCE=200809L). */
+#if __NIJI_ISOC < 1999 && (__NIJI_MISC || __NIJI_POSIX >= 200112)
+# undef __NIJI_ISOC
+# define __NIJI_ISOC 1999
 #endif
 
 /* X/Open (XSI): 400 XPG4, 450 with _XOPEN_SOURCE_EXTENDED, then SUSv2 to SUSv4 by _XOPEN_SOURCE's value. */
@@ -137,6 +173,14 @@
 #else
 # define __NIJI_FORTIFY 0
 #endif
+/* warn_unused_result where the reference checks a result only under _FORTIFY_SOURCE (diagattrs.tsv wur `fortify`,
+   and sys/cdefs.h's __wur): black-box probe of the reference, -Werror builds with and without -O2 -D_FORTIFY_SOURCE
+   (HEADERS-STAGE2-GAPS-M). */
+#if __NIJI_FORTIFY > 0
+# define __NIJI_FWUR __attribute__ ((__warn_unused_result__))
+#else
+# define __NIJI_FWUR
+#endif
 
 /* Header-inline bodies (Appendix C.9 protocols, and calls a function is specified to be equivalent to): in effect when
    optimizing for speed, as GCC's predefined macros say (-O1 and up, -Og), not at -O0, -Os or -fno-inline (black-box
@@ -149,12 +193,117 @@
 # define __NIJI_INLINES 0
 #endif
 
-/* The two glibc-internal level names other software tests (owner ruling R-H2), with the same meaning. */
+/* The reference's level names, which software outside the C library tests (owner ruling R-H2; npth's <npth.h> tests
+   __USE_UNIX98 and __USE_XOPEN2K, the kernel's UAPI headers __USE_MISC and __USE_GNU): each defined, to 1 (the
+   fortify level: to the level), in exactly the configurations the reference defines it (spec/abi/use-macros.tsv,
+   a black-box probe of 67 configurations; header_check `use` units compare). A program's own definition before the
+   first libc header is replaced, one made after it stays (the reference's behaviour; headers test __USE_MISC and
+   __USE_GNU when they are included, see xtask/src/headers/cond.rs). _REENTRANT and _THREAD_SAFE turn on the POSIX
+   names up to 1003.1c, here and in libniji's own declarations (__NIJI_POSIX above). */
+#undef __USE_ISOC95
+#undef __USE_ISOC99
+#undef __USE_ISOC11
+#undef __USE_ISOCXX11
+#undef __USE_POSIX
+#undef __USE_POSIX2
+#undef __USE_POSIX199309
+#undef __USE_POSIX199506
+#undef __USE_XOPEN
+#undef __USE_XOPEN_EXTENDED
+#undef __USE_UNIX98
+#undef __USE_XOPEN2K
+#undef __USE_XOPEN2KXSI
+#undef __USE_XOPEN2K8
+#undef __USE_XOPEN2K8XSI
+#undef __USE_LARGEFILE
+#undef __USE_LARGEFILE64
+#undef __USE_FILE_OFFSET64
+#undef __USE_MISC
+#undef __USE_ATFILE
+#undef __USE_DYNAMIC_STACK_SIZE
+#undef __USE_GNU
+#undef __USE_FORTIFY_LEVEL
+#undef __USE_EXTERN_INLINES
+#undef __USE_POSIX_IMPLICITLY
+#if __NIJI_ISOC >= 1999 || __NIJI_MISC
+# define __USE_ISOC95 1
+# define __USE_ISOC99 1
+#endif
+#if __NIJI_ISOC >= 2011
+# define __USE_ISOC11 1
+#endif
+#if __NIJI_CXX >= 2
+# define __USE_ISOCXX11 1
+#endif
+#if __NIJI_POSIX >= 1 || defined _REENTRANT || defined _THREAD_SAFE
+# define __USE_POSIX 1
+#endif
+#if __NIJI_POSIX >= 2 || defined _REENTRANT || defined _THREAD_SAFE
+# define __USE_POSIX2 1
+#endif
+#if __NIJI_POSIX >= 199309 || defined _REENTRANT || defined _THREAD_SAFE
+# define __USE_POSIX199309 1
+#endif
+#if __NIJI_POSIX >= 199506 || defined _REENTRANT || defined _THREAD_SAFE
+# define __USE_POSIX199506 1
+#endif
+#if __NIJI_POSIX >= 200112
+# define __USE_XOPEN2K 1
+#endif
+#if __NIJI_POSIX >= 200809
+# define __USE_XOPEN2K8 1
+#endif
+#if __NIJI_XSI >= 400
+# define __USE_XOPEN 1
+#endif
+#if __NIJI_XSI >= 450
+# define __USE_XOPEN_EXTENDED 1
+#endif
+#if __NIJI_XSI >= 500
+# define __USE_UNIX98 1
+#endif
+#if __NIJI_XSI >= 600
+# define __USE_XOPEN2KXSI 1
+#endif
+#if __NIJI_XSI >= 700
+# define __USE_XOPEN2K8XSI 1
+#endif
+#if __NIJI_XSI >= 500 || defined _LARGEFILE_SOURCE
+# define __USE_LARGEFILE 1
+#endif
+#if __NIJI_LFS64
+# define __USE_LARGEFILE64 1
+#endif
+#if __NIJI_FOB64
+# define __USE_FILE_OFFSET64 1
+#endif
+/* time_t is 64 bits in every configuration on x86-64, and software tests this name for it (util-linux's libuuid
+   exports uuid_time64 only where it is defined): defined to 1 in every configuration, a program's own definition
+   replaced, as the reference's 2.41 headers do (black-box probe of the 67 configurations, HEADERS-STAGE2-GAPS-I;
+   owner ruling #8776). The 2.39 headers do not define it: docs/differences-from-glibc.md. */
+#undef __USE_TIME_BITS64
+#define __USE_TIME_BITS64 1
 #if __NIJI_MISC
 # define __USE_MISC 1
 #endif
+#if __NIJI_MISC || __NIJI_POSIX >= 200809 || defined _ATFILE_SOURCE
+# define __USE_ATFILE 1
+#endif
+#if __NIJI_DYNSTACK
+# define __USE_DYNAMIC_STACK_SIZE 1
+#endif
 #if __NIJI_GNU
 # define __USE_GNU 1
+#endif
+#define __USE_FORTIFY_LEVEL __NIJI_FORTIFY
+#if __NIJI_INLINES
+# define __USE_EXTERN_INLINES 1
+#endif
+/* Also where a GNU language mode's header defines _POSIX_C_SOURCE itself (__NIJI_POSIX_ISOGNU, or _REENTRANT raising
+   the level), as the reference's (black-box probe, HEADERS-STAGE2-GAPS-M). */
+#if !__NIJI_GNU && !defined _POSIX_C_SOURCE && !defined _POSIX_SOURCE && (__NIJI_MISC || __NIJI_XSI >= 500 \
+  || __NIJI_POSIX_ISOGNU || (__NIJI_POSIX_RT && !defined __STRICT_ANSI__))
+# define __USE_POSIX_IMPLICITLY 1
 #endif
 
 /* Declarations: C linkage in C++, and the exception specification of functions that never throw
@@ -173,6 +322,23 @@
 # define __NIJI_NOTHROW
 #endif
 
+/* Declarations of the functions libmvec.so.1 has vector variants of (D-X.170): `simd ("notinbranch")` (GCC's
+   manual, "Common Function Attributes"), so a vectorizing caller may call the unmasked x86-64 variants. Only where
+   the program asked for fast math (GCC defines __FAST_MATH__ once -fno-math-errno, -funsafe-math-optimizations and
+   -ffinite-math-only are all in force), and only for a compiler that has the attribute; otherwise empty. An
+   attribute of the declaration: no function's type changes. Defined here, beside __NIJI_NOTHROW, because the
+   generator's declaration emitter appends it wherever such a function is declared, not only in <math.h>. */
+#ifndef __NIJI_SIMD
+# if defined __FAST_MATH__ && defined __has_attribute
+#  if __has_attribute (__simd__)
+#   define __NIJI_SIMD __attribute__ ((__simd__ ("notinbranch")))
+#  endif
+# endif
+# ifndef __NIJI_SIMD
+#  define __NIJI_SIMD
+# endif
+#endif
+
 /* wchar_t in declarations of headers that must not define it (C 7.8.2.3): the compiler's type in C. */
 #ifdef __cplusplus
 # define __NIJI_WCHAR wchar_t
@@ -180,8 +346,43 @@
 # define __NIJI_WCHAR __WCHAR_TYPE__
 #endif
 
+/* The _FloatN and _FloatNx types (TS 18661-3) the compiler has as keywords: GCC predefines __FLT32_MANT_DIG__ (and
+   the others) where it has them, in C and, from GCC 13, in C++; clang has none of them (only _Float16, which no
+   declaration here uses). __NIJI_FLOATN covers _Float32, _Float64, _Float32x and _Float64x, __NIJI_FLOAT128 covers
+   _Float128. The generator guards each declaration and macro that names one of these types or spells its constant
+   suffix: where __NIJI_FLOATN is 0, a function of _Float32, _Float64, _Float32x or _Float64x is declared in C with
+   the type of the same format (float, double, double, long double: the x86-64 psABI's) and not in C++, a constant
+   takes that type's suffix, and the names below are typedefs of those types, so a program can use them; where
+   __NIJI_FLOAT128 is 0, nothing of _Float128 is declared or defined (binary128 is no format of a type the compiler
+   has under that name). */
+#if defined __FLT32_MANT_DIG__ && defined __FLT64_MANT_DIG__ && defined __FLT32X_MANT_DIG__ && defined __FLT64X_MANT_DIG__ \
+    && (!defined __cplusplus || (defined __GNUC__ && !defined __clang__ && __GNUC__ >= 13))
+# define __NIJI_FLOATN 1
+#else
+# define __NIJI_FLOATN 0
+#endif
+#if defined __FLT128_MANT_DIG__ && (!defined __cplusplus || (defined __GNUC__ && !defined __clang__ && __GNUC__ >= 13))
+# define __NIJI_FLOAT128 1
+#else
+# define __NIJI_FLOAT128 0
+#endif
+#if !__NIJI_FLOATN && !defined __NIJI_D__Float32 && !defined __ASSEMBLER__
+# define __NIJI_D__Float32 1
+typedef float _Float32;
+typedef double _Float64;
+typedef double _Float32x;
+typedef long double _Float64x;
+#endif
+
+/* _BSD_SOURCE and _SVID_SOURCE are the old names of _DEFAULT_SOURCE: a program that defines either without it is
+   warned, in C and C++, whatever else it defines (feature_test_macros(7); a -Wcpp diagnostic, an error under
+   -Werror, as the reference's; dhcpcd's configure relies on it). Tested before features.h defines _DEFAULT_SOURCE. */
+#if (defined _BSD_SOURCE || defined _SVID_SOURCE) && !defined _DEFAULT_SOURCE
+# warning "_BSD_SOURCE and _SVID_SOURCE are deprecated, use _DEFAULT_SOURCE"
+#endif
+
 /* The feature-test macros these levels imply (visibility.tsv). */
-#if __NIJI_MISC
+#if defined __USE_MISC
 # ifndef _DEFAULT_SOURCE
 #  define _DEFAULT_SOURCE 1
 # endif
@@ -191,27 +392,27 @@
 #  define _ATFILE_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _ISOC95_SOURCE
 #  define _ISOC95_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _ISOC99_SOURCE
 #  define _ISOC99_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _ISOC11_SOURCE
 #  define _ISOC11_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _ISOC2X_SOURCE
 #  define _ISOC2X_SOURCE 1
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 500
+#if defined __USE_MISC || __NIJI_XSI >= 500
 # ifndef _POSIX_SOURCE
 #  define _POSIX_SOURCE 1
 # endif
@@ -221,12 +422,30 @@
 #  define _POSIX_C_SOURCE __NIJI_POSIX_C
 # endif
 #endif
+#if __NIJI_POSIX_RT
+# undef _POSIX_C_SOURCE
+# define _POSIX_C_SOURCE __NIJI_POSIX_C
+# ifndef _POSIX_SOURCE
+#  define _POSIX_SOURCE 1
+# endif
+#endif
+#if __NIJI_POSIX_ISOGNU
+# ifndef _POSIX_C_SOURCE
+#  define _POSIX_C_SOURCE __NIJI_POSIX_C
+# endif
+# ifndef _POSIX_SOURCE
+#  define _POSIX_SOURCE 1
+# endif
+# ifndef _ATFILE_SOURCE
+#  define _ATFILE_SOURCE 1
+# endif
+#endif
 #if __NIJI_XSI >= 400
 # ifndef _XOPEN_SOURCE
 #  define _XOPEN_SOURCE 700
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _XOPEN_SOURCE_EXTENDED
 #  define _XOPEN_SOURCE_EXTENDED 1
 # endif
@@ -236,17 +455,22 @@
 #  define _LARGEFILE_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _LARGEFILE64_SOURCE
 #  define _LARGEFILE64_SOURCE 1
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef _DYNAMIC_STACK_SIZE_SOURCE
 #  define _DYNAMIC_STACK_SIZE_SOURCE 1
 # endif
 #endif
 
 #include <sys/cdefs.h>
+
+/* The __stub_ macros of the functions libniji provides only as ENOSYS stubs, visible through every header, so
+   autoconf's AC_CHECK_FUNC (which includes <limits.h> and tests __stub_<name>) finds them, as with the reference's
+   (black-box probe: the same names in every configuration, HEADERS-STAGE2-GAPS-M). */
+#include <gnu/stubs.h>
 
 #endif

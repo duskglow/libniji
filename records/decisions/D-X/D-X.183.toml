@@ -1,0 +1,8 @@
+id = "D-X.183"
+section = "x"
+status = "active"
+story = "HEADERS-STAGE2-GAPS-S"
+date = "2026-11-29"
+body = '''
+**A public header defines its macros in the reference's order of definition, and the check is the relative order of the names of one family in one header** (HEADERS-STAGE2-GAPS-S; Yohane's report of 11-29: libapparmor's `af_protos.h` takes the first `IPPROTO_*` name of each number from `cc -E -dD`). `spec/abi/macro-order.tsv` holds each header's merged `-dD` sequence of the reference (names and order only, `spec/tools/macro_order.py probe`); headers-gen sorts `@@emit`'s macros by it, places `@@enum`'s macros and `@@place NAME` blocks at NAME's rank, and keeps GAPS-N's rule by delaying a macro until the names it mentions are defined (a mentioned name without a rank moves up to just before it). The blocking measure ("a package could read"): names of one family (the prefix to the first `_` after the first character, `SIG` for signals) defined in one header (a `bits/` file counts as its includer), object-like, not `__x`, an include guard or a feature-test macro: first-match and value tables read one family. Order across families and where an included header's block lands are reported, not blocking. Checked by `header_checks/s13.d/d0-stage2-gaps-s.py` (every public header alone, every accepted configuration, C and C++).
+'''

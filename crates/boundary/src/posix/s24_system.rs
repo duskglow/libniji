@@ -29,6 +29,18 @@ use crate::ret;
 use crate::strz;
 use crate::sys::CSys;
 
+/// `prlimit64` for the setters: when the process sets its own `RLIMIT_AS`, the heap's copy of it
+/// follows (D-3.27: the heap reads the limit at start-up, not after it).
+fn set_limit(pid: c_int, resource: c_int, new: Option<&Rlimit>) -> Result<Rlimit, Errno> {
+    let r = CSys.prlimit(pid, conv::bits(resource), new);
+    if let (Ok(_), Some(l)) = (&r, new) {
+        if conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS && (pid == 0 || pid == CSys.getpid()) {
+            crate::heap::note_address_limit(l.cur);
+        }
+    }
+    r
+}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn getrlimit(resource: c_int, rl: Option<&mut Rlimit>) -> c_int {
     ret::store(rl, CSys.prlimit(0, conv::bits(resource), None))
@@ -41,22 +53,22 @@ pub extern "C" fn getrlimit64(resource: c_int, rl: Option<&mut Rlimit>) -> c_int
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setrlimit(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| CSys.prlimit(0, conv::bits(resource), Some(l))).map(drop))
+    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setrlimit64(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| CSys.prlimit(0, conv::bits(resource), Some(l))).map(drop))
+    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
 }}
 
 export! { "GLIBC_2.13";
 pub extern "C" fn prlimit(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, CSys.prlimit(pid, conv::bits(resource), new))
+    ret::store_if(old, set_limit(pid, resource, new))
 }}
 
 export! { "GLIBC_2.13";
 pub extern "C" fn prlimit64(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, CSys.prlimit(pid, conv::bits(resource), new))
+    ret::store_if(old, set_limit(pid, resource, new))
 }}
 
 export! { "NIJI_PRIVATE";
@@ -368,7 +380,10 @@ pub extern "C" fn gnu_get_libc_release() -> *const c_char {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn sysinfo(info: Option<&mut Sysinfo>) -> c_int {
-    ret::store(info, CSys.sysinfo())
+    // A thin wrapper (§24.6): the kernel writes into the caller's structure and answers a NULL
+    // one with EFAULT itself, so a tracer sees the call as the caller made it.
+    let p = info.map_or(core::ptr::null(), |i| core::ptr::from_mut(i).cast_const());
+    ret::zero(raw::syscall(nr::SYSINFO, [addr_word(p), 0, 0, 0, 0, 0]).map(drop))
 }}
 
 export! { "GLIBC_2.2.5";

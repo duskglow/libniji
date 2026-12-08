@@ -1,0 +1,14 @@
+configure:38185: checking whether getcwd handles long file names properly
+configure:38437: gcc -o conftest -Wall -g -O2 -Werror=implicit-function-declaration conftest.c
+configure:38437: $? = 0
+configure:38437: ./conftest
+configure:38437: $? = 142
+configure: program exited with status 142
+configure:38457: result: no
+
+## ---------------- ##
+## Cache variables. ##
+## ---------------- ##
+
+ac_cv_func_getcwd=yes
+gl_cv_func_getcwd_path_max=no

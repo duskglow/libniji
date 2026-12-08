@@ -494,6 +494,11 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     let secure = process::secure();
     crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
     crate::nscache::start(secure);
+    // The heap's answers from calls a sandbox does not expect of an allocator, before the
+    // program can install one (D-3.27).
+    crate::heap::read_at_start();
+    // The default thread stack size from `RLIMIT_STACK`, for the same reason (D-22.31).
+    crate::thread::read_at_start();
     // rseq stays with the loader (DL-13): libc registers no area of its own here.
     crate::thread::RSEQ_OWNED.store(false, Release);
     crate::thread::init_initial(false);
@@ -726,6 +731,11 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
     // The name-service cache (D-16.10): `NIJI_NSCACHE`, and where the shared regions are.
     crate::nscache::start(secure);
+    // The heap's answers from calls a sandbox does not expect of an allocator, before the
+    // program can install one (D-3.27).
+    crate::heap::read_at_start();
+    // The default thread stack size from `RLIMIT_STACK`, for the same reason (D-22.31).
+    crate::thread::read_at_start();
     // The initial thread's descriptor, robust list and rseq area (D-22.7, D-22.9). Under
     // another `ld.so`, that loader registered rseq already.
     crate::thread::RSEQ_OWNED.store(static_program && tunables.rseq != Some(false), Release);

@@ -2,12 +2,15 @@
 /* search.h: search tables (XSH <search.h>). */
 #ifndef __NIJI_H_search_h
 #define __NIJI_H_search_h 1
+#ifndef _SEARCH_H
+# define _SEARCH_H 1
+#endif
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef __NIJI_D_struct_hsearch_data
 #  define __NIJI_D_struct_hsearch_data 1
 struct hsearch_data {
@@ -28,7 +31,10 @@ struct qelem {
 #if 1
 # ifndef __NIJI_D_ACTION
 #  define __NIJI_D_ACTION 1
-typedef struct { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); } ACTION;
+typedef enum {
+  FIND = 0,
+  ENTER = 1,
+} ACTION;
 # endif
 # ifndef __NIJI_D_struct_entry
 #  define __NIJI_D_struct_entry 1
@@ -43,12 +49,25 @@ typedef struct entry ENTRY;
 # endif
 # ifndef __NIJI_D_VISIT
 #  define __NIJI_D_VISIT 1
-typedef struct { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); } VISIT;
+typedef enum {
+  preorder = 0,
+  postorder = 1,
+  endorder = 2,
+  leaf = 3,
+} VISIT;
 # endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
 typedef unsigned long size_t;
 # endif
+#endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_comparison_fn_t
+#  define __NIJI_D_comparison_fn_t 1
+typedef int (*comparison_fn_t)(void const *, void const *);
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_hcreate
 #  define __NIJI_D_hcreate 1
 extern int hcreate (unsigned long) __NIJI_NOTHROW;
@@ -103,7 +122,12 @@ extern void *tsearch (const void *, void **, __compar_fn_t);
 # endif
 # ifndef __NIJI_D_VISIT
 #  define __NIJI_D_VISIT 1
-typedef struct { char __niji_opaque[4] __attribute__ ((__aligned__ (4))); } VISIT;
+typedef enum {
+  preorder = 0,
+  postorder = 1,
+  endorder = 2,
+  leaf = 3,
+} VISIT;
 # endif
 # ifndef __NIJI_D___action_fn_t
 #  define __NIJI_D___action_fn_t 1
@@ -114,7 +138,7 @@ typedef void (*__action_fn_t)(void const *, VISIT, int);
 extern void twalk (const void *, __action_fn_t);
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 struct hsearch_data;
 # ifndef __NIJI_D_hcreate_r
 #  define __NIJI_D_hcreate_r 1
@@ -143,7 +167,7 @@ extern void tdestroy (void *, __free_fn_t);
 extern void twalk_r (const void *, void (*) (const void *, VISIT, void *), void *);
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 450
+#if defined __USE_MISC || __NIJI_XSI >= 450
 # ifndef __NIJI_D_insque
 #  define __NIJI_D_insque 1
 extern void insque (void *, void *) __NIJI_NOTHROW;
@@ -151,32 +175,6 @@ extern void insque (void *, void *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_remque
 #  define __NIJI_D_remque 1
 extern void remque (void *) __NIJI_NOTHROW;
-# endif
-#endif
-#if 1
-# ifndef __NIJI_D_enum_endorder
-#  define __NIJI_D_enum_endorder 1
-#  ifndef endorder
-enum { endorder = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_leaf
-#  define __NIJI_D_enum_leaf 1
-#  ifndef leaf
-enum { leaf = 3 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_postorder
-#  define __NIJI_D_enum_postorder 1
-#  ifndef postorder
-enum { postorder = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_preorder
-#  define __NIJI_D_enum_preorder 1
-#  ifndef preorder
-enum { preorder = 0 };
-#  endif
 # endif
 #endif
 

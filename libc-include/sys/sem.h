@@ -2,6 +2,9 @@
 /* sys/sem.h: System V semaphores (XSH <sys/sem.h>). */
 #ifndef __NIJI_H_sys_sem_h
 #define __NIJI_H_sys_sem_h 1
+#ifndef _SYS_SEM_H
+# define _SYS_SEM_H 1
+#endif
 
 #include <features.h>
 #include <sys/ipc.h>
@@ -18,21 +21,6 @@ struct sembuf {
   short sem_flg;
 };
 # endif
-# ifndef __NIJI_D_struct_ipc_perm
-#  define __NIJI_D_struct_ipc_perm 1
-struct ipc_perm {
-  int __key;
-  unsigned int uid;
-  unsigned int gid;
-  unsigned int cuid;
-  unsigned int cgid;
-  unsigned int mode;
-  unsigned short __seq;
-  unsigned short __pad2;
-  unsigned long __glibc_reserved1;
-  unsigned long __glibc_reserved2;
-};
-# endif
 # ifndef __NIJI_D_struct_semid_ds
 #  define __NIJI_D_struct_semid_ds 1
 struct semid_ds {
@@ -44,6 +32,23 @@ struct semid_ds {
   unsigned long sem_nsems;
   unsigned long __glibc_reserved3;
   unsigned long __glibc_reserved4;
+};
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_seminfo
+#  define __NIJI_D_struct_seminfo 1
+struct seminfo {
+  int semmap;
+  int semmni;
+  int semmns;
+  int semmnu;
+  int semmsl;
+  int semopm;
+  int semume;
+  int semusz;
+  int semvmx;
+  int semaem;
 };
 # endif
 #endif
@@ -72,7 +77,7 @@ struct sembuf;
 extern int semop (int, struct sembuf *, unsigned long) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 struct sembuf;
 struct timespec;
 # ifndef __NIJI_D_semtimedop
@@ -81,44 +86,22 @@ extern int semtimedop (int, struct sembuf *, unsigned long, const struct timespe
 # endif
 #endif
 #if 1
-# ifndef GETALL
-#  define GETALL 13
-# endif
-# ifndef GETNCNT
-#  define GETNCNT 14
-# endif
-# ifndef GETPID
-#  define GETPID 11
-# endif
-# ifndef GETVAL
-#  define GETVAL 12
-# endif
-# ifndef GETZCNT
-#  define GETZCNT 15
-# endif
 # ifndef SEM_UNDO
 #  define SEM_UNDO 4096
 # endif
-# ifndef SETALL
-#  define SETALL 17
-# endif
-# ifndef SETVAL
-#  define SETVAL 16
-# endif
-# ifndef _SEM_SEMUN_UNDEFINED
-#  define _SEM_SEMUN_UNDEFINED 1
-# endif
+# define GETPID 11
+# define GETVAL 12
+# define GETALL 13
+# define GETNCNT 14
+# define GETZCNT 15
+# define SETVAL 16
+# define SETALL 17
+# define _SEM_SEMUN_UNDEFINED 1
 #endif
-#if __NIJI_MISC
-# ifndef SEM_INFO
-#  define SEM_INFO 19
-# endif
-# ifndef SEM_STAT
-#  define SEM_STAT 18
-# endif
-# ifndef SEM_STAT_ANY
-#  define SEM_STAT_ANY 20
-# endif
+#if defined __USE_MISC
+# define SEM_STAT 18
+# define SEM_INFO 19
+# define SEM_STAT_ANY 20
 #endif
 
 __NIJI_END_C

@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later. The search page's body; build.py wraps it in the site layout. -->
+<h1 id="search">Search</h1>
+<p>Searches page titles, section headings, and decision and compatibility ids (such as <code>D-4.42</code> or
+<code>COMPAT-3</code>). Everything runs in your browser from a static index; nothing is sent anywhere.</p>
+<form class="search-page" action="search.html" role="search">
+<label for="q2">Search for</label>
+<input id="q2" name="q" type="search" autocomplete="off">
+<button type="submit">Search</button>
+</form>
+<p id="search-status" role="status"></p>
+<ol id="search-results" class="results"></ol>
+<noscript><p>The search needs JavaScript. Without it, browse the <a href="docs/index.html">documentation</a>,
+the <a href="spec/index.html">specification</a> and the <a href="plan/07-decisions/index.html">decisions</a>.</p></noscript>
+<script src="search-index.js"></script>
+<script src="search.js"></script>

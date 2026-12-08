@@ -2,8 +2,12 @@
 /* utmp.h: login accounting records (utmp(5), getutent(3)). */
 #ifndef __NIJI_H_utmp_h
 #define __NIJI_H_utmp_h 1
+#ifndef _UTMP_H
+# define _UTMP_H 1
+#endif
 
 #include <features.h>
+#include <sys/time.h>
 #include <sys/types.h>
 
 __NIJI_BEGIN_C
@@ -16,40 +20,12 @@ struct exit_status {
   short e_exit;
 };
 # endif
-# ifndef __NIJI_D_struct_timeval
-#  define __NIJI_D_struct_timeval 1
-struct timeval {
-  long tv_sec;
-  long tv_usec;
-};
-# endif
-# ifndef __NIJI_D_struct_timeval
-#  define __NIJI_D_struct_timeval 1
-struct timeval {
-  long tv_sec;
-  long tv_usec;
-};
-# endif
-# ifndef __NIJI_D_struct_itimerval
-#  define __NIJI_D_struct_itimerval 1
-struct itimerval {
-  struct timeval it_interval;
-  struct timeval it_value;
-};
-# endif
 # ifndef __NIJI_D_struct_lastlog
 #  define __NIJI_D_struct_lastlog 1
 struct lastlog {
   int ll_time;
   char ll_line[32];
   char ll_host[256];
-};
-# endif
-# ifndef __NIJI_D_struct_timeval
-#  define __NIJI_D_struct_timeval 1
-struct timeval {
-  long tv_sec;
-  long tv_usec;
 };
 # endif
 # ifndef __NIJI_D_struct_exit_status
@@ -76,42 +52,6 @@ struct utmp {
 };
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef __NIJI_D_struct_timezone
-#  define __NIJI_D_struct_timezone 1
-struct timezone {
-  int tz_minuteswest;
-  int tz_dsttime;
-};
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-# endif
-#endif
-#if 1
-# ifndef __NIJI_D_fd_set
-#  define __NIJI_D_fd_set 1
-typedef struct {
-  long fds_bits[16];
-} fd_set;
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_sigset_t
-#  define __NIJI_D_sigset_t 1
-typedef __sigset_t sigset_t;
-# endif
-#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -126,16 +66,6 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef __NIJI_D_endutent
 #  define __NIJI_D_endutent 1
 extern void endutent (void) __NIJI_NOTHROW;
-# endif
-struct itimerval;
-# ifndef __NIJI_D_getitimer
-#  define __NIJI_D_getitimer 1
-extern int getitimer (int, struct itimerval *) __NIJI_NOTHROW;
-# endif
-struct timeval;
-# ifndef __NIJI_D_gettimeofday
-#  define __NIJI_D_gettimeofday 1
-extern int gettimeofday (struct timeval *, void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 struct utmp;
 # ifndef __NIJI_D_getutent
@@ -177,17 +107,6 @@ struct utmp;
 #  define __NIJI_D_pututline 1
 extern struct utmp *pututline (const struct utmp *) __NIJI_NOTHROW;
 # endif
-struct timeval;
-# ifndef __NIJI_D_select
-#  define __NIJI_D_select 1
-extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
-# endif
-struct itimerval;
-struct itimerval;
-# ifndef __NIJI_D_setitimer
-#  define __NIJI_D_setitimer 1
-extern int setitimer (int, const struct itimerval *, struct itimerval *) __NIJI_NOTHROW;
-# endif
 # ifndef __NIJI_D_setutent
 #  define __NIJI_D_setutent 1
 extern void setutent (void) __NIJI_NOTHROW;
@@ -197,35 +116,12 @@ struct utmp;
 #  define __NIJI_D_updwtmp 1
 extern void updwtmp (const char *, const struct utmp *) __NIJI_NOTHROW;
 # endif
-struct timeval;
-# ifndef __NIJI_D_utimes
-#  define __NIJI_D_utimes 1
-extern int utimes (const char *, const struct timeval *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
 # ifndef __NIJI_D_utmpname
 #  define __NIJI_D_utmpname 1
 extern int utmpname (const char *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
-struct timeval;
-# ifndef __NIJI_D_futimesat
-#  define __NIJI_D_futimesat 1
-extern int futimesat (int, const char *, const struct timeval *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_MISC
-struct timeval;
-struct timeval;
-# ifndef __NIJI_D_adjtime
-#  define __NIJI_D_adjtime 1
-extern int adjtime (const struct timeval *, struct timeval *) __NIJI_NOTHROW;
-# endif
-struct timeval;
-# ifndef __NIJI_D_futimes
-#  define __NIJI_D_futimes 1
-extern int futimes (int, const struct timeval *) __NIJI_NOTHROW;
-# endif
+#if defined __USE_MISC
 struct utmp;
 struct utmp;
 # ifndef __NIJI_D_getutent_r
@@ -246,131 +142,90 @@ struct utmp;
 #  define __NIJI_D_getutline_r 1
 extern int getutline_r (const struct utmp *, struct utmp *, struct utmp **) __NIJI_NOTHROW;
 # endif
-struct timeval;
-# ifndef __NIJI_D_lutimes
-#  define __NIJI_D_lutimes 1
-extern int lutimes (const char *, const struct timeval *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-struct timeval;
-struct timezone;
-# ifndef __NIJI_D_settimeofday
-#  define __NIJI_D_settimeofday 1
-extern int settimeofday (const struct timeval *, const struct timezone *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-struct timespec;
-# ifndef __NIJI_D_pselect
-#  define __NIJI_D_pselect 1
-extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, const __sigset_t *);
-# endif
 #endif
 #if 1
-# ifndef __NIJI_D_enum_ITIMER_PROF
-#  define __NIJI_D_enum_ITIMER_PROF 1
-#  ifndef ITIMER_PROF
-enum { ITIMER_PROF = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ITIMER_REAL
-#  define __NIJI_D_enum_ITIMER_REAL 1
-#  ifndef ITIMER_REAL
-enum { ITIMER_REAL = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_ITIMER_VIRTUAL
-#  define __NIJI_D_enum_ITIMER_VIRTUAL 1
-#  ifndef ITIMER_VIRTUAL
-enum { ITIMER_VIRTUAL = 1 };
-#  endif
-# endif
-# ifndef ACCOUNTING
-#  define ACCOUNTING 9
-# endif
-# ifndef BOOT_TIME
-#  define BOOT_TIME 2
-# endif
-# ifndef DEAD_PROCESS
-#  define DEAD_PROCESS 8
-# endif
-# ifndef EMPTY
-#  define EMPTY 0
-# endif
-# ifndef FD_SETSIZE
-#  define FD_SETSIZE 1024
-# endif
-# ifndef INIT_PROCESS
-#  define INIT_PROCESS 5
-# endif
-# ifndef ITIMER_PROF
-#  define ITIMER_PROF 2
-# endif
-# ifndef ITIMER_REAL
-#  define ITIMER_REAL 0
-# endif
-# ifndef ITIMER_VIRTUAL
-#  define ITIMER_VIRTUAL 1
-# endif
-# ifndef LOGIN_PROCESS
-#  define LOGIN_PROCESS 6
-# endif
-# ifndef NEW_TIME
-#  define NEW_TIME 3
-# endif
-# ifndef OLD_TIME
-#  define OLD_TIME 4
-# endif
-# ifndef RUN_LVL
-#  define RUN_LVL 1
-# endif
-# ifndef USER_PROCESS
-#  define USER_PROCESS 7
-# endif
-# ifndef UT_HOSTSIZE
-#  define UT_HOSTSIZE 256
-# endif
-# ifndef UT_LINESIZE
-#  define UT_LINESIZE 32
-# endif
-# ifndef UT_NAMESIZE
-#  define UT_NAMESIZE 32
-# endif
-# ifndef UT_UNKNOWN
-#  define UT_UNKNOWN 0
-# endif
-# ifndef _HAVE_UT_HOST
-#  define _HAVE_UT_HOST 1
-# endif
-# ifndef _HAVE_UT_ID
-#  define _HAVE_UT_ID 1
-# endif
-# ifndef _HAVE_UT_PID
-#  define _HAVE_UT_PID 1
-# endif
-# ifndef _HAVE_UT_TV
-#  define _HAVE_UT_TV 1
-# endif
-# ifndef _HAVE_UT_TYPE
-#  define _HAVE_UT_TYPE 1
-# endif
-# ifndef _PATH_MOUNTED
-#  define _PATH_MOUNTED "/etc/mtab"
-# endif
+# define _PATH_DEFPATH "/usr/bin:/bin"
+# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
+# define _PATH_BSHELL "/bin/sh"
+# define _PATH_CONSOLE "/dev/console"
+# define _PATH_CSHELL "/bin/csh"
+# define _PATH_DEVDB "/var/run/dev.db"
+# define _PATH_DEVNULL "/dev/null"
+# define _PATH_DRUM "/dev/drum"
+# define _PATH_GSHADOW "/etc/gshadow"
+# define _PATH_KLOG "/proc/kmsg"
+# define _PATH_KMEM "/dev/kmem"
+# define _PATH_LASTLOG "/var/log/lastlog"
+# define _PATH_MAILDIR "/var/mail"
+# define _PATH_MAN "/usr/share/man"
+# define _PATH_MEM "/dev/mem"
+# define _PATH_MNTTAB "/etc/fstab"
+# define _PATH_MOUNTED "/etc/mtab"
+# define _PATH_NOLOGIN "/etc/nologin"
+# define _PATH_PRESERVE "/var/lib"
+# define _PATH_RWHODIR "/var/spool/rwho"
+# define _PATH_SENDMAIL "/usr/sbin/sendmail"
+# define _PATH_SHADOW "/etc/shadow"
+# define _PATH_SHELLS "/etc/shells"
+# define _PATH_TTY "/dev/tty"
+# define _PATH_UNIX "/boot/vmlinux"
+# define _PATH_UTMP "/var/run/utmp"
+# define _PATH_VI "/usr/bin/vi"
+# define _PATH_WTMP "/var/log/wtmp"
+# define _PATH_DEV "/dev/"
+# define _PATH_TMP "/tmp/"
+# define _PATH_VARDB "/var/lib/misc/"
+# define _PATH_VARRUN "/var/run/"
+# define _PATH_VARTMP "/var/tmp/"
+# define UT_LINESIZE 32
+# define UT_NAMESIZE 32
+# define UT_HOSTSIZE 256
+# define EMPTY 0
+# define RUN_LVL 1
+# define BOOT_TIME 2
+# define NEW_TIME 3
+# define OLD_TIME 4
+# define INIT_PROCESS 5
+# define LOGIN_PROCESS 6
+# define USER_PROCESS 7
+# define DEAD_PROCESS 8
+# define ACCOUNTING 9
+# define UT_UNKNOWN EMPTY
+# define _HAVE_UT_TYPE 1
+# define _HAVE_UT_PID 1
+# define _HAVE_UT_ID 1
+# define _HAVE_UT_TV 1
+# define _HAVE_UT_HOST 1
+# define UTMP_FILE "/var/run/utmp"
+# define UTMP_FILENAME "/var/run/utmp"
+# define WTMP_FILE "/var/log/wtmp"
+# define WTMP_FILENAME "/var/log/wtmp"
+#endif
+
+/* struct timeval <-> struct timespec: the same text as <sys/time.h>. */
+#if defined __USE_GNU
+# define TIMEVAL_TO_TIMESPEC(tv, ts) do { (ts)->tv_sec = (tv)->tv_sec; (ts)->tv_nsec = (tv)->tv_usec * 1000; } while (0)
+# define TIMESPEC_TO_TIMEVAL(tv, ts) do { (tv)->tv_sec = (ts)->tv_sec; (tv)->tv_usec = (ts)->tv_nsec / 1000; } while (0)
+#endif
+
+/* utmp(5): the older names of struct utmp's members, macros for the members that replaced them (the user name, the
+   entry time's seconds, the first word of the remote host's address). */
+#if 1
+# define ut_name ut_user
+# define ut_time ut_tv.tv_sec
+# define ut_xtime ut_tv.tv_sec
+# define ut_addr ut_addr_v6[0]
 #endif
 
 /* select(2): the fd_set macros, as <sys/types.h> has them, in the modes where this header shows fd_set and that one does not. */
 #if 1
 # ifndef __NIJI_FD_BITS
+/* The word index goes through the library's range check (an out-of-range descriptor aborts instead of writing outside the set). */
+extern long int __fdelt_chk (long int) __NIJI_NOTHROW;
 #  define __NIJI_FD_BITS(s) (8 * (int) sizeof (*(s)->fds_bits))
-#  define FD_SET(fd, s) ((void) ((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] |= (__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s))))
-#  define FD_CLR(fd, s) ((void) ((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] &= ~((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))))
-#  define FD_ISSET(fd, s) (((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] & ((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))) != 0)
+#  define FD_SET(fd, s) ((void) ((s)->fds_bits[__fdelt_chk (fd)] |= (__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s))))
+#  define FD_CLR(fd, s) ((void) ((s)->fds_bits[__fdelt_chk (fd)] &= ~((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))))
+#  define FD_ISSET(fd, s) (((s)->fds_bits[__fdelt_chk (fd)] & ((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))) != 0)
 #  define FD_ZERO(s) ((void) __builtin_memset ((s), 0, sizeof (*(s))))
 # endif
 #endif

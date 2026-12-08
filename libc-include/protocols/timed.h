@@ -2,14 +2,26 @@
 /* protocols/timed.h: time daemon */
 #ifndef __NIJI_H_protocols_timed_h
 #define __NIJI_H_protocols_timed_h 1
+#define _PROTOCOLS_TIMED_H 1
 
 #include <features.h>
 #include <sys/types.h>
-#include <sys/socket.h>
 #include <sys/time.h>
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_tsp
+#  define __NIJI_D_struct_tsp 1
+struct tsp {
+  unsigned char tsp_type;
+  unsigned char tsp_vers;
+  unsigned short tsp_seq;
+  union { struct timeval tspu_time; char tspu_hopcnt; } tsp_u;
+  char tsp_name[64];
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -21,9 +33,57 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef MAXHOSTNAMELEN
-#  define MAXHOSTNAMELEN 64
-# endif
+# define TSPVERSION 1
+# define MAXHOSTNAMELEN 64
+# define TSP_ANY 0
+# define TSP_ADJTIME 1
+# define TSP_ACK 2
+# define TSP_MASTERREQ 3
+# define TSP_MASTERACK 4
+# define TSP_SETTIME 5
+# define TSP_MASTERUP 6
+# define TSP_SLAVEUP 7
+# define TSP_ELECTION 8
+# define TSP_ACCEPT 9
+# define TSP_REFUSE 10
+# define TSP_CONFLICT 11
+# define TSP_RESOLVE 12
+# define TSP_QUIT 13
+# define TSP_DATE 14
+# define TSP_DATEREQ 15
+# define TSP_DATEACK 16
+# define TSP_TRACEON 17
+# define TSP_TRACEOFF 18
+# define TSP_MSITE 19
+# define TSP_MSITEREQ 20
+# define TSP_TEST 21
+# define TSP_SETDATE 22
+# define TSP_SETDATEREQ 23
+# define TSP_LOOP 24
+# define TSPTYPENUMBER 25
+#endif
+
+/* timed(8): tsp_time and tsp_hopcnt name the members of struct tsp's union; ANYADDR, any address, is NULL, which
+   this header does not define: a use needs <stddef.h> (or another header that defines NULL) in scope (black-box
+   probe of the reference: `ANYADDR` alone does not compile; with NULL redefined after the header it is that
+   definition; HEADERS-STAGE2-GAPS-J, ruling #8789). */
+#if 1
+# define tsp_time tsp_u.tspu_time
+# define tsp_hopcnt tsp_u.tspu_hopcnt
+# define ANYADDR NULL
+#endif
+/* The printable names of the TSP message types, indexed by type (TSP_ANY .. TSP_LOOP, TSPTYPENUMBER entries), for
+   timed(8) and timedc(8): a program defines the array in exactly one translation unit by defining TSPTYPES (with
+   any value or none) before the header: an array of `char *` with external linkage. Without TSPTYPES it is not
+   declared; the library defines none (black-box probe, C and C++: count, strings, type, `nm`). */
+#ifdef TSPTYPES
+char *tsptype[TSPTYPENUMBER] = {
+  (char *) "ANY", (char *) "ADJTIME", (char *) "ACK", (char *) "MASTERREQ", (char *) "MASTERACK", (char *) "SETTIME",
+  (char *) "MASTERUP", (char *) "SLAVEUP", (char *) "ELECTION", (char *) "ACCEPT", (char *) "REFUSE",
+  (char *) "CONFLICT", (char *) "RESOLVE", (char *) "QUIT", (char *) "DATE", (char *) "DATEREQ", (char *) "DATEACK",
+  (char *) "TRACEON", (char *) "TRACEOFF", (char *) "MSITE", (char *) "MSITEREQ", (char *) "TEST", (char *) "SETDATE",
+  (char *) "SETDATEREQ", (char *) "LOOP"
+};
 #endif
 
 __NIJI_END_C

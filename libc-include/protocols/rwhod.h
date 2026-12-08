@@ -2,12 +2,69 @@
 /* protocols/rwhod.h: rwho daemon */
 #ifndef __NIJI_H_protocols_rwhod_h
 #define __NIJI_H_protocols_rwhod_h 1
+#define _PROTOCOLS_RWHOD_H 1
 
 #include <features.h>
 #include <sys/types.h>
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_outmp
+#  define __NIJI_D_struct_outmp 1
+struct outmp {
+  char out_line[8];
+  char out_name[8];
+  int out_time;
+};
+# endif
+# ifndef __NIJI_D_struct_outmp
+#  define __NIJI_D_struct_outmp 1
+struct outmp {
+  char out_line[8];
+  char out_name[8];
+  int out_time;
+};
+# endif
+# ifndef __NIJI_D_struct_whod
+#  define __NIJI_D_struct_whod 1
+struct whod {
+  char wd_vers;
+  char wd_type;
+  char wd_pad[2];
+  int wd_sendtime;
+  int wd_recvtime;
+  char wd_hostname[32];
+  int wd_loadav[3];
+  int wd_boottime;
+  struct whoent { struct outmp we_utmp; int we_idle; } wd_we[42];
+};
+# endif
+#endif
+#if __NIJI_CXX < 1
+# ifndef __NIJI_D_struct_outmp
+#  define __NIJI_D_struct_outmp 1
+struct outmp {
+  char out_line[8];
+  char out_name[8];
+  int out_time;
+};
+# endif
+# ifndef __NIJI_D_struct_whod
+#  define __NIJI_D_struct_whod 1
+struct whod {
+  char wd_vers;
+  char wd_type;
+  char wd_pad[2];
+  int wd_sendtime;
+  int wd_recvtime;
+  char wd_hostname[32];
+  int wd_loadav[3];
+  int wd_boottime;
+  struct whoent { struct outmp we_utmp; int we_idle; } wd_we[42];
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -19,9 +76,41 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef _PATH_MOUNTED
-#  define _PATH_MOUNTED "/etc/mtab"
-# endif
+# define WHODVERSION 1
+# define WHODTYPE_STATUS 1
+# define _PATH_DEFPATH "/usr/bin:/bin"
+# define _PATH_STDPATH "/usr/bin:/bin:/usr/sbin:/sbin"
+# define _PATH_BSHELL "/bin/sh"
+# define _PATH_CONSOLE "/dev/console"
+# define _PATH_CSHELL "/bin/csh"
+# define _PATH_DEVDB "/var/run/dev.db"
+# define _PATH_DEVNULL "/dev/null"
+# define _PATH_DRUM "/dev/drum"
+# define _PATH_GSHADOW "/etc/gshadow"
+# define _PATH_KLOG "/proc/kmsg"
+# define _PATH_KMEM "/dev/kmem"
+# define _PATH_LASTLOG "/var/log/lastlog"
+# define _PATH_MAILDIR "/var/mail"
+# define _PATH_MAN "/usr/share/man"
+# define _PATH_MEM "/dev/mem"
+# define _PATH_MNTTAB "/etc/fstab"
+# define _PATH_MOUNTED "/etc/mtab"
+# define _PATH_NOLOGIN "/etc/nologin"
+# define _PATH_PRESERVE "/var/lib"
+# define _PATH_RWHODIR "/var/spool/rwho"
+# define _PATH_SENDMAIL "/usr/sbin/sendmail"
+# define _PATH_SHADOW "/etc/shadow"
+# define _PATH_SHELLS "/etc/shells"
+# define _PATH_TTY "/dev/tty"
+# define _PATH_UNIX "/boot/vmlinux"
+# define _PATH_UTMP "/var/run/utmp"
+# define _PATH_VI "/usr/bin/vi"
+# define _PATH_WTMP "/var/log/wtmp"
+# define _PATH_DEV "/dev/"
+# define _PATH_TMP "/tmp/"
+# define _PATH_VARDB "/var/lib/misc/"
+# define _PATH_VARRUN "/var/run/"
+# define _PATH_VARTMP "/var/tmp/"
 #endif
 
 __NIJI_END_C

@@ -18,12 +18,12 @@
 //! # Rules, in order of precedence
 //!
 //! 1. ESCALATE TO FULL (everything: the workspace clippy and `cargo xtask test`): `csys/` (but
-//!    the assembly sources, rule 6), `crates/abi`, build scripts, `Cargo.toml`/`Cargo.lock` (but `fuzz/`'s own
+//!    the assembly sources, rule 6), `crates/abi`, build scripts (`build.rs` at a package root), `Cargo.toml`/`Cargo.lock` (but `fuzz/`'s own
 //!    workspace, which selects only `fuzz-check`), the
 //!    toolchain file, `xtask/` (but this module, the audit and tool modules, rule 7, and xtask test code: `xtask/tests/`
 //!    or a source whose base diff stays inside its trailing `#[cfg(test)]` module, D-X.41), the generated tables and their inputs (`spec/clauses.tsv`, `symbols.tsv`,
 //!    `primitives.tsv`, `spec/abi`, `spec/unicode`, `*_gen.rs`, `tables.rs`, `builtin_items.rs`,
-//!    `include/`; but the math wiring, coefficients, fits and tables generator, rule 8), the product crates, linker and export lists,
+//!    `include/`; but the math wiring, coefficients, fits and tables generator, rule 8), the product crates, linker and export lists under `crates/` (AFFECTED-PACKAGING-LD: a packaging script under `tools/deb` is rule 2),
 //!    any non-Rust file under a crate's `src/`, and any path this table does not know.
 //! 2. DOCS ONLY (`docs/`, `plan/`, `handoff/`, `results/`, top-level `*.md`, `spec/**/*.md`, `spec/behaviour`,
 //!    `spec/schedule.tsv`, and the operator tools under the top-level `tools/`): `stubs` (which runs `trace`), the
@@ -68,6 +68,13 @@
 //!    `#include` or `.set` (which can define symbols unseen), a symbol not prefixed `niji_`
 //!    (may be exported C ABI), a symbol named by another csys source, a link list, a script or
 //!    xtask, or no user at all.
+//!    XTASK-PRECHECK-SKIP-ASM-AFFECTED, in the direct tier only (the wide and full tiers are unchanged): an exported
+//!    symbol `MACHINE_EXPORTS` does not list selects the targets naming it, the programs calling it and those of its
+//!    `spec/symbols.tsv` section (`abi_reach`; FULL when none); a user's trait method selects the module as if it
+//!    changed; a symbol named by an xtask step (`XTASK_ASM_STEPS`) selects that command; a file `so.rs` links into
+//!    ld.so that no source uses, or used only by `crates/boundary/src/ld/`, adds `LOADER_TARGETS`; an unreadable file
+//!    stays FULL and adds the targets naming the file or its `niji_` names (`csys_labels`); `csys/start/*.S` selects
+//!    the targets naming it (FULL if none), `csys/owner/owner.S` those and every conformance program (`crt_map`).
 //! 7. An xtask audit/report module (`XTASK_AUDITS`: policy, symgap, status, schedule, plants): the
 //!    xtask unit tests, clippy, the policy checks and the module's own command.
 //!    XTASK-AFFECTED-XTASK (#4684): an xtask tool module off the product path (`XTASK_TOOLS`: the records and view
@@ -102,6 +109,13 @@
 //! naming either (not through hubs or test-support modules), the spec sections of those modules and of the C entries
 //! whose bodies name one of them (the products tests reach code only through C entries); no reverse
 //! closure, no section 0, no "carries no section". Rules 1-3 and 5-7 (and every escalation to FULL) are unchanged.
+//! AFFECTED-LAYOUT-ROWS: a generated entry table (`ENTRY_TABLES`: `crates/abi/src/layout.rs` and its aarch64 twin)
+//! whose base diff changes only entries (`entry_change`: every changed line is one `abi-gen` writes for an entry, a
+//! literal array length, inside an entry, or a comment; the diff matches the tree) takes the modules NAMING a changed
+//! entry (or an entry containing one) as its users instead of the modules naming the table's module; the targets
+//! naming a changed entry are selected too. No diff (`git`, or a sync's `.changed.abi`), or any other change: the
+//! module's selection, as before. In this tier the image bounded set (D-X.142) then adds no dependents' unit tests
+//! for such a change, nor for a file of the crate's `tests/`.
 //! `--tier wide` is the rule 4 above; `--tier full` runs everything, as the landing gate (`cargo xtask test`) does.
 //! GATE-DEV-NO-FULL (owner, 11-19): in `direct` and `wide` no escalation runs FULL; the CI train runs the FULL gate on
 //! the merged tree. Each escalated file selects a bounded set by its class (`TrainClass`: xtask code, the image's
@@ -110,13 +124,18 @@
 //! (`select_opts`) and `--reverse` attribution still see the escalations as FULL. The classes and why each bounded set
 //! catches what a change of its class most likely breaks are the decision record D-X.142
 //! (`records/decisions/D-X/D-X.142.toml`); this doc holds the rules: `TrainClass::of` classifies (xtask code; csys,
-//! `crates/abi`, the product crates, `crates/native/link`, linker and version lists, `scripts/`; generated tables and
+//! `crates/abi`, the product crates, `crates/native/link`, linker and version lists under `crates/`, `scripts/`; generated tables and
 //! inputs; build scripts, manifests, the toolchain and cargo configuration; anything else), `Selection::bounded`
 //! selects (`XTASK_TRAIN` per xtask module).
 //! GATE-BOUNDED-PARALLEL (same record): a non-FULL run that selects both the xtask tests and the products build runs
 //! the xtask unit tests and every xtask target that runs no products (`names_products`) BESIDE the products build when
 //! the memory limit holds `SIDE_BY_SIDE_BYTES` (else the products first, then those tests), then the xtask targets that
 //! run products, on the fresh products. Each step keeps its own console lines and log; any red step makes the run red.
+//! AFFECTED-LAYOUT-ROWS-2 (D-X.176) widens that pair to a bounded run (`run_steps`): the products build, the xtask
+//! tests and every crate's test passes are steps; a step starts when the steps it needs have ended (a crate's passes
+//! in order, a step that runs products after the products build), up to `step_slots` at a time (one per
+//! `STEP_BYTES` of the memory limit and per `STEP_CPUS` free CPUs, at least two; one below `SIDE_BY_SIDE_BYTES`,
+//! which is exactly the old order); steps holding a nextest test group never overlap. Output stays in step order.
 //! `--replay <records>` checks that the failures of past gates fall inside a tier (`replay`).
 //!
 //! `--reverse` (XTASK-AFFECTED-REVERSE, attribution for a train gate): given the failed tests (`--failed <id>...` as
@@ -155,6 +174,14 @@ const STATIC_CHECKERS: &[&str] = &["xtask/src/classed.rs", "xtask/src/jcc.rs", "
 /// them in its unit tests. A csys symbol named here selects `cargo xtask layout-check` on fresh products, not FULL.
 const LAYOUT_CONSUMERS: &[&str] = &["layout/contracts.tsv", "xtask/src/layout.rs"];
 const LAYOUT_CHECK: &str = "layout-check";
+
+/// AFFECTED-LAYOUT-ROWS: generated tables of entries (one `#[repr]` type per row of `spec/abi/layouts.tsv`, written
+/// by `cargo xtask abi-gen`). In the direct tier a change that only adds, removes or changes entries
+/// ([`entry_change`]) selects by the changed entries (`Selection::narrow_direct` with the entries), not by the module.
+const ENTRY_TABLES: &[&str] = &["crates/abi/src/layout.rs", "crates/abi/src/layout_aarch64.rs"];
+/// The directory whose base diff (`git diff -U0`, or the sync's `.changed.abi` in a tree without history) holds
+/// [`ENTRY_TABLES`].
+const ENTRY_DIFF_DIR: &str = "crates/abi/";
 
 /// XTASK-AFFECTED-LAYOUT: the libc product. The programs of [`LAYOUT_TESTS`] link `-static -nostdlib` against
 /// `niji-crt1.o` and `libc.a` only (never `ld.so` or `libm.a`), so what this manifest links is what they measure.
@@ -214,6 +241,10 @@ struct Target {
     text: String,
     /// GATE-TIER-3: `text[..own]` is the target's own source (its file, or its directory), without the support files.
     own: usize,
+    /// AFFECTED-SELECTION-FOLLOWUPS: the Rust files of its support directories the target compiles (relative paths,
+    /// followed from its own source through `#[path]`, `mod` and `include!`: `support_edges`); `None` when that cannot
+    /// be told (a target with no Rust support file, or an include this reading does not follow): all of them.
+    uses: Option<BTreeSet<String>>,
 }
 
 struct Conf {
@@ -239,6 +270,9 @@ struct CsysFile {
     generated: bool,
     /// The symbols it defines (see `csys_symbols`); `None`: unmappable.
     symbols: Option<Vec<String>>,
+    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the `niji_` names it labels or declares global (`csys_labels`), read even
+    /// when `symbols` is `None`: an unmappable file still selects the tests that name them (its FULL stays).
+    labels: Vec<String>,
 }
 
 /// One occurrence of a csys symbol outside comments: the file (relative, `/`) and whether the
@@ -275,6 +309,8 @@ pub struct Repo {
     /// TOOLS-7 (3): `git diff -U0` of `csys/include/` against the base, which the sync writes to `.changed.hdr` (a VM
     /// tree has no history). `None`: not available, so a changed header is not mapped (FULL).
     hdr_diff: Option<String>,
+    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the exported C symbols of `spec/symbols.tsv` -> their spec section.
+    abi_sections: BTreeMap<String, u32>,
     /// XTASK-AFFECTED-MATH-2: the fit files in the tree (`crates/math/fits/<name>.fit`). A changed fit that is not
     /// here was removed, and `cargo xtask remez --check` cannot check it: FULL.
     fits: BTreeSet<String>,
@@ -289,6 +325,11 @@ pub struct Repo {
     /// `.changed.xtask` a sync may write). `None`: no diff, so a changed xtask source cannot be shown to touch only
     /// its test module (FULL, as before).
     xtask_diff: Option<String>,
+    /// AFFECTED-LAYOUT-ROWS: `git diff -U0` of [`ENTRY_DIFF_DIR`] against the base (from git, else the file
+    /// `.changed.abi` a sync may write). `None`: no diff, so a changed entry table selects by its module, as before.
+    entry_diff: Option<String>,
+    /// AFFECTED-LAYOUT-ROWS: the current text of each [`ENTRY_TABLES`] file present in the tree.
+    entry_texts: BTreeMap<String, String>,
     /// XTASK-AFFECTED-LAYOUT: what `libc.a` links (`image_of`, from the manifests and crate roots).
     image: Image,
 }
@@ -298,6 +339,26 @@ pub struct Repo {
 /// reading does not see (a macro, `#define`, `#include`, `.set`/`.equ`): unmappable. A one-line `.symver a, name@VER` alias is mapped (it defines `a` and `name`).
 /// C sources are not read (definitions behind macros and multi-line declarators need the
 /// compiler to be sure): `None`.
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the `niji_` names an assembly source labels at column 0 or names in a
+/// `.globl`/`.global`/`.weak`/`.hidden` line, whatever else it holds (macros, includes): the names a test can use to
+/// reach it even when `csys_symbols` cannot map the file.
+fn csys_labels(text: &str) -> Vec<String> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for l in text.lines() {
+        let t = l.trim_start();
+        let first = t.split([' ', '\t']).next().unwrap_or("");
+        let names: Vec<&str> = if matches!(first, ".globl" | ".global" | ".weak" | ".hidden") {
+            t[first.len()..].split(',').map(str::trim).collect()
+        } else if l.starts_with("niji_") {
+            l.split_once(':').map(|(x, _)| x).into_iter().collect()
+        } else {
+            continue;
+        };
+        out.extend(names.into_iter().filter(|n| n.starts_with("niji_") && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).map(str::to_string));
+    }
+    out.into_iter().collect()
+}
+
 fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
     if !path.ends_with(".S") {
         return None;
@@ -362,17 +423,48 @@ fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// AFFECTED-SELECTION-FOLLOWUPS: the csys symbols `sym_refs` looks for, with a prefilter in front of the hash: the
+/// first bytes and the lengths the symbols have. Most words of the scanned files (`let`, `self`, `u8`, ...) fail one
+/// of the two bit tests and are never hashed.
+struct SymSet<'a> {
+    set: HashSet<&'a str>,
+    /// Bit `b` of word `b / 64`: some symbol starts with byte `b`.
+    first: [u64; 4],
+    /// Bit `n`: some symbol is `n` bytes long (bit 127: 127 bytes or more).
+    lens: u128,
+}
+
+impl<'a> SymSet<'a> {
+    fn new(set: HashSet<&'a str>) -> SymSet<'a> {
+        let (mut first, mut lens) = ([0u64; 4], 0u128);
+        for s in &set {
+            if let Some(&b) = s.as_bytes().first() {
+                first[usize::from(b >> 6)] |= 1 << (b & 63);
+            }
+            lens |= 1 << s.len().min(127);
+        }
+        SymSet { set, first, lens }
+    }
+
+    fn contains(&self, w: &str) -> bool {
+        let Some(&b) = w.as_bytes().first() else { return false };
+        self.first[usize::from(b >> 6)] & (1 << (b & 63)) != 0 && self.lens & (1 << w.len().min(127)) != 0 && self.set.contains(w)
+    }
+}
+
 /// The occurrences of `symbols` in `text` (file `rel`), skipping comment lines.
-fn sym_refs(rel: &str, text: &str, symbols: &HashSet<&str>, out: &mut BTreeMap<String, Vec<SymRef>>) {
+fn sym_refs(rel: &str, text: &str, symbols: &SymSet<'_>, out: &mut BTreeMap<String, Vec<SymRef>>) {
     let code = rel.ends_with(".rs") || rel.ends_with(".c") || rel.ends_with(".h") || rel.ends_with(".S");
     for l in text.lines() {
         let t = l.trim();
         if code && (t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || (rel.ends_with(".S") && t.starts_with('#') && !t.starts_with("#include"))) {
             continue;
         }
-        for w in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| symbols.contains(*w)) {
-            // `fn name(...);` in an extern block, or a C prototype: a declaration, not a use.
-            let decl = code && t.ends_with(';') && !t.contains('=') && !t.contains('{') && (t.contains(&format!("fn {w}(")) || (!rel.ends_with(".rs") && t.contains(&format!("{w}("))) || t.contains(&format!("static {w}:")) || t.contains(&format!("static mut {w}:")));
+        for w in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| symbols.contains(w)) {
+            // `fn name(...);` in an extern block, or a C prototype, or a C `extern` object declaration
+            // (`extern unsigned char name;`, XTASK-PRECHECK-SKIP-ASM-AFFECTED): a declaration, not a use.
+            let c_object = !rel.ends_with(".rs") && t.starts_with("extern ") && !t.contains('(') && t.trim_end_matches(';').trim_end().ends_with(w);
+            let decl = code && t.ends_with(';') && !t.contains('=') && !t.contains('{') && (t.contains(&format!("fn {w}(")) || (!rel.ends_with(".rs") && t.contains(&format!("{w}("))) || t.contains(&format!("static {w}:")) || t.contains(&format!("static mut {w}:")) || c_object);
             out.entry(w.to_string()).or_default().push(SymRef { file: rel.to_string(), decl });
         }
     }
@@ -388,7 +480,7 @@ fn sorted_dir(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn files_under(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+pub(crate) fn files_under(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
     for p in sorted_dir(dir) {
         if p.is_dir() {
             files_under(&p, exts, out);
@@ -769,6 +861,8 @@ struct Image {
     /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the libc
     /// product does not enable (boundary's `ld` modules: the interpreter's start, built into `ld.so` only).
     off: BTreeSet<(String, String)>,
+    /// AFFECTED-SELECTION-FOLLOWUPS: the modules of `off` that the ld.so product ([`LDSO_MANIFEST`]) compiles.
+    ldso: BTreeSet<(String, String)>,
 }
 
 /// The normal dependencies of a manifest (`[dependencies]`, `[target.*.dependencies]`; not dev or build) and the
@@ -900,8 +994,31 @@ fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
             img.off.extend(feature_gated_modules(&n.text).into_iter().filter(|(x, _)| !on.contains(x)).map(|(_, m)| (c.name.clone(), m)));
         }
     }
+    // AFFECTED-SELECTION-FOLLOWUPS: of those, the modules the ld.so product compiles (gated on a feature its edge
+    // enables): boundary's `ld` and `arch`. An edge whose features cannot be read counts every module it leaves out.
+    for (name, f) in link_deps(&read(&root.join(LDSO_MANIFEST))) {
+        let Some(c) = crates.iter().find(|c| c.name == name) else { continue };
+        let on = f.map(|f| features_on(&read(&root.join(&c.dir).join("Cargo.toml")), &f));
+        for n in nodes.iter().filter(|n| n.root && n.krate == c.name) {
+            for (gates, m) in module_gates(&n.text) {
+                let key = (c.name.clone(), m);
+                if img.off.contains(&key) && on.as_ref().is_none_or(|on| !on.is_disjoint(&gates)) {
+                    img.ldso.insert(key);
+                }
+            }
+        }
+    }
     img
 }
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the ld.so product: the dependencies it builds and the features it enables on them.
+const LDSO_MANIFEST: &str = "crates/ld-so/Cargo.toml";
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the crate whose products tests run the built `ld.so` (from the products directory). A
+/// module only the ld.so product compiles ([`Image::ldso`]) is reached by none of them through names or dependencies
+/// (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program they run
+/// starts through it.
+const LDSO_TEST_CRATE: &str = "niji-ld";
 
 /// XTASK-AFFECTED-LOADER: the features `affected --run` adds to every crate's test build (its second pass).
 const RUN_FEATURES: &[(&str, &[&str])] = &[("niji-boundary", &["export", "selftest"])];
@@ -1062,6 +1179,19 @@ impl Repo {
         Some(first.products)
     }
 
+    /// PLANTS-REBUILD-ONLY-NEEDED: test target `name` (of package `krate`, or of any package, as
+    /// [`Repo::test_uses_products`] finds it) as its package's directory (relative to the root) and the support
+    /// directories of `tests/` it names; `None` when no target or more than one has that name.
+    pub fn test_target_dirs(&self, krate: Option<&str>, name: &str) -> Option<(String, Vec<String>)> {
+        let mut found = self.targets.iter().filter(|t| t.name == name && krate.is_none_or(|k| t.krate == k));
+        let first = found.next()?;
+        if found.next().is_some() {
+            return None;
+        }
+        let dir = self.crates.iter().find(|c| c.name == first.krate)?.dir.clone();
+        Some((dir, first.support.iter().cloned().collect()))
+    }
+
     pub fn load(root: &Path) -> Repo {
         let top = read(&root.join("Cargo.toml"));
         let mut members = Vec::new();
@@ -1137,12 +1267,12 @@ impl Repo {
                     text = all.iter().map(|f| read(f)).collect::<Vec<_>>().join("\n");
                 }
                 let own = text.len();
-                // The target's references: its own text's, and each support file's (computed once) when every part is
-                // closed (`refs_closed`: then the union is what reading the joined text gives); else the joined text's.
-                let (mut refs, mut closed) = refs_closed(&text, &aliases);
+                // The support directories the target names: as before, by the text read so far (its own, then the files
+                // of each directory it names, in order).
                 let mut support = BTreeSet::new();
+                let mut named = text.clone();
                 for (d, dp) in &subdirs {
-                    if *dp != *p && text.contains(d.as_str()) {
+                    if *dp != *p && named.contains(d.as_str()) {
                         support.insert(d.clone());
                         let files = support_files.entry(d.clone()).or_insert_with(|| {
                             let mut all = Vec::new();
@@ -1155,16 +1285,48 @@ impl Repo {
                                 })
                                 .collect()
                         });
-                        for (rel, t, r, c) in files.iter() {
-                            text.push('\n');
-                            text.push_str(t);
-                            if !support_texts.contains_key(rel) {
-                                support_texts.insert(rel.clone(), t.clone());
+                        for (_, t, _, _) in files.iter() {
+                            named.push('\n');
+                            named.push_str(t);
+                        }
+                    }
+                }
+                // AFFECTED-SELECTION-FOLLOWUPS: the Rust files of those directories the target compiles, followed from its
+                // own source through `#[path]`, `mod` and `include!` (`support_edges`); `None` when a line includes a file
+                // by a path this reading cannot see.
+                let rust: Vec<&str> = support.iter().flat_map(|d| support_files[d].iter()).map(|(rel, ..)| rel.as_str()).filter(|r| r.ends_with(".rs")).collect();
+                let mut uses: Option<BTreeSet<String>> = None;
+                if !rust.is_empty() {
+                    let mut seen: BTreeSet<&str> = BTreeSet::new();
+                    let mut stack = support_edges(&text, &rust);
+                    while let Some(next) = stack.as_mut().and_then(Vec::pop) {
+                        if seen.insert(next) {
+                            let edges = support_edges(&support_files.values().flatten().find(|(rel, ..)| rel == next).map_or(String::new(), |f| f.1.clone()), &rust);
+                            match (stack.as_mut(), edges) {
+                                (Some(s), Some(e)) => s.extend(e),
+                                _ => stack = None,
                             }
-                            closed &= *c;
-                            if closed {
-                                refs.extend(r.iter().cloned());
-                            }
+                        }
+                    }
+                    if stack.is_some() {
+                        uses = Some(seen.into_iter().map(String::from).collect());
+                    }
+                }
+                // The target's references: its own text's, and each support file it uses (computed once) when every part
+                // is closed (`refs_closed`: then the union is what reading the joined text gives); else the joined text's.
+                // A file it uses: a non-Rust file of a directory it names (named by stem: `support_namers`), and a Rust one
+                // that `uses` holds (every Rust file of the directories when `uses` is `None`).
+                let (mut refs, mut closed) = refs_closed(&text, &aliases);
+                for d in &support {
+                    for (rel, t, r, c) in support_files[d].iter().filter(|(rel, ..)| !rel.ends_with(".rs") || uses.as_ref().is_none_or(|u| u.contains(rel))) {
+                        text.push('\n');
+                        text.push_str(t);
+                        if !support_texts.contains_key(rel) {
+                            support_texts.insert(rel.clone(), t.clone());
+                        }
+                        closed &= *c;
+                        if closed {
+                            refs.extend(r.iter().cloned());
                         }
                     }
                 }
@@ -1172,7 +1334,7 @@ impl Repo {
                     refs = refs_of(&text, &aliases);
                 }
                 let products = names_products(&text);
-                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own });
+                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses });
             }
         }
         // GATE-TIER-2: the C entry points and the modules each one's body names.
@@ -1228,10 +1390,10 @@ impl Repo {
         let rel = |p: &Path| p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/");
         for p in &all_csys {
             let (r, text) = (rel(p), read(p));
-            csys.insert(r.clone(), CsysFile { generated: text.contains("@generated"), symbols: csys_symbols(&r, &text) });
+            csys.insert(r.clone(), CsysFile { generated: text.contains("@generated"), symbols: csys_symbols(&r, &text), labels: csys_labels(&text) });
         }
         // AFFECTED-TESTS-ONE-LOAD, D-X.160: a hash set, since `sym_refs` asks it about every word of the scanned files.
-        let symbols: HashSet<&str> = csys.values().filter_map(|c| c.symbols.as_ref()).flatten().map(String::as_str).collect();
+        let symbols = SymSet::new(csys.values().filter_map(|c| c.symbols.as_ref()).flatten().map(String::as_str).collect());
         let mut csys_refs = BTreeMap::new();
         let mut scan = Vec::new();
         for (dir, exts) in [
@@ -1284,7 +1446,8 @@ impl Repo {
             examples.extend(xs.iter().map(|p| (rel(p), p)).filter(|(r, _)| r.strip_prefix(&top).is_some_and(|n| !n.contains('/'))).map(|(r, p)| (r, read(p))));
         }
         examples.sort();
-        Repo { crates, support_texts, closure, nodes, targets, conf, hubs, test_only, image,csys, entries, entry_hubs, csys_refs, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok() }
+        let abi_sections = read(&root.join("spec/symbols.tsv")).lines().skip(1).filter_map(|l| { let mut c = l.split('\t'); Some((c.next()?.to_string(), c.next()?.parse().ok()?)) }).collect();
+        Repo { crates, support_texts, closure, nodes, targets, conf, hubs, test_only, image,csys, entries, entry_hubs, csys_refs, abi_sections, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok(), entry_diff: fs::read_to_string(root.join(".changed.abi")).ok(), entry_texts: ENTRY_TABLES.iter().filter_map(|f| fs::read_to_string(root.join(f)).ok().map(|t| (f.to_string(), t))).collect() }
     }
 
     /// The module of the graph a source path belongs to, `(crate, module)`, as `classify_path` names it.
@@ -1295,6 +1458,15 @@ impl Repo {
         let stem = |s: &str| s.split('.').next().unwrap_or(s).to_string();
         let name = if c.name == "niji-boundary" && parts.len() >= 2 && parts[0] == "posix" { stem(parts[1]) } else { stem(parts[0]) };
         Some((c.name.clone(), name))
+    }
+
+    /// AFFECTED-LAYOUT-ROWS: the changed entries of entry table `f` when its base diff changes only entries
+    /// ([`entry_change`]); `None` for any other file, without a diff or text, or for any other change.
+    fn entry_change(&self, f: &str) -> Option<BTreeSet<String>> {
+        if !ENTRY_TABLES.contains(&f) {
+            return None;
+        }
+        entry_change(self.entry_diff.as_deref()?, f, self.entry_texts.get(f)?)
     }
 
     fn crate_of(&self, path: &str) -> Option<&Crate> {
@@ -1718,6 +1890,20 @@ impl Selection {
     /// decided before this (`classify`). Data (GATE-TIME, 100 gates): every real failure was in a target the change
     /// names directly; the reverse closure caught only flakes. The landing gate runs everything.
     fn narrow_direct(&mut self, repo: &Repo, krate: &str, name: &str, file: &str) {
+        self.narrow_direct_by(repo, krate, name, file, None);
+    }
+
+    /// AFFECTED-LAYOUT-ROWS: the direct tier for a change to an entry table ([`ENTRY_TABLES`]) that changes only the
+    /// `entries` ([`entry_change`]). As [`Selection::narrow_direct`], with the module's users narrowed to the modules
+    /// whose text names a changed entry (as a whole word: through any import, alias of the module or glob), and the
+    /// targets to those naming a changed entry or one of those users. A module that names the table's module but no
+    /// changed entry cannot see the change: entries are plain `#[repr(C)]` types, and a type no code names changes no
+    /// code. The table's own crate keeps its unit tests (and clippy).
+    fn narrow_entries(&mut self, repo: &Repo, krate: &str, name: &str, file: &str, entries: &BTreeSet<String>) {
+        self.narrow_direct_by(repo, krate, name, file, Some(entries));
+    }
+
+    fn narrow_direct_by(&mut self, repo: &Repo, krate: &str, name: &str, file: &str, only: Option<&BTreeSet<String>>) {
         let Some(start) = repo.nodes.iter().position(|n| n.krate == krate && n.name == name) else {
             return self.wide(repo, krate, &format!("{file}: module `{name}` not found in the module graph"));
         };
@@ -1749,16 +1935,29 @@ impl Selection {
                 x != start
                     && repo.may_use(&nx.krate, krate)
                     && !(self.products && repo.test_only.contains(&(nx.krate.clone(), nx.name.clone())))
-                    &&(nx.refs.contains(&(Some(krate.to_string()), name.to_string())) || (nx.krate == krate && nx.refs.contains(&(None, name.to_string()))) || names_item(nx))
+                    && match only {
+                        Some(es) => es.iter().any(|e| names_word(&nx.text, e)),
+                        None => nx.refs.contains(&(Some(krate.to_string()), name.to_string())) || (nx.krate == krate && nx.refs.contains(&(None, name.to_string()))) || names_item(nx),
+                    }
             })
             .map(|(x, _)| x)
             .collect();
         let label = |i: usize| format!("{}::{}", repo.nodes[i].krate, repo.nodes[i].name);
         self.modules.insert((krate.to_string(), name.to_string()));
         self.modules.extend(users.iter().map(|&i| (repo.nodes[i].krate.clone(), repo.nodes[i].name.clone())));
-        self.notes.push(format!("{file}: DIRECT tier: module {} and its {} one-hop users: {}", label(start), users.len(), users.iter().map(|&i| label(i)).collect::<Vec<_>>().join(", ")));
-        // Modules whose namers are selected: the changed one, and users that are neither hubs nor test support.
-        let mut named: Vec<usize> = vec![start];
+        let whose = match only {
+            Some(es) => {
+                self.notes.push(format!("{file}: DIRECT tier, entries only ({} changed: {}): module {} and the {} modules naming them: {}", es.len(), es.iter().cloned().collect::<Vec<_>>().join(", "), label(start), users.len(), users.iter().map(|&i| label(i)).collect::<Vec<_>>().join(", ")));
+                "sections of the modules naming the changed entries"
+            }
+            None => {
+                self.notes.push(format!("{file}: DIRECT tier: module {} and its {} one-hop users: {}", label(start), users.len(), users.iter().map(|&i| label(i)).collect::<Vec<_>>().join(", ")));
+                "sections of the module and its one-hop users"
+            }
+        };
+        // Modules whose namers are selected: the changed one (not for an entries-only change: naming the table's
+        // module is not naming a changed entry), and users that are neither hubs nor test support.
+        let mut named: Vec<usize> = if only.is_some() { Vec::new() } else { vec![start] };
         named.extend(users.iter().copied().filter(|&i| !repo.hubs.contains(&i) && !repo.test_only.contains(&(repo.nodes[i].krate.clone(), repo.nodes[i].name.clone()))));
         let mut sections: BTreeSet<u32> = BTreeSet::new();
         sections.extend(ns.section);
@@ -1796,8 +1995,10 @@ impl Selection {
         for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate)) {
             let why = if let Some((_, r)) = t.refs.iter().find(|(c, m)| named.iter().any(|&i| repo.nodes[i].name == *m && c.as_ref().is_none_or(|c| *c == repo.nodes[i].krate)) || (c.as_deref() == Some(krate) && items.contains(m))) {
                 via(&format!("names `{r}` (the module, a name it re-exports or a one-hop user)"))
+            } else if let Some(e) = only.and_then(|es| es.iter().find(|e| names_word(&t.text, e))) {
+                via(&format!("names the changed entry `{e}`"))
             } else if let Some(s) = t.sections.intersection(&sections).next() {
-                via(&format!("spec section {s} (sections of the module and its one-hop users: {})", secs.join(",")))
+                via(&format!("spec section {s} ({whose}: {})", secs.join(",")))
             } else if let Some((s, w)) = entry_secs.iter().find(|(s, _)| t.sections.contains(s)) {
                 via(&format!("spec section {s} of a C entry the change reaches ({w})"))
             } else {
@@ -1843,7 +2044,7 @@ impl Selection {
         let reached = |e: &Entry, c: &Conf| e.node == start || e.refs.iter().any(|(m_c, m)| named.iter().any(|&i| (i == start || (repo.nodes[i].krate != krate && !repo.entry_hubs.contains(&i) && follow(i, c))) && repo.nodes[i].name == *m && repo.nodes[i].krate == *m_c.as_deref().unwrap_or(repo.nodes[e.node].krate.as_str())));
         for c in &repo.conf {
             if let Some(s) = c.sections.intersection(&sections).next() {
-                add(&mut self.conf, c.name.clone(), &via(&format!("spec section {s} (sections of the module and its one-hop users: {})", secs.join(","))));
+                add(&mut self.conf, c.name.clone(), &via(&format!("spec section {s} ({whose}: {})", secs.join(","))));
             } else if let Some(sym) = c.calls.iter().find(|s| repo.entries[*s].iter().any(|e| reached(e, c) && repo.nodes[e.node].section.is_some_and(|x| c.sections.contains(&x)))) {
                 add(&mut self.conf, c.name.clone(), &via(&format!("calls `{sym}`, whose entry is in the module or names it or a one-hop user")));
             }
@@ -1853,6 +2054,8 @@ impl Selection {
 
 enum Class {
     Full(&'static str),
+    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: `csys/start/*.S`, `csys/owner/owner.S` (`crt_map`).
+    CrtObject,
     /// AFFECTED-COVERAGE: a data file code reads at build or test time ([`DATA_FILES`]).
     Data(&'static DataFile),
     Docs,
@@ -1964,6 +2167,8 @@ const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/fs_order.rs", &[]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
+    // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by plants.rs only.
+    ("xtask/src/plants/reach.rs", &[]),
     ("xtask/src/symgap.rs", &["symgap"]),
     ("xtask/src/status.rs", &["status"]),
     ("xtask/src/schedule.rs", &["status"]),
@@ -1982,6 +2187,7 @@ const XTASK_TOOLS: &[(&str, &str)] = &[
     ("kernel_index", "the generated KERNELS.md view (static: tables-fresh)"),
     ("register", "the saturation register check (static: register)"),
     ("compat_ids", "the compat id check (static: compat-ids)"),
+    ("table_keys", "the table key check of spec/tools/table_keys.tsv (static: table-keys)"),
     ("abi_versions", "the versions tables against their additions and reference digest (static: abi-versions)"),
     ("abi_prototypes", "the prototypes table against its additions and reference digest (static: abi-prototypes)"),
     ("codemap", "the code map view (static: codemap)"),
@@ -2126,6 +2332,28 @@ pub const DATA_FILES: &[DataFile] = &[
     DataFile { path: "spec/encoding/reference/", as_if: &["crates/core/src/iconv/cjk_tables.rs"], products: false, why: "the reference variants of the CJK sets, the input of `cargo xtask encodings-gen` (its `--check` precheck): the iconv tests of the table made from them" },
 ];
 
+/// AFFECTED-PACKAGING-LD (D-X.196): the extensions of a linker script, version script or export list.
+const LINKER_INPUT_EXTS: [&str; 4] = [".map", ".ld", ".lds", ".version"];
+
+/// AFFECTED-PACKAGING-LD: a linker input of a crate's link (the products' scripts and lists): one of
+/// [`LINKER_INPUT_EXTS`] under `crates/`. The same extensions elsewhere belong to their directory's rule: the
+/// packages' `libc.so`/`libm.so` scripts `tools/deb/<flavour>/*.ld` are the packaging checks' (`TOOL_REACH`), a
+/// conformance helper's version script `conformance/c/helpers/*.map` every conformance program's (rule 3), a file
+/// under `csys/` is csys's; an unknown directory stays FULL as any unknown path.
+fn crate_linker_input(path: &str) -> bool {
+    path.starts_with("crates/") && LINKER_INPUT_EXTS.iter().any(|e| path.ends_with(e))
+}
+
+/// Build configuration: a package's build script, a manifest or lock file, the toolchain file, clippy's or cargo's
+/// configuration. AFFECTED-PACKAGING-LD: a build script is cargo's `build.rs` at a package root (`crates/<c>/build.rs`,
+/// `xtask/build.rs`); a `build.rs` under a target directory (`src/`, `tests/`, `examples/`, `benches/`), such as
+/// niji-locale's `src/build.rs` module, is a source file of that target.
+fn build_config(path: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let script = file == "build.rs" && !path.split('/').any(|c| matches!(c, "src" | "tests" | "examples" | "benches"));
+    script || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || path.starts_with(".cargo/")
+}
+
 fn classify(path: &str) -> Option<Class> {
     let file = path.rsplit('/').next().unwrap_or(path);
     if let Some(d) = DATA_FILES.iter().find(|d| if d.path.ends_with('/') { path.starts_with(d.path) } else { path == d.path }) {
@@ -2168,6 +2396,9 @@ fn classify(path: &str) -> Option<Class> {
     if path.starts_with("csys/src/") && path.ends_with(".S") {
         return None;
     }
+    if path.ends_with(".S") && (path.starts_with("csys/start/") || path == "csys/owner/owner.S") {
+        return Some(Class::CrtObject);
+    }
     if path.starts_with("csys/") {
         return full("csys/ (the C layer under everything; only its assembly sources are mapped)");
     }
@@ -2179,7 +2410,7 @@ fn classify(path: &str) -> Option<Class> {
     if path.starts_with("fuzz/") {
         return Some(Class::Nothing("not part of the test gate (bench, fuzz and validation have their own commands)"));
     }
-    if file == "build.rs" || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || path.starts_with(".cargo/") {
+    if build_config(path) {
         return full("build configuration");
     }
     if matches!(path, "spec/clauses.tsv" | "spec/symbols.tsv" | "spec/primitives.tsv") || path.starts_with("spec/abi/") || path.starts_with("spec/unicode/") || path.starts_with("include/") || path.starts_with("libc-include/") || path.starts_with("headers/") {
@@ -2191,7 +2422,7 @@ fn classify(path: &str) -> Option<Class> {
     if path.starts_with("crates/libc-so/") || path.starts_with("crates/libm-so/") || path.starts_with("crates/native/link/") {
         return full("a product crate or its linker input");
     }
-    if path.ends_with(".map") || path.ends_with(".ld") || path.ends_with(".lds") || path.ends_with(".version") || path.starts_with("scripts/") {
+    if crate_linker_input(path) || path.starts_with("scripts/") {
         return full("linker or export list, or a script");
     }
     if path == "conformance/README.md" {
@@ -2202,7 +2433,7 @@ fn classify(path: &str) -> Option<Class> {
     }
     // XTASK-AFFECTED-DOCS-PATHS: `results/` (timing and sweep tables) and the prose under `spec/` (`*.md`: the errata,
     // `spec/security/`) join the docs; `docs_readers` then selects whatever names the file in code.
-    if path.starts_with("docs/") || path.starts_with("plan/") || path.starts_with("handoff/") || path.starts_with("results/") || path.starts_with("spec/behaviour/") || path == "spec/schedule.tsv" || path.starts_with("spec/tools/") || (path.starts_with("spec/") && path.ends_with(".md")) || path.starts_with("tools/") || (!path.contains('/') && path.ends_with(".md")) || file.starts_with("LICENSE") || file == ".gitignore" {
+    if path.starts_with("docs/") || path.starts_with("plan/") || path.starts_with("handoff/") || path.starts_with("results/") || path.starts_with("spec/behaviour/") || path == "spec/schedule.tsv" || path.starts_with("spec/tools/") || (path.starts_with("spec/") && path.ends_with(".md")) || path.starts_with("tools/") || path.starts_with(WEBSITE_DIR) || (!path.contains('/') && path.ends_with(".md")) || file.starts_with("LICENSE") || file == ".gitignore" {
         return Some(Class::Docs);
     }
     if path.starts_with("bench/") || path.starts_with("benchmarks/") {
@@ -2283,6 +2514,208 @@ fn test_module_change(diff: &str, file: &str, text: &str) -> bool {
         }
     }
     hunks > 0
+}
+
+/// AFFECTED-LAYOUT-ROWS: one line of a generated entry table ([`ENTRY_TABLES`]), as `cargo xtask abi-gen` writes it.
+/// Anything the generator does not write for an entry is `Other` (code, a constant, a macro, an inner attribute).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryLine<'a> {
+    Blank,
+    /// A line comment or doc comment (`//`, `//!`, `///`, indented `///`): no code.
+    Comment,
+    /// `#[repr(C)]`, `#[repr(C, packed)]`, `#[repr(C, align(<digits>))]`, `#[repr(transparent)]`, `#[derive(Clone, Copy)]`.
+    Attr,
+    /// `pub struct <name> {` or `pub union <name> {`.
+    Open(&'a str),
+    /// `pub struct <name>(pub <type>);`
+    Newtype(&'a str),
+    /// `    pub <field>: <type>,`
+    Member,
+    /// `}` at column 0.
+    Close,
+    Other,
+}
+
+fn is_ident(s: &str) -> bool {
+    s.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A member type of an entry table: a type name, or `[<type>; <decimal digits>]`. A length that is a constant or an
+/// expression (`[u8; N]`, `[u8; 4 + 4]`) is not one: other code can define or share it.
+fn entry_type(s: &str) -> bool {
+    match s.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        Some(inner) => inner.rsplit_once("; ").is_some_and(|(t, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && entry_type(t)),
+        None => is_ident(s),
+    }
+}
+
+fn entry_line(l: &str) -> EntryLine<'_> {
+    if l.trim().is_empty() {
+        return EntryLine::Blank;
+    }
+    if l.starts_with("//") || l.starts_with("    ///") {
+        return EntryLine::Comment;
+    }
+    if l == "}" {
+        return EntryLine::Close;
+    }
+    if matches!(l, "#[repr(C)]" | "#[repr(C, packed)]" | "#[repr(transparent)]" | "#[derive(Clone, Copy)]")
+        || l.strip_prefix("#[repr(C, align(")
+            .and_then(|r| r.strip_suffix("))]"))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return EntryLine::Attr;
+    }
+    if let Some(n) = l.strip_prefix("pub struct ").or_else(|| l.strip_prefix("pub union ")).and_then(|r| r.strip_suffix(" {")) {
+        if is_ident(n) {
+            return EntryLine::Open(n);
+        }
+    }
+    if let Some((n, t)) = l.strip_prefix("pub struct ").and_then(|r| r.strip_suffix(");")).and_then(|r| r.split_once("(pub ")) {
+        if is_ident(n) && entry_type(t) {
+            return EntryLine::Newtype(n);
+        }
+    }
+    if let Some((f, t)) = l.strip_prefix("    pub ").and_then(|r| r.strip_suffix(',')).and_then(|r| r.split_once(": ")) {
+        if is_ident(f.strip_prefix("r#").unwrap_or(f)) && entry_type(t) {
+            return EntryLine::Member;
+        }
+    }
+    EntryLine::Other
+}
+
+/// The entry each line of an entry table belongs to (0-based lines): an entry's attribute lines, its `pub struct`
+/// or `pub union` line, its members and its closing `}`, or its one newtype line. Lines outside every entry: `None`.
+fn entry_of_lines(lines: &[&str]) -> Vec<Option<String>> {
+    let mut out = vec![None; lines.len()];
+    let mut open: Option<&str> = None;
+    let mut pending: Vec<usize> = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let kind = entry_line(l);
+        if let Some(n) = open {
+            out[i] = Some(n.to_string());
+            if kind == EntryLine::Close {
+                open = None;
+            }
+            continue;
+        }
+        match kind {
+            EntryLine::Attr => pending.push(i),
+            EntryLine::Open(n) | EntryLine::Newtype(n) => {
+                for p in pending.drain(..).chain([i]) {
+                    out[p] = Some(n.to_string());
+                }
+                if matches!(kind, EntryLine::Open(_)) {
+                    open = Some(n);
+                }
+            }
+            EntryLine::Comment if l.starts_with("///") => {}
+            _ => pending.clear(),
+        }
+    }
+    out
+}
+
+/// AFFECTED-LAYOUT-ROWS: the entries a base diff (`git diff -U0`) changes in entry table `file` (current text `text`),
+/// when it changes only entries: the file has one plain modification section (no new, deleted, renamed, copied or
+/// binary file, no mode change), the `+` lines are the current text's lines where the hunks say (a stale diff is not
+/// trusted), and every added or removed line is a line the generator writes for an entry ([`entry_line`]) that lies
+/// inside an entry of its text (the current text for `+`, the base text rebuilt from the diff for `-`), or a blank or
+/// comment line. Each changed entry adds its name, and every entry whose members name a changed entry adds its own
+/// (to the fixpoint: a containing type's layout changes with it). `None`: anything else (code, a constant, a macro,
+/// an attribute outside an entry, an unreadable diff): the caller selects by the module, as before.
+fn entry_change(diff: &str, file: &str, text: &str) -> Option<BTreeSet<String>> {
+    let header = format!("diff --git a/{file} b/{file}");
+    let mut sections = diff.split("\ndiff --git ").enumerate().map(|(k, s)| if k == 0 { s.to_string() } else { format!("diff --git {s}") });
+    let sec = sections.find(|s| s.lines().next() == Some(header.as_str()))?;
+    if sections.any(|s| s.lines().next() == Some(header.as_str())) {
+        return None;
+    }
+    let new: Vec<&str> = text.lines().collect();
+    // Hunks: (new start, new count, removed lines, added lines), in file order.
+    let mut hunks: Vec<(usize, usize, Vec<&str>, Vec<&str>)> = Vec::new();
+    for l in sec.lines().skip(1) {
+        if let Some(h) = l.strip_prefix("@@ ") {
+            let new_part = h.split(' ').nth(1)?.strip_prefix('+')?;
+            let (s, c) = new_part.split_once(',').unwrap_or((new_part, "1"));
+            hunks.push((s.parse().ok()?, c.parse().ok()?, Vec::new(), Vec::new()));
+        } else if hunks.is_empty() && (l.starts_with("--- ") || l.starts_with("+++ ") || l.starts_with("index ")) || l.starts_with('\\') {
+            continue;
+        } else if let Some(body) = l.strip_prefix('-') {
+            hunks.last_mut()?.2.push(body);
+        } else {
+            // Anything but an added line (`new file`, `deleted file`, `rename`, `copy`, `Binary`, a mode line, a line
+            // no -U0 hunk has) is not a plain modification: None.
+            let body = l.strip_prefix('+')?;
+            hunks.last_mut()?.3.push(body);
+        }
+    }
+    if hunks.is_empty() {
+        return None;
+    }
+    // The base text: the current lines with each hunk's added lines replaced by its removed ones. Old line numbers of
+    // the removed lines are kept to find their entries in it.
+    let mut old: Vec<&str> = Vec::new();
+    let mut removed_at: Vec<usize> = Vec::new();
+    let mut next = 0usize; // 0-based index of the next current line not yet copied
+    for (start, count, minus, plus) in &hunks {
+        // `-U0`: a hunk that adds nothing names the line before the removal (0: the start of the file).
+        let at = if *count == 0 { *start } else { start.checked_sub(1)? };
+        if at < next || at + count > new.len() || plus.len() != *count || new[at..at + count] != plus[..] {
+            return None;
+        }
+        old.extend_from_slice(&new[next..at]);
+        removed_at.extend(old.len()..old.len() + minus.len());
+        old.extend(minus.iter().copied());
+        next = at + count;
+    }
+    old.extend_from_slice(&new[next..]);
+    let (new_of, old_of) = (entry_of_lines(&new), entry_of_lines(&old));
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut take = |l: &str, entry: &Option<String>| -> Option<()> {
+        match (entry_line(l), entry) {
+            (EntryLine::Other, _) => None,
+            (_, Some(n)) => {
+                names.insert(n.clone());
+                Some(())
+            }
+            (EntryLine::Blank | EntryLine::Comment, None) => Some(()),
+            _ => None,
+        }
+    };
+    for &i in &removed_at {
+        take(old[i], &old_of[i])?;
+    }
+    for (start, count, ..) in hunks.iter().filter(|h| h.1 > 0) {
+        for i in start - 1..start - 1 + count {
+            take(new[i], &new_of[i])?;
+        }
+    }
+    // Containing entries, in the current text: an entry whose member or newtype line names a changed entry.
+    loop {
+        let mut grew = false;
+        for (i, l) in new.iter().enumerate() {
+            let Some(n) = &new_of[i] else { continue };
+            if names.contains(n) || !matches!(entry_line(l), EntryLine::Member | EntryLine::Newtype(_)) {
+                continue;
+            }
+            // Every word of the line: its types, and a field that shares a changed entry's name (more, never less).
+            if l.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| names.contains(w)) {
+                names.insert(n.clone());
+                grew = true;
+            }
+        }
+        if !grew {
+            return Some(names);
+        }
+    }
+}
+
+/// Whether `text` names `word` as a whole identifier (not as part of a longer one).
+fn names_word(text: &str, word: &str) -> bool {
+    let b = text.as_bytes();
+    let id = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    text.match_indices(word).any(|(i, _)| (i == 0 || !id(b[i - 1])) && b.get(i + word.len()).is_none_or(|&c| !id(c)))
 }
 
 /// The selection for a set of changed files (paths relative to the repository root, `/`).
@@ -2385,6 +2818,7 @@ fn select_files(repo: &Repo, files: &[String], products: bool, tier: Tier) -> Se
                 sel.notes.push(format!("{f}: a validation script with self-tests ({}; not FULL)", tests.join(", ")));
             }
             Some(Class::AllConf) => sel.all_conf(repo, &format!("{f}: every conformance program")),
+            Some(Class::CrtObject) => crt_map(repo, f, &mut sel),
             Some(Class::Records) => {
                 sel.xtask_tests = true;
                 sel.xtask_cmds.insert("static".to_string());
@@ -2497,11 +2931,11 @@ impl TrainClass {
         let file = f.rsplit('/').next().unwrap_or(f);
         if f.starts_with("xtask/") {
             TrainClass::Xtask
-        } else if f.starts_with("csys/") || f.starts_with("crates/abi/") || f.starts_with("crates/libc-so/") || f.starts_with("crates/libm-so/") || f.starts_with("crates/native/link/") || [".map", ".ld", ".lds", ".version"].iter().any(|e| f.ends_with(e)) || f.starts_with("scripts/") {
+        } else if f.starts_with("csys/") || f.starts_with("crates/abi/") || f.starts_with("crates/libc-so/") || f.starts_with("crates/libm-so/") || f.starts_with("crates/native/link/") || crate_linker_input(f) || f.starts_with("scripts/") {
             TrainClass::Image
         } else if matches!(f, "spec/clauses.tsv" | "spec/symbols.tsv" | "spec/primitives.tsv") || ["spec/abi/", "spec/unicode/", "include/", "libc-include/", "headers/", "crates/math/fits/", "crates/math/src/coeffs/"].iter().any(|p| f.starts_with(p)) || file.ends_with("_gen.rs") || file == "tables.rs" || file == "builtin_items.rs" || (f.starts_with("crates/") && f.contains("/src/") && !f.ends_with(".rs")) {
             TrainClass::Generated
-        } else if file == "build.rs" || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || f.starts_with(".cargo/") {
+        } else if build_config(f) {
             TrainClass::Config
         } else {
             TrainClass::Unknown
@@ -2594,10 +3028,14 @@ impl Selection {
                     ordinary_mapping(repo, f, self);
                 }
                 let owner = if f.starts_with("csys/") { Some(CSYS_CRATE.to_string()) } else { repo.crate_of(f).map(|c| c.name.clone()) };
+                // AFFECTED-LAYOUT-ROWS: in the direct tier, an entries-only change of an entry table reaches the
+                // dependents only through the modules naming a changed entry (their crates' unit tests come from the
+                // mapping above), and a file of the crate's `tests/` is compiled into its own targets only.
+                let alone = self.direct && (repo.entry_change(f).is_some() || repo.crate_of(f).is_some_and(|c| f[c.dir.len() + 1..].starts_with("tests/")));
                 if let Some(o) = owner {
                     add(&mut self.clippy, o.clone(), &why);
                     add(&mut self.libs, o.clone(), &why);
-                    let hop: Vec<String> = repo.crates.iter().filter(|c| c.deps.contains(&o)).map(|c| c.name.clone()).collect();
+                    let hop: Vec<String> = if alone { Vec::new() } else { repo.crates.iter().filter(|c| c.deps.contains(&o)).map(|c| c.name.clone()).collect() };
                     for d in &hop {
                         add(&mut self.libs, d.clone(), &format!("{why} (depends on `{o}`)"));
                     }
@@ -2651,6 +3089,12 @@ fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
     for (_, _, via, why) in TOOL_REACH.iter().filter(|(dir, ext, _, _)| tool_reached(f, dir, ext)) {
         readers.extend(readers_of(repo, &format!("tools/{via}"), &format!("{f}: reached through tools/{via} ({why})"), sel));
     }
+    // WEBSITE-LIBNIJI-ORG (D-X.187): a file of the site's sources selects the site's own check (the whole build and
+    // its link check), and no test: the generator's suite is reached by that command, not named by a test.
+    if f.starts_with(WEBSITE_DIR) {
+        sel.xtask_cmds.insert("website".to_string());
+        readers.push("`cargo xtask website`".to_string());
+    }
     readers.sort();
     readers.dedup();
     if readers.is_empty() {
@@ -2666,16 +3110,24 @@ fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<String> {
     readers_of(repo, f, &format!("{f}: the source names the file"), sel)
 }
 
+/// WEBSITE-LIBNIJI-ORG (D-X.187): the libniji.org site's sources. A change under it is docs (`docs_readers`) and
+/// selects `cargo xtask website`.
+const WEBSITE_DIR: &str = "website/";
+
 /// XTASK-AFFECTED-TOOL-TESTS: operator tools under `tools/` (rule 2) that a test reaches at run time without naming
 /// the file, so `names_path` cannot see them: `(directory or file, extension, the path the test names, why)`, the
 /// paths relative to `tools/` (written in full, this module's own text would name them and read as their reader). A
 /// changed file under the directory (direct children only) with that extension (`""`: any), or the file itself,
 /// selects the readers of the named path. The tools a test names directly (`tools/probe/probe` in
 /// `xtask/tests/probe_client.rs`, the `tools/deb` steps, `tools/hottext/runner.sh`, ...) need no row.
-const TOOL_REACH: [(&str, &str, &str, &str); 3] = [
+const TOOL_REACH: [(&str, &str, &str, &str); 5] = [
     ("hottext/", ".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
     ("deb/copyright", "", "deb/system.sh", "system.sh stages it in the symbols-only run"),
     ("deb/system/", "", "deb/system.sh", "system.sh stages its configuration files in the symbols-only run"),
+    // AFFECTED-PACKAGING-LD: the packages' `libc.so`/`libm.so` linker scripts (manifest.tsv text rows) are packaging
+    // data, not a link input of the products.
+    ("deb/coexist/", "", "deb/check.sh", "manifest.py lint requires each text row's file; build.sh installs it in niji6-dev and check.sh compares the package's copy"),
+    ("deb/system/", ".ld", "deb/check-system.sh", "manifest.py lint requires each text row's file; check-system.sh compares libc6-dev's copy"),
 ];
 
 /// Whether changed file `f` is reached through a `TOOL_REACH` row `(dir, ext)`: `tools/<dir>` itself, or a direct
@@ -2797,12 +3249,20 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         };
         let root = parts.len() == 1 && (name == "lib" || name == "main");
         if sel.direct && !root {
-            sel.narrow_direct(repo, &cname, &name, f);
+            match repo.entry_change(f) {
+                Some(entries) => sel.narrow_entries(repo, &cname, &name, f, &entries),
+                None => sel.narrow_direct(repo, &cname, &name, f),
+            }
         } else if !NARROW.contains(&cname.as_str()) || root {
             let why = if root { format!("{f}: crate root file (wide)") } else { format!("{f}: `{cname}` is shared infrastructure (wide)") };
             sel.wide(repo, &cname, &why);
         } else {
             sel.narrow(repo, &cname, &name, f);
+        }
+        if repo.image.ldso.contains(&(cname.clone(), name.clone())) {
+            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
+                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: compiled only into ld.so, which the test runs from the products"));
+            }
         }
         return;
     }
@@ -2810,7 +3270,8 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         add(&mut sel.clippy, cname.clone(), &format!("{f} changed"));
         let parts: Vec<&str> = inner.split('/').collect();
         let own = if parts.len() == 1 { parts[0].trim_end_matches(".rs") } else { parts[0] };
-        let namers = support_namers(repo, &c.dir, &cname, &parts, f);
+        let users = support_users(repo, &cname, &parts, f);
+        let namers = support_namers(repo, &c.dir, &cname, &parts, f).or_else(|| users.clone());
         let mut found = false;
         for t in repo.targets.iter().filter(|t| t.krate == cname) {
             if t.name == own {
@@ -2819,7 +3280,10 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
             }
             if parts.len() > 1 && t.support.contains(parts[0]) {
                 if let Some(n) = &namers {
-                    if n.contains(&t.name) {
+                    if n.contains(&t.name) && users.is_some() {
+                        let how = if t.uses.is_some() { "compiles the file (through `#[path]`, `mod` or `include!`)" } else { "names the directory and its includes cannot be followed" };
+                        add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test {how}"));
+                    } else if n.contains(&t.name) {
                         add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test names the file (or a file of `{}` that names it)", parts[0]));
                     }
                 } else {
@@ -2830,6 +3294,14 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
             // Another target that includes the file (`#[path = "x.rs"] mod`, `include!`, `include_str!`).
             if parts.len() == 1 && t.name != own && t.text.lines().any(|l| l.contains(parts[0]) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
                 add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test names the file"));
+            }
+        }
+        // AFFECTED-SELECTION-FOLLOWUPS: a target of another crate that includes the file by a path through this crate's
+        // directory (`#[path = "../../core/tests/support/verdict.rs"]` in niji-math's tests).
+        let through = format!("{}/{rest}", c.dir.rsplit('/').next().unwrap_or(&c.dir));
+        for t in repo.targets.iter().filter(|t| t.krate != cname) {
+            if t.text.lines().any(|l| l.contains(&through) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
+                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` includes the file by path", t.krate));
             }
         }
         if !found {
@@ -2932,6 +3404,57 @@ fn support_namers(repo: &Repo, dir: &str, krate: &str, parts: &[&str], f: &str) 
     }
     let namers: BTreeSet<String> = repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]) && stems.iter().any(|s| t.text[..t.own].contains(s.as_str()))).map(|t| t.name.clone()).collect();
     (!namers.is_empty()).then_some(namers)
+}
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the files of `cands` (the Rust files of a target's support directories, relative
+/// paths) that a Rust source `text` brings into its test target, read per line outside `//` comments:
+/// * a line that names a candidate's file name (`#[path = "support/oracle.rs"]`, `include!("x.rs")`, a path in a
+///   string): that candidate;
+/// * a module declaration without a path (`mod common;`, `pub mod kernel;`): every candidate named `<m>.rs` or
+///   `<m>/mod.rs`, whichever directory it is in.
+///
+/// Both over-approximate (another directory's file of the same name, a name in a string read at run time): more
+/// targets, never fewer. `None` when a line includes a file (`#[path`, `include!`, `include_str!`, `include_bytes!`)
+/// without a string literal (a path this reading cannot see), or a module declaration names a support directory that
+/// holds no `mod.rs`.
+fn support_edges<'c>(text: &str, cands: &[&'c str]) -> Option<Vec<&'c str>> {
+    let mut out = Vec::new();
+    for l in text.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
+        if ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k)) && !l.contains('"') {
+            return None;
+        }
+        if l.contains(".rs") {
+            out.extend(cands.iter().filter(|c| l.contains(c.rsplit('/').next().unwrap_or(c))));
+        }
+        let decl = ["pub(crate) mod ", "pub(super) mod ", "pub mod ", "mod "].iter().find_map(|k| l.strip_prefix(k));
+        if let Some(m) = decl.and_then(|m| m.strip_suffix(';')).map(str::trim).filter(|m| is_ident(m)) {
+            let (file, dir, sub) = (format!("/{m}.rs"), format!("/{m}/mod.rs"), format!("/{m}/"));
+            let before = out.len();
+            out.extend(cands.iter().filter(|c| c.ends_with(&file) || c.ends_with(&dir)));
+            // A module named as a support directory that holds no `mod.rs`: what it brings in cannot be told.
+            if out.len() == before && cands.iter().any(|c| c.contains(&sub)) {
+                return None;
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    Some(out)
+}
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the targets of `krate` that compile a Rust file `f` of a `tests/` support directory
+/// `parts[0]` (`Target::uses` holds it), with every target naming the directory whose `uses` cannot be told. `None`
+/// (every target naming the directory, as before) for a non-Rust file, or a file no target is known to compile (a
+/// new file, or one only something else reads).
+fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -> Option<BTreeSet<String>> {
+    if parts.len() < 2 || !f.ends_with(".rs") {
+        return None;
+    }
+    let naming = || repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]));
+    if !naming().any(|t| t.uses.as_ref().is_some_and(|u| u.contains(f))) {
+        return None;
+    }
+    Some(naming().filter(|t| t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect())
 }
 
 /// GATE-TIER-3b: the C entry points through which an oracle program prints the output its test compares.
@@ -3133,6 +3656,95 @@ fn machine_export(f: &str, s: &str) -> Option<&'static [&'static str]> {
     MACHINE_EXPORTS.iter().find(|(x, y, t)| *x == file && *y == s && !t.is_empty()).map(|(_, _, t)| *t)
 }
 
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: xtask steps that name a csys symbol to find it in what they build and run
+/// (`cargo xtask <command>`); a symbol named there selects the command (with the products), not FULL.
+const XTASK_ASM_STEPS: &[(&str, &str)] = &[("xtask/src/native_examples.rs", "native")];
+
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the loader's test targets, (crate, name prefix): what reaches code linked into
+/// ld.so only (`ld_names.S`) or used only by the loader (`tool.S`, through `crates/boundary/src/ld/`).
+const LOADER_TARGETS: &[(&str, &str)] = &[("niji-boundary", "dl_"), ("niji-boundary", "ld"), ("niji-ld", "dl"), ("niji-ld", "ld")];
+
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: an exported C symbol of `f` that `MACHINE_EXPORTS` does not list (direct tier):
+/// the test targets that name it, the conformance programs that call it, and, when `spec/symbols.tsv` lists it, the
+/// targets and programs of its spec section (the products tests reach an entry through its section, as
+/// `narrow_direct` selects them for a Rust entry). `Err(symbol)` when nothing reaches one of them (the caller
+/// escalates).
+fn abi_reach<'a>(repo: &Repo, f: &str, abi: &[&'a str], sel: &mut Selection) -> Result<(), &'a str> {
+    for &s in abi {
+        let sec = repo.abi_sections.get(s).copied();
+        let mut n = 0;
+        for t in &repo.targets {
+            let why = if is_word(&t.text, s) {
+                format!("{f}: the test names exported `{s}`")
+            } else if let Some(x) = sec.filter(|x| t.sections.contains(x)) {
+                format!("{f}: exported `{s}` is of spec section {x} (spec/symbols.tsv), which the test carries")
+            } else {
+                continue;
+            };
+            n += 1;
+            add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &why);
+        }
+        let callers: BTreeSet<&str> = repo.csys_refs.get(s).into_iter().flatten().filter(|r| !r.decl && r.file.starts_with("conformance/c/") && r.file.ends_with(".c")).map(|r| r.file["conformance/c/".len()..].trim_end_matches(".c")).collect();
+        for c in &repo.conf {
+            let why = if callers.contains(c.name.as_str()) {
+                format!("{f}: the program calls exported `{s}`")
+            } else if let Some(x) = sec.filter(|x| c.sections.contains(x)) {
+                format!("{f}: exported `{s}` is of spec section {x} (spec/symbols.tsv), which the program carries")
+            } else {
+                continue;
+            };
+            n += 1;
+            add(&mut sel.conf, c.name.clone(), &why);
+        }
+        if n == 0 {
+            return Err(s);
+        }
+    }
+    sel.notes.push(format!("{f}: exported {} (not in MACHINE_EXPORTS): the tests and programs that name them or carry their spec section", abi.join(", ")));
+    Ok(())
+}
+
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the test targets whose source names assembly file `f` (its file name) or one of
+/// `names`.
+fn asm_namers(repo: &Repo, f: &str, names: &[String], sel: &mut Selection) {
+    let file = f.rsplit('/').next().unwrap_or(f);
+    for t in &repo.targets {
+        let why = if t.text.contains(file) {
+            format!("{f}: the test names the file")
+        } else if let Some(w) = names.iter().find(|w| is_word(&t.text, w)) {
+            format!("{f}: the test names `{w}`")
+        } else {
+            continue;
+        };
+        add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &why);
+    }
+}
+
+/// XTASK-PRECHECK-SKIP-ASM-AFFECTED (direct tier): a start object source (`csys/start/*.S`) or the owner shims
+/// (`csys/owner/owner.S`): the test targets that name the file or its stem (`crti`, `gcrt1`: the products tests that
+/// link them) and clippy of the crate whose build compiles csys; for the owner shims (linked into libc.so.6, which
+/// the dynamic-link programs load) also every conformance program. A conformance program links `niji-crt1.o` or
+/// `niji-rcrt1.o` alone (`conformance/run.sh`, `-nostdlib`; both from `machine/entry.S`), never a `csys/start`
+/// object, so a start object is not selected for them; one no test names stays FULL. The wide and full tiers still
+/// escalate.
+fn crt_map(repo: &Repo, f: &str, sel: &mut Selection) {
+    if !sel.direct {
+        return sel.full.push(format!("{f}: csys/ (the C layer under everything; only its assembly sources are mapped)"));
+    }
+    let file = f.rsplit('/').next().unwrap_or(f);
+    let before = sel.tests.len();
+    asm_namers(repo, f, &[file.trim_end_matches(".S").to_string()], sel);
+    add(&mut sel.clippy, CSYS_CRATE.to_string(), &format!("{f} changed"));
+    if f == crate::so::OWNER_SHIMS {
+        sel.all_conf(repo, &format!("{f}: linked into libc.so.6, which the dynamic-link programs load"));
+        sel.notes.push(format!("{f}: linked into libc.so.6 (owner shims): every conformance program and the tests naming it"));
+    } else if sel.tests.len() == before {
+        sel.full.push(format!("{f}: a start object no test names"));
+    } else {
+        sel.notes.push(format!("{f}: a start object, linked only by the tests naming it (conformance programs link niji-crt1.o or niji-rcrt1.o alone)"));
+    }
+}
+
 fn csys_map(repo: &Repo, f: &str, sel: &mut Selection) {
     csys_map_in(repo, f, sel, &mut BTreeSet::new());
 }
@@ -3143,18 +3755,25 @@ fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut BTreeSet<St
     seen.insert(f.to_string());
     let direct = sel.direct;
     let mut siblings: BTreeSet<&str> = BTreeSet::new();
-    let mut full = |why: String| sel.full.push(format!("{f}: {why}"));
+    let full = |sel: &mut Selection, why: String| sel.full.push(format!("{f}: {why}"));
     let Some(cf) = repo.csys.get(f) else {
-        return full("a csys file not in the tree (new or deleted): cannot map its symbols".into());
+        return full(sel, "a csys file not in the tree (new or deleted): cannot map its symbols".into());
     };
     if cf.generated {
-        return full("generated by `cargo xtask csys-gen` (its check runs in the full gate)".into());
+        return full(sel, "generated by `cargo xtask csys-gen` (its check runs in the full gate)".into());
     }
     let Some(symbols) = cf.symbols.as_ref().filter(|s| !s.is_empty()) else {
-        return full("a csys source whose symbols cannot be read statically (C, or a macro/include/.set)".into());
+        // XTASK-PRECHECK-SKIP-ASM-AFFECTED: FULL stays (the train's), and the direct tier adds the tests that name the
+        // file or one of its `niji_` names, which the bounded set alone did not run.
+        if direct {
+            asm_namers(repo, f, &cf.labels, sel);
+        }
+        return full(sel, "a csys source whose symbols cannot be read statically (C, or a macro/include/.set)".into());
     };
     let mut users: BTreeSet<&str> = BTreeSet::new();
     let mut exported: Vec<(&str, &[&str])> = Vec::new();
+    let mut abi: Vec<&str> = Vec::new();
+    let mut steps: BTreeSet<&str> = BTreeSet::new();
     let mut layout: BTreeSet<&str> = BTreeSet::new();
     for s in symbols {
         if !s.starts_with("niji_") {
@@ -3163,7 +3782,14 @@ fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut BTreeSet<St
                     exported.push((s, t));
                     continue;
                 }
-                None => return full(format!("defines `{s}`, which may be part of the exported C ABI")),
+                // XTASK-PRECHECK-SKIP-ASM-AFFECTED: an exported symbol `MACHINE_EXPORTS` does not list is reached
+                // through the C ABI, by the tests and programs that name it and those of its spec section
+                // (`abi_reach`); its word occurrences elsewhere (`read`, `close`) are not callers of this definition.
+                None if direct => {
+                    abi.push(s);
+                    continue;
+                }
+                None => return full(sel, format!("defines `{s}`, which may be part of the exported C ABI")),
             }
         }
         for r in repo.csys_refs.get(s).into_iter().flatten().filter(|r| r.file != f) {
@@ -3187,14 +3813,41 @@ fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut BTreeSet<St
                 siblings.insert(&r.file);
                 continue;
             }
+            // XTASK-PRECHECK-SKIP-ASM-AFFECTED: an xtask step that names the symbol (`native_examples.rs` finds
+            // `niji_machine_barrier` in the built examples) is selected with its products; its Rust users still count.
+            if let Some((_, cmd)) = XTASK_ASM_STEPS.iter().find(|(p, _)| *p == r.file).filter(|_| direct) {
+                steps.insert(cmd);
+                continue;
+            }
             if !(rust || program) {
-                return full(format!("`{s}` is named by `{}` (not a Rust or conformance source)", r.file));
+                return full(sel, format!("`{s}` is named by `{}` (not a Rust or conformance source)", r.file));
             }
             users.insert(&r.file);
         }
     }
-    if users.is_empty() && exported.is_empty() && siblings.is_empty() {
-        return full("no Rust or conformance source uses its symbols".into());
+    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: a file the product build links into ld.so (`so.rs` names it) whose symbols no
+    // source uses (`ld_names.S`: ld.so's own `strcmp`), or whose Rust users are all loader code
+    // (`crates/boundary/src/ld/`, `tool.S`), is reached through the loader: its targets run (`LOADER_TARGETS`).
+    let linked_into_ld = repo.xtask_texts.iter().any(|(p, t)| p == "xtask/src/so.rs" && t.contains(&format!("\"{f}\"")));
+    let loader = direct && f.starts_with("csys/src/machine/") && ((users.is_empty() && linked_into_ld) || (!users.is_empty() && users.iter().all(|u| u.starts_with("crates/boundary/src/ld/"))));
+    if users.is_empty() && exported.is_empty() && siblings.is_empty() && abi.is_empty() && steps.is_empty() && !loader {
+        return full(sel, "no Rust or conformance source uses its symbols".into());
+    }
+    if !abi.is_empty() {
+        if let Err(s) = abi_reach(repo, f, &abi, sel) {
+            return full(sel, format!("defines `{s}`, which may be part of the exported C ABI, and no test or conformance program names it nor carries its spec section"));
+        }
+    }
+    for cmd in &steps {
+        sel.xtask_cmds.insert(cmd.to_string());
+        sel.example_steps = true;
+        sel.notes.push(format!("{f}: its symbols are named by the xtask step `cargo xtask {cmd}`, selected with the products it links against"));
+    }
+    if loader {
+        for t in repo.targets.iter().filter(|t| LOADER_TARGETS.iter().any(|(k, p)| t.krate == *k && t.name.starts_with(p))) {
+            add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: linked into ld.so; reached through the loader (LOADER_TARGETS)"));
+        }
+        sel.notes.push(format!("{f}: loader code (linked into ld.so by `cargo xtask so`, used by no source or only by crates/boundary/src/ld/): the loader targets"));
     }
     for (s, targets) in &exported {
         for t in targets.iter() {
@@ -3354,6 +4007,11 @@ fn csys_user(repo: &Repo, f: &str, u: &str, symbols: &[String], sel: &mut Select
     // A trait method (`impl T for X`, or a default body in `trait T`) is called through the
     // trait without naming this module, which neither the module graph nor a name search sees.
     if let Some(w) = fn_list.iter().find(|w| in_trait(&node.text, w)) {
+        // XTASK-PRECHECK-SKIP-ASM-AFFECTED (direct tier): the module as if it changed, which is the selection an edit of
+        // the method's own body gets (`sys.rs` for `Machine::cpuid`); the wide tier still escalates.
+        if sel.direct {
+            return fallback(sel, &format!("`{w}` uses its symbols and is a trait method, reached through the trait: the selection an edit of its body gets"));
+        }
         sel.full.push(format!("{f}: {u}: `{w}` uses its symbols and is a trait method (reached through the trait, not by name)"));
         return;
     }
@@ -3403,10 +4061,16 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
 /// `None` without git history or base (a VM tree: the caller keeps the sync's `.changed.xtask`, if any). An untracked
 /// file is not in it, so it is never shown to be test-only.
 fn git_xtask_diff(root: &Path, base: &str) -> Option<String> {
+    git_base_diff(root, base, "xtask/")
+}
+
+/// `git diff -U0` of directory `dir` (the working tree against the merge base with `base`); `None` without git
+/// history or base. Shared by the xtask diff (D-X.41) and the entry tables' diff (AFFECTED-LAYOUT-ROWS).
+fn git_base_diff(root: &Path, base: &str, dir: &str) -> Option<String> {
     git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok()?;
     let base = if git(root, &["rev-parse", "--verify", "--quiet", base]).is_ok() { base } else if base == "origin/main" { "main" } else { return None };
     let mb = git(root, &["merge-base", "HEAD", base]).ok()?;
-    git(root, &["diff", "-U0", "--no-color", "--no-ext-diff", mb.trim(), "--", "xtask/"]).ok()
+    git(root, &["diff", "-U0", "--no-color", "--no-ext-diff", mb.trim(), "--", dir]).ok()
 }
 
 /// Changed file names: the working tree against the merge base with `base`, plus untracked.
@@ -3864,14 +4528,19 @@ fn conformance_failures(build: &Path, own: &str) -> String {
     for (name, why) in failed {
         let how: Vec<String> = details.get(name).into_iter().flatten().cloned().collect();
         out.push_str(&format!("conformance FAILED: {name}: {}\n", if how.is_empty() { why.to_string() } else { how.join("; ") }));
-        // The run's stderr file, as run.sh names it (`<name>.log.stderr`, or `<name>.log.<run>.stderr` for one run of a
-        // dynamic-link program); its stdout sits beside it.
-        let stderr = why.split_once("stderr: conformance/build/").map(|(_, f)| f.split(')').next().unwrap_or(f));
-        if let Some(file) = stderr.and_then(|f| f.strip_suffix(".stderr")).filter(|f| !f.is_empty() && !f.contains('/')) {
+        // The run's stderr file, as run.sh names it in the FAIL line (`<name>.log.stderr`, `<name>.log.<run>.stderr` for
+        // one run of a dynamic-link program, `<name>.lh.log...` under --niji-headers); its stdout sits beside it.
+        let in_build = |key: &str| {
+            why.split_once(key).map(|(_, f)| f.split(')').next().unwrap_or(f)).filter(|f| !f.is_empty() && !f.contains('/'))
+        };
+        // A build failure's log, as the FAIL line names it (`see conformance/build/<name>[.lh].log`); a line naming
+        // none (older formats, helper failures) falls back to `<name>.log`.
+        let build_log = in_build("see conformance/build/").map_or_else(|| format!("{name}.log"), str::to_string);
+        if let Some(file) = in_build("stderr: conformance/build/").and_then(|f| f.strip_suffix(".stderr")).filter(|f| !f.is_empty()) {
             out.push_str(&conf_tail("stdout", &build.join(format!("{file}.stdout"))));
             out.push_str(&conf_tail("stderr", &build.join(format!("{file}.stderr"))));
-        } else if build.join(format!("{name}.log")).exists() && (why.contains("does not build") || why.contains("helper")) {
-            out.push_str(&conf_tail("build log", &build.join(format!("{name}.log"))));
+        } else if build.join(&build_log).exists() && (why.contains("does not build") || why.contains("helper")) {
+            out.push_str(&conf_tail("build log", &build.join(&build_log)));
         }
     }
     out
@@ -4026,49 +4695,54 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
         // and before this a test bug that shows only in a libniji process sat on next unseen by the direct tier.
         let second = |c: &str, ts: &[&str]| second_pass(interpose, c, ts);
         // The native pass runs on the products.
-        let products = needs_products(repo, sel) || per.iter().any(|(c, ts)| second(c, ts));
-        let mut products_cmd = Command::new(&cargo);
-        products_cmd.args(["xtask", "so"]);
-        if sel.xtask_tests && products {
-            // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
-            // products go beside the products build when the memory allows; the targets that run products go after it.
-            let (beside, after) = xtask_test_split(root);
-            let mut beside_cmd = Command::new(&cargo);
-            beside_cmd.args(&beside);
-            match side_by_side_room(memory_room()) {
-                Ok(why) => {
-                    println!("note: the xtask tests that run no products go beside the products build ({why})");
-                    // `cargo xtask so` is `cargo run -p xtask -- so`: it would wait for the `target/debug` build lock
-                    // that `cargo test -p xtask` holds while it compiles the tests. This process is that fresh xtask
-                    // binary, so the products build runs it directly (`/proc/self/exe`: the image this process runs,
-                    // even while cargo replaces `target/debug/xtask`).
-                    let mut products_cmd = Command::new("/proc/self/exe");
-                    products_cmd.arg("so");
-                    ok &= products_beside_xtask_tests(root, &log, &mut products_cmd, &mut beside_cmd);
+        let products = builds_products(root, repo, sel, per.iter().any(|(c, ts)| second(c, ts)));
+        // AFFECTED-LAYOUT-ROWS-2: the products build, the xtask tests and the crates' test passes are the steps of one
+        // bounded run (`run_steps`): a step starts when the steps it needs have ended, up to `step_slots` at a time
+        // (memory and free CPUs); each step's output is printed and logged in one piece, in this order.
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let host = host_free_cpus(&read(Path::new("/proc/stat")), &read(Path::new("/proc/loadavg")));
+        let (slots, why) = step_slots(memory_room(), cpus, host);
+        let overlap = slots > 1;
+        println!("note: {why}");
+        // The native pass's runner, made once by the first native step (`pass2::prepare`); `Err` once it failed. The
+        // native pass's lock of this tree (`pass2::lock`), taken with the runner and held to the end of the run.
+        let runner: std::sync::Mutex<Option<Result<String, ()>>> = std::sync::Mutex::new(None);
+        let native_lock = std::sync::Mutex::new(None);
+        let mut steps: Vec<RunStep<'_>> = Vec::new();
+        let built = products.then(|| {
+            // `cargo xtask so` is `cargo run -p xtask -- so`: beside another step it would wait for the `target/debug`
+            // build lock that `cargo test` holds while it compiles the tests. This process is that fresh xtask binary,
+            // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
+            // replaces `target/debug/xtask`).
+            let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo.as_str() });
+            cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
+            steps.push(RunStep::new("products (cargo xtask so)", cmd, None, false));
+            steps.len() - 1
+        });
+        if sel.xtask_tests {
+            let mut xtask = |label: &str, args: &[String], after: Option<usize>| steps.push(xtask_test_step(&cargo, label, args, after));
+            if let Some(p) = built {
+                // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
+                // products go beside the products build; the targets that run products go after it.
+                // AFFECTED-LAYOUT-ROWS-2: so do the unit tests that read products.
+                let (beside, after, units) = xtask_test_split(root);
+                xtask(XTASK_BESIDE_LABEL, &beside, None);
+                if !after.is_empty() {
+                    xtask("xtask tests on the fresh products", &after, Some(p));
                 }
-                Err(why) => {
-                    println!("note: the products build and the xtask tests run one after the other ({why})");
-                    ok &= step(root, &log, "products (cargo xtask so)", &mut products_cmd);
-                    ok &= step_out(root, &log, XTASK_BESIDE_LABEL, &mut beside_cmd, Some("xtask"), &mut std::io::stdout()) == Outcome::Ok;
+                if !units.is_empty() {
+                    xtask("xtask unit tests on the fresh products", &units, Some(p));
                 }
-            }
-            if !after.is_empty() {
-                ok &= step_out(root, &log, "xtask tests on the fresh products", Command::new(&cargo).args(&after), Some("xtask"), &mut std::io::stdout()) == Outcome::Ok;
-            }
-        } else {
-            if sel.xtask_tests {
-                ok &= step_out(root, &log, "xtask unit tests", Command::new(&cargo).args(["test", "-p", "xtask"]), Some("xtask"), &mut std::io::stdout()) == Outcome::Ok;
-            }
-            if products {
-                ok &= step(root, &log, "products (cargo xtask so)", &mut products_cmd);
+            } else {
+                xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), None);
             }
         }
         let nextest = crate::nextest::available(&cargo);
-        // The native pass's runner, made once on first use (`pass2::prepare`); `Err` once it failed.
-        let mut runner: Option<Result<String, ()>> = None;
-        // The native pass's lock of this tree (`pass2::lock`), taken with the runner and held to the end of the run.
-        let mut _native_lock = None;
+        let grouped = test_group_binaries(&read(&root.join(".config/nextest.toml")));
         for (c, ts) in &per {
+            // One crate's steps run one after the other, in today's order: the same tests in two passes at once could
+            // meet in the files they write. Different crates' steps may run side by side.
+            let mut prev: Option<usize> = None;
             for pass in 0..3 {
                 if pass > 0 && !second(c, ts) {
                     continue;
@@ -4079,56 +4753,85 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
                 if pass > 0 && ts.is_empty() && !lib {
                     continue;
                 }
-                let mut selection = vec!["-p".to_string(), c.to_string()];
-                if lib {
-                    selection.push(unit_tests_flag(repo, c).to_string());
-                }
-                for t in &ts {
-                    selection.extend(["--test".to_string(), t.to_string()]);
-                }
-                // Through nextest when the gate's `xtask test` uses it (`nextest.rs`): the same
-                // runner and serial groups, and the summary lines of a `cargo test` log.
-                let mut cmd = Command::new(&cargo);
-                crate::nextest::poison(&mut cmd);
-                if nextest {
-                    cmd.args(["xtask", "nextest"]);
-                } else {
-                    cmd.arg("test");
-                }
-                cmd.args(&selection);
-                cmd.args(pass_filter(pass, nextest, c, &ts));
-                if pass == 1 {
-                    let r = runner.get_or_insert_with(|| {
-                        let made = crate::pass2::lock(root).and_then(|held| {
-                            _native_lock = Some(held);
-                            crate::pass2::prepare(root)
-                        });
-                        let value = made.as_ref().ok().cloned();
-                        check_logged(&log, "native pass set-up (prefixed loader, lib/, runner)", made.map(|_| ())).ok().and(value).ok_or(())
-                    });
-                    let Ok(r) = r.clone() else {
-                        ok = false;
-                        continue;
+                // The first pass: what runs no products (`first_pass_split`) goes beside the products build, the
+                // products targets after it, as a step of their own. Without the overlap, one step as before.
+                let mut parts = vec![(ts.clone(), lib, built.is_some() && pass > 0, "")];
+                if pass == 0 && built.is_some() {
+                    let (early, early_lib, late, late_lib) = first_pass_split(repo, root, c, &ts, lib);
+                    let late_runs = !late.is_empty() || late_lib;
+                    parts = if !overlap || (late_runs && early.is_empty() && !early_lib) {
+                        vec![(ts.clone(), lib, late_runs, "")]
+                    } else if !late_runs {
+                        vec![(early, early_lib, false, "")]
+                    } else {
+                        vec![(early, early_lib, false, ""), (late, late_lib, true, " (products targets)")]
                     };
-                    if check_logged(&log, &format!("native copies of -p {c}"), crate::pass2::patch_listed(&cargo, root, &selection).map(|_| ())).is_err() {
-                        ok = false;
-                        continue;
+                }
+                for (ts, lib, needs_products, part) in parts {
+                    let mut selection = vec!["-p".to_string(), c.to_string()];
+                    if lib {
+                        selection.push(unit_tests_flag(repo, c).to_string());
                     }
-                    cmd.env(if nextest { crate::pass2::RUNNER_VIA } else { crate::pass2::RUNNER_VAR }, r).env(crate::pass2::PASS_VAR.0, crate::pass2::PASS_VAR.1);
+                    for t in &ts {
+                        selection.extend(["--test".to_string(), t.to_string()]);
+                    }
+                    // Through nextest when the gate's `xtask test` uses it (`nextest.rs`): the same
+                    // runner and serial groups, and the summary lines of a `cargo test` log.
+                    let mut cmd = Command::new(&cargo);
+                    crate::nextest::poison(&mut cmd);
+                    if nextest {
+                        cmd.args(["xtask", "nextest"]);
+                    } else {
+                        cmd.arg("test");
+                    }
+                    cmd.args(&selection);
+                    cmd.args(pass_filter(pass, nextest, c, &ts));
+                    if pass == 2 {
+                        cmd.args(["--features", crate::nextest::INTERPOSED_FEATURES]);
+                    }
+                    let label = format!("test -p {c}{}{part}", match pass {
+                        0 => "",
+                        1 => " (native)",
+                        _ => " (exports interposed)",
+                    });
+                    let mut s = RunStep::new(&label, cmd, Some(c), true);
+                    s.tests = true;
+                    s.group = in_test_group(grouped.as_ref(), c, lib, &ts);
+                    s.after.extend(prev);
+                    s.after.extend(built.filter(|_| needs_products));
+                    if pass == 1 {
+                        let (runner, native_lock, cargo, c) = (&runner, &native_lock, &cargo, c.to_string());
+                        s.prep = Some(Box::new(move |log: &Path, cmd: &mut Command, out: &mut dyn std::io::Write| {
+                            let made = runner
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .get_or_insert_with(|| {
+                                    let made = crate::pass2::lock(root).and_then(|held| {
+                                        *native_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(held);
+                                        crate::pass2::prepare(root)
+                                    });
+                                    let value = made.as_ref().ok().cloned();
+                                    check_into(log, "native pass set-up (prefixed loader, lib/, runner)", made.map(|_| ()), out).ok().and(value).ok_or(())
+                                })
+                                .clone();
+                            let Ok(r) = made else { return false };
+                            if check_into(log, &format!("native copies of -p {c}"), crate::pass2::patch_listed(cargo, root, &selection).map(|_| ()), out).is_err() {
+                                return false;
+                            }
+                            cmd.env(if nextest { crate::pass2::RUNNER_VIA } else { crate::pass2::RUNNER_VAR }, r).env(crate::pass2::PASS_VAR.0, crate::pass2::PASS_VAR.1);
+                            true
+                        }));
+                    }
+                    steps.push(s);
+                    prev = Some(steps.len() - 1);
                 }
-                if pass == 2 {
-                    cmd.args(["--features", crate::nextest::INTERPOSED_FEATURES]);
-                }
-                let label = format!("test -p {c}{}", match pass {
-                    0 => "",
-                    1 => " (native)",
-                    _ => " (exports interposed)",
-                });
-                match step_out(root, &log, &label, &mut cmd, Some(c), &mut std::io::stdout()) {
-                    Outcome::Ok => {}
-                    Outcome::Skipped => skipped.push(label),
-                    Outcome::Failed => ok = false,
-                }
+            }
+        }
+        for (label, outcome, skip_ok) in run_steps(root, &log, steps, slots, cpus) {
+            match outcome {
+                Outcome::Ok => {}
+                Outcome::Skipped if skip_ok => skipped.push(label),
+                _ => ok = false,
             }
         }
         for id in sel.test_sets.keys() {
@@ -4175,10 +4878,8 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
     if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
 }
 
-/// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products, and the log they write when they run
-/// beside the products build (appended to the run's log when both have ended, and kept).
+/// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products.
 const XTASK_BESIDE_LABEL: &str = "xtask tests that run no products";
-const XTASK_BESIDE_LOG: &str = "affected-xtask.log";
 
 /// GATE-BOUNDED-PARALLEL: the memory the products build and the xtask tests take side by side, with headroom. Measured
 /// on a Zen 1 host, 60 vCPU, from cold products (`anon` of the gate's cgroup, page cache left out): the xtask tests
@@ -4192,7 +4893,12 @@ const SIDE_BY_SIDE_BYTES: u64 = 6 << 30;
 /// fresh ones. The second is empty when no target runs products. `Repo::load` keeps no xtask targets (the xtask tests
 /// run whole), so the targets are listed here by cargo's own rule (`tests/*.rs`, `tests/*/main.rs`; xtask's manifest
 /// declares none): a target missed here would not run at all.
-fn xtask_test_split(root: &Path) -> (Vec<String>, Vec<String>) {
+/// AFFECTED-LAYOUT-ROWS-2: the unit tests that read products ([`product_unit_tests`]) are skipped by name in the
+/// first command and run by the same names in the third (`--bins` only; empty when there are none), so each unit test
+/// runs exactly once. A name is a substring filter for libtest; an integration target whose text holds one of the
+/// names goes to the second command, which runs unfiltered, so the skip drops none of its tests.
+fn xtask_test_split(root: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let units = product_unit_tests(root);
     let mut beside: Vec<String> = ["test", "-p", "xtask", "--bins"].map(String::from).to_vec();
     let mut after: Vec<String> = Vec::new();
     for p in sorted_dir(&root.join("xtask").join("tests")) {
@@ -4208,14 +4914,100 @@ fn xtask_test_split(root: &Path) -> (Vec<String>, Vec<String>) {
         } else {
             continue;
         };
-        let runs_products = names_products(&text);
+        let runs_products = names_products(&text) || units.iter().any(|u| text.contains(u.as_str()));
         let into = if runs_products { &mut after } else { &mut beside };
         into.extend(["--test".to_string(), name.and_then(|s| s.to_str()).unwrap_or_default().to_string()]);
     }
     if !after.is_empty() {
         after.splice(0..0, ["test", "-p", "xtask"].map(String::from));
     }
-    (beside, after)
+    let mut units_after = Vec::new();
+    if !units.is_empty() {
+        beside.push("--".into());
+        for u in &units {
+            beside.extend(["--skip".to_string(), u.clone()]);
+        }
+        units_after.extend(["test", "-p", "xtask", "--bins", "--"].map(String::from));
+        units_after.extend(units);
+    }
+    (beside, after, units_after)
+}
+
+/// PLANTS-PRODUCTS-ONCE: may the unit tests of package `krate` that libtest's `filters` select (none: all; `exact`:
+/// whole paths) read the products, by the rules the gate orders its steps with? xtask: a test of
+/// [`product_unit_tests`] may be selected ([`filter_may_select`]). Another package: a source under its `src/` names
+/// them ([`first_pass_split`]'s rule). An unknown or unnamed package: may.
+pub fn unit_tests_may_read_products(root: &Path, repo: &Repo, krate: Option<&str>, filters: &[String], exact: bool) -> bool {
+    match krate {
+        Some("xtask") => product_unit_tests_at(root).iter().any(|(segs, name)| filters.is_empty() || filters.iter().any(|f| filter_may_select(f, segs, name, exact))),
+        Some(c) => repo.crates.iter().find(|k| k.name == c).is_none_or(|k| {
+            let mut all = Vec::new();
+            files_under(&root.join(&k.dir).join("src"), &["rs"], &mut all);
+            all.is_empty() || all.iter().any(|f| names_products(&read(f)))
+        }),
+        None => true,
+    }
+}
+
+/// AFFECTED-LAYOUT-ROWS-2: the names of the xtask unit tests (functions under `xtask/src` with the test attribute)
+/// that may read products: the text from one test attribute to the next (or the file's end, so a helper after the
+/// last test counts for it) joins a products path (a `join` of `target/niji…` or of `niji`; this doc spells neither
+/// as code, since the scan reads this file too). Beside the products build such a test sees
+/// a half-written set (the manifest lint test saw `libc.so.6` and no locale sources). A test that reaches the
+/// products only through a helper elsewhere is not seen; the rule reads text, like [`names_products`].
+fn product_unit_tests(root: &Path) -> Vec<String> {
+    let names: BTreeSet<String> = product_unit_tests_at(root).into_iter().map(|(_, name)| name).collect();
+    names.into_iter().collect()
+}
+
+/// [`product_unit_tests`] with, for each test, the module names its libtest path may hold (PLANTS-PRODUCTS-ONCE): its
+/// file's path under `xtask/src` (without `.rs`; `main`, `lib` and `mod` name no module) and every identifier after a
+/// `mod ` in the file (its inline modules, such as `tests`).
+fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
+    let src = root.join("xtask").join("src");
+    let mut files = Vec::new();
+    files_under(&src, &["rs"], &mut files);
+    files.sort();
+    let ident = |s: &str| -> String { s.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect() };
+    let mut out = Vec::new();
+    for f in files {
+        let text = read(&f);
+        let mut segs: Vec<String> = f.strip_prefix(&src).unwrap_or(&f).with_extension("").components().filter_map(|c| c.as_os_str().to_str()).map(String::from).collect();
+        if segs.last().is_some_and(|s| ["main", "lib", "mod"].contains(&s.as_str())) {
+            segs.pop();
+        }
+        segs.extend(text.split("mod ").skip(1).map(ident).filter(|s| !s.is_empty()));
+        for seg in text.split("#[test]").skip(1) {
+            let Some(at) = seg.find("fn ") else { continue };
+            let name = ident(&seg[at + 3..]);
+            if !name.is_empty() && (seg.contains("join(\"target/niji") || seg.contains("join(\"niji\")")) {
+                out.push((segs.clone(), name));
+            }
+        }
+    }
+    out
+}
+
+/// PLANTS-PRODUCTS-ONCE: whether libtest's name filter `f` may select a test called `name` whose path's module names are
+/// all among `segs`. libtest selects a test whose whole path (`a::tests::name`) contains `f`, or with `--exact` equals
+/// it; the order of the modules and which of `segs` the path holds are not known here, so this over-approximates: a
+/// filter without `::` lies within one name; one with `::` starts in a name's tail, ends in a name's head and has
+/// whole names between; a stray `:` may match anywhere.
+pub(crate) fn filter_may_select(f: &str, segs: &[String], name: &str, exact: bool) -> bool {
+    let pieces: Vec<&str> = f.split("::").collect();
+    if pieces.iter().any(|p| p.contains(':')) {
+        return true;
+    }
+    let names = || segs.iter().map(String::as_str).chain(std::iter::once(name));
+    let (first, last) = (pieces[0], pieces[pieces.len() - 1]);
+    let middle = if pieces.len() > 2 { &pieces[1..pieces.len() - 1] } else { &[][..] };
+    if exact {
+        return last == name && pieces[..pieces.len() - 1].iter().all(|p| segs.iter().any(|s| s == p));
+    }
+    if pieces.len() == 1 {
+        return names().any(|s| s.contains(first));
+    }
+    names().any(|s| s.ends_with(first)) && names().any(|s| s.starts_with(last)) && middle.iter().all(|p| names().any(|s| s == *p))
 }
 
 /// The memory this process may use (bytes): the smallest `memory.max` of its cgroup (v2) and the cgroups above it, and
@@ -4251,42 +5043,258 @@ fn cgroup_limit(proc_self_cgroup: &str, read: &dyn Fn(&str) -> Option<String>) -
     }
 }
 
-/// Whether the products build and the xtask tests fit side by side in `room` bytes ([`SIDE_BY_SIDE_BYTES`]); the text
-/// says why, for the run's note.
-fn side_by_side_room(room: Option<u64>) -> Result<String, String> {
+/// AFFECTED-LAYOUT-ROWS-2: the memory one step of a bounded run takes, with headroom: half of
+/// [`SIDE_BY_SIDE_BYTES`] (the products build, the largest step measured, 1.85 GiB from cold products).
+const STEP_BYTES: u64 = SIDE_BY_SIDE_BYTES / 2;
+
+/// AFFECTED-LAYOUT-ROWS-2: the free CPUs a step beside others needs: the CI slot (12 CPUs) the gate's test
+/// threads were measured on (GATE-TEST-THREADS, `nextest::test_threads`).
+const STEP_CPUS: usize = 12;
+
+/// AFFECTED-LAYOUT-ROWS-2: the directory (under `target/`) of each step's own log in a bounded run; each log is
+/// appended to the run's log when the step's turn comes, and kept.
+const STEP_LOGS: &str = "affected-steps";
+
+/// How many steps of a run go at a time (GATE-BOUNDED-PARALLEL, AFFECTED-LAYOUT-ROWS-2), and why, for the run's
+/// note: one when `room` (bytes) is below [`SIDE_BY_SIDE_BYTES`] or unknown; else as many [`STEP_BYTES`] as fit
+/// in `room`, and no more than one per [`STEP_CPUS`] free CPUs, but at least two (the products build beside the
+/// xtask tests, as before). Free: the run's own `cpus` (its affinity or quota), at most the `host`'s free CPUs
+/// ([`host_free_cpus`]: online CPUs minus the one-minute load, which counts the whole host; unknown: none free).
+fn step_slots(room: Option<u64>, cpus: usize, host: Option<usize>) -> (usize, String) {
     let gib = |b: u64| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64);
     match room {
-        Some(r) if r >= SIDE_BY_SIDE_BYTES => Ok(format!("{} of memory, {} needed", gib(r), gib(SIDE_BY_SIDE_BYTES))),
-        Some(r) => Err(format!("{} of memory, side by side needs {}", gib(r), gib(SIDE_BY_SIDE_BYTES))),
-        None => Err("the memory limit cannot be read".into()),
+        Some(r) if r >= SIDE_BY_SIDE_BYTES => {
+            let free = host.map_or(0, |h| h.min(cpus));
+            let n = ((r / STEP_BYTES) as usize).min((free / STEP_CPUS).max(2));
+            (n, format!("up to {n} steps at a time ({} of memory, {} a step; {free} of the run's {cpus} CPUs free on the host, {STEP_CPUS} a step, at least two)", gib(r), gib(STEP_BYTES)))
+        }
+        Some(r) => (1, format!("one step at a time ({} of memory, two side by side need {})", gib(r), gib(SIDE_BY_SIDE_BYTES))),
+        None => (1, "one step at a time (the memory limit cannot be read)".into()),
     }
 }
 
-/// GATE-BOUNDED-PARALLEL: the products build (`products`, into the run's `log`) and the xtask tests that run no
-/// products (`tests`, into `target/affected-xtask.log`) side by side. They share no cargo build directory (the products
-/// build in `target/product`; the tests in `target/debug`, whose lock cargo takes while it builds). The tests' console
-/// lines are printed once both have ended and their log is then appended to the run's log, so each step's output stays
-/// in one piece. The verdict is that of the two steps run one after the other: true only when both are green.
-fn products_beside_xtask_tests(root: &Path, log: &Path, products: &mut Command, tests: &mut Command) -> bool {
-    let side = root.join("target").join(XTASK_BESIDE_LOG);
-    let _ = fs::remove_file(&side);
-    let mut console: Vec<u8> = Vec::new();
-    let (built, tested) = std::thread::scope(|s| {
-        let t = s.spawn(|| step_out(root, &side, XTASK_BESIDE_LABEL, tests, Some("xtask"), &mut console));
-        let built = step(root, log, "products (cargo xtask so)", products);
-        (built, t.join().unwrap_or(Outcome::Failed))
-    });
-    print!("{}", String::from_utf8_lossy(&console));
-    let appended = fs::read(&side).and_then(|b| {
-        use std::io::Write;
-        fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(&b)
-    });
-    if let Err(e) = appended {
-        println!("        cannot append {} to {}: {e}", side.display(), log.display());
-        log_step_failed(log, XTASK_BESIDE_LABEL, &format!("its log {} was not appended: {e}", side.display()));
-        return false;
+/// The host's CPUs not taken by its load: the `cpuN` lines of `/proc/stat` text `stat` (online CPUs) minus the
+/// one-minute load average of `/proc/loadavg` text `loadavg`, rounded up. `None` when either cannot be read.
+fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
+    let online = stat.lines().filter(|l| l.strip_prefix("cpu").is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))).count();
+    let load: f64 = loadavg.split_whitespace().next()?.parse().ok()?;
+    (online > 0 && load.is_finite()).then(|| online.saturating_sub(load.max(0.0).ceil() as usize))
+}
+
+/// The binaries of the nextest test groups (`.config/nextest.toml` text `config`): the names of every
+/// `binary(=<name>)` of an override with a `test-group`. `None` when a grouped override's filter is anything else
+/// (a `test(...)`, a pattern, an `&`): then no test step may run beside another test step that could hold a group.
+fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for block in config.split("[[").skip(1) {
+        if !block.lines().any(|l| l.trim_start().starts_with("test-group")) {
+            continue;
+        }
+        // The `filter = ...` key at the start of a line (a comment may name the word).
+        let at = block.match_indices("filter").map(|(i, _)| i).find(|&i| i == 0 || block[..i].ends_with('\n'))?;
+        let filter = block[at + "filter".len()..].trim_start().strip_prefix('=')?.trim_start();
+        let (q, rest) = if let Some(r) = filter.strip_prefix("\"\"\"") { ("\"\"\"", r) } else { ("\"", filter.strip_prefix('"')?) };
+        for part in rest.split_once(q)?.0.split('|') {
+            let name = part.trim().strip_prefix("binary(=")?.strip_suffix(')')?;
+            if name.is_empty() || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-') {
+                return None;
+            }
+            names.insert(name.to_string());
+        }
     }
-    built && tested == Outcome::Ok
+    Some(names)
+}
+
+/// Whether a step of crate `c` (its unit tests when `lib`, its targets `ts`) runs a binary of a test group
+/// (`grouped`, [`test_group_binaries`]; `None`: any test step may).
+fn in_test_group(grouped: Option<&BTreeSet<String>>, c: &str, lib: bool, ts: &[&str]) -> bool {
+    grouped.is_none_or(|g| (lib && g.contains(&c.replace('-', "_"))) || ts.iter().any(|t| g.contains(*t)))
+}
+
+/// Crate `c`'s first-pass selection (targets `ts`, its unit tests when `lib`) split by what may run before the
+/// products are built: `(targets, unit tests)` that run no products, then those that may. A target runs none when
+/// the repository knows it and it does not name them (`Target::products`, the rule that builds the products for
+/// it); the unit tests when no source under the crate's `src/` names them ([`names_products`]). Unknown: may.
+fn first_pass_split<'a>(repo: &Repo, root: &Path, c: &str, ts: &[&'a str], lib: bool) -> (Vec<&'a str>, bool, Vec<&'a str>, bool) {
+    let (early, late): (Vec<&str>, Vec<&str>) = ts.iter().partition(|t| repo.targets.iter().any(|x| x.krate == c && x.name == **t && !x.products));
+    let lib_early = lib
+        && repo.crates.iter().find(|k| k.name == c).is_some_and(|k| {
+            let mut all = Vec::new();
+            files_under(&root.join(&k.dir).join("src"), &["rs"], &mut all);
+            !all.is_empty() && !all.iter().any(|f| names_products(&read(f)))
+        });
+    (early, lib_early, late, lib && !lib_early)
+}
+
+/// A step of a bounded run ([`run_steps`]).
+struct RunStep<'a> {
+    label: String,
+    cmd: Command,
+    /// The test crate (`step_out`: its failures are named by it, and a "no tests to run" step is skipped).
+    krate: Option<String>,
+    /// A skipped step is counted apart (the crates' passes); otherwise it is a failure (the xtask tests).
+    skip_ok: bool,
+    /// The earlier steps (indices) that must have ended before this one starts.
+    after: Vec<usize>,
+    /// It runs a binary of a nextest test group: two such steps never run at once (a group orders its tests
+    /// within one nextest run only).
+    group: bool,
+    /// It runs tests: beside other steps it gets its share of the test threads ([`share_test_threads`]).
+    tests: bool,
+    /// Run first, in the step's turn, with the step's log and console: false = the step failed (and was logged).
+    prep: Option<Prep<'a>>,
+}
+
+type Prep<'a> = Box<dyn FnOnce(&Path, &mut Command, &mut dyn std::io::Write) -> bool + Send + 'a>;
+
+impl RunStep<'_> {
+    fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
+        RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None }
+    }
+}
+
+/// A step running `cargo <args>` over the xtask tests, after the step `after` (the products build) when given.
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): a step after the products build carries [`crate::nextest::PRODUCTS_BUILT`],
+/// so an xtask test that finds a product missing fails rather than skips; any other step has it removed (it may run
+/// beside the build, on a half-written set).
+fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], after: Option<usize>) -> RunStep<'a> {
+    let mut cmd = Command::new(cargo);
+    cmd.args(args);
+    let built = crate::nextest::PRODUCTS_BUILT;
+    if after.is_some() {
+        cmd.env(built.0, built.1);
+    } else {
+        cmd.env_remove(built.0);
+    }
+    let mut s = RunStep::new(label, cmd, Some("xtask"), false);
+    s.tests = true;
+    s.after.extend(after);
+    s
+}
+
+/// Like [`check_logged`], the console line written to `out`.
+fn check_into(log: &Path, label: &str, r: Result<(), String>, out: &mut dyn std::io::Write) -> Result<(), ()> {
+    match r {
+        Ok(()) => {
+            let _ = writeln!(out, "  ok    {label}");
+            Ok(())
+        }
+        Err(e) => {
+            let _ = writeln!(out, "  FAIL  {label}: {e}");
+            log_step_failed(log, label, &e);
+            Err(())
+        }
+    }
+}
+
+fn run_one(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> Outcome {
+    if let Some(prep) = s.prep.take() {
+        if !prep(log, &mut s.cmd, out) {
+            return Outcome::Failed;
+        }
+    }
+    step_out(root, log, &s.label, &mut s.cmd, s.krate.as_deref(), out)
+}
+
+/// The test threads of a step that runs beside others (`k` steps at once, more than one): its share of the `cpus`,
+/// for nextest (`NEXTEST_TEST_THREADS`, [`crate::nextest::test_threads`] of the share) and `cargo test`
+/// (`RUST_TEST_THREADS`), so the run's tests together take no more threads than one step alone. A count the
+/// caller set is kept.
+fn share_test_threads(cmd: &mut Command, cpus: usize, k: usize) {
+    if k <= 1 {
+        return;
+    }
+    let share = (cpus / k).max(1);
+    for (var, n) in [("NEXTEST_TEST_THREADS", crate::nextest::test_threads(share)), ("RUST_TEST_THREADS", share)] {
+        if std::env::var_os(var).is_none() {
+            cmd.env(var, n.to_string());
+        }
+    }
+}
+
+/// Whether step `i` of `waiting` may start now: not started, every step it needs ended, and no test-group step
+/// running when it is one.
+fn may_start(waiting: &[Option<RunStep<'_>>], ended: &[bool], group_running: bool, i: usize) -> bool {
+    waiting[i].as_ref().is_some_and(|s| s.after.iter().all(|&d| d < i && ended[d]) && !(s.group && group_running))
+}
+
+/// AFFECTED-LAYOUT-ROWS-2: run `steps` (each after the steps it names), up to `slots` at a time; returns each step's
+/// label, outcome and `skip_ok`, in order. One slot: one after the other, into `log` and the console as they run.
+/// More: each step writes its own log (`target/affected-steps/<n>.log`) and console text; when a step and every
+/// step before it have ended, its console text is printed and its log appended to `log`, so the run reads as
+/// one after the other, each step whole, with its own time. A step that names a later step (never built so) fails.
+fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots: usize, cpus: usize) -> Vec<(String, Outcome, bool)> {
+    use std::io::Write;
+    let meta: Vec<(String, bool)> = steps.iter().map(|s| (s.label.clone(), s.skip_ok)).collect();
+    let n = steps.len();
+    let mut outcomes = vec![Outcome::Failed; n];
+    if slots <= 1 {
+        for (i, mut s) in steps.into_iter().enumerate() {
+            outcomes[i] = run_one(root, log, &mut s, &mut std::io::stdout());
+        }
+    } else {
+        let dir = root.join("target").join(STEP_LOGS);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let side = |i: usize| dir.join(format!("{i:03}.log"));
+        let mut waiting: Vec<Option<RunStep<'_>>> = steps.into_iter().map(Some).collect();
+        let mut ended = vec![false; n];
+        let mut consoles: Vec<Vec<u8>> = vec![Vec::new(); n];
+        let (mut running, mut group_running, mut shown) = (0usize, false, 0usize);
+        std::thread::scope(|sc| {
+            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, bool)>();
+            while shown < n {
+                for i in 0..n {
+                    if running >= slots {
+                        break;
+                    }
+                    if !may_start(&waiting, &ended, group_running, i) {
+                        continue;
+                    }
+                    let now = running + (i..n).filter(|&j| may_start(&waiting, &ended, group_running, j)).count();
+                    let Some(mut s) = waiting[i].take() else { continue };
+                    if s.tests {
+                        share_test_threads(&mut s.cmd, cpus, slots.min(now));
+                    }
+                    running += 1;
+                    group_running |= s.group;
+                    let (tx, own) = (tx.clone(), side(i));
+                    sc.spawn(move || {
+                        let mut console = Vec::new();
+                        let o = run_one(root, &own, &mut s, &mut console);
+                        let _ = tx.send((i, o, console, s.group));
+                    });
+                }
+                if running == 0 {
+                    // Nothing runs and nothing may start: the steps left wait for one that cannot end first.
+                    for (i, w) in waiting.iter_mut().enumerate() {
+                        if let Some(s) = w.take() {
+                            log_step_failed(&side(i), &s.label, "it waits for a step that does not come before it");
+                            let _ = writeln!(&mut consoles[i], "  FAIL  {}: it waits for a step that does not come before it", s.label);
+                            ended[i] = true;
+                        }
+                    }
+                } else if let Ok((i, o, console, g)) = rx.recv() {
+                    running -= 1;
+                    group_running &= !g;
+                    ended[i] = true;
+                    outcomes[i] = o;
+                    consoles[i] = console;
+                }
+                while shown < n && ended[shown] {
+                    print!("{}", String::from_utf8_lossy(&consoles[shown]));
+                    let appended = fs::read(side(shown)).and_then(|b| fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(&b));
+                    if let Err(e) = appended {
+                        println!("        cannot append {} to {}: {e}", side(shown).display(), log.display());
+                        log_step_failed(log, &meta[shown].0, &format!("its log {} was not appended: {e}", side(shown).display()));
+                        outcomes[shown] = Outcome::Failed;
+                    }
+                    shown += 1;
+                }
+            }
+        });
+    }
+    meta.into_iter().zip(outcomes).map(|((label, skip_ok), o)| (label, o, skip_ok)).collect()
 }
 
 /// Whether the selection runs on built products (`cargo xtask so` first): a conformance program, a products test, or
@@ -4317,6 +5325,14 @@ fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> Vec<String> 
     } else {
         Vec::new()
     }
+}
+
+/// Whether a run builds the products: the selection needs them ([`needs_products`]), a selected crate runs its native
+/// pass (`second`), or the selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
+/// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
+/// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
+fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
+    needs_products(repo, sel) || second || (sel.xtask_tests && !xtask_test_split(root).1.is_empty())
 }
 
 fn needs_products(repo: &Repo, sel: &Selection) -> bool {
@@ -4769,7 +5785,7 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
             branches.push((name.clone(), branch_files(&text)));
         }
         // The lists are the branches' changes, not this tree's: no header or xtask diff of the local tree applies.
-        let repo = Repo { hdr_diff: None, xtask_diff: None, ..Repo::load(root) };
+        let repo = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(root) };
         let (atts, full) = reverse(&repo, &failed, &branches, tier);
         print!("{}", reverse_json(tier, &branches, &full, &atts));
         eprint!("{}", reverse_summary(tier, &branches, &full, &atts));
@@ -4795,6 +5811,8 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
     let mut repo = Repo::load(root);
     // D-X.41: the xtask diff describes the base comparison only; a `--files` list is not one (no diff: FULL as before).
     repo.xtask_diff = if o.files.is_some() { None } else { git_xtask_diff(root, &o.base).or(repo.xtask_diff) };
+    // AFFECTED-LAYOUT-ROWS: the same for the entry tables (no diff: they select by their module, as before).
+    repo.entry_diff = if o.files.is_some() { None } else { git_base_diff(root, &o.base, ENTRY_DIFF_DIR).or(repo.entry_diff) };
     let sel = select_tier(&repo, &files, tier);
     println!("tier: {tier:?} (per-fix gates: direct; the landing gate runs everything)");
     print_selection(&repo, &files, &sel);
@@ -4893,24 +5911,145 @@ mod tests {
     }
 
     // The products build and the xtask tests run side by side (each waits for the other), the verdict is that of the
-    // two steps run one after the other, and each step's output stays in one piece in the run's log, the tests' log kept.
+    // two steps run one after the other, and each step's output stays in one piece in the run's log, each step's own
+    // log kept.
     #[test]
     fn the_products_and_the_xtask_tests_run_side_by_side_with_their_own_verdicts_and_logs() {
-        // Trace: no spec clause (gate tooling; GATE-BOUNDED-PARALLEL).
+        // Trace: no spec clause (gate tooling; GATE-BOUNDED-PARALLEL, AFFECTED-LAYOUT-ROWS-2).
         for (prc, trc) in [(0u8, 0u8), (1, 0), (0, 1)] {
             let root = std::env::temp_dir().join(format!("xtask-beside-{}-{prc}{trc}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             fs::create_dir_all(root.join("target")).unwrap();
             let log = root.join("target").join("affected.log");
-            let got = products_beside_xtask_tests(&root, &log, &mut rendezvous("p", "t", prc), &mut rendezvous("t", "p", trc));
-            assert_eq!(got, prc == 0 && trc == 0, "products rc {prc}, tests rc {trc}");
+            let steps = vec![RunStep::new("products (cargo xtask so)", rendezvous("p", "t", prc), None, false), RunStep::new(XTASK_BESIDE_LABEL, rendezvous("t", "p", trc), Some("xtask"), false)];
+            let got: Vec<Outcome> = run_steps(&root, &log, steps, 2, 4).into_iter().map(|(_, o, _)| o).collect();
+            let want = |rc: u8| if rc == 0 { Outcome::Ok } else { Outcome::Failed };
+            assert_eq!(got, [want(prc), want(trc)], "products rc {prc}, tests rc {trc}");
             let text = fs::read_to_string(&log).unwrap();
-            let side = fs::read_to_string(root.join("target").join(XTASK_BESIDE_LOG)).unwrap();
+            let side = fs::read_to_string(root.join("target").join(STEP_LOGS).join("001.log")).unwrap();
             assert!(side.starts_with(&format!("== {XTASK_BESIDE_LABEL}\nout-t\n")) && !side.contains("out-p"), "{side:?}");
             assert!(text.starts_with("== products (cargo xtask so)\nout-p\n") && text.contains(&side) && text.ends_with(&side), "{text:?}");
             assert_eq!(text.contains("STEP FAILED: products"), prc != 0, "{text:?}");
             assert_eq!(side.contains(&format!("STEP FAILED: {XTASK_BESIDE_LABEL}")), trc != 0, "{side:?}");
             let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    fn sh_step(label: &str, script: &str) -> RunStep<'static> {
+        let mut c = Command::new("sh");
+        c.args(["-c", script]);
+        RunStep::new(label, c, None, false)
+    }
+
+    /// `sh` text that waits (an iteration budget: a hang guard, not a time bound) until `file` exists, else exits `rc`.
+    fn wait_for(file: &str, rc: u8) -> String {
+        format!("i=0; while [ ! -f {file} ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done; [ -f {file} ] || exit {rc}")
+    }
+
+    // AFFECTED-LAYOUT-ROWS-2: a step starts only after the steps it needs have ended, a step that needs none runs
+    // beside them, and the run's log and console read in the steps' order whatever order they end in; a step that
+    // needs a later one fails instead of hanging the run.
+    #[test]
+    fn steps_start_after_the_steps_they_need_and_read_in_their_order() {
+        // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+        let root = std::env::temp_dir().join(format!("xtask-steps-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("target")).unwrap();
+        let log = root.join("target").join("affected.log");
+        let a = sh_step("a", &format!("echo out-a; touch a; {}; touch a.done", wait_for("c", 9)));
+        let mut b = sh_step("b", "[ -f a.done ] || exit 7; echo out-b");
+        b.after.push(0);
+        let c = sh_step("c", &format!("touch c; {}; echo out-c", wait_for("a", 9)));
+        let got = run_steps(&root, &log, vec![a, b, c], 3, 4);
+        assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?}");
+        let text = fs::read_to_string(&log).unwrap();
+        let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s:?} not in {text:?}"));
+        assert!(at("== a\nout-a\n") < at("== b\nout-b\n") && at("== b\nout-b\n") < at("== c\nout-c\n"), "{text:?}");
+        // A step that needs a later step: it fails, named in the log, and the others still run.
+        let mut first = sh_step("first", "echo out-first");
+        first.after.push(1);
+        let got = run_steps(&root, &log, vec![first, sh_step("second", "echo out-second")], 2, 4);
+        assert_eq!(got.iter().map(|(_, o, _)| *o).collect::<Vec<_>>(), [Outcome::Failed, Outcome::Ok]);
+        let text = fs::read_to_string(&log).unwrap();
+        assert!(text.contains("STEP FAILED: first: it waits for a step that does not come before it") && !text.contains("out-first") && text.contains("out-second"), "{text:?}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // AFFECTED-LAYOUT-ROWS-2: two steps that run test-group binaries never run at once (a nextest group orders its
+    // tests within one run only), while a step outside the groups runs beside them.
+    #[test]
+    fn two_test_group_steps_never_run_at_once() {
+        // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+        let root = std::env::temp_dir().join(format!("xtask-groups-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("target")).unwrap();
+        let log = root.join("target").join("affected.log");
+        let mut g1 = sh_step("g1", &format!("touch g1.started; {}; touch g1.ended", wait_for("n", 9)));
+        g1.group = true;
+        // Were it started beside g1, it would see g1 started and not ended.
+        let mut g2 = sh_step("g2", &format!("{}; [ -f g1.ended ] || exit 8", wait_for("g1.started", 9)));
+        g2.group = true;
+        let n = sh_step("n", &format!("touch n; {}", wait_for("g1.started", 9)));
+        let got = run_steps(&root, &log, vec![g1, g2, n], 3, 4);
+        assert!(got.iter().all(|(_, o, _)| *o == Outcome::Ok), "{got:?} {}", fs::read_to_string(&log).unwrap_or_default());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
+    // form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
+    // binary is the crate's name with `_`.
+    #[test]
+    fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
+        // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+        let live = test_group_binaries(&read(&root().join(".config/nextest.toml"))).expect("the live grouped filters are binary names");
+        assert!(live.contains("dns_products") && live.contains("admin_products") && !live.contains("aio_products"), "{live:?}");
+        let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
+        assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
+        assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
+        assert_eq!(test_group_binaries(&cfg("\"binary(=a) | test(=t)\"")), None);
+        assert_eq!(test_group_binaries(&cfg("\"binary(~a)\"")), None);
+        let g: BTreeSet<String> = ["niji_boundary", "dns_products"].map(String::from).into();
+        assert!(in_test_group(Some(&g), "niji-boundary", true, &[]) && !in_test_group(Some(&g), "niji-boundary", false, &["x"]));
+        assert!(in_test_group(Some(&g), "niji", false, &["x", "dns_products"]) && !in_test_group(Some(&g), "niji", true, &["x"]));
+        assert!(in_test_group(None, "niji", false, &["x"]));
+    }
+
+    // AFFECTED-LAYOUT-ROWS-2: a crate's first pass splits into what runs no products (beside the products build) and
+    // what may (after it): a products target, a target the repository does not know, unit tests whose sources name
+    // the products or of a crate it does not know.
+    #[test]
+    fn the_first_pass_splits_at_what_runs_the_products() {
+        // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+        let r = root();
+        let mut repo = Repo::load(&r);
+        for (name, products) in [("pure_fixture", false), ("products_fixture", true)] {
+            repo.targets.push(Target { krate: "niji-math".into(), name: name.into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::new(), products, text: String::new(), own: 0, uses: None });
+        }
+        let (early, early_lib, late, late_lib) = first_pass_split(&repo, &r, "niji-math", &["pure_fixture", "products_fixture", "elem_products", "no_such_target"], true);
+        assert_eq!((early, early_lib, late, late_lib), (vec!["pure_fixture"], true, vec!["products_fixture", "elem_products", "no_such_target"], false));
+        assert_eq!(first_pass_split(&repo, &r, "niji-math", &[], false), (vec![], false, vec![], false));
+        assert_eq!(first_pass_split(&repo, &r, "no-such-crate", &[], true), (vec![], false, vec![], true));
+    }
+
+    // AFFECTED-LAYOUT-ROWS-2: beside other steps a test step gets its share of the CPUs' test threads; alone, nothing
+    // is set; a count the caller set is kept.
+    #[test]
+    fn a_test_step_beside_others_gets_its_share_of_the_test_threads() {
+        // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+        let env = |c: &Command, k: &str| c.get_envs().find(|(n, _)| *n == k).and_then(|(_, v)| v).map(|v| v.to_string_lossy().into_owned());
+        let mut alone = Command::new("true");
+        share_test_threads(&mut alone, 48, 1);
+        assert_eq!(alone.get_envs().count(), 0);
+        let mut beside = Command::new("true");
+        share_test_threads(&mut beside, 48, 4);
+        for (var, n) in [("NEXTEST_TEST_THREADS", crate::nextest::test_threads(12)), ("RUST_TEST_THREADS", 12)] {
+            let want = if std::env::var_os(var).is_some() { None } else { Some(n.to_string()) };
+            assert_eq!(env(&beside, var), want, "{var}");
+        }
+        let mut tiny = Command::new("true");
+        share_test_threads(&mut tiny, 2, 4);
+        if std::env::var_os("RUST_TEST_THREADS").is_none() {
+            assert_eq!(env(&tiny, "RUST_TEST_THREADS").as_deref(), Some("1"));
         }
     }
 
@@ -4930,16 +6069,50 @@ mod tests {
         for (f, text) in [("plain.rs", "fn main() {}"), ("runs.rs", "let p = root.join(\"target/niji/ldconfig\");"), ("notes.txt", "target/niji"), ("dir_plain/main.rs", "mod helper;"), ("dir_plain/helper.rs", ""), ("dir_products/main.rs", "mod helper;"), ("dir_products/helper.rs", "target/niji-test/iconv"), ("fixtures/sub/x.rs", "")] {
             fs::write(t.join(f), text).unwrap();
         }
-        let (beside, after) = xtask_test_split(&fx);
-        let _ = fs::remove_dir_all(&fx);
-        assert_eq!(beside[..4], ["test", "-p", "xtask", "--bins"], "{beside:?}");
+        let (beside, after, units) = xtask_test_split(&fx);
+        assert_eq!(beside, ["test", "-p", "xtask", "--bins", "--test", "dir_plain", "--test", "plain"], "no unit test reads products: no filter");
+        assert!(units.is_empty(), "{units:?}");
         assert_eq!(after[..3], ["test", "-p", "xtask"], "{after:?}");
         assert_eq!((named(&beside), named(&after)), (vec!["dir_plain".to_string(), "plain".into()], vec!["dir_products".to_string(), "runs".into()]));
-        // The live tree: `transcripts` (it runs `target/niji/ldconfig`) waits, the other targets go beside.
-        let (beside, after) = xtask_test_split(&root());
+        // AFFECTED-LAYOUT-ROWS-2: unit tests that read products (`reads_live`, and `later` through the helper after
+        // the file's last test) are skipped beside the build and run after it by the same names; `plain` names one of
+        // them, so it runs unfiltered after the build too. A test that only writes text naming a product stays.
+        let s = fx.join("xtask").join("src");
+        fs::create_dir_all(s.join("sub")).unwrap();
+        let unit = "#[test]\nfn reads_live() {\n    let real = root.join(\"target/niji\");\n}\n#[test]\nfn unrelated() {\n    let x = \"target/niji\";\n}\n";
+        fs::write(s.join("a.rs"), unit).unwrap();
+        fs::write(s.join("sub").join("b.rs"), "#[test]\nfn later() {\n    helper();\n}\nfn helper() {\n    let n = dir.join(\"niji\");\n}\n").unwrap();
+        fs::write(t.join("plain.rs"), "fn main() { /* reads_live */ }").unwrap();
+        let (beside, after, units) = xtask_test_split(&fx);
+        let _ = fs::remove_dir_all(&fx);
+        assert_eq!(beside, ["test", "-p", "xtask", "--bins", "--test", "dir_plain", "--", "--skip", "later", "--skip", "reads_live"], "{beside:?}");
+        assert_eq!(units, ["test", "-p", "xtask", "--bins", "--", "later", "reads_live"], "{units:?}");
+        assert_eq!(named(&after), ["dir_products", "plain", "runs"], "{after:?}");
+        // The live tree: `transcripts` (it runs `target/niji/ldconfig`) waits, the other targets go beside; the
+        // manifest lint unit test (it reads `target/niji`) runs after the build.
+        let (beside, after, units) = xtask_test_split(&root());
         let (b, a) = (named(&beside), named(&after));
         assert!(a.contains(&"transcripts".to_string()) && !b.contains(&"transcripts".to_string()), "{beside:?} {after:?}");
         assert!(["affected_mode", "header_p2_fixed_rows", "probe_client"].iter().all(|n| b.contains(&n.to_string())), "{beside:?} {after:?}");
+        let lint = "a_product_build_leaves_no_earlier_product_for_the_manifest_lint".to_string();
+        assert!(units.contains(&lint) && beside.windows(2).any(|w| w[0] == "--skip" && w[1] == lint), "{beside:?} {units:?}");
+        println!("unit tests run after the products: {:?}", &units[5..]);
+    }
+
+    #[test]
+    fn xtask_steps_after_the_products_build_say_the_products_are_built() {
+        // no spec clause (test-harness tooling; TRANSCRIPTS-SKIP-NO-ICONV, D-X.197): an xtask step that waits for the
+        // products build carries the variable that makes a missing product fail the xtask tests; a step that may
+        // run beside the build has it removed, also when the gate's own environment holds it.
+        let built = crate::nextest::PRODUCTS_BUILT;
+        let var = |s: &RunStep<'_>| s.cmd.get_envs().find(|(k, _)| *k == built.0).map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+        let args = ["test".to_string(), "-p".to_string(), "xtask".to_string()];
+        let after = xtask_test_step("cargo", "after", &args, Some(3));
+        assert_eq!(var(&after), Some(Some(built.1.to_string())), "the step after the products build");
+        assert_eq!((after.after.as_slice(), after.tests, after.krate.as_deref()), (&[3][..], true, Some("xtask")));
+        let beside = xtask_test_step("cargo", "beside", &args, None);
+        assert_eq!(var(&beside), Some(None), "a step beside the products build: removed");
+        assert!(beside.after.is_empty());
     }
 
     // The memory room is the smallest `memory.max` on the cgroup's path (`max` is no limit); side by side needs
@@ -4954,9 +6127,28 @@ mod tests {
         assert_eq!(cgroup_limit("0::/\n", &nested), None);
         assert_eq!(cgroup_limit("0::a/b\n", &nested), None);
         assert_eq!(cgroup_limit("1:memory:/a\n", &nested), None);
-        assert!(side_by_side_room(Some(SIDE_BY_SIDE_BYTES)).is_ok());
-        assert!(side_by_side_room(Some(SIDE_BY_SIDE_BYTES - 1)).is_err());
-        assert!(side_by_side_room(None).is_err());
+        // AFFECTED-LAYOUT-ROWS-2: steps at a time: memory first (one below the measured pair), then one per
+        // STEP_CPUS free CPUs (the run's own, at most the host's free ones; unknown: none free), never fewer than the
+        // pair.
+        let slots = |room: Option<u64>, cpus: usize, host: Option<usize>| step_slots(room, cpus, host).0;
+        assert_eq!(slots(Some(SIDE_BY_SIDE_BYTES), 96, Some(96)), 2);
+        assert_eq!(slots(Some(SIDE_BY_SIDE_BYTES - 1), 96, Some(96)), 1);
+        assert_eq!(slots(None, 96, Some(96)), 1);
+        assert_eq!(slots(Some(16 << 30), 48, Some(47)), 3);
+        assert_eq!(slots(Some(16 << 30), 96, Some(96)), 5);
+        assert_eq!(slots(Some(16 << 30), 12, Some(12)), 2);
+        assert_eq!(slots(Some(16 << 30), 48, Some(0)), 2);
+        assert_eq!(slots(Some(16 << 30), 48, None), 2);
+        // A run held to 36 CPUs on a host with 43 free: the run's 36 count (3 steps), not 43 or 36 minus the load.
+        assert_eq!(slots(Some(16 << 30), 36, Some(43)), 3);
+        assert_eq!(slots(Some(16 << 30), 36, Some(30)), 2);
+        // The host's free CPUs: online `cpuN` lines (not the `cpu` total) minus the load, rounded up.
+        let stat = "cpu  1 2 3\ncpu0 1 2 3\ncpu1 1 2 3\ncpu2 1 2 3\ncpu3 1 2 3\nintr 5\n";
+        assert_eq!(host_free_cpus(stat, "0.00 0.1 0.2 1/100 7\n"), Some(4));
+        assert_eq!(host_free_cpus(stat, "1.2 0.1 0.2 1/100 7\n"), Some(2));
+        assert_eq!(host_free_cpus(stat, "9.0 0.1 0.2 1/100 7\n"), Some(0));
+        assert_eq!(host_free_cpus(stat, ""), None);
+        assert_eq!(host_free_cpus("intr 5\n", "0.5 0 0 1/1 1\n"), None);
     }
 
     /// XTASK-AFFECTED-FAIL-EARLY: an env-gated fixture. It passes unless `NIJI_AFFECTED_FAIL_FIXTURE` is set; with it
@@ -5073,6 +6265,11 @@ for n in "$@"; do
   nobuild) echo STALE-STDOUT > $b/nobuild.log.stdout; echo STALE-STDERR > $b/nobuild.log.stderr
        echo "x.c:1: error: boom" > $b/nobuild.log
        echo "conformance: FAIL nobuild (does not build; see conformance/build/nobuild.log)"; fail=$((fail + 1)) ;;
+  lhbad) echo STALE-LH-OUT > $b/lhbad.log.stdout; echo STALE-LH-ERR > $b/lhbad.log.stderr
+       echo "lh-out" > $b/lhbad.lh.log.stdout; echo "lh-err" > $b/lhbad.lh.log.stderr
+       echo "conformance: FAIL lhbad (stderr: conformance/build/lhbad.lh.log.stderr)"; fail=$((fail + 1)) ;;
+  lhnobuild) echo "STALE-LH-BUILD" > $b/lhnobuild.log; echo "lh.c:1: error: lh boom" > $b/lhnobuild.lh.log
+       echo "conformance: FAIL lhnobuild (does not build against libniji; see conformance/build/lhnobuild.lh.log)"; fail=$((fail + 1)) ;;
   dyn) echo STALE-DYN-OUT > $b/dyn.log.stdout; echo STALE-DYN-ERR > $b/dyn.log.stderr
        echo "dyn-ref-out" > $b/dyn.log.ref.stdout; echo "dyn-niji-out" > $b/dyn.log.niji.stdout
        echo "dyn-niji-err" > $b/dyn.log.niji.stderr
@@ -5116,6 +6313,24 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         let _ = fs::remove_dir_all(&root);
     }
 
+    // Trace: no spec clause (test-harness reporting, D-X.27): under --niji-headers run.sh writes `<name>.lh.log*` and
+    // names those files in its FAIL lines; the report shows them, not a default-mode run's files of the same program.
+    #[test]
+    fn a_failed_niji_headers_conformance_program_reports_its_own_files() {
+        let root = fake_conformance_root("lh");
+        let log = root.join("target").join("affected.log");
+        let (ok, report) = run_conformance(&root, &log, &["good", "lhbad", "lhnobuild"]);
+        assert!(!ok, "{report}");
+        for want in [
+            "  stdout (1 lines):\n    | lh-out\n  stderr (1 lines):\n    | lh-err\n",
+            "conformance FAILED: lhnobuild: does not build against libniji; see conformance/build/lhnobuild.lh.log\n  build log (1 lines):\n    | lh.c:1: error: lh boom\n",
+        ] {
+            assert!(report.contains(want), "missing {want:?} in:\n{report}");
+        }
+        assert!(!report.contains("STALE-"), "a default-mode file was shown:\n{report}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
     // Trace: no spec clause (test-harness reporting, D-X.27, CONF-DYN-HELPERS): a dynamic-link program failing on libniji
     // reports libniji's end with the run named and the tails of libniji's own stdout and stderr, not the reference's run
     // or the static-mode files of an earlier build.
@@ -5148,19 +6363,24 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn the_conformance_report_matches_the_runner_formats() {
         let run = fs::read_to_string(root().join("conformance").join("run.sh")).unwrap();
         for want in [
+            // The FAIL lines print `${log#"$root/"}`: `conformance/build/<name>.log` (or `<name>.lh.log` under
+            // --niji-headers), the paths conformance_failures takes the file names from.
+            r#"root=$(cd "$here/.." && pwd)"#,
             r#"log="$here/build/$name.log""#,
+            r#"[ -z "$lh" ] || log="$here/build/$name.lh.log""#,
             r#"2>"$log.stderr" >"$log.stdout""#,
             r#"echo "conformance: $1: status $rc, expected $want_exit""#,
             r#"echo "conformance: $1: stderr lacks: $text""#,
             r#"verdict "$name" "$log.stderr""#,
-            r#"echo "conformance: FAIL $name (stderr: conformance/build/$name.log.stderr)""#,
-            r#"echo "conformance: FAIL $name (does not build; see conformance/build/$name.log)""#,
+            r#"echo "conformance: FAIL $name (stderr: ${log#"$root/"}.stderr)""#,
+            r#"echo "conformance: FAIL $name (does not build; see ${log#"$root/"})""#,
+            r#"echo "conformance: FAIL $name ($hbad; see ${log#"$root/"})""#,
             r#"run_dyn "$exe" "$hdir" ref"#,
             r#"verdict "$name (reference)" "$log.ref.stderr""#,
-            r#"echo "conformance: FAIL $name on the reference (stderr: conformance/build/$name.log.ref.stderr)""#,
+            r#"echo "conformance: FAIL $name on the reference (stderr: ${log#"$root/"}.ref.stderr)""#,
             r#"run_dyn "$exe-niji" "$ldir" niji"#,
             r#"verdict "$name (libniji)" "$log.niji.stderr""#,
-            r#"echo "conformance: FAIL $name on libniji (stderr: conformance/build/$name.log.niji.stderr)""#,
+            r#"echo "conformance: FAIL $name on libniji (stderr: ${log#"$root/"}.niji.stderr)""#,
             r#"2>"$log.$3.stderr" >"$log.$3.stdout""#,
         ] {
             assert!(run.contains(want), "conformance/run.sh no longer has {want:?}: update conformance_failures");
@@ -5174,7 +6394,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn repo() -> &'static Repo {
         static REPO: std::sync::OnceLock<Repo> = std::sync::OnceLock::new();
         // The sync's `.changed.hdr` (present in a VM tree) must not decide the unit tests: no header diff here.
-        REPO.get_or_init(|| Repo { hdr_diff: None, xtask_diff: None, ..Repo::load(&root()) })
+        REPO.get_or_init(|| Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) })
     }
 
     // TOOLS-7 (3): only one-line `niji_*` declarations are mappable; anything structural is not.
@@ -5412,6 +6632,22 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         }
         let r = repo();
         assert!(r.dependents("niji-ld").contains("niji-boundary") && !r.dependents("niji-ld").contains("niji-math"), "{:?}", r.dependents("niji-ld"));
+        // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a module only ld.so compiles (boundary's `ld`, `arch`) selects
+        // the niji-ld tests that run the built ld.so, in both tiers; before, `ld/exec_stack.rs` selected none of them.
+        // Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's.
+        let key = |m: &str| ("niji-boundary".to_string(), m.to_string());
+        assert!(r.image.ldso.contains(&key("ld")) && r.image.ldso.contains(&key("arch")), "{:?}", r.image.ldso);
+        assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime"].iter().all(|m| !r.image.ldso.contains(&key(m))), "{:?}", r.image.ldso);
+        let ldso: BTreeSet<_> = r.targets.iter().filter(|t| t.krate == "niji-ld" && t.products).map(|t| ("niji-ld".to_string(), t.name.clone())).collect();
+        assert!(ldso.contains(&("niji-ld".to_string(), "exec_stack".to_string())) && ldso.len() >= 20, "{ldso:?}");
+        for tier in [Tier::Direct, Tier::Wide] {
+            for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs"] {
+                let s = select_tier(r, &[f.to_string()], tier);
+                assert!(ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
+            }
+            let s = select_tier(r, &["crates/boundary/src/selftest.rs".to_string()], tier);
+            assert!(!s.tests.keys().any(|(k, _)| k == "niji-ld"), "selftest ({tier:?}) is not in ld.so: {:?}", s.tests.keys().filter(|(k, _)| k == "niji-ld").collect::<Vec<_>>());
+        }
         let gates = module_gates("#[cfg(any(feature = \"runtime\", feature = \"ld\"))]\nmod bootstrap;\n#[cfg(feature = \"ld\")]\npub mod ld;\n#[cfg(not(feature = \"x\"))]\nmod a;\n#[cfg(test)]\nmod b;\nmod c;\n");
         assert_eq!(gates, vec![(["ld".to_string(), "runtime".to_string()].into(), "bootstrap".to_string()), (["ld".to_string()].into(), "ld".to_string())]);
         let ws = dep_edges("[workspace.dependencies]\nb = { path = \"b\" }\n", "workspace.dependencies", None);
@@ -5651,6 +6887,21 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         }
     }
 
+    // WEBSITE-LIBNIJI-ORG (D-X.187); no spec clause. A file of the site's sources is docs: no escalation, no tests, no
+    // xtask tests, and the site's own check beside `static`, in the direct and wide tiers. A docs change does not
+    // select the site's check (docs_paths_select_static_only). Paths are built at run time so this text names none.
+    #[test]
+    fn website_paths_select_the_site_check_only() {
+        let files = ["build.py", "test_build.py", "static/style.css", "pages/home.html", "made-up/new.md"].map(|f| format!("{}/{f}", "website"));
+        for f in files.iter().map(String::as_str) {
+            for t in [Tier::Direct, Tier::Wide] {
+                let s = tier(&[f], t);
+                assert!(s.no_escalation() && s.tests.is_empty() && s.conf.is_empty() && s.libs.is_empty() && s.clippy.is_empty() && !s.xtask_tests, "{f} ({t:?}): {s:?}");
+                assert_eq!(s.xtask_cmds, BTreeSet::from(["static".to_string(), "website".to_string()]), "{f} ({t:?})");
+            }
+        }
+    }
+
     // XTASK-AFFECTED-DOCS-PATHS (D-X.35); no spec clause. A results table alone: `cargo xtask static`, no tests, in
     // every tier but full (it used to escalate: "not a path the selection knows"). Paths are built at run time so this
     // test's own text does not name them.
@@ -5733,6 +6984,71 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         }
         let s = tier(&["tools/deb/system/made-up/x.conf"], Tier::Direct);
         assert!(!has_test(&s, "deb_symbols_products"), "{s:?}");
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. The packages' libc.so/libm.so linker scripts under tools/deb/
+    // are packaging data (#7102: they were classed a libc.a linker input): each selects the packaging checks that read
+    // it, deb_manifest (lint requires every text row's file, the coexist build installs and check.sh compares it, the
+    // libm.so tests read both flavours), the system ones also deb_symbols_products (its symbols-only run installs
+    // libc6-dev's rows), and never the products build with the start-up layout tests or k5, in either per-fix tier.
+    #[test]
+    fn packaging_linker_scripts_select_the_packaging_checks_not_the_layout_tests() {
+        for f in ["tools/deb/coexist/libc-so.ld", "tools/deb/coexist/libm-so.ld", "tools/deb/system/libc-so.ld", "tools/deb/system/libm-so.ld"] {
+            assert!(root().join(f).is_file(), "{f}: the packaging script exists");
+            assert!(matches!(classify(f), Some(Class::Docs)) && TrainClass::of(f) != TrainClass::Image, "{f}: not a link input");
+            for t in [Tier::Direct, Tier::Wide] {
+                let s = tier(&[f], t);
+                assert!(s.no_escalation() && !s.k5 && !s.xtask_tests && has_test(&s, "deb_manifest"), "{f} ({t:?}): {s:?}");
+                assert!(LAYOUT_TESTS.iter().all(|(_, n)| !has_test(&s, n)), "{f} ({t:?}): no start-up layout test: {s:?}");
+                assert_eq!(has_test(&s, "deb_symbols_products"), f.starts_with("tools/deb/system/"), "{f} ({t:?}): {s:?}");
+            }
+        }
+        // Only the scripts of the two flavour directories: a deeper file reaches nothing through the new rows.
+        let s = tier(&["tools/deb/coexist/made-up/x.ld"], Tier::Direct);
+        assert!(s.no_escalation() && !has_test(&s, "deb_manifest"), "{s:?}");
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A linker script, version script or export list under crates/
+    // (a product crate's, or one another crate's link would take) is still a link input of the image: it escalates,
+    // and the per-fix tier runs the products build with the start-up layout tests and k5.
+    #[test]
+    fn a_crate_link_map_still_selects_the_start_up_layout_tests() {
+        for f in ["crates/libc-so/libc.map", "crates/ld/src/ldso.lds", "crates/rt/start.ld", "crates/native/link/niji.version"] {
+            assert!(matches!(classify(f), Some(Class::Full(_))) && TrainClass::of(f) == TrainClass::Image, "{f}");
+            let s = tier(&[f], Tier::Direct);
+            assert!(s.k5 && LAYOUT_TESTS.iter().all(|(_, n)| has_test(&s, n)), "{f}: {s:?}");
+        }
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A conformance helper's version script (HELPER-FLAGS
+    // `--version-script=dlf_v1.map`) takes the helpers' rule: every conformance program, the user among them; it is not
+    // a link input of the image (no escalation, no layout tests).
+    #[test]
+    fn a_conformance_helper_version_script_selects_the_conformance_programs() {
+        let repo = repo();
+        for f in ["conformance/c/helpers/dlf_v1.map", "conformance/c/helpers/dlf_v2.map"] {
+            assert!(root().join(f).is_file(), "{f}: the helper file exists");
+            let s = tier(&[f], Tier::Direct);
+            assert!(s.no_escalation() && !s.k5 && s.conf.contains_key("s27_dlopen_failures") && s.conf.len() == repo.conf.len(), "{f}: {s:?}");
+            assert!(LAYOUT_TESTS.iter().all(|(_, n)| !has_test(&s, n)), "{f}: {s:?}");
+        }
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. niji-locale's `src/build.rs` is a module (`pub mod build`), not
+    // a build script: it takes its crate's ordinary mapping, not the build-configuration escalation. A `build.rs` at a
+    // package root still is build configuration.
+    #[test]
+    fn a_build_module_under_src_is_source_and_a_package_root_build_script_is_configuration() {
+        let s = tier(&["crates/locale/src/build.rs"], Tier::Direct);
+        assert!(s.no_escalation() && s.libs.contains_key("niji-locale"), "{s:?}");
+        for f in ["crates/locale/src/build.rs", "crates/x/src/y/build.rs", "crates/x/tests/build.rs", "crates/x/examples/build.rs", "crates/x/benches/build.rs"] {
+            assert!(!build_config(f), "{f}: a target's source");
+        }
+        for f in ["crates/boundary/build.rs", "crates/native/link/build.rs", "xtask/build.rs", "build.rs"] {
+            assert!(build_config(f), "{f}: a package root's build script");
+        }
+        assert_eq!(TrainClass::of("crates/boundary/build.rs"), TrainClass::Config);
+        assert_eq!(TrainClass::of("crates/locale/src/build.rs"), TrainClass::Unknown);
     }
 
     // XTASK-AFFECTED-DOCS-PATHS; no spec clause. Mixed with code: the code's selection as before, plus `static`.
@@ -5914,6 +7230,38 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         // A trait method that uses a symbol escalates (cpuid.S: `Machine::cpuid` in sys.rs).
         let (_, s) = sel(&["csys/src/machine/cpuid.S"]);
         assert!(s.full.iter().any(|r| r.contains("trait method")), "{s:?}");
+        // XTASK-PRECHECK-SKIP-ASM-AFFECTED: in the direct tier each rule maps its file (`select` above keeps the wide
+        // rules, which still escalate).
+        let d = |f: &str| select_tier(repo, &[f.to_string()], Tier::Direct);
+        // A trait method's module as if it changed (sys.rs).
+        let c = d("csys/src/machine/cpuid.S");
+        assert!(c.no_escalation() && c.notes.iter().any(|n| n.contains("trait method") && n.contains("sys.rs")), "{:?} {:?}", c.train, c.notes);
+        // An unlisted export: the targets naming it and those of its spec section.
+        let sj = d("csys/src/machine/setjmp.S");
+        assert!(sj.no_escalation() && sj.tests.values().any(|r| r.contains("names exported `")) && sj.tests.values().any(|r| r.contains("(spec/symbols.tsv)")), "{:?}", sj.train);
+        // points.S's `niji_machine_aio_used` is declared, not used, by `extern unsigned char ...;` in niji_csys.h.
+        let p = d("csys/src/machine/points.S");
+        assert!(p.no_escalation(), "{:?}", p.train);
+        // A symbol an xtask step names: that command, with the products.
+        let b = d("csys/src/machine/barrier.S");
+        assert!(b.no_escalation() && b.xtask_cmds.contains("native") && b.example_steps, "{:?}", b.train);
+        // Linked into ld.so and used by no source, or used only by the loader: the loader targets.
+        for f in ["csys/src/machine/ld_names.S", "csys/src/machine/tool.S"] {
+            let l = d(f);
+            assert!(l.no_escalation() && l.tests.keys().any(|(k, n)| k == "niji-ld" && n == "dlopen"), "{f}: {:?}", l.train);
+        }
+        // Unreadable: FULL stays (the train's), plus the targets naming its `niji_` names.
+        let tl = d("csys/src/machine/tlsdesc.S");
+        assert!(!tl.no_escalation() && tl.tests.values().any(|r| r.contains("tlsdesc.S: the test names")), "{:?}", tl.tests);
+        // A start object: the targets naming it, no conformance program (they link niji-crt1.o alone); the owner
+        // shims (libc.so.6): every conformance program too; the wide rules still escalate.
+        let g = d("csys/start/gcrt1.S");
+        assert!(g.no_escalation() && g.conf.is_empty() && g.tests.values().any(|r| r.contains("names `gcrt1`")), "{:?}", g.train);
+        let c = d("csys/start/crti.S");
+        assert!(c.no_escalation() && c.conf.is_empty() && c.tests.keys().any(|(k, n)| k == "niji" && n == "crt_products"), "{:?}", c.tests);
+        let o = d("csys/owner/owner.S");
+        assert!(o.no_escalation() && o.conf.len() == repo.conf.len(), "{:?}", o.train);
+        assert!(!sel(&["csys/start/gcrt1.S"]).1.no_escalation(), "the wide rules still escalate a start object");
     }
 
     #[test]
@@ -5973,8 +7321,9 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         // fold.S defines `niji_machine_chr_limit`, read by scan.S: the sibling is mapped as if it changed (direct tier).
         let d = &fold;
         assert!(d.notes.iter().any(|n| n.contains("mapped as if it changed") && n.contains("scan.S")), "{:?}", d.notes);
-        for f in ["csys/src/machine/setjmp.S", "csys/src/machine/context.S", "csys/src/machine/entry.S"] {
-            assert!(!t(f, Tier::Direct).no_escalation(), "{f}: an unlisted export must stay FULL in the direct tier");
+        // XTASK-PRECHECK-SKIP-ASM-AFFECTED: setjmp.S's unlisted exports now map through their namers and spec section.
+        for f in ["csys/src/machine/context.S", "csys/src/machine/entry.S"] {
+            assert!(!t(f, Tier::Direct).no_escalation(), "{f}: an unreadable file must stay FULL in the direct tier");
         }
         // The fixture is consistent with the map (each listed export mapped to existing targets that name it).
         assert_eq!(machine_exports_problems(&fx), None);
@@ -6028,7 +7377,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     /// The live repository with the listed machine files' exports replaced by `FIXTURE_EXPORTS` (their `niji_`
     /// symbols, which tie the files to their Rust users and to each other, stay live).
     fn machine_fixture(extra: &[&str]) -> Repo {
-        let mut r = Repo { hdr_diff: None, xtask_diff: None, ..Repo::load(&root()) };
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
         for (file, exports) in FIXTURE_EXPORTS {
             let c = r.csys.get_mut(&format!("csys/src/machine/{file}")).expect("listed machine file");
             let mut syms: Vec<String> = c.symbols.take().expect("readable").into_iter().filter(|s| s.starts_with("niji_")).collect();
@@ -6060,11 +7409,18 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         assert_eq!(csys_symbols("a.S", "\t.symver a\n"), None);
         assert_eq!(csys_symbols("a.S", "\t.symver a, b\n"), None);
         assert_eq!(csys_symbols("a.c", "long niji_a(void) { return 0; }\n"), None);
-        let syms = std::collections::HashSet::from(["niji_a"]);
+        let syms = SymSet::new(std::collections::HashSet::from(["niji_a", "x"]));
         let mut out = BTreeMap::new();
         sym_refs("x.rs", "    pub(crate) safe fn niji_a(s: *const u8) -> usize;\n    /// As `niji_a`\n    let n = ffi::niji_a(p);\n", &syms, &mut out);
         let r = &out["niji_a"];
         assert_eq!(r.iter().map(|r| r.decl).collect::<Vec<_>>(), [true, false], "a declaration, a comment (skipped), a use");
+        // AFFECTED-SELECTION-FOLLOWUPS: the prefilter (first byte, length) keeps every symbol and drops words that share
+        // only one of the two with a symbol (`niji_b`, `y`) or neither (`a`, ``).
+        assert!(syms.contains("niji_a") && syms.contains("x"));
+        assert!(!syms.contains("niji_b") && !syms.contains("y") && !syms.contains("xx") && !syms.contains("niji_aa") && !syms.contains("a") && !syms.contains(""));
+        let long = "n".repeat(130);
+        let longs = SymSet::new(std::collections::HashSet::from([long.as_str()]));
+        assert!(longs.contains(&long) && !longs.contains(&"n".repeat(140)), "a symbol of 127 bytes or more is found; another long word is hashed, not matched");
     }
 
     #[test]
@@ -6146,7 +7502,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         let f = "xtask/src/so.rs";
         let text = &repo().xtask_texts.iter().find(|(p, _)| p == f).expect("so.rs").1;
         let (lo, hi) = test_module_interior(text).expect("so.rs ends with its test module");
-        let mut r = Repo { hdr_diff: None, xtask_diff: None, ..Repo::load(&root()) };
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
         assert!(!select_tier(&r, &[f.to_string()], Tier::Direct).no_escalation(), "no diff: FULL");
         r.xtask_diff = Some(diff_of(f, &format!("@@ -{lo},0 +{} @@\n+        let _ = 1;\n", lo + 1)));
         let s = select_tier(&r, &[f.to_string()], Tier::Direct);
@@ -6510,10 +7866,51 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             let tt = repo.targets.iter().find(|x| x.krate == t.0 && x.name == t.1).unwrap_or_else(|| panic!("{t:?}"));
             assert!(tt.text[..tt.own].contains("aio_"), "{t:?} selected without naming the file: {why}");
         }
-        // A Rust file of a support directory keeps the directory rule (it is reached through `mod`).
+        // A Rust file of a support directory is not mapped by name (it is reached through `mod`): `support_users`.
         let names = |f: &str| support_namers(repo, "crates/core", "niji", &f.split('/').skip(3).collect::<Vec<_>>(), f);
         assert!(names("crates/core/tests/oracle/x.rs").is_none());
         assert!(names("crates/core/tests/oracle/no_such_file_named.c").is_none(), "an unnamed file keeps the directory rule");
+    }
+
+    // AFFECTED-SELECTION-FOLLOWUPS red-before-green (no spec clause): a Rust file of a support directory selects the
+    // targets that compile it (`Target::uses`, followed through `#[path]`, `mod` and `include!`), not every target whose
+    // text names the directory. Before: `support/timeout.rs` selected all 157 core targets (45 compile it, by their
+    // dep-info) and `helpers/exec_stage.rs` 10 (3 compile it).
+    #[test]
+    fn direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it() {
+        let repo = repo();
+        let core = |dir: &str| repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains(dir)).collect::<Vec<_>>();
+        let own_includes = |t: &Target, f: &str| t.text[..t.own].lines().any(|l| l.trim().starts_with("#[path") && l.contains(f));
+        for (f, dir) in [("crates/core/tests/support/timeout.rs", "support"), ("crates/core/tests/helpers/exec_stage.rs", "helpers"), ("crates/core/tests/support/contain.rs", "support")] {
+            let d = tier(&[f], Tier::Direct);
+            let file = f.rsplit('/').next().unwrap_or(f);
+            for t in core(dir) {
+                let sel = d.tests.contains_key(&("niji".to_string(), t.name.clone()));
+                let uses = t.uses.as_ref().is_none_or(|u| u.contains(f));
+                assert_eq!(sel, uses, "{f}: niji::{} selected {sel}, compiles it {uses} ({:?})", t.name, t.uses);
+                // Its text (references, sections, products) holds only the support files it compiles.
+                assert_eq!(t.text.contains(repo.support_texts[f].as_str()), uses, "{f}: niji::{} text holds the file: {}", t.name, !uses);
+                if own_includes(t, &format!("{dir}/{file}")) {
+                    assert!(sel, "{f}: niji::{} includes it with #[path] and is not selected", t.name);
+                }
+            }
+            let own = d.tests.keys().filter(|(k, _)| k == "niji").count();
+            assert!(own * 2 < core(dir).len(), "{f}: {own} of {} targets naming `{dir}`", core(dir).len());
+        }
+        // A test of another crate including a support file by path: niji-math's tests and core's `verdict.rs`.
+        let v = tier(&["crates/core/tests/support/verdict.rs"], Tier::Direct);
+        let users: Vec<&Target> = repo.targets.iter().filter(|t| t.krate == "niji-math" && t.text[..t.own].contains("core/tests/support/verdict.rs")).collect();
+        assert!(!users.is_empty() && users.iter().all(|t| v.tests.contains_key(&(t.krate.clone(), t.name.clone()))), "{:?}", v.tests.keys().filter(|(k, _)| k != "niji").collect::<Vec<_>>());
+        // Followed through a support file: `support/oracle.rs` includes `contain.rs`.
+        for t in core("support").into_iter().filter(|t| own_includes(t, "support/oracle.rs")) {
+            assert!(t.uses.as_ref().is_some_and(|u| u.contains("crates/core/tests/support/contain.rs")), "niji::{}: {:?}", t.name, t.uses);
+        }
+        let c = ["t/sup/a.rs", "t/sup/b.rs", "t/common/mod.rs", "t/x/b.rs"];
+        assert_eq!(support_edges("#[path = \"sup/a.rs\"]\nmod a;\n// see sup/b.rs\nmod common;\n", &c), Some(vec!["t/common/mod.rs", "t/sup/a.rs"]), "a #[path] by file name, a `mod` by module name, no comment");
+        assert_eq!(support_edges("let s = include_str!(\"b.rs\");\npub mod q;\n", &c), Some(vec!["t/sup/b.rs", "t/x/b.rs"]), "every file of that name");
+        assert_eq!(support_edges("include!(concat!(env!(\"D\"), x));\n", &c), Some(vec![]), "a literal in the line: read as names");
+        assert_eq!(support_edges("include!(path!());\n", &c), None, "an include without a literal: cannot be told");
+        assert_eq!(support_edges("mod sup;\n", &c), None, "a directory module without mod.rs: cannot be told");
     }
 
     // GATE-TIER-3 red-before-green: a sectionless core module does not pull in other sections' programs through
@@ -6567,7 +7964,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     // with no such arm is FULL, and a module no step calls (a bench runner) selects nothing.
     #[test]
     fn example_steps_follow_the_xtask_source_that_names_the_example() {
-        let mut r = Repo { hdr_diff: None, xtask_diff: None, ..Repo::load(&root()) };
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
         let main = r#"
     t.time("demo-run", || demo_runner::go(root))?;
     t.time("lonely", || lonely::go(root))?;
@@ -7021,5 +8418,134 @@ fn plain() {}", &aliases);
         assert!(pass_filter(0, true, "niji-boundary", &ts).is_empty(), "the first pass runs every shard");
         assert!(pass_filter(2, true, "niji-boundary", &ts).is_empty() && pass_filter(1, false, "niji-boundary", &ts).is_empty());
         assert!(pass_filter(1, true, "niji-boundary", &["heap_threads"]).is_empty());
+    }
+
+    const ENTRY_TEXT: &str = "//! doc\n#![allow(non_camel_case_types)]\n\n#[repr(C, align(4))]\n#[derive(Clone, Copy)]\npub struct div_t {\n    pub quot: i32,\n    pub rem: i32,\n}\n\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct outer {\n    pub d: [div_t; 2],\n}\n\n#[repr(transparent)]\n#[derive(Clone, Copy)]\npub struct wrap(pub u32);\n";
+
+    fn entries(text: &str, hunks: &str) -> Option<Vec<String>> {
+        let f = "crates/abi/src/layout.rs";
+        entry_change(&diff_of(f, hunks), f, text).map(|s| s.into_iter().collect())
+    }
+
+    #[test]
+    fn entry_table_diffs_tell_entries_from_code() {
+        // no spec clause: AFFECTED-LAYOUT-ROWS. Entries only: the changed entries and the entries containing them.
+        let v = |s: &[&str]| Some(s.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(entries(ENTRY_TEXT, "@@ -8 +8 @@\n-    pub rem: u32,\n+    pub rem: i32,\n"), v(&["div_t", "outer"]), "a member, and the entry holding it");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -4 +4 @@\n-#[repr(C, align(8))]\n+#[repr(C, align(4))]\n"), v(&["div_t", "outer"]), "an attribute belongs to the entry after it");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -15,0 +16,4 @@\n+\n+#[repr(transparent)]\n+#[derive(Clone, Copy)]\n+pub struct wrap(pub u32);\n"), v(&["wrap"]), "an added entry");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -20,6 +19,0 @@\n-\n-#[repr(C)]\n-#[derive(Clone, Copy)]\n-pub union gone {\n-    pub x: [u8; 4],\n-}\n"), v(&["gone"]), "a removed entry (found in the rebuilt base text)");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -9,0 +10 @@\n-    pub old: u8,\n"), None, "a `-` line without its `@@` count is not a -U0 hunk of this text");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -9 +8,0 @@\n-    pub old: u8,\n"), v(&["div_t", "outer"]), "a removed member");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -1 +1 @@\n-//! old\n+//! doc\n"), v(&[]), "a comment changes no entry");
+        // Anything else: None (the module's selection, as before).
+        assert_eq!(entries(ENTRY_TEXT, "@@ -2 +2 @@\n-#![allow(dead_code)]\n+#![allow(non_camel_case_types)]\n"), None, "an inner attribute");
+        let n = ENTRY_TEXT.replace("[div_t; 2]", "[div_t; N]");
+        assert_eq!(entries(&n, "@@ -14 +14 @@\n-    pub d: [div_t; 2],\n+    pub d: [div_t; N],\n"), None, "a length that is a constant other code may share");
+        let e = ENTRY_TEXT.replace("[div_t; 2]", "[div_t; 1 + 1]");
+        assert_eq!(entries(&e, "@@ -14 +14 @@\n-    pub d: [div_t; 2],\n+    pub d: [div_t; 1 + 1],\n"), None, "a const expression in an entry-looking line");
+        let m = ENTRY_TEXT.replace("    pub rem: i32,", "    pub rem: pick!(i32),");
+        assert_eq!(entries(&m, "@@ -8 +8 @@\n-    pub rem: i32,\n+    pub rem: pick!(i32),\n"), None, "a macro in an entry-looking line");
+        let c = format!("{ENTRY_TEXT}pub const LEN: usize = 2;\n");
+        assert_eq!(entries(&c, "@@ -19,0 +20 @@\n+pub const LEN: usize = 2;\n"), None, "a constant other code uses");
+        let i = ENTRY_TEXT.replace("pub struct wrap(pub u32);\n", "pub struct wrap(pub u32);\nimpl wrap {\n}\n");
+        assert_eq!(entries(&i, "@@ -19,0 +20,2 @@\n+impl wrap {\n+}\n"), None, "code (an impl block)");
+        assert_eq!(entries(ENTRY_TEXT, "@@ -8 +8 @@\n-    pub rem: u32,\n+    pub rem: i64,\n"), None, "a stale diff (its + line is not the text's)");
+        let f = "crates/abi/src/layout.rs";
+        assert!(entry_change(&format!("diff --git a/{f} b/{f}\nnew file mode 100644\n--- /dev/null\n+++ b/{f}\n@@ -0,0 +1 @@\n+//! doc\n"), f, ENTRY_TEXT).is_none(), "a new file");
+        assert!(entry_change(&diff_of("crates/abi/src/pack.rs", "@@ -1 +1 @@\n-//! x\n+//! doc\n"), f, ENTRY_TEXT).is_none(), "no section for the file");
+        assert!(names_word("use x::{div_t, outer};", "div_t") && !names_word("struct_div_t2", "div_t") && !names_word("div_tx", "div_t"));
+    }
+
+    #[test]
+    fn an_entries_only_layout_change_selects_by_its_entries() {
+        // no spec clause: AFFECTED-LAYOUT-ROWS. The real table: `div_t` as if added. Its namers are selected, not the
+        // sections of every module naming `layout`; a diff touching code keeps the module's selection.
+        let f = "crates/abi/src/layout.rs";
+        let module = tier(&[f], Tier::Direct);
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
+        let text = r.entry_texts[f].clone();
+        let lines: Vec<&str> = text.lines().collect();
+        let open = lines.iter().position(|l| *l == "pub struct div_t {").expect("div_t in the table");
+        let (first, close) = (open - 2, open + lines[open..].iter().position(|l| *l == "}").expect("its end"));
+        let plus: String = lines[first..=close].iter().map(|l| format!("+{l}\n")).collect();
+        r.entry_diff = Some(diff_of(f, &format!("@@ -{first},0 +{},{} @@\n{plus}", first + 1, close - first + 1)));
+        assert_eq!(r.entry_change(f).map(|s| s.into_iter().collect::<Vec<_>>()), Some(vec!["div_t".to_string()]));
+        let s = select_tier(&r, &[f.to_string()], Tier::Direct);
+        assert!(s.notes.iter().any(|n| n.contains("entries only")), "{:?}", s.notes);
+        assert!(s.tests.keys().all(|k| module.tests.contains_key(k)) && s.conf.keys().all(|k| module.conf.contains_key(k)), "a subset of the module's selection");
+        assert!(s.tests.len() < module.tests.len(), "narrower: {} of {}", s.tests.len(), module.tests.len());
+        assert!(!s.tests.values().chain(s.conf.values()).any(|w| w.contains("one-hop users")), "no section of the module's users");
+        assert!(!s.libs.values().any(|w| w.contains("depends on `niji-abi`")), "no dependents' unit tests by the bounded set");
+        for (k, t) in LAYOUT_TESTS {
+            assert!(s.tests.contains_key(&(k.to_string(), t.to_string())), "start-up layout test {k}::{t} kept");
+        }
+        assert!(s.tests.contains_key(&("niji-abi".to_string(), "appendix_c_layouts".to_string())), "the layout test names the entry");
+        // Code in the same table: the module's selection, as before.
+        let allow = lines.iter().position(|l| l.starts_with("#![allow(")).expect("inner attribute");
+        r.entry_diff = Some(diff_of(f, &format!("@@ -{0} +{0} @@\n-#![allow(dead_code)]\n+{1}\n", allow + 1, lines[allow])));
+        assert!(r.entry_change(f).is_none());
+        let s = select_tier(&r, &[f.to_string()], Tier::Direct);
+        assert_eq!(s.tests.keys().collect::<Vec<_>>(), module.tests.keys().collect::<Vec<_>>(), "code: the module's selection");
+        // The wide tier is unchanged by the entries.
+        r.entry_diff = Some(diff_of(f, &format!("@@ -{first},0 +{},{} @@\n{plus}", first + 1, close - first + 1)));
+        assert_eq!(select_tier(&r, &[f.to_string()], Tier::Wide).tests.len(), tier(&[f], Tier::Wide).tests.len());
+        // A test file of the crate selects its own target, not the dependents' unit tests.
+        let t = tier(&["crates/abi/tests/appendix_c_layouts.rs"], Tier::Direct);
+        assert!(t.libs.keys().all(|k| k == "niji-abi"), "{:?}", t.libs);
+    }
+
+    #[test]
+    fn an_xtask_only_change_builds_the_products_its_tests_run() {
+        // no spec clause: AFFECTED-LAYOUT-ROWS (its gate on a role with cleared products: the transcripts ran no
+        // program). This module alone selects the xtask tests and nothing that needs products; the transcripts do.
+        let (r, s) = sel(&["xtask/src/affected.rs"]);
+        assert!(s.xtask_tests && !needs_products(r, &s), "{s:?}");
+        assert!(builds_products(&root(), r, &s, false), "the xtask targets that run products get them");
+        let (r, none) = sel(&["handoff/AFFECTED-COVERAGE.md"]);
+        assert!(!none.xtask_tests && !builds_products(&root(), r, &none, false), "docs: no products");
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): whether the unit tests a plant's `cargo test` selects may read the
+    // products: xtask's by the per-test rule and libtest's filters, another package's by its sources, an unknown or
+    // unnamed package always
+    #[test]
+    fn unit_tests_may_read_products_follows_the_unit_rule() {
+        let t = std::env::temp_dir().join(format!("affected-unit-reads.{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        for d in ["xtask/src", "crates/pure/src", "crates/reads/src", "crates/empty"] {
+            fs::create_dir_all(t.join(d)).unwrap();
+        }
+        fs::write(t.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/pure\", \"crates/reads\", \"crates/empty\"]\n").unwrap();
+        for c in ["pure", "reads", "empty"] {
+            fs::write(t.join(format!("crates/{c}/Cargo.toml")), format!("[package]\nname = \"{c}\"\n")).unwrap();
+        }
+        fs::write(t.join("crates/pure/src/lib.rs"), "pub fn f() {}\n").unwrap();
+        fs::write(t.join("crates/reads/src/lib.rs"), "const P: &str = \"libc.a\";\n").unwrap();
+        // Built at run time: this file's own text must not name the products (the scan reads it too).
+        let reads = format!("mod tests {{\n#[test]\nfn reads_them() {{ let p = root.{}(\"target/{}/lib\"); }}\n#[test]\nfn pure_one() {{}}\n}}\n", "join", "niji");
+        fs::write(t.join("xtask/src/a.rs"), reads).unwrap();
+        let repo = Repo::load(&t);
+        let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        let may = |k: Option<&str>, filters: &[String], exact: bool| unit_tests_may_read_products(&t, &repo, k, filters, exact);
+        assert!(may(Some("xtask"), &[], false), "all of xtask's unit tests");
+        assert!(may(Some("xtask"), &f(&["reads"]), false));
+        assert!(may(Some("xtask"), &f(&["pure_one", "reads_them"]), true));
+        assert!(!may(Some("xtask"), &f(&["pure"]), false));
+        assert!(!may(Some("xtask"), &f(&["reads"]), true), "--exact: a whole name");
+        // libtest matches the whole path (`a::tests::reads_them`), modules included.
+        for sel in ["a::", "a::tests::reads", "a::tests", "::tests::", "ts::rea", "a:", "tests", "a::tests::reads_them"] {
+            assert!(may(Some("xtask"), &f(&[sel]), false), "{sel}");
+        }
+        assert!(may(Some("xtask"), &f(&["a::tests::reads_them"]), true));
+        for sel in ["b::", "a::other::reads", "a::tests::pure", "tests::x"] {
+            assert!(!may(Some("xtask"), &f(&[sel]), false), "{sel}");
+        }
+        assert!(!may(Some("xtask"), &f(&["b::tests::reads_them"]), true));
+        assert!(!may(Some("pure"), &[], false));
+        assert!(may(Some("reads"), &f(&["anything"]), false));
+        assert!(may(Some("empty"), &[], false), "no sources: unsure");
+        assert!(may(Some("unknown"), &[], false) && may(None, &[], false));
+        let _ = fs::remove_dir_all(&t);
     }
 }

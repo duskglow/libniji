@@ -204,29 +204,22 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
 
 /// The name a failure text gives object `i`: the program's `argv[0]`; a `dlopen`ed object's path
 /// as opened; a start-time object's path as the start's search found it (searched again here, only
-/// for a text), else its `DT_SONAME`.
-fn object_name<'p>(l: &Loader, i: usize, out: &'p mut PathBuf) -> &'p [u8] {
+/// for a text), else its `DT_SONAME`. Only the search's result goes through `out`; the other names
+/// are given whole, whatever their length (an `argv[0]` may be longer than `PATH_MAX`).
+fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
     if i == 0 {
         let argv = start_arg(1);
         let a0 = if argv == 0 { 0 } else { usize::try_from(super::super::stack_word(argv)).unwrap_or(0) };
-        let s = if a0 == 0 { &b""[..] } else { c_string(a0) };
-        out.clear();
-        let _ = out.push(s);
-        return out.as_bytes();
+        return if a0 == 0 { &b""[..] } else { c_string(a0) };
     }
     let p = l.path(i);
     if !p.is_empty() {
-        out.clear();
-        let _ = out.push(p);
-        return out.as_bytes();
+        return p;
     }
     if i < l.n_start && start_path(l, i, out) {
         return out.as_bytes();
     }
-    let name = l.objs_upto(l.n).get(i).map_or(&b""[..], |o| o.name);
-    out.clear();
-    let _ = out.push(name);
-    out.as_bytes()
+    l.objs_upto(l.n).get(i).map_or(&b""[..], |o| o.name)
 }
 
 /// The path at which the start found start-time object `i`: the first `DT_NEEDED` entry of a

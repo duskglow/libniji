@@ -3,12 +3,13 @@
 header	p1	uapi
 signal.h	1	-
 sys/signal.h	1	-
+bits/niji-sigtstp.h	0	-
 setjmp.h	1	-
 ucontext.h	1	-
 sys/ucontext.h	1	-
 pthread.h	1	-
 semaphore.h	1	-
 threads.h	1	-
-sched.h	1	-
+sched.h	1	linux/sched/types.h,linux/sched.h
 sys/single_threaded.h	1	-
-sys/rseq.h	1	-
+sys/rseq.h	1	linux/rseq.h

@@ -2,6 +2,7 @@
 /* arpa/tftp.h: TFTP packet layout (RFC 1350) */
 #ifndef __NIJI_H_arpa_tftp_h
 #define __NIJI_H_arpa_tftp_h 1
+#define _ARPA_TFTP_H 1
 
 #include <features.h>
 
@@ -22,48 +23,31 @@ struct __attribute__ ((__packed__)) tftphdr {
   } th_u1;
 };
 # endif
-# ifndef ACK
-#  define ACK 4
-# endif
-# ifndef DATA
-#  define DATA 3
-# endif
-# ifndef EACCESS
-#  define EACCESS 2
-# endif
-# ifndef EBADID
-#  define EBADID 5
-# endif
-# ifndef EBADOP
-#  define EBADOP 4
-# endif
-# ifndef EEXISTS
-#  define EEXISTS 6
-# endif
-# ifndef ENOSPACE
-#  define ENOSPACE 3
-# endif
-# ifndef ENOTFOUND
-#  define ENOTFOUND 1
-# endif
-# ifndef ENOUSER
-#  define ENOUSER 7
-# endif
-# ifndef ERROR
-#  define ERROR 5
-# endif
-# ifndef EUNDEF
-#  define EUNDEF 0
-# endif
-# ifndef RRQ
-#  define RRQ 1
-# endif
-# ifndef SEGSIZE
-#  define SEGSIZE 512
-# endif
-# ifndef WRQ
-#  define WRQ 2
-# endif
+# define SEGSIZE 512
+# define RRQ 1
+# define WRQ 2
+# define DATA 3
+# define ACK 4
+# define ERROR 5
+# define EUNDEF 0
+# define ENOTFOUND 1
+# define EACCESS 2
+# define ENOSPACE 3
+# define EBADOP 4
+# define EBADID 5
+# define EEXISTS 6
+# define ENOUSER 7
+#endif
+
+/* RFC 1350 packets: the fields after the opcode are named through the unions of struct tftphdr; each name is a macro
+   for the member the layout table records (the block number of DATA and ACK, the error code of ERROR, the file name
+   and mode of RRQ and WRQ, the data of DATA, the message of ERROR). */
+#if 1
+# define th_block th_u1.th_u2.th_u3.tu_block
+# define th_code th_u1.th_u2.th_u3.tu_code
+# define th_stuff th_u1.tu_stuff
+# define th_data th_u1.th_u2.tu_data
+# define th_msg th_u1.th_u2.tu_data
 #endif
 
 __NIJI_END_C

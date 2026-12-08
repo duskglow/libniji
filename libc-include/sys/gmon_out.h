@@ -2,11 +2,17 @@
 /* sys/gmon_out.h: the gmon.out file format (gprof(1)). */
 #ifndef __NIJI_H_sys_gmon_out_h
 #define __NIJI_H_sys_gmon_out_h 1
+#define _SYS_GMON_OUT_H 1
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
+#if 1
+# define GMON_MAGIC "gmon"
+# define GMON_VERSION 1
+# define GMON_SHOBJ_VERSION 131071
+#endif
 
 __NIJI_END_C
 

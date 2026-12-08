@@ -1,0 +1,10 @@
+id = "D-22.30"
+section = "s22"
+spec = "§22.2"
+ann = "COMPAT"
+status = "active"
+story = "COMPAT-OLD-VERSIONS-2-2-5"
+date = "2026-12-01"
+body = '''
+**`pthread_getattr_np@GLIBC_2.2.5` is an alias of the default version** (COMPAT-OLD-VERSIONS-2-2-5; upstream's cargo, rustdoc, libstd and librustc_driver 1.94.0 bind it). The reference's old and default versions return the same value, stack, guard size and detach state for the initial thread, a default thread and a thread with its own stack and guard sizes (`dlvsym` probe and `crates/core/tests/oracle/libm_compat_versions.c`; the LG-0b record spec/behaviour/compat.glibc.txt also finds scope, inherit, policy and affinity equal). No difference from the reference.
+'''

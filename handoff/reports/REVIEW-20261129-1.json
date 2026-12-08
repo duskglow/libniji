@@ -1,0 +1,27 @@
+{
+  "task": "REVIEW-20261129-1",
+  "result": "Periodic review 11-26..11-29: continue with named changes; header chain converging (Yohane stage-2 fails 5 -> 2), but its sweep target outgrew the freeze, snapshot validation is 23% of agent-hours by hand, CI gate slower with no owner",
+  "branch": "task/review-20261129-1",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Header sweep scope under the freeze: GAPS-Q finish line 'widened sweep 0' includes 430 extra names with no package demand shown", "recommendation": "next header story's finish line = Yohane stage-2 stops plus sweep rows a T2 package source can reach; the sweep stays a reported gauge, not a zero target, until the spin-down"},
+    {"item": "CI train use of the content-keyed product cache (#8865); CI gate median 29.7 -> 37.3 min (n=6) after the 11-28 cut", "recommendation": "proof story first: build N train tips with and without the cache, compare products byte for byte, adopt only if all identical; measure the train's step split first"},
+    {"item": "Per-class trend anchors (header-only, loader, other) for plants and gate time", "recommendation": "yes; seed each class from its own 10-19 median; owner yes where a seed is above today's single anchor"}
+  ],
+  "informational": [
+    "FINISH-LINE.md status is from 11-24; Yohane's 28.1 numbers (424 ok, 12 oknc, 2 fail) are in no state file",
+    "Trend alerts still say 'find the cause' after the cause was found and fixed; story gate mean 25.5 -> 16.5 min, plants 27.3 -> 18.1 min after 11-28T09:00 (n=7)",
+    "Owed #7 (fixed trend baseline) is paid in fact by the 11-27 anchors but still DUE; 113 owed lines print as DUE though the owner deferred them",
+    "Digest frame check groups by continuation chain and misses series: RELEASE-SNAPSHOT ~7.8 agent-h in 24 h vs top-listed DLSYM-LONG-NAMES 4.5",
+    "Snapshot validation: 9 runs, 19.4 agent-h, $68 in 72 h; per-run harness defects #8882, #8883, #8908, #8909, #8910; recommend a validation script",
+    "GAPS-N landing seen 3.5 h late (LOG 11-28); 3,006 unresolved alerts, ci-B heartbeat alert 21.8 days old still tops the digest",
+    "INFORMATIONAL escalations older than 2 days: 0 (was 143 at the last review)",
+    "Weekly exhaustive red since 11-25 and nightly wl_kits FAIL open in the digest; coverage by a story not checked",
+    "Loaned build host returns 11-30T00:00Z (owed #161)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review document only; effects depend on the coordinator and owner acting on it", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

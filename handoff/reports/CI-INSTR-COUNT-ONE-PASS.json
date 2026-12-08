@@ -1,0 +1,14 @@
+{"task": "CI-INSTR-COUNT-ONE-PASS",
+ "result": "cbench_hot counted runs run one round per row: all 32 limited rows keep their verdict (max move 0.1 instr/call), counters step 559.4 s -> 81.7 s on the instr host CPU",
+ "branch": "task/ci-instr-count-one-pass", "head": "b3705ea2c",
+ "jobs": [{"host": "shiki", "label": "ci-instr-count-one-pass-gate1"},
+          {"host": "shiki", "label": "ci-instr-count-one-pass-plants1"},
+          {"host": "keke", "label": "ci-instr-count-one-pass-proof1"}],
+ "rulings": [],
+ "informational": [
+   "cbench_hot getline_80 counts 219.0 instr/call on EPYC 7551 against its limit 214, with 7 rounds and with 1 (origin/next products); the limit line has no budgets.tsv row, so no gate checks it today (finding #18)",
+   "a counted run filtered by CBENCH_ROWS to cbench_hot rows after clearenv() prints no counts (finding #23); not fixed here",
+   "on the Haswell build host the bench's user-only instruction column read 0.000 (or 18.8 with another counter attached) against 28.0 true; the instructions column agrees with an independent count"],
+ "refused": [],
+ "impact": [{"kind": "cost", "what": "CI instr check: cbench_hot bench/counters step (3 counted runs per side), instr host CPU", "before": 559.4, "after": 81.7, "unit": "s", "measured": true},
+            {"kind": "tooling", "what": "bench/check_counted_pass.py checks counted = 1 round, timing = 7", "before": null, "after": null, "unit": null, "measured": true}]}

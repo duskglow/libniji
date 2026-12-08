@@ -2,37 +2,23 @@
 /* resolv.h: the resolver (resolver(3)) */
 #ifndef __NIJI_H_resolv_h
 #define __NIJI_H_resolv_h 1
+#define _RESOLV_H_
 
 #include <features.h>
 #include <sys/types.h>
 #include <netinet/in.h>
+/* When this header is the first to include stdio.h, stdio.h's __OPTIMIZE__ macros (fread_unlocked, fwrite_unlocked)
+   are not defined, also when stdio.h is included again later; stdio.h included first keeps them (black-box probe of
+   the reference, both orders, HEADERS-STAGE2-GAPS-P). */
+#ifndef __NIJI_H_stdio_h
+# define __NIJI_STDIO_NO_OPT_MACROS 1
+#endif
 #include <stdio.h>
 #include <arpa/nameser.h>
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_in_addr
-#  define __NIJI_D_struct_in_addr 1
-struct in_addr {
-  unsigned int s_addr;
-};
-# endif
-# ifndef __NIJI_D_struct_sockaddr_in
-#  define __NIJI_D_struct_sockaddr_in 1
-struct sockaddr_in {
-  unsigned short sin_family;
-  unsigned short sin_port;
-  struct in_addr sin_addr;
-  unsigned char sin_zero[8];
-};
-# endif
-# ifndef __NIJI_D_struct_in_addr
-#  define __NIJI_D_struct_in_addr 1
-struct in_addr {
-  unsigned int s_addr;
-};
-# endif
 # ifndef __NIJI_D_struct___res_state
 #  define __NIJI_D_struct___res_state 1
 struct __res_state {
@@ -75,13 +61,39 @@ typedef struct __res_state * res_state;
 # endif
 #endif
 #if __NIJI_LFS64 || __NIJI_FOB64
+# ifndef __NIJI_D_blkcnt64_t
+#  define __NIJI_D_blkcnt64_t 1
+typedef long blkcnt64_t;
+# endif
+# ifndef __NIJI_D___mbstate_t
+#  define __NIJI_D___mbstate_t 1
+typedef struct {
+  int __count;
+  union { unsigned int __wch; char __wchb[4]; } __value;
+} __mbstate_t;
+# endif
 # ifndef __NIJI_D_struct__G_fpos64_t
 #  define __NIJI_D_struct__G_fpos64_t 1
-struct _G_fpos64_t { char __niji_opaque[16] __attribute__ ((__aligned__ (8))); };
+struct _G_fpos64_t {
+  long __pos;
+  __mbstate_t __state;
+};
 # endif
 # ifndef __NIJI_D_fpos64_t
 #  define __NIJI_D_fpos64_t 1
 typedef struct _G_fpos64_t fpos64_t;
+# endif
+# ifndef __NIJI_D_fsblkcnt64_t
+#  define __NIJI_D_fsblkcnt64_t 1
+typedef unsigned long fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D_fsfilcnt64_t
+#  define __NIJI_D_fsfilcnt64_t 1
+typedef unsigned long fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D_ino64_t
+#  define __NIJI_D_ino64_t 1
+typedef unsigned long ino64_t;
 # endif
 # ifndef __NIJI_D_off64_t
 #  define __NIJI_D_off64_t 1
@@ -99,10 +111,146 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___b64_ntop
+#  define __NIJI_D___b64_ntop 1
+extern int (__b64_ntop) (const unsigned char *, unsigned long, char *, unsigned long) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___b64_pton
+#  define __NIJI_D___b64_pton 1
+extern int (__b64_pton) (const char *, unsigned char *, unsigned long) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___dn_count_labels
+#  define __NIJI_D___dn_count_labels 1
+extern int (__dn_count_labels) (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_nquery
+#  define __NIJI_D___fp_nquery 1
+extern void (__fp_nquery) (const unsigned char *, int, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_query
+#  define __NIJI_D___fp_query 1
+extern void (__fp_query) (const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fp_resstat
+#  define __NIJI_D___fp_resstat 1
+extern void (__fp_resstat) (const res_state , FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___hostalias
+#  define __NIJI_D___hostalias 1
+extern const char *(__hostalias) (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___loc_aton
+#  define __NIJI_D___loc_aton 1
+extern int (__loc_aton) (const char *, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___loc_ntoa
+#  define __NIJI_D___loc_ntoa 1
+extern const char *(__loc_ntoa) (const unsigned char *, char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_cdname
+#  define __NIJI_D___p_cdname 1
+extern const unsigned char *(__p_cdname) (const unsigned char *, const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_cdnname
+#  define __NIJI_D___p_cdnname 1
+extern const unsigned char *(__p_cdnname) (const unsigned char *, const unsigned char *, int, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_class
+#  define __NIJI_D___p_class 1
+extern const char *(__p_class) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_fqname
+#  define __NIJI_D___p_fqname 1
+extern const unsigned char *(__p_fqname) (const unsigned char *, const unsigned char *, FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_fqnname
+#  define __NIJI_D___p_fqnname 1
+extern const unsigned char *(__p_fqnname) (const unsigned char *, const unsigned char *, int, char *, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_option
+#  define __NIJI_D___p_option 1
+extern const char *(__p_option) (long unsigned int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_query
+#  define __NIJI_D___p_query 1
+extern void (__p_query) (const unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_rcode
+#  define __NIJI_D___p_rcode 1
+extern const char *(__p_rcode) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_time
+#  define __NIJI_D___p_time 1
+extern const char *(__p_time) (unsigned int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___p_type
+#  define __NIJI_D___p_type 1
+extern const char *(__p_type) (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___putlong
+#  define __NIJI_D___putlong 1
+extern void (__putlong) (unsigned int, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___putshort
+#  define __NIJI_D___putshort 1
+extern void (__putshort) (unsigned short, unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_close
+#  define __NIJI_D___res_close 1
+extern void (__res_close) (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_hostalias
+#  define __NIJI_D___res_hostalias 1
+extern const char *(__res_hostalias) (const res_state , const char *, char *, unsigned long) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_init
+#  define __NIJI_D___res_init 1
+extern int (__res_init) (void) __NIJI_NOTHROW;
+# endif
+struct sockaddr_in;
+# ifndef __NIJI_D___res_isourserver
+#  define __NIJI_D___res_isourserver 1
+extern int (__res_isourserver) (const struct sockaddr_in *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_nameinquery
+#  define __NIJI_D___res_nameinquery 1
+extern int (__res_nameinquery) (const char *, int, int, const unsigned char *, const unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_nclose
+#  define __NIJI_D___res_nclose 1
+extern void (__res_nclose) (res_state) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_ninit
+#  define __NIJI_D___res_ninit 1
+extern int (__res_ninit) (res_state) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_queriesmatch
+#  define __NIJI_D___res_queriesmatch 1
+extern int (__res_queriesmatch) (const unsigned char *, const unsigned char *, const unsigned char *, const unsigned char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___res_randomid
+#  define __NIJI_D___res_randomid 1
+extern unsigned int (__res_randomid) (void) __NIJI_NOTHROW;
+# endif
 struct __res_state;
 # ifndef __NIJI_D___res_state
 #  define __NIJI_D___res_state 1
 extern struct __res_state *__res_state (void) __attribute__ ((__const__));
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ntop
+#  define __NIJI_D___sym_ntop 1
+extern const char *(__sym_ntop) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ntos
+#  define __NIJI_D___sym_ntos 1
+extern const char *(__sym_ntos) (const struct res_sym *, int, int *) __NIJI_NOTHROW;
+# endif
+struct res_sym;
+# ifndef __NIJI_D___sym_ston
+#  define __NIJI_D___sym_ston 1
+extern int (__sym_ston) (const struct res_sym *, const char *, int *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_dn_comp
 #  define __NIJI_D_dn_comp 1
@@ -180,11 +328,11 @@ extern int fgetpos64 (FILE *, fpos64_t *) __attribute__ ((__nonnull__ (1)));
 # endif
 # ifndef __NIJI_D_fopen64
 #  define __NIJI_D_fopen64 1
-extern FILE *fopen64 (const char *, const char *) __attribute__ ((__malloc__, __warn_unused_result__));
+extern FILE *fopen64 (const char *, const char *) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_freopen64
 #  define __NIJI_D_freopen64 1
-extern FILE *freopen64 (const char *, const char *, FILE *) __attribute__ ((__nonnull__ (3), __warn_unused_result__));
+extern FILE *freopen64 (const char *, const char *, FILE *) __attribute__ ((__nonnull__ (3))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_fseeko64
 #  define __NIJI_D_fseeko64 1
@@ -196,171 +344,107 @@ extern int fsetpos64 (FILE *, const fpos64_t *) __attribute__ ((__nonnull__ (1))
 # endif
 # ifndef __NIJI_D_ftello64
 #  define __NIJI_D_ftello64 1
-extern long ftello64 (FILE *) __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern long ftello64 (FILE *) __attribute__ ((__nonnull__ (1))) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_tmpfile64
 #  define __NIJI_D_tmpfile64 1
-extern FILE *tmpfile64 (void) __attribute__ ((__malloc__, __warn_unused_result__));
+extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 #endif
 #if 1
-# ifndef LOCALDOMAINPARTS
-#  define LOCALDOMAINPARTS 2
+# define MAXNS 3
+# define MAXDFLSRCH 3
+# define MAXDNSRCH 6
+# define MAXRESOLVSORT 10
+# define LOCALDOMAINPARTS 2
+# define RES_TIMEOUT 5
+# define RES_MAXNDOTS 15
+# define RES_MAXRETRANS 30
+# define RES_MAXRETRY 5
+# define RES_DFLRETRY 2
+# define RES_MAXTIME 65535
+# define __RES 19991006
+# ifndef _PATH_RESCONF
+#  define _PATH_RESCONF "/etc/resolv.conf"
 # endif
-# ifndef MAXDFLSRCH
-#  define MAXDFLSRCH 3
-# endif
-# ifndef MAXDNSRCH
-#  define MAXDNSRCH 6
-# endif
-# ifndef MAXNS
-#  define MAXNS 3
-# endif
-# ifndef MAXRESOLVSORT
-#  define MAXRESOLVSORT 10
-# endif
-# ifndef RES_AAONLY
-#  define RES_AAONLY 4
-# endif
-# ifndef RES_BLAST
-#  define RES_BLAST 131072
-# endif
-# ifndef RES_DEBUG
-#  define RES_DEBUG 2
-# endif
-# ifndef RES_DEFAULT
-#  define RES_DEFAULT 704
-# endif
-# ifndef RES_DEFNAMES
-#  define RES_DEFNAMES 128
-# endif
-# ifndef RES_DFLRETRY
-#  define RES_DFLRETRY 2
-# endif
-# ifndef RES_DNSRCH
-#  define RES_DNSRCH 512
-# endif
-# ifndef RES_IGNTC
-#  define RES_IGNTC 32
-# endif
-# ifndef RES_INIT
-#  define RES_INIT 1
-# endif
-# ifndef RES_KEEPTSIG
-#  define RES_KEEPTSIG 65536
-# endif
-# ifndef RES_MAXNDOTS
-#  define RES_MAXNDOTS 15
-# endif
-# ifndef RES_MAXRETRANS
-#  define RES_MAXRETRANS 30
-# endif
-# ifndef RES_MAXRETRY
-#  define RES_MAXRETRY 5
-# endif
-# ifndef RES_MAXTIME
-#  define RES_MAXTIME 65535
-# endif
-# ifndef RES_NOAAAA
-#  define RES_NOAAAA 134217728
-# endif
-# ifndef RES_NOALIASES
-#  define RES_NOALIASES 4096
-# endif
-# ifndef RES_NOCHECKNAME
-#  define RES_NOCHECKNAME 32768
-# endif
-# ifndef RES_NORELOAD
-#  define RES_NORELOAD 33554432
-# endif
-# ifndef RES_NOTLDQUERY
-#  define RES_NOTLDQUERY 16777216
-# endif
-# ifndef RES_PRF_ADD
-#  define RES_PRF_ADD 128
-# endif
-# ifndef RES_PRF_ANS
-#  define RES_PRF_ANS 32
-# endif
-# ifndef RES_PRF_AUTH
-#  define RES_PRF_AUTH 64
-# endif
-# ifndef RES_PRF_CLASS
-#  define RES_PRF_CLASS 4
-# endif
-# ifndef RES_PRF_CMD
-#  define RES_PRF_CMD 8
-# endif
-# ifndef RES_PRF_HEAD1
-#  define RES_PRF_HEAD1 256
-# endif
-# ifndef RES_PRF_HEAD2
-#  define RES_PRF_HEAD2 512
-# endif
-# ifndef RES_PRF_HEADX
-#  define RES_PRF_HEADX 2048
-# endif
-# ifndef RES_PRF_INIT
-#  define RES_PRF_INIT 16384
-# endif
-# ifndef RES_PRF_QUERY
-#  define RES_PRF_QUERY 4096
-# endif
-# ifndef RES_PRF_QUES
-#  define RES_PRF_QUES 16
-# endif
-# ifndef RES_PRF_REPLY
-#  define RES_PRF_REPLY 8192
-# endif
-# ifndef RES_PRF_STATS
-#  define RES_PRF_STATS 1
-# endif
-# ifndef RES_PRF_TTLID
-#  define RES_PRF_TTLID 1024
-# endif
-# ifndef RES_PRF_UPDATE
-#  define RES_PRF_UPDATE 2
-# endif
-# ifndef RES_PRIMARY
-#  define RES_PRIMARY 16
-# endif
-# ifndef RES_RECURSE
-#  define RES_RECURSE 64
-# endif
-# ifndef RES_ROTATE
-#  define RES_ROTATE 16384
-# endif
-# ifndef RES_SNGLKUP
-#  define RES_SNGLKUP 2097152
-# endif
-# ifndef RES_SNGLKUPREOP
-#  define RES_SNGLKUPREOP 4194304
-# endif
-# ifndef RES_STAYOPEN
-#  define RES_STAYOPEN 256
-# endif
-# ifndef RES_TIMEOUT
-#  define RES_TIMEOUT 5
-# endif
-# ifndef RES_TRUSTAD
-#  define RES_TRUSTAD 67108864
-# endif
-# ifndef RES_USEVC
-#  define RES_USEVC 8
-# endif
-# ifndef RES_USE_DNSSEC
-#  define RES_USE_DNSSEC 8388608
-# endif
-# ifndef RES_USE_EDNS0
-#  define RES_USE_EDNS0 1048576
-# endif
+# define RES_INIT 1
+# define RES_DEBUG 2
+# define RES_AAONLY 4
+# define RES_USEVC 8
+# define RES_PRIMARY 16
+# define RES_IGNTC 32
+# define RES_RECURSE 64
+# define RES_DEFNAMES 128
+# define RES_STAYOPEN 256
+# define RES_DNSRCH 512
+# define RES_NOALIASES 4096
+# define RES_ROTATE 16384
+# define RES_NOCHECKNAME 32768
+# define RES_KEEPTSIG 65536
+# define RES_BLAST 131072
+# define RES_USE_EDNS0 1048576
+# define RES_SNGLKUP 2097152
+# define RES_SNGLKUPREOP 4194304
+# define RES_USE_DNSSEC 8388608
+# define RES_NOTLDQUERY 16777216
+# define RES_NORELOAD 33554432
+# define RES_TRUSTAD 67108864
+# define RES_NOAAAA 134217728
+# define RES_DEFAULT 704
+# define RES_PRF_STATS 1
+# define RES_PRF_UPDATE 2
+# define RES_PRF_CLASS 4
+# define RES_PRF_CMD 8
+# define RES_PRF_QUES 16
+# define RES_PRF_ANS 32
+# define RES_PRF_AUTH 64
+# define RES_PRF_ADD 128
+# define RES_PRF_HEAD1 256
+# define RES_PRF_HEAD2 512
+# define RES_PRF_TTLID 1024
+# define RES_PRF_HEADX 2048
+# define RES_PRF_QUERY 4096
+# define RES_PRF_REPLY 8192
+# define RES_PRF_INIT 16384
 #endif
 
+/* The resolver's public names for the exported __* functions (declared above) and _res, in one block: the
+   reference defines them in this order, which `cc -E -dD` shows (HEADERS-STAGE2-GAPS-S). */
 #if 1
-# define res_init res_init
-# define res_ninit res_ninit
-# define res_nclose res_nclose
 # define _res (*__res_state ())
+# define fp_nquery __fp_nquery
+# define fp_query __fp_query
+# define hostalias __hostalias
+# define p_query __p_query
+# define res_close __res_close
+# define res_init __res_init
+# define res_isourserver __res_isourserver
+# define b64_ntop __b64_ntop
+# define b64_pton __b64_pton
+# define dn_count_labels __dn_count_labels
+# define fp_resstat __fp_resstat
+# define loc_aton __loc_aton
+# define loc_ntoa __loc_ntoa
+# define p_cdname __p_cdname
+# define p_cdnname __p_cdnname
+# define p_class __p_class
+# define p_fqname __p_fqname
+# define p_fqnname __p_fqnname
+# define p_option __p_option
+# define p_time __p_time
+# define p_type __p_type
+# define p_rcode __p_rcode
+# define putlong __putlong
+# define putshort __putshort
+# define res_hostalias __res_hostalias
+# define res_nameinquery __res_nameinquery
+# define res_nclose __res_nclose
+# define res_ninit __res_ninit
+# define res_queriesmatch __res_queriesmatch
+# define res_randomid __res_randomid
+# define sym_ntop __sym_ntop
+# define sym_ntos __sym_ntos
+# define sym_ston __sym_ston
 #endif
 
 __NIJI_END_C

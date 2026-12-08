@@ -2,6 +2,9 @@
 /* getopt.h: command-line option parsing (GNU C Library manual, getopt(3)). */
 #ifndef __NIJI_H_getopt_h
 #define __NIJI_H_getopt_h 1
+#ifndef _GETOPT_H
+# define _GETOPT_H 1
+#endif
 
 #include <features.h>
 
@@ -48,15 +51,9 @@ struct option;
 #  define __NIJI_D_getopt_long_only 1
 extern int getopt_long_only (int, char *const *, const char *, const struct option *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
 # endif
-# ifndef no_argument
-#  define no_argument 0
-# endif
-# ifndef optional_argument
-#  define optional_argument 2
-# endif
-# ifndef required_argument
-#  define required_argument 1
-# endif
+# define no_argument 0
+# define required_argument 1
+# define optional_argument 2
 #endif
 
 __NIJI_END_C

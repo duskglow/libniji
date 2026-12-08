@@ -1,0 +1,13 @@
+configure:17074: checking whether fflush works on input streams
+configure:17148: gcc -o conftest -Wall -g -O2 -Werror=implicit-function-declaration conftest.c
+configure:17148: $? = 0
+configure:17148: ./conftest
+configure:17148: $? = 7
+configure: program exited with status 7
+configure:17164: result: no
+
+## ---------------- ##
+## Cache variables. ##
+## ---------------- ##
+
+gl_cv_func_fflush_stdin=no

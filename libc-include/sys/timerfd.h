@@ -2,6 +2,9 @@
 /* sys/timerfd.h: timerfd_create(2): timers on file descriptors. */
 #ifndef __NIJI_H_sys_timerfd_h
 #define __NIJI_H_sys_timerfd_h 1
+#ifndef _SYS_TIMERFD_H
+# define _SYS_TIMERFD_H 1
+#endif
 
 #include <features.h>
 #include <time.h>
@@ -52,41 +55,65 @@ struct itimerspec;
 #  define __NIJI_D_timerfd_settime 1
 extern int timerfd_settime (int, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_enum_TFD_CLOEXEC
-#  define __NIJI_D_enum_TFD_CLOEXEC 1
-#  ifndef TFD_CLOEXEC
-enum { TFD_CLOEXEC = 524288 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_TFD_NONBLOCK
-#  define __NIJI_D_enum_TFD_NONBLOCK 1
+# ifndef __NIJI_D_anon_TFD_CLOEXEC
+#  define __NIJI_D_anon_TFD_CLOEXEC 1
+#  if !defined TFD_NONBLOCK || !defined TFD_CLOEXEC
+enum {
 #  ifndef TFD_NONBLOCK
-enum { TFD_NONBLOCK = 2048 };
+  TFD_NONBLOCK = 2048,
+#  endif
+#  ifndef TFD_CLOEXEC
+  TFD_CLOEXEC = 524288,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_TFD_TIMER_ABSTIME
-#  define __NIJI_D_enum_TFD_TIMER_ABSTIME 1
+# ifndef __NIJI_D_anon_TFD_TIMER_ABSTIME
+#  define __NIJI_D_anon_TFD_TIMER_ABSTIME 1
+#  if !defined TFD_TIMER_ABSTIME || !defined TFD_TIMER_CANCEL_ON_SET
+enum {
 #  ifndef TFD_TIMER_ABSTIME
-enum { TFD_TIMER_ABSTIME = 1 };
+  TFD_TIMER_ABSTIME = 1,
+#  endif
+#  ifndef TFD_TIMER_CANCEL_ON_SET
+  TFD_TIMER_CANCEL_ON_SET = 2,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_TFD_TIMER_CANCEL_ON_SET
-#  define __NIJI_D_enum_TFD_TIMER_CANCEL_ON_SET 1
-#  ifndef TFD_TIMER_CANCEL_ON_SET
-enum { TFD_TIMER_CANCEL_ON_SET = 2 };
-#  endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
 # endif
 # ifndef TFD_CLOEXEC
-#  define TFD_CLOEXEC 524288
+#  define TFD_CLOEXEC TFD_CLOEXEC
 # endif
 # ifndef TFD_NONBLOCK
-#  define TFD_NONBLOCK 2048
+#  define TFD_NONBLOCK TFD_NONBLOCK
 # endif
 # ifndef TFD_TIMER_ABSTIME
-#  define TFD_TIMER_ABSTIME 1
+#  define TFD_TIMER_ABSTIME TFD_TIMER_ABSTIME
 # endif
 # ifndef TFD_TIMER_CANCEL_ON_SET
-#  define TFD_TIMER_CANCEL_ON_SET 2
+#  define TFD_TIMER_CANCEL_ON_SET TFD_TIMER_CANCEL_ON_SET
 # endif
 #endif
 

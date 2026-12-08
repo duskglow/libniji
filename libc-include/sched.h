@@ -2,6 +2,9 @@
 /* sched.h: execution scheduling (XSH <sched.h>), and the CPU set macros of CPU_SET(3) (GNU). */
 #ifndef __NIJI_H_sched_h
 #define __NIJI_H_sched_h 1
+#ifndef _SCHED_H
+# define _SCHED_H 1
+#endif
 
 #include <features.h>
 /* The levels before POSIX.1-2001 without the default extensions show the whole of <time.h> here; the others only the
@@ -69,9 +72,143 @@ struct itimerspec {
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___cpu_mask
+#  define __NIJI_D___cpu_mask 1
+typedef unsigned long __cpu_mask;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -80,6 +217,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_cpu_set_t
 #  define __NIJI_D_cpu_set_t 1
@@ -114,6 +363,20 @@ typedef int clockid_t;
 # ifndef __NIJI_D_timer_t
 #  define __NIJI_D_timer_t 1
 typedef void * timer_t;
+# endif
+#endif
+#if __NIJI_POSIX < 200112
+# ifndef __NIJI_D___daylight
+#  define __NIJI_D___daylight 1
+extern int __daylight;
+# endif
+# ifndef __NIJI_D___timezone
+#  define __NIJI_D___timezone 1
+extern long __timezone;
+# endif
+# ifndef __NIJI_D___tzname
+#  define __NIJI_D___tzname 1
+extern char * __tzname[2];
 # endif
 #endif
 #if __NIJI_POSIX < 200112 && __NIJI_XSI >= 400
@@ -155,7 +418,7 @@ extern struct tm *localtime_r (const long *, struct tm *) __NIJI_NOTHROW;
 #if 1
 # ifndef __NIJI_D___sched_cpualloc
 #  define __NIJI_D___sched_cpualloc 1
-extern cpu_set_t *__sched_cpualloc (unsigned long) __NIJI_NOTHROW __attribute__ ((__warn_unused_result__));
+extern cpu_set_t *__sched_cpualloc (unsigned long) __NIJI_NOTHROW __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D___sched_cpucount
 #  define __NIJI_D___sched_cpucount 1
@@ -200,36 +463,6 @@ extern int sched_setscheduler (int, int, const struct sched_param *) __NIJI_NOTH
 # ifndef __NIJI_D_sched_yield
 #  define __NIJI_D_sched_yield 1
 extern int sched_yield (void) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_clone
-#  define __NIJI_D_clone 1
-extern int clone (int (*) (void *), void *, int, void *, ...) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_getcpu
-#  define __NIJI_D_getcpu 1
-extern int getcpu (unsigned int *, unsigned int *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sched_getaffinity
-#  define __NIJI_D_sched_getaffinity 1
-extern int sched_getaffinity (int, unsigned long, cpu_set_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sched_getcpu
-#  define __NIJI_D_sched_getcpu 1
-extern int sched_getcpu (void) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_sched_setaffinity
-#  define __NIJI_D_sched_setaffinity 1
-extern int sched_setaffinity (int, unsigned long, const cpu_set_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_setns
-#  define __NIJI_D_setns 1
-extern int setns (int, int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_unshare
-#  define __NIJI_D_unshare 1
-extern int unshare (int) __NIJI_NOTHROW;
 # endif
 #endif
 #if __NIJI_ISOC >= 2011 && __NIJI_POSIX < 200112
@@ -374,121 +607,59 @@ struct itimerspec;
 extern int timer_settime (void *, int, const struct itimerspec *, struct itimerspec *) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_clone
+#  define __NIJI_D_clone 1
+extern int clone (int (*) (void *), void *, int, void *, ...) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_getcpu
+#  define __NIJI_D_getcpu 1
+extern int getcpu (unsigned int *, unsigned int *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sched_getaffinity
+#  define __NIJI_D_sched_getaffinity 1
+extern int sched_getaffinity (int, unsigned long, cpu_set_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sched_getcpu
+#  define __NIJI_D_sched_getcpu 1
+extern int sched_getcpu (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_sched_setaffinity
+#  define __NIJI_D_sched_setaffinity 1
+extern int sched_setaffinity (int, unsigned long, const cpu_set_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_setns
+#  define __NIJI_D_setns 1
+extern int setns (int, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_unshare
+#  define __NIJI_D_unshare 1
+extern int unshare (int) __NIJI_NOTHROW;
+# endif
+#endif
 #if 1
-# ifndef SCHED_FIFO
-#  define SCHED_FIFO 1
+# define __FD_SETSIZE 1024
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
 # endif
-# ifndef SCHED_OTHER
-#  define SCHED_OTHER 0
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
 # endif
-# ifndef SCHED_RR
-#  define SCHED_RR 2
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
 # endif
-# ifndef _BITS_TYPES_STRUCT_SCHED_PARAM
-#  define _BITS_TYPES_STRUCT_SCHED_PARAM 1
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
 # endif
-#endif
-#if __NIJI_GNU
-# ifndef CLONE_CHILD_CLEARTID
-#  define CLONE_CHILD_CLEARTID 2097152
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
 # endif
-# ifndef CLONE_CHILD_SETTID
-#  define CLONE_CHILD_SETTID 16777216
-# endif
-# ifndef CLONE_DETACHED
-#  define CLONE_DETACHED 4194304
-# endif
-# ifndef CLONE_FILES
-#  define CLONE_FILES 1024
-# endif
-# ifndef CLONE_FS
-#  define CLONE_FS 512
-# endif
-# ifndef CLONE_IO
-#  define CLONE_IO 2147483648U
-# endif
-# ifndef CLONE_NEWCGROUP
-#  define CLONE_NEWCGROUP 33554432
-# endif
-# ifndef CLONE_NEWIPC
-#  define CLONE_NEWIPC 134217728
-# endif
-# ifndef CLONE_NEWNET
-#  define CLONE_NEWNET 1073741824
-# endif
-# ifndef CLONE_NEWNS
-#  define CLONE_NEWNS 131072
-# endif
-# ifndef CLONE_NEWPID
-#  define CLONE_NEWPID 536870912
-# endif
-# ifndef CLONE_NEWTIME
-#  define CLONE_NEWTIME 128
-# endif
-# ifndef CLONE_NEWUSER
-#  define CLONE_NEWUSER 268435456
-# endif
-# ifndef CLONE_NEWUTS
-#  define CLONE_NEWUTS 67108864
-# endif
-# ifndef CLONE_PARENT
-#  define CLONE_PARENT 32768
-# endif
-# ifndef CLONE_PARENT_SETTID
-#  define CLONE_PARENT_SETTID 1048576
-# endif
-# ifndef CLONE_PIDFD
-#  define CLONE_PIDFD 4096
-# endif
-# ifndef CLONE_PTRACE
-#  define CLONE_PTRACE 8192
-# endif
-# ifndef CLONE_SETTLS
-#  define CLONE_SETTLS 524288
-# endif
-# ifndef CLONE_SIGHAND
-#  define CLONE_SIGHAND 2048
-# endif
-# ifndef CLONE_SYSVSEM
-#  define CLONE_SYSVSEM 262144
-# endif
-# ifndef CLONE_THREAD
-#  define CLONE_THREAD 65536
-# endif
-# ifndef CLONE_UNTRACED
-#  define CLONE_UNTRACED 8388608
-# endif
-# ifndef CLONE_VFORK
-#  define CLONE_VFORK 16384
-# endif
-# ifndef CLONE_VM
-#  define CLONE_VM 256
-# endif
-# ifndef CPU_SETSIZE
-#  define CPU_SETSIZE 1024
-# endif
-# ifndef CSIGNAL
-#  define CSIGNAL 255
-# endif
-# ifndef SCHED_BATCH
-#  define SCHED_BATCH 3
-# endif
-# ifndef SCHED_DEADLINE
-#  define SCHED_DEADLINE 6
-# endif
-# ifndef SCHED_IDLE
-#  define SCHED_IDLE 5
-# endif
-# ifndef SCHED_ISO
-#  define SCHED_ISO 4
-# endif
-# ifndef SCHED_RESET_ON_FORK
-#  define SCHED_RESET_ON_FORK 1073741824
-# endif
-#endif
-#if __NIJI_ISOC >= 2011 && __NIJI_POSIX < 200112
-# ifndef TIME_UTC
-#  define TIME_UTC 1
 # endif
 #endif
 #if __NIJI_POSIX < 200112
@@ -497,42 +668,147 @@ extern int timer_settime (void *, int, const struct itimerspec *, struct itimers
 # endif
 #endif
 #if __NIJI_POSIX >= 199309 && __NIJI_POSIX < 200112
-# ifndef CLOCK_BOOTTIME
-#  define CLOCK_BOOTTIME 7
-# endif
-# ifndef CLOCK_BOOTTIME_ALARM
-#  define CLOCK_BOOTTIME_ALARM 9
+# ifndef CLOCK_REALTIME
+#  define CLOCK_REALTIME 0
 # endif
 # ifndef CLOCK_MONOTONIC
 #  define CLOCK_MONOTONIC 1
 # endif
-# ifndef CLOCK_MONOTONIC_COARSE
-#  define CLOCK_MONOTONIC_COARSE 6
-# endif
-# ifndef CLOCK_MONOTONIC_RAW
-#  define CLOCK_MONOTONIC_RAW 4
-# endif
 # ifndef CLOCK_PROCESS_CPUTIME_ID
 #  define CLOCK_PROCESS_CPUTIME_ID 2
-# endif
-# ifndef CLOCK_REALTIME
-#  define CLOCK_REALTIME 0
-# endif
-# ifndef CLOCK_REALTIME_ALARM
-#  define CLOCK_REALTIME_ALARM 8
-# endif
-# ifndef CLOCK_REALTIME_COARSE
-#  define CLOCK_REALTIME_COARSE 5
-# endif
-# ifndef CLOCK_TAI
-#  define CLOCK_TAI 11
 # endif
 # ifndef CLOCK_THREAD_CPUTIME_ID
 #  define CLOCK_THREAD_CPUTIME_ID 3
 # endif
+# ifndef CLOCK_MONOTONIC_RAW
+#  define CLOCK_MONOTONIC_RAW 4
+# endif
+# ifndef CLOCK_REALTIME_COARSE
+#  define CLOCK_REALTIME_COARSE 5
+# endif
+# ifndef CLOCK_MONOTONIC_COARSE
+#  define CLOCK_MONOTONIC_COARSE 6
+# endif
+# ifndef CLOCK_BOOTTIME
+#  define CLOCK_BOOTTIME 7
+# endif
+# ifndef CLOCK_REALTIME_ALARM
+#  define CLOCK_REALTIME_ALARM 8
+# endif
+# ifndef CLOCK_BOOTTIME_ALARM
+#  define CLOCK_BOOTTIME_ALARM 9
+# endif
+# ifndef CLOCK_TAI
+#  define CLOCK_TAI 11
+# endif
 # ifndef TIMER_ABSTIME
 #  define TIMER_ABSTIME 1
 # endif
+#endif
+#if __NIJI_ISOC >= 2011 && __NIJI_POSIX < 200112
+# ifndef TIME_UTC
+#  define TIME_UTC 1
+# endif
+#endif
+#if 1
+# define SCHED_OTHER 0
+# define SCHED_FIFO 1
+# define SCHED_RR 2
+#endif
+#if defined __USE_GNU
+# define SCHED_BATCH 3
+# define SCHED_ISO 4
+# define SCHED_IDLE 5
+# define SCHED_DEADLINE 6
+# ifndef SCHED_RESET_ON_FORK
+#  define SCHED_RESET_ON_FORK 1073741824
+# endif
+# ifndef CSIGNAL
+#  define CSIGNAL 255
+# endif
+# ifndef CLONE_VM
+#  define CLONE_VM 256
+# endif
+# ifndef CLONE_FS
+#  define CLONE_FS 512
+# endif
+# ifndef CLONE_FILES
+#  define CLONE_FILES 1024
+# endif
+# ifndef CLONE_SIGHAND
+#  define CLONE_SIGHAND 2048
+# endif
+# ifndef CLONE_PIDFD
+#  define CLONE_PIDFD 4096
+# endif
+# ifndef CLONE_PTRACE
+#  define CLONE_PTRACE 8192
+# endif
+# ifndef CLONE_VFORK
+#  define CLONE_VFORK 16384
+# endif
+# ifndef CLONE_PARENT
+#  define CLONE_PARENT 32768
+# endif
+# ifndef CLONE_THREAD
+#  define CLONE_THREAD 65536
+# endif
+# ifndef CLONE_NEWNS
+#  define CLONE_NEWNS 131072
+# endif
+# ifndef CLONE_SYSVSEM
+#  define CLONE_SYSVSEM 262144
+# endif
+# ifndef CLONE_SETTLS
+#  define CLONE_SETTLS 524288
+# endif
+# ifndef CLONE_PARENT_SETTID
+#  define CLONE_PARENT_SETTID 1048576
+# endif
+# ifndef CLONE_CHILD_CLEARTID
+#  define CLONE_CHILD_CLEARTID 2097152
+# endif
+# ifndef CLONE_DETACHED
+#  define CLONE_DETACHED 4194304
+# endif
+# ifndef CLONE_UNTRACED
+#  define CLONE_UNTRACED 8388608
+# endif
+# ifndef CLONE_CHILD_SETTID
+#  define CLONE_CHILD_SETTID 16777216
+# endif
+# ifndef CLONE_NEWCGROUP
+#  define CLONE_NEWCGROUP 33554432
+# endif
+# ifndef CLONE_NEWUTS
+#  define CLONE_NEWUTS 67108864
+# endif
+# ifndef CLONE_NEWIPC
+#  define CLONE_NEWIPC 134217728
+# endif
+# ifndef CLONE_NEWUSER
+#  define CLONE_NEWUSER 268435456
+# endif
+# ifndef CLONE_NEWPID
+#  define CLONE_NEWPID 536870912
+# endif
+# ifndef CLONE_NEWNET
+#  define CLONE_NEWNET 1073741824
+# endif
+# ifndef CLONE_IO
+#  define CLONE_IO 2147483648U
+# endif
+# ifndef CLONE_NEWTIME
+#  define CLONE_NEWTIME 128
+# endif
+#endif
+#if 1
+# ifndef _BITS_TYPES_STRUCT_SCHED_PARAM
+#  define _BITS_TYPES_STRUCT_SCHED_PARAM 1
+# endif
+#endif
+#if defined __USE_GNU
+# define CPU_SETSIZE 1024
 #endif
 
 #if 1
@@ -546,7 +822,7 @@ extern int timer_settime (void *, int, const struct itimerspec *, struct itimers
 #endif
 
 /* CPU_SET(3). A set is an array of unsigned long words; the _S forms take its size in bytes. */
-#if __NIJI_GNU
+#if defined __USE_GNU
 # define __NIJI_CPU_BITS (8 * sizeof (unsigned long))
 # define __NIJI_CPU_WORD(cpu) ((cpu) / __NIJI_CPU_BITS)
 # define __NIJI_CPU_MASK(cpu) (1UL << ((cpu) % __NIJI_CPU_BITS))
@@ -579,6 +855,30 @@ extern int timer_settime (void *, int, const struct itimerspec *, struct itimers
 # define CPU_AND(dest, set1, set2) CPU_AND_S (sizeof (cpu_set_t), dest, set1, set2)
 # define CPU_OR(dest, set1, set2) CPU_OR_S (sizeof (cpu_set_t), dest, set1, set2)
 # define CPU_XOR(dest, set1, set2) CPU_XOR_S (sizeof (cpu_set_t), dest, set1, set2)
+#endif
+
+/* sched_setattr(2) and sched_getattr(2) (glibc 2.41 interface, taken early by owner ruling R3; spec section 24.3) with
+   GNU extensions only. struct sched_attr is the kernel UAPI's own, from <linux/sched/types.h> (so a program that
+   also includes that header, in either order, sees one definition, and one that defines its own struct sched_attr
+   beside this header is a redefinition). The scheduling-policy and sched_flags names are spelled as the kernel's
+   <linux/sched.h> spells them, so that header may come before or after this one without a redefinition warning;
+   SCHED_FLAG_ALL is not defined here. Black-box probe of the 2.41 interface, C and C++, every configuration. */
+#if __NIJI_GNU
+# include <linux/sched/types.h>
+# define SCHED_NORMAL		0
+# define SCHED_EXT		7
+# define SCHED_FLAG_RESET_ON_FORK	0x01
+# define SCHED_FLAG_RECLAIM		0x02
+# define SCHED_FLAG_DL_OVERRUN		0x04
+# define SCHED_FLAG_KEEP_POLICY		0x08
+# define SCHED_FLAG_KEEP_PARAMS		0x10
+# define SCHED_FLAG_UTIL_CLAMP_MIN	0x20
+# define SCHED_FLAG_UTIL_CLAMP_MAX	0x40
+# define SCHED_FLAG_KEEP_ALL	(SCHED_FLAG_KEEP_POLICY | SCHED_FLAG_KEEP_PARAMS)
+# define SCHED_FLAG_UTIL_CLAMP	(SCHED_FLAG_UTIL_CLAMP_MIN | SCHED_FLAG_UTIL_CLAMP_MAX)
+extern int sched_setattr (__pid_t, struct sched_attr *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int sched_getattr (__pid_t, struct sched_attr *, unsigned int, unsigned int) __NIJI_NOTHROW
+  __attribute__ ((__nonnull__ (2)));
 #endif
 
 __NIJI_END_C

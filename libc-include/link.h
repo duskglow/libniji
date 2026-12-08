@@ -2,6 +2,9 @@
 /* link.h: the run-time linker's interfaces (dl_iterate_phdr(3), the r_debug protocol, rtld-audit(7)). */
 #ifndef __NIJI_H_link_h
 #define __NIJI_H_link_h 1
+#ifndef _LINK_H
+# define _LINK_H 1
+#endif
 
 #include <features.h>
 #include <elf.h>
@@ -34,12 +37,29 @@ struct r_debug {
   int r_version;
   struct link_map * r_map;
   unsigned long r_brk;
-  unsigned int r_state;
+  enum { RT_CONSISTENT = 0, RT_ADD = 1, RT_DELETE = 2 } r_state;
   unsigned long r_ldbase;
 };
 # endif
+# ifndef __NIJI_D_struct_r_debug
+#  define __NIJI_D_struct_r_debug 1
+struct r_debug {
+  int r_version;
+  struct link_map * r_map;
+  unsigned long r_brk;
+  enum { RT_CONSISTENT = 0, RT_ADD = 1, RT_DELETE = 2 } r_state;
+  unsigned long r_ldbase;
+};
+# endif
+# ifndef __NIJI_D_struct_r_debug_extended
+#  define __NIJI_D_struct_r_debug_extended 1
+struct r_debug_extended {
+  struct r_debug base;
+  struct r_debug_extended * r_next;
+};
+# endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef __NIJI_D_Elf64_Phdr
 #  define __NIJI_D_Elf64_Phdr 1
 typedef struct {
@@ -86,12 +106,11 @@ typedef float La_x86_64_xmm __attribute__ ((__vector_size__ (16)));
 # endif
 # ifndef __NIJI_D_La_x86_64_vector
 #  define __NIJI_D_La_x86_64_vector 1
-union La_x86_64_vector {
+typedef union {
   La_x86_64_ymm ymm[2];
   La_x86_64_zmm zmm[1];
   La_x86_64_xmm xmm[4];
-};
-typedef union La_x86_64_vector La_x86_64_vector;
+} La_x86_64_vector;
 # endif
 # ifndef __NIJI_D_La_x86_64_regs
 #  define __NIJI_D_La_x86_64_regs 1
@@ -131,12 +150,11 @@ typedef float La_x86_64_xmm __attribute__ ((__vector_size__ (16)));
 # endif
 # ifndef __NIJI_D_La_x86_64_vector
 #  define __NIJI_D_La_x86_64_vector 1
-union La_x86_64_vector {
+typedef union {
   La_x86_64_ymm ymm[2];
   La_x86_64_zmm zmm[1];
   La_x86_64_xmm xmm[4];
-};
-typedef union La_x86_64_vector La_x86_64_vector;
+} La_x86_64_vector;
 # endif
 # ifndef __NIJI_D_La_x86_64_ymm
 #  define __NIJI_D_La_x86_64_ymm 1
@@ -152,12 +170,11 @@ typedef float La_x86_64_xmm __attribute__ ((__vector_size__ (16)));
 # endif
 # ifndef __NIJI_D_La_x86_64_vector
 #  define __NIJI_D_La_x86_64_vector 1
-union La_x86_64_vector {
+typedef union {
   La_x86_64_ymm ymm[2];
   La_x86_64_zmm zmm[1];
   La_x86_64_xmm xmm[4];
-};
-typedef union La_x86_64_vector La_x86_64_vector;
+} La_x86_64_vector;
 # endif
 # ifndef __NIJI_D_La_x86_64_retval
 #  define __NIJI_D_La_x86_64_retval 1
@@ -188,12 +205,11 @@ typedef float La_x86_64_xmm __attribute__ ((__vector_size__ (16)));
 # endif
 # ifndef __NIJI_D_La_x86_64_vector
 #  define __NIJI_D_La_x86_64_vector 1
-union La_x86_64_vector {
+typedef union {
   La_x86_64_ymm ymm[2];
   La_x86_64_zmm zmm[1];
   La_x86_64_xmm xmm[4];
-};
-typedef union La_x86_64_vector La_x86_64_vector;
+} La_x86_64_vector;
 # endif
 # ifndef __NIJI_D_La_x86_64_xmm
 #  define __NIJI_D_La_x86_64_xmm 1
@@ -241,7 +257,7 @@ extern unsigned long la_x86_64_gnu_pltenter (Elf64_Sym *, unsigned int, unsigned
 extern unsigned int la_x86_64_gnu_pltexit (Elf64_Sym *, unsigned int, unsigned long *, unsigned long *, const La_x86_64_regs *, La_x86_64_retval *, const char *);
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 struct dl_phdr_info;
 # ifndef __NIJI_D_dl_iterate_phdr
 #  define __NIJI_D_dl_iterate_phdr 1
@@ -280,9 +296,83 @@ extern unsigned long la_symbind64 (Elf64_Sym *, unsigned int, unsigned long *, u
 #  define __NIJI_D_la_version 1
 extern unsigned int la_version (unsigned int);
 # endif
-# ifndef LAV_CURRENT
-#  define LAV_CURRENT 2
+# ifndef __NIJI_D_anon_LA_ACT_ADD
+#  define __NIJI_D_anon_LA_ACT_ADD 1
+#  if !defined LA_ACT_CONSISTENT || !defined LA_ACT_ADD || !defined LA_ACT_DELETE
+enum {
+#  ifndef LA_ACT_CONSISTENT
+  LA_ACT_CONSISTENT = 0,
+#  endif
+#  ifndef LA_ACT_ADD
+  LA_ACT_ADD = 1,
+#  endif
+#  ifndef LA_ACT_DELETE
+  LA_ACT_DELETE = 2,
+#  endif
+};
+#  endif
 # endif
+# ifndef __NIJI_D_anon_LA_FLG_BINDFROM
+#  define __NIJI_D_anon_LA_FLG_BINDFROM 1
+#  if !defined LA_FLG_BINDTO || !defined LA_FLG_BINDFROM
+enum {
+#  ifndef LA_FLG_BINDTO
+  LA_FLG_BINDTO = 1,
+#  endif
+#  ifndef LA_FLG_BINDFROM
+  LA_FLG_BINDFROM = 2,
+#  endif
+};
+#  endif
+# endif
+# ifndef __NIJI_D_anon_LA_SER_CONFIG
+#  define __NIJI_D_anon_LA_SER_CONFIG 1
+#  if !defined LA_SER_ORIG || !defined LA_SER_LIBPATH || !defined LA_SER_RUNPATH || !defined LA_SER_CONFIG || !defined LA_SER_DEFAULT || !defined LA_SER_SECURE
+enum {
+#  ifndef LA_SER_ORIG
+  LA_SER_ORIG = 1,
+#  endif
+#  ifndef LA_SER_LIBPATH
+  LA_SER_LIBPATH = 2,
+#  endif
+#  ifndef LA_SER_RUNPATH
+  LA_SER_RUNPATH = 4,
+#  endif
+#  ifndef LA_SER_CONFIG
+  LA_SER_CONFIG = 8,
+#  endif
+#  ifndef LA_SER_DEFAULT
+  LA_SER_DEFAULT = 64,
+#  endif
+#  ifndef LA_SER_SECURE
+  LA_SER_SECURE = 128,
+#  endif
+};
+#  endif
+# endif
+# ifndef __NIJI_D_anon_LA_SYMB_ALTVALUE
+#  define __NIJI_D_anon_LA_SYMB_ALTVALUE 1
+#  if !defined LA_SYMB_NOPLTENTER || !defined LA_SYMB_NOPLTEXIT || !defined LA_SYMB_STRUCTCALL || !defined LA_SYMB_DLSYM || !defined LA_SYMB_ALTVALUE
+enum {
+#  ifndef LA_SYMB_NOPLTENTER
+  LA_SYMB_NOPLTENTER = 1,
+#  endif
+#  ifndef LA_SYMB_NOPLTEXIT
+  LA_SYMB_NOPLTEXIT = 2,
+#  endif
+#  ifndef LA_SYMB_STRUCTCALL
+  LA_SYMB_STRUCTCALL = 4,
+#  endif
+#  ifndef LA_SYMB_DLSYM
+  LA_SYMB_DLSYM = 8,
+#  endif
+#  ifndef LA_SYMB_ALTVALUE
+  LA_SYMB_ALTVALUE = 16,
+#  endif
+};
+#  endif
+# endif
+# define LAV_CURRENT 2
 #endif
 
 /* dl_iterate_phdr(3): ElfW(Addr) names the ELF type of the native class (x86-64: Elf64_Addr). */

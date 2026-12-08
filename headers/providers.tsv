@@ -21,19 +21,54 @@ la_x32_gnu_pltenter	program	rtld-audit(7): an audit library (LD_AUDIT) defines i
 la_x32_gnu_pltexit	program	rtld-audit(7): an audit library (LD_AUDIT) defines it (la_pltexit, x32)
 la_x86_64_gnu_pltenter	program	rtld-audit(7): an audit library (LD_AUDIT) defines it (la_pltenter, x86-64)
 la_x86_64_gnu_pltexit	program	rtld-audit(7): an audit library (LD_AUDIT) defines it (la_pltexit, x86-64)
+ps_get_thread_area	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_getpid	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_lcontinue	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_lgetfpregs	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
 ps_lgetregs	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_lsetfpregs	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_lsetregs	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_lstop	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_pcontinue	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
 ps_pdread	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
 ps_pdwrite	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
 ps_pglobal_lookup	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_pstop	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_ptread	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
+ps_ptwrite	debugger	proc_service.h: the proc_service interface the debugger implements for libthread_db
 bindresvport6	none	declared by the reference (visibility.tsv), no default-version export (versions.tsv); ruling #6715
 getumask	none	declared by the reference (visibility.tsv), no default-version export (versions.tsv); ruling #6715
-fpclassify	generic	ISO C++ [c.math]: <cmath> declares std::fpclassify as overloaded functions; probe: using std::fpclassify compiles
-isfinite	generic	ISO C++ [c.math]: <cmath> declares std::isfinite as overloaded functions; probe: using std::isfinite compiles
-isgreater	generic	ISO C++ [c.math]: <cmath> declares std::isgreater as overloaded functions; probe: using std::isgreater compiles
-isnormal	generic	ISO C++ [c.math]: <cmath> declares std::isnormal as overloaded functions; probe: using std::isnormal compiles
-isunordered	generic	ISO C++ [c.math]: <cmath> declares std::isunordered as overloaded functions; probe: using std::isunordered compiles
-signbit	generic	ISO C++ [c.math]: <cmath> declares std::signbit as overloaded functions; probe: using std::signbit compiles
+alloca	none	declared by the reference (visibility.tsv, alloca.h), no export; a call compiles to GCC's builtin (GCC manual, "Other Builtins")
+inb	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+inb_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outb	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outb_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+inw	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+inw_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outw	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outw_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+inl	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+inl_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outl	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outl_p	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+insb	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outsb	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+insw	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outsw	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+insl	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+outsl	none	defined static inline by <sys/io.h> itself (headers/sys/io.h.d/010-port-io.frag), no export; probe: the reference's header defines it, every configuration and optimisation level, with no library symbol
+__bswap_16	none	defined static inline by <byteswap.h>, <endian.h> and the headers reaching them (headers/endian.h.d/010-bswap.frag and its copies), no export; probe: the reference's headers define it static inline, no library symbol (R-H7: eudev)
+__bswap_32	none	defined static inline by <byteswap.h>, <endian.h> and the headers reaching them (headers/endian.h.d/010-bswap.frag and its copies), no export; probe: the reference's headers define it static inline, no library symbol (R-H7: eudev)
+__bswap_64	none	defined static inline by <byteswap.h>, <endian.h> and the headers reaching them (headers/endian.h.d/010-bswap.frag and its copies), no export; probe: the reference's headers define it static inline, no library symbol (R-H7: eudev)
 iscanonical	generic	ISO/IEC TS 18661-1 macro; probe: no std::iscanonical, the header declares the C++ overloads
 iseqsig	generic	ISO/IEC TS 18661-1 macro; probe: no std::iseqsig, the header declares the C++ overloads
 issignaling	generic	ISO/IEC TS 18661-1 macro; probe: no std::issignaling, the header declares the C++ overloads
 iszero	generic	ISO/IEC TS 18661-1 macro; probe: no std::iszero, the header declares the C++ overloads
+__exp10	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10l	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f32	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f64	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f32x	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f64x	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS
+__exp10f128	none	declared by the reference (visibility.tsv, math.h), no export (versions.tsv: libm has exp10 only); probe HEADERS-STAGE2-GAPS-M: declared in C under _GNU_SOURCE and in C++ (<cmath> and <math.h>), xapian-core AC_CHECK_DECLS

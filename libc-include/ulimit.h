@@ -2,6 +2,9 @@
 /* ulimit.h: ulimit(3), XSH <ulimit.h> */
 #ifndef __NIJI_H_ulimit_h
 #define __NIJI_H_ulimit_h 1
+#ifndef _ULIMIT_H
+# define _ULIMIT_H 1
+#endif
 
 #include <features.h>
 
@@ -12,24 +15,21 @@ __NIJI_BEGIN_C
 #  define __NIJI_D_ulimit 1
 extern long int ulimit (int, ...) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_enum_UL_GETFSIZE
-#  define __NIJI_D_enum_UL_GETFSIZE 1
+# ifndef __NIJI_D_anon_UL_GETFSIZE
+#  define __NIJI_D_anon_UL_GETFSIZE 1
+#  if !defined UL_GETFSIZE || !defined UL_SETFSIZE
+enum {
 #  ifndef UL_GETFSIZE
-enum { UL_GETFSIZE = 1 };
+  UL_GETFSIZE = 1,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_UL_SETFSIZE
-#  define __NIJI_D_enum_UL_SETFSIZE 1
 #  ifndef UL_SETFSIZE
-enum { UL_SETFSIZE = 2 };
+  UL_SETFSIZE = 2,
+#  endif
+};
 #  endif
 # endif
-# ifndef UL_GETFSIZE
-#  define UL_GETFSIZE 1
-# endif
-# ifndef UL_SETFSIZE
-#  define UL_SETFSIZE 2
-# endif
+# define UL_GETFSIZE UL_GETFSIZE
+# define UL_SETFSIZE UL_SETFSIZE
 #endif
 
 __NIJI_END_C

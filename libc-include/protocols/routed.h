@@ -2,6 +2,7 @@
 /* protocols/routed.h: RIP */
 #ifndef __NIJI_H_protocols_routed_h
 #define __NIJI_H_protocols_routed_h 1
+#define _PROTOCOLS_ROUTED_H 1
 
 #include <features.h>
 #include <sys/types.h>
@@ -9,6 +10,31 @@
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_netinfo
+#  define __NIJI_D_struct_netinfo 1
+struct netinfo {
+  struct sockaddr rip_dst;
+  int rip_metric;
+};
+# endif
+# ifndef __NIJI_D_struct_netinfo
+#  define __NIJI_D_struct_netinfo 1
+struct netinfo {
+  struct sockaddr rip_dst;
+  int rip_metric;
+};
+# endif
+# ifndef __NIJI_D_struct_rip
+#  define __NIJI_D_struct_rip 1
+struct rip {
+  unsigned char rip_cmd;
+  unsigned char rip_vers;
+  unsigned char rip_res1[2];
+  union { struct netinfo ru_nets[1]; char ru_tracefile[1]; } ripun;
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -18,6 +44,35 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
+#endif
+#if 1
+# define RIPVERSION 1
+# define RIPCMD_REQUEST 1
+# define RIPCMD_RESPONSE 2
+# define RIPCMD_TRACEON 3
+# define RIPCMD_TRACEOFF 4
+# define RIPCMD_MAX 5
+# define HOPCNT_INFINITY 16
+# define MAXPACKETSIZE 512
+# define TIMER_RATE 30
+# define SUPPLY_INTERVAL 30
+# define MIN_WAITTIME 2
+# define MAX_WAITTIME 5
+# define EXPIRE_TIME 180
+# define GARBAGE_TIME 240
+#endif
+
+/* routed(8), RFC 1058: rip_nets and rip_tracefile name the members of struct rip's union. */
+#if 1
+# define rip_nets ripun.ru_nets
+# define rip_tracefile ripun.ru_tracefile
+#endif
+/* The printable names of the RIP commands, indexed by command (0 .. RIPCMD_MAX - 1; entry 0 is "#0"), for routed(8)
+   and its trace output: a program defines the array in exactly one translation unit by defining RIPCMDS (with any
+   value or none) before the header: an array of `char *` with external linkage. Without RIPCMDS it is not declared;
+   the library defines none (black-box probe, C and C++: count, strings, type, `nm`). */
+#ifdef RIPCMDS
+char *ripcmds[RIPCMD_MAX] = { (char *) "#0", (char *) "REQUEST", (char *) "RESPONSE", (char *) "TRACEON", (char *) "TRACEOFF" };
 #endif
 
 __NIJI_END_C

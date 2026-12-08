@@ -2,6 +2,9 @@
 /* sys/uio.h: definitions for vector I/O operations (XSH <sys/uio.h>). */
 #ifndef __NIJI_H_sys_uio_h
 #define __NIJI_H_sys_uio_h 1
+#ifndef _SYS_UIO_H
+# define _SYS_UIO_H 1
+#endif
 
 #include <features.h>
 #include <sys/types.h>
@@ -31,28 +34,40 @@ typedef union pthread_attr_t pthread_attr_t;
 struct iovec;
 # ifndef __NIJI_D_readv
 #  define __NIJI_D_readv 1
-extern long readv (int, const struct iovec *, int);
+extern long readv (int, const struct iovec *, int) __NIJI_FWUR;
 # endif
 struct iovec;
 # ifndef __NIJI_D_writev
 #  define __NIJI_D_writev 1
-extern long writev (int, const struct iovec *, int);
+extern long writev (int, const struct iovec *, int) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_LFS64
+struct iovec;
+# ifndef __NIJI_D_preadv64
+#  define __NIJI_D_preadv64 1
+extern long preadv64 (int, const struct iovec *, int, long) __NIJI_FWUR;
+# endif
+struct iovec;
+# ifndef __NIJI_D_pwritev64
+#  define __NIJI_D_pwritev64 1
+extern long pwritev64 (int, const struct iovec *, int, long) __NIJI_FWUR;
+# endif
+#endif
+#if defined __USE_GNU
 struct iovec;
 # ifndef __NIJI_D_preadv2
 #  define __NIJI_D_preadv2 1
 #  if __NIJI_FOB64
-extern long preadv2 (int, const struct iovec *, int, long, int) __asm__ ("preadv64v2");
+extern long preadv2 (int, const struct iovec *, int, long, int) __asm__ ("preadv64v2") __NIJI_FWUR;
 #  else
-extern long preadv2 (int, const struct iovec *, int, long, int);
+extern long preadv2 (int, const struct iovec *, int, long, int) __NIJI_FWUR;
 #  endif
 # endif
 struct iovec;
 # ifndef __NIJI_D_preadv64v2
 #  define __NIJI_D_preadv64v2 1
-extern long preadv64v2 (int, const struct iovec *, int, long, int);
+extern long preadv64v2 (int, const struct iovec *, int, long, int) __NIJI_FWUR;
 # endif
 struct iovec;
 struct iovec;
@@ -70,69 +85,55 @@ struct iovec;
 # ifndef __NIJI_D_pwritev2
 #  define __NIJI_D_pwritev2 1
 #  if __NIJI_FOB64
-extern long pwritev2 (int, const struct iovec *, int, long, int) __asm__ ("pwritev64v2");
+extern long pwritev2 (int, const struct iovec *, int, long, int) __asm__ ("pwritev64v2") __NIJI_FWUR;
 #  else
-extern long pwritev2 (int, const struct iovec *, int, long, int);
+extern long pwritev2 (int, const struct iovec *, int, long, int) __NIJI_FWUR;
 #  endif
 # endif
 struct iovec;
 # ifndef __NIJI_D_pwritev64v2
 #  define __NIJI_D_pwritev64v2 1
-extern long pwritev64v2 (int, const struct iovec *, int, long, int);
+extern long pwritev64v2 (int, const struct iovec *, int, long, int) __NIJI_FWUR;
 # endif
 #endif
-#if __NIJI_LFS64
-struct iovec;
-# ifndef __NIJI_D_preadv64
-#  define __NIJI_D_preadv64 1
-extern long preadv64 (int, const struct iovec *, int, long);
-# endif
-struct iovec;
-# ifndef __NIJI_D_pwritev64
-#  define __NIJI_D_pwritev64 1
-extern long pwritev64 (int, const struct iovec *, int, long);
-# endif
-#endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 struct iovec;
 # ifndef __NIJI_D_preadv
 #  define __NIJI_D_preadv 1
-#  if __NIJI_MISC && !__NIJI_FOB64
-extern long preadv (int, const struct iovec *, int, long);
+#  if defined __USE_MISC && !__NIJI_FOB64
+extern long preadv (int, const struct iovec *, int, long) __NIJI_FWUR;
 #  elif __NIJI_FOB64
-extern long preadv (int, const struct iovec *, int, long) __asm__ ("preadv64");
+extern long preadv (int, const struct iovec *, int, long) __asm__ ("preadv64") __NIJI_FWUR;
 #  endif
 # endif
 struct iovec;
 # ifndef __NIJI_D_pwritev
 #  define __NIJI_D_pwritev 1
-#  if __NIJI_MISC && !__NIJI_FOB64
-extern long pwritev (int, const struct iovec *, int, long);
+#  if defined __USE_MISC && !__NIJI_FOB64
+extern long pwritev (int, const struct iovec *, int, long) __NIJI_FWUR;
 #  elif __NIJI_FOB64
-extern long pwritev (int, const struct iovec *, int, long) __asm__ ("pwritev64");
+extern long pwritev (int, const struct iovec *, int, long) __asm__ ("pwritev64") __NIJI_FWUR;
 #  endif
 # endif
 #endif
 #if 1
-# ifndef UIO_MAXIOV
-#  define UIO_MAXIOV 1024
-# endif
+# define UIO_MAXIOV 1024
 #endif
-#if __NIJI_GNU
-# ifndef RWF_APPEND
-#  define RWF_APPEND 16
+#if defined __USE_GNU
+# ifndef RWF_HIPRI
+#  define RWF_HIPRI 1
 # endif
 # ifndef RWF_DSYNC
 #  define RWF_DSYNC 2
 # endif
-# ifndef RWF_HIPRI
-#  define RWF_HIPRI 1
+# ifndef RWF_SYNC
+#  define RWF_SYNC 4
 # endif
 # ifndef RWF_NOWAIT
 #  define RWF_NOWAIT 8
 # endif
-# ifndef RWF_SYNC
-#  define RWF_SYNC 4
+# ifndef RWF_APPEND
+#  define RWF_APPEND 16
 # endif
 #endif
 

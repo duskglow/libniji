@@ -1,0 +1,9 @@
+{"task": "MQ-OPEN-CLOEXEC-ROW-2",
+ "result": "Per owner ruling #9061 (premise false: the kernel makes every mq descriptor close-on-exec), mq_open passes the caller's flags unchanged; no differences row, no compat flag; clippy and static clean, direct gate green, both plants caught on keke",
+ "branch": "task/mq-open-cloexec-row-2",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "mq-open-cloexec-row-2-gate"}, {"host": "keke", "label": "mq-open-cloexec-row-2-plants-2"}],
+ "rulings": [],
+ "informational": ["superseded: mq-open-cloexec-row-2-plants (baseline failed: posixipc_run.sh mounts a fresh tmpfs over /dev/shm, hiding a plants warm copy under /dev/shm; flagged #9068; rerun on the role disk)", "COMPAT-44 reserved by the first run is unused", "cargo xtask clippy prints an MSRV mismatch warning (clippy.toml vs Cargo.toml) already on next"],
+ "refused": ["a no-op Bash call with a heredoc (hook: no heredocs); my error, nothing needed it"],
+ "impact": [{"kind": "correctness", "what": "mq_open system-call trace matches the reference (no added O_CLOEXEC); descriptor still close-on-exec; Yohane strace group 4 resolved", "before": null, "after": null, "unit": null, "measured": true}]}

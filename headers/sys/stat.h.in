@@ -4,29 +4,83 @@
 #define __NIJI_H_sys_stat_h 1
 
 #include <features.h>
+/* The kernel's struct statx, struct statx_timestamp and STATX_* names (with what <linux/stat.h> itself includes) where
+   its UAPI header is reachable, in the configurations that declare statx, as the reference takes them (black-box probe,
+   HEADERS-STATX-KERNEL): the members of the installed kernel's interface (stx_atomic_write_unit_min with 6.12), and a
+   program that also includes <linux/stat.h>, before or after, sees the one definition of each. */
+#ifdef __USE_GNU
+# ifdef __has_include
+#  if __has_include (<linux/stat.h>)
+#   include <linux/stat.h>
+#  endif
+# endif
+#endif
 
 __NIJI_BEGIN_C
+
+@@owns struct:statx struct:statx_timestamp
+@@owns-macro STATX_MNT_ID_UNIQUE
 
 @@hidden-member st_atim st_atime st_atimensec
 @@hidden-member st_mtim st_mtime st_mtimensec
 @@hidden-member st_ctim st_ctime st_ctimensec
+@@owns-macro S_ISBLK S_ISCHR S_ISDIR S_ISFIFO S_ISREG S_ISLNK S_TYPEISSEM S_TYPEISSHM st_atime st_mtime st_ctime
 @@emit
 
-/* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. */
-# define S_ISBLK(m) (((m) & S_IFMT) == S_IFBLK)
-# define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
-# define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
-# define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
-# define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
-# define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
-# define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
-/* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. */
+#if defined __USE_GNU && !defined _LINUX_STAT_H
+/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STATX-KERNEL): the members up to
+   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
+   kernel's 256 bytes reserved (8-aligned); every STATX_* name above but STATX_MNT_ID_UNIQUE. */
+struct statx_timestamp {
+  __INT64_TYPE__ tv_sec;
+  __UINT32_TYPE__ tv_nsec;
+  __INT32_TYPE__ __niji_reserved;
+};
+struct statx {
+  __UINT32_TYPE__ stx_mask;
+  __UINT32_TYPE__ stx_blksize;
+  __UINT64_TYPE__ stx_attributes;
+  __UINT32_TYPE__ stx_nlink;
+  __UINT32_TYPE__ stx_uid;
+  __UINT32_TYPE__ stx_gid;
+  __UINT16_TYPE__ stx_mode;
+  __UINT16_TYPE__ __niji_spare0;
+  __UINT64_TYPE__ stx_ino;
+  __UINT64_TYPE__ stx_size;
+  __UINT64_TYPE__ stx_blocks;
+  __UINT64_TYPE__ stx_attributes_mask;
+  struct statx_timestamp stx_atime;
+  struct statx_timestamp stx_btime;
+  struct statx_timestamp stx_ctime;
+  struct statx_timestamp stx_mtime;
+  __UINT32_TYPE__ stx_rdev_major;
+  __UINT32_TYPE__ stx_rdev_minor;
+  __UINT32_TYPE__ stx_dev_major;
+  __UINT32_TYPE__ stx_dev_minor;
+  __UINT64_TYPE__ __niji_spare2[14];
+};
+#endif
+
+/* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. The bits are spelled as values, not as the
+   S_IF* names: the tests are visible in configurations where those names belong to the program (strict POSIX). */
+# define S_ISBLK(m) (((m) & @@value(S_IFMT)) == @@value(S_IFBLK))
+# define S_ISCHR(m) (((m) & @@value(S_IFMT)) == @@value(S_IFCHR))
+# define S_ISDIR(m) (((m) & @@value(S_IFMT)) == @@value(S_IFDIR))
+# define S_ISFIFO(m) (((m) & @@value(S_IFMT)) == @@value(S_IFIFO))
+# define S_ISREG(m) (((m) & @@value(S_IFMT)) == @@value(S_IFREG))
+# define S_ISLNK(m) (((m) & @@value(S_IFMT)) == @@value(S_IFLNK))
+@@if S_ISSOCK
+# define S_ISSOCK(m) (((m) & @@value(S_IFMT)) == @@value(S_IFSOCK))
+#endif
+/* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. S_TYPEISTMO (the typed memory objects option)
+   is not defined, as in the reference (visibility.tsv has no row for it). */
+@@if S_TYPEISMQ
 # define S_TYPEISMQ(buf) ((void) (buf), 0)
 # define S_TYPEISSEM(buf) ((void) (buf), 0)
 # define S_TYPEISSHM(buf) ((void) (buf), 0)
-# define S_TYPEISTMO(buf) ((void) (buf), 0)
+#endif
 /* XSH <sys/stat.h> (POSIX 2008, XSI 7): the times are timespec members. */
-# if __NIJI_POSIX >= 200809L || __NIJI_XSI >= 700 || __NIJI_MISC
+# if (__NIJI_POSIX >= 200809L || __NIJI_XSI >= 700 || __NIJI_MISC)
 #  define st_atime st_atim.tv_sec
 #  define st_mtime st_mtim.tv_sec
 #  define st_ctime st_ctim.tv_sec

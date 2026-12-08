@@ -2,6 +2,9 @@
 /* sys/signalfd.h: signalfd(2): accept signals on a file descriptor. */
 #ifndef __NIJI_H_sys_signalfd_h
 #define __NIJI_H_sys_signalfd_h 1
+#ifndef _SYS_SIGNALFD_H
+# define _SYS_SIGNALFD_H 1
+#endif
 
 #include <features.h>
 #include <stdint.h>
@@ -48,25 +51,26 @@ typedef __sigset_t sigset_t;
 # endif
 # ifndef __NIJI_D_signalfd
 #  define __NIJI_D_signalfd 1
-extern int signalfd (int, const sigset_t *, int) __NIJI_NOTHROW;
+extern int signalfd (int, const sigset_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
-# ifndef __NIJI_D_enum_SFD_CLOEXEC
-#  define __NIJI_D_enum_SFD_CLOEXEC 1
-#  ifndef SFD_CLOEXEC
-enum { SFD_CLOEXEC = 524288 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_SFD_NONBLOCK
-#  define __NIJI_D_enum_SFD_NONBLOCK 1
+# ifndef __NIJI_D_anon_SFD_CLOEXEC
+#  define __NIJI_D_anon_SFD_CLOEXEC 1
+#  if !defined SFD_NONBLOCK || !defined SFD_CLOEXEC
+enum {
 #  ifndef SFD_NONBLOCK
-enum { SFD_NONBLOCK = 2048 };
+  SFD_NONBLOCK = 2048,
+#  endif
+#  ifndef SFD_CLOEXEC
+  SFD_CLOEXEC = 524288,
+#  endif
+};
 #  endif
 # endif
 # ifndef SFD_CLOEXEC
-#  define SFD_CLOEXEC 524288
+#  define SFD_CLOEXEC SFD_CLOEXEC
 # endif
 # ifndef SFD_NONBLOCK
-#  define SFD_NONBLOCK 2048
+#  define SFD_NONBLOCK SFD_NONBLOCK
 # endif
 #endif
 

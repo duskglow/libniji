@@ -37,6 +37,8 @@ LAYOUT-DATA-CLUSTERS-3, D-X.67), run under a fixed environment (`env -i` with LA
 `setarch -R`): every object they name must be declared. A traced object outside the declared set fails the
 build, naming it and the host's CPU: the rule misses a dependence on that host (add a clause, never the object).
 A host where perf cannot record (perf_event_paranoid > 2, no perf) fails: the check cannot run.
+NIJI_STARTUP_DATA_TRACE=skip (debian/rules sets it: a package build root has no perf access) leaves the trace
+out and says so; the declared set, the only output, is the rule's and the same either way (D-X.185).
 The kind is the section's: `rw` when the section is writable (.data, .bss, .data.rel.ro, ...), else `ro`.
 Output (written fresh by every trace-at-build `cargo xtask so`, LT-5: nothing of an earlier build is kept):
   `<key> TAB <ro|rw> TAB <profile>` lines, keys build-stable (tools/hottext/keys.py), sorted.
@@ -232,9 +234,14 @@ def main():
         sys.exit(f"startup_data: no function of {obj} in {exe}")
     # The probe's own statics (its function pointers, `header.0`) are not the library's: never declared.
     decl = {k: v for k, v in declared(exe, want | probe, data, funcs, secs).items() if k not in own}
-    traced = set(resolve(fault_addrs(exe), data, secs))
-    iso_data, _ = symbols(iso)
-    traced |= set(resolve(fault_addrs(iso), iso_data, sections(iso), writable_only=True))
+    skip = os.environ.get("NIJI_STARTUP_DATA_TRACE", "")
+    if skip not in ("", "skip"):
+        sys.exit(f"startup_data: NIJI_STARTUP_DATA_TRACE={skip}: want unset or skip")
+    traced = set()
+    if not skip:
+        traced = set(resolve(fault_addrs(exe), data, secs))
+        iso_data, _ = symbols(iso)
+        traced |= set(resolve(fault_addrs(iso), iso_data, sections(iso), writable_only=True))
     extra = sorted(traced - set(decl) - own)
     if extra:
         sys.exit(f"startup_data: STARTUP-DATA-DECLARED: `page_faults true` touched data outside the declared set on {cpu()} ({profile}): "
@@ -247,8 +254,10 @@ def main():
         for k in sorted(decl):
             f.write(f"{k}\t{decl[k][0]}\t{profile}\n")
     os.replace(out_path + ".tmp", out_path)
+    checked = ("NOT checked against a trace (NIJI_STARTUP_DATA_TRACE=skip)" if skip
+               else f"the {len(traced)} traced on {cpu()} are among them")
     print(f"startup-data: {len(decl)} objects declared ({profile}: {sum(v[0] == 'ro' for v in decl.values())} ro); "
-          f"the {len(traced)} traced on {cpu()} are among them; into {out_path}")
+          f"{checked}; into {out_path}")
 
 
 if __name__ == "__main__":

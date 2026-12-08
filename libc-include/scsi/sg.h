@@ -2,17 +2,281 @@
 /* scsi/sg.h: SCSI generic (sg(4)) */
 #ifndef __NIJI_H_scsi_sg_h
 #define __NIJI_H_scsi_sg_h 1
+#define _SCSI_SG_H 1
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct_sg_header
+#  define __NIJI_D_struct_sg_header 1
+struct sg_header {
+  int pack_len;
+  int reply_len;
+  int pack_id;
+  int result;
+  unsigned int twelve_byte : 1;
+  unsigned int target_status : 5;
+  unsigned int host_status : 8;
+  unsigned int driver_status : 8;
+  unsigned int other_flags : 10;
+  unsigned char sense_buffer[16];
+};
+# endif
+# ifndef __NIJI_D_struct_sg_io_hdr
+#  define __NIJI_D_struct_sg_io_hdr 1
+struct sg_io_hdr {
+  int interface_id;
+  int dxfer_direction;
+  unsigned char cmd_len;
+  unsigned char mx_sb_len;
+  unsigned short iovec_count;
+  unsigned int dxfer_len;
+  void * dxferp;
+  unsigned char * cmdp;
+  unsigned char * sbp;
+  unsigned int timeout;
+  unsigned int flags;
+  int pack_id;
+  void * usr_ptr;
+  unsigned char status;
+  unsigned char masked_status;
+  unsigned char msg_status;
+  unsigned char sb_len_wr;
+  unsigned short host_status;
+  unsigned short driver_status;
+  int resid;
+  unsigned int duration;
+  unsigned int info;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_struct_sg_iovec
+#  define __NIJI_D_struct_sg_iovec 1
+struct sg_iovec {
+  void * iov_base;
+  unsigned long iov_len;
+};
+# endif
+# ifndef __NIJI_D_struct_sg_req_info
+#  define __NIJI_D_struct_sg_req_info 1
+struct sg_req_info {
+  char req_state;
+  char orphan;
+  char sg_io_owned;
+  char problem;
+  int pack_id;
+  void * usr_ptr;
+  unsigned int duration;
+  int unused;
+};
+# endif
+# ifndef __NIJI_D_struct_sg_scsi_id
+#  define __NIJI_D_struct_sg_scsi_id 1
+struct sg_scsi_id {
+  int host_no;
+  int channel;
+  int scsi_id;
+  int lun;
+  int scsi_type;
+  short h_cmd_per_lun;
+  short d_queue_depth;
+  int unused[2];
+};
+# endif
+# ifndef __NIJI_D_struct_sg_io_hdr
+#  define __NIJI_D_struct_sg_io_hdr 1
+struct sg_io_hdr {
+  int interface_id;
+  int dxfer_direction;
+  unsigned char cmd_len;
+  unsigned char mx_sb_len;
+  unsigned short iovec_count;
+  unsigned int dxfer_len;
+  void * dxferp;
+  unsigned char * cmdp;
+  unsigned char * sbp;
+  unsigned int timeout;
+  unsigned int flags;
+  int pack_id;
+  void * usr_ptr;
+  unsigned char status;
+  unsigned char masked_status;
+  unsigned char msg_status;
+  unsigned char sb_len_wr;
+  unsigned short host_status;
+  unsigned short driver_status;
+  int resid;
+  unsigned int duration;
+  unsigned int info;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_Sg_io_hdr
+#  define __NIJI_D_Sg_io_hdr 1
+typedef struct sg_io_hdr Sg_io_hdr;
+# endif
+# ifndef __NIJI_D_struct_sg_req_info
+#  define __NIJI_D_struct_sg_req_info 1
+struct sg_req_info {
+  char req_state;
+  char orphan;
+  char sg_io_owned;
+  char problem;
+  int pack_id;
+  void * usr_ptr;
+  unsigned int duration;
+  int unused;
+};
+# endif
+# ifndef __NIJI_D_Sg_req_info
+#  define __NIJI_D_Sg_req_info 1
+typedef struct sg_req_info Sg_req_info;
+# endif
+# ifndef __NIJI_D_struct_sg_scsi_id
+#  define __NIJI_D_struct_sg_scsi_id 1
+struct sg_scsi_id {
+  int host_no;
+  int channel;
+  int scsi_id;
+  int lun;
+  int scsi_type;
+  short h_cmd_per_lun;
+  short d_queue_depth;
+  int unused[2];
+};
+# endif
+# ifndef __NIJI_D_Sg_scsi_id
+#  define __NIJI_D_Sg_scsi_id 1
+typedef struct sg_scsi_id Sg_scsi_id;
+# endif
+# ifndef __NIJI_D_struct_sg_io_hdr
+#  define __NIJI_D_struct_sg_io_hdr 1
+struct sg_io_hdr {
+  int interface_id;
+  int dxfer_direction;
+  unsigned char cmd_len;
+  unsigned char mx_sb_len;
+  unsigned short iovec_count;
+  unsigned int dxfer_len;
+  void * dxferp;
+  unsigned char * cmdp;
+  unsigned char * sbp;
+  unsigned int timeout;
+  unsigned int flags;
+  int pack_id;
+  void * usr_ptr;
+  unsigned char status;
+  unsigned char masked_status;
+  unsigned char msg_status;
+  unsigned char sb_len_wr;
+  unsigned short host_status;
+  unsigned short driver_status;
+  int resid;
+  unsigned int duration;
+  unsigned int info;
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_sg_io_hdr_t
+#  define __NIJI_D_sg_io_hdr_t 1
+typedef struct sg_io_hdr sg_io_hdr_t;
+# endif
+# ifndef __NIJI_D_struct_sg_iovec
+#  define __NIJI_D_struct_sg_iovec 1
+struct sg_iovec {
+  void * iov_base;
+  unsigned long iov_len;
+};
+# endif
+# ifndef __NIJI_D_sg_iovec_t
+#  define __NIJI_D_sg_iovec_t 1
+typedef struct sg_iovec sg_iovec_t;
+# endif
+# ifndef __NIJI_D_struct_sg_req_info
+#  define __NIJI_D_struct_sg_req_info 1
+struct sg_req_info {
+  char req_state;
+  char orphan;
+  char sg_io_owned;
+  char problem;
+  int pack_id;
+  void * usr_ptr;
+  unsigned int duration;
+  int unused;
+};
+# endif
+# ifndef __NIJI_D_sg_req_info_t
+#  define __NIJI_D_sg_req_info_t 1
+typedef struct sg_req_info sg_req_info_t;
+# endif
 # ifndef __NIJI_D_size_t
 #  define __NIJI_D_size_t 1
 typedef unsigned long size_t;
 # endif
+# define SG_DXFER_NONE (-1)
+# define SG_DXFER_TO_DEV (-2)
+# define SG_DXFER_FROM_DEV (-3)
+# define SG_DXFER_TO_FROM_DEV (-4)
+# define SG_FLAG_DIRECT_IO 1
+# define SG_FLAG_LUN_INHIBIT 2
+# define SG_FLAG_NO_DXFER 65536
+# define SG_INFO_OK_MASK 1
+# define SG_INFO_OK 0
+# define SG_INFO_CHECK 1
+# define SG_INFO_DIRECT_IO_MASK 6
+# define SG_INFO_INDIRECT_IO 0
+# define SG_INFO_DIRECT_IO 2
+# define SG_INFO_MIXED_IO 4
+# define SG_EMULATED_HOST 8707
+# define SG_SET_TRANSFORM 8708
+# define SG_GET_TRANSFORM 8709
+# define SG_SET_RESERVED_SIZE 8821
+# define SG_GET_RESERVED_SIZE 8818
+# define SG_GET_SCSI_ID 8822
+# define SG_SET_FORCE_LOW_DMA 8825
+# define SG_GET_LOW_DMA 8826
+# define SG_SET_FORCE_PACK_ID 8827
+# define SG_GET_PACK_ID 8828
+# define SG_GET_NUM_WAITING 8829
+# define SG_GET_SG_TABLESIZE 8831
+# define SG_GET_VERSION_NUM 8834
+# define SG_SCSI_RESET 8836
+# define SG_SCSI_RESET_NOTHING 0
+# define SG_SCSI_RESET_DEVICE 1
+# define SG_SCSI_RESET_BUS 2
+# define SG_SCSI_RESET_HOST 3
+# define SG_IO 8837
+# define SG_GET_REQUEST_TABLE 8838
+# define SG_SET_KEEP_ORPHAN 8839
+# define SG_GET_KEEP_ORPHAN 8840
+# define SG_SCATTER_SZ 32768
+# define SG_DEFAULT_RETRIES 1
+# define SG_DEF_FORCE_LOW_DMA 0
+# define SG_DEF_FORCE_PACK_ID 0
+# define SG_DEF_KEEP_ORPHAN 0
+# define SG_DEF_RESERVED_SIZE 32768
+# define SG_MAX_QUEUE 16
+# define SG_BIG_BUFF 32768
+# define SG_MAX_SENSE 16
+# define SG_SET_TIMEOUT 8705
+# define SG_GET_TIMEOUT 8706
+# define SG_GET_COMMAND_Q 8816
+# define SG_SET_COMMAND_Q 8817
+# define SG_SET_DEBUG 8830
+# define SG_NEXT_CMD_LEN 8835
 #endif
+#if 1
+# define SG_DEFAULT_TIMEOUT (60*HZ)
+#endif
+#if 1
+# define SG_DEF_COMMAND_Q 0
+# define SG_DEF_UNDERRUN_FLAG 0
+#endif
+
+/* The default command timeout, sixty seconds in the kernel's clock ticks: HZ is the program's to define (the header
+   does not), so the macro is usable only where it is. */
 
 __NIJI_END_C
 

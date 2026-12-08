@@ -1,7 +1,7 @@
 @@generated
 /* signal.h: signals (C 7.14, XSH <signal.h>). Appendix C.9: SIGRTMIN and SIGRTMAX are the run-time values
-   __libc_current_sigrtmin () and __libc_current_sigrtmax (); under _DYNAMIC_STACK_SIZE_SOURCE MINSIGSTKSZ and
-   SIGSTKSZ are sysconf (_SC_MINSIGSTKSZ) and sysconf (_SC_SIGSTKSZ). */
+   __libc_current_sigrtmin () and __libc_current_sigrtmax (); under _DYNAMIC_STACK_SIZE_SOURCE (and _GNU_SOURCE)
+   MINSIGSTKSZ and SIGSTKSZ are both sysconf (_SC_SIGSTKSZ) (D-20.10). */
 #ifndef __NIJI_H_signal_h
 #define __NIJI_H_signal_h 1
 
@@ -10,7 +10,7 @@
 __NIJI_BEGIN_C
 
 @@owns NULL SIG_HOLD
-@@owns-macro SIG_DFL SIG_IGN SIG_ERR SIGRTMIN SIGRTMAX MINSIGSTKSZ SIGSTKSZ si_value si_status TEMP_FAILURE_RETRY
+@@owns-macro SIG_DFL SIG_IGN SIG_ERR SIGRTMIN SIGRTMAX MINSIGSTKSZ SIGSTKSZ si_value si_status TEMP_FAILURE_RETRY sigmask si_lower si_upper si_pkey si_call_addr si_syscall si_arch
 @@emit
 
 @@if NULL
@@ -19,14 +19,31 @@ __NIJI_BEGIN_C
 # endif
 #endif
 
-/* C 7.14.1: the dispositions; their addresses are macros.tsv's. */
-#define SIG_DFL ((__sighandler_t) @@value(SIG_DFL))
-#define SIG_IGN ((__sighandler_t) @@value(SIG_IGN))
-#define SIG_ERR ((__sighandler_t) @@value(SIG_ERR))
+/* The job-control stop signal from <bits/niji-sigtstp.h>, so neither this file nor <sys/signal.h> spells its name:
+   perl's Configure decides d_bsd by searching these two files for that text, and the reference's do not contain it
+   (coordinator ruling #8815; the name stays visible exactly where visibility.tsv shows it). */
+@@place SIGTSTP
+@@if SIGTSTP
+# include <bits/niji-sigtstp.h>
+#endif
+@@end
 
+/* C 7.14.1: the dispositions; their addresses are macros.tsv's. */
+@@place SIG_DFL
+#define SIG_DFL ((__sighandler_t) @@value(SIG_DFL))
+@@end
+@@place SIG_IGN
+#define SIG_IGN ((__sighandler_t) @@value(SIG_IGN))
+@@end
+@@place SIG_ERR
+#define SIG_ERR ((__sighandler_t) @@value(SIG_ERR))
+@@end
+
+@@place SIG_HOLD
 @@if SIG_HOLD
 # define SIG_HOLD ((__sighandler_t) @@value(SIG_HOLD))
 #endif
+@@end
 
 /* The members of the anonymous unions of struct sigaction and siginfo_t (POSIX XSH <signal.h>: sa_handler, sa_sigaction
    and the si_* names are members there; the macros name the members the layout table records). */
@@ -34,6 +51,7 @@ __NIJI_BEGIN_C
 # define sa_handler __sigaction_handler.sa_handler
 # define sa_sigaction __sigaction_handler.sa_sigaction
 #endif
+@@place si_pid
 @@when siginfo_t
 # define si_pid _sifields._kill.si_pid
 # define si_uid _sifields._kill.si_uid
@@ -48,21 +66,70 @@ __NIJI_BEGIN_C
 # define si_band _sifields._sigpoll.si_band
 # define si_fd _sifields._sigpoll.si_fd
 #endif
+@@end
+@@place si_value
 @@when si_value
 # define si_value _sifields._rt.si_sigval
 #endif
+@@end
+@@place si_status
 @@when si_status
 # define si_status _sifields._sigchld.si_status
 #endif
+@@end
+/* sigaction(2): the bounds and protection key of a SEGV_BNDERR or SEGV_PKUERR fault, and the system call a seccomp
+   filter trapped (SIGSYS): its address, number and audit architecture. */
+@@place si_lower
+@@when si_lower
+# define si_lower _sifields._sigfault._bounds._addr_bnd._lower
+#endif
+@@end
+@@place si_upper
+@@when si_upper
+# define si_upper _sifields._sigfault._bounds._addr_bnd._upper
+#endif
+@@end
+@@place si_pkey
+@@when si_pkey
+# define si_pkey _sifields._sigfault._bounds._pkey
+#endif
+@@end
+@@place si_call_addr
+@@when si_call_addr
+# define si_call_addr _sifields._sigsys._call_addr
+#endif
+@@end
+@@place si_syscall
+@@when si_syscall
+# define si_syscall _sifields._sigsys._syscall
+#endif
+@@end
+@@place si_arch
+@@when si_arch
+# define si_arch _sifields._sigsys._arch
+#endif
+@@end
 /* sigevent(3type): the thread-notification members are named at the top level of struct sigevent. */
 @@when sigevent
 # define sigev_notify_function _sigev_un._sigev_thread._function
 # define sigev_notify_attributes _sigev_un._sigev_thread._attribute
 #endif
 
-/* unistd.h's retry macro; signal.h shows it under the GNU levels as well (its body names errno and EINTR at the use). */
+/* sigmask(sig): the sigblock(2) mask bit of signal sig, int (1 << (sig - 1), sigmask (32) the int of 0x80000000),
+   usable in a constant expression, where sigblock is declared; each use warns that it is deprecated (a GCC warning
+   pragma: an error under -Werror). Black-box probe of the reference: values, type, constant use, the diagnostic, C
+   and C++ (R-H7). */
+@@when sigblock function
+# define sigmask(sig) _Pragma ("GCC warning \"sigmask is deprecated\"") ((int) (1u << ((sig) - 1)))
+#endif
+
+/* unistd.h's retry macro; signal.h shows it under the GNU levels as well (its body names errno and EINTR at the use).
+   The text is unistd.h's, token for token (C 6.10.3p2), under the emit-once guard both headers share (the first one
+   included defines it, header_checks/dup.py), and like it replaces a program's earlier definition, as the reference's
+   two headers do (black-box probe, D-X.198; header_checks/samedef.py keeps the two texts equal). */
 @@when TEMP_FAILURE_RETRY
-# ifndef TEMP_FAILURE_RETRY
+# ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
+#  define __NIJI_D_m_TEMP_FAILURE_RETRY 1
 #  define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
 # endif
 #endif
@@ -72,15 +139,24 @@ __NIJI_BEGIN_C
 # define SIGRTMAX (__libc_current_sigrtmax ())
 #endif
 
+@@place MINSIGSTKSZ
 @@if MINSIGSTKSZ
 # if __NIJI_DYNSTACK
-#  define MINSIGSTKSZ __sysconf (@@value(_SC_MINSIGSTKSZ))
+/* The expansion calls __sysconf, so it is declared here (reserved.tsv: emit): C++ needs a declaration in view. */
+#  ifndef __NIJI_D___sysconf
+#   define __NIJI_D___sysconf 1
+extern long int __sysconf (int) __NIJI_NOTHROW;
+#  endif
+/* MINSIGSTKSZ is the suggested size here, not the kernel's minimum (D-20.10, the reference's value): a program rebuilt
+   against libniji gets no less alternate-stack room than with the reference. */
+#  define MINSIGSTKSZ __sysconf (@@value(_SC_SIGSTKSZ))
 #  define SIGSTKSZ __sysconf (@@value(_SC_SIGSTKSZ))
 # else
 #  define MINSIGSTKSZ @@value(MINSIGSTKSZ)
 #  define SIGSTKSZ @@value(SIGSTKSZ)
 # endif
 #endif
+@@end
 
 __NIJI_END_C
 

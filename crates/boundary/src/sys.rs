@@ -238,6 +238,19 @@ fn c<T>(v: &T) -> *const c_void {
 fn m<T>(v: &mut T) -> *mut c_void {
     ptr::from_mut(v).cast()
 }
+/// `accept` or `accept4` through `call(address, length cell)`: the peer address into `peer`
+/// (its capacity offered, its length set from the kernel's), or NULL for both without one.
+fn accept_peer(peer: Option<&mut SockAddrBuf>, call: impl FnOnce(*mut c_void, *mut c_void) -> i64) -> KResult<Fd> {
+    match peer {
+        None => fdr(call(ptr::null_mut(), ptr::null_mut())),
+        Some(p) => {
+            let mut len = p.capacity();
+            let out = fdr(call(ptr::with_exposed_provenance_mut(p.storage_addr()), m(&mut len)))?;
+            p.__set_len(len);
+            Ok(out)
+        }
+    }
+}
 fn oc<T>(v: Option<&T>) -> *const c_void {
     v.map_or(ptr::null(), c)
 }
@@ -1223,17 +1236,17 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     fn listen(&self, fd: Fd, backlog: i32) -> KResult<()> {
         unit(niji_sys_listen(f(fd), i64::from(backlog)))
     }
+    fn accept(&self, fd: Fd, peer: Option<&mut SockAddrBuf>) -> KResult<Fd> {
+        // ARCH(x86_64): the accept call, as the reference issues for accept() (D-15.9); aarch64
+        // keeps accept4 with no flags until its numbers are compared (#295).
+        #[cfg(target_arch = "x86_64")]
+        return accept_peer(peer, |a, l| sc!(nr::ACCEPT; f(fd), a, l));
+        // ARCH(x86_64): aarch64 is unchanged here (accept4, flags 0) until #295 compares it.
+        #[cfg(not(target_arch = "x86_64"))]
+        self.accept4(fd, peer, 0)
+    }
     fn accept4(&self, fd: Fd, peer: Option<&mut SockAddrBuf>, flags: u32) -> KResult<Fd> {
-        match peer {
-            None => fdr(sc!(nr::ACCEPT4; f(fd), ptr::null_mut(), ptr::null_mut(), u(flags))),
-            Some(p) => {
-                let mut len = p.capacity();
-                let a = ptr::with_exposed_provenance_mut(p.storage_addr());
-                let out = fdr(sc!(nr::ACCEPT4; f(fd), a, m(&mut len), u(flags)))?;
-                p.__set_len(len);
-                Ok(out)
-            }
-        }
+        accept_peer(peer, |a, l| sc!(nr::ACCEPT4; f(fd), a, l, u(flags)))
     }
     fn connect(&self, fd: Fd, addr: &[u8]) -> KResult<()> {
         let n = u32::try_from(addr.len()).map_err(|_| Errno::EINVAL)?;

@@ -2,6 +2,9 @@
 /* netinet/ether.h: Ethernet address conversion */
 #ifndef __NIJI_H_netinet_ether_h
 #define __NIJI_H_netinet_ether_h 1
+#ifndef _NETINET_ETHER_H
+# define _NETINET_ETHER_H 1
+#endif
 
 #include <features.h>
 #include <netinet/if_ether.h>
@@ -18,7 +21,7 @@ union pthread_attr_t {
 typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 struct ether_addr;
 # ifndef __NIJI_D_ether_aton
 #  define __NIJI_D_ether_aton 1

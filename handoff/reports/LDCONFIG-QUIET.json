@@ -1,0 +1,12 @@
+{"task": "LDCONFIG-QUIET",
+ "result": "plain ldconfig prints scan diagnostics (Can't stat, given more than once, dynamic linker, Can't open directory) only with -v, as stock; an unreadable conf file now warns always, as stock; caches byte-identical",
+ "branch": "task/ldconfig-quiet",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "ldconfig-quiet-gate"}, {"host": "mei", "label": "ldconfig-quiet-plants2"}, {"host": "mei", "label": "ldconfig-quiet-precheck2"}],
+ "rulings": [],
+ "informational": ["libniji was silent for a configuration file that exists but cannot be read; stock warns with or without -v (exit 0). Now matches stock.",
+                   "The /usr/lib (from <builtin>:0 and <builtin>:0) line is merged-/usr resolution (/lib -> usr/lib), not a duplicate in the built-in list."],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "plain ldconfig stderr on a merged-/usr root (libc-bin postinst)", "before": 7, "after": 0, "unit": "messages", "measured": true},
+            {"kind": "correctness", "what": "unreadable configuration file reported", "before": 0, "after": 1, "unit": "warning lines", "measured": true},
+            {"kind": "coverage", "what": "ldconfig quiet/-v split: unit test + 2 transcripts, 10 plants caught", "before": null, "after": 10, "unit": "plants caught", "measured": true}]}

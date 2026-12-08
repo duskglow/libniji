@@ -2,9 +2,10 @@
 /* netinet/icmp6.h: ICMPv6 (RFC 4443) */
 #ifndef __NIJI_H_netinet_icmp6_h
 #define __NIJI_H_netinet_icmp6_h 1
+#define _NETINET_ICMP6_H 1
 
 #include <features.h>
-#include <stdint.h>
+#include <inttypes.h>
 #include <sys/types.h>
 #include <netinet/in.h>
 #include <string.h>
@@ -55,12 +56,6 @@ struct icmp6_hdr {
   union { unsigned int icmp6_un_data32[1]; unsigned short icmp6_un_data16[2]; unsigned char icmp6_un_data8[4]; } icmp6_dataun;
 };
 # endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_mld_hdr
 #  define __NIJI_D_struct_mld_hdr 1
 struct mld_hdr {
@@ -77,12 +72,6 @@ struct icmp6_hdr {
   union { unsigned int icmp6_un_data32[1]; unsigned short icmp6_un_data16[2]; unsigned char icmp6_un_data8[4]; } icmp6_dataun;
 };
 # endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_nd_neighbor_advert
 #  define __NIJI_D_struct_nd_neighbor_advert 1
 struct nd_neighbor_advert {
@@ -97,12 +86,6 @@ struct icmp6_hdr {
   unsigned char icmp6_code;
   unsigned short icmp6_cksum;
   union { unsigned int icmp6_un_data32[1]; unsigned short icmp6_un_data16[2]; unsigned char icmp6_un_data8[4]; } icmp6_dataun;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
 };
 # endif
 # ifndef __NIJI_D_struct_nd_neighbor_solicit
@@ -147,12 +130,6 @@ struct nd_opt_mtu {
   unsigned int nd_opt_mtu_mtu;
 };
 # endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_nd_opt_prefix_info
 #  define __NIJI_D_struct_nd_opt_prefix_info 1
 struct nd_opt_prefix_info {
@@ -182,18 +159,6 @@ struct icmp6_hdr {
   unsigned char icmp6_code;
   unsigned short icmp6_cksum;
   union { unsigned int icmp6_un_data32[1]; unsigned short icmp6_un_data16[2]; unsigned char icmp6_un_data8[4]; } icmp6_dataun;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
 };
 # endif
 # ifndef __NIJI_D_struct_nd_redirect
@@ -236,12 +201,6 @@ struct nd_router_solicit {
   struct icmp6_hdr nd_rs_hdr;
 };
 # endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_rr_pco_match
 #  define __NIJI_D_struct_rr_pco_match 1
 struct rr_pco_match {
@@ -253,12 +212,6 @@ struct rr_pco_match {
   unsigned char rpm_maxlen;
   unsigned short rpm_reserved;
   struct in6_addr rpm_prefix;
-};
-# endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
 };
 # endif
 # ifndef __NIJI_D_struct_rr_pco_use
@@ -274,12 +227,6 @@ struct rr_pco_use {
   struct in6_addr rpu_prefix;
 };
 # endif
-# ifndef __NIJI_D_struct_in6_addr
-#  define __NIJI_D_struct_in6_addr 1
-struct in6_addr {
-  union { unsigned char __u6_addr8[16]; unsigned short __u6_addr16[8]; unsigned int __u6_addr32[4]; } __in6_u;
-};
-# endif
 # ifndef __NIJI_D_struct_rr_result
 #  define __NIJI_D_struct_rr_result 1
 struct rr_result {
@@ -289,13 +236,6 @@ struct rr_result {
   unsigned int rrr_ifid;
   struct in6_addr rrr_prefix;
 };
-# endif
-# ifndef __NIJI_D_imaxdiv_t
-#  define __NIJI_D_imaxdiv_t 1
-typedef struct {
-  long quot;
-  long rem;
-} imaxdiv_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 199506
@@ -309,688 +249,141 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_imaxabs
-#  define __NIJI_D_imaxabs 1
-extern long imaxabs (long) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_imaxdiv
-#  define __NIJI_D_imaxdiv 1
-extern imaxdiv_t imaxdiv (long, long) __NIJI_NOTHROW __attribute__ ((__const__));
-# endif
-# ifndef __NIJI_D_strtoimax
-#  define __NIJI_D_strtoimax 1
-#  if __NIJI_ISOC >= 2023
-extern long strtoimax (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoimax");
-#  elif __NIJI_ISOC < 2023
-extern long strtoimax (const char *, char **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_strtoumax
-#  define __NIJI_D_strtoumax 1
-#  if __NIJI_ISOC >= 2023
-extern unsigned long strtoumax (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoumax");
-#  elif __NIJI_ISOC < 2023
-extern unsigned long strtoumax (const char *, char **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_wcstoimax
-#  define __NIJI_D_wcstoimax 1
-#  if __NIJI_ISOC >= 2023
-extern long wcstoimax (const __NIJI_WCHAR *, __NIJI_WCHAR **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoimax");
-#  elif __NIJI_ISOC < 2023
-extern long wcstoimax (const __NIJI_WCHAR *, __NIJI_WCHAR **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef __NIJI_D_wcstoumax
-#  define __NIJI_D_wcstoumax 1
-#  if __NIJI_ISOC >= 2023
-extern unsigned long wcstoumax (const __NIJI_WCHAR *, __NIJI_WCHAR **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoumax");
-#  elif __NIJI_ISOC < 2023
-extern unsigned long wcstoumax (const __NIJI_WCHAR *, __NIJI_WCHAR **, int) __NIJI_NOTHROW;
-#  endif
-# endif
-# ifndef ICMP6_DST_UNREACH
-#  define ICMP6_DST_UNREACH 1
-# endif
-# ifndef ICMP6_DST_UNREACH_ADDR
-#  define ICMP6_DST_UNREACH_ADDR 3
-# endif
-# ifndef ICMP6_DST_UNREACH_ADMIN
-#  define ICMP6_DST_UNREACH_ADMIN 1
-# endif
-# ifndef ICMP6_DST_UNREACH_BEYONDSCOPE
-#  define ICMP6_DST_UNREACH_BEYONDSCOPE 2
-# endif
-# ifndef ICMP6_DST_UNREACH_NOPORT
-#  define ICMP6_DST_UNREACH_NOPORT 4
-# endif
-# ifndef ICMP6_DST_UNREACH_NOROUTE
-#  define ICMP6_DST_UNREACH_NOROUTE 0
-# endif
-# ifndef ICMP6_ECHO_REPLY
-#  define ICMP6_ECHO_REPLY 129
-# endif
-# ifndef ICMP6_ECHO_REQUEST
-#  define ICMP6_ECHO_REQUEST 128
-# endif
-# ifndef ICMP6_FILTER
-#  define ICMP6_FILTER 1
-# endif
-# ifndef ICMP6_FILTER_BLOCK
-#  define ICMP6_FILTER_BLOCK 1
-# endif
-# ifndef ICMP6_FILTER_BLOCKOTHERS
-#  define ICMP6_FILTER_BLOCKOTHERS 3
-# endif
-# ifndef ICMP6_FILTER_PASS
-#  define ICMP6_FILTER_PASS 2
-# endif
-# ifndef ICMP6_FILTER_PASSONLY
-#  define ICMP6_FILTER_PASSONLY 4
-# endif
-# ifndef ICMP6_INFOMSG_MASK
-#  define ICMP6_INFOMSG_MASK 128
-# endif
-# ifndef ICMP6_PACKET_TOO_BIG
-#  define ICMP6_PACKET_TOO_BIG 2
-# endif
-# ifndef ICMP6_PARAMPROB_HEADER
-#  define ICMP6_PARAMPROB_HEADER 0
-# endif
-# ifndef ICMP6_PARAMPROB_NEXTHEADER
-#  define ICMP6_PARAMPROB_NEXTHEADER 1
-# endif
-# ifndef ICMP6_PARAMPROB_OPTION
-#  define ICMP6_PARAMPROB_OPTION 2
-# endif
-# ifndef ICMP6_PARAM_PROB
-#  define ICMP6_PARAM_PROB 4
-# endif
-# ifndef ICMP6_ROUTER_RENUMBERING
-#  define ICMP6_ROUTER_RENUMBERING 138
-# endif
-# ifndef ICMP6_RR_FLAGS_FORCEAPPLY
-#  define ICMP6_RR_FLAGS_FORCEAPPLY 32
-# endif
-# ifndef ICMP6_RR_FLAGS_PREVDONE
-#  define ICMP6_RR_FLAGS_PREVDONE 8
-# endif
-# ifndef ICMP6_RR_FLAGS_REQRESULT
-#  define ICMP6_RR_FLAGS_REQRESULT 64
-# endif
-# ifndef ICMP6_RR_FLAGS_SPECSITE
-#  define ICMP6_RR_FLAGS_SPECSITE 16
-# endif
-# ifndef ICMP6_RR_FLAGS_TEST
-#  define ICMP6_RR_FLAGS_TEST 128
-# endif
-# ifndef ICMP6_RR_PCOUSE_FLAGS_DECRPLTIME
-#  define ICMP6_RR_PCOUSE_FLAGS_DECRPLTIME 64
-# endif
-# ifndef ICMP6_RR_PCOUSE_FLAGS_DECRVLTIME
-#  define ICMP6_RR_PCOUSE_FLAGS_DECRVLTIME 128
-# endif
-# ifndef ICMP6_RR_PCOUSE_RAFLAGS_AUTO
-#  define ICMP6_RR_PCOUSE_RAFLAGS_AUTO 16
-# endif
-# ifndef ICMP6_RR_PCOUSE_RAFLAGS_ONLINK
-#  define ICMP6_RR_PCOUSE_RAFLAGS_ONLINK 32
-# endif
-# ifndef ICMP6_RR_RESULT_FLAGS_FORBIDDEN
-#  define ICMP6_RR_RESULT_FLAGS_FORBIDDEN 256
-# endif
-# ifndef ICMP6_RR_RESULT_FLAGS_OOB
-#  define ICMP6_RR_RESULT_FLAGS_OOB 512
-# endif
-# ifndef ICMP6_TIME_EXCEEDED
-#  define ICMP6_TIME_EXCEEDED 3
-# endif
-# ifndef ICMP6_TIME_EXCEED_REASSEMBLY
-#  define ICMP6_TIME_EXCEED_REASSEMBLY 1
-# endif
-# ifndef ICMP6_TIME_EXCEED_TRANSIT
-#  define ICMP6_TIME_EXCEED_TRANSIT 0
-# endif
-# ifndef MLD_LISTENER_QUERY
-#  define MLD_LISTENER_QUERY 130
-# endif
-# ifndef MLD_LISTENER_REDUCTION
-#  define MLD_LISTENER_REDUCTION 132
-# endif
-# ifndef MLD_LISTENER_REPORT
-#  define MLD_LISTENER_REPORT 131
-# endif
-# ifndef ND_NA_FLAG_OVERRIDE
-#  define ND_NA_FLAG_OVERRIDE 32
-# endif
-# ifndef ND_NA_FLAG_ROUTER
-#  define ND_NA_FLAG_ROUTER 128
-# endif
-# ifndef ND_NA_FLAG_SOLICITED
-#  define ND_NA_FLAG_SOLICITED 64
-# endif
-# ifndef ND_NEIGHBOR_ADVERT
-#  define ND_NEIGHBOR_ADVERT 136
-# endif
-# ifndef ND_NEIGHBOR_SOLICIT
-#  define ND_NEIGHBOR_SOLICIT 135
-# endif
-# ifndef ND_OPT_HOME_AGENT_INFO
-#  define ND_OPT_HOME_AGENT_INFO 8
-# endif
-# ifndef ND_OPT_MTU
-#  define ND_OPT_MTU 5
-# endif
-# ifndef ND_OPT_PI_FLAG_AUTO
-#  define ND_OPT_PI_FLAG_AUTO 64
-# endif
-# ifndef ND_OPT_PI_FLAG_ONLINK
-#  define ND_OPT_PI_FLAG_ONLINK 128
-# endif
-# ifndef ND_OPT_PI_FLAG_RADDR
-#  define ND_OPT_PI_FLAG_RADDR 32
-# endif
-# ifndef ND_OPT_PREFIX_INFORMATION
-#  define ND_OPT_PREFIX_INFORMATION 3
-# endif
-# ifndef ND_OPT_REDIRECTED_HEADER
-#  define ND_OPT_REDIRECTED_HEADER 4
-# endif
-# ifndef ND_OPT_SOURCE_LINKADDR
-#  define ND_OPT_SOURCE_LINKADDR 1
-# endif
-# ifndef ND_OPT_TARGET_LINKADDR
-#  define ND_OPT_TARGET_LINKADDR 2
-# endif
-# ifndef ND_RA_FLAG_HOME_AGENT
-#  define ND_RA_FLAG_HOME_AGENT 32
-# endif
-# ifndef ND_RA_FLAG_MANAGED
-#  define ND_RA_FLAG_MANAGED 128
-# endif
-# ifndef ND_RA_FLAG_OTHER
-#  define ND_RA_FLAG_OTHER 64
-# endif
-# ifndef ND_REDIRECT
-#  define ND_REDIRECT 137
-# endif
-# ifndef ND_ROUTER_ADVERT
-#  define ND_ROUTER_ADVERT 134
-# endif
-# ifndef ND_ROUTER_SOLICIT
-#  define ND_ROUTER_SOLICIT 133
-# endif
-# ifndef PRIX16
-#  define PRIX16 "X"
-# endif
-# ifndef PRIX32
-#  define PRIX32 "X"
-# endif
-# ifndef PRIX64
-#  define PRIX64 "lX"
-# endif
-# ifndef PRIX8
-#  define PRIX8 "X"
-# endif
-# ifndef PRIXFAST16
-#  define PRIXFAST16 "lX"
-# endif
-# ifndef PRIXFAST32
-#  define PRIXFAST32 "lX"
-# endif
-# ifndef PRIXFAST64
-#  define PRIXFAST64 "lX"
-# endif
-# ifndef PRIXFAST8
-#  define PRIXFAST8 "X"
-# endif
-# ifndef PRIXLEAST16
-#  define PRIXLEAST16 "X"
-# endif
-# ifndef PRIXLEAST32
-#  define PRIXLEAST32 "X"
-# endif
-# ifndef PRIXLEAST64
-#  define PRIXLEAST64 "lX"
-# endif
-# ifndef PRIXLEAST8
-#  define PRIXLEAST8 "X"
-# endif
-# ifndef PRIXMAX
-#  define PRIXMAX "lX"
-# endif
-# ifndef PRIXPTR
-#  define PRIXPTR "lX"
-# endif
-# ifndef PRId16
-#  define PRId16 "d"
-# endif
-# ifndef PRId32
-#  define PRId32 "d"
-# endif
-# ifndef PRId64
-#  define PRId64 "ld"
-# endif
-# ifndef PRId8
-#  define PRId8 "d"
-# endif
-# ifndef PRIdFAST16
-#  define PRIdFAST16 "ld"
-# endif
-# ifndef PRIdFAST32
-#  define PRIdFAST32 "ld"
-# endif
-# ifndef PRIdFAST64
-#  define PRIdFAST64 "ld"
-# endif
-# ifndef PRIdFAST8
-#  define PRIdFAST8 "d"
-# endif
-# ifndef PRIdLEAST16
-#  define PRIdLEAST16 "d"
-# endif
-# ifndef PRIdLEAST32
-#  define PRIdLEAST32 "d"
-# endif
-# ifndef PRIdLEAST64
-#  define PRIdLEAST64 "ld"
-# endif
-# ifndef PRIdLEAST8
-#  define PRIdLEAST8 "d"
-# endif
-# ifndef PRIdMAX
-#  define PRIdMAX "ld"
-# endif
-# ifndef PRIdPTR
-#  define PRIdPTR "ld"
-# endif
-# ifndef PRIi16
-#  define PRIi16 "i"
-# endif
-# ifndef PRIi32
-#  define PRIi32 "i"
-# endif
-# ifndef PRIi64
-#  define PRIi64 "li"
-# endif
-# ifndef PRIi8
-#  define PRIi8 "i"
-# endif
-# ifndef PRIiFAST16
-#  define PRIiFAST16 "li"
-# endif
-# ifndef PRIiFAST32
-#  define PRIiFAST32 "li"
-# endif
-# ifndef PRIiFAST64
-#  define PRIiFAST64 "li"
-# endif
-# ifndef PRIiFAST8
-#  define PRIiFAST8 "i"
-# endif
-# ifndef PRIiLEAST16
-#  define PRIiLEAST16 "i"
-# endif
-# ifndef PRIiLEAST32
-#  define PRIiLEAST32 "i"
-# endif
-# ifndef PRIiLEAST64
-#  define PRIiLEAST64 "li"
-# endif
-# ifndef PRIiLEAST8
-#  define PRIiLEAST8 "i"
-# endif
-# ifndef PRIiMAX
-#  define PRIiMAX "li"
-# endif
-# ifndef PRIiPTR
-#  define PRIiPTR "li"
-# endif
-# ifndef PRIo16
-#  define PRIo16 "o"
-# endif
-# ifndef PRIo32
-#  define PRIo32 "o"
-# endif
-# ifndef PRIo64
-#  define PRIo64 "lo"
-# endif
-# ifndef PRIo8
-#  define PRIo8 "o"
-# endif
-# ifndef PRIoFAST16
-#  define PRIoFAST16 "lo"
-# endif
-# ifndef PRIoFAST32
-#  define PRIoFAST32 "lo"
-# endif
-# ifndef PRIoFAST64
-#  define PRIoFAST64 "lo"
-# endif
-# ifndef PRIoFAST8
-#  define PRIoFAST8 "o"
-# endif
-# ifndef PRIoLEAST16
-#  define PRIoLEAST16 "o"
-# endif
-# ifndef PRIoLEAST32
-#  define PRIoLEAST32 "o"
-# endif
-# ifndef PRIoLEAST64
-#  define PRIoLEAST64 "lo"
-# endif
-# ifndef PRIoLEAST8
-#  define PRIoLEAST8 "o"
-# endif
-# ifndef PRIoMAX
-#  define PRIoMAX "lo"
-# endif
-# ifndef PRIoPTR
-#  define PRIoPTR "lo"
-# endif
-# ifndef PRIu16
-#  define PRIu16 "u"
-# endif
-# ifndef PRIu32
-#  define PRIu32 "u"
-# endif
-# ifndef PRIu64
-#  define PRIu64 "lu"
-# endif
-# ifndef PRIu8
-#  define PRIu8 "u"
-# endif
-# ifndef PRIuFAST16
-#  define PRIuFAST16 "lu"
-# endif
-# ifndef PRIuFAST32
-#  define PRIuFAST32 "lu"
-# endif
-# ifndef PRIuFAST64
-#  define PRIuFAST64 "lu"
-# endif
-# ifndef PRIuFAST8
-#  define PRIuFAST8 "u"
-# endif
-# ifndef PRIuLEAST16
-#  define PRIuLEAST16 "u"
-# endif
-# ifndef PRIuLEAST32
-#  define PRIuLEAST32 "u"
-# endif
-# ifndef PRIuLEAST64
-#  define PRIuLEAST64 "lu"
-# endif
-# ifndef PRIuLEAST8
-#  define PRIuLEAST8 "u"
-# endif
-# ifndef PRIuMAX
-#  define PRIuMAX "lu"
-# endif
-# ifndef PRIuPTR
-#  define PRIuPTR "lu"
-# endif
-# ifndef PRIx16
-#  define PRIx16 "x"
-# endif
-# ifndef PRIx32
-#  define PRIx32 "x"
-# endif
-# ifndef PRIx64
-#  define PRIx64 "lx"
-# endif
-# ifndef PRIx8
-#  define PRIx8 "x"
-# endif
-# ifndef PRIxFAST16
-#  define PRIxFAST16 "lx"
-# endif
-# ifndef PRIxFAST32
-#  define PRIxFAST32 "lx"
-# endif
-# ifndef PRIxFAST64
-#  define PRIxFAST64 "lx"
-# endif
-# ifndef PRIxFAST8
-#  define PRIxFAST8 "x"
-# endif
-# ifndef PRIxLEAST16
-#  define PRIxLEAST16 "x"
-# endif
-# ifndef PRIxLEAST32
-#  define PRIxLEAST32 "x"
-# endif
-# ifndef PRIxLEAST64
-#  define PRIxLEAST64 "lx"
-# endif
-# ifndef PRIxLEAST8
-#  define PRIxLEAST8 "x"
-# endif
-# ifndef PRIxMAX
-#  define PRIxMAX "lx"
-# endif
-# ifndef PRIxPTR
-#  define PRIxPTR "lx"
-# endif
-# ifndef RPM_PCO_ADD
-#  define RPM_PCO_ADD 1
-# endif
-# ifndef RPM_PCO_CHANGE
-#  define RPM_PCO_CHANGE 2
-# endif
-# ifndef RPM_PCO_SETGLOBAL
-#  define RPM_PCO_SETGLOBAL 3
-# endif
-# ifndef SCNd16
-#  define SCNd16 "hd"
-# endif
-# ifndef SCNd32
-#  define SCNd32 "d"
-# endif
-# ifndef SCNd64
-#  define SCNd64 "ld"
-# endif
-# ifndef SCNd8
-#  define SCNd8 "hhd"
-# endif
-# ifndef SCNdFAST16
-#  define SCNdFAST16 "ld"
-# endif
-# ifndef SCNdFAST32
-#  define SCNdFAST32 "ld"
-# endif
-# ifndef SCNdFAST64
-#  define SCNdFAST64 "ld"
-# endif
-# ifndef SCNdFAST8
-#  define SCNdFAST8 "hhd"
-# endif
-# ifndef SCNdLEAST16
-#  define SCNdLEAST16 "hd"
-# endif
-# ifndef SCNdLEAST32
-#  define SCNdLEAST32 "d"
-# endif
-# ifndef SCNdLEAST64
-#  define SCNdLEAST64 "ld"
-# endif
-# ifndef SCNdLEAST8
-#  define SCNdLEAST8 "hhd"
-# endif
-# ifndef SCNdMAX
-#  define SCNdMAX "ld"
-# endif
-# ifndef SCNdPTR
-#  define SCNdPTR "ld"
-# endif
-# ifndef SCNi16
-#  define SCNi16 "hi"
-# endif
-# ifndef SCNi32
-#  define SCNi32 "i"
-# endif
-# ifndef SCNi64
-#  define SCNi64 "li"
-# endif
-# ifndef SCNi8
-#  define SCNi8 "hhi"
-# endif
-# ifndef SCNiFAST16
-#  define SCNiFAST16 "li"
-# endif
-# ifndef SCNiFAST32
-#  define SCNiFAST32 "li"
-# endif
-# ifndef SCNiFAST64
-#  define SCNiFAST64 "li"
-# endif
-# ifndef SCNiFAST8
-#  define SCNiFAST8 "hhi"
-# endif
-# ifndef SCNiLEAST16
-#  define SCNiLEAST16 "hi"
-# endif
-# ifndef SCNiLEAST32
-#  define SCNiLEAST32 "i"
-# endif
-# ifndef SCNiLEAST64
-#  define SCNiLEAST64 "li"
-# endif
-# ifndef SCNiLEAST8
-#  define SCNiLEAST8 "hhi"
-# endif
-# ifndef SCNiMAX
-#  define SCNiMAX "li"
-# endif
-# ifndef SCNiPTR
-#  define SCNiPTR "li"
-# endif
-# ifndef SCNo16
-#  define SCNo16 "ho"
-# endif
-# ifndef SCNo32
-#  define SCNo32 "o"
-# endif
-# ifndef SCNo64
-#  define SCNo64 "lo"
-# endif
-# ifndef SCNo8
-#  define SCNo8 "hho"
-# endif
-# ifndef SCNoFAST16
-#  define SCNoFAST16 "lo"
-# endif
-# ifndef SCNoFAST32
-#  define SCNoFAST32 "lo"
-# endif
-# ifndef SCNoFAST64
-#  define SCNoFAST64 "lo"
-# endif
-# ifndef SCNoFAST8
-#  define SCNoFAST8 "hho"
-# endif
-# ifndef SCNoLEAST16
-#  define SCNoLEAST16 "ho"
-# endif
-# ifndef SCNoLEAST32
-#  define SCNoLEAST32 "o"
-# endif
-# ifndef SCNoLEAST64
-#  define SCNoLEAST64 "lo"
-# endif
-# ifndef SCNoLEAST8
-#  define SCNoLEAST8 "hho"
-# endif
-# ifndef SCNoMAX
-#  define SCNoMAX "lo"
-# endif
-# ifndef SCNoPTR
-#  define SCNoPTR "lo"
-# endif
-# ifndef SCNu16
-#  define SCNu16 "hu"
-# endif
-# ifndef SCNu32
-#  define SCNu32 "u"
-# endif
-# ifndef SCNu64
-#  define SCNu64 "lu"
-# endif
-# ifndef SCNu8
-#  define SCNu8 "hhu"
-# endif
-# ifndef SCNuFAST16
-#  define SCNuFAST16 "lu"
-# endif
-# ifndef SCNuFAST32
-#  define SCNuFAST32 "lu"
-# endif
-# ifndef SCNuFAST64
-#  define SCNuFAST64 "lu"
-# endif
-# ifndef SCNuFAST8
-#  define SCNuFAST8 "hhu"
-# endif
-# ifndef SCNuLEAST16
-#  define SCNuLEAST16 "hu"
-# endif
-# ifndef SCNuLEAST32
-#  define SCNuLEAST32 "u"
-# endif
-# ifndef SCNuLEAST64
-#  define SCNuLEAST64 "lu"
-# endif
-# ifndef SCNuLEAST8
-#  define SCNuLEAST8 "hhu"
-# endif
-# ifndef SCNuMAX
-#  define SCNuMAX "lu"
-# endif
-# ifndef SCNuPTR
-#  define SCNuPTR "lu"
-# endif
-# ifndef SCNx16
-#  define SCNx16 "hx"
-# endif
-# ifndef SCNx32
-#  define SCNx32 "x"
-# endif
-# ifndef SCNx64
-#  define SCNx64 "lx"
-# endif
-# ifndef SCNx8
-#  define SCNx8 "hhx"
-# endif
-# ifndef SCNxFAST16
-#  define SCNxFAST16 "lx"
-# endif
-# ifndef SCNxFAST32
-#  define SCNxFAST32 "lx"
-# endif
-# ifndef SCNxFAST64
-#  define SCNxFAST64 "lx"
-# endif
-# ifndef SCNxFAST8
-#  define SCNxFAST8 "hhx"
-# endif
-# ifndef SCNxLEAST16
-#  define SCNxLEAST16 "hx"
-# endif
-# ifndef SCNxLEAST32
-#  define SCNxLEAST32 "x"
-# endif
-# ifndef SCNxLEAST64
-#  define SCNxLEAST64 "lx"
-# endif
-# ifndef SCNxLEAST8
-#  define SCNxLEAST8 "hhx"
-# endif
-# ifndef SCNxMAX
-#  define SCNxMAX "lx"
-# endif
-# ifndef SCNxPTR
-#  define SCNxPTR "lx"
-# endif
+# define ICMP6_FILTER 1
+# define ICMP6_FILTER_BLOCK 1
+# define ICMP6_FILTER_PASS 2
+# define ICMP6_FILTER_BLOCKOTHERS 3
+# define ICMP6_FILTER_PASSONLY 4
+# define ICMP6_DST_UNREACH 1
+# define ICMP6_PACKET_TOO_BIG 2
+# define ICMP6_TIME_EXCEEDED 3
+# define ICMP6_PARAM_PROB 4
+# define ICMP6_INFOMSG_MASK 128
+# define ICMP6_ECHO_REQUEST 128
+# define ICMP6_ECHO_REPLY 129
+# define MLD_LISTENER_QUERY 130
+# define MLD_LISTENER_REPORT 131
+# define MLD_LISTENER_REDUCTION 132
+# define ICMPV6_EXT_ECHO_REQUEST 160
+# define ICMPV6_EXT_ECHO_REPLY 161
+# define ICMP6_DST_UNREACH_NOROUTE 0
+# define ICMP6_DST_UNREACH_ADMIN 1
+# define ICMP6_DST_UNREACH_BEYONDSCOPE 2
+# define ICMP6_DST_UNREACH_ADDR 3
+# define ICMP6_DST_UNREACH_NOPORT 4
+# define ICMP6_TIME_EXCEED_TRANSIT 0
+# define ICMP6_TIME_EXCEED_REASSEMBLY 1
+# define ICMP6_PARAMPROB_HEADER 0
+# define ICMP6_PARAMPROB_NEXTHEADER 1
+# define ICMP6_PARAMPROB_OPTION 2
+# define ND_ROUTER_SOLICIT 133
+# define ND_ROUTER_ADVERT 134
+# define ND_NEIGHBOR_SOLICIT 135
+# define ND_NEIGHBOR_ADVERT 136
+# define ND_REDIRECT 137
+# define ND_RA_FLAG_MANAGED 128
+# define ND_RA_FLAG_OTHER 64
+# define ND_RA_FLAG_HOME_AGENT 32
+# define ND_NA_FLAG_ROUTER 128
+# define ND_NA_FLAG_SOLICITED 64
+# define ND_NA_FLAG_OVERRIDE 32
+# define ND_OPT_SOURCE_LINKADDR 1
+# define ND_OPT_TARGET_LINKADDR 2
+# define ND_OPT_PREFIX_INFORMATION 3
+# define ND_OPT_REDIRECTED_HEADER 4
+# define ND_OPT_MTU 5
+# define ND_OPT_RTR_ADV_INTERVAL 7
+# define ND_OPT_HOME_AGENT_INFO 8
+# define ND_OPT_PI_FLAG_ONLINK 128
+# define ND_OPT_PI_FLAG_AUTO 64
+# define ND_OPT_PI_FLAG_RADDR 32
+# define ICMP6_ROUTER_RENUMBERING 138
+# define ICMP6_RR_FLAGS_TEST 128
+# define ICMP6_RR_FLAGS_REQRESULT 64
+# define ICMP6_RR_FLAGS_FORCEAPPLY 32
+# define ICMP6_RR_FLAGS_SPECSITE 16
+# define ICMP6_RR_FLAGS_PREVDONE 8
+# define RPM_PCO_ADD 1
+# define RPM_PCO_CHANGE 2
+# define RPM_PCO_SETGLOBAL 3
+# define ICMP6_RR_PCOUSE_RAFLAGS_ONLINK 32
+# define ICMP6_RR_PCOUSE_RAFLAGS_AUTO 16
+# define ICMP6_RR_PCOUSE_FLAGS_DECRVLTIME 128
+# define ICMP6_RR_PCOUSE_FLAGS_DECRPLTIME 64
+# define ICMP6_RR_RESULT_FLAGS_OOB 512
+# define ICMP6_RR_RESULT_FLAGS_FORBIDDEN 256
+#endif
+
+/* The fields of an ICMPv6 message (RFC 4443 section 2.1) by name: the 32-bit word after the checksum is struct
+   icmp6_hdr's union, viewed as one 32-bit, two 16-bit or four 8-bit elements; each name is a macro for the element
+   the message format puts it in (RFC 4443 for pptr, mtu, id and seq; RFC 2710 for the MLD maximum delay). */
+/* RFC 3542 section 3.2: the ICMPv6 type filter of the ICMP6_FILTER socket option, one bit per message type `type`
+   (bit type % 32 of word type / 32), set for a type the socket blocks. WILLPASS and WILLBLOCK are 1 or 0 (an int);
+   SETPASS and SETBLOCK change one bit and are expressions; SETPASSALL and SETBLOCKALL are a compound statement (black-box
+   probe, HEADERS-NET-SYS-NAMES: not an expression, and `if (c) ICMP6_FILTER_SETPASSALL (p) else ...` compiles). */
+# define ICMP6_FILTER_WILLPASS(type, filterp) ((((filterp)->icmp6_filt[(type) >> 5]) & (1U << ((type) & 31))) == 0)
+# define ICMP6_FILTER_WILLBLOCK(type, filterp) ((((filterp)->icmp6_filt[(type) >> 5]) & (1U << ((type) & 31))) != 0)
+# define ICMP6_FILTER_SETPASS(type, filterp) (((filterp)->icmp6_filt[(type) >> 5]) &= ~(1U << ((type) & 31)))
+# define ICMP6_FILTER_SETBLOCK(type, filterp) (((filterp)->icmp6_filt[(type) >> 5]) |= (1U << ((type) & 31)))
+# define ICMP6_FILTER_SETPASSALL(filterp) { __builtin_memset ((filterp), 0, sizeof (struct icmp6_filter)); }
+# define ICMP6_FILTER_SETBLOCKALL(filterp) { __builtin_memset ((filterp), 0xff, sizeof (struct icmp6_filter)); }
+
+#if 1
+# define icmp6_data32 icmp6_dataun.icmp6_un_data32
+# define icmp6_data16 icmp6_dataun.icmp6_un_data16
+# define icmp6_data8 icmp6_dataun.icmp6_un_data8
+# define icmp6_pptr icmp6_dataun.icmp6_un_data32[0]
+# define icmp6_mtu icmp6_dataun.icmp6_un_data32[0]
+# define icmp6_id icmp6_dataun.icmp6_un_data16[0]
+# define icmp6_seq icmp6_dataun.icmp6_un_data16[1]
+# define icmp6_maxdelay icmp6_dataun.icmp6_un_data16[0]
+#endif
+/* The messages that begin with a struct icmp6_hdr (MLD, RFC 2710; neighbour discovery, RFC 4861; router renumbering,
+   RFC 2894) name its fields by their own prefix, the same way. */
+#if 1
+# define mld_type mld_icmp6_hdr.icmp6_type
+# define mld_code mld_icmp6_hdr.icmp6_code
+# define mld_cksum mld_icmp6_hdr.icmp6_cksum
+# define mld_maxdelay mld_icmp6_hdr.icmp6_dataun.icmp6_un_data16[0]
+# define mld_reserved mld_icmp6_hdr.icmp6_dataun.icmp6_un_data16[1]
+#endif
+#if 1
+# define nd_rs_type nd_rs_hdr.icmp6_type
+# define nd_rs_code nd_rs_hdr.icmp6_code
+# define nd_rs_cksum nd_rs_hdr.icmp6_cksum
+# define nd_rs_reserved nd_rs_hdr.icmp6_dataun.icmp6_un_data32[0]
+#endif
+#if 1
+# define nd_ra_type nd_ra_hdr.icmp6_type
+# define nd_ra_code nd_ra_hdr.icmp6_code
+# define nd_ra_cksum nd_ra_hdr.icmp6_cksum
+# define nd_ra_curhoplimit nd_ra_hdr.icmp6_dataun.icmp6_un_data8[0]
+# define nd_ra_flags_reserved nd_ra_hdr.icmp6_dataun.icmp6_un_data8[1]
+# define nd_ra_router_lifetime nd_ra_hdr.icmp6_dataun.icmp6_un_data16[1]
+#endif
+#if 1
+# define nd_ns_type nd_ns_hdr.icmp6_type
+# define nd_ns_code nd_ns_hdr.icmp6_code
+# define nd_ns_cksum nd_ns_hdr.icmp6_cksum
+# define nd_ns_reserved nd_ns_hdr.icmp6_dataun.icmp6_un_data32[0]
+#endif
+#if 1
+# define nd_na_type nd_na_hdr.icmp6_type
+# define nd_na_code nd_na_hdr.icmp6_code
+# define nd_na_cksum nd_na_hdr.icmp6_cksum
+# define nd_na_flags_reserved nd_na_hdr.icmp6_dataun.icmp6_un_data32[0]
+#endif
+#if 1
+# define nd_rd_type nd_rd_hdr.icmp6_type
+# define nd_rd_code nd_rd_hdr.icmp6_code
+# define nd_rd_cksum nd_rd_hdr.icmp6_cksum
+# define nd_rd_reserved nd_rd_hdr.icmp6_dataun.icmp6_un_data32[0]
+#endif
+#if 1
+# define rr_type rr_hdr.icmp6_type
+# define rr_code rr_hdr.icmp6_code
+# define rr_cksum rr_hdr.icmp6_cksum
+# define rr_seqnum rr_hdr.icmp6_dataun.icmp6_un_data32[0]
 #endif
 
 __NIJI_END_C

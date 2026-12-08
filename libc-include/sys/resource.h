@@ -2,6 +2,9 @@
 /* sys/resource.h: definitions for resource operations (XSH <sys/resource.h>). */
 #ifndef __NIJI_H_sys_resource_h
 #define __NIJI_H_sys_resource_h 1
+#ifndef _SYS_RESOURCE_H
+# define _SYS_RESOURCE_H 1
+#endif
 
 #include <features.h>
 
@@ -31,27 +34,33 @@ enum __rlimit_resource {
   __RLIM_NLIMITS = 16,
 };
 # endif
-# ifndef RLIMIT_AS
-#  define RLIMIT_AS RLIMIT_AS
+# ifndef __NIJI_D_enum___priority_which
+#  define __NIJI_D_enum___priority_which 1
+enum __priority_which {
+  PRIO_PROCESS = 0,
+  PRIO_PGRP = 1,
+  PRIO_USER = 2,
+};
 # endif
-# ifndef RLIMIT_CORE
-#  define RLIMIT_CORE RLIMIT_CORE
+
+/* The type of getpriority's and setpriority's first parameter: the enumeration in C under _GNU_SOURCE, int otherwise
+   and in C++ (probed: the same type as the reference's in each configuration, so a redeclaration of either function
+   with `__priority_which_t` compiles, as perl's pp_sys.c casts to it). */
+#if 1
+# if __NIJI_GNU && !defined __cplusplus
+typedef enum __priority_which __priority_which_t;
+# else
+typedef int __priority_which_t;
 # endif
-# ifndef RLIMIT_CPU
-#  define RLIMIT_CPU RLIMIT_CPU
-# endif
-# ifndef RLIMIT_DATA
-#  define RLIMIT_DATA RLIMIT_DATA
-# endif
-# ifndef RLIMIT_FSIZE
-#  define RLIMIT_FSIZE RLIMIT_FSIZE
-# endif
-# ifndef RLIMIT_NOFILE
-#  define RLIMIT_NOFILE RLIMIT_NOFILE
-# endif
-# ifndef RLIMIT_STACK
-#  define RLIMIT_STACK RLIMIT_STACK
-# endif
+#endif
+
+/* Declared with the typedef, not the type it resolves to: in C under _GNU_SOURCE that is the enumeration, which
+   is not compatible with int. */
+#if 1
+extern int getpriority (__priority_which_t, unsigned int) __NIJI_NOTHROW;
+extern int setpriority (__priority_which_t, unsigned int, int) __NIJI_NOTHROW;
+#endif
+
 #if 1
 # ifndef __NIJI_D_struct_rlimit
 #  define __NIJI_D_struct_rlimit 1
@@ -155,9 +164,147 @@ struct rlimit64 {
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_enum___rusage_who
+#  define __NIJI_D_enum___rusage_who 1
+enum __rusage_who {
+  RUSAGE_SELF = 0,
+  RUSAGE_CHILDREN = -1,
+  RUSAGE_THREAD = 1,
+};
+# endif
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -166,6 +313,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 # ifndef __NIJI_D_id_t
 #  define __NIJI_D_id_t 1
@@ -183,17 +442,13 @@ typedef unsigned long rlim64_t;
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_getpriority
-#  define __NIJI_D_getpriority 1
-extern int getpriority (int, unsigned int) __NIJI_NOTHROW;
-# endif
 struct rlimit;
 # ifndef __NIJI_D_getrlimit
 #  define __NIJI_D_getrlimit 1
 #  if !__NIJI_FOB64
-extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW;
+extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 #  elif __NIJI_FOB64
-extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW __asm__ ("getrlimit64");
+extern int getrlimit (int, struct rlimit *) __NIJI_NOTHROW __asm__ ("getrlimit64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 struct rusage;
@@ -201,21 +456,29 @@ struct rusage;
 #  define __NIJI_D_getrusage 1
 extern int getrusage (int, struct rusage *) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_setpriority
-#  define __NIJI_D_setpriority 1
-extern int setpriority (int, unsigned int, int) __NIJI_NOTHROW;
-# endif
 struct rlimit;
 # ifndef __NIJI_D_setrlimit
 #  define __NIJI_D_setrlimit 1
 #  if !__NIJI_FOB64
-extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW;
+extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 #  elif __NIJI_FOB64
-extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW __asm__ ("setrlimit64");
+extern int setrlimit (int, const struct rlimit *) __NIJI_NOTHROW __asm__ ("setrlimit64") __attribute__ ((__nonnull__ (2)));
 #  endif
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_LFS64
+struct rlimit64;
+# ifndef __NIJI_D_getrlimit64
+#  define __NIJI_D_getrlimit64 1
+extern int getrlimit64 (int, struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+struct rlimit64;
+# ifndef __NIJI_D_setrlimit64
+#  define __NIJI_D_setrlimit64 1
+extern int setrlimit64 (int, const struct rlimit64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+#endif
+#if defined __USE_GNU
 struct rlimit;
 struct rlimit;
 # ifndef __NIJI_D_prlimit
@@ -233,153 +496,98 @@ struct rlimit64;
 extern int prlimit64 (int, enum __rlimit_resource, const struct rlimit64 *, struct rlimit64 *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_LFS64
-struct rlimit64;
-# ifndef __NIJI_D_getrlimit64
-#  define __NIJI_D_getrlimit64 1
-extern int getrlimit64 (int, struct rlimit64 *) __NIJI_NOTHROW;
-# endif
-struct rlimit64;
-# ifndef __NIJI_D_setrlimit64
-#  define __NIJI_D_setrlimit64 1
-extern int setrlimit64 (int, const struct rlimit64 *) __NIJI_NOTHROW;
-# endif
-#endif
 #if 1
-# ifndef __NIJI_D_enum_PRIO_PGRP
-#  define __NIJI_D_enum_PRIO_PGRP 1
-#  ifndef PRIO_PGRP
-enum { PRIO_PGRP = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PRIO_PROCESS
-#  define __NIJI_D_enum_PRIO_PROCESS 1
-#  ifndef PRIO_PROCESS
-enum { PRIO_PROCESS = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PRIO_USER
-#  define __NIJI_D_enum_PRIO_USER 1
-#  ifndef PRIO_USER
-enum { PRIO_USER = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_RUSAGE_CHILDREN
-#  define __NIJI_D_enum_RUSAGE_CHILDREN 1
-#  ifndef RUSAGE_CHILDREN
-enum { RUSAGE_CHILDREN = (-1) };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_RUSAGE_SELF
-#  define __NIJI_D_enum_RUSAGE_SELF 1
-#  ifndef RUSAGE_SELF
-enum { RUSAGE_SELF = 0 };
-#  endif
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_enum_RUSAGE_THREAD
-#  define __NIJI_D_enum_RUSAGE_THREAD 1
-#  ifndef RUSAGE_THREAD
-enum { RUSAGE_THREAD = 1 };
-#  endif
-# endif
-#endif
-#if 1
-# ifndef PRIO_MAX
-#  define PRIO_MAX 20
-# endif
-# ifndef PRIO_MIN
-#  define PRIO_MIN (-20)
-# endif
-# ifndef PRIO_PGRP
-#  define PRIO_PGRP 1
-# endif
-# ifndef PRIO_PROCESS
-#  define PRIO_PROCESS 0
-# endif
-# ifndef PRIO_USER
-#  define PRIO_USER 2
-# endif
-# ifndef RLIMIT_AS
-#  define RLIMIT_AS 9
-# endif
-# ifndef RLIMIT_CORE
-#  define RLIMIT_CORE 4
-# endif
+# define __FD_SETSIZE 1024
 # ifndef RLIMIT_CPU
-#  define RLIMIT_CPU 0
+#  define RLIMIT_CPU RLIMIT_CPU
 # endif
-# ifndef RLIMIT_DATA
-#  define RLIMIT_DATA 2
+#endif
+# ifndef RLIMIT_CPU
+#  define RLIMIT_CPU RLIMIT_CPU
 # endif
+#if 1
 # ifndef RLIMIT_FSIZE
-#  define RLIMIT_FSIZE 1
+#  define RLIMIT_FSIZE RLIMIT_FSIZE
 # endif
-# ifndef RLIMIT_LOCKS
-#  define RLIMIT_LOCKS 10
+#endif
+# ifndef RLIMIT_FSIZE
+#  define RLIMIT_FSIZE RLIMIT_FSIZE
 # endif
-# ifndef RLIMIT_MEMLOCK
-#  define RLIMIT_MEMLOCK 8
+#if 1
+# ifndef RLIMIT_DATA
+#  define RLIMIT_DATA RLIMIT_DATA
 # endif
-# ifndef RLIMIT_MSGQUEUE
-#  define RLIMIT_MSGQUEUE 12
+#endif
+# ifndef RLIMIT_DATA
+#  define RLIMIT_DATA RLIMIT_DATA
 # endif
-# ifndef RLIMIT_NICE
-#  define RLIMIT_NICE 13
+#if 1
+# ifndef RLIMIT_STACK
+#  define RLIMIT_STACK RLIMIT_STACK
 # endif
-# ifndef RLIMIT_NLIMITS
-#  define RLIMIT_NLIMITS 16
+#endif
+# ifndef RLIMIT_STACK
+#  define RLIMIT_STACK RLIMIT_STACK
+# endif
+#if 1
+# ifndef RLIMIT_CORE
+#  define RLIMIT_CORE RLIMIT_CORE
+# endif
+#endif
+# ifndef RLIMIT_CORE
+#  define RLIMIT_CORE RLIMIT_CORE
+# endif
+#if 1
+# ifndef RLIMIT_RSS
+#  define RLIMIT_RSS __RLIMIT_RSS
 # endif
 # ifndef RLIMIT_NOFILE
-#  define RLIMIT_NOFILE 7
+#  define RLIMIT_NOFILE RLIMIT_NOFILE
 # endif
+#endif
+# ifndef RLIMIT_NOFILE
+#  define RLIMIT_NOFILE RLIMIT_NOFILE
+# endif
+#if 1
+# define RLIMIT_OFILE RLIMIT_NOFILE
+# ifndef RLIMIT_AS
+#  define RLIMIT_AS RLIMIT_AS
+# endif
+#endif
+# ifndef RLIMIT_AS
+#  define RLIMIT_AS RLIMIT_AS
+# endif
+#if 1
 # ifndef RLIMIT_NPROC
-#  define RLIMIT_NPROC 6
+#  define RLIMIT_NPROC __RLIMIT_NPROC
 # endif
-# ifndef RLIMIT_OFILE
-#  define RLIMIT_OFILE 7
+# ifndef RLIMIT_MEMLOCK
+#  define RLIMIT_MEMLOCK __RLIMIT_MEMLOCK
 # endif
-# ifndef RLIMIT_RSS
-#  define RLIMIT_RSS 5
-# endif
-# ifndef RLIMIT_RTPRIO
-#  define RLIMIT_RTPRIO 14
-# endif
-# ifndef RLIMIT_RTTIME
-#  define RLIMIT_RTTIME 15
+# ifndef RLIMIT_LOCKS
+#  define RLIMIT_LOCKS __RLIMIT_LOCKS
 # endif
 # ifndef RLIMIT_SIGPENDING
-#  define RLIMIT_SIGPENDING 11
+#  define RLIMIT_SIGPENDING __RLIMIT_SIGPENDING
 # endif
-# ifndef RLIMIT_STACK
-#  define RLIMIT_STACK 3
+# ifndef RLIMIT_MSGQUEUE
+#  define RLIMIT_MSGQUEUE __RLIMIT_MSGQUEUE
+# endif
+# ifndef RLIMIT_NICE
+#  define RLIMIT_NICE __RLIMIT_NICE
+# endif
+# ifndef RLIMIT_RTPRIO
+#  define RLIMIT_RTPRIO __RLIMIT_RTPRIO
+# endif
+# ifndef RLIMIT_RTTIME
+#  define RLIMIT_RTTIME __RLIMIT_RTTIME
+# endif
+# define RLIMIT_NLIMITS __RLIMIT_NLIMITS
+# ifndef RLIM_NLIMITS
+#  define RLIM_NLIMITS __RLIMIT_NLIMITS
 # endif
 # ifndef RLIM_INFINITY
 #  define RLIM_INFINITY 18446744073709551615UL
-# endif
-# ifndef RLIM_NLIMITS
-#  define RLIM_NLIMITS 16
-# endif
-# ifndef RLIM_SAVED_CUR
-#  define RLIM_SAVED_CUR 18446744073709551615UL
-# endif
-# ifndef RLIM_SAVED_MAX
-#  define RLIM_SAVED_MAX 18446744073709551615UL
-# endif
-# ifndef RUSAGE_CHILDREN
-#  define RUSAGE_CHILDREN (-1)
-# endif
-# ifndef RUSAGE_SELF
-#  define RUSAGE_SELF 0
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef RUSAGE_LWP
-#  define RUSAGE_LWP 1
-# endif
-# ifndef RUSAGE_THREAD
-#  define RUSAGE_THREAD 1
 # endif
 #endif
 #if __NIJI_LFS64
@@ -387,6 +595,48 @@ enum { RUSAGE_THREAD = 1 };
 #  define RLIM64_INFINITY 18446744073709551615ULL
 # endif
 #endif
+#if 1
+# define RLIM_SAVED_MAX RLIM_INFINITY
+# define RLIM_SAVED_CUR RLIM_INFINITY
+# ifndef RUSAGE_SELF
+#  define RUSAGE_SELF RUSAGE_SELF
+# endif
+# ifndef RUSAGE_CHILDREN
+#  define RUSAGE_CHILDREN RUSAGE_CHILDREN
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef RUSAGE_THREAD
+#  define RUSAGE_THREAD RUSAGE_THREAD
+# endif
+# define RUSAGE_LWP RUSAGE_THREAD
+#endif
+#if 1
+# define PRIO_MIN (-20)
+# define PRIO_MAX 20
+# ifndef PRIO_PROCESS
+#  define PRIO_PROCESS PRIO_PROCESS
+# endif
+#endif
+# ifndef PRIO_PROCESS
+#  define PRIO_PROCESS PRIO_PROCESS
+# endif
+#if 1
+# ifndef PRIO_PGRP
+#  define PRIO_PGRP PRIO_PGRP
+# endif
+#endif
+# ifndef PRIO_PGRP
+#  define PRIO_PGRP PRIO_PGRP
+# endif
+#if 1
+# ifndef PRIO_USER
+#  define PRIO_USER PRIO_USER
+# endif
+#endif
+# ifndef PRIO_USER
+#  define PRIO_USER PRIO_USER
+# endif
 
 
 __NIJI_END_C

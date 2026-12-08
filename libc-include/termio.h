@@ -10,6 +10,17 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D_struct_termio
+#  define __NIJI_D_struct_termio 1
+struct termio {
+  unsigned short c_iflag;
+  unsigned short c_oflag;
+  unsigned short c_cflag;
+  unsigned short c_lflag;
+  unsigned char c_line;
+  unsigned char c_cc[8];
+};
+# endif
 # ifndef __NIJI_D_struct_winsize
 #  define __NIJI_D_struct_winsize 1
 struct winsize {
@@ -23,69 +34,257 @@ struct winsize {
 #  define __NIJI_D_ioctl 1
 extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # endif
-# ifndef CBRK
-#  define CBRK 0
+# ifndef __NIJI_D_m_TIOCSER_TEMT
+#  define __NIJI_D_m_TIOCSER_TEMT 1
+# define TIOCSER_TEMT 0x01
 # endif
-# ifndef CDISCARD
-#  define CDISCARD 15
+# ifndef __NIJI_D_m_TTYDEF_IFLAG
+#  define __NIJI_D_m_TTYDEF_IFLAG 1
+# define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)
 # endif
-# ifndef CDSUSP
-#  define CDSUSP 25
+# ifndef __NIJI_D_m_TTYDEF_OFLAG
+#  define __NIJI_D_m_TTYDEF_OFLAG 1
+# define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)
 # endif
-# ifndef CEOF
-#  define CEOF 4
+# ifndef __NIJI_D_m_TTYDEF_LFLAG
+#  define __NIJI_D_m_TTYDEF_LFLAG 1
+# define TTYDEF_LFLAG (ECHO | ICANON | ISIG | IEXTEN | ECHOE | ECHOKE | ECHOCTL)
 # endif
-# ifndef CEOL
-#  define CEOL 0
+# ifndef __NIJI_D_m_TTYDEF_CFLAG
+#  define __NIJI_D_m_TTYDEF_CFLAG 1
+# define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)
 # endif
-# ifndef CEOT
-#  define CEOT 4
+# ifndef __NIJI_D_m_TTYDEF_SPEED
+#  define __NIJI_D_m_TTYDEF_SPEED 1
+# define TTYDEF_SPEED B9600
 # endif
-# ifndef CERASE
-#  define CERASE 127
+# define CEOF 4
+# define CEOL '\000'
+# define CERASE 127
+# define CINTR 3
+# define CSTATUS '\000'
+# define CKILL 21
+# define CMIN 1
+# define CQUIT 28
+# define CSUSP 26
+# define CTIME 0
+# define CDSUSP 25
+# define CSTART 17
+# define CSTOP 19
+# define CLNEXT 22
+# define CDISCARD 15
+# define CWERASE 23
+# define CREPRINT 18
+# define CEOT CEOF
+# define CBRK '\000'
+# define CRPRNT CREPRINT
+# define CFLUSH CDISCARD
+# ifndef SIOCADDRT
+#  define SIOCADDRT 35083
 # endif
-# ifndef CFLUSH
-#  define CFLUSH 15
+# ifndef SIOCDELRT
+#  define SIOCDELRT 35084
 # endif
-# ifndef CINTR
-#  define CINTR 3
+# ifndef SIOCRTMSG
+#  define SIOCRTMSG 35085
 # endif
-# ifndef CKILL
-#  define CKILL 21
+# ifndef SIOCGIFNAME
+#  define SIOCGIFNAME 35088
 # endif
-# ifndef CLNEXT
-#  define CLNEXT 22
+# ifndef SIOCSIFLINK
+#  define SIOCSIFLINK 35089
 # endif
-# ifndef CMIN
-#  define CMIN 1
+# ifndef SIOCGIFCONF
+#  define SIOCGIFCONF 35090
 # endif
-# ifndef CQUIT
-#  define CQUIT 28
+# ifndef SIOCGIFFLAGS
+#  define SIOCGIFFLAGS 35091
 # endif
-# ifndef CREPRINT
-#  define CREPRINT 18
+# ifndef SIOCSIFFLAGS
+#  define SIOCSIFFLAGS 35092
 # endif
-# ifndef CRPRNT
-#  define CRPRNT 18
+# ifndef SIOCGIFADDR
+#  define SIOCGIFADDR 35093
 # endif
-# ifndef CSTART
-#  define CSTART 17
+# ifndef SIOCSIFADDR
+#  define SIOCSIFADDR 35094
 # endif
-# ifndef CSTATUS
-#  define CSTATUS 0
+# ifndef SIOCGIFDSTADDR
+#  define SIOCGIFDSTADDR 35095
 # endif
-# ifndef CSTOP
-#  define CSTOP 19
+# ifndef SIOCSIFDSTADDR
+#  define SIOCSIFDSTADDR 35096
 # endif
-# ifndef CSUSP
-#  define CSUSP 26
+# ifndef SIOCGIFBRDADDR
+#  define SIOCGIFBRDADDR 35097
 # endif
-# ifndef CTIME
-#  define CTIME 0
+# ifndef SIOCSIFBRDADDR
+#  define SIOCSIFBRDADDR 35098
 # endif
-# ifndef CWERASE
-#  define CWERASE 23
+# ifndef SIOCGIFNETMASK
+#  define SIOCGIFNETMASK 35099
 # endif
+# ifndef SIOCSIFNETMASK
+#  define SIOCSIFNETMASK 35100
+# endif
+# ifndef SIOCGIFMETRIC
+#  define SIOCGIFMETRIC 35101
+# endif
+# ifndef SIOCSIFMETRIC
+#  define SIOCSIFMETRIC 35102
+# endif
+# ifndef SIOCGIFMEM
+#  define SIOCGIFMEM 35103
+# endif
+# ifndef SIOCSIFMEM
+#  define SIOCSIFMEM 35104
+# endif
+# ifndef SIOCGIFMTU
+#  define SIOCGIFMTU 35105
+# endif
+# ifndef SIOCSIFMTU
+#  define SIOCSIFMTU 35106
+# endif
+# ifndef SIOCSIFNAME
+#  define SIOCSIFNAME 35107
+# endif
+# ifndef SIOCSIFHWADDR
+#  define SIOCSIFHWADDR 35108
+# endif
+# ifndef SIOCGIFENCAP
+#  define SIOCGIFENCAP 35109
+# endif
+# ifndef SIOCSIFENCAP
+#  define SIOCSIFENCAP 35110
+# endif
+# ifndef SIOCGIFHWADDR
+#  define SIOCGIFHWADDR 35111
+# endif
+# ifndef SIOCGIFSLAVE
+#  define SIOCGIFSLAVE 35113
+# endif
+# ifndef SIOCSIFSLAVE
+#  define SIOCSIFSLAVE 35120
+# endif
+# ifndef SIOCADDMULTI
+#  define SIOCADDMULTI 35121
+# endif
+# ifndef SIOCDELMULTI
+#  define SIOCDELMULTI 35122
+# endif
+# ifndef SIOCGIFINDEX
+#  define SIOCGIFINDEX 35123
+# endif
+# define SIOGIFINDEX SIOCGIFINDEX
+# ifndef SIOCSIFPFLAGS
+#  define SIOCSIFPFLAGS 35124
+# endif
+# ifndef SIOCGIFPFLAGS
+#  define SIOCGIFPFLAGS 35125
+# endif
+# ifndef SIOCDIFADDR
+#  define SIOCDIFADDR 35126
+# endif
+# ifndef SIOCSIFHWBROADCAST
+#  define SIOCSIFHWBROADCAST 35127
+# endif
+# ifndef SIOCGIFCOUNT
+#  define SIOCGIFCOUNT 35128
+# endif
+# ifndef SIOCGIFBR
+#  define SIOCGIFBR 35136
+# endif
+# ifndef SIOCSIFBR
+#  define SIOCSIFBR 35137
+# endif
+# ifndef SIOCGIFTXQLEN
+#  define SIOCGIFTXQLEN 35138
+# endif
+# ifndef SIOCSIFTXQLEN
+#  define SIOCSIFTXQLEN 35139
+# endif
+# ifndef SIOCDARP
+#  define SIOCDARP 35155
+# endif
+# ifndef SIOCGARP
+#  define SIOCGARP 35156
+# endif
+# ifndef SIOCSARP
+#  define SIOCSARP 35157
+# endif
+# ifndef SIOCDRARP
+#  define SIOCDRARP 35168
+# endif
+# ifndef SIOCGRARP
+#  define SIOCGRARP 35169
+# endif
+# ifndef SIOCSRARP
+#  define SIOCSRARP 35170
+# endif
+# ifndef SIOCGIFMAP
+#  define SIOCGIFMAP 35184
+# endif
+# ifndef SIOCSIFMAP
+#  define SIOCSIFMAP 35185
+# endif
+# ifndef SIOCADDDLCI
+#  define SIOCADDDLCI 35200
+# endif
+# ifndef SIOCDELDLCI
+#  define SIOCDELDLCI 35201
+# endif
+# ifndef SIOCDEVPRIVATE
+#  define SIOCDEVPRIVATE 35312
+# endif
+# ifndef SIOCPROTOPRIVATE
+#  define SIOCPROTOPRIVATE 35296
+# endif
+# define NCC 8
+# ifndef TIOCM_LE
+#  define TIOCM_LE 1
+# endif
+# ifndef TIOCM_DTR
+#  define TIOCM_DTR 2
+# endif
+# ifndef TIOCM_RTS
+#  define TIOCM_RTS 4
+# endif
+# ifndef TIOCM_ST
+#  define TIOCM_ST 8
+# endif
+# ifndef TIOCM_SR
+#  define TIOCM_SR 16
+# endif
+# ifndef TIOCM_CTS
+#  define TIOCM_CTS 32
+# endif
+# ifndef TIOCM_CAR
+#  define TIOCM_CAR 64
+# endif
+# ifndef TIOCM_RNG
+#  define TIOCM_RNG 128
+# endif
+# ifndef TIOCM_DSR
+#  define TIOCM_DSR 256
+# endif
+# define TIOCM_CD TIOCM_CAR
+# define TIOCM_RI TIOCM_RNG
+# define N_TTY 0
+# define N_SLIP 1
+# define N_MOUSE 2
+# define N_PPP 3
+# define N_STRIP 4
+# define N_AX25 5
+# define N_X25 6
+# define N_6PACK 7
+# define N_MASC 8
+# define N_R3964 9
+# define N_PROFIBUS_FDL 10
+# define N_IRDA 11
+# define N_SMSBLOCK 12
+# define N_HDLC 13
+# define N_SYNC_PPP 14
+# define N_HCI 15
 # ifndef FIOASYNC
 #  define FIOASYNC 21586
 # endif
@@ -107,8 +306,11 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef IOCSIZE_MASK
 #  define IOCSIZE_MASK 1073676288
 # endif
+# ifndef _IOC_SIZESHIFT
+#  define _IOC_SIZESHIFT 16
+# endif
 # ifndef IOCSIZE_SHIFT
-#  define IOCSIZE_SHIFT 16
+#  define IOCSIZE_SHIFT _IOC_SIZESHIFT
 # endif
 # ifndef IOC_IN
 #  define IOC_IN 1073741824U
@@ -118,219 +320,6 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # endif
 # ifndef IOC_OUT
 #  define IOC_OUT 2147483648U
-# endif
-# ifndef NCC
-#  define NCC 8
-# endif
-# ifndef N_6PACK
-#  define N_6PACK 7
-# endif
-# ifndef N_AX25
-#  define N_AX25 5
-# endif
-# ifndef N_HCI
-#  define N_HCI 15
-# endif
-# ifndef N_HDLC
-#  define N_HDLC 13
-# endif
-# ifndef N_IRDA
-#  define N_IRDA 11
-# endif
-# ifndef N_MASC
-#  define N_MASC 8
-# endif
-# ifndef N_MOUSE
-#  define N_MOUSE 2
-# endif
-# ifndef N_PPP
-#  define N_PPP 3
-# endif
-# ifndef N_PROFIBUS_FDL
-#  define N_PROFIBUS_FDL 10
-# endif
-# ifndef N_R3964
-#  define N_R3964 9
-# endif
-# ifndef N_SLIP
-#  define N_SLIP 1
-# endif
-# ifndef N_SMSBLOCK
-#  define N_SMSBLOCK 12
-# endif
-# ifndef N_STRIP
-#  define N_STRIP 4
-# endif
-# ifndef N_SYNC_PPP
-#  define N_SYNC_PPP 14
-# endif
-# ifndef N_TTY
-#  define N_TTY 0
-# endif
-# ifndef N_X25
-#  define N_X25 6
-# endif
-# ifndef SIOCADDDLCI
-#  define SIOCADDDLCI 35200
-# endif
-# ifndef SIOCADDMULTI
-#  define SIOCADDMULTI 35121
-# endif
-# ifndef SIOCADDRT
-#  define SIOCADDRT 35083
-# endif
-# ifndef SIOCDARP
-#  define SIOCDARP 35155
-# endif
-# ifndef SIOCDELDLCI
-#  define SIOCDELDLCI 35201
-# endif
-# ifndef SIOCDELMULTI
-#  define SIOCDELMULTI 35122
-# endif
-# ifndef SIOCDELRT
-#  define SIOCDELRT 35084
-# endif
-# ifndef SIOCDEVPRIVATE
-#  define SIOCDEVPRIVATE 35312
-# endif
-# ifndef SIOCDIFADDR
-#  define SIOCDIFADDR 35126
-# endif
-# ifndef SIOCDRARP
-#  define SIOCDRARP 35168
-# endif
-# ifndef SIOCGARP
-#  define SIOCGARP 35156
-# endif
-# ifndef SIOCGIFADDR
-#  define SIOCGIFADDR 35093
-# endif
-# ifndef SIOCGIFBR
-#  define SIOCGIFBR 35136
-# endif
-# ifndef SIOCGIFBRDADDR
-#  define SIOCGIFBRDADDR 35097
-# endif
-# ifndef SIOCGIFCONF
-#  define SIOCGIFCONF 35090
-# endif
-# ifndef SIOCGIFCOUNT
-#  define SIOCGIFCOUNT 35128
-# endif
-# ifndef SIOCGIFDSTADDR
-#  define SIOCGIFDSTADDR 35095
-# endif
-# ifndef SIOCGIFENCAP
-#  define SIOCGIFENCAP 35109
-# endif
-# ifndef SIOCGIFFLAGS
-#  define SIOCGIFFLAGS 35091
-# endif
-# ifndef SIOCGIFHWADDR
-#  define SIOCGIFHWADDR 35111
-# endif
-# ifndef SIOCGIFINDEX
-#  define SIOCGIFINDEX 35123
-# endif
-# ifndef SIOCGIFMAP
-#  define SIOCGIFMAP 35184
-# endif
-# ifndef SIOCGIFMEM
-#  define SIOCGIFMEM 35103
-# endif
-# ifndef SIOCGIFMETRIC
-#  define SIOCGIFMETRIC 35101
-# endif
-# ifndef SIOCGIFMTU
-#  define SIOCGIFMTU 35105
-# endif
-# ifndef SIOCGIFNAME
-#  define SIOCGIFNAME 35088
-# endif
-# ifndef SIOCGIFNETMASK
-#  define SIOCGIFNETMASK 35099
-# endif
-# ifndef SIOCGIFPFLAGS
-#  define SIOCGIFPFLAGS 35125
-# endif
-# ifndef SIOCGIFSLAVE
-#  define SIOCGIFSLAVE 35113
-# endif
-# ifndef SIOCGIFTXQLEN
-#  define SIOCGIFTXQLEN 35138
-# endif
-# ifndef SIOCGRARP
-#  define SIOCGRARP 35169
-# endif
-# ifndef SIOCPROTOPRIVATE
-#  define SIOCPROTOPRIVATE 35296
-# endif
-# ifndef SIOCRTMSG
-#  define SIOCRTMSG 35085
-# endif
-# ifndef SIOCSARP
-#  define SIOCSARP 35157
-# endif
-# ifndef SIOCSIFADDR
-#  define SIOCSIFADDR 35094
-# endif
-# ifndef SIOCSIFBR
-#  define SIOCSIFBR 35137
-# endif
-# ifndef SIOCSIFBRDADDR
-#  define SIOCSIFBRDADDR 35098
-# endif
-# ifndef SIOCSIFDSTADDR
-#  define SIOCSIFDSTADDR 35096
-# endif
-# ifndef SIOCSIFENCAP
-#  define SIOCSIFENCAP 35110
-# endif
-# ifndef SIOCSIFFLAGS
-#  define SIOCSIFFLAGS 35092
-# endif
-# ifndef SIOCSIFHWADDR
-#  define SIOCSIFHWADDR 35108
-# endif
-# ifndef SIOCSIFHWBROADCAST
-#  define SIOCSIFHWBROADCAST 35127
-# endif
-# ifndef SIOCSIFLINK
-#  define SIOCSIFLINK 35089
-# endif
-# ifndef SIOCSIFMAP
-#  define SIOCSIFMAP 35185
-# endif
-# ifndef SIOCSIFMEM
-#  define SIOCSIFMEM 35104
-# endif
-# ifndef SIOCSIFMETRIC
-#  define SIOCSIFMETRIC 35102
-# endif
-# ifndef SIOCSIFMTU
-#  define SIOCSIFMTU 35106
-# endif
-# ifndef SIOCSIFNAME
-#  define SIOCSIFNAME 35107
-# endif
-# ifndef SIOCSIFNETMASK
-#  define SIOCSIFNETMASK 35100
-# endif
-# ifndef SIOCSIFPFLAGS
-#  define SIOCSIFPFLAGS 35124
-# endif
-# ifndef SIOCSIFSLAVE
-#  define SIOCSIFSLAVE 35120
-# endif
-# ifndef SIOCSIFTXQLEN
-#  define SIOCSIFTXQLEN 35139
-# endif
-# ifndef SIOCSRARP
-#  define SIOCSRARP 35170
-# endif
-# ifndef SIOGIFINDEX
-#  define SIOGIFINDEX 35123
 # endif
 # ifndef TCFLSH
 #  define TCFLSH 21515
@@ -434,9 +423,7 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef TIOCGWINSZ
 #  define TIOCGWINSZ 21523
 # endif
-# ifndef TIOCINQ
-#  define TIOCINQ 21531
-# endif
+# define TIOCINQ FIONREAD
 # ifndef TIOCLINUX
 #  define TIOCLINUX 21532
 # endif
@@ -455,39 +442,6 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef TIOCMSET
 #  define TIOCMSET 21528
 # endif
-# ifndef TIOCM_CAR
-#  define TIOCM_CAR 64
-# endif
-# ifndef TIOCM_CD
-#  define TIOCM_CD 64
-# endif
-# ifndef TIOCM_CTS
-#  define TIOCM_CTS 32
-# endif
-# ifndef TIOCM_DSR
-#  define TIOCM_DSR 256
-# endif
-# ifndef TIOCM_DTR
-#  define TIOCM_DTR 2
-# endif
-# ifndef TIOCM_LE
-#  define TIOCM_LE 1
-# endif
-# ifndef TIOCM_RI
-#  define TIOCM_RI 128
-# endif
-# ifndef TIOCM_RNG
-#  define TIOCM_RNG 128
-# endif
-# ifndef TIOCM_RTS
-#  define TIOCM_RTS 4
-# endif
-# ifndef TIOCM_SR
-#  define TIOCM_SR 16
-# endif
-# ifndef TIOCM_ST
-#  define TIOCM_ST 8
-# endif
 # ifndef TIOCNOTTY
 #  define TIOCNOTTY 21538
 # endif
@@ -500,30 +454,14 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef TIOCPKT
 #  define TIOCPKT 21536
 # endif
-# ifndef TIOCPKT_DATA
-#  define TIOCPKT_DATA 0
-# endif
-# ifndef TIOCPKT_DOSTOP
-#  define TIOCPKT_DOSTOP 32
-# endif
-# ifndef TIOCPKT_FLUSHREAD
-#  define TIOCPKT_FLUSHREAD 1
-# endif
-# ifndef TIOCPKT_FLUSHWRITE
-#  define TIOCPKT_FLUSHWRITE 2
-# endif
-# ifndef TIOCPKT_IOCTL
-#  define TIOCPKT_IOCTL 64
-# endif
-# ifndef TIOCPKT_NOSTOP
-#  define TIOCPKT_NOSTOP 16
-# endif
-# ifndef TIOCPKT_START
-#  define TIOCPKT_START 8
-# endif
-# ifndef TIOCPKT_STOP
-#  define TIOCPKT_STOP 4
-# endif
+# define TIOCPKT_DATA 0
+# define TIOCPKT_DOSTOP 32
+# define TIOCPKT_FLUSHREAD 1
+# define TIOCPKT_FLUSHWRITE 2
+# define TIOCPKT_IOCTL 64
+# define TIOCPKT_NOSTOP 16
+# define TIOCPKT_START 8
+# define TIOCPKT_STOP 4
 # ifndef TIOCSBRK
 #  define TIOCSBRK 21543
 # endif
@@ -550,9 +488,6 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # endif
 # ifndef TIOCSERSWILD
 #  define TIOCSERSWILD 21589
-# endif
-# ifndef TIOCSER_TEMT
-#  define TIOCSER_TEMT 1
 # endif
 # ifndef TIOCSETD
 #  define TIOCSETD 21539
@@ -587,21 +522,6 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef TIOCVHANGUP
 #  define TIOCVHANGUP 21559
 # endif
-# ifndef TTYDEF_CFLAG
-#  define TTYDEF_CFLAG 1440
-# endif
-# ifndef TTYDEF_IFLAG
-#  define TTYDEF_IFLAG 11554
-# endif
-# ifndef TTYDEF_LFLAG
-#  define TTYDEF_LFLAG 35355
-# endif
-# ifndef TTYDEF_OFLAG
-#  define TTYDEF_OFLAG 6149
-# endif
-# ifndef TTYDEF_SPEED
-#  define TTYDEF_SPEED 13
-# endif
 # ifndef _IOC_DIRBITS
 #  define _IOC_DIRBITS 2
 # endif
@@ -614,15 +534,11 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef _IOC_NONE
 #  define _IOC_NONE 0U
 # endif
-# ifndef _IOC_NRBITS
-#  define _IOC_NRBITS 8
-# endif
+# define _IOC_NRBITS 8
 # ifndef _IOC_NRMASK
 #  define _IOC_NRMASK 255
 # endif
-# ifndef _IOC_NRSHIFT
-#  define _IOC_NRSHIFT 0
-# endif
+# define _IOC_NRSHIFT 0
 # ifndef _IOC_READ
 #  define _IOC_READ 2U
 # endif
@@ -632,20 +548,25 @@ extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
 # ifndef _IOC_SIZEMASK
 #  define _IOC_SIZEMASK 16383
 # endif
-# ifndef _IOC_SIZESHIFT
-#  define _IOC_SIZESHIFT 16
-# endif
-# ifndef _IOC_TYPEBITS
-#  define _IOC_TYPEBITS 8
-# endif
+# define _IOC_TYPEBITS 8
 # ifndef _IOC_TYPEMASK
 #  define _IOC_TYPEMASK 255
 # endif
 # ifndef _IOC_TYPESHIFT
-#  define _IOC_TYPESHIFT 8
+#  define _IOC_TYPESHIFT _IOC_NRBITS
 # endif
 # ifndef _IOC_WRITE
 #  define _IOC_WRITE 1U
+# endif
+#endif
+
+#if 1
+/* CTRL: the control character typed with the key c (c & 037), an integer constant expression usable in #if, its
+   argument evaluated once (R-H7: sysvinit sulogin, bsd-mailx). Each header that shows it carries this definition under
+   one guard: the first one included defines it. */
+# ifndef __NIJI_D_CTRL
+#  define __NIJI_D_CTRL 1
+#  define CTRL(__c) ((__c) & 037)
 # endif
 #endif
 

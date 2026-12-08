@@ -8,9 +8,11 @@
 
 __NIJI_BEGIN_C
 
-@@owns NULL MB_CUR_MAX WEXITSTATUS WIFCONTINUED WIFEXITED WSTOPSIG WTERMSIG FD_CLR FD_ISSET FD_SET FD_ZERO
+@@owns NULL MB_CUR_MAX WEXITSTATUS WIFCONTINUED WIFEXITED WIFSIGNALED WIFSTOPPED WSTOPSIG WTERMSIG FD_CLR FD_ISSET FD_SET FD_ZERO
 @@owns-macro alloca be16toh le64toh
 @@emit
+
+@@fragments
 @@fortify
 
 /* alloca and the byte-order conversions are <alloca.h>'s and <endian.h>'s, where this header exposes them. */
@@ -38,6 +40,11 @@ __NIJI_BEGIN_C
 # define WIFEXITED(status) (WTERMSIG (status) == 0)
 #endif
 
+@@if WIFSIGNALED
+# define WIFSIGNALED(status) ((unsigned int) (WTERMSIG (status) - 1) < 0x7eu)
+# define WIFSTOPPED(status) (((status) & 0xff) == 0x7f)
+#endif
+
 /* WIFCONTINUED has its own condition: _XOPEN_SOURCE defined empty shows the four above but not it. */
 @@if WIFCONTINUED
 # define WIFCONTINUED(status) ((status) == 0xffff)
@@ -45,11 +52,13 @@ __NIJI_BEGIN_C
 
 /* select(2): the bit of a descriptor in an fd_set (the same text as <sys/types.h>). */
 @@when FD_SET
-# ifndef FD_SET
+# ifndef __NIJI_FD_BITS
+/* The word index goes through the library's range check (an out-of-range descriptor aborts instead of writing outside the set). */
+extern long int __fdelt_chk (long int) __NIJI_NOTHROW;
 #  define __NIJI_FD_BITS(s) (8 * (int) sizeof (*(s)->fds_bits))
-#  define FD_SET(fd, s) ((void) ((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] |= (__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s))))
-#  define FD_CLR(fd, s) ((void) ((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] &= ~((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))))
-#  define FD_ISSET(fd, s) (((s)->fds_bits[(fd) / __NIJI_FD_BITS (s)] & ((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))) != 0)
+#  define FD_SET(fd, s) ((void) ((s)->fds_bits[__fdelt_chk (fd)] |= (__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s))))
+#  define FD_CLR(fd, s) ((void) ((s)->fds_bits[__fdelt_chk (fd)] &= ~((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))))
+#  define FD_ISSET(fd, s) (((s)->fds_bits[__fdelt_chk (fd)] & ((__typeof__ (*(s)->fds_bits)) 1 << ((fd) % __NIJI_FD_BITS (s)))) != 0)
 #  define FD_ZERO(s) ((void) __builtin_memset ((s), 0, sizeof (*(s))))
 # endif
 #endif

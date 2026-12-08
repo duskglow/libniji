@@ -5,6 +5,10 @@ and P10, the network macros' output against the build host's own headers.
   there, every macros.tsv integer value, every typedef and structure size and alignment, and the offset of every
   structure member that is not a bit-field. Names another slice's header owns are left to that header's P1 (signal.h and
   sys/param.h belong to slices 7 and 8, which are not in this tree yet).
+* The other units are fragments, header_checks/s12.d/<NN-family>.py, run after P1 in file-name order: member names
+  (10-member-names: the member-name macros of MEMBER_MACROS, `ifr_mtu`, `icmp_id`, `ip6_nxt`, ..., one table for the
+  headers of slices 12 to 14 that have them, as their form is one pattern), the `enum __ns_*` enumerations and accessors
+  of <arpa/nameser.h> (20-nameser), and the units stories added (30.. 70). A new family is a new fragment.
 * P10 (`python3 spec/tools/header_checks/s12.py [--include DIR] [--work DIR]`): spec/tools/p10_net.c (CMSG_*,
   IN6_IS_ADDR_*, the byte-order conversions) built on the system's headers and on libniji's (`-nostdinc`) must print the
   same bytes. The system's output is a diagnostic comparison, never read as text.
@@ -16,7 +20,6 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-P8_CONFIGS = ("gnu17", "default", "gnu", "c11", "cxx17")
 INT_SUFFIX = {"int": "", "long": "L", "long long": "LL", "unsigned int": "U", "unsigned long": "UL", "unsigned long long": "ULL"}
 
 
@@ -67,13 +70,7 @@ def units(ctx):
         if tests:
             body = f"#include <{h}>\n" + "".join(f"typedef char niji_p1_{i}[({t}) ? 1 : -1];\n" for i, t in enumerate(tests))
             res.append((cid, f"P1 {h}", body))
-    # P8, libc-first only (ruling #6458: the kernel header first is not supported; slice 13 measures it): <netinet/in.h>
-    # with linux/in6.h, once, with the shared tags used so a missing or doubled definition fails to compile. The other
-    # kernel pairs are the `uapi` cells of headers/slices/s12.tsv, both orders.
-    for cid in P8_CONFIGS:
-        if cid in ctx.ids:
-            res.append((cid, "P8 netinet/in.h then linux/in6.h", "#include <netinet/in.h>\n#include <linux/in6.h>\n"
-                        "struct in_addr a; struct in6_addr b; struct sockaddr_in c; struct sockaddr_in6 d;\nint niji_p8_tu;\n"))
+    # The other units of this slice are the fragments of header_checks/s12.d/, in file-name order after these.
     return res
 
 

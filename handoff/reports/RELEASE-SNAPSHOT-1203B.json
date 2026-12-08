@@ -1,0 +1,24 @@
+{
+  "task": "RELEASE-SNAPSHOT-1203B",
+  "result": "snapshot 2026-12-03.2 of c17149fb3 (DSC-SOURCE-VERSION): .dsc in the rustup 1.95.0 trixie root 9 of 9 byte-identical to build.sh (staged); binNMU +0yohane1 build rc 0, 7 suffixed and 2 plain, 18 of 18 debs carry the expected Source (niji (2.39+niji20261203.2-1) when Version differs from the source version), reprepro accepts the plain (unstable) and binNMU (excalibur) .changes rc 0; rustc-web 1.96.0 root rc 0, 9 of 9 pass, layout ok; verdict (16:05Z): NOT-READY: cdiff, 113 pass, 0 fail, 1 not run, 1 new (cdiff gone-step), 2 recorded (A-38); under #9083: snapshot-ready at c17149fb3 (cdiff pending)",
+  "branch": "task/release-snapshot-1203b",
+  "head": "c17149fb3",
+  "jobs": [
+    {"host": "mei", "label": "snap-20261203-2-debs-1"},
+    {"host": "mei", "label": "snap-20261203-2-gate-1"},
+    {"host": "mei", "label": "snap-20261203-2-plants-1"},
+    {"host": "keke", "label": "snap-20261203-2-stage-1"},
+    {"host": "mei", "label": "release-snapshot-1203b-gate"},
+    {"host": "mei", "label": "snap-20261203-2-cdiff-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "startup215-zen1 COUNT medians moved by 1 instruction again with byte-identical libraries (A-38, as A-16/A-19/A-36); 1203A's open recommendation (a standing entry or a +-1 tolerance for COUNT medians) still applies",
+    "check-system.sh prints 'readelf: Error: Unable to find program interpreter name' on stderr for the plain and binNMU checks; the checks pass (noted only, per the brief)",
+    "no snapshot step compares control text, so the new niji6/niji6-dev 'Source: niji (<source version>)' line showed no difference against 2026-12-03.1; the debs step's SRC: lines now check it"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "Yohane can publish its binNMU build of the 2026-12-03.2 .dsc: reprepro accepts the binNMU and the plain .changes, proven in the snapshot's own root", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

@@ -128,7 +128,10 @@ fn sections(root: &Path, dir: &str) -> Result<Vec<(u32, String)>, String> {
 /// headings from their new text.
 pub fn render_all(root: &Path, views: &[View], records: &[Record]) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
-    for v in views.iter().filter(|v| v.kind != ViewKind::Index) {
+    for v in views.iter().filter(|v| v.kind == ViewKind::Differences) {
+        out.push((v.path.clone(), crate::differences::render_from(root, v.dir.as_deref().unwrap_or_default(), &v.head)?));
+    }
+    for v in views.iter().filter(|v| matches!(v.kind, ViewKind::Table(_))) {
         let mut t = format!("{GENERATED}\n{}{}\n{}\n", read(root, &v.head)?, v.header, v.separator);
         for row in rows(v, records) {
             t.push_str(&row);

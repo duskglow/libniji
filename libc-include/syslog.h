@@ -25,124 +25,51 @@ extern int setlogmask (int) __NIJI_NOTHROW;
 extern void syslog (int, const char *, ...) __attribute__ ((__format__ (__printf__, 2, 3)));
 # endif
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 # ifndef __NIJI_D_vsyslog
 #  define __NIJI_D_vsyslog 1
 extern void vsyslog (int, const char *, __builtin_va_list) __attribute__ ((__format__ (__printf__, 2, 0)));
 # endif
 #endif
 #if 1
-# ifndef LOG_ALERT
-#  define LOG_ALERT 1
-# endif
-# ifndef LOG_AUTH
-#  define LOG_AUTH 32
-# endif
-# ifndef LOG_AUTHPRIV
-#  define LOG_AUTHPRIV 80
-# endif
-# ifndef LOG_CONS
-#  define LOG_CONS 2
-# endif
-# ifndef LOG_CRIT
-#  define LOG_CRIT 2
-# endif
-# ifndef LOG_CRON
-#  define LOG_CRON 72
-# endif
-# ifndef LOG_DAEMON
-#  define LOG_DAEMON 24
-# endif
-# ifndef LOG_DEBUG
-#  define LOG_DEBUG 7
-# endif
-# ifndef LOG_EMERG
-#  define LOG_EMERG 0
-# endif
-# ifndef LOG_ERR
-#  define LOG_ERR 3
-# endif
-# ifndef LOG_FACMASK
-#  define LOG_FACMASK 1016
-# endif
-# ifndef LOG_FTP
-#  define LOG_FTP 88
-# endif
-# ifndef LOG_INFO
-#  define LOG_INFO 6
-# endif
-# ifndef LOG_KERN
-#  define LOG_KERN 0
-# endif
-# ifndef LOG_LOCAL0
-#  define LOG_LOCAL0 128
-# endif
-# ifndef LOG_LOCAL1
-#  define LOG_LOCAL1 136
-# endif
-# ifndef LOG_LOCAL2
-#  define LOG_LOCAL2 144
-# endif
-# ifndef LOG_LOCAL3
-#  define LOG_LOCAL3 152
-# endif
-# ifndef LOG_LOCAL4
-#  define LOG_LOCAL4 160
-# endif
-# ifndef LOG_LOCAL5
-#  define LOG_LOCAL5 168
-# endif
-# ifndef LOG_LOCAL6
-#  define LOG_LOCAL6 176
-# endif
-# ifndef LOG_LOCAL7
-#  define LOG_LOCAL7 184
-# endif
-# ifndef LOG_LPR
-#  define LOG_LPR 48
-# endif
-# ifndef LOG_MAIL
-#  define LOG_MAIL 16
-# endif
-# ifndef LOG_NDELAY
-#  define LOG_NDELAY 8
-# endif
-# ifndef LOG_NEWS
-#  define LOG_NEWS 56
-# endif
-# ifndef LOG_NFACILITIES
-#  define LOG_NFACILITIES 24
-# endif
-# ifndef LOG_NOTICE
-#  define LOG_NOTICE 5
-# endif
-# ifndef LOG_NOWAIT
-#  define LOG_NOWAIT 16
-# endif
-# ifndef LOG_ODELAY
-#  define LOG_ODELAY 4
-# endif
-# ifndef LOG_PERROR
-#  define LOG_PERROR 32
-# endif
-# ifndef LOG_PID
-#  define LOG_PID 1
-# endif
-# ifndef LOG_PRIMASK
-#  define LOG_PRIMASK 7
-# endif
-# ifndef LOG_SYSLOG
-#  define LOG_SYSLOG 40
-# endif
-# ifndef LOG_USER
-#  define LOG_USER 8
-# endif
-# ifndef LOG_UUCP
-#  define LOG_UUCP 64
-# endif
-# ifndef LOG_WARNING
-#  define LOG_WARNING 4
-# endif
+# define _PATH_LOG "/dev/log"
+# define LOG_EMERG 0
+# define LOG_ALERT 1
+# define LOG_CRIT 2
+# define LOG_ERR 3
+# define LOG_WARNING 4
+# define LOG_NOTICE 5
+# define LOG_INFO 6
+# define LOG_DEBUG 7
+# define LOG_PRIMASK 7
+# define LOG_KERN 0
+# define LOG_USER 8
+# define LOG_MAIL 16
+# define LOG_DAEMON 24
+# define LOG_AUTH 32
+# define LOG_SYSLOG 40
+# define LOG_LPR 48
+# define LOG_NEWS 56
+# define LOG_UUCP 64
+# define LOG_CRON 72
+# define LOG_AUTHPRIV 80
+# define LOG_FTP 88
+# define LOG_LOCAL0 128
+# define LOG_LOCAL1 136
+# define LOG_LOCAL2 144
+# define LOG_LOCAL3 152
+# define LOG_LOCAL4 160
+# define LOG_LOCAL5 168
+# define LOG_LOCAL6 176
+# define LOG_LOCAL7 184
+# define LOG_NFACILITIES 24
+# define LOG_FACMASK 1016
+# define LOG_PID 1
+# define LOG_CONS 2
+# define LOG_ODELAY 4
+# define LOG_NDELAY 8
+# define LOG_NOWAIT 16
+# define LOG_PERROR 32
 #endif
 #if __NIJI_FORTIFY > 0
 #ifndef __NIJI_FORTIFY_DEFS
@@ -162,6 +89,7 @@ extern void vsyslog (int, const char *, __builtin_va_list) __attribute__ ((__for
 #if (1) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_syslog
 #  define __NIJI_F_syslog 1
+#  if !defined __clang__
 #  ifndef __NIJI_D___syslog_chk
 #   define __NIJI_D___syslog_chk 1
 extern void __syslog_chk (int, int, const char *, ...);
@@ -170,9 +98,16 @@ __NIJI_FORTIFY_FN void syslog (int __p0, const char *__p1, ...)
 {
   __syslog_chk (__p0, __NIJI_FORTIFY_FLAG, __p1, __builtin_va_arg_pack ());
 }
+#  elif !defined __cplusplus
+#   ifndef __NIJI_D___syslog_chk
+#    define __NIJI_D___syslog_chk 1
+extern void __syslog_chk (int, int, const char *, ...);
+#   endif
+#   define syslog(__p0, ...) __syslog_chk (__p0, __NIJI_FORTIFY_FLAG, __VA_ARGS__)
+#  endif
 # endif
 #endif
-#if (__NIJI_MISC) && __NIJI_FORTIFY >= 1
+#if (defined __USE_MISC) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_vsyslog
 #  define __NIJI_F_vsyslog 1
 #  ifndef __NIJI_D___vsyslog_chk
@@ -190,6 +125,72 @@ __NIJI_FORTIFY_FN void vsyslog (int __p0, const char *__p1, __builtin_va_list __
 #if 1
 # define LOG_MASK(pri) (1 << (pri))
 # define LOG_UPTO(pri) ((1 << ((pri) + 1)) - 1)
+#endif
+
+/* A priority value is a facility (already shifted, LOG_USER is 1 << 3) or'ed with a level: its level, its facility
+   number, and the value of a pair. */
+#if 1
+# define LOG_PRI(p) ((p) & LOG_PRIMASK)
+# define LOG_FAC(p) (((p) & LOG_FACMASK) >> 3)
+# define LOG_MAKEPRI(fac, pri) ((fac) | (pri))
+#endif
+
+/* SYSLOG_NAMES, defined by the program before the header: the level and facility names of syslog.conf(5) and their
+   values, as two tables each ending in a null name with value -1, for a program that parses or prints them (a logging
+   daemon, logger(1)). They are definitions, so exactly one translation unit of a program may define SYSLOG_NAMES. The
+   terminating name is the integer constant 0, a null pointer constant in C and C++ alike, so the header needs no
+   <stddef.h> (D-26.3). "none" (no level) and "mark" (the daemon's own timestamp facility, one past the last facility)
+   have values outside the levels and facilities, INTERNAL_NOPRI and INTERNAL_MARK. Only where the BSD names are
+   visible (_DEFAULT_SOURCE, not the strict standards or _XOPEN_SOURCE alone: black-box probe). */
+#if __NIJI_MISC
+# ifdef SYSLOG_NAMES
+#  define INTERNAL_NOPRI 0x10
+#  define INTERNAL_MARK LOG_MAKEPRI(LOG_NFACILITIES << 3, 0)
+typedef struct _code {
+  char *c_name;
+  int c_val;
+} CODE;
+CODE prioritynames[] = {
+  { "alert", LOG_ALERT },
+  { "crit", LOG_CRIT },
+  { "debug", LOG_DEBUG },
+  { "emerg", LOG_EMERG },
+  { "err", LOG_ERR },
+  { "error", LOG_ERR },
+  { "info", LOG_INFO },
+  { "none", INTERNAL_NOPRI },
+  { "notice", LOG_NOTICE },
+  { "panic", LOG_EMERG },
+  { "warn", LOG_WARNING },
+  { "warning", LOG_WARNING },
+  { 0, -1 }
+};
+CODE facilitynames[] = {
+  { "auth", LOG_AUTH },
+  { "authpriv", LOG_AUTHPRIV },
+  { "cron", LOG_CRON },
+  { "daemon", LOG_DAEMON },
+  { "ftp", LOG_FTP },
+  { "kern", LOG_KERN },
+  { "lpr", LOG_LPR },
+  { "mail", LOG_MAIL },
+  { "mark", INTERNAL_MARK },
+  { "news", LOG_NEWS },
+  { "security", LOG_AUTH },
+  { "syslog", LOG_SYSLOG },
+  { "user", LOG_USER },
+  { "uucp", LOG_UUCP },
+  { "local0", LOG_LOCAL0 },
+  { "local1", LOG_LOCAL1 },
+  { "local2", LOG_LOCAL2 },
+  { "local3", LOG_LOCAL3 },
+  { "local4", LOG_LOCAL4 },
+  { "local5", LOG_LOCAL5 },
+  { "local6", LOG_LOCAL6 },
+  { "local7", LOG_LOCAL7 },
+  { 0, -1 }
+};
+# endif
 #endif
 
 __NIJI_END_C

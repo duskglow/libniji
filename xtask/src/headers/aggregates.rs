@@ -172,6 +172,17 @@ impl Gen<'_> {
         if mt.starts_with("fn(") && mt.trim_end().ends_with('*') {
             // headers/fnmembers.tsv spells the type of the members whose signature a standard or man page gives.
             let decl = self.t.fnmembers.get(&(key.to_string(), r["member"].clone())).map_or(format!("void (*{name}) (void)"), |d| d.replace('@', name));
+            // `GNU-DECL ;; OTHER-DECL`: the first with _GNU_SOURCE, the second otherwise. The tags the GNU form names are
+            // declared incomplete by the header's template (glob.h.in), so no dependency is pulled in for them.
+            if let Some((gnu, other)) = decl.split_once(";;") {
+                lv.lines.push("# ifdef __USE_GNU".into());
+                lv.lines.push(format!("  {};", gnu.trim()));
+                lv.lines.push("# else".into());
+                lv.lines.push(format!("  {};", other.trim()));
+                lv.lines.push("# endif".into());
+                lv.add(off, Some(8), Some(8));
+                return Some(());
+            }
             // The tags and typedefs the declarator names are declared first.
             let words: Vec<&str> = decl.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
             for (i, w) in words.iter().enumerate() {
@@ -208,7 +219,9 @@ impl Gen<'_> {
         // A named structure or union of the aggregate's own (`ut_tv`, `_sigev_un`): its members are the rows below it,
         // on one line when each is one plain declaration. A tag only these rows describe (no row of its own in any
         // table, so no size to define it by apart) is defined here, keeping its tag.
-        let own_tag = core.split_once(' ').is_some_and(|(k, t)| matches!(k, "struct" | "union") && t != "<anon>" && !self.tag_known(k, t)) && !kids.is_empty();
+        // A tag headers/nested-tags.tsv puts inside this aggregate is defined here too, though it has rows of its own.
+        let nested_here = self.t.nested_tags.get(core).is_some_and(|o| o == key);
+        let own_tag = core.split_once(' ').is_some_and(|(k, t)| matches!(k, "struct" | "union") && t != "<anon>" && (nested_here || !self.tag_known(k, t))) && !kids.is_empty();
         if let Some(kw) = core.strip_suffix(" <anon>").or(own_tag.then_some(core)).filter(|k| stars.is_empty() && (own_tag || matches!(*k, "struct" | "union"))) {
             let inner = self.level(key, kids, &format!("{}.", r["member"]), off, nested)?;
             // The rows give a nested aggregate no size of its own. Rounded up to its members' alignment it may run
@@ -259,6 +272,12 @@ impl Gen<'_> {
             // A typedef that is an array type, or an aggregate with a layout of its own: it comes first.
             nested.push(format!("typedef {bare}"));
             format!("{qual}{bare}")
+        } else if let Some(ms) = (stars.is_empty() && bare == "enum <anon>").then(|| self.t.enums.get(&format!("member {key}.{}", r["member"]))).flatten() {
+            // An enumeration without a tag declared in this member (enumerators.tsv `member struct TAG.MEMBER`: struct
+            // r_debug's r_state): its enumerators are at file scope in C and in the structure's scope in C++, as the
+            // reference's; the emitter declares them nowhere else.
+            let es: Vec<String> = ms.iter().map(|(n, v)| format!("{n} = {v}")).collect();
+            format!("{qual}enum {{ {} }}", es.join(", "))
         } else if stars.is_empty() && bare.starts_with("enum ") {
             // An enumeration (four bytes, no negative enumerator; `enum <anon>` too): its underlying type.
             format!("{qual}unsigned int")
@@ -308,9 +327,13 @@ impl Gen<'_> {
                 self.tag(&tag, "struct");
                 self.out.push("# endif".into());
             } else if let Some(tag) = n.strip_prefix("struct ") {
-                self.tag(tag, "struct");
+                if !self.nested_tag_covered(tag, "struct") {
+                    self.tag(tag, "struct");
+                }
             } else if let Some(tag) = n.strip_prefix("union ") {
-                self.tag(tag, "union");
+                if !self.nested_tag_covered(tag, "union") {
+                    self.tag(tag, "union");
+                }
             } else if let Some(t) = n.strip_prefix("typedef ") {
                 self.typedef(t);
             }
@@ -324,6 +347,12 @@ impl Gen<'_> {
 
     pub(super) fn tag(&mut self, name: &str, kind: &str) {
         let key = format!("{kind} {name}");
+        // A tag defined inside another aggregate (headers/nested-tags.tsv) comes with that aggregate's definition.
+        if let Some((okind, oname)) = self.t.nested_tags.get(&key).and_then(|o| o.split_once(' ')) {
+            let (okind, oname) = (okind.to_string(), oname.to_string());
+            self.tag(&oname, &okind);
+            return;
+        }
         if kind == "enum" {
             // An enumeration: its enumerators.tsv rows (none: it cannot be declared complete).
             match self.enum_body(name) {

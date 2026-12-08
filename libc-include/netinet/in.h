@@ -3,6 +3,9 @@
    On x86-64 (little endian) the host/network conversions are byte swaps (spec 8.8). */
 #ifndef __NIJI_H_netinet_in_h
 #define __NIJI_H_netinet_in_h 1
+#ifndef _NETINET_IN_H
+# define _NETINET_IN_H 1
+#endif
 
 #include <features.h>
 #include <sys/socket.h>
@@ -92,7 +95,7 @@ struct sockaddr_in6 {
 };
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 # ifndef __NIJI_D_struct_in6_addr
 #  define __NIJI_D_struct_in6_addr 1
 struct in6_addr {
@@ -130,21 +133,22 @@ struct ip6_mtuinfo {
 };
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef __NIJI_D_struct_sockaddr_storage
-#  define __NIJI_D_struct_sockaddr_storage 1
-struct sockaddr_storage {
-  unsigned short ss_family;
-  char __ss_padding[118];
-  unsigned long __ss_align;
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_group_filter
+#  define __NIJI_D_struct_group_filter 1
+struct group_filter {
+  unsigned int gf_interface;
+  struct sockaddr_storage gf_group;
+  unsigned int gf_fmode;
+  unsigned int gf_numsrc;
+  struct sockaddr_storage gf_slist[1];
 };
 # endif
-# ifndef __NIJI_D_struct_sockaddr_storage
-#  define __NIJI_D_struct_sockaddr_storage 1
-struct sockaddr_storage {
-  unsigned short ss_family;
-  char __ss_padding[118];
-  unsigned long __ss_align;
+# ifndef __NIJI_D_struct_group_req
+#  define __NIJI_D_struct_group_req 1
+struct group_req {
+  unsigned int gr_interface;
+  struct sockaddr_storage gr_group;
 };
 # endif
 # ifndef __NIJI_D_struct_group_source_req
@@ -206,12 +210,79 @@ struct in_addr {
   unsigned int s_addr;
 };
 # endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_ip_mreq_source
+#  define __NIJI_D_struct_ip_mreq_source 1
+struct ip_mreq_source {
+  struct in_addr imr_multiaddr;
+  struct in_addr imr_interface;
+  struct in_addr imr_sourceaddr;
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
 # ifndef __NIJI_D_struct_ip_mreqn
 #  define __NIJI_D_struct_ip_mreqn 1
 struct ip_mreqn {
   struct in_addr imr_multiaddr;
   struct in_addr imr_address;
   int imr_ifindex;
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_ip_msfilter
+#  define __NIJI_D_struct_ip_msfilter 1
+struct ip_msfilter {
+  struct in_addr imsf_multiaddr;
+  struct in_addr imsf_interface;
+  unsigned int imsf_fmode;
+  unsigned int imsf_numsrc;
+  struct in_addr imsf_slist[1];
+};
+# endif
+# ifndef __NIJI_D_struct_in_addr
+#  define __NIJI_D_struct_in_addr 1
+struct in_addr {
+  unsigned int s_addr;
+};
+# endif
+# ifndef __NIJI_D_struct_ip_opts
+#  define __NIJI_D_struct_ip_opts 1
+struct ip_opts {
+  struct in_addr ip_dst;
+  char ip_opts[40];
 };
 # endif
 #endif
@@ -279,7 +350,7 @@ extern unsigned int ntohl (unsigned int) __NIJI_NOTHROW;
 extern unsigned short ntohs (unsigned short) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_GNU
 struct in_addr;
 struct in_addr;
 struct in_addr;
@@ -324,31 +395,31 @@ extern int inet6_opt_set_val (void *, int, void *, unsigned int) __NIJI_NOTHROW;
 struct cmsghdr;
 # ifndef __NIJI_D_inet6_option_alloc
 #  define __NIJI_D_inet6_option_alloc 1
-extern unsigned char *inet6_option_alloc (struct cmsghdr *, int, int, int) __NIJI_NOTHROW;
+extern unsigned char *inet6_option_alloc (struct cmsghdr *, int, int, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 struct cmsghdr;
 # ifndef __NIJI_D_inet6_option_append
 #  define __NIJI_D_inet6_option_append 1
-extern int inet6_option_append (struct cmsghdr *, const unsigned char *, int, int) __NIJI_NOTHROW;
+extern int inet6_option_append (struct cmsghdr *, const unsigned char *, int, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 struct cmsghdr;
 # ifndef __NIJI_D_inet6_option_find
 #  define __NIJI_D_inet6_option_find 1
-extern int inet6_option_find (const struct cmsghdr *, unsigned char **, int) __NIJI_NOTHROW;
+extern int inet6_option_find (const struct cmsghdr *, unsigned char **, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 struct cmsghdr;
 # ifndef __NIJI_D_inet6_option_init
 #  define __NIJI_D_inet6_option_init 1
-extern int inet6_option_init (void *, struct cmsghdr **, int) __NIJI_NOTHROW;
+extern int inet6_option_init (void *, struct cmsghdr **, int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 struct cmsghdr;
 # ifndef __NIJI_D_inet6_option_next
 #  define __NIJI_D_inet6_option_next 1
-extern int inet6_option_next (const struct cmsghdr *, unsigned char **) __NIJI_NOTHROW;
+extern int inet6_option_next (const struct cmsghdr *, unsigned char **) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 # ifndef __NIJI_D_inet6_option_space
 #  define __NIJI_D_inet6_option_space 1
-extern int inet6_option_space (int) __NIJI_NOTHROW;
+extern int inet6_option_space (int) __NIJI_NOTHROW __attribute__ ((__deprecated__));
 # endif
 struct in6_addr;
 # ifndef __NIJI_D_inet6_rth_add
@@ -390,7 +461,7 @@ struct sockaddr_storage;
 extern int setsourcefilter (int, unsigned int, const struct sockaddr *, unsigned int, unsigned int, unsigned int, const struct sockaddr_storage *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 struct sockaddr_in;
 # ifndef __NIJI_D_bindresvport
 #  define __NIJI_D_bindresvport 1
@@ -398,221 +469,489 @@ extern int bindresvport (int, struct sockaddr_in *) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_enum_IPPORT_RESERVED
-#  define __NIJI_D_enum_IPPORT_RESERVED 1
+# ifndef __NIJI_D_anon_IPPORT_BIFFUDP
+#  define __NIJI_D_anon_IPPORT_BIFFUDP 1
+#  if !defined IPPORT_ECHO || !defined IPPORT_DISCARD || !defined IPPORT_SYSTAT || !defined IPPORT_DAYTIME || !defined IPPORT_NETSTAT || !defined IPPORT_FTP \
+    || !defined IPPORT_TELNET || !defined IPPORT_SMTP || !defined IPPORT_TIMESERVER || !defined IPPORT_NAMESERVER || !defined IPPORT_WHOIS || !defined IPPORT_MTP \
+    || !defined IPPORT_TFTP || !defined IPPORT_RJE || !defined IPPORT_FINGER || !defined IPPORT_TTYLINK || !defined IPPORT_SUPDUP || !defined IPPORT_BIFFUDP \
+    || !defined IPPORT_EXECSERVER || !defined IPPORT_LOGINSERVER || !defined IPPORT_WHOSERVER || !defined IPPORT_CMDSERVER || !defined IPPORT_EFSSERVER || !defined IPPORT_ROUTESERVER \
+    || !defined IPPORT_RESERVED || !defined IPPORT_USERRESERVED
+enum {
+#  ifndef IPPORT_ECHO
+  IPPORT_ECHO = 7,
+#  endif
+#  ifndef IPPORT_DISCARD
+  IPPORT_DISCARD = 9,
+#  endif
+#  ifndef IPPORT_SYSTAT
+  IPPORT_SYSTAT = 11,
+#  endif
+#  ifndef IPPORT_DAYTIME
+  IPPORT_DAYTIME = 13,
+#  endif
+#  ifndef IPPORT_NETSTAT
+  IPPORT_NETSTAT = 15,
+#  endif
+#  ifndef IPPORT_FTP
+  IPPORT_FTP = 21,
+#  endif
+#  ifndef IPPORT_TELNET
+  IPPORT_TELNET = 23,
+#  endif
+#  ifndef IPPORT_SMTP
+  IPPORT_SMTP = 25,
+#  endif
+#  ifndef IPPORT_TIMESERVER
+  IPPORT_TIMESERVER = 37,
+#  endif
+#  ifndef IPPORT_NAMESERVER
+  IPPORT_NAMESERVER = 42,
+#  endif
+#  ifndef IPPORT_WHOIS
+  IPPORT_WHOIS = 43,
+#  endif
+#  ifndef IPPORT_MTP
+  IPPORT_MTP = 57,
+#  endif
+#  ifndef IPPORT_TFTP
+  IPPORT_TFTP = 69,
+#  endif
+#  ifndef IPPORT_RJE
+  IPPORT_RJE = 77,
+#  endif
+#  ifndef IPPORT_FINGER
+  IPPORT_FINGER = 79,
+#  endif
+#  ifndef IPPORT_TTYLINK
+  IPPORT_TTYLINK = 87,
+#  endif
+#  ifndef IPPORT_SUPDUP
+  IPPORT_SUPDUP = 95,
+#  endif
+#  ifndef IPPORT_BIFFUDP
+  IPPORT_BIFFUDP = 512,
+#  endif
+#  ifndef IPPORT_EXECSERVER
+  IPPORT_EXECSERVER = 512,
+#  endif
+#  ifndef IPPORT_LOGINSERVER
+  IPPORT_LOGINSERVER = 513,
+#  endif
+#  ifndef IPPORT_WHOSERVER
+  IPPORT_WHOSERVER = 513,
+#  endif
+#  ifndef IPPORT_CMDSERVER
+  IPPORT_CMDSERVER = 514,
+#  endif
+#  ifndef IPPORT_EFSSERVER
+  IPPORT_EFSSERVER = 520,
+#  endif
+#  ifndef IPPORT_ROUTESERVER
+  IPPORT_ROUTESERVER = 520,
+#  endif
 #  ifndef IPPORT_RESERVED
-enum { IPPORT_RESERVED = 1024 };
+  IPPORT_RESERVED = 1024,
+#  endif
+#  ifndef IPPORT_USERRESERVED
+  IPPORT_USERRESERVED = 5000,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_IPPROTO_AH
-#  define __NIJI_D_enum_IPPROTO_AH 1
-#  ifndef IPPROTO_AH
-enum { IPPROTO_AH = 51 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_BEETPH
-#  define __NIJI_D_enum_IPPROTO_BEETPH 1
-#  ifndef IPPROTO_BEETPH
-enum { IPPROTO_BEETPH = 94 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_COMP
-#  define __NIJI_D_enum_IPPROTO_COMP 1
-#  ifndef IPPROTO_COMP
-enum { IPPROTO_COMP = 108 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_DCCP
-#  define __NIJI_D_enum_IPPROTO_DCCP 1
-#  ifndef IPPROTO_DCCP
-enum { IPPROTO_DCCP = 33 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_DSTOPTS
-#  define __NIJI_D_enum_IPPROTO_DSTOPTS 1
-#  ifndef IPPROTO_DSTOPTS
-enum { IPPROTO_DSTOPTS = 60 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_EGP
-#  define __NIJI_D_enum_IPPROTO_EGP 1
-#  ifndef IPPROTO_EGP
-enum { IPPROTO_EGP = 8 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ENCAP
-#  define __NIJI_D_enum_IPPROTO_ENCAP 1
-#  ifndef IPPROTO_ENCAP
-enum { IPPROTO_ENCAP = 98 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ESP
-#  define __NIJI_D_enum_IPPROTO_ESP 1
-#  ifndef IPPROTO_ESP
-enum { IPPROTO_ESP = 50 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ETHERNET
-#  define __NIJI_D_enum_IPPROTO_ETHERNET 1
-#  ifndef IPPROTO_ETHERNET
-enum { IPPROTO_ETHERNET = 143 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_FRAGMENT
-#  define __NIJI_D_enum_IPPROTO_FRAGMENT 1
-#  ifndef IPPROTO_FRAGMENT
-enum { IPPROTO_FRAGMENT = 44 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_GRE
-#  define __NIJI_D_enum_IPPROTO_GRE 1
-#  ifndef IPPROTO_GRE
-enum { IPPROTO_GRE = 47 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_HOPOPTS
-#  define __NIJI_D_enum_IPPROTO_HOPOPTS 1
-#  ifndef IPPROTO_HOPOPTS
-enum { IPPROTO_HOPOPTS = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ICMP
-#  define __NIJI_D_enum_IPPROTO_ICMP 1
-#  ifndef IPPROTO_ICMP
-enum { IPPROTO_ICMP = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ICMPV6
-#  define __NIJI_D_enum_IPPROTO_ICMPV6 1
-#  ifndef IPPROTO_ICMPV6
-enum { IPPROTO_ICMPV6 = 58 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_IDP
-#  define __NIJI_D_enum_IPPROTO_IDP 1
-#  ifndef IPPROTO_IDP
-enum { IPPROTO_IDP = 22 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_IGMP
-#  define __NIJI_D_enum_IPPROTO_IGMP 1
-#  ifndef IPPROTO_IGMP
-enum { IPPROTO_IGMP = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_IP
-#  define __NIJI_D_enum_IPPROTO_IP 1
+# ifndef __NIJI_D_anon_IPPROTO_AH
+#  define __NIJI_D_anon_IPPROTO_AH 1
+#  if !defined IPPROTO_IP || !defined IPPROTO_ICMP || !defined IPPROTO_IGMP || !defined IPPROTO_IPIP || !defined IPPROTO_TCP || !defined IPPROTO_EGP \
+    || !defined IPPROTO_PUP || !defined IPPROTO_UDP || !defined IPPROTO_IDP || !defined IPPROTO_TP || !defined IPPROTO_DCCP || !defined IPPROTO_IPV6 \
+    || !defined IPPROTO_RSVP || !defined IPPROTO_GRE || !defined IPPROTO_ESP || !defined IPPROTO_AH || !defined IPPROTO_MTP || !defined IPPROTO_BEETPH \
+    || !defined IPPROTO_ENCAP || !defined IPPROTO_PIM || !defined IPPROTO_COMP || !defined IPPROTO_L2TP || !defined IPPROTO_SCTP || !defined IPPROTO_UDPLITE \
+    || !defined IPPROTO_MPLS || !defined IPPROTO_ETHERNET || !defined IPPROTO_RAW || !defined IPPROTO_MPTCP || !defined IPPROTO_MAX
+enum {
 #  ifndef IPPROTO_IP
-enum { IPPROTO_IP = 0 };
+  IPPROTO_IP = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_IPIP
-#  define __NIJI_D_enum_IPPROTO_IPIP 1
+#  ifndef IPPROTO_ICMP
+  IPPROTO_ICMP = 1,
+#  endif
+#  ifndef IPPROTO_IGMP
+  IPPROTO_IGMP = 2,
+#  endif
 #  ifndef IPPROTO_IPIP
-enum { IPPROTO_IPIP = 4 };
+  IPPROTO_IPIP = 4,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_IPV6
-#  define __NIJI_D_enum_IPPROTO_IPV6 1
-#  ifndef IPPROTO_IPV6
-enum { IPPROTO_IPV6 = 41 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_L2TP
-#  define __NIJI_D_enum_IPPROTO_L2TP 1
-#  ifndef IPPROTO_L2TP
-enum { IPPROTO_L2TP = 115 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_MH
-#  define __NIJI_D_enum_IPPROTO_MH 1
-#  ifndef IPPROTO_MH
-enum { IPPROTO_MH = 135 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_MPLS
-#  define __NIJI_D_enum_IPPROTO_MPLS 1
-#  ifndef IPPROTO_MPLS
-enum { IPPROTO_MPLS = 137 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_MPTCP
-#  define __NIJI_D_enum_IPPROTO_MPTCP 1
-#  ifndef IPPROTO_MPTCP
-enum { IPPROTO_MPTCP = 262 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_MTP
-#  define __NIJI_D_enum_IPPROTO_MTP 1
-#  ifndef IPPROTO_MTP
-enum { IPPROTO_MTP = 92 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_NONE
-#  define __NIJI_D_enum_IPPROTO_NONE 1
-#  ifndef IPPROTO_NONE
-enum { IPPROTO_NONE = 59 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_PIM
-#  define __NIJI_D_enum_IPPROTO_PIM 1
-#  ifndef IPPROTO_PIM
-enum { IPPROTO_PIM = 103 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_PUP
-#  define __NIJI_D_enum_IPPROTO_PUP 1
-#  ifndef IPPROTO_PUP
-enum { IPPROTO_PUP = 12 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_RAW
-#  define __NIJI_D_enum_IPPROTO_RAW 1
-#  ifndef IPPROTO_RAW
-enum { IPPROTO_RAW = 255 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_ROUTING
-#  define __NIJI_D_enum_IPPROTO_ROUTING 1
-#  ifndef IPPROTO_ROUTING
-enum { IPPROTO_ROUTING = 43 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_RSVP
-#  define __NIJI_D_enum_IPPROTO_RSVP 1
-#  ifndef IPPROTO_RSVP
-enum { IPPROTO_RSVP = 46 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_SCTP
-#  define __NIJI_D_enum_IPPROTO_SCTP 1
-#  ifndef IPPROTO_SCTP
-enum { IPPROTO_SCTP = 132 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_TCP
-#  define __NIJI_D_enum_IPPROTO_TCP 1
 #  ifndef IPPROTO_TCP
-enum { IPPROTO_TCP = 6 };
+  IPPROTO_TCP = 6,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_TP
-#  define __NIJI_D_enum_IPPROTO_TP 1
-#  ifndef IPPROTO_TP
-enum { IPPROTO_TP = 29 };
+#  ifndef IPPROTO_EGP
+  IPPROTO_EGP = 8,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_IPPROTO_UDP
-#  define __NIJI_D_enum_IPPROTO_UDP 1
+#  ifndef IPPROTO_PUP
+  IPPROTO_PUP = 12,
+#  endif
 #  ifndef IPPROTO_UDP
-enum { IPPROTO_UDP = 17 };
+  IPPROTO_UDP = 17,
+#  endif
+#  ifndef IPPROTO_IDP
+  IPPROTO_IDP = 22,
+#  endif
+#  ifndef IPPROTO_TP
+  IPPROTO_TP = 29,
+#  endif
+#  ifndef IPPROTO_DCCP
+  IPPROTO_DCCP = 33,
+#  endif
+#  ifndef IPPROTO_IPV6
+  IPPROTO_IPV6 = 41,
+#  endif
+#  ifndef IPPROTO_RSVP
+  IPPROTO_RSVP = 46,
+#  endif
+#  ifndef IPPROTO_GRE
+  IPPROTO_GRE = 47,
+#  endif
+#  ifndef IPPROTO_ESP
+  IPPROTO_ESP = 50,
+#  endif
+#  ifndef IPPROTO_AH
+  IPPROTO_AH = 51,
+#  endif
+#  ifndef IPPROTO_MTP
+  IPPROTO_MTP = 92,
+#  endif
+#  ifndef IPPROTO_BEETPH
+  IPPROTO_BEETPH = 94,
+#  endif
+#  ifndef IPPROTO_ENCAP
+  IPPROTO_ENCAP = 98,
+#  endif
+#  ifndef IPPROTO_PIM
+  IPPROTO_PIM = 103,
+#  endif
+#  ifndef IPPROTO_COMP
+  IPPROTO_COMP = 108,
+#  endif
+#  ifndef IPPROTO_L2TP
+  IPPROTO_L2TP = 115,
+#  endif
+#  ifndef IPPROTO_SCTP
+  IPPROTO_SCTP = 132,
+#  endif
+#  ifndef IPPROTO_UDPLITE
+  IPPROTO_UDPLITE = 136,
+#  endif
+#  ifndef IPPROTO_MPLS
+  IPPROTO_MPLS = 137,
+#  endif
+#  ifndef IPPROTO_ETHERNET
+  IPPROTO_ETHERNET = 143,
+#  endif
+#  ifndef IPPROTO_RAW
+  IPPROTO_RAW = 255,
+#  endif
+#  ifndef IPPROTO_MPTCP
+  IPPROTO_MPTCP = 262,
+#  endif
+#  ifndef IPPROTO_MAX
+  IPPROTO_MAX = 263,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_IPPROTO_UDPLITE
-#  define __NIJI_D_enum_IPPROTO_UDPLITE 1
-#  ifndef IPPROTO_UDPLITE
-enum { IPPROTO_UDPLITE = 136 };
+# ifndef __NIJI_D_anon_IPPROTO_DSTOPTS
+#  define __NIJI_D_anon_IPPROTO_DSTOPTS 1
+#  if !defined IPPROTO_HOPOPTS || !defined IPPROTO_ROUTING || !defined IPPROTO_FRAGMENT || !defined IPPROTO_ICMPV6 || !defined IPPROTO_NONE || !defined IPPROTO_DSTOPTS \
+    || !defined IPPROTO_MH
+enum {
+#  ifndef IPPROTO_HOPOPTS
+  IPPROTO_HOPOPTS = 0,
 #  endif
+#  ifndef IPPROTO_ROUTING
+  IPPROTO_ROUTING = 43,
+#  endif
+#  ifndef IPPROTO_FRAGMENT
+  IPPROTO_FRAGMENT = 44,
+#  endif
+#  ifndef IPPROTO_ICMPV6
+  IPPROTO_ICMPV6 = 58,
+#  endif
+#  ifndef IPPROTO_NONE
+  IPPROTO_NONE = 59,
+#  endif
+#  ifndef IPPROTO_DSTOPTS
+  IPPROTO_DSTOPTS = 60,
+#  endif
+#  ifndef IPPROTO_MH
+  IPPROTO_MH = 135,
+#  endif
+};
+#  endif
+# endif
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define IP_OPTIONS 4
+# define IP_HDRINCL 3
+# define IP_TOS 1
+# define IP_TTL 2
+# define IP_RECVOPTS 6
+# define IP_RETOPTS 7
+#endif
+#ifndef IP_RECVRETOPTS
+# define IP_RECVRETOPTS IP_RETOPTS
+#endif
+#if 1
+# define IP_MULTICAST_IF 32
+# define IP_MULTICAST_TTL 33
+# define IP_MULTICAST_LOOP 34
+# define IP_ADD_MEMBERSHIP 35
+# define IP_DROP_MEMBERSHIP 36
+# define IP_UNBLOCK_SOURCE 37
+# define IP_BLOCK_SOURCE 38
+# define IP_ADD_SOURCE_MEMBERSHIP 39
+# define IP_DROP_SOURCE_MEMBERSHIP 40
+# define IP_MSFILTER 41
+#endif
+#if defined __USE_MISC
+# define MCAST_JOIN_GROUP 42
+# define MCAST_BLOCK_SOURCE 43
+# define MCAST_UNBLOCK_SOURCE 44
+# define MCAST_LEAVE_GROUP 45
+# define MCAST_JOIN_SOURCE_GROUP 46
+# define MCAST_LEAVE_SOURCE_GROUP 47
+# define MCAST_MSFILTER 48
+#endif
+#if 1
+# define IP_MULTICAST_ALL 49
+# define IP_UNICAST_IF 50
+#endif
+#if defined __USE_MISC
+# define MCAST_EXCLUDE 0
+# define MCAST_INCLUDE 1
+#endif
+#if 1
+# define IP_ROUTER_ALERT 5
+# define IP_PKTINFO 8
+# define IP_PKTOPTIONS 9
+# define IP_PMTUDISC 10
+# define IP_MTU_DISCOVER 10
+# define IP_RECVERR 11
+# define IP_RECVTTL 12
+# define IP_RECVTOS 13
+# define IP_MTU 14
+# define IP_FREEBIND 15
+# define IP_IPSEC_POLICY 16
+# define IP_XFRM_POLICY 17
+# define IP_PASSSEC 18
+# define IP_TRANSPARENT 19
+# define IP_ORIGDSTADDR 20
+#endif
+#ifndef IP_RECVORIGDSTADDR
+# define IP_RECVORIGDSTADDR IP_ORIGDSTADDR
+#endif
+#if 1
+# define IP_MINTTL 21
+# define IP_NODEFRAG 22
+# define IP_CHECKSUM 23
+# define IP_BIND_ADDRESS_NO_PORT 24
+# define IP_RECVFRAGSIZE 25
+# define IP_RECVERR_RFC4884 26
+# define IP_PMTUDISC_DONT 0
+# define IP_PMTUDISC_WANT 1
+# define IP_PMTUDISC_DO 2
+# define IP_PMTUDISC_PROBE 3
+# define IP_PMTUDISC_INTERFACE 4
+# define IP_PMTUDISC_OMIT 5
+# define IP_LOCAL_PORT_RANGE 51
+# define IP_PROTOCOL 52
+# define SOL_IP 0
+# define IP_DEFAULT_MULTICAST_TTL 1
+# define IP_DEFAULT_MULTICAST_LOOP 1
+# define IP_MAX_MEMBERSHIPS 20
+# define IPV6_ADDRFORM 1
+# define IPV6_2292PKTINFO 2
+# define IPV6_2292HOPOPTS 3
+# define IPV6_2292DSTOPTS 4
+# define IPV6_2292RTHDR 5
+# define IPV6_2292PKTOPTIONS 6
+# define IPV6_CHECKSUM 7
+# define IPV6_2292HOPLIMIT 8
+# define IPV6_NEXTHOP 9
+# define IPV6_AUTHHDR 10
+# define IPV6_UNICAST_HOPS 16
+# define IPV6_MULTICAST_IF 17
+# define IPV6_MULTICAST_HOPS 18
+# define IPV6_MULTICAST_LOOP 19
+# define IPV6_JOIN_GROUP 20
+# define IPV6_LEAVE_GROUP 21
+# define IPV6_ROUTER_ALERT 22
+# define IPV6_MTU_DISCOVER 23
+# define IPV6_MTU 24
+# define IPV6_RECVERR 25
+# define IPV6_V6ONLY 26
+# define IPV6_JOIN_ANYCAST 27
+# define IPV6_LEAVE_ANYCAST 28
+# define IPV6_MULTICAST_ALL 29
+# define IPV6_ROUTER_ALERT_ISOLATE 30
+# define IPV6_RECVERR_RFC4884 31
+# define IPV6_IPSEC_POLICY 34
+# define IPV6_XFRM_POLICY 35
+# define IPV6_HDRINCL 36
+# define IPV6_RECVPKTINFO 49
+# define IPV6_PKTINFO 50
+# define IPV6_RECVHOPLIMIT 51
+# define IPV6_HOPLIMIT 52
+# define IPV6_RECVHOPOPTS 53
+# define IPV6_HOPOPTS 54
+# define IPV6_RTHDRDSTOPTS 55
+# define IPV6_RECVRTHDR 56
+# define IPV6_RTHDR 57
+# define IPV6_RECVDSTOPTS 58
+# define IPV6_DSTOPTS 59
+# define IPV6_RECVPATHMTU 60
+# define IPV6_PATHMTU 61
+# define IPV6_DONTFRAG 62
+# define IPV6_RECVTCLASS 66
+# define IPV6_TCLASS 67
+# define IPV6_AUTOFLOWLABEL 70
+# define IPV6_ADDR_PREFERENCES 72
+# define IPV6_MINHOPCOUNT 73
+# define IPV6_ORIGDSTADDR 74
+#endif
+#ifndef IPV6_RECVORIGDSTADDR
+# define IPV6_RECVORIGDSTADDR IPV6_ORIGDSTADDR
+#endif
+#if 1
+# define IPV6_TRANSPARENT 75
+# define IPV6_UNICAST_IF 76
+# define IPV6_RECVFRAGSIZE 77
+# define IPV6_FREEBIND 78
+# ifndef IPV6_ADD_MEMBERSHIP
+#  define IPV6_ADD_MEMBERSHIP IPV6_JOIN_GROUP
+# endif
+# ifndef IPV6_DROP_MEMBERSHIP
+#  define IPV6_DROP_MEMBERSHIP IPV6_LEAVE_GROUP
+# endif
+# define IPV6_RXHOPOPTS IPV6_HOPOPTS
+# define IPV6_RXDSTOPTS IPV6_DSTOPTS
+# define IPV6_PMTUDISC_DONT 0
+# define IPV6_PMTUDISC_WANT 1
+# define IPV6_PMTUDISC_DO 2
+# define IPV6_PMTUDISC_PROBE 3
+# define IPV6_PMTUDISC_INTERFACE 4
+# define IPV6_PMTUDISC_OMIT 5
+# define SOL_IPV6 41
+# define SOL_ICMPV6 58
+# define IPV6_RTHDR_LOOSE 0
+# define IPV6_RTHDR_STRICT 1
+# define IPV6_RTHDR_TYPE_0 0
+# define IPPROTO_IP IPPROTO_IP
+# define IPPROTO_ICMP IPPROTO_ICMP
+# define IPPROTO_IGMP IPPROTO_IGMP
+# define IPPROTO_IPIP IPPROTO_IPIP
+# define IPPROTO_TCP IPPROTO_TCP
+# define IPPROTO_EGP IPPROTO_EGP
+# define IPPROTO_PUP IPPROTO_PUP
+# define IPPROTO_UDP IPPROTO_UDP
+# define IPPROTO_IDP IPPROTO_IDP
+# define IPPROTO_TP IPPROTO_TP
+# define IPPROTO_DCCP IPPROTO_DCCP
+# define IPPROTO_IPV6 IPPROTO_IPV6
+# define IPPROTO_RSVP IPPROTO_RSVP
+# define IPPROTO_GRE IPPROTO_GRE
+# define IPPROTO_ESP IPPROTO_ESP
+# define IPPROTO_AH IPPROTO_AH
+# define IPPROTO_MTP IPPROTO_MTP
+# define IPPROTO_BEETPH IPPROTO_BEETPH
+# define IPPROTO_ENCAP IPPROTO_ENCAP
+# define IPPROTO_PIM IPPROTO_PIM
+# define IPPROTO_COMP IPPROTO_COMP
+# define IPPROTO_L2TP IPPROTO_L2TP
+# define IPPROTO_SCTP IPPROTO_SCTP
+# define IPPROTO_UDPLITE IPPROTO_UDPLITE
+# define IPPROTO_MPLS IPPROTO_MPLS
+# define IPPROTO_ETHERNET IPPROTO_ETHERNET
+# define IPPROTO_RAW IPPROTO_RAW
+# define IPPROTO_MPTCP IPPROTO_MPTCP
+# ifndef IPPROTO_HOPOPTS
+#  define IPPROTO_HOPOPTS IPPROTO_HOPOPTS
+# endif
+# ifndef IPPROTO_ROUTING
+#  define IPPROTO_ROUTING IPPROTO_ROUTING
+# endif
+# ifndef IPPROTO_FRAGMENT
+#  define IPPROTO_FRAGMENT IPPROTO_FRAGMENT
+# endif
+# ifndef IPPROTO_ICMPV6
+#  define IPPROTO_ICMPV6 IPPROTO_ICMPV6
+# endif
+# ifndef IPPROTO_NONE
+#  define IPPROTO_NONE IPPROTO_NONE
+# endif
+# ifndef IPPROTO_DSTOPTS
+#  define IPPROTO_DSTOPTS IPPROTO_DSTOPTS
+# endif
+# ifndef IPPROTO_MH
+#  define IPPROTO_MH IPPROTO_MH
+# endif
+# ifndef IN_CLASSA_NET
+#  define IN_CLASSA_NET 4278190080U
+# endif
+# define IN_CLASSA_NSHIFT 24
+# ifndef IN_CLASSA_HOST
+#  define IN_CLASSA_HOST 16777215U
+# endif
+# define IN_CLASSA_MAX 128
+# ifndef IN_CLASSB_NET
+#  define IN_CLASSB_NET 4294901760U
+# endif
+# define IN_CLASSB_NSHIFT 16
+# ifndef IN_CLASSB_HOST
+#  define IN_CLASSB_HOST 65535U
+# endif
+# define IN_CLASSB_MAX 65536
+# ifndef IN_CLASSC_NET
+#  define IN_CLASSC_NET 4294967040U
+# endif
+# define IN_CLASSC_NSHIFT 8
+# ifndef IN_CLASSC_HOST
+#  define IN_CLASSC_HOST 255U
+# endif
+# ifndef INADDR_ANY
+#  define INADDR_ANY 0U
+# endif
+# ifndef INADDR_BROADCAST
+#  define INADDR_BROADCAST 4294967295U
+# endif
+# ifndef INADDR_NONE
+#  define INADDR_NONE 4294967295U
+# endif
+# ifndef INADDR_DUMMY
+#  define INADDR_DUMMY 3221225480U
+# endif
+# define IN_LOOPBACKNET 127
+# ifndef INADDR_LOOPBACK
+#  define INADDR_LOOPBACK 2130706433U
+# endif
+# ifndef INADDR_UNSPEC_GROUP
+#  define INADDR_UNSPEC_GROUP 3758096384U
 # endif
 # ifndef INADDR_ALLHOSTS_GROUP
 #  define INADDR_ALLHOSTS_GROUP 3758096385U
@@ -623,576 +962,49 @@ enum { IPPROTO_UDPLITE = 136 };
 # ifndef INADDR_ALLSNOOPERS_GROUP
 #  define INADDR_ALLSNOOPERS_GROUP 3758096490U
 # endif
-# ifndef INADDR_ANY
-#  define INADDR_ANY 0U
-# endif
-# ifndef INADDR_BROADCAST
-#  define INADDR_BROADCAST 4294967295U
-# endif
-# ifndef INADDR_DUMMY
-#  define INADDR_DUMMY 3221225480U
-# endif
-# ifndef INADDR_LOOPBACK
-#  define INADDR_LOOPBACK 2130706433U
-# endif
 # ifndef INADDR_MAX_LOCAL_GROUP
 #  define INADDR_MAX_LOCAL_GROUP 3758096639U
 # endif
-# ifndef INADDR_NONE
-#  define INADDR_NONE 4294967295U
-# endif
-# ifndef INADDR_UNSPEC_GROUP
-#  define INADDR_UNSPEC_GROUP 3758096384U
-# endif
-# ifndef INET6_ADDRSTRLEN
-#  define INET6_ADDRSTRLEN 46
-# endif
-# ifndef INET_ADDRSTRLEN
-#  define INET_ADDRSTRLEN 16
-# endif
-# ifndef IN_CLASSA_HOST
-#  define IN_CLASSA_HOST 16777215U
-# endif
-# ifndef IN_CLASSA_MAX
-#  define IN_CLASSA_MAX 128
-# endif
-# ifndef IN_CLASSA_NET
-#  define IN_CLASSA_NET 4278190080U
-# endif
-# ifndef IN_CLASSA_NSHIFT
-#  define IN_CLASSA_NSHIFT 24
-# endif
-# ifndef IN_CLASSB_HOST
-#  define IN_CLASSB_HOST 65535U
-# endif
-# ifndef IN_CLASSB_MAX
-#  define IN_CLASSB_MAX 65536
-# endif
-# ifndef IN_CLASSB_NET
-#  define IN_CLASSB_NET 4294901760U
-# endif
-# ifndef IN_CLASSB_NSHIFT
-#  define IN_CLASSB_NSHIFT 16
-# endif
-# ifndef IN_CLASSC_HOST
-#  define IN_CLASSC_HOST 255U
-# endif
-# ifndef IN_CLASSC_NET
-#  define IN_CLASSC_NET 4294967040U
-# endif
-# ifndef IN_CLASSC_NSHIFT
-#  define IN_CLASSC_NSHIFT 8
-# endif
-# ifndef IN_LOOPBACKNET
-#  define IN_LOOPBACKNET 127
-# endif
-# ifndef IPPROTO_AH
-#  define IPPROTO_AH 51
-# endif
-# ifndef IPPROTO_BEETPH
-#  define IPPROTO_BEETPH 94
-# endif
-# ifndef IPPROTO_COMP
-#  define IPPROTO_COMP 108
-# endif
-# ifndef IPPROTO_DCCP
-#  define IPPROTO_DCCP 33
-# endif
-# ifndef IPPROTO_DSTOPTS
-#  define IPPROTO_DSTOPTS 60
-# endif
-# ifndef IPPROTO_EGP
-#  define IPPROTO_EGP 8
-# endif
-# ifndef IPPROTO_ENCAP
-#  define IPPROTO_ENCAP 98
-# endif
-# ifndef IPPROTO_ESP
-#  define IPPROTO_ESP 50
-# endif
-# ifndef IPPROTO_ETHERNET
-#  define IPPROTO_ETHERNET 143
-# endif
-# ifndef IPPROTO_FRAGMENT
-#  define IPPROTO_FRAGMENT 44
-# endif
-# ifndef IPPROTO_GRE
-#  define IPPROTO_GRE 47
-# endif
-# ifndef IPPROTO_HOPOPTS
-#  define IPPROTO_HOPOPTS 0
-# endif
-# ifndef IPPROTO_ICMP
-#  define IPPROTO_ICMP 1
-# endif
-# ifndef IPPROTO_ICMPV6
-#  define IPPROTO_ICMPV6 58
-# endif
-# ifndef IPPROTO_IDP
-#  define IPPROTO_IDP 22
-# endif
-# ifndef IPPROTO_IGMP
-#  define IPPROTO_IGMP 2
-# endif
-# ifndef IPPROTO_IP
-#  define IPPROTO_IP 0
-# endif
-# ifndef IPPROTO_IPIP
-#  define IPPROTO_IPIP 4
-# endif
-# ifndef IPPROTO_IPV6
-#  define IPPROTO_IPV6 41
-# endif
-# ifndef IPPROTO_L2TP
-#  define IPPROTO_L2TP 115
-# endif
-# ifndef IPPROTO_MH
-#  define IPPROTO_MH 135
-# endif
-# ifndef IPPROTO_MPLS
-#  define IPPROTO_MPLS 137
-# endif
-# ifndef IPPROTO_MPTCP
-#  define IPPROTO_MPTCP 262
-# endif
-# ifndef IPPROTO_MTP
-#  define IPPROTO_MTP 92
-# endif
-# ifndef IPPROTO_NONE
-#  define IPPROTO_NONE 59
-# endif
-# ifndef IPPROTO_PIM
-#  define IPPROTO_PIM 103
-# endif
-# ifndef IPPROTO_PUP
-#  define IPPROTO_PUP 12
-# endif
-# ifndef IPPROTO_RAW
-#  define IPPROTO_RAW 255
-# endif
-# ifndef IPPROTO_ROUTING
-#  define IPPROTO_ROUTING 43
-# endif
-# ifndef IPPROTO_RSVP
-#  define IPPROTO_RSVP 46
-# endif
-# ifndef IPPROTO_SCTP
-#  define IPPROTO_SCTP 132
-# endif
-# ifndef IPPROTO_TCP
-#  define IPPROTO_TCP 6
-# endif
-# ifndef IPPROTO_TP
-#  define IPPROTO_TP 29
-# endif
-# ifndef IPPROTO_UDP
-#  define IPPROTO_UDP 17
-# endif
-# ifndef IPPROTO_UDPLITE
-#  define IPPROTO_UDPLITE 136
-# endif
-# ifndef IPV6_2292DSTOPTS
-#  define IPV6_2292DSTOPTS 4
-# endif
-# ifndef IPV6_2292HOPLIMIT
-#  define IPV6_2292HOPLIMIT 8
-# endif
-# ifndef IPV6_2292HOPOPTS
-#  define IPV6_2292HOPOPTS 3
-# endif
-# ifndef IPV6_2292PKTINFO
-#  define IPV6_2292PKTINFO 2
-# endif
-# ifndef IPV6_2292PKTOPTIONS
-#  define IPV6_2292PKTOPTIONS 6
-# endif
-# ifndef IPV6_2292RTHDR
-#  define IPV6_2292RTHDR 5
-# endif
-# ifndef IPV6_ADDRFORM
-#  define IPV6_ADDRFORM 1
-# endif
-# ifndef IPV6_ADDR_PREFERENCES
-#  define IPV6_ADDR_PREFERENCES 72
-# endif
-# ifndef IPV6_ADD_MEMBERSHIP
-#  define IPV6_ADD_MEMBERSHIP 20
-# endif
-# ifndef IPV6_AUTHHDR
-#  define IPV6_AUTHHDR 10
-# endif
-# ifndef IPV6_AUTOFLOWLABEL
-#  define IPV6_AUTOFLOWLABEL 70
-# endif
-# ifndef IPV6_CHECKSUM
-#  define IPV6_CHECKSUM 7
-# endif
-# ifndef IPV6_DONTFRAG
-#  define IPV6_DONTFRAG 62
-# endif
-# ifndef IPV6_DROP_MEMBERSHIP
-#  define IPV6_DROP_MEMBERSHIP 21
-# endif
-# ifndef IPV6_DSTOPTS
-#  define IPV6_DSTOPTS 59
-# endif
-# ifndef IPV6_FREEBIND
-#  define IPV6_FREEBIND 78
-# endif
-# ifndef IPV6_HDRINCL
-#  define IPV6_HDRINCL 36
-# endif
-# ifndef IPV6_HOPLIMIT
-#  define IPV6_HOPLIMIT 52
-# endif
-# ifndef IPV6_HOPOPTS
-#  define IPV6_HOPOPTS 54
-# endif
-# ifndef IPV6_IPSEC_POLICY
-#  define IPV6_IPSEC_POLICY 34
-# endif
-# ifndef IPV6_JOIN_ANYCAST
-#  define IPV6_JOIN_ANYCAST 27
-# endif
-# ifndef IPV6_JOIN_GROUP
-#  define IPV6_JOIN_GROUP 20
-# endif
-# ifndef IPV6_LEAVE_ANYCAST
-#  define IPV6_LEAVE_ANYCAST 28
-# endif
-# ifndef IPV6_LEAVE_GROUP
-#  define IPV6_LEAVE_GROUP 21
-# endif
-# ifndef IPV6_MINHOPCOUNT
-#  define IPV6_MINHOPCOUNT 73
-# endif
-# ifndef IPV6_MTU
-#  define IPV6_MTU 24
-# endif
-# ifndef IPV6_MTU_DISCOVER
-#  define IPV6_MTU_DISCOVER 23
-# endif
-# ifndef IPV6_MULTICAST_ALL
-#  define IPV6_MULTICAST_ALL 29
-# endif
-# ifndef IPV6_MULTICAST_HOPS
-#  define IPV6_MULTICAST_HOPS 18
-# endif
-# ifndef IPV6_MULTICAST_IF
-#  define IPV6_MULTICAST_IF 17
-# endif
-# ifndef IPV6_MULTICAST_LOOP
-#  define IPV6_MULTICAST_LOOP 19
-# endif
-# ifndef IPV6_NEXTHOP
-#  define IPV6_NEXTHOP 9
-# endif
-# ifndef IPV6_ORIGDSTADDR
-#  define IPV6_ORIGDSTADDR 74
-# endif
-# ifndef IPV6_PATHMTU
-#  define IPV6_PATHMTU 61
-# endif
-# ifndef IPV6_PKTINFO
-#  define IPV6_PKTINFO 50
-# endif
-# ifndef IPV6_PMTUDISC_DO
-#  define IPV6_PMTUDISC_DO 2
-# endif
-# ifndef IPV6_PMTUDISC_DONT
-#  define IPV6_PMTUDISC_DONT 0
-# endif
-# ifndef IPV6_PMTUDISC_INTERFACE
-#  define IPV6_PMTUDISC_INTERFACE 4
-# endif
-# ifndef IPV6_PMTUDISC_OMIT
-#  define IPV6_PMTUDISC_OMIT 5
-# endif
-# ifndef IPV6_PMTUDISC_PROBE
-#  define IPV6_PMTUDISC_PROBE 3
-# endif
-# ifndef IPV6_PMTUDISC_WANT
-#  define IPV6_PMTUDISC_WANT 1
-# endif
-# ifndef IPV6_RECVDSTOPTS
-#  define IPV6_RECVDSTOPTS 58
-# endif
-# ifndef IPV6_RECVERR
-#  define IPV6_RECVERR 25
-# endif
-# ifndef IPV6_RECVERR_RFC4884
-#  define IPV6_RECVERR_RFC4884 31
-# endif
-# ifndef IPV6_RECVFRAGSIZE
-#  define IPV6_RECVFRAGSIZE 77
-# endif
-# ifndef IPV6_RECVHOPLIMIT
-#  define IPV6_RECVHOPLIMIT 51
-# endif
-# ifndef IPV6_RECVHOPOPTS
-#  define IPV6_RECVHOPOPTS 53
-# endif
-# ifndef IPV6_RECVPATHMTU
-#  define IPV6_RECVPATHMTU 60
-# endif
-# ifndef IPV6_RECVPKTINFO
-#  define IPV6_RECVPKTINFO 49
-# endif
-# ifndef IPV6_RECVRTHDR
-#  define IPV6_RECVRTHDR 56
-# endif
-# ifndef IPV6_RECVTCLASS
-#  define IPV6_RECVTCLASS 66
-# endif
-# ifndef IPV6_ROUTER_ALERT
-#  define IPV6_ROUTER_ALERT 22
-# endif
-# ifndef IPV6_ROUTER_ALERT_ISOLATE
-#  define IPV6_ROUTER_ALERT_ISOLATE 30
-# endif
-# ifndef IPV6_RTHDR
-#  define IPV6_RTHDR 57
-# endif
-# ifndef IPV6_RTHDRDSTOPTS
-#  define IPV6_RTHDRDSTOPTS 55
-# endif
-# ifndef IPV6_RTHDR_LOOSE
-#  define IPV6_RTHDR_LOOSE 0
-# endif
-# ifndef IPV6_RTHDR_STRICT
-#  define IPV6_RTHDR_STRICT 1
-# endif
-# ifndef IPV6_RTHDR_TYPE_0
-#  define IPV6_RTHDR_TYPE_0 0
-# endif
-# ifndef IPV6_RXDSTOPTS
-#  define IPV6_RXDSTOPTS 59
-# endif
-# ifndef IPV6_RXHOPOPTS
-#  define IPV6_RXHOPOPTS 54
-# endif
-# ifndef IPV6_TCLASS
-#  define IPV6_TCLASS 67
-# endif
-# ifndef IPV6_TRANSPARENT
-#  define IPV6_TRANSPARENT 75
-# endif
-# ifndef IPV6_UNICAST_HOPS
-#  define IPV6_UNICAST_HOPS 16
-# endif
-# ifndef IPV6_UNICAST_IF
-#  define IPV6_UNICAST_IF 76
-# endif
-# ifndef IPV6_V6ONLY
-#  define IPV6_V6ONLY 26
-# endif
-# ifndef IPV6_XFRM_POLICY
-#  define IPV6_XFRM_POLICY 35
-# endif
-# ifndef IP_ADD_MEMBERSHIP
-#  define IP_ADD_MEMBERSHIP 35
-# endif
-# ifndef IP_ADD_SOURCE_MEMBERSHIP
-#  define IP_ADD_SOURCE_MEMBERSHIP 39
-# endif
-# ifndef IP_BIND_ADDRESS_NO_PORT
-#  define IP_BIND_ADDRESS_NO_PORT 24
-# endif
-# ifndef IP_BLOCK_SOURCE
-#  define IP_BLOCK_SOURCE 38
-# endif
-# ifndef IP_CHECKSUM
-#  define IP_CHECKSUM 23
-# endif
-# ifndef IP_DEFAULT_MULTICAST_LOOP
-#  define IP_DEFAULT_MULTICAST_LOOP 1
-# endif
-# ifndef IP_DEFAULT_MULTICAST_TTL
-#  define IP_DEFAULT_MULTICAST_TTL 1
-# endif
-# ifndef IP_DROP_MEMBERSHIP
-#  define IP_DROP_MEMBERSHIP 36
-# endif
-# ifndef IP_DROP_SOURCE_MEMBERSHIP
-#  define IP_DROP_SOURCE_MEMBERSHIP 40
-# endif
-# ifndef IP_FREEBIND
-#  define IP_FREEBIND 15
-# endif
-# ifndef IP_HDRINCL
-#  define IP_HDRINCL 3
-# endif
-# ifndef IP_IPSEC_POLICY
-#  define IP_IPSEC_POLICY 16
-# endif
-# ifndef IP_LOCAL_PORT_RANGE
-#  define IP_LOCAL_PORT_RANGE 51
-# endif
-# ifndef IP_MAX_MEMBERSHIPS
-#  define IP_MAX_MEMBERSHIPS 20
-# endif
-# ifndef IP_MINTTL
-#  define IP_MINTTL 21
-# endif
-# ifndef IP_MSFILTER
-#  define IP_MSFILTER 41
-# endif
-# ifndef IP_MTU
-#  define IP_MTU 14
-# endif
-# ifndef IP_MTU_DISCOVER
-#  define IP_MTU_DISCOVER 10
-# endif
-# ifndef IP_MULTICAST_ALL
-#  define IP_MULTICAST_ALL 49
-# endif
-# ifndef IP_MULTICAST_IF
-#  define IP_MULTICAST_IF 32
-# endif
-# ifndef IP_MULTICAST_LOOP
-#  define IP_MULTICAST_LOOP 34
-# endif
-# ifndef IP_MULTICAST_TTL
-#  define IP_MULTICAST_TTL 33
-# endif
-# ifndef IP_NODEFRAG
-#  define IP_NODEFRAG 22
-# endif
-# ifndef IP_OPTIONS
-#  define IP_OPTIONS 4
-# endif
-# ifndef IP_ORIGDSTADDR
-#  define IP_ORIGDSTADDR 20
-# endif
-# ifndef IP_PASSSEC
-#  define IP_PASSSEC 18
-# endif
-# ifndef IP_PKTINFO
-#  define IP_PKTINFO 8
-# endif
-# ifndef IP_PKTOPTIONS
-#  define IP_PKTOPTIONS 9
-# endif
-# ifndef IP_PMTUDISC
-#  define IP_PMTUDISC 10
-# endif
-# ifndef IP_PMTUDISC_DO
-#  define IP_PMTUDISC_DO 2
-# endif
-# ifndef IP_PMTUDISC_DONT
-#  define IP_PMTUDISC_DONT 0
-# endif
-# ifndef IP_PMTUDISC_INTERFACE
-#  define IP_PMTUDISC_INTERFACE 4
-# endif
-# ifndef IP_PMTUDISC_OMIT
-#  define IP_PMTUDISC_OMIT 5
-# endif
-# ifndef IP_PMTUDISC_PROBE
-#  define IP_PMTUDISC_PROBE 3
-# endif
-# ifndef IP_PMTUDISC_WANT
-#  define IP_PMTUDISC_WANT 1
-# endif
-# ifndef IP_PROTOCOL
-#  define IP_PROTOCOL 52
-# endif
-# ifndef IP_RECVERR
-#  define IP_RECVERR 11
-# endif
-# ifndef IP_RECVERR_RFC4884
-#  define IP_RECVERR_RFC4884 26
-# endif
-# ifndef IP_RECVFRAGSIZE
-#  define IP_RECVFRAGSIZE 25
-# endif
-# ifndef IP_RECVOPTS
-#  define IP_RECVOPTS 6
-# endif
-# ifndef IP_RECVTOS
-#  define IP_RECVTOS 13
-# endif
-# ifndef IP_RECVTTL
-#  define IP_RECVTTL 12
-# endif
-# ifndef IP_RETOPTS
-#  define IP_RETOPTS 7
-# endif
-# ifndef IP_ROUTER_ALERT
-#  define IP_ROUTER_ALERT 5
-# endif
-# ifndef IP_TOS
-#  define IP_TOS 1
-# endif
-# ifndef IP_TRANSPARENT
-#  define IP_TRANSPARENT 19
-# endif
-# ifndef IP_TTL
-#  define IP_TTL 2
-# endif
-# ifndef IP_UNBLOCK_SOURCE
-#  define IP_UNBLOCK_SOURCE 37
-# endif
-# ifndef IP_UNICAST_IF
-#  define IP_UNICAST_IF 50
-# endif
-# ifndef IP_XFRM_POLICY
-#  define IP_XFRM_POLICY 17
-# endif
-# ifndef SOL_ICMPV6
-#  define SOL_ICMPV6 58
-# endif
-# ifndef SOL_IP
-#  define SOL_IP 0
-# endif
-# ifndef SOL_IPV6
-#  define SOL_IPV6 41
-# endif
-# ifndef _NETINET_IN_H
-#  define _NETINET_IN_H 1
+# define INET_ADDRSTRLEN 16
+# define INET6_ADDRSTRLEN 46
+#endif
+
+/* __bswap_16, __bswap_32, __bswap_64: the bytes of x in reverse order, as static inline functions of the 16-, 32- and
+   64-bit unsigned types (__uint16_t, __uint32_t, __uint64_t), with no library symbol (black-box probe of their type
+   and linkage; R-H7: eudev). Each header that shows them carries this definition; the first one included defines
+   them. */
+#if 1
+# ifndef __NIJI_D_bswap
+#  define __NIJI_D_bswap 1
+static __inline unsigned short int
+__bswap_16 (unsigned short int __x)
+{
+  return __builtin_bswap16 (__x);
+}
+
+static __inline unsigned int
+__bswap_32 (unsigned int __x)
+{
+  return __builtin_bswap32 (__x);
+}
+
+static __inline unsigned long int
+__bswap_64 (unsigned long int __x)
+{
+  return __builtin_bswap64 (__x);
+}
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef MCAST_BLOCK_SOURCE
-#  define MCAST_BLOCK_SOURCE 43
-# endif
-# ifndef MCAST_EXCLUDE
-#  define MCAST_EXCLUDE 0
-# endif
-# ifndef MCAST_INCLUDE
-#  define MCAST_INCLUDE 1
-# endif
-# ifndef MCAST_JOIN_GROUP
-#  define MCAST_JOIN_GROUP 42
-# endif
-# ifndef MCAST_JOIN_SOURCE_GROUP
-#  define MCAST_JOIN_SOURCE_GROUP 46
-# endif
-# ifndef MCAST_LEAVE_GROUP
-#  define MCAST_LEAVE_GROUP 45
-# endif
-# ifndef MCAST_LEAVE_SOURCE_GROUP
-#  define MCAST_LEAVE_SOURCE_GROUP 47
-# endif
-# ifndef MCAST_MSFILTER
-#  define MCAST_MSFILTER 48
-# endif
-# ifndef MCAST_UNBLOCK_SOURCE
-#  define MCAST_UNBLOCK_SOURCE 44
-# endif
+/* RFC 3678 section 8.2: the size of a source-filter request with `numsrc` sources. */
+#if defined __USE_MISC
+# define GROUP_FILTER_SIZE(numsrc) (sizeof (struct group_filter) - sizeof (struct sockaddr_storage) + (numsrc) * sizeof (struct sockaddr_storage))
+#endif
+#if defined __USE_MISC
+# define IP_MSFILTER_SIZE(numsrc) (sizeof (struct ip_msfilter) - sizeof (struct in_addr) + (numsrc) * sizeof (struct in_addr))
 #endif
 
 /* Spelled as the macro they equal, as linux/in.h spells them: its definition after this one repeats the replacement list
    token for token, so C 6.10.3p2 allows the redefinition in either include order. */
-#ifndef IP_RECVRETOPTS
-# define IP_RECVRETOPTS IP_RETOPTS
-#endif
-#ifndef IP_RECVORIGDSTADDR
-# define IP_RECVORIGDSTADDR IP_ORIGDSTADDR
-#endif
-#ifndef IPV6_RECVORIGDSTADDR
-# define IPV6_RECVORIGDSTADDR IPV6_ORIGDSTADDR
-#endif
 
 /* RFC 3493: the members of an IPv6 address by their names; the table names the union members (layouts.tsv). With the
    kernel's struct in6_addr in force (above), its own s6_addr names stand. */
@@ -1205,12 +1017,29 @@ enum { IPPROTO_UDPLITE = 136 };
 #endif
 # define IN6_ARE_ADDR_EQUAL(a, b) (((const uint32_t *) (a))[0] == ((const uint32_t *) (b))[0] && ((const uint32_t *) (a))[1] == ((const uint32_t *) (b))[1] && ((const uint32_t *) (a))[2] == ((const uint32_t *) (b))[2] && ((const uint32_t *) (a))[3] == ((const uint32_t *) (b))[3])
 
-#if __NIJI_FORTIFY >= 1
-# define ntohl(x) __builtin_bswap32 (x)
-# define ntohs(x) __builtin_bswap16 (x)
-# define htonl(x) __builtin_bswap32 (x)
-# define htons(x) __builtin_bswap16 (x)
+/* Macros when the compiler optimizes (__OPTIMIZE__, with or without _FORTIFY_SOURCE), in C and C++, as in the
+   reference (black-box probe: -O0 and -O2; an -O2 call references no library symbol; types unsigned int and
+   unsigned short). */
+#if 1
+# ifdef __OPTIMIZE__
+#  define ntohl(x) __builtin_bswap32 (x)
+#  define ntohs(x) __builtin_bswap16 (x)
+#  define htonl(x) __builtin_bswap32 (x)
+#  define htons(x) __builtin_bswap16 (x)
+# endif
 #endif
+
+/* The classes of an IPv4 address `a` in host byte order (RFC 791 section 3.2 classes A to C, RFC 1112 section 4
+   class D, the multicast range, and E, the experimental range), from its leading bits, each 1 or 0 as an int:
+   EXPERIMENTAL is any address with the three leading bits set (classes D and E), BADCLASS the four (class E). The
+   argument is converted to in_addr_t and evaluated once (black-box probe, HEADERS-NET-SYS-NAMES). */
+# define IN_CLASSA(a) ((((in_addr_t) (a)) & 0x80000000U) == 0)
+# define IN_CLASSB(a) ((((in_addr_t) (a)) & 0xc0000000U) == 0x80000000U)
+# define IN_CLASSC(a) ((((in_addr_t) (a)) & 0xe0000000U) == 0xc0000000U)
+# define IN_CLASSD(a) ((((in_addr_t) (a)) & 0xf0000000U) == 0xe0000000U)
+# define IN_MULTICAST(a) IN_CLASSD (a)
+# define IN_EXPERIMENTAL(a) ((((in_addr_t) (a)) & 0xe0000000U) == 0xe0000000U)
+# define IN_BADCLASS(a) ((((in_addr_t) (a)) & 0xf0000000U) == 0xf0000000U)
 
 /* RFC 3493 section 6.7: tests on an IPv6 address `a` (a pointer to struct in6_addr), by its 32-bit words. */
 # define IN6_IS_ADDR_UNSPECIFIED(a) (((const uint32_t *) (a))[0] == 0 && ((const uint32_t *) (a))[1] == 0 && ((const uint32_t *) (a))[2] == 0 && ((const uint32_t *) (a))[3] == 0)
@@ -1226,6 +1055,16 @@ enum { IPPROTO_UDPLITE = 136 };
 # define IN6_IS_ADDR_MC_SITELOCAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0x5)
 # define IN6_IS_ADDR_MC_ORGLOCAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0x8)
 # define IN6_IS_ADDR_MC_GLOBAL(a) (IN6_IS_ADDR_MULTICAST (a) && __NIJI_IN6_SCOPE (a) == 0xe)
+
+/* RFC 3493 section 3.8: initializers of a struct in6_addr for the unspecified address (::) and the loopback address
+   (::1), braced for the structure, its union and the union's first member (the 16 address bytes, network order). The
+   kernel's struct in6_addr (above) has the same shape. */
+#if 1
+# define IN6ADDR_ANY_INIT { { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } }
+#endif
+#if 1
+# define IN6ADDR_LOOPBACK_INIT { { { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 } } }
+#endif
 
 __NIJI_END_C
 

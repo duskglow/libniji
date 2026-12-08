@@ -2,11 +2,160 @@
 /* scsi/scsi.h: SCSI command codes */
 #ifndef __NIJI_H_scsi_scsi_h
 #define __NIJI_H_scsi_scsi_h 1
+#define _SCSI_SCSI_H 1
 
 #include <features.h>
 
 __NIJI_BEGIN_C
 
+#if 1
+# ifndef __NIJI_D_struct_ccs_modesel_head
+#  define __NIJI_D_struct_ccs_modesel_head 1
+struct ccs_modesel_head {
+  unsigned char _r1;
+  unsigned char medium;
+  unsigned char _r2;
+  unsigned char block_desc_length;
+  unsigned char density;
+  unsigned char number_blocks_hi;
+  unsigned char number_blocks_med;
+  unsigned char number_blocks_lo;
+  unsigned char _r3;
+  unsigned char block_length_hi;
+  unsigned char block_length_med;
+  unsigned char block_length_lo;
+};
+# endif
+# define TEST_UNIT_READY 0
+# define REZERO_UNIT 1
+# define REQUEST_SENSE 3
+# define FORMAT_UNIT 4
+# define READ_BLOCK_LIMITS 5
+# define REASSIGN_BLOCKS 7
+# define READ_6 8
+# define WRITE_6 10
+# define SEEK_6 11
+# define READ_REVERSE 15
+# define WRITE_FILEMARKS 16
+# define SPACE 17
+# define INQUIRY 18
+# define RECOVER_BUFFERED_DATA 20
+# define MODE_SELECT 21
+# define RESERVE 22
+# define RELEASE 23
+# define COPY 24
+# define ERASE 25
+# define MODE_SENSE 26
+# define START_STOP 27
+# define RECEIVE_DIAGNOSTIC 28
+# define SEND_DIAGNOSTIC 29
+# define ALLOW_MEDIUM_REMOVAL 30
+# define SET_WINDOW 36
+# define READ_CAPACITY 37
+# define READ_10 40
+# define WRITE_10 42
+# define SEEK_10 43
+# define WRITE_VERIFY 46
+# define VERIFY 47
+# define SEARCH_HIGH 48
+# define SEARCH_EQUAL 49
+# define SEARCH_LOW 50
+# define SET_LIMITS 51
+# define PRE_FETCH 52
+# define READ_POSITION 52
+# define SYNCHRONIZE_CACHE 53
+# define LOCK_UNLOCK_CACHE 54
+# define READ_DEFECT_DATA 55
+# define MEDIUM_SCAN 56
+# define COMPARE 57
+# define COPY_VERIFY 58
+# define WRITE_BUFFER 59
+# define READ_BUFFER 60
+# define UPDATE_BLOCK 61
+# define READ_LONG 62
+# define WRITE_LONG 63
+# define CHANGE_DEFINITION 64
+# define WRITE_SAME 65
+# define READ_TOC 67
+# define LOG_SELECT 76
+# define LOG_SENSE 77
+# define MODE_SELECT_10 85
+# define RESERVE_10 86
+# define RELEASE_10 87
+# define MODE_SENSE_10 90
+# define PERSISTENT_RESERVE_IN 94
+# define PERSISTENT_RESERVE_OUT 95
+# define MOVE_MEDIUM 165
+# define READ_12 168
+# define WRITE_12 170
+# define WRITE_VERIFY_12 174
+# define SEARCH_HIGH_12 176
+# define SEARCH_EQUAL_12 177
+# define SEARCH_LOW_12 178
+# define READ_ELEMENT_STATUS 184
+# define SEND_VOLUME_TAG 182
+# define WRITE_LONG_2 234
+# define GOOD 0
+# define CHECK_CONDITION 1
+# define CONDITION_GOOD 2
+# define BUSY 4
+# define INTERMEDIATE_GOOD 8
+# define INTERMEDIATE_C_GOOD 10
+# define RESERVATION_CONFLICT 12
+# define COMMAND_TERMINATED 17
+# define QUEUE_FULL 20
+# define STATUS_MASK 62
+# define NO_SENSE 0
+# define RECOVERED_ERROR 1
+# define NOT_READY 2
+# define MEDIUM_ERROR 3
+# define HARDWARE_ERROR 4
+# define ILLEGAL_REQUEST 5
+# define UNIT_ATTENTION 6
+# define DATA_PROTECT 7
+# define BLANK_CHECK 8
+# define COPY_ABORTED 10
+# define ABORTED_COMMAND 11
+# define VOLUME_OVERFLOW 13
+# define MISCOMPARE 14
+# define TYPE_DISK 0
+# define TYPE_TAPE 1
+# define TYPE_PROCESSOR 3
+# define TYPE_WORM 4
+# define TYPE_ROM 5
+# define TYPE_SCANNER 6
+# define TYPE_MOD 7
+# define TYPE_MEDIUM_CHANGER 8
+# define TYPE_ENCLOSURE 13
+# define TYPE_NO_LUN 127
+# define COMMAND_COMPLETE 0
+# define EXTENDED_MESSAGE 1
+# define EXTENDED_MODIFY_DATA_POINTER 0
+# define EXTENDED_SDTR 1
+# define EXTENDED_EXTENDED_IDENTIFY 2
+# define EXTENDED_WDTR 3
+# define SAVE_POINTERS 2
+# define RESTORE_POINTERS 3
+# define DISCONNECT 4
+# define INITIATOR_ERROR 5
+# define ABORT 6
+# define MESSAGE_REJECT 7
+# define NOP 8
+# define MSG_PARITY_ERROR 9
+# define LINKED_CMD_COMPLETE 10
+# define LINKED_FLG_CMD_COMPLETE 11
+# define BUS_DEVICE_RESET 12
+# define INITIATE_RECOVERY 15
+# define RELEASE_RECOVERY 16
+# define SIMPLE_QUEUE_TAG 32
+# define HEAD_OF_QUEUE_TAG 33
+# define ORDERED_QUEUE_TAG 34
+# define SCSI_IOCTL_GET_IDLUN 21378
+# define SCSI_IOCTL_TAGGED_ENABLE 21379
+# define SCSI_IOCTL_TAGGED_DISABLE 21380
+# define SCSI_IOCTL_PROBE_HOST 21381
+# define SCSI_IOCTL_GET_BUS_NUMBER 21382
+#endif
 
 __NIJI_END_C
 

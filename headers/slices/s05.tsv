@@ -1,11 +1,13 @@
 # One row per header this slice ships (plan/headers.md section 4, "Adding a slice"). p1: 1 = the table P1 units of
 # spec/tools/header_check.py cover it; uapi: the kernel UAPI headers P8 pairs it with (comma-separated), - for none.
 header	p1	uapi
+bits/wordsize.h	0	-
 features.h	0	-
 features-time64.h	0	-
 stdc-predef.h	0	-
 sys/cdefs.h	0	-
 sys/types.h	0	-
+bits/types.h	0	-
 sys/bitypes.h	0	-
 stdint.h	0	-
 inttypes.h	0	-

@@ -11,6 +11,7 @@
 //! offset, so bitfield offsets are not tested; the members after them are).
 //!
 //! Opaque members (inner layout not checked; declared from their table extent):
+//! * `FTSENT64.fts_ino (ino64_t)`
 //! * `struct___res_state.sort_list (struct <anon>[10])`
 //! * `La_x86_64_regs.__glibc_unused1 (__int128[4])`
 //! * `La_x86_64_retval.__glibc_unused1 (__int128)`
@@ -93,9 +94,81 @@
 //! * `Elf64_Vernaux.vna_hash (Elf64_Word)`
 //! * `Elf64_Vernaux.vna_name (Elf64_Word)`
 //! * `Elf64_Vernaux.vna_next (Elf64_Word)`
+//! * `Elf32_Chdr.ch_type (Elf32_Word)`
+//! * `Elf32_Chdr.ch_size (Elf32_Word)`
+//! * `Elf32_Chdr.ch_addralign (Elf32_Word)`
+//! * `Elf32_Verdef.vd_version (Elf32_Half)`
+//! * `Elf32_Verdef.vd_flags (Elf32_Half)`
+//! * `Elf32_Verdef.vd_ndx (Elf32_Half)`
+//! * `Elf32_Verdef.vd_cnt (Elf32_Half)`
+//! * `Elf32_Verdef.vd_hash (Elf32_Word)`
+//! * `Elf32_Verdef.vd_aux (Elf32_Word)`
+//! * `Elf32_Verdef.vd_next (Elf32_Word)`
+//! * `Elf32_Verdaux.vda_name (Elf32_Word)`
+//! * `Elf32_Verdaux.vda_next (Elf32_Word)`
+//! * `Elf32_Verneed.vn_version (Elf32_Half)`
+//! * `Elf32_Verneed.vn_cnt (Elf32_Half)`
+//! * `Elf32_Verneed.vn_file (Elf32_Word)`
+//! * `Elf32_Verneed.vn_aux (Elf32_Word)`
+//! * `Elf32_Verneed.vn_next (Elf32_Word)`
+//! * `Elf32_Vernaux.vna_hash (Elf32_Word)`
+//! * `Elf32_Vernaux.vna_flags (Elf32_Half)`
+//! * `Elf32_Vernaux.vna_other (Elf32_Half)`
+//! * `Elf32_Vernaux.vna_name (Elf32_Word)`
+//! * `Elf32_Vernaux.vna_next (Elf32_Word)`
+//! * `Elf32_Syminfo.si_boundto (Elf32_Half)`
+//! * `Elf32_Syminfo.si_flags (Elf32_Half)`
+//! * `Elf32_Move.m_value (Elf32_Xword)`
+//! * `Elf32_Move.m_info (Elf32_Word)`
+//! * `Elf32_Move.m_poffset (Elf32_Word)`
+//! * `Elf32_Move.m_repeat (Elf32_Half)`
+//! * `Elf32_Move.m_stride (Elf32_Half)`
+//! * `Elf32_Lib.l_name (Elf32_Word)`
+//! * `Elf32_Lib.l_time_stamp (Elf32_Word)`
+//! * `Elf32_Lib.l_checksum (Elf32_Word)`
+//! * `Elf32_Lib.l_version (Elf32_Word)`
+//! * `Elf32_Lib.l_flags (Elf32_Word)`
+//! * `Elf64_Lib.l_name (Elf64_Word)`
+//! * `Elf64_Lib.l_time_stamp (Elf64_Word)`
+//! * `Elf64_Lib.l_checksum (Elf64_Word)`
+//! * `Elf64_Lib.l_version (Elf64_Word)`
+//! * `Elf64_Lib.l_flags (Elf64_Word)`
 //! * `struct_elf_prstatus.pr_reg (elf_gregset_t)`
 //! * `struct_elf_prpsinfo.pr_uid (__pr_uid_t)`
 //! * `struct_elf_prpsinfo.pr_gid (__pr_gid_t)`
+//! * `struct_td_thrhandle.th_unique (psaddr_t)`
+//! * `struct_td_notify__u.bptaddr (psaddr_t)`
+//! * `struct_td_thrinfo.ti_tid (thread_t)`
+//! * `struct_td_thrinfo.ti_startfunc (psaddr_t)`
+//! * `struct_td_thrinfo.ti_stkbase (psaddr_t)`
+//! * `struct_td_thrinfo.ti_ro_area (psaddr_t)`
+//! * `struct_td_thrinfo.ti_lid (lwpid_t)`
+//! * `prstatus_t.pr_reg (elf_gregset_t)`
+//! * `prpsinfo_t.pr_uid (__pr_uid_t)`
+//! * `prpsinfo_t.pr_gid (__pr_gid_t)`
+//! * `struct_ppp_idle.xmit_idle (__kernel_old_time_t)`
+//! * `struct_ppp_idle.recv_idle (__kernel_old_time_t)`
+//! * `struct_npioctl.mode (enum NPmode)`
+//! * `Elf32_RegInfo.ri_gprmask (Elf32_Word)`
+//! * `Elf32_RegInfo.ri_cprmask (Elf32_Word[4])`
+//! * `Elf32_RegInfo.ri_gp_value (Elf32_Sword)`
+//! * `Elf32_gptab__gt_header.gt_current_g_value (Elf32_Word)`
+//! * `Elf32_gptab__gt_header.gt_unused (Elf32_Word)`
+//! * `Elf32_gptab__gt_entry.gt_g_value (Elf32_Word)`
+//! * `Elf32_gptab__gt_entry.gt_bytes (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.version (Elf32_Half)`
+//! * `Elf_MIPS_ABIFlags_v0.isa_ext (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.ases (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.flags1 (Elf32_Word)`
+//! * `Elf_MIPS_ABIFlags_v0.flags2 (Elf32_Word)`
+//! * `Elf_Options.section (Elf32_Section)`
+//! * `Elf_Options.info (Elf32_Word)`
+//! * `Elf_Options_Hw.hwp_flags1 (Elf32_Word)`
+//! * `Elf_Options_Hw.hwp_flags2 (Elf32_Word)`
+//! * `struct_atalk_addr.s_net (__be16)`
+//! * `struct_atalk_netrange.nr_firstnet (__be16)`
+//! * `struct_atalk_netrange.nr_lastnet (__be16)`
+//! * `struct_sockaddr_at.sat_family (__kernel_sa_family_t)`
 
 #![allow(non_camel_case_types, non_snake_case, missing_docs, clippy::all)]
 
@@ -1388,6 +1461,46 @@ pub struct FTSENT {
     pub fts_name: [i8; 1],
 }
 
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct FTS64 {
+    pub fts_cur: usize,
+    pub fts_child: usize,
+    pub fts_array: usize,
+    pub fts_dev: u64,
+    pub fts_path: usize,
+    pub fts_rfd: i32,
+    pub fts_pathlen: i32,
+    pub fts_nitems: i32,
+    pub fts_compar: usize,
+    pub fts_options: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct FTSENT64 {
+    pub fts_cycle: usize,
+    pub fts_parent: usize,
+    pub fts_link: usize,
+    pub fts_number: i64,
+    pub fts_pointer: usize,
+    pub fts_accpath: usize,
+    pub fts_path: usize,
+    pub fts_errno: i32,
+    pub fts_symfd: i32,
+    pub fts_pathlen: u16,
+    pub fts_namelen: u16,
+    pub fts_ino: [u64; 1],
+    pub fts_dev: u64,
+    pub fts_nlink: u64,
+    pub fts_level: i16,
+    pub fts_info: u16,
+    pub fts_flags: u16,
+    pub fts_instr: u16,
+    pub fts_statp: usize,
+    pub fts_name: [i8; 1],
+}
+
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
 pub struct struct_FTW {
@@ -1747,6 +1860,14 @@ pub struct ns_rr {
 
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
+pub struct HEADER {
+    pub id: [u8; 4],
+    pub qdcount: [u8; 4],
+    pub nscount: [u8; 4],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
 pub struct struct_in_addr {
     pub s_addr: u32,
 }
@@ -1783,21 +1904,37 @@ pub struct struct_sockaddr_storage {
 #[repr(C, align(8))]
 #[derive(Clone, Copy)]
 pub union __SOCKADDR_ARG {
-    pub __tu_sockaddr: usize,
-    pub __tu_sockaddr_in: usize,
-    pub __tu_sockaddr_in6: usize,
-    pub __tu_sockaddr_un: usize,
-    pub __tu_sockaddr_x25: usize,
+    pub __sockaddr__: usize,
+    pub __sockaddr_at__: usize,
+    pub __sockaddr_ax25__: usize,
+    pub __sockaddr_dl__: usize,
+    pub __sockaddr_eon__: usize,
+    pub __sockaddr_in__: usize,
+    pub __sockaddr_in6__: usize,
+    pub __sockaddr_inarp__: usize,
+    pub __sockaddr_ipx__: usize,
+    pub __sockaddr_iso__: usize,
+    pub __sockaddr_ns__: usize,
+    pub __sockaddr_un__: usize,
+    pub __sockaddr_x25__: usize,
 }
 
 #[repr(C, align(8))]
 #[derive(Clone, Copy)]
 pub union __CONST_SOCKADDR_ARG {
-    pub __tu_sockaddr: usize,
-    pub __tu_sockaddr_in: usize,
-    pub __tu_sockaddr_in6: usize,
-    pub __tu_sockaddr_un: usize,
-    pub __tu_sockaddr_x25: usize,
+    pub __sockaddr__: usize,
+    pub __sockaddr_at__: usize,
+    pub __sockaddr_ax25__: usize,
+    pub __sockaddr_dl__: usize,
+    pub __sockaddr_eon__: usize,
+    pub __sockaddr_in__: usize,
+    pub __sockaddr_in6__: usize,
+    pub __sockaddr_inarp__: usize,
+    pub __sockaddr_ipx__: usize,
+    pub __sockaddr_iso__: usize,
+    pub __sockaddr_ns__: usize,
+    pub __sockaddr_un__: usize,
+    pub __sockaddr_x25__: usize,
 }
 
 #[repr(C, align(4))]
@@ -2716,17 +2853,8 @@ pub struct struct_iphdr {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct struct_ip6_hdr__ip6_ctlun__ip6_un1 {
-    pub ip6_un1_flow: u32,
-    pub ip6_un1_plen: u16,
-    pub ip6_un1_nxt: u8,
-    pub ip6_un1_hlim: u8,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
 pub union struct_ip6_hdr__ip6_ctlun {
-    pub ip6_un1: struct_ip6_hdr__ip6_ctlun__ip6_un1,
+    pub ip6_un1: struct_ip6_hdrctl,
     pub ip6_un2_vfc: u8,
 }
 
@@ -2996,6 +3124,14 @@ pub struct struct_ip_mreqn {
     pub imr_multiaddr: struct_in_addr,
     pub imr_address: struct_in_addr,
     pub imr_ifindex: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip_mreq_source {
+    pub imr_multiaddr: struct_in_addr,
+    pub imr_interface: struct_in_addr,
+    pub imr_sourceaddr: struct_in_addr,
 }
 
 #[repr(C, align(4))]
@@ -3293,6 +3429,397 @@ pub struct struct_tftphdr {
     pub th_u1: struct_tftphdr__th_u1,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_ifconf__ifc_ifcu {
+    pub ifcu_buf: usize,
+    pub ifcu_req: usize,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifconf {
+    pub ifc_len: i32,
+    pub ifc_ifcu: struct_ifconf__ifc_ifcu,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_ifaddr__ifa_ifu {
+    pub ifu_broadaddr: struct_sockaddr,
+    pub ifu_dstaddr: struct_sockaddr,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifaddr {
+    pub ifa_addr: struct_sockaddr,
+    pub ifa_ifu: struct_ifaddr__ifa_ifu,
+    pub ifa_ifp: usize,
+    pub ifa_next: usize,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_packet_mreq {
+    pub mr_ifindex: i32,
+    pub mr_type: u16,
+    pub mr_alen: u16,
+    pub mr_address: [u8; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_mtop {
+    pub mt_op: i16,
+    pub mt_count: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_mtget {
+    pub mt_type: i64,
+    pub mt_resid: i64,
+    pub mt_dsreg: i64,
+    pub mt_gstat: i64,
+    pub mt_erreg: i64,
+    pub mt_fileno: i32,
+    pub mt_blkno: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_mtpos {
+    pub mt_blkno: i64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_mtconfiginfo {
+    pub mt_type: i64,
+    pub ifc_type: i64,
+    pub irqnr: u16,
+    pub dmanr: u16,
+    pub port: u16,
+    pub debug: u64,
+    pub have_dens: [u8; 2],
+    pub reserved: [i8; 10],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_mt_tape_info {
+    pub t_type: i64,
+    pub t_name: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ar_hdr {
+    pub ar_name: [i8; 16],
+    pub ar_date: [i8; 12],
+    pub ar_uid: [i8; 6],
+    pub ar_gid: [i8; 6],
+    pub ar_mode: [i8; 8],
+    pub ar_size: [i8; 10],
+    pub ar_fmag: [i8; 2],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_utimbuf {
+    pub actime: i64,
+    pub modtime: i64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_tcp_md5sig {
+    pub tcpm_addr: struct_sockaddr_storage,
+    pub tcpm_flags: u8,
+    pub tcpm_prefixlen: u8,
+    pub tcpm_keylen: u16,
+    pub tcpm_ifindex: i32,
+    pub tcpm_key: [u8; 80],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_tcp_repair_opt {
+    pub opt_code: u32,
+    pub opt_val: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_tcp_repair_window {
+    pub snd_wl1: u32,
+    pub snd_wnd: u32,
+    pub max_window: u32,
+    pub rcv_wnd: u32,
+    pub rcv_wup: u32,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_tcp_cookie_transactions {
+    pub tcpct_flags: u16,
+    pub __tcpct_pad1: u8,
+    pub tcpct_cookie_desired: u8,
+    pub tcpct_s_data_desired: u16,
+    pub tcpct_used: u16,
+    pub tcpct_value: [u8; 536],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_tcp_zerocopy_receive {
+    pub address: u64,
+    pub length: u32,
+    pub recv_skip_hint: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_hdrctl {
+    pub ip6_un1_flow: u32,
+    pub ip6_un1_plen: u16,
+    pub ip6_un1_nxt: u8,
+    pub ip6_un1_hlim: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_ext {
+    pub ip6e_nxt: u8,
+    pub ip6e_len: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_hbh {
+    pub ip6h_nxt: u8,
+    pub ip6h_len: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_dest {
+    pub ip6d_nxt: u8,
+    pub ip6d_len: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_rthdr {
+    pub ip6r_nxt: u8,
+    pub ip6r_len: u8,
+    pub ip6r_type: u8,
+    pub ip6r_segleft: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_rthdr0 {
+    pub ip6r0_nxt: u8,
+    pub ip6r0_len: u8,
+    pub ip6r0_type: u8,
+    pub ip6r0_segleft: u8,
+    pub ip6r0_reserved: u8,
+    pub ip6r0_slmap: [u8; 3],
+    pub ip6r0_addr: [struct_in6_addr; 0],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_frag {
+    pub ip6f_nxt: u8,
+    pub ip6f_reserved: u8,
+    pub ip6f_offlg: u16,
+    pub ip6f_ident: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_opt {
+    pub ip6o_type: u8,
+    pub ip6o_len: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_opt_jumbo {
+    pub ip6oj_type: u8,
+    pub ip6oj_len: u8,
+    pub ip6oj_jumbo_len: [u8; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_opt_nsap {
+    pub ip6on_type: u8,
+    pub ip6on_len: u8,
+    pub ip6on_src_nsap_len: u8,
+    pub ip6on_dst_nsap_len: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_opt_tunnel {
+    pub ip6ot_type: u8,
+    pub ip6ot_len: u8,
+    pub ip6ot_encap_limit: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ip6_opt_router {
+    pub ip6or_type: u8,
+    pub ip6or_len: u8,
+    pub ip6or_value: [u8; 2],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_sg_io_hdr {
+    pub interface_id: i32,
+    pub dxfer_direction: i32,
+    pub cmd_len: u8,
+    pub mx_sb_len: u8,
+    pub iovec_count: u16,
+    pub dxfer_len: u32,
+    pub dxferp: usize,
+    pub cmdp: usize,
+    pub sbp: usize,
+    pub timeout: u32,
+    pub flags: u32,
+    pub pack_id: i32,
+    pub usr_ptr: usize,
+    pub status: u8,
+    pub masked_status: u8,
+    pub msg_status: u8,
+    pub sb_len_wr: u8,
+    pub host_status: u16,
+    pub driver_status: u16,
+    pub resid: i32,
+    pub duration: u32,
+    pub info: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sg_scsi_id {
+    pub host_no: i32,
+    pub channel: i32,
+    pub scsi_id: i32,
+    pub lun: i32,
+    pub scsi_type: i32,
+    pub h_cmd_per_lun: i16,
+    pub d_queue_depth: i16,
+    pub unused: [i32; 2],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_sg_req_info {
+    pub req_state: i8,
+    pub orphan: i8,
+    pub sg_io_owned: i8,
+    pub problem: i8,
+    pub pack_id: i32,
+    pub usr_ptr: usize,
+    pub duration: u32,
+    pub unused: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_sg_iovec {
+    pub iov_base: usize,
+    pub iov_len: u64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sg_header {
+    pub pack_len: i32,
+    pub reply_len: i32,
+    pub pack_id: i32,
+    pub result: i32,
+    pub twelve_byte: [u8; 4],
+    pub sense_buffer: [u8; 16],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ccs_modesel_head {
+    pub _r1: u8,
+    pub medium: u8,
+    pub _r2: u8,
+    pub block_desc_length: u8,
+    pub density: u8,
+    pub number_blocks_hi: u8,
+    pub number_blocks_med: u8,
+    pub number_blocks_lo: u8,
+    pub _r3: u8,
+    pub block_length_hi: u8,
+    pub block_length_med: u8,
+    pub block_length_lo: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_msginfo {
+    pub msgpool: i32,
+    pub msgmap: i32,
+    pub msgmax: i32,
+    pub msgmnb: i32,
+    pub msgmni: i32,
+    pub msgssz: i32,
+    pub msgtql: i32,
+    pub msgseg: u16,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_shminfo {
+    pub shmmax: u64,
+    pub shmmin: u64,
+    pub shmmni: u64,
+    pub shmseg: u64,
+    pub shmall: u64,
+    pub __glibc_reserved1: u64,
+    pub __glibc_reserved2: u64,
+    pub __glibc_reserved3: u64,
+    pub __glibc_reserved4: u64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_shm_info {
+    pub used_ids: i32,
+    pub shm_tot: u64,
+    pub shm_rss: u64,
+    pub shm_swp: u64,
+    pub swap_attempts: u64,
+    pub swap_successes: u64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_seminfo {
+    pub semmap: i32,
+    pub semmni: i32,
+    pub semmns: i32,
+    pub semmnu: i32,
+    pub semmsl: i32,
+    pub semopm: i32,
+    pub semume: i32,
+    pub semusz: i32,
+    pub semvmx: i32,
+    pub semaem: i32,
+}
+
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
 pub struct Elf32_Ehdr {
@@ -3544,6 +4071,120 @@ pub struct Elf64_Vernaux {
     pub vna_next: [u32; 1],
 }
 
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Chdr {
+    pub ch_type: [u32; 1],
+    pub ch_size: [u32; 1],
+    pub ch_addralign: [u32; 1],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union Elf32_auxv_t__a_un {
+    pub a_val: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_auxv_t {
+    pub a_type: u32,
+    pub a_un: Elf32_auxv_t__a_un,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Verdef {
+    pub vd_version: [u16; 1],
+    pub vd_flags: [u16; 1],
+    pub vd_ndx: [u16; 1],
+    pub vd_cnt: [u16; 1],
+    pub vd_hash: [u32; 1],
+    pub vd_aux: [u32; 1],
+    pub vd_next: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Verdaux {
+    pub vda_name: [u32; 1],
+    pub vda_next: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Verneed {
+    pub vn_version: [u16; 1],
+    pub vn_cnt: [u16; 1],
+    pub vn_file: [u32; 1],
+    pub vn_aux: [u32; 1],
+    pub vn_next: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Vernaux {
+    pub vna_hash: [u32; 1],
+    pub vna_flags: [u16; 1],
+    pub vna_other: [u16; 1],
+    pub vna_name: [u32; 1],
+    pub vna_next: [u32; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Syminfo {
+    pub si_boundto: [u16; 1],
+    pub si_flags: [u16; 1],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Move {
+    pub m_value: [u64; 1],
+    pub m_info: [u32; 1],
+    pub m_poffset: [u32; 1],
+    pub m_repeat: [u16; 1],
+    pub m_stride: [u16; 3],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_Lib {
+    pub l_name: [u32; 1],
+    pub l_time_stamp: [u32; 1],
+    pub l_checksum: [u32; 1],
+    pub l_version: [u32; 1],
+    pub l_flags: [u32; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct Elf64_Syminfo {
+    pub si_boundto: u16,
+    pub si_flags: u16,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct Elf64_Move {
+    pub m_value: u64,
+    pub m_info: u64,
+    pub m_poffset: u64,
+    pub m_repeat: u16,
+    pub m_stride: u16,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf64_Lib {
+    pub l_name: [u32; 1],
+    pub l_time_stamp: [u32; 1],
+    pub l_checksum: [u32; 1],
+    pub l_version: [u32; 1],
+    pub l_flags: [u32; 1],
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union struct_user__anon_792 {
@@ -3629,5 +4270,1004 @@ pub struct struct_res_sym {
     pub number: i32,
     pub name: usize,
     pub humanname: usize,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_td_thrhandle {
+    pub th_ta_p: usize,
+    pub th_unique: [u64; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_td_thr_events {
+    pub event_bits: [u32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_td_notify__u {
+    pub bptaddr: [u64; 1],
+    pub syscallno: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_td_notify {
+    pub r#type: td_notify_e,
+    pub u: struct_td_notify__u,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_td_event_msg__msg {
+    pub data: u64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_td_event_msg {
+    pub event: td_event_e,
+    pub th_p: usize,
+    pub msg: struct_td_event_msg__msg,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_td_ta_stats {
+    pub nthreads: i32,
+    pub r_concurrency: i32,
+    pub nrunnable_num: i32,
+    pub nrunnable_den: i32,
+    pub a_concurrency_num: i32,
+    pub a_concurrency_den: i32,
+    pub nlwps_num: i32,
+    pub nlwps_den: i32,
+    pub nidle_num: i32,
+    pub nidle_den: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_td_thrinfo__ti_events {
+    pub event_bits: [u32; 2],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_td_thrinfo {
+    pub ti_ta_p: usize,
+    pub ti_user_flags: u32,
+    pub ti_tid: [u64; 1],
+    pub ti_tls: usize,
+    pub ti_startfunc: [u64; 1],
+    pub ti_stkbase: [u64; 1],
+    pub ti_stksize: i64,
+    pub ti_ro_area: [u64; 1],
+    pub ti_ro_size: i32,
+    pub ti_state: td_thr_state_e,
+    pub ti_db_suspended: u8,
+    pub ti_type: td_thr_type_e,
+    pub ti_pc: i64,
+    pub ti_sp: i64,
+    pub ti_flags: i16,
+    pub ti_pri: i32,
+    pub ti_lid: [u64; 1],
+    pub ti_sigmask: sigset_t,
+    pub ti_traceme: u8,
+    pub ti_preemptflag: u8,
+    pub ti_pirecflag: u8,
+    pub ti_pending: sigset_t,
+    pub ti_events: struct_td_thrinfo__ti_events,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct td_eventbuf_t__eventmask {
+    pub event_bits: [u32; 2],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct td_eventbuf_t {
+    pub eventmask: td_eventbuf_t__eventmask,
+    pub eventnum: td_event_e,
+    pub eventdata: usize,
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct td_err_e(pub u32);
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct td_event_e(pub u32);
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct td_notify_e(pub u32);
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct td_thr_state_e(pub u32);
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct td_thr_type_e(pub u32);
+
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct ps_err_e(pub u32);
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct prgregset_t(pub [u8; 216]);
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct elf_fpregset_t {
+    pub cwd: u16,
+    pub swd: u16,
+    pub ftw: u16,
+    pub fop: u16,
+    pub rip: u64,
+    pub rdp: u64,
+    pub mxcsr: u32,
+    pub mxcr_mask: u32,
+    pub st_space: [u32; 32],
+    pub xmm_space: [u32; 64],
+    pub padding: [u32; 24],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct prstatus_t {
+    pub pr_info: struct_elf_siginfo,
+    pub pr_cursig: i16,
+    pub pr_sigpend: u64,
+    pub pr_sighold: u64,
+    pub pr_pid: i32,
+    pub pr_ppid: i32,
+    pub pr_pgrp: i32,
+    pub pr_sid: i32,
+    pub pr_utime: struct_timeval,
+    pub pr_stime: struct_timeval,
+    pub pr_cutime: struct_timeval,
+    pub pr_cstime: struct_timeval,
+    pub pr_reg: [u64; 27],
+    pub pr_fpvalid: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct prpsinfo_t {
+    pub pr_state: i8,
+    pub pr_sname: i8,
+    pub pr_zomb: i8,
+    pub pr_nice: i8,
+    pub pr_flag: u64,
+    pub pr_uid: [u32; 1],
+    pub pr_gid: [u32; 1],
+    pub pr_pid: i32,
+    pub pr_ppid: i32,
+    pub pr_pgrp: i32,
+    pub pr_sid: i32,
+    pub pr_fname: [i8; 16],
+    pub pr_psargs: [i8; 80],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct glob64_t {
+    pub gl_pathc: u64,
+    pub gl_pathv: usize,
+    pub gl_offs: u64,
+    pub gl_flags: i32,
+    pub gl_closedir: usize,
+    pub gl_readdir: usize,
+    pub gl_opendir: usize,
+    pub gl_lstat: usize,
+    pub gl_stat: usize,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_igmp {
+    pub igmp_type: u8,
+    pub igmp_code: u8,
+    pub igmp_cksum: u16,
+    pub igmp_group: struct_in_addr,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_aiocb64 {
+    pub aio_fildes: i32,
+    pub aio_lio_opcode: i32,
+    pub aio_reqprio: i32,
+    pub aio_buf: usize,
+    pub aio_nbytes: u64,
+    pub aio_sigevent: struct_sigevent,
+    pub __next_prio: usize,
+    pub __abs_prio: i32,
+    pub __policy: i32,
+    pub __error_code: i32,
+    pub __return_value: i64,
+    pub aio_offset: i64,
+    pub __glibc_reserved: [i8; 32],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union fpos64_t__state__value {
+    pub __wch: u32,
+    pub __wchb: [i8; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct fpos64_t__state {
+    pub __count: i32,
+    pub __value: fpos64_t__state__value,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct fpos64_t {
+    pub __pos: i64,
+    pub __state: fpos64_t__state,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_termio {
+    pub c_iflag: u16,
+    pub c_oflag: u16,
+    pub c_cflag: u16,
+    pub c_lflag: u16,
+    pub c_line: u8,
+    pub c_cc: [u8; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct CTL_MSG {
+    pub vers: u8,
+    pub r#type: u8,
+    pub answer: u8,
+    pub pad: u8,
+    pub id_num: u32,
+    pub addr: struct_osockaddr,
+    pub ctl_addr: struct_osockaddr,
+    pub pid: i32,
+    pub l_name: [i8; 12],
+    pub r_name: [i8; 12],
+    pub r_tty: [i8; 16],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct CTL_RESPONSE {
+    pub vers: u8,
+    pub r#type: u8,
+    pub answer: u8,
+    pub pad: u8,
+    pub id_num: u32,
+    pub addr: struct_osockaddr,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_osockaddr {
+    pub sa_family: u16,
+    pub sa_data: [u8; 14],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_whod {
+    pub wd_vers: i8,
+    pub wd_type: i8,
+    pub wd_pad: [i8; 2],
+    pub wd_sendtime: i32,
+    pub wd_recvtime: i32,
+    pub wd_hostname: [i8; 32],
+    pub wd_loadav: [i32; 3],
+    pub wd_boottime: i32,
+    pub wd_we: [struct_whoent; 42],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_whoent {
+    pub we_utmp: struct_outmp,
+    pub we_idle: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_outmp {
+    pub out_line: [i8; 8],
+    pub out_name: [i8; 8],
+    pub out_time: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_tsp__tsp_u {
+    pub tspu_time: struct_timeval,
+    pub tspu_hopcnt: i8,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_tsp {
+    pub tsp_type: u8,
+    pub tsp_vers: u8,
+    pub tsp_seq: u16,
+    pub tsp_u: struct_tsp__tsp_u,
+    pub tsp_name: [i8; 64],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_rip__ripun {
+    pub ru_nets: [struct_netinfo; 1],
+    pub ru_tracefile: [i8; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_rip {
+    pub rip_cmd: u8,
+    pub rip_vers: u8,
+    pub rip_res1: [u8; 2],
+    pub ripun: struct_rip__ripun,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_netinfo {
+    pub rip_dst: struct_sockaddr,
+    pub rip_metric: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ax25_address {
+    pub ax25_call: [i8; 7],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct rose_address {
+    pub rose_addr: [i8; 5],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ax25 {
+    pub sax25_family: u16,
+    pub sax25_call: ax25_address,
+    pub sax25_ndigis: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_full_sockaddr_ax25 {
+    pub fsa_ax25: struct_sockaddr_ax25,
+    pub fsa_digipeater: [ax25_address; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_routes_struct {
+    pub port_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub digi_count: u8,
+    pub digi_addr: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_route_opt_struct {
+    pub port_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub cmd: i32,
+    pub arg: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_ctl_struct {
+    pub port_addr: ax25_address,
+    pub source_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub cmd: u32,
+    pub arg: u64,
+    pub digi_count: u8,
+    pub digi_addr: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_info_struct {
+    pub n2: u32,
+    pub n2count: u32,
+    pub t1: u32,
+    pub t1timer: u32,
+    pub t2: u32,
+    pub t2timer: u32,
+    pub t3: u32,
+    pub t3timer: u32,
+    pub idle: u32,
+    pub idletimer: u32,
+    pub state: u32,
+    pub rcv_q: u32,
+    pub snd_q: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_fwd_struct {
+    pub port_from: ax25_address,
+    pub port_to: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_route_struct {
+    pub r#type: i32,
+    pub callsign: ax25_address,
+    pub device: [i8; 16],
+    pub quality: u32,
+    pub mnemonic: [i8; 7],
+    pub neighbour: ax25_address,
+    pub obs_count: u32,
+    pub ndigis: u32,
+    pub digipeaters: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_rose {
+    pub srose_family: u16,
+    pub srose_addr: rose_address,
+    pub srose_call: ax25_address,
+    pub srose_ndigis: i32,
+    pub srose_digi: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_full_sockaddr_rose {
+    pub srose_family: u16,
+    pub srose_addr: rose_address,
+    pub srose_call: ax25_address,
+    pub srose_ndigis: u32,
+    pub srose_digis: [ax25_address; 6],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_rose_route_struct {
+    pub address: rose_address,
+    pub mask: u16,
+    pub neighbour: ax25_address,
+    pub device: [i8; 16],
+    pub ndigis: u8,
+    pub digipeaters: [ax25_address; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_rose_cause_struct {
+    pub cause: u8,
+    pub diagnostic: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_rose_facilities_struct {
+    pub source_addr: rose_address,
+    pub dest_addr: rose_address,
+    pub source_call: ax25_address,
+    pub dest_call: ax25_address,
+    pub source_ndigis: u8,
+    pub dest_ndigis: u8,
+    pub source_digis: [ax25_address; 6],
+    pub dest_digis: [ax25_address; 6],
+    pub rand: u32,
+    pub fail_addr: rose_address,
+    pub fail_call: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ipx {
+    pub sipx_family: u16,
+    pub sipx_port: u16,
+    pub sipx_network: u32,
+    pub sipx_node: [u8; 6],
+    pub sipx_type: u8,
+    pub sipx_zero: u8,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_route_definition {
+    pub ipx_network: u64,
+    pub ipx_router_network: u64,
+    pub ipx_router_node: [u8; 6],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_interface_definition {
+    pub ipx_network: u64,
+    pub ipx_device: [u8; 16],
+    pub ipx_dlink_type: u8,
+    pub ipx_special: u8,
+    pub ipx_node: [u8; 6],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_config_data {
+    pub ipxcfg_auto_select_primary: u8,
+    pub ipxcfg_auto_create_interfaces: u8,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_route_def {
+    pub ipx_network: u64,
+    pub ipx_router_network: u64,
+    pub ipx_router_node: [u8; 6],
+    pub ipx_device: [u8; 16],
+    pub ipx_flags: u16,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ec {
+    pub sec_family: u16,
+    pub port: u8,
+    pub cb: u8,
+    pub r#type: u8,
+    pub addr: struct_ec_addr,
+    pub cookie: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ec_addr {
+    pub station: u8,
+    pub net: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ash {
+    pub sash_family: u16,
+    pub sash_ifindex: i32,
+    pub sash_channel: u8,
+    pub sash_plen: u32,
+    pub sash_prefix: [u8; 16],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_parms_struct {
+    pub port_addr: ax25_address,
+    pub values: [u16; 20],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_bpqaddr_struct {
+    pub dev: [i8; 16],
+    pub addr: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_parms_struct {
+    pub quality: u32,
+    pub obs_count: u32,
+    pub ttl: u32,
+    pub timeout: u32,
+    pub ack_delay: u32,
+    pub busy_delay: u32,
+    pub tries: u32,
+    pub window: u32,
+    pub paclen: u32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_ctl_struct {
+    pub index: u8,
+    pub id: u8,
+    pub cmd: u32,
+    pub arg: u64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_stats {
+    pub p: struct_pppstat,
+    pub vj: struct_vjstat,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_pppstat {
+    pub ppp_discards: u32,
+    pub ppp_ibytes: u32,
+    pub ppp_ioctects: u32,
+    pub ppp_ipackets: u32,
+    pub ppp_ierrors: u32,
+    pub ppp_ilqrs: u32,
+    pub ppp_obytes: u32,
+    pub ppp_ooctects: u32,
+    pub ppp_opackets: u32,
+    pub ppp_oerrors: u32,
+    pub ppp_olqrs: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_vjstat {
+    pub vjs_packets: u32,
+    pub vjs_compressed: u32,
+    pub vjs_searches: u32,
+    pub vjs_misses: u32,
+    pub vjs_uncompressedin: u32,
+    pub vjs_compressedin: u32,
+    pub vjs_errorin: u32,
+    pub vjs_tossed: u32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_compstat {
+    pub unc_bytes: u32,
+    pub unc_packets: u32,
+    pub comp_bytes: u32,
+    pub comp_packets: u32,
+    pub inc_bytes: u32,
+    pub inc_packets: u32,
+    pub in_count: u32,
+    pub bytes_out: u32,
+    pub ratio: f64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_comp_stats {
+    pub c: struct_compstat,
+    pub d: struct_compstat,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle {
+    pub xmit_idle: [u64; 1],
+    pub recv_idle: [u64; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle32 {
+    pub xmit_idle: i32,
+    pub recv_idle: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle64 {
+    pub xmit_idle: i64,
+    pub recv_idle: i64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_npioctl {
+    pub protocol: i32,
+    pub mode: [u32; 1],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_option_data {
+    pub ptr: usize,
+    pub length: u32,
+    pub transmit: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifpppstatsreq {
+    pub b: struct_ifreq,
+    pub stats: struct_ppp_stats,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifpppcstatsreq {
+    pub b: struct_ifreq,
+    pub stats: struct_ppp_comp_stats,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_group_req {
+    pub gr_interface: u32,
+    pub gr_group: struct_sockaddr_storage,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_group_filter {
+    pub gf_interface: u32,
+    pub gf_group: struct_sockaddr_storage,
+    pub gf_fmode: u32,
+    pub gf_numsrc: u32,
+    pub gf_slist: [struct_sockaddr_storage; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip_msfilter {
+    pub imsf_multiaddr: struct_in_addr,
+    pub imsf_interface: struct_in_addr,
+    pub imsf_fmode: u32,
+    pub imsf_numsrc: u32,
+    pub imsf_slist: [struct_in_addr; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ip_opts {
+    pub ip_dst: struct_in_addr,
+    pub ip_opts: [i8; 40],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_timestamp {
+    pub len: u8,
+    pub ptr: u8,
+    pub flags: [u8; 1],
+    pub data: [u32; 9],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_pkt {
+    pub spkt_family: u16,
+    pub spkt_device: [u8; 14],
+    pub spkt_protocol: u16,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf32_RegInfo {
+    pub ri_gprmask: [u32; 1],
+    pub ri_cprmask: [u32; 4],
+    pub ri_gp_value: [u32; 1],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Elf32_gptab__gt_header {
+    pub gt_current_g_value: [u32; 1],
+    pub gt_unused: [u32; 1],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Elf32_gptab__gt_entry {
+    pub gt_g_value: [u32; 1],
+    pub gt_bytes: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub union Elf32_gptab {
+    pub gt_header: Elf32_gptab__gt_header,
+    pub gt_entry: Elf32_gptab__gt_entry,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_MIPS_ABIFlags_v0 {
+    pub version: [u16; 1],
+    pub isa_level: u8,
+    pub isa_rev: u8,
+    pub gpr_size: u8,
+    pub cpr1_size: u8,
+    pub cpr2_size: u8,
+    pub fp_abi: u8,
+    pub isa_ext: [u32; 1],
+    pub ases: [u32; 1],
+    pub flags1: [u32; 1],
+    pub flags2: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_Options {
+    pub kind: u8,
+    pub size: u8,
+    pub section: [u16; 1],
+    pub info: [u32; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct Elf_Options_Hw {
+    pub hwp_flags1: [u32; 1],
+    pub hwp_flags2: [u32; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_atalk_addr {
+    pub s_net: [u16; 1],
+    pub s_node: u8,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_atalk_netrange {
+    pub nr_phase: u8,
+    pub nr_firstnet: [u16; 1],
+    pub nr_lastnet: [u16; 1],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_at {
+    pub sat_family: [u16; 1],
+    pub sat_port: u8,
+    pub sat_addr: struct_atalk_addr,
+    pub sat_zero: [i8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_fddi_header {
+    pub fddi_fc: u8,
+    pub fddi_dhost: [u8; 6],
+    pub fddi_shost: [u8; 6],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_tr_statistics {
+    pub rx_packets: u64,
+    pub tx_packets: u64,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    pub rx_errors: u64,
+    pub tx_errors: u64,
+    pub rx_dropped: u64,
+    pub tx_dropped: u64,
+    pub multicast: u64,
+    pub transmit_collision: u64,
+    pub line_errors: u64,
+    pub internal_errors: u64,
+    pub burst_errors: u64,
+    pub A_C_errors: u64,
+    pub abort_delimiters: u64,
+    pub lost_frames: u64,
+    pub recv_congest_count: u64,
+    pub frame_copied_errors: u64,
+    pub frequency_errors: u64,
+    pub token_errors: u64,
+    pub dummy1: u64,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trh_hdr {
+    pub ac: u8,
+    pub fc: u8,
+    pub daddr: [u8; 6],
+    pub saddr: [u8; 6],
+    pub rcf: u16,
+    pub rseg: [u16; 8],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trllc {
+    pub dsap: u8,
+    pub ssap: u8,
+    pub llc: u8,
+    pub protid: [u8; 3],
+    pub ethertype: u16,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_trn_hdr {
+    pub trn_ac: u8,
+    pub trn_fc: u8,
+    pub trn_dhost: [u8; 6],
+    pub trn_shost: [u8; 6],
+    pub trn_rcf: u16,
+    pub trn_rseg: [u16; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union struct_shaperconf__ss_u {
+    pub ssu_name: [i8; 14],
+    pub ssu_speed: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_shaperconf {
+    pub ss_cmd: u16,
+    pub ss_u: struct_shaperconf__ss_u,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_iucv {
+    pub siucv_family: u16,
+    pub siucv_port: u16,
+    pub siucv_addr: u32,
+    pub siucv_nodeid: [i8; 8],
+    pub siucv_user_id: [i8; 8],
+    pub siucv_name: [i8; 8],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_r_debug_extended {
+    pub base: struct_r_debug,
+    pub r_next: usize,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ns_tsig_key {
+    pub name: [i8; 1025],
+    pub alg: [i8; 1025],
+    pub data: usize,
+    pub len: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ns_tcp_tsig_state {
+    pub counter: i32,
+    pub key: usize,
+    pub ctx: usize,
+    pub sig: [u8; 512],
+    pub siglen: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct__ns_flagdata {
+    pub mask: i32,
+    pub shift: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_gaih_addrtuple {
+    pub next: usize,
+    pub name: usize,
+    pub family: i32,
+    pub addr: [u32; 4],
+    pub scopeid: u32,
 }
 

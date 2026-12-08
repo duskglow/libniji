@@ -2,13 +2,26 @@
 /* netinet/if_fddi.h: FDDI */
 #ifndef __NIJI_H_netinet_if_fddi_h
 #define __NIJI_H_netinet_if_fddi_h 1
+#define _NETINET_IF_FDDI_H 1
 
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
+/* The FDDI_K_* sizes and struct fddihdr are the kernel's (R-H7: net-tools). */
+#include <linux/if_fddi.h>
 
 __NIJI_BEGIN_C
 
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_fddi_header
+#  define __NIJI_D_struct_fddi_header 1
+struct fddi_header {
+  unsigned char fddi_fc;
+  unsigned char fddi_dhost[6];
+  unsigned char fddi_shost[6];
+};
+# endif
+#endif
 #if __NIJI_POSIX >= 199506
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
@@ -17,6 +30,24 @@ union pthread_attr_t {
   long __align;
 };
 typedef union pthread_attr_t pthread_attr_t;
+# endif
+#endif
+#if 1
+# define FDDI_K_8022_DLEN 4475
+# define FDDI_K_8022_HLEN 16
+# ifndef FDDI_K_8022_ZLEN
+#  define FDDI_K_8022_ZLEN 16
+# endif
+# define FDDI_K_ALEN 6
+# define FDDI_K_LLC_LEN 4491
+# define FDDI_K_LLC_ZLEN 13
+# ifndef FDDI_K_OUI_LEN
+#  define FDDI_K_OUI_LEN 3
+# endif
+# define FDDI_K_SNAP_DLEN 4470
+# define FDDI_K_SNAP_HLEN 21
+# ifndef FDDI_K_SNAP_ZLEN
+#  define FDDI_K_SNAP_ZLEN 21
 # endif
 #endif
 

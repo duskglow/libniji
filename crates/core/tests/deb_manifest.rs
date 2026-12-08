@@ -8,7 +8,9 @@
 //!   text source and description exists, every product a file row names is one the build
 //!   writes (`target/niji`), and every product the build writes is shipped by a file row or
 //!   listed in manifest.py's `UNSHIPPED`: a bad or missing row fails here, not in a package build;
-//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s;
+//!   the charmap rows are exactly `spec/encoding/charmaps.tsv`'s; `debian/control`'s binary stanzas
+//!   repeat `control.tsv`'s fields, and its Build-Depends, the workspace's `rust-version` and the
+//!   pin in `rust-toolchain.toml` name one compiler;
 //! * a file in a product directory that file rows read from (`charmaps/`) with no row of its own
 //!   fails the lint;
 //! * the coexisting flavour (niji6, niji6-dev) built from the products with `build.sh --products`
@@ -36,13 +38,18 @@ fn root() -> PathBuf {
 
 /// The data and the code that read it, named here as paths so that `cargo xtask affected` selects
 /// this test for a change to any of them.
-const FILES: [&str; 7] = [
+const FILES: [&str; 10] = [
     "tools/deb/manifest.tsv",
     "tools/deb/control.tsv",
     "tools/deb/manifest.py",
     "tools/deb/build.sh",
     "tools/deb/check.sh",
     "tools/deb/check-system.sh",
+    // Its binary stanzas repeat control.tsv's fields: lint checks them.
+    "debian/control",
+    // The toolchain pin and the declared rust-version, which lint keeps in step with Build-Depends.
+    "rust-toolchain.toml",
+    "Cargo.toml",
     // The charmaps libc6 ships: lint checks the manifest's charmap rows against it.
     "spec/encoding/charmaps.tsv",
 ];
@@ -54,6 +61,117 @@ const LIBM_SO: [&str; 4] = ["tools/deb/coexist/libm-so.ld", "tools/deb/system/li
 fn lint(products: &std::path::Path) -> (bool, String) {
     let o = Command::new("python3").arg(root().join(FILES[2])).arg("lint").arg("--products").arg(products).output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+/// A copy of the files `manifest.py` reads in `dir`, with one of them rewritten (`path`, `from` -> `to`, once).
+fn drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) {
+    let _ = std::fs::remove_dir_all(dir);
+    for p in ["tools/deb", "debian", "spec/encoding"] {
+        std::fs::create_dir_all(dir.join(p).parent().unwrap()).unwrap();
+        assert!(Command::new("cp").arg("-a").arg(root().join(p)).arg(dir.join(p)).status().unwrap().success(), "copy {p}");
+    }
+    for p in ["Cargo.toml", "rust-toolchain.toml"] {
+        std::fs::copy(root().join(p), dir.join(p)).unwrap();
+    }
+    let text = std::fs::read_to_string(dir.join(path)).unwrap();
+    assert_eq!(text.matches(from).count(), 1, "{path}: {from:?} once");
+    std::fs::write(dir.join(path), text.replacen(from, to, 1)).unwrap();
+}
+
+/// `manifest.py lint` on a copy of the files it reads, after one of them was rewritten (`drifted`).
+fn lint_drifted(dir: &std::path::Path, path: &str, from: &str, to: &str) -> (bool, String) {
+    drifted(dir, path, from, to);
+    let o = Command::new("python3").arg(dir.join("tools/deb/manifest.py")).arg("lint").output().unwrap();
+    (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+}
+
+/// `manifest.py control system PKG` (the copy in `dir`) of source version 2.39+niji20261202.2-1 with the
+/// binNMU suffix `binnmu`: (Version, the Source, relation and Provides lines).
+fn control_fields(dir: &std::path::Path, pkg: &str, binnmu: &str) -> (String, Vec<String>) {
+    let o = Command::new("python3")
+        .arg(dir.join("tools/deb/manifest.py"))
+        .args(["control", "system", pkg, "--version", "2.39+niji20261202.2-1", "--abi", "2.39", "--maint", "M"])
+        .args(["--installed-size", "1", "--provides", "p", "--binnmu", binnmu])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "manifest.py control {pkg}: {}", String::from_utf8_lossy(&o.stderr));
+    let text = String::from_utf8(o.stdout).unwrap();
+    let version = text.lines().find_map(|l| l.strip_prefix("Version: ")).unwrap_or_default().to_string();
+    let rels = text.lines().filter(|l| ["Source:", "Depends:", "Recommends:", "Provides:"].iter().any(|f| l.starts_with(f))).map(str::to_string).collect();
+    (version, rels)
+}
+
+#[test]
+fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
+    // no spec clause (packaging; DSC-BINNMU, deb-control(5), deb-changelog(5) binary-only): a binNMU rebuilds
+    // the Architecture: amd64 packages only, so their versions and the `(= ...)` relations among them carry
+    // the suffix, while an Architecture: all package (locales, libc-l10n) and every relation on one keep the
+    // source version. control.tsv has no relation on locales or libc-l10n yet: the copy adds one to libc6.
+    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): a package whose version is not the source's names the source
+    // version in Source, so an archive can match it to the .dsc; one whose version is the source's does not.
+    if tools_missing(&["python3", "cp"]) {
+        return;
+    }
+    let dir = root().join("target/deb-manifest-binnmu").join(std::process::id().to_string());
+    let row = "libc6\tRecommends\tlocales (= $version), libc-l10n (= $version) | libc6-dbg (= $version)\n";
+    drifted(&dir, "tools/deb/control.tsv", "libc6\tProvides\t$provides\n", &format!("libc6\tProvides\t$provides\n{row}"));
+    let (src, bin) = ("2.39+niji20261202.2-1", "2.39+niji20261202.2-1+0yohane1");
+    let (v, rels) = control_fields(&dir, "libc6", "+0yohane1");
+    assert_eq!(v, bin, "libc6's version");
+    let want = format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {bin})");
+    assert!(rels.contains(&want), "libc6: {rels:?}, not {want:?}");
+    assert!(rels.contains(&format!("Source: niji ({src})")), "libc6: {rels:?}");
+    for pkg in ["locales", "libc-l10n"] {
+        let (v, rels) = control_fields(&dir, pkg, "+0yohane1");
+        assert_eq!(v, src, "{pkg} (Architecture: all) keeps the source version");
+        assert!(rels.contains(&"Source: niji".to_string()), "{pkg}: {rels:?}");
+    }
+    let (v, rels) = control_fields(&dir, "libc6-dev", "+0yohane1");
+    assert_eq!(v, bin, "libc6-dev's version");
+    let want = [
+        format!("Source: niji ({src})"),
+        format!("Depends: libc6 (= {bin}), libc-dev-bin (= {bin}), linux-libc-dev, libcrypt-dev, rpcsvc-proto"),
+        format!("Provides: libc-dev (= {bin})"),
+    ];
+    assert_eq!(rels, want, "libc6-dev's relations");
+    for pkg in ["libc-bin", "libc-dev-bin", "libc6-dbg"] {
+        let (v, rels) = control_fields(&dir, pkg, "+0yohane1");
+        assert_eq!(v, bin, "{pkg}'s version");
+        assert!(rels.contains(&format!("Depends: libc6 (= {bin})")), "{pkg}: {rels:?}");
+        assert!(rels.contains(&format!("Source: niji ({src})")), "{pkg}: {rels:?}");
+    }
+    // A plain build: one version everywhere.
+    let (v, rels) = control_fields(&dir, "libc6", "");
+    assert_eq!((v.as_str(), rels.iter().any(|r| r == &format!("Recommends: locales (= {src}), libc-l10n (= {src}) | libc6-dbg (= {src})"))), (src, true), "plain: {rels:?}");
+    assert!(rels.contains(&"Source: niji".to_string()), "plain libc6: {rels:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn debian_control_or_compiler_drift_fails_lint() {
+    // no spec clause (packaging: debian/control repeats control.tsv; Build-Depends names the declared minimum compiler).
+    if tools_missing(&["python3", "cp"]) {
+        return;
+    }
+    let dir = root().join("target/deb-manifest-drift").join(std::process::id().to_string());
+    let (ok, out) = lint_drifted(&dir, "Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95.0\"");
+    assert!(ok, "lint fails on an unchanged copy:\n{out}");
+    let cases = [
+        ("debian/control", "Priority: required", "Priority: optional", "libc-bin has"),
+        ("debian/control", "Package: niji6-dev\n", "Package: niji7-dev\n", "binary stanzas"),
+        ("debian/control", "Description: libniji C library: shared libraries", "Description: shared libraries", "synopsis"),
+        ("debian/control", "Package: libc6\n", "Package: libc6\nDepends: x\n", "libc6 has Depends"),
+        ("debian/control", "rustc (>= 1.95.0)", "rustc (>= 1.85)", "no rustc"),
+        // rust-version moves without Build-Depends, is not an exact release, or is newer than the pin.
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.96.1\"", "no cargo (>= 1.96.1)"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.95\"", "exact release"),
+        ("Cargo.toml", "rust-version = \"1.95.0\"", "rust-version = \"1.100.0\"", "newer than"),
+    ];
+    for (path, from, to, want) in cases {
+        let (ok, out) = lint_drifted(&dir, path, from, to);
+        assert!(!ok && out.contains(want), "{path}: {from:?} -> {to:?} gives no lint failure naming {want:?}:\n{out}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn tools_missing(tools: &[&str]) -> bool {
@@ -139,14 +257,24 @@ fn an_unshipped_file_in_a_shipped_product_directory_fails_lint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The source package's version of the coexist builds below (tools/deb/source.sh: the system flavour's
+/// version of the same date and serial).
+const COEXIST_SOURCE: &str = "2.39+niji19700101.1-1";
+
 /// The coexisting flavour's packages built from `products` with `build.sh --products` into `work`;
 /// returns the directory holding the `.deb` files.
 fn build_coexist(products: &std::path::Path, work: &std::path::Path) -> PathBuf {
+    build_coexist_binnmu(products, work, "")
+}
+
+/// `build_coexist` with the binNMU suffix `binnmu` (NIJI_DEB_BINNMU; empty: a plain build).
+fn build_coexist_binnmu(products: &std::path::Path, work: &std::path::Path, binnmu: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(work);
     let out = work.join("out");
     let o = Command::new("sh")
+        .env("NIJI_DEB_BINNMU", binnmu)
         .arg(root().join(FILES[3]))
-        .args(["--version", "0.0~snapshot19700101+000000000000"])
+        .args(["--version", "0.0~snapshot19700101.1+000000000000", "--source-version", COEXIST_SOURCE])
         .arg("--products")
         .arg(products)
         .arg("--work")
@@ -167,9 +295,65 @@ fn coexist_packages_are_the_manifest() {
     }
     let work = root().join("target/deb-manifest").join(std::process::id().to_string());
     let out = build_coexist(&products(), &work);
-    let o = Command::new("python3").arg(root().join(FILES[2])).args(["check", "coexist"]).arg(&out).output().unwrap();
-    let report = String::from_utf8_lossy(&o.stdout);
-    assert!(o.status.success() && report.is_empty(), "the packages differ from the manifest:\n{report}{}", String::from_utf8_lossy(&o.stderr));
+    let check = |dir: &std::path::Path, binnmu: &str| {
+        let mut c = Command::new("python3");
+        c.arg(root().join(FILES[2])).args(["check", "coexist"]).arg(dir);
+        if !binnmu.is_empty() {
+            c.args(["--binnmu", binnmu]);
+        }
+        let o = c.output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (ok, report) = check(&out, "");
+    assert!(ok && report.is_empty(), "the packages differ from the manifest:\n{report}");
+    // DSC-BINNMU (deb-changelog(5) binary-only): the same packages as a binNMU carry the suffix in their
+    // versions, file names and `(= ...)` relations, and pass the check that is told the suffix.
+    let nmu_work = work.join("binnmu");
+    let nmu = build_coexist_binnmu(&products(), &nmu_work, "+0yohane1");
+    let v = "0.0~snapshot19700101.1+000000000000+0yohane1";
+    for p in ["niji6", "niji6-dev"] {
+        assert!(nmu.join(format!("{p}_{v}_amd64.deb")).exists(), "{p}_{v}_amd64.deb was not written");
+    }
+    let (ok, report) = check(&nmu, "+0yohane1");
+    assert!(ok && report.is_empty(), "the binNMU packages differ from the manifest:\n{report}");
+    // Wrong or missing suffixes, and two source versions in one set, fail the check.
+    for (dir, binnmu, want) in [(&nmu, "+0yohane2", "lacks the binNMU suffix"), (&out, "+0yohane1", "lacks the binNMU suffix")] {
+        let (ok, report) = check(dir, binnmu);
+        assert!(!ok && report.contains(want), "{} --binnmu {binnmu}: no failure naming {want:?}:\n{report}", dir.display());
+    }
+    let mixed = work.join("mixed");
+    std::fs::create_dir_all(&mixed).unwrap();
+    std::fs::copy(out.join("niji6_0.0~snapshot19700101.1+000000000000_amd64.deb"), mixed.join("niji6.deb")).unwrap();
+    std::fs::copy(nmu.join(format!("niji6-dev_{v}_amd64.deb")), mixed.join("niji6-dev.deb")).unwrap();
+    let (ok, report) = check(&mixed, "");
+    assert!(!ok && report.contains("more than one source version"), "a plain niji6 with a binNMU niji6-dev passes:\n{report}");
+    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): niji6's version is never the source's, so its Source names the
+    // source version, plain or binNMU; a Source without it, or of another snapshot, fails the check.
+    for (dir, want) in [(&out, "0.0~snapshot19700101.1+000000000000"), (&nmu, v)] {
+        let deb = dir.join(format!("niji6_{want}_amd64.deb"));
+        let o = Command::new("dpkg-deb").arg("-f").arg(&deb).args(["Source", "Version"]).output().unwrap();
+        let got = String::from_utf8_lossy(&o.stdout).to_string();
+        assert_eq!(got, format!("Source: niji ({COEXIST_SOURCE})\nVersion: {want}\n"), "{}", deb.display());
+    }
+    for (bad, want) in [("niji", "Source is 'niji'"), ("niji (2.39+niji19700102.1-1)", "Source is 'niji (2.39+niji19700102.1-1)'")] {
+        let set = work.join("bad-source");
+        let _ = std::fs::remove_dir_all(&set);
+        std::fs::create_dir_all(&set).unwrap();
+        std::fs::copy(out.join("niji6-dev_0.0~snapshot19700101.1+000000000000_amd64.deb"), set.join("niji6-dev.deb")).unwrap();
+        let tree = work.join("bad-source-tree");
+        let _ = std::fs::remove_dir_all(&tree);
+        let ok = Command::new("dpkg-deb").arg("-R").arg(out.join("niji6_0.0~snapshot19700101.1+000000000000_amd64.deb")).arg(&tree).status().unwrap();
+        assert!(ok.success(), "dpkg-deb -R niji6");
+        let control = tree.join("DEBIAN/control");
+        let text = std::fs::read_to_string(&control).unwrap();
+        let from = format!("Source: niji ({COEXIST_SOURCE})\n");
+        assert!(text.contains(&from), "niji6's control has no {from:?}");
+        std::fs::write(&control, text.replace(&from, &format!("Source: {bad}\n"))).unwrap();
+        let ok = Command::new("dpkg-deb").args(["--root-owner-group", "-b"]).arg(&tree).arg(set.join("niji6.deb")).output().unwrap();
+        assert!(ok.status.success(), "dpkg-deb -b: {}", String::from_utf8_lossy(&ok.stderr));
+        let (ok, report) = check(&set, "");
+        assert!(!ok && report.contains(want), "niji6 with Source: {bad} passes or fails otherwise:\n{report}");
+    }
     let _ = std::fs::remove_dir_all(&work);
 }
 

@@ -2,6 +2,9 @@
 /* sys/xattr.h: extended attributes (xattr(7)). */
 #ifndef __NIJI_H_sys_xattr_h
 #define __NIJI_H_sys_xattr_h 1
+#ifndef _SYS_XATTR_H
+# define _SYS_XATTR_H 1
+#endif
 
 #include <features.h>
 #include <sys/types.h>
@@ -67,9 +70,6 @@ extern int removexattr (const char *, const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_setxattr 1
 extern int setxattr (const char *, const char *, const void *, unsigned long, int) __NIJI_NOTHROW;
 # endif
-# ifndef _SYS_XATTR_H
-#  define _SYS_XATTR_H 1
-# endif
 #endif
 
 /* The flags of setxattr(2) are an enumeration whose members are also macros. When the kernel's <linux/xattr.h> came
@@ -78,8 +78,8 @@ extern int setxattr (const char *, const char *, const void *, unsigned long, in
 #if 1
 # ifndef XATTR_CREATE
 enum { XATTR_CREATE = 1, XATTR_REPLACE = 2 };
-#  define XATTR_CREATE 1
-#  define XATTR_REPLACE 2
+#  define XATTR_CREATE XATTR_CREATE
+#  define XATTR_REPLACE XATTR_REPLACE
 # endif
 #endif
 

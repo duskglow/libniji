@@ -4,13 +4,29 @@
 #define __NIJI_H_net_route_h 1
 
 #include <features.h>
-#include <stdint.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 
 __NIJI_BEGIN_C
 
+@@owns rt_mss RTMSG_OVERRUN
 @@emit
+
+@@fragments
+
+/* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,
+   HEADERS-STAGE2-GAPS-O: defined in every configuration, an identical redefinition as NLMSG_OVERRUN, 4 with
+   <linux/netlink.h> in either order, no integer constant without it). */
+@@place RTMSG_OVERRUN
+@@if RTMSG_OVERRUN
+# define RTMSG_OVERRUN NLMSG_OVERRUN
+#endif
+@@end
+
+/* route(8)'s maximum segment size of a route is the MTU member of struct rtentry. */
+@@when rtentry
+# define rt_mss rt_mtu
+#endif
 
 __NIJI_END_C
 

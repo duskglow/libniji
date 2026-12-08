@@ -2,6 +2,9 @@
 /* stdio_ext.h: stream state queries (stdio_ext(3)). */
 #ifndef __NIJI_H_stdio_ext_h
 #define __NIJI_H_stdio_ext_h 1
+#ifndef _STDIO_EXT_H
+# define _STDIO_EXT_H 1
+#endif
 
 #include <features.h>
 #include <stdio.h>
@@ -9,37 +12,65 @@
 __NIJI_BEGIN_C
 
 #if 1
+# ifndef __NIJI_D___fbufsize
+#  define __NIJI_D___fbufsize 1
+extern unsigned long __fbufsize (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___flbf
+#  define __NIJI_D___flbf 1
+extern int __flbf (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fpending
+#  define __NIJI_D___fpending 1
+extern unsigned long __fpending (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fpurge
+#  define __NIJI_D___fpurge 1
+extern void __fpurge (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___freadable
+#  define __NIJI_D___freadable 1
+extern int __freadable (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___freading
+#  define __NIJI_D___freading 1
+extern int __freading (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fsetlocking
+#  define __NIJI_D___fsetlocking 1
+extern int __fsetlocking (FILE *, int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fwritable
+#  define __NIJI_D___fwritable 1
+extern int __fwritable (FILE *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___fwriting
+#  define __NIJI_D___fwriting 1
+extern int __fwriting (FILE *) __NIJI_NOTHROW;
+# endif
 # ifndef __NIJI_D__flushlbf
 #  define __NIJI_D__flushlbf 1
 extern void _flushlbf (void);
 # endif
-# ifndef __NIJI_D_enum_FSETLOCKING_BYCALLER
-#  define __NIJI_D_enum_FSETLOCKING_BYCALLER 1
-#  ifndef FSETLOCKING_BYCALLER
-enum { FSETLOCKING_BYCALLER = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FSETLOCKING_INTERNAL
-#  define __NIJI_D_enum_FSETLOCKING_INTERNAL 1
-#  ifndef FSETLOCKING_INTERNAL
-enum { FSETLOCKING_INTERNAL = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_FSETLOCKING_QUERY
-#  define __NIJI_D_enum_FSETLOCKING_QUERY 1
+# ifndef __NIJI_D_anon_FSETLOCKING_BYCALLER
+#  define __NIJI_D_anon_FSETLOCKING_BYCALLER 1
+#  if !defined FSETLOCKING_QUERY || !defined FSETLOCKING_INTERNAL || !defined FSETLOCKING_BYCALLER
+enum {
 #  ifndef FSETLOCKING_QUERY
-enum { FSETLOCKING_QUERY = 0 };
+  FSETLOCKING_QUERY = 0,
+#  endif
+#  ifndef FSETLOCKING_INTERNAL
+  FSETLOCKING_INTERNAL = 1,
+#  endif
+#  ifndef FSETLOCKING_BYCALLER
+  FSETLOCKING_BYCALLER = 2,
+#  endif
+};
 #  endif
 # endif
-# ifndef FSETLOCKING_BYCALLER
-#  define FSETLOCKING_BYCALLER 2
-# endif
-# ifndef FSETLOCKING_INTERNAL
-#  define FSETLOCKING_INTERNAL 1
-# endif
-# ifndef FSETLOCKING_QUERY
-#  define FSETLOCKING_QUERY 0
-# endif
+# define FSETLOCKING_QUERY FSETLOCKING_QUERY
+# define FSETLOCKING_INTERNAL FSETLOCKING_INTERNAL
+# define FSETLOCKING_BYCALLER FSETLOCKING_BYCALLER
 #endif
 
 __NIJI_END_C

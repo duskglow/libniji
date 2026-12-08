@@ -2,6 +2,9 @@
 /* dirent.h: format of directory entries (XSH <dirent.h>). */
 #ifndef __NIJI_H_dirent_h
 #define __NIJI_H_dirent_h 1
+#ifndef _DIRENT_H
+# define _DIRENT_H 1
+#endif
 
 #include <features.h>
 
@@ -40,9 +43,139 @@ struct __dirstream;
 #  define __NIJI_D_DIR 1
 typedef struct __dirstream DIR;
 # endif
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -51,6 +184,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 200809
@@ -63,6 +308,12 @@ typedef unsigned long size_t;
 # ifndef __NIJI_D_ino_t
 #  define __NIJI_D_ino_t 1
 typedef unsigned long ino_t;
+# endif
+#endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_ino64_t
+#  define __NIJI_D_ino64_t 1
+typedef unsigned long ino64_t;
 # endif
 #endif
 #if 1
@@ -94,7 +345,68 @@ extern void rewinddir (DIR *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
+#if __NIJI_LFS64
+# ifndef __NIJI_D_getdirentries64
+#  define __NIJI_D_getdirentries64 1
+extern long getdirentries64 (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
+# endif
+struct dirent64;
+# ifndef __NIJI_D_readdir64
+#  define __NIJI_D_readdir64 1
+extern struct dirent64 *readdir64 (DIR *) __attribute__ ((__nonnull__ (1)));
+# endif
+struct dirent64;
+struct dirent64;
+# ifndef __NIJI_D_readdir64_r
+#  define __NIJI_D_readdir64_r 1
+extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+# endif
+#endif
+#if __NIJI_POSIX >= 1
+struct dirent;
+struct dirent;
+# ifndef __NIJI_D_readdir_r
+#  define __NIJI_D_readdir_r 1
+#  if __NIJI_FOB64
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#  elif __NIJI_POSIX >= 1 && !__NIJI_FOB64
+extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
+#  endif
+# endif
+#endif
+#if __NIJI_POSIX >= 200809
+struct dirent;
+struct dirent;
+# ifndef __NIJI_D_alphasort
+#  define __NIJI_D_alphasort 1
+#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
+extern int alphasort (const struct dirent **, const struct dirent **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
+#  elif __NIJI_FOB64
+extern int alphasort (const struct dirent **, const struct dirent **) __NIJI_NOTHROW __asm__ ("alphasort64") __attribute__ ((__nonnull__ (1, 2), __pure__));
+#  endif
+# endif
+# ifndef __NIJI_D_dirfd
+#  define __NIJI_D_dirfd 1
+extern int dirfd (DIR *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_fdopendir
+#  define __NIJI_D_fdopendir 1
+extern DIR *fdopendir (int) __attribute__ ((__malloc__));
+# endif
+struct dirent;
+struct dirent;
+struct dirent;
+struct dirent;
+# ifndef __NIJI_D_scandir
+#  define __NIJI_D_scandir 1
+#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
+extern int scandir (const char *, struct dirent ***, int (*) (const struct dirent *), int (*) (const struct dirent **, const struct dirent **)) __attribute__ ((__nonnull__ (1, 2)));
+#  elif __NIJI_FOB64
+extern int scandir (const char *, struct dirent ***, int (*) (const struct dirent *), int (*) (const struct dirent **, const struct dirent **)) __asm__ ("scandir64") __attribute__ ((__nonnull__ (1, 2)));
+#  endif
+# endif
+#endif
+#if defined __USE_GNU
 struct dirent64;
 struct dirent64;
 # ifndef __NIJI_D_alphasort64
@@ -150,34 +462,17 @@ struct dirent64;
 extern int versionsort64 (const struct dirent64 **, const struct dirent64 **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
 # endif
 #endif
-#if __NIJI_LFS64
-# ifndef __NIJI_D_getdirentries64
-#  define __NIJI_D_getdirentries64 1
-extern long getdirentries64 (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
-# endif
-struct dirent64;
-# ifndef __NIJI_D_readdir64
-#  define __NIJI_D_readdir64 1
-extern struct dirent64 *readdir64 (DIR *) __attribute__ ((__nonnull__ (1)));
-# endif
-struct dirent64;
-struct dirent64;
-# ifndef __NIJI_D_readdir64_r
-#  define __NIJI_D_readdir64_r 1
-extern int readdir64_r (DIR *, struct dirent64 *, struct dirent64 **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-# endif
-#endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 # ifndef __NIJI_D_getdirentries
 #  define __NIJI_D_getdirentries 1
-#  if __NIJI_MISC && !__NIJI_FOB64
+#  if defined __USE_MISC && !__NIJI_FOB64
 extern long getdirentries (int, char *, unsigned long, long *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 4)));
 #  elif __NIJI_FOB64
 extern long getdirentries (int, char *, unsigned long, long *) __NIJI_NOTHROW __asm__ ("getdirentries64") __attribute__ ((__nonnull__ (2, 4)));
 #  endif
 # endif
 #endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
+#if defined __USE_MISC || __NIJI_XSI >= 400
 # ifndef __NIJI_D_seekdir
 #  define __NIJI_D_seekdir 1
 extern void seekdir (DIR *, long int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -187,320 +482,153 @@ extern void seekdir (DIR *, long int) __NIJI_NOTHROW __attribute__ ((__nonnull__
 extern long int telldir (DIR *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if __NIJI_POSIX >= 1
-struct dirent;
-struct dirent;
-# ifndef __NIJI_D_readdir_r
-#  define __NIJI_D_readdir_r 1
-#  if __NIJI_FOB64
-extern int readdir_r (DIR *, struct dirent *, struct dirent **) __asm__ ("readdir64_r") __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#  elif __NIJI_POSIX >= 1 && !__NIJI_FOB64
-extern int readdir_r (DIR *, struct dirent *, struct dirent **) __attribute__ ((__nonnull__ (1, 2, 3), __deprecated__));
-#  endif
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-struct dirent;
-struct dirent;
-# ifndef __NIJI_D_alphasort
-#  define __NIJI_D_alphasort 1
-#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
-extern int alphasort (const struct dirent **, const struct dirent **) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2), __pure__));
-#  elif __NIJI_FOB64
-extern int alphasort (const struct dirent **, const struct dirent **) __NIJI_NOTHROW __asm__ ("alphasort64") __attribute__ ((__nonnull__ (1, 2), __pure__));
-#  endif
-# endif
-# ifndef __NIJI_D_dirfd
-#  define __NIJI_D_dirfd 1
-extern int dirfd (DIR *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_fdopendir
-#  define __NIJI_D_fdopendir 1
-extern DIR *fdopendir (int) __attribute__ ((__malloc__));
-# endif
-struct dirent;
-struct dirent;
-struct dirent;
-struct dirent;
-# ifndef __NIJI_D_scandir
-#  define __NIJI_D_scandir 1
-#  if __NIJI_POSIX >= 200809 && !__NIJI_FOB64
-extern int scandir (const char *, struct dirent ***, int (*) (const struct dirent *), int (*) (const struct dirent **, const struct dirent **)) __attribute__ ((__nonnull__ (1, 2)));
-#  elif __NIJI_FOB64
-extern int scandir (const char *, struct dirent ***, int (*) (const struct dirent *), int (*) (const struct dirent **, const struct dirent **)) __asm__ ("scandir64") __attribute__ ((__nonnull__ (1, 2)));
-#  endif
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef __NIJI_D_enum_DT_BLK
-#  define __NIJI_D_enum_DT_BLK 1
-#  ifndef DT_BLK
-enum { DT_BLK = 6 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_CHR
-#  define __NIJI_D_enum_DT_CHR 1
-#  ifndef DT_CHR
-enum { DT_CHR = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_DIR
-#  define __NIJI_D_enum_DT_DIR 1
-#  ifndef DT_DIR
-enum { DT_DIR = 4 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_FIFO
-#  define __NIJI_D_enum_DT_FIFO 1
-#  ifndef DT_FIFO
-enum { DT_FIFO = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_LNK
-#  define __NIJI_D_enum_DT_LNK 1
-#  ifndef DT_LNK
-enum { DT_LNK = 10 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_REG
-#  define __NIJI_D_enum_DT_REG 1
-#  ifndef DT_REG
-enum { DT_REG = 8 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_SOCK
-#  define __NIJI_D_enum_DT_SOCK 1
-#  ifndef DT_SOCK
-enum { DT_SOCK = 12 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_DT_UNKNOWN
-#  define __NIJI_D_enum_DT_UNKNOWN 1
+#if defined __USE_MISC
+# ifndef __NIJI_D_anon_DT_BLK
+#  define __NIJI_D_anon_DT_BLK 1
+#  if !defined DT_UNKNOWN || !defined DT_FIFO || !defined DT_CHR || !defined DT_DIR || !defined DT_BLK || !defined DT_REG \
+    || !defined DT_LNK || !defined DT_SOCK || !defined DT_WHT
+enum {
 #  ifndef DT_UNKNOWN
-enum { DT_UNKNOWN = 0 };
+  DT_UNKNOWN = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_DT_WHT
-#  define __NIJI_D_enum_DT_WHT 1
+#  ifndef DT_FIFO
+  DT_FIFO = 1,
+#  endif
+#  ifndef DT_CHR
+  DT_CHR = 2,
+#  endif
+#  ifndef DT_DIR
+  DT_DIR = 4,
+#  endif
+#  ifndef DT_BLK
+  DT_BLK = 6,
+#  endif
+#  ifndef DT_REG
+  DT_REG = 8,
+#  endif
+#  ifndef DT_LNK
+  DT_LNK = 10,
+#  endif
+#  ifndef DT_SOCK
+  DT_SOCK = 12,
+#  endif
 #  ifndef DT_WHT
-enum { DT_WHT = 14 };
+  DT_WHT = 14,
+#  endif
+};
 #  endif
 # endif
 #endif
 #if 1
-# ifndef _DIRENT_MATCHES_DIRENT64
-#  define _DIRENT_MATCHES_DIRENT64 1
-# endif
+# define __FD_SETSIZE 1024
+# define _DIRENT_MATCHES_DIRENT64 1
 #endif
-#if __NIJI_GNU
-# ifndef _POSIX_FD_SETSIZE
-#  define _POSIX_FD_SETSIZE 20
-# endif
-# ifndef _POSIX_HIWAT
-#  define _POSIX_HIWAT 512
-# endif
-# ifndef _POSIX_QLIMIT
-#  define _POSIX_QLIMIT 1
-# endif
-# ifndef _POSIX_UIO_MAXIOV
-#  define _POSIX_UIO_MAXIOV 16
-# endif
+#if defined __USE_MISC
+# define DT_UNKNOWN DT_UNKNOWN
+# define DT_FIFO DT_FIFO
+# define DT_CHR DT_CHR
+# define DT_DIR DT_DIR
+# define DT_BLK DT_BLK
+# define DT_REG DT_REG
+# define DT_LNK DT_LNK
+# define DT_SOCK DT_SOCK
+# define DT_WHT DT_WHT
+# define _POSIX_AIO_LISTIO_MAX 2
+# define _POSIX_AIO_MAX 1
+# define _POSIX_ARG_MAX 4096
+# define _POSIX_CHILD_MAX 25
+# define _POSIX_DELAYTIMER_MAX 32
+# define _POSIX_HOST_NAME_MAX 255
+# define _POSIX_LINK_MAX 8
+# define _POSIX_LOGIN_NAME_MAX 9
+# define _POSIX_MAX_CANON 255
+# define _POSIX_MAX_INPUT 255
+# define _POSIX_MQ_OPEN_MAX 8
+# define _POSIX_MQ_PRIO_MAX 32
+# define _POSIX_NAME_MAX 14
+# define _POSIX_NGROUPS_MAX 8
+# define _POSIX_OPEN_MAX 20
 #endif
-#if __NIJI_MISC
-# ifndef AIO_PRIO_DELTA_MAX
-#  define AIO_PRIO_DELTA_MAX 20
-# endif
-# ifndef DELAYTIMER_MAX
-#  define DELAYTIMER_MAX 2147483647
-# endif
-# ifndef DT_BLK
-#  define DT_BLK 6
-# endif
-# ifndef DT_CHR
-#  define DT_CHR 2
-# endif
-# ifndef DT_DIR
-#  define DT_DIR 4
-# endif
-# ifndef DT_FIFO
-#  define DT_FIFO 1
-# endif
-# ifndef DT_LNK
-#  define DT_LNK 10
-# endif
-# ifndef DT_REG
-#  define DT_REG 8
-# endif
-# ifndef DT_SOCK
-#  define DT_SOCK 12
-# endif
-# ifndef DT_UNKNOWN
-#  define DT_UNKNOWN 0
-# endif
-# ifndef DT_WHT
-#  define DT_WHT 14
-# endif
-# ifndef HOST_NAME_MAX
-#  define HOST_NAME_MAX 64
-# endif
-# ifndef LOGIN_NAME_MAX
-#  define LOGIN_NAME_MAX 256
-# endif
-# ifndef MAXNAMLEN
-#  define MAXNAMLEN 255
-# endif
-# ifndef MAX_CANON
-#  define MAX_CANON 255
-# endif
-# ifndef MAX_INPUT
-#  define MAX_INPUT 255
-# endif
-# ifndef MQ_PRIO_MAX
-#  define MQ_PRIO_MAX 32768
-# endif
-# ifndef NAME_MAX
-#  define NAME_MAX 255
-# endif
-# ifndef NGROUPS_MAX
-#  define NGROUPS_MAX 65536
-# endif
-# ifndef PATH_MAX
-#  define PATH_MAX 4096
-# endif
-# ifndef PIPE_BUF
-#  define PIPE_BUF 4096
-# endif
-# ifndef PTHREAD_DESTRUCTOR_ITERATIONS
-#  define PTHREAD_DESTRUCTOR_ITERATIONS 4
-# endif
-# ifndef PTHREAD_KEYS_MAX
-#  define PTHREAD_KEYS_MAX 1024
-# endif
-# ifndef PTHREAD_STACK_MIN
-#  define PTHREAD_STACK_MIN 16384
-# endif
-# ifndef RTSIG_MAX
-#  define RTSIG_MAX 32
-# endif
-# ifndef SEM_VALUE_MAX
-#  define SEM_VALUE_MAX 2147483647
-# endif
+#if defined __USE_GNU
+# define _POSIX_FD_SETSIZE _POSIX_OPEN_MAX
+#endif
+#if defined __USE_MISC
+# define _POSIX_PATH_MAX 256
+# define _POSIX_PIPE_BUF 512
+# define _POSIX_RE_DUP_MAX 255
+# define _POSIX_RTSIG_MAX 8
+# define _POSIX_SEM_NSEMS_MAX 256
+# define _POSIX_SEM_VALUE_MAX 32767
+# define _POSIX_SIGQUEUE_MAX 32
+# define _POSIX_SSIZE_MAX 32767
+# define _POSIX_STREAM_MAX 8
+# define _POSIX_SYMLINK_MAX 255
+# define _POSIX_SYMLOOP_MAX 8
+# define _POSIX_TIMER_MAX 32
+# define _POSIX_TTY_NAME_MAX 9
+# define _POSIX_TZNAME_MAX 6
+#endif
+#if defined __USE_GNU
+# define _POSIX_QLIMIT 1
+# define _POSIX_HIWAT _POSIX_PIPE_BUF
+# define _POSIX_UIO_MAXIOV 16
+#endif
+#if defined __USE_MISC
+# define _POSIX_CLOCKRES_MIN 20000000
+# define _POSIX_THREAD_KEYS_MAX 128
+# define PTHREAD_KEYS_MAX 1024
+# define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
+# define PTHREAD_DESTRUCTOR_ITERATIONS _POSIX_THREAD_DESTRUCTOR_ITERATIONS
+# define _POSIX_THREAD_THREADS_MAX 64
+# define AIO_PRIO_DELTA_MAX 20
+# define DELAYTIMER_MAX 2147483647
+# define TTY_NAME_MAX 32
+# define LOGIN_NAME_MAX 256
+# define HOST_NAME_MAX 64
+# define MQ_PRIO_MAX 32768
+# define SEM_VALUE_MAX 2147483647
 # ifndef SSIZE_MAX
 #  define SSIZE_MAX 9223372036854775807L
 # endif
-# ifndef TTY_NAME_MAX
-#  define TTY_NAME_MAX 32
+# define NAME_MAX 255
+# ifndef MAXNAMLEN
+#  define MAXNAMLEN NAME_MAX
 # endif
-# ifndef XATTR_LIST_MAX
-#  define XATTR_LIST_MAX 65536
-# endif
-# ifndef XATTR_NAME_MAX
-#  define XATTR_NAME_MAX 255
-# endif
-# ifndef XATTR_SIZE_MAX
-#  define XATTR_SIZE_MAX 65536
-# endif
-# ifndef _POSIX_AIO_LISTIO_MAX
-#  define _POSIX_AIO_LISTIO_MAX 2
-# endif
-# ifndef _POSIX_AIO_MAX
-#  define _POSIX_AIO_MAX 1
-# endif
-# ifndef _POSIX_ARG_MAX
-#  define _POSIX_ARG_MAX 4096
-# endif
-# ifndef _POSIX_CHILD_MAX
-#  define _POSIX_CHILD_MAX 25
-# endif
-# ifndef _POSIX_CLOCKRES_MIN
-#  define _POSIX_CLOCKRES_MIN 20000000
-# endif
-# ifndef _POSIX_DELAYTIMER_MAX
-#  define _POSIX_DELAYTIMER_MAX 32
-# endif
-# ifndef _POSIX_HOST_NAME_MAX
-#  define _POSIX_HOST_NAME_MAX 255
-# endif
-# ifndef _POSIX_LINK_MAX
-#  define _POSIX_LINK_MAX 8
-# endif
-# ifndef _POSIX_LOGIN_NAME_MAX
-#  define _POSIX_LOGIN_NAME_MAX 9
-# endif
-# ifndef _POSIX_MAX_CANON
-#  define _POSIX_MAX_CANON 255
-# endif
-# ifndef _POSIX_MAX_INPUT
-#  define _POSIX_MAX_INPUT 255
-# endif
-# ifndef _POSIX_MQ_OPEN_MAX
-#  define _POSIX_MQ_OPEN_MAX 8
-# endif
-# ifndef _POSIX_MQ_PRIO_MAX
-#  define _POSIX_MQ_PRIO_MAX 32
-# endif
-# ifndef _POSIX_NAME_MAX
-#  define _POSIX_NAME_MAX 14
-# endif
-# ifndef _POSIX_NGROUPS_MAX
-#  define _POSIX_NGROUPS_MAX 8
-# endif
-# ifndef _POSIX_OPEN_MAX
-#  define _POSIX_OPEN_MAX 20
-# endif
-# ifndef _POSIX_PATH_MAX
-#  define _POSIX_PATH_MAX 256
-# endif
-# ifndef _POSIX_PIPE_BUF
-#  define _POSIX_PIPE_BUF 512
-# endif
-# ifndef _POSIX_RE_DUP_MAX
-#  define _POSIX_RE_DUP_MAX 255
-# endif
-# ifndef _POSIX_RTSIG_MAX
-#  define _POSIX_RTSIG_MAX 8
-# endif
-# ifndef _POSIX_SEM_NSEMS_MAX
-#  define _POSIX_SEM_NSEMS_MAX 256
-# endif
-# ifndef _POSIX_SEM_VALUE_MAX
-#  define _POSIX_SEM_VALUE_MAX 32767
-# endif
-# ifndef _POSIX_SIGQUEUE_MAX
-#  define _POSIX_SIGQUEUE_MAX 32
-# endif
-# ifndef _POSIX_SSIZE_MAX
-#  define _POSIX_SSIZE_MAX 32767
-# endif
-# ifndef _POSIX_STREAM_MAX
-#  define _POSIX_STREAM_MAX 8
-# endif
-# ifndef _POSIX_SYMLINK_MAX
-#  define _POSIX_SYMLINK_MAX 255
-# endif
-# ifndef _POSIX_SYMLOOP_MAX
-#  define _POSIX_SYMLOOP_MAX 8
-# endif
-# ifndef _POSIX_THREAD_DESTRUCTOR_ITERATIONS
-#  define _POSIX_THREAD_DESTRUCTOR_ITERATIONS 4
-# endif
-# ifndef _POSIX_THREAD_KEYS_MAX
-#  define _POSIX_THREAD_KEYS_MAX 128
-# endif
-# ifndef _POSIX_THREAD_THREADS_MAX
-#  define _POSIX_THREAD_THREADS_MAX 64
-# endif
-# ifndef _POSIX_TIMER_MAX
-#  define _POSIX_TIMER_MAX 32
-# endif
-# ifndef _POSIX_TTY_NAME_MAX
-#  define _POSIX_TTY_NAME_MAX 9
-# endif
-# ifndef _POSIX_TZNAME_MAX
-#  define _POSIX_TZNAME_MAX 6
-# endif
+# define MAX_CANON 255
+# define MAX_INPUT 255
+# define NGROUPS_MAX 65536
+# define PATH_MAX 4096
+# define PIPE_BUF 4096
+# define RTSIG_MAX 32
+# define XATTR_LIST_MAX 65536
+# define XATTR_NAME_MAX 255
+# define XATTR_SIZE_MAX 65536
 #endif
 
+/* d_fileno: the GNU C Library manual's other name of d_ino ("Directory Entries"), a macro in every configuration, so
+   struct dirent and struct dirent64 both have it (black-box probe of the reference, HEADERS-STAGE2-GAPS-M: `#ifdef
+   d_fileno` true, the member's offset and size those of d_ino; bash, readline and apr test it). */
+#define d_fileno d_ino
+
+/* d_type <-> st_mode file type (HEADERS-STAGE2-GAPS-C, probed): the DT_* value is the S_IFMT field shifted down by 12
+   bits. The argument is parenthesised and the result has the type of the promoted argument (unsigned int for a mode_t,
+   int for an int or unsigned char), so both are usable in `#if`. */
+#if defined __USE_MISC
+# define IFTODT(mode) (((mode) & 0170000) >> 12)
+#endif
+#if defined __USE_MISC
+# define DTTOIF(dirtype) ((dirtype) << 12)
+#endif
+
+/* PTHREAD_STACK_MIN in <limits.h>'s form: the run-time sysconf(3) value under _DYNAMIC_STACK_SIZE_SOURCE (implied by
+   _GNU_SOURCE and C++), the constant otherwise. */
+#if defined __USE_MISC
+# if __NIJI_DYNSTACK
+#  define PTHREAD_STACK_MIN __sysconf (75)
+# else
+#  define PTHREAD_STACK_MIN 16384
+# endif
+#endif
 
 __NIJI_END_C
 

@@ -1,10 +1,11 @@
-//! `cargo xtask plants <file> --dir <new-dir> [--timeout <secs>] [--prepare-timeout <secs>] [--copies <n>|auto]`: run a story's plants (mutations
+//! `cargo xtask plants <file> --dir <new-dir> [--timeout <secs>] [--prepare-timeout <secs>] [--copies <n>|auto] [--warm <dir>|--cold]`: run a story's plants (mutations
 //! that its tests must catch) the one way the rules ask for, instead of a hand-written script per
 //! story (XTASK-PLANTS; `docs/plants.md`).
 //!
 //! It removes four failure classes that repeated in hand-written plants scripts:
 //! - a reused copy directory (rsync restores old mtimes, so cargo skipped the rebuild and tested a
-//!   stale mutant): `--dir` must not exist, and nothing is ever deleted;
+//!   stale mutant): `--dir` must not exist, and nothing in it is ever deleted; the one copy that is reused, the role's
+//!   warm copy (PLANTS-WARM-COPY), is synced by content with fresh mtimes ([`sync_warm`]);
 //! - a copy without the products (`cargo xtask so` is run in the copy before the baseline);
 //! - a products test run against the baseline products, blind to the mutant (XTASK-PLANTS-PRODUCTS-REBUILD: the
 //!   products are rebuilt with each plant whose command may use them, see [`cmd_uses_products`]);
@@ -25,12 +26,20 @@
 //! that must occur exactly once) or `perl:s/<re>/<replacement>/<flags>` (applied by `perl`, which
 //! must match exactly once; no `g` or `r` flag). `cmd` runs with `sh -c` in the copy's root.
 //!
-//! Everything is written under `--dir`: the copy in `<dir>/src` and the logs in `<dir>/logs`.
+//! Everything is written under `--dir` (the copy in `<dir>/src` and the logs in `<dir>/logs`), except the warm copy.
 //!
 //! PLANTS-COPIES: `--copies <n>` runs the plants in `n` tree copies at the same time (`<dir>/src-2`, `<dir>/logs-2`, ...),
 //! plant `i` in copy `i % n` ([`distribute`]); each copy builds and runs the baselines of its own plants, and the verdicts
 //! and `results.txt` come out in the plants file's order, as a serial run's. The default, `auto`, is two copies when the
-//! RAM this job may use holds two ([`auto_copies`], [`ram_limit`]), else one.
+//! RAM this job may use holds two and the slot's CPUs or the file's plants make the split pay ([`auto_copies`],
+//! [`ram_limit`]), else one.
+//!
+//! PLANTS-WARM-COPY: copy `k` runs in the role's warm copy `<warm>/copy-<k>` when no other run holds it (its `flock`),
+//! instead of a cold copy in `--dir`: the cargo cache stays, so the baseline build costs what the change since the last
+//! run costs, not a build from nothing. Before use the warm copy is brought to the tree by content ([`sync_warm`]: a
+//! changed file gets a fresh mtime, a path the tree lacks goes, `target/` keeps cargo's cache only,
+//! [`prune_to_cargo_cache`]). `<warm>` is `--warm <dir>`, else [`default_warm`]; `--cold` makes every copy cold. The
+//! logs and `results.txt` stay in `--dir`.
 
 use std::fs;
 use std::io::Write as _;
@@ -38,6 +47,9 @@ use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
+
+mod reach;
+use reach::Reader;
 
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
 const EXIT_OK: u8 = 0;
@@ -142,17 +154,137 @@ pub struct Config {
     /// The limit for `prepare` (the product build), apart from `timeout`.
     pub prepare_timeout: u64,
     pub uses_products: fn(&Path, &[Plant]) -> Vec<bool>,
+    /// PLANTS-PRODUCTS-ONCE: which plants' commands may read the products at all ([`plants_read_products`]); a plant
+    /// that uses them reads them, whatever this says.
+    pub reads_products: fn(&Path, &[Plant]) -> Vec<bool>,
     /// PLANTS-COPIES: how many tree copies run plants at the same time (1: serial); `--copies`, default
     /// [`auto_copies`].
     pub copies: usize,
+    /// PLANTS-WARM-COPY: the role's warm copies, `<warm>/copy-<k>` (each locked by `<warm>/copy-<k>.lock` for one run
+    /// at a time); `None`: every copy is cold, in `--dir` (`--cold`). Default [`default_warm`].
+    pub warm: Option<PathBuf>,
 }
 
 /// XTASK-PLANTS-PRODUCTS-REBUILD: per plant, whether its command may use the products, so that
 /// they are rebuilt with the mutant first. The test targets are judged by the rule
-/// `cargo xtask affected` uses to build the products (`Repo::test_uses_products`).
+/// `cargo xtask affected` uses to build the products (`Repo::test_uses_products`), narrowed to the tests the
+/// command selects ([`judge_plants`]).
 pub fn plants_use_products(copy: &Path, plants: &[Plant]) -> Vec<bool> {
+    judge_plants(copy, plants, true)
+}
+
+/// PLANTS-PRODUCTS-ONCE: per plant, whether its command may read the products at all (so a copy that runs it builds
+/// them before the baselines): it may use them ([`plants_use_products`]), or it runs unit tests that may read them
+/// ([`crate::affected::unit_tests_may_read_products`], the rule the gate orders its steps with).
+pub fn plants_read_products(copy: &Path, plants: &[Plant]) -> Vec<bool> {
+    judge_plants(copy, plants, false)
+}
+
+/// PLANTS-REBUILD-ONLY-NEEDED: each plant's command judged ([`cmd_uses_products`] when `uses`, else
+/// [`cmd_reads_products`]) twice, on the tree and on the tree with the plant's mutant, and may use (read) the products
+/// when either says so: the mutant may change what its tests reach. A test target the whole-target rule says uses the
+/// products is narrowed to the tests the command's filters select ([`reach::selected_tests_read`]); when that walk is
+/// unsure the target keeps the whole-target verdict (a full product build), and the `uses` pass says so per plant.
+fn judge_plants(copy: &Path, plants: &[Plant], uses: bool) -> Vec<bool> {
     let repo = crate::affected::Repo::load(copy);
-    plants.iter().map(|p| cmd_uses_products(&p.cmd, |krate, name| repo.test_uses_products(krate, name).or_else(|| xtask_test_uses_products(copy, krate, name)))).collect()
+    let disk = |rel: &str| fs::read_to_string(copy.join(rel)).ok();
+    plants
+        .iter()
+        .map(|p| {
+            let notes = std::cell::RefCell::new(std::collections::BTreeSet::new());
+            let mutated = disk(&p.path).and_then(|s| mutate(&s, &p.pattern).ok());
+            let with_mutant = |rel: &str| if rel == p.path { mutated.clone() } else { disk(rel) };
+            let verdict = [&disk as Reader, &with_mutant as Reader].into_iter().fold(false, |acc, file| {
+                let target = |krate: Option<&str>, name: &str, filters: &[String], exact: bool| match repo.test_uses_products(krate, name) {
+                    Some(true) => {
+                        let Some((dir, support)) = repo.test_target_dirs(krate, name) else { return Some(true) };
+                        let (reads, note) = match reach::selected_tests_read(copy, file, &dir, name, &support, filters, exact) {
+                            Ok(None) => (false, "its selected tests reach no code naming the products".to_string()),
+                            Ok(Some(w)) => (true, format!("its selected tests reach {w}, which names the products")),
+                            Err(e) => (true, format!("whole-target rule, a full product build (unsure: {e})")),
+                        };
+                        notes.borrow_mut().insert(format!("--test {name}: {note}"));
+                        Some(reads)
+                    }
+                    other => other.or_else(|| xtask_test_uses_products(copy, krate, name)),
+                };
+                let units = |krate: Option<&str>, filters: &[String], exact: bool| crate::affected::unit_tests_may_read_products(copy, &repo, krate, filters, exact);
+                let judge = Judge { target: &target, units: &units, file };
+                // Both passes run, so that the notes cover the mutant's walk too.
+                let this = if uses { cmd_uses_products(&p.cmd, &judge) } else { cmd_reads_products(&p.cmd, &judge) };
+                acc | this
+            });
+            if uses {
+                for n in notes.into_inner() {
+                    println!("plants: {}: products: {n}", p.id);
+                }
+            }
+            verdict
+        })
+        .collect()
+}
+
+/// PLANTS-PRODUCTS-ONCE: whether a change to `path` (relative to the tree's root) may change what `cargo xtask so`
+/// builds. Not only for a file under a crate's `tests/`, `benches/` or `examples/` directory (cargo compiles those
+/// for `cargo test`, `cargo bench` and `cargo run --example` only, and a product build that reads one fails its
+/// build-tag check, `so::TAG_SKIPPED_DIRS`) and under `xtask/tests/` (xtask's integration tests, never part of the
+/// `xtask` binary that builds the products). Anything else, an odd path included, may: a plant on it whose command
+/// reads the products gets them rebuilt with its mutant.
+pub fn may_change_products(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    if path.starts_with('/') || parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
+        return true;
+    }
+    !matches!(parts.as_slice(), ["crates", _, dir, _, ..] if ["tests", "benches", "examples"].contains(dir)) && !matches!(parts.as_slice(), ["xtask", "tests", _, ..])
+}
+
+/// What one plant needs from the products ([`needs`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Need {
+    /// Its command may read the products: the copy that runs it builds them (unmutated) before the baselines.
+    pub reads: bool,
+    /// They are rebuilt with its mutant before its command: the command may use them and the plant's file may change
+    /// them ([`may_change_products`]). Never set without `reads`.
+    pub mutant: bool,
+}
+
+/// PLANTS-PRODUCTS-ONCE: each plant's [`Need`], from what its command uses (`uses`, [`plants_use_products`]) and
+/// reads (`reads`, [`plants_read_products`]) and its layout (a plant that measures the layout reads the products by
+/// definition).
+pub fn needs(plants: &[Plant], uses: &[bool], reads: &[bool], traced: &[bool]) -> Vec<Need> {
+    plants.iter().enumerate().map(|(i, p)| {
+        let reads = uses[i] || reads[i] || traced[i];
+        Need { reads, mutant: (uses[i] || traced[i]) && may_change_products(&p.path) }
+    }).collect()
+}
+
+/// PLANTS-PRODUCTS-ONCE: the plants each of `copies` tree copies runs, as indices into the plants file (each share in
+/// file order, no share empty), so that the products are built in as few copies as possible: a copy builds them only
+/// when one of its plants reads them. Plants that rebuild them with their mutant are dealt in turn over as many copies
+/// as there are such plants (each such copy builds anyway); plants that only read the unmutated products join those
+/// copies (one copy when no plant rebuilds), so they never make another copy build; the plants that read none fill
+/// the copies that build nothing, or, when every copy builds, are dealt over all of them.
+pub fn assign(needs: &[Need], copies: usize) -> Vec<Vec<usize>> {
+    let copies = copies.clamp(1, needs.len().max(1));
+    let class = |f: &dyn Fn(&Need) -> bool| -> Vec<usize> { needs.iter().enumerate().filter(|(_, n)| f(n)).map(|(i, _)| i).collect() };
+    let (mutant, reads, none) = (class(&|n| n.mutant), class(&|n| n.reads && !n.mutant), class(&|n| !n.reads));
+    let builders = if !mutant.is_empty() { copies.min(mutant.len()) } else { usize::from(!reads.is_empty()) };
+    let mut shares = vec![Vec::new(); copies];
+    for (k, &i) in mutant.iter().chain(&reads).enumerate() {
+        shares[k % builders].push(i);
+    }
+    let (first, spread) = if builders < copies { (builders, copies - builders) } else { (0, copies) };
+    for (k, &i) in none.iter().enumerate() {
+        shares[first + k % spread].push(i);
+    }
+    shares.retain(|s| !s.is_empty());
+    for s in &mut shares {
+        s.sort_unstable();
+    }
+    if shares.is_empty() {
+        shares.push(Vec::new());
+    }
+    shares
 }
 
 /// `Repo` leaves xtask's own crate out (it is the tool, not a product crate), so an xtask test target is judged here
@@ -173,56 +305,225 @@ fn xtask_test_uses_products(copy: &Path, krate: Option<&str>, name: &str) -> Opt
     Some(crate::affected::names_products(&text))
 }
 
+/// [`Judge::target`]: `(package, target, filters, exact)` to whether the selected tests may use the products.
+pub type TargetRule<'a> = dyn Fn(Option<&str>, &str, &[String], bool) -> Option<bool> + 'a;
+/// [`Judge::units`]: `(package, filters, exact)` to whether the selected unit tests may read the products.
+pub type UnitRule<'a> = dyn Fn(Option<&str>, &[String], bool) -> bool + 'a;
+
+/// What [`cmd_uses_products`] and [`cmd_reads_products`] know of the tree a plant's command runs in.
+pub struct Judge<'a> {
+    /// Whether the tests of test target `(package, name)` that libtest's `(filters, exact)` select may use the
+    /// products; `None`: unknown (no such target, or more than one).
+    pub target: &'a TargetRule<'a>,
+    /// Whether the unit tests of a package (`None`: unnamed) that libtest's `(filters, exact)` select may read them.
+    pub units: &'a UnitRule<'a>,
+    /// A file of the tree by its path relative to the root (with the plant's mutant when that is judged).
+    pub file: Reader<'a>,
+}
+
 /// Whether `cmd` may use the products. It is known not to only when it is one plain `cargo test`
 /// whose targets are all named (`--lib`, `--bin <name>`, `--test <name>`) and no named test target
-/// uses them (`lookup(package, target) == Some(false)`). Anything else (shell syntax, another
+/// uses them (`judge.target(package, target, filters, exact) == Some(false)`). Anything else (shell syntax, another
 /// program such as `cargo xtask affected`, an unknown option, all targets of a package, an unknown
 /// target) may: when unsure, rebuild.
-pub fn cmd_uses_products(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>) -> bool {
-    if cmd.contains(|c: char| ";&|$`()<>'\"\\*?\n".contains(c)) {
-        return true;
+///
+/// PLANTS-PRODUCTS-ONCE: a `sh -c '<list>'` (or the bare list) of simple commands joined by `&&`, `||` or `;` is
+/// judged command by command ([`simple_commands`]); besides `cargo test`, the commands of [`RUNS_NO_PRODUCTS`] are
+/// known not to use them (no argument naming them, [`crate::affected::names_products`]), and so are the transcript
+/// checks of [`transcripts_read_none`].
+pub fn cmd_uses_products(cmd: &str, judge: &Judge) -> bool {
+    let Some(cmds) = simple_commands(cmd) else { return true };
+    cmds.iter().any(|w| simple_uses(w, judge))
+}
+
+/// PLANTS-PRODUCTS-ONCE: whether `cmd` may read the products at all: it may use them ([`cmd_uses_products`]), or a
+/// `cargo test` of it runs unit tests (`--lib`, `--bin`, `--bins`) that may (`judge.units(package, filters, exact)`).
+pub fn cmd_reads_products(cmd: &str, judge: &Judge) -> bool {
+    let Some(cmds) = simple_commands(cmd) else { return true };
+    cmds.iter().any(|w| simple_uses(w, judge) || cargo_test(w).is_some_and(|t| t.unit && (judge.units)(t.package.as_deref(), &t.filters, t.exact)))
+}
+
+/// Commands known to read no products (PLANTS-PRODUCTS-ONCE), as word prefixes, with why: a plant whose command is
+/// made of these and `cargo test`s of targets that read none needs no product build. `*` matches one plain name.
+const RUNS_NO_PRODUCTS: &[(&[&str], &str)] = &[
+    (&["cargo", "xtask", "headers-gen"], "writes libc-include/ from headers/ and spec/; builds nothing else"),
+    (&["python3", "spec/tools/header_check.py"], "compiles units against libc-include/ (-nostdinc, -fsyntax-only); target/niji/include only when an argument names it"),
+    (&["python3", "spec/tools/header_checks/*"], "a slice's header checks, run like header_check.py's"),
+];
+
+/// PLANTS-REBUILD-ONLY-NEEDED: the transcript commands whose libniji side is the xtask binary itself
+/// (`transcript::niji_default`: `ldconfig` is this binary, UTIL-3), which `cargo xtask` builds with the mutant.
+const TRANSCRIPTS_RUN_XTASK: &[&str] = &["ldconfig"];
+
+/// Whether simple command `words` is one of [`RUNS_NO_PRODUCTS`] with no argument naming the products.
+fn runs_no_products(words: &[String]) -> bool {
+    let plain = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c)) && !w.starts_with('.');
+    let prefix_ok = |prefix: &[&str]| {
+        words.len() >= prefix.len()
+            && prefix.iter().zip(words).all(|(p, w)| match p.strip_suffix('*') {
+                Some(dir) => w.strip_prefix(dir).is_some_and(plain),
+                None => p == w,
+            })
+    };
+    RUNS_NO_PRODUCTS.iter().any(|(prefix, _)| prefix_ok(prefix)) && !words.iter().any(|w| crate::affected::names_products(w))
+}
+
+/// PLANTS-REBUILD-ONLY-NEEDED: whether `words` is `cargo xtask transcript check <file>...` that reads no products:
+/// every operand a relative path (no `..`, not an option) of an existing `*.transcript` file whose `command:` is one
+/// of [`TRANSCRIPTS_RUN_XTASK`] and whose text names no products ([`crate::affected::names_products`]: no setup or bind
+/// of a product). A directory operand, an option (`--niji`, `--reference`), another command or `record` may.
+fn transcripts_read_none(words: &[String], file: Reader) -> bool {
+    const PREFIX: [&str; 4] = ["cargo", "xtask", "transcript", "check"];
+    if words.len() <= PREFIX.len() || !words.iter().zip(PREFIX).all(|(w, p)| w == p) {
+        return false;
     }
+    words[PREFIX.len()..].iter().all(|f| {
+        let plain = !f.starts_with('/') && !f.starts_with('-') && f.ends_with(".transcript") && !f.split('/').any(|c| c.is_empty() || c == "." || c == "..");
+        plain
+            && !crate::affected::names_products(f)
+            && file(f).is_some_and(|text| !crate::affected::names_products(&text) && crate::transcript::command_of(&text).is_some_and(|c| TRANSCRIPTS_RUN_XTASK.contains(&c.as_str())))
+    })
+}
+
+/// One simple command's verdict for [`cmd_uses_products`]: a `cargo test` by its targets, a [`RUNS_NO_PRODUCTS`]
+/// command or a [`transcripts_read_none`] check no, anything else may.
+fn simple_uses(words: &[String], judge: &Judge) -> bool {
+    if runs_no_products(words) || transcripts_read_none(words, judge.file) {
+        return false;
+    }
+    match cargo_test(words) {
+        None => true,
+        Some(t) if !t.unit && t.tests.is_empty() => true,
+        Some(t) => t.tests.iter().any(|n| (judge.target)(t.package.as_deref(), n, &t.filters, t.exact) != Some(false)),
+    }
+}
+
+/// A `cargo test` whose targets are all named, as [`cargo_test`] reads it.
+#[derive(Debug, PartialEq, Eq)]
+struct CargoTest {
+    package: Option<String>,
+    /// `--lib`, `--bin <name>` or `--bins`: the package's unit tests.
+    unit: bool,
+    tests: Vec<String>,
+    /// libtest's name filters (none: every test), and `--exact`.
+    filters: Vec<String>,
+    exact: bool,
+}
+
+/// `words` as a plain `cargo test` of named targets (`--lib`, `--bin <name>`, `--bins`, `--test <name>`; no target
+/// flag: all of them, `unit` and `tests` empty); `None` for anything else (another program, an unknown option, a
+/// second package).
+fn cargo_test(words: &[String]) -> Option<CargoTest> {
     // `--opt=value` is `--opt value`.
-    let words: Vec<&str> = cmd.split_whitespace().flat_map(|w| match w.split_once('=') {
+    let words: Vec<&str> = words.iter().flat_map(|w| match w.split_once('=') {
         Some((k, v)) if k.starts_with("--") => vec![k, v],
-        _ => vec![w],
+        _ => vec![w.as_str()],
     }).collect();
     let mut it = words.into_iter();
     if it.next() != Some("cargo") || it.next() != Some("test") {
-        return true;
+        return None;
     }
-    let (mut package, mut unit, mut tests) = (None, false, Vec::new());
+    let mut t = CargoTest { package: None, unit: false, tests: Vec::new(), filters: Vec::new(), exact: false };
+    let mut harness = false;
     while let Some(w) = it.next() {
         match w {
-            // The test binaries' own arguments.
-            "--" => break,
-            "-p" | "--package" if package.is_none() => match it.next() {
-                Some(p) => package = Some(p),
-                None => return true,
-            },
-            "--lib" => unit = true,
-            "--bin" => match it.next() {
-                Some(_) => unit = true,
-                None => return true,
-            },
-            "--test" => match it.next() {
-                Some(t) => tests.push(t),
-                None => return true,
-            },
+            // The test binaries' own arguments: libtest's filters and options.
+            "--" if !harness => harness = true,
+            "--exact" if harness => t.exact = true,
+            "--skip" | "--test-threads" | "--format" | "--color" | "-Z" if harness => {
+                it.next()?;
+            }
+            w if harness && w.starts_with('-') => {}
+            "-p" | "--package" if t.package.is_none() => t.package = Some(it.next()?.to_string()),
+            "--lib" | "--bins" => t.unit = true,
+            "--bin" => {
+                it.next()?;
+                t.unit = true;
+            }
+            "--test" => t.tests.push(it.next()?.to_string()),
             "-q" | "--quiet" | "--release" | "--no-fail-fast" | "--locked" | "--offline" | "--frozen" => {}
             "--features" | "-F" | "-j" | "--jobs" => {
                 it.next();
             }
             // `--tests`, `--all-targets`, `--workspace`, `--doc`, a second package, ...
-            w if w.starts_with('-') => return true,
+            w if w.starts_with('-') => return None,
             // A test name filter.
-            _ => {}
+            w => t.filters.push(w.to_string()),
         }
     }
-    if !unit && tests.is_empty() {
-        return true;
+    Some(t)
+}
+
+/// PLANTS-PRODUCTS-ONCE: `cmd` as its simple commands (words), when it is a list of them joined by `&&`, `||` or `;`,
+/// bare or as the one argument of `sh -c '...'` / `bash -c '...'`. Words may be quoted (`'...'`, or `"..."` without
+/// `$`, `` ` `` or `\`); `None` (so: may use the products) for anything else the shell would read: a pipe,
+/// redirection, expansion, glob, subshell, background job, comment, a leading variable assignment or a nested `sh`.
+pub fn simple_commands(cmd: &str) -> Option<Vec<Vec<String>>> {
+    let t = cmd.trim();
+    let inner = ["sh -c '", "bash -c '"].iter().find_map(|p| t.strip_prefix(p)?.strip_suffix('\'')).filter(|i| !i.contains('\''));
+    let src = inner.unwrap_or(t);
+    let (mut cmds, mut cur, mut word, mut in_word) = (Vec::new(), Vec::<String>::new(), String::new(), false);
+    let mut chars = src.chars().peekable();
+    let end_cmd = |cur: &mut Vec<String>, cmds: &mut Vec<Vec<String>>| -> Option<()> {
+        if cur.is_empty() {
+            return None;
+        }
+        cmds.push(std::mem::take(cur));
+        Some(())
+    };
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' => {
+                if in_word {
+                    cur.push(std::mem::take(&mut word));
+                    in_word = false;
+                }
+            }
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        ch => word.push(ch),
+                    }
+                }
+            }
+            '"' => {
+                in_word = true;
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '$' | '`' | '\\' => return None,
+                        ch => word.push(ch),
+                    }
+                }
+            }
+            '&' | '|' | ';' => {
+                if c != ';' && chars.next() != Some(c) {
+                    return None;
+                }
+                if in_word {
+                    cur.push(std::mem::take(&mut word));
+                    in_word = false;
+                }
+                end_cmd(&mut cur, &mut cmds)?;
+            }
+            c if "$`\\()<>*?[]{}~#\n".contains(c) => return None,
+            c => {
+                in_word = true;
+                word.push(c);
+            }
+        }
     }
-    tests.into_iter().any(|t| lookup(package, t) != Some(false))
+    if in_word {
+        cur.push(word);
+    }
+    end_cmd(&mut cur, &mut cmds)?;
+    // A variable assignment before the command, or a shell inside the list.
+    if cmds.iter().any(|w| w[0].contains('=') || ["sh", "bash", "env", "eval", "exec"].contains(&w[0].as_str())) {
+        return None;
+    }
+    Some(cmds)
 }
 
 /// PLANTS-UNGROUPED-MUTANTS: whether `cmd` measures the start-up layout, so its products must be built traced
@@ -277,16 +578,20 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage: cargo xtask plants <plants-file> --dir <new-directory> [--timeout <secs>] [--prepare-timeout <secs>] [--copies <n>|auto]";
+const USAGE: &str = "usage: cargo xtask plants <plants-file> --dir <new-directory> [--timeout <secs>] [--prepare-timeout <secs>] [--copies <n>|auto] [--warm <dir>|--cold]";
 
 fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
     let (mut file, mut dir, mut timeout, mut prepare_timeout) = (None, None, DEFAULT_TIMEOUT, DEFAULT_PREPARE_TIMEOUT);
     // `None`: auto.
     let mut copies: Option<usize> = None;
+    // `None`: the default ([`default_warm`]); `Some(None)`: `--cold`.
+    let mut warm: Option<Option<PathBuf>> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--dir" => dir = Some(PathBuf::from(it.next().ok_or("--dir needs a directory")?)),
+            "--warm" => warm = Some(Some(PathBuf::from(it.next().ok_or("--warm needs a directory")?))),
+            "--cold" => warm = Some(None),
             "--copies" => {
                 copies = match it.next().map(String::as_str) {
                     Some("auto") => None,
@@ -303,16 +608,23 @@ fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
     let file = file.ok_or(USAGE)?;
     let dir = dir.ok_or(format!("--dir is required: a NEW directory in RAM, e.g. /dev/shm/claude/<story>/plants-<n> ({USAGE})"))?;
     let text = fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    let dir = if dir.is_absolute() { dir } else { std::env::current_dir().map_err(|e| e.to_string())?.join(dir) };
+    let absolute = |p: PathBuf| -> Result<PathBuf, String> { Ok(if p.is_absolute() { p } else { std::env::current_dir().map_err(|e| e.to_string())?.join(p) }) };
+    let dir = absolute(dir)?;
+    let warm = match warm {
+        None => default_warm(&dir, root),
+        Some(w) => w.map(absolute).transpose()?,
+    };
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let plants = parse_plants(&text)?;
     let copies = copies.unwrap_or_else(|| {
         let limit = ram_limit();
-        let n = auto_copies(limit);
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        let n = auto_copies(limit, cpus, plants.len());
         let gib = |b: u64| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64);
-        println!("plants: --copies auto: {n} (RAM this job may use: {}; one copy needs up to {}; --copies <n> overrides)", limit.map_or("unknown".into(), gib), gib(COPY_PEAK_BYTES));
+        println!("plants: --copies auto: {n} (RAM this job may use: {}; one copy needs up to {}; {cpus} CPUs, {} plants; --copies <n> overrides)", limit.map_or("unknown".into(), gib), gib(COPY_PEAK_BYTES), plants.len());
         n
     });
-    Ok(Config { src: root.to_path_buf(), plants: parse_plants(&text)?, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, copies })
+    Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, copies, warm })
 }
 
 /// Parse a plants file (see the module comment). Every line is checked; the errors are joined.
@@ -499,9 +811,21 @@ fn run_build_tag() -> String {
     format!("plants-{}", std::process::id())
 }
 
+/// PLANTS-WARM-COPY-2: the build tag of warm copy `k` (from 0), the same in every run that uses that copy. The tag is a
+/// cargo input of the crates that carry it (`niji-boundary`, `niji-ld`) and of the loader-side builds (`ld.so`,
+/// `ldconfig`, `localedef`), so a tag new in every run ([`run_build_tag`]) rebuilt them, and everything built on them,
+/// in every warm copy's baseline whatever the tree held. With one tag per copy cargo's own freshness check decides, as
+/// it does for every other crate of a warm copy and for every mutant of one run (which share one tag): a file the sync
+/// or a restore wrote has a fresh mtime, so what was built from its old text rebuilds. Both products of one build
+/// still carry one tag (the ld.so start-up check). A cold copy keeps the run's tag.
+fn warm_build_tag(k: usize) -> String {
+    format!("plants-warm-{}", k + 1)
+}
+
 /// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout`, its output into `log`, with `NIJI_LAYOUT_TRACE` set
-/// for `layout` (a product build, and a command that builds the products itself, get the plant's layout); the exit code.
-fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout) -> Result<i32, String> {
+/// for `layout` (a product build, and a command that builds the products itself, get the plant's layout) and the copy's
+/// build `tag` ([`run_build_tag`], [`warm_build_tag`]); the exit code.
+fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<i32, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
     // The child leads its own process group (timeout(1) makes the same group), so one group signal reaches every
@@ -514,7 +838,7 @@ fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: cra
         // A target directory from the environment would build (and test) outside the copy.
         .env_remove("CARGO_TARGET_DIR")
         .env(crate::hotlists::TRACE_ENV, layout_env(layout))
-        .env(crate::so::PLANTS_TAG_ENV, run_build_tag())
+        .env(crate::so::PLANTS_TAG_ENV, tag)
         .stdin(Stdio::null())
         .stdout(file)
         .stderr(err)
@@ -694,16 +1018,156 @@ fn missing_in(copy: &Path, paths: &[String]) -> Vec<String> {
     paths.iter().filter(|p| fs::symlink_metadata(copy.join(p)).is_err()).cloned().collect()
 }
 
-/// PLANTS-COPIES: the plants each of `copies` tree copies runs, as indices into the plants file, dealt in turn (plant `i`
-/// to copy `i % copies`) so that each copy gets a share of every stretch of the file. At least one copy, and no copy
-/// without a plant.
-pub fn distribute(plants: usize, copies: usize) -> Vec<Vec<usize>> {
-    let copies = copies.clamp(1, plants.max(1));
-    let mut shares = vec![Vec::new(); copies];
-    for i in 0..plants {
-        shares[i % copies].push(i);
+/// The rsync arguments that leave a copy's build directories out of it: the source only.
+const COPY_EXCLUDES: [&str; 4] = ["--exclude", "/target", "--exclude", "/fuzz/target"];
+
+/// PLANTS-WARM-COPY: the role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in
+/// `--dir`'s grandparent, beside the story directories (`/dev/shm/claude/<story>/plants-<n>` gives
+/// `/dev/shm/claude/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.
+pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
+    let grand = dir.parent()?.parent()?;
+    grand.parent()?;
+    Some(grand.join("plants-warm").join(src.file_name()?))
+}
+
+/// PLANTS-WARM-COPY: one warm copy, held by this run: its path and its lock (released when dropped, or when the process
+/// ends however it ends).
+struct Warm {
+    path: PathBuf,
+    _lock: fs::File,
+}
+
+/// PLANTS-WARM-COPY: take warm copy `k` (from 0) of `root`, `<root>/copy-<k+1>`, by its exclusive `flock`
+/// (`<root>/copy-<k+1>.lock`); `None` when another run holds it.
+// xtask is host tooling built with the pinned stable toolchain; `File::try_lock` needs 1.89 (as in `so::lock_exclusive`).
+#[allow(clippy::incompatible_msrv)]
+fn take_warm(root: &Path, k: usize) -> Result<Option<Warm>, String> {
+    fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let lock = root.join(format!("copy-{}.lock", k + 1));
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock).map_err(|e| format!("{}: {e}", lock.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Warm { path: root.join(format!("copy-{}", k + 1)), _lock: file })),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(format!("{}: {e}", lock.display())),
     }
-    shares
+}
+
+/// PLANTS-WARM-COPY: cargo's own entries of a profile directory (`target/debug`, `target/product/release`, ...), the
+/// ones a warm copy keeps. The uplifted binaries and libraries beside them go: cargo links them again for every unit
+/// a build uses, fresh or rebuilt, so a command finds one only when its build ran in this run.
+const CARGO_PROFILE_ENTRIES: &[&str] = &[".fingerprint", "build", "deps", "examples", "incremental"];
+
+/// PLANTS-WARM-COPY: prune the cargo target directory `dir` of a warm copy (`target`, `fuzz/target`) to cargo's build
+/// cache, so the copy holds what a cold copy holds plus what cargo itself judges fresh. Kept: in a target directory
+/// its `CACHEDIR.TAG`, its profile directories (holding `.fingerprint`) with [`CARGO_PROFILE_ENTRIES`] only, and its
+/// nested target directories (holding `CACHEDIR.TAG` or a profile directory, as `target/product`), pruned the same
+/// way. Everything else goes: the products (`target/niji`), test scratch (`target/tmp`), test caches and logs, and
+/// what a test or a killed run left. The number of entries removed.
+pub fn prune_to_cargo_cache(dir: &Path) -> Result<usize, String> {
+    let is_profile = |d: &Path| d.join(".fingerprint").is_dir();
+    let mut removed = 0;
+    for e in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let e = e.map_err(|e| e.to_string())?;
+        let (path, name) = (e.path(), e.file_name());
+        let is_dir = e.file_type().map_err(|e| e.to_string())?.is_dir();
+        if !is_dir && name == "CACHEDIR.TAG" {
+            continue;
+        }
+        if is_dir && is_profile(&path) {
+            for p in fs::read_dir(&path).map_err(|e| format!("{}: {e}", path.display()))? {
+                let p = p.map_err(|e| e.to_string())?;
+                let keep = p.file_type().map_err(|e| e.to_string())?.is_dir() && CARGO_PROFILE_ENTRIES.iter().any(|k| p.file_name() == *k);
+                if !keep {
+                    remove_all(&p.path())?;
+                    removed += 1;
+                }
+            }
+            continue;
+        }
+        if is_dir && holds_cargo(&path, 2) {
+            removed += prune_to_cargo_cache(&path)?;
+        } else {
+            remove_all(&path)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// Whether the directory `d` is a cargo target directory: it holds `CACHEDIR.TAG` or a profile directory (holding
+/// `.fingerprint`), or, `depth` levels down, a directory that does (`target/product` holding only `ld-pie/release`).
+fn holds_cargo(d: &Path, depth: usize) -> bool {
+    d.join("CACHEDIR.TAG").is_file()
+        || fs::read_dir(d).into_iter().flatten().flatten().any(|c| c.file_type().is_ok_and(|t| t.is_dir()) && (c.path().join(".fingerprint").is_dir() || (depth > 0 && holds_cargo(&c.path(), depth - 1))))
+}
+
+/// Remove `path` (a file, a symlink, or a directory with everything in it, symlinks not followed), first making
+/// every directory below it writable and searchable when a test left one that is not.
+fn remove_all(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_dir() {
+        return fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()));
+    }
+    if fs::remove_dir_all(path).is_ok() {
+        return Ok(());
+    }
+    fn open_up(d: &Path) {
+        let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o700));
+        for e in fs::read_dir(d).into_iter().flatten().flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                open_up(&e.path());
+            }
+        }
+    }
+    open_up(path);
+    fs::remove_dir_all(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// What a warm sync did.
+pub struct Synced {
+    /// Files written (changed or new in the tree), each with a fresh mtime.
+    pub written: usize,
+    /// Paths removed from the copy because the tree has none.
+    pub deleted: usize,
+    /// Entries removed from the copy's target directories ([`prune_to_cargo_cache`]).
+    pub pruned: usize,
+}
+
+/// PLANTS-WARM-COPY: bring the warm copy `copy` to the tree `src`. Its target directories are pruned to cargo's cache;
+/// then rsync compares every file by content (`-c`) and keeps no times (no `-t`): a file that differs, such as a
+/// plant's mutant a killed run left, is written again with a fresh mtime, newer than every build cargo made from the
+/// old text, and a path the tree lacks is deleted. A second rsync pass that only compares (`-n`) must then find
+/// nothing to change, else the copy is not used.
+pub fn sync_warm(src: &Path, copy: &Path) -> Result<Synced, String> {
+    let mut pruned = 0;
+    for t in ["target", "fuzz/target"] {
+        let t = copy.join(t);
+        if fs::symlink_metadata(&t).is_ok_and(|m| m.is_dir()) {
+            pruned += prune_to_cargo_cache(&t)?;
+        }
+    }
+    let rsync = |check: bool| -> Result<String, String> {
+        let mut cmd = Command::new("rsync");
+        cmd.args(["-rlpDc", "--delete", "--itemize-changes"]).args(COPY_EXCLUDES);
+        if check {
+            cmd.arg("--dry-run");
+        }
+        let out = cmd.arg(format!("{}/", src.display())).arg(copy).stdin(Stdio::null()).output().map_err(|e| format!("rsync: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("rsync{} failed ({}): {}", if check { " --dry-run" } else { "" }, out.status, String::from_utf8_lossy(&out.stderr).trim()));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let changes = rsync(false)?;
+    let written = changes.lines().filter(|l| l.starts_with(">f")).count();
+    let deleted = changes.lines().filter(|l| l.starts_with("*deleting")).count();
+    let left = rsync(true)?;
+    if !left.trim().is_empty() {
+        let shown: Vec<&str> = left.lines().take(10).collect();
+        return Err(format!("after the sync the copy still differs from the tree: {}", shown.join("; ")));
+    }
+    Ok(Synced { written, deleted, pruned })
 }
 
 /// PLANTS-COPIES: the peak RAM one plants copy needs, in bytes: its tree and target directories on the RAM file system plus
@@ -711,11 +1175,23 @@ pub fn distribute(plants: usize, copies: usize) -> Vec<Vec<usize>> {
 /// rounded up.
 pub const COPY_PEAK_BYTES: u64 = 14 << 30;
 
-/// PLANTS-COPIES: how many copies `--copies auto` (the default) runs, given the RAM this job may use (`None`: unknown):
-/// two when that holds two copies at [`COPY_PEAK_BYTES`] each, else one (a serial run, the old behaviour).
-pub fn auto_copies(limit: Option<u64>) -> usize {
+/// PLANTS-WARM-COPY: below this many CPUs a slot runs two copies only for a file of more than [`SPLIT_PLANTS`] plants:
+/// the copies share the CPUs, so each copy's builds slow down and the split must win it back over enough plants.
+pub const SPLIT_CPUS: usize = 8;
+
+/// PLANTS-WARM-COPY: in a slot of fewer than [`SPLIT_CPUS`] CPUs, the plant count past which two copies pay. Cold, on
+/// a 4-CPU slot, the split paid only past about 6 plants (one copy's baseline 10.2 min, two copies' 14.5 min each,
+/// handoff/PIPELINE-TEST-TIME-1127-report.md); warm, on 4 CPUs, a 6-plant file took 1221 s in two copies against
+/// 1433 s in one (handoff/PLANTS-WARM-COPY.md), so two copies from 6 plants on.
+pub const SPLIT_PLANTS: usize = 5;
+
+/// PLANTS-COPIES: how many copies `--copies auto` (the default) runs, given the RAM this job may use (`None`: unknown),
+/// the CPUs it may use and the plants in the file: two when that RAM holds two copies at [`COPY_PEAK_BYTES`] each, the
+/// file has two plants or more, and (PLANTS-WARM-COPY) the slot has [`SPLIT_CPUS`] CPUs or the file more than
+/// [`SPLIT_PLANTS`] plants; else one (a serial run).
+pub fn auto_copies(limit: Option<u64>, cpus: usize, plants: usize) -> usize {
     match limit {
-        Some(l) if l >= 2 * COPY_PEAK_BYTES => 2,
+        Some(l) if l >= 2 * COPY_PEAK_BYTES && plants >= 2 && (cpus >= SPLIT_CPUS || plants > SPLIT_PLANTS) => 2,
         _ => 1,
     }
 }
@@ -769,6 +1245,11 @@ pub fn run(cfg: &Config) -> Outcome {
     if cfg.dir.starts_with(&cfg.src) {
         return refused(format!("{} is inside the tree it copies", cfg.dir.display()));
     }
+    if let Some(warm) = &cfg.warm {
+        if warm.starts_with(&cfg.src) || cfg.src.starts_with(warm) || cfg.dir.starts_with(warm) || warm.starts_with(&cfg.dir) {
+            return refused(format!("the warm copies' directory {} overlaps the tree {} or --dir {} (--warm <dir> elsewhere, or --cold)", warm.display(), cfg.src.display(), cfg.dir.display()));
+        }
+    }
     if let Err(e) = check_all(&cfg.src, &cfg.plants) {
         return refused(e);
     }
@@ -787,17 +1268,23 @@ pub fn run(cfg: &Config) -> Outcome {
     if let Err(e) = fs::create_dir(&cfg.dir) {
         return refused(format!("cannot create {}: {e}", cfg.dir.display()));
     }
-    let shares = distribute(cfg.plants.len(), cfg.copies);
+    // PLANTS-PRODUCTS-ONCE: what each plant needs from the products, judged on the source tree (each copy is a copy of
+    // it), decides which copies build them.
+    let traced: Vec<bool> = cfg.plants.iter().map(|p| p.layout || targets_layout(&p.cmd)).collect();
+    let needs = needs(&cfg.plants, &(cfg.uses_products)(&cfg.src, &cfg.plants), &(cfg.reads_products)(&cfg.src, &cfg.plants), &traced);
+    let shares = assign(&needs, cfg.copies);
+    let builders = shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
+    println!("plants: products: {} of {} plants read them, {} rebuilt with their mutant; built in {builders} of {} copies", needs.iter().filter(|n| n.reads).count(), needs.len(), needs.iter().filter(|n| n.mutant).count(), shares.len());
     let abort = std::sync::atomic::AtomicBool::new(false);
     let runs: Vec<CopyRun> = if shares.len() == 1 {
-        vec![run_copy(cfg, 0, &shares[0], &abort)]
+        vec![run_copy(cfg, 0, &shares[0], &needs, &abort)]
     } else {
         let sizes: Vec<String> = shares.iter().map(|s| s.len().to_string()).collect();
         println!("plants: {} copies, running at the same time (plants each: {}; the plants file's order is kept in the results)", shares.len(), sizes.join(", "));
         std::thread::scope(|s| {
             let handles: Vec<_> = shares.iter().enumerate().map(|(k, share)| {
-                let abort = &abort;
-                s.spawn(move || run_copy(cfg, k, share, abort))
+                let (abort, needs) = (&abort, &needs);
+                s.spawn(move || run_copy(cfg, k, share, needs, abort))
             }).collect();
             handles.into_iter().map(|h| h.join().unwrap_or(CopyRun { stop: Some(EXIT_SURVIVED), aborted: false, plants: Vec::new(), failed: true })).collect()
         })
@@ -857,9 +1344,9 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
 /// One copy (`k` from 0): `<dir>/src` and `<dir>/logs` for the first, `<dir>/src-<k+1>` and `<dir>/logs-<k+1>` for the
 /// others; copy the tree, build, run the baseline of each distinct command of its plants, then each of its plants
 /// (`share`, indices into the plants file). It stops before its next step when `abort` is set (another copy stopped).
-fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
+fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
     use std::sync::atomic::Ordering;
-    let (copy, logs) = if k == 0 { (cfg.dir.join("src"), cfg.dir.join("logs")) } else { (cfg.dir.join(format!("src-{}", k + 1)), cfg.dir.join(format!("logs-{}", k + 1))) };
+    let (cold, logs) = if k == 0 { (cfg.dir.join("src"), cfg.dir.join("logs")) } else { (cfg.dir.join(format!("src-{}", k + 1)), cfg.dir.join(format!("logs-{}", k + 1))) };
     // The first copy's lines read as a serial run's; another copy's say which copy.
     let pre = if k == 0 { "plants:".to_string() } else { format!("plants[copy {}]:", k + 1) };
     let mut out = CopyRun { stop: None, aborted: false, plants: Vec::new(), failed: false };
@@ -872,13 +1359,37 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
     if step("mkdir", fs::create_dir(&logs).map_err(|e| e.to_string())).is_err() {
         return stop(out, EXIT_SURVIVED);
     }
-    // The source only: `target/` holds deliberately unreadable test files and stale builds.
-    let mut rsync = Command::new("rsync");
-    rsync.args(["-a", "--exclude", "/target", "--exclude", "/fuzz/target"]).arg(format!("{}/", cfg.src.display())).arg(&copy);
-    if step("copy", crate::run(&mut rsync)).is_err() {
-        return stop(out, EXIT_SURVIVED);
+    // PLANTS-WARM-COPY: this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
+    // otherwise a cold copy in `--dir`, as without one.
+    let mut warm: Option<Warm> = None;
+    if let Some(root) = &cfg.warm {
+        match take_warm(root, k) {
+            Ok(Some(w)) => {
+                let start = Instant::now();
+                match sync_warm(&cfg.src, &w.path) {
+                    Ok(s) => {
+                        println!("{pre} warm copy {} -> {} (synced by content in {:.1}s: {} files written with a fresh mtime, {} paths deleted; target directories pruned to cargo's cache, {} entries removed)", cfg.src.display(), w.path.display(), start.elapsed().as_secs_f64(), s.written, s.deleted, s.pruned);
+                        warm = Some(w);
+                    }
+                    Err(e) => println!("{pre} warm copy {} not used ({e}); a cold copy instead", w.path.display()),
+                }
+            }
+            Ok(None) => println!("{pre} warm copy {}/copy-{} is busy (another run holds its lock); a cold copy instead", root.display(), k + 1),
+            Err(e) => println!("{pre} warm copy in {} not used ({e}); a cold copy instead", root.display()),
+        }
     }
-    println!("{pre} copy {} -> {}", cfg.src.display(), copy.display());
+    let copy = warm.as_ref().map_or_else(|| cold.clone(), |w| w.path.clone());
+    let tag = if warm.is_some() { warm_build_tag(k) } else { run_build_tag() };
+    println!("{pre} build tag {tag} ({})", if warm.is_some() { "this warm copy's, the same every run" } else { "this run's" });
+    if warm.is_none() {
+        // The source only: `target/` holds deliberately unreadable test files and stale builds.
+        let mut rsync = Command::new("rsync");
+        rsync.arg("-a").args(COPY_EXCLUDES).arg(format!("{}/", cfg.src.display())).arg(&copy);
+        if step("copy", crate::run(&mut rsync)).is_err() {
+            return stop(out, EXIT_SURVIVED);
+        }
+        println!("{pre} copy {} -> {}", cfg.src.display(), copy.display());
+    }
     match source_paths(&cfg.src) {
         Ok((paths, how)) => {
             let missing = missing_in(&copy, &paths);
@@ -910,7 +1421,10 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
             continue;
         }
         let so = if layout == Layout::Traced && layouts.contains(&Layout::Ungrouped) { "so-traced" } else { "so" };
-        baseline.push((so.into(), cfg.prepare.clone(), layout));
+        // PLANTS-PRODUCTS-ONCE: built only when a plant of this layout here reads them.
+        if share.iter().zip(&layouts).any(|(&i, l)| *l == layout && needs[i].reads) {
+            baseline.push((so.into(), cfg.prepare.clone(), layout));
+        }
         let start = baseline.len();
         for (p, _) in plants.iter().zip(&layouts).filter(|(_, l)| **l == layout) {
             if !baseline[start..].iter().any(|(_, argv, _)| argv[2] == p.cmd) {
@@ -931,7 +1445,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
         let build = name.starts_with("so");
         let limit = if build { cfg.prepare_timeout } else { cfg.timeout };
         let start = Instant::now();
-        match run_logged(&copy, argv, &log, limit, *layout) {
+        match run_logged(&copy, argv, &log, limit, *layout, &tag) {
             Ok(0) if build => {
                 held = *layout;
                 println!("{pre} {name} ok ({}; layout {}, NIJI_LAYOUT_TRACE={}, in {:.0}s)", argv.join(" "), layout_name(*layout), layout_env(*layout), start.elapsed().as_secs_f64());
@@ -957,25 +1471,29 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
     }
     // XTASK-PLANTS-PRODUCTS-REBUILD: a command that uses the products gets them rebuilt with the
     // mutant; the others reuse the baseline build, rebuilt unmutated first if a plant left a mutant in it.
-    let uses =(cfg.uses_products)(&copy, &owned);
+    // PLANTS-PRODUCTS-ONCE: a plant that may change the products and whose command uses them gets them rebuilt with its
+    // mutant ([`Need::mutant`]); one that only reads them runs on the unmutated build in its layout (rebuilt so first
+    // when a plant left its mutant or another layout in it); one that reads none needs nothing.
     let mut products_hold_mutant = false;
-    for (((&i, p), &uses_products), &layout) in share.iter().zip(&plants).zip(&uses).zip(&layouts) {
+    for ((&i, p), &layout) in share.iter().zip(&plants).zip(&layouts) {
         if abort.load(Ordering::SeqCst) {
             out.aborted = true;
             return out;
         }
-        // A plant that measures the layout reads the products by definition.
-        let products = uses_products || layout == Layout::Traced;
-        let mut build = format!("the baseline products (layout {}), not rebuilt", layout_name(held));
-        if !products && products_hold_mutant {
+        let need = needs[i];
+        let products = need.mutant;
+        let mut build = if need.reads { format!("the baseline products (layout {}), not rebuilt", layout_name(held)) } else { "none (its command reads no products)".to_string() };
+        // A command that reads no products needs none here, as in a copy that builds none ([`assign`]).
+        let restore = need.reads && !products && (products_hold_mutant || held != layout);
+        let restore_layout = layout;
+        if restore {
             let log = logs.join(format!("{}.so-restore.log", p.id));
             let start = Instant::now();
-            // Only commands that do not read the products follow: ungrouped is enough.
-            match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, Layout::Ungrouped) {
+            match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag) {
                 Ok(0) => {
                     products_hold_mutant = false;
-                    held = Layout::Ungrouped;
-                    build = format!("the products, rebuilt unmutated after the last plant, layout ungrouped, in {:.0}s (log {})", start.elapsed().as_secs_f64(), log.display());
+                    held = restore_layout;
+                    build = format!("the products, rebuilt unmutated after the last plant, layout {}, in {:.0}s (log {})", layout_name(restore_layout), start.elapsed().as_secs_f64(), log.display());
                 }
                 rc => {
                     let how = match rc { Ok(rc) => ended(rc, cfg.prepare_timeout, "--prepare-timeout"), Err(e) => e };
@@ -1014,7 +1532,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
             products_hold_mutant = true;
             let so_log = logs.join(format!("{}.so.log", p.id));
             let start = Instant::now();
-            built = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout);
+            built = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
             held = layout;
             build = format!("the products, rebuilt with the mutant, layout {}, in {:.0}s (log {})", layout_name(layout), start.elapsed().as_secs_f64(), so_log.display());
             if !matches!(built, Ok(0)) {
@@ -1024,7 +1542,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], abort: &std::sync::atomic::
             }
         }
         let build_timed_out = products && matches!(built, Ok(TIMED_OUT));
-        let rc = if matches!(built, Ok(0)) { run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout) } else { built };
+        let rc = if matches!(built, Ok(0)) { run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag) } else { built };
         // Restore by writing (a fresh mtime) before anything else can go wrong.
         if let Err(e) = write_fresh(&file, &original) {
             println!("{pre} {}: ERROR: restore: {e}; stopping (the copy holds the mutant)", p.id);
@@ -1081,7 +1599,7 @@ mod tests {
     const CHECK: &str = "grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
 
     fn config(src: &Path, dir: &Path, plants: &str) -> Config {
-        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], copies: 1 }
+        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], copies: 1, warm: None }
     }
 
     /// The toy's products: `product.txt`, a copy of `src/value.txt`; every build appends a line to `builds.txt`.
@@ -1090,25 +1608,30 @@ mod tests {
 
     // no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a plant seen only through the products is CAUGHT (the baseline
     // products alone would let it survive); a command that does not use them reuses the build, which is first rebuilt
-    // unmutated when the plant before left its mutant in it
+    // unmutated when the plant before left its mutant in it and the command reads them (PLANTS-PRODUCTS-ONCE: one that
+    // reads none is not rebuilt for)
     #[test]
     fn a_products_command_gets_the_products_rebuilt_with_the_mutant() {
         let (src, dir) = toy("products");
         let plants = format!(
             "u1 | src/value.txt | perl:s/(answer=42\\n)other=7/$1other=8/ | {CHECK} | equivalent:other= is not read\n\
              pr | src/value.txt | lit:answer=42 ==> answer=43 | {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n\
+             u3 | src/value.txt | perl:s/answer=42/answer=46/ | {CHECK} | msg:WRONG-ANSWER\n\
              u2 | src/value.txt | perl:s/answer=42/answer=44/ | {CHECK} | msg:WRONG-ANSWER\n"
         );
         let mut cfg = config(&src, &dir, &plants);
         cfg.prepare = sh(BUILD);
         cfg.uses_products = |_, ps| ps.iter().map(|p| p.cmd.contains("product.txt")).collect();
+        // `u2`'s command reads the products (as a unit test may) without using its plant's.
+        cfg.reads_products = |_, ps| ps.iter().map(|p| p.id == "u2").collect();
         let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("u1".into(), Verdict::Equivalent), ("pr".into(), Verdict::Caught), ("u2".into(), Verdict::Caught)]);
+        assert_eq!(out.verdicts, vec![("u1".into(), Verdict::Equivalent), ("pr".into(), Verdict::Caught), ("u3".into(), Verdict::Caught), ("u2".into(), Verdict::Caught)]);
         assert_eq!(out.code, EXIT_OK);
-        // The baseline, `pr` with its mutant, the unmutated rebuild before `u2`; none for `u1`.
+        // The baseline, `pr` with its mutant, the unmutated rebuild before `u2`; none for `u1` or `u3`.
         assert_eq!(fs::read_to_string(dir.join("src/builds.txt")).unwrap().lines().count(), 3);
         assert!(dir.join("logs/pr.so.log").is_file() && dir.join("logs/u2.so-restore.log").is_file());
         assert!(!dir.join("logs/u1.so.log").exists() && !dir.join("logs/u1.so-restore.log").exists());
+        assert!(!dir.join("logs/u3.so.log").exists() && !dir.join("logs/u3.so-restore.log").exists());
         assert_eq!(fs::read_to_string(dir.join("src/product.txt")).unwrap(), "answer=42\nother=7\nother=7\n");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
@@ -1183,6 +1706,31 @@ mod tests {
         assert!(run_build_tag().starts_with("plants-") && run_build_tag().len() > "plants-".len());
         let cmds = fs::read_to_string(dir.join("src/cmds.txt")).unwrap();
         assert!(cmds.lines().all(|l| l == format!("cmd={}", tags.iter().next().unwrap())), "{cmds:?}");
+        // PLANTS-WARM-COPY-2: in a warm copy every build and command of every run gets that copy's one tag, and
+        // another copy gets another; never the run's tag (new each run: the tagged crates would rebuild every run).
+        // The record is kept outside the copies: the sync deletes what the tree lacks.
+        let base = src.parent().unwrap().to_path_buf();
+        let record = base.join("warm-tags.txt");
+        let warm_cfg = |dir: &Path| {
+            let mut c = Config { warm: Some(base.join("warm")), copies: 2, ..config(&src, dir, &plants) };
+            c.prepare = sh(&format!("cp src/value.txt product.txt && echo build $(basename \"$PWD\") ${} >> {}", crate::so::PLANTS_TAG_ENV, record.display()));
+            c.uses_products = |_, ps| vec![true; ps.len()];
+            c
+        };
+        for (n, dir) in [base.join("w1"), base.join("w2")].iter().enumerate() {
+            let out = run(&warm_cfg(dir));
+            assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught), ("p2".into(), Verdict::Caught)], "warm run {n}");
+        }
+        let lines = fs::read_to_string(&record).unwrap();
+        for k in [0, 1] {
+            let copy = format!("build copy-{} ", k + 1);
+            let tags: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix(copy.as_str())).collect();
+            assert!(tags.len() >= 4, "the baseline and the mutant of two runs built in copy {k}: {lines:?}");
+            assert!(tags.iter().all(|t| *t == warm_build_tag(k)), "copy {k}: {lines:?}");
+        }
+        assert_eq!(lines.lines().count(), lines.lines().filter(|l| l.starts_with("build copy-")).count(), "every build in a warm copy: {lines:?}");
+        assert_ne!(warm_build_tag(0), warm_build_tag(1));
+        assert!(!warm_build_tag(0).contains(&std::process::id().to_string()));
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
@@ -1248,8 +1796,88 @@ mod tests {
             ("cargo xtask affected --only conformance:printf --with-exports --run", true),
             ("sh tests/oracle/run.sh", true),
         ] {
-            assert_eq!(cmd_uses_products(cmd, lookup), want, "{cmd}");
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &[]).0, want, "{cmd}");
         }
+    }
+
+    /// (uses, reads) of `cmd` by a [`Judge`] made of a target lookup by name (the filters left out), a unit-test rule
+    /// and the files of a toy tree.
+    fn judged(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>, units: impl Fn(Option<&str>, &[String], bool) -> bool, files: &[(&str, &str)]) -> (bool, bool) {
+        let target = |k: Option<&str>, t: &str, _: &[String], _: bool| lookup(k, t);
+        let file = |p: &str| files.iter().find(|(f, _)| *f == p).map(|(_, t)| t.to_string());
+        let judge = Judge { target: &target, units: &units, file: &file };
+        (cmd_uses_products(cmd, &judge), cmd_reads_products(cmd, &judge))
+    }
+
+    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): `cargo xtask transcript check` of files whose command is the xtask
+    // binary itself (ldconfig) and whose text names no products reads none; any other command, a directory, an option,
+    // `record`, a missing or unparsable file or a text naming the products may
+    #[test]
+    fn transcript_checks_of_ldconfig_read_no_products() {
+        let ld = "name: quiet\nclause: s31_2_c_1\ncommand: ldconfig\narg: -r\narg: @ROOT@\n";
+        let files = [
+            ("v/a.transcript", ld),
+            ("v/b.transcript", ld),
+            ("v/getconf.transcript", "name: g\nclause: none (toy)\ncommand: getconf\narg: PAGESIZE\n"),
+            ("v/linked.transcript", "name: l\nclause: none (toy)\ncommand: ldconfig\nnamespace: user\nbind: lib /target/niji/lib\n"),
+            ("v/bad.transcript", "command ldconfig\n"),
+            ("v/notes.txt", ld),
+        ];
+        // The products-naming fixture parses, so only its text makes it read them.
+        let linked = files.iter().find(|(f, _)| *f == "v/linked.transcript").map(|(_, t)| *t).unwrap_or_default();
+        assert_eq!(crate::transcript::command_of(linked).as_deref(), Some("ldconfig"));
+        let lookup = |_: Option<&str>, _: &str| None;
+        for (cmd, want) in [
+            ("cargo xtask transcript check v/a.transcript", false),
+            ("cargo xtask transcript check v/a.transcript v/b.transcript", false),
+            ("sh -c 'cargo xtask transcript check v/a.transcript && cargo xtask headers-gen'", false),
+            ("cargo xtask transcript check v/a.transcript v/getconf.transcript", true),
+            ("cargo xtask transcript check v/linked.transcript", true),
+            ("cargo xtask transcript check v/bad.transcript", true),
+            ("cargo xtask transcript check v/absent.transcript", true),
+            ("cargo xtask transcript check v/notes.txt", true),
+            ("cargo xtask transcript check v", true),
+            ("cargo xtask transcript check ./v/a.transcript", true),
+            ("cargo xtask transcript check v/a.transcript --niji ldconfig=/x", true),
+            ("cargo xtask transcript record v/a.transcript", true),
+            ("cargo xtask transcript check", true),
+            ("cargo xtask so && cargo xtask transcript check v/a.transcript", true),
+        ] {
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &files), (want, want), "uses, reads: {cmd}");
+        }
+    }
+
+    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): a test target whose text names the products is narrowed to the tests
+    // the plant's command selects, judged on the tree and on the tree with the plant's mutant; a walk that is unsure
+    // keeps the whole-target verdict
+    #[test]
+    fn selected_tests_of_a_products_target_are_judged_by_what_they_reach() {
+        let copy = std::env::temp_dir().join(format!("plants-reach.{}", std::process::id()));
+        let _ = fs::remove_dir_all(&copy);
+        let w = |rel: &str, text: &str| {
+            let p = copy.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w("Cargo.toml", "[workspace]\nmembers = [\"crates/k\"]\n");
+        w("crates/k/Cargo.toml", "[package]\nname = \"niji-k\"\n");
+        w("crates/k/src/lib.rs", "pub fn f() {}\n");
+        let t = "fn product() -> bool { std::path::Path::new(\"target/niji/ld.so\").exists() }\nfn model() -> bool { true }\n#[test]\nfn quick_one() { assert!(model()); }\n#[test]\nfn on_product() { assert!(product()); }\n";
+        w("crates/k/tests/t.rs", t);
+        w("crates/k/tests/m.rs", &format!("{t}\nmacro_rules! m {{ () => {{ #[test] fn quick_gen() {{}} }} }}\nm!();\n"));
+        let plant = |id: &str, path: &str, pattern: &str, cmd: &str| parse_line(&format!("{id} | {path} | {pattern} | {cmd} | msg:x")).unwrap();
+        let plants = [
+            plant("quick", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t quick"),
+            plant("exact", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t quick_one -- --exact"),
+            plant("product", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t on_product"),
+            plant("all", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t"),
+            plant("none", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test t absent"),
+            plant("mutant", "crates/k/tests/t.rs", "lit:assert!(model()) ==> assert!(product())", "cargo test -p niji-k --test t quick"),
+            plant("macro", "crates/k/src/lib.rs", "lit:pub fn f() {} ==> pub fn f() { panic!() }", "cargo test -p niji-k --test m quick"),
+        ];
+        assert_eq!(plants_use_products(&copy, &plants), [false, false, true, true, true, true, true]);
+        assert_eq!(plants_read_products(&copy, &plants), [false, false, true, true, true, true, true]);
+        let _ = fs::remove_dir_all(&copy);
     }
 
     // no spec clause: an xtask test target is judged by the products text rule (Repo leaves xtask out); one naming
@@ -1288,6 +1916,91 @@ mod tests {
         let results = fs::read_to_string(dir.join("results.txt")).unwrap();
         assert!(results.starts_with(&plants), "results.txt keeps the plants file: {results}");
         assert!(results.contains("\n# p1: CAUGHT, caught by no test the log names\n# p2: WARN-RC-ONLY, caught by "), "{results}");
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    // no spec clause (PLANTS-WARM-COPY): a run in the role's warm copy judges as a cold run does, and the next run brings
+    // the copy back to the tree by content: a mutant a killed run left (its mtime older than the build made from it) is
+    // written again with a fresh mtime, an unchanged file keeps its mtime, a path the tree lacks goes, and target/ keeps
+    // cargo's cache only (no products, test scratch or uplifted binaries), so no run tests a left mutant
+    #[test]
+    fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
+        let (src, dir) = toy("warm");
+        fs::write(src.join("src/keep.txt"), "kept\n").unwrap();
+        fs::create_dir_all(src.join("fuzz")).unwrap();
+        fs::write(src.join("fuzz/Cargo.toml"), "").unwrap();
+        let base = src.parent().unwrap().to_path_buf();
+        let plants = format!("p1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:WRONG-ANSWER\n");
+        let warm_cfg = |dir: &Path| Config { warm: Some(base.join("warm")), ..config(&src, dir, &plants) };
+        let out = run(&warm_cfg(&dir));
+        assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
+        let copy = base.join("warm/copy-1");
+        assert!(!dir.join("src").exists() && copy.join("src/keep.txt").is_file(), "the warm copy is used, not a cold one");
+        // What a killed run leaves behind.
+        let left = copy.join("src/value.txt");
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        fs::write(&left, "answer=43\nother=7\nother=7\n").unwrap();
+        for f in [&left, &copy.join("src/keep.txt")] {
+            fs::File::options().write(true).open(f).unwrap().set_modified(old).unwrap();
+        }
+        fs::write(copy.join("stray.txt"), "x").unwrap();
+        for d in ["target/niji", "target/tmp/t", "target/debug/.fingerprint/a", "target/debug/deps", "target/debug/niji-deps", "target/product/ld-pie/release/.fingerprint", "fuzz/target/x"] {
+            fs::create_dir_all(copy.join(d)).unwrap();
+        }
+        for (f, text) in [("target/niji/libc.a", "stale"), ("target/debug/xtask", "uplifted"), ("target/debug/deps/kept", "cache"), ("target/CACHEDIR.TAG", "tag"), ("target/needed.sh", "log")] {
+            fs::write(copy.join(f), text).unwrap();
+        }
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(copy.join("target/tmp/t"), fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let before = std::time::SystemTime::now();
+        let s = sync_warm(&src, &copy).unwrap();
+        assert_eq!((s.written, s.deleted), (1, 1), "only the left mutant rewritten, only stray.txt deleted");
+        assert_eq!(fs::read_to_string(&left).unwrap(), "answer=42\nother=7\nother=7\n");
+        assert!(fs::metadata(&left).unwrap().modified().unwrap() >= before, "the rewritten file has a fresh mtime");
+        assert_eq!(fs::metadata(copy.join("src/keep.txt")).unwrap().modified().unwrap(), old, "an unchanged file is not rewritten");
+        for gone in ["stray.txt", "target/niji", "target/tmp", "target/needed.sh", "target/debug/niji-deps", "target/debug/xtask", "fuzz/target/x"] {
+            assert!(fs::symlink_metadata(copy.join(gone)).is_err(), "{gone} kept in the warm copy");
+        }
+        for kept in ["target/CACHEDIR.TAG", "target/debug/deps/kept", "target/debug/.fingerprint/a", "target/product/ld-pie/release/.fingerprint"] {
+            assert!(copy.join(kept).exists(), "{kept} (cargo's cache) removed");
+        }
+        // The mutant again, and a full run: its baseline would fail on it.
+        fs::write(&left, "answer=43\nother=7\nother=7\n").unwrap();
+        let out = run(&warm_cfg(&base.join("run-2")));
+        assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
+        assert_eq!(fs::read_to_string(&left).unwrap(), "answer=42\nother=7\nother=7\n");
+        // A copy the sync cannot bring to the tree is not used: the tree loses fuzz/, which the copy keeps around its
+        // protected fuzz/target.
+        fs::remove_dir_all(src.join("fuzz")).unwrap();
+        let e = sync_warm(&src, &copy).err().expect("a copy that still differs from the tree is refused");
+        assert!(e.contains("still differs") || e.contains("rsync failed"), "{e}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    // no spec clause (PLANTS-WARM-COPY): a warm copy another run holds is never shared: this run copies cold into --dir,
+    // and the warm copy is free again once its holder ends
+    #[test]
+    fn a_busy_warm_copy_gives_a_cold_copy() {
+        let (src, dir) = toy("warmbusy");
+        let warm = src.parent().unwrap().join("warm");
+        let held = take_warm(&warm, 0).unwrap().expect("a new warm copy is free");
+        let plants = format!("p1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:WRONG-ANSWER\n");
+        let out = run(&Config { warm: Some(warm.clone()), ..config(&src, &dir, &plants) });
+        assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
+        assert!(dir.join("src/src/value.txt").is_file() && !warm.join("copy-1").exists(), "a cold copy, the busy warm copy untouched");
+        drop(held);
+        // A child another test thread is spawning shares the lock's open file description until its exec closes it
+        // (close-on-exec), so the lock may outlive `held` by that moment: try again, a bounded number of times.
+        let free = (0..1000).any(|_| {
+            let got = take_warm(&warm, 0).unwrap().is_some();
+            if !got {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            got
+        });
+        assert!(free, "the lock ends with its holder");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
@@ -1389,6 +2102,8 @@ mod tests {
         let dir2 = dir.with_file_name("run2");
         let mut cfg = config(&src, &dir2, &format!("b1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:X\n"));
         cfg.prepare = sh("echo the products are missing; exit 1");
+        // A plant whose command reads the products: the copy builds them first.
+        cfg.reads_products = |_, ps| vec![true; ps.len()];
         assert_eq!(run(&cfg).code, EXIT_BASELINE);
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
@@ -1528,6 +2243,7 @@ mod tests {
         let mut cfg = config(&src, &dir, "q1 | src/value.txt | lit:answer=42 ==> answer=43 | true | msg:x\n");
         cfg.prepare = sh("sleep 30");
         cfg.prepare_timeout = 1;
+        cfg.reads_products = |_, ps| vec![true; ps.len()];
         let out = run(&cfg);
         assert_eq!(out.code, EXIT_BASELINE);
         assert!(out.verdicts.is_empty());
@@ -1569,7 +2285,7 @@ mod tests {
         let pidfile = dir.join("grandchild.pid");
         let log = dir.join("step.log");
         let cmd = format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
-        let rc = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped).unwrap();
+        let rc = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
         assert_eq!(rc, TIMED_OUT);
         let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
         let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'));
@@ -1584,22 +2300,141 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
-    // no spec clause (PLANTS-COPIES): plants are dealt to the copies in turn, every plant once, no copy without a plant
+    const MUT: Need = Need { reads: true, mutant: true };
+    const READ: Need = Need { reads: true, mutant: false };
+    const NONE: Need = Need { reads: false, mutant: false };
+
+    // no spec clause (PLANTS-COPIES, PLANTS-PRODUCTS-ONCE): plants that rebuild the products are dealt to the copies in
+    // turn, every plant once, no copy without a plant
     #[test]
     fn plants_are_dealt_to_the_copies_in_turn() {
-        assert_eq!(distribute(5, 2), vec![vec![0, 2, 4], vec![1, 3]]);
-        assert_eq!(distribute(3, 1), vec![vec![0, 1, 2]]);
-        assert_eq!(distribute(2, 4), vec![vec![0], vec![1]]);
-        assert_eq!(distribute(0, 2), vec![Vec::<usize>::new()]);
+        assert_eq!(assign(&[MUT; 5], 2), vec![vec![0, 2, 4], vec![1, 3]]);
+        assert_eq!(assign(&[MUT; 3], 1), vec![vec![0, 1, 2]]);
+        assert_eq!(assign(&[MUT; 2], 4), vec![vec![0], vec![1]]);
+        assert_eq!(assign(&[NONE; 5], 2), vec![vec![0, 2, 4], vec![1, 3]]);
+        assert_eq!(assign(&[], 2), vec![Vec::<usize>::new()]);
     }
 
-    // no spec clause (PLANTS-COPIES): auto runs two copies only when the job's RAM holds two at the measured peak
+    // no spec clause (PLANTS-PRODUCTS-ONCE): the products are built in as few copies as the plants allow: one per plant
+    // that rebuilds them (up to the copies), one for plants that only read them, none for plants that read none; a
+    // plant that only reads joins a building copy, one that reads none fills a copy that builds nothing
+    #[test]
+    fn the_products_are_built_in_as_few_copies_as_possible() {
+        let building = |needs: &[Need], shares: &[Vec<usize>]| shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
+        let cases: &[(&[Need], usize, usize)] = &[
+            (&[NONE, NONE, NONE, NONE], 2, 0),
+            (&[READ, NONE, READ, NONE], 2, 1),
+            (&[NONE, MUT, NONE, READ, NONE], 2, 1),
+            (&[MUT, READ, MUT, NONE], 2, 2),
+            (&[MUT, MUT, MUT, READ, NONE], 2, 2),
+            (&[READ, READ, READ], 3, 1),
+            (&[MUT, READ, READ, READ], 1, 1),
+        ];
+        for &(needs, copies, builders) in cases {
+            let shares = assign(needs, copies);
+            let mut all: Vec<usize> = shares.iter().flatten().copied().collect();
+            all.sort_unstable();
+            assert_eq!(all, (0..needs.len()).collect::<Vec<_>>(), "every plant once: {needs:?} {shares:?}");
+            assert!(shares.len() <= copies && shares.iter().all(|s| !s.is_empty() && s.windows(2).all(|w| w[0] < w[1])), "{needs:?} {shares:?}");
+            assert_eq!(building(needs, &shares), builders, "copies that build: {needs:?} {shares:?}");
+        }
+        // Plants that read none go to the copy that builds nothing; with every copy building, they are spread.
+        assert_eq!(assign(&[NONE, MUT, NONE, READ, NONE], 2), vec![vec![1, 3], vec![0, 2, 4]]);
+        assert_eq!(assign(&[MUT, NONE, MUT, NONE], 2), vec![vec![0, 1], vec![2, 3]]);
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): only a plant whose file may change the products and whose command uses
+    // them (or measures the layout) gets them rebuilt with its mutant; reading is any of the three
+    #[test]
+    fn what_each_plant_needs_from_the_products() {
+        let plant = |path: &str| parse_plants(&format!("x | {path} | lit:a ==> b | true | msg:X\n")).unwrap().remove(0);
+        let ps = [plant("crates/a/src/lib.rs"), plant("crates/a/tests/t.rs"), plant("crates/a/src/lib.rs"), plant("crates/a/src/lib.rs"), plant("crates/a/tests/t.rs"), plant("crates/a/src/lib.rs")];
+        let uses = [true, true, false, false, false, false];
+        let reads = [false, false, true, false, false, false];
+        let traced = [false, false, false, false, true, true];
+        assert_eq!(needs(&ps, &uses, &reads, &traced), vec![MUT, READ, READ, NONE, READ, MUT]);
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): a file under a crate's tests/, benches/ or examples/ or under xtask/tests/
+    // cannot change the products; anything else (a source, a header, xtask's own source, an odd path) may
+    #[test]
+    fn which_files_may_change_the_products() {
+        for p in ["crates/niji/src/lib.rs", "crates/x/src/tests/a.rs", "csys/src/machine/x.S", "headers/stdio.h.in", "xtask/src/so.rs", "crates/x/build.rs", "crates/tests/src/a.rs", "crates/x/tests", "/crates/x/tests/a.rs", "crates/x/tests/../src/a.rs", "crates//x/tests/a.rs", "tests/oracle/a.c", ""] {
+            assert!(may_change_products(p), "{p}");
+        }
+        for p in ["crates/niji/tests/stdio.rs", "crates/x/tests/support/mod.rs", "crates/x/benches/b.rs", "crates/x/examples/e.rs", "xtask/tests/plain.rs"] {
+            assert!(!may_change_products(p), "{p}");
+        }
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): a list of simple commands is split into words; any other shell syntax is
+    // not read (None: the caller treats it as using the products)
+    #[test]
+    fn simple_commands_split_a_list_and_refuse_other_syntax() {
+        let w = |v: &[&[&str]]| Some(v.iter().map(|c| c.iter().map(|s| s.to_string()).collect()).collect::<Vec<Vec<String>>>());
+        assert_eq!(simple_commands("cargo test -p a"), w(&[&["cargo", "test", "-p", "a"]]));
+        assert_eq!(simple_commands("sh -c 'a b && c \"d e\"; f || g'"), w(&[&["a", "b"], &["c", "d e"], &["f"], &["g"]]));
+        assert_eq!(simple_commands("bash -c 'x'"), w(&[&["x"]]));
+        assert_eq!(simple_commands("a 'b c'd"), w(&[&["a", "b cd"]]));
+        for bad in ["a | b", "a > f", "a < f", "a & b", "a $X", "a \"$X\"", "a `b`", "a \\ b", "(a)", "a *", "a ?", "a [b]", "a {b}", "~/a", "a # c", "a\nb", "X=1 a", "a && sh x", "a; env b", "eval a", "exec a", "a &&", "&& a", "a ;; b", "'a", "sh -c 'a' 'b'", "a 2>&1"] {
+            assert_eq!(simple_commands(bad), None, "{bad}");
+        }
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): a header story's commands (the generator, then the header checks) read no
+    // products unless an argument names them; anything else in the list still decides
+    #[test]
+    fn header_checks_read_no_products() {
+        let lookup = |_: Option<&str>, t: &str| (t == "plain").then_some(false);
+        let units = |_: Option<&str>, f: &[String], _: bool| f.iter().any(|f| f == "reads_them");
+        for (cmd, want) in [
+            ("sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only stdio'", false),
+            ("cargo xtask headers-gen", false),
+            ("python3 spec/tools/header_checks/slice_12.py", false),
+            ("sh -c 'cargo xtask headers-gen && cargo test -p xtask --test plain'", false),
+            ("sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --include target/niji/include'", true),
+            ("sh -c 'cargo xtask headers-gen && python3 spec/tools/header_checks/../x.py'", true),
+            ("python3 spec/tools/header_checks/sub/x.py", true),
+            ("python3 spec/tools/other.py", true),
+            ("sh -c 'cargo xtask headers-gen && cargo xtask so'", true),
+            ("sh -c 'cargo xtask headers-gen | tee x'", true),
+            ("sh -c 'cargo xtask headers-gen && make check'", true),
+        ] {
+            assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
+        }
+    }
+
+    // no spec clause (PLANTS-PRODUCTS-ONCE): unit tests do not use the products (their plants reuse the baseline) but
+    // may read them: as the package's unit-test rule says, given the libtest filters
+    #[test]
+    fn unit_tests_read_the_products_by_the_unit_rule() {
+        let lookup = |_: Option<&str>, _: &str| None;
+        let units = |k: Option<&str>, f: &[String], exact: bool| k == Some("xtask") && f.iter().any(|f| f == "reads_them") && !exact;
+        for (cmd, reads) in [
+            ("cargo test -p xtask --bin xtask reads_them", true),
+            ("cargo test -p xtask --bins -- reads_them --test-threads 1", true),
+            ("cargo test -p xtask --bin xtask reads_them -- --exact", false),
+            ("cargo test -p xtask --bin xtask other", false),
+            ("cargo test -p xtask --lib -- --skip reads_them", false),
+        ] {
+            assert_eq!(judged(cmd, lookup, units, &[]), (false, reads), "uses, reads: {cmd}");
+        }
+    }
+
+    // no spec clause (PLANTS-COPIES): auto runs two copies only when the job's RAM holds two at the measured peak, and
+    // (PLANTS-WARM-COPY) only when the slot's CPUs or the file's plants make the split pay
     #[test]
     fn auto_copies_follows_the_ram_limit() {
-        assert_eq!(auto_copies(None), 1);
-        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1)), 1);
-        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES)), 2);
-        assert_eq!(auto_copies(Some(u64::MAX)), 2);
+        let big = SPLIT_CPUS;
+        assert_eq!(auto_copies(None, big, 9), 1);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), big, 9), 1);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES), big, 9), 2);
+        assert_eq!(auto_copies(Some(u64::MAX), big, 9), 2);
+        assert_eq!(auto_copies(Some(u64::MAX), big, 1), 1, "one plant needs one copy");
+        // A small slot: one copy up to SPLIT_PLANTS plants, two past it.
+        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS), 1);
+        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS + 1), 2);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), SPLIT_CPUS - 1, 50), 1, "RAM still decides first");
     }
 
     // no spec clause (PLANTS-COPIES): the RAM a job may use is the smallest of the role budget, every cgroup's
@@ -1628,6 +2463,15 @@ mod tests {
         for bad in ["0", "9", "two"] {
             assert!(parse_args(&src, &args(bad)).is_err(), "--copies {bad} accepted");
         }
+        // PLANTS-WARM-COPY: warm copies by default beside the story directories, `--warm <dir>` elsewhere, `--cold` none.
+        let base = src.parent().unwrap();
+        assert_eq!(parse_args(&src, &args("1")).unwrap().warm, Some(base.parent().unwrap().join("plants-warm/tree")));
+        assert_eq!(default_warm(Path::new("/dev/shm/claude/S-1/plants-2"), Path::new("/w/sh1")), Some(PathBuf::from("/dev/shm/claude/plants-warm/sh1")));
+        assert_eq!(default_warm(Path::new("/s/plants-1"), Path::new("/w/sh1")), None, "no warm copies in /");
+        let with = |extra: &[&str]| parse_args(&src, &[args("1"), extra.iter().map(|s| s.to_string()).collect()].concat()).map(|c| c.warm);
+        assert_eq!(with(&["--warm", "/r/warm"]).unwrap(), Some(PathBuf::from("/r/warm")));
+        assert_eq!(with(&["--cold"]).unwrap(), None);
+        assert!(with(&["--warm"]).is_err(), "--warm without a directory accepted");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
@@ -1652,9 +2496,12 @@ mod tests {
             let out = run(&cfg);
             outs.push((out.code, out.verdicts, fs::read_to_string(dir.join("results.txt")).unwrap()));
             if copies == 2 {
-                // s2 and p4 ran in the second copy, with its own tree, logs and products.
-                assert!(dir.join("logs-2/s2.log").is_file() && dir.join("logs-2/p4.so.log").is_file() && dir.join("logs/c1.log").is_file());
-                assert!(!dir.join("logs/s2.log").exists() && !dir.join("logs-2/c1.log").exists());
+                // PLANTS-PRODUCTS-ONCE: p4, the one plant that reads the products, ran in the first copy, which built
+                // them (baseline, mutant); the others ran in the second copy, with its own tree and logs and no build.
+                assert!(dir.join("logs/p4.so.log").is_file() && dir.join("logs/so.log").is_file() && dir.join("logs-2/c1.log").is_file() && dir.join("logs-2/s2.log").is_file());
+                assert!(!dir.join("logs/c1.log").exists() && !dir.join("logs-2/p4.log").exists());
+                assert_eq!(fs::read_to_string(dir.join("src/builds.txt")).unwrap().lines().count(), 2);
+                assert!(!dir.join("src-2/builds.txt").exists() && !dir.join("logs-2/so.log").exists(), "a copy whose plants read no products built them");
                 assert_eq!(fs::read_to_string(dir.join("src-2/src/value.txt")).unwrap(), "answer=42\nother=7\nother=7\n");
             }
             let _ = fs::remove_dir_all(src.parent().unwrap());

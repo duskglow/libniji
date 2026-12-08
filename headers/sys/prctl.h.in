@@ -4,6 +4,15 @@
 #define __NIJI_H_sys_prctl_h 1
 
 #include <features.h>
+/* The kernel's PR_* names and struct prctl_mm_map (with what <linux/prctl.h> itself includes) where its UAPI header is
+   reachable, in every configuration, as the reference takes them (black-box probe, HEADERS-STATX-KERNEL): the
+   operations of the installed kernel's interface. Without it, the PR_* definitions below (the reference does not
+   compile then). */
+#ifdef __has_include
+# if __has_include (<linux/prctl.h>)
+#  include <linux/prctl.h>
+# endif
+#endif
 
 __NIJI_BEGIN_C
 

@@ -2,6 +2,9 @@
 /* sys/inotify.h: inotify(7): file system event monitoring. */
 #ifndef __NIJI_H_sys_inotify_h
 #define __NIJI_H_sys_inotify_h 1
+#ifndef _SYS_INOTIFY_H
+# define _SYS_INOTIFY_H 1
+#endif
 
 #include <features.h>
 #include <stdint.h>
@@ -35,38 +38,54 @@ extern int inotify_init1 (int) __NIJI_NOTHROW;
 #  define __NIJI_D_inotify_rm_watch 1
 extern int inotify_rm_watch (int, int) __NIJI_NOTHROW;
 # endif
-# ifndef __NIJI_D_enum_IN_CLOEXEC
-#  define __NIJI_D_enum_IN_CLOEXEC 1
+# ifndef __NIJI_D_anon_IN_CLOEXEC
+#  define __NIJI_D_anon_IN_CLOEXEC 1
+#  if !defined IN_NONBLOCK || !defined IN_CLOEXEC
+enum {
+#  ifndef IN_NONBLOCK
+  IN_NONBLOCK = 2048,
+#  endif
 #  ifndef IN_CLOEXEC
-enum { IN_CLOEXEC = 524288 };
+  IN_CLOEXEC = 524288,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_IN_NONBLOCK
-#  define __NIJI_D_enum_IN_NONBLOCK 1
-#  ifndef IN_NONBLOCK
-enum { IN_NONBLOCK = 2048 };
-#  endif
+# ifndef IN_CLOEXEC
+#  define IN_CLOEXEC IN_CLOEXEC
+# endif
+# ifndef IN_NONBLOCK
+#  define IN_NONBLOCK IN_NONBLOCK
 # endif
 # ifndef IN_ACCESS
 #  define IN_ACCESS 1
 # endif
-# ifndef IN_ALL_EVENTS
-#  define IN_ALL_EVENTS 4095
+# ifndef IN_MODIFY
+#  define IN_MODIFY 2
 # endif
 # ifndef IN_ATTRIB
 #  define IN_ATTRIB 4
 # endif
-# ifndef IN_CLOEXEC
-#  define IN_CLOEXEC 524288
-# endif
-# ifndef IN_CLOSE
-#  define IN_CLOSE 24
+# ifndef IN_CLOSE_WRITE
+#  define IN_CLOSE_WRITE 8
 # endif
 # ifndef IN_CLOSE_NOWRITE
 #  define IN_CLOSE_NOWRITE 16
 # endif
-# ifndef IN_CLOSE_WRITE
-#  define IN_CLOSE_WRITE 8
+# ifndef IN_CLOSE
+#  define IN_CLOSE 24
+# endif
+# ifndef IN_OPEN
+#  define IN_OPEN 32
+# endif
+# ifndef IN_MOVED_FROM
+#  define IN_MOVED_FROM 64
+# endif
+# ifndef IN_MOVED_TO
+#  define IN_MOVED_TO 128
+# endif
+# ifndef IN_MOVE
+#  define IN_MOVE 192
 # endif
 # ifndef IN_CREATE
 #  define IN_CREATE 256
@@ -77,56 +96,41 @@ enum { IN_NONBLOCK = 2048 };
 # ifndef IN_DELETE_SELF
 #  define IN_DELETE_SELF 1024
 # endif
+# ifndef IN_MOVE_SELF
+#  define IN_MOVE_SELF 2048
+# endif
+# ifndef IN_UNMOUNT
+#  define IN_UNMOUNT 8192
+# endif
+# ifndef IN_Q_OVERFLOW
+#  define IN_Q_OVERFLOW 16384
+# endif
+# ifndef IN_IGNORED
+#  define IN_IGNORED 32768
+# endif
+# ifndef IN_ONLYDIR
+#  define IN_ONLYDIR 16777216
+# endif
 # ifndef IN_DONT_FOLLOW
 #  define IN_DONT_FOLLOW 33554432
 # endif
 # ifndef IN_EXCL_UNLINK
 #  define IN_EXCL_UNLINK 67108864
 # endif
-# ifndef IN_IGNORED
-#  define IN_IGNORED 32768
-# endif
-# ifndef IN_ISDIR
-#  define IN_ISDIR 1073741824
+# ifndef IN_MASK_CREATE
+#  define IN_MASK_CREATE 268435456
 # endif
 # ifndef IN_MASK_ADD
 #  define IN_MASK_ADD 536870912
 # endif
-# ifndef IN_MASK_CREATE
-#  define IN_MASK_CREATE 268435456
-# endif
-# ifndef IN_MODIFY
-#  define IN_MODIFY 2
-# endif
-# ifndef IN_MOVE
-#  define IN_MOVE 192
-# endif
-# ifndef IN_MOVED_FROM
-#  define IN_MOVED_FROM 64
-# endif
-# ifndef IN_MOVED_TO
-#  define IN_MOVED_TO 128
-# endif
-# ifndef IN_MOVE_SELF
-#  define IN_MOVE_SELF 2048
-# endif
-# ifndef IN_NONBLOCK
-#  define IN_NONBLOCK 2048
+# ifndef IN_ISDIR
+#  define IN_ISDIR 1073741824
 # endif
 # ifndef IN_ONESHOT
 #  define IN_ONESHOT 2147483648U
 # endif
-# ifndef IN_ONLYDIR
-#  define IN_ONLYDIR 16777216
-# endif
-# ifndef IN_OPEN
-#  define IN_OPEN 32
-# endif
-# ifndef IN_Q_OVERFLOW
-#  define IN_Q_OVERFLOW 16384
-# endif
-# ifndef IN_UNMOUNT
-#  define IN_UNMOUNT 8192
+# ifndef IN_ALL_EVENTS
+#  define IN_ALL_EVENTS 4095
 # endif
 #endif
 

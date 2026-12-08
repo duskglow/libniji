@@ -2,10 +2,25 @@
 /* sys/stat.h: data returned by the stat() function (XSH <sys/stat.h>). */
 #ifndef __NIJI_H_sys_stat_h
 #define __NIJI_H_sys_stat_h 1
+#ifndef _SYS_STAT_H
+# define _SYS_STAT_H 1
+#endif
 
 #include <features.h>
+/* The kernel's struct statx, struct statx_timestamp and STATX_* names (with what <linux/stat.h> itself includes) where
+   its UAPI header is reachable, in the configurations that declare statx, as the reference takes them (black-box probe,
+   HEADERS-STATX-KERNEL): the members of the installed kernel's interface (stx_atomic_write_unit_min with 6.12), and a
+   program that also includes <linux/stat.h>, before or after, sees the one definition of each. */
+#ifdef __USE_GNU
+# ifdef __has_include
+#  if __has_include (<linux/stat.h>)
+#   include <linux/stat.h>
+#  endif
+# endif
+#endif
 
 __NIJI_BEGIN_C
+
 
 #if 1
 # if __NIJI_POSIX >= 200809
@@ -71,77 +86,6 @@ struct stat {
 };
 # endif
 #endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx
-#  define __NIJI_D_struct_statx 1
-struct statx {
-  unsigned int stx_mask;
-  unsigned int stx_blksize;
-  unsigned long long stx_attributes;
-  unsigned int stx_nlink;
-  unsigned int stx_uid;
-  unsigned int stx_gid;
-  unsigned short stx_mode;
-  unsigned short __spare0[1];
-  unsigned long long stx_ino;
-  unsigned long long stx_size;
-  unsigned long long stx_blocks;
-  unsigned long long stx_attributes_mask;
-  struct statx_timestamp stx_atime;
-  struct statx_timestamp stx_btime;
-  struct statx_timestamp stx_ctime;
-  struct statx_timestamp stx_mtime;
-  unsigned int stx_rdev_major;
-  unsigned int stx_rdev_minor;
-  unsigned int stx_dev_major;
-  unsigned int stx_dev_minor;
-  unsigned long long stx_mnt_id;
-  unsigned int stx_dio_mem_align;
-  unsigned int stx_dio_offset_align;
-  unsigned long long __spare3[12];
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-#endif
 #if __NIJI_LFS64
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
@@ -195,9 +139,139 @@ struct timespec {
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D___blkcnt64_t
+#  define __NIJI_D___blkcnt64_t 1
+typedef long __blkcnt64_t;
+# endif
+# ifndef __NIJI_D___blkcnt_t
+#  define __NIJI_D___blkcnt_t 1
+typedef long __blkcnt_t;
+# endif
+# ifndef __NIJI_D___blksize_t
+#  define __NIJI_D___blksize_t 1
+typedef long __blksize_t;
+# endif
+# ifndef __NIJI_D___caddr_t
+#  define __NIJI_D___caddr_t 1
+typedef char * __caddr_t;
+# endif
+# ifndef __NIJI_D___clock_t
+#  define __NIJI_D___clock_t 1
+typedef long __clock_t;
+# endif
+# ifndef __NIJI_D___clockid_t
+#  define __NIJI_D___clockid_t 1
+typedef int __clockid_t;
+# endif
+# ifndef __NIJI_D___daddr_t
+#  define __NIJI_D___daddr_t 1
+typedef int __daddr_t;
+# endif
+# ifndef __NIJI_D___dev_t
+#  define __NIJI_D___dev_t 1
+typedef unsigned long __dev_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt64_t
+#  define __NIJI_D___fsblkcnt64_t 1
+typedef unsigned long __fsblkcnt64_t;
+# endif
+# ifndef __NIJI_D___fsblkcnt_t
+#  define __NIJI_D___fsblkcnt_t 1
+typedef unsigned long __fsblkcnt_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt64_t
+#  define __NIJI_D___fsfilcnt64_t 1
+typedef unsigned long __fsfilcnt64_t;
+# endif
+# ifndef __NIJI_D___fsfilcnt_t
+#  define __NIJI_D___fsfilcnt_t 1
+typedef unsigned long __fsfilcnt_t;
+# endif
+# ifndef __NIJI_D___fsid_t
+#  define __NIJI_D___fsid_t 1
+typedef struct {
+  int __val[2];
+} __fsid_t;
+# endif
+# ifndef __NIJI_D___fsword_t
+#  define __NIJI_D___fsword_t 1
+typedef long __fsword_t;
+# endif
+# ifndef __NIJI_D___gid_t
+#  define __NIJI_D___gid_t 1
+typedef unsigned int __gid_t;
+# endif
+# ifndef __NIJI_D___id_t
+#  define __NIJI_D___id_t 1
+typedef unsigned int __id_t;
+# endif
 # ifndef __NIJI_D___ino64_t
 #  define __NIJI_D___ino64_t 1
 typedef unsigned long __ino64_t;
+# endif
+# ifndef __NIJI_D___ino_t
+#  define __NIJI_D___ino_t 1
+typedef unsigned long __ino_t;
+# endif
+# ifndef __NIJI_D___int16_t
+#  define __NIJI_D___int16_t 1
+typedef short __int16_t;
+# endif
+# ifndef __NIJI_D___int32_t
+#  define __NIJI_D___int32_t 1
+typedef int __int32_t;
+# endif
+# ifndef __NIJI_D___int64_t
+#  define __NIJI_D___int64_t 1
+typedef long __int64_t;
+# endif
+# ifndef __NIJI_D___int8_t
+#  define __NIJI_D___int8_t 1
+typedef signed char __int8_t;
+# endif
+# ifndef __NIJI_D___int_least16_t
+#  define __NIJI_D___int_least16_t 1
+typedef short __int_least16_t;
+# endif
+# ifndef __NIJI_D___int_least32_t
+#  define __NIJI_D___int_least32_t 1
+typedef int __int_least32_t;
+# endif
+# ifndef __NIJI_D___int_least64_t
+#  define __NIJI_D___int_least64_t 1
+typedef long __int_least64_t;
+# endif
+# ifndef __NIJI_D___int_least8_t
+#  define __NIJI_D___int_least8_t 1
+typedef signed char __int_least8_t;
+# endif
+# ifndef __NIJI_D___intmax_t
+#  define __NIJI_D___intmax_t 1
+typedef long __intmax_t;
+# endif
+# ifndef __NIJI_D___intptr_t
+#  define __NIJI_D___intptr_t 1
+typedef long __intptr_t;
+# endif
+# ifndef __NIJI_D___key_t
+#  define __NIJI_D___key_t 1
+typedef int __key_t;
+# endif
+# ifndef __NIJI_D___loff_t
+#  define __NIJI_D___loff_t 1
+typedef long __loff_t;
+# endif
+# ifndef __NIJI_D___mode_t
+#  define __NIJI_D___mode_t 1
+typedef unsigned int __mode_t;
+# endif
+# ifndef __NIJI_D___nlink_t
+#  define __NIJI_D___nlink_t 1
+typedef unsigned long __nlink_t;
+# endif
+# ifndef __NIJI_D___off64_t
+#  define __NIJI_D___off64_t 1
+typedef long __off64_t;
 # endif
 # ifndef __NIJI_D___off_t
 #  define __NIJI_D___off_t 1
@@ -206,6 +280,118 @@ typedef long __off_t;
 # ifndef __NIJI_D___pid_t
 #  define __NIJI_D___pid_t 1
 typedef int __pid_t;
+# endif
+# ifndef __NIJI_D___quad_t
+#  define __NIJI_D___quad_t 1
+typedef long __quad_t;
+# endif
+# ifndef __NIJI_D___rlim64_t
+#  define __NIJI_D___rlim64_t 1
+typedef unsigned long __rlim64_t;
+# endif
+# ifndef __NIJI_D___rlim_t
+#  define __NIJI_D___rlim_t 1
+typedef unsigned long __rlim_t;
+# endif
+# ifndef __NIJI_D___sig_atomic_t
+#  define __NIJI_D___sig_atomic_t 1
+typedef int __sig_atomic_t;
+# endif
+# ifndef __NIJI_D___socklen_t
+#  define __NIJI_D___socklen_t 1
+typedef unsigned int __socklen_t;
+# endif
+# ifndef __NIJI_D___ssize_t
+#  define __NIJI_D___ssize_t 1
+typedef long __ssize_t;
+# endif
+# ifndef __NIJI_D___suseconds64_t
+#  define __NIJI_D___suseconds64_t 1
+typedef long __suseconds64_t;
+# endif
+# ifndef __NIJI_D___suseconds_t
+#  define __NIJI_D___suseconds_t 1
+typedef long __suseconds_t;
+# endif
+# ifndef __NIJI_D___syscall_slong_t
+#  define __NIJI_D___syscall_slong_t 1
+typedef long __syscall_slong_t;
+# endif
+# ifndef __NIJI_D___syscall_ulong_t
+#  define __NIJI_D___syscall_ulong_t 1
+typedef unsigned long __syscall_ulong_t;
+# endif
+# ifndef __NIJI_D___time_t
+#  define __NIJI_D___time_t 1
+typedef long __time_t;
+# endif
+# ifndef __NIJI_D___timer_t
+#  define __NIJI_D___timer_t 1
+typedef void * __timer_t;
+# endif
+# ifndef __NIJI_D___u_char
+#  define __NIJI_D___u_char 1
+typedef unsigned char __u_char;
+# endif
+# ifndef __NIJI_D___u_int
+#  define __NIJI_D___u_int 1
+typedef unsigned int __u_int;
+# endif
+# ifndef __NIJI_D___u_long
+#  define __NIJI_D___u_long 1
+typedef unsigned long __u_long;
+# endif
+# ifndef __NIJI_D___u_quad_t
+#  define __NIJI_D___u_quad_t 1
+typedef unsigned long __u_quad_t;
+# endif
+# ifndef __NIJI_D___u_short
+#  define __NIJI_D___u_short 1
+typedef unsigned short __u_short;
+# endif
+# ifndef __NIJI_D___uid_t
+#  define __NIJI_D___uid_t 1
+typedef unsigned int __uid_t;
+# endif
+# ifndef __NIJI_D___uint16_t
+#  define __NIJI_D___uint16_t 1
+typedef unsigned short __uint16_t;
+# endif
+# ifndef __NIJI_D___uint32_t
+#  define __NIJI_D___uint32_t 1
+typedef unsigned int __uint32_t;
+# endif
+# ifndef __NIJI_D___uint64_t
+#  define __NIJI_D___uint64_t 1
+typedef unsigned long __uint64_t;
+# endif
+# ifndef __NIJI_D___uint8_t
+#  define __NIJI_D___uint8_t 1
+typedef unsigned char __uint8_t;
+# endif
+# ifndef __NIJI_D___uint_least16_t
+#  define __NIJI_D___uint_least16_t 1
+typedef unsigned short __uint_least16_t;
+# endif
+# ifndef __NIJI_D___uint_least32_t
+#  define __NIJI_D___uint_least32_t 1
+typedef unsigned int __uint_least32_t;
+# endif
+# ifndef __NIJI_D___uint_least64_t
+#  define __NIJI_D___uint_least64_t 1
+typedef unsigned long __uint_least64_t;
+# endif
+# ifndef __NIJI_D___uint_least8_t
+#  define __NIJI_D___uint_least8_t 1
+typedef unsigned char __uint_least8_t;
+# endif
+# ifndef __NIJI_D___uintmax_t
+#  define __NIJI_D___uintmax_t 1
+typedef unsigned long __uintmax_t;
+# endif
+# ifndef __NIJI_D___useconds_t
+#  define __NIJI_D___useconds_t 1
+typedef unsigned int __useconds_t;
 # endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 400
@@ -247,6 +433,10 @@ typedef unsigned int uid_t;
 #  define __NIJI_D_blkcnt_t 1
 typedef long blkcnt_t;
 # endif
+# ifndef __NIJI_D_blksize_t
+#  define __NIJI_D_blksize_t 1
+typedef long blksize_t;
+# endif
 #endif
 #if 1
 # ifndef __NIJI_D_chmod
@@ -284,13 +474,6 @@ extern int stat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("stat64") 
 extern unsigned int umask (unsigned int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_GNU
-struct statx;
-# ifndef __NIJI_D_statx
-#  define __NIJI_D_statx 1
-extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_NOTHROW;
-# endif
-#endif
 #if __NIJI_LFS64
 struct stat64;
 # ifndef __NIJI_D_fstat64
@@ -311,24 +494,6 @@ struct stat64;
 # ifndef __NIJI_D_stat64
 #  define __NIJI_D_stat64 1
 extern int stat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef __NIJI_D_lchmod
-#  define __NIJI_D_lchmod 1
-extern int lchmod (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 450
-# ifndef __NIJI_D_mknod
-#  define __NIJI_D_mknod 1
-extern int mknod (const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 700
-# ifndef __NIJI_D_mknodat
-#  define __NIJI_D_mknodat 1
-extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if __NIJI_POSIX >= 199309 || __NIJI_XSI >= 450
@@ -355,7 +520,7 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64"
 #if __NIJI_POSIX >= 200809
 # ifndef __NIJI_D_fchmodat
 #  define __NIJI_D_fchmodat 1
-extern int fchmodat (int, const char *, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2), __warn_unused_result__));
+extern int fchmodat (int, const char *, unsigned int, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
 # endif
 struct stat;
 # ifndef __NIJI_D_fstatat
@@ -369,7 +534,7 @@ extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm_
 struct timespec;
 # ifndef __NIJI_D_futimens
 #  define __NIJI_D_futimens 1
-extern int futimens (int, const struct timespec *) __NIJI_NOTHROW;
+extern int futimens (int, const struct timespec [2]) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_mkdirat
 #  define __NIJI_D_mkdirat 1
@@ -382,54 +547,156 @@ extern int mkfifoat (int, const char *, unsigned int) __NIJI_NOTHROW __attribute
 struct timespec;
 # ifndef __NIJI_D_utimensat
 #  define __NIJI_D_utimensat 1
-extern int utimensat (int, const char *, const struct timespec *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
+#endif
+#if defined __USE_GNU
+struct statx;
+# ifndef __NIJI_D_statx
+#  define __NIJI_D_statx 1
+extern int statx (int, const char *, int, unsigned int, struct statx *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 5)));
+# endif
+#endif
+#if defined __USE_MISC
+# ifndef __NIJI_D_lchmod
+#  define __NIJI_D_lchmod 1
+extern int lchmod (const char *, unsigned int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# ifndef __NIJI_D_mknod
+#  define __NIJI_D_mknod 1
+extern int mknod (const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 700
+# ifndef __NIJI_D_mknodat
+#  define __NIJI_D_mknodat 1
+extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+#endif
+#if 1
+# define __FD_SETSIZE 1024
+#endif
+#if __NIJI_POSIX >= 200809
+# ifndef __NIJI_D_m___LITTLE_ENDIAN
+#  define __NIJI_D_m___LITTLE_ENDIAN 1
+# define __LITTLE_ENDIAN 1234
+# endif
+# ifndef __NIJI_D_m___BIG_ENDIAN
+#  define __NIJI_D_m___BIG_ENDIAN 1
+# define __BIG_ENDIAN 4321
+# endif
+# ifndef __NIJI_D_m___PDP_ENDIAN
+#  define __NIJI_D_m___PDP_ENDIAN 1
+# define __PDP_ENDIAN 3412
+# endif
+# ifndef __NIJI_D_m___BYTE_ORDER
+#  define __NIJI_D_m___BYTE_ORDER 1
+# define __BYTE_ORDER 1234
+# endif
+# ifndef __NIJI_D_m___FLOAT_WORD_ORDER
+#  define __NIJI_D_m___FLOAT_WORD_ORDER 1
+# ifndef __FLOAT_WORD_ORDER
+#  define __FLOAT_WORD_ORDER 1234
+# endif
+# endif
+# define UTIME_NOW 1073741823L
+# define UTIME_OMIT 1073741822L
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_IFMT
+#  define S_IFMT 61440
+# endif
+# ifndef S_IFDIR
+#  define S_IFDIR 16384
+# endif
+# ifndef S_IFCHR
+#  define S_IFCHR 8192
+# endif
+# ifndef S_IFBLK
+#  define S_IFBLK 24576
+# endif
+# ifndef S_IFREG
+#  define S_IFREG 32768
+# endif
+# ifndef S_IFIFO
+#  define S_IFIFO 4096
+# endif
+# ifndef S_IFLNK
+#  define S_IFLNK 40960
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 450
+# ifndef S_IFSOCK
+#  define S_IFSOCK 49152
+# endif
+#endif
+#if 1
+# ifndef S_ISUID
+#  define S_ISUID 2048
+# endif
+# ifndef S_ISGID
+#  define S_ISGID 1024
+# endif
+#endif
+#if defined __USE_MISC || __NIJI_XSI >= 400
+# ifndef S_ISVTX
+#  define S_ISVTX 512
+# endif
+#endif
+#if 1
+# ifndef S_IRUSR
+#  define S_IRUSR 256
+# endif
+# ifndef S_IWUSR
+#  define S_IWUSR 128
+# endif
+# ifndef S_IXUSR
+#  define S_IXUSR 64
+# endif
+# ifndef S_IRWXU
+#  define S_IRWXU 448
+# endif
+#endif
+#if defined __USE_MISC
+# define S_IREAD S_IRUSR
+# define S_IWRITE S_IWUSR
+# define S_IEXEC S_IXUSR
 #endif
 #if 1
 # ifndef S_IRGRP
 #  define S_IRGRP 32
 # endif
-# ifndef S_IROTH
-#  define S_IROTH 4
-# endif
-# ifndef S_IRUSR
-#  define S_IRUSR 256
-# endif
-# ifndef S_IRWXG
-#  define S_IRWXG 56
-# endif
-# ifndef S_IRWXO
-#  define S_IRWXO 7
-# endif
-# ifndef S_IRWXU
-#  define S_IRWXU 448
-# endif
-# ifndef S_ISGID
-#  define S_ISGID 1024
-# endif
-# ifndef S_ISUID
-#  define S_ISUID 2048
-# endif
 # ifndef S_IWGRP
 #  define S_IWGRP 16
-# endif
-# ifndef S_IWOTH
-#  define S_IWOTH 2
-# endif
-# ifndef S_IWUSR
-#  define S_IWUSR 128
 # endif
 # ifndef S_IXGRP
 #  define S_IXGRP 8
 # endif
+# ifndef S_IRWXG
+#  define S_IRWXG 56
+# endif
+# ifndef S_IROTH
+#  define S_IROTH 4
+# endif
+# ifndef S_IWOTH
+#  define S_IWOTH 2
+# endif
 # ifndef S_IXOTH
 #  define S_IXOTH 1
 # endif
-# ifndef S_IXUSR
-#  define S_IXUSR 64
+# ifndef S_IRWXO
+#  define S_IRWXO 7
 # endif
 #endif
-#if __NIJI_GNU
+#if defined __USE_MISC
+# define ACCESSPERMS 511
+# define ALLPERMS 4095
+# define DEFFILEMODE 438
+# define S_BLKSIZE 512
+#endif
+#if defined __USE_GNU
 # ifndef STATX_ALL
 #  define STATX_ALL 4095U
 # endif
@@ -487,9 +754,6 @@ extern int utimensat (int, const char *, const struct timespec *, int) __NIJI_NO
 # ifndef STATX_MNT_ID
 #  define STATX_MNT_ID 4096U
 # endif
-# ifndef STATX_MNT_ID_UNIQUE
-#  define STATX_MNT_ID_UNIQUE 16384U
-# endif
 # ifndef STATX_MODE
 #  define STATX_MODE 2U
 # endif
@@ -512,84 +776,61 @@ extern int utimensat (int, const char *, const struct timespec *, int) __NIJI_NO
 #  define STATX__RESERVED 2147483648U
 # endif
 #endif
-#if __NIJI_MISC
-# ifndef ACCESSPERMS
-#  define ACCESSPERMS 511
-# endif
-# ifndef ALLPERMS
-#  define ALLPERMS 4095
-# endif
-# ifndef DEFFILEMODE
-#  define DEFFILEMODE 438
-# endif
-# ifndef S_BLKSIZE
-#  define S_BLKSIZE 512
-# endif
-# ifndef S_IEXEC
-#  define S_IEXEC 64
-# endif
-# ifndef S_IREAD
-#  define S_IREAD 256
-# endif
-# ifndef S_IWRITE
-#  define S_IWRITE 128
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 400
-# ifndef S_IFBLK
-#  define S_IFBLK 24576
-# endif
-# ifndef S_IFCHR
-#  define S_IFCHR 8192
-# endif
-# ifndef S_IFDIR
-#  define S_IFDIR 16384
-# endif
-# ifndef S_IFIFO
-#  define S_IFIFO 4096
-# endif
-# ifndef S_IFLNK
-#  define S_IFLNK 40960
-# endif
-# ifndef S_IFMT
-#  define S_IFMT 61440
-# endif
-# ifndef S_IFREG
-#  define S_IFREG 32768
-# endif
-# ifndef S_ISVTX
-#  define S_ISVTX 512
-# endif
-#endif
-#if __NIJI_MISC || __NIJI_XSI >= 450
-# ifndef S_IFSOCK
-#  define S_IFSOCK 49152
-# endif
-#endif
-#if __NIJI_POSIX >= 200809
-# ifndef UTIME_NOW
-#  define UTIME_NOW 1073741823L
-# endif
-# ifndef UTIME_OMIT
-#  define UTIME_OMIT 1073741822L
-# endif
+
+#if defined __USE_GNU && !defined _LINUX_STAT_H
+/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STATX-KERNEL): the members up to
+   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
+   kernel's 256 bytes reserved (8-aligned); every STATX_* name above but STATX_MNT_ID_UNIQUE. */
+struct statx_timestamp {
+  __INT64_TYPE__ tv_sec;
+  __UINT32_TYPE__ tv_nsec;
+  __INT32_TYPE__ __niji_reserved;
+};
+struct statx {
+  __UINT32_TYPE__ stx_mask;
+  __UINT32_TYPE__ stx_blksize;
+  __UINT64_TYPE__ stx_attributes;
+  __UINT32_TYPE__ stx_nlink;
+  __UINT32_TYPE__ stx_uid;
+  __UINT32_TYPE__ stx_gid;
+  __UINT16_TYPE__ stx_mode;
+  __UINT16_TYPE__ __niji_spare0;
+  __UINT64_TYPE__ stx_ino;
+  __UINT64_TYPE__ stx_size;
+  __UINT64_TYPE__ stx_blocks;
+  __UINT64_TYPE__ stx_attributes_mask;
+  struct statx_timestamp stx_atime;
+  struct statx_timestamp stx_btime;
+  struct statx_timestamp stx_ctime;
+  struct statx_timestamp stx_mtime;
+  __UINT32_TYPE__ stx_rdev_major;
+  __UINT32_TYPE__ stx_rdev_minor;
+  __UINT32_TYPE__ stx_dev_major;
+  __UINT32_TYPE__ stx_dev_minor;
+  __UINT64_TYPE__ __niji_spare2[14];
+};
 #endif
 
-/* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. */
-# define S_ISBLK(m) (((m) & S_IFMT) == S_IFBLK)
-# define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
-# define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
-# define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
-# define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
-# define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
-# define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
-/* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. */
+/* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. The bits are spelled as values, not as the
+   S_IF* names: the tests are visible in configurations where those names belong to the program (strict POSIX). */
+# define S_ISBLK(m) (((m) & 61440) == 24576)
+# define S_ISCHR(m) (((m) & 61440) == 8192)
+# define S_ISDIR(m) (((m) & 61440) == 16384)
+# define S_ISFIFO(m) (((m) & 61440) == 4096)
+# define S_ISREG(m) (((m) & 61440) == 32768)
+# define S_ISLNK(m) (((m) & 61440) == 40960)
+#if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 450
+# define S_ISSOCK(m) (((m) & 61440) == 49152)
+#endif
+/* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. S_TYPEISTMO (the typed memory objects option)
+   is not defined, as in the reference (visibility.tsv has no row for it). */
+#if __NIJI_POSIX >= 199309
 # define S_TYPEISMQ(buf) ((void) (buf), 0)
 # define S_TYPEISSEM(buf) ((void) (buf), 0)
 # define S_TYPEISSHM(buf) ((void) (buf), 0)
-# define S_TYPEISTMO(buf) ((void) (buf), 0)
+#endif
 /* XSH <sys/stat.h> (POSIX 2008, XSI 7): the times are timespec members. */
-# if __NIJI_POSIX >= 200809L || __NIJI_XSI >= 700 || __NIJI_MISC
+# if (__NIJI_POSIX >= 200809L || __NIJI_XSI >= 700 || __NIJI_MISC)
 #  define st_atime st_atim.tv_sec
 #  define st_mtime st_mtim.tv_sec
 #  define st_ctime st_ctim.tv_sec

@@ -2,6 +2,9 @@
 /* sys/random.h: getrandom(2): random bytes from the kernel. */
 #ifndef __NIJI_H_sys_random_h
 #define __NIJI_H_sys_random_h 1
+#ifndef _SYS_RANDOM_H
+# define _SYS_RANDOM_H 1
+#endif
 
 #include <features.h>
 #include <sys/types.h>
@@ -21,20 +24,20 @@ typedef union pthread_attr_t pthread_attr_t;
 #if 1
 # ifndef __NIJI_D_getentropy
 #  define __NIJI_D_getentropy 1
-extern int getentropy (void *, unsigned long) __attribute__ ((__nonnull__ (1), __warn_unused_result__));
+extern int getentropy (void *, unsigned long) __NIJI_FWUR;
 # endif
 # ifndef __NIJI_D_getrandom
 #  define __NIJI_D_getrandom 1
-extern long getrandom (void *, unsigned long, unsigned int);
-# endif
-# ifndef GRND_INSECURE
-#  define GRND_INSECURE 4
+extern long getrandom (void *, unsigned long, unsigned int) __NIJI_FWUR;
 # endif
 # ifndef GRND_NONBLOCK
 #  define GRND_NONBLOCK 1
 # endif
 # ifndef GRND_RANDOM
 #  define GRND_RANDOM 2
+# endif
+# ifndef GRND_INSECURE
+#  define GRND_INSECURE 4
 # endif
 #endif
 

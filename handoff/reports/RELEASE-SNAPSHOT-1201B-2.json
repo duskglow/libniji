@@ -1,0 +1,27 @@
+{
+  "task": "RELEASE-SNAPSHOT-1201B-2",
+  "result": "snapshot-ready at 915c1dde69bec0a075e66fe0e4971199e20fde29 (serial 2026-12-01.2: SECCOMP-ACCEPT-NR + COMPAT-OLD-VERSIONS-2-2-5; 112 pass, 1 advisory fail (yl-ref, explained: A-23), 1 not run (source, by design); 0 new, 37 recorded; staged; dhcpcd control commands and ssh login PASS on a copy of Yohane's image; seven GLIBC_2.2.5 versions present)",
+  "branch": "task/release-snapshot-1201b-2",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "release-snapshot-1201b-2-gate"},
+    {"host": "mei", "label": "release-snapshot-1201b-2-plants"},
+    {"host": "mei", "label": "release-snapshot-1201b-2-snapval"},
+    {"host": "kanon", "label": "release-snapshot-1201b-2-vm"},
+    {"host": "mei", "label": "snap-20261201-2-cdiff-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "yl-ref (advisory) failed rc 1 because yl and yl-ref share $SNAP_RAM/yl (yu/yl.sh names its dir from a third argument neither step passes and removes it first); this run started yl 5 s after yl-ref. Recorded as A-23 for this serial; the steps.toml fix (a third argument) is left to a later story",
+    "the expected differences (accept 288 -> 43; seven GLIBC_2.2.5 versions) produced no NEW line in any snapshot step; they were proved by step 3 instead (VM and readelf)",
+    "dhcpcd -U eth0 > file left the file empty in the proof run, and dhcpcd -U with no interface printed 0 bytes, while -U eth0 to the ssh channel prints the lease (kanon job release-snapshot-1201b-2-diag); not compared with the reference",
+    "step 0: static was red on the inherited head (private-paths: a home path in leg 1's report json); fixed in e2e0e3934",
+    "the direct tier selects 0 suites for a tools/snapshot/allowed.toml change; xtask snapshot_validate was run as its own job"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "Yohane items 1-3: snapshot 2026-12-01.2 staged with accept() -> syscall 43 (dhcpcd control commands work under its seccomp filter) and the GLIBC_2.2.5 versions of exp2, expf, exp2f, logf, log2f, powf, pthread_getattr_np", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "correctness", "what": "dhcpcd control proxy seccomp kills (type=1326) on Yohane's image after dhcpcd -U/-n", "before": 1, "after": 0, "unit": "kills", "measured": true},
+    {"kind": "tooling", "what": "snapshot validation wall, first job start to last end (1201.1 -> 1201.2)", "before": 12410, "after": 8481, "unit": "s", "measured": true}
+  ]
+}

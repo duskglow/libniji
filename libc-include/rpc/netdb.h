@@ -2,6 +2,9 @@
 /* rpc/netdb.h: the RPC database (rpc(5)) */
 #ifndef __NIJI_H_rpc_netdb_h
 #define __NIJI_H_rpc_netdb_h 1
+#ifndef _RPC_NETDB_H
+# define _RPC_NETDB_H 1
+#endif
 
 #include <features.h>
 
@@ -45,7 +48,7 @@ extern struct rpcent *getrpcent (void) __NIJI_NOTHROW;
 extern void setrpcent (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_MISC
+#if defined __USE_MISC
 struct rpcent;
 struct rpcent;
 # ifndef __NIJI_D_getrpcbyname_r

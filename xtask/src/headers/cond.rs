@@ -8,14 +8,25 @@ use super::*;
 /// The generated configurations' probe (P2) is the check of each.
 const LANGUAGE_MODE: &[(&str, &str)] = &[("max_align_t", "(defined __STDC_VERSION__ && __STDC_VERSION__ >= 201112L) || (defined __cplusplus && __cplusplus >= 201103L)")];
 
+/// Functions (header, name) that C and C++98/03 declare and C++11 on does not: the C++ library's own `<cmath>`
+/// declares `bool isinf (double)` there, which a C `int isinf (double)` contradicts. visibility.tsv cannot show this
+/// (its C++ probe reads the name through the C++ library's `<math.h>`, which has it either way); a black-box probe of
+/// the reference's own math.h under -nostdinc settles it (declared in C++98 and C++03, absent in C++11 to C++23, with
+/// and without _GNU_SOURCE, _DEFAULT_SOURCE, _XOPEN_SOURCE=700). P4 part 1 (validation/headers_p4.py) is the check.
+const NOT_CXX11: &[(&str, &str)] = &[("math.h", "isinf"), ("math.h", "isnan")];
+
 /// The level columns of `headers/levels.tsv`, their C names in `features.h` and the thresholds the
 /// condition search may test (an empty list: a 0/1 flag).
 pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
     ("isoc", "__NIJI_ISOC", &[1999, 2011, 2023]),
     ("posix", "__NIJI_POSIX", &[1, 2, 199309, 199506, 200112, 200809]),
     ("xsi", "__NIJI_XSI", &[400, 450, 500, 600, 700]),
-    ("misc", "__NIJI_MISC", &[]),
-    ("gnu", "__NIJI_GNU", &[]),
+    // The two flag levels other software also tests by their reference names (features.h defines `__USE_MISC` and
+    // `__USE_GNU` exactly when `__NIJI_MISC` and `__NIJI_GNU` are 1): a header tests the name when it is included, so
+    // a program that defines `__USE_GNU` itself after a first libc header (less's pattern.h, before <regex.h>) sees
+    // the GNU declarations of later headers, as with the reference (black-box probe, HEADERS-FEATURES-FORMS).
+    ("misc", "defined __USE_MISC", &[]),
+    ("gnu", "defined __USE_GNU", &[]),
     ("lfs64", "__NIJI_LFS64", &[]),
     ("fob64", "__NIJI_FOB64", &[]),
     ("time64", "__NIJI_TIME64", &[]),
@@ -155,16 +166,44 @@ impl Gen<'_> {
         want & !have == 0
     }
 
+    /// Whether a structure or union tag a member needs ([`Gen::emit_nested`]) comes from the included headers in
+    /// every configuration that matters: this header's own row of the tag, as [`Gen::is_covered`], or without one,
+    /// every configuration. An included header may define it with no libniji guard (`<net/ppp_defs.h>` shows the
+    /// kernel's `struct ppp_comp_stats` that `<net/if_ppp.h>`'s `struct ifpppcstatsreq` holds), so the tag is
+    /// not defined here again.
+    pub(super) fn nested_tag_covered(&self, name: &str, kind: &str) -> bool {
+        let Some(&have) = self.covered.get(&(name.to_string(), kind.to_string())) else { return false };
+        if self.t.vis_row(&self.header, name, kind).is_some() {
+            return self.is_covered(name, kind);
+        }
+        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        all & !self.dont_care(name, kind) & !have == 0
+    }
+
     /// The configurations of the C++ language (every level column `cxx` above 0, none rejected).
     fn cxx_mask(&self) -> u64 {
         let col = LEVEL_COLS.iter().position(|c| c.0 == "cxx").unwrap_or(0);
         self.t.lv.values.iter().enumerate().filter(|(i, v)| v[col] > 0 && self.t.lv.reject >> i & 1 == 0).fold(0u64, |m, (i, _)| m | 1 << i)
     }
 
+    /// The configurations of C++11 and later (level column `cxx` 2 or more).
+    fn cxx11_mask(&self) -> u64 {
+        let col = LEVEL_COLS.iter().position(|c| c.0 == "cxx").unwrap_or(0);
+        self.t.lv.values.iter().enumerate().filter(|(_, v)| v[col] >= 2).fold(0u64, |m, (i, _)| m | 1 << i)
+    }
+
     /// A typedef of a union that typedefs.tsv gives no C++ spelling (`pthread_attr_t`): C++ declares the tag itself.
+    /// Not a transparent union (`__SOCKADDR_ARG`): C++ has no such union, the name is the pointer macro there
+    /// (`pointer_form`), so a C++ socket call takes a `struct sockaddr *` and a null pointer.
+    /// Not a typedef that visibility.tsv shows as a typedef in C++ too (`La_x86_64_vector`): there the reference's
+    /// C++ `union N *` does not compile, so the union is unnamed and the typedef names it for linkage.
     pub(super) fn union_tag(&self, name: &str) -> bool {
-        self.t.typedefs.get(&("typedef".to_string(), name.to_string())).is_some_and(|r| r["cxx"].is_empty())
+        let td = self.t.typedefs.get(&("typedef".to_string(), name.to_string()));
+        let cxx_typedef = td.and_then(|r| self.t.vis_row(&r["header"], name, "typedef")).is_some_and(|v| mask_of(&self.t.lv, &v["configs"]).unwrap_or(0) & self.cxx_mask() != 0);
+        td.is_some_and(|r| r["cxx"].is_empty())
+            && !cxx_typedef
             && !self.t.typedefs.contains_key(&("struct".to_string(), name.to_string()))
+            && !aggregates::transparent_union(self.t.layouts.get(name).and_then(|rows| rows.iter().find(|r| r["member"].is_empty())))
             && self.aggregate(name).is_some_and(|a| a.kw == "union")
     }
 
@@ -196,6 +235,7 @@ impl Gen<'_> {
         // A union typedef without a C++ spelling is a union tag in C++, which the visibility probe does not classify as
         // a typedef: it is declared in every C++ configuration where the C typedef is.
         let target = if r["kind"] == "typedef" && self.union_tag(name) { target | self.cxx_mask() } else { target };
+        let target = if r["kind"] == "function" && NOT_CXX11.contains(&(self.header.as_str(), name)) { target & !self.cxx11_mask() } else { target };
         let configs = r["configs"].clone();
         // The _FORTIFY_SOURCE configurations (-O2 probes) belong to slice 18 (fortify): when no condition over the
         // levels separates a name there, they stop deciding it, and the generated tests keep the C probe's other rows.

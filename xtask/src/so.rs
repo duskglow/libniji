@@ -477,7 +477,7 @@ const LIBC_PRIVATE: &[&str] = &[
     "__niji_thread_walk",
 ];
 
-/// The build tag `ld.so` and `libc.so.6` both carry (L14-10, D-27.22, `niji_ld::start::private::TAG`):
+/// The build tag `ld.so` and `libc.so.6` both carry (L14-10, D-27.22; linked in as [`tag_object`], BUILD-TAG-NARROW):
 /// FNV-1a 64 over the product sources ([`tag_covers`]: `Cargo.lock`, `csys/`, `include/`, the product workspace's
 /// manifest and lock, and the crates a product build compiles without their `tests/`, `benches/` and `examples/`;
 /// paths sorted, each path then its bytes), so products built from different sources refuse each other, in a git
@@ -489,10 +489,14 @@ const LIBC_PRIVATE: &[&str] = &[
 /// products that came out the same. [`check_tag_covers`] holds the narrower set to what the builds read: after each
 /// product build, every source file cargo's dep-info names must be one the hash covers, or the build fails.
 ///
+/// BUILD-TAG-NARROW: the tag is no longer a compile input of any crate. It is assembled into an object
+/// ([`tag_object`]) that the links of `libc.so.6`, `ld.so` and the freestanding programs take, so a source change
+/// rebuilds only the crates that compile the changed file and their dependants, and a tag change alone relinks.
+///
 /// PLANTS-BUILD-2: a `cargo xtask plants` run sets [`PLANTS_TAG_ENV`] for every command it runs in its copy, so the
-/// baseline and every mutant of one run build with that one constant tag. The tag is an input of the two crates that
-/// carry it (`niji-boundary`, `niji-ld`), so a changing hash rebuilt boundary (135k lines) in every product target
-/// directory for a mutant that did not touch it. Products outside a plants copy never see the variable: they keep the
+/// baseline and every mutant of one run build with that one constant tag. (Until BUILD-TAG-NARROW the tag was an
+/// input of `niji-boundary` and `niji-ld`, so a changing hash rebuilt boundary in every product target directory
+/// for a mutant that did not touch it.) Products outside a plants copy never see the variable: they keep the
 /// hash. The ld.so start-up check (D-27.22) is unchanged: both products of one plants build carry the same tag.
 fn build_tag(root: &Path) -> String {
     tag_or_hash(root, std::env::var(PLANTS_TAG_ENV).ok().as_deref())
@@ -557,7 +561,7 @@ const TAG_DATA_FILES: &[&str] = &["spec/encoding/iconv-aliases.tsv"];
 /// script watches): `Cargo.lock`, the [`TAG_DATA_FILES`], anything under `csys/` or `include/`, the product
 /// workspace's `crates/Cargo.toml` and `crates/Cargo.lock`, and anything in a crate of `crates` ([`product_crates`])
 /// outside its [`TAG_SKIPPED_DIRS`].
-fn tag_covers(rel: &Path, crates: &BTreeSet<String>) -> bool {
+pub(crate) fn tag_covers(rel: &Path, crates: &BTreeSet<String>) -> bool {
     if TAG_DATA_FILES.iter().any(|f| rel == Path::new(f)) {
         return true;
     }
@@ -591,7 +595,7 @@ fn lexical(p: &Path) -> std::path::PathBuf {
 /// one looked up in the main workspace's `[workspace.dependencies]`. Never a `[dev-dependencies]` entry: a library
 /// build does not compile those. A manifest read wrongly here cannot pass unnoticed: [`check_tag_covers`] fails the
 /// build when a file it compiled lies outside the set.
-fn product_crates(root: &Path) -> BTreeSet<String> {
+pub(crate) fn product_crates(root: &Path) -> BTreeSet<String> {
     let ws: BTreeMap<String, String> = manifest_deps(&fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default(), true).into_iter().filter_map(|(n, p)| Some((n, p?))).collect();
     let mut todo: Vec<String> = [&LIBC_BUILD, &LIBM_BUILD, &LIBRESOLV_BUILD, &LD_BUILD, &LDCONFIG_BUILD, &LOCALEDEF_BUILD].iter().filter_map(|b| Some(b.manifest.strip_prefix("crates/")?.strip_suffix("/Cargo.toml")?.to_string())).collect();
     let mut seen = BTreeSet::new();
@@ -736,7 +740,43 @@ fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path, profile: 
             }
         }
     }
-    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))
+    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))?;
+    check_boundary_watch(&dir.join("build"))
+}
+
+// The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
+include!("../../crates/boundary/csys_deps.rs");
+
+/// PRODUCT-BUILD-BOUNDARY-ONCE: niji-boundary's build script in `build` (a cargo target directory's `<profile>/build`)
+/// watches what it compiles, so that a csys/ file it does not compile (a utility, a start file) leaves the crate
+/// built and a file it compiles rebuilds it: it watches the sources' directory `csys/src`, not all of `csys/`, and
+/// every file outside `csys/src` that its compiles read (their dependency output, `out/csys_*.d`). Each run of the
+/// script that left dependency output is checked; a run of an older script (none) is not.
+fn check_boundary_watch(build: &Path) -> Result<(), String> {
+    for e in fs::read_dir(build).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("niji-boundary-")) {
+        let deps: Vec<PathBuf> = fs::read_dir(e.path().join("out")).into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.extension().is_some_and(|x| x == "d")).collect();
+        if deps.is_empty() {
+            continue;
+        }
+        let output = e.path().join("output");
+        let text = fs::read_to_string(&output).map_err(|err| format!("{}: {err}", output.display()))?;
+        let watched: BTreeSet<PathBuf> = text.lines().filter_map(|l| l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed="))).map(|p| lexical(Path::new(p))).collect();
+        let Some(src) = watched.iter().find(|p| p.ends_with("csys/src")).cloned() else {
+            return Err(format!("so: {} does not watch csys/src: a changed or added C source would leave niji-boundary built (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display()));
+        };
+        if let Some(p) = watched.iter().find(|p| p.ends_with("csys")) {
+            return Err(format!("so: {} watches all of {}: a change to a csys/ file it does not compile rebuilds niji-boundary in every product build (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display(), p.display()));
+        }
+        let mut missed = BTreeSet::new();
+        for d in &deps {
+            let text = fs::read_to_string(d).map_err(|err| format!("{}: {err}", d.display()))?;
+            missed.extend(depfile_paths(&text).iter().map(|p| lexical(p)).filter(|p| !p.starts_with(&src) && !watched.contains(p)));
+        }
+        if let Some(first) = missed.first() {
+            return Err(format!("so: {} does not watch {} file(s) its compiles read (first {}): a change to them would leave niji-boundary built (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display(), missed.len(), first.display()));
+        }
+    }
+    Ok(())
 }
 
 /// The files of `paths` inside `root` (outside `target/`) that [`tag_covers`] leaves out, comma-separated; `None`
@@ -1225,8 +1265,8 @@ impl Profile {
 /// One `cargo rustc` build of a product crate as a static archive (XTASK-SO-NOCHANGE-PROFILE).
 ///
 /// Cargo keeps one copy of each dependency per target directory and profile, whatever flags and environment built it,
-/// and rebuilds it when the next build's differ (`CARGO_ENCODED_RUSTFLAGS`, and `NIJI_BUILD_TAG`, which the
-/// library crates read with `option_env!`). The libc, libm and interpreter builds used to share `target/product`
+/// and rebuilds it when the next build's differ (`CARGO_ENCODED_RUSTFLAGS`; until BUILD-TAG-NARROW also
+/// `NIJI_BUILD_TAG`, which two library crates read with `option_env!`). The libc, libm and interpreter builds used to share `target/product`
 /// with three different settings, so every `xtask so` rebuilt the shared crates three times: about 200 s of a 201 s
 /// no-change build on a 4-core Zen 1 slot. So every build that shares a target directory sets the same flags and the
 /// same tag, and the interpreter, whose flags differ (`-Crelocation-model=pie`), has a target directory of its own.
@@ -1263,8 +1303,8 @@ impl ProductBuild {
     }
 
     /// The `cargo rustc` command of this build in `product`. `rustflags` (measurement builds only, MEASURE-1) come
-    /// after the build's own flags; `tag` is the products' build tag ([`build_tag`]), set for every build.
-    pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>, tag: &str) -> Command {
+    /// after the build's own flags. No build tag: the links add it ([`tag_object`], BUILD-TAG-NARROW).
+    pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>) -> Command {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let mut cmd = Command::new(cargo);
         cmd.current_dir(root).args(["rustc", "-q", "--profile", profile.name(), "--crate-type", "staticlib", "--manifest-path"]).arg(root.join(self.manifest)).arg("--target-dir").arg(self.target_dir(product));
@@ -1272,7 +1312,6 @@ impl ProductBuild {
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
-        cmd.env("NIJI_BUILD_TAG", tag);
         cmd
     }
 }
@@ -1297,8 +1336,7 @@ struct EarlyBuilds(Option<std::thread::JoinHandle<()>>);
 
 impl EarlyBuilds {
     fn start(root: &Path, product: &Path, profile: Profile) -> EarlyBuilds {
-        let tag = build_tag(root);
-        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD), ("early-cargo-ldconfig", &LDCONFIG_BUILD), ("early-cargo-localedef", &LOCALEDEF_BUILD)].into_iter().map(|(n, b)| (n, b.command(root, product, profile, None, &tag))).collect();
+        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD), ("early-cargo-ldconfig", &LDCONFIG_BUILD), ("early-cargo-localedef", &LOCALEDEF_BUILD)].into_iter().map(|(n, b)| (n, b.command(root, product, profile, None))).collect();
         EarlyBuilds(Some(std::thread::spawn(move || {
             for (phase, mut c) in cmds {
                 let started = std::time::Instant::now();
@@ -1316,6 +1354,67 @@ impl Drop for EarlyBuilds {
             let _ = h.join();
         }
     }
+}
+
+/// The data products: the charmaps, the locale charmaps and the locale sources, which read the source tree and no
+/// built product. PIPELINE-TEST-TIME-1127: they were written one after the other after the last library build
+/// (15-29 s on the Zen 1 build host, 48 CPUs, `cargo run -p niji-charmaps` and `gzip -9n` per file among them), on
+/// the build's critical path; now a thread writes them from the start, beside the library builds, and
+/// [`EarlyData::wait`] joins it before the placement check, so every later step sees the same files as before.
+/// Dropping this waits for the thread, so none outlives `run_so_as`, on an error path too.
+struct EarlyData(Option<std::thread::JoinHandle<Result<Vec<String>, String>>>);
+
+impl EarlyData {
+    fn start(root: &Path, release: &Path) -> EarlyData {
+        let (root, release) = (root.to_path_buf(), release.to_path_buf());
+        EarlyData(Some(std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let r = write_data_products(&root, &release);
+            // Beside the library builds, so these seconds overlap the other phases' (named `early-` for that).
+            println!("{}", phase_line("early-data", started.elapsed()));
+            r
+        })))
+    }
+
+    /// The data products' lines for the log, once they are all written; the first error otherwise.
+    fn wait(mut self) -> Result<Vec<String>, String> {
+        match self.0.take().map(std::thread::JoinHandle::join) {
+            Some(Ok(r)) => r,
+            Some(Err(_)) => Err("so: the thread writing the charmaps and locale sources panicked".into()),
+            None => Ok(Vec::new()),
+        }
+    }
+}
+
+impl Drop for EarlyData {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+/// Write the data products into `release`; returns the log line of each.
+fn write_data_products(root: &Path, release: &Path) -> Result<Vec<String>, String> {
+    let mut lines = Vec::new();
+    // SYS-ICONV-COVERAGE: the charmaps generated from public mapping tables, which the system
+    // packages install for iconv_open (D-6.8's directory).
+    let n = crate::charmaps::write(root, &release.join("charmaps"))?;
+    lines.push(format!("so: target/niji/charmaps ({n} charmaps from spec/encoding/charmaps.tsv)"));
+    // LOCALE-CHARMAPS-GEN: the charmaps of the built-in codecs, which `locales` ships for localedef.
+    let n = crate::charmaps::write_generated(root, &release.join("locale-charmaps"))?;
+    lines.push(format!("so: target/niji/locale-charmaps ({n} charmaps read off the built-in codecs, gzipped)"));
+    // LOCALE-SOURCES-GEN (D-31.27): the locale sources generated from Unicode CLDR, which
+    // `locales` ships in /usr/share/i18n/locales. Written afresh, so a name the generator no
+    // longer writes leaves no stale product behind.
+    let sources = release.join("locale-sources");
+    match std::fs::remove_dir_all(&sources) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {e}", sources.display())),
+        _ => {}
+    }
+    let n = crate::locales::write(root, &sources)?;
+    lines.push(format!("so: target/niji/locale-sources ({n} locale sources from Unicode CLDR {})", crate::locales::CLDR));
+    Ok(lines)
 }
 
 /// `cargo xtask so`: the products with the test profile (see `Profile::for_tests`).
@@ -1343,13 +1442,15 @@ pub fn build_archive(root: &Path, product: &Path, out: &Path, rustflags: Option<
 /// [`build_archive`] with the caller holding the lock of `product` (`run_so_as` holds it for the whole run).
 fn build_archive_locked(root: &Path, product: &Path, out: &Path, rustflags: Option<&str>, profile: Profile, layout: Layout) -> Result<(std::path::PathBuf, (usize, usize), crate::copies::Stats), String> {
     // Every product crate gets the 64-byte function alignment (D-4.33), then the caller's flags.
-    run_timed("cargo-libc", &mut LIBC_BUILD.command(root, product, profile, rustflags, &build_tag(root)))?;
+    run_timed("cargo-libc", &mut LIBC_BUILD.command(root, product, profile, rustflags))?;
     check_tag_covers(root, &LIBC_BUILD, product, profile)?;
     // Cargo's archive stays as cargo built it; the steps below work on a fresh copy, so every run
     // post-processes the same input once (a killed run cannot leave a half-edited archive behind).
     let raw = LIBC_BUILD.raw_archive(product, profile);
     let archive = product.join(profile.name()).join("niji-processed.a");
     fs::copy(&raw, &archive).map_err(|e| format!("copy {}: {e}", raw.display()))?;
+    // No compiler-rt C object the library does not call (its x86 CPU model) in libc.a or libc.so.6.
+    leave_out_builtins_c(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), root, &archive, "libc")?;
     // libc's math exports (`copysign`, `frexp`, ...) must not merge with compiler_builtins' copies,
     // and its copies of libm's names (`fmod`, `ceil`, ...) must not be visible in libc.a: glibc's
     // libc.a does not define them, and a configure test that finds one there drops `-lm`
@@ -1430,9 +1531,32 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
     }
     let tdir = lists.join("trace");
     let _ = fs::remove_dir_all(&tdir);
+    let saved = lists.join(crate::hottext::PRE_GROUP_ARCHIVE);
+    // XTASK-SO-PRODUCT-CACHE: the lists of an earlier trace of this archive, with the same tree (but its Rust
+    // sources), tools, xtask binary, environment and profile.
+    let env = |k: &str| std::env::var(k).ok();
+    let cache_names: Vec<String> = crate::hotlists::GENERATED.iter().map(|g| g.to_string()).chain(std::iter::once("trace.log".to_string())).collect();
+    let trace_key = match crate::so_cache::mode(&env) {
+        crate::so_cache::Mode::Use => match crate::so_cache::Ctx::of_process(root, &env, profile.name().to_string()).and_then(|ctx| crate::so_cache::trace_key(&ctx, &saved)) {
+            Ok(k) => Some(k),
+            Err(e) => {
+                println!("so: trace cache not usable ({e}): tracing");
+                None
+            }
+        },
+        _ => None,
+    };
+    if let Some(k) = &trace_key {
+        if let Some(lines) = crate::so_cache::trace_restore(root, k, &lists)? {
+            for l in lines {
+                println!("{l}");
+            }
+            return Ok(());
+        }
+    }
+    let mut printed = Vec::new();
     fs::create_dir_all(&tdir).map_err(|e| format!("{}: {e}", tdir.display()))?;
     let copy = tdir.join("niji-processed.a");
-    let saved = lists.join(crate::hottext::PRE_GROUP_ARCHIVE);
     fs::copy(&saved, &copy).map_err(|e| format!("copy {}: {e}", saved.display()))?;
     finish_archive(root, &copy, product, &tdir.join("libc.a"), Layout::Ungrouped)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
@@ -1473,7 +1597,14 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
         return Err(format!("so: trace-at-build: tracing failed ({st}); last lines of {}:\n{}", log.display(), tail.join("\n")));
     }
     for l in fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| l.starts_with("hot-text:") || l.starts_with("startup-text:") || l.starts_with("probe-text:")) {
-        println!("so: trace-at-build: {l}");
+        let line = format!("so: trace-at-build: {l}");
+        println!("{line}");
+        printed.push(line);
+    }
+    if let Some(k) = &trace_key {
+        if crate::so_cache::reads_in_key(root, "trace cache")? {
+            crate::so_cache::trace_store(root, k, &lists, &cache_names, &printed);
+        }
     }
     Ok(())
 }
@@ -2104,16 +2235,44 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     let layout = Layout::from_env()?;
     println!("so: profile {}", profile.name());
     // CI-PRODUCTS-ONCE: what this build is made from, compared by an import and written into the manifest.
-    let built_from = crate::import::header(root, build_tag(root), &format!("{} {}", profile.name(), layout.name()));
+    let tag = build_tag(root);
+    let built_from = crate::import::header(root, tag.clone(), &format!("{} {}", profile.name(), layout.name()));
     if crate::import::try_import(&release, &built_from)? {
         print_dropped(&release, &cleared);
         println!("{}", phase_line("total", run_started.elapsed()));
         return Ok(());
     }
-    let early = EarlyBuilds::start(root, &product, profile);
-    // The headers programs compile against (plan/headers.md 2.4, staging): no build input, so first.
+    // The headers programs compile against (plan/headers.md 2.4, staging): no build input, so first. Before the
+    // product cache's key, which takes them (they copy the host's kernel UAPI headers) by content.
     crate::headers::stage(root, &release)?;
     phases.mark("headers-gen");
+    // XTASK-SO-PRODUCT-CACHE: a set whose every input is that of an earlier full build is restored, not rebuilt.
+    let env = |k: &str| std::env::var(k).ok();
+    let sets = match crate::so_cache::Ctx::of_process(root, &env, format!("{} {}", profile.name(), layout.name())) {
+        Ok(ctx) => crate::so_cache::Sets::open(root, &ctx, &release),
+        Err(e) => {
+            println!("so: product cache not usable ({e}): every product built");
+            None
+        }
+    };
+    if let Some(s) = &sets {
+        if s.restore(&release, &product)? {
+            crate::import::write_manifest(&release, &built_from)?;
+            phases.mark("cache-restore");
+            print_dropped(&release, &cleared);
+            println!("{}", phase_line("total", run_started.elapsed()));
+            return Ok(());
+        }
+        // A partial restore leaves copies behind: the build starts from the staged headers again.
+        clear_products(&release)?;
+        crate::headers::stage(root, &release)?;
+        // PRODUCT-CACHE-KEY-INPUTS: the key takes the product inputs only, so this build's opens of tree files are
+        // watched; a set or trace is stored only when every one lies in the key.
+        crate::so_cache::watch_reads(root);
+    }
+    phases.mark("cache-key");
+    let early = EarlyBuilds::start(root, &product, profile);
+    let data = EarlyData::start(root, &release);
     if layout == Layout::Traced {
         println!("so: trace-at-build (the default; {}=ungrouped opts out): the start-up layout comes from a trace of this build", crate::hotlists::TRACE_ENV);
     }
@@ -2134,6 +2293,9 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
         return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
     }
     have.extend(defined(&compat_obj)?);
+    // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
+    let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
+    have.extend(defined(&tag_obj)?);
     // The opted-in registrations (D-27.29): `name@NIJI_OWNER_1` shims, libc.so.6 only. Their
     // targets are the library's own `niji_owner_*` entries (local).
     let owner_obj = product.join("owner.o");
@@ -2189,6 +2351,7 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
             .arg("-Wl,-soname,libc.so.6")
             .args(&defsyms)
             .arg(&anchor)
+            .arg(&tag_obj)
             .arg("-Wl,--whole-archive")
             .arg(&so_input)
             .arg("-Wl,--no-whole-archive")
@@ -2316,27 +2479,15 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     run_iconv(root, &cc, &cdebug)?;
     run_ldd(root, &cc, &release, &cdebug)?;
     phases.mark("utilities");
-    // SYS-ICONV-COVERAGE: the charmaps generated from public mapping tables, which the system
-    // packages install for iconv_open (D-6.8's directory).
-    let n = crate::charmaps::write(root, &release.join("charmaps"))?;
-    println!("so: target/niji/charmaps ({n} charmaps from spec/encoding/charmaps.tsv)");
-    // LOCALE-CHARMAPS-GEN: the charmaps of the built-in codecs, which `locales` ships for localedef.
-    let n = crate::charmaps::write_generated(root, &release.join("locale-charmaps"))?;
-    println!("so: target/niji/locale-charmaps ({n} charmaps read off the built-in codecs, gzipped)");
-    // LOCALE-SOURCES-GEN (D-31.27): the locale sources generated from Unicode CLDR, which
-    // `locales` ships in /usr/share/i18n/locales. Written afresh, so a name the generator no
-    // longer writes leaves no stale product behind.
-    let sources = release.join("locale-sources");
-    match std::fs::remove_dir_all(&sources) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {e}", sources.display())),
-        _ => {}
+    // The data products, written beside the builds since the start ([`EarlyData`]); their lines print here, in order.
+    for line in data.wait()? {
+        println!("{line}");
     }
-    let n = crate::locales::write(root, &sources)?;
-    println!("so: target/niji/locale-sources ({n} locale sources from Unicode CLDR {})", crate::locales::CLDR);
     check_placement(root, &release)?;
     phases.mark("charmaps-placement");
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
+    check_products_tag(&release, &tag)?;
     // SYS-ABI-DT-RELR: every symbol-less node of the reference that libniji honours is defined.
     let empty = crate::empty_versions::check(root, &release)?;
     println!("so: {empty} symbol-less version nodes defined ({})", crate::empty_versions::TABLE);
@@ -2369,6 +2520,12 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     // CI-PRODUCTS-ONCE: the manifest after the marker, so only a finished set has one.
     crate::import::write_manifest(&release, &built_from)?;
     phases.mark("manifest");
+    if let Some(s) = &sets {
+        if crate::so_cache::reads_in_key(root, "product cache")? {
+            s.store(&release, &product, profile.name());
+        }
+        phases.mark("cache-store");
+    }
     print_dropped(&release, &cleared);
     println!("{}", phase_line("total", run_started.elapsed()));
     Ok(())
@@ -2436,9 +2593,9 @@ fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(),
     let name = niji_ld::arch::Native::INTERP;
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LD_BUILD, &product, profile)?;
-    let ld =LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile), &build_tag(root))?;
     let (entry, archive) = (ld.entry.clone(), ld.archive.clone());
     let link = |entry: &Path, archive: &Path, out: &Path| ld.link(cc, entry, archive, out);
     let out = release.join(name);
@@ -2474,10 +2631,12 @@ struct LdLink {
     span: std::path::PathBuf,
     phase: std::path::PathBuf,
     names: std::path::PathBuf,
+    /// The build tag the interpreter compares the C library's with ([`tag_object`]).
+    tag: std::path::PathBuf,
 }
 
 impl LdLink {
-    fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path) -> Result<LdLink, String> {
+    fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str) -> Result<LdLink, String> {
         use niji_ld::arch::Arch as _;
         check_ld_units(raw)?;
         // LAYOUT-LDSO-WINDOW: the large zero-filled tables after the small state words (a copy: cargo owns `raw`).
@@ -2494,7 +2653,8 @@ impl LdLink {
         fs::write(&phase, ldso_phase_script()).map_err(|e| e.to_string())?;
         let names = dir.join("ld-names.o");
         run(Command::new(cc).arg("-c").arg(root.join("csys/src/machine/ld_names.S")).arg("-o").arg(&names))?;
-        Ok(LdLink { entry, archive, map, span, phase, names })
+        let tag = tag_object(cc, dir, "ld-tag", ".rodata", tag)?;
+        Ok(LdLink { entry, archive, map, span, phase, names, tag })
     }
 
     /// Link the interpreter `out` from `entry` (first) and `archive`.
@@ -2512,6 +2672,7 @@ impl LdLink {
             .arg(archive)
             // After the archive: its text comes last, so no function of the interpreter moves.
             .arg(&self.names)
+            .arg(&self.tag)
             .arg("-lgcc")
             .arg("-o")
             .arg(out))
@@ -2719,14 +2880,14 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-prefix", ..LD_BUILD };
-    run(build.command(root, &product, profile, None, &tag).env("NIJI_PREFIX", prefix))?;
+    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     let (tdir, lists) = (work.join("trace"), work.join("lists"));
     for d in [&tdir, &lists] {
         fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
     ld.link(&cc, &ld.entry, &ld.archive, &tdir.join(niji_ld::arch::Native::INTERP))?;
     ldso_trace(root, &cc, &root.join("target/niji"), &tdir, &lists, prefix)?;
     let own = trace_lists_dir(&product, profile);
@@ -2792,20 +2953,59 @@ fn carries_tag(bytes: &[u8], tag: &str) -> bool {
     bytes.windows(want.len()).any(|w| w == want.as_slice())
 }
 
+/// BUILD-TAG-NARROW: the build tag `tag` ([`build_tag`], laid out by `niji_rt::start::private::tag`) as the object
+/// `dir/<stem>.o`, defining `__niji_build_tag` ([`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes) in `section`.
+/// `cargo xtask so` links it into `libc.so.6` (exported at `NIJI_PRIVATE` by the version script, in the start-up
+/// read-only group [`crate::startup_ro::SECTION`]), `ld.so` (local: the tag the loader compares the C library's
+/// with, D-27.22) and the freestanding programs. No crate is compiled with the tag: as a compile input
+/// (`option_env!` in two library crates) it rebuilt every crate under them on any product source change.
+fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
+    let name = String::from_utf8_lossy(niji_ld::start::private::BUILD_TAG);
+    let bytes: Vec<String> = niji_ld::start::private::tag(tag).iter().map(u8::to_string).collect();
+    let src = format!(
+        "\t.section {section},\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n{name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
+        bytes.len(),
+        bytes.join(",")
+    );
+    let (s, o) = (dir.join(format!("{stem}.s")), dir.join(format!("{stem}.o")));
+    fs::write(&s, src).map_err(|e| format!("{}: {e}", s.display()))?;
+    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
+    Ok(o)
+}
+
+/// BUILD-TAG-NARROW: `Ok` when `libc.so.6` and the interpreter in `release` both carry the build tag `tag`, the one
+/// the start-up check (D-27.22) compares: a build that linked another tag into either fails here, not at the start
+/// of every program.
+fn check_products_tag(release: &Path, tag: &str) -> Result<(), String> {
+    use niji_ld::arch::Arch as _;
+    for name in ["libc.so.6", niji_ld::arch::Native::INTERP] {
+        let p = release.join(name);
+        let bytes = fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if !carries_tag(&bytes, tag) {
+            return Err(format!("so: {} does not carry this build's tag {tag} (D-27.22): the build linked another tag object", p.display()));
+        }
+    }
+    Ok(())
+}
+
 /// PASS2-NATIVE-RUNNER: the interpreter of the built products' profile compiled with the installation prefix
 /// `prefix` (so it pins libraries to `<prefix>/lib` and searches nowhere else), linked ungrouped to `out`. Its
 /// cargo target directory (`target/product/ld-native`) and work directory are its own: no other step or test
 /// builds there (`run_ldso_trace` and the tests that call it use `ld-prefix`, finding #6821).
 pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
+    // ICONV-CJK-STARTUP-2 (#7456): an interpreter built now carries this tree's tag and refuses a C library left by
+    // an earlier tree (D-27.22); say so here, before the build, rather than at the first program the runner starts.
+    let tag = build_tag(root);
+    products_of_this_tree(&root.join("target/niji/libc.so.6"), &tag)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-native", ..LD_BUILD };
-    run(build.command(root, &product, profile, None, &build_tag(root)).env("NIJI_PREFIX", prefix))?;
+    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
     ld.link(&cc, &ld.entry, &ld.archive, out)
 }
 
@@ -2964,11 +3164,12 @@ fn run_localedef(root: &Path, cc: &str, profile: Profile) -> Result<(), String> 
 fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &ProductBuild, name: &str, define: &str) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed(&format!("cargo-{name}"), &mut build.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed(&format!("cargo-{name}"), &mut build.command(root, &product, profile, None))?;
     check_tag_covers(root, build, &product, profile)?;
     let archive = build.raw_archive(&product, profile);
     let entry = product.join(format!("{name}-entry.o"));
     run(Command::new(cc).arg("-c").arg("-DNIJI_LD").arg(define).arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&entry))?;
+    let tag = tag_object(cc, &product, &format!("{name}-tag"), ".rodata", &build_tag(root))?;
     let out = release.join(name);
     let staged = tmp_name(&out);
     run(Command::new(cc)
@@ -2976,6 +3177,7 @@ fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &ProductBuil
         .arg(format!("-Wl,-e,niji_machine_{name}_entry"))
         .arg(&entry)
         .arg(&archive)
+        .arg(&tag)
         .arg("-lgcc")
         .arg("-o")
         .arg(&staged))?;
@@ -3010,6 +3212,12 @@ pub(crate) const ZDUMP_TEST: &str = "target/niji-test/zdump";
 /// gencat (UTIL-14, spec §31.12): `csys/util/gencat.c` (the catalog source compiler and D.2.2 writer), linked as
 /// getent is: `target/niji/gencat` (libc-dev-bin's `/usr/bin/gencat`) and the test link `target/niji-test/gencat`.
 pub(crate) const GENCAT_TEST: &str = "target/niji-test/gencat";
+/// tzselect and pldd (UTIL-TZSELECT-PLDD, spec §31.11, §31.13): `csys/util/tzselect.c` (the interactive zone
+/// chooser over the installed zone tables) and `csys/util/pldd.c` (the loaded-object lister, D-31.35), linked as
+/// getent is: `target/niji/tzselect` (libc-bin's `/usr/bin/tzselect`), `target/niji/pldd` (`/usr/bin/pldd`) and
+/// the test links under `target/niji-test`.
+pub(crate) const TZSELECT_TEST: &str = "target/niji-test/tzselect";
+pub(crate) const PLDD_TEST: &str = "target/niji-test/pldd";
 
 fn run_getent(root: &Path, cc: &str, cdebug: &[String]) -> Result<(), String> {
     run_dynamic_util(root, cc, "getent", GETENT_TEST, cdebug)?;
@@ -3020,6 +3228,8 @@ fn run_iconv(root: &Path, cc: &str, cdebug: &[String]) -> Result<(), String> {
     run_dynamic_util(root, cc, "iconv", ICONV_TEST, cdebug)?;
     run_dynamic_util(root, cc, "zic", ZIC_TEST, cdebug)?;
     run_dynamic_util(root, cc, "zdump", ZDUMP_TEST, cdebug)?;
+    run_dynamic_util(root, cc, "tzselect", TZSELECT_TEST, cdebug)?;
+    run_dynamic_util(root, cc, "pldd", PLDD_TEST, cdebug)?;
     run_dynamic_util(root, cc, "gencat", GENCAT_TEST, cdebug)
 }
 
@@ -3821,11 +4031,14 @@ fn build_owner_dir(release: &Path) -> Result<(), String> {
 /// second heap, stdio, environment or tuning state in a library loaded beside libc.so.6).
 /// Returns the object and the names it defines.
 pub(crate) fn libresolv_object(root: &Path, ar: &str, profile: Profile, libc_so: &Path) -> Result<(std::path::PathBuf, BTreeSet<String>), String> {
-    let _ = ar;
     let product = root.join("target/product");
-    run_timed("cargo-libresolv", &mut LIBRESOLV_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-libresolv", &mut LIBRESOLV_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LIBRESOLV_BUILD, &product, profile)?;
-    let raw = LIBRESOLV_BUILD.raw_archive(&product, profile);
+    // A copy (cargo owns its archive) without the toolchain's C objects the library does not call: the link
+    // below takes every member.
+    let raw = product.join("libresolv-raw.a");
+    fs::copy(LIBRESOLV_BUILD.raw_archive(&product, profile), &raw).map_err(|e| format!("copy {}: {e}", raw.display()))?;
+    leave_out_builtins_c(ar, root, &raw, "libresolv")?;
     let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
     let plan = crate::placeholders::plan(&table, "libresolv.so.2")?;
     let names = crate::placeholders::own_wanted(&plan);
@@ -3938,6 +4151,148 @@ fn localize_builtins(ar: &str, archive: &Path, names: &Path, work: &Path) -> Res
     run(Command::new(ar).current_dir(work).arg("r").arg(archive).args(&builtins))
 }
 
+/// The C objects in a `compiler_builtins` rlib (`listing`: its `ar t` lines), that is, the members that are
+/// neither rustc's metadata (`lib.rmeta`, `lib.rmeta-link`) nor a codegen unit. A toolchain built with compiler-rt's C sources (Debian's
+/// rustc) has them (`x86.c.o`, `divdc3.c.o`, ...); rustup's has none.
+fn builtins_c_members(listing: &str) -> BTreeSet<String> {
+    listing.lines().map(str::trim).filter(|m| !m.is_empty() && !m.starts_with("lib.rmeta") && !m.ends_with(".rcgu.o")).map(str::to_string).collect()
+}
+
+/// [`builtins_c_members`] of the `compiler_builtins` rlib of the toolchain the products build with: `RUSTC`,
+/// else the `rustc` that `root` resolves (rustup reads the same toolchain file cargo does).
+fn toolchain_builtins_c_members(ar: &str, root: &Path) -> Result<BTreeSet<String>, String> {
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let out = Command::new(&rustc).current_dir(root).args(["--print", "target-libdir"]).output().map_err(|e| format!("{rustc}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{rustc} --print target-libdir failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    let mut rlibs: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("libcompiler_builtins-") && n.ends_with(".rlib")))
+        .collect();
+    rlibs.sort();
+    if rlibs.is_empty() {
+        return Err(format!("no libcompiler_builtins-*.rlib in {} (the toolchain's target library directory)", dir.display()));
+    }
+    let mut members = BTreeSet::new();
+    for rlib in &rlibs {
+        let listing = Command::new(ar).arg("t").arg(rlib).output().map_err(|e| format!("ar: {e}"))?;
+        if !listing.status.success() {
+            return Err(format!("ar t {} failed", rlib.display()));
+        }
+        members.extend(builtins_c_members(&String::from_utf8_lossy(&listing.stdout)));
+    }
+    Ok(members)
+}
+
+/// Each member's global definitions and undefined references, from `nm -P` over an archive (a member's
+/// symbols follow its `archive[member]:` line). Defined: an upper-case kind other than `U` (weak and common
+/// included); undefined: `U` (a weak reference, `w`/`v`, pulls in no member).
+fn archive_member_symbols(text: &str) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
+    let mut out: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    let mut member: Option<String> = None;
+    for l in text.lines() {
+        if let Some(head) = l.strip_suffix(':').filter(|h| !h.contains(' ')) {
+            let name = head.rsplit_once('[').and_then(|(_, m)| m.strip_suffix(']')).unwrap_or(head);
+            out.entry(name.to_string()).or_default();
+            member = Some(name.to_string());
+            continue;
+        }
+        let (Some(m), mut f) = (member.as_ref(), l.split_whitespace()) else { continue };
+        let (Some(name), Some(kind)) = (f.next(), f.next()) else { continue };
+        let entry = out.entry(m.clone()).or_default();
+        if kind == "U" {
+            entry.1.insert(name.to_string());
+        } else if kind.len() == 1 && kind.chars().all(|c| c.is_ascii_uppercase()) {
+            entry.0.insert(name.to_string());
+        }
+    }
+    out
+}
+
+/// The members of `candidates` that the other members of the archive (`symbols`, [`archive_member_symbols`])
+/// need, directly or through one another: a candidate is needed when it defines a symbol that a member already
+/// taken leaves undefined and no member taken defines (what a link would pull from the archive for them).
+fn needed_members(symbols: &BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)>, candidates: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut defined = BTreeSet::new();
+    let mut wanted = BTreeSet::new();
+    for (_, (def, undef)) in symbols.iter().filter(|(m, _)| !candidates.contains(*m)) {
+        defined.extend(def.iter().cloned());
+        wanted.extend(undef.iter().cloned());
+    }
+    let mut kept = BTreeSet::new();
+    loop {
+        let open: BTreeSet<&String> = wanted.difference(&defined).collect();
+        let add: Vec<&String> = symbols.iter().filter(|(m, (def, _))| candidates.contains(*m) && !kept.contains(*m) && def.iter().any(|s| open.contains(s))).map(|(m, _)| m).collect();
+        if add.is_empty() {
+            return kept;
+        }
+        for m in add {
+            let (def, undef) = &symbols[m];
+            defined.extend(def.iter().cloned());
+            wanted.extend(undef.iter().cloned());
+            kept.insert(m.clone());
+        }
+    }
+}
+
+/// Whether `name` is a start-up or exit code section (`.init_array`, `.init_array.90`, `.ctors`, ...).
+fn startup_section(name: &str) -> bool {
+    [".init_array", ".fini_array", ".preinit_array", ".ctors", ".dtors", ".init", ".fini"].iter().any(|p| name == *p || name.strip_prefix(p).is_some_and(|r| r.starts_with('.')))
+}
+
+/// The toolchain's `compiler_builtins` C objects (`c_members`) in `archive` that hold start-up or exit code are
+/// taken out of it when no other member needs them (DSC-DEBIAN-RUSTC-BUILTINS). The library's archives are
+/// linked whole (`--whole-archive`: libc.so.6, libm.so.6, libresolv.so.2) and libc.a ships its members, so a
+/// toolchain built with compiler-rt's x86 CPU model (Debian's rustc: `x86.c.o`) would otherwise bring its
+/// constructor (`__cpu_indicator_init`, in `.init_array`) and its state (`__cpu_model`, `__cpu_features2`)
+/// into them. A needed one is an error naming the member and the section. The other C objects (rustup's
+/// toolchain has some: functions without start-up code or state) stay as they are, and an archive with no
+/// such member is not touched. Returns the members taken out, each with its first start-up section.
+fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTreeSet<String>) -> Result<Vec<(String, String)>, String> {
+    let headers = crate::hottext::archive_headers(archive)?;
+    let startup: BTreeMap<String, String> = headers
+        .iter()
+        .filter(|(m, _)| c_members.contains(m))
+        .filter_map(|(m, h)| h.iter().find(|s| startup_section(&s.name)).map(|s| (m.clone(), s.name.clone())))
+        .collect();
+    if startup.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(m) = startup.keys().find(|m| headers.iter().filter(|(x, _)| x == *m).count() > 1) {
+        return Err(format!("{}: the toolchain's compiler_builtins C object {m} is in it more than once: which copy a link takes is not decided here", archive.display()));
+    }
+    let nm = Command::new("nm").arg("-P").arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+    if !nm.status.success() {
+        return Err(format!("nm -P {} failed", archive.display()));
+    }
+    let candidates: BTreeSet<String> = startup.keys().cloned().collect();
+    if let Some(m) = needed_members(&archive_member_symbols(&String::from_utf8_lossy(&nm.stdout)), &candidates).first() {
+        return Err(format!(
+            "{}: the library needs the toolchain's compiler_builtins C object {m}, which holds {}: its start-up or exit code would run inside the product",
+            archive.display(),
+            startup[m]
+        ));
+    }
+    run(Command::new(ar).arg("d").arg(archive).args(&candidates))?;
+    Ok(startup.into_iter().collect())
+}
+
+/// [`drop_unneeded_builtins_c`] with the toolchain's C objects, for the archive `what` names; prints what it took out.
+fn leave_out_builtins_c(ar: &str, root: &Path, archive: &Path, what: &str) -> Result<(), String> {
+    let c_members = toolchain_builtins_c_members(ar, root)?;
+    if c_members.is_empty() {
+        return Ok(());
+    }
+    for (m, section) in drop_unneeded_builtins_c(ar, archive, &c_members)? {
+        println!("so: {what}: the toolchain's compiler_builtins C object {m} left out: it holds {section} and no member needs it");
+    }
+    Ok(())
+}
+
 /// The product crate's own object(s) in `libc.a` carry `DW.ref.rust_eh_personality` (the
 /// personality slot `.eh_frame` names) as a LOCAL symbol inside the COMDAT group of that name:
 /// the link keeps that group and drops the other members' copies, so their references (weak
@@ -3979,7 +4334,7 @@ const LIBM_DATA: [&str; 2] = ["signgam", "__signgam"];
 fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed("cargo-libm", &mut LIBM_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-libm", &mut LIBM_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LIBM_BUILD, &product, profile)?;
     let raw =LIBM_BUILD.raw_archive(&product, profile);
     let (_, both, libm_only) = crate::math::owners(root)?;
@@ -4000,6 +4355,7 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
     fs::write(&keep, exports.iter().chain(&own).map(|s| format!("{s}\n")).collect::<String>()).map_err(|e| e.to_string())?;
     let staged = product.join("libm-raw.a");
     fs::copy(&raw, &staged).map_err(|e| format!("copy libm.a: {e}"))?;
+    leave_out_builtins_c(ar, root, &staged, "libm")?;
     localize_builtins(ar, &staged, &keep, &product.join("libm-work"))?;
     let all = product.join("libm-all.o");
     let mut ld = Command::new("ld");
@@ -4549,7 +4905,60 @@ mod tests {
         assert!(e.contains("not built from this tree") && e.contains("cargo xtask so"), "{e}");
         fs::write(&so, lib(b"src-0123456789abcdef")).unwrap();
         assert_eq!(products_of_this_tree(&so, "src-0123456789abcdef"), Ok(()));
+        // #7456: the native runner's interpreter (`build_native_ld`) refuses another tree's products before it
+        // builds anything, with the same message.
+        let tree = dir.join("tree");
+        fs::create_dir_all(tree.join("target/niji")).unwrap();
+        fs::write(tree.join("target/niji/.profile"), "fast").unwrap();
+        fs::write(tree.join("target/niji/libc.so.6"), lib(b"src-fedcba9876543210")).unwrap();
+        let e = build_native_ld(&tree, "/opt/niji", &dir.join("ld.so")).unwrap_err();
+        assert!(e.contains("not built from this tree") && e.contains("cargo xtask so"), "{e}");
+        assert!(!tree.join("target/product").exists(), "build_native_ld built before it checked the products' tag");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// BUILD-TAG-NARROW (no spec clause: the products' build tag, D-27.22, D-27.100): the object `so` links into the
+    /// products defines `__niji_build_tag`, global, [`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes, alone in the
+    /// section asked for, holding this build's tag as the loader compares it; [`check_products_tag`] passes a
+    /// `libc.so.6` and an interpreter that both carry this build's tag and fails a pair where either carries another
+    /// (a mixed build) or none.
+    #[test]
+    fn the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it() {
+        use niji_ld::arch::Arch as _;
+        if ["cc", "readelf"].iter().any(|t| Command::new(t).arg("--version").output().is_err()) {
+            println!("skipped: no cc or readelf");
+            return;
+        }
+        let dir = Dir(std::env::temp_dir().join(format!("niji-tag-object-{}", std::process::id())));
+        fs::create_dir_all(&dir.0).unwrap();
+        let id = "src-0123456789abcdef";
+        let o = tag_object("cc", &dir.0, "t", ".rodata1", id).unwrap();
+        let readelf = |opt: &str| String::from_utf8_lossy(&Command::new("readelf").arg(opt).arg(&o).output().unwrap().stdout).into_owned();
+        // `readelf -sW`: Num: Value Size Type Bind Vis Ndx Name.
+        let syms = readelf("-sW");
+        let sym: Vec<&str> = syms.lines().find(|l| l.ends_with(" __niji_build_tag")).expect("the object defines __niji_build_tag").split_whitespace().collect();
+        assert_eq!((sym[1], sym[2], sym[3], sym[4]), ("0000000000000000", "64", "OBJECT", "GLOBAL"), "{syms}");
+        // `readelf -SW`: [Nr] Name Type Address Off Size ...
+        let secs = readelf("-SW");
+        let sec = secs.lines().find_map(|l| {
+            let (n, rest) = l.trim_start().strip_prefix('[')?.split_once(']')?;
+            (n.trim() == sym[6]).then(|| rest.split_whitespace().map(str::to_owned).collect::<Vec<_>>())
+        });
+        let sec = sec.unwrap_or_else(|| panic!("no section {}: {secs}", sym[6]));
+        assert_eq!((sec[0].as_str(), sec[4].as_str()), (".rodata1", "000040"), "{secs}");
+        assert!(carries_tag(&fs::read(&o).unwrap(), id), "the object does not hold the tag {id}");
+        let product = |t: &[u8]| [b"\x7fELF....".as_slice(), &niji_ld::start::private::tag(std::str::from_utf8(t).unwrap()), b"rest"].concat();
+        let both = |libc: &[u8], ld: &[u8]| {
+            fs::write(dir.0.join("libc.so.6"), product(libc)).unwrap();
+            fs::write(dir.0.join(niji_ld::arch::Native::INTERP), product(ld)).unwrap();
+            check_products_tag(&dir.0, id)
+        };
+        assert_eq!(both(id.as_bytes(), id.as_bytes()), Ok(()));
+        let other = b"src-fedcba9876543210";
+        assert!(both(other, id.as_bytes()).is_err_and(|e| e.contains("libc.so.6") && e.contains("does not carry")), "libc.so.6 of another build");
+        assert!(both(id.as_bytes(), other).is_err_and(|e| e.contains(niji_ld::arch::Native::INTERP) && e.contains("does not carry")), "an interpreter of another build");
+        fs::remove_file(dir.0.join("libc.so.6")).unwrap();
+        assert!(check_products_tag(&dir.0, id).is_err(), "no libc.so.6");
     }
 
     #[test]
@@ -4642,6 +5051,47 @@ mod tests {
     }
 
     #[test]
+    fn ldconfig_and_localedef_share_one_boundary_build() {
+        // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): the two freestanding programs ask for the same niji-boundary
+        // features, so cargo builds the crate once (one codegen unit) for both in their target directory
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let boundary = |b: &ProductBuild| fs::read_to_string(root.join(b.manifest)).unwrap().lines().find(|l| l.starts_with("niji-boundary = ")).map(str::to_string);
+        assert_eq!(LDCONFIG_BUILD.subdir, LOCALEDEF_BUILD.subdir);
+        assert!(boundary(&LOCALEDEF_BUILD).is_some());
+        assert_eq!(boundary(&LDCONFIG_BUILD), boundary(&LOCALEDEF_BUILD), "ldconfig-bin and localedef-bin build niji-boundary with different features: one more build of it per product build");
+    }
+
+    #[test]
+    fn boundarys_build_script_must_watch_what_it_compiles_and_no_more() {
+        // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): niji-boundary's build script watches csys/src and every
+        // file its compiles read outside it (the compiler's dependency output), never all of csys/; the check
+        // names a header left unwatched, a whole-csys/ watch and a missing csys/src watch; a run that left no
+        // dependency output (an older script) is not checked
+        let build = std::env::temp_dir().join(format!("niji-bwatch-{}", std::process::id()));
+        let run = build.join("niji-boundary-0123abcd");
+        fs::create_dir_all(run.join("out")).unwrap();
+        fs::create_dir_all(build.join("niji-boundary-old/out")).unwrap();
+        fs::write(build.join("niji-boundary-old/output"), "cargo:rerun-if-changed=/w/crates/boundary/../../csys\n").unwrap();
+        let (src, hdr, sys) = ("/w/crates/boundary/../../csys/src/sys/a.c", "/w/crates/boundary/../../csys/include/niji_sys.h", "/usr/lib/gcc/x/13/include/std\\ def.h");
+        fs::write(run.join("out/csys_0.d"), format!("/w/t/out/csys_0.o: {src} \\\n {hdr} \\\n {sys}\n")).unwrap();
+        assert_eq!(depfile_paths(&fs::read_to_string(run.join("out/csys_0.d")).unwrap()), [src, hdr, "/usr/lib/gcc/x/13/include/std def.h"].map(PathBuf::from));
+        let watch = |lines: &[&str]| fs::write(run.join("output"), lines.iter().map(|l| format!("cargo:rerun-if-changed={l}\n")).collect::<String>()).unwrap();
+        let (dir, sys) = ("/w/crates/boundary/../../csys/src", "/usr/lib/gcc/x/13/include/std def.h");
+        watch(&[dir, "jcc_pad.rs", hdr, sys]);
+        assert_eq!(check_boundary_watch(&build), Ok(()));
+        watch(&[dir, sys]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("does not watch 1 file(s)") && e.contains("/w/csys/include/niji_sys.h"), "{e}");
+        watch(&[dir, hdr, sys, "/w/crates/boundary/../../csys"]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("watches all of /w/csys"), "{e}");
+        watch(&[hdr, sys]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("does not watch csys/src"), "{e}");
+        let _ = fs::remove_dir_all(&build);
+    }
+
+    #[test]
     fn a_phase_prints_one_gate_step_line() {
         // no spec clause (PLANTS-BUILD-2): `so/<phase>` in the gate's `step:` format, which a log reader parses
         let line = phase_line("headers-gen", std::time::Duration::from_millis(1500));
@@ -4657,14 +5107,16 @@ mod tests {
         // Every product build `run_so_as` runs.
         for b in [&LIBC_BUILD, &LIBM_BUILD, &LD_BUILD, &LDCONFIG_BUILD, &LOCALEDEF_BUILD] {
             for profile in [Profile::Fast, Profile::Release] {
-                let cmd = b.command(root, &product, profile, None, "src-0123456789abcdef");
+                let cmd = b.command(root, &product, profile, None);
                 let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
                 let dir = args.iter().position(|a| a == "--target-dir").and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| panic!("{}: no --target-dir", b.manifest));
                 assert_eq!(Path::new(&dir), b.target_dir(&product), "{}: built in another directory than its own", b.manifest);
                 assert!(b.raw_archive(&product, profile).starts_with(Path::new(&dir).join(profile.name())), "{}: archive read from another directory than the one cargo built it in", b.manifest);
                 let mut env: Vec<String> = cmd.get_envs().map(|(k, v)| format!("{}={:?}", k.to_string_lossy(), v.map(|v| v.to_string_lossy().into_owned()))).collect();
                 env.sort();
-                assert!(env.iter().any(|e| e.starts_with("NIJI_BUILD_TAG=Some(\"src-0123456789abcdef\")")), "{}: built without the build tag: {env:?}", b.manifest);
+                // BUILD-TAG-NARROW: the tag is a link input; as a compile input it rebuilt every crate under the two
+                // that read it whenever any product source changed.
+                assert!(!env.iter().any(|e| e.starts_with("NIJI_BUILD_TAG=")), "{}: compiled with the build tag: {env:?}", b.manifest);
                 match by_dir.get(&format!("{dir} {}", profile.name())) {
                     Some((other, env0)) => assert_eq!(env0, &env, "{} and {other} share the target directory {dir} but build with other flags or environment: each rebuilds the other's dependencies on every `xtask so`", b.manifest),
                     None => {
@@ -5120,5 +5572,79 @@ mod tests {
         assert_eq!(got["1"], ".text.a");
         assert_eq!(got["2"], long);
         assert_eq!(got["3"], ".text.b");
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: the product build's inputs): the C objects of a
+    /// `compiler_builtins` rlib are its members other than rustc's metadata and codegen units, under both
+    /// namings (Debian's rustc, compiler-rt's sources built by CMake; rustup's, built by the cc crate).
+    #[test]
+    fn builtins_c_objects_are_the_rlibs_members_rustc_did_not_write() {
+        let listing = "lib.rmeta\nlib.rmeta-link\n\
+            compiler_builtins-0a1b2c3d4e5f6071.compiler_builtins.9f8e7d6c5b4a3921-cgu.117.rcgu.o\n\
+            x86.c.o\n45c91108d938afe8-divdc3.o\n";
+        assert_eq!(builtins_c_members(listing).into_iter().collect::<Vec<_>>(), ["45c91108d938afe8-divdc3.o", "x86.c.o"]);
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause): a candidate is needed through another needed candidate too
+    /// (a link pulls in the chain), and one only a dropped candidate refers to is not; a symbol another member
+    /// already defines pulls in nothing.
+    #[test]
+    fn needed_candidates_follow_the_chain_of_references() {
+        let set = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<BTreeSet<String>>();
+        let mut symbols = BTreeMap::new();
+        symbols.insert("rust.o".to_string(), (set(&["entry", "own"]), set(&["first", "own"])));
+        symbols.insert("a.c.o".to_string(), (set(&["first"]), set(&["second"])));
+        symbols.insert("b.c.o".to_string(), (set(&["second"]), set(&[])));
+        symbols.insert("c.c.o".to_string(), (set(&["third", "own"]), set(&["fourth"])));
+        symbols.insert("d.c.o".to_string(), (set(&["fourth"]), set(&[])));
+        let needed = needed_members(&symbols, &set(&["a.c.o", "b.c.o", "c.c.o", "d.c.o"]));
+        assert_eq!(needed.into_iter().collect::<Vec<_>>(), ["a.c.o", "b.c.o"]);
+    }
+
+    /// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: what the library's whole-archive links take): a toolchain C
+    /// object with a constructor and state that no member calls (compiler-rt's x86 CPU model, `x86.c.o`) leaves
+    /// the archive; the other C objects stay, needed or not; an archive without one is not touched; and one the
+    /// library does call is an error naming the member and its start-up section.
+    #[test]
+    fn builtins_c_constructor_no_member_needs_leaves_the_archive() {
+        let dir = Dir(std::env::temp_dir().join(format!("xtask-builtins-c-{}", std::process::id())));
+        let _ = fs::remove_dir_all(&dir.0);
+        fs::create_dir_all(&dir.0).unwrap();
+        let sources = [
+            ("rust.o", "int needed_fn(int); int entry(int x) { return needed_fn(x); }"),
+            ("uses-model.o", "extern unsigned __cpu_model[4]; unsigned model(void) { return __cpu_model[0]; }"),
+            ("div.c.o", "int needed_fn(int x) { return x / 3; }"),
+            ("unused.c.o", "int unused_fn(int x) { return x + 1; }"),
+            ("x86.c.o", "unsigned __cpu_model[4]; unsigned __cpu_features2[3];\n__attribute__((constructor(90))) void __cpu_indicator_init(void) { __cpu_model[0] = 1; }"),
+        ];
+        for (o, text) in sources {
+            let c = dir.0.join(format!("{o}.c"));
+            fs::write(&c, text).unwrap();
+            assert!(Command::new("cc").args(["-c", "-O2"]).arg(&c).arg("-o").arg(dir.0.join(o)).status().unwrap().success(), "cc {o}");
+        }
+        let archive = |name: &str, members: &[&str]| {
+            let a = dir.0.join(name);
+            assert!(Command::new("ar").current_dir(&dir.0).arg("rcs").arg(&a).args(members).status().unwrap().success());
+            a
+        };
+        let listing = |a: &Path| String::from_utf8(Command::new("ar").arg("t").arg(a).output().unwrap().stdout).unwrap();
+        let c_members: BTreeSet<String> = ["div.c.o", "unused.c.o", "x86.c.o", "absent.c.o"].iter().map(|s| (*s).to_string()).collect();
+
+        let a = archive("debian.a", &["rust.o", "div.c.o", "unused.c.o", "x86.c.o"]);
+        let dropped = drop_unneeded_builtins_c("ar", &a, &c_members).unwrap();
+        assert_eq!(dropped.len(), 1, "{dropped:?}");
+        assert_eq!(dropped[0].0, "x86.c.o");
+        assert!(dropped[0].1.starts_with(".init_array"), "{dropped:?}");
+        assert_eq!(listing(&a), "rust.o\ndiv.c.o\nunused.c.o\n");
+
+        let r = archive("rustup.a", &["rust.o", "div.c.o", "unused.c.o"]);
+        let before = fs::read(&r).unwrap();
+        assert!(drop_unneeded_builtins_c("ar", &r, &c_members).unwrap().is_empty());
+        assert_eq!(fs::read(&r).unwrap(), before, "an archive without a C object holding start-up code is not rewritten");
+
+        let n = archive("needs.a", &["rust.o", "uses-model.o", "div.c.o", "x86.c.o"]);
+        let err = drop_unneeded_builtins_c("ar", &n, &c_members).unwrap_err();
+        assert!(err.contains("x86.c.o") && err.contains(".init_array"), "{err}");
+        assert!(listing(&n).contains("x86.c.o"), "a failed check leaves the archive as it was");
     }
 }

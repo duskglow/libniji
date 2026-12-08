@@ -2,6 +2,9 @@
 /* sys/sysinfo.h: sysinfo(2), get_nprocs(3), get_phys_pages(3) */
 #ifndef __NIJI_H_sys_sysinfo_h
 #define __NIJI_H_sys_sysinfo_h 1
+#ifndef _SYS_SYSINFO_H
+# define _SYS_SYSINFO_H 1
+#endif
 
 #include <features.h>
 
@@ -49,9 +52,8 @@ struct sysinfo;
 #  define __NIJI_D_sysinfo 1
 extern int sysinfo (struct sysinfo *) __NIJI_NOTHROW;
 # endif
-# ifndef SI_LOAD_SHIFT
-#  define SI_LOAD_SHIFT 16
-# endif
+# define SI_LOAD_SHIFT 16
+# define __FD_SETSIZE 1024
 #endif
 
 __NIJI_END_C

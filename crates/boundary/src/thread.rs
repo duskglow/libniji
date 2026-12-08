@@ -178,16 +178,29 @@ pub(crate) fn forbidden() -> bool {
     FORBIDDEN.load(Acquire)
 }
 
-/// The default stack size (§22.2), decided on first use from `RLIMIT_STACK`.
+/// The default stack size (§22.2, D-22.9): the `RLIMIT_STACK` soft limit the start code read
+/// ([`read_at_start`]), or the one `pthread_setattr_default_np` set. Only in a process libniji's
+/// start code did not start is it read here, on first use.
 pub(crate) fn default_stack() -> usize {
     match DEFAULT_STACK.load(Acquire) {
-        0 => {
-            let v = rt::default_stack(CSys.prlimit(0, RLIMIT_STACK, None).ok().map(|r| r.cur));
-            DEFAULT_STACK.store(v, Release);
-            v
-        }
+        0 => ask_default_stack(),
         v => v,
     }
+}
+
+/// `RLIMIT_STACK` (one `prlimit64`) as the default stack size, kept.
+fn ask_default_stack() -> usize {
+    let v = rt::default_stack(CSys.prlimit(0, RLIMIT_STACK, None).ok().map(|r| r.cur));
+    DEFAULT_STACK.store(v, Release);
+    v
+}
+
+/// At process start (`crate::runtime`), before any code of the program runs and so before it can
+/// install a seccomp filter: the default stack size from `RLIMIT_STACK` (D-22.31). After start-up,
+/// `pthread_create` and the attribute calls make no rlimit call, and a later `setrlimit` leaves
+/// the default for new threads as it was.
+pub(crate) fn read_at_start() {
+    ask_default_stack();
 }
 
 /// The initial thread of a process libniji started: its descriptor, the thread list, the
@@ -727,11 +740,11 @@ fn no_huge_pages() -> bool {
 fn map_thread(len: usize, guard: usize) -> KResult<usize> {
     let none = i32::try_from(PROT_NONE).unwrap_or(0);
     let (base, protected) = if no_huge_pages() {
-        let base = raw::mmap(0, len, none, map_flags(), -1, 0)?;
+        let base = raw::mmap(0, len, none, map_flags(), -1, 0).or_else(|e| map_plain(e, len, none))?;
         let _ = raw::madvise(base, len, i32::try_from(MADV_NOHUGEPAGE).unwrap_or(0));
         (base, raw::mprotect(base + guard, len - guard, prot_rw()))
     } else {
-        let base = raw::mmap(0, len, prot_rw(), map_flags(), -1, 0)?;
+        let base = raw::mmap(0, len, prot_rw(), map_flags(), -1, 0).or_else(|e| map_plain(e, len, prot_rw()))?;
         (base, if guard > 0 { raw::mprotect(base, guard, none) } else { Ok(()) })
     };
     if protected.is_err() {
@@ -739,6 +752,15 @@ fn map_thread(len: usize, guard: usize) -> KResult<usize> {
         return Err(Errno::EAGAIN);
     }
     Ok(base)
+}
+
+/// A thread mapping refused for `MAP_NORESERVE | MAP_STACK` with `EINVAL`, made without them
+/// (D-3.27: a seccomp filter that allows `mmap` only with listed flags, as OpenSSH's preauth
+/// sandbox does); `err` stands for any other refusal.
+#[cold]
+#[inline(never)]
+fn map_plain(err: Errno, len: usize, prot: i32) -> KResult<usize> {
+    raw::map_plain(err, 0, len, prot, 0)
 }
 
 // ------------------------------------------------------------------------------ the thread list

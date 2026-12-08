@@ -2,9 +2,13 @@
 /* netatalk/at.h: AppleTalk */
 #ifndef __NIJI_H_netatalk_at_h
 #define __NIJI_H_netatalk_at_h 1
+#define _NETATALK_AT_H 1
 
 #include <features.h>
 #include <sys/socket.h>
+/* The AppleTalk address structures (ddp(7)) and their constants are the kernel's: the reference's struct sockaddr_at
+   has the kernel's member types (__kernel_sa_family_t, __be16, __u8; black-box DWARF probe), as do its ATADDR_* casts. */
+#include <linux/atalk.h>
 
 __NIJI_BEGIN_C
 
@@ -17,6 +21,9 @@ union pthread_attr_t {
 };
 typedef union pthread_attr_t pthread_attr_t;
 # endif
+#endif
+#if 1
+# define SOL_ATALK 258
 #endif
 
 __NIJI_END_C

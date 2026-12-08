@@ -2,6 +2,9 @@
 /* fstab.h: file system description file (getfsent(3)) */
 #ifndef __NIJI_H_fstab_h
 #define __NIJI_H_fstab_h 1
+#ifndef _FSTAB_H
+# define _FSTAB_H 1
+#endif
 
 #include <features.h>
 
@@ -43,6 +46,13 @@ extern struct fstab *getfsspec (const char *) __NIJI_NOTHROW;
 #  define __NIJI_D_setfsent 1
 extern int setfsent (void) __NIJI_NOTHROW;
 # endif
+# define _PATH_FSTAB "/etc/fstab"
+# define FSTAB "/etc/fstab"
+# define FSTAB_RW "rw"
+# define FSTAB_RQ "rq"
+# define FSTAB_RO "ro"
+# define FSTAB_SW "sw"
+# define FSTAB_XX "xx"
 #endif
 
 __NIJI_END_C

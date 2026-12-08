@@ -2,24 +2,70 @@
 /* sys/mtio.h: magnetic tape ioctls (st(4)) */
 #ifndef __NIJI_H_sys_mtio_h
 #define __NIJI_H_sys_mtio_h 1
+#define _SYS_MTIO_H 1
 
 #include <features.h>
 #include <sys/types.h>
-
-/* The terminal ioctl names and the descriptor-control structure, which <sys/ioctl.h> shows, are emitted below until
-   libniji generates <sys/ioctl.h> (slice 7); this header includes it then. A <sys/ioctl.h> from outside libniji's tree
-   is never included: its definitions carry no __NIJI_D_ guard, so each would be defined a second time here. */
+#include <sys/ioctl.h>
 
 __NIJI_BEGIN_C
 
 #if 1
-# ifndef __NIJI_D_struct_winsize
-#  define __NIJI_D_struct_winsize 1
-struct winsize {
-  unsigned short ws_row;
-  unsigned short ws_col;
-  unsigned short ws_xpixel;
-  unsigned short ws_ypixel;
+# ifndef __NIJI_D_struct_mt_tape_info
+#  define __NIJI_D_struct_mt_tape_info 1
+struct mt_tape_info {
+  long t_type;
+  char * t_name;
+};
+# endif
+# ifndef __NIJI_D_struct_mtconfiginfo
+#  define __NIJI_D_struct_mtconfiginfo 1
+struct mtconfiginfo {
+  long mt_type;
+  long ifc_type;
+  unsigned short irqnr;
+  unsigned short dmanr;
+  unsigned short port;
+  unsigned long debug;
+  unsigned int have_dens : 1;
+  unsigned int have_bsf : 1;
+  unsigned int have_fsr : 1;
+  unsigned int have_bsr : 1;
+  unsigned int have_eod : 1;
+  unsigned int have_seek : 1;
+  unsigned int have_tell : 1;
+  unsigned int have_ras1 : 1;
+  unsigned int have_ras2 : 1;
+  unsigned int have_ras3 : 1;
+  unsigned int have_qfa : 1;
+  unsigned int pad1 : 5;
+  char reserved[10];
+  int : 32;
+};
+# endif
+# ifndef __NIJI_D_struct_mtget
+#  define __NIJI_D_struct_mtget 1
+struct mtget {
+  long mt_type;
+  long mt_resid;
+  long mt_dsreg;
+  long mt_gstat;
+  long mt_erreg;
+  int mt_fileno;
+  int mt_blkno;
+};
+# endif
+# ifndef __NIJI_D_struct_mtop
+#  define __NIJI_D_struct_mtop 1
+struct mtop {
+  short mt_op;
+  int mt_count;
+};
+# endif
+# ifndef __NIJI_D_struct_mtpos
+#  define __NIJI_D_struct_mtpos 1
+struct mtpos {
+  long mt_blkno;
 };
 # endif
 #endif
@@ -34,620 +80,296 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# ifndef __NIJI_D_ioctl
-#  define __NIJI_D_ioctl 1
-extern int ioctl (int, long unsigned int, ...) __NIJI_NOTHROW;
-# endif
-# ifndef CBRK
-#  define CBRK 0
-# endif
-# ifndef CDISCARD
-#  define CDISCARD 15
-# endif
-# ifndef CDSUSP
-#  define CDSUSP 25
-# endif
-# ifndef CEOF
-#  define CEOF 4
-# endif
-# ifndef CEOL
-#  define CEOL 0
-# endif
-# ifndef CEOT
-#  define CEOT 4
-# endif
-# ifndef CERASE
-#  define CERASE 127
-# endif
-# ifndef CFLUSH
-#  define CFLUSH 15
-# endif
-# ifndef CINTR
-#  define CINTR 3
-# endif
-# ifndef CKILL
-#  define CKILL 21
-# endif
-# ifndef CLNEXT
-#  define CLNEXT 22
-# endif
-# ifndef CMIN
-#  define CMIN 1
-# endif
-# ifndef CQUIT
-#  define CQUIT 28
-# endif
-# ifndef CREPRINT
-#  define CREPRINT 18
-# endif
-# ifndef CRPRNT
-#  define CRPRNT 18
-# endif
-# ifndef CSTART
-#  define CSTART 17
-# endif
-# ifndef CSTATUS
-#  define CSTATUS 0
-# endif
-# ifndef CSTOP
-#  define CSTOP 19
-# endif
-# ifndef CSUSP
-#  define CSUSP 26
-# endif
-# ifndef CTIME
-#  define CTIME 0
-# endif
-# ifndef CWERASE
-#  define CWERASE 23
-# endif
-# ifndef FIOASYNC
-#  define FIOASYNC 21586
-# endif
-# ifndef FIOCLEX
-#  define FIOCLEX 21585
-# endif
-# ifndef FIONBIO
-#  define FIONBIO 21537
-# endif
-# ifndef FIONCLEX
-#  define FIONCLEX 21584
-# endif
-# ifndef FIONREAD
-#  define FIONREAD 21531
-# endif
-# ifndef FIOQSIZE
-#  define FIOQSIZE 21600
-# endif
-# ifndef IOCSIZE_MASK
-#  define IOCSIZE_MASK 1073676288
-# endif
-# ifndef IOCSIZE_SHIFT
-#  define IOCSIZE_SHIFT 16
-# endif
-# ifndef IOC_IN
-#  define IOC_IN 1073741824U
-# endif
-# ifndef IOC_INOUT
-#  define IOC_INOUT 3221225472U
-# endif
-# ifndef IOC_OUT
-#  define IOC_OUT 2147483648U
-# endif
-# ifndef NCC
-#  define NCC 8
-# endif
-# ifndef N_6PACK
-#  define N_6PACK 7
-# endif
-# ifndef N_AX25
-#  define N_AX25 5
-# endif
-# ifndef N_HCI
-#  define N_HCI 15
-# endif
-# ifndef N_HDLC
-#  define N_HDLC 13
-# endif
-# ifndef N_IRDA
-#  define N_IRDA 11
-# endif
-# ifndef N_MASC
-#  define N_MASC 8
-# endif
-# ifndef N_MOUSE
-#  define N_MOUSE 2
-# endif
-# ifndef N_PPP
-#  define N_PPP 3
-# endif
-# ifndef N_PROFIBUS_FDL
-#  define N_PROFIBUS_FDL 10
-# endif
-# ifndef N_R3964
-#  define N_R3964 9
-# endif
-# ifndef N_SLIP
-#  define N_SLIP 1
-# endif
-# ifndef N_SMSBLOCK
-#  define N_SMSBLOCK 12
-# endif
-# ifndef N_STRIP
-#  define N_STRIP 4
-# endif
-# ifndef N_SYNC_PPP
-#  define N_SYNC_PPP 14
-# endif
-# ifndef N_TTY
-#  define N_TTY 0
-# endif
-# ifndef N_X25
-#  define N_X25 6
-# endif
-# ifndef SIOCADDDLCI
-#  define SIOCADDDLCI 35200
-# endif
-# ifndef SIOCADDMULTI
-#  define SIOCADDMULTI 35121
-# endif
-# ifndef SIOCADDRT
-#  define SIOCADDRT 35083
-# endif
-# ifndef SIOCDARP
-#  define SIOCDARP 35155
-# endif
-# ifndef SIOCDELDLCI
-#  define SIOCDELDLCI 35201
-# endif
-# ifndef SIOCDELMULTI
-#  define SIOCDELMULTI 35122
-# endif
-# ifndef SIOCDELRT
-#  define SIOCDELRT 35084
-# endif
-# ifndef SIOCDEVPRIVATE
-#  define SIOCDEVPRIVATE 35312
-# endif
-# ifndef SIOCDIFADDR
-#  define SIOCDIFADDR 35126
-# endif
-# ifndef SIOCDRARP
-#  define SIOCDRARP 35168
-# endif
-# ifndef SIOCGARP
-#  define SIOCGARP 35156
-# endif
-# ifndef SIOCGIFADDR
-#  define SIOCGIFADDR 35093
-# endif
-# ifndef SIOCGIFBR
-#  define SIOCGIFBR 35136
-# endif
-# ifndef SIOCGIFBRDADDR
-#  define SIOCGIFBRDADDR 35097
-# endif
-# ifndef SIOCGIFCONF
-#  define SIOCGIFCONF 35090
-# endif
-# ifndef SIOCGIFCOUNT
-#  define SIOCGIFCOUNT 35128
-# endif
-# ifndef SIOCGIFDSTADDR
-#  define SIOCGIFDSTADDR 35095
-# endif
-# ifndef SIOCGIFENCAP
-#  define SIOCGIFENCAP 35109
-# endif
-# ifndef SIOCGIFFLAGS
-#  define SIOCGIFFLAGS 35091
-# endif
-# ifndef SIOCGIFHWADDR
-#  define SIOCGIFHWADDR 35111
-# endif
-# ifndef SIOCGIFINDEX
-#  define SIOCGIFINDEX 35123
-# endif
-# ifndef SIOCGIFMAP
-#  define SIOCGIFMAP 35184
-# endif
-# ifndef SIOCGIFMEM
-#  define SIOCGIFMEM 35103
-# endif
-# ifndef SIOCGIFMETRIC
-#  define SIOCGIFMETRIC 35101
-# endif
-# ifndef SIOCGIFMTU
-#  define SIOCGIFMTU 35105
-# endif
-# ifndef SIOCGIFNAME
-#  define SIOCGIFNAME 35088
-# endif
-# ifndef SIOCGIFNETMASK
-#  define SIOCGIFNETMASK 35099
-# endif
-# ifndef SIOCGIFPFLAGS
-#  define SIOCGIFPFLAGS 35125
-# endif
-# ifndef SIOCGIFSLAVE
-#  define SIOCGIFSLAVE 35113
-# endif
-# ifndef SIOCGIFTXQLEN
-#  define SIOCGIFTXQLEN 35138
-# endif
-# ifndef SIOCGRARP
-#  define SIOCGRARP 35169
-# endif
-# ifndef SIOCPROTOPRIVATE
-#  define SIOCPROTOPRIVATE 35296
-# endif
-# ifndef SIOCRTMSG
-#  define SIOCRTMSG 35085
-# endif
-# ifndef SIOCSARP
-#  define SIOCSARP 35157
-# endif
-# ifndef SIOCSIFADDR
-#  define SIOCSIFADDR 35094
-# endif
-# ifndef SIOCSIFBR
-#  define SIOCSIFBR 35137
-# endif
-# ifndef SIOCSIFBRDADDR
-#  define SIOCSIFBRDADDR 35098
-# endif
-# ifndef SIOCSIFDSTADDR
-#  define SIOCSIFDSTADDR 35096
-# endif
-# ifndef SIOCSIFENCAP
-#  define SIOCSIFENCAP 35110
-# endif
-# ifndef SIOCSIFFLAGS
-#  define SIOCSIFFLAGS 35092
-# endif
-# ifndef SIOCSIFHWADDR
-#  define SIOCSIFHWADDR 35108
-# endif
-# ifndef SIOCSIFHWBROADCAST
-#  define SIOCSIFHWBROADCAST 35127
-# endif
-# ifndef SIOCSIFLINK
-#  define SIOCSIFLINK 35089
-# endif
-# ifndef SIOCSIFMAP
-#  define SIOCSIFMAP 35185
-# endif
-# ifndef SIOCSIFMEM
-#  define SIOCSIFMEM 35104
-# endif
-# ifndef SIOCSIFMETRIC
-#  define SIOCSIFMETRIC 35102
-# endif
-# ifndef SIOCSIFMTU
-#  define SIOCSIFMTU 35106
-# endif
-# ifndef SIOCSIFNAME
-#  define SIOCSIFNAME 35107
-# endif
-# ifndef SIOCSIFNETMASK
-#  define SIOCSIFNETMASK 35100
-# endif
-# ifndef SIOCSIFPFLAGS
-#  define SIOCSIFPFLAGS 35124
-# endif
-# ifndef SIOCSIFSLAVE
-#  define SIOCSIFSLAVE 35120
-# endif
-# ifndef SIOCSIFTXQLEN
-#  define SIOCSIFTXQLEN 35139
-# endif
-# ifndef SIOCSRARP
-#  define SIOCSRARP 35170
-# endif
-# ifndef SIOGIFINDEX
-#  define SIOGIFINDEX 35123
-# endif
-# ifndef TCFLSH
-#  define TCFLSH 21515
-# endif
-# ifndef TCGETA
-#  define TCGETA 21509
-# endif
-# ifndef TCGETS
-#  define TCGETS 21505
-# endif
-# ifndef TCGETX
-#  define TCGETX 21554
-# endif
-# ifndef TCSBRK
-#  define TCSBRK 21513
-# endif
-# ifndef TCSBRKP
-#  define TCSBRKP 21541
-# endif
-# ifndef TCSETA
-#  define TCSETA 21510
-# endif
-# ifndef TCSETAF
-#  define TCSETAF 21512
-# endif
-# ifndef TCSETAW
-#  define TCSETAW 21511
-# endif
-# ifndef TCSETS
-#  define TCSETS 21506
-# endif
-# ifndef TCSETSF
-#  define TCSETSF 21508
-# endif
-# ifndef TCSETSW
-#  define TCSETSW 21507
-# endif
-# ifndef TCSETX
-#  define TCSETX 21555
-# endif
-# ifndef TCSETXF
-#  define TCSETXF 21556
-# endif
-# ifndef TCSETXW
-#  define TCSETXW 21557
-# endif
-# ifndef TCXONC
-#  define TCXONC 21514
-# endif
-# ifndef TIOCCBRK
-#  define TIOCCBRK 21544
-# endif
-# ifndef TIOCCONS
-#  define TIOCCONS 21533
-# endif
-# ifndef TIOCEXCL
-#  define TIOCEXCL 21516
-# endif
-# ifndef TIOCGDEV
-#  define TIOCGDEV 2147767346UL
-# endif
-# ifndef TIOCGETD
-#  define TIOCGETD 21540
-# endif
-# ifndef TIOCGEXCL
-#  define TIOCGEXCL 2147767360UL
-# endif
-# ifndef TIOCGICOUNT
-#  define TIOCGICOUNT 21597
-# endif
-# ifndef TIOCGLCKTRMIOS
-#  define TIOCGLCKTRMIOS 21590
-# endif
-# ifndef TIOCGPGRP
-#  define TIOCGPGRP 21519
-# endif
-# ifndef TIOCGPKT
-#  define TIOCGPKT 2147767352UL
-# endif
-# ifndef TIOCGPTLCK
-#  define TIOCGPTLCK 2147767353UL
-# endif
-# ifndef TIOCGPTN
-#  define TIOCGPTN 2147767344UL
-# endif
-# ifndef TIOCGPTPEER
-#  define TIOCGPTPEER 21569U
-# endif
-# ifndef TIOCGRS485
-#  define TIOCGRS485 21550
-# endif
-# ifndef TIOCGSERIAL
-#  define TIOCGSERIAL 21534
-# endif
-# ifndef TIOCGSID
-#  define TIOCGSID 21545
-# endif
-# ifndef TIOCGSOFTCAR
-#  define TIOCGSOFTCAR 21529
-# endif
-# ifndef TIOCGWINSZ
-#  define TIOCGWINSZ 21523
-# endif
-# ifndef TIOCINQ
-#  define TIOCINQ 21531
-# endif
-# ifndef TIOCLINUX
-#  define TIOCLINUX 21532
-# endif
-# ifndef TIOCMBIC
-#  define TIOCMBIC 21527
-# endif
-# ifndef TIOCMBIS
-#  define TIOCMBIS 21526
-# endif
-# ifndef TIOCMGET
-#  define TIOCMGET 21525
-# endif
-# ifndef TIOCMIWAIT
-#  define TIOCMIWAIT 21596
-# endif
-# ifndef TIOCMSET
-#  define TIOCMSET 21528
-# endif
-# ifndef TIOCM_CAR
-#  define TIOCM_CAR 64
-# endif
-# ifndef TIOCM_CD
-#  define TIOCM_CD 64
-# endif
-# ifndef TIOCM_CTS
-#  define TIOCM_CTS 32
-# endif
-# ifndef TIOCM_DSR
-#  define TIOCM_DSR 256
-# endif
-# ifndef TIOCM_DTR
-#  define TIOCM_DTR 2
-# endif
-# ifndef TIOCM_LE
-#  define TIOCM_LE 1
-# endif
-# ifndef TIOCM_RI
-#  define TIOCM_RI 128
-# endif
-# ifndef TIOCM_RNG
-#  define TIOCM_RNG 128
-# endif
-# ifndef TIOCM_RTS
-#  define TIOCM_RTS 4
-# endif
-# ifndef TIOCM_SR
-#  define TIOCM_SR 16
-# endif
-# ifndef TIOCM_ST
-#  define TIOCM_ST 8
-# endif
-# ifndef TIOCNOTTY
-#  define TIOCNOTTY 21538
-# endif
-# ifndef TIOCNXCL
-#  define TIOCNXCL 21517
-# endif
-# ifndef TIOCOUTQ
-#  define TIOCOUTQ 21521
-# endif
-# ifndef TIOCPKT
-#  define TIOCPKT 21536
-# endif
-# ifndef TIOCPKT_DATA
-#  define TIOCPKT_DATA 0
-# endif
-# ifndef TIOCPKT_DOSTOP
-#  define TIOCPKT_DOSTOP 32
-# endif
-# ifndef TIOCPKT_FLUSHREAD
-#  define TIOCPKT_FLUSHREAD 1
-# endif
-# ifndef TIOCPKT_FLUSHWRITE
-#  define TIOCPKT_FLUSHWRITE 2
-# endif
-# ifndef TIOCPKT_IOCTL
-#  define TIOCPKT_IOCTL 64
-# endif
-# ifndef TIOCPKT_NOSTOP
-#  define TIOCPKT_NOSTOP 16
-# endif
-# ifndef TIOCPKT_START
-#  define TIOCPKT_START 8
-# endif
-# ifndef TIOCPKT_STOP
-#  define TIOCPKT_STOP 4
-# endif
-# ifndef TIOCSBRK
-#  define TIOCSBRK 21543
-# endif
-# ifndef TIOCSCTTY
-#  define TIOCSCTTY 21518
-# endif
-# ifndef TIOCSERCONFIG
-#  define TIOCSERCONFIG 21587
-# endif
-# ifndef TIOCSERGETLSR
-#  define TIOCSERGETLSR 21593
-# endif
-# ifndef TIOCSERGETMULTI
-#  define TIOCSERGETMULTI 21594
-# endif
-# ifndef TIOCSERGSTRUCT
-#  define TIOCSERGSTRUCT 21592
-# endif
-# ifndef TIOCSERGWILD
-#  define TIOCSERGWILD 21588
-# endif
-# ifndef TIOCSERSETMULTI
-#  define TIOCSERSETMULTI 21595
-# endif
-# ifndef TIOCSERSWILD
-#  define TIOCSERSWILD 21589
-# endif
-# ifndef TIOCSER_TEMT
-#  define TIOCSER_TEMT 1
-# endif
-# ifndef TIOCSETD
-#  define TIOCSETD 21539
-# endif
-# ifndef TIOCSIG
-#  define TIOCSIG 1074025526UL
-# endif
-# ifndef TIOCSLCKTRMIOS
-#  define TIOCSLCKTRMIOS 21591
-# endif
-# ifndef TIOCSPGRP
-#  define TIOCSPGRP 21520
-# endif
-# ifndef TIOCSPTLCK
-#  define TIOCSPTLCK 1074025521UL
-# endif
-# ifndef TIOCSRS485
-#  define TIOCSRS485 21551
-# endif
-# ifndef TIOCSSERIAL
-#  define TIOCSSERIAL 21535
-# endif
-# ifndef TIOCSSOFTCAR
-#  define TIOCSSOFTCAR 21530
-# endif
-# ifndef TIOCSTI
-#  define TIOCSTI 21522
-# endif
-# ifndef TIOCSWINSZ
-#  define TIOCSWINSZ 21524
-# endif
-# ifndef TIOCVHANGUP
-#  define TIOCVHANGUP 21559
-# endif
-# ifndef _IOC_DIRBITS
-#  define _IOC_DIRBITS 2
-# endif
-# ifndef _IOC_DIRMASK
-#  define _IOC_DIRMASK 3
-# endif
-# ifndef _IOC_DIRSHIFT
-#  define _IOC_DIRSHIFT 30
-# endif
-# ifndef _IOC_NONE
-#  define _IOC_NONE 0U
-# endif
-# ifndef _IOC_NRBITS
-#  define _IOC_NRBITS 8
-# endif
-# ifndef _IOC_NRMASK
-#  define _IOC_NRMASK 255
-# endif
-# ifndef _IOC_NRSHIFT
-#  define _IOC_NRSHIFT 0
-# endif
-# ifndef _IOC_READ
-#  define _IOC_READ 2U
-# endif
-# ifndef _IOC_SIZEBITS
-#  define _IOC_SIZEBITS 14
-# endif
-# ifndef _IOC_SIZEMASK
-#  define _IOC_SIZEMASK 16383
-# endif
-# ifndef _IOC_SIZESHIFT
-#  define _IOC_SIZESHIFT 16
-# endif
-# ifndef _IOC_TYPEBITS
-#  define _IOC_TYPEBITS 8
-# endif
-# ifndef _IOC_TYPEMASK
-#  define _IOC_TYPEMASK 255
-# endif
-# ifndef _IOC_TYPESHIFT
-#  define _IOC_TYPESHIFT 8
-# endif
-# ifndef _IOC_WRITE
-#  define _IOC_WRITE 1U
+# define MTRESET 0
+# ifndef MTFSF
+#  define MTFSF 1
+# endif
+# define MTBSF 2
+# define MTFSR 3
+# define MTBSR 4
+# define MTWEOF 5
+# define MTREW 6
+# define MTOFFL 7
+# define MTNOP 8
+# define MTRETEN 9
+# define MTBSFM 10
+# define MTFSFM 11
+# ifndef MTEOM
+#  define MTEOM 12
+# endif
+# define MTERASE 13
+# define MTRAS1 14
+# define MTRAS2 15
+# define MTRAS3 16
+# define MTSETBLK 20
+# define MTSETDENSITY 21
+# define MTSEEK 22
+# define MTTELL 23
+# define MTSETDRVBUFFER 24
+# define MTFSS 25
+# define MTBSS 26
+# define MTWSM 27
+# define MTLOCK 28
+# define MTUNLOCK 29
+# define MTLOAD 30
+# define MTUNLOAD 31
+# define MTCOMPRESSION 32
+# define MTSETPART 33
+# define MTMKPART 34
+# ifndef __NIJI_D_m_MT_ISUNKNOWN
+#  define __NIJI_D_m_MT_ISUNKNOWN 1
+# define MT_ISUNKNOWN 0x01
+# endif
+# ifndef __NIJI_D_m_MT_ISQIC02
+#  define __NIJI_D_m_MT_ISQIC02 1
+# define MT_ISQIC02 0x02
+# endif
+# ifndef __NIJI_D_m_MT_ISWT5150
+#  define __NIJI_D_m_MT_ISWT5150 1
+# define MT_ISWT5150 0x03
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVE_5945L2
+#  define __NIJI_D_m_MT_ISARCHIVE_5945L2 1
+# define MT_ISARCHIVE_5945L2 0x04
+# endif
+# ifndef __NIJI_D_m_MT_ISCMSJ500
+#  define __NIJI_D_m_MT_ISCMSJ500 1
+# define MT_ISCMSJ500 0x05
+# endif
+# ifndef __NIJI_D_m_MT_ISTDC3610
+#  define __NIJI_D_m_MT_ISTDC3610 1
+# define MT_ISTDC3610 0x06
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVE_VP60I
+#  define __NIJI_D_m_MT_ISARCHIVE_VP60I 1
+# define MT_ISARCHIVE_VP60I 0x07
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVE_2150L
+#  define __NIJI_D_m_MT_ISARCHIVE_2150L 1
+# define MT_ISARCHIVE_2150L 0x08
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVE_2060L
+#  define __NIJI_D_m_MT_ISARCHIVE_2060L 1
+# define MT_ISARCHIVE_2060L 0x09
+# endif
+# ifndef __NIJI_D_m_MT_ISARCHIVESC499
+#  define __NIJI_D_m_MT_ISARCHIVESC499 1
+# define MT_ISARCHIVESC499 0x0A
+# endif
+# ifndef __NIJI_D_m_MT_ISQIC02_ALL_FEATURES
+#  define __NIJI_D_m_MT_ISQIC02_ALL_FEATURES 1
+# define MT_ISQIC02_ALL_FEATURES 0x0F
+# endif
+# ifndef __NIJI_D_m_MT_ISWT5099EEN24
+#  define __NIJI_D_m_MT_ISWT5099EEN24 1
+# define MT_ISWT5099EEN24 0x11
+# endif
+# ifndef __NIJI_D_m_MT_ISTEAC_MT2ST
+#  define __NIJI_D_m_MT_ISTEAC_MT2ST 1
+# define MT_ISTEAC_MT2ST 0x12
+# endif
+# ifndef __NIJI_D_m_MT_ISEVEREX_FT40A
+#  define __NIJI_D_m_MT_ISEVEREX_FT40A 1
+# define MT_ISEVEREX_FT40A 0x32
+# endif
+# ifndef __NIJI_D_m_MT_ISDDS1
+#  define __NIJI_D_m_MT_ISDDS1 1
+# define MT_ISDDS1 0x51
+# endif
+# ifndef __NIJI_D_m_MT_ISDDS2
+#  define __NIJI_D_m_MT_ISDDS2 1
+# define MT_ISDDS2 0x52
+# endif
+# ifndef __NIJI_D_m_MT_ISSCSI1
+#  define __NIJI_D_m_MT_ISSCSI1 1
+# define MT_ISSCSI1 0x71
+# endif
+# ifndef __NIJI_D_m_MT_ISSCSI2
+#  define __NIJI_D_m_MT_ISSCSI2 1
+# define MT_ISSCSI2 0x72
+# endif
+# ifndef __NIJI_D_m_MT_ISFTAPE_UNKNOWN
+#  define __NIJI_D_m_MT_ISFTAPE_UNKNOWN 1
+# define MT_ISFTAPE_UNKNOWN 0x800000
+# endif
+# ifndef __NIJI_D_m_MT_ISFTAPE_FLAG
+#  define __NIJI_D_m_MT_ISFTAPE_FLAG 1
+# define MT_ISFTAPE_FLAG 0x800000
 # endif
 #endif
+#if 1
+# define MT_TAPE_INFO { \
+	{ MT_ISUNKNOWN, "Unknown type of tape device" }, \
+	{ MT_ISQIC02, "Generic QIC-02 tape streamer" }, \
+	{ MT_ISWT5150, "Wangtek 5150, QIC-150" }, \
+	{ MT_ISARCHIVE_5945L2, "Archive 5945L-2" }, \
+	{ MT_ISCMSJ500, "CMS Jumbo 500" }, \
+	{ MT_ISTDC3610, "Tandberg TDC 3610, QIC-24" }, \
+	{ MT_ISARCHIVE_VP60I, "Archive VP60i, QIC-02" }, \
+	{ MT_ISARCHIVE_2150L, "Archive Viper 2150L" }, \
+	{ MT_ISARCHIVE_2060L, "Archive Viper 2060L" }, \
+	{ MT_ISARCHIVESC499, "Archive SC-499 QIC-36 controller" }, \
+	{ MT_ISQIC02_ALL_FEATURES, "Generic QIC-02 tape, all features" }, \
+	{ MT_ISWT5099EEN24, "Wangtek 5099-een24, 60MB" }, \
+	{ MT_ISTEAC_MT2ST, "Teac MT-2ST 155mb data cassette drive" }, \
+	{ MT_ISEVEREX_FT40A, "Everex FT40A, QIC-40" }, \
+	{ MT_ISSCSI1, "Generic SCSI-1 tape" }, \
+	{ MT_ISSCSI2, "Generic SCSI-2 tape" }, \
+	{ 0, 0 } \
+}
+#endif
+#if 1
+# ifndef __NIJI_D_m_MTIOCTOP
+#  define __NIJI_D_m_MTIOCTOP 1
+# define MTIOCTOP _IOW('m', 1, struct mtop)
+# endif
+# ifndef __NIJI_D_m_MTIOCGET
+#  define __NIJI_D_m_MTIOCGET 1
+# define MTIOCGET _IOR('m', 2, struct mtget)
+# endif
+# ifndef __NIJI_D_m_MTIOCPOS
+#  define __NIJI_D_m_MTIOCPOS 1
+# define MTIOCPOS _IOR('m', 3, struct mtpos)
+# endif
+# ifndef __NIJI_D_m_MTIOCGETCONFIG
+#  define __NIJI_D_m_MTIOCGETCONFIG 1
+# define MTIOCGETCONFIG _IOR('m', 4, struct mtconfiginfo)
+# endif
+# ifndef __NIJI_D_m_MTIOCSETCONFIG
+#  define __NIJI_D_m_MTIOCSETCONFIG 1
+# define MTIOCSETCONFIG _IOW('m', 5, struct mtconfiginfo)
+# endif
+# define MT_ST_BLKSIZE_SHIFT 0
+# ifndef __NIJI_D_m_MT_ST_BLKSIZE_MASK
+#  define __NIJI_D_m_MT_ST_BLKSIZE_MASK 1
+# define MT_ST_BLKSIZE_MASK 0xffffff
+# endif
+# define MT_ST_DENSITY_SHIFT 24
+# ifndef __NIJI_D_m_MT_ST_DENSITY_MASK
+#  define __NIJI_D_m_MT_ST_DENSITY_MASK 1
+# define MT_ST_DENSITY_MASK 0xff000000
+# endif
+# define MT_ST_SOFTERR_SHIFT 0
+# ifndef __NIJI_D_m_MT_ST_SOFTERR_MASK
+#  define __NIJI_D_m_MT_ST_SOFTERR_MASK 1
+# define MT_ST_SOFTERR_MASK 0xffff
+# endif
+# ifndef __NIJI_D_m_MT_ST_OPTIONS
+#  define __NIJI_D_m_MT_ST_OPTIONS 1
+# define MT_ST_OPTIONS 0xf0000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_BOOLEANS
+#  define __NIJI_D_m_MT_ST_BOOLEANS 1
+# define MT_ST_BOOLEANS 0x10000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_SETBOOLEANS
+#  define __NIJI_D_m_MT_ST_SETBOOLEANS 1
+# define MT_ST_SETBOOLEANS 0x30000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_CLEARBOOLEANS
+#  define __NIJI_D_m_MT_ST_CLEARBOOLEANS 1
+# define MT_ST_CLEARBOOLEANS 0x40000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_WRITE_THRESHOLD
+#  define __NIJI_D_m_MT_ST_WRITE_THRESHOLD 1
+# define MT_ST_WRITE_THRESHOLD 0x20000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_BLKSIZE
+#  define __NIJI_D_m_MT_ST_DEF_BLKSIZE 1
+# define MT_ST_DEF_BLKSIZE 0x50000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_OPTIONS
+#  define __NIJI_D_m_MT_ST_DEF_OPTIONS 1
+# define MT_ST_DEF_OPTIONS 0x60000000
+# endif
+# ifndef __NIJI_D_m_MT_ST_BUFFER_WRITES
+#  define __NIJI_D_m_MT_ST_BUFFER_WRITES 1
+# define MT_ST_BUFFER_WRITES 0x1
+# endif
+# ifndef __NIJI_D_m_MT_ST_ASYNC_WRITES
+#  define __NIJI_D_m_MT_ST_ASYNC_WRITES 1
+# define MT_ST_ASYNC_WRITES 0x2
+# endif
+# ifndef __NIJI_D_m_MT_ST_READ_AHEAD
+#  define __NIJI_D_m_MT_ST_READ_AHEAD 1
+# define MT_ST_READ_AHEAD 0x4
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEBUGGING
+#  define __NIJI_D_m_MT_ST_DEBUGGING 1
+# define MT_ST_DEBUGGING 0x8
+# endif
+# ifndef __NIJI_D_m_MT_ST_TWO_FM
+#  define __NIJI_D_m_MT_ST_TWO_FM 1
+# define MT_ST_TWO_FM 0x10
+# endif
+# ifndef __NIJI_D_m_MT_ST_FAST_MTEOM
+#  define __NIJI_D_m_MT_ST_FAST_MTEOM 1
+# define MT_ST_FAST_MTEOM 0x20
+# endif
+# ifndef __NIJI_D_m_MT_ST_AUTO_LOCK
+#  define __NIJI_D_m_MT_ST_AUTO_LOCK 1
+# define MT_ST_AUTO_LOCK 0x40
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_WRITES
+#  define __NIJI_D_m_MT_ST_DEF_WRITES 1
+# define MT_ST_DEF_WRITES 0x80
+# endif
+# ifndef __NIJI_D_m_MT_ST_CAN_BSR
+#  define __NIJI_D_m_MT_ST_CAN_BSR 1
+# define MT_ST_CAN_BSR 0x100
+# endif
+# ifndef __NIJI_D_m_MT_ST_NO_BLKLIMS
+#  define __NIJI_D_m_MT_ST_NO_BLKLIMS 1
+# define MT_ST_NO_BLKLIMS 0x200
+# endif
+# ifndef __NIJI_D_m_MT_ST_CAN_PARTITIONS
+#  define __NIJI_D_m_MT_ST_CAN_PARTITIONS 1
+# define MT_ST_CAN_PARTITIONS 0x400
+# endif
+# ifndef __NIJI_D_m_MT_ST_SCSI2LOGICAL
+#  define __NIJI_D_m_MT_ST_SCSI2LOGICAL 1
+# define MT_ST_SCSI2LOGICAL 0x800
+# endif
+# ifndef __NIJI_D_m_MT_ST_CLEAR_DEFAULT
+#  define __NIJI_D_m_MT_ST_CLEAR_DEFAULT 1
+# define MT_ST_CLEAR_DEFAULT 0xfffff
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_DENSITY
+#  define __NIJI_D_m_MT_ST_DEF_DENSITY 1
+# define MT_ST_DEF_DENSITY (MT_ST_DEF_OPTIONS | 0x100000)
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_COMPRESSION
+#  define __NIJI_D_m_MT_ST_DEF_COMPRESSION 1
+# define MT_ST_DEF_COMPRESSION (MT_ST_DEF_OPTIONS | 0x200000)
+# endif
+# ifndef __NIJI_D_m_MT_ST_DEF_DRVBUFFER
+#  define __NIJI_D_m_MT_ST_DEF_DRVBUFFER 1
+# define MT_ST_DEF_DRVBUFFER (MT_ST_DEF_OPTIONS | 0x300000)
+# endif
+# define MT_ST_HPLOADER_OFFSET 10000
+# ifndef DEFTAPE
+#  define DEFTAPE "/dev/tape"
+# endif
+#endif
+
+/* st(4): the generic status bits of mt_gstat, each a test of one bit of its argument (the mask's type is that of
+   the constant: unsigned int for the top bit, int for the others). */
+#if 1
+# define GMT_EOF(x) ((x) & 0x80000000)
+# define GMT_BOT(x) ((x) & 0x40000000)
+# define GMT_EOT(x) ((x) & 0x20000000)
+# define GMT_SM(x) ((x) & 0x10000000)
+# define GMT_EOD(x) ((x) & 0x08000000)
+# define GMT_WR_PROT(x) ((x) & 0x04000000)
+# define GMT_ONLINE(x) ((x) & 0x01000000)
+# define GMT_D_6250(x) ((x) & 0x00800000)
+# define GMT_D_1600(x) ((x) & 0x00400000)
+# define GMT_D_800(x) ((x) & 0x00200000)
+# define GMT_DR_OPEN(x) ((x) & 0x00040000)
+# define GMT_IM_REP_EN(x) ((x) & 0x00010000)
+#endif
+
+/* The initializer of a struct mt_tape_info table: one row per drive type, ending in a zero row. */
 
 __NIJI_END_C
 

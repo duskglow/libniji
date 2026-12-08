@@ -2,11 +2,14 @@
 /* pthread.h: threads (XSH <pthread.h>). Appendix C.9: PTHREAD_STACK_MIN (from <limits.h>) is the run-time
    sysconf (_SC_THREAD_STACK_MIN) under _DYNAMIC_STACK_SIZE_SOURCE; pthread_cleanup_push and pthread_cleanup_pop
    are a pair of macros: in C they open and close one block holding a __pthread_unwind_buf_t, registered with
-   __pthread_register_cancel after __sigsetjmp, and unregistered by __pthread_unregister_cancel; in C++ with
+   __pthread_register_cancel after a __sigsetjmp call, and unregistered by __pthread_unregister_cancel; in C++ with
    exceptions they hold a destructor object instead, so that cancellation, which unwinds the stack, runs the
    handler. */
 #ifndef __NIJI_H_pthread_h
 #define __NIJI_H_pthread_h 1
+#ifndef _PTHREAD_H
+# define _PTHREAD_H 1
+#endif
 
 #include <features.h>
 #include <sched.h>
@@ -14,9 +17,12 @@
 
 __NIJI_BEGIN_C
 
-/* Only what the cleanup macros call: pthread.h does not show the rest of <setjmp.h>. */
+/* Only what the cleanup macros call: pthread.h does not show the rest of <setjmp.h>, nor the name __sigsetjmp itself
+   (black-box probe: a program's own declaration of __sigsetjmp after <pthread.h>, with any parameter form, is its
+   first, so -Warray-parameter has nothing to compare). The macros call the __sigsetjmp symbol under libniji's own
+   name; that name no longer tells the compiler the call returns twice, so the attribute says it. */
 struct __jmp_buf_tag;
-extern int __sigsetjmp (struct __jmp_buf_tag *, int) __NIJI_NOTHROW;
+extern int __niji_sigsetjmp (struct __jmp_buf_tag *, int) __NIJI_NOTHROW __asm__ ("__sigsetjmp") __attribute__ ((__returns_twice__));
 
 #if 1
 # ifndef __NIJI_D___jmp_buf
@@ -237,7 +243,7 @@ typedef union {
 struct __cancel_jmp_buf_tag;
 # ifndef __NIJI_D___sigsetjmp_cancel
 #  define __NIJI_D___sigsetjmp_cancel 1
-extern int __sigsetjmp_cancel (struct __cancel_jmp_buf_tag *, int) __NIJI_NOTHROW __asm__ ("__sigsetjmp");
+extern int __sigsetjmp_cancel (struct __cancel_jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__sigsetjmp");
 # endif
 # ifndef __NIJI_D_pthread_atfork
 #  define __NIJI_D_pthread_atfork 1
@@ -364,7 +370,7 @@ extern int pthread_condattr_setpshared (pthread_condattr_t *, int) __NIJI_NOTHRO
 # endif
 # ifndef __NIJI_D_pthread_create
 #  define __NIJI_D_pthread_create 1
-extern int pthread_create (unsigned long *, const pthread_attr_t *, void *(*) (void *), void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3, 4)));
+extern int pthread_create (unsigned long *, const pthread_attr_t *, void *(*) (void *), void *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_pthread_detach
 #  define __NIJI_D_pthread_detach 1
@@ -511,124 +517,6 @@ extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__n
 # ifndef __NIJI_D___sysconf
 #  define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef __NIJI_D_pthread_attr_getaffinity_np
-#  define __NIJI_D_pthread_attr_getaffinity_np 1
-extern int pthread_attr_getaffinity_np (const pthread_attr_t *, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_pthread_attr_getsigmask_np
-#  define __NIJI_D_pthread_attr_getsigmask_np 1
-extern int pthread_attr_getsigmask_np (const pthread_attr_t *, __sigset_t *);
-# endif
-# ifndef __NIJI_D_pthread_attr_setaffinity_np
-#  define __NIJI_D_pthread_attr_setaffinity_np 1
-extern int pthread_attr_setaffinity_np (pthread_attr_t *, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-# ifndef __NIJI_D___sigset_t
-#  define __NIJI_D___sigset_t 1
-typedef struct {
-  unsigned long __val[16];
-} __sigset_t;
-# endif
-# ifndef __NIJI_D_pthread_attr_setsigmask_np
-#  define __NIJI_D_pthread_attr_setsigmask_np 1
-extern int pthread_attr_setsigmask_np (pthread_attr_t *, const __sigset_t *);
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_clockjoin_np
-#  define __NIJI_D_pthread_clockjoin_np 1
-extern int pthread_clockjoin_np (unsigned long, void **, int, const struct timespec *);
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_cond_clockwait
-#  define __NIJI_D_pthread_cond_clockwait 1
-extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, int, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
-# endif
-# ifndef __NIJI_D_pthread_getaffinity_np
-#  define __NIJI_D_pthread_getaffinity_np 1
-extern int pthread_getaffinity_np (unsigned long, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
-# endif
-# ifndef __NIJI_D_pthread_getattr_default_np
-#  define __NIJI_D_pthread_getattr_default_np 1
-extern int pthread_getattr_default_np (pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_getattr_np
-#  define __NIJI_D_pthread_getattr_np 1
-extern int pthread_getattr_np (unsigned long, pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_pthread_getname_np
-#  define __NIJI_D_pthread_getname_np 1
-extern int pthread_getname_np (unsigned long, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_mutex_clocklock
-#  define __NIJI_D_pthread_mutex_clocklock 1
-extern int pthread_mutex_clocklock (pthread_mutex_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-# ifndef __NIJI_D_pthread_mutex_consistent_np
-#  define __NIJI_D_pthread_mutex_consistent_np 1
-extern int pthread_mutex_consistent_np (pthread_mutex_t *) __NIJI_NOTHROW __asm__ ("pthread_mutex_consistent") __attribute__ ((__nonnull__ (1), __deprecated__));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_getrobust_np
-#  define __NIJI_D_pthread_mutexattr_getrobust_np 1
-extern int pthread_mutexattr_getrobust_np (pthread_mutexattr_t *, int *) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_getrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_setrobust_np
-#  define __NIJI_D_pthread_mutexattr_setrobust_np 1
-extern int pthread_mutexattr_setrobust_np (pthread_mutexattr_t *, int) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_setrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_rwlock_clockrdlock
-#  define __NIJI_D_pthread_rwlock_clockrdlock 1
-extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_rwlock_clockwrlock
-#  define __NIJI_D_pthread_rwlock_clockwrlock 1
-extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-# ifndef __NIJI_D_pthread_setaffinity_np
-#  define __NIJI_D_pthread_setaffinity_np 1
-extern int pthread_setaffinity_np (unsigned long, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
-# endif
-# ifndef __NIJI_D_pthread_setattr_default_np
-#  define __NIJI_D_pthread_setattr_default_np 1
-extern int pthread_setattr_default_np (const pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-# ifndef __NIJI_D_pthread_setname_np
-#  define __NIJI_D_pthread_setname_np 1
-extern int pthread_setname_np (unsigned long, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-struct timespec;
-# ifndef __NIJI_D_pthread_timedjoin_np
-#  define __NIJI_D_pthread_timedjoin_np 1
-extern int pthread_timedjoin_np (unsigned long, void **, const struct timespec *);
-# endif
-# ifndef __NIJI_D_pthread_tryjoin_np
-#  define __NIJI_D_pthread_tryjoin_np 1
-extern int pthread_tryjoin_np (unsigned long, void **) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_pthread_yield
-#  define __NIJI_D_pthread_yield 1
-extern int pthread_yield (void) __NIJI_NOTHROW __asm__ ("sched_yield") __attribute__ ((__deprecated__));
-# endif
-#endif
-#if __NIJI_GNU && __NIJI_CXX < 1
-# ifndef __NIJI_D___pthread_register_cancel_defer
-#  define __NIJI_D___pthread_register_cancel_defer 1
-extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
-# endif
-# ifndef __NIJI_D___pthread_unregister_cancel_restore
-#  define __NIJI_D___pthread_unregister_cancel_restore 1
-extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
@@ -804,269 +692,374 @@ extern int pthread_getconcurrency (void) __NIJI_NOTHROW;
 extern int pthread_setconcurrency (int) __NIJI_NOTHROW;
 # endif
 #endif
+#if defined __USE_GNU
+# ifndef __NIJI_D_pthread_attr_getaffinity_np
+#  define __NIJI_D_pthread_attr_getaffinity_np 1
+extern int pthread_attr_getaffinity_np (const pthread_attr_t *, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __NIJI_D_pthread_attr_getsigmask_np
+#  define __NIJI_D_pthread_attr_getsigmask_np 1
+extern int pthread_attr_getsigmask_np (const pthread_attr_t *, __sigset_t *);
+# endif
+# ifndef __NIJI_D_pthread_attr_setaffinity_np
+#  define __NIJI_D_pthread_attr_setaffinity_np 1
+extern int pthread_attr_setaffinity_np (pthread_attr_t *, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+# ifndef __NIJI_D___sigset_t
+#  define __NIJI_D___sigset_t 1
+typedef struct {
+  unsigned long __val[16];
+} __sigset_t;
+# endif
+# ifndef __NIJI_D_pthread_attr_setsigmask_np
+#  define __NIJI_D_pthread_attr_setsigmask_np 1
+extern int pthread_attr_setsigmask_np (pthread_attr_t *, const __sigset_t *);
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_clockjoin_np
+#  define __NIJI_D_pthread_clockjoin_np 1
+extern int pthread_clockjoin_np (unsigned long, void **, int, const struct timespec *);
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_cond_clockwait
+#  define __NIJI_D_pthread_cond_clockwait 1
+extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, int, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
+# endif
+# ifndef __NIJI_D_pthread_getaffinity_np
+#  define __NIJI_D_pthread_getaffinity_np 1
+extern int pthread_getaffinity_np (unsigned long, unsigned long, cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+# endif
+# ifndef __NIJI_D_pthread_getattr_default_np
+#  define __NIJI_D_pthread_getattr_default_np 1
+extern int pthread_getattr_default_np (pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_getattr_np
+#  define __NIJI_D_pthread_getattr_np 1
+extern int pthread_getattr_np (unsigned long, pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_pthread_getname_np
+#  define __NIJI_D_pthread_getname_np 1
+extern int pthread_getname_np (unsigned long, char *, unsigned long) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_mutex_clocklock
+#  define __NIJI_D_pthread_mutex_clocklock 1
+extern int pthread_mutex_clocklock (pthread_mutex_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+# ifndef __NIJI_D_pthread_mutex_consistent_np
+#  define __NIJI_D_pthread_mutex_consistent_np 1
+extern int pthread_mutex_consistent_np (pthread_mutex_t *) __NIJI_NOTHROW __asm__ ("pthread_mutex_consistent") __attribute__ ((__nonnull__ (1), __deprecated__));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_getrobust_np
+#  define __NIJI_D_pthread_mutexattr_getrobust_np 1
+extern int pthread_mutexattr_getrobust_np (pthread_mutexattr_t *, int *) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_getrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_setrobust_np
+#  define __NIJI_D_pthread_mutexattr_setrobust_np 1
+extern int pthread_mutexattr_setrobust_np (pthread_mutexattr_t *, int) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_setrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_rwlock_clockrdlock
+#  define __NIJI_D_pthread_rwlock_clockrdlock 1
+extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_rwlock_clockwrlock
+#  define __NIJI_D_pthread_rwlock_clockwrlock 1
+extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, int, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+# ifndef __NIJI_D_pthread_setaffinity_np
+#  define __NIJI_D_pthread_setaffinity_np 1
+extern int pthread_setaffinity_np (unsigned long, unsigned long, const cpu_set_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (3)));
+# endif
+# ifndef __NIJI_D_pthread_setattr_default_np
+#  define __NIJI_D_pthread_setattr_default_np 1
+extern int pthread_setattr_default_np (const pthread_attr_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+# ifndef __NIJI_D_pthread_setname_np
+#  define __NIJI_D_pthread_setname_np 1
+extern int pthread_setname_np (unsigned long, const char *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+struct timespec;
+# ifndef __NIJI_D_pthread_timedjoin_np
+#  define __NIJI_D_pthread_timedjoin_np 1
+extern int pthread_timedjoin_np (unsigned long, void **, const struct timespec *);
+# endif
+# ifndef __NIJI_D_pthread_tryjoin_np
+#  define __NIJI_D_pthread_tryjoin_np 1
+extern int pthread_tryjoin_np (unsigned long, void **) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_pthread_yield
+#  define __NIJI_D_pthread_yield 1
+extern int pthread_yield (void) __NIJI_NOTHROW __asm__ ("sched_yield") __attribute__ ((__deprecated__));
+# endif
+#endif
+#if defined __USE_GNU && __NIJI_CXX < 1
+# ifndef __NIJI_D___pthread_register_cancel_defer
+#  define __NIJI_D___pthread_register_cancel_defer 1
+extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
+# endif
+# ifndef __NIJI_D___pthread_unregister_cancel_restore
+#  define __NIJI_D___pthread_unregister_cancel_restore 1
+extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
+# endif
+#endif
 #if 1
-# ifndef __NIJI_D_enum_PTHREAD_CANCEL_ASYNCHRONOUS
-#  define __NIJI_D_enum_PTHREAD_CANCEL_ASYNCHRONOUS 1
-#  ifndef PTHREAD_CANCEL_ASYNCHRONOUS
-enum { PTHREAD_CANCEL_ASYNCHRONOUS = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_CANCEL_DEFERRED
-#  define __NIJI_D_enum_PTHREAD_CANCEL_DEFERRED 1
+# ifndef __NIJI_D_anon_PTHREAD_CANCEL_ASYNCHRONOUS
+#  define __NIJI_D_anon_PTHREAD_CANCEL_ASYNCHRONOUS 1
+#  if !defined PTHREAD_CANCEL_DEFERRED || !defined PTHREAD_CANCEL_ASYNCHRONOUS
+enum {
 #  ifndef PTHREAD_CANCEL_DEFERRED
-enum { PTHREAD_CANCEL_DEFERRED = 0 };
+  PTHREAD_CANCEL_DEFERRED = 0,
+#  endif
+#  ifndef PTHREAD_CANCEL_ASYNCHRONOUS
+  PTHREAD_CANCEL_ASYNCHRONOUS = 1,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_CANCEL_DISABLE
-#  define __NIJI_D_enum_PTHREAD_CANCEL_DISABLE 1
-#  ifndef PTHREAD_CANCEL_DISABLE
-enum { PTHREAD_CANCEL_DISABLE = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_CANCEL_ENABLE
-#  define __NIJI_D_enum_PTHREAD_CANCEL_ENABLE 1
+# ifndef __NIJI_D_anon_PTHREAD_CANCEL_DISABLE
+#  define __NIJI_D_anon_PTHREAD_CANCEL_DISABLE 1
+#  if !defined PTHREAD_CANCEL_ENABLE || !defined PTHREAD_CANCEL_DISABLE
+enum {
 #  ifndef PTHREAD_CANCEL_ENABLE
-enum { PTHREAD_CANCEL_ENABLE = 0 };
+  PTHREAD_CANCEL_ENABLE = 0,
+#  endif
+#  ifndef PTHREAD_CANCEL_DISABLE
+  PTHREAD_CANCEL_DISABLE = 1,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_CREATE_DETACHED
-#  define __NIJI_D_enum_PTHREAD_CREATE_DETACHED 1
-#  ifndef PTHREAD_CREATE_DETACHED
-enum { PTHREAD_CREATE_DETACHED = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_CREATE_JOINABLE
-#  define __NIJI_D_enum_PTHREAD_CREATE_JOINABLE 1
+# ifndef __NIJI_D_anon_PTHREAD_CREATE_DETACHED
+#  define __NIJI_D_anon_PTHREAD_CREATE_DETACHED 1
+#  if !defined PTHREAD_CREATE_JOINABLE || !defined PTHREAD_CREATE_DETACHED
+enum {
 #  ifndef PTHREAD_CREATE_JOINABLE
-enum { PTHREAD_CREATE_JOINABLE = 0 };
+  PTHREAD_CREATE_JOINABLE = 0,
+#  endif
+#  ifndef PTHREAD_CREATE_DETACHED
+  PTHREAD_CREATE_DETACHED = 1,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_EXPLICIT_SCHED
-#  define __NIJI_D_enum_PTHREAD_EXPLICIT_SCHED 1
-#  ifndef PTHREAD_EXPLICIT_SCHED
-enum { PTHREAD_EXPLICIT_SCHED = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_INHERIT_SCHED
-#  define __NIJI_D_enum_PTHREAD_INHERIT_SCHED 1
+# ifndef __NIJI_D_anon_PTHREAD_EXPLICIT_SCHED
+#  define __NIJI_D_anon_PTHREAD_EXPLICIT_SCHED 1
+#  if !defined PTHREAD_INHERIT_SCHED || !defined PTHREAD_EXPLICIT_SCHED
+enum {
 #  ifndef PTHREAD_INHERIT_SCHED
-enum { PTHREAD_INHERIT_SCHED = 0 };
+  PTHREAD_INHERIT_SCHED = 0,
+#  endif
+#  ifndef PTHREAD_EXPLICIT_SCHED
+  PTHREAD_EXPLICIT_SCHED = 1,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_ADAPTIVE_NP
-#  define __NIJI_D_enum_PTHREAD_MUTEX_ADAPTIVE_NP 1
-#  ifndef PTHREAD_MUTEX_ADAPTIVE_NP
-enum { PTHREAD_MUTEX_ADAPTIVE_NP = 3 };
+# ifndef __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP
+#  define __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP 1
+#  if ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_DEFAULT) || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_NORMAL) || !defined PTHREAD_MUTEX_TIMED_NP || ((defined __USE_GNU) && !defined PTHREAD_MUTEX_FAST_NP) || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_RECURSIVE) || !defined PTHREAD_MUTEX_RECURSIVE_NP \
+    || ((__NIJI_POSIX >= 200809 || __NIJI_XSI >= 500) && !defined PTHREAD_MUTEX_ERRORCHECK) || !defined PTHREAD_MUTEX_ERRORCHECK_NP || !defined PTHREAD_MUTEX_ADAPTIVE_NP
+enum {
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#  ifndef PTHREAD_MUTEX_DEFAULT
+  PTHREAD_MUTEX_DEFAULT = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_TIMED_NP
-#  define __NIJI_D_enum_PTHREAD_MUTEX_TIMED_NP 1
+#  endif
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#  ifndef PTHREAD_MUTEX_NORMAL
+  PTHREAD_MUTEX_NORMAL = 0,
+#  endif
+#  endif
 #  ifndef PTHREAD_MUTEX_TIMED_NP
-enum { PTHREAD_MUTEX_TIMED_NP = 0 };
+  PTHREAD_MUTEX_TIMED_NP = 0,
+#  endif
+#  if defined __USE_GNU
+#  ifndef PTHREAD_MUTEX_FAST_NP
+  PTHREAD_MUTEX_FAST_NP = 0,
+#  endif
+#  endif
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#  ifndef PTHREAD_MUTEX_RECURSIVE
+  PTHREAD_MUTEX_RECURSIVE = 1,
+#  endif
+#  endif
+#  ifndef PTHREAD_MUTEX_RECURSIVE_NP
+  PTHREAD_MUTEX_RECURSIVE_NP = 1,
+#  endif
+#  if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#  ifndef PTHREAD_MUTEX_ERRORCHECK
+  PTHREAD_MUTEX_ERRORCHECK = 2,
+#  endif
+#  endif
+#  ifndef PTHREAD_MUTEX_ERRORCHECK_NP
+  PTHREAD_MUTEX_ERRORCHECK_NP = 2,
+#  endif
+#  ifndef PTHREAD_MUTEX_ADAPTIVE_NP
+  PTHREAD_MUTEX_ADAPTIVE_NP = 3,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_PROCESS_PRIVATE
-#  define __NIJI_D_enum_PTHREAD_PROCESS_PRIVATE 1
+# ifndef __NIJI_D_anon_PTHREAD_PROCESS_PRIVATE
+#  define __NIJI_D_anon_PTHREAD_PROCESS_PRIVATE 1
+#  if !defined PTHREAD_PROCESS_PRIVATE || !defined PTHREAD_PROCESS_SHARED
+enum {
 #  ifndef PTHREAD_PROCESS_PRIVATE
-enum { PTHREAD_PROCESS_PRIVATE = 0 };
+  PTHREAD_PROCESS_PRIVATE = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_PROCESS_SHARED
-#  define __NIJI_D_enum_PTHREAD_PROCESS_SHARED 1
 #  ifndef PTHREAD_PROCESS_SHARED
-enum { PTHREAD_PROCESS_SHARED = 1 };
+  PTHREAD_PROCESS_SHARED = 1,
+#  endif
+};
 #  endif
 # endif
-# ifndef __NIJI_D_enum_PTHREAD_SCOPE_PROCESS
-#  define __NIJI_D_enum_PTHREAD_SCOPE_PROCESS 1
-#  ifndef PTHREAD_SCOPE_PROCESS
-enum { PTHREAD_SCOPE_PROCESS = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_SCOPE_SYSTEM
-#  define __NIJI_D_enum_PTHREAD_SCOPE_SYSTEM 1
+# ifndef __NIJI_D_anon_PTHREAD_SCOPE_PROCESS
+#  define __NIJI_D_anon_PTHREAD_SCOPE_PROCESS 1
+#  if !defined PTHREAD_SCOPE_SYSTEM || !defined PTHREAD_SCOPE_PROCESS
+enum {
 #  ifndef PTHREAD_SCOPE_SYSTEM
-enum { PTHREAD_SCOPE_SYSTEM = 0 };
+  PTHREAD_SCOPE_SYSTEM = 0,
+#  endif
+#  ifndef PTHREAD_SCOPE_PROCESS
+  PTHREAD_SCOPE_PROCESS = 1,
+#  endif
+};
 #  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 199506
-# ifndef __NIJI_D_enum_PTHREAD_PRIO_INHERIT
-#  define __NIJI_D_enum_PTHREAD_PRIO_INHERIT 1
-#  ifndef PTHREAD_PRIO_INHERIT
-enum { PTHREAD_PRIO_INHERIT = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_PRIO_NONE
-#  define __NIJI_D_enum_PTHREAD_PRIO_NONE 1
+# ifndef __NIJI_D_anon_PTHREAD_PRIO_INHERIT
+#  define __NIJI_D_anon_PTHREAD_PRIO_INHERIT 1
+#  if !defined PTHREAD_PRIO_NONE || !defined PTHREAD_PRIO_INHERIT || !defined PTHREAD_PRIO_PROTECT
+enum {
 #  ifndef PTHREAD_PRIO_NONE
-enum { PTHREAD_PRIO_NONE = 0 };
+  PTHREAD_PRIO_NONE = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_PRIO_PROTECT
-#  define __NIJI_D_enum_PTHREAD_PRIO_PROTECT 1
+#  ifndef PTHREAD_PRIO_INHERIT
+  PTHREAD_PRIO_INHERIT = 1,
+#  endif
 #  ifndef PTHREAD_PRIO_PROTECT
-enum { PTHREAD_PRIO_PROTECT = 2 };
+  PTHREAD_PRIO_PROTECT = 2,
+#  endif
+};
 #  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 200112
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_ROBUST
-#  define __NIJI_D_enum_PTHREAD_MUTEX_ROBUST 1
-#  ifndef PTHREAD_MUTEX_ROBUST
-enum { PTHREAD_MUTEX_ROBUST = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_ROBUST_NP
-#  define __NIJI_D_enum_PTHREAD_MUTEX_ROBUST_NP 1
-#  ifndef PTHREAD_MUTEX_ROBUST_NP
-enum { PTHREAD_MUTEX_ROBUST_NP = 1 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_STALLED
-#  define __NIJI_D_enum_PTHREAD_MUTEX_STALLED 1
+# ifndef __NIJI_D_anon_PTHREAD_MUTEX_ROBUST
+#  define __NIJI_D_anon_PTHREAD_MUTEX_ROBUST 1
+#  if !defined PTHREAD_MUTEX_STALLED || !defined PTHREAD_MUTEX_STALLED_NP || !defined PTHREAD_MUTEX_ROBUST || !defined PTHREAD_MUTEX_ROBUST_NP
+enum {
 #  ifndef PTHREAD_MUTEX_STALLED
-enum { PTHREAD_MUTEX_STALLED = 0 };
+  PTHREAD_MUTEX_STALLED = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_STALLED_NP
-#  define __NIJI_D_enum_PTHREAD_MUTEX_STALLED_NP 1
 #  ifndef PTHREAD_MUTEX_STALLED_NP
-enum { PTHREAD_MUTEX_STALLED_NP = 0 };
+  PTHREAD_MUTEX_STALLED_NP = 0,
+#  endif
+#  ifndef PTHREAD_MUTEX_ROBUST
+  PTHREAD_MUTEX_ROBUST = 1,
+#  endif
+#  ifndef PTHREAD_MUTEX_ROBUST_NP
+  PTHREAD_MUTEX_ROBUST_NP = 1,
+#  endif
+};
 #  endif
 # endif
 #endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_enum_PTHREAD_RWLOCK_DEFAULT_NP
-#  define __NIJI_D_enum_PTHREAD_RWLOCK_DEFAULT_NP 1
+# ifndef __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP
+#  define __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP 1
+#  if !defined PTHREAD_RWLOCK_DEFAULT_NP || !defined PTHREAD_RWLOCK_PREFER_READER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
+enum {
 #  ifndef PTHREAD_RWLOCK_DEFAULT_NP
-enum { PTHREAD_RWLOCK_DEFAULT_NP = 0 };
+  PTHREAD_RWLOCK_DEFAULT_NP = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_READER_NP
-#  define __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_READER_NP 1
 #  ifndef PTHREAD_RWLOCK_PREFER_READER_NP
-enum { PTHREAD_RWLOCK_PREFER_READER_NP = 0 };
+  PTHREAD_RWLOCK_PREFER_READER_NP = 0,
 #  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
-#  define __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP 1
-#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
-enum { PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_WRITER_NP
-#  define __NIJI_D_enum_PTHREAD_RWLOCK_PREFER_WRITER_NP 1
 #  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NP
-enum { PTHREAD_RWLOCK_PREFER_WRITER_NP = 1 };
+  PTHREAD_RWLOCK_PREFER_WRITER_NP = 1,
+#  endif
+#  ifndef PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
+  PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP = 2,
+#  endif
+};
 #  endif
 # endif
 #endif
-#if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_DEFAULT
-#  define __NIJI_D_enum_PTHREAD_MUTEX_DEFAULT 1
-#  ifndef PTHREAD_MUTEX_DEFAULT
-enum { PTHREAD_MUTEX_DEFAULT = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_ERRORCHECK
-#  define __NIJI_D_enum_PTHREAD_MUTEX_ERRORCHECK 1
-#  ifndef PTHREAD_MUTEX_ERRORCHECK
-enum { PTHREAD_MUTEX_ERRORCHECK = 2 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_NORMAL
-#  define __NIJI_D_enum_PTHREAD_MUTEX_NORMAL 1
-#  ifndef PTHREAD_MUTEX_NORMAL
-enum { PTHREAD_MUTEX_NORMAL = 0 };
-#  endif
-# endif
-# ifndef __NIJI_D_enum_PTHREAD_MUTEX_RECURSIVE
-#  define __NIJI_D_enum_PTHREAD_MUTEX_RECURSIVE 1
-#  ifndef PTHREAD_MUTEX_RECURSIVE
-enum { PTHREAD_MUTEX_RECURSIVE = 1 };
-#  endif
-# endif
-#endif
-#if 1
-# ifndef PTHREAD_CANCEL_ASYNCHRONOUS
-#  define PTHREAD_CANCEL_ASYNCHRONOUS 1
-# endif
-# ifndef PTHREAD_CANCEL_DEFERRED
-#  define PTHREAD_CANCEL_DEFERRED 0
-# endif
-# ifndef PTHREAD_CANCEL_DISABLE
-#  define PTHREAD_CANCEL_DISABLE 1
-# endif
-# ifndef PTHREAD_CANCEL_ENABLE
-#  define PTHREAD_CANCEL_ENABLE 0
-# endif
-# ifndef PTHREAD_CREATE_DETACHED
-#  define PTHREAD_CREATE_DETACHED 1
-# endif
-# ifndef PTHREAD_CREATE_JOINABLE
-#  define PTHREAD_CREATE_JOINABLE 0
-# endif
-# ifndef PTHREAD_EXPLICIT_SCHED
-#  define PTHREAD_EXPLICIT_SCHED 1
-# endif
-# ifndef PTHREAD_INHERIT_SCHED
-#  define PTHREAD_INHERIT_SCHED 0
-# endif
-# ifndef PTHREAD_ONCE_INIT
-#  define PTHREAD_ONCE_INIT 0
-# endif
-# ifndef PTHREAD_PROCESS_PRIVATE
-#  define PTHREAD_PROCESS_PRIVATE 0
-# endif
-# ifndef PTHREAD_PROCESS_SHARED
-#  define PTHREAD_PROCESS_SHARED 1
-# endif
-# ifndef PTHREAD_SCOPE_PROCESS
-#  define PTHREAD_SCOPE_PROCESS 1
-# endif
-# ifndef PTHREAD_SCOPE_SYSTEM
-#  define PTHREAD_SCOPE_SYSTEM 0
-# endif
-#endif
-#if __NIJI_GNU
-# ifndef PTHREAD_ATTR_NO_SIGMASK_NP
-#  define PTHREAD_ATTR_NO_SIGMASK_NP (-1)
-# endif
-#endif
-#if __NIJI_MISC
-# ifndef PTHREAD_STACK_MIN
+#if defined __USE_MISC
+# if __NIJI_DYNSTACK
+#  define PTHREAD_STACK_MIN __sysconf (75)
+# else
 #  define PTHREAD_STACK_MIN 16384
 # endif
 #endif
-#if __NIJI_POSIX >= 200112
-# ifndef PTHREAD_BARRIER_SERIAL_THREAD
-#  define PTHREAD_BARRIER_SERIAL_THREAD (-1)
-# endif
-#endif
-
 #if 1
-# define PTHREAD_CANCELED ((void *) ((void *) (-1L)))
+# define PTHREAD_CREATE_JOINABLE PTHREAD_CREATE_JOINABLE
+# define PTHREAD_CREATE_DETACHED PTHREAD_CREATE_DETACHED
 #endif
-
-/* Static initializers: the bytes of initializers.tsv, as the members of the object they initialise. */
 #if 1
 # define PTHREAD_MUTEX_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, { 0, 0 } } }
 #endif
-#if __NIJI_GNU
+#if 1
+#endif
+#if defined __USE_GNU
 # define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 1, 0, 0, { 0, 0 } } }
 # define PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 2, 0, 0, { 0, 0 } } }
 # define PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP { { 0, 0, 0, 0, 3, 0, 0, { 0, 0 } } }
 #endif
+#if 1
+#endif
 #if __NIJI_POSIX >= 200112 || __NIJI_XSI >= 500
 # define PTHREAD_RWLOCK_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 0 } }
 #endif
-#if __NIJI_GNU
+#if 1
+#endif
+#if defined __USE_GNU
 # define PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 2 } }
+#endif
+#if 1
+# define PTHREAD_INHERIT_SCHED PTHREAD_INHERIT_SCHED
+# define PTHREAD_EXPLICIT_SCHED PTHREAD_EXPLICIT_SCHED
+# define PTHREAD_SCOPE_SYSTEM PTHREAD_SCOPE_SYSTEM
+# define PTHREAD_SCOPE_PROCESS PTHREAD_SCOPE_PROCESS
+# define PTHREAD_PROCESS_PRIVATE PTHREAD_PROCESS_PRIVATE
+# define PTHREAD_PROCESS_SHARED PTHREAD_PROCESS_SHARED
 #endif
 #if 1
 # define PTHREAD_COND_INITIALIZER { { { 0 }, { 0 }, { 0, 0 }, { 0, 0 }, 0, 0, { 0, 0 } } }
 #endif
+#if 1
+# define PTHREAD_CANCEL_ENABLE PTHREAD_CANCEL_ENABLE
+# define PTHREAD_CANCEL_DISABLE PTHREAD_CANCEL_DISABLE
+# define PTHREAD_CANCEL_DEFERRED PTHREAD_CANCEL_DEFERRED
+# define PTHREAD_CANCEL_ASYNCHRONOUS PTHREAD_CANCEL_ASYNCHRONOUS
+#endif
+#if 1
+# define PTHREAD_CANCELED ((void *) ((void *) (-1L)))
+#endif
+#if 1
+# define PTHREAD_ONCE_INIT 0
+#endif
+#if __NIJI_POSIX >= 200112
+# define PTHREAD_BARRIER_SERIAL_THREAD (-1)
+#endif
+#if defined __USE_GNU
+# define PTHREAD_ATTR_NO_SIGMASK_NP (-1)
+#endif
+
+
+/* PTHREAD_STACK_MIN in <limits.h>'s form (see the header comment). */
+
+/* Static initializers: the bytes of initializers.tsv, as the members of the object they initialise. */
 
 /* The handler chain of the pre-unwinding interface: the buffer is the caller's, linked through __prev. */
 #if 1
@@ -1101,12 +1094,39 @@ public:
 # else
 /* C (and C++ without exceptions): the buffer lives in the block; a cancellation jumps back through the
    __sigsetjmp below and runs the handler, then continues unwinding with __pthread_unwind_next. */
+#  ifdef __cplusplus
+/* C++ without exceptions: the functions this form calls, which the tables show in C only (black-box probe: the
+   reference declares them in C++ exactly where this form is in use, every standard; compiler-rt's tsan runtime,
+   built with -fno-exceptions, calls pthread_cleanup_push). One guard each with their C declarations above. */
+#   ifndef __NIJI_D___pthread_register_cancel
+#    define __NIJI_D___pthread_register_cancel 1
+extern void __pthread_register_cancel (__pthread_unwind_buf_t *);
+#   endif
+#   ifndef __NIJI_D___pthread_unregister_cancel
+#    define __NIJI_D___pthread_unregister_cancel 1
+extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
+#   endif
+#   ifndef __NIJI_D___pthread_unwind_next
+#    define __NIJI_D___pthread_unwind_next 1
+extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
+#   endif
+#   if __NIJI_GNU
+#    ifndef __NIJI_D___pthread_register_cancel_defer
+#     define __NIJI_D___pthread_register_cancel_defer 1
+extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
+#    endif
+#    ifndef __NIJI_D___pthread_unregister_cancel_restore
+#     define __NIJI_D___pthread_unregister_cancel_restore 1
+extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
+#    endif
+#   endif
+#  endif
 #  define pthread_cleanup_push(routine, arg) \
   do { \
     __pthread_unwind_buf_t __cancel_buf; \
     void (*__cancel_routine) (void *) = (routine); \
     void *__cancel_arg = (arg); \
-    int __not_first_call = __sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
+    int __not_first_call = __niji_sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
     if (__builtin_expect (__not_first_call, 0)) \
       { \
         __cancel_routine (__cancel_arg); \
@@ -1126,7 +1146,7 @@ public:
     __pthread_unwind_buf_t __cancel_buf; \
     void (*__cancel_routine) (void *) = (routine); \
     void *__cancel_arg = (arg); \
-    int __not_first_call = __sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
+    int __not_first_call = __niji_sigsetjmp ((struct __jmp_buf_tag *) (void *) __cancel_buf.__cancel_jmp_buf, 0); \
     if (__builtin_expect (__not_first_call, 0)) \
       { \
         __cancel_routine (__cancel_arg); \
