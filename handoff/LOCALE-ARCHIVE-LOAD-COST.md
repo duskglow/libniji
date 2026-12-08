@@ -1,6 +1,6 @@
 # LOCALE-ARCHIVE-LOAD-COST: handoff (leg 3, final)
 
-Branch task/locale-archive-load-cost, base origin/next 3c03c210b, head: see `git log -1` (code head fcf976e71; later
+Branch task/locale-archive-load-cost, base origin/next 3c03c210b, head: see `git log -1` (code head e3d7fa9bf; later
 commits are handoff/report only). Role mei:~/w/s2. Mei scratch: ~/work/locale-archive-load-cost/ (run.sh + summ.py =
 median-of-3 table; A/ = head build, B/ -> base build, C/ = leg-1-only build c5dfa6e92; rel/ = release-profile base/head).
 
@@ -35,4 +35,4 @@ median-of-3 table; A/ = head build, B/ -> base build, C/ = leg-1-only build c5df
   settled_category's `Some(true)` match: needs a crafted archive in the locale_data fixture.
 
 ## Exact next step
-None on this branch beyond review; the two items above are follow-up stories.
+Read gate3 (locale-archive-load-cost-gate3, started 16:04 on e3d7fa9bf): the only expected failure is heap_meta_products find_over_200000 (fails on base too: job findneed). Then `cargo xtask precheck --jobs locale-archive-load-cost-gate3,locale-archive-load-cost-plants5 --head <sha>`. The two items above are follow-up stories.

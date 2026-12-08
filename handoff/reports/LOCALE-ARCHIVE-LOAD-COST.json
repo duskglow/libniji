@@ -1,0 +1,36 @@
+{
+  "task": "LOCALE-ARCHIVE-LOAD-COST",
+  "result": "setlocale(LC_ALL,\"en_US.UTF-8\") from locale-archive 122.5k -> 55.6k instr, 47 -> 28 faults, 21 -> 14 syscalls (archive of 1/5/20 locales); start-up layout unchanged; 7/7 plants caught; direct-tier gate3 pending at hand-back",
+  "branch": "task/locale-archive-load-cost",
+  "head": "e3d7fa9bf",
+  "jobs": [
+    {"host": "mei", "label": "locale-archive-load-cost-check5"},
+    {"host": "mei", "label": "locale-archive-load-cost-plants5"},
+    {"host": "mei", "label": "locale-archive-load-cost-counts6"},
+    {"host": "mei", "label": "locale-archive-load-cost-rel"},
+    {"host": "mei", "label": "locale-archive-load-cost-findneed"},
+    {"host": "mei", "label": "locale-archive-load-cost-gate3"}
+  ],
+  "rulings": [
+    {"item": "D-5.13 amended: ld.so notes a program's COPY of the six legacy ctype objects (GLIBC_2.2.5, size >= 8) and passes the note's address to libc.so.6 at start (StartInfo.ctype_copies), replacing six dlvsym lookups at the first LC_CTYPE-changing setlocale. This is a private interface between libniji's ld.so and libc.so.6.", "recommendation": "accept; probe of non-PIE COPY and PIE GLOB_DAT old-style binaries matches glibc in all 6 runs"},
+    {"item": "LANG=C ls -l: fast profile shows +310..+440 instr (0.04%) vs base. Bisected to leg 2's niji-boundary edits, but no code that ls -l runs changed (ls has no COPY relocations and is BIND_NOW; LANG=C leaves the global locale handle unchanged, so the note is never read). Release profile (fat LTO, 1 CGU) is flat: ls -l empty dir 1033802 -> 1033801, ls -l /usr/lib/locale 4718261 -> 4718321 (spread ~190).", "recommendation": "accept as fast-profile codegen-unit drift (D-X.145); the shipped profile shows no regression"}
+  ],
+  "informational": [
+    "heap_meta_products find_over_200000_entries_bounds_its_address_space fails on mei in the gate environment for base 3c03c210b too (release trees, job locale-archive-load-cost-findneed): base over-3-entries 35960..37752 KiB, head 35384..37176 KiB vs issue #21's 35000. The branch lowers it by 576 KiB; base already fails.",
+    "Hash-probe archive lookup not done: the archive name hash function is not in the spec (D.1.6: a reader may scan); a black-box derivation and spec addition would come first.",
+    "No plant on settled_category's codeset match (Some(true)): needs a codeset-mismatch archive record in the locale_data fixture.",
+    "Gate 1 (locale-archive-load-cost-gate, e1/fcf976e71) found one story-caused failure (xtask compat_objects unit test still expected the pre-label text), fixed in e3d7fa9bf; gates 1 and 2 were stopped (2 had started on an unsynced tree) and their orphaned runners killed."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "setlocale(LC_ALL,\"en_US.UTF-8\") from a 1-locale archive, instr per call", "before": 122513, "after": 55609, "unit": "instr/call", "measured": true},
+    {"kind": "faults", "what": "setlocale(LC_ALL,\"en_US.UTF-8\") from a 1-locale archive, minor faults", "before": 47, "after": 28, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "setlocale(LC_ALL,\"en_US.UTF-8\") from a 20-locale archive, instr per call", "before": 122751, "after": 55843, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "setlocale(LC_ALL,\"C.UTF-8\"), instr per call", "before": 82632, "after": 17872, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "setlocale(LC_ALL,\"en_US.UTF-8\") per-directory layout (left as is; dlvsym removal only), instr per call", "before": 214643, "after": 149964, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "ls -l /usr/lib/locale LANG=en_US.UTF-8 (archive r1), whole process", "before": 1059576, "after": 949034, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "ls -l /usr/lib/locale LANG=en_US.UTF-8 (archive r1), whole process", "before": 224, "after": 194, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "sort LANG=en_US.UTF-8 (archive r1), whole process", "before": 4005632, "after": 3891313, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "sort LANG=en_US.UTF-8 (archive r1), whole process", "before": 311, "after": 285, "unit": "faults", "measured": true}
+  ]
+}
