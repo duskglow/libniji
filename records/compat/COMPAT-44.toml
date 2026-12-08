@@ -1,0 +1,12 @@
+id = "COMPAT-44"
+behaviour = "A byte read, a byte given back or a byte written on a wide-oriented stream, past what the reference's wide layer has already converted (§12.1, §12.5, §12.10; STDIO-WIDE-BYTE-READS, D-12.27 to D-12.29)"
+glibc = "`fgetc` and its kin return `EOF` with neither indicator set once the wide layer has converted ahead, and a byte written goes ahead of wide output not yet flushed; the result depends on its buffer sizes (black-box probes, C.UTF-8, glibc 2.39)"
+liella = "The next byte is the one after the last wide character delivered, with the indicators of a byte read; a byte written lands after the wide output before it"
+restore = "An option that gives the converted-ahead results of the reference for these calls. Registered only (RECORDS-FLAGS-ROWS brief), not implemented: no program is known to rely on the `EOF` without an indicator, and the result is not stable across the reference's buffer sizes"
+cost = "none expected: one flag test on the byte path of a wide-oriented stream, a branch already taken only for a stream of that orientation"
+status = "registered"
+decisions = ["D-12.27", "D-12.28", "D-12.29"]
+story = "RECORDS-FLAGS-ROWS"
+date = "2026-12-08"
+body = '''
+'''
