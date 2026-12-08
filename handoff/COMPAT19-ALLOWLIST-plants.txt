@@ -17,3 +17,22 @@ dlopen-list-unread | crates/boundary/src/ld/dlopen.rs | lit:|| super::exec_stack
 normal-start-reads | crates/boundary/src/ld/entry.rs | lit:if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) { ==> if !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) && map::executable_stack(types) { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_not_read_on_normal_start.*(FAILED|panicked)
 line-trims-spaces | crates/ld/src/exec_list.rs | lit:} else if !self.differs { ==> } else if b == b' ' {} else if !self.differs { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_literal.*(FAILED|panicked)
 line-ends-at-cr | crates/ld/src/exec_list.rs | lit:if b == b'\n' { ==> if b == b'\n' || b == b'\r' { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_literal.*(FAILED|panicked)
+# cargo xtask plants results (18 plants: 18 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# object-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# object-dir-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# fragment-dir-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# fragment-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# mask-ignored: CAUGHT, caught by exec_stack exec_stack_allowlist_masked
+# secure-ignored: CAUGHT, caught by exec_stack exec_stack_allowlist_secure
+# fragment-follows-symlink: CAUGHT, caught by exec_stack exec_stack_allowlist_symlink
+# last-line-needs-newline: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# any-file-name: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# no-log: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# log-any-category: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# program-via-ldso-off: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# listed-bit-not-set: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# start-rare-skips-stacks: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# dlopen-list-unread: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# normal-start-reads: CAUGHT, caught by exec_stack exec_stack_allowlist_not_read_on_normal_start
+# line-trims-spaces: CAUGHT, caught by exec_stack exec_stack_allowlist_literal
+# line-ends-at-cr: CAUGHT, caught by exec_stack exec_stack_allowlist_literal
