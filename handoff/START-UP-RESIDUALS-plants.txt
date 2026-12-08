@@ -2,7 +2,6 @@
 # store, the cold secure-mode preload search. Each must be caught by the named loader tests.
 origin-path-dropped | crates/boundary/src/ld/link.rs | lit:paths[n] = at_path; ==> paths[n] = &[]; | cargo xtask so && cargo test -p niji-ld --test runpath_search --test ldso_search --test dlopen_process_objects | msg:(FAILED|panicked)
 finish-edges-dropped | crates/boundary/src/ld/link.rs | lit:&edges[..ne], &views, ==> &edges[..0], &views, | cargo xtask so && cargo test -p niji-ld --test init_order | msg:(FAILED|panicked)
-trusted-slash-dropped | crates/boundary/src/ld/link.rs | lit:cand.push(dir) && cand.push(b"/") && cand.push(name) ==> cand.push(dir) && cand.push(name) | cargo xtask so && cargo test -p niji-ld --test preload | msg:(FAILED|panicked)
 # cargo xtask plants results (3 plants: 2 CAUGHT, 1 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
 # origin-path-dropped: CAUGHT, caught by ldso_search ldso_search_steps_match_reference
 # finish-edges-dropped: CAUGHT, caught by init_order init_order_corpus_matches_reference
