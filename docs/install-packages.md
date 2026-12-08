@@ -221,6 +221,12 @@ What a Debian binary can expect of these packages (from `snapshot-2026-11-17`; t
 - `libm.so.6` and `libc.so.6` export the old `GLIBC_2.2.5` versions that binaries built against older C
   libraries bind (`fmod`, `fmodf`, `exp`, `exp10`, `pow`, `hypot`, `hypotf`, `log`, `log2`,
   `pthread_sigmask`), so programs such as Debian's `gawk` start.
+- A program or library that asks for an executable stack (linked with `-z execstack`, or by GCC for a nested
+  function taken by address) is refused (COMPAT-19). A package that needs one lists the object's resolved path,
+  one per line, in `/usr/lib/niji/execstack.d/<package>.conf`; an administrator's file of the same name in
+  `/etc/niji/execstack.d/` replaces it (an empty one masks it). Files and directories must be owned by root and not
+  writable by group or others; a set-user-ID or set-group-ID program ignores the list; `LD_DEBUG=execstack` logs
+  each acceptance. `GLIBC_TUNABLES=niji.compat.execstack=1` accepts every such object for one process.
 - `libc6` ships `libresolv.so.2` (and `libc6-dev` `libresolv.so`), so programs that need it (`libkrb5` and its
   users) load. `libresolv.a` is an empty archive: the functions are in `libc.a`, so a static `-lresolv` link works.
 - `getaddrinfo` returns `EAI_AGAIN` ("Temporary failure in name resolution") when no nameserver can be reached.

@@ -5,11 +5,16 @@
 //! library made for threads, earlier and later, are executable and a caller-supplied stack is not
 //! (the COMPAT19-TUNABLE black-box probe, tools/probe/execstack); ignored in a secure process (a
 //! set-group-ID program: no root); and a C nested function taken by address (a trampoline on the
-//! stack) runs only when accepted.
+//! stack) runs only when accepted. The allowlist (COMPAT-19's amendment): a listed resolved path
+//! in a trusted vendor or administrator fragment accepts the object, an administrator's fragment
+//! masks the vendor's of its name, untrusted owners or modes, symbolic links and pattern-looking
+//! lines count for nothing, a secure process ignores it, and a normal start reads no fragment.
 //!
 //! Skips (with the reason) when `cc` is absent, the products are not built, the compiler is not
 //! GCC (smoke test: nested functions), or the user has no supplementary group or neither the
-//! corpus directory nor the temporary directory honours the set-group-ID bit (secure test).
+//! corpus directory nor the temporary directory honours the set-group-ID bit (secure test); the
+//! allowlist tests skip without a user namespace with subordinate ids and overlay mounts in it,
+//! and the trace test without strace.
 // ARCH(x86_64): the corpus is built with the host compiler for x86_64 and run under the x86_64 loader.
 #![cfg(target_arch = "x86_64")]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, clippy::expect_used, clippy::panic)]
@@ -185,7 +190,7 @@ fn result(o: &Output) -> (Option<i32>, String, String) {
 }
 
 /// The sentence every refusal ends with: the tunable and the allowlist, naming both directories.
-const WAYS: &str = "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1, or list its resolved path in a root-owned fragment /etc/niji/execstack.d/*.conf or /usr/lib/niji/execstack.d/*.conf (COMPAT-19; neither is honoured in a secure process)";
+const WAYS: &str = "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1, or list its resolved path in a root-owned fragment /etc/niji/execstack.d/*.conf or /usr/lib/niji/execstack.d/*.conf (COMPAT-19; neither is honoured in a secure process)\n";
 
 /// The refusal of a program asking for an executable stack: status 127, the program named.
 fn refused_program(o: &Output, prog: &Path, what: &str) {
@@ -334,5 +339,324 @@ int main(int argc, char **argv) {
     let p = c.prog("nested", src, &[]);
     refused_program(&run(Command::new(&p), &[]), &p, "default");
     assert_eq!(result(&run(Command::new(&p), &[TUNABLE])), (Some(0), "main 42 thread 43\n".to_owned(), String::new()), "tunable");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+// The allowlist (COMPAT-19's amendment, owner ruling 2026-11-20). Its directories are system
+// paths owned by root, so each case runs in a new user and mount namespace (`unshare -r`, where
+// the user is root and may change owners within its subordinate ids, `--map-auto`) with a writable
+// overlay on `/etc` and `/usr/lib` and the object on a fresh tmpfs. In the namespace, root is the
+// user's own id: "root-owned" means owned by the namespace's root, as the loader sees it there.
+
+/// The administrator's fragments.
+const ADMIN: &str = "/etc/niji/execstack.d";
+/// The vendor's fragments.
+const VENDOR: &str = "/usr/lib/niji/execstack.d";
+
+/// The namespace's base (`$D` the corpus directory): a tmpfs on `$D/ns` holding the overlays'
+/// upper directories and `$D/ns/obj`, a trusted directory holding a copy of `libx.so`; both
+/// fragment directories made (empty, root-owned, mode 0755).
+const NS_BASE: &str = r#"set -e
+mount -t tmpfs -o mode=0755 t "$D/ns"
+mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl" "$D/ns/obj"
+mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" /etc
+mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" /usr/lib
+mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d
+chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d
+cp "$D/libx.so" "$D/ns/obj/libx.so""#;
+
+/// Whether this system can run the namespace cases; prints the reason when not.
+fn ns_ok(c: &Corpus) -> bool {
+    if !Command::new("unshare").args(["-rm", "--map-auto", "true"]).output().is_ok_and(|o| o.status.success()) {
+        eprintln!("SKIP: no user namespace with subordinate ids (unshare -rm --map-auto)");
+        return false;
+    }
+    match ns(c, "", &["true"]).status.code() {
+        Some(0) => true,
+        _ => {
+            eprintln!("SKIP: no tmpfs or overlay mount in a user namespace");
+            false
+        }
+    }
+}
+
+/// Run `argv` (`env -i` words: `NAME=value` first) after the shell commands `setup`, in a new
+/// namespace on the base [`NS_BASE`]. Status 98: the base failed; a failing setup panics.
+fn ns(c: &Corpus, setup: &str, argv: &[&str]) -> Output {
+    std::fs::create_dir_all(c.d.join("ns")).unwrap();
+    let script = format!("umask 022\n({NS_BASE}\n) || exit 98\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
+    let o = Command::new("unshare").args(["-rm", "--map-auto", "sh", "-c", &script, "sh"]).args(argv).env("D", &c.d).output().unwrap();
+    assert_ne!(o.status.code(), Some(99), "setup failed: {setup}: {}", String::from_utf8_lossy(&o.stderr));
+    o
+}
+
+/// `$D/ns/obj/<name>`: a path in the namespace's trusted object directory.
+fn obj(c: &Corpus, name: &str) -> String {
+    format!("{}/ns/obj/{name}", c.d.display())
+}
+
+/// The setup writing fragment `dir/name` holding `body` (shell-quoted with single quotes).
+fn fragment(dir: &str, name: &str, body: &str) -> String {
+    format!("printf %s '{}' > {dir}/{name}\n", body.replace('\'', r"'\''"))
+}
+
+/// `PROG` `dlopen`ing `path`, run in the namespace after `setup` with `env` set.
+fn ns_dlopen(c: &Corpus, p: &Path, setup: &str, env: &[&str], path: &str) -> (Option<i32>, String, String) {
+    let argv: Vec<&str> = env.iter().copied().chain([p.to_str().unwrap(), path]).collect();
+    result(&ns(c, setup, &argv))
+}
+
+/// The accepted `dlopen`: it opens and every library-made stack is executable; `log` on stderr.
+fn opened(log: &str) -> (Option<i32>, String, String) {
+    (Some(0), format!("dlopen ok\n{EXEC}"), log.to_owned())
+}
+
+/// The refused `dlopen` of `path` by `p`: the `dlerror` text, no stack changed.
+fn refused(p: &Path, path: &str) -> (Option<i32>, String, String) {
+    (Some(0), format!("dlopen: {path}: the object asks for an executable stack (PT_GNU_STACK with PF_X); refused (dlopen called from {}); {WAYS}{PLAIN}", p.display()), String::new())
+}
+
+/// The `LD_DEBUG=execstack` line of an acceptance.
+fn logged(path: &str, frag: &str) -> String {
+    format!("ld.so: execstack: {path}: accepted, listed in {frag}\n")
+}
+
+/// no spec clause (COMPAT-19 amendment). A `dlopen`ed library listed by its resolved path in a
+/// vendor fragment, or in an administrator's fragment, opens and makes the stacks executable; a
+/// listed path among other lines, as the last line without a newline, counts; `LD_DEBUG=execstack`
+/// (or `all`) logs the acceptance naming the fragment, other categories and no variable log
+/// nothing. Not listed, listed in a file not named `*.conf` or a hidden `.conf` file: refused.
+#[test]
+fn exec_stack_allowlist_accepts() {
+    let Some(c) = corpus("allow") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let line = format!("{x}\n");
+    let vendor = fragment(VENDOR, "x.conf", &line);
+    let admin = fragment(ADMIN, "x.conf", &line);
+    assert_eq!(ns_dlopen(&c, &p, "", &[], &x), refused(&p, &x), "not listed");
+    assert_eq!(ns_dlopen(&c, &p, &vendor, &[], &x), opened(""), "vendor");
+    assert_eq!(ns_dlopen(&c, &p, &vendor, &["LD_DEBUG=execstack"], &x), opened(&logged(&x, &format!("{VENDOR}/x.conf"))), "vendor, logged");
+    assert_eq!(ns_dlopen(&c, &p, &admin, &["LD_DEBUG=files,all"], &x), opened(&logged(&x, &format!("{ADMIN}/x.conf"))), "admin, logged under all");
+    assert_eq!(ns_dlopen(&c, &p, &admin, &["LD_DEBUG=files"], &x), opened(""), "admin, another category");
+    let among = fragment(ADMIN, "y.conf", &format!("/nothing/libx.so\n{x}x\n\n{x}"));
+    assert_eq!(ns_dlopen(&c, &p, &among, &[], &x), opened(""), "among other lines, no final newline");
+    for (name, what) in [("x.conf.off", "not *.conf"), (".x.conf", "hidden"), ("x.conf~", "backup")] {
+        assert_eq!(ns_dlopen(&c, &p, &fragment(ADMIN, name, &line), &[], &x), refused(&p, &x), "{what}");
+    }
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment). An administrator's fragment replaces the vendor fragment
+/// of the same name: an empty one masks it, one listing something else replaces it, a symbolic
+/// link of that name masks it too; a fragment of another name masks nothing.
+#[test]
+fn exec_stack_allowlist_masked() {
+    let Some(c) = corpus("mask") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let vendor = fragment(VENDOR, "x.conf", &format!("{x}\n"));
+    for (admin, what) in [
+        (fragment(ADMIN, "x.conf", ""), "masked by an empty file"),
+        (fragment(ADMIN, "x.conf", "/nothing/libx.so\n"), "replaced"),
+        (format!("ln -s {VENDOR}/x.conf {ADMIN}/x.conf\n"), "masked by a symbolic link to it"),
+    ] {
+        assert_eq!(ns_dlopen(&c, &p, &format!("{vendor}{admin}"), &[], &x), refused(&p, &x), "{what}");
+    }
+    assert_eq!(ns_dlopen(&c, &p, &format!("{vendor}{}", fragment(ADMIN, "y.conf", "")), &[], &x), opened(""), "another name masks nothing");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: trusted only if the fragment, the object and their
+/// directories are root-owned and not group- or other-writable). Each of those owned by another
+/// user, or writable by its group or by others, makes the listing count for nothing; a trusted
+/// setup with the same steps otherwise is accepted (the control).
+#[test]
+fn exec_stack_allowlist_untrusted() {
+    let Some(c) = corpus("trust") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let frag = format!("{ADMIN}/x.conf");
+    let listed = fragment(ADMIN, "x.conf", &format!("{x}\n"));
+    let dir = format!("{}/ns/obj", c.d.display());
+    assert_eq!(ns_dlopen(&c, &p, &format!("{listed}chown 0:0 {frag} {x}\nchmod 0644 {frag}\n"), &[], &x), opened(""), "control");
+    for (change, what) in [
+        (format!("chown 1 {frag}"), "fragment owned by another user"),
+        (format!("chmod g+w {frag}"), "fragment group-writable"),
+        (format!("chmod o+w {frag}"), "fragment other-writable"),
+        (format!("chown 1 {x}"), "object owned by another user"),
+        (format!("chmod o+w {x}"), "object other-writable"),
+        (format!("chmod g+w {x}"), "object group-writable"),
+        (format!("chown 1 {dir}"), "object directory owned by another user"),
+        (format!("chmod g+w {dir}"), "object directory group-writable"),
+        (format!("chmod o+w {ADMIN}"), "fragment directory other-writable"),
+        (format!("chown 1 {ADMIN}"), "fragment directory owned by another user"),
+    ] {
+        assert_eq!(ns_dlopen(&c, &p, &format!("{listed}{change}\n"), &[], &x), refused(&p, &x), "{what}");
+    }
+    // An untrusted vendor directory: its fragments count for nothing, the admin's still do.
+    let vendor = fragment(VENDOR, "v.conf", &format!("{x}\n"));
+    assert_eq!(ns_dlopen(&c, &p, &format!("{vendor}chmod g+w {VENDOR}\n"), &[], &x), refused(&p, &x), "vendor directory group-writable");
+    assert_eq!(ns_dlopen(&c, &p, &format!("{vendor}{listed}chmod g+w {VENDOR}\n"), &[], &x), opened(""), "admin fragment, vendor directory untrusted");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: one exact resolved path, after symbolic links). A library
+/// opened through a symbolic link is accepted when its resolved path is listed (and logged under
+/// it), refused when only the link's path is listed; a fragment that is a symbolic link to a
+/// trusted file listing the library is not read.
+#[test]
+fn exec_stack_allowlist_symlink() {
+    let Some(c) = corpus("link") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let link = obj(&c, "link.so");
+    let mk = format!("ln -s libx.so {link}\n");
+    let frag = format!("{ADMIN}/x.conf");
+    assert_eq!(ns_dlopen(&c, &p, &format!("{mk}{}", fragment(ADMIN, "x.conf", &format!("{x}\n"))), &["LD_DEBUG=execstack"], &link), opened(&logged(&x, &frag)), "resolved path listed");
+    assert_eq!(ns_dlopen(&c, &p, &format!("{mk}{}", fragment(ADMIN, "x.conf", &format!("{link}\n"))), &[], &link), refused(&p, &link), "link path listed");
+    let real = format!("{}/ns/real.list", c.d.display());
+    let linked = format!("printf '%s\\n' {x} > {real}\nln -s {real} {frag}\n");
+    assert_eq!(ns_dlopen(&c, &p, &linked, &[], &x), refused(&p, &x), "symlinked fragment");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: no patterns; one exact path per line). Lines that look
+/// like patterns, or the path with a trailing slash, a trailing space, a leading space or a
+/// carriage return, do not list the library; a library whose name is literally `*.so` is
+/// accepted by the line naming it.
+#[test]
+fn exec_stack_allowlist_literal() {
+    let Some(c) = corpus("literal") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let x = obj(&c, "libx.so");
+    let dir = format!("{}/ns/obj", c.d.display());
+    for line in [format!("{dir}/*.so"), format!("{dir}/libx.s?"), format!("{dir}/lib[x].so"), format!("{dir}/"), format!("{dir}/*"), format!("{x} "), format!(" {x}"), format!("{x}\r"), "*".to_owned()] {
+        assert_eq!(ns_dlopen(&c, &p, &fragment(ADMIN, "x.conf", &format!("{line}\n")), &[], &x), refused(&p, &x), "line {line:?}");
+    }
+    let star = obj(&c, "*.so");
+    let setup = format!("cp {x} '{star}'\n{}", fragment(ADMIN, "x.conf", &format!("{star}\n")));
+    assert_eq!(ns_dlopen(&c, &p, &setup, &[], &star), opened(""), "a file named *.so");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: ignored in an `AT_SECURE` process). A set-group-ID copy of
+/// the program `dlopen`ing a listed library, and of a listed program asking for an executable
+/// stack, are refused; the same copies without the bit are accepted (the control).
+#[test]
+fn exec_stack_allowlist_secure() {
+    let Some(c) = corpus("asecure") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let px = c.prog("prog-x", PROG, &["-Wl,-z,execstack"]);
+    let probe = c.prog("secure", "#include <stdio.h>\n#include <sys/auxv.h>\nint main(void) { printf(\"%lu\\n\", getauxval(AT_SECURE)); return 0; }\n", &[]);
+    let x = obj(&c, "libx.so");
+    let (sp, spx, sprobe) = (obj(&c, "prog"), obj(&c, "prog-x"), obj(&c, "secure"));
+    let copy = format!("cp {} {sp}\ncp {} {spx}\ncp {} {sprobe}\n{}", p.display(), px.display(), probe.display(), fragment(ADMIN, "x.conf", &format!("{x}\n{spx}\n")));
+    let sgid = format!("{copy}chown 0:7 {sp} {spx} {sprobe}\nchmod 2755 {sp} {spx} {sprobe}\n");
+    if result(&ns(&c, &sgid, &[&sprobe])) != (Some(0), "1\n".to_owned(), String::new()) {
+        let _ = std::fs::remove_dir_all(&c.d);
+        return eprintln!("SKIP: the kernel did not set AT_SECURE for a set-group-ID program in the namespace");
+    }
+    let spath = Path::new(&sp);
+    assert_eq!(ns_dlopen(&c, spath, &copy, &[], &x), opened(""), "control: dlopen");
+    assert_eq!(result(&ns(&c, &copy, &[&spx])), (Some(0), EXEC.to_owned(), String::new()), "control: program");
+    assert_eq!(ns_dlopen(&c, spath, &sgid, &[], &x), refused(spath, &x), "secure dlopen");
+    let want = format!("ld.so: {spx}: the program asks for an executable stack (PT_GNU_STACK with PF_X); refused; {WAYS}");
+    assert_eq!(result(&ns(&c, &sgid, &[&spx])), (Some(127), String::new(), want), "secure program");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment). At start: a listed program asking for an executable stack
+/// runs with executable stacks, started directly and as `ld.so`'s argument; a listed start-up
+/// dependency is accepted (and logged once, though the start search checks it twice) and every
+/// library-made stack is executable (libniji's C library changes them before `main`); not listed,
+/// the dependency is refused at start.
+#[test]
+fn exec_stack_allowlist_start() {
+    let Some(c) = corpus("astart") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    // liby.so is found only in the trusted object directory (rpath), not in the corpus directory.
+    let ydir = c.d.join("y");
+    std::fs::create_dir_all(&ydir).unwrap();
+    let libc = &c.flags[c.flags.len() - 3];
+    cc(&ydir, "liby.so", "int y_fn(void) { return 1; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-z,execstack", "-Wl,-soname,liby.so", libc]);
+    let objdir = format!("{}/ns/obj", c.d.display());
+    let rpath = format!("-Wl,-rpath,{objdir}");
+    let lflag = format!("-L{}", ydir.display());
+    let pd = c.prog("prog-dep", PROG, &[&lflag, "-l:liby.so", &rpath]);
+    let px = c.prog("prog-x", PROG, &["-Wl,-z,execstack"]);
+    let (y, spx) = (obj(&c, "liby.so"), obj(&c, "prog-x"));
+    let copy = format!("cp {} {y}\ncp {} {spx}\n", ydir.join("liby.so").display(), px.display());
+    let pd_s = pd.to_str().unwrap();
+    let want = format!("{pd_s}: error while loading shared libraries: {y}: the object asks for an executable stack (PT_GNU_STACK with PF_X); refused; {WAYS}");
+    assert_eq!(result(&ns(&c, &copy, &[pd_s])), (Some(127), String::new(), want), "dependency not listed");
+    let listed = format!("{copy}{}", fragment(VENDOR, "y.conf", &format!("{y}\n{spx}\n")));
+    let log = logged(&y, &format!("{VENDOR}/y.conf"));
+    assert_eq!(result(&ns(&c, &listed, &["LD_DEBUG=execstack", pd_s])), (Some(0), EXEC.to_owned(), log), "dependency listed");
+    assert_eq!(result(&ns(&c, &listed, &[&spx])), (Some(0), EXEC.to_owned(), String::new()), "program listed, direct");
+    assert_eq!(result(&ns(&c, &listed, &[c.ld.to_str().unwrap(), &spx])), (Some(0), EXEC.to_owned(), String::new()), "program listed, through ld.so");
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: read only on the `PT_GNU_STACK` executable branch; cost
+/// none on a normal start, ruling #6941). Traced in the namespace, with a trusted object directory
+/// holding the program and the library and both fragment directories present: a start and a
+/// `dlopen` of a library asking for nothing name no fragment directory; the refused `dlopen` of the unlisted `libx.so` reads both (the
+/// control: the trace sees the reads when they happen).
+#[test]
+fn exec_stack_allowlist_not_read_on_normal_start() {
+    let strace = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("strace")).find(|s| s.is_file()));
+    let Some(strace) = strace else {
+        return eprintln!("SKIP: no strace to trace the file system calls");
+    };
+    let Some(c) = corpus("quiet") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    cc(&c.d, "libz.so", "int z_fn(void) { return 1; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-soname,libz.so", &c.flags[c.flags.len() - 3]]);
+    let z = obj(&c, "libz.so");
+    // In the trusted directory, so that a read on these paths would reach the fragment directories.
+    let sp = obj(&c, "prog");
+    let setup = format!("cp {}/libz.so {z}\ncp {} {sp}\n", c.d.display(), p.display());
+    let trace = |arg: Option<&str>, n: &str| -> Option<String> {
+        let out = c.d.join(format!("trace-{n}"));
+        let argv: Vec<&str> = [strace.to_str().unwrap(), "-f", "-qq", "-e", "trace=%file", "-o", out.to_str().unwrap(), &sp].into_iter().chain(arg).collect();
+        let o = ns(&c, &setup, &argv);
+        (o.status.code() == Some(0)).then(|| std::fs::read_to_string(&out).unwrap()).or_else(|| {
+            eprintln!("SKIP: strace failed in the namespace: {}", String::from_utf8_lossy(&o.stderr));
+            None
+        })
+    };
+    let x = obj(&c, "libx.so");
+    let Some(control) = trace(Some(&x), "refused") else {
+        let _ = std::fs::remove_dir_all(&c.d);
+        return;
+    };
+    assert!(control.contains(&format!("\"{ADMIN}\"")) && control.contains(&format!("\"{VENDOR}\"")), "control: the refused dlopen reads both directories:\n{control}");
+    for (arg, n) in [(None, "start"), (Some(z.as_str()), "dlopen")] {
+        let t = trace(arg, n).unwrap();
+        assert!(!t.contains("execstack.d") && t.contains("execve("), "{n}: no fragment directory read:\n{t}");
+    }
     let _ = std::fs::remove_dir_all(&c.d);
 }
