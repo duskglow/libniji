@@ -1,0 +1,13 @@
+{"task": "LDSO-PANIC-RELOC",
+ "result": "No-op, findings only (coordinator #9285): release ld.so has 240 RELR offsets (173 string slices, 55 GOT, 12 other), 0 panic Locations; the named bounds do not depend on the loader",
+ "branch": "task/ldso-panic-reloc",
+ "head": "0e5513465",
+ "jobs": [{"host": "keke", "label": "ldso-panic-reloc-buildbase"}],
+ "rulings": [],
+ "informational": [
+   "Premise false for the shipped loader: ld.so's panic handler ignores PanicInfo, so fat LTO removes every Location; 415/113 presumably describe the test-only fast profile (not reproduced: that build was killed on the coordinator's note)",
+   "startup_instr_c counts a static program (ld.so never runs); EMPTY/THREE/CLOCK_CALLS are system-call counts",
+   "Per RELR offset cost about 4-5 user instructions, estimated from boot.rs, not measured"
+ ],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "no code change; premise corrected (shipped ld.so has no panic-Location relocations)", "before": 240, "after": 240, "unit": "RELR offsets in release ld.so", "measured": true}]}
