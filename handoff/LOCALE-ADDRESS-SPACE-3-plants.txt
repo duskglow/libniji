@@ -3,3 +3,7 @@
 # start-scope-bias: the start-scope answer forgets the object's load bias (a wrong address).
 start-scope-off | crates/boundary/src/ld/dlopen/dlsym.rs | perl:s/if handle == RTLD_DEFAULT && super::LOADER/if false && handle == RTLD_DEFAULT && super::LOADER/ | cargo test -p niji --test heap_meta_products a_utf8_locale_costs_no_more_address_space_than_the_references | msg:C.UTF-8 adds \d+ KiB of address space over C
 start-scope-bias | crates/boundary/src/ld/dlopen/dlsym.rs | perl:s/_ => Answer::At\(at\(o\.bias\.wrapping_add\(st\.value\)\)\),/_ => Answer::At(at(st.value)),/ | cargo test -p niji --test s27_dynlink_clauses | msg:panicked
+# base-any-run: the 3-entry need counts a run that succeeds without the locale archive again (the bisection finds the C-locale need).
+# oracle-no-archive: the oracle never reports the locale archive (every need is refused).
+base-any-run | crates/core/tests/heap_meta_products.rs | perl:s/o\.status\.success\(\) && String::from_utf8_lossy\(&o\.stderr\)\.lines\(\)\.any\(\|l\| l == "LocaleArchive: mapped"\)/o.status.success()/ | cargo test -p niji --test heap_meta_products find_over_200000_entries_bounds_its_address_space | msg:over 3 entries at layout phase \d+ KiB > issue #21
+oracle-no-archive | crates/core/tests/oracle/vm_size_at_exit.c | perl:s/if \(found\)/if (0)/ | cargo test -p niji --test heap_meta_products find_over_200000_entries_bounds_its_address_space | msg:runs without the locale archive
