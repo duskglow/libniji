@@ -24,6 +24,7 @@ mod jis;
 mod jis_tables;
 mod cjk;
 mod cjk_tables;
+mod stateful;
 pub use cjk::Which as CjkSet;
 
 use crate::locale::{Ctype, Locale};
@@ -62,13 +63,19 @@ pub enum Codec {
     /// BIG5, EUC-KR, CP949, CP932, CP936 or GB18030, built in from public mapping tables and the
     /// reference library's probed variant of each (`cjk`).
     Cjk(cjk::Which),
+    /// ISO-2022-JP (RFC 1468), stateful (`stateful`).
+    Iso2022Jp,
+    /// UTF-7 (RFC 2152), stateful (`stateful`).
+    Utf7,
+    /// UTF-7-IMAP, the modified UTF-7 of IMAP mailbox names (RFC 3501 section 5.1.3), stateful.
+    Utf7Imap,
 }
 
 /// The built-in names (compared without regard to case). The reference library's aliases of
 /// ASCII and ISO-8859-1 are the ones their charmaps list, plus every name the reference's
 /// `iconv -l` lists whose conversion a black-box probe found identical to a built-in's
 /// (`spec/encoding/iconv-names.md`, rule 5).
-const NAMES: [(&[u8], Codec); 101] = [
+const NAMES: [(&[u8], Codec); 107] = [
     (b"BIG5", Codec::Cjk(cjk::Which::Big5)),
     (b"BIG-5", Codec::Cjk(cjk::Which::Big5)),
     (b"BIG-FIVE", Codec::Cjk(cjk::Which::Big5)),
@@ -100,6 +107,12 @@ const NAMES: [(&[u8], Codec); 101] = [
     (b"UJIS", Codec::EucJp),
     (b"CSEUCPKDFMTJAPANESE", Codec::EucJp),
     (b"OSF00030010", Codec::EucJp),
+    (b"ISO-2022-JP", Codec::Iso2022Jp),
+    (b"CSISO2022JP", Codec::Iso2022Jp),
+    (b"ISO2022JP", Codec::Iso2022Jp),
+    (b"UTF-7", Codec::Utf7),
+    (b"UTF7", Codec::Utf7),
+    (b"UTF-7-IMAP", Codec::Utf7Imap),
     (b"UTF-8", Codec::Utf8),
     (b"UTF8", Codec::Utf8),
     (b"ISO-10646/UTF8", Codec::Utf8),
@@ -644,6 +657,8 @@ impl Codec {
                 Some(c) if c > 0x7FFF_FFFF || is_surrogate(c) => Dec::Invalid(4),
                 Some(c) => Dec::Char(c, 4),
             },
+            // Decoded with their shift state (`stateful`), never here.
+            Codec::Iso2022Jp | Codec::Utf7 | Codec::Utf7Imap => Dec::Invalid(1),
         }
     }
 
@@ -691,6 +706,8 @@ impl Codec {
             }
             Codec::Utf32(fixed) => (c <= 0x10_FFFF).then(|| put(out, c, 4, fixed.unwrap_or(Order::Le))),
             Codec::Ucs4(o) => (c <= 0x7FFF_FFFF).then(|| put(out, c, 4, o)),
+            // Encoded with their shift state (`stateful`), never here.
+            Codec::Iso2022Jp | Codec::Utf7 | Codec::Utf7Imap => None,
         }
     }
 
@@ -712,6 +729,7 @@ impl Codec {
             Codec::Ucs2(o) => Some((2, o)),
             Codec::Utf32(o) => Some((4, o.unwrap_or(Order::Le))),
             Codec::Ucs4(o) => Some((4, o)),
+            Codec::Iso2022Jp | Codec::Utf7 | Codec::Utf7Imap => None,
         }
     }
 
@@ -881,6 +899,10 @@ pub struct State {
     pub order: Option<Order>,
     /// Whether the target's BOM was written.
     pub bom_written: bool,
+    /// The shift state of a stateful source (`stateful`; 0: initial).
+    pub dec: u32,
+    /// The shift state of a stateful target (`stateful`; 0: initial).
+    pub enc: u32,
 }
 
 /// A conversion descriptor.
@@ -910,8 +932,8 @@ pub struct Outcome {
 }
 
 impl Conv {
-    /// `iconv(cd, NULL, NULL, …)`: back to the initial state (nothing to write: no codec has
-    /// shift states).
+    /// `iconv(cd, NULL, NULL, NULL, NULL)`: back to the initial state, writing nothing (with an
+    /// output buffer the call is [`Conv::flush`]).
     pub fn reset(&mut self) {
         self.state = State::default();
     }
@@ -930,6 +952,9 @@ impl Conv {
             dst.copy_from_slice(bom);
             written = bom.len();
             self.state.bom_written = true;
+        }
+        if stateful::either(self.from, self.to) {
+            return stateful::convert(self, input, out, loc, written);
         }
         let fast = if self.from.ascii_source() { self.to.ascii_unit() } else { None };
         let unit_runs = self.from.unit_form(Some(Order::Le)).is_some() && matches!(self.to.ascii_unit(), Some((1, _)));
@@ -1110,41 +1135,18 @@ impl Conv {
         if !self.translit {
             return None;
         }
-        let all = |chars: &mut dyn Iterator<Item = u32>, buf: &mut [u8; 64]| -> Option<usize> {
+        let to = self.to;
+        let n = translit(c, loc, |chars| {
             let mut at = 0;
             for ch in chars {
                 let mut one = [0u8; 8];
-                let n = self.to.encode(ch, &mut one)?;
+                let n = to.encode(ch, &mut one)?;
                 buf.get_mut(at..at + n)?.copy_from_slice(one.get(..n)?);
                 at += n;
             }
             Some(at)
-        };
-        match loc.ctype() {
-            Ctype::File(f) => {
-                if let Some(t) = f.translit(&[c]) {
-                    for alt in t.alternatives() {
-                        if let Some(n) = all(&mut alt.chars(), buf) {
-                            return Some((n, true));
-                        }
-                    }
-                }
-                let missing = f.default_missing();
-                if missing.is_empty() {
-                    return None;
-                }
-                all(&mut missing.chars(), buf).map(|n| (n, true))
-            }
-            Ctype::C | Ctype::CUtf8 => {
-                let mut d = [0u32; 32];
-                if let Some(len) = derived_translit(c, matches!(loc.ctype(), Ctype::CUtf8), &mut d) {
-                    if let Some(n) = all(&mut d.iter().take(len).copied(), buf) {
-                        return Some((n, true));
-                    }
-                }
-                all(&mut core::iter::once(u32::from(b'?')), buf).map(|n| (n, true))
-            }
-        }
+        })?;
+        Some((n, true))
     }
 
     /// The descriptor as words for the `iconv_t` heap block: the two codecs (tag, charmap
@@ -1157,7 +1159,8 @@ impl Conv {
             Some(Order::Le) => 1,
             Some(Order::Be) => 2,
         };
-        [ft, fc, tt, tc, usize::from(self.translit) | usize::from(self.ignore) << 1, order | usize::from(self.state.bom_written) << 2]
+        let shift = usize::try_from(self.state.dec).unwrap_or(0) << 8 | usize::try_from(self.state.enc).unwrap_or(0) << 40;
+        [ft, fc, tt, tc, usize::from(self.translit) | usize::from(self.ignore) << 1, order | usize::from(self.state.bom_written) << 2 | shift]
     }
 
     /// The descriptor [`Conv::to_words`] stored; `charmap_at` turns a recorded address back
@@ -1172,6 +1175,8 @@ impl Conv {
                 _ => return None,
             },
             bom_written: st & 4 != 0,
+            dec: u32::try_from((st >> 8) & 0xFFFF_FFFF).unwrap_or(0),
+            enc: u32::try_from((st >> 40) & 0xFFFF).unwrap_or(0),
         };
         Some(Conv { from: untag(ft, fc, charmap_at)?, to: untag(tt, tc, charmap_at)?, translit: flags & 1 != 0, ignore: flags & 2 != 0, state })
     }
@@ -1182,6 +1187,37 @@ impl Conv {
 // by those names. An impl placed before `impl Conv` renames them and drops both from hot text.
 impl Memo {
     const EMPTY: Memo = Memo { slots: [MemoSlot { char: 0, len: MEMO_UNUSED, bytes: [0; MEMO_BYTES] }; MEMO_SLOTS] };
+}
+
+/// The transliteration of `c` under `loc` (D-6.9): each candidate in turn, as code points, until
+/// `all` (which encodes a whole candidate, or fails) accepts one; then the locale's default for
+/// a missing character. `all`'s result; `None` when it accepted nothing.
+fn translit(c: u32, loc: &Locale, mut all: impl FnMut(&mut dyn Iterator<Item = u32>) -> Option<usize>) -> Option<usize> {
+    match loc.ctype() {
+        Ctype::File(f) => {
+            if let Some(t) = f.translit(&[c]) {
+                for alt in t.alternatives() {
+                    if let Some(n) = all(&mut alt.chars()) {
+                        return Some(n);
+                    }
+                }
+            }
+            let missing = f.default_missing();
+            if missing.is_empty() {
+                return None;
+            }
+            all(&mut missing.chars())
+        }
+        Ctype::C | Ctype::CUtf8 => {
+            let mut d = [0u32; 32];
+            if let Some(len) = derived_translit(c, matches!(loc.ctype(), Ctype::CUtf8), &mut d) {
+                if let Some(n) = all(&mut d.iter().take(len).copied()) {
+                    return Some(n);
+                }
+            }
+            all(&mut core::iter::once(u32::from(b'?')))
+        }
+    }
 }
 
 fn tag(c: Codec) -> (usize, usize) {
@@ -1199,6 +1235,9 @@ fn tag(c: Codec) -> (usize, usize) {
         Codec::Charmap(cm) => (14, core::ptr::from_ref(cm.0).expose_provenance()),
         Codec::EucJp => (15, 0),
         Codec::Cjk(w) => (16 + cjk::Which::ALL.iter().position(|&x| x == w).unwrap_or(0), 0),
+        Codec::Iso2022Jp => (22, 0),
+        Codec::Utf7 => (23, 0),
+        Codec::Utf7Imap => (24, 0),
     }
 }
 
@@ -1217,6 +1256,9 @@ fn untag(t: usize, addr: usize, charmap_at: &dyn Fn(usize) -> &'static Charmap) 
         14 if addr != 0 => Codec::Charmap(CharmapRef(charmap_at(addr))),
         15 => Codec::EucJp,
         16..=21 => Codec::Cjk(*cjk::Which::ALL.get(t - 16)?),
+        22 => Codec::Iso2022Jp,
+        23 => Codec::Utf7,
+        24 => Codec::Utf7Imap,
         _ => return None,
     })
 }
