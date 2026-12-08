@@ -42,7 +42,7 @@ static void conv(const char *to, const char *from, const void *in, size_t n, siz
     hex(out, room - ol);
     op = (char *)out; ol = room;
     size_t f = iconv(cd, NULL, NULL, &op, &ol);
-    str(" flush="); num((long)f);
+    str(" flush="); num((long)f); str(":"); hex(out, room - ol);
     ip = (char *)in; il = n; op = (char *)out; ol = room;
     iconv(cd, &ip, &il, &op, &ol);
     str(" after=");
