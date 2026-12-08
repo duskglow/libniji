@@ -1,0 +1,170 @@
+.TH ZIC 8 "libniji 2.39" "libniji" "System Administration"
+.SH NAME
+zic \- compile time zone source files into TZif files
+.SH SYNOPSIS
+.B zic
+[\fB\-\-version\fR] [\fB\-\-help\fR] [\fB\-v\fR]
+.br
+.RB [ \-b
+.IR slim | fat ]
+.RB [ \-d
+.IR directory ]
+.RB [ \-l
+.IR timezone ]
+.RB [ \-L
+.IR leapsecondfile ]
+.br
+.RB [ \-p
+.IR timezone ]
+.RB [ \-t
+.IR file ]
+.RI [ filename " ...]"
+.SH DESCRIPTION
+.B zic
+reads time zone source text from the named files (standard input when no
+file is named, or when a name is
+.BR \- )
+and writes one binary TZif file for each zone it defines, plus a link for
+each alias the input declares.
+These are the files that
+.BR localtime (3)
+and
+.BR tzset (3)
+read when the
+.B TZ
+environment variable names a zone.
+.PP
+The input is made of lines.
+Text after a
+.B #
+is a comment, and blank lines are ignored.
+A line starts with one of these keywords:
+.TP
+.B Rule
+Names a set of daylight saving rules: the name, the first and last year the
+rule applies, the month, the day (a number, or a form such as
+.B lastSun
+or
+.BR Sun>=8 ),
+the time of day, the amount of time saved, and a letter or string that is
+substituted into the zone's abbreviation.
+.TP
+.B Zone
+Names a zone and gives its history: the offset from UT, the rules in
+force (a rule name, a fixed amount, or
+.BR \- ),
+the abbreviation format, and an optional end time.
+Continuation lines, which have no keyword, give later periods of the zone.
+.TP
+.B Link
+Makes a second name for an existing zone.
+.TP
+.B Leap
+Declares a leap second.
+Leap lines are read from the file named with
+.BR \-L .
+.PP
+A time of day may carry a suffix:
+.B w
+for wall clock time (the default),
+.B s
+for standard time, and
+.BR u ,
+.B g
+or
+.B z
+for universal time.
+.SH OPTIONS
+.TP
+.B \-\-help
+Print a usage message on standard output and exit with status 0.
+.TP
+.B \-\-version
+Print the program name and version on standard output and exit with status 0.
+.TP
+.BI \-b " bloat"
+Choose the output size.
+.B fat
+(the default) also writes explicit transitions up to the year 2037, for
+readers that do not understand the trailing POSIX TZ string.
+.B slim
+leaves out what that string can reproduce.
+Any other value is an error.
+.TP
+.BI \-d " directory"
+Write the output files under
+.I directory
+instead of
+.IR /usr/share/zoneinfo .
+.TP
+.BI \-l " timezone"
+After compiling, make
+.I timezone
+the local time zone by linking it to the name
+.B localtime
+in the output directory (or to the name given with
+.BR \-t ).
+.TP
+.BI \-L " leapsecondfile"
+Read leap second lines from
+.IR leapsecondfile .
+.TP
+.BI \-p " timezone"
+Link
+.I timezone
+to the name
+.B posixrules
+in the output directory.
+The argument
+.B \-
+means that no such link is made.
+.TP
+.BI \-t " file"
+Name the link that
+.B \-l
+creates, instead of
+.BR localtime .
+.TP
+.B \-v
+Accepted for compatibility; it has no effect.
+.TP
+.B \-s
+Accepted for compatibility and ignored.
+.TP
+.BI \-y " type"
+Accepted for compatibility and ignored.
+.TP
+.BI \-r " range"
+Not supported: the program says so and exits with status 1.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Every input was read and every output was written.
+.TP
+.B 1
+An input file could not be opened, the input contained an error (the message
+names the file and line), an output file or link could not be written, an
+option was invalid, or memory was exhausted.
+A usage error also prints the usage message on standard error.
+.SH FILES
+.TP
+.I /usr/share/zoneinfo
+Default output directory.
+.TP
+.I /usr/share/zoneinfo/localtime
+The link made by
+.BR \-l .
+.SH EXAMPLES
+Compile a source file into a scratch directory and list one zone's
+transitions:
+.PP
+.RS
+.nf
+zic \-d /tmp/zones europe
+TZDIR=/tmp/zones zdump \-v Europe/Paris
+.fi
+.RE
+.SH "SEE ALSO"
+.BR zdump (8),
+.BR tzset (3),
+.BR localtime (3)
