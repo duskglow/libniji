@@ -190,10 +190,9 @@ impl core::fmt::Debug for CacheRef<'_> {
 }
 
 /// `$PLATFORM` as a search sees it ([`Ctx::platform`]): a name, or the CPU features and the vendor
-/// function it is decided from when a path first expands the token (D-27.111). Program start then
-/// never asks the CPU's vendor unless a path names `$PLATFORM`; the boundary's vendor function keeps
-/// its answer, so a process asks at most once. A plain function, not a closure object, for the
-/// reason [`CacheRef::Lazy`] gives.
+/// function it is decided from when a path expands the token (D-27.111). Program start then
+/// never asks the CPU's vendor unless a path names `$PLATFORM`. A plain function, not a closure
+/// object, for the reason [`CacheRef::Lazy`] gives.
 #[derive(Clone, Copy)]
 pub enum PlatformRef<'a> {
     /// A name decided already.

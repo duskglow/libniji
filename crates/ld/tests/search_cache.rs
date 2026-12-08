@@ -625,7 +625,8 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     // Every feature bit set; the OS state decides the level: AVX-512 (v4), AVX (v3), none (v2).
     let cpu = |xcr0: u64| Features { leaf1_ecx: u32::MAX, leaf1_edx: u32::MAX, leaf7_ebx: u32::MAX, leaf7_ecx: u32::MAX, leaf7_edx: u32::MAX, ext1_ecx: u32::MAX, xcr0 };
     let (v4, v3, v2) = (0xe7, 0x7, 0x0);
-    let (intel, other): (fn() -> bool, fn() -> bool) = (|| true, || false);
+    let intel: fn() -> bool = || true;
+    let other: fn() -> bool = || false;
     let never: fn() -> bool = || panic!("the vendor was asked");
     assert_eq!(Native::hwcaps(&cpu(v3)).len(), 2, "the v3 fixture");
     assert_eq!(Native::platform(&cpu(v4), intel), "haswell");
