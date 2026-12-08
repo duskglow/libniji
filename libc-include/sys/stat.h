@@ -7,8 +7,20 @@
 #endif
 
 #include <features.h>
+/* The kernel's struct statx, struct statx_timestamp and STATX_* names (with what <linux/stat.h> itself includes) where
+   its UAPI header is reachable, in the configurations that declare statx, as the reference takes them (black-box probe,
+   HEADERS-STATX-KERNEL): the members of the installed kernel's interface (stx_atomic_write_unit_min with 6.12), and a
+   program that also includes <linux/stat.h>, before or after, sees the one definition of each. */
+#ifdef __USE_GNU
+# ifdef __has_include
+#  if __has_include (<linux/stat.h>)
+#   include <linux/stat.h>
+#  endif
+# endif
+#endif
 
 __NIJI_BEGIN_C
+
 
 #if 1
 # if __NIJI_POSIX >= 200809
@@ -123,77 +135,6 @@ struct stat64 {
 struct timespec {
   long tv_sec;
   long tv_nsec;
-};
-# endif
-#endif
-#if defined __USE_GNU
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
-};
-# endif
-# ifndef __NIJI_D_struct_statx
-#  define __NIJI_D_struct_statx 1
-struct statx {
-  unsigned int stx_mask;
-  unsigned int stx_blksize;
-  unsigned long long stx_attributes;
-  unsigned int stx_nlink;
-  unsigned int stx_uid;
-  unsigned int stx_gid;
-  unsigned short stx_mode;
-  unsigned short __spare0[1];
-  unsigned long long stx_ino;
-  unsigned long long stx_size;
-  unsigned long long stx_blocks;
-  unsigned long long stx_attributes_mask;
-  struct statx_timestamp stx_atime;
-  struct statx_timestamp stx_btime;
-  struct statx_timestamp stx_ctime;
-  struct statx_timestamp stx_mtime;
-  unsigned int stx_rdev_major;
-  unsigned int stx_rdev_minor;
-  unsigned int stx_dev_major;
-  unsigned int stx_dev_minor;
-  unsigned long long stx_mnt_id;
-  unsigned int stx_dio_mem_align;
-  unsigned int stx_dio_offset_align;
-  unsigned long long __spare3[12];
-};
-# endif
-# ifndef __NIJI_D_struct_statx_timestamp
-#  define __NIJI_D_struct_statx_timestamp 1
-struct statx_timestamp {
-  long long tv_sec;
-  unsigned int tv_nsec;
-  int __reserved;
 };
 # endif
 #endif
@@ -813,9 +754,6 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # ifndef STATX_MNT_ID
 #  define STATX_MNT_ID 4096U
 # endif
-# ifndef STATX_MNT_ID_UNIQUE
-#  define STATX_MNT_ID_UNIQUE 16384U
-# endif
 # ifndef STATX_MODE
 #  define STATX_MODE 2U
 # endif
@@ -837,6 +775,40 @@ extern int mknodat (int, const char *, unsigned int, unsigned long) __NIJI_NOTHR
 # ifndef STATX__RESERVED
 #  define STATX__RESERVED 2147483648U
 # endif
+#endif
+
+#if defined __USE_GNU && !defined _LINUX_STAT_H
+/* Without the kernel's header, what the reference gives then (black-box probe, HEADERS-STATX-KERNEL): the members up to
+   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
+   kernel's 256 bytes reserved (8-aligned); every STATX_* name above but STATX_MNT_ID_UNIQUE. */
+struct statx_timestamp {
+  __INT64_TYPE__ tv_sec;
+  __UINT32_TYPE__ tv_nsec;
+  __INT32_TYPE__ __niji_reserved;
+};
+struct statx {
+  __UINT32_TYPE__ stx_mask;
+  __UINT32_TYPE__ stx_blksize;
+  __UINT64_TYPE__ stx_attributes;
+  __UINT32_TYPE__ stx_nlink;
+  __UINT32_TYPE__ stx_uid;
+  __UINT32_TYPE__ stx_gid;
+  __UINT16_TYPE__ stx_mode;
+  __UINT16_TYPE__ __niji_spare0;
+  __UINT64_TYPE__ stx_ino;
+  __UINT64_TYPE__ stx_size;
+  __UINT64_TYPE__ stx_blocks;
+  __UINT64_TYPE__ stx_attributes_mask;
+  struct statx_timestamp stx_atime;
+  struct statx_timestamp stx_btime;
+  struct statx_timestamp stx_ctime;
+  struct statx_timestamp stx_mtime;
+  __UINT32_TYPE__ stx_rdev_major;
+  __UINT32_TYPE__ stx_rdev_minor;
+  __UINT32_TYPE__ stx_dev_major;
+  __UINT32_TYPE__ stx_dev_minor;
+  __UINT64_TYPE__ __niji_spare2[14];
+};
 #endif
 
 /* XSH <sys/stat.h>: the file type tests, with the S_IFMT bits of st_mode. The bits are spelled as values, not as the
