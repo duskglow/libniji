@@ -4,6 +4,6 @@
  "head": "1135f7a06",
  "jobs": [{"host": "mei", "label": "wl-kits-red-causes-kits"}],
  "rulings": [{"item": "The release criterion's wl_kits verdict differs by host: tree.tar differs (keke 30afe5ba72d1, mei 006fe7b231e5) and du static flips (keke 1.151, mei below glibc on both trees)", "recommendation": "name keke as the criterion's host, or ship one tree.tar to every host (story WL-KITS-ONE-INPUT)"}],
- "informational": ["CTYPE-OBJECTS-SETLOCALE-3 (0651a9714, merged dec27a871) made every dynamic start that changes LC_CTYPE build the dlopen loader state: 113 -> 136 faults for ls --version between the 11-23 and 11-24 products; its own measurements did not cover a dynamic start that changes LC_CTYPE", "du static faults regressed between de86ab08b and 623550dac (keke 3544 -> 3786 per 10 runs); not bisected; heap-walk-address-space's in-place fit change is the likely cause"],
+ "informational": ["CTYPE-OBJECTS-SETLOCALE-3 (0651a9714, merged dec27a871) made every dynamic start that changes LC_CTYPE build the dlopen loader state: 113 -> 136 faults for ls --version between the 11-23 and 11-24 products", "du static faults regressed between de86ab08b and 623550dac (keke 3544 -> 3786 per 10 runs); not bisected; heap-walk-address-space's in-place fit change is the likely cause"],
  "refused": [],
  "impact": [{"kind": "none", "what": "findings only; proposals rank the fixes", "before": null, "after": null, "unit": null, "measured": true}]}
