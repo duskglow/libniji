@@ -1,0 +1,15 @@
+{"task": "HOT-TEXT-BOUNDS-TABLE-2",
+ "result": "origin/next eb631ebb9 merged into the bounds table: EMPTY_CALLS 24->25, THREE_CALLS 51->52, CLOCK_CALLS 24->25 carried into hot_text_bounds.tsv rows with history lines (constants stay gone); gate green, plants 3/3, hot_text_products verdicts the same as next's",
+ "branch": "task/hot-text-bounds-table-2",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "hot-text-bounds-table-2-gate"}, {"host": "mei", "label": "hot-text-bounds-table-2-plants"}, {"host": "mei", "label": "hot-text-bounds-table-2-precheck"}],
+ "rulings": [],
+ "informational": [
+   "The parent story's handoff/HOT-TEXT-BOUNDS-TABLE-plants.txt plant empty-calls matches EMPTY_CALLS 24, which no longer exists after this merge; handoff/HOT-TEXT-BOUNDS-TABLE-2-plants.txt plants the three changed rows instead",
+   "Gate COUNT lines on mei (Skylake-SP): dynamic empty 25, three 52, clock 25 calls besides openat: each at its new bound, so the next start-up call turns the test red again"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "HOT-TEXT-BOUNDS-TABLE can merge: the branch now holds next's three raised bounds in the table", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "none", "what": "bound values: identical to next's (3 rows changed, 16 unchanged); hot_text_products verdicts identical to next's CI gate (37 tests) plus 2 table-harness tests", "before": null, "after": null, "unit": null, "measured": true}
+ ]}

@@ -5,3 +5,7 @@
 empty-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(EMPTY_CALLS\t)25\t/${1}24\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:empty: [0-9]+ calls besides [0-9]+ openat, over the bounds 24 and
 three-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(THREE_CALLS\t)52\t/${1}51\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:three: [0-9]+ calls besides [0-9]+ openat, over the bounds 51 and
 clock-calls-pre-ruling | crates/core/tests/data/hot_text_bounds.tsv | perl:s/^(CLOCK_CALLS\t)25\t/${1}24\t/m | cargo test -p niji --test hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds | msg:clock: [0-9]+ calls besides [0-9]+ openat, over the bounds 24 and
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# empty-calls-pre-ruling: CAUGHT, caught by hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds
+# three-calls-pre-ruling: CAUGHT, caught by hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds
+# clock-calls-pre-ruling: CAUGHT, caught by hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds
