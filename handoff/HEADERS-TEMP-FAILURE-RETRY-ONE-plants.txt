@@ -1,0 +1,15 @@
+# HEADERS-TEMP-FAILURE-RETRY-ONE plants: a macro two installed headers define has one text.
+# Catchers: spec/tools/header_checks/samedef.py (problems() and its units, run by --only samedef).
+# signal.h's copy with another local name (the defect as found): the texts differ.
+tfr-signal-local | headers/signal.h.in | lit:# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; })) ==> # define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __result; do __result = (long int) (expression); while (__result == -1L && errno == EINTR); __result; })) | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF TEMP_FAILURE_RETRY: defined differently in signal\.h, unistd\.h
+# unistd.h's copy differs only in white space between tokens (C compares it too).
+tfr-unistd-space | headers/unistd.h.in | lit:# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do ==> # define TEMP_FAILURE_RETRY(expression) (__extension__({ long int __niji_r; do | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF TEMP_FAILURE_RETRY: defined differently in signal\.h, unistd\.h
+# signal.h's copy guarded again with another text (a program gets the first header's text: no redefinition in the
+# all-headers unit; only the per-header comparison sees it).
+tfr-signal-guarded | headers/signal.h.in | perl:s/^# define TEMP_FAILURE_RETRY\(expression\) \(__extension__ .*$/# ifndef TEMP_FAILURE_RETRY\n#  define TEMP_FAILURE_RETRY(expression) (expression)\n# endif/m | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF TEMP_FAILURE_RETRY: defined differently
+# A known difference unlisted: the list is the only way past the check.
+listed-row-gone | headers/samedef-listed.tsv | lit:NOP	arpa/telnet.h,scsi/scsi.h	reference: ==> NOPX	arpa/telnet.h,scsi/scsi.h	reference: | python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF NOP: defined differently in arpa/telnet\.h, scsi/scsi\.h
+# A listed row without its reason.
+listed-no-reason | headers/samedef-listed.tsv | lit:SSIZE_MAX	dirent.h,limits.h	reference: ==> SSIZE_MAX	dirent.h,limits.h	probed: | python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF SSIZE_MAX: headers/samedef-listed\.tsv gives no reason
+# The candidate pre-filter skipping a header that defines a shared name (only exact skips are allowed).
+filter-too-narrow | spec/tools/header_checks/samedef.py | lit:    return {f for files in by_name.values() if len(files) > 1 for f in files} ==>     return {f for files in by_name.values() if len(files) > 1 for f in files if f != "signal.h"} | python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF L_INCR: defined differently in sys/file\.h, unistd\.h

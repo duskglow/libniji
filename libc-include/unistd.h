@@ -2627,9 +2627,11 @@ __NIJI_FORTIFY_FN int ttyname_r (int __p0, char *__p1, unsigned long __p2) __NIJ
 # endif
 #endif
 
-/* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. */
+/* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. signal.h carries this text token for
+   token (header_checks/samedef.py); the local is in libniji's own name space, so no other implementation's local
+   (`__result` is a common one) in the expression is shadowed. */
 #if defined __USE_GNU
-# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __result; do __result = (long int) (expression); while (__result == -1L && errno == EINTR); __result; }))
+# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
 #endif
 
 __NIJI_END_C
