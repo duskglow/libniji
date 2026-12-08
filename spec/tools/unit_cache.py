@@ -728,7 +728,7 @@ def self_test(inc, base):
         os.makedirs(w)
         kw = {"capture_output": True, "text": True}
         if stdin:
-            cmd = ["gcc", "-nostdinc", "-fsyntax-only", "-x", "c", "-"]
+            cmd = ["gcc", "-std=gnu11", "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-fsyntax-only", "-x", "c", "-"]
             kw["input"] = text
         else:
             with open(os.path.join(w, "u.c"), "w") as f:
@@ -740,9 +740,17 @@ def self_test(inc, base):
         return how, r.returncode, r.stdout.replace(w, "<w>"), r.stderr.replace(w, "<w>")
 
     def step(what, want, text="#include <stdio.h>\nint niji_u;\n", rc=None, stdin=False):
+        global _cache
         got, ref = unit(text, False, stdin), unit(text, True, stdin)
         if got[0] != want or got[1:] != ref[1:] or rc is not None and ref[1] != rc:
             fails.append(f"{what}: cache {got}, compiler {ref[1:]}, want {want} rc {rc}")
+        # The next step reads the store as written to disk (as the next run of a check would), with this process's
+        # memo of files, trees and compilers kept (as a long-running check keeps it).
+        old = _cache
+        old.merge()
+        _cache = Store(old.dir)
+        for k in ("files", "trees", "listings", "tree_locks", "idents", "implicit", "printed"):
+            setattr(_cache, k, getattr(old, k))
 
     features = os.path.join(inc, "features.h")
     with open(features) as f:
@@ -778,6 +786,15 @@ def self_test(inc, base):
     step("standard input", "ran", text="int niji_a;\n", rc=0, stdin=True)
     step("standard input, other text", "ran", text="#error niji\n", rc=1, stdin=True)
     step("standard input, first text again", "hit", text="int niji_a;\n", rc=0, stdin=True)
+    # A fatal error after the unit read headers: gcc writes no dependency list, so nothing may be stored (stored with
+    # none, it would be reused after a header it read changed).
+    fatal = "#include <stdio.h>\n#include <niji_absent.h>\n"
+    step("standard input, fatal error", "ran", text=fatal, rc=1, stdin=True)
+    with open(features, "w") as f:
+        f.write(text + "\n#error niji planted\n")
+    step("standard input, fatal error, features.h changed", "ran", text=fatal, rc=1, stdin=True)
+    with open(features, "w") as f:
+        f.write(text)
     return fails
 
 
