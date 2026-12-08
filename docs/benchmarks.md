@@ -76,6 +76,14 @@ prints limit lines in this format from a counted run (limit = count + max(2 inst
 diffs them against the current file (LOOSE = more than 5% above the proposal, WOULD-FAIL, NEW, NO-ROW) and edits nothing.
 The owner still edits the limit files.
 
+**A counted run of `cbench_hot` runs one round per row (D-X.195).** A timing run keeps the best of 7 rounds; a count
+needs no best-of, so with `CBENCH_COUNTERS` set its `MEASURE` takes the round count from `ctr_rounds()`
+(`bench/c/cbench_counters.h`: 1 when counted) and divides by the iterations of that round. Every limited row's
+count stayed within the limits' tolerance (before/after in D-X.195), and the counted run costs about a seventh of
+its 7-round time. `python3 bench/check_counted_pass.py <exe> <source.c> <row>` checks it with a counter of its own on
+the whole process: the counted run must account for 1 round of the row, the timing run for 7. The other C benchmarks
+still count all their rounds.
+
 **The counted runs repeat exactly (D-X.159).** Every counted run executes with address randomisation off (the
 counter header `bench/c/cbench_counters.h` sets `ADDR_NO_RANDOMIZE` and re-executes the program when
 `CBENCH_COUNTERS` is set), and the user-only instructions event is part of the pinned counter group, so the kernel
