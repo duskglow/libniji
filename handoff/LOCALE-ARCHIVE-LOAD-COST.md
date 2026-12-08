@@ -1,53 +1,40 @@
-# LOCALE-ARCHIVE-LOAD-COST: handoff (leg 1, refresh at a clean boundary)
+# LOCALE-ARCHIVE-LOAD-COST: handoff (leg 2 -> leg 3)
 
-Branch task/locale-archive-load-cost, base origin/next 3c03c210b. Role mei:role s2. Scripts and data on mei in
-$HOME-relative work/locale-archive-load-cost/ (p.c probe, mk.sh layouts, inner.sh + run.sh table, summ.py, incl.py call tree,
-p2.c dlvsym split; layouts/ r1 r5 r20 dir; base-niji/ = target/niji built at the base, with its own ld.so).
+Branch task/locale-archive-load-cost, base origin/next 3c03c210b. Role mei:~/w/s2 (sync with
+~/src/liella-ops/tools/sync_role.sh --story LOCALE-ARCHIVE-LOAD-COST --base origin/next <worktree> mei s2; job labels must
+start `locale-archive-load-cost-`). Mei scratch: ~/work/locale-archive-load-cost/ (run.sh <dir holding target/niji> <work>
+<tag> + summ.py < log = median-of-3 table; A/ = after build, B/ -> base-niji; cp/ = COPY-vs-none probe copyprobe.sh).
 
-## Scope in force (COORDINATOR NOTE 13:48Z, answer to challenge #9314)
-1. FIRST: the compat-ctype lookup. publish_global (crates/boundary/src/locale.rs) calls compat_ctype_objects(),
-   six niji_dl_sym(RTLD_DEFAULT, "__ctype_*", "GLIBC_2.2.5") on the first setlocale that changes LC_CTYPE.
-   Direction: do NOT make dlsym generally cheaper. The loader notes, while it applies relocations at start (and at
-   dlopen if that matters on merit), whether a COPY of the six objects exists; publish_global reads the note. D-5.13
-   behaviour must stay identical: probe a program that copy-relocates __ctype_b (non-PIE, `.symver` to
-   __ctype_b@GLIBC_2.2.5) and one that does not, static and dynamic. Update D-5.13 if its text names the mechanism.
-2. THEN, if budget remains: the archive-specific per-category work (below).
+## Done (leg 2; commits e52b9f08d, 84b99b346, d56bc5ec6 on top of leg 1's c5dfa6e92)
+- Scope item 1 (coordinator note, #9314): the six dlvsym lookups are gone. ld.so notes, in the COPY arm of
+  crates/ld/src/reloc.rs (`noted_copy`, `NOTED_COPIES`, `Image::noted_copy`), a program COPY of a __ctype_* object whose
+  reference names GLIBC_2.2.5 and size >= 8 (size check, then a 7-byte prefix, then exact name). ProcImage keeps it in
+  CTYPE_COPIES (crates/boundary/src/ld/image.rs); StartInfo.ctype_copies (crates/rt/src/start.rs) passes its address (0:
+  none); runtime.rs copies the 6 words into locale::LOADER_CTYPE_COPIES only when non-zero; publish_global passes them;
+  the generated niji_compat_ctype_store (xtask/src/compat_objects.rs -> compat_aliases.S) writes 0's object as libc's own
+  through a local label. dlerr::keeping removed (no caller). D-5.13 amended (records + regenerated plan view).
+- Probe (mei cp/): non-PIE (6 COPY) and -fPIC PIE (6 GLOB_DAT), C.UTF-8 / en_US.UTF-8 / pending dlerror: libniji ==
+  glibc in all 6 runs, new == base build output (static program included).
+- Tests: reloc_notes_the_programs_copy_of_the_legacy_ctype_objects (crates/ld/tests/reloc.rs); conformance
+  s05_ctype_legacy_objects_got.c (no COPY) added to legacy_ctype_objects_give_an_old_binary_the_c_tables. Both green
+  at 84b99b346 (jobs l2t2, l2t4); clippy green there; static's unsafe-audit was red (slice in locale.rs), fixed in d56bc5ec6.
+- Counts at e52b9f08d (median of 3, mei, libniji; base -> after), setlocale(LC_ALL,"en_US.UTF-8") instr/faults/RSS kB/VSZ
+  kB/syscalls: archive r1 122514/47/2888/15316/21 -> 55576/28/2696/14768/14; r5, r20 the same shape (55.6k/28);
+  per-directory 214634/60/3056/15252/78 -> 149929/41/2844/14704/71. ls en_US r1 1059353/223 -> 948770/198; sort en_US r1
+  4005680/310 -> 3891351/286. REGRESSION seen there: ls LANG=C 787932 -> 788248 (+316, the name scan per COPY), fixed in
+  84b99b346 by the size + prefix reject; NOT yet re-measured.
 
-## Measured (before; mei, median of 3, user+mount ns, archive + C.utf8 dir; $HOME-relative logs/locale-archive-load-cost-before2.log)
-setlocale(LC_ALL,"en_US.UTF-8"), instr / faults / syscalls / RSS kB / VSZ kB:
-| layout | glibc | libniji |
-|---|---|---|
-| archive, 1 locale | 22764 / 13 / 11 / 2036 / 5672 | 121997 / 47 / (probe bug, see below) / 2892 / 15316 |
-| archive, 5 | 22764 / 13 / 11 / 2056 / 8564 | 122032 / 47 / - / 2972 / 18208 |
-| archive, 20 | 22764 / 13 / 11 / 2052 / 32344 | 122223 / 47 / - / 2972 / 41988 |
-| per-directory | 336083 / 29 / 81 | 214100 / 59 / - |
-| C.UTF-8 (glibc: C.utf8 dir; libniji built in) | 174163 / 26 / 84 | 82103 / 34 / - |
-Tools (whole process, instr / faults / syscalls; LANG=en_US.UTF-8 vs LANG=C), archive 1: ls -l glibc 638k/109/158 vs
-428k/96/126; libniji 1057k/225/204 vs 786k/173/164. sort glibc 9.78M/222/117 vs 1.92M/213/113; libniji 4.00M/311/140
-vs 2.21M/267/127. Nothing scales with the number of archived locales (both map the whole file).
-Probe bug: libniji syscall column read 0 (strace inherited LD_LIBRARY_PATH); fixed in inner.sh (`strace -E`), rerun.
-Split (p2.c, host archive): the six dlvsym-equivalent lookups cost libniji 64038 instr / 19 faults (glibc's dlvsym of
-the same six: 6094 / 1); the setlocale after them 69961 / 21. gdb trace (incl.py on wl_trace --list, cold.c
-cold_setlocale_enUS, --skip 1): loader entered 6x, object views built once (symbol_count 11.9k, image_view 10.6k,
-versym_versions 6.7k, own_object 5.6k); intern_locked 23.8k; replace 18k; find_named x12 ~10.7k; name-table scan
-(archive::lookup) ~1.3k.
-
-## Done (commit on this branch, WIP)
-- find_cached: once the archive record is settled for the name (found, codeset matching), later categories come
-  straight from the record (Looked::settled_category); anything else takes the unchanged search. Test:
-  locale_data find_cached_answers_every_category_as_find extended with a damaged LC_TIME slot (must fall through to
-  the directory, both orders). Job locale-archive-load-cost-t1: that test + core lib locale tests ok, so built.
-  Quick count (host archive): 122.0k -> 119.8k instr, faults 47 -> 47. NOT yet: plants, gate, xtask test, fullprof,
-  layout-bins diff, the median-of-3 table with base-niji run through its own ld.so.
-
-## Archive leads for step 2
-- crates/locale/src/archive.rs (our localedef, D-31.25) already has name_hash and the slot placement (slot_at):
-  the reader could probe by hash (1-3 slots) instead of scanning 907 slots (3 pages, ~1.3k instr); keep the scan as
-  the fallback when the probe misses, so a damaged hash cannot hide a name (no loss of safety).
-- find_named x12 / intern / replace dominate the rest; faults: 13 above builtin C.UTF-8.
+## Running at hand-over (started on d56bc5ec6, tree fc1386a62db2)
+- locale-archive-load-cost-plants3: cargo xtask plants handoff/LOCALE-ARCHIVE-LOAD-COST-plants.txt (6 plants), --dir
+  ~/work/locale-archive-load-cost/plants-l2c.
+- locale-archive-load-cost-check3: xtask so, recount (tag after-l4 in its log; compare with base-l2 rows in
+  ~/logs/locale-archive-load-cost-counts2.log via summ.py), the two tests, clippy, static.
 
 ## Exact next step
-Read the loader's relocation pass (niji_ld reloc pass1, COPY handling) and how libc reads loader state
-(LOADER_DLSYM in crates/boundary/src/posix/s27_dynlink); design the note; probe old-binary COPY vs none.
-Plants file to add: settled-category plant `lit:let Some((Some(record), Some(true))) = self.record else { return None };
-==> let Some((Some(record), _)) = self.record else { return None };` needs a codeset-mismatch archive case first.
+1. Read both job logs (tail; `grep -E "CAUGHT|SURVIVED|plants:"` for plants). If check3's ls/sort LANG=C rows are not
+   <= base-l2's (787932 / 2209330 for r1), find why before anything else.
+2. Run the direct-tier gate: `cargo xtask affected --run --base origin/next` via ~/bin/gate 16G under jobrun
+   (label locale-archive-load-cost-gate), then `cargo xtask precheck --jobs <labels> --head <sha>`.
+3. Leg 1's find_cached change has no plant yet (needs a codeset-mismatch archive case); the hash-probe lookup
+   (archive.rs name_hash/slot_at) was not started: report both as remaining unless budget allows.
+4. Report: handoff/reports/LOCALE-ARCHIVE-LOAD-COST.json, ops handback-check, hand-back with JOBS:.
