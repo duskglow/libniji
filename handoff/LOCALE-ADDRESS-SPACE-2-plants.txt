@@ -3,3 +3,6 @@
 # whole-step-find: the same, seen by find over 200000 entries under a limit (the original red).
 whole-step-rt | crates/rt/src/heap.rs | perl:s/\(1\.\.=step\)\.rev\(\)/(step..=step).rev()/ | cargo test -p niji-rt --test heap_and_sync a_segment_after_the_first_maps_one_growth_step_first | msg:the refused step maps the 3 slabs
 whole-step-find | crates/rt/src/heap.rs | perl:s/\(1\.\.=step\)\.rev\(\)/(step..=step).rev()/ | cargo test -p niji --test heap_meta_products find_over_200000_entries_bounds_its_address_space | msg:a later heap segment not placed under the limit
+# cargo xtask plants results (job locale-address-space-2-plants3, head 1b5c94aa1; 2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# whole-step-rt: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# whole-step-find: CAUGHT, caught by heap_meta_products find_over_200000_entries_bounds_its_address_space (a later heap segment not placed under the limit)

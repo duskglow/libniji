@@ -1,0 +1,17 @@
+{"task": "LOCALE-ADDRESS-SPACE-2", "model": "opus", "tokens": null,
+ "result": "Heap segment growth maps the slabs that fit when a step is refused: find over 200000 entries 776 -> 8 KiB over its at-exit mapping (red green, allowance 548 unchanged), least ulimit -v -768 KiB; the dlsym start-scope fix (C.UTF-8 +592 -> +76, en_US.UTF-8 +3584 -> +3068 vs reference +2988) waits on task/locale-address-space-2-dlsym per ruling #9300",
+ "branch": "task/locale-address-space-2", "head": "1b5c94aa1",
+ "jobs": [{"host": "shiki", "label": "locale-address-space-2-gate2"}, {"host": "shiki", "label": "locale-address-space-2-plants3"}],
+ "superseded": ["locale-address-space-2-gate (head with fix 2; red on find_over_200000's issue #21 check, cause of the split; stopped)", "locale-address-space-2-plants (baseline timed out: plant commands rebuilt the products)", "locale-address-space-2-plants2 (tree with fix 2; stopped)", "locale-address-space-2-t1, -t2, -t3, -base (measurements)"],
+ "rulings": [{"item": "#9300 answered mid-run: fix 2 lands as its own story after a maps diff explains the 3.7 MiB the 3-entry find run no longer needs", "recommendation": "brief it on task/locale-address-space-2-dlsym (af0866fd1)"}],
+ "informational": ["The gate escalated to FULL (crates/libc-so/startup-state.list, the predecessor's change): FULL is the train's; the run covered precheck steps and the changed crates' tests", "FIND_PLACEMENT_SLACK (548) could tighten: the most over is now 8 KiB on Haswell-EP; Zen 1 and Skylake-SP not measured", "C VmSize at exit +4 KiB on the fix-2 branch only (the libraries' text)"],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "find_over_200000_entries_bounds_its_address_space, most KiB over its at-exit mapping (8 phases, Haswell-EP)", "before": 776, "after": 8, "unit": "KiB", "measured": true},
+  {"kind": "size", "what": "find over 200000 entries, least ulimit -v at phase 4096 (merged head before fix)", "before": 45608, "after": 44840, "unit": "KiB", "measured": true},
+  {"kind": "unblock", "what": "LOCALE-ADDRESS-SPACE (owed #257) lands with the ruled heap fix", "before": null, "after": null, "unit": null, "measured": false},
+  {"kind": "coverage", "what": "rt heap test extended (refused step inside the window) and plants", "before": 0, "after": 2, "unit": "plants caught", "measured": true}
+ ],
+ "improvement": "Plant commands must not rebuild the products (the tool builds them; a second build timed the baseline out): docs/plants.md could say so next to the cmd field",
+ "next_step": "Brief the fix-2 story (maps diff of find over 3 entries with and without the start scope, then the issue #21 check per ruling #9300)",
+ "report_file": "handoff/LOCALE-ADDRESS-SPACE-2.md"}
