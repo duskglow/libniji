@@ -1,59 +1,51 @@
-# DIFFERENCES-DOC-FRAGMENTS: handoff (shift 1 -> 2)
+# DIFFERENCES-DOC-FRAGMENTS: handoff (shift 2)
 
-Branch task/differences-doc-fragments; head: the WIP commit after this note. Role keke:~/w/n2. Decision id reserved:
-D-X.194 (write records/decisions/D-X/D-X.194.toml; plan/07-decisions is train-owned).
+Branch task/differences-doc-fragments; role keke:~/w/n2. Decision D-X.194 (records/decisions/D-X/D-X.194.toml).
+Claim: team #20.
 
-## Decisions in force (shift 1)
+## Decisions in force
 
 * Model = spec/abi/PROVENANCE (D-X.172), not the release notes: the document is a TRAIN-OWNED view rendered by
-  `cargo xtask records-gen` (records/views.toml now has view `differences`, kind `differences`, dir
-  docs/differences.d, head docs/differences.d/layout.md). Why: a branch that regenerates a shared generated file
-  still conflicts with a concurrent one (both append to the same table); train-owned means branches never touch
-  docs/differences-from-glibc.md, the train runs records-gen --in-place after composing (TRAIN_GENERATORS), and the
-  `path =` line makes CI (ops/ci.py train_owned_files, VIEW_PATH_RE) and precheck hold a branch that hand-edits it.
-  Out-of-date check = static `records-gen` (advisory on a branch, fatal under NIJI_TRAIN=1) + `records-gen --check`.
+  `cargo xtask records-gen` (records/views.toml view `differences`, kind `differences`, dir docs/differences.d, head
+  docs/differences.d/layout.md). Why: a branch that regenerates a shared generated file still conflicts with a
+  concurrent one (both append to the same table). The branch therefore does NOT commit the regenerated document (it
+  stays as at the merge base; precheck reads views.toml at the head and would call an edit train-owned red); the train
+  runs records-gen --in-place after composing. Out-of-date check = static `records-gen` (advisory on a branch, fatal
+  under NIJI_TRAIN=1) + `records-gen --check`.
 * Fragment: docs/differences.d/<table>/<slug>.md = `---` / `order: <n>` / `---` / one `<key>: <cell>` per column
-  (keys from the layout's marker `@rows <table>: <keys>`); rows sorted by (order, path). layout.md = every non-row
-  line + markers. A bare `|` in a cell is rejected (write `\|`).
-* Migration: scratch script ~/w/.scratch/DIFFERENCES-DOC-FRAGMENTS/split.py (copy it to
-  handoff/differences-doc-fragments/split.py for the record). Output already in the tree: 403 rows, 13 tables
-  (behaviour 326 incl. 6 moved, cleanup 6, user-facing 18, utilities 14, iconv 6, libm-* 33, libmvec 1).
-  Two repairs, explained: (1) 3 rows (old lines 84, 217, 263) had a bare `|` inside a code span (GitHub splits the
-  cell): written `\|`; (2) 6 rows of "Candidates for cleanup" (old lines 599, 601-605) had the Behaviour table's five
-  columns in a four-column table (the fifth cell, Clauses, was dropped when rendered): moved to the end of Behaviour.
-  Plus the one @generated first line. Everything else must be byte-identical: VERIFY (step 1 below).
-* Measured: of 105 non-merge commits since 11-09 touching the doc, 100 changed only table rows, 5 also prose; so prose
-  stays in layout.md (no per-paragraph fragments).
-* In-flight risk: a branch whose merge base predates the landing and hand-edits the doc is NOT held (CI reads
-  views.toml at the merge base) and the train's regeneration drops its row. Today only 3 stale October branches
-  touch the doc (time-spec-gaps-settle{,-2}, strto-internal-group-4). Claim posted: team #20.
+  (keys from the layout marker `@rows <table>: <keys>`); rows sorted by (order, path). A bare `|` is rejected.
+  Format and workflow: docs/differences.d/README.md.
+* oldname.rs generated_view(): NOT extended (the document is rendered from fragments, which old-name checks itself;
+  only views quoting records/ need the exemption).
 
-## Code written (uncompiled!)
+## Proof so far
 
-xtask/src/differences.rs (parse_layout, parse_fragment, load_from, render_from, rows, generated(); 4 unit tests),
-main.rs `mod differences;`, records/mod.rs ViewKind::Differences + "differences" kind, records/render.rs renders it
-first, trace.rs reads rows from fragments (problems name the fragment path), precheck.rs DOCS_ID_DIR + test
-unassigned_id_in_a_differences_fragment_is_red.
+* Byte-identical regeneration (role, `records-gen --in-place`, then diff against the committed document): the only
+  differences are line 1 (@generated), 3 rows with `\|` (old lines 84, 217, 263; each equal to the old row once
+  unescaped) and the 6 five-column rows of "Candidates for cleanup" (old lines 599, 601-605) moved, byte-identical, to
+  the end of the Behaviour table. Script: handoff/differences-doc-fragments/split.py.
+* Unit tests (cargo test -p xtask --bin xtask: differences, records::, precheck::, trace::): 50 ok. records check ok,
+  trace ok (403 rows from fragments), clippy rc 0.
+* Merge demo (scratch clone, commands in the hand-back): off 57525d184, branches frag-a and frag-b each add
+  docs/differences.d/behaviour/demo-{a,b}.md with the SAME order 3270; `git merge frag-b` into frag-a: rc 0, no
+  conflict; records-gen on the merged tree renders both rows at lines 344-345, after the last Behaviour row. Contrast:
+  the same two rows appended to the Behaviour table of the document at the merge base 4ad1448ab: CONFLICT (content) in
+  docs/differences-from-glibc.md.
 
-## Next steps
+## Jobs (keke)
 
-1. On the role: sync, `cargo xtask records-gen --in-place`, then `git diff docs/differences-from-glibc.md` must show
-   only: line 1 added, 3 rows with `\|`, 6 rows moved from the end of cleanup to the end of behaviour. Then
-   `cargo xtask records check`, `cargo xtask trace`, `cargo test -p xtask differences records precheck trace`, clippy.
-   check.rs `views_sane` may need nothing; confirm `records check` accepts the new view.
-2. Records tests: add one in records/mod.rs tests (or differences.rs) proving via `stale()`/`gen_cmd(check)`: a hand edit
-   of the view is stale, and a fragment added without regeneration is stale (the brief's plants target these).
-3. Write docs/differences.d/README.md (format, `order` = highest in the table + 10, slug names, preview under
-   target/records-views/, never edit the document); README must be in NOT_TABLES (it is).
-4. Point docs at fragments: CLAUDE.md rule 2, CONTRIBUTING.md, docs/PRINCIPLES.md §2, docs/compat-flags head
-   (records/views/compat-flags.head.md), oldname.rs generated_view() (add docs/differences-from-glibc.md).
-   Check xtask/src/affected.rs docs_only test still fine; `cargo xtask affected --list` (new top-level xtask file).
-5. D-X.194 record, release note docs/release-notes.d/DIFFERENCES-DOC-FRAGMENTS.md (section contributors).
-6. Plants file (docs/plants.d or own file per docs/plants.md): stale() without the differences view; render dropping
-   a row / ignoring order; parse_fragment accepting a bare pipe; trace not reading fragments; precheck DOCS_ID_DIR.
-7. Merge demo: two scratch branches off this head each add a fragment to behaviour/ with the same order; `git merge`
-   both into a third: no conflict; records-gen renders both. Record the commands/output in this note.
-8. Gate (jobrun, label differences-doc-fragments-gate1), plants, precheck, handback-check. Hand-back must name for
-   liella-ops: rules/developer-flow.md line 60 + reference §13 ("differences row" -> a fragment in docs/differences.d/),
-   ops/ci.py REGEN_TABLE row for docs/differences-from-glibc.md (records-gen fallback), and train_owned_files reading
-   next's views.toml as well as the merge base's (holds in-flight branches that hand-edit a new view).
+differences-doc-fragments-gate1 (affected --run), differences-doc-fragments-plants1 (11 plants,
+~/work/differences-doc-fragments/plants.txt; results go to handoff/DIFFERENCES-DOC-FRAGMENTS-plants.txt).
+
+## For liella-ops (the coordinator's; name in the hand-back)
+
+* rules/developer-flow.md (the "Differences" rule, §13 in developer-flow-reference.md): "a differences row" -> "a
+  fragment in docs/differences.d/<table>/ (docs/differences.d/README.md); never edit docs/differences-from-glibc.md".
+* ops/ci.py REGEN_TABLE row for docs/differences-from-glibc.md, if there is one: the fix is records-gen.
+* ops/ci.py train_owned_files: read next's views.toml too (not only the merge base's), so a branch older than this
+  landing that hand-edits the document is held instead of having its row dropped by the train's regeneration.
+
+## Next step
+
+Wait for gate1 and plants1 (`~/bin/jobwait` on keke); fix what they find; commit plants results; precheck
+(`cargo xtask precheck --jobs ... --head <sha>`); report json; handback-check; hand back.

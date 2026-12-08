@@ -1051,7 +1051,7 @@ mod tests {
         let opts = Opts::default();
         let red = placeholder_verdict(&added("docs/differences.d/behaviour/x.md"), &opts);
         assert!(red.level == Level::Red && red.lines.iter().any(|r| r.contains("unassigned id docs/differences.d/behaviour/x.md")), "{red:?}");
-        assert!(placeholder_verdict(&added("docs/benchmarks.md"), &opts).level != Level::Red);
+        assert!(placeholder_verdict(&added(&format!("docs/{}.md", "made-up-other-doc")), &opts).level != Level::Red, "other docs stay out of it");
     }
 
     #[test]
