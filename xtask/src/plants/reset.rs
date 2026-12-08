@@ -10,7 +10,8 @@
 //!   with the text it had before the plant, with a fresh mtime, newer than anything a build in the plant made from
 //!   the planted text (as the plant's own file is restored). That text comes from [`Snapshot::stash`] for files
 //!   written since the copy was made (a baseline command's outputs, earlier restores) and from the tree otherwise
-//!   (the copy equalled it then); a tree file changed since the run started is refused rather than copied.
+//!   (the copy equalled it then); a tree file changed since the run started (its state is not the one
+//!   [`tree`] recorded before the copy was made) is refused rather than copied.
 //! - the target area (`target/`, `fuzz/target/`), outside cargo's own cache entries ([`super::CARGO_PROFILE_ENTRIES`]
 //!   of each profile directory; cargo's fingerprints judge those against the restored sources' fresh mtimes): before
 //!   the plant every file and symlink gets a hard link in [`BACKUP`]; after it, one the plant replaced (a new inode)
@@ -78,12 +79,41 @@ pub fn mark(path: &Path) -> Result<Mark, String> {
     Ok((m.ctime(), m.ctime_nsec()))
 }
 
-/// The copy's two marks: `start` before it was copied or synced (a tree file with a later ctime changed during the
-/// run), `ready` after (a copy file with a later or equal ctime was written in the copy since: its text is stashed).
-#[derive(Clone, Copy, Debug)]
+/// What the copy was made from and when: `tree`, the state of every source-area path of the tree just before the copy
+/// was made or synced ([`tree`]; a tree file whose state differs later changed during the run, and is not the copy's
+/// text), and `ready`, a mark taken after (a copy file with a later or equal ctime was written in the copy since: its
+/// text is stashed; the mark's coarse tick can only make that stash more files than needed).
 pub struct Marks {
-    pub start: Mark,
+    pub tree: Tree,
     pub ready: Mark,
+}
+
+/// The state of every source-area path of a tree, by path relative to it.
+pub struct Tree(BTreeMap<String, Stat>);
+
+/// Record the tree `src`'s source area (everything outside `.git` and the target directories) before it is copied.
+pub fn tree(src: &Path) -> Result<Tree, String> {
+    fn walk_tree(src: &Path, rel: &str, out: &mut BTreeMap<String, Stat>) -> Result<(), String> {
+        let dir = src.join(rel);
+        for e in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let e = e.map_err(|e| format!("{}: {e}", dir.display()))?;
+            let path = join(rel, &e.file_name().to_string_lossy());
+            if path == ".git" || in_target(&path) {
+                continue;
+            }
+            let meta = fs::symlink_metadata(src.join(&path)).map_err(|e| format!("{path}: {e}"))?;
+            let stat = Stat::of(&meta);
+            let is_dir = stat.kind == Kind::Dir;
+            out.insert(path.clone(), stat);
+            if is_dir {
+                walk_tree(src, &path, out)?;
+            }
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    walk_tree(src, "", &mut out)?;
+    Ok(Tree(out))
 }
 
 /// The copy just before a plant.
@@ -206,14 +236,14 @@ pub fn snapshot(copy: &Path, marks: &Marks) -> Result<Snapshot, String> {
 }
 
 /// The text a source-area path `rel` had before the plant: stashed, else the tree's (refused when the tree's path
-/// is not of that kind or changed after the run started).
-fn source_text(src: &Path, rel: &str, kind: Kind, snap: &Snapshot, start: Mark) -> Result<Vec<u8>, String> {
+/// changed after the run started: its state is not the one recorded in `tree`).
+fn source_text(src: &Path, rel: &str, kind: Kind, snap: &Snapshot, tree: &Tree) -> Result<Vec<u8>, String> {
     if let Some(b) = snap.stash.get(rel) {
         return Ok(b.clone());
     }
     let path = src.join(rel);
     let m = fs::symlink_metadata(&path).map_err(|e| format!("{rel}: not in the tree any more ({e}); the copy cannot be reset"))?;
-    if Stat::of(&m).kind != kind || (m.ctime(), m.ctime_nsec()) >= start {
+    if Stat::of(&m).kind != kind || tree.0.get(rel) != Some(&Stat::of(&m)) {
         return Err(format!("{rel}: the tree's file changed after the run started; the copy cannot be reset to it"));
     }
     match kind {
@@ -298,7 +328,7 @@ pub fn reset(copy: &Path, src: &Path, snap: &Snapshot, marks: &Marks) -> Result<
             continue;
         }
         let want = match pre.kind {
-            Kind::File | Kind::Link => source_text(src, rel, pre.kind, snap, marks.start)?,
+            Kind::File | Kind::Link => source_text(src, rel, pre.kind, snap, &marks.tree)?,
             _ => {
                 // A fifo or socket in the source area cannot be made again from text.
                 if cur.is_some() {
@@ -399,7 +429,7 @@ mod tests {
         }
         chmod(&src, "c.sh", 0o644);
         chmod(&copy, "c.sh", 0o644);
-        let start = mark_after(&base, &[src.join("u.txt"), src.join("a.txt"), src.join("c.sh"), src.join("d/b.txt"), src.join("d2/f.txt"), src.join("l")]);
+        let tree = tree(&src).unwrap();
         w(&copy, "target/keep", "keep\n");
         w(&copy, "target/inplace", "inplace\n");
         w(&copy, "target/gone", "gone\n");
@@ -410,7 +440,7 @@ mod tests {
         let ready = mark_after(&base, &[copy.join("target/debug/uplifted")]);
         // A baseline command's output, written after the copy was made: only the stash has its text.
         w(&copy, "gen.txt", "baseline\n");
-        let marks = Marks { start, ready };
+        let marks = Marks { tree, ready };
         let snap = snapshot(&copy, &marks).unwrap();
         assert_eq!(snap.counts().1, 5, "a hard link of every target/ file outside cargo's cache entries");
 

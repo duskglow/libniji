@@ -1366,12 +1366,12 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
     if step("mkdir", fs::create_dir(&logs).map_err(|e| e.to_string())).is_err() {
         return stop(out, EXIT_SURVIVED);
     }
-    // PLANTS-COPY-RESET-OUTPUTS: the moment before the copy is made: a tree file changed after it is not what the copy
-    // was made from.
-    let start_mark = match reset::mark(&logs.join(".copy-start")) {
-        Ok(m) => m,
+    // PLANTS-COPY-RESET-OUTPUTS: the tree before the copy is made: a tree file whose state differs later is not what
+    // the copy was made from.
+    let tree = match reset::tree(&cfg.src) {
+        Ok(t) => t,
         Err(e) => {
-            eprintln!("{pre} mark failed: {e}");
+            eprintln!("{pre} recording the tree failed: {e}");
             return stop(out, EXIT_SURVIVED);
         }
     };
@@ -1424,7 +1424,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
     // PLANTS-COPY-RESET-OUTPUTS: the moment the copy equals the tree; a copy file written after it is stashed by each
     // plant's snapshot ([`reset::snapshot`]).
     let marks = match reset::mark(&logs.join(".copy-ready")) {
-        Ok(ready) => reset::Marks { start: start_mark, ready },
+        Ok(ready) => reset::Marks { tree, ready },
         Err(e) => {
             eprintln!("{pre} mark failed: {e}");
             return stop(out, EXIT_SURVIVED);
