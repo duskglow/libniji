@@ -24,7 +24,7 @@
 * Real run mei `cdiff-rerun-on-signal-real1`: 6 packages (inetutils, libsigsegv, libunistring, p11-kit, sed,
   texinfo), 2026-12-03.2 debs: rerun=0, diff.tsv byte-equal to the previous diff.py's on the same probes;
   `after.sh` (final code) on the same run dir gave the same diff.tsv; differing.tar 24 tars (0.15 to 0.97 MB each).
-* Gate `cdiff-rerun-on-signal-gate1` (rc 0, 771 tests passed), plants `cdiff-rerun-on-signal-plants2` (5 of 5 CAUGHT; plants1 was refused for a malformed line, file
+* Gate `cdiff-rerun-on-signal-gate2` (rc 0), plants `cdiff-rerun-on-signal-plants3` (5 of 5 CAUGHT; earlier: gate1, plants2 before the test moved into snapshot_validate.rs; plants1 refused for a malformed line), file
   `handoff/CDIFF-RERUN-ON-SIGNAL-plants.txt`).
 
 ## Open questions
