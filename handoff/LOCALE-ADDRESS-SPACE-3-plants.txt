@@ -7,3 +7,8 @@ start-scope-bias | crates/boundary/src/ld/dlopen/dlsym.rs | perl:s/_ => Answer::
 # oracle-no-archive: the oracle never reports the locale archive (every need is refused).
 base-any-run | crates/core/tests/heap_meta_products.rs | perl:s/o\.status\.success\(\) && String::from_utf8_lossy\(&o\.stderr\)\.lines\(\)\.any\(\|l\| l == "LocaleArchive: mapped"\)/o.status.success()/ | cargo test -p niji --test heap_meta_products find_over_200000_entries_bounds_its_address_space | msg:over 3 entries at layout phase [0-9]+ KiB > issue #21
 oracle-no-archive | crates/core/tests/oracle/vm_size_at_exit.c | perl:s/if \(found\)/if (0)/ | cargo test -p niji --test heap_meta_products find_over_200000_entries_bounds_its_address_space | msg:runs without the locale archive
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# start-scope-off: CAUGHT, caught by heap_meta_products a_utf8_locale_costs_no_more_address_space_than_the_references
+# start-scope-bias: CAUGHT, caught by s27_dynlink_clauses s27_1_c_3
+# base-any-run: CAUGHT, caught by heap_meta_products find_over_200000_entries_bounds_its_address_space
+# oracle-no-archive: CAUGHT, caught by heap_meta_products find_over_200000_entries_bounds_its_address_space
