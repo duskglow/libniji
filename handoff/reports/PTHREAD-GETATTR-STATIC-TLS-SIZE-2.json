@@ -1,0 +1,67 @@
+{
+ "task": "PTHREAD-GETATTR-STATIC-TLS-SIZE-2",
+ "model": "opus",
+ "result": "Hand-back of the finished D-22.32 work unchanged (head f4472dc4e, code 9d3d63671); precheck1 was already green, no new job or code change. pthread_getattr_np reports a libniji-mapped thread's stack as created: the requested size (default or attribute) rounded down to max(64, TLS align), ending at the stack top, below the TLS block (D-22.32); static default 8388668 -> 8388608, equal to stock 2.39 static and dynamic in every fresh-process probe; whole reported range writable",
+ "branch": "task/pthread-getattr-static-tls-size-2",
+ "head": "f4472dc4e",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "pthread-getattr-static-tls-size-check1"
+  },
+  {
+   "host": "keke",
+   "label": "pthread-getattr-static-tls-size-gate5"
+  },
+  {
+   "host": "keke",
+   "label": "pthread-getattr-static-tls-size-plants1"
+  },
+  {
+   "host": "keke",
+   "label": "pthread-getattr-static-tls-size-static1"
+  },
+  {
+   "host": "keke",
+   "label": "pthread-getattr-static-tls-size-precheck1"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Not matched by design (D-22.32 body; a differences fragment can follow once DIFFERENCES-DOC-FRAGMENTS lands): stock's reported range holds its TLS block, libniji's never does; with a 100000-byte TLS block stock refuses explicit sizes 16384..100033 (EINVAL) where libniji succeeds; stock raises a small default with big TLS (ulimit -s 100: 110592 vs libniji 102400); stock reports a reused cached larger stack (3000000 requested after an 8 MiB thread exited: 8384512), libniji what the thread was created with.",
+  "Gates gate1, gate2, gate4 (keke, ~/bin/gate 12G) ended rc 143: an OOM kill inside the gate scope at the 12G MemoryMax (peaks 12.89e9 B; keke oom_kill counter 3 = those three), then systemd (OOMPolicy=stop; si_pid=1 recorded by a SIGTERM watcher) stopped the scope. gate5 at the flow's 16G: green (peak 11.9e9 B). Team #37/#41. gate3 (12G, peak 12.63e9) ran to its end, every test green, red only on a records citation fixed in 9d3d63671.",
+  "PTHREAD-STACK-RLIMIT-ONCE's stack_sandbox.h accepts the default size up to one page over because of finding #4; with this landed it can be tightened to exact (team #33)."
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "pthread_attr_getstacksize via pthread_getattr_np, default attr, static program with 4-byte/4-aligned TLS",
+   "before": 8388668,
+   "after": 8388608,
+   "unit": "bytes (stock 2.39: 8388608)",
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "pthread_attr_getstacksize for an explicit 100000-byte stacksize attribute (TLS none)",
+   "before": 102400,
+   "after": 99968,
+   "unit": "bytes (stock 2.39: 99968)",
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "conformance s22_stack_bounds, s22_stack_bounds_a128, s22_stack_bounds_dyn (whole reported range rewritten from inside the thread; libniji and reference) + niji-rt Layout unit table; 7/7 plants caught",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ],
+ "report_file": "handoff/pthread-getattr-static-tls-size-2.md",
+ "gate": {
+  "affected": "21 suites, 11186 tests passed, 54 conformance passed, 0 failed",
+  "peak": "11.9e9 B (16G limit)"
+ }
+}
