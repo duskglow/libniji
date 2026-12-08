@@ -2784,7 +2784,7 @@ fn link_in_space(l: &mut Loader, base: usize, k: usize) {
         if !l.shared(j) {
             continue;
         }
-        let at = usize::from(l.objs_upto(l.n).get(j).and_then(soname) != Some(b"libc.so.6"));
+        let at = usize::from(j != l.libc);
         if let (Some(m), Some(nd)) = (maps.get_mut(at), l.nodes.get(j)) {
             *m = (nd.l_addr, nd.l_name, nd.l_ld);
         }

@@ -366,7 +366,6 @@ a	dladdr1	libc.so.6	default	GLIBC_2.3.3,GLIBC_2.34	so+a	phase 14	27
 a	dlclose	libc.so.6	default	GLIBC_2.2.5,GLIBC_2.34	so+a	phase 14	27
 a	dlerror	libc.so.6	default	GLIBC_2.34,GLIBC_2.2.5	so+a	phase 14	27
 a	dlinfo	libc.so.6	default	GLIBC_2.34,GLIBC_2.3.3	so+a	phase 14	27
-a	dlmopen	libc.so.6	default	GLIBC_2.3.4,GLIBC_2.34	so+a	phase 14	27
 a	dlopen	libc.so.6	default	GLIBC_2.2.5,GLIBC_2.34	so+a	phase 14	27
 a	dlsym	libc.so.6	default	GLIBC_2.34,GLIBC_2.2.5	so+a	phase 14	27
 a	dlvsym	libc.so.6	default	GLIBC_2.2.5,GLIBC_2.34	so+a	phase 14	27

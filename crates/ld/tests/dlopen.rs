@@ -371,6 +371,14 @@ int main(int argc, char **argv) {
     if (r1->base.r_map != h1 || !listed(r1->base.r_map, "libonly.so", 0) || !listed(r1->base.r_map, "ld-linux", 0)) return fail(52, "namespace 1's list: its root, its objects, ld.so", "");
     if (listed(r->base.r_map, "libonly.so", 0) || !listed(r->base.r_map, "libcount.so", d0.dli_fbase)) return fail(53, "namespace 0's list: its own copy only", "");
     if (r2->base.r_map != h2 || listed(r2->base.r_map, "libonly.so", 0)) return fail(54, "namespace 2's list", "");
+    if (shared) {
+        /* One C library (ruling #9393): each namespace's list ends with its link map, then ld.so's. */
+        Dl_info dc;
+        struct link_map *t = r1->base.r_map;
+        while (t && t->l_next) t = t->l_next;
+        if (!dladdr((void *)&malloc, &dc) || !t || !strstr(t->l_name, "ld-linux") || !t->l_prev || (void *)t->l_prev->l_addr != dc.dli_fbase)
+            return fail(55, "namespace 1's list ends with the C library, then ld.so", t ? t->l_name : "");
+    }
     ns_stop_here();
     /* Probe N-5: the lowest free id is reused. */
     if (dlclose(h2) != 0) return fail(60, "dlclose namespace 2's last object", dlerror());
