@@ -27,7 +27,7 @@ CI-INSTR-NIJI-ONLY-COUNTS.md; report docs/plans/CI-GATE-TREND-CAUSE.md section 5
 
 ## Next steps (shift 2)
 1. Sync to mei (`bash ~/src/liella-ops/tools/sync_role.sh --story CI-INSTR-COUNTED-PATH --base origin/next <wt> mei s2`);
-   rerun job script ~/work/ci-instr-counted-path/unit.sh (scratch copy /home/claude/w/.scratch/CI-INSTR-COUNTED-PATH/unit.sh)
+   rerun job script ~/work/ci-instr-counted-path/unit.sh (scratch copy in the story scratch dir)
    as `ci-instr-counted-path-unit2`; fix the new tests.
 2. Add e2e plants (same plants file) run on mei: (a) instr_limits.tsv: add a `*` line limiting a cbench_startup row
    (e.g. startup_instr_c) to 1 -> cmd `cargo xtask bench --counters-only --niji-only --runs 1 --only cbench_startup --time-only cbench_startup`
