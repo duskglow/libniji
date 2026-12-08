@@ -2,7 +2,7 @@
 
 Branch `task/loader-small-parity`, one code commit on next `c0f69df49` (head and job results: the hand-back and
 handoff/reports/LOADER-SMALL-PARITY.json). Role keke:~/w/n2 (Zen 1). Decisions D-27.106, D-27.107, D-27.108 (reserved
-with `ops reserve`).
+with `ops reserve`; records in records/decisions/D-27/).
 
 ## Per item: probe (reference = installed glibc 2.39, black box), libniji before and after
 

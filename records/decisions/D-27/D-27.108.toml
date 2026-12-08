@@ -1,0 +1,11 @@
+id = "D-27.108"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+amends = []
+story = "LOADER-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**A start-time object without `DT_SONAME` is in its requesters' local scopes (LOADER-SMALL-PARITY, spin-up #105 (b)).** `adopt_deps` now runs after `keep_start_paths` and matches a bare `DT_NEEDED` name by `DT_SONAME`, then by the name an object without one was found by (`by_given`, DL-RUNPATH's given name). Probed: `dlsym` through the `RTLD_NOLOAD` handle of a library needing such an object finds its symbols on the reference on all three hosts; libniji gave NULL. Test: `runpath_search::handle_scopes_hold_start_objects_without_soname_and_the_vdso`.
+'''

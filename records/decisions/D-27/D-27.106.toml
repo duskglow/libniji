@@ -1,0 +1,11 @@
+id = "D-27.106"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+amends = ["D-27.16"]
+story = "LOADER-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**`$PLATFORM` is `haswell` only on an Intel CPU of level x86-64-v3 or above (LOADER-SMALL-PARITY; amends D-27.16's single-host probe).** Probed black box with `dlopen("$ORIGIN/$PLATFORM/...")`, a `DT_RUNPATH` with the token and `ld.so --list-diagnostics`: `haswell` on Intel Haswell-EP (v3) and Skylake-SP (v4), `x86_64` on AMD Zen 1 (v3). `niji_rt::cpu::Features` records the vendor from the leaf-0 registers its detection already reads (no extra CPUID query); `Arch::platform` answers `haswell` for `GenuineIntel` with v3 in `hwcaps`, `x86_64` otherwise. Not probed (no such host): Intel below v3, AMD at v4, Hygon, Zhaoxin; they take `x86_64`. Tests: `search_cache::platform_is_haswell_only_for_intel_from_v3`, `core_contracts::cpu_vendor_is_read_from_leaf_zero`.
+'''
