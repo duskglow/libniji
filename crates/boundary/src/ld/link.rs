@@ -19,6 +19,21 @@ use super::image::{AT_FDCWD, FileId, ProcImage, StartMapper, Unusable, dir_of, d
 use super::initfini::run_init;
 use super::io::{c_string, fail_loading, fail_with, no_memory, write_all};
 use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, START_PAGE, START_SPILL};
+
+// The loader's own build tag (L14-10, D-27.22), which [`start::private::find`] compares with the C library's:
+// `__niji_build_tag`, defined by the object `cargo xtask so` assembles from the build's tag and links into
+// `ld.so` as into `libc.so.6` (BUILD-TAG-NARROW), so no crate is compiled with the tag.
+// UNSAFE(extern): Rust cannot name a data object the link defines without declaring it. SAFETY: the link
+// object defines it as a `TAG_LEN`-byte object in read-only data, never written, so reading it is sound.
+#[cfg(not(test))]
+#[allow(unsafe_code)]
+unsafe extern "C" {
+    #[link_name = "__niji_build_tag"]
+    safe static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN];
+}
+/// A unit-test build links no tag object.
+#[cfg(test)]
+static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("unit-test");
 use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 
 /// Load the program's dependencies, check their versions, relocate everything and protect the RELRO
@@ -350,7 +365,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     }
     // The C library's private interface (NIJI_PRIVATE, L14-10, D-27.22): a library from another
     // build is refused before any of its code runs or any relocation is applied.
-    let early = start::private::find(objs, &syms[..n], interp, |at, out| read_image(usize::try_from(at).unwrap_or(0), out)).unwrap_or_else(|e| {
+    let early = start::private::find(objs, &syms[..n], interp, &LOADER_BUILD_TAG, |at, out| read_image(usize::try_from(at).unwrap_or(0), out)).unwrap_or_else(|e| {
         let (start::private::PrivateError::Mismatch(k) | start::private::PrivateError::Malformed(k)) = e;
         fail_with(&[objs.get(k).map_or(&b"?"[..], |o| o.name), e.message()], program::FAILURE)
     });

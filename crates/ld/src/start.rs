@@ -273,10 +273,7 @@ pub mod private {
     use crate::reloc::Obj;
     use crate::symbols::{Object, Request, Want};
 
-    pub use niji_rt::start::private::{BUILD_TAG, EARLY_INIT, NODE, OWNER_UNLOAD, SHSTK_OFF, STACK_EXEC, StartInfo, TAG_LEN, TAG_PREFIX, THREAD_WALK};
-
-    /// The loader's build tag (`niji_rt::start::private::tag`), compared with the C library's.
-    pub const TAG: [u8; TAG_LEN] = niji_rt::start::private::tag(option_env!("NIJI_BUILD_TAG"));
+    pub use niji_rt::start::private::{BUILD_TAG, EARLY_INIT, NODE, OWNER_UNLOAD, SHSTK_OFF, STACK_EXEC, StartInfo, TAG_LEN, TAG_PREFIX, THREAD_WALK, tag};
 
     /// [`TAG_LEN`] as a symbol size.
     const TAG_SIZE: u64 = 64;
@@ -310,14 +307,15 @@ pub mod private {
     }
 
     /// The first object but `skip` (the loader itself) that defines [`EARLY_INIT`] at [`NODE`], once its
-    /// [`BUILD_TAG`] is checked against [`TAG`] (L14-10): the tag must be a [`TAG_LEN`]-byte object
+    /// [`BUILD_TAG`] is checked against `ours`, the loader's own tag (L14-10; the object `cargo xtask so`
+    /// links into both, BUILD-TAG-NARROW): the tag must be a [`TAG_LEN`]-byte object
     /// inside the file part of a `PT_LOAD`, read through `read(address, out)` (the object is mapped).
     /// `None`: no object has the interface (a program without libniji's C library).
     ///
     /// # Errors
     ///
     /// [`PrivateError`] for the object whose tag differs or whose tables cannot be read.
-    pub fn find(objs: &[Obj<'_>], syms: &[Object<'_>], skip: Option<usize>, mut read: impl FnMut(u64, &mut [u8])) -> Result<Option<Found>, PrivateError> {
+    pub fn find(objs: &[Obj<'_>], syms: &[Object<'_>], skip: Option<usize>, ours: &[u8; TAG_LEN], mut read: impl FnMut(u64, &mut [u8])) -> Result<Option<Found>, PrivateError> {
         let (early, tag) = (Request::new(EARLY_INIT, Want::Version(NODE)), Request::new(BUILD_TAG, Want::Version(NODE)));
         for (k, (o, s)) in objs.iter().zip(syms).enumerate().filter(|&(k, _)| Some(k) != skip) {
             let Some(def) = s.lookup(&early).map_err(|_| PrivateError::Malformed(k))? else { continue };
@@ -330,7 +328,7 @@ pub mod private {
             };
             let mut theirs = [0u8; TAG_LEN];
             read(o.bias.wrapping_add(t.st.value), &mut theirs);
-            if theirs != TAG {
+            if theirs != *ours {
                 return Err(PrivateError::Mismatch(k));
             }
             return Ok(Some(Found { obj: k, early_init: o.bias.wrapping_add(def.st.value) }));

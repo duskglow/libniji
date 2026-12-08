@@ -477,7 +477,7 @@ const LIBC_PRIVATE: &[&str] = &[
     "__niji_thread_walk",
 ];
 
-/// The build tag `ld.so` and `libc.so.6` both carry (L14-10, D-27.22, `niji_ld::start::private::TAG`):
+/// The build tag `ld.so` and `libc.so.6` both carry (L14-10, D-27.22; linked in as [`tag_object`], BUILD-TAG-NARROW):
 /// FNV-1a 64 over the product sources ([`tag_covers`]: `Cargo.lock`, `csys/`, `include/`, the product workspace's
 /// manifest and lock, and the crates a product build compiles without their `tests/`, `benches/` and `examples/`;
 /// paths sorted, each path then its bytes), so products built from different sources refuse each other, in a git
@@ -489,10 +489,14 @@ const LIBC_PRIVATE: &[&str] = &[
 /// products that came out the same. [`check_tag_covers`] holds the narrower set to what the builds read: after each
 /// product build, every source file cargo's dep-info names must be one the hash covers, or the build fails.
 ///
+/// BUILD-TAG-NARROW: the tag is no longer a compile input of any crate. It is assembled into an object
+/// ([`tag_object`]) that the links of `libc.so.6`, `ld.so` and the freestanding programs take, so a source change
+/// rebuilds only the crates that compile the changed file and their dependants, and a tag change alone relinks.
+///
 /// PLANTS-BUILD-2: a `cargo xtask plants` run sets [`PLANTS_TAG_ENV`] for every command it runs in its copy, so the
-/// baseline and every mutant of one run build with that one constant tag. The tag is an input of the two crates that
-/// carry it (`niji-boundary`, `niji-ld`), so a changing hash rebuilt boundary (135k lines) in every product target
-/// directory for a mutant that did not touch it. Products outside a plants copy never see the variable: they keep the
+/// baseline and every mutant of one run build with that one constant tag. (Until BUILD-TAG-NARROW the tag was an
+/// input of `niji-boundary` and `niji-ld`, so a changing hash rebuilt boundary in every product target directory
+/// for a mutant that did not touch it.) Products outside a plants copy never see the variable: they keep the
 /// hash. The ld.so start-up check (D-27.22) is unchanged: both products of one plants build carry the same tag.
 fn build_tag(root: &Path) -> String {
     tag_or_hash(root, std::env::var(PLANTS_TAG_ENV).ok().as_deref())
@@ -1225,8 +1229,8 @@ impl Profile {
 /// One `cargo rustc` build of a product crate as a static archive (XTASK-SO-NOCHANGE-PROFILE).
 ///
 /// Cargo keeps one copy of each dependency per target directory and profile, whatever flags and environment built it,
-/// and rebuilds it when the next build's differ (`CARGO_ENCODED_RUSTFLAGS`, and `NIJI_BUILD_TAG`, which the
-/// library crates read with `option_env!`). The libc, libm and interpreter builds used to share `target/product`
+/// and rebuilds it when the next build's differ (`CARGO_ENCODED_RUSTFLAGS`; until BUILD-TAG-NARROW also
+/// `NIJI_BUILD_TAG`, which two library crates read with `option_env!`). The libc, libm and interpreter builds used to share `target/product`
 /// with three different settings, so every `xtask so` rebuilt the shared crates three times: about 200 s of a 201 s
 /// no-change build on a 4-core Zen 1 slot. So every build that shares a target directory sets the same flags and the
 /// same tag, and the interpreter, whose flags differ (`-Crelocation-model=pie`), has a target directory of its own.
@@ -1263,8 +1267,8 @@ impl ProductBuild {
     }
 
     /// The `cargo rustc` command of this build in `product`. `rustflags` (measurement builds only, MEASURE-1) come
-    /// after the build's own flags; `tag` is the products' build tag ([`build_tag`]), set for every build.
-    pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>, tag: &str) -> Command {
+    /// after the build's own flags. No build tag: the links add it ([`tag_object`], BUILD-TAG-NARROW).
+    pub(crate) fn command(&self, root: &Path, product: &Path, profile: Profile, rustflags: Option<&str>) -> Command {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let mut cmd = Command::new(cargo);
         cmd.current_dir(root).args(["rustc", "-q", "--profile", profile.name(), "--crate-type", "staticlib", "--manifest-path"]).arg(root.join(self.manifest)).arg("--target-dir").arg(self.target_dir(product));
@@ -1272,7 +1276,6 @@ impl ProductBuild {
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
-        cmd.env("NIJI_BUILD_TAG", tag);
         cmd
     }
 }
@@ -1297,8 +1300,7 @@ struct EarlyBuilds(Option<std::thread::JoinHandle<()>>);
 
 impl EarlyBuilds {
     fn start(root: &Path, product: &Path, profile: Profile) -> EarlyBuilds {
-        let tag = build_tag(root);
-        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD), ("early-cargo-ldconfig", &LDCONFIG_BUILD), ("early-cargo-localedef", &LOCALEDEF_BUILD)].into_iter().map(|(n, b)| (n, b.command(root, product, profile, None, &tag))).collect();
+        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD), ("early-cargo-ldconfig", &LDCONFIG_BUILD), ("early-cargo-localedef", &LOCALEDEF_BUILD)].into_iter().map(|(n, b)| (n, b.command(root, product, profile, None))).collect();
         EarlyBuilds(Some(std::thread::spawn(move || {
             for (phase, mut c) in cmds {
                 let started = std::time::Instant::now();
@@ -1404,7 +1406,7 @@ pub fn build_archive(root: &Path, product: &Path, out: &Path, rustflags: Option<
 /// [`build_archive`] with the caller holding the lock of `product` (`run_so_as` holds it for the whole run).
 fn build_archive_locked(root: &Path, product: &Path, out: &Path, rustflags: Option<&str>, profile: Profile, layout: Layout) -> Result<(std::path::PathBuf, (usize, usize), crate::copies::Stats), String> {
     // Every product crate gets the 64-byte function alignment (D-4.33), then the caller's flags.
-    run_timed("cargo-libc", &mut LIBC_BUILD.command(root, product, profile, rustflags, &build_tag(root)))?;
+    run_timed("cargo-libc", &mut LIBC_BUILD.command(root, product, profile, rustflags))?;
     check_tag_covers(root, &LIBC_BUILD, product, profile)?;
     // Cargo's archive stays as cargo built it; the steps below work on a fresh copy, so every run
     // post-processes the same input once (a killed run cannot leave a half-edited archive behind).
@@ -2195,7 +2197,8 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     let layout = Layout::from_env()?;
     println!("so: profile {}", profile.name());
     // CI-PRODUCTS-ONCE: what this build is made from, compared by an import and written into the manifest.
-    let built_from = crate::import::header(root, build_tag(root), &format!("{} {}", profile.name(), layout.name()));
+    let tag = build_tag(root);
+    let built_from = crate::import::header(root, tag.clone(), &format!("{} {}", profile.name(), layout.name()));
     if crate::import::try_import(&release, &built_from)? {
         print_dropped(&release, &cleared);
         println!("{}", phase_line("total", run_started.elapsed()));
@@ -2249,6 +2252,9 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
         return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
     }
     have.extend(defined(&compat_obj)?);
+    // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
+    let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
+    have.extend(defined(&tag_obj)?);
     // The opted-in registrations (D-27.29): `name@NIJI_OWNER_1` shims, libc.so.6 only. Their
     // targets are the library's own `niji_owner_*` entries (local).
     let owner_obj = product.join("owner.o");
@@ -2304,6 +2310,7 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
             .arg("-Wl,-soname,libc.so.6")
             .args(&defsyms)
             .arg(&anchor)
+            .arg(&tag_obj)
             .arg("-Wl,--whole-archive")
             .arg(&so_input)
             .arg("-Wl,--no-whole-archive")
@@ -2439,6 +2446,7 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     phases.mark("charmaps-placement");
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
+    check_products_tag(&release, &tag)?;
     // SYS-ABI-DT-RELR: every symbol-less node of the reference that libniji honours is defined.
     let empty = crate::empty_versions::check(root, &release)?;
     println!("so: {empty} symbol-less version nodes defined ({})", crate::empty_versions::TABLE);
@@ -2542,9 +2550,9 @@ fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(),
     let name = niji_ld::arch::Native::INTERP;
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-ld", &mut LD_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LD_BUILD, &product, profile)?;
-    let ld =LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, cc, &product, &LD_BUILD.raw_archive(&product, profile), &build_tag(root))?;
     let (entry, archive) = (ld.entry.clone(), ld.archive.clone());
     let link = |entry: &Path, archive: &Path, out: &Path| ld.link(cc, entry, archive, out);
     let out = release.join(name);
@@ -2580,10 +2588,12 @@ struct LdLink {
     span: std::path::PathBuf,
     phase: std::path::PathBuf,
     names: std::path::PathBuf,
+    /// The build tag the interpreter compares the C library's with ([`tag_object`]).
+    tag: std::path::PathBuf,
 }
 
 impl LdLink {
-    fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path) -> Result<LdLink, String> {
+    fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str) -> Result<LdLink, String> {
         use niji_ld::arch::Arch as _;
         check_ld_units(raw)?;
         // LAYOUT-LDSO-WINDOW: the large zero-filled tables after the small state words (a copy: cargo owns `raw`).
@@ -2600,7 +2610,8 @@ impl LdLink {
         fs::write(&phase, ldso_phase_script()).map_err(|e| e.to_string())?;
         let names = dir.join("ld-names.o");
         run(Command::new(cc).arg("-c").arg(root.join("csys/src/machine/ld_names.S")).arg("-o").arg(&names))?;
-        Ok(LdLink { entry, archive, map, span, phase, names })
+        let tag = tag_object(cc, dir, "ld-tag", ".rodata", tag)?;
+        Ok(LdLink { entry, archive, map, span, phase, names, tag })
     }
 
     /// Link the interpreter `out` from `entry` (first) and `archive`.
@@ -2618,6 +2629,7 @@ impl LdLink {
             .arg(archive)
             // After the archive: its text comes last, so no function of the interpreter moves.
             .arg(&self.names)
+            .arg(&self.tag)
             .arg("-lgcc")
             .arg("-o")
             .arg(out))
@@ -2825,14 +2837,14 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-prefix", ..LD_BUILD };
-    run(build.command(root, &product, profile, None, &tag).env("NIJI_PREFIX", prefix))?;
+    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     let (tdir, lists) = (work.join("trace"), work.join("lists"));
     for d in [&tdir, &lists] {
         fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
     ld.link(&cc, &ld.entry, &ld.archive, &tdir.join(niji_ld::arch::Native::INTERP))?;
     ldso_trace(root, &cc, &root.join("target/niji"), &tdir, &lists, prefix)?;
     let own = trace_lists_dir(&product, profile);
@@ -2888,14 +2900,43 @@ fn products_of_this_tree(libc: &Path, tag: &str) -> Result<(), String> {
 
 /// ICONV-CJK-STARTUP-2: whether `bytes` hold the build tag `tag` as the products store it.
 fn carries_tag(bytes: &[u8], tag: &str) -> bool {
-    use niji_ld::start::private::{TAG_LEN, TAG_PREFIX};
-    let mut want = TAG_PREFIX.to_vec();
-    want.extend_from_slice(tag.as_bytes());
-    want.truncate(TAG_LEN);
-    if want.len() < TAG_LEN {
-        want.push(0);
-    }
+    let want = niji_ld::start::private::tag(tag);
     bytes.windows(want.len()).any(|w| w == want.as_slice())
+}
+
+/// BUILD-TAG-NARROW: the build tag `tag` ([`build_tag`], laid out by `niji_rt::start::private::tag`) as the object
+/// `dir/<stem>.o`, defining `__niji_build_tag` ([`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes) in `section`.
+/// `cargo xtask so` links it into `libc.so.6` (exported at `NIJI_PRIVATE` by the version script, in the start-up
+/// read-only group [`crate::startup_ro::SECTION`]), `ld.so` (local: the tag the loader compares the C library's
+/// with, D-27.22) and the freestanding programs. No crate is compiled with the tag: as a compile input
+/// (`option_env!` in two library crates) it rebuilt every crate under them on any product source change.
+fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
+    let name = String::from_utf8_lossy(niji_ld::start::private::BUILD_TAG);
+    let bytes: Vec<String> = niji_ld::start::private::tag(tag).iter().map(u8::to_string).collect();
+    let src = format!(
+        "\t.section {section},\"a\",@progbits\n\t.globl {name}\n\t.type {name},@object\n\t.size {name},{}\n{name}:\n\t.byte {}\n\t.section .note.GNU-stack,\"\",@progbits\n",
+        bytes.len(),
+        bytes.join(",")
+    );
+    let (s, o) = (dir.join(format!("{stem}.s")), dir.join(format!("{stem}.o")));
+    fs::write(&s, src).map_err(|e| format!("{}: {e}", s.display()))?;
+    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
+    Ok(o)
+}
+
+/// BUILD-TAG-NARROW: `Ok` when `libc.so.6` and the interpreter in `release` both carry the build tag `tag`, the one
+/// the start-up check (D-27.22) compares: a build that linked another tag into either fails here, not at the start
+/// of every program.
+fn check_products_tag(release: &Path, tag: &str) -> Result<(), String> {
+    use niji_ld::arch::Arch as _;
+    for name in ["libc.so.6", niji_ld::arch::Native::INTERP] {
+        let p = release.join(name);
+        let bytes = fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if !carries_tag(&bytes, tag) {
+            return Err(format!("so: {} does not carry this build's tag {tag} (D-27.22): the build linked another tag object", p.display()));
+        }
+    }
+    Ok(())
 }
 
 /// PASS2-NATIVE-RUNNER: the interpreter of the built products' profile compiled with the installation prefix
@@ -2907,11 +2948,11 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-native", ..LD_BUILD };
-    run(build.command(root, &product, profile, None, &build_tag(root)).env("NIJI_PREFIX", prefix))?;
+    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile))?;
+    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &build_tag(root))?;
     ld.link(&cc, &ld.entry, &ld.archive, out)
 }
 
@@ -3070,11 +3111,12 @@ fn run_localedef(root: &Path, cc: &str, profile: Profile) -> Result<(), String> 
 fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &ProductBuild, name: &str, define: &str) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed(&format!("cargo-{name}"), &mut build.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed(&format!("cargo-{name}"), &mut build.command(root, &product, profile, None))?;
     check_tag_covers(root, build, &product, profile)?;
     let archive = build.raw_archive(&product, profile);
     let entry = product.join(format!("{name}-entry.o"));
     run(Command::new(cc).arg("-c").arg("-DNIJI_LD").arg(define).arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&entry))?;
+    let tag = tag_object(cc, &product, &format!("{name}-tag"), ".rodata", &build_tag(root))?;
     let out = release.join(name);
     let staged = tmp_name(&out);
     run(Command::new(cc)
@@ -3082,6 +3124,7 @@ fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &ProductBuil
         .arg(format!("-Wl,-e,niji_machine_{name}_entry"))
         .arg(&entry)
         .arg(&archive)
+        .arg(&tag)
         .arg("-lgcc")
         .arg("-o")
         .arg(&staged))?;
@@ -3936,7 +3979,7 @@ fn build_owner_dir(release: &Path) -> Result<(), String> {
 /// Returns the object and the names it defines.
 pub(crate) fn libresolv_object(root: &Path, ar: &str, profile: Profile, libc_so: &Path) -> Result<(std::path::PathBuf, BTreeSet<String>), String> {
     let product = root.join("target/product");
-    run_timed("cargo-libresolv", &mut LIBRESOLV_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-libresolv", &mut LIBRESOLV_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LIBRESOLV_BUILD, &product, profile)?;
     // A copy (cargo owns its archive) without the toolchain's C objects the library does not call: the link
     // below takes every member.
@@ -4238,7 +4281,7 @@ const LIBM_DATA: [&str; 2] = ["signgam", "__signgam"];
 fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
-    run_timed("cargo-libm", &mut LIBM_BUILD.command(root, &product, profile, None, &build_tag(root)))?;
+    run_timed("cargo-libm", &mut LIBM_BUILD.command(root, &product, profile, None))?;
     check_tag_covers(root, &LIBM_BUILD, &product, profile)?;
     let raw =LIBM_BUILD.raw_archive(&product, profile);
     let (_, both, libm_only) = crate::math::owners(root)?;
@@ -4917,14 +4960,16 @@ mod tests {
         // Every product build `run_so_as` runs.
         for b in [&LIBC_BUILD, &LIBM_BUILD, &LD_BUILD, &LDCONFIG_BUILD, &LOCALEDEF_BUILD] {
             for profile in [Profile::Fast, Profile::Release] {
-                let cmd = b.command(root, &product, profile, None, "src-0123456789abcdef");
+                let cmd = b.command(root, &product, profile, None);
                 let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
                 let dir = args.iter().position(|a| a == "--target-dir").and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| panic!("{}: no --target-dir", b.manifest));
                 assert_eq!(Path::new(&dir), b.target_dir(&product), "{}: built in another directory than its own", b.manifest);
                 assert!(b.raw_archive(&product, profile).starts_with(Path::new(&dir).join(profile.name())), "{}: archive read from another directory than the one cargo built it in", b.manifest);
                 let mut env: Vec<String> = cmd.get_envs().map(|(k, v)| format!("{}={:?}", k.to_string_lossy(), v.map(|v| v.to_string_lossy().into_owned()))).collect();
                 env.sort();
-                assert!(env.iter().any(|e| e.starts_with("NIJI_BUILD_TAG=Some(\"src-0123456789abcdef\")")), "{}: built without the build tag: {env:?}", b.manifest);
+                // BUILD-TAG-NARROW: the tag is a link input; as a compile input it rebuilt every crate under the two
+                // that read it whenever any product source changed.
+                assert!(!env.iter().any(|e| e.starts_with("NIJI_BUILD_TAG=")), "{}: compiled with the build tag: {env:?}", b.manifest);
                 match by_dir.get(&format!("{dir} {}", profile.name())) {
                     Some((other, env0)) => assert_eq!(env0, &env, "{} and {other} share the target directory {dir} but build with other flags or environment: each rebuilds the other's dependencies on every `xtask so`", b.manifest),
                     None => {
