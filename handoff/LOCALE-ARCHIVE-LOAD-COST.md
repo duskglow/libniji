@@ -34,5 +34,17 @@ median-of-3 table; A/ = head build, B/ -> base build, C/ = leg-1-only build c5df
 - A codeset-mismatch archive case (record whose LC_CTYPE codeset differs from its name) for a plant on
   settled_category's `Some(true)` match: needs a crafted archive in the locale_data fixture.
 
-## Exact next step
-Read gate3 (locale-archive-load-cost-gate3, started 16:04 on e3d7fa9bf): the only expected failure is heap_meta_products find_over_200000 (fails on base too: job findneed). Then `cargo xtask precheck --jobs locale-archive-load-cost-gate3,locale-archive-load-cost-plants5 --head <sha>`. The two items above are follow-up stories.
+## Exact next step (leg 4; run deadline 17:24Z)
+1. `ssh mei '~/bin/jobwait locale-archive-load-cost-gate3'` (started 16:04 on e3d7fa9bf, ~60 min). Expected: green except
+   heap_meta_products find_over_200000 (fails on base too, job findneed; INFORMATIONAL in the report). Any other red: read it.
+2. Sync the branch head (c8a182de6 or later; only handoff/ differs from e3d7fa9bf):
+   `bash ~/src/liella-ops/tools/sync_role.sh --story LOCALE-ARCHIVE-LOAD-COST --base origin/next <worktree> mei s2`
+   (do not pipe it: a BUSY refusal must stop the next command).
+3. ops handback-check (leg 3 got: head RED = role not synced; check5/counts6/plants5 "no tested-content record, not
+   judged"; gate3 WAIT). plants5 ran on fcf976e71: e3d7fa9bf changed only an xtask unit test, so plants stand; if the
+   precheck insists on a judged plants job, rerun `cargo xtask plants handoff/LOCALE-ARCHIVE-LOAD-COST-plants.txt --dir
+   /dev/shm/claude/locale-archive-load-cost/plants6` under jobrun from ~/w/s2 (~19 min).
+4. Update head/jobs in handoff/reports/LOCALE-ARCHIVE-LOAD-COST.json (gate3 result), hand back with JOBS:.
+Never leave stray runners: killing a gate needs `~/bin/kill-label <label> --kill`, and its `xtask affected` may survive
+as an orphan (ppid 1) in ~/w/s2: kill that tree too (leg 3 had to).
+The two "Not done" items are follow-up stories.
