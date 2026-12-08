@@ -992,36 +992,49 @@ fn unsigned(v: u64, bits: u32) -> u64 {
     if bits >= 64 { v } else { v & ((1u64 << bits) - 1) }
 }
 
-/// Whether a thousands separator goes before the integer digit that has `r` integer digits
-/// from it to the radix, itself included (`1 <= r <` the number of integer digits), under the
-/// locale's `grouping` (POSIX `LC_NUMERIC`: the sizes of the groups from the radix leftwards;
-/// past the list the last size repeats, 127 ends the grouping, a first 0 means none, a later 0
-/// takes the size before it). The groups are walked anew for each digit, so no length of
-/// number needs memory (PRINTF-NO-HEAP); the list is short and its repeated tail is one
-/// division.
-fn cut_before(g: &[u8], r: usize) -> bool {
-    let mut end = 0usize;
+/// The size of group `i` of a number's integer digits (counted from the radix leftwards)
+/// under the locale's grouping list `g` (POSIX `LC_NUMERIC`: past the list the last size
+/// repeats, 127 ends the grouping, a first 0 means none, a later 0 takes the size before it),
+/// or `None` when there is no such group. Separators are placed from these sizes as the
+/// digits go out, so no length of number needs memory (PRINTF-NO-HEAP).
+fn group_size(g: &[u8], i: usize) -> Option<usize> {
     let mut size = 0usize;
-    let mut gi = 0usize;
-    loop {
-        let Some(&s) = g.get(gi) else {
-            return size != 0 && r > end && (r - end) % size == 0;
-        };
-        if s == 127 || s == 0 && gi == 0 {
-            return false;
+    for (k, &s) in g.iter().enumerate() {
+        if s == 127 || s == 0 && k == 0 {
+            return None;
         }
         if s != 0 {
             size = usize::from(s);
         }
-        gi += 1;
-        end = end.saturating_add(size);
-        if end >= r {
-            return end == r;
-        }
-        if g.get(gi) == Some(&127) {
-            return false;
+        if k == i {
+            return Some(size);
         }
     }
+    (size != 0).then_some(size)
+}
+
+/// The leftmost separator of a run of integer digits under the grouping list `g`: the
+/// largest cut `c` (the integer digits right of a separator, a sum of the first group sizes)
+/// with `c <= lim`, and the index of its group, or `None`. The repeated tail is one division.
+fn top_cut(g: &[u8], lim: usize) -> Option<(usize, usize)> {
+    let (mut c, mut i, mut top) = (0usize, 0usize, None);
+    while let Some(s) = group_size(g, i) {
+        if i >= g.len() {
+            // Past the list every group has this size.
+            let k = lim.saturating_sub(c) / s;
+            if k > 0 {
+                top = Some((c.saturating_add(k.saturating_mul(s)), i.saturating_add(k - 1)));
+            }
+            break;
+        }
+        if c.saturating_add(s) > lim {
+            break;
+        }
+        c = c.saturating_add(s);
+        top = Some((c, i));
+        i += 1;
+    }
+    top
 }
 
 /// Put `text` to `out` with its ASCII digits replaced by the locale's (`I`): the other bytes
@@ -1042,19 +1055,22 @@ fn put_local<K: Sink>(env: &dyn Env, text: &[u8], out: &mut K) {
 
 /// Put the ASCII integer digits `digits` to `out`: `seen` integer digits came before them, `n`
 /// in all. With `group`, the locale's thousands separator goes between the groups
-/// ([`cut_before`]); with `local`, the locale's digits replace the ASCII ones (in the separator
-/// too).
+/// ([`top_cut`], then from cut to cut: the work is per group, not per digit); with `local`,
+/// the locale's digits replace the ASCII ones (in the separator too).
 fn put_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, group: bool, local: bool, out: &mut K) {
-    let sep = env.thousands();
-    let g = env.grouping();
     let put = |s: &[u8], out: &mut K| if local { put_local(env, s, out) } else { out.put(s) };
     let mut from = 0usize;
-    for k in 0..digits.len() {
-        let at = seen.saturating_add(k);
-        if group && at > 0 && cut_before(g, n.saturating_sub(at)) {
+    if group {
+        let sep = env.thousands();
+        let g = env.grouping();
+        // Separators go before a digit after the first, at or after these digits' first.
+        let mut cut = top_cut(g, n.saturating_sub(seen.max(1)));
+        while let Some((c, i)) = cut {
+            let Some(k) = n.checked_sub(c).and_then(|at| at.checked_sub(seen)).filter(|&k| k < digits.len()) else { break };
             put(digits.get(from..k).unwrap_or(&[]), out);
             put(sep, out);
             from = k;
+            cut = if i == 0 { None } else { group_size(g, i).map(|s| (c.saturating_sub(s), i - 1)) };
         }
     }
     put(digits.get(from..).unwrap_or(&[]), out);
