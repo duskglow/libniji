@@ -51,3 +51,97 @@ fn configure_diff_rerun_suite_passes() {
     let ran = stderr.lines().find_map(|l| l.strip_prefix("Ran ").and_then(|r| r.split(' ').next()).and_then(|n| n.parse::<u32>().ok()));
     assert!(ran.is_some_and(|n| n >= 5), "the suite ran {ran:?} tests (5 expected):\n{stderr}");
 }
+
+// COUNT-ENV-LENGTH: the snapshot kit's start-up counter (`tools/snapshot/kit/execcount.c`) counts a program with the
+// same argv[0] and AT_EXECFN wherever the program lies (normalised), and its pair form refuses LD_LIBRARY_PATH values
+// or PT_INTERP paths of unequal length (refused: the loader's work grows with both, and no padding removes it).
+// Trace: no spec clause (release tooling).
+/// The counter's source (named here so `cargo xtask affected` selects this test when it changes).
+const EXECCOUNT: &str = "tools/snapshot/kit/execcount.c";
+
+/// A program without a C library whose user-mode instruction count grows with every byte of argv[0], of AT_EXECFN
+/// and of the environment (byte loops at -O0), so an input the counter lets through shows in its count.
+const WALK_C: &str = r#"
+static unsigned long walk(const char *s) { unsigned long n = 0; while (s && s[n]) n++; return n; }
+void cmain(long *sp) {
+    long argc = sp[0];
+    char **argv = (char **)(sp + 1), **e = argv + argc + 1;
+    unsigned long n = 0;
+    for (long i = 0; i < argc; i++) n += walk(argv[i]);
+    for (; *e; e++) n += walk(*e);
+    for (unsigned long *auxv = (unsigned long *)(e + 1); auxv[0]; auxv += 2)
+        if (auxv[0] == 31) n += walk((const char *)auxv[1]);
+    __asm__ volatile("syscall" : : "a"(231L), "D"((long)(n & 0)));
+    for (;;) {}
+}
+__asm__(".globl _start\n_start:\n\tmov %rsp, %rdi\n\tand $-16, %rsp\n\tcall cmain\n\thlt\n");
+"#;
+
+fn instr_min(line: &str) -> u64 {
+    let w: Vec<&str> = line.split_whitespace().collect();
+    let i = w.iter().position(|x| *x == "instr_min").unwrap_or_else(|| panic!("no instr_min in {line:?}"));
+    w[i + 1].parse().unwrap_or_else(|_| panic!("instr_min in {line:?}"))
+}
+
+#[test]
+fn execcount_normalises_or_refuses() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("execcount");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("make the test directory");
+    let cc = |args: &[&std::ffi::OsStr]| {
+        let out = Command::new("cc").args(args).output().expect("run cc");
+        assert!(out.status.success(), "cc {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    };
+    let ec = dir.join("execcount");
+    cc(&["-O2".as_ref(), "-o".as_ref(), ec.as_os_str(), repo.join(EXECCOUNT).as_os_str()]);
+    let walk = dir.join("walk");
+    std::fs::write(dir.join("walk.c"), WALK_C).expect("write walk.c");
+    let walk_c = dir.join("walk.c");
+    let flags = ["-O0", "-static", "-nostdlib", "-fno-stack-protector", "-fcf-protection=none", "-o"];
+    let args: Vec<&std::ffi::OsStr> = flags.iter().map(|f| f.as_ref()).chain([walk.as_os_str(), walk_c.as_os_str()]).collect();
+    cc(&args);
+    // The same program at a path 24 bytes longer.
+    let long = dir.join("walk-under-a-longer-name");
+    std::os::unix::fs::symlink(&walk, &long).expect("symlink the program");
+    let run = |args: &[&std::ffi::OsStr]| {
+        let out = Command::new(&ec).args(args).output().expect("run execcount");
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+
+    // Refused before anything runs: LD_LIBRARY_PATH values of unequal length.
+    let (code, _, err) = run(&["--pair".as_ref(), "3".as_ref(), "/a".as_ref(), walk.as_os_str(), "/ab".as_ref(), walk.as_os_str()]);
+    assert_eq!(code, Some(6), "an unequal LD_LIBRARY_PATH pair was not refused: {err}");
+    assert!(err.contains("LD_LIBRARY_PATH lengths differ (2 and 3 bytes)"), "{err}");
+    // Refused: PT_INTERP paths of unequal length (two dynamic programs, never run).
+    std::fs::write(dir.join("m.c"), "int main(void) { return 0; }\n").expect("write m.c");
+    let m_c = dir.join("m.c");
+    let (d1, d2) = (dir.join("d1"), dir.join("d2"));
+    for (out, interp) in [(&d1, "/lib64/ld-linux-x86-64.so.2"), (&d2, "/lib64/./ld-linux-x86-64.so.2")] {
+        let link = format!("-Wl,--dynamic-linker={interp}");
+        cc(&["-o".as_ref(), out.as_os_str(), m_c.as_os_str(), link.as_ref()]);
+    }
+    let (code, _, err) = run(&["--pair".as_ref(), "3".as_ref(), "/a".as_ref(), d1.as_os_str(), "/b".as_ref(), d2.as_os_str()]);
+    assert_eq!(code, Some(6), "an unequal PT_INTERP pair was not refused: {err}");
+    assert!(err.contains("PT_INTERP lengths differ (27 and 29 bytes)"), "{err}");
+
+    // Normalised: the program's path does not reach it (argv[0], AT_EXECFN), so both paths count alike. The minimum
+    // of 51 runs: the counter adds +0 to +2 to some runs of a program this short, never less than its count.
+    let (code, short_out, err) = run(&["/a".as_ref(), "51".as_ref(), walk.as_os_str()]);
+    if code == Some(4) {
+        eprintln!("execcount_normalises_or_refuses: counting part skipped, no user-mode instruction counter here: {err}");
+        return;
+    }
+    assert_eq!(code, Some(0), "execcount failed: {err}");
+    let (code, long_out, err) = run(&["/a".as_ref(), "51".as_ref(), long.as_os_str()]);
+    assert_eq!(code, Some(0), "execcount failed: {err}");
+    for out in [&short_out, &long_out] {
+        assert!(out.trim_end().ends_with("libpath_len 2 interp_len 0"), "{out}");
+    }
+    assert_eq!(instr_min(&short_out), instr_min(&long_out), "the program's path reached its count:\n{short_out}{long_out}");
+    let (code, pair, err) = run(&["--pair".as_ref(), "51".as_ref(), "/a".as_ref(), walk.as_os_str(), "/b".as_ref(), long.as_os_str()]);
+    assert_eq!(code, Some(0), "execcount --pair failed: {err}");
+    let lines: Vec<&str> = pair.lines().collect();
+    assert!(lines.len() == 2 && lines[0].starts_with("A ") && lines[1].starts_with("B "), "{pair}");
+    assert_eq!(instr_min(lines[0]), instr_min(lines[1]), "the pair's counts differ:\n{pair}");
+}

@@ -882,6 +882,10 @@ class = "skylake-sp"
 needs = ["relay"]
 
 # ---------------------------------------------------------------- 9 start-up and the comparison
+# The COUNT lines are judged on instr_min, not instr_median: the counter adds +0 to +2 to a run (interrupts during
+# it), so the median of 101 moves by 1 between identical runs of identical products (COUNT-ENV-LENGTH, #9140). The
+# kit's execcount (tools/snapshot/kit/execcount.c) fixes argv[0] and AT_EXECFN and prints the LD_LIBRARY_PATH and
+# PT_INTERP lengths, which move a start-up by about 22-31 instructions per byte.
 [[step]]
 id = "startup-zen1"
 area = "startup"
@@ -892,7 +896,7 @@ needs = ["pull"]
 blocking = true
 pass = ["rc == 0"]
 results = '^COUNT '
-masks = [['(instr|faults)_max \d+', '\1_max N']]
+masks = [['(instr|faults)_max \d+', '\1_max N'], ['instr_median \d+', 'instr_median N']]
 
 [[step]]
 id = "startup215-zen1"
@@ -902,7 +906,7 @@ script = "startup215.sh"
 args = ["{ram}/startup215-{attempt}"]
 needs = ["pull"]
 results = '^COUNT '
-masks = [['(instr|faults)_max \d+', '\1_max N']]
+masks = [['(instr|faults)_max \d+', '\1_max N'], ['instr_median \d+', 'instr_median N']]
 
 [[step]]
 id = "kstart-zen1"
@@ -942,7 +946,7 @@ script = "startup.sh"
 args = ["{ram}/startup-{attempt}"]
 needs = ["relay"]
 results = '^COUNT '
-masks = [['(instr|faults)_max \d+', '\1_max N']]
+masks = [['(instr|faults)_max \d+', '\1_max N'], ['instr_median \d+', 'instr_median N']]
 
 [[step]]
 id = "startup215-skl"
@@ -952,7 +956,7 @@ script = "startup215.sh"
 args = ["{ram}/startup215-{attempt}"]
 needs = ["relay"]
 results = '^COUNT '
-masks = [['(instr|faults)_max \d+', '\1_max N']]
+masks = [['(instr|faults)_max \d+', '\1_max N'], ['instr_median \d+', 'instr_median N']]
 
 [[step]]
 id = "kstart-skl"
