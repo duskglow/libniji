@@ -1,7 +1,7 @@
 {"task": "CDIFF-RERUN-ON-SIGNAL",
  "result": "configure diff reruns a differing package once when a check's conftest ended by a signal (row kept only if the rerun still differs) and keeps differing packages' out/*.tar in differing.tar; tests 5/5, plants 5/5 caught, gate green; real 6-package run unchanged",
  "branch": "task/cdiff-rerun-on-signal",
- "head": "fca91bb97",
+ "head": "1edc35d28",
  "jobs": [{"host": "mei", "label": "cdiff-rerun-on-signal-gate1"},
           {"host": "mei", "label": "cdiff-rerun-on-signal-plants2"},
           {"host": "mei", "label": "cdiff-rerun-on-signal-real1"}],
