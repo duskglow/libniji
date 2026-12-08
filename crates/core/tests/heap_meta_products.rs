@@ -240,7 +240,7 @@ fn the_heap_keeps_address_space_near_its_use() {
 /// GitHub issue #21's real workload: findutils' `find` over one directory of 200000 files, run by
 /// the products' dynamic loader and libc (the system's `find`), fixed layout, one node, in the
 /// `en_US.UTF-8` locale. The issue's formula: the least `ulimit -v` (KiB) the walk needs over the
-/// least `find` needs for 3 files is at most 35000 ([`ISSUE_21_ALLOWANCE`]). The walk fills several segments
+/// least `find` needs for 3 files in that locale ([`find_need`]) is at most 35000 ([`ISSUE_21_ALLOWANCE`]). The walk fills several segments
 /// of one shard; a segment after the first reservation's (metadata and 8 slabs, 2304 KiB) needs 9
 /// blockers to be placed aligned once the over-mapping does not fit under the limit. With 8
 /// (before HEAP-FIND-DEPTH-NEED, D-3.25) none was placed and the heap mapped per request: 37344
@@ -265,7 +265,11 @@ fn the_heap_keeps_address_space_near_its_use() {
 const FIND_PLACEMENT_SLACK: u64 = 2 * 256 + 9 * 4;
 
 /// GitHub issue #21's formula: `find` over 200000 entries succeeds under a `ulimit -v` of the
-/// 3-entry need plus 35000 KiB.
+/// 3-entry need plus 35000 KiB. Ruling #9343 lowers it by any gain in the measured walk minus
+/// base. Measured with the locale archive mapped in both runs (Haswell-EP build host, 8 phases;
+/// LOCALE-ADDRESS-SPACE-3): 32196 to 32460 KiB before and after `dlsym(RTLD_DEFAULT)` answered
+/// from the start scope. The fix took 516 KiB off both the walk (44860 to 44344 at most) and the
+/// 3-entry base (12400 to 11884), so the gain is 0 and the bound stays.
 const ISSUE_21_ALLOWANCE: u64 = 35000;
 
 /// Layout shifts (KiB) the rule is checked at: one 16 MiB period (the heap's segment alignment),
@@ -292,12 +296,21 @@ fn find_run(find: &Path, dir: &Path, preload: &Path, phase: u64, kib: Option<u64
     o
 }
 
-/// Least `ulimit -v` (KiB, to the 4 KiB page) under which [`find_run`] succeeds: on a coarser
-/// grid a need is rounded up, and a fixed cost one page apart moves it by a whole step.
+/// Least `ulimit -v` (KiB, to the 4 KiB page) under which [`find_run`] succeeds in its locale: on
+/// a coarser grid a need is rounded up, and a fixed cost one page apart moves it by a whole step.
+/// A run counts only if the locale archive is still mapped at exit (`vm_size_at_exit.so` says
+/// so): under a low limit the archive's map is refused and `find` succeeds in the C locale, so
+/// success is not monotone in the limit. Over 3 entries (Haswell-EP build host, phase 0, 64 KiB
+/// steps) `find` succeeded at 8704 to 11583 KiB without the archive, failed at 11584 to 11903 and
+/// succeeded with it from 11904; the bisection's probe at 12288 decided which need it found
+/// (LOCALE-ADDRESS-SPACE-3: 12392 with the locale, 8684 without it, after a 528 KiB change).
 fn find_need(find: &Path, dir: &Path, preload: &Path, phase: u64) -> u64 {
-    let ok = |kib: u64| find_run(find, dir, preload, phase, Some(kib)).status.success();
+    let ok = |kib: u64| {
+        let o = find_run(find, dir, preload, phase, Some(kib));
+        o.status.success() && String::from_utf8_lossy(&o.stderr).lines().any(|l| l == "LocaleArchive: mapped")
+    };
     let (mut lo, mut hi) = (0, 1 << 17);
-    assert!(ok(hi), "find {} fails under ulimit -v {hi} with the products", dir.display());
+    assert!(ok(hi), "find {} fails, or runs without the locale archive, under ulimit -v {hi} with the products", dir.display());
     while hi.saturating_sub(lo) > 4 {
         let mid = lo.midpoint(hi);
         if ok(mid) {
@@ -417,6 +430,12 @@ fn find_over_200000_entries_bounds_its_address_space() {
 /// en_US.UTF-8 run left 2032 KiB more mapped: its four new size classes grew the heap a step.
 const LOCALE_MARGIN: u64 = 64;
 
+/// What the built-in `C.UTF-8` may add over `C` (KiB): half of one heap slab, for the arena's first
+/// chunk (16 KiB) and what `setlocale`'s lookup of the six compatibility ctype objects maps (the
+/// start-time objects' image views and records, a page or two each). The lookup made the loader's
+/// whole `dlopen` state before (one 528 KiB map: +592 KiB; LOCALE-ADDRESS-SPACE-2, ruling #8434).
+const BUILTIN_MARGIN: u64 = 128;
+
 /// `find dir` with `vm_size_at_exit.so` preloaded and `LANG=lang`, run by the products (`ld` the
 /// products' loader, with `--library-path`) or by the system's loader and libc (the reference,
 /// `lib_path` `None`): the address space (KiB) it leaves mapped at exit.
@@ -438,7 +457,7 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     // `find` over 3 entries in en_US.UTF-8 and in C, by the products and by the reference, in
     // one run and one fixed layout: the address space the UTF-8 locale adds at exit (both map the
     // locale archive) is at most the reference's, plus what the products add for C.UTF-8, whose
-    // data is built in (no archive, no locale data: the loader state a non-C `LC_CTYPE` sets up
+    // data is built in (no archive, no locale data: the compatibility objects' lookup a non-C `LC_CTYPE` makes
     // and the first arena chunk, LOCALE-ADDRESS-SPACE), plus [`LOCALE_MARGIN`].
     let find = Path::new("/usr/bin/find");
     let system_ld = Path::new("/lib64/ld-linux-x86-64.so.2");
@@ -485,6 +504,10 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     let (s_c, s_en) = (reference("C"), reference("en_US.UTF-8"));
     let (cost, ref_cost, builtin) = (n_en.saturating_sub(n_c), s_en.saturating_sub(s_c), n_cu.saturating_sub(n_c));
     eprintln!("find over 3 entries, VmSize at exit (KiB): products C {n_c}, en_US.UTF-8 {n_en} (+{cost}), C.UTF-8 {n_cu} (+{builtin}); reference C {s_c}, en_US.UTF-8 {s_en} (+{ref_cost})");
+    assert!(
+        builtin <= BUILTIN_MARGIN,
+        "C.UTF-8 adds {builtin} KiB of address space over C with the products: over {BUILTIN_MARGIN} (the loader's dlopen state made by setlocale's lookup of the compatibility ctype objects?)"
+    );
     let allowed = ref_cost.saturating_add(builtin).saturating_add(LOCALE_MARGIN);
     assert!(
         cost <= allowed,
