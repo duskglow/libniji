@@ -744,7 +744,7 @@ fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path, profile: 
     check_boundary_watch(&dir.join("build"))
 }
 
-/// The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
+// The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
 include!("../../crates/boundary/csys_deps.rs");
 
 /// PRODUCT-BUILD-BOUNDARY-ONCE: niji-boundary's build script in `build` (a cargo target directory's `<profile>/build`)
