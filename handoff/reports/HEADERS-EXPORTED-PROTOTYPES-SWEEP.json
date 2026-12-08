@@ -1,0 +1,18 @@
+{"task": "HEADERS-EXPORTED-PROTOTYPES-SWEEP",
+ "result": "Sweep of 3561 default-version exports x 246 public headers: 128 stock pairs missing, all 46 reserved __x names (kept omitted per ruling #9341, accept list); header_check now fails on any other exported function missing its prototype",
+ "branch": "task/headers-exported-prototypes-sweep",
+ "head": "99362781b",
+ "jobs": [{"host": "mei", "label": "headers-exported-prototypes-sweep-gate"},
+          {"host": "mei", "label": "headers-exported-prototypes-sweep-plants"},
+          {"host": "mei", "label": "headers-exported-prototypes-sweep-hc2"},
+          {"host": "mei", "label": "headers-exported-prototypes-sweep-sweep2"},
+          {"host": "mei", "label": "headers-exported-prototypes-sweep-precheck"}],
+ "rulings": [],
+ "informational": [
+   "versions.tsv lists dlmopen@@GLIBC_2.34, _dl_mcount_wrapper, _dl_mcount_wrapper_check (libc.so.6) and _dl_mcount (ld.so) at a default version; the built objects do not export them (export_decl_sweep.py --libs target/niji)",
+   "issignaling(long double): our probe object built with stock headers references __issignalingl, with libniji's (__builtin_issignaling) nothing; no callsites row covers the macro",
+   "81 (name, header) pairs libniji declares and stock does not; not examined here",
+   "Clean-room slip: a probe of mine misused fpclassify and gcc's 'macro defined here' note printed one line of the reference's math.h (the fpclassify macro); not used for anything; later reference compiles discard stderr"],
+ "refused": ["a Bash call holding an accidental empty heredoc (python3 - <<'EOF' ... EOF) before two sed edits; the sed edits were rerun alone"],
+ "impact": [{"kind": "coverage", "what": "exported functions checked for their prototype in every public header the reference declares them in (pairs enforced)", "before": 0, "after": 7645, "unit": "pairs", "measured": true},
+            {"kind": "correctness", "what": "stock-declared (name, header) pairs missing from libniji's headers, non-reserved names", "before": 0, "after": 0, "unit": "pairs", "measured": true}]}

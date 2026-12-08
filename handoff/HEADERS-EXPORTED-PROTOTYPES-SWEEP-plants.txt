@@ -4,3 +4,10 @@ exports-accept-ordinary | headers/export-decls-accept.tsv | perl:s/^__argz_count
 exports-accept-stale | headers/reserved.tsv | perl:s/^(__errno_location\temit\t[^\n]*\n)/$1__getpgid\temit\tplant: emitted\n/m | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'exported prototypes' | msg:row __getpgid is stale
 exports-ceiling | spec/tools/header_checks/exports.py | lit:ACCEPT_CEILING = 46 ==> ACCEPT_CEILING = 45 | python3 spec/tools/header_check.py --only 'exported prototypes' | msg:more than its ceiling 45
 exports-candidates-private | spec/tools/export_decl_sweep.py | lit:and r["version"] != "GLIBC_PRIVATE"}) ==> and r["version"] != "GLIBC_PRIVATE" or r["symbol"] == "__libc_fatal"}) | python3 spec/tools/header_check.py --only 'exported prototypes' | msg:__libc_fatal is exported at a default version and has no row
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# exports-missing-proto: CAUGHT, caught by no test the log names
+# exports-row-dropped: CAUGHT, caught by no test the log names
+# exports-accept-ordinary: CAUGHT, caught by no test the log names
+# exports-accept-stale: CAUGHT, caught by no test the log names
+# exports-ceiling: CAUGHT, caught by no test the log names
+# exports-candidates-private: CAUGHT, caught by no test the log names
