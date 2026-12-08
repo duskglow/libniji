@@ -1,0 +1,5 @@
+sig-threshold | handoff/configure-diff/signals.py | lit:SIGNAL_MIN = 128 ==> SIGNAL_MIN = 256 | cargo test -p xtask --test configure_diff | msg:test_killed_then_rerun|test_fixtures_are_the_pair_described
+sig-any-result | handoff/configure-diff/signals.py | lit:                if len(answers) > 1: ==>                 if True: | cargo test -p xtask --test configure_diff | msg:test_a_check_killed_alike_on_every_side_does_not_rerun
+diff-no-filter | handoff/configure-diff/diff.py | lit:            prow, lines = rerun_rows(p, prow, package(again_dir, p, sides, two)) ==>            _, lines = rerun_rows(p, prow, package(again_dir, p, sides, two)) | cargo test -p xtask --test configure_diff | msg:test_killed_then_rerun_agrees
+after-no-rerun-filter | handoff/configure-diff/after.sh | lit:python3 "$H/diff.py" "$R" --rerun ==>python3 "$H/diff.py" "$R" | cargo test -p xtask --test configure_diff | msg:test_killed_then_rerun|test_no_signal_no_rerun
+after-tar-first-only | handoff/configure-diff/after.sh | lit:    for d in pkgs rerun/pkgs; do ==>    for d in pkgs; do | cargo test -p xtask --test configure_diff | msg:test_killed_then_rerun_still_differs
