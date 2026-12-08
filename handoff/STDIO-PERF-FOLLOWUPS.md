@@ -1,6 +1,6 @@
 # STDIO-PERF-FOLLOWUPS (handoff)
 
-State: branch `task/stdio-perf-followups`, head HEAD_SHA, base origin/next 70c0bf170. Role mei:~/w/s2. Decision in
+State: branch `task/stdio-perf-followups`, head 277233cdf (pushed, synced to mei:~/w/s2), base origin/next 70c0bf170. Role mei:~/w/s2. Decision in
 force: D-12.35 (new). Plants: handoff/STDIO-PERF-FOLLOWUPS.plants. Report: handoff/reports/STDIO-PERF-FOLLOWUPS.json.
 
 ## What this run did
@@ -22,7 +22,32 @@ force: D-12.35 (new). Plants: handoff/STDIO-PERF-FOLLOWUPS.plants. Report: hando
    Glue/fclose pass `thread::lock_alone()` (MUTEX-2's sticky flag, cleared before any thread is cloned). The flag is
    asked again at release (a cookie function may create a thread inside); either form of take/release leaves the same
    word, so a lock taken alone and released after a thread exists is correct.
-3. Counts: see the report json (probe ~/work/stdio-perf-followups on mei: probe.c, measure.sh, measure.tsv).
+3. Counts (mei ~/work/stdio-perf-followups: probe.c, lib.sh, measure.sh -> measure.tsv, text-*.txt; perf
+   instructions:u and mem_inst_retired.lock_loads:u, 20000 calls minus 0, per call). Base = origin/next 70c0bf170
+   built in /mnt/zram/claude/stdio-perf-followups/base. On cda4eb (before the last fix, job counts-4):
+   fopen+fclose base 785.1 instr / 6.001 lock loads -> head 834.1 / 0.001 (glibc 889.1 / 0);
+   %'f 1e300 en_US 41794.6 -> 35209.8 (glibc 117913); %'.2f small 2691.0 -> 2754.0 (glibc 2959.9);
+   %If 1e300 C 65028.9 -> 65997.0 (glibc 123272). Text: base == head byte-identical (105 rows, C/en_US/fa_IR/ar_SA/
+   hi_IN incl. swprintf); head == glibc except 3 C-locale  rows (below).
+   277233cdf (last commit) targets the three slower rows: no held buffer (320-byte clear) without grouping, ASCII-
+   identity digits kept in runs,  dropped from StreamLock::lock_alone/unlock_alone (the fopen profile
+   showed  no longer inlined into fclose: +49 instr). NOT YET MEASURED.
+
+## Jobs started on 277233cdf (mei) - wait for them: ~/bin/jobwait --max 560 <labels>
+stdio-perf-followups-t5 (unit + no_heap), -counts-5 (measure.sh; then cat measure.tsv), -plants-3, -gate-3.
+SUPERSEDED: t1..t4, counts, counts-4 (older heads), plants (old head, killed), plants-2/gate/gate-2 (killed for resync),
+lint (rc 0 on 1st WIP head: rerun  on the final head).
+CAUTION: sync_role keeps mtimes; after a sync, touch the changed files on the role or cargo may reuse stale builds.
+
+## Exact next step
+1. jobwait the four jobs. If counts-5 shows any head row above base (instr/call), fix or revert that part
+   (fopen: try leaving fclose's stream lock as before and keep only the list-lock change; printf small: the 320-byte
+   held clear is the suspect) and re-measure. Keep only changes no row is slower for, or report the cost.
+2. Lint job on the final head; then squash nothing, write a final commit message (why-body, Co-Authored-By), push.
+3. handoff/reports/STDIO-PERF-FOLLOWUPS.json; ops handback-check STDIO-PERF-FOLLOWUPS --head <sha> --jobs <labels>.
+4. RULING NEEDED for the hand-back: the reference prints only the radix for %If / %I'f of 1e300 and %I'Lf of
+   -1e400L in the C locale (rc 1, "."; "-." rc 2); libniji prints every digit (unchanged by this story, base the same).
+   Recommend: keep libniji's text, record a differences row (docs/differences.d) - needs the maintainer.
 
 ## Not done (next)
 - #7764 (b) registered conversions still allocate (handler output via open_memstream, `TryVec` slots/ptrs/classes,
