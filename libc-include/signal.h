@@ -4180,11 +4180,14 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #endif
 
 /* unistd.h's retry macro; signal.h shows it under the GNU levels as well (its body names errno and EINTR at the use).
-   The text is unistd.h's, token for token (C 6.10.3p2: the two meet without a redefinition), and like it replaces a
-   program's earlier definition, as the reference's two headers do (black-box probe, HEADERS-TEMP-FAILURE-RETRY-ONE;
-   header_checks/samedef.py keeps the two texts equal). */
+   The text is unistd.h's, token for token (C 6.10.3p2), under the emit-once guard both headers share (the first one
+   included defines it, header_checks/dup.py), and like it replaces a program's earlier definition, as the reference's
+   two headers do (black-box probe, D-X.198; header_checks/samedef.py keeps the two texts equal). */
 #if defined __USE_GNU
-# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
+# ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
+#  define __NIJI_D_m_TEMP_FAILURE_RETRY 1
+#  define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
+# endif
 #endif
 
 #if 1

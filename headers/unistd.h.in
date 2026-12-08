@@ -18,10 +18,14 @@ __NIJI_BEGIN_C
 #endif
 
 /* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. signal.h carries this text token for
-   token (header_checks/samedef.py); the local is in libniji's own name space, so no other implementation's local
-   (`__result` is a common one) in the expression is shadowed. */
+   token (header_checks/samedef.py) under the same emit-once guard (the first header included defines it; a
+   program's earlier definition is replaced, D-X.198); the local is in libniji's own name space, so no other
+   implementation's local (`__result` is a common one) in the expression is shadowed. */
 @@when TEMP_FAILURE_RETRY
-# define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
+# ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
+#  define __NIJI_D_m_TEMP_FAILURE_RETRY 1
+#  define TEMP_FAILURE_RETRY(expression) (__extension__ ({ long int __niji_r; do __niji_r = (long int) (expression); while (__niji_r == -1L && errno == EINTR); __niji_r; }))
+# endif
 #endif
 
 __NIJI_END_C

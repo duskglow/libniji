@@ -26,6 +26,7 @@ headers/providers.tsv	name	-	row
 headers/redirects.tsv	symbol	key	row
 headers/reserved.tsv	name	-	row
 headers/rows-exceptions.tsv	table,name	-	row
+headers/samedef-listed.tsv	name	key	row
 headers/slices/s05.tsv	header	-	row
 headers/slices/s06.tsv	header	-	row
 headers/slices/s07.tsv	header	-	row
