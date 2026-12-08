@@ -7,7 +7,7 @@ force: D-12.35 (new). Plants: handoff/STDIO-PERF-FOLLOWUPS.plants. Report: hando
 1. printf `'`/`I` (#7764 (a)): `float_text_general` and the integer `'`/`I` branch built the text in
    `InlineVec<u8, 128>` scratch buffers (and the grouping cut list in `InlineVec<usize, 32>`), which allocate past their
    room. Now `Localized` (crates/core/src/printf.rs) is a `Sink` that rebuilds the formatter's text as it comes: sign
-   flags, `0x` prefix, grouping by `cut_before` (the grouping list walked per digit, repeat tail by division), locale
+   flags, `0x` prefix, grouping by `top_cut`/`group_size` (cut to cut, per group; repeat tail by division), locale
    digits by `put_local`, straight into the field's units (`ToUnits`). Integer digits are held (320 bytes, every
    `double`) until the first non-digit gives their count; a longer run (`long double`) makes a counting first pass and
    a second pass with the count known (sign skipped). `float_text_general` keeps its signature (printf_registry uses it)
@@ -28,15 +28,15 @@ force: D-12.35 (new). Plants: handoff/STDIO-PERF-FOLLOWUPS.plants. Report: hando
    fopen+fclose base 785.1 instr / 6.001 lock loads -> head 834.1 / 0.001 (glibc 889.1 / 0);
    %'f 1e300 en_US 41794.6 -> 35209.8 (glibc 117913); %'.2f small 2691.0 -> 2754.0 (glibc 2959.9);
    %If 1e300 C 65028.9 -> 65997.0 (glibc 123272). Text: base == head byte-identical (105 rows, C/en_US/fa_IR/ar_SA/
-   hi_IN incl. swprintf); head == glibc except 3 C-locale  rows (below).
+   hi_IN incl. swprintf); head == glibc except 3 C-locale `I` rows (below).
    277233cdf (last commit) targets the three slower rows: no held buffer (320-byte clear) without grouping, ASCII-
-   identity digits kept in runs,  dropped from StreamLock::lock_alone/unlock_alone (the fopen profile
-   showed  no longer inlined into fclose: +49 instr). NOT YET MEASURED.
+   identity digits kept in runs, `#[inline]` dropped from StreamLock::lock_alone/unlock_alone (the fopen profile
+   showed `close` no longer inlined into fclose: +49 instr). NOT YET MEASURED.
 
 ## Jobs started on 277233cdf (mei) - wait for them: ~/bin/jobwait --max 560 <labels>
 stdio-perf-followups-t5 (unit + no_heap), -counts-5 (measure.sh; then cat measure.tsv), -plants-3, -gate-3.
 SUPERSEDED: t1..t4, counts, counts-4 (older heads), plants (old head, killed), plants-2/gate/gate-2 (killed for resync),
-lint (rc 0 on 1st WIP head: rerun  on the final head).
+lint (rc 0 on 1st WIP head: rerun `cargo xtask clippy && cargo xtask static` on the final head).
 CAUTION: sync_role keeps mtimes; after a sync, touch the changed files on the role or cargo may reuse stale builds.
 
 ## Exact next step
