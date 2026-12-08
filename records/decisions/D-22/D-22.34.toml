@@ -1,0 +1,10 @@
+id = "D-22.34"
+section = "s22"
+spec = "§22.4"
+ann = "ARB"
+status = "active"
+story = "THREAD-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**Every lock of a priority-protected mutex by a thread whose priority is not above the ceiling succeeds** (`pthread_mutex_lock`, `trylock`, `timedlock`), the first in a thread included. POSIX names `EINVAL` for these calls only when the caller's priority is above the mutex's current ceiling; a `SCHED_OTHER` thread (priority 0) is below every ceiling. Probed on the reference (glibc 2.39, a Skylake-SP build host, unprivileged, `SCHED_OTHER`, THREAD-SMALL-PARITY): in each thread, the first lock (any form) of a priority-protected mutex returns `EINVAL` and leaves it unlocked; every later lock in that thread succeeds, whatever the thread did first (`pthread_getschedparam`, `pthread_setschedparam(SCHED_OTHER, 0)`, `pthread_mutex_setprioceiling`). libniji does not reproduce the first-call answer: a program cannot rely on a failure that occurs once per thread, and matching it would fail correct programs. Recorded as a difference (`docs/differences.d/behaviour/pp-mutex-first-lock-in-a-thread.md`) with no compatibility option; RULING NEEDED on that (recommendation in the row). Whether a lock raises a `SCHED_OTHER` caller to the ceiling, and the real-time cases, need `CAP_SYS_NICE` to probe (RLIMIT_RTPRIO is 0 on the build hosts): open, sent to the coordinator as an exact command; libniji raises only a `SCHED_FIFO` or `SCHED_RR` caller (`protect_raise`).
+'''

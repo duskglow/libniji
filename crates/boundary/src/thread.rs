@@ -494,9 +494,13 @@ pub(crate) fn foreign_heap_cache() -> usize {
 
 /// Empty words (a new thread's). The heap cache word is kept: the cache of the block's dead
 /// thread passes to the new one (it has one owner at a time, and is not lost); its `errno`,
-/// destructor list (never run on another thread) and node hint start empty.
+/// destructor list (never run on another thread) and node hint start empty. Every other word at
+/// 0x80-0x187 is cleared, `wclass` with `view` (D-X.203): neither is stored for a foreign thread
+/// today ([`crate::locale`]'s writer stores them only in a process the runtime started), but
+/// [`carry_initial_words`] moves each non-zero word into the initial thread's block, where the
+/// class tests read `wclass` with no further check.
 fn clear_words(b: &niji_rt::tls::ThreadBlock) {
-    let words = [&b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.tls_dtors];
+    let words = [&b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass, &b.tls_dtors];
     for w in words.into_iter().chain(&b.lconv).chain(&b.cache) {
         w.store(0, Relaxed);
     }
@@ -1579,3 +1583,77 @@ pub(crate) fn own_tid() -> i32 {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D-X.58, D-X.203 (no spec clause: a libniji design rule): a new thread on a reused block in
+    /// a process the runtime did not start (this test process) finds its registry entry keyed by
+    /// the block's thread pointer under a dead thread's TID, and gets empty words: every word at
+    /// 0x80-0x187 is 0 except the heap cache, which passes to it (the class-word table `wclass`
+    /// included, which `carry_initial_words` would otherwise move into a block the class tests
+    /// read). The test claims this thread's entry, fills its words, makes the entry's TID another
+    /// thread's (the TID the kernel gave the dead thread), asks for the words, restores the entry,
+    /// then asserts.
+    #[test]
+    #[allow(clippy::unwrap_used)] // a test: a panic in the thread is the failure
+    fn a_new_thread_on_a_reused_block_gets_empty_registry_words() {
+        std::thread::spawn(|| {
+            if owned() {
+                println!("skipped: the runtime started this process, so it keeps no registry");
+                return;
+            }
+            let b = foreign_words();
+            let Some(s) = shadow_entry(tb::tp()) else {
+                println!("skipped: no registry chunk could be mapped (ENOMEM): the shared spare words have no reuse");
+                return;
+            };
+            assert!(core::ptr::eq(b, &s.block), "the thread's words are its registry entry's");
+            fn full(b: &niji_rt::tls::ThreadBlock) -> Vec<&AtomicUsize> {
+                [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
+                    .into_iter()
+                    .chain(&b.lconv)
+                    .chain(&b.cache)
+                    .collect()
+            }
+            let small = |b: &'static niji_rt::tls::ThreadBlock| [&b.flags, &b.node];
+            let saved: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
+            let (errno, h_errno) = (b.errno.load(Relaxed), b.h_errno.load(Relaxed));
+            let heap = b.heap_cache.load(Relaxed);
+            // Decoys: a dead thread's values (never dereferenced: only `foreign_words` runs).
+            for (k, w) in full(b).into_iter().enumerate() {
+                if !core::ptr::eq(w, &b.heap_cache) {
+                    w.store(0xdead_0000_0000_1000usize.wrapping_add(k.wrapping_mul(8)), Relaxed);
+                }
+            }
+            b.errno.store(5, Relaxed);
+            b.h_errno.store(3, Relaxed);
+            small(b)[0].store(1, Relaxed);
+            small(b)[1].store(2, Relaxed);
+            let tid = s.tid.load(Acquire);
+            s.tid.store(tid.wrapping_add(1), Release);
+            let again = foreign_words();
+            let named = ["tls_dtors", "heap_cache", "thread", "locale", "ctype_b", "ctype_toupper", "ctype_tolower", "res", "view", "wclass"];
+            let after: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
+            let rest = [b.errno.load(Relaxed), b.h_errno.load(Relaxed)];
+            let (flags, node, tid_after) = (small(b)[0].load(Relaxed), small(b)[1].load(Relaxed), s.tid.load(Acquire));
+            for (w, v) in full(b).into_iter().zip(&saved) {
+                w.store(*v, Relaxed);
+            }
+            b.errno.store(errno, Relaxed);
+            b.h_errno.store(h_errno, Relaxed);
+            assert!(core::ptr::eq(again, b), "the same entry answers for the new thread");
+            assert_eq!(tid_after, tid, "the entry now carries the calling thread's TID");
+            for (k, v) in after.iter().enumerate() {
+                let name = named.get(k).copied().unwrap_or(if k < named.len() + 12 { "lconv" } else { "cache" });
+                let want = if k == 1 { heap } else { 0 };
+                assert_eq!(*v, want, "word {k} ({name}) of a reused entry");
+            }
+            assert_eq!(rest, [0, 0], "errno and h_errno of a reused entry");
+            assert_eq!((flags, node), (0, 0), "flags and node of a reused entry");
+        })
+        .join()
+        .unwrap();
+    }
+}

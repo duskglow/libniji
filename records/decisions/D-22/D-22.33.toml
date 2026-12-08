@@ -1,0 +1,10 @@
+id = "D-22.33"
+section = "s22"
+spec = "§22.4"
+ann = "ARB"
+status = "active"
+story = "THREAD-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**A priority ceiling never set reads as the `SCHED_FIFO` minimum.** `pthread_mutexattr_init` leaves the attribute's ceiling field 0 (the attribute word stays all zero, as the probe of the reference's bytes shows); `pthread_mutexattr_getprioceiling` then answers the `SCHED_FIFO` minimum (1 on Linux), and `pthread_mutex_init` of a priority-protected mutex from such an attribute stores that minimum as the mutex's ceiling (`pthread_mutex_getprioceiling` answers 1; the `__lock` word holds 1 << 19). Probed on the reference (glibc 2.39, a Skylake-SP build host, THREAD-SMALL-PARITY): fresh attribute 1, after `setprotocol(PROTECT)` 1, the mutex 1, its `__lock` word `0x00080000`. Merit: 0 is outside the range the setters accept (`EINVAL`), so the minimum is the one in-range value a program can be given. The minimum is the kernel's answer (`sched_get_priority_min`, the source the setters' range check reads), asked only for a priority-protected mutex or attribute whose ceiling was never set; every other `pthread_mutex_init` asks nothing. Test: `mutexattr_roundtrip` in `crates/boundary/tests/s22_threads_symbols.rs`.
+'''

@@ -1,0 +1,11 @@
+{"task": "THREAD-SMALL-PARITY",
+ "result": "wclass now cleared on registry reuse (not observable before; owned reuse proven safe by test); a never-set PP ceiling reads as the FIFO minimum like the reference; first-PP-lock EINVAL recorded as a difference; privileged raise probe sent to the coordinator",
+ "branch": "task/thread-small-parity", "head": null,
+ "jobs": [{"host": "keke", "label": "thread-small-parity-dev1"}, {"host": "keke", "label": "thread-small-parity-gate5"}, {"host": "keke", "label": "thread-small-parity-plants4"}],
+ "rulings": [{"item": "D-22.34: libniji's first PP lock in a thread succeeds where the reference returns EINVAL once per thread; no compat option offered", "recommendation": "accept with no COMPAT option: no program can rely on a once-per-thread failure"},
+             {"item": "the privileged probe of the raise to the ceiling (needs CAP_SYS_NICE)", "recommendation": "run: ssh keke 'sudo -n ~/w/.scratch-tsp/pp_probe priv' and ssh keke 'sudo -n ~/w/.scratch-tsp/pp_probe.niji priv'; compare; a difference becomes a follow-up story"}],
+ "informational": [],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "pthread_mutexattr_getprioceiling / PP pthread_mutex_init with no ceiling set: 1 (was 0), matching the reference", "before": 0, "after": 1, "unit": "ceiling", "measured": true},
+            {"kind": "correctness", "what": "registry entry reuse clears wclass (defence in depth; not observable before)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "thread block reuse tests (owned: reference and libniji; foreign registry)", "before": null, "after": null, "unit": null, "measured": true}]}
