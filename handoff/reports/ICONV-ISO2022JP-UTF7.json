@@ -1,0 +1,22 @@
+{
+  "task": "ICONV-ISO2022JP-UTF7",
+  "result": "ISO-2022-JP, UTF-7 and UTF-7-IMAP built into iconv and listed by iconv -l; 8,820 probe cases against stock, every difference explained (one by design, with a differences row)",
+  "branch": "task/iconv-iso2022jp-utf7",
+  "head": "5670bca5d710",
+  "jobs": [
+    {"host": "mei", "label": "iconv-iso2022jp-utf7-gate3"},
+    {"host": "mei", "label": "iconv-iso2022jp-utf7-plants3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "libniji's UCS-4 and WCHAR_T codecs refuse surrogate code points in both directions where the reference passes them through (UCS-4BE to UTF-7 of U+D800; a lone UTF-7 low surrogate into UCS-4/WCHAR_T): 169 probe lines in spec/encoding/iconv-stateful.md. Not changed here (existing codecs).",
+    "C-locale //TRANSLIT differs for U+FF71 and U+2460 into every target (D-6.9's derived table), seen again in the ISO-2022-JP probes.",
+    "The first gate and plants (iconv-iso2022jp-utf7-gate, -plants) and gate2/plants2 were stopped or superseded by code and oracle fixes; the stale iconv binary in the role's products lacked the new names until the next `cargo xtask so` (the library was current)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "iconv_open names ISO-2022-JP, CSISO2022JP, ISO2022JP, UTF-7, UTF7, UTF-7-IMAP (Yohane: exim4, git send-email, mail readers, IMAP mailbox names)", "before": 0, "after": 6, "unit": "names that convert", "measured": true},
+    {"kind": "coverage", "what": "stateful iconv probe table vs stock (tools/probe/iconv-steps)", "before": 0, "after": 8820, "unit": "cases", "measured": true},
+    {"kind": "coverage", "what": "iconv_products oracle compares the bytes a flush writes and converts into UTF-7-IMAP", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

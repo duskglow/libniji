@@ -25,9 +25,9 @@ the first run let through (`e2big-not-at-mark`, `leftover-bits-accepted`, `termi
 directions where the reference passes them through (169 probe lines). libniji's C-locale transliteration differs for
 U+FF71 and U+2460 into every target (D-6.9).
 
-**Jobs.** First gate/plants (`iconv-iso2022jp-utf7-gate`, `-plants`) were stopped when the surrogate fix superseded
-them. Final: `iconv-iso2022jp-utf7-gate2`, `iconv-iso2022jp-utf7-plants2` (plants file
-`handoff/ICONV-ISO2022JP-UTF7-plants.txt`, 21 plants), on head 598bc2a3828b.
+**Jobs.** Superseded: `iconv-iso2022jp-utf7-gate`, `-plants` (before the surrogate fix), `-gate2` (stopped), `-plants2`
+(boundary-flush plant survived: the oracle did not compare flushed bytes; fixed). Final: `iconv-iso2022jp-utf7-gate3`, `iconv-iso2022jp-utf7-plants3` (plants file
+`handoff/ICONV-ISO2022JP-UTF7-plants.txt`, 18 plants, all CAUGHT), on code head 5670bca5d710.
 
-**Next step if this is not COMPLETE.** Read `~/logs/iconv-iso2022jp-utf7-gate2.log` and `-plants2.log` on mei; fix
+**Next step if this is not COMPLETE.** Read `~/logs/iconv-iso2022jp-utf7-gate3.log` and `-plants3.log` on mei; fix
 what they name; `cargo xtask precheck --jobs <labels> --head <sha>` on s1; handback-check.

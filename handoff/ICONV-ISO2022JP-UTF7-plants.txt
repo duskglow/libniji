@@ -18,3 +18,22 @@ plus-inside-base64-as-plus-minus | crates/core/src/iconv/stateful.rs | lit:if c 
 imap-slash-not-comma | crates/core/src/iconv/stateful.rs | lit:63 if imap => b',', ==> 63 if imap => b'/', | cargo test -p niji --lib iconv::stateful | msg:panicked|test result: FAILED
 boundary-flush-writes-nothing | crates/boundary/src/conv.rs | lit:return Ok(IconvArgs::Flush(out)); ==> let _ = out; return Ok(IconvArgs::Reset); | cargo test -p niji --test iconv_products | msg:panicked|test result: FAILED
 pair-error-after-high | crates/core/src/iconv/stateful.rs | lit:let at = if is_stateful(conv.from) { start } else { (read, conv.state.dec) }; ==> let at = if is_stateful(conv.from) { mark } else { (read, conv.state.dec) }; | cargo test -p niji --lib iconv::stateful | msg:panicked|test result: FAILED
+# cargo xtask plants results (18 plants: 18 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# unassigned-pair-skips-two: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_split_escape_and_invalid_pairs
+# split-escape-not-waited: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_split_escape_and_invalid_pairs
+# roman-yen-as-backslash: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_decodes_the_four_escapes
+# e2big-not-at-mark: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_split_escape_and_invalid_pairs
+# escape-not-written-alone: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_encoder_switches_sets_and_flushes
+# flush-no-return-to-ascii: CAUGHT, caught by niji iconv::stateful::tests::iso2022jp_encoder_switches_sets_and_flushes
+# plus-minus-not-plus: CAUGHT, caught by niji iconv::stateful::tests::utf7_decodes_base64_and_surrogate_pairs
+# terminator-always-absorbed: CAUGHT, caught by niji iconv::stateful::tests::utf7_decodes_base64_and_surrogate_pairs
+# leftover-bits-accepted: CAUGHT, caught by niji iconv::stateful::tests::utf7_decodes_base64_and_surrogate_pairs
+# low-surrogate-prefix: CAUGHT, caught by niji iconv::stateful::tests::utf7_decodes_base64_and_surrogate_pairs
+# high-then-low-unit-rejected: CAUGHT, caught by niji iconv::stateful::tests::utf7_decodes_base64_and_surrogate_pairs
+# lone-low-surrogate-refused: CAUGHT, caught by niji iconv::stateful::tests::utf7_surrogate_errors_report_at_the_mark
+# utf7-encoder-refuses-surrogates: CAUGHT, caught by niji iconv::stateful::tests::utf7_surrogate_errors_report_at_the_mark
+# encoder-dash-only-before-dash: CAUGHT, caught by niji iconv::stateful::tests::utf7_encoder_closes_base64_as_needed
+# plus-inside-base64-as-plus-minus: CAUGHT, caught by niji iconv::stateful::tests::utf7_encoder_closes_base64_as_needed
+# imap-slash-not-comma: CAUGHT, caught by niji iconv::stateful::tests::utf7_imap_round_trip
+# boundary-flush-writes-nothing: CAUGHT, caught by iconv_products iconv_behaviour_equals_the_reference
+# pair-error-after-high: CAUGHT, caught by niji iconv::stateful::tests::utf7_surrogate_errors_report_at_the_mark
