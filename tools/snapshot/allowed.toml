@@ -352,3 +352,12 @@ text = '^rc 0 -> 1$'
 serial = '^2026-12-08\.1$'
 reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; at 2026-12-08.1 the only removals are libniji-internal __NIJI_ helper macros (__NIJI_ASMNAME2, __NIJI_STR in sys/cdefs.h and its includers; __NIJI_D_struct_statx and __NIJI_D_struct_statx_timestamp in sys/stat.h), all recorded by A-4: <sys/cdefs.h> took the public declaration vocabulary (HEADERS-ALWAYS-INLINE-BITS-POLL) and <sys/stat.h> takes struct statx from the kernel UAPI (HEADERS-STATX-KERNEL), so the internal names went; no public name was removed"
 ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-40"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((555608|555624) bytes\); debug files installed: 26$'
+serial = '^2026-12-08\.1$'
+reason = "the loader's debug file 555608 -> 555624 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (staged ld-linux-x86-64.so.2 sha256 41ba445c... at 2026-12-03.2, 5937220f... at 2026-12-08.1; niji-ld and niji-boundary sources changed with BUILD-TAG-NARROW, LDCONFIG-QUIET and PTHREAD-STACK-RLIMIT-ONCE), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1208A"
