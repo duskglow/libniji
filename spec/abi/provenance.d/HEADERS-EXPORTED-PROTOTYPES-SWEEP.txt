@@ -1,0 +1,4 @@
+---
+order: 270
+---
+export-decls.tsv (HEADERS-EXPORTED-PROTOTYPES-SWEEP): new table, one spec/tools/export_decl_sweep.py run on the reference system (glibc 2.39, GCC 13.3, -std=gnu17 -D_GNU_SOURCE -Werror=implicit-function-declaration; exit status and error line numbers of the probe's own units read, no header text): 3561 default-version FUNC exports of versions.tsv outside GLIBC_PRIVATE against the 246 public headers of plan/headers-inventory.tsv, 7773 (name, header) pairs, 687 names declared by no public header, 5 headers whose bare include fails there. The same run against libniji's staged headers misses 128 of the pairs (46 reserved names, headers/export-decls-accept.tsv, D-X.205).
