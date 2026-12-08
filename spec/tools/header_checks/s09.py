@@ -7,5 +7,7 @@ Loaded by spec/tools/header_check.py, which lists this directory (plan/headers.m
 
 def units(ctx):
     sysrows = ctx.rows("spec/abi/syscalls.tsv")
-    body = "#include <sys/syscall.h>\n" + "".join(f"typedef char niji_p1_sys_{r['name']}[(SYS_{r['name']} == {r['number']}) ? 1 : -1];\n" for r in sysrows)
+    # Where the build's kernel headers define __NR_<name>: the table also holds names of later kernels than the build's
+    # (spec/tools/syscall_table.py; HEADERS-LSEEK-AND-SYSCALL-NAMES), undefined with older headers.
+    body = "#include <sys/syscall.h>\n" + "".join(f"#ifdef __NR_{r['name']}\ntypedef char niji_p1_sys_{r['name']}[(SYS_{r['name']} == {r['number']}) ? 1 : -1];\n#endif\n" for r in sysrows)
     return [(cid, "P1 sys/syscall.h", body) for cid in ctx.ids]
