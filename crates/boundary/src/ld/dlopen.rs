@@ -1104,6 +1104,11 @@ fn loader() -> Option<&'static mut Loader> {
             look_up_origin(l);
         }
         dladdr::keep_start_paths(l);
+        // After the kept paths: a start-time object without `DT_SONAME` has its given name by now.
+        if !adopt_deps(l, l.n_start) {
+            let _ = raw::munmap(at, size_of::<Loader>());
+            return None;
+        }
         LOADER.store(at, Release);
     }
     Some(l)
@@ -1296,7 +1301,7 @@ fn adopt_start(l: &mut Loader) -> bool {
     }
     l.n_start = total;
     l.n_start_global = l.n_global;
-    adopt_tls(l, n, interp) && adopt_deps(l, total)
+    adopt_tls(l, n, interp)
 }
 
 /// The start's static TLS placement of each start-time object, computed again from the same
@@ -1326,10 +1331,10 @@ fn adopt_tls(l: &mut Loader, n: usize, interp: usize) -> bool {
 }
 
 /// Each start-time object's dependencies (its `DT_NEEDED` entries in order), for its local scope (a
-/// handle's `dlsym`, `RTLD_GLOBAL` promotion): a name matches a start-time object's `DT_SONAME`, a
-/// name with a `/` the object at that path by (`st_dev`, `st_ino`). A name that matches neither
-/// (a start-time object without `DT_SONAME` found by a bare name) is left out.
-/// False only when the dependency arena cannot grow (no memory).
+/// handle's `dlsym`, `RTLD_GLOBAL` promotion): a name matches a start-time object's `DT_SONAME`,
+/// else the bare name a start-time object without `DT_SONAME` was found by (its given name, so
+/// after `keep_start_paths`; D-27.108, probed), a name with a `/` the object at that path by
+/// (`st_dev`, `st_ino`). False only when the dependency arena cannot grow (no memory).
 #[allow(clippy::indexing_slicing)] // q < total < CAP
 fn adopt_deps(l: &mut Loader, total: usize) -> bool {
     for q in 0..total {
@@ -1337,7 +1342,7 @@ fn adopt_deps(l: &mut Loader, total: usize) -> bool {
         // Room for every entry first: one list is one span.
         let Some(start) = l.deps.open(o.dynm.needed().count()) else { return false };
         for needed in o.dynm.needed().map_while(Result::ok) {
-            let j = l.by_soname(needed, total).or_else(|| {
+            let j = l.by_soname(needed, total).or_else(|| l.by_given(needed, total)).or_else(|| {
                 if !needed.contains(&b'/') {
                     return None;
                 }
@@ -1724,6 +1729,10 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
     let invalid = || fail_parts(&[b"dlclose: invalid handle"]);
     let Some(l) = loader() else { return Err(invalid()) };
     reclaim(l);
+    if handle != 0 && handle == super::debug::vdso_map() {
+        // The vDSO is never unloaded and its handle counts nothing (probed: 0, still loaded).
+        return Ok(());
+    }
     let Some(i) = dlsym::handle_index(l, handle) else { return Err(invalid()) };
     let start = i < l.n_start;
     let Some(node) = l.nodes.get_mut(i) else { return Err(invalid()) };
@@ -2404,6 +2413,10 @@ fn open_locked(file: usize, mode: i32, caller: usize) -> (usize, Ctors) {
         dlerr::clear();
         return (l.node_addr(0), Ctors::none());
     }
+    if let Some(h) = vdso_handle(given) {
+        dlerr::clear();
+        return (h, Ctors::none());
+    }
     match load_set(l, given, m, caller) {
         // Also an `RTLD_NOLOAD` miss (handle 0): it clears the pending text (tools/probe/dl/gaps).
         Ok((h, ctors)) => {
@@ -2412,6 +2425,18 @@ fn open_locked(file: usize, mode: i32, caller: usize) -> (usize, Ctors) {
         }
         Err(Fail) => (0, Ctors::none()),
     }
+}
+
+/// The vDSO's handle (its link map, which the start put after the program's) for `given` equal to
+/// its link map's name `linux-vdso.so.1`, `RTLD_NOLOAD` or not; `None` for any other name or when
+/// the process has no vDSO. A bare name matches a loaded object before any search, so a file of
+/// that name is never opened (probed on the Zen 1 host: the same handle both ways, a path never
+/// matches). `RTLD_GLOBAL` does not add it to the global scope (D-27.107). Out of line: a rare name.
+#[cold]
+#[inline(never)]
+fn vdso_handle(given: &[u8]) -> Option<usize> {
+    let map = super::debug::vdso_map();
+    (map != 0 && given == b"linux-vdso.so.1").then_some(map)
 }
 
 /// One more `dlopen` of loaded object `i`: count, `RTLD_NODELETE`, `RTLD_GLOBAL` promotion.

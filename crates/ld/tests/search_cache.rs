@@ -615,3 +615,19 @@ fn ldso_program_without_slash() {
     assert_eq!(in_ns(&["prog", "a"]), missing("prog"), "not in the cache");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106, probed: Intel Haswell-EP (v3) and Skylake-SP (v4) `haswell`,
+// AMD Zen 1 (v3) `x86_64`): `haswell` exactly for an Intel CPU of level v3 or above.
+#[test]
+fn platform_is_haswell_only_for_intel_from_v3() {
+    use niji_rt::cpu::{Features, VENDOR_INTEL};
+    // Every feature bit set; the OS state decides the level: AVX-512 (v4), AVX (v3), none (v2).
+    let cpu = |xcr0: u64, vendor: u8| Features { leaf1_ecx: u32::MAX, leaf1_edx: u32::MAX, leaf7_ebx: u32::MAX, leaf7_ecx: u32::MAX, leaf7_edx: u32::MAX, ext1_ecx: u32::MAX, xcr0, vendor };
+    let (v4, v3, v2) = (0xe7, 0x7, 0x0);
+    assert_eq!(Native::hwcaps(&cpu(v3, VENDOR_INTEL)).len(), 2, "the v3 fixture");
+    assert_eq!(Native::platform(&cpu(v4, VENDOR_INTEL)), "haswell");
+    assert_eq!(Native::platform(&cpu(v3, VENDOR_INTEL)), "haswell");
+    assert_eq!(Native::platform(&cpu(v2, VENDOR_INTEL)), "x86_64");
+    assert_eq!(Native::platform(&cpu(v4, 0)), "x86_64");
+    assert_eq!(Native::platform(&cpu(v3, 0)), "x86_64");
+}

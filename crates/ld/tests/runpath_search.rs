@@ -42,7 +42,7 @@ void OPFN(const char *name, int flags) {
 
 /// argv: `o:NAME` the program opens, `n:NAME` with RTLD_NOLOAD, `lo:NAME` libcall.so opens,
 /// `po:NAME` libplain.so opens, `si` the program's search directories, `s:SYM` the RTLD_DEFAULT
-/// definer.
+/// definer, `h:LIB:SYM` the definer `dlsym` finds through LIB's RTLD_NOLOAD handle (then closed).
 const PROG: &str = r#"
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +65,15 @@ int main(int argc, char **argv) {
             *si = sz;
             if (dlinfo(h, RTLD_DI_SERINFO, si)) return 3;
             for (unsigned k = 0; k < si->dls_cnt; k++) printf("dir %s\n", si->dls_serpath[k].dls_name);
+        } else if (!strncmp(a, "h:", 2)) {
+            char lib[256];
+            const char *sym = strchr(a + 2, ':');
+            snprintf(lib, sizeof lib, "%.*s", (int)(sym - a - 2), a + 2);
+            void *h = dlopen(lib, RTLD_NOW | RTLD_NOLOAD);
+            void *p = h ? dlsym(h, sym + 1) : 0;
+            Dl_info di;
+            printf("hsym %s %s: %s\n", lib, sym + 1, !h ? "no handle" : p && dladdr(p, &di) ? di.dli_fname : "NULL");
+            if (h && dlclose(h)) printf("dlclose %s: %s\n", lib, dlerror());
         } else if (!strncmp(a, "s:", 2)) {
             void *p = dlsym(RTLD_DEFAULT, a + 2);
             Dl_info di;
@@ -419,5 +428,28 @@ fn noload_finds_objects_by_their_loaded_names() {
         format!("sym _r_debug: {ld}"),
     ];
     let want: Vec<&str> = want.iter().map(String::as_str).collect();
+    c.expect("runpath", &args, &want);
+}
+
+// Spec s27_1_c_1, s27_1_c_3, s27_1_c_4 (probed on the Zen 1, Haswell-EP and Skylake-SP hosts,
+// handoff/LOADER-SMALL-PARITY.md): a start-time library's handle scope holds its dependency without
+// DT_SONAME (libcall.so needs libC.so; D-27.108); `linux-vdso.so.1` gives the vDSO's handle, whose
+// `dlsym` searches the vDSO alone and whose `dlclose` succeeds (D-27.107); a path never names it.
+#[test]
+fn handle_scopes_hold_start_objects_without_soname_and_the_vdso() {
+    let Some(c) = setup("handles") else { return };
+    // AT_SYSINFO_EHDR (33) with a nonzero value: the process has a vDSO.
+    if !std::fs::read("/proc/self/auxv").is_ok_and(|a| a.chunks_exact(16).any(|w| w[..8] == 33u64.to_ne_bytes() && w[8..] != [0; 8])) {
+        eprintln!("SKIP: this process has no vDSO (AT_SYSINFO_EHDR)");
+        return;
+    }
+    let args = ["h:libcall.so:libc_dep", "h:libcall.so:liba", "h:linux-vdso.so.1:__vdso_clock_gettime", "h:linux-vdso.so.1:liba", "h:/nonexistent/linux-vdso.so.1:__vdso_time"];
+    let want = [
+        "hsym libcall.so libc_dep: P/bin/lib/cdep/libC.so",
+        "hsym libcall.so liba: NULL",
+        "hsym linux-vdso.so.1 __vdso_clock_gettime: linux-vdso.so.1",
+        "hsym linux-vdso.so.1 liba: NULL",
+        "hsym /nonexistent/linux-vdso.so.1 __vdso_time: no handle",
+    ];
     c.expect("runpath", &args, &want);
 }

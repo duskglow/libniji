@@ -342,11 +342,12 @@ impl Arch for X86_64 {
         ALL.get(skip..).unwrap_or(&[])
     }
 
-    /// `haswell` for the x86-64-v3 class (probed on a Haswell host, dynlink.md), `x86_64` otherwise:
+    /// `haswell` for an Intel CPU of the x86-64-v3 class or above, `x86_64` otherwise (D-27.106; probed:
+    /// `haswell` on Intel Haswell-EP (v3) and Skylake-SP (v4), `x86_64` on AMD Zen 1 (v3)):
     /// [`Arch::hwcaps`] lists x86-64-v3 (with v4 before it, or alone first) exactly when it has two or
     /// more levels, so the length decides without comparing names.
     fn platform(f: &Features) -> &'static str {
-        if Self::hwcaps(f).len() >= 2 { "haswell" } else { "x86_64" }
+        if f.intel() && Self::hwcaps(f).len() >= 2 { "haswell" } else { "x86_64" }
     }
 
     /// The `R_X86_64_*` numbers of the x86-64 psABI (§4.4.1, table "Relocation Types") the loader

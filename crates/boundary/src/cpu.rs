@@ -25,7 +25,8 @@ static STATE: AtomicU8 = AtomicU8::new(0);
 /// from it, and a CPUID instruction traps in a VM (0.8-1.3 us each, six per detection). CPUID
 /// does not change within a process; the tunables are applied on top of it by every `init_with`.
 static FEATURES_READY: AtomicBool = AtomicBool::new(false);
-static FEATURES: [AtomicU64; 4] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+/// Leaf 1, leaf 7 and extended words, XCR0, and [`Features::vendor`] (one declared start-up static).
+static FEATURES: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
 /// The low and high 32 bits of a stored word.
 fn halves(w: u64) -> (u32, u32) {
@@ -39,7 +40,7 @@ fn features() -> Features {
         let (leaf1_ecx, leaf1_edx) = halves(FEATURES[0].load(Relaxed));
         let (leaf7_ebx, leaf7_ecx) = halves(FEATURES[1].load(Relaxed));
         let (ext1_ecx, leaf7_edx) = halves(FEATURES[2].load(Relaxed));
-        return Features { leaf1_ecx, leaf1_edx, leaf7_ebx, leaf7_ecx, leaf7_edx, ext1_ecx, xcr0: FEATURES[3].load(Relaxed) };
+        return Features { leaf1_ecx, leaf1_edx, leaf7_ebx, leaf7_ecx, leaf7_edx, ext1_ecx, xcr0: FEATURES[3].load(Relaxed), vendor: u8::try_from(FEATURES[4].load(Relaxed)).unwrap_or(0) };
     }
     DETECTIONS.fetch_add(1, Relaxed);
     let f = Features::detect(&CSys);
@@ -47,6 +48,7 @@ fn features() -> Features {
     FEATURES[1].store(u64::from(f.leaf7_ebx) | u64::from(f.leaf7_ecx) << 32, Relaxed);
     FEATURES[2].store(u64::from(f.ext1_ecx) | u64::from(f.leaf7_edx) << 32, Relaxed);
     FEATURES[3].store(f.xcr0, Relaxed);
+    FEATURES[4].store(u64::from(f.vendor), Relaxed);
     FEATURES_READY.store(true, Release);
     f
 }
