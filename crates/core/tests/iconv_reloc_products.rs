@@ -55,11 +55,10 @@ fn iconv_tables_have_no_load_relocations() {
     let mut got = 0..0;
     for line in readelf("-SW", &so).lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
-        if let Some(i) = f.iter().position(|w| *w == ".got") {
-            if let (Some(Ok(at)), Some(Ok(size))) = (f.get(i + 2).map(|w| u64::from_str_radix(w, 16)), f.get(i + 4).map(|w| u64::from_str_radix(w, 16))) {
+        if let Some(i) = f.iter().position(|w| *w == ".got")
+            && let (Some(Ok(at)), Some(Ok(size))) = (f.get(i + 2).map(|w| u64::from_str_radix(w, 16)), f.get(i + 4).map(|w| u64::from_str_radix(w, 16))) {
                 got = at..at + size;
             }
-        }
     }
     let mut bad = Vec::new();
     for line in readelf("-rW", &so).lines() {

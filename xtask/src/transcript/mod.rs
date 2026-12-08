@@ -150,11 +150,10 @@ enum Verdict {
 }
 
 fn check_one(t: &Transcript, reference: Option<PathBuf>, niji: PathBuf) -> Result<Verdict, String> {
-    if t.namespace != Namespace::None {
-        if let Err(why) = run::namespaces() {
+    if t.namespace != Namespace::None
+        && let Err(why) = run::namespaces() {
             return Ok(Verdict::Skipped(format!("needs user and mount namespaces: {why}")));
         }
-    }
     if t.setup.iter().any(|s| matches!(s, format::Setup::Cc(..))) && run::tool("cc").is_none() {
         return Ok(Verdict::Skipped("builds its programs with a C compiler: no cc(1) in /usr/bin or /bin".into()));
     }

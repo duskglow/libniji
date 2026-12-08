@@ -405,15 +405,14 @@ fn s8_8_c_0() {
     assert_eq!(names, ["htonl", "htons", "ntohl", "ntohs"]);
     // And in the products (when built): the same four, no macro form defined as a symbol.
     let lib = root.join("target/niji/libc.a");
-    if let Ok(o) = std::process::Command::new("nm").args(["-g", "--defined-only"]).arg(&lib).output() {
-        if o.status.success() {
+    if let Ok(o) = std::process::Command::new("nm").args(["-g", "--defined-only"]).arg(&lib).output()
+        && o.status.success() {
             let text = String::from_utf8_lossy(&o.stdout);
             let mut ours: Vec<&str> = text.lines().filter_map(|l| l.split_whitespace().nth(2)).filter(|n| order(n)).collect();
             ours.sort_unstable();
             ours.dedup();
             assert_eq!(ours, ["htonl", "htons", "ntohl", "ntohs"], "libc.a");
         }
-    }
 }
 
 #[test]

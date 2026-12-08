@@ -391,7 +391,7 @@ fn tree(dir: &Path) -> Vec<String> {
     assert!(o.status.success(), "find in {}: {}", dir.display(), String::from_utf8_lossy(&o.stderr));
     let fields: Vec<String> = o.stdout.split(|&b| b == 0).map(|f| String::from_utf8_lossy(f).into_owned()).collect();
     let mut out: Vec<String> = fields
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .filter(|f| f[0] != "f in.zi")
         .map(|f| match f[0].split_at(2) {
             ("l ", p) => format!("{p} -> {}", f[1]),

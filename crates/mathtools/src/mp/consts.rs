@@ -38,12 +38,11 @@ fn cached(cache: &Cache, w: u32, compute: fn(u32) -> Big) -> Big {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
-        if let Some((bits, v)) = g.as_ref() {
-            if *bits >= need {
+        if let Some((bits, v)) = g.as_ref()
+            && *bits >= need {
                 // Cached error < 2^-(w+4); truncation adds < 2^-(w+1).
                 return v.round(w.saturating_add(2), Round::Zero);
             }
-        }
     }
     // Grow geometrically so a slowly rising demand costs O(1) recomputations.
     let old = match cache.lock() {

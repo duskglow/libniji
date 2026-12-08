@@ -36,7 +36,7 @@ impl<'a> Auxv<'a> {
 
     /// All pairs in order.
     pub fn iter(&self) -> impl Iterator<Item = (u64, u64)> + 'a {
-        self.words.chunks_exact(2).filter_map(|p| match p {
+        self.words.as_chunks::<2>().0.iter().filter_map(|p| match p {
             [k, v] => Some((*k, *v)),
             _ => None,
         })

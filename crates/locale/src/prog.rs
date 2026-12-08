@@ -783,18 +783,15 @@ fn write_dir(host: &mut dyn Host, dir: &[u8], compiled: &crate::Compiled, o: &mu
         Ok(())
     };
     let base = dir.strip_suffix(b"/").unwrap_or(dir);
-    if let Err(e) = host.mkdir(base) {
-        if e != EEXIST {
+    if let Err(e) = host.mkdir(base)
+        && e != EEXIST {
             return fail(o, host, base, e);
         }
-    }
-    if compiled.get(5).is_some_and(Option::is_some) {
-        if let Err(e) = host.mkdir(&join(&[base, b"/LC_MESSAGES"])?) {
-            if e != EEXIST {
+    if compiled.get(5).is_some_and(Option::is_some)
+        && let Err(e) = host.mkdir(&join(&[base, b"/LC_MESSAGES"])?)
+            && e != EEXIST {
                 return fail(o, host, &join(&[base, b"/"])?, e);
             }
-        }
-    }
     for (n, file) in compiled.iter().enumerate() {
         let Some(data) = file else { continue };
         let path = join(&[base, b"/", FILES.get(n).copied().unwrap_or_default()])?;

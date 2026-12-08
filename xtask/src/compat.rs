@@ -160,11 +160,10 @@ pub fn entries_from(versions: &str, plan: &str, defined: &dyn Fn(&str) -> bool) 
     let mut weak: BTreeMap<(&str, &str), bool> = BTreeMap::new();
     for line in versions.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
-        if let [lib, sym, ver, "compat", typ, scope, ..] = f.as_slice() {
-            if *lib == "libc.so.6" && *typ == "FUNC" {
+        if let [lib, sym, ver, "compat", typ, scope, ..] = f.as_slice()
+            && *lib == "libc.so.6" && *typ == "FUNC" {
                 weak.insert((sym, ver), *scope == "WEAK");
             }
-        }
     }
     let mut out = Vec::new();
     for line in plan.lines().skip(1) {

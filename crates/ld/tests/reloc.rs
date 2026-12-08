@@ -374,7 +374,7 @@ fn reloc_publish_dynamic_in_the_model() {
         reloc::publish_dynamic(o, &mut m);
         assert_eq!(m.bytes(o.bias + dynph.vaddr, file.len()), &once[..], "a second call stores the same words");
         let (mut shifted, mut ended) = (0, false);
-        for (f, r) in file.chunks_exact(16).zip(once.chunks_exact(16)) {
+        for (f, r) in file.as_chunks::<16>().0.iter().zip(once.chunks_exact(16)) {
             let (tag, fv, rv) = (u64::from_le_bytes(f[..8].try_into().unwrap()), u64::from_le_bytes(f[8..].try_into().unwrap()), u64::from_le_bytes(r[8..].try_into().unwrap()));
             assert_eq!(&f[..8], &r[..8], "tags unchanged");
             let address = !ended && RUNTIME_ADDRESS_TAGS.contains(&tag);
@@ -698,7 +698,7 @@ long *p[40] = { &x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7], &x[8], &
             let mut v = vec![0u8; ph.memsz as usize];
             v[..ph.filesz as usize].copy_from_slice(elf.segment_bytes(&ph).unwrap());
             if ph.flags & 2 != 0 {
-                for (k, w) in v.chunks_exact_mut(8).enumerate() {
+                for (k, w) in v.as_chunks_mut::<8>().0.iter_mut().enumerate() {
                     w.copy_from_slice(&(0x10 * k as u64).to_le_bytes());
                 }
             }

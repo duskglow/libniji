@@ -146,7 +146,7 @@ fn check_layouts(rows: &[Row]) -> Vec<String> {
             if off != at {
                 errors.push(format!("{TABLE}: field {} at offset {}, expected {at} (fields in order, no padding)", f.name, f.detail));
             }
-            if off % falign != 0 {
+            if !off.is_multiple_of(falign) {
                 errors.push(format!("{TABLE}: field {} is misaligned", f.name));
             }
             max_align = max_align.max(falign);

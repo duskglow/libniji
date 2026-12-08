@@ -169,13 +169,11 @@ pub fn object_sizes(archive: &Path) -> Result<BTreeMap<String, u64>, String> {
     let mut sizes = BTreeMap::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         // name type value size
-        if let [name, ty, _, size] = line.split_whitespace().collect::<Vec<_>>().as_slice() {
-            if matches!(*ty, "D" | "d" | "R" | "r" | "B" | "b" | "V") {
-                if let Ok(n) = u64::from_str_radix(size, 16) {
+        if let [name, ty, _, size] = line.split_whitespace().collect::<Vec<_>>().as_slice()
+            && matches!(*ty, "D" | "d" | "R" | "r" | "B" | "b" | "V")
+                && let Ok(n) = u64::from_str_radix(size, 16) {
                     sizes.entry((*name).to_string()).or_insert(n);
                 }
-            }
-        }
     }
     Ok(sizes)
 }
@@ -510,11 +508,10 @@ pub(crate) fn verdefs(v: &str) -> Vec<(String, bool)> {
             inside = true;
         } else if line.contains("section '") {
             inside = false;
-        } else if inside && line.contains("Rev:") {
-            if let Some((_, name)) = line.split_once("Name: ") {
+        } else if inside && line.contains("Rev:")
+            && let Some((_, name)) = line.split_once("Name: ") {
                 out.push((name.trim().to_string(), line.contains("BASE")));
             }
-        }
     }
     out
 }

@@ -364,11 +364,10 @@ fn sym_getdtablesize() {
 /// /etc/hostid, else the node name's IPv4 address in /etc/hosts (the first line naming it) read
 /// as a native `u32` with its 16-bit halves exchanged, else 0.
 fn expected_hostid() -> i32 {
-    if let Ok(b) = std::fs::read("/etc/hostid") {
-        if b.len() >= 4 {
+    if let Ok(b) = std::fs::read("/etc/hostid")
+        && b.len() >= 4 {
             return i32::from_ne_bytes(b[..4].try_into().unwrap());
         }
-    }
     expected_hostid_without_file()
 }
 

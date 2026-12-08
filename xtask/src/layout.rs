@@ -528,11 +528,10 @@ fn parse_map(text: &str) -> Vec<InputText> {
             continue;
         }
         let hex = |s: &str| s.strip_prefix("0x").and_then(|h| u64::from_str_radix(h, 16).ok());
-        if let (Some(start), Some(size), Some(file)) = (f.first().and_then(|s| hex(s)), f.get(1).and_then(|s| hex(s)), f.get(2)) {
-            if size > 0 {
+        if let (Some(start), Some(size), Some(file)) = (f.first().and_then(|s| hex(s)), f.get(1).and_then(|s| hex(s)), f.get(2))
+            && size > 0 {
                 out.push(InputText { start, end: start + size, name, file: file.to_string() });
             }
-        }
     }
     out
 }

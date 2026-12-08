@@ -77,7 +77,7 @@ fn random_decimal_strings_parse_like_rust() {
         let ndig = 1 + (g.next() % 40) as usize;
         let mut s = String::new();
         for k in 0..ndig {
-            if k == 1 && g.next() % 2 == 0 {
+            if k == 1 && g.next().is_multiple_of(2) {
                 s.push('.');
             }
             s.push(char::from(b'0' + (g.next() % 10) as u8));

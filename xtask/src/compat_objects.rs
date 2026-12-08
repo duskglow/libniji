@@ -392,11 +392,10 @@ pub fn problems(readelf: &str, objects: &[Object], versions: &str) -> Vec<String
     let mut rows: BTreeMap<(String, String), usize> = BTreeMap::new();
     for line in versions.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
-        if let ["libc.so.6", sym, ver, _, "OBJECT", _, size] = f.as_slice() {
-            if let Ok(size) = size.parse() {
+        if let ["libc.so.6", sym, ver, _, "OBJECT", _, size] = f.as_slice()
+            && let Ok(size) = size.parse() {
                 rows.insert((sym.to_string(), ver.to_string()), size);
             }
-        }
     }
     let mut exported: BTreeMap<(String, String), (usize, String)> = BTreeMap::new();
     for line in readelf.lines() {
@@ -421,11 +420,10 @@ pub fn problems(readelf: &str, objects: &[Object], versions: &str) -> Vec<String
         }
     }
     for ((sym, ver), (size, typ)) in &exported {
-        if let (Some(want), "OBJECT") = (rows.get(&(sym.clone(), ver.clone())), typ.as_str()) {
-            if size != want {
+        if let (Some(want), "OBJECT") = (rows.get(&(sym.clone(), ver.clone())), typ.as_str())
+            && size != want {
                 out.push(format!("{sym}@{ver}: st_size {size}, spec/abi/versions.tsv says {want} (a copy relocation copies the manifest's size)"));
             }
-        }
     }
     out
 }

@@ -57,7 +57,7 @@ pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
 pub fn compare_u8(a: &[u8], b: &[u8]) -> Ordering {
     let n = a.len().min(b.len());
     let mut skip = 0usize;
-    for (x, y) in a.chunks_exact(SCAN).zip(b.chunks_exact(SCAN)) {
+    for (x, y) in a.as_chunks::<SCAN>().0.iter().zip(b.chunks_exact(SCAN)) {
         let (p, q) = (words(x), words(y));
         if p.iter().zip(&q).fold(0, |acc, (a, b)| acc | (a ^ b)) != 0 {
             break;

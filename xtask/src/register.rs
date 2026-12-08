@@ -61,11 +61,10 @@ pub fn check(root: &Path) -> Result<(), String> {
             let first = line.trim_matches('|').split('|').next().unwrap_or("").trim().to_string();
             if first == "Row" {
                 in_rows = true;
-            } else if in_rows && !first.chars().all(|c| matches!(c, '-' | ':' | ' ')) {
-                if let Some(prev) = rows.insert(first.clone(), f.clone()) {
+            } else if in_rows && !first.chars().all(|c| matches!(c, '-' | ':' | ' '))
+                && let Some(prev) = rows.insert(first.clone(), f.clone()) {
                     bad.push(format!("row id {first} appears in both {prev} and {f}"));
                 }
-            }
         }
     }
     bad.extend(stale_references(root, max)?);
