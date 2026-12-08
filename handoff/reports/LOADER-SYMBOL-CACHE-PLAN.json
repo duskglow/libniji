@@ -1,6 +1,6 @@
 {"task": "LOADER-SYMBOL-CACHE-PLAN",
  "result": "Plan docs/plans/LOADER-SYMBOL-CACHE.md: desktop starts spend 40-68% of user instructions binding under libniji (inkscape 589.6M vs ref 249.2M); memo first (briefed), walk leftovers, DL-20; a build-id cache would add ~9-14% on desktop starts, ruling needed on the trust boundary",
- "branch": "task/loader-symbol-cache-plan", "head": null,
+ "branch": "task/loader-symbol-cache-plan", "head": "cb8165f07",
  "jobs": [{"host": "mei", "label": "loader-symbol-cache-plan-so"}, {"host": "mei", "label": "loader-symbol-cache-plan-counts-2"}],
  "rulings": [{"item": "May libniji ever trust a root-written, build-id-keyed resolution cache file (new trust boundary and public interface)?", "recommendation": "Yes in principle, experiment only after the memo and the walk leftovers land; rules in plan section 3 O4 (secure mode never reads it; per-entry name/version check; root-owned; never written by the loader); keep it only if it measures >= 5% of a desktop start"}],
  "informational": ["D-27.96 option (D) premise false: libpython3.12 16,020 symbolic relocations / 725 distinct; inkscape 238,302 duplicates; coordinator briefed LD-SYMBOL-INDEX-MEMO (#9438)",
