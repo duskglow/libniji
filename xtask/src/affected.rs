@@ -2077,6 +2077,8 @@ const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/fs_order.rs", &[]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
+    // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by plants.rs only.
+    ("xtask/src/plants/reach.rs", &[]),
     ("xtask/src/symgap.rs", &["symgap"]),
     ("xtask/src/status.rs", &["status"]),
     ("xtask/src/schedule.rs", &["status"]),
