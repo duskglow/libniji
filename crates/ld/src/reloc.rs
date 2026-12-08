@@ -676,9 +676,14 @@ pub const NOTED_COPY_VERSION: &[u8] = b"GLIBC_2.2.5";
 /// The index in [`NOTED_COPIES`] of a COPY relocation's symbol `sym` (name at `name` in `o`'s string
 /// table, reference of lookup view `me`) when its reference names [`NOTED_COPY_VERSION`]; `None` for
 /// any other COPY (a malformed name or version table included: the relocation itself was resolved).
+/// A program's other COPY relocations (`stdout`, `optarg`, ...) are refused at the shared prefix,
+/// without finding the name's end.
 fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionMemo) -> Option<usize> {
-    let name = o.dynm.string(u64::from(name)).ok()?;
-    let k = NOTED_COPIES.iter().position(|n| *n == name)?;
+    let rest = o.dynm.strtab()?.get(usize::try_from(name).ok()?..)?;
+    if !rest.starts_with(b"__ctype") {
+        return None;
+    }
+    let k = NOTED_COPIES.iter().position(|n| rest.get(..n.len()) == Some(*n) && rest.get(n.len()) == Some(&0))?;
     matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k)
 }
 
@@ -731,8 +736,10 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             }
             img.copy(p, t.s, len);
             // A noted object is a pointer: a COPY narrower than one is never written through.
-            if let Some(k) = noted_copy(o, me, st.name, r.sym, memo).filter(|_| size >= 8) {
-                img.noted_copy(k, p);
+            if size >= 8 {
+                if let Some(k) = noted_copy(o, me, st.name, r.sym, memo) {
+                    img.noted_copy(k, p);
+                }
             }
             Ok(false)
         }
