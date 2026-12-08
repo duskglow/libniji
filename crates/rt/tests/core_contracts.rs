@@ -851,9 +851,6 @@ fn fatal_abort_dies_by_sigabrt() {
     assert_eq!(err, b"*** boom ***: terminated\n");
 }
 
-/// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106): the vendor comes from leaf 0's EBX, EDX, ECX in that
-/// order, and only the whole `GenuineIntel` string counts.
-#[test]
 /// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106, D-27.111): the vendor comes from leaf 0's EBX, EDX,
 /// ECX in that order in one query of its own, only the whole `GenuineIntel` string counts, and the start-up detection does
 /// not depend on it.
