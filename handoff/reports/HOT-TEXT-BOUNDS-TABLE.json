@@ -1,0 +1,15 @@
+{"task": "HOT-TEXT-BOUNDS-TABLE",
+ "result": "hot_text_products' 15 bound consts are now 19 sorted, non-touching rows of crates/core/tests/data/hot_text_bounds.tsv (same values and verdicts, histories carried); different rows merge cleanly",
+ "branch": "task/hot-text-bounds-table",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "hot-text-bounds-table-gate-2"}, {"host": "shiki", "label": "hot-text-bounds-table-plants-3"}],
+ "rulings": [],
+ "informational": [
+   "Haswell-EP host, fast products, at the base: setlocale + printf ratio 1129 > bound 1103, dynamic true 1375 > 1355, locale 1682 > 1410, tool 1697 > 1440 (non-blocking FAULT-COUNT reports, values unchanged by this story); their enforced tests fail, so TRUE_RATIO, LOCALE_RATIO and DYN_RATIO rows were not planted on that host",
+   "superseded: hot-text-bounds-table-gate (clippy arithmetic_side_effects in the parser, fixed in 8f59a9e7c), hot-text-bounds-table-plants (old head), hot-text-bounds-table-plants-2 (stopped: enforced baselines of the two tests above fail)"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "tooling", "what": "CI merge conflicts from neighbouring bound consts in hot_text_products.rs (3 of 18 in 72 h): two branches tightening different rows now merge cleanly (scratch-repo merge proof, 4 cases; old layout conflicts)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "coverage", "what": "two harness tests: table layout parser, table keys equal the keys the tests read", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
