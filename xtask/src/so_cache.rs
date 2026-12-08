@@ -6,8 +6,10 @@
 //!
 //! * **The set** (`target/so-cache/sets/<key>`): every product of `target/niji` and the files later commands read
 //!   from `target/product` ([`side_files`]: the start-up lists the products' marker names, the bin plan, the trace
-//!   logs, the placeholder bodies). The key ([`set_key`]) covers every file of the tree but `target/`,
-//!   `fuzz/target/` and `.git` ([`tree_lines`]), the headers the build staged from the host before the key is taken
+//!   logs, the placeholder bodies). The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
+//!   [`tree_lines`]: what cargo compiles for a product, the Rust sources the compat scan reads, and the tables,
+//!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
+//!   the headers the build staged from the host before the key is taken
 //!   (the kernel UAPI copies, [`staged_lines`]), the system headers the trace's probes include ([`probe_lines`]),
 //!   the xtask binary, the tools by content and by version, the environment ([`env_lines`]) and the profile and
 //!   layout. Every cargo output is a function of those (the sources, `Cargo.lock`, the toolchain and the flags), so
@@ -18,6 +20,14 @@
 //!   content instead of the Rust sources, so a change that leaves the library's archive as it was (a test, another
 //!   product's crate, a document) keeps the trace; the tree lines leave out `crates/**/*.rs` only (the trace reads no
 //!   Rust source: `tools/hottext/regen.sh` compiles C probes and reads `page_faults.c`).
+//!
+//! The input list is proven on every build that stores: a build that missed the set runs a read watcher
+//! (`tools/so_reads.py`, unprivileged fanotify on every directory of the tree, every process included), and a set
+//! or trace is stored only when every tree file the build opened is in the key; otherwise the build says which files
+//! and stores nothing (`NIJI_SO_READS=strict`: a build error). So no entry is ever stored from a build that read an
+//! input the key does not take. A file the build looks for and does not find is not seen (an open that fails sends
+//! no event): the list names the optional files it knows of (`rust-toolchain`), and a file new in a key directory
+//! changes the key.
 //!
 //! Only a finished build is stored (the set after its manifest, the trace after a successful trace). An entry that
 //! does not read back exactly (magic, key, sum of its index, every file's sha256) is a miss, never a hit. Under the CI
@@ -138,23 +148,51 @@ fn outside_tree(rel: &str) -> bool {
 }
 
 /// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
-/// (PRODUCT-CACHE-KEY-INPUTS): cargo's configuration, and the files `cargo xtask so` and its tools open.
-const KEY_FILES: &[&str] = &["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rust-toolchain", "crates/Cargo.toml", "crates/Cargo.lock", PAGE_FAULTS];
-/// The tree directories whose every file is a key input, for the same reason.
-const KEY_DIRS: &[&str] = &[".cargo", "libc-include", "scripts", "tools/hottext"];
+/// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
+/// files and toolchain, the trace's `page_faults.c`, the layout contracts, the package manifest, and the ABI tables
+/// the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
+const KEY_FILES: &[&str] = &[
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rust-toolchain",
+    "crates/Cargo.toml",
+    "crates/Cargo.lock",
+    "xtask/Cargo.toml",
+    PAGE_FAULTS,
+    "layout/contracts.tsv",
+    "tools/deb/manifest.tsv",
+    "spec/abi/compat-missing-libm.tsv",
+    "spec/abi/compat-missing.tsv",
+    "spec/abi/compat-plan.tsv",
+    "spec/abi/empty-versions.tsv",
+    "spec/abi/errmsgs.tsv",
+    "spec/abi/getconf.tsv",
+    "spec/abi/native.tsv",
+    "spec/abi/prototypes.tsv",
+    "spec/abi/sigmsgs.tsv",
+    "spec/abi/sysconf.tsv",
+    "spec/abi/versions.tsv",
+];
+/// The tree directories whose every file is a key input, for the same reason: cargo's configuration, the staged
+/// headers' source, the compiler wrapper, the trace's scripts and probes, and the data the locales and charmaps are
+/// made from (the build reads part of each; the whole directory is cheaper to keep exact than a file list).
+const KEY_DIRS: &[&str] = &[".cargo", "libc-include", "scripts", "tools/hottext", "spec/cldr", "spec/encoding", "spec/locale-probe", "spec/unicode"];
 /// The tree files a product build reads that are no product input: `.synced` (the commit a role was synced from,
 /// for the manifest's `head` line, which a restore writes afresh).
 const NOT_INPUTS: &[&str] = &[".synced"];
 
 /// Whether the tree path `rel` is a key input: a cargo input of a product crate ([`crate::so::tag_covers`], the
 /// list the build tag takes, which `check_tag_covers` proves against cargo's dep-info), the manifest of any crate of
-/// the workspace (it changes cargo's resolution), a [`KEY_FILES`] entry or a file below a [`KEY_DIRS`] entry. The
-/// read watcher ([`Reads`]) proves the list on every build that stores.
+/// the workspace (it changes cargo's resolution), a Rust source of any crate outside a `tests` directory (the compat
+/// exports follow the functions the tree defines: `compat::defined_names` reads them), a [`KEY_FILES`] entry or a
+/// file below a [`KEY_DIRS`] entry. The read watcher ([`Reads`]) proves the list on every build that stores.
 pub(crate) fn in_key(rel: &str, crates: &std::collections::BTreeSet<String>) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
     KEY_FILES.contains(&rel)
         || KEY_DIRS.iter().any(|d| rel.strip_prefix(d).is_some_and(|r| r.starts_with('/')))
         || matches!(parts.as_slice(), ["crates", _, "Cargo.toml"])
+        || (parts[0] == "crates" && rel.ends_with(".rs") && !parts[..parts.len() - 1].iter().any(|c| *c == "tests" || *c == "target"))
         || crate::so::tag_covers(Path::new(rel), crates)
 }
 
@@ -950,8 +988,49 @@ mod tests {
         // A test run's Python bytecode beside a tool of the tree.
         put(&f.root.join("spec/tools/__pycache__/probe.cpython-312.pyc"), "bytecode\n");
         assert_eq!(a, set_key_of(&f, &[], "fast traced"));
-        put(&f.root.join("spec/tools/probe.py"), "print(1)\n");
+        put(&f.root.join("tools/hottext/keys.py"), "print(1)\n");
         assert_ne!(a, set_key_of(&f, &[], "fast traced"), "the Python source itself is a key input");
+    }
+
+    #[test]
+    fn a_change_outside_the_product_inputs_keeps_the_key() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): a document, a test, a spec tool or table the build does
+        // not read, or a non-product crate's data keep the set and the trace; a product input changes both.
+        let f = fx("narrow");
+        let env = env_of(&[]);
+        let archive = f.product.join("fast/hot-text.pre-group.a");
+        let keys = |f: &Fx| (set_key_of(f, &[], "fast traced"), trace_key(&ctx(f, &env, &[], "fast"), &archive).unwrap());
+        let a = keys(&f);
+        put(&f.root.join("docs/notes.md"), "a document\n");
+        put(&f.root.join("crates/c/tests/t.rs"), "#[test] fn t() {}\n");
+        put(&f.root.join("crates/c/data.tsv"), "another row\n");
+        put(&f.root.join("spec/tools/probe.py"), "print(1)\n");
+        put(&f.root.join("spec/abi/visibility.tsv"), "header\tname\n");
+        put(&f.root.join("handoff/X.md"), "a note\n");
+        assert_eq!(a, keys(&f), "files the product build does not read keep both keys");
+        for (p, text) in [("spec/abi/versions.tsv", "name\tversion\ny\tGLIBC_2.3\n"), ("spec/encoding/charmaps.tsv", "UTF-8\n"), ("scripts/niji-cc", "#!/bin/sh\n"), ("crates/c/Cargo.toml", "[package]\n")] {
+            let before = keys(&f);
+            put(&f.root.join(p), text);
+            let after = keys(&f);
+            assert_ne!(before.0, after.0, "{p}: a product input changes the set key");
+            assert_ne!(before.1, after.1, "{p}: a product input changes the trace key");
+        }
+    }
+
+    #[test]
+    fn the_key_takes_what_the_build_reads() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the input list against the reads of a full build.
+        let crates: std::collections::BTreeSet<String> = ["core".to_string()].into();
+        for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS] {
+            assert_eq!(in_key(p, &crates), p != "spec/iconv-aliases.tsv", "{p}");
+        }
+        for p in ["crates/core/tests/t.rs", "crates/core/tests/oracle/x.c", "crates/native/src/tests/t.rs", "crates/native/link/nounwind.c", "crates/native/examples/data.txt", "docs/x.md", "spec/abi/visibility.tsv", "spec/tools/probe.py", "tools/deb/rules", "xtask/src/so.rs", "cargo.toml", "libc-includes/x.h"] {
+            assert!(!in_key(p, &crates), "{p}");
+        }
+        let reads = parse_reads("read Cargo.lock\nread docs/x.md\nread .synced\nunknown y.txt\nread docs/x.md\n").unwrap();
+        assert_eq!(outside_key(&reads, &crates), ["?y.txt", "docs/x.md"], "an unplaced open is never in the key; .synced is no input");
+        assert!(outside_key(&parse_reads("read Cargo.lock\nread csys/a.c\n").unwrap(), &crates).is_empty());
+        assert!(parse_reads("read Cargo.lock\noverflow\n").is_err(), "a record with dropped events proves nothing");
     }
 
     #[test]
