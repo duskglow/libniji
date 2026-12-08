@@ -1,0 +1,8 @@
+id = "D-X.197"
+section = "x"
+status = "active"
+story = "TRANSCRIPTS-SKIP-NO-ICONV"
+date = "2026-12-08"
+body = '''
+**An xtask test that runs a product skips with the reason when the product is absent, and fails instead when a gate built the products for this run** (TRANSCRIPTS-SKIP-NO-ICONV; extends XTASK-STALE-PRODUCTS). Every such test in `xtask/tests` takes its product through `test_link::built` (a test link under `target/niji-test`: missing, or left from an earlier build whose loader is gone) or `test_link::built_program` (`target/niji/ldconfig`, `localedef`). Outside a gate they print `SKIPPED: <why>` (the path, and `cargo xtask so` to build it) and return. The gate sets `NIJI_PRODUCTS_BUILT=1` (`nextest::PRODUCTS_BUILT`) on the test commands that run after its own products build (`affected --run`'s xtask steps that wait for the products, `cargo xtask test`'s workspace tests); there a missing product panics: the gate built the products, so an absent one is a build that left it out, and cargo hides a passing test's `SKIPPED` line, so a skip would pass unseen. An xtask step that may run beside the build has the variable removed (it may meet a half-written set). Before this, the gencat transcript test checked only that its link was a file: on a role with stale links (`target/niji` cleared, `target/niji-test` kept) it failed with `ENOENT` on every transcript instead of skipping. Tests: `transcripts.rs` `a_missing_product_skips_outside_a_gate_and_fails_inside_one`, `affected` `xtask_steps_after_the_products_build_say_the_products_are_built`.
+'''

@@ -460,6 +460,13 @@ pub fn poison(cmd: &mut Command) -> &mut Command {
     cmd.env(POISON.0, POISON.1)
 }
 
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): set on the test commands a gate runs after its own products build (`cargo
+/// xtask test`'s workspace tests, `affected`'s xtask steps that wait for the products). An xtask test that finds a
+/// product missing then fails instead of skipping (`xtask/tests/test_link`: `built`, `built_program`): the gate
+/// built the products, so a missing one is a build that left it out, and `cargo test` hides a passing test's
+/// `SKIPPED` line. Steps that may run beside the products build get it removed.
+pub const PRODUCTS_BUILT: (&str, &str) = ("NIJI_PRODUCTS_BUILT", "1");
+
 /// The tests that returned early because a tool or capability was missing (MSGFMT-SILENT-PASS): they pass,
 /// and nextest hides a passing test's output, so each wrote its `SKIPPED <binary>: <cause>` line to the
 /// file `NIJI_SKIP_LOG` names. One heading line with the count, then the sorted distinct lines with how
@@ -515,10 +522,17 @@ fn pick_test_threads(env_set: bool, args: &[String], cpus: Option<usize>) -> Opt
 /// xtask itself through the target runner, so the runner variable cannot be set on that command) and goes to
 /// nextest as the runner variable.
 pub fn run(cargo: &str, root: &std::path::Path, args: &[String]) -> Result<(), String> {
-    match std::env::var(crate::pass2::RUNNER_VIA) {
-        Ok(r) => run_with(cargo, root, args, &[(crate::pass2::RUNNER_VAR, &r)]),
-        Err(_) => run_with(cargo, root, args, &[]),
+    run_adding(cargo, root, args, &[])
+}
+
+/// [`run`] with `env` added (the gate's [`PRODUCTS_BUILT`]).
+pub fn run_adding(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)]) -> Result<(), String> {
+    let mut all = env.to_vec();
+    let via = std::env::var(crate::pass2::RUNNER_VIA);
+    if let Ok(r) = &via {
+        all.push((crate::pass2::RUNNER_VAR, r));
     }
+    run_with(cargo, root, args, &all)
 }
 
 /// [`run`] with `env` added to nextest's environment (the native pass's runner).
