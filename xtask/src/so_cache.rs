@@ -112,9 +112,11 @@ impl<'a> Ctx<'a> {
 }
 
 /// The key lines of the environment: every variable of [`ENV_EXTRA`], `layout_verdict`'s list and the
-/// [`ENV_PREFIXES`] ones, set or not.
+/// [`ENV_PREFIXES`] ones, set or not, but [`READS_ENV`] (it decides whether a read outside the key fails the build,
+/// never what the build makes: a strict build and a plain one share their entries).
 pub(crate) fn env_lines(env: &dyn Fn(&str) -> Option<String>, names: &[String]) -> Vec<String> {
     let mut keys: Vec<String> = ENV_EXTRA.iter().chain(crate::layout_verdict::ENV).map(|s| s.to_string()).chain(names.iter().filter(|k| ENV_PREFIXES.iter().any(|p| k.starts_with(p))).cloned()).collect();
+    keys.retain(|k| k != READS_ENV);
     keys.sort();
     keys.dedup();
     keys.into_iter().map(|k| format!("env {k}={:?}", env(&k))).collect()
@@ -1008,6 +1010,7 @@ mod tests {
         put(&f.root.join("spec/abi/visibility.tsv"), "header\tname\n");
         put(&f.root.join("handoff/X.md"), "a note\n");
         assert_eq!(a, keys(&f), "files the product build does not read keep both keys");
+        assert_eq!(a.0, set_key_of(&f, &[(READS_ENV, "strict")], "fast traced"), "a strict build shares the plain build's entries");
         for (p, text) in [("spec/abi/versions.tsv", "name\tversion\ny\tGLIBC_2.3\n"), ("spec/encoding/charmaps.tsv", "UTF-8\n"), ("scripts/niji-cc", "#!/bin/sh\n"), ("crates/c/Cargo.toml", "[package]\n")] {
             let before = keys(&f);
             put(&f.root.join(p), text);
@@ -1015,6 +1018,28 @@ mod tests {
             assert_ne!(before.0, after.0, "{p}: a product input changes the set key");
             assert_ne!(before.1, after.1, "{p}: a product input changes the trace key");
         }
+    }
+
+    #[test]
+    fn a_build_that_opened_a_file_outside_the_key_stores_nothing() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the watcher (tools/so_reads.py) sees every open of a
+        // tree file, and the store decision follows it.
+        let f = fx("watch");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(READS_SCRIPT);
+        put(&f.root.join(READS_SCRIPT), &fs::read_to_string(&script).unwrap());
+        put(&f.root.join("docs/x.md"), "a document\n");
+        if let Err(e) = Reads::start(&f.root) {
+            println!("skipped: this host gives no unprivileged fanotify watcher ({e})");
+            return;
+        }
+        watch_reads(&f.root);
+        fs::read(f.root.join("crates/c/src/lib.rs")).unwrap();
+        assert!(reads_in_key(&f.root, "test").unwrap(), "only key inputs opened: stored");
+        fs::read(f.root.join("docs/x.md")).unwrap();
+        assert!(!reads_in_key(&f.root, "test").unwrap(), "a document opened: not stored");
+        let reads = READS.lock().unwrap().as_mut().unwrap().so_far().unwrap();
+        assert!(reads.contains(&"crates/c/src/lib.rs".to_string()) && reads.contains(&"docs/x.md".to_string()), "{reads:?}");
+        *READS.lock().unwrap() = None;
     }
 
     #[test]
