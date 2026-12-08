@@ -21,6 +21,7 @@ headers/fnmembers.tsv	type,member	-	row
 headers/fortify.tsv	name	key	row
 headers/iso10646.tsv	unicode	-	row
 headers/levels.tsv	id	-	row
+headers/macro-groups.tsv	key	key	row
 headers/nested-tags.tsv	tag	key	row
 headers/providers.tsv	name	-	row
 headers/redirects.tsv	symbol	key	row
