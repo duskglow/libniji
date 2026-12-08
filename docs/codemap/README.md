@@ -75,6 +75,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/localtime` | crates/core/src/time.rs:42 |
 | `/etc/netgroup` | crates/legacy/src/nss.rs:93 |
 | `/etc/networks` | crates/legacy/src/nss.rs:88 |
+| `/etc/niji/execstack.d` | crates/ld/src/exec_list.rs:14 |
 | `/etc/nsswitch.conf` | crates/legacy/src/nss.rs:84 |
 | `/etc/passwd` | crates/legacy/src/nss_files.rs:43 |
 | `/etc/protocols` | crates/legacy/src/nss.rs:90 |
@@ -86,9 +87,10 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/etc/ttys` | crates/legacy/src/accounting.rs:46 |
 | `/proc/loadavg` | crates/core/src/system.rs:191 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:366 |
-| `/proc/self/exe` | crates/boundary/src/ld/link.rs:626 |
+| `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:331 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/link.rs:639 |
 | `/proc/self/fd` | crates/core/src/process.rs:453, crates/legacy/src/io_compat.rs:40 |
-| `/proc/self/fd/` | crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
+| `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:354, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:48 |
@@ -109,10 +111,12 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/` | crates/core/src/catalog/xopen.rs:197 |
 | `/usr/bin/ls` | crates/rt/src/start.rs:588 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
-| `/usr/lib` | crates/ld/src/arch.rs:321 |
+| `/usr/lib` | crates/ld/src/arch.rs:321, crates/ld/src/exec_list.rs:195 |
 | `/usr/lib/locale` | crates/core/src/locale/mod.rs:534, crates/locale/src/prog.rs:16 |
 | `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:940 |
 | `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:536, crates/locale/src/cmds.rs:21 |
+| `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
+| `/usr/lib/x.so` | crates/ld/src/exec_list.rs:195 |
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:321 |
 | `/usr/share/i18n/SUPPORTED` | crates/locale/src/cmds.rs:19 |
 | `/usr/share/i18n/charmaps` | crates/locale/src/prog.rs:12 |
