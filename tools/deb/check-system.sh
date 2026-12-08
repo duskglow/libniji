@@ -91,9 +91,10 @@ lib=$r/usr/lib/$ma
 # base-files' merged-/usr links (not in these packages): the libc.so script names /lib and /lib64.
 ln -s usr/lib "$r/lib"
 ln -s usr/lib64 "$r/lib64"
-# 2. The loader's prefix is / : a sysroot build names /usr/lib/niji (its own libraries and cache).
+# 2. The loader's prefix is / : a sysroot build names /usr/lib/niji (its own libraries and cache); the one fixed
+#    /usr/lib/niji path of every flavour, COMPAT-19's vendor allowlist directory, is excepted (tools/deb/loader-prefix.sh).
 if [ -f "$lib/ld-linux-x86-64.so.2" ]; then
-    ! grep -a -q '/usr/lib/niji' "$lib/ld-linux-x86-64.so.2" || fail "the loader was built with the sysroot prefix /usr/lib/niji, not /"
+    why=$(sh "$here/loader-prefix.sh" "$lib/ld-linux-x86-64.so.2") || fail "$why"
     grep -a -q "usr/lib/$ma" "$lib/ld-linux-x86-64.so.2" || fail "the loader does not name usr/lib/$ma"
 fi
 # Each shared library the manifest ships (a file row named lib*.so.<n>) has its file name as SONAME.
