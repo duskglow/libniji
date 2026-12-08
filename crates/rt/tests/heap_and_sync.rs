@@ -1394,3 +1394,180 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
     assert!(moved.usable >= 4 * MAX_SMALL && pages.maps.borrow().get(&moved.addr).is_some_and(|m| m.len >= moved.usable), "the new block is mapped for its length");
     heap.free(&CSys, &pages, moved.addr).unwrap();
 }
+
+#[test]
+fn the_fast_paths_follow_each_free_and_each_filled_word() {
+    // Trace: no spec clause (the allocation hint and free groups, D-3.16; HEAP-MUTATION-CAMPAIGN).
+    for size in [8, 200, 1000] {
+        let heap = Heap::new();
+        let pages = FakePages::new();
+        let fast = || Heap::alloc_fast(&pages, size, ALIGN).map(|b| b.addr);
+        let mut live: Vec<usize> = (0..65).map(|_| heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr).collect();
+        // Word 0 filled, so the slow path took block 64 from word 1 and moved the hint there:
+        // the fast path alone serves the next block.
+        let b = fast();
+        assert!(b.is_some(), "{size} B: the fast path missed after the slow path filled into word 1");
+        live.push(b.unwrap());
+        while live.len() < 256 {
+            live.push(heap.alloc(&CSys, &pages, size, ALIGN).unwrap().addr);
+        }
+        let u = live[1] - live[0];
+        for (i, &p) in live.iter().enumerate() {
+            assert_eq!(p, live[0] + i * u, "{size} B: block {i} of one slab");
+        }
+        // A free through the segment (not the slab hint) points the hint at its word too.
+        let p = live[2 * 64 + 7];
+        assert!(Heap::free_seg(&pages, p), "{size} B: a block of the current slab");
+        assert_eq!(fast(), Some(p), "{size} B: the fast path takes the block free_seg released");
+        // Frees into words 3, 3 and 2: the fast path takes word 2's; with word 2 full, alloc_group
+        // takes the lowest free block (word 3) and moves the hint there, so the fast path takes the other.
+        for i in [3 * 64 + 9, 3 * 64 + 10, 2 * 64 + 5] {
+            heap.free(&CSys, &pages, live[i]).unwrap();
+        }
+        assert_eq!(fast(), Some(live[2 * 64 + 5]), "{size} B: the hint follows the last free");
+        assert_eq!(fast(), None, "{size} B: word 2 is full again");
+        assert_eq!(Heap::alloc_group(&pages, size).map(|b| b.addr), Some(live[3 * 64 + 9]), "{size} B: alloc_group serves every common size");
+        assert_eq!(fast(), Some(live[3 * 64 + 10]), "{size} B: alloc_group moved the hint to word 3");
+    }
+}
+
+#[test]
+fn a_current_slab_takes_back_a_slab_hint_another_slab_overwrote() {
+    // Trace: no spec clause (the free fast path's slab hints, D-3.11; HEAP-MUTATION-CAMPAIGN).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // One current slab per class, 56 in one segment: slabs 32 apart share a slab-hint word, so
+    // the later slab's first block overwrote the earlier slab's hint.
+    for &n in &CLASSES {
+        heap.alloc(&CSys, &pages, n, ALIGN).unwrap();
+    }
+    for &n in &CLASSES {
+        let b = Heap::alloc_fast(&pages, n, ALIGN);
+        assert!(b.is_some(), "{n} B: the current slab has a free block");
+        assert!(Heap::free_hint(&pages, b.unwrap().addr), "{n} B: a block from the fast path is freed through its slab hint");
+    }
+}
+
+#[test]
+fn freed_blocks_are_reused_before_a_new_slab() {
+    // Trace: no spec clause (partial slabs and collected remote frees come first, D-3.11, D-3.15; HEAP-MUTATION-CAMPAIGN).
+    let _wd = Watchdog::new("freed_blocks_are_reused_before_a_new_slab", 30);
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // Four full slabs of 64 blocks of 4096 bytes: A, B, C and the current one, D.
+    let live: Vec<usize> = (0..256).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+    for s in 0..4 {
+        assert_eq!(live[s * 64 + 63], live[s * 64] + 63 * 4096, "slab {s} holds 64 blocks");
+    }
+    // The owner frees into the full slabs A and B; another thread frees into C and D.
+    let here = [live[3], live[64 + 10], live[64 + 20]];
+    let remote = [live[128 + 5], live[192 + 7]];
+    for &p in &here {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    pages.thread.set(1);
+    for &p in &remote {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    pages.thread.set(0);
+    let mut got: Vec<usize> = (0..5).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+    got.sort_unstable();
+    let mut want = [here.as_slice(), remote.as_slice()].concat();
+    want.sort_unstable();
+    assert_eq!(got, want, "the freed blocks come back before a new slab's");
+}
+
+#[test]
+fn a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent() {
+    // Clauses: s3_1_f_3 (D-3.15: a remote bit for a block that is not live is ignored; a pinned slab stays).
+    let _wd = Watchdog::new("a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent", 30);
+    {
+        // Sequential: a remote free of a block that is not live is refused.
+        let heap = Heap::new();
+        let pages = FakePages::new();
+        let x = heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
+        heap.alloc(&CSys, &pages, 48, ALIGN).unwrap();
+        heap.free(&CSys, &pages, x.addr).unwrap();
+        pages.thread.set(1);
+        assert_eq!(heap.free(&CSys, &pages, x.addr), Err(Misuse::DoubleFree), "freed by its owner, then remotely");
+        assert_eq!(heap.free(&CSys, &pages, x.addr + 5 * x.usable), Err(Misuse::DoubleFree), "a block never allocated, remotely");
+    }
+    // Racing: the owner frees x while another thread's free of x is pinned (the race point), so
+    // the remote bit lands on a block that is no longer live. With `keep`, y stays live.
+    for keep in [false, true] {
+        let heap = Rc::new(Heap::new());
+        let pages = FakePages::new();
+        let a: Vec<usize> = (0..65).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+        let (x, y) = (a[0], a[1]);
+        for &p in &a[if keep { 2 } else { 1 }..64] {
+            heap.free(&CSys, &pages, p).unwrap();
+        }
+        let h = Rc::clone(&heap);
+        *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+            p.thread.set(0);
+            h.free(&CSys, p, x).unwrap();
+            p.thread.set(1);
+        }));
+        pages.thread.set(1);
+        heap.free(&CSys, &pages, x).unwrap();
+        assert!(pages.hook.borrow().is_none(), "keep {keep}: the race point was reached");
+        pages.thread.set(0);
+        heap.trim(&CSys, &pages);
+        if keep {
+            assert_eq!(heap.usable(&CSys, &pages, y), Ok(4096), "the stray remote bit was not counted as a free");
+            assert_eq!(heap.stats(&CSys, &pages).in_use, 2 * 4096, "y and the second slab's block");
+        }
+        // Every block of the slab is allocated and freed again: no stray remote bit is left.
+        let again: Vec<usize> = (0..128).map(|_| heap.alloc(&CSys, &pages, 4096, ALIGN).unwrap().addr).collect();
+        assert!(again.contains(&x), "keep {keep}: x is allocated again");
+        for p in again {
+            assert_eq!(heap.free(&CSys, &pages, p), Ok(()), "keep {keep}: a block allocated again is freed once");
+        }
+    }
+}
+
+#[test]
+fn remote_frees_collected_into_the_current_slab_are_reused_first() {
+    // Trace: no spec clause (a collection restarts the current slab's search, D-3.16; HEAP-MUTATION-CAMPAIGN).
+    let _wd = Watchdog::new("remote_frees_collected_into_the_current_slab_are_reused_first", 60);
+    const SLAB: usize = 1 << 18;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let a = || heap.alloc(&CSys, &pages, 8, ALIGN).unwrap().addr;
+    let per = SLAB / 16;
+    // Slab A of 16-byte blocks full, then slab B current; A's first and last blocks freed (A listed).
+    let first: Vec<usize> = (0..per).map(|_| a()).collect();
+    for _ in 0..per {
+        a();
+    }
+    heap.free(&CSys, &pages, first[0]).unwrap();
+    heap.free(&CSys, &pages, first[per - 1]).unwrap();
+    // B is full: A is current again and gives both back, the second through the group search
+    // (which clears the groups it finds full).
+    assert_eq!(a(), first[0]);
+    assert_eq!(a(), first[per - 1]);
+    // Another thread frees a block in A's group 10; the owner collects it while A is current.
+    let p = first[40 * 64 + 1];
+    pages.thread.set(1);
+    heap.free(&CSys, &pages, p).unwrap();
+    pages.thread.set(0);
+    heap.trim(&CSys, &pages);
+    assert_eq!(a(), p, "the collected block comes back before a new slab's");
+}
+
+#[test]
+fn a_pointer_past_a_slabs_last_block_is_invalid() {
+    // Clauses: s3_1_f_3 (D-3.11, D-3.13: an address that is not a block's start is misuse).
+    const SLAB: usize = 1 << 18;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    for &size in CLASSES.iter().filter(|&&n| SLAB % n != 0) {
+        let b = heap.alloc(&CSys, &pages, size, ALIGN).unwrap();
+        assert_eq!(b.usable, size);
+        // The slab's tail: where block `SLAB / size` would start, inside the slab.
+        let tail = (b.addr & !(SLAB - 1)) + SLAB / size * size;
+        assert_eq!(heap.usable(&CSys, &pages, tail), Err(Misuse::InvalidPointer), "{size} B: usable of the tail");
+        assert_eq!(heap.free(&CSys, &pages, tail), Err(Misuse::InvalidPointer), "{size} B: free of the tail");
+        heap.free(&CSys, &pages, b.addr).unwrap();
+    }
+}
