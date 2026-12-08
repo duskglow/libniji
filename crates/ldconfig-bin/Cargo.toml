@@ -4,7 +4,7 @@
 # into target/niji/ldconfig.
 [package]
 name = "niji-ldconfig-bin"
-description = "Product crate: links the ldconfig entry (boundary feature `ldconfig`) into a static program"
+description = "Product crate: links the ldconfig entry (boundary feature `ldconfig`, built with localedef's set) into a static program"
 version = "0.0.0"
 edition = "2024"
 license = "LGPL-2.1-or-later"
@@ -17,6 +17,10 @@ test = false
 doctest = false
 
 [dependencies]
-niji-boundary = { path = "../boundary", features = ["ldconfig"] }
+# PRODUCT-BUILD-BOUNDARY-ONCE: localedef's feature set (a superset of `ldconfig`), so the two share one build of
+# niji-boundary in their target directory (one codegen unit, about 80-140 s each on the build hosts) instead of two.
+# The program links `niji_boundary::ldconfig` alone; the link drops the rest (--gc-sections). ld.so keeps `ld`
+# alone: its one codegen unit's content fixes its start-up pages (LAYOUT-LDSO-WINDOW).
+niji-boundary = { path = "../boundary", features = ["localedef"] }
 
 # Profiles: crates/Cargo.toml (the product workspace).

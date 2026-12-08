@@ -1,0 +1,8 @@
+# PRODUCT-BUILD-BOUNDARY-ONCE plants: niji-boundary's build script watches what it compiles (csys/src and the headers
+# its compiles read), checked after every product build; build_native_ld refuses another tree's products (#7456).
+watch-all-csys | crates/boundary/build.rs | lit:csys.join("src").display()); ==> csys.display()); | cargo xtask so | msg:does not watch csys/src: a changed or added C source
+headers-unwatched | crates/boundary/build.rs | lit:.filter(|p| !p.starts_with(&src_dir)) ==> .filter(|p| p.starts_with(&src_dir)) | cargo xtask so | msg:does not watch [0-9]+ file.s. its compiles read
+depfile-no-continuation | crates/boundary/csys_deps.rs | lit:.replace("\\\n", " ") ==> .replace("\\\n", "\\\n") | cargo test -p xtask --bin xtask boundarys_build_script_must_watch | msg:boundarys_build_script_must_watch_what_it_compiles_and_no_more \.\.\. FAILED
+check-ignores-missed | xtask/src/so.rs | lit:if let Some(first) = missed.first() { ==> if let Some(first) = missed.first().filter(|_| false) { | cargo test -p xtask --bin xtask boundarys_build_script_must_watch | msg:boundarys_build_script_must_watch_what_it_compiles_and_no_more \.\.\. FAILED
+native-ld-no-tag-check | xtask/src/so.rs | perl:s/(the runner starts\.\n    let tag = build_tag\(root\);\n)    products_of_this_tree[^\n]*\n/$1/ | cargo test -p xtask --bin xtask ldso_trace_takes_only | msg:ldso_trace_takes_only_products_of_this_tree \.\.\. FAILED
+ldconfig-own-features | crates/ldconfig-bin/Cargo.toml | lit:features = ["localedef"] ==> features = ["ldconfig"] | cargo test -p xtask --bin xtask ldconfig_and_localedef_share | msg:ldconfig_and_localedef_share_one_boundary_build \.\.\. FAILED

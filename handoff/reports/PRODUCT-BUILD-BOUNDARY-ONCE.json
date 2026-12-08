@@ -1,0 +1,33 @@
+{
+  "task": "PRODUCT-BUILD-BOUNDARY-ONCE",
+  "result": "niji-boundary is rebuilt only for csys files it compiles (csys/util change: 6 -> 0 boundary compiles) and ldconfig shares localedef's build (6 -> 5 per product build; the main thread's wait for the ld-pie chain 20-58 s -> 0); products byte-identical but ldconfig; build_native_ld refuses stale products (#7456)",
+  "branch": "task/product-build-boundary-once",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "product-build-boundary-once-gate2"},
+    {"host": "shiki", "label": "product-build-boundary-once-plants3"},
+    {"host": "shiki", "label": "product-build-boundary-once-measure-before"},
+    {"host": "shiki", "label": "product-build-boundary-once-measure-after2"},
+    {"host": "shiki", "label": "product-build-boundary-once-exp-a"}
+  ],
+  "rulings": [
+    {"item": "#70: product dirs (target/product, target/niji) ignore CARGO_TARGET_DIR (~345 sites read target/niji)", "recommendation": "a follow-up story: one product-dir function that honours CARGO_TARGET_DIR; not a small same-file fix"},
+    {"item": "#37: ld.so's one-codegen-unit boundary compile (82-98 s on shiki)", "recommendation": "no change: off the critical path after this story (early-builds-wait 0 in every measured build); more units would need a layout-check proof first"}
+  ],
+  "informational": [
+    "findings #9226-#9229 named in the premise were not found in the state readable to me; worked from BUILD-TAG-NARROW's handoff and #9181",
+    "kept apart, measured: ld (unified set changes ld.so's bytes), libm+libresolv (one set fails the product build), runtime/export (would export every libc name from libm/libresolv)",
+    "residual of (b): entry.S, compat_aliases.S, ld_names.S share csys/src/machine with compiled sources and stay watched (cargo watches directories recursively; the directory watch is what notices an added source)",
+    "after-pass fast-build walls ran beside my own gate and plants (load 27-30) and are not comparable; counts and early-builds-wait are"
+  ],
+  "refused": ["a heredoc (`python3 - <<'EOF'`) was blocked by the no-heredoc hook; redone with the Edit tool"],
+  "impact": [
+    {"kind": "perf", "what": "niji-boundary compiles per product build (every profile)", "before": 6, "after": 5, "unit": "compiles", "measured": true},
+    {"kind": "perf", "what": "niji-boundary compiles after a csys/util-only change", "before": 6, "after": 0, "unit": "compiles", "measured": true},
+    {"kind": "perf", "what": "cargo xtask so after a csys/util-only change, fast, shiki", "before": 320, "after": 240, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "so/early-builds-wait after a crates/abi change, fast, shiki", "before": 57.8, "after": 0.0, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "cargo xtask so after a crates/abi change, release, shiki (load differs: 2-6 vs 2-8)", "before": 588, "after": 533, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "cold cargo xtask so, release, shiki (load 5-9 vs 2-4)", "before": 646, "after": 567, "unit": "s", "measured": true},
+    {"kind": "correctness", "what": "build_native_ld names stale products before building (#7456)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

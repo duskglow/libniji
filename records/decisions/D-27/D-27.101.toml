@@ -1,0 +1,11 @@
+id = "D-27.101"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+amends = ["D-27.100"]
+story = "PRODUCT-BUILD-BOUNDARY-ONCE"
+date = "2026-12-08"
+body = '''
+**niji-boundary is rebuilt only for the csys files it compiles, and ldconfig shares localedef's build of it (PRODUCT-BUILD-BOUNDARY-ONCE).** (1) `crates/boundary/build.rs` watches `csys/src` (whole: an added or removed source reruns the scan) and every file outside it that its compiles read, from the compiler's dependency output (`-MD -MF`, parser `crates/boundary/csys_deps.rs`), instead of all of `csys/`: a change to `csys/util`, `csys/start`, `csys/nonshared`, `csys/owner`, `csys/syscalls.tsv` or an unused header no longer rebuilds niji-boundary and every product crate. The three sources in `csys/src/machine` that `cargo xtask so` assembles itself (`entry.S`, `compat_aliases.S`, `ld_names.S`) stay watched, because cargo watches a directory recursively. `cargo xtask so` checks this after every product build (`check_boundary_watch`). (2) `crates/ldconfig-bin` asks for localedef's feature set (a superset of `ldconfig`), so the `ld-pie` target directory builds niji-boundary (one codegen unit, LD_RUSTFLAGS) twice instead of three times; `ldconfig`'s bytes change (its archive carries code the link drops), its behaviour does not. Kept apart, measured: `ld` (with localedef's set ld.so's bytes change, and its one codegen unit fixes its start-up pages, LAYOUT-LDSO-WINDOW) and `libm`/`libresolv`/`runtime` (each feature changes which names the archive exports; a libm+libresolv set fails the product build). (3) `build_native_ld` refuses products another tree built before it builds (#7456), as `ldso-trace` does.
+'''
