@@ -1,6 +1,6 @@
 # BUILD-TAG-NARROW: handoff (shift 1 -> 2)
 
-Branch `task/build-tag-narrow`, base next 20ab6d4fb. Role shiki:~/w/sh1. Scratch (chisato): /home/claude/w/.scratch/BUILD-TAG-NARROW/
+Branch `task/build-tag-narrow`, base next 20ab6d4fb. Role shiki:~/w/sh1. Scratch (chisato): ~/w/.scratch/BUILD-TAG-NARROW/
 (measure.sh, trains.sh/trains.txt, edit_so.py, flag.txt, claim.txt).
 
 ## State

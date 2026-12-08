@@ -397,6 +397,13 @@ unsafe extern "C" {
     /// The classed section's page 0, the SSE2 page (machine/fold.S, D-4.53); page 1, the AVX2
     /// page, follows at `+ 4096`. Only its address is used (`classed::page0_addr`).
     pub(crate) safe static niji_classed_page0: u8;
+    /// The loader's own build tag (L14-10, D-27.22, D-27.100): `__niji_build_tag`, the
+    /// `TAG_LEN`-byte read-only object `cargo xtask so` assembles from the build's tag and links
+    /// into `ld.so` (as into `libc.so.6`); never written. `ld::link` compares the C library's tag
+    /// with it. Declared only in a loader build that links the object (not its unit tests).
+    #[cfg(all(feature = "ld", not(test)))]
+    #[link_name = "__niji_build_tag"]
+    pub(crate) safe static LOADER_BUILD_TAG: [u8; niji_rt::start::private::TAG_LEN];
     /// The `memset` entry's `rep stosb` word (machine/fold.S, MEMSET-4K-3): sizes above 256 with
     /// `n >= word` set the first 64 bytes and run `rep stosb` from the next 64-byte boundary in
     /// the entry itself. `usize::MAX` until the startup decision; written only by

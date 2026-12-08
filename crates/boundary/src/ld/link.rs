@@ -23,14 +23,8 @@ use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, ST
 // The loader's own build tag (L14-10, D-27.22), which [`start::private::find`] compares with the C library's:
 // `__niji_build_tag`, defined by the object `cargo xtask so` assembles from the build's tag and links into
 // `ld.so` as into `libc.so.6` (BUILD-TAG-NARROW), so no crate is compiled with the tag.
-// UNSAFE(extern): Rust cannot name a data object the link defines without declaring it. SAFETY: the link
-// object defines it as a `TAG_LEN`-byte object in read-only data, never written, so reading it is sound.
 #[cfg(not(test))]
-#[allow(unsafe_code)]
-unsafe extern "C" {
-    #[link_name = "__niji_build_tag"]
-    safe static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN];
-}
+use crate::ffi::LOADER_BUILD_TAG;
 /// A unit-test build links no tag object.
 #[cfg(test)]
 static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("unit-test");
