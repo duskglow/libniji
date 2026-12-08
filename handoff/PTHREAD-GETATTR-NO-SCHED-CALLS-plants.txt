@@ -6,3 +6,10 @@ getattr-no-explicit | crates/boundary/src/pthread.rs | perl:s/a\.set_inherit\(pc
 setschedparam-no-record | crates/boundary/src/pthread.rs | perl:s/\n\s*d\.sched_policy\.store\(policy, Relaxed\);// | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:FAIL s22_sched_record
 getschedparam-always-asks | crates/boundary/src/pthread.rs | perl:s/if !d\.has\(DESC_POLICY_KNOWN\) \{/if true {/ | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:FAIL s22_sched_record
 attr-policy-byte | crates/legacy/src/pthread_compat.rs | perl:s/u32::from_ne_bytes\(p\.to_ne_bytes\(\)\)/u32::from_ne_bytes((p & 0xff).to_ne_bytes())/ | cargo test -p niji --test s22_threads_clauses s22_2_c_4 | msg:FAIL s22_sched_record
+# cargo xtask plants results (6 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 1 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# getattr-asks-kernel: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# create-no-inherit-copy: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# getattr-no-explicit: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# setschedparam-no-record: WARN-NO-MSG, caught by s22_threads_clauses s22_2_c_4
+# getschedparam-always-asks: CAUGHT, caught by s22_threads_clauses s22_2_c_4
+# attr-policy-byte: CAUGHT, caught by s22_threads_clauses s22_2_c_4
