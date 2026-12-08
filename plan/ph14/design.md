@@ -420,7 +420,7 @@ until then. The start-up bounds must not move (checked as §9 of the developer f
 across namespaces failing with the reference's texts; the libc-state table of N-4 as item 1's
 ruling decides it; `backtrace` through an object of namespace 1; `dl_iterate_phdr` per caller;
 GDB in batch mode listing both namespaces through `r_next`; the N-5/N-6 refusals; the probe run
-under libniji's `ld.so` (`LIELLA_LDSO`) compared with the reference row by row. Decision D-27.110.
+under libniji's `ld.so` (`NIJI_LDSO`) compared with the reference row by row. Decision D-27.110.
 
 ## 12. Lazy binding
 

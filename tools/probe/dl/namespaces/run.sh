@@ -1,7 +1,7 @@
 #!/bin/sh
 # run.sh - DL-22 black-box probe of dlmopen (N-1..N-11, see probe.c). Builds in SCRATCH (created,
 # must not exist) and prints the record. Public interfaces only; the reference's loader and libraries
-# are only executed. With LIELLA_LDSO set to libniji's ld.so, the same probe also runs under it.
+# are only executed. With NIJI_LDSO set to libniji's ld.so, the same probe also runs under it.
 #   sh tools/probe/dl/namespaces/run.sh SCRATCH
 set -u
 SRC=$(cd "$(dirname "$0")" && pwd)
@@ -22,7 +22,7 @@ echo "== namespaces (DL-22), reference"
 timeout 120 "$W/probe" "$W" 2>&1 | sed "s|$W|<dir>|g"
 echo "== N-5 with glibc.rtld.optional_static_tls=1048576"
 GLIBC_TUNABLES=glibc.rtld.optional_static_tls=1048576 timeout 120 "$W/probe" "$W" 5 2>&1 | sed "s|$W|<dir>|g"
-if [ -n "${LIELLA_LDSO:-}" ]; then
+if [ -n "${NIJI_LDSO:-}" ]; then
     echo "== namespaces (DL-22), libniji"
-    timeout 120 "$LIELLA_LDSO" "$W/probe" "$W" 2>&1 | sed "s|$W|<dir>|g"
+    timeout 120 "$NIJI_LDSO" "$W/probe" "$W" 2>&1 | sed "s|$W|<dir>|g"
 fi
