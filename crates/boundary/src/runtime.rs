@@ -419,8 +419,18 @@ pub fn early_init(info: usize) {
     crate::posix::s27_dynlink::LOADER_DLOPEN.store(info.dlopen, Release);
     // Its `dlsym`/`dlvsym` entry (DL-16b), likewise.
     crate::posix::s27_dynlink::LOADER_DLSYM.store(info.dlsym, Release);
-    // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`.
-    crate::locale::LOADER_CTYPE_COPIES.store(info.ctype_copies, Release);
+    // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`:
+    // present only in a program that copies one of them.
+    if info.ctype_copies != 0 {
+        // UNSAFE(slice): the loader's six-word note.
+        #[allow(unsafe_code)]
+        // SAFETY: `ld.so` passed the address of its static six-word array (aligned, never freed),
+        // written only while it relocated the program, before this call.
+        let words = unsafe { conv::words_at(info.ctype_copies, 6) };
+        for (slot, w) in crate::locale::LOADER_CTYPE_COPIES.iter().zip(words) {
+            slot.store(usize::try_from(*w).unwrap_or(0), Release);
+        }
+    }
     // Its readers and its `fork` step (DL-16c): `dl_iterate_phdr` and `_dl_find_object` see every
     // loaded object, `dlopen`'d ones included.
     crate::posix::s27_dynlink::LOADER_ITERATE.store(info.dl_iterate, Release);

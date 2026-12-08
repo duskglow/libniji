@@ -486,9 +486,8 @@ fn publish_global() {
 }
 
 /// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
-/// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
-/// object's COPY or 0; 0 when the program copies none of them.
-pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
+/// (`StartInfo::ctype_copies`, copied at start when there is one): each object's COPY or 0.
+pub static LOADER_CTYPE_COPIES: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
 
 /// Where the six legacy ctype objects (`CTYPE_STORE_ORDER` of `xtask/src/compat_objects.rs`) are
 /// for [`crate::ffi::compat_ctype_store`]: an old binary's COPY of an object (every reference then
@@ -502,20 +501,7 @@ fn compat_ctype_objects() -> Option<[usize; 6]> {
     if crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire) == 0 {
         return None;
     }
-    let note = LOADER_CTYPE_COPIES.load(Acquire);
-    if note == 0 {
-        return Some([0; 6]);
-    }
-    // UNSAFE(slice): the loader's six-word note.
-    #[allow(unsafe_code)]
-    // SAFETY: `ld.so` passed the address of its static six-word array (aligned, never freed), written
-    // only while it relocated the program, before this library's start.
-    let words = unsafe { crate::conv::words_at(note, 6) };
-    let mut at = [0usize; 6];
-    for (a, w) in at.iter_mut().zip(words) {
-        *a = usize::try_from(*w).unwrap_or(0);
-    }
-    Some(at)
+    Some(LOADER_CTYPE_COPIES.each_ref().map(|a| a.load(Acquire)))
 }
 
 /// The six words of the legacy ctype objects for the global locale `l` (CTYPE-OBJECTS-SETLOCALE,
