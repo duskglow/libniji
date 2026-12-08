@@ -1,0 +1,30 @@
+{
+  "task": "UNWIND-NO-HANDLER-SKIP",
+  "result": "Dynamic plain-C pthread_exit/cancel skips the D-22.23 stack walk when no loaded object can have a handler (D-22.36): 31,278 -> 5,176 instr per thread life at depth 0, 52,555 -> 5,232 at depth 10 (glibc 9,542 / 22,169); static unchanged; gate green, 11 plants caught",
+  "branch": "task/unwind-no-handler-skip",
+  "head": "fc2d81321",
+  "jobs": [
+    {"host": "shiki", "label": "unwind-no-handler-skip-gate2"},
+    {"host": "shiki", "label": "unwind-no-handler-skip-plants4"},
+    {"host": "shiki", "label": "unwind-no-handler-skip-pc-after3"},
+    {"host": "shiki", "label": "unwind-no-handler-skip-pc-before"}
+  ],
+  "rulings": [
+    {"item": "Bounds for the dynamic pthread_exit/cancel rows: percall has no bound mechanism and bench/instr_limits.tsv rows are static cargo xtask bench rows (static exits never reach the changed path)", "recommendation": "add a ceiling mechanism to wl_percall (a follow-up story) or accept the percall before/after table as the record; no mechanism invented here"}
+  ],
+  "informational": [
+    "#9380: pre-existing: a C program that dlopens (RTLD_LOCAL) a C++ or -fexceptions C library and exits a thread through its frames aborts with the D-22.23 FATAL on libniji (unwinder looked up only with RTLD_DEFAULT); the reference unwinds. Not fixed here.",
+    "#9381/#9382: pre-existing: a thread exit inside a glob call-out aborts without an unwinder (now a differences row, kept exactly by the process-wide call-out counter) and ends with SIGSEGV when libgcc_s.so.1 is loaded (libniji bug); the follow-up owes the decision and the SIGSEGV fix.",
+    "The coordinator's #9379 answer said a per-thread call-out counter; the branch uses a process-wide one (no thread-block field; it only ever adds walks).",
+    "First measurement found no skip: ld.so links its own copy of niji_machine_once (personality, no LSDA); fixed by scanning the loader's image counting LSDA FDEs only (object_has_lsda_handler, found by AT_BASE).",
+    "The first exit after a dlopen/dlclose pays the object scan once; not measured separately. One percall run per side (its own repetitions, sd 0.00), not 3 separate runs."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "dynamic pthread_exit at depth 0 (percall thread_create_exit, per thread life)", "before": 31278, "after": 5176, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "dynamic pthread_exit at depth 10 (percall thread_exit_d10)", "before": 52555, "after": 5232, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "dynamic pthread_cancel at depth 0 (percall thread_cancel_d0)", "before": 32111, "after": 5239, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "dynamic pthread_cancel at depth 10 (percall thread_cancel_d10)", "before": 51755, "after": 5289, "unit": "instr/call", "measured": true},
+    {"kind": "coverage", "what": "product test: plain exits then dlopen of C/C++ libraries with unwind work, and a glob call-out exit", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
