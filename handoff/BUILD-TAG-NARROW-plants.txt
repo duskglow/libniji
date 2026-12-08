@@ -7,6 +7,6 @@ check-skips-products | xtask/src/so.rs | lit:if !carries_tag(&bytes, tag) { ==> 
 mixed-build-ld | xtask/src/so.rs | lit:tag_object(cc, dir, "ld-tag", ".rodata", tag)? ==> tag_object(cc, dir, "ld-tag", ".rodata", &format!("{tag}-other"))? | cargo xtask so | msg:does not carry this build's tag
 mixed-build-libc | xtask/src/so.rs | lit:"libc-so-tag", crate::startup_ro::SECTION, &tag)? ==> "libc-so-tag", crate::startup_ro::SECTION, &format!("{tag}-other"))? | cargo xtask so | msg:does not carry this build's tag
 libc-tag-outside-group | xtask/src/so.rs | lit:"libc-so-tag", crate::startup_ro::SECTION, ==> "libc-so-tag", ".rodata", | cargo xtask so | msg:__niji_build_tag at .* lies outside
-libc-tag-not-exported | xtask/src/so.rs | lit:have.extend(defined(&tag_obj)?); ==> | cargo xtask so | msg:__niji_build_tag is not defined
-start-check-compares-nothing | crates/ld/src/start.rs | lit:if theirs != *ours { ==> if theirs != theirs { | cargo test -p niji-ld --test reloc reloc_libc_build_tag_mismatch_refused | msg:a libc from another build ran
-loader-own-tag-lost | crates/boundary/src/ld/link.rs | lit:interp, &LOADER_BUILD_TAG, |at, out| ==> interp, &start::private::tag("unit-test"), |at, out| | cargo test -p niji-ld --test reloc | msg:build tag differs
+libc-tag-not-exported | xtask/src/so.rs | lit:have.extend(defined(&tag_obj)?); ==> | cargo xtask so | msg:does not define the private symbol __niji_build_tag
+start-check-compares-nothing | crates/ld/src/start.rs | lit:if theirs != *ours { ==> if theirs != *ours && ours[0] == 0 { | cargo test -p niji-ld --test reloc reloc_libc_build_tag_mismatch_refused | msg:a libc from another build ran
+loader-own-tag-lost | crates/boundary/src/ld/link.rs | lit:interp, &LOADER_BUILD_TAG, |at, out| ==> interp, &start::private::tag("unit-test"), |at, out| | cargo xtask so | msg:does not carry this build.s tag
