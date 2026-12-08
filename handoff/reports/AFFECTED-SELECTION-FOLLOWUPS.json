@@ -1,0 +1,25 @@
+{
+  "task": "AFFECTED-SELECTION-FOLLOWUPS",
+  "result": "affected: a support .rs selects the targets that compile it (timeout.rs 157 -> 45, 0 dep-info misses over 34 commits and every support file), ld.so-only modules select the 27 niji-ld products tests (exec_stack was missed), cross-crate #[path] includers selected; Repo::load 13.04 G -> 11.17 G instr",
+  "branch": "task/affected-selection-followups",
+  "head": "8bbc0a1bb",
+  "jobs": [
+    {"host": "shiki", "label": "affected-selection-followups-gate"},
+    {"host": "shiki", "label": "affected-selection-followups-plants"},
+    {"host": "shiki", "label": "affected-selection-followups-compare"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Base and new both kept the directory rule for core's support/verdict.rs and verdict_programs.rs (157 targets): no core target compiles them; the 10 niji-math tests that include verdict.rs by path were not selected before and are now.",
+    "The remaining Repo::load profile: str::contains needle setup (StrSearcher::new) ~14%, refs_closed ~6%; not touched.",
+    "Not checked: whether a change to boundary's ldconfig-only module selects the tests that run the built ldconfig."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "cargo xtask affected --list Repo::load (docs-only change), median of 7", "before": 13037974999, "after": 11170764313, "unit": "instructions:u", "measured": true},
+    {"kind": "perf", "what": "cargo xtask affected --list wall time, median of 7", "before": 2212, "after": 1895, "unit": "ms", "measured": true},
+    {"kind": "cost", "what": "direct-tier targets for a change to crates/core/tests/support/timeout.rs", "before": 157, "after": 45, "unit": "test targets", "measured": true},
+    {"kind": "correctness", "what": "niji-ld products tests selected for a change to crates/boundary/src/ld/*.rs (exec_stack among them)", "before": 0, "after": 27, "unit": "test targets", "measured": true},
+    {"kind": "correctness", "what": "tests of other crates that include a support file by #[path] (niji-math verdict.rs, niji-ld exec_stage.rs), now selected", "before": 0, "after": 13, "unit": "test targets", "measured": true}
+  ]
+}

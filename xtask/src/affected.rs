@@ -241,6 +241,10 @@ struct Target {
     text: String,
     /// GATE-TIER-3: `text[..own]` is the target's own source (its file, or its directory), without the support files.
     own: usize,
+    /// AFFECTED-SELECTION-FOLLOWUPS: the Rust files of its support directories the target compiles (relative paths,
+    /// followed from its own source through `#[path]`, `mod` and `include!`: `support_edges`); `None` when that cannot
+    /// be told (a target with no Rust support file, or an include this reading does not follow): all of them.
+    uses: Option<BTreeSet<String>>,
 }
 
 struct Conf {
@@ -419,15 +423,44 @@ fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// AFFECTED-SELECTION-FOLLOWUPS: the csys symbols `sym_refs` looks for, with a prefilter in front of the hash: the
+/// first bytes and the lengths the symbols have. Most words of the scanned files (`let`, `self`, `u8`, ...) fail one
+/// of the two bit tests and are never hashed.
+struct SymSet<'a> {
+    set: HashSet<&'a str>,
+    /// Bit `b` of word `b / 64`: some symbol starts with byte `b`.
+    first: [u64; 4],
+    /// Bit `n`: some symbol is `n` bytes long (bit 127: 127 bytes or more).
+    lens: u128,
+}
+
+impl<'a> SymSet<'a> {
+    fn new(set: HashSet<&'a str>) -> SymSet<'a> {
+        let (mut first, mut lens) = ([0u64; 4], 0u128);
+        for s in &set {
+            if let Some(&b) = s.as_bytes().first() {
+                first[usize::from(b >> 6)] |= 1 << (b & 63);
+            }
+            lens |= 1 << s.len().min(127);
+        }
+        SymSet { set, first, lens }
+    }
+
+    fn contains(&self, w: &str) -> bool {
+        let Some(&b) = w.as_bytes().first() else { return false };
+        self.first[usize::from(b >> 6)] & (1 << (b & 63)) != 0 && self.lens & (1 << w.len().min(127)) != 0 && self.set.contains(w)
+    }
+}
+
 /// The occurrences of `symbols` in `text` (file `rel`), skipping comment lines.
-fn sym_refs(rel: &str, text: &str, symbols: &HashSet<&str>, out: &mut BTreeMap<String, Vec<SymRef>>) {
+fn sym_refs(rel: &str, text: &str, symbols: &SymSet<'_>, out: &mut BTreeMap<String, Vec<SymRef>>) {
     let code = rel.ends_with(".rs") || rel.ends_with(".c") || rel.ends_with(".h") || rel.ends_with(".S");
     for l in text.lines() {
         let t = l.trim();
         if code && (t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || (rel.ends_with(".S") && t.starts_with('#') && !t.starts_with("#include"))) {
             continue;
         }
-        for w in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| symbols.contains(*w)) {
+        for w in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| symbols.contains(w)) {
             // `fn name(...);` in an extern block, or a C prototype, or a C `extern` object declaration
             // (`extern unsigned char name;`, XTASK-PRECHECK-SKIP-ASM-AFFECTED): a declaration, not a use.
             let c_object = !rel.ends_with(".rs") && t.starts_with("extern ") && !t.contains('(') && t.trim_end_matches(';').trim_end().ends_with(w);
@@ -828,6 +861,8 @@ struct Image {
     /// `(crate, module)` that a crate root declares only under `#[cfg(feature = "X")]` for a feature the libc
     /// product does not enable (boundary's `ld` modules: the interpreter's start, built into `ld.so` only).
     off: BTreeSet<(String, String)>,
+    /// AFFECTED-SELECTION-FOLLOWUPS: the modules of `off` that the ld.so product ([`LDSO_MANIFEST`]) compiles.
+    ldso: BTreeSet<(String, String)>,
 }
 
 /// The normal dependencies of a manifest (`[dependencies]`, `[target.*.dependencies]`; not dev or build) and the
@@ -959,8 +994,31 @@ fn image_of(root: &Path, crates: &[Crate], nodes: &[Node]) -> Image {
             img.off.extend(feature_gated_modules(&n.text).into_iter().filter(|(x, _)| !on.contains(x)).map(|(_, m)| (c.name.clone(), m)));
         }
     }
+    // AFFECTED-SELECTION-FOLLOWUPS: of those, the modules the ld.so product compiles (gated on a feature its edge
+    // enables): boundary's `ld` and `arch`. An edge whose features cannot be read counts every module it leaves out.
+    for (name, f) in link_deps(&read(&root.join(LDSO_MANIFEST))) {
+        let Some(c) = crates.iter().find(|c| c.name == name) else { continue };
+        let on = f.map(|f| features_on(&read(&root.join(&c.dir).join("Cargo.toml")), &f));
+        for n in nodes.iter().filter(|n| n.root && n.krate == c.name) {
+            for (gates, m) in module_gates(&n.text) {
+                let key = (c.name.clone(), m);
+                if img.off.contains(&key) && on.as_ref().is_none_or(|on| !on.is_disjoint(&gates)) {
+                    img.ldso.insert(key);
+                }
+            }
+        }
+    }
     img
 }
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the ld.so product: the dependencies it builds and the features it enables on them.
+const LDSO_MANIFEST: &str = "crates/ld-so/Cargo.toml";
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the crate whose products tests run the built `ld.so` (from the products directory). A
+/// module only the ld.so product compiles ([`Image::ldso`]) is reached by none of them through names or dependencies
+/// (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program they run
+/// starts through it.
+const LDSO_TEST_CRATE: &str = "niji-ld";
 
 /// XTASK-AFFECTED-LOADER: the features `affected --run` adds to every crate's test build (its second pass).
 const RUN_FEATURES: &[(&str, &[&str])] = &[("niji-boundary", &["export", "selftest"])];
@@ -1209,12 +1267,12 @@ impl Repo {
                     text = all.iter().map(|f| read(f)).collect::<Vec<_>>().join("\n");
                 }
                 let own = text.len();
-                // The target's references: its own text's, and each support file's (computed once) when every part is
-                // closed (`refs_closed`: then the union is what reading the joined text gives); else the joined text's.
-                let (mut refs, mut closed) = refs_closed(&text, &aliases);
+                // The support directories the target names: as before, by the text read so far (its own, then the files
+                // of each directory it names, in order).
                 let mut support = BTreeSet::new();
+                let mut named = text.clone();
                 for (d, dp) in &subdirs {
-                    if *dp != *p && text.contains(d.as_str()) {
+                    if *dp != *p && named.contains(d.as_str()) {
                         support.insert(d.clone());
                         let files = support_files.entry(d.clone()).or_insert_with(|| {
                             let mut all = Vec::new();
@@ -1227,16 +1285,48 @@ impl Repo {
                                 })
                                 .collect()
                         });
-                        for (rel, t, r, c) in files.iter() {
-                            text.push('\n');
-                            text.push_str(t);
-                            if !support_texts.contains_key(rel) {
-                                support_texts.insert(rel.clone(), t.clone());
+                        for (_, t, _, _) in files.iter() {
+                            named.push('\n');
+                            named.push_str(t);
+                        }
+                    }
+                }
+                // AFFECTED-SELECTION-FOLLOWUPS: the Rust files of those directories the target compiles, followed from its
+                // own source through `#[path]`, `mod` and `include!` (`support_edges`); `None` when a line includes a file
+                // by a path this reading cannot see.
+                let rust: Vec<&str> = support.iter().flat_map(|d| support_files[d].iter()).map(|(rel, ..)| rel.as_str()).filter(|r| r.ends_with(".rs")).collect();
+                let mut uses: Option<BTreeSet<String>> = None;
+                if !rust.is_empty() {
+                    let mut seen: BTreeSet<&str> = BTreeSet::new();
+                    let mut stack = support_edges(&text, &rust);
+                    while let Some(next) = stack.as_mut().and_then(Vec::pop) {
+                        if seen.insert(next) {
+                            let edges = support_edges(&support_files.values().flatten().find(|(rel, ..)| rel == next).map_or(String::new(), |f| f.1.clone()), &rust);
+                            match (stack.as_mut(), edges) {
+                                (Some(s), Some(e)) => s.extend(e),
+                                _ => stack = None,
                             }
-                            closed &= *c;
-                            if closed {
-                                refs.extend(r.iter().cloned());
-                            }
+                        }
+                    }
+                    if stack.is_some() {
+                        uses = Some(seen.into_iter().map(String::from).collect());
+                    }
+                }
+                // The target's references: its own text's, and each support file it uses (computed once) when every part
+                // is closed (`refs_closed`: then the union is what reading the joined text gives); else the joined text's.
+                // A file it uses: a non-Rust file of a directory it names (named by stem: `support_namers`), and a Rust one
+                // that `uses` holds (every Rust file of the directories when `uses` is `None`).
+                let (mut refs, mut closed) = refs_closed(&text, &aliases);
+                for d in &support {
+                    for (rel, t, r, c) in support_files[d].iter().filter(|(rel, ..)| !rel.ends_with(".rs") || uses.as_ref().is_none_or(|u| u.contains(rel))) {
+                        text.push('\n');
+                        text.push_str(t);
+                        if !support_texts.contains_key(rel) {
+                            support_texts.insert(rel.clone(), t.clone());
+                        }
+                        closed &= *c;
+                        if closed {
+                            refs.extend(r.iter().cloned());
                         }
                     }
                 }
@@ -1244,7 +1334,7 @@ impl Repo {
                     refs = refs_of(&text, &aliases);
                 }
                 let products = names_products(&text);
-                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own });
+                targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses });
             }
         }
         // GATE-TIER-2: the C entry points and the modules each one's body names.
@@ -1303,7 +1393,7 @@ impl Repo {
             csys.insert(r.clone(), CsysFile { generated: text.contains("@generated"), symbols: csys_symbols(&r, &text), labels: csys_labels(&text) });
         }
         // AFFECTED-TESTS-ONE-LOAD, D-X.160: a hash set, since `sym_refs` asks it about every word of the scanned files.
-        let symbols: HashSet<&str> = csys.values().filter_map(|c| c.symbols.as_ref()).flatten().map(String::as_str).collect();
+        let symbols = SymSet::new(csys.values().filter_map(|c| c.symbols.as_ref()).flatten().map(String::as_str).collect());
         let mut csys_refs = BTreeMap::new();
         let mut scan = Vec::new();
         for (dir, exts) in [
@@ -3169,13 +3259,19 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         } else {
             sel.narrow(repo, &cname, &name, f);
         }
+        if repo.image.ldso.contains(&(cname.clone(), name.clone())) {
+            for t in repo.targets.iter().filter(|t| t.krate == LDSO_TEST_CRATE && t.products) {
+                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: compiled only into ld.so, which the test runs from the products"));
+            }
+        }
         return;
     }
     if let Some(inner) = rest.strip_prefix("tests/") {
         add(&mut sel.clippy, cname.clone(), &format!("{f} changed"));
         let parts: Vec<&str> = inner.split('/').collect();
         let own = if parts.len() == 1 { parts[0].trim_end_matches(".rs") } else { parts[0] };
-        let namers = support_namers(repo, &c.dir, &cname, &parts, f);
+        let users = support_users(repo, &cname, &parts, f);
+        let namers = support_namers(repo, &c.dir, &cname, &parts, f).or_else(|| users.clone());
         let mut found = false;
         for t in repo.targets.iter().filter(|t| t.krate == cname) {
             if t.name == own {
@@ -3184,7 +3280,10 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
             }
             if parts.len() > 1 && t.support.contains(parts[0]) {
                 if let Some(n) = &namers {
-                    if n.contains(&t.name) {
+                    if n.contains(&t.name) && users.is_some() {
+                        let how = if t.uses.is_some() { "compiles the file (through `#[path]`, `mod` or `include!`)" } else { "names the directory and its includes cannot be followed" };
+                        add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test {how}"));
+                    } else if n.contains(&t.name) {
                         add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test names the file (or a file of `{}` that names it)", parts[0]));
                     }
                 } else {
@@ -3195,6 +3294,14 @@ fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
             // Another target that includes the file (`#[path = "x.rs"] mod`, `include!`, `include_str!`).
             if parts.len() == 1 && t.name != own && t.text.lines().any(|l| l.contains(parts[0]) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
                 add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test names the file"));
+            }
+        }
+        // AFFECTED-SELECTION-FOLLOWUPS: a target of another crate that includes the file by a path through this crate's
+        // directory (`#[path = "../../core/tests/support/verdict.rs"]` in niji-math's tests).
+        let through = format!("{}/{rest}", c.dir.rsplit('/').next().unwrap_or(&c.dir));
+        for t in repo.targets.iter().filter(|t| t.krate != cname) {
+            if t.text.lines().any(|l| l.contains(&through) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
+                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` includes the file by path", t.krate));
             }
         }
         if !found {
@@ -3297,6 +3404,57 @@ fn support_namers(repo: &Repo, dir: &str, krate: &str, parts: &[&str], f: &str) 
     }
     let namers: BTreeSet<String> = repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]) && stems.iter().any(|s| t.text[..t.own].contains(s.as_str()))).map(|t| t.name.clone()).collect();
     (!namers.is_empty()).then_some(namers)
+}
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the files of `cands` (the Rust files of a target's support directories, relative
+/// paths) that a Rust source `text` brings into its test target, read per line outside `//` comments:
+/// * a line that names a candidate's file name (`#[path = "support/oracle.rs"]`, `include!("x.rs")`, a path in a
+///   string): that candidate;
+/// * a module declaration without a path (`mod common;`, `pub mod kernel;`): every candidate named `<m>.rs` or
+///   `<m>/mod.rs`, whichever directory it is in.
+///
+/// Both over-approximate (another directory's file of the same name, a name in a string read at run time): more
+/// targets, never fewer. `None` when a line includes a file (`#[path`, `include!`, `include_str!`, `include_bytes!`)
+/// without a string literal (a path this reading cannot see), or a module declaration names a support directory that
+/// holds no `mod.rs`.
+fn support_edges<'c>(text: &str, cands: &[&'c str]) -> Option<Vec<&'c str>> {
+    let mut out = Vec::new();
+    for l in text.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
+        if ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k)) && !l.contains('"') {
+            return None;
+        }
+        if l.contains(".rs") {
+            out.extend(cands.iter().filter(|c| l.contains(c.rsplit('/').next().unwrap_or(c))));
+        }
+        let decl = ["pub(crate) mod ", "pub(super) mod ", "pub mod ", "mod "].iter().find_map(|k| l.strip_prefix(k));
+        if let Some(m) = decl.and_then(|m| m.strip_suffix(';')).map(str::trim).filter(|m| is_ident(m)) {
+            let (file, dir, sub) = (format!("/{m}.rs"), format!("/{m}/mod.rs"), format!("/{m}/"));
+            let before = out.len();
+            out.extend(cands.iter().filter(|c| c.ends_with(&file) || c.ends_with(&dir)));
+            // A module named as a support directory that holds no `mod.rs`: what it brings in cannot be told.
+            if out.len() == before && cands.iter().any(|c| c.contains(&sub)) {
+                return None;
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    Some(out)
+}
+
+/// AFFECTED-SELECTION-FOLLOWUPS: the targets of `krate` that compile a Rust file `f` of a `tests/` support directory
+/// `parts[0]` (`Target::uses` holds it), with every target naming the directory whose `uses` cannot be told. `None`
+/// (every target naming the directory, as before) for a non-Rust file, or a file no target is known to compile (a
+/// new file, or one only something else reads).
+fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -> Option<BTreeSet<String>> {
+    if parts.len() < 2 || !f.ends_with(".rs") {
+        return None;
+    }
+    let naming = || repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]));
+    if !naming().any(|t| t.uses.as_ref().is_some_and(|u| u.contains(f))) {
+        return None;
+    }
+    Some(naming().filter(|t| t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect())
 }
 
 /// GATE-TIER-3b: the C entry points through which an oracle program prints the output its test compares.
@@ -5865,7 +6023,7 @@ mod tests {
         let r = root();
         let mut repo = Repo::load(&r);
         for (name, products) in [("pure_fixture", false), ("products_fixture", true)] {
-            repo.targets.push(Target { krate: "niji-math".into(), name: name.into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::new(), products, text: String::new(), own: 0 });
+            repo.targets.push(Target { krate: "niji-math".into(), name: name.into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::new(), products, text: String::new(), own: 0, uses: None });
         }
         let (early, early_lib, late, late_lib) = first_pass_split(&repo, &r, "niji-math", &["pure_fixture", "products_fixture", "elem_products", "no_such_target"], true);
         assert_eq!((early, early_lib, late, late_lib), (vec!["pure_fixture"], true, vec!["products_fixture", "elem_products", "no_such_target"], false));
@@ -6474,6 +6632,22 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         }
         let r = repo();
         assert!(r.dependents("niji-ld").contains("niji-boundary") && !r.dependents("niji-ld").contains("niji-math"), "{:?}", r.dependents("niji-ld"));
+        // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a module only ld.so compiles (boundary's `ld`, `arch`) selects
+        // the niji-ld tests that run the built ld.so, in both tiers; before, `ld/exec_stack.rs` selected none of them.
+        // Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's.
+        let key = |m: &str| ("niji-boundary".to_string(), m.to_string());
+        assert!(r.image.ldso.contains(&key("ld")) && r.image.ldso.contains(&key("arch")), "{:?}", r.image.ldso);
+        assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime"].iter().all(|m| !r.image.ldso.contains(&key(m))), "{:?}", r.image.ldso);
+        let ldso: BTreeSet<_> = r.targets.iter().filter(|t| t.krate == "niji-ld" && t.products).map(|t| ("niji-ld".to_string(), t.name.clone())).collect();
+        assert!(ldso.contains(&("niji-ld".to_string(), "exec_stack".to_string())) && ldso.len() >= 20, "{ldso:?}");
+        for tier in [Tier::Direct, Tier::Wide] {
+            for f in ["crates/boundary/src/ld/exec_stack.rs", "crates/boundary/src/ld/entry.rs", "crates/boundary/src/arch/mod.rs"] {
+                let s = select_tier(r, &[f.to_string()], tier);
+                assert!(ldso.iter().all(|k| s.tests.contains_key(k)), "{f} ({tier:?}): {:?}", ldso.difference(&s.tests.keys().cloned().collect()).collect::<Vec<_>>());
+            }
+            let s = select_tier(r, &["crates/boundary/src/selftest.rs".to_string()], tier);
+            assert!(!s.tests.keys().any(|(k, _)| k == "niji-ld"), "selftest ({tier:?}) is not in ld.so: {:?}", s.tests.keys().filter(|(k, _)| k == "niji-ld").collect::<Vec<_>>());
+        }
         let gates = module_gates("#[cfg(any(feature = \"runtime\", feature = \"ld\"))]\nmod bootstrap;\n#[cfg(feature = \"ld\")]\npub mod ld;\n#[cfg(not(feature = \"x\"))]\nmod a;\n#[cfg(test)]\nmod b;\nmod c;\n");
         assert_eq!(gates, vec![(["ld".to_string(), "runtime".to_string()].into(), "bootstrap".to_string()), (["ld".to_string()].into(), "ld".to_string())]);
         let ws = dep_edges("[workspace.dependencies]\nb = { path = \"b\" }\n", "workspace.dependencies", None);
@@ -7235,11 +7409,18 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         assert_eq!(csys_symbols("a.S", "\t.symver a\n"), None);
         assert_eq!(csys_symbols("a.S", "\t.symver a, b\n"), None);
         assert_eq!(csys_symbols("a.c", "long niji_a(void) { return 0; }\n"), None);
-        let syms = std::collections::HashSet::from(["niji_a"]);
+        let syms = SymSet::new(std::collections::HashSet::from(["niji_a", "x"]));
         let mut out = BTreeMap::new();
         sym_refs("x.rs", "    pub(crate) safe fn niji_a(s: *const u8) -> usize;\n    /// As `niji_a`\n    let n = ffi::niji_a(p);\n", &syms, &mut out);
         let r = &out["niji_a"];
         assert_eq!(r.iter().map(|r| r.decl).collect::<Vec<_>>(), [true, false], "a declaration, a comment (skipped), a use");
+        // AFFECTED-SELECTION-FOLLOWUPS: the prefilter (first byte, length) keeps every symbol and drops words that share
+        // only one of the two with a symbol (`niji_b`, `y`) or neither (`a`, ``).
+        assert!(syms.contains("niji_a") && syms.contains("x"));
+        assert!(!syms.contains("niji_b") && !syms.contains("y") && !syms.contains("xx") && !syms.contains("niji_aa") && !syms.contains("a") && !syms.contains(""));
+        let long = "n".repeat(130);
+        let longs = SymSet::new(std::collections::HashSet::from([long.as_str()]));
+        assert!(longs.contains(&long) && !longs.contains(&"n".repeat(140)), "a symbol of 127 bytes or more is found; another long word is hashed, not matched");
     }
 
     #[test]
@@ -7685,10 +7866,51 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             let tt = repo.targets.iter().find(|x| x.krate == t.0 && x.name == t.1).unwrap_or_else(|| panic!("{t:?}"));
             assert!(tt.text[..tt.own].contains("aio_"), "{t:?} selected without naming the file: {why}");
         }
-        // A Rust file of a support directory keeps the directory rule (it is reached through `mod`).
+        // A Rust file of a support directory is not mapped by name (it is reached through `mod`): `support_users`.
         let names = |f: &str| support_namers(repo, "crates/core", "niji", &f.split('/').skip(3).collect::<Vec<_>>(), f);
         assert!(names("crates/core/tests/oracle/x.rs").is_none());
         assert!(names("crates/core/tests/oracle/no_such_file_named.c").is_none(), "an unnamed file keeps the directory rule");
+    }
+
+    // AFFECTED-SELECTION-FOLLOWUPS red-before-green (no spec clause): a Rust file of a support directory selects the
+    // targets that compile it (`Target::uses`, followed through `#[path]`, `mod` and `include!`), not every target whose
+    // text names the directory. Before: `support/timeout.rs` selected all 157 core targets (45 compile it, by their
+    // dep-info) and `helpers/exec_stage.rs` 10 (3 compile it).
+    #[test]
+    fn direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it() {
+        let repo = repo();
+        let core = |dir: &str| repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains(dir)).collect::<Vec<_>>();
+        let own_includes = |t: &Target, f: &str| t.text[..t.own].lines().any(|l| l.trim().starts_with("#[path") && l.contains(f));
+        for (f, dir) in [("crates/core/tests/support/timeout.rs", "support"), ("crates/core/tests/helpers/exec_stage.rs", "helpers"), ("crates/core/tests/support/contain.rs", "support")] {
+            let d = tier(&[f], Tier::Direct);
+            let file = f.rsplit('/').next().unwrap_or(f);
+            for t in core(dir) {
+                let sel = d.tests.contains_key(&("niji".to_string(), t.name.clone()));
+                let uses = t.uses.as_ref().is_none_or(|u| u.contains(f));
+                assert_eq!(sel, uses, "{f}: niji::{} selected {sel}, compiles it {uses} ({:?})", t.name, t.uses);
+                // Its text (references, sections, products) holds only the support files it compiles.
+                assert_eq!(t.text.contains(repo.support_texts[f].as_str()), uses, "{f}: niji::{} text holds the file: {}", t.name, !uses);
+                if own_includes(t, &format!("{dir}/{file}")) {
+                    assert!(sel, "{f}: niji::{} includes it with #[path] and is not selected", t.name);
+                }
+            }
+            let own = d.tests.keys().filter(|(k, _)| k == "niji").count();
+            assert!(own * 2 < core(dir).len(), "{f}: {own} of {} targets naming `{dir}`", core(dir).len());
+        }
+        // A test of another crate including a support file by path: niji-math's tests and core's `verdict.rs`.
+        let v = tier(&["crates/core/tests/support/verdict.rs"], Tier::Direct);
+        let users: Vec<&Target> = repo.targets.iter().filter(|t| t.krate == "niji-math" && t.text[..t.own].contains("core/tests/support/verdict.rs")).collect();
+        assert!(!users.is_empty() && users.iter().all(|t| v.tests.contains_key(&(t.krate.clone(), t.name.clone()))), "{:?}", v.tests.keys().filter(|(k, _)| k != "niji").collect::<Vec<_>>());
+        // Followed through a support file: `support/oracle.rs` includes `contain.rs`.
+        for t in core("support").into_iter().filter(|t| own_includes(t, "support/oracle.rs")) {
+            assert!(t.uses.as_ref().is_some_and(|u| u.contains("crates/core/tests/support/contain.rs")), "niji::{}: {:?}", t.name, t.uses);
+        }
+        let c = ["t/sup/a.rs", "t/sup/b.rs", "t/common/mod.rs", "t/x/b.rs"];
+        assert_eq!(support_edges("#[path = \"sup/a.rs\"]\nmod a;\n// see sup/b.rs\nmod common;\n", &c), Some(vec!["t/common/mod.rs", "t/sup/a.rs"]), "a #[path] by file name, a `mod` by module name, no comment");
+        assert_eq!(support_edges("let s = include_str!(\"b.rs\");\npub mod q;\n", &c), Some(vec!["t/sup/b.rs", "t/x/b.rs"]), "every file of that name");
+        assert_eq!(support_edges("include!(concat!(env!(\"D\"), x));\n", &c), Some(vec![]), "a literal in the line: read as names");
+        assert_eq!(support_edges("include!(path!());\n", &c), None, "an include without a literal: cannot be told");
+        assert_eq!(support_edges("mod sup;\n", &c), None, "a directory module without mod.rs: cannot be told");
     }
 
     // GATE-TIER-3 red-before-green: a sectionless core module does not pull in other sections' programs through
