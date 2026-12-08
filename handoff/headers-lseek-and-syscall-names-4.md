@@ -30,7 +30,7 @@ sys/syscall.h and the header checks; the products' system calls come from `csys/
 both on the static start-up path (not root-caused further: not this story's; the coordinator gives it its own fix).
 
 Jobs: mei `headers-lseek-and-syscall-names-4-stage-{next,lsn3,forms2,sweep,lsp}`, keke
-`headers-lseek-and-syscall-names-4-count1-{next,lsn3,forms2,sweep,lsp}` (counters in
+`headers-lseek-and-syscall-names-4-count1-{next,lsn3,forms2,sweep,lsp}` (-lsp ends rc 1 by design: its INSTR-REGRESS is the evidence) (counters in
 `~/work/HEADERS-LSEEK-AND-SYSCALL-NAMES-4/<variant>/bench-out/` on keke).
 
 ## Decisions in force
