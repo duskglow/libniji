@@ -1,0 +1,14 @@
+# COUNT-ENV-LENGTH plants: tools/snapshot/kit/execcount.c against xtask/tests/snapshot_validate.rs (execcount_normalises_or_refuses)
+ec-argv0-path | tools/snapshot/kit/execcount.c | lit:static char *const args[] = {"prog", NULL}; ==> char *args[] = {(char *)p->path, NULL}; | cargo test -p xtask --test snapshot_validate execcount | msg:the program's path reached its count
+ec-execfn-path | tools/snapshot/kit/execcount.c | lit:syscall(SYS_execveat, EXEC_FD, "", args, p->envp, AT_EMPTY_PATH); ==> execve(p->path, args, p->envp); | cargo test -p xtask --test snapshot_validate execcount | msg:the program's path reached its count
+ec-no-libpath-refusal | tools/snapshot/kit/execcount.c | lit:if (a.libpath_len != b.libpath_len) { ==> if (0) { | cargo test -p xtask --test snapshot_validate execcount | msg:an unequal LD_LIBRARY_PATH pair was not refused
+ec-no-interp-refusal | tools/snapshot/kit/execcount.c | lit:if (a.interp_len != b.interp_len) { ==> if (0) { | cargo test -p xtask --test snapshot_validate execcount | msg:an unequal PT_INTERP pair was not refused
+ec-interp-len-nul | tools/snapshot/kit/execcount.c | lit:len = (long)strnlen(buf, ph.p_filesz); ==> len = (long)ph.p_filesz; | cargo test -p xtask --test snapshot_validate execcount | msg:PT_INTERP lengths differ \(28 and 30 bytes\)|interp_len 0
+ec-pair-one-side | tools/snapshot/kit/execcount.c | lit:if (pair && (rc = run_once(&b, r))) return rc; ==> if (pair && r == 0 && (rc = run_once(&b, r))) return rc; | cargo test -p xtask --test snapshot_validate execcount | msg:the pair's counts differ
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# ec-argv0-path: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
+# ec-execfn-path: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
+# ec-no-libpath-refusal: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
+# ec-no-interp-refusal: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
+# ec-interp-len-nul: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
+# ec-pair-one-side: CAUGHT, caught by snapshot_validate execcount_normalises_or_refuses
