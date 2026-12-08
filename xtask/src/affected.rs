@@ -18,12 +18,12 @@
 //! # Rules, in order of precedence
 //!
 //! 1. ESCALATE TO FULL (everything: the workspace clippy and `cargo xtask test`): `csys/` (but
-//!    the assembly sources, rule 6), `crates/abi`, build scripts, `Cargo.toml`/`Cargo.lock` (but `fuzz/`'s own
+//!    the assembly sources, rule 6), `crates/abi`, build scripts (`build.rs` at a package root), `Cargo.toml`/`Cargo.lock` (but `fuzz/`'s own
 //!    workspace, which selects only `fuzz-check`), the
 //!    toolchain file, `xtask/` (but this module, the audit and tool modules, rule 7, and xtask test code: `xtask/tests/`
 //!    or a source whose base diff stays inside its trailing `#[cfg(test)]` module, D-X.41), the generated tables and their inputs (`spec/clauses.tsv`, `symbols.tsv`,
 //!    `primitives.tsv`, `spec/abi`, `spec/unicode`, `*_gen.rs`, `tables.rs`, `builtin_items.rs`,
-//!    `include/`; but the math wiring, coefficients, fits and tables generator, rule 8), the product crates, linker and export lists,
+//!    `include/`; but the math wiring, coefficients, fits and tables generator, rule 8), the product crates, linker and export lists under `crates/` (AFFECTED-PACKAGING-LD: a packaging script under `tools/deb` is rule 2),
 //!    any non-Rust file under a crate's `src/`, and any path this table does not know.
 //! 2. DOCS ONLY (`docs/`, `plan/`, `handoff/`, `results/`, top-level `*.md`, `spec/**/*.md`, `spec/behaviour`,
 //!    `spec/schedule.tsv`, and the operator tools under the top-level `tools/`): `stubs` (which runs `trace`), the
@@ -124,7 +124,7 @@
 //! (`select_opts`) and `--reverse` attribution still see the escalations as FULL. The classes and why each bounded set
 //! catches what a change of its class most likely breaks are the decision record D-X.142
 //! (`records/decisions/D-X/D-X.142.toml`); this doc holds the rules: `TrainClass::of` classifies (xtask code; csys,
-//! `crates/abi`, the product crates, `crates/native/link`, linker and version lists, `scripts/`; generated tables and
+//! `crates/abi`, the product crates, `crates/native/link`, linker and version lists under `crates/`, `scripts/`; generated tables and
 //! inputs; build scripts, manifests, the toolchain and cargo configuration; anything else), `Selection::bounded`
 //! selects (`XTASK_TRAIN` per xtask module).
 //! GATE-BOUNDED-PARALLEL (same record): a non-FULL run that selects both the xtask tests and the products build runs
@@ -2242,6 +2242,28 @@ pub const DATA_FILES: &[DataFile] = &[
     DataFile { path: "spec/encoding/reference/", as_if: &["crates/core/src/iconv/cjk_tables.rs"], products: false, why: "the reference variants of the CJK sets, the input of `cargo xtask encodings-gen` (its `--check` precheck): the iconv tests of the table made from them" },
 ];
 
+/// AFFECTED-PACKAGING-LD (D-X.196): the extensions of a linker script, version script or export list.
+const LINKER_INPUT_EXTS: [&str; 4] = [".map", ".ld", ".lds", ".version"];
+
+/// AFFECTED-PACKAGING-LD: a linker input of a crate's link (the products' scripts and lists): one of
+/// [`LINKER_INPUT_EXTS`] under `crates/`. The same extensions elsewhere belong to their directory's rule: the
+/// packages' `libc.so`/`libm.so` scripts `tools/deb/<flavour>/*.ld` are the packaging checks' (`TOOL_REACH`), a
+/// conformance helper's version script `conformance/c/helpers/*.map` every conformance program's (rule 3), a file
+/// under `csys/` is csys's; an unknown directory stays FULL as any unknown path.
+fn crate_linker_input(path: &str) -> bool {
+    path.starts_with("crates/") && LINKER_INPUT_EXTS.iter().any(|e| path.ends_with(e))
+}
+
+/// Build configuration: a package's build script, a manifest or lock file, the toolchain file, clippy's or cargo's
+/// configuration. AFFECTED-PACKAGING-LD: a build script is cargo's `build.rs` at a package root (`crates/<c>/build.rs`,
+/// `xtask/build.rs`); a `build.rs` under a target directory (`src/`, `tests/`, `examples/`, `benches/`), such as
+/// niji-locale's `src/build.rs` module, is a source file of that target.
+fn build_config(path: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let script = file == "build.rs" && !path.split('/').any(|c| matches!(c, "src" | "tests" | "examples" | "benches"));
+    script || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || path.starts_with(".cargo/")
+}
+
 fn classify(path: &str) -> Option<Class> {
     let file = path.rsplit('/').next().unwrap_or(path);
     if let Some(d) = DATA_FILES.iter().find(|d| if d.path.ends_with('/') { path.starts_with(d.path) } else { path == d.path }) {
@@ -2298,7 +2320,7 @@ fn classify(path: &str) -> Option<Class> {
     if path.starts_with("fuzz/") {
         return Some(Class::Nothing("not part of the test gate (bench, fuzz and validation have their own commands)"));
     }
-    if file == "build.rs" || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || path.starts_with(".cargo/") {
+    if build_config(path) {
         return full("build configuration");
     }
     if matches!(path, "spec/clauses.tsv" | "spec/symbols.tsv" | "spec/primitives.tsv") || path.starts_with("spec/abi/") || path.starts_with("spec/unicode/") || path.starts_with("include/") || path.starts_with("libc-include/") || path.starts_with("headers/") {
@@ -2310,7 +2332,7 @@ fn classify(path: &str) -> Option<Class> {
     if path.starts_with("crates/libc-so/") || path.starts_with("crates/libm-so/") || path.starts_with("crates/native/link/") {
         return full("a product crate or its linker input");
     }
-    if path.ends_with(".map") || path.ends_with(".ld") || path.ends_with(".lds") || path.ends_with(".version") || path.starts_with("scripts/") {
+    if crate_linker_input(path) || path.starts_with("scripts/") {
         return full("linker or export list, or a script");
     }
     if path == "conformance/README.md" {
@@ -2819,11 +2841,11 @@ impl TrainClass {
         let file = f.rsplit('/').next().unwrap_or(f);
         if f.starts_with("xtask/") {
             TrainClass::Xtask
-        } else if f.starts_with("csys/") || f.starts_with("crates/abi/") || f.starts_with("crates/libc-so/") || f.starts_with("crates/libm-so/") || f.starts_with("crates/native/link/") || [".map", ".ld", ".lds", ".version"].iter().any(|e| f.ends_with(e)) || f.starts_with("scripts/") {
+        } else if f.starts_with("csys/") || f.starts_with("crates/abi/") || f.starts_with("crates/libc-so/") || f.starts_with("crates/libm-so/") || f.starts_with("crates/native/link/") || crate_linker_input(f) || f.starts_with("scripts/") {
             TrainClass::Image
         } else if matches!(f, "spec/clauses.tsv" | "spec/symbols.tsv" | "spec/primitives.tsv") || ["spec/abi/", "spec/unicode/", "include/", "libc-include/", "headers/", "crates/math/fits/", "crates/math/src/coeffs/"].iter().any(|p| f.starts_with(p)) || file.ends_with("_gen.rs") || file == "tables.rs" || file == "builtin_items.rs" || (f.starts_with("crates/") && f.contains("/src/") && !f.ends_with(".rs")) {
             TrainClass::Generated
-        } else if file == "build.rs" || file == "Cargo.toml" || file == "Cargo.lock" || file.starts_with("rust-toolchain") || file == "clippy.toml" || f.starts_with(".cargo/") {
+        } else if build_config(f) {
             TrainClass::Config
         } else {
             TrainClass::Unknown
@@ -3008,10 +3030,14 @@ const WEBSITE_DIR: &str = "website/";
 /// changed file under the directory (direct children only) with that extension (`""`: any), or the file itself,
 /// selects the readers of the named path. The tools a test names directly (`tools/probe/probe` in
 /// `xtask/tests/probe_client.rs`, the `tools/deb` steps, `tools/hottext/runner.sh`, ...) need no row.
-const TOOL_REACH: [(&str, &str, &str, &str); 3] = [
+const TOOL_REACH: [(&str, &str, &str, &str); 5] = [
     ("hottext/", ".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
     ("deb/copyright", "", "deb/system.sh", "system.sh stages it in the symbols-only run"),
     ("deb/system/", "", "deb/system.sh", "system.sh stages its configuration files in the symbols-only run"),
+    // AFFECTED-PACKAGING-LD: the packages' `libc.so`/`libm.so` linker scripts (manifest.tsv text rows) are packaging
+    // data, not a link input of the products.
+    ("deb/coexist/", "", "deb/check.sh", "manifest.py lint requires each text row's file; build.sh installs it in niji6-dev and check.sh compares the package's copy"),
+    ("deb/system/", ".ld", "deb/check-system.sh", "manifest.py lint requires each text row's file; check-system.sh compares libc6-dev's copy"),
 ];
 
 /// Whether changed file `f` is reached through a `TOOL_REACH` row `(dir, ext)`: `tools/<dir>` itself, or a direct
@@ -6756,6 +6782,71 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         }
         let s = tier(&["tools/deb/system/made-up/x.conf"], Tier::Direct);
         assert!(!has_test(&s, "deb_symbols_products"), "{s:?}");
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. The packages' libc.so/libm.so linker scripts under tools/deb/
+    // are packaging data (#7102: they were classed a libc.a linker input): each selects the packaging checks that read
+    // it, deb_manifest (lint requires every text row's file, the coexist build installs and check.sh compares it, the
+    // libm.so tests read both flavours), the system ones also deb_symbols_products (its symbols-only run installs
+    // libc6-dev's rows), and never the products build with the start-up layout tests or k5, in either per-fix tier.
+    #[test]
+    fn packaging_linker_scripts_select_the_packaging_checks_not_the_layout_tests() {
+        for f in ["tools/deb/coexist/libc-so.ld", "tools/deb/coexist/libm-so.ld", "tools/deb/system/libc-so.ld", "tools/deb/system/libm-so.ld"] {
+            assert!(root().join(f).is_file(), "{f}: the packaging script exists");
+            assert!(matches!(classify(f), Some(Class::Docs)) && TrainClass::of(f) != TrainClass::Image, "{f}: not a link input");
+            for t in [Tier::Direct, Tier::Wide] {
+                let s = tier(&[f], t);
+                assert!(s.no_escalation() && !s.k5 && !s.xtask_tests && has_test(&s, "deb_manifest"), "{f} ({t:?}): {s:?}");
+                assert!(LAYOUT_TESTS.iter().all(|(_, n)| !has_test(&s, n)), "{f} ({t:?}): no start-up layout test: {s:?}");
+                assert_eq!(has_test(&s, "deb_symbols_products"), f.starts_with("tools/deb/system/"), "{f} ({t:?}): {s:?}");
+            }
+        }
+        // Only the scripts of the two flavour directories: a deeper file reaches nothing through the new rows.
+        let s = tier(&["tools/deb/coexist/made-up/x.ld"], Tier::Direct);
+        assert!(s.no_escalation() && !has_test(&s, "deb_manifest"), "{s:?}");
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A linker script, version script or export list under crates/
+    // (a product crate's, or one another crate's link would take) is still a link input of the image: it escalates,
+    // and the per-fix tier runs the products build with the start-up layout tests and k5.
+    #[test]
+    fn a_crate_link_map_still_selects_the_start_up_layout_tests() {
+        for f in ["crates/libc-so/libc.map", "crates/ld/src/ldso.lds", "crates/rt/start.ld", "crates/native/link/niji.version"] {
+            assert!(matches!(classify(f), Some(Class::Full(_))) && TrainClass::of(f) == TrainClass::Image, "{f}");
+            let s = tier(&[f], Tier::Direct);
+            assert!(s.k5 && LAYOUT_TESTS.iter().all(|(_, n)| has_test(&s, n)), "{f}: {s:?}");
+        }
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A conformance helper's version script (HELPER-FLAGS
+    // `--version-script=dlf_v1.map`) takes the helpers' rule: every conformance program, the user among them; it is not
+    // a link input of the image (no escalation, no layout tests).
+    #[test]
+    fn a_conformance_helper_version_script_selects_the_conformance_programs() {
+        let repo = repo();
+        for f in ["conformance/c/helpers/dlf_v1.map", "conformance/c/helpers/dlf_v2.map"] {
+            assert!(root().join(f).is_file(), "{f}: the helper file exists");
+            let s = tier(&[f], Tier::Direct);
+            assert!(s.no_escalation() && !s.k5 && s.conf.contains_key("s27_dlopen_failures") && s.conf.len() == repo.conf.len(), "{f}: {s:?}");
+            assert!(LAYOUT_TESTS.iter().all(|(_, n)| !has_test(&s, n)), "{f}: {s:?}");
+        }
+    }
+
+    // AFFECTED-PACKAGING-LD (D-X.196); no spec clause. niji-locale's `src/build.rs` is a module (`pub mod build`), not
+    // a build script: it takes its crate's ordinary mapping, not the build-configuration escalation. A `build.rs` at a
+    // package root still is build configuration.
+    #[test]
+    fn a_build_module_under_src_is_source_and_a_package_root_build_script_is_configuration() {
+        let s = tier(&["crates/locale/src/build.rs"], Tier::Direct);
+        assert!(s.no_escalation() && s.libs.contains_key("niji-locale"), "{s:?}");
+        for f in ["crates/locale/src/build.rs", "crates/x/src/y/build.rs", "crates/x/tests/build.rs", "crates/x/examples/build.rs", "crates/x/benches/build.rs"] {
+            assert!(!build_config(f), "{f}: a target's source");
+        }
+        for f in ["crates/boundary/build.rs", "crates/native/link/build.rs", "xtask/build.rs", "build.rs"] {
+            assert!(build_config(f), "{f}: a package root's build script");
+        }
+        assert_eq!(TrainClass::of("crates/boundary/build.rs"), TrainClass::Config);
+        assert_eq!(TrainClass::of("crates/locale/src/build.rs"), TrainClass::Unknown);
     }
 
     // XTASK-AFFECTED-DOCS-PATHS; no spec clause. Mixed with code: the code's selection as before, plus `static`.
