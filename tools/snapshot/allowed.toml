@@ -388,3 +388,12 @@ text = '^COUNT (glibc +pie0 +instr_median 10101[67] instr_min 101016 |p<n> +pie[
 serial = '^2026-12-08\.1$'
 reason = "instr_median moved by 1 instruction with instr_min unchanged: the reference's pie0 row in startup-zen1 (101016 -> 101017, min 101016) and libniji's pie0/pie3 rows in startup215-zen1 (741135 -> 741134, 984068 -> 984067; mins 741134 and 984067), which counts the fixed 21.5 product set this snapshot does not change: run-to-run spread of the median, as A-16, A-19, A-36 and A-38"
 ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-44"
+steps = '^(cdiff|cdiffg14)$'
+change = "added"
+text = '^cdiff: RESULT rerun=\d+ rerun-kept=\d+ rerun-dropped=\d+$'
+serial = '^2026-12-08\.1$'
+reason = "first run of the configure diff tool that reruns a package once when a conftest was killed by a signal (CDIFF-RERUN-ON-SIGNAL, copied into the kit for 2026-12-08.1): it ends with this summary line, which 2026-12-03.2's copy did not print; a package whose difference survives its rerun still shows as its own row differences"
+ref = "RELEASE-SNAPSHOT-1208A"
