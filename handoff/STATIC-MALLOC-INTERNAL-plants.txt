@@ -1,0 +1,7 @@
+# STATIC-MALLOC-INTERNAL plants (ruling #7583: a static program that defines the malloc family gets libc.a's own allocations)
+# no-static-call: the static start never decides the route, so opendir, qsort and setlocale stay on the private heap.
+# compare-inverted: the static decision is inverted (routed only when the family is libc.a's own), so the program's family is never routed.
+# no-own-names: `cargo xtask so` gives libc.a's four no own names, so the start cannot tell the program's family from libc.a's and does not route.
+no-static-call | crates/boundary/src/runtime.rs | lit:        crate::caller_alloc::decide_route_static(); ==>  | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+compare-inverted | csys/src/adapter/runtime.c | lit:((uintptr_t)&free ^ (uintptr_t)niji_own_free)) != 0; ==> ((uintptr_t)&free ^ (uintptr_t)niji_own_free)) == 0; | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+no-own-names | xtask/src/so.rs | lit:            if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) { ==>             if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) && name.is_empty() { | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static

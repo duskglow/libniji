@@ -1077,6 +1077,11 @@ fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names: &BTreeSet
 /// takes it back only through them (`boundary::caller_alloc`).
 const INTERPOSABLE: &[&str] = &["malloc", "free", "calloc", "realloc", "reallocarray", "aligned_alloc", "malloc_usable_size", "memalign", "posix_memalign", "pvalloc", "valloc", "cfree"];
 
+/// The interposable functions whose libc.a definitions also get the library's own name
+/// (`__niji_libc_<name>`, strong, at the weak `<name>`): the four a static start compares with the
+/// symbols to decide whether the program replaced the family (ruling #7583).
+const ROUTE_FAMILY: &[&str] = &["malloc", "calloc", "realloc", "free"];
+
 /// The prefix of the library's own name for a function it defines (D-X.14).
 pub const OWN_PREFIX: &str = "__niji_libc_";
 
@@ -1210,6 +1215,15 @@ fn weaken_archive(src: &Path, work: &Path, dst: &Path) -> Result<(usize, usize),
         let mut pass2 = Command::new(&objcopy);
         let mut any = false;
         for (name, ty, bind, ndx, value) in symbols_of(&obj)? {
+            // The family a static program may replace keeps its weak name for the library's calls,
+            // and gets its own name too, so that the start can tell libc.a's definition from the
+            // program's (`niji_link_family_replaced_static`, ruling #7583).
+            if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) {
+                let Some(sec) = sections.get(&ndx) else { return Err(format!("{m}: {name} in section {ndx}, which has no name")) };
+                pass2.arg(format!("--add-symbol={OWN_PREFIX}{name}={sec}:0x{value},global,function"));
+                any = true;
+                continue;
+            }
             let Some(orig) = name.strip_prefix(OWN_PREFIX) else { continue };
             if bind != "GLOBAL" && bind != "WEAK" {
                 continue;
