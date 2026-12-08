@@ -84,7 +84,7 @@ bits/netdb.h	multiarch	both	internal	-	0	-	reference's internal split: not repro
 bits/param.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/platform/features.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/platform/x86.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
-bits/poll.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
+bits/poll.h	multiarch	both	public	11	0	7	the reference's internal header, shipped because programs include it after <poll.h> (rpcbind); rejected alone, as the reference's (HEADERS-ALWAYS-INLINE-BITS-POLL)
 bits/poll2.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/posix1_lim.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/posix2_lim.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
@@ -242,7 +242,7 @@ bits/wchar.h	multiarch	both	internal	-	0	-	reference's internal split: not repro
 bits/wchar2-decl.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/wchar2.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/wctype-wchar.h	multiarch	both	internal	-	16	-	reference's internal split: not reproduced
-bits/wordsize.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
+bits/wordsize.h	multiarch	both	public	0	0	5	the reference's internal header, shipped because programs include it directly (SL-HEADERS-1 corpus, two packages); usable alone, as the reference's (HEADERS-ALWAYS-INLINE-BITS-POLL)
 bits/xopen_lim.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 byteswap.h	plain	both	public	8	0	5	
 complex.h	plain	both	public	10	0	11	

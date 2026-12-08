@@ -4855,6 +4855,7 @@ assert.h	__assert_perror_fail	function	!time64only
 assert.h	assert	macro	!time64only
 assert.h	assert_perror	macro	gnu,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 assert.h	static_assert	macro	!c89,c99,c2x,gnu2x,isoc99,time64only,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
+bits/poll.h	-	include-error	*
 bits/types.h	-	include-error	time64only
 bits/types.h	__blkcnt64_t	typedef	!time64only
 bits/types.h	__blkcnt_t	typedef	!time64only
