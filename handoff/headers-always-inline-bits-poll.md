@@ -50,10 +50,10 @@ on mei, then `rsync -rc --itemize-changes mei:w/s1/libc-include/ libc-include/` 
   `headers-always-inline-bits-poll-plants` ran on ef1507fcb (before the record move: same code).
 - precheck `headers-always-inline-bits-poll-precheck` on ef1507fcb: only red was train-owned (fixed since).
 
-## Next steps (in order)
-1. When the role is free: sync, `cargo xtask headers-gen` on mei, rsync generated files back (must be no change).
-2. precheck (`cargo xtask precheck --jobs <labels> --head <sha>`), gate `cargo xtask affected --run`
-   (label headers-always-inline-bits-poll-gate), plants rerun on the final head if the first ran on an older one
-   (new RAM dir plants-<n+1>).
-3. handback-check; report json `handoff/reports/HEADERS-ALWAYS-INLINE-BITS-POLL.json`; hand-back with the Yohane
-   probe results (Rulings section above).
+- Shift 3 jobs on fe653b5b7 (mei): gate headers-always-inline-bits-poll-gate green (762 passed; FULL: the train's for
+  the header tables), plants headers-always-inline-bits-poll-plants2 11 CAUGHT (plants-1 had 1 SURVIVED: the
+  maybe_unused check used a file-scope static that -fsyntax-only never reports; fixed), header_check whole
+  headers-always-inline-bits-poll-hcheck3 0 failed of 28789.
+
+## Next steps
+- None: handed back COMPLETE. A continuation (if any) starts from the hand-back's RULING NEEDED (D-X.189 rule).
