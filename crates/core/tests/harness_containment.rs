@@ -120,6 +120,23 @@ fn a_killed_user_namespace_run_leaves_no_process() {
     kill_mid_run("a_killed_user_namespace_run_leaves_no_process", "user", |p| running(p, ": user;") >= 2);
 }
 
+#[test]
+fn a_killed_user_ids_run_leaves_no_process() {
+    // Trace: no spec clause (test harness: a run in a user namespace mapping the caller's
+    // subordinate ids (`contain::user_ids`) whose test process is killed mid-run leaves no process
+    // behind, a forked child included; COMPAT19-ALLOWLIST).
+    if let Some(token) = helper_token("userids") {
+        let body = format!(": userids; ({LOOPED}) & {LOOPED}");
+        let _ = contain::user_ids("sh").args(["-c", &body, "sh", &token]).stdin(Stdio::null()).status();
+        return;
+    }
+    if skip_note::missing("setpriv") || !contain::user_ids("true").status().is_ok_and(|s| s.success()) {
+        skip_note::skipped("skipped: no setpriv or no user namespace with subordinate ids (`unshare -r --map-auto`)");
+        return;
+    }
+    kill_mid_run("a_killed_user_ids_run_leaves_no_process", "userids", |p| running(p, ": userids;") >= 2);
+}
+
 /// Runs a script that sources `tools/contained.sh` with `contained_kind=<kind>` and then runs `body`
 /// (the token is its `$1`), waits until `started` holds for the processes carrying the token, SIGKILLs
 /// the script's own process (the one its caller started) and checks that none of them remains.

@@ -73,6 +73,12 @@ the test's `timeout`, which cannot signal the root processes.
 - `crates/ld/tests`: `cache_write`, `object_names`, `preload`, `reloc`, `runpath_search`,
   `search_cache`
 
+**User namespace with subordinate ids, contained by `contain::user_ids`** (the caller as root and its
+subordinate ids mapped, `--map-auto`, which a namespace mapping one id cannot nest; mount and PID namespaces
+held as `contain::user`'s; proof `a_killed_user_ids_run_leaves_no_process`):
+
+- `crates/ld/tests`: `exec_stack` (the allowlist cases: files owned by root and by another user)
+
 **Not contained: probes.** These are `unshare ... true`, `sudo -n true`, or a fixed mount and exit
 marked `contain: probe(...)`. Each ends by itself and waits for nothing.
 

@@ -22,6 +22,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "../../core/tests/support/contain.rs"]
+mod contain;
+
 use niji_ld::arch::{Arch, Native};
 use niji_ld::elf::Elf;
 
@@ -343,8 +346,8 @@ int main(int argc, char **argv) {
 }
 
 // The allowlist (COMPAT-19's amendment, owner ruling 2026-11-20). Its directories are system
-// paths owned by root, so each case runs in a new user and mount namespace (`unshare -r`, where
-// the user is root and may change owners within its subordinate ids, `--map-auto`) with a writable
+// paths owned by root, so each case runs in a new user and mount namespace (`contain::user_ids`,
+// where the user is root and may change owners within its subordinate ids) with a writable
 // overlay on `/etc` and `/usr/lib` and the object on a fresh tmpfs. In the namespace, root is the
 // user's own id: "root-owned" means owned by the namespace's root, as the loader sees it there.
 
@@ -367,8 +370,8 @@ cp "$D/libx.so" "$D/ns/obj/libx.so""#;
 
 /// Whether this system can run the namespace cases; prints the reason when not.
 fn ns_ok(c: &Corpus) -> bool {
-    if !Command::new("unshare").args(["-rm", "--map-auto", "true"]).output().is_ok_and(|o| o.status.success()) {
-        eprintln!("SKIP: no user namespace with subordinate ids (unshare -rm --map-auto)");
+    if !contain::user_ids("true").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("SKIP: no setpriv, or no user namespace with subordinate ids (unshare -r --map-auto)");
         return false;
     }
     match ns(c, "", &["true"]).status.code() {
@@ -381,11 +384,12 @@ fn ns_ok(c: &Corpus) -> bool {
 }
 
 /// Run `argv` (`env -i` words: `NAME=value` first) after the shell commands `setup`, in a new
-/// namespace on the base [`NS_BASE`]. Status 98: the base failed; a failing setup panics.
+/// namespace on the base [`NS_BASE`], contained (`contain::user_ids`: ended with this process).
+/// Status 98: the base failed; a failing setup panics.
 fn ns(c: &Corpus, setup: &str, argv: &[&str]) -> Output {
     std::fs::create_dir_all(c.d.join("ns")).unwrap();
     let script = format!("umask 022\n({NS_BASE}\n) || exit 98\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
-    let o = Command::new("unshare").args(["-rm", "--map-auto", "sh", "-c", &script, "sh"]).args(argv).env("D", &c.d).output().unwrap();
+    let o = contain::user_ids("sh").args(["-c", &script, "sh"]).args(argv).env("D", &c.d).output().unwrap();
     assert_ne!(o.status.code(), Some(99), "setup failed: {setup}: {}", String::from_utf8_lossy(&o.stderr));
     o
 }
