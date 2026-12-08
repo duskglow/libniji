@@ -1,47 +1,53 @@
-# BUILD-TAG-NARROW: handoff (shift 1 -> 2)
+# BUILD-TAG-NARROW: handoff
 
 Branch `task/build-tag-narrow`, base next 20ab6d4fb. Role shiki:~/w/sh1. Scratch (chisato): ~/w/.scratch/BUILD-TAG-NARROW/
-(measure.sh, trains.sh/trains.txt, edit_so.py, flag.txt, claim.txt).
+(measure.sh, measure2.sh, m1-summary.txt before, m2-summary.txt after, the job scripts).
 
-## State
+## What changed (D-27.100, records/decisions/D-27/D-27.100.toml)
 
-- WIP commit on the branch: code written, NOT YET COMPILED (no cargo on chisato; the role was busy measuring).
-- Measurement job `build-tag-narrow-measure1` on shiki (before-change numbers, measure.sh, fast then release, files
-  crates/abi/src/layout.rs, crates/locale/src/lib.rs, crates/libm-so/src/lib.rs). It APPENDS probe comment lines to
-  those three files in ~/w/sh1: the next sync restores them. Results: shiki:~/work/build-tag-narrow/m1/summary.txt
-  (`cut -d"|" -f1,2`; the `rebuilt:` column is unreliable, ignore it). Do not sync the role until it ends
-  (`~/bin/jobwait build-tag-narrow-measure1`).
-- Fast "before" table (so/total, s): abi constant-tag 383 / hashed 342 (same: abi is under boundary); locale 122 / 311;
-  libm-so 79 / 308; tag-only change ~340-385; no change 3.9.
-- Challenge flagged #9181 (premise: 35 of 36 product trains since 11-24 change crates under niji-boundary, so the tag
-  adds ~0 there; real lever = boundary compiled 6x per train, and boundary/build.rs watching all of csys/). Await the
-  COORDINATOR NOTE; meanwhile finish this story as designed.
-- Team claim #9 posted (files I change). PRODUCT-CACHE-KEY-INPUTS (#7) reuses tag_covers/product_crates: unchanged.
+The build tag (D-27.22, the D-27.78 source hash) is a link input, not a compile input. No product build sets
+`NIJI_BUILD_TAG` and no crate reads it. `cargo xtask so` assembles the tag into an object defining
+`__niji_build_tag` (`so::tag_object`) and links it into `libc.so.6` (in `.rodata1`, at the start of the start-up
+read-only group; exported at NIJI_PRIVATE), `ld.so` (local) and the freestanding programs (gc'd there: nothing reads
+it, as before). The loader declares it in `crates/boundary/src/arch/mod.rs` (the loader-only seam that may declare
+externs and that the boundary+ld test run covers) and passes it to `niji_ld::start::private::find(.., ours, ..)`.
+New check after every build: `check_products_tag` (libc.so.6 and ld.so both carry this tree's tag). `libc.a` no
+longer defines the tag (a static program never read it). `carries_tag` unchanged.
 
-## The change (decisions in force: D-27.100, records/decisions/D-27/D-27.100.toml)
+## Before / after (shiki, `cargo xtask so` so/total, s; one appended comment line; host load varied 5-20)
 
-- rt start.rs: `tag(id: &str)` (no Option, no "unversioned"); test updated.
-- ld start.rs: TAG const removed; `find(objs, syms, skip, ours: &[u8; TAG_LEN], read)`; re-exports `tag`.
-- boundary data.rs: `__niji_build_tag` static removed (comment left). boundary ld/link.rs: `unsafe extern` safe static
-  `LOADER_BUILD_TAG` (link_name __niji_build_tag) under cfg(not(test)); cfg(test) fallback static; passed to find.
-- xtask so.rs: `ProductBuild::command` lost its `tag` param and NIJI_BUILD_TAG env; `tag_object(cc, dir, stem, section,
-  tag)` writes `<stem>.s` + assembles; libc link: `tag_obj` right after the anchor, `have.extend(defined(&tag_obj))`
-  BEFORE the version script (else the export vanishes); LdLink has a `tag` field linked after `names`; prepare() takes
-  `tag`; run_freestanding links `<name>-tag.o`; `check_products_tag(release, tag)` after check_no_private; carries_tag
-  uses `tag()`. Test product_builds_sharing_a_target_directory_build_alike now asserts NO NIJI_BUILD_TAG env.
-- startup_ro.rs: LOADER_READ no longer added to ro_keys (the tag is not in the archive); doc updated.
+| change in | fast before (hash / const tag) | fast after | release before (hash / const tag) | release after |
+|---|---|---|---|---|
+| crates/locale (leaf: localedef only) | 311 / 122 | 119 | 647 / 175 | 142 |
+| crates/libm-so (leaf: libm only) | 308 / 79 | 86 | 571 / 247 | 134 |
+| crates/abi (under niji-boundary) | 342 / 383 | 352 | 940 (host load) / 455 | 399 |
+| no change | 3.9 | 3.4 | 4.0 | 3.5 |
 
-## Exact next steps
+Before, any product source change recompiled boundary/ld and every product crate in all six product builds (every
+early-cargo/cargo step ~20-150 s). After, a leaf change recompiles only its own product (e.g. libm-so: cargo-libm
+40.7 s release, every other cargo step 0.0 s); a change under niji-boundary still rebuilds everything (unchanged).
+Premise correction (coordinator, #9181): the lever is leaf trains and leaf developer iterations only; 35 of 36 product
+trains since 11-24 changed a crate under niji-boundary. Not started here (coordinator briefs them): (a) unifying
+boundary's feature sets (boundary compiles 6x per product build), (b) boundary/build.rs watching only what it
+compiles (it watches all of csys/; 2 of 36 trains were csys/util-only).
 
-1. After measure1 ends: sync role; `cargo xtask clippy` + `cargo test -p xtask so::` + `cargo xtask so` on the role; fix
-   compile errors (likely: unused imports, `tag` var in EarlyBuilds, ldconfig/localedef link).
-2. Run measure.sh again with label m2 (after) for fast,release: same files.
-3. Tests: add a unit test for tag_object (assemble, nm/readelf: __niji_build_tag, 64 bytes, section, bytes == tag());
-   existing proof of the start-up check: crates/ld/tests/reloc.rs reloc_libc_build_tag_mismatch_refused.
-4. Plants file docs/plants/... (check docs/plants.md for the path convention): plant tag_object using a constant id;
-   plant find comparing theirs with theirs; plant dropping check_products_tag's libc loop; plant omitting
-   have.extend(defined(&tag_obj)).
-5. Gate (`cargo xtask affected --run`), plus §9 start-up checks (`cargo xtask test`; `NIJI_FULL_PROFILE=1 cargo xtask so
-   && NIJI_FULL_PROFILE=1 cargo test -p niji --test hot_text_products`) since libc.so.6's .startup_ro order changed.
-6. "CI gate command's two release builds on a product train": time two release `xtask so` after a leaf change, before/after.
-7. Report json + hand-back; release note not needed (no user-visible change).
+## Proof
+
+Unit test `so::tests::the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it`; start-up check test
+crates/ld/tests/reloc.rs `reloc_libc_build_tag_mismatch_refused` (unchanged); plants handoff/BUILD-TAG-NARROW-plants.txt
+(10). Jobs on shiki: build-tag-narrow-precheck3 (GREEN), -gate, -plants, then -startup (`cargo xtask test`;
+`NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo test -p niji --test hot_text_products`).
+
+## Next step (shift 3)
+
+1. Jobs running on shiki since ~05:26Z on head 8eb911a43 (pushed; the handoff commit after it changes only handoff/):
+   `ssh shiki ~/bin/jobwait build-tag-narrow-gate build-tag-narrow-plants` (logs ~/logs/<label>.log). The gate is the
+   direct tier plus `FULL: the train's (xtask/src/so.rs, xtask/src/startup_ro.rs: xtask commands are part of the gate)`:
+   write that line in the hand-back. Plants: 2 copies, dir /mnt/zram/claude/BUILD-TAG-NARROW/plants-1.
+2. Fix any red (team read --open / known-red first). After the gate ends (same role tree), start
+   `build-tag-narrow-startup`: `cargo xtask test` then `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo
+   test -p niji --test hot_text_products` (§9; the libc.so.6 tag moved to the start of .startup_ro).
+3. Report handoff/reports/BUILD-TAG-NARROW.json (impact: perf rows from the table, measured true; informational: (a),
+   (b) above), commit (non-WIP subject), push, sync, `cargo xtask precheck --jobs <labels> --head <sha>` on the role,
+   `ops handback-check`, hand-back with JOBS: build-tag-narrow-gate, build-tag-narrow-plants, build-tag-narrow-startup
+   (+ precheck label). SUPERSEDED: build-tag-narrow-precheck1/2 (red: unsafe-audit extern site, coverage), build1/2.
