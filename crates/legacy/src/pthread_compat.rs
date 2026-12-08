@@ -22,7 +22,8 @@ const EXPLICIT: usize = 2;
 const HAS_STACK: usize = 4;
 const HAS_SIGMASK: usize = 8;
 const HAS_GUARD: usize = 16;
-const POLICY_SHIFT: u32 = 8;
+/// The policy is the word's high half: a whole `int` (D-22.35).
+const POLICY_SHIFT: u32 = 32;
 
 /// `PTHREAD_CREATE_DETACHED`.
 pub const CREATE_DETACHED: i32 = 1;
@@ -170,14 +171,20 @@ impl<'a> AttrWords<'a> {
         if !ok {
             return Err(Errno::EINVAL);
         }
-        let v = self.flags() & !(0xff << POLICY_SHIFT);
-        set_word(self.w, 0, v | (usize::try_from(p).unwrap_or(0) << POLICY_SHIFT));
+        self.set_policy_kept(p);
         Ok(())
+    }
+
+    /// The policy `pthread_getattr_np` reports, unchecked: any the kernel accepted, flags such as
+    /// `SCHED_RESET_ON_FORK` included (D-22.35).
+    pub fn set_policy_kept(&self, p: i32) {
+        let v = self.flags() & !(0xffff_ffff << POLICY_SHIFT);
+        set_word(self.w, 0, v | (usize::try_from(u32::from_ne_bytes(p.to_ne_bytes())).unwrap_or(0) << POLICY_SHIFT));
     }
 
     /// `pthread_attr_getschedpolicy`.
     pub fn policy(&self) -> i32 {
-        i32::try_from((self.flags() >> POLICY_SHIFT) & 0xff).unwrap_or(0)
+        i32::from_ne_bytes(u32::try_from(self.flags() >> POLICY_SHIFT).unwrap_or(0).to_ne_bytes())
     }
 
     /// `pthread_attr_setschedparam`: the priority must be within `[min, max]` for the

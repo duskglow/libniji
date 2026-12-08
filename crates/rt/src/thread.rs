@@ -158,9 +158,13 @@ pub struct Thread {
     pub next: AtomicUsize,
     /// Previous in the thread list.
     pub prev: AtomicUsize,
-    /// Scheduling the creator asked for: policy + 1 (0: inherit).
+    /// The scheduling policy libniji keeps for the thread (D-22.35): the one it was created with
+    /// (`DESC_SCHED_EXPLICIT`), its creator's record, or the last a `pthread_setschedparam` set,
+    /// as passed (`SCHED_RESET_ON_FORK` included). Learned from the kernel only by
+    /// `pthread_getschedparam`, while `DESC_POLICY_KNOWN` is clear; `pthread_getattr_np`
+    /// reports it as it is.
     pub sched_policy: AtomicI32,
-    /// Priority.
+    /// The priority kept the same way (`DESC_PRIO_KNOWN`; `pthread_setschedprio` sets it too).
     pub sched_prio: AtomicI32,
     /// The key area's address.
     pub keys: AtomicUsize,
@@ -222,6 +226,13 @@ pub const DESC_C11: u32 = 8;
 pub const DESC_RSEQ: u32 = 16;
 /// Descriptor flag: the thread has exited (its exit sequence ran).
 pub const DESC_EXITED: u32 = 32;
+/// Descriptor flag: created with explicit scheduling (`PTHREAD_EXPLICIT_SCHED`): the thread
+/// applies `sched_policy` and `sched_prio` itself before its start routine.
+pub const DESC_SCHED_EXPLICIT: u32 = 64;
+/// Descriptor flag: `sched_policy` holds the thread's policy as libniji set or learned it.
+pub const DESC_POLICY_KNOWN: u32 = 128;
+/// Descriptor flag: `sched_prio` holds the thread's priority as libniji set or learned it.
+pub const DESC_PRIO_KNOWN: u32 = 256;
 
 // ------------------------------------------------------------------------------ the debugger's view
 
