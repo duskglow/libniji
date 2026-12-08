@@ -447,7 +447,7 @@ fn sorted_dir(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn files_under(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+pub(crate) fn files_under(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
     for p in sorted_dir(dir) {
         if p.is_dir() {
             files_under(&p, exts, out);
@@ -1119,6 +1119,19 @@ impl Repo {
             return None;
         }
         Some(first.products)
+    }
+
+    /// PLANTS-REBUILD-ONLY-NEEDED: test target `name` (of package `krate`, or of any package, as
+    /// [`Repo::test_uses_products`] finds it) as its package's directory (relative to the root) and the support
+    /// directories of `tests/` it names; `None` when no target or more than one has that name.
+    pub fn test_target_dirs(&self, krate: Option<&str>, name: &str) -> Option<(String, Vec<String>)> {
+        let mut found = self.targets.iter().filter(|t| t.name == name && krate.is_none_or(|k| t.krate == k));
+        let first = found.next()?;
+        if found.next().is_some() {
+            return None;
+        }
+        let dir = self.crates.iter().find(|c| c.name == first.krate)?.dir.clone();
+        Some((dir, first.support.iter().cloned().collect()))
     }
 
     pub fn load(root: &Path) -> Repo {
@@ -4801,7 +4814,7 @@ fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
 /// it; the order of the modules and which of `segs` the path holds are not known here, so this over-approximates: a
 /// filter without `::` lies within one name; one with `::` starts in a name's tail, ends in a name's head and has
 /// whole names between; a stray `:` may match anywhere.
-fn filter_may_select(f: &str, segs: &[String], name: &str, exact: bool) -> bool {
+pub(crate) fn filter_may_select(f: &str, segs: &[String], name: &str, exact: bool) -> bool {
     let pieces: Vec<&str> = f.split("::").collect();
     if pieces.iter().any(|p| p.contains(':')) {
         return true;
