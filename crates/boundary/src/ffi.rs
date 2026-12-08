@@ -58,9 +58,9 @@ unsafe extern "C" {
     safe fn niji_csys_abi_version() -> u32;
 
     /// `niji_csys_compat_ctype_store` (adapter/runtime.c): stores `words[i]` into the legacy ctype
-    /// object at `at[i]` (skipped when 0) in `libc.so.6`; does nothing elsewhere. Every non-zero
-    /// `at[i]` must be the loader's answer for that object's versioned name (its only caller,
-    /// `locale::compat_ctype_objects`, passes nothing else): a word-sized writable object.
+    /// object at `at[i]` (libc.so.6's own object when 0) in `libc.so.6`; does nothing elsewhere.
+    /// Every non-zero `at[i]` must be the loader's note of the program's COPY of that object (its
+    /// only caller, `locale::compat_ctype_objects`, passes nothing else): a writable word.
     #[link_name = "niji_csys_compat_ctype_store"]
     pub(crate) safe fn compat_ctype_store(at: &[usize; 6], words: &[usize; 6]);
 

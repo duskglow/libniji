@@ -115,6 +115,7 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
             dladdr: dlopen::dladdr::dladdr_address(),
             dlinfo: dlopen::dladdr::dlinfo_address(),
             dl_pin: dlopen::pin_address(),
+            ctype_copies: super::image::ctype_copies_address(),
         };
         let at = core::ptr::from_ref(&info).expose_provenance();
         let _ = crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), args(at), 0, 0);
