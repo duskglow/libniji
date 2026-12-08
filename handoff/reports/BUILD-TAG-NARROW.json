@@ -1,0 +1,76 @@
+{
+ "task": "BUILD-TAG-NARROW",
+ "model": "opus",
+ "tokens": null,
+ "result": "The build tag is a link input (D-27.100): no crate reads NIJI_BUILD_TAG, so a leaf product source change rebuilds only its own product (release so 571->134 s for a libm-so change, 647->142 s for locale); start-up tag check unchanged and still refuses a mixed build",
+ "branch": "task/build-tag-narrow",
+ "head": null,
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "build-tag-narrow-gate"
+  },
+  {
+   "host": "shiki",
+   "label": "build-tag-narrow-plants2"
+  },
+  {
+   "host": "shiki",
+   "label": "build-tag-narrow-startup"
+  },
+  {
+   "host": "shiki",
+   "label": "build-tag-narrow-precheck4"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Premise holds for leaf changes only (#9181): 35 of 36 product trains since 11-24 changed a crate under niji-boundary, which still rebuilds every product (abi change: fast 342->352 s, release 940 (host load)/455 const-tag ->399 s, i.e. unchanged)",
+  "not measured separately: the CI gate command's two release builds on a product train; each is one release so build as in the table, so a leaf train saves ~2x(571-134) s and a boundary train nothing",
+  "next levers (not started, for the coordinator): (a) niji-boundary compiles 6x per product build under different feature sets; unifying them would cut boundary trains; (b) crates/boundary/build.rs watches all of csys/ (2 of 36 trains were csys/util-only)",
+  "libc.a no longer defines __niji_build_tag (a static program never read it)"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "cargo xtask so after a one-line crates/libm-so change, release, shiki",
+   "before": 571,
+   "after": 134,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "cargo xtask so after a one-line crates/libm-so change, fast profile, shiki",
+   "before": 308,
+   "after": 86,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "cargo xtask so after a one-line crates/locale change, release, shiki",
+   "before": 647,
+   "after": 142,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "cargo xtask so after a one-line crates/locale change, fast profile, shiki",
+   "before": 311,
+   "after": 119,
+   "unit": "s",
+   "measured": true
+  },
+  {
+   "kind": "none",
+   "what": "cargo xtask so after a one-line crates/abi change (under niji-boundary), release: everything still rebuilds",
+   "before": 455,
+   "after": 399,
+   "unit": "s",
+   "measured": true
+  }
+ ]
+}

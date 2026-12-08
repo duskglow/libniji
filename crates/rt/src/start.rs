@@ -308,17 +308,14 @@ pub mod private {
     pub const TAG_PREFIX: &[u8] = b"NIJI-BUILD-TAG:";
     /// The tag's size in bytes.
     pub const TAG_LEN: usize = 64;
-    /// A build's tag from its identity: each product passes `option_env!("NIJI_BUILD_TAG")` (a hash
-    /// of the product sources `cargo xtask so` sets for both), so a loader and a C library from
-    /// different builds carry different tags. The variable is read only by the two crates holding a
-    /// tag (the loader and the boundary), never here: a crate reading it is rebuilt with all its
-    /// dependants whenever any product source changes.
+    /// A build's tag from its identity (a hash of the product sources), so a loader and a C library
+    /// from different builds carry different tags. Only `cargo xtask so` calls this: it assembles the
+    /// tag into an object it links into both products (BUILD-TAG-NARROW), so no crate is compiled
+    /// with the tag, and a source change rebuilds only the crates that compile it and their
+    /// dependants, not every crate under a crate that held the tag.
     #[must_use]
-    pub const fn tag(id: Option<&str>) -> [u8; TAG_LEN] {
-        tag_bytes(match id {
-            Some(t) => t.as_bytes(),
-            None => b"unversioned",
-        })
+    pub const fn tag(id: &str) -> [u8; TAG_LEN] {
+        tag_bytes(id.as_bytes())
     }
 
     /// [`TAG_PREFIX`] then `id`, cut at [`TAG_LEN`] bytes, zero-filled.
@@ -417,8 +414,7 @@ pub mod private {
         /// no spec clause (D-27.22): the tag is the prefix then the identity, zero-filled, cut at its size.
         #[test]
         fn private_tag_layout() {
-            assert!(tag(None).starts_with(b"NIJI-BUILD-TAG:unversioned\0"));
-            let t = tag(Some("abc"));
+            let t = tag("abc");
             let (head, rest) = t.split_at(TAG_PREFIX.len() + 3);
             assert_eq!(head, b"NIJI-BUILD-TAG:abc");
             assert!(rest.iter().all(|&b| b == 0));
