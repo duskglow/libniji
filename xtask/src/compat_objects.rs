@@ -520,13 +520,15 @@ mod tests {
     }
 
     // Each pointer is the table's address at character 0 (an old binary indexes it from -128),
-    // writable, at the compat version only (single `@`: no new link can bind it).
+    // writable, at the compat version only (single `@`: no new link can bind it), with the local
+    // label `niji_compat_ctype_store` writes the library's own object through (D-5.13).
     #[test]
     fn ctype_objects_point_at_character_zero_at_the_compat_version() {
         let s = render(&model(root()).unwrap());
         for (name, table, off) in [("__ctype_b", "class", 256), ("__ctype32_b", "class32", 512), ("__ctype_tolower", "tolower", 512), ("__ctype32_toupper", "toupper", 512)] {
             let l = format!("niji_compat_{name}_GLIBC_2_2_5");
-            let want = format!("\t.section .data.{l},\"aw\",@progbits\n\t.p2align 3\n\t.globl {l}\n\t.type {l}, @object\n\t.size {l}, 8\n{l}:\n\t.quad .Lniji_compat_ctype_{table}+{off}\n\t.symver {l}, {name}@GLIBC_2.2.5\n");
+            let want = format!("\t.section .data.{l},\"aw\",@progbits\n\t.p2align 3\n\t.globl {l}\n\t.type {l}, @object\n\t.size {l}, 8\n{l}:\n.L{l}:\n\t.quad .Lniji_compat_ctype_{table}+{off}\n\t.symver {l}, {name}@GLIBC_2.2.5\n");
+            assert!(s.contains(&format!("\tleaq .L{l}(%rip), %rcx\n")), "{name}: the store reaches the own object");
             assert!(s.contains(&want), "{name}");
         }
         let l = "niji_compat__obstack_GLIBC_2_2_5";
