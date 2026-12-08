@@ -1,0 +1,24 @@
+# UNWIND-NO-HANDLER-SKIP plants (D-22.36)
+ohh-skip | crates/rt/src/unwind.rs | lit:is_some_and(|f| f.handler && !want.skip.contains(&f.begin)) ==> is_some_and(|f| f.handler) | cargo test -p niji-rt --test unwind d22_36 | msg:g is skipped
+ohh-lsda | crates/rt/src/unwind.rs | lit:is_some_and(|f| f.handler && !want.skip.contains(&f.begin)) ==> is_some_and(|f| !want.skip.contains(&f.begin)) | cargo test -p niji-rt --test unwind d22_36 | msg:LSDA is null
+ohh-table-first-row | crates/rt/src/unwind.rs | lit:return rows.chunks_exact(8).any(|r| { ==> return rows.chunks_exact(8).take(1).any(|r| { | cargo test -p niji-rt --test unwind d22_36 | msg:h has an LSDA \(true\)
+ohh-scan-stop | crates/rt/src/unwind.rs | perl:s/(fn scan_has_handler.*?)at = r\.next;/$1at = end;/s | cargo test -p niji-rt --test unwind d22_36 | msg:has an LSDA \(false\)
+ohh-below-walk | crates/rt/src/unwind.rs | lit:(None, Some((start, end))) => obj.scan_has_handler(start, end, want, &mut last), ==> (None, Some(_)) => false, | cargo test -p niji-rt --test unwind d22_23 | msg:object answer below the walk
+hp-key-stale | crates/boundary/src/backtrace.rs | lit:if kept >> 1 == key { ==> if kept != 0 { | cargo test -p niji --test forced_unwind_products a_dlopen | msg:static-libgcc (local|global) \(libniji\)
+hp-stop-at-own | crates/boundary/src/backtrace.rs | perl:s/(niji_link_ehdr\(\)\) \{\s*)return 0;/$1return 1;/ | cargo test -p niji --test forced_unwind_products a_dlopen | msg:static-libgcc (local|global) \(libniji\)
+hp-found-lost | crates/boundary/src/backtrace.rs | lit:        scan.found.set(true); ==> | cargo test -p niji --test forced_unwind_products static_libgcc_programs_without | msg:\(libniji\): status
+hp-callouts | crates/boundary/src/patterns.rs | lit:let callouts = errfunc.is_some() || flags & glob::ALTDIRFUNC != 0; ==> let callouts = errfunc.is_some(); | cargo test -p niji --test forced_unwind_products a_dlopen | msg:glob \(libniji\)
+no-unwinder-skip | crates/boundary/src/cancel.rs | lit:if crate::backtrace::handler_possible() && crate::backtrace::handler_on_stack() ==> if false && crate::backtrace::handler_on_stack() | cargo test -p niji --test forced_unwind_products static_libgcc_programs_without | msg:\(libniji\): status
+ohh-loader-guards | crates/rt/src/unwind.rs | lit:let counted = !want.lsda || cie.lsda_enc.is_some(); ==> let counted = true; | cargo test -p niji-rt --test unwind d22_36 | msg:the loader: g has a personality and no L
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# ohh-skip: CAUGHT, caught by unwind d22_36_object_has_handler
+# ohh-lsda: CAUGHT, caught by unwind d22_36_object_has_handler
+# ohh-table-first-row: CAUGHT, caught by unwind d22_36_object_has_handler
+# ohh-scan-stop: CAUGHT, caught by unwind d22_36_object_has_handler
+# ohh-below-walk: CAUGHT, caught by unwind d22_23_handler_frames_above_the_start
+# hp-key-stale: CAUGHT, caught by forced_unwind_products a_dlopen_of_a_library_with_unwind_work_after_plain_exits
+# hp-stop-at-own: CAUGHT, caught by forced_unwind_products a_dlopen_of_a_library_with_unwind_work_after_plain_exits
+# hp-found-lost: CAUGHT, caught by forced_unwind_products static_libgcc_programs_without_a_shared_unwinder_abort_when_frames_need_unwinding
+# hp-callouts: CAUGHT, caught by forced_unwind_products a_dlopen_of_a_library_with_unwind_work_after_plain_exits
+# no-unwinder-skip: CAUGHT, caught by forced_unwind_products static_libgcc_programs_without_a_shared_unwinder_abort_when_frames_need_unwinding
+# ohh-loader-guards: CAUGHT, caught by unwind d22_36_object_has_handler
