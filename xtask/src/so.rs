@@ -5051,6 +5051,17 @@ mod tests {
     }
 
     #[test]
+    fn ldconfig_and_localedef_share_one_boundary_build() {
+        // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): the two freestanding programs ask for the same niji-boundary
+        // features, so cargo builds the crate once (one codegen unit) for both in their target directory
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let boundary = |b: &ProductBuild| fs::read_to_string(root.join(b.manifest)).unwrap().lines().find(|l| l.starts_with("niji-boundary = ")).map(str::to_string);
+        assert_eq!(LDCONFIG_BUILD.subdir, LOCALEDEF_BUILD.subdir);
+        assert!(boundary(&LOCALEDEF_BUILD).is_some());
+        assert_eq!(boundary(&LDCONFIG_BUILD), boundary(&LOCALEDEF_BUILD), "ldconfig-bin and localedef-bin build niji-boundary with different features: one more build of it per product build");
+    }
+
+    #[test]
     fn boundarys_build_script_must_watch_what_it_compiles_and_no_more() {
         // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): niji-boundary's build script watches csys/src and every
         // file its compiles read outside it (the compiler's dependency output), never all of csys/; the check
