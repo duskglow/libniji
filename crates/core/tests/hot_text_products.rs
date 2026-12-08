@@ -561,6 +561,24 @@ impl std::ops::Deref for PrivateOracle {
     }
 }
 
+#[test]
+fn harness_private_oracles_are_never_shared_and_go_when_dropped() {
+    // HOTTEXT-REFERENCE-COPY-RACE: no spec clause (this file's harness, `private_oracle`). Two calls for one
+    // program never get one path (a shared one could be replaced or half written under another test's `cp`),
+    // and each file is gone once its guard is dropped, so the per-call names do not pile up in the target.
+    let made: Vec<PrivateOracle> = (0..32).map(|_| private_oracle("page_faults_reference")).collect();
+    let mut paths: Vec<PathBuf> = made.iter().map(|o| o.to_path_buf()).collect();
+    paths.sort();
+    paths.dedup();
+    assert_eq!(paths.len(), made.len(), "two calls of private_oracle share a path: {paths:?}");
+    for o in &made {
+        std::fs::write(&**o, b"probe").unwrap();
+    }
+    drop(made);
+    let left: Vec<&PathBuf> = paths.iter().filter(|p| p.exists()).collect();
+    assert!(left.is_empty(), "dropped private oracles were not removed: {left:?}");
+}
+
 impl AsRef<Path> for PrivateOracle {
     fn as_ref(&self) -> &Path {
         &self.0
