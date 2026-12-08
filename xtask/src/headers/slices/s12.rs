@@ -234,6 +234,59 @@ mod tests {
             .expect("python3");
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && text == "unit_cache self-test: ok\n", "self-test:\n{text}{}", String::from_utf8_lossy(&out.stderr));
+        // The form probe's object runs (`-c` units and their `nm -S` listing, HEADER-CHECK-PROBE-CACHE), through
+        // header_check.py on <sys/vlimit.h> (its INFINITY is an enforced pair of header_checks/form.py): a warm run reuses
+        // every compile and listing; a planted INFINITY of type long must miss and fail the check as an uncached run
+        // does; put back, it passes from the store. Defects: object runs not cached, a stored listing used after the
+        // header it was made from changed.
+        if !["/usr/include/sys/vlimit.h", "/usr/include/x86_64-linux-gnu/sys/vlimit.h"].iter().any(|p| Path::new(p).is_file()) {
+            eprintln!("skipped the form part: the reference has no <sys/vlimit.h> to compare with");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut m = 0;
+        let mut form = |cache: bool| {
+            m += 1;
+            let work = dir.join(format!("form-work-{m}"));
+            let mut cmd = std::process::Command::new("python3");
+            cmd.arg("-I")
+                .arg(root.join("spec/tools/header_check.py"))
+                .args(["--only", r"^(form macro probe|P5 sys/vlimit\.h)$", "--include"])
+                .arg(&inc)
+                .arg("--work")
+                .arg(&work)
+                .env("NIJI_FORM_HEADERS", "sys/vlimit.h")
+                .env("NIJI_HEADER_CHECK_CACHE_DIR", dir.join("cache"))
+                .env_remove("NIJI_HEADER_CHECK_CACHE")
+                .env_remove("NIJI_HEADER_CHECK_CACHE_STATS")
+                .env_remove("NIJI_TRAIN");
+            if !cache {
+                cmd.arg("--no-cache");
+            }
+            let out = cmd.output().expect("python3");
+            let err = String::from_utf8_lossy(&out.stderr).into_owned();
+            let ran = err.lines().find_map(|l| l.strip_prefix("header_check: compile cache: ")).map(|l| {
+                l.split_whitespace().nth(2).and_then(|v| v.parse::<usize>().ok()).expect("a count")
+            });
+            (out.status.code(), String::from_utf8_lossy(&out.stdout).replace(&work.display().to_string(), "<work>"), ran)
+        };
+        let fresh = form(false);
+        assert_eq!(fresh.0, Some(0), "form probe on <sys/vlimit.h>:\n{}", fresh.1);
+        let cold = form(true);
+        assert_eq!((&cold.0, &cold.1), (&fresh.0, &fresh.1), "form probe, cold cached run");
+        let warm = form(true);
+        assert_eq!((&warm.0, &warm.1, warm.2), (&fresh.0, &fresh.1, Some(0)), "form probe, warm run: every compile and listing reused");
+        let vlimit = inc.join("sys/vlimit.h");
+        let good = std::fs::read_to_string(&vlimit).unwrap();
+        assert!(good.contains("# define INFINITY 2147483647\n"), "sys/vlimit.h's INFINITY moved: update this test");
+        std::fs::write(&vlimit, good.replace("# define INFINITY 2147483647\n", "# define INFINITY 2147483647L\n")).unwrap();
+        let planted = form(true);
+        let planted_fresh = form(false);
+        assert_eq!((&planted.0, &planted.1), (&planted_fresh.0, &planted_fresh.1), "planted INFINITY: cached run differs from uncached");
+        assert!(planted.0 == Some(1) && planted.1.contains("FAIL form INFINITY <sys/vlimit.h>"), "planted INFINITY must fail:\n{}", planted.1);
+        std::fs::write(&vlimit, &good).unwrap();
+        let back = form(true);
+        assert_eq!((&back.0, &back.1, back.2), (&fresh.0, &fresh.1, Some(0)), "sys/vlimit.h put back: passes from the store");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

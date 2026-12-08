@@ -18,8 +18,14 @@ A stored result is used only when every file the stored run read (gcc's own `-MD
 still has the content it had then. A key keeps up to four results, one per content of those files (the ones used
 last).
 
-Runs that are not cached (they run as they always did): another program; no `-fsyntax-only`; output files (-o, -c, -S,
--E, -M*), options that move the search (-B, --sysroot, -iprefix, ...), an unknown option that names a path, an input
+Object runs (HEADER-CHECK-PROBE-CACHE): `object_run(cmd, post)` compiles `cmd` (`-c -o OBJ`) and, when that
+succeeds, runs `post + [OBJ]` (form.py: `nm -S`, the sizes of the probe's own objects); a stored run gives the compile's
+result and the listing without starting either (the object is not written then: only the listing is the caller's).
+Keyed on all of the above, `-c` and `-o <output>` in the command, and also the assembler the compiler runs (`as`: its
+content and the content of every library `ldd` lists for it) and the listing program (the same, and its arguments).
+
+Runs that are not cached (they run as they always did): another program; no `-fsyntax-only`, except an object run;
+output files (-o, -c, -S, -E, -M*), options that move the search (-B, --sysroot, -iprefix, ...), an unknown option that names a path, an input
 file that is not there, a main file that names a header other than as `<...>` (a "..." include searches the main
 file's own directory, which is scratch); a standard output or error the caller lets through (not captured, not
 discarded); a run whose output is over 256 KiB.
@@ -202,6 +208,31 @@ class Store:
             got = self.idents[exe] = ":".join(parts)
         return got
 
+    def tool(self, path):
+        """A program's identity (the assembler, the object listing program): its content and the content of every
+        library `ldd` lists for it (binutils' libbfd, libsframe, ... decide what nm and as do)."""
+        got = self.idents.get(("tool", path))
+        if got is None:
+            parts = [self.digest(path) or "none"]
+            r = REAL_RUN(["ldd", path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            for line in r.stdout.splitlines():
+                m = re.search(r"=>\s*(/\S+)", line) or re.match(r"\s*(/\S+)", line)
+                if m:
+                    parts.append(f"{m.group(1)}={self.digest(m.group(1)) or 'none'}")
+            got = self.idents[("tool", path)] = ":".join(parts)
+        return got
+
+    def assembler(self, exe, env):
+        """The identity of the assembler the compiler `exe` runs for `-c` (its own, else the first on the PATH)."""
+        k = ("as", exe, env.get("PATH"))
+        got = self.idents.get(k)
+        if got is None:
+            p = REAL_RUN([exe, "-print-prog-name=as"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()
+            if not os.path.isabs(p):
+                p = shutil.which(p or "as", path=env.get("PATH", os.defpath))
+            got = self.idents[k] = self.tool(p) if p else "none"
+        return got
+
     def implicit_dirs(self, exe, lang, flags):
         """The compiler's own include directories for this language and target flags, in search order."""
         k = (exe, lang, flags)
@@ -362,7 +393,9 @@ def lang_of(path, xlang):
 class Run:
     """One compiler run as the caller asked for it, parsed: why it is not cached (`NotCached`), or its key."""
 
-    def __init__(self, store, args, kw):
+    def __init__(self, store, args, kw, obj=None):
+        """`obj`: an object run (`object_run`): `-c -o <output>` is the run's form, and `obj` (strings: the listing
+        program's identity and arguments) is part of the key."""
         if not isinstance(args, (list, tuple)) or not args or not all(isinstance(a, str) for a in args):
             raise NotCached("command form")
         if kw.get("shell") or kw.get("executable") or kw.get("pass_fds") or kw.get("preexec_fn"):
@@ -381,6 +414,7 @@ class Run:
         self.store, self.args, self.cwd = store, list(args), cwd
         canon, dirs, inputs, files = [], [], [], []
         xlang, langs, target, syntax, nostdinc, nostdincxx = None, [], [], False, False, False
+        compile_only, output = False, None
         i = 1  # args[0] is the compiler
         while i < len(args):
             a = args[i]
@@ -438,6 +472,14 @@ class Run:
                 if a == "-x":
                     xlang = v
                 canon += [a, v]
+            elif obj is not None and a == "-c":
+                compile_only = True
+                canon.append(a)
+            elif obj is not None and a == "-o":
+                if output is not None or i >= len(args):
+                    raise NotCached("output form")
+                output, i = args[i], i + 1
+                canon.append("-o <output>")
             elif any(a == o or a.startswith(o) for o in REFUSED_OPTS):
                 raise NotCached(f"option {a.split('=')[0]}")
             elif "/" in a and not a.startswith(("-D", "-U")):
@@ -448,7 +490,10 @@ class Run:
                 if a.startswith("-m"):
                     target.append(a)
                 canon.append(a)
-        if not syntax:
+        if obj is not None:
+            if syntax or not compile_only or output is None:
+                raise NotCached("object run form")
+        elif not syntax:
             raise NotCached("not -fsyntax-only")
         if not inputs:
             raise NotCached("no input")
@@ -485,11 +530,14 @@ class Run:
         sigs = [dir_sig(d) for _, d in order + implicit]
         for j, s in enumerate(sigs):
             same.append(next((k for k in range(j) if s is not None and sigs[k] is not None and sigs[k][:2] == s[:2]), j))
-        self.exe = exe
+        self.exe, self.output = exe, output
         self.dirs = [d for _, d in dirs]  # as given: the spelling gcc's output and dep list use
         envs = sorted((k, v) for k, v in env.items() if ENV.match(k))
         h = hashlib.sha256()
-        for part in (repr(VERSION), store.ident(exe), repr(canon), repr(listing), repr(same), repr(envs)):
+        parts = [repr(VERSION), store.ident(exe), repr(canon), repr(listing), repr(same), repr(envs)]
+        if obj is not None:
+            parts += ["object run", store.assembler(exe, env), *obj]
+        for part in parts:
             h.update(part.encode("utf-8", "surrogateescape") + b"\0")
         for c in contents:
             h.update(hashlib.sha256(c).digest())
@@ -500,6 +548,8 @@ class Run:
     def names(self):
         out = [(f"\0i{j}\0", given) for j, (given, _, _) in enumerate(self.files) if normable(given)]
         out += [(f"\0d{j}\0", d) for j, d in enumerate(self.dirs) if normable(d)]
+        if self.output and normable(self.output):
+            out.append(("\0o\0", self.output))
         return sorted(out, key=lambda x: -len(x[1]))
 
     def normalize(self, data):
@@ -542,17 +592,21 @@ def text_codec(kw):
     return enc, kw.get("errors") or "strict"
 
 
+def as_text(kw, data):
+    """Captured output as `subprocess.run` with these arguments gives it (text mode decodes, newlines translated)."""
+    if kw.get("text") or kw.get("universal_newlines") or kw.get("encoding") or kw.get("errors"):
+        enc, errors = text_codec(kw)
+        return data.decode(enc, errors).replace("\r\n", "\n").replace("\r", "\n")
+    return data
+
+
 def deliver(run, kw, rc, out, err):
     """The CompletedProcess (or CalledProcessError) the caller's `subprocess.run` would have given."""
-    text = kw.get("text") or kw.get("universal_newlines") or kw.get("encoding") or kw.get("errors")
 
     def shape(data, stream):
         if not (kw.get("capture_output") or kw.get(stream) == subprocess.PIPE):
             return None
-        if text:
-            enc, errors = text_codec(kw)
-            return data.decode(enc, errors).replace("\r\n", "\n").replace("\r", "\n")
-        return data
+        return as_text(kw, data)
     cp = subprocess.CompletedProcess(run.args, rc, shape(out, "stdout"), shape(err, "stderr"))
     if kw.get("check") and rc:
         raise subprocess.CalledProcessError(rc, run.args, cp.stdout, cp.stderr)
@@ -619,6 +673,68 @@ def cached_run(args, **kw):
         got = deliver(run, kw, r.returncode, out, err)
         store.count("ran", t0)
         return got
+    finally:
+        try:
+            os.unlink(mf)
+        except OSError:
+            pass
+
+
+def object_run(args, post):
+    """Compile `args` (a gcc or g++ command with `-c -o OBJ`) and, when it succeeds, run `post + [OBJ]` (a program
+    listing the object, `nm -S`). Returns (the compile's CompletedProcess, output captured as text; the listing's
+    standard output as text, None when the compile failed), as those two `subprocess.run` calls would give them. With
+    the store on, a run whose inputs (module text) are unchanged gives both without starting either program, and OBJ is
+    then not written."""
+    kw = {"capture_output": True, "text": True}
+    store = _cache
+
+    def fresh(runner):
+        r = runner(args, **kw)
+        listing = None
+        if r.returncode == 0:
+            obj = next((args[j + 1] for j in range(len(args) - 1) if args[j] == "-o"), None)
+            listing = runner([*post, obj], **kw).stdout if obj else ""
+        return r, listing
+    if store is None:
+        return fresh(subprocess.run)
+    t0 = time.monotonic()
+    try:
+        prog = post[0] if os.path.isabs(post[0]) else shutil.which(post[0])
+        if not prog:
+            raise NotCached("listing program not found")
+        run = Run(store, args, kw, obj=(store.tool(prog), repr(list(post[1:]))))
+    except NotCached as e:
+        got = fresh(NEXT_RUN)
+        store.count(f"not cached: object run, {e}", t0)
+        return got
+    e = store.lookup(run.key, run)
+    if e is not None:
+        out, listing = e[3]
+        got = deliver(run, kw, e[2], run.restore(out), run.restore(e[4]))
+        store.count("hit", t0)
+        return got, None if listing is None else as_text(kw, run.restore(listing))
+    fd, mf = tempfile.mkstemp(prefix="niji-unit-deps-", suffix=".d")
+    os.close(fd)
+    try:
+        r = NEXT_RUN([*args, "-MD", "-MF", mf], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        out, err, listing, ok = r.stdout, r.stderr, None, True
+        if r.returncode == 0:
+            ls = NEXT_RUN([*post, run.output], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            # A listing that failed or complained is given as the program gave it, never stored.
+            listing, ok = ls.stdout, ls.returncode == 0 and not ls.stderr
+        deps = read_deps(mf)
+        if ok and deps is not None and len(out) + len(err) + len(listing or b"") <= MAX_OUTPUT:
+            inputs = {g for g, _, _ in run.files} | {os.path.join(run.cwd, g) for g, _, _ in run.files}
+            nd = tuple(run.norm_dep(p) for p in deps if p not in inputs and p != "-")
+            digest = run.deps_digest(store, nd)
+            if digest is not None:
+                stored_listing = None if listing is None else run.normalize(listing)
+                store.add(run.key, nd, digest, r.returncode, (run.normalize(out), stored_listing), run.normalize(err))
+                store.count("stored")
+        got = deliver(run, kw, r.returncode, out, err)
+        store.count("ran", t0)
+        return got, None if listing is None else as_text(kw, listing)
     finally:
         try:
             os.unlink(mf)
@@ -722,11 +838,25 @@ def self_test(inc, base):
     gccinc = REAL_RUN(["gcc", "-print-file-name=include"], capture_output=True, text=True).stdout.strip()
     fails, n = [], [0]
 
-    def unit(text, real, stdin=False):
+    def unit(text, real, stdin=False, obj=False):
         n[0] += 1
         w = os.path.join(base, f"w{n[0]}")
         os.makedirs(w)
         kw = {"capture_output": True, "text": True}
+        if obj:
+            # An object run as form.py makes one: the compile, then `nm -S` of the object when it compiled.
+            with open(os.path.join(w, "u.c"), "w") as f:
+                f.write(text)
+            o = os.path.join(w, "u.o")
+            cmd = ["gcc", "-std=gnu11", "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-c", "-o", o, os.path.join(w, "u.c")]
+            before = dict(_cache.stats)
+            if real:
+                r = REAL_RUN(cmd, **kw)
+                listing = REAL_RUN(["nm", "-S", o], **kw).stdout if r.returncode == 0 else None
+            else:
+                r, listing = object_run(cmd, ["nm", "-S"])
+            how = next((k for k in ("hit", "ran") if _cache.stats.get(k, 0) > before.get(k, 0)), "passed by")
+            return how, r.returncode, r.stdout.replace(w, "<w>"), r.stderr.replace(w, "<w>"), listing
         if stdin:
             cmd = ["gcc", "-std=gnu11", "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-fsyntax-only", "-x", "c", "-"]
             kw["input"] = text
@@ -739,9 +869,9 @@ def self_test(inc, base):
         how = next((k for k in ("hit", "ran") if _cache.stats.get(k, 0) > before.get(k, 0)), "passed by")
         return how, r.returncode, r.stdout.replace(w, "<w>"), r.stderr.replace(w, "<w>")
 
-    def step(what, want, text="#include <stdio.h>\nint niji_u;\n", rc=None, stdin=False):
+    def step(what, want, text="#include <stdio.h>\nint niji_u;\n", rc=None, stdin=False, obj=False):
         global _cache
-        got, ref = unit(text, False, stdin), unit(text, True, stdin)
+        got, ref = unit(text, False, stdin, obj), unit(text, True, stdin, obj)
         if got[0] != want or got[1:] != ref[1:] or rc is not None and ref[1] != rc:
             fails.append(f"{what}: cache {got}, compiler {ref[1:]}, want {want} rc {rc}")
         # The next step reads the store as written to disk (as the next run of a check would), with this process's
@@ -795,6 +925,31 @@ def self_test(inc, base):
     step("standard input, fatal error, features.h changed", "ran", text=fatal, rc=1, stdin=True)
     with open(features, "w") as f:
         f.write(text)
+    # Object runs (form.py's `-c` units and their `nm -S` listing): the listing is compared with a real run's, so a
+    # stored one used after a header the unit read changed (the object's size follows NIJI_PLANT) is a failure.
+    sized = "#include <stdio.h>\n#ifdef NIJI_PLANT\nchar niji_s[NIJI_PLANT];\n#else\nchar niji_s[2];\n#endif\n"
+    step("object run", "ran", text=sized, rc=0, obj=True)
+    step("object run unchanged", "hit", text=sized, rc=0, obj=True)
+    with open(features, "w") as f:
+        f.write(text + "\n#define NIJI_PLANT 5\n")
+    step("object run, features.h changes the object's size", "ran", text=sized, rc=0, obj=True)
+    with open(features, "w") as f:
+        f.write(text + "\n#error niji planted\n")
+    step("object run, features.h fails it", "ran", text=sized, rc=1, obj=True)
+    with open(features, "w") as f:
+        f.write(text)
+    step("object run, features.h put back", "hit", text=sized, rc=0, obj=True)
+    # Another assembler (the one gcc runs for -c) or another listing program first on PATH: each runs the real one.
+    for tool, what in (("as", "another assembler"), ("nm", "another listing program")):
+        tool_dir = os.path.join(base, "bin-" + tool)
+        os.makedirs(tool_dir)
+        with open(os.path.join(tool_dir, tool), "w") as f:
+            f.write(f"#!/bin/sh\n# niji: {what}\nexec {shutil.which(tool)} \"$@\"\n")
+        os.chmod(os.path.join(tool_dir, tool), 0o755)
+        os.environ["PATH"] = tool_dir + ":" + path
+        step(f"object run, {what}", "ran", text=sized, rc=0, obj=True)
+        os.environ["PATH"] = path
+    step("object run, the tools back", "hit", text=sized, rc=0, obj=True)
     return fails
 
 

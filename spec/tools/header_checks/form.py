@@ -40,6 +40,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import header_probe as hp  # noqa: E402
+import unit_cache  # noqa: E402  (object runs: the -c units and their nm -S listing, HEADER-CHECK-PROBE-CACHE)
 
 ROOT = hp.ROOT
 # The configurations of the rule (developer-flow-reference section 13) and the brief: no feature-test macro (the
@@ -111,19 +112,25 @@ def cxx_prelude():
     return "\n".join(lines) + "\n"
 
 
-def compile_dropping(cmd, src, text_of, items):
+def compile_dropping(cmd, src, text_of, items, listed=None):
     """Compiles text_of(items) (returns (text, {line: item})) with `cmd ... src` until it compiles clean: each round
     drops the items whose lines have an error. One clean compile of every item kept is the proof that each compiles:
     the C front end reports an undeclared identifier once only, so an item that shares one with a failing item can
     look clean in the round that names the other. Returns (items kept, True), or (items, False) when a round fails
-    with no error on a line of the unit (the header itself fails, or a link error)."""
+    with no error on a line of the unit (the header itself fails, or a link error).
+    `listed` (a dict; `cmd` then has `-c -o OBJ`): each round is an object run (unit_cache.object_run: the compile and,
+    when it compiled, `nm -S OBJ`, both reused from the compile cache where header_check.py has it on), and
+    listed["nm"] is the clean round's listing."""
     for _ in range(200):
         if not items:
             return [], True
         text, at = text_of(items)
         with open(src, "w") as f:
             f.write(text)
-        r = subprocess.run(cmd + [src], capture_output=True, text=True)
+        if listed is None:
+            r = subprocess.run(cmd + [src], capture_output=True, text=True)
+        else:
+            r, listed["nm"] = unit_cache.object_run(cmd + [src], ["nm", "-S"])
         if r.returncode == 0:
             return items, True
         bad = {at[ln] for ln in error_lines(r.stderr, src) if ln in at}
@@ -298,9 +305,10 @@ def probe_one(side, header, cfg, names, work, values):
         facts[n]["ty"] = facts[n]["sz"] = "?"
     if usable:
         cmd = side.compiler(lang) + cflags + side.flags() + diag + ["-c", "-o", f"{stem}-ty.o"]
-        done, ok = compile_dropping(cmd, f"{stem}-ty.{ext}", lambda xs: tu_types(header, xs, cxx), usable)
+        listed = {}
+        done, ok = compile_dropping(cmd, f"{stem}-ty.{ext}", lambda xs: tu_types(header, xs, cxx), usable, listed)
         if done and ok:
-            nm = subprocess.run(["nm", "-S", f"{stem}-ty.o"], capture_output=True, text=True).stdout
+            nm = listed["nm"]
             sizes = {}
             for line in nm.splitlines():
                 p = line.split()
@@ -316,9 +324,11 @@ def probe_one(side, header, cfg, names, work, values):
             if cxx:
                 pairs = [(i, n, names[i - 1]) for i, n in enumerate(names)
                          if i and facts[n].get("ut") and facts[names[i - 1]].get("ut")]
-                sp, ok2 = compile_dropping(cmd[:-1] + [f"{stem}-sp.o"], f"{stem}-sp.cc", lambda xs: tu_same(header, xs), pairs)
+                listed = {}
+                sp, ok2 = compile_dropping(cmd[:-1] + [f"{stem}-sp.o"], f"{stem}-sp.cc", lambda xs: tu_same(header, xs), pairs,
+                                           listed)
                 if sp and ok2:
-                    nm = subprocess.run(["nm", "-S", f"{stem}-sp.o"], capture_output=True, text=True).stdout
+                    nm = listed["nm"]
                     same = {p[3]: int(p[1], 16) == 2 for p in (x.split() for x in nm.splitlines()) if len(p) == 4}
                     for i, n, p in sp:
                         facts[n]["sp"] = f"{p}:{same.get(f'niji_sp_{i}', '?')}"
@@ -497,6 +507,10 @@ def control(work, gccinc):
     return out
 
 
+# header_check.py --only selects this module's problems by this title.
+problems_title = "form macro probe"
+
+
 def problems(ctx):
     """header_check.py entry: FAIL lines from the probe's own control only; the comparison is report mode (NOTE lines)."""
     if os.environ.get("NIJI_FORM_PROBE") == "0":
@@ -511,7 +525,9 @@ def problems(ctx):
         return fails
     jobs = int(os.environ.get("NIJI_FORM_JOBS", min(16, os.cpu_count() or 1)))
     skip = {x for _, mod in ctx.mods for x in getattr(mod, "must_fail", ())} if hasattr(ctx, "mods") else must_fail_headers()
-    inv, out = run(inc, work, jobs, macros_tsv=ctx.macros, skip=skip)
+    # NIJI_FORM_HEADERS=h1,h2: the inventory of those headers only (a test's or a plant's command).
+    only = set(os.environ["NIJI_FORM_HEADERS"].split(",")) if os.environ.get("NIJI_FORM_HEADERS") else None
+    inv, out = run(inc, work, jobs, macros_tsv=ctx.macros, only=only, skip=skip)
     _, _, diffs = report(inv, out, emit=lambda s: print("NOTE " + s))
     return fails + failing(diffs) + enforced(diffs)
 
