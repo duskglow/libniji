@@ -31,6 +31,10 @@
     {
       "host": "mei",
       "label": "locale-archive-load-cost-plants7"
+    },
+    {
+      "host": "mei",
+      "label": "locale-archive-load-cost-nx"
     }
   ],
   "rulings": [
@@ -41,6 +45,10 @@
     {
       "item": "LANG=C ls -l: fast profile shows +310..+440 instr (0.04%) vs base. Bisected to leg 2's niji-boundary edits, but no code that ls -l runs changed (ls has no COPY relocations and is BIND_NOW; LANG=C leaves the global locale handle unchanged, so the note is never read). Release profile (fat LTO, 1 CGU) is flat: ls -l empty dir 1033802 -> 1033801, ls -l /usr/lib/locale 4718261 -> 4718321 (spread ~190).",
       "recommendation": "accept as fast-profile codegen-unit drift (D-X.145); the shipped profile shows no regression"
+    },
+    {
+      "item": "Gate3 (direct tier, e3d7fa9bf) exits 1 on one test only: heap_meta_products find_over_200000_entries_bounds_its_address_space (36132 KiB > issue #21's 35000), in the products and native modes; 12798 passed. It fails on base 3c03c210b too (job findneed, 35960..37752 KiB), and on a merge-tree of origin/next + this branch (job nx, no commit made: 35328 KiB), so neither this story nor LOCALE-ADDRESS-SPACE-2's rework on next makes it pass on mei. The brief names no merge of next.",
+      "recommendation": "accept gate3 as green for this story (the red is base's; this branch lowers the number by 576 KiB) and route the find_over_200000 bound on mei to its own story"
     }
   ],
   "informational": [
@@ -48,7 +56,8 @@
     "Hash-probe archive lookup not done: the archive name hash function is not in the spec (D.1.6: a reader may scan); a black-box derivation and spec addition would come first.",
     "No plant on settled_category's codeset match (Some(true)): needs a codeset-mismatch archive record in the locale_data fixture.",
     "Gate 1 (locale-archive-load-cost-gate, e1/fcf976e71) found one story-caused failure (xtask compat_objects unit test still expected the pre-label text), fixed in e3d7fa9bf; gates 1 and 2 were stopped (2 had started on an unsynced tree) and their orphaned runners killed.",
-    "plants6 was started without the role path in its command line (so jobrun kept no tested-content record) and was stopped with kill-label at 2 min (rc 124); plants7 is the same run on e3d7fa9bf with the record."
+    "plants6 was started without the role path in its command line (so jobrun kept no tested-content record) and was stopped with kill-label at 2 min (rc 124); plants7 is the same run on e3d7fa9bf with the record.",
+    "Probe job nx (mei): `git merge-tree --write-tree origin/next HEAD` (clean, tree c3dddb2ae) archived to a scratch dir, `cargo xtask so` then the red test alone: still fails, 35328 KiB > 35000."
   ],
   "refused": [],
   "impact": [

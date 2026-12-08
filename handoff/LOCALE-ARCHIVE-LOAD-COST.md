@@ -3,7 +3,7 @@
 Leg 4: plants7 (mei, on e3d7fa9bf, with a tested-content record): 7 plants, 7 CAUGHT; results in
 handoff/LOCALE-ARCHIVE-LOAD-COST-plants.txt. Gate3 (direct tier, e3d7fa9bf): 12798 passed, 2 failed = heap_meta_products find_over_200000_entries_bounds_its_address_space in the products and native modes only (fails on base 3c03c210b too, job findneed; INFORMATIONAL); conformance 148/0. Code unchanged since
 e3d7fa9bf; this leg added only handoff/report commits. Nothing remains for this story; the two "Not done" items below
-are follow-up stories.
+are follow-up stories. The gate red also fails on base and on a merge-tree of next + this branch (job nx: 35328 KiB): RULING NEEDED in the report.
 
 Branch task/locale-archive-load-cost, base origin/next 3c03c210b, head: see `git log -1` (code head e3d7fa9bf; later
 commits are handoff/report only). Role mei:~/w/s2. Mei scratch: ~/work/locale-archive-load-cost/ (run.sh + summ.py =
