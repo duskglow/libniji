@@ -48,8 +48,13 @@ Claim posted: team channel #32. Decision id D-22.32 reserved (`ops reserve`).
   Nothing to do with the change; team #41. `sudo -n journalctl ...` to read the system journal was REFUSED
   (classifier); not retried. gate5 = the same with `~/bin/gate 16G` (the flow's limit).
 
-## Next steps
-0. jobwait gate5 (16G). Green: precheck with --jobs gate5,plants1 (static1 too if accepted).
+- gate5 (16G, same command under termwatch): GREEN, 21 suites, 11186 passed, 54 conformance, oom_kill=0, peak
+  11.9e9 B. Report: handoff/reports/PTHREAD-GETATTR-STATIC-TLS-SIZE.json. Then precheck1 (--jobs gate5,plants1).
+
+## Next steps (if a later shift is needed)
+- precheck1 red: fix what it names (plants1 predates the records-only fix 9d3d63671; if precheck calls it stale,
+  re-run plants as plants2 with the same file), new precheck label, update the report's jobs, handback-check.
+0. Done: jobwait gate5 (16G). Green: precheck with --jobs gate5,plants1 (static1 too if accepted).
    Old step, done: jobwait gate3. Red with run5/sigterm.txt: read the sender; if libniji code (pass2 = libniji processes) caused
    it, it is this branch's bug to fix; if a tool/test harness, post a finding and decide.
 1. `~/bin/jobwait` each (call it alone; no sleep). Gate red: `ops team read --open` / `team known-red` first.
