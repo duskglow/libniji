@@ -1819,10 +1819,13 @@ mod tests {
             ("v/a.transcript", ld),
             ("v/b.transcript", ld),
             ("v/getconf.transcript", "name: g\nclause: none (toy)\ncommand: getconf\narg: PAGESIZE\n"),
-            ("v/linked.transcript", "name: l\nclause: none (toy)\ncommand: ldconfig\nbind: lib /target/niji/lib\n"),
+            ("v/linked.transcript", "name: l\nclause: none (toy)\ncommand: ldconfig\nnamespace: user\nbind: lib /target/niji/lib\n"),
             ("v/bad.transcript", "command ldconfig\n"),
             ("v/notes.txt", ld),
         ];
+        // The products-naming fixture parses, so only its text makes it read them.
+        let linked = files.iter().find(|(f, _)| *f == "v/linked.transcript").map(|(_, t)| *t).unwrap_or_default();
+        assert_eq!(crate::transcript::command_of(linked).as_deref(), Some("ldconfig"));
         let lookup = |_: Option<&str>, _: &str| None;
         for (cmd, want) in [
             ("cargo xtask transcript check v/a.transcript", false),
@@ -1988,7 +1991,16 @@ mod tests {
         assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
         assert!(dir.join("src/src/value.txt").is_file() && !warm.join("copy-1").exists(), "a cold copy, the busy warm copy untouched");
         drop(held);
-        assert!(take_warm(&warm, 0).unwrap().is_some(), "the lock ends with its holder");
+        // A child another test thread is spawning shares the lock's open file description until its exec closes it
+        // (close-on-exec), so the lock may outlive `held` by that moment: try again, a bounded number of times.
+        let free = (0..1000).any(|_| {
+            let got = take_warm(&warm, 0).unwrap().is_some();
+            if !got {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            got
+        });
+        assert!(free, "the lock ends with its holder");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
