@@ -28,11 +28,9 @@ fn build(out: &Path, niji: bool) -> bool {
 
 /// Lines that differ from the reference by decision: the start of the line, the locale it is
 /// under (`*` any), and why. A recorded line that no longer differs fails the test.
-const KNOWN: [(&str, &str, &str); 2] = [
-    // Stateful encodings, which only the reference library's modules implement (D-6.8).
-    ("ISO-2022-JP <- ", "*", "stateful"),
-    ("UTF-7 <- ", "*", "stateful"),
-];
+/// None today: the stateful ISO-2022-JP and UTF-7, recorded here until D-6.22, convert as the
+/// reference does.
+const KNOWN: [(&str, &str, &str); 0] = [];
 
 #[test]
 fn iconv_behaviour_equals_the_reference() {

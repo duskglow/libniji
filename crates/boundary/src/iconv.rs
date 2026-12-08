@@ -76,9 +76,14 @@ fn load(cd: usize) -> KResult<(&'static [AtomicUsize], Conv)> {
 pub(crate) fn convert(cd: usize, args: KResult<IconvArgs<'_>>) -> KResult<usize> {
     let (words, mut conv) = load(cd)?;
     let r = match args? {
-        IconvArgs::Reset | IconvArgs::Flush => {
+        IconvArgs::Reset => {
             conv.reset();
             Ok(0)
+        }
+        IconvArgs::Flush(mut out) => {
+            let o = conv.flush(out.room());
+            out.advance(o.written);
+            o.result
         }
         IconvArgs::Convert(mut input, mut out) => {
             let o = conv.convert(input.bytes(), out.room(), locale::current());

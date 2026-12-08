@@ -30,7 +30,7 @@ same way: `bind_textdomain_codeset`, `fopen`'s `ccs=`). Decision: `records/pendi
    charmap's names, and the row names the charmap with the same fingerprint. The tool is
    reproducible: rerun it on the reference to regenerate the table and `csys/util/iconv-aliases.h`.
    Listed names whose conversion libniji has neither as a built-in nor as a charmap (EBCDIC and
-   double-byte IBM sets with no charmap, `ISO-2022-*`, `UTF-7`, ...) are not in the table and
+   double-byte IBM sets with no charmap, the `ISO-2022-*` family beyond ISO-2022-JP, ...) are not in the table and
    stay unsupported; names with a `/` in them are left out.
    A listed name that converts exactly as a built-in is a built-in name
    (`crates/core/src/iconv/mod.rs` `NAMES`, `csys/util/iconv-names.h`; for example `UHC`,

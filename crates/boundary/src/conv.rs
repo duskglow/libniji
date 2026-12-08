@@ -1100,8 +1100,9 @@ impl<T> niji_legacy::string_compat::Cursor for PtrCell<'_, T> {
 pub(crate) enum IconvArgs<'a> {
     /// No input and no output buffer: back to the initial state.
     Reset,
-    /// No input, an output buffer: write the shift sequence (none) and reset.
-    Flush,
+    /// No input, an output buffer: write what returns the target to its initial state, then
+    /// reset.
+    Flush(IconvOut<'a>),
     /// Convert the input into the output.
     Convert(IconvIn<'a>, IconvOut<'a>),
 }
@@ -1159,14 +1160,36 @@ pub(crate) unsafe fn iconv_args<'a>(inbuf: Option<&'a mut *mut i8>, inleft: Opti
     let out_given = outbuf.as_ref().is_some_and(|p| !p.is_null());
     let input = match inbuf {
         Some(p) if !p.is_null() => p,
-        _ => return Ok(if out_given { IconvArgs::Flush } else { IconvArgs::Reset }),
+        _ if !out_given => return Ok(IconvArgs::Reset),
+        _ => {
+            // UNSAFE(slice): see the function's safety contract.
+            #[allow(unsafe_code)]
+            // SAFETY: the caller's contract.
+            let out = unsafe { iconv_out(outbuf, outleft)? };
+            return Ok(IconvArgs::Flush(out));
+        }
     };
     let left = inleft.ok_or(Errno::EFAULT)?;
     // UNSAFE(slice): see the function's safety contract.
     #[allow(unsafe_code)]
     // SAFETY: the caller's contract.
     let data = unsafe { buf((*input).cast_const().cast::<c_void>(), *left)? };
-    let out = match (outbuf, outleft) {
+    // UNSAFE(slice): see the function's safety contract.
+    #[allow(unsafe_code)]
+    // SAFETY: the caller's contract.
+    let out = unsafe { iconv_out(outbuf, outleft)? };
+    Ok(IconvArgs::Convert(IconvIn { ptr: input, left, data }, out))
+}
+
+/// `iconv`'s output buffer (no room when either pointer is NULL).
+///
+/// # Safety
+/// As [`iconv_args`]: `*outbuf` points to `*outbytesleft` writable bytes.
+// UNSAFE(slice): the caller's output buffer becomes a slice.
+#[allow(unsafe_code)]
+#[inline(always)]
+unsafe fn iconv_out<'a>(outbuf: Option<&'a mut *mut i8>, outleft: Option<&'a mut usize>) -> KResult<IconvOut<'a>> {
+    Ok(match (outbuf, outleft) {
         (Some(p), Some(n)) if !p.is_null() => {
             // UNSAFE(slice): see the function's safety contract.
             #[allow(unsafe_code)]
@@ -1175,8 +1198,7 @@ pub(crate) unsafe fn iconv_args<'a>(inbuf: Option<&'a mut *mut i8>, inleft: Opti
             IconvOut { cells: Some((p, n)), data }
         }
         _ => IconvOut { cells: None, data: &mut [] },
-    };
-    Ok(IconvArgs::Convert(IconvIn { ptr: input, left, data }, out))
+    })
 }
 
 /// An argz vector held in a caller's `(char *argz, size_t len)` variables.

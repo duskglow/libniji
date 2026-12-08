@@ -104,6 +104,20 @@ fn pair(p: usize) -> [u8; 2] {
     [b(p / 94), b(p % 94)]
 }
 
+/// The JIS X 0208 character of row byte `r` and cell byte `c` (both 0x21..=0x7E, as ISO-2022-JP
+/// writes them) in this variant (0: none).
+pub(super) fn jis0208_at(r: u8, c: u8) -> u32 {
+    pointer(r | 0x80, c | 0x80).map_or(0, jis0208)
+}
+
+/// The JIS X 0208 row and cell bytes (0x21..=0x7E) of `c` in this variant, as EUC-JP writes it.
+pub(super) fn jis0208_of(c: u32) -> Option<[u8; 2]> {
+    let c16 = u16::try_from(c).ok()?;
+    let p = find(&JIS0208_CPS, &JIS0208_PTRS, c16, |p| jis0208(p) == c).or_else(|| JIS0208_CELLS.iter().find(|&&(_, x)| x == c).map(|&(p, _)| p))?;
+    let [r, k] = pair(p);
+    Some([r & 0x7F, k & 0x7F])
+}
+
 /// Encode `c`; `None` if EUC-JP has no character for it.
 pub(super) fn encode(c: u32, out: &mut [u8; 8]) -> Option<usize> {
     match c {
