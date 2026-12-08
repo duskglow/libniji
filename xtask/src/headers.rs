@@ -14,6 +14,7 @@
 //!   condition, except names the template owns and reserved names `headers/reserved.tsv` omits.
 //! * `@@if NAME`: `#if <condition>` with the condition of NAME in this header; the template owns NAME.
 //! * `@@owns A B ...`: the template owns these names too (it defines them itself under an `@@if`).
+//!   `KIND:NAME` owns only the row of that kind (`struct:statx`: the structure, not the function of that name).
 //! * `@@owns-macro A B ...`: the template defines these macros itself; their function rows are still emitted.
 //! * `@@value(NAME)` (inline): the C literal of NAME from `macros.tsv`.
 //! * `@@when NAME [KIND]`: `#if` with the condition of NAME, which the template does not own (KIND: of its
@@ -740,7 +741,7 @@ impl Gen<'_> {
             // A type-generic macro's function form (provider `generic`) has no prototype to declare: the C++
             // library or the header's template defines its overloads.
             let generic = kind == "function" && self.t.providers.get(&name).is_some_and(|p| p == "generic");
-            if kind == "include-error" || generic || owned.contains(&name) || (kind == "macro" && self.owned_macros.contains(&name)) || omitted(&self.t.reserved, &name) || self.is_covered(&name, &kind) || (kind == "enumerator" && self.emitted.contains(&format!("enumerator {name}"))) {
+            if kind == "include-error" || generic || owned.contains(&name) || owned.contains(&format!("{kind}:{name}")) || (kind == "macro" && self.owned_macros.contains(&name)) || omitted(&self.t.reserved, &name) || self.is_covered(&name, &kind) || (kind == "enumerator" && self.emitted.contains(&format!("enumerator {name}"))) {
                 continue;
             }
             // An enumerator of an enumeration declared in a structure's member (enumerators.tsv `member struct

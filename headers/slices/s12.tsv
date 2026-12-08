@@ -1,7 +1,7 @@
 # One row per header this slice ships (plan/headers.md section 4, "Adding a slice"). p1: 1 = the table P1 units of
 # spec/tools/header_check.py cover it (0: spec/tools/header_checks/s12.py has its own P1 units, with member offsets); uapi: the kernel UAPI headers P8 pairs it with (comma-separated), - for none.
 header	p1	uapi
-sys/socket.h	0	-
+sys/socket.h	0	asm/socket.h
 sys/un.h	0	-
 arpa/inet.h	0	-
 netdb.h	0	-
