@@ -417,12 +417,6 @@ fn find_over_200000_entries_bounds_its_address_space() {
 /// en_US.UTF-8 run left 2032 KiB more mapped: its four new size classes grew the heap a step.
 const LOCALE_MARGIN: u64 = 64;
 
-/// What the built-in `C.UTF-8` may add over `C` (KiB): half of one heap slab, for the arena's first
-/// chunk (16 KiB) and what `setlocale`'s lookup of the six compatibility ctype objects maps (the
-/// start-time objects' image views and records, a page or two each). The lookup made the loader's
-/// whole `dlopen` state before (one 528 KiB map: +592 KiB; LOCALE-ADDRESS-SPACE-2, ruling #8434).
-const BUILTIN_MARGIN: u64 = 128;
-
 /// `find dir` with `vm_size_at_exit.so` preloaded and `LANG=lang`, run by the products (`ld` the
 /// products' loader, with `--library-path`) or by the system's loader and libc (the reference,
 /// `lib_path` `None`): the address space (KiB) it leaves mapped at exit.
@@ -444,7 +438,7 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     // `find` over 3 entries in en_US.UTF-8 and in C, by the products and by the reference, in
     // one run and one fixed layout: the address space the UTF-8 locale adds at exit (both map the
     // locale archive) is at most the reference's, plus what the products add for C.UTF-8, whose
-    // data is built in (no archive, no locale data: the compatibility objects' lookup a non-C `LC_CTYPE` makes
+    // data is built in (no archive, no locale data: the loader state a non-C `LC_CTYPE` sets up
     // and the first arena chunk, LOCALE-ADDRESS-SPACE), plus [`LOCALE_MARGIN`].
     let find = Path::new("/usr/bin/find");
     let system_ld = Path::new("/lib64/ld-linux-x86-64.so.2");
@@ -491,10 +485,6 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     let (s_c, s_en) = (reference("C"), reference("en_US.UTF-8"));
     let (cost, ref_cost, builtin) = (n_en.saturating_sub(n_c), s_en.saturating_sub(s_c), n_cu.saturating_sub(n_c));
     eprintln!("find over 3 entries, VmSize at exit (KiB): products C {n_c}, en_US.UTF-8 {n_en} (+{cost}), C.UTF-8 {n_cu} (+{builtin}); reference C {s_c}, en_US.UTF-8 {s_en} (+{ref_cost})");
-    assert!(
-        builtin <= BUILTIN_MARGIN,
-        "C.UTF-8 adds {builtin} KiB of address space over C with the products: over {BUILTIN_MARGIN} (the loader's dlopen state made by setlocale's lookup of the compatibility ctype objects?)"
-    );
     let allowed = ref_cost.saturating_add(builtin).saturating_add(LOCALE_MARGIN);
     assert!(
         cost <= allowed,

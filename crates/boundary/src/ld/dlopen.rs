@@ -1228,101 +1228,6 @@ fn describe(l: &mut Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u
     }
 }
 
-/// Start-time object `k` read again from its memory image ([`image_view`], as `link` did): its
-/// reader and its symbol table; `interp` is `ld.so`'s index ([`adopt_start`]). The views are kept
-/// for the process's lifetime: they are the loader's copies. `None` when the image has no
-/// readable dynamic array.
-fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static>)> {
-    let mut views = [(0usize, 0usize); 3];
-    let o = if k == interp {
-        own_object(Native::INTERP.as_bytes(), &mut views)
-    } else {
-        let w = super::start_obj(k);
-        let at = |v: u64| usize::try_from(v).unwrap_or(0);
-        let prog = start::Program { phdr: at(w[0]), phnum: at(w[1]), entry: 0 };
-        let elf = image_view(&prog, at(w[2]), b"", &mut views, true);
-        let Ok(Some(dynm)) = elf.dynamic() else { return None };
-        // Its static block, so a `dlopen`ed object's TLS relocation against one of its
-        // symbols finds the place (DL-16d).
-        let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
-        let mut o = Obj { elf, dynm, bias: w[2], name: b"", tls };
-        o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
-        o
-    };
-    let mut s = Object::new(o.dynm).ok()?;
-    // The program's canonical PLT entries define their functions for later objects too.
-    if k == 0 {
-        s.mark_program();
-    }
-    Some((o, s))
-}
-
-/// The start-time objects' records as `dlsym` reads them before the loader's state exists
-/// ([`start_scope`]): `0..total` in the start's global scope order, `ld.so` included as
-/// [`adopt_start`] includes it. All-zero is the empty table.
-struct StartScope {
-    objs: Records<Obj<'static>>,
-    syms: Records<Object<'static>>,
-}
-
-/// [`StartScope`]'s address (0: not made yet), in a page of its own.
-static START_SCOPE: AtomicUsize = AtomicUsize::new(0);
-
-/// The start's global scope for a `dlsym(RTLD_DEFAULT)` made before any `dlopen` (the legacy
-/// ctype objects the first non-"C" `setlocale` looks up, LOCALE-ADDRESS-SPACE-2): the start-time
-/// objects' readers and symbol tables, read once ([`start_object`]) and adopted by
-/// [`adopt_start`] later, so the loader's state (528 KiB of address space for [`CAP`] objects)
-/// is made only by the calls that need more than this lookup. `None` without start records, past
-/// [`CAP`] objects, or without memory: the caller then takes the loader's state. Only the holder
-/// of `STATE` calls this.
-pub(super) fn start_scope() -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
-    let n = START_N.load(Acquire);
-    if n == 0 || n >= CAP {
-        return None;
-    }
-    let interp = START_INTERP.load(Relaxed).min(n);
-    let total = if interp < n { n } else { n.saturating_add(1) };
-    let sc = match start_scope_if_made() {
-        Some(sc) => sc,
-        None => {
-            let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32 | MAP_NORESERVE_I32;
-            let at = raw::mmap(0, size_of::<StartScope>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0).ok()?;
-            // UNSAFE(slice): the start scope's records in their own mapping.
-            #[allow(unsafe_code)]
-            // SAFETY: `at` is a private read-write mapping of size_of::<StartScope>() bytes, page-aligned, made
-            // just above and never unmapped; a zeroed StartScope is valid (two empty `Records`: integers).
-            // Only the `STATE` holder reaches here, and it publishes the address only once the records are
-            // written, so this is the only reference.
-            let sc = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<StartScope>(at) };
-            if !sc.objs.reserve(total) || !sc.syms.reserve(total) {
-                return None;
-            }
-            for k in 0..total {
-                let (o, s) = start_object(k, interp)?;
-                if !sc.objs.set(k, o) || !sc.syms.set(k, s) {
-                    return None;
-                }
-            }
-            START_SCOPE.store(at, Release);
-            sc
-        }
-    };
-    Some((sc.objs.slice(total)?, sc.syms.slice(total)?))
-}
-
-/// The [`StartScope`] [`start_scope`] made, if it did.
-fn start_scope_if_made() -> Option<&'static StartScope> {
-    let at = START_SCOPE.load(Acquire);
-    if at == 0 {
-        return None;
-    }
-    // UNSAFE(slice): the start scope's records in their own mapping.
-    #[allow(unsafe_code)]
-    // SAFETY: a nonzero START_SCOPE is a StartScope [`start_scope`] wrote whole before publishing it,
-    // in a mapping never unmapped; it is never written again, so shared references are sound.
-    Some(unsafe { &*core::ptr::with_exposed_provenance::<StartScope>(at) })
-}
-
 /// Read the start-time objects again from their memory images ([`image_view`], as `link` did) and
 /// make them the first nodes, all global, never unloaded. `ld.so` itself joins (global, last) when
 /// no object named it at start. False when `link` did not run (no records).
@@ -1333,15 +1238,32 @@ fn adopt_start(l: &mut Loader) -> bool {
     if n == 0 || n >= CAP {
         return false;
     }
-    // `ld.so` at its own index, or joining last (index `n`).
-    let interp = START_INTERP.load(Relaxed).min(n);
+    let mut interp = START_INTERP.load(Relaxed);
     let total = if interp < n { n } else { n.saturating_add(1) };
-    // The records `dlsym` read before this state existed, when it did ([`start_scope`]).
-    let read = start_scope_if_made();
     for k in 0..total {
+        // The views are kept for the process's lifetime: they are the loader's copies.
+        let mut views = [(0usize, 0usize); 3];
         let w = super::start_obj(k);
-        let made = read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
-        let Some((o, s)) = made.or_else(|| start_object(k, interp)) else { return false };
+        let o = if k == interp || k == n {
+            interp = k;
+            own_object(Native::INTERP.as_bytes(), &mut views)
+        } else {
+            let at = |v: u64| usize::try_from(v).unwrap_or(0);
+            let prog = start::Program { phdr: at(w[0]), phnum: at(w[1]), entry: 0 };
+            let elf = image_view(&prog, at(w[2]), b"", &mut views, true);
+            let Ok(Some(dynm)) = elf.dynamic() else { return false };
+            // Its static block, so a `dlopen`ed object's TLS relocation against one of its
+            // symbols finds the place (DL-16d).
+            let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
+            let mut o = Obj { elf, dynm, bias: w[2], name: b"", tls };
+            o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
+            o
+        };
+        let Ok(mut s) = Object::new(o.dynm) else { return false };
+        // The program's canonical PLT entries define their functions for later objects too.
+        if k == 0 {
+            s.mark_program();
+        }
         l.objs.set(k, o);
         l.syms.set(k, s);
         // `l_name` when the start linked none: the program's is "", another object's its DT_SONAME (NUL-terminated in the
