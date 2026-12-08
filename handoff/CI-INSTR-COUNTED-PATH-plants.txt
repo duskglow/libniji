@@ -1,0 +1,8 @@
+# CI-INSTR-COUNTED-PATH plants: the counted-only path's checks (xtask/src/bench.rs). Run with
+# cargo xtask plants handoff/CI-INSTR-COUNTED-PATH-plants.txt --dir <new RAM dir>
+limits-dropped | xtask/src/bench.rs | lit:    v.failures.extend(check_instr_limits(k.limits, k.cpu, &c.instr, k.selected, k.counted)); ==> | cargo test -p xtask --bin xtask -- bench::tests::a_counted_only_run | msg:a_counted_only_run_checks_the_instruction_limits.*FAILED|panicked
+spread-selected-only | xtask/src/bench.rs | lit:        spread_rows.extend(c.instr_range.keys().cloned()); ==> | cargo test -p xtask --bin xtask -- bench::tests::a_counted_only_run | msg:a_counted_only_run_checks_the_instruction_limits.*FAILED|panicked
+time-only-ignored | xtask/src/bench.rs | lit:    let Some(names) = time_only else { return Ok(Vec::new()) }; ==> let Some(names) = time_only.filter(|_| false) else { return Ok(Vec::new()) }; | cargo test -p xtask --bin xtask -- bench::tests::time_only | msg:time_only_times_the_named_benches_alone.*FAILED|panicked
+untimed-judged | xtask/src/bench.rs | lit:        if !timed.contains(bench) { ==> if timed.is_empty() { | cargo test -p xtask --bin xtask -- bench::tests::a_timed_start_up_row | msg:a_timed_start_up_row_over_its_bound.*FAILED|panicked
+startup-bound-ignored | xtask/src/bench.rs | lit:        if got > limit { ==> if got > limit * 2.0 { | cargo test -p xtask --bin xtask -- bench::tests::a_timed_start_up_row | msg:a_timed_start_up_row_over_its_bound.*FAILED|panicked
+met-line-old-form | xtask/src/bench.rs | lit:    if timed.len() == benches.len() { ==> if !timed.is_empty() || timed.len() == benches.len() { | cargo test -p xtask --bin xtask -- bench::tests::the_success_line | msg:the_success_line_names.*FAILED|panicked
