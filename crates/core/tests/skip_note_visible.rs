@@ -1,6 +1,7 @@
 //! A test that skips because its tool is missing says so (MSGFMT-SILENT-PASS): `skip_note::skipped` writes
 //! its line to the real stderr (libtest does not capture that, so `cargo test` shows it for a passing
-//! test) and to the file `NIJI_SKIP_LOG` names (what `cargo xtask nextest` collects), and
+//! test) and to the file `NIJI_SKIP_LOG` names (what `cargo xtask nextest` collects), `skip_note::measured`
+//! writes a cost test's measured number there the same way (COST-TEST-COUNTS: a passing run records it), and
 //! `skip_note::missing` answers yes for the tools `NIJI_FORCE_NO_TOOLS` names and no for a tool that
 //! exists. The checks run a child copy of this test binary, so the environment is the test's own.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
@@ -22,6 +23,7 @@ fn child_probe() {
     let answer = format!("sh={} msgfmt-forced-or-absent={} nosuchtool={}\n", skip_note::missing("sh"), skip_note::missing("msgfmt"), skip_note::missing("niji-no-such-tool-xyz"));
     let _ = std::io::stdout().write_all(answer.as_bytes());
     skip_note::skipped("no msgfmt (probe)");
+    skip_note::measured("probe pair: 7 instructions (bound 9)");
 }
 
 /// Run the child with `envs`; (its stdout, its stderr, the skip log's text).
@@ -46,9 +48,11 @@ fn a_skip_prints_one_line_and_is_logged() {
     // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no avoidable environment dependence).
     let (_, err, log) = run_child("line", &[]);
     let want = "SKIPPED skip_note_visible: no msgfmt (probe)\n";
+    let count = "COUNT skip_note_visible: probe pair: 7 instructions (bound 9)\n";
     assert_eq!(err.lines().filter(|l| l.starts_with("SKIPPED ")).count(), 1, "stderr: {err}");
     assert!(err.contains(want), "stderr: {err}");
-    assert_eq!(log, want);
+    assert!(err.contains(count), "a measured count is printed like a skip (COST-TEST-COUNTS); stderr: {err}");
+    assert_eq!(log, format!("{want}{count}"), "the skip log records the skip and the measured count, in order");
 }
 
 #[test]

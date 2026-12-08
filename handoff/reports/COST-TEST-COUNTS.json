@@ -1,0 +1,15 @@
+{"task": "COST-TEST-COUNTS",
+ "result": "cost/count tests record their numbers as COUNT lines in the existing NIJI_SKIP_LOG (printed by cargo xtask nextest, kept in target/affected.log); PAIR_BOUND 2100 -> 1662 from the gate's count; skip log made per-run (fixes a cross-step race); #160 premise false (15 consts), left to its own story",
+ "branch": "task/cost-test-counts", "head": "9d715f370",
+ "jobs": [{"host": "mei", "label": "cost-test-counts-gate2"}, {"host": "mei", "label": "cost-test-counts-plants"}],
+ "rulings": [{"item": "#160: move all 15 bound consts of hot_text_products.rs to one keyed table", "recommendation": "own story (coordinator agreed, #9218)"}],
+ "informational": [
+  "PAIR_BOUND calibrated 11-20 on Zen 1 (1911/2063); today measured only on Skylake-SP (1620/1629): a Zen 1 CI pass above 1662 would show its COUNT line; fix per host class, not by raising",
+  "Non-blocking fault ratios above bound on Skylake-SP (were hidden by nextest): setlocale+printf 1129/1103, dynamic locale 1657/1410, dynamic tool 1672/1440"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "passing gate records cost/count test numbers (16 COUNT lines in target/affected.log)", "before": 0, "after": 16, "unit": "lines", "measured": true},
+  {"kind": "coverage", "what": "PAIR_BOUND foreign malloc/free pair", "before": 2100, "after": 1662, "unit": "instr/pair bound", "measured": true},
+  {"kind": "correctness", "what": "concurrent affected steps no longer erase each other's SKIPPED/COUNT lines", "before": null, "after": null, "unit": null, "measured": false}
+ ]}
