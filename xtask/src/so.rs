@@ -740,7 +740,43 @@ fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path, profile: 
             }
         }
     }
-    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))
+    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))?;
+    check_boundary_watch(&dir.join("build"))
+}
+
+/// The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
+include!("../../crates/boundary/csys_deps.rs");
+
+/// PRODUCT-BUILD-BOUNDARY-ONCE: niji-boundary's build script in `build` (a cargo target directory's `<profile>/build`)
+/// watches what it compiles, so that a csys/ file it does not compile (a utility, a start file) leaves the crate
+/// built and a file it compiles rebuilds it: it watches the sources' directory `csys/src`, not all of `csys/`, and
+/// every file outside `csys/src` that its compiles read (their dependency output, `out/csys_*.d`). Each run of the
+/// script that left dependency output is checked; a run of an older script (none) is not.
+fn check_boundary_watch(build: &Path) -> Result<(), String> {
+    for e in fs::read_dir(build).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("niji-boundary-")) {
+        let deps: Vec<PathBuf> = fs::read_dir(e.path().join("out")).into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.extension().is_some_and(|x| x == "d")).collect();
+        if deps.is_empty() {
+            continue;
+        }
+        let output = e.path().join("output");
+        let text = fs::read_to_string(&output).map_err(|err| format!("{}: {err}", output.display()))?;
+        let watched: BTreeSet<PathBuf> = text.lines().filter_map(|l| l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed="))).map(|p| lexical(Path::new(p))).collect();
+        let Some(src) = watched.iter().find(|p| p.ends_with("csys/src")).cloned() else {
+            return Err(format!("so: {} does not watch csys/src: a changed or added C source would leave niji-boundary built (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display()));
+        };
+        if let Some(p) = watched.iter().find(|p| p.ends_with("csys")) {
+            return Err(format!("so: {} watches all of {}: a change to a csys/ file it does not compile rebuilds niji-boundary in every product build (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display(), p.display()));
+        }
+        let mut missed = BTreeSet::new();
+        for d in &deps {
+            let text = fs::read_to_string(d).map_err(|err| format!("{}: {err}", d.display()))?;
+            missed.extend(depfile_paths(&text).iter().map(|p| lexical(p)).filter(|p| !p.starts_with(&src) && !watched.contains(p)));
+        }
+        if let Some(first) = missed.first() {
+            return Err(format!("so: {} does not watch {} file(s) its compiles read (first {}): a change to them would leave niji-boundary built (PRODUCT-BUILD-BOUNDARY-ONCE)", output.display(), missed.len(), first.display()));
+        }
+    }
+    Ok(())
 }
 
 /// The files of `paths` inside `root` (outside `target/`) that [`tag_covers`] leaves out, comma-separated; `None`
@@ -2958,6 +2994,10 @@ fn check_products_tag(release: &Path, tag: &str) -> Result<(), String> {
 /// builds there (`run_ldso_trace` and the tests that call it use `ld-prefix`, finding #6821).
 pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
+    // ICONV-CJK-STARTUP-2 (#7456): an interpreter built now carries this tree's tag and refuses a C library left by
+    // an earlier tree (D-27.22); say so here, before the build, rather than at the first program the runner starts.
+    let tag = build_tag(root);
+    products_of_this_tree(&root.join("target/niji/libc.so.6"), &tag)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-native", ..LD_BUILD };
@@ -2965,7 +3005,7 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &build_tag(root))?;
+    let ld = LdLink::prepare(root, &cc, &work, &build.raw_archive(&product, profile), &tag)?;
     ld.link(&cc, &ld.entry, &ld.archive, out)
 }
 
@@ -4865,6 +4905,15 @@ mod tests {
         assert!(e.contains("not built from this tree") && e.contains("cargo xtask so"), "{e}");
         fs::write(&so, lib(b"src-0123456789abcdef")).unwrap();
         assert_eq!(products_of_this_tree(&so, "src-0123456789abcdef"), Ok(()));
+        // #7456: the native runner's interpreter (`build_native_ld`) refuses another tree's products before it
+        // builds anything, with the same message.
+        let tree = dir.join("tree");
+        fs::create_dir_all(tree.join("target/niji")).unwrap();
+        fs::write(tree.join("target/niji/.profile"), "fast").unwrap();
+        fs::write(tree.join("target/niji/libc.so.6"), lib(b"src-fedcba9876543210")).unwrap();
+        let e = build_native_ld(&tree, "/opt/niji", &dir.join("ld.so")).unwrap_err();
+        assert!(e.contains("not built from this tree") && e.contains("cargo xtask so"), "{e}");
+        assert!(!tree.join("target/product").exists(), "build_native_ld built before it checked the products' tag");
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -4999,6 +5048,36 @@ mod tests {
         let text = format!("{r}/target/product/release/libc.a: {r}/crates/dep/src/f.rs {r}/crates/a\\ b.rs\n\n{r}/crates/dep/src/f.rs:\n");
         assert_eq!(depinfo_paths(&text), vec![root.join("crates/dep/src/f.rs"), root.join("crates/a b.rs")]);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn boundarys_build_script_must_watch_what_it_compiles_and_no_more() {
+        // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): niji-boundary's build script watches csys/src and every
+        // file its compiles read outside it (the compiler's dependency output), never all of csys/; the check
+        // names a header left unwatched, a whole-csys/ watch and a missing csys/src watch; a run that left no
+        // dependency output (an older script) is not checked
+        let build = std::env::temp_dir().join(format!("niji-bwatch-{}", std::process::id()));
+        let run = build.join("niji-boundary-0123abcd");
+        fs::create_dir_all(run.join("out")).unwrap();
+        fs::create_dir_all(build.join("niji-boundary-old/out")).unwrap();
+        fs::write(build.join("niji-boundary-old/output"), "cargo:rerun-if-changed=/w/crates/boundary/../../csys\n").unwrap();
+        let (src, hdr, sys) = ("/w/crates/boundary/../../csys/src/sys/a.c", "/w/crates/boundary/../../csys/include/niji_sys.h", "/usr/lib/gcc/x/13/include/std\\ def.h");
+        fs::write(run.join("out/csys_0.d"), format!("/w/t/out/csys_0.o: {src} \\\n {hdr} \\\n {sys}\n")).unwrap();
+        assert_eq!(depfile_paths(&fs::read_to_string(run.join("out/csys_0.d")).unwrap()), [src, hdr, "/usr/lib/gcc/x/13/include/std def.h"].map(PathBuf::from));
+        let watch = |lines: &[&str]| fs::write(run.join("output"), lines.iter().map(|l| format!("cargo:rerun-if-changed={l}\n")).collect::<String>()).unwrap();
+        let (dir, sys) = ("/w/crates/boundary/../../csys/src", "/usr/lib/gcc/x/13/include/std def.h");
+        watch(&[dir, "jcc_pad.rs", hdr, sys]);
+        assert_eq!(check_boundary_watch(&build), Ok(()));
+        watch(&[dir, sys]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("does not watch 1 file(s)") && e.contains("/w/csys/include/niji_sys.h"), "{e}");
+        watch(&[dir, hdr, sys, "/w/crates/boundary/../../csys"]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("watches all of /w/csys"), "{e}");
+        watch(&[hdr, sys]);
+        let e = check_boundary_watch(&build).unwrap_err();
+        assert!(e.contains("does not watch csys/src"), "{e}");
+        let _ = fs::remove_dir_all(&build);
     }
 
     #[test]

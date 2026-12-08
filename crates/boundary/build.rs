@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 include!("jcc_pad.rs");
+include!("csys_deps.rs");
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
@@ -49,8 +50,14 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap_or_default());
     let cc = env::var("CC").unwrap_or_else(|_| "cc".into());
     let ar = env::var("AR").unwrap_or_else(|_| "ar".into());
-    println!("cargo:rerun-if-changed={}", csys.display());
+    // PRODUCT-BUILD-BOUNDARY-ONCE: watch what this script compiles, not all of csys/ (the utilities, start files and
+    // nonshared objects are `cargo xtask so`'s, and a change to them rebuilt this crate in every product build). The
+    // sources' directory is watched whole, so an added or removed source reruns the scan; cargo watches a directory
+    // recursively, so the three sources there that `cargo xtask so` assembles itself (below) stay watched. Every
+    // other file is a header a compile read, from the compiler's dependency output ([`depfile_paths`]).
+    println!("cargo:rerun-if-changed={}", csys.join("src").display());
     println!("cargo:rerun-if-changed=jcc_pad.rs");
+    println!("cargo:rerun-if-changed=csys_deps.rs");
     println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rerun-if-env-changed=AR");
 
@@ -74,6 +81,7 @@ fn main() {
     // The interpreter's names for tools (`strcmp`, VALGRIND-LDSO-SYMBOLS) belong to ld.so's link alone.
     srcs.retain(|p| !matches!(p.file_name().and_then(|n| n.to_str()), Some("entry.S" | "compat_aliases.S" | "ld_names.S")));
     let mut objs = Vec::new();
+    let mut read = std::collections::BTreeSet::new();
     for (i, src) in srcs.iter().enumerate() {
         // The math forwarders call Rust functions that exist only in the products that own
         // them (D-10.7): elsewhere they are compiled for checking but not archived.
@@ -87,6 +95,7 @@ fn main() {
             _ => true,
         };
         let obj = out.join(format!("csys_{i}.o"));
+        let dep = out.join(format!("csys_{i}.d"));
         let mut cmd = Command::new(&cc);
         // The hot kernels keep every jump off 32-byte boundaries (D-4.67, jcc_pad.rs).
         let jcc_pad = src.file_name().and_then(|n| n.to_str()).is_some_and(|n| JCC_PAD_FILES.contains(&n));
@@ -96,6 +105,7 @@ fn main() {
         cmd.args(["-std=c17", "-O2", "-fPIC", "-ffreestanding", "-fno-builtin", "-nostdlib", "-ffunction-sections", "-fdata-sections",
                   "-fno-stack-protector", "-falign-functions=64", "-Wall", "-Wextra", "-Werror"])
             .arg(if linked { "-c" } else { "-fsyntax-only" })
+            .arg("-MD").arg("-MF").arg(&dep)
             .args(export.then_some("-DNIJI_EXPORT"))
             .args(runtime.then_some("-DNIJI_RUNTIME"))
             .args(ld.then_some("-DNIJI_LD"))
@@ -113,6 +123,13 @@ fn main() {
             }
             other => fail(&format!("compiling {} failed: {other:?}", src.display())),
         }
+        let text = fs::read_to_string(&dep).unwrap_or_else(|e| fail(&format!("{}: {e} (the compiler's dependency output for {})", dep.display(), src.display())));
+        read.extend(depfile_paths(&text));
+    }
+    // The headers and other files the compiles read outside the watched sources' directory.
+    let src_dir = csys.join("src");
+    for p in read.iter().filter(|p| !p.starts_with(&src_dir)) {
+        println!("cargo:rerun-if-changed={}", p.display());
     }
     let lib = out.join("libniji_csys.a");
     let _ = fs::remove_file(&lib);
