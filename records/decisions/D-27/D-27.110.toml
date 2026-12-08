@@ -1,0 +1,10 @@
+id = "D-27.110"
+section = "s26-29"
+spec = "§27.1, §27.4"
+ann = "—"
+status = "active"
+story = "DL-NAMESPACES"
+date = "2026-12-08"
+body = '''
+**Link-map namespaces: lookup, readers, ids and refusals (DL-22 `DL-NAMESPACES`; plan/ph14/design.md §11a; probe `tools/probe/dl/namespaces` N-1..N-11; R14-11 (a)).** Each namespace has its own object chain, global scope and `STB_GNU_UNIQUE` table, and objects are matched (soname, given name, file identity) within it. The global scope of a namespace other than 0 is the root of its first `dlmopen` and the root's dependencies, later objects are local, and `RTLD_GLOBAL` with a namespace other than 0 is refused with `invalid mode: Invalid argument` (N-2, N-6, N-7). `dlopen` loads into the caller's namespace and `RTLD_DEFAULT` and `RTLD_NEXT` search it (N-11), a handle its own local scope from any caller, `dlopen(NULL)` is the program from any namespace, `dlmopen(LM_ID_BASE, …)` is `dlopen` (N-1, N-2). TLS module IDs are one process-wide space (N-8). `dl_iterate_phdr` walks the caller's namespace; `_dl_find_object` and `dladdr` search all of them, so the `_dl_find_object` unwinder crosses namespaces (N-3, N-9). `RTLD_DI_LMID` is the namespace's id; an emptied namespace keeps its `r_next` entry with `r_map` NULL and its id is reused lowest first (N-5, N-9). No fixed number of namespaces (R14-11 (a)): a differences row, since the reference refuses the 16th with `no more namespaces available for dlmopen()`. The other texts are the reference's (N-6). Nothing at start: the namespace table is made by the first `dlmopen` of a namespace other than 0. Open: whether `libc.so.6` is one per process or one per namespace (design §11a item 1, challenge #9393, recommended one per process: libniji's C library keeps its per-thread state at fixed thread-block offsets, which a second copy would share).
+'''
