@@ -123,6 +123,17 @@ fn mutexattr_roundtrip() {
     t::pthread_mutexattr_getprotocol(&a, Some(&mut v));
     assert_eq!(v, 2);
     assert_eq!(t::pthread_mutexattr_setprotocol(&mut a, 7), EINVAL);
+    // §22.4 Protocols (D-22.33, probed): a ceiling never set reads as the SCHED_FIFO minimum, on
+    // the attribute and on a priority-protected mutex made from it; 0 is out of range.
+    t::pthread_mutexattr_getprioceiling(&a, Some(&mut v));
+    assert_eq!(v, 1, "a fresh attribute's ceiling");
+    let mut m = pthread_mutex_t { __size: [0; 40] };
+    assert_eq!(t::pthread_mutex_init(&mut m, &a), 0);
+    v = -1;
+    assert_eq!(t::pthread_mutex_getprioceiling(&m, Some(&mut v)), 0);
+    assert_eq!(v, 1, "a priority-protected mutex's ceiling from a fresh attribute");
+    assert_eq!(t::pthread_mutex_destroy(&mut m), 0);
+    assert_eq!(t::pthread_mutexattr_setprioceiling(&mut a, 0), EINVAL);
     assert_eq!(t::pthread_mutexattr_setprioceiling(&mut a, 10), 0);
     t::pthread_mutexattr_getprioceiling(&a, Some(&mut v));
     assert_eq!(v, 10);

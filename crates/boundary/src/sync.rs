@@ -117,11 +117,27 @@ fn word0(w: KResult<&[AtomicU32]>) -> KResult<&AtomicU32> {
 
 // ------------------------------------------------------------------------------ mutexes
 
-/// `pthread_mutex_init`: the attribute's type, protocol, robustness and sharing.
+/// `pthread_mutex_init`: the attribute's type, protocol, robustness and sharing. A
+/// priority-protected mutex gets the attribute's ceiling ([`attr_ceiling`]: the `SCHED_FIFO`
+/// minimum when none was set); every other kind stores none, so it asks the kernel nothing.
 pub fn mutex_init(m: MutexParts<'_>, attr: KResult<Option<&[AtomicU32]>>) -> KResult<()> {
     let a = attr?.and_then(|w| w.first()).map_or(0, |x| x.load(Relaxed));
-    mutex_of(m)?.init(mattr::kind(a), mattr::ceiling(a));
+    let kind = mattr::kind(a);
+    let ceiling = if kind & ps::KIND_PP != 0 { attr_ceiling(a) } else { 0 };
+    mutex_of(m)?.init(kind, ceiling);
     Ok(())
+}
+
+/// D-22.33: the ceiling an attribute value carries; one never set (0 in the encoding, the value
+/// `pthread_mutexattr_init` leaves) reads as the `SCHED_FIFO` minimum, the lowest value
+/// `pthread_mutexattr_setprioceiling` accepts (probed: the reference answers 1 for a fresh
+/// attribute and for a priority-protected mutex made from it). The kernel's minimum, as the
+/// setter's range check reads it; 1 (Linux's fixed minimum, sched(7)) if it cannot answer.
+fn attr_ceiling(a: u32) -> u32 {
+    match mattr::ceiling(a) {
+        0 => CSys.sched_get_priority_min(SCHED_FIFO).ok().and_then(|v| u32::try_from(v).ok()).unwrap_or(1),
+        c => c,
+    }
 }
 
 /// `pthread_mutex_destroy`.
@@ -343,9 +359,9 @@ pub fn mutexattr_setprioceiling(w: KResult<&[AtomicU32]>, c: c_int) -> KResult<(
     attr_update(w, mattr::CEILING_MASK, u32::try_from(c).unwrap_or(0) << mattr::CEILING_SHIFT)
 }
 
-/// `pthread_mutexattr_getprioceiling`.
+/// `pthread_mutexattr_getprioceiling`: the `SCHED_FIFO` minimum until one is set (D-22.33).
 pub fn mutexattr_getprioceiling(w: KResult<&[AtomicU32]>) -> KResult<c_int> {
-    Ok(c_int::try_from(mattr::ceiling(attr_word(w)?.load(Relaxed))).unwrap_or(0))
+    Ok(c_int::try_from(attr_ceiling(attr_word(w)?.load(Relaxed))).unwrap_or(0))
 }
 
 /// `pthread_mutexattr_setrobust`: STALLED (0) or ROBUST (1).
