@@ -371,9 +371,7 @@ fn harness_relay_names_a_failed_exec_and_its_errno() {
         eprintln!("SKIP harness_relay_names_a_failed_exec_and_its_errno: no /proc/self/fd (proc is not mounted)");
         return;
     }
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_relay_exec");
+    let exe = private_oracle("page_faults_relay_exec");
     build(&exe);
     let file = std::fs::File::open(&exe).unwrap(); // std opens it close-on-exec
     let via = format!("/proc/self/fd/{}", file.as_raw_fd());
@@ -507,9 +505,7 @@ fn init_short_programs_stay_within_their_page_fault_bounds() {
     // measured: the probes' own (`probe_locale_archive`), or the host's where that cannot be made.
     let all = Command::new("locale").arg("-a").output().expect("locale -a");
     assert!(String::from_utf8_lossy(&all.stdout).lines().any(|l| l == "en_US.utf8"), "en_US.UTF-8 is not installed (locale-gen en_US.UTF-8)");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji");
+    let exe = private_oracle("page_faults_niji");
     build(&exe);
     let (t, l) = (faults(&exe, "true"), faults(&exe, "locale"));
     let Some(reference) = reference_probe(false) else { return };
@@ -521,34 +517,78 @@ fn init_short_programs_stay_within_their_page_fault_bounds() {
 /// or as a position-independent dynamic program, with the host's compiler, in `target/test-oracles`; run with
 /// [`faults`] like the products' probe, on the same host, it is the denominator of every fault ratio. `None`,
 /// with the reason printed, where the host's C library has no static archive.
-fn reference_probe(dynamic: bool) -> Option<PathBuf> {
-    let dir = root().join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join(if dynamic { "page_faults_reference_dyn" } else { "page_faults_reference" });
+fn reference_probe(dynamic: bool) -> Option<PrivateOracle> {
+    let exe = private_oracle(if dynamic { "page_faults_reference_dyn" } else { "page_faults_reference" });
     let link: &[&str] = if dynamic { &["-fPIE", "-pie"] } else { &["-static"] };
-    // Several tests (separate processes under nextest) build it at once: each links a file of its own and renames
-    // it into place, so a test staging the program ([`stage`]) never copies one another test is still writing (a
-    // shared output read ENOEXEC once). The name holds a per-call number besides the process id: under `cargo test`
-    // the tests are threads of one process (two threads linking one `<pid>.part` renamed it away from each other).
-    static LINK: AtomicUsize = AtomicUsize::new(0);
-    let n = LINK.fetch_add(1, Ordering::Relaxed);
-    let part = dir.join(format!("{}.{}.{n}.part", exe.file_name().and_then(|n| n.to_str()).unwrap_or("ref"), std::process::id()));
     let o = Command::new("cc")
         .args(["-std=gnu17", "-O1", "-fno-builtin"])
         .args(link)
         .arg(root().join("crates/core/tests/oracle/page_faults.c"))
         .arg("-o")
-        .arg(&part)
+        .arg(&*exe)
         .stdin(Stdio::null())
         .output()
         .expect("cc");
     if !o.status.success() {
         eprintln!("SKIP: page_faults.c does not link against the host's C library ({}): {}", if dynamic { "dynamic" } else { "static" }, String::from_utf8_lossy(&o.stderr).trim());
-        let _ = std::fs::remove_file(&part);
         return None;
     }
-    std::fs::rename(&part, &exe).expect("rename the reference probe into place");
     Some(exe)
+}
+
+/// HOTTEXT-REFERENCE-COPY-RACE: a program this file links into `target/test-oracles`, under a name no other
+/// call uses (`<name>.<pid>.<n>`), removed when dropped. [`stage`] copies the program with `cp`, which refuses a
+/// source whose name was replaced while it copied; a shared name (`page_faults_reference`, which every call relinked
+/// and renamed into place) was replaced under another test's copy (canary train 1122, `cp: skipping file ...
+/// as it was replaced while being copied`). Written directly by `cc -o`, a shared name could also be copied half
+/// written by a concurrent run of the same test. Every call already linked its own program, so a private name
+/// costs no extra link. The number tells apart the threads of one process (`cargo test`).
+fn private_oracle(name: &str) -> PrivateOracle {
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let dir = root().join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    PrivateOracle(dir.join(format!("{name}.{}.{n}", std::process::id())))
+}
+
+/// The path of a [`private_oracle`]; the file is removed when this is dropped (a failing test unwinds through it).
+struct PrivateOracle(PathBuf);
+
+impl std::ops::Deref for PrivateOracle {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+#[test]
+fn harness_private_oracles_are_never_shared_and_go_when_dropped() {
+    // HOTTEXT-REFERENCE-COPY-RACE: no spec clause (this file's harness, `private_oracle`). Two calls for one
+    // program never get one path (a shared one could be replaced or half written under another test's `cp`),
+    // and each file is gone once its guard is dropped, so the per-call names do not pile up in the target.
+    let made: Vec<PrivateOracle> = (0..32).map(|_| private_oracle("page_faults_reference")).collect();
+    let mut paths: Vec<PathBuf> = made.iter().map(|o| o.to_path_buf()).collect();
+    paths.sort();
+    paths.dedup();
+    assert_eq!(paths.len(), made.len(), "two calls of private_oracle share a path: {paths:?}");
+    for o in &made {
+        std::fs::write(&**o, b"probe").unwrap();
+    }
+    drop(made);
+    let left: Vec<&PathBuf> = paths.iter().filter(|p| p.exists()).collect();
+    assert!(left.is_empty(), "dropped private oracles were not removed: {left:?}");
+}
+
+impl AsRef<Path> for PrivateOracle {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for PrivateOracle {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// GATE-HONEST-METRICS (#8135, D-X.165): `niji` page faults of a probe mode against `reference`, the same
@@ -974,9 +1014,7 @@ fn init_first_string_calls_after_printf_take_no_text_fault() {
     // calls after printf find their text mapped (main before the change: 2 faults on Zen 1 host).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_strings");
+    let exe = private_oracle("page_faults_niji_strings");
     build(&exe);
     let s = faults(&exe, "strings");
     assert!(s == 0, "first string calls after printf: {s} page faults (string entry points left the hot group?)");
@@ -990,9 +1028,7 @@ fn init_second_bindtextdomain_gettext_takes_no_text_fault() {
     // mapped (next before the change: 2 file-backed text faults on a Zen 1 host).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_rebind");
+    let exe = private_oracle("page_faults_niji_rebind");
     build(&exe);
     let s = faults(&exe, "rebind");
     assert!(s == 0, "second bindtextdomain + dgettext: {s} page faults (repeat-lookup functions left the hot group?)");
@@ -1009,9 +1045,7 @@ fn init_first_mktime_after_localtime_r_takes_no_fault() {
     }
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_mktime");
+    let exe = private_oracle("page_faults_niji_mktime");
     build(&exe);
     let s = faults(&exe, "mktime");
     assert!(s == 0, "first mktime after localtime_r: {s} page faults (counter query back on the first implicit tzset?)");
@@ -1057,9 +1091,7 @@ fn init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound
     }
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_localtime_mktime");
+    let exe = private_oracle("page_faults_niji_localtime_mktime");
     build(&exe);
     let s = faults(&exe, "localtime_mktime");
     let Some(reference) = reference_probe(false) else { return };
@@ -1076,9 +1108,7 @@ fn init_first_localtime_r_stays_within_its_page_fault_bound() {
     }
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_localtime");
+    let exe = private_oracle("page_faults_niji_localtime");
     build(&exe);
     let s = faults(&exe, "localtime");
     let Some(reference) = reference_probe(false) else { return };
@@ -1090,9 +1120,7 @@ fn init_first_float_conversion_stays_within_its_page_fault_bound() {
     // No spec clause (cost of the products): the common float conversion keeps a small frame.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_float");
+    let exe = private_oracle("page_faults_niji_float");
     build(&exe);
     let s = faults(&exe, "float");
     let Some(reference) = reference_probe(false) else { return };
@@ -1109,9 +1137,7 @@ fn init_coreutils_shaped_program_stays_within_its_page_fault_bound() {
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let all = Command::new("locale").arg("-a").output().expect("locale -a");
     assert!(String::from_utf8_lossy(&all.stdout).lines().any(|l| l == "en_US.utf8"), "en_US.UTF-8 is not installed (locale-gen en_US.UTF-8)");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_tool");
+    let exe = private_oracle("page_faults_niji_tool");
     build(&exe);
     let t = faults(&exe, "tool");
     let Some(reference) = reference_probe(false) else { return };
@@ -1124,9 +1150,7 @@ fn init_fork_child_stays_within_its_page_fault_bound() {
     // text, so a child that only exits faults on few text windows.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
-    let dir = r.join("target/test-oracles");
-    std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("page_faults_niji_fork");
+    let exe = private_oracle("page_faults_niji_fork");
     build(&exe);
     let f = faults(&exe, "fork");
     let Some(reference) = reference_probe(false) else { return };
