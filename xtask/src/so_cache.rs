@@ -33,6 +33,9 @@
 //! does not read back exactly (magic, key, sum of its index, every file's sha256) is a miss, never a hit. Under the CI
 //! train (`NIJI_TRAIN` set, not `0`) and with `NIJI_SO_CACHE=0` ([`OFF_ENV`]) neither cache is read or written, as the
 //! layout verdict cache does (the train decision: RULING NEEDED in the story's hand-back).
+//!
+//! Each key's text (the lines it hashes) is left in `target/so-cache/set.key` and `trace.key`: a diff of two builds'
+//! texts names the input that made a miss.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -97,8 +100,13 @@ pub(crate) struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// The context of this process.
     pub(crate) fn of_process(root: &'a Path, env: &'a dyn Fn(&str) -> Option<String>, flags: String) -> Result<Ctx<'a>, String> {
+        Self::of_names(root, env, std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect(), flags)
+    }
+
+    /// The context of this process's binary and tools, with the set variables `names` (read through `env`).
+    fn of_names(root: &'a Path, env: &'a dyn Fn(&str) -> Option<String>, names: Vec<String>, flags: String) -> Result<Ctx<'a>, String> {
         let exe = std::env::current_exe().map_err(|e| format!("the xtask binary's path: {e}"))?;
-        let env_names: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect();
+        let env_names = key_env_names(names);
         let path = env("PATH").unwrap_or_default();
         let gdb = env("HOTTEXT_GDB").unwrap_or_else(|| "gdb".into());
         let cc = env("CC").unwrap_or_else(|| "cc".into());
@@ -111,12 +119,19 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// The names of the set variables a key may take: all but [`READS_ENV`] (it decides whether a read outside the key
+/// fails the build, never what the build makes: a strict build and a plain one share their entries). Every key part
+/// takes its names from here, `layout_verdict::host_inputs`' `NIJI_*` lines included.
+pub(crate) fn key_env_names(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|k| k != READS_ENV);
+    names
+}
+
 /// The key lines of the environment: every variable of [`ENV_EXTRA`], `layout_verdict`'s list and the
-/// [`ENV_PREFIXES`] ones, set or not, but [`READS_ENV`] (it decides whether a read outside the key fails the build,
-/// never what the build makes: a strict build and a plain one share their entries).
+/// [`ENV_PREFIXES`] ones, set or not, of [`key_env_names`].
 pub(crate) fn env_lines(env: &dyn Fn(&str) -> Option<String>, names: &[String]) -> Vec<String> {
-    let mut keys: Vec<String> = ENV_EXTRA.iter().chain(crate::layout_verdict::ENV).map(|s| s.to_string()).chain(names.iter().filter(|k| ENV_PREFIXES.iter().any(|p| k.starts_with(p))).cloned()).collect();
-    keys.retain(|k| k != READS_ENV);
+    let names = key_env_names(names.to_vec());
+    let mut keys: Vec<String> = ENV_EXTRA.iter().chain(crate::layout_verdict::ENV).map(|s| s.to_string()).chain(names.into_iter().filter(|k| ENV_PREFIXES.iter().any(|p| k.starts_with(p)))).collect();
     keys.sort();
     keys.dedup();
     keys.into_iter().map(|k| format!("env {k}={:?}", env(&k))).collect()
@@ -286,7 +301,9 @@ fn owned_listing(release: &Path) -> Result<Vec<Entry>, String> {
     Ok(crate::import::listing(release)?.into_iter().filter(|e| owned(e.path())).collect())
 }
 
-fn key_of(magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
+/// The key of `parts`; the text it hashes is left in `<root>/target/so-cache/<kind>.key` (best effort), so a miss
+/// can be explained by a diff of two builds' texts.
+fn key_of(root: &Path, kind: &str, magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
     let mut t = format!("{magic}\n");
     for (class, lines) in parts {
         for l in *lines {
@@ -296,6 +313,10 @@ fn key_of(magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
             t.push('\n');
         }
     }
+    let dir = root.join(DIR);
+    if fs::create_dir_all(&dir).is_ok() {
+        let _ = fs::write(dir.join(format!("{kind}.key")), &t);
+    }
     sha256_text(&t)
 }
 
@@ -304,7 +325,7 @@ fn key_of(magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
 pub(crate) fn set_key(ctx: &Ctx, release: &Path) -> Result<String, String> {
     let flags = vec![ctx.flags.clone(), format!("root {}", ctx.root.canonicalize().map_err(|e| e.to_string())?.display())];
     let (host, tree, staged, probes) = (host_lines(ctx)?, tree_lines(ctx.root, false)?, staged_lines(release)?, probe_lines(ctx.root, &ctx.cc)?);
-    key_of(SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)])
+    key_of(ctx.root, "set", SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)])
 }
 
 /// The trace's key: the profile, the tree's root, the host, the archive it links by content, the tree but its
@@ -313,7 +334,7 @@ pub(crate) fn trace_key(ctx: &Ctx, archive: &Path) -> Result<String, String> {
     let flags = vec![ctx.flags.clone(), format!("root {}", ctx.root.canonicalize().map_err(|e| e.to_string())?.display())];
     let cargo = vec![format!("pre-group-archive {}", file_sha(archive)?)];
     let (host, tree, probes) = (host_lines(ctx)?, tree_lines(ctx.root, true)?, probe_lines(ctx.root, &ctx.cc)?);
-    key_of(TRACE_MAGIC, &[("flags", &flags), ("host", &host), ("cargo", &cargo), ("tree", &tree), ("probes", &probes)])
+    key_of(ctx.root, "trace", TRACE_MAGIC, &[("flags", &flags), ("host", &host), ("cargo", &cargo), ("tree", &tree), ("probes", &probes)])
 }
 
 /// The files of `product` (`target/product`) a later command reads: every regular file directly in the profile's
@@ -1003,6 +1024,9 @@ mod tests {
         let archive = f.product.join("fast/hot-text.pre-group.a");
         let keys = |f: &Fx| (set_key_of(f, &[], "fast traced"), trace_key(&ctx(f, &env, &[], "fast"), &archive).unwrap());
         let a = keys(&f);
+        let text_of = |kind: &str| sha256_text(&fs::read_to_string(f.root.join(DIR).join(format!("{kind}.key"))).unwrap()).unwrap();
+        assert_eq!(text_of("trace"), a.1, "the trace key's text is left beside the cache");
+        assert_eq!(text_of("set"), set_key_of(&f, &[], "fast traced"), "the set key's text is left beside the cache");
         put(&f.root.join("docs/notes.md"), "a document\n");
         put(&f.root.join("crates/c/tests/t.rs"), "#[test] fn t() {}\n");
         put(&f.root.join("crates/c/data.tsv"), "another row\n");
@@ -1018,6 +1042,24 @@ mod tests {
             assert_ne!(before.0, after.0, "{p}: a product input changes the set key");
             assert_ne!(before.1, after.1, "{p}: a product input changes the trace key");
         }
+    }
+
+    #[test]
+    fn the_strict_read_switch_is_in_no_part_of_the_host_key() {
+        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): every host line (env_lines and layout_verdict's
+        // NIJI_* lines) leaves NIJI_SO_READS out, so a strict build stores the entry a plain build looks up; another
+        // NIJI_ variable still changes the lines (the comparison sees those parts).
+        let f = fx("strict-host");
+        let lines = |pairs: &[(&str, &str)]| {
+            // The given variables over the process's (PATH and the compiler's for the host's tools).
+            let given = env_of(pairs);
+            let env = |k: &str| given(k).or_else(|| std::env::var(k).ok());
+            let names = pairs.iter().map(|(k, _)| k.to_string()).collect();
+            host_lines(&Ctx::of_names(&f.root, &env, names, "fast".into()).unwrap()).unwrap()
+        };
+        let plain = lines(&[]);
+        assert_eq!(plain, lines(&[(READS_ENV, "strict")]), "the strict switch keeps the host lines");
+        assert_ne!(plain, lines(&[("NIJI_FULL_PROFILE", "1")]), "a NIJI_ variable that changes the build changes them");
     }
 
     #[test]

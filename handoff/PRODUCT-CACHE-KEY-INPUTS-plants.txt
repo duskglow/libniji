@@ -5,8 +5,9 @@ pcki-e2e-key-file | xtask/src/so_cache.rs | perl:s#\n    "spec/abi/versions\.tsv
 pcki-rs-rule | xtask/src/so_cache.rs | lit:rel.ends_with(".rs") && ==> rel.ends_with(".rs.x") && | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-tests-dir | xtask/src/so_cache.rs | lit:*c == "tests" || *c == "target" ==> *c == "target" | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-key-dir | xtask/src/so_cache.rs | lit:"spec/cldr", "spec/encoding", ==> "spec/cldr", | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
-pcki-reads-env | xtask/src/so_cache.rs | lit:keys.retain(|k| k != READS_ENV); ==> keys.retain(|k| !k.is_empty()); | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
+pcki-reads-env | xtask/src/so_cache.rs | lit:names.retain(|k| k != READS_ENV); ==> names.retain(|k| !k.is_empty()); | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-overflow | xtask/src/so_cache.rs | lit:if l == "overflow" { ==> if l == "overflow-x" { | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-store-decision | xtask/src/so_cache.rs | lit:if out.is_empty() { ==> if out.len() < 2 { | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-not-inputs | xtask/src/so_cache.rs | lit:.filter(|p| !NOT_INPUTS.contains(&p.as_str()) && ==> .filter(|p| | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
 pcki-digest | xtask/src/partial_write.rs | lit:is_some_and(|r| crate::so_cache::in_key(r, &crates)) ==> is_some_and(|r| !r.is_empty() || crate::so_cache::in_key(r, &crates)) | cargo test -p xtask --bin xtask partial_write:: | msg:static_checks_only_a_product_of_this_tree.*FAILED|panicked
+pcki-key-text | xtask/src/so_cache.rs | lit:let _ = fs::write(dir.join(format!("{kind}.key")), &t); ==> let _ = fs::write(dir.join(format!("{kind}.key")), "x"); | cargo test -p xtask --bin xtask so_cache:: | msg:so_cache::tests::.*FAILED|panicked
