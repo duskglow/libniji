@@ -1,0 +1,6 @@
+# RELEASE-SNAPSHOT-1209A (ruling #9436 B): the system loader's prefix check excepts only COMPAT-19's vendor dir.
+exception-widened | tools/deb/loader-prefix.sh | perl:s#'/usr/lib/niji/execstack\\.d'#'/usr/lib/niji'# | cargo test -p xtask --test deb_loader_prefix deb_loader_prefix_sysroot_forms_fail | msg:a sysroot loader passed
+needle-full-prefix | tools/deb/loader-prefix.sh | perl:s#grep -a -o 'lib/niji'#grep -a -o '/usr/lib/niji'# | cargo test -p xtask --test deb_loader_prefix deb_loader_prefix_sysroot_forms_fail | msg:immediates: a sysroot loader passed
+check-removed | tools/deb/loader-prefix.sh | perl:s/\n    exit 1\n/\n    exit 0\n/ | cargo test -p xtask --test deb_loader_prefix deb_loader_prefix_sysroot_forms_fail | msg:a sysroot loader passed
+no-exception | tools/deb/loader-prefix.sh | lit:if [ "$all" -gt "$vendor" ]; then ==> if [ "$all" -gt 0 ]; then | cargo test -p xtask --test deb_loader_prefix deb_loader_prefix_vendor_directory_alone_passes | msg:was rejected
+call-ignored | tools/deb/check-system.sh | lit:|| fail "$why" ==> || true | cargo test -p xtask --test deb_loader_prefix deb_loader_prefix_check_system_fails_on_its_reason | msg:check-system.sh does not fail
