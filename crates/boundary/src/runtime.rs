@@ -497,6 +497,8 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
     // program can install one (D-3.27).
     crate::heap::read_at_start();
+    // The default thread stack size from `RLIMIT_STACK`, for the same reason (D-22.31).
+    crate::thread::read_at_start();
     // rseq stays with the loader (DL-13): libc registers no area of its own here.
     crate::thread::RSEQ_OWNED.store(false, Release);
     crate::thread::init_initial(false);
@@ -732,6 +734,8 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
     // program can install one (D-3.27).
     crate::heap::read_at_start();
+    // The default thread stack size from `RLIMIT_STACK`, for the same reason (D-22.31).
+    crate::thread::read_at_start();
     // The initial thread's descriptor, robust list and rseq area (D-22.7, D-22.9). Under
     // another `ld.so`, that loader registered rseq already.
     crate::thread::RSEQ_OWNED.store(static_program && tunables.rseq != Some(false), Release);

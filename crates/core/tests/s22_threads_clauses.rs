@@ -181,7 +181,12 @@ fn s22_2_c_4() {
 /// §22.2 Guarantees: The `RLIMIT_STACK` soft limit at startup (8 MiB typically), or 2 MiB if that is unlimited.
 #[test]
 fn s22_2_g_0() {
-    conformance(&["s22_more"]);
+    // "At startup": the size is taken by the start code (D-22.31), so under a seccomp filter that
+    // kills prlimit64, getrlimit and setrlimit, default-attribute threads and the default
+    // attributes still work, and a later setrlimit leaves the default as it was
+    // (`stack_sandbox.h`: s22_more after the static start, s22_stack_sandbox after the dynamic
+    // one, on the reference and on libniji).
+    conformance(&["s22_more", "s22_stack_sandbox"]);
 }
 /// §22.3 Contract: Request that a target thread terminate.
 #[test]
