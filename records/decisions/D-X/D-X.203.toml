@@ -1,0 +1,8 @@
+id = "D-X.203"
+section = "x"
+status = "active"
+story = "THREAD-SMALL-PARITY"
+date = "2026-12-08"
+body = '''
+**A reused registry entry clears `wclass` with `view`.** `clear_words` (the empty words of a new thread on a reused block in a process the runtime did not start, D-X.58) cleared every word at 0x80-0x187 except the heap cache (kept by design) and `wclass`. Not observable today: the only writer (`store_view`) stores `wclass` only in a process the runtime started, and the class tests read the block's word only there (`owned_mask`), so a registry entry's `wclass` is always 0. Cleared anyway, one store on a cold path: `carry_initial_words` moves every non-zero registry word into the initial thread's block, where the class tests read `wclass` with no further check, so the entry's emptiness should not depend on a fact kept in another module. In a process the runtime started, a reused mapping cannot carry it either: `take_mapping` zeroes the block and `link_locked` stores the new thread's words. Tests: `thread::tests::a_new_thread_on_a_reused_block_gets_empty_registry_words` (red without the store), `crates/boundary/tests/thread_block_reuse.rs` (create, end, reuse the mapping; reference and libniji).
+'''
