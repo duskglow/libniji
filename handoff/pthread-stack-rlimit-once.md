@@ -1,8 +1,8 @@
-# PTHREAD-STACK-RLIMIT-ONCE: handoff (shift 4)
+# PTHREAD-STACK-RLIMIT-ONCE: handoff (final, shift 4: handed back COMPLETE)
 
-Branch `task/pthread-stack-rlimit-once`, role n1 on keke (EPYC 7551, the CPU of the `startup_instr_c` row).
-Head: the commit carrying this note. Merge base with next: c356487b9 (not merged; no merge named by the brief).
-Code head 96414e3f0 synced to n1 and tested in shift 4 (results below); the next shift starts at "Next steps".
+Branch `task/pthread-stack-rlimit-once`, role n1 on keke (EPYC 7551). Code head d1134c357; the hand-back head is
+the commit carrying this note (prose only on top). Merge base with next: c356487b9 (not merged).
+Nothing is left to do on this story; the RULING NEEDED items below are follow-ups, not blockers.
 
 ## Final design (decisions in force)
 - D-22.31 (records/decisions/D-22/D-22.31.toml, amends D-22.9; D-22.9 only says "read once at startup (D-22.31)"):
@@ -17,14 +17,31 @@ Code head 96414e3f0 synced to n1 and tested in shift 4 (results below); the next
 - Tests: conformance/c/stack_sandbox.h (filter kills prlimit64/getrlimit/setrlimit, NOT uname now), run by s22_more
   (static) and new s22_stack_sandbox (dynamic, reference too), wired in s22_threads_clauses::s22_2_g_0.
 - plan/07-decisions/*.md are train-owned: do not commit records-gen output. Record keys in canonical order.
+- Ruling #9205 (coordinator, 12-08, yes): DYN-START-RING bounds +1 each (EMPTY_CALLS 25, THREE_CALLS 52,
+  CLOCK_CALLS 25, hot_text_products.rs), recorded in D-22.31 (commit d1134c357). Only new start-up call: the
+  prlimit64(RLIMIT_STACK) (strace of an empty dynamic main, keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/startcalls.sh).
 
-## Evidence (keke)
+## Shift 4 jobs (keke), all on the code of d1134c357
+- JOBS: gate-3 (affected --run: 10764 passed, 0 failed; conformance 36/36), plants-4 (4/4 CAUGHT),
+  s9-test (`cargo xtask test`: all passes green), s9-full (`NIJI_FULL_PROFILE=1` so + hot_text_products 37/37),
+  counts-final (startup_instr_c 2236, limit 2237; kinstr 160577), precheck-3 (with --jobs/--head).
+- SUPERSEDED: precheck (shift 2, red, records key order), precheck-2 and plants-3 (green, before the bound commit),
+  gate-2 (red only on the DYN-START-RING bound, before ruling #9205), plants (stopped), plants-2 and gate (vDSO
+  variant), verify-b (vDSO variant counts), counts-base/counts-branch (earlier heads: base reference 2206 and 2236),
+  baseso/so2/so3/chronysrc (build and chrony-source jobs of earlier shifts).
+- chrony on the final products: libniji rc 0 (its rlimit reads are all before the filter, none after), stock rc 0.
+- strace probe (niji_probe.sh final): no rlimit call after start-up in a default pthread_create (static and
+  dynamic); after setrlimit(RLIMIT_STACK, 1 MiB) a new thread still gets 8388608, as the reference.
+- Release layout vs base: runtime::start 5159 -> 5303 bytes (+144, the inlined start-up read); bin 0 fits; hot-text
+  signatures unchanged.
+
+## Evidence of earlier shifts (keke)
 - Counts (exact, 3 runs): startup_instr_c base 2206, read-at-start branch 2236 (jobs ...-counts-base, ...-counts-branch,
   the latter on 3582cd006 whose start path equals the final one), variant B 2460 (job ...-verify-b).
 - chronyd 4.6.1 `-d -F 1 -Q -t 8 -u root -f /dev/null` in `unshare -r` (script keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/
   run_chrony.sh TAG stock|niji, output dirs chrony_<TAG>_<who>): stock runs; base products: "Bad system call", killed
-  at prlimit64(RLIMIT_STACK) after "Loaded seccomp filter"; branch (3 legs' code, vDSO variant) rc 0. RE-RUN on final.
-- Plants file now 4 plants (vDSO plants removed). Earlier plants-2 (7/7 CAUGHT) and gate (red: rseq test) are SUPERSEDED.
+  at prlimit64(RLIMIT_STACK) after "Loaded seccomp filter"; branch (3 legs' code, vDSO variant) rc 0. Re-run on final: see above.
+- Plants file: handoff/PTHREAD-STACK-RLIMIT-ONCE-plants.txt, 4 plants (vDSO plants removed).
 
 ## Sweep (brief item 2), for the hand-back
 - RULING NEEDED: drop `uname` from the first pthread_create (stock makes none): vDSO note at start-up measured +254
@@ -33,32 +50,3 @@ Code head 96414e3f0 synced to n1 and tested in shift 4 (results below); the next
 - INFORMATIONAL (stock same): getattr_np on the initial thread reads /proc/self/maps + prlimit64;
   sysconf(_SC_NPROCESSORS_ONLN) reads /sys/devices/system/cpu/online.
 - INFORMATIONAL: startup_instr_c headroom now 1 (2236 vs 2237). Findings posted #4 (static-TLS stack size), #10.
-
-## Shift 4 results (code head 96414e3f0, synced to n1)
-- precheck-2 green (label pthread-stack-rlimit-once-precheck-2; the label `-precheck` is an old red run of
-  shift 2, records key order, fixed since by 522156195: a reused jobrun label never starts again).
-- plants-3: 4/4 CAUGHT, rc 0 (pthread-stack-rlimit-once-plants-3).
-- gate-2 RED on ONE test only: hot_text_products init_dynamic_start_system_calls_stay_within_their_bounds
-  (DYN-START-RING): empty 25 > 24, three 52 > 51, clock 25 > 24. The only added call is the start-up
-  prlimit64(RLIMIT_STACK) (strace of an empty dynamic main, keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/startcalls.sh;
-  uname and the first MAP_STACK mapping were already at start-up at the base). Stock also reads RLIMIT_STACK
-  once at start. Raising a bound needs a ruling: flagged #9205 (recommend +1 each, as #8983 did for D-3.27).
-- The bound edit (25/52/25, comment citing #9205) is prepared in the worktree, NOT committed: commit it only on
-  a yes, then add "DYN-START-RING bounds +1 (ruling #9205)" to D-22.31's cost sentence.
-- chrony re-run on the gate-2 products: niji rc 0 (all libniji rlimit reads before the filter, none after);
-  stock rc 0 (chrony_final_{niji,stock} on keke).
-- strace probe (niji_probe.sh final): dynamic and static `plain`: no rlimit call after the start-up marker;
-  `setrl`: only the program's own setrlimit, thread still 8388608 (as stock). Static: `uname` on the first
-  pthread_create (the RULING NEEDED item above).
-
-## Next steps (in order)
-1. Wait for the COORDINATOR NOTE on #9205.
-   - yes: commit the bound edit + the D-22.31 cost sentence; push; sync; gate-3 (affected --run); then §9 jobs
-     (`cargo xtask test`; `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo test -p niji --test
-     hot_text_products`), diff target/product/release/layout-bins.tsv vs keke:~/work/PTHREAD-STACK-RLIMIT-ONCE/
-     base_layout/, counts-final (bench --counters-only --count-runs 3 --only cbench_startup). Plants-3 stays
-     valid (no product change) only if handback-check accepts it; otherwise plants-4.
-   - no: the design must change (no start-up read): hand back INCOMPLETE naming the ruling, or redesign as it says.
-2. Report json, handoff, `ops handback-check`, hand-back (JOBS: precheck-2, plants-3, gate-3, §9 labels,
-   counts-final; SUPERSEDED: precheck (old head, red), plants (stopped), plants-2 and gate (vDSO variant),
-   verify-b, gate-2 (DYN-START-RING bound, pending ruling #9205)).

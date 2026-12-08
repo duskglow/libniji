@@ -1,0 +1,33 @@
+{
+  "task": "PTHREAD-STACK-RLIMIT-ONCE",
+  "result": "RLIMIT_STACK is read once at start-up (both starts, D-22.31): pthread_create makes no rlimit call after start; chronyd -F 1 runs on libniji (was killed by SIGSYS); DYN-START-RING bounds +1 per ruling #9205",
+  "branch": "task/pthread-stack-rlimit-once",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "pthread-stack-rlimit-once-gate-3"},
+    {"host": "keke", "label": "pthread-stack-rlimit-once-plants-4"},
+    {"host": "keke", "label": "pthread-stack-rlimit-once-s9-test"},
+    {"host": "keke", "label": "pthread-stack-rlimit-once-s9-full"},
+    {"host": "keke", "label": "pthread-stack-rlimit-once-counts-final"},
+    {"host": "keke", "label": "pthread-stack-rlimit-once-precheck-3"}
+  ],
+  "rulings": [
+    {"item": "uname on the first thread mapping (D-22.9 huge-page check): in a static program it comes at the first pthread_create, after start-up (the reference makes none there); taking the kernel version from the vDSO note at start-up measured +254 user instr/process (startup_instr_c 2460 vs 2206) and faults if read lazily after a program unmapped its vDSO", "recommendation": "keep uname as is (chrony's -F 1 list allows uname) unless a cheaper source is found"},
+    {"item": "pthread_getattr_np makes sched_getscheduler + sched_getparam on every call; the reference makes neither (only sched_getaffinity), channel #2", "recommendation": "a follow-up story: report the policy and priority from a per-thread record, as the reference does, so a sandboxed caller is not killed"}
+  ],
+  "informational": [
+    "pthread_getattr_np on the initial thread reads /proc/self/maps and makes a prlimit64(RLIMIT_STACK); the reference does the same (strace)",
+    "sysconf(_SC_NPROCESSORS_ONLN) reads /sys/devices/system/cpu/online after start; the reference does the same",
+    "startup_instr_c headroom is now 1 (2236 against the limit 2237)",
+    "release layout: runtime::start grew 5159 -> 5303 bytes (+144, the inlined start-up read, run by every start); bin 0 still fits; hot-text signatures unchanged",
+    "channel findings posted: #2 (getattr_np sched calls), #4 (static-TLS stack size +60, now story PTHREAD-GETATTR-STATIC-TLS-SIZE), #10 (TEMP_FAILURE_RETRY, now HEADERS-TEMP-FAILURE-RETRY-ONE)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "chronyd 4.6.1 -d -F 1 under libniji (seccomp filter without prlimit64)", "before": "killed by SIGSYS", "after": "runs to completion (rc 0), as the reference", "unit": "outcome", "measured": true},
+    {"kind": "correctness", "what": "rlimit system calls made by a default pthread_create after start-up (strace, static and dynamic)", "before": 1, "after": 0, "unit": "calls", "measured": true},
+    {"kind": "cost", "what": "startup_instr_c user instructions per process (EPYC 7551); fix-forward: none needed, within the unchanged limit 2237", "before": 2206, "after": 2236, "unit": "instr/process", "measured": true},
+    {"kind": "cost", "what": "system calls of an empty dynamic main besides openat (DYN-START-RING bound raised 24 -> 25 by ruling #9205; the reference makes the same read)", "before": 24, "after": 25, "unit": "syscalls/process", "measured": true},
+    {"kind": "size", "what": "runtime::start (release, hot bin 0)", "before": 5159, "after": 5303, "unit": "bytes", "measured": true}
+  ]
+}
