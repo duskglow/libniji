@@ -1,0 +1,10 @@
+{"task": "HEADERS-LSEEK-AND-SYSCALL-NAMES-3",
+ "result": "merged origin/next into the -2 branch; xtask/src/headers.rs conflict resolved keeping both macro-casts (D-X.204) and macro-groups (D-X.201); header_check incl. form 0 failed of 27867, gate green, differences doc diff empty",
+ "branch": "task/headers-lseek-and-syscall-names-3",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "headers-lseek-and-syscall-names-3-gate1"},
+          {"host": "shiki", "label": "headers-lseek-and-syscall-names-3-hcheck1"},
+          {"host": "shiki", "label": "headers-lseek-and-syscall-names-3-pre1"},
+          {"host": "shiki", "label": "headers-lseek-and-syscall-names-3-gen1"}],
+ "rulings": [], "informational": [], "refused": [],
+ "impact": [{"kind": "unblock", "what": "L_SET/L_INCR/L_XTND groups and SYS_mseal/SYS_uretprobe can land (CI conflict resolved)", "before": null, "after": null, "unit": null, "measured": false}]}
