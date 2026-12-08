@@ -1,0 +1,8 @@
+id = "D-X.199"
+section = "x"
+status = "active"
+story = "AFFECTED-SELECTION-FOLLOWUPS"
+date = "2026-12-08"
+body = '''
+**`cargo xtask affected`: a test target's support text is what it compiles; ld.so-only modules select the loader's products tests.** A Rust file of a `tests/` support directory selects the targets that compile it (followed from each target's own source through `#[path]`, `mod` and `include!`; every target naming the directory when an include cannot be read or no target is known to compile the file), plus targets of other crates that include it by path; a target's text, references, sections and products flag hold only the support files it compiles (non-Rust support files stay, named by stem). A change to a module only the ld.so product compiles (boundary's `ld`, `arch`: gated on a feature `crates/ld-so` enables and left out of `libc.a`) selects every niji-ld test target that uses the products, in every tier. The csys symbol scan tests a first-byte and a length bitmask before hashing. Why: `support/timeout.rs` selected all 157 core targets where 45 compile it (dep-info, 0 misses over 34 commits and every Rust support file), `ld/*.rs` selected no ld.so test, and `Repo::load` fell from 13.04 G to 11.17 G instructions (median of 7).
+'''
