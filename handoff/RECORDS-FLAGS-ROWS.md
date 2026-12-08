@@ -1,6 +1,6 @@
 # RECORDS-FLAGS-ROWS handoff
 
-Branch task/records-flags-rows. Gate job records-flags-rows-gate (keke, 792 tests ok, static ok) ran on the content head;
+Branch task/records-flags-rows. Gate job records-flags-rows-gate2 (keke, 792 tests ok, static ok) ran on the content head;
 the last commit after it adds only this handoff and the report.
 
 Done:
