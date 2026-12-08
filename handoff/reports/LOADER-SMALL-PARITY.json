@@ -2,7 +2,7 @@
  "result": "#105(a) $PLATFORM Intel-only haswell, #105(b) no-soname start objects in handle scopes, #181 vDSO handle (NOLOAD/dlsym/dlvsym/dlclose) fixed and probed identical on the Zen 1 host; #54 and #63 re-probed and already covered (D-31.15, ruling #7280/COMPAT-37)",
  "branch": "task/loader-small-parity",
  "head": null,
- "jobs": [{"host": "keke", "label": "loader-small-parity-gate5"}, {"host": "keke", "label": "loader-small-parity-plants4"}],
+ "jobs": [{"host": "keke", "label": "loader-small-parity-gate6"}, {"host": "keke", "label": "loader-small-parity-plants5"}],
  "rulings": [],
  "informational": [
    "RTLD_GLOBAL on the vDSO handle does not promote it into the global scope (the reference does); needs the vDSO as a loader object (D-27.107)",

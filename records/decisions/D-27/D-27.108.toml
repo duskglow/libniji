@@ -3,7 +3,6 @@ section = "s26-29"
 spec = "§27.1"
 ann = "—"
 status = "active"
-amends = []
 story = "LOADER-SMALL-PARITY"
 date = "2026-12-08"
 body = '''
