@@ -62,6 +62,7 @@ import types
 sys.modules.setdefault("header_check", sys.modules[__name__])
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import header_probe as hp  # noqa: E402  (ROOT, c_integer_names)
+import unit_cache  # noqa: E402  (the compiler runs' result cache, GATE-XTASK-TESTS-PATH)
 
 ROOT = hp.ROOT
 SLICES = "headers/slices"
@@ -531,6 +532,7 @@ def fork_problems(mods, ctx, only, work):
                 sys.stdout.flush()
                 with open(out + ".result", "wb") as f:
                     pickle.dump(result, f)
+                unit_cache.flush()
             finally:
                 os._exit(0)
         runs.append((name, pid, out))
@@ -585,10 +587,15 @@ def main():
     ap.add_argument("--list", default="", metavar="FILE")
     # Compilers at a time (module docstring); 0, the default, and anything above it: the CPUs this process may use.
     ap.add_argument("--jobs", type=int, default=0, metavar="N")
+    # Every compiler runs (spec/tools/unit_cache.py: a gcc/g++ -fsyntax-only run whose inputs are unchanged since a
+    # stored run gives that run's result; also off with NIJI_HEADER_CHECK_CACHE=0 and under NIJI_TRAIN=1).
+    ap.add_argument("--no-cache", action="store_true")
     args = ap.parse_args()
     budget = cpu_budget()
     njobs = min(args.jobs, budget) if args.jobs > 0 else budget
     limit_compilers(njobs)
+    if not args.no_cache:
+        unit_cache.install(ROOT)  # in front of the limit: a stored result takes no compiler slot
     listing = open(args.list, "w") if args.list else None
     only = re.compile(args.only) if args.only else None
     inc = os.path.abspath(args.include)
@@ -688,6 +695,9 @@ def main():
         fails = 1
     if listing:
         listing.close()
+    summary = unit_cache.finish()
+    if summary:
+        print(f"header_check: {summary}", file=sys.stderr)
     print(f"header_check: {fails} failed of {total}")
     return 1 if fails else 0
 
