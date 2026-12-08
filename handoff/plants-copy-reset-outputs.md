@@ -1,45 +1,35 @@
-# PLANTS-COPY-RESET-OUTPUTS: handoff (shift 2 -> shift 3)
+# PLANTS-COPY-RESET-OUTPUTS: handoff (shift 3, hand-back)
 
-Branch task/plants-copy-reset-outputs. Role keke:~/w/r1, synced at code commit 432aa39ce (same code as the head;
-later commits are prose only: plants file, this note). Brief: a plant never sees files an earlier plant's command
-wrote (team finding #29). Read the brief's Proof list.
+Branch task/plants-copy-reset-outputs. Code head 48c3a674b (later commits are prose: plants results, D-X.200, this note,
+the report). Role keke:~/w/r1. Brief: a plant never sees files an earlier plant's command wrote (team finding #29).
 
-## Done (do not redo)
-- xtask/src/plants/reset.rs (module doc = design), wired into run_copy (plants.rs): `reset::tree(src)` before the copy
-  (stat of every source-area tree path: a tree file whose stat later differs "changed after the run started" and is
-  refused), `ready` mark after the copy check, snapshot before the mutant, reset after the restore, one line per plant
-  `copy reset to its pre-plant state (recorded N paths, M hard links, in Xs; reset in Ys: ...)`; products state set
-  back when nothing was lost, else products_hold_mutant = true. sync_warm removes a left target/.plants-pre-plant.
-- Why tree stats, not a `start` clock mark (shift 2 finding): toy trees written in the same coarse tick as the mark
-  were refused (3 unit tests red). The ready mark stays (its tick only over-stashes).
-- Tests: records moved outside the copy (`record()` helper; per-copy `../builds-<copy>.txt`); products test runs two
-  variants (cp in place -> lost -> so-restore before u2, 3 builds; rename -> put back, 2 builds); new
-  `a_plant_never_sees_files_an_earlier_plants_command_wrote` (cold + warm) and reset.rs
-  `a_reset_undoes_every_kind_of_change`. keke job plants-copy-reset-outputs-t3: 50/50 plants:: tests ok.
-- XTASK_AUDITS row for plants/reset.rs; docs/plants.md step 4 paragraph; records/decisions/D-X/D-X.200.toml.
-- Proof BEFORE (origin/next code, keke): plants-copy-reset-outputs-before2: shared A CAUGHT, B1 CAUGHT "declared
-  equivalent, but caught" (log: PLANTED_A x831), D CAUGHT by timeout, B2 CAUGHT (A's leftover masks D's); alone B1/B2
-  EQUIVALENT. plants-copy-reset-outputs-before-killed (proof-killed.plants: D, B2; --timeout 90): B2 CAUGHT, its log
-  PLANTED_D x831. (First label ...-before was void: baseline timed out at --timeout 120 while building xtask.)
-- Scratch (keke ~/work/PLANTS-COPY-RESET-OUTPUTS, copies on chisato scratch): proof.sh <tag> [files] (files: shared
-  alone killed), proof-29.plants, proof-29-alone.plants, proof-killed.plants, t.sh (plants:: unit tests).
+## What it does (decision D-X.200; design in the module doc of xtask/src/plants/reset.rs)
+After each plant, `cargo xtask plants` puts its copy back to its state just before the plant, whatever the command did
+(passed, failed, killed by the timeout). Source area: restored by content from a per-path stat record (added paths
+removed, changed ones rewritten with a fresh mtime; text from the copy's stash or the tree, refused when the tree's file
+changed since the run started, judged by a stat record of the tree, not a clock mark). Target area: hard links in
+target/.plants-pre-plant, renamed back; a file rewritten in place is removed and reported lost (products rebuilt before
+the next plant that reads them). One line per plant: `copy reset to its pre-plant state (recorded N paths, M hard
+links, in Xs; reset in Ys: ...)`.
 
-## Running at handover
-- keke plants-copy-reset-outputs-after (proof.sh after: shared, alone, killed on head code). Expect all B
-  EQUIVALENT; the reset lines give the per-plant reset seconds. Read with
-  grep -E "^proof|: (CAUGHT|EQUIVALENT|SURVIVED|WARN)|copy reset" ~/logs/plants-copy-reset-outputs-after.log
-- keke plants-copy-reset-outputs-gate (cargo xtask affected --run, queued 07:57Z).
+## Proof (all keke)
+- BEFORE (origin/next code): plants-copy-reset-outputs-before2: shared copy, B1 CAUGHT although declared equivalent
+  (its log holds A's PLANTED_A), B2 CAUGHT (D's leftover); alone B1/B2 EQUIVALENT. plants-copy-reset-outputs-before-killed:
+  after D (killed by --timeout 90) B2 CAUGHT, log PLANTED_D.
+- AFTER (branch code 432aa39ce; only a test-string clippy fix since): plants-copy-reset-outputs-after: shared B1 and
+  B2 EQUIVALENT, alone EQUIVALENT, killed: B2 EQUIVALENT. Reset per plant: record 0.06 to 0.08 s, reset 0.07 to 0.09 s
+  (about 11.9k paths).
+- plants-copy-reset-outputs-t3: 50/50 plants:: unit tests. gate: red only on clippy (useless_format in the new test),
+  fixed in 48c3a674b; gate2: green (775 tests). plants: 9/9 CAUGHT (handoff/PLANTS-COPY-RESET-OUTPUTS-plants.txt).
+  precheck: GREEN on 141769622 (gate2, plants counted: prose-only since).
+- Timing: plants-copy-reset-outputs-timing, the AFFECTED-PACKAGING-LD plants file (9 xtask plants) --copies 1, twice
+  each, in exported trees on keke (head 48c3a674b, base 64eafd7ac; scratch ~/work/PLANTS-COPY-RESET-OUTPUTS/).
+  Mean plant: 177.0 / 188.9 s with the reset, 184.8 / 196.7 s without (noise); runs 1953 / 1921 s vs 2036 / 2025 s.
+  The reset itself: record 0.06-0.08 s + reset 0.07-0.11 s a plant (11.8k paths). Warm copy stayed warm.
 
-## Exact next steps
-1. jobwait after + gate. Fix anything red (then resync, new labels -gate2 ...).
-2. Sync the role (prose commits: plants file), then plants job on
-   handoff/PLANTS-COPY-RESET-OUTPUTS-plants.txt (9 plants, cmd `cargo test -p xtask --bins -- plants::`), label
-   plants-copy-reset-outputs-plants, --dir /dev/shm/claude/PLANTS-COPY-RESET-OUTPUTS/plants-1 --timeout 600; commit
-   results.txt over the plants file.
-3. Timing (brief: per-plant time before/after on a real plants file): handoff/AFFECTED-PACKAGING-LD-plants.txt
-   (9 xtask plants) in role r1: after (head) then before (sync a worktree at origin/next into r1, run, re-sync the
-   branch). Run each twice if the warm copy is cold; compare per-plant time from log mtimes + reset line seconds.
-   Do this when no gate/plants job of mine runs in r1. Put the numbers into D-X.200 (cost per plant) and the report.
-4. precheck job on the final synced head (`cargo xtask precheck --jobs <labels> --head <sha>`), report json
-   (handoff/reports/PLANTS-COPY-RESET-OUTPUTS.json), handback-check, hand-back with JOBS line (before2,
-   before-killed, after, t3, gate, plants, timing labels, precheck).
+## Not done / open
+- Nothing open in scope. Team finding #29's workaround (`cargo xtask headers-gen &&` at the start of every header
+  plant command) is no longer needed once this lands; KNOWLEDGE.md says so.
+
+## Next step
+None: handed back. If a later shift must redo a proof: keke scratch proof.sh <tag> [shared alone killed] in r1.

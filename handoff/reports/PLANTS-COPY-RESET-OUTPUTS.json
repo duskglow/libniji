@@ -1,0 +1,29 @@
+{
+  "task": "PLANTS-COPY-RESET-OUTPUTS",
+  "result": "cargo xtask plants resets each plant's copy to its pre-plant state (every file the plant's build and command wrote, also when the command fails or is killed); #29's leftover verdicts are gone; 0.13 to 0.19 s a plant (D-X.200)",
+  "branch": "task/plants-copy-reset-outputs",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "plants-copy-reset-outputs-before2"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-before-killed"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-t3"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-after"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-gate2"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-plants"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-timing"},
+    {"host": "keke", "label": "plants-copy-reset-outputs-precheck"}
+  ],
+  "rulings": [],
+  "informational": [
+    "plants-copy-reset-outputs-gate (first gate) was red only on clippy useless_format in the new test; fixed in 48c3a674b, gate2 green (775 tests).",
+    "plants-copy-reset-outputs-before was void (its baseline timed out at --timeout 120 while building xtask); before2 replaced it.",
+    "Proof plants files (A regenerates libc-include/signal.h and fails; D writes it and is killed by --timeout; B1/B2 declared equivalent) are scratch on keke, not committed: they need a header template mutant, not a check of this branch.",
+    "Team finding #29's workaround (start every header plant command with cargo xtask headers-gen &&) is unnecessary once this lands."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "plants verdict of a plant run after another plant in the same copy (#29 proof: B1, B2 declared equivalent)", "before": "CAUGHT (leftover of A or of killed D)", "after": "EQUIVALENT (its verdict alone)", "unit": "verdict", "measured": true},
+    {"kind": "tooling", "what": "per-plant copy reset cost (record + reset, ~11.8k paths, keke)", "before": 0, "after": 0.16, "unit": "s/plant", "measured": true},
+    {"kind": "tooling", "what": "AFFECTED-PACKAGING-LD plants file, mean plant time, 9 xtask plants, --copies 1, two runs each (host noise exceeds the reset)", "before": 190.8, "after": 183.0, "unit": "s/plant", "measured": true}
+  ]
+}
