@@ -75,11 +75,13 @@ parameter K is a nonzero constant; headers-gen emits a GCC wrapper for it), wur 
 _FORTIFY_SOURCE off too, the gnu configuration) or `fortify` (only the base build warns), the others `1` or empty; pure is `1`, or `const` for a function the reference declares with attribute const; format_arg the comma list of 1-based parameters
 (`fa.0` quiet and `fa.j` diagnosed: one attribute format_arg per parameter).
 """
-import argparse, csv, json, os, re, subprocess, sys, tempfile
+import argparse, concurrent.futures, csv, json, os, re, subprocess, sys, tempfile, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ABI = os.path.join(ROOT, "spec", "abi")
+sys.path.insert(0, HERE)
+from header_check import cpu_budget  # noqa: E402  (the CPUs this job may use)
 # libgen.h: its include turns `basename` into the XPG function (a macro), so a corpus that includes it probes another function.
 SKIP_HEADERS = {"features.h", "features-time64.h", "stdc-predef.h", "gnu-versions.h", "assert.h", "libgen.h"}
 OPT = ["-O2", "-std=gnu17", "-Wall", "-Wextra", "-Wformat=2", "-Wformat-security"]
@@ -140,7 +142,7 @@ def pointer_typedefs(pr, names, heads, cfg):
     cands = sorted(cands)
     pre = prelude_of(heads, cfg).split("\n")
     lines = pre + ["typedef char t_%d[__builtin_classify_type (*(%s *) 0) == 5 ? 1 : -1];" % (i, t) for i, t in enumerate(cands)]
-    p = subprocess.run(["gcc", "-fsyntax-only", "-O2", "-fdiagnostics-format=json"] + cfg_flags(cfg) + ["-"], input="\n".join(lines) + "\n",
+    p = limited_run(["gcc", "-fsyntax-only", "-O2", "-fdiagnostics-format=json"] + cfg_flags(cfg) + ["-"], input="\n".join(lines) + "\n",
                        capture_output=True, text=True)
     bad = set()
     try:
@@ -203,7 +205,7 @@ def cfg_flags(cfg):
 
 
 def compiles(prelude, cfg):
-    p = subprocess.run(["gcc", "-fsyntax-only", "-O2"] + cfg_flags(cfg) + ["-"], input=prelude, capture_output=True, text=True)
+    p = limited_run(["gcc", "-fsyntax-only", "-O2"] + cfg_flags(cfg) + ["-"], input=prelude, capture_output=True, text=True)
     return p.returncode == 0
 
 
@@ -383,10 +385,30 @@ def corpus(names, heads, pr, cfg="base", every=None):
     return "\n".join(L) + "\n", meta
 
 
-HEADER_ERRORS = []
+# The units are independent (each its own source, object and line numbers): `parallel` runs them at once, and at most
+# COMPILERS of their programs (gcc, nm) run at a time: the CPUs this job may use (HEADER-CHECK-PROBE-CACHE).
+COMPILERS = threading.BoundedSemaphore(cpu_budget())
 
 
-def compile_side(text, inc, keep, tag, cfg="base", extra=()):
+def parallel(calls):
+    """The results of `calls` (functions of no argument), run at once, in call order; a call's exception (sys.exit
+    included) is raised as a serial run would raise the first."""
+    if len(calls) < 2:
+        return [c() for c in calls]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls)) as ex:
+        futs = [ex.submit(c) for c in calls]
+        return [f.result() for f in futs]
+
+
+def limited_run(cmd, **kw):
+    with COMPILERS:
+        return subprocess.run(cmd, **kw)
+
+
+def compile_side(text, inc, keep, tag, cfg="base", extra=(), header_errors=None):
+    """(diagnostics by line, marker lines or None when no object, error lines). The first errors in libniji's headers
+    (inc given) are added to `header_errors`."""
+    header_errors = [] if header_errors is None else header_errors
     d = keep or tempfile.mkdtemp(prefix="attr-")
     os.makedirs(d, exist_ok=True)
     src = os.path.join(d, tag + ".c")
@@ -405,9 +427,12 @@ def compile_side(text, inc, keep, tag, cfg="base", extra=()):
                               ("linux", "/usr/include/linux")):
             link = os.path.join(uapi, name)
             if not os.path.lexists(link) and os.path.isdir(src_dir):
-                os.symlink(src_dir, link)
+                try:
+                    os.symlink(src_dir, link)
+                except FileExistsError:
+                    pass  # made by another unit of this side running at the same time
         cmd[1:1] = ["-nostdinc", "-isystem", os.path.abspath(inc), "-isystem", gccinc, "-isystem", uapi]
-    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    p = limited_run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     diags = {}
     errs = set()
     try:
@@ -422,8 +447,8 @@ def compile_side(text, inc, keep, tag, cfg="base", extra=()):
         if os.path.basename(c.get("file", "")) != tag + ".c":
             # An error inside an included header fails the whole corpus. Only libniji's own headers (inc given) are
             # quoted: the reference side keeps nothing but lines and option names (plan/headers.md section 2.2).
-            if inc and dg.get("kind") in ("error", "fatal error") and len(HEADER_ERRORS) < 5:
-                HEADER_ERRORS.append("%s:%s: %s" % (os.path.relpath(c.get("file", "?"), os.path.abspath(inc)), c.get("line"), dg.get("message", "")))
+            if inc and dg.get("kind") in ("error", "fatal error") and len(header_errors) < 5:
+                header_errors.append("%s:%s: %s" % (os.path.relpath(c.get("file", "?"), os.path.abspath(inc)), c.get("line"), dg.get("message", "")))
             continue
         opt = dg.get("option") or ""
         if dg.get("kind") == "error":
@@ -433,7 +458,7 @@ def compile_side(text, inc, keep, tag, cfg="base", extra=()):
         if os.path.exists(obj):
             os.remove(obj)
         return diags, None, errs
-    nm = subprocess.run(["nm", "-u", obj], capture_output=True, text=True, check=True).stdout.split()
+    nm = limited_run(["nm", "-u", obj], capture_output=True, text=True, check=True).stdout.split()
     marks = set()
     for s in nm:
         m = re.match(r"^mk_(%s)_(\d+)$" % "|".join(MARKED), s)
@@ -451,30 +476,34 @@ def results(text, meta, inc, keep, tag, cfg="base"):
     # (module docstring, `s.c`).
     units = [("", lambda k: k not in NN_KINDS and k not in ("e", "s", "fa"), ()), ("-e", lambda k: k == "e", ()),
              ("-nn", lambda k: k in NN_KINDS, ("-fno-builtin",)), ("-s", lambda k: k in ("s", "fa"), ("-fno-builtin",))]
-    res = {}
+    calls = []
     for suffix, keep_kind, extra in units:
         mine = {ln for ln, key in meta.items() if keep_kind(key[1])}
         if not mine:
             continue
         text_u = "\n".join("" if ln + 1 in meta and ln + 1 not in mine else x for ln, x in enumerate(lines))
-        res.update(results_unit(text_u, {ln: meta[ln] for ln in mine}, inc, keep, tag + suffix, cfg, extra))
+        calls.append(lambda text_u=text_u, m={ln: meta[ln] for ln in mine}, t=tag + suffix, extra=extra:
+                     results_unit(text_u, m, inc, keep, t, cfg, extra))
+    res = {}
+    for r in parallel(calls):  # the units at once, merged in unit order
+        res.update(r)
     return res
 
 
 def results_unit(text, meta, inc, keep, tag, cfg="base", extra=()):
     """Compile; a test line that does not compile is blanked (keeping every line number) and recorded."""
-    dropped = set()
+    dropped, header_errors = set(), []
     for _ in range(6):
         lines = text.split("\n")
         for ln in dropped:
             lines[ln - 1] = ""
-        diags, marks, errs = compile_side("\n".join(lines), inc, keep, tag, cfg, extra)
+        diags, marks, errs = compile_side("\n".join(lines), inc, keep, tag, cfg, extra, header_errors)
         if errs is None or not (errs - dropped):
             break
         dropped |= {e for e in errs if e in meta}
     if marks is None:
         sys.exit("attr_probe: the %s corpus does not build outside its test lines (lines %s)%s"
-                 % (tag, sorted(errs - dropped)[:10], "".join("\n  compiler error: " + e for e in HEADER_ERRORS)))
+                 % (tag, sorted(errs - dropped)[:10], "".join("\n  compiler error: " + e for e in header_errors)))
     errs = dropped
     res = {}
     for ln, key in meta.items():
@@ -681,7 +710,16 @@ def main():
     # A table run that writes only the nonnull columns needs only the nonnull tests (a fraction of the corpus).
     nn_only = args.mode == "table" and args.columns != "all" and set(args.columns.split(",")) <= {"nonnull"}
     text, meta = corpus(names, heads, pr, cfg, False if nn_only else None)
-    ref = results(text, meta, None, args.keep, "ref", cfg)
+    if args.mode == "table":
+        # Three independent compile sets at once: the corpus, the nonnull tests with _FORTIFY_SOURCE off, and (all
+        # columns) the r tests with it off.
+        ref, plain, plain_w = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
+                                        lambda: nn_sets(args.include, pr, "gnu", args.keep),
+                                        lambda: None if nn_only else wur_off(args.include, pr, args.keep)])
+    else:
+        # The reference's side and libniji's at once.
+        ref, got = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
+                             lambda: results(text, meta, args.include, args.keep, "niji", cfg)])
     if args.mode == "table":
         rn = sorted(n for n, r in derive(ref, pr, names).items() if r["returns_nonnull"])
         if rn:
@@ -696,7 +734,6 @@ def main():
             r["nonnull"] = ",".join(sorted(set(r["nonnull"]), key=int))
         # The nonnull tests again with _FORTIFY_SOURCE off (base has it on). The table has one nonnull column, so a
         # parameter marked in one build only cannot be written: stop and name it rather than pick a side.
-        plain = nn_sets(args.include, pr, "gnu", args.keep)
         split = []
         for n in sorted(set(rows) | set(plain)):
             fort = set(filter(None, rows[n]["nonnull"].split(","))) if n in rows else set()
@@ -710,7 +747,6 @@ def main():
         if not nn_only:
             # The `r` tests again with _FORTIFY_SOURCE off: wur `1` where the result is still checked, `fortify` where
             # only the fortified build checks it (headers-gen emits __NIJI_FWUR). Checked off only: stop and name it.
-            plain_w = wur_off(args.include, pr, args.keep)
             odd = sorted(n for n in plain_w if n in rows and rows[n]["wur"] != "1")
             if odd:
                 sys.exit("attr_probe: the reference checks these results with _FORTIFY_SOURCE off only: %s" % " ".join(odd))
@@ -740,7 +776,6 @@ def main():
                     f.write("\t".join([n] + [r[k] for k in TABLE_COLUMNS[1:]]) + "\n")
         print("attr_probe: %d functions probed, table written to %s" % (len(names), args.out))
         return
-    got = results(text, meta, args.include, args.keep, "niji", cfg)
     diff = 0
     unseen = {}  # outside base: a test line that builds on one side only (the function is not declared alike there)
     opened = {}

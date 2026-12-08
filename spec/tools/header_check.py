@@ -45,7 +45,7 @@ order (`--jobs 1` runs one compiler at a time).
 
 A gcc/g++ `-fsyntax-only` run whose inputs (command, unit text, compiler, include-directory listings, every file its
 stored run read) are unchanged gives the stored run's result without starting the compiler (spec/tools/unit_cache.py,
-D-X.192; store target/header-check-cache/). Every compiler runs with `--no-cache`, NIJI_HEADER_CHECK_CACHE=0 or
+D-X.192; store target/header-check-cache/); so does a form.py object probe (`-c`, then `nm -S`; D-X.202). Every compiler runs with `--no-cache`, NIJI_HEADER_CHECK_CACHE=0 or
 NIJI_TRAIN=1.
 """
 import argparse
