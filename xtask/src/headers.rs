@@ -77,6 +77,8 @@ pub(crate) const MACRO_VALUES: &str = "spec/abi/macro-values.tsv";
 const MACRO_SPELLINGS: &str = "spec/abi/macro-spellings.tsv";
 /// Integer macros spelled as a cast of their literal, which `#if` rejects as the reference's (D-X.204).
 const MACRO_CASTS: &str = "spec/abi/macro-casts.tsv";
+/// Macros a header defines together under one `#ifndef` of the first (HEADERS-LSEEK-AND-SYSCALL-NAMES).
+const MACRO_GROUPS: &str = "headers/macro-groups.tsv";
 /// Structure tags the reference defines inside another aggregate's definition.
 const NESTED_TAGS: &str = "headers/nested-tags.tsv";
 /// The order in which the reference's header, alone, defines its macros (`cc -E -dD`; HEADERS-STAGE2-GAPS-S).
@@ -291,6 +293,12 @@ struct Tables {
     spellings: BTreeMap<String, String>,
     /// macro-casts.tsv (D-X.204): the integer macros spelled `((TYPE) LITERAL)`, not usable in `#if`.
     casts: BTreeSet<String>,
+    /// headers/macro-groups.tsv (HEADERS-LSEEK-AND-SYSCALL-NAMES): the key macro -> the group's members, the key
+    /// first. Every header that shows the key defines the members it shows under one `# ifndef KEY`, each in that
+    /// header's own text: the first such header included defines the group, a later one none of it (no redefinition
+    /// where two headers spell a member differently, `L_SET` 0 and `SEEK_SET`), and a program's earlier KEY keeps
+    /// the whole group out (black-box probe of the reference).
+    macro_groups: BTreeMap<String, Vec<String>>,
     /// headers/nested-tags.tsv (HEADERS-STAGE2-GAPS-J): structure tag -> the layouts.tsv aggregate whose definition
     /// defines it, at its member, as the reference does (`struct whoent` inside `struct whod`: C++ names it
     /// `whod::whoent`; in C the tag's scope is the file's either way).
@@ -500,6 +508,7 @@ fn load(root: &Path) -> Result<Tables, String> {
     let guarded = tsv(root, "spec/abi/macro-forms.tsv")?.into_iter().filter(|r| !r["result"].starts_with("replaced")).map(|r| (r["header"].clone(), r["name"].clone())).collect();
     let macro_aliases = tsv(root, "spec/abi/macro-aliases.tsv")?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), r["alias"].clone())).collect();
     let header_values = tsv(root, MACRO_VALUES)?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), (r["type"].clone(), r["value"].clone()))).collect();
+    let macro_groups = tsv(root, MACRO_GROUPS)?.into_iter().map(|r| (r["key"].clone(), r["members"].split(',').map(String::from).collect())).collect();
     let spellings = tsv(root, MACRO_SPELLINGS)?.into_iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
     let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
     let mut nested_tags = BTreeMap::new();
@@ -516,7 +525,7 @@ fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, macro_groups, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute
@@ -823,8 +832,14 @@ impl Gen<'_> {
         let ranks = self.t.macro_order.get(&self.header).unwrap_or(&empty);
         items.sort_by_key(|it| (it.0, if it.3 == "macro" { ranks.get(&it.2).copied().unwrap_or(u32::MAX) } else { 0 }));
         let items = self.definitions_first(items);
+        // A macro-groups.tsv member other than the key goes out with its key, where this header defines the key.
+        let keys: BTreeSet<String> = items.iter().filter(|it| it.3 == "macro" && self.t.macro_groups.contains_key(&it.2)).map(|it| it.2.clone()).collect();
+        let grouped: BTreeSet<String> = keys.iter().flat_map(|k| self.t.macro_groups[k].iter().filter(move |m| *m != k).cloned()).collect();
         let mut open: Option<String> = None;
         for (_, c, name, kind) in items {
+            if kind == "macro" && grouped.contains(&name) {
+                continue;
+            }
             let fresh = open.as_ref() != Some(&c);
             if fresh {
                 if open.is_some() {
@@ -1011,6 +1026,32 @@ impl Gen<'_> {
         }
     }
 
+    /// A macro-groups.tsv group, `key` first ([`Tables::macro_groups`]): each member this header shows, in this
+    /// header's text, outright, all under one `# ifndef KEY`. A member shown in other configurations than the key is
+    /// an error (one `#if` block holds the group).
+    fn macro_group(&mut self, key: &str) {
+        let c = self.cond(key, Some("macro"));
+        let mut body = vec![format!("# ifndef {key}")];
+        for m in self.t.macro_groups[key].clone() {
+            if self.t.vis_row(&self.header, &m, "macro").is_none() {
+                continue;
+            }
+            if self.cond(&m, Some("macro")) != c {
+                self.errors.push(format!("{}: {MACRO_GROUPS}: {m} is shown in other configurations than its key {key}", self.header));
+            }
+            let at = self.out.len();
+            self.macro_def(&m);
+            let mut def = self.out.split_off(at);
+            // The member's own `#ifndef` form: the group's guard stands for it.
+            if def.len() >= 3 && def[0] == format!("# ifndef {m}") && def.last().is_some_and(|l| l == "# endif") {
+                def = def[1..def.len() - 1].iter().map(|l| l.replacen("# ", "#", 1)).collect();
+            }
+            body.extend(def.into_iter().map(|l| l.replacen('#', "# ", 1)));
+        }
+        body.push("# endif".into());
+        self.out.extend(body);
+    }
+
     /// The definition of macro `name` in this header's form ([`Gen::item`]).
     fn macro_def(&mut self, name: &str) {
         // A macro the reference spells as another name (macro-aliases.tsv: the one-step form, `MSG_TRYHARD` as
@@ -1063,6 +1104,7 @@ impl Gen<'_> {
             return;
         }
         match kind {
+            "macro" if self.t.macro_groups.contains_key(name) => self.macro_group(name),
             "macro" => {
                 let at = self.out.len();
                 self.macro_def(name);

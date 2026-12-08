@@ -701,7 +701,7 @@ def main():
             if listing and listed is not None:
                 listing.write(listed)
             fails, total = fails + failed, total + 1
-    if only and total == 0:
+    if only and total == 0 and not runs:  # a matched module whose problems() passed did select something
         print(f"FAIL --only {args.only}: no unit selected")
         fails = 1
     if listing:

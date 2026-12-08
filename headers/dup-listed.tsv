@@ -77,8 +77,6 @@ macro	LOCK_UN	fcntl.h,sys/file.h,sys/pidfd.h
 macro	LOCK_WRITE	fcntl.h,sys/file.h,sys/pidfd.h
 macro	LOGIN_NAME_MAX	dirent.h,limits.h
 macro	LOGIN_PROCESS	utmp.h,utmpx.h
-macro	L_INCR	signal.h,sys/file.h,unistd.h
-macro	L_XTND	signal.h,sys/file.h,unistd.h
 macro	MAXFLOAT	math.h,values.h
 macro	MAXHOSTNAMELEN	protocols/timed.h,sys/param.h
 macro	MAX_CANON	dirent.h,limits.h,sys/param.h

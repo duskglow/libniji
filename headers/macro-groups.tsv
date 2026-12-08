@@ -1,0 +1,7 @@
+# Macros a header defines together (xtask/src/headers.rs, Tables::macro_groups; HEADERS-LSEEK-AND-SYSCALL-NAMES,
+# 2026-12-08): key, the members (comma-separated, the key first), why. Every header that shows the key defines the
+# members it shows under one `# ifndef KEY`, each in that header's own text (macro-aliases.tsv, macros.tsv), so the
+# first of those headers a program includes defines the group and a later one defines none of it, and a program's
+# own earlier KEY keeps the whole group out. The members must be shown in the same configurations as the key.
+key	members	why
+L_SET	L_SET,L_INCR,L_XTND	black-box probe of the reference (C and C++, -Wall -Werror -Wsystem-headers): <unistd.h> and <sys/file.h> (also <signal.h> with <sys/file.h>) meet in either order with no diagnostic, though <unistd.h> spells them SEEK_SET/SEEK_CUR/SEEK_END and <sys/file.h> 0/1/2 (a later #define SEEK_SET changes L_SET after <unistd.h> only); a program's earlier L_SET leaves L_INCR undefined after either header; an earlier L_INCR is redefined (diagnostic); #undef L_SET between the two headers gives a redefinition

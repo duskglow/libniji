@@ -8,8 +8,8 @@ name	files	why
 ABORT	arpa/telnet.h,scsi/scsi.h	reference: telnet command 238 vs SCSI message 6; the reference's two headers redefine it too
 DELETE	arpa/nameser_compat.h,protocols/talkd.h	reference: DNS update opcode 0 vs talk request 2 (macro-values.tsv); the reference's two headers redefine it too
 INFINITY	math.h,sys/vlimit.h	reference: the float infinity vs the vlimit "no limit" 0x7fffffff; the reference's two headers redefine it (a diagnostic in either order), libniji's sys/vlimit.h keeps an earlier definition (no diagnostic after math.h)
-L_INCR	signal.h,sys/file.h,unistd.h	defect: sys/file.h spells it 1, unistd.h/signal.h SEEK_CUR, both as the reference; the reference keeps the three L_ names of the first header under one guard, libniji guards each, so unistd.h with sys/file.h is a redefinition
-L_SET	signal.h,sys/file.h,unistd.h	defect: as L_INCR (0 vs SEEK_SET)
-L_XTND	signal.h,sys/file.h,unistd.h	defect: as L_INCR (2 vs SEEK_END)
+L_INCR	signal.h,sys/file.h,unistd.h	reference: <unistd.h>/<signal.h> spell it SEEK_CUR, <sys/file.h> 1, as the reference's; each keeps the three L_ names under one #ifndef L_SET (headers/macro-groups.tsv), so the first header included defines them and either order is silent (black-box probe and samedef units, HEADERS-LSEEK-AND-SYSCALL-NAMES)
+L_SET	signal.h,sys/file.h,unistd.h	reference: as L_INCR (SEEK_SET vs 0)
+L_XTND	signal.h,sys/file.h,unistd.h	reference: as L_INCR (SEEK_END vs 2)
 NOP	arpa/telnet.h,scsi/scsi.h	reference: telnet command 241 vs SCSI message 8; the reference's two headers redefine it too
 SSIZE_MAX	dirent.h,limits.h	reference: limits.h follows LONG_MAX, dirent.h (no LONG_MAX there) gives the value; both keep an earlier definition, as the reference's do
