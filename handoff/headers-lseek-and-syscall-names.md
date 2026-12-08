@@ -17,7 +17,8 @@ Branch task/headers-lseek-and-syscall-names (head: see `git log -1`). Role mei:~
 - probe2: L_ probe 60 same, 0 DIFF (stock vs libniji, C/C++); header_check host UAPI 0 failed of 319, 6.12 UAPI 0
   failed of 85; libniji with 6.12 UAPI preprocesses SYS_mseal 462, SYS_uretprobe 335 (C, C++); stock 2.39: undefined.
 - gate1 (170a22682) red: DUP rows + static (table-keys, lab-names): fixed. plants1: baseline of table-missing-name
-  failed on the --only bug: fixed. gate2 / plants2 on the later head.
+  failed on the --only bug: fixed. plants2: 3 WARN-RC-ONLY (no msg:): msg: added. On 6038e3715: gate3 green (776
+  tests), plants3 3 CAUGHT, static3 and clippy3 ok, precheck GREEN.
 
-## Next step (if this leg did not finish)
-Wait for headers-lseek-and-syscall-names-gate2 and -plants2 on mei; fix any red; clippy, static, precheck; hand back.
+## Next step
+None: handed back (JOBS: gate3, plants3, probe2). gate2 was stopped (stale tree).
