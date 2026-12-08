@@ -1040,17 +1040,21 @@ fn top_cut(g: &[u8], lim: usize) -> Option<(usize, usize)> {
 /// Put `text` to `out` with its ASCII digits replaced by the locale's (`I`): the other bytes
 /// in runs, each replacement whole (a multibyte digit is never split between puts).
 fn put_local<K: Sink>(env: &dyn Env, text: &[u8], out: &mut K) {
-    let mut rest = text;
-    while !rest.is_empty() {
-        let k = rest.iter().position(u8::is_ascii_digit).unwrap_or(rest.len());
-        let (run, tail) = rest.split_at(k);
-        if !run.is_empty() {
-            out.put(run);
+    // A digit the locale writes as itself (the C locale's) stays in the run.
+    let mut from = 0usize;
+    for (k, &d) in text.iter().enumerate() {
+        if !d.is_ascii_digit() {
+            continue;
         }
-        let Some((&d, after)) = tail.split_first() else { break };
-        out.put(env.digit(d.wrapping_sub(b'0')));
-        rest = after;
+        let local = env.digit(d.wrapping_sub(b'0'));
+        if local == [d] {
+            continue;
+        }
+        out.put(text.get(from..k).unwrap_or(&[]));
+        out.put(local);
+        from = k.saturating_add(1);
     }
+    out.put(text.get(from..).unwrap_or(&[]));
 }
 
 /// Put the ASCII integer digits `digits` to `out`: `seen` integer digits came before them, `n`
@@ -1118,7 +1122,7 @@ struct Localized<'a, K: Sink> {
     ints: Option<usize>,
     /// Integer digits put (count known) or seen (held, the first [`HELD_DIGITS`] of them).
     seen: usize,
-    held: [u8; HELD_DIGITS],
+    held: &'a mut [u8],
     /// The sign's length, and the prefix's (`0x`) once seen.
     prefix: usize,
 }
@@ -1231,7 +1235,10 @@ fn float_local<K: Sink>(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, f
     let hex = spec.style == Style::Hex;
     let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
     let group = flags.group && !hex && finite && grouping_active(env);
-    let mut s = Localized { env, out, flags, group, local: flags.i18n, hex, finite, signed: false, phase: Phase::Sign, ints: None, seen: 0, held: [0; HELD_DIGITS], prefix: 0 };
+    // The held digits only for grouping (no buffer to clear otherwise).
+    let mut room = [0u8; HELD_DIGITS];
+    let held: &mut [u8] = if group { &mut room } else { &mut [] };
+    let mut s = Localized { env, out, flags, group, local: flags.i18n, hex, finite, signed: false, phase: Phase::Sign, ints: None, seen: 0, held, prefix: 0 };
     nf::format_float(&mut s, x, kind, spec, env.radix(), env.rounding());
     let prefix = s.prefix;
     if let Some(n) = s.finish() {

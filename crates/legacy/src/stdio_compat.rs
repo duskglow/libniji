@@ -143,7 +143,6 @@ impl StreamLock {
 
     /// [`StreamLock::lock`] for a caller that may be the process's only thread (`alone`, as
     /// [`RawMutex::try_lock_alone`] takes it): a free lock is taken without an atomic.
-    #[inline]
     pub fn lock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
         if self.owner.load(Relaxed) == me {
             self.depth.store(self.depth.load(Relaxed).wrapping_add(1), Relaxed);
@@ -159,7 +158,6 @@ impl StreamLock {
 
     /// [`StreamLock::unlock`] with [`RawMutex::release_alone`] (`alone` asked anew: the holder
     /// may have created a thread since it took the lock).
-    #[inline]
     pub fn unlock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
         if self.owner.load(Relaxed) != me {
             return;
