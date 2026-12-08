@@ -1,7 +1,20 @@
 # DL-NAMESPACES (DL-22): handoff
 
-Branch `task/dl-namespaces`, head: see `git log -1` (leg 1 ends at the commit that adds this note).
+Branch `task/dl-namespaces`; leg 1 ended at a0d82455b (design only, no code) plus this note's update.
 Role keke:~/w/r5.
+
+## Jobs and items for the final hand-back (carry them)
+
+- keke:dl-namespaces-gate-2: direct gate on a0d82455b, rc 0 (docs-only change). SUPERSEDED:
+  keke:dl-namespaces-gate-1 (static old-name red: the probe variable used the former project name;
+  fixed in ffaec1460). keke:dl-namespaces-so-1 was a build to read libc.so.6's headers, not a gate.
+- The decision lives in records/decisions/D-27/D-27.110.toml; plan/07-decisions/*.md are generated
+  views the train regenerates (never edit them).
+- REFUSED (leg 1): a Bash call that carried a leftover empty here-document for python3, chained
+  with a sed edit of the probe's lib.c; the hook refused it and the edit was made with the Edit tool.
+- Leg 2 starts by checking for the COORDINATOR NOTE answering #9393 (`ops log DL-NAMESPACES`);
+  without it, build only what both options share (steps 1-3 below), with "is this object shared by
+  every namespace" behind one function so the ruling changes one place.
 
 ## Done (leg 1: design)
 
