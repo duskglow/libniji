@@ -1,0 +1,20 @@
+{"task": "HEADERS-STATX-KERNEL",
+ "result": "<sys/stat.h> takes struct statx/statx_timestamp/STATX_* from the kernel's <linux/stat.h> when installed (own definition as fallback), likewise <sys/prctl.h> (linux/prctl.h) and <sys/socket.h> (asm/socket.h under __USE_MISC); probes 0 DIFF vs stock 2.39 with 6.8 and 6.12 kernel headers, xfsprogs 6.13 io/stat.c builds",
+ "branch": "task/headers-statx-kernel",
+ "head": "74d1176da",
+ "jobs": [{"host": "keke", "label": "headers-statx-kernel-gate"},
+          {"host": "keke", "label": "headers-statx-kernel-plants2"},
+          {"host": "keke", "label": "headers-statx-kernel-hc3"}],
+ "rulings": [],
+ "informational": [
+   "With <linux/prctl.h> and <asm/socket.h> hidden, stock 2.39's <sys/prctl.h> and <sys/socket.h> (under __USE_MISC) do not compile (16025 probe rows); libniji compiles with its own fallback definitions, as before this change.",
+   "libniji alone pulls <linux/sched/types.h> through pthread.h, sched.h, spawn.h and thread_db.h (shift-1 include-tree sweep); no name in it differs between kernel headers 6.8 and 6.12, so no visible effect.",
+   "Other kernel headers stock includes directly (sweep of every public header's include tree) carry no names that differ between 6.8 and 6.12.",
+   "Probe evidence on the change's headers (unchanged since): keke labels headers-statx-kernel-p2 (statx, C and C++, 0 DIFF k68/k612/hidden), headers-statx-kernel-q1 (prctl/socket, 0 DIFF k68/k612)."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "struct statx follows the installed kernel headers (xfsprogs 6.13 stx_atomic_write_unit_min with linux-libc-dev 6.12)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "unblock", "what": "Yohane: xfsprogs 6.13 builds against libniji with Debian linux-libc-dev 6.12", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "coverage", "what": "header_checks s07.d/40-kernel-uapi.py + P8 cells sys/stat.h|linux/stat.h, sys/socket.h|asm/socket.h; 10 plants caught", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
