@@ -42,6 +42,11 @@ CPUs this process may use, `cpu_budget`), counted over the units, the clang P5 a
 slice modules' `problems(ctx)` start, each module's `problems` in a process of its own. The output does not depend on
 the order the units finish: every line, the result list and the exit status are a serial run's, in a serial run's
 order (`--jobs 1` runs one compiler at a time).
+
+A gcc/g++ `-fsyntax-only` run whose inputs (command, unit text, compiler, include-directory listings, every file its
+stored run read) are unchanged gives the stored run's result without starting the compiler (spec/tools/unit_cache.py,
+D-X.192; store target/header-check-cache/). Every compiler runs with `--no-cache`, NIJI_HEADER_CHECK_CACHE=0 or
+NIJI_TRAIN=1.
 """
 import argparse
 import concurrent.futures
