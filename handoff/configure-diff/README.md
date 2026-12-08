@@ -18,7 +18,7 @@ three runs are compared per probe.
 | `diff.py` | build host | per package probes compared / noisy (stockA != stockB) / differing (stock agrees with itself, libniji differs) |
 | `after.sh` | build host | after the configure runs: extract, diff, the one rerun of a package whose difference may be a killed conftest, the final diff, `differing.tar` |
 | `signals.py` | build host | the differing packages with a config.log check whose conftest ended by a signal on a side while the check's result differs between sides |
-| `test_rerun.py` | build host / gate | the rerun and the kept tars on a recorded config.log pair (`xtask/tests/configure_diff.rs` runs it) |
+| `test_rerun.py` | build host / gate | the rerun and the kept tars on a recorded config.log pair (`xtask/tests/snapshot_validate.rs` runs it) |
 | `why.py` | build host | the config.log (or meson-log) blocks of one probe on both sides: command, compiler messages, test program |
 | `mklist.sh` | build host | the package list from Aqours' stage-2 `*.result` files |
 | `pilot.list` | | a 10-package set with the known gaps (the 1127B ybuild set, perl, apt, glib2.0, gcc-14) |

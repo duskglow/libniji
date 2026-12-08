@@ -2,7 +2,7 @@
 
 ## State
 * Branch `task/cdiff-rerun-on-signal` from origin/next 1a87f7fb5. Tool code only (`handoff/configure-diff/`,
-  `tools/snapshot/steps.toml` step `cdiff` keep list, `xtask/tests/configure_diff.rs`); no libniji code.
+  `tools/snapshot/steps.toml` step `cdiff` keep list, `xtask/tests/snapshot_validate.rs`); no libniji code.
 * `signals.py`: after the first diff, lists the differing packages that have a config.log check whose conftest ended
   with exit status >= 128 on a side while that check's result differs between the sides (`signals.tsv`).
 * `after.sh` (split out of `cdiff.sh`): extract, diff, one rerun of the listed packages on every side in
@@ -19,7 +19,7 @@
 * The rerun summary line is not a compared result line (the step's `results` stays `^TWO-SIDE`).
 
 ## Proof
-* `test_rerun.py` (5 tests; gate: `xtask/tests/configure_diff.rs`): fixtures generated from the real run's inetutils
+* `test_rerun.py` (5 tests; gate: `xtask/tests/snapshot_validate.rs`): fixtures generated from the real run's inetutils
   config.logs (getcwd long-file-name check; fflush-on-input-streams as the real difference).
 * Real run mei `cdiff-rerun-on-signal-real1`: 6 packages (inetutils, libsigsegv, libunistring, p11-kit, sed,
   texinfo), 2026-12-03.2 debs: rerun=0, diff.tsv byte-equal to the previous diff.py's on the same probes;
