@@ -6,7 +6,7 @@ Branch `task/thread-small-parity` (from `origin/next` c0f69df49). Build role kek
 
 * **Owned process** (the runtime started it): not reachable. A reused mapping gets its block zeroed
   (`take_mapping`), then `link_locked` → `refresh_words` → `store_view` stores `wclass` with `view`.
-  Either reset alone is enough. `crates/boundary/tests/thread_block_reuse.rs` creates a thread that
+  Either reset alone is enough. `a_thread_in_a_reused_mapping_starts_in_the_global_locale` (`crates/boundary/tests/dl_tls_threads.rs`) creates a thread that
   selects `C.UTF-8`, joins it, creates a second thread in the same mapping (reuse is asserted on
   libniji), and checks `uselocale(0)`, `iswalpha(é)`, `iswctype(α, lower)` and `towupper(é)`. It runs
   the same way on the reference and on libniji. Plant `tsp-reuse-stale-words` removes both resets and
