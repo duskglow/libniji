@@ -1,0 +1,11 @@
+id = "D-22.35"
+section = "s22"
+spec = "§22.2, §22.8"
+ann = "KERN"
+status = "active"
+story = "PTHREAD-GETATTR-NO-SCHED-CALLS"
+date = "2026-12-08"
+tests = ["crates/core/tests/s22_threads_clauses.rs::s22_2_c_4"]
+body = '''
+**`pthread_getattr_np` reports a thread's scheduling policy and priority from the record libniji keeps per thread, with no system call** (PTHREAD-GETATTR-NO-SCHED-CALLS; team finding #9252: a seccomp filter that allows what the reference calls killed the program at `sched_getscheduler`). The record (descriptor `sched_policy`, `sched_prio`, flags `DESC_POLICY_KNOWN`, `DESC_PRIO_KNOWN`, `DESC_SCHED_EXPLICIT`) is: at creation the attribute's (explicit scheduling, known) or a copy of the creator's, known or not; after a successful `pthread_setschedparam` its policy as passed (`SCHED_RESET_ON_FORK` included) and priority; after a successful `pthread_setschedprio` its priority. `pthread_getschedparam` asks the kernel only for a part not known yet and keeps the answer; `pthread_getattr_np` reports the record as it is (`SCHED_OTHER`, 0 while unknown) and `PTHREAD_EXPLICIT_SCHED` for a thread created with it. A change made behind it (a raw system call, `sched_setscheduler`/`sched_setparam`, another process) is not seen. Black-box probes of the reference (strace and reported values, static and dynamic, under `chrt -b`/`chrt -i` and with raw changes) show the same in every case tried; `conformance/c/sched_record.h` runs on both. One lock (`pthread.rs` `SCHED`) makes a change and its record one step. The attribute object's policy field is a whole `int` (it was a byte), so the reported policy keeps the flag. Not probed: priorities other than 0 (they need `CAP_SYS_NICE` or `RLIMIT_RTPRIO`), `fork` with `SCHED_RESET_ON_FORK`.
+'''
