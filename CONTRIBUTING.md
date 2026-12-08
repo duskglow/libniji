@@ -136,6 +136,15 @@ re-run runs only for a change in `mem`, `rt`, `kernel`, `abi` or `boundary` (`--
 forces it). Still planned: the direct tier will drop the serialized `*_products` tests and map
 the hot-text grouping to the tests that reach it. The CI FULL gate stays the exhaustive run.
 
+## Style notes
+
+* **Enum niches: prefer `u8` to `bool` in an enum's fields.** The compiler stores an enum's tag in
+  the spare bit patterns ("niche") of one of its fields. A `bool` field offers only the values 2..=255
+  and takes that niche, so adding or moving a `bool` field changes which field carries the tag and can
+  change the enum's size and layout. A plain `u8` field has no niche, so the tag stays where the code
+  puts it. Where a type's layout or size matters (a hot path, a table, a type read by assembly or the C
+  layer), use `u8` (0 or 1) for the flag and check the size with `size_of` in a test.
+
 ## Tests and how decisions are recorded
 
 * Tests are generated from the spec. A function is complete when every edge case and failure

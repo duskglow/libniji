@@ -93,7 +93,7 @@ fn deep_nesting_compiles_and_names_an_unbalanced_pattern() {
     assert_eq!(comp(&nested("(", "[)]", "", 300), ere, &loc), Err(ReError::EParen));
     assert_eq!(comp(&nested("(", "[[:alpha:]]", ")", 300), ere, &loc), Ok(()));
     assert_eq!(comp(&nested("(", "[a", "", 300), ere, &loc), Err(ReError::EBrack));
-    // Balanced: compiles at every depth (regex_deep_nesting.rs goes to 100,000).
+    // Balanced: compiles at every depth (regex_subpatterns.rs goes to 100,000).
     for n in [200, 300, 1000] {
         assert_eq!(comp(&nested("(", "a", ")", n), ere, &loc), Ok(()), "{n}");
     }

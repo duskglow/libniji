@@ -64,7 +64,7 @@ Every child exited normally (no signal): under the limit each pattern answers `R
 probe and host: rep 1446 6.14 s, 319488 KiB; rep 3000 46.7 s, 1319968 KiB; bnd 16 0.75 s, 357344 KiB (all compile);
 under 512 MiB rep 3000, bnd 20 and bnd 24 answer 12. The gaps listed below (rep and rep2 past 1446, bnd 15 and 16)
 are closed; bounded repeats of bounded repeats stay exponential in both libraries, bounded by the process's limits.
-Tests: `regex_deep_nesting.rs::nested_repetitions_compile_without_a_size_cap` (depths 1446, 1447 compiled; 1000 and
+Tests: `regex_subpatterns.rs (mod deep_nesting)::nested_repetitions_compile_without_a_size_cap` (depths 1446, 1447 compiled; 1000 and
 3000 compiled and searched without a limit), `regex_enomem.rs::regcomp_and_regexec_answer_reg_espace_at_the_process_limit`
 (the limit child).
 
