@@ -28,7 +28,42 @@ use crate::sha256::{sha256_files, sha256_text};
 
 /// Where the verdicts live, relative to the workspace root.
 pub const DIR: &str = "target/layout-verdicts";
-const MAGIC: &str = "niji layout verdict 1";
+/// Version 2 stores each ok line with backslash, newline and carriage return escaped (`\\`, `\n`, `\r`), so a line
+/// that holds a newline reads back identical. An entry of version 1 (another magic) is a miss, never read.
+const MAGIC: &str = "niji layout verdict 2";
+
+/// `l` with backslash, newline and carriage return escaped: one physical line.
+fn escape(l: &str) -> String {
+    let mut o = String::with_capacity(l.len());
+    for c in l.chars() {
+        match c {
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// The inverse of `escape`; an unknown or dangling escape is an error.
+fn unescape(l: &str) -> Result<String, String> {
+    let mut o = String::with_capacity(l.len());
+    let mut it = l.chars();
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            o.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('\\') => o.push('\\'),
+            Some('n') => o.push('\n'),
+            Some('r') => o.push('\r'),
+            _ => return Err("a bad escape in a stored line".into()),
+        }
+    }
+    Ok(o)
+}
 /// The probe the start-up kinds link (`layout::link_startup_probe`).
 const PROBE: &str = "crates/core/tests/oracle/page_faults.c";
 /// Environment variables the checks or their tools read (the `NIJI_*` ones are added by prefix).
@@ -112,10 +147,7 @@ pub(crate) fn verdict(mode: Mode, entry: impl FnOnce() -> Result<(PathBuf, Strin
 fn entry_text(key: &str, lines: &[String]) -> Result<String, String> {
     let mut t = format!("{MAGIC}\nkey {key}\ncontracts {}\n", lines.len());
     for l in lines {
-        if l.contains('\n') {
-            return Err("an ok line holds a newline".into());
-        }
-        t.push_str(l);
+        t.push_str(&escape(l));
         t.push('\n');
     }
     let sum = sha256_text(&t)?;
@@ -155,7 +187,7 @@ fn read_entry(path: &Path, key: &str) -> Result<Option<Vec<String>>, String> {
     if sha256_text(&format!("{head}\n"))? != sum {
         return Err("the sum does not match the text".into());
     }
-    Ok(Some(ok.iter().map(|l| l.to_string()).collect()))
+    Ok(Some(ok.iter().map(|l| unescape(l)).collect::<Result<_, _>>()?))
 }
 
 /// `name` resolved on `path` (a `PATH` value); a name with a slash as it is.
@@ -335,6 +367,29 @@ mod tests {
         }
         let failed = verdict(Mode::Use, || Ok((d.join("k2"), "k2".to_string())), || Err("layout: 1 of 1 contracts broken: A".into()));
         assert!(failed.is_err() && !d.join("k2").exists(), "a failure is never stored");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_multi_line_ok_verdict_round_trips() {
+        // no spec clause: tooling (LAYOUT-VERDICT-CACHE-NEWLINE): an ok line holding newlines, CR or backslashes is
+        // stored and read back identical; a version 1 entry, a bad escape and a changed text are misses.
+        let d = scratch("multiline");
+        let (p, k) = (d.join("k"), "k".to_string());
+        let lines = vec!["layout: a\nsecond line\r\n\\n literal\\".to_string(), "plain".to_string(), String::new(), "\n".to_string()];
+        let text = entry_text(&k, &lines).unwrap();
+        assert_eq!(text.lines().count(), 3 + lines.len() + 1, "one physical line per ok line");
+        store(&p, &k, &lines).unwrap();
+        assert_eq!(read_entry(&p, &k).unwrap(), Some(lines.clone()));
+        let body = text.rsplit_once("sum ").unwrap().0.to_string();
+        let resum = |b: &str| format!("{b}sum {}\n", sha256_text(b).unwrap());
+        let v1 = body.replacen(MAGIC, "niji layout verdict 1", 1);
+        let bad = body.replacen("plain", "pl\\ain", 1);
+        let cut = text[..text.len() - 10].to_string();
+        for (i, b) in [resum(&v1), resum(&bad), body.clone() + "sum 00\n", cut].iter().enumerate() {
+            std::fs::write(&p, b).unwrap();
+            assert!(!matches!(read_entry(&p, &k), Ok(Some(_))), "corrupt entry {i} read as a pass");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
