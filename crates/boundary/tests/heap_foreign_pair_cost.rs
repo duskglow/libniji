@@ -14,6 +14,9 @@
 //! removed for the child: the bound is the plain pair's, not the poisoning fill's.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::as_conversions)]
 
+#[path = "../../core/tests/support/skip_note.rs"]
+mod skip_note;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -111,7 +114,7 @@ fn counted(launcher: &std::path::Path, n: u64) -> Option<u64> {
     assert!(out.status.success(), "launcher failed ({}): {text}{}", out.status, String::from_utf8_lossy(&out.stderr));
     let last = text.lines().last().unwrap_or_default();
     if last.starts_with("noperf") {
-        println!("SKIP: no user-mode instruction counter for this process ({last}): perf_event_open refused");
+        skip_note::skipped(&format!("no user-mode instruction counter for this process ({last}): perf_event_open refused"));
         return None;
     }
     assert!(text.contains("running 1 test"), "the child ran no test: {text}");
@@ -136,7 +139,7 @@ fn foreign_malloc_free_pair_cost() {
     let Some(many) = counted(&launcher, MANY) else { return };
     let _ = std::fs::remove_dir_all(&dir);
     let per = many.saturating_sub(few) / (MANY - FEW);
-    println!("foreign malloc(64)/free pair: {per} user instructions ({FEW} pairs: {few}, {MANY} pairs: {many}); bound {PAIR_BOUND}");
+    skip_note::measured(&format!("foreign malloc(64)/free pair{}: {per} user instructions ({FEW} pairs: {few}, {MANY} pairs: {many}); bound {PAIR_BOUND}", if cfg!(feature = "export") { " (exports interposed)" } else { "" }));
     assert!(per > 0, "no instructions counted for {} pairs: the counter did not follow the test thread", MANY - FEW);
     assert!(per <= PAIR_BOUND, "foreign malloc(64)/free pair costs {per} user instructions, more than the bound {PAIR_BOUND}");
 }

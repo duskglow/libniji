@@ -1,4 +1,4 @@
-//! Run-time skips that show (MSGFMT-SILENT-PASS). A test whose tool is missing (`cc`, `msgfmt`,
+//! Run-time skips and measured counts that show (MSGFMT-SILENT-PASS, COST-TEST-COUNTS: [`measured`]). A test whose tool is missing (`cc`, `msgfmt`,
 //! `gencat`, ...) returns early and passes; libtest hides an `eprintln!` of a passing test, so
 //! that pass said nothing. [`skipped`] writes the line straight to the process's stderr, which
 //! libtest does not capture (`cargo test` shows it in the log), and appends it to the file named
@@ -28,10 +28,22 @@ fn forced(tool: &str, list: Option<&str>) -> bool {
 
 /// Report a run-time skip: `msg` is what was missing, with or without a leading `skipped: `.
 pub(crate) fn skipped(msg: &str) {
+    note("SKIPPED", msg.strip_prefix("skipped: ").unwrap_or(msg));
+}
+
+/// Record a measured number a cost or count test checks against its bound (COST-TEST-COUNTS): the
+/// line `COUNT <test binary>: <msg>` goes where [`skipped`]'s does, so a passing run records the
+/// number (`cargo xtask nextest` prints the collected lines after its report) and a green run
+/// compares with a red one. `msg` names the quantity, the measured value and the bound.
+pub(crate) fn measured(msg: &str) {
+    note("COUNT", msg);
+}
+
+/// `<kind> <test binary>: <body>` to stderr and appended to `NIJI_SKIP_LOG` when that is set.
+fn note(kind: &str, body: &str) {
     let exe = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
     let exe = exe.rsplit_once('-').map_or(exe.as_str(), |(stem, hash)| if hash.len() == 16 { stem } else { exe.as_str() });
-    let body = msg.strip_prefix("skipped: ").unwrap_or(msg);
-    let line = format!("SKIPPED {exe}: {body}\n");
+    let line = format!("{kind} {exe}: {body}\n");
     let _ = std::io::stderr().write_all(line.as_bytes());
     if let Some(path) = std::env::var_os("NIJI_SKIP_LOG") {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {

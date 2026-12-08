@@ -9,6 +9,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 #[path = "support/contain.rs"]
 mod contain;
+#[path = "support/skip_note.rs"]
+mod skip_note;
 
 use std::path::{Path, PathBuf};
 use std::os::unix::process::CommandExt;
@@ -533,7 +535,7 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     let (bound, profile) = (bounds[p], ["fast", "release"][p]);
     let reference = reference.max(1);
     let ratio = niji.saturating_mul(1000).div_ceil(reference);
-    eprintln!("{what} ({profile}): {niji} page faults, the reference {reference}: ratio {ratio}/1000 (bound {bound}/1000; measured on {RATIO_HOSTS})");
+    skip_note::measured(&format!("{what} ({profile}): {niji} page faults, the reference {reference}: ratio {ratio}/1000 (bound {bound}/1000; measured on {RATIO_HOSTS})"));
     fault_bound(
         niji.saturating_mul(1000) <= bound.saturating_mul(reference),
         &format!("{what} ({profile} products): {niji} page faults against the reference's {reference} on this host, ratio {ratio}/1000 > {bound}/1000 ({hint})"),
@@ -1016,7 +1018,7 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `/etc/ld.so.preload`, then per object searched (libc and the libraries) up to three
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
-        eprintln!("dynamic {name}: {rest} system calls besides {opens} openat (bounds {bound}, {open_bound})");
+        skip_note::measured(&format!("dynamic {name}: {rest} system calls besides {opens} openat (bounds {bound}, {open_bound})"));
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
@@ -1055,7 +1057,8 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
     let p = profile_index();
     let profile = ["fast", "release"][p];
     let ratio = niji.saturating_mul(10_000).div_ceil(host.max(1));
-    eprintln!("dynamic empty main ({profile}, {model}): {niji} user instructions; the host's C library {host}: ratio {ratio}/10000");
+    let bound = DYN_START_RATIO.iter().find(|(m, _)| *m == model).map_or(DYN_START_RATIO_OTHER[p], |(_, b)| b[p]);
+    skip_note::measured(&format!("dynamic empty main ({profile}, {model}): {niji} user instructions; the host's C library {host}: ratio {ratio}/10000 (bound {bound}/10000)"));
     // #8144: the kernel's instructions, reported and not gated: their run-to-run spread is over 1%
     // ([`DYN_KERNEL_SPREAD`]).
     match (nk, hk) {
@@ -1071,7 +1074,6 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
             eprintln!("dynamic empty main: no kernel instruction counter here (perf_event_paranoid {paranoid:?})");
         }
     }
-    let bound = DYN_START_RATIO.iter().find(|(m, _)| *m == model).map_or(DYN_START_RATIO_OTHER[p], |(_, b)| b[p]);
     assert!(
         niji.saturating_mul(10_000) <= bound.saturating_mul(host),
         "dynamic empty main ({profile}, {model}): {niji} user instructions against the host's C library's {host}, ratio {ratio}/10000 > {bound}/10000: the interpreter's or libc.so.6's start-up grew"
@@ -2067,6 +2069,10 @@ fn init_data_clusters_hold_at_every_text_phase() {
     for (mode, seen) in &counts {
         if seen.iter().any(|(_, n)| *n != seen[0].1) {
             bad.push(format!("{mode}: fault count moves with the data phase: {seen:?}"));
+        }
+        if *mode == "fork" {
+            let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
+            skip_note::measured(&format!("fork child at every data phase: at most {most} page faults over {} phases (bound {FORK_BOUND})", seen.len()));
         }
         if *mode == "fork" && seen.iter().any(|(_, n)| *n > FORK_BOUND) {
             bad.push(format!("fork child above its bound {FORK_BOUND}: {seen:?}"));

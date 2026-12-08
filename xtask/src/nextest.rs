@@ -463,14 +463,23 @@ pub fn poison(cmd: &mut Command) -> &mut Command {
 /// The tests that returned early because a tool or capability was missing (MSGFMT-SILENT-PASS): they pass,
 /// and nextest hides a passing test's output, so each wrote its `SKIPPED <binary>: <cause>` line to the
 /// file `NIJI_SKIP_LOG` names. One heading line with the count, then the sorted distinct lines with how
-/// often each occurred; empty when nothing skipped.
+/// often each occurred; empty when nothing skipped. Then the same for the `COUNT <binary>: <quantity>`
+/// lines the cost and count tests write there (COST-TEST-COUNTS: their measured numbers, so a passing gate
+/// records them in its log).
 fn skip_report(log: &str) -> String {
-    let mut lines: Vec<&str> = log.lines().filter(|l| l.starts_with("SKIPPED ")).collect();
+    let mut out = grouped(log, "SKIPPED ", "tests that skipped part of their checks at run time");
+    out.push_str(&grouped(log, "COUNT ", "counts the cost and count tests measured against their bounds"));
+    out
+}
+
+/// The lines of `log` that start with `prefix`, sorted, the repeats folded into `(xN)`, under `heading: N`.
+fn grouped(log: &str, prefix: &str, heading: &str) -> String {
+    let mut lines: Vec<&str> = log.lines().filter(|l| l.starts_with(prefix)).collect();
     if lines.is_empty() {
         return String::new();
     }
     lines.sort_unstable();
-    let mut out = format!("tests that skipped part of their checks at run time: {}\n", lines.len());
+    let mut out = format!("{heading}: {}\n", lines.len());
     let mut i = 0;
     while i < lines.len() {
         let n = lines[i..].iter().take_while(|l| **l == lines[i]).count();
@@ -795,6 +804,14 @@ mod tests {
         assert_eq!(skip_report("noise\n"), "");
         let r = skip_report("SKIPPED b: no msgfmt\nSKIPPED a: no cc\nSKIPPED b: no msgfmt\n");
         assert_eq!(r, "tests that skipped part of their checks at run time: 3\n  SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\n");
+    }
+
+    #[test]
+    fn measured_counts_follow_the_skips_in_the_report() {
+        // no spec clause: gate tooling (COST-TEST-COUNTS), not libc behaviour.
+        let r = skip_report("COUNT p: pair 1911 (bound 2100)\nSKIPPED a: no cc\nnoise\nCOUNT h: true 9 faults\n");
+        assert_eq!(r, "tests that skipped part of their checks at run time: 1\n  SKIPPED a: no cc\ncounts the cost and count tests measured against their bounds: 2\n  COUNT h: true 9 faults\n  COUNT p: pair 1911 (bound 2100)\n");
+        assert_eq!(skip_report("COUNT p: pair 1911\n"), "counts the cost and count tests measured against their bounds: 1\n  COUNT p: pair 1911\n", "counts without skips");
     }
 
     #[test]
