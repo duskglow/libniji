@@ -34,8 +34,12 @@ Claim: team #20.
 
 ## Jobs (keke)
 
-differences-doc-fragments-gate1 (affected --run), differences-doc-fragments-plants1 (11 plants,
-~/work/differences-doc-fragments/plants.txt; results go to handoff/DIFFERENCES-DOC-FRAGMENTS-plants.txt).
+* SUPERSEDED: differences-doc-fragments-gate1 (rc 1 at 57525d184: affected::tests::docs_paths_select_static_only,
+  caused by the literal docs/benchmarks.md in my precheck test; fixed in 7633ca5b1), differences-doc-fragments-plants1
+  (11/11 CAUGHT, older head 57525d184).
+* FINAL head 7633ca5b1: differences-doc-fragments-gate2 and differences-doc-fragments-plants2 (plants file
+  keke:~/work/differences-doc-fragments/plants.txt) started ~05:50Z. Gate: "FULL: the train's" (xtask/src/*.rs: the
+  xtask commands are part of the gate).
 
 ## For liella-ops (the coordinator's; name in the hand-back)
 
@@ -47,5 +51,11 @@ differences-doc-fragments-gate1 (affected --run), differences-doc-fragments-plan
 
 ## Next step
 
-Wait for gate1 and plants1 (`~/bin/jobwait` on keke); fix what they find; commit plants results; precheck
-(`cargo xtask precheck --jobs ... --head <sha>`); report json; handback-check; hand back.
+1. `ssh keke '~/bin/jobwait differences-doc-fragments-gate2 differences-doc-fragments-plants2'` (rc 3 = call again).
+2. scp keke:/dev/shm/claude/DIFFERENCES-DOC-FRAGMENTS/plants-2/results.txt to handoff/DIFFERENCES-DOC-FRAGMENTS-plants.txt;
+   check handoff/reports/DIFFERENCES-DOC-FRAGMENTS.json (head = the commit gated); commit, push, sync (prose/handoff
+   only after the jobs, so they stay valid).
+3. On the role: `cargo xtask precheck --jobs differences-doc-fragments-gate2,differences-doc-fragments-plants2 --head <sha>`.
+4. `ops handback-check DIFFERENCES-DOC-FRAGMENTS --head <sha> --jobs "keke:differences-doc-fragments-gate2, keke:differences-doc-fragments-plants2"`.
+5. Team post: note re #20 (how to write a fragment once landed). Hand back COMPLETE with the liella-ops list above and
+   the merge demo (fragments rc 0; old way CONFLICT).
