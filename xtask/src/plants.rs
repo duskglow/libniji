@@ -1570,7 +1570,6 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
         let mut log = logs.join(format!("{}.log", p.id));
         let mut built = Ok(0);
         if products {
-            products_hold_mutant = true;
             let so_log = logs.join(format!("{}.so.log", p.id));
             let start = Instant::now();
             built = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
@@ -2014,7 +2013,7 @@ mod tests {
     // one alike
     #[test]
     fn a_plant_never_sees_files_an_earlier_plants_command_wrote() {
-        let (src, dir) = toy("leftovers");
+        let (src, _) = toy("leftovers");
         fs::create_dir_all(src.join("gen")).unwrap();
         fs::write(src.join("gen/out.txt"), "answer=42\nother=7\nother=7\n").unwrap();
         fs::write(src.join("src/note.txt"), "# a note\n").unwrap();
@@ -2620,7 +2619,8 @@ mod tests {
         for copies in [1, 2] {
             let (src, dir) = toy(&format!("copies{copies}"));
             let mut cfg = config(&src, &dir, &plants);
-            cfg.prepare = sh(BUILD);
+            // Each copy records its builds beside it in --dir (what a build writes in the copy is reset after a plant).
+            cfg.prepare = sh("cp src/value.txt product.txt && echo built >> ../builds-$(basename \"$PWD\").txt");
             cfg.uses_products = |_, ps| ps.iter().map(|p| p.cmd.contains("product.txt")).collect();
             cfg.copies = copies;
             let out = run(&cfg);
@@ -2630,8 +2630,8 @@ mod tests {
                 // them (baseline, mutant); the others ran in the second copy, with its own tree and logs and no build.
                 assert!(dir.join("logs/p4.so.log").is_file() && dir.join("logs/so.log").is_file() && dir.join("logs-2/c1.log").is_file() && dir.join("logs-2/s2.log").is_file());
                 assert!(!dir.join("logs/c1.log").exists() && !dir.join("logs-2/p4.log").exists());
-                assert_eq!(fs::read_to_string(dir.join("src/builds.txt")).unwrap().lines().count(), 2);
-                assert!(!dir.join("src-2/builds.txt").exists() && !dir.join("logs-2/so.log").exists(), "a copy whose plants read no products built them");
+                assert_eq!(fs::read_to_string(dir.join("builds-src.txt")).unwrap().lines().count(), 2);
+                assert!(!dir.join("builds-src-2.txt").exists() && !dir.join("logs-2/so.log").exists(), "a copy whose plants read no products built them");
                 assert_eq!(fs::read_to_string(dir.join("src-2/src/value.txt")).unwrap(), "answer=42\nother=7\nother=7\n");
             }
             let _ = fs::remove_dir_all(src.parent().unwrap());
