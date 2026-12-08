@@ -15,3 +15,10 @@ listed-no-reason | headers/samedef-listed.tsv | lit:SSIZE_MAX	dirent.h,limits.h	
 # header is scsi/scsi.h, which no header includes, so its definitions are lost (plants-2: skipping signal.h was an
 # equivalent mutant, as headers that include signal.h still bring its definitions in).
 filter-too-narrow | spec/tools/header_checks/samedef.py | lit:    return {f for files in by_name.values() if len(files) > 1 for f in files} ==>     return {f for files in by_name.values() if len(files) > 1 for f in files if f != "scsi/scsi.h"} | cargo xtask headers-gen && python3 spec/tools/header_check.py --include libc-include --only samedef | msg:FAIL SAMEDEF ABORT: headers/samedef-listed\.tsv lists it in arpa/telnet\.h,scsi/scsi\.h, but its definitions agree now
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# tfr-signal-local: CAUGHT, caught by no test the log names
+# tfr-unistd-space: CAUGHT, caught by no test the log names
+# tfr-signal-guarded: CAUGHT, caught by no test the log names
+# listed-row-gone: CAUGHT, caught by no test the log names
+# listed-no-reason: CAUGHT, caught by no test the log names
+# filter-too-narrow: CAUGHT, caught by no test the log names

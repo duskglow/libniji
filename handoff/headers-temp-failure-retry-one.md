@@ -38,9 +38,13 @@ SUPERSEDED (cf642df15): gate1 (red: s12 network_headers_pass_header_check = the 
 pre1 (red: table_keys line for samedef-listed.tsv; host name in D-X.198; both fixed), plants1 (5/6 CAUGHT;
 filter-too-narrow WARN-NO-MSG because its warm copy kept an earlier plant's generated libc-include: every plant
 command now runs headers-gen first).
-Running on 596c2abaa: headers-temp-failure-retry-one-{gate2,plants2,hcheck2,pre2} (pre2 has --head, not --jobs).
-Verified by hand on 596c2abaa before the jobs: --only samedef 0 failed of 78, dup.py 0 failed, pair probe TEMP_ lines
-identical to stock.
+On 596c2abaa (code): gate2 GREEN (exit 0), hcheck2 GREEN (header_check 0 failed of 28926). plants2 5/6: filter-too-narrow
+SURVIVED, an equivalent mutant (skipping signal.h loses nothing: its includers bring it in); the plant now skips
+scsi/scsi.h (no includer) and plants3 on 072006175 is 6/6 CAUGHT. pre2 red only on head (synced from a dirty worktree).
+Two-header unit (shift 2, by hand on mei against target/niji/include built by gate2, -I, -Wall -Wextra -Werror):
+signal.h+unistd.h both orders x C/C++ x with/without _GNU_SOURCE: 8/8 OK (C without _GNU_SOURCE also checks the macro
+is absent).
+Final: pre3 (--jobs gate2,plants3,hcheck2 --head <final>).
 
 ## Not to redo
 
@@ -48,7 +52,4 @@ Config dedupe by the `-dM` of `<features.h>`: all 39 accepted configurations are
 
 ## Next step
 
-~/bin/jobwait the four *2 labels on mei; fix any red. Then the two-header -Wall -Werror compile against target/niji/include (C/C++, with/without _GNU_SOURCE);
-(gate2 builds it; write the unit to /tmp, not the role); final precheck job pre3 with --jobs gate2,plants2,hcheck2
---head <final sha>; commit plants2 results.txt over handoff/HEADERS-TEMP-FAILURE-RETRY-ONE-plants.txt (prose; no rerun);
-report json; ops handback-check; hand back. Channel: claim #27 (post a done note), finding on the plants warm copy posted.
+Done when pre3 is green: report json handoff/reports/HEADERS-TEMP-FAILURE-RETRY-ONE.json, ops handback-check, hand back.
