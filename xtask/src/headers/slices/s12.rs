@@ -117,6 +117,8 @@ mod tests {
                 .arg("--list")
                 .arg(&list)
                 .env("PATH", &path)
+                // Every compiler runs: the count of live compilers is what this test reads (spec/tools/unit_cache.py).
+                .env("NIJI_HEADER_CHECK_CACHE", "0")
                 .output()
                 .expect("python3");
             // The most `gcc`/`g++` processes running at once in this run.
@@ -156,6 +158,82 @@ mod tests {
         assert!(clang.iter().all(|l| l.starts_with("FAIL P5 sys/rseq.h clang-")) && (skipped || clang.len() == 2), "{out}");
         let total = problems + rows.len() + if skipped { 0 } else { 6 };
         assert!(out.ends_with(&format!("header_check: {} failed of {total}\n", fails.len())), "{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // no spec clause: header_check.py's compile cache (spec/tools/unit_cache.py, GATE-XTASK-TESTS-PATH) gives a stored
+    // compiler result only where the compiler would give it again. Through header_check.py, on a copy of libc-include/
+    // whose <stdarg.h> is shadowed by one with an #error (stdio.h units fail, string.h units pass), each run in a work
+    // directory of its own: a cold and a warm cached run must print and list what an uncached run prints, the warm one
+    // reusing every unit. Defects: a failing result replayed with the stored run's paths instead of this run's, a
+    // result lost or reused for the wrong unit, nothing reused on an unchanged tree. Then the cache's own self-test
+    // (unit_cache.py --self-test, direct gcc runs, each against an uncached run): a stored result used after a header
+    // it read changed, after a header was added where the search finds it first, or for another compiler; a result
+    // kept by file time instead of content (features.h put back); a "..." include cached; standard input not keyed on
+    // its text.
+    #[test]
+    fn header_check_cache_follows_its_inputs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let dir = std::env::temp_dir().join(format!("niji-hc-cache-{}", std::process::id()));
+        let inc = dir.join("include");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(std::process::Command::new("cp").arg("-r").arg(root.join("libc-include")).arg(&inc).status().unwrap().success());
+        std::fs::write(inc.join("stdarg.h"), "#error niji shadow\n").unwrap();
+        let mut n = 0;
+        // (exit code, output with this run's work directory as <work>, result list, [reused, ran]).
+        let mut run = |cache: bool| {
+            n += 1;
+            let (work, list) = (dir.join(format!("work-{n}")), dir.join(format!("list-{n}")));
+            let mut cmd = std::process::Command::new("python3");
+            cmd.arg("-I")
+                .arg(root.join("spec/tools/header_check.py"))
+                .args(["--only", r"^P5 (stdio|string)\.h$", "--include"])
+                .arg(&inc)
+                .arg("--work")
+                .arg(&work)
+                .arg("--list")
+                .arg(&list)
+                .env("NIJI_HEADER_CHECK_CACHE_DIR", dir.join("cache"))
+                .env_remove("NIJI_HEADER_CHECK_CACHE")
+                .env_remove("NIJI_HEADER_CHECK_CACHE_STATS")
+                .env_remove("NIJI_TRAIN");
+            if !cache {
+                cmd.arg("--no-cache");
+            }
+            let out = cmd.output().expect("python3");
+            let err = String::from_utf8_lossy(&out.stderr).into_owned();
+            // `header_check: compile cache: H reused, R ran (S stored), U not cacheable`
+            let counts = err.lines().find_map(|l| l.strip_prefix("header_check: compile cache: ")).map(|l| {
+                let w: Vec<&str> = l.split_whitespace().collect();
+                [0, 2].map(|i| w.get(i).and_then(|v| v.parse::<usize>().ok()).expect("a count"))
+            });
+            assert_eq!(counts.is_some(), cache, "cache summary line:\n{err}");
+            let text = String::from_utf8_lossy(&out.stdout).replace(&work.display().to_string(), "<work>");
+            (out.status.code(), text, std::fs::read_to_string(&list).unwrap_or_default(), counts.unwrap_or([0, 0]))
+        };
+        let fresh = run(false);
+        assert_eq!(fresh.0, Some(1), "the shadowing <stdarg.h> fails stdio.h units:\n{}", fresh.1);
+        assert!(fresh.2.contains("P5 string.h") && fresh.2.lines().any(|l| l.ends_with("\tok")), "string.h units pass:\n{}", fresh.2);
+        let cold = run(true);
+        assert_eq!((&cold.0, &cold.1, &cold.2), (&fresh.0, &fresh.1, &fresh.2), "cold cached run differs from the uncached one");
+        assert!(cold.3[0] == 0 && cold.3[1] > 0, "cold cached run: {:?}", cold.3);
+        let warm = run(true);
+        assert_eq!((&warm.0, &warm.1, &warm.2), (&fresh.0, &fresh.1, &fresh.2), "warm cached run differs from the uncached one");
+        assert_eq!(warm.3, [cold.3[1], 0], "warm cached run: every unit reused");
+        std::fs::remove_file(inc.join("stdarg.h")).unwrap();
+        let out = std::process::Command::new("python3")
+            .arg("-I")
+            .arg(root.join("spec/tools/unit_cache.py"))
+            .arg("--self-test")
+            .arg(&inc)
+            .arg(dir.join("self-test"))
+            .env_remove("NIJI_HEADER_CHECK_CACHE")
+            .env_remove("NIJI_TRAIN")
+            .output()
+            .expect("python3");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && text == "unit_cache self-test: ok\n", "self-test:\n{text}{}", String::from_utf8_lossy(&out.stderr));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
