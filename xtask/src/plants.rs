@@ -305,13 +305,18 @@ fn xtask_test_uses_products(copy: &Path, krate: Option<&str>, name: &str) -> Opt
     Some(crate::affected::names_products(&text))
 }
 
+/// [`Judge::target`]: `(package, target, filters, exact)` to whether the selected tests may use the products.
+pub type TargetRule<'a> = dyn Fn(Option<&str>, &str, &[String], bool) -> Option<bool> + 'a;
+/// [`Judge::units`]: `(package, filters, exact)` to whether the selected unit tests may read the products.
+pub type UnitRule<'a> = dyn Fn(Option<&str>, &[String], bool) -> bool + 'a;
+
 /// What [`cmd_uses_products`] and [`cmd_reads_products`] know of the tree a plant's command runs in.
 pub struct Judge<'a> {
     /// Whether the tests of test target `(package, name)` that libtest's `(filters, exact)` select may use the
     /// products; `None`: unknown (no such target, or more than one).
-    pub target: &'a dyn Fn(Option<&str>, &str, &[String], bool) -> Option<bool>,
+    pub target: &'a TargetRule<'a>,
     /// Whether the unit tests of a package (`None`: unnamed) that libtest's `(filters, exact)` select may read them.
-    pub units: &'a dyn Fn(Option<&str>, &[String], bool) -> bool,
+    pub units: &'a UnitRule<'a>,
     /// A file of the tree by its path relative to the root (with the plant's mutant when that is judged).
     pub file: Reader<'a>,
 }
@@ -1791,7 +1796,7 @@ mod tests {
             ("cargo xtask affected --only conformance:printf --with-exports --run", true),
             ("sh tests/oracle/run.sh", true),
         ] {
-            assert_eq!(judged(cmd, &lookup, |_, _, _| false, &[]).0, want, "{cmd}");
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &[]).0, want, "{cmd}");
         }
     }
 
@@ -1835,7 +1840,7 @@ mod tests {
             ("cargo xtask transcript check", true),
             ("cargo xtask so && cargo xtask transcript check v/a.transcript", true),
         ] {
-            assert_eq!(judged(cmd, &lookup, |_, _, _| false, &files), (want, want), "uses, reads: {cmd}");
+            assert_eq!(judged(cmd, lookup, |_, _, _| false, &files), (want, want), "uses, reads: {cmd}");
         }
     }
 
@@ -2383,7 +2388,7 @@ mod tests {
             ("sh -c 'cargo xtask headers-gen | tee x'", true),
             ("sh -c 'cargo xtask headers-gen && make check'", true),
         ] {
-            assert_eq!(judged(cmd, &lookup, &units, &[]), (want, want), "uses, reads: {cmd}");
+            assert_eq!(judged(cmd, lookup, units, &[]), (want, want), "uses, reads: {cmd}");
         }
     }
 
@@ -2400,7 +2405,7 @@ mod tests {
             ("cargo test -p xtask --bin xtask other", false),
             ("cargo test -p xtask --lib -- --skip reads_them", false),
         ] {
-            assert_eq!(judged(cmd, &lookup, &units, &[]), (false, reads), "uses, reads: {cmd}");
+            assert_eq!(judged(cmd, lookup, units, &[]), (false, reads), "uses, reads: {cmd}");
         }
     }
 

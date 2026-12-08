@@ -294,7 +294,7 @@ fn split(name: &str, src: &str) -> Result<Items, String> {
     let mut attrs_from = 0usize;
     let mut k = 0usize;
     let mut tests = 0usize;
-    const KEEP_ATTRS: &[&str] = &["pub", "crate", "self", "super", "in", "const", "async", "unsafe", "extern"];
+    const KEEP_ATTRS: &[&str] = &["pub", "crate", "self", "super", "in", "const", "async", "extern"];
     while k < toks.len() {
         let t = toks[k];
         let module_level = stack.iter().all(|m| *m);
