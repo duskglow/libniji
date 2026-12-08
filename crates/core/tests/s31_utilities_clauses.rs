@@ -2,7 +2,7 @@
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
-//! Clause tests for spec §31 (115 clauses).
+//! Clause tests for spec §31 (116 clauses).
 
 use spectest::clause;
 
@@ -113,6 +113,7 @@ clause!(s31_12_c_1, "31.12", "Contract", r##"Compiles message-catalog sources in
 clause!(s31_12_i_1, "31.12", "Inputs", r##"`gencat [OPTION...] -o OUTPUT-FILE [INPUT-FILE]...` or `gencat [OPTION...] [OUTPUT-FILE [INPUT-FILE]...]`; options `-H`/`--header=NAME`, `--new`, `-o`/`--output=NAME`, `-?`/`--help`, `--usage`, `-V`/`--version`; `-` is standard input or output (probe `gencat-help`)."##);
 clause!(s31_12_g_1, "31.12", "Guarantees", r##"The catalog in the D.2 format (probe `gencat-compile`: a two-message source gives 72 bytes starting `de 08 04 96`; pending `UTIL-SPEC-3`); without `--new`, an existing catalog's messages are merged (POSIX `gencat`)."##);
 clause!(s31_12_f_1, "31.12", "Failure", r##"An input that cannot be opened: ``cannot open input file `<file>': <strerror>``, exit 1 (probe `gencat-nofile`)."##);
+clause!(s31_12_f_2, "31.12", "Failure", r##"A diagnostic about a line read from standard input (`-`) names the file `*standard input*`, for example `*standard input*:2: unknown directive `bogus': line ignored`, exit 1; naming `/dev/stdin` gives the same name (probe, 2026-12-08)."##);
 clause!(s31_13_c_1, "31.13", "Contract", r##"Lists the shared objects loaded into a running process, those loaded with `dlopen` included (pldd(1))."##);
 clause!(s31_13_i_1, "31.13", "Inputs", r##"`pldd [OPTION...] PID`; options `-?`/`--help`, `--usage`, `-V`/`--version` (probe `pldd-help`)."##);
 clause!(s31_13_g_1, "31.13", "Guarantees", r##"A line with the process id and its program, then one line per loaded object (pldd(1)); the exact form is left to UTIL-15's probe, which needs a target the probe may trace."##);
