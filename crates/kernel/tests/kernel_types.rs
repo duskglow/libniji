@@ -209,6 +209,63 @@ fn vdso_parser_rejects_damage() {
     assert!(vdso::image_len(&h).is_none());
 }
 
+/// A 64-byte header, one program header (`PT_NOTE`, at 64) and a note segment at 120 holding
+/// `notes`.
+fn note_image(notes: &[u8]) -> Vec<u8> {
+    let mut im = vec![0u8; 120];
+    im[..4].copy_from_slice(b"\x7fELF");
+    (im[4], im[5], im[16], im[18]) = (2, 1, 3, 62);
+    im[32..40].copy_from_slice(&64u64.to_le_bytes());
+    im[54..56].copy_from_slice(&56u16.to_le_bytes());
+    im[56..58].copy_from_slice(&1u16.to_le_bytes());
+    im[64..68].copy_from_slice(&4u32.to_le_bytes());
+    im[72..80].copy_from_slice(&120u64.to_le_bytes());
+    im[96..104].copy_from_slice(&u64::try_from(notes.len()).unwrap().to_le_bytes());
+    im.extend_from_slice(notes);
+    im
+}
+
+/// One note: name size, descriptor size, type, the name padded to 4 bytes, the descriptor.
+fn note(namesz: u32, descsz: u32, kind: u32, name: &[u8], desc: &[u8]) -> Vec<u8> {
+    let mut n = [namesz.to_le_bytes(), descsz.to_le_bytes(), kind.to_le_bytes()].concat();
+    n.extend_from_slice(name);
+    n.resize(n.len().next_multiple_of(4), 0);
+    n.extend_from_slice(desc);
+    n
+}
+
+#[test]
+fn vdso_version_note_is_read_only_when_whole() {
+    // Trace: D-22.31 (no spec clause: the kernel's vDSO note, ELF notes). The version word is
+    // read from a well-formed `Linux` note of type 0 only, after any other note; a damaged
+    // segment gives no version (the caller then asks `uname`), never a panic.
+    let code = 0x0006_080cu32.to_le_bytes();
+    let good = note(6, 4, 0, b"Linux\0", &code);
+    assert_eq!(vdso::linux_version(&note_image(&good)), Some(0x0006_080c));
+    let other = note(4, 8, 3, b"GNU\0", &[1; 8]);
+    assert_eq!(vdso::linux_version(&note_image(&[other.clone(), good.clone()].concat())), Some(0x0006_080c), "after another note");
+    for (what, bad) in [
+        ("another type", note(6, 4, 1, b"Linux\0", &code)),
+        ("another name", note(6, 4, 0, b"Linuz\0", &code)),
+        ("a name without its NUL", note(5, 4, 0, b"Linux", &code)),
+        ("a short descriptor", note(6, 2, 0, b"Linux\0", &code[..2])),
+        ("a name past the segment", note(u32::MAX, 4, 0, b"Linux\0", &code)),
+        ("a descriptor past the segment", note(6, 4, 0, b"Linux\0", &[])),
+        ("a cut header", good[..8].to_vec()),
+        ("a descriptor size past the segment, after another", [other.clone(), note(6, u32::MAX, 3, b"Linux\0", &code)].concat()),
+    ] {
+        assert_eq!(vdso::linux_version(&note_image(&bad)), None, "{what}");
+    }
+    // No note segment, or one that runs past the image.
+    let mut no_note = note_image(&good);
+    no_note[64] = 1;
+    assert_eq!(vdso::linux_version(&no_note), None, "a PT_LOAD is not searched");
+    let mut long = note_image(&good);
+    long[96..104].copy_from_slice(&(u64::try_from(good.len()).unwrap() + 1).to_le_bytes());
+    assert_eq!(vdso::linux_version(&long), None, "a segment past the image");
+    assert_eq!(vdso::linux_version(&[]), None);
+}
+
 #[test]
 fn rseq_node_id_is_read_only_when_the_feature_size_covers_it() {
     // Trace: D-3.21 (no spec clause: the kernel's rseq ABI, AT_RSEQ_FEATURE_SIZE). The field ends
