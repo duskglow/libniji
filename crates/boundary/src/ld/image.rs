@@ -14,7 +14,7 @@ use niji_ld::{boot, elf, map, start};
 use crate::{conv, raw};
 use super::debug;
 use super::entry::List;
-use super::exec_stack::{exec_stack_accepted, exec_stack_candidate, refuse_exec_stack_program};
+use super::exec_stack::{exec_stack_candidate, program_accepted, refuse_exec_stack_program};
 use super::io::{c_string, exit, fail_loading, fail_with, write_all};
 use super::state::OWN_BASE;
 use super::table::PathStore;
@@ -548,7 +548,7 @@ fn program_by_view(path: usize, fd32: i32, len: usize, page: u64, ld: &start::Ld
     }
     let loaded = match map::load::<Native, _>(&mut ProgramMapper(StartMapper { fd: fd32 }), file, page) {
         // COMPAT-19: `run` checks the program's request again and refuses it there when not accepted.
-        Err(map::MapError::ExecutableStack) if exec_stack_accepted(ld, secure) => map::load_accepting_exec_stack::<Native, _>(&mut ProgramMapper(StartMapper { fd: fd32 }), file, page),
+        Err(map::MapError::ExecutableStack) if program_accepted(ld, secure, fd32) => map::load_accepting_exec_stack::<Native, _>(&mut ProgramMapper(StartMapper { fd: fd32 }), file, page),
         Err(map::MapError::ExecutableStack) => refuse_exec_stack_program(0, path),
         other => other,
     };
@@ -1027,7 +1027,7 @@ fn view_candidate(fd32: i32, len: usize, id: FileId, page: u64, env: &List<'_>, 
     // list mode keeps it until the process exits).
     let file = unsafe { conv::bytes_at(at, len) };
     let verdict = match niji_ld::dlopen::check_into::<Native>(file, page, checked) {
-        Err(Refusal::ExecutableStack) => exec_stack_candidate(file, page, env),
+        Err(Refusal::ExecutableStack) => exec_stack_candidate(fd32, file, page, env),
         v => v,
     };
     if let Err(r) = verdict {

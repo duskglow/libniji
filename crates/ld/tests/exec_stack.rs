@@ -184,8 +184,8 @@ fn result(o: &Output) -> (Option<i32>, String, String) {
     (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
 
-/// The sentence every refusal ends with: the tunable and the planned allowlist.
-const WAYS: &str = "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1 (COMPAT-19; not honoured in a secure process); a system allowlist (/etc/niji/execstack.d) is planned\n";
+/// The sentence every refusal ends with: the tunable and the allowlist, naming both directories.
+const WAYS: &str = "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1, or list its resolved path in a root-owned fragment /etc/niji/execstack.d/*.conf or /usr/lib/niji/execstack.d/*.conf (COMPAT-19; neither is honoured in a secure process)";
 
 /// The refusal of a program asking for an executable stack: status 127, the program named.
 fn refused_program(o: &Output, prog: &Path, what: &str) {

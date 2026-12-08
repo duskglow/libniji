@@ -19,6 +19,7 @@ pub mod cache;
 pub mod ldconfig;
 pub mod reloc;
 pub mod shstk;
+pub mod exec_list;
 pub mod init;
 pub mod dlopen;
 pub mod symbols;

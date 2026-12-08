@@ -145,7 +145,7 @@ pub enum Refusal {
 /// accept such an object.
 macro_rules! exec_stack_ways {
     () => {
-        "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1 (COMPAT-19; not honoured in a secure process); a system allowlist (/etc/niji/execstack.d) is planned"
+        "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1, or list its resolved path in a root-owned fragment /etc/niji/execstack.d/*.conf or /usr/lib/niji/execstack.d/*.conf (COMPAT-19; neither is honoured in a secure process)"
     };
 }
 
