@@ -371,15 +371,22 @@ pub struct Layout {
     pub keys: usize,
     /// The initial stack pointer's offset: 16-aligned, below the TLS block.
     pub sp: usize,
+    /// The stack `pthread_getattr_np` reports (D-22.32): its lowest byte, as an offset, and its
+    /// size. It ends where the stack ends (the page-rounded stack above the guard, `sp + 16`), so
+    /// it never holds the guard or the TLS block; its size is the requested one rounded down to
+    /// the TLS block's alignment (at least 64).
+    pub stack_lo: usize,
+    /// See [`Layout::stack_lo`].
+    pub stack_size: usize,
 }
 
 impl Layout {
-    /// A mapping with `stack` usable stack bytes above a `guard`-byte guard (both rounded up
+    /// A mapping with `requested` usable stack bytes above a `guard`-byte guard (both rounded up
     /// to pages), then TLS for `image`, the thread block, the descriptor and the key area.
     /// `None` on overflow or an invalid TLS segment.
-    pub fn new(stack: usize, guard: usize, image: Option<&TlsImage>) -> Option<Layout> {
+    pub fn new(requested: usize, guard: usize, image: Option<&TlsImage>) -> Option<Layout> {
         let guard = guard.checked_next_multiple_of(PAGE)?;
-        let stack = stack.max(PAGE).checked_next_multiple_of(PAGE)?;
+        let stack = requested.max(PAGE).checked_next_multiple_of(PAGE)?;
         let (tls_size, align) = match image {
             Some(t) if t.align.max(1).is_power_of_two() && t.filesz <= t.memsz => (t.block_size()?, t.align.max(64)),
             Some(_) => return None,
@@ -391,9 +398,18 @@ impl Layout {
         let keys = desc.checked_add(DESC_SIZE)?.checked_next_multiple_of(64)?;
         let len = keys.checked_add(KEY_AREA)?.checked_add(SLOT_AREA)?.checked_next_multiple_of(PAGE)?;
         let tls = tp.checked_sub(tls_size)?;
-        // The stack ends below the TLS block, 16-aligned, with room for the two start words.
-        let sp = (tls & !15).checked_sub(16)?;
-        Some(Layout { len, guard, tp, tls, desc, keys, sp })
+        // The stack is the page-rounded size above the guard; the TLS block starts at or above
+        // its end (its alignment may leave a gap, which no part uses). The two start words are
+        // the stack's top 16 bytes.
+        let top = guard.checked_add(stack)?;
+        let sp = top.checked_sub(16)?;
+        // The reported size (D-22.32): the requested size rounded down to `align`, never more
+        // than the stack; 0 (no size requested) reports the whole stack.
+        let stack_size = match requested & align.wrapping_neg() {
+            0 => stack,
+            s => s.min(stack),
+        };
+        Some(Layout { len, guard, tp, tls, desc, keys, sp, stack_lo: top.checked_sub(stack_size)?, stack_size })
     }
 
     /// The parts for a caller-supplied stack `[lo, lo + size)`: TLS, block, descriptor and keys
@@ -631,7 +647,8 @@ mod tests {
         assert_eq!(l.tp % 64, 0);
         assert_eq!(l.tp - l.tls, 224, "variant II: round_up(memsz, align) below the thread pointer");
         assert!(l.sp < l.tls && l.sp % 16 == 0 && l.sp + 16 <= l.tls);
-        assert!(l.sp >= l.guard + (64 << 10) - 64, "the whole stack is usable");
+        assert_eq!(l.sp + 16, l.guard + (64 << 10), "the stack starts at its page-rounded top");
+        assert_eq!((l.stack_lo, l.stack_size), (l.guard, 64 << 10), "a page multiple is reported whole");
         assert!(l.desc >= l.tp + BLOCK_SIZE && l.desc % 64 == 0);
         assert!(l.keys >= l.desc + DESC_SIZE);
         assert!(l.len >= l.keys + KEY_AREA + SLOT_AREA && l.len % PAGE == 0);
@@ -643,6 +660,44 @@ mod tests {
         let (u, sp) = Layout::for_user_stack(0x10_0000, 0x8008, None).unwrap();
         assert_eq!(sp, 0x10_8000 - 16);
         assert_eq!(u.guard, 0);
+    }
+
+    /// §22.2 Contract (`pthread_getattr_np` returns the actual attributes, including the stack
+    /// bounds), D-22.32. The sizes are the reference's, probed black-box per case in a fresh
+    /// process (static and dynamic agree): (requested, TLS size, TLS alignment, reported).
+    #[test]
+    fn the_reported_stack_is_the_requested_size_below_the_tls_block() {
+        let rows: &[(usize, usize, usize, usize)] = &[
+            (8 << 20, 0, 1, 8 << 20),
+            (8 << 20, 4, 4, 8 << 20),
+            (8 << 20, 100_000, 16, 8 << 20),
+            (8 << 20, 8, 4096, 8 << 20),
+            (16384, 4, 4, 16384),
+            (16447, 4, 4, 16384),
+            (16448, 100, 8, 16448),
+            (100_000, 0, 1, 99_968),
+            (100_000, 4096, 64, 99_968),
+            (100_033, 24, 128, 99_968),
+            (3_000_000, 24, 128, 2_999_936),
+            (100_000, 8, 4096, 98_304),
+            (20_479, 8, 4096, 16384),
+            (3_000_000, 8, 4096, 2_998_272),
+            (1_048_577, 100_000, 16, 1 << 20),
+        ];
+        for &(requested, size, align, reported) in rows {
+            let img = (size > 0).then_some(TlsImage { addr: 0x1000, filesz: 0, memsz: size, align });
+            for guard in [0, PAGE, 3 * PAGE] {
+                let l = Layout::new(requested, guard, img.as_ref()).unwrap();
+                let what = format!("requested {requested}, TLS {size}/{align}, guard {guard}");
+                assert_eq!(l.stack_size, reported, "{what}");
+                assert!(l.stack_lo >= l.guard, "{what}: the guard is not reported");
+                assert_eq!(l.stack_lo + l.stack_size, l.sp + 16, "{what}: the range ends where the stack starts");
+                assert!(l.sp + 16 <= l.tls, "{what}: the TLS block is not reported");
+            }
+        }
+        // No size requested (the caller-supplied stack's layout): the whole minimal stack.
+        let none = Layout::new(0, 0, None).unwrap();
+        assert_eq!((none.stack_lo, none.stack_size), (0, PAGE));
     }
 
     #[test]

@@ -176,7 +176,8 @@ fn s22_2_c_3() {
 /// §22.2 Contract: CPU affinity and initial signal mask. `pthread_getattr_np(t, &a)` returns the *actual* attributes of a running thread, including its stack bounds. For the main thread, these come from `/proc/self/maps
 #[test]
 fn s22_2_c_4() {
-    conformance(&["s22_lifecycle", "s22_more"]);
+    // A new thread's reported stack: its size, writable range, no guard or TLS block (D-22.32).
+    conformance(&["s22_lifecycle", "s22_more", "s22_stack_bounds", "s22_stack_bounds_a128", "s22_stack_bounds_dyn"]);
 }
 /// §22.2 Guarantees: The `RLIMIT_STACK` soft limit at startup (8 MiB typically), or 2 MiB if that is unlimited.
 #[test]
