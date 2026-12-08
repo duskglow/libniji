@@ -1,0 +1,38 @@
+# COMPAT19-ALLOWLIST plants (COMPAT-19's per-object allowlist in ld.so; tests crates/ld/tests/exec_stack.rs)
+object-trust-off | crates/boundary/src/ld/exec_stack.rs | lit:S_IFREG && exec_list::trusted(s.uid, s.mode)) else { return false }; ==> S_IFREG) else { return false }; | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_untrusted.*(FAILED|panicked)
+object-dir-trust-off | crates/boundary/src/ld/exec_stack.rs | lit:    st.is_some_and(|s| s.mode & S_IFMT == S_IFDIR && exec_list::trusted(s.uid, s.mode)) ==>     st.is_some_and(|s| s.mode & S_IFMT == S_IFDIR) | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_untrusted.*(FAILED|panicked)
+fragment-dir-trust-off | crates/boundary/src/ld/exec_stack.rs | lit:let ok = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFDIR && exec_list::trusted(s.uid, s.mode)); ==> let ok = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFDIR); | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_untrusted.*(FAILED|panicked)
+fragment-trust-off | crates/boundary/src/ld/exec_stack.rs | lit:let mut found = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFREG && exec_list::trusted(s.uid, s.mode)); ==> let mut found = fstat(fd).is_some_and(|s| s.mode & S_IFMT == S_IFREG); | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_untrusted.*(FAILED|panicked)
+mask-ignored | crates/boundary/src/ld/exec_stack.rs | lit:shadow.is_some_and(|s| present(s, name_z)) ==> shadow.is_some_and(|s| present(s, name_z) && name_z.is_empty()) | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_masked.*(FAILED|panicked)
+secure-ignored | crates/boundary/src/ld/exec_stack.rs | lit:    if secure { ==>     if secure && !secure { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_secure.*(FAILED|panicked)
+fragment-follows-symlink | crates/boundary/src/ld/exec_stack.rs | perl:s/O_RDONLY \| O_NOFOLLOW \| O_NONBLOCK/O_RDONLY \| (O_NOFOLLOW & 0) \| O_NONBLOCK/ | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_symlink.*(FAILED|panicked)
+last-line-needs-newline | crates/boundary/src/ld/exec_stack.rs | lit:Ok(0) => break m.finish(), ==> Ok(0) => break false, | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_accepts.*(FAILED|panicked)
+any-file-name | crates/boundary/src/ld/exec_stack.rs | lit:!exec_list::is_fragment_name(name) || shadow ==> shadow | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_accepts.*(FAILED|panicked)
+no-log | crates/boundary/src/ld/exec_stack.rs | lit:                log_acceptance(path, dir, name, chunk); ==>                 if path.is_empty() { log_acceptance(path, dir, name, chunk); } | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_(accepts|symlink|start).*(FAILED|panicked)
+log-any-category | crates/boundary/src/ld/exec_stack.rs | lit:if v.value().is_some_and(exec_list::debug_asks) { ==> if v.value().is_some() { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_accepts.*(FAILED|panicked)
+program-via-ldso-off | crates/boundary/src/ld/exec_stack.rs | lit:Mapped::Program(p) if p != 0 => return PROGRAM_ACCEPTED.load(Relaxed), ==> Mapped::Program(p) if p != 0 => return false, | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_start.*(FAILED|panicked)
+listed-bit-not-set | crates/boundary/src/ld/exec_stack.rs | lit:SHSTK_WANTED.fetch_or(EXEC_STACK_LISTED, Relaxed); ==> SHSTK_WANTED.fetch_or(0, Relaxed); | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_start.*(FAILED|panicked)
+start-rare-skips-stacks | crates/boundary/src/ld/link.rs | lit:if code & EXEC_STACK_LISTED != 0 { ==> if code & EXEC_STACK_LISTED == 0xff { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_start.*(FAILED|panicked)
+dlopen-list-unread | crates/boundary/src/ld/dlopen.rs | lit:|| super::exec_stack::listed(super::exec_stack::Mapped::Fd(fd), secure) ==> || (fd < 0 && secure) | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_(accepts|masked|untrusted|symlink|literal|secure).*(FAILED|panicked)
+normal-start-reads | crates/boundary/src/ld/entry.rs | lit:if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) { ==> if !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) && map::executable_stack(types) { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_not_read_on_normal_start.*(FAILED|panicked)
+line-trims-spaces | crates/ld/src/exec_list.rs | lit:} else if !self.differs { ==> } else if b == b' ' {} else if !self.differs { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_literal.*(FAILED|panicked)
+line-ends-at-cr | crates/ld/src/exec_list.rs | lit:if b == b'\n' { ==> if b == b'\n' || b == b'\r' { | cargo test -p niji-ld --test exec_stack | msg:exec_stack_allowlist_literal.*(FAILED|panicked)
+# cargo xtask plants results (18 plants: 18 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# object-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# object-dir-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# fragment-dir-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# fragment-trust-off: CAUGHT, caught by exec_stack exec_stack_allowlist_untrusted
+# mask-ignored: CAUGHT, caught by exec_stack exec_stack_allowlist_masked
+# secure-ignored: CAUGHT, caught by exec_stack exec_stack_allowlist_secure
+# fragment-follows-symlink: CAUGHT, caught by exec_stack exec_stack_allowlist_symlink
+# last-line-needs-newline: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# any-file-name: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# no-log: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# log-any-category: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# program-via-ldso-off: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# listed-bit-not-set: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# start-rare-skips-stacks: CAUGHT, caught by exec_stack exec_stack_allowlist_start
+# dlopen-list-unread: CAUGHT, caught by exec_stack exec_stack_allowlist_accepts
+# normal-start-reads: CAUGHT, caught by exec_stack exec_stack_allowlist_not_read_on_normal_start
+# line-trims-spaces: CAUGHT, caught by exec_stack exec_stack_allowlist_literal
+# line-ends-at-cr: CAUGHT, caught by exec_stack exec_stack_allowlist_literal

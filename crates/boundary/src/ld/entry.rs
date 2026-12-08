@@ -14,7 +14,7 @@ use niji_ld::{boot, map, start};
 use niji_ld::tls as ltls;
 use niji_legacy::search_c::CWords;
 use crate::conv;
-use super::exec_stack::{exec_stack_accepted, refuse_exec_stack_program};
+use super::exec_stack::{Mapped, exec_stack_accepted, refuse_exec_stack_program};
 use super::image::{load, open_whole, program_file, read_image};
 use super::io::{c_string, exit, fail_loading, lo32, refuse, stack_word, write_all};
 use super::link::{Origin, Preloads, link};
@@ -145,7 +145,14 @@ pub(super) fn ld_entries(envp: usize) -> impl Iterator<Item = &'static [u8]> {
 
 /// D-21.6: the shadow-stack mode the start's tunables asked for (`niji_ld::shstk::code`; 0: not asked,
 /// the default), read by `link` (whether to enable) and by `dlopen` (an unmarked object).
+/// Its bit [`EXEC_STACK_LISTED`] is COMPAT-19's: set when the allowlist accepted the program or a
+/// start-up dependency, so `link`'s one check of this byte on every start covers both and a
+/// normal start reads nothing more (ruling #6941); the mode is the other bits.
 pub(super) static SHSTK_WANTED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// [`SHSTK_WANTED`]'s COMPAT-19 bit: the allowlist accepted a start object asking for an
+/// executable stack (`exec_stack::listed_at_start` runs from `link`).
+pub(super) const EXEC_STACK_LISTED: u8 = 0x80;
 
 /// The entry of `ld.so` (called by `niji_machine_ld_entry` with the initial stack pointer
 /// `sp` and the run-time address `ehdr` of the image's own ELF header, which the entry takes
@@ -455,7 +462,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
     // R14-13: a program whose PT_GNU_STACK asks for an executable stack is refused (word 0 of a header
     // holds p_type in its low and p_flags in its high half).
     let types = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).filter_map(|h| h.first()).map(|&w| (lo32(w), lo32(w >> 32)));
-    if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure) {
+    if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) {
         refuse_exec_stack_program(sp, path);
     }
     let has_dynamic = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::DYNAMIC)));

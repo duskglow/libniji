@@ -1,0 +1,11 @@
+id = "D-27.103"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+amends = ["D-27.102"]
+story = "COMPAT19-ALLOWLIST"
+date = "2026-12-08"
+body = '''
+**The allowlist's debug variable is `LD_DEBUG=execstack` (or `all`) (COMPAT19-ALLOWLIST; a new public interface, put to the owner for a ruling with this as the recommendation).** The amendment asks for "a debug variable [that] logs acceptances" without naming it; ld.so(8) already describes `LD_DEBUG` as a list of categories separated by commas, colons or spaces, so a category of that variable adds no new name to the environment. Each acceptance by the allowlist writes `ld.so: execstack: <resolved path>: accepted, listed in <directory>/<fragment>` to standard error; the variable is read (from `/proc/self/environ`, as `ld.so`'s start data holds no environment) only after an acceptance, so it costs nothing otherwise; other categories are ignored; a start object checked twice (candidate and map) is logged once. A secure process never reaches it (the allowlist is not read).
+'''

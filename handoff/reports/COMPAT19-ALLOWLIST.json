@@ -1,0 +1,31 @@
+{"task": "COMPAT19-ALLOWLIST", "model": "opus", "tokens": null,
+ "result": "COMPAT-19's per-object execstack allowlist built in ld.so (vendor /usr/lib/niji/execstack.d, admin /etc/niji/execstack.d, exact resolved paths, root-owned trust, ignored under AT_SECURE, read only on the PT_GNU_STACK executable branch, LD_DEBUG=execstack logs acceptances); tests, docs, plants 18/18 caught, direct gate green",
+ "branch": "task/compat19-allowlist", "head": "cd9d5ccfb",
+ "gate": {"affected": "9593 passed / 0 failed / 1128 ignored (20 suites, direct tier), conformance 158/0, 0 SKIPPED", "peak": "14G"},
+ "accepted_first_attempt": null,
+ "jobs": [
+   {"host": "shiki", "label": "compat19-allowlist-gate"},
+   {"host": "shiki", "label": "compat19-allowlist-plants2"},
+   {"host": "shiki", "label": "compat19-allowlist-count2"},
+   {"host": "shiki", "label": "compat19-allowlist-startup"},
+   {"host": "shiki", "label": "compat19-allowlist-check3"}
+ ],
+ "rulings": [
+   {"item": "Debug variable for acceptances: LD_DEBUG=execstack (also under LD_DEBUG=all), a new public interface (D-27.103)", "recommendation": "accept as built"},
+   {"item": "'their directories' in the trust rule read as the fragment's directory and the object's own directory; ancestors are not checked (D-27.104 (1))", "recommendation": "accept as built"}
+ ],
+ "informational": [
+   "The resolved-path identity check (lstat dev/ino of the listed path equals fstat of the mapped object) guards an object replaced or deleted between open and check; it has no deterministic black-box test and no plant",
+   "contain::user_ids added to crates/core/tests/support/contain.rs (user+mount+pid namespace with --map-auto, since contain::user maps one id and cannot nest it); kill proof a_killed_user_ids_run_leaves_no_process",
+   "Ownership cases are tested inside a user+mount namespace (overlay on /etc and /usr/lib); no sudo was used and no root-only setup is needed",
+   "compat19-allowlist-count (first try) failed rc 127: a program linked with -rpath to a build's target/niji cannot find libc.so.6 there, as documented (pinned sonames never search RUNPATH); count2 runs both builds with LD_LIBRARY_PATH"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "COMPAT-19 amendment (per-object execstack allowlist) implemented; it was registered-not-implemented and blocked the versioned release", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "correctness", "what": "a program or dlopen'd object needing an executable stack can be allowed per object by a root-owned fragment instead of being refused", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "coverage", "what": "exec_stack allowlist tests (accepts, masked, untrusted, symlink, literal, secure, start, not_read_on_normal_start); plants caught", "before": 0, "after": 18, "unit": "plants caught", "measured": true},
+   {"kind": "perf", "what": "dynamic empty main (pie0) start-up, instructions:u median of 21, ASLR off, shiki, origin/next 913761575 vs head", "before": 422816, "after": 421998, "unit": "instr/run", "measured": true},
+   {"kind": "perf", "what": "dlopen of a plain library (dl0) start-up, instructions:u median of 21", "before": 532035, "after": 529911, "unit": "instr/run", "measured": true},
+   {"kind": "faults", "what": "pie0 / dl0 page faults, median of 21", "before": 130, "after": 130, "unit": "faults/run (pie0; dl0 165 -> 165)", "measured": true}
+ ]}

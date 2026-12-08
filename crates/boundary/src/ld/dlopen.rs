@@ -2259,7 +2259,7 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
     let mut exec_stack = false;
     let elf = match dl::check::<Native>(file, page) {
         Ok(e) => e,
-        Err(Refusal::ExecutableStack) if exec_stack_accepted() => match dl::check_accepting_exec_stack::<Native>(file, page) {
+        Err(Refusal::ExecutableStack) if exec_stack_accepted(fd32) => match dl::check_accepting_exec_stack::<Native>(file, page) {
             Ok(e) => {
                 exec_stack = true;
                 e
@@ -2733,12 +2733,13 @@ fn thread_walk(l: &mut Loader) -> usize {
 /// secure process. Reached only for an object asking for an executable stack.
 #[cold]
 #[inline(never)]
-fn exec_stack_accepted() -> bool {
+fn exec_stack_accepted(fd: i32) -> bool {
     let (envp, auxv) = (start_arg(2), start_arg(3));
     let mut copy = [0u64; AUXV_WORDS_MAX];
     let words = if auxv == 0 { 0 } else { read_auxv(auxv, &mut copy).unwrap_or(0) };
     let secure = start::secure(&Auxv::from_words(copy.get(..words).unwrap_or(&[])));
     start::ld_env(env_entries(envp)).tunables.is_some_and(|t| niji::config::Tunables::parse(t, secure).exec_stack == Some(true))
+        || super::exec_stack::listed(super::exec_stack::Mapped::Fd(fd), secure)
 }
 
 /// D-21.6: whether an object not marked for the shadow stack loads while it is on, in the mode the
@@ -2749,7 +2750,7 @@ fn exec_stack_accepted() -> bool {
 #[inline(never)]
 fn shstk_unmarked(l: &Loader) -> bool {
     use niji_ld::shstk::{on_dlopen, OnDlopen, ShstkMode};
-    let m = niji_ld::shstk::mode_of(super::entry::SHSTK_WANTED.load(Relaxed)).unwrap_or(ShstkMode::Default);
+    let m = niji_ld::shstk::mode_of(super::entry::SHSTK_WANTED.load(Relaxed) & !super::entry::EXEC_STACK_LISTED).unwrap_or(ShstkMode::Default);
     match on_dlopen(m, false) {
         OnDlopen::Load => true,
         OnDlopen::Refuse => false,

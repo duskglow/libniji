@@ -1,0 +1,11 @@
+id = "D-27.104"
+section = "s26-29"
+spec = "§27"
+ann = "SEC"
+status = "active"
+amends = ["D-27.102"]
+story = "COMPAT19-ALLOWLIST"
+date = "2026-12-08"
+body = '''
+**The allowlist fails closed where the amendment is silent (COMPAT19-ALLOWLIST).** (1) "Their directories" are the fragment directory and the directory holding the object's resolved path; their ancestors are not checked (put to the owner with this as the recommendation: the row's words; replacing a root-owned directory needs write access to its parent, which is also root's on a standard system). (2) A fragment that is a symbolic link is not read (opened with `O_NOFOLLOW`), nor one that is not a regular file. (3) Any administrator's entry of a fragment's name masks the vendor fragment of that name, trusted or not, a symbolic link included: an entry the loader will not read still states the administrator's intent. (4) A fragment directory that is untrusted is skipped whole; the other directory still counts. (5) Without `/proc` (the object's resolved path cannot be read) or with a resolved path of `PATH_MAX` bytes or more, nothing is accepted.
+'''

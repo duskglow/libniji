@@ -103,3 +103,17 @@ pub(crate) fn user(program: impl AsRef<OsStr>) -> Command {
     c.args(USER).arg(program);
     c
 }
+
+/// The arguments [`user_ids`] puts before the program.
+pub(crate) const USER_IDS: [&str; 13] = ["--pdeathsig", "KILL", "--", "unshare", "--user", "--map-root-user", "--map-auto", "--mount", "--pid", "--fork", "--kill-child", "--mount-proc", "--"];
+
+/// [`user`] for a run that needs more ids than its own (files owned by another user): a namespace
+/// that maps one id cannot hold the caller's subordinate ranges (newuidmap(1)), so such a run cannot
+/// nest its `unshare --map-auto` inside [`user`]. Here `program` runs as root of a user namespace
+/// that maps the caller to root and its subordinate ids (`--map-auto`), in a mount namespace and a
+/// PID namespace of its own, held as [`user`]'s is (parent-death signal, `--kill-child`).
+pub(crate) fn user_ids(program: impl AsRef<OsStr>) -> Command {
+    let mut c = Command::new("setpriv");
+    c.args(USER_IDS).arg(program);
+    c
+}

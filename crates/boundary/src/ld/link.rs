@@ -14,7 +14,8 @@ use crate::ffi_sys::{niji_sys_getcwd, niji_sys_readlinkat};
 use super::table::{PathStore, Table, INLINE};
 use super::{debug, dlopen};
 use super::entry::{List, __libc_stack_end, register_rseq, report_nonshared};
-use super::exec_stack::exec_stack_dependency;
+use super::exec_stack::{exec_stack_dependency, listed_at_start};
+use super::entry::EXEC_STACK_LISTED;
 use super::image::{AT_FDCWD, FileId, ProcImage, StartMapper, Unusable, dir_of, dyn_string, dynamic_of, file_mode, image_view, open_file, open_start, Found, own_object, parse, read_cache, read_image, search_list, unmap_view, views_arm, views_close};
 use super::initfini::run_init;
 use super::io::{c_string, fail_loading, fail_with, no_memory, write_all};
@@ -390,7 +391,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // D-21.6: asked for by the tunables, the shadow stack needs every start object marked; read while
     // the views are mapped.
     let shstk = super::entry::SHSTK_WANTED.load(Relaxed);
-    let shstk_lock = if shstk == 0 { None } else { shstk_decide(objs, shstk) };
+    let shstk_lock = if shstk == 0 { None } else { start_rare(objs, &syms[..n], sp, page, shstk) };
     // The program's headers are read here, before their views are unmapped below.
     debug::keep_copy(|| {
         reloc::relro_range(&objs[0], page).map_or((0, 0), |(at, len)| (usize::try_from(at).unwrap_or(0), usize::try_from(at.saturating_add(len)).unwrap_or(usize::MAX)))
@@ -448,6 +449,18 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let fini = run_init(&hooks[..n], &edges[..ne], sp, early.map(|f| f.early_init), rseq_size);
     crate::arch::enter(sp, prog.entry, fini)
 }
+
+/// The start's rarely set byte `SHSTK_WANTED` is not 0: COMPAT-19's allowlist accepted a start
+/// object (its stacks become executable now, before any initialiser), and the shadow-stack mode.
+#[cold]
+#[inline(never)]
+fn start_rare(objs: &[niji_ld::reloc::Obj<'static>], syms: &[niji_ld::symbols::Object<'_>], sp: usize, page: u64, code: u8) -> Option<u64> {
+    if code & EXEC_STACK_LISTED != 0 {
+        listed_at_start(objs, syms, sp, page);
+    }
+    shstk_decide(objs, code & !EXEC_STACK_LISTED)
+}
+
 
 /// D-21.6: the lock mask to enable the shadow stack with when every start object in `objs` (the
 /// program, its `DT_NEEDED` objects and the preloads, with `ld.so` and the C library) is marked for
