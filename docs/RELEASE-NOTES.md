@@ -3,10 +3,89 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-03.1` below.
+snapshot's list is in `snapshot-2026-12-03.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: forty-eighth pre-release, 2026-12-03 (`snapshot-2026-12-03.2`)
+
+This is the forty-eighth public pre-release. `main` is promoted to commit `c17149fb`, tagged `snapshot-2026-12-03.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-03.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-03.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU).
+
+### Summary
+
+- **Packages name their source version when their own version differs.** Debian policy asks for
+  `Source: <name> (<source version>)` in a binary package whose version is not the source package's version. A
+  binNMU build of 12-03.1 wrote only `Source: niji`, and an archive tool (reprepro) refused the packages. Now:
+  - every package built as a binNMU carries `Source: niji (<source version>)`;
+  - `niji6` and `niji6-dev`, whose version always differs from the source version, carry it in a plain build too;
+  - `locales` and `libc-l10n`, and the other packages in a plain build, keep `Source: niji`.
+
+  In throwaway repositories, reprepro accepts both the plain and the binNMU uploads.
+- **Documentation:** `docs/RELEASE-NOTES.md` now carries the notes of the forty-sixth pre-release. The notes of
+  12-03.1 said so already, but that change landed after 12-03.1's commit.
+
+The configure comparison of `snapshot-2026-12-03.1`, still running when it was published, finished with no new
+difference.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261203.2+c17149fb3d0d`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261203.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261203.2-1.dsc`, with `niji_2.39+niji20261203.2.orig.tar.xz` and
+  `niji_2.39+niji20261203.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root with gcc
+14.2 and upstream's rustc 1.95.0.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-03.1, run on the attached packages | 113 steps pass; 1 recorded difference (a start-up count 1 instruction lower with byte-identical libraries, back to 12-02.2's value). The configure comparison runs after publication (see below) |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical, 9 of 9 |
+| The `.dsc` built as a binNMU (`+0yohane1`) in the same root | builds; 7 packages carry the suffix, `locales` and `libc-l10n` do not; all 18 packages of both builds carry the expected `Source` field; reprepro accepts both uploads |
+| The `.dsc` built with Debian's `rustc-web` 1.96.0 in a second clean root | builds; all 9 packages pass the product check; every layout budget is met |
+
+The configure comparison against stock (cdiff) takes about two and a half hours and is still running at publication.
+For snapshots that carry a fix Yohane Linux is waiting for, it runs after publication. If it finds a new difference,
+the fix goes into the next snapshot.
+
+### Known limitations
+
+Unchanged from 12-03.1:
+
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the stack
+  limit and the kernel release at that point. A filter that allows `clone` but refuses those calls would make thread
+  creation fail.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- `dlmopen` is not provided yet.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: forty-seventh pre-release, 2026-12-03 (`snapshot-2026-12-03.1`)
 
