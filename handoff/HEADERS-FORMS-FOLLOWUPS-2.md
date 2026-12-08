@@ -1,6 +1,6 @@
 # HEADERS-FORMS-FOLLOWUPS-2: SCHED_* and __USE_TIME_BITS64 ACCEPTED rows settled; header_check --only form
 
-**State:** branch `task/headers-forms-followups-2` (from origin/next 392fd46d8); head: see
+**State:** branch `task/headers-forms-followups-2` (from origin/next 392fd46d8); code head a2914a8f2 (later commits: handoff/ only); see
 `handoff/reports/HEADERS-FORMS-FOLLOWUPS-2.json`. Role keke:~/w/n1. No new decision row: the kept names rest on
 D-24.12 / owner ruling R3 (SCHED_*) and D-X.178 / ruling #8776 (`__USE_TIME_BITS64`).
 

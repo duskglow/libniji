@@ -1,6 +1,6 @@
 {"task": "HEADERS-FORMS-FOLLOWUPS-2",
  "result": "SCHED_* (11) kept as 2.41 defines them (trixie probe; differences fragment), ACCEPTED rows narrowed/re-owned to D-24.12 and D-X.178, __USE_TIME_BITS64 kept per challenge #9340, header_check --only \"form macro probe\" selects and counts the form unit",
- "branch": "task/headers-forms-followups-2", "head": null,
+ "branch": "task/headers-forms-followups-2", "head": "a2914a8f2",
  "jobs": [{"host": "keke", "label": "headers-forms-followups-2-gate"},
           {"host": "keke", "label": "headers-forms-followups-2-plants2"},
           {"host": "keke", "label": "headers-forms-followups-2-form2"}],
