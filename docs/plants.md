@@ -66,6 +66,19 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
    exits 2 before any plant is applied.
 4. For each plant: it writes the mutated file (a fresh mtime, so cargo rebuilds), runs the command with `sh -c` in the
    copy (under `timeout`, default 600 s, the project's per-plant limit), then restores the file by writing it again (again a fresh mtime).
+   Then it **resets the copy** to the state it had just before the plant (PLANTS-COPY-RESET-OUTPUTS, D-X.200), so a
+   later plant never sees a file this plant's build or command wrote (say a header `cargo xtask headers-gen` made
+   from the mutant), whether the command passed, failed half-way or was killed by the timeout. Before the plant it
+   records every path of the copy; outside `target/` and `fuzz/target/` it keeps the text of every file written
+   since the copy was made (outputs of the baseline commands), and in them it takes a hard link of every file
+   (in `target/.plants-pre-plant`) except cargo's own cache entries of each profile directory, which cargo judges by
+   their mtimes. After the plant a path it added is removed; outside the target directories a file it changed or
+   removed is written again with its earlier text (a fresh mtime); inside them it is put back from its link (the
+   same bytes and times). A target file the plant rewrote in place cannot be put back: it is removed (`rewritten in
+   place`), and the products are rebuilt before the next plant that reads them; when nothing was lost the products
+   are exactly as before the plant and are not rebuilt. The run prints `copy reset to its pre-plant state` with the
+   counts and seconds for each plant; a reset that fails stops the copy's run. A tree file changed after the run
+   started makes the reset fail rather than copy it.
    Every command it runs in the copy (the product build, the baseline commands, each plant's command) has
    `NIJI_PLANTS_BUILD_TAG` in its environment, one value for the copy: `plants-<pid>` in a cold copy (one value for
    the whole run), `plants-warm-<k>` in warm copy `k` (the same in every run, so the crates that carry the tag and

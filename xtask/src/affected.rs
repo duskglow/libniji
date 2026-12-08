@@ -2169,6 +2169,8 @@ const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/plants.rs", &[]),
     // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by plants.rs only.
     ("xtask/src/plants/reach.rs", &[]),
+    // PLANTS-COPY-RESET-OUTPUTS: the copy's reset after each plant, used by plants.rs only.
+    ("xtask/src/plants/reset.rs", &[]),
     ("xtask/src/symgap.rs", &["symgap"]),
     ("xtask/src/status.rs", &["status"]),
     ("xtask/src/schedule.rs", &["status"]),

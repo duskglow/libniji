@@ -1,0 +1,20 @@
+# PLANTS-COPY-RESET-OUTPUTS plants: the copy reset after each plant (xtask/src/plants/reset.rs, its use in plants.rs).
+added | xtask/src/plants/reset.rs | lit:super::remove_all(&copy.join(rel))?; ==> let _ = rel; | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change|a_plant_never_sees_files
+nostash | xtask/src/plants/reset.rs | lit:if !target && record.is_some_and(|ready| ==> if false && !target && record.is_some_and(|ready| | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change|a_plant_never_sees_files
+nolink | xtask/src/plants/reset.rs | lit:if fs::hard_link(&full, &to).is_ok() { ==> if false && fs::hard_link(&full, &to).is_ok() { | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change
+inplace | xtask/src/plants/reset.rs | lit:let replaced = cur.is_none_or(|c| c.ino != pre.ino); ==> let replaced = cur.is_none_or(|c| c.ino == c.ino); | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change|a_products_command_gets
+treecheck | xtask/src/plants/reset.rs | lit:tree.0.get(rel) != Some(&Stat::of(&m)) ==> tree.0.get(rel).is_none() | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change
+mode | xtask/src/plants/reset.rs | lit:if pre.kind == Kind::File && (!same_text || cur.is_some_and(|c| c.mode != pre.mode)) { ==> if pre.kind == Kind::File && !same_text { | cargo test -p xtask --bins -- plants:: | msg:a_reset_undoes_every_kind_of_change
+lostprod | xtask/src/plants.rs | lit:let products_note = if r.lost.is_empty() { ==> let products_note = if r.lost.len() < 1000 { | cargo test -p xtask --bins -- plants:: | msg:a_products_command_gets
+backup | xtask/src/plants.rs | lit:let backup = copy.join(reset::BACKUP); ==> let backup = copy.join("no-such-backup"); | cargo test -p xtask --bins -- plants:: | msg:a_warm_copy_is_synced
+noreset | xtask/src/plants.rs | lit:match reset::reset(&copy, &cfg.src, &snap, &marks) { ==> match Ok::<reset::Reset, String>(reset::Reset::default()) { | cargo test -p xtask --bins -- plants:: | msg:a_plant_never_sees_files
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# added: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# nostash: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# nolink: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# inplace: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# treecheck: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# mode: CAUGHT, caught by xtask plants::reset::tests::a_reset_undoes_every_kind_of_change
+# lostprod: CAUGHT, caught by xtask plants::tests::a_products_command_gets_the_products_rebuilt_with_the_mutant
+# backup: CAUGHT, caught by xtask plants::tests::a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant
+# noreset: CAUGHT, caught by xtask plants::tests::a_products_command_gets_the_products_rebuilt_with_the_mutant
