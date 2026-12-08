@@ -76,32 +76,27 @@ static void put_date(const struct tm *tm) {
 
 static int width;
 
-/* Abbreviations already checked for this zone (the warning is given once per abbreviation). */
-static char **seen;
-static size_t nseen;
+/* Set once an abbreviation has been warned about: one warning per run (per zone for -v, -V, -i), for the first one shown
+ * (probed: later abbreviations are not warned about). */
+static int warned;
 
+/* The abbreviation shown for ZONE: under 3 characters (an empty one is not checked), over 6, or a character
+ * other than an ASCII letter, digit, '-' or '+' gives the warning (probed messages). */
 static void check_abbr(const char *zone, const char *abbr) {
-    for (size_t i = 0; i < nseen; i++)
-        if (strcmp(seen[i], abbr) == 0) return;
-    char **n = realloc(seen, (nseen + 1) * sizeof *seen);
-    char *copy = strdup(abbr);
-    if (!n || !copy) {
-        free(copy);
-        if (n) seen = n;
-        return;
-    }
-    seen = n;
-    seen[nseen++] = copy;
-    if (strlen(abbr) < 3) {
-        fflush(stdout);
-        fprintf(stderr, "%s: warning: zone \"%s\" abbreviation \"%s\" has fewer than 3 characters\n", progname, zone,
-                abbr);
-    }
-}
-
-static void forget_abbrs(void) {
-    for (size_t i = 0; i < nseen; i++) free(seen[i]);
-    nseen = 0;
+    if (warned || !*abbr) return;
+    size_t n = strlen(abbr);
+    const char *why = NULL;
+    if (n < 3) why = "has fewer than 3 characters";
+    else if (n > 6) why = "has more than 6 characters";
+    else
+        for (const char *p = abbr; *p && !why; p++)
+            if (!((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-' ||
+                  *p == '+'))
+                why = "has characters other than ASCII alphanumerics, '-' or '+'";
+    if (!why) return;
+    warned = 1;
+    fflush(stdout);
+    fprintf(stderr, "%s: warning: zone \"%s\" abbreviation \"%s\" %s\n", progname, zone, abbr, why);
 }
 
 /* One -v line for time T. */
@@ -219,7 +214,8 @@ static void show_zone(const char *zone, int mode, time_t lo, time_t hi) {
         exit(1);
     }
     tzset();
-    forget_abbrs();
+    /* The plain listing warns once per run; the transition listings once per zone operand (probed). */
+    if (mode != 0) warned = 0;
     if (mode == 0) {
         time_t now = time(NULL);
         struct state s;

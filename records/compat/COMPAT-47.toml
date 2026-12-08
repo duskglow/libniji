@@ -1,0 +1,12 @@
+id = "COMPAT-47"
+behaviour = "`strptime` with an `E` or `O` conversion (`%Ey`, `%OH`, `%Od`) in a locale with no alternative for it, such as `C` (§23.7; TIME-TZ-FOLLOWUPS)"
+glibc = "`%Ey` fails on every input, `\"24\"` included (`NULL`; black-box probe, glibc 2.39, `C` and `C.UTF-8`)"
+liella = "Reads as the unmodified conversion (`%Ey` as `%y`), as POSIX says for a locale without the alternative (D-23.7; `timefmt_products` KNOWN)"
+restore = "An option making such a conversion fail. Registered only, not implemented."
+cost = "none expected: one flag test where the locale has no alternative"
+status = "registered"
+decisions = ["D-23.7"]
+story = "TIME-TZ-FOLLOWUPS"
+date = "2026-12-08"
+body = '''
+'''

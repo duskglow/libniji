@@ -46,8 +46,10 @@ const REF_ZDUMP: &str = "/usr/bin/zdump";
 /// Fat output: zones whose decoded content differs from the reference's while reading the same. Tbilisi and
 /// Lisbon: the reference keeps one transition that changes nothing a reader sees (a line boundary inside +05
 /// DST in 1997; LMT to the same LMT in 1884); Warsaw: the 1918 change to EET carries the standard-time
-/// indicator of the coinciding rule. Links share their target's file.
-const KNOWN_FAT: &[&str] = &["Asia/Tbilisi", "Europe/Lisbon", "Portugal", "Europe/Warsaw", "Poland"];
+/// indicator of the coinciding rule. EET and WET (zones that start on rules, every rule time UT): the type before
+/// the first transition carries no standard/UT indicators in libniji's file and the first rule's in the
+/// reference.s; readers use them only for a TZ string without rules (RFC 9636 §3.2), and the readings are equal. Links share their target's file.
+const KNOWN_FAT: &[&str] = &["Asia/Tbilisi", "Europe/Lisbon", "Portugal", "Europe/Warsaw", "Poland", "EET", "WET"];
 /// Slim output: the same, plus zones where the two hand over from the listed transitions to the footer at a
 /// different transition (libniji keeps one the footer also gives, or leaves one to it). America/Ojinaga: libniji's
 /// slim file reads CST from 2022-10-30 as the source gives (the reference's slim file reads otherwise until
@@ -92,7 +94,7 @@ fn run(cmd: &mut Command) -> Output {
 #[derive(Debug, PartialEq, Clone)]
 struct Block {
     version: u8,
-    first: Option<(i32, u8, String)>,
+    first: Option<(i32, u8, String, u8, u8)>,
     trans: Vec<(i64, i32, u8, String, u8, u8)>,
     leaps: Vec<(i64, i32)>,
 }
@@ -138,7 +140,7 @@ fn block(d: &[u8], off: usize, v1: bool) -> Result<(Block, usize), String> {
         let (u, dst, a, s, x) = resolved(i)?;
         trans.push((*t, u, dst, a, s, x));
     }
-    let first = if typecnt > 0 { let (u, dst, a, _, _) = resolved(0)?; Some((u, dst, a)) } else { None };
+    let first = if typecnt > 0 { Some(resolved(0)?) } else { None };
     Ok((Block { version: d[off + 4], first, trans, leaps }, p))
 }
 
@@ -329,15 +331,32 @@ fn zdump_full_range_and_options_match_the_reference() {
 ");
         assert_eq!(usage(&a), usage(&b), "zdump {c:?} usage text");
     }
-    // An abbreviation under three characters is warned about once; other unusual ones are not (TZDIR names the
-    // zone directory).
+    // An abbreviation under three characters (an empty one is not checked), over six, or with a character other
+    // than an ASCII letter, digit, '-' or '+' is warned about: the first one shown, once per run (plain) or per zone (-v)
+    // (TZDIR names the zone directory). Plain output shows the current abbreviation (a zone name that is no file
+    // reads as a TZ string; "AB3" gives an empty one); -v the transitions'.
     let dir = scratch("zdump-abbr");
-    fs::write(dir.join("a.zi"), "Zone T/Short 1:00 - AB 2000\n\t2:00 - ABCDEFGHI 2001\n\t3:00 - A_B 2002\n\t4:00 - AB 2003\n\t5:00 - <x>\n").unwrap();
+    let src = "Zone T/Short 1:00 - AB 2000\n\t2:00 - ABCDEFGHI 2001\n\t3:00 - A_B 2002\n\t4:00 - AB 2003\n\t5:00 - <x>\n\
+               Zone T/Long 1:00 - ABCDEFG\nZone T/Six 1:00 - ABCDEF\nZone T/Odd 1:00 - A_B\nZone T/Two 1:00 - AB\n";
+    fs::write(dir.join("a.zi"), src).unwrap();
     assert!(run(Command::new(&zic).arg("-d").arg(dir.join("z")).arg(dir.join("a.zi"))).status.success());
-    let args = ["-v", "-c", "1999,2004", "T/Short"];
-    let a = run(Command::new(REF_ZDUMP).args(args).env("TZDIR", dir.join("z")));
-    let b = run(Command::new(&zdump).args(args).env("TZDIR", dir.join("z")));
-    assert_eq!(text(&a, REF_ZDUMP), text(&b, &ours_path), "zdump {args:?} under TZDIR");
+    let runs: &[&[&str]] = &[
+        &["-v", "-c", "1999,2004", "T/Short"],
+        &["-v", "-c", "1999,2004", "T/Two", "T/Short", "T/Short"],
+        &["T/Long"],
+        &["T/Six", "T/Odd", "T/Two"],
+        &["T/Two", "T/Two", "T/Long"],
+        &["AB3", "Nonexist/A", "Otherx/B"],
+        &["Longname/A", "T/Two"],
+    ];
+    for args in runs {
+        let a = run(Command::new(REF_ZDUMP).args(*args).env("TZDIR", dir.join("z")));
+        let b = run(Command::new(&zdump).args(*args).env("TZDIR", dir.join("z")));
+        // Plain output carries the current time: compare status and standard error only.
+        let (x, y) = (text(&a, REF_ZDUMP), text(&b, &ours_path));
+        assert_eq!((x.0, &x.2), (y.0, &y.2), "zdump {args:?} under TZDIR: status and warnings");
+        assert!(!x.2.is_empty(), "zdump {args:?}: each run has a warning to compare");
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -500,6 +519,28 @@ fn zic_never_writes_through_a_symbolic_link_below_the_output_directory() {
         let after: Vec<String> = tree(&dir).into_iter().filter(|p| !p.starts_with("box/out/")).collect();
         assert_eq!(before, after, "{what}: wrote outside -d ({})", String::from_utf8_lossy(&o.stderr));
         assert_eq!(fs::read_to_string(dir.join("victim/file")).unwrap(), "keep", "{what}: wrote through a link");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn zic_makes_the_t_link_where_its_path_says() {
+    // Trace: s31_9_i_1 (-t, zic(8): "put the configuration link in the named file"). An absolute path is made
+    // as given, missing directories included; a relative one lies below -d (probed on the reference).
+    let Some(zic) = tools("zic", REF_ZIC) else { return };
+    for (side, prog) in [("ref", Path::new(REF_ZIC)), ("ours", zic.as_path())] {
+        let dir = scratch(&format!("zic-t-{side}"));
+        fs::write(dir.join("src"), "Zone Europe/X 0 - UTC\n").unwrap();
+        let abs = dir.join("etc/new/localtime");
+        let o = run(Command::new(prog).arg("-d").arg(dir.join("d")).args(["-l", "Europe/X", "-t"]).arg(&abs).arg(dir.join("src")));
+        assert_eq!((o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned()), (Some(0), String::new()), "{side}: zic -t <absolute>");
+        let zone = fs::read(dir.join("d/Europe/X")).expect("the zone file");
+        assert_eq!(fs::read(&abs).ok(), Some(zone.clone()), "{side}: the -t link at its absolute path reads the zone");
+        assert!(!dir.join("d").join(abs.strip_prefix("/").unwrap()).exists(), "{side}: nothing made below -d for an absolute -t");
+        let o = run(Command::new(prog).current_dir(&dir).arg("-d").arg(dir.join("d")).args(["-l", "Europe/X", "-t", "rel/lt"]).arg(dir.join("src")));
+        assert_eq!(o.status.code(), Some(0), "{side}: zic -t <relative>");
+        assert_eq!(fs::read(dir.join("d/rel/lt")).ok(), Some(zone), "{side}: a relative -t lies below -d");
+        assert!(!dir.join("rel").exists(), "{side}: a relative -t is not made from the working directory");
         let _ = fs::remove_dir_all(&dir);
     }
 }
