@@ -32,7 +32,7 @@ Branch `task/thread-small-parity` (from `origin/next` c0f69df49). Build role kek
 | later PP locks in that thread | 0 | 0 | 0 |
 | caller's policy/prio while holding (ceiling 1 or 10) | 0/0 | 0/0 | 0/0 |
 
-Probe sources: /home/claude/w/.scratch/THREAD-SMALL-PARITY/ (`pp_probe.c`, `pp_probe2.c`, `pp_probe3.c`, `pp_bytes.c`), copied to
+Probe sources: ~/w/.scratch/THREAD-SMALL-PARITY/ (the agent host) (`pp_probe.c`, `pp_probe2.c`, `pp_probe3.c`, `pp_bytes.c`), copied to
 keke:~/w/.scratch-tsp/, built there: `pp_probe` = reference, `pp_probe.niji` = libniji via `scripts/niji-cc`).
 
 **Raise to the ceiling: open, needs CAP_SYS_NICE** (RLIMIT_RTPRIO is 0 soft and hard on keke). Exact commands for the coordinator:
