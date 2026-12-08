@@ -11,8 +11,9 @@ each name the way programs do, under -Wall -Wextra -Wsystem-headers -Werror. Def
   later ordinary definition of the same function is then a redefinition;
 * the asm label and the exception specification in the wrong order for the language (__REDIRECT_NTH(NL), __NTHNL);
 * an attribute macro spelled so the compiler rejects or warns about it (each is used where GCC accepts it);
-* __attribute_maybe_unused__ empty (the unused static variable then warns), __STRING, __CONCAT, __ASMNAME2 with the
-  wrong text, a word size other than the psABI's, _Static_assert missing in C before C11;
+* __attribute_maybe_unused__ empty (the unused local variable then warns; a local, since under -fsyntax-only GCC
+  reports an unused file-scope static only after the front end), __STRING, __CONCAT, __ASMNAME2 with the wrong text,
+  a word size other than the psABI's, _Static_assert missing in C before C11;
 * in C++11 and later, __THROWNL and __NTHNL not giving a non-throwing function.
 """
 
@@ -102,7 +103,7 @@ extern int niji_cd_old (void) __attribute_deprecated__;
 extern int niji_cd_old2 (void) __attribute_deprecated_msg__ ("use niji_cd_const");
 extern int niji_cd_ro (const char *) __attr_access ((__read_only__, 1));
 extern int niji_cd_none (void *) __attr_access_none (1);
-static int niji_cd_unused __attribute_maybe_unused__;
+int niji_cd_mu (void) { int niji_cd_unused __attribute_maybe_unused__; return 0; }
 static int niji_cd_used __attribute_used__ = 1;
 char niji_cd_tag[4] __attribute_nonstring__;
 struct niji_cd_flex { int n; char d __flexarr; };

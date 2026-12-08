@@ -1,7 +1,7 @@
-# HEADERS-ALWAYS-INLINE-BITS-POLL: handoff (shift 2 -> shift 3)
+# HEADERS-ALWAYS-INLINE-BITS-POLL: handoff (shift 3)
 
-Branch `task/headers-always-inline-bits-poll`, base origin/next c356487b9, head = the WIP commit "Add the
-<sys/cdefs.h> declaration vocabulary and <bits/wordsize.h>". Role mei:~/w/s1. Probe scripts and outputs on mei in
+Branch `task/headers-always-inline-bits-poll`, base origin/next c356487b9, head = see `git log` (shift 3 commits after the WIP
+commit "Add the <sys/cdefs.h> declaration vocabulary ..."). Role mei:~/w/s1. Probe scripts and outputs on mei in
 `~/work/HEADERS-ALWAYS-INLINE-BITS-POLL/`; local copies in the run's scratch dir (dm_compare.py, dm_forms.py,
 forms_cmp.py, unit_both.py, vis_headers.py, consumers.sh, sa_pedantic.sh, uapi1.sh, bits_survey.sh).
 NOTE: sync_role.sh overwrites libc-include on mei with the worktree's: after every sync run `cargo xtask headers-gen`
@@ -39,21 +39,21 @@ on mei, then `rsync -rc --itemize-changes mei:w/s1/libc-include/ libc-include/` 
   net/ppp-comp.h, netpacket/packet.h, sys/ttychars.h, sys/ttydefaults.h reach features.h -> cdefs on libniji (so show
   the vocabulary) where stock's show none; features-time64.h alone shows the word-size names on stock, not libniji.
 
+## Done in shift 3 (committed)
+- D-X.189 as `records/decisions/D-X/D-X.189.toml` (plan/07-decisions/*.md are train-owned: precheck's train-owned
+  check is red if touched; never edit them). Provenance fragment `spec/abi/provenance.d/HEADERS-ALWAYS-INLINE-BITS-POLL.txt`
+  (order 260) for the one visibility.tsv row.
+- Release note `docs/release-notes.d/HEADERS-ALWAYS-INLINE-BITS-POLL.md`.
+- Fragment unit: `__builtin_has_attribute (niji_cd_next, __always_inline__)` (GCC >= 9) so a plain-inline
+  __always_inline is caught. header_check --only over the story's units: 0 failed of 211.
+- Plants file `handoff/HEADERS-ALWAYS-INLINE-BITS-POLL-plants.txt` (11 plants). First plants job
+  `headers-always-inline-bits-poll-plants` ran on ef1507fcb (before the record move: same code).
+- precheck `headers-always-inline-bits-poll-precheck` on ef1507fcb: only red was train-owned (fixed since).
+
 ## Next steps (in order)
-1. Decision row D-X.189 in plan/07-decisions/x-implementation-decisions.md (append at end): the ADD rule and why
-   (R-H3: kernel-derived/shared code in many packages, btrfs-progs; corpus counts lines 151-215), the RECORD list
-   with reasons (handoff shift 1 step 3: __LDBL_REDIR*, __REDIRECT_LDBL, __REDIRECT_NTH_LDBL,
-   __LDOUBLE_REDIRECTS_TO_FLOAT128_ABI; fortify plumbing __glibc_fortify(_n), __glibc_safe_len_cond,
-   __glibc_safe_or_unknown_len, __glibc_unsafe_len, __glibc_unsigned_or_positive, __fortify_function,
-   __fortified_attr_access, __REDIRECT_FORTIFY(_NTH); __GLIBC_USE* (R-H2); __stub___compat_bdflush (D-X.113 stubs);
-   __USE_LARGEFILE(64), __USE_EXTERN_INLINES, __USE_TIME_BITS64, __STDC_IEC_559*, __STDC_ISO_10646__ (check
-   differences-from-glibc.md / D-X.113 / D-X.178 and cite); __NIJI_* reserved), _Static_assert's own body,
-   __always_inline replacing the kernel's, bits/wordsize.h, bits/poll.h verdicts (#9154).
-2. docs/release-notes.d/HEADERS-ALWAYS-INLINE-BITS-POLL.md (users notice: btrfs-progs, rpcbind).
-3. Plants in a plants file (docs/plants.md format; see existing story plants files, e.g. `git log --name-only
-   origin/next -- 'docs/plants*'`): drop `#undef __always_inline` (header_check uapi must catch); __always_inline
-   without the attribute or removed (fragment unit); __extern_inline without gnu_inline (redefinition unit);
-   C++ __REDIRECT_NTH with asm before __THROW; bits/poll.h #error condition inverted; bits/wordsize.h value 32.
-   cmd = header_check with `--only` regex (see header_check.py --only) after headers-gen.
-4. cargo xtask precheck on mei; gate `cargo xtask affected --run` (jobrun, label headers-always-inline-bits-poll-gate);
-   plants job; handback-check; report json; hand-back with the Yohane probe results above.
+1. When the role is free: sync, `cargo xtask headers-gen` on mei, rsync generated files back (must be no change).
+2. precheck (`cargo xtask precheck --jobs <labels> --head <sha>`), gate `cargo xtask affected --run`
+   (label headers-always-inline-bits-poll-gate), plants rerun on the final head if the first ran on an older one
+   (new RAM dir plants-<n+1>).
+3. handback-check; report json `handoff/reports/HEADERS-ALWAYS-INLINE-BITS-POLL.json`; hand-back with the Yohane
+   probe results (Rulings section above).
