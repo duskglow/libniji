@@ -425,3 +425,10 @@ path = "docs/saturation-register.md"
 kind = "index"
 dir = "docs/saturation"
 head = "records/views/saturation-register.head.md"
+
+[[view]]
+name = "differences"
+path = "docs/differences-from-glibc.md"
+kind = "differences"
+dir = "docs/differences.d"
+head = "docs/differences.d/layout.md"

@@ -1,0 +1,25 @@
+# DIFFERENCES-DOC-FRAGMENTS plants (D-X.194): the out-of-date check, the renderer, the fragment and layout parsers,
+# trace and precheck reading the fragments.
+stale-compare-ignores-content | xtask/src/records/mod.rs | lit:.ok().as_deref() != Some(text.as_str())).map ==> .is_err()).map | cargo test -p xtask --bin xtask -- records::tests::differences_view | msg:differences_view_is_stale.*(FAILED|panicked)
+render-skips-differences-view | xtask/src/records/render.rs | lit:filter(|v| v.kind == ViewKind::Differences) ==> filter(|v| v.kind == ViewKind::Differences && v.path.is_empty()) | cargo test -p xtask --bin xtask -- records::tests::differences_view | msg:differences_view_is_stale.*(FAILED|panicked)
+order-ignored | xtask/src/differences.rs | lit:a.order.cmp(&b.order).then_with(|| a.path.cmp(&b.path)) ==> a.path.cmp(&b.path) | cargo test -p xtask --bin xtask -- differences::tests | msg:renders_rows_in_order_into_the_layout.*(FAILED|panicked)
+first-row-dropped | xtask/src/differences.rs | lit:for r in rows.iter().filter(|r| r.table == t.name) { ==> for r in rows.iter().filter(|r| r.table == t.name).skip(1) { | cargo test -p xtask --bin xtask -- differences::tests | msg:renders_rows_in_order_into_the_layout.*(FAILED|panicked)
+generated-line-missing | xtask/src/differences.rs | lit:let mut out = generated(dir); ==> let mut out = String::new(); | cargo test -p xtask --bin xtask -- differences::tests | msg:renders_rows_in_order_into_the_layout.*(FAILED|panicked)
+bare-pipe-accepted | xtask/src/differences.rs | lit:s.match_indices('|').any(|(i, _)| !s[..i].ends_with('\\')) ==> s.is_empty() && s.contains('|') | cargo test -p xtask --bin xtask -- differences::tests | msg:malformed_fragments_are_rejected.*(FAILED|panicked)
+extra-key-line-accepted | xtask/src/differences.rs | lit:if body.len() != table.keys.len() { ==> if body.len() < table.keys.len() { | cargo test -p xtask --bin xtask -- differences::tests | msg:malformed_fragments_are_rejected.*(FAILED|panicked)
+stray-row-in-layout | xtask/src/differences.rs | lit:if l.starts_with('|') && !table_lines.contains(&i) { ==> if false && l.starts_with('|') && !table_lines.contains(&i) { | cargo test -p xtask --bin xtask -- differences::tests | msg:malformed_layouts_are_rejected.*(FAILED|panicked)
+unknown-table-dir-accepted | xtask/src/differences.rs | lit:bad.push(format!("{rel}/: no table `{name}` in {layout} (a marker `@rows {name}: ...` names it)")); ==> | cargo test -p xtask --bin xtask -- differences::tests | msg:unknown_files_are_rejected.*(FAILED|panicked)
+trace-skips-fragments | xtask/src/trace.rs | lit:for r in crate::differences::rows(root)? { ==> for r in crate::differences::rows(root)?.into_iter().take(2) { | cargo test -p xtask --bin xtask -- trace::tests | msg:differences_rows_are_traced_from_their_fragments.*(FAILED|panicked)
+precheck-ignores-fragments | xtask/src/precheck.rs | lit:(DOCS_ID_FILES.contains(&f.as_str()) || f.starts_with(DOCS_ID_DIR)) ==> DOCS_ID_FILES.contains(&f.as_str()) | cargo test -p xtask --bin xtask -- precheck::tests::unassigned_id | msg:unassigned_id_in_a_differences_fragment_is_red.*(FAILED|panicked)
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# stale-compare-ignores-content: CAUGHT, caught by xtask records::tests::differences_view_is_stale_after_a_hand_edit_or_a_new_fragment
+# render-skips-differences-view: CAUGHT, caught by xtask records::tests::differences_view_is_stale_after_a_hand_edit_or_a_new_fragment
+# order-ignored: CAUGHT, caught by xtask differences::tests::renders_rows_in_order_into_the_layout
+# first-row-dropped: CAUGHT, caught by xtask differences::tests::renders_rows_in_order_into_the_layout
+# generated-line-missing: CAUGHT, caught by xtask differences::tests::renders_rows_in_order_into_the_layout
+# bare-pipe-accepted: CAUGHT, caught by xtask differences::tests::malformed_fragments_are_rejected
+# extra-key-line-accepted: CAUGHT, caught by xtask differences::tests::malformed_fragments_are_rejected
+# stray-row-in-layout: CAUGHT, caught by xtask differences::tests::malformed_layouts_are_rejected
+# unknown-table-dir-accepted: CAUGHT, caught by xtask differences::tests::unknown_files_are_rejected
+# trace-skips-fragments: CAUGHT, caught by xtask trace::tests::differences_rows_are_traced_from_their_fragments
+# precheck-ignores-fragments: CAUGHT, caught by xtask precheck::tests::unassigned_id_in_a_differences_fragment_is_red

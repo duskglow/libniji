@@ -1,0 +1,12 @@
+{"task": "DIFFERENCES-DOC-FRAGMENTS",
+ "result": "docs/differences-from-glibc.md becomes a train-owned records-gen view of 403 per-row fragments in docs/differences.d/ (D-X.194); regeneration identical but for the generated line and two explained repairs; concurrent rows merge without conflict",
+ "branch": "task/differences-doc-fragments", "head": "fae2ac945",
+ "jobs": [{"host": "keke", "label": "differences-doc-fragments-gate2"}, {"host": "keke", "label": "differences-doc-fragments-plants2"}],
+ "rulings": [],
+ "informational": [
+   "liella-ops rules/developer-flow.md line 60 and developer-flow-reference.md line 333 (section 13): 'a differences row' -> 'a fragment in docs/differences.d/<table>/ (docs/differences.d/README.md); never edit docs/differences-from-glibc.md'",
+   "liella-ops ops/ci.py REGEN_TABLE: add docs/differences-from-glibc\\.md to the records-gen --in-place row (the fallback when train_views fails)",
+   "liella-ops ops/ci.py train_owned_files: also read next's records/views.toml, so a branch older than this landing that hand-edits the document is held instead of having its row dropped by the train's regeneration (today 3 stale October branches touch it)"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "two branches that each add a differences row: merge conflict before, clean merge after (demo)", "before": 1, "after": 0, "unit": "conflicts", "measured": true},
+            {"kind": "correctness", "what": "differences rows whose last cell was dropped or cell split when rendered (bare pipe; 5 cells in a 4-column table), repaired", "before": 9, "after": 0, "unit": "rows", "measured": true}]}
