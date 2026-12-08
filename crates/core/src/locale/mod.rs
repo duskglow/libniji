@@ -607,6 +607,16 @@ impl Looked {
     fn held(&self) -> bool {
         matches!(self.record, Some((Some(_), Some(true))))
     }
+
+    /// Category `cat` straight from the record once [`Looked::held`]: the answer [`find_named`]
+    /// gives then (the archive is consulted first and its record decides a category it holds), without
+    /// parsing the name and walking the search again for each of the twelve categories
+    /// (LOCALE-ARCHIVE-LOAD-COST). `None`: not settled, or the record does not hold a usable `cat`
+    /// (the caller then takes the full search).
+    fn settled_category(&self, cat: Cat) -> Option<Data> {
+        let Some((Some(record), Some(true))) = self.record else { return None };
+        Category::parse(record.category(cat)?).map(Data::File)
+    }
 }
 
 impl FindCache {
@@ -647,6 +657,9 @@ pub fn find_cached(src: &impl Source, cat: Cat, requested: &'static [u8], cache:
         }
         *cache = FindCache::default();
         cache.name = Some(requested);
+    }
+    if let Some(found) = cache.named.settled_category(cat) {
+        return Some(found);
     }
     if let Some(found) = find_named(src, cat, requested, &mut cache.archive, &mut cache.named) {
         return Some(found);

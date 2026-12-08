@@ -757,6 +757,29 @@ fn find_cached_answers_every_category_as_find() {
         }
     }
     assert!(settled, "en_US.UTF-8 settles on its archive record");
+    // LOCALE-ARCHIVE-LOAD-COST: a settled record answers the later categories directly; one whose
+    // LC_TIME slot is empty (a damaged archive) must still send LC_TIME on to the directories, before
+    // and after the record settles, as `find` does.
+    let mut damaged = fs.clone();
+    let mut a = fs.files[niji::locale::ARCHIVE].to_vec();
+    let word = |a: &[u8], at: usize| usize::try_from(u32::from_le_bytes(a[at..at + 4].try_into().unwrap())).unwrap();
+    let (table, slots) = (word(&a, 8), word(&a, 16));
+    let rec = (0..slots)
+        .map(|i| table + 12 * i)
+        .find(|&e| word(&a, e + 4) != 0 && a[word(&a, e + 4)..].starts_with(b"en_US.utf8\0"))
+        .map(|e| word(&a, e + 8))
+        .expect("en_US.utf8 in the archive");
+    let len_at = rec + 4 + 8 * usize::try_from(Cat::Time.number()).unwrap() + 4;
+    a[len_at..len_at + 4].fill(0);
+    damaged.files.insert(niji::locale::ARCHIVE.to_vec(), Box::leak(a.into_boxed_slice()));
+    for order in [Cat::ALL.to_vec(), Cat::ALL.iter().rev().copied().collect()] {
+        let mut cache = FindCache::default();
+        for cat in order {
+            let (a, b) = (damaged.origin(find_cached(&damaged, cat, b"en_US.UTF-8", &mut cache)), damaged.origin(find(&damaged, cat, b"en_US.UTF-8")));
+            assert_eq!(a, b, "damaged LC_TIME slot: {cat:?}");
+            assert_eq!(a, if cat == Cat::Time { "/usr/lib/locale/en_US.utf8" } else { "archive" }, "damaged LC_TIME slot: {cat:?}");
+        }
+    }
 }
 
 #[test]
