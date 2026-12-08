@@ -1,0 +1,12 @@
+id = "D-NEW"
+series = "D-27"
+section = "s27"
+spec = "§27.1"
+ann = "—"
+status = "active"
+story = "LOCALE-ADDRESS-SPACE-2"
+date = "2026-12-08"
+tests = ["crates/core/tests/heap_meta_products.rs::a_utf8_locale_costs_no_more_address_space_than_the_references", "crates/core/tests/s27_dynlink_clauses.rs"]
+body = '''
+**`dlsym(RTLD_DEFAULT)` before any `dlopen` reads the start scope, not the loader's `dlopen` state** (LOCALE-ADDRESS-SPACE-2, ruling #8434). The first `setlocale` with a non-"C" `LC_CTYPE` looks up the six compatibility ctype objects (`locale::compat_ctype_objects`); each lookup made the loader's whole state (one 528 KiB NORESERVE map of tables for 512 objects): C.UTF-8 cost +592 KiB of address space over C. Before the state exists nothing was loaded after the start, so every caller is a start-time object and the `RTLD_DEFAULT` scope is the start's global scope in the start's order, `ld.so` last when it joined. `start_scope` reads the start-time objects' readers and symbol tables once (the same `start_object` `adopt_start` uses) into a page and two `Records` maps; `adopt_start` takes them over when the state is made later, so no view is read twice. The answer is the first definition in that order, as the full path gives; `STB_GNU_UNIQUE` (its pin) and `STT_TLS` (the thread's block) definitions, a name not found (the failure text) and any other handle take the full path. Measured (Haswell-EP build host, find over 3 files, `VmSize` at exit, fixed layout): C.UTF-8 +592 -> +76 KiB over C; en_US.UTF-8 +3584 -> +3068 (the reference +2988). The locale test bounds C.UTF-8's cost at 128 KiB.
+'''

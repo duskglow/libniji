@@ -1,0 +1,12 @@
+id = "D-NEW"
+series = "D-3"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+story = "LOCALE-ADDRESS-SPACE-2"
+date = "2026-12-08"
+tests = ["crates/rt/tests/heap_and_sync.rs::a_segment_after_the_first_maps_one_growth_step_first", "crates/core/tests/heap_meta_products.rs::find_over_200000_entries_bounds_its_address_space"]
+body = '''
+**A refused segment growth step maps the slabs that fit** (LOCALE-ADDRESS-SPACE-2, ruling #8433: fix the placement, never raise `FIND_PLACEMENT_SLACK`). `grow_segment` grew a segment by its whole step (up to 8 slabs, 2 MiB) or ended it. Under `ulimit -v` the loader's 64 MiB reservation is refused, the locale archive lands inside the first segment's 16 MiB window, and the first reservation's 68 KiB head takes the last page of the window below it; each ended a segment up to 2 MiB early, and `find` over 200000 entries mapped a third segment: 776 KiB over its at-exit mapping without a limit at 2 of 8 layout phases (allowance 548). Now a refused step tries one slab fewer at a time, down to one, before the segment ends (at most 7 more refused `mmap` calls, once per segment end, off every hot path). Measured (Haswell-EP build host, find 4.9.0, tmpfs, 8 phases): over its at-exit mapping 0 to 8 KiB at every phase (was 8 to 776); least `ulimit -v` 44576 to 44840 KiB (was 45352 to 45608); issue #21's bound over 3 entries 32232 to 32496 (35000 allowed). The slack is unchanged; it can tighten once the other build hosts are measured.
+'''
