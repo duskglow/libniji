@@ -21,9 +21,11 @@ form) in `~/work/LOADER-SMALL-PARITY-2/{next,head}` (git-archive trees, `count.s
 
 ## Evidence
 
-- keke counts: see the report json (`impact`) and the hand-back; next vs head, 3 rounds each, plus `cargo xtask
-  startup-pair --base next --head head --runs 5`. The counted head was 7f12affc4; the final head differs from it only
-  in the loader's `state::intel` (a kept answer removed; never run at start) and tests.
+- keke counts (`cargo xtask bench --counters-only --niji-only --runs 1 --only cbench_startup`, 3 rounds each):
+  startup_instr_c next 2236/2236/2236, 7f12affc4 2236 x3, final code 011e23ac6 2236 x3 (parent: 2251). The other user
+  rows move about 20 instructions between runs of next itself (printf 62379-62399); `cargo xtask startup-pair --runs 5`
+  next against each: all rows ok (final: printf +4, setloc -1, wctype -5, instr_c +0). Jobs keke
+  `loader-small-parity-2-counts` and `-counts-final`.
 - `$PLATFORM` probes: not redone (brief: unchanged rule). The tree tests cover both CPU kinds:
   `search_cache::platform_is_haswell_only_for_intel_from_v3` (fixtures) and `ldso_program_options` (the host's real
   `--list-diagnostics`, Intel on mei).
