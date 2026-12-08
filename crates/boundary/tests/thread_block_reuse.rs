@@ -72,7 +72,7 @@ fn scratch(what: &str) -> PathBuf {
     d
 }
 
-/// s22_1_c_0 (thread creation), D-5.5 (a new thread uses the global locale, whatever its
+/// s22_1_c_1 (thread creation), s7_3_c_4 (`uselocale` sets the calling thread's locale only), D-5.5 (a new thread uses the global locale, whatever its
 /// creator or the mapping's earlier thread used), D-5.11 (the class tests read `wclass` with no
 /// further check, so a reused block must not carry the ended thread's table): a thread made in
 /// an ended thread's mapping reports the global locale, and `iswalpha`, `iswctype` and
