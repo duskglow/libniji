@@ -23,7 +23,7 @@ Code gated at 02a8dd659 (the later commit adds only this note, the report and th
     probe on hosts with clang);
   - a planted `INFINITY 2147483647L` misses, FAILs `form INFINITY <sys/vlimit.h>`, and prints what an uncached run prints;
   - after the header is put back, the run passes from the store.
-  The test went from 70 s to 137 s (6 more short header_check runs).
+  The test went from 70 s (6 CPUs) to 137 s (4 CPUs, measured one commit earlier): 8 more short header_check runs.
 
 ## Before / after (keke, 4-CPU gate slot, before-tree = base 40a524793 and after-tree = this code, frozen copies; the two
 ## jobs ran at the same time in separate slots; median of 3; logs ~/logs/header-check-probe-cache-{before,after,attr}.log)

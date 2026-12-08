@@ -9,7 +9,7 @@
           {"host": "keke", "label": "header-check-probe-cache-attr"}],
  "rulings": [],
  "informational": ["premise: form.py makes 7,192 of the uncached runs (3,596 compile+nm pairs, now cached); header_check's other 11,453 refused runs per warm run come from other code: nm 4,155, readelf 3,783, -E 1,432, -c 864, clang-19/clang++-19 1,216 (NIJI_HEADER_CHECK_CACHE_STATS=1). Next lever: those nm/-c pairs through object_run",
-                   "s12 header_check_cache_follows_its_inputs grows 70 -> 137 s (the form part: 7 short header_check runs on <sys/vlimit.h>)",
+                   "s12 header_check_cache_follows_its_inputs grows 70 -> 137 s (the form part: 8 short header_check runs on <sys/vlimit.h>)",
                    "the s19 nonnull table test gains little (139.8 -> 134.1 s): its two compile sets are unequal and its serial declared()/pointer_typedefs part is untouched",
                    "finding ids #9245-#9249 named by the context page were not reachable through ops (no story/post by those ids); the predecessor's handoff and report were used instead",
                    "superseded jobs: header-check-probe-cache-plants (hcpc-form-uncached survived: refused runs were not counted; fixed), -plants3 (baseline red: one host clang run is refused; fixed with a floor measured with NIJI_FORM_PROBE=0), -gate, -gate2, -gate3, -plants2 (stopped: stale heads, or started after a BUSY sync)"],
