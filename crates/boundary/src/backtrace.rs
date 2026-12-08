@@ -16,7 +16,8 @@
 
 use core::cell::Cell;
 use core::ffi::c_int;
-use core::sync::atomic::Ordering::Acquire;
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::Ordering::{Acquire, Release};
 
 use niji::diag::FrameText;
 use niji_abi::layout::struct_dl_phdr_info;
@@ -171,6 +172,79 @@ pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
         None => niji::num::format::Sink::put(&mut b, b"??"),
     }
     b.stored()
+}
+
+/// The last [`handler_possible`] answer for the loaded objects, keyed by the loader's counters:
+/// `(dlpi_adds + dlpi_subs) << 1 | answer` (0: none yet; the sum is at least 1 at start and
+/// grows with every `dlopen` and `dlclose`, so a key names one set of loaded objects).
+static HANDLER_OBJECTS: AtomicU64 = AtomicU64::new(0);
+
+/// What [`scan_object`] works with: this library's program headers (skipped), and its answer.
+struct Scan {
+    own_phdr: usize,
+    key: Cell<u64>,
+    found: Cell<bool>,
+    from_cache: Cell<bool>,
+}
+
+/// Whether a frame of some loaded object can have unwind work (D-22.36): `false` when no object
+/// but this library has a function with a personality routine and language-specific data
+/// ([`unwind::object_has_handler`]), and the calling thread is in none of this library's own
+/// call-outs that carry some ([`crate::patterns::callouts_running`]); then [`handler_on_stack`]
+/// would answer `false` too, so its walk is skipped. The objects' answer is kept until a
+/// `dlopen` or `dlclose` changes the set (the loader's counters, read at the walk's first
+/// object, before any object is scanned: an object loaded during the scan moves them on, so
+/// the kept key never covers it). `true` in a process `ld.so` did not start.
+pub(crate) fn handler_possible() -> bool {
+    if crate::patterns::callouts_running() {
+        return true;
+    }
+    let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
+    if walk == 0 {
+        return true;
+    }
+    let own_phdr = unwind::program_headers(conv::loaded(ffi::niji_link_ehdr(), EHDR_LEN)).map_or(0, |(off, _)| ffi::niji_link_ehdr().wrapping_add(off));
+    let scan = Scan { own_phdr, key: Cell::new(0), found: Cell::new(false), from_cache: Cell::new(false) };
+    #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
+    let cb = (scan_object as extern "C" fn(&struct_dl_phdr_info, usize, &Scan) -> c_int as *const ()).expose_provenance();
+    let data = core::ptr::from_ref(&scan).expose_provenance();
+    let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
+    let _ = ffi::niji_machine_call3(walk, w(cb), w(data), 0);
+    let key = scan.key.get();
+    if key == 0 {
+        return true;
+    }
+    if !scan.from_cache.get() {
+        HANDLER_OBJECTS.store(key << 1 | u64::from(scan.found.get()), Release);
+    }
+    scan.found.get()
+}
+
+/// The loader walk's callback for [`handler_possible`]: at the first object, the kept answer
+/// when the counters still match it (1 ends the walk); then each object but this library is
+/// scanned until one has a handler (1).
+extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan) -> c_int {
+    if scan.key.get() == 0 {
+        let key = info.dlpi_adds.saturating_add(info.dlpi_subs).min(u64::MAX >> 1).max(1);
+        scan.key.set(key);
+        let kept = HANDLER_OBJECTS.load(Acquire);
+        if kept >> 1 == key {
+            scan.found.set(kept & 1 != 0);
+            scan.from_cache.set(true);
+            return 1;
+        }
+    }
+    if info.dlpi_phdr == scan.own_phdr {
+        return 0;
+    }
+    let phnum = usize::from(info.dlpi_phnum);
+    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
+    let obj = unwind::object(words, phnum, usize::try_from(info.dlpi_addr).unwrap_or(0), conv::loaded);
+    if unwind::object_has_handler(&obj, &[]) {
+        scan.found.set(true);
+        return 1;
+    }
+    0
 }
 
 /// Whether a frame of the calling thread's stack belongs to a function with unwind work

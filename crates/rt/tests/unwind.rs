@@ -932,6 +932,18 @@ fn handler_in(handler: Option<(usize, Option<u32>)>, listed: bool, max: usize) -
 
 /// `handler_in` with the functions starting at `skip` not counted.
 fn handler_skipping(handler: Option<(usize, Option<u32>)>, listed: bool, max: usize, skip: &[usize]) -> bool {
+    let frames = handler_frames(handler);
+    let (start, mem) = plain_start();
+    let o = object(&frames);
+    let listed_objects = if listed { vec![o] } else { Vec::new() };
+    let walk = unwind::handler_above(&listed_objects, |pc| (!listed && o.contains(pc)).then_some(o), skip, &words(&mem), start, max);
+    // D-22.36: the object's own answer never says "no handler" where the walk finds one.
+    assert!(walk <= unwind::object_has_handler(&o, skip), "object answer below the walk's");
+    walk
+}
+
+/// The .eh_frame of handler_skipping: f, g and h, one of them with a personality CIE.
+fn handler_frames(handler: Option<(usize, Option<u32>)>) -> Vec<u8> {
     let mut eh = Eh::new(EH);
     let c = eh.std_cie(false);
     let fde = |eh: &mut Eh, n: usize, insns: &[u8]| {
@@ -968,11 +980,66 @@ fn handler_skipping(handler: Option<(usize, Option<u32>)>, listed: bool, max: us
     fde(&mut eh, 1, &[]);
     fde(&mut eh, 2, &[0x0c, RBX as u8, 8]);
     fde(&mut eh, 3, &[0x07, 16]);
-    let frames = eh.finish();
-    let (start, mem) = plain_start();
-    let o = object(&frames);
-    let listed_objects = if listed { vec![o] } else { Vec::new() };
-    unwind::handler_above(&listed_objects, |pc| (!listed && o.contains(pc)).then_some(o), skip, &words(&mem), start, max)
+    eh.finish()
+}
+
+/// D-22.36 (no spec clause of its own; the thread exit of §22.1 s22_1_c_2 and §22.3 s22_3_c_4
+/// relies on it): an object has a handler when one of its FDEs, wherever its function lies,
+/// has a personality routine and language-specific data that is not null (or no `L`); a
+/// null pointer, plain CIEs only, or a skipped function is none; read through the
+/// .eh_frame scan and through a header table alike.
+#[test]
+fn d22_36_object_has_handler() {
+    let answer = |handler, skip: &[usize], table: bool| {
+        let frames = handler_frames(handler);
+        let mut o = object(&frames);
+        let hdr;
+        if table {
+            hdr = header_for(&frames);
+            o = Object::new();
+            assert!(o.add_segment(Image { addr: EH, bytes: &frames }));
+            assert!(o.add_segment(Image { addr: HDR, bytes: &hdr }));
+            o.set_header(HDR);
+        }
+        unwind::object_has_handler(&o, skip)
+    };
+    for table in [false, true] {
+        assert!(!answer(None, &[], table), "plain CIEs only ({table})");
+        assert!(answer(Some((1, Some(0x5000))), &[], table), "f has an LSDA ({table})");
+        assert!(answer(Some((3, Some(0x5000))), &[], table), "h has an LSDA ({table})");
+        assert!(answer(Some((2, None)), &[], table), "g has a personality and no L ({table})");
+        assert!(!answer(Some((2, Some(0))), &[], table), "g's LSDA is null ({table})");
+        assert!(!answer(Some((2, Some(0x5000))), &[0x2000], table), "g is skipped ({table})");
+        assert!(answer(Some((2, Some(0x5000))), &[0x3000], table), "only h is skipped ({table})");
+    }
+    assert!(!unwind::object_has_handler(&Object::new(), &[]), "no call-frame information");
+}
+
+/// Where header_for puts the .eh_frame_hdr.
+const HDR: usize = 0x20_0000;
+
+/// An .eh_frame_hdr (datarel|sdata4 table) for the records of `frames` at EH: one row per FDE.
+fn header_for(frames: &[u8]) -> Vec<u8> {
+    let mut fdes = Vec::new();
+    let mut at = 0usize;
+    while at + 8 <= frames.len() {
+        let len = u32::from_le_bytes(frames[at..at + 4].try_into().unwrap()) as usize;
+        if len == 0 {
+            break;
+        }
+        if u32::from_le_bytes(frames[at + 4..at + 8].try_into().unwrap()) != 0 {
+            fdes.push(EH + at);
+        }
+        at += 4 + len;
+    }
+    let mut hdr = vec![1, 0x1b, 0x03, 0x3b];
+    hdr.extend_from_slice(&((EH as i64 - (HDR as i64 + 4)) as i32).to_le_bytes());
+    hdr.extend_from_slice(&(fdes.len() as u32).to_le_bytes());
+    for (i, fde) in fdes.iter().enumerate() {
+        hdr.extend_from_slice(&(i as i32).to_le_bytes());
+        hdr.extend_from_slice(&((*fde as i64 - HDR as i64) as i32).to_le_bytes());
+    }
+    hdr
 }
 
 /// D-22.23 (no spec clause of its own; the thread exit of §22.1 s22_1_c_2 and §22.3 s22_3_c_4

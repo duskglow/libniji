@@ -1442,6 +1442,83 @@ pub fn handler_above<'a, M: Memory>(objects: &[Object<'a>], mut find: impl FnMut
     found
 }
 
+/// Whether a frame of `obj` can make [`handler_above`] answer `true` (D-22.36): one of the FDEs
+/// a walk can find in it (every row of its `.eh_frame_hdr` table, else every record of the
+/// `.eh_frame` scan a lookup would make) marks a function with unwind work, functions starting
+/// at one of `skip` excepted. `false` means no walk through this object can find a handler, so
+/// an exit whose every loaded object answers `false` needs no walk. Records a lookup could not
+/// use either (an FDE that does not parse, a CIE that does not) count for nothing, as in the
+/// walk; a table row in a variable-size encoding that cannot be read answers `true` (the walk
+/// then decides). Reads the object's whole table and the FDEs it names: callers keep the
+/// answer for as long as the object stays loaded.
+pub fn object_has_handler(obj: &Object<'_>, skip: &[usize]) -> bool {
+    let mut last = None;
+    match (obj.hdr, obj.frames) {
+        (Some(hdr), _) => obj.table_has_handler(hdr, skip, &mut last),
+        (None, Some((start, end))) => obj.scan_has_handler(start, end, skip, &mut last),
+        (None, None) => false,
+    }
+}
+
+impl<'a> Object<'a> {
+    /// [`object_has_handler`] through the `.eh_frame_hdr` at `hdr`, read as [`Object::search`]
+    /// reads it: a header it cannot use finds nothing, so it has no handler.
+    fn table_has_handler(&self, hdr: usize, skip: &[usize], last: &mut LastCie<'a>) -> bool {
+        let Some(mut c) = self.at(hdr) else { return false };
+        let Some([version, frames_enc, count_enc, table_enc]) = c.array::<4>() else { return false };
+        if version != 1 {
+            return false;
+        }
+        let Some(frames) = c.pointer(frames_enc, Some(hdr)) else { return false };
+        let entry = fixed_size(table_enc).and_then(|n| n.checked_mul(2));
+        let (Some(entry), false) = (entry, count_enc == PE_OMIT) else {
+            return self.scan_has_handler(frames, usize::MAX, skip, last);
+        };
+        let Some(count) = c.pointer(count_enc, Some(hdr)) else { return false };
+        let table = c.addr();
+        if table_enc == PE_DATAREL_SDATA4 {
+            // As `search`: the table must fit in its segment, else no lookup reads it.
+            let Some(rows) = count.checked_mul(8).and_then(|n| self.bytes(table)?.get(..n)) else { return false };
+            return rows.chunks_exact(8).any(|r| {
+                let fde = r.get(4..8).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes).and_then(|d| isize::try_from(d).ok());
+                fde.is_some_and(|d| self.handler_at(hdr.wrapping_add_signed(d), skip, last))
+            });
+        }
+        (0..count).any(|i| {
+            let fde = table.checked_add(i.saturating_mul(entry)).and_then(|at| self.at(at)).and_then(|mut r| {
+                r.pointer(table_enc, Some(hdr))?;
+                r.pointer(table_enc, Some(hdr))
+            });
+            fde.is_none_or(|at| self.handler_at(at, skip, last))
+        })
+    }
+
+    /// [`object_has_handler`] over the records [`Object::scan`] reads from `start`.
+    fn scan_has_handler(&self, start: usize, end: usize, skip: &[usize], last: &mut LastCie<'a>) -> bool {
+        let mut at = start;
+        while at < end {
+            let Some(r) = self.record(at) else { return false };
+            if r.id != 0 && self.record_is_handler(r, skip, last) {
+                return true;
+            }
+            at = r.next;
+        }
+        false
+    }
+
+    /// Whether the FDE at `at` marks a function with unwind work (not one of `skip`).
+    fn handler_at(&self, at: usize, skip: &[usize], last: &mut LastCie<'a>) -> bool {
+        self.record(at).is_some_and(|r| self.record_is_handler(r, skip, last))
+    }
+
+    /// Whether the FDE record `r` marks a function with unwind work (not one of `skip`); the
+    /// FDE itself is parsed only when its CIE names a personality routine.
+    fn record_is_handler(&self, r: Record<'a>, skip: &[usize], last: &mut LastCie<'a>) -> bool {
+        let Some(cie) = r.cie_at().and_then(|at| self.cie_kept(at, last)) else { return false };
+        cie.personality && Fde::parse(r, cie).is_some_and(|f| f.handler && !skip.contains(&f.begin))
+    }
+}
+
 /// An object a walk uses: one of the caller's (borrowed) or one found for a frame (owned).
 // The owned variant is the object itself, by design: no allocator here, and it is the rare case
 // (a frame outside the objects the caller lists).
