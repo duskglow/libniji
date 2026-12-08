@@ -84,7 +84,7 @@ bits/netdb.h	multiarch	both	internal	-	0	-	reference's internal split: not repro
 bits/param.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/platform/features.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/platform/x86.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
-bits/poll.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
+bits/poll.h	multiarch	both	public	11	0	7	the reference's internal header, shipped because programs include it after <poll.h> (rpcbind); rejected alone, as the reference's (HEADERS-ALWAYS-INLINE-BITS-POLL)
 bits/poll2.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/posix1_lim.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/posix2_lim.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced

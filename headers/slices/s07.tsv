@@ -17,6 +17,7 @@ sys/utsname.h	1	-
 sys/select.h	1	-
 poll.h	1	-
 sys/poll.h	1	-
+bits/poll.h	0	-
 sys/mman.h	1	-
 sys/uio.h	1	-
 sys/file.h	1	-
