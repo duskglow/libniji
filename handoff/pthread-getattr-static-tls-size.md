@@ -41,8 +41,16 @@ Claim posted: team channel #32. Decision id D-22.32 reserved (`ops reserve`).
   SIGTERM, sigwaitinfo -> run5/sigterm.txt names si_pid + its ancestors' cmdlines, run5/ps-N.txt a ps forest;
   step logs copied to run5/affected-steps. rc 0 -> gate3 is the gate (same command, wrapped).
 
+- gate3: every test green (11186 passed, 54 conformance); red only on `cargo xtask static` records: D-22.32 cited
+  its unit test as `thread.rs::tests::<fn>`; fixed to `thread.rs::<fn>` (9d3d63671); static1 green after sync.
+- gate4 (12G) rc 143 again; the watcher recorded si_pid=1 uid 0: systemd stopping the scope. Cause: OOM in the
+  gate scope (gates 1/2/4 peaked 12.89e9 > 12G; keke oom_kill counter 3 = those three; gate3 peaked 12.63e9).
+  Nothing to do with the change; team #41. `sudo -n journalctl ...` to read the system journal was REFUSED
+  (classifier); not retried. gate5 = the same with `~/bin/gate 16G` (the flow's limit).
+
 ## Next steps
-0. jobwait gate3. Red with run5/sigterm.txt: read the sender; if libniji code (pass2 = libniji processes) caused
+0. jobwait gate5 (16G). Green: precheck with --jobs gate5,plants1 (static1 too if accepted).
+   Old step, done: jobwait gate3. Red with run5/sigterm.txt: read the sender; if libniji code (pass2 = libniji processes) caused
    it, it is this branch's bug to fix; if a tool/test harness, post a finding and decide.
 1. `~/bin/jobwait` each (call it alone; no sleep). Gate red: `ops team read --open` / `team known-red` first.
    Plants: guard-in-range should die by SIGSEGV in the thread's rewrite loop (check its log shows no
