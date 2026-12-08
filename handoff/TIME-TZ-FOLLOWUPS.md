@@ -25,3 +25,6 @@ D-31.18 unchanged (no symlink followed below `-d`); D-23.7 unchanged. COMPAT-48 
 ## Next step
 zic `-v`: implement the warnings tzdata.zi triggers (messages above; byte rule seen: digits and `+` reported,
 `-` not), then the other zic(8) `-v` items with a probe each; compare stderr of `zic -v` on tzdata.zi.
+
+## Plants
+`handoff/TIME-TZ-FOLLOWUPS-plants.txt`: 6 plants. In a two-copy run the KNOWN_FAT plant passed in 0.00s (the corpus test returned early in that copy); run alone it is caught. Its command carries `--nocapture` so a skip shows.
