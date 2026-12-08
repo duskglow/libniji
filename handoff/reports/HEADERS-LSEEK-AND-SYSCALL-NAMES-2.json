@@ -1,0 +1,9 @@
+{"task": "HEADERS-LSEEK-AND-SYSCALL-NAMES-2",
+ "result": "merged origin/next; docs/differences-from-glibc.md equals next's; the SYS_uretprobe/SYS_mseal row is now fragment docs/differences.d/behaviour/sys-uretprobe-and-sys-mseal-sys-syscall-h.md (order 3105); records-gen renders it; static ok; gate green",
+ "branch": "task/headers-lseek-and-syscall-names-2",
+ "head": "8c3add1c9",
+ "jobs": [{"host": "mei", "label": "headers-lseek-and-syscall-names-2-gate"}],
+ "rulings": [],
+ "informational": ["the role has no git, so 'cargo xtask affected --base origin/next' cannot diff there (affected still ran and passed); records-gen on mei reports 2 stale tracked views, which the train regenerates"],
+ "refused": [],
+ "impact": [{"kind": "unblock", "what": "HEADERS-LSEEK-AND-SYSCALL-NAMES no longer held by the train-owned-file check", "before": null, "after": null, "unit": "none", "measured": false}]}

@@ -162,7 +162,16 @@ def units(ctx):
             continue
         for a, b in (("signal.h", "unistd.h"), ("unistd.h", "signal.h")):
             out.append((c["id"], f"samedef: TEMP_FAILURE_RETRY {a} then {b}", f"#include <{a}>\n#include <{b}>\n{use}"))
+        for a, b in LSEEK_PAIRS:
+            out.append((c["id"], f"samedef: L_SET group {a} then {b}", f"#include <{a}>\n#include <{b}>\n{LSEEK_USE}"))
     return out
+
+
+# No spec clause (black-box probe of the reference, HEADERS-LSEEK-AND-SYSCALL-NAMES: <sys/file.h> spells L_SET,
+# L_INCR, L_XTND 0, 1, 2 and <unistd.h>/<signal.h> SEEK_SET, SEEK_CUR, SEEK_END, each under one group guard, so they
+# meet in either order with no diagnostic under -Wsystem-headers -Werror, C and C++, and the values are 0, 1, 2).
+LSEEK_PAIRS = [("unistd.h", "sys/file.h"), ("sys/file.h", "unistd.h"), ("signal.h", "sys/file.h"), ("sys/file.h", "signal.h")]
+LSEEK_USE = ("#ifdef L_SET\ntypedef char niji_l_seek[L_SET == 0 && L_INCR == 1 && L_XTND == 2 ? 1 : -1];\n#endif\n")
 
 
 SCAN = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)", re.M)

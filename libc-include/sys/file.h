@@ -1052,9 +1052,9 @@ extern int lockf (int, int, long) __asm__ ("lockf64") __NIJI_FWUR;
 #if 1
 # ifndef L_SET
 #  define L_SET 0
+#  define L_INCR 1
+#  define L_XTND 2
 # endif
-# define L_INCR 1
-# define L_XTND 2
 #endif
 #if defined __USE_GNU
 # ifndef FALLOC_FL_ALLOCATE_RANGE
