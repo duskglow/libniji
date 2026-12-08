@@ -17,6 +17,7 @@
 //!   `KIND:NAME` owns only the row of that kind (`struct:statx`: the structure, not the function of that name).
 //! * `@@owns-macro A B ...`: the template defines these macros itself; their function rows are still emitted.
 //! * `@@value(NAME)` (inline): the C literal of NAME from `macros.tsv`.
+//! * `@@addr(NAME)` (inline): the integer value of the pointer constant NAME, a bare literal for a cast (D-X.204).
 //! * `@@when NAME [KIND]`: `#if` with the condition of NAME, which the template does not own (KIND: of its
 //!   visibility.tsv row of that kind, e.g. `function`; default the first row).
 //! * `@@enum TAG [plain]`: `enum TAG` from enumerators.tsv, its enumerators this header lists also self-naming macros
@@ -74,6 +75,8 @@ const ARRAYPARAMS: &str = "headers/arrayparams.tsv";
 pub(crate) const MACRO_VALUES: &str = "spec/abi/macro-values.tsv";
 /// A macro's replacement text where the reference's spelling matters beyond its value (a kernel header's own text).
 const MACRO_SPELLINGS: &str = "spec/abi/macro-spellings.tsv";
+/// Integer macros spelled as a cast of their literal, which `#if` rejects as the reference's (D-X.204).
+const MACRO_CASTS: &str = "spec/abi/macro-casts.tsv";
 /// Structure tags the reference defines inside another aggregate's definition.
 const NESTED_TAGS: &str = "headers/nested-tags.tsv";
 /// The order in which the reference's header, alone, defines its macros (`cc -E -dD`; HEADERS-STAGE2-GAPS-S).
@@ -286,6 +289,8 @@ struct Tables {
     /// (the kernel's text is the same), under the emit-once guard: several libniji headers show some of them
     /// (TIOCSER_TEMT in five), the first one included defines it (header_checks/dup.py).
     spellings: BTreeMap<String, String>,
+    /// macro-casts.tsv (D-X.204): the integer macros spelled `((TYPE) LITERAL)`, not usable in `#if`.
+    casts: BTreeSet<String>,
     /// headers/nested-tags.tsv (HEADERS-STAGE2-GAPS-J): structure tag -> the layouts.tsv aggregate whose definition
     /// defines it, at its member, as the reference does (`struct whoent` inside `struct whod`: C++ names it
     /// `whod::whoent`; in C the tag's scope is the file's either way).
@@ -496,6 +501,7 @@ fn load(root: &Path) -> Result<Tables, String> {
     let macro_aliases = tsv(root, "spec/abi/macro-aliases.tsv")?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), r["alias"].clone())).collect();
     let header_values = tsv(root, MACRO_VALUES)?.into_iter().map(|r| ((r["header"].clone(), r["name"].clone()), (r["type"].clone(), r["value"].clone()))).collect();
     let spellings = tsv(root, MACRO_SPELLINGS)?.into_iter().map(|r| (r["name"].clone(), r["spelling"].clone())).collect();
+    let casts = tsv(root, MACRO_CASTS)?.into_iter().map(|r| r["name"].clone()).collect();
     let mut nested_tags = BTreeMap::new();
     for r in tsv(root, NESTED_TAGS)? {
         if !layouts.contains_key(&r["outer"]) || !layouts.contains_key(&r["tag"]) {
@@ -510,7 +516,7 @@ fn load(root: &Path) -> Result<Tables, String> {
     }
     let providers = load_providers(root, &vis, &protos, &typedefs, &exported)?;
     let vis_index = VisIndex::new(&lv, &vis);
-    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
+    Ok(Tables { lv, vis, macros, typedefs, protos, layouts, addr, calls, lfs, nothrow, attrs, nonzero_noreturn, simd, exported, reserved, linked_elsewhere, providers, inits, fnmembers, arrayparams, enums, enum_of, enum_macros, macro_aliases, header_values, spellings, casts, nested_tags, macro_order, guarded, kernel_spelled, vis_index })
 }
 
 /// The scalar functions of the `libmvec.so.1` rows of versions.tsv (D-X.170). GCC's `simd ("notinbranch")` attribute
@@ -650,6 +656,25 @@ fn check_reserved(reserved: &BTreeMap<String, String>) -> Result<(), String> {
         Some((n, p)) => Err(format!("{RESERVED}: {n}: policy {p:?} is not emit, emit-once or omit")),
         None => Ok(()),
     }
+}
+
+/// The `headers/reserved.tsv` omit rows whose reason names no decision of `ids` (`D-<section>.<n>`, a row of
+/// plan/07-decisions/ or a decision record): leaving a declaration out of a header is a decision (D-X.204).
+fn omit_rows_without_decision(rows: &[BTreeMap<String, String>], ids: &BTreeSet<String>) -> Vec<String> {
+    rows.iter()
+        .filter(|r| r.get("policy").map(String::as_str) == Some("omit"))
+        .filter(|r| {
+            let reason = r.get("reason").map(String::as_str).unwrap_or("");
+            !reason.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.')).map(|w| w.trim_end_matches('.')).any(|w| ids.contains(w))
+        })
+        .map(|r| format!("{RESERVED}: omit row {} names no decision (D-<section>.<n>) in its reason", r["name"]))
+        .collect()
+}
+
+/// `cargo xtask static` reserved-decisions: every reserved.tsv omit row names its decision.
+pub(crate) fn reserved_decisions(root: &Path) -> Result<(), String> {
+    let bad = omit_rows_without_decision(&tsv(root, RESERVED)?, &crate::layout::decision_ids(root)?);
+    if bad.is_empty() { Ok(()) } else { Err(bad.join("\n")) }
 }
 
 pub(crate) fn omitted(reserved: &BTreeMap<String, String>, name: &str) -> bool {
@@ -1013,6 +1038,11 @@ impl Gen<'_> {
         }
         let v = match self.macro_alias(name).map(|(a, _)| a).or_else(|| self.enum_macro(name)) {
             Some(e) => e,
+            // macro-casts.tsv (D-X.204): a cast of the literal to the macro's type, which `#if` rejects.
+            None if self.t.casts.contains(name) => match self.macro_row(name).cloned() {
+                Some((ty, _)) => format!("(({ty}) {})", self.value(name)),
+                None => self.value(name),
+            },
             None => self.value(name),
         };
         // The reference's form (macro-forms.tsv): a definition that replaces a program's earlier one is emitted
@@ -1525,6 +1555,21 @@ pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
                         let v = g.value(&n);
                         line.replace_range(i..=end.min(line.len() - 1), &v);
                     }
+                    // `@@addr(NAME)`: the integer value of the pointer constant NAME as a bare literal (`-1`), for the
+                    // template's own cast to a one-word typedef: `((locale_t) -1)` reads as arithmetic in `#if`, as the
+                    // reference's form does (D-X.204); `@@value` spells the parenthesized `((T) (-1L))`, which `#if` rejects.
+                    while let Some(i) = line.find("@@addr(") {
+                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
+                        let n = line[i + 7..end].to_string();
+                        let v = match g.macro_row(&n).map(|(_, v)| v.clone()) {
+                            Some(v) if v.parse::<i64>().is_ok() => v,
+                            _ => {
+                                g.errors.push(format!("@@addr({n}): no integer macros.tsv value"));
+                                String::new()
+                            }
+                        };
+                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                    }
                     // `@@init(NAME)`: the brace initializer of the initializers.tsv row NAME.
                     while let Some(i) = line.find("@@init(") {
                         let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
@@ -1882,6 +1927,19 @@ mod tests {
         assert!(check_reserved(&ok).is_ok());
         let bad: BTreeMap<String, String> = [("__environ".to_string(), "emitlibc.so.6 exports __environ".to_string())].into();
         assert!(check_reserved(&bad).unwrap_err().contains("__environ"));
+    }
+
+    // no spec clause: tooling (D-X.204). An omit row whose reason names no decision id of the register is reported
+    // (a reason naming only a ruling or a story does not count); the repository's own table passes.
+    #[test]
+    fn reserved_omit_rows_name_their_decision() {
+        let ids: BTreeSet<String> = ["D-X.117".to_string()].into();
+        let row = |n: &str, p: &str, r: &str| -> BTreeMap<String, String> { [("name".to_string(), n.to_string()), ("policy".to_string(), p.to_string()), ("reason".to_string(), r.to_string())].into() };
+        let rows = [row("a", "omit", "D-X.117: x"), row("b", "omit", "ruling #6468 (slice 7)"), row("c", "emit", "no decision"), row("d", "omit", "D-X.999 unknown")];
+        let bad = omit_rows_without_decision(&rows, &ids);
+        assert!(bad.len() == 2 && bad[0].contains("omit row b ") && bad[1].contains("omit row d "), "{bad:?}");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        reserved_decisions(root).unwrap();
     }
 
     fn copy_dir(src: &Path, dst: &Path) {

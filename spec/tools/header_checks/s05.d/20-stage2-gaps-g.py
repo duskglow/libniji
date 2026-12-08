@@ -92,7 +92,11 @@ def units(ctx):
                 + ("" if cxx else
                    f"  typedef char e[{same(cxx, '__typeof__ (obstack_empty_p (o))', 'int')} ? 1 : -1];\n"
                    f"  typedef char m[{same(cxx, '__typeof__ (obstack_memory_used (o))', 'int')} ? 1 : -1];\n"
-                   "  r += (int) sizeof (e) + (int) sizeof (m);\n")
+                   "  r += (int) sizeof (e) + (int) sizeof (m);\n"
+                   # struct obstack's function members have the reference's types (D-X.204, compile probe).
+                   f"  typedef char cf[{same(cxx, '__typeof__ (o->chunkfun)', 'struct _obstack_chunk *(*) (void *, long int)')} ? 1 : -1];\n"
+                   f"  typedef char ff[{same(cxx, '__typeof__ (o->freefun)', 'void (*) (void *, struct _obstack_chunk *)')} ? 1 : -1];\n"
+                   "  r += (int) sizeof (cf) + (int) sizeof (ff);\n")
                 + "  return r + obstack_empty_p (o) + obstack_memory_used (o);\n}"]
         out.append((cid, "obstack interface", "\n".join(body) + "\n"))
     return out

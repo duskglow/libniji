@@ -84,7 +84,7 @@ typedef union pthread_attr_t pthread_attr_t;
 #endif
 #if 1
 # define TR_ALEN 6
-# define TR_HLEN 40UL
+# define TR_HLEN ((unsigned long) 40UL)
 # define AC 16
 # define LLC_FRAME 64
 # define EXTENDED_SAP 170

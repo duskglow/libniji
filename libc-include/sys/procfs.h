@@ -202,7 +202,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define ELF_NGREG 27UL
+# define ELF_NGREG ((unsigned long) 27UL)
 # define ELF_PRARGSZ 80
 #endif
 

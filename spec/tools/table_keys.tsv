@@ -65,6 +65,7 @@ spec/abi/libm-ulps.tsv	function,type	-	row
 spec/abi/macro-aliases.tsv	header,name	key	row
 spec/abi/macro-forms.tsv	header,name	key	row
 spec/abi/macro-order.tsv	header,name	key	row
+spec/abi/macro-casts.tsv	name	key	row
 spec/abi/macro-spellings.tsv	name	key	row
 spec/abi/macro-values.tsv	header,name	key	row
 spec/abi/macros.tsv	name	key	row

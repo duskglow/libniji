@@ -21,9 +21,10 @@ code, below) and `sz` its `sizeof`; `val` its value at run time (only with --val
 As a header_check.py module: prints one `FORM-DIFF` line per (macro, configuration) whose form differs, grouped by
 cause, one `FORM-RUNTIME` line per macro the reference defines as a run-time expression, and a summary. It fails the
 run for a difference of type in C++ (an enumeration or `char` against `int`) or of enumeration (`ut` its underlying
-type, `same-as` whether it is one type with the enumeration-typed name before it) (HEADERS-CXX-ENUM-TYPES), and for
-any difference of an `ENFORCED` (macro, header) pair (HEADERS-FORM-BREAKS: the groups A1, B1, B2, B3); the other
-groups stay report mode until their follow-ups land. Set
+type, `same-as` whether it is one type with the enumeration-typed name before it) (HEADERS-CXX-ENUM-TYPES), for
+any difference of an `ENFORCED` (macro, header) pair (HEADERS-FORM-BREAKS: the groups A1, B1, B2, B3), and for every
+other difference not in `ACCEPTED`, where each accepted row names its decision or the story that owns it
+(HEADERS-FORMS-FOLLOWUPS, D-X.204). Set
 NIJI_FORM_PROBE=0 to skip it, NIJI_FORM_JOBS=<n> for the parallel compilers (default: CPUs, at most 16).
 
 Stand-alone: python3 spec/tools/header_checks/form.py [--include DIR] [--work DIR] [--tsv FILE] [--diff FILE]
@@ -89,7 +90,8 @@ def inventory(inc, macros_tsv=None, skip=()):
     out = []
     for n in sorted(where):
         hs = sorted(where[n])
-        usable = [h for h in hs if h not in skip]
+        # libniji's own internal headers (`bits/niji-*`) have no reference counterpart: probed through the public ones.
+        usable = [h for h in hs if h not in skip and not h.startswith("bits/niji-")]
         if not usable:
             continue
         # Every defining header: one macro can be spelled differently in two headers (PTHREAD_STACK_MIN).
@@ -446,7 +448,7 @@ def report(inv, out, emit=print):
     emit(f"form: {len(names)} macros, {len(inv)} (macro, header) pairs x {len(CONFIGS)} configurations: "
          f"{len(inv) - len(bad)} pairs match in every configuration, {len(bad)} pairs ({len({n for n, _ in bad})} macros) "
          f"differ in at least one ({sum(len(v) for v in diffs.values())} rows; "
-         + ", ".join(f"{c}: {len(v)}" for c, v in sorted(diffs.items())) + f"); {' and '.join(FAILING)} fail, the rest is report mode")
+         + ", ".join(f"{c}: {len(v)}" for c, v in sorted(diffs.items())) + f"); {' and '.join(FAILING)} fail, every other difference fails unless ACCEPTED or ENFORCED")
     return len(inv) - len(bad), len(bad), diffs
 
 
@@ -529,7 +531,7 @@ def problems(ctx):
     only = set(os.environ["NIJI_FORM_HEADERS"].split(",")) if os.environ.get("NIJI_FORM_HEADERS") else None
     inv, out = run(inc, work, jobs, macros_tsv=ctx.macros, only=only, skip=skip)
     _, _, diffs = report(inv, out, emit=lambda s: print("NOTE " + s))
-    return fails + failing(diffs) + enforced(diffs)
+    return fails + failing(diffs) + enforced(diffs) + unaccepted(diffs)
 
 
 # The causes that fail the run (HEADERS-CXX-ENUM-TYPES): a macro's type in C++ (an enumerator's enumeration, a
@@ -580,6 +582,50 @@ def enforced(diffs):
             for c, rows in sorted(diffs.items()) for n, h, cid, fa, fb, _, _ in sorted(rows) if is_enforced(n, h, cid)]
 
 
+# Differences accepted with a reason (D-X.204): (macro names, None for all; header; cause; the side that must be the
+# expression or definition: "niji" for libniji only) -> the decision or story that owns them. Every other FORM-DIFF row
+# fails the run. E1: the reference's macro expands to names its header alone does not declare (no use compiles with that
+# header alone); libniji's is the integer constant, the same value and type where the declaring header is included.
+NAMESER_COMPAT_E1 = frozenset(("ADD", "C_ANY", "C_CHAOS", "C_HS", "C_IN", "C_NONE", "DELETE", "FORMERR", "HFIXEDSZ", "IN6ADDRSZ", "INADDRSZ", "INDIR_MASK", "INT16SZ", "INT32SZ", "INT8SZ", "IQUERY", "MAXCDNAME", "MAXDNAME", "MAXLABEL", "NAMESERVER_PORT", "NOERROR", "NOTAUTH", "NOTIMP", "NOTZONE", "NS_NOTIFY_OP", "NS_UPDATE_OP", "NXDOMAIN", "NXRRSET", "PACKETSZ", "QFIXEDSZ", "QUERY", "REFUSED", "RRFIXEDSZ", "SERVFAIL", "STATUS", "S_ADDT", "S_PREREQ", "S_UPDATE", "S_ZONE", "T_A", "T_A6", "T_AAAA", "T_AFSDB", "T_ANY", "T_APL", "T_ATMA", "T_AVC", "T_AXFR", "T_CAA", "T_CDNSKEY", "T_CDS", "T_CERT", "T_CNAME", "T_CSYNC", "T_DHCID", "T_DLV", "T_DNAME", "T_DNSKEY", "T_DS", "T_EID", "T_EUI48", "T_EUI64", "T_GID", "T_GPOS", "T_HINFO", "T_HIP", "T_IPSECKEY", "T_ISDN", "T_IXFR", "T_KEY", "T_KX", "T_L32", "T_L64", "T_LOC", "T_LP", "T_MAILA", "T_MAILB", "T_MB", "T_MD", "T_MF", "T_MG", "T_MINFO", "T_MR", "T_MX", "T_NAPTR", "T_NID", "T_NIMLOC", "T_NINFO", "T_NS", "T_NSAP", "T_NSAP_PTR", "T_NSEC", "T_NSEC3", "T_NSEC3PARAM", "T_NULL", "T_NXT", "T_OPENPGPKEY", "T_OPT", "T_PTR", "T_PX", "T_RKEY", "T_RP", "T_RRSIG", "T_RT", "T_SIG", "T_SINK", "T_SMIMEA", "T_SOA", "T_SPF", "T_SRV", "T_SSHFP", "T_TA", "T_TALINK", "T_TKEY", "T_TLSA", "T_TSIG", "T_TXT", "T_UID", "T_UINFO", "T_UNSPEC", "T_URI", "T_WKS", "T_X25", "YXDOMAIN", "YXRRSET"))
+ACCEPTED = [
+    (NAMESER_COMPAT_E1, "arpa/nameser_compat.h", "expression on one side only", "niji", "D-X.204 (E1)"),
+    (frozenset(("SLC_NAMES", "SLC_NAMELIST")), "arpa/telnet.h", "expression on one side only", "niji", "D-X.204 (E1)"),
+    (frozenset(("SSIZE_MAX",)), "dirent.h", "expression on one side only", "niji", "D-X.204 (E1)"),
+    (frozenset(("DLFO_EH_SEGMENT_TYPE",)), "dlfcn.h", "expression on one side only", "niji", "D-X.204 (E1)"),
+    (frozenset(("_XOPEN_IOV_MAX",)), "limits.h", "expression on one side only", "niji", "D-X.204 (E1)"),
+    # F1: the kernel's newer SYS_ numbers (ruling #9187, differences row; HEADERS-SYSCALL-KERNEL-SUPERSET-ROW).
+    (frozenset(("SYS_listmount", "SYS_statmount", "SYS_lsm_get_self_attr", "SYS_lsm_set_self_attr", "SYS_lsm_list_modules")),
+     "sys/syscall.h", "defined on one side only", "niji", "ruling #9187"),
+    # Outside the audit's groups; the proposed next story's scope (HEADERS-FORMS-FOLLOWUPS-2): libniji-only definitions.
+    (None, "sched.h", "defined on one side only", "niji", "HEADERS-FORMS-FOLLOWUPS-2"),
+    (frozenset(("__USE_TIME_BITS64",)), "features.h", "defined on one side only", "niji", "HEADERS-FORMS-FOLLOWUPS-2"),
+]
+
+
+def accepted(c, n, h, fa, fb):
+    """The owner of an accepted difference, or None. `fa`/`fb` are libniji's and the reference's fact strings."""
+    for names, hdr, cause, side, owner in ACCEPTED:
+        if h == hdr and c == cause and (names is None or n in names):
+            key = "expr" if cause.startswith("expression") else "undefined"
+            if side == "niji" and (key in fa.split() if key == "expr" else key in fb.split()) and (key not in fb.split() if key == "expr" else key not in fa.split()):
+                return owner
+    return None
+
+
+# Probe artefact, not a difference: for g++ the reference side finds libstdc++'s own <complex.h> and <tgmath.h> (C++
+# wrappers that define none of the C macros) before the C library's, while the libniji side is compiled with the C
+# library's tree and the compiler's builtin directory only. These (header, configuration) pairs compare unlike headers.
+CXX_WRAPPED = frozenset(("complex.h", "tgmath.h"))
+
+
+def unaccepted(diffs):
+    """FAIL lines for every FORM-DIFF row of a cause not in FAILING, neither ENFORCED nor ACCEPTED (D-X.204)."""
+    return [f"form [{c}] {n} <{h}> {cid}: libniji {fa} | reference {fb}"
+            for c, rows in sorted(diffs.items()) if c not in FAILING
+            for n, h, cid, fa, fb, _, _ in sorted(rows) if not is_enforced(n, h, cid) and accepted(c, n, h, fa, fb) is None
+            and not (h in CXX_WRAPPED and cid == "cxx17")]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--include", default=os.path.join(ROOT, "libc-include"))
@@ -609,7 +655,7 @@ def main():
                    only, macros, must_fail_headers())
     lines = []
     _, _, diffs = report(inv, out, emit=lambda s: (print(s), lines.append(s)))
-    for x in failing(diffs) + enforced(diffs):
+    for x in failing(diffs) + enforced(diffs) + unaccepted(diffs):
         print(f"FAIL {x}")
         fails.append(x)
     if args.diff:

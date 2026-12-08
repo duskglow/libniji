@@ -1122,7 +1122,7 @@ const DECISION_DIRS: &[&str] = &["plan/07-decisions/", "records/decisions/"];
 
 /// The decision ids: the D-rows of `plan/07-decisions/*.md` (`| D-<section>.<n> |` at the start of a line) and the
 /// file stems of `records/decisions/**/D-*.toml`. A missing directory adds nothing; neither present is an error.
-fn decision_ids(root: &Path) -> Result<BTreeSet<String>, String> {
+pub(crate) fn decision_ids(root: &Path) -> Result<BTreeSet<String>, String> {
     let mut out = BTreeSet::new();
     let (tables, records) = (root.join(DECISION_DIRS[0]), root.join(DECISION_DIRS[1]));
     if !tables.is_dir() && !records.is_dir() {

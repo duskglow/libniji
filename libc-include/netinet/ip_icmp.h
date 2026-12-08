@@ -230,7 +230,7 @@ typedef union pthread_attr_t pthread_attr_t;
 #if defined __USE_MISC
 # define ICMP_MINLEN 8
 # define ICMP_MASKLEN 12
-# define ICMP_ADVLENMIN 36UL
+# define ICMP_ADVLENMIN ((unsigned long) 36UL)
 # define ICMP_UNREACH 3
 # define ICMP_SOURCEQUENCH 4
 # define ICMP_ROUTERADVERT 9

@@ -184,46 +184,46 @@ extern void re_set_registers (struct re_pattern_buffer *, struct re_registers *,
 #  define __NIJI_D_re_set_syntax 1
 extern unsigned long re_set_syntax (unsigned long);
 # endif
-# define RE_BACKSLASH_ESCAPE_IN_LISTS 1UL
-# define RE_BK_PLUS_QM 2UL
-# define RE_CHAR_CLASSES 4UL
-# define RE_CONTEXT_INDEP_ANCHORS 8UL
-# define RE_CONTEXT_INDEP_OPS 16UL
-# define RE_CONTEXT_INVALID_OPS 32UL
-# define RE_DOT_NEWLINE 64UL
-# define RE_DOT_NOT_NULL 128UL
-# define RE_HAT_LISTS_NOT_NEWLINE 256UL
-# define RE_INTERVALS 512UL
-# define RE_LIMITED_OPS 1024UL
-# define RE_NEWLINE_ALT 2048UL
-# define RE_NO_BK_BRACES 4096UL
-# define RE_NO_BK_PARENS 8192UL
-# define RE_NO_BK_REFS 16384UL
-# define RE_NO_BK_VBAR 32768UL
-# define RE_NO_EMPTY_RANGES 65536UL
-# define RE_UNMATCHED_RIGHT_PAREN_ORD 131072UL
-# define RE_NO_POSIX_BACKTRACKING 262144UL
-# define RE_NO_GNU_OPS 524288UL
-# define RE_DEBUG 1048576UL
-# define RE_INVALID_INTERVAL_ORD 2097152UL
-# define RE_ICASE 4194304UL
-# define RE_CARET_ANCHORS_HERE 8388608UL
-# define RE_CONTEXT_INVALID_DUP 16777216UL
-# define RE_NO_SUB 33554432UL
+# define RE_BACKSLASH_ESCAPE_IN_LISTS ((unsigned long) 1UL)
+# define RE_BK_PLUS_QM ((unsigned long) 2UL)
+# define RE_CHAR_CLASSES ((unsigned long) 4UL)
+# define RE_CONTEXT_INDEP_ANCHORS ((unsigned long) 8UL)
+# define RE_CONTEXT_INDEP_OPS ((unsigned long) 16UL)
+# define RE_CONTEXT_INVALID_OPS ((unsigned long) 32UL)
+# define RE_DOT_NEWLINE ((unsigned long) 64UL)
+# define RE_DOT_NOT_NULL ((unsigned long) 128UL)
+# define RE_HAT_LISTS_NOT_NEWLINE ((unsigned long) 256UL)
+# define RE_INTERVALS ((unsigned long) 512UL)
+# define RE_LIMITED_OPS ((unsigned long) 1024UL)
+# define RE_NEWLINE_ALT ((unsigned long) 2048UL)
+# define RE_NO_BK_BRACES ((unsigned long) 4096UL)
+# define RE_NO_BK_PARENS ((unsigned long) 8192UL)
+# define RE_NO_BK_REFS ((unsigned long) 16384UL)
+# define RE_NO_BK_VBAR ((unsigned long) 32768UL)
+# define RE_NO_EMPTY_RANGES ((unsigned long) 65536UL)
+# define RE_UNMATCHED_RIGHT_PAREN_ORD ((unsigned long) 131072UL)
+# define RE_NO_POSIX_BACKTRACKING ((unsigned long) 262144UL)
+# define RE_NO_GNU_OPS ((unsigned long) 524288UL)
+# define RE_DEBUG ((unsigned long) 1048576UL)
+# define RE_INVALID_INTERVAL_ORD ((unsigned long) 2097152UL)
+# define RE_ICASE ((unsigned long) 4194304UL)
+# define RE_CARET_ANCHORS_HERE ((unsigned long) 8388608UL)
+# define RE_CONTEXT_INVALID_DUP ((unsigned long) 16777216UL)
+# define RE_NO_SUB ((unsigned long) 33554432UL)
 # define RE_SYNTAX_EMACS 0
-# define RE_SYNTAX_AWK 778445UL
-# define RE_SYNTAX_GNU_AWK 2339405UL
-# define RE_SYNTAX_POSIX_AWK 2863869UL
-# define RE_SYNTAX_GREP 68166UL
-# define RE_SYNTAX_EGREP 2341468UL
+# define RE_SYNTAX_AWK ((unsigned long) 778445UL)
+# define RE_SYNTAX_GNU_AWK ((unsigned long) 2339405UL)
+# define RE_SYNTAX_POSIX_AWK ((unsigned long) 2863869UL)
+# define RE_SYNTAX_GREP ((unsigned long) 68166UL)
+# define RE_SYNTAX_EGREP ((unsigned long) 2341468UL)
 # define RE_SYNTAX_POSIX_EGREP RE_SYNTAX_EGREP
-# define _RE_SYNTAX_POSIX_COMMON 66244UL
-# define RE_SYNTAX_POSIX_BASIC 16843462UL
+# define _RE_SYNTAX_POSIX_COMMON ((unsigned long) 66244UL)
+# define RE_SYNTAX_POSIX_BASIC ((unsigned long) 16843462UL)
 # define RE_SYNTAX_ED RE_SYNTAX_POSIX_BASIC
 # define RE_SYNTAX_SED RE_SYNTAX_POSIX_BASIC
-# define RE_SYNTAX_POSIX_MINIMAL_BASIC 67268UL
-# define RE_SYNTAX_POSIX_EXTENDED 242428UL
-# define RE_SYNTAX_POSIX_MINIMAL_EXTENDED 258796UL
+# define RE_SYNTAX_POSIX_MINIMAL_BASIC ((unsigned long) 67268UL)
+# define RE_SYNTAX_POSIX_EXTENDED ((unsigned long) 242428UL)
+# define RE_SYNTAX_POSIX_MINIMAL_EXTENDED ((unsigned long) 258796UL)
 # define RE_DUP_MAX 32767
 #endif
 #if 1

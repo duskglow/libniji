@@ -3280,7 +3280,7 @@ enum {
 #if 1
 # define __FD_SETSIZE 1024
 #endif
-#define SIG_ERR ((__sighandler_t) ((void ( *)(int)) (-1L)))
+#define SIG_ERR ((__sighandler_t) -1)
 #if 1
 #endif
 #define SIG_DFL ((__sighandler_t) ((void ( *)(int)) 0L))
@@ -3647,7 +3647,7 @@ enum {
 #  define FP_XSTATE_MAGIC2 1179670597U
 # endif
 # ifndef FP_XSTATE_MAGIC2_SIZE
-#  define FP_XSTATE_MAGIC2_SIZE 4UL
+#  define FP_XSTATE_MAGIC2_SIZE ((unsigned long) 4UL)
 # endif
 # define NGREG 23
 #endif

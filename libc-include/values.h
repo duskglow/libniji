@@ -12,13 +12,13 @@ __NIJI_BEGIN_C
 
 /* INFINITY and NAN are the compiler's <float.h> macros (C2X mode). */
 #if 1
-# define CHARBITS 8UL
-# define SHORTBITS 16UL
-# define INTBITS 32UL
-# define LONGBITS 64UL
-# define PTRBITS 64UL
-# define DOUBLEBITS 64UL
-# define FLOATBITS 32UL
+# define CHARBITS ((unsigned long) 8UL)
+# define SHORTBITS ((unsigned long) 16UL)
+# define INTBITS ((unsigned long) 32UL)
+# define LONGBITS ((unsigned long) 64UL)
+# define PTRBITS ((unsigned long) 64UL)
+# define DOUBLEBITS ((unsigned long) 64UL)
+# define FLOATBITS ((unsigned long) 32UL)
 # define MINSHORT SHRT_MIN
 # define MININT INT_MIN
 # define MINLONG LONG_MIN

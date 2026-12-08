@@ -456,11 +456,11 @@ extern int settimeofday (const struct timeval *, const struct timezone *) __NIJI
 # endif
 #endif
 #if 1
-# define __NFDBITS 64
+# define __NFDBITS ((int) 64)
 # define FD_SETSIZE 1024
 #endif
 #if defined __USE_MISC
-# define NFDBITS 64
+# define NFDBITS ((int) 64)
 #endif
 #if 1
 # ifndef ITIMER_REAL

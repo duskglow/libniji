@@ -457,7 +457,7 @@ __NIJI_FORTIFY_FN char *strncpy (char *__p0, const char *__p1, unsigned long __p
    (R-H2, D-X.169). Each overload here and in <strings.h> and <wchar.h> declares the one C function under its own
    name (an asm label), as the reference's do (black-box `nm` probe, HEADERS-STAGE2-GAPS-T): a call or an address of
    either reaches the C symbol, and a program's object defines no C++ symbol of its own for them. */
-#  define __CORRECT_ISO_CPP_STRING_H_PROTO 1
+#  define __CORRECT_ISO_CPP_STRING_H_PROTO
 extern "C++" {
 extern const char *strchr (const char *, int) __NIJI_NOTHROW __asm__ ("strchr") __attribute__ ((__nonnull__ (1), __pure__));
 extern const char *strrchr (const char *, int) __NIJI_NOTHROW __asm__ ("strrchr") __attribute__ ((__nonnull__ (1), __pure__));

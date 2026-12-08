@@ -1,0 +1,12 @@
+{"task": "HEADERS-FORMS-FOLLOWUPS",
+ "result": "Macro-form groups D1/D2 fixed (#if rows 382 -> 0), E1/F1 kept with differences fragments, form.py fails every unaccepted difference, obstack chunkfun/freefun typed as the reference's, static check for reserved.tsv omit-row decisions",
+ "branch": "task/headers-forms-followups", "head": "9fda4ab54",
+ "jobs": [{"host": "keke", "label": "headers-forms-followups-gate3"}, {"host": "keke", "label": "headers-forms-followups-plants5"},
+          {"host": "keke", "label": "headers-forms-followups-precheck5"}],
+ "rulings": [{"item": "HEADERS-FORMS-FOLLOWUPS-2 scope: SCHED_* (sched.h) and __USE_TIME_BITS64 (features.h), libniji-only definitions on the ACCEPTED list", "recommendation": "probe 2.41 for SCHED_* (keep with a differences row if a later reference defines them, else drop); undefine __USE_TIME_BITS64 on x86-64 to match unless libniji code relies on it"}],
+ "informational": ["The HEADERS-SYSCALL-KERNEL-SUPERSET-ROW differences row was merged into the generated docs/differences-from-glibc.md and dropped when it was regenerated; restored here as a fragment. Other rows merged the same way may be lost too.",
+                   "header_check.py --only selects no unit for the form module (FAIL --only form macro probe: no unit selected); form plants use form.py stand-alone."],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "form.py FORM-DIFF #if-usability rows (full probe, 8 configurations)", "before": 382, "after": 0, "unit": "rows", "measured": true},
+            {"kind": "coverage", "what": "form.py differing (macro, header) pairs, all now ACCEPTED or skipped; new ones fail", "before": 238, "after": 151, "unit": "pairs", "measured": true},
+            {"kind": "correctness", "what": "struct obstack chunkfun/freefun member types match the reference (call through the member compiles)", "before": null, "after": null, "unit": null, "measured": true}]}
