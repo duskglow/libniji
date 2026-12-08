@@ -2,7 +2,7 @@
 header_checks/README.md). Yohane's R-H7 on snapshot-2026-11-28.1 (HEADERS-STAGE2-GAPS-P; black-box probes of the
 reference, no header text read): the function-like macros a header defines over public function names, per language
 and per whether the compiler optimizes (__OPTIMIZE__) or the C++ library asks for no ctype macros (__NO_CTYPE), and
-struct gaih_addrtuple of <nss.h>.
+struct gaih_addrtuple and the __nss_configure_lookup prototype of <nss.h>.
 
 A unit cannot change the optimization level of its configuration, so the __OPTIMIZE__ units define the macro
 themselves before the first header, as -O2 predefines it. The whole-class comparison against the reference (every
@@ -45,6 +45,8 @@ typedef char niji_gaih[sizeof (struct gaih_addrtuple) == 40 && __alignof__ (stru
   && sizeof (((struct gaih_addrtuple *) 0)->addr) == 16 && offsetof (struct gaih_addrtuple, scopeid) == 36 ? 1 : -1];
 static struct gaih_addrtuple niji_t = { &niji_t, (char *) 0, 2, { 1, 2, 3, 4 }, 5U };
 typedef char niji_gaih_scope[sizeof (niji_t.scopeid) == sizeof (uint32_t) && sizeof (niji_t.family) == sizeof (int) ? 1 : -1];
+int niji_nss_call (void) { return __nss_configure_lookup ("hosts", "files"); }
+int (*niji_nss_ptr) (const char *, const char *) = __nss_configure_lookup;
 """
 GAIH_CXX = GAIH
 VALUES = """#include <ctype.h>
@@ -59,9 +61,10 @@ def units(ctx):
     tolower_l and toupper_l where __USE_MISC is; an optimizing C++ compile shows none of those but the byte-order ones
     (R-H7: llvm-19's own C++ fwrite_unlocked); (2) __NO_CTYPE (libstdc++'s configuration) removes every
     classification macro, C and C++; (3) isascii_l, toascii_l and sigmask are macros where __USE_MISC is, not in
-    strict C, isascii_l and toascii_l usable as int expressions; (4) struct gaih_addrtuple's layout. Defects: a macro keyed on
-    _FORTIFY_SOURCE or on neither language, a macro over a C++ program's own function, __NO_CTYPE ignored, a missing
-    macro, a member moved."""
+    strict C, isascii_l and toascii_l usable as int expressions; (4) struct gaih_addrtuple's layout, and <nss.h> declares
+    __nss_configure_lookup as int (const char *, const char *) in every configuration (black-box probe; rpcbind calls
+    it, HEADERS-NSS-CONFIGURE-LOOKUP). Defects: a macro keyed on _FORTIFY_SOURCE or on neither language, a macro over a
+    C++ program's own function, __NO_CTYPE ignored, a missing macro, a member moved, a missing or changed prototype."""
     shown = {}
     for r in ctx.vis:
         shown.setdefault((r["header"], r["name"]), set()).update(expand(r["configs"], ctx.ids))

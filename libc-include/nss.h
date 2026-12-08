@@ -53,6 +53,12 @@ union pthread_attr_t {
 typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
+#if 1
+# ifndef __NIJI_D___nss_configure_lookup
+#  define __NIJI_D___nss_configure_lookup 1
+extern int __nss_configure_lookup (const char *, const char *) __NIJI_NOTHROW;
+# endif
+#endif
 
 __NIJI_END_C
 

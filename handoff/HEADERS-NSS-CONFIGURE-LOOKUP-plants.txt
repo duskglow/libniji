@@ -1,0 +1,6 @@
+# HEADERS-NSS-CONFIGURE-LOOKUP plants: the reserved.tsv emit row and the prototype it emits, against the GAPS-P
+# <nss.h> unit of spec/tools/header_check.py (spec/tools/header_checks/s13.d/b0-stage2-gaps-p.py). No spec clause:
+# header generation (plan/headers.md section 3).
+nss-row-omitted | headers/reserved.tsv | perl:s/^__nss_configure_lookup\temit\t/__nss_configure_lookup\tomit\t/m | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple
+nss-row-dropped | headers/reserved.tsv | perl:s/^__nss_configure_lookup\t[^\n]*\n//m | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple
+nss-proto-changed | spec/abi/prototypes.tsv | lit:extern int __nss_configure_lookup (const char *, const char *) ==> extern int __nss_configure_lookup (char *, const char *) | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple

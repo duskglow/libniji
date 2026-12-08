@@ -203,3 +203,4 @@ __cpu_mask	emit	R-H7: elogind 255 src/test/test-sizeof.c (the element type of cp
 __rseq_offset	emit	R-H7: read by llvm-19 llvm-exegesis BenchmarkRunner.cpp (Yohane stage 2, HEADERS-STAGE2-GAPS-R)
 __rseq_size	emit	R-H7: read by llvm-19 llvm-exegesis BenchmarkRunner.cpp (Yohane stage 2, HEADERS-STAGE2-GAPS-R)
 __rseq_flags	emit	R-H7: declared with the other two registration objects in sys/rseq.h (black-box probe, HEADERS-STAGE2-GAPS-R)
+__nss_configure_lookup	emit	R-H7: libc.so.6 exports __nss_configure_lookup@@GLIBC_2.2.5; the reference's <nss.h> declares it in every configuration, nothrow, no nonnull (black-box probe, HEADERS-NSS-CONFIGURE-LOOKUP); rpcbind 1.2.7 src/rpcbind.c calls it under HAVE_NSS_H (Yohane)
