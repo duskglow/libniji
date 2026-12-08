@@ -1,0 +1,13 @@
+{"task": "COUNT-ENV-LENGTH",
+ "result": "Cause shown. #9140 is the median of 101 flipping under counter spread (+0..2 per run); the minimum holds. #56 is the inputs: libniji +16.5 instr per argv[0] byte, +8.2 per env byte, ~22 per LD_LIBRARY_PATH byte (glibc +31). execcount is now tools/snapshot/kit/execcount.c with argv[0] and AT_EXECFN fixed, and --pair refuses unequal LD_LIBRARY_PATH/PT_INTERP lengths; the COUNT steps are judged on instr_min.",
+ "branch": "task/count-env-length", "head": "259d737dd",
+ "jobs": [{"host": "keke", "label": "count-env-length-gate-2"}, {"host": "keke", "label": "count-env-length-plants-2"}],
+ "rulings": [],
+ "informational": [
+  "libniji start-up grows about 16.7 instr per argv[0] byte and 6.6-8.2 per environment byte (snapshot 2026-12-08.1 pie0 155769: +1024 env bytes +6760, +1024 argv[0] bytes +17104); glibc +0 and +230. A real 2-3 KiB environment is about 13-20k instr (about 10%) per start, which the bench rows' tiny fixed environment do not show. Recommend a start-up story.",
+  "Under heavy host load (keke load average about 80) one batch of 101 runs in 10 had no run at the base count, so the minimum rose by 3-4 (as in snapshot 12-01.3). This is left visible; no tolerance added.",
+  "The kit on the hosts still compiles its own execcount.c: the next snapshot copies tools/snapshot/kit/execcount.c into {kit}/startup/ and records the one-time change in the COUNT lines (handoff/COUNT-ENV-LENGTH.md, next steps)."],
+ "refused": ["git add ... && git commit -q -F - <<'EOF' (a heredoc, refused by the hook; redone with git commit -F <file>)"],
+ "impact": [
+  {"kind": "tooling", "what": "execcount: the same program under a path 24 bytes longer (libniji pie0, min of 101, Zen 1)", "before": 555, "after": 0, "unit": "instr", "measured": true},
+  {"kind": "tooling", "what": "startup215 COUNT median flips between identical runs, now masked (judged on instr_min)", "before": 1, "after": 0, "unit": "instr", "measured": true}]}
