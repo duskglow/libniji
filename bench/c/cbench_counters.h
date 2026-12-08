@@ -4,7 +4,8 @@
  * `ctr<TAB>name<TAB>instructions<TAB>cycles<TAB>branch-misses<TAB>L1d-read-misses<TAB>user-instructions<TAB>uops`
  * per operation to standard error (-1: the event is not available). Unset: one test of a cached
  * flag per row, outside the timed loop; the timed loop is unchanged. The ioctls that start and
- * stop the counters run once per row, outside the rounds. `cargo xtask bench --compare
+ * stop the counters run once per row, outside the rounds; a program whose MEASURE takes its round count from
+ * ctr_rounds() runs one round per row when counted. `cargo xtask bench --compare
  * --counters` reads these lines; the timing of a counted run is not used. */
 #ifndef CBENCH_COUNTERS_H
 #define CBENCH_COUNTERS_H
@@ -108,6 +109,18 @@ static void ctr_open(void)
         a.read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
         ctr_fd[i] = (int)syscall(SYS_perf_event_open, &a, 0, -1, (i == 1 || i == 4 || i == 5) ? ctr_fd[0] : -1, 0UL);
     }
+}
+
+/* CI-INSTR-COUNT-ONE-PASS: the rounds a row runs. A timing run runs `timing` rounds (it keeps the best); a counted run
+ * needs no best-of, so a program whose MEASURE asks here runs ONE round and divides its counts by the iterations of
+ * that round. Instructions per call stay within the limits' tolerance (a one-time cost spread over 1 x iters instead
+ * of the 7 x iters of a timing run; measured per limited row before switching) and the counted run costs about a
+ * seventh. */
+static int ctr_rounds(int timing)
+{
+    if (ctr_on < 0)
+        ctr_open();
+    return ctr_on ? 1 : timing;
 }
 
 static void ctr_begin(void)

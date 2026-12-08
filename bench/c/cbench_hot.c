@@ -63,8 +63,9 @@ static void put(const char *name, double ns)
         if (cb_skip(name))                                 \
             break;                                         \
         double best = 1e300;                               \
+        int rounds = ctr_rounds(7);                        \
         ctr_begin();                                       \
-        for (int round = 0; round < 7; round++) {          \
+        for (int round = 0; round < rounds; round++) {     \
             double t0 = now();                             \
             long acc = 0;                                  \
             for (long i = 0; i < (iters); i++)             \
@@ -74,7 +75,7 @@ static void put(const char *name, double ns)
             if (per < best)                                \
                 best = per;                                \
         }                                                  \
-        ctr_end(name, 7.0 * (double)(iters));              \
+        ctr_end(name, (double)rounds * (double)(iters));   \
         put(name, best);                                   \
     } while (0)
 
