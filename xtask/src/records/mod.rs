@@ -69,6 +69,9 @@ pub enum ViewKind {
     Table(Kind),
     /// `docs/saturation-register.md`: one line per section file, from its `## <n>. <title>` heading.
     Index,
+    /// `docs/differences-from-glibc.md`: `head` is the layout, `dir` the fragments, one per table row (D-X.194,
+    /// `crate::differences`).
+    Differences,
 }
 
 /// One view of `records/views.toml`.
@@ -111,6 +114,7 @@ pub fn load_views(root: &Path) -> Result<Vec<View>, String> {
         let need = |k: &str| s(k).ok_or_else(|| format!("{VIEWS}:{at}: view without `{k}`"));
         let kind = match need("kind")?.as_str() {
             "index" => ViewKind::Index,
+            "differences" => ViewKind::Differences,
             k => ViewKind::Table(Kind::from_name(k).ok_or_else(|| format!("{VIEWS}:{at}: unknown kind {k:?}"))?),
         };
         let table = matches!(kind, ViewKind::Table(_));

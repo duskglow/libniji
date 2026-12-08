@@ -24,7 +24,7 @@
 //!    `CloneGit.placeholders`): a line the branch adds that names a placeholder id (`COMPAT-`, `D-` or `SR-` with `NEW` as its number) is red, except
 //!    under `handoff/`, the placeholder machinery (`xtask/src/records/`, `tools/records_import.py`) and
 //!    `records/pending/` (a pending record is the documented hand-back without an id: a note, `pending_notes`). Also
-//!    red (rules/thread_common.txt, "Ids are assigned"): an added line of `docs/differences-from-glibc.md` or
+//!    red (rules/thread_common.txt, "Ids are assigned"): an added line of `docs/differences-from-glibc.md` (or a fragment of it, `docs/differences.d/`) or
 //!    `docs/compat-flags.md` that names an id as pending or to-be-assigned. The fix names `ops reserve`. Not mirrored:
 //!    the reservation check of a real id (`decision_id_problems`) needs the ops store; `ops handback-check` runs it.
 //! 4. `train-owned`: CI's train-owned rule (`ci.train_owned_changes`, also hand-back step b): a changed generated view
@@ -573,6 +573,8 @@ pub(crate) fn docs_unassigned_id(line: &str) -> bool {
 
 const PLACEHOLDER_EXEMPT: &[&str] = &["handoff/", "xtask/src/records/", "tools/records_import.py"];
 const DOCS_ID_FILES: &[&str] = &["docs/differences-from-glibc.md", "docs/compat-flags.md"];
+/// The fragments of `docs/differences-from-glibc.md` (D-X.194): a row is written there, so its ids are checked there.
+const DOCS_ID_DIR: &str = "docs/differences.d/";
 
 fn placeholder_verdict(c: &Changes, opts: &Opts) -> Verdict {
     let story = opts.story.clone().unwrap_or_else(|| "<your story>".into());
@@ -589,7 +591,7 @@ fn placeholder_verdict(c: &Changes, opts: &Opts) -> Verdict {
                     break;
                 }
                 red.push(format!("placeholder {f}: {}: reserve the id (`python3 ~/src/liella-ops/bin/ops reserve --story {story} COMPAT` or `D-X`) and use it, or move the record to records/pending/", l.trim().chars().take(120).collect::<String>()));
-            } else if DOCS_ID_FILES.contains(&f.as_str()) && docs_unassigned_id(l) {
+            } else if (DOCS_ID_FILES.contains(&f.as_str()) || f.starts_with(DOCS_ID_DIR)) && docs_unassigned_id(l) {
                 red.push(format!("unassigned id {f}: {}: a docs row names a real id (`ops reserve --story {story} COMPAT`)", l.trim().chars().take(120).collect::<String>()));
             }
         }
@@ -1039,6 +1041,17 @@ mod tests {
         }
         assert!(docs_unassigned_id("| x | COMPAT-pending |") && docs_unassigned_id("id assigned when it lands"));
         assert!(!docs_unassigned_id("| x | COMPAT-12 |"));
+    }
+
+    #[test]
+    fn unassigned_id_in_a_differences_fragment_is_red() {
+        // no spec clause: D-X.194. A differences row is written as a fragment, so the rule for an added docs line that
+        // names an id as pending applies there as it does to the rendered document; other docs stay out of it.
+        let added = |f: &str| Changes { files: vec![f.into()], added: [(f.to_string(), vec!["decision: COMPAT-pending".to_string()])].into(), ..Changes::default() };
+        let opts = Opts::default();
+        let red = placeholder_verdict(&added("docs/differences.d/behaviour/x.md"), &opts);
+        assert!(red.level == Level::Red && red.lines.iter().any(|r| r.contains("unassigned id docs/differences.d/behaviour/x.md")), "{red:?}");
+        assert!(placeholder_verdict(&added("docs/benchmarks.md"), &opts).level != Level::Red);
     }
 
     #[test]

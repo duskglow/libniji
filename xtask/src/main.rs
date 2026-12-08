@@ -135,6 +135,7 @@ mod libmvec;
 mod labnames;
 mod privpaths;
 mod provenance;
+mod differences;
 mod oldname;
 mod contain;
 mod harness_contain;

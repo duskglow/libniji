@@ -6,7 +6,7 @@
 //!   a clause ID, or it says why it has none: `no spec clause` (it checks something no clause
 //!   states: an internal engine, the kernel ABI types, the native interface) or `no clause ID`
 //!   (the spec states it, but `spec/clauses.tsv` has no row for the text);
-//! * every row of the tables of `docs/differences-from-glibc.md` and every behaviour document
+//! * every row of the tables of `docs/differences-from-glibc.md` (its fragment in `docs/differences.d/`) and every behaviour document
 //!   (`spec/behaviour/*.md` but the README) names a clause ID, or says `no clause ID`;
 //! * every clause ID named in those files exists in `spec/clauses.tsv` (a renumbered or removed
 //!   clause shows as a stale reference).
@@ -18,7 +18,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const DIFFERENCES: &str = "docs/differences-from-glibc.md";
+/// Where the rows of the differences document live (its view, `docs/differences-from-glibc.md`, is rendered from them).
+const DIFFERENCES: &str = crate::differences::DIR;
 const BEHAVIOUR: &str = "spec/behaviour";
 
 /// Whether `tok` has the shape of a clause ID: `s<digits>_<digits>[a-z]_<letter>...`.
@@ -295,26 +296,22 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
     }
 
-    // The differences from glibc: every table row.
-    let diff = fs::read_to_string(root.join(DIFFERENCES)).map_err(|e| format!("{DIFFERENCES}: {e}"))?;
-    let lines: Vec<&str> = diff.lines().collect();
+    // The differences from glibc: every table row, read from its fragment (D-X.194), so a branch's new row is checked
+    // on the branch, before the train renders the document.
     let (mut rows, mut rows_id, mut rows_none) = (0, 0, 0);
-    for (i, l) in lines.iter().enumerate() {
-        let header = lines.get(i + 1).is_some_and(|n| n.starts_with("|---"));
-        if !l.starts_with("| ") || header {
-            continue;
-        }
+    for r in crate::differences::rows(root)? {
         rows += 1;
-        let (valid, stale) = named(l, &ids);
+        let l = r.text();
+        let (valid, stale) = named(&l, &ids);
         for s in stale {
-            problems.push(format!("{DIFFERENCES}:{}: `{s}` is not a clause ID of spec/clauses.tsv", i + 1));
+            problems.push(format!("{}: `{s}` is not a clause ID of spec/clauses.tsv", r.path));
         }
         if valid > 0 {
             rows_id += 1;
         } else if l.contains("no clause ID") {
             rows_none += 1;
         } else {
-            problems.push(format!("{DIFFERENCES}:{}: the row names no clause ID", i + 1));
+            problems.push(format!("{}: the row names no clause ID", r.path));
         }
     }
 
