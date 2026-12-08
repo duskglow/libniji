@@ -1,10 +1,10 @@
 {"task": "HEADERS-FORMS-FOLLOWUPS-2",
- "result": "SCHED_* (11) kept as 2.41 defines them (trixie probe; differences fragment), ACCEPTED rows narrowed/re-owned to D-24.12 and D-X.178, __USE_TIME_BITS64 kept per challenge #9340, header_check --only form counts the form unit",
+ "result": "SCHED_* (11) kept as 2.41 defines them (trixie probe; differences fragment), ACCEPTED rows narrowed/re-owned to D-24.12 and D-X.178, __USE_TIME_BITS64 kept per challenge #9340, header_check --only \"form macro probe\" selects and counts the form unit",
  "branch": "task/headers-forms-followups-2", "head": null,
  "jobs": [{"host": "keke", "label": "headers-forms-followups-2-gate"},
-          {"host": "keke", "label": "headers-forms-followups-2-plants"},
-          {"host": "keke", "label": "headers-forms-followups-2-form"}],
+          {"host": "keke", "label": "headers-forms-followups-2-plants2"},
+          {"host": "keke", "label": "headers-forms-followups-2-form2"}],
  "rulings": [], "informational": [],
  "refused": [],
  "impact": [{"kind": "correctness", "what": "form check ACCEPTED: sched.h row narrowed from every name to 11; a new libniji-only sched.h name now fails", "before": null, "after": 11, "unit": "accepted names in sched.h", "measured": true},
-            {"kind": "tooling", "what": "header_check --only form selects and counts the form probe's unit (was: no unit selected)", "before": 0, "after": 1, "unit": "units selected", "measured": true}]}
+            {"kind": "tooling", "what": "header_check --only \"form macro probe\" selects and counts the form probe's unit (was: no unit selected)", "before": 0, "after": 1, "unit": "units selected", "measured": true}]}

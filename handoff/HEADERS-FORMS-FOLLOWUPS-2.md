@@ -27,7 +27,7 @@ all kept, with the fragment `docs/differences.d/behaviour/sched-normal-sched-ext
   R3)"; the `__USE_TIME_BITS64` row re-owned to D-X.178. No row owned by this story remains. The list did not grow.
   (The brief's "remove the settled rows" cannot apply literally: the names stay, so the rows stay, as F1's does.)
 * `header_check.py`: `join_problems` also returns how many module problems runs found nothing; each counts one passed
-  unit. Before, `--only form` ran the form probe but a clean run counted 0 units and printed "no unit selected".
+  unit. Before, `--only "form macro probe"` (the module's `problems_title`, which no other unit title matches) ran the form probe but a clean run counted 0 units and printed "no unit selected". (`--only form` also matches 569 other unit titles, so it never failed that way.)
   Full runs' `N failed of M` grows by the number of clean module runs (form, samedef).
 
 ## Not to redo
