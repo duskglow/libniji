@@ -1176,9 +1176,12 @@ fn compare_table_head(counters: bool) -> String {
     format!("{h}\n{r}\n")
 }
 
+/// The counters of one row: libniji (static), glibc (dynamic), libniji (dynamic).
+type RowCounters<'a> = (Option<&'a [f64; 6]>, Option<&'a [f64; 6]>, Option<&'a [f64; 6]>);
+
 /// One Markdown line of the `--compare` table; `instr`: the counters of libniji (static), glibc (dynamic) and
 /// libniji (dynamic), with `--counters`.
-fn compare_table_line(row: &str, c: &CompareCells, instr: Option<(Option<&[f64; 6]>, Option<&[f64; 6]>, Option<&[f64; 6]>)>) -> String {
+fn compare_table_line(row: &str, c: &CompareCells, instr: Option<RowCounters>) -> String {
     let fmt = |c: Option<(f64, f64, f64)>| c.map_or("-".to_string(), |(m, lo, hi)| format!("{m:.2} ({lo:.2}-{hi:.2})"));
     let mut line = format!("| `{row}` | {} | {} | {} | {} | {} | {} |", fmt(c.glibc_dyn), fmt(c.niji), median_ratio(c.niji, c.glibc_dyn), fmt(c.niji_dyn), median_ratio(c.niji_dyn, c.glibc_dyn), fmt(c.glibc_static));
     if let Some((l, g, d)) = instr {
