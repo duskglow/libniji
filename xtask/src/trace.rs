@@ -520,4 +520,31 @@ fn none() {}
         assert!(!out.contains("s1_1_c_1") && !out.contains("s1_1_n_0") && out.contains("s1_1_c_2"), "{out}");
         assert_eq!(commentary, ["s1_1_n_0"]);
     }
+
+    /// D-X.194 (no spec clause): the rows of the differences document are read from its fragments, so a fragment
+    /// that names a clause ID absent from spec/clauses.tsv, or none at all, fails `trace` before the document is
+    /// rendered; rows that name a real clause or say `no clause ID` pass.
+    #[test]
+    fn differences_rows_are_traced_from_their_fragments() {
+        let root = std::env::temp_dir().join(format!("xtask-trace-differences-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let w = |p: &str, t: &str| {
+            let f = root.join(p);
+            std::fs::create_dir_all(f.parent().expect("parent")).expect("mkdir");
+            std::fs::write(f, t).expect("write");
+        };
+        w("spec/clauses.tsv", "id\tsection\tkind\ttext\ns1_1_c_1\t1.1\tContract\tx\n");
+        w("spec/behaviour/README.md", "index\n");
+        std::fs::create_dir_all(root.join("crates")).expect("crates");
+        w("docs/differences.d/layout.md", "# D\n\n| Area | Clauses |\n|---|---|\n@rows t: area clauses\n");
+        let row = |clauses: &str| format!("---\norder: 10\n---\narea: `x`\nclauses: {clauses}\n");
+        w("docs/differences.d/t/a.md", &row("`s1_1_c_1`"));
+        w("docs/differences.d/t/b.md", &row("no clause ID"));
+        super::run(&root).expect("rows with a real clause or `no clause ID`");
+        w("docs/differences.d/t/c.md", &row("`s1_1_c_1`, `s9_9_c_9`"));
+        assert_eq!(super::run(&root), Err("1 traceability problems".to_string()), "a stale clause ID in a fragment");
+        w("docs/differences.d/t/c.md", &row("none"));
+        assert_eq!(super::run(&root), Err("1 traceability problems".to_string()), "a fragment naming no clause");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

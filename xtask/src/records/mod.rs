@@ -523,6 +523,35 @@ mod tests {
         assert!(gen_cmd(&root, true, false).is_err(), "a hand edit is stale");
     }
 
+    /// D-X.194 (no spec clause): the differences view is rendered from its layout and fragments with the other views;
+    /// `--check` (and so the train's static `records-gen`) calls it stale after a hand edit of the document and after
+    /// a fragment added without regenerating, and fresh again once regenerated.
+    #[test]
+    fn differences_view_is_stale_after_a_hand_edit_or_a_new_fragment() {
+        let views = format!("{VIEWS_TOML}\n[[view]]\nname = \"differences\"\npath = \"docs/d.md\"\nkind = \"differences\"\ndir = \"docs/d.d\"\nhead = \"docs/d.d/layout.md\"\n");
+        let frag = |order: u32, area: &str| format!("---\norder: {order}\n---\narea: `{area}`\nclauses: no clause ID\n");
+        let root = root_with(&[
+            (VIEWS, Some(views)),
+            ("docs/d.d/layout.md", Some("# Differences\n\n| Area | Clauses |\n|---|---|\n@rows behaviour: area clauses\n\nEnd.\n".into())),
+            ("docs/d.d/behaviour/b.md", Some(frag(20, "b"))),
+        ]);
+        std::fs::write(root.join("docs/d.d/behaviour/a.md"), frag(10, "a")).expect("fragment");
+        gen_cmd(&root, false, true).expect("gen");
+        let doc = std::fs::read_to_string(root.join("docs/d.md")).expect("view");
+        let gen_line = crate::differences::generated("docs/d.d");
+        assert_eq!(doc, format!("{gen_line}\n# Differences\n\n| Area | Clauses |\n|---|---|\n| `a` | no clause ID |\n| `b` | no clause ID |\n\nEnd.\n"));
+        check_paths(&root, &["docs/d.md".to_string()]).expect("fresh after gen");
+        std::fs::write(root.join("docs/d.md"), doc.replace("`b`", "`B`")).expect("hand edit");
+        assert!(check_paths(&root, &["docs/d.md".to_string()]).is_err(), "a hand edit of the document is stale");
+        gen_cmd(&root, false, true).expect("regen");
+        check_paths(&root, &["docs/d.md".to_string()]).expect("fresh again");
+        std::fs::write(root.join("docs/d.d/behaviour/c.md"), frag(15, "c")).expect("new fragment");
+        assert!(gen_cmd(&root, true, false).is_err(), "a fragment added without regeneration is stale");
+        gen_cmd(&root, false, true).expect("regen");
+        assert!(std::fs::read_to_string(root.join("docs/d.md")).expect("view").contains("| `a` | no clause ID |\n| `c` | no clause ID |\n| `b` |"), "the new row by its order");
+        gen_cmd(&root, true, false).expect("fresh");
+    }
+
     /// D-X.59 (no spec clause): off the train `records-gen` leaves every tracked view byte-identical (here: one stale
     /// view, one absent) and writes the renderings under `target/records-views/<same path>`; `--check` still judges
     /// the tracked views.

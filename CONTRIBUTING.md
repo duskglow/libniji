@@ -169,7 +169,9 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
   disagrees with the spec. Compare the spec clause, a glibc probe and official documentation:
   if the spec is contradicted by both, correct the spec and `spec/clauses.tsv` with the
   evidence; if the spec agrees with the documentation and glibc differs, follow the spec and
-  add a row to [docs/differences-from-glibc.md](docs/differences-from-glibc.md); in any other
+  add a row to [docs/differences-from-glibc.md](docs/differences-from-glibc.md) (each row is a
+  fragment in `docs/differences.d/`, from which the train generates the document: see
+  [docs/differences.d/README.md](docs/differences.d/README.md)); in any other
   case change nothing and ask. The kernel's behaviour wins over all three.
 * **Don't break the ABI without a very good reason.** libniji's userspace interface stays
   identical to glibc's unless there is a very good reason to differ, and an accepted difference

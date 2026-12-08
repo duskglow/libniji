@@ -27,8 +27,6 @@
 use std::fs;
 use std::path::Path;
 
-/// The view, relative to the workspace root.
-pub(crate) const VIEW: &str = "docs/differences-from-glibc.md";
 /// The fragment directory, relative to the workspace root.
 pub(crate) const DIR: &str = "docs/differences.d";
 /// The document's text around the rows, relative to the workspace root.
