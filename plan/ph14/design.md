@@ -408,9 +408,11 @@ caller's namespace (N-2); `dlopen(NULL)` is the program's handle from any namesp
 `dlmopen(LM_ID_BASE, …)` is `dlopen`.
 
 **3. TLS, readers, `dlinfo`, `dlclose`.** Module IDs stay one process-wide space (N-8);
-`dl_iterate_phdr` walks the caller's namespace (N-9: a namespace's unwinder or plugin scanner sees
-its own objects, the program never sees duplicates), while `_dl_find_object` and `dladdr` search
-every namespace (N-3: unwinding through an object of any namespace works with the
+`dl_iterate_phdr`, `_dl_find_object` and `dladdr` see every namespace's objects, each once (as
+built, leg 3: the reference's `dl_iterate_phdr` lists the caller's namespace only, N-9; listing it
+per caller needs the caller's address at the entry, as `dlopen` has, so the wider list is a
+differences row with COMPAT-50 registered, and the narrower one is the flag's design), so
+`_dl_find_object` and `dladdr` search every namespace (N-3: unwinding through an object of any namespace works with the
 `_dl_find_object` unwinder). `RTLD_DI_LMID` gives the namespace's id; ids are reused lowest first
 once a namespace is empty (N-5); `dlclose` of a namespace's last object empties it, its `r_next`
 entry stays with `r_map` NULL (N-9) and its tables go back to the loader.
@@ -429,6 +431,11 @@ across namespaces failing with the reference's texts; the libc-state table of N-
 ruling decides it; `backtrace` through an object of namespace 1; `dl_iterate_phdr` per caller;
 GDB in batch mode listing both namespaces through `r_next`; the N-5/N-6 refusals; the probe run
 under libniji's `ld.so` (`NIJI_LDSO`) compared with the reference row by row. Decision D-27.110.
+As built (leg 3): `crates/ld/tests/dlopen.rs` `s27_1_c_2_dlmopen_namespaces`, one C program that
+the reference also passes (only the C library check flips, ruling #9393), covers N-1, N-2, N-3,
+N-5 (id reuse), N-6, N-7, N-9 (`r_next` lists) and N-11 and runs gdb; the unwinding is libgcc's
+(`_Unwind_Backtrace`, as C++ exceptions use it), since libniji's `backtrace` unwinds through the
+program and the C library only (spec §2.7, D-2.7) whichever namespace an object is in.
 
 ## 12. Lazy binding
 
