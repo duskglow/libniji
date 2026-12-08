@@ -1,5 +1,6 @@
 //! The loader's architecture seam in the boundary (plan/ph14/design.md §0a, L14-13): the
-//! thread-pointer write and the declarations of the loader's machine primitives. Feature `ld`.
+//! thread-pointer write and the declarations of the loader's machine primitives and its linked-in build
+//! tag. Feature `ld`.
 //! Nothing else in the loader's boundary code names an architecture.
 
 /// Make `tb` the calling thread's thread pointer (design §0a "Thread pointer"). The loader's
@@ -50,6 +51,13 @@ unsafe extern "C" {
     /// from Rust.
     // ARCH(x86_64): the %rax-only descriptor convention (tlsdesc.S header); aarch64's is AAELF64's (A-12).
     pub(crate) safe fn niji_machine_ld_tlsdesc_ondemand();
+    /// The loader's own build tag (L14-10, D-27.22, D-27.100): `__niji_build_tag`, the
+    /// `TAG_LEN`-byte read-only object `cargo xtask so` assembles from the build's tag and links
+    /// into `ld.so` (as into `libc.so.6`); never written. `ld::link` compares the C library's tag
+    /// with it. Not declared in unit tests, whose builds link no tag object.
+    #[cfg(not(test))]
+    #[link_name = "__niji_build_tag"]
+    pub(crate) safe static LOADER_BUILD_TAG: [u8; niji_rt::start::private::TAG_LEN];
 }
 
 /// The address the relocator stores in a TLS descriptor's function word for a block that has no

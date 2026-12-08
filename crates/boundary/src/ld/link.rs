@@ -24,7 +24,7 @@ use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, ST
 // `__niji_build_tag`, defined by the object `cargo xtask so` assembles from the build's tag and links into
 // `ld.so` as into `libc.so.6` (BUILD-TAG-NARROW), so no crate is compiled with the tag.
 #[cfg(not(test))]
-use crate::ffi::LOADER_BUILD_TAG;
+use crate::arch::LOADER_BUILD_TAG;
 /// A unit-test build links no tag object.
 #[cfg(test)]
 static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("unit-test");
