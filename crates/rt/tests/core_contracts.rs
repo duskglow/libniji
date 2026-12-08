@@ -854,6 +854,10 @@ fn fatal_abort_dies_by_sigabrt() {
 /// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106): the vendor comes from leaf 0's EBX, EDX, ECX in that
 /// order, and only the whole `GenuineIntel` string counts.
 #[test]
+/// no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106, D-27.111): the vendor comes from leaf 0's EBX, EDX,
+/// ECX in that order in one query of its own, only the whole `GenuineIntel` string counts, and the start-up detection does
+/// not depend on it.
+#[test]
 fn cpu_vendor_is_read_from_leaf_zero() {
     let regs = |s: &[u8; 12]| {
         let w = |i: usize| u32::from_le_bytes([s[i], s[i + 1], s[i + 2], s[i + 3]]);
@@ -862,13 +866,20 @@ fn cpu_vendor_is_read_from_leaf_zero() {
     let with = |id: [u32; 3]| {
         let mut cpu = FakeCpu::new([0, 0], [0, 0], 0, None);
         cpu.id = id;
-        let f = Features::detect(&cpu);
-        assert!(cpu.calls.get() <= 5, "{} cpuid calls", cpu.calls.get());
-        f
+        let yes = niji_rt::cpu::intel(&cpu);
+        assert_eq!(cpu.calls.get(), 1, "one query");
+        yes
     };
-    assert!(with(regs(b"GenuineIntel")).intel());
-    assert!(!with(regs(b"AuthenticAMD")).intel());
-    assert!(!with(regs(b"HygonGenuine")).intel());
-    assert!(!with(regs(b"GenuineIotel")).intel(), "one register differs");
-    assert!(!with([0; 3]).intel());
+    assert!(with(regs(b"GenuineIntel")));
+    assert!(!with(regs(b"AuthenticAMD")));
+    assert!(!with(regs(b"HygonGenuine")));
+    assert!(!with(regs(b"GenuineIotel")), "one register differs");
+    assert!(!with(regs(b"ntelineGenuI")), "the registers in another order");
+    assert!(!with([0; 3]));
+    let detect = |id: [u32; 3]| {
+        let mut cpu = FakeCpu::new([1, 2], [3, 4], 5, Some(7));
+        cpu.id = id;
+        Features::detect(&cpu)
+    };
+    assert_eq!(detect(regs(b"GenuineIntel")), detect(regs(b"AuthenticAMD")));
 }

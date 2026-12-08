@@ -2,9 +2,10 @@
 //! objects `link` records for `dlopen` (DL-16a; inline, then spilled to a mapping), and the bounds
 //! the parts share.
 
-use core::sync::atomic::{AtomicU64, AtomicUsize};
+use core::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize};
 use core::sync::atomic::Ordering::Relaxed;
 use super::table::{Kept, INLINE};
+use niji_ld::arch::{Arch, Native};
 
 /// The run-time address of the interpreter's own ELF header (its load bias: `ld.so` is linked at 0),
 /// stored once its image is relocated.
@@ -143,4 +144,21 @@ pub(super) fn in_preload_option(name: &[u8]) -> bool {
     let (at, len) = (at.load(Relaxed), len.load(Relaxed));
     let p = name.as_ptr().addr();
     len != 0 && p >= at && p.wrapping_sub(at) < len
+}
+
+/// [`intel`]'s answer once asked: 0 not yet, 1 no, 2 yes.
+static INTEL: AtomicU8 = AtomicU8::new(0);
+
+/// Whether the CPU is Intel's ([`Arch::intel`], asked on the first call, then kept): the vendor function
+/// of [`niji_ld::search::PlatformRef::Of`], so only a path that expands `$PLATFORM` (or
+/// `--list-diagnostics`) asks, and program start does not (D-27.111).
+pub(super) fn intel() -> bool {
+    match INTEL.load(Relaxed) {
+        0 => {
+            let yes = Native::intel(&crate::sys::CSys);
+            INTEL.store(if yes { 2 } else { 1 }, Relaxed);
+            yes
+        }
+        v => v == 2,
+    }
 }

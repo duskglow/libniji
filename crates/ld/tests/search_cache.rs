@@ -18,7 +18,7 @@ use std::process::Command;
 
 use niji_ld::arch::{Arch, Native};
 use niji_ld::cache::{compare, Cache};
-use niji_ld::search::{self, Ctx, Scope, PREFIX};
+use niji_ld::search::{self, Ctx, PlatformRef, Scope, PREFIX};
 
 const V3: &[&[u8]] = &[b"x86-64-v3", b"x86-64-v2"];
 
@@ -65,7 +65,7 @@ fn cache_file(entries: &[(u32, &str, &str, Option<u32>)], names: &[&str]) -> Vec
 }
 
 fn ctx<'a>(secure: bool, library_path: Option<&'a [u8]>, cache: Option<&'a Cache<'a>>) -> Ctx<'a> {
-    Ctx { secure, library_path, origin_path: None, platform: "haswell", hwcaps: &[], cache: cache.into() }
+    Ctx { secure, library_path, origin_path: None, platform: "haswell".into(), hwcaps: &[], cache: cache.into() }
 }
 
 /// Every candidate path the search tries for `name`, in order (nothing is found).
@@ -617,17 +617,28 @@ fn ldso_program_without_slash() {
 }
 
 // no spec clause (`$PLATFORM`, spec/behaviour/dynlink.md `== subst`; D-27.106, probed: Intel Haswell-EP (v3) and Skylake-SP (v4) `haswell`,
-// AMD Zen 1 (v3) `x86_64`): `haswell` exactly for an Intel CPU of level v3 or above.
+// AMD Zen 1 (v3) `x86_64`): `haswell` exactly for an Intel CPU of level v3 or above; the vendor is asked only for
+// v3 or above (D-27.111), and a search asks for the token only when a path expands it.
 #[test]
 fn platform_is_haswell_only_for_intel_from_v3() {
-    use niji_rt::cpu::{Features, VENDOR_INTEL};
+    use niji_rt::cpu::Features;
     // Every feature bit set; the OS state decides the level: AVX-512 (v4), AVX (v3), none (v2).
-    let cpu = |xcr0: u64, vendor: u8| Features { leaf1_ecx: u32::MAX, leaf1_edx: u32::MAX, leaf7_ebx: u32::MAX, leaf7_ecx: u32::MAX, leaf7_edx: u32::MAX, ext1_ecx: u32::MAX, xcr0, vendor };
+    let cpu = |xcr0: u64| Features { leaf1_ecx: u32::MAX, leaf1_edx: u32::MAX, leaf7_ebx: u32::MAX, leaf7_ecx: u32::MAX, leaf7_edx: u32::MAX, ext1_ecx: u32::MAX, xcr0 };
     let (v4, v3, v2) = (0xe7, 0x7, 0x0);
-    assert_eq!(Native::hwcaps(&cpu(v3, VENDOR_INTEL)).len(), 2, "the v3 fixture");
-    assert_eq!(Native::platform(&cpu(v4, VENDOR_INTEL)), "haswell");
-    assert_eq!(Native::platform(&cpu(v3, VENDOR_INTEL)), "haswell");
-    assert_eq!(Native::platform(&cpu(v2, VENDOR_INTEL)), "x86_64");
-    assert_eq!(Native::platform(&cpu(v4, 0)), "x86_64");
-    assert_eq!(Native::platform(&cpu(v3, 0)), "x86_64");
+    let (intel, other): (fn() -> bool, fn() -> bool) = (|| true, || false);
+    let never: fn() -> bool = || panic!("the vendor was asked");
+    assert_eq!(Native::hwcaps(&cpu(v3)).len(), 2, "the v3 fixture");
+    assert_eq!(Native::platform(&cpu(v4), intel), "haswell");
+    assert_eq!(Native::platform(&cpu(v3), intel), "haswell");
+    assert_eq!(Native::platform(&cpu(v2), never), "x86_64");
+    assert_eq!(Native::platform(&cpu(v4), other), "x86_64");
+    assert_eq!(Native::platform(&cpu(v3), other), "x86_64");
+    // Through a search context: a path without the token never decides it; one with it does.
+    let (f3, mut out) = (cpu(v3), search::PathBuf::default());
+    let lazy = |intel| Ctx { platform: PlatformRef::Of(&f3, intel), ..ctx(false, None, None) };
+    assert!(search::expand::<Native>(b"/lib/$LIB", None, &lazy(never), &mut out));
+    assert!(search::expand::<Native>(b"/lib/$PLATFORM", None, &lazy(intel), &mut out));
+    assert_eq!(out.as_bytes(), b"/lib/haswell");
+    assert!(search::expand::<Native>(b"/lib/${PLATFORM}", None, &lazy(other), &mut out));
+    assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }

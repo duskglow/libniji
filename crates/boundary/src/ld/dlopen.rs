@@ -46,7 +46,7 @@ use niji_ld::cache::Cache;
 use niji_ld::dlopen::{self as dl, Mode, Refusal};
 use niji_ld::elf::{dt, pt, STB_GNU_UNIQUE};
 use niji_ld::reloc::{self, Obj, Objects, RelocError, VersionError};
-use niji_ld::search::{self, Ctx, PathBuf, Scope};
+use niji_ld::search::{self, Ctx, PathBuf, PlatformRef, Scope};
 use niji_ld::symbols::{self, Found as SymFound, LookupError, Object, Request, UniqueRegistry, Want};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use niji_ld::{init, map, start};
@@ -2140,7 +2140,7 @@ impl Env {
             secure: self.secure,
             library_path: if self.secure { None } else { self.library_path },
             origin_path: if self.secure { None } else { self.origin_path },
-            platform: Native::platform(&self.features),
+            platform: PlatformRef::Of(&self.features, super::state::intel),
             hwcaps: super::state::program_hwcaps().unwrap_or_else(|| Native::hwcaps(&self.features)),
             cache: self.cache.as_ref().map(|(_, c)| c).into(),
         }

@@ -11,6 +11,7 @@
 
 use crate::arch::Arch;
 use crate::cache::Cache;
+use niji_rt::cpu::Features;
 
 /// The compile-time installation prefix (R14-3 (a)): `NIJI_PREFIX` when the build sets it, else `/`
 /// (the sole-libc layout, where the cache is `/etc/ld.so.cache` and the system directories are the
@@ -128,8 +129,8 @@ pub struct Ctx<'a> {
     pub library_path: Option<&'a [u8]>,
     /// `LD_ORIGIN_PATH`: `$ORIGIN` when an object's own is unknown (ignored in secure mode).
     pub origin_path: Option<&'a [u8]>,
-    /// `$PLATFORM` ([`Arch::platform`]).
-    pub platform: &'a str,
+    /// `$PLATFORM` ([`Arch::platform`]), decided when a path first expands the token ([`PlatformRef`]).
+    pub platform: PlatformRef<'a>,
     /// The supported `glibc-hwcaps` subdirectories, highest first ([`Arch::hwcaps`]).
     pub hwcaps: &'a [&'a [u8]],
     /// The cache: none, one already read, or one read when a search first reaches it.
@@ -185,6 +186,44 @@ impl core::fmt::Debug for CacheRef<'_> {
             CacheRef::Read(_) => "Read",
             CacheRef::Lazy(..) => "Lazy",
         })
+    }
+}
+
+/// `$PLATFORM` as a search sees it ([`Ctx::platform`]): a name, or the CPU features and the vendor
+/// function it is decided from when a path first expands the token (D-27.111). Program start then
+/// never asks the CPU's vendor unless a path names `$PLATFORM`; the boundary's vendor function keeps
+/// its answer, so a process asks at most once. A plain function, not a closure object, for the
+/// reason [`CacheRef::Lazy`] gives.
+#[derive(Clone, Copy)]
+pub enum PlatformRef<'a> {
+    /// A name decided already.
+    Name(&'a str),
+    /// [`Arch::platform`] of these features with this vendor function, decided on use.
+    Of(&'a Features, fn() -> bool),
+}
+
+impl<'a> PlatformRef<'a> {
+    /// The token's value, deciding it now for [`PlatformRef::Of`].
+    pub fn name<A: Arch>(self) -> &'a str {
+        match self {
+            PlatformRef::Name(n) => n,
+            PlatformRef::Of(f, intel) => A::platform(f, intel),
+        }
+    }
+}
+
+impl<'a> From<&'a str> for PlatformRef<'a> {
+    fn from(n: &'a str) -> Self {
+        PlatformRef::Name(n)
+    }
+}
+
+impl core::fmt::Debug for PlatformRef<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            PlatformRef::Name(n) => f.debug_tuple("Name").field(n).finish(),
+            PlatformRef::Of(..) => f.write_str("Of"),
+        }
     }
 }
 
@@ -255,7 +294,7 @@ pub fn expand<A: Arch>(elem: &[u8], origin: Option<&[u8]>, ctx: &Ctx<'_>, out: &
                 },
             },
             b"LIB" => A::LIB.as_bytes(),
-            _ => ctx.platform.as_bytes(),
+            _ => ctx.platform.name::<A>().as_bytes(),
         };
         if !out.push(value) {
             return false;
