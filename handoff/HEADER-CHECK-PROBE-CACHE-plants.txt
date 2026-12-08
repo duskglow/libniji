@@ -9,3 +9,10 @@ hcpc-no-object-deps | spec/tools/unit_cache.py | lit:                store.add(r
 hcpc-lost-listing | spec/tools/unit_cache.py | lit:        return got, None if listing is None else as_text(kw, run.restore(listing)) ==>         return got, None if listing is None else "" | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:object run unchanged
 hcpc-form-uncached | spec/tools/header_checks/form.py | lit:            r, listed["nm"] = unit_cache.object_run(cmd + [src], ["nm", "-S"]) ==>             r = subprocess.run(cmd + [src], capture_output=True, text=True); listed["nm"] = subprocess.run(["nm", "-S", cmd[cmd.index("-o") + 1]], capture_output=True, text=True).stdout | cargo test -p xtask --bin xtask -- header_check_cache_follows_its_inputs | msg:every compile and listing reused
 hcpc-parallel-order | spec/tools/attr_probe.py | lit:        return [f.result() for f in futs] ==>         return [futs[0].result() for f in futs] | cargo test -p xtask --bin xtask -- nonnull_columns_are_the_probes | msg:attr_probe table failed|nonnull columns differ
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# hcpc-no-assembler: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hcpc-no-listing-tool: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hcpc-no-object-deps: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hcpc-lost-listing: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hcpc-form-uncached: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+# hcpc-parallel-order: CAUGHT, caught by xtask headers::slices::s19::tests::nonnull_columns_are_the_probes
