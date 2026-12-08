@@ -28,7 +28,22 @@ Claim posted: team channel #32. Decision id D-22.32 reserved (`ops reserve`).
 - pthread-getattr-static-tls-size-plants1 (7 plants, handoff/PTHREAD-GETATTR-STATIC-TLS-SIZE-plants.txt,
   dir /dev/shm/claude/PTHREAD-GETATTR-STATIC-TLS-SIZE/plants-1)
 
+## Shift 2 (08:00-10:30Z)
+- plants1: 7/7 CAUGHT (results committed in handoff/PTHREAD-GETATTR-STATIC-TLS-SIZE-plants.txt; guard-in-range
+  dies with status 139 in all three programs).
+- gate1 AND gate2 ended rc 143 at the same point: ~50 s after `pass2: 100 test binaries copied` (the native pass of
+  niji's clause tests, running next to niji-boundary's native/exports pass). No FAIL line; the gate wrapper's
+  epilogue is missing, so a SIGTERM hit the gate's process group. Team #37 (PTHREAD-STACK-RLIMIT-ONCE: not them).
+- Isolated, both halves pass: probe3 (`--only` the 51 niji-boundary targets + lib) rc 0, native + exports passes
+  ok; probe4 (`--only` the 157 niji targets) rc 0, native ok. strace runs (trace1/2) were useless: gdb in `so`
+  and fork-heavy tests hang under ptrace.
+- gate3 = the full gate under ~/work/PTHREAD-GETATTR-STATIC-TLS-SIZE/termwatch.py (copy in scratch): it blocks
+  SIGTERM, sigwaitinfo -> run5/sigterm.txt names si_pid + its ancestors' cmdlines, run5/ps-N.txt a ps forest;
+  step logs copied to run5/affected-steps. rc 0 -> gate3 is the gate (same command, wrapped).
+
 ## Next steps
+0. jobwait gate3. Red with run5/sigterm.txt: read the sender; if libniji code (pass2 = libniji processes) caused
+   it, it is this branch's bug to fix; if a tool/test harness, post a finding and decide.
 1. `~/bin/jobwait` each (call it alone; no sleep). Gate red: `ops team read --open` / `team known-red` first.
    Plants: guard-in-range should die by SIGSEGV in the thread's rewrite loop (check its log shows no
    `stack_bounds: ... size` line, i.e. the fault caught it); any MISSED: fix the test or plant, plants2.
