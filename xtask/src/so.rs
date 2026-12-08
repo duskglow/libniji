@@ -557,7 +557,7 @@ const TAG_DATA_FILES: &[&str] = &["spec/encoding/iconv-aliases.tsv"];
 /// script watches): `Cargo.lock`, the [`TAG_DATA_FILES`], anything under `csys/` or `include/`, the product
 /// workspace's `crates/Cargo.toml` and `crates/Cargo.lock`, and anything in a crate of `crates` ([`product_crates`])
 /// outside its [`TAG_SKIPPED_DIRS`].
-fn tag_covers(rel: &Path, crates: &BTreeSet<String>) -> bool {
+pub(crate) fn tag_covers(rel: &Path, crates: &BTreeSet<String>) -> bool {
     if TAG_DATA_FILES.iter().any(|f| rel == Path::new(f)) {
         return true;
     }
@@ -591,7 +591,7 @@ fn lexical(p: &Path) -> std::path::PathBuf {
 /// one looked up in the main workspace's `[workspace.dependencies]`. Never a `[dev-dependencies]` entry: a library
 /// build does not compile those. A manifest read wrongly here cannot pass unnoticed: [`check_tag_covers`] fails the
 /// build when a file it compiled lies outside the set.
-fn product_crates(root: &Path) -> BTreeSet<String> {
+pub(crate) fn product_crates(root: &Path) -> BTreeSet<String> {
     let ws: BTreeMap<String, String> = manifest_deps(&fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default(), true).into_iter().filter_map(|(n, p)| Some((n, p?))).collect();
     let mut todo: Vec<String> = [&LIBC_BUILD, &LIBM_BUILD, &LIBRESOLV_BUILD, &LD_BUILD, &LDCONFIG_BUILD, &LOCALEDEF_BUILD].iter().filter_map(|b| Some(b.manifest.strip_prefix("crates/")?.strip_suffix("/Cargo.toml")?.to_string())).collect();
     let mut seen = BTreeSet::new();
@@ -1564,7 +1564,9 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
         printed.push(line);
     }
     if let Some(k) = &trace_key {
-        crate::so_cache::trace_store(root, k, &lists, &cache_names, &printed);
+        if crate::so_cache::reads_in_key(root, "trace cache")? {
+            crate::so_cache::trace_store(root, k, &lists, &cache_names, &printed);
+        }
     }
     Ok(())
 }
@@ -2225,6 +2227,9 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
         // A partial restore leaves copies behind: the build starts from the staged headers again.
         clear_products(&release)?;
         crate::headers::stage(root, &release)?;
+        // PRODUCT-CACHE-KEY-INPUTS: the key takes the product inputs only, so this build's opens of tree files are
+        // watched; a set or trace is stored only when every one lies in the key.
+        crate::so_cache::watch_reads(root);
     }
     phases.mark("cache-key");
     let early = EarlyBuilds::start(root, &product, profile);
@@ -2472,7 +2477,9 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     crate::import::write_manifest(&release, &built_from)?;
     phases.mark("manifest");
     if let Some(s) = &sets {
-        s.store(&release, &product, profile.name());
+        if crate::so_cache::reads_in_key(root, "product cache")? {
+            s.store(&release, &product, profile.name());
+        }
         phases.mark("cache-store");
     }
     print_dropped(&release, &cleared);
