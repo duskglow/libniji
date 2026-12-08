@@ -700,7 +700,7 @@ enum {
 # define SOL_SMC 286
 # define SOMAXCONN 4096
 # define _SS_SIZE 128
-# define _SS_PADSIZE 118UL
+# define _SS_PADSIZE ((unsigned long) 118UL)
 # define MSG_OOB MSG_OOB
 # define MSG_PEEK MSG_PEEK
 # define MSG_DONTROUTE MSG_DONTROUTE

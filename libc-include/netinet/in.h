@@ -935,35 +935,35 @@ enum {
 #  define IN_CLASSC_HOST 255U
 # endif
 # ifndef INADDR_ANY
-#  define INADDR_ANY 0U
+#  define INADDR_ANY ((unsigned int) 0U)
 # endif
 # ifndef INADDR_BROADCAST
-#  define INADDR_BROADCAST 4294967295U
+#  define INADDR_BROADCAST ((unsigned int) 4294967295U)
 # endif
 # ifndef INADDR_NONE
-#  define INADDR_NONE 4294967295U
+#  define INADDR_NONE ((unsigned int) 4294967295U)
 # endif
 # ifndef INADDR_DUMMY
-#  define INADDR_DUMMY 3221225480U
+#  define INADDR_DUMMY ((unsigned int) 3221225480U)
 # endif
 # define IN_LOOPBACKNET 127
 # ifndef INADDR_LOOPBACK
-#  define INADDR_LOOPBACK 2130706433U
+#  define INADDR_LOOPBACK ((unsigned int) 2130706433U)
 # endif
 # ifndef INADDR_UNSPEC_GROUP
-#  define INADDR_UNSPEC_GROUP 3758096384U
+#  define INADDR_UNSPEC_GROUP ((unsigned int) 3758096384U)
 # endif
 # ifndef INADDR_ALLHOSTS_GROUP
-#  define INADDR_ALLHOSTS_GROUP 3758096385U
+#  define INADDR_ALLHOSTS_GROUP ((unsigned int) 3758096385U)
 # endif
 # ifndef INADDR_ALLRTRS_GROUP
-#  define INADDR_ALLRTRS_GROUP 3758096386U
+#  define INADDR_ALLRTRS_GROUP ((unsigned int) 3758096386U)
 # endif
 # ifndef INADDR_ALLSNOOPERS_GROUP
-#  define INADDR_ALLSNOOPERS_GROUP 3758096490U
+#  define INADDR_ALLSNOOPERS_GROUP ((unsigned int) 3758096490U)
 # endif
 # ifndef INADDR_MAX_LOCAL_GROUP
-#  define INADDR_MAX_LOCAL_GROUP 3758096639U
+#  define INADDR_MAX_LOCAL_GROUP ((unsigned int) 3758096639U)
 # endif
 # define INET_ADDRSTRLEN 16
 # define INET6_ADDRSTRLEN 46

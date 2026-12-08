@@ -663,7 +663,7 @@ extern long timegm (struct tm *) __NIJI_NOTHROW;
 #endif
 #if 1
 # define __FD_SETSIZE 1024
-# define CLOCKS_PER_SEC 1000000L
+# define CLOCKS_PER_SEC ((long) 1000000L)
 #endif
 #if __NIJI_POSIX >= 199309
 # define CLOCK_REALTIME 0

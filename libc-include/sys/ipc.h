@@ -319,7 +319,7 @@ extern int ftok (const char *, int) __NIJI_NOTHROW;
 #endif
 #if 1
 # ifndef IPC_PRIVATE
-#  define IPC_PRIVATE 0
+#  define IPC_PRIVATE ((int) 0)
 # endif
 #endif
 

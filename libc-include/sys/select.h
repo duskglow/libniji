@@ -366,11 +366,11 @@ extern int pselect (int, fd_set *, fd_set *, fd_set *, const struct timespec *, 
 # endif
 #endif
 #if 1
-# define __NFDBITS 64
+# define __NFDBITS ((int) 64)
 # define FD_SETSIZE 1024
 #endif
 #if defined __USE_MISC
-# define NFDBITS 64
+# define NFDBITS ((int) 64)
 #endif
 
 /* select(2): the bit of a descriptor in an fd_set (the same text as <sys/types.h>). */

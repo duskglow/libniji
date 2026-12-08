@@ -23,6 +23,15 @@ struct _obstack_chunk {
   int : 32;
 };
 # endif
+# ifndef __NIJI_D_struct__obstack_chunk
+#  define __NIJI_D_struct__obstack_chunk 1
+struct _obstack_chunk {
+  char * limit;
+  struct _obstack_chunk * prev;
+  char contents[4];
+  int : 32;
+};
+# endif
 # ifndef __NIJI_D_struct_obstack
 #  define __NIJI_D_struct_obstack 1
 struct obstack {
@@ -33,8 +42,8 @@ struct obstack {
   char * chunk_limit;
   union { long tempint; void * tempptr; } temp;
   int alignment_mask;
-  void (*chunkfun) (void);
-  void (*freefun) (void);
+  struct _obstack_chunk *(*chunkfun)(void *, long int);
+  void (*freefun)(void *, struct _obstack_chunk *);
   void * extra_arg;
   unsigned int use_extra_arg : 1;
   unsigned int maybe_empty_object : 1;

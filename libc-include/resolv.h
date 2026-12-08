@@ -369,9 +369,9 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # endif
 # define RES_INIT 1
 # define RES_DEBUG 2
-# define RES_AAONLY 4
+# define RES_AAONLY ((int) 4)
 # define RES_USEVC 8
-# define RES_PRIMARY 16
+# define RES_PRIMARY ((int) 16)
 # define RES_IGNTC 32
 # define RES_RECURSE 64
 # define RES_DEFNAMES 128
@@ -379,9 +379,9 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define RES_DNSRCH 512
 # define RES_NOALIASES 4096
 # define RES_ROTATE 16384
-# define RES_NOCHECKNAME 32768
-# define RES_KEEPTSIG 65536
-# define RES_BLAST 131072
+# define RES_NOCHECKNAME ((int) 32768)
+# define RES_KEEPTSIG ((int) 65536)
+# define RES_BLAST ((int) 131072)
 # define RES_USE_EDNS0 1048576
 # define RES_SNGLKUP 2097152
 # define RES_SNGLKUPREOP 4194304

@@ -577,8 +577,8 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 #if defined __USE_GNU
 # define AI_IDN 64
 # define AI_CANONIDN 128
-# define AI_IDN_ALLOW_UNASSIGNED 256
-# define AI_IDN_USE_STD3_ASCII_RULES 512
+# define AI_IDN_ALLOW_UNASSIGNED ((int) 256)
+# define AI_IDN_USE_STD3_ASCII_RULES ((int) 512)
 #endif
 #if __NIJI_POSIX >= 200112
 # define AI_NUMERICSERV 1024
@@ -616,8 +616,8 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 #endif
 #if defined __USE_GNU
 # define NI_IDN 32
-# define NI_IDN_ALLOW_UNASSIGNED 64
-# define NI_IDN_USE_STD3_ASCII_RULES 128
+# define NI_IDN_ALLOW_UNASSIGNED ((int) 64)
+# define NI_IDN_USE_STD3_ASCII_RULES ((int) 128)
 #endif
 
 /* The first address of h_addr_list, by the name of the single address struct hostent once held (gethostbyname(3)). */

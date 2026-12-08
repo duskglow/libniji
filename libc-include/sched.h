@@ -664,7 +664,7 @@ extern int unshare (int) __NIJI_NOTHROW;
 #endif
 #if __NIJI_POSIX < 200112
 # ifndef CLOCKS_PER_SEC
-#  define CLOCKS_PER_SEC 1000000L
+#  define CLOCKS_PER_SEC ((long) 1000000L)
 # endif
 #endif
 #if __NIJI_POSIX >= 199309 && __NIJI_POSIX < 200112

@@ -3,7 +3,8 @@
 # member with no row here is declared `void (*m) (void)`: the table lists the members whose signature a standard,
 # man page or the GNU C Library manual gives. A declarator `GNU-DECL ;; OTHER-DECL` is emitted as GNU-DECL under
 # `#ifdef __USE_GNU` and OTHER-DECL otherwise; the tags GNU-DECL names are declared incomplete by the header's template.
-# Sources: the GNU C Library manual (Argp Help Filtering, More Flags for Globbing).
+# Sources: the GNU C Library manual (Argp Help Filtering, More Flags for Globbing); struct obstack's members: a
+# black-box compile probe of the reference (`_Generic` and C++ `__is_same` on the member's type; D-X.204).
 type	member	declarator	source
 struct argp	help_filter	char *(*@)(int, const char *, void *)	GNU C Library manual, Argp Help Filtering
 struct sigaction	__sigaction_handler.sa_sigaction	void (*@)(int, siginfo_t *, void *)	POSIX struct sigaction
@@ -21,3 +22,5 @@ glob64_t	gl_readdir	struct dirent64 *(*@)(void *) ;; void *(*@)(void *)	GNU C Li
 glob64_t	gl_opendir	void *(*@)(const char *)	GNU C Library manual, More Flags for Globbing
 glob64_t	gl_lstat	int (*@)(const char *, struct stat64 *) ;; int (*@)(const char *, void *)	GNU C Library manual, More Flags for Globbing (glob.h.in)
 glob64_t	gl_stat	int (*@)(const char *, struct stat64 *) ;; int (*@)(const char *, void *)	GNU C Library manual, More Flags for Globbing (glob.h.in)
+struct obstack	chunkfun	struct _obstack_chunk *(*@)(void *, long int)	compile probe (D-X.204)
+struct obstack	freefun	void (*@)(void *, struct _obstack_chunk *)	compile probe (D-X.204)

@@ -127,7 +127,7 @@ enum {
 #if 1
 #endif
 #ifndef MM_NULLMC
-# define MM_NULLMC 0L
+# define MM_NULLMC ((long int) 0L)
 #endif
 #if 1
 #endif

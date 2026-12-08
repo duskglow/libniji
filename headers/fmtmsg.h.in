@@ -23,7 +23,7 @@ __NIJI_BEGIN_C
 @@end
 @@place MM_NULLMC
 #ifndef MM_NULLMC
-# define MM_NULLMC @@value(MM_NULLMC)
+# define MM_NULLMC ((long int) @@value(MM_NULLMC))
 #endif
 @@end
 @@place MM_NULLTXT

@@ -36,7 +36,7 @@ __NIJI_BEGIN_C
 #define SIG_IGN ((__sighandler_t) @@value(SIG_IGN))
 @@end
 @@place SIG_ERR
-#define SIG_ERR ((__sighandler_t) @@value(SIG_ERR))
+#define SIG_ERR ((__sighandler_t) @@addr(SIG_ERR))
 @@end
 
 @@place SIG_HOLD

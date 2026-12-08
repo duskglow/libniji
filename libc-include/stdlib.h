@@ -1568,9 +1568,9 @@ extern void srandom (unsigned int) __NIJI_NOTHROW;
 # define BIG_ENDIAN 4321
 # define PDP_ENDIAN 3412
 # define BYTE_ORDER 1234
-# define __NFDBITS 64
+# define __NFDBITS ((int) 64)
 # define FD_SETSIZE 1024
-# define NFDBITS 64
+# define NFDBITS ((int) 64)
 #endif
 
 /* __bswap_16, __bswap_32, __bswap_64: the bytes of x in reverse order, as static inline functions of the 16-, 32- and
