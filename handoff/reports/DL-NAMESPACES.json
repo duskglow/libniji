@@ -1,0 +1,12 @@
+{"task": "DL-NAMESPACES",
+ "result": "dlmopen exported (GLIBC_2.34, GLIBC_2.3.4): namespaces with own copies and scopes, one shared C library per ruling #9393, r_next lists, id reuse; one test program passing on libniji and the reference",
+ "branch": "task/dl-namespaces",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "dl-namespaces-gate-4"}, {"host": "keke", "label": "dl-namespaces-plants-1"}],
+ "rulings": [{"item": "dl_iterate_phdr lists every namespace's objects (differences row, COMPAT-50 registered); the reference lists the caller's namespace", "recommendation": "keep the wider list (unwinders and profilers in any namespace find every object); build the per-caller flag only when a program needs it"},
+             {"item": "dlopen(RTLD_GLOBAL) from code in a namespace other than 0 is refused 'invalid mode' (only dlmopen was probed)", "recommendation": "add probe item N-12 in a follow-up and match the reference"}],
+ "informational": ["libniji's backtrace unwinds through the program and the C library only (D-2.7), so a trace stops at any dlopened library; the namespace test uses libgcc's _Unwind_Backtrace",
+                   "TLS module ids across namespaces (probe N-8) not tested here"],
+ "refused": ["Bash: python3 - <<'EOF' ... (here-document edit of crates/boundary/src/ld/dlopen.rs); redone with a script file"],
+ "impact": [{"kind": "unblock", "what": "dlmopen is provided; the Known limitation 'dlmopen is not provided yet' is lifted", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "s27_1_c_2 / s27_1_c_7 namespace test (63 checks + gdb) and 9 plants", "before": null, "after": null, "unit": null, "measured": true}]}
