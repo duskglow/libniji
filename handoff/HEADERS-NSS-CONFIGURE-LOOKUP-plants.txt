@@ -4,3 +4,7 @@
 nss-row-omitted | headers/reserved.tsv | perl:s/^__nss_configure_lookup\temit\t/__nss_configure_lookup\tomit\t/m | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple
 nss-row-dropped | headers/reserved.tsv | perl:s/^__nss_configure_lookup\t[^\n]*\n//m | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple
 nss-proto-changed | spec/abi/prototypes.tsv | lit:extern int __nss_configure_lookup (const char *, const char *) ==> extern int __nss_configure_lookup (char *, const char *) | cargo xtask headers-gen && python3 spec/tools/header_check.py --only 'GAPS-P gaih_addrtuple' | msg:GAPS-P gaih_addrtuple
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# nss-row-omitted: CAUGHT, caught by no test the log names
+# nss-row-dropped: CAUGHT, caught by no test the log names
+# nss-proto-changed: CAUGHT, caught by no test the log names
