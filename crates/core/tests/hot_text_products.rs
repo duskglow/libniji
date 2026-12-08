@@ -1031,12 +1031,14 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
 /// (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27
 /// (MALLOC-SECCOMP-SSHD-2, coordinator rulings #8968 and #8983): the heap's allowed-node question
 /// (`get_mempolicy`, which still decides whether shards follow nodes, D-3.28) is asked at start-up,
-/// so that after start-up the allocator makes no call a sandbox may kill.
-const EMPTY_CALLS: usize = 24;
+/// so that after start-up the allocator makes no call a sandbox may kill. Each rose by 1 again for
+/// D-22.31 (PTHREAD-STACK-RLIMIT-ONCE, coordinator ruling #9205): `RLIMIT_STACK` is read at start-up
+/// (one `prlimit64`), so that `pthread_create` makes no rlimit call after a sandbox is in.
+const EMPTY_CALLS: usize = 25;
 /// The same for the main calling three libraries (DYN-START-RING).
-const THREE_CALLS: usize = 51;
+const THREE_CALLS: usize = 52;
 /// The same for the main calling `clock_gettime` (DYN-START-RING).
-const CLOCK_CALLS: usize = 24;
+const CLOCK_CALLS: usize = 25;
 
 #[test]
 fn init_dynamic_empty_main_stays_within_its_instruction_bound() {

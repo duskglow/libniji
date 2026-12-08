@@ -1,0 +1,8 @@
+# PTHREAD-STACK-RLIMIT-ONCE plants on D-22.31 (cargo xtask plants; format docs/plants.md). The conformance programs run
+# stack_sandbox.h: a forked child lowers RLIMIT_STACK, installs a seccomp filter that kills prlimit64, getrlimit
+# and setrlimit, then creates default-attribute threads. s22_more runs it after the static start,
+# s22_stack_sandbox after the dynamic start (libniji's ld.so; the reference runs it too).
+no-start-read | crates/boundary/src/thread.rs | perl:s/(pub\(crate\) fn read_at_start\(\) \{\s*)ask_default_stack\(\);/$1/s | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_more
+no-start-read-dynamic | crates/boundary/src/runtime.rs | perl:s/(D-22\.31\)\.\n\s*)crate::thread::read_at_start\(\);(\s*\/\/ rseq stays with the loader)/$1$2/s | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_stack_sandbox
+no-start-read-static | crates/boundary/src/runtime.rs | perl:s/(D-22\.31\)\.\n\s*)crate::thread::read_at_start\(\);(\s*\/\/ The initial thread's descriptor)/$1$2/s | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_more
+default-ignores-start | crates/boundary/src/thread.rs | perl:s/0 => ask_default_stack\(\),\n(\s*)v => v,/_ => ask_default_stack(),/ | cargo test -p niji --test s22_threads_clauses s22_2_g_0 | msg:FAIL s22_more
