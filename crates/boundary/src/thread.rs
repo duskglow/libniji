@@ -25,8 +25,8 @@ use niji_kernel::uapi::{
 use niji_rt::futex::{self, Clock, Scope};
 use niji_rt::sync::RawMutex;
 use niji_rt::thread::{
-    self as rt, KeyTable, Layout, Specific, Thread, DESC_ADOPTED, DESC_C11, DESC_CREATED, DESC_EXITED, DESC_RSEQ, DESC_USER_STACK,
-    JOINABLE, KEY_AREA, PAGE, SLOTS, SLOT_AREA, SLOT_SIZE,
+    self as rt, KeyTable, Layout, Specific, Thread, DESC_ADOPTED, DESC_C11, DESC_CREATED, DESC_EXITED, DESC_POLICY_KNOWN,
+    DESC_PRIO_KNOWN, DESC_RSEQ, DESC_SCHED_EXPLICIT, DESC_USER_STACK, JOINABLE, KEY_AREA, PAGE, SLOTS, SLOT_AREA, SLOT_SIZE,
 };
 use niji_rt::tls::{TlsImage, FLAG_OWN};
 
@@ -1177,6 +1177,21 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     if a.stack.is_some() {
         flags |= DESC_USER_STACK;
     }
+    // The scheduling record `pthread_getattr_np` reports (D-22.35): the attribute's, or a copy
+    // of the creator's (known or not, as the kernel copies the creator's actual scheduling).
+    let known = DESC_POLICY_KNOWN | DESC_PRIO_KNOWN;
+    let (policy, prio) = match a.sched {
+        Some(s) => {
+            flags |= DESC_SCHED_EXPLICIT | known;
+            s
+        }
+        None => current().map_or((0, 0), |c| {
+            flags |= c.flags.load(Acquire) & known;
+            (c.sched_policy.load(Relaxed), c.sched_prio.load(Relaxed))
+        }),
+    };
+    d.sched_policy.store(policy, Relaxed);
+    d.sched_prio.store(prio, Relaxed);
     d.flags.store(flags, Relaxed);
     d.join.store(if a.detached { rt::DETACHED } else { JOINABLE }, Relaxed);
     // A kept thread's token is its creator's from the start ([`create_kept`]).
@@ -1201,10 +1216,6 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
     d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
     let handshake = a.sched.is_some() || a.affinity.is_some();
-    if let Some((policy, prio)) = a.sched {
-        d.sched_policy.store(policy + 1, Relaxed);
-        d.sched_prio.store(prio, Relaxed);
-    }
     if let Some((mask, len)) = a.affinity {
         d.affinity.store(mask, Relaxed);
         d.affinity_len.store(len, Relaxed);
@@ -1316,7 +1327,7 @@ extern "C" fn entry(daddr: usize) -> i32 {
     claim_own();
     let d = tb::desc_at(daddr);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire) || LOADER_RSEQ.load(Acquire));
-    if d.started.load(Relaxed) == 0 && (d.sched_policy.load(Relaxed) != 0 || d.affinity.load(Relaxed) != 0) {
+    if d.started.load(Relaxed) == 0 && (d.has(DESC_SCHED_EXPLICIT) || d.affinity.load(Relaxed) != 0) {
         let verdict = apply_start_attrs(d).err().map_or(0, |e| u32::try_from(e.get()).unwrap_or(22));
         d.start_error.store(verdict, Release);
         d.started.store(1, Release);
@@ -1335,10 +1346,10 @@ extern "C" fn entry(daddr: usize) -> i32 {
 
 fn apply_start_attrs(d: &Thread) -> KResult<()> {
     let tid = CSys.gettid();
-    let policy = d.sched_policy.load(Relaxed);
-    if policy != 0 {
+    if d.has(DESC_SCHED_EXPLICIT) {
         let param = niji_kernel::uapi::SchedParam { priority: d.sched_prio.load(Relaxed) };
-        CSys.sched_setscheduler(tid, u32::try_from(policy - 1).map_err(|_| Errno::EINVAL)?, &param)?;
+        let policy = d.sched_policy.load(Relaxed);
+        CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &param)?;
     }
     let (mask, len) = (d.affinity.load(Relaxed), d.affinity_len.load(Relaxed));
     if mask != 0 {

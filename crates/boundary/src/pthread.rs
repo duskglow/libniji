@@ -3,7 +3,7 @@
 //! (`niji_legacy::pthread_compat`), the thread runtime (`crate::thread`), the heap (affinity
 //! copies) and the kernel.
 
-use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
+use core::sync::atomic::{AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 use niji_abi::ctypes::c_int;
 use niji_abi::layout::{pthread_t, struct_sched_param};
@@ -14,7 +14,8 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SchedParam, SigSet, Timespec, O_CLOEXEC, O_RDONLY, O_WRONLY};
 use niji_legacy::pthread_compat::{self as pc, AttrWords, ATTR_WORDS};
 use niji_rt::futex::Clock;
-use niji_rt::thread::{Attr, PAGE};
+use niji_rt::sync::RawMutex;
+use niji_rt::thread::{Attr, DESC_POLICY_KNOWN, DESC_PRIO_KNOWN, DESC_SCHED_EXPLICIT, PAGE};
 
 use crate::heap;
 use crate::sys::CSys;
@@ -305,10 +306,16 @@ pub fn getattr_np(t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     };
     a.set_stack(lo, size.max(niji_rt::thread::STACK_MIN))?;
     a.set_guardsize(guard);
-    let policy = CSys.sched_getscheduler(tid)?;
-    let param = CSys.sched_getparam(tid)?;
-    a.set_policy(c_int::try_from(policy & 0xff).unwrap_or(0)).ok();
-    a.set_priority(param.priority, (param.priority, param.priority))?;
+    // Scheduling as libniji keeps it, known or not: no system call (D-22.35).
+    let (policy, prio) = {
+        let _g = SCHED.lock(&CSys);
+        (d.sched_policy.load(Relaxed), d.sched_prio.load(Relaxed))
+    };
+    a.set_policy_kept(policy);
+    a.set_priority(prio, (prio, prio))?;
+    if d.has(DESC_SCHED_EXPLICIT) {
+        a.set_inherit(pc::EXPLICIT_SCHED)?;
+    }
     let mut mask = [0u8; 128];
     let n = CSys.sched_getaffinity(tid, &mut mask)?;
     a.swap_affinity(copy_mask(mask.get(..n).unwrap_or(&mask))?);
@@ -592,15 +599,35 @@ pub fn getname(t: pthread_t, out: KResult<&mut [u8]>) -> KResult<()> {
 pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_param>) -> KResult<()> {
     let tid = thread::tid_of(tp_of(t)?)?;
     let p = param.ok_or(Errno::EINVAL)?;
-    CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &SchedParam { priority: p.sched_priority })
+    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
+    let _g = SCHED.lock(&CSys);
+    CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &SchedParam { priority: p.sched_priority })?;
+    d.sched_policy.store(policy, Relaxed);
+    d.sched_prio.store(p.sched_priority, Relaxed);
+    d.flags.fetch_or(DESC_POLICY_KNOWN | DESC_PRIO_KNOWN, AcqRel);
+    Ok(())
 }
 
-/// `pthread_getschedparam`: (policy, parameters).
+/// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
+/// lookup and its record, are one step.
+static SCHED: RawMutex = RawMutex::new();
+
+/// `pthread_getschedparam`: (policy, parameters), from the thread's record; a part libniji
+/// neither set nor learned yet is asked of the kernel once and kept (D-22.35).
 pub fn getschedparam(t: pthread_t) -> KResult<(c_int, struct_sched_param)> {
     let tid = thread::tid_of(tp_of(t)?)?;
-    let policy = CSys.sched_getscheduler(tid)?;
-    let param = CSys.sched_getparam(tid)?;
-    Ok((c_int::try_from(policy & 0x3fff_ffff).unwrap_or(0), struct_sched_param { sched_priority: param.priority }))
+    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
+    let _g = SCHED.lock(&CSys);
+    if !d.has(DESC_POLICY_KNOWN) {
+        let policy = CSys.sched_getscheduler(tid)?;
+        d.sched_policy.store(c_int::try_from(policy).map_err(|_| Errno::EINVAL)?, Relaxed);
+        d.flags.fetch_or(DESC_POLICY_KNOWN, AcqRel);
+    }
+    if !d.has(DESC_PRIO_KNOWN) {
+        d.sched_prio.store(CSys.sched_getparam(tid)?.priority, Relaxed);
+        d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
+    }
+    Ok((d.sched_policy.load(Relaxed), struct_sched_param { sched_priority: d.sched_prio.load(Relaxed) }))
 }
 
 /// `pthread_getschedparam` with its two out-parameters.
@@ -619,7 +646,12 @@ pub fn getschedparam_out(t: pthread_t, policy: Option<&mut c_int>, param: Option
 /// `pthread_setschedprio`.
 pub fn setschedprio(t: pthread_t, prio: c_int) -> KResult<()> {
     let tid = thread::tid_of(tp_of(t)?)?;
-    CSys.sched_setparam(tid, &SchedParam { priority: prio })
+    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
+    let _g = SCHED.lock(&CSys);
+    CSys.sched_setparam(tid, &SchedParam { priority: prio })?;
+    d.sched_prio.store(prio, Relaxed);
+    d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
+    Ok(())
 }
 
 /// `pthread_setaffinity_np`.

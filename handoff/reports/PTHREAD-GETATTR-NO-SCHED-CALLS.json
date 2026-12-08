@@ -1,0 +1,18 @@
+{"task": "PTHREAD-GETATTR-NO-SCHED-CALLS",
+ "result": "pthread_getattr_np reports policy/priority from a per-thread record kept as the reference keeps it; no sched_getscheduler/sched_getparam (strace equal to stock, static and dynamic); survives a seccomp filter killing both",
+ "branch": "task/pthread-getattr-no-sched-calls",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "pthread-getattr-no-sched-calls-gate"}, {"host": "mei", "label": "pthread-getattr-no-sched-calls-plants"}],
+ "rulings": [],
+ "informational": [
+  "Pre-existing, not changed here: with PTHREAD_EXPLICIT_SCHED and no successful pthread_attr_setschedpolicy, the reference creates the thread with the creator's known policy (probe under chrt -b 0 after pthread_getschedparam: child kernel policy SCHED_BATCH, getattr/getschedparam 3); libniji applies SCHED_OTHER. A parent on SCHED_FIFO creating an explicit child with only a priority would fail with EINVAL on libniji. Recommend a follow-up story (black-box probe of the unknown-creator-record case first).",
+  "pthread_getschedparam now asks the kernel at most once per thread part and then reports the record (stale after a change behind libc), as the reference does; it also returns the policy with SCHED_RESET_ON_FORK as the reference does (it was masked).",
+  "Brief listed sched_setscheduler/sched_setparam on the own tid as record updates; the probe shows the reference does not track them, so libniji does not either (D-22.35).",
+  "Not probed: priorities other than 0 (no CAP_SYS_NICE / RLIMIT_RTPRIO on the build hosts), fork with SCHED_RESET_ON_FORK.",
+  "Plant setschedparam-no-record: WARN-NO-MSG, caught by s22_2_c_4 through s22_more (which runs first in that test) instead of s22_sched_record."
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "correctness", "what": "pthread_getattr_np system calls of the sched_get* kind per call", "before": 2, "after": 0, "unit": "syscalls/call", "measured": true},
+  {"kind": "correctness", "what": "gs.c probe values (all setters, raw change, RESET_ON_FORK, IDLE) vs stock 2.39, static and dynamic", "before": null, "after": "identical", "unit": "probe diff", "measured": true}
+ ]}
