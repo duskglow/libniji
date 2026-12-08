@@ -265,7 +265,11 @@ fn the_heap_keeps_address_space_near_its_use() {
 const FIND_PLACEMENT_SLACK: u64 = 2 * 256 + 9 * 4;
 
 /// GitHub issue #21's formula: `find` over 200000 entries succeeds under a `ulimit -v` of the
-/// 3-entry need plus 35000 KiB.
+/// 3-entry need plus 35000 KiB. Ruling #9343 lowers it by any gain in the measured walk minus
+/// base. Measured with the locale archive mapped in both runs (Haswell-EP build host, 8 phases;
+/// LOCALE-ADDRESS-SPACE-3): 32196 to 32460 KiB before and after `dlsym(RTLD_DEFAULT)` answered
+/// from the start scope. The fix took 516 KiB off both the walk (44860 to 44344 at most) and the
+/// 3-entry base (12400 to 11884), so the gain is 0 and the bound stays.
 const ISSUE_21_ALLOWANCE: u64 = 35000;
 
 /// Layout shifts (KiB) the rule is checked at: one 16 MiB period (the heap's segment alignment),
