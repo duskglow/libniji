@@ -21,8 +21,25 @@ enum Build {
     /// Measurement only (MEASURE-1): the libniji build linked with `--sort-section=name`: the same
     /// code in another order, to size the code-layout effect on a row.
     NijiSorted,
+    /// BENCH-COMPARE-LIBC: the products' `libc.so.6` (and `libm.so.6`), linked dynamically with libniji's
+    /// `ld-linux-x86-64.so.2` as the program interpreter and a `RUNPATH` of `$ORIGIN/..` (the program lies in
+    /// `target/niji/bench`), so it runs in the same fixed environment as every other build (no
+    /// `LD_LIBRARY_PATH`).
+    NijiDynamic,
     HostDynamic,
     HostStatic,
+}
+
+/// The file name of `build`'s program for bench `name` in `target/niji/bench`.
+fn exe_name(name: &str, build: Build) -> String {
+    match build {
+        Build::Niji => name.to_string(),
+        Build::NijiV3 => format!("{name}.v3"),
+        Build::NijiSorted => format!("{name}.sorted"),
+        Build::NijiDynamic => format!("{name}.niji-dynamic"),
+        Build::HostDynamic => format!("{name}.host-dynamic"),
+        Build::HostStatic => format!("{name}.host-static"),
+    }
 }
 
 /// Set by `compare --no-build`: `c_build` returns the existing programs instead of compiling.
@@ -42,19 +59,69 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if COMPARE_NO_BUILD.load(std::sync::atomic::Ordering::Relaxed) {
         // `compare --no-build`: measure the programs a `--build-only` run left (timing hosts have no compiler).
-        let exe = match build {
-            Build::Niji => dir.join(name),
-            Build::NijiV3 => dir.join(format!("{name}.v3")),
-            Build::NijiSorted => dir.join(format!("{name}.sorted")),
-            Build::HostDynamic => dir.join(format!("{name}.host-dynamic")),
-            Build::HostStatic => dir.join(format!("{name}.host-static")),
-        };
+        let exe = dir.join(exe_name(name, build));
         return if exe.exists() { Ok(exe) } else { Err(format!("{name}: --no-build: {} does not exist (run --build-only first)", exe.display())) };
     }
+    let (mut cmd, exe) = c_build_command(root, name, build);
+    let built = cmd.output().map_err(|e| format!("{name}: {e}"))?;
+    if !built.status.success() {
+        return Err(format!("{name} does not build:
+{}", String::from_utf8_lossy(&built.stderr)));
+    }
+    Ok(exe)
+}
+
+/// The program interpreter (`PT_INTERP`) of the 64-bit little-endian ELF image `elf`; `None` for anything else.
+fn elf_interp(elf: &[u8]) -> Option<String> {
+    let n = |at: usize, w: usize| -> Option<usize> {
+        let b = elf.get(at..at.checked_add(w)?)?;
+        usize::try_from(b.iter().rev().fold(0u64, |a, &x| (a << 8) | u64::from(x))).ok()
+    };
+    if elf.get(..6)? != b"\x7fELF\x02\x01" {
+        return None;
+    }
+    let (phoff, phentsize, phnum) = (n(0x20, 8)?, n(0x36, 2)?, n(0x38, 2)?);
+    (0..phnum).find_map(|i| {
+        let ph = phoff.checked_add(i.checked_mul(phentsize)?)?;
+        (n(ph, 4)? == 3).then_some(())?;
+        let (off, size) = (n(ph.checked_add(8)?, 8)?, n(ph.checked_add(0x20)?, 8)?);
+        let s = elf.get(off..off.checked_add(size)?)?;
+        Some(String::from_utf8_lossy(s.split(|&b| b == 0).next()?).into_owned())
+    })
+}
+
+/// Why the libniji dynamic program `exe` cannot run here: its interpreter (an absolute path into the tree that
+/// built it) is missing, as in a staged tree unpacked elsewhere. `None` when it can run.
+fn dynamic_unrunnable(exe: &Path) -> Option<String> {
+    let interp = fs::read(exe).ok().and_then(|b| elf_interp(&b))?;
+    (!Path::new(&interp).exists()).then(|| format!("its interpreter {interp} (the building tree's loader) is not on this machine"))
+}
+
+/// The compiler command that builds `bench/c/<name>.c` as `build`, and the program it writes.
+fn c_build_command(root: &Path, name: &str, build: Build) -> (Command, std::path::PathBuf) {
+    let dir = root.join("target/niji/bench");
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let mut cmd = Command::new(cc);
     cmd.args(["-std=c17", "-O2", "-fno-builtin"]);
-    let exe = match build {
+    let exe = dir.join(exe_name(name, build));
+    match build {
+        Build::NijiDynamic => {
+            // libniji's start object and libraries only, as the static build; the libraries by path, the
+            // interpreter and RUNPATH name libniji's own loader and products.
+            let p = root.join("target/niji");
+            cmd.arg("-nostdlib")
+                .arg(format!("-Wl,--dynamic-linker={}", p.join("ld-linux-x86-64.so.2").display()))
+                .arg("-Wl,-rpath,$ORIGIN/..")
+                .arg("-Wl,--enable-new-dtags")
+                .arg(p.join("niji-crt1.o"))
+                .arg("-I")
+                .arg(root.join("include"))
+                .arg(root.join(format!("bench/c/{name}.c")));
+            if uses_libm(name) {
+                cmd.arg(p.join("libm.so.6"));
+            }
+            cmd.arg(p.join("libc.so.6")).arg(p.join("libc_nonshared.a")).arg("-lgcc");
+        }
         Build::Niji | Build::NijiV3 | Build::NijiSorted => {
             let lib = if build == Build::NijiV3 { "target/niji-v3/libc.a" } else { "target/niji/libc.a" };
             cmd.args(["-static", "-nostdlib"]);
@@ -69,11 +136,6 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
                 cmd.arg(root.join("target/niji/libm.a"));
             }
             cmd.arg(root.join(lib)).arg("-lgcc");
-            match build {
-                Build::NijiV3 => dir.join(format!("{name}.v3")),
-                Build::NijiSorted => dir.join(format!("{name}.sorted")),
-                _ => dir.join(name),
-            }
         }
         Build::HostDynamic | Build::HostStatic => {
             if build == Build::HostStatic {
@@ -83,15 +145,10 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
             if uses_libm(name) {
                 cmd.arg("-lm");
             }
-            dir.join(format!("{name}.host-{}", if build == Build::HostStatic { "static" } else { "dynamic" }))
         }
-    };
-    let built = cmd.arg("-o").arg(&exe).output().map_err(|e| format!("{name}: {e}"))?;
-    if !built.status.success() {
-        return Err(format!("{name} does not build:
-{}", String::from_utf8_lossy(&built.stderr)));
     }
-    Ok(exe)
+    cmd.arg("-o").arg(&exe);
+    (cmd, exe)
 }
 
 /// The host-library build of `bench/c/<name>.c` (dynamically linked), rebuilt only when the
@@ -639,9 +696,10 @@ fn base_args(args: &[String], base_out: &Path) -> Vec<String> {
 /// runs each build once more with `CBENCH_COUNTERS=1` (`bench/c/cbench_counters.h`: aggregate
 /// hardware counters of the process per row, no sampling) and reports instructions, cycles, IPC,
 /// branch and L1d misses per operation. All columns of all benchmarks go to
-/// `target/niji/bench/measure.tsv`. libniji's `libc.so.6` is not measured: it needs libniji's
-/// dynamic loader (phase 14); the host loader refuses it (it requires its own libc's private
-/// start-up interface).
+/// `target/niji/bench/measure.tsv`. BENCH-COMPARE-LIBC: libniji's `libc.so.6` is measured too, in the
+/// `libniji (dynamic)` column, its ratio over glibc (dynamic) beside it (the like-for-like dynamic pair; the
+/// `niji_dyn_ratio` column of `measure.tsv`): the program runs under libniji's own `ld-linux-x86-64.so.2`
+/// (`Build::NijiDynamic`).
 /// The options of `bench --compare`, parsed from the words after `bench` (flags may stand before or after
 /// `--compare` and between bench names; a `-`word that is not a known flag is an error, never a bench name).
 #[derive(Debug, Default, PartialEq)]
@@ -854,8 +912,9 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
         println!("{}", crate::benchstage::header(m));
     }
     println!("method: {runs} rounds after a discarded warm-up round, the builds alternating; each value is the program's best of 7 rounds (cold rows: median of 31 processes)");
-    // Index 0 is libniji (static), 1 the reference (glibc dynamic); the order is the column order.
-    let mut builds = vec![(Build::Niji, "niji"), (Build::HostDynamic, "glibc_dyn"), (Build::HostStatic, "glibc_static")];
+    // Index 0 is libniji (static), 1 the reference (glibc dynamic), 2 glibc static, 3 libniji dynamic
+    // (`COMPARE_COLS`); the order is the column order.
+    let mut builds = vec![(Build::Niji, "niji"), (Build::HostDynamic, "glibc_dyn"), (Build::HostStatic, "glibc_static"), (Build::NijiDynamic, "niji_dyn")];
     if v3 {
         builds.push((Build::NijiV3, "niji_v3"));
     }
@@ -873,9 +932,22 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
         let mut exes: Vec<Option<std::path::PathBuf>> = Vec::new();
         for (b, _) in &builds {
             match c_build(root, name, *b) {
+                Ok(e) if *b == Build::NijiDynamic && no_build => match dynamic_unrunnable(&e) {
+                    Some(why) => {
+                        eprintln!("{name}: the libniji dynamic build cannot run here, its column is left empty: {why}");
+                        exes.push(None);
+                    }
+                    None => exes.push(Some(e)),
+                },
                 Ok(e) => exes.push(Some(e)),
                 Err(e) if *b == Build::HostStatic => {
                     eprintln!("{name}: no static host build: {e}");
+                    exes.push(None);
+                }
+                // A tree a `--build-only` run made before the libniji dynamic build existed: its column is left
+                // empty, said. When it is built here, a build or run failure is an error like the static one's.
+                Err(e) if *b == Build::NijiDynamic && no_build => {
+                    eprintln!("{name}: no libniji dynamic build, its column is left empty: {e}");
                     exes.push(None);
                 }
                 Err(e) => return Err(e),
@@ -958,30 +1030,17 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
             order.retain(|r| sel.contains(r));
         }
         let cell = |k: usize, row: &str| values[k].get(row).filter(|v| !v.is_empty()).map(|v| stats(v));
-        let mut tsv = String::from("row\thost_median\thost_min\thost_max\tniji_median\tniji_min\tniji_max\tratio\thost_static_median\thost_static_min\thost_static_max\n");
+        let mut tsv = String::from(COMPARE_TSV_HEADER);
         println!("\n{name}: ns per operation, median (min-max) over {runs} rounds\n");
-        if counters {
-            println!("| Row | glibc (dynamic) | libniji | Ratio | glibc (static) | instr/op libniji | instr/op glibc | instr ratio |");
-            println!("|---|---:|---:|---:|---:|---:|---:|---:|");
-        } else {
-            println!("| Row | glibc (dynamic) | libniji | Ratio | glibc (static) |");
-            println!("|---|---:|---:|---:|---:|");
-        }
-        let fmt = |c: Option<(f64, f64, f64)>| c.map_or("-".to_string(), |(m, lo, hi)| format!("{m:.2} ({lo:.2}-{hi:.2})"));
-        let num = |c: Option<(f64, f64, f64)>| c.map_or("\t\t".to_string(), |(m, lo, hi)| format!("{m:.2}\t{lo:.2}\t{hi:.2}"));
+        print!("{}", compare_table_head(counters));
         let col = |b: Build| builds.iter().position(|(x, _)| *x == b);
+        let nd = col(Build::NijiDynamic);
         for row in &order {
-            let (l, h, s) = (cell(0, row), cell(1, row), cell(2, row));
-            let ratio = match (l, h) {
-                (Some((lm, ..)), Some((hm, ..))) if hm > 0.0 => format!("{:.2}", lm / hm),
-                _ => "-".into(),
-            };
-            if counters {
-                println!("| `{row}` | {} | {} | {ratio} | {} | {} |", fmt(h), fmt(l), fmt(s), instr_cells(ctr[0].get(row), ctr[1].get(row)));
-            } else {
-                println!("| `{row}` | {} | {} | {ratio} | {} |", fmt(h), fmt(l), fmt(s));
-            }
-            tsv.push_str(&format!("{row}\t{}\t{}\t{ratio}\t{}\n", num(h), num(l), num(s)));
+            let (l, h) = (cell(0, row), cell(1, row));
+            let cells = CompareCells { glibc_dyn: h, niji: l, niji_dyn: nd.and_then(|k| cell(k, row)), glibc_static: cell(2, row) };
+            let instr = counters.then(|| (ctr[0].get(row), ctr[1].get(row), nd.and_then(|k| ctr[k].get(row))));
+            println!("{}", compare_table_line(row, &cells, instr));
+            tsv.push_str(&compare_tsv_line(row, &cells));
             if counters {
                 if let (Some(lc), Some(gc)) = (ctr[0].get(row), ctr[1].get(row)) {
                     let ns = match (l, h) {
@@ -1007,9 +1066,10 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
                 _ => "-".into(),
             };
             measure.push_str(&format!(
-                "{name}\t{row}\t{}\t{}\tn/a_no_ldso\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{name}\t{row}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 host.map_or("-".into(), |v| format!("{v:.2}")),
                 r(Some(0)),
+                r(nd),
                 r(col(Build::HostStatic)),
                 r(col(Build::NijiV3)),
                 r(col(Build::NijiSorted)),
@@ -1053,6 +1113,59 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
     let path = flush_measure(root, &measure)?;
     println!("\ncompare: all columns in {}", path.display());
     Ok(())
+}
+
+/// BENCH-COMPARE-LIBC: one row of the `--compare` table, each cell the (median, min, max) of one build's rounds.
+#[derive(Clone, Copy, Default)]
+struct CompareCells {
+    glibc_dyn: Option<(f64, f64, f64)>,
+    niji: Option<(f64, f64, f64)>,
+    niji_dyn: Option<(f64, f64, f64)>,
+    glibc_static: Option<(f64, f64, f64)>,
+}
+
+/// The columns of `<bench>.compare.tsv`: the libniji dynamic ones are appended, so readers of the earlier eleven
+/// columns are unchanged. `ratio` is libniji (static) and `niji_dyn_ratio` libniji (dynamic), each over glibc
+/// (dynamic), the medians'.
+const COMPARE_TSV_HEADER: &str = "row\thost_median\thost_min\thost_max\tniji_median\tniji_min\tniji_max\tratio\thost_static_median\thost_static_min\thost_static_max\tniji_dyn_median\tniji_dyn_min\tniji_dyn_max\tniji_dyn_ratio\n";
+
+/// The ratio of the medians `a / b` with two decimals, `-` when either is missing.
+fn median_ratio(a: Option<(f64, f64, f64)>, b: Option<(f64, f64, f64)>) -> String {
+    match (a, b) {
+        (Some((am, ..)), Some((bm, ..))) if bm > 0.0 => format!("{:.2}", am / bm),
+        _ => "-".into(),
+    }
+}
+
+/// The Markdown header (two lines) of the `--compare` table.
+fn compare_table_head(counters: bool) -> String {
+    let (mut h, mut r) = ("| Row | glibc (dynamic) | libniji | Ratio | libniji (dynamic) | Ratio (dynamic) | glibc (static) |".to_string(), "|---|---:|---:|---:|---:|---:|---:|".to_string());
+    if counters {
+        h.push_str(" instr/op libniji | instr/op glibc | instr ratio | instr/op libniji (dynamic) | instr ratio (dynamic) |");
+        r.push_str("---:|---:|---:|---:|---:|");
+    }
+    format!("{h}\n{r}\n")
+}
+
+/// One Markdown line of the `--compare` table; `instr`: the counters of libniji (static), glibc (dynamic) and
+/// libniji (dynamic), with `--counters`.
+fn compare_table_line(row: &str, c: &CompareCells, instr: Option<(Option<&[f64; 6]>, Option<&[f64; 6]>, Option<&[f64; 6]>)>) -> String {
+    let fmt = |c: Option<(f64, f64, f64)>| c.map_or("-".to_string(), |(m, lo, hi)| format!("{m:.2} ({lo:.2}-{hi:.2})"));
+    let mut line = format!("| `{row}` | {} | {} | {} | {} | {} | {} |", fmt(c.glibc_dyn), fmt(c.niji), median_ratio(c.niji, c.glibc_dyn), fmt(c.niji_dyn), median_ratio(c.niji_dyn, c.glibc_dyn), fmt(c.glibc_static));
+    if let Some((l, g, d)) = instr {
+        // the dynamic pair's cells without a second glibc count
+        let dyn_cells = instr_cells(d, g);
+        let mut it = dyn_cells.split(" | ");
+        let (dn, dr) = (it.next().unwrap_or("-"), it.nth(1).unwrap_or("-"));
+        line.push_str(&format!(" {} | {dn} | {dr} |", instr_cells(l, g)));
+    }
+    line
+}
+
+/// One line of `<bench>.compare.tsv` (`COMPARE_TSV_HEADER`).
+fn compare_tsv_line(row: &str, c: &CompareCells) -> String {
+    let num = |c: Option<(f64, f64, f64)>| c.map_or("\t\t".to_string(), |(m, lo, hi)| format!("{m:.2}\t{lo:.2}\t{hi:.2}"));
+    format!("{row}\t{}\t{}\t{}\t{}\t{}\t{}\n", num(c.glibc_dyn), num(c.niji), median_ratio(c.niji, c.glibc_dyn), num(c.glibc_static), num(c.niji_dyn), median_ratio(c.niji_dyn, c.glibc_dyn))
 }
 
 /// The build groups of `measure.tsv`, in column order (bench/parity-measure.tsv has the same 47 columns).
@@ -2671,6 +2784,96 @@ ctr	short	1
         per.insert("cbench_a".into(), (3, vec![])); // three rows in the binary
         let env = row_env(&mut per, &rows[..1]);
         assert_eq!(env.get("cbench_a").map(String::as_str), Some("r,out"));
+    }
+
+    // BENCH-COMPARE-LIBC: no spec clause (developer tooling). The libniji dynamic build links libniji's
+    // libc.so.6 (libm.so.6 for the libm bench), never an archive or the host's start files, under libniji's own
+    // loader, and finds its libraries through RUNPATH alone (the fixed environment has no LD_LIBRARY_PATH).
+    #[test]
+    fn niji_dynamic_build_links_libniji_libc_so_under_its_loader() {
+        let root = Path::new("/r");
+        for name in ["cbench_opt", "cbench_libm"] {
+            let (cmd, exe) = c_build_command(root, name, Build::NijiDynamic);
+            let a: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+            assert_eq!(exe, root.join(format!("target/niji/bench/{name}.niji-dynamic")));
+            assert_eq!(a.last().map(String::as_str), Some(exe.to_str().unwrap()), "{a:?}");
+            for want in ["-nostdlib", "-Wl,--dynamic-linker=/r/target/niji/ld-linux-x86-64.so.2", "-Wl,-rpath,$ORIGIN/..", "-Wl,--enable-new-dtags", "/r/target/niji/niji-crt1.o", "/r/target/niji/libc.so.6"] {
+                assert!(a.iter().any(|x| x == want), "{name}: {want} missing from {a:?}");
+            }
+            assert!(!a.iter().any(|x| x == "-static" || x.ends_with(".a") && !x.ends_with("libc_nonshared.a")), "{name}: {a:?}");
+            assert_eq!(a.iter().any(|x| x == "/r/target/niji/libm.so.6"), name == "cbench_libm", "{name}: {a:?}");
+        }
+        // every build has its own program; --no-build finds the same names
+        let names: std::collections::BTreeSet<String> = [Build::Niji, Build::NijiV3, Build::NijiSorted, Build::NijiDynamic, Build::HostDynamic, Build::HostStatic].into_iter().map(|b| exe_name("x", b)).collect();
+        assert_eq!(names.len(), 6, "{names:?}");
+        // a staged tree unpacked elsewhere: the recorded interpreter is missing, so the column is left empty
+        let elf = |interp: &str| {
+            let mut b = vec![0u8; 256];
+            b[..6].copy_from_slice(b"\x7fELF\x02\x01");
+            b[0x20..0x28].copy_from_slice(&64u64.to_le_bytes());
+            b[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+            b[0x38..0x3a].copy_from_slice(&2u16.to_le_bytes());
+            b[64..68].copy_from_slice(&1u32.to_le_bytes());
+            b[120..124].copy_from_slice(&3u32.to_le_bytes());
+            b[128..136].copy_from_slice(&200u64.to_le_bytes());
+            b[152..160].copy_from_slice(&40u64.to_le_bytes());
+            b[200..200 + interp.len()].copy_from_slice(interp.as_bytes());
+            b
+        };
+        assert_eq!(elf_interp(&elf("/nonexistent/ld.so")).as_deref(), Some("/nonexistent/ld.so"));
+        assert_eq!(elf_interp(&elf("/x")[..150]), None, "truncated");
+        assert_eq!(elf_interp(b"#!/bin/sh\n"), None);
+        let dir = std::env::temp_dir().join(format!("xtask-niji-dyn-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (gone, here) = (dir.join("gone"), dir.join("here"));
+        fs::write(&gone, elf("/nonexistent/ld.so")).unwrap();
+        fs::write(&here, elf("/")).unwrap();
+        assert!(dynamic_unrunnable(&gone).is_some_and(|w| w.contains("/nonexistent/ld.so")));
+        assert_eq!(dynamic_unrunnable(&here), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // BENCH-COMPARE-LIBC: no spec clause (developer tooling). Each build's cell lands under its own heading, the
+    // dynamic ratio is libniji (dynamic) over glibc (dynamic), the TSV keeps its first eleven columns and appends the
+    // dynamic ones, and a missing build leaves its cells and ratio empty.
+    #[test]
+    fn compare_table_wires_the_libniji_dynamic_column() {
+        let c = CompareCells { glibc_dyn: Some((10.0, 9.0, 11.0)), niji: Some((5.0, 4.0, 6.0)), niji_dyn: Some((12.0, 11.5, 13.0)), glibc_static: Some((8.0, 7.0, 9.0)) };
+        for counters in [false, true] {
+            let head = compare_table_head(counters);
+            let cols: Vec<&str> = head.lines().next().unwrap().split(" | ").map(|s| s.trim_matches(|ch| ch == '|' || ch == ' ')).collect();
+            let (l, g, d) = ([7.0, 0.0, 0.0, 0.0, 0.0, 0.0], [14.0, 0.0, 0.0, 0.0, 0.0, 0.0], [21.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            let line = compare_table_line("r", &c, counters.then_some((Some(&l), Some(&g), Some(&d))));
+            let cells: Vec<&str> = line.split(" | ").map(|s| s.trim_matches(|ch| ch == '|' || ch == ' ')).collect();
+            assert_eq!(cols.len(), cells.len(), "{head}{line}");
+            assert_eq!(head.lines().nth(1).unwrap().matches("|").count(), line.matches(" |").count() + 1, "{head}{line}");
+            let at = |h: &str| cells[cols.iter().position(|x| *x == h).unwrap_or_else(|| panic!("no {h} in {cols:?}"))];
+            assert_eq!(at("glibc (dynamic)"), "10.00 (9.00-11.00)");
+            assert_eq!(at("libniji"), "5.00 (4.00-6.00)");
+            assert_eq!(at("Ratio"), "0.50");
+            assert_eq!(at("libniji (dynamic)"), "12.00 (11.50-13.00)");
+            assert_eq!(at("Ratio (dynamic)"), "1.20");
+            assert_eq!(at("glibc (static)"), "8.00 (7.00-9.00)");
+            if counters {
+                assert_eq!((at("instr/op libniji"), at("instr/op glibc"), at("instr ratio")), ("7.0", "14.0", "0.50"));
+                assert_eq!((at("instr/op libniji (dynamic)"), at("instr ratio (dynamic)")), ("21.0", "1.50"));
+            }
+        }
+        let hdr: Vec<&str> = COMPARE_TSV_HEADER.trim_end().split('\t').collect();
+        assert_eq!(hdr[..11], ["row", "host_median", "host_min", "host_max", "niji_median", "niji_min", "niji_max", "ratio", "host_static_median", "host_static_min", "host_static_max"]);
+        let tsv = compare_tsv_line("r", &c);
+        let v: Vec<&str> = tsv.trim_end_matches('\n').split('\t').collect();
+        assert_eq!(v.len(), hdr.len(), "{tsv}");
+        let f = |h: &str| v[hdr.iter().position(|x| *x == h).unwrap()];
+        assert_eq!((f("host_median"), f("niji_median"), f("ratio"), f("host_static_median")), ("10.00", "5.00", "0.50", "8.00"));
+        assert_eq!((f("niji_dyn_median"), f("niji_dyn_min"), f("niji_dyn_max"), f("niji_dyn_ratio")), ("12.00", "11.50", "13.00", "1.20"));
+        // no dynamic build (a --no-build tree from before it): empty cells, no ratio
+        let none = CompareCells { niji_dyn: None, ..c };
+        let v2 = compare_tsv_line("r", &none);
+        let v2: Vec<&str> = v2.trim_end_matches('\n').split('\t').collect();
+        assert_eq!(v2.len(), hdr.len());
+        assert_eq!(v2[11..], ["", "", "", "-"]);
+        assert!(compare_table_line("r", &none, None).contains("| 0.50 | - | - | 8.00"), "{}", compare_table_line("r", &none, None));
     }
 
     #[test]
