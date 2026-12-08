@@ -4855,6 +4855,50 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// BUILD-TAG-NARROW (no spec clause: the products' build tag, D-27.22, D-27.100): the object `so` links into the
+    /// products defines `__niji_build_tag`, global, [`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes, alone in the
+    /// section asked for, holding this build's tag as the loader compares it; [`check_products_tag`] passes a
+    /// `libc.so.6` and an interpreter that both carry this build's tag and fails a pair where either carries another
+    /// (a mixed build) or none.
+    #[test]
+    fn the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it() {
+        use niji_ld::arch::Arch as _;
+        if ["cc", "readelf"].iter().any(|t| Command::new(t).arg("--version").output().is_err()) {
+            println!("skipped: no cc or readelf");
+            return;
+        }
+        let dir = Dir(std::env::temp_dir().join(format!("niji-tag-object-{}", std::process::id())));
+        fs::create_dir_all(&dir.0).unwrap();
+        let id = "src-0123456789abcdef";
+        let o = tag_object("cc", &dir.0, "t", ".rodata1", id).unwrap();
+        let readelf = |opt: &str| String::from_utf8_lossy(&Command::new("readelf").arg(opt).arg(&o).output().unwrap().stdout).into_owned();
+        // `readelf -sW`: Num: Value Size Type Bind Vis Ndx Name.
+        let syms = readelf("-sW");
+        let sym: Vec<&str> = syms.lines().find(|l| l.ends_with(" __niji_build_tag")).expect("the object defines __niji_build_tag").split_whitespace().collect();
+        assert_eq!((sym[1], sym[2], sym[3], sym[4]), ("0000000000000000", "64", "OBJECT", "GLOBAL"), "{syms}");
+        // `readelf -SW`: [Nr] Name Type Address Off Size ...
+        let secs = readelf("-SW");
+        let sec = secs.lines().find_map(|l| {
+            let (n, rest) = l.trim_start().strip_prefix('[')?.split_once(']')?;
+            (n.trim() == sym[6]).then(|| rest.split_whitespace().map(str::to_owned).collect::<Vec<_>>())
+        });
+        let sec = sec.unwrap_or_else(|| panic!("no section {}: {secs}", sym[6]));
+        assert_eq!((sec[0].as_str(), sec[4].as_str()), (".rodata1", "000040"), "{secs}");
+        assert!(carries_tag(&fs::read(&o).unwrap(), id), "the object does not hold the tag {id}");
+        let product = |t: &[u8]| [b"\x7fELF....".as_slice(), &niji_ld::start::private::tag(std::str::from_utf8(t).unwrap()), b"rest"].concat();
+        let both = |libc: &[u8], ld: &[u8]| {
+            fs::write(dir.0.join("libc.so.6"), product(libc)).unwrap();
+            fs::write(dir.0.join(niji_ld::arch::Native::INTERP), product(ld)).unwrap();
+            check_products_tag(&dir.0, id)
+        };
+        assert_eq!(both(id.as_bytes(), id.as_bytes()), Ok(()));
+        let other = b"src-fedcba9876543210";
+        assert!(both(other, id.as_bytes()).is_err_and(|e| e.contains("libc.so.6") && e.contains("does not carry")), "libc.so.6 of another build");
+        assert!(both(id.as_bytes(), other).is_err_and(|e| e.contains(niji_ld::arch::Native::INTERP) && e.contains("does not carry")), "an interpreter of another build");
+        fs::remove_file(dir.0.join("libc.so.6")).unwrap();
+        assert!(check_products_tag(&dir.0, id).is_err(), "no libc.so.6");
+    }
+
     #[test]
     fn a_fixed_tag_replaces_the_source_hash_and_only_a_fixed_one() {
         // no spec clause (PLANTS-BUILD-2): a plants run's constant tag is the tag, whatever the sources; without one (or an
