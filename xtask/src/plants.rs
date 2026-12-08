@@ -49,6 +49,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
 mod reach;
+mod reset;
 use reach::Reader;
 
 /// Exit status: every plant CAUGHT (or EQUIVALENT).
@@ -1140,6 +1141,12 @@ pub struct Synced {
 /// old text, and a path the tree lacks is deleted. A second rsync pass that only compares (`-n`) must then find
 /// nothing to change, else the copy is not used.
 pub fn sync_warm(src: &Path, copy: &Path) -> Result<Synced, String> {
+    // PLANTS-COPY-RESET-OUTPUTS: the pre-plant links a killed run left (they include a `CACHEDIR.TAG`, which would
+    // make the prune below take them for a cargo target directory).
+    let backup = copy.join(reset::BACKUP);
+    if fs::symlink_metadata(&backup).is_ok() {
+        remove_all(&backup)?;
+    }
     let mut pruned = 0;
     for t in ["target", "fuzz/target"] {
         let t = copy.join(t);
@@ -1359,6 +1366,15 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
     if step("mkdir", fs::create_dir(&logs).map_err(|e| e.to_string())).is_err() {
         return stop(out, EXIT_SURVIVED);
     }
+    // PLANTS-COPY-RESET-OUTPUTS: the moment before the copy is made: a tree file changed after it is not what the copy
+    // was made from.
+    let start_mark = match reset::mark(&logs.join(".copy-start")) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("{pre} mark failed: {e}");
+            return stop(out, EXIT_SURVIVED);
+        }
+    };
     // PLANTS-WARM-COPY: this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
     // otherwise a cold copy in `--dir`, as without one.
     let mut warm: Option<Warm> = None;
@@ -1405,6 +1421,15 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
             return stop(out, EXIT_REFUSED);
         }
     }
+    // PLANTS-COPY-RESET-OUTPUTS: the moment the copy equals the tree; a copy file written after it is stashed by each
+    // plant's snapshot ([`reset::snapshot`]).
+    let marks = match reset::mark(&logs.join(".copy-ready")) {
+        Ok(ready) => reset::Marks { start: start_mark, ready },
+        Err(e) => {
+            eprintln!("{pre} mark failed: {e}");
+            return stop(out, EXIT_SURVIVED);
+        }
+    };
     let plants: Vec<&Plant> = share.iter().map(|&i| &cfg.plants[i]).collect();
     // PLANTS-UNGROUPED-MUTANTS: a plant's products are built ungrouped (a compile only: a mutant's behaviour does not
     // depend on the start-up layout) unless the plant measures the layout ([`targets_layout`] or `layout:traced`).
@@ -1522,8 +1547,24 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
                 continue;
             }
         };
+        // PLANTS-COPY-RESET-OUTPUTS: the copy as this plant finds it, put back after it (every file its build and
+        // command wrote, not only the planted one), so the next plant's verdict is the one it gets alone.
+        let snap_start = Instant::now();
+        let snap = match reset::snapshot(&copy, &marks) {
+            Ok(s) => s,
+            Err(e) => {
+                println!("{pre} {}: ERROR: recording the copy before the plant: {e}; stopping", p.id);
+                return stop(out, EXIT_SURVIVED);
+            }
+        };
+        let snap_secs = snap_start.elapsed().as_secs_f64();
+        let (pre_hold, pre_held) = (products_hold_mutant, held);
         if let Err(e) = write_fresh(&file, &mutant) {
             error(&mut out, e);
+            if let Err(e) = reset::reset(&copy, &cfg.src, &snap, &marks) {
+                println!("{pre} {}: ERROR: resetting the copy: {e}; stopping", p.id);
+                return stop(out, EXIT_SURVIVED);
+            }
             continue;
         }
         let mut log = logs.join(format!("{}.log", p.id));
@@ -1547,6 +1588,35 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
         if let Err(e) = write_fresh(&file, &original) {
             println!("{pre} {}: ERROR: restore: {e}; stopping (the copy holds the mutant)", p.id);
             return stop(out, EXIT_SURVIVED);
+        }
+        let reset_start = Instant::now();
+        match reset::reset(&copy, &cfg.src, &snap, &marks) {
+            Ok(r) => {
+                let (paths, links, _) = snap.counts();
+                let products_note = if r.lost.is_empty() {
+                    // Every file of the target area is back as it was: so are the products.
+                    products_hold_mutant = pre_hold;
+                    held = pre_held;
+                    String::new()
+                } else {
+                    products_hold_mutant = true;
+                    let shown: Vec<&str> = r.lost.iter().take(5).map(String::as_str).collect();
+                    format!(" ({}{}; the products are rebuilt before the next plant that reads them)", shown.join(", "), if r.lost.len() > 5 { ", ..." } else { "" })
+                };
+                println!(
+                    "{pre} {}: copy reset to its pre-plant state (recorded {paths} paths, {links} hard links, in {snap_secs:.2}s; reset in {:.2}s: {} source paths restored, {} target paths put back, {} added paths removed, {} rewritten in place removed{products_note})",
+                    p.id,
+                    reset_start.elapsed().as_secs_f64(),
+                    r.restored,
+                    r.relinked,
+                    r.removed,
+                    r.lost.len()
+                );
+            }
+            Err(e) => {
+                println!("{pre} {}: ERROR: resetting the copy after the plant: {e}; stopping (the copy may hold the plant's outputs)", p.id);
+                return stop(out, EXIT_SURVIVED);
+            }
         }
         let rc = match rc {
             Ok(rc) => rc,
@@ -1602,38 +1672,51 @@ mod tests {
         Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], copies: 1, warm: None }
     }
 
-    /// The toy's products: `product.txt`, a copy of `src/value.txt`; every build appends a line to `builds.txt`.
-    const BUILD: &str = "cp src/value.txt product.txt && echo built >> builds.txt";
     const PRODUCT_CHECK: &str = "grep -q answer=42 product.txt || { echo WRONG-PRODUCT; exit 1; }";
+
+    /// A record file beside the toy tree `src`, outside every copy (PLANTS-COPY-RESET-OUTPUTS: what a plant's build or
+    /// command writes in the copy is undone after it).
+    fn record(src: &Path, name: &str) -> PathBuf {
+        src.parent().unwrap().join(name)
+    }
 
     // no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a plant seen only through the products is CAUGHT (the baseline
     // products alone would let it survive); a command that does not use them reuses the build, which is first rebuilt
     // unmutated when the plant before left its mutant in it and the command reads them (PLANTS-PRODUCTS-ONCE: one that
-    // reads none is not rebuilt for)
+    // reads none is not rebuilt for). PLANTS-COPY-RESET-OUTPUTS: the mutant is left in the products only when the build
+    // rewrote a product in place (here `cp` onto `target/product.txt`: the reset cannot put it back and removes it);
+    // a build that replaces its products (a new file renamed over each) has them put back exactly, and nothing is
+    // rebuilt
     #[test]
     fn a_products_command_gets_the_products_rebuilt_with_the_mutant() {
-        let (src, dir) = toy("products");
-        let plants = format!(
-            "u1 | src/value.txt | perl:s/(answer=42\\n)other=7/$1other=8/ | {CHECK} | equivalent:other= is not read\n\
-             pr | src/value.txt | lit:answer=42 ==> answer=43 | {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n\
-             u3 | src/value.txt | perl:s/answer=42/answer=46/ | {CHECK} | msg:WRONG-ANSWER\n\
-             u2 | src/value.txt | perl:s/answer=42/answer=44/ | {CHECK} | msg:WRONG-ANSWER\n"
-        );
-        let mut cfg = config(&src, &dir, &plants);
-        cfg.prepare = sh(BUILD);
-        cfg.uses_products = |_, ps| ps.iter().map(|p| p.cmd.contains("product.txt")).collect();
-        // `u2`'s command reads the products (as a unit test may) without using its plant's.
-        cfg.reads_products = |_, ps| ps.iter().map(|p| p.id == "u2").collect();
-        let out = run(&cfg);
-        assert_eq!(out.verdicts, vec![("u1".into(), Verdict::Equivalent), ("pr".into(), Verdict::Caught), ("u3".into(), Verdict::Caught), ("u2".into(), Verdict::Caught)]);
-        assert_eq!(out.code, EXIT_OK);
-        // The baseline, `pr` with its mutant, the unmutated rebuild before `u2`; none for `u1` or `u3`.
-        assert_eq!(fs::read_to_string(dir.join("src/builds.txt")).unwrap().lines().count(), 3);
-        assert!(dir.join("logs/pr.so.log").is_file() && dir.join("logs/u2.so-restore.log").is_file());
-        assert!(!dir.join("logs/u1.so.log").exists() && !dir.join("logs/u1.so-restore.log").exists());
-        assert!(!dir.join("logs/u3.so.log").exists() && !dir.join("logs/u3.so-restore.log").exists());
-        assert_eq!(fs::read_to_string(dir.join("src/product.txt")).unwrap(), "answer=42\nother=7\nother=7\n");
-        let _ = fs::remove_dir_all(src.parent().unwrap());
+        for (name, write, restores) in [("products", "cp src/value.txt target/product.txt", true), ("products-renamed", "cp src/value.txt target/p.new && mv target/p.new target/product.txt", false)] {
+            let (src, dir) = toy(name);
+            let check = "grep -q answer=42 target/product.txt || { echo WRONG-PRODUCT; exit 1; }";
+            let plants = format!(
+                "u1 | src/value.txt | perl:s/(answer=42\\n)other=7/$1other=8/ | {CHECK} | equivalent:other= is not read\n\
+                 pr | src/value.txt | lit:answer=42 ==> answer=43 | {check} | msg:WRONG-PRODUCT\n\
+                 u3 | src/value.txt | perl:s/answer=42/answer=46/ | {CHECK} | msg:WRONG-ANSWER\n\
+                 u2 | src/value.txt | perl:s/answer=42/answer=44/ | {CHECK} | msg:WRONG-ANSWER\n"
+            );
+            let mut cfg = config(&src, &dir, &plants);
+            let builds = record(&src, "builds.txt");
+            cfg.prepare = sh(&format!("mkdir -p target && {write} && echo built >> {}", builds.display()));
+            cfg.uses_products = |_, ps| ps.iter().map(|p| p.id == "pr").collect();
+            // `u2`'s command reads the products (as a unit test may) without using its plant's.
+            cfg.reads_products = |_, ps| ps.iter().map(|p| p.id == "u2").collect();
+            let out = run(&cfg);
+            assert_eq!(out.verdicts, vec![("u1".into(), Verdict::Equivalent), ("pr".into(), Verdict::Caught), ("u3".into(), Verdict::Caught), ("u2".into(), Verdict::Caught)], "{name}");
+            assert_eq!(out.code, EXIT_OK);
+            // The baseline, `pr` with its mutant, (rewritten in place) the unmutated rebuild before `u2`; none for
+            // `u1` or `u3`.
+            assert_eq!(fs::read_to_string(&builds).unwrap().lines().count(), if restores { 3 } else { 2 }, "{name}");
+            assert!(dir.join("logs/pr.so.log").is_file());
+            assert_eq!(dir.join("logs/u2.so-restore.log").is_file(), restores, "{name}");
+            assert!(!dir.join("logs/u1.so.log").exists() && !dir.join("logs/u1.so-restore.log").exists());
+            assert!(!dir.join("logs/u3.so.log").exists() && !dir.join("logs/u3.so-restore.log").exists());
+            assert_eq!(fs::read_to_string(dir.join("src/target/product.txt")).unwrap(), "answer=42\nother=7\nother=7\n", "{name}");
+            let _ = fs::remove_dir_all(src.parent().unwrap());
+        }
     }
 
     // no spec clause (PLANTS-UNGROUPED-MUTANTS): an ordinary plant's products (and its baseline) are built ungrouped, a
@@ -1643,24 +1726,26 @@ mod tests {
     fn ordinary_plants_build_ungrouped_and_layout_plants_traced() {
         let (src, dir) = toy("layout");
         let product = "grep -q answer=42 product.txt || { echo WRONG-PRODUCT; exit 1; }";
+        let (builds, cmds) = (record(&src, "builds.txt"), record(&src, "cmds.txt"));
+        let c = cmds.display();
         let plants = format!(
-            "or | src/value.txt | lit:answer=42 ==> answer=43 | echo cmd-or=$NIJI_LAYOUT_TRACE >> cmds.txt; {product} | msg:WRONG-PRODUCT\n\
-             mk | src/value.txt | perl:s/answer=42/answer=44/ | echo cmd-mk=$NIJI_LAYOUT_TRACE >> cmds.txt; {product} | msg:WRONG-PRODUCT | layout:traced\n\
-             nm | src/value.txt | lit:answer=42 ==> answer=45 | echo hot_text_products cmd-nm=$NIJI_LAYOUT_TRACE >> cmds.txt; {product} | msg:WRONG-PRODUCT\n"
+            "or | src/value.txt | lit:answer=42 ==> answer=43 | echo cmd-or=$NIJI_LAYOUT_TRACE >> {c}; {product} | msg:WRONG-PRODUCT\n\
+             mk | src/value.txt | perl:s/answer=42/answer=44/ | echo cmd-mk=$NIJI_LAYOUT_TRACE >> {c}; {product} | msg:WRONG-PRODUCT | layout:traced\n\
+             nm | src/value.txt | lit:answer=42 ==> answer=45 | echo hot_text_products cmd-nm=$NIJI_LAYOUT_TRACE >> {c}; {product} | msg:WRONG-PRODUCT\n"
         );
         let mut cfg = config(&src, &dir, &plants);
-        cfg.prepare = sh("cp src/value.txt product.txt && echo \"$(head -1 src/value.txt) layout=$NIJI_LAYOUT_TRACE\" >> builds.txt");
+        cfg.prepare = sh(&format!("cp src/value.txt product.txt && echo \"$(head -1 src/value.txt) layout=$NIJI_LAYOUT_TRACE\" >> {}", builds.display()));
         // Only the ordinary plant's command is known to read the products: the layout plants rebuild regardless.
         cfg.uses_products = |_, ps| ps.iter().map(|p| p.id == "or").collect();
         let out = run(&cfg);
         assert_eq!(out.verdicts, vec![("or".into(), Verdict::Caught), ("mk".into(), Verdict::Caught), ("nm".into(), Verdict::Caught)]);
         assert_eq!(out.code, EXIT_OK);
         // Baseline ungrouped, then traced; then each plant's mutant in its own layout.
-        let builds = fs::read_to_string(dir.join("src/builds.txt")).unwrap();
+        let builds = fs::read_to_string(&builds).unwrap();
         assert_eq!(builds, "answer=42 layout=ungrouped\nanswer=42 layout=1\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
         assert!(dir.join("logs/so.log").is_file() && dir.join("logs/so-traced.log").is_file());
         // The baseline of each command, then the plant's run, each in the plant's layout.
-        let cmds = fs::read_to_string(dir.join("src/cmds.txt")).unwrap();
+        let cmds = fs::read_to_string(&cmds).unwrap();
         assert_eq!(cmds, "cmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\ncmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\n");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
@@ -1671,11 +1756,12 @@ mod tests {
         let (src, dir) = toy("ungrouped");
         let plants = format!("pr | src/value.txt | lit:answer=42 ==> answer=43 | {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n");
         let mut cfg = config(&src, &dir, &plants);
-        cfg.prepare = sh("cp src/value.txt product.txt && echo layout=$NIJI_LAYOUT_TRACE >> builds.txt");
+        let builds = record(&src, "builds.txt");
+        cfg.prepare = sh(&format!("cp src/value.txt product.txt && echo layout=$NIJI_LAYOUT_TRACE >> {}", builds.display()));
         cfg.uses_products = |_, ps| vec![true; ps.len()];
         let out = run(&cfg);
         assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught)]);
-        assert_eq!(fs::read_to_string(dir.join("src/builds.txt")).unwrap(), "layout=ungrouped\nlayout=ungrouped\n");
+        assert_eq!(fs::read_to_string(&builds).unwrap(), "layout=ungrouped\nlayout=ungrouped\n");
         assert!(!dir.join("logs/so-traced.log").exists());
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
@@ -1686,17 +1772,19 @@ mod tests {
     #[test]
     fn every_build_of_a_run_gets_one_build_tag() {
         let (src, dir) = toy("tag");
+        let (builds, cmds) = (record(&src, "builds.txt"), record(&src, "cmds.txt"));
         let plants = format!(
-            "pr | src/value.txt | lit:answer=42 ==> answer=43 | echo cmd=${} >> cmds.txt; {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n\
+            "pr | src/value.txt | lit:answer=42 ==> answer=43 | echo cmd=${} >> {}; {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n\
              p2 | src/value.txt | lit:answer=42 ==> answer=44 | {PRODUCT_CHECK} | msg:WRONG-PRODUCT\n",
-            crate::so::PLANTS_TAG_ENV
+            crate::so::PLANTS_TAG_ENV,
+            cmds.display()
         );
         let mut cfg = config(&src, &dir, &plants);
-        cfg.prepare = sh(&format!("cp src/value.txt product.txt && echo ${} >> builds.txt", crate::so::PLANTS_TAG_ENV));
+        cfg.prepare = sh(&format!("cp src/value.txt product.txt && echo ${} >> {}", crate::so::PLANTS_TAG_ENV, builds.display()));
         cfg.uses_products = |_, ps| vec![true; ps.len()];
         let out = run(&cfg);
         assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught), ("p2".into(), Verdict::Caught)]);
-        let builds = fs::read_to_string(dir.join("src/builds.txt")).unwrap();
+        let builds = fs::read_to_string(&builds).unwrap();
         let tags: std::collections::BTreeSet<&str> = builds.lines().collect();
         assert!(builds.lines().count() >= 3, "the baseline and each mutant built: {builds:?}");
         assert_eq!(tags.len(), 1, "one tag for every build of the run: {builds:?}");
@@ -1704,7 +1792,7 @@ mod tests {
         // child inherits that run's tag, which would hide a `run_logged` that sets none.
         assert_eq!(tags, std::collections::BTreeSet::from([run_build_tag().as_str()]), "{builds:?}");
         assert!(run_build_tag().starts_with("plants-") && run_build_tag().len() > "plants-".len());
-        let cmds = fs::read_to_string(dir.join("src/cmds.txt")).unwrap();
+        let cmds = fs::read_to_string(&cmds).unwrap();
         assert!(cmds.lines().all(|l| l == format!("cmd={}", tags.iter().next().unwrap())), "{cmds:?}");
         // PLANTS-WARM-COPY-2: in a warm copy every build and command of every run gets that copy's one tag, and
         // another copy gets another; never the run's tag (new each run: the tagged crates would rebuild every run).
@@ -1919,6 +2007,45 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
+    // no spec clause (PLANTS-COPY-RESET-OUTPUTS, team finding #29): every file a plant's command wrote in the copy is
+    // put back after the plant, however the command ended (failed after writing, killed by --timeout half-way), in the
+    // source area (a generated file the tree holds, one a baseline made) and in target/ (a file only the mutant makes),
+    // so a later plant whose command does not regenerate them gets the verdict it gets alone; in a cold copy and a warm
+    // one alike
+    #[test]
+    fn a_plant_never_sees_files_an_earlier_plants_command_wrote() {
+        let (src, dir) = toy("leftovers");
+        fs::create_dir_all(src.join("gen")).unwrap();
+        fs::write(src.join("gen/out.txt"), "answer=42\nother=7\nother=7\n").unwrap();
+        fs::write(src.join("src/note.txt"), "# a note\n").unwrap();
+        let regen = "cp src/value.txt gen/out.txt && cp src/value.txt gen/made.txt";
+        // gen/made.txt is made by A's baseline (B alone has none).
+        let reads = "grep -q answer=42 gen/out.txt && { test ! -e gen/made.txt || grep -q answer=42 gen/made.txt; } && test ! -e target/marker || { echo LEFTOVER; exit 1; }";
+        let b = |id: &str| format!("{id} | src/note.txt | lit:a note ==> a note, {id} | {reads} | equivalent:a comment\n");
+        let plants = [
+            format!("A | src/value.txt | lit:answer=42 ==> answer=43 | {regen} && grep -q answer=42 gen/out.txt || {{ echo A-WRONG; exit 1; }} | msg:A-WRONG\n"),
+            b("B1"),
+            format!("D | src/value.txt | lit:answer=42 ==> answer=47 | if grep -q answer=47 src/value.txt; then echo answer=0 > gen/out.txt; echo answer=0 > gen/made.txt; sleep 60; fi; true\n"),
+            b("B2"),
+            format!("E | src/value.txt | lit:answer=42 ==> answer=48 | if grep -q answer=48 src/value.txt; then mkdir -p target && touch target/marker && echo E-WRONG && exit 1; fi | msg:E-WRONG\n"),
+            b("B3"),
+        ]
+        .concat();
+        let base = src.parent().unwrap().to_path_buf();
+        for (n, warm) in [None, Some(base.join("warm"))].into_iter().enumerate() {
+            let mut cfg = Config { warm, ..config(&src, &base.join(format!("run-{n}")), &plants) };
+            cfg.timeout = 3;
+            let out = run(&cfg);
+            let v = |id: &str, v: Verdict| (id.to_string(), v);
+            assert_eq!(out.verdicts, vec![v("A", Verdict::Caught), v("B1", Verdict::Equivalent), v("D", Verdict::Caught), v("B2", Verdict::Equivalent), v("E", Verdict::Caught), v("B3", Verdict::Equivalent)], "run {n}");
+            assert_eq!(out.code, EXIT_OK, "run {n}");
+        }
+        // Alone, B gets the same verdict.
+        let out = run(&config(&src, &base.join("alone"), &b("B1")));
+        assert_eq!(out.verdicts, vec![("B1".to_string(), Verdict::Equivalent)]);
+        let _ = fs::remove_dir_all(&base);
+    }
+
     // no spec clause (PLANTS-WARM-COPY): a run in the role's warm copy judges as a cold run does, and the next run brings
     // the copy back to the tree by content: a mutant a killed run left (its mtime older than the build made from it) is
     // written again with a fresh mtime, an unchanged file keeps its mtime, a path the tree lacks goes, and target/ keeps
@@ -1954,13 +2081,16 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             fs::set_permissions(copy.join("target/tmp/t"), fs::Permissions::from_mode(0o000)).unwrap();
         }
+        // A killed run's pre-plant links (PLANTS-COPY-RESET-OUTPUTS): its CACHEDIR.TAG must not save them from the prune.
+        fs::create_dir_all(copy.join(reset::BACKUP).join("target")).unwrap();
+        fs::write(copy.join(reset::BACKUP).join("target/CACHEDIR.TAG"), "tag").unwrap();
         let before = std::time::SystemTime::now();
         let s = sync_warm(&src, &copy).unwrap();
         assert_eq!((s.written, s.deleted), (1, 1), "only the left mutant rewritten, only stray.txt deleted");
         assert_eq!(fs::read_to_string(&left).unwrap(), "answer=42\nother=7\nother=7\n");
         assert!(fs::metadata(&left).unwrap().modified().unwrap() >= before, "the rewritten file has a fresh mtime");
         assert_eq!(fs::metadata(copy.join("src/keep.txt")).unwrap().modified().unwrap(), old, "an unchanged file is not rewritten");
-        for gone in ["stray.txt", "target/niji", "target/tmp", "target/needed.sh", "target/debug/niji-deps", "target/debug/xtask", "fuzz/target/x"] {
+        for gone in [reset::BACKUP, "stray.txt", "target/niji", "target/tmp", "target/needed.sh", "target/debug/niji-deps", "target/debug/xtask", "fuzz/target/x"] {
             assert!(fs::symlink_metadata(copy.join(gone)).is_err(), "{gone} kept in the warm copy");
         }
         for kept in ["target/CACHEDIR.TAG", "target/debug/deps/kept", "target/debug/.fingerprint/a", "target/product/ld-pie/release/.fingerprint"] {

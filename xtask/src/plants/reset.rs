@@ -336,3 +336,126 @@ pub fn reset(copy: &Path, src: &Path, snap: &Snapshot, marks: &Marks) -> Result<
     }
     Ok(r)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+
+    fn w(root: &Path, rel: &str, text: &str) {
+        let p = root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+
+    fn read(root: &Path, rel: &str) -> String {
+        fs::read_to_string(root.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    }
+
+    fn mode(root: &Path, rel: &str) -> u32 {
+        fs::symlink_metadata(root.join(rel)).unwrap().mode() & 0o7777
+    }
+
+    fn chmod(root: &Path, rel: &str, mode: u32) {
+        fs::set_permissions(root.join(rel), fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn ctime(p: &Path) -> Mark {
+        let m = fs::symlink_metadata(p).unwrap();
+        (m.ctime(), m.ctime_nsec())
+    }
+
+    /// A mark later than every time of `after` (the file system's clock is coarse: a mark taken at once may share
+    /// their tick).
+    fn mark_after(dir: &Path, after: &[PathBuf]) -> Mark {
+        let last = after.iter().map(|p| ctime(p)).max().unwrap();
+        loop {
+            let m = mark(&dir.join(".mark")).unwrap();
+            if m > last {
+                return m;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    // no spec clause (PLANTS-COPY-RESET-OUTPUTS): every kind of change a plant's build or command makes in a copy is
+    // undone: in the source area a file rewritten, removed, added or made executable, a directory removed or added,
+    // a symlink pointed elsewhere, a file a baseline wrote (not in the tree) changed; in target/ a file replaced, removed
+    // or added, a directory made unreadable; a target/ file rewritten in place is removed and reported lost; cargo's
+    // cache entries are left to cargo. A tree file changed during the run is refused, not copied.
+    #[test]
+    fn a_reset_undoes_every_kind_of_change() {
+        let base = std::env::temp_dir().join(format!("xtask-plants-reset-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (src, copy) = (base.join("tree"), base.join("copy"));
+        for root in [&src, &copy] {
+            w(root, "a.txt", "a\n");
+            w(root, "c.sh", "c\n");
+            w(root, "u.txt", "u\n");
+            w(root, "d/b.txt", "b\n");
+            w(root, "d2/f.txt", "f\n");
+            symlink("a.txt", root.join("l")).unwrap();
+        }
+        chmod(&src, "c.sh", 0o644);
+        chmod(&copy, "c.sh", 0o644);
+        let start = mark_after(&base, &[src.join("u.txt"), src.join("a.txt"), src.join("c.sh"), src.join("d/b.txt"), src.join("d2/f.txt"), src.join("l")]);
+        w(&copy, "target/keep", "keep\n");
+        w(&copy, "target/inplace", "inplace\n");
+        w(&copy, "target/gone", "gone\n");
+        w(&copy, "target/shut/inner", "inner\n");
+        w(&copy, "target/debug/.fingerprint/x", "fp\n");
+        w(&copy, "target/debug/deps/x", "dep\n");
+        w(&copy, "target/debug/uplifted", "up\n");
+        let ready = mark_after(&base, &[copy.join("target/debug/uplifted")]);
+        // A baseline command's output, written after the copy was made: only the stash has its text.
+        w(&copy, "gen.txt", "baseline\n");
+        let marks = Marks { start, ready };
+        let snap = snapshot(&copy, &marks).unwrap();
+        assert_eq!(snap.counts().1, 5, "a hard link of every target/ file outside cargo's cache entries");
+
+        // The plant.
+        w(&copy, "a.txt", "PLANTED\n");
+        fs::remove_file(copy.join("d/b.txt")).unwrap();
+        fs::remove_dir_all(copy.join("d2")).unwrap();
+        w(&copy, "n.txt", "new\n");
+        w(&copy, "nd/x/y", "new\n");
+        chmod(&copy, "c.sh", 0o755);
+        fs::remove_file(copy.join("l")).unwrap();
+        symlink("n.txt", copy.join("l")).unwrap();
+        w(&copy, "gen.txt", "PLANTED\n");
+        w(&copy, "target/keep.new", "PLANTED\n");
+        fs::rename(copy.join("target/keep.new"), copy.join("target/keep")).unwrap();
+        w(&copy, "target/inplace", "PLANTED\n");
+        fs::remove_file(copy.join("target/gone")).unwrap();
+        w(&copy, "target/added/x", "PLANTED\n");
+        w(&copy, "target/debug/deps/x", "rebuilt\n");
+        chmod(&copy, "target/shut", 0o000);
+
+        let r = reset(&copy, &src, &snap, &marks).unwrap();
+        assert_eq!(r.lost, vec!["target/inplace".to_string()]);
+        for (rel, text) in [("a.txt", "a\n"), ("d/b.txt", "b\n"), ("d2/f.txt", "f\n"), ("gen.txt", "baseline\n"), ("target/keep", "keep\n"), ("target/gone", "gone\n"), ("target/shut/inner", "inner\n"), ("target/debug/uplifted", "up\n")] {
+            assert_eq!(read(&copy, rel), text, "{rel}");
+        }
+        assert_eq!(fs::read_link(copy.join("l")).unwrap(), Path::new("a.txt"));
+        assert_eq!(mode(&copy, "c.sh"), 0o644);
+        assert_eq!(mode(&copy, "target/shut"), snap.stats["target/shut"].mode);
+        for gone in ["n.txt", "nd", "target/added", "target/inplace", BACKUP] {
+            assert!(fs::symlink_metadata(copy.join(gone)).is_err(), "{gone} is still there");
+        }
+        assert_eq!(read(&copy, "target/debug/deps/x"), "rebuilt\n", "cargo's cache is cargo's to judge");
+        assert_eq!((r.removed, r.relinked), (3, 3), "{r:?}");
+        // Nothing left to undo: a second snapshot and reset change nothing.
+        let again = snapshot(&copy, &marks).unwrap();
+        let r = reset(&copy, &src, &again, &marks).unwrap();
+        assert_eq!((r.restored, r.relinked, r.removed, r.lost.len()), (0, 0, 0, 0), "{r:?}");
+
+        // A tree file changed after the run started is not what the copy was made from: refused.
+        let snap = snapshot(&copy, &marks).unwrap();
+        w(&copy, "u.txt", "PLANTED\n");
+        w(&src, "u.txt", "changed in the tree\n");
+        let e = reset(&copy, &src, &snap, &marks).unwrap_err();
+        assert!(e.contains("u.txt") && e.contains("changed after the run started"), "{e}");
+        let _ = fs::remove_dir_all(&base);
+    }
+}
