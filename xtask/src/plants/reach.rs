@@ -374,7 +374,7 @@ fn split(name: &str, src: &str) -> Result<Items, String> {
         }
         if !(t.kind == Kind::Lit || punct(k, b'(') || punct(k, b')') || (t.kind == Kind::Ident && KEEP_ATTRS.contains(&text(&t)))) {
             if attrs.contains(&Attr::Test) {
-                return Err(format!("{name}: a #[test] is not on a module-level fn"));
+                return Err(format!("{name}: a test attribute is not on a module-level fn"));
             }
             attrs.clear();
         }
@@ -391,7 +391,7 @@ fn split(name: &str, src: &str) -> Result<Items, String> {
         return Err(format!("{name}: unbalanced braces"));
     }
     if tests != testish {
-        return Err(format!("{name}: a test attribute other than #[test] on a module-level fn"));
+        return Err(format!("{name}: a test-making attribute other than the plain test one on a module-level fn"));
     }
     // The item text: what lies outside the functions and the dropped items.
     outside.sort_unstable();
@@ -531,7 +531,7 @@ mod tests {
 mod scratch;
 use std::path::PathBuf;
 const NOTE: &str = "a { brace in a string";
-fn product() -> PathBuf { root().join("niji").join("ld.so") }
+fn product() -> PathBuf { PathBuf::from("target/niji/ld.so") }
 fn root() -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")) }
 fn model(x: char) -> bool { x == '{' || x == '\'' } // a { in a comment
 /* a block /* nested */ { */
