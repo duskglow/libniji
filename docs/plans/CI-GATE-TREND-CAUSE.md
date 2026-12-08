@@ -86,7 +86,7 @@ line say `product cache miss`.
 
 Measured (measure host, label `-measure3`): with one untracked docs file added, `so/total` took 261 s (cargo-libc
 0.0 s, `libc-archive` 200 s: the re-trace and re-link). The same tree again took 5.2 s (`product cache hit`). On the
-instr host a non-product train's build is 377 s (9ee980d0d). The mei gate builds the products twice (debug and
+instr host a non-product train's build is 377 s (9ee980d0d). The gate builds the products twice (debug and
 release); whether it pays the same miss on non-product trains is not measured here. It fits GATE-COST-1206's
 "unexplained ~2 min on non-product trains".
 
@@ -107,9 +107,9 @@ per-side split. Briefs: `handoff/CI-GATE-TREND-CAUSE/<ID>.md`.
 | # | brief | change | ci-instr saved per train | train saved |
 |---|---|---|---|---|
 | 1 | CI-INSTR-NO-ROUNDS | drop the timing rounds of cbench_memref and cbench_hot from the check; keep cbench_startup's round (its 8 max_ns rows); apply the instruction limits in the counted-only path | ~395 s rounds + 12 s settle = **~6.8 min** | the late margin, median 2.6-3.6 min, on 40-86% of trains: ci-instr leaves the critical path |
-| 2 | CI-INSTR-NIJI-ONLY-COUNTS | count only the libniji side in CI (limits are libniji-only; the glibc ratios are informational and the merge bench keeps them) | 61% of 625 s = **~6.3 min** | keke time; the trend metric |
+| 2 | CI-INSTR-NIJI-ONLY-COUNTS | count only the libniji side in CI (limits are libniji-only; the glibc ratios are informational and the merge bench keeps them) | 61% of 625 s = **~6.3 min** | instr-host time; the trend metric |
 | 3 | PRODUCT-CACHE-KEY-INPUTS | key the product set and trace caches on product inputs, not the whole tree; prove the input list with a read trace | **~6 min** on non-product trains (377 -> ~10 s; 61% of trains since 11-24) | the same in the gate if it misses too (measure first) |
-| 4 | CI-INSTR-COUNT-ONE-PASS | a counted run counts 1 round per row, not 7 (`ctr_end` divides by the iterations actually run) | ~6/7 of what remains after #2: **~3.5 min** | keke time |
+| 4 | CI-INSTR-COUNT-ONE-PASS | a counted run counts 1 round per row, not 7 (`ctr_end` divides by the iterations actually run) | ~6/7 of what remains after #2: **~3.5 min** | instr-host time |
 | 5 | (owe #298, briefed) | narrow NIJI_BUILD_TAG | ~95 s per release build on product trains | per GATE-COST |
 
 #1-#4 together bring the instr check from 1,426 s to about 7 min on a non-product train, and from 2,086 s to about
