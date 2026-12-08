@@ -1,4 +1,4 @@
-# DIFFERENCES-DOC-FRAGMENTS: handoff (shift 2)
+# DIFFERENCES-DOC-FRAGMENTS: handoff (shift 3, COMPLETE)
 
 Branch task/differences-doc-fragments; role keke:~/w/n2. Decision D-X.194 (records/decisions/D-X/D-X.194.toml).
 Claim: team #20.
@@ -49,13 +49,13 @@ Claim: team #20.
 * ops/ci.py train_owned_files: read next's views.toml too (not only the merge base's), so a branch older than this
   landing that hand-edits the document is held instead of having its row dropped by the train's regeneration.
 
+## Status (shift 3): COMPLETE
+
+* keke differences-doc-fragments-gate2 rc 0 (9 suites, 759 tests) and differences-doc-fragments-plants2 rc 0 (11/11
+  CAUGHT; handoff/DIFFERENCES-DOC-FRAGMENTS-plants.txt), both at code head 7633ca5b1.
+* precheck on the role at fae2ac945: GREEN (35 checks); `ops handback-check` at fae2ac945: rc 0.
+* Team note #35 (re claim #20): how to write a fragment once this lands.
+
 ## Next step
 
-1. `ssh keke '~/bin/jobwait differences-doc-fragments-gate2 differences-doc-fragments-plants2'` (rc 3 = call again).
-2. scp keke:/dev/shm/claude/DIFFERENCES-DOC-FRAGMENTS/plants-2/results.txt to handoff/DIFFERENCES-DOC-FRAGMENTS-plants.txt;
-   check handoff/reports/DIFFERENCES-DOC-FRAGMENTS.json (head = the commit gated); commit, push, sync (prose/handoff
-   only after the jobs, so they stay valid).
-3. On the role: `cargo xtask precheck --jobs differences-doc-fragments-gate2,differences-doc-fragments-plants2 --head <sha>`.
-4. `ops handback-check DIFFERENCES-DOC-FRAGMENTS --head <sha> --jobs "keke:differences-doc-fragments-gate2, keke:differences-doc-fragments-plants2"`.
-5. Team post: note re #20 (how to write a fragment once landed). Hand back COMPLETE with the liella-ops list above and
-   the merge demo (fragments rc 0; old way CONFLICT).
+None for the developer. After landing: the liella-ops items above (coordinator).

@@ -1,6 +1,6 @@
 {"task": "DIFFERENCES-DOC-FRAGMENTS",
  "result": "docs/differences-from-glibc.md becomes a train-owned records-gen view of 403 per-row fragments in docs/differences.d/ (D-X.194); regeneration identical but for the generated line and two explained repairs; concurrent rows merge without conflict",
- "branch": "task/differences-doc-fragments", "head": "7633ca5b1",
+ "branch": "task/differences-doc-fragments", "head": "fae2ac945",
  "jobs": [{"host": "keke", "label": "differences-doc-fragments-gate2"}, {"host": "keke", "label": "differences-doc-fragments-plants2"}],
  "rulings": [],
  "informational": [
