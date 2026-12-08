@@ -225,7 +225,7 @@ pub(crate) fn handler_possible() -> bool {
 /// scanned until one has a handler (1).
 extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan) -> c_int {
     if scan.key.get() == 0 {
-        let key = info.dlpi_adds.saturating_add(info.dlpi_subs).min(u64::MAX >> 1).max(1);
+        let key = info.dlpi_adds.saturating_add(info.dlpi_subs).clamp(1, u64::MAX >> 1);
         scan.key.set(key);
         let kept = HANDLER_OBJECTS.load(Acquire);
         if kept >> 1 == key {
