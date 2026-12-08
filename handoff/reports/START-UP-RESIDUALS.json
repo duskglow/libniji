@@ -1,6 +1,6 @@
 {"task": "START-UP-RESIDUALS",
  "result": "F-04 cut: loader stack at main 41,128 -> 33,304 B (44 -> 36 KiB resident), -2 faults, -340..-357 user and -8.2k..-8.6k kernel instr per dynamic start; (a) still a per-library gap (28.0k vs 12.2k instr per object), attribution not measured",
- "branch": "task/start-up-residuals", "head": null,
+ "branch": "task/start-up-residuals", "head": "41cb09a23",
  "jobs": [{"host": "shiki", "label": "start-up-residuals-gate"}, {"host": "shiki", "label": "start-up-residuals-plants"},
           {"host": "shiki", "label": "start-up-residuals-startup"}, {"host": "shiki", "label": "start-up-residuals-base-2"},
           {"host": "shiki", "label": "start-up-residuals-after"}],

@@ -45,7 +45,9 @@ Gate `start-up-residuals-gate` (precheck + direct tier): rc 0, 7 suites, 380 pas
 `ldso_search_steps_match_reference`; finish-edges-dropped by init_order), 1 SURVIVED: trusted-slash-dropped (the
 moved secure-mode preload search). `preload`'s secure test checks only refusals; the positive case (a set-user-ID
 library in a trusted system directory loads) needs root, so this moved code has no test here. Also run:
-start-up checks (`cargo xtask test`, `NIJI_FULL_PROFILE=1` hot_text_products).
+start-up checks `start-up-residuals-startup` (`cargo xtask test`, then `NIJI_FULL_PROFILE=1` so and hot_text_products,
+40 passed on this Haswell-EP host, so with the tightened row): rc 0. All jobs ran on 41cb09a23; later commits are
+handoff/ only.
 
 ## Bounds
 
