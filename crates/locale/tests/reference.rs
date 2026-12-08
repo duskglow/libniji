@@ -125,7 +125,7 @@ fn diff_items(what: &str, theirs: Category, ours: Category, skip: &[usize], out:
 }
 
 fn words(b: &[u8]) -> Vec<u32> {
-    b.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()
+    b.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()
 }
 
 /// The zero-ended run of `tbl` from `at`.
@@ -950,10 +950,11 @@ fn generated_legacy_codesets_hold_the_references_transliterated_values() {
             for r in dump.lines().filter_map(|l| l.strip_prefix(&format!("{sib}\t"))) {
                 let [cat, kw, val] = r.split('\t').collect::<Vec<_>>()[..] else { continue };
                 let what = format!("{cat} {kw}");
-                if let Some((file, item @ Word(_))) = find(cat, kw)
-                    && !rows.iter().any(|r| r.2 == what) {
+                if let Some((file, item @ Word(_))) = find(cat, kw) {
+                    if !rows.iter().any(|r| r.2 == what) {
                         rows.push((file, item, what, val.as_bytes().to_vec()));
                     }
+                }
             }
         }
         if ProductSources(src.clone()).read(Kind::Charmap, cs.as_bytes()).is_err() {

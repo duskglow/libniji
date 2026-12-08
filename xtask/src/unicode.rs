@@ -626,10 +626,11 @@ fn generate_idna(dir: &Path) -> Result<String, String> {
         dkeys.push(c);
         ddata.extend_from_slice(&full);
         dends.push(u16::try_from(ddata.len()).map_err(|_| "IDNA decomposition data too large")?);
-        if let [a, b] = d[..]
-            && !excluded.contains(&c) {
+        if let [a, b] = d[..] {
+            if !excluded.contains(&c) {
                 compose.push(u64::from(a) << 42 | u64::from(b) << 21 | u64::from(c));
             }
+        }
     }
     compose.sort_unstable();
     if compose.iter().any(|&k| k >> 63 != 0) || ud.keys().any(|&c| c >= 1 << 21) {

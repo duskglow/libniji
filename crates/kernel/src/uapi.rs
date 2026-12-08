@@ -660,8 +660,9 @@ pub struct EpollEvent { pub events: u32, pub data: u64 }
 pub struct FdSet { pub bits: [u64; 16] }
 impl FdSet {
     pub fn set(&mut self, fd: i32) {
-        if let (Ok(i), true) = (usize::try_from(fd / 64), (0..1024).contains(&fd))
-            && let Some(w) = self.bits.get_mut(i) { *w |= 1u64 << (fd % 64); }
+        if let (Ok(i), true) = (usize::try_from(fd / 64), (0..1024).contains(&fd)) {
+            if let Some(w) = self.bits.get_mut(i) { *w |= 1u64 << (fd % 64); }
+        }
     }
     pub fn is_set(&self, fd: i32) -> bool {
         match (usize::try_from(fd / 64), (0..1024).contains(&fd)) {

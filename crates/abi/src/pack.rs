@@ -119,10 +119,11 @@ impl<'a> Packer<'a> {
     fn take(&mut self, n: usize) -> Option<usize> {
         let at = self.used;
         let end = at.checked_add(n)?;
-        if let Some(b) = &self.buf
-            && end > b.len() {
+        if let Some(b) = &self.buf {
+            if end > b.len() {
                 return None;
             }
+        }
         self.used = end;
         Some(at)
     }
@@ -146,7 +147,7 @@ impl<'a> Packer<'a> {
         let at = self.take(n.checked_mul(8)?)?;
         if let Some(b) = self.buf.as_deref_mut() {
             let dst = b.get_mut(at..at.checked_add(n.checked_mul(8)?)?)?;
-            for (chunk, a) in dst.as_chunks_mut::<8>().0.iter_mut().zip(addrs.iter().copied().chain([0])) {
+            for (chunk, a) in dst.chunks_exact_mut(8).zip(addrs.iter().copied().chain([0])) {
                 chunk.copy_from_slice(&a.to_ne_bytes());
             }
         }

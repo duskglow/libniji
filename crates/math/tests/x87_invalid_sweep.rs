@@ -343,10 +343,11 @@ fn every_long_double_function_gives_the_default_nan_for_an_invalid_encoding() {
     }
     for (f, want) in [("__fpclassifyl", "0"), ("__isnanl", "1"), ("isnanl", "1"), ("__iscanonicall", "0"), ("__finitel", "0"), ("__isinfl", "0")] {
         for neg in [false, true] {
-            if let Some(v) = classes.get(&(f.to_string(), neg))
-                && !v.contains(want) {
+            if let Some(v) = classes.get(&(f.to_string(), neg)) {
+                if !v.contains(want) {
                     bad.push(format!("classifier {f} does not classify invalid encodings as NaN: {v:?}"));
                 }
+            }
         }
     }
     std::fs::write(dir.join("x87_invalid_sweep_bad.txt"), bad.join("\n")).unwrap();

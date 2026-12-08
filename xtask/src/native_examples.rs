@@ -292,10 +292,11 @@ fn functions(asm: &str) -> BTreeMap<String, (u64, Vec<String>)> {
                 out.insert(n, (a, body));
             }
             current = Some((name.to_string(), addr, Vec::new()));
-        } else if let Some((_, _, body)) = current.as_mut()
-            && line.contains(":\t") {
+        } else if let Some((_, _, body)) = current.as_mut() {
+            if line.contains(":\t") {
                 body.push(line.to_string());
             }
+        }
     }
     if let Some((n, a, body)) = current {
         out.insert(n, (a, body));

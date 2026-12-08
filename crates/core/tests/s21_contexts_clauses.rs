@@ -91,10 +91,11 @@ fn shadow_stack_instructions() {
     let mut members = std::collections::BTreeSet::new();
     for line in String::from_utf8_lossy(&nm.stdout).lines() {
         let (Some(head), Some(sym)) = (line.split_whitespace().next(), line.split_whitespace().last()) else { continue };
-        if want.iter().any(|(names, _)| names.contains(&plain(sym).as_str()))
-            && let Some(m) = head.rsplit(':').nth(1) {
+        if want.iter().any(|(names, _)| names.contains(&plain(sym).as_str())) {
+            if let Some(m) = head.rsplit(':').nth(1) {
                 members.insert(m.to_string());
             }
+        }
     }
     let dir = scratch::Scratch::dir("shstk-members");
     let x = Command::new("ar").arg("x").arg(&libc).args(&members).current_dir(&*dir).status();
@@ -119,10 +120,11 @@ fn shadow_stack_instructions() {
         if let Some(name) = line.strip_suffix(">:").and_then(|l| l.split_once(" <")).map(|(_, n)| plain(n)) {
             bodies.entry(name.clone()).or_default();
             cur = Some(name);
-        } else if let (Some(f), Some((_, insn))) = (&cur, line.split_once(":\t"))
-            && let Some(m) = insn.split_whitespace().next() {
+        } else if let (Some(f), Some((_, insn))) = (&cur, line.split_once(":\t")) {
+            if let Some(m) = insn.split_whitespace().next() {
                 bodies.entry(f.clone()).or_default().push(m);
             }
+        }
     }
     let mut missing = Vec::new();
     for (names, insns) in want {

@@ -124,7 +124,7 @@ impl Region {
     /// otherwise the region comes back unchanged. Pure bookkeeping: each part is then owned
     /// separately.
     pub fn split_at(self, at: usize) -> Result<(Region, Region), Region> {
-        if at == 0 || at >= self.len || !at.is_multiple_of(PAGE_SIZE) || self.kind == RegionKind::Special {
+        if at == 0 || at >= self.len || at % PAGE_SIZE != 0 || self.kind == RegionKind::Special {
             return Err(self);
         }
         let hi = Region { addr: self.addr.wrapping_add(at), len: self.len.wrapping_sub(at), ..self };

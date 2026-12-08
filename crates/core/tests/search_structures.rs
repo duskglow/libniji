@@ -43,12 +43,12 @@ fn sorts_are_stable_on_both_paths() {
             } else {
                 sort_stable(&mut v, 8, &mut c)
             }
-            for w in v.as_chunks::<8>().0.iter().collect::<Vec<_>>().windows(2) {
+            for w in v.chunks_exact(8).collect::<Vec<_>>().windows(2) {
                 let (a, b) = (w[0], w[1]);
                 let idx = |e: &[u8]| u32::from_le_bytes(e[4..].try_into().unwrap());
                 assert!(key(a) < key(b) || (key(a) == key(b) && idx(a) < idx(b)), "n={n} in_place={in_place}");
             }
-            let mut idx: Vec<u32> = v.as_chunks::<8>().0.iter().map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
+            let mut idx: Vec<u32> = v.chunks_exact(8).map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
             idx.sort();
             assert_eq!(idx, (0..n as u32).collect::<Vec<_>>(), "a permutation");
         }
@@ -66,7 +66,7 @@ fn inconsistent_comparators_keep_a_permutation() {
         1 => Ordering::Equal,
         _ => Ordering::Greater,
     });
-    let mut idx: Vec<u32> = v.as_chunks::<8>().0.iter().map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
+    let mut idx: Vec<u32> = v.chunks_exact(8).map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
     idx.sort();
     assert_eq!(idx, (0..500).collect::<Vec<_>>());
 }
@@ -151,7 +151,7 @@ fn avl_tree_matches_a_reference_set() {
     let mut node_of: HashMap<usize, usize> = HashMap::new();
     for _ in 0..20_000 {
         let k = (g.next() % 2000) as usize + 1;
-        if g.next().is_multiple_of(3) {
+        if g.next() % 3 == 0 {
             let r = tree_delete(&mut t, k, &mut cmp);
             assert_eq!(r != Deleted::Absent, reference.remove(&k));
             node_of.remove(&k);

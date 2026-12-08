@@ -67,13 +67,13 @@ fn haystack(n: usize, nd: &[u8], pos: Option<usize>, seed: usize, flip: bool) ->
     let m = nd.len();
     let mut h = vec![b'x'; n];
     for p in 0..n {
-        if (p + seed).is_multiple_of(7) {
+        if (p + seed) % 7 == 0 {
             h[p] = b'a';
         }
-        if (p + seed).is_multiple_of(11) {
+        if (p + seed) % 11 == 0 {
             h[p] = b'c';
         }
-        if (p + seed).is_multiple_of(5) && p + m <= n && m > 2 {
+        if (p + seed) % 5 == 0 && p + m <= n && m > 2 {
             h[p] = b'A';
             h[p + m - 1] = b'C';
         }

@@ -404,8 +404,8 @@ fn cpow(x: &Big, y: &Big, c: &Big, d: &Big, w: u32) -> Option<(V, V)> {
         return None;
     }
     // Small integer powers exactly.
-    if d.is_zero() && c.is_integer()
-        && let Some(n) = c.to_i64().filter(|n| n.abs() <= 64 && *n != 0) {
+    if d.is_zero() && c.is_integer() {
+        if let Some(n) = c.to_i64().filter(|n| n.abs() <= 64 && *n != 0) {
             let (mut re, mut im) = (x.clone(), y.clone());
             for _ in 1..n.abs() {
                 (re, im) = (re.mul(x).sub(&im.mul(y)), re.mul(y).add(&im.mul(x)));
@@ -416,6 +416,7 @@ fn cpow(x: &Big, y: &Big, c: &Big, d: &Big, w: u32) -> Option<(V, V)> {
             let nn = ex(re.mul(&re).add(&im.mul(&im)));
             return Some((div(&ex(re), &nn, w), div(&ex(im.neg()), &nn, w)));
         }
+    }
     // A base on an axis: arg z = k·π/2, the angle c·k·π/2 reduced exactly. A real exponent
     // gives |z|^c; for |z| = 1 (−1, ±i) the magnitude is e^(−d·k·π/2).
     let on_axis = y.is_zero() || x.is_zero();

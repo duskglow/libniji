@@ -176,10 +176,11 @@ fn scale(v: f64, m: i32) -> Option<f64> {
 /// One part rounded in `mode` and scaled, or `None`.
 #[inline(always)]
 fn round(p: Dd, eps: f64, m: i32, mode: Rounding) -> Option<f64> {
-    if mode == Rounding::Nearest && eps <= RHO * dd::abs(p.hi)
-        && let Some(v) = fast64::near(p, C_PART, 0) {
+    if mode == Rounding::Nearest && eps <= RHO * dd::abs(p.hi) {
+        if let Some(v) = fast64::near(p, C_PART, 0) {
             return scale(v, m);
         }
+    }
     scale(fast64::settle(p, eps, 0, mode)?.0, m)
 }
 

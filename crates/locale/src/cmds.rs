@@ -334,12 +334,13 @@ fn value_of<'l>(lines: &'l [Line], name: &[u8]) -> Option<&'l [u8]> {
 /// Comment out the active line of `name`, if any (`#` before its text, probed).
 fn disable(lines: &mut [Line], name: &[u8]) -> Res<()> {
     for l in lines.iter_mut() {
-        if let Some((n, active)) = l.var.as_mut()
-            && *active && n.as_slice() == name {
+        if let Some((n, active)) = l.var.as_mut() {
+            if *active && n.as_slice() == name {
                 let text = join(&[b"#", &l.text])?;
                 l.text = text;
                 *active = false;
             }
+        }
     }
     Ok(())
 }

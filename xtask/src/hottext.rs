@@ -435,10 +435,11 @@ pub(crate) fn function_of(section: &str) -> Option<&str> {
     }
     if let Some(rest) = f.strip_prefix("sorted.h") {
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0
-            && let Some(name) = rest.get(digits..).and_then(|r| r.strip_prefix('.')) {
+        if digits > 0 {
+            if let Some(name) = rest.get(digits..).and_then(|r| r.strip_prefix('.')) {
                 return Some(name);
             }
+        }
     }
     Some(f.strip_prefix("hot.").unwrap_or(f))
 }

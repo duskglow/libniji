@@ -132,7 +132,7 @@ fn s3_1_c_0() {
 fn s3_1_c_1() {
     for n in [0usize, 1, 15, 16, 17, 255, 4096, 65_536, 1 << 20] {
         let p = opaque::malloc(n);
-        assert!(!p.is_null() && addr(p).is_multiple_of(16), "malloc({n}) aligned to alignof(max_align_t)");
+        assert!(!p.is_null() && addr(p) % 16 == 0, "malloc({n}) aligned to alignof(max_align_t)");
         assert!(m::malloc_usable_size(p) >= n);
         opaque::free(p);
     }
@@ -221,7 +221,7 @@ fn s3_1_c_6_1() {
     assert!(opaque::aligned_alloc(3, 9).is_null());
     assert_eq!(errno::get(), EINVAL, "power-of-two alignment required");
     let p = opaque::aligned_alloc(64, 65);
-    assert!(!p.is_null() && addr(p).is_multiple_of(64), "any size (not a multiple of the alignment) is accepted");
+    assert!(!p.is_null() && addr(p) % 64 == 0, "any size (not a multiple of the alignment) is accepted");
     opaque::free(p);
 }
 

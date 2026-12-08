@@ -61,7 +61,7 @@ impl Eh {
     /// A record (32-bit length) whose body is padded with `DW_CFA_nop` to a multiple of 8.
     fn record(&mut self, mut body: Vec<u8>) -> usize {
         let at = self.at();
-        while !(body.len() + 4).is_multiple_of(8) {
+        while (body.len() + 4) % 8 != 0 {
             body.push(0);
         }
         self.out.extend_from_slice(&(body.len() as u32).to_le_bytes());

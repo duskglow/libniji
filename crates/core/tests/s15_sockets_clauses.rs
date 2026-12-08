@@ -317,7 +317,7 @@ fn s15_1_c_8_null_value_size_query() {
     assert_eq!(x::bind(nl, a.as_ptr().cast(), 12), 0);
     let mut len = 0u32;
     assert_eq!(x::getsockopt(nl, SOL_NETLINK, NETLINK_LIST_MEMBERSHIPS, null_mut(), Some(&mut len)), 0, "errno {}", errno::get());
-    assert!(len != 0 && len.is_multiple_of(4), "the group bitmap's size in u32 words: {len}");
+    assert!(len != 0 && len % 4 == 0, "the group bitmap's size in u32 words: {len}");
     let u = x::socket(AF_INET, SOCK_DGRAM, 0);
     let mut len = 0u32;
     assert_eq!(x::getsockopt(u, 1, 3, null_mut(), Some(&mut len)), 0, "SO_TYPE, nothing to copy");

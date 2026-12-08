@@ -136,7 +136,7 @@ fn assert_ran(o: &Output, what: &str) -> Vec<String> {
 fn randomised(i: usize, setarch: bool, prog: &Path) -> Command {
     let mut c = Command::new("timeout");
     c.arg("60");
-    if setarch && i.is_multiple_of(2) {
+    if setarch && i % 2 == 0 {
         c.args(["setarch", "-R"]);
     }
     c.arg(prog);

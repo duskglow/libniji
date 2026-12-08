@@ -55,7 +55,7 @@ impl Rng {
             2 => self.log(fb::TINY, 64.0),
             _ => self.log(fb::TINY, f64::MAX),
         };
-        if name.starts_with('j') && self.next().is_multiple_of(2) { -x } else { x }
+        if name.starts_with('j') && self.next() % 2 == 0 { -x } else { x }
     }
 }
 

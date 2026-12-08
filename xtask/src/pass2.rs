@@ -168,10 +168,11 @@ pub fn check_copy(bin: &Path, copy: &Path) -> Result<(), String> {
     let again = "run the pass through `cargo xtask test` or `cargo xtask affected --run`, which make the copies";
     let cm = std::fs::metadata(copy).map_err(|e| format!("pass2-exec: no native copy {} of {} ({e}): {again}", copy.display(), bin.display()))?;
     let bm = std::fs::metadata(bin).map_err(|e| format!("pass2-exec: {}: {e}", bin.display()))?;
-    if let (Ok(c), Ok(b)) = (cm.modified(), bm.modified())
-        && c < b {
+    if let (Ok(c), Ok(b)) = (cm.modified(), bm.modified()) {
+        if c < b {
             return Err(format!("pass2-exec: the native copy {} is older than its binary {}: {again}", copy.display(), bin.display()));
         }
+    }
     let want = stamp_of(bin)?;
     let had = std::fs::read_to_string(stamp_path(copy)).unwrap_or_default();
     if had != want {

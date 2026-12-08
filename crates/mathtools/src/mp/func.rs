@@ -242,10 +242,11 @@ pub fn exp10(x: &Big, prec: u32) -> Approx {
         return exact(if x.is_neg() { Big::zero(false) } else { x.clone() });
     }
     let Some(t) = x.ilogb() else { return exact(one()) };
-    if x.is_integer() && !x.is_neg() && t < 16
-        && let Some(n) = x.to_i64().filter(|&n| n <= 50_000) {
+    if x.is_integer() && !x.is_neg() && t < 16 {
+        if let Some(n) = x.to_i64().filter(|&n| n <= 50_000) {
             return exact(Big::fin(false, Nat::from_u64(10).pow(n as u64), 0));
         }
+    }
     if t >= SAT_TOP {
         return approx(saturated(!x.is_neg(), false));
     }

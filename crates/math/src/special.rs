@@ -143,10 +143,11 @@ fn from_fast<F: Float>(name: &'static str, r: Option<(f64, Status)>) -> Option<(
 pub fn erf<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 53 {
         let xf = as_f64(x);
-        if xf.is_finite() && xf != 0.0
-            && let Some(r) = from_fast("erf", fast_special::erf(xf, mode)) {
+        if xf.is_finite() && xf != 0.0 {
+            if let Some(r) = from_fast("erf", fast_special::erf(xf, mode)) {
                 return r;
             }
+        }
     }
     erf_accurate(x, mode)
 }
@@ -176,10 +177,11 @@ pub fn erfc<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         let xf = as_f64(x);
         // Finite, 2^-100 <= |x| (below, erfc x is 1 to the last place) and x below the fast
         // range's end (erfc(−∞) = 2 is exact: the accurate path's).
-        if xf.is_finite() && dd::abs(xf) >= f64::from_bits(0x39b0_0000_0000_0000) && xf < fast_special::ERFC_MAX
-            && let Some(r) = from_fast("erfc", fast_special::erfc(xf, mode)) {
+        if xf.is_finite() && dd::abs(xf) >= f64::from_bits(0x39b0_0000_0000_0000) && xf < fast_special::ERFC_MAX {
+            if let Some(r) = from_fast("erfc", fast_special::erfc(xf, mode)) {
                 return r;
             }
+        }
     }
     erfc_accurate(x, mode)
 }
@@ -319,10 +321,11 @@ pub fn lgamma<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
 #[cold]
 #[inline(never)]
 fn lgammaf_after_first<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
-    if let Ok(b) = u32::try_from(x.to_bits())
-        && let Some(((r, st), sign)) = crate::fast32::lgamma_rest(f32::from_bits(b), mode) {
+    if let Ok(b) = u32::try_from(x.to_bits()) {
+        if let Some(((r, st), sign)) = crate::fast32::lgamma_rest(f32::from_bits(b), mode) {
             return ((F::from_bits(u128::from(r.to_bits())), st), sign);
         }
+    }
     lgamma_accurate(x, mode)
 }
 
@@ -351,10 +354,11 @@ pub fn lgamma_accurate<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
 /// `tgamma(x)`: for `float` the fast path ([`crate::fast32::eval_tgamma`]) first, for `double`
 /// the fast tier ([`crate::fast_gamma`]), then [`tgamma_accurate`].
 pub fn tgamma<F: Float>(x: F, mode: Rounding) -> (F, Status) {
-    if let (24, Ok(b)) = (F::PREC, u32::try_from(x.to_bits()))
-        && let Some((r, st)) = crate::fast32::eval_tgamma(f32::from_bits(b), mode) {
+    if let (24, Ok(b)) = (F::PREC, u32::try_from(x.to_bits())) {
+        if let Some((r, st)) = crate::fast32::eval_tgamma(f32::from_bits(b), mode) {
             return (F::from_bits(u128::from(r.to_bits())), st);
         }
+    }
     if F::PREC == 53 {
         let xf = as_f64(x);
         if fast_gamma::domain(xf, true) {
@@ -888,10 +892,11 @@ pub fn j0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if F::PREC == 53 {
         let xf = as_f64(x);
-        if xf.is_finite() && xf != 0.0
-            && let Some(r) = from_fast("j0", fast_bessel::j0(xf, mode)) {
+        if xf.is_finite() && xf != 0.0 {
+            if let Some(r) = from_fast("j0", fast_bessel::j0(xf, mode)) {
                 return r;
             }
+        }
     }
     j0_accurate(x, mode)
 }
@@ -928,10 +933,11 @@ pub fn j1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if F::PREC == 53 {
         let xf = as_f64(x);
-        if xf.is_finite() && xf != 0.0
-            && let Some(r) = from_fast("j1", fast_bessel::j1(xf, mode)) {
+        if xf.is_finite() && xf != 0.0 {
+            if let Some(r) = from_fast("j1", fast_bessel::j1(xf, mode)) {
                 return r;
             }
+        }
     }
     j1_accurate(x, mode)
 }
@@ -952,10 +958,11 @@ pub fn y0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if F::PREC == 53 {
         let xf = as_f64(x);
-        if xf > 0.0 && xf.is_finite()
-            && let Some(r) = from_fast("y0", fast_bessel::y0(xf, mode)) {
+        if xf > 0.0 && xf.is_finite() {
+            if let Some(r) = from_fast("y0", fast_bessel::y0(xf, mode)) {
                 return r;
             }
+        }
     }
     y0_accurate(x, mode)
 }
@@ -976,10 +983,11 @@ pub fn y1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if F::PREC == 53 {
         let xf = as_f64(x);
-        if xf > 0.0 && xf.is_finite()
-            && let Some(r) = from_fast("y1", fast_bessel::y1(xf, mode)) {
+        if xf > 0.0 && xf.is_finite() {
+            if let Some(r) = from_fast("y1", fast_bessel::y1(xf, mode)) {
                 return r;
             }
+        }
     }
     y1_accurate(x, mode)
 }
@@ -1116,10 +1124,11 @@ pub fn jn_accurate<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
         // 1 − x²/4 with x² below 2^-120: just below 1.
         return near_one(false, false, mode);
     }
-    if m >= 1 && d.top() < -180
-        && let Some(r) = jn_tiny::<F>(m, &d, neg, mode) {
+    if m >= 1 && d.top() < -180 {
+        if let Some(r) = jn_tiny::<F>(m, &d, neg, mode) {
             return r;
         }
+    }
     let (v, bounded) = jn_pos(m, &a, limit::<F>(), mp_recurrence_max::<F>());
     round_bessel::<F>(v, bounded, neg, mode, || bessel_wide(m, &a, false))
 }

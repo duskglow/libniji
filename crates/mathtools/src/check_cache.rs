@@ -61,7 +61,7 @@ impl Sha256 {
 
     fn block(&mut self, b: &[u8; 64]) {
         let mut w = [0u32; 64];
-        for (t, c) in b.as_chunks::<4>().0.iter().enumerate() {
+        for (t, c) in b.chunks_exact(4).enumerate() {
             w[t] = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
         }
         for t in 16..64 {
@@ -116,7 +116,7 @@ impl Sha256 {
         }
         self.update(&bits.to_be_bytes());
         let mut out = [0u8; 32];
-        for (o, h) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.h) {
+        for (o, h) in out.chunks_exact_mut(4).zip(self.h) {
             o.copy_from_slice(&h.to_be_bytes());
         }
         out
@@ -219,10 +219,11 @@ pub fn disabled() -> bool {
 /// The stamp directory: [`CACHE_DIR_ENV`], else `<target dir>/remez-check` beside the
 /// profile directory the executable runs from (`target/release/remez` -> `target/remez-check`).
 pub fn default_dir() -> Result<PathBuf, String> {
-    if let Some(d) = std::env::var_os(CACHE_DIR_ENV)
-        && !d.is_empty() {
+    if let Some(d) = std::env::var_os(CACHE_DIR_ENV) {
+        if !d.is_empty() {
             return Ok(PathBuf::from(d));
         }
+    }
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     exe.parent().and_then(Path::parent).map(|t| t.join("remez-check")).ok_or_else(|| format!("{}: no target directory above it", exe.display()))
 }

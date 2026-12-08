@@ -111,10 +111,11 @@ fn expected<'a>(rows: &'a [Row], name: &str, hw: &[&str]) -> Option<&'a str> {
         match &r.3 {
             None => return Some(best.map_or(r.2.as_str(), |b| b.1)),
             Some(h) => {
-                if let Some(rank) = hw.iter().position(|x| *x == h.as_str())
-                    && best.is_none_or(|b| rank < b.0) {
+                if let Some(rank) = hw.iter().position(|x| *x == h.as_str()) {
+                    if best.is_none_or(|b| rank < b.0) {
                         best = Some((rank, r.2.as_str()));
                     }
+                }
             }
         }
     }

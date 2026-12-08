@@ -245,10 +245,11 @@ fn parse(name: &str, families: &BTreeMap<String, String>) -> Option<Parsed> {
         }
     }
     for suf in SUFFIXES {
-        if let Some(fam) = name.strip_suffix(suf)
-            && families.contains_key(fam) {
+        if let Some(fam) = name.strip_suffix(suf) {
+            if families.contains_key(fam) {
                 return Some((fam.to_string(), None, Fmt::of_suffix(suf)?));
             }
+        }
     }
     // Reentrant forms put the format suffix before `_r` (`lgammaf_r`, family `lgamma_r`).
     if let Some(stem) = name.strip_suffix("_r") {

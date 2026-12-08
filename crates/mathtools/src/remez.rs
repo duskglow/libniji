@@ -371,10 +371,11 @@ impl Ctx<'_, '_> {
             }
             match picks.last() {
                 Some(&j) if es[j].is_neg() == es[i].is_neg() => {
-                    if es[i].cmp_abs(&es[j]) == Ordering::Greater
-                        && let Some(l) = picks.last_mut() {
+                    if es[i].cmp_abs(&es[j]) == Ordering::Greater {
+                        if let Some(l) = picks.last_mut() {
                             *l = i;
                         }
+                    }
                 }
                 _ => picks.push(i),
             }
@@ -503,11 +504,13 @@ pub fn remez(pb: &Problem) -> Result<Fit, String> {
     // 0, a reference point there carries no information: move it halfway to its neighbour.
     let mut refs: Vec<Big> = ctx.grid(&ctx.lo, &ctx.hi, n + 1);
     let tiny = ctx.hi.sub(&ctx.lo).mul_pow2(-30);
-    if ctx.orient
-        && let Some(i) = refs.iter().position(|x| x.cmp_abs(&tiny) == Ordering::Less)
-            && let Some(next) = refs.get(i + 1) {
+    if ctx.orient {
+        if let Some(i) = refs.iter().position(|x| x.cmp_abs(&tiny) == Ordering::Less) {
+            if let Some(next) = refs.get(i + 1) {
                 refs[i] = next.mul_pow2(-1);
             }
+        }
+    }
     let mut iterations = 0;
     loop {
         let (free, e) = ctx.solve(&refs)?;

@@ -292,10 +292,11 @@ impl Probe {
         // sibling's text: the source holds that, and the wide form keeps it.
         if let Some(sib) = l.same_as.as_ref().and_then(|s| self.locs.get(s)).and_then(|o| o.rows.get(&key)).filter(|_| charmap != "UTF-8") {
             let inner = |t: &str| t.strip_prefix('"').and_then(|t| t.strip_suffix('"')).map(str::to_string);
-            if let (Ok(sib), Some(own)) = (decode(sib, "UTF-8"), inner(&text))
-                && sib != text && inner(&sib).and_then(|s| self.in_codeset(name, &s, charmap)) == Some(own) {
+            if let (Ok(sib), Some(own)) = (decode(sib, "UTF-8"), inner(&text)) {
+                if sib != text && inner(&sib).and_then(|s| self.in_codeset(name, &s, charmap)) == Some(own) {
                     text = sib;
                 }
+            }
         }
         Ok(Some(match text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
             Some(s) if text.len() >= 2 => Val::Str(s.to_string()),

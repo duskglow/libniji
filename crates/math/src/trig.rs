@@ -155,10 +155,11 @@ pub fn sin<F: Small>(x: F, mode: Rounding) -> (F, Status) {
     if let Some(r) = trig_special(x, None) {
         return r;
     }
-    if F::PREC == 53
-        && let Some(r) = fast::sin(x.widen(), mode) {
+    if F::PREC == 53 {
+        if let Some(r) = fast::sin(x.widen(), mode) {
             return from_fast(r);
         }
+    }
     sin_accurate(x, mode)
 }
 
@@ -176,10 +177,11 @@ pub fn cos<F: Small>(x: F, mode: Rounding) -> (F, Status) {
     if let Some(r) = trig_special(x, Some(1.0)) {
         return r;
     }
-    if F::PREC == 53
-        && let Some(r) = fast::cos(x.widen(), mode) {
+    if F::PREC == 53 {
+        if let Some(r) = fast::cos(x.widen(), mode) {
             return from_fast(r);
         }
+    }
     cos_accurate(x, mode)
 }
 
@@ -197,10 +199,11 @@ pub fn tan<F: Small>(x: F, mode: Rounding) -> (F, Status) {
     if let Some(r) = trig_special(x, None) {
         return r;
     }
-    if F::PREC == 53
-        && let Some(r) = fast::tan(x.widen(), mode) {
+    if F::PREC == 53 {
+        if let Some(r) = fast::tan(x.widen(), mode) {
             return from_fast(r);
         }
+    }
     tan_accurate(x, mode)
 }
 

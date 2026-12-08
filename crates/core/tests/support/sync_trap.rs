@@ -60,11 +60,12 @@ pub(crate) fn check(test: &str) {
         .unwrap();
     assert!(String::from_utf8_lossy(&o.stdout).contains("running 1 test"), "the child ran no test (libtest filtered it out): {:?}", o.status);
     let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    if o.status.code() == Some(77)
-        && let Some(why) = err.lines().find_map(|l| l.strip_prefix("SKIP: ")) {
+    if o.status.code() == Some(77) {
+        if let Some(why) = err.lines().find_map(|l| l.strip_prefix("SKIP: ")) {
             skip_note::skipped(&format!("{why}; SYS_sync not checked"));
             return;
         }
+    }
     assert!(o.status.success(), "the child failed: {:?}\n{out}\n{err}", o.status);
     assert!(out.contains(RETURNED), "sync() did not return to its caller:\n{out}\n{err}");
     assert!(err.lines().any(|l| l == "sync_trap: trapped=1 other=0"), "sync() must issue SYS_sync exactly once:\n{err}");

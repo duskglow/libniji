@@ -162,8 +162,8 @@ fn hankel(n: u32, x: f64, want_y: bool) -> (Dd, f64) {
             break a + next.hi.abs();
         }
         // Even k: P's term with sign (−1)^(k/2); odd k: Q's with sign (−1)^((k−1)/2).
-        let term = if (k / 2).is_multiple_of(2) { b } else { b.neg() };
-        if k.is_multiple_of(2) {
+        let term = if (k / 2) % 2 == 0 { b } else { b.neg() };
+        if k % 2 == 0 {
             p = p.add(term);
         } else {
             qs = qs.add(term);

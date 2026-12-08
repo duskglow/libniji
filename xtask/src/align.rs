@@ -32,10 +32,11 @@ pub const REMAP_CARGO_HOME: &str = "/cargo";
 pub fn remap_flags(root: &Path) -> Vec<String> {
     let mut flags = vec![format!("--remap-path-prefix={}={REMAP_ROOT}", root.display())];
     // A role reached through a symlink (`~/w` -> `/mnt/nvme/claude/w`): cargo may spell it either way.
-    if let Ok(real) = root.canonicalize().map(|c| c.display().to_string())
-        && real != root.display().to_string() {
+    if let Ok(real) = root.canonicalize().map(|c| c.display().to_string()) {
+        if real != root.display().to_string() {
             flags.push(format!("--remap-path-prefix={real}={REMAP_ROOT}"));
         }
+    }
     let home = std::env::var("CARGO_HOME").ok().filter(|h| !h.is_empty()).or_else(|| std::env::var("HOME").ok().filter(|h| !h.is_empty()).map(|h| format!("{h}/.cargo")));
     if let Some(h) = home {
         flags.push(format!("--remap-path-prefix={h}={REMAP_CARGO_HOME}"));

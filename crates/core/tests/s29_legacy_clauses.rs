@@ -333,13 +333,13 @@ fn s29_4_c_2() {
     m::free(r);
     // The aligned forms: __libc_memalign, __libc_valloc and __libc_pvalloc (whole pages).
     let a = m::__libc_memalign(256, 10);
-    assert!(!a.is_null() && a.addr().is_multiple_of(256));
+    assert!(!a.is_null() && a.addr() % 256 == 0);
     m::__libc_free(a);
     let v = m::__libc_valloc(10);
-    assert!(!v.is_null() && v.addr().is_multiple_of(4096));
+    assert!(!v.is_null() && v.addr() % 4096 == 0);
     m::free(v);
     let pv = m::__libc_pvalloc(10);
-    assert!(!pv.is_null() && pv.addr().is_multiple_of(4096) && m::malloc_usable_size(pv) >= 4096);
+    assert!(!pv.is_null() && pv.addr() % 4096 == 0 && m::malloc_usable_size(pv) >= 4096);
     m::free(pv);
 }
 #[test]

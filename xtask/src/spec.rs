@@ -153,12 +153,13 @@ pub fn clauses(spec: &str) -> Vec<Clause> {
         if let Some(rest) = line.strip_prefix("## ") {
             flush(&mut cur, &mut out);
             field = None;
-            if let Some((num, _)) = rest.split_once(". ")
-                && let Ok(n) = num.parse::<u32>() {
+            if let Some((num, _)) = rest.split_once(". ") {
+                if let Ok(n) = num.parse::<u32>() {
                     top = n;
                     section = n.to_string();
                     in_body = !NO_CLAUSES.contains(&n);
                 }
+            }
             continue;
         }
         if !in_body {
@@ -175,8 +176,8 @@ pub fn clauses(spec: &str) -> Vec<Clause> {
         let indent = line.len() - trimmed.len();
         let after_blank = core::mem::replace(&mut blank, trimmed.is_empty());
         // Field markers: **Name.** at line start, or **C0.n Title.** conventions.
-        if indent == 0 && trimmed.starts_with("**")
-            && let Some(end) = trimmed[2..].find("**") {
+        if indent == 0 && trimmed.starts_with("**") {
+            if let Some(end) = trimmed[2..].find("**") {
                 let marker = &trimmed[2..2 + end];
                 let rest = trimmed[2 + end + 2..].trim();
                 flush(&mut cur, &mut out);
@@ -205,17 +206,21 @@ pub fn clauses(spec: &str) -> Vec<Clause> {
                 }
                 continue;
             }
+        }
         // Tables are clauses wherever they appear in a section (for example the libm contract
         // tables of §10.2-10.4). The row just before a `|---` separator is a header: drop it.
         if trimmed.starts_with('|') {
             flush(&mut cur, &mut out);
             if trimmed.starts_with("|-") {
-                if out.last().is_some_and(|c| c.id.contains("_r"))
-                    && let Some(header) = out.pop()
-                        && let Some((b, _)) = header.id.rsplit_once("_r")
-                            && let Some(n) = counters.get_mut(&format!("{b}#rows")) {
+                if out.last().is_some_and(|c| c.id.contains("_r")) {
+                    if let Some(header) = out.pop() {
+                        if let Some((b, _)) = header.id.rsplit_once("_r") {
+                            if let Some(n) = counters.get_mut(&format!("{b}#rows")) {
                                 *n -= 1;
                             }
+                        }
+                    }
+                }
                 continue;
             }
             let (base, name) = match field {

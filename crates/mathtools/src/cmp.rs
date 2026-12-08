@@ -202,7 +202,7 @@ pub fn operand(fmt: Fmt, rng: &mut Rng, span: i32) -> u128 {
     let bits = (u128::from(rng.bits()) << 64) | u128::from(rng.bits());
     let total = fmt.total_bits();
     let mask = if total >= 128 { u128::MAX } else { (1u128 << total) - 1 };
-    if rng.bits().is_multiple_of(4) {
+    if rng.bits() % 4 == 0 {
         // The x87 format's explicit bit is set except for zero exponents, so most encodings are
         // values rather than invalid operands.
         let b = bits & mask;

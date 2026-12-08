@@ -138,19 +138,22 @@ fn parse(listing: &str) -> Vec<(String, Member)> {
         if in_syms {
             // Num: Value Size Type Bind Vis Ndx Name
             // (a section symbol may show no name)
-            if let [num, _, _, ty, bind, _, ndx, rest @ ..] = f.as_slice()
-                && let Some(Ok(n)) = num.strip_suffix(':').map(str::parse::<usize>) {
+            if let [num, _, _, ty, bind, _, ndx, rest @ ..] = f.as_slice() {
+                if let Some(Ok(n)) = num.strip_suffix(':').map(str::parse::<usize>) {
                     m.syms.insert(n, Sym { name: rest.first().unwrap_or(&"").to_string(), ty: ty.to_string(), bind: bind.to_string(), ndx: ndx.parse().ok() });
                 }
+            }
             continue;
         }
         if rel.is_some() {
             // Offset Info Type Value Name + Addend: the symbol index is the high half of Info.
-            if let [_, info, ..] = f.as_slice()
-                && let (16, Ok(i)) = (info.len(), u64::from_str_radix(info, 16))
-                    && let Some((_, list)) = m.relocs.last_mut() {
+            if let [_, info, ..] = f.as_slice() {
+                if let (16, Ok(i)) = (info.len(), u64::from_str_radix(info, 16)) {
+                    if let Some((_, list)) = m.relocs.last_mut() {
                         list.push((i >> 32) as usize);
                     }
+                }
+            }
         }
     }
     out
@@ -210,10 +213,11 @@ fn plan(members: &[(String, Member)], text_keys: &BTreeSet<String>, ro_keys: &BT
     let mut chosen = reached(members, text_keys);
     for (mi, (_, m)) in members.iter().enumerate() {
         for s in m.syms.values() {
-            if let (Some(ndx), "OBJECT" | "NOTYPE") = (s.ndx, s.ty.as_str())
-                && keyed(&s.name, ro_keys) {
+            if let (Some(ndx), "OBJECT" | "NOTYPE") = (s.ndx, s.ty.as_str()) {
+                if keyed(&s.name, ro_keys) {
                     chosen.insert((mi, ndx));
                 }
+            }
         }
     }
     let mut rename: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

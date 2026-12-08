@@ -656,14 +656,15 @@ fn parse_line(line: &str) -> Result<Plant, String> {
     let mut fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
     // PLANTS-UNGROUPED-MUTANTS: an optional last field `layout:traced`, after the expectation.
     let mut layout = false;
-    if fields.len() >= 5
-        && let Some(v) = fields[fields.len() - 1].strip_prefix("layout:") {
+    if fields.len() >= 5 {
+        if let Some(v) = fields[fields.len() - 1].strip_prefix("layout:") {
             if v.trim() != "traced" {
                 return Err(format!("`layout:{v}`: the only layout mark is `layout:traced` (the plant's products are built with the traced start-up layout)"));
             }
             layout = true;
             fields.pop();
         }
+    }
     if fields.len() < 4 {
         return Err("expected `id | path | pattern | cmd | msg:<regex>` (or `equivalent:<reason>` last)".into());
     }
@@ -1251,10 +1252,11 @@ pub fn run(cfg: &Config) -> Outcome {
     if cfg.dir.starts_with(&cfg.src) {
         return refused(format!("{} is inside the tree it copies", cfg.dir.display()));
     }
-    if let Some(warm) = &cfg.warm
-        && (warm.starts_with(&cfg.src) || cfg.src.starts_with(warm) || cfg.dir.starts_with(warm) || warm.starts_with(&cfg.dir)) {
+    if let Some(warm) = &cfg.warm {
+        if warm.starts_with(&cfg.src) || cfg.src.starts_with(warm) || cfg.dir.starts_with(warm) || warm.starts_with(&cfg.dir) {
             return refused(format!("the warm copies' directory {} overlaps the tree {} or --dir {} (--warm <dir> elsewhere, or --cold)", warm.display(), cfg.src.display(), cfg.dir.display()));
         }
+    }
     if let Err(e) = check_all(&cfg.src, &cfg.plants) {
         return refused(e);
     }
@@ -1264,10 +1266,11 @@ pub fn run(cfg: &Config) -> Outcome {
     if cfg.dir.starts_with("/dev/shm") {
         println!("plants: WARN-DEV-SHM: {} is under /dev/shm: a test that mounts its own /dev or /dev/shm cannot see the copy (posixipc_products; nscache_mode.sh binds it back)", cfg.dir.display());
     }
-    if let Some(parent) = cfg.dir.parent()
-        && let Err(e) = fs::create_dir_all(parent) {
+    if let Some(parent) = cfg.dir.parent() {
+        if let Err(e) = fs::create_dir_all(parent) {
             return refused(format!("cannot create {}: {e}", parent.display()));
         }
+    }
     // `create_dir` (not `_all`) fails if the directory appeared meanwhile: still no reuse.
     if let Err(e) = fs::create_dir(&cfg.dir) {
         return refused(format!("cannot create {}: {e}", cfg.dir.display()));

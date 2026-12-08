@@ -302,10 +302,11 @@ fn assess(selected: &[(String, String)], code: Option<i32>, log: &str, t: &Table
     }
     let mut ratios: BTreeMap<(String, String), Vec<f64>> = BTreeMap::new();
     for r in &rd.rows {
-        if let (Some(l), Some(h)) = (num(rd.get(r, "niji_ns")), num(rd.get(r, "host_ns")))
-            && h > 0.0 {
+        if let (Some(l), Some(h)) = (num(rd.get(r, "niji_ns")), num(rd.get(r, "host_ns"))) {
+            if h > 0.0 {
                 ratios.entry(rd.key(r)).or_default().push(l / h);
             }
+        }
     }
     let counted: BTreeMap<(String, String), &Vec<&str>> = cn.rows.iter().map(|r| (cn.key(r), r)).collect();
     let keys: BTreeSet<(String, String)> = selected.iter().cloned().chain(counted.keys().cloned()).collect();
@@ -320,10 +321,11 @@ fn assess(selected: &[(String, String)], code: Option<i32>, log: &str, t: &Table
                 let (_, lo, hi) = crate::bench::stats(rr);
                 (hi - lo) / t
             });
-            if status.starts_with("advisory")
-                && let Some(v) = verdicts.get(&k) {
+            if status.starts_with("advisory") {
+                if let Some(v) = verdicts.get(&k) {
                     status = v.clone();
                 }
+            }
             let c = counted.get(&k);
             let key = format!("{}/{}", k.0, k.1);
             Row {

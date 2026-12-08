@@ -873,7 +873,7 @@ fn write_tables(f: &mut File, c: &Collation, outs: &[Out], collseq: &BTreeMap<u3
             extramb.extend_from_slice(&e.to_le_bytes())?;
             extramb.push(u8::try_from(r.len()).map_err(|_| Error::syntax(0, "a collating element over 255 bytes"))?)?;
             extramb.extend_from_slice(r)?;
-            while !extramb.len().is_multiple_of(4) {
+            while extramb.len() % 4 != 0 {
                 extramb.push(0)?;
             }
         }

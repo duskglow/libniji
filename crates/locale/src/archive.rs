@@ -262,10 +262,11 @@ impl Archive {
         let mut i = 0;
         for l in self.locales.iter() {
             for n in l.names.iter() {
-                if let Some(&(at, len)) = name_slots.get(i)
-                    && let Some(dst) = out.get_mut(at..at.saturating_add(len)) {
+                if let Some(&(at, len)) = name_slots.get(i) {
+                    if let Some(dst) = out.get_mut(at..at.saturating_add(len)) {
                         dst.copy_from_slice(n);
                     }
+                }
                 i = i.saturating_add(1);
             }
         }

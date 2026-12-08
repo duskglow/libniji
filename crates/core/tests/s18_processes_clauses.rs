@@ -1199,14 +1199,15 @@ fn s18_4_f_0() {
             assert_eq!(tagged(&out, "R:").last(), Some(&want.to_string()), "posix_spawnp with PATH={path}");
         }
     }
-    if CSys.geteuid() != 0
-        && let Some((out, _)) = alone("s18_4_f_0", "nproc", || {
+    if CSys.geteuid() != 0 {
+        if let Some((out, _)) = alone("s18_4_f_0", "nproc", || {
             CSys.prlimit(0, 6, Some(&niji_kernel::uapi::Rlimit { cur: 0, max: 0 })).unwrap();
             say(&format!("R:{}\n", spawn_sh("exit 0", None, None).0));
             true
         }) {
             assert_eq!(tagged(&out, "R:"), vec![EAGAIN.to_string()], "creation refused (RLIMIT_NPROC 0)");
         }
+    }
 }
 
 // ------------------------------------------------------------------------------ §18.5 pidfd

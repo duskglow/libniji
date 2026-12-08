@@ -343,12 +343,13 @@ pub fn plan(items: &[Item], cold: &[Cold]) -> Plan {
         b.used = extent(items, &b.members);
         b.end = b.used;
     }
-    if let Some(b) = bins.first_mut()
-        && let Some(order) = head_order(items, b, &phases) {
+    if let Some(b) = bins.first_mut() {
+        if let Some(order) = head_order(items, b, &phases) {
             b.members = order;
             b.used = ordered_extent(items, &b.members);
             b.end = b.used;
         }
+    }
     // Fillers: best fit, largest first, into every gap, the last bin's included: the start file aligns
     // what follows the group to the next boundary ([`GROUP_END`]), so that gap is padding unless filled.
     let mut pool: Vec<usize> = (0..cold.len()).filter(|&c| cold[c].bytes > 0 && cold[c].align <= BIN).collect();

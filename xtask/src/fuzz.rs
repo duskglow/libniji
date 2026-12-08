@@ -141,10 +141,11 @@ fn targets(root: &Path) -> Result<Vec<String>, String> {
         let l = line.trim();
         if l.starts_with('[') {
             in_bin = l == "[[bin]]";
-        } else if in_bin
-            && let Some(v) = l.strip_prefix("name = ") {
+        } else if in_bin {
+            if let Some(v) = l.strip_prefix("name = ") {
                 out.push(v.trim_matches('"').to_string());
             }
+        }
     }
     Ok(out)
 }

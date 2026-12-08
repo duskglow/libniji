@@ -146,10 +146,11 @@ fn parse_headers(text: &str) -> BTreeMap<(String, String), u64> {
             continue;
         }
         let w: Vec<&str> = line.split_whitespace().collect();
-        if w.len() >= 7 && w[0].parse::<u32>().is_ok()
-            && let Some(p) = w[6].strip_prefix("2**").and_then(|p| p.parse::<u32>().ok()) {
+        if w.len() >= 7 && w[0].parse::<u32>().is_ok() {
+            if let Some(p) = w[6].strip_prefix("2**").and_then(|p| p.parse::<u32>().ok()) {
                 out.insert((member.clone(), w[1].to_string()), 1u64 << p);
             }
+        }
     }
     out
 }

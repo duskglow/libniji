@@ -203,10 +203,11 @@ mod p12 {
 
     impl Scratch {
         pub(crate) fn new(tag: &str) -> Scratch {
-            if std::env::var(CHILD).is_ok()
-                && let Ok(p) = std::env::var(CHILD_DIR) {
+            if std::env::var(CHILD).is_ok() {
+                if let Ok(p) = std::env::var(CHILD_DIR) {
                     return Scratch { path: PathBuf::from(p), owned: false };
                 }
+            }
             let n = SEQ.fetch_add(1, Ordering::Relaxed);
             let p = crate::scratch::base().join(format!("c13-{}-{tag}-{n}", std::process::id()));
             let _ = std::fs::remove_dir_all(&p);

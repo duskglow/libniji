@@ -98,10 +98,11 @@ fn check_tables(versions: &str, plan: &str) -> Vec<String> {
         if *kind == "alias" && !default_in.contains(&((*lib).to_string(), (*sym).to_string())) && target.is_none() {
             errors.push(format!("{at}: alias {sym}@{ver} has no default version in {lib}: name it with target=<name>"));
         }
-        if let Some(t) = target
-            && !default_any.contains(t) {
+        if let Some(t) = target {
+            if !default_any.contains(t) {
                 errors.push(format!("{at}: target `{t}` has no default version in versions.tsv"));
             }
+        }
     }
     errors
 }

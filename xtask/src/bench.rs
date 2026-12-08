@@ -468,11 +468,13 @@ fn row_env(per: &mut BTreeMap<String, (usize, Vec<String>)>, kept: &[Vec<&str>])
         let e = &mut per.entry(x[0].to_string()).or_default().1;
         e.push(x[1].to_string());
         // A `ratio_to` row needs its base measured in the same run (often an output row with no budget line).
-        if x.get(2) == Some(&"ratio_to")
-            && let Some((_, base)) = x.get(3).and_then(|b| b.split_once('x'))
-                && !e.iter().any(|r| r == base) {
+        if x.get(2) == Some(&"ratio_to") {
+            if let Some((_, base)) = x.get(3).and_then(|b| b.split_once('x')) {
+                if !e.iter().any(|r| r == base) {
                     e.push(base.to_string());
                 }
+            }
+        }
     }
     per.iter().filter(|(b, (n, k))| b.starts_with("cbench_") && !k.is_empty() && k.len() < *n).map(|(b, (_, k))| (b.clone(), k.join(","))).collect()
 }
@@ -980,8 +982,8 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
                 println!("| `{row}` | {} | {} | {ratio} | {} |", fmt(h), fmt(l), fmt(s));
             }
             tsv.push_str(&format!("{row}\t{}\t{}\t{ratio}\t{}\n", num(h), num(l), num(s)));
-            if counters
-                && let (Some(lc), Some(gc)) = (ctr[0].get(row), ctr[1].get(row)) {
+            if counters {
+                if let (Some(lc), Some(gc)) = (ctr[0].get(row), ctr[1].get(row)) {
                     let ns = match (l, h) {
                         (Some((lm, ..)), Some((hm, ..))) if hm > 0.0 => Some(lm / hm),
                         _ => None,
@@ -989,6 +991,7 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
                     // one counted run per side here: no spread, no sanity flags
                     ctr_lines.push((name.clone(), counters_line(name, row, ns, lc, gc, "-", "")));
                 }
+            }
             // measure.tsv: ratios of medians to glibc dynamic, counter ratios on both pairings.
             let med = |k: Option<usize>| k.and_then(|k| cell(k, row)).map(|(m, ..)| m);
             let host = med(Some(1));
@@ -1768,10 +1771,11 @@ struct CountVerdict {
 /// also over every counted limited row (its repeat test, BUILD-REPRODUCIBLE-PATHS, covers rows without a budget row).
 fn counted_failures(c: &Counted, k: &CountCheck) -> CountVerdict {
     let mut v = CountVerdict::default();
-    if let Some(filter) = k.filter
-        && let Err(e) = check_counted(c.rows, filter) {
+    if let Some(filter) = k.filter {
+        if let Err(e) = check_counted(c.rows, filter) {
             v.failures.push(e);
         }
+    }
     v.limited = k.limits.iter().filter(|l| l.applies(k.cpu) && k.counted.contains(&l.bench.as_str()) && k.selected.contains(&(l.bench.clone(), l.row.clone()))).count();
     v.failures.extend(check_instr_limits(k.limits, k.cpu, &c.instr, k.selected, k.counted));
     let mut spread_rows = k.selected.clone();

@@ -109,10 +109,11 @@ fn check_table(d: &Decl, text: &str) -> Vec<String> {
             first.insert(key, *n);
         }
     }
-    if d.sorted
-        && let Some(w) = recs.windows(2).find(|w| w[0].0 >= w[1].0) {
+    if d.sorted {
+        if let Some(w) = recs.windows(2).find(|w| w[0].0 >= w[1].0) {
             errs.push(format!("{}:{}: key {} is not after {} (line {}): the table is declared sorted by key", d.path, w[1].1, w[1].0.join(" | "), w[0].0.join(" | "), w[0].1));
         }
+    }
     errs
 }
 

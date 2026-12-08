@@ -640,13 +640,14 @@ fn blocks_of(lines: &[&str]) -> Vec<Block> {
         let end = (s..limit).find(|&i| lines[i].trim_end().ends_with("}}")).unwrap_or(limit - 1);
         let mut names = Vec::new();
         for l in &lines[s..=end] {
-            if let Some(p) = l.find("fn ")
-                && (l[..p].contains("extern") || l.trim_start().starts_with("pub")) {
+            if let Some(p) = l.find("fn ") {
+                if l[..p].contains("extern") || l.trim_start().starts_with("pub") {
                     let n: String = l[p + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
                     if !n.is_empty() {
                         names.push(n);
                     }
                 }
+            }
         }
         out.push(Block { names, start: s, end });
     }
@@ -871,10 +872,11 @@ pub fn select_with(root: &Path, repo: &Repo, files: &[String], narrow_alloc: boo
         // identifier argument, reached with the file's module.
         let mut macro_syms = Vec::new();
         for l in &lines {
-            if let Some((mac, rest)) = l.split_once("!(")
-                && !l.starts_with(' ') && mac.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && mac != "export" && mac != "macro_rules" {
+            if let Some((mac, rest)) = l.split_once("!(") {
+                if !l.starts_with(' ') && mac.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && mac != "export" && mac != "macro_rules" {
                     macro_syms.extend(idents(rest).into_iter().filter(|w| !w.starts_with("GLIBC")));
                 }
+            }
         }
         known.extend(macro_syms.iter().cloned());
         let Some(m) = repo.module_of(rs) else { continue };

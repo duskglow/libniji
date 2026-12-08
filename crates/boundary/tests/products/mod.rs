@@ -43,11 +43,13 @@ fn dynsym() -> &'static BTreeMap<String, BTreeSet<String>> {
         for line in String::from_utf8_lossy(&o.stdout).lines() {
             let f: Vec<&str> = line.split_whitespace().collect();
             // Defined entries only (Ndx is not UND).
-            if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6))
-                && *ndx != "UND"
-                    && let Some((name, ver)) = sym.split_once('@') {
+            if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6)) {
+                if *ndx != "UND" {
+                    if let Some((name, ver)) = sym.split_once('@') {
                         t.entry(name.to_string()).or_default().insert(ver.to_string());
                     }
+                }
+            }
         }
         t
     })
@@ -167,11 +169,13 @@ fn dynsym_of(lib: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut t: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for line in String::from_utf8_lossy(&o.stdout).lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
-        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6))
-            && *ndx != "UND"
-                && let Some((name, ver)) = sym.split_once('@') {
+        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6)) {
+            if *ndx != "UND" {
+                if let Some((name, ver)) = sym.split_once('@') {
                     t.entry(name.to_string()).or_default().insert(ver.to_string());
                 }
+            }
+        }
     }
     t
 }

@@ -312,8 +312,8 @@ fn log_family_exact_and_hard_cases() {
         let near = if f.lnb == 0.0 { uniform(1_000_000, 0x2545_f491_4f6c_dd1d, -two(-7), two(-7)) } else { uniform(1_000_000, 0x2545_f491_4f6c_dd1d, 1.0 - two(-8), 1.0 + two(-7)) };
         let (mut wrong, mut misses, mut tier2) = (0usize, 0usize, 0usize);
         for x in near.chain(uniform(500_000, 0x9e37_79b9_7f4a_7c15, 0.5, 2.0)).chain(spread(500_000, 13)) {
-            if let Some((zh, zl)) = (f.parts)(x)
-                && zh + zl * C != zh {
+            if let Some((zh, zl)) = (f.parts)(x) {
+                if zh + zl * C != zh {
                     // A quick miss: the tiers must reach tier 2, which answers most of them.
                     tier2 += usize::from((f.tiered)(x).is_some());
                     misses += 1;
@@ -322,6 +322,7 @@ fn log_family_exact_and_hard_cases() {
                         hard.push(x);
                     }
                 }
+            }
         }
         assert!(wrong > 0, "{}: no misrounded unchecked quick result in the sample: the hard-case test is vacuous", f.name);
         assert!(tier2 * 2 > misses, "{}: tier 2 never answered a quick miss ({tier2} of {misses})", f.name);
@@ -405,11 +406,12 @@ fn log_quick_declines_or_rounds_right_on_hard_cases() {
     // sample also covers `c_j = 1` next to 1 (case A), where the error is closest to the bound.
     let near_one = uniform(1_000_000, 0x2545_f491_4f6c_dd1d, 1.0 - two(-8), 1.0 + two(-7));
     for x in uniform(1_000_000, 0x9e37_79b9_7f4a_7c15, 0.5, 2.0).chain(spread(1_000_000, 13)).chain(near_one) {
-        if let Some((zh, zl)) = log_quick_parts(x)
-            && zh + zl * C != zh && zh != cr(x) {
+        if let Some((zh, zl)) = log_quick_parts(x) {
+            if zh + zl * C != zh && zh != cr(x) {
                 wrong += 1;
                 hard.push(x);
             }
+        }
     }
     assert!(wrong > 0, "no misrounded unchecked quick result in the sample: the hard-case test is vacuous");
     for x in hard {

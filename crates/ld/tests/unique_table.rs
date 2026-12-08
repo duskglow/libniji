@@ -40,7 +40,7 @@ fn found(obj: usize, k: u64) -> Found {
 }
 
 fn version(k: usize) -> &'static [u8] {
-    if k.is_multiple_of(2) { b"" } else { b"GLIBCXX_3.4" }
+    if k % 2 == 0 { b"" } else { b"GLIBCXX_3.4" }
 }
 
 /// s27_1_g_0: 5000 names (about 90 KiB of keys) are all kept, each under its own version only; a

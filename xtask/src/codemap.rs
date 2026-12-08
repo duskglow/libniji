@@ -251,11 +251,12 @@ fn asm_labels(text: &str) -> BTreeMap<String, (usize, String, bool)> {
             let mut w = x.split_whitespace();
             let op = w.next().unwrap_or("");
             let is_branch = op == "call" || (op.starts_with('j') && op.len() <= 5 && op.bytes().all(|c| c.is_ascii_lowercase()));
-            if let (true, Some(t)) = (is_branch, w.next())
-                && (t.as_bytes()[0].is_ascii_alphabetic() || t.starts_with('_')) {
+            if let (true, Some(t)) = (is_branch, w.next()) {
+                if t.as_bytes()[0].is_ascii_alphabetic() || t.starts_with('_') {
                     target = t.split('@').next().unwrap_or("").trim_end_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).to_string();
                     break;
                 }
+            }
         }
         out.insert(name.to_string(), (i + 1, target, globl.contains(name)));
     }
