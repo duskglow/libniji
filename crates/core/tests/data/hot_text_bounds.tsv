@@ -1,0 +1,381 @@
+# The start-up bounds of crates/core/tests/hot_text_products.rs (HOT-TEXT-BOUNDS-TABLE), one keyed row per bound,
+# read by that test through `include_str!`. Columns, tab-separated: key, value, what it bounds.
+#   key    the bound's name (the constant it replaced); `FAMILY/<item>` for a family (the dynamic probe's modes,
+#          the CPU models of DYN_START_RATIO, whose `*` row serves a model with no row of its own).
+#   value  one number, or `fast/release` for a bound per product profile.
+#   what   what the row bounds, and the test that reads it.
+# The rows' history (why each value) is the `#` block right above the row. To tighten a row, change its value and
+# add a line at the end of its block; do not reorder or reflow other rows' blocks.
+# Line-stable for git merges (two stories tightening different rows merge cleanly): rows sorted by key (byte order),
+# every row preceded by a `#` line of its own block and followed by an empty line, so no two rows are ever next to
+# each other or share a line. The test's parser (`parse_bounds`) rejects a table that breaks any of this.
+
+# The same as EMPTY_CALLS for the main calling clock_gettime (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
+CLOCK_CALLS	24	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
+
+# The dynamic probe, one row per mode of DYN_PROBE_MODES (init_dynamic_startup_only_program_stays_within_its_page_fault_bound).
+# The history of the three rows (first the absolute bound, then the ratio):
+# LAYOUT-LDSO-ORDER: the static probes above never map the interpreter. This one is `page_faults.c`
+# linked as a dynamic program of the products, run in its `true` mode: the whole process's faults, the
+# interpreter's and libc.so.6's own pages included. The interpreter's start-up text is grouped from its
+# entry in the order a trace of the build ran it (`ldso-text.list`); ungrouped, the same program reads
+# more. The interpreter and libc.so.6 are staged in a fixed-length directory that the program's PT_INTERP
+# names and LD_LIBRARY_PATH (ruling #5909) points to, so the count does not depend on the checkout's path.
+# Measured (LAYOUT-LDSO-ORDER-2, next 627ef49ca plus the grouping, Zen 1 host, warm-up + 5 runs, every run
+# identical), fast / release: 89 / 85. LAYOUT-LDSO-ORDER-3, the same head on the Skylake-SP host (two NUMA
+# nodes, warm-up + 5 runs, every run identical): release 86; fast at most 89 (the plants' baseline; ungrouped
+# it reads 90). The bound is the highest level of the two host classes per profile, no margin (D-X.103's rule
+# for these counts; as for TRUE_BOUND). No spec clause (layout of the products).
+# DYN-START-PARITY (the start's tables hold 16 entries inline, not 64: a smaller stack frame), Skylake-SP
+# host, in this test: fast 77, release 73 (before: 89 / 86 on that host); with DL-23-2's vDSO header page
+# (+1 for a start that makes no vDSO call, as this program): fast 78, release 74. Tightened to those levels.
+# DYN-START-PARITY-2: the count depends on the file system under /tmp, where the objects are staged. The
+# interpreter's first whole-file mapping of libc.so.6 is placed by the kernel, which aligns it to 2 MiB on a
+# file system with large folios (ext4) and not on tmpfs. The object's segments follow it, so their virtual
+# placement, and with it the fault-around windows, differs. One A/B on the Skylake-SP host (same products, same
+# head, only /tmp's file system changed, warm-up + 5 runs, every run identical): fast 79 on ext4 / 78 on tmpfs,
+# release 74 on ext4 / 76 on tmpfs. `cargo xtask test` run outside the gate wrapper sees the host's /tmp (ext4).
+# The gate wrapper gives a private tmpfs /tmp. The test-process environment (NIJI_TEST_MALLOC_PERTURB) changes
+# nothing: the program runs with a cleared environment. The bound is the higher level of the two file systems.
+# LAYOUT-DYN-PHASE (D-X.133): the count no longer moves with the size of libc.so.6 or ld.so (the loader maps
+# the last page of a segment without zero fill from the file; libc's start-up read-only group is anchored and
+# holds the build tag; ld.so's read-only data starts at its text's 64 KiB phase). Skylake-SP host, next
+# 36df714e7 plus this change, each library padded by k = 0..16 pages of cold text, every run identical: fast
+# 80, release 76 at every k (before: 85..87 and 83..85 by k). Merged with next fb63eeec8 (same host and
+# method, k = 0, 8, 16): fast 81, release 76 at every k; the +1 is one more ld.so text window, the traced
+# start-up group (`ldso-text.list`) grown past its second 64 KiB window by next's loader code.
+# LAYOUT-DYN-PHASE-4, merged with next 05636bf0b (DL-23-2's vDSO header page, ruling #6756: one more fault per
+# dynamic start without a vDSO call), Zen 1 host (same method, k = 0, 8, 16, both libraries padded, every run
+# identical): fast 82, release 77 at every k, the Skylake-SP level above plus that page. The bound is the
+# higher of the two host classes per profile, no margin; the Skylake-SP host was not re-measured with
+# DL-23-2 (expected 82 / 77; the train's gate runs there).
+# DYN-START-PARITY-3, the two stories merged (next 65d9d2cfd plus DYN-START-PARITY's smaller start frame):
+# fast 73, release 67, warm-up + 5 runs, every run identical, on the Skylake-SP and the Zen 1 host, each with
+# /tmp on ext4 and on tmpfs (the gate wrapper's): on the merged head the file system no longer changes the
+# count (the cause was not isolated). Tightened to that level.
+# DYN-START-SPEED-2: the dependence came back with DYN-START-SPEED's loader changes merged (Skylake-SP host,
+# release: 67 with /tmp on ext4, 68 on tmpfs; perf fault addresses: only libc.so.6's whole-file view differs,
+# 4 faults per process on ext4, 5 on tmpfs). The cause is the view's placement: the kernel puts it 2 MiB-aligned
+# on ext4 and page-aligned on tmpfs, so the same file pages fall in different 64 KiB fault-around windows. The
+# loader now places every view 64 KiB-aligned itself (`map_view`); the test below checks the two file systems
+# read the same count.
+# GATE-HONEST-METRICS (#8135, #8136): the absolute bound (last 73 / 67) became [`DYN_RATIO`]'s first row, a
+# ratio to the reference's dynamic probe on the same host, and the probe's `locale` and `tool` modes joined it.
+# The ratio bounds of [`DYN_PROBE_MODES`], in thousandths, per profile (see [`TRUE_RATIO`]).
+# Mode locale.
+DYN_RATIO/locale	1410/1410	page faults of the dynamic probe in mode locale against the reference dynamic probe, thousandths
+
+# Mode tool (history: the DYN_RATIO/locale block).
+DYN_RATIO/tool	1440/1440	page faults of the dynamic probe in mode tool against the reference dynamic probe, thousandths
+
+# Mode true, the first row (history: the DYN_RATIO/locale block).
+DYN_RATIO/true	1355/1355	page faults of the dynamic probe in mode true against the reference dynamic probe, thousandths
+
+# init_dynamic_empty_main_stays_within_its_instruction_bound: one row per CPU model (the `model name` of /proc/cpuinfo
+# exactly, after DYN_START_RATIO/), and this row for a CPU model with no row. The history of the rows:
+# DYN-START-PARITY; no spec clause (cost of the products). Upper bounds, per CPU model (`model name`
+# of /proc/cpuinfo) and product profile (fast, release), on the user-mode instructions from exec to
+# exit of a position-independent program whose `main` returns 0, linked dynamically against the
+# products: the interpreter's whole start-up (its own relocation, mapping libc.so.6, relocating it,
+# symbol and version lookups, initialisation) and libc.so.6's. Counted by `oracle/exec_instr.c`
+# (median of [`DYN_INSTR_RUNS`], no randomisation). The test also counts the same program built by the
+# host's compiler and C library and prints both, so the gap to the reference stays in view.
+# Release, DYN-START-PARITY on next 255a6901d: 8,151,153 before (Skylake-SP host). Each level is the
+# median measured on the branch's head plus 2%; `0` = not measured for that profile (unchecked).
+# Measured (empty main, median of 21): Skylake-SP host fast 1,718,270, release 1,598,681, the host C
+# library 101,863; Zen 1 host release 1,598,530, the host C library 96,002 (fast not measured).
+# DYN-START-SPEED (the RELACOUNT prefix loop, the verdef record scan, the per-pass version-name memo):
+# Skylake-SP host fast 854,405 in this test; release 785,631 by execcount (1,579,278 before), which read
+# 1.4% under this test before, so the release level is 785,631 + 1.4% + 2%. Zen 1 host: not re-measured;
+# its release level was within 0.01% of the Skylake-SP host's, so it takes the same bound.
+# DYN-START-SPEED-2 (merged with next 90f71362a, whole-file views placed by the loader), the test's own
+# staging and counter (median of 21) on the same products built on the Skylake-SP host: Skylake-SP host
+# fast 855,582, release 803,431, the host C library 101,863; Zen 1 host fast 855,428, release 803,280, the
+# host C library 96,002. The Zen 1 fast bound is that level plus 2%; the release bounds hold (1.1% over).
+# DYN-START-LINK-SHAPE (D-27.68, the RELATIVE loop at 20 instructions per entry): release products,
+# execcount median of 101, -38,180 / -38,167 / -38,182 on empty main / 3 libraries / clock_gettime on
+# both hosts; the release bounds move down by 38,000 (the head passed at 812,400, so the margin stays).
+# The fast bounds are not re-measured and stay.
+# CRT-START-FILES-3 (start files without the 64 KiB-aligned anchors, D-X.144; merged with next e4777a6ba):
+# this test on fast products built on the Skylake-SP host, next 790,290, the branch 778,859 (more than 10%
+# under 871,500); the fast bound is that level plus 2%. Zen 1 host: not re-measured; its fast level was
+# within 0.02% of the Skylake-SP host's (DYN-START-SPEED-2), so it takes the same bound.
+# COMPAT19-LDSO-COST (D-27.71, a start dependency mapped by the plan its check made): this test on the
+# Skylake-SP host, fast products, 772,591 (median of 21; 10% under the old bound, so it went red);
+# the fast bounds are that level plus 2%. Zen 1 host fast not measured in this test: its release
+# execcount moved by the same -18,817 (-18,811 on Skylake-SP) and its fast level was within 0.02% of
+# the Skylake-SP host's (DYN-START-SPEED-2), so it takes the same bound. Release: 743,209 in this test
+# on the Skylake-SP host (execcount 721,809 and Zen 1 host 721,601, median of 101); both release
+# bounds are that level plus 2%.
+# LD-LOOKUP-COST (D-27.77, cheaper symbol lookups and version checks): this test on the Skylake-SP host,
+# fast 704,934 and release 665,711 (both more than 10% under the old bounds, so they went red); the
+# bounds are those levels plus 2%. Zen 1 host not measured in this test: its fast and release levels
+# were within 0.02% of the Skylake-SP host's (DYN-START-SPEED-2, COMPAT19-LDSO-COST), so it takes the
+# same bounds.
+# LIBC-SELF-BIND (D-27.76, libc.so.6 binds its own function references at link time; 288 symbolic
+# relocations left 58 fast, 55 release), before LD-LOOKUP-COST: this test on the Zen 1 host, fast
+# 365,683 and release 339,504. Merged with LD-LOOKUP-COST (next c9f54d512), this test's method on the
+# same products on both hosts (built on the Skylake-SP host, median of 21): Skylake-SP host fast 360,169,
+# release 332,012 (next 666,372); Zen 1 host fast 360,004, release 331,850 (next 666,210; the pre-merge
+# release products 339,504, as measured before). Each bound is its own host's level plus 2%.
+# LD-PHDR-ONCE (D-27.81, program headers read from the once-checked table at fixed offsets), merged with
+# LIBC-SELF-BIND-2 (next 5f07429d3): this test on the Zen 1 host, fast 292,531 and release 272,311 (both
+# more than 10% under the old bounds, so they went red); the Zen 1 bounds are those levels plus 2%. The
+# Skylake-SP host was not run in this test: the STARTUP-REPROFILE kit's empty main on the same release
+# products (median of 101) read 117 instructions more there than on the Zen 1 host (272,251 / 272,134;
+# next 331,768 / 331,733), so its bounds are the Zen 1 levels plus 117, plus 2%.
+# LD-RELR-LOOP (D-27.87, libc.so.6's relative relocations packed as DT_RELR and applied an entry at a
+# time; ld.so's own the same way): this test on the Zen 1 host, fast 255,972 and release 243,825 (both
+# more than 10% under the old bounds, so they went red); the Zen 1 bounds are those levels plus 2%.
+# Skylake-SP host not run in this test: as for LD-PHDR-ONCE, the Zen 1 levels plus 117, plus 2%.
+# LD-RELR-LOOP-2 (D-27.87, RELR bitmap words added in place, one add per word): this test on the Zen 1
+# host, fast 248,446 and release 238,792; the bounds are those levels plus 2% (Skylake-SP as above).
+# LD-OBJECT-ONCE (D-27.85, each object's view tables read in one pass, the version checks hash-first),
+# on next fd973fc44: this test on the Zen 1 host, fast 219,145 and release 196,663 (both more than 10%
+# under the old bounds, so they went red); the Zen 1 bounds are those levels plus 2%, the Skylake-SP
+# host's (not run in this test) the Zen 1 levels plus 117 (as above), plus 2%.
+# LD-RELR-LOOP-4 (D-27.87 merged with D-27.85, next 3e668ecce): this test on the Skylake-SP host, fast
+# 170,176 and release 159,226 (both more than 10% under the LD-OBJECT-ONCE bounds, so they went red); the
+# Skylake-SP bounds are those levels plus 2%. Zen 1 host not run in this test: its levels are taken as the
+# Skylake-SP levels minus 117 (the reverse of the rule above), plus 2%.
+# GATE-HONEST-METRICS (owner rulings #8135, #8158, D-X.165): the absolute bounds (last 173,600 / 162,500
+# Skylake-SP, 173,500 / 162,300 Zen 1) became ratios to the reference's count of the same program on the same
+# host, in ten-thousandths, so a CPU class with no row is no longer skipped ([`DYN_START_RATIO_OTHER`]). Each row
+# is its old absolute bound divided by the reference's count on that host (deterministic: every one of 21 runs
+# identical), so on every host that had a bound the ratio fails exactly where the count failed: as tight as
+# before, not looser. Why the bound sits there, not at the current level: the eleven reds of this test since
+# 11-16 (#8158) were trains and stories whose loader or libc.so.6 start-up grew past it; the reds were real
+# growth of what users pay, the host never moved the count (user instructions are identical run to run on both
+# classes), so re-expressing the bound changes no verdict and raising it would loosen the ratchet (ALWAYS
+# FORWARD). The 11-23 red (173,794 > 173,600, fast, Skylake-SP) stays red: ratio 17,060 > 17,040.
+# GATE-HONEST-METRICS: the measurements behind [`DYN_START_RATIO`] (next 0495c4684's fast products, the test's
+# counter, median of 20, three series, every user count identical): the reference 101,873 (Skylake-SP), 96,012
+# (Zen 1), 98,341 (Haswell-EP); libniji 170,965, 170,771, 170,769. Rows: the old absolute bound / the reference,
+# rounded down (Skylake-SP 173,600 and 162,500; Zen 1 173,500 and 162,300). Haswell-EP had no row (skipped): libniji
+# counts the same on every class to 0.12%, so it takes the Skylake-SP absolute bounds over its own reference.
+# A CPU model with no row of its own: the highest row.
+DYN_START_RATIO/*	18070/16904	user instructions of a dynamic empty main against the host C library's, ten-thousandths, a CPU model without a row
+
+# Zen 1 host (history: the DYN_START_RATIO/* block).
+DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	18070/16904	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
+
+# Haswell-EP host (history: the DYN_START_RATIO/* block).
+DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	17652/16524	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
+
+# Skylake-SP host (history: the DYN_START_RATIO/* block).
+DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	17040/15951	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
+
+# [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
+# (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27
+# (MALLOC-SECCOMP-SSHD-2, coordinator rulings #8968 and #8983): the heap's allowed-node question
+# (`get_mempolicy`, which still decides whether shards follow nodes, D-3.28) is asked at start-up,
+# so that after start-up the allocator makes no call a sandbox may kill.
+EMPTY_CALLS	24	system calls besides openat of a dynamic empty main (init_dynamic_start_system_calls_stay_within_their_bounds)
+
+# The faults of a program's first `%.2f` (PERF-FIRSTCALL-MKTIME-SNPRINTF). `format_float` with the
+# full decimal expansion inlined had a 24 KiB frame whose prologue probed six stack pages.
+# Haswell-EP host role, after the change: 4 in every run (text and the first stack page); bound
+# = that plus 2 for layout-only deltas, below the six stack faults alone of the inlined frame.
+# STARTUP-FAULTS-RESTORE-4: fast 2, release 4 (Haswell-EP host, relay harness); FLOAT_BOUND 6 -> 5.
+# LAYOUT-TRACE-DEFAULT: 3 in both profiles on all four host classes (see TRUE_BOUND); FLOAT_BOUND 5 -> 3.
+# GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]); one fault of the reference.
+FLOAT_RATIO	4000/4000	page faults of the first %.2f (page_faults.c float) against the reference, thousandths (init_first_float_conversion_stays_within_its_page_fault_bound)
+
+# "fork" mode: the minor faults of a `fork` child that calls `_exit(0)` (the second of two, from
+# `wait4`'s rusage). `fork` copies no page tables of the file-backed text, so the child faults
+# once per 64 KiB text window its path touches (fork return, child reset, `_exit`) on top of its
+# copy-on-write writes (stack, thread block, data). TIMING-COV-FORK-COW-FAULTS: before the fork
+# path joined the hot list (tools/hottext/probes/p_fork.c), the path spanned 9 windows.
+# Calibration (Zen 1 host, this test, every run identical): old list, release products 8 and fast
+# products 13 (perf page-fault addresses: 9 text faults, 4 writes); regenerated list, release 6, fast
+# 7. Bound = the highest count with the list, 7, plus 2 (the rule above); the old list on fast
+# products (the gate's) reads 13. STARTUP-FAULTS-RESTORE-2 (D-X.53, count + 1): 7 on the Zen 1 host
+# and on the Skylake-SP host (fast products, every run identical), so the bound is 8.
+# STARTUP-FAULTS-RESTORE-3: 6 after the merge with next (fork-tier functions `#[inline(never)]`,
+# HOTTEXT-REGEN-UNBLOCK): Haswell-EP host, every run identical, and 6 on the Zen 1 host in that
+# story's base column, so the bound is 7.
+# LAYOUT-DATA-CLUSTERS-7 (D-X.70): 5 in both profiles at every `data` pad (Haswell-EP host, every run
+# identical; next read 6 release and 7 fast) once the state the child reads joined the `.data1` cluster,
+# whose pages start-up touches, so the bound is 6.
+# LAYOUT-TRACE-DEFAULT: 5 in both profiles on all four host classes (see TRUE_BOUND); FORK_BOUND 6 -> 5.
+# GATE-HONEST-METRICS: the fork test is a ratio to the reference ([`FORK_RATIO`]); this absolute bound stays only
+# in [`init_data_clusters_hold_at_every_text_phase`], a structural check of the `.data1` cluster at every data pad.
+FORK_BOUND	5	page faults of the fork child at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
+
+# The fork child's faults against the reference's on the same host, in thousandths (see [`TRUE_RATIO`]).
+FORK_RATIO	715/715	page faults of the fork child (page_faults.c fork) against the reference's, thousandths (init_fork_child_stays_within_its_page_fault_bound)
+
+# The setlocale + printf probe: set together with TRUE_RATIO and TOOL_RATIO (its history is in those two blocks).
+LOCALE_RATIO	1103/1103	page faults of the setlocale + printf static probe (page_faults.c locale) against the reference, thousandths (init_short_programs_stay_within_their_page_fault_bounds)
+
+# The first `localtime_r` (zone load included) and the first `mktime` after it, counted
+# together (PERF-ZONE-LOAD-FAULTS-2): a fault that moves from one call to its neighbour (the
+# leaner zone load once left `days_from_civil64`'s text window to the first mktime) shows here
+# as no change, an added one as a rise, while the per-call bounds above still hold each call.
+# Skylake-SP host role, every run identical: 20 after the hot-text pin (before it the per-call
+# modes read 22 + 1; this mode did not exist yet).
+# Bound = 20 plus 2, as for LOCALTIME_BOUND.
+# PERF-ZONE-LOAD-FAULTS-3 (merge of next, see LOCALTIME_BOUND): Zen 1 host role, every run
+# identical, 18. Bound 22 -> 20 (18 plus 2).
+# LAYOUT-TRACE-DEFAULT: 20 -> 18, the highest count of the four host classes and both profiles (see TRUE_BOUND).
+# HEAP-RSEQ-NODE-3: whole process up to the end of the first mktime, as for [`LOCALTIME_BOUND`];
+# origin/next 5bbefc645, same host and harness, every run identical: fast 40, release 42.
+# LAYOUT-WINDOW-BINS-5: fast 36, release 36 (Zen 1 host role); release 42 -> 40, as [`LOCALTIME_BOUND`].
+# LAYOUT-WINDOW-BINS-7: fast 36, release 36 on the Zen 1 and the Skylake-SP host; 40 / 40 -> 36 / 36.
+# GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]). The under-side check of the absolute
+# counts (more than 4 under the bound) is retired with them: it fired on every run of one host class.
+LOCALTIME_MKTIME_RATIO	1125/1125	whole-process page faults up to the end of the first mktime after the first localtime_r against the reference, thousandths (init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound)
+
+# The faults of the first `localtime_r` (PERF-ZONE-LOAD-FAULTS): it reads, parses and keeps
+# the zone file. Zen 1 host role, every run identical: 25 before the change (the path, the
+# names and a temporary type table each grown or copied through their own allocation size),
+# 22 after. Bound = that plus 2 for layout-only deltas, under the old count;
+# `zone_load_alloc.rs` pins each table at one allocation exactly.
+# PERF-ZONE-LOAD-FAULTS-2: the zone-load functions the list lacked (`zone_path`, the transition
+# table's `TryVec::resize`, `rule::when_of`, `Zone::kind_period`) and the first-mktime path now
+# sit in the localtime block of `hot-text.list`: Skylake-SP host role, every run identical,
+# 22 -> 20 (and the first mktime 1 -> 0). LOCALTIME_BOUND 24 -> 22 (20 plus 2).
+# PERF-ZONE-LOAD-FAULTS-3: after the merge of next, whose list added `tsc_probe`, `niji_sys_prctl`,
+# `niji_machine_rdtsc`, `Resolution::matches` and `TscGate::fresh` to the mktime block, that block
+# sits behind the localtime block with them and the first `localtime_r` finds its `tsc_probe` call in
+# the same 64 KiB window: Zen 1 host role, every run identical, 18 (the mktime block back behind
+# strftime's functions: 19; the rule-years table four times longer: 21). LOCALTIME_BOUND 22 -> 20
+# (18 plus 2).
+# LAYOUT-TRACE-DEFAULT: 20 -> 18, the highest count of the four host classes and both profiles (see TRUE_BOUND).
+# HEAP-RSEQ-NODE-3 (records/pending/HEAP-RSEQ-NODE-3-1.toml, amends D-X.53): the "localtime" mode now reports the whole
+# process's faults up to the end of the first `localtime_r` (start-up plus the call). The vDSO lookup
+# stays lazy (owner ruling #5735 (b)): when the heap stopped calling the vDSO `getcpu` at start-up, the
+# lookup moved into the first clock call, which the call-only count read as +2 (20 > 18 on two-node
+# hosts) although the process did no more work. Counted whole, a fault that moves between start-up
+# and the first call shows as no change. Bound = origin/next 5bbefc645's whole-process count measured
+# the same way (this probe, this harness), per profile: Skylake-SP host (two NUMA nodes), every run
+# identical, fast 40, release 42; this branch reads the same. Indexed by [`profile_index`].
+# LAYOUT-WINDOW-BINS-5 (window bins, slice 2): Zen 1 host role, every run identical, fast 36, release 36
+# (base 40 / 41). The release bound comes down to 40 only because [`WHOLE_COUNT_SLACK`] refuses 36 under
+# 42; the levels of the other host classes are not measured yet (the base read one more on Skylake-SP), so
+# the tightening to the new level is left to the slice that records them (LAYOUT-WINDOW-BINS-6).
+# LAYOUT-WINDOW-BINS-7 (slice 3): origin/next f494ad65d, fast 36, release 36 on the Zen 1 and the Skylake-SP
+# host (the same probe binaries, every run identical; see TRUE_BOUND). 40 / 40 -> 36 / 36.
+# GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
+LOCALTIME_RATIO	1125/1125	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
+
+# The largest object `crates/libc-so/startup-state.list` may declare (xtask/src/coldbss.rs
+# `STATE_DECLARED_MAX`): a start-up access to a smaller one outside the cluster is a missing entry.
+STATE_DECLARED_MAX	8192	the largest object, in bytes, startup-state.list may declare (init_startup_data_accesses_are_in_the_data1_cluster)
+
+# The same as EMPTY_CALLS for the main calling three libraries (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
+THREE_CALLS	51	system calls besides openat of a dynamic main calling three libraries (init_dynamic_start_system_calls_stay_within_their_bounds)
+
+# "tool" mode: a coreutils-shaped program (setlocale, bindtextdomain, atexit, getenv, strtoimax,
+# printf), see `init_coreutils_shaped_program_stays_within_its_page_fault_bound`.
+# PERF-READDIR-ENTRY-4 (layout-only delta, owner rule): CI read tool 69 (bound 68) for the readdir
+# fast-path branch on top of origin/next. Skylake-SP host, four trees built at equal-length paths, 5 runs of
+# this test each, every run identical (tool / locale / startup): origin/next c3424c99 67 / 65 / 18, the
+# branch's merge base b1f1f9f3 61 / 58 / 18, the branch alone 62 / 59 / 18, the branch on top of
+# c3424c99 68 / 66 / 19 (CI's longer role path reads one more). The readdir code has no key in the hot
+# list and adds no startup code; next already sits one under the bound, and the branch adds one fault in
+# both bases. TOOL_BOUND 68 -> 71 (rule above: the highest count, 69, plus 2); LOCALE_BOUND stays 68
+# (66 plus 2), TRUE_BOUND stays 23. STARTUP-FAULTS-RESTORE-5: 60 -> 58 (see TRUE_BOUND).
+# LAYOUT-TRACE-DEFAULT: 56 -> 50 (see TRUE_BOUND). LAYOUT-WINDOW-BINS-7: 50 -> 44 / 45 (see TRUE_BOUND).
+# GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
+TOOL_RATIO	1154/1154	page faults of the coreutils-shaped static probe (page_faults.c tool) against the reference, thousandths (init_coreutils_shaped_program_stays_within_its_page_fault_bound)
+
+# Upper bounds on the lowest of [`RUNS`] counts. Calibrated (HOTTEXT-FAULT-TEST-4, Zen 1 host, release
+# list, 20 groups of 5 runs from a posix_spawn launcher; bash fork loops add ~120 COW faults and
+# must not be used): single runs startup 15-17, setlocale + printf 59-61, tool 62-64, strings 0;
+# the lowest of five: 15-16, 59-60, 62-63. Each bound is the highest single run seen plus one,
+# so the min-of-5 sits outside run-to-run noise (it would need all five runs above every
+# run seen). The stale list that preceded PRINTF-LOOP-FAULTS reads +1 (startup), +2 (setlocale)
+# and +4 (tool) over these, so the tool bound is the one that catches it. Earlier bounds were
+# 31 / 95 (grouped vs ungrouped: 26 / 85 on older products), too loose to see a few lost pages.
+# HOTTEXT-FAULT-ENV (fixed run path, keys independent of the checkout; Zen 1 host n1 and a 94-character
+# role, Skylake-SP host 94-character role, 20 groups of 5 from a posix_spawn launcher): single runs 16-18,
+# 56-59, 59-62, lowest-of-5 16-17, 56-59, 59-61; inside this test the lowest-of-5 read 17-18,
+# 57-58, 60-62 (one above the launcher, not explained yet). TRUE_BOUND 18 -> 20 (margin 2 over
+# the highest in-test value); LOCALE/TOOL unchanged (margin 4 and 3). Plants: first 120 keys only
+# 71 / 80, no keys 24 / 86, generic keys with stale back-references 21 / 68: all fail.
+# HOTTEXT-VARIANCE: the runs are now deterministic (no randomisation, one discarded warm-up run,
+# see [`faults`]). origin/next 7129b059, one static build, 200 runs each from a posix_spawn
+# launcher, every run after the first identical: Zen 1 host 18 / 62 / 65, Skylake-SP host 18 / 63 / 66 (the
+# same binary, so the host adds one; inside this test on Skylake-SP host role s4 also 18 / 63 / 66).
+# Randomised, the same runs spread over three to four values (Skylake-SP host 18-20, 63-66, 66-68).
+# Each bound is the highest deterministic count of the two hosts plus 2: room for layout-only
+# deltas (the role path is embedded in .rodata; origin/next read 61 / 64 in another Skylake-SP host role),
+# while lost grouping costs far more (the plants above: +6 to +21).
+# TIMER-SIGEV-THREAD-NOSPAWN-4 (layout-only delta, owner rule): origin/next e54ddb3b read 20 in
+# "true" mode in CI on Skylake-SP host (bound 20, no margin left); with the SIGEV_THREAD retry change it
+# read 21. Both trees built in Skylake-SP host role s4: 18 / 62 / 64 (next), 20 / 62 / 64 (change).
+# The change adds no writable data reached from startup (one AtomicBool in .bss, +8 bytes; the
+# RW segment is 928 bytes SMALLER) and no startup code. It perturbs code generation: timer
+# helper_main +3 KiB, and about 16 KiB of inlining churn elsewhere in niji_boundary (glob,
+# netdb pack_*, hsearch, time::load). That moves .rodata 16 KiB higher. perf page-fault
+# addresses after exec, same run conditions as `faults`: 31 (next) vs 32 (change). Text and RW
+# windows are the same count. In .rodata, the two environment-name constants that `env_find`
+# reads at startup (0x79739a and 0x7a000e) now straddle the 64 KiB fault-around boundary at
+# 0x7a0000. In next, both were in one window (one fault at 0x794644). So there is one more
+# fault, with no new page touched on purpose. In role s4 the program's own count also has a
+# second extra fault (minflt 35 vs 37 under perf, against 31 vs 32 seen after exec). It falls
+# inside execve before any user code runs, so it is exec-time layout, not library code; CI's path
+# did not show it (+1 there). The same test binary reads the same counts as next's test binary,
+# so the harness adds nothing. TRUE_BOUND 20 -> 23 (rule above: the highest count,
+# 21, plus 2). LOCALE/TOOL stay at their origin/next values (the change reads the same as next).
+# UTMP-Y2038-UNSIGNED-2 (layout-only delta, owner rule): with the unsigned login-record seconds
+# (users, abi pack, accounting) CI read setlocale + printf 66 (bound 65), deterministic; startup
+# 21. origin/next 635bb7aa vs the change, both built on Zen 1 host from the same tree, perf page-fault
+# addresses after exec without randomisation: 61 vs 62, one more in .data, every other section
+# the same. The changed code adds anonymous constants, .data grows 16 bytes (0x83b1 -> 0x83c1)
+# and its objects are reordered: `niji_legacy::nscache::NSCACHE`, which
+# `niji_boundary::nscache::start` touches at startup, moves from 0x80c138 (the page shared
+# with the .data end and .bss start, which execve already dirties when it zero-fills the bss
+# tail) to 0x80a8e0, a page of its own: its first access (NSCACHE+0x25a) is the extra fault. No
+# utmp code runs: gdb breakpoints on all 246 utmp/users/accounting/wtmp/lastlog functions in the
+# program, none hit. LOCALE_BOUND 65 -> 68 (rule above: the highest count, 66, plus 2).
+# STARTUP-FAULTS-RESTORE: the bounds only ratchet down now (runs are deterministic, see
+# HOTTEXT-VARIANCE): each is the count after the fix plus 1, no "highest seen plus 2" slack (the
+# slack let DL-BOOT-RELOC-7's two start-up text faults through). Counts on the fix's build host:
+# startup only 17, setlocale + printf 56, tool 59. TRUE_BOUND 23 -> 18, LOCALE_BOUND 68 -> 57,
+# TOOL_BOUND 71 -> 60. [`init_startup_path_lies_in_the_hot_text_range`] checks the structure.
+# STARTUP-FAULTS-RESTORE-4 (relay harness, see [`faults`]): every bound holds for both product
+# profiles and both gate passes (exports interposed or not, which now read the same): one bound per
+# mode at the larger profile's count plus 1. Haswell-EP host, every run identical, fast / release:
+# startup only 16 / 15, setlocale + printf 56 / 56, tool 59 / 59, fork child 7 / 6, localtime and
+# localtime + mktime 19 / 19, float 2 / 4. TRUE_BOUND 18 -> 17, FLOAT_BOUND 6 -> 5.
+# STARTUP-FAULTS-RESTORE-5 (merged with next, relay harness): Skylake-SP host, both gate passes the
+# same, fast / release: startup only 17 / 15, setlocale + printf 53 / 54, tool 56 / 57, fork child
+# 7 / 6, localtime and localtime + mktime 20 / 19, float 2 / 4. LOCALE_BOUND 57 -> 55, TOOL_BOUND
+# 60 -> 58; TRUE_BOUND, FORK_BOUND, LOCALTIME_BOUND and FLOAT_BOUND stay (each already at most the
+# larger count plus 1; a bound is never raised).
+# LAYOUT-DATA-CLUSTERS-9 (the first setlocale's global_locale counters, query statics and
+# `process::SECURE` declared in the `.data1` cluster): Skylake-SP host, fast products, every run
+# identical: setlocale + printf 51, tool 55 (next: 52, 55). LOCALE_BOUND 55 -> 52, TOOL_BOUND 58 -> 56.
+# LAYOUT-DATA-CLUSTERS-11 (`_nl_msg_cat_cntr` declared: after next's merge it was the first setlocale's
+# only write on the last `.bss` page): Skylake-SP host, fast products, every run identical: startup only
+# 11, setlocale + printf 50, tool 54. LOCALE_BOUND 52 -> 51.
+# LAYOUT-TRACE-DEFAULT (trace-at-build is the default: every build groups from a trace of itself, so a
+# change that adds no start-up code no longer moves these counts; the bounds now sit at the highest
+# measured count, no margin). Skylake-SP and Zen 1 hosts (next and next plus an unrelated libm change) and
+# Haswell-EP and Broadwell-EP hosts (LAYOUT-TRACE-DEFAULT-3), both profiles, every run on every host
+# identical (warm-up + 5, twice), fast / release: startup only 11 / 10,
+# setlocale + printf 46 / 47, tool 50 / 49, fork child 5 / 5, localtime and localtime + mktime 17 / 18,
+# float 3 / 3. TRUE_BOUND 17 -> 11, LOCALE_BOUND 51 -> 47, TOOL_BOUND 56 -> 50, FORK_BOUND 6 -> 5,
+# LOCALTIME_BOUND and LOCALTIME_MKTIME_BOUND 20 -> 18, FLOAT_BOUND 5 -> 3.
+# LAYOUT-WINDOW-BINS-7 (window bins, slice 3: the bounds at the bins' level, D-X.103): one bound per product
+# profile, indexed by [`profile_index`], each at its measured level with no margin, checked from both sides
+# ([`check_whole_count`]). origin/next f494ad65d (slices 1 and 2 landed), every run identical (warm-up + 5,
+# twice), fast / release: startup only 11 / 10, setlocale + printf 43 / 43, tool 44 / 45. The same probe
+# binaries read the same counts on the Zen 1 and the Skylake-SP host (and the products do not depend on the
+# build host, LAYOUT-TRACE-HOST-CANONICAL), so the host classes share one bound. A program-side pad of
+# 0x800-0xF000 bytes of `.text` or `.data` in the start file moves none of them; one in `.text.unlikely`
+# (`pre`, ahead of the head bin) reads one more in each mode from 0x4000 (fast: from 0x800, start-up only
+# from 0x4000), the head bin's room for what precedes the group being 0x400. TRUE_BOUND 11 -> 11 / 10,
+# LOCALE_BOUND 47 -> 43 / 43, TOOL_BOUND 50 -> 44 / 45.
+# GATE-HONEST-METRICS (owner ruling #8135, D-X.165): the absolute counts above were a function of the
+# host's environment as much as of the products (a host without locale-archive reads 13 more in `locale` and
+# `tool`, the reference 14 more), so they fired on every run on one host class or the other and guarded
+# nothing. Every runtime fault metric is now the ratio libniji / reference: the same `page_faults.c`, the same
+# harness ([`faults`]), on the same host, linked against the host's C library ([`reference_probe`]), so the
+# host's environment cancels. The bound is on the ratio, in thousandths ([`check_ratio`]), per profile, at the
+# highest ratio measured on the host classes in [`RATIO_HOSTS`], no margin (the counts are deterministic); the
+# absolute counts are printed beside it and do not gate. Like the counts before them (D-X.136), the ratios
+# report and do not block unless [`FAULT_BOUNDS_ENV`]`=enforce` (the release ratchet); they only come down.
+TRUE_RATIO	345/345	page faults of the startup-only static probe (page_faults.c true) against the reference, thousandths (init_short_programs_stay_within_their_page_fault_bounds)
