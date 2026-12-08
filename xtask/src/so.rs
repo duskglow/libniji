@@ -2900,7 +2900,13 @@ fn products_of_this_tree(libc: &Path, tag: &str) -> Result<(), String> {
 
 /// ICONV-CJK-STARTUP-2: whether `bytes` hold the build tag `tag` as the products store it.
 fn carries_tag(bytes: &[u8], tag: &str) -> bool {
-    let want = niji_ld::start::private::tag(tag);
+    use niji_ld::start::private::{TAG_LEN, TAG_PREFIX};
+    let mut want = TAG_PREFIX.to_vec();
+    want.extend_from_slice(tag.as_bytes());
+    want.truncate(TAG_LEN);
+    if want.len() < TAG_LEN {
+        want.push(0);
+    }
     bytes.windows(want.len()).any(|w| w == want.as_slice())
 }
 
