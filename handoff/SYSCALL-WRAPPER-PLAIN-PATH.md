@@ -74,11 +74,37 @@ other measured row in sysw.c or builtin.c slower; cancellation, errno and restar
    Plants (docs/plants.md lines): drop the flag store in `request`; drop the handler's plain-window table; return
    without errno on the fail tail; restart path (jae target) wrong.
 
+## State after leg 1 (head 8cebae326 + this note)
+
+Steps 1 and 2 are implemented (WIP commits): points.S plain path for read/write/pread/pwrite with no argument tests
+on either direct path, `niji_machine_plain_bounds` (12 words) in points.S, `niji_machine_cancel_live` (own .data
+section, startup-state.list entry), cancel.rs (`request` sets the flag; `internal` checks the plain windows), ffi.rs
+and niji_csys.h declarations, s11_lowio.rs rest-path comments. Close (step 3) is NOT changed.
+
+Measured, job `syscall-wrapper-plain-path-after1` (keke, new 2c31c8f93 vs base 2256b9aa0; the later commits change
+only a header declaration and the handler's lookup): write_0 67 -> 20, write_0_null 67 -> 20, read_0 67 -> 20,
+write_1_devnull 34 -> 20, write_4k_devnull 34 -> 20 (glibc 21: 0.95x), write_ebadf 73 -> 59 (glibc 25). Stat family
+unchanged (step 4 not started).
+
+Jobs: `syscall-wrapper-plain-path-gate` (rc 1: csys-gen-check; fixed by the niji_csys.h declarations, csys-gen
+then writes nothing), `-gate2` (clippy indexing_slicing in cancel.rs; fixed in 8cebae326; killed), `-gate3` (started
+on a stale sync; killed). **`syscall-wrapper-plain-path-gate4`** runs on the synced head 8cebae326: read it first.
+
+Expect in gate4: any existing test asserting EFAULT for read/write with a NULL buffer and a count now fails; that is
+the intended parity fix (glibc passes it to the kernel): change the test to the kernel's answer and say so in the
+commit, or, if the test cites a decision, RULING NEEDED.
+
 ## What not to redo
 
 The attribution and probe above. timer_settime (in the brief's text, not its Done line) is not looked at.
 
 ## Exact next step
 
-Implement 1+2 in csys/src/machine/points.S, thread_start.S (`niji_machine_cancel_bounds`), cancel.rs, ffi.rs; sync;
-rerun sysw.c with `--base` = 2256b9aa0; then 4.
+1. Read gate4 (`~/bin/jobwait syscall-wrapper-plain-path-gate4` on keke); fix what it names.
+2. Tests (step 5) and the plants file `docs/plants.md` lines for: flag store removed in `request`; plain-window loop
+   removed in `internal`; `jae 1f` on the plain path changed to `jb 1f` in write; a blocked plain read in a second
+   thread cancelled by pthread_cancel (must return, not hang: use the repo's hang guard). Find the cancellation tests
+   with `grep -rln 'pthread_cancel' crates/core/tests` (oracle/*.c and the *_products.rs drivers).
+3. Step 4 (stat family direct entries) and step 3 (close), re-measure with sysw.c (`--base 2256b9aa0...`), add the
+   per-call bounds, a D-22 decision row (reserve the id with `ops reserve`), a release note
+   `docs/release-notes.d/SYSCALL-WRAPPER-PLAIN-PATH.md` (NULL-buffer behaviour now the kernel's), then precheck.
