@@ -442,3 +442,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-08\.2$'
 reason = "the loader's debug file 555624 -> 565272 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 88868953ac9816a6... at 2026-12-08.1, 4bc32e793ba6bc4f... at 2026-12-08.2; niji-ld, niji-boundary and niji-rt changed with COMPAT19-ALLOWLIST, LOCALE-ADDRESS-SPACE-2/-3 and THREAD-SMALL-PARITY among others), so its debug file changes size, as A-17, A-21 and A-40"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-50"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|156162|241209|167110|234094|155914|240696|166862|155912|233799) +instr_min +(156180|241350|167128|155932|240844|166880|156162|241209|167110|234094|155912|240692|166860|233799) +instr_max +N +faults_median +(52|54|56|58|67|69) '
+serial = '^2026-12-08\.2$'
+reason = "libniji start-up user instructions down on Zen 1: startup min pie0 156180 -> 155932 (-248), pie3 241350 -> 240844 (-506), time 167128 -> 166880 (-248); kstart median pie0 156162 -> 155914, pie3 241209 -> 240696, time 167110 -> 166862; rstart pie0 156162 -> 155912, res0 234094 -> 233799 (-295); user page faults +2 on every row (52 -> 54, 67 -> 69, 56 -> 58), kstart system calls 30 unchanged. The same runs measured 2026-12-08.1's products unchanged (startup pie0 min 156180, kstart pie0 156162 with 30 system calls), so the move is the libraries, not the host: the start-up path changed between the heads (LOCALE-ADDRESS-SPACE-2/-3, THREAD-SMALL-PARITY, PTHREAD-GETATTR-STATIC-TLS-SIZE, COMPAT19-ALLOWLIST among the merges; not attributed per story here)"
+ref = "RELEASE-SNAPSHOT-1209A"
