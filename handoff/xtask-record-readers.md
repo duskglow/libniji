@@ -54,3 +54,9 @@ decides (condition 1).
 4. Measure the narrowed unit step's seconds vs the whole suite on the same host for the report (ruling #9761 asks
    for minutes saved on the next 10 record-only gates after landing: owe it).
 5. Report json + hand-back (JOBS: gate, plants, replays).
+
+## Left running (refused kill)
+The leg-1 check script (scratch t1.sh: the 5 affected tests, `cargo xtask clippy`, one `--list`; writes /tmp/xrr-t1.txt,
+/tmp/xrr-clippy.txt, /tmp/xrr-list1.txt, /tmp/xrr-t1.done on keke) was queued in keke slots at the end of leg 1. Stopping it
+was refused: `ssh keke 'pkill -f "affected::tests::records_select" ...'`. If /tmp/xrr-t1.done exists, read those files
+first (they test commit 49496a3bd); otherwise it may still hold a slot in the queue.
