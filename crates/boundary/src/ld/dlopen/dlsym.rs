@@ -81,9 +81,23 @@ pub(super) fn handle_index(l: &Loader, handle: usize) -> Option<usize> {
 
 /// The loaded object containing `caller` (the program when none does), for `dlsym` and `dlopen`.
 /// An unloaded node keeps its range until its slot is reused (D-27.50 (3)) while a later object
-/// may be mapped over that range, so `gone` ones are skipped.
+/// may be mapped over that range, so `gone` ones are skipped. Within an object's whole range only
+/// its extent holds it ([`holds`]).
 pub(super) fn caller_index(l: &Loader, caller: usize) -> usize {
-    l.nodes.upto(l.n).position(|nd| !nd.gone && (nd.lo..nd.hi).contains(&caller)).unwrap_or(0)
+    holder(l, caller).unwrap_or(0)
+}
+
+/// The live object holding address `a`: inside its whole range and its extent
+/// (`crate::ld::readers::extent`). The program the kernel started and the kernel-mapped `ld.so` hold
+/// only their segment runs: the gaps between their segments are not reserved, so a later object can
+/// be mapped there, inside their whole range (as `dladdr` tests).
+pub(super) fn holder(l: &Loader, a: usize) -> Option<usize> {
+    l.nodes.upto(l.n).enumerate().position(|(i, nd)| holds(i, nd.gone, (nd.lo, nd.hi), a))
+}
+
+/// Whether live object `i` (`gone`: unloaded; whole range `[lo, hi)`) holds `a` ([`holder`]).
+fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
+    !gone && (lo..hi).contains(&a) && crate::ld::readers::extent_holds(i, a)
 }
 
 /// `RTLD_DEFAULT` before the loader's state exists (LOCALE-ADDRESS-SPACE-2): nothing was loaded

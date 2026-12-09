@@ -1795,7 +1795,8 @@ fn pin(dso: usize) -> usize {
     STATE.lock();
     let mut token = 0;
     if let Some(l) = loader() {
-        let at = l.nodes.upto(l.n).position(|nd| !nd.gone && (nd.lo..nd.hi).contains(&dso));
+        // The object holding `dso` (its whole range and extent, as `dlsym` finds a caller).
+        let at = dlsym::holder(l, dso);
         if let Some((i, nd)) = at.filter(|&i| i >= l.n_start).and_then(|i| Some((i, l.nodes.get_mut(i)?))) {
             nd.pins = nd.pins.saturating_add(1);
             // A saturated count can no longer be dropped exactly: the object stays for good.
