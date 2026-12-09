@@ -2,7 +2,7 @@
   "task": "SCANF-INPUT-WINDOW",
   "result": "Windowed scanf input (design B) with a bounded strtod head; strtod rows within 5% of the base; the printf +94 rows traced to a layout-dependent table search and fixed; gate green except static on a handoff path (fixed); counts-final5 and plants-5 pending",
   "branch": "task/scanf-input-window",
-  "head": "76de93c50",
+  "head": "bbf625640",
   "jobs": [
     {
       "host": "mei",
