@@ -1372,7 +1372,11 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
         assert!(b.usable >= n, "a resized block holds its request");
         if copied {
             moves += 1;
-            assert!(b.usable >= (MID_GROWTH * n).min(MAX_SMALL), "a block moved upward gets about four times the request: {n} -> {}", b.usable);
+            assert!(b.usable >= MID_GROWTH * n, "a block moved upward gets about four times the request: {n} -> {}", b.usable);
+            // A forecast past the largest class is a mapping of its own (D-3.30), not the
+            // largest class: the 64 KiB block it was cut to stayed behind, filled, when the next
+            // move copied it into a mapping.
+            assert_eq!(pages.maps.borrow().contains_key(&b.addr), MID_GROWTH * n > MAX_SMALL, "{n}: a large block exactly when the forecast is above MAX_SMALL");
             // Resized again to the request it was forecast for, it stays where it is.
             let mut back = false;
             let same = heap.resize(&CSys, &pages, b.addr, n, |_, _, _| back = true).unwrap().unwrap();
@@ -1381,10 +1385,19 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
         (p, usable) = (b.addr, b.usable);
     }
     assert_eq!(moves, 2, "two moves: 3280 and 16605 (REALLOC-GROW)");
-    assert_eq!(usable, MAX_SMALL, "the forecast stops at the largest small class");
-    // Above MAX_SMALL the request is exact: a large block is mapped for its own length.
-    let big = heap.resize(&CSys, &pages, p, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
-    assert!(big.usable < 2 * MAX_SMALL, "no forecast for a large block");
+    assert_eq!(usable, (MID_GROWTH * 16605).next_multiple_of(PAGE), "the second move maps the forecast of 16605 (D-3.30)");
+    // Past MAX_SMALL the forecast block serves the request where it is; beyond its length the
+    // request is exact and the block is remapped, never copied.
+    let mut copied = false;
+    let big = heap.resize(&CSys, &pages, p, MAX_SMALL + 1, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(!copied && big.addr == p, "a forecast block serves MAX_SMALL + 1 in place");
+    let big = heap.resize(&CSys, &pages, big.addr, 2 * MAX_SMALL, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(!copied, "a large block grows by remap, not a copy");
+    assert!(big.usable < 3 * MAX_SMALL, "no forecast for a large block");
+    // Shrunk to a size whose forecast is no longer this long, it moves back into a slab.
+    let small = heap.resize(&CSys, &pages, big.addr, 8000, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(copied && !pages.maps.borrow().contains_key(&small.addr), "a large block shrunk to 8000 bytes moves into a slab");
+    let big = heap.resize(&CSys, &pages, small.addr, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
     // A large block whose remap fails is copied into a new mapping, never kept at its old
     // length while reported grown.
     *pages.fail_at.borrow_mut() = Some(*pages.calls.borrow());

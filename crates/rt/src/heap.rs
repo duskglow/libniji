@@ -2262,17 +2262,32 @@ impl Heap {
     }
 
     /// The general path's growth forecast (HEAP-REUSE, REALLOC-GROW): about four times the
-    /// request up to [`MAX_SMALL`], so that a mid-size buffer grown step by step (tar's directory
-    /// reads grow one by half each time, 2 KiB to 56 KiB) moves twice instead of four times: a
-    /// slab block cannot grow past its class, so each move is a copy of the whole old block (two
-    /// thirds of a moving call), and each class it skips is a fresh block it does not touch. A
+    /// request, so that a mid-size buffer grown step by step (tar's directory reads grow one by
+    /// half each time, 2 KiB to 56 KiB) moves twice instead of four times: a slab block cannot
+    /// grow past its class, so each move is a copy of the whole old block (two thirds of a moving
+    /// call), and each class it skips is a fresh block it does not touch. A forecast above
+    /// [`MAX_SMALL`] is not cut to the largest class (D-3.30): the block becomes a large one,
+    /// mapped for the forecast (untouched past what is written) and grown by `remap` from then
+    /// on, which moves its pages instead of copying them into fresh ones. Cut to the largest
+    /// class, a buffer grown past 16 KiB filled a 64 KiB block that the next move copied into a
+    /// mapping and left resident: `ls -lR`'s file table, 16 pages per run (LS-HEAP-FOOTPRINT). A
     /// request already above `MAX_SMALL` stays exact: it is a large block, mapped for its own
     /// length and grown by `remap`. Only blocks of at least [`MID_FORECAST`] bytes: between
-    /// `FORECAST_CAP` and it growth stays exact. [`Heap::keeps_in_place`] keeps such a block
-    /// where it is when it is resized back down to the request it was forecast for.
+    /// `FORECAST_CAP` and it growth stays exact. [`Heap::keeps_in_place`] (a small block) and
+    /// [`Heap::keeps_forecast`] (a large one) keep such a block where it is when it is resized
+    /// back down to the request it was forecast for.
     #[inline(always)]
     fn forecast_mid(size: usize) -> usize {
-        if size <= MAX_SMALL { (size * MID_GROWTH).min(MAX_SMALL) } else { size }
+        if size <= MAX_SMALL { size * MID_GROWTH } else { size }
+    }
+
+    /// Whether a large block of `len` bytes resized to `size` (at most `len`, at most
+    /// [`MAX_SMALL`]) stays where it is: `size` is one whose growth forecast ([`Heap::forecast_mid`])
+    /// is a large block at least `len` long, so a block mapped for that forecast is not moved
+    /// back into a slab by a resize to the request it was forecast for (D-3.30).
+    #[inline(always)]
+    fn keeps_forecast(len: usize, size: usize) -> bool {
+        size * MID_GROWTH > MAX_SMALL && (size * MID_GROWTH).next_multiple_of(PAGE) >= len
     }
 
     /// Whether a live small block of `class` resized to `size` stays in place: its class
@@ -2311,7 +2326,7 @@ impl Heap {
                     return Err(Misuse::DoubleFree);
                 }
                 let (len, secure) = (len_of(lw), lw & SECURE != 0);
-                if size <= len && (size > MAX_SMALL || secure) {
+                if size <= len && (size > MAX_SMALL || secure || Self::keeps_forecast(len, size)) {
                     return Ok(Some(Block { addr, usable: len, zeroed: false }));
                 }
                 if let Some(new_len) = size.checked_next_multiple_of(PAGE).filter(|_| size > MAX_SMALL && !secure) {

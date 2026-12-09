@@ -1,0 +1,5 @@
+# LS-HEAP-FOOTPRINT plants (cargo xtask plants): the mid-size growth forecast cut to the largest class again, a
+# forecast large block moved back into a slab by a resize to its own request, and a large block kept at any shrink.
+forecast-capped | crates/rt/src/heap.rs | lit:if size <= MAX_SMALL { size * MID_GROWTH } else { size } ==> if size <= MAX_SMALL { (size * MID_GROWTH).min(MAX_SMALL) } else { size } | cargo test -q -p niji-rt --test heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes | msg:a large block exactly when the forecast is above MAX_SMALL
+no-keep-forecast | crates/rt/src/heap.rs | lit:(size > MAX_SMALL || secure || Self::keeps_forecast(len, size)) ==> (size > MAX_SMALL || secure) | cargo test -q -p niji-rt --test heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes | msg:a forecast block moved back down
+keep-any-shrink | crates/rt/src/heap.rs | lit:size * MID_GROWTH > MAX_SMALL && (size * MID_GROWTH).next_multiple_of(PAGE) >= len ==> size > 0 | cargo test -q -p niji-rt --test heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes | msg:a large block shrunk to 8000 bytes moves into a slab
