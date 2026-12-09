@@ -1,0 +1,80 @@
+{
+ "task": "LS-HEAP-FOOTPRINT",
+ "result": "WIP leg 1 of 2: per-class attribution done; realloc forecast past 64 KiB maps a large block (D-3.30): static ls-l-enUS 3004 -> 2834 faults per 10 runs (1.132 -> 1.068x glibc, mei), cycles u+k -3.4%; leg 2 builds design M (packed out-of-band bitmaps)",
+ "branch": "task/ls-heap-footprint",
+ "head": "adf306f48",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-gate3"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-plants4"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-counts-static2"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-counts"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "Zen 1 host verification of the ls-l-enUS row (brief target <= 1.10 there); measured only on the role host mei",
+   "recommendation": "the next nightly or a Zen 1 count confirms; estimate about 1.099 from -17 faults per run"
+  }
+ ],
+ "informational": [
+  "sed-s static FAILs at 1.1023 on base and new alike (237 = 237): glibc's launch-context heap count, WL-NIGHTLY-1121; not this change",
+  "remaining +18 faults per run: segment metadata 13 pages for 23 slabs (2 KiB local bitmap per slab), per-class partial pages, the file table's first block; a shared first-words bitmap page would cut about 9 but changes hot-path indexing (handoff/LS-HEAP-FOOTPRINT.md)",
+  "overlap with HEAP-GROWTH-IN-PLACE (flag #9507): both edit crates/rt/src/heap.rs; this story only changes forecast_mid and the large-block keep rule"
+ ],
+ "refused": [
+  "a heredoc in a Bash call (cat > file <<'EOF'), refused by the no-heredoc hook; written with the Write tool instead"
+ ],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "ls-l-enUS static page faults per 10 runs (mei)",
+   "before": 3004,
+   "after": 2834,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "ls-lR static page faults per 10 runs (mei)",
+   "before": 2784,
+   "after": 2614,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "tar-c static page faults (mei)",
+   "before": 430,
+   "after": 427,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "tar-c dynamic page faults (mei): its buffer past 16 KiB maps a block and the large table's first page",
+   "before": 467,
+   "after": 470,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "ls -lR static cycles:u+cycles:k per run (mei, perf stat -r 20, advisory)",
+   "before": 206.0,
+   "after": 199.1,
+   "unit": "Mcycles",
+   "measured": true
+  }
+ ]
+}
