@@ -658,7 +658,7 @@ pub(crate) fn carry_faults(index: usize) -> Option<(bool, i64)> {
         carry_words(&head, tp, &to.block);
         // A thread with no entry, hashing to `index` too: the search reads the entry's slot and
         // the empty one after it (one fresh page), claims nothing and ends there.
-        carry_words(&head, tp + (2 * SHADOWS << 12), &to.block);
+        carry_words(&head, tp + ((2 * SHADOWS) << 12), &to.block);
         faults = CSys.getrusage(RUSAGE_THREAD).ok()?.minflt.wrapping_sub(before);
         let after = tb::shadow_chunk_at(m).slots.get((index + 1) % SHADOWS)?;
         moved = to.block.errno.load(Acquire) == 4242 && from.block.errno.load(Acquire) == 0 && after.key.load(Acquire) == 0;
