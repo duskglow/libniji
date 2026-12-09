@@ -424,3 +424,12 @@ text = '^rc 1 -> 0$'
 serial = '^2026-12-08\.2$'
 reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 2026-12-08.1 removed only libniji-internal __NIJI_ helpers (A-39, A-4), 2026-12-08.2 removes none (TOTAL headers-with-removals=0; added: <nss.h> __nss_configure_lookup and its __NIJI_D_ guard, HEADERS-NSS-CONFIGURE-LOOKUP), so rc 0 is the expected value, as A-14"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-48"
+steps = '^lint$'
+change = "added|removed"
+text = '^lint: RESULT errors=10 warnings=(50|40)$'
+serial = '^2026-12-08\.2$'
+reason = "lintian warnings 50 -> 40 with the same 10 errors, and only removals: libc-bin's no-manual-page for usr/bin/zdump and usr/sbin/zic (zic(8) and zdump(8) now packaged) and libc6's 8 lacks-unversioned-link-to-shared-library tags (now overridden for the linker-script and compat names), both PKG-LINTIAN-ZIC; no tag was added"
+ref = "RELEASE-SNAPSHOT-1209A"
