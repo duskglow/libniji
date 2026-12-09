@@ -3,10 +3,113 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-08.1` below.
+snapshot's list is in `snapshot-2026-12-08.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fiftieth pre-release, 2026-12-08 (`snapshot-2026-12-08.2`)
+
+This is the fiftieth public pre-release. `main` is promoted to commit `cd0fe254`, tagged `snapshot-2026-12-08.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-08.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-08.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries the `<nss.h>` declaration rpcbind needs, the `iconv`
+conversions Yohane Linux asked for, and two address-space reductions toward
+[#21](https://github.com/duskglow/libniji/issues/21).
+
+### Summary
+
+For Yohane Linux:
+
+- **`<nss.h>` declares `__nss_configure_lookup`.** `libc.so.6` already exported
+  `int __nss_configure_lookup (const char *, const char *)`; the header now declares it, so rpcbind built with
+  `HAVE_NSS_H` compiles without an implicit declaration.
+- **`iconv` converts ISO-2022-JP, UTF-7 and UTF-7-IMAP.** `iconv_open` and the `iconv` utility accept `ISO-2022-JP`
+  (also `CSISO2022JP`, `ISO2022JP`; Japanese mail and manual pages), `UTF-7` (also `UTF7`) and `UTF-7-IMAP` (IMAP
+  mailbox names), in both directions, and `iconv -l` lists them. They carry their shift state across calls and return
+  to the initial state when flushed. They match the reference conversion on 8,820 probed cases (invalid input,
+  sequences split across calls, small output buffers, `//IGNORE`, `//TRANSLIT`). One deliberate difference keeps
+  transliterated ISO-2022-JP output well-formed when the output buffer fills after an escape; it is listed in
+  `docs/differences-from-glibc.md`. The rest of the ISO-2022 family and the stateful EBCDIC sets are still
+  unsupported.
+- **Less address space in a UTF-8 locale.** The first `setlocale` with a non-"C" `LC_CTYPE` no longer sets up the
+  dynamic loader's `dlopen` state (528 KiB of address space) to find the compatibility ctype objects. `find` over 3
+  files maps 76 KiB more in `C.UTF-8` than in `C` (was 592 KiB), and 3,068 KiB more in `en_US.UTF-8` (was 3,584 KiB).
+- **Less address space under `ulimit -v` for a growing heap.** A heap segment whose next growth step is partly taken
+  by another mapping (the locale archive, another segment's head) now grows by the slabs that fit instead of ending
+  early. `find` over 200,000 files in `en_US.UTF-8` needs 768 KiB less `ulimit -v` at some layouts.
+
+Other changes:
+
+- **Faster thread exit in plain C programs.** A `pthread_exit`, or an acted-on cancellation, in a dynamic program with
+  no unwinder loaded no longer walks the thread's stack when no loaded object has a function with unwind work: 31,278
+  to 5,171 user instructions per thread life at call depth 0, and 52,555 to 5,227 at depth 10 (stock glibc: 9,542 and
+  22,169). The answer is kept until a `dlopen` or `dlclose`; a library with unwind work loaded later turns the walk
+  back on. A thread that exits or is cancelled inside a `glob` call-out (`errfunc`, the `GLOB_ALTDIRFUNC` functions)
+  ends the process, as before; this is now listed in the differences from glibc.
+- **`pthread_getattr_np` makes no scheduling system call.** It reports a thread's scheduling policy and priority from
+  the record libniji keeps per thread, so a program whose seccomp filter forbids `sched_getscheduler` and
+  `sched_getparam` can read its threads' attributes. `pthread_getschedparam` asks the kernel once per thread and keeps
+  the answer, and the reported policy includes `SCHED_RESET_ON_FORK` when it was set.
+- **An executable-stack allowlist.** An object that asks for an executable stack (`-z execstack`, or a GCC nested
+  function taken by address) is still refused by default, and can now be accepted per object: list its resolved path
+  (after symbolic links), one per line, in a fragment `/usr/lib/niji/execstack.d/*.conf` (vendor) or
+  `/etc/niji/execstack.d/*.conf` (administrator; a file of the same name replaces the vendor's, and an empty one masks
+  it). The fragment, the object and their directories must be owned by root and not writable by group or others.
+  Lines are exact paths, not patterns, and a set-user-ID or set-group-ID process ignores the list.
+  `LD_DEBUG=execstack` logs each acceptance on standard error. A normal start reads none of these files.
+- **`L_SET`, `L_INCR` and `L_XTND`.** `<unistd.h>`, `<sys/file.h>` and `<signal.h>` can be included together in
+  either order with `-Wsystem-headers -Werror`, in C and C++.
+- **`<sys/syscall.h>` names every system call the kernel headers name.** `SYS_<name>` is defined for every
+  `__NR_<name>`, including `SYS_uretprobe` (335) and `SYS_mseal` (462) with Linux 6.12 kernel headers.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261208.2+cd0fe2543762`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261208.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261208.2-1.dsc`, with `niji_2.39+niji20261208.2.orig.tar.xz` and
+  `niji_2.39+niji20261208.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-08.1, run on the attached packages | 112 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | done before publication: no new difference |
+| Yohane Linux's probes, plus ISO-2022-JP and UTF-7 conversions | pass on these packages |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical, 9 of 9; reprepro accepts the upload |
+
+### Known limitations
+
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the kernel
+  release. A filter that allows `clone` but kills `uname` would stop thread creation.
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- `dlmopen` is not provided yet.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: forty-ninth pre-release, 2026-12-08 (`snapshot-2026-12-08.1`)
 
