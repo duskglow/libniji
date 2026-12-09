@@ -275,7 +275,7 @@ mod tests {
         match v {
             None => tally.refused += 1,
             Some(v) => {
-                let rel = (Mp::from_u128(v.neg, v.m, i64::from(v.e)).sub(w).to_f64() / w.to_f64()).abs();
+                let rel = Mp::from_u128(v.neg, v.m, i64::from(v.e)).sub(w).div(w).to_f64().abs(); // results reach 2^16384
                 assert!(rel < bound(f), "{f:?} {x:?}: error 2^{:.2} above the stated bound", rel.log2());
                 tally.worst = tally.worst.max(rel);
             }
