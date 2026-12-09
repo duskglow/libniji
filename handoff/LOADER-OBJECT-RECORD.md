@@ -79,18 +79,26 @@ Job counts-2 (perf stat -r 30, base/new1 alternated twice; instructions:u / mean
 / 754-756; python3 26,203,922-26,211,742 / 972 -> 26,203,124-26,210,539 / **973**; dlopen 1/8/16/32/52
 607,222 / 1,587,428 / 3,535,791 / 11,099,136 / 29,784,283 -> 565,544 / 1,259,328 / 2,330,607 / 5,653,211 / 15,992,012.
 
-**NOT READY TO LAND: python3 still takes +1 fault** (pfpy.sh, ASLR off, runs 2-4 agree: 900 -> 901). Its views
-already use 7,312 arena bytes (base); the records' views + biases (6 slots x 296 + 48 = 1,824 B) end at ~9.1 KiB:
-arena page 2 (`anon#1+30`, written by `move_sse2`). **Next step (smallest):** never let the records take a page the
-start would not touch: in `records_open`, keep records only when the views + biases written at start end within the
-page the arena's use already reaches (`ARENA_USED` rounded up to 4096), else return false (the start then keeps its
-views on the stack as before and the first dlsym/dlopen reads the images again, as on base). Measure python3 /
-dlopen rows both ways: python3 then loses the records' dlopen gain; the alternative is to make the records smaller
-(LD-ELF-VIEW-ONCE: `Object` carries a `Dynamic` with a whole `Elf`; one view per object) or to free the dead
-`open_start` header copies (~0.8 KiB per dependency, in the arena) for the records once the objects are mapped.
-Check with pf.sh/pfpy.sh (fault by page) before any gate.
+**Leg 5 (LOADER-OBJECT-RECORD-2 refresh 1, head after `aa0a5e67e`): python3's +1 fault removed.** Arena takes
+traced by gdb watchpoint (`takes.sh <dir> <prog>` on keke: every change of `ARENA_USED` with its caller chain).
+Per dependency: headers 688 B (`read_headers`, table live: the views read it), 272 B span slots (one per header,
+11), ~464 B dynamic copy; program 1,120 B (table + 14 slots) + 512 B. Two layout changes, no new mechanism:
+* `span_count`: span slots = PT_LOADs + 1 (PT_DYNAMIC's copy), at most phnum; `image_view` gives the spare slots back
+  to the arena (arena only), `image_object` takes only those. python3 -784 B, ls -640 B, none -336 B.
+* record arrays: `[u64 bias; len]` first, then `[Object; len]`, then `[Obj; len]`: ld.so's view (last slot, written
+  only at adoption) no longer sits inside the bytes the start writes (-296 B).
+python3: records now at 6,528, written to 8,056 (< 8,192: page 1, as base); ARENA_USED 7,312 base / 10,912 new1 /
+10,128 new2. Faults (ASLR off, pfpy.sh/pf.sh, product dirs `base`/`new2` on keke): python3 900 / 901 (new1) / **900**
+in runs 1-4; none 68 = 68, locale 73 = 73, sym 81 -> 70. The python3 margin is 136 B: an object with more
+PT_LOADs or a larger dynamic array can still push a start's records one page on; if a row shows it, the next
+smallest step is the 64 dead ELF-header bytes per dependency (move the table down after mapping, give the tail
+back) or LD-ELF-VIEW-ONCE's smaller records. Counts job `loader-object-record-2-counts-3` (base vs new2, -r 30
+alternated twice), gate `loader-object-record-2-gate-3` and plants `loader-object-record-2-plants-2` were pending at
+hand-back (deadline): read them first; a red there is the next leg's first step.
+Also: the wide-start test was renamed `s27_1_c_3_dlsym_default_in_wide_start_scope` (the trace resolves a test
+name to its clause only through words of 3+ letters; gate-2 was red on that).
 
-## Open (in this order; first the python3 fault above, then)
+## Open (in this order; first leg 5's pending jobs, then)
 1. **live_set proof** then **A.3 version bindings** (record per versym index: provider + definition index, filled
    by the new object's version check; replaces `Wants`/`fill_wants`/`VersionMemo`). Test: dlclose of a version
    provider's own handle while the dependent stays.
@@ -102,7 +110,7 @@ Check with pf.sh/pfpy.sh (fault by page) before any gate.
 5. LD-ELF-VIEW-ONCE (stacked on this): `Obj` and `Object` each carry a `Dynamic` with its `Elf` (the reader three
    times per record): one view per object would shrink the records (592 -> ~300 B) and the arena use.
 
-## Jobs (leg 3)
+## Jobs (leg 3; legs 4-5: see their paragraphs and handoff/reports/LOADER-OBJECT-RECORD-2.json)
 norec-1 (split), counts-6..-10 (6: dlsym fix; 7-9 compile failures, superseded; 10: final code), faults-1,
 gate-2 (green, 806657674 content), gate-3 (green, 8d652a58e), gate-4/-5 and plants-4 stopped (superseded by content changes), gate-6 and plants-5 (final content, pending at hand-back), plants-1
 (1 caught, 3 survived), plants-2 (stale-soname survived: unload at the table's end), plants-3 (baseline failed: a C name clash in checks 48/49, fixed).
