@@ -1,14 +1,63 @@
-{"task": "HEAP-GROWTH-IN-PLACE",
+{
+ "task": "HEAP-GROWTH-IN-PLACE",
  "result": "du static faults 1.132 -> 1.090x glibc on Zen 1 (bisected to af62ba45a / D-3.26; fix: a class reuses its partial slab's written blocks before fresh slab words); ls-l-enUS and sed-s +1 fault per run from a text-layout shift (ruling needed)",
- "branch": "task/heap-growth-in-place", "head": null,
- "jobs": [{"host": "keke", "label": "heap-growth-in-place-gate"}, {"host": "keke", "label": "heap-growth-in-place-plants"},
-          {"host": "keke", "label": "heap-growth-in-place-counts2"}, {"host": "keke", "label": "heap-growth-in-place-startup"},
-          {"host": "keke", "label": "heap-growth-in-place-bis-af62"}],
- "rulings": [{"item": "ls-l-enUS static faults 3522 -> 3532 (+1 per run) and sed-s 235 -> 236: same anonymous (27) and distinct (103) pages for ls -l tree on both kits, text pages shifted by one", "recommendation": "accept as layout shift; du gains 14 faults per run"}],
- "informational": ["Premise mechanism false (challenge #9494 accepted): du makes 1 realloc; its memmove first touches are fts_alloc name copies into fresh small blocks",
-                   "validation/wl_alloctrace.sh ignores WL_LINK=static on the remote side (ran the dynamic kit, hooked 1 call)",
-                   "LS-HEAP-FOOTPRINT: this story changed crates/rt/src/heap.rs and crates/rt/tests/heap_and_sync.rs"],
+ "branch": "task/heap-growth-in-place",
+ "head": null,
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "heap-growth-in-place-gate"
+  },
+  {
+   "host": "keke",
+   "label": "heap-growth-in-place-plants"
+  },
+  {
+   "host": "keke",
+   "label": "heap-growth-in-place-counts2"
+  },
+  {
+   "host": "keke",
+   "label": "heap-growth-in-place-startup"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "ls-l-enUS static faults 3522 -> 3532 (+1 per run) and sed-s 235 -> 236: same anonymous (27) and distinct (103) pages for ls -l tree on both kits, text pages shifted by one",
+   "recommendation": "accept as layout shift; du gains 14 faults per run"
+  }
+ ],
+ "informational": [
+  "Premise mechanism false (challenge #9494 accepted): du makes 1 realloc; its memmove first touches are fts_alloc name copies into fresh small blocks",
+  "validation/wl_alloctrace.sh ignores WL_LINK=static on the remote side (ran the dynamic kit, hooked 1 call)",
+  "LS-HEAP-FOOTPRINT: this story changed crates/rt/src/heap.rs and crates/rt/tests/heap_and_sync.rs",
+  "Bisect evidence (not a proof of this head): keke job heap-growth-in-place-bis-af62, af62ba45a vs 3c1b0b64b, du static faults 3772 vs 3522 per 10 runs"
+ ],
  "refused": [],
- "impact": [{"kind": "faults", "what": "static du workload page faults (10 runs, Zen 1)", "before": 3772, "after": 3632, "unit": "faults", "measured": true},
-            {"kind": "cost", "what": "static ls-l-enUS workload page faults (10 runs, Zen 1; layout shift, ruling asked)", "before": 3522, "after": 3532, "unit": "faults", "measured": true},
-            {"kind": "cost", "what": "static sed-s workload page faults (Zen 1; layout shift, ruling asked)", "before": 235, "after": 236, "unit": "faults", "measured": true}]}
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "static du workload page faults (10 runs, Zen 1)",
+   "before": 3772,
+   "after": 3632,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "static ls-l-enUS workload page faults (10 runs, Zen 1; layout shift, ruling asked)",
+   "before": 3522,
+   "after": 3532,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "static sed-s workload page faults (Zen 1; layout shift, ruling asked)",
+   "before": 235,
+   "after": 236,
+   "unit": "faults",
+   "measured": true
+  }
+ ]
+}
