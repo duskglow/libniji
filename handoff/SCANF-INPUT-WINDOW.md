@@ -35,9 +35,10 @@ came in before the hand-back. Compare with `$S/work/SCANF-INPUT-WINDOW/cmp.py be
 
 ## Jobs (mei)
 
-- `scanf-input-window-gate-2` (fba21f954): 11743 tests passed, 138 conformance passed. The only red is static
+- `scanf-input-window-gate-3` (final head; starts after counts-final5 ends): the proof gate, PENDING at hand-back.
+- SUPERSEDED `scanf-input-window-gate-2` (fba21f954): 11743 tests passed, 138 conformance passed. The only red is static
   private-paths, caused by a home path in this handoff, now fixed.
-- `scanf-input-window-plants-4`: 11 CAUGHT, 3 SURVIVED. The three that survived (consume-unpublished,
+- SUPERSEDED `scanf-input-window-plants-4`: 11 CAUGHT, 3 SURVIVED. The three that survived (consume-unpublished,
   stale-window, conversion-letter-dropped) did so only because scanf_products/printf_products skipped:
   `SKIPPED ...: no localedef`, since the plants run cannot start localedef.
   `scanf-input-window-plants-5` reruns those three on the locale-free tests the plants file now names.
@@ -48,7 +49,7 @@ came in before the hand-back. Compare with `$S/work/SCANF-INPUT-WINDOW/cmp.py be
 
 1. If plants-5 or counts-final5 had not ended at the hand-back, check them. For final5, the printf rows should be at or
    below before (1365/1448/1616/2223) and every other row as in final3.
-2. `cargo xtask precheck --jobs scanf-input-window-gate-2,scanf-input-window-plants-4,scanf-input-window-plants-5 --head <sha>`.
+2. `cargo xtask precheck --jobs scanf-input-window-gate-3,scanf-input-window-plants-5,scanf-input-window-counts-final5 --head <sha>`.
 3. Follow-ups (not this story): sscanf rows about 44 above leg 1 since `strz::Chunks`. The plants harness should
    provide localedef, or the product tests should say why they skip; this is INFORMATIONAL.
 
