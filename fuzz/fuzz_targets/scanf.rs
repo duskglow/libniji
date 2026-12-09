@@ -15,28 +15,43 @@ use niji::scanf::{self, Ctx, FmtUnit, Outcome, Set, Sink};
 use niji::text::Encoding;
 use niji_fuzz::Input;
 
-/// The text being scanned: units with one unit of pushback, checked.
-struct Text<'a> {
-    units: &'a [u32],
+/// The text being scanned, lent 2 units at a time (fields straddle refills); the scan is
+/// checked to take no more than it was lent.
+struct Text<'a, F> {
+    units: &'a [F],
     pos: usize,
-    pushed: bool,
+    lent: usize,
 }
 
-impl scanf::Input for Text<'_> {
-    fn next(&mut self) -> Result<Option<u32>> {
-        self.pushed = false;
-        let u = self.units.get(self.pos).copied();
-        if u.is_some() {
-            self.pos += 1;
-        }
-        Ok(u)
+impl<'a, F: FmtUnit> scanf::Input<'a> for Text<'a, F> {
+    type Unit = F;
+    fn lend(&mut self, used: usize) -> Result<scanf::Lent<'a, F>> {
+        assert!(used == self.lent, "refilled before taking everything lent");
+        self.pos += used;
+        let end = self.units.len().min(self.pos + 2);
+        self.lent = end - self.pos;
+        Ok(if self.lent == 0 { scanf::Lent::End } else { scanf::Lent::Units(&self.units[self.pos..end], end == self.units.len()) })
     }
+    fn finish(&mut self, used: usize) {
+        assert!(used <= self.lent, "took more than was lent");
+        self.pos += used;
+    }
+}
 
-    fn back(&mut self, unit: u32) {
-        assert!(!self.pushed, "two units pushed back");
-        assert!(self.pos > 0 && self.units[self.pos - 1] == unit, "pushed back a unit not just read");
-        self.pos -= 1;
-        self.pushed = true;
+/// A unit from its value.
+trait FromCode: FmtUnit {
+    fn from_code(c: u32) -> Self;
+}
+
+impl FromCode for u8 {
+    fn from_code(c: u32) -> u8 {
+        u8::try_from(c).unwrap_or(0)
+    }
+}
+
+impl FromCode for i32 {
+    fn from_code(c: u32) -> i32 {
+        i32::from_ne_bytes(c.to_ne_bytes())
     }
 }
 
@@ -74,8 +89,10 @@ impl Sink for Objects {
     fn null(&mut self, _addr: usize) {}
 }
 
-fn run<F: FmtUnit>(fmt: &[F], units: &[u32], ctx: Ctx<'_>, null_after: Option<usize>) {
-    let mut text = Text { units, pos: 0, pushed: false };
+fn run<F: FromCode>(fmt: &[F], units: &[u32], ctx: Ctx<'_>, null_after: Option<usize>) {
+    let units: Vec<F> = units.iter().map(|&c| F::from_code(c)).collect();
+    let units = units.as_slice();
+    let mut text = Text { units, pos: 0, lent: 0 };
     let mut objects = Objects { null_after, stores: 0 };
     if let Ok(s) = scanf::scan(fmt, &mut text, &mut objects, ctx) {
         assert!(text.pos <= units.len());

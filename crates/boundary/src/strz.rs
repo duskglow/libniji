@@ -2129,3 +2129,57 @@ mod tests {
         }
     }
 }
+
+/// A C string read in bounded chunks as a scan goes (scanf's input, D-12.37): never measured
+/// first. The position moves only over units a chunk held, none of them the terminator.
+pub struct Chunks<T> {
+    p: *const T,
+    at: usize,
+    /// Units of the last chunk not yet taken.
+    lent: usize,
+}
+
+impl<T> Chunks<T> {
+    /// # Safety
+    /// `p` is NULL or points to units up to a zero unit, valid and unchanged while the value is
+    /// used.
+    // UNSAFE(slice): the caller vouches for the string the chunks are read from.
+    #[allow(unsafe_code)]
+    pub unsafe fn new(p: *const T) -> Chunks<T> {
+        Chunks { p, at: 0, lent: 0 }
+    }
+
+    /// Take the first `used` units of the last chunk (no more than it held).
+    pub fn take(&mut self, used: usize) {
+        let used = used.min(self.lent);
+        self.at = self.at.saturating_add(used);
+        self.lent = self.lent.saturating_sub(used);
+    }
+}
+
+impl Chunks<i8> {
+    /// The next chunk: at most `n` bytes from the position, up to the terminator (empty at
+    /// it).
+    // UNSAFE(slice): the string of `new`'s contract, read through `strz_n`.
+    #[allow(unsafe_code)]
+    pub fn next(&mut self, n: usize) -> KResult<&'static [u8]> {
+        // UNSAFE(slice) SAFETY: `new`'s contract; every byte before `at` was in a chunk, so it
+        // is not the terminator and `p + at` is still in the string; at most `n` bytes are read.
+        let c = unsafe { strz_n(self.p.wrapping_add(self.at), n) }?;
+        self.lent = c.len();
+        Ok(c)
+    }
+}
+
+impl Chunks<i32> {
+    /// The next chunk: at most `n` units from the position, up to the terminator.
+    // UNSAFE(slice): the wide string of `new`'s contract, read through `wcsz_n`.
+    #[allow(unsafe_code)]
+    pub fn next(&mut self, n: usize) -> KResult<&'static [i32]> {
+        // UNSAFE(slice) SAFETY: as for the byte form: `p + at` is still in the wide string; at
+        // most `n` units are read.
+        let c = unsafe { wcsz_n(self.p.wrapping_add(self.at), n) }?;
+        self.lent = c.len();
+        Ok(c)
+    }
+}

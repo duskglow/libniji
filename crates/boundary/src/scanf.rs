@@ -5,7 +5,6 @@
 use niji::error::{Errno, KResult};
 use niji::scanf::{self as engine, Ctx, FmtUnit, Input, Lent, Outcome, Set, Sink};
 use niji::text::Encoding;
-use niji_abi::ctypes::{c_char, wchar_t};
 use niji_kernel::machine::Machine;
 use niji_legacy::scanf_va::Pointers;
 use niji_legacy::stdio_compat as sc;
@@ -99,63 +98,36 @@ fn run<F: FmtUnit>(fmt: &[F], set: Set, ap: usize, input: &mut dyn Input<'static
 /// the scan goes, never measured first (D-12.37; `strtol` reads a bounded head the same way).
 const CHUNK: usize = 64;
 
-/// A C string, lent in bounded chunks.
-struct Text {
-    p: *const c_char,
-    /// Units taken.
-    at: usize,
-    /// The first chunk, read before the scan (a bad pointer is the call's error).
-    first: Option<&'static [u8]>,
+/// A C string (bytes, or `wchar_t` units), lent in bounded chunks.
+struct Text<T> {
+    s: strz::Chunks<T>,
 }
 
-impl Input<'static> for Text {
+impl Input<'static> for Text<i8> {
     type Unit = u8;
 
-    // UNSAFE(slice): the caller's C string is read through `strz_n`.
-    #[allow(unsafe_code)]
     fn lend(&mut self, used: usize) -> KResult<Lent<'static, u8>> {
-        self.at = self.at.saturating_add(used);
-        let w = match self.first.take() {
-            Some(w) => w,
-            // UNSAFE(slice) SAFETY: `p` is a string (§12.7) and every unit before `at` was lent
-            // and is not its terminator, so `p + at` is still in it; at most CHUNK bytes are read.
-            None => unsafe { strz::strz_n(self.p.wrapping_add(self.at), CHUNK) }?,
-        };
+        self.s.take(used);
+        let w = self.s.next(CHUNK)?;
         Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, w.len() < CHUNK) })
     }
 
     fn finish(&mut self, used: usize) {
-        self.at = self.at.saturating_add(used);
+        self.s.take(used);
     }
 }
 
-/// A wide C string, lent in bounded chunks.
-struct WideText {
-    p: *const wchar_t,
-    /// Units taken.
-    at: usize,
-    /// The first chunk, read before the scan.
-    first: Option<&'static [i32]>,
-}
-
-impl Input<'static> for WideText {
+impl Input<'static> for Text<i32> {
     type Unit = i32;
 
-    // UNSAFE(slice): the caller's wide C string is read through `wcsz_n`.
-    #[allow(unsafe_code)]
     fn lend(&mut self, used: usize) -> KResult<Lent<'static, i32>> {
-        self.at = self.at.saturating_add(used);
-        let w = match self.first.take() {
-            Some(w) => w,
-            // UNSAFE(slice) SAFETY: as for [`Text`]: `p + at` is still in the wide string; at
-            // most CHUNK units are read.
-            None => unsafe { strz::wcsz_n(self.p.wrapping_add(self.at), CHUNK) }?,
-        };
+        self.s.take(used);
+        let w = self.s.next(CHUNK)?;
         Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, w.len() < CHUNK) })
     }
 
     fn finish(&mut self, used: usize) {
-        self.at = self.at.saturating_add(used);
+        self.s.take(used);
     }
 }
 
@@ -221,14 +193,13 @@ pub fn vfscanf(fp: usize, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<O
     stdio::with(fp, Locking::Locked, |_, file, ext| run(fmt, set, ap, &mut Bytes { file, ext }))?
 }
 
-/// `vsscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks.
-// UNSAFE(slice): the caller's C string is read through `strz_n`.
-#[allow(unsafe_code)]
-pub fn vsscanf(s: *const c_char, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<Option<i32>> {
-    // UNSAFE(slice) SAFETY: `s` is a string (§12.7); at most CHUNK bytes of it are read.
-    let first = unsafe { strz::strz_n(s, CHUNK) }?;
+/// `vsscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks (a bad pointer is the
+/// call's error before the format is read).
+pub fn vsscanf(s: strz::Chunks<i8>, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<Option<i32>> {
+    let mut s = s;
+    s.next(CHUNK)?;
     let fmt = fmt?;
-    run(fmt, set, ap, &mut Text { p: s, at: 0, first: Some(first) })
+    run(fmt, set, ap, &mut Text { s })
 }
 
 /// `vfwscanf(fp, fmt, ap)` (`fp` 0: `stdin`): the stream becomes wide-oriented; a
@@ -246,11 +217,9 @@ pub fn vfwscanf(fp: usize, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult
 }
 
 /// `vswscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks.
-// UNSAFE(slice): the caller's wide C string is read through `wcsz_n`.
-#[allow(unsafe_code)]
-pub fn vswscanf(s: *const wchar_t, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult<Option<i32>> {
-    // UNSAFE(slice) SAFETY: `s` is a wide string (§12.7); at most CHUNK units of it are read.
-    let first = unsafe { strz::wcsz_n(s, CHUNK) }?;
+pub fn vswscanf(s: strz::Chunks<i32>, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult<Option<i32>> {
+    let mut s = s;
+    s.next(CHUNK)?;
     let fmt = fmt?;
-    run(fmt, set, ap, &mut WideText { p: s, at: 0, first: Some(first) })
+    run(fmt, set, ap, &mut Text { s })
 }
