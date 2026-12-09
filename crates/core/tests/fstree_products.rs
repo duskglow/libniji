@@ -211,6 +211,10 @@ fn fstree_equals_the_reference() {
         // The run's root processes (sudo) are contained (support/contain.rs).
         let o = oracle::contain::output(cmd.arg("sh").arg(&script).arg(exe).arg(dir.join(scratch)).env_clear().env("PATH", "/usr/bin:/bin")).unwrap();
         assert!(o.status.success(), "{} failed: {:?}\n{}", exe.display(), o.status, String::from_utf8_lossy(&o.stderr));
+        // The probe's count of stat-chain walks it asked again (D-13.18): shown, not compared.
+        for l in String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.starts_with("stat chain: ")) {
+            eprintln!("{}: {l}", exe.display());
+        }
         String::from_utf8_lossy(&o.stdout).into_owned()
     };
     let reference = run(&host, "fstree-host", None);
