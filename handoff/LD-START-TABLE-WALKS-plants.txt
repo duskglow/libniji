@@ -1,0 +1,23 @@
+# LD-START-TABLE-WALKS plants (cargo xtask plants). Each breaks one piece of the start-up table walks; the named test must fail.
+# A: symbol_count from the last bucket. The range check accepts a bucket equal to the candidate count.
+a-inside-bound | crates/ld/src/elf.rs | lit:out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) >= span); ==> out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) > span); | cargo test -p niji-ld --test elf_tables gnu_symbol_count | msg:gnu_symbol_count_in_any_bucket_order.*FAILED
+# A: the candidate is taken without checking the other buckets.
+a-no-check | crates/ld/src/elf.rs | lit:buckets_inside(b, self.symoffset, count).then_some(count) ==> Some(count) | cargo test -p niji-ld --test elf_tables gnu_symbol_count | msg:gnu_symbol_count_in_any_bucket_order.*FAILED
+# A: every bucket empty answers 0, not symoffset.
+a-all-empty | crates/ld/src/elf.rs | lit:let Some(top) = top else { return Some(self.symoffset) }; ==> let Some(top) = top else { return Some(0) }; | cargo test -p niji-ld --test elf_tables gnu_symbol_count | msg:gnu_symbol_count_in_any_bucket_order.*FAILED
+# A: an empty bucket is out of range: every table takes the scan (same answers, the old cost).
+a-zero-term | crates/ld/src/elf.rs | lit:out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) >= span); ==> out |= u32::from(v.wrapping_sub(symoffset) >= span); | cargo test -p niji-ld --test elf_tables gnu_symbol_count | equivalent:the scan gives every answer the fast path gives; only the cost differs (measured by the start-up counts, not a test)
+# B: a requirement's version index read from vna_flags' neighbour (index shifted by one).
+b-need-index | crates/ld/src/elf.rs | lit:f(h(x, 6) & !VERSYM_HIDDEN, false, Some(string(w(x, 8))?)); ==> f(h(x, 6).wrapping_add(1) & !VERSYM_HIDDEN, false, Some(string(w(x, 8))?)); | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
+# B: a definition's index shifted by one.
+b-def-index | crates/ld/src/elf.rs | lit:let (ndx, cnt) = (h(e, 4) & !VERSYM_HIDDEN, h(e, 6)); ==> let (ndx, cnt) = (h(e, 4).wrapping_add(1) & !VERSYM_HIDDEN, h(e, 6)); | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
+# B: a version name one byte short.
+b-name-short | crates/ld/src/elf.rs | lit:rest.get(..nul_at(rest)?) ==> rest.get(..nul_at(rest)?.saturating_sub(1)) | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
+# B: a requirement's entry claims a definition of the requiring object.
+b-need-id | crates/ld/src/reloc.rs | lit:Some(n) => (if def { symbols::quick_id(i, k).unwrap_or(0) } else { 0 }, place(n)), ==> Some(n) => (symbols::quick_id(i, k).unwrap_or(0), place(n)), | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
+# C: a hash past the list is never looked for by the walk.
+c-no-fallback | crates/ld/src/elf.rs | lit:!h.whole && self.has_hashed(hash, name) ==> false | cargo test -p niji-ld --test reloc reloc_version_check | equivalent:has_hashed_in answering false sends the check to its walk by name, which gives the same answer (the test proves the walk past the list still finds the version)
+# C: an entry of another revision does not end the list: a definition past it is taken.
+c-revision | crates/ld/src/elf.rs | lit:.and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e, 0, be) == VER_CURRENT) else { return h }; ==> .and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h }; | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
+# C: a matching hash is taken without its name.
+c-no-name | crates/ld/src/elf.rs | lit:if self.first_name_is(at, e, name) { ==> if true { | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
