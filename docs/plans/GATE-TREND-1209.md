@@ -86,6 +86,20 @@ is measured against an anchor older than 11-27, not a change since 12-03.
 | 3 | GATE-VARIANT-BUILD-OVERLAP | heavy trains only (now ~60–70% of Full trains): measure first; upper bound ≈3.5 min (test-sets 133 + native-setup 66 + native-examples 81 − their run time, overlapped with the nextest tail where cores sit idle) | No | brief ready |
 | 4 | STORY-GATE-CPU-SPLIT | finding work: which of selection size or recompiles doubled story gate CPU | No | brief ready |
 
+## Status (GATE-TREND-1209-2, 2026-12-09)
+
+* The four briefs are all stories now (`ops planning-check`: every brief in handoff/gate-trend-1209/ has a story).
+  GATE-HOST-QUIET was ruled (#9613). The plants anchor (#9614) is still open and is the owner's call.
+* Clock state on G, read-only, 08:08Z: `intel_pstate/no_turbo` = 1, `scaling_max_freq` 3.4 GHz,
+  `cpuinfo_max_freq` 4.0 GHz, driver `intel_cpufreq`, governor `schedutil`. Turbo is off as recorded.
+* Caveat on the 1.00 per-test ratio. If the cores had run at the full 4.0 GHz before the change, capping them at
+  3.4 GHz would make CPU-bound work up to 1.18× slower. The fixed CPU-bound steps moved much less than that
+  (rust-dylib 69→71 s, +3%; native nextest 129→130 s). The likely reading is that under a full 48-thread gate load
+  the all-core clock before the change was already close to 3.4 GHz (power or thermal limit; G ran at 76–81 °C).
+  Nothing recorded the frequency, so this is an inference, not a measurement. It does not change the result: the
+  measured cost of the change is at most 0.3 min per train. A `scaling_cur_freq` or turbostat sample in the ops
+  metrics would settle it.
+
 ## Open
 
 * Story gate logs on the hosts do not carry per-test lines in the CI format. The per-job split between a larger
