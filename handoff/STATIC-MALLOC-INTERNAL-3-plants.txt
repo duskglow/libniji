@@ -5,3 +5,7 @@
 never-settle | crates/boundary/src/heap.rs | lit:    if v.wrapping_sub(RESERVE_OPEN + 2) < 2 { settle_cold(v) } else { v } ==>     v | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
 no-defer | crates/boundary/src/runtime.rs | lit:        crate::heap::defer_route_static(); ==>  | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
 answer-inverted | crates/boundary/src/caller_alloc.rs | lit:    niji_link_family_replaced_static() != 0 ==>     niji_link_family_replaced_static() == 0 | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# never-settle: CAUGHT, caught by no test the log names
+# no-defer: CAUGHT, caught by no test the log names
+# answer-inverted: CAUGHT, caught by no test the log names
