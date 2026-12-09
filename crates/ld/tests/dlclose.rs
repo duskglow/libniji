@@ -821,7 +821,9 @@ fn corpus(d: &Path, ld: &Path, libc: &Path, crt1: &Path) -> PathBuf {
         build(d, out, LIB, &f);
     };
     let (ldir, rpath) = (format!("-L{dir}"), format!("-Wl,-rpath,{dir}"));
-    lib("libB.so", "-DKIND_B", &[]);
+    // B names itself (DT_SONAME), so A's DT_NEEDED is matched by soname: reopening A after both
+    // were unloaded must load B again, never match B's unloaded record (D-27.113).
+    lib("libB.so", "-DKIND_B", &["-Wl,-soname,libB.so"]);
     lib("libA.so", "-DKIND_A", &["-Wl,--no-as-needed", &ldir, &rpath, "-l:libB.so"]);
     lib("libC.so", "-DKIND_C", &["-Wl,--no-as-needed", &ldir, &rpath, "-l:libB.so"]);
     for (out, kind) in [("libG.so", "-DKIND_G"), ("libU.so", "-DKIND_U"), ("libN.so", "-DKIND_N"), ("libY.so", "-DKIND_Y"), ("libX.so", "-DKIND_X")] {
@@ -865,7 +867,8 @@ fn run(d: &Path, ld: &Path, prog: &Path, mode: &str) {
 /// D-27.50 (3)) see the unpublication: an address inside an object `dlclose` unloaded is in no
 /// object (also inside a walk that still keeps it mapped), a later object is still found, the
 /// closed handle is refused; a caller in an object mapped over an unloaded one's range is that
-/// object (its `$ORIGIN` finds the library it opens).
+/// object (its `$ORIGIN` finds the library it opens); a dependency matched by its `DT_SONAME` is
+/// loaded again after an unload, not matched to its unloaded record (D-27.113).
 #[test]
 fn s27_1_c_4_dlclose_unloads_finalises_and_reclaims() {
     let Some((d, ld, libc, crt1)) = setup("basic") else { return };
