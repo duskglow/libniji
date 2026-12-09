@@ -2,3 +2,6 @@
 # repeated-failure pattern cut back to a size every compile fits (its failures are then not REG_ESPACE).
 espace-code | crates/core/src/pattern/regex.rs | lit:ReError::ESpace => 12, ==> ReError::ESpace => 15, | cargo test -q -p niji-boundary --test regex_enomem regcomp_out_of_memory_returns_reg_espace_and_releases_its_work | msg:failed with 15, not REG_ESPACE
 repeat-fits | crates/boundary/tests/regex_enomem.rs | lit:&past_edge ==> c"(a|b)c" | cargo test -q -p niji-boundary --test regex_enomem regcomp_out_of_memory_returns_reg_espace_and_releases_its_work | msg:returned 0
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# espace-code: CAUGHT, caught by regcomp_out_of_memory_returns_reg_espace_and_releases_its_work (the test binary is not named in the log)
+# repeat-fits: CAUGHT, caught by regcomp_out_of_memory_returns_reg_espace_and_releases_its_work (the test binary is not named in the log)
