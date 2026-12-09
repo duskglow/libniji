@@ -1,4 +1,4 @@
-/* probe.c - DL-22 black-box probe of dlmopen (N-1..N-11). argv[1]: the directory holding libC.so
+/* probe.c - DL-22 black-box probe of dlmopen (N-1..N-12). argv[1]: the directory holding libC.so
  * (lib.c plain), libT.so (TLS), libG.so (GDEF), libU.so (GUSE). Each item runs in its own child so
  * one crash cannot hide the others. Prints relations (same/distinct), never addresses.
  * Public interfaces only (dlmopen(3), dlinfo(3), dl_iterate_phdr(3), <link.h> r_debug_extended,
@@ -314,11 +314,27 @@ static void n11_dlopen_in_ns(void) {
            SAME(lc, dlopen("libc.so.6", RTLD_NOW | RTLD_NOLOAD)));
 }
 
+/* N-12: the vDSO's name from another namespace (the base answers it with the vDSO's handle). */
+static void n12_vdso(void) {
+    void *v = dlopen("linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD);
+    printf("base dlopen(vdso, NOLOAD): %s\n", v ? "ok" : E());
+    void *h = dlmopen(LM_ID_NEWLM, "linux-vdso.so.1", RTLD_NOW);
+    printf("dlmopen(NEWLM, vdso): %s\n", h ? SAME(h, v) : E());
+    void *a = dlmopen(LM_ID_NEWLM, P("libC.so"), RTLD_NOW);
+    if (!a) { printf("open failed: %s\n", E()); return; }
+    h = dlmopen(lmid(a), "linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD);
+    printf("dlmopen(lmid a, vdso, NOLOAD): %s\n", h ? SAME(h, v) : E());
+    h = F(a, "ns_dlopen_mode")("linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD);
+    printf("in-ns dlopen(vdso, NOLOAD): %s\n", h ? SAME(h, v) : (const char *)F(a, "ns_dlerror")());
+    h = F(a, "ns_dlopen_mode")("linux-vdso.so.1", RTLD_NOW);
+    printf("in-ns dlopen(vdso): %s\n", h ? SAME(h, v) : (const char *)F(a, "ns_dlerror")());
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     dir = argv[1];
     static void (*items[])(void) = {n1_counter, n2_dlsym, n3_unwind, n4_libc, n5_limit,
-                                    n6_errors, n7_global, n8_tls, n9_rdebug, n10_exit, n11_dlopen_in_ns};
+                                    n6_errors, n7_global, n8_tls, n9_rdebug, n10_exit, n11_dlopen_in_ns, n12_vdso};
     unsigned only = argc > 2 ? (unsigned)atoi(argv[2]) : 0;
     for (unsigned i = 0; i < sizeof items / sizeof *items; i++) {
         if (only && i + 1 != only) continue;

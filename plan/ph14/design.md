@@ -337,7 +337,7 @@ with a global counter; dlsym across namespaces fails; libc state isolation.
 
 ### 11a. Addendum, DL-22 `DL-NAMESPACES` (2026-12-08): the design on evidence
 
-**Reference behaviour** (black-box probe `tools/probe/dl/namespaces`, N-1..N-11, glibc 2.39 on the
+**Reference behaviour** (black-box probe `tools/probe/dl/namespaces`, N-1..N-12, glibc 2.39 on the
 build host; each item in its own child; `<dir>` the probe's directory):
 
 | Item | Reference |
@@ -353,6 +353,7 @@ build host; each item in its own child; `<dir>` the probe's directory):
 | N-9 rendezvous | `DT_DEBUG`'s `_r_debug` has `r_version` 2 and `r_next` to namespace 1's `r_debug_extended` (same `r_ldbase`, same `r_brk`); namespace 1's list: its root, `libc.so.6`, `ld.so` (ld.so is listed in every namespace); `dl_iterate_phdr` in the program lists namespace 0 only (4 objects before and after the `dlmopen`); after `dlclose` of the namespace's last object the `r_next` entry stays, its `r_map` NULL |
 | N-10 exit | at `exit`, namespace 1's destructors run, then the `atexit` handler registered with namespace 1's C library |
 | N-11 caller | `dlopen` called from an object of namespace 1 loads into namespace 1 (`RTLD_DI_LMID` 1; a `RTLD_NOLOAD` `dlopen` from the program does not see it); `dlmopen(LM_ID_BASE, …)` from there loads into 0; `dlopen("libc.so.6")` from there is namespace 1's C library |
+| N-12 vDSO | `dlopen("linux-vdso.so.1")` in namespace 0 is the vDSO's handle (`RTLD_NOLOAD` or not); from or into any other namespace (`dlmopen(LM_ID_NEWLM)`, `dlmopen(lmid)`, `dlopen` from code in it, `RTLD_NOLOAD` or not) the name is searched as a file: `linux-vdso.so.1: cannot open shared object file: No such file or directory` |
 
 **1. A second C library.** libniji's `libc.so.6` has no `PT_TLS`: its per-thread state is the thread
 block at fixed `%fs` offsets (`niji_rt::tls::ThreadBlock`: `errno` 0x80, the allocator's thread

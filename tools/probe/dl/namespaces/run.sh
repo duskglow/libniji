@@ -1,5 +1,5 @@
 #!/bin/sh
-# run.sh - DL-22 black-box probe of dlmopen (N-1..N-11, see probe.c). Builds in SCRATCH (created,
+# run.sh - DL-22 black-box probe of dlmopen (N-1..N-12, see probe.c). Builds in SCRATCH (created,
 # must not exist) and prints the record. Public interfaces only; the reference's loader and libraries
 # are only executed. With NIJI_LDSO set to libniji's ld.so, the same probe also runs under it.
 #   sh tools/probe/dl/namespaces/run.sh SCRATCH

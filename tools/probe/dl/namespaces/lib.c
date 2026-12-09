@@ -54,6 +54,7 @@ const char *ns_progname(void) { return program_invocation_short_name; }
 void *ns_dlsym_default(const char *n) { return dlsym(RTLD_DEFAULT, n); }
 void *ns_dlopen_null(void) { return dlopen(NULL, RTLD_NOW); }
 void *ns_dlopen(const char *p) { return dlopen(p, RTLD_NOW); }
+void *ns_dlopen_mode(const char *p, int m) { return dlopen(p, m); }
 void *ns_dlmopen_base(const char *p) { return dlmopen(LM_ID_BASE, p, RTLD_NOW); }
 const char *ns_dlerror(void) { return dlerror(); }
 void *ns_printf_addr(void) { return (void *)&printf; }

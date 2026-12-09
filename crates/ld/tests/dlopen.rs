@@ -242,6 +242,7 @@ static int counter;
 int bump(void) { return ++counter; }
 void *lib_sym(const char *s) { return dlsym(RTLD_DEFAULT, s); }
 void *lib_open(const char *p) { return dlopen(p, RTLD_NOW); }
+void *lib_open_mode(const char *p, int m) { return dlopen(p, m); }
 void *lib_malloc(void) { return (void *)&malloc; }
 int *lib_errno(void) { return &errno; }
 __attribute__((noinline)) int walk(int (*cb)(void)) { int r = cb(); __asm__ volatile("" ::: "memory"); return r + 1; }
@@ -345,12 +346,26 @@ int main(int argc, char **argv) {
     if (dlmopen(LM_ID_NEWLM, lib, RTLD_NOW | RTLD_NOLOAD) || dlerror()) return fail(25, "LM_ID_NEWLM | RTLD_NOLOAD: NULL, no text", "");
     TEXT(26, dlmopen(1, lib, RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
     TEXT(27, dlmopen(1, at(dir, "libother.so"), RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+    /* Probe N-12: the vDSO's name is answered in namespace 0 only; another searches for a file. */
+    TEXT(28, dlmopen(1, "linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD), "linux-vdso.so.1: cannot open shared object file: No such file or directory");
+    TEXT(29, dlmopen(1, "linux-vdso.so.1", RTLD_NOW), "linux-vdso.so.1: cannot open shared object file: No such file or directory");
     /* Probe N-11: dlopen from code in namespace 1 loads into namespace 1. */
     void *(*lo)(const char *) = (void *(*)(const char *))dlsym(h1, "lib_open");
     void *x = lo ? lo(at(dir, "libother.so")) : 0;
     if (!x || lmid(x) != 1) return fail(30, "dlopen from namespace 1 loads into it", dlerror());
     if (dlopen(path, RTLD_NOW | RTLD_NOLOAD)) return fail(31, "the base namespace does not see it", "found");
     dlerror();
+    if (shared) {
+        /* libniji (design 11a item 2): RTLD_GLOBAL into a namespace other than 0 is refused by
+           dlopen from code in it as by dlmopen, and nothing is loaded. */
+        void *(*lom)(const char *, int) = (void *(*)(const char *, int))dlsym(h1, "lib_open_mode");
+        if (!lom) return fail(33, "lib_open_mode", dlerror());
+        TEXT(33, lom(at(dir, "libonly2.so"), RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+        TEXT(34, lom(at(dir, "libother.so"), RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD), "invalid mode: Invalid argument");
+        if (dlmopen(1, at(dir, "libonly2.so"), RTLD_NOW | RTLD_NOLOAD) || dlsym(lom(at(dir, "libother.so"), RTLD_NOW | RTLD_NOLOAD), "other_fn") == 0)
+            return fail(35, "the refused loads changed nothing", dlerror());
+        dlerror();
+    }
     /* Ruling #9393: one C library per process (libniji); the reference gives each namespace its own. */
     void *(*lm_)(void) = (void *(*)(void))dlsym(h1, "lib_malloc");
     int *(*le)(void) = (int *(*)(void))dlsym(h1, "lib_errno");
@@ -398,12 +413,13 @@ int main(int argc, char **argv) {
 }
 "#;
 
-/// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-11,
+/// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-12,
 /// ruling #9393): two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
 /// report namespaces 1, 2 and 0; `dlmopen` into an existing namespace or `LM_ID_BASE` returns that
 /// namespace's handle; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
 /// a later object's relocations binding to the namespace's root);
-/// the refusal texts; `dlopen` from inside a namespace loads into it; one C library serves every
+/// the refusal texts (`RTLD_GLOBAL` from `dlopen` inside a namespace too); the vDSO's name answered in
+/// namespace 0 only; `dlopen` from inside a namespace loads into it; one C library serves every
 /// namespace; `dladdr`, `_dl_find_object` and libgcc's unwinder work through a namespace's object;
 /// `_r_debug`'s `r_next` lists each namespace; an emptied namespace's id is reused, lowest first.
 /// With gdb installed, `info sharedlibrary` lists every namespace's copy through `r_next`.
@@ -415,6 +431,7 @@ fn s27_1_c_2_dlmopen_namespaces() {
     cc(&d, "libcount.so", LIB_COUNT, &[&shared[..], &["-fasynchronous-unwind-tables", libc.to_str().unwrap()]].concat());
     cc(&d, "libonly.so", "int only_fn(void) { return 1; }\n", &shared);
     cc(&d, "libother.so", "int other_fn(void) { return 2; }\n", &shared);
+    cc(&d, "libonly2.so", "int only2_fn(void) { return 3; }\n", &shared);
     cc(&d, "libuse.so", "extern int bump(void);\nint use_bump(void) { return bump(); }\n", &shared);
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
     // libgcc's unwinder linked in (libgcc_eh): it finds frames through `_dl_find_object`.
