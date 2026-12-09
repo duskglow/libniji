@@ -13,9 +13,9 @@
  *    write, pread and pwrite are the plain path (a flag test and the bare system call). The
  *    ceilings of 1. are checked on it (a process with no request yet) and again on the full path
  *    (after a request); the first request ever made in a process acts on a thread already blocked
- *    in a plain read (forked child, deferred and asynchronous); a signal interrupts a plain read
- *    (-1, EINTR without SA_RESTART; restarted with it); the buffer and count go to the kernel
- *    untested (a NULL buffer with a count: /dev/null's answers). */
+ *    in a plain read or a plain write to a full pipe (forked child, deferred and asynchronous); a
+ *    signal interrupts a plain read (-1, EINTR without SA_RESTART; restarted with it); the buffer
+ *    and count go to the kernel untested (a NULL buffer with a count: /dev/null's answers). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -348,16 +348,36 @@ static void *disabled(void *arg)
 }
 
 static int blocked_fd;
+static int blocked_write;	/* 1: the thread blocks in write to a full pipe, else in read */
 static volatile int blocked_started;
 
 static void *blocked(void *arg)
 {
     if (arg)
         pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
-    char b[2];
+    char b[2] = {'x', 0};
     blocked_started = 1;
-    f_read(blocked_fd, b, 1);
+    if (blocked_write)
+        f_write(blocked_fd, b, 1);
+    else
+        f_read(blocked_fd, b, 1);
     return (void *)3;
+}
+
+/* Fill the pipe's write end so that the next write blocks. */
+static int fill_pipe(int fd)
+{
+    static char chunk[4096];
+    int fl = fcntl(fd, F_GETFL);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) != 0)
+        return -1;
+    while (write(fd, chunk, sizeof chunk) > 0)
+        ;
+    while (write(fd, chunk, 1) > 0)
+        ;
+    if (errno != EAGAIN)
+        return -1;
+    return fcntl(fd, F_SETFL, fl);
 }
 
 static void blocked_request(int async)
@@ -367,7 +387,11 @@ static void blocked_request(int async)
         check(0, "pipe");
         return;
     }
-    blocked_fd = p[0];
+    blocked_fd = blocked_write ? p[1] : p[0];
+    if (blocked_write && fill_pipe(p[1]) != 0) {
+        check(0, "fill the pipe");
+        return;
+    }
     blocked_started = 0;
     pthread_t t;
     void *res = NULL;
@@ -378,7 +402,8 @@ static void blocked_request(int async)
     nanosleep(&ts, NULL);
     pthread_cancel(t);
     pthread_join(t, &res);
-    check(res == PTHREAD_CANCELED, async ? "an asynchronous request acts in a blocked read" : "a deferred request acts in a blocked read");
+    check(res == PTHREAD_CANCELED, blocked_write ? (async ? "an asynchronous request acts in a blocked write" : "a deferred request acts in a blocked write")
+                                                 : (async ? "an asynchronous request acts in a blocked read" : "a deferred request acts in a blocked read"));
     close(p[0]);
     close(p[1]);
 }
@@ -549,6 +574,7 @@ static int plain_case(int (*body)(void))
     pid_t pid = fork();
     if (pid == 0) {
         alarm(30);
+        failures = 0; /* the child judges its own case only */
         _exit(body());
     }
     int st = 0;
@@ -565,6 +591,21 @@ static int plain_blocked_deferred(void)
 
 static int plain_blocked_async(void)
 {
+    blocked_request(1);
+    return failures ? 1 : 77;
+}
+
+/* The process's first request, sent to a thread blocked in a plain write to a full pipe. */
+static int plain_blocked_write_deferred(void)
+{
+    blocked_write = 1;
+    blocked_request(0);
+    return failures ? 1 : 77;
+}
+
+static int plain_blocked_write_async(void)
+{
+    blocked_write = 1;
     blocked_request(1);
     return failures ? 1 : 77;
 }
@@ -656,6 +697,8 @@ static void plain_path_tests(void)
     } cases[] = {
         {plain_blocked_deferred, "plain path: the process's first request (deferred) acts in a blocked read"},
         {plain_blocked_async, "plain path: the process's first request (asynchronous) acts in a blocked read"},
+        {plain_blocked_write_deferred, "plain path: the process's first request (deferred) acts in a blocked write"},
+        {plain_blocked_write_async, "plain path: the process's first request (asynchronous) acts in a blocked write"},
         {plain_self_request, "plain path: the process's first request, pending, acts at write in a created thread"},
         {plain_eintr, "plain path: a signal without SA_RESTART interrupts read: -1, EINTR"},
         {plain_restart, "plain path: a signal with SA_RESTART restarts read"},
