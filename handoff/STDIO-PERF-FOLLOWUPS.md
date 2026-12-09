@@ -25,7 +25,7 @@ Report: handoff/reports/STDIO-PERF-FOLLOWUPS.json.
    Fix-forward if wanted: one flag read for link/unlink (their closures run no user code).
 
 ## Jobs (mei)
-Final head: counts-9 (rc 0), t6 (rc 0: niji lib printf tests incl. bound test, niji-legacy, niji-rt), plants-4,
+Final head: counts-9 (rc 0), t6 (rc 0: niji lib printf tests incl. bound test, niji-legacy, niji-rt), plants-4 (8/8 CAUGHT),
 gate-4 (`~/bin/jobwait --max 560 stdio-perf-followups-plants-4 stdio-perf-followups-gate-4`). Older: gate-3/plants-3
 green on 277233cdf; counts-5 invalid (gate rebuilt target/niji during it).
 

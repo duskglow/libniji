@@ -1,0 +1,19 @@
+# STDIO-PERF-FOLLOWUPS: plants on the streamed grouping and locale digits of printf (crates/core/src/printf.rs).
+# The core checks compare the streamed text with the scratch-buffer oracle; the no_heap rows count allocations.
+sp-tail-no-repeat | crates/core/src/printf.rs | lit:let k = lim.saturating_sub(c) / s; ==> let k = usize::from(lim.saturating_sub(c) >= s); | cargo test -p niji --lib streamed_ | msg:streamed_grouping_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-127-ignored | crates/core/src/printf.rs | lit:if s == 127 || s == 0 && k == 0 { ==> if s == 0 && k == 0 { | cargo test -p niji --lib streamed_ | msg:streamed_grouping_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-second-pass-sign | crates/core/src/printf.rs | lit:(s.signed, s.phase, s.ints, s.seen) = (true, Phase::Sign, Some(n), 0); ==> (s.signed, s.phase, s.ints, s.seen) = (false, Phase::Sign, Some(n), 0); | cargo test -p niji --lib streamed_ | msg:streamed_float_text_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-held-overrun | crates/core/src/printf.rs | lit:if self.seen > self.held.len() { ==> if self.seen > self.held.len() + 8000 { | cargo test -p niji --lib streamed_ | msg:streamed_float_text_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-fraction-ascii | crates/core/src/printf.rs | lit:                        put_local(self.env, b, self.out); ==>                         self.out.put(b); | cargo test -p niji --lib streamed_ | msg:streamed_float_text_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-split-seen | crates/core/src/printf.rs | lit:and_then(|at| at.checked_sub(seen)) ==> and_then(|at| at.checked_sub(0)) | cargo test -p niji --lib streamed_ | msg:streamed_grouping_matches_the_scratch_buffer_text.*FAILED|panicked at
+sp-field-scratch | crates/core/src/printf.rs | lit:prefix = float_local(env, x, kind, spec, c.flags, &mut sink); ==> prefix = { let t = float_text_general(env, x, kind, spec, c.flags)?; U::from_text(env, &t.text, None, sink.body)?; t.prefix }; | cargo test -p niji-boundary --test s12_stdio_symbols no_heap | msg:rows that allocate where the reference does not
+sp-bound-low | crates/core/src/printf.rs | lit:usize::try_from(bits.max(0) / 3) ==> usize::try_from(bits.max(0) / 4) | cargo test -p niji --lib int_digits_bound | msg:int_digits_bound_covers_every_integer_run.*FAILED|panicked at
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# sp-tail-no-repeat: CAUGHT, caught by niji printf::simple_tests::streamed_grouping_matches_the_scratch_buffer_text
+# sp-127-ignored: CAUGHT, caught by niji printf::simple_tests::streamed_grouping_matches_the_scratch_buffer_text
+# sp-second-pass-sign: CAUGHT, caught by niji printf::simple_tests::streamed_float_text_matches_the_scratch_buffer_text
+# sp-held-overrun: CAUGHT, caught by niji printf::simple_tests::streamed_float_text_matches_the_scratch_buffer_text
+# sp-fraction-ascii: CAUGHT, caught by niji printf::simple_tests::streamed_float_text_matches_the_scratch_buffer_text
+# sp-split-seen: CAUGHT, caught by niji printf::simple_tests::streamed_grouping_matches_the_scratch_buffer_text
+# sp-field-scratch: CAUGHT, caught by s12_stdio_symbols no_heap::printf_no_allocation_where_the_reference_makes_none
+# sp-bound-low: CAUGHT, caught by niji printf::simple_tests::int_digits_bound_covers_every_integer_run
