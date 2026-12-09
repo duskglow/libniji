@@ -72,8 +72,8 @@ fn digit_value(b: u8) -> Option<u32> {
     }
 }
 
-/// Text read one unit at a time: a string (`strtol`), or scanf's input window
-/// (SCANF-INPUT-WINDOW, D-12.37), so both read integers with one machine ([`read_integer`]).
+/// Text read one unit at a time (scanf's input window, SCANF-INPUT-WINDOW, D-12.37), for the
+/// integer machine [`read_integer`].
 pub trait Cursor {
     /// The next unit (a byte, or a wide character's value), not yet taken; `None` at the end.
     fn peek(&mut self) -> Option<u32>;
@@ -102,35 +102,6 @@ fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
             *over = true;
             *mag = u64::MAX;
         }
-    }
-}
-
-/// A string as a [`Cursor`]: `i` is the position of the next unit.
-pub struct Units<'a, T> {
-    /// The text.
-    pub s: &'a [T],
-    /// Units taken.
-    pub i: usize,
-}
-
-impl<T: Unit> Cursor for Units<'_, T> {
-    #[inline(always)]
-    fn peek(&mut self) -> Option<u32> {
-        // A unit above 255 is no digit, sign or prefix letter.
-        self.s.get(self.i).map(|c| c.as_byte().map_or(u32::MAX, u32::from))
-    }
-    #[inline(always)]
-    fn bump(&mut self) {
-        self.i += 1;
-    }
-    #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
-        let start = self.i;
-        while let Some(d) = self.s.get(self.i).and_then(|c| c.as_byte()).and_then(|b| digit_value(b)).filter(|&d| d < base) {
-            accumulate(mag, over, base, d);
-            self.i += 1;
-        }
-        self.i - start
     }
 }
 
@@ -230,17 +201,54 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
     Some(IntText { neg, mag, over, digits, bare_prefix })
 }
 
-/// `strtol`'s front end: white space (the `"C"` locale's), then [`read_integer`]; the number
-/// and the units it ends at (0 when there are no digits).
-#[inline(always)]
-fn integer<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (IntText, usize) {
-    let mut c = Units { s, i: 0 };
-    while s.get(c.i).and_then(|u| u.as_byte()).is_some_and(is_space) {
-        c.i += 1;
+/// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
+fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
+    let mut i = 0usize;
+    while is_space(byte_at(s, i)) && i < s.len() {
+        i += 1;
     }
-    let t = read_integer(&mut c, base, dialect == Dialect::C23, &[]).unwrap_or(IntText { neg: false, mag: 0, over: false, digits: 0, bare_prefix: false });
-    let end = if t.digits == 0 { 0 } else if t.bare_prefix { c.i - 1 } else { c.i };
-    (t, end)
+    let mut neg = false;
+    match byte_at(s, i) {
+        b'-' => {
+            neg = true;
+            i += 1;
+        }
+        b'+' => i += 1,
+        _ => {}
+    }
+    let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
+    let lower = |b: u8| b.to_ascii_lowercase();
+    if byte_at(s, i) == b'0' {
+        let next = lower(byte_at(s, i + 1));
+        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_at(s, i + 2), 16) {
+            return (neg, i + 2, 16);
+        }
+        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_at(s, i + 2), 2) {
+            return (neg, i + 2, 2);
+        }
+        if base == 0 {
+            return (neg, i, 8);
+        }
+    }
+    (neg, i, if base == 0 { 10 } else { base })
+}
+
+/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`.
+fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
+    let mut v: u64 = 0;
+    let mut over = false;
+    let mut i = start;
+    while let Some(d) = digit_value(byte_at(s, i)).filter(|&d| d < base) {
+        if i >= s.len() {
+            break;
+        }
+        match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
+            Some(x) if x <= limit => v = x,
+            _ => over = true,
+        }
+        i += 1;
+    }
+    (v, i, over)
 }
 
 /// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
@@ -248,15 +256,16 @@ pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64
     if base == 1 || base > 36 {
         return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
     }
-    let (t, end) = integer(s, base, dialect);
-    if t.digits == 0 {
+    let (neg, start, b) = prefix(s, base, dialect);
+    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
+    let (mag, end, over) = digits(s, start, b, limit);
+    if end == start {
         return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
     }
-    let limit = if t.neg { 1u64 << 63 } else { i64::MAX as u64 };
-    if t.over || t.mag > limit {
-        return ParsedInt { value: if t.neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
+    if over {
+        return ParsedInt { value: if neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
     }
-    let value = if t.neg { (t.mag as i64).wrapping_neg() } else { t.mag as i64 };
+    let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
     ParsedInt { value, used: end, status: Status::Ok }
 }
 
@@ -313,15 +322,16 @@ pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigne
     if base == 1 || base > 36 {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     }
-    let (t, end) = integer(s, base, dialect);
-    let parsed = if t.digits == 0 {
+    let (neg, start, b) = prefix(s, base, dialect);
+    let (mag, end, over) = digits(s, start, b, u64::MAX);
+    let parsed = if end == start {
         ParsedInt { value: 0, used: 0, status: Status::NoDigits }
-    } else if t.over {
+    } else if over {
         ParsedInt { value: u64::MAX, used: end, status: Status::Overflow }
     } else {
-        ParsedInt { value: t.mag, used: end, status: Status::Ok }
+        ParsedInt { value: mag, used: end, status: Status::Ok }
     };
-    ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
+    ParsedUnsigned { parsed, negated: neg && end != start }
 }
 
 /// Range outcome of a floating parse.
