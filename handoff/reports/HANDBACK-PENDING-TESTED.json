@@ -1,0 +1,10 @@
+{"task": "HANDBACK-PENDING-TESTED",
+ "result": "The premise was false and the challenge was accepted (#9844). Ops change 57976e2: one rerun per head in the hand-back gate, and the precheck's jobs closing line and tested-record notes treated as neutral. All three 12-09 reds stay red on head RED. Full ops suite on chisato: 944 tests, the only failure is pre-existing.",
+ "branch": "liella-ops:task/handback-pending-tested",
+ "head": "57976e2",
+ "jobs": [],
+ "rulings": [{"item": "a head RED where the role's head and the hand-back head differ only in prose", "recommendation": "PRECHECK-HEAD-PROSE: judge a prose-only head difference as the verifier's tested rule does (42 of 110 hbc reds since 12-01, 36 stories)"}],
+ "informational": ["tests.test_flow_split.test_the_core_stays_short fails on unchanged main b4822e6: thread_common.txt is 7143 bytes against a 6500 limit"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "hand-back gate cannot rerun the check forever on one head", "before": null, "after": null, "unit": null, "measured": false},
+            {"kind": "none", "what": "story reds avoided by the brief's rule on 12-01..12-09 data", "before": 0, "after": 0, "unit": "reds", "measured": true}]}
