@@ -393,11 +393,13 @@ pub(super) fn image_view(
     let spans = span_slots(tail, n, name);
     maps[0] = (at, unmap);
     let (_, rest) = maps.split_at_mut(1);
-    image_spans(None, head, spans, bias, name, rest, published).unwrap_or_else(|what| fail_with(&[name, what], program::FAILURE))
+    let probe = niji_ld::elf::Elf::from_image::<Native>(head, &[]).unwrap_or_else(|_| fail_with(&[name, b": malformed program headers\n"], program::FAILURE));
+    image_spans(None, probe, spans, bias, name, rest, published).unwrap_or_else(|what| fail_with(&[name, what], program::FAILURE))
 }
 
-/// [`image_view`]'s reading of a mapped object whose program header table `head` has been copied
-/// already: the reader of `head` (its table checked once) over the spans, written to `spans` (one
+/// [`image_view`]'s reading of a mapped object whose program header table has been copied already:
+/// `probe`, the image-mode reader of that table (checked once: by [`niji_ld::elf::Elf::from_image`], or
+/// by the object's file parse, [`niji_ld::elf::Elf::image_of_file`]), over the spans, written to `spans` (one
 /// slot per header), for load bias `bias`; the scratch
 /// mappings of the dynamic array's copy and the segment copies go to `maps[0]` and `maps[1]`.
 /// `Err` is the message's text after the object's name: the headers do not describe a readable
@@ -409,15 +411,14 @@ pub(super) fn image_view(
 #[allow(clippy::indexing_slicing)]
 fn image_spans(
     file: Option<i32>,
-    head: &'static [u8],
+    probe: niji_ld::elf::Elf<'static>,
     spans: &'static mut [niji_ld::elf::Span<'static>],
     bias: usize,
     name: &[u8],
     maps: &mut [(usize, usize)],
     published: bool,
 ) -> Result<niji_ld::elf::Elf<'static>, &'static [u8]> {
-    use niji_ld::elf::{pt, Elf, Span, SpanKind};
-    let probe = Elf::from_image::<Native>(head, &[]).map_err(|_| &b": malformed program headers\n"[..])?;
+    use niji_ld::elf::{pt, Span, SpanKind};
     let loads = || probe.program_headers().filter(|p| p.p_type == pt::LOAD);
     let run_at = |vaddr: u64| bias.wrapping_add(usize::try_from(vaddr).unwrap_or(usize::MAX));
     // A range is read from memory only when it lies in the file-backed part of one readable PT_LOAD.
@@ -484,7 +485,9 @@ fn image_spans(
     for kind in [SpanKind::Copy, SpanKind::Live] {
         for (_, p) in loads().enumerate().filter(|(i, p)| kind_of(*i, p) == kind) {
             let len = usize::try_from(p.filesz).unwrap_or(usize::MAX);
-            if !mapped(p.vaddr, p.filesz) || k == spans.len() {
+            // A Copy or Live segment is a readable PT_LOAD with file-backed bytes (`image_span_kind_with`),
+            // so it maps itself: `mapped` holds without walking the headers again (LD-ELF-VIEW-ONCE).
+            if k == spans.len() {
                 return Err(malformed);
             }
             let bytes: &'static [u8] = if kind == SpanKind::Copy {
@@ -1413,7 +1416,9 @@ fn image_object(fd: i32, head: &'static [u8], elf: &elf::Elf<'static>, bias: u64
     maps[0] = (at, unmap);
     let spans = span_slots(slots, n, name);
     let (_, rest) = maps.split_at_mut(1);
-    let img = image_spans(Some(fd), table, spans, usize::try_from(bias).unwrap_or(0), name, rest, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
+    // The reader of the table `Elf::parse` checked, not checked again (LD-ELF-VIEW-ONCE).
+    let probe = elf.image_of_file::<Native>().ok_or(Refusal::Malformed)?.map_err(|_| Refusal::Malformed)?;
+    let img = image_spans(Some(fd), probe, spans, usize::try_from(bias).unwrap_or(0), name, rest, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
     let dynm = niji_ld::dlopen::loadable_dynamic(&img)?;
     Ok((img, dynm))
 }
