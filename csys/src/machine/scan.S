@@ -57,7 +57,9 @@ niji_machine_rshort_mask:
 /* TIMING-COV-STRCMP-SHORT-AVX2: strcmp's entry limit for (a - 1) & 4095, set with the level:
  * 3968 on the AVX2 level (below it, the 129 bytes from a - 1 lie in a's page: the AVX2 head's
  * page test of a), 0 on SSE2 (no offset is below 0). One compare at the entry is the level test
- * and a's page test of the AVX2 head; every other call takes the SSE2 head. */
+ * and a's page test of the AVX2 head; every other call takes the SSE2 head. The strcpy and
+ * stpcpy entries compare (s - 1) & 4095 below it too: [s, s + 128) in s's page for their
+ * 64-127 classes (STRCPY-MEMCMP-SHORT-CLASSES). */
 	.p2align 2
 niji_machine_strcmp_vlim:
 	.long 0
@@ -594,12 +596,14 @@ strcpy:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_strcpy_rest
-	/* STRCPY-MEMCMP-SHORT-CLASSES: r8d = (s - 1) & 4095, below niji_machine_rshort_mask (0xfc0
-	 * on the AVX2 level, else 0) exactly when s's page offset is 1..4032 on that level; a NULL
-	 * s (4095) and offset 0 go to .Lsc_sse, whose .Lsc_page holds the NULL test. */
+	/* STRCPY-MEMCMP-SHORT-CLASSES: r8d = (s - 1) & 4095, below niji_machine_strcmp_vlim (3968
+	 * on the AVX2 level, else 0) exactly when s's page offset is 1..3968 on that level, so
+	 * [s, s + 128) lies in s's page and the 64-127 classes need no page test of their own; a
+	 * NULL s (4095), offset 0 and offsets 3969..4095 go to .Lsc_sse (the SSE2 head when
+	 * [s, s + 64) lies in the page), whose .Lsc_page holds the NULL test. */
 	leal -1(%rsi), %r8d
 	andl $4095, %r8d
-	cmpl niji_machine_rshort_mask(%rip), %r8d
+	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsc_sse
 	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
 	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
@@ -775,10 +779,8 @@ strcpy:
 	.type niji_machine_strcpy_mid, @function
 	.p2align 4
 niji_machine_strcpy_mid:
-	/* len 64..127 when [s, s + 128) lies in s's page (offset 1..3968): %ecx = len - 64 (or
+	/* len 64..127 ([s, s + 128) lies in s's page: the entry's test): %ecx = len - 64 (or
 	 * len - 96), three (four) overlapping 32-byte stores cover [d, d + len + 1). */
-	cmpl $3967, %r8d
-	ja .Lsc_afull
 	vpcmpeqb 64(%rsi), %ymm2, %ymm0
 	vpmovmskb %ymm0, %ecx
 	bsfl %ecx, %ecx
@@ -813,9 +815,6 @@ niji_machine_strcpy_mid:
 	vzeroupper
 	leaq 128(%rsi), %r9
 	jmp .Lsc_from
-.Lsc_afull:
-	vzeroupper
-	jmp .Lsc_full
 	.size niji_machine_strcpy_mid, .-niji_machine_strcpy_mid
 
 /* The direct stpcpy / __stpcpy / __stpcpy_chk entries (STRCPY-FAMILY, D-4.22): the strcpy
@@ -858,10 +857,11 @@ __stpcpy_chk:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_stpcpy_rest
-	/* r8d = (s - 1) & 4095, as in niji_machine_strcpy: NULL s and offset 0 go to .Lsp_sse. */
+	/* r8d = (s - 1) & 4095, as in niji_machine_strcpy: NULL s, offset 0 and offsets above 3968
+	 * go to .Lsp_sse. */
 	leal -1(%rsi), %r8d
 	andl $4095, %r8d
-	cmpl niji_machine_rshort_mask(%rip), %r8d
+	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsp_sse
 	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
 	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
@@ -1052,9 +1052,7 @@ __stpcpy_chk:
 	.type niji_machine_stpcpy_mid, @function
 	.p2align 4
 niji_machine_stpcpy_mid:
-	/* len 64..127 when [s, s + 128) lies in s's page, as niji_machine_strcpy_mid; %ecx = len after the add. */
-	cmpl $3967, %r8d
-	ja .Lsp_afull
+	/* len 64..127, as niji_machine_strcpy_mid; %ecx = len after the add. */
 	vpcmpeqb 64(%rsi), %ymm2, %ymm0
 	vpmovmskb %ymm0, %ecx
 	bsfl %ecx, %ecx
@@ -1096,9 +1094,6 @@ niji_machine_stpcpy_mid:
 	vzeroupper
 	leaq 128(%rsi), %r9
 	jmp .Lsp_from
-.Lsp_afull:
-	vzeroupper
-	jmp .Lsp_full
 	.size niji_machine_stpcpy_mid, .-niji_machine_stpcpy_mid
 
 /* The direct __strcpy_chk entry (STRCPY-FAMILY, D-4.22): the stpcpy_chk shape returning d;
