@@ -1,0 +1,17 @@
+{"task": "LOADER-DESIGN-ANALYSIS",
+ "result": "Loader kernels are shared and sound; the missing structure is a per-object record derived once (first dl* re-derives start views: +47k instr/+11 faults; each dlopen re-checks all loaded objects; validation+parse ~100k of a 192k bare start). Plan proposes LOADER-OBJECT-RECORD, LD-ELF-VIEW-ONCE and a build-time option for LD-START-TABLE-WALKS.",
+ "branch": "task/loader-design-analysis",
+ "head": "909d51820",
+ "jobs": [{"host": "mei", "label": "loader-design-analysis-so"},
+          {"host": "mei", "label": "loader-design-analysis-measure-2"},
+          {"host": "mei", "label": "loader-design-analysis-static"}],
+ "rulings": [
+  {"item": "Adopt a per-object loader record (LOADER-OBJECT-RECORD) as the loader's model", "recommendation": "yes, after LD-SYMBOL-INDEX-MEMO lands; keep D-27.109's address-space bound"},
+  {"item": "libc.so.6 table facts: per process or build-time note under the build tag", "recommendation": "per process first; build-time note only if more than ~10k per start remains"},
+  {"item": "Lifetime of the per-symbol-index memo", "recommendation": "per pass now; decide object lifetime with DL-20"},
+  {"item": "Brief LD-ELF-VIEW-ONCE (ELF parse/check phase, ~47k bare start, ~160k ls)", "recommendation": "yes, measurement first"},
+  {"item": "Cross-object name memo or by-name relocation order", "recommendation": "no (at most ~2.5% of vim measured)"}],
+ "informational": ["A kernel-started program with DT_RUNPATH or DT_RPATH naming the products directory fails to find libc.so.6 under libniji's loader; LD_LIBRARY_PATH works (not investigated; reproducer in handoff/LOADER-DESIGN-ANALYSIS.md)",
+                   "Pass 2 re-resolves every symbolic reference of an object with any deferred entry (reloc.rs:843-864); latent on measured rows"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "design analysis; no product change", "before": null, "after": null, "unit": null, "measured": false}]}
