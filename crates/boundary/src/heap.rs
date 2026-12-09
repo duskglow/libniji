@@ -602,7 +602,7 @@ fn settled_last() -> usize {
 #[cold]
 #[inline(never)]
 fn settle_cold(v: usize) -> usize {
-    let n = if caller_alloc::family_replaced_static() { usize::MAX } else { v - 2 };
+    let n = if caller_alloc::family_replaced_static() { usize::MAX } else { v.wrapping_sub(2) };
     RESERVE_LAST.store(n, Relaxed);
     n
 }
@@ -627,14 +627,12 @@ fn own_fast_open() -> bool {
 fn reserve_last() -> usize {
     // UNSAFE(process-flag): a write-once routing bound and gate, read without an atomic (#7708).
     #[allow(unsafe_code)]
-    // UNSAFE(process-flag) SAFETY: `route_internal`, `defer_route_static`, `open_own_fast` and
-    // `settle_cold` are the only writers of `RESERVE_LAST`; each runs at most once, on the initial
-    // thread (`early_init`, `runtime::start`, `thread::init_initial`, the first reader of an
-    // undecided route), before the runtime or the program creates any other thread
-    // (`thread::create_inner` settles the route before its clone); every
-    // later thread starts after those stores (thread creation orders them) and a fork child copies
-    // the settled word, so no store runs concurrently with this read (no data race). The pointer
-    // is a static's, always valid and aligned for a `usize`.
+    // UNSAFE(process-flag) SAFETY: its four writers (see `RESERVE_LAST`) each run at most once, on
+    // the initial thread, before any other thread exists (`thread::create_inner` settles an
+    // undecided route before its clone); every later thread starts after those stores (thread
+    // creation orders them) and a fork child copies the settled word, so no store runs
+    // concurrently with this read (no data race). The pointer is a static's, always valid and
+    // aligned for a `usize`.
     unsafe {
         *RESERVE_LAST.as_ptr()
     }
