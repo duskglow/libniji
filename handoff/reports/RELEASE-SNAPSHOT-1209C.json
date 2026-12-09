@@ -1,0 +1,18 @@
+{
+  "task": "RELEASE-SNAPSHOT-1209C",
+  "result": "COMPLETE: snapshot-ready at e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 (snapshot 2026-12-09.2: 114 pass, 0 fail, 0 new, 39 recorded; A-59..A-61; staged 12/12 OK; Yohane probes pass)",
+  "branch": "task/release-snapshot-1209c",
+  "head": null,
+  "jobs": [{"host": "shiki", "label": "release-snapshot-1209c-gate"}],
+  "rulings": [],
+  "informational": [
+    "Start-up on both CPU classes: every libniji row +17 user instructions and -1 user page fault per process at 2026-12-09.2 (pie0 Zen 1 155620 -> 155637, faults 52 -> 51), system calls unchanged; the only start-up-reachable change between the heads is crates/rt/src/heap.rs (LS-HEAP-FOOTPRINT-2); not measured per story (A-60, A-61)",
+    "x87 hyperbolic smoke (ruling #9718): libniji correctly rounded on all 34 lines (max 0.420 ulp from exact), stock trixie 2.41 up to -1.580 ulp; 6 lines differ from stock, worst 2 ulp (tanhl 0.5L), information only",
+    "g14b, g14bstock, fp, dlcd end rc 1 as at 2026-12-09.1 (passed by the verdict)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-09.2 (x87 hyperbolics on cores, ls -l heap footprint) validated and staged for Yohane", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "accuracy", "what": "x87 sinhl/coshl/tanhl/asinhl/acoshl/atanhl smoke, worst error vs exact value (libniji dyn+static; stock trixie 1.580)", "before": null, "after": 0.42, "unit": "ulp", "measured": true}
+  ]
+}
