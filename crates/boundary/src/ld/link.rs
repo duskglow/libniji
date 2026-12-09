@@ -11,7 +11,7 @@ use niji_ld::search::{self, CacheRef, PathBuf, Scope};
 use niji_ld::{boot, elf, init, map, start};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use crate::ffi_sys::{niji_sys_getcwd, niji_sys_readlinkat};
-use super::table::{PathStore, Table, INLINE};
+use super::table::{MemoMap, PathStore, Table, INLINE};
 use super::{debug, dlopen};
 use super::entry::{List, __libc_stack_end, register_rseq, report_nonshared};
 use super::exec_stack::{exec_stack_dependency, listed_at_start};
@@ -383,7 +383,11 @@ fn finish(
     // (`ScopeOrder`): no table to fill, so no count of unique names can make the start fail.
     let mut unique = niji_ld::symbols::ScopeOrder;
     // Reverse load order (L14-8), the interpreter left out: it relocated itself at its start.
-    let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique).map_err(|error| reloc::Failure { obj: k, error }));
+    // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+    let mut room = MemoMap::default();
+    let mut memo = reloc::SymbolMemo::new(&mut room);
+    let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo).map_err(|error| reloc::Failure { obj: k, error }));
+    drop(room);
     if let Err(f) = relocated {
         let name = objs.get(f.obj).map_or(&b"?"[..], |o| o.name);
         match f.error {
