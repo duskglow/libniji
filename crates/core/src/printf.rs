@@ -1062,6 +1062,51 @@ fn put_local<K: Sink>(env: &dyn Env, text: &[u8], out: &mut K) {
 /// ([`top_cut`], then from cut to cut: the work is per group, not per digit); with `local`,
 /// the locale's digits replace the ASCII ones (in the separator too).
 fn put_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, group: bool, local: bool, out: &mut K) {
+    if group && !local {
+        // ASCII groups and separators gathered into one put per 64 bytes, not two per group.
+        let mut c = Chunk { buf: [0; 64], len: 0, out };
+        walk_digits(env, digits, n, seen, true, false, &mut c);
+        c.flush();
+    } else {
+        walk_digits(env, digits, n, seen, group, local, out);
+    }
+}
+
+/// A sink gathering small puts into a 64-byte stack chunk for `out` ([`put_digits`]).
+struct Chunk<'a, K: Sink> {
+    buf: [u8; 64],
+    len: usize,
+    out: &'a mut K,
+}
+
+impl<K: Sink> Chunk<'_, K> {
+    fn flush(&mut self) {
+        self.out.put(self.buf.get(..self.len).unwrap_or(&[]));
+        self.len = 0;
+    }
+}
+
+impl<K: Sink> Sink for Chunk<'_, K> {
+    /// Each put reaches `out` whole (a multibyte separator is never split between puts).
+    fn put(&mut self, bytes: &[u8]) {
+        if bytes.len() > self.buf.len() - self.len {
+            self.flush();
+            if bytes.len() > self.buf.len() {
+                self.out.put(bytes);
+                return;
+            }
+        }
+        for &b in bytes {
+            if let Some(slot) = self.buf.get_mut(self.len) {
+                *slot = b;
+                self.len += 1;
+            }
+        }
+    }
+}
+
+/// [`put_digits`]' walk from cut to cut, into any sink.
+fn walk_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, group: bool, local: bool, out: &mut K) {
     let put = |s: &[u8], out: &mut K| if local { put_local(env, s, out) } else { out.put(s) };
     let mut from = 0usize;
     if group {
@@ -1085,6 +1130,23 @@ fn put_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, grou
 /// 309); a longer run (`long double`) is counted, and the number is formatted again with the
 /// count known ([`float_local`]).
 const HELD_DIGITS: usize = 320;
+
+/// The held room for a number of at most this many integer digits ([`int_digits_bound`]): a
+/// 64-byte clear instead of [`HELD_DIGITS`]'s.
+const SMALL_HELD: usize = 64;
+
+/// At least the number of integer digits `x` has in decimal, a rounding carry included: `x` is
+/// below `2^bits`, which is below `10^(bits/3 + 1)` (`log10 2 < 1/3`). Only sizes the held room:
+/// a run longer than the room is counted and formatted again, never cut.
+fn int_digits_bound(x: Float) -> usize {
+    match x.value {
+        crate::num::float::Value::Finite { mant, exp } => {
+            let bits = i64::from(128 - mant.leading_zeros()).saturating_add(i64::from(exp));
+            usize::try_from(bits.max(0) / 3).unwrap_or(usize::MAX).saturating_add(2)
+        }
+        _ => 1,
+    }
+}
 
 /// Where [`Localized`] is in the formatter's text.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1142,7 +1204,7 @@ impl<K: Sink> Localized<'_, K> {
     fn end_int(&mut self) {
         self.phase = Phase::Rest;
         if self.ints.is_none() {
-            if self.seen > HELD_DIGITS {
+            if self.seen > self.held.len() {
                 self.phase = Phase::Skip;
                 return;
             }
@@ -1178,7 +1240,7 @@ impl<K: Sink> Sink for Localized<'_, K> {
                     } else {
                         b""
                     };
-                    if !self.signed {
+                    if !self.signed && !sign.is_empty() {
                         self.out.put(sign);
                     }
                     self.prefix = sign.len();
@@ -1205,6 +1267,14 @@ impl<K: Sink> Sink for Localized<'_, K> {
                 Phase::Int => {
                     let k = b.iter().position(|c| !c.is_ascii_digit()).unwrap_or(b.len());
                     let (d, r) = b.split_at(k);
+                    if self.ints.is_none() && self.seen == 0 && !r.is_empty() {
+                        // The whole run in this put (the scaled `%f` path's one put): its
+                        // count is known, nothing to hold.
+                        (self.ints, self.seen, self.phase) = (Some(k), k, Phase::Rest);
+                        put_digits(self.env, d, k, 0, true, self.local, self.out);
+                        b = r;
+                        continue;
+                    }
                     self.int_digits(d);
                     b = r;
                     if !b.is_empty() {
@@ -1235,9 +1305,19 @@ fn float_local<K: Sink>(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, f
     let hex = spec.style == Style::Hex;
     let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
     let group = flags.group && !hex && finite && grouping_active(env);
-    // The held digits only for grouping (no buffer to clear otherwise).
-    let mut room = [0u8; HELD_DIGITS];
-    let held: &mut [u8] = if group { &mut room } else { &mut [] };
+    // The held digits only for grouping, and the full room only for a number that may need it
+    // (no 320-byte clear for the common sizes).
+    let mut small;
+    let mut room;
+    let held: &mut [u8] = if !group {
+        &mut []
+    } else if int_digits_bound(x) <= SMALL_HELD {
+        small = [0u8; SMALL_HELD];
+        &mut small
+    } else {
+        room = [0u8; HELD_DIGITS];
+        &mut room
+    };
     let mut s = Localized { env, out, flags, group, local: flags.i18n, hex, finite, signed: false, phase: Phase::Sign, ints: None, seen: 0, held, prefix: 0 };
     nf::format_float(&mut s, x, kind, spec, env.radix(), env.rounding());
     let prefix = s.prefix;
@@ -2947,6 +3027,45 @@ mod simple_tests {
             }
         }
         assert!(n > 40_000);
+    }
+
+    /// [`int_digits_bound`] is never below the integer digits `%f` prints: every `double`
+    /// exponent with the smallest and the largest significand (the largest rounds up to the next
+    /// power of ten where a carry can), and `long double` samples. A low bound costs only a second
+    /// pass (the output is the same), so this is what keeps the small room the common case's.
+    #[test]
+    fn int_digits_bound_covers_every_integer_run() {
+        // Trace: no spec clause (the size of the held room, PRINTF-NO-HEAP).
+        use crate::num::float::Format;
+        struct V(Vec<u8>);
+        impl Sink for V {
+            fn put(&mut self, b: &[u8]) {
+                self.0.extend_from_slice(b);
+            }
+        }
+        let mut vals: Vec<(u128, Format)> = Vec::new();
+        for e in 0u128..2047 {
+            for m in [0u128, (1 << 52) - 1] {
+                vals.push(((e << 52) | m, Format::F64));
+            }
+        }
+        for e in [0u128, 63, 64, 200, 1000, 4000] {
+            vals.push((((16383 + e) << 64) | u128::from(u64::MAX), Format::F80));
+        }
+        let mut small = 0usize;
+        for &(bits, fmt) in &vals {
+            let x = Float::unpack(bits, fmt);
+            for precision in [Some(0), Some(3)] {
+                let mut out = V(Vec::new());
+                let spec = nf::Spec { style: Style::Fixed, case: Case::Lower, precision, alternate: false };
+                nf::format_float(&mut out, x, fmt, spec, b".", Rounding::Nearest);
+                let ints = out.0.iter().position(|&c| c == b'.').unwrap_or(out.0.len());
+                assert!(ints <= int_digits_bound(x), "{bits:#x} {precision:?}: {ints} digits, bound {}", int_digits_bound(x));
+                small += usize::from(int_digits_bound(x) <= SMALL_HELD);
+            }
+        }
+        // The small room is what every value below about 2^186 takes.
+        assert!(small > 2 * (1023 + 180));
     }
 
     /// Every format of up to three tokens from the simple subset (and a few outside it, which

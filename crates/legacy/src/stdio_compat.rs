@@ -143,17 +143,15 @@ impl StreamLock {
 
     /// [`StreamLock::lock`] for a caller that may be the process's only thread (`alone`, as
     /// [`RawMutex::try_lock_alone`] takes it): a free lock is taken without an atomic.
+    /// Held already (by this thread, again), or not alone: [`StreamLock::lock`].
+    #[inline]
     pub fn lock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
-        if self.owner.load(Relaxed) == me {
-            self.depth.store(self.depth.load(Relaxed).wrapping_add(1), Relaxed);
-            return;
-        }
-        if self.raw.try_lock_alone(alone) {
+        if alone && self.raw.try_lock_alone(true) {
             self.owner.store(me, Relaxed);
             self.depth.store(1, Relaxed);
             return;
         }
-        self.lock_slow(sys, me);
+        self.lock(sys, me);
     }
 
     /// [`StreamLock::unlock`] with [`RawMutex::release_alone`] (`alone` asked anew: the holder
@@ -1018,6 +1016,7 @@ static FLUSHING: AtomicBool = AtomicBool::new(false);
 /// The calling thread holds the open-streams list lock while `f` runs.
 /// The only thread takes and releases it without atomics (`fopen` and `fclose` each pass here
 /// once; [`Env::alone`]).
+#[inline(always)]
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     LIST.lock_raw_alone(env.alone(), env.sys(), Scope::Private);
     let r = f();

@@ -138,7 +138,11 @@ impl RawMutex {
     /// later sees the word as any taker leaves it, so either form may release it.
     #[inline(always)]
     pub fn try_lock_alone(&self, alone: bool) -> bool {
-        if alone && self.state.load(Relaxed) == 0 {
+        if alone {
+            // Alone, no sleeper bit can be set (see `release_alone`): anything but 0 is held.
+            if self.state.load(Relaxed) != 0 {
+                return false;
+            }
             self.state.store(LOCKED, Relaxed);
             compiler_fence(SeqCst);
             return true;
@@ -158,11 +162,14 @@ impl RawMutex {
     }
 
     /// [`RawMutex::release`] for a caller that may be the only thread (`alone`, as
-    /// [`RawMutex::try_lock_alone`]): alone, a lock with no sleeper registered is released with
-    /// a plain store after a compiler fence; anything else takes the atomic release.
+    /// [`RawMutex::try_lock_alone`]): alone, the lock is released with a plain store after a
+    /// compiler fence, with nobody to wake. A sleeper is registered only by a thread that waits,
+    /// and while `alone` holds there has never been another thread (once false, false for good);
+    /// a signal handler of this thread waiting for the lock would wait for good, so no sleeper
+    /// bit can be in the word. Not alone, the atomic release.
     #[inline(always)]
     pub fn release_alone(&self, alone: bool) -> bool {
-        if alone && self.state.load(Relaxed) == LOCKED {
+        if alone {
             compiler_fence(SeqCst);
             self.state.store(0, Relaxed);
             return false;
