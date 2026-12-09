@@ -1,0 +1,10 @@
+# LOADER-OBJECT-RECORD plants (design A points 1 and 2: kept start records, stored identity, holder by extent)
+holder-extent | crates/boundary/src/ld/dlopen/dlsym.rs | lit:&& crate::ld::readers::extent_holds(i, a) ==> && (crate::ld::readers::extent_holds(i, a) || i != usize::MAX) | cargo test -p niji-ld --test runpath_search | msg:secure_dlopen_caller_origin_only_trusted.*FAILED|panicked
+stale-soname-after-unload | crates/boundary/src/ld/dlopen.rs | lit:position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname == Some(name)) ==> position(|(j, o)| j < usize::MAX && o.soname == Some(name)) | cargo test -p niji-ld --test dlclose --test dlopen --test dlopen_rules | msg:FAILED|panicked
+adopt-no-tls-place | crates/boundary/src/ld/dlopen.rs | lit:o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr))); ==> o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr))).filter(|_| false); | cargo test -p niji-ld --test tls --test dlsym --test dlopen | msg:FAILED|panicked
+soname-noted-never | crates/ld/src/elf.rs | lit:soname = soname.or(Some(val)); ==> soname = soname.or(Some(val)).filter(|_| false); | cargo test -p niji-ld --test elf_reader --test dlopen_rules --test start_objects | msg:noted DT_SONAME differs|FAILED|panicked
+# cargo xtask plants results (4 plants: 1 CAUGHT, 3 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# holder-extent: SURVIVED
+# stale-soname-after-unload: SURVIVED
+# adopt-no-tls-place: SURVIVED
+# soname-noted-never: CAUGHT, caught by elf_reader arch_seam_machine_and_byte_order

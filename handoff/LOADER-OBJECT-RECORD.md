@@ -50,10 +50,17 @@ a real cost, also present with records off (norec-1), not yet located.** ld.so: 
 3. **A.5 deferred** positions (reloc.rs `pass1_entries` returns positions; `relocate_deferred` visits only them;
    API used by link and dlopen).
 4. Plants for 2-3: wrong provider index, missed deferred entry.
+5. **Coverage owed** (plants-1, handoff/LOADER-OBJECT-RECORD-plants.txt): `holder-extent` SURVIVED (the runpath test
+   caught the holder bug only by layout chance; needs a test that maps an object into a kernel-mapped object's
+   segment gap deterministically); `adopt-no-tls-place` SURVIVED (find whether an adopted start record's TLS place
+   is read at all: if `adopt_start` overwrites it, drop the write; else add a dlopen/dlsym test that uses it).
+   `stale-soname-after-unload`: dlclose basic checks 48/49 added (B unloaded mid-table, A reopened); plants-3 judges.
 
 ## Jobs (leg 3)
-norec-1 (split), counts-6..-10 (6: dlsym fix; 7-9 compile failures, superseded; 10: final), faults-1, gate-2,
-plants-1 (`/mnt/zram/claude/LOADER-OBJECT-RECORD/plants-1`).
+norec-1 (split), counts-6..-10 (6: dlsym fix; 7-9 compile failures, superseded; 10: final code), faults-1,
+gate-2 (green, 806657674 content), gate-3 (green, 8d652a58e), gate-4 (50a41389e: dlclose checks 48/49), plants-1
+(1 caught, 3 survived), plants-2 (stale-soname survived: unload at the table's end), plants-3 (after checks 48/49).
+RAM dirs `/mnt/zram/claude/LOADER-OBJECT-RECORD/plants-<n>`.
 
 ## Not to redo
 * Bisect of the leg-1 red; survey of where start views live; perf record (throttled, useless at 460k instructions).
