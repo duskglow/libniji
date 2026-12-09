@@ -965,15 +965,17 @@ impl<'a> Elf<'a> {
             let (Some(t), Some(v)) = (e.first_chunk::<8>(), e.last_chunk::<8>()) else { break };
             let (tag, val) = (word(t, be), word(v, be));
             count = count.wrapping_add(1);
-            // Where each tag the loader reads is, noted in this one pass (LD-ELF-VIEW-ONCE).
-            if let Some(s) = slot_index(tag).and_then(|i| slots.get_mut(i)) {
+            // Where each tag the loader reads is, noted in this one pass (LD-ELF-VIEW-ONCE), with one
+            // lookup per entry ([`note_of`]).
+            let n = note_of(tag);
+            if n & NOTE_SEEN != 0 {
+                seen |= n & !NOTE_SEEN;
+            } else if let Some(s) = usize::from(n).checked_sub(1).and_then(|i| slots.get_mut(i)) {
                 if *s == 0 {
                     *s = u8::try_from(count).ok().filter(|&p| p < SLOT_WALK).unwrap_or(SLOT_WALK);
                 } else {
                     *s |= SLOT_DUP;
                 }
-            } else if let Some(b) = seen_bit(tag) {
-                seen |= b;
             }
             match tag {
                 dt::NULL => {
@@ -1108,6 +1110,7 @@ impl<'a> Dynamic<'a> {
     /// The value of the first entry with tag `tag` (one of the [`SLOT_TAGS`]: read where the checking
     /// pass noted it).
     #[must_use]
+    #[inline]
     pub fn get(&self, tag: u64) -> Option<u64> {
         match self.slot(tag).map(|s| s & !SLOT_DUP) {
             Some(0) => None,
@@ -1131,12 +1134,15 @@ impl<'a> Dynamic<'a> {
         self.walk(tag).next()
     }
 
-    /// The slot noted for `tag` (`None` for a tag not in [`SLOT_TAGS`]).
+    /// The slot noted for `tag` (`None` for a tag not in [`SLOT_TAGS`]). Inlined, so a reader's
+    /// constant tag picks its slot at compile time (LD-ELF-VIEW-ONCE-2: 71 calls of a start).
+    #[inline(always)]
     fn slot(&self, tag: u64) -> Option<u8> {
-        slot_index(tag).and_then(|i| self.slots.get(i).copied())
+        slot_index(tag).and_then(|i| self.slots.get(usize::from(i)).copied())
     }
 
     /// The value of the entry a slot `s` (an index plus one) names.
+    #[inline]
     fn value_at(&self, s: u8) -> Option<u64> {
         let off = usize::from(s).checked_sub(1)?.checked_mul(DYN_SIZE)?.checked_add(8)?;
         self.rd().u64(off)
@@ -1404,7 +1410,7 @@ const SLOT_DUP: u8 = 0x80;
 /// The bit of [`Dynamic::seen`] that notes an entry with tag `tag` (`None` for a tag not noted
 /// there): a tag pair the loader reads together (an array and its size) shares a bit.
 #[inline]
-fn seen_bit(tag: u64) -> Option<u8> {
+const fn seen_bit(tag: u64) -> Option<u8> {
     Some(match tag {
         dt::PREINIT_ARRAY | dt::PREINIT_ARRAYSZ => 1,
         dt::INIT => 2,
@@ -1423,9 +1429,53 @@ fn word(w: &[u8; 8], be: bool) -> u64 {
     if be { u64::from_be_bytes(*w) } else { u64::from_le_bytes(*w) }
 }
 
+/// Set in a [`note_of`] value that holds a [`seen_bit`] (the other bits); clear, the value is a
+/// [`slot_index`] plus one, or 0 for a tag noted nowhere.
+const NOTE_SEEN: u8 = 0x80;
+
+/// What [`Elf::dynamic`]'s pass notes for `tag`, from [`slot_index`] and [`seen_bit`] (a const fn,
+/// so the tables below are built from the same two matches the readers use).
+const fn note_slow(tag: u64) -> u8 {
+    match (slot_index(tag), seen_bit(tag)) {
+        (Some(i), _) => i.wrapping_add(1),
+        (None, Some(b)) => NOTE_SEEN | b,
+        (None, None) => 0,
+    }
+}
+
+/// [`note_slow`] for `first + i`, `i < N`.
+const fn note_table<const N: usize>(first: u64) -> [u8; N] {
+    let mut t = [0u8; N];
+    let mut rest: &mut [u8] = &mut t;
+    let mut tag = first;
+    while let [v, more @ ..] = rest {
+        *v = note_slow(tag);
+        tag = tag.wrapping_add(1);
+        rest = more;
+    }
+    t
+}
+
+/// [`note_slow`] of the tags 0 to 37 (`DT_RELRENT`, the last generic tag the loader notes).
+const NOTE_LOW: [u8; 38] = note_table(0);
+/// [`note_slow`] of the tags from `DT_VERSYM` to `DT_VERNEEDNUM`.
+const NOTE_HIGH: [u8; 16] = note_table(dt::VERSYM);
+
+/// [`note_slow`] by table: one load for a generic tag, where a pass would otherwise try the
+/// [`slot_index`] and then the [`seen_bit`] match on every entry (LD-ELF-VIEW-ONCE-2).
+#[inline]
+fn note_of(tag: u64) -> u8 {
+    let at = |t: &[u8], k: u64| usize::try_from(k).ok().and_then(|k| t.get(k).copied());
+    match at(&NOTE_LOW, tag).or_else(|| at(&NOTE_HIGH, tag.wrapping_sub(dt::VERSYM))) {
+        Some(n) => n,
+        None if tag == dt::GNU_HASH => note_slow(dt::GNU_HASH),
+        None => 0,
+    }
+}
+
 /// The index of `tag` in [`SLOT_TAGS`].
 #[inline]
-fn slot_index(tag: u64) -> Option<usize> {
+const fn slot_index(tag: u64) -> Option<u8> {
     Some(match tag {
         dt::HASH => 0,
         dt::GNU_HASH => 1,
@@ -1473,6 +1523,7 @@ impl<'a> Hashes<'a> {
 impl<'a> Dynamic<'a> {
     /// The value of tag `tag`, which may occur at most once: read where the checking pass noted it
     /// ([`Dynamic::slots`]); a tag not noted there is found by walking the entries.
+    #[inline]
     fn once(&self, tag: u64) -> Result<Option<u64>, ElfError> {
         match self.slot(tag) {
             Some(s) if s & SLOT_DUP != 0 => Err(ElfError::DuplicateDynamic(tag)),

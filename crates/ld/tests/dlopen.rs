@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use niji_ld::arch::{Arch, Native};
-use niji_ld::elf::Elf;
+use niji_ld::elf::{pt, Elf};
 
 fn target() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -60,6 +60,11 @@ const LIB_OK: &str = "extern int dl_ctor_count;
 __attribute__((constructor)) static void c(void) { dl_ctor_count++; }
 int dl_ok_fn(void) { return 42; }
 ";
+/// Six variables in sections of their own (placed apart by the test, one PT_LOAD each).
+const LIB_MANY: &str = r#"#define V(n) __attribute__((section(".a" #n))) int a##n = n;
+V(1) V(2) V(3) V(4) V(5) V(6)
+int many_loads(void) { return a1 + a2 + a3 + a4 + a5 + a6; }
+"#;
 const LIB_GONE: &str = "extern int gone_fn(void); int needs_gone(void) { return gone_fn(); }\n";
 const LIB_UNDEF: &str = "extern int undefined_symbol_xyz; int uses_undef(void) { return undefined_symbol_xyz; }\n";
 /// An IFUNC whose resolver writes one byte to fd 99 by a raw `write` (no relocation of its own),
@@ -156,6 +161,11 @@ int main(int argc, char **argv) {
     }
     if (read(pfd[0], &b, 1) != -1) return fail(28, "no resolver ran in a failing set", "marked");
     if (!dlopen(at(dir, "libifn.so"), RTLD_NOW) || read(pfd[0], &b, 1) != 1 || b != 'R') return fail(29, "the resolver runs on success", dlerror());
+    /* An object of ten PT_LOADs whose dynamic array lies in the last (LD-ELF-VIEW-ONCE-2: the
+       loader keeps the first eight from one walk of the headers and walks again for the rest). */
+    void *many = dlopen(at(dir, "libmany.so"), RTLD_NOW);
+    int (*many_fn)(void) = many ? (int (*)(void))dlsym(many, "many_loads") : 0;
+    if (!many_fn || many_fn() != 21) return fail(30, "ten PT_LOADs: loads and reads its data", dlerror());
     return 0;
 }
 "#;
@@ -177,6 +187,13 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::remove_file(d.join("libGone.so")).unwrap();
     cc(&d, "libundef.so", LIB_UNDEF, &["-nostdlib", "-fPIC", "-shared"]);
     cc(&d, "libifn.so", LIB_IFUNC, &["-nostdlib", "-fPIC", "-shared"]);
+    // Ten PT_LOADs: six one-variable sections placed apart, and the dynamic array after them.
+    let starts: Vec<String> = (1..=6).map(|i| format!("-Wl,--section-start=.a{i}={:#x}", i * 0x20_0000)).collect();
+    let mut flags: Vec<&str> = vec!["-nostdlib", "-fPIC", "-shared", "-Wl,--section-start=.dynamic=0x1400000"];
+    flags.extend(starts.iter().map(String::as_str));
+    let many = cc(&d, "libmany.so", LIB_MANY, &flags);
+    let loads = Elf::parse::<Native>(&std::fs::read(&many).unwrap()).unwrap().program_headers().filter(|p| p.p_type == pt::LOAD).count();
+    assert!(loads > 8, "libmany.so has {loads} PT_LOADs, not more than eight: the linker placed the sections otherwise");
     let rpath = format!("-Wl,-rpath,{dir}");
     for (root, first, second) in [("libroot_ui.so", "libundef.so", "libifn.so"), ("libroot_iu.so", "libifn.so", "libundef.so")] {
         let (a, b) = (format!("-l:{first}"), format!("-l:{second}"));

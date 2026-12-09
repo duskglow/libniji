@@ -199,8 +199,10 @@ fn walk_as<A: Arch>(b: &[u8]) -> Result<Summary, ElfError> {
         for n in d.needed() {
             needed.push(n?.to_vec());
         }
-        // Each tag the section's check noted reads back as the walk's first (D-27.113, LD-ELF-VIEW-ONCE).
-        for tag in [dt::SONAME, dt::STRTAB, dt::FLAGS, dt::TEXTREL, dt::RELACOUNT, dt::RELA, dt::HASH, dt::VERNEED, dt::INIT, dt::FINI_ARRAYSZ, dt::PREINIT_ARRAY, dt::RPATH, dt::RUNPATH] {
+        // Each tag the section's check noted reads back as the walk's first (D-27.113, LD-ELF-VIEW-ONCE):
+        // every tag the array holds (the pass notes them by table, LD-ELF-VIEW-ONCE-2), then the listed ones.
+        let held: Vec<u64> = d.entries().map(|e| e.tag).collect();
+        for tag in held.into_iter().chain([dt::SONAME, dt::STRTAB, dt::FLAGS, dt::TEXTREL, dt::RELACOUNT, dt::RELA, dt::HASH, dt::VERNEED, dt::INIT, dt::FINI_ARRAYSZ, dt::PREINIT_ARRAY, dt::RPATH, dt::RUNPATH]) {
             assert_eq!(d.get(tag), d.entries().find(|e| e.tag == tag).map(|e| e.val), "noted tag {tag:#x} differs from the walk's");
         }
         assert_eq!(d.soname(), d.entries().find(|e| e.tag == dt::SONAME).map(|e| e.val), "noted DT_SONAME differs from the walk's");
