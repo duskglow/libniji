@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1209A: snapshot 2026-12-08.2 of cd0fe2543 (rpcbind nss.h, ISO-2022-JP/UTF-7, #21) - IN PROGRESS
+# RELEASE-SNAPSHOT-1209A: snapshot 2026-12-08.2 of cd0fe2543 (rpcbind nss.h, ISO-2022-JP/UTF-7, #21) - IN PROGRESS (leg 3: see LEG 2 RESULT at the end)
 
 Branch `task/release-snapshot-1209a`. Snapshot head `cd0fe2543762bf77108d28a14dbb742c2c52f18b` (origin/next at start).
 Serial **2026-12-08.2** (build.sh dates the version by the head's commit time, 12-08 19:16Z; the first try with
@@ -62,3 +62,46 @@ st082 (this run), run-2.log, snapshot-2026-12-08.1-notes.md (copy of the emptied
    code/test file changed after 769978865; allowed.toml rows reach snapshot_validate), report json, handback-check.
    Hand-back first line `COMPLETE: snapshot-ready at cd0fe2543...` or BLOCKED. JOBS: release-snapshot-1209a-gate2,
    release-snapshot-1209a-plants2 (+ any re-gate).
+
+## LEG 2 RESULT (00:25Z 12-09): all steps ended but cdiff; verdict NOT-READY (needs leg 3)
+- debs-2 (`snap-20261208-2-debs-2`) PASS: ROOT identical=9; SRC 18 of 18 ok (dsc + nmu); REPREPRO dsc/unstable and
+  nmu/excalibur rc 0, 9 entries each; WEB 9 of 9; check PASS (nmu system, system, coexist 2 pkgs); DBG 25 of 25; OVERLAY
+  line logs 1748eae0../e886e373.. Source sha256: .dsc a39695294e1a3d21cfbf35507bf74bf4947ae017d42b45bd4ab90ae3e11b15bb,
+  orig 183d363458ff5d6169a83976fcbb1869f7defa92769e2f98ac37cadbc4dda5c0, debian
+  2cc4c6d1a40f7395a35ea312e98aa00d4bb962e2b089a533597aca07040e10de.
+- Yohane probes on debs-2 system debs (mei `~/work/RELEASE-SNAPSHOT-1209A/probes-new.txt`, `iconv-new.txt`): p1-p5 and
+  p6 (`__nss_configure_lookup`, -Werror=implicit-function-declaration) compile and run rc 0 dyn + static, = stock;
+  iconv ISO-2022-JP (59 bytes) and UTF-7 (48 bytes): enc/dec rc 0, round trip yes, bytes equal stock, each side
+  decodes the other's, both listed by iconv -l. (On 12-08.1 p6 and both iconv failed: the probes discriminate.)
+- Staging inputs (12 files, sha256 checked) copied to keke `~/work/RELEASE-SNAPSHOT-1209A/stage-in/` + `../stage-release.sh`
+  (head's tools/deb/stage-release.sh). NOT staged yet (verdict not READY).
+- Verdict 00:22Z (st082/report.txt; `validate.py verdict --state st082 --prev .../st081`): `NOT-READY: plants, hc, cdiff,
+  debs, heapnode, hdrdiff, lint, y13, startup-*, kstart-*, rstart-*`; 109 pass, 4 fail, 1 not run, 62 new, 0 recorded.
+  * FAIL BLOCKING plants (rc 2): its baseline runs `tools/deb/root-system.sh` -> the HEAD's check-system.sh (no overlay)
+    -> "the loader was built with the sysroot prefix /usr/lib/niji" on the system build: the SAME #9436 false positive
+    (overlay covered only debs.sh). Needs: the plants step run with the fixed check (overlay its tools/deb in the plants
+    copy, or the coordinator's ruling); ask the coordinator (ops flag) before changing a step's inputs. Rerun = stamp
+    aside (KNOWLEDGE: set the stamp's inputs to a marker), driver restart.
+  * FAIL BLOCKING hc (rc 1): header_check 48 failed of 29334, all `[defined on one side only]` SYS_listmount (16 lines
+    shown in the grep) and SYS_lsm_get_self_attr (4 lines) in <x86_64-linux-gnu/sys/syscall.h>: libniji defines them,
+    the reference does not. New since 12-08.1 (0 failed). Next: find which landed story added them (HEADERS-SYS-SYSCALL-
+    UNCOND landed for 12-08.1; check HEADERS-EXPORTED-PROTOTYPES-SWEEP / host kernel headers on the hc host). If a libc
+    change: a finding + `request` a fix story (charter: do not fix libc); if host noise: record with evidence.
+  * Advisory: heapnode rc 101 -> 0 and hdrdiff rc 1 -> 0 (prev values recorded as A-rows; likely the #21 fixes and a
+    __NIJI_* change: rc now matches the healthy value; record each for the serial).
+  * NEW to explain/record (A-45...): debs STEP/RC lines tools/deb/check-system.sh -> <kit>/cs-overlay/check.sh (the
+    ruled overlay); plants (after rerun); lint warnings 50 -> 40 (errors 10 same); y13 loader debug file 555624 ->
+    565272 (ld.so changed: A-17/21/40 pattern); startup/kstart/rstart p<n> instr -250..-500 and faults +2 on both zen1
+    and skl, glibc rows unchanged (library change: LOCALE-ADDRESS-SPACE-2/-3 / THREAD-SMALL-PARITY; verify with the
+    previous set's rows as KNOWLEDGE says); cdiff gone-step (not ended yet).
+- cdiff still running (driver alive; `sh status.sh`). Driver can be restarted with start.sh (idempotent).
+
+## Exact next steps (leg 3)
+1. hc: classify SYS_listmount / SYS_lsm_get_self_attr (which commit; libc vs host).
+2. plants step: `ops flag RELEASE-SNAPSHOT-1209A challenge` describing that the snapshot's plants step baseline hits the
+   #9436 false positive through root-system.sh; recommend running it with the overlay (same 2 files, hashes logged).
+3. Record NEW rows (A-45..), one commit each, after checking origin/next + release-snapshot branches for the next free id.
+4. When READY (or only cdiff left): stage on keke (`sh ~/work/RELEASE-SNAPSHOT-1209A/stage-release.sh --out
+   ~/release-staging/snapshot-20261208.2 --head cd0fe2543762bf77108d28a14dbb742c2c52f18b --note "libniji snapshot
+   2026-12-08.2 (origin/next cd0fe2543)" <12 files>`, then `sha256sum -c`), precheck on the final head (re-gate if code
+   changed), report json, handback-check.
