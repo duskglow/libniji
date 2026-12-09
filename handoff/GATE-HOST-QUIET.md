@@ -16,7 +16,7 @@ Decisions in force:
 * Dispatcher placement is unchanged. A rule that skips `ci_host` roles while a train gates is the next option if the
   measured waits call for it.
 
-Evidence: job shiki `gate-host-quiet-slots-tests2` (rc 0) ran these checks:
+Evidence: job shiki `gate-host-quiet-slots-tests3` (rc 0) ran these checks:
 * the patched script passes all 16 new checks;
 * the unpatched script fails 4 of them (the plant);
 * `test_slots_prio_reserve` (7 ok) and `test_slots_wide` (9 ok) give the same result before and after.

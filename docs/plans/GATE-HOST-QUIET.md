@@ -48,7 +48,7 @@ The test has 16 checks covering these cases:
 
 Plant: the unpatched script fails 4 of the 16 (the hold cases that discriminate). The patched script still passes
 `test_slots_prio_reserve.sh` (7 ok) and `test_slots_wide.sh` (9 ok). `test_slots_watch.sh` (run path, untouched) fails identically
-before and after on a host below the 15 GB disk floor. Job: the build host `gate-host-quiet-slots-tests2` (rc 0).
+before and after on a host below the 15 GB disk floor. Job: the build host `gate-host-quiet-slots-tests3` (rc 0).
 
 ## Coverage unchanged
 
