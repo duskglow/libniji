@@ -505,3 +505,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-09\.1$'
 reason = "libniji start-up down on Zen 1: startup min pie0 155932 -> 155620 (-312), pie3 240844 -> 240589 (-255), time 166880 -> 166576 (-304); kstart median pie0 155914 -> 155600, pie3 240696 -> 240446, time 166862 -> 166556; rstart pie0 155912 -> 155600, res0 233799 -> 233060 (-739); user page faults down on every row (54 -> 52, 69 -> 66, 58 -> 56), kstart system calls 30 and 60 unchanged. The same runs measured 2026-12-08.2's products unchanged (startup min pie0 155932, pie3 240844, time 166880; faults 54/69/58), so the move is the libraries, not the host: the start-up path changed between the heads (START-UP-RESIDUALS' loader stack cut, LD-SYMBOL-INDEX-MEMO, LOADER-SMALL-PARITY-2 among the merges; not attributed per story here)"
 ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-57"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|156116|240911|167035|234191|155804|240665|166731|233452) +instr_min +(156136|241086|167055|155824|240831|166751|156116|240911|167035|234191|155804|240665|166731|233452) +instr_max +N +faults_median +(52|54|55|56|57|58|66|69) '
+serial = '^2026-12-09\.1$'
+reason = "libniji start-up down on Skylake-SP: startup pie0 156136 -> 155824 (-312), pie3 241086 -> 240831 (-255), time 167055 -> 166751 (-304); kstart pie0 156116 -> 155804, pie3 240911 -> 240665, time 167035 -> 166731; rstart pie0 156116 -> 155804, res0 234191 -> 233452 (-739); user page faults down on every row (54 -> 52, 69 -> 66, 57 -> 55, 58 -> 56), kstart system calls 31 and 61 unchanged. The same runs measured 2026-12-08.2's products unchanged (startup pie0 156136, kstart pie0 156116 with 31 system calls): the libraries, as A-56 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1209B"
