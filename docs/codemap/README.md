@@ -88,7 +88,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/loadavg` | crates/core/src/system.rs:191 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:366 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:331 |
-| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/link.rs:639 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/exec_stack.rs:184, crates/boundary/src/ld/link.rs:662 |
 | `/proc/self/fd` | crates/core/src/process.rs:453, crates/legacy/src/io_compat.rs:40 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:354, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
