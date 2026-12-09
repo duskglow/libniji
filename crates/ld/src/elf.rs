@@ -458,6 +458,20 @@ pub struct ImageTables<'d> {
     /// The number of [`IMAGE_TABLES`] entries; past [`IMAGE_TABLE_SLOTS`] only `dynamic` has them.
     n: usize,
     at: [u64; IMAGE_TABLE_SLOTS],
+    /// The `PT_LOAD`s the relocator stores into, as (link-time address, size in memory), noted once
+    /// for all of the object's segments (LD-ELF-VIEW-ONCE: each segment's kind walked every header);
+    /// past [`IMAGE_CHANGE_SLOTS`] the headers are walked.
+    changes: usize,
+    change: [(u64, u64); IMAGE_CHANGE_SLOTS],
+}
+
+/// The changing `PT_LOAD`s an [`ImageTables`] keeps.
+const IMAGE_CHANGE_SLOTS: usize = 6;
+
+/// Whether the relocator stores into `PT_LOAD` `p` of an object (`text`: text-relocated): it stores
+/// into PF_W segments, and into every segment of a text-relocated object.
+fn image_changes(p: &ProgramHeader, text: bool) -> bool {
+    p.p_type == pt::LOAD && (text || p.flags & PF_W != 0)
 }
 
 /// The (tag, value) entries of the dynamic bytes `dynamic` up to its `DT_NULL` or its end.
@@ -667,7 +681,7 @@ impl<'a> Elf<'a> {
     /// every entry).
     #[must_use]
     pub fn image_tables<'d>(&self, dynamic: &'d [u8]) -> ImageTables<'d> {
-        let mut t = ImageTables { dynamic, be: self.rd.be, text: false, n: 0, at: [0; IMAGE_TABLE_SLOTS] };
+        let mut t = ImageTables { dynamic, be: self.rd.be, text: false, n: 0, at: [0; IMAGE_TABLE_SLOTS], changes: 0, change: [(0, 0); IMAGE_CHANGE_SLOTS] };
         for (tag, val) in image_entries(dynamic, self.rd.be) {
             t.text |= tag == dt::TEXTREL || (tag == dt::FLAGS && val & dt::DF_TEXTREL != 0);
             if IMAGE_TABLES.contains(&tag) {
@@ -676,6 +690,12 @@ impl<'a> Elf<'a> {
                 }
                 t.n = t.n.saturating_add(1);
             }
+        }
+        for p in self.program_headers().filter(|p| image_changes(p, t.text)) {
+            if let Some(slot) = t.change.get_mut(t.changes) {
+                *slot = (p.vaddr, p.memsz);
+            }
+            t.changes = t.changes.saturating_add(1);
         }
         t
     }
@@ -691,9 +711,11 @@ impl<'a> Elf<'a> {
             // More table entries than the slots (repeated tags): every entry, as they come.
             None => image_entries(tables.dynamic, tables.be).any(|(tag, val)| IMAGE_TABLES.contains(&tag) && holds(val)),
         };
-        // The relocator stores into PF_W segments, and into every segment of a text-relocated object.
-        let changes = |p: &ProgramHeader| p.p_type == pt::LOAD && (text || p.flags & PF_W != 0);
-        let aliased = self.program_headers().any(|p| changes(&p) && overlaps(p.vaddr, p.memsz, ph.vaddr, ph.filesz));
+        let aliased = match tables.change.get(..tables.changes) {
+            Some(change) => change.iter().any(|&(v, m)| overlaps(v, m, ph.vaddr, ph.filesz)),
+            // More changing segments than the slots: every header, as they come.
+            None => self.program_headers().any(|p| image_changes(&p, text) && overlaps(p.vaddr, p.memsz, ph.vaddr, ph.filesz)),
+        };
         if ph.p_type != pt::LOAD || ph.filesz == 0 || ph.flags & PF_R == 0 {
             SpanKind::Unseen
         } else if !aliased {
@@ -892,7 +914,7 @@ impl<'a> Elf<'a> {
         }
         let rd = Rd { b: all, be: self.rd.be };
         let (mut strtab, mut strsz, mut wants_strings) = (None, None, false);
-        let mut soname = None;
+        let mut slots = [0u8; SLOT_TAGS.len()];
         let mut count = 0usize;
         loop {
             let off = count.checked_mul(DYN_SIZE).ok_or(ElfError::DynamicUnterminated)?;
@@ -900,6 +922,14 @@ impl<'a> Elf<'a> {
                 return Err(ElfError::DynamicUnterminated);
             };
             count = count.checked_add(1).ok_or(ElfError::DynamicUnterminated)?;
+            // Where each tag the loader reads is, noted in this one pass (LD-ELF-VIEW-ONCE).
+            if let Some(s) = slot_index(tag).and_then(|i| slots.get_mut(i)) {
+                if *s == 0 {
+                    *s = u8::try_from(count).ok().filter(|&p| p < SLOT_WALK).unwrap_or(SLOT_WALK);
+                } else {
+                    *s |= SLOT_DUP;
+                }
+            }
             match tag {
                 dt::NULL => break,
                 dt::STRTAB | dt::STRSZ => {
@@ -908,12 +938,7 @@ impl<'a> Elf<'a> {
                         return Err(ElfError::DuplicateDynamic(tag));
                     }
                 }
-                dt::SONAME => {
-                    // The first, as [`Dynamic::get`] answers.
-                    soname = soname.or(Some(val));
-                    wants_strings = true;
-                }
-                dt::NEEDED | dt::RPATH | dt::RUNPATH => wants_strings = true,
+                dt::NEEDED | dt::SONAME | dt::RPATH | dt::RUNPATH => wants_strings = true,
                 _ => {}
             }
         }
@@ -925,9 +950,7 @@ impl<'a> Elf<'a> {
             (None, None) => None,
         };
         let used = all.get(..count.checked_mul(DYN_SIZE).ok_or(ElfError::DynamicUnterminated)?).ok_or(ElfError::DynamicUnterminated)?;
-        // Offset + 1 (0: none); an offset that does not fit is found by walking ([`Dynamic::soname`]).
-        let soname = soname.map_or(0, |v: u64| v.checked_add(1).and_then(|v| u32::try_from(v).ok()).unwrap_or(u32::MAX));
-        Ok(Some(Dynamic { b: used, be: self.rd.be, soname, strtab, elf: *self }))
+        Ok(Some(Dynamic { b: used, be: self.rd.be, slots, strtab, elf: *self }))
     }
 
     /// The notes of a `PT_NOTE` segment (or any segment laid out as notes, such as `PT_GNU_PROPERTY`).
@@ -992,13 +1015,15 @@ pub struct DynEntry {
 #[derive(Clone, Copy, Debug)]
 pub struct Dynamic<'a> {
     /// The entries' bytes and their byte order (a reader, [`Dynamic::rd`]), kept as two fields so
-    /// `soname` fits beside them in the reader's padding: the view does not grow.
+    /// `slots` fit beside them in the reader's padding.
     b: &'a [u8],
     be: bool,
-    /// The first `DT_SONAME` value (a string table offset) plus one, noted by the pass that checks
-    /// the section, so reading it walks no entries (LOADER-OBJECT-RECORD, D-27.113): 0 none,
-    /// `u32::MAX` an offset too large to note (then found by walking).
-    soname: u32,
+    /// Where each of the [`SLOT_TAGS`] is, noted by the pass that checks the section, so reading a
+    /// tag walks no entries (LD-ELF-VIEW-ONCE; the first `DT_SONAME` was noted so by
+    /// LOADER-OBJECT-RECORD, D-27.113): 0 no entry; else the first entry's index plus one, or
+    /// [`SLOT_WALK`] for an index too large to note (then found by walking); [`SLOT_DUP`] set when
+    /// a second entry has the tag.
+    slots: [u8; SLOT_TAGS.len()],
     strtab: Option<&'a [u8]>,
     elf: Elf<'a>,
 }
@@ -1025,20 +1050,37 @@ impl<'a> Dynamic<'a> {
         })
     }
 
-    /// The value of the first entry with tag `tag`.
+    /// The value of the first entry with tag `tag` (one of the [`SLOT_TAGS`]: read where the checking
+    /// pass noted it).
     #[must_use]
     pub fn get(&self, tag: u64) -> Option<u64> {
+        match self.slot(tag).map(|s| s & !SLOT_DUP) {
+            Some(0) => None,
+            Some(s) if s != SLOT_WALK => self.value_at(s).or_else(|| self.walk_get(tag)),
+            _ => self.walk_get(tag),
+        }
+    }
+
+    /// [`Dynamic::get`] by walking the entries.
+    fn walk_get(&self, tag: u64) -> Option<u64> {
         self.entries().find(|e| e.tag == tag).map(|e| e.val)
+    }
+
+    /// The slot noted for `tag` (`None` for a tag not in [`SLOT_TAGS`]).
+    fn slot(&self, tag: u64) -> Option<u8> {
+        slot_index(tag).and_then(|i| self.slots.get(i).copied())
+    }
+
+    /// The value of the entry a slot `s` (an index plus one) names.
+    fn value_at(&self, s: u8) -> Option<u64> {
+        let off = usize::from(s).checked_sub(1)?.checked_mul(DYN_SIZE)?.checked_add(8)?;
+        self.rd().u64(off)
     }
 
     /// The first `DT_SONAME` value, as `get(dt::SONAME)` answers, without walking the entries.
     #[must_use]
     pub fn soname(&self) -> Option<u64> {
-        match self.soname {
-            0 => None,
-            u32::MAX => self.get(dt::SONAME),
-            v => Some(u64::from(v).wrapping_sub(1)),
-        }
+        self.get(dt::SONAME)
     }
 
     /// The reader of the object whose dynamic section this is (the one [`Elf::dynamic`] read it from):
@@ -1260,49 +1302,68 @@ fn bytes_for(n: u64, size: usize) -> Option<u64> {
     n.checked_mul(u64::try_from(size).ok()?)
 }
 
-/// The tags an object's lookup view reads ([`Tags`]), each with its bit in [`Tags::seen`].
-const VIEW_TAGS: [u64; 9] = [dt::HASH, dt::GNU_HASH, dt::SYMTAB, dt::SYMENT, dt::VERSYM, dt::VERDEF, dt::VERDEFNUM, dt::VERNEED, dt::VERNEEDNUM];
+/// The dynamic tags whose place [`Elf::dynamic`]'s checking pass notes in [`Dynamic::slots`], so a
+/// reader of the record finds each without walking the entries (LD-ELF-VIEW-ONCE: a start walked
+/// every entry of each object's array about fifteen times, once per tag asked). Every tag the loader
+/// reads with [`Dynamic::once`] or [`Dynamic::get`] at start, `dlopen` and relocation.
+const SLOT_TAGS: [u64; 22] = [
+    dt::HASH,
+    dt::GNU_HASH,
+    dt::SYMTAB,
+    dt::SYMENT,
+    dt::VERSYM,
+    dt::VERDEF,
+    dt::VERDEFNUM,
+    dt::VERNEED,
+    dt::VERNEEDNUM,
+    dt::RELA,
+    dt::RELASZ,
+    dt::RELAENT,
+    dt::JMPREL,
+    dt::PLTRELSZ,
+    dt::PLTREL,
+    dt::RELR,
+    dt::RELRSZ,
+    dt::RELRENT,
+    dt::RELACOUNT,
+    dt::FLAGS,
+    dt::TEXTREL,
+    dt::SONAME,
+];
 
-/// The values of the [`VIEW_TAGS`] in one dynamic section, found in one pass over its entries
-/// (LD-OBJECT-ONCE: a lookup view asked for a dozen tags, and each request walked every entry). The
-/// answers are [`Dynamic::once`]'s: the value of the only entry with the tag, `None` without one,
-/// [`ElfError::DuplicateDynamic`] when two entries have it.
-#[derive(Clone, Copy, Debug)]
-pub struct Tags {
-    val: [u64; VIEW_TAGS.len()],
-    /// Bit `i`: an entry has tag `VIEW_TAGS[i]`.
-    seen: u16,
-    /// Bit `i`: two or more entries have it.
-    dup: u16,
-}
+/// A slot whose tag's first entry lies past the indices a slot can hold: found by walking.
+const SLOT_WALK: u8 = 0x7f;
+/// Set in a slot when a second entry has its tag.
+const SLOT_DUP: u8 = 0x80;
 
-impl Tags {
-    /// The tags of `d`.
-    #[must_use]
-    pub fn scan(d: &Dynamic<'_>) -> Tags {
-        let mut t = Tags { val: [0; VIEW_TAGS.len()], seen: 0, dup: 0 };
-        for e in d.entries() {
-            let Some(i) = VIEW_TAGS.iter().position(|&v| v == e.tag) else { continue };
-            let bit = 1u16.checked_shl(u32::try_from(i).unwrap_or(16)).unwrap_or(0);
-            if t.seen & bit != 0 {
-                t.dup |= bit;
-            } else if let Some(v) = t.val.get_mut(i) {
-                t.seen |= bit;
-                *v = e.val;
-            }
-        }
-        t
-    }
-
-    /// [`Dynamic::once`] for `tag`, one of the [`VIEW_TAGS`] (another tag is looked for in `d`).
-    fn once(&self, d: &Dynamic<'_>, tag: u64) -> Result<Option<u64>, ElfError> {
-        let Some(i) = VIEW_TAGS.iter().position(|&v| v == tag) else { return d.once(tag) };
-        let bit = 1u16.checked_shl(u32::try_from(i).unwrap_or(16)).unwrap_or(0);
-        if self.dup & bit != 0 {
-            return Err(ElfError::DuplicateDynamic(tag));
-        }
-        Ok(if self.seen & bit != 0 { self.val.get(i).copied() } else { None })
-    }
+/// The index of `tag` in [`SLOT_TAGS`].
+#[inline]
+fn slot_index(tag: u64) -> Option<usize> {
+    Some(match tag {
+        dt::HASH => 0,
+        dt::GNU_HASH => 1,
+        dt::SYMTAB => 2,
+        dt::SYMENT => 3,
+        dt::VERSYM => 4,
+        dt::VERDEF => 5,
+        dt::VERDEFNUM => 6,
+        dt::VERNEED => 7,
+        dt::VERNEEDNUM => 8,
+        dt::RELA => 9,
+        dt::RELASZ => 10,
+        dt::RELAENT => 11,
+        dt::JMPREL => 12,
+        dt::PLTRELSZ => 13,
+        dt::PLTREL => 14,
+        dt::RELR => 15,
+        dt::RELRSZ => 16,
+        dt::RELRENT => 17,
+        dt::RELACOUNT => 18,
+        dt::FLAGS => 19,
+        dt::TEXTREL => 20,
+        dt::SONAME => 21,
+        _ => return None,
+    })
 }
 
 /// An object's hash tables, each read once: [`Dynamic::sysv_hash`] and [`Dynamic::gnu_hash`] as
@@ -1322,10 +1383,20 @@ impl<'a> Hashes<'a> {
         self.gnu?.map(|g| g.symbol_count()).transpose()
     }
 }
-
 impl<'a> Dynamic<'a> {
-    /// The value of tag `tag`, which may occur at most once.
+    /// The value of tag `tag`, which may occur at most once: read where the checking pass noted it
+    /// ([`Dynamic::slots`]); a tag not noted there is found by walking the entries.
     fn once(&self, tag: u64) -> Result<Option<u64>, ElfError> {
+        match self.slot(tag) {
+            Some(s) if s & SLOT_DUP != 0 => Err(ElfError::DuplicateDynamic(tag)),
+            Some(0) => Ok(None),
+            Some(s) if s != SLOT_WALK => self.value_at(s).map_or_else(|| self.walk_once(tag), |v| Ok(Some(v))),
+            _ => self.walk_once(tag),
+        }
+    }
+
+    /// [`Dynamic::once`] by walking the entries.
+    fn walk_once(&self, tag: u64) -> Result<Option<u64>, ElfError> {
         let mut it = self.entries().filter(|e| e.tag == tag);
         let first = it.next().map(|e| e.val);
         if it.next().is_some() {
@@ -1334,32 +1405,20 @@ impl<'a> Dynamic<'a> {
         Ok(first)
     }
 
-    /// The tags a lookup view reads, in one pass ([`Tags`]). Public, as [`Dynamic::hashes`],
-    /// [`Tags::scan`] and `symbols::Object::build`: a crate-local function called from another code
-    /// unit is emitted with a `.llvm.<hash>` suffix that changes with unrelated code (the installation
-    /// prefix), and the names in the interpreter's hot-text trace must not.
+    /// Both hash tables, each read once. Public, as `symbols::Object::build`: a crate-local function
+    /// called from another code unit is emitted with a `.llvm.<hash>` suffix that changes with
+    /// unrelated code (the installation prefix), and the names in the interpreter's hot-text trace
+    /// must not.
     #[must_use]
-    pub fn tags(&self) -> Tags {
-        Tags::scan(self)
-    }
-
-    /// Both hash tables, each read once, from the tags `t`.
-    #[must_use]
-    pub fn hashes(&self, t: &Tags) -> Hashes<'a> {
-        Hashes { sysv: self.sysv_hash_t(t), gnu: self.gnu_hash_t(t) }
+    pub fn hashes(&self) -> Hashes<'a> {
+        Hashes { sysv: self.sysv_hash(), gnu: self.gnu_hash() }
     }
 
     /// An (address, size or count) pair of tags: both or neither.
     fn pair(&self, addr: u64, size: u64) -> Result<Option<(u64, u64)>, ElfError> {
         both(addr, size, self.once(addr)?, self.once(size)?)
     }
-
-    /// [`Dynamic::pair`] from the tags `t`.
-    fn pair_t(&self, t: &Tags, addr: u64, size: u64) -> Result<Option<(u64, u64)>, ElfError> {
-        both(addr, size, t.once(self, addr)?, t.once(self, size)?)
-    }
 }
-
 /// The values `a` and `s` of the tags `addr` and `size` as a pair ([`Dynamic::pair`]).
 fn both(addr: u64, size: u64, a: Option<u64>, s: Option<u64>) -> Result<Option<(u64, u64)>, ElfError> {
     match (a, s) {
@@ -1379,11 +1438,6 @@ impl<'a> Dynamic<'a> {
     /// `nbucket + nchain` words are not wholly mapped.
     pub fn sysv_hash(&self) -> Result<Option<SysvHash<'a>>, ElfError> {
         self.sysv_hash_at(self.once(dt::HASH)?)
-    }
-
-    /// [`Dynamic::sysv_hash`] from the tags `t`.
-    fn sysv_hash_t(&self, t: &Tags) -> Result<Option<SysvHash<'a>>, ElfError> {
-        self.sysv_hash_at(t.once(self, dt::HASH)?)
     }
 
     /// [`Dynamic::sysv_hash`] given its `DT_HASH` value.
@@ -1408,11 +1462,6 @@ impl<'a> Dynamic<'a> {
     /// or more), or the [`Elf::bytes_at`] errors when the header, Bloom words or buckets are not mapped.
     pub fn gnu_hash(&self) -> Result<Option<GnuHash<'a>>, ElfError> {
         self.gnu_hash_at(self.once(dt::GNU_HASH)?)
-    }
-
-    /// [`Dynamic::gnu_hash`] from the tags `t`.
-    fn gnu_hash_t(&self, t: &Tags) -> Result<Option<GnuHash<'a>>, ElfError> {
-        self.gnu_hash_at(t.once(self, dt::GNU_HASH)?)
     }
 
     /// [`Dynamic::gnu_hash`] given its `DT_GNU_HASH` value.
@@ -1453,7 +1502,7 @@ impl<'a> Dynamic<'a> {
     ///
     /// The errors of [`Dynamic::sysv_hash`], [`Dynamic::gnu_hash`] and [`GnuHash::symbol_count`].
     pub fn symbol_count(&self) -> Result<Option<u32>, ElfError> {
-        self.hashes(&self.tags()).symbol_count()
+        self.hashes().symbol_count()
     }
 
     /// The dynamic symbol table (`DT_SYMTAB`; `DT_SYMENT`, when present, must be 24). Its length is not
@@ -1465,18 +1514,17 @@ impl<'a> Dynamic<'a> {
     /// [`ElfError::DuplicateDynamic`], [`ElfError::BadDynamicValue`]`(DT_SYMENT)`, the [`Elf::bytes_from`]
     /// errors for the address and the [`Dynamic::symbol_count`] errors.
     pub fn symtab(&self) -> Result<Option<Symtab<'a>>, ElfError> {
-        let t = self.tags();
-        let h = self.hashes(&t);
-        self.symtab_with(&t, &h, h.symbol_count())
+        let h = self.hashes();
+        self.symtab_with(&h, h.symbol_count())
     }
 
     /// [`Dynamic::symtab`] from the tags `t` and hash tables `h`, given the [`Dynamic::symbol_count`]
     /// result its caller already has (a lookup view reads the symbol and version tables together and
     /// counts once: the count reads every bucket). The count's error is met where
     /// [`Dynamic::symtab`] meets it, after the tags.
-    pub(crate) fn symtab_with(&self, t: &Tags, h: &Hashes<'a>, count: Result<Option<u32>, ElfError>) -> Result<Option<Symtab<'a>>, ElfError> {
-        let Some(addr) = t.once(self, dt::SYMTAB)? else { return Ok(None) };
-        if let Some(e) = t.once(self, dt::SYMENT)? {
+    pub(crate) fn symtab_with(&self, h: &Hashes<'a>, count: Result<Option<u32>, ElfError>) -> Result<Option<Symtab<'a>>, ElfError> {
+        let Some(addr) = self.once(dt::SYMTAB)? else { return Ok(None) };
+        if let Some(e) = self.once(dt::SYMENT)? {
             if usize::try_from(e).ok() != Some(SYM_SIZE) {
                 return Err(ElfError::BadDynamicValue(dt::SYMENT));
             }
@@ -1517,31 +1565,30 @@ impl<'a> Dynamic<'a> {
     /// The [`Elf::bytes_from`] errors for the address, the [`Dynamic::symbol_count`] errors, and the
     /// errors of the version walks.
     pub fn versym(&self) -> Result<Option<Versym<'a>>, ElfError> {
-        let t = self.tags();
-        self.versym_with(&t, self.hashes(&t).symbol_count())
+        self.versym_with(self.hashes().symbol_count())
     }
 
     /// [`Dynamic::versym`] from the tags `t`, given the [`Dynamic::symbol_count`] result (see
     /// [`Dynamic::symtab_with`]).
-    pub(crate) fn versym_with(&self, t: &Tags, count: Result<Option<u32>, ElfError>) -> Result<Option<Versym<'a>>, ElfError> {
-        let Some(addr) = t.once(self, dt::VERSYM)? else { return Ok(None) };
+    pub(crate) fn versym_with(&self, count: Result<Option<u32>, ElfError>) -> Result<Option<Versym<'a>>, ElfError> {
+        let Some(addr) = self.once(dt::VERSYM)? else { return Ok(None) };
         let count = count?;
         let tab = self.elf.bytes_from(addr)?;
-        Ok(self.versym_versions(t, tab, count)?.map(|(v, _)| v))
+        Ok(self.versym_versions(tab, count)?.map(|(v, _)| v))
     }
 
     /// [`Dynamic::versym`] from the tags `t` and the table's bytes `tab`, and the object's
     /// [`Dynamic::versions`] (`None` when a count does not fit 32 bits), read in the same walk
     /// (LD-OBJECT-ONCE: the lookup view found the two tables twice).
-    pub(crate) fn versym_versions(&self, t: &Tags, tab: &'a [u8], count: Option<u32>) -> Result<Option<(Versym<'a>, Option<Versions<'a>>)>, ElfError> {
+    pub(crate) fn versym_versions(&self, tab: &'a [u8], count: Option<u32>) -> Result<Option<(Versym<'a>, Option<Versions<'a>>)>, ElfError> {
         let mut v = Some(Versions { def: &[], need: &[], ndef: 0, nneed: 0 });
         let mut max = 1u16;
-        if let Some((addr, num)) = self.pair_t(t, dt::VERDEF, dt::VERDEFNUM)? {
+        if let Some((addr, num)) = self.pair(dt::VERDEF, dt::VERDEFNUM)? {
             let b = self.elf.bytes_from(addr)?;
             max = max.max(self.check_verdefs(b, num)?);
             v = v.zip(u32::try_from(num).ok()).map(|(v, n)| Versions { def: b, ndef: n, ..v });
         }
-        if let Some((addr, num)) = self.pair_t(t, dt::VERNEED, dt::VERNEEDNUM)? {
+        if let Some((addr, num)) = self.pair(dt::VERNEED, dt::VERNEEDNUM)? {
             let b = self.elf.bytes_from(addr)?;
             max = max.max(self.check_verneeds(b, num)?);
             v = v.zip(u32::try_from(num).ok()).map(|(v, n)| Versions { need: b, nneed: n, ..v });
@@ -1554,11 +1601,11 @@ impl<'a> Dynamic<'a> {
     /// # Errors
     ///
     /// As [`Dynamic::versym`].
-    pub(crate) fn versym_with_versions(&self, t: &Tags, count: Result<Option<u32>, ElfError>) -> Result<Option<(Versym<'a>, Option<Versions<'a>>)>, ElfError> {
-        let Some(addr) = t.once(self, dt::VERSYM)? else { return Ok(None) };
+    pub(crate) fn versym_with_versions(&self, count: Result<Option<u32>, ElfError>) -> Result<Option<(Versym<'a>, Option<Versions<'a>>)>, ElfError> {
+        let Some(addr) = self.once(dt::VERSYM)? else { return Ok(None) };
         let count = count?;
         let tab = self.elf.bytes_from(addr)?;
-        self.versym_versions(t, tab, count)
+        self.versym_versions(tab, count)
     }
 
     /// Every check a walk of [`Verdefs`] and each definition's [`Verdef::names`] makes over `num`

@@ -1,0 +1,7 @@
+# LD-ELF-VIEW-ONCE plants: the dynamic tags noted once by the section's checking pass (Dynamic::slots) and the
+# changing PT_LOADs noted once per object (ImageTables): a malformed array checked once must still be refused.
+evo-slot-no-dup | crates/ld/src/elf.rs | lit:*s |= SLOT_DUP; ==> *s |= 0; | cargo test -p niji-ld --test elf_tables relocation_tags_checked | msg:DuplicateDynamic|relocation_tags_checked.*FAILED
+evo-slot-off-by-one | crates/ld/src/elf.rs | lit:usize::from(s).checked_sub(1)? ==> usize::from(s).checked_sub(0)? | cargo test -p niji-ld --test elf_reader valid_image_reads_back | msg:differs from the walk's|valid_image_reads_back.*FAILED
+evo-slot-walk-limit | crates/ld/src/elf.rs | lit:filter(|&p| p < SLOT_WALK) ==> filter(|&p| p < 0xff) | cargo test -p niji-ld --test elf_reader tags_past_the_noted_entries_read_by_walking | msg:tags_past_the_noted_entries_read_by_walking.*FAILED|assertion
+evo-walk-dup-lost | crates/ld/src/elf.rs | lit:            _ => self.walk_once(tag), ==>             _ => Ok(self.walk_get(tag)), | cargo test -p niji-ld --test elf_reader tags_past_the_noted_entries_read_by_walking | msg:DuplicateDynamic|tags_past_the_noted_entries_read_by_walking.*FAILED
+evo-change-slots-miss | crates/ld/src/elf.rs | lit:change.iter().any(|&(v, m)| overlaps(v, m, ph.vaddr, ph.filesz)) ==> change.iter().any(|&(v, m)| overlaps(v, m, ph.vaddr, 0)) | cargo test -p niji-ld --test reloc reloc_image_reader_slices_only_unchanging_segments | msg:never sliced in place
