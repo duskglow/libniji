@@ -1,0 +1,24 @@
+{
+  "task": "PLANTS-NO-PRODUCTS-REBUILD",
+  "result": "the plants tool decides the product rebuild from the mutant's file by affected's map: a plant on records/, an xtask tool or audit module or xtask/tests is never rebuilt with its mutant, and an affected run without --only builds ungrouped unless the mutant may change the products or the command's own selection measures the layout; a product-input mutant builds as before",
+  "branch": "task/plants-no-products-rebuild",
+  "head": "7040c4112",
+  "jobs": [
+    {"host": "shiki", "label": "plants-no-products-rebuild-gate"},
+    {"host": "shiki", "label": "plants-no-products-rebuild-plants-proof-2"},
+    {"host": "shiki", "label": "plants-no-products-rebuild-replay-spf3"},
+    {"host": "shiki", "label": "plants-no-products-rebuild-replay-tsni-3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "shiki ran at load 30-48 during these runs (other stories' jobs): every wall time here is inflated",
+    "replays: STDIO-PERF-FOLLOWUPS-3 1 of 1 CAUGHT (by timeout: the mutant leaves the list lock held), TRANSCRIPTS-SKIP-NO-ICONV 7 of 7 CAUGHT (replay-tsni-3, --timeout 1500); proof 3 of 3 CAUGHT", "TRANSCRIPTS-SKIP-NO-ICONV's baseline `cargo xtask affected --only xtask --run` (the whole xtask suite) ran past 600 s twice on that host; unrelated to this change (an --only run, files under xtask/tests/ were exempt before)",
+    "a records-only `cargo xtask affected --files records/... --run` still builds the products itself (its xtask targets run products): 3.7 s on a product cache hit, 101-185 s on a miss, ungrouped"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "plants on a file that reaches no product, command an affected run without --only: plants-tool product builds per plant (before: one traced rebuild with the mutant, 403.6 s on keke in XTASK-RECORD-READERS so.log; after: none)", "before": 1, "after": 0, "unit": "product builds/plant", "measured": true},
+    {"kind": "perf", "what": "per-plant time, xtask/records plants (nopr-record, nopr-xtask-tool) on shiki at load ~40; before: past the 600 s limit (traced rebuild 403.6 s + the command's own traced build 378.6 s on keke)", "before": null, "after": 488, "unit": "s/plant (max of the two)", "measured": true},
+    {"kind": "tooling", "what": "plants of the last 3 days (592 in 70 files on origin/next) on a file reaching no product: 66; about 13 had a command the old rule rebuilt for (rough parse)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
