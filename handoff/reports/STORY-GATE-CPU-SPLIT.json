@@ -1,0 +1,11 @@
+{"task": "STORY-GATE-CPU-SPLIT",
+ "result": "Story gate CPU doubled from selection size, not per-test cost: median targets selected 3 -> 32, jobs selecting 50+ targets 22% -> 45%, CPU per selection bin flat (50+: 174 vs 182 CPU-min); tests step +7 of +9 step-min per job",
+ "branch": "task/story-gate-cpu-split", "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "xtask tests that run no products (~15 step-min in nearly every full story gate)", "recommendation": "shard it first (tooling, coverage unchanged); narrowing it when xtask is untouched needs a ruling"},
+  {"item": "wide Direct selection from crates/boundary and core src changes (+7 min per story on the design-series mix)", "recommendation": "keep coverage; measure a finer file->test map before any narrowing"}],
+ "informational": ["log line missing: per runner step build/run/cpu seconds and tests run; proposed `step: <name> build <s> run <s> cpu <s> tests <n>`",
+                   "the label filter '%gate%' mixes full affected logs, agent-summarised tails and hand commands (A 27/20/2, B 55/25/5)"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "planning: cause split of story gate CPU", "before": null, "after": null, "unit": null, "measured": true}]}
