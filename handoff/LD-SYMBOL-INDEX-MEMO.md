@@ -1,51 +1,42 @@
 # LD-SYMBOL-INDEX-MEMO: resolve each symbol index once per object relocation pass
 
-Branch `task/ld-symbol-index-memo` from origin/next ced4ee145; role mei `~/w/s3` (Skylake-SP). Code head 3ce1adf66
-(pushed; the handoff commit sits on top of it).
+Branch `task/ld-symbol-index-memo` from origin/next ced4ee145; role mei `~/w/s3` (Skylake-SP). Code head f6732f9a9;
+the record and handoff commits sit on top of it.
 
-## Done (head 3ce1adf66)
-* `crates/ld/src/reloc.rs`: `SymbolMemo` (pub), `MemoRoom` trait, `NoRoom`, `MemoSlot = [u64; 2]`, `MEMO_MIN = 1024`,
-  private `Answers` (one pass's view: `get`/`put`/`target`/`quick`). Pass 1 (`pass1`) and `relocate_deferred` each
-  open a pass (`SymbolMemo::begin`, counting RELA minus `DT_RELACOUNT` plus JMPREL from the tables they already open);
-  the quick path and `one`'s non-COPY `target` calls go through it. COPY and `canonical_slots` are not memoised.
-  Slot tag = pass id (bits 0-31), definer+1 (32-62), IFUNC (63); wrap clears. `relocate`, `relocate_first`,
-  `relocate_deferred`, `relocate_all` take `memo: &mut SymbolMemo<'_>`.
-* `crates/boundary/src/ld/table.rs`: `MemoMap` (zero mapping on first ask, replaced by a larger one, unmapped on drop).
-  Used in `link.rs` (start, one room for every object) and `dlopen.rs` (one room for both passes of the set).
-* Test `crates/ld/tests/reloc.rs::reloc_memo_duplicate_references_bind_as_each_lookup` (passes on mei): libu/libu2
-  with 160/82 R_X86_64_64 to vf@@V2, vf@V1, IFUNC, data, weak undefined, plus GD TLS; memo vs `NoRoom` give identical
-  bytes and resolver log (48 calls), lookups counted via `UniqueRegistry::bound`; failing set runs no resolver. Other
-  model tests pass a memo (`memo_room()`).
+## Done
+* `crates/ld/src/reloc.rs`: `SymbolMemo` (pub), `MemoRoom`, `NoRoom`, `MemoSlot = [u64; 2]`, `MEMO_MIN = 1024`,
+  private `Answers`. `pass1` and `relocate_deferred` open a pass (`SymbolMemo::begin`, inline threshold test: refs >=
+  1024 or refs > symbols; `open` is cold). `pass1`'s entry loop is `pass1_entries::<A, I, MEMO>` (inline(always)): an
+  object below the threshold runs the copy that never asks the memo. `Answers::quick`/`target` return the plain lookup
+  when the pass has no slots; `put` finds its slot before building the tag. COPY and `canonical_slots` not memoised.
+* `crates/boundary/src/ld/table.rs`: `MemoMap` (zero mapping on first ask, larger replaces, unmapped on drop); used in
+  `link.rs` (start) and `dlopen.rs` (both passes of a set).
+* Test `crates/ld/tests/reloc.rs::reloc_memo_duplicate_references_bind_as_each_lookup` (versions, weak, undefined weak,
+  IFUNC resolver count, GD TLS; memo vs `NoRoom` identical; failing dlopen set runs no resolver).
+* D-27.96 amended (paragraph "Amended (LD-SYMBOL-INDEX-MEMO, 2026-12-09)"; tests list has the new test).
 
-## Decisions in force
-* Threshold rule (data: mei readelf, `~/work/LD-SYMBOL-INDEX-MEMO/dupcount.py`): memo when refs >= 1024 or refs >
-  symbols. libpython R=16,018 N=2,280 D=724; p11-kit R=449 N=215; libstdc++ R=4,342 N=6,288 dup 1,709; C objects
-  (ls 118, true 43, vim 360, gdb 874, glib 269, libcrypto 142, python3.12 526) zero dups and below both.
-* Unique symbols ARE memoised (registry answer is fixed once recorded within a pass); `bound()` skipped on a hit
-  (dlopen's `Uniq::bound` sets a bit: idempotent).
-* D-27.96 is to be AMENDED (brief), not a new row (D-27.111 is taken by someone else).
+## Measurements (perf stat instructions:u, median of 5, release products; before/after in one session)
+mei: vim 21,097,147 -> 7,895,969 (ref 4,935,799); gdb 359.7M -> 342.7M (ref 302.3M); small rows within +-0.03%
+(empty +57, true +21; most lower). Intel PT (exact): what remains is pass1's threshold test (+70) and ld.so's own
+self-relocation (+12). History: the first version cost +0.6-0.9% on every small start (memo-off get/put per
+relocation); fixed in 4244d04e2, 14a6e57f6, f6732f9a9. keke (Zen 1): see D-27.96 / report.
+Scripts: mei `~/work/LD-SYMBOL-INDEX-MEMO/{counts.sh,counts2.sh,counts3.sh,counts5.sh,final.sh}`, keke
+`~/work/LD-SYMBOL-INDEX-MEMO/{counts-keke.sh,final.sh}`; parser `/home/claude/w/.scratch/LD-SYMBOL-INDEX-MEMO/tab.py`.
 
-## Jobs (mei)
-* `ld-symbol-index-memo-gate`: affected --run && xtask test && NIJI_FULL_PROFILE=1 so && hot_text_products (§9).
-* `ld-symbol-index-memo-plants`: `~/work/LD-SYMBOL-INDEX-MEMO/plants.txt` (6 plants), dir
-  `/mnt/zram/claude/LD-SYMBOL-INDEX-MEMO/plants-1`.
-* `ld-symbol-index-memo-counts`: `~/work/LD-SYMBOL-INDEX-MEMO/counts.sh` (BASE=ced4ee1457b51e4c57ab710701ed0400ee0a8964
-  passed in the environment; if the log says "base sha", rerun with BASE set inside the script). Builds release
-  products of base and head in `/mnt/zram/claude/LD-SYMBOL-INDEX-MEMO/counts-*`, then the plan's measure.py on
-  `~/work/LD-SYMBOL-INDEX-MEMO/cases.tsv` (vim, gdb = libpython-embedding, py-cext, empty main, D-27.96's nine).
+## Jobs (final head f6732f9a9)
+* mei `ld-symbol-index-memo-gate-4`: affected --run && xtask test && NIJI_FULL_PROFILE=1 so && hot_text_products.
+* mei `ld-symbol-index-memo-plants-4`: 7 plants (`~/work/LD-SYMBOL-INDEX-MEMO/plants.txt`), incl. memo-loop-never-memo.
+* mei `ld-symbol-index-memo-counts-final2`, keke `ld-symbol-index-memo-counts-keke-final2`.
+* Superseded (older heads): gate (clippy red, fixed), gate-2 (no .changed after a plain rsync), gate-3 (stopped,
+  affected had passed), plants (refused line), plants-2 (tree changed mid-run), plants-3 (6/6 caught, pre-split code).
 
 ## Not to redo
-* The design survey and the threshold data above; the plan document (docs/plans/LOADER-SYMBOL-CACHE.md) is not edited.
+* The design survey and threshold data; the plan document (docs/plans/LOADER-SYMBOL-CACHE.md) is not edited.
 
 ## Open
-* Plants cover reloc.rs only; `MemoMap` (boundary) is exercised only by real starts with a qualifying object (vim,
-  gdb in the counts job: output identical is its check). No plant there yet.
-* The brief asks for the counts "on mei and on the instr host": the second host is not named anywhere I found;
-  D-27.96 used the Zen 1 host (keke/shiki: check `lscpu`). Rerun counts.sh there (needs its own copy of the plan's
-  measure.py) or say so in the hand-back.
+* `MemoMap` (boundary) has no plant; exercised by real starts with a qualifying object (vim, gdb: outputs identical).
+* Sync the role only with `~/src/liella-ops/tools/sync_role.sh --story LD-SYMBOL-INDEX-MEMO --base origin/next`
+  (a plain rsync --delete drops `.changed`).
 
 ## Exact next step
-1. `~/bin/jobwait ld-symbol-index-memo-gate ld-symbol-index-memo-plants ld-symbol-index-memo-counts` on mei; fix reds.
-2. Amend `records/decisions/D-27/D-27.96.toml` (body: an amendment paragraph with the counts; tests list: add the new
-   test) and regenerate any generated view with its xtask command (check `plan/07-decisions/s26-29.md` header).
-3. Report json `handoff/reports/LD-SYMBOL-INDEX-MEMO.json`, push, precheck, `ops handback-check`.
+If a job above is red: fix on the branch, sync with sync_role.sh, rerun that job under a new label.
