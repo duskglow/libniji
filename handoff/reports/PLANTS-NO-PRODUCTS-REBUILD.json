@@ -6,13 +6,13 @@
   "jobs": [
     {"host": "shiki", "label": "plants-no-products-rebuild-gate"},
     {"host": "shiki", "label": "plants-no-products-rebuild-plants-proof-2"},
-    {"host": "shiki", "label": "plants-no-products-rebuild-replays-2"},
+    {"host": "shiki", "label": "plants-no-products-rebuild-replay-spf3"},
     {"host": "shiki", "label": "plants-no-products-rebuild-replay-tsni-3"}
   ],
   "rulings": [],
   "informational": [
     "shiki ran at load 30-48 during these runs (other stories' jobs): every wall time here is inflated",
-    "TRANSCRIPTS-SKIP-NO-ICONV's baseline `cargo xtask affected --only xtask --run` (the whole xtask suite) ran past 600 s twice on that host; unrelated to this change (an --only run, files under xtask/tests/ were exempt before)",
+    "replays: STDIO-PERF-FOLLOWUPS-3 1 of 1 CAUGHT (by timeout: the mutant leaves the list lock held), TRANSCRIPTS-SKIP-NO-ICONV 7 of 7 CAUGHT (replay-tsni-3, --timeout 1500); proof 3 of 3 CAUGHT", "TRANSCRIPTS-SKIP-NO-ICONV's baseline `cargo xtask affected --only xtask --run` (the whole xtask suite) ran past 600 s twice on that host; unrelated to this change (an --only run, files under xtask/tests/ were exempt before)",
     "a records-only `cargo xtask affected --files records/... --run` still builds the products itself (its xtask targets run products): 3.7 s on a product cache hit, 101-185 s on a miss, ungrouped"
   ],
   "refused": [],
