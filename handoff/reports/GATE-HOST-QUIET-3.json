@@ -1,0 +1,11 @@
+{"task": "GATE-HOST-QUIET-3",
+ "result": "inherited hbc-lint red fixed: static old-name on docs/plans/GATE-HOST-QUIET.md:37 (capitalised former name), reworded; static rc 0 and clippy rc 0 on keke",
+ "branch": "task/gate-host-quiet-3", "head": null,
+ "jobs": [{"host": "keke", "label": "gate-host-quiet-3-lint"}, {"host": "keke", "label": "gate-host-quiet-3-gate"}],
+ "rulings": [],
+ "informational": ["the hbc-lint job log is empty when static-checks fails: static-checks writes only to target/static.log in the role, so a verify red names no cause; the dispatcher could tail that file into the red",
+                   "GATE-HOST-QUIET-2's precheck was partial (--only) and skipped old-name; its static-clean claim was from an earlier head",
+                   "the briefs' premise doc docs/plans/GATE-TREND-1209.md is not on next or this branch (flag #9728)",
+                   "remez-check took 761 s of an 877 s precheck on a docs-only head (gate-host-quiet-2-hbc-pre-b3ed478af-1)"],
+ "refused": [],
+ "impact": [{"kind": "unblock", "what": "chain's hand-back verification (static old-name)", "before": 1, "after": 0, "unit": "static rc", "measured": true}]}
