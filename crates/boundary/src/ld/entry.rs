@@ -123,13 +123,13 @@ fn auxv_len(auxv: usize) -> Option<usize> {
 fn auxv_view(auxv: usize, words: usize) -> &'static [u64] {
     // UNSAFE(slice): the auxiliary vector on the initial stack, read in place.
     #[allow(unsafe_code)]
-    // SAFETY: `auxv_len` walked these `words` words at `auxv`: the kernel's key/value pairs before AT_NULL
-    // (⚑ KERN, execve), 8-aligned on the initial stack, which is never unmapped. The start reads a view
-    // only while nothing writes those words: secure mode's move ([`secure_move`]) is done before the view
-    // of the moved vector is taken and the earlier view is not read after it; program mode stores its
-    // rewritten copy after the start's last read.
+    // SAFETY: `auxv_len` walked these words: the kernel's pairs before AT_NULL (⚑ KERN, execve), on the
+    // initial stack, never unmapped; no view is read after a write to them (see the function's note).
     unsafe { conv::words_at(auxv, words) }
 }
+// A view is read only while nothing writes those words: secure mode's move ([`secure_move`]) is done
+// before the view of the moved vector is taken, and the earlier view is not read after it; program mode
+// stores its rewritten copy after the start's last read.
 
 /// Secure mode (step 4 of [`niji_ld_start`]): the UNSECURE names leave the environment and the auxiliary
 /// vector's `words` words (and its AT_NULL pair) move down to follow the shorter environment, where the

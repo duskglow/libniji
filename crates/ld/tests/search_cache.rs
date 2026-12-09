@@ -644,7 +644,7 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }
 
-/// R14-3 (a): the preload file the start opens is `<prefix>/etc/ld.so.preload`; the path made when the loader
+/// (no spec clause: R14-3 (a)) The preload file the start opens is `<prefix>/etc/ld.so.preload`; the path made when the loader
 /// is built (`PRELOAD_PATH`, DYN-START-FAULTS-REST) is the run-time join `prefixed` makes, NUL included.
 #[test]
 fn preload_path_is_the_prefixed_join() {
