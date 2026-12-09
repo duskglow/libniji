@@ -1,0 +1,27 @@
+{
+  "task": "LD-SYMBOL-INDEX-MEMO",
+  "result": "Each symbol index resolved once per object relocation pass (objects with >= 1024 symbolic relocations or more relocations than symbols); vim --version 21.1M -> 7.9M user instructions on mei and keke, small start-up rows within +-0.04%; D-27.96 amended",
+  "branch": "task/ld-symbol-index-memo",
+  "head": "1f7d532fa",
+  "jobs": [
+    {"host": "mei", "label": "ld-symbol-index-memo-gate-4"},
+    {"host": "mei", "label": "ld-symbol-index-memo-plants-4"},
+    {"host": "mei", "label": "ld-symbol-index-memo-counts-final2"},
+    {"host": "mei", "label": "ld-symbol-index-memo-counts-5"},
+    {"host": "keke", "label": "ld-symbol-index-memo-counts-keke-final2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "mei: an orphaned process from 2026-12-08 09:45Z (pid 1104471, 'sh /tmp/snapval-rg7wnl6s/jobrun.sh snap-t-a-1 test', parent init) has its cwd in ~/w/s3; not this story's, left running.",
+    "py-cext (python3 -c import ...) gains nothing: on this host libpython is linked into the python3 executable (526 symbolic relocations, no duplicates); the embedding programs (vim, gdb) are where the memo applies.",
+    "Stopping the superseded gate-3 by its session: pkill reported 'Operation not permitted' for one pid (3485903, the gate wrapper); the session was empty afterwards."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "vim --version start, user instructions (mei, median of 5)", "before": 21097147, "after": 7895969, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "vim --version start, user instructions (keke Zen 1, median of 5)", "before": 21097887, "after": 7896317, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "gdb --version start (libpython), user instructions (mei, median of 5)", "before": 359673969, "after": 342659376, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "empty main start, user instructions (mei, median of 5; Intel PT: pass1 threshold test +70, larger ld.so self-relocation +12)", "before": 181690, "after": 181747, "unit": "instr", "measured": true},
+    {"kind": "coverage", "what": "reloc_memo_duplicate_references_bind_as_each_lookup + 7 plants caught", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
