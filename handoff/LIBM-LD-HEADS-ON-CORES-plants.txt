@@ -12,3 +12,17 @@ sqrt-odd | crates/math/src/wide_core.rs | lit:(a.m >> 1, a.e + 1) // one bit dro
 add-align | crates/math/src/wide_core.rs | lit:lo.m.checked_shr(d + 1) ==> lo.m.checked_shr(d + 2) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:F80
 minus-one | crates/math/src/wide_core.rs | lit:1..=63 => norm(false, (s << e) - 1, 0) ==> 1..=63 => norm(false, s << e, 0) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:left == right
 one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:left == right
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# sinh-half: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# cosh-recip: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# tanh-two: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# asinh-den: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# acosh-two: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# atanh-half: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# head-sign: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ln1p-split: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ln1p-one: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# sqrt-odd: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# add-align: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# minus-one: CAUGHT, caught by niji_math wide_core::tests::exact_differences_are_exact
+# one-minus: CAUGHT, caught by niji_math wide_core::tests::exact_differences_are_exact
