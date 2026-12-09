@@ -12,7 +12,9 @@
  * -c, the D/I/T/P/G lines of sequences longer than two bytes are not written but hashed, one line
  * per two-byte prefix (GB18030's four-byte area alone would be 165 million lines):
  *   H <prefix> <lines> <hash>
- * -c applies to the charsets named after it. */
+ * -c applies to the charsets named after it. After -s i/K (NEXTEST-TAIL-SHARD), only part i of K: the sequences
+ * whose first byte b has b % K == i and the blocks k with k % K == i (the K parts are disjoint and cover the code
+ * space); it too applies to the charsets named after it. */
 #include <errno.h>
 #include <iconv.h>
 #include <stdarg.h>
@@ -25,6 +27,8 @@ static unsigned long long fnv(unsigned long long h, const void *p, size_t n);
 
 /* Lines of sequences longer than two bytes fold into fold_hash (compact mode). */
 static int compact, folding;
+/* -s i/K: this run is part `part` of `parts`. */
+static unsigned int part, parts = 1;
 static unsigned long long fold_hash, fold_lines;
 
 static void out(const char *fmt, ...) {
@@ -64,6 +68,7 @@ static void ignored(const unsigned char *seq, size_t n) {
 
 static void walk(unsigned char *seq, size_t n) {
     for (int b = 0; b < 256; b++) {
+        if (n == 1 && (unsigned int)b % parts != part) continue;
         seq[n - 1] = (unsigned char)b;
         unsigned int buf[8];
         char *ip = (char *)seq, *op = (char *)buf;
@@ -127,6 +132,13 @@ int main(int argc, char **argv) {
             compact = 1;
             continue;
         }
+        if (strcmp(cs, "-s") == 0) {
+            if (a + 1 >= argc || sscanf(argv[++a], "%u/%u", &part, &parts) != 2 || parts == 0 || part >= parts) {
+                fprintf(stderr, "-s wants i/K with i < K\n");
+                return 2;
+            }
+            continue;
+        }
         char tr[96], ig[96];
         snprintf(tr, sizeof tr, "%s//TRANSLIT", cs);
         snprintf(ig, sizeof ig, "%s//IGNORE", cs);
@@ -143,6 +155,7 @@ int main(int argc, char **argv) {
         unsigned char seq[4];
         walk(seq, 1);
         for (unsigned int block = 0; block < 0x1100; block++) {
+            if (block % parts != part) continue;
             unsigned long long h = 14695981039346656037ULL, hi = h;
             for (unsigned int c = block << 8; c < (block + 1) << 8; c++) {
                 if (c >= 0xD800 && c < 0xE000) continue;
