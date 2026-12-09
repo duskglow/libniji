@@ -470,6 +470,31 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
         }
     }
     assert!(dirs[0] > 0 && dirs[1] > 0, "both copy directions reached: {dirs:?}");
+    // STRING-KERNELS-ZEN1-MID-5: the static start's `decide` keeps an earlier (default) decision
+    // only when the tunables set none of the fields `init_with` reads; each such field re-decides.
+    use niji_boundary::cpu::{decide, sets_cpu_paths};
+    assert!(!sets_cpu_paths(&Tunables::default()));
+    assert!(!sets_cpu_paths(&Tunables::parse(b"glibc.malloc.check=0", false)), "a tunable outside the CPU paths");
+    let fields = [
+        Tunables { avx2: Some(false), ..Tunables::default() },
+        Tunables { erms: Some(false), ..Tunables::default() },
+        Tunables { fma: Some(false), ..Tunables::default() },
+        Tunables { rep_movsb_threshold: Some(4096), ..Tunables::default() },
+        Tunables { rep_stosb_threshold: Some(4096), ..Tunables::default() },
+    ];
+    for (i, t) in fields.iter().enumerate() {
+        assert!(sets_cpu_paths(t), "CPU tunable field {i}");
+    }
+    // A kept decision keeps a forced ERMS bit; a new decision would put the CPU's back both times.
+    let other = Tunables::parse(b"glibc.malloc.check=0", false);
+    niji_boundary::cpu::init_with(&Tunables::default());
+    selftest::set_erms(true);
+    let with_erms = decide(&other);
+    selftest::set_erms(false);
+    assert_ne!(decide(&other), with_erms, "the decision stands");
+    decide(&fields[0]);
+    assert!(!niji_boundary::cpu::avx2(), "an AVX2 tunable after a default decision re-decides");
+    niji_boundary::cpu::init_with(&Tunables::default());
     // memmove with overlap at the same sizes (from 129 bytes it takes the AVX2 copy, MEM-BULK).
     for n in COPY_SIZES {
         for shift in [1usize, 31, 32, 33, 64, 200] {

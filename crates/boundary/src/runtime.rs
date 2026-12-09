@@ -689,7 +689,8 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         }
         Tunables::parse(text, secure)
     });
-    let cpu_state = cpu::init_with(&tunables);
+    // Once per start: the decision a scanner made already stands unless the tunables change it.
+    let cpu_state = cpu::decide(&tunables);
     // D-21.6: the shadow stack, asked for by the tunables, for a static program whose image is
     // marked; before its constructors. `start` never returns, as the enable requires.
     // The decision is cold; only the enable stays here, in the frame that never returns.

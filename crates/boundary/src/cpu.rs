@@ -280,6 +280,25 @@ pub fn init_with(t: &Tunables) -> u8 {
     s
 }
 
+/// The static start's decision with the tunables: [`init_with`], unless the paths are decided
+/// already and `t` sets none of the fields [`init_with`] reads. A decision made before the
+/// tunables were read (a scanner's `ready()` on `argv[0]` or a long environment) used the
+/// defaults, so it is the decision `init_with(t)` would make again: the start decides once
+/// (STRING-KERNELS-ZEN1-MID-5, coordinator #9905; the second pass was ~160 user instructions per
+/// start). A field `init_with` comes to read belongs in [`sets_cpu_paths`].
+pub fn decide(t: &Tunables) -> u8 {
+    match STATE.load(Acquire) {
+        s if s != 0 && !sets_cpu_paths(t) => s,
+        _ => init_with(t),
+    }
+}
+
+/// Whether `t` sets a field [`init_with`] reads (the AVX2, ERMS and FMA switches and the two
+/// `rep` thresholds).
+pub fn sets_cpu_paths(t: &Tunables) -> bool {
+    t.avx2.is_some() || t.erms.is_some() || t.fma.is_some() || t.rep_movsb_threshold.is_some() || t.rep_stosb_threshold.is_some()
+}
+
 /// Write the `memset` entry's `rep stosb` word (machine/fold.S, MEMSET-4K-3) from the decided
 /// ERMS flag and the current threshold: the threshold, at least 257 (the entry reads it only
 /// above 256, where `hot::bulk_fill` makes the same choice), while ERMS is decided; else
