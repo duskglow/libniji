@@ -162,3 +162,4 @@ niji_machine_stat_fail:
 	jmp niji_plain_fail
 	.cfi_endproc
 	.size niji_machine_stat_fail, .-niji_machine_stat_fail
+	.section .note.GNU-stack,"",@progbits
