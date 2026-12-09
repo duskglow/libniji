@@ -26,11 +26,11 @@
  "impact": [
   {
    "kind": "correctness",
-   "what": "fstree_equals_the_reference spurious early-ELOOP failures (CI train 1154, 12-08 gate)",
+   "what": "fstree_equals_the_reference failures from a spurious early stat-chain ELOOP (CI train 1154, 12-08 gate); loop fstree-eloop-flake-loop, 122 of 200 runs exercised the re-ask (555 walks)",
    "before": null,
-   "after": null,
-   "unit": "flake",
-   "measured": false
+   "after": 0,
+   "unit": "failures in 200 runs under a release build loop + 4 mount/umount loops",
+   "measured": true
   }
  ]
 }

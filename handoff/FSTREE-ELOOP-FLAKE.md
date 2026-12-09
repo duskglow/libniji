@@ -43,11 +43,15 @@ drop-errno, drop-index, errno-lost (as FSTREE-STAT-ERRNO's, package now `niji`),
 -> suffix -> caught). The re-ask path itself runs only when the kernel answers an early ELOOP (needs concurrent
 mount activity), so it is proved by the loop job under mount loops, not by a plant.
 
-## Jobs
-See the hand-back (gate, plants, the 200-run loop `fstree-eloop-flake-loop`). The loop ran on shiki (not the CI
-gate host: story jobs are kept off it, GATE-HOST-QUIET), under a parallel `cargo build --release --workspace`
-loop AND 4 unprivileged mount/umount loops, the reproduced trigger, which is harsher than the gate.
+## Jobs (shiki, all on code head 6a46add76; later commits touch only handoff/)
+- `fstree-eloop-flake-gate3`: direct tier, 11 suites, 800 tests passed (fstree_equals_the_reference PASS), static ok.
+- `fstree-eloop-flake-plants3`: 4 of 4 CAUGHT.
+- `fstree-eloop-flake-loop`: 200 runs in a row green (16:20-17:35Z). The loop ran on shiki, not the CI gate
+  host (story jobs are kept off it, GATE-HOST-QUIET), under a parallel `cargo build --release --workspace` loop AND
+  4 unprivileged mount/umount loops (the reproduced trigger, harsher than the gate). 122 of the 200 runs had a
+  stat-chain walk asked again (either build), 555 walks in all, up to 11 in one probe run; every one resolved.
+- Superseded: `fstree-eloop-flake-gate`, `-plants` (stopped to add the stderr line), `-gate2`, `-plants2` (started
+  on the old tree after a BUSY sync; stopped).
 
 ## Next step
-Coordinator: read gate, plants and loop; land. The role holds the code head 6a46add76 (every job ran on it); the
-branch head adds only handoff/ files, and the role sync waits until the loop ends (sync_role BUSY): sync it then.
+Coordinator: read gate3, plants3 and the loop; land.
