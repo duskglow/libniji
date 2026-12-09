@@ -1,6 +1,6 @@
 # STATIC-MALLOC-INTERNAL (handoff)
 
-Branch `task/static-malloc-internal` (base origin/next 70c0bf170), code head 5fcef20db. Role keke:~/w/n2.
+Branch `task/static-malloc-internal` (base origin/next 70c0bf170), code head 5fcef20db, final head: the commit adding this line's report. Role keke:~/w/n2.
 Ruling in force: #7583 (internal allocations go through a replaced malloc; exceptions only with a documented reason).
 
 ## Premise check (probe on next, before the change)
@@ -28,7 +28,7 @@ both families). The premise held.
 * csys/src/adapter/runtime.c `niji_link_family_replaced_static`: weak hidden refs to those names; nonzero when any of the
   four symbols differs (0 when the names are absent, e.g. libc.so.6, where it is not called).
 * caller_alloc::decide_route_static, called in runtime::start for a static program before initial_thread.
-* D-X.156 amended; differences fragment drops "a static program (not routed)". The tracked
+* D-X.156 amended in records/decisions/D-X/D-X.156.toml (the plan/07-decisions view is train-owned); differences fragment drops "a static program (not routed)". The tracked
   docs/differences-from-glibc.md is train-owned (records-gen renders it; untouched here).
 * Test: conformance/c/x_internal_alloc_static.c (no spec clause; manual "Replacing malloc").
 * Probe binary has no `.got` (D-X.140 kept).
@@ -38,4 +38,4 @@ both families). The premise held.
   Not counted (no counts job run). If the owner wants startup_instr_c unchanged, that is a RULING NEEDED.
 
 ## Exact next step
-If gate and plants are green: nothing. Jobs: static-malloc-internal-gate, static-malloc-internal-plants (keke).
+Nothing: gate green (affected: ok), plants 3/3 CAUGHT, precheck green on d91502049. Jobs (keke): static-malloc-internal-gate, static-malloc-internal-plants, static-malloc-internal-probe.
