@@ -242,10 +242,10 @@ static void basic(void) {
     /* D-27.113: A and B unloaded while a later object (R) stays, so their records remain; reopening
        A loads B again: B's DT_SONAME never matches its unloaded record. */
     a = dlopen(P("libA.so"), RTLD_NOW);
-    void *keep = dlopen(P("libR.so"), RTLD_NOW);
-    CHECK(48, a && keep && dlclose(a) == 0 && !loaded("libB.so"), "A/B with R open: %s", err());
+    void *stay = dlopen(P("libR.so"), RTLD_NOW);
+    CHECK(48, a && stay && dlclose(a) == 0 && !loaded("libB.so"), "A/B with R open: %s", err());
     void *a2 = dlopen(P("libA.so"), RTLD_NOW);
-    CHECK(49, a2 && loaded("libB.so") && dlclose(a2) == 0 && dlclose(keep) == 0 && !loaded("libB.so") && !loaded("libR.so"), "B not loaded again under A: %s", err());
+    CHECK(49, a2 && loaded("libB.so") && dlclose(a2) == 0 && dlclose(stay) == 0 && !loaded("libB.so") && !loaded("libR.so"), "B not loaded again under A: %s", err());
     /* C-3: a global definer bound by a later object stays until that object is closed. */
     void *g = dlopen(P("libG.so"), RTLD_NOW | RTLD_GLOBAL);
     void *u = dlopen(P("libU.so"), RTLD_NOW);
