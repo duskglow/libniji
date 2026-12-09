@@ -8,7 +8,14 @@
  *    single-threaded process (its main thread) and in a created thread; with cancellation
  *    disabled the call returns normally and the request stays pending.
  * 4. A request arriving while a thread is blocked in read acts (deferred and asynchronous type);
- *    close acts after closing the descriptor. */
+ *    close acts after closing the descriptor.
+ * 7. SYSCALL-WRAPPER-PLAIN-PATH: until a cancellation is first requested in the process, read,
+ *    write, pread and pwrite are the plain path (a flag test and the bare system call). The
+ *    ceilings of 1. are checked on it (a process with no request yet) and again on the full path
+ *    (after a request); the first request ever made in a process acts on a thread already blocked
+ *    in a plain read (forked child, deferred and asynchronous); a signal interrupts a plain read
+ *    (-1, EINTR without SA_RESTART; restarted with it); the buffer and count go to the kernel
+ *    untested (a NULL buffer with a count: /dev/null's answers). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -32,6 +39,7 @@
  * (cancel::point after the eight-argument window); close 72-75. CANCEL-FAST-2 (direct entries,
  * machine/points.S): read 36, write 39, pread 36, pwrite 39, close 32; the Rust path (niji_read_rest) 59. */
 #define K 8
+#define PLAIN_CEILING 30
 
 static ssize_t (*volatile f_read)(int, void *, size_t) = read;
 static ssize_t (*volatile f_write)(int, const void *, size_t) = write;
@@ -42,6 +50,8 @@ static int (*volatile f_close)(int) = close;
 enum { C_READ, C_WRITE, C_PREAD, C_PWRITE, C_CLOSE, NCASES };
 static const char *const names[NCASES] = {"read", "write", "pread", "pwrite", "close"};
 static const long ceilings[NCASES] = {45, 45, 45, 45, 40};
+/* SYSCALL-WRAPPER-PLAIN-PATH: the plain path (no request yet in the process). */
+static const long plain_ceilings[NCASES] = {PLAIN_CEILING, PLAIN_CEILING, PLAIN_CEILING, PLAIN_CEILING, 40};
 static int zero_fd, null_fd;
 static int spare[2 * K + 2];
 static int nspare;
@@ -138,7 +148,7 @@ static void check(int ok, const char *what)
     }
 }
 
-static int ceiling(void)
+static int ceiling(const long *lim, const char *path)
 {
     fflush(stdout);
     pid_t pid = fork();
@@ -163,9 +173,9 @@ static int ceiling(void)
             }
         }
         long per = (s[1] - s[0]) / K;
-        int over = per > ceilings[c] || s[1] <= s[0];
+        int over = per > lim[c] || s[1] <= s[0];
         failures += over;
-        printf("%s %-8s %4ld instructions/call%s\n", over ? "FAIL:" : "ok   ", names[c], per,
+        printf("%s %-8s %4ld instructions/call (%s path)%s\n", over ? "FAIL:" : "ok   ", names[c], per, path,
                over ? " (over the ceiling: the fast path was not taken)" : "");
     }
     if (to_start(pid, &code) != 1) {
@@ -175,7 +185,8 @@ static int ceiling(void)
         return 1;
     }
     check(code == 0, "the traced child's results (98: wrong results, 99: open, 100: PTRACE_TRACEME)");
-    printf("CEILING_NOTE: ceilings 45 (read, write, pread, pwrite), 40 (close) instructions/call");
+    printf("CEILING_NOTE: %s path ceilings %ld (read, write, pread, pwrite), %ld (close) instructions/call", path, lim[C_READ],
+           lim[C_CLOSE]);
     printf("%c", 10);
     return 0;
 }
@@ -191,6 +202,18 @@ static void results(void)
     check(f_pread(zero, b, 3, 9) == 3 && errno == 1234, "pread returns the count, errno untouched");
     check(f_pwrite(null, b, 2, 9) == 2 && errno == 1234, "pwrite returns the count, errno untouched");
     check(f_read(zero, b, 0) == 0, "read of 0 bytes");
+    /* The buffer goes to the kernel untested: /dev/null takes a NULL buffer with a count. */
+    int null_rd = open("/dev/null", O_RDONLY);
+    errno = 1234;
+    check(f_write(null, NULL, 5) == 5 && errno == 1234, "write of a NULL buffer to /dev/null: the count");
+    check(f_pwrite(null, NULL, 5, 0) == 5 && errno == 1234, "pwrite of a NULL buffer to /dev/null: the count");
+    check(f_read(null_rd, NULL, 5) == 0 && errno == 1234, "read of a NULL buffer from /dev/null: 0");
+    check(f_pread(null_rd, NULL, 5, 0) == 0 && errno == 1234, "pread of a NULL buffer from /dev/null: 0");
+    errno = 0;
+    check(f_write(-1, NULL, 5) == -1 && errno == EBADF, "write of a NULL buffer on a bad descriptor: EBADF");
+    errno = 0;
+    check(f_read(zero, NULL, 5) == -1 && errno == EFAULT, "read of a NULL buffer from /dev/zero: EFAULT from the kernel");
+    close(null_rd);
     errno = 0;
     check(f_read(-1, b, 1) == -1 && errno == EBADF, "read on a bad descriptor: -1, EBADF");
     errno = 0;
@@ -517,13 +540,142 @@ static void futex_ecanceled_child_test(void)
     }
 }
 
+/* 7. SYSCALL-WRAPPER-PLAIN-PATH. Each case runs in a forked child of a process that has made no
+ * request yet (main runs them before its first pthread_cancel), so the child's first request is
+ * the first in its process. The child exits 77 on success; alarm() is a hang guard only. */
+static int plain_case(int (*body)(void))
+{
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(30);
+        _exit(body());
+    }
+    int st = 0;
+    if (pid <= 0 || waitpid(pid, &st, 0) != pid)
+        return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
+static int plain_blocked_deferred(void)
+{
+    blocked_request(0);
+    return failures ? 1 : 77;
+}
+
+static int plain_blocked_async(void)
+{
+    blocked_request(1);
+    return failures ? 1 : 77;
+}
+
+/* A pending self-request in a created thread: the request is the process's first. */
+static int plain_self_request(void)
+{
+    int p[2];
+    if (pipe(p) != 0)
+        return 2;
+    self_out = p[1];
+    self_fd = open("/dev/null", O_WRONLY);
+    pthread_t t;
+    void *res = NULL;
+    if (self_fd < 0 || pthread_create(&t, NULL, self_cancel, (void *)(long)C_WRITE) != 0 || pthread_join(t, &res) != 0)
+        return 3;
+    char got = 0;
+    if (read(p[0], &got, 1) != 1 || got != 'C')
+        return 4;
+    return res == PTHREAD_CANCELED ? 77 : 5;
+}
+
+static volatile int intr_done;
+static volatile long intr_r;
+static volatile int intr_errno;
+static int intr_fd;
+
+static void on_usr1(int sig)
+{
+    (void)sig;
+}
+
+static void *intr_reader(void *arg)
+{
+    (void)arg;
+    char b[1];
+    intr_r = f_read(intr_fd, b, 1);
+    intr_errno = errno;
+    intr_done = 1;
+    return NULL;
+}
+
+/* A signal interrupts a plain read: -1 EINTR without SA_RESTART; with it the read restarts and
+ * returns the byte written after the signals. The signal is sent until the read has returned
+ * (no restart) or a fixed number of times (restart), so no ordering is assumed. */
+static int plain_intr(int restart)
+{
+    int p[2];
+    if (pipe(p) != 0)
+        return 2;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_usr1;
+    sa.sa_flags = restart ? SA_RESTART : 0;
+    if (sigaction(SIGUSR1, &sa, NULL) != 0)
+        return 3;
+    intr_fd = p[0];
+    pthread_t t;
+    if (pthread_create(&t, NULL, intr_reader, NULL) != 0)
+        return 4;
+    struct timespec ts = {0, 2 * 1000 * 1000};
+    for (int i = 0; restart ? i < 20 : !intr_done; i++) {
+        pthread_kill(t, SIGUSR1);
+        nanosleep(&ts, NULL);
+    }
+    if (restart && (intr_done || write(p[1], "x", 1) != 1))
+        return 5;
+    pthread_join(t, NULL);
+    if (restart)
+        return intr_r == 1 ? 77 : 6;
+    return intr_r == -1 && intr_errno == EINTR ? 77 : 7;
+}
+
+static int plain_eintr(void)
+{
+    return plain_intr(0);
+}
+
+static int plain_restart(void)
+{
+    return plain_intr(1);
+}
+
+static void plain_path_tests(void)
+{
+    static const struct {
+        int (*body)(void);
+        const char *what;
+    } cases[] = {
+        {plain_blocked_deferred, "plain path: the process's first request (deferred) acts in a blocked read"},
+        {plain_blocked_async, "plain path: the process's first request (asynchronous) acts in a blocked read"},
+        {plain_self_request, "plain path: the process's first request, pending, acts at write in a created thread"},
+        {plain_eintr, "plain path: a signal without SA_RESTART interrupts read: -1, EINTR"},
+        {plain_restart, "plain path: a signal with SA_RESTART restarts read"},
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int r = plain_case(cases[i].body);
+        if (r != 77)
+            printf("plain case %u: child status %d (142: hung)\n", i, r);
+        check(r == 77, cases[i].what);
+    }
+}
+
 int main(void)
 {
     kernel_ecanceled_child_test();
     futex_ecanceled_child_test();
-    if (ceiling())
+    if (ceiling(plain_ceilings, "plain"))
         return 1;
     results();
+    plain_path_tests();
     self_requests(0);
     self_requests(1);
     pthread_t t;
@@ -532,6 +684,10 @@ int main(void)
     check(res == PTHREAD_CANCELED, "disabled: the calls return normally, the request stays pending for testcancel");
     blocked_request(0);
     blocked_request(1);
+    /* A request has been made in this process: the full path from here on. */
+    if (ceiling(ceilings, "full"))
+        return 1;
+    results();
     if (failures)
         printf("%d failures\n", failures);
     else

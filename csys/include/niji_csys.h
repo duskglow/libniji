@@ -170,6 +170,13 @@ int niji_machine_close(int fd);
 extern unsigned char niji_machine_aio_used;
 extern unsigned char niji_machine_cancel_live;
 extern unsigned char niji_machine_owned;
+/* The stat family's direct entries (SYSCALL-WRAPPER-PLAIN-PATH; src/machine/stat.S), exported as fstat/fstat64,
+ * stat/stat64, lstat/lstat64, fstatat/fstatat64 and statx. */
+int niji_machine_fstat(int fd, void *buf);
+int niji_machine_stat(const char *path, void *buf);
+int niji_machine_lstat(const char *path, void *buf);
+int niji_machine_fstatat(int dirfd, const char *path, void *buf, int flags);
+int niji_machine_statx(int dirfd, const char *path, int flags, unsigned int mask, void *buf);
 int niji_machine_sigsetjmp(void *env, int savemask);
 void niji_machine_siglongjmp(void *env, int val);
 void niji_machine_longjmp_nomask(void *env, int val);
