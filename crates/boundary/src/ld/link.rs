@@ -366,11 +366,13 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         s
     };
     // Each object's lookup view, built in its record when the arena has room for the records
-    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else on the stack. `ld.so`
-    // joins last when no object named it; its record is made at adoption.
+    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else in a table of its own (one
+    // view inline: this frame does not carry room for views the records hold, whose stack pages
+    // every start would touch). `ld.so` joins last when no object named it; its record is made at
+    // adoption.
     let total = if interp.is_some() { n } else { n + 1 };
     let first_view = view(0, &objs[0]);
-    let mut stack_syms: Table<niji_ld::symbols::Object<'static>, INLINE> = Table::new(first_view);
+    let mut stack_syms: Table<niji_ld::symbols::Object<'static>, 1> = Table::new(first_view);
     let in_records = super::image::records_open(total);
     if in_records {
         for (k, o) in objs.iter().enumerate() {

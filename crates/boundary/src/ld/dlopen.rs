@@ -1259,10 +1259,10 @@ fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static
     Some((o, s))
 }
 
-/// Start-time object `k`'s record as `link` kept it (`o`, `s`: its views, D-27.113), given what
+/// Complete start-time object `k`'s record as `link` kept it (D-27.113), in place, with what
 /// [`start_object`] gives an object read again: its name (`ld.so`'s own, the program's `""`, another
 /// object's `DT_SONAME`) and its static TLS place.
-fn adopted(k: usize, interp: usize, mut o: Obj<'static>, s: Object<'static>) -> (Obj<'static>, Object<'static>) {
+fn adopt(k: usize, interp: usize, o: &mut Obj<'static>) {
     if k == interp {
         o.name = Native::INTERP.as_bytes();
         o.tls = None;
@@ -1270,18 +1270,14 @@ fn adopted(k: usize, interp: usize, mut o: Obj<'static>, s: Object<'static>) -> 
         o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr)));
         o.name = if k == 0 { b"" } else { o.soname.unwrap_or(b"") };
     }
-    (o, s)
 }
 
-/// The start-time objects' records `link` kept (D-27.113), completed: a kept one [`adopted`], a
+/// The start-time objects' records `link` kept (D-27.113), completed: a kept one [`adopt`]ed, a
 /// missing one (a whole-file view at start, or `ld.so` joining last) read again ([`start_object`]).
 /// `None` when the start kept none for `total` objects. The first `upto` only: `ld.so` joining last
 /// is read only when a lookup reaches it ([`start_scope`]).
 fn start_kept(total: usize, interp: usize, upto: usize) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
-    super::image::start_records(total, upto, |k, kept| match kept {
-        Some((o, s)) => Some(adopted(k, interp, o, s)),
-        None => start_object(k, interp),
-    })
+    super::image::start_records(total, upto, |k, o| adopt(k, interp, o), |k| start_object(k, interp))
 }
 
 /// The start-time objects' records as `dlsym` reads them before the loader's state exists

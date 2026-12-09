@@ -55,7 +55,7 @@ impl<'a> Obj<'a> {
     /// it was loaded by and its static TLS place; its `DT_SONAME` is read here, once.
     #[must_use]
     pub fn new(elf: Elf<'a>, dynm: Dynamic<'a>, bias: u64, name: &'a [u8], tls: Option<crate::tls::Placed>) -> Self {
-        let soname = dynm.get(dt::SONAME).and_then(|s| dynm.string(s).ok());
+        let soname = dynm.soname().and_then(|s| dynm.string(s).ok());
         Self { elf, dynm, bias, name, tls, soname }
     }
 }

@@ -71,10 +71,11 @@ pub(super) fn open_file(path: usize) -> Option<(i32, usize, &'static [u8], FileI
 
 /// Bytes of the scratch arena ([`scratch`]): the start's image views (each object's header table,
 /// span list and dynamic array: about 1.4 KiB for a typical object) and each start dependency's
-/// headers as read from its file ([`open_start`], about 0.8 KiB). Four pages, untouched (so
-/// costing nothing) past what a start uses: room for about eight objects before the views fall
-/// back to their own mappings.
-const ARENA_LEN: usize = 16384;
+/// headers as read from its file ([`open_start`], about 0.8 KiB), then the start-time objects'
+/// records ([`records_open`], about 0.6 KiB each). Eight pages, untouched (so costing nothing)
+/// past what a start uses: room for the views and records of about a dozen objects before the
+/// views fall back to their own mappings and the lookup views to a table of their own.
+const ARENA_LEN: usize = 32768;
 
 /// The scratch arena: zero-filled loader data, page-aligned so it costs at most one page. Atomic
 /// words, so the bytes may be written through the address ([`scratch`] hands each range out once).
@@ -157,15 +158,14 @@ fn rec_write<T>(p: *mut T, v: T) {
     }
 }
 
-/// Read record slot `p`, which [`record_keep`] wrote whole ([`rec_write`]'s conditions).
-fn rec_read<T: Copy>(p: *mut T) -> T {
-    // UNSAFE(slice): one record slot in the scratch arena, read by the lock holder.
+/// Change record slot `p`, which [`record_keep`] wrote whole ([`rec_write`]'s conditions), in place.
+fn rec_update<T>(p: *mut T, f: impl FnOnce(&mut T)) {
+    // UNSAFE(slice): one record slot in the scratch arena, changed by the lock holder.
     #[allow(unsafe_code)]
     // SAFETY: as [`rec_write`]: inside the records' range and aligned; the slot was written whole by
-    // `record_keep` (its bit in `RECS_KEPT`), and no writer runs meanwhile (one lock holder).
-    unsafe {
-        p.read()
-    }
+    // `record_keep` (its bit in `RECS_KEPT`), is not yet ready (so no slice covers it), and no other
+    // writer runs meanwhile (one lock holder); the reference ends with `f`.
+    f(unsafe { &mut *p });
 }
 
 /// The `len` records of `T` at `at`, every one written: ready ([`start_records`]), or `link`'s lookup
@@ -211,27 +211,31 @@ pub(super) fn record_keep(k: usize, o: &RecObj) {
 }
 
 /// The start-time objects' first `upto` records of `len` (`upto <= len`), all complete: a record
-/// `link` kept is passed to `make` as `Some` (it returns the adopted record), a missing one as `None`
-/// (it reads the object again). `None` without records for `len` objects or when `make` fails. Only the holder of the
-/// loader's `STATE` lock calls this: every write happens before the first slice is handed out, and a
-/// slot made ready is never written again.
-pub(super) fn start_records(len: usize, upto: usize, mut make: impl FnMut(usize, Option<(RecObj, RecSyms)>) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
+/// `link` kept is completed in place by `adopt` (its lookup view is already whole), a missing one is
+/// made by `make` (it reads the object again). `None` without records for `len` objects or when
+/// `make` fails. Only the holder of the loader's `STATE` lock calls this: every write happens before
+/// the first slice is handed out, and a slot made ready is never written again.
+pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize, &mut RecObj), mut make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
     let at = RECS_AT.load(Relaxed);
     if at == 0 || RECS_LEN.load(Relaxed) != len || upto > len {
         return None;
     }
     let syms_at = at.wrapping_add(len.wrapping_mul(size_of::<RecObj>()));
     let kept = RECS_KEPT.load(Relaxed);
+    let ready = RECS_READY.load(Relaxed);
     for k in 0..upto {
         let bit = 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0));
-        if RECS_READY.load(Relaxed) & bit != 0 {
+        if ready & bit != 0 {
             continue;
         }
-        let (po, ps) = (rec_slot::<RecObj>(at, k), rec_slot::<RecSyms>(syms_at, k));
-        let was = (kept & bit != 0).then(|| (rec_read(po), rec_read(ps)));
-        let (o, s) = make(k, was)?;
-        rec_write(po, o);
-        rec_write(ps, s);
+        let po = rec_slot::<RecObj>(at, k);
+        if kept & bit != 0 {
+            rec_update(po, |o| adopt(k, o));
+        } else {
+            let (o, s) = make(k)?;
+            rec_write(po, o);
+            rec_write(rec_slot::<RecSyms>(syms_at, k), s);
+        }
         RECS_READY.fetch_or(bit, Relaxed);
     }
     Some((rec_slice(at, upto), rec_slice(syms_at, upto)))

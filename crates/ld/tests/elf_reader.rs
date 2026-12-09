@@ -199,6 +199,8 @@ fn walk_as<A: Arch>(b: &[u8]) -> Result<Summary, ElfError> {
         for n in d.needed() {
             needed.push(n?.to_vec());
         }
+        // The DT_SONAME the section's check noted is the walk's first (D-27.113).
+        assert_eq!(d.soname(), d.get(dt::SONAME), "noted DT_SONAME differs from the walk's");
         if let Some(off) = d.get(dt::SONAME) {
             soname = Some(d.string(off)?.to_vec());
         }

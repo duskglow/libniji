@@ -100,6 +100,19 @@ fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
     !gone && (lo..hi).contains(&a) && crate::ld::readers::extent_holds(i, a)
 }
 
+/// The start's global scope order before the loader's state exists: its records in record order
+/// (`0..n`), as a constant, so a lookup fills no order of its own.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < CAP` in a constant
+static START_ORDER: [usize; CAP] = {
+    let mut order = [0usize; CAP];
+    let mut k = 0;
+    while k < CAP {
+        order[k] = k;
+        k += 1;
+    }
+    order
+};
+
 /// `RTLD_DEFAULT` before the loader's state exists (LOCALE-ADDRESS-SPACE-2): nothing was loaded
 /// after the start, so every caller is a start-time object and the scope is the start's global
 /// scope, in the start's order, `ld.so` last when it joined ([`super::start_scope`]); the first
@@ -110,11 +123,7 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
     let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
     let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
     let request = Request::new(sym, want);
-    let mut order = [0usize; CAP];
-    for (k, o) in order.iter_mut().enumerate().take(super::START_N.load(core::sync::atomic::Ordering::Relaxed).saturating_add(1)) {
-        *o = k;
-    }
-    let lookup = |syms: &[symbols::Object<'static>]| symbols::lookup(syms, Scope::global(order.get(..syms.len())?), &request, &mut symbols::ScopeOrder).ok();
+    let lookup = |syms: &[symbols::Object<'static>]| symbols::lookup(syms, Scope::global(START_ORDER.get(..syms.len())?), &request, &mut symbols::ScopeOrder).ok();
     // The scope without `ld.so` joining last first ([`super::start_scope`]): the first definition in
     // scope order is the same answer; `ld.so` is read only on a miss.
     let (mut objs, syms) = super::start_scope(false)?;
@@ -144,12 +153,21 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
-    let fname: &'static [u8] = if version == 0 { b"dlsym" } else { b"dlvsym" };
     if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0 {
         if let Some(a) = find_at_start(name, version) {
             return Some(a);
         }
     }
+    find_in_state(handle, name, version, caller)
+}
+
+/// [`find_locked`] in the loader's state: its own frame, so a lookup the start's records answer
+/// never sets up this one's scope arrays (CAP words each).
+// Every index is below `l.n` and every count at most `l.n` (the scope's room).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+#[inline(never)]
+fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
+    let fname: &'static [u8] = if version == 0 { b"dlsym" } else { b"dlvsym" };
     let Some(l) = loader() else {
         dlerr::set(&[fname, b": cannot set up the dynamic loader's state"]);
         return None;
