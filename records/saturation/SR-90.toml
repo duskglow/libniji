@@ -1,0 +1,13 @@
+id = "SR-90"
+section = "4"
+row = "`realloc` growth of mid-size blocks (2 to 64 KiB) moving class to class (HEAP-GROWTH-SPAN, 2026-12-09)"
+now = "probe grow +256 B to 256 KiB: 12 moves, 129 faults (stock 2, 104); kit and buffer-growing programs: mid-size growth moves in tar-c (17 per run, 77 KiB copied; stock 5, 72 KiB), make -n (5; already 0.79x stock faults), gawk, diff, sed (1 to 4); none in the other 25 kit rows"
+limit = "removing every 2 to 64 KiB growth move (scratch upper bound: one move to a 64 KiB block that keeps the block) saves tar-c 3 to 6 faults of 425 (0.9%), make -n 32 of 7417 (0.4%), nothing measurable elsewhere; the growth span (design G) cannot save more"
+reason_class = "design"
+basis = "M"
+source = "HEAP-GROWTH-SPAN (Zen 1 build host; jobs heap-growth-span-ub2-ab, heap-growth-span-ub2-rep; handoff/heap-growth-span.md)"
+tried = "Design G (growth span past 2 KiB) not built: below the stated rule (build only if a kit row behind stock loses >= 1% or >= 10 faults per run). Upper bound measured instead: tar-c 425/425/428 to 422/422/422 faults, tar-gz within its +-60 run-to-run spread, cycles:u+k within noise; rows with no realloc moved -6 to +25 between the two builds (layout). Probe moves only 12 to 10: the moves below 2 KiB (x2 forecast to 1 KiB, exact steps 1 to 2 KiB) are outside G, so G cannot reach stock's 2 moves with a 2 KiB threshold. The faults behind stock in these rows are not growth copies."
+flag = "none"
+status = "active"
+body = '''
+'''

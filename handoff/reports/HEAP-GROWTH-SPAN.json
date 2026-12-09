@@ -1,0 +1,52 @@
+{
+  "task": "HEAP-GROWTH-SPAN",
+  "result": "Measured first; growth span (design G) not built: removing every 2-64 KiB realloc growth move saves tar-c 0.9% and make -n 0.4% of faults, below the stated 1% / 10-per-run rule; SR-90 records it",
+  "branch": "task/heap-growth-span",
+  "head": "d5932c298",
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "heap-growth-span-base-build"
+    },
+    {
+      "host": "keke",
+      "label": "heap-growth-span-ub-ab"
+    },
+    {
+      "host": "keke",
+      "label": "heap-growth-span-ub2-ab"
+    },
+    {
+      "host": "keke",
+      "label": "heap-growth-span-ub2-rep"
+    },
+    {
+      "host": "keke",
+      "label": "heap-growth-span-static2"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "D1 (growth span G, adopted as this story with 'measure first'): build it?",
+      "recommendation": "Do not build G. Its best case (scratch upper bound) is tar-c -3 to -6 faults of 425 and make -n -32 of 7417, no measurable cycles; with a 2 KiB threshold it also cannot reach its own acceptance (probe still 10 moves vs stock 2). Keep forecast_mid and its slack; spend the effort on per-class pages (HEAP-CLASSES-1K-4K, design M)."
+    }
+  ],
+  "informational": [
+    "Not measured: a 1 KiB threshold. tar-c moves 46 blocks of 1-2 KiB (stock 1) and 577 below 1 KiB (stock 471), about 70 KiB copied per run.",
+    "bash `read` grows its line buffer by small steps: libniji moves once per line past 2 KiB (2175 moves for 3000 lines) where stock grows in place; faults +5 under the upper bound, so no gain from G there either.",
+    "gcc cc1 through libniji: 5 mid-size moves vs stock 19; bash reading a 1 MiB line: 3 large moves vs stock 90 (51 MiB copied).",
+    "sort -u on long base64 lines in en_US.UTF-8: libniji 106 M instructions vs stock 18.3 G, identical output (md5 checked).",
+    "SUPERSEDED: heap-growth-span-ub-build, heap-growth-span-ub2-build built the scratch upper-bound heap.rs (never committed) whose products the A/B jobs measured; evidence only, not a test of this head."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "none",
+      "what": "no code change; measurement and SR-90 negative result (G upper bound: tar-c faults 425 -> 422, make -n 7417 -> 7385, dynamic, keke)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}
