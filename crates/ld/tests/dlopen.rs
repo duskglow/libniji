@@ -231,3 +231,233 @@ fn s27_1_f_0_static_program_dlopen_fails_with_text() {
     assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "static dlopen; stderr: {}", String::from_utf8_lossy(&o.stderr));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// The library every namespace gets a copy of (DL-22): a counter, lookups, a `dlopen` and a call back
+/// into the program from inside the namespace, and the C library's addresses as the namespace sees them.
+const LIB_COUNT: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdlib.h>
+static int counter;
+int bump(void) { return ++counter; }
+void *lib_sym(const char *s) { return dlsym(RTLD_DEFAULT, s); }
+void *lib_open(const char *p) { return dlopen(p, RTLD_NOW); }
+void *lib_open_mode(const char *p, int m) { return dlopen(p, m); }
+void *lib_malloc(void) { return (void *)&malloc; }
+int *lib_errno(void) { return &errno; }
+__attribute__((noinline)) int walk(int (*cb)(void)) { int r = cb(); __asm__ volatile("" ::: "memory"); return r + 1; }
+"#;
+
+/// The namespace program: argv[1] the scratch directory; argv[2] "shared" when the C library is one
+/// per process (libniji, ruling #9393), "own" when each namespace has its own (the reference).
+const NS_PROG: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <unwind.h>
+#include <link.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+extern ElfW(Dyn) _DYNAMIC[];
+int main_only_sym = 5;
+static char lib[4096], path[4096], want[8192];
+static void *ns1_base;
+static int frames_in_ns1;
+static int fail(int n, const char *what, const char *got) {
+    fprintf(stderr, "check %d: %s: got [%s]\n", n, what, got ? got : "(null)");
+    return n;
+}
+#define TEXT(n, call, expect) do { void *h_ = (call); const char *e_ = dlerror(); \
+    if (h_ || !e_ || strcmp(e_, (expect)) != 0) return fail((n), (expect), e_); } while (0)
+static Lmid_t lmid(void *h) { Lmid_t l = -9; return h && dlinfo(h, RTLD_DI_LMID, &l) == 0 ? l : -9; }
+static int (*bump_of(void *h))(void) { return (int (*)(void))dlsym(h, "bump"); }
+static const char *at(const char *dir, const char *name) { snprintf(path, sizeof path, "%s/%s", dir, name); return path; }
+/* One frame of the unwinder's walk (libgcc's, as C++ exceptions use it): counts the frames, and
+   those whose code is namespace 1's copy. */
+static _Unwind_Reason_Code frame(struct _Unwind_Context *c, void *arg) {
+    Dl_info di;
+    ++*(int *)arg;
+    if (dladdr((void *)_Unwind_GetIP(c), &di) && di.dli_fbase == ns1_base) frames_in_ns1++;
+    return *(int *)arg < 64 ? _URC_NO_REASON : _URC_END_OF_STACK;
+}
+int unwind_cb(void) {
+    int n = 0;
+    _Unwind_Backtrace(frame, &n);
+    return n;
+}
+/* gdb stops here with every namespace loaded. */
+__attribute__((noinline)) void ns_stop_here(void) { __asm__ volatile("" ::: "memory"); }
+static int listed(struct link_map *m, const char *name, void *base) {
+    for (; m; m = m->l_next)
+        if (strstr(m->l_name, name) && (!base || (void *)m->l_addr == base)) return 1;
+    return 0;
+}
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    const char *dir = argv[1];
+    int shared = strcmp(argv[2], "shared") == 0;
+    snprintf(lib, sizeof lib, "%s/libcount.so", dir);
+    /* s27_1_c_2 (probe N-1): two new namespaces and the base one, three copies and counters. */
+    void *h1 = dlmopen(LM_ID_NEWLM, lib, RTLD_NOW);
+    if (!h1) return fail(1, "dlmopen LM_ID_NEWLM", dlerror());
+    void *h2 = dlmopen(LM_ID_NEWLM, lib, RTLD_NOW);
+    if (!h2 || h2 == h1) return fail(2, "a second namespace, a second object", dlerror());
+    void *h0 = dlopen(lib, RTLD_NOW);
+    if (!h0 || h0 == h1 || h0 == h2) return fail(3, "dlopen: the base namespace's own copy", dlerror());
+    int (*b1)(void) = bump_of(h1), (*b2)(void) = bump_of(h2), (*b0)(void) = bump_of(h0);
+    if (!b1 || !b2 || !b0 || b1 == b2 || b1 == b0 || b2 == b0) return fail(4, "three copies of bump", dlerror());
+    b1(); b0(); b0();
+    if (b1() != 2 || b2() != 1 || b0() != 3) return fail(5, "counters 2, 1, 3", "shared counter");
+    /* s27_1_c_7: RTLD_DI_LMID and RTLD_DI_LINKMAP. */
+    if (lmid(h1) != 1 || lmid(h2) != 2 || lmid(h0) != 0) return fail(6, "RTLD_DI_LMID 1, 2, 0", "other ids");
+    struct link_map *lm = 0;
+    if (dlinfo(h1, RTLD_DI_LINKMAP, &lm) != 0 || (void *)lm != h1) return fail(7, "RTLD_DI_LINKMAP is the handle", dlerror());
+    if (dlmopen(1, lib, RTLD_NOW) != h1 || dlmopen(2, lib, RTLD_LAZY) != h2) return fail(8, "dlmopen(lmid, same file): that namespace's handle", dlerror());
+    if (dlmopen(LM_ID_BASE, lib, RTLD_NOW) != h0 || dlopen(lib, RTLD_NOW | RTLD_NOLOAD) != h0) return fail(9, "dlmopen(LM_ID_BASE) is dlopen", dlerror());
+    if (dlmopen(1, lib, RTLD_NOW | RTLD_NOLOAD) != h1) return fail(10, "RTLD_NOLOAD in namespace 1 finds its copy", dlerror());
+    dlclose(h1); dlclose(h1); dlclose(h2); dlclose(h0); dlclose(h0);
+    /* Probe N-2: lookups do not cross namespaces. */
+    void *only = dlmopen(1, at(dir, "libonly.so"), RTLD_NOW);
+    if (!only || lmid(only) != 1) return fail(11, "a second object in namespace 1", dlerror());
+    const char *e;
+    if (dlsym(RTLD_DEFAULT, "only_fn") || !(e = dlerror()) || !strstr(e, ": undefined symbol: only_fn")) return fail(12, "RTLD_DEFAULT from the program misses namespace 1", e);
+    snprintf(want, sizeof want, "%s: undefined symbol: main_only_sym", lib);
+    if (dlsym(h1, "main_only_sym") || !(e = dlerror()) || strcmp(e, want) != 0) return fail(13, want, e);
+    void *(*ls)(const char *) = (void *(*)(const char *))dlsym(h1, "lib_sym");
+    if (!ls || ls("main_only_sym") || ls("bump") != (void *)b1 || !ls("malloc")) return fail(14, "RTLD_DEFAULT in namespace 1: its root and the C library, not the program", "");
+    if (dlsym(only, "bump")) return fail(15, "a handle's lookup stays in its dependencies", "found");
+    /* Probe N-7: a later object binds to namespace 1's root (opened RTLD_LOCAL), never across. */
+    snprintf(want, sizeof want, "%s: undefined symbol: bump", at(dir, "libuse.so"));
+    TEXT(16, dlopen(path, RTLD_NOW), want);
+    void *u = dlmopen(1, path, RTLD_NOW);
+    int (*ub)(void) = u ? (int (*)(void))dlsym(u, "use_bump") : 0;
+    if (!ub) return fail(17, "dlmopen(1, u) binds u to namespace 1's root", dlerror());
+    int k = b1();
+    if (ub() != k + 1) return fail(18, "u's bump is namespace 1's copy", "another copy");
+    dlerror();
+    /* Probe N-6, N-7: refusals and their texts. */
+    snprintf(want, sizeof want, "%s: invalid target namespace in dlmopen(): Invalid argument", lib);
+    TEXT(20, dlmopen(99, lib, RTLD_NOW), want);
+    TEXT(21, dlmopen(-5, lib, RTLD_NOW), want);
+    TEXT(22, dlmopen(LM_ID_NEWLM, lib, RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+    TEXT(23, dlmopen(LM_ID_NEWLM, NULL, RTLD_NOW), "invalid namespace: Invalid argument");
+    snprintf(want, sizeof want, "%s: invalid mode for dlopen(): Invalid argument", lib);
+    TEXT(24, dlmopen(LM_ID_NEWLM, lib, 0), want);
+    if (dlmopen(LM_ID_NEWLM, lib, RTLD_NOW | RTLD_NOLOAD) || dlerror()) return fail(25, "LM_ID_NEWLM | RTLD_NOLOAD: NULL, no text", "");
+    TEXT(26, dlmopen(1, lib, RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+    TEXT(27, dlmopen(1, at(dir, "libother.so"), RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+    /* Probe N-12: the vDSO's name is answered in namespace 0 only; another searches for a file. */
+    if (dlmopen(1, "linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD)) return fail(28, "RTLD_NOLOAD of the vDSO's name in namespace 1: NULL", "a handle");
+    dlerror();
+    TEXT(29, dlmopen(1, "linux-vdso.so.1", RTLD_NOW), "linux-vdso.so.1: cannot open shared object file: No such file or directory");
+    /* Probe N-11: dlopen from code in namespace 1 loads into namespace 1. */
+    void *(*lo)(const char *) = (void *(*)(const char *))dlsym(h1, "lib_open");
+    void *x = lo ? lo(at(dir, "libother.so")) : 0;
+    if (!x || lmid(x) != 1) return fail(30, "dlopen from namespace 1 loads into it", dlerror());
+    if (dlopen(path, RTLD_NOW | RTLD_NOLOAD)) return fail(31, "the base namespace does not see it", "found");
+    dlerror();
+    if (shared) {
+        /* libniji (design 11a item 2): RTLD_GLOBAL into a namespace other than 0 is refused by
+           dlopen from code in it as by dlmopen, and nothing is loaded. */
+        void *(*lom)(const char *, int) = (void *(*)(const char *, int))dlsym(h1, "lib_open_mode");
+        if (!lom) return fail(33, "lib_open_mode", dlerror());
+        TEXT(33, lom(at(dir, "libonly2.so"), RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
+        TEXT(34, lom(at(dir, "libother.so"), RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD), "invalid mode: Invalid argument");
+        if (dlmopen(1, at(dir, "libonly2.so"), RTLD_NOW | RTLD_NOLOAD) || dlsym(lom(at(dir, "libother.so"), RTLD_NOW | RTLD_NOLOAD), "other_fn") == 0)
+            return fail(35, "the refused loads changed nothing", dlerror());
+        dlerror();
+    }
+    /* Ruling #9393: one C library per process (libniji); the reference gives each namespace its own. */
+    void *(*lm_)(void) = (void *(*)(void))dlsym(h1, "lib_malloc");
+    int *(*le)(void) = (int *(*)(void))dlsym(h1, "lib_errno");
+    if (!lm_ || !le || ((lm_() == (void *)&malloc && le() == &errno) != shared)) return fail(32, shared ? "one C library: same malloc and errno" : "own C library", "");
+    /* Probe N-3: by address, from the program, and unwinding through namespace 1. */
+    Dl_info di, d0;
+    if (!dladdr((void *)b1, &di) || strcmp(di.dli_fname, lib) != 0 || !di.dli_sname || strcmp(di.dli_sname, "bump") != 0) return fail(40, "dladdr in namespace 1", di.dli_fname);
+    ns1_base = di.dli_fbase;
+    if (!dladdr((void *)b0, &d0) || d0.dli_fbase == ns1_base) return fail(41, "two copies, two bases", "");
+    struct dl_find_object fo;
+    if (_dl_find_object((void *)b1, &fo) != 0 || fo.dlfo_link_map != h1 || !fo.dlfo_eh_frame) return fail(42, "_dl_find_object in namespace 1", "");
+    int (*walk)(int (*)(void)) = (int (*)(int (*)(void)))dlsym(h1, "walk");
+    int frames = walk ? walk(unwind_cb) - 1 : 0;
+    /* unwind_cb, walk (namespace 1), main, and the start's frames below it. */
+    if (frames < 4 || frames_in_ns1 != 1) {
+        snprintf(want, sizeof want, "%d frames, %d in namespace 1", frames, frames_in_ns1);
+        return fail(43, "unwinding through namespace 1", want);
+    }
+    /* Probe N-9: _r_debug (DT_DEBUG) leads by r_next to namespace 1 then 2; ld.so in each list. */
+    struct r_debug_extended *r = 0;
+    for (ElfW(Dyn) *d = _DYNAMIC; d->d_tag != DT_NULL; d++)
+        if (d->d_tag == DT_DEBUG) r = (struct r_debug_extended *)d->d_un.d_ptr;
+    if (!r || r->base.r_version != 2 || !r->r_next || !r->r_next->r_next) return fail(50, "r_version 2 and two r_next", "");
+    struct r_debug_extended *r1 = r->r_next, *r2 = r1->r_next;
+    if (r1->base.r_brk != r->base.r_brk || r1->base.r_ldbase != r->base.r_ldbase || r1->base.r_state != RT_CONSISTENT) return fail(51, "namespace 1: same r_brk and r_ldbase, consistent", "");
+    if (r1->base.r_map != h1 || !listed(r1->base.r_map, "libonly.so", 0) || !listed(r1->base.r_map, "ld-linux", 0)) return fail(52, "namespace 1's list: its root, its objects, ld.so", "");
+    if (listed(r->base.r_map, "libonly.so", 0) || !listed(r->base.r_map, "libcount.so", d0.dli_fbase)) return fail(53, "namespace 0's list: its own copy only", "");
+    if (r2->base.r_map != h2 || listed(r2->base.r_map, "libonly.so", 0)) return fail(54, "namespace 2's list", "");
+    if (shared) {
+        /* One C library (ruling #9393): each namespace's list ends with its link map, then ld.so's. */
+        Dl_info dc;
+        struct link_map *t = r1->base.r_map;
+        while (t && t->l_next) t = t->l_next;
+        if (!dladdr((void *)&malloc, &dc) || !t || !strstr(t->l_name, "ld-linux") || !t->l_prev || (void *)t->l_prev->l_addr != dc.dli_fbase)
+            return fail(55, "namespace 1's list ends with the C library, then ld.so", t ? t->l_name : "");
+    }
+    ns_stop_here();
+    /* Probe N-5: the lowest free id is reused. */
+    if (dlclose(h2) != 0) return fail(60, "dlclose namespace 2's last object", dlerror());
+    if (r2->base.r_map) return fail(61, "an emptied namespace's r_map is NULL", "");
+    void *h3 = dlmopen(LM_ID_NEWLM, lib, RTLD_NOW);
+    if (!h3 || lmid(h3) != 2 || !bump_of(h3) || bump_of(h3)() != 1) return fail(62, "LM_ID_NEWLM reuses id 2 with a fresh copy", dlerror());
+    if (r1->r_next != r2 || r2->base.r_map != h3) return fail(63, "the reused namespace keeps its r_debug", "");
+    return 0;
+}
+"#;
+
+/// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-12,
+/// ruling #9393): two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
+/// report namespaces 1, 2 and 0; `dlmopen` into an existing namespace or `LM_ID_BASE` returns that
+/// namespace's handle; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
+/// a later object's relocations binding to the namespace's root);
+/// the refusal texts (`RTLD_GLOBAL` from `dlopen` inside a namespace too); the vDSO's name answered in
+/// namespace 0 only; `dlopen` from inside a namespace loads into it; one C library serves every
+/// namespace; `dladdr`, `_dl_find_object` and libgcc's unwinder work through a namespace's object;
+/// `_r_debug`'s `r_next` lists each namespace; an emptied namespace's id is reused, lowest first.
+/// With gdb installed, `info sharedlibrary` lists every namespace's copy through `r_next`.
+#[test]
+fn s27_1_c_2_dlmopen_namespaces() {
+    let Some((d, ld, libc, crt1)) = setup("namespaces") else { return };
+    let dir = d.to_str().unwrap();
+    let shared = ["-fPIC", "-shared", "-nostdlib"];
+    cc(&d, "libcount.so", LIB_COUNT, &[&shared[..], &["-fasynchronous-unwind-tables", libc.to_str().unwrap()]].concat());
+    cc(&d, "libonly.so", "int only_fn(void) { return 1; }\n", &shared);
+    cc(&d, "libother.so", "int other_fn(void) { return 2; }\n", &shared);
+    cc(&d, "libonly2.so", "int only2_fn(void) { return 3; }\n", &shared);
+    cc(&d, "libuse.so", "extern int bump(void);\nint use_bump(void) { return bump(); }\n", &shared);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    // libgcc's unwinder linked in (libgcc_eh): it finds frames through `_dl_find_object`.
+    let p = cc(&d, "nsprog", NS_PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc_eh", "-lgcc"]);
+    use std::os::unix::process::ExitStatusExt;
+    let o = Command::new(&p).args([dir, "shared"]).output().unwrap();
+    assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "namespace check {:?} failed; stderr: {}", o.status.code(), String::from_utf8_lossy(&o.stderr));
+    if !Command::new("gdb").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("SKIP: no gdb for the r_next listing");
+    } else {
+        let o = Command::new("gdb")
+            .args(["-nx", "-batch", "-ex", "set debuginfod enabled off", "-ex", "break ns_stop_here", "-ex", "run", "-ex", "info sharedlibrary", "-ex", "kill", "--args"])
+            .arg(&p)
+            .args([dir, "shared"])
+            .output()
+            .unwrap();
+        let out = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        if out.contains("ptrace: Operation not permitted") || out.contains("Couldn't get registers") {
+            eprintln!("SKIP: ptrace is not permitted here");
+        } else {
+            assert!(out.contains("Breakpoint 1, "), "gdb did not stop:\n{out}");
+            // Namespaces 0, 1 and 2 each have their copy (gdb walks r_next).
+            let copies = out.lines().filter(|l| l.contains(&format!("{dir}/libcount.so"))).count();
+            assert!(copies >= 3 && out.lines().any(|l| l.contains(&format!("{dir}/libonly.so"))), "gdb lists {copies} copies of libcount.so:\n{out}");
+        }
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
