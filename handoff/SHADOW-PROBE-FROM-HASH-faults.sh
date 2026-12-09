@@ -7,18 +7,20 @@
 set -u
 B=$1
 H=$2
+# The run environment of wl_count.sh (LANG set: the start-up that maps the registry); FAULTS_ENV overrides.
+read -r -a ENVSET <<< "${FAULTS_ENV-LANG=en_US.UTF-8 LC_CTYPE=C.UTF-8}"
 # The kits come from the counts job (wl_count.sh . seq ls-lR) queued before this one: wait up to 6 h for them.
 for _ in $(seq 360); do
-    [ -x "$HOME/wl/kit/$B-release/bin/ls" ] && [ -x "$HOME/wl/kit/$H-release/bin/ls" ] && break
+    [ -x "$HOME/wl/kit/$B-release-dyn/bin/ls" ] && [ -x "$HOME/wl/kit/$H-release-dyn/bin/ls" ] && break
     sleep 60
 done
 tmp=$(mktemp)
 one() { # <kit> <stack KiB> <off|on>: prints the page-fault count of one run
     local kit=$1 s=$2 r=$3
     if [ "$r" = off ]; then
-        (ulimit -s "$s" && setarch -R perf stat -x, -e page-faults "$kit/bin/ls" --version >/dev/null 2>"$tmp")
+        (ulimit -s "$s" && env -i HOME=/ PATH=/usr/bin:/bin "${ENVSET[@]}" setarch -R perf stat -x, -e page-faults "$kit/bin/ls" --version >/dev/null 2>"$tmp")
     else
-        (ulimit -s "$s" && perf stat -x, -e page-faults "$kit/bin/ls" --version >/dev/null 2>"$tmp")
+        (ulimit -s "$s" && env -i HOME=/ PATH=/usr/bin:/bin "${ENVSET[@]}" perf stat -x, -e page-faults "$kit/bin/ls" --version >/dev/null 2>"$tmp")
     fi
     cut -d, -f1 "$tmp" | grep -E '^[0-9]+$' | tail -1
 }
@@ -27,7 +29,7 @@ stats() {
 }
 for v in "base:$B" "head:$H"; do
     n=${v%%:*}
-    kit=$HOME/wl/kit/${v#*:}-release
+    kit=$HOME/wl/kit/${v#*:}-release-dyn
     [ -x "$kit/bin/ls" ] || { echo "no kit: $kit"; exit 2; }
     "$kit/bin/ls" --version | head -1
     line=""

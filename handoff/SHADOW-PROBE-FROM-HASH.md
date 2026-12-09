@@ -1,38 +1,37 @@
 # SHADOW-PROBE-FROM-HASH
 
-Branch `task/shadow-probe-from-hash`, code head e963d8f3b (this note and the report come in the commit after it).
+Branch `task/shadow-probe-from-hash`, code head ad5982ac7 (synced to mei:~/w/s1, tree 7bf7b501b); this note, the
+report and the fault script fix come in the commit after it.
 
 ## Done
 
-- `crates/boundary/src/thread.rs`: claim and lookup share one probe, `shadow_probe(head, tp, claim)`: they start at
-  `shadow_hash(tp)`, wrap within the chunk and move to the next chunk only when one is full. In lookup mode it stops at the
-  first empty slot (keys are never cleared and a claim takes the first empty slot of its sequence), and it never maps
-  or writes. `shadow_entry` = `shadow_probe(&SHADOW_HEAD, tp, true)` plus the selftest `NO_ROOM` check, as before.
-  `carry_initial_words` = `carry_words(&SHADOW_HEAD, tb::tp(), tb::current())`. Nothing else in the registry changed.
-- Test `crates/boundary/tests/tb_shadow_carry_probe.rs` through the selftest hook `carry_faults(index)`. It forks a
-  child and builds a fresh chunk (MADV_NOHUGEPAGE) holding an entry at hashed slot 11, 63 and 0. With the entry's pages
-  present, it counts the minor faults (RUSAGE_THREAD) of the carry plus a carry for an absent pointer with the same
-  hash. 0-1 faults are expected; the check allows up to 3. A scan from slot 0 takes about 11 faults at slot 11 and
-  about 75 at slot 63.
-- Plants file `handoff/SHADOW-PROBE-FROM-HASH-plants.txt` (4 plants; carry-scan-from-slot0 is the brief's plant).
+- `crates/boundary/src/thread.rs`: claim and lookup share one probe, `shadow_probe(head, tp, claim)`, from
+  `shadow_hash(tp)`, wrapping within the chunk, the next chunk only when one is full; lookup stops at the first empty
+  slot and never maps or writes. `carry_initial_words` returns at once when `SHADOW_HEAD` is 0 (ad5982ac7), then
+  `carry_words(&SHADOW_HEAD, tb::tp(), tb::current())`.
+- Test `crates/boundary/tests/tb_shadow_carry_probe.rs` (selftest hook `carry_faults(index)`, slots 11, 63, 0).
+- Run 4 on e963d8f3b: gate4 rc 0; plants4 4/4 CAUGHT (carry-scan-from-slot0 is the brief's plant; results in
+  `handoff/SHADOW-PROBE-FROM-HASH-plants.txt`); counts4: seq faults 150 -> 149, ls-lR 2954 -> 2944 (wl_verdict PASS),
+  startup-pair WORSE on startup_instr_c 2248 -> 2273 (+25); printf -603, setloc -846, wctype -845.
+- The +25: e963d8f3b read tp, the block and hashed before seeing that no chunk exists (the usual start); the old code
+  checked the head first. ad5982ac7 restores that order. Not yet measured.
+- Fault probe (faults5/faults6, run directly with JOBRUN_NOQUEUE=1, seconds long; faults4 waited for misnamed kits
+  `-release` instead of `-release-dyn` and was cancelled; the script is fixed and now uses wl_count's env):
+  base e0eb6cee9 vs head e963d8f3b, `ls --version`, mei (Xeon Platinum 8151):
+  ASLR off, 64 layouts: base min/med/max 105/105/106, head 106/106/107; ASLR on, 12 runs: base 104/105/107, head
+  105/107/108. The base is flat over all 64 layouts: on this host and kit `ls --version` does not reach the slot
+  scan, so the premise's spread (124 vs 134, 182-195) was not reproduced. Head is +1 on every layout (e963d8f3b).
 
-## Not done (budget: 80 calls; the mei slot queue held every job 20+ minutes)
+## Pending (queued on mei since 16:15, not started by 16:50)
 
-- The test was never run before the gate: its first job waited in the queue and was cancelled so the branch could
-  be synced. The gate and plants jobs are its first runs.
-- The brief's fault table is queued but not read: job `mei:shadow-probe-from-hash-faults4` runs
-  `handoff/SHADOW-PROBE-FROM-HASH-faults.sh <base e0eb6cee9> <head e963d8f3b>`. It waits for the counts job's kits,
-  then runs `ls --version` under perf stat page-faults. ASLR off (setarch -R), it sweeps `ulimit -s` = 256 MiB + 4k
-  KiB for k = 0..63, which moves mmap_base, and so tp, one page per step and walks the hashed slot through every
-  index. It also takes 12 runs with ASLR on. Each set gives min/median/max for base and head. Expected: the base
-  sweep spreads by about 64 faults and the head sweep is flat at about the base minimum.
-- Start-up rows: job `mei:shadow-probe-from-hash-counts4` (queued) runs `wl_count.sh . seq ls-lR` and
-  `cargo xtask startup-pair --base <base tree>`. §9's two start-up checks (`cargo xtask test`, hot_text_products)
-  were not run.
+- gate5, counts5, plants5 on ad5982ac7; startup5 (§9: `cargo xtask test`, FULL_PROFILE `hot_text_products`, then
+  `cargo xtask so` to restore the products) waits for gate5 and counts5.
 
 ## Exact next step
 
-`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate4 shadow-probe-from-hash-plants4 shadow-probe-from-hash-counts4
-shadow-probe-from-hash-faults4'`. If a gate or plants job is red, fix it. Otherwise read the faults log (sweep and ASLR
-lines) and the counts log (faults and instructions rows, the startup-pair verdict), put the table in the hand-back,
-run §9's two start-up checks, and hand back COMPLETE if head faults <= base on every row.
+`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate5 shadow-probe-from-hash-counts5 shadow-probe-from-hash-plants5
+shadow-probe-from-hash-startup5'`. Check counts5's startup-pair row startup_instr_c (must be <= 2248 + noise, verdict
+not WORSE). Then rerun the fault probe on the ad5982ac7 kit:
+`JOBRUN_NOQUEUE=1 ~/bin/jobrun shadow-probe-from-hash-faults7 probe -- bash <worktree>/handoff/SHADOW-PROBE-FROM-HASH-faults.sh
+e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 ad5982ac7<full sha>`: head must not exceed base (105) on any row; if it
+stays +1, find the page (perf record -e page-faults -d) before landing.
