@@ -183,6 +183,14 @@ pub fn starve_registry(on: bool) {
     crate::thread::starve_registry(on);
 }
 
+/// The initial thread's registry words carried into its block, on a registry of its own whose
+/// entry sits at hashed slot `index` (0-63): whether `errno` moved, and the minor page faults the
+/// carry took with the entry's and the destination's pages already present (`None`: no memory).
+/// Maps memory it never unmaps: call it only in a forked child ([`in_child`]).
+pub fn carry_faults(index: usize) -> Option<(bool, i64)> {
+    crate::thread::carry_faults(index)
+}
+
 /// The calling thread's heap cache word as the heap sees it in a process the runtime did not
 /// start: whether it has one, and the value the fast paths read (0: none).
 pub fn heap_cache_word() -> (bool, usize) {

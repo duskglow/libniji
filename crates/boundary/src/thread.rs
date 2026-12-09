@@ -527,17 +527,31 @@ fn shadow_hash(tp: usize) -> usize {
 }
 
 /// The registry entry of the thread at `tp` (the caller's), claimed if it has none; `None` when
-/// no chunk can be mapped. Linear probing in each chunk, the next chunk only once one is full.
+/// no chunk can be mapped.
 fn shadow_entry(tp: usize) -> Option<&'static Shadow> {
     #[cfg(feature = "selftest")]
     if NO_ROOM.load(Acquire) {
         return None;
     }
+    shadow_probe(&SHADOW_HEAD, tp, true)
+}
+
+/// The entry for `tp` in the registry at `head`: one probe for claiming and finding, so a lookup
+/// reads the slots a claim placed the entry by, and no others. Linear probing in each chunk from
+/// [`shadow_hash`], wrapping within the chunk, the next chunk only once one is full. `claim`: an
+/// empty slot is taken (a missing chunk is mapped; `None` when none can be). Otherwise the entry
+/// is only found: an empty slot or a missing chunk ends the search with `None` (keys are never
+/// cleared and a claim takes the first empty slot of its sequence, so the entry is in no later
+/// slot or chunk), and nothing is mapped or written.
+fn shadow_probe(head: &AtomicUsize, tp: usize, claim: bool) -> Option<&'static Shadow> {
     let start = shadow_hash(tp);
-    let mut link = &SHADOW_HEAD;
+    let mut link = head;
     loop {
         let mut c = link.load(Acquire);
         if c == 0 {
+            if !claim {
+                return None;
+            }
             let len = size_of::<ShadowChunk>().next_multiple_of(PAGE);
             let m = raw::mmap(0, len, prot_rw(), i32::try_from(MAP_PRIVATE | MAP_ANONYMOUS).unwrap_or(0), -1, 0).ok()?;
             c = match link.compare_exchange(0, m, AcqRel, Acquire) {
@@ -553,6 +567,7 @@ fn shadow_entry(tp: usize) -> Option<&'static Shadow> {
             let s = chunk.slots.get((start + k) % SHADOWS)?;
             match s.key.load(Acquire) {
                 key if key == tp => return Some(s),
+                0 if !claim => return None,
                 0 => match s.key.compare_exchange(0, tp, AcqRel, Acquire) {
                     Ok(_) => return Some(s),
                     Err(key) if key == tp => return Some(s),
@@ -579,19 +594,17 @@ fn shadow_entry(tp: usize) -> Option<&'static Shadow> {
 #[cold]
 #[inline(never)]
 fn carry_initial_words() {
-    let mut c = SHADOW_HEAD.load(Acquire);
-    let tp = tb::tp();
-    let s = loop {
-        if c == 0 {
-            return;
-        }
-        let chunk = tb::shadow_chunk_at(c);
-        if let Some(s) = chunk.slots.iter().find(|s| s.key.load(Acquire) == tp) {
-            break s;
-        }
-        c = chunk.next.load(Acquire);
-    };
-    let (from, to) = (&s.block, tb::current());
+    carry_words(&SHADOW_HEAD, tb::tp(), tb::current());
+}
+
+/// [`carry_initial_words`] for the thread at `tp` in the registry at `head`, into `to`. The entry
+/// is found by [`shadow_probe`], as [`shadow_entry`] placed it: the search reads the slots from
+/// the thread's hashed index to its entry, not the chunk from slot 0 (each slot spans a page, so
+/// that faulted in one page per slot before the entry, SHADOW-PROBE-FROM-HASH).
+#[cfg_attr(not(any(feature = "runtime", feature = "selftest")), allow(dead_code))]
+fn carry_words(head: &AtomicUsize, tp: usize, to: &'static niji_rt::tls::ThreadBlock) {
+    let Some(s) = shadow_probe(head, tp, false) else { return };
+    let from = &s.block;
     let move_word = |f: &AtomicUsize, t: &AtomicUsize| match f.swap(0, AcqRel) {
         0 => {}
         v => t.store(v, Release),
@@ -613,6 +626,44 @@ fn carry_initial_words() {
         0 => {}
         v => to.node.store(v, Release),
     }
+}
+
+/// `selftest` only (SHADOW-PROBE-FROM-HASH): [`carry_words`] on a registry of its own, a fresh
+/// chunk (`MADV_NOHUGEPAGE`, so each page faults alone) with a thread whose pointer hashes to
+/// `index` (0-63) and whose `errno` is 4242. Every page of its entry and of the destination entry
+/// is written first, and the same carry runs once on a second fresh chunk (the code's pages), so
+/// a carry that reads only the slots the probe placed the entry by takes no page fault. Then a
+/// carry for a pointer with no entry that hashes to `index` too: it reads the empty slot after the
+/// entry (one fresh page) and stops, claiming nothing. The answer: whether `errno` moved
+/// (destination 4242, entry 0) and the empty slot stayed free, and the minor faults of both.
+/// The chunks stay mapped (their entries are `'static`): call it in a forked child only.
+#[cfg(feature = "selftest")]
+pub(crate) fn carry_faults(index: usize) -> Option<(bool, i64)> {
+    use niji_kernel::uapi::RUSAGE_THREAD;
+    let len = size_of::<ShadowChunk>().next_multiple_of(PAGE);
+    // Pointers 64 pages apart from page `index`: `shadow_hash` gives `index`, never key 0.
+    let tp = (index % SHADOWS + SHADOWS) << 12;
+    let to_tp = ((index + SHADOWS / 2) % SHADOWS + SHADOWS) << 12;
+    let mut faults = 0;
+    let mut moved = false;
+    for _ in 0..2 {
+        let m = raw::mmap(0, len, prot_rw(), i32::try_from(MAP_PRIVATE | MAP_ANONYMOUS).unwrap_or(0), -1, 0).ok()?;
+        raw::madvise(m, len, i32::try_from(MADV_NOHUGEPAGE).unwrap_or(0)).ok()?;
+        let head = AtomicUsize::new(m);
+        let (from, to) = (shadow_probe(&head, tp, true)?, shadow_probe(&head, to_tp, true)?);
+        clear_words(&from.block);
+        clear_words(&to.block);
+        from.block.errno.store(4242, Release);
+        let before = CSys.getrusage(RUSAGE_THREAD).ok()?.minflt;
+        carry_words(&head, tp, &to.block);
+        // A thread with no entry, hashing to `index` too: the search reads the entry's slot and
+        // the empty one after it (one fresh page), claims nothing and ends there.
+        carry_words(&head, tp + (2 * SHADOWS << 12), &to.block);
+        faults = CSys.getrusage(RUSAGE_THREAD).ok()?.minflt.wrapping_sub(before);
+        let after = tb::shadow_chunk_at(m).slots.get((index + 1) % SHADOWS)?;
+        moved = to.block.errno.load(Acquire) == 4242 && from.block.errno.load(Acquire) == 0 && after.key.load(Acquire) == 0;
+    }
+    Some((moved, faults))
 }
 
 /// In a process the runtime did not start: the calling thread, which `create` made, keeps its
