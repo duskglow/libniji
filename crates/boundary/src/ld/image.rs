@@ -125,8 +125,9 @@ type RecSyms = niji_ld::symbols::Object<'static>;
 // The arena hands out 16-byte aligned ranges; the lookup views follow the readers.
 const _: () = assert!(align_of::<RecObj>() <= 16 && align_of::<RecSyms>() <= 16 && size_of::<RecObj>() % align_of::<RecSyms>() == 0);
 
-/// Room for `len` start-time records ([`RECS_AT`]); false without it (the start then releases its
-/// views as before). `link` calls it once, after the last change to its views.
+/// Room for `len` start-time records ([`RECS_AT`]); false without it (the start then keeps its
+/// lookup views on its stack and releases its views as before). `link` calls it once, when it knows
+/// its objects, before it builds their lookup views ([`record_syms`]).
 pub(super) fn records_open(len: usize) -> bool {
     let each = size_of::<RecObj>().wrapping_add(size_of::<RecSyms>());
     let Some(at) = (1..=64).contains(&len).then(|| len.checked_mul(each)).flatten().and_then(arena_take) else { return false };
@@ -140,8 +141,9 @@ fn rec_slot<T>(at: usize, k: usize) -> *mut T {
     core::ptr::with_exposed_provenance_mut::<T>(at.wrapping_add(k.wrapping_mul(size_of::<T>())))
 }
 
-/// Write record slot `p` ([`rec_slot`] of a slot below [`RECS_LEN`]) while no slice of the records
-/// exists: by `link` (before any other thread and any reader) or by [`start_records`]'s lock holder
+/// Write record slot `p` ([`rec_slot`] of a slot below [`RECS_LEN`]) while no live slice covers it:
+/// by `link` (before any other thread and any reader; its own slice, [`records_syms`], is made after
+/// its writes and dies with it) or by [`start_records`]'s lock holder on a slot not yet ready,
 /// before it hands the slices out.
 fn rec_write<T>(p: *mut T, v: T) {
     // UNSAFE(slice): one record slot in the scratch arena, written before any reader exists.
@@ -149,7 +151,7 @@ fn rec_write<T>(p: *mut T, v: T) {
     // SAFETY: `p` lies inside the `RECS_LEN * (size_of Obj + size_of Object)` bytes of `ARENA` that
     // `records_open` took (16-byte aligned, handed out once, writable through the address: atomic words
     // never used as words) and is aligned (the sizes are multiples of the alignments, asserted above);
-    // the callers write only before any slice of the records is handed out (function documentation).
+    // no live slice covers the slot while it is written (function documentation).
     unsafe {
         p.write(v);
     }
@@ -166,42 +168,61 @@ fn rec_read<T: Copy>(p: *mut T) -> T {
     }
 }
 
-/// The `len` records of `T` at `at`, every one written and ready ([`start_records`]).
+/// The `len` records of `T` at `at`, every one written: ready ([`start_records`]), or `link`'s lookup
+/// views for its own use while it runs ([`records_syms`]).
 fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
     // UNSAFE(slice): the complete records, shared for the process's lifetime.
     #[allow(unsafe_code)]
     // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took, never handed out again
-    // or unmapped (a static), are aligned, and are each written and ready ([`start_records`]'s loop); a
-    // ready slot is never written again, so shared slices of them are sound for the process's lifetime.
+    // or unmapped (a static), are aligned, and are each written (function documentation); a ready slot
+    // is never written again, and `link`'s slice of slots not yet ready is not used after `link` ends
+    // (it never returns), before `start_records` writes one.
     unsafe {
         core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at), len)
     }
 }
 
-/// Keep `link`'s views of start-time object `k` as its record ([`records_open`] made room).
-pub(super) fn record_keep(k: usize, o: &RecObj, s: &RecSyms) {
+/// Write `link`'s lookup view of start-time object `k` into its record ([`records_open`] made room):
+/// `link` builds the views there, so keeping them copies nothing. Not yet a kept record
+/// ([`record_keep`]).
+pub(super) fn record_syms(k: usize, s: RecSyms) {
+    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
+    if at != 0 && k < len {
+        rec_write(rec_slot::<RecSyms>(at.wrapping_add(len.wrapping_mul(size_of::<RecObj>())), k), s);
+    }
+}
+
+/// The first `n` lookup views [`record_syms`] wrote, for `link`'s own use while it runs (`None`
+/// without records or with fewer than `n`). `link` never returns (it enters the program), so the
+/// slice is dead before [`start_records`] writes a slot again.
+pub(super) fn records_syms(n: usize) -> Option<&'static [RecSyms]> {
+    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
+    (at != 0 && n <= len).then(|| rec_slice(at.wrapping_add(len.wrapping_mul(size_of::<RecObj>())), n))
+}
+
+/// Keep start-time object `k`'s record: its reader `o` with the lookup view [`record_syms`] wrote.
+pub(super) fn record_keep(k: usize, o: &RecObj) {
     let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
     if at == 0 || k >= len {
         return;
     }
     rec_write(rec_slot::<RecObj>(at, k), *o);
-    rec_write(rec_slot::<RecSyms>(at.wrapping_add(len.wrapping_mul(size_of::<RecObj>())), k), *s);
     RECS_KEPT.fetch_or(1u64.wrapping_shl(u32::try_from(k).unwrap_or(0)), Relaxed);
 }
 
-/// The start-time objects' records for `len` objects, all complete: a record `link` kept is passed to
-/// `make` as `Some` (it returns the adopted record), a missing one as `None` (it reads the object
-/// again). `None` without records for `len` objects or when `make` fails. Only the holder of the
+/// The start-time objects' first `upto` records of `len` (`upto <= len`), all complete: a record
+/// `link` kept is passed to `make` as `Some` (it returns the adopted record), a missing one as `None`
+/// (it reads the object again). `None` without records for `len` objects or when `make` fails. Only the holder of the
 /// loader's `STATE` lock calls this: every write happens before the first slice is handed out, and a
 /// slot made ready is never written again.
-pub(super) fn start_records(len: usize, mut make: impl FnMut(usize, Option<(RecObj, RecSyms)>) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
+pub(super) fn start_records(len: usize, upto: usize, mut make: impl FnMut(usize, Option<(RecObj, RecSyms)>) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
     let at = RECS_AT.load(Relaxed);
-    if at == 0 || RECS_LEN.load(Relaxed) != len {
+    if at == 0 || RECS_LEN.load(Relaxed) != len || upto > len {
         return None;
     }
     let syms_at = at.wrapping_add(len.wrapping_mul(size_of::<RecObj>()));
     let kept = RECS_KEPT.load(Relaxed);
-    for k in 0..len {
+    for k in 0..upto {
         let bit = 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0));
         if RECS_READY.load(Relaxed) & bit != 0 {
             continue;
@@ -213,7 +234,7 @@ pub(super) fn start_records(len: usize, mut make: impl FnMut(usize, Option<(RecO
         rec_write(ps, s);
         RECS_READY.fetch_or(bit, Relaxed);
     }
-    Some((rec_slice(at, len), rec_slice(syms_at, len)))
+    Some((rec_slice(at, upto), rec_slice(syms_at, upto)))
 }
 
 /// `len` bytes of [`ARENA`] not handed out before (16-byte aligned), or `None` when they do not fit.
@@ -469,7 +490,7 @@ fn image_spans(
 pub(super) fn parse<'a>(file: &'static [u8], name: &'a [u8], bias: u64) -> niji_ld::reloc::Obj<'a> {
     let elf = niji_ld::elf::Elf::parse::<Native>(file).unwrap_or_else(|_| fail_with(&[name, b": not a valid ELF file for this machine\n"], program::FAILURE));
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj { elf, dynm, bias, name, tls: None }
+    niji_ld::reloc::Obj::new(elf, dynm, bias, name, None)
 }
 
 /// The interpreter as an object of the scope (D-27.20), read from its own memory image like the
@@ -485,7 +506,7 @@ pub(super) fn own_object(name: &'static [u8], maps: &mut [(usize, usize)]) -> ni
     let me = start::Program { phdr: base.wrapping_add(usize::try_from(phoff).unwrap_or(usize::MAX)), phnum, entry: 0 };
     let elf = image_view(&me, base, name, maps, true);
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj { elf, dynm, bias: u64::try_from(base).unwrap_or(0), name, tls: None }
+    niji_ld::reloc::Obj::new(elf, dynm, u64::try_from(base).unwrap_or(0), name, None)
 }
 
 /// The program's COPY of each of `niji_ld::reloc::NOTED_COPIES` (0: none), noted while the

@@ -76,7 +76,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // Each object's run-time program header table (address, count), for `dlopen` (DL-16a).
     let mut phdrs: Table<(usize, usize), INLINE> = Table::new((prog.phdr, prog.phnum));
     let dynm = image.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    let first = Obj { elf: image, dynm, bias: u64::try_from(bias).unwrap_or(0), name, tls: None };
+    let first = Obj::new(image, dynm, u64::try_from(bias).unwrap_or(0), name, None);
     let mut objs: Table<Obj<'static>, INLINE> = Table::new(first);
     // Entry 0, the program, in every per-object table (inline: nothing can fail).
     let grown = [parent.reserve(1), paths.reserve(1), ids.reserve(1), phdrs.reserve(1), objs.reserve(1)];
@@ -111,7 +111,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             let bare = !name.contains(&b'/');
             // A name already loaded; a bare name also matches a loaded object's DT_SONAME (as the
             // dependency list and `dlopen` match it).
-            if let Some(j) = objs[..n].iter().position(|o| o.name == name || (bare && dyn_string(&o.dynm, elf::dt::SONAME) == Some(name))) {
+            if let Some(j) = objs[..n].iter().position(|o| o.name == name || (bare && o.soname == Some(name))) {
                 if pre.is_none() {
                     edge(q, j, name);
                 }
@@ -301,7 +301,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             };
             ids[n] = id;
             phdrs[n] = (usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
-            objs[n] = niji_ld::reloc::Obj { elf, dynm, bias: loaded.bias, name, tls: None };
+            objs[n] = Obj::new(elf, dynm, loaded.bias, name, None);
             parent[n] = q;
             if pre.is_none() {
                 edge(q, n, name);
@@ -358,15 +358,38 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         }
     }
     // The program's view: its canonical PLT entries define their functions (DL-CANONICAL-PLT).
-    let mut first_sym = niji_ld::symbols::Object::new(objs[0].dynm).unwrap_or_else(|_| fail_with(&[objs[0].name, b": malformed symbol tables\n"], program::FAILURE));
-    first_sym.mark_program();
-    let mut syms: Table<niji_ld::symbols::Object<'static>, INLINE> = Table::new(first_sym);
-    let mut global: Table<usize, INLINE> = Table::new(0);
-    if syms.reserve(n).is_err() || global.reserve(n).is_err() {
+    let view = |k: usize, o: &Obj<'static>| {
+        let mut s = niji_ld::symbols::Object::new(o.dynm).unwrap_or_else(|_| fail_with(&[o.name, b": malformed symbol tables\n"], program::FAILURE));
+        if k == 0 {
+            s.mark_program();
+        }
+        s
+    };
+    // Each object's lookup view, built in its record when the arena has room for the records
+    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else on the stack. `ld.so`
+    // joins last when no object named it; its record is made at adoption.
+    let total = if interp.is_some() { n } else { n + 1 };
+    let first_view = view(0, &objs[0]);
+    let mut stack_syms: Table<niji_ld::symbols::Object<'static>, INLINE> = Table::new(first_view);
+    let in_records = super::image::records_open(total);
+    if in_records {
+        for (k, o) in objs.iter().enumerate() {
+            super::image::record_syms(k, if k == 0 { first_view } else { view(k, o) });
+        }
+    } else if stack_syms.reserve(n).is_ok() {
+        for (s, (k, o)) in stack_syms.iter_mut().zip(objs.iter().enumerate()).skip(1) {
+            *s = view(k, o);
+        }
+    } else {
         no_memory(prog_name);
     }
-    for (s, o) in syms.iter_mut().zip(objs).skip(1) {
-        *s = niji_ld::symbols::Object::new(o.dynm).unwrap_or_else(|_| fail_with(&[o.name, b": malformed symbol tables\n"], program::FAILURE));
+    let syms: &[niji_ld::symbols::Object<'static>] = match super::image::records_syms(n).filter(|_| in_records) {
+        Some(s) => s,
+        None => &stack_syms[..n],
+    };
+    let mut global: Table<usize, INLINE> = Table::new(0);
+    if global.reserve(n).is_err() {
+        no_memory(prog_name);
     }
     // The C library's private interface (NIJI_PRIVATE, L14-10, D-27.22): a library from another
     // build is refused before any of its code runs or any relocation is applied.
@@ -430,14 +453,13 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // start-time link maps' names (DL-23).
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
-    // Each object's reader and lookup view, kept as its record for the first `dlsym` or `dlopen`
-    // (LOADER-OBJECT-RECORD, D-27.113): with their scratch mappings, which are then not released.
-    // `ld.so` joins last when no object named it; its record is made at adoption.
-    let total = if interp.is_some() { n } else { n + 1 };
-    let kept = super::image::records_open(total);
+    // Each object's reader joins its lookup view as its record for the first `dlsym` or `dlopen`
+    // (LOADER-OBJECT-RECORD, D-27.113), with their scratch mappings, which are then not released.
+    // An object read from a whole-file view (released below) keeps none.
+    let kept = in_records;
     if kept {
         for k in (0..n).filter(|&k| keepable.checked_shr(u32::try_from(k).unwrap_or(u32::MAX)).unwrap_or(0) & 1 != 0) {
-            super::image::record_keep(k, &objs[k], &syms[k]);
+            super::image::record_keep(k, &objs[k]);
         }
     }
     let (view_maps, scratch_maps) = if kept { (&[][..], &[][..]) } else { (&vmaps[..nv], &views[..]) };

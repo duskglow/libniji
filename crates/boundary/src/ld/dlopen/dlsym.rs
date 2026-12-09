@@ -107,14 +107,26 @@ fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
 /// the name is not defined there, or the definition needs the loader's state (`STB_GNU_UNIQUE`:
 /// its pin; `STT_TLS`: the thread's block): [`find_locked`] then answers, texts included.
 fn find_at_start(name: usize, version: usize) -> Option<Answer> {
-    let (objs, syms) = super::start_scope()?;
     let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
     let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
+    let request = Request::new(sym, want);
     let mut order = [0usize; CAP];
-    for (k, o) in order.iter_mut().enumerate().take(syms.len()) {
+    for (k, o) in order.iter_mut().enumerate().take(super::START_N.load(core::sync::atomic::Ordering::Relaxed).saturating_add(1)) {
         *o = k;
     }
-    let found = symbols::lookup(syms, Scope::global(order.get(..syms.len())?), &Request::new(sym, want), &mut symbols::ScopeOrder).ok()??;
+    let lookup = |syms: &[symbols::Object<'static>]| symbols::lookup(syms, Scope::global(order.get(..syms.len())?), &request, &mut symbols::ScopeOrder).ok();
+    // The scope without `ld.so` joining last first ([`super::start_scope`]): the first definition in
+    // scope order is the same answer; `ld.so` is read only on a miss.
+    let (mut objs, syms) = super::start_scope(false)?;
+    let mut found = lookup(syms)?;
+    if found.is_none() {
+        let (all_objs, all_syms) = super::start_scope(true)?;
+        if all_syms.len() > syms.len() {
+            objs = all_objs;
+            found = lookup(all_syms)?;
+        }
+    }
+    let found = found?;
     let st = found.def.st;
     if st.bind() == STB_GNU_UNIQUE || st.kind() == STT_TLS {
         return None;
@@ -303,7 +315,7 @@ fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
 pub(super) fn start_path(l: &Loader, i: usize, out: &mut PathBuf) -> bool {
     let Some(node) = l.nodes.get(i) else { return false };
     let id = (node.dev, node.ino);
-    let soname = l.objs_upto(l.n).get(i).and_then(super::soname);
+    let soname = l.objs_upto(l.n).get(i).and_then(|o| o.soname);
     let env = Env::read();
     let ctx = env.ctx();
     for q in 0..l.n_start {
