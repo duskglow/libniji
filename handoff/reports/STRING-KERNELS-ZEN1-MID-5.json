@@ -1,7 +1,7 @@
 {"task": "STRING-KERNELS-ZEN1-MID-5",
  "result": "CI startup_instr_c red fixed at its cause: the D-4.72 span word is written once per decision from init_with's own values, and the static start decides the CPU paths once (#9905); Zen 1 startup_instr_c -117 vs next (CI estimate 2119 vs limit 2237, limit unchanged), printf -61, setloc -156, wctype -160",
  "branch": "task/string-kernels-zen1-mid-5",
- "head": null,
+ "head": "9278cacef",
  "jobs": [{"host": "mei", "label": "string-kernels-zen1-mid-5-gate-3"},
           {"host": "mei", "label": "string-kernels-zen1-mid-5-plants-3"},
           {"host": "mei", "label": "string-kernels-zen1-mid-5-sky-pair-2"},
