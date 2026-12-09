@@ -1,0 +1,36 @@
+{
+ "task": "FSTREE-ELOOP-FLAKE",
+ "result": "cause reproduced: a host-wide mount-table change makes the kernel walk a path again with both walks' links counted, so 21-40-link chains can answer ELOOP; the probe now asks an early ELOOP again until a walk resolves (10000-walk budget, coordinator ruling #9791)",
+ "branch": "task/fstree-eloop-flake",
+ "head": null,
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "fstree-eloop-flake-gate3"
+  },
+  {
+   "host": "shiki",
+   "label": "fstree-eloop-flake-plants3"
+  },
+  {
+   "host": "shiki",
+   "label": "fstree-eloop-flake-loop"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Real programs can see a spurious ELOOP for a 21-40-link lookup under concurrent mount activity anywhere on the host (kernel behaviour, reproduced black box: fstree-eloop-repro2); not libniji's to fix.",
+  "The loop ran on shiki, not the CI gate host class (story jobs are kept off it); the load was a parallel release build loop plus 4 unprivileged mount/umount loops, the reproduced trigger."
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "fstree_equals_the_reference spurious early-ELOOP failures (CI train 1154, 12-08 gate)",
+   "before": null,
+   "after": null,
+   "unit": "flake",
+   "measured": false
+  }
+ ]
+}
