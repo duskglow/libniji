@@ -1,0 +1,3 @@
+# RELEASE-WINDOWS-HEADROOM: plants on the in-place growth moved out of Heap::refill into Heap::grow_in_place.
+opened-word-not-searched | crates/rt/src/heap.rs | perl:s/k\.set_class\(c, K_FREE, k\.class\(c, K_FREE\) \x7c 1u64 << \(\(end >> GROUP_SHIFT\) & 63\)\);// | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+no-partial-reuse | crates/rt/src/heap.rs | lit:if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) { ==> if true { | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
