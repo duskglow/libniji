@@ -37,9 +37,11 @@
 /* Per-call ceilings (instructions, loop bookkeeping included), measured on Zen 1 host (CANCEL-FAST):
  * read/write/pread/pwrite 58-63 on the fast path, read 79 through the former path
  * (cancel::point after the eight-argument window); close 72-75. CANCEL-FAST-2 (direct entries,
- * machine/points.S): read 36, write 39, pread 36, pwrite 39, close 32; the Rust path (niji_read_rest) 59. */
+ * machine/points.S): read 36, write 39, pread 36, pwrite 39, close 32; the Rust path (niji_read_rest) 59.
+ * SYSCALL-WRAPPER-PLAIN-PATH (plain path, no request yet): read 24, write 27, pread 24, pwrite 27;
+ * PLAIN_CEILING is the largest of them + 2, below the full path (36-39). */
 #define K 8
-#define PLAIN_CEILING 30
+#define PLAIN_CEILING 29
 
 static ssize_t (*volatile f_read)(int, void *, size_t) = read;
 static ssize_t (*volatile f_write)(int, const void *, size_t) = write;
