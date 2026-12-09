@@ -5187,6 +5187,14 @@ mod no_heap {
             let r = wide(&mut wbuf, max, &wnul(f), &mut va(&args));
             assert_eq!((r.rc, r.err), (-1, 7), "swprintf {f:?} into {max} units");
         }
+        // A result of exactly `max` units leaves no place for the terminator: -1 too (C17
+        // 7.29.2.3p3, "n or more wide characters"; probe: the reference returns -1 for `L"hello"`
+        // into 5 units and 5 into 6). The errno at exact fit is not asserted: the reference leaves
+        // it as it was there, libniji sets E2BIG (D-12.33).
+        let r = wide(&mut wbuf, 5, &wnul("hello"), &mut va(&[]));
+        assert_eq!(r.rc, -1, "swprintf \"hello\" into 5 units");
+        let r = wide(&mut wbuf, 6, &wnul("hello"), &mut va(&[]));
+        assert_eq!(r.rc, 5, "swprintf \"hello\" into 6 units");
     }
 
     /// The text of one narrow call (allocation allowed).
