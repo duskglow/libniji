@@ -34,7 +34,7 @@ ls -43.9k, vim -126.6k, python3 -64.2k, dlopen-52 -666k); faults +1 on probe-loc
 
 ## Jobs (keke)
 * ld-elf-view-once-gate-2 (37bd745be, direct tier; waits for cbt-6's build marker): PENDING at hand-back.
-* ld-elf-view-once-plants-3 (13 plants, `~/work/LD-ELF-VIEW-ONCE/plants.txt` = handoff plants file): PENDING (queued).
+* ld-elf-view-once-plants-4 (13 plants, `~/work/LD-ELF-VIEW-ONCE/plants.txt` = handoff plants file): PENDING (plants-3 died queued: its ssh session was ended).
   Its results.txt goes to handoff/LD-ELF-VIEW-ONCE-plants.txt.
 * ld-elf-view-once-cbt-6 (build new4, none trace, counts, ls trace): ls trace PENDING.
 * SUPERSEDED: gate (rc 1: cbt-5's product build ran under its tests in the same role dir: products missing),
