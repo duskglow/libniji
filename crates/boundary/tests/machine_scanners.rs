@@ -493,13 +493,15 @@ fn memchr_finds_the_first_match_inside_the_bound_at_every_alignment_length_and_p
     let rescans = selftest::rescans();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
-        // Offsets from a 256-aligned base: every residue mod 64, and two in each other quarter
+        // Offsets from a page-aligned base: every residue mod 64, and two in each other quarter
         // of 256. The AVX2 path steps from (s & -64) + 128 to a 256-aligned address with a
         // 64-byte group, a 128-byte group, both or neither, chosen by s mod 256: each choice is
-        // taken at some offset whatever address the allocator returns.
-        let mut buf = vec![0u8; 256 + 256 + 700 + 64];
-        let base = buf.as_ptr().align_offset(256);
-        for align in (0..64).chain([64, 97, 128, 161, 192, 255]).map(|off| base + off) {
+        // taken at some offset whatever address the allocator returns. Page offsets past 4032
+        // take the masked head instead (its aligned group, then the same steps); the region
+        // continues into the next page of the buffer.
+        let mut buf = vec![0u8; 4096 + 4096 + 700 + 64];
+        let base = buf.as_ptr().align_offset(4096);
+        for align in (0..64).chain([64, 97, 128, 161, 192, 255, 4033, 4064, 4095]).map(|off| base + off) {
             for n in (0..=300).chain(BOUNDED_LENGTHS) {
                 // The target byte everywhere outside the region: a load outside it would match.
                 buf.fill(b'#');
