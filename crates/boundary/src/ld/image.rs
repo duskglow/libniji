@@ -71,10 +71,11 @@ pub(super) fn open_file(path: usize) -> Option<(i32, usize, &'static [u8], FileI
 
 /// Bytes of the scratch arena ([`scratch`]): the start's image views (each object's header table,
 /// span list and dynamic array: about 1.4 KiB for a typical object) and each start dependency's
-/// headers as read from its file ([`open_start`], about 0.8 KiB). Four pages, untouched (so
-/// costing nothing) past what a start uses: room for about eight objects before the views fall
-/// back to their own mappings.
-const ARENA_LEN: usize = 16384;
+/// headers as read from its file ([`open_start`], about 0.8 KiB), then the start-time objects'
+/// records ([`records_open`], about 0.6 KiB each). Eight pages, untouched (so costing nothing)
+/// past what a start uses: room for the views and records of about a dozen objects before the
+/// views fall back to their own mappings and the lookup views to a table of their own.
+const ARENA_LEN: usize = 32768;
 
 /// The scratch arena: zero-filled loader data, page-aligned so it costs at most one page. Atomic
 /// words, so the bytes may be written through the address ([`scratch`] hands each range out once).
@@ -102,6 +103,154 @@ fn arena_give_back(tail: &'static mut [u8]) {
             let _ = ARENA_USED.compare_exchange(end, keep, Relaxed, Relaxed);
         }
     }
+}
+
+/// The start-time objects' records (LOADER-OBJECT-RECORD, D-27.113): each object's lookup view
+/// (`Object`) as `link` derived it, kept for the process with its load bias, so the first `dlsym` or
+/// `dlopen` takes them over instead of reading the images and walking the tables again. In the
+/// scratch arena after the start's views (no mapping of their own): `[u64; RECS_LEN]` (the biases),
+/// then `[Object; RECS_LEN]`, then room for `[Obj; RECS_LEN]`, one per start-time object (`ld.so`
+/// joining last included: its view, last, is written at adoption, so the bytes the start writes
+/// end at the last view `link` builds). The start writes the views and biases only: an object's reader
+/// (`Obj`) is its view's dynamic section's reader ([`niji_ld::elf::Dynamic::elf`]), so the readers are
+/// written when the records are adopted ([`start_records`]), and a start that never adopts them
+/// never touches their pages (LOADER-OBJECT-RECORD-2: written at the start, they took one page more
+/// than the start's views). 0: none (the arena had no room, more than 64 objects, or `link` did not
+/// run); the callers then read the images again.
+static RECS_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// The number of records at [`RECS_AT`].
+static RECS_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Bit `k`: record `k` holds `link`'s view and bias (written by [`record_syms`] and [`record_keep`];
+/// its reader, name and TLS place are made at adoption).
+static RECS_KEPT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Bit `k`: record `k` is complete ([`start_records`]); never written again.
+static RECS_READY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+type RecObj = niji_ld::reloc::Obj<'static>;
+type RecSyms = niji_ld::symbols::Object<'static>;
+// The arena hands out 16-byte aligned ranges; the lookup views follow the biases (`len` words: any
+// multiple of 8 bytes), the readers the views (a multiple of 8 bytes each), so each array is aligned
+// when 8 bytes suffice.
+const _: () = assert!(align_of::<RecSyms>() <= 8 && size_of::<RecSyms>() % 8 == 0 && align_of::<RecObj>() <= 8 && align_of::<u64>() == 8);
+
+/// Where the record arrays of `len` records at `at` start: (lookup views, biases, readers).
+fn rec_parts(at: usize, len: usize) -> (usize, usize, usize) {
+    let views = at.wrapping_add(len.wrapping_mul(size_of::<u64>()));
+    (views, at, views.wrapping_add(len.wrapping_mul(size_of::<RecSyms>())))
+}
+
+/// Room for `len` start-time records ([`RECS_AT`]); false without it (the start then keeps its
+/// lookup views on its stack and releases its views as before). `link` calls it once, when it knows
+/// its objects, before it builds their lookup views ([`record_syms`]). The readers' room is taken
+/// here too, so adoption always finds it; untouched until then, it costs no page.
+pub(super) fn records_open(len: usize) -> bool {
+    let each = size_of::<RecSyms>().wrapping_add(size_of::<u64>()).wrapping_add(size_of::<RecObj>());
+    let Some(at) = (1..=64).contains(&len).then(|| len.checked_mul(each)).flatten().and_then(arena_take) else { return false };
+    RECS_LEN.store(len, Relaxed);
+    RECS_AT.store(at, Relaxed);
+    true
+}
+
+/// Slot `k` of the record array of `T`s at `at` (an address inside the range [`records_open`] took).
+fn rec_slot<T>(at: usize, k: usize) -> *mut T {
+    core::ptr::with_exposed_provenance_mut::<T>(at.wrapping_add(k.wrapping_mul(size_of::<T>())))
+}
+
+/// Write record slot `p` ([`rec_slot`] of a slot below [`RECS_LEN`]) while no live slice covers it:
+/// by `link` (before any other thread and any reader; its own slice, [`records_syms`], is made after
+/// its writes and dies with it) or by [`start_records`]'s lock holder on a slot not yet ready,
+/// before it hands the slices out.
+fn rec_write<T>(p: *mut T, v: T) {
+    // UNSAFE(slice): one record slot in the scratch arena, written before any reader exists.
+    #[allow(unsafe_code)]
+    // SAFETY: `p` lies inside the `RECS_LEN * (size_of Object + 8 + size_of Obj)` bytes of `ARENA` that
+    // `records_open` took (16-byte aligned, handed out once, writable through the address: atomic words
+    // never used as words) and is aligned (each array starts at a multiple of its type's alignment,
+    // asserted above); no live slice covers the slot while it is written (function documentation).
+    unsafe {
+        p.write(v);
+    }
+}
+
+/// The `len` records of `T` at `at`, every one written: ready ([`start_records`]), `link`'s lookup
+/// views for its own use while it runs ([`records_syms`]), or one kept slot [`start_records`] reads
+/// before it is ready.
+fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
+    // UNSAFE(slice): the complete records, shared for the process's lifetime.
+    #[allow(unsafe_code)]
+    // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took (a static, never unmapped
+    // or handed out again), aligned and each written (function documentation); a ready slot is never written
+    // again, `link`'s slice dies with `link` (it never returns) before `start_records` writes, and a kept
+    // slot read before it is ready is copied out at once, before any write.
+    unsafe {
+        core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at), len)
+    }
+}
+
+/// Write `link`'s lookup view of start-time object `k` into its record ([`records_open`] made room):
+/// `link` builds the views there, so keeping them copies nothing. Not yet a kept record
+/// ([`record_keep`]).
+pub(super) fn record_syms(k: usize, s: RecSyms) {
+    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
+    if at != 0 && k < len {
+        rec_write(rec_slot::<RecSyms>(rec_parts(at, len).0, k), s);
+    }
+}
+
+/// The first `n` lookup views [`record_syms`] wrote, for `link`'s own use while it runs (`None`
+/// without records or with fewer than `n`). `link` never returns (it enters the program), so the
+/// slice is dead before [`start_records`] writes a slot again.
+pub(super) fn records_syms(n: usize) -> Option<&'static [RecSyms]> {
+    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
+    (at != 0 && n <= len).then(|| rec_slice(rec_parts(at, len).0, n))
+}
+
+/// Keep start-time object `k`'s record: the lookup view [`record_syms`] wrote, with the object's load
+/// `bias`. Its reader is the view's own ([`start_records`]).
+pub(super) fn record_keep(k: usize, bias: u64) {
+    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
+    if at == 0 || k >= len {
+        return;
+    }
+    rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias);
+    RECS_KEPT.fetch_or(1u64.wrapping_shl(u32::try_from(k).unwrap_or(0)), Relaxed);
+}
+
+/// The start-time objects' first `upto` records of `len` (`upto <= len`), all complete: a record
+/// `link` kept gets its reader (its view's dynamic section's) and is completed by `adopt` (its lookup
+/// view is already whole), a missing one is made by `make` (it reads the object again). `None`
+/// without records for `len` objects or when `make` fails. Only the holder of the loader's `STATE`
+/// lock calls this: every write happens before the first slice is handed out, and a slot made ready
+/// is never written again.
+pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize, &mut RecObj), mut make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
+    let at = RECS_AT.load(Relaxed);
+    if at == 0 || RECS_LEN.load(Relaxed) != len || upto > len {
+        return None;
+    }
+    let (syms_at, biases_at, objs_at) = rec_parts(at, len);
+    let kept = RECS_KEPT.load(Relaxed);
+    let ready = RECS_READY.load(Relaxed);
+    for k in 0..upto {
+        let bit = 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0));
+        if ready & bit != 0 {
+            continue;
+        }
+        let po = rec_slot::<RecObj>(objs_at, k);
+        let ps = rec_slot::<RecSyms>(syms_at, k);
+        if kept & bit != 0 {
+            let dynm = rec_slice::<RecSyms>(ps.expose_provenance(), 1).first()?.dynamic();
+            let bias = rec_slice::<u64>(rec_slot::<u64>(biases_at, k).expose_provenance(), 1).first().copied()?;
+            let mut o = niji_ld::reloc::Obj::new(dynm.elf(), dynm, bias, b"", None);
+            adopt(k, &mut o);
+            rec_write(po, o);
+        } else {
+            let (o, s) = make(k)?;
+            rec_write(po, o);
+            rec_write(ps, s);
+        }
+        RECS_READY.fetch_or(bit, Relaxed);
+    }
+    Some((rec_slice(objs_at, upto), rec_slice(syms_at, upto)))
 }
 
 /// `len` bytes of [`ARENA`] not handed out before (16-byte aligned), or `None` when they do not fit.
@@ -167,8 +316,18 @@ fn live_segment(at: usize, len: usize) -> &'static [u8] {
     unsafe { conv::bytes_at(at, len) }
 }
 
+/// The span slots [`image_spans`] can fill for the program header table `table` (`phnum` entries of
+/// this machine's byte order): one per `PT_LOAD` and one for `PT_DYNAMIC`'s copy, at most `phnum`.
+/// A typical object has 4 `PT_LOAD`s among 10 to 14 headers, so the start's views take about 150
+/// bytes less of the scratch arena per object than one slot per header (LOADER-OBJECT-RECORD-2:
+/// room for the start's records in the pages its views already touch).
+fn span_count(table: &[u8], phnum: usize) -> usize {
+    let loads = table.chunks_exact(niji_ld::elf::PHDR_SIZE).take(phnum).filter(|h| h.first_chunk::<4>().is_some_and(|t| u32::from_ne_bytes(*t) == niji_ld::elf::pt::LOAD)).count();
+    loads.saturating_add(1).min(phnum)
+}
+
 /// `n` empty spans laid over `bytes` (the unique borrow of a fresh scratch mapping's tail, consumed
-/// here): the image reader's span list, sized from the program's header count, since the number of
+/// here): the image reader's span list, sized from the table's `PT_LOAD` count ([`span_count`]), since the number of
 /// `PT_LOAD`s has no bound (D-27.15).
 fn span_slots(bytes: &'static mut [u8], n: usize, name: &[u8]) -> &'static mut [niji_ld::elf::Span<'static>] {
     use niji_ld::elf::Span;
@@ -225,7 +384,13 @@ pub(super) fn image_view(
     let (buf, tail) = buf.split_at_mut(table);
     read_image(prog.phdr, buf);
     let head: &'static [u8] = buf;
-    let spans = span_slots(tail, prog.phnum, name);
+    // In the arena, the slots past the ones the table asks for go back (`whole` was the most it can).
+    let n = span_count(head, prog.phnum);
+    let (tail, spare) = tail.split_at_mut(n.saturating_mul(size_of::<Span<'static>>()).min(tail.len()));
+    if unmap == 0 {
+        arena_give_back(spare);
+    }
+    let spans = span_slots(tail, n, name);
     maps[0] = (at, unmap);
     let (_, rest) = maps.split_at_mut(1);
     image_spans(None, head, spans, bias, name, rest, published).unwrap_or_else(|what| fail_with(&[name, what], program::FAILURE))
@@ -357,7 +522,7 @@ fn image_spans(
 pub(super) fn parse<'a>(file: &'static [u8], name: &'a [u8], bias: u64) -> niji_ld::reloc::Obj<'a> {
     let elf = niji_ld::elf::Elf::parse::<Native>(file).unwrap_or_else(|_| fail_with(&[name, b": not a valid ELF file for this machine\n"], program::FAILURE));
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj { elf, dynm, bias, name, tls: None }
+    niji_ld::reloc::Obj::new(elf, dynm, bias, name, None)
 }
 
 /// The interpreter as an object of the scope (D-27.20), read from its own memory image like the
@@ -373,7 +538,7 @@ pub(super) fn own_object(name: &'static [u8], maps: &mut [(usize, usize)]) -> ni
     let me = start::Program { phdr: base.wrapping_add(usize::try_from(phoff).unwrap_or(usize::MAX)), phnum, entry: 0 };
     let elf = image_view(&me, base, name, maps, true);
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj { elf, dynm, bias: u64::try_from(base).unwrap_or(0), name, tls: None }
+    niji_ld::reloc::Obj::new(elf, dynm, u64::try_from(base).unwrap_or(0), name, None)
 }
 
 /// The program's COPY of each of `niji_ld::reloc::NOTED_COPIES` (0: none), noted while the
@@ -1243,9 +1408,10 @@ fn image_object(fd: i32, head: &'static [u8], elf: &elf::Elf<'static>, bias: u64
     let from = usize::try_from(h.phoff).unwrap_or(usize::MAX);
     // `Elf::parse` checked the table lies in `head`.
     let table = head.get(from..from.saturating_add(phnum.saturating_mul(niji_ld::elf::PHDR_SIZE))).ok_or(Refusal::Malformed)?;
-    let (at, unmap, slots) = scratch(phnum.saturating_mul(size_of::<niji_ld::elf::Span<'static>>()), name, true);
+    let n = span_count(table, phnum);
+    let (at, unmap, slots) = scratch(n.saturating_mul(size_of::<niji_ld::elf::Span<'static>>()), name, true);
     maps[0] = (at, unmap);
-    let spans = span_slots(slots, phnum, name);
+    let spans = span_slots(slots, n, name);
     let (_, rest) = maps.split_at_mut(1);
     let img = image_spans(Some(fd), table, spans, usize::try_from(bias).unwrap_or(0), name, rest, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
     let dynm = niji_ld::dlopen::loadable_dynamic(&img)?;

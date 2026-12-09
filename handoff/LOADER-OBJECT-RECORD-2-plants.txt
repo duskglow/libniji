@@ -1,0 +1,6 @@
+# LOADER-OBJECT-RECORD-2 plants (start records hold views and biases; readers made at adoption; START_ORDER 64 + wide fallback; biases before views; span slots per PT_LOAD)
+lor2-bias | crates/boundary/src/ld/image.rs | lit:rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias); ==> rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias.wrapping_add(4096)); | cargo test -p niji-ld --test dlsym --test dlopen | msg:FAILED|panicked
+lor2-readers-over-views | crates/boundary/src/ld/image.rs | lit:(views, at, views.wrapping_add(len.wrapping_mul(size_of::<RecSyms>()))) ==> (views, at, views) | cargo test -p niji-ld --test dlsym --test dlopen | msg:FAILED|panicked
+lor2-biases-over-views | crates/boundary/src/ld/image.rs | lit:let views = at.wrapping_add(len.wrapping_mul(size_of::<u64>())); ==> let views = at; | cargo test -p niji-ld --test dlsym --test dlopen | msg:FAILED|panicked
+lor2-span-no-dynamic-slot | crates/boundary/src/ld/image.rs | lit:loads.saturating_add(1).min(phnum) ==> loads.min(phnum) | cargo test -p niji-ld --test dlsym | msg:malformed program headers|FAILED|panicked
+lor2-order-long | crates/boundary/src/ld/dlopen/dlsym.rs | lit:        *o = k; ==>         *o = syms.len().wrapping_sub(1).wrapping_sub(k); | cargo test -p niji-ld --test dlsym | msg:wide start scope check|wide_start_scope.*FAILED

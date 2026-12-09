@@ -892,6 +892,7 @@ impl<'a> Elf<'a> {
         }
         let rd = Rd { b: all, be: self.rd.be };
         let (mut strtab, mut strsz, mut wants_strings) = (None, None, false);
+        let mut soname = None;
         let mut count = 0usize;
         loop {
             let off = count.checked_mul(DYN_SIZE).ok_or(ElfError::DynamicUnterminated)?;
@@ -907,7 +908,12 @@ impl<'a> Elf<'a> {
                         return Err(ElfError::DuplicateDynamic(tag));
                     }
                 }
-                dt::NEEDED | dt::SONAME | dt::RPATH | dt::RUNPATH => wants_strings = true,
+                dt::SONAME => {
+                    // The first, as [`Dynamic::get`] answers.
+                    soname = soname.or(Some(val));
+                    wants_strings = true;
+                }
+                dt::NEEDED | dt::RPATH | dt::RUNPATH => wants_strings = true,
                 _ => {}
             }
         }
@@ -919,7 +925,9 @@ impl<'a> Elf<'a> {
             (None, None) => None,
         };
         let used = all.get(..count.checked_mul(DYN_SIZE).ok_or(ElfError::DynamicUnterminated)?).ok_or(ElfError::DynamicUnterminated)?;
-        Ok(Some(Dynamic { rd: Rd { b: used, be: self.rd.be }, strtab, elf: *self }))
+        // Offset + 1 (0: none); an offset that does not fit is found by walking ([`Dynamic::soname`]).
+        let soname = soname.map_or(0, |v: u64| v.checked_add(1).and_then(|v| u32::try_from(v).ok()).unwrap_or(u32::MAX));
+        Ok(Some(Dynamic { b: used, be: self.rd.be, soname, strtab, elf: *self }))
     }
 
     /// The notes of a `PT_NOTE` segment (or any segment laid out as notes, such as `PT_GNU_PROPERTY`).
@@ -983,7 +991,14 @@ pub struct DynEntry {
 /// (`DT_STRTAB`, `DT_STRSZ`) resolved through the `PT_LOAD` segments.
 #[derive(Clone, Copy, Debug)]
 pub struct Dynamic<'a> {
-    rd: Rd<'a>,
+    /// The entries' bytes and their byte order (a reader, [`Dynamic::rd`]), kept as two fields so
+    /// `soname` fits beside them in the reader's padding: the view does not grow.
+    b: &'a [u8],
+    be: bool,
+    /// The first `DT_SONAME` value (a string table offset) plus one, noted by the pass that checks
+    /// the section, so reading it walks no entries (LOADER-OBJECT-RECORD, D-27.113): 0 none,
+    /// `u32::MAX` an offset too large to note (then found by walking).
+    soname: u32,
     strtab: Option<&'a [u8]>,
     elf: Elf<'a>,
 }
@@ -992,7 +1007,7 @@ impl<'a> Dynamic<'a> {
     /// The number of entries, the terminating `DT_NULL` included.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.rd.b.len().checked_div(DYN_SIZE).unwrap_or(0)
+        self.b.len().checked_div(DYN_SIZE).unwrap_or(0)
     }
 
     /// Never true: a checked dynamic section holds at least its `DT_NULL`.
@@ -1003,7 +1018,7 @@ impl<'a> Dynamic<'a> {
 
     /// The entries in order, the terminating `DT_NULL` included.
     pub fn entries(&self) -> impl Iterator<Item = DynEntry> + 'a {
-        let rd = self.rd;
+        let rd = self.rd();
         (0..self.len()).filter_map(move |i| {
             let off = i.checked_mul(DYN_SIZE)?;
             Some(DynEntry { tag: rd.u64(off)?, val: rd.u64(off.checked_add(8)?)? })
@@ -1016,6 +1031,28 @@ impl<'a> Dynamic<'a> {
         self.entries().find(|e| e.tag == tag).map(|e| e.val)
     }
 
+    /// The first `DT_SONAME` value, as `get(dt::SONAME)` answers, without walking the entries.
+    #[must_use]
+    pub fn soname(&self) -> Option<u64> {
+        match self.soname {
+            0 => None,
+            u32::MAX => self.get(dt::SONAME),
+            v => Some(u64::from(v).wrapping_sub(1)),
+        }
+    }
+
+    /// The reader of the object whose dynamic section this is (the one [`Elf::dynamic`] read it from):
+    /// a record that keeps the section keeps its object's reader (LOADER-OBJECT-RECORD-2, D-27.113).
+    #[must_use]
+    pub fn elf(&self) -> Elf<'a> {
+        self.elf
+    }
+
+    /// A reader of the entries' bytes.
+    fn rd(&self) -> Rd<'a> {
+        Rd { b: self.b, be: self.be }
+    }
+
     /// The string table (`None` when the object has no `DT_STRTAB`).
     #[must_use]
     pub fn strtab(&self) -> Option<&'a [u8]> {
@@ -1025,7 +1062,7 @@ impl<'a> Dynamic<'a> {
     /// Whether the object's words are big-endian.
     #[must_use]
     pub(crate) fn big_endian(&self) -> bool {
-        self.rd.be
+        self.be
     }
 
     /// The NUL-terminated string at offset `off` of the string table, without its NUL.
@@ -1352,7 +1389,7 @@ impl<'a> Dynamic<'a> {
     /// [`Dynamic::sysv_hash`] given its `DT_HASH` value.
     fn sysv_hash_at(&self, addr: Option<u64>) -> Result<Option<SysvHash<'a>>, ElfError> {
         let Some(addr) = addr else { return Ok(None) };
-        let be = self.rd.be;
+        let be = self.be;
         let head = Rd { b: self.elf.bytes_at(addr, 8)?, be };
         let (Some(nbucket), Some(nchain)) = (head.u32(0), head.u32(4)) else { return Err(ElfError::AddressNotMapped(addr)) };
         let len = bytes_for(u64::from(nbucket).saturating_add(u64::from(nchain)), 4)
@@ -1381,7 +1418,7 @@ impl<'a> Dynamic<'a> {
     /// [`Dynamic::gnu_hash`] given its `DT_GNU_HASH` value.
     fn gnu_hash_at(&self, addr: Option<u64>) -> Result<Option<GnuHash<'a>>, ElfError> {
         let Some(addr) = addr else { return Ok(None) };
-        let be = self.rd.be;
+        let be = self.be;
         let head = Rd { b: self.elf.bytes_at(addr, 16)?, be };
         let field = |o| head.u32(o).ok_or(ElfError::AddressNotMapped(addr));
         let (nbuckets, symoffset, bloom_size, bloom_shift) = (field(0)?, field(4)?, field(8)?, field(12)?);
@@ -1446,7 +1483,7 @@ impl<'a> Dynamic<'a> {
         }
         let count = self.symtab_count(h, count?)?;
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Symtab { rd: Rd { b, be: self.rd.be }, count }))
+        Ok(Some(Symtab { rd: Rd { b, be: self.be }, count }))
     }
 
     /// The count [`Dynamic::symtab`] checks an index against: [`Dynamic::symbol_count`], except when
@@ -1459,7 +1496,7 @@ impl<'a> Dynamic<'a> {
         let Some(mut count) = count.filter(|_| lower_bound) else { return Ok(count) };
         for (addr, size) in [(dt::RELA, dt::RELASZ), (dt::JMPREL, dt::PLTRELSZ)] {
             let Some((at, len)) = self.pair(addr, size)? else { continue };
-            let rd = Rd { b: self.elf.bytes_at(at, len)?, be: self.rd.be };
+            let rd = Rd { b: self.elf.bytes_at(at, len)?, be: self.be };
             // r_info is the second word of each entry; its high half is the symbol index.
             let mut off = 8usize;
             while let Some(info) = rd.u64(off) {
@@ -1509,7 +1546,7 @@ impl<'a> Dynamic<'a> {
             max = max.max(self.check_verneeds(b, num)?);
             v = v.zip(u32::try_from(num).ok()).map(|(v, n)| Versions { need: b, nneed: n, ..v });
         }
-        Ok(Some((Versym { rd: Rd { b: tab, be: self.rd.be }, count, max }, v)))
+        Ok(Some((Versym { rd: Rd { b: tab, be: self.be }, count, max }, v)))
     }
 
     /// [`Dynamic::versym_versions`] for the tags `t` and the count `count`; `None` without `DT_VERSYM`.
@@ -1528,7 +1565,7 @@ impl<'a> Dynamic<'a> {
     /// definitions in `b`, in the same order with the same errors, without making the entries; the
     /// highest index (hidden bit cleared) the definitions give, at least 1.
     fn check_verdefs(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
-        let be = self.rd.be;
+        let be = self.be;
         let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
         let (mut at, mut left, mut max) = (0usize, num, 1u16);
         while left != 0 {
@@ -1567,7 +1604,7 @@ impl<'a> Dynamic<'a> {
     /// [`Dynamic::check_verdefs`] for [`Verneeds`] and each requirement's [`Verneed::auxes`]: the
     /// highest `vna_other` (hidden bit cleared), at least 1.
     fn check_verneeds(&self, b: &'a [u8], num: u64) -> Result<u16, ElfError> {
-        let be = self.rd.be;
+        let be = self.be;
         let (h, w) = (|e: &[u8], o: usize| field16(e, o, be), |e: &[u8], o: usize| field32(e, o, be));
         let (mut at, mut left, mut max) = (0usize, num, 1u16);
         while left != 0 {
@@ -1623,7 +1660,7 @@ impl<'a> Dynamic<'a> {
     pub fn verdef(&self) -> Result<Option<Verdefs<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERDEF, dt::VERDEFNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.rd.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
     }
 
     /// The version requirements (`DT_VERNEED`, `DT_VERNEEDNUM` entries).
@@ -1634,7 +1671,7 @@ impl<'a> Dynamic<'a> {
     pub fn verneed(&self) -> Result<Option<Verneeds<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERNEED, dt::VERNEEDNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.rd.be }, off: 0, left: num, done: false }))
+        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, done: false }))
     }
 
     /// The version tables found once, for an object whose [`Dynamic::versym`] succeeded (that walk
@@ -1688,7 +1725,7 @@ impl<'a> Versions<'a> {
     ///
     /// The string table's errors, or [`ElfError::VersionTruncated`] for an entry past the bytes.
     pub fn def_name(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
-        let at = if dynm.rd.be { self.def_entry::<true>(index) } else { self.def_entry::<false>(index) };
+        let at = if dynm.be { self.def_entry::<true>(index) } else { self.def_entry::<false>(index) };
         match at {
             Some(Some(at)) => self.def_name_from(dynm, index, at),
             Some(None) => Ok(None),
@@ -1722,7 +1759,7 @@ impl<'a> Versions<'a> {
 
     /// [`Versions::def_name`] walking the definitions from the one at `at`, field by field.
     fn def_name_from(&self, dynm: &Dynamic<'a>, index: u16, start: usize) -> Result<Option<&'a [u8]>, ElfError> {
-        let rd = Rd { b: self.def, be: dynm.rd.be };
+        let rd = Rd { b: self.def, be: dynm.be };
         // From an entry the scan found: its index matches, so the first round answers.
         let mut at = start;
         for k in 0..self.ndef {
@@ -1750,7 +1787,7 @@ impl<'a> Versions<'a> {
     ///
     /// The string table's errors, or [`ElfError::VersionTruncated`] for an entry past the bytes.
     pub fn need_name(&self, dynm: &Dynamic<'a>, index: u16) -> Result<Option<&'a [u8]>, ElfError> {
-        let rd = Rd { b: self.need, be: dynm.rd.be };
+        let rd = Rd { b: self.need, be: dynm.be };
         let mut at = 0usize;
         for k in 0..self.nneed {
             let bad = ElfError::VersionTruncated(Table::Verneed, at);
@@ -1783,7 +1820,7 @@ impl<'a> Versions<'a> {
     /// link where another entry follows, or a name or file offset [`Dynamic::check_string`] would
     /// not accept at once (a string table without a final NUL included); the caller then walks.
     pub(crate) fn each_name(&self, dynm: &Dynamic<'a>, mut f: impl FnMut(u16, bool, Option<&'a [u8]>)) -> Option<()> {
-        let tab = dynm.strtab.filter(|t| t.last() == Some(&0) && !dynm.rd.be)?;
+        let tab = dynm.strtab.filter(|t| t.last() == Some(&0) && !dynm.be)?;
         // In range of a table ending in a NUL: the string is terminated, as `Dynamic::string` reads it.
         let string = |off: u32| -> Option<&'a [u8]> {
             let rest = tab.get(usize::try_from(off).ok()?..).filter(|r| !r.is_empty())?;
@@ -1853,7 +1890,7 @@ impl<'a> Dynamic<'a> {
         if size.checked_rem(ent) != Some(0) {
             return Err(ElfError::TableSize(table));
         }
-        Ok(Relas { rd: Rd { b: self.elf.bytes_at(addr, size)?, be: self.rd.be }, off: 0, arch: PhantomData })
+        Ok(Relas { rd: Rd { b: self.elf.bytes_at(addr, size)?, be: self.be }, off: 0, arch: PhantomData })
     }
 
     /// The RELA relocations (`DT_RELA`, `DT_RELASZ`, `DT_RELAENT` = 24). The whole table is checked here,
@@ -1908,7 +1945,7 @@ impl<'a> Dynamic<'a> {
             return Err(ElfError::TableSize(Table::Relr));
         }
         let b = self.elf.bytes_at(addr, size)?;
-        Ok(Some(Relrs { rd: Rd { b, be: self.rd.be }, idx: 0, base: None, bits: 0, bit_base: 0, bit_idx: 0, done: false }))
+        Ok(Some(Relrs { rd: Rd { b, be: self.be }, idx: 0, base: None, bits: 0, bit_base: 0, bit_idx: 0, done: false }))
     }
 }
 

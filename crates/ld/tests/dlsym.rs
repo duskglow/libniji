@@ -449,3 +449,53 @@ fn s27_1_c_3_dlsym_long_names_any_length() {
     }
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// The wide start scope test's program: `RTLD_DEFAULT` lookups before any
+/// `dlopen`, in a start scope of more objects than the loader keeps start records for.
+const WIDE_PROG: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+typedef int (*fn)(void);
+int main(void) {
+    fn f = (fn)dlsym(RTLD_DEFAULT, "w69");
+    if (!f || f() != 69) { fprintf(stderr, "w69: %p\n", (void *)f); return 1; }
+    f = (fn)dlsym(RTLD_DEFAULT, "w0");
+    if (!f || f() != 0) { fprintf(stderr, "w0: %p\n", (void *)f); return 2; }
+    f = (fn)dlsym(RTLD_DEFAULT, "wdup");
+    if (!f || f() != 3) { fprintf(stderr, "wdup: %d\n", f ? f() : -1); return 3; }
+    if (dlsym(RTLD_DEFAULT, "w_none") != NULL) return 4;
+    return 0;
+}
+"#;
+
+/// s27_1_c_3 (dlsym(3): `RTLD_DEFAULT` finds the first definition in the global scope, in load
+/// order): with 70 libraries linked at start (73 objects with the program, `libc.so.6` and `ld.so`,
+/// past the 64 the start keeps records and a constant scope order for), a `dlsym(RTLD_DEFAULT)` made
+/// before any `dlopen` finds the first and the last library's functions, takes `wdup` from the
+/// earlier of the two libraries defining it (the 4th, not the 68th), and misses an undefined name.
+/// Kernel-started and through `ld.so PROGRAM`.
+#[test]
+fn s27_1_c_3_dlsym_default_wide_start_scope() {
+    let Some((d, ld, libc, crt1)) = setup("wide") else { return };
+    let libc_s = libc.to_str().unwrap();
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let mut flags: Vec<String> = ["-nostdlib", "-fPIE", "-pie", "-Wl,--no-as-needed", &interp, crt1.to_str().unwrap()].map(String::from).to_vec();
+    for i in 0..70 {
+        let dup = if i == 3 || i == 67 { format!("int wdup(void) {{ return {i}; }}\n") } else { String::new() };
+        let so = cc(&d, &format!("libw{i}.so"), &format!("int w{i}(void) {{ return {i}; }}\n{dup}"), &["-nostdlib", "-fPIC", "-shared"]);
+        flags.push(so.to_str().unwrap().to_owned());
+    }
+    flags.extend([libc_s, ld.to_str().unwrap(), "-lgcc"].map(String::from));
+    let p = cc(&d, "wideprog", WIDE_PROG, &flags.iter().map(String::as_str).collect::<Vec<_>>());
+    for (how, mut cmd) in [("kernel-started", Command::new(&p)), ("ld.so PROGRAM", {
+        let mut c = Command::new(&ld);
+        c.arg(&p);
+        c
+    })] {
+        use std::os::unix::process::ExitStatusExt;
+        let o = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{how}: wide start scope check {:?} failed; stderr: {err}", o.status.code());
+    }
+    std::fs::remove_dir_all(&d).ok();
+}

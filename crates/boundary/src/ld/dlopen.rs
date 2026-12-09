@@ -1226,14 +1226,14 @@ impl Loader {
     /// The object whose `DT_SONAME` is `name`, among the first `k`.
     fn by_soname(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && soname(o) == Some(name) && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname == Some(name) && self.in_space(j))
     }
 
     /// An object without `DT_SONAME` loaded by the bare name `name` (a `DT_NEEDED` entry or a
     /// `dlopen` name; probed: the reference matches that name too).
     fn by_given(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && soname(o).is_none() && o.name == name && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname.is_none() && o.name == name && self.in_space(j))
     }
 
     /// `objs[..k]` (`k` may pass `n` by the objects of the attempt in progress).
@@ -1253,7 +1253,7 @@ impl Loader {
             return true;
         }
         let Some(o) = self.objs_upto(self.n.max(j.saturating_add(1))).get(j) else { return false };
-        matches!(soname(o), Some(s) if s == Native::INTERP.as_bytes())
+        matches!(o.soname, Some(s) if s == Native::INTERP.as_bytes())
     }
 
     /// Whether object `j` can be matched by the call in progress: it is in [`Loader::space`], or
@@ -1296,9 +1296,6 @@ impl Loader {
 
 }
 
-fn soname(o: &Obj<'static>) -> Option<&'static [u8]> {
-    dyn_string(&o.dynm, DT_SONAME)
-}
 
 /// The mapped range of `o`: lowest and highest run-time address of its `PT_LOAD`s.
 fn range(o: &Obj<'_>) -> (usize, usize) {
@@ -1346,8 +1343,8 @@ fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static
         // Its static block, so a `dlopen`ed object's TLS relocation against one of its
         // symbols finds the place (DL-16d).
         let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
-        let mut o = Obj { elf, dynm, bias: w[2], name: b"", tls };
-        o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
+        let mut o = Obj::new(elf, dynm, w[2], b"", tls);
+        o.name = if k == 0 { b"" } else { o.soname.unwrap_or(b"") };
         o
     };
     let mut s = Object::new(o.dynm).ok()?;
@@ -1356,6 +1353,27 @@ fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static
         s.mark_program();
     }
     Some((o, s))
+}
+
+/// Complete start-time object `k`'s record as `link` kept it (D-27.113), in place, with what
+/// [`start_object`] gives an object read again: its name (`ld.so`'s own, the program's `""`, another
+/// object's `DT_SONAME`) and its static TLS place.
+fn adopt(k: usize, interp: usize, o: &mut Obj<'static>) {
+    if k == interp {
+        o.name = Native::INTERP.as_bytes();
+        o.tls = None;
+    } else {
+        o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr)));
+        o.name = if k == 0 { b"" } else { o.soname.unwrap_or(b"") };
+    }
+}
+
+/// The start-time objects' records `link` kept (D-27.113), completed: a kept one [`adopt`]ed, a
+/// missing one (a whole-file view at start, or `ld.so` joining last) read again ([`start_object`]).
+/// `None` when the start kept none for `total` objects. The first `upto` only: `ld.so` joining last
+/// is read only when a lookup reaches it ([`start_scope`]).
+fn start_kept(total: usize, interp: usize, upto: usize) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
+    super::image::start_records(total, upto, |k, o| adopt(k, interp, o), |k| start_object(k, interp))
 }
 
 /// The start-time objects' records as `dlsym` reads them before the loader's state exists
@@ -1376,13 +1394,20 @@ static START_SCOPE: AtomicUsize = AtomicUsize::new(0);
 /// is made only by the calls that need more than this lookup. `None` without start records, past
 /// [`CAP`] objects, or without memory: the caller then takes the loader's state. Only the holder
 /// of `STATE` calls this.
-pub(super) fn start_scope() -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
+///
+/// `all` false: without `ld.so` when it joins last and the start kept its objects' records, so a
+/// lookup the start-time objects answer never reads `ld.so`'s image (its record is made when a
+/// lookup reaches it: `all`).
+pub(super) fn start_scope(all: bool) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
     let n = START_N.load(Acquire);
     if n == 0 || n >= CAP {
         return None;
     }
     let interp = START_INTERP.load(Relaxed).min(n);
     let total = if interp < n { n } else { n.saturating_add(1) };
+    if let Some(kept) = start_kept(total, interp, if all { total } else { n }) {
+        return Some(kept);
+    }
     let sc = match start_scope_if_made() {
         Some(sc) => sc,
         None => {
@@ -1437,11 +1462,14 @@ fn adopt_start(l: &mut Loader) -> bool {
     // `ld.so` at its own index, or joining last (index `n`).
     let interp = START_INTERP.load(Relaxed).min(n);
     let total = if interp < n { n } else { n.saturating_add(1) };
-    // The records `dlsym` read before this state existed, when it did ([`start_scope`]).
+    // The records the start kept (D-27.113), else those `dlsym` read before this state existed, when
+    // it did ([`start_scope`]).
+    let kept = start_kept(total, interp, total);
     let read = start_scope_if_made();
     for k in 0..total {
         let w = super::start_obj(k);
-        let made = read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
+        let from_scope = || read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
+        let made = kept.and_then(|(o, s)| Some((*o.get(k)?, *s.get(k)?))).or_else(from_scope);
         let Some((o, s)) = made.or_else(|| start_object(k, interp)) else { return false };
         l.objs.set(k, o);
         l.syms.set(k, s);
@@ -1861,7 +1889,8 @@ fn pin(dso: usize) -> usize {
     STATE.lock();
     let mut token = 0;
     if let Some(l) = loader() {
-        let at = l.nodes.upto(l.n).position(|nd| !nd.gone && (nd.lo..nd.hi).contains(&dso));
+        // The object holding `dso` (its whole range and extent, as `dlsym` finds a caller).
+        let at = dlsym::holder(l, dso);
         if let Some((i, nd)) = at.filter(|&i| i >= l.n_start).and_then(|i| Some((i, l.nodes.get_mut(i)?))) {
             nd.pins = nd.pins.saturating_add(1);
             // A saturated count can no longer be dropped exactly: the object stays for good.
@@ -2527,7 +2556,7 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         super::readers::count_unmapped(1);
         return Some(Found::Full(NO_ROOM));
     };
-    let o = Obj { elf, dynm, bias: loaded.bias, name: given, tls: None };
+    let o = Obj::new(elf, dynm, loaded.bias, given, None);
     report_nonshared(&elf, shown);
     l.objs.set(k, o);
     l.syms.set(k, sym);
@@ -3266,7 +3295,8 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         return Err(t);
     };
     // Versions, then pass 1 over the whole set: no foreign code yet.
-    if let Err(e) = reloc::check_versions_live(l.objs_upto(end), |j| !l.gone(j)) {
+    // The new set's requirements only (D-27.113): every other object's were checked when it was loaded.
+    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j)) {
         let t = version_text(l, end, e);
         unwind(l, base, k, names_top, deps_top);
         return Err(t);
@@ -3502,7 +3532,7 @@ fn fail_text(l: &Loader, name: &[u8], f: Found, who: usize) -> Fail {
 
 fn version_text(l: &Loader, k: usize, e: VersionError<'_>) -> Fail {
     fn by_file<'a>(l: &'a Loader, k: usize, file: &'a [u8]) -> &'a [u8] {
-        match l.objs_upto(k).iter().enumerate().position(|(j, o)| !l.gone(j) && (soname(o) == Some(file) || o.name == file)) {
+        match l.objs_upto(k).iter().enumerate().position(|(j, o)| !l.gone(j) && (o.soname == Some(file) || o.name == file)) {
             Some(j) if !l.path(j).is_empty() => l.path(j),
             _ => file,
         }

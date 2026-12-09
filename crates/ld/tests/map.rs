@@ -695,6 +695,8 @@ fn map_malformed_corpus_refused_by_ldso() {
 /// refused before it is mapped, with the start's one-line refusal and status 127 (threat model
 /// loader rule 4). The search's check plans the candidate and the start maps it by that plan
 /// (D-27.71): a plan the check did not refuse would map (or fail to map) the malformed object.
+/// Its positive controls (s27_1_c_1): the unedited library, and a well-formed one with no writable
+/// segment (every `PT_LOAD` read by the start's image reader), load.
 #[test]
 fn map_malformed_dependency_refused_at_start() {
     let (Some(ld), true) = (product(), cc_ok()) else { return eprintln!("SKIP: no product or no cc") };
@@ -707,6 +709,26 @@ fn map_malformed_dependency_refused_at_start() {
     // The positive control: the unedited library is found by the search, mapped and run past.
     let o = run();
     assert_eq!(o.status.code(), Some(0), "the unedited libdep.so: {o:?}");
+    // s27_1_c_1: a well-formed dependency with no writable segment (`PT_LOAD`s and `PT_DYNAMIC`
+    // read-only, no relocations, no `PT_GNU_RELRO`) loads too: the start's image reader then reads
+    // every `PT_LOAD` and the dynamic array's own copy, one span slot more than the `PT_LOAD`s.
+    std::fs::write(d.join("ro.c"), "int ro_fn(void) { return 41; }\n").unwrap();
+    let o = Command::new("cc").args(["-nostdlib", "-fPIC", "-shared", "-o"]).arg(&lib).arg(d.join("ro.c")).output().unwrap();
+    assert!(o.status.success(), "read-only libdep.so: {}", String::from_utf8_lossy(&o.stderr));
+    let mut ro = std::fs::read(&lib).unwrap();
+    for (i, h) in headers(&ro).into_iter().enumerate() {
+        let o = ph_at(&ro, i);
+        match h.ty {
+            PT_LOAD | 2 => ro[o + 4..o + 8].copy_from_slice(&(h.flags & !2).to_le_bytes()),
+            PT_GNU_RELRO => ro[o..o + 4].copy_from_slice(&0u32.to_le_bytes()),
+            _ => {}
+        }
+    }
+    let ro_loads = loads(&ro).len();
+    assert!(ro_loads >= 2 && headers(&ro).iter().all(|h| h.ty != PT_LOAD || h.flags & 2 == 0), "read-only libdep.so: {:?}", headers(&ro));
+    std::fs::write(&lib, &ro).unwrap();
+    let o = run();
+    assert_eq!(o.status.code(), Some(0), "read-only libdep.so ({ro_loads} PT_LOADs, all read): {o:?}");
     // The start's refusal names the file by the path the search found it at.
     let refusal = format!(": error while loading shared libraries: {}: ", lib.display());
     for (name, f, _) in corpus(&lib_bytes) {

@@ -45,6 +45,19 @@ pub struct Obj<'a> {
     pub name: &'a [u8],
     /// Where its static TLS block is ([`crate::tls::layout`]); `None` when it has no `PT_TLS`.
     pub tls: Option<crate::tls::Placed>,
+    /// Its `DT_SONAME`, read once when the record is made ([`Obj::new`], D-27.113): every match of a
+    /// name against the loaded objects compares it.
+    pub soname: Option<&'a [u8]>,
+}
+
+impl<'a> Obj<'a> {
+    /// The record of an object: its reader `elf`, its dynamic section `dynm`, its load bias, the name
+    /// it was loaded by and its static TLS place; its `DT_SONAME` is read here, once.
+    #[must_use]
+    pub fn new(elf: Elf<'a>, dynm: Dynamic<'a>, bias: u64, name: &'a [u8], tls: Option<crate::tls::Placed>) -> Self {
+        let soname = dynm.soname().and_then(|s| dynm.string(s).ok());
+        Self { elf, dynm, bias, name, tls, soname }
+    }
 }
 
 /// The objects of one load, in load order (index 0 is the program), with their lookup views and the
@@ -1271,7 +1284,7 @@ pub enum VersionError<'a> {
 /// The object of the load that `file` (a `vn_file`) names: its `DT_SONAME`, or the name it was
 /// loaded by.
 fn provider(objs: &[Obj<'_>], file: &[u8], live: &impl Fn(usize) -> bool) -> Option<usize> {
-    objs.iter().enumerate().position(|(j, o)| live(j) && (o.dynm.get(dt::SONAME).and_then(|s| o.dynm.string(s).ok()) == Some(file) || o.name == file))
+    objs.iter().enumerate().position(|(j, o)| live(j) && (o.soname == Some(file) || o.name == file))
 }
 
 /// Check every `DT_VERNEED` entry of every object against the named object's `DT_VERDEF` (D-27.11):
@@ -1293,8 +1306,19 @@ pub fn check_versions<'a>(objs: &[Obj<'a>]) -> Result<(), VersionError<'a>> {
 ///
 /// As [`check_versions`].
 pub fn check_versions_live<'a>(objs: &[Obj<'a>], live: impl Fn(usize) -> bool) -> Result<(), VersionError<'a>> {
+    check_versions_of(objs, 0..objs.len(), live)
+}
+
+/// [`check_versions_live`] with the requirements of the objects `new` only (a `dlopen`'s new set,
+/// LOADER-OBJECT-RECORD, D-27.113): the providers are any object `live` accepts. An object loaded
+/// earlier was checked against its providers when it was loaded; it is not checked again.
+///
+/// # Errors
+///
+/// As [`check_versions`], objects of `new` in load order.
+pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, live: impl Fn(usize) -> bool) -> Result<(), VersionError<'a>> {
     for (by, o) in objs.iter().enumerate() {
-        if !live(by) {
+        if !new.contains(&by) || !live(by) {
             continue;
         }
         let Some(needs) = o.dynm.verneed().map_err(|e| VersionError::Elf(by, e))? else { continue };

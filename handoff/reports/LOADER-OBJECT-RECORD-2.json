@@ -1,0 +1,32 @@
+{
+  "task": "LOADER-OBJECT-RECORD-2",
+  "result": "PENDING JOBS: ruling #9601's start-row cost removed: python3's last +1 fault gone (900 = base; span slots per PT_LOAD, biases before views keep its records in the arena page its views touch), every start row's faults equal or fewer than base, instructions lower on all rows but python3 (+0.02-0.04%, inside its run-to-run spread); gate-4 and plants-3 pending",
+  "branch": "task/loader-object-record-2",
+  "head": "f60f4957d",
+  "jobs": [
+    {"host": "keke", "label": "loader-object-record-2-gate-4"},
+    {"host": "keke", "label": "loader-object-record-2-plants-3"},
+    {"host": "keke", "label": "loader-object-record-2-counts-3"},
+    {"host": "keke", "label": "loader-object-record-2-hottext-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "python3 -I -S -c pass instructions:u in counts-3 (-r 30, alternated twice): base 26,198,616 / 26,200,557, new 26,208,403 / 26,205,382 (+0.02-0.04%); counts-2 saw base alone spread 26,203,922-26,211,742 (the row varies with Python's hash seed). Not settled; the next check is the row with PYTHONHASHSEED=0. Faults 972 = 972.",
+    "The python3 records' margin in the arena page is 136 B (written to 8,056 of 8,192): a start whose objects have more PT_LOADs or larger dynamic arrays can still take one more arena page for its records; next smallest steps in handoff/LOADER-OBJECT-RECORD.md (leg 5).",
+    "hottext-1 (rc 0, 40 passed) ran on ef30f740c content; this leg changed image.rs layout only (no text-phase or layout key change).",
+    "Not run: cargo xtask test (developer-flow 9's first start-up check is the FULL gate; the train runs it).",
+    "Superseded: loader-object-record-2-gate-2 and gate-3 (precheck trace red: the test names with \"a\" and then \"in\" did not resolve to their clause; renamed s27_1_c_3_dlsym_default_wide_start_scope; gate-3 stopped), plants-2 (stopped to sync the rename; same code), loader-object-record-2-plants-1 (3/3 caught on the earlier layout; the rec_parts plant's literal changed), loader-object-record-2-counts-2 (new1, before the python3 fix), gate-1, counts-1, trace-1/-2, build jobs (measurement inputs)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "faults", "what": "python3 -I -S -c pass start page faults (ASLR off, pfpy.sh runs 1-4), vs merge base; leg-4 head had 901", "before": 900, "after": 900, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "start + first dlsym (dlprobe sym) page faults, perf stat -r 30 mean", "before": 153, "after": 143, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "start + first dlsym (dlprobe sym) instructions:u vs merge base", "before": 491771, "after": 446094, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "bare dynamic start (dlprobe none) instructions:u vs merge base", "before": 444723, "after": 444542, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "ls --version instructions:u vs merge base", "before": 905952, "after": 901251, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "vim --version instructions:u vs merge base", "before": 8060236, "after": 8026479, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "dlopen of 52 libraries (dlprobe) instructions:u vs merge base", "before": 29783887, "after": 15992864, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "dlopen of 1 library instructions:u vs merge base", "before": 607231, "after": 565870, "unit": "instr", "measured": true},
+    {"kind": "size", "what": "ld.so .text vs merge base", "before": 457063, "after": 461415, "unit": "bytes", "measured": true}
+  ]
+}

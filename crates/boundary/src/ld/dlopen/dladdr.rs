@@ -387,7 +387,7 @@ fn given_name(l: &mut Loader, i: usize) {
     let total = l.n_start.min(CAP);
     let Some(o) = l.objs_upto(total).get(i).copied() else { return };
     let path = l.path(i);
-    if super::soname(&o).is_some() || path.is_empty() {
+    if o.soname.is_some() || path.is_empty() {
         return;
     }
     let found = l.objs_upto(total).iter().flat_map(|q| q.dynm.needed().map_while(Result::ok)).find(|n| {

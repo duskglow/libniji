@@ -81,9 +81,54 @@ pub(super) fn handle_index(l: &Loader, handle: usize) -> Option<usize> {
 
 /// The loaded object containing `caller` (the program when none does), for `dlsym` and `dlopen`.
 /// An unloaded node keeps its range until its slot is reused (D-27.50 (3)) while a later object
-/// may be mapped over that range, so `gone` ones are skipped.
+/// may be mapped over that range, so `gone` ones are skipped. Within an object's whole range only
+/// its extent holds it ([`holds`]).
 pub(super) fn caller_index(l: &Loader, caller: usize) -> usize {
-    l.nodes.upto(l.n).position(|nd| !nd.gone && (nd.lo..nd.hi).contains(&caller)).unwrap_or(0)
+    holder(l, caller).unwrap_or(0)
+}
+
+/// The live object holding address `a`: inside its whole range and its extent
+/// (`crate::ld::readers::extent`). The program the kernel started and the kernel-mapped `ld.so` hold
+/// only their segment runs: the gaps between their segments are not reserved, so a later object can
+/// be mapped there, inside their whole range (as `dladdr` tests).
+pub(super) fn holder(l: &Loader, a: usize) -> Option<usize> {
+    l.nodes.upto(l.n).enumerate().position(|(i, nd)| holds(i, nd.gone, (nd.lo, nd.hi), a))
+}
+
+/// Whether live object `i` (`gone`: unloaded; whole range `[lo, hi)`) holds `a` ([`holder`]).
+fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
+    !gone && (lo..hi).contains(&a) && crate::ld::readers::extent_holds(i, a)
+}
+
+/// The objects [`START_ORDER`] orders: as many as the start keeps records for
+/// (`super::super::image::records_open`); a larger start scope fills its order in [`lookup_long`].
+const START_ORDER_LEN: usize = 64;
+
+/// The start's global scope order before the loader's state exists: its records in record order
+/// (`0..n`), as a constant, so a lookup fills no order of its own. 64 words, not `CAP`: ld.so's
+/// read-only data stays a page smaller (LOADER-OBJECT-RECORD-2, D-27.113).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < START_ORDER_LEN` in a constant
+static START_ORDER: [usize; START_ORDER_LEN] = {
+    let mut order = [0usize; START_ORDER_LEN];
+    let mut k = 0;
+    while k < START_ORDER_LEN {
+        order[k] = k;
+        k += 1;
+    }
+    order
+};
+
+/// [`find_at_start`]'s lookup in a start scope of more than [`START_ORDER_LEN`] objects (below
+/// `CAP`): the order `0..n` filled here, in a frame only such a start sets up.
+#[cold]
+#[inline(never)]
+fn lookup_long(syms: &[symbols::Object<'static>], request: &Request<'_>) -> Option<Option<symbols::Found>> {
+    let mut buf = [0usize; CAP];
+    let order = buf.get_mut(..syms.len())?;
+    for (k, o) in order.iter_mut().enumerate() {
+        *o = k;
+    }
+    symbols::lookup(syms, Scope::global(order), request, &mut symbols::ScopeOrder).ok()
 }
 
 /// `RTLD_DEFAULT` before the loader's state exists (LOCALE-ADDRESS-SPACE-2): nothing was loaded
@@ -93,14 +138,25 @@ pub(super) fn caller_index(l: &Loader, caller: usize) -> usize {
 /// the name is not defined there, or the definition needs the loader's state (`STB_GNU_UNIQUE`:
 /// its pin; `STT_TLS`: the thread's block): [`find_locked`] then answers, texts included.
 fn find_at_start(name: usize, version: usize) -> Option<Answer> {
-    let (objs, syms) = super::start_scope()?;
     let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
     let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
-    let mut order = [0usize; CAP];
-    for (k, o) in order.iter_mut().enumerate().take(syms.len()) {
-        *o = k;
+    let request = Request::new(sym, want);
+    let lookup = |syms: &[symbols::Object<'static>]| match START_ORDER.get(..syms.len()) {
+        Some(order) => symbols::lookup(syms, Scope::global(order), &request, &mut symbols::ScopeOrder).ok(),
+        None => lookup_long(syms, &request),
+    };
+    // The scope without `ld.so` joining last first ([`super::start_scope`]): the first definition in
+    // scope order is the same answer; `ld.so` is read only on a miss.
+    let (mut objs, syms) = super::start_scope(false)?;
+    let mut found = lookup(syms)?;
+    if found.is_none() {
+        let (all_objs, all_syms) = super::start_scope(true)?;
+        if all_syms.len() > syms.len() {
+            objs = all_objs;
+            found = lookup(all_syms)?;
+        }
     }
-    let found = symbols::lookup(syms, Scope::global(order.get(..syms.len())?), &Request::new(sym, want), &mut symbols::ScopeOrder).ok()??;
+    let found = found?;
     let st = found.def.st;
     if st.bind() == STB_GNU_UNIQUE || st.kind() == STT_TLS {
         return None;
@@ -118,12 +174,21 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
-    let fname: &'static [u8] = if version == 0 { b"dlsym" } else { b"dlvsym" };
     if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0 {
         if let Some(a) = find_at_start(name, version) {
             return Some(a);
         }
     }
+    find_in_state(handle, name, version, caller)
+}
+
+/// [`find_locked`] in the loader's state: its own frame, so a lookup the start's records answer
+/// never sets up this one's scope arrays (CAP words each).
+// Every index is below `l.n` and every count at most `l.n` (the scope's room).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+#[inline(never)]
+fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
+    let fname: &'static [u8] = if version == 0 { b"dlsym" } else { b"dlvsym" };
     let Some(l) = loader() else {
         dlerr::set(&[fname, b": cannot set up the dynamic loader's state"]);
         return None;
@@ -308,7 +373,7 @@ fn object_name<'a>(l: &'a Loader, i: usize, out: &'a mut PathBuf) -> &'a [u8] {
 pub(super) fn start_path(l: &Loader, i: usize, out: &mut PathBuf) -> bool {
     let Some(node) = l.nodes.get(i) else { return false };
     let id = (node.dev, node.ino);
-    let soname = l.objs_upto(l.n).get(i).and_then(super::soname);
+    let soname = l.objs_upto(l.n).get(i).and_then(|o| o.soname);
     let env = Env::read();
     let ctx = env.ctx();
     for q in 0..l.n_start {

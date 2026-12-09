@@ -1,0 +1,30 @@
+{
+  "task": "LOADER-OBJECT-RECORD-3",
+  "result": "COMPLETE: leg 5's red plant (span slot for PT_DYNAMIC's copy) now caught by a start dependency with no writable segment (map.rs); gate green, every start row equal or fewer faults and instructions than base on shiki (probe-sym -45.7k / -10 faults, vim -30k, ls -4.7k); A.3/A.5 left for a follow-up per ruling #9601",
+  "branch": "task/loader-object-record-3",
+  "head": "cfb9e44fa",
+  "jobs": [
+    {"host": "shiki", "label": "loader-object-record-3-gate-1"},
+    {"host": "shiki", "label": "loader-object-record-3-plants-1"},
+    {"host": "shiki", "label": "loader-object-record-3-counts-1"}
+  ],
+  "rulings": [],
+  "informational": [
+    "python3 -I -S -c pass (counts-1, -r 30, alternated twice): base 26,192,014 / 26,186,859, new 26,189,542 / 26,184,596; with PYTHONHASHSEED=0 base 26,188,834 / 26,192,777, new 26,192,424 / 26,188,955. The hash seed does not remove the row's ~4k spread; base and new interleave in both modes, faults 972 = 972. Leg 5's +0.02-0.04% was this spread.",
+    "The other four LOADER-OBJECT-RECORD-2 plants were caught in loader-object-record-2-plants-3 (keke) on the same image.rs; this leg changed only crates/ld/tests/map.rs.",
+    "Not run: cargo xtask test (developer-flow 9's first start-up check is the FULL gate; the train runs it).",
+    "Superseded: loader-object-record-2-plants-3 (keke, rc 1: lor2-span-no-dynamic-slot SURVIVED, fixed here). Build inputs, not proof jobs: loader-object-record-3-so-1, loader-object-record-3-build-base.",
+    "Coverage still owed from leg 3 (handoff Open 4): holder-extent and adopt-no-tls-place plants SURVIVED in loader-object-record-plants-1."
+  ],
+  "refused": [
+    "A Bash call that began `python3 - <<'X' 2>/dev/null || echo heredoc-blocked` (a stray heredoc before sed edits of handoff/LOADER-OBJECT-RECORD.md): refused by the no-heredoc hook; the sed edits were run alone afterwards."
+  ],
+  "impact": [
+    {"kind": "perf", "what": "probe sym start (first dlsym) instructions:u, shiki", "before": 494396, "after": 448740, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "probe sym start page faults, shiki", "before": 153.5, "after": 143, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "vim --version instructions:u, shiki", "before": 8053575, "after": 8023493, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "ls --version instructions:u, shiki", "before": 902644, "after": 897937, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "probe none (bare start) instructions:u, shiki", "before": 447374, "after": 447161, "unit": "instr", "measured": true},
+    {"kind": "coverage", "what": "span_count's PT_DYNAMIC slot: plant lor3-span-no-dynamic-slot caught (was SURVIVED)", "before": 0, "after": 1, "unit": "plants caught", "measured": true}
+  ]
+}

@@ -315,6 +315,12 @@ int main(int argc, char **argv) {
     if (dlmopen(1, lib, RTLD_NOW) != h1 || dlmopen(2, lib, RTLD_LAZY) != h2) return fail(8, "dlmopen(lmid, same file): that namespace's handle", dlerror());
     if (dlmopen(LM_ID_BASE, lib, RTLD_NOW) != h0 || dlopen(lib, RTLD_NOW | RTLD_NOLOAD) != h0) return fail(9, "dlmopen(LM_ID_BASE) is dlopen", dlerror());
     if (dlmopen(1, lib, RTLD_NOW | RTLD_NOLOAD) != h1) return fail(10, "RTLD_NOLOAD in namespace 1 finds its copy", dlerror());
+    /* A bare name matches a loaded object's DT_SONAME in the namespace asked for only (probed: each
+       namespace finds its own copy, namespace 1's loaded first); each find is a reference. */
+    void *s2 = dlmopen(2, "libcount.so", RTLD_NOW | RTLD_NOLOAD), *s1 = dlmopen(1, "libcount.so", RTLD_NOW | RTLD_NOLOAD);
+    void *s0 = dlopen("libcount.so", RTLD_NOW | RTLD_NOLOAD);
+    if (s2 != h2 || s1 != h1 || s0 != h0) return fail(16, "a bare soname finds each namespace's own copy", dlerror());
+    dlclose(s2); dlclose(s1); dlclose(s0);
     dlclose(h1); dlclose(h1); dlclose(h2); dlclose(h0); dlclose(h0);
     /* Probe N-2: lookups do not cross namespaces. */
     void *only = dlmopen(1, at(dir, "libonly.so"), RTLD_NOW);
@@ -417,7 +423,7 @@ int main(int argc, char **argv) {
 /// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-12,
 /// ruling #9393): two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
 /// report namespaces 1, 2 and 0; `dlmopen` into an existing namespace or `LM_ID_BASE` returns that
-/// namespace's handle; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
+/// namespace's handle, and a bare `DT_SONAME` (`RTLD_NOLOAD`) each namespace's own copy; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
 /// a later object's relocations binding to the namespace's root);
 /// the refusal texts (`RTLD_GLOBAL` from `dlopen` inside a namespace too); the vDSO's name answered in
 /// namespace 0 only; `dlopen` from inside a namespace loads into it; one C library serves every
@@ -429,7 +435,7 @@ fn s27_1_c_2_dlmopen_namespaces() {
     let Some((d, ld, libc, crt1)) = setup("namespaces") else { return };
     let dir = d.to_str().unwrap();
     let shared = ["-fPIC", "-shared", "-nostdlib"];
-    cc(&d, "libcount.so", LIB_COUNT, &[&shared[..], &["-fasynchronous-unwind-tables", libc.to_str().unwrap()]].concat());
+    cc(&d, "libcount.so", LIB_COUNT, &[&shared[..], &["-fasynchronous-unwind-tables", "-Wl,-soname,libcount.so", libc.to_str().unwrap()]].concat());
     cc(&d, "libonly.so", "int only_fn(void) { return 1; }\n", &shared);
     cc(&d, "libother.so", "int other_fn(void) { return 2; }\n", &shared);
     cc(&d, "libonly2.so", "int only2_fn(void) { return 3; }\n", &shared);

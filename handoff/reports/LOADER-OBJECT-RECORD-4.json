@@ -1,0 +1,82 @@
+{
+  "task": "LOADER-OBJECT-RECORD-4",
+  "result": "Merged next into the record chain (link.rs finish split, dlopen.rs namespaces, elf.rs byte order); gate-2 green, plants 3/3, counts on merged next: probe-sym -39.8k instr / -10 faults, vim -28k, ls -3.9k instr but +1..2 faults (ld.so text layout)",
+  "branch": "task/loader-object-record-4",
+  "head": "48f6a1879",
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "loader-object-record-4-gate-2"
+    },
+    {
+      "host": "keke",
+      "label": "loader-object-record-4-plants-2"
+    },
+    {
+      "host": "keke",
+      "label": "loader-object-record-4-counts-1"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Merge of next a8eb79ebe resolved: link.rs (next's `finish` split now takes the records' scratch mappings and keepable set), dlopen.rs (record soname plus next's namespace test), elf.rs (next's each_name read `dynm.rd.be`; this chain's Dynamic keeps `be` as a field: merged cleanly, did not compile).",
+    "Coverage gap closed in next's dlmopen test: removing the namespace test from by_soname was not caught (no test library had a DT_SONAME); s27_1_c_2_dlmopen_namespaces check 16 now opens a bare soname with RTLD_NOLOAD in each namespace (glibc 2.39 probed: each namespace finds its own copy).",
+    "counts-1 ran on f5bd37fe1 products; the final head differs from it only in crates/ld/tests/dlopen.rs and handoff/ (test-only), so its products are the final head's.",
+    "Not run: cargo xtask test and the hot_text_products check of developer-flow 9 (the first is the FULL gate, which the brief forbids; the train runs both). The change is ld.so-only; ld.so has no traced layout yet.",
+    "Inherited head 1a7bed76b: cargo xtask clippy rc 0 and cargo xtask static with no error lines (run in the foreground over ssh; the shell that would print static's exit code was cut off by the tool's time limit, so its rc is not recorded). Merged head: loader-object-record-4-clippy-2 (clippy + static) rc 0.",
+    "Process: one stray wait loop of mine on keke was stopped with `pkill -u <uid> -xf <exact command line>` before I re-read the kill-by-PID rule; it matched nothing (the loop was then killed by PID). No other process was touched.",
+    "ls --version +1..2 faults on merged next (202-203 -> 204): pfdiff (ASLR off) 127 -> 128, the new page an ld.so text page (niji_sys_lseek), the rest the same pages shifted by .text growth (+5.3 KiB); ld.so layout per developer-flow 9, not chased. probe-none/locale +70..80 instructions (0.02%), faults equal.",
+    "Superseded: loader-object-record-4-clippy-1 (rc 101: next code read dynm.rd.be, fixed in the merge), loader-object-record-4-gate-1 (green, merge head before the test change), loader-object-record-4-plants-1 (lor4-by-soname-any-space SURVIVED, fixed by check 16). Diagnosis, not proof: loader-object-record-4-pfls-1."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "perf",
+      "what": "probe sym start (dlsym at start) on merged next, keke",
+      "before": 463366,
+      "after": 423533,
+      "unit": "instructions:u",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "probe sym start page faults on merged next, keke",
+      "before": 152,
+      "after": 141,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "vim --version start on merged next, keke",
+      "before": 7935193,
+      "after": 7907974,
+      "unit": "instructions:u",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "ls --version start on merged next, keke",
+      "before": 861622,
+      "after": 857769,
+      "unit": "instructions:u",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "ls --version start page faults on merged next, keke",
+      "before": 202,
+      "after": 204,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "dlmopen: bare soname per namespace (check 16)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    }
+  ]
+}
