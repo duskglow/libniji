@@ -32,7 +32,7 @@
 //! Not here yet (plan §6): lazy binding (DL-20).
 
 use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, ProcImage, SysMapper};
-use super::table::{Arena, Gens, Grown, Records, Spill, Table, Wide, ZeroValid, INLINE};
+use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
 use super::{AT_FDCWD, AUXV_WORDS_MAX, INITIAL_TAIL, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, START_INTERP, START_N, START_ARGS, START_ORIGIN, START_PAGE, START_RUN_PATH};
 use crate::{conv, dlerr, raw, tb};
 use core::ffi::c_void;
@@ -3079,8 +3079,11 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     let set = Objects { objs, syms, global: &scope[..sn] };
     let SetTables { binds, deferred, order, work, ctors } = &mut set_tables;
     let mut unique = Uniq { table: &mut l.unique, syms, start, binds: Some(binds) };
+    // One memo room for both passes of the set, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+    let mut room = MemoMap::default();
+    let mut memo = reloc::SymbolMemo::new(&mut room);
     for i in (base..k).rev() {
-        match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique) {
+        match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
             Ok(d) => deferred[i - base] = d,
             Err(e) => {
                 let t = reloc_text(l, i, e);
@@ -3091,7 +3094,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     }
     // Pass 2: the IFUNC resolvers, only now (ruling #5125).
     for i in (base..k).rev().filter(|&i| deferred[i - base]) {
-        if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique) {
+        if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique, &mut memo) {
             let t = reloc_text(l, i, e);
             unwind(l, base, k, names_top, deps_top);
             return Err(t);

@@ -526,6 +526,59 @@ impl<T: ZeroValid, const N: usize> ZeroValid for [T; N] {}
 impl<T: Copy> ZeroValid for MaybeUninit<T> {}
 impl ZeroValid for niji_ld::init::ExitWalk {}
 
+/// The room of one load's relocation memo (`reloc::SymbolMemo`, LD-SYMBOL-INDEX-MEMO): nothing
+/// until an object that uses the memo asks, then a private zero mapping, replaced by a larger one
+/// for a larger object, unmapped when dropped. No room when a mapping fails: every reference is then
+/// looked up, as without the memo.
+#[derive(Default)]
+pub(super) struct MemoMap {
+    at: usize,
+    cap: usize,
+}
+
+impl niji_ld::reloc::MemoRoom for MemoMap {
+    #[cold]
+    #[inline(never)]
+    fn slots(&mut self, n: usize) -> &mut [niji_ld::reloc::MemoSlot] {
+        let size = size_of::<niji_ld::reloc::MemoSlot>();
+        if n > self.cap {
+            self.release();
+            let Some(bytes) = n.checked_mul(size).and_then(|b| b.checked_next_multiple_of(4096)) else { return &mut [] };
+            let at = map_zeroed(bytes);
+            if at == 0 {
+                return &mut [];
+            }
+            (self.at, self.cap) = (at, bytes / size);
+        }
+        if self.at == 0 {
+            return &mut [];
+        }
+        // UNSAFE(slice): the memo's own mapping, whole.
+        #[allow(unsafe_code)]
+        // SAFETY: `at` is a private read-write mapping of `cap` slots (page aligned, so aligned for the
+        // slot's words) made above and unmapped only by `release`, which needs `&mut self`, so not while
+        // the slice lives; all-zero and every value written are valid slots (two `u64`s).
+        unsafe {
+            core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<niji_ld::reloc::MemoSlot>(self.at), self.cap)
+        }
+    }
+}
+
+impl MemoMap {
+    fn release(&mut self) {
+        if self.at != 0 {
+            let _ = raw::munmap(self.at, self.cap.saturating_mul(size_of::<niji_ld::reloc::MemoSlot>()));
+            (self.at, self.cap) = (0, 0);
+        }
+    }
+}
+
+impl Drop for MemoMap {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
 /// A private read-write anonymous mapping of `bytes` (rounded up to pages); 0 when it cannot be made.
 fn map_zeroed(bytes: usize) -> usize {
     let Some(bytes) = bytes.checked_next_multiple_of(4096) else { return 0 };

@@ -261,7 +261,7 @@ fn reloc_model_corpus_one_object_per_type() {
     let set = Objects { objs: &objs, syms: &syms, global: &global };
     reloc::check_versions(&objs).unwrap();
     let mut unique = UniqueTable::<8, 256>::default();
-    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique, &mut memo_room()).unwrap();
 
     let (pa, pb, pt) = (&files[1], &files[2], &files[3]);
     let a_ptr = bias(1) + sym_value(pa, b"a_ptr");
@@ -581,7 +581,7 @@ fn reloc_field_must_lie_in_a_writable_segment() {
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
-        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique);
+        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique, &mut memo_room());
         if ok {
             assert_eq!(r, Ok(()), "field at {offset:#x} is inside the writable segment");
             assert_eq!(word(&mut m, bias(0) + offset), bias(0) + relas[0].addend as u64, "B + A stored at {offset:#x}");
@@ -634,7 +634,7 @@ fn reloc_relative_run_checks_each_entry_after_the_first() {
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
-        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique);
+        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique, &mut memo_room());
         if ok {
             assert_eq!(r, Ok(()), "second field at {offset:#x} is inside the writable segment");
             assert_eq!(word(&mut m, bias(0) + relas[0].offset), bias(0) + relas[0].addend as u64, "B + A stored by the first entry");
@@ -710,7 +710,7 @@ long *p[40] = { &x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7], &x[8], &
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
-        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique);
+        let r = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut unique, &mut memo_room());
         assert_eq!(r.map_err(|e| e.error), refused.map_or(Ok(()), |a| Err(RelocError::Outside(a))), "run from {start:#x}");
         // Every word of the run before the refused one (all of them when none is) holds its value
         // plus the bias; the rest of the writable segment is as it was.
@@ -819,11 +819,126 @@ fn reloc_quick_versions_bind_by_index_each_to_its_own() {
         let global: Vec<usize> = (0..objs.len()).collect();
         let set = Objects { objs: &objs, syms: &syms, global: &global };
         reloc::check_versions(&objs).unwrap();
-        reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder).unwrap();
+        reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder, &mut memo_room()).unwrap();
         for var in ["p1", "p2"] {
             assert_eq!(word(&mut m, bias(0) + sym_value(&files[0], var.as_bytes())), want, "{} {var} binds {what}", prog.display());
         }
     }
+}
+
+/// Memo room lent by a vector, grown zeroed as the loader's mapping is.
+#[derive(Default)]
+struct VecRoom(Vec<reloc::MemoSlot>);
+
+impl reloc::MemoRoom for VecRoom {
+    fn slots(&mut self, n: usize) -> &mut [reloc::MemoSlot] {
+        if n > self.0.len() {
+            self.0 = vec![[0, 0]; n];
+        }
+        &mut self.0
+    }
+}
+
+/// A symbol memo with room for any object (each call its own room).
+fn memo_room() -> reloc::SymbolMemo<'static> {
+    reloc::SymbolMemo::new(Box::leak(Box::new(VecRoom::default())))
+}
+
+/// The start's registry, counting the bindings the lookups report ([`UniqueRegistry::bound`]): one
+/// per lookup that found a definition.
+#[derive(Default)]
+struct Counting(usize);
+
+impl niji_ld::symbols::UniqueRegistry for Counting {
+    fn find(&self, _name: &[u8], _version: &[u8]) -> Option<niji_ld::symbols::Found> {
+        None
+    }
+    fn record(&mut self, _name: &[u8], _version: &[u8], _found: niji_ld::symbols::Found) -> Result<(), LookupError> {
+        Ok(())
+    }
+    fn bound(&mut self, _by: usize, _found: &niji_ld::symbols::Found) {
+        self.0 += 1;
+    }
+    fn scope_ordered(&self) -> bool {
+        true
+    }
+}
+
+/// s27_1_c_1, s27_1_g_0 (D-27.96 (D), LD-SYMBOL-INDEX-MEMO): libraries naming the same symbols
+/// hundreds of times (a function in two versions, an IFUNC, a TLS variable, data, an undefined weak)
+/// relocate to the same bytes with the per-pass symbol memo as without it, with the same IFUNC
+/// resolver calls in the same order (one per reference), looking each symbol up once per pass; two
+/// libraries sharing one memo room each bind their own indices. A set whose pass 1 fails on an
+/// undefined symbol after memoised IFUNC references runs no resolver.
+#[test]
+fn reloc_memo_duplicate_references_bind_as_each_lookup() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("memo");
+    std::fs::write(d.join("v.map"), "V1 { local: vf_*; };\nV2 { } V1;\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("v.map").display());
+    let def_src = "int vf_1(void) { return 1; }\nint vf_2(void) { return 2; }\n__asm__(\".symver vf_1, vf@V1\");\n__asm__(\".symver vf_2, vf@@V2\");\n\
+static int real(void) { return 9; }\nstatic void *res(void) { return (void *)real; }\nint ifn(void) __attribute__((ifunc(\"res\")));\n\
+int dd = 3, dd2 = 4;\n__thread int tv = 5;\nvoid *__tls_get_addr(void *p) { return p; }\n";
+    let lib = build(&d, "libd.so", def_src, &["-fPIC", "-shared", "-Wl,-soname,libd.so", &map]);
+    let ls = lib.to_str().unwrap();
+    let refs = "extern int vf(void); extern int vf1(void); __asm__(\".symver vf1, vf@V1\");\nextern int ifn(void); extern int dd, dd2; extern int wk __attribute__((weak));\n\
+extern __thread int tv;\nint gettv(void) { return tv; }\nint gettv2(void) { return tv + 1; }\n\
+#define R5 (void *)vf, (void *)vf1, (void *)ifn, &dd, &wk\n#define R20 R5, R5, R5, R5\n#define R80 R20, R20, R20, R20\n";
+    let u_src = format!("{refs}void *tab[] = {{ R80, R80 }};\n");
+    let u2_src = format!("{refs}void *tab2[] = {{ &dd2, R80, &dd2 }};\n");
+    let bad_src = "extern int ifn(void); extern int nope;\n#define R16 (void *)ifn, (void *)ifn, (void *)ifn, (void *)ifn\nvoid *t[] = { R16, R16, R16, R16, &nope };\n";
+    let u = build(&d, "libu.so", &u_src, &["-fPIC", "-shared", ls]);
+    let u2 = build(&d, "libu2.so", &u2_src, &["-fPIC", "-shared", ls]);
+    let bad = build(&d, "libbad.so", bad_src, &["-fPIC", "-shared", "-Wl,-z,undefs", ls]);
+    let load = |paths: &[&PathBuf]| -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+        (paths.iter().map(|p| std::fs::read(p).unwrap()).collect(), paths.iter().map(|p| p.to_str().unwrap().as_bytes().to_vec()).collect())
+    };
+    let (files, names) = load(&[&u, &u2, &lib]);
+    let run = |memo: bool| {
+        let (mut m, mut objs) = model_of(&files, &names);
+        objs[2].tls = Some(niji_ld::tls::Placed { module: 3, tp_offset: -64 });
+        let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+        let global: Vec<usize> = (0..objs.len()).collect();
+        let set = Objects { objs: &objs, syms: &syms, global: &global };
+        reloc::check_versions(&objs).unwrap();
+        let mut count = Counting::default();
+        let mut none = reloc::NoRoom;
+        let mut room = VecRoom::default();
+        let mut sm = if memo { reloc::SymbolMemo::new(&mut room) } else { reloc::SymbolMemo::new(&mut none) };
+        reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut count, &mut sm).unwrap();
+        (m.mem, m.log, count.0)
+    };
+    let (mem_off, log_off, looked_off) = run(false);
+    let (mem_on, log_on, looked_on) = run(true);
+    let ifn_refs = 2 * 16 + 16;
+    assert_eq!(log_on.iter().filter(|e| matches!(e, Ev::Call(_))).count(), ifn_refs, "one resolver call per IFUNC reference");
+    assert_eq!(log_on, log_off, "the same stores and resolver calls in the same order");
+    assert!(mem_on == mem_off, "the memo changed a relocated byte");
+    // Without the memo every reference is looked up (pass 2 again); with it once per symbol and pass.
+    assert!(looked_off >= 2 * (128 + 66), "every reference looked up without the memo: {looked_off}");
+    assert!(looked_on <= 40, "each symbol looked up once per pass with the memo: {looked_on}");
+    // The versions stayed apart: `vf` binds V2, `vf1` V1; the weak undefined is 0.
+    let (mut m, _) = model_of(&files, &names);
+    m.mem = mem_on;
+    let lib_view = Object::new(Elf::parse::<Native>(&files[2]).unwrap().dynamic().unwrap().unwrap()).unwrap();
+    let def = |v: &[u8]| bias(2) + lib_view.lookup(&Request::new(b"vf", Want::Version(v))).unwrap().unwrap().st.value;
+    for (k, base, at) in [(0usize, bias(0), sym_value(&files[0], b"tab")), (1, bias(1), sym_value(&files[1], b"tab2") + 8)] {
+        let mut w = |n: u64| word(&mut m, base + at + 8 * n);
+        assert_eq!((w(0), w(1), w(4)), (def(b"V2"), def(b"V1"), 0), "object {k}: vf@@V2, vf@V1, weak undefined");
+        assert_eq!(w(3), bias(2) + sym_value(&files[2], b"dd"), "object {k}: dd");
+    }
+    assert_eq!(word(&mut m, bias(1) + sym_value(&files[1], b"tab2")), bias(2) + sym_value(&files[2], b"dd2"), "libu2's own first index");
+    // Pass 1 of a failing set (as `dlopen` runs it): no resolver runs.
+    let (files, names) = load(&[&bad, &lib]);
+    let (mut m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &[0, 1] };
+    let mut sm = memo_room();
+    let r = (0..2).rev().try_for_each(|i| reloc::relocate_first::<Native, _>(&set, i, &mut m, 4096, &mut Counting::default(), &mut sm).map(|_| ()));
+    assert!(matches!(r, Err(RelocError::Undefined(b"nope"))), "{r:?}");
+    assert!(!m.log.iter().any(|e| matches!(e, Ev::Call(_))), "a resolver ran in a failing set: {:?}", m.log);
 }
 
 /// [`Model`] that also records [`Image::noted_copy`]'s notes.
@@ -878,7 +993,7 @@ fn reloc_notes_the_programs_copy_of_the_legacy_ctype_objects() {
     let set = Objects { objs: &objs, syms: &syms, global: &global };
     reloc::check_versions(&objs).unwrap();
     let mut img = Noting(m, vec![]);
-    reloc::relocate_all::<Native, _>(&set, &mut img, 4096, &mut ScopeOrder).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut img, 4096, &mut ScopeOrder, &mut memo_room()).unwrap();
     let at = |name: &[u8]| bias(0) + sym_value(&files[0], name);
     let mut noted = img.1.clone();
     noted.sort_unstable();
@@ -921,7 +1036,7 @@ fn reloc_quick_unterminated_string_table_is_the_exact_walks_error() {
     let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
     let global: Vec<usize> = (0..objs.len()).collect();
     let set = Objects { objs: &objs, syms: &syms, global: &global };
-    let err = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder).unwrap_err();
+    let err = reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder, &mut memo_room()).unwrap_err();
     assert!(
         matches!(err.error, RelocError::Lookup(LookupError::Elf(ElfError::StringUnterminated(o))) if o == u64::from(off)),
         "the exact walk's error for the unterminated name, not a binding or an undefined symbol: {:?}",
