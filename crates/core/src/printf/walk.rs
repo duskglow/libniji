@@ -828,7 +828,14 @@ mod tests {
             (b"$%d$", false, true),
             (b"%1$.2f", false, false),
             (b"%2$s %1$e", false, false),
+            (b"%2$d %1$G", false, false),
+            (b"%1$*2$A", false, false),
         ] {
+            // A positional format with a floating conversion (any of `aAeEfFgG`) stays on the
+            // whole-format path (ruling #9594); one without is walked by index.
+            if fmt.contains(&b'$') && fmt.iter().any(|b| b"aAeEfFgG".contains(b)) {
+                assert_eq!(skim(fmt, fortified), Skim::Whole, "{}", std::string::String::from_utf8_lossy(fmt));
+            }
             if fmt.contains(&b'$') && fmt.len() < 8 && !fortified && fmt.last() == Some(&b'd') {
                 assert_eq!(skim(fmt, fortified), if fmt.windows(2).any(|w| w == b"1$" || w == b"2$") { Skim::Positional } else { Skim::InOrder });
             }
