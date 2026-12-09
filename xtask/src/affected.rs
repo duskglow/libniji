@@ -1498,6 +1498,9 @@ pub struct Selection {
     pub tests: BTreeMap<(String, String), String>,
     pub conf: BTreeMap<String, String>,
     pub xtask_tests: bool,
+    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), run in place of the whole
+    /// suite while no other rule sets `xtask_tests` ([`Selection::xtask_narrowed`]).
+    pub xtask_readers: RecordReaders,
     /// xtask commands to run (`cargo xtask <c>`), for a changed audit/report module.
     pub xtask_cmds: BTreeSet<String>,
     /// `--only`: the named binaries and nothing else (no checks, no clippy): NOT a gate.
@@ -2822,10 +2825,23 @@ fn select_files(repo: &Repo, files: &[String], products: bool, tier: Tier) -> Se
             Some(Class::AllConf) => sel.all_conf(repo, &format!("{f}: every conformance program")),
             Some(Class::CrtObject) => crt_map(repo, f, &mut sel),
             Some(Class::Records) => {
-                sel.xtask_tests = true;
+                // XTASK-RECORD-READERS (D-X.209): the xtask tests that read records/ (a scan at selection time), not
+                // the whole suite; a file another rule gives the whole suite to (`xtask_tests`) still gets it.
                 sel.xtask_cmds.insert("static".to_string());
-                let readers = path_readers(repo, f, &mut sel);
-                sel.notes.push(format!("{f}: a record or view input (the xtask unit tests and `cargo xtask static`: records, records-gen, register, compat-ids, trace, layout{}; not FULL)", readers.iter().map(|r| format!(", {r}")).collect::<String>()));
+                let mut readers = Vec::new();
+                for t in repo.targets.iter().filter(|t| names_path(&t.text, f)) {
+                    add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the source names the file"));
+                    readers.push(format!("{}::{}", t.krate, t.name));
+                }
+                for n in repo.nodes.iter().filter(|n| names_path(&n.text, f)) {
+                    add(&mut sel.libs, n.krate.clone(), &format!("{f}: the source names the file"));
+                    readers.push(format!("lib:{}", n.krate));
+                }
+                if sel.xtask_readers.units.is_empty() && sel.xtask_readers.itests.is_empty() {
+                    sel.xtask_readers = record_readers(&repo.xtask_texts);
+                }
+                let r = &sel.xtask_readers;
+                sel.notes.push(format!("{f}: a record or view input (`cargo xtask static` and the xtask tests that read records/: {} unit-test filters, {} integration targets{}; not FULL)", r.units.len(), r.itests.len(), readers.iter().map(|r| format!(", {r}")).collect::<String>()));
             }
             Some(Class::LayoutManifest) => {
                 sel.xtask_tests = true;
@@ -2972,6 +2988,11 @@ const XTASK_TRAIN: &[(&str, &[&str], &[&str], bool)] = &[
 ];
 
 impl Selection {
+    /// XTASK-RECORD-READERS: the narrowed xtask tests run (record readers selected, the whole suite not).
+    pub fn xtask_narrowed(&self) -> bool {
+        !self.xtask_tests && (!self.xtask_readers.units.is_empty() || !self.xtask_readers.itests.is_empty())
+    }
+
     /// Tests: no rule escalated (neither FULL nor, in a per-fix tier, the train's).
     #[cfg(test)]
     fn no_escalation(&self) -> bool {
@@ -3165,6 +3186,306 @@ fn readers_of(repo: &Repo, f: &str, why: &str, sel: &mut Selection) -> Vec<Strin
 fn names_path(text: &str, path: &str) -> bool {
     let at = |pre: &str| pre.ends_with('/') || (pre.ends_with('"') && (path.contains('/') || pre.ends_with("join(\"")));
     text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| l.match_indices(path).any(|(i, _)| at(&l[..i])))
+}
+
+/// XTASK-RECORD-READERS (D-X.209): the xtask tests a change under `records/` can reach, found by a scan of the xtask
+/// sources ([`Repo::xtask_texts`]: `xtask/src` without this file's own tests, and `xtask/tests`) at selection time,
+/// never from a kept list, so a new reader is selected the day it is added.
+///
+/// What the scan reads (comment lines dropped): an ITEM is a `fn`, `const` or `static` starting a line indented at
+/// most 4 spaces (top level, an `impl`, `mod tests`); its text runs to the next item. An item READS records when its
+/// text names a records path ([`names_records`]), or names an item that reads: by its bare name in the same file, or,
+/// from another file, by a name that file reaches as `<module>::<name>` (a call or a `use <module>::{..}`; `crate::`
+/// for `main.rs`, `super::` from a child module). So a helper's callers count as readers, to any depth.
+///
+/// Selected: (1) the whole unit-test module (`<path>::`) of every source whose code names records directly (the
+/// reader modules: records, compat_ids, trace, layout, ...; `register` only compares paths, so not); (2) every other unit test (`#[test]`) whose
+/// text reads (directly or through a helper anywhere in xtask); (3) every integration-test target whose text names
+/// records or a command whose `main.rs` arm (`"<cmd>" =>`) reads.
+///
+/// What it cannot see: a records path assembled at run time from strings that do not spell it, a read through a
+/// trait object or a function pointer stored outside the reading item's text, a macro body, and a name reached only
+/// through a glob `use <module>::*` from another file. `cargo xtask static`, which runs on every record change,
+/// checks the real tree through every one of those, and the FULL train gate runs the whole suite.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct RecordReaders {
+    /// libtest name filters for `cargo test -p xtask --bins -- <filters>` -> why.
+    pub units: BTreeMap<String, String>,
+    /// Integration-test targets (`cargo test -p xtask --test <name>`) -> why.
+    pub itests: BTreeMap<String, String>,
+}
+
+/// The records directory's name, spelled so that this file's own scan code ([`names_records`]) does not read as a
+/// reader of it.
+const RECORDS_NAME: &str = concat!("rec", "ords");
+
+/// Whether code `text` (comment lines are skipped) reads records: on one line, a records path (`"records/…"`, `/records/…`)
+/// that is not the operand of a comparison (`starts_with(`, `strip_prefix(`, `contains(`, `==`, ...: a path
+/// classifier, not a read), or the directory as a string (`"records"`) bound (`= "records"`), joined
+/// (`join("records")`) or in a list (`[.., "records", ..]`); a tuple's label (`("records", "why")`) or a match arm
+/// (`"records" =>`, a command name) is not a read.
+fn names_records(text: &str) -> bool {
+    const COMPARE: [&str; 10] = ["starts_with(", "strip_prefix(", "ends_with(", "strip_suffix(", "contains(", "find(", "==", "!=", "matches(", "trim_start_matches("];
+    let path = format!("{RECORDS_NAME}/");
+    let dir = format!("\"{RECORDS_NAME}\"");
+    text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| {
+        let path_read = l.match_indices(&path).any(|(i, _)| {
+            let pre = &l[..i];
+            pre.ends_with('/') || (pre.ends_with('\u{22}') && !COMPARE.iter().any(|c| pre[..pre.len() - 1].trim_end().ends_with(c)))
+        });
+        path_read
+            || l.match_indices(&dir).any(|(i, _)| {
+                let pre = l[..i].trim_end();
+                let open = pre.chars().rev().scan(0i32, |depth, c| {
+                    *depth += match c { ')' | ']' => 1, '(' | '[' => -1, _ => 0 };
+                    Some((*depth, c))
+                }).find(|&(d, _)| d < 0).map(|(_, c)| c);
+                (pre.ends_with('=') && !pre.ends_with("==") && !pre.ends_with("!=")) || pre.ends_with("join(") || open == Some('[')
+            })
+    })
+}
+
+/// One item of [`record_readers`]'s scan.
+struct ScanItem {
+    name: String,
+    test: bool,
+    /// The inline module it sits in (`tests`), empty at the file's top level.
+    inline: String,
+    text: String,
+    idents: HashSet<String>,
+    /// Its text with string contents blanked ([`blank_strings`]).
+    bare: String,
+    /// The `(module, name)` pairs its text names ([`qualified_names`]).
+    reach: HashSet<(String, String)>,
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Whether `text` uses the name `n` unqualified (a whole word not right after `::`): a call of the same file's item,
+/// not `other::n`.
+fn names_unqualified(text: &str, n: &str) -> bool {
+    text.match_indices(n).any(|(i, _)| {
+        let (pre, post) = (&text[..i], &text[i + n.len()..]);
+        !pre.ends_with(is_ident_char) && !post.starts_with(is_ident_char) && !pre.ends_with("::")
+    })
+}
+
+fn ident_set(s: &str) -> HashSet<String> {
+    s.split(|c: char| !is_ident_char(c)).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// The `(module, name)` pairs `code` reaches as `module::name` or `module::{a, b}`.
+fn qualified_names(code: &str) -> HashSet<(String, String)> {
+    let mut out = HashSet::new();
+    for (i, _) in code.match_indices("::") {
+        let before = &code[..i];
+        let m = &before[before.trim_end_matches(is_ident_char).len()..];
+        if m.is_empty() {
+            continue;
+        }
+        let after = code[i + 2..].trim_start();
+        if let Some(group) = after.strip_prefix('{') {
+            out.extend(ident_set(group.split('}').next().unwrap_or_default()).into_iter().map(|n| (m.to_string(), n)));
+        } else {
+            let n: String = after.chars().take_while(|&c| is_ident_char(c)).collect();
+            if !n.is_empty() {
+                out.insert((m.to_string(), n));
+            }
+        }
+    }
+    out
+}
+
+/// The double quote as a byte: a quote byte literal reads as the start of a string to the unsafe audit's `strip`.
+const QUOTE: u8 = 0x22;
+
+/// `code` with the contents of its string and character literals (`"…"`, `r#"…"#`, `b"…"`, `'x'`) blanked to spaces,
+/// newlines kept, so byte offsets agree: a name or a `fn` inside a string (a test's source fixture) is not code.
+fn blank_strings(code: &str) -> String {
+    let b = code.as_bytes();
+    let mut out = b.to_vec();
+    let mut i = 0;
+    let blank = |out: &mut Vec<u8>, from: usize, to: usize| out[from..to].iter_mut().filter(|c| **c != b'\n').for_each(|c| *c = b' ');
+    while i < b.len() {
+        let raw = (b[i] == b'r' || (b[i] == b'b' && b.get(i + 1) == Some(&b'r'))) && (i == 0 || !is_ident_char(b[i - 1] as char));
+        if raw {
+            let at = i + if b[i] == b'b' { 2 } else { 1 };
+            let hashes = b[at..].iter().take_while(|&&c| c == b'#').count();
+            if b.get(at + hashes) == Some(&QUOTE) {
+                let close: Vec<u8> = std::iter::once(QUOTE).chain(std::iter::repeat_n(b'#', hashes)).collect();
+                let start = at + hashes + 1;
+                let end = b[start..].windows(close.len()).position(|w| w == close.as_slice()).map_or(b.len(), |p| start + p);
+                blank(&mut out, start, end);
+                i = end + close.len();
+                continue;
+            }
+        }
+        match b[i] {
+            QUOTE => {
+                let mut j = i + 1;
+                while j < b.len() && b[j] != QUOTE {
+                    j += if b[j] == b'\\' { 2 } else { 1 };
+                }
+                let j = j.min(b.len());
+                blank(&mut out, i + 1, j);
+                i = j + 1;
+            }
+            b'\'' if b.get(i + 2) == Some(&b'\'') && b[i + 1] != b'\\' => i += 3,
+            b'\'' if b.get(i + 1) == Some(&b'\\') => {
+                let end = b[i + 2..].iter().position(|&c| c == b'\'').map_or(b.len(), |p| i + 2 + p);
+                blank(&mut out, i + 1, end);
+                i = end + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| code.to_string())
+}
+
+/// The items of `code` (comment lines already dropped), see [`record_readers`].
+fn scan_items(code: &str) -> Vec<ScanItem> {
+    let ident = |s: &str| -> String { s.chars().take_while(|&c| is_ident_char(c)).collect() };
+    let mut starts: Vec<(usize, String, bool, String)> = Vec::new();
+    let (mut inline, mut test, mut off) = (String::new(), false, 0);
+    let blank = blank_strings(code);
+    for line in blank.split_inclusive('\n') {
+        let t = line.trim();
+        if line.len() - line.trim_start_matches(' ').len() <= 4 && !t.is_empty() {
+            if t.starts_with("#[") {
+                test |= t.starts_with("#[test]");
+            } else {
+                let mut r = t;
+                if let Some(v) = r.strip_prefix("pub") {
+                    r = if v.starts_with('(') { v.split_once(") ").map_or("", |x| x.1) } else { v.trim_start() };
+                }
+                let r = r.trim_start_matches("async ").trim_start_matches("unsafe ").trim_start_matches("const fn ");
+                if let Some(m) = r.strip_prefix("mod ") {
+                    inline = ident(m);
+                } else if t == "}" && line.starts_with('}') {
+                    inline.clear();
+                }
+                let name = if t.starts_with("const fn ") || t.contains(" const fn ") { Some(ident(r)) } else { r.strip_prefix("fn ").or_else(|| r.strip_prefix("const ")).or_else(|| r.strip_prefix("static ").map(|s| s.trim_start_matches("mut "))).map(ident) };
+                if let Some(n) = name.filter(|n| !n.is_empty()) {
+                    starts.push((off, n, test, inline.clone()));
+                }
+                test = false;
+            }
+        }
+        off += line.len();
+    }
+    let ends: Vec<usize> = starts.iter().skip(1).map(|s| s.0).chain(std::iter::once(code.len())).collect();
+    starts
+        .into_iter()
+        .zip(ends)
+        .map(|((at, name, test, inline), end)| {
+            let (text, bare) = (code[at..end].to_string(), &blank[at..end]);
+            ScanItem { name, test, inline, idents: ident_set(bare), reach: qualified_names(bare), bare: bare.to_string(), text }
+        })
+        .collect()
+}
+
+/// XTASK-RECORD-READERS: the scan (see [`RecordReaders`]) over `texts`, `(path from the root, text)` of the xtask
+/// sources.
+pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
+    struct File {
+        rel: String,
+        /// Module path under `xtask/src` (`records`, `check`), `None` for an integration-test file.
+        segs: Option<Vec<String>>,
+        code: String,
+        /// The `(module, name)` pairs its `use` lines import.
+        uses: HashSet<(String, String)>,
+        items: Vec<ScanItem>,
+    }
+    let files: Vec<File> = texts
+        .iter()
+        .map(|(rel, text)| {
+            let code: String = text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).map(|l| format!("{l}\n")).collect();
+            let segs = rel.strip_prefix("xtask/src/").and_then(|p| p.strip_suffix(".rs")).map(|p| {
+                let mut s: Vec<String> = p.split('/').map(String::from).collect();
+                if s.last().is_some_and(|l| ["main", "lib", "mod"].contains(&l.as_str())) {
+                    s.pop();
+                }
+                s
+            });
+            let uses = qualified_names(&blank_strings(&code).lines().filter(|l| l.trim_start().starts_with("use ") || l.trim_start().starts_with("pub use ")).collect::<Vec<_>>().join("\n"));
+            File { rel: rel.clone(), segs, uses, items: scan_items(&code), code }
+        })
+        .collect();
+    // How file `f` names an item of file `g`: `<last segment>::`, `crate::` (main.rs), `super::` (a child module).
+    let reaches = |f: &File, item: &ScanItem, g: &File, n: &str| -> bool {
+        let Some(gs) = &g.segs else { return false };
+        let pair = |m: &str| { let p = (m.to_string(), n.to_string()); item.reach.contains(&p) || f.uses.contains(&p) };
+        pair(gs.last().map_or("crate", String::as_str)) || f.segs.as_ref().is_some_and(|fs| fs.len() == gs.len() + 1 && fs.starts_with(gs) && pair("super"))
+    };
+    let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| names_records(&i.text).then(|| "names records/".to_string())).collect()).collect();
+    loop {
+        let mut readers: Vec<(usize, &str)> = Vec::new();
+        for (g, f) in files.iter().enumerate() {
+            readers.extend(f.items.iter().zip(&via[g]).filter(|(i, v)| !i.test && v.is_some()).map(|(i, _)| (g, i.name.as_str())));
+        }
+        let mut changed = false;
+        for (k, f) in files.iter().enumerate() {
+            for (j, item) in f.items.iter().enumerate() {
+                if via[k][j].is_some() {
+                    continue;
+                }
+                if let Some((g, n)) = readers.iter().find(|&&(g, n)| item.idents.contains(n) && ((g == k && names_unqualified(&item.bare, n)) || reaches(f, item, &files[g], n))) {
+                    via[k][j] = Some(format!("through {}", if *g == k { n.to_string() } else { format!("{}::{n}", files[*g].segs.as_ref().map_or("crate".to_string(), |s| if s.is_empty() { "crate".to_string() } else { s.join("::") })) }));
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut out = RecordReaders::default();
+    for (k, f) in files.iter().enumerate() {
+        let Some(segs) = &f.segs else { continue };
+        if !segs.is_empty() && names_records(&f.code) {
+            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names records/; its unit tests)", f.rel));
+            continue;
+        }
+        for (j, item) in f.items.iter().enumerate().filter(|(_, i)| i.test) {
+            if let Some(how) = &via[k][j] {
+                let path: Vec<&str> = segs.iter().map(String::as_str).chain([item.inline.as_str(), item.name.as_str()]).filter(|s| !s.is_empty()).collect();
+                out.units.insert(path.join("::"), format!("{}: test {} reads records/ ({how})", f.rel, item.name));
+            }
+        }
+    }
+    // The `main.rs` commands whose arm reads: `"<cmd>" =>` (or `"<cmd>" if ... =>`) to the next arm.
+    let mut commands = BTreeSet::new();
+    if let Some((m, main)) = files.iter().enumerate().find(|(_, f)| f.rel == "xtask/src/main.rs") {
+        let lines: Vec<&str> = main.code.lines().collect();
+        let arm = |l: &str| l.trim_start().strip_prefix('\u{22}').and_then(|r| r.split_once('\u{22}')).filter(|(c, rest)| !c.is_empty() && (rest.trim_start().starts_with("=>") || rest.trim_start().starts_with("if ") || rest.trim_start().starts_with('|'))).map(|(c, _)| c.to_string());
+        let arms: Vec<usize> = (0..lines.len()).filter(|&i| arm(lines[i]).is_some()).collect();
+        for (a, &i) in arms.iter().enumerate() {
+            let text = lines[i..arms.get(a + 1).copied().unwrap_or(lines.len()).min(i + 12)].join("\n");
+            let (ids, reach) = (ident_set(&text), qualified_names(&text));
+            let reads = files.iter().enumerate().any(|(g, f)| f.items.iter().enumerate().any(|(j, it)| !it.test && via[g][j].is_some() && ids.contains(&it.name) && ((g == m && names_unqualified(&text, &it.name)) || f.segs.as_ref().is_some_and(|s| reach.contains(&(s.last().cloned().unwrap_or_else(|| "crate".into()), it.name.clone()))))));
+            if reads || names_records(&text) {
+                commands.extend(arm(lines[i]));
+            }
+        }
+    }
+    let target = |rel: &str| -> Option<String> {
+        let rest = rel.strip_prefix("xtask/tests/")?;
+        match rest.split_once('/') {
+            None => rest.strip_suffix(".rs").map(String::from),
+            Some((dir, _)) => texts.iter().any(|(p, _)| *p == format!("xtask/tests/{dir}/main.rs")).then(|| dir.to_string()),
+        }
+    };
+    for f in files.iter().filter(|f| f.segs.is_none()) {
+        let Some(t) = target(&f.rel) else { continue };
+        let cmd = commands.iter().find(|c| f.code.contains(&format!("\"{c}\"")));
+        if names_records(&f.code) || cmd.is_some() {
+            let how = cmd.map_or("names records/".to_string(), |c| format!("runs `cargo xtask {c}`, which reads records/"));
+            out.itests.entry(t).or_insert_with(|| format!("{}: {how}", f.rel));
+        }
+    }
+    out
 }
 
 /// `--only a,b,...`: the named binaries for a red/green run, NOT a gate. A name is a test
@@ -4142,6 +4463,14 @@ fn print_selection(repo: &Repo, files: &[String], sel: &Selection) {
     }
     if sel.xtask_tests {
         println!("test: xtask unit tests (cargo test -p xtask)");
+    } else if sel.xtask_narrowed() {
+        // XTASK-RECORD-READERS: the narrowed set, each with why it was chosen.
+        for (f, why) in &sel.xtask_readers.units {
+            println!("test: xtask unit tests matching `{f}`  [{why}]");
+        }
+        for (t, why) in &sel.xtask_readers.itests {
+            println!("test: xtask --test {t}  [{why}]");
+        }
     }
     for c in &sel.xtask_cmds {
         println!("xtask: cargo xtask {c}");
@@ -4737,6 +5066,20 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
                 }
             } else {
                 xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), None);
+            }
+        } else if sel.xtask_narrowed() {
+            // XTASK-RECORD-READERS: the record readers only; a part that may read products runs after their build.
+            let (units_need, itests_need) = narrowed_products(root, sel);
+            let r = &sel.xtask_readers;
+            if !r.units.is_empty() {
+                let mut args: Vec<String> = ["test", "-p", "xtask", "--bins", "--"].map(String::from).to_vec();
+                args.extend(r.units.keys().cloned());
+                steps.push(xtask_test_step(&cargo, XTASK_READERS_LABEL, &args, built.filter(|_| units_need)));
+            }
+            if !r.itests.is_empty() {
+                let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
+                args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
+                steps.push(xtask_test_step(&cargo, "xtask integration tests that read records/", &args, built.filter(|_| itests_need)));
             }
         }
         let nextest = crate::nextest::available(&cargo);
@@ -5334,7 +5677,26 @@ fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> Vec<String> 
 /// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
 /// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
 fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
-    needs_products(repo, sel) || second || (sel.xtask_tests && !xtask_test_split(root).1.is_empty())
+    needs_products(repo, sel) || second || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
+        let (u, i) = narrowed_products(root, sel);
+        u || i
+    }
+}
+
+/// XTASK-RECORD-READERS: the label of the narrowed unit-test step (the step-time reports group by label).
+const XTASK_READERS_LABEL: &str = "xtask unit tests that read records/";
+
+/// XTASK-RECORD-READERS: whether the narrowed xtask tests may read products: (the unit-test filters may select a
+/// test of [`product_unit_tests_at`], a selected integration target runs products ([`xtask_test_split`])).
+fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
+    if !sel.xtask_narrowed() {
+        return (false, false);
+    }
+    let r = &sel.xtask_readers;
+    let units = !r.units.is_empty() && product_unit_tests_at(root).iter().any(|(segs, name)| r.units.keys().any(|f| filter_may_select(f, segs, name, false)));
+    let after = xtask_test_split(root).1;
+    let itests = r.itests.keys().any(|t| after.iter().any(|a| a == t));
+    (units, itests)
 }
 
 fn needs_products(repo: &Repo, sel: &Selection) -> bool {
@@ -5406,7 +5768,7 @@ fn selects(sel: &Selection, failed: &str) -> Option<Why> {
         return Some(Why::Full(sel.full.clone()));
     }
     match FailedId::parse(failed) {
-        FailedId::Xtask => sel.xtask_tests.then(|| Why::Rule(sel.notes.first().cloned().unwrap_or_else(|| "the xtask unit tests".to_string()))),
+        FailedId::Xtask => (sel.xtask_tests || sel.xtask_narrowed()).then(||Why::Rule(sel.notes.first().cloned().unwrap_or_else(|| "the xtask unit tests".to_string()))),
         FailedId::Target(c, t) => sel.tests.get(&(c, t)).map(|w| Why::Rule(w.clone())),
         FailedId::Lib(c) => sel.libs.get(&c).map(|w| Why::Rule(w.clone())),
         FailedId::Conf(n) => sel.conf.get(&n).map(|w| Why::Rule(w.clone())),
@@ -7113,10 +7475,58 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             for f in files {
                 let s = select_tier(repo(), &[f.to_string()], t);
                 assert!(s.no_escalation(), "{f} ({t:?}) must not escalate: {s:?}");
-                assert!(s.xtask_tests && s.xtask_cmds.contains("static"), "{f} ({t:?}) must select the xtask unit tests and `cargo xtask static`: {s:?}");
+                // XTASK-RECORD-READERS (D-X.209): the record readers, not the whole xtask suite.
+                assert!(!s.xtask_tests && s.xtask_narrowed() && s.xtask_cmds.contains("static"), "{f} ({t:?}) must select the xtask tests that read records/ and `cargo xtask static`: {s:?}");
+                for m in ["records::", "records::check::", "layout::", "compat_ids::", "trace::"] {
+                    assert!(s.xtask_readers.units.contains_key(m), "{f} ({t:?}): the reader module {m} must be selected: {:?}", s.xtask_readers.units);
+                }
                 assert!(!s.xtask_cmds.contains(LAYOUT_CHECK) && s.conf.is_empty() && !needs_products(repo(), &s), "{f} ({t:?}): no products for a record: {s:?}");
             }
         }
+    }
+
+    // XTASK-RECORD-READERS (D-X.209): no spec clause. A record change beside a file that gives the whole xtask suite
+    // keeps the whole suite (the narrowed set is not run on its own).
+    #[test]
+    fn a_record_beside_xtask_code_keeps_the_whole_xtask_suite() {
+        let s = select_tier(repo(), &["records/compat/COMPAT-1.toml".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
+    }
+
+    // XTASK-RECORD-READERS (D-X.209): no spec clause. The reader scan over a small xtask: a module whose code reads
+    // records/ is selected whole; a test elsewhere that reaches a reader through a helper (two hops, a `use` import) is
+    // selected by its path; a path classifier, a same-named local item, a name inside a string and a test that reaches
+    // no reader are not; an integration test running a command whose arm reads is selected, another is not.
+    #[test]
+    fn the_record_reader_scan_follows_helpers_and_skips_non_reads() {
+        let texts: Vec<(String, String)> = [
+            ("xtask/src/rd.rs", "pub fn load(root: &Path) -> String {\n    read(root.join(\"records/views.toml\"))\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"),
+            ("xtask/src/mid.rs", "use crate::rd::{load};\npub fn helper(r: &Path) -> String {\n    load(r)\n}\n"),
+            ("xtask/src/user.rs", "pub fn local() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn reaches() {\n        crate::mid::helper(p);\n    }\n\n    #[test]\n    fn does_not() {\n        super::local();\n    }\n}\n"),
+            ("xtask/src/cls.rs", "fn is_rec(p: &str) -> bool {\n    p.starts_with(\"records/\")\n}\nconst T: [(&str, &str); 1] = [(\"records\", \"a label\")];\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn c() {\n        is_rec(\"x\");\n    }\n}\n"),
+            ("xtask/src/same.rs", "fn load() {}\nconst SRC: &str = r#\"\nfn helper() { rd::load(x) }\n\"#;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn s() {\n        load();\n    }\n}\n"),
+            ("xtask/src/main.rs", "fn main() {\n    match cmd {\n        \"rd\" => rd::load(&root),\n        \"other\" => other::main(&root),\n    }\n}\n"),
+            ("xtask/tests/it.rs", "#[test]\nfn runs() {\n    xtask(&[\"rd\"]);\n}\n"),
+            ("xtask/tests/no.rs", "#[test]\nfn runs() {\n    xtask(&[\"other\"]);\n}\n"),
+        ]
+        .iter()
+        .map(|(p, t)| (p.to_string(), t.to_string()))
+        .collect();
+        let r = record_readers(&texts);
+        let units: Vec<&str> = r.units.keys().map(String::as_str).collect();
+        assert_eq!(units, ["rd::", "user::tests::reaches"], "{r:?}");
+        let itests: Vec<&str> = r.itests.keys().map(String::as_str).collect();
+        assert_eq!(itests, ["it"], "{r:?}");
+        assert!(r.units["user::tests::reaches"].contains("through mid::helper"), "the note says how: {r:?}");
+    }
+
+    // XTASK-RECORD-READERS: no spec clause. String contents are blanked at the same byte offsets.
+    #[test]
+    fn blank_strings_keeps_offsets_and_code() {
+        let code = "let a = \"x\\\"y\"; let b = r#\"fn main() {}\n\"#; let c = '\"'; f(a)";
+        let b = blank_strings(code);
+        assert_eq!(b.len(), code.len());
+        assert!(!b.contains("main") && !b.contains('y') && b.contains("f(a)") && b.contains('\n'), "{b:?}");
     }
 
     #[test]
@@ -8296,7 +8706,7 @@ fn plain() {}", &aliases);
         }
         let bin = id.split(' ').next().unwrap_or_default();
         if bin.starts_with("xtask") {
-            return sel.xtask_tests;
+            return sel.xtask_tests || sel.xtask_narrowed();
         }
         match bin.split_once("::") {
             Some((c, t)) => sel.tests.contains_key(&(c.to_string(), t.to_string())),
