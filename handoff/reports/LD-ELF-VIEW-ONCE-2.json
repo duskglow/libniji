@@ -1,34 +1,31 @@
 {
  "task": "LD-ELF-VIEW-ONCE-2",
- "result": "ELF view parsed and checked once per object, restacked on loader-object-record-4: bare-start phase P 27,304 -> 12,894 (52.8%), every start and dlopen row fewer instructions, the extra fault traced (third reloc::Obj copy into the arena's second page) and removed by dropping Obj's duplicate Elf",
+ "result": "ELF view parsed and checked once per object, restacked on loader-object-record-4: bare-start phase P 27,304 -> 12,894 (52.8%), every start and dlopen row fewer instructions, the extra fault traced (third reloc::Obj copy into the arena's second page) and removed by dropping Obj's duplicate Elf; a start-time dependency with a table in its writable segment (Copy span) now in the dlopen texts test, so every plant is caught",
  "branch": "task/ld-elf-view-once-2",
- "head": "4b4a0ca29",
+ "head": "55663d939",
  "jobs": [
   {
    "host": "keke",
-   "label": "ld-elf-view-once-2-gate-5"
+   "label": "ld-elf-view-once-2-gate-6"
   },
   {
    "host": "keke",
-   "label": "ld-elf-view-once-2-plants-3"
+   "label": "ld-elf-view-once-2-plants-4"
   },
   {
    "host": "keke",
    "label": "ld-elf-view-once-2-cbt-2"
   }
  ],
- "rulings": [
-  {
-   "item": "plant evo-spans-copy-len (run 1's copy length in image_spans) survives: no test start has a Copy span; building one needs a linker script (TEXTREL refused, -Wl,-N not page-aligned, ld.bfd internal error on a section-start into the writable segment)",
-   "recommendation": "land; a follow-up adds a start-time dependency linked with a PHDRS script that puts a table in a relocated segment"
-  }
- ],
+ "rulings": [],
  "informational": [
   "DYN_START_RATIO rows (crates/core/tests/data/hot_text_bounds.tsv) lowered on all three CPU classes and both columns by the bare start gain measured on Zen 1 (17,141 instructions), as the block convention does; only the Zen 1 fast column was measured by the test itself (13,911 under 13,969)",
-  "plants-3 ran on b5529c31c; the later commits (f3a79336a, 4b4a0ca29) change only records/ and handoff/",
-  "the dlsym probes keep +0.2 to +0.3 faults on 300-run means (se 0.07) while 60 traced runs show -0.12: stack (ASLR) and text fault-around variation, no page that base does not touch"
+  "the dlsym probes keep +0.2 to +0.3 faults on 300-run means (se 0.07) while 60 traced runs show -0.12: stack (ASLR) and text fault-around variation, no page that base does not touch",
+  "cbt-2 measured code head b5529c31c; later commits change only tests, records and handoff"
  ],
- "refused": [],
+ "refused": [
+  "python3 - <<'EOF' (a heredoc; refused by the no-heredoc hook, which the brief states; no step depended on it)"
+ ],
  "impact": [
   {
    "kind": "perf",
@@ -105,6 +102,14 @@
   {
    "kind": "coverage",
    "what": "an object of ten PT_LOADs loaded at start and by dlopen; every held dynamic tag compared with the walk; duplicate DT_GNU_HASH refused",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "a start-time dependency whose string table lies in its writable PT_LOAD (Copy span): called at start and through dlsym",
    "before": null,
    "after": null,
    "unit": null,
