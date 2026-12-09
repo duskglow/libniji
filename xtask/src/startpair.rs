@@ -22,6 +22,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::so::Profile;
+
 /// The C benchmark whose static start-up rows this compares.
 const BENCH: &str = "cbench_startup";
 /// The counted start-up rows (`bench/c/cbench_startup.c`): user mode, and `startup_kinstr_c` with kernel mode.
@@ -82,20 +84,79 @@ pub fn judged_worse(unpadded: &Pair, padded: Option<&Pair>) -> Vec<String> {
     p.rows.iter().filter(|(_, (b, h, k))| worse(b, h, *k)).map(|(r, _)| r.clone()).collect()
 }
 
-/// Links `tree`'s `bench/c/cbench_startup.c` against `tree`'s products as `cargo xtask bench` does
-/// (`bench.rs` `c_build`, `Build::Niji`), with a never-run text pad of `pad` bytes right after the start object.
-fn link(tree: &Path, pad: u64, exe: &Path) -> Result<(), String> {
+/// Which profile built a set of products: `Some` when both sides share one, else the refusal (STARTUP-PAIR-PROFILE-CHECK).
+/// A pair across profiles counts the profiles' codegen of untouched code, not the change: a release base against a
+/// fast head of the same source read startup_instr_c +25 WORSE (SHADOW-PROBE-FROM-HASH-2, ruling #9814). A side
+/// without a marker is refused too: what built it is unknown, so the pair could be across profiles.
+pub fn same_profile(base: (&Path, Option<Profile>), head: (&Path, Option<Profile>)) -> Result<Profile, String> {
+    let build = |tree: &Path, p: Profile| match p {
+        Profile::Fast => format!("`cd {} && NIJI_FULL_PROFILE=0 cargo xtask so`", tree.display()),
+        Profile::Release => format!("`cd {} && NIJI_FULL_PROFILE=1 cargo xtask so`", tree.display()),
+    };
+    match (base.1, head.1) {
+        (Some(b), Some(h)) if b == h => Ok(b),
+        (Some(b), Some(h)) => Err(format!(
+            "startup-pair: PROFILE MISMATCH: the base {} was built with the {} profile, the head {} with the {} profile \
+             (each products directory's .profile, written by `cargo xtask so`). A pair across profiles counts codegen, not \
+             the change. Build the base in the head's profile: {}; or the head in the base's: {}. A base primed for \
+             wl_prep (~/wl/src/<sha>) is built in the head's profile by default (--no-base-build refuses instead).",
+            base.0.display(), b.name(), head.0.display(), h.name(), build(base.0, h), build(head.0, b)
+        )),
+        (b, h) => {
+            let (tree, other) = if b.is_none() { (base.0, h) } else { (head.0, b) };
+            let want = other.unwrap_or(Profile::Fast);
+            Err(format!(
+                "startup-pair: PROFILE UNKNOWN: {} has no build profile record (.profile, written last by `cargo xtask so`), \
+                 so the pair could be across profiles. Rebuild it in the {} profile: {}.",
+                tree.display(), want.name(), build(tree, want)
+            ))
+        }
+    }
+}
+
+/// The commit of a base that is a source tree primed for the workload tools (`$HOME/wl/src/<40-hex sha>`,
+/// validation/wl_prime_base.sh, built by wl_prep.sh); `None` for any other tree.
+pub fn wl_source_sha(tree: &Path, home: &Path) -> Option<String> {
+    let sha = tree.file_name()?.to_str()?;
+    let hex = sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c));
+    (hex && tree.parent()? == home.join("wl/src")).then(|| sha.to_string())
+}
+
+/// The base's static products in `want`'s profile, built (or taken from the cache) the way wl_prep.sh does:
+/// validation/wl_lock.sh `wl_build_products` under the commit's lock, so it never races a workload job on that tree.
+fn wl_products(root: &Path, sha: &str, want: Profile) -> Result<PathBuf, String> {
+    let script = root.join("validation/wl_lock.sh");
+    let out = Command::new("bash")
+        .args(["-c", r#". "$1" && wl_lock "$2" && wl_build_products "$2" >&2 && echo "$HOME/wl/products/$(wl_key "$2")""#, "wl"])
+        .arg(&script)
+        .arg(sha)
+        .env("WL_PROFILE", want.name())
+        .env("WL_LINK", "static")
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| format!("bash {}: {e}", script.display()))?;
+    let dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !out.status.success() || dir.is_empty() {
+        return Err(format!("startup-pair: building {sha}'s {} products with {} failed (see ~/wl/src/{sha}*.build.log)", want.name(), script.display()));
+    }
+    Ok(PathBuf::from(dir))
+}
+
+/// Links `tree`'s `bench/c/cbench_startup.c` against the products in `products` (`tree`'s `target/niji`, or a
+/// wl_prep products directory) as `cargo xtask bench` does (`bench.rs` `c_build`, `Build::Niji`), with a never-run
+/// text pad of `pad` bytes right after the start object.
+fn link(tree: &Path, products: &Path, pad: u64, exe: &Path) -> Result<(), String> {
     let dir = exe.parent().ok_or("no output directory")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let mut cmd = Command::new(cc);
-    cmd.args(["-std=c17", "-O2", "-fno-builtin", "-static", "-nostdlib"]).arg(tree.join("target/niji/niji-crt1.o"));
+    cmd.args(["-std=c17", "-O2", "-fno-builtin", "-static", "-nostdlib"]).arg(products.join("niji-crt1.o"));
     if pad > 0 {
         let s = dir.join(format!("textpad-{pad:#x}.s"));
         fs::write(&s, format!("\t.text\n\t.skip {pad}, 0xcc\n")).map_err(|e| format!("{}: {e}", s.display()))?;
         cmd.arg(&s);
     }
-    cmd.arg("-I").arg(tree.join("include")).arg(tree.join(format!("bench/c/{BENCH}.c"))).arg(tree.join("target/niji/libc.a")).arg("-lgcc");
+    cmd.arg("-I").arg(tree.join("include")).arg(tree.join(format!("bench/c/{BENCH}.c"))).arg(products.join("libc.a")).arg("-lgcc");
     let out = cmd.arg("-o").arg(exe).output().map_err(|e| format!("{BENCH}: {e}"))?;
     if !out.status.success() {
         return Err(format!("{BENCH} ({}) does not link:\n{}", tree.display(), String::from_utf8_lossy(&out.stderr)));
@@ -145,8 +206,48 @@ fn print_pair(label: &str, p: &Pair) {
     }
 }
 
+/// How a wl_prep base's products are had in another profile: (commit, profile) -> products directory.
+pub type BuildBase<'a> = &'a dyn Fn(&str, Profile) -> Result<PathBuf, String>;
+
+/// The products directories the base and the head link, once both are known to come from one profile (else the
+/// refusal of [`same_profile`]). A base that is a wl_prep source tree (`$HOME/wl/src/<sha>`) of another profile than
+/// the head's takes its products in the head's profile from `build` (`None`: `--no-base-build`, refuse instead).
+pub fn sides(base: &Path, head: &Path, home: &Path, build: Option<BuildBase>) -> Result<(PathBuf, PathBuf), String> {
+    let has = |tree: &Path, dir: &Path| -> Result<(), String> {
+        for f in ["libc.a", "niji-crt1.o"] {
+            if !dir.join(f).exists() {
+                return Err(format!("startup-pair: {} has no {f} (run `cargo xtask so` in {})", dir.display(), tree.display()));
+            }
+        }
+        Ok(())
+    };
+    let head_products = head.join("target/niji");
+    has(head, &head_products)?;
+    let hp = crate::so::products_profile(&head_products);
+    let mut base_products = base.join("target/niji");
+    if let (Some(want), Some(build), Some(sha)) = (hp, build, wl_source_sha(base, home)) {
+        let bp = crate::so::products_profile(&base_products);
+        if bp != Some(want) {
+            println!(
+                "startup-pair: the base {} (wl_prep source) holds {} products, the head {}: taking {sha}'s {} products from validation/wl_lock.sh (built once, then cached)",
+                base.display(),
+                bp.map_or("unknown", Profile::name),
+                want.name(),
+                want.name()
+            );
+            base_products = build(&sha, want)?;
+        }
+    }
+    has(base, &base_products)?;
+    let base_named = if base_products == base.join("target/niji") { base.to_path_buf() } else { base_products.clone() };
+    let p = same_profile((&base_named, crate::so::products_profile(&base_products)), (head, hp))?;
+    println!("startup-pair: both sides built with the {} profile ({}, {})", p.name(), base_products.display(), head_products.display());
+    Ok((base_products, head_products))
+}
+
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let (mut base, mut head, mut runs, mut rows, mut head_pad) = (None::<PathBuf>, root.to_path_buf(), 5usize, ROWS.to_string(), 0u64);
+    let mut no_base_build = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -157,23 +258,21 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             // Self-check: a fixed text pad on the head's program only (on top of the matching pad), the shape of a
             // change that does nothing but grow the text; with `--head` = `--base` the judged pair must be ok.
             "--head-pad" => head_pad = it.next().and_then(|v| v.parse().ok()).ok_or("--head-pad needs a byte count")?,
-            other => return Err(format!("startup-pair: unknown argument `{other}` (usage: cargo xtask startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] [--head-pad BYTES])")),
+            // A wl_prep base of another profile than the head's is refused instead of built in the head's.
+            "--no-base-build" => no_base_build = true,
+            other => return Err(format!("startup-pair: unknown argument `{other}` (usage: cargo xtask startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] [--head-pad BYTES] [--no-base-build])")),
         }
     }
     let base = base.ok_or("startup-pair: --base <tree> is required (a libniji tree with its products built)")?;
-    for t in [&base, &head] {
-        for f in ["target/niji/libc.a", "target/niji/niji-crt1.o"] {
-            if !t.join(f).exists() {
-                return Err(format!("startup-pair: {} has no {f} (run `cargo xtask so` there)", t.display()));
-            }
-        }
-    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let build = |sha: &str, p: Profile| wl_products(root, sha, p);
+    let (base_products, head_products) = sides(&base, &head, &home, (!no_base_build).then_some(&build as BuildBase))?;
     let out = root.join("target/niji/bench/pair");
     let exe = |side: &str, pad: u64| out.join(format!("{side}-pad{pad:#x}")).join(BENCH);
     let mut counts = |pad: u64| -> Result<(usize, usize), String> {
         let (b, h) = (exe("base", pad), exe("head", pad));
-        link(&base, pad, &b)?;
-        link(&head, pad + head_pad, &h)?;
+        link(&base, &base_products, pad, &b)?;
+        link(&head, &head_products, pad + head_pad, &h)?;
         Ok((ro_count(&b)?, ro_count(&h)?))
     };
     let (b0, h0) = counts(0)?;
@@ -263,5 +362,69 @@ mod tests {
         // kernel noise within the slack is not a cost; one user instruction above the base's maximum is.
         let noise: Vec<f64> = base_k.iter().map(|v| v + 1_000.0).collect();
         assert!(!worse(&base_k, &noise, true) && worse(&user, &[2_152.0; 5], false));
+    }
+
+    /// A tree with products of `profile` (`None`: no `.profile` marker) in `<dir>/<name>/target/niji`.
+    fn tree(dir: &Path, name: &str, profile: Option<&str>) -> PathBuf {
+        let t = dir.join(name);
+        let n = t.join("target/niji");
+        fs::create_dir_all(&n).unwrap();
+        for f in ["libc.a", "niji-crt1.o"] {
+            fs::write(n.join(f), "").unwrap();
+        }
+        if let Some(p) = profile {
+            fs::write(n.join(".profile"), format!("{p}\n")).unwrap();
+        }
+        t
+    }
+
+    // no spec clause: tooling (STARTUP-PAIR-PROFILE-CHECK). A release base against a fast head is refused, naming
+    // both profiles and the build of the matching one; two fast trees (and two release trees) pair.
+    #[test]
+    fn a_pair_across_profiles_is_refused_and_one_profile_pairs() {
+        let dir = std::env::temp_dir().join(format!("niji-startpair-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let home = dir.join("home");
+        let (rel, fast, fast2, rel2, none) = (tree(&dir, "rel", Some("release")), tree(&dir, "fast", Some("fast")), tree(&dir, "fast2", Some("fast")), tree(&dir, "rel2", Some("release")), tree(&dir, "none", None));
+        let e = sides(&rel, &fast, &home, None).unwrap_err();
+        assert!(e.contains("PROFILE MISMATCH") && e.contains("release profile") && e.contains("fast profile") && e.contains("NIJI_FULL_PROFILE=0 cargo xtask so"), "{e}");
+        assert!(sides(&fast, &rel, &home, None).unwrap_err().contains("PROFILE MISMATCH"));
+        assert_eq!(sides(&fast2, &fast, &home, None), Ok((fast2.join("target/niji"), fast.join("target/niji"))));
+        assert!(sides(&rel2, &rel, &home, None).is_ok());
+        // an unmarked side may be either profile: refused, on either side.
+        assert!(sides(&none, &fast, &home, None).unwrap_err().contains("PROFILE UNKNOWN"));
+        assert!(sides(&fast, &none, &home, None).unwrap_err().contains("PROFILE UNKNOWN"));
+        // a non-wl base is never rebuilt, even with a builder: refused.
+        let never = |_: &str, _: Profile| -> Result<PathBuf, String> { panic!("a base outside ~/wl/src is never built") };
+        assert!(sides(&rel, &fast, &home, Some(&never)).unwrap_err().contains("PROFILE MISMATCH"));
+        // a wl_prep base of the other profile takes the head's profile from the builder by default; refused without one.
+        let sha = "e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6";
+        let wl = tree(&home.join("wl/src"), sha, Some("release"));
+        let built = tree(&home.join("wl/products"), sha, Some("fast")).join("target/niji");
+        let asked = std::cell::RefCell::new(Vec::new());
+        let build = |s: &str, p: Profile| -> Result<PathBuf, String> {
+            asked.borrow_mut().push((s.to_string(), p));
+            Ok(built.clone())
+        };
+        assert_eq!(sides(&wl, &fast, &home, Some(&build)), Ok((built.clone(), fast.join("target/niji"))));
+        assert_eq!(*asked.borrow(), vec![(sha.to_string(), Profile::Fast)]);
+        assert!(sides(&wl, &fast, &home, None).unwrap_err().contains("PROFILE MISMATCH"));
+        // a builder that hands back the wrong profile is still refused.
+        let wrong = |_: &str, _: Profile| -> Result<PathBuf, String> { Ok(rel.join("target/niji")) };
+        assert!(sides(&wl, &fast, &home, Some(&wrong)).unwrap_err().contains("PROFILE MISMATCH"));
+        // a wl base already in the head's profile is used as it is.
+        assert_eq!(sides(&wl, &rel, &home, Some(&never)), Ok((wl.join("target/niji"), rel.join("target/niji"))));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wl_source_tree_is_a_full_sha_under_home_wl_src() {
+        let home = Path::new("/home/u");
+        let sha = "e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6";
+        assert_eq!(wl_source_sha(&home.join("wl/src").join(sha), home).as_deref(), Some(sha));
+        assert_eq!(wl_source_sha(&home.join("w/src").join(sha), home), None);
+        assert_eq!(wl_source_sha(&home.join("wl/src/e0eb6cee9"), home), None);
+        assert_eq!(wl_source_sha(&home.join("wl/src").join(sha.to_uppercase()), home), None);
+        assert_eq!(wl_source_sha(Path::new("/elsewhere/wl/src").join(sha).as_path(), home), None);
     }
 }
