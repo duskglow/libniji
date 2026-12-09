@@ -16,7 +16,8 @@
 
 use core::cell::Cell;
 use core::ffi::c_int;
-use core::sync::atomic::Ordering::Acquire;
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::Ordering::{Acquire, Release};
 
 use niji::diag::FrameText;
 use niji_abi::layout::struct_dl_phdr_info;
@@ -24,7 +25,7 @@ use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::mem::IoVec;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{AT_PHDR, AT_PHNUM};
+use niji_kernel::uapi::{AT_BASE, AT_PHDR, AT_PHNUM};
 use niji_rt::start::PHDR_WORDS;
 use niji_rt::unwind::{self, Object, OwnMemory, Regs};
 
@@ -171,6 +172,90 @@ pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
         None => niji::num::format::Sink::put(&mut b, b"??"),
     }
     b.stored()
+}
+
+/// The last [`handler_possible`] answer for the loaded objects, keyed by the loader's counters:
+/// `(dlpi_adds + dlpi_subs) << 1 | answer` (0: none yet; the sum is at least 1 at start and
+/// grows with every `dlopen` and `dlclose`, so a key names one set of loaded objects).
+static HANDLER_OBJECTS: AtomicU64 = AtomicU64::new(0);
+
+/// What [`scan_object`] works with: this library's program headers (skipped), and its answer.
+struct Scan {
+    own_phdr: usize,
+    loader: usize,
+    key: Cell<u64>,
+    found: Cell<bool>,
+    from_cache: Cell<bool>,
+}
+
+/// Whether a frame of some loaded object can have unwind work (D-22.36): `false` when no object
+/// but this library has a function with a personality routine and language-specific data
+/// ([`unwind::object_has_handler`]), and the calling thread is in none of this library's own
+/// call-outs that carry some ([`crate::patterns::callouts_running`]); then [`handler_on_stack`]
+/// would answer `false` too, so its walk is skipped. The objects' answer is kept until a
+/// `dlopen` or `dlclose` changes the set (the loader's counters, read at the walk's first
+/// object, before any object is scanned: an object loaded during the scan moves them on, so
+/// the kept key never covers it). `true` in a process `ld.so` did not start.
+// Never inlined: `cancel::no_unwinder` keeps its small frame (a static exit passes it, and a
+// walk passes it as one of the frames it reads).
+#[inline(never)]
+pub(crate) fn handler_possible() -> bool {
+    if crate::patterns::callouts_running() {
+        return true;
+    }
+    let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
+    if walk == 0 {
+        return true;
+    }
+    let own_phdr = unwind::program_headers(conv::loaded(ffi::niji_link_ehdr(), EHDR_LEN)).map_or(0, |(off, _)| ffi::niji_link_ehdr().wrapping_add(off));
+    let loader = process::auxval(AT_BASE).and_then(|b| usize::try_from(b).ok()).unwrap_or(0);
+    let scan = Scan { own_phdr, loader, key: Cell::new(0), found: Cell::new(false), from_cache: Cell::new(false) };
+    #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
+    let cb = (scan_object as extern "C" fn(&struct_dl_phdr_info, usize, &Scan) -> c_int as *const ()).expose_provenance();
+    let data = core::ptr::from_ref(&scan).expose_provenance();
+    let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
+    let _ = ffi::niji_machine_call3(walk, w(cb), w(data), 0);
+    let key = scan.key.get();
+    if key == 0 {
+        return true;
+    }
+    if !scan.from_cache.get() {
+        HANDLER_OBJECTS.store(key << 1 | u64::from(scan.found.get()), Release);
+    }
+    scan.found.get()
+}
+
+/// The loader walk's callback for [`handler_possible`]: at the first object, the kept answer
+/// when the counters still match it (1 ends the walk); then each object but this library is
+/// scanned until one has a handler (1).
+extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan) -> c_int {
+    if scan.key.get() == 0 {
+        let key = info.dlpi_adds.saturating_add(info.dlpi_subs).clamp(1, u64::MAX >> 1);
+        scan.key.set(key);
+        let kept = HANDLER_OBJECTS.load(Acquire);
+        if kept >> 1 == key {
+            scan.found.set(kept & 1 != 0);
+            scan.from_cache.set(true);
+            return 1;
+        }
+    }
+    // This library's own image (its program headers, or its base: the shared product is linked
+    // at 0, so its bias is where its ELF header is).
+    if info.dlpi_phdr == scan.own_phdr || usize::try_from(info.dlpi_addr).is_ok_and(|b| b == ffi::niji_link_ehdr()) {
+        return 0;
+    }
+    let phnum = usize::from(info.dlpi_phnum);
+    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
+    let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
+    let obj = unwind::object(words, phnum, bias, conv::loaded);
+    // The loader (`ld.so`, linked at 0: its bias is its base) links its own copies of this
+    // library's guards; they do not count, as this library's own are skipped by the walk.
+    let has = if scan.loader != 0 && bias == scan.loader { unwind::object_has_lsda_handler(&obj) } else { unwind::object_has_handler(&obj, &[]) };
+    if has {
+        scan.found.set(true);
+        return 1;
+    }
+    0
 }
 
 /// Whether a frame of the calling thread's stack belongs to a function with unwind work

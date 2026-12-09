@@ -1655,7 +1655,9 @@ static const char *resolve_link(const char *name, int depth) {
 /* SOURCE: a Link line (its name is walked below the output directory as a zone's is); else a link the caller
  * named by an option (-l, -p, -t), made at the path it gives. */
 static int make_link(const char *target, const char *name, const char *file, long line, int source) {
-    char *to = out_path(name);
+    /* An option's absolute path is made where it says; a relative one is below the output directory (probed). */
+    int absolute = !source && name[0] == '/';
+    char *to = absolute ? xstrdup(name) : out_path(name);
     const char *real = resolve_link(target, 0);
     char *from = out_path(real ? real : target);
     char tmp[64];
@@ -1705,15 +1707,17 @@ static int make_link(const char *target, const char *name, const char *file, lon
         if (e == EPERM) goto refused;
     }
     {
-        /* The path from the link's directory to the target; an absolute target is kept as given (observed). */
+        /* The path from the link's directory to the target; an absolute target is kept as given (observed). A
+         * link at an absolute path names the zone file by its path from the output directory as given (probed). */
         size_t depth = 0;
-        if (*target != '/')
+        if (*target != '/' && !absolute)
             for (const char *p = name; *p; p++) depth += *p == '/';
-        size_t n = depth * 3 + strlen(target) + 1;
+        const char *dest = absolute && *target != '/' ? from : target;
+        size_t n = depth * 3 + strlen(dest) + 1;
         char *rel = xrealloc(NULL, n);
         rel[0] = 0;
         for (size_t i = 0; i < depth; i++) strcat(rel, "../");
-        strcat(rel, target);
+        strcat(rel, dest);
         if (symlinkat(rel, dfd, base) != 0) {
             fprintf(stderr, "%s: Can't link %s to %s: %s\n", progname, to, from, strerror(errno));
         } else {

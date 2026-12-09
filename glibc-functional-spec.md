@@ -5506,6 +5506,9 @@ decided differently from the reference; each has a row in `docs/differences-from
 **Failure.**
 
 * An input that cannot be opened: ``cannot open input file `<file>': <strerror>``, exit 1 (probe `gencat-nofile`).
+* A diagnostic about a line read from standard input (`-`) names the file `*standard input*`, for example
+  `*standard input*:2: unknown directive `bogus': line ignored`, exit 1; naming `/dev/stdin` gives the same name
+  (probe, 2026-12-08).
 
 ### 31.13 pldd
 
@@ -7270,8 +7273,11 @@ off        u32
   `catgets` (the record does not separate them); plane depth 0 and sizes whose product overflows
   are unstable cases.
 * **`gencat` output** (not needed to read a catalog): the string pool holds the sets in
-  descending order and each set's messages in ascending order (`a.cat`: set 3's three strings,
-  then set 1's); `gencat` chose P 5, D 2 for six messages, P 1, D 3 for three and P 1, D 1 for
+  the reverse of the order in which the source first named them (`$set`, or the default set) and
+  each set's messages in ascending message number (probe: sets named 5, 1, 3, 9 are stored 9, 3,
+  5, 1; a set named again keeps its first place; with several input files the naming order runs
+  across them; for `a.cat`, sets named 1, 3, 2 are stored set 2, set 3, set 1; an earlier text
+  here said "descending set number", which the probe does not support); `gencat` chose P 5, D 2 for six messages, P 1, D 3 for three and P 1, D 1 for
   one. `gencat` stores the message text after its own escape processing; `catgets` returns the
   stored bytes unchanged (catalogs.md).
 

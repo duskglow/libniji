@@ -117,9 +117,8 @@ fn addr(w: u64) -> usize {
 /// The common path is the one a text that fits [`RECORD`] takes: compose into the first `RECORD`
 /// bytes of the record the thread has (every record has them). A longer text takes [`set_long`]
 /// before anything is written (a text `dlerror` returned may still be in the record), so `set`
-/// stays small enough to inline where the library calls it on a start-up path
-/// (`locale::compat_ctype_objects`, in the layout gate's hot group; with constant parts the
-/// length folds away).
+/// stays small enough to inline where the library calls it (with constant parts the length
+/// folds away).
 pub fn set(parts: &[&[u8]]) {
     let r = record(true);
     if r == 0 {
@@ -187,21 +186,6 @@ fn compose(buf: &mut [u8], parts: &[&[u8]]) -> usize {
         *slot = 0;
     }
     n
-}
-
-/// Run `f`, a lookup the library makes for itself (not a caller's `dl*` call), and leave the
-/// calling thread's pending/not-pending state as it was: a success clears only the pending word
-/// ([`clear`]), which is put back, so a text pending before `f` is still the one `dlerror` returns.
-/// A failure inside `f` replaces the text; callers use this only for lookups that cannot fail.
-pub fn keeping<T>(f: impl FnOnce() -> T) -> T {
-    let r = record(false);
-    let before = if r == 0 { 0 } else { get(header(r), PENDING) };
-    let out = f();
-    let r = record(false);
-    if r != 0 && get(header(r), PENDING) != before {
-        put(header(r), PENDING, before);
-    }
-    out
 }
 
 /// Clear the calling thread's pending text (a successful `dl*` call).

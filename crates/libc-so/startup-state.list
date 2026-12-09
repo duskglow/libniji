@@ -62,6 +62,7 @@ niji_boundary::thread::LOADER_RSEQ  # read by every start (init_initial) to find
 niji_boundary::thread::LOADER_RSEQ_TP  # written by a dynamic program's start when libniji's loader registered rseq (D-3.21)
 niji_boundary::process::LOADER_PIN  # written by a dynamic program's start: the loader's thread_local destructor pin (s1_2_c_6)
 niji_boundary::posix::s27_dynlink::LOADER_DLSYM  # written by a dynamic program's start; read by the first setlocale (CTYPE-OBJECTS-SETLOCALE)
+niji_boundary::locale::LOADER_CTYPE_COPIES  # written by a dynamic program's start: the address of the loader's note of the program's COPY of the legacy ctype objects (D-5.13)
 niji_boundary::thread::FORBIDDEN
 niji_boundary::thread::TLS_IMAGE
 niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_STACK read at start-up (D-22.31)
@@ -178,10 +179,6 @@ niji::locale::collate::ASCII_KEYS
 # The class-table slot counter (D-5.10, WCTYPE-TRIE-FILE): the first setlocale that builds a compiled LC_CTYPE view
 # takes a slot of FILE_TABLES (the `locale`, `rebind` and `tool` probes); the tables themselves stay in `.bss`.
 niji::locale::classes::FILE_NEXT
-# The legacy ctype objects' addresses (CTYPE-OBJECTS-SETLOCALE, D-5.13): the first setlocale reads the found flag
-# (the `locale` and `rebind` probes) and, in a dynamic program, writes the six addresses the loader resolves.
-niji_boundary::locale::COMPAT_CTYPE_FOUND
-niji_boundary::locale::COMPAT_CTYPE_AT
 niji_legacy::intl::GENERATION
 niji_legacy::intl::SETTINGS
 symbol _IO_2_1_stdout_

@@ -1010,6 +1010,9 @@
 #ifdef __NR_rseq
 # define SYS_rseq __NR_rseq
 #endif
+#ifdef __NR_uretprobe
+# define SYS_uretprobe __NR_uretprobe
+#endif
 #ifdef __NR_pidfd_send_signal
 # define SYS_pidfd_send_signal __NR_pidfd_send_signal
 #endif
@@ -1123,6 +1126,9 @@
 #endif
 #ifdef __NR_lsm_list_modules
 # define SYS_lsm_list_modules __NR_lsm_list_modules
+#endif
+#ifdef __NR_mseal
+# define SYS_mseal __NR_mseal
 #endif
 
 #endif

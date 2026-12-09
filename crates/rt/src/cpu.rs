@@ -28,6 +28,16 @@ pub struct Features {
     pub xcr0: u64,
 }
 
+/// Whether CPUID leaf 0 names the vendor `GenuineIntel` (EBX, EDX, ECX), in one query. Not a
+/// [`Features`] word: only `$PLATFORM` needs it (D-27.106), so the loader asks when a path first
+/// expands that token and program start never pays for it (D-27.111).
+#[cold]
+#[inline(never)]
+pub fn intel(m: &impl Machine) -> bool {
+    let [_, ebx, ecx, edx] = m.cpuid(0, 0);
+    (ebx, edx, ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e)
+}
+
 /// Bit `b` of `v`.
 #[inline]
 fn bit(v: u32, b: u32) -> bool {

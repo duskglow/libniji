@@ -1,0 +1,19 @@
+{"task": "HEAP-DESIGN-ANALYSIS",
+ "result": "Partial positive: allocator speed is sound, but four footprint gaps share one root (the 256 KiB single-class slab); HEAP-GROWTH-IN-PLACE should be re-scoped to a growth span; LS-HEAP-FOOTPRINT's row is reachable with need-sized bitmaps; plan with 5 owner decisions",
+ "branch": "task/heap-design-analysis",
+ "head": "b698fa74d",
+ "jobs": [{"host": "keke", "label": "heap-design-analysis-gate2"}],
+ "rulings": [
+  {"item": "D1 re-scope HEAP-GROWTH-IN-PLACE (du's extra pages on keke are slab-class copies, not large-block growth)", "recommendation": "re-scope to the growth span design G (one 256 KiB slab window per growing block >2 KiB, in-place growth, cap 8 per thread)"},
+  {"item": "D2 automatic return of empty slabs (8.9 MiB stays resident after freeing 8 MiB; stock 0.3 MiB)", "recommendation": "threshold of empty slabs per shard (4 / 1 MiB), tunable"},
+  {"item": "D3 bitmap placement", "recommendation": "out of band, sized by class need (M); not in band"},
+  {"item": "D4 size classes 1-4 KiB (fill 2100: 1.23x pages)", "recommendation": "measurement story first"},
+  {"item": "D5 overall approach", "recommendation": "keep the slab core; add G, M, R; no redesign"}],
+ "informational": [
+  "validation/wl_alloctrace.sh 20ab6d4fb... du/tar-c traced the dynamic kit and recorded 1 allocator call (tooling gap)",
+  "D-3.11..D-3.16 are recorded in plan/07-decisions/s04-byte-arrays-and-strings.md instead of s03-memory-allocation.md",
+  "gate heap-design-analysis-gate ran on a stale role sync (a64ca0299) and was red on lab-names (fixed in 4c95f5d60); heap-design-analysis-gate2 on the synced head is green (rc 0, affected: ok)"],
+ "refused": ["heredoc in a Bash command (hook policy), twice (legs 1 and 2); rewritten with the Write/Edit tools as the hook directs"],
+ "impact": [
+  {"kind": "none", "what": "research plan only; measured gaps for the follow-up stories: ls -lR en_US anonymous pages", "before": 232, "after": 273, "unit": "pages (stock vs libniji, keke, one run)", "measured": true},
+  {"kind": "none", "what": "du -s tree page faults (stock vs libniji, keke)", "before": 323, "after": 365, "unit": "faults/run", "measured": true}]}

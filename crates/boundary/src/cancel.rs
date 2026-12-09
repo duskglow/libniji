@@ -272,7 +272,9 @@ fn no_unwinder() {
     if crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire) == 0 {
         return;
     }
-    if crate::backtrace::handler_on_stack() && !with_program_unwinder() {
+    // D-22.36: when no loaded object can have a frame with unwind work, the walk would find
+    // none; it is skipped (a plain-C exit then costs no walk of its stack).
+    if crate::backtrace::handler_possible() && crate::backtrace::handler_on_stack() && !with_program_unwinder() {
         niji_rt::fatal::fatal(&CSys, &[NO_UNWINDER], crate::ret::trap)
     }
 }

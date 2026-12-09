@@ -2051,9 +2051,9 @@ enum {
 #if defined __USE_MISC
 # ifndef L_SET
 #  define L_SET SEEK_SET
+#  define L_INCR SEEK_CUR
+#  define L_XTND SEEK_END
 # endif
-# define L_INCR SEEK_CUR
-# define L_XTND SEEK_END
 #endif
 #if 1
 # define _PC_LINK_MAX _PC_LINK_MAX

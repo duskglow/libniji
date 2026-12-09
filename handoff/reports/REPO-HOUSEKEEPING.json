@@ -1,0 +1,14 @@
+{
+ "task": "REPO-HOUSEKEEPING",
+ "result": "PARTIAL: three deep-nesting targets folded (157 -> 154 test files, same 11 tests pass), enum-niche note added; clippy msrv 1.95.0 NOT landed: findings in crates/rt are not mechanical, work kept on task/repo-housekeeping-msrv-wip",
+ "branch": "task/repo-housekeeping",
+ "head": "8bf7f9f73",
+ "jobs": [{"host": "keke", "label": "repo-housekeeping-gate4"}],
+ "rulings": [{"item": "clippy msrv 1.95.0 needs hand edits to crates/rt start-up and allocator code (about 34 sites) plus whatever follows rt", "recommendation": "make it its own story on task/repo-housekeeping-msrv-wip, with before/after counts for mem and rt; keep msrv 1.85 until then"}],
+ "informational": ["cargo clippy --fix does not converge in crates/rt (errors present after applying fixes); mathtools/tables.rs:474 approx EULER_GAMMA is also flagged"],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "test files in crates/core/tests", "before": 157, "after": 154, "unit": "files (test binaries)", "measured": true},
+  {"kind": "tooling", "what": "enum-niche style note in CONTRIBUTING.md", "before": null, "after": null, "unit": "docs", "measured": false}
+ ]
+}

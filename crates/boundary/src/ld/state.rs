@@ -5,6 +5,7 @@
 use core::sync::atomic::{AtomicU64, AtomicUsize};
 use core::sync::atomic::Ordering::Relaxed;
 use super::table::{Kept, INLINE};
+use niji_ld::arch::{Arch, Native};
 
 /// The run-time address of the interpreter's own ELF header (its load bias: `ld.so` is linked at 0),
 /// stored once its image is relocated.
@@ -143,4 +144,11 @@ pub(super) fn in_preload_option(name: &[u8]) -> bool {
     let (at, len) = (at.load(Relaxed), len.load(Relaxed));
     let p = name.as_ptr().addr();
     len != 0 && p >= at && p.wrapping_sub(at) < len
+}
+
+/// Whether the CPU is Intel's ([`Arch::intel`], one query each call): the vendor function of
+/// [`niji_ld::search::PlatformRef::Of`], so only a path that expands `$PLATFORM` (or `--list-diagnostics`)
+/// asks, and program start does not (D-27.111).
+pub(super) fn intel() -> bool {
+    Native::intel(&crate::sys::CSys)
 }

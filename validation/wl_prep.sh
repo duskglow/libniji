@@ -138,6 +138,8 @@ if [ ! -f "$w/words.txt" ]; then
 fi
 [ -f "$w/words2.txt" ] || awk 'NR % 500 == 0 { print "changed " NR; next } { print }' "$w/words.txt" > "$w/words2.txt"
 [ -f "$w/words.txt.gz" ] || gzip -c "$w/words.txt" > "$w/words.txt.gz"
+# tree.tar is this host's /usr/include and /usr/share/man (host-dependent); the release sweep names the Zen 1 host's
+# (validation/wl_kits.py TREE_TAR_SHA256, D-X.207) and marks a table measured on another tree ADVISORY.
 [ -f "$w/tree.tar" ] || tar -cf "$w/tree.tar" -C /usr include share/man
 if [ ! -f "$w/big.mk" ]; then
     { echo 'all: $(addprefix t,$(shell seq 1 20000))'; echo 't%: ; @:'

@@ -1,0 +1,13 @@
+{"task": "STDIO-ENGINE-DESIGN-ANALYSIS",
+ "result": "Plan docs/plans/STDIO-ENGINE-DESIGN-ANALYSIS.md: gaps are not local; they follow the tier boundary (same printf output +~1,000 instr/call off the simple tier, %.2d 1,482 vs ref 528; untiered paths 1.2-5.6x: wide printf, scanf, strtof, strtod general); number-to-text core and output window sound; proposes one directive interpreter, one windowed input model, one fast float-parse core",
+ "branch": "task/stdio-engine-design-analysis", "head": "2a7c97dd5",
+ "jobs": [{"host": "shiki", "label": "stdio-engine-design-analysis-so"}, {"host": "shiki", "label": "stdio-engine-design-analysis-counts"}, {"host": "shiki", "label": "stdio-engine-design-analysis-profile"}, {"host": "shiki", "label": "stdio-engine-design-analysis-precheck"}],
+ "rulings": [{"item": "printf: one directive interpreter for narrow and wide output (design A) vs widening the simple tier", "recommendation": "prototype A as a measured story: no instr_limits printf row slower, general-engine twins within 10% of simple-tier rows"},
+             {"item": "Input: one windowed input model for scanf and the strto family (design B)", "recommendation": "yes, after C"},
+             {"item": "Float parse core from Lemire 2021 / Clinger 1990 (design C) replacing the separate short tier", "recommendation": "yes; first (largest ratios: strtof 4.24x, strtod 1e300 4.43x)"},
+             {"item": "STDIO-PERF-FOLLOWUPS scope", "recommendation": "if A is adopted: run only its fopen/fclose atomics item now and fold the printf allocation item into A"}],
+ "informational": ["cbench_counters.h column 7 (user-only instructions) reads 0 in a static libniji build on the Haswell-EP build host; column 3 used for both sides (host build: columns agree within 0.2%)",
+                   "No bench rows exist for scanf/sscanf/fscanf, strtol, strtof, strfmon, strfromd, asprintf, wide printf or fopen/fclose; the plan's tier-pair rows are candidates",
+                   "Brief store: 8 briefs on the ls sprintf_chk row family, 4 PRINTF-NO-HEAP, 4 STDIO-WIDE-BYTE-READS: per-tier iteration cost (plan 2.5)"],
+ "refused": [],
+ "impact": [{"kind": "unblock", "what": "measured basis for a printf/scanf/strtod engine redesign: general-engine printf rows 2.5-3.4x, wide printf 3.8-5.6x, scanf 1.2-3.8x, strtof 4.24x vs the reference", "before": 1481.8, "after": null, "unit": "instr/call (snprintf %.2d, libniji)", "measured": true}]}

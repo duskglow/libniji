@@ -1,0 +1,12 @@
+id = "COMPAT-45"
+behaviour = "`struct __locale_struct`'s `__names[LC_ALL]` (slot 6) of a `locale_t` (§7.2, §7.3; NL-LOCALE-NAME-ABI, D-7.25)"
+glibc = "A fresh `newlocale (LC_ALL_MASK, ...)` object holds the string \"C\" there whatever the name; an object built from several `newlocale` calls and the `duplocale` of `LC_GLOBAL_LOCALE` hold a null pointer (black-box probe, glibc 2.39: \"C\" for `C`, `C.UTF-8` and `en_US.UTF-8`)"
+liella = "The slot repeats `LC_CTYPE`'s name, a valid string in every object"
+restore = "An option that fills the slot as the reference does (\"C\" for an object made by one `newlocale` of all categories, null for the others). Registered only (RECORDS-FLAGS-ROWS brief), not implemented: the slot is not a category and no program is known to read it"
+cost = "none expected: the slot is filled when a locale object is built, where the flag would be read once"
+status = "registered"
+decisions = ["D-7.25"]
+story = "RECORDS-FLAGS-ROWS"
+date = "2026-12-08"
+body = '''
+'''

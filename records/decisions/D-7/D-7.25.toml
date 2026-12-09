@@ -1,0 +1,10 @@
+id = "D-7.25"
+section = "s07"
+spec = "§7.2, §7.3"
+ann = "COMPAT"
+status = "active"
+story = "RECORDS-FLAGS-ROWS"
+date = "2026-12-08"
+body = '''
+**`__names[LC_ALL]` repeats `LC_CTYPE`'s name** (NL-LOCALE-NAME-ABI; RECORDS-FLAGS-ROWS, 2026-12-08). Slot 6 of `struct __locale_struct`'s `__names` is not a category; libniji fills it with `LC_CTYPE`'s name so that every slot of every object is a valid string. Black-box probe (glibc 2.39): `newlocale (LC_ALL_MASK, "C" / "C.UTF-8" / "en_US.UTF-8", 0)` holds `"C"` in the slot for all three; an object built from `newlocale` calls per category, and `duplocale (LC_GLOBAL_LOCALE)`, hold a null pointer. Gain: a reader that takes the slot for the locale's name gets a usable one, and there is no null slot to fault on. Flag: COMPAT-45, registered, not implemented.
+'''

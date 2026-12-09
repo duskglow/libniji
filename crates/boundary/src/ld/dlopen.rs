@@ -32,7 +32,7 @@
 //! Not here yet (plan §6): lazy binding (DL-20).
 
 use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, ProcImage, SysMapper};
-use super::table::{Arena, Gens, Grown, Records, Spill, Table, Wide, ZeroValid, INLINE};
+use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
 use super::{AT_FDCWD, AUXV_WORDS_MAX, INITIAL_TAIL, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, START_INTERP, START_N, START_ARGS, START_ORIGIN, START_PAGE, START_RUN_PATH};
 use crate::{conv, dlerr, raw, tb};
 use core::ffi::c_void;
@@ -46,7 +46,7 @@ use niji_ld::cache::Cache;
 use niji_ld::dlopen::{self as dl, Mode, Refusal};
 use niji_ld::elf::{dt, pt, STB_GNU_UNIQUE};
 use niji_ld::reloc::{self, Obj, Objects, RelocError, VersionError};
-use niji_ld::search::{self, Ctx, PathBuf, Scope};
+use niji_ld::search::{self, Ctx, PathBuf, PlatformRef, Scope};
 use niji_ld::symbols::{self, Found as SymFound, LookupError, Object, Request, UniqueRegistry, Want};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use niji_ld::{init, map, start};
@@ -1147,6 +1147,11 @@ fn loader() -> Option<&'static mut Loader> {
             look_up_origin(l);
         }
         dladdr::keep_start_paths(l);
+        // After the kept paths: a start-time object without `DT_SONAME` has its given name by now.
+        if !adopt_deps(l, l.n_start) {
+            let _ = raw::munmap(at, size_of::<Loader>());
+            return None;
+        }
         LOADER.store(at, Release);
     }
     Some(l)
@@ -1324,6 +1329,101 @@ fn describe(l: &mut Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u
     }
 }
 
+/// Start-time object `k` read again from its memory image ([`image_view`], as `link` did): its
+/// reader and its symbol table; `interp` is `ld.so`'s index ([`adopt_start`]). The views are kept
+/// for the process's lifetime: they are the loader's copies. `None` when the image has no
+/// readable dynamic array.
+fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static>)> {
+    let mut views = [(0usize, 0usize); 3];
+    let o = if k == interp {
+        own_object(Native::INTERP.as_bytes(), &mut views)
+    } else {
+        let w = super::start_obj(k);
+        let at = |v: u64| usize::try_from(v).unwrap_or(0);
+        let prog = start::Program { phdr: at(w[0]), phnum: at(w[1]), entry: 0 };
+        let elf = image_view(&prog, at(w[2]), b"", &mut views, true);
+        let Ok(Some(dynm)) = elf.dynamic() else { return None };
+        // Its static block, so a `dlopen`ed object's TLS relocation against one of its
+        // symbols finds the place (DL-16d).
+        let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
+        let mut o = Obj { elf, dynm, bias: w[2], name: b"", tls };
+        o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
+        o
+    };
+    let mut s = Object::new(o.dynm).ok()?;
+    // The program's canonical PLT entries define their functions for later objects too.
+    if k == 0 {
+        s.mark_program();
+    }
+    Some((o, s))
+}
+
+/// The start-time objects' records as `dlsym` reads them before the loader's state exists
+/// ([`start_scope`]): `0..total` in the start's global scope order, `ld.so` included as
+/// [`adopt_start`] includes it. All-zero is the empty table.
+struct StartScope {
+    objs: Records<Obj<'static>>,
+    syms: Records<Object<'static>>,
+}
+
+/// [`StartScope`]'s address (0: not made yet), in a page of its own.
+static START_SCOPE: AtomicUsize = AtomicUsize::new(0);
+
+/// The start's global scope for a `dlsym(RTLD_DEFAULT)` made before any `dlopen` (the legacy
+/// ctype objects the first non-"C" `setlocale` looks up, LOCALE-ADDRESS-SPACE-2): the start-time
+/// objects' readers and symbol tables, read once ([`start_object`]) and adopted by
+/// [`adopt_start`] later, so the loader's state (528 KiB of address space for [`CAP`] objects)
+/// is made only by the calls that need more than this lookup. `None` without start records, past
+/// [`CAP`] objects, or without memory: the caller then takes the loader's state. Only the holder
+/// of `STATE` calls this.
+pub(super) fn start_scope() -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
+    let n = START_N.load(Acquire);
+    if n == 0 || n >= CAP {
+        return None;
+    }
+    let interp = START_INTERP.load(Relaxed).min(n);
+    let total = if interp < n { n } else { n.saturating_add(1) };
+    let sc = match start_scope_if_made() {
+        Some(sc) => sc,
+        None => {
+            let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32 | MAP_NORESERVE_I32;
+            let at = raw::mmap(0, size_of::<StartScope>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0).ok()?;
+            // UNSAFE(slice): the start scope's records in their own mapping.
+            #[allow(unsafe_code)]
+            // SAFETY: `at` is a private read-write mapping of size_of::<StartScope>() bytes, page-aligned, made
+            // just above and never unmapped; a zeroed StartScope is valid (two empty `Records`: integers).
+            // Only the `STATE` holder reaches here, and it publishes the address only once the records are
+            // written, so this is the only reference.
+            let sc = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<StartScope>(at) };
+            if !sc.objs.reserve(total) || !sc.syms.reserve(total) {
+                return None;
+            }
+            for k in 0..total {
+                let (o, s) = start_object(k, interp)?;
+                if !sc.objs.set(k, o) || !sc.syms.set(k, s) {
+                    return None;
+                }
+            }
+            START_SCOPE.store(at, Release);
+            sc
+        }
+    };
+    Some((sc.objs.slice(total)?, sc.syms.slice(total)?))
+}
+
+/// The [`StartScope`] [`start_scope`] made, if it did.
+fn start_scope_if_made() -> Option<&'static StartScope> {
+    let at = START_SCOPE.load(Acquire);
+    if at == 0 {
+        return None;
+    }
+    // UNSAFE(slice): the start scope's records in their own mapping.
+    #[allow(unsafe_code)]
+    // SAFETY: a nonzero START_SCOPE is a StartScope [`start_scope`] wrote whole before publishing it,
+    // in a mapping never unmapped; it is never written again, so shared references are sound.
+    Some(unsafe { &*core::ptr::with_exposed_provenance::<StartScope>(at) })
+}
+
 /// Read the start-time objects again from their memory images ([`image_view`], as `link` did) and
 /// make them the first nodes, all global, never unloaded. `ld.so` itself joins (global, last) when
 /// no object named it at start. False when `link` did not run (no records).
@@ -1334,32 +1434,15 @@ fn adopt_start(l: &mut Loader) -> bool {
     if n == 0 || n >= CAP {
         return false;
     }
-    let mut interp = START_INTERP.load(Relaxed);
+    // `ld.so` at its own index, or joining last (index `n`).
+    let interp = START_INTERP.load(Relaxed).min(n);
     let total = if interp < n { n } else { n.saturating_add(1) };
+    // The records `dlsym` read before this state existed, when it did ([`start_scope`]).
+    let read = start_scope_if_made();
     for k in 0..total {
-        // The views are kept for the process's lifetime: they are the loader's copies.
-        let mut views = [(0usize, 0usize); 3];
         let w = super::start_obj(k);
-        let o = if k == interp || k == n {
-            interp = k;
-            own_object(Native::INTERP.as_bytes(), &mut views)
-        } else {
-            let at = |v: u64| usize::try_from(v).unwrap_or(0);
-            let prog = start::Program { phdr: at(w[0]), phnum: at(w[1]), entry: 0 };
-            let elf = image_view(&prog, at(w[2]), b"", &mut views, true);
-            let Ok(Some(dynm)) = elf.dynamic() else { return false };
-            // Its static block, so a `dlopen`ed object's TLS relocation against one of its
-            // symbols finds the place (DL-16d).
-            let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
-            let mut o = Obj { elf, dynm, bias: w[2], name: b"", tls };
-            o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
-            o
-        };
-        let Ok(mut s) = Object::new(o.dynm) else { return false };
-        // The program's canonical PLT entries define their functions for later objects too.
-        if k == 0 {
-            s.mark_program();
-        }
+        let made = read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
+        let Some((o, s)) = made.or_else(|| start_object(k, interp)) else { return false };
         l.objs.set(k, o);
         l.syms.set(k, s);
         // `l_name` when the start linked none: the program's is "", another object's its DT_SONAME (NUL-terminated in the
@@ -1392,7 +1475,7 @@ fn adopt_start(l: &mut Loader) -> bool {
     }
     l.n_start = total;
     l.n_start_global = l.n_global;
-    adopt_tls(l, n, interp) && adopt_deps(l, total)
+    adopt_tls(l, n, interp)
 }
 
 /// The start's static TLS placement of each start-time object, computed again from the same
@@ -1422,10 +1505,10 @@ fn adopt_tls(l: &mut Loader, n: usize, interp: usize) -> bool {
 }
 
 /// Each start-time object's dependencies (its `DT_NEEDED` entries in order), for its local scope (a
-/// handle's `dlsym`, `RTLD_GLOBAL` promotion): a name matches a start-time object's `DT_SONAME`, a
-/// name with a `/` the object at that path by (`st_dev`, `st_ino`). A name that matches neither
-/// (a start-time object without `DT_SONAME` found by a bare name) is left out.
-/// False only when the dependency arena cannot grow (no memory).
+/// handle's `dlsym`, `RTLD_GLOBAL` promotion): a name matches a start-time object's `DT_SONAME`,
+/// else the bare name a start-time object without `DT_SONAME` was found by (its given name, so
+/// after `keep_start_paths`; D-27.108, probed), a name with a `/` the object at that path by
+/// (`st_dev`, `st_ino`). False only when the dependency arena cannot grow (no memory).
 #[allow(clippy::indexing_slicing)] // q < total < CAP
 fn adopt_deps(l: &mut Loader, total: usize) -> bool {
     for q in 0..total {
@@ -1433,7 +1516,7 @@ fn adopt_deps(l: &mut Loader, total: usize) -> bool {
         // Room for every entry first: one list is one span.
         let Some(start) = l.deps.open(o.dynm.needed().count()) else { return false };
         for needed in o.dynm.needed().map_while(Result::ok) {
-            let j = l.by_soname(needed, total).or_else(|| {
+            let j = l.by_soname(needed, total).or_else(|| l.by_given(needed, total)).or_else(|| {
                 if !needed.contains(&b'/') {
                     return None;
                 }
@@ -1820,6 +1903,10 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
     let invalid = || fail_parts(&[b"dlclose: invalid handle"]);
     let Some(l) = loader() else { return Err(invalid()) };
     reclaim(l);
+    if handle != 0 && handle == super::debug::vdso_map() {
+        // The vDSO is never unloaded and its handle counts nothing (probed: 0, still loaded).
+        return Ok(());
+    }
     let Some(i) = dlsym::handle_index(l, handle) else { return Err(invalid()) };
     let start = i < l.n_start;
     let Some(node) = l.nodes.get_mut(i) else { return Err(invalid()) };
@@ -2243,7 +2330,7 @@ impl Env {
             secure: self.secure,
             library_path: if self.secure { None } else { self.library_path },
             origin_path: if self.secure { None } else { self.origin_path },
-            platform: Native::platform(&self.features),
+            platform: PlatformRef::Of(&self.features, super::state::intel),
             hwcaps: super::state::program_hwcaps().unwrap_or_else(|| Native::hwcaps(&self.features)),
             cache: self.cache.as_ref().map(|(_, c)| c).into(),
         }
@@ -2569,6 +2656,11 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         dlerr::clear();
         return (l.node_addr(0), Ctors::none());
     }
+    // The vDSO is in namespace 0 only: another namespace searches for a file of its name (N-12).
+    if let Some(h) = (space == 0).then(|| vdso_handle(given)).flatten() {
+        dlerr::clear();
+        return (h, Ctors::none());
+    }
     l.space = space;
     let r = load_set(l, given, m, caller);
     l.space = 0;
@@ -2580,6 +2672,18 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         }
         Err(Fail) => (0, Ctors::none()),
     }
+}
+
+/// The vDSO's handle (its link map, which the start put after the program's) for `given` equal to
+/// its link map's name `linux-vdso.so.1`, `RTLD_NOLOAD` or not; `None` for any other name or when
+/// the process has no vDSO. A bare name matches a loaded object before any search, so a file of
+/// that name is never opened (probed on the Zen 1 host: the same handle both ways, a path never
+/// matches). `RTLD_GLOBAL` does not add it to the global scope (D-27.107). Out of line: a rare name.
+#[cold]
+#[inline(never)]
+fn vdso_handle(given: &[u8]) -> Option<usize> {
+    let map = super::debug::vdso_map();
+    (map != 0 && given == b"linux-vdso.so.1").then_some(map)
 }
 
 /// One more `dlopen` of loaded object `i`: count, `RTLD_NODELETE`, `RTLD_GLOBAL` promotion.
@@ -3223,8 +3327,11 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     let set = Objects { objs, syms, global: &scope[..sn] };
     let SetTables { binds, deferred, order, work, ctors } = &mut set_tables;
     let mut unique = Uniq { table: &mut l.unique, syms, start, binds: Some(binds), space: l.space, nodes: &l.nodes };
+    // One memo room for both passes of the set, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+    let mut room = MemoMap::default();
+    let mut memo = reloc::SymbolMemo::new(&mut room);
     for i in (base..k).rev() {
-        match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique) {
+        match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
             Ok(d) => deferred[i - base] = d,
             Err(e) => {
                 let t = reloc_text(l, i, e);
@@ -3235,7 +3342,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     }
     // Pass 2: the IFUNC resolvers, only now (ruling #5125).
     for i in (base..k).rev().filter(|&i| deferred[i - base]) {
-        if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique) {
+        if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique, &mut memo) {
             let t = reloc_text(l, i, e);
             unwind(l, base, k, names_top, deps_top);
             return Err(t);

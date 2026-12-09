@@ -1,0 +1,54 @@
+{
+  "task": "HEADERS-LSEEK-AND-SYSCALL-NAMES-4",
+  "result": "startup_instr_c +15 in train 1128 is LOADER-SMALL-PARITY's (keke EPYC 7551: next 2236.0, next+-3 2236.0, next+loader-small-parity 2251.0); -3 merged in unchanged, no code change",
+  "branch": "task/headers-lseek-and-syscall-names-4",
+  "head": "d2a885390",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "headers-lseek-and-syscall-names-4-gate1"
+    },
+    {
+      "host": "mei",
+      "label": "headers-lseek-and-syscall-names-4-hcheck1"
+    },
+    {
+      "host": "mei",
+      "label": "headers-lseek-and-syscall-names-4-pre1"
+    },
+    {
+      "host": "keke",
+      "label": "headers-lseek-and-syscall-names-4-count1-next"
+    },
+    {
+      "host": "keke",
+      "label": "headers-lseek-and-syscall-names-4-count1-lsn3"
+    },
+    {
+      "host": "keke",
+      "label": "headers-lseek-and-syscall-names-4-count1-forms2"
+    },
+    {
+      "host": "keke",
+      "label": "headers-lseek-and-syscall-names-4-count1-sweep"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "keke:headers-lseek-and-syscall-names-4-count1-lsp (next + loader-small-parity, 2251.0) ends rc 1 by design: its INSTR-REGRESS is the evidence; not a job on this head",
+    "LOADER-SMALL-PARITY e8c174f9e alone moves cbench_startup/startup_instr_c 2236.0 -> 2251.0 on EPYC 7551 (limit 2237): crates/rt/src/cpu.rs Features::detect vendor compare and the 5th FEATURES word of crates/boundary/src/cpu.rs, both on the static start-up path; the coordinator gives it its own fix (#9395); team #44",
+    "headers-forms-followups-2 and headers-exported-prototypes-sweep: 2236.0 each, staged products identical to next's",
+    "-4 had been cut at origin/next without -3's work; merged -3 (7adf9d537) in per coordinator answer #9396"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "unblock",
+      "what": "HEADERS-LSEEK-AND-SYSCALL-NAMES chain cleared of the train 1128 startup_instr_c red: next+-3 startup_instr_c on EPYC 7551",
+      "before": 2236.0,
+      "after": 2236.0,
+      "unit": "instr/call",
+      "measured": true
+    }
+  ]
+}

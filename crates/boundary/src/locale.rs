@@ -559,38 +559,31 @@ fn publish_global() {
             store_words(b, view_of(GLOBAL));
         }
     });
-    crate::ffi::compat_ctype_store(&compat_ctype_objects(), &compat_ctype_words(view_of(GLOBAL).locale()));
+    if let Some(at) = compat_ctype_objects() {
+        crate::ffi::compat_ctype_store(&at, &compat_ctype_words(view_of(GLOBAL).locale()));
+    }
 }
 
-/// The six legacy ctype objects' versioned names (`CTYPE_STORE_ORDER` of
-/// `xtask/src/compat_objects.rs`), NUL-terminated for the loader.
-const COMPAT_CTYPE_NAMES: [&core::ffi::CStr; 6] = [c"__ctype_b", c"__ctype_tolower", c"__ctype_toupper", c"__ctype32_b", c"__ctype32_tolower", c"__ctype32_toupper"];
+/// `ld.so`'s note of the program's COPY relocations of the six legacy ctype objects
+/// (`StartInfo::ctype_copies`, set at start): the address of six words in the loader, each that
+/// object's COPY or 0; 0 when the program copies none of them. One word, not the six: it is
+/// start-up data (`startup-state.list`), and the words are read only by a `setlocale` that needs
+/// them ([`crate::conv::loader_ctype_copies`]).
+pub static LOADER_CTYPE_COPIES: AtomicUsize = AtomicUsize::new(0);
 
-/// The addresses [`compat_ctype_objects`] found (written once, before `COMPAT_CTYPE_FOUND`).
-static COMPAT_CTYPE_AT: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
-/// Whether [`COMPAT_CTYPE_AT`] holds the loader's answers.
-static COMPAT_CTYPE_FOUND: AtomicUsize = AtomicUsize::new(0);
-
-/// The addresses of the six legacy ctype objects as the loader resolves `<name>@GLIBC_2.2.5` from
-/// the program's scope (an old binary's COPY of an object, else libc.so.6's own), looked up on the
-/// first `setlocale` that changes the global `LC_CTYPE`, never at start-up: libc.so.6 holds no
-/// symbol relocation for them, which the loader would resolve in every program's start-up. All 0
-/// in a program `ld.so` did not start (libc.a has no such objects). The lookup leaves the calling
-/// thread's dlerror state as it was ([`crate::dlerr::keeping`]).
+/// Where the six legacy ctype objects (`CTYPE_STORE_ORDER` of `xtask/src/compat_objects.rs`) are
+/// for [`crate::ffi::compat_ctype_store`]: an old binary's COPY of an object (every reference then
+/// binds to it), as `ld.so` noted it while relocating the program, else 0, libc.so.6's own object.
+/// No lookup and nothing at start-up beyond keeping the note's address: libc.so.6 holds no symbol
+/// relocation for the objects, which the loader would resolve in every program's start-up.
+/// `None` in a program `ld.so` did not start (libc.a has no such objects).
 #[cold]
 #[inline(never)]
-fn compat_ctype_objects() -> [usize; 6] {
-    if COMPAT_CTYPE_FOUND.load(Acquire) == 0 {
-        if crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire) == 0 {
-            return [0; 6];
-        }
-        for (slot, name) in COMPAT_CTYPE_AT.iter().zip(COMPAT_CTYPE_NAMES) {
-            let at = crate::dlerr::keeping(|| crate::posix::s27_dynlink::niji_dl_sym(core::ptr::null_mut(), name.as_ptr(), c"GLIBC_2.2.5".as_ptr(), 0));
-            slot.store(at.expose_provenance(), Relaxed);
-        }
-        COMPAT_CTYPE_FOUND.store(1, Release);
+fn compat_ctype_objects() -> Option<[usize; 6]> {
+    if crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire) == 0 {
+        return None;
     }
-    COMPAT_CTYPE_AT.each_ref().map(|a| a.load(Relaxed))
+    Some(crate::conv::loader_ctype_copies(LOADER_CTYPE_COPIES.load(Acquire)))
 }
 
 /// The six words of the legacy ctype objects for the global locale `l` (CTYPE-OBJECTS-SETLOCALE,

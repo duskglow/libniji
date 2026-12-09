@@ -343,7 +343,8 @@ pub fn render(m: &Model) -> String {
             let (table, off) = ctype_target(&o.name);
             s.push_str(&format!("\t.section .data.{},\"aw\",@progbits\n\t.p2align 3\n", o.label()));
             declare(&mut s, &[o]);
-            s.push_str(&format!("\t.quad .Lniji_compat_ctype_{table}+{off}\n"));
+            // The store's way to the library's own object: a local label, no symbol relocation.
+            s.push_str(&format!(".L{}:\n\t.quad .Lniji_compat_ctype_{table}+{off}\n", o.label()));
             symver(&mut s, &[o]);
         }
         store(&mut s, &ctype);
@@ -357,21 +358,20 @@ pub const CTYPE_STORE_ORDER: [&str; 6] = ["__ctype_b", "__ctype_tolower", "__cty
 
 /// CTYPE-OBJECTS-SETLOCALE: `niji_compat_ctype_store(const uintptr_t at[6], const uintptr_t
 /// words[6])`, which `setlocale` calls (through csys's weak hook, absent from libc.a) when the
-/// global `LC_CTYPE` changes: `words[i]` goes to the object at `at[i]` (skipped when 0). The
-/// addresses are the objects' versioned names as the loader resolves them, looked up on the first
-/// store (`crates/boundary/src/locale.rs`), so an old binary's COPY of an object is the one
-/// written (the reference's objects follow the global locale: spec/behaviour/ctype-objects.md).
-/// No GOT reference to the names: each would be a symbol relocation the loader resolves at every
-/// start-up. Hidden: only the library calls it.
+/// global `LC_CTYPE` changes: `words[i]` goes to the object at `at[i]`, or to the library's own
+/// object when `at[i]` is 0. A non-zero address is the program's COPY of the object as `ld.so`
+/// noted it while relocating the program (`crates/boundary/src/locale.rs`), so an old binary's
+/// COPY is the one written (the reference's objects follow the global locale:
+/// spec/behaviour/ctype-objects.md). No GOT reference to the names: each would be a symbol
+/// relocation the loader resolves at every start-up; the own object is reached RIP-relative
+/// through a local label. Hidden: only the library calls it.
 fn store(s: &mut String, ctype: &[&Object]) {
     let f = "niji_compat_ctype_store";
     s.push_str(&format!("\t.section .text.{f},\"ax\",@progbits\n\t.globl {f}\n\t.hidden {f}\n\t.type {f}, @function\n\t.p2align 4\n{f}:\n"));
     for (i, name) in CTYPE_STORE_ORDER.iter().enumerate() {
-        if !ctype.iter().any(|o| o.name == *name) {
-            continue;
-        }
-        let skip = format!(".Lniji_compat_ctype_store_{i}");
-        s.push_str(&format!("\tmovq {o}(%rdi), %rcx\n\ttestq %rcx, %rcx\n\tjz {skip}\n\tmovq {o}(%rsi), %rax\n\tmovq %rax, (%rcx)\n{skip}:\n", o = 8 * i));
+        let Some(own) = ctype.iter().find(|o| o.name == *name) else { continue };
+        let put = format!(".Lniji_compat_ctype_store_{i}");
+        s.push_str(&format!("\tmovq {o}(%rdi), %rcx\n\ttestq %rcx, %rcx\n\tjnz {put}\n\tleaq .L{l}(%rip), %rcx\n{put}:\n\tmovq {o}(%rsi), %rax\n\tmovq %rax, (%rcx)\n", o = 8 * i, l = own.label()));
     }
     s.push_str(&format!("\tret\n\t.size {f}, .-{f}\n"));
 }
@@ -520,13 +520,15 @@ mod tests {
     }
 
     // Each pointer is the table's address at character 0 (an old binary indexes it from -128),
-    // writable, at the compat version only (single `@`: no new link can bind it).
+    // writable, at the compat version only (single `@`: no new link can bind it), with the local
+    // label `niji_compat_ctype_store` writes the library's own object through (D-5.13).
     #[test]
     fn ctype_objects_point_at_character_zero_at_the_compat_version() {
         let s = render(&model(root()).unwrap());
         for (name, table, off) in [("__ctype_b", "class", 256), ("__ctype32_b", "class32", 512), ("__ctype_tolower", "tolower", 512), ("__ctype32_toupper", "toupper", 512)] {
             let l = format!("niji_compat_{name}_GLIBC_2_2_5");
-            let want = format!("\t.section .data.{l},\"aw\",@progbits\n\t.p2align 3\n\t.globl {l}\n\t.type {l}, @object\n\t.size {l}, 8\n{l}:\n\t.quad .Lniji_compat_ctype_{table}+{off}\n\t.symver {l}, {name}@GLIBC_2.2.5\n");
+            let want = format!("\t.section .data.{l},\"aw\",@progbits\n\t.p2align 3\n\t.globl {l}\n\t.type {l}, @object\n\t.size {l}, 8\n{l}:\n.L{l}:\n\t.quad .Lniji_compat_ctype_{table}+{off}\n\t.symver {l}, {name}@GLIBC_2.2.5\n");
+            assert!(s.contains(&format!("\tleaq .L{l}(%rip), %rcx\n")), "{name}: the store reaches the own object");
             assert!(s.contains(&want), "{name}");
         }
         let l = "niji_compat__obstack_GLIBC_2_2_5";

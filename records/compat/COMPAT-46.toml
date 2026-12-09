@@ -1,0 +1,12 @@
+id = "COMPAT-46"
+behaviour = "`localedef` of an `LC_COLLATE` order that is every character of the charmap in code point order, each weighted by itself (the C.UTF-8 source; §31.8; D-31.31, ruling #7942)"
+glibc = "Collation tables for every character (7.2 MB for all of Unicode in UTF-8); on a sample of 60 code points, 2850 of the 3600 `strcoll`/`wcscoll` pairs differ from the installed C.UTF-8's (black-box probe)"
+liella = "An `LC_COLLATE` without rules (1530 bytes for UTF-8) whose results are the installed C.UTF-8's"
+restore = "An option of `localedef` that compiles such a source into the full tables. Registered only (RECORDS-FLAGS-ROWS brief), not implemented: no program is known to need the tables, and a source can add any weight that is not the character itself to get them"
+cost = "none: a `localedef` option, nothing on a libc call path"
+status = "registered"
+decisions = ["D-31.31"]
+story = "RECORDS-FLAGS-ROWS"
+date = "2026-12-08"
+body = '''
+'''

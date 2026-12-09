@@ -9,7 +9,7 @@ use niji_kernel::auxv::Auxv;
 use niji_kernel::uapi::{AT_ENTRY, AT_EXECFN, AT_RANDOM, AT_SYSINFO_EHDR};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, Action};
-use niji_ld::search::{self, CacheRef, Ctx, PathBuf};
+use niji_ld::search::{self, CacheRef, Ctx, PathBuf, PlatformRef};
 use niji_ld::{boot, map, start};
 use niji_ld::tls as ltls;
 use niji_legacy::search_c::CWords;
@@ -246,7 +246,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
     // (threat model rule 11).
     let preload = if secure { secure_preload } else { ld.preload };
-    let list_env = List { ld: &ld, secure, preload, platform: Native::platform(&features), hwcaps: Native::hwcaps(&features), page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr };
+    let list_env = List { ld: &ld, secure, preload, platform: PlatformRef::Of(&features, super::state::intel), hwcaps: Native::hwcaps(&features), page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr };
     if aux.get(AT_ENTRY).and_then(|e| usize::try_from(e).ok()) != Some(own_entry) {
         if ld.trace && !secure {
             let execfn = aux.get(AT_EXECFN).and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
@@ -282,7 +282,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
             exit(0)
         }
         Action::Tunables => super::report::tunables(ld.tunables, secure),
-        Action::Diagnostics => super::report::diagnostics(list_env.hwcaps, page, list_env.platform, envp, copy.get(..words).unwrap_or(&[])),
+        Action::Diagnostics => super::report::diagnostics(list_env.hwcaps, page, list_env.platform.name::<Native>(), envp, copy.get(..words).unwrap_or(&[])),
         Action::Program { mode, name, at, options } => {
             let start = Start { argv, argc, auxv, copy, words, invoked };
             program_mode(&start, mode, name, at, &options, &list_env)
@@ -533,7 +533,7 @@ pub(super) struct List<'a> {
     /// The `LD_PRELOAD` value program start uses (in secure mode the one read before the clear).
     preload: Option<&'static [u8]>,
     /// `$PLATFORM` and the `glibc-hwcaps` subdirectories searched (program mode's options may change these).
-    platform: &'static str,
+    platform: PlatformRef<'a>,
     hwcaps: &'static [&'static [u8]],
     pub(super) page: u64,
     pub(super) vdso: Option<u64>,

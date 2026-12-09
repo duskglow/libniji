@@ -89,6 +89,9 @@ pub trait Image {
     }
     /// Report a warning that does not stop the load: `parts` make one line. Nothing by default.
     fn warn(&mut self, _parts: &[&[u8]]) {}
+    /// The program's COPY of object `k` of [`NOTED_COPIES`] (at version [`NOTED_COPY_VERSION`]) is
+    /// at `to`. Nothing by default.
+    fn noted_copy(&mut self, _k: usize, _to: u64) {}
     /// Add `bias` to the 8-byte word at `at + 8 * k` for each set bit `k` of `bits`, each word in
     /// little-endian byte order when `little`, else big-endian: one RELR bitmap, every word of
     /// which the relocator checked lies in a writable segment of the object. By default each word
@@ -289,6 +292,158 @@ struct Target {
     obj: Option<usize>,
     /// The definition's size.
     size: u64,
+}
+
+/// One slot of a [`SymbolMemo`]: `[S, tag]`, all zero when empty. `tag`: bits 0-31 the pass that
+/// wrote it (never 0), bits 32-62 the defining object plus one (0: none), bit 63 set for an IFUNC.
+pub type MemoSlot = [u64; 2];
+
+/// A symbol reference is answered from the memo only in an object with at least this many symbol
+/// relocations, or more of them than symbols (so some symbol is named twice). Below it the memo's few
+/// instructions per reference are not paid where duplicates are rare (D-27.96: C objects measured
+/// have no duplicates and at most 874 symbol relocations; libpython 16,018 over 2,280 symbols).
+pub const MEMO_MIN: usize = 1024;
+
+/// Where a [`SymbolMemo`] keeps its slots: the loader maps them (it has no heap), a test lends a
+/// vector. Asked only for an object that uses the memo ([`MEMO_MIN`]).
+pub trait MemoRoom {
+    /// At least `n` slots, or fewer (none) when there is no room: the memo then answers only
+    /// the indices it has. A slot this pass did not write may hold anything an earlier pass of the
+    /// same memo wrote; new room is all zero.
+    fn slots(&mut self, n: usize) -> &mut [MemoSlot];
+}
+
+/// No room: every reference is looked up.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoRoom;
+
+impl MemoRoom for NoRoom {
+    fn slots(&mut self, _n: usize) -> &mut [MemoSlot] {
+        &mut []
+    }
+}
+
+/// The answers of one relocation pass by symbol index (LD-SYMBOL-INDEX-MEMO, D-27.96 (D)): within one
+/// object's pass the scope, the requesting object and each index's name and version are fixed, so a
+/// second reference to an index binds as the first did; it reads the slot instead of hashing the
+/// name and walking the scope. Kept for every symbol reference but `COPY` (which looks past the
+/// program). A slot holds what the lookup returned, so the answer is the lookup's; an IFUNC's
+/// resolver still runs once per reference. Its tag names the pass that wrote it: one room serves
+/// every object of a load with no clearing in between.
+pub struct SymbolMemo<'m> {
+    room: &'m mut dyn MemoRoom,
+    /// The tag of the latest pass (0: none yet).
+    pass: u32,
+}
+
+impl<'m> SymbolMemo<'m> {
+    /// A memo whose slots come from `room`.
+    pub fn new(room: &'m mut dyn MemoRoom) -> Self {
+        SymbolMemo { room, pass: 0 }
+    }
+
+    /// The slots of a new pass over an object with `symbols` dynamic symbols, one the threshold
+    /// ([`SymbolMemo::begin`]) admitted.
+    #[cold]
+    #[inline(never)]
+    fn open(&mut self, symbols: usize) -> Answers<'_> {
+        let slots = self.room.slots(symbols);
+        let n = slots.len().min(symbols);
+        let slots = slots.get_mut(..n).unwrap_or_default();
+        self.pass = match self.pass.checked_add(1) {
+            Some(p) => p,
+            None => {
+                // Every tag has been used: a slot of an earlier pass could carry this one's.
+                slots.fill([0, 0]);
+                1
+            }
+        };
+        Answers { slots, pass: self.pass }
+    }
+
+    /// The answers of a new pass over object `i` of `set`, counting its symbols and its symbol
+    /// relocations in `tables` (RELA, whose first `prefix` entries are `RELATIVE`, and `JMPREL`):
+    /// none (every reference looked up) below [`MEMO_MIN`] unless the references outnumber the
+    /// symbols; that test is inline, so an object below it never calls [`SymbolMemo::open`].
+    #[inline]
+    fn begin<A: Arch>(&mut self, set: &Objects<'_, '_>, i: usize, tables: [Option<&crate::elf::Relas<'_, A>>; 2], prefix: usize) -> Answers<'_> {
+        let symbols = set.syms.get(i).and_then(|v| v.symtab().count()).map_or(0, |n| usize::try_from(n).unwrap_or(0));
+        let [rela, jmprel] = tables.map(|t| t.map_or(0, crate::elf::Relas::entry_count));
+        let refs = rela.saturating_sub(prefix).saturating_add(jmprel);
+        if symbols == 0 || (refs < MEMO_MIN && refs <= symbols) {
+            return Answers { slots: &mut [], pass: 0 };
+        }
+        self.open(symbols)
+    }
+}
+
+/// One pass's view of a [`SymbolMemo`] (no slots: off).
+struct Answers<'s> {
+    slots: &'s mut [MemoSlot],
+    pass: u32,
+}
+
+impl Answers<'_> {
+    /// The answer this pass stored for symbol `sym`. Its `size` is 0: only `COPY` reads it, and
+    /// `COPY` is never stored.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
+    fn get(&self, sym: u32) -> Option<Target> {
+        let &[s, tag] = self.slots.get(usize::try_from(sym).ok()?)?;
+        if tag & 0xffff_ffff != u64::from(self.pass) {
+            return None;
+        }
+        let obj = (tag >> 32) & 0x7fff_ffff;
+        Some(Target { s, ifunc: tag >> 63 != 0, obj: obj.checked_sub(1).and_then(|o| usize::try_from(o).ok()), size: 0 })
+    }
+
+    /// Stores `t`, the answer for symbol `sym` (nothing when the pass has no slot for it).
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
+    fn put(&mut self, sym: u32, t: &Target) {
+        // The slot first: a pass without slots (most objects) stops at one compare.
+        let Some(slot) = usize::try_from(sym).ok().and_then(|k| self.slots.get_mut(k)) else { return };
+        let obj = match t.obj {
+            None => 0,
+            Some(o) => match u64::try_from(o).ok().and_then(|o| o.checked_add(1)).filter(|&o| o <= 0x7fff_ffff) {
+                Some(o) => o,
+                None => return,
+            },
+        };
+        *slot = [t.s, u64::from(self.pass) | obj << 32 | u64::from(t.ifunc) << 63];
+    }
+
+    /// [`target`] of a reference other than `COPY`, through the memo.
+    #[allow(clippy::too_many_arguments)]
+    fn target<'a>(&mut self, set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, memo: &VersionMemo) -> Result<Target, RelocError<'a>> {
+        if self.slots.is_empty() {
+            return target(set, i, sym, false, unique, memo);
+        }
+        if let Some(t) = self.get(sym) {
+            return Ok(t);
+        }
+        let t = target(set, i, sym, false, unique, memo)?;
+        self.put(sym, &t);
+        Ok(t)
+    }
+
+    /// [`quick_target`] through the memo.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
+    fn quick<'a>(&mut self, set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, wants: &mut Wants) -> Option<Result<Target, RelocError<'a>>> {
+        // Memo off (an object below the threshold): the lookup alone, as without the memo.
+        if self.slots.is_empty() {
+            return quick_target(set, i, sym, unique, wants);
+        }
+        if let Some(t) = self.get(sym) {
+            return Some(Ok(t));
+        }
+        let t = quick_target(set, i, sym, unique, wants);
+        if let Some(Ok(t)) = &t {
+            self.put(sym, t);
+        }
+        t
+    }
 }
 
 /// The run-time value of definition `st` in object `o`.
@@ -661,10 +816,33 @@ fn put<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, r: &Rela,
     Ok(())
 }
 
+/// The objects whose COPY in the program the loader notes for the C library ([`Image::noted_copy`]):
+/// the six legacy ctype pointers `setlocale` moves with the global `LC_CTYPE` (D-5.13). An old
+/// binary's COPY of one is the object every reference binds to, so it is the one to write; the
+/// note spares the C library six lookups on its first such `setlocale`. The order is
+/// `xtask/src/compat_objects.rs`' `CTYPE_STORE_ORDER`.
+pub const NOTED_COPIES: [&[u8]; 6] = [b"__ctype_b", b"__ctype_tolower", b"__ctype_toupper", b"__ctype32_b", b"__ctype32_tolower", b"__ctype32_toupper"];
+/// The version a reference names for its COPY to be noted: the objects' only one.
+pub const NOTED_COPY_VERSION: &[u8] = b"GLIBC_2.2.5";
+
+/// The index in [`NOTED_COPIES`] of a COPY relocation's symbol `sym` (name at `name` in `o`'s string
+/// table, reference of lookup view `me`) when its reference names [`NOTED_COPY_VERSION`]; `None` for
+/// any other COPY (a malformed name or version table included: the relocation itself was resolved).
+/// A program's other COPY relocations (`stdout`, `optarg`, ...) are refused at the shared prefix,
+/// without finding the name's end.
+fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionMemo) -> Option<usize> {
+    let rest = o.dynm.strtab()?.get(usize::try_from(name).ok()?..)?;
+    if !rest.starts_with(b"__ctype") {
+        return None;
+    }
+    let k = NOTED_COPIES.iter().position(|n| rest.get(..n.len()) == Some(*n) && rest.get(n.len()) == Some(&0))?;
+    matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k)
+}
+
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
 /// true: only them). Returns whether the entry is deferred (pass 1) or was applied (pass 2).
 #[allow(clippy::too_many_arguments)]
-fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &VersionMemo) -> Result<bool, RelocError<'a>> {
+fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
     let o = set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let p = o.bias.wrapping_add(r.offset);
     let field = |kind, s| field::<A>(kind, s, o.bias, r);
@@ -685,7 +863,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             if matches!(r.kind, RelocKind::TextRel { .. }) && !text {
                 return Err(RelocError::TextRel(r.r_type));
             }
-            let t = target(set, i, r.sym, false, unique, memo)?;
+            let t = answers.target(set, i, r.sym, unique, memo)?;
             match (t.ifunc, deferred) {
                 (false, false) => put(img, field(r.kind, t.s)?, text).map(|()| false),
                 (false, true) => Ok(false),
@@ -699,7 +877,8 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
         RelocKind::Copy if deferred => Ok(false),
         RelocKind::Copy => {
             let me = set.syms.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
-            let size = me.symtab().get(r.sym).map_err(RelocError::Elf)?.size;
+            let st = me.symtab().get(r.sym).map_err(RelocError::Elf)?;
+            let size = st.size;
             let t = target(set, i, r.sym, true, unique, memo)?;
             let src = t.obj.filter(|&d| i == 0 && d != 0).and_then(|d| set.objs.get(d)).ok_or(RelocError::Copy(r.offset))?;
             // The program's size; a smaller definition copies only what it has.
@@ -708,6 +887,12 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
                 return Err(RelocError::Outside(r.offset));
             }
             img.copy(p, t.s, len);
+            // A noted object is a pointer: a COPY narrower than one is never written through.
+            if size >= 8 {
+                if let Some(k) = noted_copy(o, me, st.name, r.sym, memo) {
+                    img.noted_copy(k, p);
+                }
+            }
             Ok(false)
         }
         RelocKind::DtpMod | RelocKind::DtpOff | RelocKind::TpOff | RelocKind::TlsDesc if deferred => Ok(false),
@@ -716,7 +901,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             let (s, def) = if r.sym == 0 {
                 (0, Some(i))
             } else {
-                let t = target(set, i, r.sym, false, unique, memo)?;
+                let t = answers.target(set, i, r.sym, unique, memo)?;
                 (t.s, t.obj)
             };
             let placed = def.and_then(|d| set.objs.get(d)).and_then(|d| d.tls).ok_or(RelocError::TlsModule(r.offset))?;
@@ -771,9 +956,9 @@ fn text_segments<I: Image>(o: &Obj<'_>, img: &mut I, page: u64, open: bool) -> R
 /// # Errors
 ///
 /// The first [`RelocError`] met.
-pub fn relocate<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry) -> Result<(), RelocError<'a>> {
-    if relocate_first::<A, I>(set, i, img, page, unique)? {
-        relocate_deferred::<A, I>(set, i, img, unique)?;
+pub fn relocate<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<(), RelocError<'a>> {
+    if relocate_first::<A, I>(set, i, img, page, unique, memo)? {
+        relocate_deferred::<A, I>(set, i, img, unique, memo)?;
     }
     Ok(())
 }
@@ -785,13 +970,13 @@ pub fn relocate<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mu
 /// # Errors
 ///
 /// The first [`RelocError`] met.
-pub fn relocate_first<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry) -> Result<bool, RelocError<'a>> {
+pub fn relocate_first<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<bool, RelocError<'a>> {
     let o = *set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let text = textrel(&o.dynm);
     if text {
         text_segments(&o, img, page, true).map_err(|()| RelocError::Protect)?;
     }
-    let first = pass1::<A, I>(set, i, &o, text, img, unique);
+    let first = pass1::<A, I>(set, i, &o, text, img, unique, memo);
     let first = if set.syms.first().is_some_and(Object::has_canonical_plt) { canonical_slots::<A, I>(set, i, first, false, text, img, unique) } else { first };
     if text {
         // Restored before any resolver can run, also on failure.
@@ -807,17 +992,21 @@ pub fn relocate_first<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, im
 /// # Errors
 ///
 /// The first [`RelocError`] met.
-pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, unique: &mut dyn UniqueRegistry) -> Result<(), RelocError<'a>> {
+pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<(), RelocError<'a>> {
     let o = *set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let text = textrel(&o.dynm);
     let loads = Loads::of(&o.elf);
-    let memo = VersionMemo::default();
+    let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
-    for table in [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()] {
+    let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
+    // A pass of its own: pass 1's answers are not kept (`dlopen` runs every pass 1 of its set first).
+    let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
+    let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
+    for table in tables {
         for r in table.map_err(RelocError::Elf)?.into_iter().flatten() {
             // As `one` in this pass: only a reference bound to an IFUNC definition is written.
             if quick_kind(r.kind) {
-                if let Some(t) = quick_target(set, i, r.sym, unique, &mut wants) {
+                if let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
                     let t = t?;
                     if t.ifunc {
                         let s = img.call(t.s);
@@ -826,7 +1015,7 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
                     continue;
                 }
             }
-            one::<A, I>(set, i, &loads, &r, true, text, img, unique, &memo)?;
+            one::<A, I>(set, i, &loads, &r, true, text, img, unique, &vmemo, &mut answers)?;
         }
     }
     if set.syms.first().is_some_and(Object::has_canonical_plt) {
@@ -905,35 +1094,52 @@ fn relr_checked<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, 
 /// Pass 1 of object `o` (index `i`): RELR, RELA, `JMPREL`. Whether any entry was deferred. Kept
 /// out of [`relocate_first`], which then stays small.
 #[inline(never)]
-fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry) -> Result<bool, RelocError<'a>> {
+fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<bool, RelocError<'a>> {
     let loads = Loads::of(&o.elf);
     if let Some(relrs) = o.dynm.relr().map_err(RelocError::Elf)? {
         let mut window = loads.window(text);
         relrs.runs(|base, bits| relr_entry::<A, I>(img, &loads, o, &mut window, base, bits, text), RelocError::Elf)?;
     }
-    let mut deferred = false;
-    let memo = VersionMemo::default();
-    let mut wants = Wants::new();
     // The RELA table's `DT_RELACOUNT` prefix: `RELATIVE` entries, most of a shared object's.
     let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
-    for (k, table) in [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()].into_iter().enumerate() {
+    let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
+    let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
+    // Two copies of the entry loop: an object below the memo's threshold (most) runs the one that
+    // never asks it, so the memo costs that object nothing per entry.
+    if answers.slots.is_empty() {
+        pass1_entries::<A, I, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    } else {
+        pass1_entries::<A, I, true>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    }
+}
+
+/// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`.
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::inline_always)]
+#[inline(always)]
+fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2], prefix: usize, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
+    let mut deferred = false;
+    let vmemo = VersionMemo::default();
+    let mut wants = Wants::new();
+    for (k, table) in tables.into_iter().enumerate() {
         // A plain loop over the entries: flattening the `Option` called out of line per entry.
         let Some(mut rs) = table.map_err(RelocError::Elf)? else { continue };
         if k == 0 && prefix != 0 {
             let mut window = loads.window(text);
-            rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, &loads, o, &mut window, at, a, text))?;
+            rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
         }
         for r in rs {
             // B + A, most of a shared object's entries: written here as `one` would, without its
             // object lookup and dispatch.
             if r.kind == RelocKind::Relative {
-                put::<A, I>(img, &loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+                put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
                 continue;
             }
             // A symbol reference over the validated tables (LD-SYMBOL-VALIDATE-ONCE), as `one` would
             // write it: the field now, or for an IFUNC definition the field checked and deferred.
             if quick_kind(r.kind) {
-                if let Some(t) = quick_target(set, i, r.sym, unique, &mut wants) {
+                let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
+                if let Some(t) = quick {
                     let t = t?;
                     if t.ifunc {
                         if !loads.inside(&o.elf, r.offset, 8, false) {
@@ -941,12 +1147,12 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
                         }
                         deferred = true;
                     } else {
-                        put::<A, I>(img, &loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
+                        put::<A, I>(img, loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
                     }
                     continue;
                 }
             }
-            deferred |= one::<A, I>(set, i, &loads, &r, false, text, img, unique, &memo)?;
+            deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
         }
     }
     Ok(deferred)
@@ -957,9 +1163,9 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
 /// # Errors
 ///
 /// The first failure, with the object it happened in.
-pub fn relocate_all<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry) -> Result<(), Failure<'a>> {
+pub fn relocate_all<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, img: &mut I, page: u64, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<(), Failure<'a>> {
     for i in (0..set.objs.len()).rev() {
-        relocate::<A, I>(set, i, img, page, unique).map_err(|error| Failure { obj: i, error })?;
+        relocate::<A, I>(set, i, img, page, unique, memo).map_err(|error| Failure { obj: i, error })?;
     }
     Ok(())
 }

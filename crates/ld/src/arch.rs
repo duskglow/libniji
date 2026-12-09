@@ -48,6 +48,13 @@ pub trait Arch {
     /// own identification instructions (executed through `m`) into a [`Features`] value. The hwcaps
     /// search (§4) and the trampoline variant (§12) take that value only (DL-6, D-27.14).
     fn features(aux: &Auxv<'_>, m: &impl Machine) -> Features;
+    /// Whether the CPU is Intel's, the one identification fact outside [`Features`]: only
+    /// [`Arch::platform`] needs it, so the loader asks when a path first expands `$PLATFORM` and no
+    /// start pays for it (D-27.111). Default: no (an architecture whose platform ignores it).
+    fn intel(m: &impl Machine) -> bool {
+        let _ = m;
+        false
+    }
     /// The smallest page this architecture has (design §0a "Pages"): the page size when the
     /// auxiliary vector gives none or an unusable one.
     const BASE_PAGE: u64;
@@ -78,8 +85,9 @@ pub trait Arch {
     const LDCONFIG_TYPES: &'static [(u8, u8, u16, u32)] = &[(Self::EI_CLASS, Self::EI_DATA, Self::E_MACHINE, Self::CACHE_FLAGS)];
     /// The `glibc-hwcaps` subdirectories `f` supports, highest priority first (design §4, #940).
     fn hwcaps(f: &Features) -> &'static [&'static [u8]];
-    /// The value of the `$PLATFORM` dynamic string token for `f` (a fixed string per CPU class).
-    fn platform(f: &Features) -> &'static str;
+    /// The value of the `$PLATFORM` dynamic string token for `f` (a fixed string per CPU class). `intel`
+    /// says whether the CPU is Intel's; it is called only when the answer depends on it (D-27.111).
+    fn platform(f: &Features, intel: fn() -> bool) -> &'static str;
     /// The arithmetic of one non-TLS relocation (design §0a "Relocation arithmetic", DL-10, D-27.17):
     /// the field to store for `kind` given the [`Operands`], `Ok(None)` for a kind that stores nothing
     /// ([`RelocKind::None`]). For [`RelocKind::Irelative`] the field is the resolver's address (the
@@ -315,6 +323,11 @@ impl Arch for X86_64 {
         Features::detect(m)
     }
 
+    /// `GenuineIntel` in the leaf-0 vendor registers ([`niji_rt::cpu::intel`], one query).
+    fn intel(m: &impl Machine) -> bool {
+        niji_rt::cpu::intel(m)
+    }
+
     /// `$LIB` as the reference expands it in a `DT_RUNPATH` (spec/behaviour/dynlink.md, DL-0b probe).
     const LIB: &'static str = "lib/x86_64-linux-gnu";
     /// The reference's system search path as its `ld.so --help` prints it (DL-8 probe, D-27.16).
@@ -342,11 +355,13 @@ impl Arch for X86_64 {
         ALL.get(skip..).unwrap_or(&[])
     }
 
-    /// `haswell` for the x86-64-v3 class (probed on a Haswell host, dynlink.md), `x86_64` otherwise:
+    /// `haswell` for an Intel CPU of the x86-64-v3 class or above, `x86_64` otherwise (D-27.106; probed:
+    /// `haswell` on Intel Haswell-EP (v3) and Skylake-SP (v4), `x86_64` on AMD Zen 1 (v3)):
     /// [`Arch::hwcaps`] lists x86-64-v3 (with v4 before it, or alone first) exactly when it has two or
-    /// more levels, so the length decides without comparing names.
-    fn platform(f: &Features) -> &'static str {
-        if Self::hwcaps(f).len() >= 2 { "haswell" } else { "x86_64" }
+    /// more levels, so the length decides without comparing names. The vendor is asked last, so a CPU
+    /// below v3 never asks it.
+    fn platform(f: &Features, intel: fn() -> bool) -> &'static str {
+        if Self::hwcaps(f).len() >= 2 && intel() { "haswell" } else { "x86_64" }
     }
 
     /// The `R_X86_64_*` numbers of the x86-64 psABI (§4.4.1, table "Relocation Types") the loader

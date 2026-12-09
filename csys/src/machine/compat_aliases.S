@@ -4085,6 +4085,7 @@ niji_compat_mallwatch_GLIBC_2_2_5:
 	.type niji_compat___ctype32_b_GLIBC_2_2_5, @object
 	.size niji_compat___ctype32_b_GLIBC_2_2_5, 8
 niji_compat___ctype32_b_GLIBC_2_2_5:
+.Lniji_compat___ctype32_b_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_class32+512
 	.symver niji_compat___ctype32_b_GLIBC_2_2_5, __ctype32_b@GLIBC_2.2.5
 	.section .data.niji_compat___ctype32_tolower_GLIBC_2_2_5,"aw",@progbits
@@ -4093,6 +4094,7 @@ niji_compat___ctype32_b_GLIBC_2_2_5:
 	.type niji_compat___ctype32_tolower_GLIBC_2_2_5, @object
 	.size niji_compat___ctype32_tolower_GLIBC_2_2_5, 8
 niji_compat___ctype32_tolower_GLIBC_2_2_5:
+.Lniji_compat___ctype32_tolower_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_tolower+512
 	.symver niji_compat___ctype32_tolower_GLIBC_2_2_5, __ctype32_tolower@GLIBC_2.2.5
 	.section .data.niji_compat___ctype32_toupper_GLIBC_2_2_5,"aw",@progbits
@@ -4101,6 +4103,7 @@ niji_compat___ctype32_tolower_GLIBC_2_2_5:
 	.type niji_compat___ctype32_toupper_GLIBC_2_2_5, @object
 	.size niji_compat___ctype32_toupper_GLIBC_2_2_5, 8
 niji_compat___ctype32_toupper_GLIBC_2_2_5:
+.Lniji_compat___ctype32_toupper_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_toupper+512
 	.symver niji_compat___ctype32_toupper_GLIBC_2_2_5, __ctype32_toupper@GLIBC_2.2.5
 	.section .data.niji_compat___ctype_b_GLIBC_2_2_5,"aw",@progbits
@@ -4109,6 +4112,7 @@ niji_compat___ctype32_toupper_GLIBC_2_2_5:
 	.type niji_compat___ctype_b_GLIBC_2_2_5, @object
 	.size niji_compat___ctype_b_GLIBC_2_2_5, 8
 niji_compat___ctype_b_GLIBC_2_2_5:
+.Lniji_compat___ctype_b_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_class+256
 	.symver niji_compat___ctype_b_GLIBC_2_2_5, __ctype_b@GLIBC_2.2.5
 	.section .data.niji_compat___ctype_tolower_GLIBC_2_2_5,"aw",@progbits
@@ -4117,6 +4121,7 @@ niji_compat___ctype_b_GLIBC_2_2_5:
 	.type niji_compat___ctype_tolower_GLIBC_2_2_5, @object
 	.size niji_compat___ctype_tolower_GLIBC_2_2_5, 8
 niji_compat___ctype_tolower_GLIBC_2_2_5:
+.Lniji_compat___ctype_tolower_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_tolower+512
 	.symver niji_compat___ctype_tolower_GLIBC_2_2_5, __ctype_tolower@GLIBC_2.2.5
 	.section .data.niji_compat___ctype_toupper_GLIBC_2_2_5,"aw",@progbits
@@ -4125,6 +4130,7 @@ niji_compat___ctype_tolower_GLIBC_2_2_5:
 	.type niji_compat___ctype_toupper_GLIBC_2_2_5, @object
 	.size niji_compat___ctype_toupper_GLIBC_2_2_5, 8
 niji_compat___ctype_toupper_GLIBC_2_2_5:
+.Lniji_compat___ctype_toupper_GLIBC_2_2_5:
 	.quad .Lniji_compat_ctype_toupper+512
 	.symver niji_compat___ctype_toupper_GLIBC_2_2_5, __ctype_toupper@GLIBC_2.2.5
 	.section .text.niji_compat_ctype_store,"ax",@progbits
@@ -4135,40 +4141,46 @@ niji_compat___ctype_toupper_GLIBC_2_2_5:
 niji_compat_ctype_store:
 	movq 0(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_0
+	jnz .Lniji_compat_ctype_store_0
+	leaq .Lniji_compat___ctype_b_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_0:
 	movq 0(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_0:
 	movq 8(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_1
+	jnz .Lniji_compat_ctype_store_1
+	leaq .Lniji_compat___ctype_tolower_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_1:
 	movq 8(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_1:
 	movq 16(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_2
+	jnz .Lniji_compat_ctype_store_2
+	leaq .Lniji_compat___ctype_toupper_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_2:
 	movq 16(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_2:
 	movq 24(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_3
+	jnz .Lniji_compat_ctype_store_3
+	leaq .Lniji_compat___ctype32_b_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_3:
 	movq 24(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_3:
 	movq 32(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_4
+	jnz .Lniji_compat_ctype_store_4
+	leaq .Lniji_compat___ctype32_tolower_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_4:
 	movq 32(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_4:
 	movq 40(%rdi), %rcx
 	testq %rcx, %rcx
-	jz .Lniji_compat_ctype_store_5
+	jnz .Lniji_compat_ctype_store_5
+	leaq .Lniji_compat___ctype32_toupper_GLIBC_2_2_5(%rip), %rcx
+.Lniji_compat_ctype_store_5:
 	movq 40(%rsi), %rax
 	movq %rax, (%rcx)
-.Lniji_compat_ctype_store_5:
 	ret
 	.size niji_compat_ctype_store, .-niji_compat_ctype_store
 	.section .note.GNU-stack,"",@progbits

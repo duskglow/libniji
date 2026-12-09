@@ -317,9 +317,11 @@ fn ldso_program_inhibit_rpath_hwcaps_and_lists() {
     assert!(o.lines().any(|l| l.starts_with("env_filtered[0x") && l.ends_with("]=\"ZZ_SECRET\"")) && !o.contains("hidden"), "{o}");
     assert!(o.lines().any(|l| l.starts_with("env[0x") && l.ends_with(r#"]="LD_X=a\"b\\c\011d""#)), "{o}");
     assert!(o.contains(&format!("path.rtld=\"{}\"\n", Native::INTERP)) && o.contains("dl_pagesize=0x") && o.contains("auxv[0x0].a_type=0x"), "{o}");
-    // $PLATFORM: `haswell` exactly when x86-64-v3 is among the supported subdirectories.
+    // $PLATFORM: `haswell` exactly on an Intel CPU with x86-64-v3 among the supported subdirectories
+    // (D-27.106, probed on Intel and AMD hosts).
     let subdirs = o.lines().find_map(|l| l.strip_prefix("dl_hwcaps_subdirs=")).unwrap_or_default();
-    let platform = if subdirs.split([':', '"']).any(|h| h == "x86-64-v3") { "haswell" } else { "x86_64" };
+    let intel = std::fs::read_to_string("/proc/cpuinfo").is_ok_and(|c| c.lines().any(|l| l.starts_with("vendor_id") && l.trim_end().ends_with(": GenuineIntel")));
+    let platform = if intel && subdirs.split([':', '"']).any(|h| h == "x86-64-v3") { "haswell" } else { "x86_64" };
     assert!(o.contains(&format!("dl_platform=\"{platform}\"\n")), "{platform} for {subdirs}:\n{o}");
 }
 

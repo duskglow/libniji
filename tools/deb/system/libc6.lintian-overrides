@@ -5,3 +5,19 @@ libc6: undeclared-elf-prerequisites (libc.so.6) [usr/lib/x86_64-linux-gnu/*]
 # libmvec.so.1's lanes call libm.so.6's scalar functions (DT_NEEDED libm.so.6 and libc.so.6), and
 # libc6 ships both: covered for that one library and that exact pair (SYS-DBG-DWARF).
 libc6: undeclared-elf-prerequisites (libc.so.6 libm.so.6) [usr/lib/x86_64-linux-gnu/libmvec.so.1]
+# libc.so and libm.so are not symbolic links but linker scripts (libc6-dev ships them: the same
+# split Debian's own libc6-dev uses), because -lc and -lm must also pull in libc_nonshared.a and
+# libmvec.so.1 and name libc.so.6 and libm.so.6 by their sonames; libc6 therefore cannot carry an
+# unversioned link for them, and a plain symlink would be wrong.
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libc.so [usr/lib/x86_64-linux-gnu/libc.so.6]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libm.so [usr/lib/x86_64-linux-gnu/libm.so.6]
+# libdl, libpthread, librt, libutil and libnsl are kept only for the sonames old binaries record;
+# their code is in libc.so.6, so a program links -ldl, -lpthread, -lrt and -lutil against the empty
+# archives libc6-dev ships (libdl.a, ...) and no development symlink exists to ship; libnsl.so.1
+# is a compatibility library no new program links. The loader is run, never linked against.
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libdl.so [usr/lib/x86_64-linux-gnu/libdl.so.2]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libnsl.so [usr/lib/x86_64-linux-gnu/libnsl.so.1]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libpthread.so [usr/lib/x86_64-linux-gnu/libpthread.so.0]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/librt.so [usr/lib/x86_64-linux-gnu/librt.so.1]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/libutil.so [usr/lib/x86_64-linux-gnu/libutil.so.1]
+libc6: lacks-unversioned-link-to-shared-library example: usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so [usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2]

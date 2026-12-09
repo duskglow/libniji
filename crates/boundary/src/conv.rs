@@ -1644,6 +1644,23 @@ pub(crate) unsafe fn words_at(addr: usize, n: usize) -> &'static [u64] {
     }
 }
 
+/// `ld.so`'s note of the program's COPY of the six legacy ctype objects (D-5.13) at `note`, the
+/// address the start kept in [`crate::locale::LOADER_CTYPE_COPIES`]: each object's COPY or 0
+/// (all 0 when `note` is 0, a program that copies none). Not called at start-up.
+pub(crate) fn loader_ctype_copies(note: usize) -> [usize; 6] {
+    // UNSAFE(slice): the loader's six-word note.
+    #[allow(unsafe_code)]
+    // SAFETY: a non-zero `note` is the address `ld.so` passed of its static six-word array
+    // (aligned, never freed), written only while it relocated the program, before this library's
+    // start; `words_at` gives nothing for 0.
+    let words = unsafe { words_at(note, 6) };
+    let mut at = [0usize; 6];
+    for (a, w) in at.iter_mut().zip(words) {
+        *a = usize::try_from(*w).unwrap_or(0);
+    }
+    at
+}
+
 /// The `n` bytes at `addr` for the rest of the process (`AT_RANDOM`, a TLS image, C text the
 /// startup publishes).
 ///

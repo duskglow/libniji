@@ -86,11 +86,44 @@ pub(super) fn caller_index(l: &Loader, caller: usize) -> usize {
     l.nodes.upto(l.n).position(|nd| !nd.gone && (nd.lo..nd.hi).contains(&caller)).unwrap_or(0)
 }
 
+/// `RTLD_DEFAULT` before the loader's state exists (LOCALE-ADDRESS-SPACE-2): nothing was loaded
+/// after the start, so every caller is a start-time object and the scope is the start's global
+/// scope, in the start's order, `ld.so` last when it joined ([`super::start_scope`]); the first
+/// definition is the answer the loader's state would give. `None` when that scope is not at hand,
+/// the name is not defined there, or the definition needs the loader's state (`STB_GNU_UNIQUE`:
+/// its pin; `STT_TLS`: the thread's block): [`find_locked`] then answers, texts included.
+fn find_at_start(name: usize, version: usize) -> Option<Answer> {
+    let (objs, syms) = super::start_scope()?;
+    let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
+    let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
+    let mut order = [0usize; CAP];
+    for (k, o) in order.iter_mut().enumerate().take(syms.len()) {
+        *o = k;
+    }
+    let found = symbols::lookup(syms, Scope::global(order.get(..syms.len())?), &Request::new(sym, want), &mut symbols::ScopeOrder).ok()??;
+    let st = found.def.st;
+    if st.bind() == STB_GNU_UNIQUE || st.kind() == STT_TLS {
+        return None;
+    }
+    let o = objs.get(found.obj)?;
+    let at = |v: u64| usize::try_from(v).unwrap_or(0);
+    Some(match st.kind() {
+        STT_GNU_IFUNC => Answer::Resolve(at(o.bias.wrapping_add(st.value))),
+        _ if st.shndx == SHN_ABS => Answer::At(at(st.value)),
+        _ => Answer::At(at(o.bias.wrapping_add(st.value))),
+    })
+}
+
 /// One lookup under the lock (module documentation); `None` after setting the text.
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
     let fname: &'static [u8] = if version == 0 { b"dlsym" } else { b"dlvsym" };
+    if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0 {
+        if let Some(a) = find_at_start(name, version) {
+            return Some(a);
+        }
+    }
     let Some(l) = loader() else {
         dlerr::set(&[fname, b": cannot set up the dynamic loader's state"]);
         return None;
@@ -162,6 +195,7 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
             };
             (len, who, space)
         }
+        h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
         h => {
             let Some(i) = handle_index(l, h) else {
                 dlerr::set(&[fname, b": invalid handle"]);
@@ -219,6 +253,33 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
         _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
         _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
     }
+}
+
+/// `dlsym`/`dlvsym` on the vDSO's handle (`dlopen("linux-vdso.so.1")`, D-27.107): its own dynamic
+/// symbols only (it needs no object), read from the image the kernel mapped as `vdso_dladdr` reads it
+/// (nothing allocated); a miss names `linux-vdso.so.1` (probed on the Zen 1 host). Out of line: rare.
+#[cold]
+#[inline(never)]
+fn vdso_find(sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
+    use crate::posix::s27_dynlink::vdso_headers;
+    use niji_kernel::vdso::{image_len, HEADER_LEN};
+    let vd = crate::ld::readers::vdso();
+    let def = (vd != 0).then(|| image_len(crate::conv::kernel_image(vd, HEADER_LEN))).flatten().and_then(|len| {
+        let elf = niji_ld::elf::Elf::parse::<Native>(crate::conv::kernel_image(vd, len)).ok()?;
+        let dynm = elf.dynamic().ok().flatten()?;
+        let req = Request::new(sym, ver.map_or(Want::Default, Want::Version));
+        symbols::Object::new(dynm).ok()?.lookup(&req).ok().flatten()
+    });
+    let Some(def) = def else {
+        match ver {
+            Some(v) => dlerr::set(&[b"linux-vdso.so.1: undefined symbol: ", sym, b", version ", v]),
+            None => dlerr::set(&[b"linux-vdso.so.1: undefined symbol: ", sym]),
+        }
+        return None;
+    };
+    let at = |v: u64| usize::try_from(v).unwrap_or(0);
+    let bias = u64::try_from(vdso_headers(vd).2).unwrap_or(0);
+    Some(Answer::At(if def.st.shndx == SHN_ABS { at(def.st.value) } else { at(bias.wrapping_add(def.st.value)) }))
 }
 
 /// The name a failure text gives object `i`: the program's `argv[0]`; a `dlopen`ed object's path

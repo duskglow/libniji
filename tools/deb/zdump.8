@@ -1,0 +1,97 @@
+.TH ZDUMP 8 "libniji 2.39" "libniji" "System Administration"
+.SH NAME
+zdump \- print the time in time zones and list their transitions
+.SH SYNOPSIS
+.B zdump
+.RI [ options ]
+.IR timezone " ..."
+.SH DESCRIPTION
+.B zdump
+shows how the C library's
+.BR localtime (3)
+reads each named time zone.
+Each
+.I timezone
+argument is a value for the
+.B TZ
+environment variable, such as
+.B Europe/Paris
+or a POSIX string such as
+.BR EST5EDT .
+.PP
+With no listing option, one line is printed for each zone: the current time
+in that zone, with its abbreviation.
+With
+.BR \-v ,
+.B \-V
+or
+.BR \-i ,
+the transitions of each zone between two limits are listed instead.
+.SH OPTIONS
+.TP
+.B \-\-help
+Print a usage message on standard output and exit with status 0.
+.TP
+.B \-\-version
+Print the program name and version on standard output and exit with status 0.
+.TP
+.BI \-c " [lo,]hi"
+Limit the listing to the years from
+.I lo
+(default \-500) up to but not including
+.I hi
+(default 2500).
+.TP
+.BI \-t " [lo,]hi"
+Limit the listing to the times from
+.I lo
+up to but not including
+.IR hi ,
+both in seconds since 1970-01-01 00:00:00 UTC.
+.TP
+.B \-i
+List the transitions briefly, one line each.
+The format is experimental and may change.
+.TP
+.B \-v
+List the transitions verbosely: for each, the last second before it and the
+first second of it, in UT and in local time, with abbreviation and daylight
+saving flag.
+Lines for the extreme times the zone can represent are printed before and
+after the list.
+.TP
+.B \-V
+Like
+.BR \-v ,
+without the lines for the extreme times.
+.PP
+Options may be combined in one argument.
+An argument of
+.B \-c
+or
+.B \-t
+may be written in the same word or in the next one.
+The word
+.B \-\-
+ends the options.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An option or its argument was invalid (a message, or the usage text, is
+printed on standard error), or writing standard output failed.
+.SH ENVIRONMENT
+.TP
+.B TZDIR
+The directory searched for zone files, in place of
+.IR /usr/share/zoneinfo .
+.SH FILES
+.TP
+.I /usr/share/zoneinfo
+The compiled zone files.
+.SH "SEE ALSO"
+.BR zic (8),
+.BR tzset (3),
+.BR localtime (3)

@@ -262,11 +262,11 @@ fn static_libgcc_cxx_programs_unwind() {
 /// D-22.23's diagnostic, as libniji writes it before it aborts.
 const NO_UNWINDER: &str = "FATAL: an exiting or cancelled thread has frames to unwind (cleanups, destructors or handlers) and no unwinder can be found; link libgcc_s dynamically (not -static-libgcc) in a program whose threads exit or are cancelled\n";
 
-/// Runs `exe` (on libniji's products when `niji`) without core dumps: its status, standard
+/// Runs `exe` with `args` (on libniji's products when `niji`) without core dumps: its status, standard
 /// output and standard error.
-fn run_status(exe: &Path, niji: bool) -> (std::process::ExitStatus, String, String) {
+fn run_status(exe: &Path, niji: bool, args: &[&str]) -> (std::process::ExitStatus, String, String) {
     let lib = if niji { format!("LD_LIBRARY_PATH={}", products().display()) } else { String::from("NIJI_UNUSED=1") };
-    let c = format!("ulimit -c 0; exec timeout {} env {lib} {}", timeout::secs(60), exe.display());
+    let c = format!("ulimit -c 0; exec timeout {} env {lib} {} {}", timeout::secs(60), exe.display(), args.join(" "));
     let out = Command::new("sh").args(["-c", &c]).output().unwrap();
     (out.status, String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
@@ -298,11 +298,11 @@ fn static_libgcc_programs_without_a_shared_unwinder_abort_when_frames_need_unwin
         let (reference, niji) = build(&dir, name, compiler, src, flags);
         let deps = needed(&niji);
         assert!(!deps.iter().any(|n| n.starts_with("libgcc_s") || n.starts_with("libstdc++")), "{name}: DT_NEEDED {deps:?}");
-        let (status, stdout, stderr) = run_status(&niji, true);
+        let (status, stdout, stderr) = run_status(&niji, true, &[]);
         assert!(aborted(status), "{name} (libniji): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
         assert_eq!(stdout, "", "{name} (libniji): nothing runs past the first exit");
         assert!(stderr.contains(NO_UNWINDER), "{name} (libniji): stderr:\n{stderr}");
-        let (status, stdout, stderr) = run_status(&reference, false);
+        let (status, stdout, stderr) = run_status(&reference, false, &[]);
         assert!(aborted(status), "{name} (reference): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
@@ -323,8 +323,80 @@ fn static_libgcc_c_programs_with_nothing_to_unwind_exit_cleanly() {
     assert!(!needed(&niji).iter().any(|n| n.starts_with("libgcc_s")), "DT_NEEDED {:?}", needed(&niji));
     let expected = "exit: order=31K result=9\ncancel: order=31K result=-1\n";
     assert_eq!(run(&reference, false, &[]), expected, "the reference differs from the expected text");
-    let (status, stdout, stderr) = run_status(&niji, true);
+    let (status, stdout, stderr) = run_status(&niji, true, &[]);
     assert!(status.success() && !stderr.contains("FATAL"), "libniji: status {status:?}\nstderr:\n{stderr}");
     assert_eq!(stdout, expected);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Builds the shared library `src` (from `tests/oracle`) with `compiler` and `flags` as `dir/<name>.so`.
+fn build_library(dir: &Path, name: &str, compiler: &str, src: &str, flags: &[&str]) -> PathBuf {
+    let source = root().join("crates/core/tests/oracle").join(src);
+    let lib = dir.join(format!("{name}.so"));
+    let built = Command::new(compiler).args(["-O1", "-pthread", "-shared", "-fPIC"]).args(flags).arg(&source).arg("-o").arg(&lib).output().unwrap();
+    assert!(built.status.success(), "{src} {flags:?}: {}", String::from_utf8_lossy(&built.stderr));
+    lib
+}
+
+/// s22_1_c_2, s22_3_c_4 (D-22.23, D-22.36): a plain C program (`forced_unwind_dlopen.c`) whose
+/// threads exit and are cancelled before it loads anything with unwind work (no unwinder, no
+/// walk of the stack: its handler '1' runs), then loads a library with `dlopen` and its threads
+/// exit and are cancelled inside the library's frame, which has unwind work ('a').
+/// A library that needs `libgcc_s.so.1` (C++, C built with `-fexceptions`), opened
+/// `RTLD_GLOBAL`, unwinds with it: 'a' runs, then the program's handler '2', and a plain thread
+/// after it exits as before. A library that brings frames with unwind work and no unwinder (linked
+/// with `-static-libgcc`; the C++ one also with `-static-libstdc++`) makes the first exit after the
+/// `dlopen` walk the stack again and abort with D-22.23's diagnostic, its two earlier lines
+/// written: an answer kept from before the `dlopen` would let it exit without running 'a'. The
+/// reference prints the same lines and also aborts there (black box, glibc 2.39). With nothing
+/// loaded, a thread that exits inside a `glob` call-out still walks and aborts (D-22.36 keeps
+/// D-22.23's answer there; a recorded difference).
+#[test]
+fn a_dlopen_of_a_library_with_unwind_work_after_plain_exits() {
+    if !have("gcc") || !have("g++") {
+        return;
+    }
+    let dir = scratch("dlopen");
+    let (reference, niji) = build(&dir, "dlopen", "gcc", "forced_unwind_dlopen.c", &[]);
+    assert_eq!(needed(&niji), ["libc.so.6"], "the program loads nothing else at start");
+    let before = "before-exit: order=1 result=9\nbefore-cancel: order=1 result=-1\n";
+    let unwound = "after-exit: order=a2 result=7\nafter-cancel: order=a2 result=-1\nplain-again: order=1 result=9\n";
+    for (name, compiler, src, flags) in [
+        ("c-fexceptions", "gcc", "forced_unwind_lib.c", &["-fexceptions"][..]),
+        ("cxx", "g++", "forced_unwind_lib.cc", &[][..]),
+    ] {
+        let lib = build_library(&dir, name, compiler, src, flags);
+        assert!(needed(&lib).iter().any(|n| n.starts_with("libgcc_s")), "{name}: DT_NEEDED {:?}", needed(&lib));
+        let args = [lib.to_str().unwrap(), "global"];
+        assert_eq!(run(&reference, false, &args), format!("{before}{unwound}"), "{name}: the reference differs from the expected text");
+        assert_eq!(run(&niji, true, &args), format!("{before}{unwound}"), "{name}");
+    }
+    for (name, compiler, src, flags) in [
+        ("c-static-libgcc", "gcc", "forced_unwind_lib.c", &["-fexceptions", "-static-libgcc"][..]),
+        ("cxx-static-libgcc", "g++", "forced_unwind_lib.cc", &["-static-libgcc", "-static-libstdc++"][..]),
+    ] {
+        let lib = build_library(&dir, name, compiler, src, flags);
+        let deps = needed(&lib);
+        assert!(!deps.iter().any(|n| n.starts_with("libgcc_s") || n.starts_with("libstdc++")), "{name}: DT_NEEDED {deps:?}");
+        for mode in ["local", "global"] {
+            let args = [lib.to_str().unwrap(), mode];
+            let (status, stdout, stderr) = run_status(&niji, true, &args);
+            assert!(aborted(status), "{name} {mode} (libniji): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
+            assert_eq!(stdout, before, "{name} {mode} (libniji): the exits before the dlopen go on; the first after it aborts");
+            assert!(stderr.contains(NO_UNWINDER), "{name} {mode} (libniji): stderr:\n{stderr}");
+            let (status, stdout, stderr) = run_status(&reference, false, &args);
+            assert!(aborted(status), "{name} {mode} (reference): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
+            assert_eq!(stdout, before, "{name} {mode} (reference)");
+        }
+    }
+    // D-22.36: a thread that exits inside a `glob` call-out (`GLOB_ALTDIRFUNC`'s opendir) has
+    // `glob`'s own frames on its stack, which have unwind work: the exit still walks (the answer
+    // kept from the two exits before says no object has a handler) and aborts as D-22.23 does.
+    // The reference ends normally here (black box, glibc 2.39: `glob-exit: order=2 result=5`);
+    // that difference predates D-22.36, which keeps it (raised for a ruling).
+    let (status, stdout, stderr) = run_status(&niji, true, &["-", "glob"]);
+    assert!(aborted(status), "glob (libniji): status {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}");
+    assert_eq!(stdout, before, "glob (libniji)");
+    assert!(stderr.contains(NO_UNWINDER), "glob (libniji): stderr:\n{stderr}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
