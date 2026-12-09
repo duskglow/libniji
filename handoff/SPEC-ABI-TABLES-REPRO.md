@@ -36,3 +36,9 @@ None for the story; land after the gate and plants verdicts.
 The previous hand-back named job labels that were never started. This run: static clean on the inherited head, plants
 file kept as handoff/SPEC-ABI-TABLES-REPRO-plants.txt, gate and plants started under the right labels
 (spec-abi-tables-repro-2-gate / -plants). No code change. Nothing else to do.
+
+## Run 3 (SPEC-ABI-TABLES-REPRO-3, same branch family, no code change)
+CI red was startup_instr_c 2249 vs limit 2237. Measured on keke (EPYC 7551, Zen 1), `cargo xtask bench --counters-only
+--count-runs 5 --only cbench_startup`, median of 5, spread 0%: this head fa1cdae4f: 2236 (glibc 117438); origin/next
+47b00a3c1: 2236 (glibc 117437). The branch (tables, generator, xtask only) does not move the row; the red came from another
+story in the train (coordinator note). Handed back unchanged. Nothing left to do for the story.
