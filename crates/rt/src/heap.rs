@@ -1343,8 +1343,8 @@ impl Heap {
             s = rec_next(self.record(pages, slab).head[R_HEAD].load(Relaxed));
         }
         let Some(slab) = s.checked_sub(1) else { return };
-        let head = &self.record(pages, slab).head[R_HEAD];
-        if head.fetch_or(DISCARDED, Relaxed) & DISCARDED == 0 {
+        let was = self.record(pages, slab).head[R_HEAD].fetch_or(DISCARDED, Relaxed);
+        if was & DISCARDED == 0 {
             pages.discard(self.slab_base(pages, slab), SLAB);
         }
     }
