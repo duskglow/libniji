@@ -1,0 +1,11 @@
+{"task": "STRCPY-MEMCMP-SHORT-CLASSES",
+ "result": "WIP leg 1: strcpy/stpcpy AVX2 64-127 classes and a folded NULL/page entry test written and passing their tests (4fa297dd8), but the products build fails the start-up layout contract WINDOW-BIN-BYTES (mode tool 3 windows > 2); memcmp/bcmp/__memcmpeq head-differs and strncpy/stpncpy not started (profile and design in the handoff)",
+ "branch": "task/strcpy-memcmp-short-classes",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "strcpy-memcmp-short-classes-sky-before"},
+          {"host": "mei", "label": "strcpy-memcmp-short-classes-quick"}],
+ "rulings": [],
+ "informational": ["Skylake-SP before (glibc / libniji d74881f7a): strcpy_80 and stpcpy_80 41 / 87, strcpy_16 30 / 35, strcpy_40 35 / 40, memcmp_hd_96..2048 24 / 32, memcmp_eq_48/64 27 / 30.",
+                   "Superseded on 4fa297dd8: strcpy-memcmp-short-classes-sky-after (failed: WINDOW-BIN-BYTES in xtask so), -gate and -plants (stopped: the code must change for the layout contract)."],
+ "refused": ["python3 - <<'EOF' (heredoc, hook policy; not needed, edits made with the Edit tool)"],
+ "impact": [{"kind": "none", "what": "nothing landable yet: the layout contract fails on the code head", "before": null, "after": null, "unit": null, "measured": true}]}
