@@ -419,7 +419,7 @@ mod tests {
 
     #[test]
     fn a_wl_source_tree_is_a_full_sha_under_home_wl_src() {
-        let home = Path::new("/home/u");
+        let home = Path::new("/home/user");
         let sha = "e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6";
         assert_eq!(wl_source_sha(&home.join("wl/src").join(sha), home).as_deref(), Some(sha));
         assert_eq!(wl_source_sha(&home.join("w/src").join(sha), home), None);
