@@ -455,13 +455,14 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // start-time link maps' names (DL-23).
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
-    // Each object's reader joins its lookup view as its record for the first `dlsym` or `dlopen`
-    // (LOADER-OBJECT-RECORD, D-27.113), with their scratch mappings, which are then not released.
-    // An object read from a whole-file view (released below) keeps none.
+    // Each object's lookup view is kept with its bias as its record for the first `dlsym` or
+    // `dlopen` (LOADER-OBJECT-RECORD, D-27.113; its reader is the view's own), with their scratch
+    // mappings, which are then not released. An object read from a whole-file view (released
+    // below) keeps none.
     let kept = in_records;
     if kept {
         for k in (0..n).filter(|&k| keepable.checked_shr(u32::try_from(k).unwrap_or(u32::MAX)).unwrap_or(0) & 1 != 0) {
-            super::image::record_keep(k, &objs[k]);
+            super::image::record_keep(k, objs[k].bias);
         }
     }
     let (view_maps, scratch_maps) = if kept { (&[][..], &[][..]) } else { (&vmaps[..nv], &views[..]) };

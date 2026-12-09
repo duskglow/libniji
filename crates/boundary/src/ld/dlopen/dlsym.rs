@@ -100,18 +100,36 @@ fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
     !gone && (lo..hi).contains(&a) && crate::ld::readers::extent_holds(i, a)
 }
 
+/// The objects [`START_ORDER`] orders: as many as the start keeps records for
+/// (`super::super::image::records_open`); a larger start scope fills its order in [`lookup_long`].
+const START_ORDER_LEN: usize = 64;
+
 /// The start's global scope order before the loader's state exists: its records in record order
-/// (`0..n`), as a constant, so a lookup fills no order of its own.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < CAP` in a constant
-static START_ORDER: [usize; CAP] = {
-    let mut order = [0usize; CAP];
+/// (`0..n`), as a constant, so a lookup fills no order of its own. 64 words, not `CAP`: ld.so's
+/// read-only data stays a page smaller (LOADER-OBJECT-RECORD-2, D-27.113).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < START_ORDER_LEN` in a constant
+static START_ORDER: [usize; START_ORDER_LEN] = {
+    let mut order = [0usize; START_ORDER_LEN];
     let mut k = 0;
-    while k < CAP {
+    while k < START_ORDER_LEN {
         order[k] = k;
         k += 1;
     }
     order
 };
+
+/// [`find_at_start`]'s lookup in a start scope of more than [`START_ORDER_LEN`] objects (below
+/// `CAP`): the order `0..n` filled here, in a frame only such a start sets up.
+#[cold]
+#[inline(never)]
+fn lookup_long(syms: &[symbols::Object<'static>], request: &Request<'_>) -> Option<Option<symbols::Found>> {
+    let mut buf = [0usize; CAP];
+    let order = buf.get_mut(..syms.len())?;
+    for (k, o) in order.iter_mut().enumerate() {
+        *o = k;
+    }
+    symbols::lookup(syms, Scope::global(order), request, &mut symbols::ScopeOrder).ok()
+}
 
 /// `RTLD_DEFAULT` before the loader's state exists (LOCALE-ADDRESS-SPACE-2): nothing was loaded
 /// after the start, so every caller is a start-time object and the scope is the start's global
@@ -123,7 +141,10 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
     let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
     let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
     let request = Request::new(sym, want);
-    let lookup = |syms: &[symbols::Object<'static>]| symbols::lookup(syms, Scope::global(START_ORDER.get(..syms.len())?), &request, &mut symbols::ScopeOrder).ok();
+    let lookup = |syms: &[symbols::Object<'static>]| match START_ORDER.get(..syms.len()) {
+        Some(order) => symbols::lookup(syms, Scope::global(order), &request, &mut symbols::ScopeOrder).ok(),
+        None => lookup_long(syms, &request),
+    };
     // The scope without `ld.so` joining last first ([`super::start_scope`]): the first definition in
     // scope order is the same answer; `ld.so` is read only on a miss.
     let (mut objs, syms) = super::start_scope(false)?;

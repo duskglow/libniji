@@ -1041,6 +1041,13 @@ impl<'a> Dynamic<'a> {
         }
     }
 
+    /// The reader of the object whose dynamic section this is (the one [`Elf::dynamic`] read it from):
+    /// a record that keeps the section keeps its object's reader (LOADER-OBJECT-RECORD-2, D-27.113).
+    #[must_use]
+    pub fn elf(&self) -> Elf<'a> {
+        self.elf
+    }
+
     /// A reader of the entries' bytes.
     fn rd(&self) -> Rd<'a> {
         Rd { b: self.b, be: self.be }

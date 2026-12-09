@@ -105,32 +105,44 @@ fn arena_give_back(tail: &'static mut [u8]) {
     }
 }
 
-/// The start-time objects' records (LOADER-OBJECT-RECORD, D-27.113): each object's reader (`Obj`) and
-/// lookup view (`Object`) as `link` derived them, kept for the process, so the first `dlsym` or
+/// The start-time objects' records (LOADER-OBJECT-RECORD, D-27.113): each object's lookup view
+/// (`Object`) as `link` derived it, kept for the process with its load bias, so the first `dlsym` or
 /// `dlopen` takes them over instead of reading the images and walking the tables again. In the
-/// scratch arena after the start's views (no mapping of their own): `[Obj; RECS_LEN]`, then
-/// `[Object; RECS_LEN]`, one per start-time object (`ld.so` joining last included). 0: none (the
-/// arena had no room, more than 64 objects, or `link` did not run); the callers then read the
-/// images again.
+/// scratch arena after the start's views (no mapping of their own): `[Object; RECS_LEN]`, then
+/// `[u64; RECS_LEN]` (the biases), then room for `[Obj; RECS_LEN]`, one per start-time object
+/// (`ld.so` joining last included). The start writes the views and biases only: an object's reader
+/// (`Obj`) is its view's dynamic section's reader ([`niji_ld::elf::Dynamic::elf`]), so the readers are
+/// written when the records are adopted ([`start_records`]), and a start that never adopts them
+/// never touches their pages (LOADER-OBJECT-RECORD-2: written at the start, they took one page more
+/// than the start's views). 0: none (the arena had no room, more than 64 objects, or `link` did not
+/// run); the callers then read the images again.
 static RECS_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// The number of records at [`RECS_AT`].
 static RECS_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-/// Bit `k`: record `k` holds `link`'s views (written by [`record_keep`], not yet given the names and
-/// TLS places the start's adoption gives).
+/// Bit `k`: record `k` holds `link`'s view and bias (written by [`record_syms`] and [`record_keep`];
+/// its reader, name and TLS place are made at adoption).
 static RECS_KEPT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Bit `k`: record `k` is complete ([`start_records`]); never written again.
 static RECS_READY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 type RecObj = niji_ld::reloc::Obj<'static>;
 type RecSyms = niji_ld::symbols::Object<'static>;
-// The arena hands out 16-byte aligned ranges; the lookup views follow the readers.
-const _: () = assert!(align_of::<RecObj>() <= 16 && align_of::<RecSyms>() <= 16 && size_of::<RecObj>() % align_of::<RecSyms>() == 0);
+// The arena hands out 16-byte aligned ranges; the biases follow the lookup views, the readers the
+// biases (`len` words: any multiple of 8 bytes, so the readers are aligned when 8 bytes suffice).
+const _: () = assert!(align_of::<RecSyms>() <= 16 && size_of::<RecSyms>() % 8 == 0 && align_of::<RecObj>() <= 8 && align_of::<u64>() == 8);
+
+/// Where the record arrays of `len` records at `at` start: (lookup views, biases, readers).
+fn rec_parts(at: usize, len: usize) -> (usize, usize, usize) {
+    let biases = at.wrapping_add(len.wrapping_mul(size_of::<RecSyms>()));
+    (at, biases, biases.wrapping_add(len.wrapping_mul(size_of::<u64>())))
+}
 
 /// Room for `len` start-time records ([`RECS_AT`]); false without it (the start then keeps its
 /// lookup views on its stack and releases its views as before). `link` calls it once, when it knows
-/// its objects, before it builds their lookup views ([`record_syms`]).
+/// its objects, before it builds their lookup views ([`record_syms`]). The readers' room is taken
+/// here too, so adoption always finds it; untouched until then, it costs no page.
 pub(super) fn records_open(len: usize) -> bool {
-    let each = size_of::<RecObj>().wrapping_add(size_of::<RecSyms>());
+    let each = size_of::<RecSyms>().wrapping_add(size_of::<u64>()).wrapping_add(size_of::<RecObj>());
     let Some(at) = (1..=64).contains(&len).then(|| len.checked_mul(each)).flatten().and_then(arena_take) else { return false };
     RECS_LEN.store(len, Relaxed);
     RECS_AT.store(at, Relaxed);
@@ -149,34 +161,26 @@ fn rec_slot<T>(at: usize, k: usize) -> *mut T {
 fn rec_write<T>(p: *mut T, v: T) {
     // UNSAFE(slice): one record slot in the scratch arena, written before any reader exists.
     #[allow(unsafe_code)]
-    // SAFETY: `p` lies inside the `RECS_LEN * (size_of Obj + size_of Object)` bytes of `ARENA` that
+    // SAFETY: `p` lies inside the `RECS_LEN * (size_of Object + 8 + size_of Obj)` bytes of `ARENA` that
     // `records_open` took (16-byte aligned, handed out once, writable through the address: atomic words
-    // never used as words) and is aligned (the sizes are multiples of the alignments, asserted above);
-    // no live slice covers the slot while it is written (function documentation).
+    // never used as words) and is aligned (each array starts at a multiple of its type's alignment,
+    // asserted above); no live slice covers the slot while it is written (function documentation).
     unsafe {
         p.write(v);
     }
 }
 
-/// Change record slot `p`, which [`record_keep`] wrote whole ([`rec_write`]'s conditions), in place.
-fn rec_update<T>(p: *mut T, f: impl FnOnce(&mut T)) {
-    // UNSAFE(slice): one record slot in the scratch arena, changed by the lock holder.
-    #[allow(unsafe_code)]
-    // SAFETY: as [`rec_write`]: inside the records' range and aligned; the slot was written whole by
-    // `record_keep` (its bit in `RECS_KEPT`), is not yet ready (so no slice covers it), and no other
-    // writer runs meanwhile (one lock holder); the reference ends with `f`.
-    f(unsafe { &mut *p });
-}
-
-/// The `len` records of `T` at `at`, every one written: ready ([`start_records`]), or `link`'s lookup
-/// views for its own use while it runs ([`records_syms`]).
+/// The `len` records of `T` at `at`, every one written: ready ([`start_records`]), `link`'s lookup
+/// views for its own use while it runs ([`records_syms`]), or one kept slot [`start_records`] reads
+/// before it is ready.
 fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
     // UNSAFE(slice): the complete records, shared for the process's lifetime.
     #[allow(unsafe_code)]
     // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took, never handed out again
     // or unmapped (a static), are aligned, and are each written (function documentation); a ready slot
-    // is never written again, and `link`'s slice of slots not yet ready is not used after `link` ends
-    // (it never returns), before `start_records` writes one.
+    // is never written again, `link`'s slice of slots not yet ready is not used after `link` ends
+    // (it never returns), before `start_records` writes one, and a kept slot read before it is ready
+    // is copied out at once, before any write.
     unsafe {
         core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at), len)
     }
@@ -188,7 +192,7 @@ fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
 pub(super) fn record_syms(k: usize, s: RecSyms) {
     let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
     if at != 0 && k < len {
-        rec_write(rec_slot::<RecSyms>(at.wrapping_add(len.wrapping_mul(size_of::<RecObj>())), k), s);
+        rec_write(rec_slot::<RecSyms>(at, k), s);
     }
 }
 
@@ -197,30 +201,32 @@ pub(super) fn record_syms(k: usize, s: RecSyms) {
 /// slice is dead before [`start_records`] writes a slot again.
 pub(super) fn records_syms(n: usize) -> Option<&'static [RecSyms]> {
     let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
-    (at != 0 && n <= len).then(|| rec_slice(at.wrapping_add(len.wrapping_mul(size_of::<RecObj>())), n))
+    (at != 0 && n <= len).then(|| rec_slice(at, n))
 }
 
-/// Keep start-time object `k`'s record: its reader `o` with the lookup view [`record_syms`] wrote.
-pub(super) fn record_keep(k: usize, o: &RecObj) {
+/// Keep start-time object `k`'s record: the lookup view [`record_syms`] wrote, with the object's load
+/// `bias`. Its reader is the view's own ([`start_records`]).
+pub(super) fn record_keep(k: usize, bias: u64) {
     let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
     if at == 0 || k >= len {
         return;
     }
-    rec_write(rec_slot::<RecObj>(at, k), *o);
+    rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias);
     RECS_KEPT.fetch_or(1u64.wrapping_shl(u32::try_from(k).unwrap_or(0)), Relaxed);
 }
 
 /// The start-time objects' first `upto` records of `len` (`upto <= len`), all complete: a record
-/// `link` kept is completed in place by `adopt` (its lookup view is already whole), a missing one is
-/// made by `make` (it reads the object again). `None` without records for `len` objects or when
-/// `make` fails. Only the holder of the loader's `STATE` lock calls this: every write happens before
-/// the first slice is handed out, and a slot made ready is never written again.
+/// `link` kept gets its reader (its view's dynamic section's) and is completed by `adopt` (its lookup
+/// view is already whole), a missing one is made by `make` (it reads the object again). `None`
+/// without records for `len` objects or when `make` fails. Only the holder of the loader's `STATE`
+/// lock calls this: every write happens before the first slice is handed out, and a slot made ready
+/// is never written again.
 pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize, &mut RecObj), mut make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
     let at = RECS_AT.load(Relaxed);
     if at == 0 || RECS_LEN.load(Relaxed) != len || upto > len {
         return None;
     }
-    let syms_at = at.wrapping_add(len.wrapping_mul(size_of::<RecObj>()));
+    let (syms_at, biases_at, objs_at) = rec_parts(at, len);
     let kept = RECS_KEPT.load(Relaxed);
     let ready = RECS_READY.load(Relaxed);
     for k in 0..upto {
@@ -228,17 +234,22 @@ pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize
         if ready & bit != 0 {
             continue;
         }
-        let po = rec_slot::<RecObj>(at, k);
+        let po = rec_slot::<RecObj>(objs_at, k);
+        let ps = rec_slot::<RecSyms>(syms_at, k);
         if kept & bit != 0 {
-            rec_update(po, |o| adopt(k, o));
+            let dynm = rec_slice::<RecSyms>(ps.expose_provenance(), 1).first()?.dynamic();
+            let bias = rec_slice::<u64>(rec_slot::<u64>(biases_at, k).expose_provenance(), 1).first().copied()?;
+            let mut o = niji_ld::reloc::Obj::new(dynm.elf(), dynm, bias, b"", None);
+            adopt(k, &mut o);
+            rec_write(po, o);
         } else {
             let (o, s) = make(k)?;
             rec_write(po, o);
-            rec_write(rec_slot::<RecSyms>(syms_at, k), s);
+            rec_write(ps, s);
         }
         RECS_READY.fetch_or(bit, Relaxed);
     }
-    Some((rec_slice(at, upto), rec_slice(syms_at, upto)))
+    Some((rec_slice(objs_at, upto), rec_slice(syms_at, upto)))
 }
 
 /// `len` bytes of [`ARENA`] not handed out before (16-byte aligned), or `None` when they do not fit.
