@@ -67,3 +67,9 @@ tighten. Adding cbench rows `strlen_128`/`rawmemchr_128` plus their limits is a 
 - wl_percall's job log keeps only the tail. The full table is `~/logs/wlp-<rev>-*.log`. Do not merge specs by row
   name (`memcmp_eq_*` is in three specs with different counts).
 - A sync while a job runs in the role is refused BUSY, and a job started then runs the old tree (sky-after-2 did).
+
+## Gate note
+
+gate-3 (575ba6533): every test green (10866 passed), red only on `cargo xtask static` (layout: the new
+`LAYOUT(STRLEN-SSE2-PIN)` tag needs a `layout/contracts.tsv` row). The row was added in e506b6204 (offset 0x220, insn mov).
+plants-2: 12 of 12 CAUGHT. gate-4, plants-3 and static run on the final head and were still running at hand-back.
