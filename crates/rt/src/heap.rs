@@ -184,7 +184,7 @@ const R_DESC: usize = 6;
 /// The slab's touched frontier (HEAP-GROWTH-IN-PLACE): the bytes from the slab's base that its
 /// owners have opened to allocation since its pages were last discarded (0 for a slab never
 /// used). Blocks below it have been written, so their pages are resident; blocks above it are
-/// not searched (the current slab's `K_END` stops at it) until [`Heap::advance`] opens them. It
+/// not searched (the current slab's `K_END` stops at it) until [`Heap::refill`] opens them. It
 /// only steers which free block is taken: no check of a pointer reads it.
 const R_FRONT: usize = 7;
 const HEAD_WORDS: usize = 8;
@@ -296,7 +296,7 @@ const K_PARTIAL: usize = 4;
 const K_FREE: usize = 5;
 /// The current slab's searched bitmap word count: its touched frontier ([`R_FRONT`]) in words,
 /// at least one, at most the words that hold blocks. The words past it hold no live block and
-/// are never read; [`Heap::advance`] moves it up one word at a time.
+/// are never read; [`Heap::refill`] moves it up one word at a time.
 const K_END: usize = 6;
 /// Bitmap words per `K_FREE` bit: 64 bits cover a whole bitmap.
 const GROUP_SHIFT: u32 = 2;
@@ -1455,61 +1455,64 @@ impl Heap {
                     k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
                     return Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false });
                 }
-                if self.advance(pages, k, c) {
-                    continue;
-                }
             }
             self.refill(sys, pages, k, c)?;
         }
     }
 
-    /// The current slab of class `c` has no free block below its touched frontier
-    /// (HEAP-GROWTH-IN-PLACE): take the class's latest partial slab instead when at least a
-    /// bitmap word of its blocks below its own frontier is free, else open the current slab's
-    /// next word. A program whose live blocks come and go (fts's directory entries in `du`)
-    /// then reuses blocks it has already written in its other slabs before it writes fresh
-    /// pages; filling the current slab to its end first touched every page of four slabs for
-    /// about 2800 live 288-byte blocks. The word of free blocks a switch needs keeps a pattern
-    /// that frees one block into the other slab per allocation from switching on every call.
-    /// False when the current slab is open to its end: then it is full and `refill` runs.
+    /// [`Heap::refill`] found no free block below the touched frontier of slab `s`, the current
+    /// slab of class `c`, and the class has a partial slab (HEAP-GROWTH-IN-PLACE): make that
+    /// slab current if at least a bitmap word of its blocks below its own frontier is free,
+    /// and list `s`. A program whose live blocks come and go (fts's directory entries in `du`)
+    /// then reuses blocks it has already written before it writes fresh pages; filling the
+    /// current slab to its end first touched every page of four slabs for about 2800 live
+    /// 288-byte blocks. The word of free blocks a switch needs keeps a pattern that frees one
+    /// block into the other slab per allocation from switching on every call. False: nothing
+    /// changed. Cold and apart from `refill`: a program that never has two slabs of a class
+    /// never runs or touches it.
     #[cold]
     #[inline(never)]
-    fn advance<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) -> bool {
-        let end = uz(k.class(c, K_END));
-        let n = blocks(c);
-        if end >= n.div_ceil(64) {
+    fn reuse_partial<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) -> bool {
+        let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) else { return false };
+        let pr = self.record(pages, p);
+        let opened = uz(pr.head[R_FRONT].load(Relaxed)).div_ceil(CLASSES[c]).min(blocks(c));
+        if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 {
             return false;
         }
-        let Some(s) = k.class(c, K_CUR).checked_sub(1) else { return false };
+        // `s` stops being current with its use count, as in `refill`, and is listed: it still
+        // has free blocks above its frontier.
         let r = self.record(pages, s);
-        if let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) {
-            let pr = self.record(pages, p);
-            let opened = uz(pr.head[R_FRONT].load(Relaxed)).div_ceil(CLASSES[c]).min(n);
-            if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) >= 64 {
-                // The current slab stops being current with its use count, as in `refill`, and
-                // is listed: it still has free blocks above its frontier.
-                r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
-                for h in C_SLABS..C_SLABS + SLAB_HINTS {
-                    if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
-                        k.set(h, 0);
-                    }
-                }
-                self.unlist(pages, k, c, p);
-                self.list(pages, k, c, s);
-                self.make_current(pages, k, c, p);
-                return true;
+        r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        for h in C_SLABS..C_SLABS + SLAB_HINTS {
+            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
+                k.set(h, 0);
             }
         }
-        r.head[R_FRONT].store(w64((end + 1) * 64 * CLASSES[c]), Relaxed);
-        k.set_class(c, K_END, w64(end + 1));
-        k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+        self.unlist(pages, k, c, p);
+        self.list(pages, k, c, s);
+        self.make_current(pages, k, c, p);
         true
     }
 
     /// The current slab of class `c` is full (or absent): make another current. Pending
-    /// slabs first, then the cache's partial slabs, then an empty slab from the shard.
+    /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
+    /// current slab full only up to its touched frontier opens its next word instead, or makes
+    /// way for a partial slab ([`Heap::reuse_partial`]).
     #[cold]
     fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
+        // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
+        // when it has a word of written free blocks, else the current slab's next word.
+        if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
+            let end = uz(k.class(c, K_END));
+            if end < blocks(c).div_ceil(64) {
+                if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+                    self.record(pages, s).head[R_FRONT].store(w64((end + 1) * 64 * CLASSES[c]), Relaxed);
+                    k.set_class(c, K_END, w64(end + 1));
+                    k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+                }
+                return Some(());
+            }
+        }
         // A full current slab simply stops being current, with every block counted in its use
         // count (some may be pending remote frees, which stay counted there until collected); a
         // free will list it again.
