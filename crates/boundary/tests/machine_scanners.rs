@@ -1237,14 +1237,16 @@ fn first(buf: &[u8], from: usize, c: u8) -> Option<usize> {
 }
 
 #[test]
-fn terminator_scanners_match_a_byte_loop_for_every_length_to_512_and_alignment() {
+fn terminator_scanners_match_a_byte_loop_for_every_length_to_768_and_alignment() {
     // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, STR-K1). Every byte value 1..=255 appears in the
     // strings (the SSE2 loop folds blocks with an unsigned minimum: high bytes must not hide a
     // zero), zero bytes sit before the start (the head must mask them), and the bounds cover
     // every group edge around the terminator.
     let _g = level();
     let rescans = selftest::rescans();
-    const N: usize = 512;
+    // 768 (STRING-KERNELS-ZEN1-MID): past the head, the peeled and the aligned 128-byte groups, the AVX2
+    // rawmemchr loop's 256-byte group reaches its second half (located block by block) only above ~450 B.
+    const N: usize = 768;
     let mut buf = vec![0u8; 64 + N + 128];
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
