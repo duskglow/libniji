@@ -1,0 +1,70 @@
+{
+  "task": "LD-START-TABLE-WALKS",
+  "result": "Loader start-up table walks cut: dynamic printf start -26,051 instr (250,526 -> 224,475; glibc 150,551), ls --version -45,113, empty main -22,173 on Zen 1; DYN_START_RATIO rows lowered on every class",
+  "branch": "task/ld-start-table-walks",
+  "head": null,
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "ld-start-table-walks-gate2"
+    },
+    {
+      "host": "keke",
+      "label": "ld-start-table-walks-plants5"
+    },
+    {
+      "host": "keke",
+      "label": "ld-start-table-walks-startup2"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Target not reached: the dynamic printf start is still +73,924 instr over glibc on Zen 1. Next: quick_target 71.8k, hashed_string 17.9k and pass1 17.8k per start (LD-SYMBOL-INDEX-MEMO / LOADER-OBJECT-RECORD); has_hashed_in's remaining 4.9k is mostly first_name_is's Dynamic::string byte scan.",
+    "Coordinator note 12-09 02:30Z (LOADER-OBJECT-RECORD): no build-time note and no new memo struct. Every fact is computed per process from the object's bytes; B fills the existing per-pass Wants; C's hash list is a local inside one version check.",
+    "Release-profile start-up gain was not measured on base; release rows were lowered by the fast count gain (Zen 1 release passes at 14,425 under 14,591).",
+    "Dynamic start counts (printf, ls --version, empty main vs glibc) measured by jobs ld-start-table-walks-counts-base2 (base f67e895ae) and ld-start-table-walks-counts-head2 / ld-start-table-walks-prof-head (code head 5bdf53427; the code is unchanged since then: leg 3 changed tests, bounds and records only); the gated count on the final head is startup2 hot_text_products."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "perf",
+      "what": "dynamic printf '%s %d %x\\n' start, user instructions (Zen 1)",
+      "before": 250526,
+      "after": 224475,
+      "unit": "instr/start",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "dynamic ls --version start, user instructions (Zen 1)",
+      "before": 645015,
+      "after": 599902,
+      "unit": "instr/start",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "dynamic empty main start, user instructions (Zen 1)",
+      "before": 170165,
+      "after": 147992,
+      "unit": "instr/start",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "ld.so instructions per printf start (perf attribution)",
+      "before": 221074,
+      "after": 186078,
+      "unit": "instr/start",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "DYN_START_RATIO Zen 1 fast/release bound (ten-thousandths)",
+      "before": 18070,
+      "after": 15757,
+      "unit": "ratio",
+      "measured": true
+    }
+  ]
+}

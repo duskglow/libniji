@@ -1771,6 +1771,78 @@ impl<'a> Versions<'a> {
         }
         Ok(None)
     }
+
+    /// Every version name a walk of `dynm`'s [`Verneeds`] (each requirement's [`Verneed::auxes`])
+    /// and then its [`Verdefs`] (each definition's first [`Verdef::names`] entry) gives, in that
+    /// order, as `f(index, def, name)`: the `vna_other` or `vd_ndx` with the hidden bit cleared,
+    /// whether it is a definition, and the name (`None` for a definition without names). Each entry
+    /// is read as one little-endian record (LD-START-TABLE-WALKS: the iterators read field by field,
+    /// each read checked, and found every requirement's file name).
+    /// `None` (`f` may have seen a prefix) unless that walk meets no error:
+    /// a big-endian object, a record past the bytes, a revision other than 1, a zero or overflowing
+    /// link where another entry follows, or a name or file offset [`Dynamic::check_string`] would
+    /// not accept at once (a string table without a final NUL included); the caller then walks.
+    pub(crate) fn each_name(&self, dynm: &Dynamic<'a>, mut f: impl FnMut(u16, bool, Option<&'a [u8]>)) -> Option<()> {
+        let tab = dynm.strtab.filter(|t| t.last() == Some(&0) && !dynm.rd.be)?;
+        // In range of a table ending in a NUL: the string is terminated, as `Dynamic::string` reads it.
+        let string = |off: u32| -> Option<&'a [u8]> {
+            let rest = tab.get(usize::try_from(off).ok()?..).filter(|r| !r.is_empty())?;
+            rest.get(..nul_at(rest)?)
+        };
+        let h = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<2>).map_or(0, |b| u16::from_le_bytes(*b));
+        let w = |e: &[u8], o: usize| e.get(o..).and_then(<[u8]>::first_chunk::<4>).map_or(0, |b| u32::from_le_bytes(*b));
+        // The link to the next entry when one follows (`more`): non-zero and in range, as the iterators require.
+        let link = |at: usize, rel: u32, more: bool| if more { advance(at, rel).filter(|_| rel != 0) } else { Some(at) };
+        let mut at = 0usize;
+        for k in 0..self.nneed {
+            let e = self.need.get(at..)?.first_chunk::<16>()?;
+            let cnt = h(e, 2);
+            if h(e, 0) != VER_CURRENT || string(w(e, 4)).is_none() {
+                return None;
+            }
+            let next = link(at, w(e, 12), k.saturating_add(1) < self.nneed)?;
+            let mut a = advance(at, w(e, 8));
+            for j in 0..cnt {
+                let x = self.need.get(a?..)?.first_chunk::<16>()?;
+                f(h(x, 6) & !VERSYM_HIDDEN, false, Some(string(w(x, 8))?));
+                a = Some(link(a?, w(x, 12), j.saturating_add(1) < cnt)?);
+            }
+            at = next;
+        }
+        at = 0;
+        for k in 0..self.ndef {
+            let e = self.def.get(at..)?.first_chunk::<VERDEF_SIZE>()?;
+            let (ndx, cnt) = (h(e, 4) & !VERSYM_HIDDEN, h(e, 6));
+            if h(e, 0) != VER_CURRENT {
+                return None;
+            }
+            let next = link(at, w(e, 16), k.saturating_add(1) < self.ndef)?;
+            if cnt == 0 {
+                f(ndx, true, None);
+            } else {
+                let a = advance(at, w(e, 12))?;
+                let x = self.def.get(a..)?.first_chunk::<8>()?;
+                link(a, w(x, 4), cnt > 1)?;
+                f(ndx, true, Some(string(w(x, 0))?));
+            }
+            at = next;
+        }
+        Some(())
+    }
+}
+
+/// The index of the first NUL in `b`, eight bytes at a time while none of them is one (a word holds
+/// a zero byte exactly when `(w - 0x0101..01) & !w & 0x8080..80` is not zero).
+fn nul_at(b: &[u8]) -> Option<usize> {
+    let mut done = 0usize;
+    while let Some(c) = b.get(done..).and_then(<[u8]>::first_chunk::<8>) {
+        let x = u64::from_le_bytes(*c);
+        if x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080 != 0 {
+            break;
+        }
+        done = done.wrapping_add(8);
+    }
+    b.get(done..)?.iter().position(|&c| c == 0).and_then(|n| done.checked_add(n))
 }
 
 impl<'a> Dynamic<'a> {
@@ -2136,6 +2208,37 @@ impl<'a> GnuHash<'a> {
     ///
     /// [`ElfError::HashIndex`] for a bucket below `symoffset` or a chain that runs past the mapped bytes.
     pub fn symbol_count(&self) -> Result<u32, ElfError> {
+        if let Some(n) = self.symbol_count_last_bucket() {
+            return Ok(n);
+        }
+        self.symbol_count_scan()
+    }
+
+    /// [`GnuHash::symbol_count`] when the last non-empty bucket is the highest, as linkers lay the
+    /// chains out in bucket order (LD-START-TABLE-WALKS: the min and max of every bucket cost the C
+    /// library's start about 11k instructions on a CPU without unsigned vector compares). Its chain is
+    /// walked first; then one branch-free pass checks every bucket is empty or inside
+    /// [`symoffset`, count): then no bucket is higher than the candidate's chain end, so the highest
+    /// bucket's chain ends at the same word and the answer is the scan's. `None` for anything else
+    /// (big-endian, a candidate below `symoffset`, a chain error, a bucket outside the range): the scan
+    /// answers, errors included, as before.
+    fn symbol_count_last_bucket(&self) -> Option<u32> {
+        let b = self.bucket_bytes().filter(|_| !self.be)?;
+        let top = b.rchunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().unwrap_or_default())).find(|&v| v != 0);
+        let Some(top) = top else { return Some(self.symoffset) };
+        if top < self.symoffset {
+            return None;
+        }
+        let mut last = top;
+        for e in (GnuChain { h: *self, next: top, done: false }) {
+            last = e.ok()?.sym;
+        }
+        let count = last.checked_add(1)?;
+        buckets_inside(b, self.symoffset, count).then_some(count)
+    }
+
+    /// [`GnuHash::symbol_count`] by the highest bucket over all of them.
+    fn symbol_count_scan(&self) -> Result<u32, ElfError> {
         // The buckets as one slice, scanned in one branch-free pass for the highest bucket and the
         // lowest non-empty one (LD-OBJECT-ONCE: the per-bucket reads, each with its own range
         // checks, were a tenth of a dynamic start for the C library's table). A bucket below
@@ -2182,6 +2285,18 @@ impl<'a> GnuHash<'a> {
         }
         Ok(top)
     }
+}
+
+/// Whether every little-endian bucket word in `b` is 0 (empty) or inside [`symoffset`, `count`)
+/// (`count` above `symoffset`). No branch per bucket: two compares OR-ed into one flag.
+fn buckets_inside(b: &[u8], symoffset: u32, count: u32) -> bool {
+    let span = count.wrapping_sub(symoffset);
+    let mut out = 0u32;
+    for w in b.chunks_exact(4) {
+        let v = u32::from_le_bytes(w.try_into().unwrap_or_default());
+        out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) >= span);
+    }
+    out == 0
 }
 
 /// The highest of the bucket words in `b` (byte order `BE`), or `None` when a non-empty bucket lies
@@ -2459,6 +2574,19 @@ impl<'a> Verdef<'a> {
     }
 }
 
+/// The definitions a [`DefHashes`] holds at most.
+pub const DEF_HASHES: usize = 64;
+
+/// [`Verdefs::hashes`]: the hash and offset of each named definition a [`Verdefs::has_hashed`] walk
+/// would reach, in order. `whole`: the list holds every one (the walk ends, or stops at an entry it
+/// cannot read, after them); otherwise a hash not found in it is looked for by that walk.
+#[derive(Clone, Copy, Debug)]
+pub struct DefHashes {
+    n: usize,
+    whole: bool,
+    e: [(u32, u32); DEF_HASHES],
+}
+
 /// The version definitions; yields one error and then stops.
 #[derive(Clone, Debug)]
 pub struct Verdefs<'a> {
@@ -2521,6 +2649,59 @@ impl Verdefs<'_> {
             }
         }
         false
+    }
+
+    /// The definitions [`Verdefs::has_hashed`] would test, read once (LD-START-TABLE-WALKS: each
+    /// version a requirement names walked the provider's definitions from the start): in order, the
+    /// `vd_hash` and offset of each one with a name, up to the first entry that ends that walk or
+    /// [`DEF_HASHES`] of them.
+    #[must_use]
+    pub fn hashes(&self) -> DefHashes {
+        let be = self.rd.be;
+        let b = self.rd.b;
+        let mut h = DefHashes { n: 0, whole: true, e: [(0, 0); DEF_HASHES] };
+        let (mut at, mut left) = (self.off, self.left);
+        while left != 0 {
+            let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e.as_slice(), 0, be) == VER_CURRENT) else { return h };
+            left = left.saturating_sub(1);
+            let def = at;
+            if left > 0 {
+                let next = field32(e, 16, be);
+                let Some(n) = advance(def, next).filter(|_| next != 0) else { return h };
+                at = n;
+            }
+            if field16(e, 6, be) != 0 {
+                match (h.e.get_mut(h.n), u32::try_from(def)) {
+                    (Some(slot), Ok(off)) => {
+                        *slot = (field32(e, 8, be), off);
+                        h.n = h.n.wrapping_add(1);
+                    }
+                    _ => {
+                        h.whole = false;
+                        return h;
+                    }
+                }
+            }
+        }
+        h
+    }
+
+    /// [`Verdefs::has_hashed`] over `h`, these definitions' [`Verdefs::hashes`]: the same answer,
+    /// with one integer compare per definition until a hash matches.
+    #[must_use]
+    pub fn has_hashed_in(&self, h: &DefHashes, hash: u32, name: &[u8]) -> bool {
+        for &(x, def) in h.e.get(..h.n).unwrap_or(&[]) {
+            if x != hash {
+                continue;
+            }
+            let Some(at) = usize::try_from(def).ok() else { continue };
+            if let Some(e) = self.rd.b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) {
+                if self.first_name_is(at, e, name) {
+                    return true;
+                }
+            }
+        }
+        !h.whole && self.has_hashed(hash, name)
     }
 
     /// Whether the first name of the definition at `def` (entry `e`) reads without error and is
