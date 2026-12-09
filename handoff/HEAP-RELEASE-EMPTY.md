@@ -138,15 +138,24 @@ one cold out-of-line function plus a compare in `release_slab` (runs only when a
 
 ## Decisions in force
 
-D-3.33 (record). Kept count 4.
+D-3.33 (record). Kept count 4: confirmed by ruling #9684 (keep the owner's 4; no count is better on every row;
+the residual against stock waits for the design series' full measurement, state/POST-SERIES.md).
 
 ## Open
 
-- RULING: freeall 3000 leaves 1.7 MiB at 4 against stock 0.27 MiB (base 8.6 MiB). Options: keep 4 (owner's call,
-  re-fault cost lowest of the small values), or cap kept bytes per shard instead of slabs, or 2 (1.2 MiB, +7% faults
-  on repeated peaks). Recommendation: keep 4 and let the full measurement after the design series decide.
 - The remaining 696 KiB floor (the current slab of each class stays with the thread's cache) is not empty-slab
   release; a later story could discard the free pages of an idle cache's current slab.
+
+## HEAP-RELEASE-EMPTY-2 (continuation, branch task/heap-release-empty-2, no code change)
+
+The CI red on c5f9de361 (mei, ci-gate-c2968ae7d, `fstree_products fstree_equals_the_reference`) is on the
+reference side. The host-glibc probe's `stat` of `rp/ch/l35` (36 links) answered ELOOP on the first try and on all
+3 retries, while l0..l34 resolved. The test itself calls this "a fault in this run, not a difference". libniji code
+cannot reach a glibc-linked binary's `stat` system call. The same fault hit an earlier mei CI run of another branch
+(ci-gate-a3dfe5b3b, 12-08, stopping at l20). It recurs on the CI host (this run peaked at 18G) and does not come
+from this branch. Flagged to the coordinator (#9866) for a test-infrastructure story. Nothing changed here for it.
+Step 0 on the inherited head: heap-release-empty-2-precheck (keke, role n3). Code is identical to 245249cf7
+outside handoff/, so heap-release-empty-gate2 and -plants2 (both green on that content) still prove it.
 
 ## Exact next step
 
