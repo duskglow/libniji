@@ -1,0 +1,43 @@
+{
+ "task": "STRTOD-PARSE-CORE",
+ "model": "opus",
+ "tokens": null,
+ "result": "One float-parse core (Clinger fast path, Eisel-Lemire product generalized to every rounding mode and to x87 by an error bound, big-number path only as fallback) serves strtof/strtod/strtold, the wide and _l forms, atof and scanf; parse_f64_short retired; strtof_pi 3837->272, strtod_1e300 6213->743, sscanf_lf 3925->3342 instr/call; every kept-gain row held",
+ "branch": "task/strtod-parse-core",
+ "head": null,
+ "gate": {
+  "affected": "strtod-parse-core-gate3 on 069691aa9: precheck ok, 19 suites, 4951 passed, 0 failed; plants3 13/13 CAUGHT; xcheck2 10^7 inputs per format x 4 modes agree (F32, F64, F80)",
+  "peak": "15.4 GB (gate3, page cache included)"
+ },
+ "accepted_first_attempt": null,
+ "jobs": [
+  {"host": "shiki", "label": "strtod-parse-core-gate3"},
+  {"host": "shiki", "label": "strtod-parse-core-plants3"},
+  {"host": "shiki", "label": "strtod-parse-core-xcheck2"},
+  {"host": "shiki", "label": "strtod-parse-core-counts-final"}
+ ],
+ "rulings": [
+  {
+   "item": "D-8.13 (one float-parse core; Eisel-Lemire generalized to directed rounding and the x87 format by an error interval)",
+   "recommendation": "accept as recorded in records/decisions/D-8/D-8.13.toml; local, testable, covered by the 10^7 cross-check and 13 plants"
+  }
+ ],
+ "informational": [
+  "strtod_long_tail stays above stock (561.8 vs 494.7): strz measures the 4 KiB string before parsing; design B (SCANF-INPUT-WINDOW) removes that",
+  "sscanf %lf is 1.48x stock (3341.9 vs 2252.7) and %lf short 1.16x: the remainder is the scanf engine and its field copy (design B)",
+  "F80 inputs outside q in [-343, 308] or with more than 19 significant digits take the big-number path",
+  "bench/instr_limits.tsv has no strto/scanf rows; its printf rows are in code this change does not touch (harness printf rows within 1% of before)",
+  "precheck warning outside this change: records/compat COMPAT-43 missing (ids run to COMPAT-47)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "strtof_pi (plan harness) per call", "before": 3837.2, "after": 272.4, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "strtod_1e300 (plan harness) per call", "before": 6212.7, "after": 743.3, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "strtod_pi (plan harness) per call", "before": 408.6, "after": 362.5, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "sscanf_lf (plan harness) per call", "before": 3924.9, "after": 3341.9, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "sscanf_lf_short (plan harness) per call", "before": 2084.5, "after": 1695.7, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "strtod_long_tail (plan harness) per call", "before": 577.1, "after": 561.8, "unit": "instr/call", "measured": true},
+  {"kind": "cost", "what": "strtod_short (plan harness) per call, +2.6%, within the 5% kept-gains bound and 0.34x stock; fix-forward none needed", "before": 226.4, "after": 232.3, "unit": "instr/call", "measured": true},
+  {"kind": "coverage", "what": "random cross-check against the big-number path: 10^7 inputs per format (F32, F64, F80) x 4 rounding modes, plus published hard cases and x87 exact-range edge cases", "before": null, "after": 120000000, "unit": "comparisons", "measured": true}
+ ]
+}
