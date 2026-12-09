@@ -84,7 +84,16 @@ output. For each hit I read the command from `~/logs/.cmd/<label>` and the profi
   Fixed; rerun as `startup-pair-profile-check-plants-2` (dir `/mnt/zram/claude/STARTUP-PAIR-PROFILE-CHECK/plants-2`).
 - `startup-pair-profile-check-pair` rc 0 and `startup-pair-profile-check-refusal` rc 0 (above).
 
+## STARTUP-PAIR-PROFILE-CHECK-2 (continuation, branch `task/startup-pair-profile-check-2`, role keke:~/w/r2)
+
+- Why the verify was red: leg 2's report named the failed `startup-pair-profile-check-gate-3` in `jobs` next to
+  the green `-gate-4` (rc 0, 852 tests, static ok). The verifier read gate-3's rc 1. No code defect. gate-3 failed
+  on `static` private-paths in this handoff, and that was fixed before gate-4.
+- Fix: no code change. Clippy and `static` are clean on the inherited head (keke). The gate and plants were rerun on
+  this branch's final head on keke as `startup-pair-profile-check-2-gate` and `startup-pair-profile-check-2-plants`
+  (`/dev/shm/claude/STARTUP-PAIR-PROFILE-CHECK-2/plants-1`). Only those runs are in the report's `jobs`. Every
+  mei job above is superseded (an older head and another role).
+
 ## Exact next step
 
-If the hand-back is PENDING: check `jobwait startup-pair-profile-check-gate-3` (rc 0) and `-plants-2` (7 CAUGHT).
-Not to redo: the code, the tests, the log survey and the two pair runs.
+None: land. Not to redo: the code, the tests, the log survey and the two pair runs.

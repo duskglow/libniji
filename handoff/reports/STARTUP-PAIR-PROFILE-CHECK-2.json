@@ -1,0 +1,12 @@
+{"task": "STARTUP-PAIR-PROFILE-CHECK-2",
+ "result": "startup-pair refuses a base and head built with different (or unrecorded) profiles; the red verify came from the earlier report naming the failed gate-3; gate and plants were rerun on the final head on keke",
+ "branch": "task/startup-pair-profile-check-2",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "startup-pair-profile-check-2-gate"},
+          {"host": "keke", "label": "startup-pair-profile-check-2-plants"}],
+ "rulings": [],
+ "informational": [
+   "Cause of the red verify on STARTUP-PAIR-PROFILE-CHECK: its report listed mei startup-pair-profile-check-gate-3 (rc 1, static private-paths in the handoff, fixed before gate-4) alongside the green gate-4; no code defect.",
+   "Mixed-profile pairs found in the last 3 days and the wl_lock.sh in-tree build side effect: see handoff/STARTUP-PAIR-PROFILE-CHECK.md and that story's report."],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "startup-pair can no longer report a profile difference as a change's cost (premise: +25 startup_instr_c from profile alone); matched fast/fast pair on the branch reads +0", "before": null, "after": null, "unit": null, "measured": true}]}
