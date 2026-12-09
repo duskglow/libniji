@@ -1,6 +1,6 @@
 {"task": "STORY-GATE-CPU-SPLIT",
  "result": "Story gate CPU doubled from selection size, not per-test cost: median targets selected 3 -> 32, jobs selecting 50+ targets 22% -> 45%, CPU per selection bin flat (50+: 174 vs 182 CPU-min); tests step +7 of +9 step-min per job",
- "branch": "task/story-gate-cpu-split", "head": null,
+ "branch": "task/story-gate-cpu-split", "head": "b1d6109b5",
  "jobs": [],
  "rulings": [
   {"item": "xtask tests that run no products (~15 step-min in nearly every full story gate)", "recommendation": "shard it first (tooling, coverage unchanged); narrowing it when xtask is untouched needs a ruling"},
