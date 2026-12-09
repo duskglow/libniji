@@ -33,8 +33,15 @@ Decision D-X.209 (records/decisions/D-X/D-X.209.toml).
 Gate-3 green on 747f9c5f3 (802 tests, static ok). Plants-3 was still running (products built; baseline next).
 
 ## Exact next step
-If either -3 job was still running at hand-back: read it. Gate green and 7/7 plants caught makes this COMPLETE;
-a red: fix what it names, rerun with new labels.
+Precheck was RED on head at hand-back (log ~/logs/xtask-record-readers-hbc-pre-f524a4977-1.log): the 16:49 sync
+carried an uncommitted handoff draft (code = 747f9c5f3; f524a4977 adds handoff files only), and no job has a
+~/logs/.tested record because jobrun takes the role from a `w/<role>` path in the command and none named one.
+1. Read `xtask-record-readers-plants-3` (`~/bin/jobwait xtask-record-readers-plants-3`): 7/7 caught expected.
+2. Once it ends, sync f524a4977 (clean worktree), then rerun the gate with the role in the command line:
+   `jobrun xtask-record-readers-gate-4 gate -- bash -c 'cd ~/w/n1 && cargo xtask affected --run --base origin/next'`.
+3. `ops handback-check XTASK-RECORD-READERS --head <head> --jobs <gate-4>,xtask-record-readers-plants-3,...`;
+   green makes this COMPLETE. (Plants-3 tested the same code; if the dispatcher wants a .tested record for it, rerun
+   it the same way with `--timeout 1200`.)
 
 ## Owed after landing
 Ruling #9761: xtask step seconds on the next 10 record-only gates, before (this record's median per host) vs after.

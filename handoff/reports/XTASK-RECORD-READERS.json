@@ -1,6 +1,6 @@
 {"task": "XTASK-RECORD-READERS",
  "result": "A records/-only change runs cargo xtask static plus the xtask tests a selection-time scan finds reading records/ (96 unit tests + affected_mode) instead of the whole xtask suite; gate green on 747f9c5f3; plants pending (--timeout 1200 per #9803)",
- "branch": "task/xtask-record-readers", "head": "747f9c5f3",
+ "branch": "task/xtask-record-readers", "head": "f524a4977",
  "jobs": [{"host": "keke", "label": "xtask-record-readers-gate-3"},
           {"host": "keke", "label": "xtask-record-readers-plants-3"},
           {"host": "keke", "label": "xtask-record-readers-replays"},
@@ -10,6 +10,7 @@
    "The narrowed unit run takes 84.8 s wall for 9.6 s CPU (timing job): one or more selected tests wait about 75 s; not investigated here.",
    "Plants that run 'cargo xtask affected ... --run' rebuild products traced per plant (378.6 s on keke), which pushes them past the 600 s limit; coordinator #9803 allowed --timeout 1200 here and submitted PLANTS-NO-PRODUCTS-REBUILD.",
    "The unsafe audit's strip() has no char literals: a '\"' or b'\"' in xtask code flips its string parity (this branch's gates 1-2 were red on it); new code spells the quote as \\u{22} / a QUOTE const.",
+   "Precheck head RED at hand-back: gate-3 tested the 747f9c5f3 code (f524a4977 adds handoff files only) from a sync that also carried an uncommitted handoff draft, and no job wrote ~/logs/.tested (the commands named no w/n1 path, which jobrun needs); next leg: sync f524a4977 and rerun the gate with a command naming ~/w/n1.",
    "Premise check: the whole xtask unit suite took 1184.6 s on keke (timing job), in line with the brief's 1071 s median."],
  "refused": ["ssh keke 'pkill -f \"affected::tests::records_select\" ...' (leg 1; the job ended on its own)"],
  "impact": [
