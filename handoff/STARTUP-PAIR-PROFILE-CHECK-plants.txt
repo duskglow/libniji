@@ -1,0 +1,11 @@
+# STARTUP-PAIR-PROFILE-CHECK plants: `cargo xtask startup-pair` refuses a base and a head built with different profiles
+# (each products directory's .profile), refuses an unmarked side, builds a wl_prep base (~/wl/src/<sha>) in the head's
+# profile by default, and rechecks what the builder handed back. The wl_lock.sh build itself is proven by the real run
+# in handoff/STARTUP-PAIR-PROFILE-CHECK.md.
+profile-any-pair | xtask/src/startpair.rs | lit:(Some(b), Some(h)) if b == h => Ok(b), ==> (Some(b), Some(_)) => Ok(b), | cargo test -p xtask --bin xtask a_pair_across_profiles | msg:a_pair_across_profiles_is_refused_and_one_profile_pairs.*(FAILED|panicked)
+profile-unknown-passes | xtask/src/startpair.rs | lit:(b, h) => { ==> (Some(b), None) | (None, Some(b)) => Ok(b), (b, h) => { | cargo test -p xtask --bin xtask a_pair_across_profiles | msg:a_pair_across_profiles_is_refused_and_one_profile_pairs.*(FAILED|panicked)
+profile-no-recheck | xtask/src/startpair.rs | lit:let p = same_profile((&base_named, crate::so::products_profile(&base_products)), (head, hp))?; ==> let p = same_profile((&base_named, hp), (head, hp))?; | cargo test -p xtask --bin xtask a_pair_across_profiles | msg:a_pair_across_profiles_is_refused_and_one_profile_pairs.*(FAILED|panicked)
+profile-wl-never-built | xtask/src/startpair.rs | lit:if bp != Some(want) { ==> if bp != Some(want) && false { | cargo test -p xtask --bin xtask a_pair_across_profiles | msg:a_pair_across_profiles_is_refused_and_one_profile_pairs.*(FAILED|panicked)
+profile-wl-base-profile | xtask/src/startpair.rs | lit:base_products = build(&sha, want)?; ==> base_products = build(&sha, bp.unwrap_or(want))?; | cargo test -p xtask --bin xtask a_pair_across_profiles | msg:a_pair_across_profiles_is_refused_and_one_profile_pairs.*(FAILED|panicked)
+profile-wl-any-dir | xtask/src/startpair.rs | lit:(hex && tree.parent()? == home.join("wl/src")) ==> (hex && tree.parent()?.ends_with("wl/src")) | cargo test -p xtask --bin xtask a_wl_source_tree | msg:a_wl_source_tree_is_a_full_sha_under_home_wl_src.*(FAILED|panicked)
+profile-wl-short-sha | xtask/src/startpair.rs | lit:let hex = sha.len() == 40 && ==> let hex = sha.len() >= 9 && | cargo test -p xtask --bin xtask a_wl_source_tree | msg:a_wl_source_tree_is_a_full_sha_under_home_wl_src.*(FAILED|panicked)
