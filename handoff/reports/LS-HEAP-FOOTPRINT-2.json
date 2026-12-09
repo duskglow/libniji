@@ -2,7 +2,7 @@
  "task": "LS-HEAP-FOOTPRINT-2",
  "result": "D-3.30 + D-3.32 design M on the final head: static ls-l-enUS 3004 -> 2764 page faults (1.132 -> 1.041x glibc, Skylake-SP), ls-lR 0.927x, du 0.932x with instructions:u below base; gate2 green (2495), plants 10/10, full-profile hot_text green",
  "branch": "task/ls-heap-footprint-2",
- "head": null,
+ "head": "044d1aa13",
  "jobs": [
   {
    "host": "mei",
