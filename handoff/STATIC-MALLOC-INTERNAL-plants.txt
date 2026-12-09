@@ -5,3 +5,7 @@
 no-static-call | crates/boundary/src/runtime.rs | lit:        crate::caller_alloc::decide_route_static(); ==>  | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
 compare-inverted | csys/src/adapter/runtime.c | lit:((uintptr_t)&free ^ (uintptr_t)niji_own_free)) != 0; ==> ((uintptr_t)&free ^ (uintptr_t)niji_own_free)) == 0; | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
 no-own-names | xtask/src/so.rs | lit:            if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) { ==>             if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) && name.is_empty() { | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# no-static-call: CAUGHT, caught by no test the log names
+# compare-inverted: CAUGHT, caught by no test the log names
+# no-own-names: CAUGHT, caught by no test the log names
