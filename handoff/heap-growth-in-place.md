@@ -37,4 +37,5 @@ The gdb Python FinishBreakpoint malloc trace is too slow on keke under load (kil
 wl_alloctrace.sh ran the dynamic kit (WL_LINK not passed through) and hooked 1 call: tooling gap.
 
 ## Next step
+Hand-back check red (step precheck) on 74e2d1e90: gate, plants, counts2 and startup tested code tree f0d27065e (= 5b6c64396); later commits are records/handoff only; the startup job (cargo xtask test + full-profile hot_text_products, both green) was started as kind gate, so precheck wants an affected verdict in it. Rerun on the final head: affected --run as the gate, and the start-up pair as kind test. Static/clippy timed out in handback-check (dispatcher runs them).
 Ruling on the ls-l-enUS/sed-s +1 fault; ls-l-enUS's own heap gap stays LS-HEAP-FOOTPRINT's.
