@@ -1,0 +1,6 @@
+./dlprobe none | ref 113065 53  | ref-now 113575 53  | niji 192435 71 
+./dlprobe sym | ref 113926 53  | ref-now 114444 53  | niji 239461 82 
+/usr/bin/ls --version | ref 353265 80  | ref-now 369311 81  | niji 652331 130 
+/usr/bin/vim.basic --version | ref 4403611 599  | ref-now 4890446 598  | niji 21089794 663 
+./dlprobe open libz.so.1 | ref 140939 62  | ref-now 141735 62  | niji 352857 107 
+/usr/bin/python3 -I -S -c pass | ref 25222527 780  | ref-now 25552007 778  | niji 25949998 901 

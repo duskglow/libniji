@@ -1,0 +1,79 @@
+{
+ "task": "START-UP-RESIDUALS",
+ "result": "F-04 cut: loader stack at main 41,128 -> 33,304 B (44 -> 36 KiB resident), -2 faults, -340..-357 user and -8.2k..-8.6k kernel instr per dynamic start; (a) still a per-library gap (28.0k vs 12.2k instr per object), attribution not measured",
+ "branch": "task/start-up-residuals",
+ "head": "41cb09a23",
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "start-up-residuals-gate"
+  },
+  {
+   "host": "shiki",
+   "label": "start-up-residuals-plants-2"
+  },
+  {
+   "host": "shiki",
+   "label": "start-up-residuals-startup"
+  },
+  {
+   "host": "shiki",
+   "label": "start-up-residuals-base-2"
+  },
+  {
+   "host": "shiki",
+   "label": "start-up-residuals-after"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "startup_instr_c (bench/instr_limits.tsv) counts a static start (no ld.so), so loader cuts free no headroom there; the dynamic start bound is DYN_START_RATIO (hot_text_bounds.tsv)",
+  "(a) per-library slope: libniji (n3-n0)/3 = 27,999 user instr, glibc 12,237 (Haswell-EP, release); attribution needs a PT host or valgrind (neither on the build hosts but mei's PT)",
+  "start-up-residuals-plants: 2 CAUGHT, 1 SURVIVED (trusted-slash-dropped: the moved secure-mode preload search; its positive case needs root); rerun without it as start-up-residuals-plants-2"
+ ],
+ "refused": [
+  "a heredoc to python3 (hook: no heredocs); rewritten as files"
+ ],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "dynamic start page faults, n0/n1/n3/true (Haswell-EP, release)",
+   "before": 61,
+   "after": 59,
+   "unit": "faults/start",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic empty main user instructions (Haswell-EP, release)",
+   "before": 159539,
+   "after": 159199,
+   "unit": "instr/start",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic start, 3 libraries, user instructions (Haswell-EP, release)",
+   "before": 243536,
+   "after": 243179,
+   "unit": "instr/start",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic empty main kernel instructions (Haswell-EP, release, median of 101)",
+   "before": 657791,
+   "after": 649575,
+   "unit": "instr/start",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "loader stack depth written before main",
+   "before": 41128,
+   "after": 33304,
+   "unit": "bytes",
+   "measured": true
+  }
+ ]
+}

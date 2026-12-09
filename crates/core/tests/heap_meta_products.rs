@@ -1,11 +1,11 @@
-//! Heap metadata page faults (HEAP-META-DENSE, D-3.15): `tests/oracle/heap_meta_faults.c`, linked
-//! statically against the products, allocates the first block of 14 size classes after a warm-up
-//! allocation, frees them again and reports the minor faults this took (getrusage ru_minflt). The
-//! blocks are never written, so only heap metadata is counted. A same-thread free must not read
-//! the remote bitmaps (their pages stay untouched while the segment had no remote free: 14 more). With one 4144-byte record per slab every
-//! new class touched a record page of its own (14+); with the slab heads in one page and bitmaps
-//! written only as far as their class uses them, two classes share a bitmap page (7). Faults are
-//! deterministic counters (WL gate rule), not timing.
+//! Heap metadata page faults (HEAP-META-DENSE, D-3.15): `tests/oracle/heap_meta_faults.c`, linked statically against
+//! the products, allocates the first block of 14 size classes after a warm-up allocation, frees them again and reports
+//! the minor faults this took (getrusage ru_minflt). The blocks are never written, so only heap metadata is counted. A
+//! same-thread free must not read the remote bitmaps (their pages stay untouched while the segment had no remote free:
+//! 14 more). With one 4144-byte record per slab every new class touched a record page of its own (14+); with the slab
+//! heads in one page and bitmaps written only as far as their class uses them, two classes shared a bitmap page (7);
+//! with bitmaps sized by their class and packed (D-3.32) the 15 slabs share two (2). Faults are deterministic counters
+//! (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use std::path::{Path, PathBuf};
@@ -15,8 +15,9 @@ use niji_boundary::sys::CSys;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 
-/// Upper bound on the lowest of [`RUNS`] counts: 7 bitmap pages for 14 classes plus headroom.
-const BOUND: u64 = 9;
+/// Upper bound on the lowest of [`RUNS`] counts: 2 bitmap pages for 14 classes (D-3.32; 7 with a fixed 2 KiB
+/// bitmap per slab) plus one.
+const BOUND: u64 = 3;
 const RUNS: usize = 5;
 /// Upper bound on the lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19): 11
 /// measured (one registry page, the first cache, the segment's head and bitmap pages, the
@@ -47,7 +48,7 @@ fn build(src: &str, out: &Path) {
 
 #[test]
 fn init_heap_metadata_of_new_size_classes_stays_dense() {
-    // Trace: D-3.15
+    // Trace: D-3.15, D-3.32
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let dir = r.join("target/test-oracles");

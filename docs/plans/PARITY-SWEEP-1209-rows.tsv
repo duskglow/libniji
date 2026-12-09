@@ -1,0 +1,447 @@
+source	link	row	glibc	libniji	ratio	unit	note
+percall	dynamic	parity1105/nftw_phys_38	195472.5	362538.3	1.850	instr/call	ok
+percall	dynamic	qsort/qsort_e4_1024	284113.2	388234.3	1.370	instr/call	MISMATCH
+percall	dynamic	qsort/qsort_e8_1024	290558.2	386526.3	1.330	instr/call	MISMATCH
+percall	dynamic	qsort/qsort_e64_1024	337983.4	406918.4	1.200	instr/call	MISMATCH
+percall	dynamic	regex/rx_backref_long_c	43033.0	72246.2	1.680	instr/call	ok
+percall	dynamic	qsort/qsort_e4_256	59666.7	80956.1	1.360	instr/call	MISMATCH
+percall	dynamic	qsort/qsort_e64_256	73273.1	85668.1	1.170	instr/call	MISMATCH
+percall	dynamic	fts_entry/fts_phys_38	19415.7	31277.6	1.610	instr/call	ok
+percall	dynamic	regcomp/regcomp_literal_nosub	9976.3	17042.5	1.710	instr/call	ok
+percall	dynamic	nftw_entry/nftw_phys_38	4792.4	8868.2	1.850	instr/call	ok
+percall	dynamic	wordexp/we_arith_long	4418.0	8410.0	1.900	instr/call	ok
+percall	dynamic	locale/strxfrm_short	4217.0	7150.1	1.700	instr/call	ok
+percall	dynamic	nss_config/getaddrinfo_localhost	12305.5	15170.6	1.230	instr/call	ok
+percall	dynamic	nss_config/getpwnam_r_root	3191.8	4760.0	1.490	instr/call	ok
+percall	dynamic	wordexp/we_quoted	2732.2	3958.0	1.450	instr/call	ok
+percall	dynamic	fnmatch_utf8/wordexp_quoted	2856.9	3941.0	1.380	instr/call	ok
+percall	dynamic	fnmatch_utf8/wordexp_tilde_var	3221.2	4301.0	1.340	instr/call	ok
+percall	dynamic	wordexp/we_home_bigenv	13610.0	14617.0	1.070	instr/call	ok
+percall	dynamic	locale/printf_ls	755.1	1692.2	2.240	instr/call	ok
+percall	dynamic	wordexp/we_tilde_var	3266.2	4166.0	1.280	instr/call	ok
+percall	dynamic	locale/printf_lc	632.1	1379.2	2.180	instr/call	ok
+percall	dynamic	wordexp/we_arith_only	1974.0	2643.0	1.340	instr/call	ok
+percall	dynamic	wordexp/we_home_small	1949.0	2617.0	1.340	instr/call	ok
+percall	dynamic	stdio_wide/fgetws_2byte	328.8	806.2	2.450	instr/call	ok
+percall	dynamic	stdio_wide/fgetws_3byte	405.3	863.9	2.130	instr/call	ok
+percall	dynamic	fts_tree1000/fts_tree_1000	753.6	1211.4	1.610	instr/call	ok
+percall	dynamic	stdio_wide/fgetws_c_ascii	254.8	685.3	2.690	instr/call	ok
+percall	dynamic	stdio_wide/fgetws_ascii	258.2	685.3	2.650	instr/call	ok
+percall	dynamic	wordexp/we_arith	3660.2	4086.0	1.120	instr/call	ok
+percall	dynamic	wordexp/we_param_forms	5633.1	6030.0	1.070	instr/call	ok
+percall	dynamic	locale/iconv_short	544.0	779.0	1.430	instr/call	ok
+percall	dynamic	gettext/gettext_language_steady	466.0	649.0	1.390	instr/call	ok
+percall	dynamic	locale/mbstowcs_short	452.1	572.0	1.270	instr/call	ok
+percall	dynamic	builtin/realloc_chain	178.9	298.3	1.670	instr/call	ok
+percall	dynamic	stdio_wide/ungetwc_fgetwc_c_ascii	152.0	254.0	1.670	instr/call	ok
+percall	dynamic	stdio_wide/ungetwc_fgetwc_2byte	152.0	254.0	1.670	instr/call	ok
+percall	dynamic	md5sum/fread_32k_feof	206.0	296.1	1.440	instr/call	ok
+percall	dynamic	filelock/fgets_line_mt	207.7	295.7	1.420	instr/call	ok
+percall	dynamic	timer_settime/timer_settime_thread	27.1	113.0	4.180	instr/call	ok
+percall	dynamic	md5sum/fread_32k	177.0	259.1	1.460	instr/call	ok
+percall	dynamic	filelock/flockfile_nest_mt	92.1	171.2	1.860	instr/call	ok
+percall	dynamic	gettext/gettext_found	455.0	525.0	1.150	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_2byte	58.2	120.2	2.070	instr/call	ok
+percall	dynamic	gettext/ngettext_found	597.0	656.0	1.100	instr/call	ok
+percall	dynamic	fwrite4k/fwrite_4k	644.0	699.6	1.090	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_c_ascii	34.5	89.1	2.580	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_4byte	98.1	152.6	1.560	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_3byte	84.9	138.4	1.630	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_nul	35.6	89.1	2.500	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_unlocked_ascii	35.6	89.1	2.500	instr/call	ok
+percall	dynamic	fwrite4k/fwrite_4k_thru	455.0	508.0	1.120	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_4096	804.0	855.0	1.060	instr/call	ok
+percall	dynamic	printf_list/plist_star_s	557.6	603.7	1.080	instr/call	ok
+percall	dynamic	fwrite4k/write_4k_ref	21.0	67.0	3.190	instr/call	ok
+percall	dynamic	strcpy/strcpy_80	43.0	87.0	2.020	instr/call	ok
+percall	dynamic	strcpy/stpcpy_80	43.0	87.0	2.020	instr/call	ok
+percall	dynamic	stdio_wide/getwc_2byte	90.2	126.2	1.400	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_2byte	90.2	126.2	1.400	instr/call	ok
+percall	dynamic	filelock/putc_devnull_mt	64.1	99.2	1.550	instr/call	ok
+percall	dynamic	avx2_families/memmove_1024	135.0	170.0	1.260	instr/call	ok
+percall	dynamic	avx2_families/memcpy_1024	135.0	170.0	1.260	instr/call	ok
+percall	dynamic	stdio_wide/getwchar_2byte	95.9	127.2	1.330	instr/call	ok
+percall	dynamic	avx2_families/memchr_129	62.0	93.0	1.500	instr/call	ok
+percall	dynamic	avx2_families/memchr_128	62.0	93.0	1.500	instr/call	ok
+percall	dynamic	builtin/setlocale_query	44.0	73.0	1.660	instr/call	ok
+percall	dynamic	norow/setlocale_query_all	46.0	75.0	1.630	instr/call	ok
+percall	dynamic	setlocale/setlocale_query	44.0	73.0	1.660	instr/call	ok
+percall	dynamic	stdio_wide/getwc_c_ascii	66.5	95.1	1.430	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_c_ascii	66.5	95.1	1.430	instr/call	ok
+percall	dynamic	stdio_wide/getwc_4byte	130.1	158.6	1.220	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_4byte	130.1	158.6	1.220	instr/call	ok
+percall	dynamic	timer_settime/timer_settime_none	25.0	53.0	2.120	instr/call	ok
+percall	dynamic	stdio_wide/getwc_3byte	116.9	144.4	1.240	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_3byte	116.9	144.4	1.240	instr/call	ok
+percall	dynamic	stdio_wide/getwc_nul	67.6	95.1	1.410	instr/call	ok
+percall	dynamic	stdio_wide/getwc_ascii	67.6	95.1	1.410	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_nul	67.6	95.1	1.410	instr/call	ok
+percall	dynamic	stdio_wide/fgetwc_ascii	67.6	95.1	1.410	instr/call	ok
+percall	dynamic	filelock/fputs_devnull_mt	155.9	182.8	1.170	instr/call	ok
+percall	dynamic	stdio_wide/getwchar_c_ascii	69.6	96.1	1.380	instr/call	ok
+percall	dynamic	filelock/getc_file_mt	61.2	87.2	1.420	instr/call	ok
+percall	dynamic	getdelim/gl_4k	176.3	201.6	1.140	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_256	112.0	137.0	1.220	instr/call	ok
+percall	dynamic	stdio_wide/getwchar_ascii	71.7	96.1	1.340	instr/call	ok
+percall	dynamic	strcpy/strncpy_40_32	32.0	56.0	1.750	instr/call	ok
+percall	dynamic	stdio_wide/getwchar_3byte	122.5	145.4	1.190	instr/call	ok
+percall	dynamic	strcmp/strcmp_64_mix	65.4	87.4	1.340	instr/call	ok
+percall	dynamic	avx2_families/strlen_129	44.0	65.0	1.480	instr/call	ok
+percall	dynamic	avx2_families/strlen_128	44.0	65.0	1.480	instr/call	ok
+percall	dynamic	avx2_families/memset_4096	250.0	271.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memset_1024	82.0	103.0	1.260	instr/call	ok
+percall	dynamic	memset_sizes/memset_o_1279	96.0	117.0	1.220	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_4096	250.0	271.0	1.080	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_2048	138.0	159.0	1.150	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_1280	96.0	117.0	1.220	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_1279	96.0	117.0	1.220	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_1024	82.0	103.0	1.260	instr/call	ok
+percall	dynamic	norow/statx_file	26.0	47.0	1.810	instr/call	ok
+percall	dynamic	parity1105/memset_4k	250.0	271.0	1.080	instr/call	ok
+percall	dynamic	strcpy/stpncpy_alias_5_48	42.0	63.0	1.500	instr/call	ok
+percall	dynamic	strcpy/stpncpy_alias_25_25	40.0	61.0	1.530	instr/call	ok
+percall	dynamic	strcpy/stpncpy_5_48	42.0	63.0	1.500	instr/call	ok
+percall	dynamic	strcpy/stpncpy_25_25	40.0	61.0	1.520	instr/call	ok
+percall	dynamic	getdelim/gl_big	172.7	192.4	1.110	instr/call	ok
+percall	dynamic	strcmp/strcmp_16_mix	50.5	70.1	1.390	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_1024	250.0	269.0	1.080	instr/call	ok
+percall	dynamic	strcpy/strncpy_25_25	38.0	57.0	1.500	instr/call	ok
+percall	dynamic	strcpy/stpncpy_chk_5_48	49.0	68.0	1.390	instr/call	ok
+percall	dynamic	strcpy/stpncpy_chk_25_25	47.0	66.0	1.400	instr/call	ok
+percall	dynamic	strcpy/strncpy_5_48	41.0	59.0	1.440	instr/call	ok
+percall	dynamic	wctype/towlower_cjk	41.0	59.0	1.440	instr/call	ok
+percall	dynamic	strcpy/strncpy_chk_25_25	45.0	62.0	1.380	instr/call	ok
+percall	dynamic	avx2_families/rawmemchr_129	45.0	61.0	1.360	instr/call	ok
+percall	dynamic	avx2_families/rawmemchr_128	45.0	61.0	1.360	instr/call	ok
+percall	dynamic	strcpy/strncpy_chk_5_48	48.0	64.0	1.330	instr/call	ok
+percall	dynamic	memset_sizes/memset_o_257	47.0	61.0	1.300	instr/call	ok
+percall	dynamic	memset_sizes/memset_o_2048	145.0	159.0	1.100	instr/call	ok
+percall	dynamic	memset_sizes/memset_o_1280	103.0	117.0	1.140	instr/call	ok
+percall	dynamic	memset_sizes/memset_o_1024	89.0	103.0	1.160	instr/call	ok
+percall	dynamic	memset_sizes/memset_a_257	47.0	61.0	1.300	instr/call	ok
+percall	dynamic	small_entry/nl_langinfo_l_mon	35.0	49.0	1.400	instr/call	ok
+percall	dynamic	small_entry/nl_langinfo_l_codeset	28.0	42.0	1.500	instr/call	ok
+percall	dynamic	avx2_families/memchr_256	82.0	95.0	1.160	instr/call	ok
+percall	dynamic	builtin/fstatat	22.0	35.0	1.590	instr/call	ok
+percall	dynamic	md5sum/fread_small	143.4	156.4	1.090	instr/call	ok
+percall	dynamic	wctype/iswalpha_ascii	22.0	34.9	1.590	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_65	45.0	56.0	1.240	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_64	45.0	56.0	1.240	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_33	38.0	49.0	1.290	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_32	38.0	49.0	1.290	instr/call	ok
+percall	dynamic	norow/strncpy_short	41.0	52.0	1.270	instr/call	ok
+percall	dynamic	norow/imaxdiv	18.0	29.0	1.610	instr/call	ok
+percall	dynamic	strcpy/strncpy_12_32	39.0	50.0	1.280	instr/call	ok
+percall	dynamic	strstr_getline/gl_80	178.1	187.9	1.060	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_31	31.0	40.0	1.290	instr/call	ok
+percall	dynamic	avx2_families/strcmp_eq_16	31.0	40.0	1.290	instr/call	ok
+percall	dynamic	avx2_families/memcmp_eq_32	29.0	38.0	1.310	instr/call	ok
+percall	dynamic	builtin/stat	26.0	35.0	1.350	instr/call	ok
+percall	dynamic	builtin/fstat	18.0	27.0	1.500	instr/call	ok
+percall	dynamic	casecmp_short/strcasecmp_c_16	54.0	63.0	1.170	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_eq_32	28.0	37.0	1.320	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_32	28.0	37.0	1.320	instr/call	ok
+percall	dynamic	avx2_families/strnlen_256	89.0	97.0	1.090	instr/call	ok
+percall	dynamic	casecmp_short/strncasecmp_c_64	72.0	80.0	1.110	instr/call	ok
+percall	dynamic	memcmp_bands/meq_eq_256	57.0	65.0	1.140	instr/call	ok
+percall	dynamic	norow/uselocale_query	22.0	30.0	1.360	instr/call	ok
+percall	dynamic	strcpy/stpncpy_alias_7_7	44.0	52.0	1.180	instr/call	ok
+percall	dynamic	strcpy/stpncpy_alias_40_12	42.0	50.0	1.190	instr/call	ok
+percall	dynamic	strcpy/stpncpy_7_7	44.0	52.0	1.180	instr/call	ok
+percall	dynamic	strcpy/stpncpy_40_12	42.0	50.0	1.190	instr/call	ok
+percall	dynamic	avx2_families/memset_256	37.0	44.0	1.190	instr/call	ok
+percall	dynamic	avx2_families/memset_129	37.0	44.0	1.190	instr/call	ok
+percall	dynamic	avx2_families/memcmp_eq_31	31.0	38.0	1.230	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_hd_96	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_hd_256	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_hd_2048	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_hd_128	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_hd_1024	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_eq_24	30.0	37.0	1.230	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_eq_256	58.0	65.0	1.120	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_hd_96	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_hd_128	25.0	32.0	1.280	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_24	30.0	37.0	1.230	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_17	30.0	37.0	1.230	instr/call	ok
+percall	dynamic	small_entry/isalpha_c	19.0	26.0	1.370	instr/call	ok
+percall	dynamic	strcpy/strncpy_7_7	42.0	49.0	1.170	instr/call	ok
+percall	dynamic	strcpy/strncpy_9_0	18.0	25.0	1.390	instr/call	ok
+percall	dynamic	strcpy/strncpy_40_12	40.0	47.0	1.180	instr/call	ok
+percall	dynamic	memcmp_bands/meq_hd_96	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_bands/meq_hd_256	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_bands/meq_hd_2048	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_bands/meq_hd_128	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_bands/meq_hd_1024	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_bands/meq_eq_32	27.0	33.0	1.220	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_hd_96	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_hd_128	21.0	27.0	1.290	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_eq_32	27.0	33.0	1.220	instr/call	ok
+percall	dynamic	strcpy/stpncpy_chk_7_7	51.0	57.0	1.120	instr/call	ok
+percall	dynamic	strcpy/stpncpy_chk_40_12	49.0	55.0	1.120	instr/call	ok
+percall	dynamic	wctype/wcwidth_latin1	47.0	52.1	1.110	instr/call	ok
+percall	dynamic	locale/wcwidth_2byte	45.0	50.0	1.110	instr/call	ok
+percall	dynamic	memcmp_bands/meq_eq_24	28.0	33.0	1.180	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_eq_32	28.0	33.0	1.180	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_eq_24	28.0	33.0	1.180	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_eq_17	28.0	33.0	1.180	instr/call	ok
+percall	dynamic	memcmp_eq32/bcmp_eq_32	28.0	33.0	1.180	instr/call	ok
+percall	dynamic	norow/clearerr_unlocked	13.0	18.0	1.380	instr/call	ok
+percall	dynamic	strcpy/strncpy_chk_7_7	49.0	54.0	1.100	instr/call	ok
+percall	dynamic	strcpy/strncpy_chk_40_12	47.0	52.0	1.110	instr/call	ok
+percall	dynamic	strcpy/strcpy_chk_80	85.0	90.0	1.060	instr/call	ok
+percall	dynamic	strcpy/stpcpy_chk_80	85.0	90.0	1.060	instr/call	ok
+percall	dynamic	wctype/towupper_l_latin1	42.0	46.2	1.100	instr/call	ok
+percall	dynamic	memcmp_bands/meq_eq_96	37.0	41.0	1.110	instr/call	ok
+percall	dynamic	memcmp_bands/meq_eq_128	37.0	41.0	1.110	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_eq_96	37.0	41.0	1.110	instr/call	ok
+percall	dynamic	memcmp_eq32/meq_eq_128	37.0	41.0	1.110	instr/call	ok
+percall	dynamic	norow/ferror	18.0	22.0	1.220	instr/call	ok
+percall	dynamic	small_entry/strnlen_16	29.0	33.0	1.140	instr/call	ok
+percall	dynamic	small_entry/strnlen_16_mix	34.2	38.0	1.110	instr/call	ok
+percall	dynamic	avx2_families/memset_65	30.0	33.0	1.100	instr/call	ok
+percall	dynamic	avx2_families/memset_31	24.0	27.0	1.120	instr/call	ok
+percall	dynamic	avx2_families/memset_16	24.0	27.0	1.120	instr/call	ok
+percall	dynamic	avx2_families/memset_128	30.0	33.0	1.100	instr/call	ok
+percall	dynamic	avx2_families/memmove_65	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	avx2_families/memmove_128	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	avx2_families/memcpy_65	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	avx2_families/memcpy_128	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_eq_24	30.0	33.0	1.100	instr/call	ok
+percall	dynamic	memcmp_eq32/bcmp_eq_24	30.0	33.0	1.100	instr/call	ok
+percall	dynamic	memcmp_eq32/bcmp_eq_17	30.0	33.0	1.100	instr/call	ok
+percall	dynamic	strcpy/strcpy_40	37.0	40.0	1.080	instr/call	ok
+percall	dynamic	strcpy/strcpy_16	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	strcpy/stpcpy_40	37.0	40.0	1.080	instr/call	ok
+percall	dynamic	strcpy/stpcpy_16	32.0	35.0	1.090	instr/call	ok
+percall	dynamic	avx2_families/memset_64	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memset_33	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memset_32	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memmove_64	24.0	26.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memmove_33	24.0	26.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memcpy_64	24.0	26.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memcpy_33	24.0	26.0	1.080	instr/call	ok
+percall	dynamic	avx2_families/memcmp_eq_64	29.0	31.0	1.070	instr/call	ok
+percall	dynamic	avx2_families/memcmp_eq_33	29.0	31.0	1.070	instr/call	ok
+percall	dynamic	locale/toupper_ascii	24.0	26.0	1.080	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_eq_64	28.0	30.0	1.070	instr/call	ok
+percall	dynamic	memcmp_bands/memcmp_eq_48	28.0	30.0	1.070	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_hd_96	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_hd_256	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_hd_2048	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_hd_128	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_bands/bcmp_hd_1024	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_64	28.0	30.0	1.070	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_48	28.0	30.0	1.070	instr/call	ok
+percall	dynamic	memcmp_eq32/memcmp_eq_33	28.0	30.0	1.070	instr/call	ok
+percall	dynamic	memcmp_eq32/bcmp_hd_96	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	memcmp_eq32/bcmp_hd_128	25.0	27.0	1.080	instr/call	ok
+percall	dynamic	norow/ctype_b_loc	14.0	16.0	1.140	instr/call	ok
+percall	dynamic	small_entry/ctype_b_loc	14.0	16.0	1.140	instr/call	ok
+percall	dynamic	cold/cold_setlocale_enUS	1.1	2.7	2.350	instr/call	ok
+percall	dynamic	cold/cold_setlocale_env	1.4	2.7	1.960	instr/call	ok
+percall	dynamic	foreign_words/errno_location	10.0	11.0	1.100	instr/call	ok
+percall	dynamic	norow/errno_location	13.0	14.0	1.080	instr/call	ok
+percall	dynamic	cold/cold_localtime_r	0.3	0.6	1.850	instr/call	ok
+percall	dynamic	cold/cold_textdomain_CUTF8	0.1	0.2	2.250	instr/call	ok
+percall	dynamic	cold/cold_textdomain_C	0.1	0.2	1.200	instr/call	ok
+percall	static	locale/strxfrm_short	4217.0	7148.1	1.700	instr/call	ok
+percall	static	locale/printf_ls	755.1	1690.8	2.240	instr/call	ok
+percall	static	locale/printf_lc	632.1	1377.8	2.180	instr/call	ok
+percall	static	stdio_wide/fgetws_2byte	328.8	804.2	2.450	instr/call	MISMATCH
+percall	static	stdio_wide/fgetws_3byte	405.3	861.9	2.130	instr/call	MISMATCH
+percall	static	stdio_wide/fgetws_c_ascii	254.8	683.3	2.680	instr/call	ok
+percall	static	stdio_wide/fgetws_ascii	258.2	683.3	2.650	instr/call	MISMATCH
+percall	static	locale/iconv_short	544.0	777.0	1.430	instr/call	ok
+percall	static	locale/mbstowcs_short	452.1	570.0	1.260	instr/call	ok
+percall	static	builtin/realloc_chain	178.9	296.1	1.650	instr/call	ok
+percall	static	stdio_wide/ungetwc_fgetwc_c_ascii	152.0	250.0	1.640	instr/call	ok
+percall	static	stdio_wide/ungetwc_fgetwc_2byte	152.0	250.0	1.640	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_2byte	58.2	118.2	2.030	instr/call	ok
+percall	static	fwrite4k/fwrite_4k	644.0	697.6	1.080	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_c_ascii	34.5	87.1	2.530	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_4byte	98.1	150.6	1.530	instr/call	ok
+percall	static	casecmp_short/strncasecmp_c_64	72.0	124.0	1.720	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_3byte	84.9	136.4	1.610	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_nul	35.6	87.1	2.450	instr/call	ok
+percall	static	stdio_wide/fgetwc_unlocked_ascii	35.6	87.1	2.440	instr/call	ok
+percall	static	fwrite4k/fwrite_4k_thru	455.0	506.0	1.110	instr/call	ok
+percall	static	fwrite4k/write_4k_ref	21.0	65.0	3.100	instr/call	ok
+percall	static	strcpy/strcpy_80	43.0	85.0	1.980	instr/call	ok
+percall	static	strcpy/stpcpy_80	43.0	85.0	1.980	instr/call	ok
+percall	static	stdio_wide/getwc_2byte	90.2	124.2	1.380	instr/call	ok
+percall	static	stdio_wide/fgetwc_2byte	90.2	124.2	1.380	instr/call	ok
+percall	static	stdio_wide/getwchar_2byte	95.9	125.2	1.300	instr/call	ok
+percall	static	builtin/setlocale_query	44.0	71.0	1.610	instr/call	ok
+percall	static	stdio_wide/getwc_c_ascii	66.5	93.1	1.400	instr/call	ok
+percall	static	stdio_wide/fgetwc_c_ascii	66.5	93.1	1.400	instr/call	ok
+percall	static	stdio_wide/getwc_4byte	130.1	156.6	1.200	instr/call	ok
+percall	static	stdio_wide/fgetwc_4byte	130.1	156.6	1.200	instr/call	ok
+percall	static	stdio_wide/getwc_3byte	116.9	142.4	1.220	instr/call	ok
+percall	static	stdio_wide/fgetwc_3byte	116.9	142.4	1.220	instr/call	ok
+percall	static	stdio_wide/getwc_nul	67.6	93.1	1.380	instr/call	ok
+percall	static	stdio_wide/getwc_ascii	67.6	93.1	1.380	instr/call	ok
+percall	static	stdio_wide/fgetwc_nul	67.6	93.1	1.380	instr/call	ok
+percall	static	stdio_wide/fgetwc_ascii	67.6	93.1	1.380	instr/call	ok
+percall	static	stdio_wide/getwchar_c_ascii	69.6	94.1	1.350	instr/call	ok
+percall	static	getdelim/gl_4k	176.3	199.6	1.130	instr/call	ok
+percall	static	stdio_wide/getwchar_ascii	71.7	94.1	1.310	instr/call	ok
+percall	static	strcpy/strncpy_40_32	32.0	54.0	1.690	instr/call	ok
+percall	static	memset_sizes/memset_o_1279	96.0	117.0	1.220	instr/call	ok
+percall	static	memset_sizes/memset_a_4096	250.0	271.0	1.080	instr/call	ok
+percall	static	memset_sizes/memset_a_2048	138.0	159.0	1.150	instr/call	ok
+percall	static	memset_sizes/memset_a_1280	96.0	117.0	1.220	instr/call	ok
+percall	static	memset_sizes/memset_a_1279	96.0	117.0	1.220	instr/call	ok
+percall	static	memset_sizes/memset_a_1024	82.0	103.0	1.260	instr/call	ok
+percall	static	strcpy/stpncpy_alias_5_48	42.0	63.0	1.500	instr/call	ok
+percall	static	strcpy/stpncpy_alias_25_25	40.0	61.0	1.520	instr/call	ok
+percall	static	strcpy/stpncpy_5_48	42.0	63.0	1.500	instr/call	ok
+percall	static	strcpy/stpncpy_25_25	40.0	61.0	1.520	instr/call	ok
+percall	static	stdio_wide/getwchar_3byte	122.5	143.4	1.170	instr/call	ok
+percall	static	strcpy/strncpy_25_25	38.0	57.0	1.500	instr/call	ok
+percall	static	strcpy/stpncpy_chk_5_48	49.0	68.0	1.390	instr/call	ok
+percall	static	strcpy/stpncpy_chk_25_25	47.0	66.0	1.400	instr/call	ok
+percall	static	strcpy/strncpy_5_48	41.0	59.0	1.440	instr/call	ok
+percall	static	getdelim/gl_big	172.7	190.4	1.100	instr/call	ok
+percall	static	strcpy/strncpy_chk_25_25	45.0	62.0	1.380	instr/call	ok
+percall	static	strcpy/strncpy_chk_5_48	48.0	64.0	1.330	instr/call	ok
+percall	static	wctype/towlower_cjk	41.0	57.0	1.390	instr/call	ok
+percall	static	memset_sizes/memset_o_257	47.0	61.0	1.300	instr/call	ok
+percall	static	memset_sizes/memset_o_2048	145.0	159.0	1.100	instr/call	ok
+percall	static	memset_sizes/memset_o_1280	103.0	117.0	1.140	instr/call	ok
+percall	static	memset_sizes/memset_o_1024	89.0	103.0	1.160	instr/call	ok
+percall	static	memset_sizes/memset_a_257	47.0	61.0	1.300	instr/call	ok
+percall	static	small_entry/nl_langinfo_l_mon	35.0	49.0	1.400	instr/call	ok
+percall	static	small_entry/nl_langinfo_l_codeset	28.0	42.0	1.500	instr/call	ok
+percall	static	strcmp/strcmp_64_mix	65.4	77.3	1.180	instr/call	ok
+percall	static	builtin/fstatat	22.0	33.0	1.500	instr/call	ok
+percall	static	wctype/iswalpha_ascii	22.0	32.9	1.500	instr/call	ok
+percall	static	strcmp/strcmp_16_mix	50.5	60.6	1.200	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_32	28.0	37.0	1.320	instr/call	ok
+percall	static	strcpy/strncpy_12_32	39.0	48.0	1.230	instr/call	ok
+percall	static	strcpy/stpncpy_alias_7_7	44.0	52.0	1.180	instr/call	ok
+percall	static	strcpy/stpncpy_alias_40_12	42.0	50.0	1.190	instr/call	ok
+percall	static	strcpy/stpncpy_7_7	44.0	52.0	1.180	instr/call	ok
+percall	static	strcpy/stpncpy_40_12	42.0	50.0	1.190	instr/call	ok
+percall	static	builtin/stat	26.0	33.0	1.270	instr/call	ok
+percall	static	builtin/fstat	18.0	25.0	1.390	instr/call	ok
+percall	static	casecmp_short/strcasecmp_c_16	54.0	61.0	1.130	instr/call	ok
+percall	static	memcmp_eq32/memcmp_hd_96	25.0	32.0	1.280	instr/call	ok
+percall	static	memcmp_eq32/memcmp_hd_128	25.0	32.0	1.280	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_24	30.0	37.0	1.230	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_17	30.0	37.0	1.230	instr/call	ok
+percall	static	small_entry/isalpha_c	19.0	26.0	1.370	instr/call	ok
+percall	static	strcpy/strncpy_7_7	42.0	49.0	1.170	instr/call	ok
+percall	static	strcpy/strncpy_9_0	18.0	25.0	1.390	instr/call	ok
+percall	static	strcpy/strncpy_40_12	40.0	47.0	1.180	instr/call	ok
+percall	static	memcmp_eq32/meq_hd_96	21.0	27.0	1.290	instr/call	ok
+percall	static	memcmp_eq32/meq_hd_128	21.0	27.0	1.290	instr/call	ok
+percall	static	memcmp_eq32/meq_eq_32	27.0	33.0	1.220	instr/call	ok
+percall	static	strcpy/stpncpy_chk_7_7	51.0	57.0	1.120	instr/call	ok
+percall	static	strcpy/stpncpy_chk_40_12	49.0	55.0	1.120	instr/call	ok
+percall	static	strcmp/strcmp_names	38.0	43.2	1.140	instr/call	ok
+percall	static	memcmp_eq32/meq_eq_24	28.0	33.0	1.180	instr/call	ok
+percall	static	memcmp_eq32/meq_eq_17	28.0	33.0	1.180	instr/call	ok
+percall	static	memcmp_eq32/bcmp_eq_32	28.0	33.0	1.180	instr/call	ok
+percall	static	strcpy/strncpy_chk_7_7	49.0	54.0	1.100	instr/call	ok
+percall	static	strcpy/strncpy_chk_40_12	47.0	52.0	1.110	instr/call	ok
+percall	static	memcmp_eq32/meq_eq_96	37.0	41.0	1.110	instr/call	ok
+percall	static	memcmp_eq32/meq_eq_128	37.0	41.0	1.110	instr/call	ok
+percall	static	small_entry/strnlen_16	29.0	33.0	1.140	instr/call	ok
+percall	static	small_entry/strnlen_16_mix	34.2	38.0	1.110	instr/call	ok
+percall	static	wctype/wcwidth_latin1	47.0	50.1	1.070	instr/call	ok
+percall	static	locale/wcwidth_2byte	45.0	48.0	1.070	instr/call	ok
+percall	static	memcmp_eq32/bcmp_eq_24	30.0	33.0	1.100	instr/call	ok
+percall	static	memcmp_eq32/bcmp_eq_17	30.0	33.0	1.100	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_64	28.0	30.0	1.070	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_48	28.0	30.0	1.070	instr/call	ok
+percall	static	memcmp_eq32/memcmp_eq_33	28.0	30.0	1.070	instr/call	ok
+percall	static	memcmp_eq32/bcmp_hd_96	25.0	27.0	1.080	instr/call	ok
+percall	static	memcmp_eq32/bcmp_hd_128	25.0	27.0	1.080	instr/call	ok
+percall	static	small_entry/ctype_b_loc	14.0	16.0	1.140	instr/call	ok
+cbench counted	static	cbench_locale/towctrans_tolower_utf8	37.0	61.1	1.649	instr/call	cycles 1.649 (advisory)
+cbench counted	static	cbench_opt/gettext_language_steady	452.9	745.8	1.647	instr/call	cycles 1.416 (advisory)
+cbench counted	static	cbench_locale/setlocale_query_en_us	42.1	69.1	1.642	instr/call	cycles 1.325 (advisory)
+cbench counted	static	cbench_locale/towctrans_toupper_utf8	37.0	60.1	1.622	instr/call	cycles 1.590 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_tail_32	20.4	30.4	1.492	instr/call	cycles 0.822 (advisory)
+cbench counted	static	cbench_locale/nl_langinfo_l_en_us	28.0	41.0	1.464	instr/call	cycles 1.392 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_c_256_pageend	208.4	300.5	1.442	instr/call	cycles 1.235 (advisory)
+cbench counted	static	cbench_opt/wordexp_quoted	2548.2	3668.6	1.440	instr/call	cycles 1.727 (advisory)
+cbench counted	static	cbench_locale/isalpha_c	16.0	23.0	1.436	instr/call	cycles 0.748 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_c_256_xpage	232.5	311.5	1.340	instr/call	cycles 1.044 (advisory)
+cbench counted	static	cbench_patterns/wordexp_tilde_var	2982.3	3959.1	1.328	instr/call	cycles 1.558 (advisory)
+cbench counted	static	cbench_locale/towupper_utf8	40.1	53.1	1.324	instr/call	cycles 0.820 (advisory)
+cbench counted	static	cbench_unmeasured/qsort_c_cmp_1024	31.8	41.7	1.313	instr/call	cycles 0.938 (advisory)
+cbench counted	static	cbench_opt/wordexp_tilde_var	3028.9	3974.3	1.312	instr/call	cycles 1.520 (advisory)
+cbench counted	static	cbench_unmeasured/qsort_c_cmp_1024_e4	31.8	41.7	1.310	instr/call	cycles 0.984 (advisory)
+cbench counted	static	cbench_unmeasured/qsort_c_cmp_1024_e8	32.4	41.5	1.279	instr/call	cycles 0.935 (advisory)
+cbench counted	static	cbench_locale/strncasecmp_c_64	68.1	85.1	1.250	instr/call	cycles 1.098 (advisory)
+cbench counted	static	cbench_memref/bcmp_tail_32	24.4	30.4	1.247	instr/call	cycles 0.708 (advisory)
+cbench counted	static	cbench_memref/memcmp_diff8_64	24.5	30.5	1.245	instr/call	cycles 1.034 (advisory)
+cbench counted	static	cbench_memref/memcmp_diff8_96	24.5	29.5	1.205	instr/call	cycles 1.012 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_head_128	20.4	24.5	1.203	instr/call	cycles 1.285 (advisory)
+cbench counted	static	cbench_memref/memcmp_diff8_127	24.5	29.4	1.201	instr/call	cycles 1.009 (advisory)
+cbench counted	static	cbench_hot/ctype_b_loc	10.0	12.0	1.199	instr/call	cycles 0.998 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_head_1k	20.4	24.4	1.197	instr/call	cycles 1.095 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_c_256	230.5	274.4	1.191	instr/call	cycles 0.961 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_en_256	230.5	274.5	1.191	instr/call	cycles 0.954 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_utf8_256	230.4	274.4	1.191	instr/call	cycles 0.984 (advisory)
+cbench counted	static	cbench_memref/strcmp_64_mix	62.0	73.3	1.183	instr/call	cycles 1.138 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_c_16	50.1	59.1	1.180	instr/call	cycles 1.060 (advisory)
+cbench counted	static	cbench_locale/wcwidth_utf8	43.1	50.0	1.162	instr/call	cycles 0.856 (advisory)
+cbench counted	static	cbench_unmeasured/qsort_c_cmp_1024_e64	37.8	43.8	1.157	instr/call	cycles 0.858 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_eq_32	26.4	30.5	1.155	instr/call	cycles 0.765 (advisory)
+cbench counted	static	cbench_memref/memset_144	32.5	37.5	1.154	instr/call	cycles 1.294 (advisory)
+cbench counted	static	cbench_memref/memset_256	32.5	37.5	1.154	instr/call	cycles 1.003 (advisory)
+cbench counted	static	cbench_memref/strcmp_16_mix	45.8	52.9	1.154	instr/call	cycles 0.880 (advisory)
+cbench counted	static	cbench_opt/gettext_found	452.9	522.9	1.154	instr/call	cycles 0.956 (advisory)
+cbench counted	static	cbench_locale/strcasecmp_c_256_odd	230.5	265.4	1.152	instr/call	cycles 0.925 (advisory)
+cbench counted	static	cbench_process/waitpid_echild	761.1	856.7	1.126	instr/call	cycles 1.094 (advisory)
+cbench counted	static	cbench_opt/gettext_language_alternating	917.5	1023.2	1.115	instr/call	cycles 1.112 (advisory)
+cbench counted	static	cbench_memref/bcmp_eq_32	27.5	30.5	1.111	instr/call	cycles 0.675 (advisory)
+cbench counted	static	cbench_opt/wordexp_param_forms	5224.3	5784.8	1.107	instr/call	cycles 1.249 (advisory)
+cbench counted	static	cbench_locale/towupper_l_en_us	39.1	43.1	1.102	instr/call	cycles 0.972 (advisory)
+cbench counted	static	cbench_patterns/wordexp_arith	3497.9	3851.4	1.101	instr/call	cycles 1.383 (advisory)
+cbench counted	static	cbench_hot/errno_location	10.0	11.0	1.100	instr/call	cycles 0.996 (advisory)
+cbench counted	static	cbench_hot/sys_close_ebadf	406.9	443.6	1.090	instr/call	cycles 1.047 (advisory)
+cbench counted	static	cbench_hot/putenv_remove_cycle_30	1351.8	1464.0	1.083	instr/call	cycles 0.768 (advisory)
+cbench counted	static	cbench_opt/wordexp_arith	3531.6	3822.5	1.082	instr/call	cycles 1.372 (advisory)
+cbench counted	static	cbench_memref/memset_4k	246.6	265.6	1.077	instr/call	cycles 1.105 (advisory)
+cbench counted	static	cbench_memref/strnlen_16	26.5	28.5	1.076	instr/call	cycles 1.255 (advisory)
+cbench counted	static	cbench_opt/strcmp_equal_16	28.1	30.0	1.071	instr/call	cycles 0.741 (advisory)
+cbench counted	static	cbench_hot/strncmp_eq16	34.1	36.1	1.059	instr/call	cycles 1.341 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_tail_128	36.4	38.5	1.058	instr/call	cycles 0.902 (advisory)
+cbench counted	static	cbench_memref/strnlen_16_mix	33.5	35.4	1.058	instr/call	cycles 1.055 (advisory)
+cbench counted	static	cbench_memref/__memcmpeq_eq_128	36.5	38.5	1.055	instr/call	cycles 1.061 (advisory)
+cbench counted	static	cbench_fstree/fts_physical_1000	6369829.7	6709055.2	1.053	instr/call	cycles 1.010 (advisory)
+cbench counted	static	cbench_memref/memset_16	19.4	20.4	1.052	instr/call	cycles 0.587 (advisory)
+wl_kits	static	ls-l-enUS	3133	3543	1.131	page faults	starts 10
+wl_kits	dynamic	ls-l-enUS	3133	3952	1.261	page faults	starts 10
+wl_kits	dynamic	md5sum	147	173	1.177	page faults	starts 1
+wl_kits	dynamic	cut-tr-uniq	488	572	1.172	page faults	starts 3
+wl_kits	dynamic	seq	136	154	1.132	page faults	starts 1
+wl_kits	dynamic	printf-loop	5551061842	6297858071	1.135	instructions:u	starts 20000
+wl_kits	dynamic	printf-loop	1481705	1826505	1.233	page faults	starts 20000
+wl_kits	static	ls-lR	3151	3322	1.054	page faults	starts 10
+wl_kits	dynamic	ls-lR	3151	3731	1.184	page faults	starts 10
+wl_kits	static	du	3360	3792	1.129	page faults	starts 10
+wl_kits	dynamic	du	3360	4191	1.247	page faults	starts 10
+wl_kits	static	sed-s	218	241	1.106	page faults	starts 1
+wl_kits	dynamic	sed-s	218	278	1.275	page faults	starts 1
+wl_kits	dynamic	sed-utf8	229	273	1.192	page faults	starts 1
+wl_kits	static	bash-loop	196	207	1.056	page faults	starts 1
+wl_kits	dynamic	bash-loop	196	254	1.296	page faults	starts 1
+wl_kits	dynamic	grep-F	429	490	1.142	page faults	starts 1
+wl_kits	static	grep-E	434	459	1.058	page faults	starts 1
+wl_kits	dynamic	grep-E	434	498	1.147	page faults	starts 1
+wl_kits	dynamic	grep-i-utf8	458	505	1.103	page faults	starts 1
+wl_kits	dynamic	gawk-sum	250	301	1.204	page faults	starts 1
+wl_kits	static	gawk-regex	252	267	1.060	page faults	starts 1
+wl_kits	dynamic	gawk-regex	252	310	1.230	page faults	starts 1
+wl_kits	dynamic	gawk-utf8	307	355	1.156	page faults	starts 1
+wl_kits	dynamic	gawk-printf	249	294	1.181	page faults	starts 1
+wl_kits	static	tar-c	410	445	1.085	page faults	starts 1
+wl_kits	dynamic	tar-c	410	480	1.171	page faults	starts 1
+wl_kits	dynamic	tar-tv	235	277	1.179	page faults	starts 1
+wl_kits	dynamic	gzip-d	217	242	1.115	page faults	starts 1
+wl_kits	dynamic	pipe-mix	1135	1279	1.127	page faults	starts 4
+wl_kits	dynamic	tar-gz	534	614	1.150	page faults	starts 2

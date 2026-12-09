@@ -1,0 +1,6 @@
+# RESOLVER-PERF plants: the default-policy shortcut in GaiConf (crates/legacy/src/gai.rs) and the
+# small start of a single-answer netlink transaction (crates/core/src/net/netlink.rs).
+# s16_2_c_3 holds a 40-row gai.conf through GaiConf and looks routes up; each plant must fail it.
+gai-default-always | crates/legacy/src/gai.rs | lit:        if self.default.load(Relaxed) { ==>         if true { | cargo test -p niji --test s16_nameservices_clauses s16_2_c_3 | msg:held
+gai-default-misstored | crates/legacy/src/gai.rs | lit:        let default = p == Policy::DEFAULT; ==>         let default = true; | cargo test -p niji --test s16_nameservices_clauses s16_2_c_3 | msg:held
+netlink-single-ungrown | crates/core/src/net/netlink.rs | perl:s/else \{ SINGLE_START \}(.*?)buf\.resize\(want, 0\)\?;/else { 8 }$1let _ = want;/s | cargo test -p niji --test s16_nameservices_clauses s16_2_c_3

@@ -26,7 +26,7 @@
 use crate::{conv, export, process, tb};
 use crate::sys::CSys;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use niji_abi::ctypes::{c_char, c_int, c_uint, c_void};
+use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void};
 use niji_rt::cpu::{feature_leaves, FEATURE_LEAVES};
 use niji_abi::layout::{struct_dl_find_object, struct_dl_phdr_info};
 use niji_kernel::auxv::Auxv;
@@ -297,7 +297,28 @@ pub extern "C" fn niji_dl_open(file: *const c_char, mode: c_int, caller: usize) 
         return core::ptr::null_mut();
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call3(f, w(file.expose_provenance()), i64::from(mode), w(caller));
+    let r = crate::ffi::niji_machine_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), LMID_CALLER);
+    core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
+}}
+
+/// The namespace argument of the loader's entry for `dlopen`: the caller's namespace (DL-22,
+/// probe N-11); `dlmopen` passes its `lmid` (`crates/boundary/src/ld/dlopen.rs`, `LMID_CALLER`).
+const LMID_CALLER: i64 = i64::MIN;
+
+crate::internal_entry! {
+/// `dlmopen(lmid, file, mode)` (§27.1, dlmopen(3); phase 14 DL-22): `csys/src/machine/dl.S` passes
+/// the caller's return address. In a program `ld.so` started, the loader's `dlopen` entry loads
+/// `file` into namespace `lmid` (`LM_ID_BASE`, `LM_ID_NEWLM` or one `dlinfo(RTLD_DI_LMID)` gave).
+/// Elsewhere NULL with the static-program text, as [`niji_dl_open`].
+pub extern "C" fn niji_dl_mopen(lmid: c_long, file: *const c_char, mode: c_int, caller: usize) -> *mut c_void {
+    let f = LOADER_DLOPEN.load(Ordering::Acquire);
+    if f == 0 {
+        return niji_dl_open(file, mode, caller);
+    }
+    // `LMID_CALLER` is `dlopen`'s own: from `dlmopen` it is a namespace that does not exist.
+    let lmid = if lmid == LMID_CALLER { i64::MAX } else { lmid };
+    let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
+    let r = crate::ffi::niji_machine_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), lmid);
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
 
@@ -341,6 +362,13 @@ fn dl_sym_static(version: *const c_char) -> *mut c_void {
     crate::dlerr::set(&[who, b": no symbols can be looked up in a statically linked program"]);
     core::ptr::null_mut()
 }
+
+export! { asm "GLIBC_2.34";
+/// `dlmopen(lmid, file, mode)`: the symbol is `csys/src/machine/dl.S`'s (it captures the caller);
+/// this is its Rust twin for tests, with no caller.
+pub extern "C" fn dlmopen(lmid: c_long, file: *const c_char, mode: c_int) -> *mut c_void {
+    niji_dl_mopen(lmid, file, mode, 0)
+}}
 
 export! { asm "GLIBC_2.34";
 /// `dlsym(handle, name)`: the symbol is `csys/src/machine/dl.S`'s (it captures the caller); this is

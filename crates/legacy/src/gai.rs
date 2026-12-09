@@ -420,6 +420,9 @@ pub struct GaiConf {
     reload: AtomicBool,
     /// Each table's entries.
     lens: [AtomicUsize; 3],
+    /// The tables held are the RFC 6724 defaults (no file, or one without table lines): then
+    /// [`GaiConf::load`] gives [`Policy::DEFAULT`] without decoding them, the usual case.
+    default: AtomicBool,
     inline: Buf<{ 3 * TABLE_INLINE }>,
     more: Chunks,
 }
@@ -433,7 +436,7 @@ impl Default for GaiConf {
 impl GaiConf {
     /// Never read.
     pub const fn new() -> GaiConf {
-        GaiConf { file: Watched::new(), reload: AtomicBool::new(false), lens: [const { AtomicUsize::new(0) }; 3], inline: Buf::new(), more: Chunks::new() }
+        GaiConf { file: Watched::new(), reload: AtomicBool::new(false), lens: [const { AtomicUsize::new(0) }; 3], default: AtomicBool::new(false), inline: Buf::new(), more: Chunks::new() }
     }
 
     /// The policy of the file `path`. `pages`: the memory the long tables live in.
@@ -446,6 +449,12 @@ impl GaiConf {
     /// Hold `p`. A table past the inline entries whose memory is out is held as the default
     /// one, never in part.
     fn store(&self, pages: &dyn ChunkPages, mut p: Policy) {
+        let default = p == Policy::DEFAULT;
+        self.default.store(default, Relaxed);
+        if default {
+            self.reload.store(false, Relaxed);
+            return;
+        }
         let extra = |t: &Table| t.entries().len().saturating_sub(INLINE_ENTRIES);
         let total = extra(&p.precedence).saturating_add(extra(&p.label)).saturating_add(extra(&p.scopev4));
         if total > 0 && !self.more.reserve_first(pages, total, ENTRY_WORDS) {
@@ -484,6 +493,9 @@ impl GaiConf {
     /// The policy held. A table that cannot be given (its entries past the inline ones need
     /// memory that is out) is the default one.
     fn load(&self, pages: &dyn ChunkPages) -> Policy {
+        if self.default.load(Relaxed) {
+            return Policy::DEFAULT;
+        }
         let mut at = 0usize;
         let mut tables = [sort::PRECEDENCE, sort::LABEL, sort::SCOPEV4].map(|d| (Table::EMPTY, d));
         for ((k, (t, default)), len) in tables.iter_mut().enumerate().zip(&self.lens) {

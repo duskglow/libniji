@@ -12,7 +12,7 @@
 //! rows:
 //! * an **alias** row (the default version's contract, or the function named by `target=` in its
 //!   note) gets a stub when its story is `LG-1` (this generator's scope) or its target function is
-//!   already defined in the tree. The libdl names wait in [`DEFERRED`] for phase 14;
+//!   already defined in the tree; [`DEFERRED`] holds back a name whose target has not landed;
 //! * a **behaviour**, **subsystem** or **stub** row (its own contract, R15-1; the LG-5 removed
 //!   syscalls and STREAMS names are `stub` rows) gets a stub when the tree defines
 //!   `niji_compat_<name>` (`stime`, the LG-5 names, the `xdr_*` primitives); the stub's target
@@ -33,10 +33,10 @@ use std::path::Path;
 /// The generated file.
 pub const FILE: &str = "csys/src/machine/compat_aliases.S";
 
-/// Aliases held back because `libc.a` does not define their target yet: the libdl merge, whose
-/// functions arrive with dynamic loading (phase 14). `cargo xtask so` fails on any other alias whose
+/// Aliases held back because `libc.a` does not define their target yet (empty since DL-22 exported
+/// `dlmopen`, the last libdl name). `cargo xtask so` fails on any other alias whose
 /// target is missing, so a name leaves this list when its default version lands.
-pub const DEFERRED: &[&str] = &["dlmopen"];
+pub const DEFERRED: &[&str] = &[];
 
 /// Table `behaviour` rows whose own function has not landed, still exported as an alias of the
 /// default version's function because the previous rule exported them and the `so` ratchet

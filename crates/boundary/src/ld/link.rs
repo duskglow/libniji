@@ -11,7 +11,7 @@ use niji_ld::search::{self, CacheRef, PathBuf, Scope};
 use niji_ld::{boot, elf, init, map, start};
 use niji_ld::tls::{self as ltls, Module, Placed};
 use crate::ffi_sys::{niji_sys_getcwd, niji_sys_readlinkat};
-use super::table::{PathStore, Table, INLINE};
+use super::table::{MemoMap, PathStore, Table, INLINE};
 use super::{debug, dlopen};
 use super::entry::{List, __libc_stack_end, register_rseq, report_nonshared};
 use super::exec_stack::{exec_stack_dependency, listed_at_start};
@@ -42,7 +42,7 @@ use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 // Indices stay below `n`; every per-object table is reserved to `n + 1` entries before each store.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
 pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static [u8], sp: usize, env: &List<'_>, origin: Origin, preloads: &Preloads<'_>) -> ! {
-    use niji_ld::reloc::{self, Obj, Objects};
+    use niji_ld::reloc::Obj;
     let prog_name = name;
     // The program's `$ORIGIN`, once looked up ([`Origin::dir`]); LD_LIBRARY_PATH as the search reads it.
     let mut prog_origin: Option<Option<&'static [u8]>> = None;
@@ -153,7 +153,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 }
                 let ctx = env.ctx(CacheRef::Lazy(&cache, read_cache));
                 let mut refused: Option<Refusal> = None;
-                let mut at_path = PathBuf::default();
+                // The path the search stopped at, kept in the store as it is found (START-UP-RESIDUALS:
+                // no path buffer of its own in this frame, which every start's stack would carry).
+                let mut at_path: &'static [u8] = &[];
                 let set_uid_only = rule == Some(start::PreloadRule::TrustedSetUid);
                 let mut try_open = |p: &mut PathBuf| {
                     let Some(c) = p.c_str() else { return false };
@@ -167,17 +169,11 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                         }
                         Ok(hit) => found = Some(hit),
                     }
-                    at_path.clear();
-                    at_path.push(p.as_bytes());
+                    at_path = store.keep(p.as_bytes()).unwrap_or_else(|_| no_memory(name));
                     true
                 };
                 if set_uid_only {
-                    // Secure mode, an LD_PRELOAD name: each trusted directory itself, nothing else.
-                    let mut cand = PathBuf::default();
-                    search::trusted_dirs::<Native>(&mut |dir| {
-                        cand.clear();
-                        cand.push(dir) && cand.push(b"/") && cand.push(name) && try_open(&mut cand)
-                    });
+                    trusted_search(name, &mut try_open);
                 } else {
                     search::search::<Native>(name, &chain[..depth], &ctx, &mut try_open);
                 }
@@ -187,7 +183,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                         continue;
                     }
                     let (text, by_path) = r.at_start();
-                    fail_loading(prog_name, if by_path { at_path.as_bytes() } else { name }, text)
+                    fail_loading(prog_name, if by_path { at_path } else { name }, text)
                 }
                 if found.is_none() {
                     if let Some(from_env) = pre {
@@ -197,7 +193,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                     fail_loading(prog_name, name, niji_ld::dlopen::FILE_MISSING)
                 }
                 // Kept for its `$ORIGIN`.
-                paths[n] = store.keep(at_path.as_bytes()).unwrap_or_else(|_| no_memory(name));
+                paths[n] = at_path;
             }
             let id = if is_interp {
                 (u64::MAX, u64::MAX)
@@ -300,6 +296,21 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         }
         q += 1;
     }
+    finish(prog, &mut objs, n, interp, &paths[..n], &ids[..n], &phdrs[..n], &maps[..nm], &edges[..ne], &views, &cache, preloads, env, prog_name, sp, page)
+}
+
+/// The start once its objects are loaded: static TLS, versions, symbols, relocation, RELRO, the
+/// initialisers and the program's entry. A frame of its own (START-UP-RESIDUALS, F-04): its tables
+/// are not on the stack while [`link`] searches for and opens the objects, the start's deepest call
+/// chain, and `link`'s frame holds only the tables that loading needs.
+#[inline(never)]
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
+fn finish(
+    prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
+    phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)], views: &[(usize, usize)], cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
+    env: &List<'_>, prog_name: &'static [u8], sp: usize, page: u64,
+) -> ! {
+    use niji_ld::reloc::{self, Obj, Objects};
     for (k, o) in objs[..n].iter().enumerate() {
         if Some(k) != interp {
             report_nonshared(&o.elf, o.name);
@@ -372,7 +383,11 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // (`ScopeOrder`): no table to fill, so no count of unique names can make the start fail.
     let mut unique = niji_ld::symbols::ScopeOrder;
     // Reverse load order (L14-8), the interpreter left out: it relocated itself at its start.
-    let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique).map_err(|error| reloc::Failure { obj: k, error }));
+    // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+    let mut room = MemoMap::default();
+    let mut memo = reloc::SymbolMemo::new(&mut room);
+    let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo).map_err(|error| reloc::Failure { obj: k, error }));
+    drop(room);
     if let Err(f) = relocated {
         let name = objs.get(f.obj).map_or(&b"?"[..], |o| o.name);
         match f.error {
@@ -416,7 +431,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // start-time link maps' names (DL-23).
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
-    for &(at, len) in maps[..nm].iter().chain(&views).chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
+    for &(at, len) in maps.iter().chain(views).chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
         unmap_view(at, len);
     }
     views_close();
@@ -446,7 +461,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         // the new shadow stack, and this function ends in the program-entry transfer.
         let _ = crate::arch::niji_machine_ld_shstk_enter(lock);
     }
-    let fini = run_init(&hooks[..n], &edges[..ne], sp, early.map(|f| f.early_init), rseq_size);
+    let fini = run_init(&hooks[..n], edges, sp, early.map(|f| f.early_init), rseq_size);
     crate::arch::enter(sp, prog.entry, fini)
 }
 
@@ -478,6 +493,18 @@ const DT_DEBUG: u64 = 21;
 
 /// A dependency named by a path that [`open_start`] would not use: opened and mapped whole, not
 /// checked here (`map::load` checks it and reports why it is refused, `link` stops there).
+/// Secure mode, an LD_PRELOAD name: each trusted directory itself, nothing else. Its path buffer is
+/// in this rare call's frame, not in [`link`]'s, which every start's stack carries.
+#[cold]
+#[inline(never)]
+fn trusted_search(name: &[u8], try_open: &mut dyn FnMut(&mut PathBuf) -> bool) {
+    let mut cand = PathBuf::default();
+    search::trusted_dirs::<Native>(&mut |dir| {
+        cand.clear();
+        cand.push(dir) && cand.push(b"/") && cand.push(name) && try_open(&mut cand)
+    });
+}
+
 #[cold]
 #[inline(never)]
 fn by_path(name: &[u8], prog_name: &[u8], checked: &mut Option<niji_ld::dlopen::Checked<'static>>) -> Found {

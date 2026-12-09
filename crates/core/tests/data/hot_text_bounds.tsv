@@ -167,7 +167,10 @@ DYN_START_RATIO/*	15757/14591	user instructions of a dynamic empty main against 
 DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	15757/14591	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
 
 # Haswell-EP host (history: the DYN_START_RATIO/* block).
-DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	15398/14270	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
+# START-UP-RESIDUALS: release 16524 -> 16489, the measured gain of the loader's load/finish split on this CPU (kit empty main, release, exact over 3 rounds of 101: 159539 -> 159199 user instructions, -340, against 98324: -35 ten-thousandths); fast not measured, unchanged.
+# LD-START-TABLE-WALKS on top of that (merge of next): both rows lowered by its Haswell-EP 2,254 (fast 17652 -> 15398,
+# release 16489 -> 14235).
+DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	15398/14235	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
 
 # Skylake-SP host (history: the DYN_START_RATIO/* block).
 DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	14864/13775	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP

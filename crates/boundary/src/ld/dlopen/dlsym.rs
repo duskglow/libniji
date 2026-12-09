@@ -140,11 +140,30 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
     let buf = super::room(&mut buf0, s_buf, l.n, 0);
     let local = super::room(&mut local0, s_local, l.n, 0);
     let cap = buf.len();
-    let (len, named) = match handle {
+    let (len, named, space) = match handle {
         RTLD_DEFAULT | RTLD_NEXT => {
             let who = caller_index(l, caller);
             let start_time = who < l.n_start;
-            let len = if start_time {
+            let space = l.nodes[who].ns;
+            let len = if space != 0 && handle == RTLD_DEFAULT {
+                // A caller in another namespace (DL-22, N-2): that namespace's global scope,
+                // then the local scope it was loaded with.
+                let root = super::ix(l.nodes[who].root);
+                let Some(n) = l.global_of(space, buf, local) else {
+                    dlerr::set(&[fname, b": cannot allocate memory"]);
+                    return None;
+                };
+                let llen = super::local_scope(l, root, local);
+                let mut n = n;
+                for &o in &local[..llen] {
+                    let o = super::ix(o);
+                    if n < cap && !buf[..n].contains(&o) {
+                        buf[n] = o;
+                        n += 1;
+                    }
+                }
+                n
+            } else if start_time {
                 // A start-time caller: the global scope (from the caller on, for RTLD_NEXT).
                 let g = l.global();
                 let from = if handle == RTLD_NEXT { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
@@ -174,7 +193,7 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
                     n
                 }
             };
-            (len, who)
+            (len, who, space)
         }
         h if h == crate::ld::debug::vdso_map() => return vdso_find(sym, ver),
         h => {
@@ -184,13 +203,13 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
             };
             if i == 0 {
                 buf[..l.n_global].copy_from_slice(l.global());
-                (l.n_global, 0)
+                (l.n_global, 0, 0)
             } else {
                 let llen = super::local_scope(l, i, local);
                 for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
                     *b = super::ix(o);
                 }
-                (llen, i)
+                (llen, i, l.nodes[i].ns)
             }
         }
     };
@@ -199,7 +218,7 @@ fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Opt
     let mark = l.unique.len();
     let syms = syms_of(&l.syms, l.n);
     let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
-    let found = symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table: &mut l.unique, syms, start, binds: None });
+    let found = symbols::lookup(syms, Scope::global(&buf[..len]), &req, &mut Uniq { table: &mut l.unique, syms, start, binds: None, space, nodes: &l.nodes });
     let Ok(Some(f)) = found else {
         let mut path = PathBuf::default();
         let obj = object_name(l, named, &mut path);
