@@ -1970,6 +1970,18 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         assert_eq!(niji_boundary::cpu::erms_large_window(true, true, Some(4096)), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(true, false, None), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(false, true, None), 65_537);
+        // STRING-KERNELS-ZEN1-MID-3: the copy entry's AVX2 span (sizes 257 up to the window's start
+        // or 64 KiB + 1, less 257), 0 without the AVX2 build or below a 258-byte window start.
+        let span = niji_boundary::cpu::move_span;
+        assert_eq!(span(true, (usize::MAX, 0)), 65_280);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4096 - 257);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_NARROW), 16_384 - 257);
+        assert_eq!(span(true, (258, 65_537)), 1);
+        assert_eq!(span(true, (257, 65_537)), 0);
+        assert_eq!(span(true, (100, 65_537)), 0);
+        assert_eq!(span(true, (70_000, 65_537)), 65_280, "an empty window");
+        assert_eq!(span(false, (usize::MAX, 0)), 0);
+        assert_eq!(selftest::move_span_word(), 0, "the live word with the SSE2 build, erms {erms}");
         for n in [0usize, 1, 128, 65_537, 1 << 20] {
             assert_ne!(selftest::bulk_move_kernel(base + 8, base, n), "avx2", "move {n} erms {erms}");
             assert_eq!(selftest::bulk_move_kernel(base + 8, base, n), "checked", "move {n} erms {erms}");
@@ -1978,6 +1990,8 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         if has_avx2 {
             selftest::set_kernel_avx2(true);
             assert_eq!(selftest::bulk_move_kernel(base + 8, base, 4096), "avx2");
+            // The live span word follows the build and the forced window (narrow: 16 KiB).
+            assert_eq!(selftest::move_span_word(), if erms { 16_384 - 257 } else { 65_280 }, "the live span word, erms {erms}");
             // MEMCPY-POLICY-2: the `rep movsb` window of the AVX2 range (forced ERMS: the narrow
             // class window, 16 KiB up to 20 KiB), disjoint copies whose addresses agree modulo 64.
             for n in [16_383usize, 16_384, 16_448, 20_416, 20_479, 20_480] {

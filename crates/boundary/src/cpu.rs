@@ -175,6 +175,28 @@ pub fn avx2_erms_window(erms: bool, fsrm: bool, avx512f: bool, threshold: Option
 fn set_avx2_erms_window((from, to): (usize, usize)) {
     AVX2_ERMS_FROM.store(from, Relaxed);
     AVX2_ERMS_TO.store(to, Relaxed);
+    publish_move_span();
+}
+
+/// The first size of the copy entry's AVX2 span (machine/fold.S `.Lmove_long`): the first past the
+/// entry's straight-line 129-256 classes.
+const MOVE_SPAN_FROM: usize = 257;
+
+/// The copy entry's AVX2 span word for a `rep movsb` window `(from, to)` (empty when `from >= to`)
+/// and the AVX2 flag: the sizes `257..min(from, AVX2_COPY_END)` less 257 with the flag (the sizes
+/// `hot::move_large` sends to the AVX2 copy whatever the addresses), else 0.
+pub fn move_span(avx2: bool, (from, to): (usize, usize)) -> usize {
+    let end = if from < to { from.min(AVX2_COPY_END) } else { AVX2_COPY_END };
+    if avx2 { end.saturating_sub(MOVE_SPAN_FROM) } else { 0 }
+}
+
+/// Write the copy entry's AVX2 span word (STRING-KERNELS-ZEN1-MID-3, [`move_span`]) from the AVX2
+/// flag and the current window; `crate::dispatch::select` stores 0 before it drops the flag and
+/// calls this after it sets it. Any value the obligation allows is a correct copy (the window only
+/// chooses speed), so a call that reads it mid-update stays correct.
+pub(crate) fn publish_move_span() {
+    let w = move_span(crate::dispatch::avx2(), (avx2_erms_from(), avx2_erms_to()));
+    ffi::niji_machine_move_span.store(w, Relaxed);
 }
 
 /// The current `rep stosb` threshold.

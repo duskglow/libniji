@@ -91,10 +91,13 @@ pub(crate) fn select(avx2: bool) {
         CMP_MID.store(0, Relaxed);
         // Also gives the 129-256 copy word its SSE2 mark before the flag drops.
         store_cmp_gates(FOLD.load(Relaxed) != 0, false);
+        // The copy entry's AVX2 span (never nonzero while the flag is false).
+        crate::ffi::niji_machine_move_span.store(0, Relaxed);
     }
     AVX2.store(avx2, Relaxed);
     if avx2 {
         CMP_MID.store(128, Relaxed);
+        crate::cpu::publish_move_span();
     }
     update_cmp_gates();
 }

@@ -1126,6 +1126,12 @@ pub fn set_erms(on: bool) {
     crate::cpu::force_erms(on);
 }
 
+/// The copy entry's AVX2 span word as the entry reads it (machine/fold.S `.Lmove_long`,
+/// STRING-KERNELS-ZEN1-MID-3): sizes with `n - 257 < word` take the AVX2 copy from the entry.
+pub fn move_span_word() -> usize {
+    crate::ffi::niji_machine_move_span.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 /// The block loops in ascending (`back == false`) or descending address order: the bytes
 /// copied.
 pub fn copy_loops(dst: &mut [u8], src: &[u8], back: bool) -> usize {

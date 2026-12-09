@@ -4794,7 +4794,13 @@ niji_machine_fill_erms:
 	.type niji_machine_copy_avx2, @function
 	.globl niji_machine_move_avx2
 	.type niji_machine_move_avx2, @function
+	/* The hidden second label: the copy entry (machine/fold.S `.Lmove_long`) tail-jumps here
+	 * directly (no PLT hop through the exported name), after its NULL tests and span test. */
+	.globl niji_machine_move_avx2_entry
+	.hidden niji_machine_move_avx2_entry
+	.type niji_machine_move_avx2_entry, @function
 	.p2align 6
+niji_machine_move_avx2_entry:
 niji_machine_copy_avx2:
 niji_machine_move_avx2:
 	vmovdqu (%rsi), %ymm4			/* the first 32 bytes */
