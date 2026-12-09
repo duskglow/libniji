@@ -20,5 +20,15 @@ Branch `task/gate-variant-build-overlap`, role mei:~/w/s1, base origin/next b96f
   `N tests run` lines must match. If a heavy train is not faster, or a light one slower, revert (§11).
 * Interaction: NEXTEST-TAIL-SHARD shortens the tail this fills.
 
-## Next step
-Read the jobs' results (labels in the hand-back); after landing, the CI comparison above.
+## Next step (leg 3)
+1. handback-check was red: `plan/07-decisions/x-implementation-decisions.md` is train-owned (restored in leg 2's
+   last commit). Create the record instead: on mei (no local cargo) `cd ~/w/s1 && cargo xtask records new decision
+   D-X.208` (D-X.208 is reserved), fill it with the row text kept in
+   `/home/claude/w/.scratch/GATE-VARIANT-BUILD-OVERLAP/drow.txt`, copy the new file back into the worktree (scp),
+   commit, push, sync.
+2. Jobs on mei, started on 76af9ecee code (later commits touch handoff/ and the record only):
+   `gate-variant-build-overlap-plants` (4 plants), `gate-variant-build-overlap-xtask` (`cargo test -p xtask`); both
+   were QUEUED for a slot at leg 2's end. `~/bin/jobwait` them; fix anything red.
+3. `cargo xtask precheck --jobs <labels> --head <sha>` on mei, set `head` in the report json, then
+   `ops handback-check GATE-VARIANT-BUILD-OVERLAP --head <sha> --jobs "<labels>"` until 0; hand back
+   (`FULL: the train's (xtask)`). After landing: the CI comparison above.
