@@ -1,7 +1,7 @@
 # STDIO-PERF-FOLLOWUPS-3 (handoff)
 
-State: branch `task/stdio-perf-followups-3` (on top of `task/stdio-perf-followups-2` 41606223f), code head dde67114f
-(handoff commit on top). Role mei:~/w/s3. Decision in force: D-12.35 (records/decisions/D-12/D-12.35.toml, amended).
+State: branch `task/stdio-perf-followups-3` (on top of `task/stdio-perf-followups-2` 41606223f), code head cf1b376b2 (fix dde67114f, comment corrected in cf1b376b2)
+(handoff commit on top). Jobs on cf1b376b2: gate-2 (21 suites, 8529 passed), plants-2 (1 CAUGHT), counts-3. Role mei:~/w/s3. Decision in force: D-12.35 (records/decisions/D-12/D-12.35.toml, amended).
 Plants: handoff/STDIO-PERF-FOLLOWUPS-3.plants (results: handoff/STDIO-PERF-FOLLOWUPS-3-plants.txt).
 Report: handoff/reports/STDIO-PERF-FOLLOWUPS-3.json. Earlier legs: handoff/STDIO-PERF-FOLLOWUPS-2.md,
 handoff/STDIO-PERF-FOLLOWUPS.md.
@@ -15,7 +15,7 @@ checks cost more instructions than the one `lock cmpxchg` they replaced. Fix (dd
 code. `with_list_inner` (fopen's link, fclose's unlink, one flag read) and fclose's plain stream lock are unchanged,
 so F-09's six LOCK instructions per fopen/fclose pair stay gone.
 
-## Counts (mei, Skylake-SP; startup rows, 3 counted runs each, 0% spread, instructions per process)
+## Counts (mei; jobs counts-before, counts-after, counts-base, and counts-3 on cf1b376b2 (counts-2 failed: the gate rebuilt the shared target while it linked), Skylake-SP; startup rows, 3 counted runs each, 0% spread, instructions per process)
 | tree | startup_instr_c | startup_instr_printf |
 |---|---|---|
 | merge base 70c0bf170 (job stdio-perf-followups-3-counts-base) | 2248 | 60051 |
