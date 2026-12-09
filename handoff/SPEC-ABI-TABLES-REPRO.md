@@ -31,3 +31,8 @@ types (probe order, then additions); layout.rs and appendix_c_layouts.rs regener
 
 ## Next step
 None for the story; land after the gate and plants verdicts.
+
+## Run 2 (SPEC-ABI-TABLES-REPRO-2, branch task/spec-abi-tables-repro-2)
+The previous hand-back named job labels that were never started. This run: static clean on the inherited head, plants
+file kept as handoff/SPEC-ABI-TABLES-REPRO-plants.txt, gate and plants started under the right labels
+(spec-abi-tables-repro-2-gate / -plants). No code change. Nothing else to do.
