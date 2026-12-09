@@ -1,0 +1,15 @@
+# WL-KITS-ONE-INPUT plants (D-X.207): each mutates validation/wl_kits.py and must be caught by validation/wl_kits_test.sh.
+scope-cpu | validation/wl_kits.py | lit:    elif cpu != RELEASE_CPU: ==>    elif False: | bash validation/wl_kits_test.sh | msg:FAIL another CPU: advisory
+scope-sha | validation/wl_kits.py | lit:    if sha != TREE_TAR_SHA256: ==>    if False: | bash validation/wl_kits_test.sh | msg:FAIL another tree.tar: advisory
+scope-check | validation/wl_kits.py | lit:    if check != "match": ==>    if False: | bash validation/wl_kits_test.sh | msg:FAIL tree differs from tree.tar: advisory
+scope-order | validation/wl_kits.py | lit:    if order != TREE_ORDER: ==>    if False: | bash validation/wl_kits_test.sh | msg:FAIL another directory order: advisory
+scope-unrecorded | validation/wl_kits.py | lit:        why.append("host CPU not recorded") ==>        pass | bash validation/wl_kits_test.sh | msg:FAIL no host or input rows: advisory
+scope-always-advisory | validation/wl_kits.py | lit:    why = scope(cpu, inp) ==>    why = scope(cpu, inp) or ["x"] | bash validation/wl_kits_test.sh | msg:FAIL pinned host and input: release verdict
+verdict-unmarked | validation/wl_kits.py | lit:"" if not why else " [ADVISORY: not the release host or input]" ==> "" | bash validation/wl_kits_test.sh | msg:FAIL another CPU: advisory
+tree-content-ignored | validation/wl_kits.py | lit:have[r] = ("f", hashlib.sha256(fh.read()).hexdigest()) ==> have[r] = want.get(r, ("f", None)) | bash validation/wl_kits_test.sh | msg:FAIL changed content \(same size\) differs
+tree-hardlink-lost | validation/wl_kits.py | lit:want[n] = ("f", digest.get(_norm(m.linkname))) ==> want[n] = ("f", None) | bash validation/wl_kits_test.sh | msg:FAIL extracted tree matches
+tree-symlink-target | validation/wl_kits.py | lit:have[r] = ("l", os.readlink(e.path)) ==> have[r] = want.get(r) | bash validation/wl_kits_test.sh | msg:FAIL other link target differs
+tree-extra-ignored | validation/wl_kits.py | perl:s/set\(want\) \| set\(have\) if/set(want) if/ | bash validation/wl_kits_test.sh | msg:FAIL extra file differs
+tree-order-constant | validation/wl_kits.py | lit:order.update(r.encode("utf-8", "surrogateescape") + b"\0") ==> pass | bash validation/wl_kits_test.sh | msg:FAIL an added name did not change the order fingerprint
+tree-absent-match | validation/wl_kits.py | lit:        return "absent", "-" ==>        return "match", "-" | bash validation/wl_kits_test.sh | msg:FAIL absent tree
+row-note-lost | validation/wl_kits.py | lit:        if w in ROW_NOTES: ==>        if False: | bash validation/wl_kits_test.sh | msg:FAIL sed-s note under its row
