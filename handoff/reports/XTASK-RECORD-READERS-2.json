@@ -1,0 +1,16 @@
+{"task": "XTASK-RECORD-READERS-2",
+ "result": "A records/-only change runs cargo xtask static plus the xtask tests a selection-time scan finds reading records/ instead of the whole xtask suite; gate-3 green and plants-3 7/7 caught on the 747f9c5f3 code; later heads change handoff/ only",
+ "branch": "task/xtask-record-readers-2", "head": "1ed4075a9",
+ "jobs": [{"host": "keke", "label": "xtask-record-readers-gate-3"},
+          {"host": "keke", "label": "xtask-record-readers-plants-3"}],
+ "rulings": [],
+ "informational": [
+   "Step 0 on the inherited head fdd6ffd86 in the role: cargo xtask clippy rc 0, cargo xtask static rc 0.",
+   "xrr-bad-compat-record's msg:COMPAT-1 also matches the command line in its log; the catch is the cargo xtask static step's FAIL (baseline ok). A tighter message is an optional follow-up.",
+   "Plants rebuilt the products per plant (170-549 s each, 2 h 41 min for 7 plants); PLANTS-NO-PRODUCTS-REBUILD (submitted) is the fix.",
+   "gate-3 and plants-3 have no ~/logs/.tested record (their commands named no w/<role> path); handback-check reports this as a NOTE, not a red."],
+ "refused": [],
+ "impact": [
+   {"kind": "perf", "what": "xtask unit step on a records/-only gate, keke, same build (leg 2 timing job)", "before": 1184.6, "after": 84.8, "unit": "s", "measured": true},
+   {"kind": "perf", "what": "xtask integration step on a records/-only gate, keke (leg 2 timing job)", "before": 116.8, "after": 3.0, "unit": "s", "measured": true},
+   {"kind": "tooling", "what": "minutes saved on the next 10 record-only gates (owed after landing, ruling #9761)", "before": null, "after": null, "unit": "min", "measured": false}]}
