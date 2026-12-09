@@ -2,3 +2,8 @@ carry-scan-from-slot0 | crates/boundary/src/thread.rs | lit:let Some(s) = shadow
 find-no-stop-at-empty | crates/boundary/src/thread.rs | lit:0 if !claim => return None, ==> 0 if !claim => {} | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(12\)
 find-claims-empty | crates/boundary/src/thread.rs | lit:0 if !claim => return None, ==> | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(11\)
 find-start-slot0 | crates/boundary/src/thread.rs | lit:let start = shadow_hash(tp); ==> let start = if claim { shadow_hash(tp) } else { 0 }; | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(11\)
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# carry-scan-from-slot0: CAUGHT, caught by tb_shadow_carry_probe carry_reads_only_the_slots_from_the_hashed_index
+# find-no-stop-at-empty: CAUGHT, caught by tb_shadow_carry_probe carry_reads_only_the_slots_from_the_hashed_index
+# find-claims-empty: CAUGHT, caught by tb_shadow_carry_probe carry_reads_only_the_slots_from_the_hashed_index
+# find-start-slot0: CAUGHT, caught by tb_shadow_carry_probe carry_reads_only_the_slots_from_the_hashed_index

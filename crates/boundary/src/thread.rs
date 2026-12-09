@@ -594,6 +594,11 @@ fn shadow_probe(head: &AtomicUsize, tp: usize, claim: bool) -> Option<&'static S
 #[cold]
 #[inline(never)]
 fn carry_initial_words() {
+    // No chunk mapped (the usual start): return before reading the thread pointer or block, or
+    // hashing (startup_instr_c, SHADOW-PROBE-FROM-HASH).
+    if SHADOW_HEAD.load(Acquire) == 0 {
+        return;
+    }
     carry_words(&SHADOW_HEAD, tb::tp(), tb::current());
 }
 
