@@ -1,0 +1,16 @@
+{"task": "STARTUP-PAIR-PROFILE-CHECK",
+ "result": "cargo xtask startup-pair refuses a base and head built with different (or unrecorded) profiles, naming both and the matching build; a wl_prep base is built in the head's profile by default; 7/7 plants caught; real refusal and a matched fast/fast pair run on mei",
+ "branch": "task/startup-pair-profile-check",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "startup-pair-profile-check-gate-4"},
+          {"host": "mei", "label": "startup-pair-profile-check-gate-3"},
+          {"host": "mei", "label": "startup-pair-profile-check-plants-2"},
+          {"host": "mei", "label": "startup-pair-profile-check-pair"},
+          {"host": "mei", "label": "startup-pair-profile-check-refusal"}],
+ "rulings": [],
+ "informational": [
+   "Mixed-profile startup-pair runs in the last 3 days: mei shadow-probe-from-hash-counts4 and -counts5 (base release from wl_prep, head fast; both WORSE startup_instr_c, a profile artefact); mei shadow-probe-from-hash-2-control was mixed on purpose. Matched: keke loader-small-parity-2-counts/-counts-final, keke startup-instr-layout-pads, shiki libm-powl-on-cores-2-startpair.",
+   "wl_count.sh/wl_percall.sh already build both sides with one WL_PROFILE and wl_products_ok rejects a cached set of the other profile; startup-pair was the only tool pairing two arbitrary trees.",
+   "validation/wl_lock.sh wl_build_products builds inside ~/wl/src/<sha>/target/niji before caching in ~/wl/products (existing behaviour), so a wl_prep source tree's in-tree products change profile after a fast build."],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "startup-pair can no longer report a profile difference as a change's cost (premise: +25 startup_instr_c from profile alone); matched pair on this branch reads +0", "before": null, "after": null, "unit": null, "measured": true}]}

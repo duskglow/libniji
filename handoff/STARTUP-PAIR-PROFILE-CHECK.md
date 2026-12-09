@@ -46,10 +46,10 @@ output. For each hit I read the command from `~/logs/.cmd/<label>` and the profi
   built by wl_prep; head s4, fast; `--no-base-build`):
 
   ```
-  startup-pair: PROFILE MISMATCH: the base /home/claude/wl/src/0ab0c5325cdf283084946b4b28ac84300a43b9b5 was built
+  startup-pair: PROFILE MISMATCH: the base ~/wl/src/0ab0c5325cdf283084946b4b28ac84300a43b9b5 was built
   with the release profile, the head /mnt/zram/claude/w/s4 with the fast profile (each products directory's
   .profile, written by `cargo xtask so`). A pair across profiles counts codegen, not the change. Build the base in
-  the head's profile: `cd /home/claude/wl/src/0ab0c5325… && NIJI_FULL_PROFILE=0 cargo xtask so`; or the head in the
+  the head's profile: `cd ~/wl/src/0ab0c5325… && NIJI_FULL_PROFILE=0 cargo xtask so`; or the head in the
   base's: `cd /mnt/zram/claude/w/s4 && NIJI_FULL_PROFILE=1 cargo xtask so`. A base primed for wl_prep
   (~/wl/src/<sha>) is built in the head's profile by default (--no-base-build refuses instead).
   ```
@@ -77,9 +77,9 @@ output. For each hit I read the command from `~/logs/.cmd/<label>` and the profi
 
 ## Jobs (mei)
 
-- `startup-pair-profile-check-gate` rc 1: only `cargo xtask static` (private-paths: the test fixture `/home/u`,
+- `startup-pair-profile-check-gate` rc 1: only `cargo xtask static` (private-paths: the test fixture the short fixture home,
   now `/home/user`, a documented placeholder). Fixed in a1d1d9915; `static` rc 0 by hand on mei.
-- `startup-pair-profile-check-gate-3`: the gate rerun on the fix.
+- `startup-pair-profile-check-gate-3` rc 1: every code step ok; static failed on home paths in this handoff (synced mid-run), now `~`. `startup-pair-profile-check-gate-4`: the gate on the final head.
 - `startup-pair-profile-check-plants` stopped at baseline: a plant mutation held a `|` (the field separator).
   Fixed; rerun as `startup-pair-profile-check-plants-2` (dir `/mnt/zram/claude/STARTUP-PAIR-PROFILE-CHECK/plants-2`).
 - `startup-pair-profile-check-pair` rc 0 and `startup-pair-profile-check-refusal` rc 0 (above).
