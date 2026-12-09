@@ -1319,7 +1319,13 @@ impl ProductBuild {
 /// Which profile built the products now in `target/niji` (`None`: unknown, or none built). The
 /// marker is written last, after every product, and removed first, so a half-built set is unknown.
 pub fn built_profile(root: &Path) -> Option<Profile> {
-    match fs::read_to_string(root.join("target/niji/.profile")).ok()?.trim() {
+    products_profile(&root.join("target/niji"))
+}
+
+/// Which profile built the products in `dir` (a `target/niji`, or a copy that kept its `.profile` marker, such as
+/// `~/wl/products/<key>`); `None`: no marker, or a name that is no profile.
+pub fn products_profile(dir: &Path) -> Option<Profile> {
+    match fs::read_to_string(dir.join(".profile")).ok()?.trim() {
         "fast" => Some(Profile::Fast),
         "release" => Some(Profile::Release),
         _ => None,
