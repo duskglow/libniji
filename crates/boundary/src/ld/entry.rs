@@ -9,7 +9,7 @@ use niji_kernel::auxv::Auxv;
 use niji_kernel::uapi::{AT_ENTRY, AT_EXECFN, AT_RANDOM, AT_SYSINFO_EHDR};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::program::{self, Action};
-use niji_ld::search::{self, CacheRef, Ctx, PathBuf, PlatformRef};
+use niji_ld::search::{self, CacheRef, Ctx, PlatformRef};
 use niji_ld::{boot, map, start};
 use niji_ld::tls as ltls;
 use niji_legacy::search_c::CWords;
@@ -106,6 +106,48 @@ fn store_words(at: usize, words: &[u64]) {
     }
 }
 
+/// The words of the auxiliary vector at `auxv` before its `AT_NULL` pair, or `None` when they do not
+/// fit with that pair in [`AUXV_WORDS_MAX`] words ([`read_auxv`]'s limit: the copies hold that many).
+fn auxv_len(auxv: usize) -> Option<usize> {
+    let mut words = 0usize;
+    while stack_word(auxv.wrapping_add(words.wrapping_mul(8))) != 0 {
+        if words.wrapping_add(4) > AUXV_WORDS_MAX {
+            return None;
+        }
+        words = words.wrapping_add(2);
+    }
+    Some(words)
+}
+
+/// The auxiliary vector's first `words` words (from [`auxv_len`]) where they are on the initial stack.
+fn auxv_view(auxv: usize, words: usize) -> &'static [u64] {
+    // UNSAFE(slice): the auxiliary vector on the initial stack, read in place.
+    #[allow(unsafe_code)]
+    // SAFETY: `auxv_len` walked these `words` words at `auxv`: the kernel's key/value pairs before AT_NULL
+    // (⚑ KERN, execve), 8-aligned on the initial stack, which is never unmapped. The start reads a view
+    // only while nothing writes those words: secure mode's move ([`secure_move`]) is done before the view
+    // of the moved vector is taken and the earlier view is not read after it; program mode stores its
+    // rewritten copy after the start's last read.
+    unsafe { conv::words_at(auxv, words) }
+}
+
+/// Secure mode (step 4 of [`niji_ld_start`]): the UNSECURE names leave the environment and the auxiliary
+/// vector's `words` words (and its AT_NULL pair) move down to follow the shorter environment, where the
+/// kernel's layout puts them; their new address. Cold: only a set-user-ID or capability start comes here.
+#[cold]
+#[inline(never)]
+fn secure_move(envp: usize, auxv: usize, words: usize) -> usize {
+    // A copy first: the move can overwrite the vector's old words.
+    let mut copy = [0u64; AUXV_WORDS_MAX];
+    if read_auxv(auxv, &mut copy) != Some(words) {
+        refuse(b"ld.so: the auxiliary vector is too long\n");
+    }
+    let kept = clear_unsecure(envp);
+    let at = envp.wrapping_add(kept.wrapping_add(1).wrapping_mul(8));
+    store_words(at, copy.get(..words.wrapping_add(2)).unwrap_or(&[]));
+    at
+}
+
 /// Secure mode: remove every `rt::start::UNSECURE` entry (all occurrences) from the environment
 /// array at `envp`, in place, keeping the order of the rest; the number of entries kept.
 fn clear_unsecure(envp: usize) -> usize {
@@ -176,7 +218,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     if crate::arch::set_thread_pointer(tb).is_err() {
         refuse(b"ld.so: cannot set the thread pointer\n");
     }
-    // 3. argc, argv, envp, auxv (a copy: the vector moves when the environment shrinks).
+    // 3. argc, argv, envp, auxv (the vector moves when the environment shrinks).
     let argc = usize::try_from(stack_word(sp)).unwrap_or(0);
     let argv = sp.wrapping_add(8);
     let envp = argv.wrapping_add(argc.wrapping_add(1).wrapping_mul(8));
@@ -185,12 +227,14 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         envc = envc.wrapping_add(1);
     }
     let mut auxv = envp.wrapping_add(envc.wrapping_add(1).wrapping_mul(8));
-    let mut copy = [0u64; AUXV_WORDS_MAX];
-    let Some(words) = read_auxv(auxv, &mut copy) else { refuse(b"ld.so: the auxiliary vector is too long\n") };
+    // The vector is read where the kernel put it (DYN-START-FAULTS-REST: a copy here was 2 KiB of every
+    // start's deepest stack); only secure mode's move and program mode's rewrite copy it, both cold.
+    let Some(words) = auxv_len(auxv) else { refuse(b"ld.so: the auxiliary vector is too long\n") };
+    let first = auxv_view(auxv, words);
     OWN_BASE.store(ehdr, Relaxed);
     // The canary and the pointer guard from AT_RANDOM (spec §1.1), kept in the provisional block's
     // slots; the final thread block takes them from there (DL-12).
-    if let Some(r) = Auxv::from_words(copy.get(..words).unwrap_or(&[])).get(AT_RANDOM).and_then(|a| usize::try_from(a).ok()).filter(|&a| a != 0) {
+    if let Some(r) = Auxv::from_words(first).get(AT_RANDOM).and_then(|a| usize::try_from(a).ok()).filter(|&a| a != 0) {
         // UNSAFE(slice): the 16 AT_RANDOM bytes.
         #[allow(unsafe_code)]
         // SAFETY: the kernel put 16 random bytes at AT_RANDOM on the initial stack (⚑ KERN, execve),
@@ -208,15 +252,17 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 4. Secure mode, decided once (AT_SECURE only); the UNSECURE names leave the environment before
     // anything below reads an LD_* name (threat model rule 1). The vector then moves down to follow
     // the shorter environment, so the program finds it where the kernel's layout puts it.
-    let secure = start::secure(&Auxv::from_words(copy.get(..words).unwrap_or(&[])));
+    let secure = start::secure(&Auxv::from_words(first));
     // The one LD_* name a secure process still reads (threat model rule 1's exception): its
     // LD_PRELOAD, taken before the clear and used only under `start::preload_rule`.
     let secure_preload = if secure { env_entries(envp).find_map(|e| start::value_of(e, b"LD_PRELOAD")) } else { None };
-    if secure {
-        let kept = clear_unsecure(envp);
-        auxv = envp.wrapping_add(kept.wrapping_add(1).wrapping_mul(8));
-        store_words(auxv, copy.get(..words.wrapping_add(2)).unwrap_or(&[]));
-    }
+    // `first` is not read past here: the move may overwrite those words.
+    let aux_words = if secure {
+        auxv = secure_move(envp, auxv, words);
+        auxv_view(auxv, words)
+    } else {
+        first
+    };
     // 5. The LD_* settings, the tunables (D-1.8, the secure filter) and the CPU features: the
     // features come from the arch seam only (design §0a); the hwcaps search (DL-8) reads them.
     let ld = start::ld_env(env_entries(envp));
@@ -236,11 +282,11 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         super::tls::ask_surplus(bytes);
     }
     REPORT_NONSHARED.store(ld.report_nonshared && !secure, Relaxed);
-    let features = Native::features(&Auxv::from_words(copy.get(..words).unwrap_or(&[])), &crate::sys::CSys);
+    let features = Native::features(&Auxv::from_words(aux_words), &crate::sys::CSys);
     // 6. The program: the kernel's (started for its PT_INTERP) or, run as a program, the one named.
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let own_entry = (crate::arch::niji_machine_ld_entry as *const ()).expose_provenance();
-    let aux = Auxv::from_words(copy.get(..words).unwrap_or(&[]));
+    let aux = Auxv::from_words(aux_words);
     // The page size, from AT_PAGESZ through the arch seam only (DL-7, D-27.15).
     let page = Native::page_size(&aux);
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
@@ -282,9 +328,9 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
             exit(0)
         }
         Action::Tunables => super::report::tunables(ld.tunables, secure),
-        Action::Diagnostics => super::report::diagnostics(list_env.hwcaps, page, list_env.platform.name::<Native>(), envp, copy.get(..words).unwrap_or(&[])),
+        Action::Diagnostics => super::report::diagnostics(list_env.hwcaps, page, list_env.platform.name::<Native>(), envp, aux_words),
         Action::Program { mode, name, at, options } => {
-            let start = Start { argv, argc, auxv, copy, words, invoked };
+            let start = Start { argv, argc, auxv, words, invoked };
             program_mode(&start, mode, name, at, &options, &list_env)
         }
         other => {
@@ -301,9 +347,8 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
 struct Start {
     argv: usize,
     argc: usize,
-    /// Where the auxiliary vector is now (after any secure-mode move), its copy and its words.
+    /// Where the auxiliary vector is now (after any secure-mode move) and its words.
     auxv: usize,
-    copy: [u64; AUXV_WORDS_MAX],
     words: usize,
     /// The path `ld.so` was run by (`AT_EXECFN`), for `--list`.
     invoked: Option<&'static [u8]>,
@@ -357,7 +402,11 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
     let (prog, bias) = load(path, env.page, &ld, env.secure);
     let headers = program_headers(&prog);
     let interp = headers.chunks_exact(PHDR_WORDS).take(prog.phnum).any(|h| h.first().is_some_and(|w| w & 0xffff_ffff == u64::from(niji_ld::elf::pt::INTERP)));
-    let mut copy = st.copy;
+    // The vector as `niji_ld_start` left it (nothing since wrote it), rewritten in a copy and stored back.
+    let mut copy = [0u64; AUXV_WORDS_MAX];
+    if read_auxv(st.auxv, &mut copy) != Some(st.words) {
+        refuse(b"ld.so: the auxiliary vector is too long\n");
+    }
     // AT_BASE: the interpreter's base, 0 for a program the kernel would start without one.
     start::rewrite(copy.get_mut(..st.words).unwrap_or(&mut []), &prog, if interp { env.base } else { 0 });
     store_words(st.auxv, copy.get(..st.words.wrapping_add(2)).unwrap_or(&[]));
@@ -475,13 +524,13 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         // in the mapped program.
         let dyn_words = unsafe { conv::words_at(dynamic, usize::try_from(img.dynamic.1).unwrap_or(0) / 8) };
         // The preload file: one open per start when it is absent (the reference's one `access`).
-        let mut file_path = PathBuf::default();
-        let file = if search::prefixed(search::PRELOAD_FILE, &mut file_path) { file_path.c_str().and_then(open_whole) } else { None };
-        let file = file.map_or(&[][..], |(f, fd)| {
+        // Its path is made when the loader is built: no path buffer in this frame, which `link` sits under.
+        let file = open_whole(search::PRELOAD_PATH).map_or(&[][..], |(f, fd)| {
             let _ = crate::ffi_sys::niji_sys_close(fd);
             f
         });
-        let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path: file_path.as_bytes() };
+        let file_path = search::PRELOAD_PATH.split_last().map_or(&[][..], |(_, p)| p);
+        let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path };
         if start::needs_objects(dyn_words) || preloads.names().next().is_some() {
             // The program's name in messages: its path (`ld.so PROGRAM`), else argv[0].
             let at = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
