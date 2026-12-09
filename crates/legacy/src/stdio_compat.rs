@@ -1016,7 +1016,7 @@ static FLUSHING: AtomicBool = AtomicBool::new(false);
 /// The calling thread holds the open-streams list lock while `f` runs. Atomic take and release
 /// (D-12.35): `f` may run user code (a cookie stream's function, which may create a thread), so
 /// the single-thread form would ask [`Env::alone`] twice, which costs every `exit` more
-/// instructions than the one locked instruction it saves (CI-STARTUP, startup_instr_c +4).
+/// instructions than the one locked instruction it saves (CI-STARTUP: startup_instr_c, +5 measured).
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     LIST.lock_raw(env.sys(), Scope::Private);
     let r = f();
