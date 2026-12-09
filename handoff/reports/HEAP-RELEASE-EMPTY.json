@@ -1,7 +1,7 @@
 {"task": "HEAP-RELEASE-EMPTY",
  "result": "a shard keeps at most 4 emptied slabs resident and discards the oldest past that (D-3.33, tunable niji.malloc.keep_empty_slabs); freeall 3000 resident 8832 -> 1720 KiB (stock 276); kit rows no worse; cbench_malloc rows unchanged and ahead of stock",
  "branch": "task/heap-release-empty",
- "head": null,
+ "head": "7e7c7adb9",
  "jobs": [{"host": "keke", "label": "heap-release-empty-gate2"},
           {"host": "keke", "label": "heap-release-empty-plants2"},
           {"host": "keke", "label": "heap-release-empty-precheck2"},
