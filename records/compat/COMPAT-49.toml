@@ -1,0 +1,12 @@
+id = "COMPAT-49"
+behaviour = "`dlmopen(LM_ID_NEWLM, …)`: the number of namespaces (§27.1; DL-22 `DL-NAMESPACES`, R14-11 (a))"
+glibc = "At most 16 namespaces, the base one included: the next `LM_ID_NEWLM` fails with `<file>: no more namespaces available for dlmopen(): Invalid argument` (black-box probe N-5, `tools/probe/dl/namespaces`)"
+liella = "No fixed limit: namespace ids up to 65535, the table growing in blocks of 256 as namespaces are made; an emptied namespace's id is reused, lowest first"
+restore = "A tunable read at startup that caps the namespaces at 16 with the same text. Registered only: no program is known to rely on the limit"
+cost = "none expected: the cap would be read in `dlmopen`'s new-namespace step (`ld::debug::space_new`), never at start"
+status = "registered"
+decisions = ["D-27.110"]
+story = "DL-NAMESPACES"
+date = "2026-12-08"
+body = '''
+'''

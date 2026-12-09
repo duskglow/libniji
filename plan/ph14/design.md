@@ -335,6 +335,109 @@ unique-symbol table; libc.so.6 is loaded once per namespace (its own heap and st
 version 2 lists namespaces (§13). Clauses: s27_1_c_2, s27_1_c_7. Tests: two copies of a library
 with a global counter; dlsym across namespaces fails; libc state isolation.
 
+### 11a. Addendum, DL-22 `DL-NAMESPACES` (2026-12-08): the design on evidence
+
+**Reference behaviour** (black-box probe `tools/probe/dl/namespaces`, N-1..N-12, glibc 2.39 on the
+build host; each item in its own child; `<dir>` the probe's directory):
+
+| Item | Reference |
+|---|---|
+| N-1 copies | two `LM_ID_NEWLM` opens of one library and a `dlopen` of it: three objects, three counters (2, 1, 3); `RTLD_DI_LMID` 1, 2, 0; `dlmopen(lmid, same file)` returns that namespace's handle; `dlmopen(LM_ID_BASE, f)` is `dlopen(f)` (same handle, a `RTLD_NOLOAD` `dlopen` finds it); `RTLD_DI_LINKMAP` is the handle |
+| N-2 lookup | from the program, `dlsym(RTLD_DEFAULT, x)` of a symbol only in namespace 1: NULL, `<caller's object>: undefined symbol: x`; `dlsym(handle in 1, main_sym)`: NULL, `<root>: undefined symbol: main_sym`; inside namespace 1, `RTLD_DEFAULT` sees namespace 1's root and its dependencies (loaded `RTLD_LOCAL`) and not the program; `dlsym(h1, "printf")` is namespace 1's own `printf`; `dlopen(NULL)` inside namespace 1 is the program's handle (namespace 0) |
+| N-3 by address | `dladdr` and `_dl_find_object` from the program find a namespace 1 object (`PT_GNU_EH_FRAME`, the handle as `dlfo_link_map`); `backtrace` in the program through a namespace 1 frame unwinds and names it |
+| N-4 libc | namespace 1's C library is a separate instance: own heap (`mallinfo2` moves only with its own `malloc`), own `stdout` buffer, own `setlocale`, own `errno`; `environ` is the program's array until either side's `setenv` (then separate); same pid and `pthread_self`; `program_invocation_short_name` the program's; its `__libc_single_threaded` is 0 from the start; its `pthread_create` works |
+| N-5 limit | default tunables: 12 `LM_ID_NEWLM` succeed, the 13th fails `/…/libc.so.6: cannot allocate memory in static TLS block` (each copy of the C library takes static TLS); with 1 MiB of optional static TLS: 15 succeed (16 namespaces), then `<file>: no more namespaces available for dlmopen(): Invalid argument`; after `dlclose` of namespace 1's only object a new `LM_ID_NEWLM` gets id 1 again |
+| N-6 errors | lmid 99 or -5: `<file>: invalid target namespace in dlmopen(): Invalid argument`; `LM_ID_NEWLM` with `RTLD_GLOBAL`: `invalid mode: Invalid argument`; `LM_ID_NEWLM` with file NULL: `invalid namespace: Invalid argument`; mode 0: `<file>: invalid mode for dlopen(): Invalid argument`; `LM_ID_NEWLM \| RTLD_NOLOAD`: NULL and `dlerror()` NULL; `RTLD_NOLOAD` into an existing namespace finds only its objects |
+| N-7 global | a later `dlmopen(1, u)` binds `u`'s undefined symbol to namespace 1's root although the root was opened `RTLD_LOCAL`; re-opening an object of namespace 1, or opening a new file into it, with `RTLD_GLOBAL`: `invalid mode: Invalid argument`; the same `u` by `dlopen` in namespace 0: `<file>: undefined symbol: gdef` |
+| N-8 TLS | one module-ID space: the same TLS library in namespaces 1 and 0 gets IDs 2 and 4; separate blocks; `dlsym` of the TLS symbol is the block's address |
+| N-9 rendezvous | `DT_DEBUG`'s `_r_debug` has `r_version` 2 and `r_next` to namespace 1's `r_debug_extended` (same `r_ldbase`, same `r_brk`); namespace 1's list: its root, `libc.so.6`, `ld.so` (ld.so is listed in every namespace); `dl_iterate_phdr` in the program lists namespace 0 only (4 objects before and after the `dlmopen`); after `dlclose` of the namespace's last object the `r_next` entry stays, its `r_map` NULL |
+| N-10 exit | at `exit`, namespace 1's destructors run, then the `atexit` handler registered with namespace 1's C library |
+| N-11 caller | `dlopen` called from an object of namespace 1 loads into namespace 1 (`RTLD_DI_LMID` 1; a `RTLD_NOLOAD` `dlopen` from the program does not see it); `dlmopen(LM_ID_BASE, …)` from there loads into 0; `dlopen("libc.so.6")` from there is namespace 1's C library |
+| N-12 vDSO | `dlopen("linux-vdso.so.1")` in namespace 0 is the vDSO's handle (`RTLD_NOLOAD` or not); from or into any other namespace (`dlmopen(LM_ID_NEWLM)`, `dlmopen(lmid)`, `dlopen` from code in it, `RTLD_NOLOAD` or not) the name is searched as a file: `linux-vdso.so.1: cannot open shared object file: No such file or directory` |
+
+**1. A second C library.** libniji's `libc.so.6` has no `PT_TLS`: its per-thread state is the thread
+block at fixed `%fs` offsets (`niji_rt::tls::ThreadBlock`: `errno` 0x80, the allocator's thread
+cache 0x90, the thread descriptor with its keys and result slots 0xa0, the `uselocale` and ctype
+words 0xa8-0x138, the resolver state 0x130, the dlerror record 0x280; 287 `tb::` uses in 35
+files). A second copy of the file mapped in a namespace would read and write the same words in
+every thread as the first: its `malloc` would take blocks from the first copy's thread cache, its
+`setlocale` would rewrite the first copy's ctype words, its keys would be the first copy's. So
+"one copy of the C library per namespace" (§11) is not available as is. Options (RULING NEEDED,
+challenge #9393):
+
+* **(a) One C library per process.** `libc.so.6` (with `ld.so`, as the reference does for `ld.so`)
+  is shared: a `DT_NEEDED` of `libc.so.6`, or a path to the same file, in any namespace binds to
+  the start-time object, and each namespace's `r_debug` list names it. User libraries (the
+  point of the common uses: two copies or two versions of a library) are isolated; the C
+  library's heap, stdio, locale, `environ`, `errno` and `atexit` list are the process's
+  (differences row; N-4 and N-10 change: one heap, `atexit` handlers run before the namespace's
+  destructors). Process-wide state is single by construction (one thread list, one signal and
+  `atfork` table, one set*id broadcast, one stack cache, the real `__libc_single_threaded`). No
+  static TLS per namespace, no namespace cap, no second ~0.9 MB of C-library data and BSS.
+* **(b) A second copy that avoids the thread block.** Each thread-block word the copy touches
+  gets a second home chosen at run time: a test on hot paths of the first copy too (`errno`,
+  `malloc`'s cache, `__ctype_b_loc`), so not free for programs that never call `dlmopen`.
+* **(c) A second build flavour** of the C library for namespaces other than 0: its thread-block
+  words are its own ELF TLS block (made per thread on first access, D-27.94), and its process-wide
+  entry points (`pthread_create`/`exit`/`join`, `fork`, set*id, the internal signals, the stack
+  cache) forward through a `NIJI_PRIVATE` table that `ld.so` passes in `StartInfo` to the first
+  copy; `__libc_single_threaded` is 0 in it (N-4); it starts by `__niji_libc_early_init` with the
+  program's argument, environment and auxiliary vectors (environ shared until a write, N-4), no
+  rseq registration and no TLS of its own to hand to threads, before the namespace's
+  constructors. The first copy is unchanged (zero cost), the loader maps the flavour where a
+  namespace other than 0 needs `libc.so.6`; a new build product.
+
+Recommended: (a) now (smallest, zero start-up cost, no process-wide hazards), (c) as its own
+story when a program is found that needs the C library's state isolated.
+
+**Ruling (owner, 2026-12-08, #9393): option (a).** One `libc.so.6` per process, listed in every
+namespace as `ld.so` is; user libraries are isolated per namespace, the C library's state (heap,
+stdio, `errno`, locale, `environ`) is shared. The reason is the fixed-offset thread block above:
+a second copy would share it. Option (c), a second C-library flavour with its own TLS, is the
+future path when isolated C-library state is needed. In the code: `Loader::shared` (the one place
+that decides which objects every namespace shares); each namespace's list ends with link maps of
+the C library and `ld.so` (`debug::Space`), so a debugger walking `r_next` sees them in each.
+
+**2. Lookup.** Each namespace has its own object chain, global scope and `STB_GNU_UNIQUE` table;
+objects are matched by `DT_SONAME`, given name and `(st_dev, st_ino)` within the namespace only
+(the shared objects of item 1 match in every namespace). The global scope of a namespace other
+than 0 is the root of its first `dlmopen` and that root's dependencies (N-2, N-7), as a program's;
+later objects are local. `RTLD_GLOBAL` with a namespace other than 0 is refused with
+`invalid mode` (N-6, N-7; lifting it would be a difference with no known user). `dlopen` loads into the caller's namespace (N-11); `RTLD_DEFAULT`
+and `RTLD_NEXT` search it; a handle searches its own local scope whatever the
+caller's namespace (N-2); `dlopen(NULL)` is the program's handle from any namespace;
+`dlmopen(LM_ID_BASE, …)` is `dlopen`.
+
+**3. TLS, readers, `dlinfo`, `dlclose`.** Module IDs stay one process-wide space (N-8);
+`dl_iterate_phdr`, `_dl_find_object` and `dladdr` see every namespace's objects, each once (as
+built, leg 3: the reference's `dl_iterate_phdr` lists the caller's namespace only, N-9; listing it
+per caller needs the caller's address at the entry, as `dlopen` has, so the wider list is a
+differences row with COMPAT-50 registered, and the narrower one is the flag's design), so
+`_dl_find_object` and `dladdr` search every namespace (N-3: unwinding through an object of any namespace works with the
+`_dl_find_object` unwinder). `RTLD_DI_LMID` gives the namespace's id; ids are reused lowest first
+once a namespace is empty (N-5); `dlclose` of a namespace's last object empties it, its `r_next`
+entry stays with `r_map` NULL (N-9) and its tables go back to the loader.
+
+**4. Number of namespaces.** No fixed cap (R14-11 (a)): the namespace table grows in the loader's
+on-first-use mapping (D-27.37). Where the reference fails (`no more namespaces available for
+dlmopen()` from the 16th namespace), libniji succeeds: a differences row. Error texts and modes are
+otherwise the reference's (N-6).
+
+**5. Start-up cost.** Nothing at start: namespace 0 is the existing chain, scope and unique table;
+the namespace table is made by the first `dlmopen` of another namespace, and `r_next` stays NULL
+until then. The start-up bounds must not move (checked as §9 of the developer flow says).
+
+**Tests** (s27_1_c_2, s27_1_c_7, s27_4_c_0): two copies of a library with a global counter; `dlsym`
+across namespaces failing with the reference's texts; the libc-state table of N-4 as item 1's
+ruling decides it; `backtrace` through an object of namespace 1; `dl_iterate_phdr` per caller;
+GDB in batch mode listing both namespaces through `r_next`; the N-5/N-6 refusals; the probe run
+under libniji's `ld.so` (`NIJI_LDSO`) compared with the reference row by row. Decision D-27.110.
+As built (leg 3): `crates/ld/tests/dlopen.rs` `s27_1_c_2_dlmopen_namespaces`, one C program that
+the reference also passes (only the C library check flips, ruling #9393), covers N-1, N-2, N-3,
+N-5 (id reuse), N-6, N-7, N-9 (`r_next` lists) and N-11 and runs gdb; the unwinding is libgcc's
+(`_Unwind_Backtrace`, as C++ exceptions use it), since libniji's `backtrace` unwinds through the
+program and the C library only (spec §2.7, D-2.7) whichever namespace an object is in.
+
 ## 12. Lazy binding
 
 `JUMP_SLOT` entries initially point at the object's PLT stub as linked; `GOT[1]` gets the object,

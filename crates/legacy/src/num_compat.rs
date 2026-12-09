@@ -12,7 +12,7 @@ use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
-use niji::num::parse::{parse_f64_short,parse_float, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
+use niji::num::parse::{parse_float_bits, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -229,11 +229,12 @@ pub fn atol<T: Unit>(s: &[T]) -> i64 {
 /// The `strtod` family in format `fmt` with the locale's radix `radix` (D-8.3): the value's
 /// bits and the `errno` to report (`ERANGE` on overflow and underflow). Rounds in `m`'s
 /// rounding mode and raises the exceptions the rounding signals in `m` (D-8.12).
+#[inline(always)]
 pub fn strto_float<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[T]) -> (u128, Option<Errno>) {
-    let p = parse_float(s, radix, fmt, mode_of(m), Dialect::C99);
+    let p = parse_float_bits(s, radix, fmt, mode_of(m), Dialect::C99);
     end_at::<T>(end, addr, p.used);
     raise_signals(m, p.signals());
-    (p.value.pack(fmt), (p.range != FloatRange::Ok).then_some(Errno::ERANGE))
+    (p.bits, (p.range != FloatRange::Ok).then_some(Errno::ERANGE))
 }
 
 /// `strtof`.
@@ -244,26 +245,15 @@ pub fn strtof<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, m: &impl 
 
 /// `strtod`.
 pub fn strtod<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[T]) -> (f64, Option<Errno>) {
-    // Short decimals first, in one pass: exact or one correctly rounded IEEE operation, no ERANGE
-    // (WL-HOT-SEQ, STRTOD-FAST). That operation runs in the caller's environment and raises
-    // inexact itself, exactly when the result is inexact; it cannot overflow or underflow (D-8.12).
-    if let Some((x, used)) = parse_f64_short(s, radix, mode_of(m)) {
-        end_at::<T>(end, addr, used);
-        return (x, None);
-    }
     let (b, e) = strto_float(s, addr, end, Format::F64, m, radix);
     (f64::from_bits(b as u64), e)
 }
 
 /// `atof`: `strtod(s, NULL)`, exceptions included.
 pub fn atof<T: Unit>(s: &[T], m: &impl Machine, radix: &[T]) -> f64 {
-    let mode = mode_of(m);
-    if let Some((x, _)) = parse_f64_short(s, radix, mode) {
-        return x;
-    }
-    let p = parse_float(s, radix, Format::F64, mode, Dialect::C99);
+    let p = parse_float_bits(s, radix, Format::F64, mode_of(m), Dialect::C99);
     raise_signals(m, p.signals());
-    f64::from_bits(p.value.pack(Format::F64) as u64)
+    f64::from_bits(p.bits as u64)
 }
 
 /// A `float` argument as a value.

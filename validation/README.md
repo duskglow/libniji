@@ -554,6 +554,11 @@ are held at their recorded level in `validation/wl_holds.tsv` (per CPU class; th
 rerun of next stays within it; a ratchet, never loosened; a held row at or below 1.10x drops its hold: HOLD-RELEASE). Self-test: `wl_verdict_test.sh`. One `cargo xtask so` per sha caches both
 product sets. **Static stays measured**: `wl_kits.sh <sha>` (glibc, static, dynamic) is the nightly and release-candidate
 sweep and reports the same rule for both kits; a static regression there opens a story and does not block a gate.
+**The sweep names its host and input** (D-X.207): its verdict is the release verdict only from the Zen 1 host (its CPU
+model) on the pinned tree (tree.tar's sha256, an extracted tree equal to it, and the directory order of that host's
+file system); `wl_kits.py` prints a `release scope` line and marks the verdict of any other host or tree ADVISORY,
+because the tree rows and the instruction rows follow the host (WL-KITS-RED-CAUSES G3). sed-s's launch-context
+dependence is printed under its row.
 `wl_gate.sh` (timing hosts) stays on the static kit.
 
 ### wl_count.sh: counters of a branch in one call (WL-COUNT, 2026-10-10)

@@ -1,0 +1,20 @@
+# DL-22 DL-NAMESPACES plants: each mutates one namespace mechanism; crates/ld/tests/dlopen.rs
+# s27_1_c_2_dlmopen_namespaces must fail (the check number it is expected to stop at in the comment).
+# The C library not recognised as shared: namespace 1 loads a second copy (check 32 or earlier).
+ns-libc-index | crates/boundary/src/ld/dlopen.rs | lit:if j != 0 && j == self.libc { ==> if j != 0 && j == usize::MAX { | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# The C library never looked up before the first load into namespace 1.
+ns-libc-of | crates/boundary/src/ld/dlopen.rs | lit:        libc_of(l); ==> | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# The shared tail in the wrong order (check 55).
+ns-libc-tail | crates/boundary/src/ld/dlopen.rs | lit:let at = usize::from(j != l.libc); ==> let at = usize::from(j == l.libc); | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# Matching ignores namespaces: the second LM_ID_NEWLM finds the first copy (check 2).
+ns-in-space | crates/boundary/src/ld/dlopen.rs | lit:|nd| nd.ns == self.space) ==> |_nd| true) | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# An emptied namespace's id never reused (check 62).
+ns-reuse | crates/boundary/src/ld/debug.rs | lit:s.head() == 0 && s.root().is_none() ==> false && s.root().is_none() | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# dlinfo(RTLD_DI_LMID) always 0 (check 6).
+ns-lmid | crates/boundary/src/ld/dlopen/dladdr.rs | lit:RTLD_DI_LMID => put(arg, i64::from(v.ns(i))), ==> RTLD_DI_LMID => put(arg, 0), | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# dlopen from inside a namespace loads into the base one (check 30).
+ns-caller | crates/boundary/src/ld/dlopen.rs | lit:.map_or(0, |nd| nd.ns), ==> .map_or(0, |_nd| 0), | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# A namespace's global scope without its root's local scope: a later object cannot bind to the root (check 17).
+ns-local-scope | crates/boundary/src/ld/dlopen.rs | lit:for &o in &local[..llen] { ==> for &o in &local[..0] { | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# Address lookups skip the other namespaces' chains (check 40).
+ns-find-spaces | crates/boundary/src/ld/dlopen.rs | lit:if head == 0 { None } else { self.find_past(head, pred) } ==> { let _ = (head, &pred); None } | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check

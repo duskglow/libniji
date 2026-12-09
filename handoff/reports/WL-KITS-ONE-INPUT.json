@@ -1,0 +1,17 @@
+{"task": "WL-KITS-ONE-INPUT",
+ "result": "The wl_kits release sweep names its host and pinned input (D-X.207): RELEASE VERDICT only from the Zen 1 CPU on the pinned tree.tar sha256, matching extracted tree and directory order; any other host or tree prints the same verdict marked ADVISORY; sed-s's launch-context note printed under its row; no threshold or rule changed",
+ "branch": "task/wl-kits-one-input",
+ "head": "805ac3aac",
+ "jobs": [{"host": "shiki", "label": "wl-kits-one-input-gate"}, {"host": "shiki", "label": "wl-kits-one-input-plants"}],
+ "rulings": [],
+ "informational": [
+   "One shipped tree.tar would not make the verdict host-independent: the same tar lists in another directory order on another ext4 (keke vs shiki), and order moves counts (host du -s, identical content, shiki: ext4 334 faults, tmpfs 308); instruction rows follow the CPU (printf-loop dynamic 1.395 Skylake-SP vs 1.837 Zen 1). Flag #9521 (info).",
+   "wl_kits.sh's 8 new lines have no self-test (no validation build trees on shiki, so no real sweep was run on the role); the first nightly after landing shows the 'wl_kits: input' log line and the 'release scope' line.",
+   "Demonstrated on real tables with the new wl_kits.py: keke's 20ab6d4fb raw.tsv + keke's facts -> RELEASE VERDICT (static FAIL 4, dynamic FAIL 24); mei's 1a87f7fb5 raw.tsv + mei's facts -> the same lines marked ADVISORY.",
+   "Plants on a Python-only change rebuilt the products for all 14 plants (14 of 14 plants read them) although none touches Rust or C."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "tooling", "what": "wl_kits release verdict scoped to the named host and pinned input (host-dependent verdicts become ADVISORY instead of conflicting)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "coverage", "what": "validation/wl_kits_test.sh checks (scope, tree check, row note)", "before": 7, "after": 23, "unit": "checks", "measured": true}
+ ]}

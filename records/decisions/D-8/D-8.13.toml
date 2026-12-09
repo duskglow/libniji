@@ -1,0 +1,8 @@
+id = "D-8.13"
+section = "s08"
+spec = "§8.2, §8.3, §12.7"
+ann = "ARB"
+status = "active"
+body = '''
+**One float-parse core** (STRTOD-PARSE-CORE; design C of the stdio engine analysis, adopted by the owner 2026-12-09). `strtof`, `strtod`, `strtold`, the `wcsto*` and `_l` forms, `atof` and the scanf float conversions share `num::parse::parse_float_bits`, which returns the format's encoding. One pass reads the first 19 significant digits into `w` (later nonzero digits set `truncated`). Then: Clinger's exact fast path (W. D. Clinger, PLDI 1990) to nearest for `double` (`w <= 2^53`, `\|q\| <= 22`) and `float` (`w <= 2^24`, `\|q\| <= 10`), one IEEE operation that raises its own inexact (D-8.12); otherwise the product of Eisel and Lemire (D. Lemire, SP&E 51(8), 2021): `w` times a 128-bit `5^q` (`-343 <= q <= 308`; the table is computed at compile time from the definition and checked there, 10.4 KiB), generalized here to every rounding mode and to x87 by an error bound: the exact value lies in `[H, H + err)` units of the product's top 128 bits (`err` 2, or `2^(64 + lz) + 3` when truncated), and when that interval keeps every bit down to the first bit below the precision, `H` with a sticky bit rounds as the value does (no dyadic value lies inside it). Exact values round exactly: `0 <= q <= 55` (exact `5^q`) and `5^-q` dividing `w` (`q >= -27`, the modular-inverse divisibility test, Hacker's Delight §10-17). The rest (binary128, x87 outside the table or truncated, an interval that straddles) takes the big-number path (D-8.11). The separate `strtod` short tier is removed. Checked against the big-number path in all four modes: 10^7 random inputs per format (`NIJI_FLOAT_XCHECK`; near-midpoint cuts among them) and published hard cases.
+'''

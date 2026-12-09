@@ -1,0 +1,36 @@
+{
+  "task": "LIBM-DESIGN-ANALYSIS",
+  "result": "Design analysis delivered: long double 100-1170x rows are compositions bypassing existing cores (wide.rs:366-866); recommended design (d) = one core layer per precision + rounding test valid in every mode; prototypes counted (sinhl 42,278 -> 209, expl 582 -> 176, pow RU 853 -> 149.5), 0 wrong in 6.8e7 samples and exhaustive float RN/RU",
+  "branch": "task/libm-design-analysis",
+  "head": "730c9aaf7",
+  "jobs": [
+    {"host": "keke", "label": "libm-design-analysis-counts-2"},
+    {"host": "keke", "label": "libm-design-analysis-counts"},
+    {"host": "keke", "label": "libm-design-analysis-exh"},
+    {"host": "keke", "label": "libm-design-analysis-niji"}
+  ],
+  "rulings": [
+    {"item": "Adopt design (d) as the libm architecture: core layer per precision, heads compose cores, one mode-agnostic rounding test, mp as the single last tier", "recommendation": "adopt; migrate long double compositions first (M1 hyperbolics, M2 powl)"},
+    {"item": "Long double substrate for quick phases", "recommendation": "double-double on SSE/FMA where measured faster (expl 176 vs integer tier 582); keep integer limbs for _Float128"},
+    {"item": "Directed modes in place without MXCSR read (extends D-10.94 to every head); unmasked-trap handling", "recommendation": "keep one stmxcsr all-masked check (~3 instr), cold path for unmasked traps"},
+    {"item": "SSE4.1 roundsd for mode-independent reduction", "recommendation": "FMA build only; SSE2 baseline keeps shift trick plus round-to-nearest check"},
+    {"item": "float: rounding test (9-10 instr) or exception lists (design a)", "recommendation": "per function from a 4-mode exhaustive sweep: bare kernel when the exception union is empty, else test or a shorter compare list"},
+    {"item": "Double hard cases: keep mp (Ziv) or proven accurate phases with worst-case tables", "recommendation": "keep mp until fallback rate x mp cost is shown to matter"},
+    {"item": "Retire duplicate tiers as each family moves (M5)", "recommendation": "yes, one family per story, ratchet on every row"},
+    {"item": "Close #1915 (FMA dispatch)", "recommendation": "close as resolved by #2214, D-10.25, D-10.50"}
+  ],
+  "informational": [
+    "Brief allowed musl/BSD/CORE-MATH source; corrected by coordinator note on #9443 (CLEAN-ROOM-PAPERS); no libc/libm source read",
+    "Review pack is on liella-ops origin/main (0f0b917) but not in the local checkout; read with git show",
+    "ssh chisato fails host-key verification (not bypassed)",
+    "fmod, round, ldexp and other exact operations still have no bench rows (migration step M9)",
+    "RD/RZ exhaustive float sweeps and SSE2-build counts not run; x87-ending prototypes need a timing row before M3"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "analysis only; no product code changed", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "sinhl per call, prototype (d) on shared dd core vs libniji today (same harness, Zen 1)", "before": 42278.5, "after": 208.9, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "expl per call, prototype dd core vs libniji integer tier", "before": 582.0, "after": 176.0, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "pow round-upward per call, prototype (d) vs libniji today", "before": 853.0, "after": 149.5, "unit": "instr/call", "measured": true}
+  ]
+}

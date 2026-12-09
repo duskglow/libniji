@@ -53,6 +53,8 @@ struct FakePages {
     limit: Cell<Option<usize>>,
     /// Run once at the heap's next [`RacePoint::RemotePinned`] (another "thread's" calls there).
     hook: RefCell<Option<Hook>>,
+    /// Where [`FakePages::hook`] runs (`RemotePinned` unless a test says otherwise).
+    hook_at: Cell<RacePoint>,
 }
 
 type Hook = Box<dyn FnOnce(&FakePages)>;
@@ -105,6 +107,7 @@ impl FakePages {
             slots: Default::default(),
             limit: Cell::new(None),
             hook: RefCell::new(None),
+            hook_at: Cell::new(RacePoint::RemotePinned),
         }
     }
     fn mapping_of(&self, addr: usize) -> (usize, Mapping) {
@@ -210,7 +213,9 @@ impl Pages for FakePages {
         Some(&self.slots[self.thread.get()])
     }
     fn race_point(&self, at: RacePoint) {
-        assert_eq!(at, RacePoint::RemotePinned);
+        if at != self.hook_at.get() {
+            return;
+        }
         let hook = self.hook.borrow_mut().take();
         if let Some(f) = hook {
             f(self);
@@ -973,6 +978,42 @@ fn a_remote_free_landing_after_the_owners_scan_is_collected_later() {
 }
 
 #[test]
+fn a_remote_double_free_whose_slab_moved_its_bitmap_is_refused() {
+    // Clauses: s3_1_f_3 (D-3.32: a remote free checks after its pin that the slab's bitmap slot is
+    // the one it read; a double free racing the slab's release and new placement is refused).
+    let _wd = Watchdog::new("a_remote_double_free_whose_slab_moved_its_bitmap_is_refused", 30);
+    let heap = Rc::new(Heap::new());
+    let pages = FakePages::new();
+    // Thread 0 fills its first 48-byte slab (5461 blocks) and starts a second one, then frees
+    // every block of the first but `x`: the first slab is no longer current and holds one block.
+    let blocks: Vec<_> = (0..6000).map(|_| heap.alloc(&CSys, &pages, 48, ALIGN).unwrap().addr).collect();
+    let first = blocks[0] & !((1 << 18) - 1);
+    let x = blocks[0];
+    for &p in blocks[1..].iter().filter(|&&p| p & !((1 << 18) - 1) == first) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    // Thread 1 frees x. After its check of x's bit and before its pin, thread 0 frees x too (the
+    // slab empties and goes home) and a 16-byte block takes the slab again: a 16-byte class needs
+    // a 2 KiB bitmap, longer than the 48-byte class's 1 KiB slot, so the slab gets a new slot.
+    let h = Rc::clone(&heap);
+    pages.hook_at.set(RacePoint::RemoteChecked);
+    *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+        p.thread.set(0);
+        h.free(&CSys, p, x).unwrap();
+        let y = h.alloc(&CSys, p, 16, ALIGN).unwrap().addr;
+        assert_eq!(y & !((1 << 18) - 1), first, "the emptied slab is taken again");
+        p.thread.set(1);
+    }));
+    pages.thread.set(1);
+    assert_eq!(heap.free(&CSys, &pages, x), Err(Misuse::DoubleFree), "a free whose slab moved its bitmap was taken");
+    assert!(pages.hook.borrow().is_none(), "the race point was reached");
+    // The refused free gave its pin back: the slab's 16-byte blocks still come and go.
+    pages.thread.set(0);
+    let z = heap.alloc(&CSys, &pages, 16, ALIGN).unwrap().addr;
+    heap.free(&CSys, &pages, z).unwrap();
+}
+
+#[test]
 fn a_refused_remote_double_free_leaves_no_pin_behind() {
     // Clauses: s3_1_f_3 (D-3.15: a refused remote free gives its pin back, or the slab never goes home).
     let _wd = Watchdog::new("a_refused_remote_double_free_leaves_no_pin_behind", 30);
@@ -1405,7 +1446,11 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
         assert!(b.usable >= n, "a resized block holds its request");
         if copied {
             moves += 1;
-            assert!(b.usable >= (MID_GROWTH * n).min(MAX_SMALL), "a block moved upward gets about four times the request: {n} -> {}", b.usable);
+            assert!(b.usable >= MID_GROWTH * n, "a block moved upward gets about four times the request: {n} -> {}", b.usable);
+            // A forecast past the largest class is a mapping of its own (D-3.30), not the
+            // largest class: the 64 KiB block it was cut to stayed behind, filled, when the next
+            // move copied it into a mapping.
+            assert_eq!(pages.maps.borrow().contains_key(&b.addr), MID_GROWTH * n > MAX_SMALL, "{n}: a large block exactly when the forecast is above MAX_SMALL");
             // Resized again to the request it was forecast for, it stays where it is.
             let mut back = false;
             let same = heap.resize(&CSys, &pages, b.addr, n, |_, _, _| back = true).unwrap().unwrap();
@@ -1414,10 +1459,19 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
         (p, usable) = (b.addr, b.usable);
     }
     assert_eq!(moves, 2, "two moves: 3280 and 16605 (REALLOC-GROW)");
-    assert_eq!(usable, MAX_SMALL, "the forecast stops at the largest small class");
-    // Above MAX_SMALL the request is exact: a large block is mapped for its own length.
-    let big = heap.resize(&CSys, &pages, p, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
-    assert!(big.usable < 2 * MAX_SMALL, "no forecast for a large block");
+    assert_eq!(usable, (MID_GROWTH * 16605).next_multiple_of(PAGE), "the second move maps the forecast of 16605 (D-3.30)");
+    // Past MAX_SMALL the forecast block serves the request where it is; beyond its length the
+    // request is exact and the block is remapped, never copied.
+    let mut copied = false;
+    let big = heap.resize(&CSys, &pages, p, MAX_SMALL + 1, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(!copied && big.addr == p, "a forecast block serves MAX_SMALL + 1 in place");
+    let big = heap.resize(&CSys, &pages, big.addr, 2 * MAX_SMALL, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(!copied, "a large block grows by remap, not a copy");
+    assert!(big.usable < 3 * MAX_SMALL, "no forecast for a large block");
+    // Shrunk to a size whose forecast is no longer this long, it moves back into a slab.
+    let small = heap.resize(&CSys, &pages, big.addr, 8000, |_, _, _| copied = true).unwrap().unwrap();
+    assert!(copied && !pages.maps.borrow().contains_key(&small.addr), "a large block shrunk to 8000 bytes moves into a slab");
+    let big = heap.resize(&CSys, &pages, small.addr, MAX_SMALL + 1, |_, _, _| {}).unwrap().unwrap();
     // A large block whose remap fails is copied into a new mapping, never kept at its old
     // length while reported grown.
     *pages.fail_at.borrow_mut() = Some(*pages.calls.borrow());

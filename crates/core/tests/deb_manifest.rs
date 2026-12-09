@@ -203,6 +203,17 @@ fn tables_are_sorted_well_formed_and_name_built_products() {
 }
 
 #[test]
+fn check_system_fails_a_package_set_on_the_loader_prefix_verdict() {
+    // no spec clause (packaging; ruling #9436): section 2 of check-system.sh fails the system packages when
+    // tools/deb/loader-prefix.sh rejects their loader (its own cases: xtask/tests/deb_loader_prefix.rs).
+    let text = std::fs::read_to_string(root().join("tools/deb/check-system.sh")).expect("read check-system.sh");
+    let call = text.lines().map(str::trim).any(|l| {
+        l.starts_with("why=$(sh \"$here/loader-prefix.sh\" \"$lib/ld-linux-x86-64.so.2\")") && l.ends_with("|| fail \"$why\"")
+    });
+    assert!(call, "check-system.sh does not fail the package set on loader-prefix.sh's verdict for its loader");
+}
+
+#[test]
 fn a_package_that_ships_programs_lists_them_in_its_description() {
     // no spec clause (packaging; PKG-COEXIST-SERIAL): a description naming programs by hand went stale
     // (libc-bin shipped locale and localedef while its text said otherwise); `$programs` is filled from

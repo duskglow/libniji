@@ -49,5 +49,11 @@ below; LOCPATH holds `de_DE.ISO-8859-1`, `en_US.UTF-8`, `ru_RU.KOI8-R` compiled 
 the 16-bit ones `*__ctype_*_loc()`'s, the 32-bit ones a locale file's items, else the "C" tables. Left (D-5.13,
 docs/differences-from-glibc.md): before the first change of the global `LC_CTYPE` the objects point at libniji's own
 copies of the "C" tables (same contents, other addresses), and the built-in `"C.UTF-8"` gives the "C" 32-bit tables.
+Its own 32-bit tables for `"C.UTF-8"` are not built because nothing is known to read them (LOCALE-SMALL-PARITY,
+2026-12-08). A `readelf --dyn-syms` survey of a trixie root (mmdebstrap `standard` plus 23 large packages: 642 packages,
+2349 ELF objects, libc excluded) finds no object that references any of the six names, either as an undefined symbol or as a
+COPY definition. The same survey finds the three COPY definitions of a test program built to bind them. Re-probed on the
+2.39 reference: under `"C.UTF-8"` the `__ctype32_*` pointers move to tables whose 0..255 entries hash the same as
+en_US.UTF-8's (`__ctype32_b[0xe9]` = 0x08c6, `__ctype32_toupper[0xe9]` = 0xc9), as the table above records.
 Proof: `conformance/c/s05_ctype_legacy_objects.c` (both libraries; every row above except the UTF-8 and KOI8-R ones, which
 share the locale-file path of the de row).

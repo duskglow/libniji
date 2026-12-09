@@ -3,8 +3,12 @@
 # WL_DEFS lines: name|command. In a command, @ is the kit's bin directory; the command runs
 # from the work directory ($WL/work) and writes its result to standard output (the runner
 # sends it to /dev/null for timing and to md5sum for the output check). Inputs are generated
-# once by wl_prep.sh and shipped to every host, so every host and every variant sees the same
-# bytes. tree = /usr/include and /usr/share/man of Zen 1 host. en_US.UTF-8 rows exercise rule-based collation (strcoll); the locale is in the hosts' locale archive.
+# once per host by wl_prep.sh (and shipped from it to the timing hosts), so every variant on one host sees the same
+# bytes. words*.txt are generated from a fixed seed; tree.tar is `/usr/include` and `/usr/share/man` of the host that
+# made it, so it differs between build hosts (and an extracted tree's directory order differs per file system): a
+# table of the tree rows (ls-*, du, tar-*) is comparable only within one host. The release sweep's input is pinned
+# (wl_kits.py, D-X.207: the Zen 1 host's tree.tar and tree). en_US.UTF-8 rows exercise rule-based collation (strcoll); the locale is in the hosts' locale archive.
+# sed-s: its page-fault ratio depends on the launch form (the `env` launch here; wl_kits.py ROW_NOTES, D-X.207).
 WL_DEFS=(
     "sort-C|env LC_ALL=C @/sort words.txt"
     "sort-utf8|env LC_ALL=C.UTF-8 @/sort -k1,1 words.txt"

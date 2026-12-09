@@ -1,0 +1,12 @@
+id = "COMPAT-50"
+behaviour = "`dl_iterate_phdr` with `dlmopen` namespaces (§27.1; DL-22 `DL-NAMESPACES`)"
+glibc = "Called from the program, only the base namespace's objects, before and after a `dlmopen` (black-box probe N-9, `tools/probe/dl/namespaces`)"
+liella = "Every loaded object of every namespace, each once (the shared C library and `ld.so` once), whichever namespace calls"
+restore = "A tunable that makes `dl_iterate_phdr` list only the caller's namespace (the caller's address taken at the entry, as `dlopen`'s is). Registered only: no program is known to rely on the narrower list"
+cost = "none expected on the default path: the flag would be read once per `dl_iterate_phdr` call only while a namespace other than 0 exists"
+status = "registered"
+decisions = ["D-27.110"]
+story = "DL-NAMESPACES"
+date = "2026-12-08"
+body = '''
+'''

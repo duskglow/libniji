@@ -1,0 +1,105 @@
+{
+ "task": "LS-HEAP-FOOTPRINT-2",
+ "result": "D-3.30 + D-3.32 design M on the final head: static ls-l-enUS 3004 -> 2764 page faults (1.132 -> 1.041x glibc, Skylake-SP), ls-lR 0.927x, du 0.932x with instructions:u below base; gate2 green (2495), plants 10/10, full-profile hot_text green",
+ "branch": "task/ls-heap-footprint-2",
+ "head": "044d1aa13",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-2-gate2"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-2-plants"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-2-counts2"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-2-percall"
+  },
+  {
+   "host": "mei",
+   "label": "ls-heap-footprint-2-fullprof"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Zen 1 ls-l-enUS row not measured (ruling #9569/#9587: land on the Skylake-SP evidence; the first nightly after landing measures it, owe #362); estimate 3564 -> about 3324 of 3130 (about 1.06)",
+  "start-up layout: heap sections in bin 0 +697 B (place_bits 508 new, refill +174, collect +59); bin 0 60984 B incl. 1534 filler; hot_text_products green in the direct gate and with NIJI_FULL_PROFILE=1; cargo xtask test (whole workspace) left to the train (FULL); bins from script jobs ls-heap-footprint-2-binsbase/-binshead (evidence only)",
+  "cbench_malloc on the final head (percall, host load 30-37): libniji rows +0.0..+4.4 instr/call over before, glibc column +0.1..+11.2 over percall3 on the same unchanged library: a load shift in the counting; percall3 on the identical heap.rs (sha256) had every row <= before (heap_mix_real 144.0 -> 143.8)",
+  "tar-c static faults 426 (423..426 over two jobs) vs base 422..433, glibc 400: inside base spread, 1.065x",
+  "residual about 11 heap pages per run on Skylake-SP: per-class pages of segregated storage plus the file table's first block (HEAP-DESIGN-ANALYSIS F3)",
+  "clippy prints a repo-wide warning: the MSRV in clippy.toml and Cargo.toml differ (1.85.0 used); not from this branch",
+  "FIRST_BOUND (heap_meta_products, first malloc 12) measured 4 at 5f3cdcd30; base value unknown, not tightened"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "ls-l-enUS static page faults (wl_count, Skylake-SP)",
+   "before": 3004,
+   "after": 2764,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "ls-lR static page faults (wl_count, Skylake-SP)",
+   "before": 2784,
+   "after": 2554,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "du static page faults (wl_count, Skylake-SP)",
+   "before": 2934,
+   "after": 2884,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "sed-s static page faults (wl_count, Skylake-SP)",
+   "before": 237,
+   "after": 227,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "du static instructions:u (wl_count, Skylake-SP)",
+   "before": 79242175,
+   "after": 79111249,
+   "unit": "instructions",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "cbench_malloc heap_mix_real libniji instructions per call (Skylake-SP)",
+   "before": 144.0,
+   "after": 143.8,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "heap metadata pages after init (heap_meta_products)",
+   "before": 7,
+   "after": 2,
+   "unit": "pages",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "heap code bytes in start-up layout bin 0 (place_bits, refill, collect; run on each class first slab); start-up layout tests green",
+   "before": 0,
+   "after": 697,
+   "unit": "bytes",
+   "measured": true
+  }
+ ]
+}

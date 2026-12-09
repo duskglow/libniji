@@ -1,0 +1,48 @@
+{
+ "task": "REGEX-ENOMEM-CANARY",
+ "result": "test side: the repeated-failure pattern in regex_enomem now has a stated size bound (1 << 16 units, made before the limit) instead of twice a first failure that the libniji heap's state decides; native pass 20/20, 1000/1000 direct native children, host 20/20, plants 2/2",
+ "branch": "task/regex-enomem-canary",
+ "head": "62d1608b9",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "regex-enomem-canary-gate-c"
+  },
+  {
+   "host": "mei",
+   "label": "regex-enomem-canary-native20-c"
+  },
+  {
+   "host": "mei",
+   "label": "regex-enomem-canary-plants-c"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "The canary log's line 13785 is nextest's summary repeating the one failure (1911/4886, tests-native-nextest); the test failed once in that gate, not twice.",
+  "Not reproduced on 33afa152e: 0/2200 direct native children (40-way parallel included), 0/1 native pass; the mechanism of the gate's exit 12 is inferred from the measured edge (first native failure at 256-1024 units vs 32768 with the test binary's own heap), not observed. The suspect heap commits were not bisected (no reproducer to bisect with).",
+  "Heap follow-up candidate (not done; nothing wider in this story): Heap::map_large returns failure without unmapping the calling thread's kept large blocks (up to 4 / 64 MiB), so under RLIMIT_AS malloc can answer NULL while free mappings it holds would make the request fit; after one failed 3 KB regcomp a libniji process could not allocate 786 KB (measured, job regex-enomem-canary-native20 on e95cd4f3e).",
+  "precheck/jobs need the role synced with liella-ops tools/sync_role.sh; a plain rsync leaves no .synced/.changed (affected refuses, precheck head RED). Jobs -b were rerun as -c after the official sync.",
+  "Before: canary gate mei:~/logs/ci-gate-33afa152e-1796803428.affected.log line 10786 (exit 12, 0.041 s); the first revision of this fix (e95cd4f3e, job regex-enomem-canary-native20) failed 20/20 in the native pass (the 786 KB pattern text itself could not be allocated under the limit), fixed in c6a15768d.",
+  "precheck GREEN on 62d1608b9 (35 checks) with --jobs regex-enomem-canary-gate-c,regex-enomem-canary-plants-c,regex-enomem-canary-native20-c; native20-c has no ~/logs/.tested record (jobrun kind test), so precheck did not judge its content: it ran after the sync_role.sh sync of 62d1608b9 (native pass 20/20, 1000/1000 direct native children, host 20/20). The branch tip adds only this report (handoff/)."
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "unblock",
+   "what": "canary red on next (regex_enomem native pass): test margin fixed",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "correctness",
+   "what": "regex_enomem native-pass runs passing in a row on the fix head",
+   "before": null,
+   "after": 20,
+   "unit": "runs of 20",
+   "measured": true
+  }
+ ]
+}

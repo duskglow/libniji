@@ -1,6 +1,7 @@
 /* Class machine: the dlopen, dlsym and dlvsym entries (phase 14 DL-16a and DL-16b,
  * plan/ph14/dl-16-dlopen.md §1 and §2, the caller-address seam). dlopen(file, mode) tail-calls
- * niji_dl_open(file, mode, caller), dlsym(handle, name) tail-calls
+ * niji_dl_open(file, mode, caller), dlmopen(lmid, file, mode) tail-calls
+ * niji_dl_mopen(lmid, file, mode, caller), dlsym(handle, name) tail-calls
  * niji_dl_sym(handle, name, NULL, caller) and dlvsym(handle, name, version) tail-calls
  * niji_dl_sym(handle, name, version, caller), with caller = the entry's own return address: the
  * address in the calling object that dlopen's search uses as its requester and that RTLD_NEXT and
@@ -20,6 +21,19 @@ dlopen:
 	jmp niji_dl_open
 	.cfi_endproc
 	.size dlopen, .-dlopen
+
+	/* dlmopen(lmid, file, mode) tail-calls niji_dl_mopen(lmid, file, mode, caller) (DL-22). */
+	.section .text.dlmopen,"ax",@progbits
+	.hidden niji_dl_mopen
+	.globl dlmopen
+	.type dlmopen, @function
+	.p2align 6
+dlmopen:
+	.cfi_startproc
+	movq (%rsp), %rcx
+	jmp niji_dl_mopen
+	.cfi_endproc
+	.size dlmopen, .-dlmopen
 
 	.section .text.dlsym,"ax",@progbits
 	.hidden niji_dl_sym

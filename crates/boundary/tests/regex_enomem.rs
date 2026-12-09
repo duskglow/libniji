@@ -23,14 +23,24 @@ const REG_ESPACE: i32 = 12;
 const REG_NOMATCH: i32 = 1;
 /// Address space the child may add to its size at the time of the limit.
 const HEADROOM: u64 = 6 << 20;
+/// The shortest pattern (in `((a|b)(c|d))` units, 12 bytes each) the repeated failures use: twice
+/// the first size that fails under `HEADROOM` when the test binary's own heap serves the process
+/// (`1 << 15` units, 384 KiB, measured on the Skylake-SP build host), so its program alone needs
+/// more than the headroom. In a libniji process the first failure comes at 256 to 1024 units
+/// (heap reservation steps, not the program's size), and twice that is not past the edge for
+/// certain (REGEX-ENOMEM-CANARY).
+const PAST_EDGE_UNITS: usize = 1 << 16;
 
 fn empty() -> regex_t {
     regex_t { buffer: 0, allocated: 0, used: 0, syntax: 0, fastmap: 0, translate: 0, re_nsub: 0, can_be_null: [0] }
 }
 
 fn compile(text: &str) -> (regex_t, i32) {
+    compile_c(&std::ffi::CString::new(text).unwrap())
+}
+
+fn compile_c(pat: &std::ffi::CStr) -> (regex_t, i32) {
     let mut re = empty();
-    let pat = std::ffi::CString::new(text).unwrap();
     let rc = rx::regcomp(Some(&mut re), pat.as_ptr(), REG_EXTENDED);
     (re, rc)
 }
@@ -58,6 +68,9 @@ fn body() -> i32 {
     // Warm the allocator and the formatting paths before the limit goes on.
     let (mut warm, _) = compile("(a|b)c");
     rx::regfree(Some(&mut warm));
+    // Made before the limit: after a failure the process may have less room than this pattern's
+    // own text (in a libniji process it sits at the limit then).
+    let past_edge = std::ffi::CString::new("((a|b)(c|d))".repeat(PAST_EDGE_UNITS)).unwrap();
     let base = size_bytes();
     CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: base + HEADROOM, max: RLIM_INFINITY })).unwrap();
 
@@ -80,18 +93,29 @@ fn body() -> i32 {
         return 11;
     }
 
-    // Failing again and again must not leak the partly built program. The pattern is twice
-    // the first that failed, so that it is well past the edge whatever the allocator kept.
-    let failing = ("((a|b)(c|d))".repeat(units * 2), failing.1);
+    // Failing again and again must not leak the partly built program. The pattern must be past
+    // the edge whatever the allocator holds, so it is at least `PAST_EDGE_UNITS` units long
+    // (twice the first that failed when that is longer): where the first failure comes from the
+    // heap's own reservation steps rather than the program's size, a pattern twice that one can
+    // fit once the failed compile has released its work.
+    let longer;
+    let repeat: &std::ffi::CStr = if units * 2 > PAST_EDGE_UNITS {
+        longer = std::ffi::CString::new("((a|b)(c|d))".repeat(units * 2)).unwrap();
+        &longer
+    } else {
+        &past_edge
+    };
     // A few failures first: the allocator may keep what the first ones touched.
     for _ in 0..3 {
-        if compile(&failing.0).1 != REG_ESPACE {
+        let (_, rc) = compile_c(repeat);
+        if rc != REG_ESPACE {
+            eprintln!("compile of {} bytes (first failure at {units} units) returned {rc}", repeat.count_bytes());
             return 12;
         }
     }
     let before = size_bytes();
     for _ in 0..10 {
-        let (_, rc) = compile(&failing.0);
+        let (_, rc) = compile_c(repeat);
         if rc != REG_ESPACE {
             eprintln!("repeat compile returned {rc}");
             return 12;

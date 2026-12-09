@@ -1,0 +1,17 @@
+{"task": "RESOLVER-PERF",
+ "result": "getaddrinfo_a request: libniji user instructions 57.8k -> 46.9k per request (-19%; glibc 30.8k), kernel unchanged; route netlink buffers start small and the default gai.conf policy skips decoding",
+ "branch": "task/resolver-perf",
+ "head": "798a976da",
+ "jobs": [{"host": "keke", "label": "resolver-perf-gate-2"}, {"host": "keke", "label": "resolver-perf-plants"}, {"host": "keke", "label": "resolver-perf-counts"}],
+ "rulings": [],
+ "informational": [
+   "Premise check: on keke (Zen 1, loaded) the async request CPU gap does not reproduce: libniji 369-374 us vs glibc 534-542 us per request (getrusage under perf stat); the real gap is user-space instructions (sync getaddrinfo 51-56k vs 21k), now 43-47k.",
+   "resolver-perf-gate failed only because my counts job rebuilt the role's products during it ('the products are missing'); superseded by resolver-perf-gate-2.",
+   "Next candidates with measured shares (handoff/RESOLVER-PERF.md): the 64 KiB zeroed UDP receive buffer per exchange, the address dump's 32 KiB, nss Config moves, small TryVec allocations; a saturation-register record for this row is still to be written."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "perf", "what": "getaddrinfo_a(GAI_WAIT) one request, local resolver, name-service cache on, instructions:u per request (keke)", "before": 57818, "after": 46890, "unit": "instr/request", "measured": true},
+   {"kind": "perf", "what": "getaddrinfo_a(GAI_WAIT) one request, NIJI_NSCACHE=0, instructions:u per request (keke)", "before": 54350, "after": 43425, "unit": "instr/request", "measured": true},
+   {"kind": "none", "what": "getaddrinfo_a request instructions:k per request (keke), cache on: unchanged", "before": 209614, "after": 209130, "unit": "instr/request", "measured": true}
+ ]}
