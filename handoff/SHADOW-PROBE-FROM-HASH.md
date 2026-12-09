@@ -1,51 +1,51 @@
-# SHADOW-PROBE-FROM-HASH
+# SHADOW-PROBE-FROM-HASH (run 2: SHADOW-PROBE-FROM-HASH-2)
 
-Branch `task/shadow-probe-from-hash`, code head ad5982ac7 (synced to mei:~/w/s1, tree 7bf7b501b); this note, the
-report and the fault script fix come in the commit after it.
+Branch `task/shadow-probe-from-hash-2`; code head ad5982ac7 (unchanged in run 2; later commits are handoff only).
+Role mei:~/w/s2, synced with `--base origin/next` (merge base e0eb6cee9).
 
-## Done
+## Decisions in force
 
 - `crates/boundary/src/thread.rs`: claim and lookup share one probe, `shadow_probe(head, tp, claim)`, from
-  `shadow_hash(tp)`, wrapping within the chunk, the next chunk only when one is full; lookup stops at the first empty
-  slot and never maps or writes. `carry_initial_words` returns at once when `SHADOW_HEAD` is 0 (ad5982ac7), then
-  `carry_words(&SHADOW_HEAD, tb::tp(), tb::current())`.
-- Test `crates/boundary/tests/tb_shadow_carry_probe.rs` (selftest hook `carry_faults(index)`, slots 11, 63, 0).
-- Run 4 on e963d8f3b: gate4 rc 0; plants4 4/4 CAUGHT (carry-scan-from-slot0 is the brief's plant; results in
-  `handoff/SHADOW-PROBE-FROM-HASH-plants.txt`); counts4: seq faults 150 -> 149, ls-lR 2954 -> 2944 (wl_verdict PASS),
-  startup-pair WORSE on startup_instr_c 2248 -> 2273 (+25); printf -603, setloc -846, wctype -845.
-- The +25: e963d8f3b read tp, the block and hashed before seeing that no chunk exists (the usual start); the old code
-  checked the head first. ad5982ac7 restores that order. MEASURED (counts5 on ad5982ac7): still +25 (2248 -> 2273),
-  printf -609, setloc -842, wctype -846: the hypothesis was wrong. Only this story differs from base (105 commits on next
-  since e0eb6cee9 are not in either side). Candidates: shadow_entry's claim now goes through a shared, possibly
-  not-inlined shadow_probe with a runtime `claim` flag; carry_words is a second call; the per-slot `(start + k) % SHADOWS`
-  plus `.get()?`. Check with objdump of target/niji libc (shadow_entry, carry_initial_words), then make the lookup and
-  claim each a monomorphic inlined copy (e.g. `shadow_probe::<CLAIM>` const generic, carry_words #[inline]) and
-  re-measure with startup-pair.
-- Fault probe (faults5/faults6, run directly with JOBRUN_NOQUEUE=1, seconds long; faults4 waited for misnamed kits
-  `-release` instead of `-release-dyn` and was cancelled; the script is fixed and now uses wl_count's env):
-  base e0eb6cee9 vs head e963d8f3b, `ls --version`, mei (Xeon Platinum 8151):
-  ASLR off, 64 layouts: base min/med/max 105/105/106, head 106/106/107; ASLR on, 12 runs: base 104/105/107, head
-  105/107/108. The base is flat over all 64 layouts: on this host and kit `ls --version` does not reach the slot
-  scan, so the premise's spread (124 vs 134, 182-195) was not reproduced. Head is +1 on every layout (e963d8f3b).
+  `shadow_hash(tp)`; lookup stops at the first empty slot, never maps or writes. `carry_initial_words` returns at once
+  when `SHADOW_HEAD` is 0, then `carry_words`. Test `crates/boundary/tests/tb_shadow_carry_probe.rs`; plants in
+  `handoff/SHADOW-PROBE-FROM-HASH-plants.txt` (4/4 CAUGHT, plants job shadow-probe-from-hash-2-plants).
+- Coordinator note on #9814: land if startup_instr_c is no worse on a MATCHING-profile pair and faults <= base.
 
-## Pending (run 5 on ad5982ac7; plants5 failed on a missing --dir, requeued as plants6)
+## Findings (run 2, all measured on mei, Skylake-SP)
 
-- gate5, plants6; counts5 DONE (above); startup5 (§9: `cargo xtask test`, FULL_PROFILE `hot_text_products`, then
-  `cargo xtask so` to restore the products) waits for gate5 and counts5.
+- startup_instr_c +25 was a profile mismatch, not this change. The counts base tree (~/wl/src/<sha>/target/niji) holds
+  RELEASE products (wl_prep); the role tree holds FAST ones; startup-pair links each tree's bench against whatever is
+  there. Control job shadow-probe-from-hash-2-control: e0eb6cee9's OWN source built fast at a second path vs that base:
+  startup_instr_c 2248 -> 2273 (+25 WORSE), printf -599, setloc -842, wctype -846, the same as head ad5982ac7 in counts5
+  (2273, -609, -842, -846). Intel PT: the delta is in cpu::init_with (+16), runtime::start, process::exit (codegen of
+  untouched functions). Tool gap: story STARTUP-PAIR-PROFILE-CHECK (coordinator).
+- Fast-vs-fast: head ad5982ac7 built fast (counts5) and e0eb6cee9 built fast (control) both measure 2273 against the
+  same base binary, so the change costs 0 instructions there. The direct pair job (shadow-probe-from-hash-2-pair) was
+  ended while still queued, after ruling #9843 made it moot.
+- Faults: head +1 per process start. wl counts (shadow-probe-from-hash-2-counts): seq 149 -> 150, ls-lR 2944 -> 2954
+  (10 ls runs); instructions flat (-8, -38). The previous note's "150 -> 149" had base and head swapped.
+  `ls --version` (shadow-probe-from-hash-2-faults): ASLR off, 64 layouts: base 105/105/106, head 106/106/107; ASLR on,
+  12 runs: base 104/105/107, head 105/107/108. The base is flat over all 64 layouts: the premise's spread does not exist
+  on this host and kit.
+- The +1, attributed (perf -e page-faults -d, scripts in the run's scratch): an instruction fetch on `__cxa_atexit`'s
+  page. Hot-group `layout-bins.tsv` identical; the only text symbol that changed size is `carry_initial_words` (cold),
+  2371 -> 856 bytes; everything after it moved -0x600, so `__cxa_atexit` (run at every ls start, outside the traced
+  hot group) now has a page to itself. Layout jitter (#4347). Ruling asked: #9843.
 
-## Exact next step
+## Ruling #9843: DO NOT LAND (on merit)
 
-`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate5 shadow-probe-from-hash-plants6
-shadow-probe-from-hash-startup5'`. Fix startup_instr_c (above) first: startup-pair must not say WORSE (verdict
-not WORSE). Then rerun the fault probe on the ad5982ac7 kit:
-`JOBRUN_NOQUEUE=1 ~/bin/jobrun shadow-probe-from-hash-faults7 probe -- bash <worktree>/handoff/SHADOW-PROBE-FROM-HASH-faults.sh
-e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 ad5982ac7<full sha>`: head must not exceed base (105) on any row; if it
-stays +1, find the page (perf record -e page-faults -d) before landing.
+The premise did not reproduce on mei, so the change has no measured gain, and on its head it costs +1 fault per start
+from the layout shift. The old search is slower in theory, not wrong. The branch is kept as evidence. The layout item
+(start-up-called exported entry points such as `__cxa_atexit` in the traced hot group) is on the post-series list
+with #9651.
 
-## Run 5 outcome (16:50)
+## Do not redo
 
-- gate5 rc 1: every *_products test said "the products are missing: run cargo xtask so": counts5 ran `cargo xtask so`
-  in the same ~/w/s1 while gate5 ran (my job layout, not the change). Run the next gate ALONE on s1, with no counts
-  or startup job in that tree at the same time. counts5 rc 1 = the startup-pair WORSE verdict above.
-- startup5 did not wait for gate5 (its until-loop did not hold) and was still running at hand-back; plants6 queued.
-  Treat both as unverified until re-read; rerun startup checks after the gate, in sequence.
+The +25 hunt (settled by the control); the fault attribution; plants.
+
+## Exact next step (only if the probe is revisited)
+
+After that layout item lands: merge origin/next, rerun counts
+(`bash validation/wl_count.sh --base <merge base> . seq ls-lR`) and the fault script
+`handoff/SHADOW-PROBE-FROM-HASH-faults.sh <base sha> <head sha>`. Land only if head <= base on every row and the
+premise's spread shows on some host/kit.

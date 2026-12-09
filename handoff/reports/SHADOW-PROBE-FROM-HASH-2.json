@@ -1,0 +1,19 @@
+{"task": "SHADOW-PROBE-FROM-HASH-2",
+ "result": "DO NOT LAND (ruling #9843): no measured gain (premise flat on mei over 64 layouts); head +1 fault per start from a layout shift (__cxa_atexit onto its own page); startup_instr_c +25 was a release-vs-fast pairing, not this change",
+ "branch": "task/shadow-probe-from-hash-2",
+ "head": "ad5982ac7",
+ "jobs": [{"host": "mei", "label": "shadow-probe-from-hash-2-gate2"},
+          {"host": "mei", "label": "shadow-probe-from-hash-2-plants"},
+          {"host": "mei", "label": "shadow-probe-from-hash-2-counts"},
+          {"host": "mei", "label": "shadow-probe-from-hash-2-faults"},
+          {"host": "mei", "label": "shadow-probe-from-hash-2-control"}],
+ "rulings": [{"item": "#9843 land with +1 fault or hold", "recommendation": "hold on a layout item putting start-up-called exported entries (__cxa_atexit) in the traced hot group; owner answered DO NOT LAND"}],
+ "informational": [
+   "startup-pair compared a release-profile base (~/wl/src/<sha>/target/niji from wl_prep) with a fast-profile head; control (base source built fast elsewhere) gives the same +25/-599/-842/-846; story STARTUP-PAIR-PROFILE-CHECK",
+   "previous handoff had the wl counts fault columns reversed: seq 149 -> 150, ls-lR 2944 -> 2954 (head worse)",
+   "__cxa_atexit runs at every coreutils start but lies outside the traced hot group, so any text-size change before it moves start-up faults"],
+ "refused": ["a heredoc in a Bash call (python3 - <file> <<'X'), refused by the no-heredoc hook; nothing run"],
+ "impact": [
+   {"kind": "none", "what": "not landing; branch kept as evidence", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "faults", "what": "ls --version page faults, ASLR off, median over 64 layouts (head if landed)", "before": 105, "after": 106, "unit": "faults/start", "measured": true},
+   {"kind": "tooling", "what": "startup_instr_c +25 shown to be a profile mismatch in the startup-pair base tree", "before": null, "after": null, "unit": null, "measured": true}]}
