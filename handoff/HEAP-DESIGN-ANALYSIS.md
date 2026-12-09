@@ -15,3 +15,9 @@
   dynamic kit and recorded 1 call (TOOLING, not debugged): do not rely on it for static-kit traces until fixed.
 * Exact next step: the owner rules D1 to D5; then HEAP-GROWTH-IN-PLACE (re-scoped to G, with the probe's grow rows as
   acceptance) and LS-HEAP-FOOTPRINT (M) can be briefed.
+
+## Refresh state (2026-12-09 ~01:30Z)
+
+* Plan and handoff are complete and pushed. Head 4c95f5d60 + this handoff commit (prose only).
+* Gate `heap-design-analysis-gate` on keke (role n4): started by `jobrun heap-design-analysis-gate gate -- ~/bin/gate 16G cargo xtask affected --run`, still QUEUED for a slot at 01:18Z. The role was synced at a64ca0299; the later commits change only docs/ and handoff/ (prose).
+* Next leg, exactly: (1) wait until `grep ^heap-design-analysis-gate ~/logs/jobs.tsv` on keke has a row (rc 0, log has `affected: ok`); (2) `bash ~/src/liella-ops/tools/sync_role.sh --story HEAP-DESIGN-ANALYSIS --base origin/next <worktree> keke n4` (it was BUSY while the gate was queued); (3) set `head` in handoff/reports/HEAP-DESIGN-ANALYSIS.json to the final head, commit, push, sync; (4) `ops handback-check HEAP-DESIGN-ANALYSIS --head <final> --jobs keke:heap-design-analysis-gate` (the earlier red was lab-names, fixed in 4c95f5d60); (5) hand back with `JOBS: heap-design-analysis-gate`.
