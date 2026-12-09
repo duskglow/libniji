@@ -210,56 +210,64 @@ pub extern "C" fn gnu_dev_makedev(major: c_uint, minor: c_uint) -> u64 {
     fs::makedev(major, minor)
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn stat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(Fd::CWD, p, 0, b)))
+    crate::ffi::niji_machine_stat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn stat64(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(Fd::CWD, p, 0, b)))
+    crate::ffi::niji_machine_stat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn lstat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(Fd::CWD, p, AT_SYMLINK_NOFOLLOW, b)))
+    crate::ffi::niji_machine_lstat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn lstat64(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(Fd::CWD, p, AT_SYMLINK_NOFOLLOW, b)))
+    crate::ffi::niji_machine_lstat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn fstat(fd: c_int, buf: Option<&mut Stat>) -> c_int {
-    ret::store_into(buf, |b| CSys.fstat_into(conv::fd(fd), b))
+    crate::ffi::niji_machine_fstat(fd, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn fstat64(fd: c_int, buf: Option<&mut Stat>) -> c_int {
-    ret::store_into(buf, |b| CSys.fstat_into(conv::fd(fd), b))
+    crate::ffi::niji_machine_fstat(fd, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn fstatat(dirfd: c_int, path: *const c_char, buf: Option<&mut Stat>, flags: c_int) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(conv::fd(dirfd), p, conv::bits(flags), b)))
+    crate::ffi::niji_machine_fstatat(dirfd, path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()), flags)
 }}
 
-export! { "GLIBC_2.33";
+export! { asm "GLIBC_2.33";
 pub extern "C" fn fstatat64(dirfd: c_int, path: *const c_char, buf: Option<&mut Stat>, flags: c_int) -> c_int {
-    // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
-    ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.fstatat_into(conv::fd(dirfd), p, conv::bits(flags), b)))
+    crate::ffi::niji_machine_fstatat(dirfd, path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()), flags)
 }}
 
-export! { "GLIBC_2.28";
+export! { asm "GLIBC_2.28";
 pub extern "C" fn statx(dirfd: c_int, path: *const c_char, flags: c_int, mask: c_uint, buf: Option<&mut Statx>) -> c_int {
+    crate::ffi::niji_machine_statx(dirfd, path, flags, mask, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+}}
+
+export! { local "niji_statx_rest";
+/// `statx`'s Rust path (machine/stat.S): reached only when the kernel answered `ENOSYS`; the
+/// emulation with `newfstatat` (`CSys::statx_into`).
+pub extern "C" fn statx_rest(dirfd: c_int, path: *const c_char, flags: c_int, mask: c_uint, buf: Option<&mut Statx>) -> c_int {
     // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13).
     ret::store_into(buf, |b| unsafe { strz::path(path) }.and_then(|p| CSys.statx_into(conv::fd(dirfd), p, conv::bits(flags), mask, b)))
+}}
+
+export! { local "niji_plain_fail";
+/// The stat family's direct entries' error result (machine/stat.S): `-1` and errno from the
+/// raw result `r` (-4095..-1).
+pub extern "C" fn plain_fail(r: i64) -> c_int {
+    ret::raw_zero(r)
 }}
 
 export! { "GLIBC_2.2.5";

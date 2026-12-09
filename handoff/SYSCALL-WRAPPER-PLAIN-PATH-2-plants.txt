@@ -1,0 +1,18 @@
+# SYSCALL-WRAPPER-PLAIN-PATH(-2) plants: cancellation (pending self-request, blocked thread), errno on the plain error path, the plain-path ceiling, the stat entries' non-executable stack note.
+cancel-flag-store | crates/boundary/src/cancel.rs | lit:    ffi::niji_machine_cancel_live.store(true, Relaxed); ==> | cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel | msg:conformance s22_cancel.*(FAIL|failures|hung|status)
+read-plain-never | csys/src/machine/points.S | perl:s/(niji_machine_read:.*?)jne 3f/$1jmp 3f/s | cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel | msg:FAIL: read .*over the ceiling
+stat-gnu-stack | csys/src/machine/stat.S | perl:s/(niji_machine_stat_fail:.*?)\t\.section \.note\.GNU-stack[^\n]*\n/$1/s | cargo test -p niji --test crt_products plain_cc_links_and_runs_hello | msg:asks for an executable stack
+cancel-plain-redirect | crates/boundary/src/cancel.rs | lit:                    pc.store(exit, Relaxed); ==> | cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel | msg:s22_cancel_fast
+write-plain-errtest | csys/src/machine/points.S | perl:s/(niji_machine_write:.*?niji_machine_write_plain_end:\n\tcmpq \$-4095, %rax\n\t)jae 1f/$1jb 1f/s | cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel | msg:s22_cancel_fast
+fstat-errtest | csys/src/machine/stat.S | perl:s/(niji_machine_fstat:.*?)jae niji_machine_stat_fail/$1jb niji_machine_stat_fail/s | cargo test -p niji-boundary --test s13_filesystem_symbols sym_fstat | msg:sym_fstat.*FAILED|panicked
+plain-fail-noerrno | crates/boundary/src/posix/s13_filesystem.rs | lit:    ret::raw_zero(r) ==>     let _ = r; 0 | cargo test -p niji-boundary --test s13_filesystem_symbols sym_fstat | msg:sym_fstat.*FAILED|panicked
+# cargo xtask plants results (7 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 1 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cancel-flag-store: CAUGHT, caught by s22_threads_symbols sym_pthread_cancel
+# read-plain-never: WARN-NO-MSG, caught by s22_threads_symbols sym_pthread_cancel
+# stat-gnu-stack: CAUGHT, caught by crt_products plain_cc_links_and_runs_hello
+# cancel-plain-redirect: CAUGHT, caught by timeout: `cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel` timed out after 600 s
+# write-plain-errtest: CAUGHT, caught by s22_threads_symbols sym_pthread_cancel
+# fstat-errtest: CAUGHT, caught by s13_filesystem_symbols sym_fstat64
+# plain-fail-noerrno: CAUGHT, caught by s13_filesystem_symbols sym_fstat
+# plants2 (syscall-wrapper-plain-path-2-plants2): read-plain-never rerun, its command printing the program output
+read-plain-never | csys/src/machine/points.S | perl:s/(niji_machine_read:.*?)jne 3f/$1jmp 3f/s | cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel; r=$?; cat conformance/build/s22_cancel_fast.log.stdout; exit $r | msg:FAIL: read +[0-9]+ instructions/call \(plain path\) \(over the ceiling

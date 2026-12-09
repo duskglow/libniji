@@ -159,6 +159,7 @@ long niji_machine_clone3_thread(const void *args, long size);
 long niji_machine_syscall_cancel(const uint32_t *word, long nr, long a, long b, long c, long d, long e, long f);
 long niji_machine_syscall_cancel4(const uint32_t *word, long nr, long a, long b, long c, long d);
 void niji_machine_cancel_bounds(uintptr_t out[3]);
+void niji_machine_plain_bounds(uintptr_t out[12]);
 /* The direct cancellation points (D-22.11 CANCEL-FAST-2; src/machine/points.S), exported as read, write,
  * pread/pread64, pwrite/pwrite64, close/__close; and the asynchronous-I/O flag close reads. */
 long niji_machine_read(int fd, void *buf, size_t n);
@@ -167,7 +168,15 @@ long niji_machine_pread(int fd, void *buf, size_t n, long off);
 long niji_machine_pwrite(int fd, const void *buf, size_t n, long off);
 int niji_machine_close(int fd);
 extern unsigned char niji_machine_aio_used;
+extern unsigned char niji_machine_cancel_live;
 extern unsigned char niji_machine_owned;
+/* The stat family's direct entries (SYSCALL-WRAPPER-PLAIN-PATH; src/machine/stat.S), exported as fstat/fstat64,
+ * stat/stat64, lstat/lstat64, fstatat/fstatat64 and statx. */
+int niji_machine_fstat(int fd, void *buf);
+int niji_machine_stat(const char *path, void *buf);
+int niji_machine_lstat(const char *path, void *buf);
+int niji_machine_fstatat(int dirfd, const char *path, void *buf, int flags);
+int niji_machine_statx(int dirfd, const char *path, int flags, unsigned int mask, void *buf);
 int niji_machine_sigsetjmp(void *env, int savemask);
 void niji_machine_siglongjmp(void *env, int val);
 void niji_machine_longjmp_nomask(void *env, int val);

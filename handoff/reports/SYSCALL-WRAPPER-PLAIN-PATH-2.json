@@ -1,0 +1,32 @@
+{
+ "task": "SYSCALL-WRAPPER-PLAIN-PATH-2",
+ "result": "read/write/pread/pwrite plain path and stat family direct entries at or below glibc (write 34 -> 20 vs 21; fstat 27 -> 17 vs 18; stat 35 -> 21 vs 26; fstatat 35 -> 20 vs 22; statx 47 -> 21 vs 26); the inherited gate red (no .note.GNU-stack in stat.S: an executable-stack libc.so.6) fixed",
+ "branch": "task/syscall-wrapper-plain-path-2",
+ "head": "cc63f6835",
+ "jobs": [
+  {"host": "keke", "label": "syscall-wrapper-plain-path-2-gate1"},
+  {"host": "keke", "label": "syscall-wrapper-plain-path-2-plants1"},
+  {"host": "keke", "label": "syscall-wrapper-plain-path-2-plants2"},
+  {"host": "keke", "label": "syscall-wrapper-plain-path-2-after1"}
+ ],
+ "rulings": [],
+ "informational": [
+  "gate10 and after6 of the first run failed for one cause: csys/src/machine/stat.S had no .note.GNU-stack, so libc.so.6 carried PT_GNU_STACK with PF_X and the loader refused it; fixed, plant stat-gnu-stack",
+  "error rows stay above the reference: write EBADF 59 vs 25, fstat EBADF 40 vs 22, stat ENOENT 44 vs 29 (instr/call; before 73/44/52): the errno store goes through the generic Rust ret::raw_zero; a follow-up candidate (stat ENOENT is common in path searches), measure first",
+  "conformance/run.sh keeps a program's stdout in conformance/build/<name>.log.stdout, so a products test panic names only the status; plant read-plain-never prints that file in its command (plants2) to match the ceiling message",
+  "__read, __write, __pread64 still go through the Rust slices (EFAULT for a NULL buffer without a system call)",
+  "close has no plain path (34 instr/call on both paths in s22_cancel_fast)",
+  "docs/codemap/symbols.tsv not regenerated: train-owned"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "write 1 B to /dev/null per call, keke dynamic, wl_percall (glibc 21)", "before": 34, "after": 20, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "write(fd, buf, 0) per call (sweep row write_4k_ref), keke dynamic, wl_percall (glibc 21)", "before": 67, "after": 20, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "fstat per call, keke dynamic, wl_percall (glibc 18)", "before": 27, "after": 17, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "stat per call, keke dynamic, wl_percall (glibc 26)", "before": 35, "after": 21, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "fstatat per call, keke dynamic, wl_percall (glibc 22)", "before": 35, "after": 20, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "statx per call, keke dynamic, wl_percall (glibc 26)", "before": 47, "after": 21, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "error rows per call: write EBADF / fstat EBADF / stat ENOENT (glibc 25/22/29)", "before": 73, "after": 59, "unit": "instr/call (write EBADF; fstat 44 -> 40, stat 52 -> 44)", "measured": true},
+  {"kind": "correctness", "what": "read/write/pread/pwrite with a NULL buffer go to the kernel (reference behaviour); release note", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}
