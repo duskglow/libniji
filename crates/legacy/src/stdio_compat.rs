@@ -1013,20 +1013,21 @@ static LIST: RawMutex = RawMutex::new();
 /// `_flushlbf`). Input on a stream holds that stream's lock, so it must not wait for `LIST` then.
 static FLUSHING: AtomicBool = AtomicBool::new(false);
 
-/// The calling thread holds the open-streams list lock while `f` runs.
-/// The only thread takes and releases it without atomics ([`Env::alone`]).
-#[inline(always)]
+/// The calling thread holds the open-streams list lock while `f` runs. Atomic take and release
+/// (D-12.35): `f` may run user code (a cookie stream's function, which may create a thread), so
+/// the single-thread form would ask [`Env::alone`] twice, which costs every `exit` more
+/// instructions than the one locked instruction it saves (CI-STARTUP, startup_instr_c +4).
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
-    LIST.lock_raw_alone(env.alone(), env.sys(), Scope::Private);
+    LIST.lock_raw(env.sys(), Scope::Private);
     let r = f();
-    // Asked again: `f` may have created a thread (a cookie stream's function, say).
-    LIST.unlock_alone(env.alone(), env.sys(), Scope::Private);
+    LIST.unlock(env.sys(), Scope::Private);
     r
 }
 
 /// [`with_list`] for an `f` that calls nothing outside this module (no user function, so no
-/// thread can be created while it runs): [`Env::alone`] is asked once, for the take and the
-/// release. `link` and `unlink` (one each per `fopen`/`fclose`) pass here.
+/// thread can be created while it runs): [`Env::alone`] is asked once, and the only thread takes
+/// and releases the lock without atomics. `link` and `unlink` (one each per `fopen`/`fclose`)
+/// pass here.
 #[inline(always)]
 fn with_list_inner<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     let alone = env.alone();
