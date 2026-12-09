@@ -397,6 +397,8 @@ impl Answers<'_> {
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn put(&mut self, sym: u32, t: &Target) {
+        // The slot first: a pass without slots (most objects) stops at one compare.
+        let Some(slot) = usize::try_from(sym).ok().and_then(|k| self.slots.get_mut(k)) else { return };
         let obj = match t.obj {
             None => 0,
             Some(o) => match u64::try_from(o).ok().and_then(|o| o.checked_add(1)).filter(|&o| o <= 0x7fff_ffff) {
@@ -404,14 +406,15 @@ impl Answers<'_> {
                 None => return,
             },
         };
-        if let Some(slot) = usize::try_from(sym).ok().and_then(|k| self.slots.get_mut(k)) {
-            *slot = [t.s, u64::from(self.pass) | obj << 32 | u64::from(t.ifunc) << 63];
-        }
+        *slot = [t.s, u64::from(self.pass) | obj << 32 | u64::from(t.ifunc) << 63];
     }
 
     /// [`target`] of a reference other than `COPY`, through the memo.
     #[allow(clippy::too_many_arguments)]
     fn target<'a>(&mut self, set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, memo: &VersionMemo) -> Result<Target, RelocError<'a>> {
+        if self.slots.is_empty() {
+            return target(set, i, sym, false, unique, memo);
+        }
         if let Some(t) = self.get(sym) {
             return Ok(t);
         }
@@ -424,6 +427,10 @@ impl Answers<'_> {
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn quick<'a>(&mut self, set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, wants: &mut Wants) -> Option<Result<Target, RelocError<'a>>> {
+        // Memo off (an object below the threshold): the lookup alone, as without the memo.
+        if self.slots.is_empty() {
+            return quick_target(set, i, sym, unique, wants);
+        }
         if let Some(t) = self.get(sym) {
             return Some(Ok(t));
         }
