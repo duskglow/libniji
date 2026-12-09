@@ -154,7 +154,7 @@ DYN_RATIO/true	1355/1355	page faults of the dynamic probe in mode true against t
 # (Zen 1), 98,341 (Haswell-EP); libniji 170,965, 170,771, 170,769. Rows: the old absolute bound / the reference,
 # rounded down (Skylake-SP 173,600 and 162,500; Zen 1 173,500 and 162,300). Haswell-EP had no row (skipped): libniji
 # counts the same on every class to 0.12%, so it takes the Skylake-SP absolute bounds over its own reference.
-# LD-START-TABLE-WALKS (Zen 1 host, keke): the loader reads libc.so.6's version tables as records and counts its
+# LD-START-TABLE-WALKS (Zen 1 host, AMD EPYC 7551): the loader reads libc.so.6's version tables as records and counts its
 # GNU hash symbols from the last bucket, so a dynamic empty main runs 22,173 fewer user instructions (170,165 ->
 # 147,992, stc median of 31, base f67e895ae -> head 5bdf53427). The test's own count on the head: 148,381 fast,
 # 138,228 release, the host's C library 95,828: ratios 15,485 and 14,425. Every row lowered by that count over its
