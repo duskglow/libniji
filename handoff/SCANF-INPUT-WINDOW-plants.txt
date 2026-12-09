@@ -4,12 +4,14 @@
 # The stream plants run tests that need no locales: scanf_products and printf_products skip
 # without localedef, and the plants run could not start it (plants-4: those three plants survived by the skip).
 # SCANF-INPUT-WINDOW-2: conversion-letter-dropped left with the printf change (next has the same match).
+# SCANF-INPUT-WINDOW-3: consume-unpublished runs only the test that now catches it at once (the other fscanf tests
+# loop forever under it, which cost the 600 s timeout).
 refill-count-dropped | crates/core/src/scanf.rs | lit:        self.done = self.done.saturating_add(self.pos); ==>         let _ = self.done; | cargo test -p niji --lib scanf | msg:panicked|FAILED
 in-place-straddle | crates/core/src/scanf.rs | lit:            if src.short && !r.last { ==>             if src.short && false { | cargo test -p niji --lib scanf | msg:panicked|FAILED
 run-width-uncut | crates/core/src/scanf.rs | lit:                let lent = lent.get(..left).unwrap_or(lent); ==>                 let lent = lent.get(..).unwrap_or(lent); | cargo test -p niji --lib scanf | msg:panicked|FAILED
 held-unit-retaken | crates/core/src/scanf.rs | lit:        if self.pos < self.len { ==>         if self.pos <= self.len && self.held.is_some() { | cargo test -p niji --lib scanf | msg:panicked|FAILED
 hex-prefix-base0-only | crates/core/src/num/parse.rs | lit:            b'x' if base != 2 => 16, ==>             b'x' if base == 0 => 16, | cargo test -p niji --lib scanf | msg:panicked|FAILED
-consume-unpublished | crates/legacy/src/stdio_compat.rs | lit:    s.rpos = s.rpos.saturating_add(n).min(s.rend); ==>     s.rpos = s.rpos.min(s.rend); | cargo test -p niji --test stdio_short_io | msg:panicked|FAILED
+consume-unpublished | crates/legacy/src/stdio_compat.rs | lit:    s.rpos = s.rpos.saturating_add(n).min(s.rend); ==>     s.rpos = s.rpos.min(s.rend); | cargo test -p niji --test stdio_short_io fscanf_mismatch_leaves_byte_and_eof_repeats | msg:panicked|FAILED
 stale-window | crates/legacy/src/stdio_compat.rs | lit:        if s.role == Role::Reading && s.rpos < s.rend { ==>         if s.role == Role::Reading { | cargo test -p niji --test stdio_short_io | msg:panicked|FAILED
 bin-prefix-c23-only | crates/core/src/num/parse.rs | lit:            b'b' if base == 2 || (bin && base == 0) => 2, ==>             b'b' if bin && base == 0 => 2, | cargo test -p niji --test scanf_engine | msg:panicked|FAILED
 head-room-short | crates/core/src/num/parse.rs | lit:    let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len(); ==>     let room = p.used.saturating_add(3) <= head.len(); | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED

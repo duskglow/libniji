@@ -655,14 +655,16 @@ fn fscanf_eof_mid_conversion() {
     assert_eq!(scan_closed(b"0x", "%i", 1), (1, vec![0], false, true), "hex prefix then EOF stores 0");
 }
 
-/// §12.6, §12.8: after a mismatch the offending byte is still unread; EOF stays EOF.
+/// §12.6, §12.8: a conversion takes the bytes it used from the stream ("5" of "5ab", so the next
+/// scan starts at 'a'); after a mismatch the offending byte is still unread; EOF stays EOF.
 #[test]
 fn fscanf_mismatch_leaves_byte_and_eof_repeats() {
     // no spec clause beyond s12_6: black-box behaviour of fscanf at end of input.
     let (w, fp) = pipe_reader();
-    CSys.write(w, b"ab").unwrap();
+    CSys.write(w, b"5ab").unwrap();
     let _ = CSys.close(w);
-    assert_eq!(scan(fp, "%d", 1).0, 0);
+    assert_eq!(scan(fp, "%d", 1), (1, vec![5]), "the digit is taken");
+    assert_eq!(scan(fp, "%d", 1).0, 0, "the next scan starts after it");
     assert_eq!(x::fgetc(fp), i32::from(b'a'));
     assert_eq!(read(fp, 4), b"b");
     assert_eq!(scan(fp, "%d", 1).0, EOF);
