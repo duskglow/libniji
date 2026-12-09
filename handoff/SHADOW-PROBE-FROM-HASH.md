@@ -1,6 +1,6 @@
 # SHADOW-PROBE-FROM-HASH
 
-Branch `task/shadow-probe-from-hash`, code head f3040c34c (this note and the report come in the commit after it).
+Branch `task/shadow-probe-from-hash`, code head a6c07594f (this note and the report come in the commit after it).
 
 ## Done
 
@@ -20,19 +20,19 @@ Branch `task/shadow-probe-from-hash`, code head f3040c34c (this note and the rep
 
 - The test was never run before the gate: its first job waited in the queue and was cancelled so the branch could
   be synced. The gate and plants jobs are its first runs.
-- The brief's fault table is queued but not read: job `mei:shadow-probe-from-hash-faults` runs
-  `handoff/SHADOW-PROBE-FROM-HASH-faults.sh <base e0eb6cee9> <head f3040c34c>`. It waits for the counts job's kits,
+- The brief's fault table is queued but not read: job `mei:shadow-probe-from-hash-faults2` runs
+  `handoff/SHADOW-PROBE-FROM-HASH-faults.sh <base e0eb6cee9> <head a6c07594f>`. It waits for the counts job's kits,
   then runs `ls --version` under perf stat page-faults. ASLR off (setarch -R), it sweeps `ulimit -s` = 256 MiB + 4k
   KiB for k = 0..63, which moves mmap_base, and so tp, one page per step and walks the hashed slot through every
   index. It also takes 12 runs with ASLR on. Each set gives min/median/max for base and head. Expected: the base
   sweep spreads by about 64 faults and the head sweep is flat at about the base minimum.
-- Start-up rows: job `mei:shadow-probe-from-hash-counts` (queued) runs `wl_count.sh . seq ls-lR` and
+- Start-up rows: job `mei:shadow-probe-from-hash-counts2` (queued) runs `wl_count.sh . seq ls-lR` and
   `cargo xtask startup-pair --base <base tree>`. §9's two start-up checks (`cargo xtask test`, hot_text_products)
   were not run.
 
 ## Exact next step
 
-`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate shadow-probe-from-hash-plants shadow-probe-from-hash-counts
-shadow-probe-from-hash-faults'`. If a gate or plants job is red, fix it. Otherwise read the faults log (sweep and ASLR
+`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate2 shadow-probe-from-hash-plants2 shadow-probe-from-hash-counts2
+shadow-probe-from-hash-faults2'`. If a gate or plants job is red, fix it. Otherwise read the faults log (sweep and ASLR
 lines) and the counts log (faults and instructions rows, the startup-pair verdict), put the table in the hand-back,
 run §9's two start-up checks, and hand back COMPLETE if head faults <= base on every row.
