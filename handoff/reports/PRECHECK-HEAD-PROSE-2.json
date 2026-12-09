@@ -1,0 +1,9 @@
+{"task": "PRECHECK-HEAD-PROSE-2",
+ "result": "xtask precheck: one prose rule (PROSE_DIRS) and a git-side NOTE for a hand-back head that differs only in prose; gate green, plants 4/4 caught; 40 of 40 replayed head-RED pairs since 12-01 were prose-only",
+ "branch": "task/precheck-head-prose-2",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "precheck-head-prose-2-gate"}, {"host": "shiki", "label": "precheck-head-prose-2-plants"}],
+ "rulings": [],
+ "informational": ["affected prints FULL: the train's (xtask/src/precheck.rs); the gate ran the xtask bounded set", "superseded: precheck-head-prose-gate (rc 0, but on an older sync with a fuzz/ difference)"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "hand-back head check: prose-only head difference is a NOTE, not a RED (git side in xtask; the role side is liella-ops cb0f27f)", "before": 40, "after": null, "unit": "replayed prose-only head-RED pairs since 12-01 that would go red", "measured": true}]}
