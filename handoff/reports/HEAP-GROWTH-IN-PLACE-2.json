@@ -11,6 +11,10 @@
  ],
  "rulings": [
   {
+   "item": "crates/rt/src/heap.rs conflicts with next (b6faa1db5, 5f3cdcd30, 0ab0c5325, 7c3a2e649, adf306f48: per-class bitmap sizing); the frontier counts bitmap words, so the resolution is a re-port, not a mechanical merge; this brief named no merge",
+   "recommendation": "a continuation story that merges next, re-ports D-3.31 and re-measures (gate, plants, static counts, start-up pair) rather than a train-side resolution"
+  },
+  {
    "item": "sed-s static page faults 235 -> 236 (+1 per run): static sed text grows 0x8c0, moving niji_guard_begin (run 8 times per sed run, all from qsort's C-comparator guard frame, which no traced layout mode runs, so it sits outside the hot group) from 0x70fc00 across the 0x710000 fault-around window edge; dynamic sed-s unchanged (272 = 272)",
    "recommendation": "accept as layout jitter (#4347 class); follow-up story: a layout trace mode that calls qsort with a C comparator so the guard frame functions join the hot group"
   }

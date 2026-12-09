@@ -54,7 +54,11 @@ The first form (cold `advance` from `alloc_small`) measured the same. gdb Finish
 under load; pagemap-at-exit is the tool. wl_alloctrace.sh ignores WL_LINK=static on the remote side.
 
 ## Next step
-None for this story beyond the sed-s ruling: target du/tar-c static <= 1.10x: du 1.090x met; tar-c 1.087x met.
+Target du/tar-c static <= 1.10x: du 1.090x met; tar-c 1.087x met (measured on base b2af8d87f).
+CONFLICT: `crates/rt/src/heap.rs` conflicts with next (b6faa1db5, 5f3cdcd30, 0ab0c5325, 7c3a2e649, adf306f48:
+bitmaps sized per class, slab index carried to its record). Not a mechanical merge: `K_END`/`R_FRONT` count
+bitmap words, which next now sizes per class. The brief named no merge; a continuation that merges next, re-ports
+D-3.31, and reruns gate, plants, static counts and the start-up pair is the next step (ruling asked).
 Layout follow-up (not this story): give the layout trace a mode that calls qsort with a C comparator so
 `niji_machine_guard`/`niji_guard_begin`/`niji_guard_end` join the hot group. Static `.data.rel.ro` of ls has 32 B
 of slack before the next page (any two new panic sites in reached code add an ls-l-enUS fault).
