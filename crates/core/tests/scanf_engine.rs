@@ -241,11 +241,12 @@ fn wide_sets_with_members_above_255() {
 #[test]
 fn long_fields_are_stored_in_chunks_after_each_other() {
     // s12_7_c_3 (decision record §3): text goes to the caller's object 1024 units at a time, each chunk after the
-    // last (the test sink records address / 16: 16 + 1024 bytes is 65, 16 + 4096 is 257).
+    // last (the test sink records address / 16: 16 + 4096 is 257; byte stores that each start where the last
+    // ended are one record, so a piece stored anywhere else shows as a second one).
     let r = n(&[b'a'; 1500], "%s");
-    let mut tail = vec![b'a'; 476];
-    tail.push(0);
-    assert_eq!((r.out.outcome, r.st), (a(1), vec![b(1, &[b'a'; 1024]), b(65, &tail)]));
+    let mut all = vec![b'a'; 1500];
+    all.push(0);
+    assert_eq!((r.out.outcome, r.st), (a(1), vec![b(1, &all)]));
     let r = w(&"a".repeat(1500), "%ls");
     let mut tail = vec![0x61u32; 476];
     tail.push(0);

@@ -137,7 +137,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
 }
 
 /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
-/// under base 0 or 16; `0b` under base 0 or 2 when `bin`; a leading `0` makes base 0 octal),
+/// under base 0 or 16; `0b` under base 2, and base 0 when `bin`; a leading `0` makes base 0 octal),
 /// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
 /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
 /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
@@ -163,7 +163,7 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
         let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
         let to = match l {
             b'x' if base != 2 => 16,
-            b'b' if bin && base != 16 => 2,
+            b'b' if base == 2 || (bin && base == 0) => 2,
             _ => 0,
         };
         if to != 0 {
