@@ -798,6 +798,67 @@ impl Out<u8> for Collect {
     }
 }
 
+/// The bytes [`Gather`] keeps on the stack before it moves them to the heap.
+const GATHER: usize = 256;
+
+/// Bytes collected for a caller that copies them once into its own memory (`asprintf`,
+/// `obstack_printf`): the first [`GATHER`] on the stack, so a short result makes no allocation
+/// here; past that, all of them in a heap vector.
+struct Gather {
+    stack: [u8; GATHER],
+    len: usize,
+    heap: TryVec<u8>,
+    error: Option<Errno>,
+}
+
+impl Gather {
+    fn new() -> Self {
+        Gather { stack: [0; GATHER], len: 0, heap: TryVec::new(), error: None }
+    }
+
+    /// What was collected.
+    fn bytes(&self) -> &[u8] {
+        if self.heap.is_empty() { self.stack.get(..self.len).unwrap_or(&[]) } else { &self.heap }
+    }
+
+    /// The stack's next `n` bytes, taken, while the output is still there and they fit.
+    fn take(&mut self, n: usize) -> Option<&mut [u8]> {
+        if !self.heap.is_empty() {
+            return None;
+        }
+        let end = self.len.checked_add(n)?;
+        let dst = self.stack.get_mut(self.len..end)?;
+        self.len = end;
+        Some(dst)
+    }
+}
+
+impl Out<u8> for Gather {
+    fn put(&mut self, s: &[u8]) {
+        if self.error.is_some() {
+            return;
+        }
+        if let Some(dst) = self.take(s.len()) {
+            dst.copy_from_slice(s);
+            return;
+        }
+        if self.heap.is_empty() && self.heap.extend_from_slice(self.stack.get(..self.len).unwrap_or(&[])).is_err() {
+            self.error = Some(Errno::ENOMEM);
+            return;
+        }
+        if self.heap.extend_from_slice(s).is_err() {
+            self.error = Some(Errno::ENOMEM);
+        }
+    }
+
+    fn room(&mut self, n: usize) -> Option<&mut [u8]> {
+        if self.error.is_some() {
+            return None;
+        }
+        self.take(n)
+    }
+}
+
 /// Wide characters collected in memory.
 struct CollectWide(TryVec<u32>, Option<Errno>);
 
@@ -1245,19 +1306,20 @@ pub fn vswprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&
 /// `vasprintf(&s, fmt, ap)`: a fresh `malloc` buffer; `*strp` is set only on success.
 pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (strp, fmt) = (strp?, fmt?);
-    let mut out = Collect(TryVec::new(), None);
+    let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
-    if let Some(e) = out.1 {
+    if let Some(e) = out.error {
         return Err(e);
     }
-    let len = out.0.len();
+    let bytes = out.bytes();
+    let len = bytes.len();
     let buf = caller_alloc::malloc(len.saturating_add(1)).expose_provenance();
     if buf == 0 {
         return Err(Errno::ENOMEM);
     }
     let dst = conv::out_bytes(buf, len.saturating_add(1));
     if let Some((last, body)) = dst.split_last_mut() {
-        body.copy_from_slice(&out.0);
+        body.copy_from_slice(bytes);
         *last = 0;
     }
     if let Some(w) = crate::tb::c_word(strp) {
@@ -1270,16 +1332,17 @@ pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize
 /// terminated, as the reference library leaves it).
 pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (o, fmt) = (obs.ok_or(Errno::EINVAL)?, fmt?);
-    let mut out = Collect(TryVec::new(), None);
+    let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
-    if let Some(e) = out.1 {
+    if let Some(e) = out.error {
         return Err(e);
     }
-    let len = out.0.len();
+    let bytes = out.bytes();
+    let len = bytes.len();
     if o.chunk_limit.saturating_sub(o.next_free) < len {
         crate::heap::obstack_grow_room(o, len);
     }
-    conv::out_bytes(o.next_free, len).copy_from_slice(&out.0);
+    conv::out_bytes(o.next_free, len).copy_from_slice(bytes);
     o.next_free = o.next_free.saturating_add(len);
     Ok(n)
 }

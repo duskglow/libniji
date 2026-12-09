@@ -255,6 +255,17 @@ static int w___vswprintf_chk(wchar_t *s, size_t n, int flag, size_t slen, const 
     CHECK((fail) == -1 && errno == EILSEQ && p == sentinel); \
 } while (0)
 
+/* A long result, "7|" then LONG 'x's: longer than any short staging a form may keep, so the
+ * text is built across a change of storage (asprintf's contract: the whole result, terminated). */
+#define LONG 600
+static char long_arg[LONG + 1];
+static const char *xs(void) { memset(long_arg, 'x', LONG); long_arg[LONG] = 0; return long_arg; }
+static int long_text(const char *s, size_t len) {
+    if (len != LONG + 2 || s[0] != '7' || s[1] != '|') return 0;
+    for (size_t i = 2; i < len; i++) if (s[i] != 'x') return 0;
+    return 1;
+}
+
 /* An obstack form: the text grows the current object, unterminated. */
 #define OBSTACK_FORM(call, more) do { \
     struct obstack ob; \
@@ -614,6 +625,11 @@ int main(void)
 
     begin("asprintf");
     ALLOC_FORM(asprintf(&p, FMT, ARGS), asprintf(&p, "%lc", (wint_t)0x110000));
+    {
+        char *q = NULL;
+        CHECK(asprintf(&q, "%d|%s", 7, xs()) == LONG + 2 && q != NULL && long_text(q, strlen(q)));
+        free(q);
+    }
     end();
 
     begin("__asprintf");
@@ -648,6 +664,12 @@ int main(void)
 
     begin("obstack_printf");
     OBSTACK_FORM(obstack_printf(&ob, FMT, ARGS), obstack_printf(&ob, "%d", -7));
+    {
+        struct obstack ob;
+        obstack_init(&ob);
+        CHECK(obstack_printf(&ob, "%d|%s", 7, xs()) == LONG + 2 && long_text(obstack_base(&ob), obstack_object_size(&ob)));
+        obstack_free(&ob, NULL);
+    }
     end();
 
     begin("obstack_vprintf");
