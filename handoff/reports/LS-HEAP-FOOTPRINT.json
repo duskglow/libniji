@@ -1,80 +1,41 @@
 {
  "task": "LS-HEAP-FOOTPRINT",
- "result": "WIP leg 1 of 2: per-class attribution done; realloc forecast past 64 KiB maps a large block (D-3.30): static ls-l-enUS 3004 -> 2834 faults per 10 runs (1.132 -> 1.068x glibc, mei), cycles u+k -3.4%; leg 2 builds design M (packed out-of-band bitmaps)",
+ "result": "D-3.30 (forecast past 64 KiB maps a large block) + D-3.32 design M (packed, class-sized out-of-band slab bitmaps): static ls-l-enUS 3004 -> 2764 faults per 10 runs (1.132 -> 1.041x glibc, mei), heap_meta BOUND 9 -> 3; leg 3 removed the segment free path's slot load (du +0.20% instr, heap_mix_real +0.2 instr/call); jobs on the final head pending",
  "branch": "task/ls-heap-footprint",
- "head": "adf306f48",
+ "head": "49fdcf54c",
  "jobs": [
-  {
-   "host": "mei",
-   "label": "ls-heap-footprint-gate3"
-  },
-  {
-   "host": "mei",
-   "label": "ls-heap-footprint-plants4"
-  },
-  {
-   "host": "mei",
-   "label": "ls-heap-footprint-counts-static2"
-  },
-  {
-   "host": "mei",
-   "label": "ls-heap-footprint-counts"
-  }
+  {"host": "mei", "label": "ls-heap-footprint-gate7"},
+  {"host": "mei", "label": "ls-heap-footprint-plants8"},
+  {"host": "mei", "label": "ls-heap-footprint-counts-static6"},
+  {"host": "mei", "label": "ls-heap-footprint-percall3"},
+  {"host": "mei", "label": "ls-heap-footprint-gate6"},
+  {"host": "mei", "label": "ls-heap-footprint-plants7"},
+  {"host": "mei", "label": "ls-heap-footprint-counts-static5"},
+  {"host": "mei", "label": "ls-heap-footprint-cycles"},
+  {"host": "mei", "label": "ls-heap-footprint-percall2"}
  ],
  "rulings": [
   {
-   "item": "Zen 1 host verification of the ls-l-enUS row (brief target <= 1.10 there); measured only on the role host mei",
-   "recommendation": "the next nightly or a Zen 1 count confirms; estimate about 1.099 from -17 faults per run"
+   "item": "Zen 1 verification of the ls-l-enUS row (brief: <= 1.10 there) and the start-up rows on the instr host: not measured (no booking)",
+   "recommendation": "confirm with the next nightly or a booked Zen 1 count; estimate from mei's -24 faults per run: 3613 -> about 3373 of 3132 (about 1.077)"
   }
  ],
  "informational": [
-  "sed-s static FAILs at 1.1023 on base and new alike (237 = 237): glibc's launch-context heap count, WL-NIGHTLY-1121; not this change",
-  "remaining +18 faults per run: segment metadata 13 pages for 23 slabs (2 KiB local bitmap per slab), per-class partial pages, the file table's first block; a shared first-words bitmap page would cut about 9 but changes hot-path indexing (handoff/LS-HEAP-FOOTPRINT.md)",
-  "overlap with HEAP-GROWTH-IN-PLACE (flag #9507): both edit crates/rt/src/heap.rs; this story only changes forecast_mid and the large-block keep rule"
+  "pending at hand-back (wall-time): gate7, plants8, counts-static6, percall3 on head 49fdcf54c; 5f3cdcd30 (one commit before the free_seg cut) had gate6 green (2495 passed) and plants7 9/9 CAUGHT",
+  "residual about 11 heap pages per run on mei: per-class pages inherent to segregated storage plus the file table's first block (HEAP-DESIGN-ANALYSIS F3)",
+  "minor-fault price on mei (Skylake-SP): about 6.6k cycles:k + 0.8k cycles:u per fresh anonymous page (2000 pages, perf stat -r 50, three repeats within 0.9%)",
+  "FIRST_BOUND (heap_meta_products, first malloc 12) measured 4 at 5f3cdcd30; base value unknown, not tightened"
  ],
  "refused": [
-  "a heredoc in a Bash call (cat > file <<'EOF'), refused by the no-heredoc hook; written with the Write tool instead"
+  "a heredoc in a Bash call (python3 - <<'EOF'), refused by the no-heredoc hook; written with the Write tool instead"
  ],
  "impact": [
-  {
-   "kind": "faults",
-   "what": "ls-l-enUS static page faults per 10 runs (mei)",
-   "before": 3004,
-   "after": 2834,
-   "unit": "faults",
-   "measured": true
-  },
-  {
-   "kind": "faults",
-   "what": "ls-lR static page faults per 10 runs (mei)",
-   "before": 2784,
-   "after": 2614,
-   "unit": "faults",
-   "measured": true
-  },
-  {
-   "kind": "faults",
-   "what": "tar-c static page faults (mei)",
-   "before": 430,
-   "after": 427,
-   "unit": "faults",
-   "measured": true
-  },
-  {
-   "kind": "cost",
-   "what": "tar-c dynamic page faults (mei): its buffer past 16 KiB maps a block and the large table's first page",
-   "before": 467,
-   "after": 470,
-   "unit": "faults",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "ls -lR static cycles:u+cycles:k per run (mei, perf stat -r 20, advisory)",
-   "before": 206.0,
-   "after": 199.1,
-   "unit": "Mcycles",
-   "measured": true
-  }
+  {"kind": "faults", "what": "ls-l-enUS static page faults per 10 runs (mei)", "before": 3004, "after": 2764, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "ls-lR static page faults per 10 runs (mei)", "before": 2784, "after": 2554, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "du static page faults per 10 runs (mei)", "before": 2934, "after": 2884, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "sed-s static page faults per 10 runs (mei)", "before": 237, "after": 227, "unit": "faults", "measured": true},
+  {"kind": "size", "what": "heap metadata pages after init (heap_meta_products, measured)", "before": 7, "after": 2, "unit": "pages", "measured": true},
+  {"kind": "perf", "what": "cbench_malloc heap_mix_real libniji instructions per call (mei; 144.2 at 5f3cdcd30, re-count after the cut pending in percall3)", "before": 144.0, "after": null, "unit": "instr/call", "measured": false},
+  {"kind": "perf", "what": "du static instructions:u per 10 runs (mei; 79399504 at 5f3cdcd30, re-count after the cut pending in counts-static6)", "before": 79242175, "after": null, "unit": "instructions", "measured": false}
  ]
 }
