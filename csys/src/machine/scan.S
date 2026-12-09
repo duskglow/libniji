@@ -182,8 +182,8 @@ __GI_strlen:
 	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch, before the loop: a
 	 * 128-159 B string ends here instead of in the 128-byte group and its locate step (+20
 	 * instructions at 128 B). SAFETY: a + 64 is aligned and starts at the next unchecked byte,
-	 * which the string holds (no NUL in [s, a + 64)). A miss enters the loop at
-	 * L = (a + 96) & -128, in (a - 32, a + 96]: after s (a > s + 32), at or before the next
+	 * which the string holds (no NUL in [s, a + 64)); a + 96 likewise after a miss. Two misses
+	 * enter the loop at L = (a + 128) & -128, in (a, a + 128]: after s, at or before the next
 	 * unchecked byte, so [s, L) is checked; L's group is aligned (no page crossing). The hit's
 	 * return, the loop and its locate step are in subsection 1 (after the SSE2 path, which keeps
 	 * its offset: the .org below). */
@@ -191,7 +191,14 @@ __GI_strlen:
 	vpmovmskb %ymm1, %edx
 	bsfl %edx, %edx
 	jnz .Lstrlen_h128_hit
-	addq $96, %rax
+	/* The sixth block, a + 96 (aligned, starts at the next unchecked byte): the loop then starts
+	 * at L = (a + 128) & -128, in (a, a + 128], so its first group re-checks at most 96 bytes
+	 * (from a + 96 it re-checked up to 96 and the match often fell in a later block). */
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_h160_hit
+	subq $-128, %rax
 	andq $-128, %rax
 	jmp .Lstrlen_avx_loop
 .Lstrlen_pre:
@@ -493,6 +500,11 @@ __GI_strlen:
 .Lstrlen_h128_hit:
 	subq %rdi, %rax
 	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lstrlen_h160_hit:
+	subq %rdi, %rax
+	leaq 96(%rax,%rdx), %rax
 	vzeroupper
 	ret
 	.p2align 4
@@ -2185,18 +2197,23 @@ __GI___rawmemchr:
 .Lraw_h128:
 	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch (a match at 128-159
 	 * bytes ends here, not in the peeled group and its locate step). SAFETY: a + 64 is aligned
-	 * and starts after checked bytes, before the asserted match. A miss peels the group at
-	 * (a + 96) & -128, in (a - 32, a + 96]: after s, at or before the next unchecked byte. */
+	 * and starts after checked bytes, before the asserted match. Then the sixth, a + 96, the
+	 * same way; a miss peels the group at (a + 128) & -128, in (a, a + 128]: after s, at or
+	 * before the next unchecked byte. */
 	vpcmpeqb 64(%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
 	bsfl %edx, %edx
 	jnz .Lraw_h128_hit
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_h160_hit
 	/* PERF-STRNLEN-MID-2: the loop's first group, peeled as two 64-byte halves, so a match in
 	 * the first half is located without the second half's compares and the second half ends
 	 * in the loop's own branch (no jmp). The group at (a + 64) & -128 starts in (a - 64, a + 64]
 	 * after bytes with no match (SAFETY: aligned groups never leave their page, as the loop's).
 	 * The halves leave their compares in ymm1/ymm2 and ymm3/ymm4, as the loop's exit expects. */
-	addq $96, %rax
+	subq $-128, %rax
 	andq $-128, %rax
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpcmpeqb 32(%rax), %ymm0, %ymm2
@@ -2361,6 +2378,10 @@ __GI___rawmemchr:
 	ret
 .Lraw_h128_hit:
 	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_h160_hit:
+	leaq 96(%rax,%rdx), %rax
 	vzeroupper
 	ret
 .Lraw_avx_found:
