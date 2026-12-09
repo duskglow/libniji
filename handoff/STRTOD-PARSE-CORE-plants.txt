@@ -14,3 +14,17 @@ exact-sticky-dropped | crates/core/src/num/parse.rs | lit:return Some(round(neg,
 exact-range-past-55 | crates/core/src/num/parse.rs | lit:(0..=55).contains ==> (0..=60).contains | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
 guard-bit-missing | crates/core/src/num/parse.rs | lit:let below = 128 - h.leading_zeros() - fmt.prec - 1; ==> let below = 128 - h.leading_zeros() - fmt.prec + 1; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
 low-half-dropped | crates/core/src/num/parse.rs | lit:let h = hi + (lo >> 64); ==> let h = hi; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lead-zeros-counted: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# dropped-digit-ignored: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# fraction-exponent: CAUGHT, caught by niji num::parse::tests::decimal_matches_rust_parsing
+# fraction-zeros-exponent: CAUGHT, caught by niji num::parse::tests::fast_paths_match_rust_parsing
+# radix-first-unit-only: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# clinger-f64-bound: CAUGHT, caught by niji num::parse::tests::fast_paths_match_rust_parsing
+# clinger-f32-range: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# truncated-error-bound: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# dyadic-reported-inexact: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_generated_strings
+# exact-sticky-dropped: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# exact-range-past-55: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# guard-bit-missing: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# low-half-dropped: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
