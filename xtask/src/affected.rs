@@ -5769,6 +5769,57 @@ pub fn main(root: &Path, args: &[String]) -> ExitCode {
     }
 }
 
+/// The selection of a forward `affected` command without `--only`, in `o.tier`: its files (`--files`, else the tree's
+/// changes against the base, with `extra` added when given) and the repository with the base diffs that refine them.
+fn base_selection(root: &Path, o: &Opts, extra: Option<&str>) -> Result<(Repo, Vec<String>, Selection), String> {
+    let files = match &o.files {
+        Some(f) => f.clone(),
+        None => {
+            let mut f = changed_files(root, &o.base)?;
+            if let Some(x) = extra.filter(|x| !f.iter().any(|c| c == x)) {
+                f.push(x.to_string());
+            }
+            f
+        }
+    };
+    let mut repo = Repo::load(root);
+    // D-X.41: the xtask diff describes the base comparison only; a `--files` list is not one (no diff: FULL as before).
+    repo.xtask_diff = if o.files.is_some() { None } else { git_xtask_diff(root, &o.base).or(repo.xtask_diff) };
+    // AFFECTED-LAYOUT-ROWS: the same for the entry tables (no diff: they select by their module, as before).
+    repo.entry_diff = if o.files.is_some() { None } else { git_base_diff(root, &o.base, ENTRY_DIFF_DIR).or(repo.entry_diff) };
+    let sel = select_tier(&repo, &files, o.tier);
+    Ok((repo, files, sel))
+}
+
+/// PLANTS-NO-PRODUCTS-REBUILD: whether the forward command `cargo xtask affected <args>` (`args`: the words after
+/// `affected`), run in `root`, selects a start-up layout measurement ([`LAYOUT_TESTS`] or `layout-check`), by the
+/// selection the command itself makes. `extra` (a plant's file, which the command sees changed) joins the changed
+/// files when they come from the tree. `None` when unsure: an argument it does not take, a mode other than `--run`,
+/// an `--only`, `--replay` or `--reverse` run, or no base to compare with.
+pub(crate) fn run_selects_layout(root: &Path, args: &[String], extra: &str) -> Option<bool> {
+    let o = parse_args(args, default_base(std::env::var("AFFECTED_BASE").ok())).ok()?;
+    if o.only.is_some() || o.reverse || o.replay_file.is_some() || o.help || o.mode() != Some(Mode::Run) {
+        return None;
+    }
+    let (_, _, sel) = base_selection(root, &o, Some(extra)).ok()?;
+    Some(sel.xtask_cmds.contains(LAYOUT_CHECK) || LAYOUT_TESTS.iter().any(|(k, t)| sel.tests.contains_key(&(k.to_string(), t.to_string()))))
+}
+
+/// PLANTS-NO-PRODUCTS-REBUILD: why a change to `path` reaches no product of `cargo xtask so` (`libc.a`, `libc.so.6`,
+/// `ld.so`, the crt objects, the utilities), by this command's own map ([`classify`]): a record or view input (read
+/// by `cargo xtask static` only), an xtask tool module ([`XTASK_TOOLS`]) or audit module ([`XTASK_AUDITS`]), which
+/// their unit tests keep off the product path, or xtask's integration tests. `None`: it may reach one (every other
+/// path, `affected.rs` itself included: the layout step of the product build calls it).
+pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
+    match classify(path)? {
+        Class::Records => Some("a record or view input under records/, read by `cargo xtask static` only"),
+        Class::XtaskTool => Some("an xtask tool module off the product path (XTASK_TOOLS)"),
+        Class::XtaskAudit(_) => Some("an xtask audit module, a leaf no product step calls (XTASK_AUDITS)"),
+        Class::XtaskTestCode => Some("xtask's integration tests (xtask/tests/)"),
+        _ => None,
+    }
+}
+
 /// Runs a selection: `run_selection`, or a recorder in the unit tests.
 type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool) -> Result<(), String> + 'a;
 
@@ -5806,16 +5857,7 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
         print_selection(&repo, &[], &sel);
         return if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) };
     }
-    let files = match &o.files {
-        Some(f) => f.clone(),
-        None => changed_files(root, &o.base)?,
-    };
-    let mut repo = Repo::load(root);
-    // D-X.41: the xtask diff describes the base comparison only; a `--files` list is not one (no diff: FULL as before).
-    repo.xtask_diff = if o.files.is_some() { None } else { git_xtask_diff(root, &o.base).or(repo.xtask_diff) };
-    // AFFECTED-LAYOUT-ROWS: the same for the entry tables (no diff: they select by their module, as before).
-    repo.entry_diff = if o.files.is_some() { None } else { git_base_diff(root, &o.base, ENTRY_DIFF_DIR).or(repo.entry_diff) };
-    let sel = select_tier(&repo, &files, tier);
+    let (repo, files, sel) = base_selection(root, o, None)?;
     println!("tier: {tier:?} (per-fix gates: direct; the landing gate runs everything)");
     print_selection(&repo, &files, &sel);
     if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) }

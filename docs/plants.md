@@ -150,8 +150,24 @@ such as `cargo xtask affected ... --run` that builds the products itself builds 
 measures the start-up layout is built **traced** (`NIJI_LAYOUT_TRACE=1`, the build and its command): a plant whose
 command names a start-up layout test (`hot_text_products`, `heap_meta_products`, `cold_bss_products`: `cargo xtask
 affected`'s layout tests) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
-the layout tests for a change that reaches `libc.a`), or that is marked `layout:traced` (below). Such a plant always
-rebuilds the products. The baseline builds once per layout the file uses (`so.log` ungrouped first, then
+the layout tests for a change that reaches `libc.a`), or that is marked `layout:traced` (below). Such a plant
+rebuilds the products with its mutant, unless its file reaches no product (next paragraph).
+
+**A mutant that reaches no product** (PLANTS-NO-PRODUCTS-REBUILD). The build is decided by what the mutant touches,
+not by the command alone. A plant whose file reaches no product of `cargo xtask so` by `cargo xtask affected`'s own
+file map (a record or view input under `records/`; an xtask tool module (`XTASK_TOOLS`) or audit module
+(`XTASK_AUDITS`), which `affected`'s unit tests keep off the product path; xtask's integration tests) is never
+rebuilt with its mutant: its command runs on the baseline build, or on none when it reads none. Its layout: a
+`cargo xtask affected ... --run` without `--only` is traced only when the selection that command makes (the tree's
+changes against its base, `--files`, `--tier`, plus the plant's file) selects a layout test or `layout-check`; when it
+selects none, the plant (and its baseline) builds ungrouped, and when the tool cannot tell (an argument it does not
+take, shell syntax, no base) traced. A plant naming a layout test or marked `layout:traced` stays traced. A mutant in a
+product input (a source of a crate the products link, `csys/`, `include/`, a build script or manifest, an xtask
+module on the product path such as `so.rs`, `hottext.rs`, `layout.rs` or `affected.rs` itself, or any path the map
+does not know) keeps the full rebuild above. The run prints, per such plant, `plants: <id>: products: not rebuilt with
+the mutant: <path> reaches no product (<why>); layout <traced|ungrouped>`, and every verdict line ends with the plant's
+time (`plant in <n>s`). A command that builds the products itself (`cargo xtask affected --run` whose selection needs
+them) still does so, in the plant's layout. The baseline builds once per layout the file uses (`so.log` ungrouped first, then
 `so-traced.log` when the file has both) and runs each command in its plants' layout. The tool sets the variable
 itself, so a value in the caller's environment does not matter. A baseline command that fails on the ungrouped
 build says so: if it measures the layout, mark its plants `layout:traced`.

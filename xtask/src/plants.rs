@@ -230,13 +230,39 @@ fn judge_plants(copy: &Path, plants: &[Plant], uses: bool) -> Vec<bool> {
 /// for `cargo test`, `cargo bench` and `cargo run --example` only, and a product build that reads one fails its
 /// build-tag check, `so::TAG_SKIPPED_DIRS`) and under `xtask/tests/` (xtask's integration tests, never part of the
 /// `xtask` binary that builds the products). Anything else, an odd path included, may: a plant on it whose command
-/// reads the products gets them rebuilt with its mutant.
+/// reads the products gets them rebuilt with its mutant. PLANTS-NO-PRODUCTS-REBUILD: nor for a path that
+/// `cargo xtask affected`'s map says reaches no product ([`crate::affected::reaches_no_product`]: `records/`, an
+/// xtask tool or audit module).
 pub fn may_change_products(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     if path.starts_with('/') || parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
         return true;
     }
-    !matches!(parts.as_slice(), ["crates", _, dir, _, ..] if ["tests", "benches", "examples"].contains(dir)) && !matches!(parts.as_slice(), ["xtask", "tests", _, ..])
+    !matches!(parts.as_slice(), ["crates", _, dir, _, ..] if ["tests", "benches", "examples"].contains(dir)) && !matches!(parts.as_slice(), ["xtask", "tests", _, ..]) && crate::affected::reaches_no_product(path).is_none()
+}
+
+/// PLANTS-NO-PRODUCTS-REBUILD: whether `p`'s products are built traced, judged on the tree `src`: it is marked
+/// `layout:traced` or its command names a layout test or `layout-check` ([`targets_layout`]). A `cargo xtask affected
+/// ... --run` without `--only` is traced when the plant's file may change the products ([`may_change_products`]: as
+/// before, its mutant may move the layout) or when the selection that command makes (the tree's changes and the
+/// plant's file) measures the layout ([`crate::affected::run_selects_layout`]; unsure: traced). So a plant on a file
+/// that reaches no product, under a command whose selection measures no layout, builds ungrouped.
+pub fn plant_traced(src: &Path, p: &Plant) -> bool {
+    if p.layout || names_layout(&p.cmd) {
+        return true;
+    }
+    if !affected_run(&p.cmd) {
+        return false;
+    }
+    if may_change_products(&p.path) {
+        return true;
+    }
+    // Each simple command that is an affected run is judged; shell syntax is unsure.
+    let Some(cmds) = simple_commands(&p.cmd) else { return true };
+    cmds.iter().any(|w| match w.iter().position(|a| a == "affected") {
+        Some(at) if at >= 2 && w[at - 2] == "cargo" && w[at - 1] == "xtask" && w.iter().any(|a| a == "--run") => crate::affected::run_selects_layout(src, &w[at + 1..], &p.path).unwrap_or(true),
+        _ => false,
+    })
 }
 
 /// What one plant needs from the products ([`needs`]).
@@ -531,11 +557,21 @@ pub fn simple_commands(cmd: &str) -> Option<Vec<Vec<String>>> {
 /// (`NIJI_LAYOUT_TRACE=1`) rather than ungrouped: it names a start-up layout test (`cargo xtask affected`'s
 /// [`crate::affected::LAYOUT_TESTS`]) or `layout-check`, or it is a `cargo xtask affected ... --run` without
 /// `--only` (a change that reaches `libc.a` selects the layout tests). Any other plant can mark itself `layout:traced`.
+#[cfg(test)]
 pub fn targets_layout(cmd: &str) -> bool {
+    affected_run(cmd) || names_layout(cmd)
+}
+
+/// Whether `cmd` names a start-up layout test or `layout-check`.
+fn names_layout(cmd: &str) -> bool {
     let names = |w: &str| w.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).any(|t| t == "layout-check" || crate::affected::LAYOUT_TESTS.iter().any(|(_, name)| t == *name));
+    cmd.split_whitespace().any(names)
+}
+
+/// Whether `cmd` runs `cargo xtask affected ... --run` without `--only`.
+fn affected_run(cmd: &str) -> bool {
     let words: Vec<&str> = cmd.split_whitespace().collect();
-    let affected_run = words.windows(2).any(|w| w == ["xtask", "affected"]) && words.contains(&"--run") && !words.iter().any(|w| w.starts_with("--only"));
-    affected_run || words.iter().any(|w| names(w))
+    words.windows(2).any(|w| w == ["xtask", "affected"]) && words.contains(&"--run") && !words.iter().any(|w| w.starts_with("--only"))
 }
 
 /// The start-up layout of a plants run's product build (`NIJI_LAYOUT_TRACE`, [`crate::hotlists::TRACE_ENV`]).
@@ -1277,21 +1313,27 @@ pub fn run(cfg: &Config) -> Outcome {
     }
     // PLANTS-PRODUCTS-ONCE: what each plant needs from the products, judged on the source tree (each copy is a copy of
     // it), decides which copies build them.
-    let traced: Vec<bool> = cfg.plants.iter().map(|p| p.layout || targets_layout(&p.cmd)).collect();
+    let traced: Vec<bool> = cfg.plants.iter().map(|p| plant_traced(&cfg.src, p)).collect();
     let needs = needs(&cfg.plants, &(cfg.uses_products)(&cfg.src, &cfg.plants), &(cfg.reads_products)(&cfg.src, &cfg.plants), &traced);
+    // PLANTS-NO-PRODUCTS-REBUILD: a plant whose file reaches no product says why its products are not rebuilt.
+    for ((p, n), t) in cfg.plants.iter().zip(&needs).zip(&traced) {
+        if let Some(why) = crate::affected::reaches_no_product(&p.path).filter(|_| n.reads || affected_run(&p.cmd)) {
+            println!("plants: {}: products: not rebuilt with the mutant: {} reaches no product ({why}); layout {}", p.id, p.path, if *t { "traced (its command's selection measures the layout)" } else { "ungrouped" });
+        }
+    }
     let shares = assign(&needs, cfg.copies);
     let builders = shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
     println!("plants: products: {} of {} plants read them, {} rebuilt with their mutant; built in {builders} of {} copies", needs.iter().filter(|n| n.reads).count(), needs.len(), needs.iter().filter(|n| n.mutant).count(), shares.len());
     let abort = std::sync::atomic::AtomicBool::new(false);
     let runs: Vec<CopyRun> = if shares.len() == 1 {
-        vec![run_copy(cfg, 0, &shares[0], &needs, &abort)]
+        vec![run_copy(cfg, 0, &shares[0], &needs, &traced, &abort)]
     } else {
         let sizes: Vec<String> = shares.iter().map(|s| s.len().to_string()).collect();
         println!("plants: {} copies, running at the same time (plants each: {}; the plants file's order is kept in the results)", shares.len(), sizes.join(", "));
         std::thread::scope(|s| {
             let handles: Vec<_> = shares.iter().enumerate().map(|(k, share)| {
-                let (abort, needs) = (&abort, &needs);
-                s.spawn(move || run_copy(cfg, k, share, needs, abort))
+                let (abort, needs, traced) = (&abort, &needs, &traced);
+                s.spawn(move || run_copy(cfg, k, share, needs, traced, abort))
             }).collect();
             handles.into_iter().map(|h| h.join().unwrap_or(CopyRun { stop: Some(EXIT_SURVIVED), aborted: false, plants: Vec::new(), failed: true })).collect()
         })
@@ -1351,7 +1393,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
 /// One copy (`k` from 0): `<dir>/src` and `<dir>/logs` for the first, `<dir>/src-<k+1>` and `<dir>/logs-<k+1>` for the
 /// others; copy the tree, build, run the baseline of each distinct command of its plants, then each of its plants
 /// (`share`, indices into the plants file). It stops before its next step when `abort` is set (another copy stopped).
-fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
+fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[bool], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
     use std::sync::atomic::Ordering;
     let (cold, logs) = if k == 0 { (cfg.dir.join("src"), cfg.dir.join("logs")) } else { (cfg.dir.join(format!("src-{}", k + 1)), cfg.dir.join(format!("logs-{}", k + 1))) };
     // The first copy's lines read as a serial run's; another copy's say which copy.
@@ -1436,7 +1478,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
     use crate::hotlists::Layout;
     // This copy's plants, owned: the products check and a failed baseline's message take a slice of them.
     let owned: Vec<Plant> = plants.iter().map(|p| (*p).clone()).collect();
-    let layouts: Vec<Layout> = plants.iter().map(|p| if p.layout || targets_layout(&p.cmd) { Layout::Traced } else { Layout::Ungrouped }).collect();
+    let layouts: Vec<Layout> = share.iter().map(|&i| if traced[i] { Layout::Traced } else { Layout::Ungrouped }).collect();
     // The products, then each distinct command on the unmutated copy, once per layout the plants use (ungrouped
     // first): each command's baseline sees the products in the layout its plants are built with.
     let mut baseline: Vec<(String, Vec<String>, Layout)> = Vec::new();
@@ -1505,6 +1547,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
             out.aborted = true;
             return out;
         }
+        let plant_start = Instant::now();
         let need = needs[i];
         let products = need.mutant;
         let mut build = if need.reads { format!("the baseline products (layout {}), not rebuilt", layout_name(held)) } else { "none (its command reads no products)".to_string() };
@@ -1634,7 +1677,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], abort: &std
             (Expect::Equivalent(_), rc) => (Verdict::Caught, format!("rc {rc} (declared equivalent, but caught)")),
             (Expect::RcOnly, rc) => (Verdict::WarnRcOnly, format!("rc {rc}, no msg: given")),
         };
-        println!("{pre} {}: {} ({}; log {}; build: {build})", p.id, verdict.label(), detail, log.display());
+        println!("{pre} {}: {} ({}; log {}; build: {build}; plant in {:.0}s)", p.id, verdict.label(), detail, log.display(), plant_start.elapsed().as_secs_f64());
         // XTASK-PLANTS-CATCHER: a failed command names what failed, kept beside the plants in results.txt.
         let line = if rc == 0 || build_timed_out {
             format!("# {}: {}", p.id, verdict.label())
@@ -2494,6 +2537,35 @@ mod tests {
         for p in ["crates/niji/tests/stdio.rs", "crates/x/tests/support/mod.rs", "crates/x/benches/b.rs", "crates/x/examples/e.rs", "xtask/tests/plain.rs"] {
             assert!(!may_change_products(p), "{p}");
         }
+        // PLANTS-NO-PRODUCTS-REBUILD: what `cargo xtask affected`'s map keeps off the product path (records, xtask tool
+        // and audit modules); the product build's own modules and `affected.rs` (the layout step calls it) stay in.
+        for p in ["records/compat/COMPAT-1.toml", "records/decisions/D-X/D-X.57.toml", "xtask/src/records/mod.rs", "xtask/src/records/check.rs", "xtask/src/compat_ids.rs", "xtask/src/plants.rs", "xtask/src/plants/reach.rs"] {
+            assert!(!may_change_products(p), "{p}");
+        }
+        for p in ["xtask/src/affected.rs", "xtask/src/hottext.rs", "xtask/src/layout.rs", "xtask/src/so.rs", "crates/rt/src/lib.rs"] {
+            assert!(may_change_products(p), "{p}");
+        }
+    }
+
+    // no spec clause (PLANTS-NO-PRODUCTS-REBUILD): an affected run without `--only` builds traced when the plant's file
+    // may change the products or the command's own selection measures the layout; a plant on a file that reaches no
+    // product under a selection that measures none builds ungrouped. A layout mark or a named layout test stays traced.
+    #[test]
+    fn an_affected_run_is_traced_only_when_the_mutant_or_its_selection_reaches_the_layout() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new("."));
+        let plant = |path: &str, cmd: &str| parse_plants(&format!("x | {path} | lit:a ==> b | {cmd} | msg:X\n")).unwrap().remove(0);
+        let rec = "records/compat/COMPAT-1.toml";
+        assert!(!plant_traced(root, &plant(rec, &format!("cargo xtask affected --files {rec} --run"))), "a record under a records-only selection");
+        assert!(!plant_traced(root, &plant("xtask/src/records/mod.rs", "cargo xtask affected --files xtask/src/records/mod.rs --run")));
+        assert!(plant_traced(root, &plant(rec, &format!("cargo xtask affected --files {rec} crates/libc-so/src/lib.rs --run"))), "the selection reaches libc.a");
+        assert!(plant_traced(root, &plant("crates/libc-so/src/lib.rs", "cargo xtask affected --files records/compat/COMPAT-1.toml --run")), "the mutant may move the layout");
+        assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run --no-such-flag")), "unsure: traced");
+        assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run | tail")), "shell syntax: traced");
+        assert!(plant_traced(root, &plant(rec, "cargo test -p niji --test hot_text_products")));
+        assert!(!plant_traced(root, &plant(rec, "cargo test -p xtask --bins records::")));
+        let mut marked = plant(rec, "true");
+        marked.layout = true;
+        assert!(plant_traced(root, &marked));
     }
 
     // no spec clause (PLANTS-PRODUCTS-ONCE): a list of simple commands is split into words; any other shell syntax is
