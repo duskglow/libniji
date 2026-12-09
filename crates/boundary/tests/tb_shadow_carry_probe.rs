@@ -38,7 +38,8 @@ fn at_0(_: &CSys) -> i32 {
 fn carry_reads_only_the_slots_from_the_hashed_index() {
     // Trace: no spec clause (D-22.20 carry of the initial thread's words; SHADOW-PROBE-FROM-HASH,
     // ruling #9730: the lookup probes from the hashed slot as the claim did).
-    for (index, body) in [(11, at_11 as fn(&CSys) -> i32), (63, at_63), (0, at_0)] {
+    let cases: [(usize, fn(&CSys) -> i32); 3] = [(11, at_11), (63, at_63), (0, at_0)];
+    for (index, body) in cases {
         let end = in_child(body).unwrap();
         assert_eq!(
             end,
