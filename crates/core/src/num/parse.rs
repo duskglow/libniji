@@ -226,7 +226,7 @@ pub struct ParsedFloat {
     /// Range outcome.
     pub range: FloatRange,
     /// The value differs from the exact one (IEEE inexact; with `range`, [`ParsedFloat::signals`]).
-    /// The `double` fast path's single IEEE operation (`exact_f64`) raises its inexact in hardware
+    /// The `double` fast path's single IEEE operation (Clinger's, D-8.13) raises its inexact in hardware
     /// and reports `false` here (D-8.12).
     pub inexact: bool,
 }
@@ -254,6 +254,28 @@ impl Signals {
 
 impl ParsedFloat {
     /// The exceptions this conversion signals. Overflow and underflow are always inexact.
+    pub fn signals(&self) -> Signals {
+        Signals { inexact: self.inexact, overflow: self.range == FloatRange::Overflow, underflow: self.range == FloatRange::Underflow }
+    }
+}
+
+/// A floating parse result as the format's encoding: what the `strtod` family and scanf store
+/// (D-8.13). Fields as in [`ParsedFloat`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ParsedBits {
+    /// The value's encoding in the low bits (+0 when nothing was parsed).
+    pub bits: u128,
+    /// Units consumed (0 when no conversion).
+    pub used: usize,
+    /// Range outcome.
+    pub range: FloatRange,
+    /// As [`ParsedFloat::inexact`]; the hardware fast path (Clinger's) reports `false` and
+    /// raises its inexact itself.
+    pub inexact: bool,
+}
+
+impl ParsedBits {
+    /// The exceptions this conversion signals, as [`ParsedFloat::signals`].
     pub fn signals(&self) -> Signals {
         Signals { inexact: self.inexact, overflow: self.range == FloatRange::Overflow, underflow: self.range == FloatRange::Underflow }
     }
@@ -289,32 +311,59 @@ fn eq_ignore_case<T: Unit>(s: &[T], at: usize, word: &[u8]) -> bool {
 }
 
 /// Whether the radix `radix` (one or more units) starts at `i`.
+#[inline]
 fn radix_at<T: Unit>(s: &[T], i: usize, radix: &[T]) -> bool {
-    !radix.is_empty() && s.get(i..).is_some_and(|r| r.starts_with(radix))
+    // The first unit inline: most text has no radix at `i`, and most radixes are one unit.
+    match (s.get(i), radix.first()) {
+        (Some(c), Some(r)) if c == r => radix.len() == 1 || s.get(i..).is_some_and(|rest| rest.starts_with(radix)),
+        _ => false,
+    }
 }
 
 /// `strtod`-family parsing into `fmt`, correctly rounded in `mode` (spec §8.2). `radix` is the
 /// locale's radix character (D-8.3), in the string's units: the multibyte decimal point for
 /// byte strings (several bytes in some locales), the wide one for wide strings.
 pub fn parse_float<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedFloat {
-    let none = ParsedFloat { value: Float { neg: false, value: Value::Zero }, used: 0, range: FloatRange::Ok, inexact: false };
+    let p = parse_float_bits(s, radix, fmt, mode, dialect);
+    ParsedFloat { value: Float::unpack(p.bits, fmt), used: p.used, range: p.range, inexact: p.inexact }
+}
+
+/// [`parse_float`] as the format's encoding: the one float-parse core of strtof, strtod,
+/// strtold, their wide forms and scanf (D-8.13). A decimal number is read in one pass into its
+/// first 19 significant digits; Clinger's exact fast path or the power-of-five product
+/// ([`product`]) settles it, and only inputs neither can settle take the big-number path.
+#[inline(always)]
+pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
+    // `byte_at` reads 0 past the end and for a unit that is not a byte: neither is a space,
+    // sign, digit or exponent marker, so the scans stop there without separate length checks.
     let mut i = 0usize;
-    while i < s.len() && is_space(byte_at(s, i)) {
+    while is_space(byte_at(s, i)) {
         i += 1;
     }
-    let mut neg = false;
-    match byte_at(s, i) {
-        b'-' => {
-            neg = true;
-            i += 1;
-        }
-        b'+' => i += 1,
-        _ => {}
+    let neg = byte_at(s, i) == b'-';
+    if neg || byte_at(s, i) == b'+' {
+        i += 1;
     }
+    let c = byte_at(s, i);
+    if c.is_ascii_digit() && (c != b'0' || byte_at(s, i + 1) | 0x20 != b'x') {
+        return decimal(s, i, neg, radix, fmt, mode);
+    }
+    rare(s, i, neg, radix, fmt, mode, dialect)
+}
+
+fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {
+    ParsedBits { bits: p.value.pack(fmt), used: p.used, range: p.range, inexact: p.inexact }
+}
+
+/// Infinity, NaN, hexadecimal, a number that starts with the radix, or no number (`s[i]` is
+/// not a decimal digit that starts a decimal number).
+#[cold]
+#[inline(never)]
+fn rare<T: Unit>(s: &[T], i: usize, neg: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
     // Infinity and NaN.
     if eq_ignore_case(s, i, b"inf") {
         let used = if eq_ignore_case(s, i, b"infinity") { i + 8 } else { i + 3 };
-        return ParsedFloat { value: Float { neg, value: Value::Inf }, used, range: FloatRange::Ok, inexact: false };
+        return bits_of(ParsedFloat { value: Float { neg, value: Value::Inf }, used, range: FloatRange::Ok, inexact: false }, fmt);
     }
     if eq_ignore_case(s, i, b"nan") {
         let mut used = i + 3;
@@ -334,7 +383,7 @@ pub fn parse_float<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, d
                 used = j + 1;
             }
         }
-        return ParsedFloat { value: Float { neg, value: Value::Nan { payload, quiet: true } }, used, range: FloatRange::Ok, inexact: false };
+        return bits_of(ParsedFloat { value: Float { neg, value: Value::Nan { payload, quiet: true } }, used, range: FloatRange::Ok, inexact: false }, fmt);
     }
     // Hexadecimal.
     if byte_at(s, i) == b'0' && byte_at(s, i + 1).eq_ignore_ascii_case(&b'x') {
@@ -342,101 +391,169 @@ pub fn parse_float<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, d
         let has_digit = digit_value(byte_at(s, hex_start)).is_some_and(|d| d < 16) && hex_start < s.len()
             || (radix_at(s, hex_start, radix) && digit_value(byte_at(s, hex_start + radix.len())).is_some_and(|d| d < 16) && hex_start + radix.len() < s.len());
         if has_digit {
-            return parse_hex(s, hex_start, neg, radix, fmt, mode);
+            return bits_of(parse_hex(s, hex_start, neg, radix, fmt, mode), fmt);
         }
         // "0x" without digits: the "0" is the number.
-        let r = round(neg, 0, 0, false, fmt, mode);
-        return result(r, i + 1);
+        return bits_of(result(round(neg, 0, 0, false, fmt, mode), i + 1), fmt);
     }
-    parse_decimal(s, i, neg, radix, fmt, mode).unwrap_or(none)
+    if radix_at(s, i, radix) {
+        return decimal(s, i, neg, radix, fmt, mode);
+    }
+    ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false }
 }
 
-/// The common short `strtod` input in ONE pass, as a `double` and the units consumed: a decimal
-/// number with at most 19 digits in all (`"938033"`, `" -42"`, `"3.14159"`, `"1.5e3"`), whose
-/// value is `v × 10^e10` with both factors exact (WL-HOT-SEQ: gawk converts every field this way;
-/// STRTOD-FAST: one scan serves integers and fractions, so the general parser is not preceded by a
-/// failed pre-scan). `None` (nothing consumed that matters) sends the input to [`parse_float`]:
-/// hexadecimal, `inf`/`nan`, no digits, more than 19 digits, `|e10| > 22`, or a value that would
-/// need rounding outside `Rounding::Nearest`. The answer equals `parse_float`'s for `Format::F64`:
-/// - `e10 == 0` (an integer): `v as f64` is exact for `v <= 2^53` in every mode, and correctly
-///   rounded to nearest (ties to even) above it, so larger integers are taken in `Nearest` only;
-/// - otherwise (`Nearest` only, `v <= 2^53`, `|e10| <= 22`): one IEEE multiplication or division of
-///   two exact operands is correctly rounded (the classic exact fast path, as in `exact_f64`);
-/// - neither overflows nor underflows, so `ERANGE` never applies; zero keeps its sign.
-///
-/// The number ends where `parse_float` ends it: the mantissa's digits with at most one radix
-/// `radix` (the locale's, consumed even with no digit after it), then an exponent only when
-/// `e`/`E` is followed by an optional sign and at least one digit.
-pub fn parse_f64_short<T: Unit>(s: &[T], radix: &[T], mode: Rounding) -> Option<(f64, usize)> {
-    // `byte_at` reads 0 past the end and for a unit that is not a byte: neither is a space, sign,
-    // digit or exponent marker, so the scans below stop there without separate length checks.
-    let mut i = 0usize;
-    while is_space(byte_at(s, i)) {
-        i += 1;
+/// Up to `most` decimal digits from `s[i..]` appended to `w` (one end test per digit, over a
+/// subslice): how many were taken.
+#[inline(always)]
+fn take_digits<T: Unit>(s: &[T], i: usize, most: usize, w: &mut u64) -> usize {
+    let rest = s.get(i..s.len().min(i + most)).unwrap_or(&[]);
+    let mut n = 0;
+    for &c in rest {
+        let d = c.as_byte().unwrap_or(0).wrapping_sub(b'0');
+        if d > 9 {
+            break;
+        }
+        *w = *w * 10 + u64::from(d);
+        n += 1;
     }
-    let neg = byte_at(s, i) == b'-';
-    if neg || byte_at(s, i) == b'+' {
-        i += 1;
-    }
-    // "0x"/"0X" starts a hexadecimal number.
-    if byte_at(s, i) == b'0' && byte_at(s, i + 1) | 0x20 == b'x' {
-        return None;
-    }
-    let mut v = 0u64;
-    let mut ndig = 0usize;
+    n
+}
+
+/// A decimal number from `start` (a digit, or the radix), in one pass: its first 19
+/// significant digits `w`, the power of ten `e10` of `w`'s last digit, and whether a nonzero
+/// digit was dropped. The number ends where the grammar ends it: digits with at most one radix
+/// (consumed even with no digit after it), then an exponent only when `e`/`E` is followed by an
+/// optional sign and at least one digit.
+#[inline(always)]
+fn decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, mode: Rounding) -> ParsedBits {
+    let mut i = start;
+    let mut w = 0u64;
     let mut e10 = 0i64;
+    let mut truncated = false;
+    // Leading zeros are not significant; then at most SMALL digits go into `w` (bounded by
+    // position, so the loop keeps no count), and the rest only scale or set `truncated`.
+    while byte_at(s, i) == b'0' {
+        i += 1;
+    }
+    let first = i;
+    i += take_digits(s, i, SMALL, &mut w);
+    // Significant digits in `w`.
+    let nd = i - first;
     loop {
         let d = byte_at(s, i).wrapping_sub(b'0');
         if d > 9 {
             break;
         }
-        if ndig == SMALL {
-            return None;
-        }
-        v = v * 10 + u64::from(d);
-        ndig += 1;
+        e10 += 1;
+        truncated |= d != 0;
         i += 1;
     }
+    let mut digits = i - start;
     if radix_at(s, i, radix) {
         i += radix.len();
+        let frac = i;
+        if w == 0 {
+            while byte_at(s, i) == b'0' {
+                i += 1;
+            }
+            e10 -= (i - frac) as i64;
+        }
+        let taken = take_digits(s, i, SMALL - nd, &mut w);
+        i += taken;
+        e10 -= taken as i64;
         loop {
             let d = byte_at(s, i).wrapping_sub(b'0');
             if d > 9 {
                 break;
             }
-            if ndig == SMALL {
-                return None;
-            }
-            v = v * 10 + u64::from(d);
-            ndig += 1;
-            e10 -= 1;
+            truncated |= d != 0;
             i += 1;
         }
+        digits += i - frac;
     }
-    if ndig == 0 {
-        return None;
+    if digits == 0 {
+        return ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false };
     }
     let mut used = i;
     if byte_at(s, i) | 0x20 == b'e' {
         if let Some((e, end)) = exponent(s, i + 1) {
-            e10 += e;
+            e10 = e10.saturating_add(e);
             used = end;
         }
     }
-    let x = if e10 == 0 && (v <= 1 << 53 || mode == Rounding::Nearest) {
-        v as f64
-    } else {
-        if mode != Rounding::Nearest || v > 1 << 53 {
-            return None;
+    if !truncated && mode == Rounding::Nearest {
+        // Clinger's fast path: both operands exact, so one IEEE operation is correctly rounded
+        // (to nearest; it raises its own inexact).
+        // (Precision identifies the format: 24, 53, 64 and 113 bits.)
+        let k = e10.unsigned_abs() as usize;
+        if let (true, Some(&p)) = (fmt.prec == Format::F64.prec && w <= 1 << 53, EXACT_POW10.get(k)) {
+            let x = if e10 >= 0 { w as f64 * p } else { w as f64 / p };
+            let x = if neg { -x } else { x };
+            return ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false };
         }
-        let p = *EXACT_POW10.get(usize::try_from(e10.unsigned_abs()).ok()?)?;
-        if e10 > 0 {
-            v as f64 * p
-        } else {
-            v as f64 / p
+        if let (true, Some(&p)) = (fmt.prec == Format::F32.prec && w <= 1 << 24, EXACT_POW10_F32.get(k)) {
+            let x = if e10 >= 0 { w as f32 * p } else { w as f32 / p };
+            let x = if neg { -x } else { x };
+            return ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false };
         }
-    };
-    Some((if neg { -x } else { x }, used))
+    }
+    if w == 0 {
+        return bits_of(result(round(neg, 0, 0, false, fmt, mode), used), fmt);
+    }
+    if let Some(r) = product(w, e10, truncated, neg, fmt, mode) {
+        return bits_of(result(r, used), fmt);
+    }
+    bits_of(parse_decimal(s, start, neg, radix, fmt, mode).unwrap_or(ParsedFloat { value: Float { neg, value: Value::Zero }, used: 0, range: FloatRange::Ok, inexact: false }), fmt)
+}
+
+/// `w × 10^q` (`w != 0`) correctly rounded to `fmt` in `mode`, or `None` when the product
+/// cannot settle it (then the big-number path does). With `truncated`, the significand is
+/// known only to lie strictly between `w` and `w + 1` (a nonzero digit was dropped).
+///
+/// The method is Eisel and Lemire's (D. Lemire, "Number Parsing at a Gigabyte per Second",
+/// SP&E 51(8), 2021), generalized to every rounding mode and to the x87 format by bounding
+/// the error (D-8.13). `10^q = 5^q × 2^q`, and [`POW5`] holds `5^q` as a 128-bit `T` with
+/// `5^q = (T + f) × 2^b`, `0 <= f < 1`, `f = 0` exactly for `0 <= q <= 55`. With `w` shifted
+/// left to fill 64 bits (`wn`), the exact value is `wn × (T + f)` in units of `2^(b + q − lz)`,
+/// which lies in `[P, P + wn)` for the 192-bit `P = wn × T`. In units of 2^64 the value is in
+/// `[H, H + err)` with `H = P >> 64` and `err = 2` (`2^(64 + lz) + 3` with `truncated`: `(wn +
+/// 2^lz) × (T + 1)` bounds it). Unless the value is exact, it is strictly above `H` and not a
+/// dyadic rational on a rounding boundary, so if `[H, H + err)` keeps every bit down to the
+/// first bit below the format's precision, `H` with a sticky bit rounds as the value does in
+/// every mode, subnormal and overflowing results included.
+#[inline(never)]
+fn product(w: u64, q: i64, truncated: bool, neg: bool, fmt: Format, mode: Rounding) -> Option<Rounded> {
+    if fmt.prec > 64 || q < i64::from(POW5_MIN) || q > i64::from(POW5_MAX) {
+        return None;
+    }
+    let q = q as i32;
+    if !truncated && (-27..0).contains(&q) {
+        // w × 10^q is a dyadic rational exactly when 5^-q divides w: w × inv(5^-q) mod 2^64 is
+        // then the exact quotient, and at most (2^64 − 1) / 5^-q (H. S. Warren, "Hacker's
+        // Delight", 2nd ed., §10-17: exact division by a constant).
+        let (inv, max) = INV_POW5[q.unsigned_abs() as usize % INV_POW5.len()];
+        let quo = w.wrapping_mul(inv);
+        if quo <= max {
+            return Some(round(neg, u128::from(quo), q, false, fmt, mode));
+        }
+    }
+    let lz = w.leading_zeros();
+    let wn = w << lz;
+    let t = POW5[(q - POW5_MIN) as usize % POW5.len()];
+    let hi = u128::from(wn) * (t >> 64);
+    let lo = u128::from(wn) * (t & u128::from(u64::MAX));
+    let h = hi + (lo >> 64);
+    let e2 = 64 + floor_log2_pow5(q) - 127 + q - lz as i32;
+    if !truncated && (0..=55).contains(&q) {
+        return Some(round(neg, h, e2, lo as u64 != 0, fmt, mode));
+    }
+    let err: u128 = if truncated { (1u128 << (64 + lz)) + 3 } else { 2 };
+    let below = 128 - h.leading_zeros() - fmt.prec - 1;
+    let room = 1u128 << below;
+    if (h & (room - 1)) + err > room {
+        return None;
+    }
+    Some(round(neg, h, e2, true, fmt, mode))
 }
 
 fn parse_hex<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, mode: Rounding) -> ParsedFloat {
@@ -547,6 +664,10 @@ fn scan_mantissa<T: Unit>(s: &[T], start: usize, radix: &[T], mut keep: impl FnM
 /// Significant digits a `u64` always holds.
 const SMALL: usize = 19;
 
+/// The big-number path for a decimal number (inputs the core cannot settle). Out of line: its
+/// digit buffer must not enlarge the core's frame.
+#[cold]
+#[inline(never)]
 fn parse_decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, mode: Rounding) -> Option<ParsedFloat> {
     // Most inputs have at most 19 significant digits: they are read into a u64, with no digit
     // buffer (the common case; the exact rounding below is the same either way).
@@ -561,9 +682,6 @@ fn parse_decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Fo
     }
     if m.significant <= SMALL {
         let (dexp, used) = exponent_part(s, &m);
-        if let Some(r) = exact_f64(small, dexp - m.significant as i64, neg, fmt, mode) {
-            return Some(result(r, used));
-        }
         return Some(finish(dexp, used, Big::from_u128(u128::from(small)), m.significant, false, neg, fmt, mode));
     }
     let mut kept = [0u8; MAX_KEPT];
@@ -609,20 +727,120 @@ const LOG10_2_E12: i64 = 301_029_995_663;
 /// Powers of ten a `double` holds exactly.
 const EXACT_POW10: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
 
-/// `v × 10^e10` for a `double` rounded to nearest, when both operands are exact (v ≤ 2^53,
-/// |e10| ≤ 22): one IEEE multiplication or division is then correctly rounded, the classic exact
-/// fast path. The result is exactly representable, so `round` passes it through unchanged.
-fn exact_f64(v: u64, e10: i64, neg: bool, fmt: Format, mode: Rounding) -> Option<Rounded> {
-    if fmt != Format::F64 || mode != Rounding::Nearest || v > 1 << 53 || v == 0 {
-        return None;
+/// Powers of ten a `float` holds exactly.
+const EXACT_POW10_F32: [f32; 11] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10];
+
+/// The range of [`POW5`]: every `q` for which `w × 10^q` (`1 <= w < 10^19`) can round to a
+/// finite nonzero `double`, or to the least subnormal in a directed mode (`10^-343 × (10^19 −
+/// 1)` is below half of `2^-1074`; `10^309` overflows). Outside it (and for x87 values beyond
+/// it), [`product`] defers to the big-number path.
+const POW5_MIN: i32 = -343;
+const POW5_MAX: i32 = 308;
+const POW5_LEN: usize = (POW5_MAX - POW5_MIN + 1) as usize;
+
+/// `floor(q × log2(5))` for `|q| <= 400`: `q × round(2^32 × log2(5)) >> 32`; checked against
+/// the exact bit lengths for every entry of [`POW5`] when the table is built.
+const fn floor_log2_pow5(q: i32) -> i32 {
+    ((q as i64 * 9_972_605_231) >> 32) as i32
+}
+
+/// `5^q` for `POW5_MIN <= q <= POW5_MAX` as `T` in `[2^127, 2^128)` with `5^q = (T + f) ×
+/// 2^(floor_log2_pow5(q) − 127)`, `0 <= f < 1`: the top 128 bits, truncated (exact for `0 <= q
+/// <= 55`, where `5^q < 2^128`). Built at compile time from the definition (10.4 KiB).
+static POW5: [u128; POW5_LEN] = table::pow5_table();
+
+/// For `1 <= n <= 27` (every `5^n` below `2^64`): the inverse of `5^n` modulo `2^64` and
+/// `(2^64 − 1) / 5^n` (exact division and the divisibility test, [`product`]). Entry 0 unused.
+static INV_POW5: [(u64, u64); 28] = table::inv_pow5_table();
+
+#[allow(clippy::indexing_slicing, clippy::cast_possible_truncation)] // compile-time only: indices are loop bounds below the array lengths
+mod table {
+    use super::{floor_log2_pow5, POW5_LEN, POW5_MAX, POW5_MIN};
+
+    /// The top 128 bits of the little-endian limbs `x` (truncated; a value of one or two limbs
+    /// is shifted up whole) and the bit length of `x` (nonzero).
+    const fn top128(x: &[u64]) -> (u128, i32) {
+        let mut k = x.len();
+        while k > 0 && x[k - 1] == 0 {
+            k -= 1;
+        }
+        let lz = x[k - 1].leading_zeros();
+        let bits = (k as i32) * 64 - lz as i32;
+        let a = x[k - 1] as u128;
+        let b = if k >= 2 { x[k - 2] as u128 } else { 0 };
+        let c = if k >= 3 { x[k - 3] as u128 } else { 0 };
+        // The window a:b:c shifted so that its top bit is bit 191; its top 128 bits.
+        let hi = (a << 64 | b) << lz;
+        let lo = if lz == 0 { 0 } else { c >> (64 - lz) };
+        (hi | lo, bits)
     }
-    let p = *EXACT_POW10.get(usize::try_from(e10.unsigned_abs()).ok()?)?;
-    let x = if e10 >= 0 { v as f64 * p } else { v as f64 / p };
-    let bits = x.to_bits();
-    let exp = ((bits >> 52) & 0x7ff) as i32;
-    let frac = bits & ((1u64 << 52) - 1);
-    let (mant, e2) = if exp == 0 { (frac, -1074) } else { (frac | 1u64 << 52, exp - 1075) };
-    Some(round(neg, u128::from(mant), e2, false, fmt, mode))
+
+    pub(super) const fn pow5_table() -> [u128; POW5_LEN] {
+        let mut out = [0u128; POW5_LEN];
+        // q >= 0: x = 5^q exactly (5^308 < 2^716 < 2^768).
+        let mut x = [0u64; 12];
+        x[0] = 1;
+        let mut q = 0;
+        while q <= POW5_MAX {
+            let (t, bits) = top128(&x);
+            // bits − 1 = floor(log2(5^q)).
+            assert!(bits - 1 == floor_log2_pow5(q));
+            out[(q - POW5_MIN) as usize] = t;
+            let mut carry = 0u128;
+            let mut k = 0;
+            while k < x.len() {
+                let v = x[k] as u128 * 5 + carry;
+                x[k] = v as u64;
+                carry = v >> 64;
+                k += 1;
+            }
+            assert!(carry == 0);
+            q += 1;
+        }
+        // q < 0: y = floor(2^1023 / 5^n) by repeated division by 5, since floor(floor(a / b) /
+        // c) = floor(a / (b × c)); 5^343 < 2^797, so y keeps more than 128 bits.
+        let mut y = [0u64; 16];
+        y[15] = 1 << 63;
+        let mut n = 1;
+        while n <= -POW5_MIN {
+            let mut rem = 0u128;
+            let mut k = y.len();
+            while k > 0 {
+                k -= 1;
+                let v = rem << 64 | y[k] as u128;
+                y[k] = (v / 5) as u64;
+                rem = v % 5;
+            }
+            let (t, bits) = top128(&y);
+            // 5^-n = (T + f) × 2^(bits − 128 − 1023), and that exponent must be
+            // floor(log2(5^-n)) − 127.
+            assert!(bits - 128 - 1023 == floor_log2_pow5(-n) - 127);
+            out[(-n - POW5_MIN) as usize] = t;
+            n += 1;
+        }
+        out
+    }
+
+    pub(super) const fn inv_pow5_table() -> [(u64, u64); 28] {
+        let mut out = [(0u64, 0u64); 28];
+        let mut p = 1u64;
+        let mut n = 1;
+        while n < 28 {
+            p *= 5;
+            // Newton's iteration for the inverse modulo 2^64 of an odd p: p is its own inverse
+            // to 3 bits, and each step doubles the correct bits.
+            let mut inv = p;
+            let mut k = 0;
+            while k < 5 {
+                inv = inv.wrapping_mul(2u64.wrapping_sub(p.wrapping_mul(inv)));
+                k += 1;
+            }
+            assert!(p.wrapping_mul(inv) == 1);
+            out[n] = (inv, u64::MAX / p);
+            n += 1;
+        }
+        out
+    }
 }
 
 /// The value `n` (the first `nkept` significant digits, `truncated` if nonzero digits were
@@ -763,61 +981,104 @@ mod tests {
     }
 
     const MODES: [Rounding; 4] = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+    const FORMATS: [Format; 3] = [Format::F32, Format::F64, Format::F80];
 
-    /// Whether the short path's answer for `s` (if any) is parse_float's: value bits, length, and
-    /// no ERANGE. Returns whether the short path answered.
-    fn short_agrees(s: &[u8], radix: &[u8], mode: Rounding) -> bool {
-        let Some(got) = parse_f64_short(s, radix, mode) else { return false };
-        let p = parse_float(s, radix, Format::F64, mode, Dialect::C99);
-        let want = (p.value.pack(Format::F64) as u64, p.used);
-        assert_eq!((got.0.to_bits(), got.1), want, "{:?} radix {:?} {mode:?}", String::from_utf8_lossy(s), String::from_utf8_lossy(radix));
-        assert_eq!(p.range, FloatRange::Ok, "{:?}", String::from_utf8_lossy(s));
-        true
+    /// The big-number path alone, the reference the core is checked against: the same front
+    /// end, then `parse_decimal` for every decimal number (no Clinger, no product).
+    fn big_path(s: &[u8], radix: &[u8], fmt: Format, mode: Rounding) -> ParsedBits {
+        let mut i = 0;
+        while is_space(byte_at(s, i)) {
+            i += 1;
+        }
+        let neg = byte_at(s, i) == b'-';
+        if neg || byte_at(s, i) == b'+' {
+            i += 1;
+        }
+        let c = byte_at(s, i);
+        let starts = c.is_ascii_digit() && (c != b'0' || byte_at(s, i + 1) | 0x20 != b'x') || (!c.is_ascii_alphabetic() && radix_at(s, i, radix));
+        if !starts {
+            return parse_float_bits(s, radix, fmt, mode, Dialect::C99);
+        }
+        match parse_decimal(s, i, neg, radix, fmt, mode) {
+            Some(p) => bits_of(p, fmt),
+            None => ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false },
+        }
+    }
+
+    /// The core gives the big path's encoding, length and range for `s`; their inexact flags
+    /// differ only where Clinger's hardware operation raises its own (to nearest, float or
+    /// double, in range).
+    fn agrees(s: &[u8], radix: &[u8], fmt: Format, mode: Rounding) {
+        let got = parse_float_bits(s, radix, fmt, mode, Dialect::C99);
+        let want = big_path(s, radix, fmt, mode);
+        let show = || format!("{:?} radix {:?} {fmt:?} {mode:?}: got {got:x?} want {want:x?}", String::from_utf8_lossy(s), String::from_utf8_lossy(radix));
+        assert_eq!((got.bits, got.used, got.range), (want.bits, want.used, want.range), "{}", show());
+        if got.inexact != want.inexact {
+            assert!(!got.inexact && mode == Rounding::Nearest && fmt != Format::F80 && want.range == FloatRange::Ok, "inexact: {}", show());
+        }
+    }
+
+    /// Published hard cases: the double boundaries (largest finite, least normal and subnormal,
+    /// and the halfway points next to them), 2^53 + 1 (Clinger's paper and Lemire's both
+    /// discuss the exact-halfway integer), long inputs that decide on a digit far past the
+    /// 19th (Lemire §11: the truncated significand), and exact dyadic values the product must
+    /// not report as inexact.
+    const HARD: [&str; 40] = [
+        "2.2250738585072011e-308", "2.2250738585072012e-308", "2.2250738585072014e-308", "2.2250738585072009e-308",
+        "4.9406564584124654e-324", "2.4703282292062327e-324", "2.4703282292062328e-324", "4.9406564584124654e-325",
+        "1.7976931348623157e308", "1.7976931348623158e308", "1.7976931348623159e308", "1.797693134862315807e308",
+        "9007199254740993", "9007199254740993.0000000000000000001", "9007199254740992.9999999999999999999", "9007199254740995",
+        "18014398509481987", "1.00000000000000011102230246251565404236316680908203125", "1.00000000000000011102230246251565404236316680908203124",
+        "1.00000000000000011102230246251565404236316680908203126", "7450580596923828125e-27", "0.5", "0.000244140625", "1.5e-45",
+        "3.4028235677973366e38", "3.4028234663852886e38", "1.4012984643248170709e-45", "7.0064923216240853546e-46",
+        "16777217", "16777217.000000000001", "33554435", "1e23", "8.98846567431158e307", "123456789012345678901234567890",
+        "6.103515625e-05", "1.18973149535723176502e4932", "3.64519953188247460253e-4951", "1e-400", "1e400", "0.1",
+    ];
+
+    #[test]
+    fn core_agrees_with_big_path_on_forms_and_hard_cases() {
+        let forms = [
+            "938033", " \t-42", "+7", "-0", "0", "007", "9007199254740992", "123 456", "12\n", "5,5", "77abc", "12e0", "1.5e1", "1e", "1e+", "2E-x", "00x5", "5.", "5..5",
+            "3.14159", "-2.5e-3", ".5", "+.25", "12.5", "12e3", "12E3", "9999999999999999999", "1234567890123456789", "1e22", "1e-22", "0.000", "-0.0", "-0e-5", "4.35",
+            "12345678901234567890", "1.2345678901234567890", "0x1A", "0X1p3", "1e-23", "", "-", " +", ".", "-.e5", "inf", "nan", "e5", "1e999999999999", "0e999999999",
+            "00000000000000000000000000001", "0.00000000000000000000000000001e10", "1000000000000000000000000000000e-30",
+        ];
+        for s in forms.iter().chain(HARD.iter()) {
+            for fmt in FORMATS {
+                for mode in MODES {
+                    agrees(s.as_bytes(), b".", fmt, mode);
+                    agrees(s.as_bytes(), b",", fmt, mode);
+                }
+            }
+        }
+        for fmt in FORMATS {
+            agrees("1\u{66b}25".as_bytes(), "\u{66b}".as_bytes(), fmt, Rounding::Nearest);
+            agrees("1\u{66b}".as_bytes(), "\u{66b}".as_bytes(), fmt, Rounding::Nearest);
+        }
+        // The locale's radix (spec §8.2, D-8.3): "5,5" is 5.5 with radix ",", 5 with "."; a
+        // multibyte radix matches whole (U+066A shares its first byte with the radix U+066B).
+        let f = |s: &str, radix: &str| {
+            let p = parse_float_bits(s.as_bytes(), radix.as_bytes(), Format::F64, Rounding::Nearest, Dialect::C99);
+            (f64::from_bits(p.bits as u64), p.used)
+        };
+        assert_eq!(f("5,5", ","), (5.5, 3));
+        assert_eq!(f("5,5", "."), (5.0, 1));
+        assert_eq!(f("1\u{66b}25", "\u{66b}"), (1.25, 5));
+        assert_eq!(f("1\u{66a}25", "\u{66b}"), (1.0, 1));
+        assert_eq!(f("\u{66b}5", "\u{66b}"), (0.5, 3));
+        // An exact dyadic value through the product is exact (no inexact, no underflow).
+        let p = parse_float_bits(b"7450580596923828125e-27", b".", Format::F64, Rounding::Up, Dialect::C99);
+        assert_eq!((f64::from_bits(p.bits as u64), p.inexact), (2f64.powi(-27), false));
+        let p = parse_float_bits(b"0.5", b".", Format::F80, Rounding::Down, Dialect::C99);
+        assert!(!p.inexact && p.range == FloatRange::Ok);
     }
 
     #[test]
-    fn short_float_path_agrees_with_parse_float() {
-        // WL-HOT-SEQ / STRTOD-FAST: whenever the one-pass path answers, it gives parse_float's value
-        // (bits) and length in every rounding mode; what it must leave to parse_float returns None.
-        let every_mode = ["938033", " \t-42", "+7", "-0", "0", "007", "9007199254740992", "123 456", "12\n", "5,5", "77abc", "12e0", "1.5e1", "1e", "1e+", "2E-x", "00x5", "5.", "5..5"];
-        for s in every_mode {
-            for mode in MODES {
-                assert!(short_agrees(s.as_bytes(), b".", mode), "{s:?} {mode:?} not taken");
-            }
-        }
-        let nearest_only = ["3.14159", "-2.5e-3", ".5", "+.25", "12.5", "12e3", "12E3", "9007199254740993", "9999999999999999999", "1234567890123456789", "1e22", "1e-22", "0.000", "-0.0", "-0e-5", "4.35", "0.1"];
-        for s in nearest_only {
-            assert!(short_agrees(s.as_bytes(), b".", Rounding::Nearest), "{s:?} not taken");
-            for mode in &MODES[1..] {
-                // Taken outside Nearest only when exact (then it must agree; checked inside).
-                short_agrees(s.as_bytes(), b".", *mode);
-            }
-        }
-        assert_eq!(parse_f64_short(b"0.1".as_slice(), b".", Rounding::Down), None, "needs rounding");
-        assert_eq!(parse_f64_short(b"9007199254740993".as_slice(), b".", Rounding::Up), None, "needs rounding");
-        let leave = ["12345678901234567890", "1.2345678901234567890", "0x1A", "0X1p3", "1e23", "1e-23", "", "-", " +", ".", "-.e5", "inf", "nan", "e5", "1e999999999999"];
-        for s in leave {
-            for mode in MODES {
-                assert_eq!(parse_f64_short(s.as_bytes(), b".", mode), None, "{s:?} {mode:?}");
-            }
-        }
-        // The locale's radix: "5,5" with radix "," is 5.5, with "." it is 5; a multibyte radix.
-        assert_eq!(parse_f64_short(b"5,5".as_slice(), b",", Rounding::Nearest), Some((5.5, 3)));
-        assert_eq!(parse_f64_short(b"5,5".as_slice(), b".", Rounding::Nearest), Some((5.0, 1)));
-        assert_eq!(parse_f64_short(b"5.5".as_slice(), b",", Rounding::Nearest), Some((5.0, 1)));
-        assert!(short_agrees("1\u{66b}25".as_bytes(), "\u{66b}".as_bytes(), Rounding::Nearest));
-        assert!(short_agrees("1\u{66b}".as_bytes(), "\u{66b}".as_bytes(), Rounding::Nearest));
-        assert!(short_agrees(b"5,5", b",", Rounding::Nearest));
-    }
-
-    #[test]
-    fn short_float_path_agrees_on_generated_inputs() {
-        // Deterministic random strings over the characters that steer the scan; every answer of
-        // the short path is checked against parse_float in all four modes.
+    fn core_agrees_with_big_path_on_generated_strings() {
+        // Deterministic random strings over the characters that steer the scan.
         let alphabet = b"0123456789000999..,eE+- \txX";
         let mut state = 0x9E37_79B9_7F4A_7C15u64;
-        let mut taken = 0usize;
-        for _ in 0..60_000 {
+        for _ in 0..20_000 {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             let len = (state >> 59) as usize + 1;
             let mut s = [0u8; 32];
@@ -826,11 +1087,145 @@ mod tests {
                 r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 *slot = alphabet[(r >> 33) as usize % alphabet.len()];
             }
-            for mode in MODES {
-                taken += usize::from(short_agrees(&s[..len], b".", mode));
-                taken += usize::from(short_agrees(&s[..len], b",", mode));
+            for fmt in FORMATS {
+                for mode in MODES {
+                    agrees(&s[..len], b".", fmt, mode);
+                    agrees(&s[..len], b",", fmt, mode);
+                }
             }
         }
-        assert!(taken > 50_000, "the generator must exercise the short path ({taken})");
+    }
+
+    /// The product settles ordinary inputs in every mode and format it serves (the big path is
+    /// only for the rest), exact dyadic values exactly. No spec clause: D-8.13's cost claim.
+    #[test]
+    fn product_settles_ordinary_inputs() {
+        let cases = [(314_159, -5, false), (1, 300, false), (1, -300, false), (31_415_926_535_897_932, -16, false), (1_234_567_890_123_456_789, -10, true), (25, 40, false)];
+        for fmt in FORMATS {
+            for mode in MODES {
+                for (w, q, truncated) in cases {
+                    assert!(product(w, q, truncated, false, fmt, mode).is_some() || fmt == Format::F80 && truncated, "{w}e{q} {fmt:?} {mode:?}");
+                }
+                let r = product(5, -1, false, false, fmt, mode).unwrap();
+                assert!(!r.inexact, "0.5 is exact ({fmt:?} {mode:?})");
+            }
+        }
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            // SplitMix64.
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    fn push_int(buf: &mut Vec<u8>, v: i64) {
+        buf.extend_from_slice(v.to_string().as_bytes());
+    }
+
+    /// One random input for `fmt` into `buf`: a significand of 1 to 25 digits (more than 19
+    /// leaves a truncated significand) with a radix somewhere and an exponent across the
+    /// format's range (mostly where the power-of-five table applies); or, every fourth input,
+    /// the exact decimal expansion of a representable value or of a midpoint between two
+    /// neighbours, cut to 1 to 40 digits, possibly bumped one unit in its last digit (the
+    /// inputs closest to a rounding boundary).
+    fn generate(rng: &mut Rng, fmt: Format, buf: &mut Vec<u8>) {
+        buf.clear();
+        if rng.below(2) == 0 {
+            buf.push(b'-');
+        }
+        if rng.below(4) != 0 {
+            let most = if rng.below(3) == 0 { 25 } else { 19 };
+            let nd = 1 + rng.below(most) as usize;
+            let point = rng.below(nd as u64 + 1) as usize;
+            for k in 0..nd {
+                if k == point {
+                    buf.push(b'.');
+                }
+                buf.push(b'0' + rng.below(10) as u8);
+            }
+            let span = if rng.below(8) == 0 { i64::from(fmt.emax) * 31 / 100 + 30 } else { (i64::from(fmt.emax) * 31 / 100 + 30).min(360) };
+            buf.push(b'e');
+            push_int(buf, rng.below(2 * span as u64 + 1) as i64 - span);
+            return;
+        }
+        // A representable value m × 2^e, or the midpoint (2m + 1) × 2^(e − 1).
+        let prec = fmt.prec;
+        let emin_lsb = fmt.emin() - (prec as i32 - 1);
+        let emax_lsb = fmt.emax - (prec as i32 - 1);
+        let wide = rng.below(8) == 0 || fmt == Format::F32;
+        let (lo, hi) = if wide { (emin_lsb, emax_lsb) } else { (emin_lsb.max(-1140), emax_lsb.min(1000)) };
+        let e = lo + rng.below((hi - lo + 1) as u64) as i32;
+        let m = u128::from(rng.next()) & ((1u128 << prec) - 1) | if e == emin_lsb && rng.below(2) == 0 { 0 } else { 1u128 << (prec - 1) };
+        let m = m.max(1);
+        let (mant, exp) = if rng.below(2) == 0 { (m, e) } else { (2 * m + 1, e - 1) };
+        let d = crate::num::format::exact(mant, exp);
+        let digits = d.digits();
+        let keep = (1 + rng.below(40) as usize).min(digits.len());
+        let mut cut: Vec<u8> = digits[..keep].iter().map(|&x| b'0' + x).collect();
+        if rng.below(3) == 0 {
+            // One unit more in the last kept digit (carrying).
+            let mut k = cut.len();
+            loop {
+                if k == 0 {
+                    cut.insert(0, b'1');
+                    break;
+                }
+                k -= 1;
+                if cut[k] == b'9' {
+                    cut[k] = b'0';
+                } else {
+                    cut[k] += 1;
+                    break;
+                }
+            }
+            buf.extend_from_slice(b"0.");
+            buf.extend_from_slice(&cut);
+            buf.push(b'e');
+            push_int(buf, i64::from(d.exp10) + i64::from(cut.len() > keep));
+        } else {
+            buf.extend_from_slice(b"0.");
+            buf.extend_from_slice(&cut);
+            buf.push(b'e');
+            push_int(buf, i64::from(d.exp10));
+        }
+    }
+
+    /// Random cross-check of the core against the big path: `NIJI_FLOAT_XCHECK` inputs per
+    /// format (default 20,000; D-8.13 records the 10^7-per-format run), each in all four modes,
+    /// on every available thread.
+    #[test]
+    fn core_agrees_with_big_path_on_random_inputs() {
+        let n: u64 = std::env::var("NIJI_FLOAT_XCHECK").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000);
+        let threads = std::thread::available_parallelism().map_or(1, usize::from).clamp(1, 32) as u64;
+        for (fi, fmt) in FORMATS.into_iter().enumerate() {
+            std::thread::scope(|sc| {
+                for t in 0..threads {
+                    sc.spawn(move || {
+                        let mut rng = Rng(0x5EED_0000 + (fi as u64) * 1_000 + t);
+                        let mut buf = Vec::with_capacity(64);
+                        let mut k = t;
+                        while k < n {
+                            generate(&mut rng, fmt, &mut buf);
+                            for mode in MODES {
+                                agrees(&buf, b".", fmt, mode);
+                            }
+                            k += threads;
+                        }
+                    });
+                }
+            });
+            println!("float cross-check: {fmt:?}: {n} inputs x 4 modes agree");
+        }
     }
 }
