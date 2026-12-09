@@ -179,7 +179,19 @@ __GI_strlen:
 	vzeroupper
 	ret
 .Lstrlen_h128:
-	addq $64, %rax
+	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch, before the loop: a
+	 * 128-159 B string ends here instead of in the 128-byte group and its locate step (+20
+	 * instructions at 128 B). SAFETY: a + 64 is aligned and starts at the next unchecked byte,
+	 * which the string holds (no NUL in [s, a + 64)). A miss enters the loop at
+	 * L = (a + 96) & -128, in (a - 32, a + 96]: after s (a > s + 32), at or before the next
+	 * unchecked byte, so [s, L) is checked; L's group is aligned (no page crossing). The hit's
+	 * return, the loop and its locate step are in subsection 1 (after the SSE2 path, which keeps
+	 * its offset: the .org below). */
+	vpcmpeqb 64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_h128_hit
+	addq $96, %rax
 	andq $-128, %rax
 	jmp .Lstrlen_avx_loop
 .Lstrlen_pre:
@@ -319,33 +331,7 @@ __GI_strlen:
 	jnz .Lstrlen_avx_found
 	addq $64, %rax
 	andq $-128, %rax
-	.p2align 4
-.Lstrlen_avx_loop:
-	vmovdqa (%rax), %ymm1
-	vpminub 32(%rax), %ymm1, %ymm1
-	vmovdqa 64(%rax), %ymm2
-	vpminub 96(%rax), %ymm2, %ymm2
-	vpminub %ymm1, %ymm2, %ymm3
-	vpcmpeqb %ymm0, %ymm3, %ymm3
-	subq $-128, %rax
-	/* PARITY-SCAN-AVX2: vptest is the any-match test (ZF set iff no byte compared equal), one
-	 * instruction for vpmovmskb + test: 9 per 128 bytes. */
-	vptest %ymm3, %ymm3
-	jz .Lstrlen_avx_loop
-	addq $-128, %rax
-	/* ymm1 = the minimum of the group's first 64 bytes. */
-	vpcmpeqb %ymm0, %ymm1, %ymm1
-	vpmovmskb %ymm1, %edx
-	testl %edx, %edx
-	jnz .Lstrlen_avx_half
-	addq $64, %rax
-.Lstrlen_avx_half:
-	vpcmpeqb (%rax), %ymm0, %ymm1
-	vpcmpeqb 32(%rax), %ymm0, %ymm2
-	vpmovmskb %ymm1, %edx
-	vpmovmskb %ymm2, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
+	jmp .Lstrlen_avx_loop
 .Lstrlen_avx_found:
 	bsfq %rdx, %rdx
 	subq %rdi, %rax
@@ -353,6 +339,10 @@ __GI_strlen:
 	vzeroupper
 	ret
 
+	/* LAYOUT(STRLEN-SSE2-PIN): int3 fill, never reached (after a ret): the SSE2 path starts at
+	 * offset 0x220, as before STRING-KERNELS-ZEN1-MID moved the AVX2 loop to subsection 1 (the
+	 * assembler refuses if the code above grows past it). */
+	.org niji_machine_strlen + 0x220, 0xcc
 	/* SSE2 (STR-K1). Head: [s, s + 64) unaligned when it lies in s's page (page offset <=
 	 * 4032), else the aligned 64-byte group holding s, masked below s. Then the aligned group
 	 * g1 = (s & -64) + 64, then 128-byte aligned groups from (g1 + 64) & -128 (g1 or g1 + 64),
@@ -496,10 +486,73 @@ __GI_strlen:
 .Lstrlen_sse_head:
 	bsfq %rdx, %rax
 	ret
+
+	/* STRING-KERNELS-ZEN1-MID: the AVX2 fifth block's hit, the 128-byte loop and its locate step,
+	 * assembled after the SSE2 path. */
+	.subsection 1
+.Lstrlen_h128_hit:
+	subq %rdi, %rax
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+	.p2align 4
+.Lstrlen_avx_loop:
+	vmovdqa (%rax), %ymm1
+	vpminub 32(%rax), %ymm1, %ymm1
+	vmovdqa 64(%rax), %ymm2
+	vpminub 96(%rax), %ymm2, %ymm2
+	vpminub %ymm1, %ymm2, %ymm3
+	vpcmpeqb %ymm0, %ymm3, %ymm3
+	subq $-128, %rax
+	/* PARITY-SCAN-AVX2: vptest is the any-match test (ZF set iff no byte compared equal), one
+	 * instruction for vpmovmskb + test: 9 per 128 bytes. */
+	vptest %ymm3, %ymm3
+	jz .Lstrlen_avx_loop
+	/* STRING-KERNELS-ZEN1-MID: locate block by block, one branch each (rax = the group's end):
+	 * a NUL in the group's first block costs 8 instructions to the return, 12 / 16 / 19 in the
+	 * later ones (the 64-byte half merge took 16 / 16 / 17 / 17). */
+	vpcmpeqb -128(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g0
+	vpcmpeqb -96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g32
+	vpcmpeqb -64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g64
+	vpcmpeqb -32(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	leaq -32(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g0:
+	leaq -128(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g32:
+	leaq -96(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g64:
+	leaq -64(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+	.subsection 0
+	/* The sizes run to the end of subsection 1, the section's end. */
+	.subsection 1
 	.size niji_machine_strlen, .-niji_machine_strlen
 #ifdef NIJI_EXPORT
 	.size __GI_strlen, .-__GI_strlen
 #endif
+	.subsection 0
 	.section .text.niji_machine_strcpy,"ax",@progbits
 
 /* The direct strcpy entry (STRCPY-SHORT-2, D-4.22): in the products this IS `strcpy` (second
@@ -2130,12 +2183,20 @@ __GI___rawmemchr:
 	vzeroupper
 	ret
 .Lraw_h128:
+	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch (a match at 128-159
+	 * bytes ends here, not in the peeled group and its locate step). SAFETY: a + 64 is aligned
+	 * and starts after checked bytes, before the asserted match. A miss peels the group at
+	 * (a + 96) & -128, in (a - 32, a + 96]: after s, at or before the next unchecked byte. */
+	vpcmpeqb 64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_h128_hit
 	/* PERF-STRNLEN-MID-2: the loop's first group, peeled as two 64-byte halves, so a match in
 	 * the first half is located without the second half's compares and the second half ends
 	 * in the loop's own branch (no jmp). The group at (a + 64) & -128 starts in (a - 64, a + 64]
 	 * after bytes with no match (SAFETY: aligned groups never leave their page, as the loop's).
 	 * The halves leave their compares in ymm1/ymm2 and ymm3/ymm4, as the loop's exit expects. */
-	addq $64, %rax
+	addq $96, %rax
 	andq $-128, %rax
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpcmpeqb 32(%rax), %ymm0, %ymm2
@@ -2148,7 +2209,7 @@ __GI___rawmemchr:
 	subq $-128, %rax
 	vptest %ymm6, %ymm6
 	jz .Lraw_avx_align
-	addq $-64, %rax
+	addq $-128, %rax
 	jmp .Lraw_avx_hi
 .Lraw_pre:
 	/* ecx = s's page offset, from the entry test (SSE2-STRLEN), and ecx > 4032 (the compare at
@@ -2252,35 +2313,56 @@ __GI___rawmemchr:
 	vptest %ymm11, %ymm11
 	jz .Lraw_avx_loop
 	addq $-256, %rax
-	/* ymm9 = the first 128 bytes' fold; the compares are still in ymm1-ymm8. */
 	vptest %ymm9, %ymm9
 	jnz .Lraw_avx_lo
+	/* STRING-KERNELS-ZEN1-MID: the second 128 bytes, block by block (one branch each; the
+	 * 64-byte mask merges took one to three instructions more per block). */
 	subq $-128, %rax
 	vpmovmskb %ymm5, %edx
-	vpmovmskb %ymm6, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jnz .Lraw_avx_found
-	addq $64, %rax
+	bsfl %edx, %edx
+	jnz .Lraw_f0
+	vpmovmskb %ymm6, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_f32
 	vpmovmskb %ymm7, %edx
-	vpmovmskb %ymm8, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jmp .Lraw_avx_found
-	/* The compares of the 128 bytes at rax are in ymm1-ymm4: the mask of the first or the
-	 * second 64 bytes. */
+	bsfl %edx, %edx
+	jnz .Lraw_f64
+	vpmovmskb %ymm8, %edx
+	jmp .Lraw_f96
+	/* rax = a group's base, ymm1-ymm4 its four blocks' compares (a match in one of them). */
 .Lraw_avx_lo:
 	vpmovmskb %ymm1, %edx
-	vpmovmskb %ymm2, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jnz .Lraw_avx_found
-	addq $64, %rax
+	bsfl %edx, %edx
+	jnz .Lraw_f0
+	vpmovmskb %ymm2, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_f32
 .Lraw_avx_hi:
 	vpmovmskb %ymm3, %edx
-	vpmovmskb %ymm4, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
+	bsfl %edx, %edx
+	jnz .Lraw_f64
+	vpmovmskb %ymm4, %edx
+.Lraw_f96:
+	bsfl %edx, %edx
+	leaq 96(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f64:
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f32:
+	leaq 32(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f0:
+	addq %rdx, %rax
+	vzeroupper
+	ret
+.Lraw_h128_hit:
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
 .Lraw_avx_found:
 	bsfq %rdx, %rdx
 	addq %rdx, %rax
