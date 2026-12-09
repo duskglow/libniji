@@ -469,3 +469,12 @@ text = '^KCOUNT +(pie[03]|time) +glibc +user\[instr_median +(100874|100876|13611
 serial = '^2026-12-08\.2$'
 reason = "the reference's kstart rows on Zen 1 moved their median by 2 to 4 instructions (pie0 100874 -> 100876, pie3 136110 -> 136114, time 103013 -> 103016) with instr_min and page faults unchanged: run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-53"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== (STEP|RC 0) sh (tools/deb/check-system\.sh|<kit>/cs-overlay/check\.sh) <kit>/debs/(nmu/)?system( --binnmu \+0yohane1)?$'
+serial = '^2026-12-09\.1$'
+reason = "the debs step checks the package sets with the head's tools/deb/check-system.sh again, as up to 2026-12-08.1: the kit overlay cs-overlay/check.sh of 2026-12-08.2 (A-45, ruling on #9436) ran task/release-snapshot-1209a's fixed check, and that fix (2301c5ad5, tools/deb/loader-prefix.sh) is on this head, byte-identical (check-system.sh 1748eae0..., loader-prefix.sh e886e373...), so the kit no longer copies the overlay; same arguments, rc 0 on the plain and binNMU system sets"
+ref = "RELEASE-SNAPSHOT-1209B"
