@@ -34,7 +34,7 @@ optional: reinstall f6ffb31's `vm/slots` with the usual deploy.
 3. Run `ops infra-change "slots ci_hold on <ci_host>" --paths vm/slots <ci_host>:~/slots/ci_hold --rollback "echo 0 > ~/slots/ci_hold on <ci_host>"`,
    followed by the canary train.
 
-Status (GATE-HOST-QUIET-2, 12-09): done by the coordinator (ruling #9635). Liella-ops `vm/slots` bc4313b is
+Status (GATE-HOST-QUIET-2, 12-09): done by the coordinator (ruling #9635). The liella-ops `vm/slots` bc4313b is
 byte-identical to this patch applied to f6ffb31; the job below checks that, and the build hosts' installed `slots`
 has the same md5. The switch is on for the CI gate host only, recorded as infra change #5 with its rollback.
 
