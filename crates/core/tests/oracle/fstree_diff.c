@@ -2835,12 +2835,22 @@ static void sec_realpath(void)
     }
     printf("realpath: chains l0..l%d resolve (l%d is %d links); first failure l%d %s\n", lastok, lastok, lastok + 1, firstfail, en(ferr));
     /* The first failure is printed with its errno: the kernel's limit (40 links, path_resolution(7))
-       gives ELOOP at l40. Under memory-cgroup reclaim the kernel's walk can also answer ELOOP for a
-       shorter chain, now and then (FSTREE-STAT-ERRNO reproduced it at an 82M limit: about 1 walk in
-       5000); a retry resolves it. So a failure before l40 is retried up to 3 times; one that a
-       retry resolves is counted on stderr (not compared), one that persists is printed with the
-       last retry's answer. */
+       gives ELOOP at l40 (41 links). Below it an ELOOP is ambiguous: when something invalidates the
+       kernel's walk while it runs (a change to the mount table anywhere on the host, in any mount
+       namespace, or a dentry evicted under memory-cgroup reclaim), the kernel walks the path again
+       and the links of both walks count toward the limit, so a chain of n links can answer ELOOP
+       whenever 2n > 40: l20..l39. Reproduced black box: FSTREE-ELOOP-FLAKE (4 unprivileged
+       mount/umount loops in their own namespaces: ELOOP for exactly l20..l39, about 1 walk of those
+       chains in 60, up to 31 per chain 4 times in a row; none in 4M walks without the loops) and
+       FSTREE-STAT-ERRNO (reclaim at an 82M limit). A resolve is never spurious, so an ELOOP before
+       l40 is asked again until a walk resolves, at most STAT_CHAIN_ASKS walks per chain; the chains
+       and walks asked again are counted on stderr (not compared). An ELOOP that every walk of the
+       budget answers is printed as " (retried: ELOOP)"; any other errno is printed as it came (not
+       asked again). l40 and beyond are asked once: a second walk only adds links, so a resolve there
+       is a real one. */
+    enum { STAT_CHAIN_ASKS = 10000 };
     int slast = -1, sfail = -1, serr = 0, sretry = -1, transient = 0;
+    long reasked = 0;
     for (int k = 0; k <= 45; k++) {
         char p[32];
         struct stat st;
@@ -2848,10 +2858,13 @@ static void sec_realpath(void)
         errno = 0;
         int rc = stat(p, &st);
         int e = errno, retry = -1;
-        for (int t = 0; rc != 0 && k < 40 && t < 3; t++) {
+        for (int t = 1; rc != 0 && e == ELOOP && k < 40 && t < STAT_CHAIN_ASKS; t++) {
             errno = 0;
             rc = stat(p, &st);
             retry = rc == 0 ? 0 : errno;
+            reasked++;
+            if (retry != 0 && retry != ELOOP)
+                break;
         }
         if (rc == 0 && retry == 0)
             transient++;
@@ -2863,8 +2876,8 @@ static void sec_realpath(void)
             sretry = retry;
         }
     }
-    if (transient)
-        fprintf(stderr, "stat chain: %d early failure(s) resolved on retry\n", transient);
+    if (reasked)
+        fprintf(stderr, "stat chain: %ld walk(s) asked again after an ELOOP before l40; %d chain(s) resolved\n", reasked, transient);
     printf("stat (the kernel's limit, for comparison): chains l0..l%d resolve; first failure l%d stat %s", slast, sfail, en(serr));
     if (sretry > 0)
         printf(" (retried: %s)", en(sretry));

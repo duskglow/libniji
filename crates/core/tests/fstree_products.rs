@@ -137,9 +137,12 @@ fn without(text: &str, list: &[(&str, &str, &str)], who: &str) -> Vec<String> {
 }
 
 /// The probe's stat chain line (`... chains l0..l<N> resolve; first failure l<K> stat <ERRNO>`, with
-/// ` (retried: <errno>)` when the failure came before l40 and persisted through the probe's retries)
-/// must name the first failure's chain index and errno, and must stop at the kernel's limit, so a run
-/// whose chain stops early says why (FSTREE-STAT-ERRNO). Returns the line's fault.
+/// ` (retried: <errno>)` when an ELOOP before l40 was asked again and no walk of the probe's budget
+/// resolved it) must name the first failure's chain index and errno, and must stop at the kernel's
+/// limit, so a run whose chain stops early says why (FSTREE-STAT-ERRNO). The probe asks an ELOOP
+/// before l40 again, the same rule in both builds, because the kernel can answer one when a
+/// host-wide mount-table change or a reclaim invalidates its walk and the links of both walks
+/// count (FSTREE-ELOOP-FLAKE, `fstree_diff.c`); a resolve is never spurious. Returns the line's fault.
 fn stat_chain_fault(who: &str, out: &str) -> Option<String> {
     const HEAD: &str = "stat (the kernel's limit, for comparison): chains l0..l";
     let Some(line) = out.lines().find(|l| l.starts_with(HEAD)) else {
@@ -157,11 +160,12 @@ fn stat_chain_fault(who: &str, out: &str) -> Option<String> {
     match shape() {
         None => Some(format!("{who}: the stat chain line does not name the first failure's index and errno: {line:?}")),
         // The kernel's limit: 40 links (path_resolution(7)), so l40 (41 links) is the first ELOOP, and
-        // the probe retries only failures before it.
+        // the probe asks again only an ELOOP before it (l40 is asked once, so a resolve there fails).
         Some((39, 40, "ELOOP")) if line.ends_with(" stat ELOOP") => None,
         Some(_) => Some(format!(
-            "{who}: the stat chain does not stop at the kernel's link limit (l40, ELOOP), even after the probe's \
-             retries (a fault in this run, not a difference; the errno and the retry's answer say which): {line:?}"
+            "{who}: the stat chain does not stop at the kernel's link limit (l40, ELOOP), even after the probe \
+             asked an early ELOOP again up to its budget of walks (a fault in this run, not a difference; the \
+             errno and the last answer say which): {line:?}"
         )),
     }
 }
@@ -207,6 +211,10 @@ fn fstree_equals_the_reference() {
         // The run's root processes (sudo) are contained (support/contain.rs).
         let o = oracle::contain::output(cmd.arg("sh").arg(&script).arg(exe).arg(dir.join(scratch)).env_clear().env("PATH", "/usr/bin:/bin")).unwrap();
         assert!(o.status.success(), "{} failed: {:?}\n{}", exe.display(), o.status, String::from_utf8_lossy(&o.stderr));
+        // The probe's count of stat-chain walks it asked again (D-13.18): shown, not compared.
+        for l in String::from_utf8_lossy(&o.stderr).lines().filter(|l| l.starts_with("stat chain: ")) {
+            eprintln!("{}: {l}", exe.display());
+        }
         String::from_utf8_lossy(&o.stdout).into_owned()
     };
     let reference = run(&host, "fstree-host", None);
