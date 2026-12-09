@@ -531,7 +531,7 @@ fn product(w: u64, q: i64, truncated: bool, neg: bool, fmt: Format, mode: Roundi
         // w × 10^q is a dyadic rational exactly when 5^-q divides w: w × inv(5^-q) mod 2^64 is
         // then the exact quotient, and at most (2^64 − 1) / 5^-q (H. S. Warren, "Hacker's
         // Delight", 2nd ed., §10-17: exact division by a constant).
-        let (inv, max) = INV_POW5[q.unsigned_abs() as usize % INV_POW5.len()];
+        let &(inv, max) = INV_POW5.get(q.unsigned_abs() as usize)?;
         let quo = w.wrapping_mul(inv);
         if quo <= max {
             return Some(round(neg, u128::from(quo), q, false, fmt, mode));
@@ -539,7 +539,7 @@ fn product(w: u64, q: i64, truncated: bool, neg: bool, fmt: Format, mode: Roundi
     }
     let lz = w.leading_zeros();
     let wn = w << lz;
-    let t = POW5[(q - POW5_MIN) as usize % POW5.len()];
+    let t = *POW5.get((q - POW5_MIN) as usize)?;
     let hi = u128::from(wn) * (t >> 64);
     let lo = u128::from(wn) * (t & u128::from(u64::MAX));
     let h = hi + (lo >> 64);
