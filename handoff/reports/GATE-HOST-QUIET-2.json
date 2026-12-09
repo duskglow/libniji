@@ -1,0 +1,10 @@
+{"task": "GATE-HOST-QUIET-2",
+ "result": "inherited red explained (an in-place slots deploy mid-run, not clippy; static+clippy clean); deployed CI hold verified identical to the reviewed patch (16/16, plant 4 FAIL); canary: 2 gates, no non-CI start, 10.6 story-min held",
+ "branch": "task/gate-host-quiet-2", "head": null,
+ "jobs": [{"host": "keke", "label": "gate-host-quiet-2-slots-deployed"}],
+ "rulings": [],
+ "informational": ["the previous hand-back check's clippy red was an in-place overwrite of ~/bin/slots during the run (bash read the new file from its old offset: old line 392 ends at byte 28414, new file line 396 `pkill -P \"$wpid\"`, which hit wpid unbound); deploy slots and other vm scripts by rename (tools/deploy_vm.sh), never in place",
+                   "regex-enomem-canary-gate on mei failed in 0.25 s right after a 3.4 min CI hold (`xtask affected: no git history and no .changed list`); role sync state, and nothing shows that the hold caused it"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "story-minutes held by the CI hold, canary gate 1 on the CI host (3 jobs)", "before": 0, "after": 10.6, "unit": "story-min/train", "measured": true},
+            {"kind": "tooling", "what": "CI gate wall with the host held quiet (10-train measurement is owe #364)", "before": null, "after": null, "unit": "min/train", "measured": false}]}

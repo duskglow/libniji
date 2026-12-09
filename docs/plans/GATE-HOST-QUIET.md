@@ -34,6 +34,27 @@ optional: reinstall f6ffb31's `vm/slots` with the usual deploy.
 3. Run `ops infra-change "slots ci_hold on <ci_host>" --paths vm/slots <ci_host>:~/slots/ci_hold --rollback "echo 0 > ~/slots/ci_hold on <ci_host>"`,
    followed by the canary train.
 
+Status (GATE-HOST-QUIET-2, 12-09): done by the coordinator (ruling #9635). Liella-ops `vm/slots` bc4313b is
+byte-identical to this patch applied to f6ffb31; the job below checks that, and the build hosts' installed `slots`
+has the same md5. The switch is on for the CI gate host only, recorded as infra change #5 with its rollback.
+
+Install `slots` by rename (`tools/deploy_vm.sh`: copy to a temporary name, then `mv`), never by overwriting it in
+place. Bash reads a running script as it goes. An in-place overwrite at 08:03 made a `slots` instance that was
+already running read the new file from its old byte offset. It reached `pkill -P "$wpid"` outside its branch and
+exited with `wpid: unbound variable`, which turned a clean `cargo xtask clippy` into the last run's red hand-back
+check. Old line 392 (`fi`) ends at byte 28414; from that offset the new file reaches that `pkill` at line 396, the
+line the error names.
+
+## Canary (from the CI host's slot log, 12-09; the 10-train measurement stays owe #364)
+
+Two CI gates have run since the deploy. During each gate window no job started on the host except CI jobs.
+* Gate 1, 10:24-10:38, train rc 1, so its wall is not comparable. Two story jobs that were already running finished,
+  as designed. Three story jobs arrived during the gate and were held 3.4-3.6 min each, 10.6 story-minutes in all.
+  All three started at 10:38:45, one second after the gate ended.
+  One of them, a story gate, then failed in 0.25 s with `xtask affected: no git history and no .changed list`.
+  That is the state of its role's tree. The hold only delayed the start; nothing shows that the hold caused it.
+* Gate 2, 11:44-12:03 (18.9 min, rc 0): no story job was queued or running, so nothing was held.
+
 ## Tests (`GATE-HOST-QUIET/test_slots_ci_hold.sh`, no VM needed)
 
 The test has 16 checks covering these cases:
@@ -49,6 +70,9 @@ The test has 16 checks covering these cases:
 Plant: the unpatched script fails 4 of the 16 (the hold cases that discriminate). The patched script still passes
 `test_slots_prio_reserve.sh` (7 ok) and `test_slots_wide.sh` (9 ok). `test_slots_watch.sh` (run path, untouched) fails identically
 before and after on a host below the 15 GB disk floor. Job: the build host `gate-host-quiet-slots-tests3` (rc 0).
+After the deploy, job `gate-host-quiet-2-slots-deployed` repeated these checks against the deployed script
+(bc4313b) and the base (f6ffb31). It also checked that the patch output and the deployed script are identical, and
+that liella-ops' committed `vm/test_slots_ci_hold.sh` matches the one here.
 
 ## Coverage unchanged
 
