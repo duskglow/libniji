@@ -1,0 +1,15 @@
+# DYN-START-FAULTS-REST plants (cargo xtask plants): the auxiliary vector read in place, the cold secure-mode move,
+# program mode's own copy, the preload path made at build time. Each must be caught by the named tests.
+join-slash-dropped | crates/ld/src/search.rs | lit:out[i] = b'/'; ==> out[i] = b'_'; | cargo test -p niji-ld --test search_cache preload_path | msg:(FAILED|panicked)
+auxv-view-short | crates/boundary/src/ld/entry.rs | lit:let first = auxv_view(auxv, words); ==> let first = auxv_view(auxv, words.min(4)); | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
+program-mode-copy-refused | crates/boundary/src/ld/entry.rs | lit:if read_auxv(st.auxv, &mut copy) != Some(st.words) { ==> if read_auxv(st.auxv, &mut copy) == Some(st.words) { | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
+preload-path-relative | crates/boundary/src/ld/entry.rs | lit:open_whole(search::PRELOAD_PATH) ==> open_whole(b"etc/ld.so.preload\0") | cargo xtask so && cargo test -p niji-ld --test preload | msg:(FAILED|panicked)
+# Not planted: secure_move (secure mode needs AT_SECURE: secure_env's set-group-ID copy runs without it in the
+# RAM plants directory, so its baseline fails before any plant; no test reaches the loader's secure move there).
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# join-slash-dropped: CAUGHT, caught by search_cache preload_path_is_the_prefixed_join
+# auxv-view-short: CAUGHT, caught by ldso_run ldso_run_by_interp_at_random_bases
+# program-mode-copy-refused: CAUGHT, caught by ldso_run ldso_run_as_program_at_random_bases
+# preload-path-relative: CAUGHT, caught by preload preload_file_after_environment_names
+# Not planted: secure_move (secure_env's set-group-ID copy gets no AT_SECURE in the RAM plants directory, so its
+# baseline fails before any plant; plants-2 stopped there).

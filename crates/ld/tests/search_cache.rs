@@ -643,3 +643,13 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     assert!(search::expand::<Native>(b"/lib/${PLATFORM}", None, &lazy(other), &mut out));
     assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }
+
+/// (no spec clause: R14-3 (a)) The preload file the start opens is `<prefix>/etc/ld.so.preload`; the path made when the loader
+/// is built (`PRELOAD_PATH`, DYN-START-FAULTS-REST) is the run-time join `prefixed` makes, NUL included.
+#[test]
+fn preload_path_is_the_prefixed_join() {
+    let mut p = search::PathBuf::default();
+    assert!(search::prefixed(search::PRELOAD_FILE, &mut p));
+    assert_eq!(Some(search::PRELOAD_PATH), p.c_str(), "{:?}", String::from_utf8_lossy(search::PRELOAD_PATH));
+    assert_eq!(search::PRELOAD_PATH.iter().filter(|&&b| b == 0).count(), 1, "one NUL, at the end");
+}

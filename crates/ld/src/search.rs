@@ -28,6 +28,52 @@ pub const DEFAULT_PREFIX: &str = "/";
 /// The preload file below the prefix ([`prefixed`]): `<prefix>/etc/ld.so.preload`.
 pub const PRELOAD_FILE: &[u8] = b"etc/ld.so.preload";
 
+/// [`PRELOAD_FILE`]'s path ([`prefixed`]'s join) with its NUL, made when the loader is built: every
+/// dynamic start opens it, and a [`PathBuf`] to build it would be 4 KiB of that start's deepest stack.
+pub const PRELOAD_PATH: &[u8] = &PRELOAD_PATH_C;
+
+const PRELOAD_PATH_C: [u8; joined_len(PREFIX, PRELOAD_FILE)] = joined(PREFIX, PRELOAD_FILE);
+const _: () = assert!(PRELOAD_PATH_C.len() <= PATH_MAX, "the preload file's path is longer than PATH_MAX");
+
+/// [`PREFIX`] without its trailing `/`s (as [`prefixed`] joins it).
+// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn trimmed(prefix: &str) -> &[u8] {
+    let (mut b, mut n) = (prefix.as_bytes(), prefix.len());
+    while n > 0 && b[n - 1] == b'/' {
+        n -= 1;
+        b = b.split_at(n).0;
+    }
+    b
+}
+
+/// The length of `<trimmed prefix>/<sub>` and its NUL.
+// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn joined_len(prefix: &str, sub: &[u8]) -> usize {
+    trimmed(prefix).len() + 1 + sub.len() + 1
+}
+
+/// `<trimmed prefix>/<sub>` and a NUL, in `N` ([`joined_len`]) bytes.
+// Evaluated only when the loader is built (PRELOAD_PATH_C): an index out of range or an overflow is a build error.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn joined<const N: usize>(prefix: &str, sub: &[u8]) -> [u8; N] {
+    let mut out = [0u8; N];
+    let p = trimmed(prefix);
+    let mut i = 0;
+    while i < p.len() {
+        out[i] = p[i];
+        i += 1;
+    }
+    out[i] = b'/';
+    let mut j = 0;
+    while j < sub.len() {
+        out[i + 1 + j] = sub[j];
+        j += 1;
+    }
+    out
+}
+
 /// The cache below the prefix ([`prefixed`], R14-3 (a)): `<prefix>/etc/ld.so.cache`.
 pub const CACHE_FILE: &[u8] = b"etc/ld.so.cache";
 
