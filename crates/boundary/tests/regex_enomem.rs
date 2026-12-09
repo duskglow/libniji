@@ -36,8 +36,11 @@ fn empty() -> regex_t {
 }
 
 fn compile(text: &str) -> (regex_t, i32) {
+    compile_c(&std::ffi::CString::new(text).unwrap())
+}
+
+fn compile_c(pat: &std::ffi::CStr) -> (regex_t, i32) {
     let mut re = empty();
-    let pat = std::ffi::CString::new(text).unwrap();
     let rc = rx::regcomp(Some(&mut re), pat.as_ptr(), REG_EXTENDED);
     (re, rc)
 }
@@ -65,6 +68,9 @@ fn body() -> i32 {
     // Warm the allocator and the formatting paths before the limit goes on.
     let (mut warm, _) = compile("(a|b)c");
     rx::regfree(Some(&mut warm));
+    // Made before the limit: after a failure the process may have less room than this pattern's
+    // own text (in a libniji process it sits at the limit then).
+    let past_edge = std::ffi::CString::new("((a|b)(c|d))".repeat(PAST_EDGE_UNITS)).unwrap();
     let base = size_bytes();
     CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: base + HEADROOM, max: RLIM_INFINITY })).unwrap();
 
@@ -92,18 +98,24 @@ fn body() -> i32 {
     // (twice the first that failed when that is longer): where the first failure comes from the
     // heap's own reservation steps rather than the program's size, a pattern twice that one can
     // fit once the failed compile has released its work.
-    let failing = ("((a|b)(c|d))".repeat((units * 2).max(PAST_EDGE_UNITS)), failing.1);
+    let longer;
+    let repeat: &std::ffi::CStr = if units * 2 > PAST_EDGE_UNITS {
+        longer = std::ffi::CString::new("((a|b)(c|d))".repeat(units * 2)).unwrap();
+        &longer
+    } else {
+        &past_edge
+    };
     // A few failures first: the allocator may keep what the first ones touched.
     for _ in 0..3 {
-        let (_, rc) = compile(&failing.0);
+        let (_, rc) = compile_c(repeat);
         if rc != REG_ESPACE {
-            eprintln!("compile of {} bytes (first failure at {} units) returned {rc}", failing.0.len(), units);
+            eprintln!("compile of {} bytes (first failure at {units} units) returned {rc}", repeat.count_bytes());
             return 12;
         }
     }
     let before = size_bytes();
     for _ in 0..10 {
-        let (_, rc) = compile(&failing.0);
+        let (_, rc) = compile_c(repeat);
         if rc != REG_ESPACE {
             eprintln!("repeat compile returned {rc}");
             return 12;
