@@ -1,0 +1,9 @@
+{"task": "PRECHECK-HEAD-PROSE",
+ "result": "40/40 replayed head-RED pairs since 12-01 are prose-only; xtask precheck has one prose rule and a git-side prose-only head NOTE; the role-side fix is a liella-ops handback.py patch (accepted #9856), gate pending",
+ "branch": "task/precheck-head-prose", "head": null,
+ "jobs": [{"host": "shiki", "label": "precheck-head-prose-gate"}],
+ "rulings": [{"item": "apply handoff/PRECHECK-HEAD-PROSE-handback.patch to liella-ops main 16c892d", "recommendation": "apply under change control; tests/test_handback.py ran 67 tests, all OK, in a scratch clone"}],
+ "informational": ["the precheck on shiki queued behind weekly-exhaustive and two plants replays (48 cores busy)"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "head-RED hand-back reds on a prose-only pair (replayed since 12-01, distinct pairs)", "before": 40, "after": 0, "unit": "reds", "measured": true},
+            {"kind": "tooling", "what": "one prose rule in xtask precheck (is_prose, pathspecs, head and tested checks)", "before": null, "after": null, "unit": null, "measured": false}]}

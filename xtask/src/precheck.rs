@@ -43,7 +43,10 @@
 //!    base on purpose (`before`, `base`, `baseline`, `pre`) are not judged, as there. See [`stale_files`] for how a
 //!    role without git tells a prose-only difference.
 //! 6. `head` (`--head <sha>`): the role holds that commit, synced from a clean worktree, so the jobs and checks above
-//!    judged the head you hand back.
+//!    judged the head you hand back. In a git checkout a head that differs from HEAD only in prose ([`is_prose`], the
+//!    verifier's tested rule through [`git_code_diff`]) is a NOTE. A role has no git and cannot see the hand-back
+//!    head's content, so there any other head stays red; its line keeps the form `the role holds <40-hex> (synced
+//!    <time>), not <sha>` for a caller with git to judge the pair by the same rule.
 //! 7. `clippy`: `cargo xtask clippy` (the gate's flags), last because it is the slowest.
 //! 8. `msrv` (D-X.185): the workspace's `rust-version`, an exact release, still builds the tree: [`msrv_verdict`].
 //!
@@ -704,9 +707,30 @@ fn log_digest(log: &str) -> String {
     if v.is_empty() { "no failure line in the log; read it".into() } else { v.join(" | ") }
 }
 
+/// The top-level directories a prose-only difference may touch; with `*.md` anywhere, the verifier's TESTED_EXCLUDES
+/// (liella-ops `dispatcher.tested_diff`). The one definition here: [`is_prose`] and [`prose_pathspecs`] read it.
+const PROSE_DIRS: [&str; 4] = ["handoff", "docs", "records", "results"];
+
 /// Paths a prose-only difference may touch (the verifier's TESTED_EXCLUDES).
 pub(crate) fn is_prose(path: &str) -> bool {
-    ["handoff", "docs", "records", "results"].iter().any(|p| path == *p || path.starts_with(&format!("{p}/"))) || path.ends_with(".md")
+    PROSE_DIRS.iter().any(|p| path == *p || path.starts_with(&format!("{p}/"))) || path.ends_with(".md")
+}
+
+/// [`is_prose`] as git exclude pathspecs (`:!handoff/` ... `:!*.md`), exactly TESTED_EXCLUDES.
+fn prose_pathspecs() -> Vec<String> {
+    PROSE_DIRS.iter().map(|d| format!(":!{d}/")).chain([":!*.md".to_string()]).collect()
+}
+
+/// The files `a` and `b` (commits or trees) differ in outside prose: `git diff --name-only a b` with
+/// [`prose_pathspecs`], the verifier's tested rule. None: git could not tell (an object not in this checkout).
+fn git_code_diff(root: &Path, a: &str, b: &str) -> Option<Vec<String>> {
+    let mut args: Vec<String> = ["diff", "--name-only", a, b, "--", "."].iter().map(|s| s.to_string()).collect();
+    args.extend(prose_pathspecs());
+    let o = Command::new("git").current_dir(root).args(&args).output().ok()?;
+    if !o.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
 }
 
 /// The ignore patterns of one `.gitignore`: (the directory it sits in, as a `dir/` prefix or "" at the root, its
@@ -890,11 +914,7 @@ fn stale_msg(lab: &str, files: &[String]) -> String {
 
 /// Exactly the verifier's rule where git is at hand: `git diff --name-only <tree> HEAD` outside prose.
 fn git_tested_diff(root: &Path, tree: &str) -> Option<Vec<String>> {
-    let o = Command::new("git").current_dir(root).args(["diff", "--name-only", tree, "HEAD", "--", ".", ":!handoff/", ":!docs/", ":!records/", ":!results/", ":!*.md"]).output().ok()?;
-    if !o.status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
+    git_code_diff(root, tree, "HEAD")
 }
 
 fn head_verdict(root: &Path, opts: &Opts) -> Verdict {
@@ -906,14 +926,20 @@ fn head_verdict(root: &Path, opts: &Opts) -> Verdict {
         let out = |args: &[&str]| Command::new("git").current_dir(root).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
         let head = out(&["rev-parse", "HEAD"]);
         let dirty = !out(&["status", "--porcelain"]).is_empty();
-        let mut red = Vec::new();
+        let (mut red, mut notes) = (Vec::new(), Vec::new());
         if !pfx(&head, want) {
-            red.push(format!("HEAD is {head}, not {want}"));
+            // The verifier's tested rule: a hand-back head that adds only prose (a hand-off note committed after
+            // the last sync) is the head the checks above judged.
+            match git_code_diff(root, &head, want) {
+                Some(files) if files.is_empty() => notes.push(format!("HEAD is {}; {want} differs from it only in prose (handoff/, docs/, records/, results/, *.md): not judged", &head[..head.len().min(9)])),
+                Some(files) => red.push(format!("HEAD is {head}, not {want}, which differs from it in {}", list5(&files))),
+                None => red.push(format!("HEAD is {head}, not {want} (not in this checkout)")),
+            }
         }
         if dirty {
             red.push("uncommitted changes: commit them (the hand-back head is a commit)".into());
         }
-        return Verdict::from_problems(red, vec![], vec![], format!("HEAD {}", &head[..head.len().min(9)]));
+        return Verdict::from_problems(red, vec![], notes, format!("HEAD {}", &head[..head.len().min(9)]));
     }
     let s = read_kv(&root.join(".synced"));
     let head = s.get("head").cloned().unwrap_or_default();
@@ -993,6 +1019,76 @@ fn msrv_verdict(root: &Path) -> Verdict {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// A scratch git repository: commit `base` holds `src/a.rs`; `prose` adds a file in each prose class on top;
+    /// `code` changes `src/a.rs` on top of `prose`. HEAD is left at `base`.
+    fn head_repo(tag: &str) -> (PathBuf, String, String, String) {
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-head-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("src")).unwrap();
+        let git = |args: &[&str]| {
+            let o = Command::new("git").current_dir(&tmp).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(args).output().unwrap();
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        git(&["init", "-q"]);
+        let commit = |msg: &str| {
+            git(&["add", "-A"]);
+            git(&["commit", "-q", "-m", msg]);
+            git(&["rev-parse", "HEAD"])
+        };
+        fs::write(tmp.join("src/a.rs"), "fn a() {}\n").unwrap();
+        let base = commit("base");
+        for f in ["handoff/STORY.md", "handoff/reports/STORY.json", "docs/x.txt", "records/r.tsv", "results/t.tsv", "src/NOTES.md"] {
+            fs::create_dir_all(tmp.join(f).parent().unwrap()).unwrap();
+            fs::write(tmp.join(f), "prose\n").unwrap();
+        }
+        let prose = commit("prose");
+        fs::write(tmp.join("src/a.rs"), "fn a() { b() }\n").unwrap();
+        let code = commit("code");
+        git(&["checkout", "-q", &base]);
+        (tmp, base, prose, code)
+    }
+
+    #[test]
+    fn a_head_that_differs_only_in_prose_is_a_note_and_code_is_red() {
+        // no spec clause: PRECHECK-HEAD-PROSE. The verifier's tested rule (dispatcher.tested_diff, TESTED_EXCLUDES)
+        // applied to the head: a hand-off note committed after the checks ran does not make the hand-back red.
+        let (tmp, base, prose, code) = head_repo("verdict");
+        let run = |want: &str| head_verdict(&tmp, &Opts { head: Some(want.into()), ..Default::default() });
+        let v = run(&base);
+        assert_eq!(v.level, Level::Ok, "{:?}", v.lines);
+        let v = run(&prose);
+        assert_eq!(v.level, Level::Note, "{:?}", v.lines);
+        assert!(v.lines[0].contains("only in prose") && v.lines[0].contains("not judged"), "{:?}", v.lines);
+        let v = run(&prose[..9]);
+        assert_eq!(v.level, Level::Note, "an abbreviated hand-back head: {:?}", v.lines);
+        let v = run(&code);
+        assert_eq!(v.level, Level::Red, "{:?}", v.lines);
+        assert!(v.lines[0].contains("src/a.rs") && !v.lines[0].contains("handoff/"), "names the code file only: {:?}", v.lines);
+        let v = run("0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(v.level, Level::Red, "a head git does not know: {:?}", v.lines);
+        fs::write(tmp.join("src/new.rs"), "x").unwrap();
+        let v = run(&prose);
+        assert_eq!(v.level, Level::Red, "uncommitted changes stay red: {:?}", v.lines);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_head_check_and_the_tested_check_share_one_prose_rule() {
+        // no spec clause: one definition of TESTED_EXCLUDES. git_code_diff (head and tested checks, through git)
+        // excludes exactly the paths is_prose (the role's mtime form) names, so the three cannot drift apart.
+        let (tmp, base, _, code) = head_repo("rule");
+        let all: Vec<String> = Command::new("git").current_dir(&tmp).args(["diff", "--name-only", &base, &code]).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect()).unwrap();
+        assert_eq!(all.len(), 7, "{all:?}");
+        let want: Vec<String> = all.iter().filter(|p| !is_prose(p)).cloned().collect();
+        assert_eq!(git_code_diff(&tmp, &base, &code).unwrap(), want);
+        assert_eq!(want, ["src/a.rs"]);
+        assert_eq!(prose_pathspecs(), [":!handoff/", ":!docs/", ":!records/", ":!results/", ":!*.md"], "the verifier's TESTED_EXCLUDES");
+        let tree = Command::new("git").current_dir(&tmp).args(["rev-parse", &format!("{code}^{{tree}}")]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap();
+        assert_eq!(git_tested_diff(&tmp, &tree).unwrap(), want, "the tested check reads the same rule");
+        let _ = fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn the_declared_minimum_compiler_is_one_exact_release() {

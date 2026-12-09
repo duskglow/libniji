@@ -1,0 +1,113 @@
+diff --git a/ops/handback.py b/ops/handback.py
+index 68cd65d..e16e7d7 100644
+--- a/ops/handback.py
++++ b/ops/handback.py
+@@ -497,7 +497,14 @@ class Checker:
+         state, lines = self.precheck.wait(host, label, max(20.0, float(s(self.conn, "hbc_pre_wait_s"))))
+         where = f"(log ~/logs/{label}.log on {host})"
+         if state == "red":
+-            return Result("red", (lines or ["precheck red"]) + [where], res.notes, step="precheck")
++            prose = prose_only_head_red(lines, getattr(self.git, "git_run", None))
++            if prose is None:
++                return Result("red", (lines or ["precheck red"]) + [where], res.notes, step="precheck")
++            res = Result(res.verdict, res.problems, [*res.notes, f"{prose} {where}"], res.step)
++            waits = [x for x in lines if _CHECK_LINE.match(x) and _CHECK_LINE.match(x).group(2) == "WAIT"]
++            if not waits:
++                return res
++            state, lines = "jobwait", waits
+         if state == "running":
+             return Result("wait", notes=[*res.notes, f"precheck {label} still running on {host}: run this command"
+                                          " again (it waits for the same run, nothing is lost)"], step="precheck")
+@@ -727,6 +734,35 @@ class SshPrecheck:
+         return precheck_state(w, jrc), lines
+ 
+ 
++# One check's line of `cargo xtask precheck` ("precheck: <check> RED (0.1s): ..."), and its head check's red when the
++# role holds another commit (PRECHECK-HEAD-PROSE: the role has no git, so xtask cannot judge the pair; this does).
++_CHECK_LINE = re.compile(r"^precheck: ([\w-]+) (RED|WAIT) \(")
++_HEAD_OTHER = re.compile(r"^precheck: head RED \([^)]*\): the role holds ([0-9a-f]{40}) \(synced [^)]*\), not ([0-9a-f]{7,40}):")
++
++
++def prose_only_head_red(lines: list[str], git_run) -> str | None:
++    """A NOTE when the precheck's only red is the role holding a commit the hand-back head differs from only in prose
++    (dispatcher.tested_diff, the verifier's tested rule: a hand-off note committed after the last sync); else None.
++    Any other red line (a dirty sync, no synced head, another check) or a pair git cannot tell keeps the red."""
++    pairs = []
++    for ln in lines:
++        m = _CHECK_LINE.match(ln)
++        if not m or m.group(2) != "RED":
++            continue
++        h = _HEAD_OTHER.match(ln)
++        if h is None:
++            return None
++        pairs.append(h.groups())
++    if not pairs or git_run is None:
++        return None
++    from .dispatcher import tested_diff
++    if any(tested_diff(git_run, a, b, "") != [] for a, b in pairs):
++        return None
++    a, b = pairs[0]
++    return (f"NOTE: precheck: the role holds {a[:9]}; {b[:9]} differs from it only in prose (handoff/, docs/, records/,"
++            " results/, *.md): not judged")
++
++
+ def precheck_state(jobwait_rc: str, job_rc: str) -> str:
+     """Step c2's state from jobwait's exit and the job's jobs.tsv rc (xtask precheck: 0 green, 1 red, 3 a named job
+     still runs, 2 usage; anything else, e.g. 101 when xtask itself does not build, is red)."""
+diff --git a/tests/test_handback.py b/tests/test_handback.py
+index 7a9e3fb..f87c177 100644
+--- a/tests/test_handback.py
++++ b/tests/test_handback.py
+@@ -166,6 +166,52 @@ class CheckerTest(TempDB):
+         self.assertEqual(r.verdict, "ok")
+         self.assertIn("PENDING JOBS", r.notes[-1])
+ 
++    # PRECHECK-HEAD-PROSE: the role (no git) holds A, the hand-back head B adds only a hand-off note
++    def head_red(self, a="a" * 40, b="b" * 40):
++        return f"precheck: head RED (0.0s): the role holds {a} (synced 2026-12-09T17:00:00Z), not {b}: sync your final head"
++
++    def prose_git(self, code_by_a):
++        import subprocess
++        git = FakeGit()
++
++        def git_run(*args):
++            self.diffs.append(args)
++            if args[2] not in code_by_a:
++                return subprocess.CompletedProcess(args, 128, "", "bad object")
++            return subprocess.CompletedProcess(args, 0, "".join(f + "\n" for f in code_by_a[args[2]]), "")
++        git.git_run = git_run
++        self.diffs = []
++        return git
++
++    def test_a_head_red_on_a_prose_only_pair_is_a_note_by_the_verifiers_rule(self):
++        r = self.check(git=self.prose_git({"a" * 40: []}), precheck=FakePrecheck("red", [self.head_red()]))
++        self.assertEqual(r.verdict, "ok", r.problems)
++        self.assertIn("only in prose", r.notes[-1])
++        d = next(x for x in self.diffs if x[:3] == ("diff", "--name-only", "a" * 40))
++        self.assertEqual(d[:5], ("diff", "--name-only", "a" * 40, "b" * 40, "--"))
++        from ops.dispatcher import TESTED_EXCLUDES
++        self.assertEqual(d[6:], TESTED_EXCLUDES, "the verifier's own rule, through dispatcher.tested_diff")
++
++    def test_a_prose_only_head_with_a_named_job_waiting_is_the_pending_jobs_note(self):
++        lines = [self.head_red(), "precheck: jobs WAIT (0.1s): s1-gate: queued or running"]
++        r = self.check(git=self.prose_git({"a" * 40: []}), precheck=FakePrecheck("red", lines))
++        self.assertEqual(r.verdict, "ok", r.problems)
++        self.assertIn("only in prose", r.notes[-2])
++        self.assertIn("PENDING JOBS", r.notes[-1])
++
++    def test_a_head_red_stays_red_on_code_an_unknown_pair_a_dirty_sync_or_another_red(self):
++        dirty = "precheck: head RED (0.0s): the role was synced from a worktree with uncommitted changes: commit"
++        for git, lines in (
++                (self.prose_git({"a" * 40: ["src/a.rs"]}), [self.head_red()]),
++                (self.prose_git({}), [self.head_red()]),
++                (self.prose_git({"a" * 40: []}), [self.head_red(), dirty]),
++                (self.prose_git({"a" * 40: []}), [self.head_red(), "precheck: stubs RED (1.0s): tests/x.rs rewritten"]),
++                (self.prose_git({"a" * 40: []}), ["precheck: head RED (0.0s): the role holds no synced head (synced ), not "
++                                                  + "b" * 40 + ": sync"]),
++                (FakeGit(), [self.head_red()])):
++            r = self.check(git=git, precheck=FakePrecheck("red", lines))
++            self.assertEqual((r.verdict, r.step), ("red", "precheck"), lines)
++
+     def test_an_earlier_red_does_not_wait_and_no_role_is_a_note(self):
+         pre = FakePrecheck()
+         self.jobs.absent.add("s1-gat")

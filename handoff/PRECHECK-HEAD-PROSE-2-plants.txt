@@ -1,0 +1,9 @@
+# PRECHECK-HEAD-PROSE plants (cargo xtask plants). Each breaks one piece of the head check's prose rule; the named xtask tests must fail.
+# The exact-match head: a prose-only hand-back head goes red again.
+exact-head | xtask/src/precheck.rs | lit:Some(files) if files.is_empty() => notes.push( ==> Some(files) if files.is_empty() => red.push( | cargo test -p xtask --bin xtask -- precheck::tests::a_head_that_differs_only_in_prose_is_a_note_and_code_is_red precheck::tests::the_head_check_and_the_tested_check_share_one_prose_rule | msg:a_head_that_differs_only_in_prose.*(FAILED|panicked)
+# A code difference let through as prose.
+code-as-prose | xtask/src/precheck.rs | lit:Some(files) if files.is_empty() => ==> Some(files) if files.len() <= 1 => | cargo test -p xtask --bin xtask -- precheck::tests::a_head_that_differs_only_in_prose_is_a_note_and_code_is_red precheck::tests::the_head_check_and_the_tested_check_share_one_prose_rule | msg:a_head_that_differs_only_in_prose.*(FAILED|panicked)
+# The git pathspecs drift from PROSE_DIRS (one class dropped).
+pathspec-drift | xtask/src/precheck.rs | lit:PROSE_DIRS.iter().map(|d| format!(":!{d}/")) ==> PROSE_DIRS.iter().take(3).map(|d| format!(":!{d}/")) | cargo test -p xtask --bin xtask -- precheck::tests::a_head_that_differs_only_in_prose_is_a_note_and_code_is_red precheck::tests::the_head_check_and_the_tested_check_share_one_prose_rule | msg:the_head_check_and_the_tested_check_share_one_prose_rule.*(FAILED|panicked)
+# is_prose drifts from the git form (*.md no longer prose in the role's form).
+is-prose-drift | xtask/src/precheck.rs | lit: || path.ends_with(".md") ==> | cargo test -p xtask --bin xtask -- precheck::tests::a_head_that_differs_only_in_prose_is_a_note_and_code_is_red precheck::tests::the_head_check_and_the_tested_check_share_one_prose_rule | msg:the_head_check_and_the_tested_check_share_one_prose_rule.*(FAILED|panicked)
