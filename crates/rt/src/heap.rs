@@ -177,7 +177,11 @@ const BITMAP_WORDS: usize = SLAB / ALIGN / 64;
 // size (45..62). `free` learns all three from one load. Word 7 (R_BITS) the slab's bitmap slot
 // (D-3.32; 0 before its first adoption): bits 0..32 the local bitmap's offset from the segment
 // base, bits 32..40 the slot's length in [`UNIT`]s. Written only while no cache owns the slab,
-// under its home shard's lock (`place_bits`), before the descriptor; read after it.
+// under its home shard's lock (`place_bits`), before the descriptor; read after it. Bits 40..64
+// the slab's touched frontier ([`FRONT_SHIFT`]), which steers allocation only: written by the
+// slab's owner (the slot bits unchanged) and by `place_bits` and `malloc_trim` under the home
+// shard's lock while no cache owns it, so its writers never overlap; every reader of the slot
+// masks it out (`bits_off`, `slot_len`).
 const R_HEAD: usize = 0;
 const R_OWNER: usize = 1;
 const R_USED: usize = 2;
@@ -186,6 +190,13 @@ const R_PENDING: usize = 4;
 const R_LINKS: usize = 5;
 const R_DESC: usize = 6;
 const R_BITS: usize = 7;
+/// R_BITS bits 40..64: the slab's touched frontier (HEAP-GROWTH-IN-PLACE, D-3.31), the bytes
+/// from the slab's base that its owners have opened to allocation since its pages were last
+/// discarded (0 for a slab never used). Blocks below it have been written, so their pages are
+/// resident; blocks above it are not searched (the current slab's `K_END` stops at it) until
+/// [`Heap::refill`] opens them. No check of a pointer reads it.
+const FRONT_SHIFT: u32 = 40;
+const _: () = assert!(SLAB < 1 << (64 - FRONT_SHIFT));
 const HEAD_WORDS: usize = 8;
 /// R_REMOTE bit 63: the slab is queued for its owner's collection (D-3.15 amendment).
 const QUEUED: u64 = 1 << 63;
@@ -306,7 +317,9 @@ const K_PARTIAL: usize = 4;
 /// where the fast path takes from (the word of the latest free, or of the latest search); when
 /// that word is full, both paths take the lowest free block of the lowest set group.
 const K_FREE: usize = 5;
-/// The current slab's bitmap word count (the words past it hold no blocks and are never read).
+/// The current slab's searched bitmap word count: its touched frontier ([`FRONT_SHIFT`]) in
+/// words, at least one, at most the words that hold blocks. The words past it hold no live block
+/// and are never read; [`Heap::refill`] moves it up one word at a time.
 const K_END: usize = 6;
 /// Bitmap words per `K_FREE` bit: 64 bits cover a whole bitmap.
 const GROUP_SHIFT: u32 = 2;
@@ -658,6 +671,16 @@ fn rec(class: usize, shard: usize, next: u64) -> u64 {
 fn bits_off(w: u64) -> usize {
     uz(w & 0xffff_ffff)
 }
+/// The bitmap slot's length in [`UNIT`]s, from a slab head's R_BITS word.
+#[inline(always)]
+fn slot_len(w: u64) -> usize {
+    uz((w >> 32) & 0xff)
+}
+/// A slab head's R_BITS word with its touched frontier ([`FRONT_SHIFT`]) set to `bytes`.
+#[inline(always)]
+fn with_front(w: u64, bytes: usize) -> u64 {
+    (w & ((1 << FRONT_SHIFT) - 1)) | (w64(bytes) << FRONT_SHIFT)
+}
 fn rec_class(w: u64) -> Option<usize> {
     usize::try_from(w & 0xff).ok().and_then(|c| c.checked_sub(1))
 }
@@ -996,7 +1019,7 @@ impl Heap {
         let base = self.seg_base(pages, seg);
         let head = pages.words(base + HEADS + i * HEAD_WORDS * 8, HEAD_WORDS);
         let w = head[R_BITS].load(Acquire);
-        let (a, n) = (base + bits_off(w), if w == 0 { 0 } else { BITMAP_WORDS });
+        let (a, n) = (base + bits_off(w), if bits_off(w) == 0 { 0 } else { BITMAP_WORDS });
         Rec {
             head,
             local: pages.words(a, n),
@@ -1034,13 +1057,13 @@ impl Heap {
         let heads = pages.words(base + HEADS, SLABS * HEAD_WORDS);
         let need = blocks(c).div_ceil(64).div_ceil(UNIT / 8).next_power_of_two();
         let old = heads[i * HEAD_WORDS + R_BITS].load(Relaxed);
-        if uz(old >> 32) >= need {
+        if slot_len(old) >= need {
             return;
         }
         // A slab that outgrew its slot (taken again for a class with more blocks) gets a whole
         // chunk, which every class fits: it moves once at most, so a program whose slabs change
         // class often does not spend the top and then pay the gap search on every take (du).
-        let need = if old == 0 { need } else { CHUNK_UNITS };
+        let need = if bits_off(old) == 0 { need } else { CHUNK_UNITS };
         let top = &pages.words(base + SEG_BITS_TOP, 1)[0];
         let at = uz(top.load(Relaxed)).next_multiple_of(need);
         let last = (SLABS - 1) * CHUNK_UNITS;
@@ -1050,7 +1073,7 @@ impl Heap {
             Self::find_gap(heads, i, need)
         };
         top.store(w64(uz(top.load(Relaxed)).max(u + len)), Relaxed);
-        heads[i * HEAD_WORDS + R_BITS].store(w64(LOCALS + u * UNIT) | (w64(len) << 32), Release);
+        heads[i * HEAD_WORDS + R_BITS].store(with_front(w64(LOCALS + u * UNIT) | (w64(len) << 32), uz(old >> FRONT_SHIFT)), Release);
     }
 
     /// The lowest free run of `need` units (a power of two) aligned to its length outside the
@@ -1062,9 +1085,9 @@ impl Heap {
         let mut used = [0u64; SLABS];
         for t in (0..SLABS).filter(|&t| t != i) {
             let w = heads[t * HEAD_WORDS + R_BITS].load(Relaxed);
-            if w != 0 {
+            if bits_off(w) != 0 {
                 let u = (bits_off(w) - LOCALS) / UNIT;
-                let len = uz(w >> 32).min(CHUNK_UNITS);
+                let len = slot_len(w).min(CHUNK_UNITS);
                 if let Some(m) = used.get_mut(u / CHUNK_UNITS) {
                     *m |= ((1u64 << len) - 1) << (u % CHUNK_UNITS);
                 }
@@ -1484,7 +1507,16 @@ impl Heap {
         k.set_class(c, K_CUR, s + 1);
         k.set_class(c, K_REC, w64(self.record_addr(pages, s)));
         k.set_class(c, K_BASE, w64(self.slab_base(pages, s)));
-        k.set_class(c, K_END, w64(blocks(c).div_ceil(64)));
+        // The search stops at the slab's touched frontier, at least its first word. Written
+        // without a panic site: each adds a location record to the read-only data that every
+        // static program carries (three here moved `.data` of a static `ls` a page up).
+        let bits = &self.record(pages, s).head[R_BITS];
+        let w = bits.load(Relaxed);
+        let words = blocks(c).div_ceil(64);
+        let word = 64 * CLASSES[c];
+        let end = (uz(w >> FRONT_SHIFT) + word - 1).checked_div(word).unwrap_or(0).max(1).min(words);
+        bits.store(with_front(w, end * word), Release);
+        k.set_class(c, K_END, w64(end));
         k.all_free(c);
         let seg = uz(s / w64(SLABS));
         k.set(C_SEG, w64(self.seg_base(pages, seg) | (seg + 1)));
@@ -1549,10 +1581,60 @@ impl Heap {
         }
     }
 
+    /// [`Heap::refill`] found no free block below the touched frontier of slab `s`, the current
+    /// slab of class `c`, and the class has a partial slab (HEAP-GROWTH-IN-PLACE): make that
+    /// slab current if at least a bitmap word of its blocks below its own frontier is free,
+    /// and list `s`. A program whose live blocks come and go (fts's directory entries in `du`)
+    /// then reuses blocks it has already written before it writes fresh pages; filling the
+    /// current slab to its end first touched every page of four slabs for about 2800 live
+    /// 288-byte blocks. The word of free blocks a switch needs keeps a pattern that frees one
+    /// block into the other slab per allocation from switching on every call. False: nothing
+    /// changed. Cold and apart from `refill`: a program that never has two slabs of a class
+    /// never runs or touches it.
+    #[cold]
+    #[inline(never)]
+    fn reuse_partial<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) -> bool {
+        let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) else { return false };
+        let pr = self.record(pages, p);
+        let opened = uz(pr.head[R_BITS].load(Relaxed) >> FRONT_SHIFT).div_ceil(CLASSES[c]).min(blocks(c));
+        if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 {
+            return false;
+        }
+        // `s` stops being current with its use count, as in `refill`, and is listed: it still
+        // has free blocks above its frontier.
+        let r = self.record(pages, s);
+        r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+        for h in C_SLABS..C_SLABS + SLAB_HINTS {
+            if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
+                k.set(h, 0);
+            }
+        }
+        self.unlist(pages, k, c, p);
+        self.list(pages, k, c, s);
+        self.make_current(pages, k, c, p);
+        true
+    }
+
     /// The current slab of class `c` is full (or absent): make another current. Pending
-    /// slabs first, then the cache's partial slabs, then an empty slab from the shard.
+    /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
+    /// current slab full only up to its touched frontier opens its next word instead, or makes
+    /// way for a partial slab ([`Heap::reuse_partial`]).
     #[cold]
     fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
+        // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
+        // when it has a word of written free blocks, else the current slab's next word.
+        if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
+            let end = uz(k.class(c, K_END));
+            if end < blocks(c).div_ceil(64) {
+                if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+                    let bits = &self.record(pages, s).head[R_BITS];
+                    bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
+                    k.set_class(c, K_END, w64(end + 1));
+                    k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+                }
+                return Some(());
+            }
+        }
         // A full current slab simply stops being current, with every block counted in its use
         // count (some may be pending remote frees, which stay counted there until collected); a
         // free will list it again.
@@ -2526,6 +2608,8 @@ impl Heap {
                 // A slab discarded by an earlier trim holds no pages to release.
                 if head.fetch_or(DISCARDED, Relaxed) & DISCARDED == 0 {
                     pages.discard(self.slab_base(pages, slab), SLAB);
+                    // Its pages are gone: nothing of it is touched any more (D-3.31).
+                    self.record(pages, slab).head[R_BITS].fetch_and((1 << FRONT_SHIFT) - 1, Relaxed);
                     released = true;
                 }
                 s = rec_next(head.load(Relaxed));
@@ -2592,11 +2676,13 @@ impl Heap {
 mod tests {
     use super::*;
 
-    /// Slab heads holding the given slots: (slab, first unit, length in units).
+    /// Slab heads holding the given slots: (slab, first unit, length in units). Each slot word
+    /// also carries a whole slab's touched frontier (D-3.31), as a used slab's does: the
+    /// placement must read past it.
     fn heads(slots: &[(usize, usize, usize)]) -> Vec<AtomicU64> {
         let h: Vec<_> = (0..SLABS * HEAD_WORDS).map(|_| AtomicU64::new(0)).collect();
         for &(s, u, len) in slots {
-            h[s * HEAD_WORDS + R_BITS].store(w64(LOCALS + u * UNIT) | (w64(len) << 32), Relaxed);
+            h[s * HEAD_WORDS + R_BITS].store(with_front(w64(LOCALS + u * UNIT) | (w64(len) << 32), SLAB), Relaxed);
         }
         h
     }

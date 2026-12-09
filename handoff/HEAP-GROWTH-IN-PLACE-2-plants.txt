@@ -1,0 +1,12 @@
+# HEAP-GROWTH-IN-PLACE: a class reuses its partial slab's written blocks before it opens fresh words of the current slab.
+no-partial-switch | crates/rt/src/heap.rs | lit:opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 ==> opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 4096 | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+switch-below-a-word | crates/rt/src/heap.rs | lit:opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 ==> opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 63 | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+no-frontier | crates/rt/src/heap.rs | lit:let end = (uz(r.head[R_FRONT].load(Relaxed)) + word - 1).checked_div(word).unwrap_or(0).max(1).min(words); ==> let end = words; | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+opened-word-not-searched | crates/rt/src/heap.rs | perl:s/k\.set_class\(c, K_FREE, k\.class\(c, K_FREE\) \x7c 1u64 << \(\(end >> GROUP_SHIFT\) & 63\)\);// | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+left-slab-not-listed | crates/rt/src/heap.rs | perl:s/(self\.unlist\(pages, k, c, p\);)\n\s*self\.list\(pages, k, c, s\);/$1/ | cargo test -p niji-rt --test heap_and_sync freed_blocks_of_another_slab | msg:freed_blocks_of_another_slab_are_reused_before_fresh_words.*FAILED
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# no-partial-switch: CAUGHT, caught by heap_and_sync freed_blocks_of_another_slab_are_reused_before_fresh_words
+# switch-below-a-word: CAUGHT, caught by heap_and_sync freed_blocks_of_another_slab_are_reused_before_fresh_words
+# no-frontier: CAUGHT, caught by heap_and_sync freed_blocks_of_another_slab_are_reused_before_fresh_words
+# opened-word-not-searched: CAUGHT, caught by heap_and_sync freed_blocks_of_another_slab_are_reused_before_fresh_words
+# left-slab-not-listed: CAUGHT, caught by heap_and_sync freed_blocks_of_another_slab_are_reused_before_fresh_words

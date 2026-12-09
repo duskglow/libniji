@@ -1145,6 +1145,39 @@ fn every_class_places_blocks_by_index_and_finds_them_again() {
 }
 
 #[test]
+fn freed_blocks_of_another_slab_are_reused_before_fresh_words() {
+    // Trace: no spec clause (block placement, HEAP-GROWTH-IN-PLACE): a class whose current slab
+    // has no free block below its touched frontier takes its partial slab when a bitmap word of
+    // that slab's written blocks is free, and opens a fresh word of the current slab otherwise.
+    const SLAB: usize = 1 << 18;
+    const SIZE: usize = 288;
+    for (freed, switches) in [(300, true), (64, true), (63, false)] {
+        let heap = Heap::new();
+        let pages = FakePages::new();
+        let a: Vec<usize> = (0..SLAB / SIZE).map(|_| heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
+        let a0 = a[0];
+        assert!(a.iter().all(|&p| (a0..a0 + SLAB).contains(&p)), "the first slab holds {} blocks", a.len());
+        // The second slab: its first four words (256 blocks) are written.
+        let b: Vec<usize> = (0..256).map(|_| heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr).collect();
+        assert!(b.iter().all(|&p| !(a0..a0 + SLAB).contains(&p)) && b[255] == b[0] + 255 * SIZE);
+        for &p in &a[..freed] {
+            heap.free(&CSys, &pages, p).unwrap();
+        }
+        let next = heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr;
+        if switches {
+            assert_eq!(next, a0, "{freed} written blocks free in the first slab: its lowest is reused before a fresh word");
+            for (i, &p) in a[1..freed].iter().enumerate() {
+                assert_eq!(heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr, p, "first slab block {} reused", i + 1);
+            }
+            // The first slab is full again: the second continues where it stopped.
+            assert_eq!(heap.alloc(&CSys, &pages, SIZE, ALIGN).unwrap().addr, b[0] + 256 * SIZE);
+        } else {
+            assert_eq!(next, b[0] + 256 * SIZE, "{freed} free blocks (less than a word): the current slab opens its next word");
+        }
+    }
+}
+
+#[test]
 fn the_free_fast_path_finds_each_blocks_own_slab() {
     // Trace: no spec clause (the free fast path's slab hints, HEAP-CUTS2 S-C); D-3.11, S6.
     const SLAB: usize = 1 << 18;

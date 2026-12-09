@@ -1,0 +1,38 @@
+{
+ "task": "HEAP-GROWTH-IN-PLACE-2",
+ "result": "du static faults 1.132 -> 1.090x glibc (3772 -> 3632), tar-c 1.087x; ls-l-enUS +1 fault removed (three panic location records in make_current pushed static .data a page up); sed-s static +1 remains as layout jitter of qsort's untraced guard frame (ruling needed); dynamic du 4172 -> 4032, ls-l-enUS 3942 -> 3932",
+ "branch": "task/heap-growth-in-place-2",
+ "head": null,
+ "jobs": [
+  {"host": "keke", "label": "heap-growth-in-place-2-gate-b"},
+  {"host": "keke", "label": "heap-growth-in-place-2-plants-b"},
+  {"host": "keke", "label": "heap-growth-in-place-2-counts-static"},
+  {"host": "keke", "label": "heap-growth-in-place-2-startup"}
+ ],
+ "rulings": [
+  {
+   "item": "crates/rt/src/heap.rs conflicts with next (b6faa1db5, 5f3cdcd30, 0ab0c5325, 7c3a2e649, adf306f48: per-class bitmap sizing); the frontier counts bitmap words, so the resolution is a re-port, not a mechanical merge; this brief named no merge",
+   "recommendation": "a continuation story that merges next, re-ports D-3.31 and re-measures (gate, plants, static counts, start-up pair) rather than a train-side resolution"
+  },
+  {
+   "item": "sed-s static page faults 235 -> 236 (+1 per run): static sed text grows 0x8c0, moving niji_guard_begin (run 8 times per sed run, all from qsort's C-comparator guard frame, which no traced layout mode runs, so it sits outside the hot group) from 0x70fc00 across the 0x710000 fault-around window edge; dynamic sed-s unchanged (272 = 272)",
+   "recommendation": "accept as layout jitter (#4347 class); follow-up story: a layout trace mode that calls qsort with a C comparator so the guard frame functions join the hot group"
+  }
+ ],
+ "informational": [
+  "Ruling #9560's ls-l-enUS +1 had a cause and is fixed: .data.rel.ro of the static ls was 32 B short of a page; make_current's frontier line added 3 panic Location records (72 B: CLASSES index, div_ceil divide-by-zero, clamp assert), moving .data up a page and its page 0x90f across a fault-around window. Rewritten without panic sites; final ls 3522 = base",
+  "Static ls .data.rel.ro has 32 B of slack: any two new panic sites in code a static ls reaches add one fault to ls-l-enUS",
+  "Dynamic counts job heap-growth-in-place-2-counts-b (final head) exits 1 on du's held level 1.1891x: base b2af8d87f is already 1.252x, the branch 1.210x (pre-existing red, narrowed)",
+  "The role was synced with --base origin/next: against the stacked parent branch tip affected selects 0 tests, because this story continues the same unlanded code",
+  "LS-HEAP-FOOTPRINT: this story changes crates/rt/src/heap.rs and crates/rt/tests/heap_and_sync.rs"
+ ],
+ "refused": [
+  "python3 -I - <<'X' (a heredoc test; hook: no heredocs)"
+ ],
+ "impact": [
+  {"kind": "faults", "what": "static du workload page faults (Zen 1)", "before": 3772, "after": 3632, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "dynamic du workload page faults (Zen 1)", "before": 4172, "after": 4032, "unit": "faults", "measured": true},
+  {"kind": "faults", "what": "dynamic ls-l-enUS workload page faults (Zen 1)", "before": 3942, "after": 3932, "unit": "faults", "measured": true},
+  {"kind": "cost", "what": "static sed-s workload page faults (Zen 1; layout jitter of qsort's guard frame, ruling asked)", "before": 235, "after": 236, "unit": "faults", "measured": true}
+ ]
+}
