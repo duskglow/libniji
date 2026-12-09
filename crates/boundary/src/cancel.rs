@@ -533,8 +533,12 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
         // `niji_machine_cancel_live` clear on entry is redirected here, as in the shared window.
         let mut p = [0usize; 12];
         ffi::niji_machine_plain_bounds(&mut p);
-        if let Some(w) = p.chunks_exact(3).find(|w| w[0] <= at && at < w[1]) {
-            pc.store(w[2], Relaxed);
+        for w in p.chunks_exact(3) {
+            if let [start, end, exit] = *w {
+                if start <= at && at < end {
+                    pc.store(exit, Relaxed);
+                }
+            }
         }
     }
 }
