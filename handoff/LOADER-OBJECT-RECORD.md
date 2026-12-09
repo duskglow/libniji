@@ -1,4 +1,4 @@
-# LOADER-OBJECT-RECORD: one record per loaded object (design A points 1, 2, 3, 5)
+# LOADER-OBJECT-RECORD: one record per loaded object (design A points 1, 2, 3, 5; legs 1-4)
 
 Branch `task/loader-object-record`, stacked on `task/ld-symbol-index-memo` (sync with
 `--base origin/task/ld-symbol-index-memo` until that lands). Role mei `~/w/s2` (Skylake-SP 8151). Head: `git log -1`.
@@ -40,21 +40,52 @@ none 448,205-448,208 / 142 vs 448,861-448,863 / 143; sym 495,240 / 154 vs 450,03
 a real cost, also present with records off (norec-1), not yet located.** ld.so: .text +1.6 KiB, .rodata +4 KiB
 (START_ORDER, 512 words: could be 64 + a fallback), the RW segment moved up one page.
 
-## Open (in this order)
-1. **Start rows +1 fault (+1..2 ls/vim), bare start +~640 instructions** (none, locale; 0.13%): present with records forced off too (norec-1: +700),
-   so not the records; not the DT_SONAME walk (removed: -40). Bisect leg-1/2 start-path changes (`keep_map` to
-   `vmaps`, `keepable`, `Obj::new`, `view` closure) with build-count variants.
-2. **live_set proof** then **A.3 version bindings** (record per versym index: provider + definition index, filled
+## Leg 4 (LOADER-OBJECT-RECORD-2, branch `task/loader-object-record-2`, role keke `~/w/r5`, Zen 1)
+Scripts on keke in `~/work/LOADER-OBJECT-RECORD-2/`: `build.sh <src> <label>`, `counts.sh a=dir b=dir`
+(start rows -r 30 alternated twice, dlopen rows -r 5, arena use, ld.so sizes; refuses dirs whose paths differ in
+length), `pf.sh <mode> a=dir b=dir` + `pfdiff.py` (every page fault named by mapping and page: perf record -e
+page-faults -c 1 -d, ASLR off; run 1 after a build is cold-cache noise, read runs 2-3), `trace.sh` + `trace.py`
++ `analyze.py` (gdb single-step of a whole start, exact instructions per function, two products diffed),
+`arena.sh <dir> [prog]` (ARENA_USED / RECS_KEPT at exit, by gdb).
+* **The +1 fault (ruling #9601) was the records:** the start wrote each record's `Obj` (296 B) and `Object`
+  (296 B) into the scratch arena; probe-none arena use went 2,912 -> 4,688 B (second page, the fault: arena page 1
+  written by `move_sse2`), ls 5,936 -> 8,896 B (third page). norec-1 matched base faults (143 = 143). **Fix:** the
+  start writes only `[Object; len]` + `[u64 bias; len]`; `[Obj; len]` is reserved behind them but first written at
+  adoption (`start_records` builds each `Obj` from the view's `Dynamic::elf()`, new accessor; every kept object's
+  `dynm` is `elf.dynamic()` of its reader). Probe-none writes end at 3,824 B (page 0). Faults 68 = base 68 (pf.sh).
+* **The +640 instructions were a measurement artifact:** the trace (base vs counts-10 and norec-1, mei products)
+  puts +702 of +709 in `search`/`expand`/`c_string`/`niji_ld_start` walking `--library-path`, whose directory names
+  differed in length (`base` vs `loader-object-record-counts-10`, `-norec-1`). The code's own delta nets to about
+  0 (check_versions -470, link -347, memmove +385 record copies, relocate_first +120 outlined, quick_target +98).
+  counts.sh now refuses unequal path lengths.
+* START_ORDER: 512 -> 64 words (records exist for at most 64 objects); a start scope of more objects fills its
+  order in a cold `lookup_long` (stack CAP words, only in such a start). New test
+  `s27_1_c_3_dlsym_default_in_a_wide_start_scope` (dlsym.rs: 70 libraries at start, dlsym before any dlopen).
+* vim keeps no records at all (RECS_KEPT 0: its views overflow the arena), so vim's fault moves are ld.so layout.
+* Not run: `cargo xtask test` (§9's first start-up check is the FULL gate; the brief forbids it; the train runs it).
+
+**Counts (keke, base = merge base 6501ddf6e built on keke, new1 = dc7a241c1 content; same-length dirs):**
+| row | base | new1 |
+|---|---|---|
+| faults, ASLR off, warm (pf.sh runs 2-3) | none 68, locale 73, sym 81 | 68, 73, 71 |
+| ls --version (-r 20 x2) | 896,547-896,557 / 202-203 | 891,376-891,392 / 202-203 |
+| vim --version | 8,050,054-8,051,397 / 753-756 | 8,015,973-8,019,453 / 755-756 |
+| python3 pass | 26,200,518-26,206,402 / 972 | 26,184,388-26,193,335 / 972-973 |
+| arena bytes at exit (none / ls) | 2,912 / 5,936 | 4,720 (written to 3,824) / 8,944 (written to ~7.8k) |
+| ld.so .text / .rodata | 457,063 / 15,172 | 460,711 / 15,684 |
+Job counts-2 (counts.sh, -r 30 alternated, dlopen rows) proves these under jobrun.
+
+## Open (in this order, unchanged from leg 3 apart from item 1, done)
+1. **live_set proof** then **A.3 version bindings** (record per versym index: provider + definition index, filled
    by the new object's version check; replaces `Wants`/`fill_wants`/`VersionMemo`). Test: dlclose of a version
    provider's own handle while the dependent stays.
-3. **A.5 deferred** positions (reloc.rs `pass1_entries` returns positions; `relocate_deferred` visits only them;
-   API used by link and dlopen).
-4. Plants for 2-3: wrong provider index, missed deferred entry.
-5. **Coverage owed** (plants-1, handoff/LOADER-OBJECT-RECORD-plants.txt): `holder-extent` SURVIVED (the runpath test
-   caught the holder bug only by layout chance; needs a test that maps an object into a kernel-mapped object's
-   segment gap deterministically); `adopt-no-tls-place` SURVIVED (find whether an adopted start record's TLS place
-   is read at all: if `adopt_start` overwrites it, drop the write; else add a dlopen/dlsym test that uses it).
-   `stale-soname-after-unload`: dlclose basic checks 48/49 added (B unloaded mid-table, A reopened); plants-3 judges.
+2. **A.5 deferred** positions (reloc.rs `pass1_entries` returns positions; `relocate_deferred` visits only them).
+3. Plants for 1-2: wrong provider index, missed deferred entry.
+4. **Coverage owed** (leg 3 plants-1): `holder-extent` SURVIVED (needs a test mapping an object into a
+   kernel-mapped object's segment gap deterministically); `adopt-no-tls-place` SURVIVED (find whether an adopted
+   start record's TLS place is read at all; drop the write or add a test).
+5. LD-ELF-VIEW-ONCE (stacked on this): `Obj` and `Object` each carry a `Dynamic` with its `Elf` (the reader three
+   times per record): one view per object would shrink the records (592 -> ~300 B) and the arena use.
 
 ## Jobs (leg 3)
 norec-1 (split), counts-6..-10 (6: dlsym fix; 7-9 compile failures, superseded; 10: final code), faults-1,
