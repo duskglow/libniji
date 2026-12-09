@@ -134,6 +134,8 @@ pub trait Pages {
 pub enum RacePoint {
     /// A remote free has pinned its slab (in-flight count raised) and not yet set its remote bit.
     RemotePinned,
+    /// A remote free has found its block's local bit set and not yet pinned its slab.
+    RemoteChecked,
 }
 
 /// The fundamental alignment (`alignof(max_align_t)`).
@@ -172,7 +174,10 @@ const BITMAP_WORDS: usize = SLAB / ALIGN / 64;
 // slab is on its owner's pending list or about to be; non-zero pins the slab); word 4 the pending-list link (slab id + 1); word 5
 // the owner's partial-list links (next 0..31, prev 31..62, listed 63); word 6 the descriptor (0
 // while no cache owns the slab): class + 1 (bits 0..8), the class's division magic (8..45), its
-// size (45..62). `free` learns all three from one load.
+// size (45..62). `free` learns all three from one load. Word 7 (R_BITS) the slab's bitmap slot
+// (D-3.32; 0 before its first adoption): bits 0..32 the local bitmap's offset from the segment
+// base, bits 32..40 the slot's length in [`UNIT`]s. Written only while no cache owns the slab,
+// under its home shard's lock (`place_bits`), before the descriptor; read after it.
 const R_HEAD: usize = 0;
 const R_OWNER: usize = 1;
 const R_USED: usize = 2;
@@ -180,6 +185,7 @@ const R_REMOTE: usize = 3;
 const R_PENDING: usize = 4;
 const R_LINKS: usize = 5;
 const R_DESC: usize = 6;
+const R_BITS: usize = 7;
 const HEAD_WORDS: usize = 8;
 /// R_REMOTE bit 63: the slab is queued for its owner's collection (D-3.15 amendment).
 const QUEUED: u64 = 1 << 63;
@@ -204,15 +210,27 @@ const SEG_STEP: usize = 8;
 /// double, T14). Was the maximum, 16 MiB of address space at the first large block.
 const FIRST_LARGE: usize = 256;
 // Segment metadata, dense (D-3.15): line 0 the shard + 1 (word 0); line 1 + i slab i's head; from
-// LOCALS the slabs' local bitmaps, 2 KiB each, then their remote bitmaps (REMOTE_OFF after the
-// local one); slab data from META. The heads of all slabs share one page and a bitmap is written
-// only as far as its class uses it, so a process using a dozen classes touches a few metadata
-// pages instead of one record page per class.
+// LOCALS the local bitmap region, then the remote one (REMOTE_OFF after it: a slab's remote
+// bitmap sits at its local one's offset there); slab data from META. Each region is 63 chunks of
+// 2 KiB (the bitmap of a 16-byte class). A slab's bitmap is a slot sized by its class's need
+// (D-3.32): a power of two of 64-byte units, 64 B (512 blocks) to 2 KiB, aligned to its length,
+// so it never crosses a chunk; slots are handed out upward from the region's start, so the
+// couple of dozen slabs of a short program share two or three bitmap pages (a fixed 2 KiB per
+// slab put two slabs on each page, whatever their class needed). The heads of all slabs share
+// one page and a bitmap is written only as far as its class uses it. The bitmaps stay out of
+// band: an overflow of a block never reaches them.
 // Line 0 word 1 (SEG_REMOTE): non-zero once any block of the segment was freed remotely, set
 // before the remote bit. While it reads zero every remote bitmap of the segment is all zero, so
 // the double-free and liveness checks skip the remote word: a process that never frees across
 // threads never reads (and faults in) the remote bitmap pages.
 const SEG_REMOTE: usize = 8;
+/// Line 0 word 2: the bitmap units handed out upward from the region's start (`place_bits`);
+/// no slot reaches past it.
+const SEG_BITS_TOP: usize = 16;
+/// A bitmap slot's granule: one cache line, eight words, 512 blocks.
+const UNIT: usize = 64;
+/// Units per chunk: the longest slot (a 16-byte class's 2 KiB bitmap).
+const CHUNK_UNITS: usize = BITMAP_BYTES / UNIT;
 const HEADS: usize = 64;
 const LOCALS: usize = PAGE;
 const BITMAP_BYTES: usize = BITMAP_WORDS * 8;
@@ -220,6 +238,7 @@ const REMOTE_OFF: usize = SLABS * BITMAP_BYTES;
 const META: usize = LOCALS + 2 * REMOTE_OFF;
 const _: () = assert!(HEADS + SLABS * HEAD_WORDS * 8 <= LOCALS && META % PAGE == 0);
 const _: () = assert!(META + SLABS * SLAB <= SEG);
+const _: () = assert!(CHUNK_UNITS.is_power_of_two() && CHUNK_UNITS <= 32 && BITMAP_BYTES % UNIT == 0);
 const IDX_BITS: u32 = 21;
 const IDX_MASK: u64 = (1 << IDX_BITS) - 1;
 const _: () = assert!(MAX_SEGS.is_power_of_two() && MAX_SEGS < (1 << IDX_BITS) && LARGE_CAP.is_power_of_two() && MAX_CACHES.is_power_of_two());
@@ -634,6 +653,11 @@ fn blocks(class: usize) -> usize {
 fn rec(class: usize, shard: usize, next: u64) -> u64 {
     (w64(class) + 1) | (w64(shard) << 8) | (next << 32)
 }
+/// The local bitmap's offset from its segment's base, from a slab head's R_BITS word.
+#[inline(always)]
+fn bits_off(w: u64) -> usize {
+    uz(w & 0xffff_ffff)
+}
 fn rec_class(w: u64) -> Option<usize> {
     usize::try_from(w & 0xff).ok().and_then(|c| c.checked_sub(1))
 }
@@ -956,27 +980,101 @@ impl Heap {
         }
     }
 
-    /// The address naming slab `slab`'s record: its local bitmap's.
+    /// The address naming slab `slab`'s record: its local bitmap's (D-3.32: its slot, from its
+    /// head; the slab has been placed, `place_bits`).
     fn record_addr<P: Pages>(&self, pages: &P, slab: u64) -> usize {
         let (seg, i) = (uz(slab / w64(SLABS)), uz(slab % w64(SLABS)));
-        self.seg_base(pages, seg) + LOCALS + i * BITMAP_BYTES
+        let base = self.seg_base(pages, seg);
+        base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8, HEAD_WORDS)[R_BITS].load(Acquire))
     }
 
+    /// Slab `slab`'s record. A slab never placed (`place_bits`) has no bitmap yet: its bitmaps
+    /// are empty, so a stray access panics instead of reaching another slab's.
     fn record<'p, P: Pages>(&self, pages: &'p P, slab: u64) -> Rec<'p> {
-        Self::rec_at(pages, self.record_addr(pages, slab))
+        let (seg, i) = (uz(slab / w64(SLABS)), uz(slab % w64(SLABS)));
+        let base = self.seg_base(pages, seg);
+        let head = pages.words(base + HEADS + i * HEAD_WORDS * 8, HEAD_WORDS);
+        let w = head[R_BITS].load(Acquire);
+        let (a, n) = (base + bits_off(w), if w == 0 { 0 } else { BITMAP_WORDS });
+        Rec {
+            head,
+            local: pages.words(a, n),
+            remote: pages.words(a + REMOTE_OFF, n),
+            any: &pages.words(base + SEG_REMOTE, 1)[0],
+        }
     }
 
-    /// The record named by `a` (a [`Heap::record_addr`]): its head and both bitmaps.
+    /// The record of slab `s` whose local bitmap is at `a` (a [`Heap::record_addr`]): its head
+    /// and both bitmaps. A bitmap view runs [`BITMAP_WORDS`] from its slot's start and stays in
+    /// the segment's metadata (`place_bits`); only the words holding blocks are read.
     #[inline]
-    fn rec_at<P: Pages>(pages: &P, a: usize) -> Rec<'_> {
+    fn rec_at<P: Pages>(pages: &P, a: usize, s: u64) -> Rec<'_> {
         let seg = a & !(SEG - 1);
-        let i = a.wrapping_sub(seg + LOCALS) / BITMAP_BYTES;
+        let i = uz(s % w64(SLABS));
         Rec {
             head: pages.words(seg + HEADS + i * HEAD_WORDS * 8, HEAD_WORDS),
             local: pages.words(a, BITMAP_WORDS),
             remote: pages.words(a + REMOTE_OFF, BITMAP_WORDS),
             any: &pages.words(seg + SEG_REMOTE, 1)[0],
         }
+    }
+
+    /// Give slab `s` (taken from its home shard, whose lock is held; no cache owns it) a bitmap
+    /// slot for class `c` (D-3.32). A slot it kept from an earlier class is kept when it is long
+    /// enough. Otherwise the next aligned units past the segment's top, or, once the top is
+    /// spent, the lowest fitting gap: the other 62 slabs' slots lie in at most 62 of the 63
+    /// chunks (a slot never crosses one), so a whole chunk is always free. A slot shorter than a
+    /// chunk is never in the last chunk, so a [`BITMAP_WORDS`] view from any slot's start ends
+    /// inside the metadata. A released slab's bitmaps are all zero (`release_slab`, `collect`),
+    /// so a slot given up or taken over needs no clearing.
+    fn place_bits<P: Pages>(&self, pages: &P, s: u64, c: usize) {
+        let (seg, i) = (uz(s / w64(SLABS)), uz(s % w64(SLABS)));
+        let base = self.seg_base(pages, seg);
+        let heads = pages.words(base + HEADS, SLABS * HEAD_WORDS);
+        let need = blocks(c).div_ceil(64).div_ceil(UNIT / 8).next_power_of_two();
+        let old = heads[i * HEAD_WORDS + R_BITS].load(Relaxed);
+        if uz(old >> 32) >= need {
+            return;
+        }
+        let top = &pages.words(base + SEG_BITS_TOP, 1)[0];
+        let at = uz(top.load(Relaxed)).next_multiple_of(need);
+        let last = (SLABS - 1) * CHUNK_UNITS;
+        let (u, len) = if at + need <= last || (need == CHUNK_UNITS && at == last) {
+            (at, need)
+        } else {
+            Self::find_gap(heads, i, need)
+        };
+        top.store(w64(uz(top.load(Relaxed)).max(u + len)), Relaxed);
+        heads[i * HEAD_WORDS + R_BITS].store(w64(LOCALS + u * UNIT) | (w64(len) << 32), Release);
+    }
+
+    /// The lowest free run of `need` units (a power of two) aligned to its length outside the
+    /// last chunk, else a whole free chunk: (first unit, length). Slab `i`'s own slot counts as
+    /// free (it is being replaced). Cold: only once the upward step is spent.
+    #[cold]
+    #[inline(never)]
+    fn find_gap(heads: &[AtomicU64], i: usize, need: usize) -> (usize, usize) {
+        let mut used = [0u64; SLABS];
+        for t in (0..SLABS).filter(|&t| t != i) {
+            let w = heads[t * HEAD_WORDS + R_BITS].load(Relaxed);
+            if w != 0 {
+                let u = (bits_off(w) - LOCALS) / UNIT;
+                let len = uz(w >> 32).min(CHUNK_UNITS);
+                if let Some(m) = used.get_mut(u / CHUNK_UNITS) {
+                    *m |= ((1u64 << len) - 1) << (u % CHUNK_UNITS);
+                }
+            }
+        }
+        let run = (1u64 << need) - 1;
+        let gap = used[..SLABS - 1].iter().enumerate().find_map(|(k, &m)| {
+            (0..CHUNK_UNITS).step_by(need).find(|&p| (m >> p) & run == 0).map(|p| k * CHUNK_UNITS + p)
+        });
+        // The count above: a whole chunk is free (the fixed slot of slab `i` names one when the
+        // walk is handed inconsistent heads, which no caller does).
+        gap.map(|u| (u, need)).unwrap_or_else(|| {
+            let k = used.iter().position(|&m| m == 0).unwrap_or(i);
+            (k * CHUNK_UNITS, CHUNK_UNITS)
+        })
     }
 
     fn slab_base<P: Pages>(&self, pages: &P, slab: u64) -> usize {
@@ -1166,11 +1264,11 @@ impl Heap {
     /// own lock alone (no lock is held across the visits, so the lock order is untouched). The
     /// slab keeps its segment's home shard (`adopt`), so a free returns it there (`release_slab`).
     #[cold]
-    fn take_elsewhere<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
+    fn take_elsewhere<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize, c: usize) -> Option<u64> {
         (1..SHARDS).find_map(|i| {
             let other = (shard + i) % SHARDS;
             let _g = self.shards[other].lock.lock(sys);
-            self.take_held(pages, other)
+            self.take_held(pages, other).inspect(|&s| self.place_bits(pages, s, c))
         })
     }
 
@@ -1431,7 +1529,7 @@ impl Heap {
     fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         loop {
             if k.class(c, K_CUR) != 0 {
-                let r = Self::rec_at(pages, uz(k.class(c, K_REC)));
+                let r = Self::rec_at(pages, uz(k.class(c, K_REC)), k.class(c, K_CUR) - 1);
                 // The lowest free block wins, so the slab stays compact (D-3.16).
                 if let Some((j, v)) = k.free_word(c, r.local) {
                     let b = (!v).trailing_zeros();
@@ -1454,7 +1552,7 @@ impl Heap {
         // count (some may be pending remote frees, which stay counted there until collected); a
         // free will list it again.
         if k.class(c, K_CUR) != 0 {
-            let r = Self::rec_at(pages, uz(k.class(c, K_REC)));
+            let r = Self::rec_at(pages, uz(k.class(c, K_REC)), k.class(c, K_CUR) - 1);
             r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
         }
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
@@ -1473,9 +1571,9 @@ impl Heap {
         let s = {
             let own = {
                 let _g = self.shards[shard].lock.lock(sys);
-                self.take_slab(sys, pages, shard)
+                self.take_slab(sys, pages, shard).inspect(|&s| self.place_bits(pages, s, c))
             };
-            own.or_else(|| self.take_elsewhere(sys, pages, shard))?
+            own.or_else(|| self.take_elsewhere(sys, pages, shard, c))?
         };
         self.adopt(pages, k, c, s);
         self.make_current(pages, k, c, s);
@@ -1941,7 +2039,9 @@ impl Heap {
         if q * size != rel || class >= CLASSES.len() || uz(q) >= blocks(class) {
             return Err(Misuse::InvalidPointer);
         }
-        let ra = base + LOCALS + i * BITMAP_BYTES;
+        // The slot is written before the descriptor (`place_bits`, `adopt`), so the acquire above
+        // covers it.
+        let ra = base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_BITS * 8, 1)[0].load(Relaxed));
         Ok(Loc::Small(slab, ra, class, uz(q)))
     }
 
@@ -2026,7 +2126,7 @@ impl Heap {
             if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) {
                 if let Ok(Loc::Small(s, ra, c, i)) = Self::locate_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
                 if k.class(c, K_CUR) == s + 1 {
-                    let r = Self::rec_at(pages, ra);
+                    let r = Self::rec_at(pages, ra, s);
                     let (j, b) = bit(i);
                     // `locate_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
                     // the mask lets the compiler see it (no bounds check, no panic call).
@@ -2050,7 +2150,7 @@ impl Heap {
     pub fn free_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
         match self.locate(pages, addr)? {
             Loc::Small(s, ra, c, i) => {
-                let r = Self::rec_at(pages, ra);
+                let r = Self::rec_at(pages, ra, s);
                 let owner = r.head[R_OWNER].load(Acquire);
                 let (j, b) = bit(i);
                 let mine = Self::own_cache(pages);
@@ -2071,18 +2171,19 @@ impl Heap {
                     }
                     Ok(())
                 } else {
-                    self.free_remote(pages, s, r, owner, i)
+                    self.free_remote(pages, s, ra, r, owner, i)
                 }
             }
             Loc::Large => self.free_large(sys, pages, addr),
         }
     }
 
-    fn free_remote<P: Pages>(&self, pages: &P, s: u64, r: Rec<'_>, owner: u64, i: usize) -> Result<(), Misuse> {
+    fn free_remote<P: Pages>(&self, pages: &P, s: u64, ra: usize, r: Rec<'_>, owner: u64, i: usize) -> Result<(), Misuse> {
         let (j, b) = bit(i);
         if owner == 0 || r.local[j].load(Acquire) & b == 0 {
             return Err(Misuse::DoubleFree);
         }
+        pages.race_point(RacePoint::RemoteChecked);
         // The segment's flag before the bit: a remote bit is never set while it reads zero.
         if r.any.load(Relaxed) == 0 {
             r.any.store(1, Release);
@@ -2090,6 +2191,16 @@ impl Heap {
         // Pinned first: while the remote word is non-zero the owner cannot give the slab away.
         r.head[R_REMOTE].fetch_add(1, AcqRel);
         pages.race_point(RacePoint::RemotePinned);
+        // The slot read before the pin must still be the slab's (D-3.32): a double free whose slab
+        // was released and placed again (a new slot) before the pin is refused here instead of
+        // setting a bit in a slot that is no longer the slab's. A release that passed its pin
+        // check before this pin and places the slab after this load is not caught, as a double
+        // free racing its slab's release never was (its bit could already land in the bitmap of
+        // the slab's next class).
+        if bits_off(r.head[R_BITS].load(Acquire)) != ra & (SEG - 1) {
+            r.head[R_REMOTE].fetch_sub(1, Release);
+            return Err(Misuse::DoubleFree);
+        }
         // The owner's cache flag before the bit (D-3.16), read again now that the count pins
         // the slab: the owner's free fast paths look at the remote bit only once it is set.
         if let Some(o) = self.cache_at(pages, r.head[R_OWNER].load(Acquire)) {
@@ -2130,8 +2241,8 @@ impl Heap {
     /// Usable bytes of the live block at `addr` (`malloc_usable_size`).
     pub fn usable<S: Sys, P: Pages>(&self, _sys: &S, pages: &P, addr: usize) -> Result<usize, Misuse> {
         match self.locate(pages, addr)? {
-            Loc::Small(_, ra, class, i) => {
-                if Self::is_live(Self::rec_at(pages, ra), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
+            Loc::Small(s, ra, class, i) => {
+                if Self::is_live(Self::rec_at(pages, ra, s), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
             }
             Loc::Large => {
                 let (_, _, lw) = self.large_find(pages, addr)?;
@@ -2310,8 +2421,8 @@ impl Heap {
             return Ok(None);
         }
         let (usable, secure) = match self.locate(pages, addr)? {
-            Loc::Small(_, ra, class, i) => {
-                if !Self::is_live(Self::rec_at(pages, ra), i) {
+            Loc::Small(s, ra, class, i) => {
+                if !Self::is_live(Self::rec_at(pages, ra, s), i) {
                     return Err(Misuse::DoubleFree);
                 }
                 let usable = CLASSES[class];
@@ -2433,7 +2544,7 @@ impl Heap {
         for seg in 0..self.nsegs.load(Acquire) {
             for i in 0..SLABS {
                 let r = self.record(pages, w64(seg * SLABS + i));
-                if r.head[R_OWNER].load(Acquire) != 0 {
+                if r.head[R_OWNER].load(Acquire) != 0 && !r.local.is_empty() {
                     if let Some(c) = rec_class(r.head[R_HEAD].load(Acquire)) {
                         in_use += Self::in_use_bits(r, c) * CLASSES[c];
                     }
@@ -2454,6 +2565,49 @@ impl Heap {
             peak_mapped: self.peak_mapped.load(Relaxed),
             peak_large_blocks: self.peak_large_blocks.load(Relaxed),
             peak_large_mapped: self.peak_large_mapped.load(Relaxed),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::*;
+
+    /// Slab heads holding the given slots: (slab, first unit, length in units).
+    fn heads(slots: &[(usize, usize, usize)]) -> Vec<AtomicU64> {
+        let h: Vec<_> = (0..SLABS * HEAD_WORDS).map(|_| AtomicU64::new(0)).collect();
+        for &(s, u, len) in slots {
+            h[s * HEAD_WORDS + R_BITS].store(w64(LOCALS + u * UNIT) | (w64(len) << 32), Relaxed);
+        }
+        h
+    }
+
+    #[test]
+    fn a_bitmap_slot_takes_the_lowest_aligned_gap_or_a_whole_chunk() {
+        // no spec clause (D-3.32: bitmap slot placement once a segment's upward step is spent)
+        // The lowest run of the whole length, aligned to it: unit 1 is taken, so 2 units go at 2.
+        assert_eq!(Tests::gap(&heads(&[(0, 1, 1)]), 5, 2), (2, 2));
+        let h = heads(&[(0, 0, 16), (1, 16, 8)]);
+        assert_eq!(Tests::gap(&h, 5, 8), (24, 8));
+        assert_eq!(Tests::gap(&h, 5, 16), (CHUNK_UNITS, 16));
+        // The slab being placed gives its own slot up.
+        assert_eq!(Tests::gap(&heads(&[(3, 0, CHUNK_UNITS)]), 3, CHUNK_UNITS), (0, CHUNK_UNITS));
+        // One small slot in each of the first 62 chunks: a short slot still finds a gap there,
+        // a whole chunk is the last one.
+        let one: Vec<_> = (0..SLABS - 1).map(|k| (k, k * CHUNK_UNITS, 1)).collect();
+        assert_eq!(Tests::gap(&heads(&one), SLABS - 1, 4), (4, 4));
+        assert_eq!(Tests::gap(&heads(&one), SLABS - 1, CHUNK_UNITS), ((SLABS - 1) * CHUNK_UNITS, CHUNK_UNITS));
+        // The first 62 chunks full: a short slot never goes into the last chunk shorter than it,
+        // so a whole-chunk view from its start stays inside the metadata.
+        let full: Vec<_> = (0..SLABS - 1).map(|k| (k, k * CHUNK_UNITS, CHUNK_UNITS)).collect();
+        assert_eq!(Tests::gap(&heads(&full), SLABS - 1, 1), ((SLABS - 1) * CHUNK_UNITS, CHUNK_UNITS));
+    }
+
+    struct Tests;
+    impl Tests {
+        fn gap(h: &[AtomicU64], i: usize, need: usize) -> (usize, usize) {
+            Heap::find_gap(h, i, need)
         }
     }
 }
