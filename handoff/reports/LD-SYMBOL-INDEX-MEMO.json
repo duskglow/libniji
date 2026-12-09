@@ -2,7 +2,7 @@
   "task": "LD-SYMBOL-INDEX-MEMO",
   "result": "Each symbol index resolved once per object relocation pass (objects with >= 1024 symbolic relocations or more relocations than symbols); vim --version 21.1M -> 7.9M user instructions on mei and keke, small start-up rows within +-0.04%; D-27.96 amended",
   "branch": "task/ld-symbol-index-memo",
-  "head": "1f7d532fa",
+  "head": "25559918b",
   "jobs": [
     {"host": "mei", "label": "ld-symbol-index-memo-gate-4"},
     {"host": "mei", "label": "ld-symbol-index-memo-plants-4"},
