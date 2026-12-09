@@ -1,6 +1,6 @@
 {"task": "GATE-TREND-1209",
  "result": "Plan written: turbo-off costs <=0.3 min/train (per-test ratio 1.00); the gate rise is train mix (Direct share ~50%->~3%, compile-heavy share up) plus a shared gate host; 4 fixes briefed",
- "branch": "task/gate-trend-1209", "head": null,
+ "branch": "task/gate-trend-1209", "head": "636dd5790",
  "jobs": [],
  "rulings": [
   {"item": "GATE-HOST-QUIET: no new story jobs on the CI gate host while a CI gate runs (dispatch/host setting)",
