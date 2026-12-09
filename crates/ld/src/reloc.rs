@@ -342,14 +342,11 @@ impl<'m> SymbolMemo<'m> {
         SymbolMemo { room, pass: 0 }
     }
 
-    /// The answers of a new pass over an object with `symbols` dynamic symbols and `refs` symbol
-    /// relocations: none (every reference looked up) below [`MEMO_MIN`] unless `refs > symbols`.
+    /// The slots of a new pass over an object with `symbols` dynamic symbols, one the threshold
+    /// ([`SymbolMemo::begin`]) admitted.
     #[cold]
     #[inline(never)]
-    fn open(&mut self, symbols: usize, refs: usize) -> Answers<'_> {
-        if symbols == 0 || (refs < MEMO_MIN && refs <= symbols) {
-            return Answers { slots: &mut [], pass: 0 };
-        }
+    fn open(&mut self, symbols: usize) -> Answers<'_> {
         let slots = self.room.slots(symbols);
         let n = slots.len().min(symbols);
         let slots = slots.get_mut(..n).unwrap_or_default();
@@ -364,12 +361,19 @@ impl<'m> SymbolMemo<'m> {
         Answers { slots, pass: self.pass }
     }
 
-    /// [`SymbolMemo::open`] for object `o` (index `i` of `set`), counting its symbols and its symbol
-    /// relocations in `tables` (RELA, whose first `prefix` entries are `RELATIVE`, and `JMPREL`).
+    /// The answers of a new pass over object `i` of `set`, counting its symbols and its symbol
+    /// relocations in `tables` (RELA, whose first `prefix` entries are `RELATIVE`, and `JMPREL`):
+    /// none (every reference looked up) below [`MEMO_MIN`] unless the references outnumber the
+    /// symbols; that test is inline, so an object below it never calls [`SymbolMemo::open`].
+    #[inline]
     fn begin<A: Arch>(&mut self, set: &Objects<'_, '_>, i: usize, tables: [Option<&crate::elf::Relas<'_, A>>; 2], prefix: usize) -> Answers<'_> {
         let symbols = set.syms.get(i).and_then(|v| v.symtab().count()).map_or(0, |n| usize::try_from(n).unwrap_or(0));
         let [rela, jmprel] = tables.map(|t| t.map_or(0, crate::elf::Relas::entry_count));
-        self.open(symbols, rela.saturating_sub(prefix).saturating_add(jmprel))
+        let refs = rela.saturating_sub(prefix).saturating_add(jmprel);
+        if symbols == 0 || (refs < MEMO_MIN && refs <= symbols) {
+            return Answers { slots: &mut [], pass: 0 };
+        }
+        self.open(symbols)
     }
 }
 
@@ -1096,31 +1100,45 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
         let mut window = loads.window(text);
         relrs.runs(|base, bits| relr_entry::<A, I>(img, &loads, o, &mut window, base, bits, text), RelocError::Elf)?;
     }
-    let mut deferred = false;
-    let vmemo = VersionMemo::default();
-    let mut wants = Wants::new();
     // The RELA table's `DT_RELACOUNT` prefix: `RELATIVE` entries, most of a shared object's.
     let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
     let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
     let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
+    // Two copies of the entry loop: an object below the memo's threshold (most) runs the one that
+    // never asks it, so the memo costs that object nothing per entry.
+    if answers.slots.is_empty() {
+        pass1_entries::<A, I, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    } else {
+        pass1_entries::<A, I, true>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    }
+}
+
+/// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2], prefix: usize, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
+    let mut deferred = false;
+    let vmemo = VersionMemo::default();
+    let mut wants = Wants::new();
     for (k, table) in tables.into_iter().enumerate() {
         // A plain loop over the entries: flattening the `Option` called out of line per entry.
         let Some(mut rs) = table.map_err(RelocError::Elf)? else { continue };
         if k == 0 && prefix != 0 {
             let mut window = loads.window(text);
-            rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, &loads, o, &mut window, at, a, text))?;
+            rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
         }
         for r in rs {
             // B + A, most of a shared object's entries: written here as `one` would, without its
             // object lookup and dispatch.
             if r.kind == RelocKind::Relative {
-                put::<A, I>(img, &loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+                put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
                 continue;
             }
             // A symbol reference over the validated tables (LD-SYMBOL-VALIDATE-ONCE), as `one` would
             // write it: the field now, or for an IFUNC definition the field checked and deferred.
             if quick_kind(r.kind) {
-                if let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
+                let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
+                if let Some(t) = quick {
                     let t = t?;
                     if t.ifunc {
                         if !loads.inside(&o.elf, r.offset, 8, false) {
@@ -1128,12 +1146,12 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
                         }
                         deferred = true;
                     } else {
-                        put::<A, I>(img, &loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
+                        put::<A, I>(img, loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
                     }
                     continue;
                 }
             }
-            deferred |= one::<A, I>(set, i, &loads, &r, false, text, img, unique, &vmemo, &mut answers)?;
+            deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
         }
     }
     Ok(deferred)
