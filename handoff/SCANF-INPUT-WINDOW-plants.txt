@@ -8,3 +8,4 @@ held-unit-retaken | crates/core/src/scanf.rs | lit:        if self.pos < self.le
 hex-prefix-base0-only | crates/core/src/num/parse.rs | lit:            b'x' if base != 2 => 16, ==>             b'x' if base == 0 => 16, | cargo test -p niji --lib scanf | msg:panicked|FAILED
 consume-unpublished | crates/legacy/src/stdio_compat.rs | lit:    s.rpos = s.rpos.saturating_add(n).min(s.rend); ==>     s.rpos = s.rpos.min(s.rend); | cargo xtask so && cargo test -p niji --test scanf_products | msg:panicked|FAILED
 stale-window | crates/legacy/src/stdio_compat.rs | lit:        if s.role == Role::Reading && s.rpos < s.rend { ==>         if s.role == Role::Reading { | cargo xtask so && cargo test -p niji --test scanf_products | msg:panicked|FAILED
+bin-prefix-c23-only | crates/core/src/num/parse.rs | lit:            b'b' if base == 2 || (bin && base == 0) => 2, ==>             b'b' if bin && base == 0 => 2, | cargo test -p niji --test scanf_engine | msg:panicked|FAILED
