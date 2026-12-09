@@ -34,9 +34,11 @@ binary does not split those tests, and in a 4-CPU run more parallel steps conten
 - #9713 accepted: shard first (tooling). Brief: STORY-GATE-CPU-SPLIT-2/XTASK-STEP-CPU-LINE.md measures first, with
   a stated stop rule (the step must leave run CPUs idle for a shard to pay).
 - #9714 accepted: keep the wide Direct selection; measure first. Brief: STORY-GATE-CPU-SPLIT-2/BOUNDARY-TEST-REACH.md.
-- #9761 (flagged this run, RULING NEEDED): narrow the xtask tests on a records/-only change to the reader modules
-  plus every xtask test that reads records/; numbers above. Miss cost: only the train's FULL gate catches a missed
-  reader (one red train + a continuation). Recommend yes, with a plant per reader module.
+- #9761 (flagged this run; ACCEPTED 14:08Z with two conditions): narrow the xtask tests on a records/-only change
+  to the reader modules plus every xtask test that reads records/. Conditions: (1) the readers come from a
+  path-reader scan at selection time, never a hand-kept list; (2) plants both ways (a broken reader in the set is
+  caught; a NEW reader test is selected by the scan). Report minutes saved on the next 10 record-only gates.
+  Brief: STORY-GATE-CPU-SPLIT-2/XTASK-RECORD-READERS.md.
 
 ## Open (not done here)
 - Why the 0-target bin rose 48 -> 80 CPU-min: not the host mix (keke's share of full logs 10/27 = 37% A,
@@ -44,4 +46,5 @@ binary does not split those tests, and in a 4-CPU run more parallel steps conten
 - keke's 4-CPU gate allotment doubles the xtask step against mei/shiki: a capacity question for the coordinator.
 
 ## Exact next step
-Coordinator: rule #9761; submit the two briefs (or fold XTASK-STEP-CPU-LINE into GATE-XTASK-TESTS-PATH's "next").
+Coordinator: submit XTASK-RECORD-READERS first (the largest measured saving), then BOUNDARY-TEST-REACH and
+XTASK-STEP-CPU-LINE (or fold the latter into GATE-XTASK-TESTS-PATH's "next").
