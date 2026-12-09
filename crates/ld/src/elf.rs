@@ -1082,7 +1082,7 @@ pub struct Dynamic<'a> {
     /// "absent" without walking (the byte fits in the padding beside `slots`).
     seen: u8,
     strtab: Option<&'a [u8]>,
-    elf: Elf<'a>,
+    pub(crate) elf: Elf<'a>,
 }
 
 impl<'a> Dynamic<'a> {

@@ -290,13 +290,13 @@ fn serinfo(v: &View, i: usize, arg: usize, fill: bool) {
 /// The run-time address of object `i`'s program header table and its entry count.
 fn phdr(v: &View, i: usize) -> (usize, usize) {
     let Some(o) = v.obj(i) else { return (0, 0) };
-    let n = o.elf.program_headers().count();
+    let n = o.elf().program_headers().count();
     let at = |x: u64| usize::try_from(o.bias.wrapping_add(x)).unwrap_or(0);
-    if let Some(p) = o.elf.find(pt::PHDR) {
+    if let Some(p) = o.elf().find(pt::PHDR) {
         return (at(p.vaddr), n);
     }
-    let off = o.elf.header().phoff;
-    let load = o.elf.program_headers().find(|p| p.p_type == pt::LOAD && p.offset <= off && off < p.offset.saturating_add(p.filesz));
+    let off = o.elf().header().phoff;
+    let load = o.elf().program_headers().find(|p| p.p_type == pt::LOAD && p.offset <= off && off < p.offset.saturating_add(p.filesz));
     (load.map_or(0, |p| at(p.vaddr.wrapping_add(off.wrapping_sub(p.offset)))), n)
 }
 
@@ -305,7 +305,7 @@ fn phdr(v: &View, i: usize) -> (usize, usize) {
 /// without `PT_TLS`.
 fn tls_place(v: &View, i: usize) -> Option<Placed> {
     let o = v.obj(i)?;
-    let image = o.bias.wrapping_add(o.elf.find(pt::TLS)?.vaddr);
+    let image = o.bias.wrapping_add(o.elf().find(pt::TLS)?.vaddr);
     super::super::initial_place(image)
 }
 

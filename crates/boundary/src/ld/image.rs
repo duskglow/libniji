@@ -240,7 +240,7 @@ pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize
         if kept & bit != 0 {
             let dynm = rec_slice::<RecSyms>(ps.expose_provenance(), 1).first()?.dynamic();
             let bias = rec_slice::<u64>(rec_slot::<u64>(biases_at, k).expose_provenance(), 1).first().copied()?;
-            let mut o = niji_ld::reloc::Obj::new(dynm.elf(), dynm, bias, b"", None);
+            let mut o = niji_ld::reloc::Obj::new(dynm, bias, b"", None);
             adopt(k, &mut o);
             rec_write(po, o);
         } else {
@@ -550,7 +550,7 @@ fn image_spans(
 pub(super) fn parse<'a>(file: &'static [u8], name: &'a [u8], bias: u64) -> niji_ld::reloc::Obj<'a> {
     let elf = niji_ld::elf::Elf::parse::<Native>(file).unwrap_or_else(|_| fail_with(&[name, b": not a valid ELF file for this machine\n"], program::FAILURE));
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj::new(elf, dynm, bias, name, None)
+    niji_ld::reloc::Obj::new(dynm, bias, name, None)
 }
 
 /// The interpreter as an object of the scope (D-27.20), read from its own memory image like the
@@ -566,7 +566,7 @@ pub(super) fn own_object(name: &'static [u8], maps: &mut [(usize, usize)]) -> ni
     let me = start::Program { phdr: base.wrapping_add(usize::try_from(phoff).unwrap_or(usize::MAX)), phnum, entry: 0 };
     let elf = image_view(&me, base, name, maps, true);
     let dynm = elf.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    niji_ld::reloc::Obj::new(elf, dynm, u64::try_from(base).unwrap_or(0), name, None)
+    niji_ld::reloc::Obj::new(dynm, u64::try_from(base).unwrap_or(0), name, None)
 }
 
 /// The program's COPY of each of `niji_ld::reloc::NOTED_COPIES` (0: none), noted while the
