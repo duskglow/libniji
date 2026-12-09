@@ -2992,6 +2992,15 @@ fn check_products_tag(release: &Path, tag: &str) -> Result<(), String> {
 /// `prefix` (so it pins libraries to `<prefix>/lib` and searches nowhere else), linked ungrouped to `out`. Its
 /// cargo target directory (`target/product/ld-native`) and work directory are its own: no other step or test
 /// builds there (`run_ldso_trace` and the tests that call it use `ld-prefix`, finding #6821).
+/// GATE-VARIANT-BUILD-OVERLAP: the cargo build of [`build_native_ld`] alone, in its own target directory: the train
+/// starts it beside the main nextest run, and the native pass's setup then finds it fresh.
+pub fn native_ld_cargo(root: &Path, prefix: &str) -> Result<Command, String> {
+    let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
+    let mut c = ProductBuild { subdir: "ld-native", ..LD_BUILD }.command(root, &root.join("target/product"), profile, None);
+    c.env("NIJI_PREFIX", prefix);
+    Ok(c)
+}
+
 pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
     // ICONV-CJK-STARTUP-2 (#7456): an interpreter built now carries this tree's tag and refuses a C library left by
@@ -3001,7 +3010,7 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let product = root.join("target/product");
     let build = ProductBuild { subdir: "ld-native", ..LD_BUILD };
-    run(build.command(root, &product, profile, None).env("NIJI_PREFIX", prefix))?;
+    run(&mut native_ld_cargo(root, prefix)?)?;
     let work = build.target_dir(&product).join("work");
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;

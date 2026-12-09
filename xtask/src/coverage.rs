@@ -185,11 +185,18 @@ pub fn runs_for(f: &str) -> impl Iterator<Item = &'static Run> + '_ {
 }
 
 /// The train's step (`cargo xtask test`): every run, each reported; `Err` names the red ones.
+/// Each run's own `cargo test` runs here whether or not the train built it ahead (GATE-VARIANT-BUILD-OVERLAP): a
+/// variant that does not build fails here, and one built ahead with other features is rebuilt here by cargo.
 pub fn run_all(root: &Path, cargo: &str) -> Result<(), String> {
+    run_each(RUNS, |r| r.command(root, cargo))
+}
+
+/// [`run_all`] over `runs`, each command made by `make`.
+pub fn run_each(runs: &[Run], make: impl Fn(&Run) -> Result<Command, String>) -> Result<(), String> {
     let mut red = Vec::new();
-    for r in RUNS {
+    for r in runs {
         println!("test set {}: cargo test {} ({})", r.id(), r.args().join(" "), r.why);
-        let ok = r.command(root, cargo).and_then(|mut c| c.status().map_err(|e| format!("cannot run cargo: {e}"))).is_ok_and(|s| s.success());
+        let ok = make(r).and_then(|mut c| c.status().map_err(|e| format!("cannot run cargo: {e}"))).is_ok_and(|s| s.success());
         if !ok {
             red.push(r.id());
         }

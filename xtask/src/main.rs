@@ -100,6 +100,7 @@ mod headers;
 mod native;
 mod native_examples;
 mod nextest;
+mod overlap;
 mod policy;
 mod remap;
 mod repro;
@@ -413,7 +414,12 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
     // The products first: tests of what only a process libniji started can show run C
     // conformance programs against them.
     t.time("products", || so::run_so(root))?;
-    workspace_tests(root, &cargo, extra, t, "tests")?;
+    // GATE-VARIANT-BUILD-OVERLAP: the later steps' variant builds start at nice 19 once the main run's build has
+    // ended, beside its tests (the tail leaves most threads idle). Each later step still runs its own command, so a
+    // prebuild that fails or used other features changes only the time, never the result.
+    let mut ahead = overlap::Prebuild::new(root, &cargo);
+    let mut start = || ahead.start();
+    workspace_tests(root, &cargo, extra, t, "tests", Some(&mut start))?;
     // Again as libniji processes (PASS2-NATIVE-RUNNER, `pass2.rs`): the same binaries started by
     // libniji's loader on libniji's `libc.so.6`, so the harness runs on libniji's start-up, heap,
     // string functions and threads, and a recursion in their paths crashes the run. No second build.
@@ -435,6 +441,7 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
     t.time("native-examples", || native_examples::run_native(root))?;
     // The Rust dylib of the current Rust ABI version and its program (D-X.10).
     t.time("rust-dylib", || rust_dylib::run_rust_dylib(root, None))?;
+    ahead.finish();
     t.time("symgap", || symgap::run(root))?;
     // The status table and the schedule report: a report only, not failing the gate, until the
     // owners of the flagged work are settled (implementation-plan.md §4.3).
@@ -446,7 +453,7 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
 /// `extra` goes to whichever runs the tests.
 /// `name` is the steps' name: `<name>-nextest` and `<name>-doc` (`<name>-cargo-test` without nextest).
 /// They run after the products build ([`test_steps`]), so they carry [`nextest::PRODUCTS_BUILT`].
-fn workspace_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::Steps, name: &str) -> Result<(), String> {
+fn workspace_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::Steps, name: &str, on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
     let built = nextest::PRODUCTS_BUILT;
     if !nextest::available(cargo) {
         return t.time(&format!("{name}-cargo-test"), || run(nextest::poison(&mut Command::new(cargo)).env(built.0, built.1).current_dir(root).args(["test", "--workspace"]).args(extra)));
@@ -454,7 +461,7 @@ fn workspace_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime:
     let mut args = vec!["--workspace".to_string()];
     args.extend(extra.iter().cloned());
     // Every failure of both steps is reported before the gate stops.
-    let tests = t.time(&format!("{name}-nextest"), || nextest::run_adding(cargo, root, &args, &[built]));
+    let tests = t.time(&format!("{name}-nextest"), || nextest::run_adding_hooked(cargo, root, &args, &[built], on_start));
     let docs = t.time(&format!("{name}-doc"), || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace", "--doc"])));
     tests.and(docs)
 }
