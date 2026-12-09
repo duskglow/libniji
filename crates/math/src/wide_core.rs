@@ -7,11 +7,13 @@
 //! bodies below and keeps these signatures and bounds, or states new bounds the heads re-add.
 //!
 //! Cores and their relative bounds (each proved where it is implemented):
-//! * E: [`exp`] within `2^-110.4`, [`expm1`] within `2^-101.8` (`crate::wide_int_el`, steps E1-E4),
-//!   for exact arguments `2^-70 <= |x| < 2^14`.
+//! * E: [`exp`] within `2^-110.4` for exact long double arguments and `2^-110.3` for any 128-bit
+//!   `x` (the product with `e^l` for its low word `l`, D-10.138), [`expm1`] within `2^-101.8` for
+//!   exact arguments (`crate::wide_int_el`, steps E1-E4); `2^-70 <= |x| < 2^14`.
 //! * L: [`ln1p`] within `2^-101.2` of `ln(1 + v)` for the `v` it is given, `v > 0`
 //!   (`wide_int_el::ln1p_wide`); an error `δ` of `v` itself passes through at most `δ`, since
-//!   `v/((1 + v)·ln(1 + v)) <= 1` for `v > 0`.
+//!   `v/((1 + v)·ln(1 + v)) <= 1` for `v > 0`. [`ln`] within `2^-103.2` of `ln x` for an exact
+//!   operand `x != 1` (`wide_int_el::ln_fix`, the largest of steps L4 (a)-(d)).
 //! * Arithmetic on `V`: [`mul`] `2^-126`, [`add`] (magnitudes add) `2^-125`, [`div`] `2^-101.8`
 //!   (Newton's correction of a `double` quotient, `crate::wide_int::arc` step 1), [`sqrt`]
 //!   `2^-100.3` (the same for the root, step 2; plus half the operand's error). Errors of the
@@ -19,7 +21,9 @@
 //!   have the same sign, no cancellation).
 //!
 //! The rounding test assumes `2^-92` (`crate::wide_int`, constant `B`); every composition in
-//! `wide` states its sum, all below `2^-99`.
+//! `wide` states its sum, all below `2^-99`. A composition whose bound grows with its operands
+//! (`pow`: `y·ln x` carries L's relative error as an absolute one into E) states it in units of
+//! the result's last place and calls [`round_within`].
 
 #![allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation, clippy::cast_possible_wrap, clippy::as_conversions)] // exponents of bounded range, 64-bit words of normalised significands
 
@@ -124,9 +128,23 @@ pub(crate) fn sqrt(a: V, hw: impl Fn(f64) -> f64) -> Option<V> {
     Some(norm(false, arc::sqrt(w, hw).0, e / 2 - 64))
 }
 
-/// E: `e^x` for the exact `x` (see the module bounds), or `None` outside `2^-70 <= |x| < 2^14`.
+/// E: `e^x` (see the module bounds), or `None` outside `2^-70 <= |x| < 2^14`. An `x` of more than
+/// 64 bits is `h + l`: `h` its top word (exact, same sign), `l` the rest (`|l| < 2^-63·|x| <
+/// 2^-49`, same sign), and `e^x = e^h·(1 + l + l²/2)` (the next term below `2^-149`). In units
+/// `2^-127`, `|l|` truncated (1 unit), `l²/2` by `mulhi` (2 units): the factor within `2^-125.4`
+/// relative; the product adds `2^-126`: `2^-110.4 + 2^-124.7 < 2^-110.3`.
 pub(crate) fn exp(x: V) -> Option<V> {
-    e_core(x, false)
+    let lo = x.m as u64;
+    if lo == 0 {
+        return e_core(x, false);
+    }
+    let r = e_core(V { m: x.m ^ u128::from(lo), ..x }, false)?;
+    // |l| = lo·2^x.e in units 2^-127: x.e <= -114 (|x| < 2^14), so below 2^77.
+    let sh = x.e + 127;
+    let t = if sh >= 0 { u128::from(lo) << sh } else { u128::from(lo).checked_shr(sh.unsigned_abs()).unwrap_or(0) };
+    let q = crate::wide_int::mulhi(t, t); // l²/2, units 2^-127
+    let f = if x.neg { (1u128 << 127) - t + q } else { (1u128 << 127) + t + q };
+    Some(mul(r, norm(false, f, -127)))
 }
 
 /// E: `e^x − 1` for the exact `x`, as [`exp`].
@@ -148,10 +166,24 @@ pub(crate) fn ln1p(v: V) -> V {
     V { neg, m, e }
 }
 
+/// L: `ln x` for a finite positive operand `x != 1` (exact): within `2^-103.2` relative (steps
+/// L1-L4 of `crate::wide_int_el`; L4 (a) and (b) near 1 are the largest).
+pub(crate) fn ln(n: &Num) -> V {
+    let (s, e) = word(n);
+    let (neg, m, e) = crate::wide_int_el::ln_fix(s, e);
+    V { neg, m, e }
+}
+
 /// The one rounding test: `v` (within `2^-92` relative) rounded into `F` in `mode` when that
 /// decides it, `None` otherwise (and for results outside the normal range).
 pub(crate) fn round<F: Float>(v: V, mode: Rounding) -> Option<(F, Status)> {
     crate::wide_int::round::<F>(v.neg, v.m, v.e, mode)
+}
+
+/// [`round`] for a `v` within `err` units of its last place (`v.m`'s lowest bit; `err` below
+/// `2^62`): the test of a composition whose bound depends on its operands.
+pub(crate) fn round_within<F: Float>(v: V, mode: Rounding, err: u64) -> Option<(F, Status)> {
+    crate::wide_int::round_within::<F>(v.neg, v.m, v.e, mode, err)
 }
 
 #[cfg(test)]
@@ -196,6 +228,8 @@ mod tests {
         undecided: u64,
         refused: u64,
         worst: f64,
+        /// pow: calls whose result is subnormal or overflows (the test leaves those to `mp`).
+        outside: u64,
     }
 
     struct Rng(u64);
@@ -395,5 +429,162 @@ mod tests {
             );
             assert!(all.undecided * 1000 <= all.calls);
         }
+    }
+
+    // powl on the cores (D-10.138): `z = y·ln|x|` from L and one product, E on the 128-bit `z`,
+    // one rounding test with a bound that grows with `|z|`.
+
+    /// The x87 value nearest `v` (a normal `f64`) with `low` in the 11 bits below its 53.
+    fn f80_of(v: f64, low: u64) -> F80 {
+        let b = v.to_bits();
+        let mant = (b & ((1 << 52) - 1)) | (1 << 52);
+        f80(v < 0.0, (mant << 11) | (low & 0x7ff), ((b >> 52) & 0x7ff) as i32 - 1023)
+    }
+
+    /// Operand pair `k` of the pow sweep and the result's sign: general (`x` in `2^±20`, `|y| < 64`),
+    /// results near overflow and underflow (`|z|` in `[11340, 11410]`, past `exp_limit` too), `x` within
+    /// `2^-40..2^-2` of 1 with `|z|` log-uniform in `[2^-70, 11300]` (L's error amplified most, and
+    /// the results beside 1), and negative `x`
+    /// with an integral `y` in `±60`.
+    fn pow_draw(k: usize, g: &mut Rng) -> (F80, F80, bool) {
+        let pick = |g: &mut Rng, lo: i32, hi: i32| lo + (g.next() % (hi - lo + 1) as u64) as i32;
+        let unit = |g: &mut Rng| (g.next() >> 11) as f64 / (1u64 << 53) as f64; // [0, 1)
+        let ln = |x: F80| {
+            let n = crate::float::decode(x);
+            wide::value(&n).to_f64().ln()
+        };
+        match k % 4 {
+            0 => (f80(false, g.next(), pick(g, -20, 19)), f80(g.next() & 1 != 0, g.next(), pick(g, -30, 5)), false),
+            1 => {
+                let x = f80(false, g.next(), pick(g, -20, 19));
+                let z = (if g.next() & 1 != 0 { 1.0 } else { -1.0 }) * (11340.0 + 70.0 * unit(g));
+                let lx = ln(x);
+                if lx.abs() < 1e-30 {
+                    return (x, f80(false, g.next(), 0), false);
+                }
+                (x, f80_of(z / lx, g.next()), false)
+            }
+            2 => {
+                let s = pick(g, 2, 40) as u32;
+                let x = if g.next() & 1 != 0 {
+                    f80(false, (1 << 63) + (g.next() >> s), 0)
+                } else {
+                    f80(false, u64::MAX - (g.next() >> s), -1)
+                };
+                let z = (if g.next() & 1 != 0 { 1.0 } else { -1.0 }) * f64::powf(2.0, 83.46 * unit(g) - 70.0);
+                (x, f80_of(z / ln(x), g.next()), false)
+            }
+            _ => {
+                let n = loop {
+                    let n = pick(g, -60, 60);
+                    if !(-1..=1).contains(&n) {
+                        break n;
+                    }
+                };
+                (f80(true, g.next(), pick(g, -20, 19)), f80_of(f64::from(n), 0), n & 1 != 0)
+            }
+        }
+    }
+
+    /// The composition against its stated bound (`wide::pow_err`), then the head in the four
+    /// modes against the 384-bit route (`wide::pow_mp`, or the exact result where there is one);
+    /// `undecided` counts the calls the rounding test sent to `mp`, `worst` is the largest error as
+    /// a fraction of the bound.
+    fn check_pow(x: F80, y: F80, neg: bool, tally: &mut Tally) {
+        let (a, b) = (crate::float::decode(x), crate::float::decode(y));
+        let ax = Num { neg: false, ..a };
+        let z = wide::pow_z(&ax, &b);
+        let k = z.e + 128;
+        let zf = ((z.m >> 64) as u64 as f64) * f64::powi(2.0, z.e + 64);
+        let reached = (-66..=14).contains(&k) && !(k >= 14 && zf > wide::exp_limit::<F80>());
+        let r = if reached { exp(z) } else { None };
+        if let Some(r) = r {
+            let w = mp::exp(mp::ln_atanh(wide::value(&ax)).mul(wide::value(&b)));
+            let rel = Mp::from_u128(false, r.m, i64::from(r.e)).sub(w).div(w).to_f64().abs();
+            let lim = wide::pow_err(z) as f64 * f64::powi(2.0, -128);
+            assert!(rel < lim, "pow {x:?} {y:?}: error 2^{:.2} above the bound 2^{:.2}", rel.log2(), lim.log2());
+            tally.worst = tally.worst.max(rel / lim);
+        } else if reached {
+            tally.refused += 1;
+        }
+        for mode in MODES {
+            tally.calls += 1;
+            let want = wide::exact_power::<F80>(&ax, &b, neg, mode).unwrap_or_else(|| wide::pow_mp::<F80>(&ax, &b, neg, mode));
+            let be = (want.0.0 >> 64) & 0x7fff;
+            // An overflow the head settles from E's exponent is the largest finite value when rounded down.
+            if be == 0 || be == 0x7fff || r.is_some_and(|r| r.e + 127 > 16383) {
+                tally.outside += 1;
+            } else if reached && r.and_then(|r| round_within::<F80>(r.signed(neg), mode, wide::pow_err(z))).is_none() {
+                tally.undecided += 1;
+            }
+            assert_eq!(wide::pow(x, y, mode), want, "pow {x:?} {y:?} {mode:?}");
+        }
+    }
+
+    fn pow_sweep(total: usize, seed: u64) -> Tally {
+        let mut g = Rng(seed | 1);
+        let mut tally = Tally::default();
+        for k in 0..total {
+            let (x, y, neg) = pow_draw(k, &mut g);
+            check_pow(x, y, neg, &mut tally);
+        }
+        tally
+    }
+
+    #[test]
+    fn wide_exp_argument_and_pow_bound() {
+        // e^x for a 128-bit x: the low word's factor e^l of either sign, against the 384-bit exp.
+        for (neg, e) in [(false, -114), (true, -114), (false, -140), (true, -170), (false, -197)] {
+            let x = V { neg, m: (0xb504_f333_f9de_6484u128 << 64) | 0x597d_89b3_754a_be9f, e };
+            let r = exp(x).unwrap();
+            let w = mp::exp(Mp::from_u128(neg, x.m, i64::from(e)));
+            let rel = Mp::from_u128(false, r.m, i64::from(r.e)).sub(w).div(w).to_f64().abs();
+            assert!(rel < f64::powf(2.0, -110.3), "e^{x:?}: 2^{:.2}", rel.log2());
+        }
+        // The bound grows with |z|: 2^(k + 25) units for |z| < 2^k, the constant 2^18 + 4 below.
+        assert_eq!(wide::pow_err(V { neg: false, m: 1 << 127, e: 14 - 128 }), (1 << 39) + (1 << 18) + 4);
+        assert_eq!(wide::pow_err(V { neg: true, m: 1 << 127, e: -30 - 128 }), 1 + (1 << 18) + 4);
+    }
+
+    #[test]
+    fn pow_on_cores_agrees_with_the_wide_route() {
+        let t = pow_sweep(4000, 0x51_7cc1_b727_220a);
+        eprintln!("pow: {} calls, {} undecided, {} outside the normal range, {} refused, worst error {:.3} of the bound", t.calls, t.undecided, t.outside, t.refused, t.worst);
+        assert!(t.undecided * 100 <= t.calls, "pow: {} of {} undecided", t.undecided, t.calls);
+    }
+
+    /// The brief's sweep: 10^6 operand pairs in the four modes (a quarter in each class of
+    /// `pow_draw`), with the fallback rate. `cargo xtask long-sweeps` runs it in release.
+    #[test]
+    #[ignore = "10^6 operand pairs against the 384-bit route: cargo xtask long-sweeps runs it in release (nightly and release runs)"]
+    fn pow_on_cores_agrees_with_the_wide_route_long() {
+        const TOTAL: usize = 1_000_000;
+        let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+        let per = TOTAL.div_ceil(threads);
+        let tallies: Vec<Tally> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..threads)
+                .map(|t| s.spawn(move || pow_sweep(per, 0x2545_f491_4f6c_dd1d ^ ((7000 + t) as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))))
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p))).collect()
+        });
+        let mut all = Tally::default();
+        for t in &tallies {
+            all.calls += t.calls;
+            all.undecided += t.undecided;
+            all.refused += t.refused;
+            all.worst = all.worst.max(t.worst);
+            all.outside += t.outside;
+        }
+        eprintln!(
+            "pow long: {} operand pairs, {} calls, {} undecided ({:.2e}), {} outside the normal range, {} refused, worst error {:.3} of the bound",
+            per * threads,
+            all.calls,
+            all.undecided,
+            all.undecided as f64 / all.calls as f64,
+            all.outside,
+            all.refused,
+            all.worst
+        );
+        assert!(all.undecided * 1000 <= all.calls);
     }
 }
