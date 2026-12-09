@@ -1,0 +1,4 @@
+carry-scan-from-slot0 | crates/boundary/src/thread.rs | lit:let Some(s) = shadow_probe(head, tp, false) else { return }; ==> let Some(s) = tb::shadow_chunk_at(head.load(Acquire)).slots.iter().find(|s| s.key.load(Acquire) == tp) else { return }; | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(12\)
+find-no-stop-at-empty | crates/boundary/src/thread.rs | lit:0 if !claim => return None, ==> 0 if !claim => {} | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(12\)
+find-claims-empty | crates/boundary/src/thread.rs | lit:0 if !claim => return None, ==> | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(11\)
+find-start-slot0 | crates/boundary/src/thread.rs | lit:let start = shadow_hash(tp); ==> let start = if claim { shadow_hash(tp) } else { 0 }; | cargo test -p niji-boundary --test tb_shadow_carry_probe | msg:Exited\(11\)
