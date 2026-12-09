@@ -14,10 +14,6 @@
   },
   {
    "host": "mei",
-   "label": "loader-object-record-plants-1"
-  },
-  {
-   "host": "mei",
    "label": "loader-object-record-counts-10"
   },
   {
@@ -39,7 +35,8 @@
   "Latent loader bug on base, fixed in leg 2 (commit 7185b58c7): caller_index and the RTLD_NODELETE pin took the first node whose whole [lo, hi) held the address; an object dlopened into a gap between the segments of the kernel-mapped program or ld.so was taken for that object (wrong RUNPATH/$ORIGIN, wrong pin). Its only test (runpath_search secure_dlopen_caller_origin_only_trusted) caught it by layout chance and no longer does: plant holder-extent SURVIVED (plants-1). A deterministic test is still owed.",
   "Plant adopt-no-tls-place SURVIVED (plants-1): no loader test reaches the static TLS place of a start record adopted after link (or the place is overwritten later); unresolved.",
   "Plant stale-soname-after-unload SURVIVED in plants-1 and plants-2: no test reopened a dependency matched by DT_SONAME after it was unloaded mid-table. dlclose basic now gives libB a DT_SONAME and adds checks 48/49 (A and B unloaded while R stays, A reopened: B loaded again); plants-4 (pending) judges the plant against them, gate-5 (pending) the tests.",
-  "Not done from the brief: point 3 (version bindings replacing Wants/fill_wants/VersionMemo, with the live_set dlclose test), point 4 (deferred positions), hence point 5 only for what points 1-2 replaced."
+  "Not done from the brief: point 3 (version bindings replacing Wants/fill_wants/VersionMemo, with the live_set dlclose test), point 4 (deferred positions), hence point 5 only for what points 1-2 replaced.",
+  "Job loader-object-record-plants-1 (mei) ended rc=1: 1 CAUGHT (soname-noted-never), 3 SURVIVED (holder-extent, adopt-no-tls-place, stale-soname-after-unload); results in handoff/LOADER-OBJECT-RECORD-plants.txt. Not in JOBS because it is red by real survivors this run could not close, not superseded: stale-soname is rerun as plants-4, the other two are open coverage gaps."
  ],
  "refused": [],
  "impact": [
