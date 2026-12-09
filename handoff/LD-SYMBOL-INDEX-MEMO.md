@@ -21,7 +21,7 @@ mei: vim 21,097,147 -> 7,895,969 (ref 4,935,799); gdb 359.7M -> 342.7M (ref 302.
 self-relocation (+12). History: the first version cost +0.6-0.9% on every small start (memo-off get/put per
 relocation); fixed in 4244d04e2, 14a6e57f6, f6732f9a9. keke (Zen 1): see D-27.96 / report.
 Scripts: mei `~/work/LD-SYMBOL-INDEX-MEMO/{counts.sh,counts2.sh,counts3.sh,counts5.sh,final.sh}`, keke
-`~/work/LD-SYMBOL-INDEX-MEMO/{counts-keke.sh,final.sh}`; parser `/home/claude/w/.scratch/LD-SYMBOL-INDEX-MEMO/tab.py`.
+`~/work/LD-SYMBOL-INDEX-MEMO/{counts-keke.sh,final.sh}`; parser `~/w/.scratch/LD-SYMBOL-INDEX-MEMO/tab.py`.
 
 ## Jobs (final head f6732f9a9)
 * mei `ld-symbol-index-memo-gate-4`: affected --run && xtask test && NIJI_FULL_PROFILE=1 so && hot_text_products.
@@ -39,4 +39,4 @@ Scripts: mei `~/work/LD-SYMBOL-INDEX-MEMO/{counts.sh,counts2.sh,counts3.sh,count
   (a plain rsync --delete drops `.changed`).
 
 ## Exact next step
-If a job above is red: fix on the branch, sync with sync_role.sh, rerun that job under a new label.
+None: gate-4 green (rc 0, every step), plants-4 7/7 caught, counts done on both hosts; handed back. If the train finds a red: fix on the branch, sync with sync_role.sh, rerun that job under a new label.
