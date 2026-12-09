@@ -711,15 +711,29 @@ pub extern "C" fn atof(s: *const c_char) -> f64 {
 /// lookahead after it, in the common shapes (D-12.37).
 const STRTOD_HEAD: usize = 64;
 
-/// The narrow `strtod` family (§8.1): decided from the first [`STRTOD_HEAD`] bytes when they hold
-/// the number and what may follow it, else from the whole text.
-// UNSAFE(slice): the export's C string is read through `strz`.
+/// The narrow `strtod` family (§8.1): a text shorter than [`STRTOD_HEAD`] bytes is parsed as
+/// read; a longer one by [`strtod_long`].
+// UNSAFE(slice): the export's C string is read through `strz_n`.
 #[allow(unsafe_code)]
+#[inline(always)]
 fn strtod_narrow(s: *const c_char, e: Option<&mut *mut c_char>, radix: &[u8]) -> f64 {
     // UNSAFE(slice) SAFETY: s is a string; at most STRTOD_HEAD bytes of it are read (§8.1).
     let head = ret::must(unsafe { strz::strz_n(s, STRTOD_HEAD) });
+    if head.len() == STRTOD_HEAD {
+        return strtod_long(s, e, head, radix);
+    }
+    ret::with_errno(num_compat::strtod(head, conv::addr(s), conv::end(e), &CSys, radix))
+}
+
+/// [`strtod_narrow`] on a text of at least [`STRTOD_HEAD`] bytes: decided from `head`, its first
+/// bytes, when they hold the number and what may follow it, else from the whole text.
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+#[cold]
+#[inline(never)]
+fn strtod_long(s: *const c_char, e: Option<&mut *mut c_char>, head: &[u8], radix: &[u8]) -> f64 {
     let mut e = e;
-    if let Some(r) = num_compat::strtod_head(head, head.len() < STRTOD_HEAD, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
+    if let Some(r) = num_compat::strtod_head(head, false, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
         return ret::with_errno(r);
     }
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
@@ -727,13 +741,26 @@ fn strtod_narrow(s: *const c_char, e: Option<&mut *mut c_char>, radix: &[u8]) ->
 }
 
 /// The narrow `strtof` family (§8.1), as [`strtod_narrow`].
-// UNSAFE(slice): the export's C string is read through `strz`.
+// UNSAFE(slice): the export's C string is read through `strz_n`.
 #[allow(unsafe_code)]
+#[inline(always)]
 fn strtof_narrow(s: *const c_char, e: Option<&mut *mut c_char>, radix: &[u8]) -> f32 {
     // UNSAFE(slice) SAFETY: s is a string; at most STRTOD_HEAD bytes of it are read (§8.1).
     let head = ret::must(unsafe { strz::strz_n(s, STRTOD_HEAD) });
+    if head.len() == STRTOD_HEAD {
+        return strtof_long(s, e, head, radix);
+    }
+    ret::with_errno(num_compat::strtof(head, conv::addr(s), conv::end(e), &CSys, radix))
+}
+
+/// [`strtof_narrow`] on a text of at least [`STRTOD_HEAD`] bytes, as [`strtod_long`].
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+#[cold]
+#[inline(never)]
+fn strtof_long(s: *const c_char, e: Option<&mut *mut c_char>, head: &[u8], radix: &[u8]) -> f32 {
     let mut e = e;
-    if let Some(r) = num_compat::strtof_head(head, head.len() < STRTOD_HEAD, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
+    if let Some(r) = num_compat::strtof_head(head, false, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
         return ret::with_errno(r);
     }
     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
