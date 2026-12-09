@@ -1,6 +1,6 @@
 # SYSCALL-WRAPPER-PLAIN-PATH: handoff (end of leg 3)
 
-Branch `task/syscall-wrapper-plain-path`, based on next 2256b9aa0. Role keke:~/w/r2 (synced at 32b5568fe). Premise
+Branch `task/syscall-wrapper-plain-path`, based on next 2256b9aa0. Role keke:~/w/r2 (synced at c9b6b633a). Premise
 challenge #9559 accepted by the coordinator (05:38Z): the +46 on write_4k_ref was the zero count; a real write paid +13.
 Plan (a) zero count on the direct path, (b) a one-way process-wide "cancellation ever requested" byte set before the
 request is posted, (c) the stat family as direct entries: all in scope and done.
@@ -40,12 +40,12 @@ slower, cancellation/errno/restart tests green and plants caught. Decision row D
 gate6 (bdb4e01a9) killed before its verdict to sync the blocked-write test. gate7 (d5b77eaeb) FAILED in products:
 stat.S entries were 16-byte aligned, contract FN-ALIGN-EXPORTS (D-4.33); fixed in b34b90582 (`.p2align 6`). plants2
 and after3 died with it. gate8 (b34b90582) was stopped: its tree still had D-22.37 hand-written into the generated view
-plan/07-decisions/s22-threads.md; the row is now records/decisions/D-22/D-22.37.toml. PENDING on 32b5568fe:
-`syscall-wrapper-plain-path-gate9`, `-plants4` (plants file
+plan/07-decisions/s22-threads.md; the row is now records/decisions/D-22/D-22.37.toml. gate9 and plants4 (32b5568fe) were stopped: lab-names (a lab host named in the record); fixed in
+c9b6b633a. PENDING on c9b6b633a: `syscall-wrapper-plain-path-gate10`, `-plants5` (plants file
 keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH/plain.plants, 6 plants: flag store, plain redirect, write error test, read
-never plain (ceiling), fstat error test, plain_fail errno) and `-after5` (counts vs 2256b9aa0, sysw.c spec).
+never plain (ceiling), fstat error test, plain_fail errno) and `-after6` (counts vs 2256b9aa0, sysw.c spec).
 
 ## Exact next step
 
-Read gate9, plants4 and after5 (stat-family rows into D-22.37 and the report); if PLAIN_CEILING should be tightened set it to the measured plain read/write + 2
-(the `plain path` lines of s22_cancel_fast in gate9's log); then `cargo xtask precheck --jobs <labels> --head <sha>`.
+Read gate10, plants5 and after6 (stat-family rows into D-22.37 and the report); if PLAIN_CEILING should be tightened set it to the measured plain read/write + 2
+(the `plain path` lines of s22_cancel_fast in gate10's log); then `cargo xtask precheck --jobs <labels> --head <sha>`.
