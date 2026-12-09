@@ -60,7 +60,7 @@ page-faults -c 1 -d, ASLR off; run 1 after a build is cold-cache noise, read run
   counts.sh now refuses unequal path lengths.
 * START_ORDER: 512 -> 64 words (records exist for at most 64 objects); a start scope of more objects fills its
   order in a cold `lookup_long` (stack CAP words, only in such a start). New test
-  `s27_1_c_3_dlsym_default_in_wide_start_scope` (dlsym.rs: 70 libraries at start, dlsym before any dlopen).
+  `s27_1_c_3_dlsym_default_wide_start_scope` (dlsym.rs: 70 libraries at start, dlsym before any dlopen).
 * vim keeps no records at all (RECS_KEPT 0: its views overflow the arena), so vim's fault moves are ld.so layout.
 * Not run: `cargo xtask test` (§9's first start-up check is the FULL gate; the brief forbids it; the train runs it).
 
@@ -95,7 +95,7 @@ smallest step is the 64 dead ELF-header bytes per dependency (move the table dow
 back) or LD-ELF-VIEW-ONCE's smaller records. Counts job `loader-object-record-2-counts-3` (base vs new2, -r 30
 alternated twice), gate `loader-object-record-2-gate-3` and plants `loader-object-record-2-plants-2` were pending at
 hand-back (deadline): read them first; a red there is the next leg's first step.
-Also: the wide-start test was renamed `s27_1_c_3_dlsym_default_in_wide_start_scope` (the trace resolves a test
+Also: the wide-start test was renamed `s27_1_c_3_dlsym_default_wide_start_scope` (the trace resolves a test
 name to its clause only through words of 3+ letters; gate-2 was red on that).
 
 ## Open (in this order; first leg 5's pending jobs, then)

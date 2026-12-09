@@ -475,7 +475,7 @@ int main(void) {
 /// earlier of the two libraries defining it (the 4th, not the 68th), and misses an undefined name.
 /// Kernel-started and through `ld.so PROGRAM`.
 #[test]
-fn s27_1_c_3_dlsym_default_in_wide_start_scope() {
+fn s27_1_c_3_dlsym_default_wide_start_scope() {
     let Some((d, ld, libc, crt1)) = setup("wide") else { return };
     let libc_s = libc.to_str().unwrap();
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
