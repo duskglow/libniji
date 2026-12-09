@@ -2027,6 +2027,19 @@ impl Heap {
     /// [`Heap::locate`] for an address inside the registered segment `idx` at `base`.
     #[inline]
     fn locate_in<P: Pages>(pages: &P, idx: usize, base: usize, addr: usize) -> Result<Loc, Misuse> {
+        let Some((slab, class, q, i)) = Self::block_in(pages, idx, base, addr)? else { return Ok(Loc::Large) };
+        // The slot is written before the descriptor (`place_bits`, `adopt`), so the acquire in
+        // `block_in` covers it.
+        let ra = base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_BITS * 8, 1)[0].load(Relaxed));
+        Ok(Loc::Small(slab, ra, class, q, i))
+    }
+
+    /// The small block at `addr` inside the registered segment `idx` at `base`, from its slab's
+    /// descriptor alone: (slab id, class, index in the slab, the slab's index in the segment), or
+    /// `None` when no cache owns the slab. [`Heap::locate_in`] adds the bitmap slot; the segment
+    /// free path does without it (its slab is the cache's current one, whose slot the cache holds).
+    #[inline]
+    fn block_in<P: Pages>(pages: &P, idx: usize, base: usize, addr: usize) -> Result<Option<(u64, usize, usize, usize)>, Misuse> {
         let within = (addr - base).checked_sub(META).ok_or(Misuse::InvalidPointer)?;
         let i = within >> SLAB_SHIFT;
         if i >= SLABS {
@@ -2037,17 +2050,14 @@ impl Heap {
         // No cache owns the slab: no small block lives there, and the address may be past the
         // segment's mapped part (HEAP-ADDRESS-SPACE), where another mapping, a large block's
         // too, can sit. The large table decides (an invalid pointer is not found there either).
-        let Some(class) = uz(d & 0xff).checked_sub(1) else { return Ok(Loc::Large) };
+        let Some(class) = uz(d & 0xff).checked_sub(1) else { return Ok(None) };
         let (magic, size) = ((d >> 8) & ((1 << 37) - 1), d >> 45);
         let rel = w64(within & (SLAB - 1));
         let q = (rel * magic) >> 40;
         if q * size != rel || class >= CLASSES.len() || uz(q) >= blocks(class) {
             return Err(Misuse::InvalidPointer);
         }
-        // The slot is written before the descriptor (`place_bits`, `adopt`), so the acquire above
-        // covers it.
-        let ra = base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_BITS * 8, 1)[0].load(Relaxed));
-        Ok(Loc::Small(slab, ra, class, uz(q), i))
+        Ok(Some((slab, class, uz(q), i)))
     }
 
     /// Blocks of a class-`c` slab marked allocated in its local bitmap (in use, or freed
@@ -2129,15 +2139,18 @@ impl Heap {
         if let Some(k) = Self::own_cache(pages) {
             let seg = uz(k.get(C_SEG));
             if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) {
-                if let Ok(Loc::Small(s, ra, c, i, si)) = Self::locate_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
+                if let Ok(Some((s, c, i, _))) = Self::block_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
                 if k.class(c, K_CUR) == s + 1 {
-                    let r = Self::rec_at(pages, ra, si);
+                    // A current slab's bitmap is the cache's record address (`make_current`; the
+                    // slot does not change while a cache owns the slab): no slot load (D-3.32).
+                    let ra = uz(k.class(c, K_REC));
+                    let Some(r) = Self::record_words(pages, ra) else { return false };
                     let (j, b) = bit(i);
-                    // `locate_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
+                    // `block_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
                     // the mask lets the compiler see it (no bounds check, no panic call).
                     let j = j & (BITMAP_WORDS - 1);
                     let v = r.local[j].load(Relaxed);
-                    if v & b != 0 && !(k.remote_any() && r.remote_has(j, b, Relaxed)) {
+                    if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) {
                         r.local[j].store(v & !b, Relaxed);
                         k.freed_into(c, j);
                         return true;
