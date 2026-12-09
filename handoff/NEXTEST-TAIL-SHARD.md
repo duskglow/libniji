@@ -38,7 +38,8 @@ Branch `task/nextest-tail-shard` (from `origin/next` 419a9314d). Head: see the r
 
 ## Measurements (mei, Skylake-SP, 48 threads; same test set; `cargo nextest run` of the iconv + reference binaries)
 
-The nextest `Summary` for the targeted set: before 159.5 s (one run, load about 10-30). After: 90.3 / 91.8 / 91.9 s
+The nextest `Summary` for the targeted set: before 159.5 s (one run, load about 10-30). After (job after-1): 90.3 / 91.8 / 91.9 s;
+after on the final tree (job after-2): 90.1 / 89.7 / 90.6 s (iconv shards max 41.7 / 41.2 / 42.1 s).
 (median 91.8 s, three runs, load 76-88).
 Longest tests before: iconv 159.5, NAT 117.6, values 101.3, collate 71.5.
 Longest after (3 runs): iconv shards max 43.5/40.8/43.5; NAT shards max 34.4/32.6/33.3; values shards max
@@ -49,5 +50,5 @@ was made, because the role then held the new tree.
 
 ## Exact next step
 
-None for this story once the jobs are green. A follow-up could time the collation phases and the header_check cache
+Jobs: gate-3 green (13 suites, 846 tests). gate-1 was red on clippy arithmetic_side_effects (fixed). gate-2 failed only because my own after-2 job rebuilt the products in the role while gate-2 tested them. plants-1: 8/8 CAUGHT on the tree before the lint fix; plants-2: the final tree. Nothing left for this story once the jobs are green. A follow-up could time the collation phases and the header_check cache
 test's phases.
