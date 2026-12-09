@@ -1262,6 +1262,30 @@ fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static
     Some((o, s))
 }
 
+/// Start-time object `k`'s record as `link` kept it (`o`, `s`: its views, D-27.113), given what
+/// [`start_object`] gives an object read again: its name (`ld.so`'s own, the program's `""`, another
+/// object's `DT_SONAME`) and its static TLS place.
+fn adopted(k: usize, interp: usize, mut o: Obj<'static>, s: Object<'static>) -> (Obj<'static>, Object<'static>) {
+    if k == interp {
+        o.name = Native::INTERP.as_bytes();
+        o.tls = None;
+    } else {
+        o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr)));
+        o.name = if k == 0 { b"" } else { soname(&o).unwrap_or(b"") };
+    }
+    (o, s)
+}
+
+/// The start-time objects' records `link` kept (D-27.113), completed: a kept one [`adopted`], a
+/// missing one (a whole-file view at start, or `ld.so` joining last) read again ([`start_object`]).
+/// `None` when the start kept none for `total` objects.
+fn start_kept(total: usize, interp: usize) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
+    super::image::start_records(total, |k, kept| match kept {
+        Some((o, s)) => Some(adopted(k, interp, o, s)),
+        None => start_object(k, interp),
+    })
+}
+
 /// The start-time objects' records as `dlsym` reads them before the loader's state exists
 /// ([`start_scope`]): `0..total` in the start's global scope order, `ld.so` included as
 /// [`adopt_start`] includes it. All-zero is the empty table.
@@ -1287,6 +1311,9 @@ pub(super) fn start_scope() -> Option<(&'static [Obj<'static>], &'static [Object
     }
     let interp = START_INTERP.load(Relaxed).min(n);
     let total = if interp < n { n } else { n.saturating_add(1) };
+    if let Some(kept) = start_kept(total, interp) {
+        return Some(kept);
+    }
     let sc = match start_scope_if_made() {
         Some(sc) => sc,
         None => {
@@ -1341,11 +1368,14 @@ fn adopt_start(l: &mut Loader) -> bool {
     // `ld.so` at its own index, or joining last (index `n`).
     let interp = START_INTERP.load(Relaxed).min(n);
     let total = if interp < n { n } else { n.saturating_add(1) };
-    // The records `dlsym` read before this state existed, when it did ([`start_scope`]).
+    // The records the start kept (D-27.113), else those `dlsym` read before this state existed, when
+    // it did ([`start_scope`]).
+    let kept = start_kept(total, interp);
     let read = start_scope_if_made();
     for k in 0..total {
         let w = super::start_obj(k);
-        let made = read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
+        let from_scope = || read.and_then(|sc| Some((*sc.objs.slice(total)?.get(k)?, *sc.syms.slice(total)?.get(k)?)));
+        let made = kept.and_then(|(o, s)| Some((*o.get(k)?, *s.get(k)?))).or_else(from_scope);
         let Some((o, s)) = made.or_else(|| start_object(k, interp)) else { return false };
         l.objs.set(k, o);
         l.syms.set(k, s);
@@ -3033,7 +3063,8 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         return Err(t);
     };
     // Versions, then pass 1 over the whole set: no foreign code yet.
-    if let Err(e) = reloc::check_versions_live(l.objs_upto(end), |j| !l.gone(j)) {
+    // The new set's requirements only (D-27.113): every other object's were checked when it was loaded.
+    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j)) {
         let t = version_text(l, end, e);
         unwind(l, base, k, names_top, deps_top);
         return Err(t);

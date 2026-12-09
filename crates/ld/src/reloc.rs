@@ -1282,8 +1282,19 @@ pub fn check_versions<'a>(objs: &[Obj<'a>]) -> Result<(), VersionError<'a>> {
 ///
 /// As [`check_versions`].
 pub fn check_versions_live<'a>(objs: &[Obj<'a>], live: impl Fn(usize) -> bool) -> Result<(), VersionError<'a>> {
+    check_versions_of(objs, 0..objs.len(), live)
+}
+
+/// [`check_versions_live`] with the requirements of the objects `new` only (a `dlopen`'s new set,
+/// LOADER-OBJECT-RECORD, D-27.113): the providers are any object `live` accepts. An object loaded
+/// earlier was checked against its providers when it was loaded; it is not checked again.
+///
+/// # Errors
+///
+/// As [`check_versions`], objects of `new` in load order.
+pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, live: impl Fn(usize) -> bool) -> Result<(), VersionError<'a>> {
     for (by, o) in objs.iter().enumerate() {
-        if !live(by) {
+        if !new.contains(&by) || !live(by) {
             continue;
         }
         let Some(needs) = o.dynm.verneed().map_err(|e| VersionError::Elf(by, e))? else { continue };

@@ -57,6 +57,14 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // The mappings released after the start: the dependencies' whole-file views and image views' scratch.
     let mut maps: Table<(usize, usize), INLINE> = Table::new((0, 0));
     let mut nm = 0usize;
+    // The image views' own scratch mappings of the dependencies read from their headers: kept with
+    // the objects' records when those are kept (LOADER-OBJECT-RECORD), else released with `maps`.
+    let mut vmaps: Table<(usize, usize), INLINE> = Table::new((0, 0));
+    let mut nv = 0usize;
+    // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arena, its own
+    // scratch mappings, the mapped image), not in a whole-file view: its record can be kept.
+    // The program's is (its image view).
+    let mut keepable = 1u64;
     // The objects' whole-file views come from one arena, unmapped whole below (DYN-START-RING).
     views_arm();
     // The scratch mappings of the two image views: the program's, then the interpreter's own.
@@ -239,6 +247,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             }
             if is_interp {
                 objs[n] = own_object(name, own_views);
+                keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
                 paths[n] = &[];
                 parent[n] = q;
                 edge(q, n, name);
@@ -262,8 +271,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             let (loaded, elf, dynm) = match f {
                 Found::Mapped(m) => {
                     for x in m.maps {
-                        keep_map(&mut maps, &mut nm, x, name);
+                        keep_map(&mut vmaps, &mut nv, x, name);
                     }
+                    keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
                     // `open_start` gave the image-mode reader with every `Found::Mapped`.
                     let Some(c) = checked else { fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE) };
                     (m.loaded, c.elf, c.dynm)
@@ -420,7 +430,18 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // start-time link maps' names (DL-23).
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
-    for &(at, len) in maps[..nm].iter().chain(&views).chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
+    // Each object's reader and lookup view, kept as its record for the first `dlsym` or `dlopen`
+    // (LOADER-OBJECT-RECORD, D-27.113): with their scratch mappings, which are then not released.
+    // `ld.so` joins last when no object named it; its record is made at adoption.
+    let total = if interp.is_some() { n } else { n + 1 };
+    let kept = super::image::records_open(total);
+    if kept {
+        for k in (0..n).filter(|&k| keepable.checked_shr(u32::try_from(k).unwrap_or(u32::MAX)).unwrap_or(0) & 1 != 0) {
+            super::image::record_keep(k, &objs[k], &syms[k]);
+        }
+    }
+    let (view_maps, scratch_maps) = if kept { (&[][..], &[][..]) } else { (&vmaps[..nv], &views[..]) };
+    for &(at, len) in maps[..nm].iter().chain(view_maps).chain(scratch_maps).chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
         unmap_view(at, len);
     }
     views_close();
