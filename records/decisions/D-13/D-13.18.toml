@@ -1,0 +1,12 @@
+id = "D-13.18"
+section = "s13"
+spec = "§13.1"
+ann = "KERN"
+status = "active"
+amends = ["D-13.16"]
+story = "FSTREE-ELOOP-FLAKE"
+date = "2026-12-09"
+tests = ["crates/core/tests/fstree_products.rs::fstree_equals_the_reference"]
+body = '''
+`fstree_diff.c`'s stat chain line asks an ELOOP before l40 again until a walk resolves the chain, at most 10000 walks per chain (the same rule in both builds); the walks asked again and the chains they resolved are counted on stderr (not compared); any other errno is not asked again, and l40 is asked once, so the test still fails when l39 never resolves within the budget or l40 resolves. **Why:** CI train 1154 (and a gate on 12-08) failed with the reference's chain stopping at l35 (l20) after D-13.16's 3 retries. A black-box loop (FSTREE-ELOOP-FLAKE, kernel 6.8, chain on tmpfs, no memory limit) of the same `stat` calls got ELOOP for exactly l20..l39 (21 to 40 links), about 1 walk of those chains in 60 and up to 31 per chain 4 times in a row, while 4 unprivileged mount/umount loops ran in their own namespaces, and none in 4M walks without them: a host-wide mount-table change (or, D-13.16, a reclaim) that invalidates the kernel's walk makes it walk again with the links of both walks counted, so n links can exceed 40 when 2n > 40. The trigger is outside the test (any mount namespace on the host; the gate runs many namespace-creating tests in parallel), and a resolve is never spurious, so asking again is the reading of an ambiguous answer, not a tolerance (coordinator ruling on #9791).
+'''
