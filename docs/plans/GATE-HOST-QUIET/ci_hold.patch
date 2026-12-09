@@ -1,0 +1,49 @@
+--- slots.orig	2026-12-09 07:12:15.085520534 +0000
++++ slots	2026-12-09 07:12:17.090515247 +0000
+@@ -71,7 +71,12 @@
+   local N tps
+   N=$(cat "$D/N" 2>/dev/null || echo 2); tps=$(cat "$D/threads" 2>/dev/null || echo 7)
+   local cc; cc=$(cat "$D/campaign_cores" 2>/dev/null); case "$cc" in ''|*[!0-9]*) cc=$((N * tps / 2)) ;; esac
+-  awk -v me="$1" -v now="$(date +%s)" -v cap=$((N * tps)) -v N="$N" -v tps="$tps" -v lane="$(lane_cores "$N" "$tps")" -v ccap="$cc"       -v st="$(starve_sec)" -v bf="${SLOT_BACKFILL_SEC:-$(( ${SLOT_BACKFILL_MIN:-20} * 60 ))}"       -v bfon="${SLOT_BACKFILL:-1}" "$PRIO_AWK"'
++  # CI HOLD (GATE-HOST-QUIET 12-09, ruling #9613): with "1" in ~/slots/ci_hold (set only on the CI gate host), while a
++  # ci-gate-* job is in this queue (waiting or running) no other job STARTS here except the CI line's and coordinator
++  # labels (ci-, merge-, b4N-, baseline-, *-calib-) and class U; running jobs finish. GATE-TREND-1209: the gate's nextest
++  # wall grows ~5.6 s per unit of load1 from story jobs sharing the host. Rollback: echo 0 > ~/slots/ci_hold.
++  local ch; ch=$(cat "$D/ci_hold" 2>/dev/null); [ "$ch" = 1 ] || ch=0
++  awk -v me="$1" -v now="$(date +%s)" -v cap=$((N * tps)) -v N="$N" -v tps="$tps" -v lane="$(lane_cores "$N" "$tps")" -v ccap="$cc" -v chold="$ch"       -v st="$(starve_sec)" -v bf="${SLOT_BACKFILL_SEC:-$(( ${SLOT_BACKFILL_MIN:-20} * 60 ))}"       -v bfon="${SLOT_BACKFILL:-1}" "$PRIO_AWK"'
+     function cores() { return (NF >= 10 && $10 ~ /^[0-9]+$/) ? $10 + 0 : $3 * tps }
+     function big() { return $8 == "H" || (NF >= 11 ? $11 == "A" : $3 + 0 >= N) }
+     function ex(i) { return K[i] == "H" ? (no == 0 && nh < 2) : nh == 0 }
+@@ -85,15 +90,21 @@
+                           if (M[i]) cused += C[i] }
+     # capped(i): a campaign waiter that would push the campaigns past ccap: never the head, never backfilled
+     function capped(i) { return M[i] && cused + C[i] > ccap }
++    # held(i): CI HOLD (see above): a ci-gate line is queued and waiter i is not a CI/coordinator job: never the head,
++    # never backfilled, reserves nothing
++    function ops(l) { sub(/^(timing|shared):/, "", l); return l ~ /^(ci-|merge-|b4[0-9]-|baseline-)/ || l ~ /-calib-/ }
++    function held(i) { return chold && cig && !O[i] }
++    { l = $5; sub(/^(timing|shared):/, "", l); if (l ~ /^ci-gate/) cig = 1 }
+     $4 == "R" { if ($12 == "1") lused += cores(); else used += cores(); if ($8 == "H") nh++; else no++
+                 if (camp($5)) cused += cores(); next }
+     $4 == "W" { n++; T[n] = $1; C[n] = cores(); K[n] = $8; B[n] = big(); E[n] = $7; Z[n] = (NF >= 11 ? $11 : "-")
+-                P[n] = prio(); U[n] = ($6 == "U"); M[n] = camp($5) }
++                P[n] = prio(); U[n] = ($6 == "U"); M[n] = camp($5)
++                O[n] = (U[n] || ops($5)) }
+     END {
+       # head = the lowest TICKET among priority waiters, else among all (not file order: a REQUEUED line is appended);
+       # campaign waiters over the campaign cap do not count (they wait without reserving anything)
+       for (i = 1; i <= n; i++) {
+-        if (capped(i)) continue
++        if (capped(i) || held(i)) continue
+         if (first == "" || T[i] + 0 < T[first] + 0) first = i
+         if (P[i] && (pick == "" || T[i] + 0 < T[pick] + 0)) pick = i
+         if (U[i] && (urg == "" || T[i] + 0 < T[urg] + 0)) urg = i
+@@ -114,7 +125,7 @@
+       if (!bfon) { print 0; exit }
+       for (i = 1; i <= n; i++) {
+         if (i == h) continue
+-        w = (!B[i] && ex(i) && !capped(i)) ? where(i) : ""
++        w = (!B[i] && ex(i) && !capped(i) && !held(i)) ? where(i) : ""
+         if (T[i] == me) { print (w != "" ? "1 " w : 0); exit }
+         if (w != "") take(i, w)
+       }
