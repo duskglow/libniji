@@ -1,0 +1,3 @@
+# GATE-VARIANT-BUILD-OVERLAP-2 plants: native-examples' release example is built ahead with the step's own command.
+prebuild-zero-wrong-profile | xtask/src/overlap.rs | lit:.args(["-j", &j]).args(&z[1..]); ==> .args(["-j", &j]).args(&z[3..]); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED
+prebuild-zero-not-planned | xtask/src/overlap.rs | lit:    v.push(("native-examples secure_zero_codegen".into(), Ok(c))); ==>     drop(c); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED

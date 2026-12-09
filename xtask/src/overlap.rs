@@ -4,10 +4,11 @@
 //! build a variant the main run does not (other crate features, the prefixed interpreter). On a train whose change
 //! touches the workspace crates they rebuild for minutes, one after another, while the main run's tail leaves most of
 //! its test threads idle. [`Prebuild::start`] runs the same builds (`cargo test --no-run` with each step's own
-//! arguments, the steps' `clippy`, the interpreter's cargo build) at nice 19 once nextest's build has ended (cargo's
-//! lock on the target directory is free). It changes only when the artefacts exist: every later step still runs its
-//! own command, so a variant that does not build fails its step, and one built ahead with other features is rebuilt
-//! by its step (cargo freshness). Output goes to `target/niji-prebuild.log`; [`Prebuild::finish`] prints one line.
+//! arguments, the steps' `clippy`, native-examples' release example, the interpreter's cargo build) at nice 19
+//! once nextest's build has ended (cargo's lock on the target directory is free). It changes only when the artefacts
+//! exist: every later step still runs its own command, so a variant that does not build fails its step, and one built
+//! ahead with other features is rebuilt by its step (cargo freshness). Output goes to `target/niji-prebuild.log`;
+//! [`Prebuild::finish`] prints one line.
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -59,6 +60,11 @@ pub fn plan(root: &Path, cargo: &str) -> Vec<(String, Result<Command, String>)> 
             v.push((format!("native-examples {} {f}", args[0]), Ok(c)));
         }
     }
+    // native-examples' release build (GATE-VARIANT-BUILD-OVERLAP-2): its own command, `-j` after the subcommand.
+    let z = crate::native_examples::SECURE_ZERO_BUILD;
+    let mut c = Command::new(cargo);
+    c.current_dir(root).arg(z[0]).args(["-j", &j]).args(&z[1..]);
+    v.push(("native-examples secure_zero_codegen".into(), Ok(c)));
     v
 }
 
@@ -227,6 +233,12 @@ mod tests {
                 assert_eq!(args(&format!("native-examples {} {f}", step[0])), want);
             }
         }
+        // The release build of native-examples' step 6 as the step runs it (GATE-VARIANT-BUILD-OVERLAP-2): built ahead
+        // in another profile or with other rustc arguments, the step rebuilds it (about a minute on a heavy train).
+        let z = crate::native_examples::SECURE_ZERO_BUILD;
+        let mut want: Vec<String> = vec![z[0].to_string(), "-j".to_string(), jobs()];
+        want.extend(z[1..].iter().map(|s| s.to_string()));
+        assert_eq!(args("native-examples secure_zero_codegen"), want);
     }
 
     #[test]
