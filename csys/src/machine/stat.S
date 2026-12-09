@@ -10,7 +10,8 @@
  * `niji_statx_rest`, which emulates it with newfstatat; nothing else pays for that.
  *
  * The Rust twins (`export! { asm ... }` in s13_filesystem.rs) call these entries; the products
- * export the glibc names (`NIJI_EXPORT`). The stack pointer never moves and no register but %rax,
+ * export the glibc names (`NIJI_EXPORT`). Every entry is on a 64-byte boundary (D-4.33, layout
+ * contract FN-ALIGN-EXPORTS). The stack pointer never moves and no register but %rax,
  * %rcx, %r10 and %r11 is written. No .macro (the affected map reads this file for the symbols it
  * defines and uses). */
 
@@ -22,7 +23,7 @@
 	.globl niji_machine_fstat
 	.hidden niji_machine_fstat
 	.type niji_machine_fstat, @function
-	.p2align 4
+	.p2align 6
 	.cfi_startproc
 niji_machine_fstat:
 #ifdef NIJI_EXPORT
@@ -46,7 +47,7 @@ fstat64:
 	.globl niji_machine_stat
 	.hidden niji_machine_stat
 	.type niji_machine_stat, @function
-	.p2align 4
+	.p2align 6
 	.cfi_startproc
 niji_machine_stat:
 #ifdef NIJI_EXPORT
@@ -75,7 +76,7 @@ stat64:
 	.globl niji_machine_lstat
 	.hidden niji_machine_lstat
 	.type niji_machine_lstat, @function
-	.p2align 4
+	.p2align 6
 	.cfi_startproc
 niji_machine_lstat:
 #ifdef NIJI_EXPORT
@@ -103,7 +104,7 @@ lstat64:
 	.globl niji_machine_fstatat
 	.hidden niji_machine_fstatat
 	.type niji_machine_fstatat, @function
-	.p2align 4
+	.p2align 6
 	.cfi_startproc
 niji_machine_fstatat:
 #ifdef NIJI_EXPORT
@@ -130,7 +131,7 @@ fstatat64:
 	.globl niji_machine_statx
 	.hidden niji_machine_statx
 	.type niji_machine_statx, @function
-	.p2align 4
+	.p2align 6
 	.cfi_startproc
 niji_machine_statx:
 #ifdef NIJI_EXPORT
