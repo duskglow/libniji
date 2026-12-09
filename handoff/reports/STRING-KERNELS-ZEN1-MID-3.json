@@ -1,0 +1,27 @@
+{
+ "task": "STRING-KERNELS-ZEN1-MID-3",
+ "result": "memcpy/memmove_1024 170->155 instr/call on Zen 1 (1.15x glibc, still open) and every copy row from 257 B to 64 KiB -15 (memcpy_4096 now ahead): the entry takes the AVX2 copy itself (D-4.72); 0 of 129 rows slower, SSE2 level identical; memset 129-256 cause found (classed swap off), needs a ruling",
+ "branch": "task/string-kernels-zen1-mid-3",
+ "head": "202be2235",
+ "jobs": [
+  {"host": "keke", "label": "string-kernels-zen1-mid-3-gate"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-3-plants-2"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-3-percall"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-3-sse2-level"}
+ ],
+ "rulings": [
+  {"item": "memset 129-256 on AVX2 hosts runs page 0's SSE2 body (44 vs glibc 37 on Zen 1) because the classed swap is off by default (#3434): add a flag test before the SSE2 body (AVX2 rows to parity, SSE2-level rows +2 per call, 44->46 vs glibc 48/55, still ahead) although the brief says no Ivy Bridge row may rise", "recommendation": "allow the +2 at the SSE2 level under the owner's keep-the-gains rule (within 5%, still ahead)"}
+ ],
+ "informational": [
+  "Skylake-SP not re-measured (no role there); its rep movsb window starts at 4096, so only 257..4095 take the new entry path there",
+  "the percall and sse2-level jobs ran on cc10946fb, whose code is identical to 202be2235 (later commits: plants file, decision row, handoff)",
+  "superseded: string-kernels-zen1-mid-3-plants (REFUSED: .S plants must anchor on the niji_machine_<fn>: label; fixed), string-kernels-zen1-mid-3-test and -trace (development runs)"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "avx2_families memcpy_1024 / memmove_1024 per call, Zen 1 (libniji dynamic)", "before": 170, "after": 155, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memcpy_4096 per call, Zen 1", "before": 434, "after": 419, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "strstr_getline memcpy_10k per call, Zen 1", "before": 935, "after": 920, "unit": "instr/call", "measured": true},
+  {"kind": "coverage", "what": "small_copy: checked entries and NULL children with the AVX2 build and folding off; move_span unit and live-word checks", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}
