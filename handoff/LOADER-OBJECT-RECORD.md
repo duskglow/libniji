@@ -93,7 +93,7 @@ in runs 1-4; none 68 = 68, locale 73 = 73, sym 81 -> 70. The python3 margin is 1
 PT_LOADs or a larger dynamic array can still push a start's records one page on; if a row shows it, the next
 smallest step is the 64 dead ELF-header bytes per dependency (move the table down after mapping, give the tail
 back) or LD-ELF-VIEW-ONCE's smaller records. Counts job `loader-object-record-2-counts-3` (base vs new2, -r 30
-alternated twice), gate `loader-object-record-2-gate-3` and plants `loader-object-record-2-plants-2` were pending at
+alternated twice), gate `loader-object-record-2-gate-4` and plants `loader-object-record-2-plants-3` were pending at
 hand-back (deadline): read them first; a red there is the next leg's first step.
 Also: the wide-start test was renamed `s27_1_c_3_dlsym_default_wide_start_scope` (the trace resolves a test
 name to its clause only through words of 3+ letters; gate-2 was red on that).
