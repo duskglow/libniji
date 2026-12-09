@@ -460,3 +460,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-08\.2$'
 reason = "libniji start-up user instructions down on Skylake-SP: startup pie0 156382 -> 156136 (-246), pie3 241589 -> 241086 (-503), time 167301 -> 167055 (-246); kstart pie0 156364 -> 156116, pie3 241426 -> 240911, time 167283 -> 167035; rstart pie0 156364 -> 156116, res0 234482 -> 234191 (-291); user page faults +2 on every row (52 -> 54, 67 -> 69, 55 -> 57, 56 -> 58), kstart system calls 31 unchanged. The same runs measured 2026-12-08.1's products unchanged (startup pie0 156382, kstart pie0 156364 with 31 system calls): the libraries, as A-50 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-52"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT +(pie[03]|time) +glibc +user\[instr_median +(100874|100876|136110|136114|103013|103016) +instr_min +(100874|136110|103013) +instr_max +N +faults_median +(48|64|50) '
+serial = '^2026-12-08\.2$'
+reason = "the reference's kstart rows on Zen 1 moved their median by 2 to 4 instructions (pie0 100874 -> 100876, pie3 136110 -> 136114, time 103013 -> 103016) with instr_min and page faults unchanged: run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43"
+ref = "RELEASE-SNAPSHOT-1209A"
