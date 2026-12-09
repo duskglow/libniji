@@ -2,7 +2,7 @@
   "task": "HEAP-GROWTH-SPAN",
   "result": "Measured first; growth span (design G) not built: removing every 2-64 KiB realloc growth move saves tar-c 0.9% and make -n 0.4% of faults, below the stated 1% / 10-per-run rule; SR-90 records it",
   "branch": "task/heap-growth-span",
-  "head": null,
+  "head": "d5932c298",
   "jobs": [
     {"host": "keke", "label": "heap-growth-span-ub-build"},
     {"host": "keke", "label": "heap-growth-span-base-build"},
@@ -10,7 +10,7 @@
     {"host": "keke", "label": "heap-growth-span-ub2-build"},
     {"host": "keke", "label": "heap-growth-span-ub2-ab"},
     {"host": "keke", "label": "heap-growth-span-ub2-rep"},
-    {"host": "keke", "label": "heap-growth-span-static"}
+    {"host": "keke", "label": "heap-growth-span-static2"}
   ],
   "rulings": [
     {"item": "D1 (growth span G, adopted as this story with 'measure first'): build it?",
