@@ -20,7 +20,7 @@ docs/plans/STDIO-ENGINE-DESIGN-ANALYSIS.md on origin/task/stdio-engine-design-an
 ## Jobs (shiki)
 - gate-1 and plants-2 (on 30cc3b0c2) were stopped by this leg: superseded by the new head (host saturated).
 - check-8 on 4894a0a40: clippy + so + asprintf/obstack_printf conformance tests, rc 0.
-- gate-2, plants-3, counts-8 on 4894a0a40: see the report's `jobs` and the hand-back for their outcome.
+- counts-8 rc 0. gate-2 red from my own counts job running `cargo xtask so` in sh3 during its products tests (27 x "the products are missing"); rerun alone as gate-3 (PENDING). plants-3 stopped on poe-wide-ascii (a " | " in its pattern, rewritten with ^); plants-4: 13 CAUGHT, poe-s-prec and poe-ls-prec SURVIVED: equivalent (Env::text/Env::wide return at most the precision by contract), marked equivalent:; all 18 rerun as plants-5 (PENDING). Never run a counts job in sh3 while a gate runs there.
 
 ## Counts (plan harness; base ~/work/printf-one-engine/base/summary.out, leg-1 head after7, this head after8)
 Job printf-one-engine-counts-8 (instr/call base -> this head, ratio to the reference): asprintf %d 822.4 -> 721.3
