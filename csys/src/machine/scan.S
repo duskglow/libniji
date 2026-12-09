@@ -857,8 +857,8 @@ __stpcpy_chk:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_stpcpy_rest
-	/* r8d = (s - 1) & 4095, as in niji_machine_strcpy: NULL s, offset 0 and offsets above 3968
-	 * go to .Lsp_sse. */
+	/* r8d = (s - 1) & 4095, as in niji_machine_strcpy (NULL s, offset 0 and offsets above 3968
+	 * go to .Lsp_sse). */
 	leal -1(%rsi), %r8d
 	andl $4095, %r8d
 	cmpl niji_machine_strcmp_vlim(%rip), %r8d
