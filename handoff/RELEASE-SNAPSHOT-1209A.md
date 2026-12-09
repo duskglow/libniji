@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1209A: snapshot 2026-12-08.2 of cd0fe2543 (rpcbind nss.h, ISO-2022-JP/UTF-7, #21) - IN PROGRESS (leg 3: see LEG 2 RESULT at the end)
+# RELEASE-SNAPSHOT-1209A: snapshot 2026-12-08.2 of cd0fe2543 (rpcbind nss.h, ISO-2022-JP/UTF-7, #21) - IN PROGRESS (leg 3: see LEG 3 at the end)
 
 Branch `task/release-snapshot-1209a`. Snapshot head `cd0fe2543762bf77108d28a14dbb742c2c52f18b` (origin/next at start).
 Serial **2026-12-08.2** (build.sh dates the version by the head's commit time, 12-08 19:16Z; the first try with
@@ -105,3 +105,36 @@ st082 (this run), run-2.log, snapshot-2026-12-08.1-notes.md (copy of the emptied
    ~/release-staging/snapshot-20261208.2 --head cd0fe2543762bf77108d28a14dbb742c2c52f18b --note "libniji snapshot
    2026-12-08.2 (origin/next cd0fe2543)" <12 files>`, then `sha256sum -c`), precheck on the final head (re-gate if code
    changed), report json, handback-check.
+
+## LEG 3 (from 00:23Z 12-09): all steps ended; NOT-READY on plants + hc only, rulings asked
+- cdiff rc 0 (wall 9597 s), `RESULT rerun=1 rerun-kept=25 rerun-dropped=0`, no NEW lines. Driver exited (all ended).
+- A-45..A-52 committed + pushed (head 9f621160f), one commit each: debs overlay lines, heapnode rc 101->0, hdrdiff
+  rc 1->0, lint warnings 50->40 (PKG-LINTIAN-ZIC), y13 debug 555624->565272 (ld.so sha 88868953.. -> 4bc32e79..),
+  start-up Zen 1 / Skylake-SP (-248/-246 instr, +2 user faults, previous set unchanged in the same runs), kstart-zen1
+  glibc median spread. Verdict now: `NOT-READY: plants, hc`; 110 pass, 4 fail (2 advisory: heapnode/hdrdiff rc = the
+  healthy value), 7 new (plants 2, hc 5), 56 recorded. Next free A-id **A-53**.
+- hc classified (harness, not libc): the zen1 kit's hc.sh (keke ~/work/snap-20261208.2/hc.sh line 23) builds include.m
+  by `cp -a "$d/."` (keeps x86_64-linux-gnu/) + the multiarch files to the root, so every multiarch header is there
+  twice. Only form.py walks the dir (os.walk inventory); its ACCEPTED (#9187 SYS_ rows), ENFORCED and bits/niji- skip
+  are keyed on `sys/syscall.h` etc., so the duplicates `x86_64-linux-gnu/sys/syscall.h` (5 SYS_ names) and
+  `x86_64-linux-gnu/bits/niji-sigtstp.h` (SIGTSTP) x 8 configs = 48 FAIL. New with D-X.204 (9c9ee2805, after 12-08.1).
+  Units identical (27572 x3); headers byte-identical to the tree's. Channel #50.
+- plants: the kit's plants.txt (mei ~/work/snap-20261208.2-role/plants.txt) runs `sh tools/deb/check-system.sh
+  target/rp` in the plants copy -> #9436 false positive in the baseline, no plant applied.
+- Flags: #9453 (plants: point plants.txt at `$SNAP_KIT/cs-overlay/check.sh target/rp`; hc: form.py fix on the branch),
+  #9454 addendum (hc, cheaper and recommended: in hc.sh add `rm -rf "$d.m/x86_64-linux-gnu"` after the merge copy; form.py
+  robustness as an OPTIONAL story). WAITING for the COORDINATOR NOTE.
+- Start-up +2 user faults per process (no decision records it): channel #51 to next-keeper; INFORMATIONAL in the report.
+- Hand-back material in scratch: handback-debs.txt (ROOT/SRC/REPREPRO/WEB lines), handback-web.txt (rustc-web proof).
+  1208A: wall 3h08m to all-but-cdiff, about 140 calls over two legs.
+
+## Exact next steps (after the ruling)
+1. Apply the ruled kit edits (plants.txt sed on mei; hc.sh line on keke; or the form.py overlay in keke
+   ~/work/snap-20261208.2/hc-overlay/cd0fe2543762bf77108d28a14dbb742c2c52f18b/spec/tools/header_checks/form.py, which
+   hc.sh already copies over the tree and logs per ruling #8946). Run kit lint (mismatches 0, lint 0).
+2. Rerun each: copy st082/steps/<id>.json + evidence/<id> aside (scratch <id>-attempt1/), set the stamp's "inputs" to
+   `attempt1-<cause>`, `sh start.sh`, `sh waitsteps.sh plants hc` in the background.
+3. Verdict; record the plants/hc NEW lines if they are only the fix (e.g. hc `0 failed of N` back = no NEW); stage on
+   keke; precheck on the final head (no code change since 769978865 unless form.py is fixed: then gate + plants on shiki);
+   report json; handback-check; hand-back COMPLETE: snapshot-ready at cd0fe2543... JOBS: release-snapshot-1209a-gate2,
+   release-snapshot-1209a-plants2.
