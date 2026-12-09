@@ -175,8 +175,11 @@ fn strcpy_family_sweep_on_level() {
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
-        for len in 0..=80usize {
-            for off in 4000..PAGE {
+        // STRCPY-MEMCMP-SHORT-CLASSES: lengths to 132 cover the AVX2 64-95 and 96-127 classes and
+        // the aligned scan from s + 128; offsets from 3960 cover the [s, s + 128) page limit
+        // (3968), and 0 and 1 the page-start source (0 is (s - 1) & 4095 = 4095, as for NULL).
+        for len in 0..=132usize {
+            for off in (3960..PAGE).chain(0..2) {
                 let (src, at) = copy_source(len, off);
                 let sp = src[at..].as_ptr().cast::<c_char>();
                 for doff in 0..3usize {
@@ -197,7 +200,7 @@ fn strcpy_family_sweep_on_level() {
                         assert!(d[..doff].iter().chain(&d[doff + len + 1..]).all(|&b| b == 0x5a), "{what}: wrote outside");
                     }
                 }
-                if [4000, 4032, 4033].contains(&off) {
+                if [3968, 4000, 4032, 4033].contains(&off) {
                     for f in 0..2usize {
                         SHORT.store(len | off << 8 | f << 20, std::sync::atomic::Ordering::Relaxed);
                         let end = selftest::in_child_quiet(short_room_child).unwrap();
