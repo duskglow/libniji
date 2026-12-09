@@ -1068,7 +1068,7 @@ mod tests {
         assert!(v.lines[0].contains("src/a.rs") && !v.lines[0].contains("handoff/"), "names the code file only: {:?}", v.lines);
         let v = run("0123456789abcdef0123456789abcdef01234567");
         assert_eq!(v.level, Level::Red, "a head git does not know: {:?}", v.lines);
-        fs::write(tmp.join("handoff/new.md"), "x").unwrap();
+        fs::write(tmp.join("src/new.rs"), "x").unwrap();
         let v = run(&prose);
         assert_eq!(v.level, Level::Red, "uncommitted changes stay red: {:?}", v.lines);
         let _ = fs::remove_dir_all(&tmp);
