@@ -440,8 +440,10 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
         let erms = f.erms() && t.erms.unwrap_or(true);
         let window = niji_boundary::cpu::avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold);
         let span = niji_boundary::cpu::move_span(niji_boundary::cpu::avx2_wanted(&f, t), window);
-        selftest::set_kernel_avx2(true);
+        // The window first, then the build: the build's own write puts the forced window's span in
+        // the word whatever the decision's write path does.
         selftest::set_erms(span != niji_boundary::cpu::move_span(true, niji_boundary::cpu::AVX2_ERMS_NARROW));
+        selftest::set_kernel_avx2(true);
         niji_boundary::cpu::init_with(t);
         assert_eq!(niji_boundary::cpu::avx2(), niji_boundary::cpu::avx2_wanted(&f, t), "config {c}");
         assert_eq!(selftest::move_span_word(), span, "the span word the decision writes, config {c}");
