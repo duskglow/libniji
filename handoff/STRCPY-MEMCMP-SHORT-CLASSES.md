@@ -1,65 +1,65 @@
-# STRCPY-MEMCMP-SHORT-CLASSES: handoff (leg 1)
+# STRCPY-MEMCMP-SHORT-CLASSES: handoff (leg 2)
 
-Branch `task/strcpy-memcmp-short-classes`, stacked on `task/string-kernels-zen1-mid-5` (d74881f7a, not yet on next;
-sync with `--base origin/task/string-kernels-zen1-mid-5`). Role mei:~/w/s1 (Skylake-SP).
+Branch `task/strcpy-memcmp-short-classes`, stacked on `task/string-kernels-zen1-mid-5` (d74881f7a, still not on
+next; sync with `--base origin/task/string-kernels-zen1-mid-5`). Role mei:~/w/s1 (Skylake-SP). Head b6879517c
+(code) + this handoff commit.
 
 ## STOPPED AT (exact next step)
 
-4fa297dd8 passes strcpy_family_sweep_on_level and strcpy_never_reads_past (job `strcpy-memcmp-short-classes-quick`,
-mei) but `xtask so` (products build) fails the start-up layout contract WINDOW-BIN-BYTES: "mode tool: 3 windows of
-65536 bytes > windows-release 2" (log ~/logs/wlp-4fa297dd8-u88632333-224225-1341627.log on mei; window bin 0 headroom
-1208 after the change). The new classes add about 380 bytes of hot text (strcpy and __stpcpy_chk). Next: read
-developer-flow-reference §9 (start-up code / layout), then shrink or move: (a) put the 64-127 classes and the
-.Lsc_a128/.Lsp_a128 paths in `.subsection 1` as niji_machine_strlen does (check how the window bins size a symbol
-with a subsection), (b) drop the 96-127 class (strcpy_80 needs only 64-95), (c) both. Rebuild (`cargo xtask so`) on
-the role until the contract holds, then rerun the quick test, gate, plants (handoff/STRCPY-MEMCMP-SHORT-CLASSES.plants)
-and the percall script (copy in the report; base = d74881f7a). The gate and plants started on 4fa297dd8 were stopped
-(superseded); the after-percall failed on the same contract.
+Jobs running on mei for head b6879517c (started 23:5xZ; the code is final for strcpy/stpcpy):
+`strcpy-memcmp-short-classes-gate-3`, then (same chain, ~/work/STRCPY-MEMCMP-SHORT-CLASSES/chain.sh, one after
+another so no products build replaces another's mid-test) `-startup-2` (§9: NIJI_FULL_PROFILE xtask so +
+hot_text_products) and `-sky-after-4` (percall.sh counts); in parallel `-plants-3` (10 plants, all checked to match
+exactly one site). Next: `~/bin/jobwait` them on mei; fix anything red. If you change code after that, rerun all four
+(the chain script, plants with a new `--dir .../plants-<n>`).
 
-## Done in this leg: strcpy / stpcpy 64-127 (code commit 4fa297dd8)
+SUPERSEDED (do not name in JOBS): quick, quick-2 (passed, older heads), sky-after / sky-after-2 / sky-after-3, gate,
+gate-2, startup (rc 101: ran beside gate-2, whose products build replaced its products mid-test: 6 start-up tests
+failed together; rerun alone as startup-2), plants-2 (refused: two plant anchors matched twice, sc-null-s none).
 
-Profile of strcpy_80 before (hand count of the path, matches 87 measured with ~11 for the harness loop): entry 8
-(two NULL tests, page test), heads at 0/16/32 14, then no NUL in 64 bytes: vzeroupper + jmp 2, the aligned 16-byte
-scan from s + 64 ~16, a call into the memmove kernel for 81 bytes (frame 9 + kernel ~20), terminator + ret 2.
-The surplus is the scan + memmove call (~45 of the 46 over the reference).
+## Done in leg 2 (strcpy / stpcpy 64-127)
 
-Change (scan.S, strcpy and __stpcpy_chk, which stpcpy/__stpcpy jump to): when [s, s + 128) lies in s's page
-(offset 1..3968), one 32-byte test for 64-95 and one for 96-127, then 3 or 4 overlapping 32-byte stores and the
-terminator stored on its own (D-4.21); no NUL in 128 bytes: the aligned scan starts at s + 128 (first mask's low
-bits cleared with shr/shl). Entry: (s - 1) & 4095 against niji_machine_rshort_mask (existing word, 0xfc0 on AVX2)
-folds the s NULL test into the page test (-2 per call for every length); NULL s and offset 0 reach .Lsc_page /
-.Lsp_page (NULL -> Rust rest, S6; offset 0 -> SSE2 head). __strcpy_chk (.Lsk_*) is unchanged (strcpy_chk_80 1.07).
+1. e0bf6da88: the 64-127 classes moved to their own sections `.text.niji_machine_strcpy_mid` /
+   `.text.niji_machine_stpcpy_mid` (hidden global function labels so the tracer keys them); the existing `jz` from
+   .Lsc_a32/.Lsp_a32 is now rel32, no extra instruction. Fixes WINDOW-BIN-BYTES (tool mode 3 windows > 2): with it
+   the release build in sky-after-2 had no BROKEN contract.
+2. 4fb733e46: the entries compare (s - 1) & 4095 below `niji_machine_strcmp_vlim` (3968 on AVX2, 0 on SSE2: the
+   [s, s + 128) page test) instead of rshort_mask (0xfc0); the mid classes lost their own `cmpl $3967; ja` (-2 per
+   64-127 call). Offsets 3969-4032 take the SSE2 head (still correct; [s, s + 64) in page there).
+3. b6879517c: plant anchors fixed (a comment held "niji_machine_strcpy:"), new plants sc-page128 / sp-page128.
 
-Tests: strcpy_family_sweep_on_level extended (len 0..=132, offsets 3960..4095 and 0..1, room-short abort also at
-3968). Plants: handoff/STRCPY-MEMCMP-SHORT-CLASSES.plants (9).
+Counts (Skylake-SP, instr/call, glibc / base d74881f7a / after): sky-after-2 (before step 2): strcpy_80 and stpcpy_80
+41 / 87 / 46 (1.12); strcpy_16 30/35/33, strcpy_40 35/40/38, strcpy_8 32/33/31, stpcpy_8/12 32/33/31, _chk rows
+unchanged (strcpy_chk_80 84/90/90). Expected after step 2: strcpy_80, stpcpy_80 44 (1.07); confirm in sky-after-4.
 
-## Counts (instr/call, Skylake-SP, wl_percall; glibc / before d74881f7a / after)
+## Not done (next leg): memcmp head-differs (analysis done, nothing built)
 
-See the report json and the job logs `strcpy-memcmp-short-classes-sky-before` / `-sky-after` (base column = d74881f7a).
-Before (Skylake-SP): strcpy_80 and stpcpy_80 41 / 87, strcpy_16 30 / 35, strcpy_40 35 / 40, strcpy_8 32 / 33,
-memcmp_hd_96..2048 24 / 32, memcmp_hd_64 24 / 24, memcmp_eq_48/64 27 / 30.
+Skylake-SP before (glibc / now): memcmp_hd_96..2048 24/32, hd_8..32 27/25, hd_48/64 24/24, memcmp_eq_8/16 23/30,
+eq_24/32 23/37, eq_48/64 27/30, eq_96/128 40/39, eq_256 56/56, eq_1024 165/161, eq_2048 293/273; bcmp_hd_96..2048
+24/27, bcmp_hd_8..64 19-21 (ahead); meq rows above parity are not in this brief.
+Current dispatch (fold.S niji_machine_compare): `lea -65(n); add cmp_wide; jc (33-64) ; add cmp_low; jnc` then
+8-32 bswap probe; 65+ go .Lcmp_other `jns` .Lcmp_big `cmp cmp_long; ja` = 8 instructions before the head; hd 65+ = 21.
+Constraint found: with `lea -65` no carry class can include 65+; with `lea -2049` every class ends at 2048.
+Design A (recommended, AVX2): `lea -2049; add W (2016: 33..2048, rax = n - 33); jc .Lcmp_wide; add LOW (25); jnc`;
+.Lcmp_wide = 8-byte probe (movq, movq, cmp, jne .Lcmp_order: keep both words in regs, D-4.21) then `cmp $64; ja`
+to the 65+ head; make the 33-64 body ONE ANDed test of the two blocks (vzeroupper after the jne, first-block mask
+recomputed on the diff path) to pay the split. Per path: 8-32 unchanged, 33-64 eq 0 and hd 0, 65+ hd 21 -> 13
+(~24 = parity), 65-128 eq -1 if the 65-128 class ANDs all four blocks, 129+ non-hd +1 (eq_256 56 -> 57 vs glibc 56:
+a slower row; CLAUDE.md "no measured row slower" -> needs a fix or a ruling). Design B (vector head first for
+33..2048, no probe) gives hd 65+ 27 (1.125, misses 1.10) and hd_48/64 +3: rejected.
+Open problems for A: without AVX2 (Ivy Bridge) W = 1984 sends 65..2048 to .Lcmp_wide, which must then reach the SSE2
+classes without a level test (none found free; LOW = 57 keeps 8-64 as today); folding off (both words 0) sends
+65..2048 to the small classes' `n >= 8` exit (the Rust checked entry) where they now take asm classes; dispatch.rs
+store_cmp_gates' store-order proof must be redone for the new values. If no free route for SSE2 exists, gate the new
+layout to AVX2 by giving SSE2 W = 0, LOW = 2041 is NOT free either (its 33-64 SSE2 class would need `cmp $64`).
+Consider RULING NEEDED (memcmp_eq_256 +1) rather than a third design. bcmp/__memcmpeq (fold.S niji_machine_equal)
+need the same treatment (bcmp_hd_96+ 27 vs 24: need -1).
 
-## Not done (next leg)
+## Not done: strncpy / stpncpy 5-48 (not profiled; scan.S .Lsn_*, .Lspn_*), Zen 1 and Ivy Bridge counts
 
-1. memcmp / bcmp / __memcmpeq head-differs above 64 bytes (fold.S niji_machine_compare / niji_machine_equal).
-   Profile (code path): 8 dispatch instructions before the first load (lea, add cmp_wide, jc, add cmp_low, jnc, jns,
-   cmp cmp_long, ja), the 32-byte head block 5, vzeroupper + bsf 2, byte re-read + order 6 = 21 (meq: 16) against
-   ~13 (meq ~10) for the reference after the harness. Need -5 (memcmp) and -4 (meq) for 1.10.
-   Design analysed, not built: one carry class first. `leaq -2049(%rdx), %rax; addq cmp_wide, %rax; jc` with
-   cmp_wide = 2016 (fold + AVX2: carries for 33..2048, rax = n - 33), then `addq cmp_low` (25: 8..32) as today: 8-32
-   keep their 5 instructions; 33..2048 take the 8-byte probe (4; an unequal word orders at .Lcmp_order: hd = 13 vs 21)
-   then `cmp $64; ja` to the 65+ head (+2 for 33-64 rows: memcmp_eq_33..64 are 30 vs 27 on Skylake-SP, check the
-   owner's keep-the-gains rule per host first). Without AVX2 the words must give n - 8 after both adds (wide 1984 =
-   65..2048 into the same probe then `cmp cmp_long` to the SSE2 classes; low 57); folding off: both 0, so the sign of
-   n - 2049 sends 8..2048 to the small classes' `n >= 8` exit (the Rust checked entry) where 65..2048 now take the
-   asm classes: keep that by testing it, or accept with a record. The words change at run time (dispatch.rs
-   store_cmp_gates: the store order keeps every intermediate pair safe); re-derive that proof for the new values.
-2. strncpy / stpncpy 5-48 (+7 to +24; strncpy_40_32 56 vs 32 on Zen 1): not profiled yet. Entry: two NULL tests,
-   n-1 <= 63, page test, SSE2 only scan of up to 4 blocks, keep-mask stores (scan.S .Lsn_*, .Lspn_*).
-3. Zen 1 and Ivy Bridge counts for all rows (Zen 1 counts ran on keke for the previous chain under a coordinator
-   ruling; ask before running there).
+Zen 1 counts ran on keke for the previous chain under a coordinator ruling: ask before running there. Ivy Bridge
+(nico/kotori) are timing hosts: counts there need a booking (§5).
 
 ## Do not redo
 
-The stpcpy body duplication idea (a separate stpcpy body without the room check would save the `movq $-1, %rdx;
-jmp` and the room compare, 4 per call) was considered and not done: it duplicates the class code; measure first.
+Stpcpy body duplication (considered in leg 1, not done). Option (b) "drop 96-127" was not needed.
