@@ -1,0 +1,82 @@
+{
+  "task": "LOADER-OBJECT-RECORD-2",
+  "result": "INCOMPLETE: ruling #9601's start-row cost located: the +1 fault was the start records' arena page (fixed for none/locale/ls/vim: readers made at adoption, 68=68, 73=73, sym 153->144; START_ORDER 64 words), the +640 instructions a dir-name-length artifact of the counts script; python3 still +1 fault (its records reach a third arena page): next step in handoff/LOADER-OBJECT-RECORD.md",
+  "branch": "task/loader-object-record-2",
+  "head": "7487be7ad",
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "loader-object-record-2-gate-2"
+    },
+    {
+      "host": "keke",
+      "label": "loader-object-record-2-plants-1"
+    },
+    {
+      "host": "keke",
+      "label": "loader-object-record-2-counts-2"
+    },
+    {
+      "host": "keke",
+      "label": "loader-object-record-2-hottext-1"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "LOADER-OBJECT-RECORD's +640 instructions on the bare start (ruling #9601) came from its counts script: product directories of different name lengths ('base' vs 'loader-object-record-counts-10'/'-norec-1'), and the loader walks --library-path (+702 of +709 in search/expand/c_string/niji_ld_start by gdb single-step trace). counts.sh on keke now refuses unequal path lengths; any counts script passing --library-path <products dir> should keep the dirs' path lengths equal.",
+    "Not run: cargo xtask test (developer-flow 9's first start-up check is the FULL gate, which the brief forbids; the train runs it). The full-profile hot_text_products check is job loader-object-record-2-hottext-1.",
+    "keke's queue held each job 30-60 min (small lane off, 24 of 24 cores busy); the first counts job was lost to a bug in my own script's path-length check (rc 2, requeued as counts-2).",
+    "Superseded: loader-object-record-2-gate-1 (precheck red: unsafe-audit comment placement and a test name read as a clause ID, fixed in 7487be7ad, comments only), loader-object-record-2-counts-1 (my script's path-length check bug), trace-1 (tracer bug), lor2-build-base / build-new1 / trace-2 (measurement inputs)."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "cost",
+      "what": "python3 -I -S -c pass start page faults (records' views reach a third arena page); fix-forward: records_open keeps records only within pages the start already touches, or smaller records (LD-ELF-VIEW-ONCE)",
+      "before": 900,
+      "after": 901,
+      "unit": "faults (ASLR off)",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "bare dynamic start (dlprobe none) page faults vs merge base, ASLR off",
+      "before": 69,
+      "after": 68,
+      "unit": "faults (base 68)",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "start + first dlsym (dlprobe sym) page faults, ASLR off",
+      "before": 81,
+      "after": 71,
+      "unit": "faults (base value is the merge base)",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "ls --version instructions:u under libniji ld.so (merge base vs this head)",
+      "before": 896552,
+      "after": 891384,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "vim --version instructions:u (merge base vs this head)",
+      "before": 8050725,
+      "after": 8017713,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "size",
+      "what": "ld.so .rodata (START_ORDER 512 -> 64 words), vs merge base",
+      "before": 15172,
+      "after": 15684,
+      "unit": "bytes (leg 3: +4 KiB)",
+      "measured": true
+    }
+  ]
+}

@@ -73,9 +73,24 @@ page-faults -c 1 -d, ASLR off; run 1 after a build is cold-cache noise, read run
 | python3 pass | 26,200,518-26,206,402 / 972 | 26,184,388-26,193,335 / 972-973 |
 | arena bytes at exit (none / ls) | 2,912 / 5,936 | 4,720 (written to 3,824) / 8,944 (written to ~7.8k) |
 | ld.so .text / .rodata | 457,063 / 15,172 | 460,711 / 15,684 |
-Job counts-2 (counts.sh, -r 30 alternated, dlopen rows) proves these under jobrun.
+Job counts-2 (perf stat -r 30, base/new1 alternated twice; instructions:u / mean faults): none 444,722-444,766 / 141
+-> 444,321-444,339 / 141; sym 491,766 / 153 -> 445,873-445,881 / 144; locale 460,651-460,901 / 146 -> 460,235-460,263
+/ 146; ls 905,978-906,018 / 203-204 -> 900,800-900,811 / 203-204; vim 8,057,229-8,058,448 / 754 -> 8,025,438-8,026,254
+/ 754-756; python3 26,203,922-26,211,742 / 972 -> 26,203,124-26,210,539 / **973**; dlopen 1/8/16/32/52
+607,222 / 1,587,428 / 3,535,791 / 11,099,136 / 29,784,283 -> 565,544 / 1,259,328 / 2,330,607 / 5,653,211 / 15,992,012.
 
-## Open (in this order, unchanged from leg 3 apart from item 1, done)
+**NOT READY TO LAND: python3 still takes +1 fault** (pfpy.sh, ASLR off, runs 2-4 agree: 900 -> 901). Its views
+already use 7,312 arena bytes (base); the records' views + biases (6 slots x 296 + 48 = 1,824 B) end at ~9.1 KiB:
+arena page 2 (`anon#1+30`, written by `move_sse2`). **Next step (smallest):** never let the records take a page the
+start would not touch: in `records_open`, keep records only when the views + biases written at start end within the
+page the arena's use already reaches (`ARENA_USED` rounded up to 4096), else return false (the start then keeps its
+views on the stack as before and the first dlsym/dlopen reads the images again, as on base). Measure python3 /
+dlopen rows both ways: python3 then loses the records' dlopen gain; the alternative is to make the records smaller
+(LD-ELF-VIEW-ONCE: `Object` carries a `Dynamic` with a whole `Elf`; one view per object) or to free the dead
+`open_start` header copies (~0.8 KiB per dependency, in the arena) for the records once the objects are mapped.
+Check with pf.sh/pfpy.sh (fault by page) before any gate.
+
+## Open (in this order; first the python3 fault above, then)
 1. **live_set proof** then **A.3 version bindings** (record per versym index: provider + definition index, filled
    by the new object's version check; replaces `Wants`/`fill_wants`/`VersionMemo`). Test: dlclose of a version
    provider's own handle while the dependent stays.

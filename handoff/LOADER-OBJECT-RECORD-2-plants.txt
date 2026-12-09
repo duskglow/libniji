@@ -2,3 +2,7 @@
 lor2-bias | crates/boundary/src/ld/image.rs | lit:rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias); ==> rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias.wrapping_add(4096)); | cargo test -p niji-ld --test dlsym --test dlopen | msg:FAILED|panicked
 lor2-readers-over-biases | crates/boundary/src/ld/image.rs | lit:(at, biases, biases.wrapping_add(len.wrapping_mul(size_of::<u64>()))) ==> (at, biases, biases) | cargo test -p niji-ld --test dlsym --test dlopen | msg:FAILED|panicked
 lor2-order-long | crates/boundary/src/ld/dlopen/dlsym.rs | lit:        *o = k; ==>         *o = syms.len().wrapping_sub(1).wrapping_sub(k); | cargo test -p niji-ld --test dlsym | msg:wide start scope check|wide_start_scope.*FAILED
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lor2-bias: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# lor2-readers-over-biases: CAUGHT, caught by dlsym s27_1_c_3_dlsym_scopes_handles_and_texts
+# lor2-order-long: CAUGHT, caught by dlsym s27_1_c_3_dlsym_default_in_a_wide_start_scope
