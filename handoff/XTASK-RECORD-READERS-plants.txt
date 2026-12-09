@@ -1,0 +1,15 @@
+# XTASK-RECORD-READERS (D-X.209): plants on the narrowed xtask selection of a records/-only change (ruling #9761,
+# condition 2). Every command is the per-fix gate itself on a record-only change; a plant is caught only when the
+# narrowed selection runs the planted test (or `cargo xtask static` rejects the planted record).
+# (a) each reader module's unit tests are in the narrowed run: a failing test planted in the module is caught.
+# (a') a records/ change that breaks a reader is caught (the record data itself).
+# (b) a NEW test that reads records/ through a helper, planted in a module the scan does not select whole, is selected
+#     by the scan and caught; so is an existing test reached only through helpers (headers).
+# Run: cargo xtask plants handoff/XTASK-RECORD-READERS-plants.txt --dir <new-directory>
+xrr-records-module | xtask/src/records/mod.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_records() { panic!("XRR-PLANT-records"); }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-records
+xrr-compat-ids-module | xtask/src/compat_ids.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_compat_ids() { panic!("XRR-PLANT-compat-ids"); }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-compat-ids
+xrr-trace-module | xtask/src/trace.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_trace() { panic!("XRR-PLANT-trace"); }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-trace
+xrr-layout-module | xtask/src/layout.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_layout() { panic!("XRR-PLANT-layout"); }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-layout
+xrr-helper-reached-test | xtask/src/headers.rs | lit:fn reserved_omit_rows_name_their_decision() { ==> fn reserved_omit_rows_name_their_decision() { panic!("XRR-PLANT-headers"); | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-headers
+xrr-new-reader-test | xtask/src/kernel_index.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_new_reader() {\n        let ids = crate::records::ids(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap(), crate::records::Kind::Compat);\n        panic!("XRR-PLANT-new-reader {}", ids.len());\n    }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-new-reader
+xrr-bad-compat-record | records/compat/COMPAT-1.toml | lit:id = "COMPAT-1" ==> id = "COMPAT-1x" | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:COMPAT-1

@@ -1,0 +1,10 @@
+id = "D-X.209"
+section = "x"
+status = "active"
+amends = ["D-X.57"]
+story = "XTASK-RECORD-READERS"
+date = "2026-12-09"
+tests = ["xtask/src/affected.rs::the_record_reader_scan_follows_helpers_and_skips_non_reads", "xtask/src/affected.rs::records_select_the_xtask_tests_and_static_not_full", "xtask/src/affected.rs::a_record_beside_xtask_code_keeps_the_whole_xtask_suite"]
+body = '''
+**A change under `records/` runs `cargo xtask static` and the xtask tests that read records/, not the whole xtask suite; the set comes from a scan of the xtask sources at selection time, never from a kept list** (XTASK-RECORD-READERS, 2026-12-09; ruling #9761 with its two conditions; tooling only). Why: 19 of 55 non-FULL story gates on 12-08..09 ran the whole xtask suite (median 1071 s, the gates' critical path) for one to four record files. The scan (`record_readers` in xtask/src/affected.rs): an item (`fn`, `const`, `static` at indent 0-4) reads records when its code names a records path that is not a comparison operand, or the directory string bound, joined or listed; or when it names a reading item, unqualified in the same file or as `module::name` (or a `use` import) from another, to any depth, so a helper's callers count as readers. Selected: the whole unit-test module of every source whose code reads records directly, every other `#[test]` that reaches a reader, and every integration target that names records or a command whose `main.rs` arm reads. Not seen: a path assembled at run time from strings that do not spell it, trait objects, function pointers stored away from the reading item, macros and glob imports across files; `cargo xtask static` (run on every record change) checks the real tree through all of those, and the FULL train gate runs the whole suite. A record beside any file that selects the whole suite still gets the whole suite. The products are built only when a selected test may read them.
+'''
