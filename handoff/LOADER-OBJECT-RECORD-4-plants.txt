@@ -2,3 +2,7 @@
 lor4-kept-views-released | crates/boundary/src/ld/link.rs | lit:if kept { (&[][..], &[][..]) } else { (vmaps, views) } ==> if kept { (vmaps, views) } else { (vmaps, views) } | cargo test -p niji-ld --test dlsym | msg:FAILED|panicked|signal
 lor4-by-soname-any-space | crates/boundary/src/ld/dlopen.rs | lit:o.soname == Some(name) && self.in_space(j)) ==> o.soname == Some(name)) | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
 lor4-shared-no-ldso | crates/boundary/src/ld/dlopen.rs | lit:matches!(o.soname, Some(s) if s == Native::INTERP.as_bytes()) ==> matches!(o.soname.filter(|_| false), Some(s) if s == Native::INTERP.as_bytes()) | cargo test -p niji-ld --test dlopen s27_1_c_2 | msg:s27_1_c_2_dlmopen_namespaces.*(FAILED|panicked)|namespace check
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lor4-kept-views-released: CAUGHT, caught by dlsym s27_1_c_3_dlsym_long_names_any_length
+# lor4-by-soname-any-space: CAUGHT, caught by dlopen s27_1_c_2_dlmopen_namespaces
+# lor4-shared-no-ldso: CAUGHT, caught by dlopen s27_1_c_2_dlmopen_namespaces
