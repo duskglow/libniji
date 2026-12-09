@@ -1,62 +1,40 @@
-# XTASK-RECORD-READERS: handoff (leg 1, WIP)
+# XTASK-RECORD-READERS: handoff (leg 2)
 
-Branch `task/xtask-record-readers` (from origin/next e0eb6cee9). Role keke:~/w/n1 (sync with
+Branch `task/xtask-record-readers` (from origin/next e0eb6cee9), head 747f9c5f3. Role keke:~/w/n1 (sync with
 `bash ~/src/liella-ops/tools/sync_role.sh --story XTASK-RECORD-READERS --base origin/next <worktree> keke n1`).
-Decision D-X.209 (reserved through `ops reserve`; record written: records/decisions/D-X/D-X.209.toml).
+Decision D-X.209 (records/decisions/D-X/D-X.209.toml).
 
-## Done (code in xtask/src/affected.rs)
-- `record_readers(texts)` scan + `RecordReaders {units, itests}`; `Selection::xtask_readers`, `Selection::xtask_narrowed()`
-  (narrowed only while nothing sets `xtask_tests`). `Class::Records` no longer sets `xtask_tests`; it keeps
-  `static`, plus test targets / crate libs that name the file.
-- `--list` prints each narrowed filter / integration target with its reason; `--run` runs
-  `cargo test -p xtask --bins -- <filters>` (label "xtask unit tests that read records/") and
-  `cargo test -p xtask --test ..` for the integration targets; each after the products only if it may read them
-  (`narrowed_products`); `builds_products` and reverse attribution (`selects`, `forward_runs`) know the narrowed set.
-- Scan rules (doc comment on `RecordReaders`): items are fn/const/static at indent <= 4; string contents blanked
-  (`blank_strings`) for items/identifiers; a read = records path not a comparison operand, or `"records"` bound /
-  joined / in a `[..]` list (`names_records`); propagation: unqualified same-file name (`names_unqualified`) or
-  `module::name` in the item / a `use` import in the file; `super::` from a child module; main.rs = `crate::`.
-  Module-level selection for sources whose code reads directly; per-test filters elsewhere; integration targets that
-  name records or a command whose main.rs arm reads.
-- Tests added: `the_record_reader_scan_follows_helpers_and_skips_non_reads`, `blank_strings_keeps_offsets_and_code`,
-  `a_record_beside_xtask_code_keeps_the_whole_xtask_suite`; `records_select_the_xtask_tests_and_static_not_full`
-  updated (narrowed, reader modules present).
-- Plants file: handoff/XTASK-RECORD-READERS-plants.txt (7 plants: one per reader module records/compat_ids/trace/
-  layout, a helper-reached existing test (headers), a NEW reader test in kernel_index, a broken COMPAT record).
+## What the change does (xtask/src/affected.rs)
+- A change under `records/` (or a view input) no longer selects `cargo test -p xtask`. It selects `cargo xtask static`
+  plus the xtask tests that read records/, found by a scan at selection time (`record_readers`, `RecordReaders`;
+  the doc comment says what the scan reads, what it cannot see and how that is covered).
+- Narrowed only while nothing else selects the whole xtask suite (an xtask/ source in the change keeps the whole
+  suite: test `a_record_beside_xtask_code_keeps_the_whole_xtask_suite`).
+- `--list` prints each filter / integration target with its reason.
 
-## Observed (before the last two fixes; not yet re-listed)
-On D-X.57.toml the scan gave 19 unit filters (abi_prototypes::, abi_versions::, compat_ids::, layout::, oldname::,
-precheck::, records::, records::check::, records::render::, trace::, plus single tests in bench, benchrows,
-benchstage, headers) and 2 integration targets (affected_mode, transcripts). transcripts came from a false match
-(`transcript::main` vs main.rs's own `main`), fixed by `names_unqualified`; re-list to confirm it is gone (it would
-force a products build). `register` has no test that reads (its 1 test is not selected): the scan, not the note,
-decides (condition 1).
+## Decisions in force
+- Coordinator #9803 (answer to this story's challenge): these 7 plants run with `--timeout 1200`. The plants tool
+  rebuilds products traced for every `cargo xtask affected ... --run` plant, which is its own story,
+  PLANTS-NO-PRODUCTS-REBUILD. Keep both directions of condition 2; no `--only`.
+- The new code spells the quote as `QUOTE` / `'\u{22}'`: the unsafe audit's `strip` has no char literals, and a
+  `'"'` or `b'"'` flips its view of the file (this made gates 1 and 2 red on unsafe-audit).
 
-## NOT yet done / exact next step
-1. On keke (it was congested: slots queue ~15 min): `bash -s < t1.sh`-style run of
-   `cargo test -p xtask --bins -- affected::tests::records_select affected::tests::a_record_beside
-   affected::tests::the_record_reader_scan affected::tests::blank_strings affected::tests::forward`, then
-   `cargo xtask clippy`, then `cargo xtask affected --list --files records/decisions/D-X/D-X.57.toml`. The code has
-   never compiled after the last edits (blank_strings, names_unqualified, ScanItem.bare): fix compile/clippy first.
-   Note `std::iter::repeat_n` needs Rust >= 1.82 (else use `repeat(..).take(..)`).
-2. `cargo xtask static`; then jobs: gate `cargo xtask affected --run` (label e.g. xtask-record-readers-gate),
-   plants `cargo xtask plants handoff/XTASK-RECORD-READERS-plants.txt --dir <new>` (label
-   xtask-record-readers-plants), through `jobrun <label> <kind> -- ...` on keke.
-3. --list replays (label xtask-record-readers-replays) of three record-only gates, before = the logged selection
-   (~/logs/<label>.log on keke: "test: xtask unit tests (cargo test -p xtask)"), after = this branch:
-   - heap-classes-1k-4k-gate: handoff/heap-classes-1k-4k.md handoff/reports/HEAP-CLASSES-1K-4K.json records/saturation/SR-89.toml
-   - heap-growth-in-place-2-gate: crates/rt/src/heap.rs crates/rt/tests/heap_and_sync.rs handoff/heap-growth-in-place.md
-     handoff/plants/HEAP-GROWTH-IN-PLACE.plants handoff/reports/HEAP-GROWTH-IN-PLACE.json records/decisions/D-3/D-3.31.toml
-   - stdio-perf-followups-2-gate: crates/boundary/tests/s12_stdio_symbols.rs crates/core/src/printf.rs
-     crates/legacy/src/stdio_compat.rs docs/release-notes.d/STDIO-PERF-FOLLOWUPS.md handoff/STDIO-PERF-FOLLOWUPS-2.plants
-     records/decisions/D-12/D-12.35.toml
-   (found by a scan of ~/logs/*gate*.log on keke for "a record or view input" without xtask/ files).
-4. Measure the narrowed unit step's seconds vs the whole suite on the same host for the report (ruling #9761 asks
-   for minutes saved on the next 10 record-only gates after landing: owe it).
-5. Report json + hand-back (JOBS: gate, plants, replays).
+## Jobs (keke ~/logs)
+- `xtask-record-readers-gate` (ad85f3e1a), `-gate-2` (5baff856a): red on unsafe-audit only; gate-2 passed 802 tests in 10 suites.
+- `xtask-record-readers-plants`, `-plants-2`: baseline killed at 600 s (superseded by #9803).
+- `xtask-record-readers-replays` rc 0: the three record-only gates went from "xtask unit tests (cargo test -p xtask)"
+  to 19 unit filters + `--test affected_mode`; the rest of each selection is the same.
+- `xtask-record-readers-timing` (keke, one build): whole unit 1184.6 s (757 tests) vs narrowed 84.8 s (96 tests);
+  whole integration 116.8 s vs `--test affected_mode` 3.0 s.
+- Final head 747f9c5f3: `xtask-record-readers-gate-3`, `xtask-record-readers-plants-3`
+  (`--copies 1 --timeout 1200`, dir /dev/shm/claude/XTASK-RECORD-READERS/plants-4).
 
-## Left running (refused kill)
-The leg-1 check script (scratch t1.sh: the 5 affected tests, `cargo xtask clippy`, one `--list`; writes /tmp/xrr-t1.txt,
-/tmp/xrr-clippy.txt, /tmp/xrr-list1.txt, /tmp/xrr-t1.done on keke) was queued in keke slots at the end of leg 1. Stopping it
-was refused: `ssh keke 'pkill -f "affected::tests::records_select" ...'`. If /tmp/xrr-t1.done exists, read those files
-first (they test commit 49496a3bd); otherwise it may still hold a slot in the queue.
+## Status at hand-back
+Gate-3 green on 747f9c5f3 (802 tests, static ok). Plants-3 was still running (products built; baseline next).
+
+## Exact next step
+If either -3 job was still running at hand-back: read it. Gate green and 7/7 plants caught makes this COMPLETE;
+a red: fix what it names, rerun with new labels.
+
+## Owed after landing
+Ruling #9761: xtask step seconds on the next 10 record-only gates, before (this record's median per host) vs after.
