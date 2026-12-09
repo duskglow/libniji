@@ -199,8 +199,11 @@ fn walk_as<A: Arch>(b: &[u8]) -> Result<Summary, ElfError> {
         for n in d.needed() {
             needed.push(n?.to_vec());
         }
-        // The DT_SONAME the section's check noted is the walk's first (D-27.113).
-        assert_eq!(d.soname(), d.get(dt::SONAME), "noted DT_SONAME differs from the walk's");
+        // Each tag the section's check noted reads back as the walk's first (D-27.113, LD-ELF-VIEW-ONCE).
+        for tag in [dt::SONAME, dt::STRTAB, dt::FLAGS, dt::TEXTREL, dt::RELACOUNT, dt::RELA, dt::HASH, dt::VERNEED] {
+            assert_eq!(d.get(tag), d.entries().find(|e| e.tag == tag).map(|e| e.val), "noted tag {tag:#x} differs from the walk's");
+        }
+        assert_eq!(d.soname(), d.entries().find(|e| e.tag == dt::SONAME).map(|e| e.val), "noted DT_SONAME differs from the walk's");
         if let Some(off) = d.get(dt::SONAME) {
             soname = Some(d.string(off)?.to_vec());
         }
@@ -593,6 +596,30 @@ fn duplicate_strtab_or_strsz() {
         m.dynent(2, tag, 1);
         assert_eq!(err(&m), ElfError::DuplicateDynamic(tag));
     }
+}
+
+#[test]
+fn tags_past_the_noted_entries_read_by_walking() {
+    // no clause ID: threat-model rule 4 (one value per tag), for a dynamic array whose tags lie past
+    // the entries the checking pass notes by index (LD-ELF-VIEW-ONCE): the first value is still
+    // read, and a second entry is still refused.
+    let filler = 150usize;
+    let tail = [(dt::SONAME, 11u64), (dt::STRTAB, STRTAB_AT as u64), (dt::STRSZ, STRTAB.len() as u64), (dt::FLAGS, 8), (dt::FLAGS, 2), (dt::RELA, 0), (dt::RELA, 24), (dt::NULL, 0)];
+    let n = filler + tail.len();
+    let mut m = image();
+    m.b.resize(TOTAL + n * 16, 0);
+    for (i, (t, v)) in core::iter::repeat_n((0x6000_000d, 0), filler).chain(tail).enumerate() {
+        m.p64(TOTAL + i * 16, t);
+        m.p64(TOTAL + i * 16 + 8, v);
+    }
+    for (field, v) in [(P_OFFSET, TOTAL), (P_VADDR, TOTAL), (P_FILESZ, n * 16), (P_MEMSZ, n * 16)] {
+        m.ph(DYNAMIC, field, v as u64);
+    }
+    let elf = Elf::parse::<X86_64>(&m.b).unwrap();
+    let d = elf.dynamic().unwrap().unwrap();
+    assert_eq!((d.soname(), d.get(dt::SONAME)), (Some(11), Some(11)));
+    assert_eq!(d.get(dt::FLAGS), Some(8), "the first of two DT_FLAGS");
+    assert_eq!(d.rela::<X86_64>().err(), Some(ElfError::DuplicateDynamic(dt::RELA)));
 }
 
 #[test]
