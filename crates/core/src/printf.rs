@@ -19,6 +19,9 @@ use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Float, Format, Rounding};
 use crate::num::format::{self as nf, Case, Sink, Style};
 
+mod walk;
+pub use walk::{skim, walk, ByIndex, InOrder, Skim, Source, VaArgs};
+
 /// Conversion flags.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Flags {
@@ -824,6 +827,11 @@ pub trait Unit: Copy + Default + PartialEq + core::fmt::Debug + Into<u32> {
     fn from_wide(env: &dyn Env, wide: &[i32], max: Option<usize>, out: &mut impl Units<Self>) -> Result<()>;
     /// A character argument of `%c` (a byte) in this unit.
     fn from_byte(env: &dyn Env, b: u8, out: &mut impl Units<Self>) -> Result<()>;
+    /// Write `s` to `out`: text the library produces (digits, signs, `0x`, `(null)`, padding),
+    /// all ASCII, so wide output widens each byte to its code point without a decode (wide
+    /// characters are ISO 10646 values, C17 7.29.1); byte output writes `s` as it is, which is
+    /// also how a narrow `%s` argument's bytes reach byte output.
+    fn put_ascii<O: Out<Self>>(out: &mut O, s: &[u8]);
 }
 
 impl Unit for u8 {
@@ -864,6 +872,11 @@ impl Unit for u8 {
     fn from_byte(_: &dyn Env, b: u8, out: &mut impl Units<u8>) -> Result<()> {
         out.push(b)
     }
+
+    #[inline(always)]
+    fn put_ascii<O: Out<u8>>(out: &mut O, s: &[u8]) {
+        out.put(s);
+    }
 }
 
 impl Unit for u32 {
@@ -899,6 +912,17 @@ impl Unit for u32 {
     fn from_byte(env: &dyn Env, b: u8, out: &mut impl Units<u32>) -> Result<()> {
         let c = env.decode(&[b]).map_or(u32::from(b), |(c, _)| c);
         out.push(c)
+    }
+
+    #[inline]
+    fn put_ascii<O: Out<u32>>(out: &mut O, s: &[u8]) {
+        let mut wide = [0u32; 32];
+        for chunk in s.chunks(wide.len()) {
+            for (w, &b) in wide.iter_mut().zip(chunk) {
+                *w = u32::from(b);
+            }
+            out.put(wide.get(..chunk.len()).unwrap_or(&[]));
+        }
     }
 }
 
@@ -1154,93 +1178,104 @@ pub fn render_from<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parse
     }
     let mut total = before;
     let mut body: Field<U> = Field::new();
+    for piece in parsed.pieces.iter() {
+        match *piece {
+            Piece::Text(a, b) | Piece::Bad(a, b) => {
+                let s = fmt.get(a..b).unwrap_or(&[]);
+                out.put(s);
+                total += s.len();
+            }
+            Piece::Truncated => return Err(Errno::EINVAL),
+            Piece::Conv(c) => conv_piece(fmt, c, args, env, out, &mut total, &mut body)?,
+        }
+    }
+    Ok(total)
+}
+
+/// One conversion of [`render_from`] (or of the one-pass walk's general arm), its arguments
+/// in `args`: the field built in `body` (cleared first), padded and written to `out`, `total`
+/// counting the units output (what `%n` stores).
+#[inline(always)]
+fn conv_piece<U: Unit, O: Out<U>>(fmt: &[U], c: Conv, args: &[Arg], env: &mut dyn Env, out: &mut O, total: &mut usize, body: &mut Field<U>) -> Result<()> {
+    body.clear();
     let emit = |s: &[U], out: &mut O, total: &mut usize| {
         out.put(s);
         *total += s.len();
     };
-    for piece in parsed.pieces.iter() {
-        match *piece {
-            Piece::Text(a, b) | Piece::Bad(a, b) => emit(fmt.get(a..b).unwrap_or(&[]), out, &mut total),
-            Piece::Truncated => return Err(Errno::EINVAL),
-            Piece::Conv(c) => {
-                body.clear();
-                let mut left = c.flags.left;
-                let width = count(c.width, args, true, &mut left).unwrap_or(0);
-                let prec = count(c.prec, args, false, &mut left);
-                // Whether zero padding applies.
-                let mut zero_ok = c.flags.zero && !left;
-                if c.custom {
-                    // A registered handler's output is the whole field; what it wrote stays
-                    // even when it declines or fails.
-                    let call = Call { conv: &c, width, prec, left, wide: U::WIDE, args: args.get(c.arg..c.arg + c.nargs).unwrap_or(&[]) };
-                    let outcome = env.custom(&call)?;
-                    let (Custom::Done(written) | Custom::Declined(written) | Custom::Failed(written, _)) = &outcome;
-                    for &u in written.iter() {
-                        emit(&[U::from_raw(u)], out, &mut total);
-                    }
-                    match outcome {
-                        Custom::Done(_) => continue,
-                        Custom::Failed(_, e) => return Err(e),
-                        Custom::Declined(_) if !is_conversion(c.letter) => {
-                            emit(fmt.get(c.span.0..c.span.1).unwrap_or(&[]), out, &mut total);
-                            continue;
-                        }
-                        Custom::Declined(_) => {}
-                    }
-                }
-                let letter = u8::try_from(c.letter).unwrap_or(0);
-                match letter {
-                    b'n' => {
-                        let addr = usize::try_from(int_arg(args, c.arg)).unwrap_or(0);
-                        env.store_count(addr, c.len, total);
-                        continue;
-                    }
-                    b'd' | b'i' | b'u' | b'o' | b'x' | b'X' | b'b' | b'B' | b'f' | b'F' | b'e' | b'E' | b'g' | b'G' | b'a' | b'A' | b'c' | b'C' | b's' | b'S' | b'p' | b'm' => {}
-                    _ => {
-                        // Not reached: only conversions and registered letters are parsed as
-                        // conversions, and a declined registered letter is output above.
-                        emit(fmt.get(c.span.0..c.span.1).unwrap_or(&[]), out, &mut total);
-                        continue;
-                    }
-                }
-                let mut b = Building { body: &mut body, out, width, spilled: false };
-                let prefix_len = field(&c, letter, prec, args, env, &mut b, &mut zero_ok)?;
-                let spilled = b.spilled;
-                if !body.complete() {
-                    if spilled {
-                        // Longer than the inline field and its width: already output.
-                        total = total.saturating_add(body.len());
-                        continue;
-                    }
-                    // Longer than the inline field and wider: produced again, straight to the
-                    // output.
-                    let n = long_field(&c, letter, prec, args, env, out, Long { width, left, zero_ok, prefix: prefix_len, len: body.len() })?;
-                    total = total.saturating_add(n);
-                    continue;
-                }
-                // Padding.
-                let pad = width.saturating_sub(body.len());
-                if pad == 0 {
-                    emit(&body, out, &mut total);
-                } else if left {
-                    emit(&body, out, &mut total);
-                    fill(out, U::ascii(b' '), pad);
-                    total += pad;
-                } else if zero_ok {
-                    let split = prefix_len.min(body.len());
-                    emit(body.get(..split).unwrap_or(&[]), out, &mut total);
-                    fill(out, U::ascii(b'0'), pad);
-                    total += pad;
-                    emit(body.get(split..).unwrap_or(&[]), out, &mut total);
-                } else {
-                    fill(out, U::ascii(b' '), pad);
-                    total += pad;
-                    emit(&body, out, &mut total);
-                }
+    let mut left = c.flags.left;
+    let width = count(c.width, args, true, &mut left).unwrap_or(0);
+    let prec = count(c.prec, args, false, &mut left);
+    // Whether zero padding applies.
+    let mut zero_ok = c.flags.zero && !left;
+    if c.custom {
+        // A registered handler's output is the whole field; what it wrote stays
+        // even when it declines or fails.
+        let call = Call { conv: &c, width, prec, left, wide: U::WIDE, args: args.get(c.arg..c.arg + c.nargs).unwrap_or(&[]) };
+        let outcome = env.custom(&call)?;
+        let (Custom::Done(written) | Custom::Declined(written) | Custom::Failed(written, _)) = &outcome;
+        for &u in written.iter() {
+            emit(&[U::from_raw(u)], out, total);
+        }
+        match outcome {
+            Custom::Done(_) => return Ok(()),
+            Custom::Failed(_, e) => return Err(e),
+            Custom::Declined(_) if !is_conversion(c.letter) => {
+                emit(fmt.get(c.span.0..c.span.1).unwrap_or(&[]), out, total);
+                return Ok(());
             }
+            Custom::Declined(_) => {}
         }
     }
-    Ok(total)
+    let letter = u8::try_from(c.letter).unwrap_or(0);
+    match letter {
+        b'n' => {
+            let addr = usize::try_from(int_arg(args, c.arg)).unwrap_or(0);
+            env.store_count(addr, c.len, *total);
+            return Ok(());
+        }
+        b'd' | b'i' | b'u' | b'o' | b'x' | b'X' | b'b' | b'B' | b'f' | b'F' | b'e' | b'E' | b'g' | b'G' | b'a' | b'A' | b'c' | b'C' | b's' | b'S' | b'p' | b'm' => {}
+        _ => {
+            // Not reached: only conversions and registered letters are parsed as
+            // conversions, and a declined registered letter is output above.
+            emit(fmt.get(c.span.0..c.span.1).unwrap_or(&[]), out, total);
+            return Ok(());
+        }
+    }
+    let mut b = Building { body: &mut *body, out, width, spilled: false };
+    let prefix_len = field(&c, letter, prec, args, env, &mut b, &mut zero_ok)?;
+    let spilled = b.spilled;
+    if !body.complete() {
+        if spilled {
+            // Longer than the inline field and its width: already output.
+            *total = total.saturating_add(body.len());
+            return Ok(());
+        }
+        // Longer than the inline field and wider: produced again, straight to the
+        // output.
+        let n = long_field(&c, letter, prec, args, env, out, Long { width, left, zero_ok, prefix: prefix_len, len: body.len() })?;
+        *total = total.saturating_add(n);
+        return Ok(());
+    }
+    // Padding.
+    let pad = width.saturating_sub(body.len());
+    if pad == 0 {
+        emit(body, out, total);
+    } else if left {
+        emit(body, out, total);
+        fill(out, U::ascii(b' '), pad);
+        *total += pad;
+    } else if zero_ok {
+        let split = prefix_len.min(body.len());
+        emit(body.get(..split).unwrap_or(&[]), out, total);
+        fill(out, U::ascii(b'0'), pad);
+        *total += pad;
+        emit(body.get(split..).unwrap_or(&[]), out, total);
+    } else {
+        fill(out, U::ascii(b' '), pad);
+        *total += pad;
+        emit(body, out, total);
+    }
+    Ok(())
 }
 
 /// Conversion `c` (of `letter`, one [`render`] produces) with precision `prec`, before padding,
