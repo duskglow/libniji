@@ -433,3 +433,12 @@ text = '^lint: RESULT errors=10 warnings=(50|40)$'
 serial = '^2026-12-08\.2$'
 reason = "lintian warnings 50 -> 40 with the same 10 errors, and only removals: libc-bin's no-manual-page for usr/bin/zdump and usr/sbin/zic (zic(8) and zdump(8) now packaged) and libc6's 8 lacks-unversioned-link-to-shared-library tags (now overridden for the linker-script and compat names), both PKG-LINTIAN-ZIC; no tag was added"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-49"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((555624|565272) bytes\); debug files installed: 26$'
+serial = '^2026-12-08\.2$'
+reason = "the loader's debug file 555624 -> 565272 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 88868953ac9816a6... at 2026-12-08.1, 4bc32e793ba6bc4f... at 2026-12-08.2; niji-ld, niji-boundary and niji-rt changed with COMPAT19-ALLOWLIST, LOCALE-ADDRESS-SPACE-2/-3 and THREAD-SMALL-PARITY among others), so its debug file changes size, as A-17, A-21 and A-40"
+ref = "RELEASE-SNAPSHOT-1209A"
