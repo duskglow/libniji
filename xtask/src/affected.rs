@@ -3298,6 +3298,9 @@ fn qualified_names(code: &str) -> HashSet<(String, String)> {
     out
 }
 
+/// The double quote as a byte: a quote byte literal reads as the start of a string to the unsafe audit's `strip`.
+const QUOTE: u8 = 0x22;
+
 /// `code` with the contents of its string and character literals (`"…"`, `r#"…"#`, `b"…"`, `'x'`) blanked to spaces,
 /// newlines kept, so byte offsets agree: a name or a `fn` inside a string (a test's source fixture) is not code.
 fn blank_strings(code: &str) -> String {
@@ -3310,8 +3313,8 @@ fn blank_strings(code: &str) -> String {
         if raw {
             let at = i + if b[i] == b'b' { 2 } else { 1 };
             let hashes = b[at..].iter().take_while(|&&c| c == b'#').count();
-            if b.get(at + hashes) == Some(&b'"') {
-                let close: Vec<u8> = std::iter::once(b'"').chain(std::iter::repeat_n(b'#', hashes)).collect();
+            if b.get(at + hashes) == Some(&QUOTE) {
+                let close: Vec<u8> = std::iter::once(QUOTE).chain(std::iter::repeat_n(b'#', hashes)).collect();
                 let start = at + hashes + 1;
                 let end = b[start..].windows(close.len()).position(|w| w == close.as_slice()).map_or(b.len(), |p| start + p);
                 blank(&mut out, start, end);
@@ -3320,9 +3323,9 @@ fn blank_strings(code: &str) -> String {
             }
         }
         match b[i] {
-            b'"' => {
+            QUOTE => {
                 let mut j = i + 1;
-                while j < b.len() && b[j] != b'"' {
+                while j < b.len() && b[j] != QUOTE {
                     j += if b[j] == b'\\' { 2 } else { 1 };
                 }
                 let j = j.min(b.len());
