@@ -605,6 +605,18 @@ fn routed_alloc(size: usize, zero: bool) -> usize {
     p.expose_provenance()
 }
 
+/// `size` bytes, 16-aligned, from the reserve once routed (0 when not routed or the reserve is
+/// full): for the one record the library must make even when the replacing allocator refuses, a
+/// standard stream's slot (D-12.17, T22: a program out of memory can still report). Without
+/// routing the library's allocations reach the reserve by themselves. Such a block is never
+/// released (a standard stream's slot stays), so it never reaches the replacement's `free`.
+#[cold]
+#[inline(never)]
+pub(crate) fn routed_reserve(size: usize) -> *mut core::ffi::c_void {
+    let a = if routed() { reserve_alloc(size, 16) } else { 0 };
+    core::ptr::with_exposed_provenance_mut(a)
+}
+
 /// The release path's reserve test with the routing bound ([`RESERVE_LAST`]): true for a block
 /// of the reserve, and for every block once routed.
 #[inline(always)]

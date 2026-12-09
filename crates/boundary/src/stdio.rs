@@ -213,7 +213,11 @@ fn new_slot(from: Source) -> KResult<usize> {
         if let Some(fp) = reuse_slot() {
             return Ok(fp);
         }
-        TryBox::new(fresh_slot())?.leak()
+        match TryBox::new(fresh_slot()) {
+            Ok(b) => b.leak(),
+            // Routed and the replacement refused: the reserve (a standard stream's slot, T22).
+            Err(_) => conv::fresh_value(crate::heap::routed_reserve(size_of::<Slot>()), fresh_slot()).ok_or(Errno::ENOMEM)?,
+        }
     };
     let fp = addr_of(&*slot);
     if let (Some(l), Some(e)) = (slot.file.get(word::LOCK), slot.file.get(word::EXT)) {
