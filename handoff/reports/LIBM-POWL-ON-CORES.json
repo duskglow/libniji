@@ -1,28 +1,60 @@
 {
   "task": "LIBM-POWL-ON-CORES",
-  "result": "x87 powl composed from the L and E cores (wide_core interface) with a |y ln x|-scaled bound (D-10.138): 100,751 -> 1,439 instructions per call (glibc 666), 296 ns vs glibc 381 ns on Ivy Bridge; 0 mismatches in 4M 4-mode calls",
+  "result": "x87 powl composed from the L and E cores (wide_core interface) with a |y ln x|-scaled bound (D-10.138): 100,751 -> 1,442 instructions per call (glibc 666), 296 ns vs glibc 381 ns on Ivy Bridge; 0 mismatches in 4M 4-mode calls",
   "branch": "task/libm-powl-on-cores",
   "head": null,
   "jobs": [
-    {"host": "shiki", "label": "libm-powl-on-cores-gate-2"},
-    {"host": "shiki", "label": "libm-powl-on-cores-plants-2"},
-    {"host": "shiki", "label": "libm-powl-on-cores-counts-after-3"},
-    {"host": "shiki", "label": "libm-powl-on-cores-counts-before"},
-    {"host": "shiki", "label": "libm-powl-on-cores-unit-4"},
-    {"host": "kotori", "label": "libm-powl-on-cores-timing-2"}
+    {
+      "host": "shiki",
+      "label": "libm-powl-on-cores-gate-2"
+    },
+    {
+      "host": "shiki",
+      "label": "libm-powl-on-cores-plants-2"
+    },
+    {
+      "host": "shiki",
+      "label": "libm-powl-on-cores-counts-after-3"
+    },
+    {
+      "host": "shiki",
+      "label": "libm-powl-on-cores-counts-before"
+    },
+    {
+      "host": "shiki",
+      "label": "libm-powl-on-cores-unit-4"
+    },
+    {
+      "host": "kotori",
+      "label": "libm-powl-on-cores-timing-2"
+    }
   ],
   "rulings": [],
   "informational": [
     "Fallback rates (long sweep, 10^6 operand pairs, 4*10^6 calls): 0 refused by the rounding test; 742,676 calls had results outside the normal range by design of the draws (overflow now settled on the cores; subnormal results still take mp). Worst error 0.47 of the stated bound.",
     "The bound: for |z| < 2^k, 2^(k - 103.18) + 2^-110.3 relative, tested as 2^(k + 25) + 2^18 + 4 units of the last place; a fixed 2^-92 holds only below |z| = 2^11 (D-10.138).",
     "Timing (kotori, Ivy Bridge, staged at 6242ef647; the final head adds only an out-of-line call for the 128-bit E argument): powl 296.4 ns vs glibc 381.5 ns (0.78). Before: 28,529 ns on the build host.",
-    "Widening wide_core::exp first cost coshl 800 -> 832 instructions (no longer inlined); fixed in 68c9a0dc8 by keeping the 128-bit path out of line (counts-after-3 checks it).",
+    "Widening wide_core::exp first cost coshl 800 -> 832 instructions (no longer inlined); fixed in 68c9a0dc8 by keeping the 128-bit path out of line: counts-after-3 shows 0 of 179 cbench_libm rows above +0.5% against the before run.",
     "Proposed stories: subnormal powl results onto the cores (subnormal-aware rounding of the E result); powf128 onto the three-limb tier. M3 must re-derive pow_err from its L bound.",
     "Still 2.2x glibc in instructions (integer E/L tiers, ~600 each); M3's double-double core is the next lever."
   ],
   "refused": [],
   "impact": [
-    {"kind": "perf", "what": "powl cbench_libm per call", "before": 100751.2, "after": 1439.1, "unit": "instr/call", "measured": true},
-    {"kind": "perf", "what": "powl cbench_libm time on Ivy Bridge (glibc 381.5)", "before": null, "after": 296.4, "unit": "ns/call", "measured": true}
+    {
+      "kind": "perf",
+      "what": "powl cbench_libm per call",
+      "before": 100751.2,
+      "after": 1441.8,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "powl cbench_libm time on Ivy Bridge (glibc 381.5)",
+      "before": null,
+      "after": 296.4,
+      "unit": "ns/call",
+      "measured": true
+    }
   ]
 }

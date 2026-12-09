@@ -24,9 +24,10 @@ Branch `task/libm-powl-on-cores`, stacked on `task/libm-ld-heads-on-cores` (M1, 
   11300]`, negative `x` with integral `y`): 0 mismatches, 0 refused by the test, 742,676 calls with results outside
   the normal range (overflow settled on the cores; subnormal results to `mp`), worst error 0.47 of the stated bound.
   Job `libm-powl-on-cores-unit-4` (head before the `coshl` fix; the fix moves code only).
-* Counts (`cbench_libm`, instructions per call): powl 100,751.2 → 1,439.1 (glibc 665.7); build-host cycles 1,053 vs
-  glibc 1,111. Before: job `libm-powl-on-cores-counts-before` (M1 head `1e8829adf`); after: see the report.
-* Plants 13/13 caught (`handoff/LIBM-POWL-ON-CORES-plants.txt`).
+* Counts (`cbench_libm`, instructions per call): powl 100,751.2 → 1,441.8 (glibc 665.7); 0 of 179 rows above +0.5%.
+  Before: `libm-powl-on-cores-counts-before` (M1 head `1e8829adf`); after: `libm-powl-on-cores-counts-after-3`.
+* Timing (kotori, Ivy Bridge, `libm-powl-on-cores-timing-2`, staged at `6242ef647`): powl 296.4 ns vs glibc 381.5.
+* Gate `libm-powl-on-cores-gate-2` green; plants 13/13 caught (`libm-powl-on-cores-plants-2`).
 
 ## Open / next
 
