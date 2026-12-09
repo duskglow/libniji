@@ -531,13 +531,19 @@ unsafe impl GlobalAlloc for Niji {
 //   routed, the fast path reads the word directly (`OwnPages`, as `malloc`'s); at any other value
 //   the cache word is withheld from the library's own allocations and they take
 //   `rust_alloc_gated`, where the routing test is.
-// Its three states: `RESERVE_OPEN + 1` (closed: before `thread::init_initial`, and for good in a
-// process another library started), `RESERVE_OPEN` (open), at least `usize::MAX - 1` (routed).
-// Both bounds below the routed state cover every block the reserve hands out (`reserve_alloc`
-// starts each at a multiple of 8 from its page-aligned base, so at an offset of at most
-// `RESERVE - 8`) and no byte past it. `route_internal` (in `early_init`) and `open_own_fast` (in
-// `thread::init_initial`) are the only writers; both run at most once, on the initial thread,
-// before any other thread exists.
+// Its states: `RESERVE_OPEN + 1` (closed: before `thread::init_initial`, and for good in a
+// process another library started), `RESERVE_OPEN` (open), at least `usize::MAX - 1` (routed),
+// and in a static program, until the question is first asked, `RESERVE_OPEN + 3` and
+// `RESERVE_OPEN + 2` (undecided; closed, and closed after `open_own_fast`). A static start makes
+// no route decision (`defer_route_static`, one store): the first reader that needs the answer
+// ([`routed`]: the gated allocation path, the locale arena, the standard streams' reserve) or the
+// first thread creation ([`settle_route`]) asks once ([`settle_cold`]) and the word becomes
+// closed, open or routed. Every bound below the routed state covers every block the reserve
+// hands out (`reserve_alloc` starts each at a multiple of 8 from its page-aligned base, so at an
+// offset of at most `RESERVE - 8`) and no byte past it. `route_internal` (in `early_init`),
+// `defer_route_static` (in `runtime::start`), `open_own_fast` (in `thread::init_initial`) and
+// `settle_cold` are the only writers; each runs at most once, on the only thread (`settle_cold`
+// at the latest before the first thread creation).
 
 /// [`RESERVE_LAST`] with the allocation fast path open: the offset of the last 8-byte slot of the
 /// reserve.
@@ -555,7 +561,7 @@ pub(crate) fn route_internal() {
 /// Open the fast path of the library's own allocations unless they are routed:
 /// `thread::init_initial`, once, when the runtime owns the initial thread's block. One
 /// subtraction whatever the state: closed becomes [`RESERVE_OPEN`], routed stays above the
-/// reserve (`usize::MAX - 1`). At most once per process (each `runtime::start` instance calls
+/// reserve (`usize::MAX - 1`), undecided becomes its second undecided state. At most once per process (each `runtime::start` instance calls
 /// `init_initial` once): a second call would close the fast path and cut the reserve's last slot
 /// from the release bound.
 #[inline(always)]
@@ -563,10 +569,49 @@ pub(crate) fn open_own_fast() {
     RESERVE_LAST.fetch_sub(1, Relaxed);
 }
 
-/// Whether the library's own allocations are routed ([`route_internal`] ran).
+/// [`RESERVE_LAST`] in a static program before the route is decided, before `open_own_fast`
+/// (which lowers it to the second undecided state, `RESERVE_OPEN + 2`).
+const RESERVE_UNDECIDED: usize = RESERVE_OPEN + 3;
+
+/// A static program's start (`runtime::start`, before `thread::init_initial` and before the
+/// library's first allocation; ruling #7583): the route is decided when first needed, not here,
+/// so a start that never allocates for itself pays one store for it.
+#[inline(always)]
+pub(crate) fn defer_route_static() {
+    RESERVE_LAST.store(RESERVE_UNDECIDED, Relaxed);
+}
+
+/// Decide an undecided route now: before the first thread creation (`thread::create_inner`), so
+/// that [`settle_cold`] only ever runs while the process has one thread. One compare otherwise.
+#[inline(always)]
+pub(crate) fn settle_route() {
+    let _ = settled_last();
+}
+
+/// [`RESERVE_LAST`], first deciding the route if it is undecided.
+#[inline(always)]
+fn settled_last() -> usize {
+    let v = reserve_last();
+    if v.wrapping_sub(RESERVE_OPEN + 2) < 2 { settle_cold(v) } else { v }
+}
+
+/// Decide the undecided route `v` of a static program (`caller_alloc::family_replaced_static`):
+/// routed, else two states down (closed before `open_own_fast`, open after it). Runs while the
+/// process has one thread ([`settle_route`] before the first creation); a signal handler that
+/// interrupts it on that thread computes and stores the same answer.
+#[cold]
+#[inline(never)]
+fn settle_cold(v: usize) -> usize {
+    let n = if caller_alloc::family_replaced_static() { usize::MAX } else { v - 2 };
+    RESERVE_LAST.store(n, Relaxed);
+    n
+}
+
+/// Whether the library's own allocations are routed ([`route_internal`] ran, or a static
+/// program's deferred decision answered yes).
 #[inline(always)]
 pub(crate) fn routed() -> bool {
-    reserve_last() > RESERVE
+    settled_last() > RESERVE
 }
 
 /// Whether the library's own allocations take the fast path through the thread block's cache
@@ -582,9 +627,11 @@ fn own_fast_open() -> bool {
 fn reserve_last() -> usize {
     // UNSAFE(process-flag): a write-once routing bound and gate, read without an atomic (#7708).
     #[allow(unsafe_code)]
-    // UNSAFE(process-flag) SAFETY: `route_internal` and `open_own_fast` are the only writers of
-    // `RESERVE_LAST`; each runs at most once, on the initial thread (`early_init`,
-    // `thread::init_initial`), before the runtime or the program creates any other thread; every
+    // UNSAFE(process-flag) SAFETY: `route_internal`, `defer_route_static`, `open_own_fast` and
+    // `settle_cold` are the only writers of `RESERVE_LAST`; each runs at most once, on the initial
+    // thread (`early_init`, `runtime::start`, `thread::init_initial`, the first reader of an
+    // undecided route), before the runtime or the program creates any other thread
+    // (`thread::create_inner` settles the route before its clone); every
     // later thread starts after those stores (thread creation orders them) and a fork child copies
     // the settled word, so no store runs concurrently with this read (no data race). The pointer
     // is a static's, always valid and aligned for a `usize`.

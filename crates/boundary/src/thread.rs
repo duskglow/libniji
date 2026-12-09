@@ -1232,6 +1232,9 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     #[cfg(feature = "runtime")]
     crate::cancel::install();
     me.multiple_threads.store(1, Relaxed);
+    // A static program's undecided allocation route is decided while this is the only thread
+    // (ruling #7583; `heap::settle_route`): its word is written by one thread only.
+    crate::heap::settle_route();
     SINGLE_THREADED.store(0, Release);
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).

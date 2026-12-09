@@ -137,7 +137,7 @@ extern const char niji_own_calloc[] __asm__("__niji_libc_calloc") __attribute__(
 extern const char niji_own_realloc[] __asm__("__niji_libc_realloc") __attribute__((weak, visibility("hidden")));
 extern const char niji_own_free[] __asm__("__niji_libc_free") __attribute__((weak, visibility("hidden")));
 
-/* A static program (libc.a; `caller_alloc::decide_route_static`, ruling #7583): nonzero when
+/* A static program (libc.a; `caller_alloc::family_replaced_static`, ruling #7583): nonzero when
  * `malloc`, `calloc`, `realloc` or `free` is not the library's own definition, i.e. the program
  * defines it (its strong definition overrode libc.a's weak one at link time). Each address is a
  * link-time constant (`lea`): no GOT entry stays in the program (D-X.140). Without libc.a's own

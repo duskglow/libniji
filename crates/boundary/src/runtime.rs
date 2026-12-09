@@ -627,8 +627,10 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     let mut pie = None;
     if static_program {
         // Before the library's first allocation (ruling #7583): a program that defines the malloc
-        // family gets the library's own allocations, as `early_init` decides for a dynamic one.
-        crate::caller_alloc::decide_route_static();
+        // family gets the library's own allocations, as `early_init` decides for a dynamic one;
+        // asked when first needed (`heap::settle_cold`), so a start that never allocates for
+        // itself does not ask.
+        crate::heap::defer_route_static();
         let (prog, relocated) = initial_thread::<PIE>(&aux);
         pie = relocated;
         crate::thread::set_tls_image(prog.tls);
