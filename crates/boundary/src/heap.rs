@@ -1352,6 +1352,16 @@ pub fn perturb_from_start(tunable: Option<u8>) {
     }
 }
 
+/// The heap's kept empty slabs per shard from the tunable `niji.malloc.keep_empty_slabs`
+/// (D-3.33; unset or a secure process: the default). Inlined into both instances of
+/// `runtime::start`, as [`perturb_from_start`].
+#[inline(always)]
+pub fn keep_empty_from_start(tunable: Option<usize>) {
+    if let Some(n) = tunable {
+        HEAP.set_keep_empty(n);
+    }
+}
+
 /// Text written to a stream a line at a time (`malloc_stats`, `malloc_info`), without
 /// allocating; the first failure is kept.
 struct StreamLines {

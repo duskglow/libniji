@@ -83,6 +83,7 @@ fn tunable(o: &mut Out, name: &[u8], value: u64, (min, max): (u64, u64), hex: bo
 pub(super) fn tunables(text: Option<&[u8]>, secure: bool) -> ! {
     let t = text.map(|t| Tunables::parse(t, secure)).unwrap_or_default();
     let perturb = text.and_then(|t| Tunables::malloc_perturb(t, secure)).unwrap_or(0);
+    let keep_empty = text.and_then(|t| Tunables::malloc_keep_empty_slabs(t, secure)).unwrap_or(niji_rt::heap::KEEP_EMPTY);
     let flag = |v: Option<bool>, default: bool| u64::from(v.unwrap_or(default));
     let size = |v: Option<usize>| v.and_then(|v| u64::try_from(v).ok()).unwrap_or(0);
     let mut o = Out::new();
@@ -105,6 +106,7 @@ pub(super) fn tunables(text: Option<&[u8]>, secure: bool) -> ! {
     o.put(b"\n");
     tunable(&mut o, b"niji.cpu.rep_movsb_threshold", size(t.rep_movsb_threshold), (0x100, u64::MAX), true);
     tunable(&mut o, b"niji.cpu.rep_stosb_threshold", size(t.rep_stosb_threshold), (1, u64::MAX), true);
+    tunable(&mut o, b"niji.malloc.keep_empty_slabs", size(Some(keep_empty)), (0, size(Some(niji_rt::heap::KEEP_EMPTY_MAX))), false);
     tunable(&mut o, b"niji.malloc.perturb", u64::from(perturb), (0, 255), false);
     tunable(&mut o, b"niji.pthread.rseq", flag(t.rseq, true), (0, 1), false);
     o.flush();
