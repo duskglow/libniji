@@ -1,7 +1,24 @@
 # LIBM-POWL-ON-CORES (design (d) step M2): handoff
 
-Branch `task/libm-powl-on-cores`, stacked on `task/libm-ld-heads-on-cores` (M1, not landed yet). Code head
-`68c9a0dc8` (the handoff/report commit follows it). Decision D-10.138.
+Branch `task/libm-powl-on-cores-2` (continues `task/libm-powl-on-cores`; M1 has landed on next). Code head
+`68c9a0dc8`, unchanged in the -2 run (handoff and report commits follow it). Decision D-10.138.
+
+## LIBM-POWL-ON-CORES-2: the CI red (startup_instr_c 2249 > 2237 on keke)
+
+* Not this branch's cost, measured on shiki (Haswell), `cargo xtask startup-pair`, 5 rounds per side, exact (job
+  `libm-powl-on-cores-2-startpair`): merge base `1e8829adf` 2265 vs head 2265 (+0); next `e0eb6cee9` 2265 vs
+  next + branch (`git merge-tree` tree `3e2b925`, what the train built) 2265 (+0). The other start-up rows got
+  cheaper: printf/setloc/wctype −121..−122 (base vs head), −495..−515 (next vs merged).
+* The branch touches only `crates/math` (powl); nothing it changes runs at start-up. The merged static
+  `cbench_startup` binary still lays out differently (`.text` −3264 B, `.rodata` one page lower and +16 B, `.bss`
+  −48 B), and the limit row exists only for keke's EPYC 7551 with 2 instructions of headroom (2235 measured on
+  12-01). The same row went red on keke for unrelated trains: STDIO-PERF-FOLLOWUPS-2 2241, STATIC-MALLOC-INTERNAL-2 +
+  GATE-VARIANT-BUILD-OVERLAP 2259, SPEC-ABI-TABLES-REPRO-2 2249, the 14:32 train 2249; next alone passed.
+  So the EPYC count moves with the layout (cause not pinned: no probe run on keke, not this run's role).
+* Flag #9778 (ruling): treat as LAYOUT-JITTER; hold until the row's layout sensitivity is fixed or a keke
+  measurement of next vs next + branch decides. Do not change powl or the limit to chase it.
+* Exact next step: on the coordinator's answer, either re-queue as is, or (if a keke pair is wanted) run
+  `cargo xtask startup-pair --base <next tree> --head <next + branch tree> --rows startup_instr_c` on an EPYC 7551.
 
 ## What changed
 
