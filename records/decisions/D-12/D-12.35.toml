@@ -1,0 +1,10 @@
+id = "D-12.35"
+section = "s12"
+spec = "§12.3, §12.6"
+ann = "—"
+status = "active"
+story = "STDIO-PERF-FOLLOWUPS"
+date = "2026-12-09"
+body = '''
+**Grouped and locale-digit numbers are streamed; the stream list and `fclose` take their locks without atomics while the process has one thread** (STDIO-PERF-FOLLOWUPS). (1) `printf`'s `'` and `I` flags rebuild the formatter's text as it is made (sign, grouping from the radix by the `LC_NUMERIC` grouping list, the locale's digits): no memory for any length. Integer digits that arrive in one piece are streamed; otherwise they are held in a stack room sized from a bound on their count (64 bytes below about 2^186, else 320); a floating value whose integer digits pass the room (only `long double` passes 320) is formatted twice, the first pass counting them. Output unchanged (checked against the previous implementation in every check locale). (2) `fopen`/`fclose` take the open-streams list lock and `fclose` the stream lock with a plain load and store while MUTEX-2's single-thread flag is set (cleared for good before a thread is created), as the mutex fast paths do; the flag is asked again at release (a cookie function may create a thread).
+'''
