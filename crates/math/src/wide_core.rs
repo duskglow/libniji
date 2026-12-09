@@ -133,11 +133,16 @@ pub(crate) fn sqrt(a: V, hw: impl Fn(f64) -> f64) -> Option<V> {
 /// 2^-49`, same sign), and `e^x = e^h·(1 + l + l²/2)` (the next term below `2^-149`). In units
 /// `2^-127`, `|l|` truncated (1 unit), `l²/2` by `mulhi` (2 units): the factor within `2^-125.4`
 /// relative; the product adds `2^-126`: `2^-110.4 + 2^-124.7 < 2^-110.3`.
+#[inline]
 pub(crate) fn exp(x: V) -> Option<V> {
+    if x.m as u64 == 0 { e_core(x, false) } else { exp_wide(x) }
+}
+
+/// [`exp`] for an `x` of more than 64 bits, kept out of line: the heads on exact arguments
+/// (`coshl`) keep their inlined path.
+#[inline(never)]
+fn exp_wide(x: V) -> Option<V> {
     let lo = x.m as u64;
-    if lo == 0 {
-        return e_core(x, false);
-    }
     let r = e_core(V { m: x.m ^ u128::from(lo), ..x }, false)?;
     // |l| = lo·2^x.e in units 2^-127: x.e <= -114 (|x| < 2^14), so below 2^77.
     let sh = x.e + 127;
