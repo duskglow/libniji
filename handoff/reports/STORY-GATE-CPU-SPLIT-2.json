@@ -1,0 +1,12 @@
+{"task": "STORY-GATE-CPU-SPLIT-2",
+ "result": "xtask step is a fixed, CPU-allotment-bound cost (keke 4-CPU runs 1540 s median vs 584-612 s on 6/12 CPUs); a records/-only change selects it in 19 of 55 non-FULL story gates (349 step-min in two days, critical path in 22 of 25); narrowing #9761 accepted (brief XTASK-RECORD-READERS); briefs for #9713 (measure-then-shard) and #9714 (reach measurement)",
+ "branch": "task/story-gate-cpu-split-2", "head": "3e7bc744d",
+ "jobs": [],
+ "rulings": [
+  {"item": "#9761 narrow the xtask tests on a records/-only change (19/55 story gates, median 1071 s, 349 step-min in two days): ACCEPTED 14:08Z with conditions (scan-derived readers; plants both ways)", "recommendation": "brief handoff/STORY-GATE-CPU-SPLIT-2/XTASK-RECORD-READERS.md implements it; submit it first"}],
+ "informational": ["last run's verify red was precheck head RED: the role held e0eb6cee9, not b6d482f79 (final handoff commits never synced); no product cause",
+                   "keke gate runs get 4 CPUs: the xtask step there is 2.5x mei/shiki; capacity question",
+                   "clippy.toml msrv 1.85 differs from Cargo.toml rust-version 1.95.0: one config warning per crate in every clippy run"],
+ "refused": ["a no-op Bash call that held a heredoc (python3 -I reading stdin from a heredoc), refused by the no-heredoc hook; not needed",
+             "a python3 -I -c report update whose string text quoted that heredoc marker, refused by the same hook; done instead with the Write tool as the hook directs"],
+ "impact": [{"kind": "none", "what": "planning: xtask step cost and selection cause, three briefs, one ruling answered", "before": null, "after": null, "unit": null, "measured": true}]}
