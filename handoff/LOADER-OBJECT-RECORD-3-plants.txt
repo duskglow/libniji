@@ -1,0 +1,2 @@
+# LOADER-OBJECT-RECORD-3 plants (the span slot for PT_DYNAMIC's copy, proven by a start dependency with no writable segment; the other four LOADER-OBJECT-RECORD-2 plants were caught in its plants-3 on the same image.rs)
+lor3-span-no-dynamic-slot | crates/boundary/src/ld/image.rs | lit:loads.saturating_add(1).min(phnum) ==> loads.min(phnum) | cargo test -p niji-ld --test map map_malformed_dependency_refused_at_start | msg:read-only libdep.so
