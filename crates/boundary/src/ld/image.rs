@@ -418,26 +418,45 @@ fn image_spans(
     maps: &mut [(usize, usize)],
     published: bool,
 ) -> Result<niji_ld::elf::Elf<'static>, &'static [u8]> {
-    use niji_ld::elf::{pt, Span, SpanKind};
-    let loads = || probe.program_headers().filter(|p| p.p_type == pt::LOAD);
-    let run_at = |vaddr: u64| bias.wrapping_add(usize::try_from(vaddr).unwrap_or(usize::MAX));
-    // A range is read from memory only when it lies in the file-backed part of one readable PT_LOAD.
-    let mapped = |vaddr: u64, len: u64| {
-        loads().any(|p| p.flags & 4 != 0 && p.vaddr <= vaddr && vaddr.checked_add(len).is_some_and(|e| p.vaddr.checked_add(p.filesz).is_some_and(|f| e <= f)))
+    use niji_ld::elf::{pt, ProgramHeader, Span, SpanKind};
+    // The PT_LOADs (up to eight kept) and the first PT_DYNAMIC, from one walk of the headers
+    // (LD-ELF-VIEW-ONCE: each later step read every header again); an object with more PT_LOADs
+    // walks the table where it reads them, as before.
+    let mut kept = [None::<ProgramHeader>; 8];
+    let (mut n, mut more, mut dynph) = (0usize, false, None);
+    for p in probe.program_headers() {
+        if p.p_type == pt::LOAD {
+            match kept.get_mut(n) {
+                Some(s) => {
+                    *s = Some(p);
+                    n = n.saturating_add(1);
+                }
+                None => more = true,
+            }
+        } else if p.p_type == pt::DYNAMIC && dynph.is_none() {
+            dynph = Some(p);
+        }
+    }
+    let loads = || {
+        let walk = more.then(|| probe.program_headers().filter(|p| p.p_type == pt::LOAD));
+        let few = (!more).then(|| kept.iter().flatten().copied());
+        few.into_iter().flatten().chain(walk.into_iter().flatten())
     };
+    let run_at = |vaddr: u64| bias.wrapping_add(usize::try_from(vaddr).unwrap_or(usize::MAX));
     let no_dynamic: &'static [u8] = b": no valid dynamic section\n";
     let malformed: &'static [u8] = b": malformed program headers\n";
-    let dynph = probe.find(pt::DYNAMIC).ok_or(no_dynamic)?;
+    let dynph = dynph.ok_or(no_dynamic)?;
     let dlen = usize::try_from(dynph.filesz).unwrap_or(usize::MAX);
-    if !mapped(dynph.vaddr, dynph.filesz) || dlen == 0 {
+    // The array is read from memory only when it lies in the file-backed part of one readable
+    // PT_LOAD: the first such PT_LOAD, whose file offset the `pread` below reads from.
+    let holder = loads().find(|p| p.flags & 4 != 0 && p.vaddr <= dynph.vaddr && dynph.vaddr.checked_add(dynph.filesz).is_some_and(|e| p.vaddr.checked_add(p.filesz).is_some_and(|f| e <= f)));
+    let Some(p) = holder.filter(|_| dlen != 0) else {
         return Err(no_dynamic);
-    }
+    };
     let (at, unmap, buf) = scratch(dlen, name, !published);
     match file {
         None => read_image(run_at(dynph.vaddr), buf),
         Some(fd) => {
-            // The PT_LOAD whose file-backed part holds the array (`mapped` found one).
-            let p = loads().find(|p| p.flags & 4 != 0 && p.vaddr <= dynph.vaddr && dynph.vaddr.checked_add(dynph.filesz).is_some_and(|e| p.vaddr.checked_add(p.filesz).is_some_and(|f| e <= f))).ok_or(no_dynamic)?;
             let off = dynph.vaddr.wrapping_sub(p.vaddr).checked_add(p.offset).and_then(|o| i64::try_from(o).ok()).ok_or(no_dynamic)?;
             let n = i64::try_from(dlen).map_err(|_| no_dynamic)?;
             if crate::ffi_sys::niji_sys_pread64(i64::from(fd), buf.as_mut_ptr().cast::<c_void>(), n, off) != n {
@@ -464,9 +483,16 @@ fn image_spans(
         SpanKind::Copy => 2,
     };
     let shift = |i: usize| u32::try_from(i).unwrap_or(0).wrapping_mul(2);
-    let mut known = 0u64;
-    for (i, p) in loads().enumerate().take(32) {
-        known |= code(probe.image_span_kind_with(&p, &tables)).wrapping_shl(shift(i));
+    // The bytes the Copy segments take, summed in the same pass.
+    let (mut known, mut copy_len) = (0u64, 0usize);
+    for (i, p) in loads().enumerate() {
+        let k = probe.image_span_kind_with(&p, &tables);
+        if i < 32 {
+            known |= code(k).wrapping_shl(shift(i));
+        }
+        if k == SpanKind::Copy {
+            copy_len = copy_len.saturating_add(usize::try_from(p.filesz).unwrap_or(usize::MAX));
+        }
     }
     let kind_of = |i: usize, p: &niji_ld::elf::ProgramHeader| match (i < 32).then(|| known.wrapping_shr(shift(i)) & 3) {
         Some(0) => SpanKind::Unseen,
@@ -474,7 +500,6 @@ fn image_spans(
         Some(_) => SpanKind::Copy,
         None => probe.image_span_kind_with(p, &tables),
     };
-    let copy_len = loads().enumerate().filter(|(i, p)| kind_of(*i, p) == SpanKind::Copy).fold(0usize, |a, (_, p)| a.saturating_add(usize::try_from(p.filesz).unwrap_or(usize::MAX)));
     let mut copies: &'static mut [u8] = &mut [];
     if copy_len != 0 {
         let (at, unmap, buf) = scratch(copy_len, name, !published);
