@@ -86,6 +86,7 @@ const PROG: &str = r#"#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+extern int many_loads(void);
 int dl_ctor_count;
 static char path[4096], want[8192], maps[1 << 16];
 static int fail(int n, const char *what, const char *got) {
@@ -161,11 +162,13 @@ int main(int argc, char **argv) {
     }
     if (read(pfd[0], &b, 1) != -1) return fail(28, "no resolver ran in a failing set", "marked");
     if (!dlopen(at(dir, "libifn.so"), RTLD_NOW) || read(pfd[0], &b, 1) != 1 || b != 'R') return fail(29, "the resolver runs on success", dlerror());
-    /* An object of ten PT_LOADs whose dynamic array lies in the last (LD-ELF-VIEW-ONCE-2: the
-       loader keeps the first eight from one walk of the headers and walks again for the rest). */
+    /* An object of ten PT_LOADs whose dynamic array lies in the last, a dependency of this program: the
+       start reads its mapped image, keeping the first eight PT_LOADs from one walk of the headers and
+       walking again for the rest (LD-ELF-VIEW-ONCE-2); then opened again by path. */
+    if (many_loads() != 21) return fail(30, "ten PT_LOADs: the dependency's data", "sum");
     void *many = dlopen(at(dir, "libmany.so"), RTLD_NOW);
     int (*many_fn)(void) = many ? (int (*)(void))dlsym(many, "many_loads") : 0;
-    if (!many_fn || many_fn() != 21) return fail(30, "ten PT_LOADs: loads and reads its data", dlerror());
+    if (!many_fn || many_fn() != 21) return fail(31, "ten PT_LOADs: opened by path", dlerror());
     return 0;
 }
 "#;
@@ -210,7 +213,7 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::write(d.join("long.txt"), "x".repeat(4096)).unwrap();
     std::fs::create_dir_all(d.join("subdir")).unwrap();
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
-    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", &rpath]);
     for (how, mut cmd) in [("kernel-started", Command::new(&p)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&p); c })] {
         use std::os::unix::process::ExitStatusExt;
         let o = cmd.arg(&d).output().unwrap();
