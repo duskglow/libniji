@@ -1014,8 +1014,7 @@ static LIST: RawMutex = RawMutex::new();
 static FLUSHING: AtomicBool = AtomicBool::new(false);
 
 /// The calling thread holds the open-streams list lock while `f` runs.
-/// The only thread takes and releases it without atomics (`fopen` and `fclose` each pass here
-/// once; [`Env::alone`]).
+/// The only thread takes and releases it without atomics ([`Env::alone`]).
 #[inline(always)]
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     LIST.lock_raw_alone(env.alone(), env.sys(), Scope::Private);
@@ -1025,9 +1024,21 @@ fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     r
 }
 
+/// [`with_list`] for an `f` that calls nothing outside this module (no user function, so no
+/// thread can be created while it runs): [`Env::alone`] is asked once, for the take and the
+/// release. `link` and `unlink` (one each per `fopen`/`fclose`) pass here.
+#[inline(always)]
+fn with_list_inner<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
+    let alone = env.alone();
+    LIST.lock_raw_alone(alone, env.sys(), Scope::Private);
+    let r = f();
+    LIST.unlock_alone(alone, env.sys(), Scope::Private);
+    r
+}
+
 /// Add the stream at `fp` to the open-streams list (the head, as the reference library does).
 pub fn link<E: Env>(env: &E, fp: usize, file: &[AtomicUsize]) {
-    with_list(env, || {
+    with_list_inner(env, || {
         let head = env.list_head();
         set(file, word::CHAIN, head.load(Acquire));
         head.store(fp, Release);
@@ -1036,7 +1047,7 @@ pub fn link<E: Env>(env: &E, fp: usize, file: &[AtomicUsize]) {
 
 /// Remove the stream at `fp` from the open-streams list.
 pub fn unlink<E: Env>(env: &E, fp: usize) {
-    with_list(env, || {
+    with_list_inner(env, || {
         let head = env.list_head();
         let next_of = |a: usize| get(env.file_at(a), word::CHAIN);
         if head.load(Acquire) == fp {
