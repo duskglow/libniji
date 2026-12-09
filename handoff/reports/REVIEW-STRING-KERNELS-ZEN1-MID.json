@@ -1,0 +1,24 @@
+{
+  "task": "REVIEW-STRING-KERNELS-ZEN1-MID",
+  "result": "COMPLETE: chain STRING-KERNELS-ZEN1-MID is not a rabbit hole in its work (14 measured gains, code green) but in landing: all 3 reds are hand-back mechanics; land a5a092a8e via a narrowed -4, park the residual rows",
+  "branch": "task/review-string-kernels-zen1-mid",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Scope of STRING-KERNELS-ZEN1-MID-4: the owner's 05:51Z ruling ('residual gaps to parity wait until the design series is in') vs the chain's remaining rows (memcpy_1024 1.15x, memset_1024 1.17x, memset 129-256, memcmp_eq_31/32, strcmp_eq_16..65, Zen 1 instr_limits rows)", "recommendation": "narrow -4 to sync + precheck + land a5a092a8e with no new kernel work; the residual rows wait for the full measurement (or one fresh story off next); memcpy_1024's 1.05x target needs a design note first"},
+    {"item": "Continuation policy: a red whose every reason is hand-back mechanics (head/sync, stale job content, train-owned file, report shape) currently spawns a full M-size 'do the next steps' continuation", "recommendation": "such a continuation is S-size 'fix and land' with scope frozen; follow-on work is a new story from next after landing"}
+  ],
+  "informational": [
+    "ops/dispatcher.py:694 lets the report json head override the hand-back's branch/head line; a committed json cannot name its own commit, so legs 1 and 3 were judged on stale heads (0b7820973, 202be2235) whose fixes were already on the tips (22bb5fd62, a5a092a8e); leg 1 also got the cached 07:06 verdict re-applied at 07:16. Recommend: the message line or the pushed tip wins, json head as fallback",
+    "precheck's head check is sha-exact while its jobs check tolerates prose-only drift (handoff/, docs/, records/, results/, *.md); all three legs' true tips were red only on head with prose-only unsynced commits; on leg 3's tip the train-owned check read the role's stale tree and flagged an edit the named head had already reverted",
+    "string-kernels-zen1-mid-gate-4 (leg 1's final named gate) ended rc 1 at 08:48 on cargo xtask static (all suites passed), after the leg was red and -2 briefed; never recorded; later gates (-2-gate-3, -3-gate) rc 0 on the same code; cause unexplained. A red story's pending named jobs should still be recorded",
+    "Premise false: the gap is AVX2 path structure, not Zen tuning: libniji's counts are identical on Zen 1 and Skylake-SP; the gains apply to every AVX2 host",
+    "Digest/tripwire 'largest gain' ranks by raw delta across units (coverage 512->768 bytes above memchr_128 93->62 instr/call); rank perf by relative change",
+    "A scan.S change's direct gate ran 3446 s (gate-4) and selects every crate's products and native passes including niji-math; consistent with the open story-gate trend alert, not analysed",
+    "a5a092a8e merges cleanly into origin/next (git merge-tree rc 0); next changed only crates/boundary/src/ffi.rs among the chain's files since the merge-base (185 commits)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "review only; no code", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
