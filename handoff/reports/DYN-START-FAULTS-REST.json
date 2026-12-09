@@ -2,7 +2,7 @@
  "task": "DYN-START-FAULTS-REST",
  "result": "Fault map of the dynamic start made; loader stack's top 8 KiB cut (auxv read in place, preload path at build time): ls --version 90 -> 88 faults, printf 79 -> 77 (glibc 64 / 59); 1.10x not reached, the heap's +8 goes to the heap stories (ruling on #9576)",
  "branch": "task/dyn-start-faults-rest",
- "head": null,
+ "head": "468b567aa",
  "jobs": [
   {
    "host": "keke",
