@@ -1,6 +1,6 @@
 # SYSCALL-WRAPPER-PLAIN-PATH: handoff (end of leg 3)
 
-Branch `task/syscall-wrapper-plain-path`, based on next 2256b9aa0. Role keke:~/w/r2 (synced at d5b77eaeb). Premise
+Branch `task/syscall-wrapper-plain-path`, based on next 2256b9aa0. Role keke:~/w/r2 (synced at b34b90582). Premise
 challenge #9559 accepted by the coordinator (05:38Z): the +46 on write_4k_ref was the zero count; a real write paid +13.
 Plan (a) zero count on the direct path, (b) a one-way process-wide "cancellation ever requested" byte set before the
 request is posted, (c) the stat family as direct entries: all in scope and done.
@@ -37,11 +37,13 @@ slower, cancellation/errno/restart tests green and plants caught. Decision row D
 
 ## Jobs (keke)
 
-gate6 (bdb4e01a9) was killed before its verdict to sync the new test; `syscall-wrapper-plain-path-gate7`,
-`-plants2` (plants file keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH/plain.plants, 6 plants) and `-after3` (counts) run on
-d5b77eaeb. Later commits touch docs and handoff only.
+gate6 (bdb4e01a9) killed before its verdict to sync the blocked-write test. gate7 (d5b77eaeb) FAILED in products:
+stat.S entries were 16-byte aligned, contract FN-ALIGN-EXPORTS (D-4.33); fixed in b34b90582 (`.p2align 6`). plants2
+and after3 died with it. PENDING on b34b90582: `syscall-wrapper-plain-path-gate8`, `-plants3` (plants file
+keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH/plain.plants, 6 plants: flag store, plain redirect, write error test, read
+never plain (ceiling), fstat error test, plain_fail errno) and `-after4` (counts vs 2256b9aa0, sysw.c spec).
 
 ## Exact next step
 
-Read gate7, plants2 and after3; if PLAIN_CEILING should be tightened set it to the measured plain read/write + 2
-(the `plain path` lines of s22_cancel_fast in gate7's log); then `cargo xtask precheck --jobs <labels> --head <sha>`.
+Read gate8, plants3 and after4 (stat-family rows into D-22.37 and the report); if PLAIN_CEILING should be tightened set it to the measured plain read/write + 2
+(the `plain path` lines of s22_cancel_fast in gate8's log); then `cargo xtask precheck --jobs <labels> --head <sha>`.
