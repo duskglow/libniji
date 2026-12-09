@@ -1,64 +1,46 @@
-# HEAP-GROWTH-IN-PLACE(-2) (2026-12-09)
+# HEAP-GROWTH-IN-PLACE(-2, -3) (2026-12-09)
 
-Branch `task/heap-growth-in-place-2` (continues `task/heap-growth-in-place`), role keke:~/w/n1 (Zen 1).
-Files changed against next: `crates/rt/src/heap.rs`, `crates/rt/tests/heap_and_sync.rs` (LS-HEAP-FOOTPRINT: same
-area), plants `handoff/plants/HEAP-GROWTH-IN-PLACE.plants`, record D-3.31.
+Branch `task/heap-growth-in-place-3` (continues `-2` and the first run), role keke:~/w/n4 (Zen 1). Merged with
+next e0eb6cee9 (9cc890d9f). Files changed against next: `crates/rt/src/heap.rs`, `crates/rt/tests/heap_and_sync.rs`,
+plants `handoff/plants/HEAP-GROWTH-IN-PLACE.plants`, record D-3.31.
 
-## Findings (run 1)
-* Premise mechanism was false (challenge #9494, accepted). Static `du -s tree` makes ONE realloc; 14282 mallocs of
-  264-312 B (fts entries), about 2800 live at the peak. Its "memmove first touch" is small-block fill.
-* Bisect: af62ba45a (D-3.26) vs 3c1b0b64b: du static faults 3522 -> 3772 per 10 runs (job heap-growth-in-place-bis-af62).
-  The current slab was filled to its end while the class's other slabs held freed, already written blocks.
+## Decisions in force
+* D-3.31 (runs 1-2): per-slab touched frontier; the current slab's search (`K_END`) stops there; `refill` opens
+  the next word, or the cold `reuse_partial` makes the class's partial slab current when >= 64 of its opened blocks
+  are free. Fast paths and `alloc_small` unchanged; class table untouched.
+* Run 3 re-port onto D-3.32 (per-class bitmap slots): next took head word 7 for the slot (`R_BITS`), and the head
+  page has no spare word (64 + 63 x 64 B = 4096). The frontier now lives in `R_BITS` bits 40..64 (`FRONT_SHIFT`;
+  a slab's 256 KiB fits in 24 bits). Every slot reader masks it (`bits_off`, new `slot_len`; never-placed tests use
+  `bits_off(w) == 0`); `place_bits` keeps it across a slot move; owner writes keep the slot bits (`with_front`,
+  Release); trim clears it with `fetch_and`. Writers never overlap (owner while owning; place_bits/trim under the
+  home shard lock while unowned). Packing into `R_USED` was rejected: it adds a mask to the local free path.
+* The D-3.32 unit test's slot words now carry a frontier (catches an unmasked slot reader).
 
-## Change (D-3.31)
-Per-slab touched frontier (record word 7 `R_FRONT`); `K_END` stops the current slab's search there; `refill`
-opens the next word, or (cold `reuse_partial`, only when a partial slab exists) makes the partial slab current
-when >= 64 of its opened blocks are free. `alloc_small` and the fast paths unchanged; class table untouched
-(issue-21 bound kept).
+## Numbers, run 3 (keke, Zen 1, base next e0eb6cee9, head 9cc890d9f; jobs -counts-static, -counts)
+| row | static base -> new (x glibc) | dynamic base -> new (x glibc) |
+|---|---|---|
+| du faults | 3702 -> 3562 (1.111 -> 1.069) | 4102 -> 3952 (1.231 -> 1.186; under held 1.1891) |
+| tar-c | 427 = 427 (1.065) | 464 = 464 |
+| ls-l-enUS | 3292 = 3292 | 3682 -> 3672 |
+| sed-s | 226 -> 227 (+1) | 261 -> 260 |
+instructions:u: du -0.25%, others within +-0.01%. Both verdicts PASS (dynamic was red on du before this story).
+Gate (affected), plants (9/9 caught), start-up pair: jobs heap-growth-in-place-3-gate, -plants, -startup.
 
-## Run 2: the ls-l-enUS / sed-s +1 fault (ruling #9560) has a cause and a fix
-`.data.rel.ro` of the static `ls` grew 0x7fe0 -> 0x8028 (+72 B = three 24-byte panic location records, all in
-`make_current`'s frontier line: `CLASSES[c]` index, `div_ceil` divide-by-zero, `clamp`'s assert). It was 32 B
-short of a page, so `.data` moved up a page (0x8f8000 -> 0x8f9000) and its written page 0x90f crossed a 16-page
-fault-around window (0x910): +1 fault per run. Found with a scratch ELF scanner (lists `file:line:col` of panic
-location records whose file matches; base 31 heap.rs records, head 34). Fix 583d4784a: `blocks(c)` first (makes the
-index check redundant), `checked_div`, `max/min`. Final static ls: 31 heap.rs records, `.data.rel.ro` 0x7fe0,
-`.data` at 0x8f8000 (as base); ls-l-enUS back to 3522.
-
-sed-s static +1 remains, another cause: static sed text grew 0x8c0 (`reuse_partial` +1028 cold, `list` outlined
-+599, `refill` +416, `make_current` +290, `malloc_trim` +235, `after_free` -467). That moves
-`niji_guard_begin` 0x70fc00 -> 0x7104c0, across the 0x710000 fault-around window edge (page 0x710 newly
-faulted; the other text pages only shift by one). sed runs it 8 times, all from qsort (C comparator -> guard
-frame, gdb backtrace). No traced layout mode runs qsort's guard path, so the guard functions are not in the hot
-group and their fault depends on total text size: layout jitter, ruling asked (recommend accept + a layout
-follow-up that traces qsort's guard frame). Dynamic sed-s is unchanged (272 = 272).
-
-## Numbers (keke, Zen 1; base b2af8d87f; jobs heap-growth-in-place-2-counts-static and -counts-b)
-| row | base | run 1 head | final static | glibc | final dynamic (base) |
-|---|---|---|---|---|---|
-| du faults | 3772 | 3632 | 3632 (1.132 -> 1.090x) | 3332 | 4032 (4172) |
-| tar-c faults | 436 | 436 | 436 (1.087x) | 401 | 470 (470) |
-| ls-l-enUS faults | 3522 | 3532 | 3522 | 3112 | 3932 (3942) |
-| sed-s faults | 235 | 236 | 236 | 212 | 272 (272) |
-instructions:u within +-0.11% on every row (du -0.27%). The dynamic job (counts-b) exits 1 on du's held level
-1.1891x: base is already 1.252x, the branch 1.210x (a pre-existing red the change narrows).
-
-## Notes
-* The role is synced with `--base origin/next`, not the stacked parent branch: this story continues the same
-  unlanded code, and against the parent tip `affected` selects 0 tests.
-* Fragility (not this story's): a static program's `.data.rel.ro` holds every reached panic location record; at
-  32 B of slack, any two new panic sites anywhere in libc add a fault to ls-l-enUS.
+## sed-s static +1: the cause on the merged head (corrects run 2's)
+Not `niji_guard_begin` this time (0x715900 -> 0x716100, same 64 KiB window). Pagemap/perf diff
+(~/work/HEAP-GROWTH-IN-PLACE-3/sedpf.sh): hot-group growth `refill` +410 B (0xd63 -> 0xefd) and `make_current`
++290 B (0x2e2 -> 0x404) moves `fill_u8` 0x41fe00 -> 0x41ffc0, so it straddles the 0x420000 fault-around edge (new
+page 0x420), and `fwrite_unlocked` from 0x6cf900 into the 0x6d window (pages 0x6c5 and 0x6d0 now fault apart).
+Same class as ruling #9651 (text growth across a window edge). Not chased: the frontier step runs at start-up
+(every 64 blocks of a class), so moving it out of line trades hot bytes for a function outside the hot group;
+unmeasured.
 
 ## Not to redo
-The first form (cold `advance` from `alloc_small`) measured the same. gdb FinishBreakpoint tracing is too slow
-under load; pagemap-at-exit is the tool. wl_alloctrace.sh ignores WL_LINK=static on the remote side.
+Run 1's cold `advance` from `alloc_small` measured the same. gdb FinishBreakpoint tracing is too slow; pagemap or
+`perf record -e page-faults -d` is the tool. wl_alloctrace.sh ignores WL_LINK=static remotely. Static kits are
+`~/wl/kit/<sha>-release` (dynamic `-release-dyn`).
 
 ## Next step
-Target du/tar-c static <= 1.10x: du 1.090x met; tar-c 1.087x met (measured on base b2af8d87f).
-CONFLICT: `crates/rt/src/heap.rs` conflicts with next (b6faa1db5, 5f3cdcd30, 0ab0c5325, 7c3a2e649, adf306f48:
-bitmaps sized per class, slab index carried to its record). Not a mechanical merge: `K_END`/`R_FRONT` count
-bitmap words, which next now sizes per class. The brief named no merge; a continuation that merges next, re-ports
-D-3.31, and reruns gate, plants, static counts and the start-up pair is the next step (ruling asked).
-Layout follow-up (not this story): give the layout trace a mode that calls qsort with a C comparator so
-`niji_machine_guard`/`niji_guard_begin`/`niji_guard_end` join the hot group. Static `.data.rel.ro` of ls has 32 B
-of slack before the next page (any two new panic sites in reached code add an ls-l-enUS fault).
+Land as is (ruling asked on sed-s +1). Follow-up candidates (post-series list): a `#[cold] #[inline(never)]` form
+of the frontier step in `refill`/`make_current` measured on sed-s/ls static faults; the qsort C-comparator layout
+trace mode from #9651. Fragility (not this story's): static `ls` `.data.rel.ro` has 32 B of slack before a page.

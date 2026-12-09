@@ -1,0 +1,28 @@
+{
+  "task": "HEAP-GROWTH-IN-PLACE-3",
+  "result": "next merged and D-3.31 re-ported onto D-3.32's bitmap slots (frontier in R_BITS bits 40..64): du static faults 3702 -> 3562 vs next (1.111 -> 1.069x glibc), dynamic du 4102 -> 3952 (now under its held level); tar-c, ls-l-enUS equal; sed-s static +1 (hot-group text growth across a fault-around edge)",
+  "branch": "task/heap-growth-in-place-3",
+  "head": null,
+  "jobs": [
+    {"host": "keke", "label": "heap-growth-in-place-3-gate"},
+    {"host": "keke", "label": "heap-growth-in-place-3-plants"},
+    {"host": "keke", "label": "heap-growth-in-place-3-counts-static"},
+    {"host": "keke", "label": "heap-growth-in-place-3-counts"},
+    {"host": "keke", "label": "heap-growth-in-place-3-startup"}
+  ],
+  "rulings": [
+    {"item": "sed-s static page faults 226 -> 227 vs next (+1 per run): on the merged head the cause is hot-group growth (refill +410 B, make_current +290 B) moving fill_u8 across the 0x420000 fault-around edge and fwrite_unlocked into the next 64 KiB window, not niji_guard_begin as stated in #9651; dynamic sed-s 261 -> 260", "recommendation": "accept under #9651 (same class: text growth across a window edge); follow-up on the post-series list: an out-of-line frontier step measured on static sed-s/ls faults"}
+  ],
+  "informational": [
+    "Run 2's sed-s cause (niji_guard_begin crossing 0x710000) does not hold after the merge with next: niji_guard_begin moves 0x715900 -> 0x716100 inside one window; perf page-fault diff shows new pages 0x420 (fill_u8 straddling the edge) and 0x6c5/0x6d0 split.",
+    "Start-up bins (developer-flow 9): hot functions refill +410 B and make_current +290 B in static sed; reuse_partial is outside the hot group."
+  ],
+  "refused": ["a Bash command with a heredoc (cat > file <<'X'), refused by the no-heredoc hook; used the Write tool instead"],
+  "impact": [
+    {"kind": "faults", "what": "du static page faults (Zen 1, lowest of 5 runs)", "before": 3702, "after": 3562, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "du dynamic page faults (Zen 1)", "before": 4102, "after": 3952, "unit": "faults", "measured": true},
+    {"kind": "faults", "what": "sed-s static page faults (Zen 1)", "before": 226, "after": 227, "unit": "faults", "measured": true},
+    {"kind": "perf", "what": "du static instructions:u", "before": 107258795, "after": 106976321, "unit": "instructions", "measured": true},
+    {"kind": "unblock", "what": "the CI merge conflict of task/heap-growth-in-place-2 with next (crates/rt/src/heap.rs) is resolved", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
