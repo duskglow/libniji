@@ -804,6 +804,8 @@ pub fn set_kernel_avx2(avx2: bool) -> bool {
         return false;
     }
     crate::dispatch::select(avx2);
+    // The copy entry's AVX2 span follows the flag (`dispatch::select` leaves it to the caller).
+    crate::cpu::publish_move_span();
     true
 }
 

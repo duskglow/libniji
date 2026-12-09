@@ -1777,8 +1777,8 @@ niji_machine_set_mid:
 /* The copy entry's AVX2 span word (STRING-KERNELS-ZEN1-MID-3; `ffi::niji_machine_move_span`, read
  * at `.Lmove_long`): sizes with `n - 257 < word` (unsigned) take the AVX2 copy from the entry after
  * its NULL tests. min(the `rep movsb` window's start, AVX2_COPY_END) - 257 while the AVX2 flag is
- * set, else 0; written only by `crate::cpu::publish_move_span` (dropped before the AVX2 flag goes
- * off, raised after it is set). Read by the calls and written only by the startup decisions, as
+ * set, else 0; written only by the Rust side (`ffi::niji_machine_move_span` names the writers:
+ * dropped before the AVX2 flag goes off, raised after it is set). Read by the calls and written only by the startup decisions, as
  * the two words above, so it shares their line; the padding completes it. */
 	.globl niji_machine_move_span
 	.hidden niji_machine_move_span

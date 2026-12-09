@@ -172,10 +172,15 @@ pub fn avx2_erms_window(erms: bool, fsrm: bool, avx512f: bool, threshold: Option
     }
 }
 
-fn set_avx2_erms_window((from, to): (usize, usize)) {
-    AVX2_ERMS_FROM.store(from, Relaxed);
-    AVX2_ERMS_TO.store(to, Relaxed);
-    publish_move_span();
+/// Store the `rep movsb` window and the copy entry's AVX2 span word computed from it and `avx2`
+/// (the AVX2 flag as just decided; `crate::dispatch::select` set it before). The span comes from
+/// the caller's values, not from the stored words, so it folds to a constant per CPU class: the
+/// static start decides twice, and the reloads cost +31 user instructions per decision
+/// (STRING-KERNELS-ZEN1-MID-5).
+fn set_avx2_erms_window(avx2: bool, w: (usize, usize)) {
+    AVX2_ERMS_FROM.store(w.0, Relaxed);
+    AVX2_ERMS_TO.store(w.1, Relaxed);
+    ffi::niji_machine_move_span.store(move_span(avx2, w), Relaxed);
 }
 
 /// The first size of the copy entry's AVX2 span (machine/fold.S `.Lmove_long`): the first past the
@@ -191,9 +196,12 @@ pub fn move_span(avx2: bool, (from, to): (usize, usize)) -> usize {
 }
 
 /// Write the copy entry's AVX2 span word (STRING-KERNELS-ZEN1-MID-3, [`move_span`]) from the AVX2
-/// flag and the current window; `crate::dispatch::select` stores 0 before it drops the flag and
-/// calls this after it sets it. Any value the obligation allows is a correct copy (the window only
-/// chooses speed), so a call that reads it mid-update stays correct.
+/// flag and the current window, for a self-test that sets the flag alone
+/// (`selftest::set_kernel_avx2`); the start-up decision writes it through [`set_avx2_erms_window`]
+/// after `crate::dispatch::select`, which stores 0 before it drops the flag. Any value the
+/// obligation allows is a correct copy (the window only chooses speed), so a call that reads it
+/// mid-update stays correct.
+#[cfg(feature = "selftest")]
 pub(crate) fn publish_move_span() {
     let w = move_span(crate::dispatch::avx2(), (avx2_erms_from(), avx2_erms_to()));
     ffi::niji_machine_move_span.store(w, Relaxed);
@@ -264,7 +272,7 @@ pub fn init_with(t: &Tunables) -> u8 {
     if let Some(n) = t.rep_stosb_threshold {
         FILL_MIN.store(n, Relaxed);
     }
-    set_avx2_erms_window(avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold));
+    set_avx2_erms_window(avx2, avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold));
     ERMS_LARGE_FROM.store(erms_large_window(f.fsrm(), avx2, t.rep_movsb_threshold), Relaxed);
     let s = READY | if erms { ERMS } else { 0 } | if avx2 { AVX2 } else { 0 };
     STATE.store(s, Release);
@@ -375,7 +383,7 @@ pub(crate) fn force_casecmp_kernel(kernel: Option<u8>) {
 #[cfg(feature = "selftest")]
 pub(crate) fn force_erms(on: bool) {
     flags();
-    set_avx2_erms_window(if on { AVX2_ERMS_NARROW } else { (usize::MAX, 0) });
+    set_avx2_erms_window(crate::dispatch::avx2(), if on { AVX2_ERMS_NARROW } else { (usize::MAX, 0) });
     if on {
         STATE.fetch_or(ERMS, Release);
     } else {

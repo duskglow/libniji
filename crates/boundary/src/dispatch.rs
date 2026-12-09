@@ -95,9 +95,10 @@ pub(crate) fn select(avx2: bool) {
         crate::ffi::niji_machine_move_span.store(0, Relaxed);
     }
     AVX2.store(avx2, Relaxed);
+    // The copy entry's AVX2 span stays as it is when the flag is set: the caller writes it next
+    // (`cpu::init_with` with the window it decided, `selftest::set_kernel_avx2`), once per decision.
     if avx2 {
         CMP_MID.store(128, Relaxed);
-        crate::cpu::publish_move_span();
     }
     update_cmp_gates();
 }

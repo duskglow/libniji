@@ -432,7 +432,19 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
     ];
     let mut dirs = [0usize; 2];
     for (c, t) in configs.iter().enumerate() {
+        // D-4.72 (STRING-KERNELS-ZEN1-MID-5): the decision writes the copy entry's span word from
+        // its own AVX2 choice and window. A forced build and window first leave another value in
+        // the word (on an AVX2 host), so a decision that skips the write or reads a stale flag or
+        // window fails here.
+        let f = niji_boundary::cpu::features_cached();
+        let erms = f.erms() && t.erms.unwrap_or(true);
+        let window = niji_boundary::cpu::avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold);
+        let span = niji_boundary::cpu::move_span(niji_boundary::cpu::avx2_wanted(&f, t), window);
+        selftest::set_kernel_avx2(true);
+        selftest::set_erms(span != niji_boundary::cpu::move_span(true, niji_boundary::cpu::AVX2_ERMS_NARROW));
         niji_boundary::cpu::init_with(t);
+        assert_eq!(niji_boundary::cpu::avx2(), niji_boundary::cpu::avx2_wanted(&f, t), "config {c}");
+        assert_eq!(selftest::move_span_word(), span, "the span word the decision writes, config {c}");
         for n in COPY_SIZES.iter().copied().chain([16_383, 16_384, 16_385]) {
             // Every alignment pair below 16 KiB; at 16 KiB a few (they share the code paths).
             let w = if n < 16_384 { 64 } else { 3 };
