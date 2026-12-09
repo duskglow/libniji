@@ -17,3 +17,17 @@ head-nan-open | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room
 head-no-number | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p) ==> (whole || (room && byte_at(head, p.used) != b'(')).then_some(p) | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
 strtod-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtod_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtod(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
 strtof-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtof_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtof(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# refill-count-dropped: CAUGHT, caught by niji scanf::tests::text_sets_allocation_and_counts
+# in-place-straddle: CAUGHT, caught by niji scanf::tests::text_sets_allocation_and_counts
+# run-width-uncut: CAUGHT, caught by niji scanf::tests::text_sets_allocation_and_counts
+# held-unit-retaken: CAUGHT, caught by niji scanf::tests::integers_follow_strtol_with_one_unit_of_pushback
+# hex-prefix-base0-only: CAUGHT, caught by niji scanf::tests::integers_follow_strtol_with_one_unit_of_pushback
+# consume-unpublished: CAUGHT, caught by timeout: `cargo test -p niji --test stdio_short_io` timed out after 600 s
+# stale-window: CAUGHT, caught by stdio_short_io fscanf_eof_mid_conversion
+# bin-prefix-c23-only: CAUGHT, caught by scanf_engine integer_conversions
+# head-room-short: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# head-nan-open: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# head-no-number: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# strtod-full-head-whole: CAUGHT, caught by s08_numeric_symbols sym_strtod
+# strtof-full-head-whole: CAUGHT, caught by s08_numeric_symbols sym_strtof
