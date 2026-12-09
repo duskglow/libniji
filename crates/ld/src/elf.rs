@@ -1531,7 +1531,7 @@ impl<'a> Dynamic<'a> {
         }
         let count = self.symtab_count(h, count?)?;
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Symtab { rd: Rd { b, be: self.be }, count }))
+        Ok(Some(Symtab { b, be: self.be, n: count.unwrap_or(0), known: count.is_some() }))
     }
 
     /// The count [`Dynamic::symtab`] checks an index against: [`Dynamic::symbol_count`], except when
@@ -1593,7 +1593,7 @@ impl<'a> Dynamic<'a> {
             max = max.max(self.check_verneeds(b, num)?);
             v = v.zip(u32::try_from(num).ok()).map(|(v, n)| Versions { need: b, nneed: n, ..v });
         }
-        Ok(Some((Versym { rd: Rd { b: tab, be: self.be }, count, max }, v)))
+        Ok(Some((Versym { b: tab, be: self.be, count, max }, v)))
     }
 
     /// [`Dynamic::versym_versions`] for the tags `t` and the count `count`; `None` without `DT_VERSYM`.
@@ -2442,7 +2442,8 @@ pub struct VersionIndex {
 /// The symbol version table.
 #[derive(Clone, Copy, Debug)]
 pub struct Versym<'a> {
-    rd: Rd<'a>,
+    b: &'a [u8],
+    be: bool,
     count: Option<u32>,
     max: u16,
 }
@@ -2465,7 +2466,7 @@ impl<'a> Versym<'a> {
     #[must_use]
     #[inline]
     pub(crate) fn raw(&self) -> (&'a [u8], bool) {
-        (self.rd.b, self.rd.be)
+        (self.b, self.be)
     }
 
     /// The version of symbol `sym`.
@@ -2476,7 +2477,7 @@ impl<'a> Versym<'a> {
     /// index above [`Versym::max_index`].
     pub fn get(&self, sym: u32) -> Result<VersionIndex, ElfError> {
         let off = usize::try_from(sym).ok().and_then(|s| s.checked_mul(2));
-        let raw = off.and_then(|o| self.rd.u16(o)).ok_or(ElfError::SymbolIndex(sym))?;
+        let raw = off.and_then(|o| Rd { b: self.b, be: self.be }.u16(o)).ok_or(ElfError::SymbolIndex(sym))?;
         let index = raw & !VERSYM_HIDDEN;
         if index > self.max {
             return Err(ElfError::VersionIndex(sym, raw));
@@ -2554,15 +2555,18 @@ impl Sym {
 /// The dynamic symbol table.
 #[derive(Clone, Copy, Debug)]
 pub struct Symtab<'a> {
-    rd: Rd<'a>,
-    count: Option<u32>,
+    b: &'a [u8],
+    be: bool,
+    /// The count, when `known` (an `Option<u32>` would make the view a word larger).
+    n: u32,
+    known: bool,
 }
 
 impl<'a> Symtab<'a> {
     /// The dynamic symbol count from the hash tables (see [`Dynamic::symbol_count`]), if known.
     #[must_use]
     pub fn count(&self) -> Option<u32> {
-        self.count
+        self.known.then_some(self.n)
     }
 
     /// The entries' bytes from the table's start to the end of the mapped bytes, and whether they
@@ -2570,7 +2574,7 @@ impl<'a> Symtab<'a> {
     #[must_use]
     #[inline]
     pub(crate) fn raw(&self) -> (&'a [u8], bool) {
-        (self.rd.b, self.rd.be)
+        (self.b, self.be)
     }
 
     /// Symbol `i`.
@@ -2580,14 +2584,14 @@ impl<'a> Symtab<'a> {
     /// [`ElfError::SymbolIndex`] for an index at or past [`Symtab::count`] or an entry past the mapped bytes.
     pub fn get(&self, i: u32) -> Result<Sym, ElfError> {
         let bad = ElfError::SymbolIndex(i);
-        if self.count.is_some_and(|c| i >= c) {
+        if self.count().is_some_and(|c| i >= c) {
             return Err(bad);
         }
         // One bounds check for the whole entry, then fixed-offset fields (LD-LOOKUP-COST: a lookup
         // reads a symbol per hash candidate and per relocation).
         let at = usize::try_from(i).ok().and_then(|n| n.checked_mul(SYM_SIZE)).ok_or(bad)?;
-        let e = self.rd.b.get(at..).and_then(<[u8]>::first_chunk::<SYM_SIZE>).ok_or(bad)?;
-        Ok(Sym::decode(e, self.rd.be))
+        let e = self.b.get(at..).and_then(<[u8]>::first_chunk::<SYM_SIZE>).ok_or(bad)?;
+        Ok(Sym::decode(e, self.be))
     }
 
     /// The symbols, in index order, whose range in an object loaded at `bias` holds `addr`: `start =
@@ -2597,9 +2601,9 @@ impl<'a> Symtab<'a> {
     /// [`Symtab::get`] reads: below [`Symtab::count`] (none when it is unknown) and within the mapped
     /// bytes.
     pub fn holding(&self, bias: u64, addr: u64) -> impl Iterator<Item = (u32, Sym)> + '_ {
-        let n = self.count.and_then(|c| usize::try_from(c).ok()).unwrap_or(0);
-        let bytes = self.rd.b.get(..n.saturating_mul(SYM_SIZE).min(self.rd.b.len())).unwrap_or(&[]);
-        let be = self.rd.be;
+        let n = self.count().and_then(|c| usize::try_from(c).ok()).unwrap_or(0);
+        let bytes = self.b.get(..n.saturating_mul(SYM_SIZE).min(self.b.len())).unwrap_or(&[]);
+        let be = self.be;
         let w8 = move |a: [u8; 8]| if be { u64::from_be_bytes(a) } else { u64::from_le_bytes(a) };
         bytes.chunks_exact(SYM_SIZE).zip(0u32..).filter_map(move |(e, k)| {
             let e = e.first_chunk::<SYM_SIZE>()?;
