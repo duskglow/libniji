@@ -1,7 +1,7 @@
 {"task": "NEXTEST-TAIL-SHARD",
  "result": "iconv code-space test split into 5 shards (GB18030 in 4 oracle parts via a new -s i/K) and the two generated-source locale tests into 4 shards each, with coverage checks; collation and s12 header tests get priority 90 instead; targeted-set Summary 159.5 s -> 91.8 s median on mei",
  "branch": "task/nextest-tail-shard", "head": "87c68552c",
- "jobs": [{"host": "mei", "label": "nextest-tail-shard-gate-3"}, {"host": "mei", "label": "nextest-tail-shard-plants-2"},
+ "jobs": [{"host": "mei", "label": "nextest-tail-shard-gate-3"}, {"host": "mei", "label": "nextest-tail-shard-plants-3"},
           {"host": "mei", "label": "nextest-tail-shard-after-2"}, {"host": "mei", "label": "nextest-tail-shard-before-1"}],
  "rulings": [],
  "informational": [

@@ -50,5 +50,5 @@ was made, because the role then held the new tree.
 
 ## Exact next step
 
-Jobs: gate-3 green (13 suites, 846 tests). gate-1 was red on clippy arithmetic_side_effects (fixed). gate-2 failed only because my own after-2 job rebuilt the products in the role while gate-2 tested them. plants-1: 8/8 CAUGHT on the tree before the lint fix; plants-2: the final tree. Nothing left for this story once the jobs are green. A follow-up could time the collation phases and the header_check cache
+Jobs: gate-3 green (13 suites, 846 tests). gate-1 was red on clippy arithmetic_side_effects (fixed). gate-2 failed only because my own after-2 job rebuilt the products in the role while gate-2 tested them. plants-1: 8/8 CAUGHT on the tree before the lint fix; plants-3 (pending at hand-back; plants-2 was lost from the queue): the final tree. Nothing left for this story once the jobs are green. A follow-up could time the collation phases and the header_check cache
 test's phases.
