@@ -495,9 +495,9 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
         CSys.set_x87_control(cw);
     }
     let secure = process::secure();
-    let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map(strz::env_value);
-    crate::heap::perturb_from_start(tunables.and_then(|v| Tunables::malloc_perturb(v, secure)));
-    crate::heap::keep_empty_from_start(tunables.and_then(|v| Tunables::malloc_keep_empty_slabs(v, secure)));
+    let tunable_text = process::getenv(crate::startup_names::GLIBC_TUNABLES).map(strz::env_value);
+    crate::heap::perturb_from_start(tunable_text.and_then(|v| Tunables::malloc_perturb(v, secure)));
+    crate::heap::keep_empty_from_start(tunable_text.and_then(|v| Tunables::malloc_keep_empty_slabs(v, secure)));
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
     // program can install one (D-3.27).
@@ -733,9 +733,9 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // Decided lazily at the first small copy or fill (`dispatch::resolve_fold`, STARTUP-1).
     // The C `malloc` family's `M_PERTURB` from `glibc.malloc.perturb` or `MALLOC_PERTURB_`
     // (§3.2; both removed in a secure process).
-    let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map(strz::env_value);
-    crate::heap::perturb_from_start(tunables.and_then(|v| Tunables::malloc_perturb(v, secure)));
-    crate::heap::keep_empty_from_start(tunables.and_then(|v| Tunables::malloc_keep_empty_slabs(v, secure)));
+    let tunable_text = process::getenv(crate::startup_names::GLIBC_TUNABLES).map(strz::env_value);
+    crate::heap::perturb_from_start(tunable_text.and_then(|v| Tunables::malloc_perturb(v, secure)));
+    crate::heap::keep_empty_from_start(tunable_text.and_then(|v| Tunables::malloc_keep_empty_slabs(v, secure)));
     // The name-service cache (D-16.10): `NIJI_NSCACHE`, and where the shared regions are.
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
