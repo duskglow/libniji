@@ -4,4 +4,5 @@ join-slash-dropped | crates/ld/src/search.rs | lit:out[i] = b'/'; ==> out[i] = b
 auxv-view-short | crates/boundary/src/ld/entry.rs | lit:let first = auxv_view(auxv, words); ==> let first = auxv_view(auxv, words.min(4)); | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
 program-mode-copy-refused | crates/boundary/src/ld/entry.rs | lit:if read_auxv(st.auxv, &mut copy) != Some(st.words) { ==> if read_auxv(st.auxv, &mut copy) == Some(st.words) { | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
 preload-path-relative | crates/boundary/src/ld/entry.rs | lit:open_whole(search::PRELOAD_PATH) ==> open_whole(b"etc/ld.so.preload\0") | cargo xtask so && cargo test -p niji-ld --test preload | msg:(FAILED|panicked)
-secure-move-offset | crates/boundary/src/ld/entry.rs | lit:let at = envp.wrapping_add(kept.wrapping_add(1).wrapping_mul(8)); ==> let at = envp.wrapping_add(kept.wrapping_mul(8)); | cargo xtask so && cargo test -p niji --test secure_env | msg:(FAILED|panicked)
+# Not planted: secure_move (secure mode needs AT_SECURE: secure_env's set-group-ID copy runs without it in the
+# RAM plants directory, so its baseline fails before any plant; no test reaches the loader's secure move there).
