@@ -1390,10 +1390,13 @@ impl Heap {
         k.set_class(c, K_CUR, s + 1);
         k.set_class(c, K_REC, w64(self.record_addr(pages, s)));
         k.set_class(c, K_BASE, w64(self.slab_base(pages, s)));
-        // The search stops at the slab's touched frontier, at least its first word.
+        // The search stops at the slab's touched frontier, at least its first word. Written
+        // without a panic site: each adds a location record to the read-only data that every
+        // static program carries (three here moved `.data` of a static `ls` a page up).
         let r = self.record(pages, s);
+        let words = blocks(c).div_ceil(64);
         let word = 64 * CLASSES[c];
-        let end = uz(r.head[R_FRONT].load(Relaxed)).div_ceil(word).clamp(1, blocks(c).div_ceil(64));
+        let end = (uz(r.head[R_FRONT].load(Relaxed)) + word - 1).checked_div(word).unwrap_or(0).max(1).min(words);
         r.head[R_FRONT].store(w64(end * word), Relaxed);
         k.set_class(c, K_END, w64(end));
         k.all_free(c);
