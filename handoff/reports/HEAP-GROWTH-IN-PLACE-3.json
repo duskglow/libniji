@@ -8,7 +8,7 @@
     {"host": "keke", "label": "heap-growth-in-place-3-plants"},
     {"host": "keke", "label": "heap-growth-in-place-3-counts-static"},
     {"host": "keke", "label": "heap-growth-in-place-3-counts"},
-    {"host": "keke", "label": "heap-growth-in-place-3-startup-2"}
+    {"host": "keke", "label": "heap-growth-in-place-3-startup-3"}
   ],
   "rulings": [
     {"item": "sed-s static page faults 226 -> 227 vs next (+1 per run): on the merged head the cause is hot-group growth (refill +410 B, make_current +290 B) moving fill_u8 across the 0x420000 fault-around edge and fwrite_unlocked into the next 64 KiB window, not niji_guard_begin as stated in #9651; dynamic sed-s 261 -> 260", "recommendation": "accept under #9651 (same class: text growth across a window edge); follow-up on the post-series list: an out-of-line frontier step measured on static sed-s/ls faults"}
