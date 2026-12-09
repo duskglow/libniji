@@ -5058,20 +5058,24 @@ niji_machine_fill_avx2:
 	leaq -128(%r9), %r10			/* the last 128 bytes start here (n >= 128: not below dst) */
 	cmpq %r10, %rcx
 	ja .Lfill_ends
-	/* MEMSET-4K-LOOP: k = (r10 - rcx) / 128 + 1 whole steps; r11 = the end of the last one, rcx the
-	 * negative offset -128 * k from it, so the loop counts rcx up to zero (one add, one branch). */
-	movq %r10, %r11
-	subq %rcx, %r11
-	andq $-128, %r11
-	leaq 128(%rcx,%r11), %r11
-	subq %r11, %rcx
+	/* MEMSET-4K-LOOP: k = (r10 - rcx) / 128 + 1 whole steps; rdx = the end of the last one, rcx the
+	 * negative offset -128 * k from it, so the loop counts rcx up to zero (one add, one branch).
+	 * STRING-KERNELS-ZEN1-MID-2: rdx (n is no longer needed) as the base and an 8-bit immediate
+	 * keep the loop at 29 bytes (two-byte VEX prefixes; r11 needed three), so from a 16-byte
+	 * aligned label its fused sub/jnz neither crosses nor ends on a 32-byte boundary and the JCC
+	 * padding (D-4.67) puts no NOP inside the loop (it had one per 128 bytes). */
+	movq %r10, %rdx
+	subq %rcx, %rdx
+	andq $-128, %rdx
+	leaq 128(%rcx,%rdx), %rdx
+	subq %rdx, %rcx
 	.p2align 4
-.Lfill_128:					/* the whole steps, 128 bytes at r11 + rcx each */
-	vmovdqa %ymm0, (%r11,%rcx)
-	vmovdqa %ymm0, 32(%r11,%rcx)
-	vmovdqa %ymm0, 64(%r11,%rcx)
-	vmovdqa %ymm0, 96(%r11,%rcx)
-	addq $128, %rcx
+.Lfill_128:					/* the whole steps, 128 bytes at rdx + rcx each */
+	vmovdqa %ymm0, (%rdx,%rcx)
+	vmovdqa %ymm0, 32(%rdx,%rcx)
+	vmovdqa %ymm0, 64(%rdx,%rcx)
+	vmovdqa %ymm0, 96(%rdx,%rcx)
+	subq $-128, %rcx
 	jnz .Lfill_128
 .Lfill_ends:					/* fewer than 128 bytes left from rcx: the last 128 */
 	vmovdqu %ymm0, (%r10)
