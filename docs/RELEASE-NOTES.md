@@ -3,10 +3,92 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-08.2` below.
+snapshot's list is in `snapshot-2026-12-09.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-first pre-release, 2026-12-09 (`snapshot-2026-12-09.1`)
+
+This is the fifty-first public pre-release. `main` is promoted to commit `419a9314`, tagged `snapshot-2026-12-09.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-08.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-08.2).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries a new float parser, `dlmopen`, and faster start-up for programs
+that embed large libraries.
+
+### Summary
+
+- **One float parser.** `strtof`, `strtod` and `strtold`, their wide and `_l` forms, `atof` and the `scanf` family
+  now share one parser: an exact fast path for short inputs, a product-based path for every rounding mode and for
+  the x87 `long double` format, and the arbitrary-precision path only as a fallback. User instructions per call in
+  the benchmark rows: `strtof_pi` 3,837 to 272, `strtod_1e300` 6,213 to 743, `sscanf_lf` 3,925 to 3,342. It was
+  cross-checked against the arbitrary-precision path on 10 million random inputs per format (`float`, `double`,
+  x87 `long double`) in each of the 4 rounding modes, plus published hard cases.
+- **`dlmopen` is provided.** A namespace loads its own copies of the libraries it opens, with their own data and
+  lookup scope. There is one C library per process, shared by every namespace, so the heap, `stdio`, `errno`, the
+  locale and `environ` are the process's. Namespaces are not limited to 16, and `dl_iterate_phdr` lists the objects
+  of every namespace. These differences are listed in `docs/differences-from-glibc.md`.
+- **Faster start for programs with many symbolic relocations.** Each symbol is looked up once per object, so
+  `vim --version` starts in 7.9 million user instructions instead of 21.1 million. Small programs' start-up is
+  unchanged (within 0.04%).
+- **Leaner start-up.** The dynamic loader's stack at `main` shrank from 41,128 to 33,304 bytes: 2 fewer page faults
+  and about 350 fewer user and 8,400 fewer kernel instructions per dynamic start.
+- **Faster locale loading.** `setlocale(LC_ALL, "en_US.UTF-8")` from the locale archive takes 55.6k instructions
+  instead of 122.5k, 28 page faults instead of 47, and 14 system calls instead of 21.
+- **Faster `getaddrinfo_a`.** One request costs 46.9k user instructions instead of 57.8k.
+
+Other changes:
+
+- `zdump` warnings and `zic -t` with an absolute path now behave as stock's.
+- A `$PLATFORM` expansion reads the CPU vendor only when a path uses it.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261209.1+419a9314d1c6`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261209.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261209.1-1.dsc`, with `niji_2.39+niji20261209.1.orig.tar.xz` and
+  `niji_2.39+niji20261209.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-08.2, run on the attached packages | 113 steps pass, no new difference; one step recorded as a known failure now passes (the `zdump` fix) |
+| The configure comparison against stock (cdiff) | 437 packages, 183,016 probes: no difference |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing | 28 of 28 match stock trixie |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical, 9 of 9 |
+
+### Known limitations
+
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the kernel
+  release. A filter that allows `clone` but kills `uname` would stop thread creation.
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- `dlopen` with `RTLD_NOLOAD` of a library that is not loaded returns `NULL` without a `dlerror` message.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: fiftieth pre-release, 2026-12-08 (`snapshot-2026-12-08.2`)
 
