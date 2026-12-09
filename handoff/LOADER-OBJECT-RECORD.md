@@ -60,7 +60,7 @@ page-faults -c 1 -d, ASLR off; run 1 after a build is cold-cache noise, read run
   counts.sh now refuses unequal path lengths.
 * START_ORDER: 512 -> 64 words (records exist for at most 64 objects); a start scope of more objects fills its
   order in a cold `lookup_long` (stack CAP words, only in such a start). New test
-  `s27_1_c_3_dlsym_default_in_a_wide_start_scope` (dlsym.rs: 70 libraries at start, dlsym before any dlopen).
+  `s27_1_c_3_dlsym_default_in_wide_start_scope` (dlsym.rs: 70 libraries at start, dlsym before any dlopen).
 * vim keeps no records at all (RECS_KEPT 0: its views overflow the arena), so vim's fault moves are ld.so layout.
 * Not run: `cargo xtask test` (§9's first start-up check is the FULL gate; the brief forbids it; the train runs it).
 
