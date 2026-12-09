@@ -1,0 +1,4 @@
+# REGEX-ENOMEM-CANARY plants (cargo xtask plants): regcomp's out-of-memory answer mapped to another code, and the
+# repeated-failure pattern cut back to a size every compile fits (its failures are then not REG_ESPACE).
+espace-code | crates/core/src/pattern/regex.rs | lit:ReError::ESpace => 12, ==> ReError::ESpace => 15, | cargo test -q -p niji-boundary --test regex_enomem regcomp_out_of_memory_returns_reg_espace_and_releases_its_work | msg:failed with 15, not REG_ESPACE
+repeat-fits | crates/boundary/tests/regex_enomem.rs | lit:.repeat((units * 2).max(PAST_EDGE_UNITS)), failing.1) ==> .repeat(16), failing.1) | cargo test -q -p niji-boundary --test regex_enomem regcomp_out_of_memory_returns_reg_espace_and_releases_its_work | msg:returned 0

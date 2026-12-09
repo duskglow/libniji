@@ -23,6 +23,13 @@ const REG_ESPACE: i32 = 12;
 const REG_NOMATCH: i32 = 1;
 /// Address space the child may add to its size at the time of the limit.
 const HEADROOM: u64 = 6 << 20;
+/// The shortest pattern (in `((a|b)(c|d))` units, 12 bytes each) the repeated failures use: twice
+/// the first size that fails under `HEADROOM` when the test binary's own heap serves the process
+/// (`1 << 15` units, 384 KiB, measured on the Skylake-SP build host), so its program alone needs
+/// more than the headroom. In a libniji process the first failure comes at 256 to 1024 units
+/// (heap reservation steps, not the program's size), and twice that is not past the edge for
+/// certain (REGEX-ENOMEM-CANARY).
+const PAST_EDGE_UNITS: usize = 1 << 16;
 
 fn empty() -> regex_t {
     regex_t { buffer: 0, allocated: 0, used: 0, syntax: 0, fastmap: 0, translate: 0, re_nsub: 0, can_be_null: [0] }
@@ -80,12 +87,17 @@ fn body() -> i32 {
         return 11;
     }
 
-    // Failing again and again must not leak the partly built program. The pattern is twice
-    // the first that failed, so that it is well past the edge whatever the allocator kept.
-    let failing = ("((a|b)(c|d))".repeat(units * 2), failing.1);
+    // Failing again and again must not leak the partly built program. The pattern must be past
+    // the edge whatever the allocator holds, so it is at least `PAST_EDGE_UNITS` units long
+    // (twice the first that failed when that is longer): where the first failure comes from the
+    // heap's own reservation steps rather than the program's size, a pattern twice that one can
+    // fit once the failed compile has released its work.
+    let failing = ("((a|b)(c|d))".repeat((units * 2).max(PAST_EDGE_UNITS)), failing.1);
     // A few failures first: the allocator may keep what the first ones touched.
     for _ in 0..3 {
-        if compile(&failing.0).1 != REG_ESPACE {
+        let (_, rc) = compile(&failing.0);
+        if rc != REG_ESPACE {
+            eprintln!("compile of {} bytes (first failure at {} units) returned {rc}", failing.0.len(), units);
             return 12;
         }
     }
