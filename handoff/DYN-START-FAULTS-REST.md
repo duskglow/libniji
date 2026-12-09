@@ -56,3 +56,15 @@ Target 1.10x (70) not reached: 88. Loader-only cuts left are worth about 8 more 
 
 Do not redo: the f67e895ae kit is pre START-UP-RESIDUALS (frames differ); `meas.sh` there repoints the base kit's
 `ls`/`printf` (same-length path rewrite) at `~/w/n2/target/niji` products.
+
+## Gate, plants, start-up checks (keke)
+
+* Precheck `dyn-start-faults-rest-precheck-3` GREEN; gate `dyn-start-faults-rest-gate` (direct tier): rc 0, 8 suites,
+  418 passed, 0 failed (tree e7df18547; later commits are handoff/ only).
+* Plants `dyn-start-faults-rest-plants-3`: 4 CAUGHT, 0 SURVIVED (`handoff/DYN-START-FAULTS-REST-plants.txt`). No
+  plant for `secure_move`: no AT_SECURE in the RAM plants directory (`plants-2` stopped at that baseline).
+* Start-up checks `dyn-start-faults-rest-startup` (`cargo xtask test`, `NIJI_FULL_PROFILE=1` so, `hot_text_products`):
+  pending at hand-back.
+* Bounds: not tightened yet. The `DYN_RATIO/*` fault rows (true 1355, tool 1440, locale 1410 thousandths) are
+  measured by that job's `hot_text_products`; tighten each to its measured value from that log (next leg or
+  verifier). The kit rows moved -2 faults of ~64 (about -30 thousandths).

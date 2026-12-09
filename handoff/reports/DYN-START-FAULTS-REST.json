@@ -1,0 +1,64 @@
+{
+ "task": "DYN-START-FAULTS-REST",
+ "result": "Fault map of the dynamic start made; loader stack's top 8 KiB cut (auxv read in place, preload path at build time): ls --version 90 -> 88 faults, printf 79 -> 77 (glibc 64 / 59); 1.10x not reached, the heap's +8 goes to the heap stories (ruling on #9576)",
+ "branch": "task/dyn-start-faults-rest",
+ "head": null,
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "dyn-start-faults-rest-gate"
+  },
+  {
+   "host": "keke",
+   "label": "dyn-start-faults-rest-plants-3"
+  },
+  {
+   "host": "keke",
+   "label": "dyn-start-faults-rest-startup"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Fault map (keke Zen 1, base acbb9cfdc, ls --version): heap 11 vs ~3, stack 8 vs 1, libc RELRO 7 vs 5 (dense), libc .data 6 vs 2 (relocated objects on 5 scattered pages), libc bss 7 vs 6, extra anon mappings 2 vs 0; full table in handoff/DYN-START-FAULTS-REST.md",
+  "Heap rows posted to developers (team #55) for HEAP-CLASSES-1K-4K and D2-D5, per the coordinator's answer to #9576",
+  "secure_move has no plant: secure_env's set-group-ID copy gets no AT_SECURE in the RAM plants directory (baseline fails before any plant; plants-2 stopped there)",
+  "Next loader cuts (handoff): finish/link start tables after LOADER-OBJECT-RECORD lands (2-4 pages), search's two PathBufs for bare-name programs, grouping libc's relocated .data (~3)",
+  "Bounds not tightened yet: the DYN_RATIO/* rows are measured by hot_text_products in dyn-start-faults-rest-startup, pending at hand-back; tighten from its log",
+  "Counts job dyn-start-faults-rest-meas-1 ran on 252aee9a2; later commits change comments, a test doc line and handoff/ only"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "dynamic ls --version per start, Zen 1 (release-dyn kit)",
+   "before": 90,
+   "after": 88,
+   "unit": "page faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "dynamic printf per start, Zen 1 (release-dyn kit)",
+   "before": 79,
+   "after": 77,
+   "unit": "page faults",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic ls --version user instructions per start, Zen 1",
+   "before": 306360,
+   "after": 305509,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dynamic printf user instructions per start, Zen 1",
+   "before": 243661,
+   "after": 242796,
+   "unit": "instr",
+   "measured": true
+  }
+ ]
+}

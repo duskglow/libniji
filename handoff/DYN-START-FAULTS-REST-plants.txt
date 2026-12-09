@@ -6,3 +6,10 @@ program-mode-copy-refused | crates/boundary/src/ld/entry.rs | lit:if read_auxv(s
 preload-path-relative | crates/boundary/src/ld/entry.rs | lit:open_whole(search::PRELOAD_PATH) ==> open_whole(b"etc/ld.so.preload\0") | cargo xtask so && cargo test -p niji-ld --test preload | msg:(FAILED|panicked)
 # Not planted: secure_move (secure mode needs AT_SECURE: secure_env's set-group-ID copy runs without it in the
 # RAM plants directory, so its baseline fails before any plant; no test reaches the loader's secure move there).
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# join-slash-dropped: CAUGHT, caught by search_cache preload_path_is_the_prefixed_join
+# auxv-view-short: CAUGHT, caught by ldso_run ldso_run_by_interp_at_random_bases
+# program-mode-copy-refused: CAUGHT, caught by ldso_run ldso_run_as_program_at_random_bases
+# preload-path-relative: CAUGHT, caught by preload preload_file_after_environment_names
+# Not planted: secure_move (secure_env's set-group-ID copy gets no AT_SECURE in the RAM plants directory, so its
+# baseline fails before any plant; plants-2 stopped there).
