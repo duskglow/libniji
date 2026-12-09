@@ -1,7 +1,7 @@
 {"task": "GATE-VARIANT-BUILD-OVERLAP-2",
  "result": "first heavy CI train with the prebuild: the four target steps 166 s vs heavy median 366 s, main nextest not slowed; native-examples' fat-LTO release example now also built ahead; the CI instr red came from another train member (startup code), not this xtask-only branch",
  "branch": "task/gate-variant-build-overlap-2", "head": "ab96174b6",
- "jobs": [{"host": "mei", "label": "gate-variant-build-overlap-2-xtask-2"}, {"host": "mei", "label": "gate-variant-build-overlap-2-plants-2"}],
+ "jobs": [{"host": "mei", "label": "gate-variant-build-overlap-2-xtask-3"}, {"host": "mei", "label": "gate-variant-build-overlap-2-plants-3"}],
  "rulings": [],
  "informational": ["CI red of 45101dc11 (instr startup_instr_c 2259 > 2237): this branch changes only xtask/, records/ and handoff/ (so.rs: the native pass's interpreter build, which bench does not run); the train carried startup code from STATIC-MALLOC-INTERNAL-2 (continued as -3); the CI gate itself was green",
                    "affected escalates to FULL (xtask): the train's; ran cargo xtask so + cargo test -p xtask and the plants",
