@@ -1,0 +1,16 @@
+{"task": "STDIO-PERF-FOLLOWUPS-2",
+ "result": "fopen/fclose take their 6 locks without LOCK instructions while single-threaded (link/unlink now read the flag once: 803.1 -> 800.1 instr/pair, +15 vs next, cycles lower); printf work reverted out of the landing per coordinator note, kept in history at 0e322dd5c",
+ "branch": "task/stdio-perf-followups-2", "head": "af63c935c",
+ "jobs": [{"host": "keke", "label": "stdio-perf-followups-2-counts-1"},
+          {"host": "keke", "label": "stdio-perf-followups-2-gate"},
+          {"host": "keke", "label": "stdio-perf-followups-2-plants"}],
+ "rulings": [],
+ "informational": ["coordinator note 12-09 02:34Z applied: printf.rs and its no_heap rows back to the merge base (af63c935c); the streamed-grouping work stays in history at 0e322dd5c for PRINTF-ONE-ENGINE, with the open %If-radix ruling #9508",
+                   "flag #9540 named the narrowing commit as 5ab9ce0e6 by mistake; it is af63c935c",
+                   "the lone-thread lock paths are reachable only in runtime-started programs, not under cargo test: their proof is the counts job; the plant covers the release in with_list_inner"],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "fopen+fclose /dev/null LOCK-prefixed loads per pair (previous leg, mei counts-9)", "before": 6.001, "after": 0.001, "unit": "lock_loads/call", "measured": false},
+  {"kind": "perf", "what": "fopen+fclose /dev/null cycles per pair, keke Zen 1 (next vs head, rep 1)", "before": 675.6, "after": 624.6, "unit": "cycles/call", "measured": true},
+  {"kind": "cost", "what": "fopen+fclose /dev/null instructions per pair, keke (flag checks replace 6 LOCK instructions); this run cut 3 of the previous +18; fix-forward: one flag read for fclose's unlink and stream-lock take", "before": 785.1, "after": 800.1, "unit": "instr/call", "measured": true}
+ ]}

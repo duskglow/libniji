@@ -7,8 +7,8 @@
 //! D-22.12 ((2) to (5)).
 
 use core::hint::spin_loop;
-use core::sync::atomic::AtomicU32;
-use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use core::sync::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
+use core::sync::atomic::{compiler_fence, AtomicU32};
 
 use niji_kernel::sys::Sys;
 
@@ -126,6 +126,62 @@ impl RawMutex {
             // and the holder of this value wakes one sleeper when it unlocks.
             let _ = futex::wait(sys, &self.state, s, scope);
             s = self.state.load(Relaxed);
+        }
+    }
+
+    /// [`RawMutex::try_lock`] for a caller that may be the process's only thread: `alone` is
+    /// the caller's MUTEX-2 answer (true only while no other thread can exist, and false for
+    /// good once one may). Alone, a free lock is taken with a plain load and store, no
+    /// LOCK-prefixed instruction: no other thread can race it, and a signal handler that takes
+    /// and releases it between the two leaves it free again. The compiler fence keeps the
+    /// critical section's accesses after the store (no CPU fence: one thread). A thread created
+    /// later sees the word as any taker leaves it, so either form may release it.
+    #[inline(always)]
+    pub fn try_lock_alone(&self, alone: bool) -> bool {
+        if alone {
+            // Alone, no sleeper bit can be set (see `release_alone`): anything but 0 is held.
+            if self.state.load(Relaxed) != 0 {
+                return false;
+            }
+            self.state.store(LOCKED, Relaxed);
+            compiler_fence(SeqCst);
+            return true;
+        }
+        self.try_lock()
+    }
+
+    /// [`RawMutex::lock_raw`] with [`RawMutex::try_lock_alone`]'s plain take for the only thread.
+    #[inline(always)]
+    pub fn lock_raw_alone<S: Sys>(&self, alone: bool, sys: &S, scope: Scope) {
+        if alone && self.state.load(Relaxed) == 0 {
+            self.state.store(LOCKED, Relaxed);
+            compiler_fence(SeqCst);
+            return;
+        }
+        self.lock_raw(sys, scope);
+    }
+
+    /// [`RawMutex::release`] for a caller that may be the only thread (`alone`, as
+    /// [`RawMutex::try_lock_alone`]): alone, the lock is released with a plain store after a
+    /// compiler fence, with nobody to wake. A sleeper is registered only by a thread that waits,
+    /// and while `alone` holds there has never been another thread (once false, false for good);
+    /// a signal handler of this thread waiting for the lock would wait for good, so no sleeper
+    /// bit can be in the word. Not alone, the atomic release.
+    #[inline(always)]
+    pub fn release_alone(&self, alone: bool) -> bool {
+        if alone {
+            compiler_fence(SeqCst);
+            self.state.store(0, Relaxed);
+            return false;
+        }
+        self.release()
+    }
+
+    /// [`RawMutex::unlock`] with [`RawMutex::release_alone`].
+    #[inline(always)]
+    pub fn unlock_alone<S: Sys>(&self, alone: bool, sys: &S, scope: Scope) {
+        if self.release_alone(alone) {
+            self.wake_one(sys, scope);
         }
     }
 

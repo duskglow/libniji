@@ -1,0 +1,7 @@
+# STDIO-PERF-FOLLOWUPS-2: plant on the list section that asks the single-thread flag once (crates/legacy/src/stdio_compat.rs,
+# with_list_inner: fopen's link, fclose's unlink). A section that never releases the list leaves the second fopen of
+# sym__IO_list_all waiting (no hang guard in that child: caught by the plant timeout). The flag's value itself is
+# false under cargo test (runtime-started programs only): its proof is the counts job, as in STDIO-PERF-FOLLOWUPS.
+spf2-inner-no-release | crates/legacy/src/stdio_compat.rs | lit:    LIST.unlock_alone(alone, env.sys(), Scope::Private); ==>     let _ = alone; | cargo test -p niji-boundary --test s12_stdio_symbols sym__IO_list_all | msg:failed in its child|panicked at
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# spf2-inner-no-release: CAUGHT, caught by timeout: `cargo test -p niji-boundary --test s12_stdio_symbols sym__IO_list_all` timed out after 600 s

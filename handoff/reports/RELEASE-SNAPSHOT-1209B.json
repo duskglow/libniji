@@ -1,0 +1,19 @@
+{"task": "RELEASE-SNAPSHOT-1209B",
+ "result": "snapshot 2026-12-09.1 of 419a9314d (new float parser) SNAPSHOT-READY: 113 pass, 1 advisory fail (y14r healthy, A-55), 0 new, 57 recorded; debs 9/9 identical; staged on keke; Yohane probes p1-p6, ISO-2022-JP/UTF-7 and float smoke 28/28 = stock trixie",
+ "branch": "task/release-snapshot-1209b",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "release-snapshot-1209b-gate"}],
+ "rulings": [],
+ "informational": [
+   "head stays 419a9314d (coordinator note 07:21Z): LIBM-LD-HEADS-ON-CORES landed 07:15Z after validate.py started, so it goes in the next snapshot",
+   "label collision: 1209A's discarded 12-09.1 run held labels snap-20261209-1-{smoke,source,debs}-1 on mei; the three steps ran as attempt 2 (KNOWLEDGE lesson added)",
+   "staging was done by the driver's own stage step (08:54Z); shift 2 checked it byte-for-byte against the debs-2 kit, not redone",
+   "float smoke is not discriminating: the 12-08.2 debs also give 28/28 = stock on the same inputs",
+   "OPTIONAL still owed from 1209A-2: form.py multiarch paths (ruling #9499); zen1 hc.sh keeps the #9454 rm -rf line"],
+ "refused": [],
+ "impact": [
+   {"kind": "perf", "what": "strtof_pi per call (STRTOD-PARSE-CORE, now in a validated snapshot; story's numbers)", "before": 3837, "after": 272, "unit": "instr/call", "measured": false},
+   {"kind": "perf", "what": "strtod_1e300 per call (STRTOD-PARSE-CORE; story's numbers)", "before": 6213, "after": 743, "unit": "instr/call", "measured": false},
+   {"kind": "perf", "what": "snapshot start-up (startup step, Zen 1 and Skylake-SP classes), A-56/A-57", "before": null, "after": -312, "unit": "instr/start (delta)", "measured": true},
+   {"kind": "faults", "what": "snapshot start-up user page faults (startup step, both classes), A-56/A-57", "before": null, "after": -2, "unit": "faults/start (delta)", "measured": true},
+   {"kind": "correctness", "what": "float-parse smoke strtod/strtof/strtold/sscanf %lf, 7 inputs, %a, dyn + static vs stock trixie libc", "before": 28, "after": 28, "unit": "lines equal of 28", "measured": true}]}

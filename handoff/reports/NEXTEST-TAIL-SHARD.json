@@ -1,0 +1,18 @@
+{"task": "NEXTEST-TAIL-SHARD",
+ "result": "iconv code-space test split into 5 shards (GB18030 in 4 oracle parts via a new -s i/K) and the two generated-source locale tests into 4 shards each, with coverage checks; collation and s12 header tests get priority 90 instead; targeted-set Summary 159.5 s -> 91.8 s median on mei",
+ "branch": "task/nextest-tail-shard", "head": "87c68552c",
+ "jobs": [{"host": "mei", "label": "nextest-tail-shard-gate-3"}, {"host": "mei", "label": "nextest-tail-shard-plants-3"},
+          {"host": "mei", "label": "nextest-tail-shard-after-2"}, {"host": "mei", "label": "nextest-tail-shard-before-1"}],
+ "rulings": [],
+ "informational": [
+   "Whole-workspace nextest Summary not measured (3+3 full runs did not fit the budget); only the targeted set was timed, before n=1 (the role then held the new tree), after n=3 under load 76-88.",
+   "Test-seconds rise about 5-8% for the split tests (each shard rebuilds its oracle or generated sources): iconv ~160 -> ~172, NAT ~118 -> ~125, values ~101 -> ~105.",
+   "Not split: root collation (one compile + one walk; phase shares unmeasured), network_headers_pass_header_check (header_check.py already uses every CPU; a shard option would touch the shared header generator), header_check_cache_follows_its_inputs (phases, not timed), heap_threads statistics test (one process must see the whole state; already priority 90; alone in the interposed run).",
+   "plants WARN-DEV-SHM line (posixipc_products cannot see a /dev/shm copy) is the tool's generic warning; no plant here uses that test."],
+ "refused": [],
+ "impact": [
+   {"kind": "tooling", "what": "longest iconv_codespace_products test (mei, nextest)", "before": 159.5, "after": 43.5, "unit": "s", "measured": true},
+   {"kind": "tooling", "what": "longest generated_sources_carry_the_probed_name_address_and_telephone test", "before": 117.6, "after": 34.4, "unit": "s", "measured": true},
+   {"kind": "tooling", "what": "longest generated_sources_take_the_reference_values_and_its_ctype_differences test", "before": 101.3, "after": 32.5, "unit": "s", "measured": true},
+   {"kind": "tooling", "what": "nextest Summary of the targeted set (iconv + reference binaries), median of 3 after", "before": 159.5, "after": 90.1, "unit": "s", "measured": true},
+   {"kind": "cost", "what": "test-seconds of the three split tests (shards rebuild oracle/sources)", "before": 379, "after": 402, "unit": "s", "measured": true}]}

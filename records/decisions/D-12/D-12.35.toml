@@ -1,0 +1,10 @@
+id = "D-12.35"
+section = "s12"
+spec = "§12.2, §12.9"
+ann = "—"
+status = "active"
+story = "STDIO-PERF-FOLLOWUPS"
+date = "2026-12-09"
+body = '''
+**The stream list and `fclose` take their locks without atomics while the process has one thread** (STDIO-PERF-FOLLOWUPS). While MUTEX-2's single-thread flag is set (it is cleared for good before a thread is created), `fopen`/`fclose` take the open-streams list lock, and `fclose` the stream lock, with a plain load and store, as the mutex fast paths do. Where user code may run while the lock is held (a cookie function may create a thread), the flag is read again before the release. The list sections of `fopen` and `fclose` call nothing outside the library, so they read it once. `exit`, `fflush(NULL)`, `fcloseall` and `__libc_freeres` keep the atomic list lock: they may run cookie functions under it, so the plain form would read the flag twice, which measured more instructions per process than the one locked instruction it replaces (CI-STARTUP, startup_instr_c, STDIO-PERF-FOLLOWUPS-3).
+'''

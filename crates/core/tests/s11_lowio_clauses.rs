@@ -629,7 +629,13 @@ fn s11_3_f_4() {
     errno::set_raw(0);
     assert!(err(x::read(d, b.as_mut_ptr().cast(), 1), Errno::EISDIR));
     assert!(err(x::read(-1, b.as_mut_ptr().cast(), 1), Errno::EBADF));
-    assert!(err(x::read(d, core::ptr::null_mut(), 1), Errno::EFAULT));
+    // The buffer goes to the kernel untested (SYSCALL-WRAPPER-PLAIN-PATH): a directory answers
+    // EISDIR before any byte moves, so a NULL buffer there is EISDIR, as in the reference; a
+    // NULL buffer the kernel does write to is its EFAULT.
+    assert!(err(x::read(d, core::ptr::null_mut(), 1), Errno::EISDIR));
+    let z = x::niji_open3(c"/dev/zero".as_ptr(), O_RDONLY, 0);
+    assert!(err(x::read(z, core::ptr::null_mut(), 1), Errno::EFAULT));
+    x::close(z);
     x::close(d);
 }
 

@@ -1,0 +1,46 @@
+# PRINTF-ONE-ENGINE: plants on the one-pass loop (crates/core/src/printf/walk.rs), the unit widening
+# (Unit::put_ascii), the routing and the wide caller buffer (crates/boundary/src/printf.rs).
+# Core plants run the walk tests (the loop against the whole-format path, byte and wide output, and the skim);
+# boundary plants run, through the library, the test that sees each mutant: the swprintf exact-fit row, the %m
+# clause (s12_6_c_p1, errno set before the call) and the no_heap module (positional rows).
+poe-int-sign | crates/core/src/printf/walk.rs | lit:pre.push(b'-'); ==> pre.push(b'+'); | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-zero-pad-prec | crates/core/src/printf/walk.rs | lit:zero_ok = s.flags.zero && !left && prec.is_none(); ==> zero_ok = s.flags.zero && !left; | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-skipped-stars | crates/core/src/printf/walk.rs | lit:let _ = src.int(0); ==> let _ = 0; | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-star-left | crates/core/src/printf/walk.rs | lit:flags.left |= v < 0; ==> flags.left |= false; | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-s-prec | crates/core/src/printf/walk.rs | lit:t.get(..prec.unwrap_or(t.len()).min(t.len())) ==> t.get(..t.len()) | cargo test -p niji --lib printf::walk | equivalent:Env::text returns at most the precision in bytes (trait contract; WalkEnv slices to it and the boundary passes it to conv::printf_text), so this second cut repeats it
+poe-ls-prec | crates/core/src/printf/walk.rs | lit:let w = w.get(..prec.unwrap_or(w.len()).min(w.len())).unwrap_or(&[]); ==> let w = w.get(..).unwrap_or(&[]); | cargo test -p niji --lib printf::walk | equivalent:Env::wide returns at most the precision in units (trait contract; WalkEnv slices to it and the boundary passes it to conv::printf_wide), so this second cut repeats it
+poe-octal-alt | crates/core/src/printf/walk.rs | lit:min = min.max(digits.len() + 1); ==> min = min.max(digits.len()); | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-pos-star | crates/core/src/printf/walk.rs | lit:return m - 1; ==> return m; | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-pos-next | crates/core/src/printf/walk.rs | lit:if pos.is_none() && letter != u32::from(b'm') { ==> if letter != u32::from(b'm') { | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-skim-overflow | crates/core/src/printf/walk.rs | lit:if run >= 10 { ==> if run >= 11 { | cargo test -p niji --lib printf::walk | msg:the_skim_declines_what_only_the_whole_format_path_decides.*FAILED|panicked at
+poe-skim-count | crates/core/src/printf/walk.rs | lit:SK_COUNT if count_checked => return Skim::Whole, ==> SK_COUNT if false => return Skim::Whole, | cargo test -p niji --lib printf::walk | msg:the_skim_declines_what_only_the_whole_format_path_decides.*FAILED|panicked at
+poe-skim-dollar | crates/core/src/printf/walk.rs | lit:positional = true; ==> positional = false; | cargo test -p niji --lib printf::walk | msg:FAILED|panicked at
+poe-skim-floating | crates/core/src/printf/walk.rs | perl:s/b'e'\s\x7c\sb'E'\s\x7c\s(b'f'\s\x7c\sb'F'\s\x7c\sb'g'\s\x7c\sb'G' => SK_FLOATING)/$1/ | cargo test -p niji --lib printf::walk | msg:the_skim_declines_what_only_the_whole_format_path_decides.*FAILED|panicked at
+poe-wide-ascii | crates/core/src/printf.rs | lit:*w = u32::from(b); ==> *w = u32::from(b) ^ 0x100; | cargo test -p niji --lib printf::walk | msg:the_walk_writes_what_the_whole_format_path_writes.*FAILED|panicked at
+poe-wide-room | crates/boundary/src/printf.rs | perl:s/(s: &\[u32\]\) \{\s*let room = self\.max)\.saturating_sub\(1\)/$1/s | cargo test -p niji-boundary --test s12_stdio_symbols swprintf_result_does_not_fit | msg:swprintf "hello" into 5 units
+poe-lazy-errno | crates/boundary/src/printf.rs | lit:LazyEnv { errno_at_entry: errno::get(), full: ==> LazyEnv { errno_at_entry: 0, full: | cargo test -p niji --test s12_stdio_clauses s12_6_c_p1 | msg:FAIL s12_6_c_p1: line
+poe-route-positional | crates/boundary/src/printf.rs | lit:pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out), ==> pf::Skim::Positional => return format_walk(fmt, ap, out), | cargo test -p niji-boundary --test s12_stdio_symbols no_heap | msg:FAILED|panicked at
+# Gather (asprintf, obstack_printf): the stack part moves to the heap with the output already on it; the result is
+# read from wherever the output lives. Run through the conformance program's long-result checks.
+gather-spill-prefix | crates/boundary/src/printf.rs | lit:if self.heap.is_empty() && self.heap.extend_from_slice(self.stack.get(..self.len).unwrap_or(&[])).is_err() { ==> if self.heap.is_empty() && self.heap.extend_from_slice(&[]).is_err() { | cargo test -p niji-boundary --test s12_stdio_symbols sym_asprintf | msg:conformance: FAIL s12_symbols_printf
+gather-bytes-heap | crates/boundary/src/printf.rs | lit:if self.heap.is_empty() { self.stack.get(..self.len).unwrap_or(&[]) } else { &self.heap } ==> self.stack.get(..self.len).unwrap_or(&[]) | cargo test -p niji-boundary --test s12_stdio_symbols sym_obstack_printf | msg:conformance: FAIL s12_symbols_printf
+# cargo xtask plants results (19 plants: 17 CAUGHT, 0 SURVIVED, 2 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# poe-int-sign: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-zero-pad-prec: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-skipped-stars: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-star-left: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-s-prec: EQUIVALENT
+# poe-ls-prec: EQUIVALENT
+# poe-octal-alt: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-pos-star: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-pos-next: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-skim-overflow: CAUGHT, caught by niji printf::walk::tests::the_skim_declines_what_only_the_whole_format_path_decides
+# poe-skim-count: CAUGHT, caught by niji printf::walk::tests::the_skim_declines_what_only_the_whole_format_path_decides
+# poe-skim-dollar: CAUGHT, caught by niji printf::walk::tests::the_skim_declines_what_only_the_whole_format_path_decides
+# poe-skim-floating: CAUGHT, caught by niji printf::walk::tests::the_skim_declines_what_only_the_whole_format_path_decides
+# poe-wide-ascii: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
+# poe-wide-room: CAUGHT, caught by s12_stdio_symbols no_heap::swprintf_result_does_not_fit_is_e2big
+# poe-lazy-errno: CAUGHT, caught by s12_stdio_clauses s12_6_c_p1
+# poe-route-positional: CAUGHT, caught by s12_stdio_symbols no_heap::long_fields_have_their_full_text
+# gather-spill-prefix: CAUGHT, caught by s12_stdio_symbols sym_asprintf
+# gather-bytes-heap: CAUGHT, caught by s12_stdio_symbols sym_obstack_printf

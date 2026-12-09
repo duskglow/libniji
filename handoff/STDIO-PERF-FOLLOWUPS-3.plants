@@ -1,0 +1,5 @@
+# STDIO-PERF-FOLLOWUPS-3: plant on with_list (crates/legacy/src/stdio_compat.rs), back on the atomic list lock for
+# the flush-every-stream paths (exit, fflush(NULL), fcloseall, __libc_freeres). A with_list that never releases the
+# list leaves fcloseall's fclose waiting in unlink (no hang guard in that child: caught by the plant timeout). Atomic
+# versus single-thread form is not visible under cargo test (the flag is false there): its proof is the counts job.
+spf3-list-no-release | crates/legacy/src/stdio_compat.rs | lit:fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T { ==> fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T { if true { LIST.lock_raw(env.sys(), Scope::Private); return f(); } | cargo test -p niji-boundary --test s12_stdio_symbols sym_fcloseall | msg:failed in its child|panicked at

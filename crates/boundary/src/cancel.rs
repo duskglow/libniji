@@ -527,6 +527,18 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
         let at = pc.load(Relaxed);
         if b[0] <= at && at < b[1] {
             pc.store(b[2], Relaxed);
+            return;
+        }
+        // The plain windows of read/write/pread/pwrite (machine/points.S): a request that found
+        // `niji_machine_cancel_live` clear on entry is redirected here, as in the shared window.
+        let mut p = [0usize; 12];
+        ffi::niji_machine_plain_bounds(&mut p);
+        for w in p.chunks_exact(3) {
+            if let [start, end, exit] = *w {
+                if start <= at && at < end {
+                    pc.store(exit, Relaxed);
+                }
+            }
         }
     }
 }
@@ -570,6 +582,10 @@ pub fn request(tp: usize) -> KResult<()> {
     if d.has(niji_rt::thread::DESC_EXITED) {
         return Err(Errno::ESRCH);
     }
+    // Before any word is marked: the direct points (machine/points.S) leave their plain path for
+    // the full one once this is set. The word's AcqRel update below orders the store for the
+    // thread that later reads its word; a thread already past the flag test is signalled.
+    ffi::niji_machine_cancel_live.store(true, Relaxed);
     let now = d.cancel.fetch_or(CANCEL_REQUESTED, AcqRel) | CANCEL_REQUESTED;
     if tp == tb::tp() {
         if niji_rt::thread::cancel_due(now) && now & CANCEL_ASYNC != 0 {

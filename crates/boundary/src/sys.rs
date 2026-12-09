@@ -167,19 +167,31 @@ pub(crate) fn read_point(fd: Fd, buf: &mut [u8]) -> i64 {
     point4(nr::READ, f(fd), Arg::raw(bm(buf)), z(buf.len()), 0)
 }
 
-/// `write(2)` as a cancellation point (CANCEL-FAST): the raw result (`ret::raw_ssize`).
-pub(crate) fn write_point(fd: Fd, buf: &[u8]) -> i64 {
-    point4(nr::WRITE, f(fd), Arg::raw(b(buf)), z(buf.len()), 0)
-}
-
 /// `pread64(2)` as a cancellation point (CANCEL-FAST): the raw result (`ret::raw_ssize`).
 pub(crate) fn pread_point(fd: Fd, buf: &mut [u8], offset: i64) -> i64 {
     point4(nr::PREAD64, f(fd), Arg::raw(bm(buf)), z(buf.len()), offset)
 }
 
-/// `pwrite64(2)` as a cancellation point (CANCEL-FAST): the raw result (`ret::raw_ssize`).
-pub(crate) fn pwrite_point(fd: Fd, buf: &[u8], offset: i64) -> i64 {
-    point4(nr::PWRITE64, f(fd), Arg::raw(b(buf)), z(buf.len()), offset)
+/// `read(2)` as a cancellation point for the direct entry's Rust path (machine/points.S
+/// `niji_read_rest`): the buffer and count go to the kernel untested, as on the direct entry
+/// (SYSCALL-WRAPPER-PLAIN-PATH: the kernel's answers are the reference's). The raw result.
+pub(crate) fn read_point_raw(fd: Fd, buf: *mut c_void, n: usize) -> i64 {
+    point4(nr::READ, f(fd), buf.raw(), z(n), 0)
+}
+
+/// `write(2)`, as [`read_point_raw`].
+pub(crate) fn write_point_raw(fd: Fd, buf: *const c_void, n: usize) -> i64 {
+    point4(nr::WRITE, f(fd), buf.raw(), z(n), 0)
+}
+
+/// `pread64(2)`, as [`read_point_raw`].
+pub(crate) fn pread_point_raw(fd: Fd, buf: *mut c_void, n: usize, offset: i64) -> i64 {
+    point4(nr::PREAD64, f(fd), buf.raw(), z(n), offset)
+}
+
+/// `pwrite64(2)`, as [`read_point_raw`].
+pub(crate) fn pwrite_point_raw(fd: Fd, buf: *const c_void, n: usize, offset: i64) -> i64 {
+    point4(nr::PWRITE64, f(fd), buf.raw(), z(n), offset)
 }
 
 /// `close(2)` as a cancellation point (CANCEL-FAST): the descriptor is closed regardless, outside
