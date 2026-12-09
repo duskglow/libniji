@@ -12,7 +12,7 @@ instructions than stock glibc on every kit program measured (0.64x to 0.94x, tab
 ahead (saturation register §4: 111 vs 135 instructions per `malloc`+`free` pair). The footprint gaps are not
 independent, though. Four of the five share one root: the **256 KiB single-class slab owned by one thread** is the unit
 of placement, of metadata, of growth and of release all at once. Two queued stories are mis-scoped by that.
-(1) On keke, `du`'s extra pages are `memmove` first touches inside **slab** windows (mid-size blocks moving class to
+(1) On the Zen 1 build host, `du`'s extra pages are `memmove` first touches inside **slab** windows (mid-size blocks moving class to
 class), not large-block growth: large blocks already grow by `remap` (heap.rs:2319). Three layered `realloc` heuristics
 (REALLOC-FUSE, HEAP-REUSE, REALLOC-GROW) exist only because a slab block cannot grow past its class. One growth design
 (candidate G below) replaces them and is what HEAP-GROWTH-IN-PLACE should build. (2) LS-HEAP-FOOTPRINT's +41 anonymous
@@ -39,15 +39,15 @@ metadata sizing need the cross-cutting designs below.
 
 ## 2. Measurements
 
-All on keke (60 CPUs, Linux 6.8.0-151, Ubuntu glibc 2.39-0ubuntu8.9), deterministic counters only (faults,
+All on the Zen 1 build host (AMD EPYC 7551, 60 CPUs, Linux 6.8.0-151, Ubuntu glibc 2.39-0ubuntu8.9), deterministic counters only (faults,
 instructions, resident and virtual size). libniji is the workload kit and products of 20ab6d4fb (cached in
-`keke:~/wl/{kit,products}/20ab6d4fb...-release{,-dyn}`). Its heap differs from base b2af8d87f only in
+the build host's `~/wl/{kit,products}/20ab6d4fb...-release{,-dyn}`). Its heap differs from base b2af8d87f only in
 `grow_segment`'s refused-step fallback (`git diff 20ab6d4fb b2af8d87f -- crates/rt/src/heap.rs`), which runs only
 when a growth is refused. Stock is the installed glibc and the kit's glibc build of the same programs.
 
 ### M1. Black-box probe: one shape per process, deltas around the measured part
 
-The probe (`hp.c`, a 60-line C program; scratch `keke:~/tmp/heapda/`, run by `run.sh`) is compiled once with
+The probe (`hp.c`, a 60-line C program; the build host's scratch `~/tmp/heapda/`, run by `run.sh`) is compiled once with
 `gcc -O2`. It runs directly for stock and through `<products>/ld-linux-x86-64.so.2 --library-path <products>` for
 libniji. Each mode does one `malloc(1)` first (so first-use set-up is outside the delta) and reports the minor faults
 (`getrusage`) and VmRSS/VmSize deltas around its work. Every block is written in full.
@@ -75,7 +75,7 @@ libniji. Each mode does one `malloc(1)` first (so first-use set-up is outside th
 `perf record -e page-faults -c 1 -d` then `perf script -F comm,addr,ip,sym --show-mmap-events`. A classifier
 (`fa.py`, scratch) assigns each fault to its mapping. For libniji it splits anonymous faults inside a 16 MiB window
 holding a segment head (found from the head-page faults) by offset: head page, local bitmaps (4 KiB to 130 KiB), remote
-bitmaps, slab data. Commands as the kit runs them, once, from `~/wl/work` (keke's `tree`).
+bitmaps, slab data. Commands as the kit runs them, once, from `~/wl/work` (that host's `tree`).
 
 | Command | stock total | libniji total | libniji heap breakdown | top libniji touchers (addr2line on the kit binary) |
 |---|---|---|---|---|
@@ -114,7 +114,7 @@ region), whether a block can grow (never past its class) and when memory returns
 independent. This is the premise's "one core, many entry points" shape, but only for footprint. Speed was designed
 across the paths (one lookup for `free` and `realloc`, D-3.17 and D-3.18) and is ahead (M4).
 
-**F2. HEAP-GROWTH-IN-PLACE is aimed at the wrong block size on keke.** Its premise is large-block growth that copies.
+**F2. HEAP-GROWTH-IN-PLACE is aimed at the wrong block size on the Zen 1 build host.** Its premise is large-block growth that copies.
 Large blocks already grow by `remap` (heap.rs:2319), and M1's x1.5 and x2 chains to 8 MiB match stock within 1%. `du`'s
 276 copy faults are inside slab windows: mid-size blocks moving class to class, each move landing on fresh pages in
 another slab while the old block's pages stay resident. Three earlier stories each patched this with a heuristic:
@@ -181,7 +181,7 @@ evidence does not justify either.
 
 | Story | Verdict | Change |
 |---|---|---|
-| HEAP-GROWTH-IN-PLACE (62) | premise partly wrong on keke (F2) | re-scope to candidate G. Keep its du acceptance; add the probe's grow +256 B and x1.25 rows (moves and faults vs stock) as acceptance |
+| HEAP-GROWTH-IN-PLACE (62) | premise partly wrong on the Zen 1 build host (F2) | re-scope to candidate G. Keep its du acceptance; add the probe's grow +256 B and x1.25 rows (moves and faults vs stock) as acceptance |
 | LS-HEAP-FOOTPRINT (56) | sound as a local story | build candidate M. Acceptance stays row <= 1.10; record that the residual about 28 pages are per-class pages (F3) |
 | issue #21 address space | bounded (D-3.22, D-3.26) | no new work; G must respect `RLIMIT_AS` (D-3.14) |
 | new: HEAP-RELEASE-EMPTY | F4 | candidate R, after the owner sets the threshold |
@@ -190,7 +190,7 @@ evidence does not justify either.
 ## 6. Decisions for the owner
 
 1. **D1: re-scope HEAP-GROWTH-IN-PLACE to the growth span (G)?** Options: (a) re-scope to G; (b) keep the large-block
-   scope (no effect on keke's du slab copies, F2); (c) lower `MAX_SMALL` so growing blocks become large sooner (one
+   scope (no effect on the Zen 1 host's du slab copies, F2); (c) lower `MAX_SMALL` so growing blocks become large sooner (one
    mapping per mid-size block: a system call pair per block, costly for many short-lived buffers). Recommendation: (a).
 2. **D2: automatic return of empty slabs (R)?** Options: (a) a threshold of empty slabs per shard (4 / 1 MiB
    proposed); (b) a byte threshold matching a tunable; (c) keep trim-only (today). Recommendation: (a), with the
@@ -206,8 +206,8 @@ evidence does not justify either.
 
 ## 7. Limits of this report
 
-* One host (keke) and one tree. WL-KITS-RED-CAUSES G3 shows du's row depends on the host's tree, so the per-program
-  page counts are keke's. The probe shapes (M1) do not depend on inputs.
+* One host (the Zen 1 build host) and one tree. WL-KITS-RED-CAUSES G3 shows du's row depends on the host's tree, so the per-program
+  page counts are that host's. The probe shapes (M1) do not depend on inputs.
 * libniji was measured at 20ab6d4fb, not the base, using cached kits (heap difference stated in §2).
 * The allocation trace (`validation/wl_alloctrace.sh`) chose the dynamic kit and recorded one call, so the per-call
   size histograms of du and tar were not taken. F2 rests on the fault addresses (M2) and the probe (M1), not on traced
