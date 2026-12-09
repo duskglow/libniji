@@ -176,11 +176,10 @@ fn rec_write<T>(p: *mut T, v: T) {
 fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
     // UNSAFE(slice): the complete records, shared for the process's lifetime.
     #[allow(unsafe_code)]
-    // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took, never handed out again
-    // or unmapped (a static), are aligned, and are each written (function documentation); a ready slot
-    // is never written again, `link`'s slice of slots not yet ready is not used after `link` ends
-    // (it never returns), before `start_records` writes one, and a kept slot read before it is ready
-    // is copied out at once, before any write.
+    // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took (a static, never unmapped
+    // or handed out again), aligned and each written (function documentation); a ready slot is never written
+    // again, `link`'s slice dies with `link` (it never returns) before `start_records` writes, and a kept
+    // slot read before it is ready is copied out at once, before any write.
     unsafe {
         core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at), len)
     }

@@ -450,7 +450,7 @@ fn s27_1_c_3_dlsym_long_names_any_length() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// The program of [`s27_1_c_3_dlsym_default_in_a_wide_start_scope`]: `RTLD_DEFAULT` lookups before any
+/// The wide start scope test's program: `RTLD_DEFAULT` lookups before any
 /// `dlopen`, in a start scope of more objects than the loader keeps start records for.
 const WIDE_PROG: &str = r#"#define _GNU_SOURCE
 #include <dlfcn.h>
