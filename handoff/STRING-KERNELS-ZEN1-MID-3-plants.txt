@@ -1,0 +1,6 @@
+# STRING-KERNELS-ZEN1-MID-3: the copy entry's AVX2 span (machine/fold.S .Lmove_long) and its word (cpu::move_span, dispatch::select).
+move-span-no-null-d | csys/src/machine/fold.S | perl:s/\ttestq %rdi, %rdi\n\tjz niji_hot_move_rest\n(\ttestq %rsi, %rsi\n\tjz niji_hot_move_rest\n\tjmp niji_machine_move_avx2_entry)/${1}/s | cargo test -p niji-boundary --test small_copy null_faults | msg:fold (true|false) avx2 true call
+move-span-no-null-s | csys/src/machine/fold.S | perl:s/\ttestq %rsi, %rsi\n\tjz niji_hot_move_rest\n(\tjmp niji_machine_move_avx2_entry)/${1}/s | cargo test -p niji-boundary --test small_copy null_faults | msg:fold (true|false) avx2 true call
+move-span-low-edge | csys/src/machine/fold.S | perl:s/(\.Lmove_long:\n\tleaq )-257/${1}-1/s | cargo test -p niji-boundary --test small_copy | msg:avx2 checked|panicked
+move-span-window-ignored | crates/boundary/src/cpu.rs | perl:s/let end = if from < to \{ from\.min\(AVX2_COPY_END\) \}/let end = if from > to { from.min(AVX2_COPY_END) }/ | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:bulk_kernel_choice|panicked
+move-span-not-raised | crates/boundary/src/dispatch.rs | perl:s/(CMP_MID\.store\(128, Relaxed\);\n)\s*crate::cpu::publish_move_span\(\);\n/${1}/s | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:the live span word
