@@ -19,26 +19,30 @@ row (1.139x glibc on the Zen 1 host) touches about 42 more heap pages per run.
 
 ## Counts (wl_count static, mei (Skylake-SP); page faults = lowest of 5 runs; base 2b0454594; final code 49fdcf54c)
 
-From ls-heap-footprint-counts-static6 (final code, after leg 3's free_seg cut):
+From ls-heap-footprint-2-counts2 on the final head (counts-static6 on 49fdcf54c gave the same within 1 fault):
 
 | row | base | final | glibc | final/glibc |
 |---|---|---|---|---|
 | ls-l-enUS faults | 3004 | 2764 | 2654 | 1.0414 |
 | ls-lR faults | 2784 | 2554 | 2754 | 0.9274 |
 | du faults | 2934 | 2884 | 3094 | 0.9321 |
-| tar-c faults | 422 (422..433) | 423 (423..426) | 400 | 1.0575 (new/base 1.0024: spread) |
+| tar-c faults | 422 (422..433) | 426 (423..426 over two jobs) | 400 | 1.0650 (inside base's spread) |
 | sed-s faults | 237 | 227 | 215 | 1.0558 |
-| du instructions:u | 79242175 | 79111271 (-0.17%; leg 3's cut removed 5f3cdcd30's +0.20%) | 101364582 | 0.7805 |
-| ls-l-enUS instructions:u | 883314085 | 883318767 (+0.0005%) | | 0.6429 |
+| du instructions:u | 79242175 | 79111249 (-0.17%; leg 3's cut removed 5f3cdcd30's +0.20%) | 101364582 | 0.7805 |
+| ls-l-enUS instructions:u | 883312569 | 883317230 (+0.0005%) | | 0.6429 |
 
 cbench_malloc, percall3 (after = 49fdcf54c's heap.rs, sha256 checked; before = adf306f48's heap.rs, percall2): no row
 above before in libniji instructions per call (heap_mix_real 144.0 -> 143.8, lifo_batch64 8212.1 -> 8210.7, the
 malloc_free rows 121.1 = 121.1).
+ls-heap-footprint-2-percall (final head, same heap.rs, host load 30-37): every row within +0.0..+0.4 instr/call of
+before except realloc_grow_x2 +1.1, lifo_batch64 +3.7, realloc_grow_16step +4.4; and glibc's column (unchanged library) moved the same way
+against percall3 (+0.1..+11.2: lifo_batch64 11342.2 -> 11353.4): a load shift in the counting, not the code;
+niji/glibc ratios unchanged.
 Fault price on mei (scratch fault.c, 2000 fresh pages, perf stat -r 50 x3): 6.6k cycles:k + 0.8k cycles:u per fault.
 
 ## Start-up layout (§9; LS-HEAP-FOOTPRINT-2)
 
-- Direct gate7 ran products, hot_text_products, cold_bss_products, heap_meta_products: green.
+- The direct gate (gate7, gate2) ran products, hot_text_products, cold_bss_products, heap_meta_products: green.
 - ls-heap-footprint-2-fullprof (mei, role s1): `NIJI_FULL_PROFILE=1 cargo xtask so` + `hot_text_products`: 40 passed.
 - layout-bins.tsv, base 2b0454594 (ls-heap-footprint-2-binsbase) vs head (ls-heap-footprint-2-binshead): heap sections in
   bin 0 +697 B (place_bits new 508 B, refill +174, collect +59, make_current +1, take_held -29, run_thread_dtors -16),
@@ -50,11 +54,17 @@ Fault price on mei (scratch fault.c, 2000 fresh pages, perf stat -r 50 x3): 6.6k
 
 ## Jobs
 
-LS-HEAP-FOOTPRINT (mei, role s4), on 49fdcf54c (the tip adds handoff text only): ls-heap-footprint-gate7 GREEN (2495
-passed), ls-heap-footprint-plants8 10/10 CAUGHT (committed as handoff/LS-HEAP-FOOTPRINT-plants.txt),
-ls-heap-footprint-counts-static6, ls-heap-footprint-percall3 (mei:~/work/LS-HEAP-FOOTPRINT/after/...).
-LS-HEAP-FOOTPRINT-2 (mei, role s1): ls-heap-footprint-2-fullprof, ls-heap-footprint-2-binsbase, ls-heap-footprint-2-binshead
+Final head, LS-HEAP-FOOTPRINT-2 (mei, role s1, synced with base origin/next = merge base 2b0454594):
+ls-heap-footprint-2-gate2 GREEN (2495 passed, conformance 9/9), ls-heap-footprint-2-plants 10/10 CAUGHT,
+ls-heap-footprint-2-counts2 (static, 5 workloads: the table above, identical to counts-static6 within 1 fault except
+tar-c 426 vs 423, inside base's 422..433), ls-heap-footprint-2-percall (cbench_malloc; compare with
+mei:~/work/LS-HEAP-FOOTPRINT/before/target/niji/bench/counters-cbench_malloc.tsv), ls-heap-footprint-2-fullprof.
+Evidence only (script jobs, no tested-content record): ls-heap-footprint-2-binsbase, ls-heap-footprint-2-binshead
 (mei:~/work/LS-HEAP-FOOTPRINT-2/layout-bins-{base,head}.tsv).
+Superseded: LS-HEAP-FOOTPRINT's gate7, plants8, counts-static6, percall3 (role s4, same code 49fdcf54c, green, but
+precheck cannot match their content to this role); ls-heap-footprint-2-gate (synced with base
+origin/task/ls-heap-footprint: only handoff files changed, no tests ran); ls-heap-footprint-2-counts (started without
+the cargo env, killed while queued).
 
 ## Decisions in force
 
