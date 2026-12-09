@@ -29,6 +29,8 @@ pub trait Source {
     const POSITIONAL: bool;
     /// The argument numbered `i` (as [`super::parse_from`] numbers them), of class `class`.
     fn arg(&mut self, i: usize, class: Class) -> Arg;
+    /// The integer argument numbered `i` (0 for an argument of another class).
+    fn int(&mut self, i: usize) -> u64;
 }
 
 /// The arguments in order from a `va_list`: each read when its specification is reached.
@@ -45,6 +47,11 @@ impl<V: VaArgs + ?Sized> Source for InOrder<'_, V> {
             Class::Int | Class::User { .. } => Arg::Int(self.0.int()),
         }
     }
+
+    #[inline(always)]
+    fn int(&mut self, _: usize) -> u64 {
+        self.0.int()
+    }
 }
 
 /// Arguments already read, by index (their classes from the format's types pre-pass).
@@ -56,6 +63,11 @@ impl Source for ByIndex<'_> {
     #[inline(always)]
     fn arg(&mut self, i: usize, _: Class) -> Arg {
         self.0.get(i).copied().unwrap_or(Arg::Int(0))
+    }
+
+    #[inline(always)]
+    fn int(&mut self, i: usize) -> u64 {
+        self.0.get(i).map_or(0, |&a| int_of(a))
     }
 }
 
@@ -290,32 +302,27 @@ pub fn walk<U: Unit, O: Out<U>, S: Source>(fmt: &[U], src: &mut S, env: &mut dyn
         i += 1;
         if !S::POSITIONAL {
             for _ in 0..skipped {
-                let _ = src.arg(0, Class::Int);
+                let _ = src.int(0);
             }
             skipped = 0;
         }
         // A `*` count is an `int`: a negative width left-justifies, a negative precision is
         // taken as none.
         if let Some(k) = wstar {
-            let v = star(int_of(src.arg(k, Class::Int)));
+            let v = star(src.int(k));
             flags.left |= v < 0;
             width = usize::try_from(v.unsigned_abs()).unwrap_or(0);
         }
         if let Some(k) = pstar {
-            prec = usize::try_from(star(int_of(src.arg(k, Class::Int)))).ok();
+            prec = usize::try_from(star(src.int(k))).ok();
         }
-        // `%m` takes no argument.
-        let arg = if letter == u32::from(b'm') {
-            Arg::Int(0)
-        } else {
-            let k = pos.unwrap_or(next);
-            if pos.is_none() {
-                next += 1;
-            }
-            src.arg(k, builtin_class(letter, len))
-        };
+        // The conversion's argument (none for `%m`), read by the conversion.
+        let k = pos.unwrap_or(next);
+        if pos.is_none() && letter != u32::from(b'm') {
+            next += 1;
+        }
         let s = Spec { flags, width, prec, len, letter: u8::try_from(letter).unwrap_or(0), span: (start, i) };
-        directive(fmt, s, arg, env, out, &mut total)?;
+        directive(fmt, s, src, k, env, out, &mut total)?;
     }
 }
 
@@ -374,9 +381,9 @@ fn run<U: Unit, O: Out<U>>(out: &mut O, b: u8, n: usize) {
     }
 }
 
-/// One conversion `s` of [`walk`], its argument `arg`.
+/// One conversion `s` of [`walk`], its argument numbered `k` in `src`.
 #[inline(always)]
-fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env, out: &mut O, total: &mut usize) -> Result<()> {
+fn directive<U: Unit, O: Out<U>, S: Source>(fmt: &[U], s: Spec, src: &mut S, k: usize, env: &mut dyn Env, out: &mut O, total: &mut usize) -> Result<()> {
     let (letter, prec, left, width) = (s.letter, s.prec, s.flags.left, s.width);
     let wide_arg = matches!(letter, b'C' | b'S') || s.len == Len::Long;
     // The field: an ASCII prefix (sign, `0x`), zeros, then the body.
@@ -387,7 +394,7 @@ fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env
     let body: &[u8] = match letter {
         b'd' | b'i' | b'u' | b'o' | b'x' | b'X' | b'b' | b'B' if !s.flags.group && !s.flags.i18n => {
             let bits = int_bits(s.len);
-            let raw = int_of(arg);
+            let raw = src.int(k);
             let (neg, mag) = if matches!(letter, b'd' | b'i') {
                 let v = signed(raw, bits);
                 (v < 0, u64::try_from(v.unsigned_abs()).unwrap_or(u64::MAX))
@@ -423,7 +430,7 @@ fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env
             digits
         }
         b'p' => {
-            let v = int_of(arg);
+            let v = src.int(k);
             if v == 0 {
                 b"(nil)"
             } else {
@@ -438,14 +445,14 @@ fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env
             }
         }
         b'c' if !U::WIDE && !wide_arg => {
-            let v = int_of(arg);
+            let v = src.int(k);
             if let Some(b) = dbuf.first_mut() {
                 *b = u8::try_from(v & 0xFF).unwrap_or(0);
             }
             dbuf.get(..1).unwrap_or(&[])
         }
         b's' if !U::WIDE && !wide_arg => {
-            let addr = usize::try_from(int_of(arg)).unwrap_or(0);
+            let addr = usize::try_from(src.int(k)).unwrap_or(0);
             if addr == 0 {
                 // `(null)` (GNU), unless the precision is too short to hold it.
                 if prec.is_none_or(|p| p >= 6) { b"(null)" } else { &[] }
@@ -455,7 +462,7 @@ fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env
             }
         }
         b's' | b'S' if U::WIDE && wide_arg => {
-            let addr = usize::try_from(int_of(arg)).unwrap_or(0);
+            let addr = usize::try_from(src.int(k)).unwrap_or(0);
             if addr == 0 {
                 if prec.is_none_or(|p| p >= 6) { b"(null)" } else { &[] }
             } else {
@@ -480,11 +487,15 @@ fn directive<U: Unit, O: Out<U>>(fmt: &[U], s: Spec, arg: Arg, env: &mut dyn Env
             }
         }
         b'n' => {
-            let addr = usize::try_from(int_of(arg)).unwrap_or(0);
+            let addr = usize::try_from(src.int(k)).unwrap_or(0);
             env.store_count(addr, s.len, *total);
             return Ok(());
         }
-        _ => return general(fmt, s, arg, env, out, total),
+        _ => {
+            // `%m` takes no argument.
+            let arg = if letter == b'm' { Arg::Int(0) } else { src.arg(k, builtin_class(u32::from(letter), s.len)) };
+            return general(fmt, s, arg, env, out, total);
+        }
     };
     let pre = pre.as_slice();
     let len = pre.len().saturating_add(zeros).saturating_add(body.len());

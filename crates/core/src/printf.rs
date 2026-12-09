@@ -449,8 +449,9 @@ fn digit_value(c: u32) -> Option<usize> {
 
 /// The conversion characters: integers, floating, characters and text, pointer, count, error
 /// text.
+#[inline]
 fn is_conversion(c: u32) -> bool {
-    u8::try_from(c).is_ok_and(|b| b"diouxXbBfFeEgGaAcCsSpnm".contains(&b))
+    matches!(u8::try_from(c), Ok(b'd' | b'i' | b'o' | b'u' | b'x' | b'X' | b'b' | b'B' | b'f' | b'F' | b'e' | b'E' | b'g' | b'G' | b'a' | b'A' | b'c' | b'C' | b's' | b'S' | b'p' | b'n' | b'm'))
 }
 
 /// The class of a built-in conversion's argument.
