@@ -1,9 +1,9 @@
 # SCANF-INPUT-WINDOW: one windowed input model for scanf (design B)
 
-Branch `task/scanf-input-window-2` (continues `task/scanf-input-window`); base STRTOD-PARSE-CORE (74cea81c1, on
-next; sync with `--base origin/next`). Code as in leg 3 (fba21f954) except printf.rs, which is back at the merge
-base (leg 4, below). Decisions D-12.37 and D-12.38. Leg 4 role: mei `~/w/s2`; plants dirs
-`/mnt/zram/claude/SCANF-INPUT-WINDOW-2/plants-<n>` (next free n = 2).
+Branch `task/scanf-input-window-3` (continues `task/scanf-input-window-2` and `task/scanf-input-window`); base
+STRTOD-PARSE-CORE (74cea81c1, on next; sync with `--base origin/next`; merges cleanly with next 708066bb3). Library
+code as in leg 3 (fba21f954) except printf.rs, which is back at the merge base (leg 4, below). Decisions D-12.37 and
+D-12.38. Leg 5 role: mei `~/w/s2`; plants dirs `/mnt/zram/claude/SCANF-INPUT-WINDOW-3/plants-<n>` (next free n = 2).
 
 ## What is in (do not redo)
 
@@ -18,6 +18,12 @@ base (leg 4, below). Decisions D-12.37 and D-12.38. Leg 4 role: mei `~/w/s2`; pl
   - Ruling #9666 in force: strtol/strtoul keep their own parser until `read_integer` meets strtoul_hex (262 as
     built against 306 shared); scanf uses `read_integer`. On the post-series list.
   - Coordinator note 12-09 (startup_instr_c red in trains 1151-1154): measured, this branch does not move it.
+- Leg 5 (SCANF-INPUT-WINDOW-3; leg 4 ended red only on a refused command, its work was done):
+  - Clippy and static green on the inherited head 1f402a62d (`scanf-input-window-3-lint`).
+  - `stdio_short_io fscanf_mismatch_leaves_byte_and_eof_repeats` now scans "5ab" with %d twice (1/5, then 0 at
+    'a'; glibc 2.39 probe on mei agrees). The consume-unpublished plant fails it at once and its plants line runs
+    only that test: the other fscanf tests loop forever under the plant, which had cost the 600 s timeout.
+  - No library code changed: the leg 4 counts below still describe this head.
 
 ## Evidence (leg 4)
 
@@ -49,11 +55,13 @@ base (leg 4, below). Decisions D-12.37 and D-12.38. Leg 4 role: mei `~/w/s2`; pl
 - `scanf-input-window-2-gate`: direct tier plus `NIJI_FULL_PROFILE=1` so and `hot_text_products` (§9).
 - `scanf-input-window-2-plants`: 13 CAUGHT, 0 SURVIVED (`handoff/SCANF-INPUT-WINDOW-plants.txt`).
 - Stages: `scanf-input-window-2-stage-next`, `-stage-merged` (tarballs in `~/work/scanf-input-window-2/`).
+- Leg 5, final head: `scanf-input-window-3-gate` (direct tier plus `NIJI_FULL_PROFILE=1` so and `hot_text_products`),
+  `scanf-input-window-3-plants` (`/mnt/zram/claude/SCANF-INPUT-WINDOW-3/plants-1`).
 
 ## Open / next step
 
-1. The CI red of the last run (`fstree_products fstree_equals_the_reference`) was on the reference side: the host's
+1. Nothing left in this story: it should land.
+2. The CI red of leg 3's run (`fstree_products fstree_equals_the_reference`) was on the reference side: the host's
    stat chain stopped at l35, not l40 (the test's own message calls it a fault in that run). Not this branch's code.
-2. Follow-ups (not this story): sscanf_s/_set are still 2x stock (`strz::Chunks`); strtol onto `read_integer`
-   when it meets strtoul_hex; the consume-unpublished plant is caught only by the 600 s timeout (fscanf loops
-   forever), and a hang guard in `stdio_short_io` would make that a quick failure.
+3. Follow-ups (not this story): sscanf_s/_set are still 2x stock (`strz::Chunks`); strtol onto `read_integer`
+   when it meets strtoul_hex.

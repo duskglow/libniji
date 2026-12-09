@@ -1,0 +1,29 @@
+{
+  "task": "SCANF-INPUT-WINDOW-3",
+  "result": "Windowed scanf input (design B) ready to land: inherited head lint-green, gate and plants rerun on the final head; the consume-unpublished plant now fails a test at once instead of a 600 s timeout",
+  "branch": "task/scanf-input-window-3",
+  "head": "69ef7a695",
+  "jobs": [
+    {"host": "mei", "label": "scanf-input-window-3-gate"},
+    {"host": "mei", "label": "scanf-input-window-3-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Library code unchanged since leg 4 (only stdio_short_io and the plants file changed); leg 4's counts (mei scanf-input-window-2-counts-2) and startup_instr_c (keke scanf-input-window-2-startup-count-3, 2236 both) still describe it",
+    "Ruling #9666 gap: strtol/strtoul keep their own parser until num::parse::read_integer meets strtoul_hex; post-series list",
+    "sscanf_s/_set are still about 2x stock (strz::Chunks); follow-up, not this story"
+  ],
+  "refused": [
+    "PreToolUse hook (no heredocs): a Bash call that began with `python3 - <<'EOF'`, by mistake; the step was redone as a plain grep"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "fscanf_d per call (plan harness, Xeon 8151, next vs next+branch; leg 4, library code unchanged)", "before": 2886.0, "after": 1117.8, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "sscanf_lf per call (leg 4)", "before": 2801.4, "after": 1990.6, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "sscanf_s per call (leg 4)", "before": 1819.5, "after": 1353.0, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "sscanf_d_long_tail per call (leg 4)", "before": 1466.3, "after": 1005.9, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "strtod_long_tail per call (leg 4)", "before": 558.4, "after": 357.3, "unit": "instr/call", "measured": true},
+    {"kind": "cost", "what": "strtod_short per call (bounded head; strtod_pi 361.3 -> 370.3, strtof_pi 271.2 -> 280.2, strtod_1e300 734.7 -> 743.6), inside the owner's 5%; leg 4", "before": 231.2, "after": 240.2, "unit": "instr/call", "measured": true},
+    {"kind": "none", "what": "startup_instr_c, EPYC 7551, staged static cbench_startup, 5 rounds each (leg 4)", "before": 2236, "after": 2236, "unit": "instr/process", "measured": true},
+    {"kind": "tooling", "what": "consume-unpublished plant: caught by a failing test instead of the 600 s plants timeout", "before": 600, "after": null, "unit": "s per plants run", "measured": false}
+  ]
+}
