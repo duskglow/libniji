@@ -21,3 +21,15 @@ c-no-fallback | crates/ld/src/elf.rs | lit:!h.whole && self.has_hashed(hash, nam
 c-revision | crates/ld/src/elf.rs | lit:.and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e.as_slice(), 0, be) == VER_CURRENT) else { return h }; ==> .and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h }; | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
 # C: a matching hash is taken without its name.
 c-no-name | crates/ld/src/elf.rs | lit:if self.first_name_is(at, e, name) { ==> if true { | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
+# cargo xtask plants results (11 plants: 8 CAUGHT, 0 SURVIVED, 3 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# a-inside-bound: CAUGHT, caught by elf_tables gnu_symbol_count_in_any_bucket_order
+# a-no-check: CAUGHT, caught by elf_tables gnu_symbol_count_in_any_bucket_order
+# a-all-empty: CAUGHT, caught by elf_tables gnu_symbol_count_in_any_bucket_order
+# a-zero-term: EQUIVALENT
+# b-need-index: CAUGHT, caught by reloc reloc_quick_versions_needed_and_defined_map_each_index_to_its_name
+# b-def-index: CAUGHT, caught by reloc reloc_quick_own_version_binds_an_earlier_definition_by_name
+# b-name-short: CAUGHT, caught by reloc reloc_quick_versions_needed_and_defined_map_each_index_to_its_name
+# b-need-id: EQUIVALENT
+# c-no-fallback: EQUIVALENT
+# c-revision: CAUGHT, caught by reloc reloc_version_check_hashes_never_change_the_answer
+# c-no-name: CAUGHT, caught by reloc reloc_version_check_hashes_never_change_the_answer
