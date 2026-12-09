@@ -1,8 +1,19 @@
-# GATE-VARIANT-BUILD-OVERLAP: handoff (continued by GATE-VARIANT-BUILD-OVERLAP-2)
+# GATE-VARIANT-BUILD-OVERLAP: handoff (continued by GATE-VARIANT-BUILD-OVERLAP-2, then -3)
 
-Branch `task/gate-variant-build-overlap-2` (on `task/gate-variant-build-overlap`, not merged with next), role
-mei:~/w/s2. Decision: D-X.208 (`records/decisions/D-X/D-X.208.toml`; the register
-`plan/07-decisions/x-implementation-decisions.md` belongs to the train and is not touched).
+Branch `task/gate-variant-build-overlap-3` (= `task/gate-variant-build-overlap-2` plus this note and the -3 report;
+not merged with next, merges cleanly with next 47b00a3c1), role keke:~/w/n4 (-2 used mei:~/w/s2). Decision: D-X.208
+(`records/decisions/D-X/D-X.208.toml`; the register `plan/07-decisions/x-implementation-decisions.md` belongs to the
+train and is not touched).
+
+## Leg 5 (GATE-VARIANT-BUILD-OVERLAP-3): re-verified, no code change
+* -2's red was its hand-back, not the code: it named labels (`-plants`, `-xtask`) that were dropped or superseded,
+  and the role then held an older head (94da33ccc). Its final jobs `-xtask-3` and `-plants-3` on mei were rc 0.
+* On keke: clippy and `cargo xtask static` clean on the inherited head; `cargo xtask so` + `cargo test -p xtask`
+  (job `gate-variant-build-overlap-3-xtask`) and both legs' 6 plants in one file
+  (`GATE-VARIANT-BUILD-OVERLAP-3-plants.txt`, job `gate-variant-build-overlap-3-plants`).
+* Sync this branch with `--base origin/next`, not the -2 branch: the role has no git and `cargo xtask affected`
+  takes its changed files from the sync base, so a base equal to the head selects nothing (0 changed files). Against
+  next it escalates to FULL (xtask): the train's.
 
 ## Done (do not redo)
 * Leg 1-3 (GATE-VARIANT-BUILD-OVERLAP): measured the idle window by simulation (`gate-variant-build-overlap/sim.py`);
@@ -34,7 +45,10 @@ mei:~/w/s2. Decision: D-X.208 (`records/decisions/D-X/D-X.208.toml`; the registe
 * The 3 heavy and 3 light CI comparison (per step: test-sets, tests-native-setup, tests-native-copies,
   tests-interposed-*, native-examples, tests-nextest, wall; each set's `N tests run` lines unchanged). Light trains
   must not be slower; revert (§11) if a heavy train is not faster.
-* Interaction: NEXTEST-TAIL-SHARD shortens the tail this fills.
+* Interaction: NEXTEST-TAIL-SHARD shortens the tail this fills. It landed (next 37bc28128, 12-09 15:24) after the
+  one measured heavy train (6556fc0fb), so the 166 s figure predates it. It changed only tests and test priorities in
+  `.config/nextest.toml`, not xtask or nextest's output, so the prebuild's trigger (the `Starting N tests across`
+  line) is unaffected; only the window it fills is shorter. The post-landing comparison measures both together.
 
 ## Next step
 After landing: the CI comparison above, from `~/logs/ci-gate-*.affected.log` on the CI host (a train ran the prebuild
