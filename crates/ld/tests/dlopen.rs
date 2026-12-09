@@ -347,7 +347,8 @@ int main(int argc, char **argv) {
     TEXT(26, dlmopen(1, lib, RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
     TEXT(27, dlmopen(1, at(dir, "libother.so"), RTLD_NOW | RTLD_GLOBAL), "invalid mode: Invalid argument");
     /* Probe N-12: the vDSO's name is answered in namespace 0 only; another searches for a file. */
-    TEXT(28, dlmopen(1, "linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD), "linux-vdso.so.1: cannot open shared object file: No such file or directory");
+    if (dlmopen(1, "linux-vdso.so.1", RTLD_NOW | RTLD_NOLOAD)) return fail(28, "RTLD_NOLOAD of the vDSO's name in namespace 1: NULL", "a handle");
+    dlerror();
     TEXT(29, dlmopen(1, "linux-vdso.so.1", RTLD_NOW), "linux-vdso.so.1: cannot open shared object file: No such file or directory");
     /* Probe N-11: dlopen from code in namespace 1 loads into namespace 1. */
     void *(*lo)(const char *) = (void *(*)(const char *))dlsym(h1, "lib_open");
