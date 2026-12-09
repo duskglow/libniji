@@ -1,0 +1,141 @@
+# HEAP-MUTATION-CAMPAIGN: a mutation campaign on the heap fast path (alloc, free, refill) of crates/rt/src/heap.rs,
+# judged by the heap's direct test target (crates/rt/tests/heap_and_sync.rs). Run 1 had 19 survivors; run 2 adds 6 tests and declares 3 equivalent.
+# alloc_fast
+af-small-cap | crates/rt/src/heap.rs | lit:if align <= ALIGN && size <= FORECAST_CAP { ==> if align <= ALIGN && size <= 2 * FORECAST_CAP { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+af-align | crates/rt/src/heap.rs | lit:if align <= ALIGN && size <= FORECAST_CAP { ==> if align <= 2 * ALIGN && size <= FORECAST_CAP { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+af-class-mask | crates/rt/src/heap.rs | perl:s/(SMALL_CLASS\[\(size \+ 15\) >> 4\]\) & )31(;\n\s+if let Some)/${1}15$2/ | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+af-round | crates/rt/src/heap.rs | perl:s/(SMALL_CLASS\[)\(size \+ 15\)( >> 4\]\) & 31;\n\s+if let Some)/${1}size$2/ | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# alloc_hint
+ah-full | crates/rt/src/heap.rs | lit:if v == u64::MAX { ==> if v == 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ah-hint-word | crates/rt/src/heap.rs | lit:let j = uz(k.class(c, K_HINT)) & (BITMAP_WORDS - 1); ==> let j = 0; | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ah-no-mark | crates/rt/src/heap.rs | perl:s/(fn alloc_hint.*?)r\.local\[j\]\.store\(v \| \(1u64 << b\), Relaxed\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ah-no-slab-hint | crates/rt/src/heap.rs | perl:s/(fn alloc_hint.*?)k\.set\(slab_hint\(uz\(base\)\), base \| w64\(c\)\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ah-no-cur-check | crates/rt/src/heap.rs | perl:s/(fn alloc_hint.*?)if k\.class\(c, K_CUR\) == 0 \{\n\s+return None;\n\s+\}/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# alloc_small
+as-bit | crates/rt/src/heap.rs | perl:s/(= k\.free_word\(c, r\.local\) \{\n\s+let b = \(!v\)\.trailing_zeros\(\))/$1 ^ 1/ | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+as-block-index | crates/rt/src/heap.rs | lit:addr: uz(k.class(c, K_BASE)) + i * CLASSES[c] ==> addr: uz(k.class(c, K_BASE)) + (i ^ 1) * CLASSES[c] | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+as-no-hint | crates/rt/src/heap.rs | perl:s/(fn alloc_small.*?)k\.set_class\(c, K_HINT, w64\(j\)\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# alloc_group
+ag-cap | crates/rt/src/heap.rs | lit:if size > FORECAST_CAP { ==> if size > 64 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ag-no-cur-check | crates/rt/src/heap.rs | perl:s/(fn alloc_group.*?)if k\.class\(c, K_CUR\) == 0 \{\n\s+return None;\n\s+\}/$1/s | cargo test -p niji-rt --test heap_and_sync | equivalent:K_FREE is zero whenever K_CUR is zero (refill runs after free_word returned None, which zeroes it), so free_word finds nothing in the stale record
+ag-no-mark | crates/rt/src/heap.rs | perl:s/(fn alloc_group.*?)r\.local\[j\]\.store\(v \| \(1u64 << b\), Relaxed\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ag-no-hint | crates/rt/src/heap.rs | perl:s/(fn alloc_group.*?)k\.set_class\(c, K_HINT, w64\(j\)\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# free_word, freed_into, all_free
+fw-past-end | crates/rt/src/heap.rs | lit:let stop = (j + (1 << GROUP_SHIFT)).min(end); ==> let stop = (j + (1 << GROUP_SHIFT)).min(end + 1); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fw-full-test | crates/rt/src/heap.rs | lit:if v != u64::MAX { ==> if v != 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fw-keep-groups | crates/rt/src/heap.rs | lit:self.set_class(c, K_FREE, m); ==> | cargo test -p niji-rt --test heap_and_sync | equivalent:free_word only stops clearing groups it found full; the next scan rescans them and returns the same lowest free word (a cost, never a different block)
+fw-group-shift | crates/rt/src/heap.rs | lit:let mut j = uz(u64::from(m.trailing_zeros())) << GROUP_SHIFT; ==> let mut j = uz(u64::from(m.trailing_zeros())) << (GROUP_SHIFT - 1); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fi-no-group | crates/rt/src/heap.rs | perl:s/self\.set_class\(c, K_FREE, self\.class\(c, K_FREE\) \| 1u64 << \(\(j >> GROUP_SHIFT\) & 63\)\);// | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fi-no-hint | crates/rt/src/heap.rs | lit:self.set_class(c, K_HINT, w64(j)); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+all-free-top | crates/rt/src/heap.rs | lit:{ (1u64 << groups) - 1 } ==> { (1u64 << groups) / 2 - 1 } | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# refill
+rf-no-used | crates/rt/src/heap.rs | lit:r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+rf-keep-hints | crates/rt/src/heap.rs | lit:k.set(h, 0); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+rf-no-collect | crates/rt/src/heap.rs | lit:self.collect(sys, pages, k); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+rf-no-partial | crates/rt/src/heap.rs | lit:if let Some(s) = k.class(c, K_PARTIAL).checked_sub(1) { ==> if let Some(s) = k.class(c, K_PARTIAL).checked_sub(1).filter(|_| false) { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+rf-no-unlist | crates/rt/src/heap.rs | perl:s/(K_PARTIAL\)\.checked_sub\(1\) \{\n\s+)self\.unlist\(pages, k, c, s\);/$1/ | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+rf-no-elsewhere | crates/rt/src/heap.rs | lit:own.or_else(|| self.take_elsewhere(sys, pages, shard))? ==> own? | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# collect
+co-no-requeue | crates/rt/src/heap.rs | lit:r.head[R_REMOTE].fetch_and(!QUEUED, AcqRel); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+co-hit | crates/rt/src/heap.rs | lit:let hit = got & local; ==> let hit = got; | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+co-cur | crates/rt/src/heap.rs | perl:s/(fn collect.*?)if k\.class\(c, K_CUR\) == s \+ 1 \{/${1}if k.class(c, K_CUR) == s + 2 {/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+co-used | crates/rt/src/heap.rs | lit:- freed.min(r.head[R_USED].load(Relaxed)); ==> - freed.min(1); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+co-words | crates/rt/src/heap.rs | lit:blocks(c).div_ceil(64).min(BITMAP_WORDS)); ==> (blocks(c) / 64).min(BITMAP_WORDS)); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# after_free
+afr-pinned | crates/rt/src/heap.rs | lit:if used == 0 && r.head[R_REMOTE].load(Acquire) == 0 { ==> if used == 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+afr-no-release | crates/rt/src/heap.rs | lit:self.release_slab(sys, pages, s); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+afr-list | crates/rt/src/heap.rs | lit:} else if !listed { ==> } else if listed { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+afr-cur-all-free | crates/rt/src/heap.rs | perl:s/(fn after_free.*?if used == 0 \{\n\s+)k\.all_free\(c\);/$1/s | cargo test -p niji-rt --test heap_and_sync | equivalent:after_free never sees the current slab: free_slow returns before it for the current slab and collect continues before it
+# free_slow, free_remote
+fs-full-list | crates/rt/src/heap.rs | lit:if used + 1 == w64(blocks(c)) || used == 0 { ==> if used == 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fs-empty-release | crates/rt/src/heap.rs | lit:if used + 1 == w64(blocks(c)) || used == 0 { ==> if used + 1 == w64(blocks(c)) { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fs-remote-check | crates/rt/src/heap.rs | lit:if v & b == 0 || r.remote_has(j, b, Relaxed) { ==> if v & b == 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fs-cur | crates/rt/src/heap.rs | perl:s/(fn free_slow.*?)if k\.class\(c, K_CUR\) == s \+ 1 \{/${1}if k.class(c, K_CUR) == s + 2 {/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fr-free-block | crates/rt/src/heap.rs | lit:if owner == 0 || r.local[j].load(Acquire) & b == 0 { ==> if owner == 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fr-pin-left | crates/rt/src/heap.rs | perl:s/r\.head\[R_REMOTE\]\.fetch_sub\(1, Release\);(\n\s+return Err\(Misuse::DoubleFree\);)/$1/ | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fr-queue | crates/rt/src/heap.rs | lit:if w & QUEUED == 0 { ==> if w & QUEUED != 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fr-no-flag | crates/rt/src/heap.rs | lit:o.w[C_REMOTE].store(1, Release); ==> | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# free_hint, free_seg
+fh-interior | crates/rt/src/heap.rs | lit:if q * size == off && q < n { ==> if q < n { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fh-tail | crates/rt/src/heap.rs | lit:if q * size == off && q < n { ==> if q * size == off { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fh-remote | crates/rt/src/heap.rs | lit:if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) { ==> if v & b != 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+fh-no-freed-into | crates/rt/src/heap.rs | perl:s/(fn free_hint.*?)k\.freed_into\(c, j\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+sg-any-seg | crates/rt/src/heap.rs | lit:if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) { ==> if seg != 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+sg-cur | crates/rt/src/heap.rs | perl:s/(fn free_seg.*?)if k\.class\(c, K_CUR\) == s \+ 1 \{/${1}if k.class(c, K_CUR) == s + 1 || s != u64::MAX {/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+sg-remote | crates/rt/src/heap.rs | lit:if v & b != 0 && !(k.remote_any() && r.remote_has(j, b, Relaxed)) { ==> if v & b != 0 { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+sg-no-freed-into | crates/rt/src/heap.rs | perl:s/(fn free_seg.*?)k\.freed_into\(c, j\);/$1/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# take_slab, grow_segment, take_held
+ts-no-grow | crates/rt/src/heap.rs | lit:if sh.seg.load(Relaxed) != 0 && sh.mapped.load(Relaxed) < SLABS { ==> if false && sh.seg.load(Relaxed) != 0 && sh.mapped.load(Relaxed) < SLABS { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+ts-first-slab | crates/rt/src/heap.rs | lit:sh.next_slab.store(1, Relaxed); ==> sh.next_slab.store(0, Relaxed); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+gs-step | crates/rt/src/heap.rs | lit:let step = mapped.min(SEG_STEP).min(SLABS.checked_sub(mapped)?); ==> let step = mapped.min(SEG_STEP + 1).min(SLABS.checked_sub(mapped)?); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+gs-smallest-first | crates/rt/src/heap.rs | lit:let more = (1..=step).rev().find(|&k| pages.grow(at, k * SLAB, node))?; ==> let more = (1..=step).find(|&k| pages.grow(at, k * SLAB, node))?; | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+gs-next | crates/rt/src/heap.rs | lit:sh.next_slab.store(mapped + 1, Relaxed); ==> sh.next_slab.store(mapped + 2, Relaxed); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+gs-mapped | crates/rt/src/heap.rs | lit:sh.mapped.store(mapped + more, Relaxed); ==> sh.mapped.store(mapped + step, Relaxed); | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+th-unmapped | crates/rt/src/heap.rs | lit:if seg != 0 && next < sh.mapped.load(Relaxed) { ==> if seg != 0 && next <= sh.mapped.load(Relaxed) { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# locate_in, live_bits
+li-tail | crates/rt/src/heap.rs | lit:|| uz(q) >= blocks(class) { ==> { | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+lb-count | crates/rt/src/heap.rs | perl:s/(fn live_bits.*?)set\.saturating_sub\(words \* 64 - n\)/${1}set/s | cargo test -p niji-rt --test heap_and_sync | msg:FAILED|panicked at|WATCHDOG
+# cargo xtask plants results (63 plants: 59 CAUGHT, 0 SURVIVED, 3 EQUIVALENT, 0 WARN-RC-ONLY, 1 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# af-small-cap: CAUGHT, caught by heap_and_sync a_current_slab_takes_back_a_slab_hint_another_slab_overwrote
+# af-align: CAUGHT, caught by heap_and_sync the_allocation_trace_fuzzer_keeps_every_invariant
+# af-class-mask: CAUGHT, caught by heap_and_sync a_pointer_past_a_slabs_last_block_is_invalid
+# af-round: CAUGHT, caught by heap_and_sync realloc_takes_one_fused_path_and_forecasts_growth
+# ah-full: CAUGHT, caught by heap_and_sync a_raised_address_space_limit_lets_the_heap_grow
+# ah-hint-word: CAUGHT, caught by heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+# ah-no-mark: CAUGHT, caught by heap_and_sync a_current_slab_takes_back_a_slab_hint_another_slab_overwrote
+# ah-no-slab-hint: CAUGHT, caught by heap_and_sync a_current_slab_takes_back_a_slab_hint_another_slab_overwrote
+# ah-no-cur-check: CAUGHT, caught by heap_and_sync a_current_slab_takes_back_a_slab_hint_another_slab_overwrote
+# as-bit: CAUGHT, caught by heap_and_sync blocks_return_to_their_owner_whoever_frees_them
+# as-block-index: CAUGHT, caught by heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes
+# as-no-hint: CAUGHT, caught by heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+# ag-cap: CAUGHT, caught by heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+# ag-no-cur-check: EQUIVALENT
+# ag-no-mark: CAUGHT, caught by heap_and_sync malloc_reuses_blocks_freed_into_several_words
+# ag-no-hint: CAUGHT, caught by heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+# fw-past-end: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# fw-full-test: CAUGHT, caught by heap_and_sync a_remote_free_landing_after_the_owners_scan_is_collected_later
+# fw-keep-groups: EQUIVALENT
+# fw-group-shift: CAUGHT, caught by heap_and_sync remote_frees_collected_into_the_current_slab_are_reused_first
+# fi-no-group: CAUGHT, caught by heap_and_sync malloc_reuses_blocks_freed_into_several_words
+# fi-no-hint: CAUGHT, caught by heap_and_sync every_class_places_blocks_by_index_and_finds_them_again
+# all-free-top: CAUGHT, caught by heap_and_sync a_raised_address_space_limit_lets_the_heap_grow
+# rf-no-used: CAUGHT, caught by heap_and_sync a_thread_whose_cache_cannot_be_made_takes_a_parked_cache_of_another_shard
+# rf-keep-hints: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# rf-no-collect: CAUGHT, caught by heap_and_sync freed_blocks_are_reused_before_a_new_slab
+# rf-no-partial: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# rf-no-unlist: WARN-NO-MSG, caught by heap_and_sync (the log names no failing test)
+# rf-no-elsewhere: CAUGHT, caught by heap_and_sync a_shard_that_cannot_map_takes_free_slabs_of_another_shard
+# co-no-requeue: CAUGHT, caught by heap_and_sync a_remote_free_landing_after_the_owners_scan_is_collected_later
+# co-hit: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# co-cur: CAUGHT, caught by heap_and_sync remote_frees_collected_into_the_current_slab_are_reused_first
+# co-used: CAUGHT, caught by heap_and_sync a_refused_remote_double_free_leaves_no_pin_behind
+# co-words: CAUGHT, caught by heap_and_sync a_refused_remote_double_free_leaves_no_pin_behind
+# afr-pinned: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# afr-no-release: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# afr-list: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# afr-cur-all-free: EQUIVALENT
+# fs-full-list: CAUGHT, caught by heap_and_sync freed_blocks_are_reused_before_a_new_slab
+# fs-empty-release: CAUGHT, caught by heap_and_sync under_an_address_space_limit_a_moved_thread_takes_held_slabs_before_a_new_segment
+# fs-remote-check: CAUGHT, caught by heap_and_sync misuse_is_detected
+# fs-cur: CAUGHT, caught by heap_and_sync remote_frees_collected_into_the_current_slab_are_reused_first
+# fr-free-block: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# fr-pin-left: CAUGHT, caught by heap_and_sync a_refused_remote_double_free_leaves_no_pin_behind
+# fr-queue: CAUGHT, caught by heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+# fr-no-flag: CAUGHT, caught by heap_and_sync misuse_is_detected
+# fh-interior: CAUGHT, caught by heap_and_sync every_class_places_blocks_by_index_and_finds_them_again
+# fh-tail: CAUGHT, caught by heap_and_sync a_pointer_past_a_slabs_last_block_is_invalid
+# fh-remote: CAUGHT, caught by heap_and_sync misuse_is_detected
+# fh-no-freed-into: CAUGHT, caught by heap_and_sync every_class_places_blocks_by_index_and_finds_them_again
+# sg-any-seg: CAUGHT, caught by heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes
+# sg-cur: CAUGHT, caught by heap_and_sync freed_blocks_are_reused_before_a_new_slab
+# sg-remote: CAUGHT, caught by heap_and_sync misuse_is_detected
+# sg-no-freed-into: CAUGHT, caught by heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+# ts-no-grow: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# ts-first-slab: CAUGHT, caught by heap_and_sync a_current_slab_takes_back_a_slab_hint_another_slab_overwrote
+# gs-step: CAUGHT, caught by heap_and_sync segments_are_aligned_and_found_from_any_address
+# gs-smallest-first: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# gs-next: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# gs-mapped: CAUGHT, caught by heap_and_sync a_segment_after_the_first_maps_one_growth_step_first
+# th-unmapped: CAUGHT, caught by heap_and_sync a_pointer_past_a_slabs_last_block_is_invalid
+# li-tail: CAUGHT, caught by heap_and_sync a_pointer_past_a_slabs_last_block_is_invalid
+# lb-count: CAUGHT, caught by heap_and_sync a_refused_remote_double_free_leaves_no_pin_behind
