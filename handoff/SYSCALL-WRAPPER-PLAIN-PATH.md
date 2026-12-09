@@ -1,51 +1,48 @@
-# SYSCALL-WRAPPER-PLAIN-PATH: handoff (end of leg 3)
+# SYSCALL-WRAPPER-PLAIN-PATH: handoff (end of leg 4, run SYSCALL-WRAPPER-PLAIN-PATH-2)
 
-Branch `task/syscall-wrapper-plain-path`, based on next 2256b9aa0. Role keke:~/w/r2 (synced at c9b6b633a). Premise
-challenge #9559 accepted by the coordinator (05:38Z): the +46 on write_4k_ref was the zero count; a real write paid +13.
-Plan (a) zero count on the direct path, (b) a one-way process-wide "cancellation ever requested" byte set before the
-request is posted, (c) the stat family as direct entries: all in scope and done.
+Branch `task/syscall-wrapper-plain-path-2` (continues `task/syscall-wrapper-plain-path`), based on next 2256b9aa0.
+Role keke:~/w/n3. Premise challenge #9559 accepted (05:38Z): a real write paid +13 (the +46 was a zero count).
+Plan (a) zero count on the direct path, (b) one-way process byte `niji_machine_cancel_live` set before the request is
+posted, (c) the stat family as direct entries: all done.
 
-## Measured before (keke, next 2256b9aa0, `validation/wl_percall.sh`, libniji dynamic, instructions:u per call)
+## Leg 4 (this run)
 
-Job `syscall-wrapper-plain-path-before`; spec keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH/sysw.c.
-glibc / libniji: write_0 21/67, write_1_devnull 21/34, write_ebadf 25/73, fstat_ok 18/27, fstat_ebadf 22/44,
-stat_ok 26/35, stat_enoent 29/52, fstatat_ok 22/35, statx_ok 26/47. Harness overhead 13 per call.
-After1 (read/write only): write_0 67 -> 20, write_1 34 -> 20, write_ebadf 73 -> 59. After3: see the report json.
+1. gate10 (c9b6b633a) failed and after6 exited 5 for ONE cause: `csys/src/machine/stat.S` had no `.note.GNU-stack`
+   section, so libc.so.6 got PT_GNU_STACK with PF_X and the loader refused it ("asks for an executable stack") in
+   every dynamic program. Fixed in 4e0a768dc (the note, as every other machine .S file); plant `stat-gnu-stack`.
+2. plants5's two WARN-NO-MSG: `read-plain-never` (`cmpb $1`) inverted the test, so after a request read took the
+   plain path and `s22_cancel` failed before `s22_cancel_fast`; rewritten as `jne 3f` -> `jmp 3f` (read never plain)
+   with msg `FAIL: read .*over the ceiling`. `cancel-flag-store`: msg widened to `conformance s22_cancel.*`
+   (the first program of the family to fail is named in the panic). Plants file keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH-2/plain.plants (7 plants).
+3. PLAIN_CEILING 30 -> 29 (c75b01a91): s22_cancel_fast measured read 24, write 27, pread 24, pwrite 27 (plain),
+   36/39 (full), identical in three runs.
+4. D-22.37 carries the stat family's counts (cc63f6835).
 
-## Decision rule (stated before the change)
+## Measured (keke, wl_percall WL_LINK=dynamic, base 2256b9aa0, job syscall-wrapper-plain-path-2-after1, c75b01a91)
 
-Keep only if write_0/write_1 and fstat/stat/fstatat/statx are at most 1.05x glibc, no other sysw.c or builtin.c row
-slower, cancellation/errno/restart tests green and plants caught. Decision row D-22.37.
-
-## In the branch
-
-1. machine/points.S: read/write/pread/pwrite plain path (flag `niji_machine_cancel_live` clear: the bare system
-   call), cancel.rs `request` sets the flag first, `internal` redirects a PC in a plain window.
-2. machine/stat.S: fstat/stat/lstat/fstatat (+64) and statx as bare system calls; `niji_plain_fail` the error tail.
-3. conformance/c/s22_cancel_fast.c: plain-path ceilings (`PLAIN_CEILING` 30; glibc's own read/write in the same
-   harness measure 21-24), full-path ceilings after a request, first request vs a thread blocked in a plain read AND
-   (leg 3, coordinator's note) a plain write to a full pipe, deferred and asynchronous; the forked plain-path child
-   resets its failure count (the cases pass under glibc too, probed on keke).
-4. Release note docs/release-notes.d/SYSCALL-WRAPPER-PLAIN-PATH.md.
+glibc / before -> after, instructions per call (13 of harness included): write_1_devnull 21/34 -> 20,
+write_0 21/67 -> 20, read_0 21/67 -> 20, fstat_ok 18/27 -> 17, stat_ok 26/35 -> 21, fstatat_ok 22/35 -> 20,
+statx_ok 26/47 -> 21; error rows: write_ebadf 25/73 -> 59, fstat_ebadf 22/44 -> 40, stat_enoent 29/52 -> 44.
+builtin.c: no row slower than base (fstat/stat/fstatat as above; every other row equal within 0.1).
+Decision rule (success rows at most 1.05x glibc, no row slower): met.
 
 ## Not done / do not do
 
-- `docs/codemap/symbols.tsv` is train-owned (precheck `train-owned` is red on a change): do NOT regenerate it here.
-- `__read`, `__write`, `__pread64` still go through the Rust slices (EFAULT for a NULL buffer with no system call):
-  INFORMATIONAL.
-- `close` plain path: not done (optional, measure first).
+- Error tails are above the reference (59/25, 40/22, 44/29): `niji_plain_fail` / the read-write error exit go
+  through `ret::raw_zero` (Rust errno store). Next story candidate: an errno store on the cold tail without the
+  generic path; stat ENOENT is common (path searches). Measure first.
+- `docs/codemap/symbols.tsv` is train-owned: do NOT regenerate it here.
+- `__read`, `__write`, `__pread64` still go through the Rust slices (EFAULT for a NULL buffer): INFORMATIONAL.
+- `close` plain path: not done (34 instr/call on both paths in s22_cancel_fast; measure first).
 
-## Jobs (keke)
+## Jobs (keke, head of the code: c75b01a91; later commits are records/handoff only)
 
-gate6 (bdb4e01a9) killed before its verdict to sync the blocked-write test. gate7 (d5b77eaeb) FAILED in products:
-stat.S entries were 16-byte aligned, contract FN-ALIGN-EXPORTS (D-4.33); fixed in b34b90582 (`.p2align 6`). plants2
-and after3 died with it. gate8 (b34b90582) was stopped: its tree still had D-22.37 hand-written into the generated view
-plan/07-decisions/s22-threads.md; the row is now records/decisions/D-22/D-22.37.toml. gate9 and plants4 (32b5568fe) were stopped: lab-names (a lab host named in the record); fixed in
-c9b6b633a. PENDING on c9b6b633a: `syscall-wrapper-plain-path-gate10`, `-plants5` (plants file
-keke:~/work/SYSCALL-WRAPPER-PLAIN-PATH/plain.plants, 6 plants: flag store, plain redirect, write error test, read
-never plain (ceiling), fstat error test, plain_fail errno) and `-after6` (counts vs 2256b9aa0, sysw.c spec).
+`syscall-wrapper-plain-path-2-gate1`, `-plants1` (7 plants: 6 CAUGHT, read-plain-never WARN-NO-MSG), `-plants2`
+(read-plain-never rerun with the program output printed: CAUGHT on the ceiling message), `-after1`; results
+handoff/SYSCALL-WRAPPER-PLAIN-PATH-2-plants.txt. Superseded: the first run's gate10 (execstack),
+plants5 (2 WARN-NO-MSG, the plants mis-aimed), after6 (exit 5, execstack).
 
 ## Exact next step
 
-Read gate10, plants5 and after6 (stat-family rows into D-22.37 and the report); if PLAIN_CEILING should be tightened set it to the measured plain read/write + 2
-(the `plain path` lines of s22_cancel_fast in gate10's log); then `cargo xtask precheck --jobs <labels> --head <sha>`.
+None for this story: gate1, plants1+plants2 and after1 are green on c75b01a91 (later commits: records and handoff
+only). It lands. Follow-up: the error-tail errno cost above.
