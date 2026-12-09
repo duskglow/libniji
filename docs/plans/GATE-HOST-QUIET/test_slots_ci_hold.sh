@@ -8,7 +8,7 @@ set -u
 S=${1:-$(dirname "$0")/slots}
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 export SLOTS_DIR=$D SLOT_CLAIMS=$D/CLAIMS
-echo 8 > "$D/N"; echo 6 > "$D/threads"; echo 7 > "$D/small_lane"   # cap 48, lane 7, pool 41 (mei)
+echo 8 > "$D/N"; echo 6 > "$D/threads"; echo 7 > "$D/small_lane"   # cap 48, lane 7, pool 41 (the 48-core CI host)
 now=$(date +%s); old=$((now - 6000)); new=$((now - 60))
 fail=0
 check() {  # check <name> <ticket> <expected decision>

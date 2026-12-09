@@ -8,7 +8,7 @@ n=54). Quiet light trains after 12-08 took 18.1-18.6 min, against a median of 23
 ## The change (`GATE-HOST-QUIET/ci_hold.patch`, against liella-ops `vm/slots` f6ffb31, md5 75600d30ecb7)
 
 * A switch, `~/slots/ci_hold`, is honoured only when it holds exactly `1`. If it is absent, `0` or anything else, the
-  queue decides exactly as before. Set it only on the CI gate host (`ci_host`, today mei).
+  queue decides exactly as before. Set it only on the CI gate host (`ci_host`, the ops setting).
 * With the switch on, the hold is active while any `ci-gate*` line (label after the `shared:`/`timing:` prefix) is in
   the host's queue, waiting or running. During the hold, no waiting job starts except these:
   * CI-line and coordinator labels (`ci-`, `merge-`, `b4N-`, `baseline-`, `*-calib-`);
@@ -30,8 +30,8 @@ optional: reinstall f6ffb31's `vm/slots` with the usual deploy.
 ## Deploy (coordinator)
 
 1. Apply the patch to liella-ops `vm/slots` and add `GATE-HOST-QUIET/test_slots_ci_hold.sh` as `vm/test_slots_ci_hold.sh`.
-2. Deploy `slots` to the build hosts (the switch stays off everywhere), then `echo 1 > ~/slots/ci_hold` on mei only.
-3. Run `ops infra-change "slots ci_hold on mei" --paths vm/slots mei:~/slots/ci_hold --rollback "echo 0 > ~/slots/ci_hold on mei"`,
+2. Deploy `slots` to the build hosts (the switch stays off everywhere), then `echo 1 > ~/slots/ci_hold` on <ci_host> only.
+3. Run `ops infra-change "slots ci_hold on <ci_host>" --paths vm/slots <ci_host>:~/slots/ci_hold --rollback "echo 0 > ~/slots/ci_hold on <ci_host>"`,
    followed by the canary train.
 
 ## Tests (`GATE-HOST-QUIET/test_slots_ci_hold.sh`, no VM needed)
@@ -48,7 +48,7 @@ The test has 16 checks covering these cases:
 
 Plant: the unpatched script fails 4 of the 16 (the hold cases that discriminate). The patched script still passes
 `test_slots_prio_reserve.sh` (7 ok) and `test_slots_wide.sh` (9 ok). `test_slots_watch.sh` (run path, untouched) fails identically
-before and after on a host below the 15 GB disk floor. Job: shiki `gate-host-quiet-slots-tests2` (rc 0).
+before and after on a host below the 15 GB disk floor. Job: the build host `gate-host-quiet-slots-tests2` (rc 0).
 
 ## Coverage unchanged
 
@@ -59,7 +59,7 @@ compare the nextest `N tests run` counts and the step list.
 
 Report light and heavy trains separately against the GATE-TREND-1209 tables:
 * gate wall, CPU and nextest run wall (the `Summary` line);
-* the added story-queue wait: for each story job on mei whose wait overlapped a ci-gate line, minutes waited minus
+* the added story-queue wait: for each story job on <ci_host> whose wait overlapped a ci-gate line, minutes waited minus
   the pre-change median wait for that job kind. The `slots` CLAIMS log and `jobs.tsv` start times give both. Also
   report the total in story-minutes per train.
 
