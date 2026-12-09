@@ -1,0 +1,12 @@
+id = "D-NEW"
+series = "D-27"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+story = "LD-START-TABLE-WALKS"
+date = "2026-12-09"
+tests = ["crates/ld/tests/elf_tables.rs::gnu_symbol_count_in_any_bucket_order", "crates/ld/tests/reloc.rs::reloc_quick_versions_needed_and_defined_map_each_index_to_its_name", "crates/ld/tests/reloc.rs::reloc_version_check_hashes_never_change_the_answer"]
+body = '''
+**The start-up walks of an object's whole tables take a fast form that answers only when it provably gives the old walk's answer, and hands every other input to the old walk (LD-START-TABLE-WALKS).** `GnuHash::symbol_count` starts from the last non-empty bucket, walks its chain, then checks in one branch-free pass that every bucket is empty or inside [symoffset, count) (then no bucket is higher, so the count is the scan's); a relocation pass's version table (`fill_wants`) reads the version names as fixed little-endian records of the tables `Object::build` checked, with the iterators' checks; the version check records the provider's definition hashes once per requirement (`Verdefs::hashes`, at most 64) instead of a walk from the start per required version, and confirms a matching hash by its name as before. Chosen over a value computed at build time or a cache: nothing new is trusted (each answer comes from the object's own bytes at each start), and the objects' layout and the lookup view's size (`symbols::Object`, size-asserted) are unchanged. Measured: the per-phase table and counts in handoff/LD-START-TABLE-WALKS.md.
+'''

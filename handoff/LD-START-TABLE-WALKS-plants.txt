@@ -18,6 +18,6 @@ b-need-id | crates/ld/src/reloc.rs | lit:Some(n) => (if def { symbols::quick_id(
 # C: a hash past the list is never looked for by the walk.
 c-no-fallback | crates/ld/src/elf.rs | lit:!h.whole && self.has_hashed(hash, name) ==> false | cargo test -p niji-ld --test reloc reloc_version_check | equivalent:has_hashed_in answering false sends the check to its walk by name, which gives the same answer (the test proves the walk past the list still finds the version)
 # C: an entry of another revision does not end the list: a definition past it is taken.
-c-revision | crates/ld/src/elf.rs | lit:.and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e, 0, be) == VER_CURRENT) else { return h }; ==> .and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h }; | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
+c-revision | crates/ld/src/elf.rs | lit:.and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e.as_slice(), 0, be) == VER_CURRENT) else { return h }; ==> .and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) else { return h }; | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED
 # C: a matching hash is taken without its name.
 c-no-name | crates/ld/src/elf.rs | lit:if self.first_name_is(at, e, name) { ==> if true { | cargo test -p niji-ld --test reloc reloc_version_check | msg:test result: FAILED

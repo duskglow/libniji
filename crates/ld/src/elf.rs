@@ -2662,7 +2662,7 @@ impl Verdefs<'_> {
         let mut h = DefHashes { n: 0, whole: true, e: [(0, 0); DEF_HASHES] };
         let (mut at, mut left) = (self.off, self.left);
         while left != 0 {
-            let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e, 0, be) == VER_CURRENT) else { return h };
+            let Some(e) = b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>).filter(|e| field16(e.as_slice(), 0, be) == VER_CURRENT) else { return h };
             left = left.saturating_sub(1);
             let def = at;
             if left > 0 {
