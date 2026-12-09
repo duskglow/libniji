@@ -14,7 +14,13 @@ report and the fault script fix come in the commit after it.
   `handoff/SHADOW-PROBE-FROM-HASH-plants.txt`); counts4: seq faults 150 -> 149, ls-lR 2954 -> 2944 (wl_verdict PASS),
   startup-pair WORSE on startup_instr_c 2248 -> 2273 (+25); printf -603, setloc -846, wctype -845.
 - The +25: e963d8f3b read tp, the block and hashed before seeing that no chunk exists (the usual start); the old code
-  checked the head first. ad5982ac7 restores that order. Not yet measured.
+  checked the head first. ad5982ac7 restores that order. MEASURED (counts5 on ad5982ac7): still +25 (2248 -> 2273),
+  printf -609, setloc -842, wctype -846: the hypothesis was wrong. Only this story differs from base (105 commits on next
+  since e0eb6cee9 are not in either side). Candidates: shadow_entry's claim now goes through a shared, possibly
+  not-inlined shadow_probe with a runtime `claim` flag; carry_words is a second call; the per-slot `(start + k) % SHADOWS`
+  plus `.get()?`. Check with objdump of target/niji libc (shadow_entry, carry_initial_words), then make the lookup and
+  claim each a monomorphic inlined copy (e.g. `shadow_probe::<CLAIM>` const generic, carry_words #[inline]) and
+  re-measure with startup-pair.
 - Fault probe (faults5/faults6, run directly with JOBRUN_NOQUEUE=1, seconds long; faults4 waited for misnamed kits
   `-release` instead of `-release-dyn` and was cancelled; the script is fixed and now uses wl_count's env):
   base e0eb6cee9 vs head e963d8f3b, `ls --version`, mei (Xeon Platinum 8151):
@@ -22,15 +28,15 @@ report and the fault script fix come in the commit after it.
   105/107/108. The base is flat over all 64 layouts: on this host and kit `ls --version` does not reach the slot
   scan, so the premise's spread (124 vs 134, 182-195) was not reproduced. Head is +1 on every layout (e963d8f3b).
 
-## Pending (queued on mei since 16:15, not started by 16:50)
+## Pending (run 5 on ad5982ac7; plants5 failed on a missing --dir, requeued as plants6)
 
-- gate5, counts5, plants5 on ad5982ac7; startup5 (§9: `cargo xtask test`, FULL_PROFILE `hot_text_products`, then
+- gate5, plants6; counts5 DONE (above); startup5 (§9: `cargo xtask test`, FULL_PROFILE `hot_text_products`, then
   `cargo xtask so` to restore the products) waits for gate5 and counts5.
 
 ## Exact next step
 
-`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate5 shadow-probe-from-hash-counts5 shadow-probe-from-hash-plants5
-shadow-probe-from-hash-startup5'`. Check counts5's startup-pair row startup_instr_c (must be <= 2248 + noise, verdict
+`ssh mei '~/bin/jobwait shadow-probe-from-hash-gate5 shadow-probe-from-hash-plants6
+shadow-probe-from-hash-startup5'`. Fix startup_instr_c (above) first: startup-pair must not say WORSE (verdict
 not WORSE). Then rerun the fault probe on the ad5982ac7 kit:
 `JOBRUN_NOQUEUE=1 ~/bin/jobrun shadow-probe-from-hash-faults7 probe -- bash <worktree>/handoff/SHADOW-PROBE-FROM-HASH-faults.sh
 e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 ad5982ac7<full sha>`: head must not exceed base (105) on any row; if it

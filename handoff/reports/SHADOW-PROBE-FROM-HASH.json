@@ -1,5 +1,5 @@
 {"task": "SHADOW-PROBE-FROM-HASH",
- "result": "INCOMPLETE: probe-from-hash lookup in; gate4 green and 4/4 plants CAUGHT on e963d8f3b; its startup_instr_c +25 fixed by an early return (ad5982ac7, unmeasured: gate5/counts5/plants5/startup5 pending); ls --version shows no layout spread on mei to remove and head e963d8f3b is +1 fault",
+ "result": "INCOMPLETE: probe-from-hash lookup in; gate4 green and 4/4 plants CAUGHT on e963d8f3b; startup_instr_c +25 (2248 -> 2273, startup-pair WORSE) persists on ad5982ac7 while printf/setloc/wctype drop 609-846; gate5, plants6, startup5 pending; ls --version shows no layout spread on mei to remove and head e963d8f3b is +1 fault",
  "branch": "task/shadow-probe-from-hash", "head": "ad5982ac7",
  "jobs": [{"host": "mei", "label": "shadow-probe-from-hash-gate4"},
           {"host": "mei", "label": "shadow-probe-from-hash-plants4"},
@@ -7,9 +7,9 @@
           {"host": "mei", "label": "shadow-probe-from-hash-faults6"},
           {"host": "mei", "label": "shadow-probe-from-hash-gate5"},
           {"host": "mei", "label": "shadow-probe-from-hash-counts5"},
-          {"host": "mei", "label": "shadow-probe-from-hash-plants5"},
+          {"host": "mei", "label": "shadow-probe-from-hash-plants6"},
           {"host": "mei", "label": "shadow-probe-from-hash-startup5"}],
- "rulings": [{"item": "premise not reproduced on mei: ls --version base faults are flat over 64 layouts, so no spread to remove there", "recommendation": "land once run 5 is green and head faults <= base; the probe is still correct where the registry is used before main (counts4 ls-lR 2954 -> 2944)"}],
+ "rulings": [{"item": "premise not reproduced on mei: ls --version base faults are flat over 64 layouts, so no spread to remove there", "recommendation": "not ready to land: fix startup_instr_c +25 first (next leg: monomorphic inlined lookup and claim), then land when run 5 is green and head faults <= base; the probe is still correct where the registry is used before main (counts4 ls-lR 2954 -> 2944)"}],
  "informational": ["mei slot queue: the run-5 jobs waited 35+ min behind snap-20261209-2-* jobs",
                    "premise not reproduced on mei (Xeon Platinum 8151): ls --version base faults 105-106 over 64 ASLR-off layouts, 104-107 ASLR on (12 runs)"],
  "superseded": ["mei:shadow-probe-from-hash-{t1,gate,plants,counts,faults}, {gate2,plants2,counts2,faults2,lint3}, {gate3,plants3,counts3,faults3}: cancelled while queued (earlier heads failed clippy)",
@@ -17,4 +17,4 @@
  "refused": ["a Bash call with a heredoc (hook: no heredocs); redone with the Write tool"],
  "impact": [{"kind": "faults", "what": "ls-lR start-up page faults, wl_count (e963d8f3b)", "before": 2954, "after": 2944, "unit": "faults", "measured": true},
             {"kind": "faults", "what": "ls --version faults on mei, ASLR off, median of 64 layouts (e963d8f3b)", "before": 105, "after": 106, "unit": "faults", "measured": true},
-            {"kind": "perf", "what": "startup_instr_c (e963d8f3b; ad5982ac7 pending)", "before": 2248, "after": 2273, "unit": "instr", "measured": true}]}
+            {"kind": "perf", "what": "startup_instr_c (ad5982ac7, counts5)", "before": 2248, "after": 2273, "unit": "instr", "measured": true}]}
