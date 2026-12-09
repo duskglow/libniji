@@ -1,0 +1,13 @@
+{"task": "GATE-TREND-1209-2",
+ "result": "Plan GATE-TREND-1209 complete: static/clippy clean on the inherited head, role synced, all 4 briefed fixes are stories; clock state on the gate host recorded (turbo off, 3.4 of 4.0 GHz) with the 1.00-ratio caveat",
+ "branch": "task/gate-trend-1209-2", "head": "2d9e9776d",
+ "jobs": [],
+ "rulings": [
+  {"item": "Plants trend anchor 4.1 min predates 11-27; plants median 15.0 -> 13.4 min since then (#9614, still open)",
+   "recommendation": "owner decides on re-anchoring; no growth found in 11-27..12-09"}],
+ "informational": [
+  "origin/next has a clippy warning: clippy.toml msrv 1.85 vs Cargo.toml rust-version 1.95.0 (3943bc863); handback-check failed GATE-HOST-QUIET at 08:03Z with it listed; not from this branch",
+  "No CPU frequency history is recorded; a scaling_cur_freq or turbostat sample in the ops metrics would settle why the per-test ratio stayed at 1.00 after the 4.0 -> 3.4 GHz cap"],
+ "refused": [],
+ "impact": [
+  {"kind": "none", "what": "planning report; savings belong to the briefed stories (GATE-HOST-QUIET, NEXTEST-TAIL-SHARD, GATE-VARIANT-BUILD-OVERLAP, STORY-GATE-CPU-SPLIT)", "before": null, "after": null, "unit": null, "measured": true}]}
