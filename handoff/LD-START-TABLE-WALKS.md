@@ -4,6 +4,36 @@ Branch `task/ld-start-table-walks` from origin/next f67e895ae; role keke `~/w/r1
 Brief: ~/state/briefs/LD-START-TABLE-WALKS.md. The loader code is final at 5bdf53427. Leg 3 added the bounds, one test
 and record updates (see the hand-back head).
 
+## Leg 4 (LD-START-TABLE-WALKS-2): merge of next
+Branch `task/ld-start-table-walks-2`, role mei `~/w/s1` (Skylake-SP). The train's merge of next stopped on two
+conflicts; resolved in 00318ff97 (merge of origin/next e0eb6cee9):
+- `hot_text_bounds.tsv`: next lowered the Haswell-EP DYN_START_RATIO release row by START-UP-RESIDUALS' measured gain
+  (16524 -> 16489). The merged row takes both gains: 15398/14235 (this story's 2,254 on 17652/16489); next's
+  history line kept. Haswell-EP is not measured in this leg (no such role host); the other rows are unchanged.
+- `crates/ld/tests/reloc.rs`: both sides added tests at one place; both kept. The two version-name tests pass next's
+  symbol memo (`&mut memo_room()`, the argument LD-SYMBOL-INDEX-MEMO added to `relocate_all`).
+- No source conflict: next's reloc.rs changes (symbol memo, namespaces) touch other functions than fill_wants and
+  check_versions_live; elf.rs and symbols.rs are unchanged on next.
+- Plants rerun on the merged head: handoff/LD-START-TABLE-WALKS-2-plants.txt (the same 11 plants).
+- Counts on the merged head against origin/next, same host (mei, Skylake-SP), the leg-2 kit (meas.sh, stc median of
+  31, ASLR off, min = max +-1); jobs ld-start-table-walks-2-counts-next / -counts-head:
+
+  | row | next e0eb6cee9 | head 00318ff97 | delta | glibc 2.39 |
+  |---|---|---|---|---|
+  | printf '%s %d %x\n' a 1 1 | 251,574 / 85 faults | 225,523 / 85 | -26,051 | 155,971 / 60 |
+  | ls --version | 646,329 / 124 | 601,371 / 134 | -44,958 | 348,256 / 79 |
+  | empty main (n0) | 170,571 / 65 | 148,398 / 65 | -22,173 | 102,027 / 51 |
+  | printf LANG=C.UTF-8 | 251,574 / 85 | 225,523 / 85 | -26,051 | 328,025 / 79 |
+
+  The instruction gains are the leg-2 Zen 1 gains to the instruction (printf, n0) after the merge.
+- The ls +10 faults are not this story's code: `carry_initial_words` (boundary thread.rs) searches the shadow
+  registry chunk from slot 0, while `shadow_entry` places the slot by probing from `shadow_hash(tp)`; one ~4 KiB slot
+  per step, so faults = hashed index + 1. ASLR off, ld.so's new layout moved tp from index 1 to 11 (perf -d: all 10
+  extra faults are carry_initial_words reads at a 0x1040 stride). ASLR on, 12 runs each (perf stat, env included):
+  next 182-194 mean 188.4, head 182-195 mean 188.0, the same. Flagged as #9724 (recommended: a small story that
+  probes from shadow_hash there, with a fault-count test). Scripts: role host `~/work/LD-START-TABLE-WALKS-2/`
+  (counts.sh, faults.sh, aslr.sh).
+
 ## What is done
 - A (1162e6f63) `GnuHash::symbol_count` starts from the last non-empty bucket and checks every bucket's range
   without branches; otherwise it falls back to the full scan.
@@ -38,7 +68,7 @@ Per-phase breakdown (perf -F 6000, 10,000 printf starts, instructions per start 
 The test's own count on the head (job startup1, Zen 1): 148,381 fast and 138,228 release against the host's
 95,828, ratios 15,485 and 14,425. Each row is lowered by 22,173 x 10000 / its host's reference:
 - Zen 1 and `*`: 18070/16904 -> 15757/14591
-- Haswell-EP: 17652/16524 -> 15398/14270
+- Haswell-EP: 17652/16524 -> 15398/14270 (leg 4: 15398/14235 with next's START-UP-RESIDUALS gain)
 - Skylake-SP: 17040/15951 -> 14864/13775
 
 ## Open / left for later (not this story)
@@ -49,4 +79,5 @@ The test's own count on the head (job startup1, Zen 1): 148,381 fast and 138,228
   of 166 at 14,425.
 
 ## Do not redo
-The measurements, the A/B/C code and the plants. Final jobs are named in the hand-back.
+The measurements, the A/B/C code, the plants and the merge resolution. Final jobs are named in the hand-back.
+Exact next step: none for this story once the train lands it; the open items above belong to the loader design series.

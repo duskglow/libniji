@@ -1,0 +1,28 @@
+{
+  "task": "LD-START-TABLE-WALKS-2",
+  "result": "Merge of next resolved (bounds row and reloc tests); on the merged head the table-walk gain holds: dynamic printf start -26,051 instr against origin/next on Skylake-SP (251,574 -> 225,523; glibc 155,971), ls --version -44,958, empty main -22,173; gate and plants green",
+  "branch": "task/ld-start-table-walks-2",
+  "head": "00318ff97",
+  "jobs": [
+    {"host": "mei", "label": "ld-start-table-walks-2-gate"},
+    {"host": "mei", "label": "ld-start-table-walks-2-plants"},
+    {"host": "mei", "label": "ld-start-table-walks-2-counts-next"},
+    {"host": "mei", "label": "ld-start-table-walks-2-counts-head"}
+  ],
+  "rulings": [
+    {"item": "carry_initial_words searches the shadow registry from slot 0 while shadow_entry places by shadow_hash(tp): one fresh page per slot before the thread's (flag #9724)", "recommendation": "a small separate story: probe from shadow_hash(tp) there, with a fault-count test"}
+  ],
+  "informational": [
+    "Merge resolution: hot_text_bounds.tsv Haswell-EP DYN_START_RATIO row takes both next's START-UP-RESIDUALS release gain (16524 -> 16489) and this story's 2,254: 15398/14235. Haswell-EP was not measured in this run (no role host of that class); Skylake-SP is checked by the gate's hot_text_products on the merged head.",
+    "ls --version faults 124 -> 134 with ASLR off on Skylake-SP are not this story's code: carry_initial_words' slot-0 search (faults = shadow_hash index + 1); ld.so's new layout moved tp from index 1 to 11. ASLR on, 12 runs each: next mean 188.4, head 188.0 (perf stat incl. env): no change in real runs.",
+    "Story jobs on mei waited about 35 min in the slot queue behind the CI hold (ruling #9613) with 24 of 36 cores free.",
+    "validation/wl_count.sh is not executable in the tree (mode 644) and, started from a workstation, prints 'no link command for printf' for the printf-loop workload; the meas.sh kit was used instead."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "dynamic printf start (coreutils printf, env -i), Skylake-SP, merged head vs origin/next", "before": 251574, "after": 225523, "unit": "instr:u/start", "measured": true},
+    {"kind": "perf", "what": "ls --version start, Skylake-SP, merged head vs origin/next", "before": 646329, "after": 601371, "unit": "instr:u/start", "measured": true},
+    {"kind": "perf", "what": "dynamic empty main start, Skylake-SP, merged head vs origin/next", "before": 170571, "after": 148398, "unit": "instr:u/start", "measured": true},
+    {"kind": "faults", "what": "ls --version start, Skylake-SP, ASLR on, mean of 12 (perf stat, env included)", "before": 188.4, "after": 188.0, "unit": "faults/start", "measured": true}
+  ]
+}
