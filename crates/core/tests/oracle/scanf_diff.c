@@ -121,6 +121,17 @@ static void one(int set, const char *in, const char *fmt, int alloc, int wide) {
     str(" pos="); num(ftell(f)); str(" next="); num(fgetc(f)); str(" eof="); num(feof(f)); ch('\n');
     fclose(f);
 
+    /* The same stream with a 3-byte buffer: fields straddle refills of the read window. */
+    static char tiny[3];
+    f = file_with(in);
+    setvbuf(f, tiny, _IOFBF, sizeof tiny);
+    clear(); errno = 0;
+    r = F[set](f, fmt, a, b, c, d);
+    e = errno;
+    head("f3", set, in, fmt); str(" -> "); num(r); slots(alloc); err(e);
+    str(" pos="); num(ftell(f)); str(" next="); num(fgetc(f)); str(" eof="); num(feof(f)); ch('\n');
+    fclose(f);
+
     if (!wide) return;
     wchar_t win[256], wfmt[256];
     if (mbstowcs(win, in, 256) == (size_t)-1 || mbstowcs(wfmt, fmt, 256) == (size_t)-1) return;

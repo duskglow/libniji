@@ -1501,6 +1501,43 @@ fn getc_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<Opt
     run(env, file, ext, |s, b, back| s.getc(b, back))?
 }
 
+/// The read window lent to scanf (SCANF-INPUT-WINDOW, D-12.37): the bytes read ahead and not
+/// consumed, pushed-back ones first, in the stream's buffer; when there are none, the window is
+/// refilled first, exactly as [`getc`] would before taking a byte (the line-buffered streams
+/// flushed first, end of input sticky, a read error set on the stream and returned). Empty at
+/// end of input. Valid while the caller holds the stream's lock and makes no other call on the
+/// stream; [`consume_window`] then takes the bytes used. Byte access orients the stream.
+pub fn lend_window<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<&'static [u8]> {
+    byte_access(file);
+    if ext.buf != 0 {
+        load(file, ext);
+        let s = &ext.state;
+        if s.role == Role::Reading && s.rpos < s.rend {
+            return Ok(env.bytes(ext.buf, ext.buf_len).get(s.rpos..s.rend).unwrap_or(&[]));
+        }
+    }
+    if ext.state.policy != Policy::Full {
+        load(file, ext);
+        if input_flushes(ext) {
+            flush_line_buffered(env, true);
+        }
+    }
+    let n = run(env, file, ext, |s, b, back| s.window(b, back))??;
+    let at = ext.state.rpos;
+    Ok(env.bytes(ext.buf, ext.buf_len).get(at..at.saturating_add(n)).unwrap_or(&[]))
+}
+
+/// Take the first `n` bytes of the window [`lend_window`] lent (no more than it holds), and
+/// publish the read position.
+pub fn consume_window(file: &[AtomicUsize], ext: &mut Ext, n: usize) {
+    if n == 0 || ext.buf == 0 {
+        return;
+    }
+    let s = &mut ext.state;
+    s.rpos = s.rpos.saturating_add(n).min(s.rend);
+    store_read(file, ext);
+}
+
 /// `fread`: bytes into `out`.
 pub fn read<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, out: &mut [u8]) -> Transfer {
     byte_access(file);

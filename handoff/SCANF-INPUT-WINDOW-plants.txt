@@ -1,0 +1,11 @@
+# SCANF-INPUT-WINDOW plants: each breaks one step of the windowed input model (D-12.37); the engine's
+# chunked-input agreement tests, the strtol end tests and the scanf oracle (string and stream, a 3-byte
+# stream buffer included) must catch it.
+refill-count-dropped | crates/core/src/scanf.rs | lit:        self.done = self.done.saturating_add(self.pos); ==>         let _ = self.done; | cargo test -p niji --lib scanf | msg:panicked|FAILED
+in-place-straddle | crates/core/src/scanf.rs | lit:            if src.short && !r.last { ==>             if src.short && false { | cargo test -p niji --lib scanf | msg:panicked|FAILED
+run-width-uncut | crates/core/src/scanf.rs | lit:                let lent = lent.get(..left).unwrap_or(lent); ==>                 let lent = lent.get(..).unwrap_or(lent); | cargo test -p niji --lib scanf | msg:panicked|FAILED
+held-unit-retaken | crates/core/src/scanf.rs | lit:        if self.pos < self.len { ==>         if self.pos <= self.len && self.held.is_some() { | cargo test -p niji --lib scanf | msg:panicked|FAILED
+bare-prefix-end | crates/core/src/num/parse.rs | lit:} else if t.bare_prefix { c.i - 1 } else { c.i }; ==> } else { c.i }; | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+bin-prefix-base16 | crates/core/src/num/parse.rs | lit:            b'b' if bin && base != 16 => 2, ==>             b'b' if bin => 2, | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+consume-unpublished | crates/legacy/src/stdio_compat.rs | lit:    s.rpos = s.rpos.saturating_add(n).min(s.rend); ==>     s.rpos = s.rpos.min(s.rend); | cargo xtask so && cargo test -p niji --test scanf_products | msg:panicked|FAILED
+stale-window | crates/legacy/src/stdio_compat.rs | lit:        if s.role == Role::Reading && s.rpos < s.rend { ==>         if s.role == Role::Reading { | cargo xtask so && cargo test -p niji --test scanf_products | msg:panicked|FAILED

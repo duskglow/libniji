@@ -53,6 +53,14 @@ fn s8_1_c_0() {
     short_path_agrees();
     let p = parse_i64(b"123abc", 10, Dialect::C99);
     assert_eq!((p.value, p.used, p.status), (123, 3, Status::Ok), "the longest initial integer, and where it stopped");
+    // A prefix with no digit of its base after it is not part of the subject sequence: the
+    // number is the `0` (the shared integer machine takes the `x`/`b`; D-12.37).
+    for (s, base, d) in [(&b"0xg"[..], 16, Dialect::C99), (b"0x", 0, Dialect::C99), (b"-0X", 16, Dialect::C99), (b"0b2", 0, Dialect::C23), (b"0b1", 2, Dialect::C99)] {
+        let p = parse_i64(s, base, d);
+        assert_eq!((p.value, p.used), (0, s.iter().position(|&c| c == b'0').unwrap() + 1), "{s:?} base {base}");
+    }
+    assert_eq!(parse_i64(b"0b11", 0, Dialect::C23).value, 3, "C23 binary prefix");
+    assert_eq!(parse_i64(b"0b11", 16, Dialect::C23).value, 0xb11, "b is a hexadecimal digit");
 }
 
 #[test]

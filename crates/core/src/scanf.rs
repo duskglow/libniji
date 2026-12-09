@@ -25,7 +25,7 @@ use crate::locale::file::Cat;
 use crate::locale::{Item, Locale};
 use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Format, Rounding};
-use crate::num::parse::{parse_float_bits, Dialect, FloatRange, Signals};
+use crate::num::parse::{parse_float_bits, read_integer, Cursor, Dialect, FloatRange, Signals};
 use crate::text::{self, Decoded, Encoding, MbState};
 
 /// The symbol set a call came through (spec §12.7, ⚑ COMPAT).
@@ -42,11 +42,13 @@ pub enum Set {
 
 /// A unit of a format: a byte (the narrow functions) or a `wchar_t` (the wide ones). The input
 /// has the same kind of unit as the format.
-pub trait FmtUnit: Copy {
+pub trait FmtUnit: Copy + 'static {
     /// True for `wchar_t` formats (and wide input).
     const WIDE: bool;
     /// The unit's value: a byte, or a code point.
     fn code(self) -> u32;
+    /// Units as bytes: `Some` for byte units (fields scanned in place), `None` for wide ones.
+    fn narrow(s: &[Self]) -> Option<&[u8]>;
 }
 
 impl FmtUnit for u8 {
@@ -55,10 +57,18 @@ impl FmtUnit for u8 {
     fn code(self) -> u32 {
         u32::from(self)
     }
+    #[inline(always)]
+    fn narrow(s: &[u8]) -> Option<&[u8]> {
+        Some(s)
+    }
 }
 
 impl FmtUnit for i32 {
     const WIDE: bool = true;
+    #[inline(always)]
+    fn narrow(_: &[i32]) -> Option<&[u8]> {
+        None
+    }
     #[inline]
     fn code(self) -> u32 {
         // The bits as they are: a negative `wchar_t` is no character and matches nothing.
@@ -66,13 +76,32 @@ impl FmtUnit for i32 {
     }
 }
 
-/// The text being scanned: a string, or a stream whose lock the caller holds.
-pub trait Input {
-    /// The next unit; `Ok(None)` at end of input; `Err` on a read or encoding error, which is
-    /// an input failure like the end of input.
-    fn next(&mut self) -> Result<Option<u32>>;
-    /// Give back `unit`, the unit just read (one unit of pushback).
-    fn back(&mut self, unit: u32);
+/// What an [`Input`] lends the scan.
+pub enum Lent<'s, U> {
+    /// The units available now, never empty (a stream's read window, or a bounded chunk of a
+    /// string); `true` when they reach the end of the input.
+    Units(&'s [U], bool),
+    /// One unit (an input decoded one character at a time, a wide stream).
+    One(U),
+    /// The end of the input.
+    End,
+}
+
+/// The text being scanned: a string, or a stream whose lock the caller holds. It lends a window
+/// of what is available, and is told how much of it the scan took (SCANF-INPUT-WINDOW,
+/// D-12.37), as the output side holds a window of the stream's buffer (D-12.19): one call per
+/// window, not one per unit. A unit the scan looked at but did not take stays in the input
+/// (the one unit of pushback of spec §12.7).
+pub trait Input<'s> {
+    /// The input's unit (the format's).
+    type Unit: FmtUnit;
+    /// Take the first `used` units of what was lent last (all of them), then lend what
+    /// follows. `Err` on a read or encoding error, which is an input failure like the end of
+    /// input.
+    fn lend(&mut self, used: usize) -> Result<Lent<'s, Self::Unit>>;
+    /// The scan is over: take the first `used` units of what was lent last; the rest stay
+    /// unread.
+    fn finish(&mut self, used: usize);
 }
 
 /// The caller's objects, named by the pointer arguments.
@@ -416,30 +445,95 @@ impl ScanSet {
 
 // ------------------------------------------------------------------------------- the input
 
-/// The input with the scan's count of units consumed and its first error.
-struct Reader<'a, I: Input + ?Sized> {
+/// The input as the scan reads it (D-12.37): the units the [`Input`] lent last and the scan's
+/// position in them, its count of units taken and its first error. A unit is looked at
+/// ([`Reader::peek`]) before it is taken ([`Reader::bump`]); one that is not taken stays in the
+/// input.
+struct Reader<'a, 's, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> {
     input: &'a mut I,
     loc: &'a Locale,
     /// Wide input (white space is a wide class).
     wide: bool,
-    /// Units consumed so far (`%n`).
-    used: usize,
+    /// The units lent last (empty when one unit was lent alone).
+    win: &'s [F],
+    /// Units of what was lent last that are taken.
+    pos: usize,
+    /// Units lent last: `win.len()`, or 1 for a unit lent alone.
+    len: usize,
+    /// A unit lent alone ([`Lent::One`]).
+    held: Option<F>,
+    /// What was lent last reaches the end of the input.
+    last: bool,
+    /// Units taken before what was lent last.
+    done: usize,
     /// The input ended or failed: no further reads.
     ended: bool,
     error: Option<Errno>,
 }
 
-impl<I: Input + ?Sized> Reader<'_, I> {
-    fn get(&mut self) -> Option<u32> {
-        if self.ended {
+impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Reader<'_, 's, F, I> {
+    /// The next unit, not taken; `None` at the end of input (or after an error).
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        match self.win.get(self.pos) {
+            Some(u) => Some(u.code()),
+            None => self.refill(),
+        }
+    }
+
+    /// Take the unit [`Reader::peek`] returned.
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.pos = self.pos.saturating_add(1);
+    }
+
+    /// Take `n` units of [`Reader::rest`].
+    #[inline(always)]
+    fn advance(&mut self, n: usize) {
+        self.pos = self.pos.saturating_add(n);
+    }
+
+    /// The units lent and not taken (empty when a unit was lent alone).
+    #[inline(always)]
+    fn rest(&self) -> &'s [F] {
+        self.win.get(self.pos..).unwrap_or(&[])
+    }
+
+    /// Units taken so far (`%n`).
+    fn used(&self) -> usize {
+        self.done.saturating_add(self.pos)
+    }
+
+    /// Past what was lent: the unit lent alone if it is not taken, else what the input lends
+    /// next (everything lent before is taken).
+    #[inline(never)]
+    fn refill(&mut self) -> Option<u32> {
+        if self.pos < self.len {
+            return self.held.map(FmtUnit::code);
+        }
+        if self.ended || self.last {
+            self.ended = true;
             return None;
         }
-        match self.input.next() {
-            Ok(Some(c)) => {
-                self.used = self.used.saturating_add(1);
-                Some(c)
+        let lent = self.input.lend(self.pos);
+        self.done = self.done.saturating_add(self.pos);
+        self.pos = 0;
+        self.win = &[];
+        self.len = 0;
+        self.held = None;
+        match lent {
+            Ok(Lent::Units(w, last)) if !w.is_empty() => {
+                self.win = w;
+                self.len = w.len();
+                self.last = last;
+                w.first().map(|u| u.code())
             }
-            Ok(None) => {
+            Ok(Lent::One(u)) => {
+                self.held = Some(u);
+                self.len = 1;
+                Some(u.code())
+            }
+            Ok(_) => {
                 self.ended = true;
                 None
             }
@@ -451,26 +545,30 @@ impl<I: Input + ?Sized> Reader<'_, I> {
         }
     }
 
-    fn unget(&mut self, c: Option<u32>) {
-        if let Some(u) = c {
-            self.input.back(u);
-            self.used = self.used.saturating_sub(1);
-        }
-    }
-
     fn space(&self, c: u32) -> bool {
         is_space(c, self.wide, self.loc)
     }
 
     /// Skip white space; false at the end of input.
     fn skip_space(&mut self) -> bool {
-        while let Some(c) = self.get() {
+        while let Some(c) = self.peek() {
             if !self.space(c) {
-                self.unget(Some(c));
                 return true;
             }
+            self.bump();
         }
         false
+    }
+}
+
+impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Cursor for Reader<'_, 's, F, I> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        Reader::peek(self)
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        Reader::bump(self);
     }
 }
 
@@ -482,17 +580,96 @@ fn is_space(c: u32, wide: bool, loc: &Locale) -> bool {
     }
 }
 
+/// Where a floating field's units come from: the input (copied, normalised, as they are
+/// taken), or the units already lent (scanned in place, nothing copied).
+trait Src: Cursor {
+    /// Keep a unit of the normalised text.
+    fn keep(&mut self, b: u8) -> Result<()>;
+}
+
+/// A floating field read from the input and copied: for a field that straddles what the input
+/// lent, a wide input, or one with group separators.
+struct Copied<'r, R: Cursor + ?Sized> {
+    r: &'r mut R,
+    text: TryVec<u8>,
+}
+
+impl<R: Cursor + ?Sized> Cursor for Copied<'_, R> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        self.r.peek()
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.r.bump();
+    }
+}
+
+impl<R: Cursor + ?Sized> Src for Copied<'_, R> {
+    fn keep(&mut self, b: u8) -> Result<()> {
+        self.text.push(b)
+    }
+}
+
+/// A floating field scanned in the units already lent, which are not taken here. `short`: the
+/// scan looked past them, so the field is not known to end inside them.
+struct InPlace<'s> {
+    s: &'s [u8],
+    i: usize,
+    short: bool,
+}
+
+impl Cursor for InPlace<'_> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        let u = self.s.get(self.i).map(|&b| u32::from(b));
+        self.short |= u.is_none();
+        u
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.i = self.i.saturating_add(1);
+    }
+}
+
+impl Src for InPlace<'_> {
+    #[inline(always)]
+    fn keep(&mut self, _: u8) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A cursor that stops after `left` units (an integer field's width).
+struct Limited<'r, C: ?Sized> {
+    c: &'r mut C,
+    left: usize,
+}
+
+impl<C: Cursor + ?Sized> Cursor for Limited<'_, C> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        if self.left == 0 { None } else { self.c.peek() }
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.left = self.left.saturating_sub(1);
+        self.c.bump();
+    }
+}
+
 /// The units a field may still take.
 struct Field(usize);
 
 impl Field {
-    fn take<I: Input + ?Sized>(&mut self, r: &mut Reader<'_, I>) -> Option<u32> {
-        if self.0 == 0 {
-            return None;
-        }
-        let c = r.get()?;
+    #[inline(always)]
+    fn peek<C: Cursor + ?Sized>(&self, r: &mut C) -> Option<u32> {
+        if self.0 == 0 { None } else { r.peek() }
+    }
+
+    #[inline(always)]
+    fn bump<C: Cursor + ?Sized>(&mut self, r: &mut C) {
         self.0 = self.0.saturating_sub(1);
-        Some(c)
+        r.bump();
     }
 }
 
@@ -511,72 +688,19 @@ fn starts(c: Option<u32>, sep: &[u32]) -> bool {
     sep.first().is_some_and(|&s| c == Some(s))
 }
 
-/// The rest of a separator whose first unit was read: `Some(the unit after it)`, or `None` when
-/// the input does not continue it (the unit that does not is given back).
-fn rest_of<I: Input + ?Sized>(r: &mut Reader<'_, I>, f: &mut Field, sep: &[u32]) -> Option<Option<u32>> {
-    for &s in sep.get(1..).unwrap_or(&[]) {
-        let c = f.take(r);
-        if c != Some(s) {
-            r.unget(c);
-            return None;
+/// Take the separator `sep`, whose first unit is next: whether the input completes it (the
+/// units that match are taken, the first that does not is not).
+fn take_sep<C: Cursor + ?Sized>(r: &mut C, f: &mut Field, sep: &[u32]) -> bool {
+    for &s in sep {
+        if f.peek(r) != Some(s) {
+            return false;
         }
+        f.bump(r);
     }
-    Some(f.take(r))
+    true
 }
 
 // ------------------------------------------------------------------------------ the fields
-
-/// An integer field in `base` (0: by prefix): (negative, magnitude, overflowed).
-fn read_int<I: Input + ?Sized>(r: &mut Reader<'_, I>, width: usize, base: u32, bin: bool, group: &[u32]) -> Got<(bool, u64, bool)> {
-    let mut f = Field(width);
-    let mut c = f.take(r);
-    if c.is_none() {
-        return Got::Eof;
-    }
-    let neg = is(c, b'-');
-    if neg || is(c, b'+') {
-        c = f.take(r);
-    }
-    let mut base = base;
-    let mut digits = 0usize;
-    if is(c, b'0') && matches!(base, 0 | 2 | 16) {
-        // The `0` of a prefix is a digit: `0x` alone is 0.
-        digits = 1;
-        c = f.take(r);
-        let l = lower(c);
-        if l == b'x' && base != 2 {
-            base = 16;
-            c = f.take(r);
-        } else if l == b'b' && (base == 2 || bin) {
-            base = 2;
-            c = f.take(r);
-        } else if base == 0 {
-            base = 8;
-        }
-    } else if base == 0 {
-        base = 10;
-    }
-    let (mut mag, mut over) = (0u64, false);
-    loop {
-        if let Some(d) = digit(c, base) {
-            match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
-                Some(m) => mag = m,
-                None => over = true,
-            }
-            digits = digits.saturating_add(1);
-            c = f.take(r);
-        } else if digits > 0 && starts(c, group) {
-            match rest_of(r, &mut f, group) {
-                Some(next) => c = next,
-                None => return Got::Mismatch,
-            }
-        } else {
-            break;
-        }
-    }
-    r.unget(c);
-    if digits == 0 { Got::Mismatch } else { Got::Done((neg, mag, over)) }
-}
 
 /// The value an integer conversion stores in a `size`-byte object (its low bytes): signed out
 /// of range is the nearest bound; unsigned clamps the magnitude, then a `-` negates modulo 2^N
@@ -603,89 +727,95 @@ fn int_value(neg: bool, mag: u64, over: bool, size: usize, signed: bool) -> u64 
     }
 }
 
-/// A floating field, normalised to the ASCII text `strtod` reads (`.` for the radix, no
-/// separators). `group` is accepted after a digit of a decimal integer part.
-fn read_float<I: Input + ?Sized>(r: &mut Reader<'_, I>, width: usize, group: &[u32], radix: &[u32]) -> Result<Got<TryVec<u8>>> {
+/// A floating field of at most `width` units: its extent is decided here (a field that is only
+/// the start of a number is consumed and fails, spec §12.7), and `r` keeps its text normalised
+/// to the ASCII `strtod` reads (`.` for the radix, no separators). `group` is accepted after a
+/// digit of a decimal integer part.
+fn float_field<S: Src + ?Sized>(r: &mut S, width: usize, group: &[u32], radix: &[u32]) -> Result<Got<()>> {
     let mut f = Field(width);
-    let mut t = TryVec::new();
-    let mut c = f.take(r);
+    let mut c = f.peek(r);
     if c.is_none() {
         return Ok(Got::Eof);
     }
     if is(c, b'-') || is(c, b'+') {
-        t.push(if is(c, b'-') { b'-' } else { b'+' })?;
-        c = f.take(r);
+        r.keep(if is(c, b'-') { b'-' } else { b'+' })?;
+        f.bump(r);
+        c = f.peek(r);
     }
     match lower(c) {
-        b'i' => return word(r, &mut f, c, t, b"infinity", &[3, 8]),
-        b'n' => return word(r, &mut f, c, t, b"nan", &[3]),
+        b'i' => return word(r, &mut f, b"infinity", &[3, 8]),
+        b'n' => return word(r, &mut f, b"nan", &[3]),
         _ => {}
     }
     let mut base = 10;
     let mut digits = 0usize;
     if is(c, b'0') {
-        t.push(b'0')?;
+        r.keep(b'0')?;
         digits = 1;
-        c = f.take(r);
+        f.bump(r);
+        c = f.peek(r);
         if lower(c) == b'x' {
             // `0x` starts a hexadecimal number; the `0` is not one of its digits.
             base = 16;
             digits = 0;
-            t.push(b'x')?;
-            c = f.take(r);
+            r.keep(b'x')?;
+            f.bump(r);
+            c = f.peek(r);
         }
     }
     loop {
         if let Some(d) = digit(c, base) {
-            t.push(hex_char(d))?;
+            r.keep(hex_char(d))?;
             digits = digits.saturating_add(1);
-            c = f.take(r);
+            f.bump(r);
+            c = f.peek(r);
         } else if base == 10 && digits > 0 && starts(c, group) && !starts(c, radix) {
-            match rest_of(r, &mut f, group) {
-                Some(next) => c = next,
-                None => return Ok(Got::Mismatch),
+            if !take_sep(r, &mut f, group) {
+                return Ok(Got::Mismatch);
             }
+            c = f.peek(r);
         } else {
             break;
         }
     }
     if starts(c, radix) {
-        match rest_of(r, &mut f, radix) {
-            Some(next) => c = next,
-            None => return Ok(Got::Mismatch),
+        if !take_sep(r, &mut f, radix) {
+            return Ok(Got::Mismatch);
         }
-        t.push(b'.')?;
+        r.keep(b'.')?;
+        c = f.peek(r);
         while let Some(d) = digit(c, base) {
-            t.push(hex_char(d))?;
+            r.keep(hex_char(d))?;
             digits = digits.saturating_add(1);
-            c = f.take(r);
+            f.bump(r);
+            c = f.peek(r);
         }
     }
     if digits == 0 {
-        r.unget(c);
         return Ok(Got::Mismatch);
     }
     let mark = if base == 16 { b'p' } else { b'e' };
     if lower(c) == mark {
-        t.push(mark)?;
-        c = f.take(r);
+        r.keep(mark)?;
+        f.bump(r);
+        c = f.peek(r);
         if is(c, b'-') || is(c, b'+') {
-            t.push(if is(c, b'-') { b'-' } else { b'+' })?;
-            c = f.take(r);
+            r.keep(if is(c, b'-') { b'-' } else { b'+' })?;
+            f.bump(r);
+            c = f.peek(r);
         }
         let mut exp = 0usize;
         while let Some(d) = digit(c, 10) {
-            t.push(hex_char(d))?;
+            r.keep(hex_char(d))?;
             exp = exp.saturating_add(1);
-            c = f.take(r);
+            f.bump(r);
+            c = f.peek(r);
         }
         if exp == 0 {
-            r.unget(c);
             return Ok(Got::Mismatch);
         }
     }
-    r.unget(c);
-    Ok(Got::Done(t))
+    Ok(Got::Done(()))
 }
 
 /// The ASCII digit for `d` (below 16).
@@ -693,23 +823,24 @@ fn hex_char(d: u32) -> u8 {
     char::from_digit(d, 16).and_then(|ch| u8::try_from(u32::from(ch)).ok()).unwrap_or(b'0')
 }
 
-/// `inf`/`infinity` or `nan` (case-insensitive) from `c` on: the longest prefix of `word` the
-/// input gives, complete when its length is one of `complete`.
-fn word<I: Input + ?Sized>(r: &mut Reader<'_, I>, f: &mut Field, mut c: Option<u32>, mut t: TryVec<u8>, word: &[u8], complete: &[usize]) -> Result<Got<TryVec<u8>>> {
+/// `inf`/`infinity` or `nan` (case-insensitive) from the next unit on: the longest prefix of
+/// `word` the input gives, complete when its length is one of `complete`.
+fn word<S: Src + ?Sized>(r: &mut S, f: &mut Field, word: &[u8], complete: &[usize]) -> Result<Got<()>> {
     let mut n = 0usize;
     while let Some(&w) = word.get(n) {
-        if lower(c) != w {
+        if lower(f.peek(r)) != w {
             break;
         }
+        f.bump(r);
         n = n.saturating_add(1);
-        c = if n < word.len() { f.take(r) } else { None };
     }
-    r.unget(c);
     if !complete.contains(&n) {
         return Ok(Got::Mismatch);
     }
-    t.extend_from_slice(word.get(..3).unwrap_or(word))?;
-    Ok(Got::Done(t))
+    for &b in word.get(..3).unwrap_or(word) {
+        r.keep(b)?;
+    }
+    Ok(Got::Done(()))
 }
 
 /// Which units a text field takes.
@@ -803,6 +934,21 @@ impl Out {
         Ok(())
     }
 
+    /// A run of bytes for a byte destination from byte input (each a character): stored at
+    /// once, with no copy of its own for a caller's object (D-12.37).
+    fn put_bytes(&mut self, sink: &mut dyn Sink, data: &[u8]) -> Result<()> {
+        match self.dest {
+            Dest::Discard => {}
+            Dest::Alloc(_) => self.bytes.extend_from_slice(data)?,
+            Dest::At(addr) => {
+                self.flush(sink);
+                sink.bytes(addr.wrapping_add(self.stored), data);
+                self.stored = self.stored.saturating_add(data.len());
+            }
+        }
+        Ok(())
+    }
+
     /// Store what is buffered at the caller's object, after what was stored before.
     fn flush(&mut self, sink: &mut dyn Sink) {
         let Dest::At(addr) = self.dest else { return };
@@ -823,7 +969,14 @@ impl Out {
     /// The field is complete: terminate it (`%s`, `%[`) and store it.
     fn finish(&mut self, sink: &mut dyn Sink, terminate: bool) -> Result<()> {
         if terminate {
-            self.put(sink, 0)?;
+            match self.dest {
+                // Straight after what is stored: no buffer of its own (D-12.37).
+                Dest::At(addr) if !self.to_wide && self.bytes.is_empty() => {
+                    sink.bytes(addr.wrapping_add(self.stored), &[0]);
+                    self.stored = self.stored.saturating_add(1);
+                }
+                _ => self.put(sink, 0)?,
+            }
         }
         match self.dest {
             Dest::Discard => Ok(()),
@@ -856,24 +1009,44 @@ enum TextEnd {
 }
 
 /// A text field of at most `width` characters into `out`.
-fn read_text<F: FmtUnit, I: Input + ?Sized>(r: &mut Reader<'_, I>, fmt: &[F], accept: &Accept, width: usize, out: &mut Out, sink: &mut dyn Sink) -> Result<TextEnd> {
+fn read_text<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(r: &mut Reader<'_, 's, F, I>, fmt: &[F], accept: &Accept, width: usize, out: &mut Out, sink: &mut dyn Sink) -> Result<TextEnd> {
     let mut left = width;
     let mut any = false;
     let mut eof = false;
+    // Byte input to a byte destination: each unit is a character, stored as it is, so the run
+    // of members in what the input lent is found and stored at once (D-12.37).
+    let runs = !F::WIDE && !out.to_wide;
     while left > 0 {
-        let Some(u) = r.get() else {
+        let Some(u) = r.peek() else {
             eof = true;
             break;
         };
+        if runs {
+            if let Some(lent) = F::narrow(r.rest()) {
+                let lent = lent.get(..left).unwrap_or(lent);
+                let n = match accept {
+                    Accept::Any => lent.len(),
+                    Accept::NotSpace => lent.iter().position(|&b| r.space(u32::from(b))).unwrap_or(lent.len()),
+                    Accept::Set(set) => lent.iter().position(|&b| !set.contains(fmt, u32::from(b))).unwrap_or(lent.len()),
+                };
+                if n > 0 {
+                    out.put_bytes(sink, lent.get(..n).unwrap_or(&[]))?;
+                    r.advance(n);
+                    left = left.saturating_sub(n);
+                    any = true;
+                    continue;
+                }
+            }
+        }
         let member = match accept {
             Accept::Any => true,
             Accept::NotSpace => !r.space(u),
             Accept::Set(set) => set.contains(fmt, u),
         };
         if !member {
-            r.unget(Some(u));
             break;
         }
+        r.bump();
         any = true;
         match out.feed(sink, u)? {
             Fed::Char => left = left.saturating_sub(1),
@@ -965,17 +1138,19 @@ impl Run {
 }
 
 /// Run `fmt` over `input`, storing through `sink` (spec §12.7). `Err` only when memory for a
-/// field cannot be had (`ENOMEM`).
-pub fn scan<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], input: &mut I, sink: &mut dyn Sink, ctx: Ctx<'_>) -> Result<Scanned> {
-    let mut r = Reader { input, loc: ctx.loc, wide: F::WIDE, used: 0, ended: false, error: None };
+/// field cannot be had (`ENOMEM`). The input is told what the scan took, whatever the outcome.
+pub fn scan<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(fmt: &[F], input: &mut I, sink: &mut dyn Sink, ctx: Ctx<'_>) -> Result<Scanned> {
+    let mut r = Reader { input, loc: ctx.loc, wide: F::WIDE, win: &[], pos: 0, len: 0, held: None, last: false, done: 0, ended: false, error: None };
     let mut run = Run { assigned: 0, converted: false, seq: 0, signals: Signals::default(), range: false };
-    let stop = directives(fmt, &mut r, sink, &ctx, &mut run)?;
+    let stop = directives(fmt, &mut r, sink, &ctx, &mut run);
+    r.input.finish(r.pos);
+    let stop = stop?;
     let outcome = if stop == Stop::InputFailure && !run.converted { Outcome::InputFailure } else { Outcome::Assigned(run.assigned) };
     Ok(Scanned { outcome, error: r.error, signals: run.signals, range: run.range })
 }
 
 /// Execute the format's directives in order.
-fn directives<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], r: &mut Reader<'_, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Stop> {
+fn directives<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(fmt: &[F], r: &mut Reader<'_, 's, F, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Stop> {
     let mut i = 0usize;
     while let Some(u) = at(fmt, i) {
         if is_space(u, F::WIDE, ctx.loc) {
@@ -987,12 +1162,12 @@ fn directives<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], r: &mut Reader<'_, I>, s
         }
         i = i.saturating_add(1);
         if u != u32::from(b'%') {
-            match r.get() {
-                Some(c) if c == u => continue,
-                Some(c) => {
-                    r.unget(Some(c));
-                    return Ok(Stop::Mismatch);
+            match r.peek() {
+                Some(c) if c == u => {
+                    r.bump();
+                    continue;
                 }
+                Some(_) => return Ok(Stop::Mismatch),
                 None => return Ok(Stop::InputFailure),
             }
         }
@@ -1006,24 +1181,23 @@ fn directives<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], r: &mut Reader<'_, I>, s
 }
 
 /// Execute one conversion; `Some` when the scan stops.
-fn convert<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Option<Stop>> {
+fn convert<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_, 's, F, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Option<Stop>> {
     let width = s.width.unwrap_or(usize::MAX);
     match s.conv {
         Conv::Percent => {
             if !r.skip_space() {
                 return Ok(Some(Stop::InputFailure));
             }
-            let c = r.get();
-            if is(c, b'%') {
+            if is(r.peek(), b'%') {
+                r.bump();
                 return Ok(None);
             }
-            r.unget(c);
             Ok(Some(Stop::Mismatch))
         }
         Conv::Count => {
             if !s.skip {
                 let addr = run.arg(sink, s.arg);
-                sink.int(addr, s.len.int_size(), u64::try_from(r.used).unwrap_or(u64::MAX));
+                sink.int(addr, s.len.int_size(), u64::try_from(r.used()).unwrap_or(u64::MAX));
             }
             Ok(None)
         }
@@ -1031,58 +1205,98 @@ fn convert<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_
             if !r.skip_space() {
                 return Ok(Some(Stop::InputFailure));
             }
-            let group = if s.group { numeric(ctx.loc, F::WIDE, ctx.loc.thousands_sep(), WIDE_THOUSANDS) } else { InlineVec::default() };
-            match read_int(r, width, base, bin, group.as_slice()) {
-                Got::Eof => Ok(Some(Stop::InputFailure)),
-                Got::Mismatch => Ok(Some(Stop::Mismatch)),
-                Got::Done((neg, mag, over)) => {
-                    if !s.skip {
-                        let size = s.len.int_size();
-                        let addr = run.arg(sink, s.arg);
-                        sink.int(addr, size, int_value(neg, mag, over, size, signed));
-                    }
-                    run.done(!s.skip);
-                    Ok(None)
-                }
+            if width == 0 {
+                return Ok(Some(Stop::InputFailure));
             }
+            let group = if s.group { numeric(ctx.loc, F::WIDE, ctx.loc.thousands_sep(), WIDE_THOUSANDS) } else { InlineVec::default() };
+            // The integer machine `strtol` reads with (D-12.37).
+            let t = if width == usize::MAX { read_integer(r, base, bin, group.as_slice()) } else { read_integer(&mut Limited { c: r, left: width }, base, bin, group.as_slice()) };
+            let Some(t) = t else { return Ok(Some(Stop::Mismatch)) };
+            if t.digits == 0 {
+                return Ok(Some(Stop::Mismatch));
+            }
+            if !s.skip {
+                let size = s.len.int_size();
+                let addr = run.arg(sink, s.arg);
+                sink.int(addr, size, int_value(t.neg, t.mag, t.over, size, signed));
+            }
+            run.done(!s.skip);
+            Ok(None)
         }
         Conv::Float => {
             if !r.skip_space() {
                 return Ok(Some(Stop::InputFailure));
             }
-            let mut radix = numeric(ctx.loc, F::WIDE, ctx.loc.decimal_point(), WIDE_RADIX);
-            if radix.is_empty() && radix.push(u32::from(b'.')).is_err() {
-                return Ok(Some(Stop::Mismatch));
-            }
-            let group = if s.group { numeric(ctx.loc, F::WIDE, ctx.loc.thousands_sep(), WIDE_THOUSANDS) } else { InlineVec::default() };
-            let text = match read_float(r, width, group.as_slice(), radix.as_slice())? {
-                Got::Eof => return Ok(Some(Stop::InputFailure)),
-                Got::Mismatch => return Ok(Some(Stop::Mismatch)),
-                Got::Done(text) => text,
-            };
-            let (format, size) = s.len.float();
-            let parsed = parse_float_bits(text.as_slice(), b".".as_slice(), format, ctx.rounding, Dialect::C99);
-            if parsed.used != text.len() {
-                return Ok(Some(Stop::Mismatch));
-            }
-            run.signals = run.signals.or(parsed.signals());
-            // A result out of range (overflow, or a tiny inexact result) is reported as strtod
-            // reports it, suppressed conversions included (D-12.26).
-            run.range |= parsed.range != FloatRange::Ok;
-            if !s.skip {
-                let bits = parsed.bits.to_le_bytes();
-                let addr = run.arg(sink, s.arg);
-                sink.bytes(addr, bits.get(..size).unwrap_or(&[]));
-            }
-            run.done(!s.skip);
-            Ok(None)
+            float_conv(s, width, r, sink, ctx, run)
         }
         Conv::Chars | Conv::Str | Conv::Set { .. } => text_conv(fmt, s, r, sink, ctx, run),
     }
 }
 
+/// A floating conversion. Its field is scanned where the input lent it and parsed there by the
+/// float core (D-8.13) when it ends inside what was lent; it is copied only when it does not
+/// (it straddles a refill), when the input is wide, or for the `'` flag (D-12.37).
+fn float_conv<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(s: &Spec, width: usize, r: &mut Reader<'_, 's, F, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Option<Stop>> {
+    let mut radix = numeric(ctx.loc, F::WIDE, ctx.loc.decimal_point(), WIDE_RADIX);
+    if radix.is_empty() && radix.push(u32::from(b'.')).is_err() {
+        return Ok(Some(Stop::Mismatch));
+    }
+    let (format, size) = s.len.float();
+    let copied: TryVec<u8>;
+    let parsed = match F::narrow(r.rest()).filter(|_| !s.group) {
+        Some(lent) => {
+            let mut src = InPlace { s: lent, i: 0, short: false };
+            let got = float_field(&mut src, width, &[], radix.as_slice())?;
+            if src.short && !r.last {
+                None
+            } else {
+                r.advance(src.i);
+                match got {
+                    Got::Eof => return Ok(Some(Stop::InputFailure)),
+                    Got::Mismatch => return Ok(Some(Stop::Mismatch)),
+                    Got::Done(()) => {
+                        let text = lent.get(..src.i).unwrap_or(&[]);
+                        let dot = ctx.loc.decimal_point();
+                        let dot = if dot.is_empty() { b".".as_slice() } else { dot };
+                        Some((parse_float_bits(text, dot, format, ctx.rounding, Dialect::C99), text.len()))
+                    }
+                }
+            }
+        }
+        None => None,
+    };
+    let (parsed, len) = match parsed {
+        Some(p) => p,
+        None => {
+            let group = if s.group { numeric(ctx.loc, F::WIDE, ctx.loc.thousands_sep(), WIDE_THOUSANDS) } else { InlineVec::default() };
+            let mut src = Copied { r, text: TryVec::new() };
+            match float_field(&mut src, width, group.as_slice(), radix.as_slice())? {
+                Got::Eof => return Ok(Some(Stop::InputFailure)),
+                Got::Mismatch => return Ok(Some(Stop::Mismatch)),
+                Got::Done(()) => {}
+            }
+            copied = src.text;
+            (parse_float_bits(copied.as_slice(), b".".as_slice(), format, ctx.rounding, Dialect::C99), copied.len())
+        }
+    };
+    if parsed.used != len {
+        return Ok(Some(Stop::Mismatch));
+    }
+    run.signals = run.signals.or(parsed.signals());
+    // A result out of range (overflow, or a tiny inexact result) is reported as strtod
+    // reports it, suppressed conversions included (D-12.26).
+    run.range |= parsed.range != FloatRange::Ok;
+    if !s.skip {
+        let bits = parsed.bits.to_le_bytes();
+        let addr = run.arg(sink, s.arg);
+        sink.bytes(addr, bits.get(..size).unwrap_or(&[]));
+    }
+    run.done(!s.skip);
+    Ok(None)
+}
+
 /// `%c`, `%s`, `%[` and their wide and allocating forms.
-fn text_conv<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Option<Stop>> {
+fn text_conv<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_, 's, F, I>, sink: &mut dyn Sink, ctx: &Ctx<'_>, run: &mut Run) -> Result<Option<Stop>> {
     let (accept, terminate, width) = match s.conv {
         Conv::Set { neg, start, end } => (Accept::Set(ScanSet::new(fmt, neg, start, end)), true, s.width.unwrap_or(usize::MAX)),
         Conv::Str => (Accept::NotSpace, true, s.width.unwrap_or(usize::MAX)),
@@ -1126,21 +1340,31 @@ mod tests {
     use super::*;
     use alloc::vec::Vec;
 
+    /// A string lent in chunks of `chunk` units, the last one marked as the end, or, with
+    /// `one`, one unit at a time (a wide stream's way).
     struct Str<'a> {
         s: &'a [u8],
         pos: usize,
+        chunk: usize,
+        one: bool,
     }
 
-    impl Input for Str<'_> {
-        fn next(&mut self) -> Result<Option<u32>> {
-            let c = self.s.get(self.pos).map(|&b| u32::from(b));
-            if c.is_some() {
-                self.pos += 1;
+    impl<'a> Input<'a> for Str<'a> {
+        type Unit = u8;
+        fn lend(&mut self, used: usize) -> Result<Lent<'a, u8>> {
+            self.pos += used;
+            let rest = &self.s[self.pos..];
+            if rest.is_empty() {
+                return Ok(Lent::End);
             }
-            Ok(c)
+            if self.one {
+                return Ok(Lent::One(rest[0]));
+            }
+            let n = rest.len().min(self.chunk);
+            Ok(Lent::Units(&rest[..n], n == rest.len()))
         }
-        fn back(&mut self, _: u32) {
-            self.pos -= 1;
+        fn finish(&mut self, used: usize) {
+            self.pos += used;
         }
     }
 
@@ -1156,6 +1380,13 @@ mod tests {
             self.0.push((addr, value.to_le_bytes()[..size].to_vec()));
         }
         fn bytes(&mut self, addr: usize, data: &[u8]) {
+            // A text stored in pieces is one store of its bytes.
+            if let Some((at, v)) = self.0.last_mut() {
+                if *at + v.len() == addr && !v.is_empty() {
+                    v.extend_from_slice(data);
+                    return;
+                }
+            }
             self.0.push((addr, data.to_vec()));
         }
         fn wide(&mut self, addr: usize, data: &[u32]) {
@@ -1174,12 +1405,22 @@ mod tests {
         }
     }
 
+    /// The scan of `input` lent whole, in chunks of 1, 2 and 3 units (fields straddle refills)
+    /// and one unit at a time: the same outcome, units taken and stores every way.
     fn run(set: Set, input: &str, fmt: &str) -> (Outcome, usize, Vec<(usize, Vec<u8>)>) {
         let ctx = Ctx { loc: &Locale::C, enc: Encoding::Ascii, rounding: Rounding::Nearest, set };
-        let mut inp = Str { s: input.as_bytes(), pos: 0 };
-        let mut sink = Slots::default();
-        let r = scan(fmt.as_bytes(), &mut inp, &mut sink, ctx).unwrap();
-        (r.outcome, inp.pos, sink.0)
+        let mut first = None;
+        for (chunk, one) in [(usize::MAX, false), (1, false), (2, false), (3, false), (1, true)] {
+            let mut inp = Str { s: input.as_bytes(), pos: 0, chunk, one };
+            let mut sink = Slots::default();
+            let r = scan(fmt.as_bytes(), &mut inp, &mut sink, ctx).unwrap();
+            let got = (r.outcome, inp.pos, sink.0);
+            match &first {
+                None => first = Some(got),
+                Some(f) => assert_eq!(*f, got, "{input:?} {fmt:?} lent in chunks of {chunk} (one {one})"),
+            }
+        }
+        first.unwrap()
     }
 
     #[test]
@@ -1206,6 +1447,9 @@ mod tests {
     fn text_sets_allocation_and_counts() {
         assert_eq!(run(Set::C99, "abc-", "%[c-a]").2, vec![(16, b"a\0".to_vec())]);
         assert_eq!(run(Set::C99, "x", "%3c"), (Outcome::Assigned(1), 1, vec![(16, b"x".to_vec())]));
+        // A run of members is cut at the field width; the rest is the next field's.
+        assert_eq!(run(Set::C99, "abcd=e", "%2s%[^=]%n").2, vec![(16, b"ab\0".to_vec()), (32, b"cd\0".to_vec()), (48, vec![4, 0, 0, 0])]);
+        assert_eq!(run(Set::C99, "12.513", "%4lf%d").2, vec![(16, 12.5f64.to_le_bytes().to_vec()), (32, vec![13, 0, 0, 0])]);
         assert_eq!(run(Set::Gnu, "abc", "%as %ms").2, vec![(17, b"abc\0".to_vec()), (34, vec![])]);
         assert_eq!(run(Set::C99, "1 2", "%d %n%d").2, vec![(16, vec![1, 0, 0, 0]), (32, vec![2, 0, 0, 0]), (48, vec![2, 0, 0, 0])]);
         assert_eq!(run(Set::C99, "4 9", "%2$d %1$d").2, vec![(32, vec![4, 0, 0, 0]), (16, vec![9, 0, 0, 0])]);

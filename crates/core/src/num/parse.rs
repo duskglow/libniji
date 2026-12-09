@@ -72,54 +72,175 @@ fn digit_value(b: u8) -> Option<u32> {
     }
 }
 
-/// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
-fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
-    let mut i = 0usize;
-    while is_space(byte_at(s, i)) && i < s.len() {
-        i += 1;
+/// Text read one unit at a time: a string (`strtol`), or scanf's input window
+/// (SCANF-INPUT-WINDOW, D-12.37), so both read integers with one machine ([`read_integer`]).
+pub trait Cursor {
+    /// The next unit (a byte, or a wide character's value), not yet taken; `None` at the end.
+    fn peek(&mut self) -> Option<u32>;
+    /// Take the unit [`Cursor::peek`] returned.
+    fn bump(&mut self);
+    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
+    /// `u64::MAX`, `over` set when it did not fit); how many were taken.
+    #[inline(always)]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        let mut n = 0;
+        while let Some(d) = digit_of(self.peek(), base) {
+            accumulate(mag, over, base, d);
+            n += 1;
+            self.bump();
+        }
+        n
     }
-    let mut neg = false;
-    match byte_at(s, i) {
-        b'-' => {
-            neg = true;
-            i += 1;
-        }
-        b'+' => i += 1,
-        _ => {}
-    }
-    let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
-    let lower = |b: u8| b.to_ascii_lowercase();
-    if byte_at(s, i) == b'0' {
-        let next = lower(byte_at(s, i + 1));
-        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_at(s, i + 2), 16) {
-            return (neg, i + 2, 16);
-        }
-        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_at(s, i + 2), 2) {
-            return (neg, i + 2, 2);
-        }
-        if base == 0 {
-            return (neg, i, 8);
-        }
-    }
-    (neg, i, if base == 0 { 10 } else { base })
 }
 
-/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`.
-fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
-    let mut v: u64 = 0;
-    let mut over = false;
-    let mut i = start;
-    while let Some(d) = digit_value(byte_at(s, i)).filter(|&d| d < base) {
-        if i >= s.len() {
-            break;
+/// `mag * base + d`, saturating with `over` set.
+#[inline(always)]
+fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+    match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
+        Some(m) => *mag = m,
+        None => {
+            *over = true;
+            *mag = u64::MAX;
         }
-        match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
-            Some(x) if x <= limit => v = x,
-            _ => over = true,
-        }
-        i += 1;
     }
-    (v, i, over)
+}
+
+/// A string as a [`Cursor`]: `i` is the position of the next unit.
+pub struct Units<'a, T> {
+    /// The text.
+    pub s: &'a [T],
+    /// Units taken.
+    pub i: usize,
+}
+
+impl<T: Unit> Cursor for Units<'_, T> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        // A unit above 255 is no digit, sign or prefix letter.
+        self.s.get(self.i).map(|c| c.as_byte().map_or(u32::MAX, u32::from))
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.i += 1;
+    }
+    #[inline(always)]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        let start = self.i;
+        while let Some(d) = self.s.get(self.i).and_then(|c| c.as_byte()).and_then(|b| digit_value(b)).filter(|&d| d < base) {
+            accumulate(mag, over, base, d);
+            self.i += 1;
+        }
+        self.i - start
+    }
+}
+
+/// What [`read_integer`] read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IntText {
+    /// A `-` came first.
+    pub neg: bool,
+    /// The magnitude, saturated at `u64::MAX`.
+    pub mag: u64,
+    /// The magnitude did not fit in 64 bits.
+    pub over: bool,
+    /// Digits taken (the `0` of a `0x`/`0b` prefix counts; 0: no number).
+    pub digits: usize,
+    /// The only digit is a prefix's `0`, and its `x`/`b` was taken too: the number ends one
+    /// unit before the units taken (`strtol` reads `0x` with no hexadecimal digit as `0`).
+    pub bare_prefix: bool,
+}
+
+/// The value of `u` as a digit of `base` (2 to 36).
+#[inline(always)]
+fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+    let u = u?;
+    let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
+    let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
+        u.wrapping_sub(u32::from(b'0'))
+    } else if letter < 26 {
+        letter + 10
+    } else {
+        return None;
+    };
+    (d < base).then_some(d)
+}
+
+/// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
+/// under base 0 or 16; `0b` under base 0 or 2 when `bin`; a leading `0` makes base 0 octal),
+/// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
+/// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
+/// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
+/// `group`, when not empty, is a separator accepted after a digit (scanf's `'` flag): `None`
+/// when one was begun and the input does not complete it (its units read so far are taken).
+/// A field width is the cursor's to apply.
+#[inline(always)]
+pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
+    let mut u = c.peek();
+    let neg = u == Some(u32::from(b'-'));
+    if neg || u == Some(u32::from(b'+')) {
+        c.bump();
+        u = c.peek();
+    }
+    let mut base = base;
+    let mut digits = 0usize;
+    let mut bare_prefix = false;
+    if u == Some(u32::from(b'0')) && matches!(base, 0 | 2 | 16) {
+        // The `0` of a prefix is a digit: `0x` alone is 0.
+        c.bump();
+        digits = 1;
+        u = c.peek();
+        let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
+        let to = match l {
+            b'x' if base != 2 => 16,
+            b'b' if bin && base != 16 => 2,
+            _ => 0,
+        };
+        if to != 0 {
+            base = to;
+            bare_prefix = true;
+            c.bump();
+            u = c.peek();
+        } else if base == 0 {
+            base = 8;
+        }
+    } else if base == 0 {
+        base = 10;
+    }
+    let (mut mag, mut over) = (0u64, false);
+    let before = digits;
+    loop {
+        if digit_of(u, base).is_some() {
+            digits += c.digits(base, &mut mag, &mut over);
+            u = c.peek();
+        }
+        if digits > 0 && !group.is_empty() && u == group.first().copied() {
+            for &s in group {
+                if c.peek() != Some(s) {
+                    return None;
+                }
+                c.bump();
+            }
+            u = c.peek();
+            continue;
+        }
+        break;
+    }
+    // A prefix is bare when no digit of its base follows it.
+    let bare_prefix = bare_prefix && digits == before;
+    Some(IntText { neg, mag, over, digits, bare_prefix })
+}
+
+/// `strtol`'s front end: white space (the `"C"` locale's), then [`read_integer`]; the number
+/// and the units it ends at (0 when there are no digits).
+#[inline(always)]
+fn integer<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (IntText, usize) {
+    let mut c = Units { s, i: 0 };
+    while s.get(c.i).and_then(|u| u.as_byte()).is_some_and(is_space) {
+        c.i += 1;
+    }
+    let t = read_integer(&mut c, base, dialect == Dialect::C23, &[]).unwrap_or(IntText { neg: false, mag: 0, over: false, digits: 0, bare_prefix: false });
+    let end = if t.digits == 0 { 0 } else if t.bare_prefix { c.i - 1 } else { c.i };
+    (t, end)
 }
 
 /// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
@@ -127,16 +248,15 @@ pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64
     if base == 1 || base > 36 {
         return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
-    let (mag, end, over) = digits(s, start, b, limit);
-    if end == start {
+    let (t, end) = integer(s, base, dialect);
+    if t.digits == 0 {
         return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
     }
-    if over {
-        return ParsedInt { value: if neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
+    let limit = if t.neg { 1u64 << 63 } else { i64::MAX as u64 };
+    if t.over || t.mag > limit {
+        return ParsedInt { value: if t.neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
     }
-    let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
+    let value = if t.neg { (t.mag as i64).wrapping_neg() } else { t.mag as i64 };
     ParsedInt { value, used: end, status: Status::Ok }
 }
 
@@ -193,16 +313,15 @@ pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigne
     if base == 1 || base > 36 {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let (mag, end, over) = digits(s, start, b, u64::MAX);
-    let parsed = if end == start {
+    let (t, end) = integer(s, base, dialect);
+    let parsed = if t.digits == 0 {
         ParsedInt { value: 0, used: 0, status: Status::NoDigits }
-    } else if over {
+    } else if t.over {
         ParsedInt { value: u64::MAX, used: end, status: Status::Overflow }
     } else {
-        ParsedInt { value: mag, used: end, status: Status::Ok }
+        ParsedInt { value: t.mag, used: end, status: Status::Ok }
     };
-    ParsedUnsigned { parsed, negated: neg && end != start }
+    ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
 }
 
 /// Range outcome of a floating parse.

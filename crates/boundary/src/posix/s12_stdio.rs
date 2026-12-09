@@ -929,7 +929,7 @@ pub extern "C" fn niji_vfscanf4(fp: *mut FILE, flavour: c_int, fmt: *const c_cha
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_vsscanf4(s: *const c_char, flavour: c_int, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vsscanf(unsafe { strz::strz(s) }, scanf::flavour(flavour), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vsscanf(s, scanf::flavour(flavour), unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "NIJI_PRIVATE";
@@ -941,7 +941,7 @@ pub extern "C" fn niji_vfwscanf4(fp: *mut FILE, flavour: c_int, fmt: *const wcha
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_vswscanf4(s: *const wchar_t, flavour: c_int, fmt: *const wchar_t, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are wide strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vswscanf(unsafe { strz::wcsz(s) }, scanf::flavour(flavour), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vswscanf(s, scanf::flavour(flavour), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -965,13 +965,13 @@ pub extern "C" fn __vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c_void) 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn vsscanf(s: *const c_char, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vsscanf(unsafe { strz::strz(s) }, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vsscanf(s, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __vsscanf(s: *const c_char, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vsscanf(unsafe { strz::strz(s) }, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vsscanf(s, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -989,7 +989,7 @@ pub extern "C" fn vfwscanf(fp: *mut FILE, fmt: *const wchar_t, ap: *mut c_void) 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn vswscanf(s: *const wchar_t, fmt: *const wchar_t, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are wide strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vswscanf(unsafe { strz::wcsz(s) }, scanf::flavour(0), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vswscanf(s, scanf::flavour(0), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.7";
@@ -1007,7 +1007,7 @@ pub extern "C" fn __isoc99_vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c
 export! { "GLIBC_2.7";
 pub extern "C" fn __isoc99_vsscanf(s: *const c_char, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vsscanf(unsafe { strz::strz(s) }, scanf::flavour(1), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vsscanf(s, scanf::flavour(1), unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.7";
@@ -1025,7 +1025,7 @@ pub extern "C" fn __isoc99_vfwscanf(fp: *mut FILE, fmt: *const wchar_t, ap: *mut
 export! { "GLIBC_2.7";
 pub extern "C" fn __isoc99_vswscanf(s: *const wchar_t, fmt: *const wchar_t, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are wide strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vswscanf(unsafe { strz::wcsz(s) }, scanf::flavour(1), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vswscanf(s, scanf::flavour(1), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.38";
@@ -1043,7 +1043,7 @@ pub extern "C" fn __isoc23_vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_vsscanf(s: *const c_char, fmt: *const c_char, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vsscanf(unsafe { strz::strz(s) }, scanf::flavour(2), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vsscanf(s, scanf::flavour(2), unsafe { strz::strz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.38";
@@ -1061,7 +1061,7 @@ pub extern "C" fn __isoc23_vfwscanf(fp: *mut FILE, fmt: *const wchar_t, ap: *mut
 export! { "GLIBC_2.38";
 pub extern "C" fn __isoc23_vswscanf(s: *const wchar_t, fmt: *const wchar_t, ap: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: s and fmt are wide strings; ap is the va_list of the pointers fmt names (§12.7).
-    ret::int_or_eof(scanf::vswscanf(unsafe { strz::wcsz(s) }, scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+    ret::int_or_eof(scanf::vswscanf(s, scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
