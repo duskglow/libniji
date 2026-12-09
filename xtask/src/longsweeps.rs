@@ -137,6 +137,7 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/wide_int_el.rs", "wide_int_el::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad.rs", "wide_int::quad::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/arc.rs", "wide_int::arc::tests::arc_tier_agrees_with_the_wide_route_long", Group::Long),
+    lib("crates/math/src/wide_core.rs", "wide_core::tests::heads_on_cores_agree_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/arc.rs", "wide_int::quad::arc::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/explog.rs", "wide_int::quad::explog::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/arc.rs", "wide_int::quad::arc::tests::arc_sine_agrees_with_the_wide_route_long", Group::Long),
@@ -250,6 +251,7 @@ pub const SWEEPS: &[Sweep] = &[
 /// function's name, or for an ignore inside a macro invocation (`grid_tests! { [#[ignore ...]] F80, ...`) the
 /// first name after the attribute, or inside a `macro_rules!` body the `$` name of the generated function.
 pub const NOT_SWEEPS: &[(&str, &str, &str)] = &[
+    ("crates/core/src/num/parse.rs", "core_agrees_with_big_path_on_random_inputs", "its default (20,000 inputs per format, under a second) runs in every gate; the 10^7-per-format run (80 s on 12 threads) is evidence recorded in D-8.13, repeated when the float-parse core changes"),
     ("crates/boundary/tests/pass2_native_process.rs", "every_pass_libniji_serves_the_c_family_in_poisons_its_fresh_blocks", "the number it reads is the test runner's poison byte (NIJI_TEST_MALLOC_PERTURB), the value it checks for, not a size"),
     ("crates/math/src/fast32/gamma.rs", "gamma_sweep_profile", "a profile that prints where a gamma sweep spends its time; it asserts nothing"),
     ("crates/math/tests/complex_directed.rs", "F80", "the open long double findings of M6-10: a probe that fails until they are fixed (handoff/math-m6-cplx-directed.md)"),

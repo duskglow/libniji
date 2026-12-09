@@ -1,0 +1,31 @@
+{
+  "task": "PARITY-SWEEP-1209",
+  "result": "Findings only: 445 non-libm rows over 1.05x glibc on next f67e895ae (Zen 1 host: fresh wl_kits, 46 per-call specs dynamic + 12 static, counted cbench), ranked by gap x reach; 13 proposals led by STRING-KERNELS-ZEN1-MID, SYSCALL-WRAPPER-PLAIN-PATH, DYN-START-FAULTS-REST (release hold); no product change",
+  "branch": "task/parity-sweep-1209",
+  "head": "e3e4be7db",
+  "jobs": [
+    {"host": "keke", "label": "parity-sweep-1209-wlkits"},
+    {"host": "keke", "label": "parity-sweep-1209-percall"},
+    {"host": "keke", "label": "parity-sweep-1209-percall-static"},
+    {"host": "keke", "label": "parity-sweep-1209-cbench"}
+  ],
+  "rulings": [
+    {"item": "DYN-START-FAULTS-REST is held until LD-START-TABLE-WALKS lands", "recommendation": "release the hold now: per-start dynamic faults (+28 to +44) are the binding part of the dynamic rule (22 rows), and table walks change instructions, not written pages"},
+    {"item": "next stories from the sweep", "recommendation": "brief in plan section 4 order: STRING-KERNELS-ZEN1-MID (M), SYSCALL-WRAPPER-PLAIN-PATH (S), PRINTF-LOOP-FIRST-FORMAT (S), STRCPY-MEMCMP-SHORT-CLASSES (S-M); fold realloc_chain into HEAP-GROWTH-IN-PLACE"}
+  ],
+  "informational": [
+    "LD-START-TABLE-WALKS premise moved: on f67e895ae the dynamic --version start is at parity (printf 335.8k vs 338.4k); printf-loop dynamic 1.135 comes from +37k per process outside the start probe",
+    "The brief's example row (dynamic pthread_exit 32k vs 8.8k) is closed: 5,250 vs 9,540 (UNWIND-NO-HANDLER-SKIP)",
+    "wl_kits on f67e895ae: static FAIL 3 rows (ls-l-enUS 1.131, du 1.129, sed-s 1.106), dynamic FAIL 23 rows, geomeans 0.8125 / 0.8616",
+    "cbench_thread/netdb/nscache/aio/services have no counted rows; not timed (no booked timing host)",
+    "parity-sweep-1209-kits was a foreground start of the same wl_kits job, ended with kill-label during its product build and restarted detached; not a result"
+  ],
+  "refused": [
+    {"command": "heredoc in an ssh/cat command to write kits.sh", "note": "hook refused heredocs; wrote the file with the Write tool instead (the hook's own instruction)"},
+    {"command": "python3 ops ci", "note": "REFUSED: another ops ci holds the lock; read status JSON instead"}
+  ],
+  "impact": [
+    {"kind": "none", "what": "findings only; no product change", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "non-libm rows over 1.05x glibc collected and ranked in one table", "before": null, "after": 445, "unit": "rows", "measured": true}
+  ]
+}

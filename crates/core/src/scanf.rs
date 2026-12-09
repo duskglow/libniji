@@ -25,7 +25,7 @@ use crate::locale::file::Cat;
 use crate::locale::{Item, Locale};
 use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Format, Rounding};
-use crate::num::parse::{parse_float, Dialect, FloatRange, Signals};
+use crate::num::parse::{parse_float_bits, Dialect, FloatRange, Signals};
 use crate::text::{self, Decoded, Encoding, MbState};
 
 /// The symbol set a call came through (spec §12.7, ⚑ COMPAT).
@@ -1061,7 +1061,7 @@ fn convert<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_
                 Got::Done(text) => text,
             };
             let (format, size) = s.len.float();
-            let parsed = parse_float(text.as_slice(), b".".as_slice(), format, ctx.rounding, Dialect::C99);
+            let parsed = parse_float_bits(text.as_slice(), b".".as_slice(), format, ctx.rounding, Dialect::C99);
             if parsed.used != text.len() {
                 return Ok(Some(Stop::Mismatch));
             }
@@ -1070,7 +1070,7 @@ fn convert<F: FmtUnit, I: Input + ?Sized>(fmt: &[F], s: &Spec, r: &mut Reader<'_
             // reports it, suppressed conversions included (D-12.26).
             run.range |= parsed.range != FloatRange::Ok;
             if !s.skip {
-                let bits = parsed.value.pack(format).to_le_bytes();
+                let bits = parsed.bits.to_le_bytes();
                 let addr = run.arg(sink, s.arg);
                 sink.bytes(addr, bits.get(..size).unwrap_or(&[]));
             }

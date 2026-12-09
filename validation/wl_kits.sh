@@ -68,6 +68,14 @@ tmp=$(mktemp -d "$WL/tmp.kits.XXXXXX") || exit 1
 trap 'rm -rf "$tmp" "$raw.$$"' EXIT
 [ -d "$work/tree" ] || { mkdir -p "$work/tree" && tar -xf "$work/tree.tar" -C "$work/tree"; }
 ev() { grep ",$2," "$1" | tail -1 | cut -d, -f1; }
+# The rule names its host and input (D-X.207, wl_kits.py header): this host's CPU, tree.tar's sha256, whether the
+# extracted tree equals tree.tar, and the order the file system lists it in. wl_kits.py marks the verdict ADVISORY
+# unless all four are the pinned ones.
+printf 'host\tcpu\t%s\n' "$(grep -m1 '^model name' /proc/cpuinfo | sed 's/^[^:]*: *//')" >> "$raw.$$"
+tsum=absent
+[ -f "$work/tree.tar" ] && tsum=$(sha256sum "$work/tree.tar" | cut -d' ' -f1)
+printf 'input\ttree.tar\t%s\t%s\n' "$tsum" "$(python3 "$here/wl_kits.py" --tree-check "$work/tree.tar" "$work/tree")" >> "$raw.$$"
+echo "wl_kits: input $(tail -1 "$raw.$$" | cut -f3-)"
 
 s=$(date +%s)
 for w in "${want[@]}"; do

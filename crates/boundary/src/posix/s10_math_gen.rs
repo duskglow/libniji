@@ -224,7 +224,7 @@ pub extern "C" fn acoshf(x: f32) -> f32 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_acoshf128_bits(x: F128Bits) -> F128Bits {
-    mret::elem(mret::f128(x), mret::Unit::Sse, math::real::Real::acosh)
+    mret::elem(mret::f128(x), mret::Unit::Sse, |v, m| math::wide::acosh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "GLIBC_2.27";
@@ -244,12 +244,12 @@ pub extern "C" fn acoshf64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_acoshf64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::acosh)
+    mret::elem(mret::f80(x), mret::Unit::X87, |v, m| math::wide::acosh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_acoshl_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::acosh)
+    mret::elem(mret::f80(x), mret::Unit::X87, |v, m| math::wide::acosh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -304,7 +304,7 @@ pub extern "C" fn asinhf(x: f32) -> f32 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_asinhf128_bits(x: F128Bits) -> F128Bits {
-    mret::elem(mret::f128(x), mret::Unit::Sse, math::real::Real::asinh)
+    mret::elem(mret::f128(x), mret::Unit::Sse, |v, m| math::wide::asinh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "GLIBC_2.27";
@@ -324,12 +324,12 @@ pub extern "C" fn asinhf64(x: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_asinhf64x_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::asinh)
+    mret::elem(mret::f80(x), mret::Unit::X87, |v, m| math::wide::asinh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_asinhl_bits(x: LdBits) -> LdBits {
-    mret::elem(mret::f80(x), mret::Unit::X87, math::real::Real::asinh)
+    mret::elem(mret::f80(x), mret::Unit::X87, |v, m| math::wide::asinh_sqrt(v, m, crate::hot::sqrtsd))
 }}
 
 export! { libm "NIJI_PRIVATE";

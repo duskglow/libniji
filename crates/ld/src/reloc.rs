@@ -689,25 +689,37 @@ fn fill_wants(me: &Object<'_>, i: usize, w: &mut Wants) {
             _ => 0,
         }
     };
-    let mut ent = [(0u32, 0u32); WANTS];
-    let mut decided = 0u64;
-    // The first table entry with an index decides it, as the exact walks find it.
-    let mut decide = |k: u16, e: (u32, u32)| {
+    // The first table entry with an index decides it, as the exact walks find it. A definition's
+    // entry knows its definition (`quick_id`); a requirement's learns it at the first match.
+    let decide = |t: &mut ([(u32, u32); WANTS], u64), k: u16, def: bool, name: Option<&[u8]>| {
         let bit = 1u64.checked_shl(u32::from(k)).unwrap_or(0);
-        if bit != 0 && decided & bit == 0 {
-            decided |= bit;
-            if let Some(slot) = ent.get_mut(usize::from(k)) {
-                *slot = e;
+        if bit != 0 && t.1 & bit == 0 {
+            t.1 |= bit;
+            if let Some(slot) = t.0.get_mut(usize::from(k)) {
+                *slot = match name {
+                    Some(n) => (if def { symbols::quick_id(i, k).unwrap_or(0) } else { 0 }, place(n)),
+                    None => (0, 0),
+                };
             }
         }
     };
+    // The names read as fixed records (LD-START-TABLE-WALKS) when that walk meets no error;
+    // otherwise the iterators below decide, from a clean table.
+    if let Some(v) = me.versions() {
+        let mut t = ([(0u32, 0u32); WANTS], 0u64);
+        if v.each_name(&d, |k, def, name| decide(&mut t, k, def, name)).is_some() {
+            w.ent = t.0;
+            return;
+        }
+    }
+    let mut t = ([(0u32, 0u32); WANTS], 0u64);
     match d.verneed() {
         Ok(Some(needs)) => {
             for vn in needs {
                 let Ok(vn) = vn else { return };
                 for a in vn.auxes() {
                     let Ok(a) = a else { return };
-                    decide(a.other & !VERSYM_HIDDEN, (0, place(a.name)));
+                    decide(&mut t, a.other & !VERSYM_HIDDEN, false, Some(a.name));
                 }
             }
         }
@@ -718,18 +730,17 @@ fn fill_wants(me: &Object<'_>, i: usize, w: &mut Wants) {
         Ok(Some(defs)) => {
             for d in defs {
                 let Ok(d) = d else { return };
-                let k = d.ndx & !VERSYM_HIDDEN;
                 match d.names().next() {
-                    Some(Ok(a)) => decide(k, (symbols::quick_id(i, k).unwrap_or(0), place(a.name))),
+                    Some(Ok(a)) => decide(&mut t, d.ndx & !VERSYM_HIDDEN, true, Some(a.name)),
                     Some(Err(_)) => return,
-                    None => decide(k, (0, 0)),
+                    None => decide(&mut t, d.ndx & !VERSYM_HIDDEN, true, None),
                 }
             }
         }
         Ok(None) => {}
         Err(_) => return,
     }
-    w.ent = ent;
+    w.ent = t.0;
 }
 
 /// [`target`] of a `GLOB_DAT`, `JUMP_SLOT` or `64` reference over the tables `Object::build`
@@ -1323,6 +1334,8 @@ pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, liv
             let mut walk = defs.clone();
             let mut names: [Option<&'a [u8]>; DEF_NAMES] = [None; DEF_NAMES];
             let (mut seen, mut overflow, mut ended) = (0usize, false, false);
+            // The provider's definition hashes, read at the first version looked for (LD-START-TABLE-WALKS).
+            let mut hashes = None;
             for aux in vn.auxes() {
                 let aux = aux.map_err(|e| VersionError::Elf(by, e))?;
                 if aux.flags & VER_FLG_WEAK != 0 {
@@ -1337,7 +1350,7 @@ pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, liv
                 // The stored hashes first (LD-OBJECT-ONCE): a definition found that way is the
                 // answer the walk below gives; otherwise (none has the hash, or a malformed entry
                 // comes first) the walk answers, errors included.
-                if defs.has_hashed(aux.hash, aux.name) {
+                if defs.has_hashed_in(hashes.get_or_insert_with(|| defs.hashes()), aux.hash, aux.name) {
                     continue;
                 }
                 if overflow {
@@ -1541,6 +1554,18 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
             self.entries.truncate(n);
             self.bytes.truncate(at);
         }
+    }
+
+    /// The first entry for (`name`, `version`) whose definition `keep` accepts: one link-map
+    /// namespace's entries when the table holds several (DL-22, a unique table per namespace).
+    pub fn find_where(&self, name: &[u8], version: &[u8], keep: impl Fn(&Found) -> bool) -> Option<Found> {
+        let hash = symbols::gnu_hash(name);
+        let bytes = self.bytes.items();
+        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
+            let mid = e.at.checked_add(e.name_len)?;
+            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
+        };
+        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && keep(&e.found) && key(e) == Some((name, version))).map(|e| e.found)
     }
 
     /// The defining objects of the entries recorded after mark `from` (each is pinned: design §5).

@@ -1,0 +1,13 @@
+{"task": "BENCH-COMPARE-LIBC",
+ "result": "bench --compare gains a libniji libc.so.6 (dynamic) column and ratio, run under libniji's own loader with libc linked by path; 20 of 128 dynamic rows are >10% slower than glibc dynamic (all already >10% in the static column)",
+ "branch": "task/bench-compare-libc",
+ "head": "3caa4bdcd",
+ "jobs": [{"host": "keke", "label": "bench-compare-libc-gate3"},
+          {"host": "keke", "label": "bench-compare-libc-plants3"},
+          {"host": "keke", "label": "bench-compare-libc-table4"}],
+ "rulings": [{"item": "Timing-host (staged) runs leave the libniji dynamic column empty: the program's PT_INTERP is the building tree's absolute loader path", "recommendation": "a follow-up story: bench --stage rewrites PT_INTERP (pass2::patch_interp) for a destination path given at stage time, so timing hosts measure the dynamic column"}],
+ "informational": ["libniji's loader ignores DT_RPATH/DT_RUNPATH for libc.so.6 by recorded design (D-27.16), so the bench links libc by path; cbench_libm has no dynamic build because libniji's libm.so.6 needs libc.so.6 by soname",
+                   "Rows >10% slower by instructions in the dynamic pair: wordexp_tilde_var 1.31, wordexp_quoted 1.44, wordexp_param_forms 1.11, gettext_found 1.15, gettext_language_alternating 1.12, gettext_language_steady 1.68"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "bench --compare rows with a libniji dynamic (libc.so.6) ratio", "before": 0, "after": 128, "unit": "rows (cbench_opt, cbench_stdio, cbench_time)", "measured": true},
+            {"kind": "coverage", "what": "dynamic rows slower than glibc dynamic by more than 10% (time, build host)", "before": null, "after": 20, "unit": "rows", "measured": true}]}

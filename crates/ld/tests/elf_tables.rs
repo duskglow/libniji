@@ -342,6 +342,43 @@ fn gnu_chain_out_of_range() {
 }
 
 #[test]
+fn gnu_symbol_count_in_any_bucket_order() {
+    // no spec clause: D-27.8, the count is one past the end of the highest bucket's chain whatever the
+    // buckets' order (LD-START-TABLE-WALKS starts from the last non-empty bucket and must fall back
+    // when it is not the highest); a bucket below symoffset anywhere is refused.
+    // Four buckets, symoffset 2, symbols 2..=7 in three chains ending at 3, 5 and 7.
+    let chain = [0x10, 0x11, 0x20, 0x21, 0x30, 0x31];
+    let hash = |m: &mut Img, buckets: [u32; 4]| {
+        m.set(dt::GNU_HASH, RELA_AT as u64);
+        m.words32(RELA_AT, &[4, 2, 1, 6]);
+        m.p64(RELA_AT + 16, u64::MAX);
+        m.words32(RELA_AT + 24, &buckets);
+        m.words32(RELA_AT + 40, &chain);
+    };
+    let cases: [([u32; 4], Result<u32, ElfError>); 12] = [
+        ([2, 0, 4, 6], Ok(8)),
+        ([6, 0, 2, 4], Ok(8)), // the highest first: its start is the last bucket's chain end
+        ([2, 6, 4, 0], Ok(8)),
+        ([7, 0, 2, 4], Ok(8)), // a bucket inside the highest chain, past the last bucket's
+        ([2, 3, 4, 5], Ok(6)), // every bucket inside the last bucket's chain
+        ([3, 0, 0, 2], Ok(4)),
+        ([0, 6, 0, 0], Ok(8)),
+        ([0, 0, 0, 2], Ok(4)),
+        ([0, 0, 0, 0], Ok(2)), // all empty: symoffset
+        ([1, 0, 2, 4], Err(ElfError::HashIndex(Table::GnuHash, 1))),
+        ([6, 0, 0, 1], Err(ElfError::HashIndex(Table::GnuHash, 1))),
+        ([0, 1, 0, 6], Err(ElfError::HashIndex(Table::GnuHash, 1))),
+    ];
+    for (buckets, want) in cases {
+        let mut m = image();
+        hash(&mut m, buckets);
+        let elf = Elf::parse::<X86_64>(&m.0).unwrap();
+        let g = elf.dynamic().unwrap().unwrap().gnu_hash().unwrap().unwrap();
+        assert_eq!(g.symbol_count(), want, "buckets {buckets:?}");
+    }
+}
+
+#[test]
 fn addresses_resolve_through_the_segment_holding_them() {
     // no spec clause: D-27.8, a table is read from the PT_LOAD whose file-backed range holds its
     // address, not from an earlier PT_LOAD that starts below it.

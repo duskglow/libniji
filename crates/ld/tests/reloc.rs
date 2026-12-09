@@ -536,6 +536,22 @@ fn reloc_version_check_hashes_never_change_the_answer() {
         Err(reloc::VersionError::Elf(0, niji_ld::elf::ElfError::BadVersionRevision(niji_ld::elf::Table::Verdef, 2))),
         "a malformed definition ahead of the required one"
     );
+    // More named definitions than one hash list holds (LD-START-TABLE-WALKS): a version past it is
+    // still found, by its stored hash or, with a wrong one, by its name.
+    let n = niji_ld::elf::DEF_HASHES + 6;
+    let map = d.join("libmany.map");
+    std::fs::write(&map, (0..n).map(node).collect::<String>()).unwrap();
+    let many_src: String = (0..n).map(|k| format!("int f_{k}(void) {{ return {k}; }}\n")).collect();
+    let many = build(&d, "libmany.so", &many_src, &["-fPIC", "-shared", &format!("-Wl,--version-script={}", map.display())]);
+    let use_many = format!("extern int f_0(void), f_{l}(void);\nvoid _start(void) {{ f_0(); f_{l}(); for (;;); }}\n", l = n - 1);
+    let pm = leak(std::fs::read(build(&d, "pmany", &use_many, &["-fPIE", "-pie", many.to_str().unwrap()])).unwrap());
+    let mname = leak(many.to_str().unwrap().as_bytes().to_vec());
+    let many = std::fs::read(&many).unwrap();
+    assert_eq!(reloc::check_versions(&[obj(pm, b"pm"), obj(leak(many.clone()), mname)]), Ok(()), "a version past the hash list");
+    let mut gone = many.clone();
+    let (at, ..) = at_of(&many, format!("V_{}", n - 1).as_bytes());
+    gone[at + 8..at + 12].copy_from_slice(&(at_of(&many, format!("V_{}", n - 1).as_bytes()).2 ^ 0x10).to_le_bytes());
+    assert_eq!(reloc::check_versions(&[obj(pm, b"pm"), obj(leak(gone), mname)]), Ok(()), "a wrong vd_hash past the hash list");
     std::fs::remove_dir_all(&d).ok();
 }
 
@@ -824,6 +840,79 @@ fn reloc_quick_versions_bind_by_index_each_to_its_own() {
             assert_eq!(word(&mut m, bias(0) + sym_value(&files[0], var.as_bytes())), want, "{} {var} binds {what}", prog.display());
         }
     }
+}
+
+/// s27_1_c_1 (D-27.11 version binding; LD-START-TABLE-WALKS reads the version names of a relocation
+/// pass as fixed records): a library defines `a@V1`, `b@V2`, `c@V1` and `c@@V2`. A program needing
+/// both versions binds `a`, `b` and `c` each to its own version's definition (the requirements'
+/// indices map to their own names), and the library's own reference to `c` binds to `c@@V2` (its
+/// definitions' indices map to their own names).
+#[test]
+fn reloc_quick_versions_needed_and_defined_map_each_index_to_its_name() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("quickvernames");
+    std::fs::write(d.join("v.map"), "V1 { global: a; local: c_*; };\nV2 { global: b; lc; } V1;\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("v.map").display());
+    let lib_src = "int a(void) { return 10; }\nint b(void) { return 20; }\n\
+                   int c_1(void) { return 31; }\nint c_2(void) { return 32; }\n\
+                   __asm__(\".symver c_1, c@V1\");\n__asm__(\".symver c_2, c@@V2\");\n\
+                   extern int c(void);\nint (*lc)(void) = c;\n";
+    let lib = build(&d, "libv.so", lib_src, &["-fPIC", "-shared", "-Wl,-soname,libv.so", &map]);
+    let src = "extern int a(void), b(void), c(void);\nint (*pa)(void) = a, (*pb)(void) = b, (*pc)(void) = c;\nvoid _start(void) { for (;;) {} }\n";
+    let prog = build(&d, "prog", src, &["-fPIE", "-pie", "-Wl,--export-dynamic", lib.to_str().unwrap()]);
+    let lib_bytes = std::fs::read(&lib).unwrap();
+    let lib_elf = Elf::parse::<Native>(&lib_bytes).unwrap();
+    let lib_view = Object::new(lib_elf.dynamic().unwrap().unwrap()).unwrap();
+    let def = |n: &[u8], v: &[u8]| bias(1) + lib_view.lookup(&Request::new(n, Want::Version(v))).unwrap().unwrap().st.value;
+    let (a, b, c1, c2) = (def(b"a", b"V1"), def(b"b", b"V2"), def(b"c", b"V1"), def(b"c", b"V2"));
+    assert_ne!(c1, c2, "two definitions of c");
+    let files = vec![std::fs::read(&prog).unwrap(), lib_bytes.clone()];
+    let names = vec![prog.to_str().unwrap().as_bytes().to_vec(), b"libv.so".to_vec()];
+    let (mut m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let global: Vec<usize> = (0..objs.len()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &global };
+    reloc::check_versions(&objs).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder, &mut memo_room()).unwrap();
+    for (k, var, want) in [(0, "pa", a), (0, "pb", b), (0, "pc", c2), (1, "lc", c2)] {
+        assert_eq!(word(&mut m, bias(k) + sym_value(&files[k], var.as_bytes())), want, "{var}");
+    }
+}
+
+/// s27_1_c_1 (D-27.11 version binding: a versioned reference binds the first definition in scope
+/// order whose version has the reference's version name; LD-START-TABLE-WALKS reads the version
+/// names of a relocation pass as fixed records): a library defines `c@V1` and `c@@V2` and refers to
+/// `c` (version V2, one of its own definitions); a program first in the scope also defines `c` under
+/// a version named V2. The library's reference binds to the program's `c`: the library's definition
+/// indices map to their own names, and the name decides a definition in another object.
+#[test]
+fn reloc_quick_own_version_binds_an_earlier_definition_by_name() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("quickvername");
+    std::fs::write(d.join("v.map"), "V1 { global: a; local: c_*; };\nV2 { global: lc; } V1;\n").unwrap();
+    std::fs::write(d.join("p.map"), "V2 { global: c; local: *; };\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("v.map").display());
+    let pmap = format!("-Wl,--version-script={}", d.join("p.map").display());
+    let lib_src = "int a(void) { return 10; }\nint c_1(void) { return 31; }\nint c_2(void) { return 32; }\n\
+                   __asm__(\".symver c_1, c@V1\");\n__asm__(\".symver c_2, c@@V2\");\n\
+                   extern int c(void);\nint (*lc)(void) = c;\n";
+    let lib = build(&d, "libv.so", lib_src, &["-fPIC", "-shared", "-Wl,-soname,libv.so", &map]);
+    let src = "extern int a(void);\nint (*pa)(void) = a;\nint c(void) { return 99; }\nvoid _start(void) { for (;;) {} }\n";
+    let prog = build(&d, "prog", src, &["-fPIE", "-pie", "-Wl,--export-dynamic", &pmap, lib.to_str().unwrap()]);
+    let files = vec![std::fs::read(&prog).unwrap(), std::fs::read(&lib).unwrap()];
+    let names = vec![prog.to_str().unwrap().as_bytes().to_vec(), b"libv.so".to_vec()];
+    let (mut m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let global: Vec<usize> = (0..objs.len()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &global };
+    reloc::check_versions(&objs).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder, &mut memo_room()).unwrap();
+    let pc = bias(0) + sym_value(&files[0], b"c");
+    assert_eq!(word(&mut m, bias(1) + sym_value(&files[1], b"lc")), pc, "lc binds the program's c@V2");
 }
 
 /// Memo room lent by a vector, grown zeroed as the loader's mapping is.

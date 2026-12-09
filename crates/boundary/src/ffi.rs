@@ -10,7 +10,7 @@
 //!   addresses the boundary itself validated (the vDSO symbol table). Their proof obligation
 //!   is written on each declaration.
 
-use core::ffi::c_void;
+use core::ffi::{c_char, c_void};
 
 use niji_kernel::machine::X87Env;
 
@@ -522,6 +522,23 @@ unsafe extern "C" {
     /// The cancellation window's start, end and cancelled exit (addresses), for the internal
     /// signal's handler.
     pub(crate) safe fn niji_machine_cancel_bounds(out: &mut [usize; 3]);
+    /// Set once a cancellation is first requested in the process (machine/points.S,
+    /// SYSCALL-WRAPPER-PLAIN-PATH): while clear, read/write/pread/pwrite are the bare system call.
+    /// Written only by `crate::cancel::request`; never cleared.
+    pub(crate) safe static niji_machine_cancel_live: core::sync::atomic::AtomicBool;
+    /// The plain windows of read, write, pread and pwrite: per entry its start, end and cancelled
+    /// exit (addresses), for the internal signal's handler.
+    pub(crate) safe fn niji_machine_plain_bounds(out: &mut [usize; 12]);
+    /// The stat family's direct entries (machine/stat.S, SYSCALL-WRAPPER-PLAIN-PATH; `fstat`,
+    /// `stat`, `lstat`, `fstatat` with their `64` names, and `statx` in the products): the bare
+    /// system call, the C function's result, `errno` set on failure. Proof obligation
+    /// (`crate::posix::s13_filesystem`, the exports' Rust twins): the C contract of the function
+    /// (each pointer NULL or valid for its object or string); the kernel checks the rest.
+    pub(crate) safe fn niji_machine_fstat(fd: i32, buf: *mut c_void) -> i32;
+    pub(crate) safe fn niji_machine_stat(path: *const c_char, buf: *mut c_void) -> i32;
+    pub(crate) safe fn niji_machine_lstat(path: *const c_char, buf: *mut c_void) -> i32;
+    pub(crate) safe fn niji_machine_fstatat(dirfd: i32, path: *const c_char, buf: *mut c_void, flags: i32) -> i32;
+    pub(crate) safe fn niji_machine_statx(dirfd: i32, path: *const c_char, flags: i32, mask: u32, buf: *mut c_void) -> i32;
     /// `siglongjmp`: restores the mask the buffer saved, then the registers. Proof obligation:
     /// `env` was filled by `niji_machine_sigsetjmp` (through `setjmp`, `__sigsetjmp` or
     /// `__sigsetjmp_cancel` in C) in a frame that has not returned, and no Rust frame with a

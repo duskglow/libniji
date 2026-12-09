@@ -424,7 +424,8 @@ mod tests {
         }
         write(&src.join("target/niji/libc.a"), "!<arch>\n");
         write(&src.join("target/niji/.profile"), "release\n");
-        for (suffix, ns) in [("", 5), (".host-dynamic", 4)] {
+        // BENCH-COMPARE-LIBC: a libniji dynamic program too (a script: no interpreter to check, so it runs)
+        for (suffix, ns) in [("", 5), (".host-dynamic", 4), (".niji-dynamic", 6)] {
             let exe = src.join(format!("target/niji/bench/cbench_stagecmp{suffix}"));
             write(&exe, &format!("#!/bin/sh\nprintf 'row\\t{ns}\\n'\n"));
             fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
@@ -449,6 +450,15 @@ mod tests {
         compare(&["cbench_stagecmp"]).unwrap();
         let table = fs::read_to_string(dst.join(crate::bench::STAGED_OUT).join("cbench_stagecmp.compare.tsv")).unwrap();
         assert!(table.lines().any(|l| l.starts_with("row\t")), "{table}");
+        // BENCH-COMPARE-LIBC: the dynamic build's median and its ratio over glibc (dynamic) in both tables
+        let col = |text: &str, h: &str| {
+            let mut l = text.lines();
+            let i = l.next().unwrap().split('\t').position(|c| c == h).unwrap_or_else(|| panic!("no {h}: {text}"));
+            l.next().unwrap().split('\t').nth(i).unwrap().to_string()
+        };
+        assert_eq!((col(&table, "niji_dyn_median"), col(&table, "niji_dyn_ratio"), col(&table, "ratio")), ("6.00".into(), "1.50".into(), "1.25".into()), "{table}");
+        let measure = fs::read_to_string(dst.join(crate::bench::STAGED_OUT).join("measure.tsv")).unwrap();
+        assert_eq!((col(&measure, "niji_dyn_ratio"), col(&measure, "niji_static_ratio")), ("1.500".into(), "1.250".into()), "{measure}");
         let e = compare(&["cbench_nosuch"]).unwrap_err();
         let listed = format!("Valid names (the *.c files in {}): cbench_stagecmp, cbench_stageother", dst.join("bench/c").display());
         assert!(e.contains("`cbench_nosuch` is not a benchmark") && e.contains(&listed), "{e}");

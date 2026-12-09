@@ -664,32 +664,51 @@ fn probed(name: &str) -> std::collections::BTreeMap<(String, String), Vec<u8>> {
     out
 }
 
+/// Asserts that `shards` cut `0..len` into non-empty ranges, each following the one before: every
+/// item of the list is in exactly one shard, and the union of the shards is the whole list
+/// (NEXTEST-TAIL-SHARD: a long test over a list runs as shards, so no one test sets the run's wall).
+fn assert_cover(shards: &[std::ops::Range<usize>], len: usize) {
+    let joined = shards.windows(2).all(|w| w[0].end == w[1].start) && shards.iter().all(|r| r.start < r.end);
+    assert!(
+        joined && shards.first().is_some_and(|r| r.start == 0) && shards.last().is_some_and(|r| r.end == len),
+        "the shards {shards:?} do not cover the list 0..{len} exactly once"
+    );
+}
+
+/// The sample of [`name_address_telephone`] (locale, probe name).
+const NAT_LOCALES: [(&str, &str); 15] = [
+    ("en_US", "en_US.utf8"),
+    ("de_DE", "de_DE.utf8"),
+    ("pt_BR", "pt_BR.utf8"),
+    ("ru_RU", "ru_RU.utf8"),
+    ("ar_EG", "ar_EG.utf8"),
+    ("hi_IN", "hi_IN"),
+    ("zh_CN", "zh_CN.utf8"),
+    ("ja_JP", "ja_JP.utf8"),
+    ("am_ET", "am_ET"),
+    ("aa_DJ", "aa_DJ.utf8"),
+    ("iu_CA", "iu_CA"),
+    ("tl_PH", "tl_PH.utf8"),
+    ("crh_UA", "crh_UA"),
+    ("gez_ER@abegede", "gez_ER@abegede"),
+    ("nan_TW@latin", "nan_TW@latin"),
+];
+
+/// The shards of [`NAT_LOCALES`], one test each.
+const NAT_SHARDS: [std::ops::Range<usize>; 4] = [0..4, 4..8, 8..12, 12..15];
+
 /// s31_8_c_1 (D-31.27, ruling #7791): `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE` of the generated
 /// sources, compiled for UTF-8, hold what the reference's `locale -k` printed for every keyword
 /// (the probe dump), for a sample across scripts and regions: names Unicode CLDR covers (Latin,
 /// Cyrillic, Arabic, Devanagari, Han, Kana, Ethiopic) and names it does not, generated from the
 /// probe alone (Afar, Inuktitut syllabics, Tagalog, Crimean Tatar, Ge'ez, Min Nan in Latin).
-#[test]
-fn generated_sources_carry_the_probed_name_address_and_telephone() {
+/// Shard `shard` of [`NAT_SHARDS`] compares its part of [`NAT_LOCALES`].
+fn name_address_telephone(shard: usize, of: usize) {
+    assert_eq!(of, NAT_SHARDS.len(), "one test per shard of NAT_SHARDS");
+    assert_cover(&NAT_SHARDS, NAT_LOCALES.len());
     let src = sources();
     let mut out = Vec::new();
-    for (locale, probe) in [
-        ("en_US", "en_US.utf8"),
-        ("de_DE", "de_DE.utf8"),
-        ("pt_BR", "pt_BR.utf8"),
-        ("ru_RU", "ru_RU.utf8"),
-        ("ar_EG", "ar_EG.utf8"),
-        ("hi_IN", "hi_IN"),
-        ("zh_CN", "zh_CN.utf8"),
-        ("ja_JP", "ja_JP.utf8"),
-        ("am_ET", "am_ET"),
-        ("aa_DJ", "aa_DJ.utf8"),
-        ("iu_CA", "iu_CA"),
-        ("tl_PH", "tl_PH.utf8"),
-        ("crh_UA", "crh_UA"),
-        ("gez_ER@abegede", "gez_ER@abegede"),
-        ("nan_TW@latin", "nan_TW@latin"),
-    ] {
+    for &(locale, probe) in &NAT_LOCALES[NAT_SHARDS[shard].clone()] {
         let want = probed(probe);
         let ours = niji_locale::compile(locale.as_bytes(), b"UTF-8", &mut Sources(src.clone())).unwrap_or_else(|e| panic!("{locale}: the generated source does not compile: {e:?}"));
         for (n, cat, kws) in [
@@ -710,6 +729,50 @@ fn generated_sources_carry_the_probed_name_address_and_telephone() {
     assert!(out.is_empty(), "{} differences from the probe:\n{}", out.len(), out.join("\n"));
 }
 
+/// s31_8_c_1 (D-31.27, ruling #7791): shard 0 of [`name_address_telephone`].
+#[test]
+fn generated_sources_carry_the_probed_name_address_and_telephone_shard_0() {
+    name_address_telephone(0, 4);
+}
+
+/// s31_8_c_1 (D-31.27, ruling #7791): shard 1 of [`name_address_telephone`].
+#[test]
+fn generated_sources_carry_the_probed_name_address_and_telephone_shard_1() {
+    name_address_telephone(1, 4);
+}
+
+/// s31_8_c_1 (D-31.27, ruling #7791): shard 2 of [`name_address_telephone`].
+#[test]
+fn generated_sources_carry_the_probed_name_address_and_telephone_shard_2() {
+    name_address_telephone(2, 4);
+}
+
+/// s31_8_c_1 (D-31.27, ruling #7791): shard 3 of [`name_address_telephone`].
+#[test]
+fn generated_sources_carry_the_probed_name_address_and_telephone_shard_3() {
+    name_address_telephone(3, 4);
+}
+
+/// The sample of [`values_and_ctype`] (locale, probe name).
+const VALUES_LOCALES: [(&str, &str); 13] = [
+    ("en_US", "en_US.utf8"),
+    ("de_DE", "de_DE.utf8"),
+    ("fr_FR", "fr_FR.utf8"),
+    ("ru_RU", "ru_RU.utf8"),
+    ("ar_EG", "ar_EG.utf8"),
+    ("hi_IN", "hi_IN"),
+    ("zh_CN", "zh_CN.utf8"),
+    ("ja_JP", "ja_JP.utf8"),
+    ("th_TH", "th_TH.utf8"),
+    ("am_ET", "am_ET"),
+    ("az_AZ", "az_AZ"),
+    ("ku_TR", "ku_TR.utf8"),
+    ("tt_RU@iqtelif", "tt_RU@iqtelif"),
+];
+
+/// The shards of [`VALUES_LOCALES`], one test each.
+const VALUES_SHARDS: [std::ops::Range<usize>; 4] = [0..4, 4..7, 7..10, 10..13];
+
 /// s31_8_c_1 (D-31.30, decisions #7890 and #7892): names Unicode CLDR covers take the reference's
 /// value (the probe dump) in LC_NUMERIC, LC_MONETARY, LC_TIME, LC_MESSAGES and LC_PAPER, compiled
 /// for UTF-8 (the separators, currency strings, signs, day, month and AM/PM names, the four
@@ -717,27 +780,15 @@ fn generated_sources_carry_the_probed_name_address_and_telephone() {
 /// Thai, Ethiopic), and LC_CTYPE has every probed difference from en_US's
 /// (`spec/locale-probe/ctype-diff.tsv`: U+1361 ETHIOPIC WORDSPACE in `space`, dotted and dotless i
 /// in the Turkic case maps), and names without one have neither.
-#[test]
-fn generated_sources_take_the_reference_values_and_its_ctype_differences() {
+/// Shard `shard` of [`VALUES_SHARDS`] compares its part of [`VALUES_LOCALES`].
+fn values_and_ctype(shard: usize, of: usize) {
+    assert_eq!(of, VALUES_SHARDS.len(), "one test per shard of VALUES_SHARDS");
+    assert_cover(&VALUES_SHARDS, VALUES_LOCALES.len());
     let src = sources();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let diff = std::fs::read_to_string(root.join("spec/locale-probe/ctype-diff.tsv")).unwrap();
     let mut out = Vec::new();
-    for (locale, probe) in [
-        ("en_US", "en_US.utf8"),
-        ("de_DE", "de_DE.utf8"),
-        ("fr_FR", "fr_FR.utf8"),
-        ("ru_RU", "ru_RU.utf8"),
-        ("ar_EG", "ar_EG.utf8"),
-        ("hi_IN", "hi_IN"),
-        ("zh_CN", "zh_CN.utf8"),
-        ("ja_JP", "ja_JP.utf8"),
-        ("th_TH", "th_TH.utf8"),
-        ("am_ET", "am_ET"),
-        ("az_AZ", "az_AZ"),
-        ("ku_TR", "ku_TR.utf8"),
-        ("tt_RU@iqtelif", "tt_RU@iqtelif"),
-    ] {
+    for &(locale, probe) in &VALUES_LOCALES[VALUES_SHARDS[shard].clone()] {
         let want = probed(probe);
         let ours = niji_locale::compile(locale.as_bytes(), b"UTF-8", &mut Sources(src.clone())).unwrap_or_else(|e| panic!("{locale}: the generated source does not compile: {e:?}"));
         let cat = |n: usize| Category::parse(leak(ours[n].as_ref().unwrap().as_slice().to_vec())).unwrap();
@@ -789,6 +840,30 @@ fn generated_sources_take_the_reference_values_and_its_ctype_differences() {
         }
     }
     assert!(out.is_empty(), "{} differences from the reference:\n{}", out.len(), out.join("\n"));
+}
+
+/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 0 of [`values_and_ctype`].
+#[test]
+fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_0() {
+    values_and_ctype(0, 4);
+}
+
+/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 1 of [`values_and_ctype`].
+#[test]
+fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_1() {
+    values_and_ctype(1, 4);
+}
+
+/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 2 of [`values_and_ctype`].
+#[test]
+fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_2() {
+    values_and_ctype(2, 4);
+}
+
+/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 3 of [`values_and_ctype`].
+#[test]
+fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3() {
+    values_and_ctype(3, 4);
 }
 
 /// s31_8_c_1 (D-31.27, D-31.31): the generated source `C` compiled for UTF-8 (`localedef -i C -f UTF-8`) is the

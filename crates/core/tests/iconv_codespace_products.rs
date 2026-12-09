@@ -5,7 +5,7 @@
 //! each invalid one again with `//IGNORE`, and encodes every code point plainly, with
 //! `//TRANSLIT` and with `//IGNORE`. Needs the products (`cargo xtask so`) and a C compiler; a
 //! host whose C library cannot open a charset is said so and that charset is skipped.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "support/skip_note.rs"]
 mod skip_note;
 
@@ -93,9 +93,56 @@ fn build(out: &Path, niji: bool) -> bool {
     oracle::build_pair("crates/core/tests/oracle/iconv_codespace.c").build(out, niji)
 }
 
-#[test]
-fn builtin_codecs_equal_the_reference_over_their_code_space() {
-    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+/// The shards, one test each (NEXTEST-TAIL-SHARD: the whole list in one test set the nextest run's wall): each a list
+/// of (charset, part, parts), the oracle's `-s part/parts` (the sequences whose first byte is `part` modulo `parts`
+/// and the blocks of 256 code points likewise). GB18030 takes nearly all the time (its four-byte area), so its parts
+/// are the shards; the other six together take about a second.
+const SHARDS: [&[(&str, u32, u32)]; 5] = [
+    &[("EUC-JP", 0, 1), ("BIG5", 0, 1), ("EUC-KR", 0, 1), ("CP949", 0, 1), ("CP932", 0, 1), ("CP936", 0, 1)],
+    &[("GB18030", 0, 4)],
+    &[("GB18030", 1, 4)],
+    &[("GB18030", 2, 4)],
+    &[("GB18030", 3, 4)],
+];
+
+/// Asserts that the shards hold every charset of [`CHARSETS`], each as parts `0..K` of one `K`, each part once, and
+/// nothing else: the union of the shards is the whole list.
+fn assert_cover() {
+    let units: Vec<(&str, u32, u32)> = SHARDS.concat();
+    for cs in CHARSETS {
+        let mut parts: Vec<(u32, u32)> = units.iter().filter(|u| u.0 == cs).map(|u| (u.1, u.2)).collect();
+        parts.sort_unstable();
+        let k = parts.first().map_or(0, |p| p.1);
+        assert!(k > 0 && parts == (0..k).map(|i| (i, k)).collect::<Vec<_>>(), "{cs}: the shards hold the parts {parts:?}, not 0..K of one K");
+    }
+    assert!(units.iter().all(|u| CHARSETS.contains(&u.0)), "a shard names a charset outside CHARSETS: {units:?}");
+}
+
+/// Asserts that the oracle's output `text` for part `part` of `parts` covers exactly that part: the first bytes of its
+/// sequence lines (D, I, T, P, G, H) are the bytes equal to `part` modulo `parts`, every one of them, and its BT lines
+/// the blocks likewise. Over the parts the first bytes and the blocks are then each covered once.
+fn assert_part(cs: &str, text: &str, part: u32, parts: u32) {
+    let (mut leads, mut blocks) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    for l in text.lines() {
+        let mut f = l.split(' ');
+        match (f.next(), f.next()) {
+            (Some("D" | "I" | "T" | "P" | "G" | "H"), Some(seq)) => {
+                leads.insert(u32::from_str_radix(&seq[..2], 16).unwrap());
+            }
+            (Some("BT"), Some(block)) => {
+                blocks.insert(u32::from_str_radix(block, 16).unwrap());
+            }
+            _ => {}
+        }
+    }
+    let mine = |n: u32| (0..n).filter(|v| v % parts == part).collect::<std::collections::BTreeSet<u32>>();
+    assert!(leads == mine(0x100) && blocks == mine(0x1100), "{cs} part {part}/{parts}: the output covers {} first bytes and {} blocks, not its part", leads.len(), blocks.len());
+}
+
+/// Shard `shard` of [`SHARDS`]: its charsets (or parts of one) over their whole code space.
+fn codespace(shard: usize, of: usize) {
+    assert_eq!(of, SHARDS.len(), "one test per shard of SHARDS");
+    assert_cover();
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {
@@ -108,9 +155,10 @@ fn builtin_codecs_equal_the_reference_over_their_code_space() {
     assert!(build(&host, false), "iconv_codespace.c does not build against the host C library");
     assert!(build(&ours, true), "iconv_codespace.c does not link against the products");
     let mut compared = 0;
-    for cs in CHARSETS {
+    for &(cs, part, parts) in SHARDS[shard] {
         let run = |exe: &Path| -> String {
-            let o = Command::new(exe).args(COMPACT.contains(&cs).then_some("-c")).arg(cs).env_clear().output().unwrap();
+            let split = (parts > 1).then(|| ["-s".to_string(), format!("{part}/{parts}")]);
+            let o = Command::new(exe).args(COMPACT.contains(&cs).then_some("-c")).args(split.iter().flatten()).arg(cs).env_clear().output().unwrap();
             assert!(o.status.success(), "{} {cs} failed: {:?}", exe.display(), o.status);
             String::from_utf8_lossy(&o.stdout).into_owned()
         };
@@ -119,6 +167,7 @@ fn builtin_codecs_equal_the_reference_over_their_code_space() {
             skip_note::skipped(&format!("skipped {cs}: the host C library cannot open it"));
             continue;
         }
+        assert_part(cs, &want, part, parts);
         let got = run(&ours);
         let (mut diffs, mut same) = (0, 0);
         for (k, (w, g)) in want.lines().zip(got.lines()).enumerate() {
@@ -143,5 +192,35 @@ fn builtin_codecs_equal_the_reference_over_their_code_space() {
         }
         compared += 1;
     }
-    eprintln!("{compared} of {} charsets compared over their whole code space", CHARSETS.len());
+    eprintln!("{compared} of {} charsets (or parts) of shard {shard} compared over their code space", SHARDS[shard].len());
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_0() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(0, 5);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_1() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(1, 5);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_2() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(2, 5);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_3() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(3, 5);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_4() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(4, 5);
 }

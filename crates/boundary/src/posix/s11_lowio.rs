@@ -133,10 +133,10 @@ pub extern "C" fn read(fd: c_int, buf: *mut c_void, n: size_t) -> ssize_t {
 
 export! { local "niji_read_rest";
 /// `read`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
-/// yet, a count of 0 or above isize::MAX, or a NULL buffer.
+/// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
+/// as on the direct entry.
 pub extern "C" fn read_rest(fd: c_int, buf: *mut c_void, n: size_t) -> ssize_t {
-    // UNSAFE(slice) SAFETY: buf holds n bytes (§11.3).
-    ret::raw_ssize(unsafe { conv::buf_mut(buf, n) }.map_or_else(ret::raw_err, |b| sys::read_point(conv::fd(fd), b)))
+    ret::raw_ssize(sys::read_point_raw(conv::fd(fd), buf, n))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -152,10 +152,10 @@ pub extern "C" fn write(fd: c_int, buf: *const c_void, n: size_t) -> ssize_t {
 
 export! { local "niji_write_rest";
 /// `write`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
-/// yet, a count of 0 or above isize::MAX, or a NULL buffer.
+/// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
+/// as on the direct entry.
 pub extern "C" fn write_rest(fd: c_int, buf: *const c_void, n: size_t) -> ssize_t {
-    // UNSAFE(slice) SAFETY: buf holds n bytes (§11.3).
-    ret::raw_ssize(unsafe { conv::buf(buf, n) }.map_or_else(ret::raw_err, |b| sys::write_point(conv::fd(fd), b)))
+    ret::raw_ssize(sys::write_point_raw(conv::fd(fd), buf, n))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -171,10 +171,10 @@ pub extern "C" fn pread(fd: c_int, buf: *mut c_void, n: size_t, off: i64) -> ssi
 
 export! { local "niji_pread_rest";
 /// `pread`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
-/// yet, a count of 0 or above isize::MAX, or a NULL buffer.
+/// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
+/// as on the direct entry.
 pub extern "C" fn pread_rest(fd: c_int, buf: *mut c_void, n: size_t, off: i64) -> ssize_t {
-    // UNSAFE(slice) SAFETY: buf holds n bytes (§11.3).
-    ret::raw_ssize(unsafe { conv::buf_mut(buf, n) }.map_or_else(ret::raw_err, |b| sys::pread_point(conv::fd(fd), b, off)))
+    ret::raw_ssize(sys::pread_point_raw(conv::fd(fd), buf, n, off))
 }}
 
 export! { asm "GLIBC_2.2.5";
@@ -195,10 +195,10 @@ pub extern "C" fn pwrite(fd: c_int, buf: *const c_void, n: size_t, off: i64) -> 
 
 export! { local "niji_pwrite_rest";
 /// `pwrite`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
-/// yet, a count of 0 or above isize::MAX, or a NULL buffer.
+/// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
+/// as on the direct entry.
 pub extern "C" fn pwrite_rest(fd: c_int, buf: *const c_void, n: size_t, off: i64) -> ssize_t {
-    // UNSAFE(slice) SAFETY: buf holds n bytes (§11.3).
-    ret::raw_ssize(unsafe { conv::buf(buf, n) }.map_or_else(ret::raw_err, |b| sys::pwrite_point(conv::fd(fd), b, off)))
+    ret::raw_ssize(sys::pwrite_point_raw(conv::fd(fd), buf, n, off))
 }}
 
 export! { asm "GLIBC_2.2.5";

@@ -397,3 +397,129 @@ text = '^cdiff: RESULT rerun=\d+ rerun-kept=\d+ rerun-dropped=\d+$'
 serial = '^2026-12-08\.1$'
 reason = "first run of the configure diff tool that reruns a package once when a conftest was killed by a signal (CDIFF-RERUN-ON-SIGNAL, copied into the kit for 2026-12-08.1): it ends with this summary line, which 2026-12-03.2's copy did not print; a package whose difference survives its rerun still shows as its own row differences"
 ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-45"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== (STEP|RC 0) sh (tools/deb/check-system\.sh|<kit>/cs-overlay/check\.sh) <kit>/debs/(nmu/)?system( --binnmu \+0yohane1)?$'
+serial = '^2026-12-08\.2$'
+reason = "the debs step ran the package-set check through the kit overlay cs-overlay/check.sh instead of the head's tools/deb/check-system.sh (ruling on #9436): the head's check fails every system loader since COMPAT19-ALLOWLIST put the vendor dir /usr/lib/niji/execstack.d into ld.so; the overlay is this branch's check-system.sh with tools/deb/loader-prefix.sh (sha256 1748eae0... and e886e373..., logged by check.sh's OVERLAY line), same arguments, rc 0 on the plain and binNMU system sets as before"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-46"
+steps = '^heapnode$'
+change = "rc"
+text = '^rc 101 -> 0$'
+serial = '^2026-12-08\.2$'
+reason = "heapnode passes again: at 2026-12-08.1 find_over_200000_entries_bounds_its_address_space failed (issue #21, 7 passed 1 failed, rc 101); at 2026-12-08.2 9 passed 0 failed, with the issue #21 heap and loader address-space fixes on the head (LOCALE-ADDRESS-SPACE-2 and -3, D-7.24, D-27.109; the test's measurement changed in 69392fe8b and f2d8c0f9b, ruling #9343). rc 0 is the healthy value"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-47"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-08\.2$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 2026-12-08.1 removed only libniji-internal __NIJI_ helpers (A-39, A-4), 2026-12-08.2 removes none (TOTAL headers-with-removals=0; added: <nss.h> __nss_configure_lookup and its __NIJI_D_ guard, HEADERS-NSS-CONFIGURE-LOOKUP), so rc 0 is the expected value, as A-14"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-48"
+steps = '^lint$'
+change = "added|removed"
+text = '^lint: RESULT errors=10 warnings=(50|40)$'
+serial = '^2026-12-08\.2$'
+reason = "lintian warnings 50 -> 40 with the same 10 errors, and only removals: libc-bin's no-manual-page for usr/bin/zdump and usr/sbin/zic (zic(8) and zdump(8) now packaged) and libc6's 8 lacks-unversioned-link-to-shared-library tags (now overridden for the linker-script and compat names), both PKG-LINTIAN-ZIC; no tag was added"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-49"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((555624|565272) bytes\); debug files installed: 26$'
+serial = '^2026-12-08\.2$'
+reason = "the loader's debug file 555624 -> 565272 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 88868953ac9816a6... at 2026-12-08.1, 4bc32e793ba6bc4f... at 2026-12-08.2; niji-ld, niji-boundary and niji-rt changed with COMPAT19-ALLOWLIST, LOCALE-ADDRESS-SPACE-2/-3 and THREAD-SMALL-PARITY among others), so its debug file changes size, as A-17, A-21 and A-40"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-50"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|156162|241209|167110|234094|155914|240696|166862|155912|233799) +instr_min +(156180|241350|167128|155932|240844|166880|156162|241209|167110|234094|155912|240692|166860|233799) +instr_max +N +faults_median +(52|54|56|58|67|69) '
+serial = '^2026-12-08\.2$'
+reason = "libniji start-up user instructions down on Zen 1: startup min pie0 156180 -> 155932 (-248), pie3 241350 -> 240844 (-506), time 167128 -> 166880 (-248); kstart median pie0 156162 -> 155914, pie3 241209 -> 240696, time 167110 -> 166862; rstart pie0 156162 -> 155912, res0 234094 -> 233799 (-295); user page faults +2 on every row (52 -> 54, 67 -> 69, 56 -> 58), kstart system calls 30 unchanged. The same runs measured 2026-12-08.1's products unchanged (startup pie0 min 156180, kstart pie0 156162 with 30 system calls), so the move is the libraries, not the host: the start-up path changed between the heads (LOCALE-ADDRESS-SPACE-2/-3, THREAD-SMALL-PARITY, PTHREAD-GETATTR-STATIC-TLS-SIZE, COMPAT19-ALLOWLIST among the merges; not attributed per story here)"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-51"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|156364|241426|167283|234482|156116|240911|167035|234191) +instr_min +(156382|241589|167301|156136|241086|167055|156364|241426|167283|234482|156116|240911|167035|234191) +instr_max +N +faults_median +(52|54|55|56|57|58|67|69) '
+serial = '^2026-12-08\.2$'
+reason = "libniji start-up user instructions down on Skylake-SP: startup pie0 156382 -> 156136 (-246), pie3 241589 -> 241086 (-503), time 167301 -> 167055 (-246); kstart pie0 156364 -> 156116, pie3 241426 -> 240911, time 167283 -> 167035; rstart pie0 156364 -> 156116, res0 234482 -> 234191 (-291); user page faults +2 on every row (52 -> 54, 67 -> 69, 55 -> 57, 56 -> 58), kstart system calls 31 unchanged. The same runs measured 2026-12-08.1's products unchanged (startup pie0 156382, kstart pie0 156364 with 31 system calls): the libraries, as A-50 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-52"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT +(pie[03]|time) +glibc +user\[instr_median +(100874|100876|136110|136114|103013|103016) +instr_min +(100874|136110|103013) +instr_max +N +faults_median +(48|64|50) '
+serial = '^2026-12-08\.2$'
+reason = "the reference's kstart rows on Zen 1 moved their median by 2 to 4 instructions (pie0 100874 -> 100876, pie3 136110 -> 136114, time 103013 -> 103016) with instr_min and page faults unchanged: run-to-run spread of the median, as A-16, A-19, A-36, A-38 and A-43"
+ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-53"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== (STEP|RC 0) sh (tools/deb/check-system\.sh|<kit>/cs-overlay/check\.sh) <kit>/debs/(nmu/)?system( --binnmu \+0yohane1)?$'
+serial = '^2026-12-09\.1$'
+reason = "the debs step checks the package sets with the head's tools/deb/check-system.sh again, as up to 2026-12-08.1: the kit overlay cs-overlay/check.sh of 2026-12-08.2 (A-45, ruling on #9436) ran task/release-snapshot-1209a's fixed check, and that fix (2301c5ad5, tools/deb/loader-prefix.sh) is on this head, byte-identical (check-system.sh 1748eae0..., loader-prefix.sh e886e373...), so the kit no longer copies the overlay; same arguments, rc 0 on the plain and binNMU system sets"
+ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-54"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((565272|588424) bytes\); debug files installed: 26$'
+serial = '^2026-12-09\.1$'
+reason = "the loader's debug file 565272 -> 588424 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 4bc32e793ba6bc4f... at 2026-12-08.2, 566082d1cd43ce5e... at 2026-12-09.1; the loader changed with LD-SYMBOL-INDEX-MEMO, DL-NAMESPACES-2, LOADER-SMALL-PARITY-2 and START-UP-RESIDUALS among others), so its debug file changes size, as A-17, A-21, A-40 and A-49"
+ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-55"
+steps = '^y14r$'
+change = "rc|added|removed"
+text = '^(rc 1 -> 0|y14r: RESULT fail=[01])$'
+serial = '^2026-12-09\.1$'
+reason = "y14r passes: at 2026-12-08.2 its zdbad case failed (zdump on No/Such_Zone, ../../etc/passwd and /etc/passwd warned about an abbreviation under three characters and on the empty zone did not warn about Universal, unlike the reference; fail=1, rc 1); at 2026-12-09.1 all 4 zdbad cases print as the reference (fail=0, rc 0) with TIME-TZ-FOLLOWUPS on the head (7faa0f8fc, f43f0be47: zdump's abbreviation warnings as the reference's). rc 0 is the healthy value"
+ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-56"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155914|240696|166862|155912|233799|155600|240446|166556|233060) +instr_min +(155932|240844|166880|155620|240589|166576|155912|240692|166860|233799|155600|240446|166556|233060) +instr_max +N +faults_median +(52|54|56|58|66|69) '
+serial = '^2026-12-09\.1$'
+reason = "libniji start-up down on Zen 1: startup min pie0 155932 -> 155620 (-312), pie3 240844 -> 240589 (-255), time 166880 -> 166576 (-304); kstart median pie0 155914 -> 155600, pie3 240696 -> 240446, time 166862 -> 166556; rstart pie0 155912 -> 155600, res0 233799 -> 233060 (-739); user page faults down on every row (54 -> 52, 69 -> 66, 58 -> 56), kstart system calls 30 and 60 unchanged. The same runs measured 2026-12-08.2's products unchanged (startup min pie0 155932, pie3 240844, time 166880; faults 54/69/58), so the move is the libraries, not the host: the start-up path changed between the heads (START-UP-RESIDUALS' loader stack cut, LD-SYMBOL-INDEX-MEMO, LOADER-SMALL-PARITY-2 among the merges; not attributed per story here)"
+ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-57"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|156116|240911|167035|234191|155804|240665|166731|233452) +instr_min +(156136|241086|167055|155824|240831|166751|156116|240911|167035|234191|155804|240665|166731|233452) +instr_max +N +faults_median +(52|54|55|56|57|58|66|69) '
+serial = '^2026-12-09\.1$'
+reason = "libniji start-up down on Skylake-SP: startup pie0 156136 -> 155824 (-312), pie3 241086 -> 240831 (-255), time 167055 -> 166751 (-304); kstart pie0 156116 -> 155804, pie3 240911 -> 240665, time 167035 -> 166731; rstart pie0 156116 -> 155804, res0 234191 -> 233452 (-739); user page faults down on every row (54 -> 52, 69 -> 66, 57 -> 55, 58 -> 56), kstart system calls 31 and 61 unchanged. The same runs measured 2026-12-08.2's products unchanged (startup pie0 156136, kstart pie0 156116 with 31 system calls): the libraries, as A-56 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-58"
+steps = '^kstart-zen1$'
+change = "added|removed"
+text = '^KCOUNT +(pie[03]|time) +glibc +user\[instr_median +(100874|100876|136110|136114|103013|103016) +instr_min +(100874|136110|103013) +instr_max +N +faults_median +(48|64|50) '
+serial = '^2026-12-09\.1$'
+reason = "the reference's kstart rows on Zen 1 moved their median back by 2 to 4 instructions (pie0 100876 -> 100874, pie3 136114 -> 136110, time 103016 -> 103013), with instr_min and page faults unchanged: run-to-run spread of the median, the inverse of A-52 (as A-16, A-19, A-36, A-38 and A-43)"
+ref = "RELEASE-SNAPSHOT-1209B"

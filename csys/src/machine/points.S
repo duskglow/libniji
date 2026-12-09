@@ -12,9 +12,13 @@
  *
  * Every entry takes the Rust path (`niji_*_rest`: the full former export, unchanged) for
  * whatever is not the common case: a process the runtime did not start (`niji_machine_owned`
- * clear, D-X.58: its thread blocks are not libniji's, so `%fs:0xa0` is never read there), no
- * descriptor yet (`%fs:0xa0` is 0: a thread the runtime did not create and has not adopted), a count of 0 or above isize::MAX, a NULL buffer (the export's
- * slice rules, EFAULT without a system call). A kernel error result (-4095..-1, which includes the
+ * clear, D-X.58: its thread blocks are not libniji's, so `%fs:0xa0` is never read there) or no
+ * descriptor yet (`%fs:0xa0` is 0: a thread the runtime did not create and has not adopted).
+ * The buffer and count go to the kernel untested (SYSCALL-WRAPPER-PLAIN-PATH): its answers are the
+ * reference's (a NULL buffer is the file's business: /dev/null takes it; a count above isize::MAX
+ * is EFAULT from the kernel's range check). Until a cancellation is first requested in the process
+ * (niji_machine_cancel_live, below) read, write, pread and pwrite are the plain path: the flag test
+ * and the bare system call, 7 instructions. A kernel error result (-4095..-1, which includes the
  * window's -ECANCELED) tail-jumps to `niji_cancel_point_fail` with the raw result: it acts on a
  * due request (the cancellation word, checked there) and otherwise sets errno and returns -1.
  *
@@ -48,14 +52,18 @@ niji_machine_read:
 	.type read, @function
 read:
 #endif
-	cmpb $0, niji_machine_owned(%rip)
+	cmpb $0, niji_machine_cancel_live(%rip)
+	jne 3f
+	movl $0, %eax
+	syscall
+niji_machine_read_plain_end:
+	cmpq $-4095, %rax
+	jae 1f
+	ret
+3:	cmpb $0, niji_machine_owned(%rip)
 	je niji_read_rest
 	movq %fs:0xa0, %r11
 	testq %r11, %r11
-	jz niji_read_rest
-	testq %rdx, %rdx
-	jle niji_read_rest
-	testq %rsi, %rsi
 	jz niji_read_rest
 	addq $32, %r11
 	xorl %eax, %eax			/* SYS_read */
@@ -65,6 +73,9 @@ read:
 	ret
 1:	movq %rax, %rdi
 	jmp niji_cancel_point_fail
+niji_machine_read_cancelled:
+	movq $-125, %rax		/* -ECANCELED: the handler moved the plain window here */
+	jmp 1b
 	.cfi_endproc
 	.size niji_machine_read, .-niji_machine_read
 	.section .text.niji_machine_write,"ax",@progbits
@@ -81,14 +92,18 @@ niji_machine_write:
 	.type write, @function
 write:
 #endif
-	cmpb $0, niji_machine_owned(%rip)
+	cmpb $0, niji_machine_cancel_live(%rip)
+	jne 3f
+	movl $1, %eax
+	syscall
+niji_machine_write_plain_end:
+	cmpq $-4095, %rax
+	jae 1f
+	ret
+3:	cmpb $0, niji_machine_owned(%rip)
 	je niji_write_rest
 	movq %fs:0xa0, %r11
 	testq %r11, %r11
-	jz niji_write_rest
-	testq %rdx, %rdx
-	jle niji_write_rest
-	testq %rsi, %rsi
 	jz niji_write_rest
 	addq $32, %r11
 	movl $1, %eax			/* SYS_write */
@@ -98,6 +113,9 @@ write:
 	ret
 1:	movq %rax, %rdi
 	jmp niji_cancel_point_fail
+niji_machine_write_cancelled:
+	movq $-125, %rax		/* -ECANCELED: the handler moved the plain window here */
+	jmp 1b
 	.cfi_endproc
 	.size niji_machine_write, .-niji_machine_write
 	.section .text.niji_machine_pread,"ax",@progbits
@@ -117,14 +135,19 @@ pread:
 	.type pread64, @function
 pread64:
 #endif
-	cmpb $0, niji_machine_owned(%rip)
+	cmpb $0, niji_machine_cancel_live(%rip)
+	jne 3f
+	movq %rcx, %r10
+	movl $17, %eax
+	syscall
+niji_machine_pread_plain_end:
+	cmpq $-4095, %rax
+	jae 1f
+	ret
+3:	cmpb $0, niji_machine_owned(%rip)
 	je niji_pread_rest
 	movq %fs:0xa0, %r11
 	testq %r11, %r11
-	jz niji_pread_rest
-	testq %rdx, %rdx
-	jle niji_pread_rest
-	testq %rsi, %rsi
 	jz niji_pread_rest
 	addq $32, %r11
 	movq %rcx, %r10
@@ -135,6 +158,9 @@ pread64:
 	ret
 1:	movq %rax, %rdi
 	jmp niji_cancel_point_fail
+niji_machine_pread_cancelled:
+	movq $-125, %rax		/* -ECANCELED: the handler moved the plain window here */
+	jmp 1b
 	.cfi_endproc
 	.size niji_machine_pread, .-niji_machine_pread
 	.section .text.niji_machine_pwrite,"ax",@progbits
@@ -154,14 +180,19 @@ pwrite:
 	.type pwrite64, @function
 pwrite64:
 #endif
-	cmpb $0, niji_machine_owned(%rip)
+	cmpb $0, niji_machine_cancel_live(%rip)
+	jne 3f
+	movq %rcx, %r10
+	movl $18, %eax
+	syscall
+niji_machine_pwrite_plain_end:
+	cmpq $-4095, %rax
+	jae 1f
+	ret
+3:	cmpb $0, niji_machine_owned(%rip)
 	je niji_pwrite_rest
 	movq %fs:0xa0, %r11
 	testq %r11, %r11
-	jz niji_pwrite_rest
-	testq %rdx, %rdx
-	jle niji_pwrite_rest
-	testq %rsi, %rsi
 	jz niji_pwrite_rest
 	addq $32, %r11
 	movq %rcx, %r10
@@ -172,6 +203,9 @@ pwrite64:
 	ret
 1:	movq %rax, %rdi
 	jmp niji_cancel_point_fail
+niji_machine_pwrite_cancelled:
+	movq $-125, %rax		/* -ECANCELED: the handler moved the plain window here */
+	jmp 1b
 	.cfi_endproc
 	.size niji_machine_pwrite, .-niji_machine_pwrite
 
@@ -236,4 +270,52 @@ niji_machine_aio_used:
 niji_machine_owned:
 	.byte 0
 	.size niji_machine_owned, 1
+/* void niji_machine_plain_bounds(uintptr_t out[12]): for read, write, pread and pwrite, the plain
+ * window's start and end (the entry through its `syscall` instruction) and its cancelled exit, as
+ * addresses: the internal signal's handler moves a due request's interrupted program counter from
+ * the window to that exit, as for the shared window (machine/thread_start.S). */
+	.section .text.niji_machine_plain_bounds,"ax",@progbits
+	.globl niji_machine_plain_bounds
+	.hidden niji_machine_plain_bounds
+	.type niji_machine_plain_bounds, @function
+niji_machine_plain_bounds:
+	leaq niji_machine_read(%rip), %rax
+	movq %rax, 0(%rdi)
+	leaq niji_machine_read_plain_end(%rip), %rax
+	movq %rax, 8(%rdi)
+	leaq niji_machine_read_cancelled(%rip), %rax
+	movq %rax, 16(%rdi)
+	leaq niji_machine_write(%rip), %rax
+	movq %rax, 24(%rdi)
+	leaq niji_machine_write_plain_end(%rip), %rax
+	movq %rax, 32(%rdi)
+	leaq niji_machine_write_cancelled(%rip), %rax
+	movq %rax, 40(%rdi)
+	leaq niji_machine_pread(%rip), %rax
+	movq %rax, 48(%rdi)
+	leaq niji_machine_pread_plain_end(%rip), %rax
+	movq %rax, 56(%rdi)
+	leaq niji_machine_pread_cancelled(%rip), %rax
+	movq %rax, 64(%rdi)
+	leaq niji_machine_pwrite(%rip), %rax
+	movq %rax, 72(%rdi)
+	leaq niji_machine_pwrite_plain_end(%rip), %rax
+	movq %rax, 80(%rdi)
+	leaq niji_machine_pwrite_cancelled(%rip), %rax
+	movq %rax, 88(%rdi)
+	ret
+	.size niji_machine_plain_bounds, .-niji_machine_plain_bounds
+/* SYSCALL-WRAPPER-PLAIN-PATH: set (by crates/boundary/src/cancel.rs, `request`, before it marks any
+ * thread's word) once a cancellation is first requested in the process; never cleared. While it is
+ * clear no thread has a request, so read, write, pread and pwrite are the bare system call; a
+ * request racing with that path is sent with the internal signal, whose handler moves the program
+ * counter from the plain window to its cancelled exit (niji_machine_plain_bounds). Own section, as
+ * niji_machine_aio_used: every write reads it (crates/libc-so/startup-state.list). */
+	.section .data.niji_machine_cancel_live,"aw",@progbits
+	.globl niji_machine_cancel_live
+	.hidden niji_machine_cancel_live
+	.type niji_machine_cancel_live, @object
+niji_machine_cancel_live:
+	.byte 0
+	.size niji_machine_cancel_live, 1
 	.section .note.GNU-stack,"",@progbits

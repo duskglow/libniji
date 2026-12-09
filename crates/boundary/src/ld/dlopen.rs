@@ -268,6 +268,10 @@ struct Uniq<'a> {
     start: &'a [usize],
     /// A `dlopen`'s record of its relocations' bindings (DL-17); `None` for a lookup (`dlsym`).
     binds: Option<&'a mut Binds>,
+    /// The namespace whose entries count (DL-22), and the nodes that say which namespace a
+    /// definer is in: each namespace has its own table (the entries of one table, filtered).
+    space: u16,
+    nodes: &'a Nodes,
 }
 
 /// The bindings one `dlopen`'s relocations made (DL-17): per new object (index - `base`), a row of
@@ -294,7 +298,13 @@ impl Binds {
 
 impl UniqueRegistry for Uniq<'_> {
     fn find(&self, name: &[u8], version: &[u8]) -> Option<SymFound> {
-        self.table.find(name, version).or_else(|| {
+        let space = self.space;
+        let mine = |f: &SymFound| self.nodes.get(f.obj).is_some_and(|nd| nd.ns == space);
+        if space != 0 {
+            // No start-time binding outside the base namespace: a miss is looked up in the scope.
+            return self.table.find_where(name, version, mine);
+        }
+        self.table.find_where(name, version, mine).or_else(|| {
             let want = if version.is_empty() { Want::Default } else { Want::Version(version) };
             let f = symbols::lookup(self.syms, symbols::Scope::global(self.start), &Request::new(name, want), &mut symbols::ScopeOrder).ok()??;
             (f.def.st.bind() == STB_GNU_UNIQUE).then_some(f)
@@ -351,6 +361,8 @@ struct Node {
     nodelete: bool,
     /// In the global scope.
     global: bool,
+    /// Its link-map namespace (DL-22, D-27.110; 0 the base one): in the padding before `deps`.
+    ns: u16,
     /// Its dependencies (indices), a span of the dependency arena.
     deps: (u32, u32),
     /// Its path (a span of the path arena, NUL after it): `$ORIGIN` and messages.
@@ -391,6 +403,9 @@ struct Loader {
     /// version) is every later binding's; `unique_mark` is its length when a `dlopen` began.
     unique: Unique,
     unique_mark: usize,
+    /// The namespace the `dlopen` or `dlmopen` in progress loads into (DL-22; 0 otherwise): the
+    /// objects it matches by name or file are this namespace's and the shared ones ([`Loader::shared`]).
+    space: u16,
     /// `dlopen`ed objects whose constructors started, in that order (destructors run backwards).
     n_log: AtomicUsize,
     log: Spill<u32, CAP>,
@@ -422,6 +437,9 @@ struct Loader {
     tls_mark: usize,
     /// `__niji_thread_walk`'s address once looked up (0: not yet).
     thread_walk: usize,
+    /// The C library's object index once the first load into a namespace other than the base one
+    /// looked it up (0: not yet, or none; index 0 is the program): [`Loader::shared`] (DL-22).
+    libc: usize,
     /// `__niji_owner_unload`'s address once looked up (0: not yet).
     owner_unload: usize,
     /// The TLS module IDs of `dlopen`ed modules (DL-17: an unloaded module's ID is reused).
@@ -897,6 +915,25 @@ impl View {
 
     /// The first published object, in chain order, for which `pred` holds.
     pub(super) fn find(&self, mut pred: impl FnMut(usize) -> bool) -> Option<usize> {
+        let found = self.find_base(&mut pred);
+        if found.is_some() || super::debug::spaces_made() == 0 {
+            return found;
+        }
+        self.find_spaces(&mut pred)
+    }
+
+    /// The chains of the namespaces past the base one (DL-22), in id order.
+    #[cold]
+    #[inline(never)]
+    fn find_spaces(&self, pred: &mut impl FnMut(usize) -> bool) -> Option<usize> {
+        (1..=super::debug::spaces_made()).find_map(|k| {
+            let head = super::debug::space(k).map_or(0, super::debug::Space::head);
+            if head == 0 { None } else { self.find_past(head, pred) }
+        })
+    }
+
+    /// [`View::find`] over the base namespace's chain.
+    fn find_base(&self, pred: &mut impl FnMut(usize) -> bool) -> Option<usize> {
         let first = nodes_base();
         let mut i = 0usize;
         // Generation 0 as before: the index is bounded by CAP where it is decoded, so the node reads
@@ -913,7 +950,7 @@ impl View {
             }
             let k = next.wrapping_sub(first).checked_div(size_of::<Node>())?;
             if next < first || k >= CAP {
-                return self.find_past(next, &mut pred);
+                return self.find_past(next, pred);
             }
             // `k < CAP` already; the mask (CAP is a power of two) is what lets the compiler drop
             // the node reads' own `i < CAP` tests (it folds the test above into one on the byte
@@ -962,6 +999,11 @@ impl View {
     }
 
     /// Object `i`'s mapped range [lo, hi).
+    /// Node `i`'s link-map namespace (DL-22, `dlinfo(RTLD_DI_LMID)`).
+    pub(super) fn ns(&self, i: usize) -> u16 {
+        self.field(i, core::mem::offset_of!(Node, ns))
+    }
+
     pub(super) fn range(&self, i: usize) -> (usize, usize) {
         (self.field(i, core::mem::offset_of!(Node, lo)), self.field(i, core::mem::offset_of!(Node, hi)))
     }
@@ -1044,13 +1086,14 @@ extern "C" fn fork_step(step: usize) -> usize {
     0
 }
 
-/// `dlopen(file, mode)` called from `caller` (a return address in the calling object): the handle,
-/// or 0 with the calling thread's dlerror text set (none for an `RTLD_NOLOAD` miss).
-extern "C" fn entry(file: usize, mode: i32, caller: usize) -> usize {
+/// `dlopen(file, mode)` (`lmid` [`LMID_CALLER`]) or `dlmopen(lmid, file, mode)` called from
+/// `caller` (a return address in the calling object): the handle, or 0 with the calling thread's
+/// dlerror text set (none for an `RTLD_NOLOAD` miss).
+extern "C" fn entry(file: usize, mode: i32, caller: usize, lmid: i64) -> usize {
     room_wait();
     CALL.lock();
     STATE.lock();
-    let (handle, ctors) = open_locked(file, mode, caller);
+    let (handle, ctors) = open_locked(file, mode, caller, lmid);
     STATE.unlock();
     // The loader borrow has ended: constructors may call back into the loader.
     ctors.run();
@@ -1183,19 +1226,72 @@ impl Loader {
     /// The object whose `DT_SONAME` is `name`, among the first `k`.
     fn by_soname(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname == Some(name))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname == Some(name) && self.in_space(j))
     }
 
     /// An object without `DT_SONAME` loaded by the bare name `name` (a `DT_NEEDED` entry or a
     /// `dlopen` name; probed: the reference matches that name too).
     fn by_given(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname.is_none() && o.name == name)
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname.is_none() && o.name == name && self.in_space(j))
     }
 
     /// `objs[..k]` (`k` may pass `n` by the objects of the attempt in progress).
     fn objs_upto(&self, k: usize) -> &[Obj<'static>] {
         objs_of(&self.objs, k)
+    }
+
+    /// Whether object `j` is one every namespace shares (D-27.110, design §11a item 1): `ld.so`, as
+    /// in the reference, and the C library, whose state is the process's (its per-thread words are
+    /// the thread block's, so a second copy would share them with the first; ruling #9393 decides
+    /// whether this stays). The one place that decides it.
+    ///
+    /// The C library is the start object with the private start interface (`NIJI_PRIVATE`), not a
+    /// name: [`libc_of`] records it before the first object enters another namespace.
+    fn shared(&self, j: usize) -> bool {
+        if j != 0 && j == self.libc {
+            return true;
+        }
+        let Some(o) = self.objs_upto(self.n.max(j.saturating_add(1))).get(j) else { return false };
+        matches!(o.soname, Some(s) if s == Native::INTERP.as_bytes())
+    }
+
+    /// Whether object `j` can be matched by the call in progress: it is in [`Loader::space`], or
+    /// shared.
+    fn in_space(&self, j: usize) -> bool {
+        self.nodes.get(j).is_some_and(|nd| nd.ns == self.space) || (self.space != 0 && self.shared(j))
+    }
+
+    /// Namespace `ns`'s global scope into `out` (room for every object): its length. The base
+    /// namespace's is the global list; another's (DL-22, probe N-2, N-7) is the local scope of the
+    /// root of the first set loaded into it, then the shared objects of the base global scope.
+    #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // counts stay within the buffers
+    fn global_of(&self, ns: u16, out: &mut [usize], local: &mut [u32]) -> Option<usize> {
+        let g = self.global();
+        if ns == 0 {
+            let n = g.len();
+            out.get_mut(..n)?.copy_from_slice(g);
+            return Some(n);
+        }
+        let mut n = 0usize;
+        if let Some(root) = super::debug::space(usize::from(ns)).and_then(super::debug::Space::root) {
+            let llen = local_scope(self, root, local);
+            // A full buffer may have cut the scope short: refused, never searched in part.
+            if llen >= local.len() || llen > out.len() {
+                return None;
+            }
+            for &o in &local[..llen] {
+                out[n] = ix(o);
+                n += 1;
+            }
+        }
+        for &o in g {
+            if self.shared(o) && !out[..n].contains(&o) {
+                *out.get_mut(n)? = o;
+                n += 1;
+            }
+        }
+        Some(n)
     }
 
 }
@@ -2009,6 +2105,22 @@ fn unload(l: &mut Loader, j: usize) -> Option<u64> {
     if let Some(nx) = l.index_of(next).and_then(|x| l.nodes.get_mut(x)) {
         nx.l_prev = prev;
     }
+    // The head of another namespace's chain (the base one's, the program, is never unloaded):
+    // the namespace's `r_map` moves on (null once empty, N-9), and its scope root goes with it.
+    let ns = l.nodes.get(j).map_or(0, |nd| nd.ns);
+    if let Some(s) = (ns != 0).then(|| super::debug::space(usize::from(ns))).flatten() {
+        // Its `next` is a node, or the shared objects' link maps (or none) after the last one.
+        let node_next = l.index_of(next).is_some();
+        if prev == 0 {
+            s.set_head(if node_next { next } else { 0 });
+        }
+        if !node_next {
+            s.shared_after(prev);
+        }
+        if s.root() == Some(j) {
+            s.set_root(None);
+        }
+    }
     let mut w = 0usize;
     for r in 0..l.n_global {
         let g = l.global.get(r).copied().unwrap_or(j);
@@ -2339,7 +2451,7 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         close();
         return None;
     }
-    if let Some(j) = l.nodes.upto(k).position(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) {
+    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
         close();
         return Some(Found::Loaded(j));
     }
@@ -2450,12 +2562,14 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
     l.syms.set(k, sym);
     let name = l.names.addr(usize::try_from(span.0).unwrap_or(usize::MAX));
     describe(l, k, &o, name, (st.dev, st.ino), true);
+    let l_space = l.space;
     let node = &mut l.nodes[k];
     node.path = span;
     node.deps = (0, 0);
     node.opens = 0;
     node.pins = 0;
     node.global = false;
+    node.ns = l_space;
     node.nodelete = dynm.get(dl::DT_FLAGS_1).is_some_and(|f| f & dl::DF_1_NODELETE != 0);
     node.fini = [0; 3];
     node.file = (at, len);
@@ -2496,8 +2610,18 @@ fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: 
     out
 }
 
-/// One `dlopen` under the lock: the handle (0 on failure) and the constructors to run.
-fn open_locked(file: usize, mode: i32, caller: usize) -> (usize, Ctors) {
+/// `dlopen`'s namespace argument to the loader's entry: the caller's namespace (probe N-11).
+const LMID_CALLER: i64 = i64::MIN;
+/// `<dlfcn.h>`'s `LM_ID_BASE` and `LM_ID_NEWLM`.
+const LM_ID_BASE: i64 = 0;
+const LM_ID_NEWLM: i64 = -1;
+const EINVAL_TEXT: &[u8] = b": Invalid argument";
+
+/// One `dlopen` or `dlmopen` under the lock: the handle (0 on failure) and the constructors to run.
+/// The namespace (DL-22, D-27.110, the texts of probe N-6 and N-7): `dlopen` loads into its
+/// caller's, `dlmopen` into `lmid`'s (an existing one, or a new one for `LM_ID_NEWLM`); an
+/// `RTLD_GLOBAL` load into a namespace other than the base one is refused.
+fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctors) {
     let given: &'static [u8] = if file == 0 { b"" } else { c_string(file) };
     let m = match dl::mode(mode) {
         Ok(m) => m,
@@ -2510,21 +2634,66 @@ fn open_locked(file: usize, mode: i32, caller: usize) -> (usize, Ctors) {
             return (0, Ctors::none());
         }
     };
+    if lmid == LM_ID_NEWLM {
+        if m.global {
+            dlerr::set(&[b"invalid mode", EINVAL_TEXT]);
+            return (0, Ctors::none());
+        }
+        if given.is_empty() {
+            dlerr::set(&[b"invalid namespace", EINVAL_TEXT]);
+            return (0, Ctors::none());
+        }
+        if m.noload {
+            // Nothing can be loaded in a namespace not made yet: no text (N-6).
+            dlerr::clear();
+            return (0, Ctors::none());
+        }
+    }
     let Some(l) = loader() else {
         dlerr::set(&[given, b": cannot set up the dynamic loader's state"]);
         return (0, Ctors::none());
     };
     reclaim(l);
+    let space = match lmid {
+        LMID_CALLER => l.nodes.get(dlsym::caller_index(l, caller)).map_or(0, |nd| nd.ns),
+        LM_ID_BASE => 0,
+        LM_ID_NEWLM => match super::debug::space_new().and_then(|k| u16::try_from(k).ok()) {
+            Some(k) => k,
+            None => {
+                dlerr::set(&[given, b": no more namespaces available for dlmopen()", EINVAL_TEXT]);
+                return (0, Ctors::none());
+            }
+        },
+        k => match usize::try_from(k).ok().filter(|&k| super::debug::space(k).is_some_and(|s| s.head() != 0)).and_then(|k| u16::try_from(k).ok()) {
+            Some(k) => k,
+            None => {
+                dlerr::set(&[given, b": invalid target namespace in dlmopen()", EINVAL_TEXT]);
+                return (0, Ctors::none());
+            }
+        },
+    };
+    if space != 0 && m.global {
+        dlerr::set(&[b"invalid mode", EINVAL_TEXT]);
+        return (0, Ctors::none());
+    }
+    if space != 0 {
+        libc_of(l);
+    }
     if given.is_empty() {
+        // The program's handle from any namespace (N-2).
         reopen(l, 0, m);
         dlerr::clear();
         return (l.node_addr(0), Ctors::none());
     }
-    if let Some(h) = vdso_handle(given) {
+    // The vDSO is in namespace 0 only: another namespace searches for a file of its name (N-12).
+    if let Some(h) = (space == 0).then(|| vdso_handle(given)).flatten() {
         dlerr::clear();
         return (h, Ctors::none());
     }
-    match load_set(l, given, m, caller) {
+    l.space = space;
+    let r = load_set(l, given, m, caller);
+    l.space = 0;
+    match r {
         // Also an `RTLD_NOLOAD` miss (handle 0): it clears the pending text (tools/probe/dl/gaps).
         Ok((h, ctors)) => {
             dlerr::clear();
@@ -2604,6 +2773,12 @@ fn make_global(l: &mut Loader, set: &[u32]) {
 
 /// Unmap the objects `base..k` of a failed attempt and rewind the arenas and the unique table.
 fn unwind(l: &mut Loader, base: usize, k: usize, names_top: usize, deps_top: usize) {
+    // A failed first set of a namespace leaves it empty again (its id free, N-5).
+    if let Some(s) = (l.space != 0).then(|| super::debug::space(usize::from(l.space))).flatten() {
+        if s.root().is_some_and(|r| (base..k).contains(&r)) {
+            s.set_root(None);
+        }
+    }
     for node in (base..k).filter_map(|i| l.nodes.get(i)) {
         map::Mapper::unmap(&mut SysMapper { fd: -1 }, node.reserve.0, node.reserve.1);
         let _ = raw::munmap(node.file.0, node.file.1);
@@ -2673,14 +2848,14 @@ fn settle(l: &mut Loader, t: usize, k: usize) -> Option<usize> {
         let (src, dst) = (t.wrapping_add(m), h.wrapping_add(m));
         let (Some(o), Some(sy)) = (l.objs_upto(k).get(src).copied(), syms_of(&l.syms, k).get(src).copied()) else { continue };
         let Some(nd) = l.nodes.get(src) else { continue };
-        let w = (nd.l_addr, nd.l_name, nd.l_ld, nd.dev, nd.ino, nd.lo, nd.hi, nd.nodelete, nd.deps, nd.path, nd.file, nd.reserve);
+        let w = (nd.l_addr, nd.l_name, nd.l_ld, nd.dev, nd.ino, nd.lo, nd.hi, nd.nodelete, nd.ns, nd.deps, nd.path, nd.file, nd.reserve);
         // Checked above: the span is inside one mapped generation.
-        let _ = l.deps.rewrite(ix(w.8 .0), ix(w.8 .1), to);
+        let _ = l.deps.rewrite(ix(w.9 .0), ix(w.9 .1), to);
         l.objs.set(dst, o);
         l.syms.set(dst, sy);
         let prev = l.node_addr(dst.wrapping_sub(1));
         let Some(d) = l.nodes.get_mut(dst) else { continue };
-        (d.l_addr, d.l_name, d.l_ld, d.dev, d.ino, d.lo, d.hi, d.nodelete, d.deps, d.path, d.file, d.reserve) = w;
+        (d.l_addr, d.l_name, d.l_ld, d.dev, d.ino, d.lo, d.hi, d.nodelete, d.ns, d.deps, d.path, d.file, d.reserve) = w;
         d.l_next.store(0, Relaxed);
         d.l_prev = prev;
         (d.opens, d.pins, d.global, d.fini, d.binds, d.root) = (0, 0, false, [0; 3], (0, 0), 0);
@@ -2715,6 +2890,50 @@ fn chain_tail(l: &Loader) -> usize {
 fn chain_next(l: &Loader, i: usize) -> Option<usize> {
     let next = l.nodes.get(i).map_or(0, |nd| super::debug::past_vdso(nd.l_next.load(Relaxed)));
     if next == 0 { None } else { l.index_of(next) }
+}
+
+/// Link the new set `base..k` (its own `l_next`s written) at the end of its namespace's list
+/// (DL-22): after the namespace's last node, else as its head, and before the shared objects' link
+/// maps (N-9). One Release store publishes it, as in the base namespace.
+#[cold]
+#[inline(never)]
+fn link_in_space(l: &mut Loader, base: usize, k: usize) {
+    let Some(s) = super::debug::space(usize::from(l.space)) else { return };
+    let last = k.saturating_sub(1);
+    let head = s.head();
+    let tail = l.index_of(head).map(|mut i| {
+        for _ in 0..l.n {
+            match chain_next(l, i) {
+                Some(j) => i = j,
+                None => break,
+            }
+        }
+        i
+    });
+    let prev = tail.map_or(0, |t| l.node_addr(t));
+    // The shared objects' link maps go after the set: the C library, then `ld.so` (ruling #9393).
+    let mut maps = [(0usize, 0usize, 0usize); 2];
+    for j in 0..l.n_start {
+        if !l.shared(j) {
+            continue;
+        }
+        let at = usize::from(j != l.libc);
+        if let (Some(m), Some(nd)) = (maps.get_mut(at), l.nodes.get(j)) {
+            *m = (nd.l_addr, nd.l_name, nd.l_ld);
+        }
+    }
+    let after = s.link_shared(maps, l.node_addr(last));
+    if let Some(nd) = l.nodes.get(last) {
+        nd.l_next.store(after, Relaxed);
+    }
+    if let Some(nd) = l.nodes.get_mut(base) {
+        nd.l_prev = prev;
+    }
+    let first = l.node_addr(base);
+    match tail.and_then(|t| l.nodes.get(t)) {
+        Some(t) => t.l_next.store(first, Release),
+        None => s.set_head(first),
+    }
 }
 
 /// Pin the definers of the unique-table entries recorded since mark `from`: an object whose
@@ -2846,6 +3065,20 @@ fn grow_cold(l: &mut Loader, len: usize, written: usize) -> bool {
     }
     l.room = len;
     true
+}
+
+/// Records in [`Loader::libc`] the start object that defines `__niji_thread_walk` at `NIJI_PRIVATE`
+/// (the C library, whatever its name), once: only a load into another namespace asks (DL-22), so
+/// a program that never calls `dlmopen` never looks.
+#[cold]
+#[inline(never)]
+fn libc_of(l: &mut Loader) {
+    if l.libc != 0 {
+        return;
+    }
+    let req = Request::new(start::private::THREAD_WALK, Want::Version(start::private::NODE));
+    let n = START_N.load(Acquire).min(l.n);
+    l.libc = syms_of(&l.syms, n).iter().position(|s| s.lookup(&req).ok().flatten().is_some()).unwrap_or(0);
 }
 
 /// The C library's `__niji_thread_walk` (a start object's, at `NIJI_PRIVATE`), looked up once
@@ -3087,19 +3320,34 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     let scope = room(&mut scope0, s_scope, end, 0);
     let mut sn = 0usize;
     let seen = room(&mut seen0, s_seen, end, false);
-    let global = l.global().iter().copied();
-    let local_it = local[..llen].iter().map(|&i| ix(i));
-    let mut push = |i: usize| {
-        if i < seen.len() && !seen[i] && sn < scope.len() {
-            seen[i] = true;
-            scope[sn] = i;
-            sn += 1;
+    if l.space == 0 {
+        let global = l.global().iter().copied();
+        let local_it = local[..llen].iter().map(|&i| ix(i));
+        let mut push = |i: usize| {
+            if i < seen.len() && !seen[i] && sn < scope.len() {
+                seen[i] = true;
+                scope[sn] = i;
+                sn += 1;
+            }
+        };
+        if m.deepbind {
+            local_it.chain(global).for_each(&mut push);
+        } else {
+            global.chain(local_it).for_each(&mut push);
         }
-    };
-    if m.deepbind {
-        local_it.chain(global).for_each(&mut push);
     } else {
-        global.chain(local_it).for_each(&mut push);
+        // Another namespace (DL-22): the first set into an empty one is its global scope (N-2).
+        if let Some(s) = super::debug::space(usize::from(l.space)).filter(|s| s.head() == 0 && s.root().is_none()) {
+            s.set_root(Some(base));
+        }
+        match space_scope(l, &local[..llen], m.deepbind, scope, seen) {
+            Some(n) => sn = n,
+            None => {
+                let t = fail_parts(&[given, NO_MEMORY]);
+                unwind(l, base, k, names_top, deps_top);
+                return Err(t);
+            }
+        }
     }
     for i in base..k {
         l.nodes[i].root = ix32(base);
@@ -3108,7 +3356,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     let (objs, syms) = (objs_of(&l.objs, end), syms_of(&l.syms, end));
     let set = Objects { objs, syms, global: &scope[..sn] };
     let SetTables { binds, deferred, order, work, ctors } = &mut set_tables;
-    let mut unique = Uniq { table: &mut l.unique, syms, start, binds: Some(binds) };
+    let mut unique = Uniq { table: &mut l.unique, syms, start, binds: Some(binds), space: l.space, nodes: &l.nodes };
     // One memo room for both passes of the set, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
@@ -3154,14 +3402,19 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         let next = if i + 1 < k { l.node_addr(i + 1) } else { 0 };
         l.nodes[i].l_next.store(next, Relaxed);
     }
-    // The chain's tail, after which the set goes (the chain is in load order, probe P-12): the last
-    // object below the set that is not unloaded (the program at least), or, once a set went below
-    // the top, the chain's own last node.
-    let tail = if l.reordered { chain_tail(l) } else { (0..base).rev().find(|&i| !l.nodes[i].gone).unwrap_or(0) };
-    l.n = end;
-    let first = l.node_addr(base);
-    l.nodes[base].l_prev = l.node_addr(tail);
-    l.nodes[tail].l_next.store(first, Release);
+    if l.space == 0 {
+        // The chain's tail, after which the set goes (the chain is in load order, probe P-12): the
+        // last object of the base namespace below the set that is not unloaded (the program at
+        // least), or, once a set went below the top, the chain's own last node.
+        let tail = if l.reordered { chain_tail(l) } else { (0..base).rev().find(|&i| !l.nodes[i].gone && l.nodes[i].ns == 0).unwrap_or(0) };
+        l.n = end;
+        let first = l.node_addr(base);
+        l.nodes[base].l_prev = l.node_addr(tail);
+        l.nodes[tail].l_next.store(first, Release);
+    } else {
+        l.n = end;
+        link_in_space(l, base, k);
+    }
     super::readers::publish(base, k);
     super::debug::change(niji_ld::debug::State::Consistent);
     l.nodes[base].opens = 1;
@@ -3187,6 +3440,33 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         }
     }
     Ok((l.node_addr(base), set_tables.ctors))
+}
+
+/// The scope of a new set loaded into another namespace (DL-22; `load_set`'s for the base one):
+/// the namespace's global scope, then the root's local scope `local` (`RTLD_DEEPBIND`: the other
+/// way round), each object once. `None` when the namespace's scope does not fit the buffers.
+#[cold]
+#[inline(never)]
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `sn` stays below `scope.len()`
+fn space_scope(l: &Loader, local: &[u32], deepbind: bool, scope: &mut [usize], seen: &mut [bool]) -> Option<usize> {
+    let (mut g0, mut gl0) = ([0usize; CAP], [0u32; CAP]);
+    let gn = l.global_of(l.space, &mut g0, &mut gl0)?;
+    let mut sn = 0usize;
+    let mut push = |i: usize| {
+        if i < seen.len() && !seen[i] && sn < scope.len() {
+            seen[i] = true;
+            scope[sn] = i;
+            sn += 1;
+        }
+    };
+    let global = g0[..gn].iter().copied();
+    let local_it = local.iter().map(|&i| ix(i));
+    if deepbind {
+        local_it.chain(global).for_each(&mut push);
+    } else {
+        global.chain(local_it).for_each(&mut push);
+    }
+    Some(sn)
 }
 
 /// One `dlopen`'s tables with an entry per new object (index - `base`), all sized before the set

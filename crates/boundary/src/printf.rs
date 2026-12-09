@@ -54,6 +54,94 @@ impl Env {
     }
 }
 
+/// [`Env`] for the one-pass loop (D-12.36): `errno` is read at entry (what `%m` prints); the
+/// locale and the rounding mode only when a conversion first asks for them (integers and
+/// strings never do; the reading was about 7% of a short `snprintf`, measured for
+/// [`Env::text_only`]). Neither can change during the call.
+struct LazyEnv {
+    errno_at_entry: i32,
+    full: core::cell::OnceCell<Env>,
+}
+
+impl LazyEnv {
+    fn new() -> LazyEnv {
+        LazyEnv { errno_at_entry: errno::get(), full: core::cell::OnceCell::new() }
+    }
+
+    fn full(&self) -> &Env {
+        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new() })
+    }
+
+    fn full_mut(&mut self) -> &mut Env {
+        let _ = self.full();
+        self.full.get_mut().unwrap_or_else(|| unreachable!())
+    }
+}
+
+impl pf::Env for LazyEnv {
+    fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
+        conv::printf_text(addr, max)
+    }
+
+    fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32] {
+        conv::printf_wide(addr, max)
+    }
+
+    fn store_count(&mut self, addr: usize, len: Len, count: usize) {
+        self.full_mut().store_count(addr, len, count);
+    }
+
+    fn error_text(&mut self, out: &mut pf::ErrorText) -> KResult<()> {
+        self.full_mut().error_text(out)
+    }
+
+    fn radix(&self) -> &[u8] {
+        self.full().radix()
+    }
+
+    fn thousands(&self) -> &[u8] {
+        self.full().thousands()
+    }
+
+    fn grouping(&self) -> &[u8] {
+        self.full().grouping()
+    }
+
+    fn digit(&self, d: u8) -> &[u8] {
+        self.full().digit(d)
+    }
+
+    fn encode(&self, wc: u32, out: &mut [u8; 16]) -> Option<usize> {
+        self.full().encode(wc, out)
+    }
+
+    fn decode(&self, input: &[u8]) -> Option<(u32, usize)> {
+        self.full().decode(input)
+    }
+
+    fn rounding(&self) -> Rounding {
+        self.full().rounding()
+    }
+}
+
+/// The C `va_list` as the one-pass loop's argument source (D-12.36).
+impl pf::VaArgs for CVa {
+    #[inline(always)]
+    fn int(&mut self) -> u64 {
+        niji_abi::va::VaSource::int(self)
+    }
+
+    #[inline(always)]
+    fn double(&mut self) -> u64 {
+        niji_abi::va::VaSource::double(self)
+    }
+
+    #[inline(always)]
+    fn long_double(&mut self) -> u128 {
+        niji_abi::va::VaSource::long_double(self)
+    }
+}
+
 /// The size in bytes of the object `%n` stores into.
 fn count_size(len: Len) -> usize {
     match len {
@@ -271,12 +359,13 @@ fn format<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<
 
 /// [`format_at`] of the caller's own format, for [`format_routed`]: a cold call there, so the
 /// simple formats' paths keep their registers and layout (as a plain call, `%s` alone took two
-/// more instructions per call; PRINTF-NO-HEAP-2). `format_at` itself is not cold: its own
-/// inlining is unchanged.
+/// more instructions per call; PRINTF-NO-HEAP-2). The one-pass loop runs in this frame: through
+/// [`format_at`] and [`format_walk`] the general rows paid two more frames between the simple
+/// tier's decline and the loop (PRINTF-ONE-ENGINE-2).
 #[cold]
 #[inline(never)]
 fn format_general<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    format_at(fmt, fmt.as_ptr().expose_provenance(), flag, ap, out)
+    route::<u8, O, true>(fmt, fmt.as_ptr().expose_provenance(), flag, ap, out)
 }
 
 /// [`format`] when a stream's plan cache (D-12.21) may already know `fmt`: `kept` is its plan
@@ -525,13 +614,76 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     }
     Ok(n)
 }
-
 /// [`format`] of a copy of the caller's format, which lies at `origin` (the fortified `%n` rule
 /// asks where the caller's format is, not the copy). Kept out of line: inlined into
 /// [`format_routed`] it changed the simple formats' code there (`%s:%d: %s` +14 instructions
 /// per call; PRINTF-NO-HEAP-2), and the general path's own cost dwarfs a call.
 #[inline(never)]
 fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    route::<U, O, false>(fmt, origin, flag, ap, out)
+}
+
+/// The routing of [`format_at`], inlined into its caller. The one-pass loop (D-12.36) takes
+/// every format without registered conversions that names no argument by position, gives no
+/// count past INT_MAX and, for a fortified call, has no `%n` (those rules are decided on the
+/// whole format, before any output, by the path below). `HERE`: the loop runs in the caller's
+/// frame ([`format_general`]), not in [`format_walk`]'s.
+#[inline(always)]
+fn route<U: Unit, O: Out<U>, const HERE: bool>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    if !reg::active() {
+        match pf::skim(fmt, flag > 0) {
+            pf::Skim::InOrder => return if HERE { walk_in_order(fmt, ap, out) } else { format_walk(fmt, ap, out) },
+            pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out),
+            pf::Skim::Whole => {}
+        }
+    }
+    format_whole(fmt, origin, flag, ap, out)
+}
+
+/// A format that names its arguments by position (and has no floating conversion, see
+/// [`pf::skim`]), through the one-pass loop (D-12.36): the types pre-pass (the format's parse,
+/// kept for its arguments' classes and its errors), the arguments read in order of their
+/// positions, then the loop with indexed reads. A format whose parse does not fit inline, or
+/// that fails with EOVERFLOW, takes the whole-format path.
+#[inline(never)]
+fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    let mut parsed: Parsed = Parsed::bounded();
+    pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
+    if parsed.more.is_some() || parsed.overflow {
+        return format_whole(fmt, origin, flag, ap, out);
+    }
+    let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
+    // No registered types without registered conversions.
+    niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
+    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
+    // The result is an `int` (D-12.5).
+    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+        return Err(Errno::EOVERFLOW);
+    }
+    Ok(n)
+}
+
+/// [`format_at`] through the one-pass loop (D-12.36), in its own frame.
+#[inline(never)]
+fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
+    walk_in_order(fmt, ap, out)
+}
+
+/// The one-pass loop over the arguments in order, in the caller's frame.
+#[inline(always)]
+fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
+    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(), out)?;
+    // The result is an `int` (D-12.5).
+    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+        return Err(Errno::EOVERFLOW);
+    }
+    Ok(n)
+}
+
+/// [`format_at`] of a format the loop does not take: parsed whole, its arguments read into an
+/// array, then rendered.
+#[inline(never)]
+fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     let mut parsed: Parsed = Parsed::new();
     if reg::active() {
         pf::parse_into(fmt, &mut Hooks { wide: U::WIDE }, &mut parsed)?;
@@ -656,6 +808,67 @@ impl Out<u8> for Collect {
         if self.1.is_none() && self.0.extend_from_slice(s).is_err() {
             self.1 = Some(Errno::ENOMEM);
         }
+    }
+}
+
+/// The bytes [`Gather`] keeps on the stack before it moves them to the heap.
+const GATHER: usize = 256;
+
+/// Bytes collected for a caller that copies them once into its own memory (`asprintf`,
+/// `obstack_printf`): the first [`GATHER`] on the stack, so a short result makes no allocation
+/// here; past that, all of them in a heap vector.
+struct Gather {
+    stack: [u8; GATHER],
+    len: usize,
+    heap: TryVec<u8>,
+    error: Option<Errno>,
+}
+
+impl Gather {
+    fn new() -> Self {
+        Gather { stack: [0; GATHER], len: 0, heap: TryVec::new(), error: None }
+    }
+
+    /// What was collected.
+    fn bytes(&self) -> &[u8] {
+        if self.heap.is_empty() { self.stack.get(..self.len).unwrap_or(&[]) } else { &self.heap }
+    }
+
+    /// The stack's next `n` bytes, taken, while the output is still there and they fit.
+    fn take(&mut self, n: usize) -> Option<&mut [u8]> {
+        if !self.heap.is_empty() {
+            return None;
+        }
+        let end = self.len.checked_add(n)?;
+        let dst = self.stack.get_mut(self.len..end)?;
+        self.len = end;
+        Some(dst)
+    }
+}
+
+impl Out<u8> for Gather {
+    fn put(&mut self, s: &[u8]) {
+        if self.error.is_some() {
+            return;
+        }
+        if let Some(dst) = self.take(s.len()) {
+            dst.copy_from_slice(s);
+            return;
+        }
+        if self.heap.is_empty() && self.heap.extend_from_slice(self.stack.get(..self.len).unwrap_or(&[])).is_err() {
+            self.error = Some(Errno::ENOMEM);
+            return;
+        }
+        if self.heap.extend_from_slice(s).is_err() {
+            self.error = Some(Errno::ENOMEM);
+        }
+    }
+
+    fn room(&mut self, n: usize) -> Option<&mut [u8]> {
+        if self.error.is_some() {
+            return None;
+        }
+        self.take(n)
     }
 }
 
@@ -1061,17 +1274,23 @@ struct ToWideBuffer {
 }
 
 impl Out<u32> for ToWideBuffer {
+    /// The units that fit before the terminator's place, copied at once; a unit at or past the
+    /// object's size (`slen`, fortified calls) fails the call.
     fn put(&mut self, s: &[u32]) {
-        for &c in s {
-            if self.pos.saturating_add(1) >= self.max {
-                self.truncated = true;
-                return;
-            }
-            if self.pos >= self.slen {
+        let room = self.max.saturating_sub(1).saturating_sub(self.pos);
+        let k = s.len().min(room);
+        if k > 0 {
+            if self.pos.saturating_add(k) > self.slen {
                 crate::ret::chk_fail();
             }
-            conv::out_bytes(self.addr.wrapping_add(self.pos.saturating_mul(4)), 4).copy_from_slice(&c.to_ne_bytes());
-            self.pos = self.pos.saturating_add(1);
+            let dst = conv::out_bytes(self.addr.wrapping_add(self.pos.saturating_mul(4)), k.saturating_mul(4));
+            for (d, &c) in dst.chunks_exact_mut(4).zip(s) {
+                d.copy_from_slice(&c.to_ne_bytes());
+            }
+            self.pos = self.pos.saturating_add(k);
+        }
+        if k < s.len() {
+            self.truncated = true;
         }
     }
 }
@@ -1100,19 +1319,20 @@ pub fn vswprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&
 /// `vasprintf(&s, fmt, ap)`: a fresh `malloc` buffer; `*strp` is set only on success.
 pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (strp, fmt) = (strp?, fmt?);
-    let mut out = Collect(TryVec::new(), None);
+    let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
-    if let Some(e) = out.1 {
+    if let Some(e) = out.error {
         return Err(e);
     }
-    let len = out.0.len();
+    let bytes = out.bytes();
+    let len = bytes.len();
     let buf = caller_alloc::malloc(len.saturating_add(1)).expose_provenance();
     if buf == 0 {
         return Err(Errno::ENOMEM);
     }
     let dst = conv::out_bytes(buf, len.saturating_add(1));
     if let Some((last, body)) = dst.split_last_mut() {
-        body.copy_from_slice(&out.0);
+        body.copy_from_slice(bytes);
         *last = 0;
     }
     if let Some(w) = crate::tb::c_word(strp) {
@@ -1125,16 +1345,17 @@ pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize
 /// terminated, as the reference library leaves it).
 pub fn obstack_vprintf(obs: Option<&mut niji_abi::layout::struct_obstack>, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let (o, fmt) = (obs.ok_or(Errno::EINVAL)?, fmt?);
-    let mut out = Collect(TryVec::new(), None);
+    let mut out = Gather::new();
     let n = format(fmt, flag, ap, &mut out)?;
-    if let Some(e) = out.1 {
+    if let Some(e) = out.error {
         return Err(e);
     }
-    let len = out.0.len();
+    let bytes = out.bytes();
+    let len = bytes.len();
     if o.chunk_limit.saturating_sub(o.next_free) < len {
         crate::heap::obstack_grow_room(o, len);
     }
-    conv::out_bytes(o.next_free, len).copy_from_slice(&out.0);
+    conv::out_bytes(o.next_free, len).copy_from_slice(bytes);
     o.next_free = o.next_free.saturating_add(len);
     Ok(n)
 }

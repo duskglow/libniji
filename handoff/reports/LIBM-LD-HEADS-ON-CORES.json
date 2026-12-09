@@ -1,0 +1,33 @@
+{
+  "task": "LIBM-LD-HEADS-ON-CORES",
+  "result": "x87 sinhl/coshl/tanhl/asinhl/acoshl/atanhl composed on the E/L cores behind one rounding test (wide_core interface, D-10.137): 42.5k-86.6k -> 801-1054 instructions per call, 0 mismatches in 24M 4-mode calls; cycle timing not done (timing host unreachable by ssh)",
+  "branch": "task/libm-ld-heads-on-cores",
+  "head": "7be46a68d",
+  "jobs": [
+    {"host": "keke", "label": "libm-ld-heads-on-cores-gate-2"},
+    {"host": "keke", "label": "libm-ld-heads-on-cores-plants"},
+    {"host": "keke", "label": "libm-ld-heads-on-cores-unit-3"},
+    {"host": "keke", "label": "libm-ld-heads-on-cores-counts-before-2"},
+    {"host": "keke", "label": "libm-ld-heads-on-cores-counts-after"}
+  ],
+  "rulings": [
+    {"item": "x87 cycle timing of the six rows (brief item 5): booking #186 on kotori went active but ssh kotori failed host-key verification from the agent host and from keke; booking cancelled unused", "recommendation": "fix the timing-host ssh route, then time sinhl..atanhl with the periodic timing sweep or a follow-up booking"}
+  ],
+  "informational": [
+    "Fallback rates (10^6 operands per function, 4 modes, half in hard regions): sinhl, coshl, tanhl, asinhl, atanhl 0; acoshl 3e-6. Worst errors 2^-102.6..2^-104.4 against stated bounds 2^-99.3..2^-101.7.",
+    "Still 4-12x glibc by instructions (integer E/L tier plus one quotient); M3 (double-double core) is the next lever and changes only wide_core's bodies.",
+    "Proposed story: _Float128 hyperbolics onto the three-limb tier the same way (they still call mp directly).",
+    "All 179 cbench_libm rows: none above +0.5% instructions (before origin/next 2b0454594 vs after)."
+  ],
+  "refused": [
+    "ssh -o BatchMode=yes kotori true (from keke) and ssh kotori '~/bin/slots-status' (from the agent host): Host key verification failed"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "sinhl cbench_libm per call", "before": 42532, "after": 879, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "coshl cbench_libm per call", "before": 42505, "after": 801, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "tanhl cbench_libm per call", "before": 49376, "after": 843, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "asinhl cbench_libm per call", "before": 86588, "after": 841, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "acoshl cbench_libm per call", "before": 82256, "after": 1054, "unit": "instr/call", "measured": true},
+    {"kind": "perf", "what": "atanhl cbench_libm per call", "before": 76148, "after": 965, "unit": "instr/call", "measured": true}
+  ]
+}

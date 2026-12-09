@@ -1,0 +1,8 @@
+{"task": "GATE-HOST-QUIET",
+ "result": "slots CI-hold patch (switch ~/slots/ci_hold, mei only) with a 16-check test, plant (4 FAIL on unpatched), rollback and measurement plan; deploy, infra-change, canary and the 10-train measurement are the coordinator's (note on #9619)",
+ "branch": "task/gate-host-quiet", "head": "55cc8753a",
+ "jobs": [{"host": "shiki", "label": "gate-host-quiet-slots-tests3"}],
+ "rulings": [{"item": "deploy vm/slots CI hold on mei (infra-change + canary) and own the 10-train measurement", "recommendation": "apply docs/plans/GATE-HOST-QUIET/ci_hold.patch, echo 1 > ~/slots/ci_hold on mei only; decide cap N=2 or revert by the rule in the plan doc"}],
+ "informational": ["vm/test_slots_watch.sh hung >30 min on shiki in the BASE (unpatched) slots run inside a jobrun job (job gate-host-quiet-slots-tests, killed); locally it fails 8 checks identically before and after the patch because of the 15 GB disk floor"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "CI gate host quiet while a train gates (expected light-train gate ~23.5 -> ~18.5 min per GATE-TREND-1209), not yet deployed", "before": null, "after": null, "unit": "min/train", "measured": false}]}

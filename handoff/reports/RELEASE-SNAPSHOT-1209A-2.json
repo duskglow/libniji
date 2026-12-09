@@ -1,0 +1,17 @@
+{"task": "RELEASE-SNAPSHOT-1209A-2",
+ "result": "snapshot 2026-12-08.2 of cd0fe2543 SNAPSHOT-READY (112 pass, 0 new) after the ruled plants/hc kit fixes; staged; Yohane probes p1-p6 + ISO-2022-JP/UTF-7 pass",
+ "branch": "task/release-snapshot-1209a-2",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "release-snapshot-1209a-2-gate2"},
+          {"host": "mei", "label": "release-snapshot-1209a-2-plants"}],
+ "rulings": [],
+ "informational": [
+   "OPTIONAL owed story: form.py treats x86_64-linux-gnu/<h> as <h> for installed header sets (ruling #9499)",
+   "OPTIONAL: detect a sysroot-prefix loader by its interpreter search path instead of substrings (ruling #9436)",
+   "start-up +2 user page faults per process since 12-08.1 (instr -248); no decision records them (team post #51)",
+   "kit lint after this leg's edits: only run outputs flagged (debs.sha, gai test-oracle stamps), no input"],
+ "refused": [],
+ "impact": [
+   {"kind": "unblock", "what": "Yohane rpcbind: <nss.h> __nss_configure_lookup prototype in a validated snapshot (p6 compiles with -Werror=implicit-function-declaration)", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "correctness", "what": "snapshot header_check on installed headers (FAIL count, harness fix)", "before": 48, "after": 0, "unit": "failed units", "measured": true},
+   {"kind": "tooling", "what": "check-system.sh loader-prefix check no longer fails real system loaders (D-27.102 vendor dir excepted)", "before": null, "after": null, "unit": null, "measured": true}]}

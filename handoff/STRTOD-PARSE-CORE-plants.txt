@@ -1,0 +1,30 @@
+# STRTOD-PARSE-CORE plants: each breaks one step of the float-parse core (D-8.13); the core's
+# agreement tests against the big-number path (forms, hard cases, generated and random inputs,
+# near-midpoint cuts) must catch it.
+lead-zeros-counted | crates/core/src/num/parse.rs | lit:    let first = i; ==>     let first = start; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+dropped-digit-ignored | crates/core/src/num/parse.rs | perl:s/(e10 \+= 1;\n\s+)truncated \|= d != 0;/$1truncated |= false;/ | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+fraction-exponent | crates/core/src/num/parse.rs | lit:        e10 -= taken as i64; ==> | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+fraction-zeros-exponent | crates/core/src/num/parse.rs | lit:            e10 -= (i - frac) as i64; ==> | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+radix-first-unit-only | crates/core/src/num/parse.rs | lit:radix.len() == 1 || s.get(i..) ==> radix.len() >= 1 || s.get(i..) | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+clinger-f64-bound | crates/core/src/num/parse.rs | lit:w <= 1 << 53, ==> w <= 1 << 54, | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+clinger-f32-range | crates/core/src/num/parse.rs | lit:const EXACT_POW10_F32: [f32; 11] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10]; ==> const EXACT_POW10_F32: [f32; 12] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11]; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+truncated-error-bound | crates/core/src/num/parse.rs | lit:let err: u128 = if truncated { (1u128 << (64 + lz)) + 3 } else { 2 }; ==> let err: u128 = 2; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+dyadic-reported-inexact | crates/core/src/num/parse.rs | lit:return Some(round(neg, u128::from(quo), q, false, fmt, mode)); ==> return Some(round(neg, u128::from(quo), q, true, fmt, mode)); | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+exact-sticky-dropped | crates/core/src/num/parse.rs | lit:return Some(round(neg, h, e2, lo as u64 != 0, fmt, mode)); ==> return Some(round(neg, h, e2, false, fmt, mode)); | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+exact-range-past-55 | crates/core/src/num/parse.rs | lit:(0..=55).contains ==> (0..=60).contains | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+guard-bit-missing | crates/core/src/num/parse.rs | lit:let below = 128 - h.leading_zeros() - fmt.prec - 1; ==> let below = 128 - h.leading_zeros() - fmt.prec + 1; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+low-half-dropped | crates/core/src/num/parse.rs | lit:let h = hi + (lo >> 64); ==> let h = hi; | cargo test -p niji --lib num::parse | msg:num::parse::tests::.*FAILED|panicked
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lead-zeros-counted: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# dropped-digit-ignored: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# fraction-exponent: CAUGHT, caught by niji num::parse::tests::decimal_matches_rust_parsing
+# fraction-zeros-exponent: CAUGHT, caught by niji num::parse::tests::fast_paths_match_rust_parsing
+# radix-first-unit-only: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# clinger-f64-bound: CAUGHT, caught by niji num::parse::tests::fast_paths_match_rust_parsing
+# clinger-f32-range: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_random_inputs
+# truncated-error-bound: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# dyadic-reported-inexact: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_generated_strings
+# exact-sticky-dropped: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# exact-range-past-55: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# guard-bit-missing: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases
+# low-half-dropped: CAUGHT, caught by niji num::parse::tests::core_agrees_with_big_path_on_forms_and_hard_cases

@@ -641,6 +641,12 @@ impl<'a> Object<'a> {
         self.has_canonical_plt() && self.symtab.get(i).is_ok_and(|s| canonical_plt(&s))
     }
 
+    /// The version tables `Object::build` checked with `versym` (`None` without `versym`, or when a
+    /// count does not fit 32 bits).
+    pub(crate) fn versions(&self) -> Option<Versions<'a>> {
+        self.vers
+    }
+
     /// The dynamic section the view reads.
     #[must_use]
     pub fn dynamic(&self) -> Dynamic<'a> {
