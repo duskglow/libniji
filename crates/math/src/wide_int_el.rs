@@ -257,6 +257,36 @@ fn ln_poly(w: u128, neg: bool) -> u128 {
     s128(1 << 127, mulhi(w, h) >> 13) // 1, units 2^-127
 }
 
+/// The E core for [`crate::wide_core`]: `e^x` (`minus_one`: `e^x − 1`) for the exact `x =
+/// ±m·2^e`, `m` in `[2^63, 2^64)`, `2^-70 <= |x| < 2^14`: steps E1-E4 (`e^x` within `2^-110.4`,
+/// `e^x − 1` within `2^-101.8` relative).
+pub(crate) fn exp_e(neg: bool, m: u64, e: i32, minus_one: bool) -> Option<Fix> {
+    exp_fix(neg, m, e, C_E, 120, minus_one)
+}
+
+/// The L core's `ln(1 + v)` for [`crate::wide_core`], `v = m·2^e > 0` with `m` in `[2^127,
+/// 2^128)` (all 128 bits may be set: `v` is itself an approximation). Within `2^-101.2` relative
+/// of `ln(1 + v)` for this `v`:
+/// * `v < 2^-7`: steps L2-L4 on `Y = 1 + v` (units `2^-127`, `v`'s lower bits dropped) with the
+///   full `v` as L4 (a)'s exact factor: below `2^-13` that is L4 (a) (`2^-103.2`); above, the
+///   dropped bits are `2^-127` absolute against `|ln(1 + v)| >= 2^-13.01` (`2^-114`).
+/// * `v >= 2^-7`: `1 + v` to 127 bits (one bit of `m` dropped above 1, the 1 dropped above `2^127`:
+///   `2^-127` relative) through [`ln_fix`], whose step L1 keeps 111 bits: `2^-110` absolute against
+///   `ln(1 + v) >= 2^-7.01`, `2^-103` relative, plus L4's `2^-101.8`.
+pub(crate) fn ln1p_wide(m: u128, e: i32) -> Fix {
+    if e + 128 <= -7 {
+        let y = (1u128 << 127) + m.checked_shr((-e - 127) as u32).unwrap_or(0); // shift >= 8
+        return ln_core(y, 0, 0, Some((m, e)));
+    }
+    let (t, q) = if e + 128 <= 0 {
+        ((1 << 126) + (m >> (-e - 126)), -126) // 2^-7 <= v < 1: e in [-134, -128], shift 2..=8
+    } else {
+        let one = u32::try_from(-e - 1).ok().and_then(|s| 1u128.checked_shl(s)).unwrap_or(0); // 1 in units 2^(e + 1)
+        ((m >> 1) + one, e + 1) // v >= 1: one <= 2^126, no carry out
+    };
+    ln_fix(t, q)
+}
+
 /// `ln(1 + x)` for `x > −1`: `|x| < 2^-7` runs L2-L4 on `1 + x` with the exact `x`; otherwise
 /// `1 + x` exactly (below `2^47`) or to 111 bits through [`ln_fix`].
 fn log1p_fix(neg: bool, m: u64, e: i32) -> Option<Fix> {

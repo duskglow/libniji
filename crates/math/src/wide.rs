@@ -26,6 +26,7 @@ use crate::fused;
 use crate::mp::{self, Mp};
 use crate::status::{Rounding, Status};
 use crate::trig::elem_round_below;
+use crate::wide_core::{self, V};
 use crate::wide_dd;
 use crate::wide_int;
 use crate::wide_int_el;
@@ -772,6 +773,65 @@ fn odd_special<F: Float>(x: F, inf_is_one: bool) -> Result<Num, (F, Status)> {
     }
 }
 
+// The x87 heads compose the cores of [`wide_core`] (D-10.137): each states its bound as the sum
+// of the core and arithmetic bounds listed there, all below `2^-99` against the rounding test's
+// `2^-92`, and ends in its one rounding test; `mp` is reached only when that test cannot decide.
+
+/// `sinh a`, `a = |x|` exact in `[2^-34, 11400]`: `(u + u/(1 + u))/2` with `u = e^a − 1 > 0`; the
+/// terms are `e^a − 1` and `1 − e^-a`, both positive (no cancellation for any `a`). Bound: `u`
+/// `2^-101.8` (E); `1 + u` at most `u`'s, plus `2^-125`; the quotient adds both and `2^-101.8`
+/// (div); the sum keeps the larger and adds `2^-125`: `3·2^-101.8 + 2^-123 < 2^-100.2`.
+pub(crate) fn sinh_core(a: V) -> Option<V> {
+    let u = wide_core::expm1(a)?;
+    let q = wide_core::div(u, wide_core::add(u, wide_core::ONE));
+    Some(wide_core::add(u, q).ldexp(-1))
+}
+
+/// `cosh a` as for [`sinh_core`]: `(e + 1/e)/2`, `e = e^a`. Bound: `e` `2^-110.4` (E); `1/e`
+/// that and `2^-101.8` (div); the sum `2^-101.8 + 2^-110.4 + 2^-125 < 2^-101.7`.
+pub(crate) fn cosh_core(a: V) -> Option<V> {
+    let e = wide_core::exp(a)?;
+    Some(wide_core::add(e, wide_core::div(wide_core::ONE, e)).ldexp(-1))
+}
+
+/// `tanh a`, `a` exact in `[2^-34, 23.5]`: `u/(u + 2)`, `u = e^(2a) − 1 > 0` (`2a` exact). Bound:
+/// `u` `2^-101.8` (E); `u + 2` at most `u`'s plus `2^-125`; the quotient `2·2^-101.8 + 2^-101.8 +
+/// 2^-125 < 2^-100.2`.
+pub(crate) fn tanh_core(a: V) -> Option<V> {
+    let u = wide_core::expm1(a.ldexp(1))?;
+    Some(wide_core::div(u, wide_core::add(u, wide_core::TWO)))
+}
+
+/// `asinh a = ln(1 + w)`, `w = a + a²/(1 + √(1 + a²))`, `a = |x| >= 2^-34` (every term positive).
+/// Bound: `a²` `2^-126`, `1 + a²` `2^-124.4`; the root `2^-100.3` plus half that; `1 + √` adds
+/// `2^-125`; the quotient adds `a²`'s and `2^-101.8`: `2^-99.86`; `w` keeps it (`+2^-125`); L
+/// passes it and adds `2^-101.2`: `2^-99.86 + 2^-101.2 < 2^-99.3`.
+pub(crate) fn asinh_core(a: V, hw: impl Fn(f64) -> f64) -> Option<V> {
+    let a2 = wide_core::mul(a, a);
+    let s = wide_core::sqrt(wide_core::add(a2, wide_core::ONE), hw)?;
+    let q = wide_core::div(a2, wide_core::add(s, wide_core::ONE));
+    Some(wide_core::ln1p(wide_core::add(a, q)))
+}
+
+/// `acosh x = ln(1 + w)`, `w = t + √(t(2 + t))`, `t = x − 1 > 0` (exact below `2^127`, else
+/// `2^-126`). Bound: `2 + t` `2^-124.4`, the product `2^-123.4`; the root `2^-100.3` plus half
+/// that; `w` keeps the larger (`+2^-125`); L adds `2^-101.2`: `2^-100.3 + 2^-101.2 < 2^-99.6`.
+pub(crate) fn acosh_core(t: V, hw: impl Fn(f64) -> f64) -> Option<V> {
+    let s = wide_core::sqrt(wide_core::mul(t, wide_core::add(t, wide_core::TWO)), hw)?;
+    Some(wide_core::ln1p(wide_core::add(t, s)))
+}
+
+/// `atanh a = ln(1 + q)/2`, `q = 2a/(1 − a)`, `a = |x|` in `[2^-34, 1)` (`1 − a` exact). Bound: the
+/// quotient `2^-101.8`; L passes it and adds `2^-101.2`: `2^-100.5`.
+pub(crate) fn atanh_core(a: V, one_minus_a: V) -> V {
+    wide_core::ln1p(wide_core::div(a, one_minus_a).ldexp(1)).ldexp(-1)
+}
+
+/// A head's core result rounded in `mode` with the operand's sign (`odd`), or `None` for `mp`.
+fn on_cores<F: Float>(v: Option<V>, neg: bool, mode: Rounding) -> Option<(F, Status)> {
+    v.and_then(|v| wide_core::round::<F>(v.signed(neg), mode))
+}
+
 /// `sinh(x)`.
 pub fn sinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     let n = match odd_special(x, false) {
@@ -783,6 +843,11 @@ pub fn sinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(n.neg, mode);
+    }
+    if wide_core::serves::<F>() {
+        if let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+            return r;
+        }
     }
     approx(signed(mp::sinh_cosh(value(&n).abs()).0, n.neg), mode)
 }
@@ -804,6 +869,11 @@ pub fn cosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(false, mode);
     }
+    if wide_core::serves::<F>() {
+        if let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
+            return r;
+        }
+    }
     approx(mp::sinh_cosh(value(&n).abs()).1, mode)
 }
 
@@ -820,18 +890,33 @@ pub fn tanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > f64::from(F::PREC + 3) * 0.35 {
         return near_one(n.neg, false, mode);
     }
+    if wide_core::serves::<F>() {
+        if let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+            return r;
+        }
+    }
     let (s, c) = mp::sinh_cosh(value(&n).abs());
     approx(signed(s.div(c), n.neg), mode)
 }
 
 /// `asinh(x)` = ln(1 + w), `w = |x| + x²/(1 + √(1 + x²))`.
 pub fn asinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
+    asinh_sqrt(x, mode, wide_int::arc::soft_sqrt)
+}
+
+/// [`asinh`] with the `double` square root `sqrt` for the x87 cores (as for [`asin_sqrt`]).
+pub fn asinh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> (F, Status) {
     let n = match odd_special(x, false) {
         Ok(n) => n,
         Err(r) => return r,
     };
     if cubic_tiny::<F>(&n) {
         return near_x(&n, false, mode); // x − x³/6
+    }
+    if wide_core::serves::<F>() {
+        if let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
+            return r;
+        }
     }
     let a = value(&n).abs();
     let one = Mp::from_i64(1);
@@ -842,6 +927,11 @@ pub fn asinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
 
 /// `acosh(x)` = ln(1 + t + √(t(2 + t))), `t = x − 1`.
 pub fn acosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
+    acosh_sqrt(x, mode, wide_int::arc::soft_sqrt)
+}
+
+/// [`acosh`] with the `double` square root `sqrt` for the x87 cores (as for [`asin_sqrt`]).
+pub fn acosh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> (F, Status) {
     let n = float::decode(x);
     if let Some(r) = elem::nan_in(&n) {
         return r;
@@ -856,6 +946,11 @@ pub fn acosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if v == one {
         return (float::zero(false), Status::OK);
+    }
+    if wide_core::serves::<F>() {
+        if let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
+            return r;
+        }
     }
     let t = v.sub(one);
     let root = t.mul(Mp::from_i64(2).add(t)).sqrt();
@@ -880,6 +975,12 @@ pub fn atanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     }
     if cubic_tiny::<F>(&n) {
         return near_x(&n, true, mode); // x + x³/3
+    }
+    if wide_core::serves::<F>() {
+        let v = wide_core::one_minus(&n).map(|om| atanh_core(wide_core::of(&n).signed(false), om));
+        if let Some(r) = on_cores::<F>(v, n.neg, mode) {
+            return r;
+        }
     }
     let q = a.ldexp(1).div(one.sub(a));
     approx(signed(mp::ln1p(q).ldexp(-1), n.neg), mode)

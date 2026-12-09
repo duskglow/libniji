@@ -137,6 +137,7 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/wide_int_el.rs", "wide_int_el::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad.rs", "wide_int::quad::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/arc.rs", "wide_int::arc::tests::arc_tier_agrees_with_the_wide_route_long", Group::Long),
+    lib("crates/math/src/wide_core.rs", "wide_core::tests::heads_on_cores_agree_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/arc.rs", "wide_int::quad::arc::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/explog.rs", "wide_int::quad::explog::tests::tier_agrees_with_the_wide_route_long", Group::Long),
     lib("crates/math/src/wide_int/quad/arc.rs", "wide_int::quad::arc::tests::arc_sine_agrees_with_the_wide_route_long", Group::Long),

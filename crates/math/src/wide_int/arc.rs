@@ -171,7 +171,7 @@ fn dbl(v: u64) -> f64 {
 }
 
 /// Step 1: `(n/d)·2^126` for `n`, `d` in `[2^127, 2^128)`, in `(2^125, 2^127)`.
-fn div(n: u128, d: u128) -> u128 {
+pub(crate) fn div(n: u128, d: u128) -> u128 {
     let dh = (d >> 64) as u64;
     let v = big_u64(TWO115 / dbl(dh >> 11)); // ≈ 2^126/dh, in (2^62, 2^63]
     let q0 = mulhi64((n >> 64) as u64, v); // ≈ (n/d)·2^62
@@ -202,7 +202,7 @@ fn root_seed(w: u128, hw: impl Fn(f64) -> f64) -> (u64, f64) {
 
 /// Step 2: `√w·2^64` for `w` in `[2^126, 2^128 − 2^60]` (no overflow of the result), and the
 /// seed's reciprocal `2^127/s0` (a `double` within `2^-50.99`; step 3 scales it into its index).
-fn sqrt(w: u128, hw: impl Fn(f64) -> f64) -> (u128, f64) {
+pub(crate) fn sqrt(w: u128, hw: impl Fn(f64) -> f64) -> (u128, f64) {
     let (s0, vd) = root_seed(w, hw);
     let r = w.wrapping_sub(u128::from(s0) * u128::from(s0)) as i128; // w − s0², |r| < 2^78
     let c = mul_wide(r.unsigned_abs(), big_u64(vd)); // r·2^63/s0 (vd in [2^63, 2^64])
