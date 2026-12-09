@@ -2192,6 +2192,7 @@ const XTASK_TOOLS: &[(&str, &str)] = &[
     ("table_keys", "the table key check of spec/tools/table_keys.tsv (static: table-keys)"),
     ("abi_versions", "the versions tables against their additions and reference digest (static: abi-versions)"),
     ("abi_prototypes", "the prototypes table against its additions and reference digest (static: abi-prototypes)"),
+    ("abi_additions", "the layouts and enumerators tables against their hand-kept additions (static: abi-additions)"),
     ("codemap", "the code map view (static: codemap)"),
     ("compat_plan", "the compat dispatch table check (static: compat-plan)"),
     ("compatprobe", "the compat probe list check (static: compat-probes)"),
