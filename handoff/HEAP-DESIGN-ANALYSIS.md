@@ -16,7 +16,13 @@
 * Exact next step: the owner rules D1 to D5; then HEAP-GROWTH-IN-PLACE (re-scoped to G, with the probe's grow rows as
   acceptance) and LS-HEAP-FOOTPRINT (M) can be briefed.
 
-## Refresh state (2026-12-09 ~01:30Z)
+## Final state (leg 2, 2026-12-09 ~01:45Z)
+
+* `heap-design-analysis-gate` (leg 1) ran on the stale role sync a64ca0299 and was red on lab-names only (fixed in
+  4c95f5d60). Leg 2 re-synced the role (tree c218a9323, head b698fa74d) and ran `heap-design-analysis-gate2` on keke:
+  rc 0, `affected: ok`. Run complete; nothing left to do for this story but the owner's rulings D1 to D5.
+
+## Refresh state (2026-12-09 ~01:30Z, superseded by the final state above)
 
 * Plan and handoff are complete and pushed. Head 4c95f5d60 + this handoff commit (prose only).
 * Gate `heap-design-analysis-gate` on keke (role n4): started by `jobrun heap-design-analysis-gate gate -- ~/bin/gate 16G cargo xtask affected --run`, still QUEUED for a slot at 01:18Z. The role was synced at a64ca0299; the later commits change only docs/ and handoff/ (prose).
