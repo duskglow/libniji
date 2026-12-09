@@ -1,0 +1,11 @@
+{"task": "SPEC-ABI-TABLES-REPRO",
+ "result": "layouts.tsv and enumerators.tsv now regenerate from abi_extract.py --layouts-only (row set equal, 2nd run byte-identical; only type order changed); hand-kept rows in two additions files, p_type generator bug fixed, new static check abi-additions; plants 6 CAUGHT + 1 caught by exit status only; direct gate job still queued (PENDING)",
+ "branch": "task/spec-abi-tables-repro",
+ "head": "HEADSHA",
+ "jobs": [{"host": "mei", "label": "spec-abi-tables-plants"}, {"host": "mei", "label": "spec-abi-tables-gate"}],
+ "rulings": [],
+ "informational": ["gen-enum plant: WARN-NO-MSG (judged by exit status; the cmp output did not match the msg regex, plant still failed the command)",
+                   "spec/abi/PROVENANCE is train-owned and was not regenerated; fragment spec/abi/provenance.d/SPEC-ABI-TABLES-REPRO.txt added",
+                   "hand-kept shallower rows (_fpstate, _libc_fpstate, group_source_req, La_x86_64_regs) could take the probe's deeper rows in a later story; it would change generated headers"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "layouts.tsv/enumerators.tsv regeneration: rows differing from the committed tables", "before": 1657, "after": 0, "unit": "rows (436+221 layouts, 1068+3 enumerators; order-only change remains)", "measured": true}]}
