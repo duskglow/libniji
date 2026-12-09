@@ -1,0 +1,16 @@
+{
+  "task": "RELEASE-SNAPSHOT-1209C-2",
+  "result": "COMPLETE: snapshot-ready at e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 (snapshot 2026-12-09.2 records; CI conflict with 1209B's A-53..A-58 and 12-08.2 notes resolved by merging origin/next)",
+  "branch": "task/release-snapshot-1209c-2",
+  "head": "45b6533a2",
+  "jobs": [{"host": "mei", "label": "release-snapshot-1209c-2-gate"}],
+  "rulings": [],
+  "informational": [
+    "head is the code head (the merge); later commits on the branch add only handoff/ files",
+    "allowed.toml after the merge: A-53..A-58 (1209B) then A-59..A-61 (1209C), 61 unique ids; next free A-id A-62"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "RELEASE-SNAPSHOT-1209C's records (A-59..A-61, 12-09.1 release notes) mergeable onto next", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

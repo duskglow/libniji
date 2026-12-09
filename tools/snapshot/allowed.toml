@@ -523,3 +523,30 @@ text = '^KCOUNT +(pie[03]|time) +glibc +user\[instr_median +(100874|100876|13611
 serial = '^2026-12-09\.1$'
 reason = "the reference's kstart rows on Zen 1 moved their median back by 2 to 4 instructions (pie0 100876 -> 100874, pie3 136114 -> 136110, time 103016 -> 103013), with instr_min and page faults unchanged: run-to-run spread of the median, the inverse of A-52 (as A-16, A-19, A-36, A-38 and A-43)"
 ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-59"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((588424|589936) bytes\); debug files installed: 26$'
+serial = '^2026-12-09\.2$'
+reason = "the loader's debug file 588424 -> 589936 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 566082d1cd43ce5e... at 2026-12-09.1, cba1d2aabeabc1d9... at 2026-12-09.2; ld.so links niji-rt, whose heap changed with LS-HEAP-FOOTPRINT-2), so its debug file changes size, as A-17, A-21, A-40, A-49 and A-54"
+ref = "RELEASE-SNAPSHOT-1209C"
+
+[[allow]]
+id = "A-60"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155600|240446|166556|233060|155617|240463|166573|233077) +instr_min +(155620|240589|166576|155637|240606|166593|155600|240446|166556|233060|155617|240463|166573|233077) +instr_max +N +faults_median +(51|52|55|56|65|66) '
+serial = '^2026-12-09\.2$'
+reason = "libniji start-up on Zen 1: +17 user instructions and -1 user page fault on every row: startup min pie0 155620 -> 155637, pie3 240589 -> 240606, time 166576 -> 166593, faults 52/66/56 -> 51/65/55; kstart median pie0 155600 -> 155617, pie3 240446 -> 240463, time 166556 -> 166573; rstart pie0 155600 -> 155617, res0 233060 -> 233077 (faults 56 -> 55); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-09.1's products at exactly 2026-12-09.1's own values and the reference's rows did not move, so the move is the libraries, not the host. The only start-up-reachable code change between the heads is crates/rt/src/heap.rs (LS-HEAP-FOOTPRINT-2, linked into libc.so.6 and ld.so); not measured per story"
+ref = "RELEASE-SNAPSHOT-1209C"
+
+[[allow]]
+id = "A-61"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155804|240665|166731|233452|155821|240682|166748|233469) +instr_min +(155824|240831|166751|155841|240848|166768|155804|240665|166731|233452|155821|240682|166748|233469) +instr_max +N +faults_median +(51|52|54|55|56|65|66) '
+serial = '^2026-12-09\.2$'
+reason = "libniji start-up on Skylake-SP: +17 user instructions and -1 user page fault on every row: startup pie0 155824 -> 155841, pie3 240831 -> 240848, time 166751 -> 166768, faults 52/66/55 -> 51/65/54; kstart pie0 155804 -> 155821, pie3 240665 -> 240682, time 166731 -> 166748; rstart pie0 155804 -> 155821, res0 233452 -> 233469 (faults 56 -> 55); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.1's products unchanged (startup pie0 155824, kstart pie0 155804): the libraries, as A-60 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1209C"
