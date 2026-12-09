@@ -1,0 +1,12 @@
+{"task": "DL-NAMESPACES-2",
+ "result": "next merged into the dlmopen branch (dlopen.rs conflict resolved: namespace scopes with next's symbol memo; the vDSO's name answered in namespace 0 only, probe N-12); in-namespace dlopen(RTLD_GLOBAL) probed per ruling #9432 and kept refused 'invalid mode'; 11 plants",
+ "branch": "task/dl-namespaces-2",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "dl-namespaces-2-gate-1"}, {"host": "mei", "label": "dl-namespaces-2-plants-1"}],
+ "rulings": [],
+ "informational": ["RTLD_NOLOAD when no file is found (namespace 0 too): libniji returns NULL with no dlerror text; the reference sets '<name>: cannot open shared object file: No such file or directory'. Not namespace-specific; check 28 asserts only the NULL; a follow-up would search for the file on a NOLOAD miss",
+                   "TLS module ids across namespaces (probe N-8) not tested here"],
+ "refused": [],
+ "impact": [{"kind": "unblock", "what": "dlmopen branch mergeable again (CI conflict with next resolved)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "correctness", "what": "dlopen/dlmopen of linux-vdso.so.1 into a namespace other than 0 searches for a file as the reference does (probe N-12)", "before": null, "after": null, "unit": null, "measured": true},
+            {"kind": "coverage", "what": "s27_1_c_2 checks 28-29 and 33-35; 11 plants on the merged head", "before": null, "after": null, "unit": null, "measured": true}]}
