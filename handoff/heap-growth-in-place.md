@@ -24,7 +24,10 @@ plants `handoff/plants/HEAP-GROWTH-IN-PLACE.plants`, record D-3.31.
 | ls-l-enUS | 3292 = 3292 | 3682 -> 3672 |
 | sed-s | 226 -> 227 (+1) | 261 -> 260 |
 instructions:u: du -0.25%, others within +-0.01%. Both verdicts PASS (dynamic was red on du before this story).
-Gate (affected), plants (9/9 caught), start-up pair: jobs heap-growth-in-place-3-gate, -plants, -startup.
+Gate (affected), plants (9/9 caught), start-up checks (13 layout contracts, full-profile hot_text_products): jobs
+heap-growth-in-place-3-gate, -plants, -startup-2. Job -startup (full `cargo xtask test`) was stopped after its layout
+contracts held: s19_1_f_0 ("case orphaned", terminal clauses) failed once there under the full suite; it also failed in
+an unrelated job on this host and passed 10 of 10 alone on this head (job -s19). Not heap code.
 
 ## sed-s static +1: the cause on the merged head (corrects run 2's)
 Not `niji_guard_begin` this time (0x715900 -> 0x716100, same 64 KiB window). Pagemap/perf diff

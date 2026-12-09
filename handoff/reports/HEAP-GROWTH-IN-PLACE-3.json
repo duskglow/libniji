@@ -8,14 +8,15 @@
     {"host": "keke", "label": "heap-growth-in-place-3-plants"},
     {"host": "keke", "label": "heap-growth-in-place-3-counts-static"},
     {"host": "keke", "label": "heap-growth-in-place-3-counts"},
-    {"host": "keke", "label": "heap-growth-in-place-3-startup"}
+    {"host": "keke", "label": "heap-growth-in-place-3-startup-2"}
   ],
   "rulings": [
     {"item": "sed-s static page faults 226 -> 227 vs next (+1 per run): on the merged head the cause is hot-group growth (refill +410 B, make_current +290 B) moving fill_u8 across the 0x420000 fault-around edge and fwrite_unlocked into the next 64 KiB window, not niji_guard_begin as stated in #9651; dynamic sed-s 261 -> 260", "recommendation": "accept under #9651 (same class: text growth across a window edge); follow-up on the post-series list: an out-of-line frontier step measured on static sed-s/ls faults"}
   ],
   "informational": [
     "Run 2's sed-s cause (niji_guard_begin crossing 0x710000) does not hold after the merge with next: niji_guard_begin moves 0x715900 -> 0x716100 inside one window; perf page-fault diff shows new pages 0x420 (fill_u8 straddling the edge) and 0x6c5/0x6d0 split.",
-    "Start-up bins (developer-flow 9): hot functions refill +410 B and make_current +290 B in static sed; reuse_partial is outside the hot group."
+    "Start-up bins (developer-flow 9): hot functions refill +410 B and make_current +290 B in static sed; reuse_partial is outside the hot group.",
+    "s19_1_f_0 (terminal clauses, 'case orphaned', child exit 1 after about 8.8 s, its 8000 ms report wait) failed once in the full cargo xtask test on this head (job heap-growth-in-place-3-startup, stopped after its 13 layout contracts held); it failed the same way in an unrelated job on the same host (an older tree) and passed 10 of 10 alone on this head at load 21 (job heap-growth-in-place-3-s19). Intermittent under the full suite's parallel load; not heap code."
   ],
   "refused": ["a Bash command with a heredoc (cat > file <<'X'), refused by the no-heredoc hook; used the Write tool instead"],
   "impact": [
