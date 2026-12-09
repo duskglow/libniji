@@ -1036,6 +1036,10 @@ impl Heap {
         if uz(old >> 32) >= need {
             return;
         }
+        // A slab that outgrew its slot (taken again for a class with more blocks) gets a whole
+        // chunk, which every class fits: it moves once at most, so a program whose slabs change
+        // class often does not spend the top and then pay the gap search on every take (du).
+        let need = if old == 0 { need } else { CHUNK_UNITS };
         let top = &pages.words(base + SEG_BITS_TOP, 1)[0];
         let at = uz(top.load(Relaxed)).next_multiple_of(need);
         let last = (SLABS - 1) * CHUNK_UNITS;
