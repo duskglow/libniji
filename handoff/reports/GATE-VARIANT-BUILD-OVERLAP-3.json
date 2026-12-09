@@ -1,0 +1,11 @@
+{"task": "GATE-VARIANT-BUILD-OVERLAP-3",
+ "result": "re-verified the train's variant prebuild (no code change): -2's red was its hand-back naming dropped labels with the role on an older head; clippy, static, xtask so + tests and 6 of 6 plants green on keke; merges cleanly with next; NEXTEST-TAIL-SHARD (landed since) leaves the prebuild's trigger intact",
+ "branch": "task/gate-variant-build-overlap-3", "head": "f5edbb0c6",
+ "jobs": [{"host": "keke", "label": "gate-variant-build-overlap-3-xtask"}, {"host": "keke", "label": "gate-variant-build-overlap-3-plants"}],
+ "rulings": [],
+ "informational": ["affected escalates to FULL (xtask): the train's; ran cargo xtask precheck-level checks (clippy, static), cargo xtask so + cargo test -p xtask and the plants",
+                   "a role synced with --base equal to the head (the stacked branch) makes cargo xtask affected select nothing (0 changed files), because the role has no git and takes its changed files from the sync base; this branch was resynced with --base origin/next",
+                   "NEXTEST-TAIL-SHARD landed after the one measured heavy train, so the 166 s figure predates it; the post-landing CI comparison measures both together"],
+ "refused": [],
+ "impact": [{"kind": "perf", "what": "heavy CI train: test-sets + native setup + interposed + native-examples (one train vs median of 24 heavy trains; measured by GATE-VARIANT-BUILD-OVERLAP-2)", "before": 366, "after": 166, "unit": "s", "measured": false},
+            {"kind": "perf", "what": "native-examples step on a heavy train with its release example built ahead", "before": 74, "after": null, "unit": "s", "measured": false}]}
