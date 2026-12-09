@@ -1615,6 +1615,23 @@ impl Heap {
         true
     }
 
+    /// [`Heap::refill`] of class `c` whose current slab `s` is full only up to its touched
+    /// frontier, `end` bitmap words: the class's partial slab when it has a word of written free
+    /// blocks ([`Heap::reuse_partial`]), else `s`'s next word. Apart from `refill`, which every
+    /// program runs at its first allocation of a class (start-up text): this runs only once a
+    /// slab's opened words are full, so its bytes stay out of the start-up windows
+    /// (RELEASE-WINDOWS-HEADROOM: inline, `refill` grew by 410 bytes with them).
+    #[cold]
+    #[inline(never)]
+    fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
+        if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+            let bits = &self.record(pages, s).head[R_BITS];
+            bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
+            k.set_class(c, K_END, w64(end + 1));
+            k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+        }
+    }
+
     /// The current slab of class `c` is full (or absent): make another current. Pending
     /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
     /// current slab full only up to its touched frontier opens its next word instead, or makes
@@ -1626,12 +1643,7 @@ impl Heap {
         if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
             let end = uz(k.class(c, K_END));
             if end < blocks(c).div_ceil(64) {
-                if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
-                    let bits = &self.record(pages, s).head[R_BITS];
-                    bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
-                    k.set_class(c, K_END, w64(end + 1));
-                    k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
-                }
+                self.grow_in_place(pages, k, c, s, end);
                 return Some(());
             }
         }
