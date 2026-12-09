@@ -2136,6 +2136,37 @@ impl<'a> GnuHash<'a> {
     ///
     /// [`ElfError::HashIndex`] for a bucket below `symoffset` or a chain that runs past the mapped bytes.
     pub fn symbol_count(&self) -> Result<u32, ElfError> {
+        if let Some(n) = self.symbol_count_last_bucket() {
+            return Ok(n);
+        }
+        self.symbol_count_scan()
+    }
+
+    /// [`GnuHash::symbol_count`] when the last non-empty bucket is the highest, as linkers lay the
+    /// chains out in bucket order (LD-START-TABLE-WALKS: the min and max of every bucket cost the C
+    /// library's start about 11k instructions on a CPU without unsigned vector compares). Its chain is
+    /// walked first; then one branch-free pass checks every bucket is empty or inside
+    /// [`symoffset`, count): then no bucket is higher than the candidate's chain end, so the highest
+    /// bucket's chain ends at the same word and the answer is the scan's. `None` for anything else
+    /// (big-endian, a candidate below `symoffset`, a chain error, a bucket outside the range): the scan
+    /// answers, errors included, as before.
+    fn symbol_count_last_bucket(&self) -> Option<u32> {
+        let b = self.bucket_bytes().filter(|_| !self.be)?;
+        let top = b.rchunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().unwrap_or_default())).find(|&v| v != 0);
+        let Some(top) = top else { return Some(self.symoffset) };
+        if top < self.symoffset {
+            return None;
+        }
+        let mut last = top;
+        for e in (GnuChain { h: *self, next: top, done: false }) {
+            last = e.ok()?.sym;
+        }
+        let count = last.checked_add(1)?;
+        buckets_inside(b, self.symoffset, count).then_some(count)
+    }
+
+    /// [`GnuHash::symbol_count`] by the highest bucket over all of them.
+    fn symbol_count_scan(&self) -> Result<u32, ElfError> {
         // The buckets as one slice, scanned in one branch-free pass for the highest bucket and the
         // lowest non-empty one (LD-OBJECT-ONCE: the per-bucket reads, each with its own range
         // checks, were a tenth of a dynamic start for the C library's table). A bucket below
@@ -2182,6 +2213,18 @@ impl<'a> GnuHash<'a> {
         }
         Ok(top)
     }
+}
+
+/// Whether every little-endian bucket word in `b` is 0 (empty) or inside [`symoffset`, `count`)
+/// (`count` above `symoffset`). No branch per bucket: two compares OR-ed into one flag.
+fn buckets_inside(b: &[u8], symoffset: u32, count: u32) -> bool {
+    let span = count.wrapping_sub(symoffset);
+    let mut out = 0u32;
+    for w in b.chunks_exact(4) {
+        let v = u32::from_le_bytes(w.try_into().unwrap_or_default());
+        out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) >= span);
+    }
+    out == 0
 }
 
 /// The highest of the bucket words in `b` (byte order `BE`), or `None` when a non-empty bucket lies
