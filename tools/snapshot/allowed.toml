@@ -415,3 +415,12 @@ text = '^rc 101 -> 0$'
 serial = '^2026-12-08\.2$'
 reason = "heapnode passes again: at 2026-12-08.1 find_over_200000_entries_bounds_its_address_space failed (issue #21, 7 passed 1 failed, rc 101); at 2026-12-08.2 9 passed 0 failed, with the issue #21 heap and loader address-space fixes on the head (LOCALE-ADDRESS-SPACE-2 and -3, D-7.24, D-27.109; the test's measurement changed in 69392fe8b and f2d8c0f9b, ruling #9343). rc 0 is the healthy value"
 ref = "RELEASE-SNAPSHOT-1209A"
+
+[[allow]]
+id = "A-47"
+steps = '^hdrdiff$'
+change = "rc"
+text = '^rc 1 -> 0$'
+serial = '^2026-12-08\.2$'
+reason = "hdrdiff ends rc 1 when a name was removed from libc6-dev against the previous snapshot; 2026-12-08.1 removed only libniji-internal __NIJI_ helpers (A-39, A-4), 2026-12-08.2 removes none (TOTAL headers-with-removals=0; added: <nss.h> __nss_configure_lookup and its __NIJI_D_ guard, HEADERS-NSS-CONFIGURE-LOOKUP), so rc 0 is the expected value, as A-14"
+ref = "RELEASE-SNAPSHOT-1209A"
