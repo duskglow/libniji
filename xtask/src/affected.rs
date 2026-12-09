@@ -3199,7 +3199,7 @@ fn names_path(text: &str, path: &str) -> bool {
 /// for `main.rs`, `super::` from a child module). So a helper's callers count as readers, to any depth.
 ///
 /// Selected: (1) the whole unit-test module (`<path>::`) of every source whose code names records directly (the
-/// reader modules: records, register, compat_ids, trace, layout, ...); (2) every other unit test (`#[test]`) whose
+/// reader modules: records, compat_ids, trace, layout, ...; `register` only compares paths, so not); (2) every other unit test (`#[test]`) whose
 /// text reads (directly or through a helper anywhere in xtask); (3) every integration-test target whose text names
 /// records or a command whose `main.rs` arm (`"<cmd>" =>`) reads.
 ///
