@@ -1,7 +1,7 @@
 {"task": "SPEC-ABI-TABLES-REPRO",
  "result": "layouts.tsv and enumerators.tsv now regenerate from abi_extract.py --layouts-only (row set equal, 2nd run byte-identical; only type order changed); hand-kept rows in two additions files, p_type generator bug fixed, new static check abi-additions; plants 6 CAUGHT + 1 caught by exit status only; direct gate job still queued (PENDING)",
  "branch": "task/spec-abi-tables-repro",
- "head": "HEADSHA",
+ "head": "e0238298a",
  "jobs": [{"host": "mei", "label": "spec-abi-tables-plants"}, {"host": "mei", "label": "spec-abi-tables-gate"}],
  "rulings": [],
  "informational": ["gen-enum plant: WARN-NO-MSG (judged by exit status; the cmp output did not match the msg regex, plant still failed the command)",
