@@ -1,57 +1,69 @@
 # SCANF-INPUT-WINDOW: one windowed input model for scanf (design B)
 
-Branch `task/scanf-input-window`, stacked on `task/strtod-parse-core` (74cea81c1, not landed). Role: mei `~/w/s3`
-(Skylake-SP; plants dir `/mnt/zram/claude/SCANF-INPUT-WINDOW/plants-<n>`). Sync with
-`--base origin/task/strtod-parse-core`. Decision D-12.37 (reserved, record written). Head at leg-1 end: ed48e4749 (WIP).
+Branch `task/scanf-input-window`; head at leg-2 end: 0d5562ba7. Its base STRTOD-PARSE-CORE (74cea81c1) has LANDED
+on next: sync with `--base origin/next`. Role: mei `~/w/s3` (Skylake-SP; plants dir
+`/mnt/zram/claude/SCANF-INPUT-WINDOW/plants-<n>`, next free n = 4). Decision D-12.37 (record written in leg 1).
 
-## What is in (leg 1)
+## What is in
 
-- `scanf::Input<'s>` lends `Lent::Units(slice, last)` / `Lent::One(unit)` / `End` and is told the units taken
-  (`lend(used)`, `finish(used)`). `Reader` peeks then bumps; `refill` is the only dynamic call (one per window).
-- Byte stream: `stdio_compat::lend_window` / `consume_window` + core `State::window` (fill as getc does).
-  Strings: `strz::Chunks` (64-unit chunks, never measured; sound: `take` is clamped to the last chunk). Wide
-  stream: one decoded character, given back once at `finish(0)`.
-- Integers: `num::parse::read_integer` (Cursor machine, width via `Limited`; scanf `read_int` gone).
-  Floats: narrow fields scanned/parsed in place (`InPlace`), copied (`Copied`) only on straddle/wide/`'`.
-  Text: byte runs stored at once (`Out::put_bytes`), terminator stored directly (no TryVec alloc).
-- strtol/strtoul stay on their OWN parser (commit a70b0476f): sharing `read_integer` made strtoul_hex
-  262 -> 306 (+17%) after two tuning attempts. RULING NEEDED item below; do not re-share without a fix.
+- Leg 1: `scanf::Input` lends windows (`Lent::Units/One/End`); byte stream via `stdio_compat::lend_window` /
+  `consume_window`; strings via `strz::Chunks` (64-unit chunks); integers via `num::parse::read_integer`; floats
+  in place. strtol/strtoul keep their OWN parser (a70b0476f; sharing cost strtoul_hex 262 -> 306).
+- Leg 2 (done, do not redo): static red fixed (release note front matter; fuzz-check was already green); clippy
+  (strz `Chunks` above its test module); `%b` takes `0b` in every set again (read_integer regression caught by
+  scanf_engine `integer_conversions`); scanf_engine/`--lib scanf`/s08_numeric_clauses/s08_numeric_symbols strto
+  green. NEW: strtod/strtof bounded head (brief item 4): `num::parse::parse_float_head` (decided when whole, or
+  used > 0 && used + 8 + radix.len() <= head.len() && stop != '('), `num_compat::strto{d,f}_head`, boundary
+  `strtod_narrow`/`strtof_narrow` (short text: inlined old parse on the strz_n head) + cold `strtod_long`/
+  `strtof_long`. Tests: s8_2_c_0 `head_parse_agrees` (every cut, 360 texts), sym_strtod/sym_strtof long cases.
+  Plants file `handoff/SCANF-INPUT-WINDOW-plants.txt`: 13 plants, all patterns verified to match once.
 
-## Counts (plan harness, mei, instr/call; before = 74cea81c1, after = a70b0476f code; `~/work/SCANF-INPUT-WINDOW/`)
+## Counts (plan harness, mei, instr/call). before = 74cea81c1; final2 = 528f8cdaa (BEFORE the 0d5562ba7 fix)
 
-| row | before | after | stock |
+| row | before | final2 | stock |
 |---|---:|---:|---:|
-| fscanf_d | 3172.2 | 1171.9 | 835.5 |
-| sscanf_d | 1197.0 | 1004.8 | 990.8 |
-| sscanf_d_long_tail | 1570.3 | 985.9 | 1278.1 |
-| sscanf_2d | 1935.6 | 1566.3 | 1400.2 |
-| sscanf_x | 1199.0 | 1016.8 | 993.8 |
-| sscanf_lf | 3339.8 | 1625.4 | 2247.2 |
-| sscanf_lf_short | 1694.5 | 1209.1 | 1454.5 |
-| sscanf_s | 1875.6 | 1202.0 | 678.5 |
-| sscanf_set | 1530.3 | 1170.0 | 660.6 |
+| fscanf_d | 3172.2 | 1172.0 | 835.9 |
+| sscanf_d / _long_tail | 1197.0 / 1570.3 | 1048.9 / 1034.8 | 991.1 / 1278.2 |
+| sscanf_lf / _short | 3339.8 / 1694.5 | 1669.5 / 1253.2 | 2248.6 / 1455.5 |
+| sscanf_s / _set | 1875.6 / 1530.3 | 1246.0 / 1214.0 | 678.9 / 661.0 |
+| strtod_short / _pi / _1e300 | 232.2 / 362.3 / 742.7 | 319.2 / 449.4 / 834.8 (FIXED? rerun) | 688.8 |
+| strtod_long_tail | 561.4 | 340.3 | 492.5 |
+| strtof_pi | 272.2 | 357.3 (FIXED? rerun) | 901.0 |
 
-(the counts-final job ran on 4677a49e6 = shared strtol; its strto rows are superseded; rerun on the final head.)
-Kept gains: printf/fprintf code untouched (a1-a4 printf rows within 0.3% of before); strtod/strtof rows unchanged
-(362.3/232.2/742.7/272.2). bench/instr_limits.tsv has no scanf/strto rows.
+Summaries: mei `~/work/SCANF-INPUT-WINDOW/{before.summary2.log,final2.summary.log}`; compare with my script
+(`python3 -I cmp.py before.log after.log 0.01`, in `/home/claude/w/.scratch/SCANF-INPUT-WINDOW/`, with prof2.sh, before_prof.sh; trivial: per row niji/host columns).
 
-## Exact next steps (leg 2)
+## OPEN problems (the next leg's work)
 
-1. `cargo xtask static` reds: (a) fuzz-check: `fuzz/fuzz_targets/scanf.rs` does not build (fuzz/ is its own
-   workspace: run `cargo xtask fuzz-check`, likely an import of `FmtUnit`/`Lent` or the `Text` type params);
-   (b) `docs/release-notes.d/SCANF-INPUT-WINDOW.md` needs the `---` front matter (copy another note's header).
-   Then `cargo xtask clippy` (boundary's `unsafe fn new` allow was just added, unverified).
-2. `cargo test -p niji --test scanf_engine` (sink now merges a text stored in pieces) and `--lib scanf`.
-3. Jobs on the final head: gate (`cargo xtask affected --run`), plants
-   (`handoff/SCANF-INPUT-WINDOW-plants.txt`, 8 plants, 2 need `cargo xtask so`), counts
-   (`~/work/SCANF-INPUT-WINDOW/counts.sh <tag>` via `jobrun --script`, compare with `before.summary.log`).
-4. Not done: strtod's bounded head (brief item 4, second half; strtod_long_tail 561 vs stock 492). A safe rule:
-   parse `strz_n(s, 64)`; decided when the head holds the terminator, or `used > 0 && used + 8 <= len` and
-   `head[used] != '('`; else the whole string. Measure the extra parse against strz's cost first.
-5. Report json + hand-back. SUPERSEDED: counts-before/a1..a4 (development), plants (killed, stale head),
-   counts-final (ran the shared-strtol head).
+1. strtod short rows: 0d5562ba7 should bring them back to ~232 (+ strnlen vs strlen difference). Rerun counts:
+   `ssh mei '~/bin/jobrun --script ~/work/SCANF-INPUT-WINDOW/counts.sh scanf-input-window-counts-final3 counts final3' < counts.sh`
+   (copy counts.sh from mei first). Gate (blocking, brief): each ahead-of-stock row within 5% of before
+   (strtod_short <= 243.8, strtod_pi <= 380.4, strtod_1e300 <= 779.8, strtof_pi <= 285.8). If not met: drop the
+   strtod head commits (528f8cdaa + 0d5562ba7 code) with a revert commit and report it as next: with numbers.
+2. printf rows +83..97 SINCE LEG 1's FIRST COMMIT (a1 = 33356a0f5), printf code untouched: snprintf_p 1490 -> 1573,
+   snprintf_dot100s 1365 -> 1459, snprintf_starprec_s 1448 -> 1542, fprintf_starprec_s 1616 -> 1710, swprintf_ls
+   2223 -> 2317 (+4..7%; all behind stock 2.7-5.8x; others moved -1..-2%). Hypothesis: boundary crate codegen
+   (profile fast: thin LTO, codegen-units 16) changed inlining in `printf::parse_from` (34% of snprintf %.100s).
+   Job `scanf-input-window-prof-before` (mei, started 07:31Z) builds 74cea81c1 in
+   `/mnt/zram/claude/SCANF-INPUT-WINDOW/before-src` and profiles `d.c` (strtod "2.5") and `s.c` (snprintf
+   "%.100s") by symbol into `~/work/SCANF-INPUT-WINDOW/prof-before`; head's profile is in `.../prof2`
+   (prof2.sh in scratch: same probes on `~/w/s3`). Compare per-symbol instructions; if the cause is a lost inline
+   that can be restored cheaply, do it; else report RULING NEEDED with these numbers (the ratchet: no measured row
+   slower; PRINTF-ONE-ENGINE replaces parse_from's path next).
+3. sscanf rows are ~44 above leg 1's a70b0476f numbers since `strz::Chunks` (ed48e4749): still well below before;
+   note as follow-up unless cheap.
+
+## Then
+
+4. `cargo xtask clippy` + `cargo xtask static` on the final head; gate `scanf-input-window-gate` was killed (stale)
+   -> run as `scanf-input-window-gate-2`; plants -> `scanf-input-window-plants-4` with `--dir .../plants-4`;
+   `cargo xtask precheck --jobs <labels> --head <sha>`.
+5. Report json + hand-back. SUPERSEDED: counts-before/a1..a4 (development), counts-final (shared-strtol head),
+   counts-final2 (528f8cdaa, before the wrapper fix), plants (leg 1, stale), plants-2/plants-3 and gate (killed:
+   head moved), prof-before (diagnosis only).
 
 ## Rulings to ask
 
-- Share `read_integer` with strtol/strtoul (brief item 2)? Costs strtoul_hex 262 -> 306 as built; recommend
-  keeping strtol's parser until the shared machine meets that row (a follow-up with a profile of the digit loop).
+- Share `read_integer` with strtol/strtoul (brief item 2)? Costs strtoul_hex 262 -> 306 as built; recommend keeping
+  strtol's parser until the shared machine meets that row.
+- Whatever item 2 above concludes about the printf rows.
