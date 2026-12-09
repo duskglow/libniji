@@ -1,93 +1,39 @@
 {
  "task": "PRINTF-ONE-ENGINE",
- "result": "leg 1: one-pass directive interpreter for the general and wide printf paths (D-12.36); general rows -39..-46%, wide -33..-65%; simple tier still in front; gate and plants running",
+ "result": "leg 2: asprintf/obstack_printf collect on the stack first (asprintf %d 822.4->721.3, 1.14x->1.00x); one-pass loop from leg 1 unchanged; simple tier still in front (brief target for general rows not met); gate-3 and plants-4 pending",
  "branch": "task/printf-one-engine",
- "head": "30cc3b0c2",
+ "head": "4894a0a40",
  "jobs": [
-  {
-   "host": "shiki",
-   "label": "printf-one-engine-basecounts-1"
-  },
-  {
-   "host": "shiki",
-   "label": "printf-one-engine-round-7"
-  },
-  {
-   "host": "shiki",
-   "label": "printf-one-engine-gate-1"
-  },
-  {
-   "host": "shiki",
-   "label": "printf-one-engine-plants-1"
-  }
+  {"host": "shiki", "label": "printf-one-engine-check-8"},
+  {"host": "shiki", "label": "printf-one-engine-counts-8"},
+  {"host": "shiki", "label": "printf-one-engine-gate-3"},
+  {"host": "shiki", "label": "printf-one-engine-plants-4"}
  ],
  "rulings": [
   {
-   "item": "Positional formats with a floating conversion stay on the whole-format path (indexed loop measured %1$.2f 2030 vs 1912)",
-   "recommendation": "accept as interim; leg 2 finds the cost"
+   "item": "Positional formats with a floating conversion stay on the whole-format path (indexed loop measured %1$.2f 2030 vs 1912 whole)",
+   "recommendation": "accept as interim; the next leg finds the cost of the whole-format path (%1$.2f +4.5%, inside the 5% bound)"
+  },
+  {
+   "item": "Making the one-pass loop the first path for byte output now would cost every simple-tier row (loop ~800 vs simple ~450 instr on %d-class rows), which the owner's keep-the-gains condition forbids",
+   "recommendation": "keep the simple tier in front; cut the loop's per-directive cost first, then retire the simple tier row by row as the brief says"
   }
  ],
  "informational": [
-  "%1$.2f +4.6% (1840.4->1924.5, 0.98x ref) and the whole-format path ~+85 instr: cause not yet found",
-  "dprintf %d +0.4% (1495.9->1502.2)"
+  "gate-1 and plants-2 (on 30cc3b0c2) stopped: superseded by 4894a0a40; plants-1 refused poe-wide-room (two sites), plants-3 stopped on poe-wide-ascii (a ' | ' in its pattern); both plants fixed",
+  "gate-2 red from my own concurrent counts job (cargo xtask so in the same role tree during the products tests: 'the products are missing'); stopped and rerun as gate-3 with nothing else in the tree",
+  "%1$.2f +4.5% vs base (1840.4->1923.5, 0.98x ref): cause not found",
+  "fwprintf %d 2.56x: the stream codec side (WideToStream), not the loop"
  ],
  "refused": [],
  "impact": [
-  {
-   "kind": "perf",
-   "what": "snprintf %.2d per call (plan harness, Haswell)",
-   "before": 1480.8,
-   "after": 845.1,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "snprintf %p per call",
-   "before": 1472.6,
-   "after": 791.3,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "snprintf %.*s per call",
-   "before": 1420.6,
-   "after": 799.3,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "swprintf %d per call",
-   "before": 2106.7,
-   "after": 773.9,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "swprintf %ls per call",
-   "before": 2229.4,
-   "after": 790.3,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "perf",
-   "what": "fwprintf %d per call",
-   "before": 3709.5,
-   "after": 2481.2,
-   "unit": "instr/call",
-   "measured": true
-  },
-  {
-   "kind": "cost",
-   "what": "snprintf %1$.2f per call (fix-forward: leg 2 item 2)",
-   "before": 1840.4,
-   "after": 1924.5,
-   "unit": "instr/call",
-   "measured": true
-  }
+  {"kind": "perf", "what": "asprintf %d per call (plan harness, Haswell)", "before": 822.4, "after": 721.3, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "snprintf %.2d per call", "before": 1480.8, "after": 844.5, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "snprintf %p per call", "before": 1472.6, "after": 790.8, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "snprintf %.*s per call", "before": 1420.6, "after": 798.8, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "swprintf %d per call", "before": 2106.7, "after": 773.3, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "swprintf %ls per call", "before": 2229.4, "after": 789.8, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "fwprintf %d per call", "before": 3709.5, "after": 2480.0, "unit": "instr/call", "measured": true},
+  {"kind": "cost", "what": "snprintf %1$.2f per call (fix-forward: open item 2)", "before": 1840.4, "after": 1923.5, "unit": "instr/call", "measured": true}
  ]
 }
