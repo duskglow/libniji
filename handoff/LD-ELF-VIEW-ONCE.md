@@ -1,7 +1,7 @@
 # LD-ELF-VIEW-ONCE: parse and check each object's ELF view once (end of LD-ELF-VIEW-ONCE-2)
 
 Branch `task/ld-elf-view-once-2`, restacked (rebase, ruling #9840) on `origin/task/loader-object-record-4`
-(48f6a1879); sync with `--base origin/task/loader-object-record-4` until that lands. Code head 8a880c064; later
+(48f6a1879); sync with `--base origin/task/loader-object-record-4` until that lands. Code head b5529c31c; later
 commits are records and docs. Status: **ready to land** (ruling #9839's blocker, the extra fault, is fixed).
 
 ## What the branch does (decision D-27.114, records/decisions/D-27/D-27.114.toml, items 1-5)
@@ -23,10 +23,18 @@ Bare start P 27,304 -> 12,894 (52.8%; rule: halved); ld.so 169,744 -> 153,174 tr
 (-4.1%), ls -42.6k (-5.0%), vim -154k, python3 -64k, dlopen-52 -708k (-4.5%). `check_table` not cut (ruling).
 
 ## Jobs (keke, role n2)
-* ld-elf-view-once-2-gate-2 (8a880c064, direct tier): see the report.
-* ld-elf-view-once-2-plants-2 (18 plants, handoff/LD-ELF-VIEW-ONCE-2-plants.txt; `evo-spans-past-eight` now runs
-  the dlopen texts test, which opens a ten-PT_LOAD object): see the report.
-* SUPERSEDED: gate, plants (head d6afec5d5, killed for the Obj change), clippy-2 (unused variable, fixed).
+* ld-elf-view-once-2-gate-4 and ld-elf-view-once-2-plants-3 on b5529c31c (the final code head): see the report.
+* SUPERSEDED: gate, plants (d6afec5d5, ended for the Obj change); clippy-2 (unused variable, fixed); gate-2
+  (8a880c064: only the bound test, which asked for its rows to be tightened, now done); gate-3 (ended while queued:
+  started after a BUSY sync); plants-2 (8a880c064: 15 caught, 1 equivalent, 2 survived, below).
+
+## Open
+* Plant `evo-spans-copy-len` (run 1's copy length in `image_spans`) survives: no test start has a Copy span (a
+  table in a segment relocation changes; TEXTREL objects are refused, `-Wl,-N` objects are not page-aligned, and
+  ld.bfd fails internally on a `--section-start` placing `.gnu.version` in the writable segment). A product test
+  needs a linker script: RULING NEEDED (recommend a follow-up test with a PHDRS script, not a blocker).
+* `evo-spans-past-eight` survived plants-2 because dlopen reads the file, not the mapped image; libmany.so is now a
+  start-time dependency of the dlopen texts test's program (b5529c31c); plants-3 shows whether it is caught.
 
 ## Not to redo
 The fault trace; fdist and counts of new1/new2; the bare P trace (an-base-none / an-new1-none).

@@ -22,3 +22,22 @@ evo2-note-high-base | crates/ld/src/elf.rs | lit:at(&NOTE_HIGH, tag.wrapping_sub
 evo2-note-gnu-hash | crates/ld/src/elf.rs | lit:None if tag == dt::GNU_HASH => note_slow(dt::GNU_HASH), ==> None if tag == dt::GNU_HASH => 0, | cargo test -p niji-ld --test elf_tables relocation_tags_checked | msg:relocation_tags_checked.*FAILED|DuplicateDynamic
 evo2-note-seen-as-slot | crates/ld/src/elf.rs | lit:(None, Some(b)) => NOTE_SEEN ==> (None, Some(b)) => 0 | cargo test -p niji-ld --test elf_reader tags_past_the_noted_entries_read_by_walking | msg:tags_past_the_noted_entries_read_by_walking.*FAILED|assertion
 evo2-note-high-len | crates/ld/src/elf.rs | lit:const NOTE_HIGH: [u8; 16] = note_table(dt::VERSYM); ==> const NOTE_HIGH: [u8; 15] = note_table(dt::VERSYM); | cargo test -p niji-ld --test elf_tables relocation_tags_checked | msg:relocation_tags_checked.*FAILED|DuplicateDynamic
+# cargo xtask plants results (18 plants: 16 CAUGHT, 1 SURVIVED, 1 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# evo-slot-no-dup: CAUGHT, caught by elf_tables relocation_tags_checked
+# evo-slot-off-by-one: CAUGHT, caught by elf_reader valid_image_reads_back
+# evo-slot-walk-limit: CAUGHT, caught by elf_reader tags_past_the_noted_entries_read_by_walking
+# evo-walk-dup-lost: EQUIVALENT
+# evo-change-slots-miss: CAUGHT, caught by reloc reloc_image_reader_slices_only_unchanging_segments
+# evo-seen-lost: CAUGHT, caught by elf_reader tags_past_the_noted_entries_read_by_walking
+# evo-seen-inverted: CAUGHT, caught by elf_reader tags_past_the_noted_entries_read_by_walking
+# evo-image-of-file-offset: CAUGHT, caught by elf_reader valid_image_reads_back
+# evo-decode-swap-field: CAUGHT, caught by elf_reader program_header_fields_read_their_own_offsets
+# evo-image-table-tag: CAUGHT, caught by elf_tables image_span_kind_finds_each_table
+# evo-spans-copy-len: SURVIVED
+# evo-spans-holder-readable: CAUGHT, caught by s01_startup_symbols s1_1_c_0_dynamic_start_conformance
+# evo-spans-past-eight: CAUGHT, caught by dlopen s27_1_c_1_dlopen_loads_and_refuses_with_texts
+# evo2-note-low-shift: CAUGHT, caught by elf_reader valid_image_reads_back
+# evo2-note-high-base: CAUGHT, caught by elf_tables relocation_tags_checked
+# evo2-note-gnu-hash: CAUGHT, caught by elf_tables relocation_tags_checked
+# evo2-note-seen-as-slot: CAUGHT, caught by elf_reader tags_past_the_noted_entries_read_by_walking
+# evo2-note-high-len: CAUGHT, caught by elf_tables relocation_tags_checked
