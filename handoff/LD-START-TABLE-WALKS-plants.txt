@@ -14,7 +14,7 @@ b-def-index | crates/ld/src/elf.rs | lit:let (ndx, cnt) = (h(e, 4) & !VERSYM_HID
 # B: a version name one byte short.
 b-name-short | crates/ld/src/elf.rs | lit:rest.get(..nul_at(rest)?) ==> rest.get(..nul_at(rest)?.saturating_sub(1)) | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
 # B: a requirement's entry claims a definition of the requiring object.
-b-need-id | crates/ld/src/reloc.rs | lit:Some(n) => (if def { symbols::quick_id(i, k).unwrap_or(0) } else { 0 }, place(n)), ==> Some(n) => (symbols::quick_id(i, k).unwrap_or(0), place(n)), | cargo test -p niji-ld --test reloc reloc_quick | msg:test result: FAILED
+b-need-id | crates/ld/src/reloc.rs | lit:Some(n) => (if def { symbols::quick_id(i, k).unwrap_or(0) } else { 0 }, place(n)), ==> Some(n) => (symbols::quick_id(i, k).unwrap_or(0), place(n)), | cargo test -p niji-ld --test reloc reloc_quick | equivalent:a requirement entry's id is quick_id(i, k), which only object i's own definitions of index k can match (other objects have other ids); such a definition (a COPY in the program) is otherwise taken by quick_version_named, which reads index k's name from the same requirement entry, so the answer is the same; only the first-match id learning (speed) is lost
 # C: a hash past the list is never looked for by the walk.
 c-no-fallback | crates/ld/src/elf.rs | lit:!h.whole && self.has_hashed(hash, name) ==> false | cargo test -p niji-ld --test reloc reloc_version_check | equivalent:has_hashed_in answering false sends the check to its walk by name, which gives the same answer (the test proves the walk past the list still finds the version)
 # C: an entry of another revision does not end the list: a definition past it is taken.

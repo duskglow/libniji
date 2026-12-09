@@ -881,6 +881,40 @@ fn reloc_quick_versions_needed_and_defined_map_each_index_to_its_name() {
     }
 }
 
+/// s27_1_c_1 (D-27.11 version binding: a versioned reference binds the first definition in scope
+/// order whose version has the reference's version name; LD-START-TABLE-WALKS reads the version
+/// names of a relocation pass as fixed records): a library defines `c@V1` and `c@@V2` and refers to
+/// `c` (version V2, one of its own definitions); a program first in the scope also defines `c` under
+/// a version named V2. The library's reference binds to the program's `c`: the library's definition
+/// indices map to their own names, and the name decides a definition in another object.
+#[test]
+fn reloc_quick_own_version_binds_an_earlier_definition_by_name() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("quickvername");
+    std::fs::write(d.join("v.map"), "V1 { global: a; local: c_*; };\nV2 { global: lc; } V1;\n").unwrap();
+    std::fs::write(d.join("p.map"), "V2 { global: c; local: *; };\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("v.map").display());
+    let pmap = format!("-Wl,--version-script={}", d.join("p.map").display());
+    let lib_src = "int a(void) { return 10; }\nint c_1(void) { return 31; }\nint c_2(void) { return 32; }\n\
+                   __asm__(\".symver c_1, c@V1\");\n__asm__(\".symver c_2, c@@V2\");\n\
+                   extern int c(void);\nint (*lc)(void) = c;\n";
+    let lib = build(&d, "libv.so", lib_src, &["-fPIC", "-shared", "-Wl,-soname,libv.so", &map]);
+    let src = "extern int a(void);\nint (*pa)(void) = a;\nint c(void) { return 99; }\nvoid _start(void) { for (;;) {} }\n";
+    let prog = build(&d, "prog", src, &["-fPIE", "-pie", "-Wl,--export-dynamic", &pmap, lib.to_str().unwrap()]);
+    let files = vec![std::fs::read(&prog).unwrap(), std::fs::read(&lib).unwrap()];
+    let names = vec![prog.to_str().unwrap().as_bytes().to_vec(), b"libv.so".to_vec()];
+    let (mut m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let global: Vec<usize> = (0..objs.len()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &global };
+    reloc::check_versions(&objs).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder).unwrap();
+    let pc = bias(0) + sym_value(&files[0], b"c");
+    assert_eq!(word(&mut m, bias(1) + sym_value(&files[1], b"lc")), pc, "lc binds the program's c@V2");
+}
+
 /// [`Model`] that also records [`Image::noted_copy`]'s notes.
 struct Noting(Model, Vec<(usize, u64)>);
 
