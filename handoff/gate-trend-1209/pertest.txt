@@ -1,0 +1,52 @@
+tests per block (count, summed test-seconds):
+1076 b1=7577/9369 b2=4866/2170 b3=132/70
+1077 b1=7577/9251 b2=4866/2126 b3=132/70
+1081 b1=7578/9353 b2=4867/2145 b3=132/70
+1087 b1=7582/8998 b2=4868/2151 b3=132/71
+1091 b1=7584/9084 b2=4868/2174 b3=132/71
+1093 b1=7584/9108 b2=4868/2136 b3=132/68
+1097 b1=7587/9100 b2=4868/2149 b3=132/69
+1099 b1=7587/9152 b2=4868/2137 b3=132/68
+1101 b1=7588/9446 b2=4868/2151 b3=132/71
+1103 b1=7588/7211 b2=4868/1867 b3=132/63
+1105 b1=7588/8145 b2=4868/2580 b3=132/68
+1106 b1=7592/8059 b2=4868/1899 b3=132/59
+1108 b1=7606/8896 b2=4868/2169 b3=132/58
+1112 b1=7613/9198 b2=4868/2135 b3=132/69
+1114 b1=7622/10296 b2=4868/2165 b3=132/71
+1120 b1=7629/8547 b2=4870/2031 b3=132/68
+1121 b1=7630/10930 b2=4871/2151 b3=132/72
+1128 b1=7662/9406 b2=4875/2177 b3=133/70
+1129 b1=7663/9411 b2=4875/1942 b3=133/71
+1131 b1=7664/11290 b2=4875/2188 b3=133/67
+1140 b1=7672/9090 b2=4884/1954 b3=133/89
+1141 b1=7675/9063 b2=4884/2026 b3=133/70
+1142 b1=7680/8413 b2=4884/1935 b3=133/100
+1145 b1=7683/9165 b2=4884/1819 b3=133/66
+1136 b1=7672/8182 b2=4884/1864 b3=133/81
+block 1: 1229 tests >=0.5s on both sides; ratio after/before p10 0.82 p25 0.92 median 1.00 p75 1.07 p90 1.16
+block 2: 712 tests >=0.5s on both sides; ratio after/before p10 0.80 p25 0.88 median 0.94 p75 1.00 p90 1.05
+block 3: 2 tests >=0.5s on both sides; ratio after/before p10 0.95 p25 0.95 median 1.04 p75 1.04 p90 1.04
+block 1: 77 new tests, summed median 174 s; top:
+   133.6 xtask::bin/xtask headers::slices::s12::tests::header_check_cache_follows_its_inputs
+   7.0 xtask::bin/xtask plants::tests::a_plant_never_sees_files_an_earlier_plants_command_wrote
+   6.4 niji::regex_subpatterns deep_nesting::nested_repetitions_compile_without_a_size_cap
+   5.6 xtask::bin/xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+   2.5 xtask::snapshot_validate configure_diff_rerun_suite_passes
+   1.7 niji-ld::runpath_search handle_scopes_hold_start_objects_without_soname_and_the_vdso
+   1.7 niji::forced_unwind_products a_dlopen_of_a_library_with_unwind_work_after_plain_exits
+   1.5 xtask::snapshot_validate execcount_normalises_or_refuses
+block 2: 23 new tests, summed median 3 s; top:
+   1.2 niji::fnmatch_differential deep_nesting::deep_patterns_run_on_a_small_stack
+   0.4 niji::fnmatch_differential deep_nesting::groups_nest_past_the_old_depth
+   0.4 niji::fnmatch_differential deep_nesting::deep_patterns_out_of_memory_are_enomem
+   0.2 niji::heap_meta_products a_utf8_locale_costs_no_more_address_space_than_the_references
+   0.1 niji-rt::heap_and_sync a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent
+   0.1 niji-rt::heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word
+   0.1 niji-rt::heap_and_sync remote_frees_collected_into_the_current_slab_are_reused_first
+   0.1 niji-rt::heap_and_sync a_pointer_past_a_slabs_last_block_is_invalid
+block 3: 1 new tests, summed median 0 s; top:
+   0.0 niji-boundary thread::tests::a_new_thread_on_a_reused_block_gets_empty_registry_words
+grown >1.5x and >2s:
+   +141.0 b1 niji::hot_text_products init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace (9.7 -> 150.8)
+   +4.5 b1 niji-math::x87_invalid_sweep every_long_double_function_gives_the_default_nan_for_an_invalid_encoding (0.8 -> 5.3)
