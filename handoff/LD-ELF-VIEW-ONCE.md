@@ -1,4 +1,4 @@
-# LD-ELF-VIEW-ONCE: parse and check each object's ELF view once (leg 1 -> refresh)
+# LD-ELF-VIEW-ONCE: parse and check each object's ELF view once (leg 2 -> refresh)
 
 Branch `task/ld-elf-view-once`, stacked on `task/loader-object-record-3` (not landed: sync with
 `--base origin/task/loader-object-record-3`). Role keke `~/w/n3` (EPYC 7551, Zen 1). Head: `git log -1`.
@@ -30,7 +30,7 @@ sampled share on an older base (Skylake); the exact figures here are the ones th
 **Decision rule (set before the fix):** P must fall by at least half on both rows (bare <= 15.0k, ls <= 38.0k), and
 no start or dlopen row slower in instructions or faults.
 
-## Change (2 commits)
+## Change (leg 1: 2 commits)
 1. `Dynamic::slots` ([u8; 22], replaces the `soname: u32` note): `Elf::dynamic`'s checking pass notes each loader tag's
    first entry index+1 (0 none, 0x7f = index past 125 -> walk, bit 0x80 = duplicate). `once`/`get`/`soname` read the
    noted entry; duplicates refused as before; `Tags`, `Tags::scan`, `pair_t`, `*_hash_t` removed (`hashes()`,
@@ -43,28 +43,47 @@ Tests: `elf_reader` walk cross-checks 8 noted tags against an entry walk on ever
 `tags_past_the_noted_entries_read_by_walking` (150 filler entries: first value read, far duplicate refused).
 Plants file `handoff/LD-ELF-VIEW-ONCE-plants.txt` (5 plants; not run yet).
 
-## Jobs
-* ld-elf-view-once-build-base (base products), ld-elf-view-once-trace-base (base traces): done.
-* ld-elf-view-once-cbt-1: SUPERSEDED (failed: Object size pin, fixed by commit 2).
-* **ld-elf-view-once-cbt-2** (clippy, niji-ld tests, build `new1`, trace none+ls): RUNNING at refresh. Read
-  `~/logs/ld-elf-view-once-cbt-2.log` first (clippy errors / test FAILED lines are at its top).
+
+## Leg 2 (commit 79b8d4a2f + plants fix 0146c4ddd)
+P measured by `~/work/LD-ELF-VIEW-ONCE/psum.py an-*.txt` (fixed function set; same set for base and new): **base
+bare 30,982, ls 74,747** -> rule (half): **bare <= 15.5k, ls <= 37.4k** (the 15.0k/38.0k above came from a looser sum).
+| build (job) | bare P / ld.so steps | ls P / ld.so steps |
+|---|---|---|
+| base | 30,982 / 189,294 | 74,747 / 600,749 |
+| new1 = leg 1 (cbt-3) | 19,403 / 175,382 | 47,760 / 567,577 |
+| new2 = A+B, no decode (cbt-4, none only) | 17,408 / 173,395 | - |
+| new3 = 79b8d4a2f (cbt-5) | RUNNING | RUNNING |
+Commit 79b8d4a2f: `Dynamic::seen` (1 byte in the padding: present-bits for INIT/FINI/INIT_ARRAY(SZ)/FINI_ARRAY(SZ)/
+PREINIT pair/RPATH/RUNPATH; clear = absent, no walk; `get` 2961 -> 944 bare); `walk()` compares raw tag bytes;
+`Elf::image_of_file::<A>()` (image reader of the table `parse` checked, no 2nd `check_table`; `image_spans` now takes
+`probe: Elf` from its caller: program path still `from_image`, `image_object` uses `image_of_file`);
+`is_image_table` match (IMAGE_TABLES const removed); `image_spans` drops the redundant `mapped()` per span;
+`ProgramHeader::decode` reads LE and swaps once (`swapped`, #[cold]) for BE. Tests extended in elf_reader.
+Not cut (judged): `program_from_headers` parse + `image_view` check of the program happen only when ld.so runs as a
+command (as the traces do); the program's table is read from memory again, so its check stays.
+If new3 bare P is still > 15.5k: next cuts are `image_spans` self (~3.7k: ~7 `loads()` header walks per object;
+collect the PT_LOADs once), `Elf::dynamic` (1.9k), `check_table` (~750/call: check_phdr).
+
+## Jobs (keke, role ~/w/n3 holds 79b8d4a2f; 0146c4ddd changed only the plants file, NOT synced: role BUSY rc 4)
+* ld-elf-view-once-cbt-5: clippy clean; `cargo test -p niji-ld`: 2 dl_find_object_index tests FAILED because the
+  gate (started in parallel) rebuilt target/niji under them (cc link of the test program, test line 64); then build
+  `new3` and trace none+ls. SUPERSEDED as a test run (the gate covers those tests); use it for the traces.
+* ld-elf-view-once-gate (79b8d4a2f): RUNNING (direct tier).
+* ld-elf-view-once-plants: SUPERSEDED (REFUSED line 12: ` | ` inside a lit pattern splits fields).
+* ld-elf-view-once-plants-2: RUNNING/queued, file `~/work/LD-ELF-VIEW-ONCE/plants.txt` (= committed plants file).
+* cbt-1, cbt-2 SUPERSEDED (cbt-2: `cargo clippy -p niji-ld -p niji-boundary` alone fails on boundary dead code
+  that is not ours; cbt.sh now runs `cargo xtask clippy`). cbt-3 (new1), cbt-4 (new2) clean, measurement only.
 
 ## Exact next steps
-1. `ssh keke '~/bin/jobwait ld-elf-view-once-cbt-2'`; fix any clippy/test failure (commit, sync, rerun cbt as -3).
-2. Compare P: `an-new1-none.txt` / `an-new1-ls.txt` vs `an-base-*.txt` (grep the function list above; new
-   functions `walk_once`/`walk_get`/`image_changes` may appear). Met (bare <= 15.0k, ls <= 38.0k)? If not, the next
-   cuts are: `check_table` twice per dependency (open_start's `Elf::parse` of the file head, then `image_spans`'
-   `Elf::from_image` of the same table: ~0.7k per object), `image_spans`' repeated `loads()` walks, verdef/verneed
-   located 3x per object (`bytes_from` from versym_versions, fill_wants, check_versions).
-3. Start in parallel on keke (same synced head): gate `ld-elf-view-once-gate` (`cargo xtask affected --run` per
-   developer-flow step 4), plants `ld-elf-view-once-plants` (`cargo xtask plants handoff/LD-ELF-VIEW-ONCE-plants.txt
-   --dir /dev/shm/claude/LD-ELF-VIEW-ONCE/plants-1 --timeout 600`), counts `ld-elf-view-once-counts`
-   (`counts2.sh base=$W/base new1=$W/new1`). Loader start-up code: developer-flow §9 start-up checks too
-   (`cargo xtask test` products step and hot_text_products) or say FULL: the train's.
-4. Release note `docs/release-notes.d/LD-ELF-VIEW-ONCE.md` if the start rows move; a decision record via
-   `cargo xtask records new decision D-NEW --series D-27 --story LD-ELF-VIEW-ONCE` (dynamic tags noted by the checking
-   pass; Object pin kept by flattening Symtab/Versym).
-5. Report json + hand-back (JOBS: gate, plants, counts on the final head).
+1. `ssh keke '~/bin/jobwait ld-elf-view-once-cbt-5'` (ls trace ~25 min after build), then
+   `cd ~/work/LD-ELF-VIEW-ONCE; python3 -I psum.py an-new3-none.txt an-new3-ls.txt` against the rule above.
+2. Wait gate + plants-2; fix what they find. If dl_find_object_index fails in the gate too, it is real.
+3. Counts: `ssh keke '~/bin/jobrun --script ~/work/LD-ELF-VIEW-ONCE/counts2.sh ld-elf-view-once-counts counts base=$W/base new3=$W/new3'`
+   (local copy in scratch work/; equal path lengths). No start/dlopen row slower in instructions or faults.
+4. Decision record (`ops reserve --story LD-ELF-VIEW-ONCE D-27`, file records/decisions/D-27/D-27.<n>.toml like
+   D-27.113): tags noted by the checking pass (slots + seen), table checked once (image_of_file), Object pin kept.
+   Release note docs/release-notes.d/LD-ELF-VIEW-ONCE.md if start rows move.
+5. Report json, `ops handback-check`, hand-back. JOBS: gate, plants-2, counts. SUPERSEDED as listed above.
 
 ## Not to redo
-* Base build and traces (products and an-base-*.txt on keke). The keke slot queue was full for ~14 min at 15:14Z.
+* Base build/traces, new1/new2 traces; the measurement above.
