@@ -1115,7 +1115,8 @@ fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, te
 
 /// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`.
 #[allow(clippy::too_many_arguments)]
-#[inline]
+#[allow(clippy::inline_always)]
+#[inline(always)]
 fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2], prefix: usize, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
     let mut deferred = false;
     let vmemo = VersionMemo::default();
