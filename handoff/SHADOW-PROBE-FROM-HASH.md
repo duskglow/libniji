@@ -41,3 +41,11 @@ not WORSE). Then rerun the fault probe on the ad5982ac7 kit:
 `JOBRUN_NOQUEUE=1 ~/bin/jobrun shadow-probe-from-hash-faults7 probe -- bash <worktree>/handoff/SHADOW-PROBE-FROM-HASH-faults.sh
 e0eb6cee94f1cbf8c6baef1532e2649fce2d91b6 ad5982ac7<full sha>`: head must not exceed base (105) on any row; if it
 stays +1, find the page (perf record -e page-faults -d) before landing.
+
+## Run 5 outcome (16:50)
+
+- gate5 rc 1: every *_products test said "the products are missing: run cargo xtask so": counts5 ran `cargo xtask so`
+  in the same ~/w/s1 while gate5 ran (my job layout, not the change). Run the next gate ALONE on s1, with no counts
+  or startup job in that tree at the same time. counts5 rc 1 = the startup-pair WORSE verdict above.
+- startup5 did not wait for gate5 (its until-loop did not hold) and was still running at hand-back; plants6 queued.
+  Treat both as unverified until re-read; rerun startup checks after the gate, in sequence.
