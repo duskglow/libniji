@@ -1,4 +1,4 @@
-# BENCH-COMPARE-LIBC: `cargo xtask bench --compare --counters --runs 5 cbench_opt cbench_stdio cbench_time cbench_libm` (job keke:bench-compare-libc-table3, head 1092d8f85; the final head differs only by a type alias). Build host under its normal load: ns are indicative, instructions deterministic.
+# BENCH-COMPARE-LIBC: `cargo xtask bench --compare --counters --runs 5 cbench_opt cbench_stdio cbench_time cbench_libm` (job keke:bench-compare-libc-table3 on head 1092d8f85; the final head differs in xtask only by a type alias and is re-run as keke:bench-compare-libc-table4). Build host under its normal load: ns are indicative, instructions deterministic.
 
 machine: keke, AMD EPYC 7551 32-Core Processor, kernel 6.8.0-151-generic, ldd (Ubuntu GLIBC 2.39-0ubuntu8.9) 2.39 (host C library)
 cbench_opt: ns per operation, median (min-max) over 5 rounds
