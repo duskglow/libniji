@@ -1,0 +1,10 @@
+{"task": "SYSCALL-WRAPPER-PLAIN-PATH",
+ "result": "leg 1: gap attributed instruction by instruction and design written; no product code changed; refresh for the implementation",
+ "branch": "task/syscall-wrapper-plain-path", "head": null,
+ "jobs": [{"host": "keke", "label": "syscall-wrapper-plain-path-before"},
+          {"host": "keke", "label": "syscall-wrapper-plain-path-trace"}],
+ "rulings": [],
+ "informational": ["write_4k_ref measures write(fd, buf, 0): the count-0 Rust path (67); a real write is 34 vs 21 (flag #9559)",
+                   "read/write/pread/pwrite with a NULL buffer and count > 0 return EFAULT without a system call; the reference passes it to the kernel (write(/dev/null, NULL, 5) = 5); no differences row records it"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "findings only in this leg", "before": null, "after": null, "unit": null, "measured": true}]}

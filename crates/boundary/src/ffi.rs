@@ -522,6 +522,13 @@ unsafe extern "C" {
     /// The cancellation window's start, end and cancelled exit (addresses), for the internal
     /// signal's handler.
     pub(crate) safe fn niji_machine_cancel_bounds(out: &mut [usize; 3]);
+    /// Set once a cancellation is first requested in the process (machine/points.S,
+    /// SYSCALL-WRAPPER-PLAIN-PATH): while clear, read/write/pread/pwrite are the bare system call.
+    /// Written only by `crate::cancel::request`; never cleared.
+    pub(crate) safe static niji_machine_cancel_live: core::sync::atomic::AtomicBool;
+    /// The plain windows of read, write, pread and pwrite: per entry its start, end and cancelled
+    /// exit (addresses), for the internal signal's handler.
+    pub(crate) safe fn niji_machine_plain_bounds(out: &mut [usize; 12]);
     /// `siglongjmp`: restores the mask the buffer saved, then the registers. Proof obligation:
     /// `env` was filled by `niji_machine_sigsetjmp` (through `setjmp`, `__sigsetjmp` or
     /// `__sigsetjmp_cancel` in C) in a frame that has not returned, and no Rust frame with a
