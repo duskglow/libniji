@@ -93,9 +93,24 @@ fn build(out: &Path, niji: bool) -> bool {
     oracle::build_pair("crates/core/tests/oracle/iconv_codespace.c").build(out, niji)
 }
 
-#[test]
-fn builtin_codecs_equal_the_reference_over_their_code_space() {
-    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+/// The shards of [`CHARSETS`], one test each: shard `i` compares `CHARSETS[SHARDS[i]]` (NEXTEST-TAIL-SHARD: the
+/// whole list in one test set the nextest run's wall).
+const SHARDS: [std::ops::Range<usize>; 7] = [0..1, 1..2, 2..3, 3..4, 4..5, 5..6, 6..7];
+
+/// Asserts that `shards` cut `0..len` into non-empty ranges, each following the one before: every
+/// item of the list is in exactly one shard, and the union of the shards is the whole list.
+fn assert_cover(shards: &[std::ops::Range<usize>], len: usize) {
+    let joined = shards.windows(2).all(|w| w[0].end == w[1].start) && shards.iter().all(|r| r.start < r.end);
+    assert!(
+        joined && shards.first().is_some_and(|r| r.start == 0) && shards.last().is_some_and(|r| r.end == len),
+        "the shards {shards:?} do not cover the list 0..{len} exactly once"
+    );
+}
+
+/// Shard `shard` of [`SHARDS`]: its charsets over their whole code space.
+fn codespace(shard: usize, of: usize) {
+    assert_eq!(of, SHARDS.len(), "one test per shard of SHARDS");
+    assert_cover(&SHARDS, CHARSETS.len());
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {
@@ -108,7 +123,7 @@ fn builtin_codecs_equal_the_reference_over_their_code_space() {
     assert!(build(&host, false), "iconv_codespace.c does not build against the host C library");
     assert!(build(&ours, true), "iconv_codespace.c does not link against the products");
     let mut compared = 0;
-    for cs in CHARSETS {
+    for &cs in &CHARSETS[SHARDS[shard].clone()] {
         let run = |exe: &Path| -> String {
             let o = Command::new(exe).args(COMPACT.contains(&cs).then_some("-c")).arg(cs).env_clear().output().unwrap();
             assert!(o.status.success(), "{} {cs} failed: {:?}", exe.display(), o.status);
@@ -143,5 +158,47 @@ fn builtin_codecs_equal_the_reference_over_their_code_space() {
         }
         compared += 1;
     }
-    eprintln!("{compared} of {} charsets compared over their whole code space", CHARSETS.len());
+    eprintln!("{compared} of {} charsets of shard {shard} compared over their whole code space", SHARDS[shard].len());
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_0() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(0, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_1() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(1, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_2() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(2, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_3() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(3, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_4() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(4, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_5() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(5, 7);
+}
+
+#[test]
+fn builtin_codecs_equal_the_reference_over_their_code_space_shard_6() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    codespace(6, 7);
 }
