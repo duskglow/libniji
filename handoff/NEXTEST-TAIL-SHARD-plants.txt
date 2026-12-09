@@ -1,0 +1,18 @@
+# NEXTEST-TAIL-SHARD plants: each breaks the last shard's part of a split list; the shard tests must catch it.
+iconv-cover-last | crates/core/tests/iconv_codespace_products.rs | lit:&[("GB18030", 3, 4)], ==> &[("GB18030", 2, 4)], | cargo nextest run -p niji --test iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4 | msg:the shards hold the parts
+iconv-part-lead | crates/core/tests/oracle/iconv_codespace.c | lit:if (n == 1 && (unsigned int)b % parts != part) continue; ==> if (n == 1 && (unsigned int)b % parts != part && b != 0xFE) continue; | cargo nextest run -p niji --test iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4 | msg:GB18030 part 3/4: the output covers
+iconv-part-block | crates/core/tests/oracle/iconv_codespace.c | lit:if (block % parts != part) continue; ==> if (block % parts != part || block == 0x10FF) continue; | cargo nextest run -p niji --test iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4 | msg:GB18030 part 3/4: the output covers
+nat-last-range | crates/locale/tests/reference.rs | lit:[0..4, 4..8, 8..12, 12..15] ==> [0..4, 4..8, 8..12, 12..14] | cargo nextest run -p niji-locale --test reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3 | msg:do not cover the list
+nat-last-item | crates/locale/tests/reference.rs | lit:("nan_TW@latin", "nan_TW@latin"), ==> ("nan_TW@latin", "en_US.utf8"), | cargo nextest run -p niji-locale --test reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3 | msg:differences from the probe
+nat-test-count | crates/locale/tests/reference.rs | lit:name_address_telephone(3, 4); ==> name_address_telephone(3, 5); | cargo nextest run -p niji-locale --test reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3 | msg:one test per shard
+values-last-range | crates/locale/tests/reference.rs | lit:[0..4, 4..7, 7..10, 10..13] ==> [0..4, 4..7, 7..10, 10..12] | cargo nextest run -p niji-locale --test reference generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3 | msg:do not cover the list
+values-last-item | crates/locale/tests/reference.rs | lit:("tt_RU@iqtelif", "tt_RU@iqtelif"), ==> ("tt_RU@iqtelif", "en_US.utf8"), | cargo nextest run -p niji-locale --test reference generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3 | msg:differences from the reference
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# iconv-cover-last: CAUGHT, caught by niji::iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4
+# iconv-part-lead: CAUGHT, caught by niji::iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4
+# iconv-part-block: CAUGHT, caught by niji::iconv_codespace_products builtin_codecs_equal_the_reference_over_their_code_space_shard_4
+# nat-last-range: CAUGHT, caught by niji-locale::reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3
+# nat-last-item: CAUGHT, caught by niji-locale::reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3
+# nat-test-count: CAUGHT, caught by niji-locale::reference generated_sources_carry_the_probed_name_address_and_telephone_shard_3
+# values-last-range: CAUGHT, caught by niji-locale::reference generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3
+# values-last-item: CAUGHT, caught by niji-locale::reference generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3

@@ -73,6 +73,11 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=regex_subpatterns) & test(=back_references_over_unary_strings_finish))
 | (binary(=heap_threads) & test(=statistics_never_read_below_the_blocks_live_throughout))
 | (binary(=core_contracts) & test(=mutex_stress_mixed_entry_points_lose_no_update))
+| (binary(=iconv_codespace_products) & test(/^builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
+| (binary(=reference) & test(/^generated_sources_(carry_the_probed_name_address_and_telephone|take_the_reference_values_and_its_ctype_differences)_shard_/))
+| (binary(=reference) & test(=collate_root::generated_root_collation_is_the_references_en_us))
+| test(=headers::slices::s12::tests::network_headers_pass_header_check)
+| test(=headers::slices::s12::tests::header_check_cache_follows_its_inputs)
 """
 priority = 90
 
