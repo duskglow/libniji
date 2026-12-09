@@ -17,7 +17,7 @@ and is not touched).
   (job `gate-variant-build-overlap-plants`, mei).
 * `cargo test -p xtask`: job `gate-variant-build-overlap-xtask` had 757 + 3 + 3 passing and one failure,
   `deb_loader_prefix_built_loader_passes`, which needs `target/niji/ld-linux-x86-64.so.2` (nothing had run
-  `cargo xtask so` in the role). Rerun with `cargo xtask so && cargo test -p xtask`: `gate-variant-build-overlap-xtask-2`.
+  `cargo xtask so` in the role). Rerun with `cargo xtask so && cargo test -p xtask`: `gate-variant-build-overlap-xtask-3`: green. Precheck GREEN on 765234ed7.
 * `affected` says FULL (xtask): that is the train's job; ran precheck + `cargo test -p xtask` instead (no FULL gate, owner 11-19).
 
 ## Open
