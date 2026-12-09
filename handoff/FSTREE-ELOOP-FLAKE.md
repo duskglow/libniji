@@ -49,4 +49,5 @@ gate host: story jobs are kept off it, GATE-HOST-QUIET), under a parallel `cargo
 loop AND 4 unprivileged mount/umount loops, the reproduced trigger, which is harsher than the gate.
 
 ## Next step
-Coordinator: read gate, plants and loop; land.
+Coordinator: read gate, plants and loop; land. The role holds the code head 6a46add76 (every job ran on it); the
+branch head adds only handoff/ files, and the role sync waits until the loop ends (sync_role BUSY): sync it then.

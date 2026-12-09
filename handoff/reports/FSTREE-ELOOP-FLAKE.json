@@ -2,7 +2,7 @@
  "task": "FSTREE-ELOOP-FLAKE",
  "result": "cause reproduced: a host-wide mount-table change makes the kernel walk a path again with both walks' links counted, so 21-40-link chains can answer ELOOP; the probe now asks an early ELOOP again until a walk resolves (10000-walk budget, coordinator ruling #9791)",
  "branch": "task/fstree-eloop-flake",
- "head": null,
+ "head": "6a46add76",
  "jobs": [
   {
    "host": "shiki",
