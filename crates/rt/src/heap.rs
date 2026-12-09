@@ -172,7 +172,8 @@ const BITMAP_WORDS: usize = SLAB / ALIGN / 64;
 // slab is on its owner's pending list or about to be; non-zero pins the slab); word 4 the pending-list link (slab id + 1); word 5
 // the owner's partial-list links (next 0..31, prev 31..62, listed 63); word 6 the descriptor (0
 // while no cache owns the slab): class + 1 (bits 0..8), the class's division magic (8..45), its
-// size (45..62). `free` learns all three from one load.
+// size (45..62). `free` learns all three from one load. Word 7 the touched frontier
+// ([`R_FRONT`]).
 const R_HEAD: usize = 0;
 const R_OWNER: usize = 1;
 const R_USED: usize = 2;
@@ -180,6 +181,12 @@ const R_REMOTE: usize = 3;
 const R_PENDING: usize = 4;
 const R_LINKS: usize = 5;
 const R_DESC: usize = 6;
+/// The slab's touched frontier (HEAP-GROWTH-IN-PLACE): the bytes from the slab's base that its
+/// owners have opened to allocation since its pages were last discarded (0 for a slab never
+/// used). Blocks below it have been written, so their pages are resident; blocks above it are
+/// not searched (the current slab's `K_END` stops at it) until [`Heap::advance`] opens them. It
+/// only steers which free block is taken: no check of a pointer reads it.
+const R_FRONT: usize = 7;
 const HEAD_WORDS: usize = 8;
 /// R_REMOTE bit 63: the slab is queued for its owner's collection (D-3.15 amendment).
 const QUEUED: u64 = 1 << 63;
@@ -287,7 +294,9 @@ const K_PARTIAL: usize = 4;
 /// where the fast path takes from (the word of the latest free, or of the latest search); when
 /// that word is full, both paths take the lowest free block of the lowest set group.
 const K_FREE: usize = 5;
-/// The current slab's bitmap word count (the words past it hold no blocks and are never read).
+/// The current slab's searched bitmap word count: its touched frontier ([`R_FRONT`]) in words,
+/// at least one, at most the words that hold blocks. The words past it hold no live block and
+/// are never read; [`Heap::advance`] moves it up one word at a time.
 const K_END: usize = 6;
 /// Bitmap words per `K_FREE` bit: 64 bits cover a whole bitmap.
 const GROUP_SHIFT: u32 = 2;
@@ -1381,7 +1390,12 @@ impl Heap {
         k.set_class(c, K_CUR, s + 1);
         k.set_class(c, K_REC, w64(self.record_addr(pages, s)));
         k.set_class(c, K_BASE, w64(self.slab_base(pages, s)));
-        k.set_class(c, K_END, w64(blocks(c).div_ceil(64)));
+        // The search stops at the slab's touched frontier, at least its first word.
+        let r = self.record(pages, s);
+        let word = 64 * CLASSES[c];
+        let end = uz(r.head[R_FRONT].load(Relaxed)).div_ceil(word).clamp(1, blocks(c).div_ceil(64));
+        r.head[R_FRONT].store(w64(end * word), Relaxed);
+        k.set_class(c, K_END, w64(end));
         k.all_free(c);
         let seg = uz(s / w64(SLABS));
         k.set(C_SEG, w64(self.seg_base(pages, seg) | (seg + 1)));
@@ -1441,9 +1455,55 @@ impl Heap {
                     k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
                     return Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false });
                 }
+                if self.advance(pages, k, c) {
+                    continue;
+                }
             }
             self.refill(sys, pages, k, c)?;
         }
+    }
+
+    /// The current slab of class `c` has no free block below its touched frontier
+    /// (HEAP-GROWTH-IN-PLACE): take the class's latest partial slab instead when at least a
+    /// bitmap word of its blocks below its own frontier is free, else open the current slab's
+    /// next word. A program whose live blocks come and go (fts's directory entries in `du`)
+    /// then reuses blocks it has already written in its other slabs before it writes fresh
+    /// pages; filling the current slab to its end first touched every page of four slabs for
+    /// about 2800 live 288-byte blocks. The word of free blocks a switch needs keeps a pattern
+    /// that frees one block into the other slab per allocation from switching on every call.
+    /// False when the current slab is open to its end: then it is full and `refill` runs.
+    #[cold]
+    #[inline(never)]
+    fn advance<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize) -> bool {
+        let end = uz(k.class(c, K_END));
+        let n = blocks(c);
+        if end >= n.div_ceil(64) {
+            return false;
+        }
+        let Some(s) = k.class(c, K_CUR).checked_sub(1) else { return false };
+        let r = self.record(pages, s);
+        if let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) {
+            let pr = self.record(pages, p);
+            let opened = uz(pr.head[R_FRONT].load(Relaxed)).div_ceil(CLASSES[c]).min(n);
+            if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) >= 64 {
+                // The current slab stops being current with its use count, as in `refill`, and
+                // is listed: it still has free blocks above its frontier.
+                r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
+                for h in C_SLABS..C_SLABS + SLAB_HINTS {
+                    if k.get(h) != 0 && k.get(h) & (SLAB64 - 1) == w64(c) {
+                        k.set(h, 0);
+                    }
+                }
+                self.unlist(pages, k, c, p);
+                self.list(pages, k, c, s);
+                self.make_current(pages, k, c, p);
+                return true;
+            }
+        }
+        r.head[R_FRONT].store(w64((end + 1) * 64 * CLASSES[c]), Relaxed);
+        k.set_class(c, K_END, w64(end + 1));
+        k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+        true
     }
 
     /// The current slab of class `c` is full (or absent): make another current. Pending
@@ -2382,6 +2442,8 @@ impl Heap {
                 // A slab discarded by an earlier trim holds no pages to release.
                 if head.fetch_or(DISCARDED, Relaxed) & DISCARDED == 0 {
                     pages.discard(self.slab_base(pages, slab), SLAB);
+                    // Its pages are gone: nothing of it is touched any more.
+                    self.record(pages, slab).head[R_FRONT].store(0, Relaxed);
                     released = true;
                 }
                 s = rec_next(head.load(Relaxed));
