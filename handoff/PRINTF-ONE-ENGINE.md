@@ -1,48 +1,48 @@
-# PRINTF-ONE-ENGINE (handoff, leg 2)
+# PRINTF-ONE-ENGINE (handoff, leg 3: PRINTF-ONE-ENGINE-2)
 
-Branch `task/printf-one-engine`, code head `4894a0a40` (later commits: this note and the report only). Role
-shiki:~/w/sh3 (Haswell E5-2697 v3). Brief: ~/state/briefs/PRINTF-ONE-ENGINE.md; plan:
-docs/plans/STDIO-ENGINE-DESIGN-ANALYSIS.md on origin/task/stdio-engine-design-analysis. Decision row D-12.36
-(plan/07-decisions/s12-buffered-streams.md). Plants: handoff/PRINTF-ONE-ENGINE.plants (18).
+Branch `task/printf-one-engine-2` (stacked on `task/printf-one-engine`), code head `303b9467b`. Role shiki role sh3
+(Haswell E5-2697 v3). Brief: PRINTF-ONE-ENGINE ("The change"), rulings #9594, #9595. Plan:
+docs/plans/STDIO-ENGINE-DESIGN-ANALYSIS.md. Record: records/decisions/D-12/D-12.36.toml. Plants:
+handoff/PRINTF-ONE-ENGINE.plants (19).
 
 ## What is in
-- Leg 1 (`f8d48efcd`..`30cc3b0c2`): `crates/core/src/printf/walk.rs` one-pass loop (`skim`, `walk` over
-  `InOrder`/`ByIndex`, stack-scratch integer/%p/%c/%s/%ls arms, `general` -> `conv_piece`), `Unit::put_ascii`
-  widening, boundary `format_at` routing (format_walk / format_positional / format_whole), `ToWideBuffer::put`
-  runs. Tests: core `printf::walk::tests`.
-- Leg 2 (`4894a0a40`): brief step 5, first item. `Gather` sink (boundary printf.rs) for asprintf/vasprintf/
-  obstack_printf: first 256 bytes on the stack, past that one heap vector; one copy into the caller's malloc
-  block / obstack; lends its stack through `Out::room`. `Collect` (TryVec) stays for `collect`/`collect_chk` and
-  the registered-handler vfprintf. Conformance `s12_symbols_printf.c`: a 602-byte asprintf and obstack_printf
-  result built across the stack-to-heap move. Plants `gather-spill-prefix`, `gather-bytes-heap`; plant
-  `poe-wide-room` re-anchored with perl (plants-1 refused it: two sites).
+- Legs 1-2 (`f8d48efcd`..`4894a0a40`): one-pass loop `crates/core/src/printf/walk.rs`, routing in boundary
+  printf.rs, `Gather` for asprintf/obstack_printf. See git log and D-12.36.
+- Leg 3, `8f5078afb`: plants-5 reds fixed (poe-wide-room and poe-lazy-errno ran a test that never sees them; now the
+  swprintf exact-fit rows in `swprintf_result_does_not_fit_is_e2big` and clause s12_6_c_p1; the gather plants match
+  the printed conformance line); D-12.36 test paths without `tests::` (static records/records-gen were red).
+- Leg 3, `f83cbce8a`: skim classes each directive unit with one load from a 128-entry const table; narrow
+  `format_general` runs `route::<u8, O, true>` (skim + loop in its own frame; format_at/format_walk unchanged and
+  still used by the wide entries).
 
-## Jobs (shiki)
-- gate-1 and plants-2 (on 30cc3b0c2) were stopped by this leg: superseded by the new head (host saturated).
-- check-8 on 4894a0a40: clippy + so + asprintf/obstack_printf conformance tests, rc 0.
-- counts-8 rc 0. gate-2 red from my own counts job running `cargo xtask so` in sh3 during its products tests (27 x "the products are missing"); rerun alone as gate-3 (PENDING). plants-3 stopped on poe-wide-ascii (a " | " in its pattern, rewritten with ^); plants-4: 13 CAUGHT, poe-s-prec and poe-ls-prec SURVIVED: equivalent (Env::text/Env::wide return at most the precision by contract), marked equivalent:; all 18 rerun as plants-5 (PENDING). Never run a counts job in sh3 while a gate runs there.
+## Measured (release profile, NIJI_FULL_PROFILE=1, plan harness; instr/call, inherited head r1 -> r3)
+%.2d 848.4 -> 797.7; %o 849.2 -> 784.7; %p 750.2 -> 712.7; %.*s 798.3 -> 741.8; %.100s 814.3 -> 781.7; fprintf %.*s
+913.2 -> 852.5; %a 1972.3 -> 1914.4; %Lf 1498.8 -> 1454.0; swprintf %d 761.8 -> 724.3; %ls 769.2 -> 733.8. Rows ahead
+of stock all within 0.1% (%d 0.83x, %.3f 0.62x, %g 0.73x, fprintf %.2f 0.66x, %f 1e300 0.16x); %1$.2f +0.3% (0.98x).
+Tables: work dir printf-one-engine-2/{r1,r3}/summary.out on shiki; scripts in that work dir, h/ (rel.sh:
+release build + harness + gen3 counts + srcline profile; gen3.c cases 0-6).
 
-## Counts (plan harness; base ~/work/printf-one-engine/base/summary.out, leg-1 head after7, this head after8)
-Job printf-one-engine-counts-8 (instr/call base -> this head, ratio to the reference): asprintf %d 822.4 -> 721.3
-(1.14x -> 1.00x). Every other row within 0.1% of leg 1. Rows ahead of stock against base: %d +0.0 (0.81x), %02d,
-%x, %s, %10s, 8d/9d, lld, %.2f (0.72x), %.3f (0.67x), %e, %g (0.79x), %g17, %f 1e300 (0.16x), fprintf %d, fprintf
-%.2f (0.72x), all within +-0.1%; %1$.2f +4.5% (1840.4 -> 1923.5, 0.98x: inside the 5% bound, open item 2); dprintf
-%d -0.1%. General rows: %.2d -43.0%, %o -43.0%, %p -46.3%, %.100s -39.2%, %.*s -43.8%, fprintf %.*s -41.6%, %a
--19.8%, %Lf -22.1%; wide: swprintf %d -63.3%, %ls -64.6%, fwprintf %d -33.1%. Full table:
-~/work/printf-one-engine/after8/summary.out on shiki.
+## Tried and dropped (do not redo)
+- u128 bit-mask class test in the skim: slower (variable 128-bit shifts; skim ~69 -> ~131 on %.2d).
+- format_at/format_walk inlined into every caller: swprintf %d worse (fast profile 814 -> 861).
+- Writing the integer field into `Out::room` in one bounds test: generic units copy byte by byte and the zero fill
+  calls memset (%.100s +93, %p +54).
+- Fast-profile counts (plain `cargo xtask so`: thin LTO, 16 CGUs) move with unrelated edits (simple_conv's share
+  doubled in a round that did not touch it); judge deltas on release builds only (legs 1-2 measured fast).
+
+## Where %.2d's 798 go (release, perf srcline, before this leg's cut)
+simple tier's decline ~190 (format_planned with SimpleFormat::new zeroing ~16, simple_conv ~117), loop ~400
+(Spec/flags spills, saturating arithmetic ~56, bounds checks ~25, dbuf zeroing ~10, frame 0x188), skim ~45 now,
+entry ~90 (vsnprintf_chk, snprintf, va_long), u64_digits ~29.
 
 ## Open
-1. Brief target not met: general rows within 10% of simple twins (%.2d 845 vs %02d 451). The simple tier's
-   failed attempt (simple_conv + format_planned, ~170 instr) still runs first. Making `walk` the first path for
-   byte output would regress every simple-tier row (walk ~800 vs simple ~450 on %d), which the owner's
-   condition forbids; the loop's per-directive cost must come down first (profile gen2 cases on walk).
-   Retire simple tier / render_lone / render_pair_s / bare %s / PlanCache only where the loop meets each row.
-2. `%1$.2f` +4.6% (within the 5% bound, 0.98x ref) and whole-format path ~+85 instr: cause not found.
-3. Brief step 5, rest: %If / grouped floats past 128 bytes allocate; PRINTF-LOOP-FIRST-FORMAT (#9523).
-4. fwprintf %d 2.57x: the stream codec side (WideToStream).
-5. instr_limits rows (EPYC 7551) not re-run with `cargo xtask bench`; plan-harness simple-tier rows +0.0..0.1%.
+1. Brief target (general rows within 10% of simple twins: %.2d 798 vs %02d 468) not met; the simple tier still runs
+   first (ruling #9595). Next: cut the loop's per-directive cost (flags as a bit set, Spec built only on the field
+   path, the frame), then measure the loop first on a simple row.
+2. %1$.2f stays on the whole-format path (ruling #9594); still to be priced and retired.
+3. Brief step 5 rest: %If / grouped floats past 128 bytes allocate; PRINTF-LOOP-FIRST-FORMAT (#9523).
+4. fwprintf %d 2.09x: the stream codec side.
+5. swprintf exact fit: the reference returns -1 leaving errno unchanged; libniji sets E2BIG (ruling asked).
 
 ## Exact next step
-Confirm gate-2/plants-3/counts-8 (logs ~/logs/printf-one-engine-*.log, plants results
-/dev/shm/claude/printf-one-engine/plants-3/results.txt -> copy to handoff/PRINTF-ONE-ENGINE-plants.txt), then
-open item 1: profile walk on %.2d/%o/%p against the simple tier's %02d path and cut the per-directive cost.
+Confirm printf-one-engine-2-gate-1 and -plants-1 (shiki), then open item 1 with rel.sh rounds (release only).
