@@ -1,0 +1,11 @@
+id = "D-3.31"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+story = "HEAP-GROWTH-IN-PLACE"
+date = "2026-12-09"
+tests = ["crates/rt/tests/heap_and_sync.rs::freed_blocks_of_another_slab_are_reused_before_fresh_words"]
+body = '''
+**A class reuses the written blocks of its partial slab before it opens fresh words of its current slab** (HEAP-GROWTH-IN-PLACE; amends D-3.16's "the lowest free block wins" across slabs; the classes of D-3.26 stay). Each slab keeps a touched frontier (record word 7, `R_FRONT`, bytes from its base opened to allocation since its pages were last discarded; `trim` resets it). The current slab's search stops at it (`K_END`, at least one word). When no block below it is free, `refill` makes the class's latest partial slab current if at least a bitmap word (64 blocks) of that slab's opened blocks is free (`reuse_partial`, cold, run only when a partial slab exists), else opens the current slab's next word. The fast paths and `alloc_small` are unchanged. Measured cause: static `du -s tree` (fts directory entries of 264-312 bytes, about 2800 live at the peak, 14282 allocations, one `realloc`) filled each current slab to its end, so the 288-byte class touched all 64 pages of four slabs and the 320-byte class 25 more, while freed written blocks waited in the other slabs. Bisected to af62ba45a (D-3.26): du static faults 3522 -> 3772 per 10 runs. Static kit, Zen 1 build host, 10 runs per row: du 3772 -> 3632 faults (glibc 3332: 1.132 -> 1.090), instructions -0.27%. A word of free blocks per switch keeps a one-free-per-allocation pattern from switching on every call.
+'''
