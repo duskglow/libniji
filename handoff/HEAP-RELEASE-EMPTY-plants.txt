@@ -6,3 +6,9 @@ unmarked | crates/rt/src/heap.rs | lit:let was = self.record(pages, slab).head[R
 keep-off-by-one | crates/rt/src/heap.rs | lit:        if held > keep { ==>         if held > keep + 1 { | cargo test -q -p niji-rt --test heap_and_sync emptied_slabs_past_the_kept_count | msg:all but the kept ones go back as they empty
 range-open | crates/core/src/config.rs | lit:usize::try_from(ranged(v, 0, max)?) ==> usize::try_from(ranged(v, 0, u64::MAX)?) | cargo test -q -p niji --lib config::tests::keep_empty_slabs | msg:Some\(257\)
 no-clamp | crates/rt/src/heap.rs | lit:self.keep_empty.store(n.min(KEEP_EMPTY_MAX) + 1, Relaxed); ==> self.keep_empty.store(n.wrapping_add(1), Relaxed); | cargo test -q -p niji-rt --test heap_and_sync emptied_slabs_past_the_kept_count | msg:keep 18446744073709551615
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# no-discard: CAUGHT, caught by emptied_slabs_past_the_kept_count_give_their_pages_back (the test binary is not named in the log)
+# unmarked: CAUGHT, caught by emptied_slabs_past_the_kept_count_give_their_pages_back (the test binary is not named in the log)
+# keep-off-by-one: CAUGHT, caught by emptied_slabs_past_the_kept_count_give_their_pages_back (the test binary is not named in the log)
+# range-open: CAUGHT, caught by config::tests::keep_empty_slabs (the test binary is not named in the log)
+# no-clamp: CAUGHT, caught by emptied_slabs_past_the_kept_count_give_their_pages_back (the test binary is not named in the log)
