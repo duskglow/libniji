@@ -626,13 +626,34 @@ fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize,
     if !reg::active() {
         match pf::skim(fmt, flag > 0) {
             pf::Skim::InOrder => return format_walk(fmt, ap, out),
-            // A positional format: through the loop by index (`pf::ByIndex`) after its types
-            // pre-pass, `%1$.2f` took 2,030 instructions against 1,840 here (PRINTF-ONE-ENGINE,
-            // round 5), so it stays on the whole-format path until the loop meets that row.
-            pf::Skim::Positional | pf::Skim::Whole => {}
+            pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out),
+            pf::Skim::Whole => {}
         }
     }
     format_whole(fmt, origin, flag, ap, out)
+}
+
+/// A format that names its arguments by position (and has no floating conversion, see
+/// [`pf::skim`]), through the one-pass loop (D-12.36): the types pre-pass (the format's parse,
+/// kept for its arguments' classes and its errors), the arguments read in order of their
+/// positions, then the loop with indexed reads. A format whose parse does not fit inline, or
+/// that fails with EOVERFLOW, takes the whole-format path.
+#[inline(never)]
+fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
+    let mut parsed: Parsed = Parsed::bounded();
+    pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
+    if parsed.more.is_some() || parsed.overflow {
+        return format_whole(fmt, origin, flag, ap, out);
+    }
+    let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
+    // No registered types without registered conversions.
+    niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
+    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
+    // The result is an `int` (D-12.5).
+    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+        return Err(Errno::EOVERFLOW);
+    }
+    Ok(n)
 }
 
 /// [`format_at`] through the one-pass loop (D-12.36), in its own frame.
