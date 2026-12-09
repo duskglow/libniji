@@ -1,7 +1,22 @@
 # LIBM-POWL-ON-CORES (design (d) step M2): handoff
 
-Branch `task/libm-powl-on-cores-2` (continues `task/libm-powl-on-cores`; M1 has landed on next). Code head
-`68c9a0dc8`, unchanged in the -2 run (handoff and report commits follow it). Decision D-10.138.
+Branch `task/libm-powl-on-cores-3` (continues `task/libm-powl-on-cores-2` and `task/libm-powl-on-cores`; M1 has
+landed on next). Code head `68c9a0dc8`, unchanged in the -2 and -3 runs (handoff and report commits follow it).
+Decision D-10.138.
+
+## LIBM-POWL-ON-CORES-3: back to CI, no change
+
+* Ruling #9778/#9780 accepted the LAYOUT-JITTER reading and held the branch for STARTUP-INSTR-LAYOUT, which has
+  landed on next (`e2fdf1347`, `handoff/STARTUP-INSTR-LAYOUT.md`). Its answer: on keke (Zen 1) next and
+  next + this branch link byte-identical static `cbench_startup` programs and `libc.a`; `startup_instr_c` is 2236
+  in both (limit 2237). This branch changes `libm.so.6` only, so it cannot move that row. Nothing to change here.
+* This run: clippy and `cargo xtask static` on the inherited head, both rc 0 (shiki); then the direct-tier gate and
+  the same 13 plants (`handoff/LIBM-POWL-ON-CORES-3-plants.txt`, a copy of the -2 file) on the final head.
+  Jobs: `libm-powl-on-cores-3-gate`, `libm-powl-on-cores-3-plants` (shiki).
+* Not redone: counts, timing and the 4-mode check (the code is the same; numbers below).
+* Exact next step: none for this story; it goes to CI. If `startup_instr_c` is red again on keke with this branch,
+  compare the static bench program (or `libc.a`) with next's first, as STARTUP-INSTR-LAYOUT recommends: if they
+  are byte-identical, the red is another story's.
 
 ## LIBM-POWL-ON-CORES-2: the CI red (startup_instr_c 2249 > 2237 on keke)
 
