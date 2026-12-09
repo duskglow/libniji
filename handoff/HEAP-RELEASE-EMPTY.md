@@ -154,8 +154,13 @@ reference side. The host-glibc probe's `stat` of `rp/ch/l35` (36 links) answered
 cannot reach a glibc-linked binary's `stat` system call. The same fault hit an earlier mei CI run of another branch
 (ci-gate-a3dfe5b3b, 12-08, stopping at l20). It recurs on the CI host (this run peaked at 18G) and does not come
 from this branch. Flagged to the coordinator (#9866) for a test-infrastructure story. Nothing changed here for it.
-Step 0 on the inherited head: heap-release-empty-2-precheck (keke, role n3). Code is identical to 245249cf7
-outside handoff/, so heap-release-empty-gate2 and -plants2 (both green on that content) still prove it.
+Step 0 on the inherited head: heap-release-empty-2-precheck GREEN (keke, role n3). The earlier gate2 and plants2
+were not accepted as proof (their tested-content records differ from this head), so this run reran them on the
+unchanged code: heap-release-empty-2-plants 5/5 CAUGHT (handoff/HEAP-RELEASE-EMPTY-2-plants.txt) and
+heap-release-empty-2-gate2, the direct tier against next's merge-base 33afa152e. The role must be synced with
+`--base origin/next`, not the parent branch: against the unlanded parent the selection is empty (the superseded
+heap-release-empty-2-gate passed in 33 s on nothing). The percall, counts and sweep numbers above still describe
+this code; they were not rerun.
 
 ## Exact next step
 
