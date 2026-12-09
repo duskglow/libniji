@@ -1,0 +1,21 @@
+{
+  "task": "STDIO-PERF-FOLLOWUPS-3",
+  "result": "CI-STARTUP red fixed: exit's flush-every-stream list lock is atomic again (startup_instr_c back at the merge base); fopen/fclose keep their atomic-free locks (D-12.35)",
+  "branch": "task/stdio-perf-followups-3",
+  "head": "cf1b376b2",
+  "jobs": [
+    {"host": "mei", "label": "stdio-perf-followups-3-gate-2"},
+    {"host": "mei", "label": "stdio-perf-followups-3-plants-2"},
+    {"host": "mei", "label": "stdio-perf-followups-3-counts-3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "cbench_startup/startup_instr_c is close to its keke limit (2237) on next for other branches too: CI of 6556fc0fb on 12-09 measured 2259"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "cbench_startup/startup_instr_c, mei (Skylake-SP), instructions per process: inherited head vs this head (merge base 2248); CI-STARTUP row red on keke at 2241 > 2237", "before": 2253, "after": 2248, "unit": "instr/process", "measured": true},
+    {"kind": "cost", "what": "cbench_startup/startup_instr_printf vs merge base, mei: stdout's first-use link takes the list lock without atomics (D-12.35 trade: 2 LOCK instructions fewer); limit far away", "before": 60051, "after": 60053, "unit": "instr/process", "measured": true},
+    {"kind": "perf", "what": "LOCK instructions per fopen/fclose pair in a single-threaded program (F-09), from STDIO-PERF-FOLLOWUPS-2, code unchanged here", "before": 6, "after": 0, "unit": "LOCK/pair", "measured": false}
+  ]
+}

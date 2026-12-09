@@ -1,0 +1,21 @@
+{"task": "STDIO-PERF-FOLLOWUPS",
+ "result": "printf grouped/I floats stream without allocation (byte-identical, faster); fopen/fclose take their 6 locks without LOCK instructions while single-threaded (+18 instr, fewer cycles)",
+ "branch": "task/stdio-perf-followups", "head": "0e322dd5c",
+ "jobs": [{"host": "mei", "label": "stdio-perf-followups-counts-9"},
+          {"host": "mei", "label": "stdio-perf-followups-t6"},
+          {"host": "mei", "label": "stdio-perf-followups-plants-4"},
+          {"host": "mei", "label": "stdio-perf-followups-gate-4"}],
+ "rulings": [{"item": "%If / %I'f of 1e300 and %I'Lf of -1e400L in the C locale: the reference prints only the radix ('.', rc 1; '-.', rc 2), libniji every digit (unchanged by this story)",
+              "recommendation": "keep libniji's text; record a differences row in docs/differences.d"}],
+ "informational": ["#7764 (b) registered printf conversions still allocate (open_memstream handler output, TryVec slots, vfwprintf CollectWide): needs a stack FILE writing to the destination, its own story",
+                   "the lone-thread lock paths are reachable only in runtime-started programs, not under cargo test: their proof is the LOCK-load count, no plant"],
+ "refused": [],
+ "impact": [
+  {"kind": "perf", "what": "snprintf %'f 1e300 en_US per call", "before": 41800.6, "after": 33098.5, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "snprintf %If 1e300 C per call", "before": 65028.9, "after": 50518.8, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "snprintf %'.2f 1234567.5 en_US per call", "before": 2684.0, "after": 2670.0, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "fopen+fclose /dev/null LOCK-prefixed loads per pair", "before": 6.001, "after": 0.001, "unit": "lock_loads/call", "measured": true},
+  {"kind": "perf", "what": "fopen+fclose /dev/null cycles per pair (same run, counts-9)", "before": 669.6, "after": 580.8, "unit": "cycles/call", "measured": true},
+  {"kind": "cost", "what": "fopen+fclose /dev/null instructions per pair (6 flag checks replace 6 LOCK instructions); fix-forward: one flag read for link/unlink", "before": 785.1, "after": 803.1, "unit": "instr/call", "measured": true},
+  {"kind": "correctness", "what": "printf ' and I floats past 128 bytes no longer allocate (no_heap rows: 0 malloc calls)", "before": null, "after": 0, "unit": "allocations", "measured": true}
+ ]}
