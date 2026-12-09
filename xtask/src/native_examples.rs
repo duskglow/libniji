@@ -437,14 +437,27 @@ pub(crate) fn link_helpers(root: &Path) -> Result<(PathBuf, PathBuf, PathBuf, Pa
     Ok((dir, driver, nounwind, personality))
 }
 
+/// The crate's features each checked and tested on its own (step 2 of [`run_native`]).
+pub const CRATE_FEATURES: [&str; 2] = ["static", "dynamic"];
+
+/// Step 2's cargo commands for `feature`, the arguments after `cargo`: clippy, then the unit tests. The train's
+/// prebuild (`overlap.rs`, GATE-VARIANT-BUILD-OVERLAP) builds the same ahead.
+pub fn crate_steps(feature: &str) -> [Vec<&str>; 2] {
+    [
+        vec!["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", feature, "--", "-D", "warnings"],
+        vec!["test", "-q", "-p", "niji-native", "--lib", "--features", feature],
+    ]
+}
+
 pub fn run_native(root: &Path) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let (libc_a, libc_so, _) = products(root)?;
 
     // 2. The crate on its own, with each feature.
-    for feature in ["static", "dynamic"] {
-        run(Command::new(&cargo).current_dir(root).args(["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", feature, "--", "-D", "warnings"]))?;
-        run(Command::new(&cargo).current_dir(root).args(["test", "-q", "-p", "niji-native", "--lib", "--features", feature]))?;
+    for feature in CRATE_FEATURES {
+        for args in crate_steps(feature) {
+            run(Command::new(&cargo).current_dir(root).args(args))?;
+        }
     }
 
     // 3. The link helpers.

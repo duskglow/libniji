@@ -18,13 +18,22 @@ use std::time::Duration;
 
 use std::os::unix::process::CommandExt;
 
+/// The job count of each build run ahead: half the CPUs, so the two at a time (the chain and the interpreter) leave
+/// the main run's tests their memory and threads. `-j` is not part of cargo's freshness: the step's build without it
+/// finds the artefacts fresh.
+pub fn jobs() -> String {
+    std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1)).to_string()
+}
+
 /// The builds of the target directory's chain, in step order: `(what, command)`. Each is its step's own command with
-/// `--no-run` added (`clippy` as the step runs it), so the step then finds the artefacts fresh.
+/// `--no-run` and [`jobs`] added (`clippy` as the step runs it, with [`jobs`]), so the step then finds the artefacts
+/// fresh.
 pub fn plan(root: &Path, cargo: &str) -> Vec<(String, Result<Command, String>)> {
+    let j = jobs();
     let mut v = Vec::new();
     for r in crate::coverage::RUNS {
         v.push((format!("test set {}", r.id()), r.command(root, cargo).map(|mut c| {
-            c.arg("--no-run");
+            c.args(["--no-run", "-j", &j]);
             c
         })));
     }
@@ -33,19 +42,22 @@ pub fn plan(root: &Path, cargo: &str) -> Vec<(String, Result<Command, String>)> 
         Ok(runs) => {
             for sel in runs {
                 let mut c = Command::new(cargo);
-                crate::nextest::poison(&mut c).current_dir(root).args(["test", "--no-run"]).args(&sel).args(&feat);
+                crate::nextest::poison(&mut c).current_dir(root).args(["test", "--no-run", "-j", &j]).args(&sel).args(&feat);
                 v.push((format!("interposed {}", sel.join(" ")), Ok(c)));
             }
         }
         Err(e) => v.push(("interposed".into(), Err(e))),
     }
-    for f in ["static", "dynamic"] {
-        let mut c = Command::new(cargo);
-        c.current_dir(root).args(["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", f, "--", "-D", "warnings"]);
-        v.push((format!("native-examples clippy {f}"), Ok(c)));
-        let mut c = Command::new(cargo);
-        c.current_dir(root).args(["test", "-q", "-p", "niji-native", "--lib", "--features", f, "--no-run"]);
-        v.push((format!("native-examples test {f}"), Ok(c)));
+    for f in crate::native_examples::CRATE_FEATURES {
+        for args in crate::native_examples::crate_steps(f) {
+            // `-j` right after the subcommand: clippy's arguments end with `-- -D warnings`.
+            let mut c = Command::new(cargo);
+            c.current_dir(root).arg(args[0]).args(["-j", &j]).args(&args[1..]);
+            if args[0] == "test" {
+                c.arg("--no-run");
+            }
+            v.push((format!("native-examples {} {f}", args[0]), Ok(c)));
+        }
     }
     v
 }
@@ -86,8 +98,9 @@ impl Prebuild {
 impl Drop for Prebuild {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Ok(k) = self.kids.lock() {
-            for c in k.iter() {
+        if let Ok(mut k) = self.kids.lock() {
+            // Only a child not yet reaped: a reaped one's process group id may belong to another process by now.
+            for c in k.iter_mut().filter_map(|c| matches!(c.try_wait(), Ok(None)).then_some(c)) {
                 let _ = Command::new("kill").args(["-TERM", "--", &format!("-{}", c.id())]).stderr(Stdio::null()).status();
             }
         }
@@ -128,7 +141,13 @@ fn chain(root: &Path, cargo: &str, stop: &AtomicBool, kids: &Mutex<Vec<Child>>) 
     };
     let (mut n, mut red) = (0, Vec::new());
     // The prefixed interpreter builds in a target directory of its own: beside the chain, not in it.
-    let ld = crate::pass2::root_dir(root).and_then(|p| crate::so::native_ld_cargo(root, &p)).ok().and_then(spawn);
+    let ld = crate::pass2::root_dir(root)
+        .and_then(|p| crate::so::native_ld_cargo(root, &p))
+        .ok()
+        .and_then(|mut c| {
+            c.args(["-j", &jobs()]);
+            spawn(c)
+        });
     for (what, c) in plan(root, cargo) {
         if stop.load(Ordering::SeqCst) {
             break;
@@ -182,8 +201,31 @@ mod tests {
             let got: Vec<String> = c.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
             let mut want = vec!["test".to_string()];
             want.extend(r.args());
-            want.push("--no-run".into());
+            want.extend(["--no-run".to_string(), "-j".to_string(), jobs()]);
             assert_eq!(got, want, "{what}");
+        }
+        // The interposed suite's runs with its features, native-examples' crate steps as the step runs them.
+        let args = |w: &str| -> Vec<String> {
+            let c = p.iter().find(|(x, _)| x == w).and_then(|(_, c)| c.as_ref().ok()).unwrap_or_else(|| panic!("{w}: not planned"));
+            c.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
+        };
+        let runs = crate::nextest::interposed_runs(root).expect("the interposed runs");
+        assert!(!runs.is_empty());
+        for sel in runs {
+            let mut want: Vec<String> = ["test", "--no-run", "-j", &jobs()].map(String::from).to_vec();
+            want.extend(sel.iter().cloned());
+            want.extend(["--features".to_string(), crate::nextest::INTERPOSED_FEATURES.to_string()]);
+            assert_eq!(args(&format!("interposed {}", sel.join(" "))), want);
+        }
+        for f in crate::native_examples::CRATE_FEATURES {
+            for step in crate::native_examples::crate_steps(f) {
+                let mut want: Vec<String> = vec![step[0].to_string(), "-j".to_string(), jobs()];
+                want.extend(step[1..].iter().map(|s| s.to_string()));
+                if step[0] == "test" {
+                    want.push("--no-run".into());
+                }
+                assert_eq!(args(&format!("native-examples {} {f}", step[0])), want);
+            }
         }
     }
 
@@ -191,10 +233,9 @@ mod tests {
     fn a_test_set_that_fails_fails_its_step() {
         // no spec clause: gate tooling (GATE-VARIANT-BUILD-OVERLAP). The step runs its own command whatever was built
         // ahead: a variant that does not build fails the step, named.
-        let runs: Vec<&crate::coverage::Run> = crate::coverage::RUNS.iter().filter(|r| r.dir.is_empty()).collect();
         let r = crate::coverage::run_each(crate::coverage::RUNS, |_| Ok(Command::new("false")));
         let e = r.expect_err("every command failed");
-        for run in runs {
+        for run in crate::coverage::RUNS {
             assert!(e.contains(&run.id()), "{e}");
         }
         assert!(crate::coverage::run_each(crate::coverage::RUNS, |_| Ok(Command::new("true"))).is_ok());
