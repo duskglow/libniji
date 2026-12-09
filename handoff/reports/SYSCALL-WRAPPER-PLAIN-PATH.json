@@ -1,21 +1,21 @@
 {
  "task": "SYSCALL-WRAPPER-PLAIN-PATH",
- "result": "read/write/pread/pwrite plain path (write 34 -> 20, glibc 21) and stat family as bare system calls in; gate8, plants3 and after4 (stat counts) PENDING on b34b90582",
+ "result": "read/write/pread/pwrite plain path (write 34 -> 20, glibc 21) and stat family as bare system calls in; gate9, plants4 and after5 (stat counts) PENDING on 32b5568fe",
  "branch": "task/syscall-wrapper-plain-path",
- "head": "b34b90582",
+ "head": "32b5568fe",
  "jobs": [
   {"host": "keke", "label": "syscall-wrapper-plain-path-before"},
   {"host": "keke", "label": "syscall-wrapper-plain-path-after1"},
-  {"host": "keke", "label": "syscall-wrapper-plain-path-gate8"},
-  {"host": "keke", "label": "syscall-wrapper-plain-path-plants3"},
-  {"host": "keke", "label": "syscall-wrapper-plain-path-after4"}
+  {"host": "keke", "label": "syscall-wrapper-plain-path-gate9"},
+  {"host": "keke", "label": "syscall-wrapper-plain-path-plants4"},
+  {"host": "keke", "label": "syscall-wrapper-plain-path-after5"}
  ],
  "rulings": [],
  "informational": [
   "write_4k_ref measures write(fd, buf, 0) (67 before, the count-0 Rust path); a real write was 34 vs 21 (#9559, accepted)",
   "__read, __write, __pread64 still go through the Rust slices: EFAULT for a NULL buffer without a system call (read/write/pread/pwrite now pass it to the kernel, as the reference)",
   "close has no plain path yet (optional, measure first)",
-  "PLAIN_CEILING in s22_cancel_fast.c is 30 (provisional; glibc's read/write in the same harness: 21-24; libniji full path 36-39 per CANCEL-FAST-2); tighten to measured + 2 from gate8's 'plain path' lines",
+  "PLAIN_CEILING in s22_cancel_fast.c is 30 (provisional; glibc's read/write in the same harness: 21-24; libniji full path 36-39 per CANCEL-FAST-2); tighten to measured + 2 from gate9's 'plain path' lines",
   "docs/codemap/symbols.tsv not regenerated: it is train-owned (precheck train-owned is red on a change); the stat family's rows still point at s13_filesystem.rs until the train regenerates it",
   "gate7 (d5b77eaeb) failed in products: the stat.S entries were 16-byte aligned, layout contract FN-ALIGN-EXPORTS (D-4.33); fixed in b34b90582"
  ],
@@ -24,7 +24,7 @@
   {"kind": "perf", "what": "write(fd, buf, 0) per call (sweep row write_4k_ref), keke dynamic, wl_percall", "before": 67, "after": 20, "unit": "instr/call", "measured": true},
   {"kind": "perf", "what": "write 1 B to /dev/null per call, keke dynamic, wl_percall (glibc 21)", "before": 34, "after": 20, "unit": "instr/call", "measured": true},
   {"kind": "perf", "what": "write to a bad descriptor per call, keke dynamic, wl_percall (glibc 25)", "before": 73, "after": 59, "unit": "instr/call", "measured": true},
-  {"kind": "perf", "what": "fstat/stat/fstatat/statx per call (before 27/35/35/47, glibc 18/26/22/26): after4 pending", "before": null, "after": null, "unit": "instr/call", "measured": false},
+  {"kind": "perf", "what": "fstat/stat/fstatat/statx per call (before 27/35/35/47, glibc 18/26/22/26): after5 pending", "before": null, "after": null, "unit": "instr/call", "measured": false},
   {"kind": "correctness", "what": "read/write/pread/pwrite with a NULL buffer go to the kernel (reference behaviour); release note", "before": null, "after": null, "unit": null, "measured": true}
  ]
 }
