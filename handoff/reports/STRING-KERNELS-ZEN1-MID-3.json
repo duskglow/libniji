@@ -5,7 +5,7 @@
  "head": "202be2235",
  "jobs": [
   {"host": "keke", "label": "string-kernels-zen1-mid-3-gate"},
-  {"host": "keke", "label": "string-kernels-zen1-mid-3-plants-2"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-3-plants-3"},
   {"host": "keke", "label": "string-kernels-zen1-mid-3-percall"},
   {"host": "keke", "label": "string-kernels-zen1-mid-3-sse2-level"}
  ],
@@ -15,7 +15,7 @@
  "informational": [
   "Skylake-SP not re-measured (no role there); its rep movsb window starts at 4096, so only 257..4095 take the new entry path there",
   "the percall and sse2-level jobs ran on cc10946fb, whose code is identical to 202be2235 (later commits: plants file, decision row, handoff)",
-  "superseded: string-kernels-zen1-mid-3-plants (REFUSED: .S plants must anchor on the niji_machine_<fn>: label; fixed), string-kernels-zen1-mid-3-test and -trace (development runs)"
+  "superseded: string-kernels-zen1-mid-3-plants (REFUSED: .S plants must anchor on the niji_machine_<fn>: label; fixed), string-kernels-zen1-mid-3-plants-2 (4 CAUGHT, 1 WARN-NO-MSG: the low-edge plant killed three each_build tests by SIGSEGV, which the message regex missed; regex fixed), string-kernels-zen1-mid-3-test and -trace (development runs)"
  ],
  "refused": [],
  "impact": [

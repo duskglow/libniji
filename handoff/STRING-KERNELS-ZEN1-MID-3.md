@@ -54,5 +54,6 @@ folding on; machine_scanners checks `cpu::move_span` per window class and the li
 
 ## Rules that bit
 
-- A plant on a .S file must anchor on its `niji_machine_<fn>:` label (`plants-1` REFUSED all three asm plants).
+- A plant on a .S file must anchor on its `niji_machine_<fn>:` label (`plants` REFUSED all three asm plants).
+- A plant that makes a test die by a signal prints no "panicked": match the `... FAILED` line or SIGSEGV (`plants-2` WARN-NO-MSG).
 - Editing a comment in a tested file after the count jobs started makes them stale: reverted, the D-row carries it.
