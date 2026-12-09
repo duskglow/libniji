@@ -397,3 +397,12 @@ text = '^cdiff: RESULT rerun=\d+ rerun-kept=\d+ rerun-dropped=\d+$'
 serial = '^2026-12-08\.1$'
 reason = "first run of the configure diff tool that reruns a package once when a conftest was killed by a signal (CDIFF-RERUN-ON-SIGNAL, copied into the kit for 2026-12-08.1): it ends with this summary line, which 2026-12-03.2's copy did not print; a package whose difference survives its rerun still shows as its own row differences"
 ref = "RELEASE-SNAPSHOT-1208A"
+
+[[allow]]
+id = "A-45"
+steps = '^debs$'
+change = "added|removed"
+text = '^=== (STEP|RC 0) sh (tools/deb/check-system\.sh|<kit>/cs-overlay/check\.sh) <kit>/debs/(nmu/)?system( --binnmu \+0yohane1)?$'
+serial = '^2026-12-08\.2$'
+reason = "the debs step ran the package-set check through the kit overlay cs-overlay/check.sh instead of the head's tools/deb/check-system.sh (ruling on #9436): the head's check fails every system loader since COMPAT19-ALLOWLIST put the vendor dir /usr/lib/niji/execstack.d into ld.so; the overlay is this branch's check-system.sh with tools/deb/loader-prefix.sh (sha256 1748eae0... and e886e373..., logged by check.sh's OVERLAY line), same arguments, rc 0 on the plain and binNMU system sets as before"
+ref = "RELEASE-SNAPSHOT-1209A"
