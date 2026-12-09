@@ -478,3 +478,12 @@ text = '^=== (STEP|RC 0) sh (tools/deb/check-system\.sh|<kit>/cs-overlay/check\.
 serial = '^2026-12-09\.1$'
 reason = "the debs step checks the package sets with the head's tools/deb/check-system.sh again, as up to 2026-12-08.1: the kit overlay cs-overlay/check.sh of 2026-12-08.2 (A-45, ruling on #9436) ran task/release-snapshot-1209a's fixed check, and that fix (2301c5ad5, tools/deb/loader-prefix.sh) is on this head, byte-identical (check-system.sh 1748eae0..., loader-prefix.sh e886e373...), so the kit no longer copies the overlay; same arguments, rc 0 on the plain and binNMU system sets"
 ref = "RELEASE-SNAPSHOT-1209B"
+
+[[allow]]
+id = "A-54"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((565272|588424) bytes\); debug files installed: 26$'
+serial = '^2026-12-09\.1$'
+reason = "the loader's debug file 565272 -> 588424 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: 4bc32e793ba6bc4f... at 2026-12-08.2, 566082d1cd43ce5e... at 2026-12-09.1; the loader changed with LD-SYMBOL-INDEX-MEMO, DL-NAMESPACES-2, LOADER-SMALL-PARITY-2 and START-UP-RESIDUALS among others), so its debug file changes size, as A-17, A-21, A-40 and A-49"
+ref = "RELEASE-SNAPSHOT-1209B"
