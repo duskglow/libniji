@@ -1,5 +1,6 @@
+import os
 import csv, sys, statistics as st, collections
-S = '/home/claude/w/.scratch/GATE-TREND-1209/'
+S = os.path.expanduser('~/w/.scratch/GATE-TREND-1209/')
 trains = {}
 for r in csv.reader(open(S + 'trains.tsv'), delimiter='\t'):
     trains[int(r[0])] = dict(start=r[1], verdict=r[3], rc=r[6], wall=float(r[7]), cpu=float(r[9]))

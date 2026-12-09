@@ -1,8 +1,9 @@
+import os
 import sqlite3, sys, gzip, statistics as st, datetime as dt
-sys.path.insert(0, '/home/claude/w/.scratch/GATE-TREND-1209')
+sys.path.insert(0, os.path.expanduser('~/w/.scratch/GATE-TREND-1209'))
 from ana import trains, steps, full
-S = '/home/claude/w/.scratch/GATE-TREND-1209/'
-c = sqlite3.connect('file:/home/claude/state/ops.db?mode=ro', uri=True)
+S = os.path.expanduser('~/w/.scratch/GATE-TREND-1209/')
+c = sqlite3.connect('file:' + os.path.expanduser('~') + '/state/ops.db?mode=ro', uri=True)
 gj = dict(c.execute('select id, gate_job from ci_trains'))
 summ = {}
 for line in gzip.open(S + 'gt1209-tests.tsv.gz', 'rt'):

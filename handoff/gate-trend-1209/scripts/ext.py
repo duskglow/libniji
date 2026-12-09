@@ -1,3 +1,4 @@
+import os
 # run on the gate host: python3 ext.py <out> <id:label> ...  (reads ~/logs, writes per-test times)
 import re, sys, os
 out = open(sys.argv[1], 'w')

@@ -1,5 +1,6 @@
+import os
 import gzip, collections, statistics as st, sys
-S = '/home/claude/w/.scratch/GATE-TREND-1209/'
+S = os.path.expanduser('~/w/.scratch/GATE-TREND-1209/')
 BEFORE = [1076, 1077, 1081, 1087, 1091, 1093, 1097, 1099, 1101, 1103, 1105, 1106, 1108]
 AFTER = [1112, 1114, 1120, 1121, 1128, 1129, 1131, 1140, 1141, 1142, 1145, 1136]
 t = collections.defaultdict(dict)   # (block,test) -> {tid: secs}

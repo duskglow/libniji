@@ -1,5 +1,6 @@
+import os
 import sqlite3, statistics as st, collections
-c = sqlite3.connect('file:/home/claude/state/ops.db?mode=ro', uri=True)
+c = sqlite3.connect('file:' + os.path.expanduser('~') + '/state/ops.db?mode=ro', uri=True)
 gate_ids = set(r[0] for r in c.execute('select gate_job from ci_trains where gate_job is not null'))
 print('kinds since 11-20:', c.execute("select kind, count(*) from jobs where started>='2026-11-20' group by kind").fetchall())
 def per(start):

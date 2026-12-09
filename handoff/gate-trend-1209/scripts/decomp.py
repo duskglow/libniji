@@ -1,7 +1,8 @@
+import os
 import sys, statistics as st, collections, gzip
-sys.path.insert(0, '/home/claude/w/.scratch/GATE-TREND-1209')
+sys.path.insert(0, os.path.expanduser('~/w/.scratch/GATE-TREND-1209'))
 from ana import trains, steps, full, tier
-S = '/home/claude/w/.scratch/GATE-TREND-1209/'
+S = os.path.expanduser('~/w/.scratch/GATE-TREND-1209/')
 TURBO = '2026-12-08T06:21'
 def heavy(i):
     return steps[i].get('test/test-sets', 0) > 100
