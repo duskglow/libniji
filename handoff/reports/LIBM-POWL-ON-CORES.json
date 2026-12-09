@@ -15,18 +15,6 @@
     {
       "host": "shiki",
       "label": "libm-powl-on-cores-counts-after-3"
-    },
-    {
-      "host": "shiki",
-      "label": "libm-powl-on-cores-counts-before"
-    },
-    {
-      "host": "shiki",
-      "label": "libm-powl-on-cores-unit-4"
-    },
-    {
-      "host": "kotori",
-      "label": "libm-powl-on-cores-timing-2"
     }
   ],
   "rulings": [],
@@ -36,7 +24,8 @@
     "Timing (kotori, Ivy Bridge, staged at 6242ef647; the final head adds only an out-of-line call for the 128-bit E argument): powl 296.4 ns vs glibc 381.5 ns (0.78). Before: 28,529 ns on the build host.",
     "Widening wide_core::exp first cost coshl 800 -> 832 instructions (no longer inlined); fixed in 68c9a0dc8 by keeping the 128-bit path out of line: counts-after-3 shows 0 of 179 cbench_libm rows above +0.5% against the before run.",
     "Proposed stories: subnormal powl results onto the cores (subnormal-aware rounding of the E result); powf128 onto the three-limb tier. M3 must re-derive pow_err from its L bound.",
-    "Still 2.2x glibc in instructions (integer E/L tiers, ~600 each); M3's double-double core is the next lever."
+    "Still 2.2x glibc in instructions (integer E/L tiers, ~600 each); M3's double-double core is the next lever.",
+    "Evidence on earlier heads (not in jobs): libm-powl-on-cores-counts-before (base 1e8829adf, the before numbers), libm-powl-on-cores-unit-4 (long sweep at 12dbaed56+test fix; the final head only moves exp_wide out of line), kotori:libm-powl-on-cores-timing-2 (staged at 6242ef647)."
   ],
   "refused": [],
   "impact": [
