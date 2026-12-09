@@ -694,8 +694,9 @@ fn slab_hint(addr: usize) -> usize {
 
 /// Where a live block sits.
 enum Loc {
-    /// In a slab: (slab id, its record address, class, index in the slab).
-    Small(u64, usize, usize, usize),
+    /// In a slab: (slab id, its local bitmap's address, class, index in the slab, the slab's index in
+    /// its segment).
+    Small(u64, usize, usize, usize, usize),
     /// Not in a segment: a large block, if any.
     Large,
 }
@@ -1004,17 +1005,17 @@ impl Heap {
         }
     }
 
-    /// The record of slab `s` whose local bitmap is at `a` (a [`Heap::record_addr`]): its head
-    /// and both bitmaps. A bitmap view runs [`BITMAP_WORDS`] from its slot's start and stays in
-    /// the segment's metadata (`place_bits`); only the words holding blocks are read.
+    /// The record of the slab with index `i` in its segment whose local bitmap is at `ra` (from
+    /// [`Heap::locate_in`]): its head and both bitmaps. A bitmap view runs [`BITMAP_WORDS`] from
+    /// its slot's start and stays in the segment's metadata (`place_bits`); only the words holding
+    /// blocks are read.
     #[inline]
-    fn rec_at<P: Pages>(pages: &P, a: usize, s: u64) -> Rec<'_> {
-        let seg = a & !(SEG - 1);
-        let i = uz(s % w64(SLABS));
+    fn rec_at<P: Pages>(pages: &P, ra: usize, i: usize) -> Rec<'_> {
+        let seg = ra & !(SEG - 1);
         Rec {
             head: pages.words(seg + HEADS + i * HEAD_WORDS * 8, HEAD_WORDS),
-            local: pages.words(a, BITMAP_WORDS),
-            remote: pages.words(a + REMOTE_OFF, BITMAP_WORDS),
+            local: pages.words(ra, BITMAP_WORDS),
+            remote: pages.words(ra + REMOTE_OFF, BITMAP_WORDS),
             any: &pages.words(seg + SEG_REMOTE, 1)[0],
         }
     }
@@ -1533,11 +1534,11 @@ impl Heap {
     fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         loop {
             if k.class(c, K_CUR) != 0 {
-                let r = Self::rec_at(pages, uz(k.class(c, K_REC)), k.class(c, K_CUR) - 1);
+                let local = pages.words(uz(k.class(c, K_REC)), BITMAP_WORDS);
                 // The lowest free block wins, so the slab stays compact (D-3.16).
-                if let Some((j, v)) = k.free_word(c, r.local) {
+                if let Some((j, v)) = k.free_word(c, local) {
                     let b = (!v).trailing_zeros();
-                    r.local[j].store(v | (1u64 << b), Relaxed);
+                    local[j].store(v | (1u64 << b), Relaxed);
                     k.set_class(c, K_HINT, w64(j));
                     let i = j * 64 + uz(u64::from(b));
                     k.set(slab_hint(uz(k.class(c, K_BASE))), k.class(c, K_BASE) | w64(c));
@@ -1556,7 +1557,7 @@ impl Heap {
         // count (some may be pending remote frees, which stay counted there until collected); a
         // free will list it again.
         if k.class(c, K_CUR) != 0 {
-            let r = Self::rec_at(pages, uz(k.class(c, K_REC)), k.class(c, K_CUR) - 1);
+            let r = self.record(pages, k.class(c, K_CUR) - 1);
             r.head[R_USED].store(w64(Self::live_bits(r, c)), Relaxed);
         }
         for h in C_SLABS..C_SLABS + SLAB_HINTS {
@@ -2046,7 +2047,7 @@ impl Heap {
         // The slot is written before the descriptor (`place_bits`, `adopt`), so the acquire above
         // covers it.
         let ra = base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_BITS * 8, 1)[0].load(Relaxed));
-        Ok(Loc::Small(slab, ra, class, uz(q)))
+        Ok(Loc::Small(slab, ra, class, uz(q), i))
     }
 
     /// Blocks of a class-`c` slab marked allocated in its local bitmap (in use, or freed
@@ -2128,9 +2129,9 @@ impl Heap {
         if let Some(k) = Self::own_cache(pages) {
             let seg = uz(k.get(C_SEG));
             if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) {
-                if let Ok(Loc::Small(s, ra, c, i)) = Self::locate_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
+                if let Ok(Loc::Small(s, ra, c, i, si)) = Self::locate_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
                 if k.class(c, K_CUR) == s + 1 {
-                    let r = Self::rec_at(pages, ra, s);
+                    let r = Self::rec_at(pages, ra, si);
                     let (j, b) = bit(i);
                     // `locate_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
                     // the mask lets the compiler see it (no bounds check, no panic call).
@@ -2153,8 +2154,8 @@ impl Heap {
     #[inline(never)]
     pub fn free_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
         match self.locate(pages, addr)? {
-            Loc::Small(s, ra, c, i) => {
-                let r = Self::rec_at(pages, ra, s);
+            Loc::Small(s, ra, c, i, si) => {
+                let r = Self::rec_at(pages, ra, si);
                 let owner = r.head[R_OWNER].load(Acquire);
                 let (j, b) = bit(i);
                 let mine = Self::own_cache(pages);
@@ -2245,8 +2246,8 @@ impl Heap {
     /// Usable bytes of the live block at `addr` (`malloc_usable_size`).
     pub fn usable<S: Sys, P: Pages>(&self, _sys: &S, pages: &P, addr: usize) -> Result<usize, Misuse> {
         match self.locate(pages, addr)? {
-            Loc::Small(s, ra, class, i) => {
-                if Self::is_live(Self::rec_at(pages, ra, s), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
+            Loc::Small(_, ra, class, i, si) => {
+                if Self::is_live(Self::rec_at(pages, ra, si), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
             }
             Loc::Large => {
                 let (_, _, lw) = self.large_find(pages, addr)?;
@@ -2425,8 +2426,8 @@ impl Heap {
             return Ok(None);
         }
         let (usable, secure) = match self.locate(pages, addr)? {
-            Loc::Small(s, ra, class, i) => {
-                if !Self::is_live(Self::rec_at(pages, ra, s), i) {
+            Loc::Small(_, ra, class, i, si) => {
+                if !Self::is_live(Self::rec_at(pages, ra, si), i) {
                     return Err(Misuse::DoubleFree);
                 }
                 let usable = CLASSES[class];
