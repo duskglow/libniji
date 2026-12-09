@@ -1023,6 +1023,15 @@ mod tests {
     /// discuss the exact-halfway integer), long inputs that decide on a digit far past the
     /// 19th (Lemire §11: the truncated significand), and exact dyadic values the product must
     /// not report as inexact.
+    /// x87 inputs at the product's exact range edge, found by solving `w × 5^q mod 2^k` for a
+    /// small residue: below `q = 55` the product's low half alone holds the inexact bits (its
+    /// sticky decides directed rounding); at `q = 56` the truncated `5^q` puts the product just
+    /// under a rounding boundary that the exact value reaches.
+    const EDGE: [&str; 6] = [
+        "2333040513002930935e40", "6528509357480266575e52", "4178245988787370608e55", "261140374299210663e56",
+        "4178245988787370608e56", "8356491977574741216e56",
+    ];
+
     const HARD: [&str; 40] = [
         "2.2250738585072011e-308", "2.2250738585072012e-308", "2.2250738585072014e-308", "2.2250738585072009e-308",
         "4.9406564584124654e-324", "2.4703282292062327e-324", "2.4703282292062328e-324", "4.9406564584124654e-325",
@@ -1043,7 +1052,7 @@ mod tests {
             "12345678901234567890", "1.2345678901234567890", "0x1A", "0X1p3", "1e-23", "", "-", " +", ".", "-.e5", "inf", "nan", "e5", "1e999999999999", "0e999999999",
             "00000000000000000000000000001", "0.00000000000000000000000000001e10", "1000000000000000000000000000000e-30",
         ];
-        for s in forms.iter().chain(HARD.iter()) {
+        for s in forms.iter().chain(HARD.iter()).chain(EDGE.iter()) {
             for fmt in FORMATS {
                 for mode in MODES {
                     agrees(s.as_bytes(), b".", fmt, mode);
