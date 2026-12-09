@@ -548,7 +548,7 @@ impl niji_ld::reloc::MemoRoom for MemoMap {
             if at == 0 {
                 return &mut [];
             }
-            (self.at, self.cap) = (at, bytes / size);
+            (self.at, self.cap) = (at, bytes.checked_div(size).unwrap_or(n));
         }
         if self.at == 0 {
             return &mut [];

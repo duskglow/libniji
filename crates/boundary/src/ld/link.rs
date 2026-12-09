@@ -376,7 +376,6 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
     let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo).map_err(|error| reloc::Failure { obj: k, error }));
-    drop(memo);
     drop(room);
     if let Err(f) = relocated {
         let name = objs.get(f.obj).map_or(&b"?"[..], |o| o.name);
