@@ -1,0 +1,14 @@
+# GATE-VARIANT-BUILD-OVERLAP-3 plants: both legs' plants re-run on the final head (overlap prebuild and native-examples' release example).
+step-ignores-failure | xtask/src/coverage.rs | lit:        if !ok { ==>         if false { | cargo test -p xtask --bin xtask -- overlap:: | msg:a_test_set_that_fails_fails_its_step \.\.\. FAILED
+prebuild-runs-tests | xtask/src/overlap.rs | lit:            c.args(["--no-run", "-j", &j]); ==>             c.args(["-j", &j]); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED
+prebuild-wrong-features | xtask/src/overlap.rs | lit:.args(&sel).args(&feat); ==> .args(&sel); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED
+prebuild-starts-during-build | xtask/src/nextest.rs | lit:t.starts_with("Starting ") && t.contains(" tests across ") ==> !t.is_empty() | cargo test -p xtask --bin xtask -- overlap:: | msg:the_tests_start_line_is_recognised_and_build_lines_are_not \.\.\. FAILED
+prebuild-zero-wrong-profile | xtask/src/overlap.rs | lit:.args(["-j", &j]).args(&z[1..]); ==> .args(["-j", &j]).args(&z[3..]); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED
+prebuild-zero-not-planned | xtask/src/overlap.rs | lit:    v.push(("native-examples secure_zero_codegen".into(), Ok(c))); ==>     drop(c); | cargo test -p xtask --bin xtask -- overlap:: | msg:each_test_set_is_built_ahead_with_its_own_arguments \.\.\. FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# step-ignores-failure: CAUGHT, caught by xtask overlap::tests::a_test_set_that_fails_fails_its_step
+# prebuild-runs-tests: CAUGHT, caught by xtask overlap::tests::each_test_set_is_built_ahead_with_its_own_arguments
+# prebuild-wrong-features: CAUGHT, caught by xtask overlap::tests::each_test_set_is_built_ahead_with_its_own_arguments
+# prebuild-starts-during-build: CAUGHT, caught by xtask overlap::tests::the_tests_start_line_is_recognised_and_build_lines_are_not
+# prebuild-zero-wrong-profile: CAUGHT, caught by xtask overlap::tests::each_test_set_is_built_ahead_with_its_own_arguments
+# prebuild-zero-not-planned: CAUGHT, caught by xtask overlap::tests::each_test_set_is_built_ahead_with_its_own_arguments

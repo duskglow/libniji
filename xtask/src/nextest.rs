@@ -536,16 +536,33 @@ pub fn run(cargo: &str, root: &std::path::Path, args: &[String]) -> Result<(), S
 
 /// [`run`] with `env` added (the gate's [`PRODUCTS_BUILT`]).
 pub fn run_adding(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)]) -> Result<(), String> {
+    run_adding_hooked(cargo, root, args, env, None)
+}
+
+/// [`run_adding`] with [`run_hooked`]'s `on_start`.
+pub fn run_adding_hooked(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)], on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
     let mut all = env.to_vec();
     let via = std::env::var(crate::pass2::RUNNER_VIA);
     if let Ok(r) = &via {
         all.push((crate::pass2::RUNNER_VAR, r));
     }
-    run_with(cargo, root, args, &all)
+    run_hooked(cargo, root, args, &all, on_start)
 }
 
 /// [`run`] with `env` added to nextest's environment (the native pass's runner).
 pub fn run_with(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)]) -> Result<(), String> {
+    run_hooked(cargo, root, args, env, None)
+}
+
+/// Whether `line` is nextest's `Starting N tests across M binaries`: its build has ended (cargo's lock on the target
+/// directory is free) and the tests run (GATE-VARIANT-BUILD-OVERLAP).
+pub fn run_started(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("Starting ") && t.contains(" tests across ")
+}
+
+/// [`run_with`], calling `on_start` once when the tests start ([`run_started`]).
+pub fn run_hooked(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)], mut on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
     let mut cmd = Command::new(cargo);
     cmd.envs(env.iter().copied());
     // One file per run: `affected --run` runs several crates' steps side by side, and a shared file was emptied
@@ -565,7 +582,13 @@ pub fn run_with(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&s
             let Ok(l) = l else { break };
             let _ = echo.write_all(&l);
             let _ = echo.write_all(b"\n");
-            tally.line(&String::from_utf8_lossy(&l));
+            let s = String::from_utf8_lossy(&l);
+            if on_start.is_some() && run_started(&s) {
+                if let Some(f) = on_start.take() {
+                    f();
+                }
+            }
+            tally.line(&s);
         }
     }
     let status = child.wait().map_err(|e| format!("cannot wait for {cmd:?}: {e}"))?;

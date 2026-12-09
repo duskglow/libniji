@@ -331,11 +331,16 @@ fn got_words(dump: &str) -> BTreeMap<u64, u64> {
     words
 }
 
+/// Step 6's build, the arguments after `cargo`: the release profile (fat LTO, one codegen unit), the longest build of
+/// the step on a train that changes the workspace crates. The train's prebuild (`overlap.rs`,
+/// GATE-VARIANT-BUILD-OVERLAP-2) runs the same command ahead, so the step finds it fresh.
+pub const SECURE_ZERO_BUILD: [&str; 10] = ["rustc", "-q", "--release", "-p", "niji-boundary", "--example", "secure_zero_codegen", "--", "-C", "relocation-model=static"];
+
 /// Step 6: the proof that `niji_secure_zero`'s zeroing survives where a plain one is
 /// removed (D-X.11; the module documentation). A summary of what was seen.
 fn check_secure_zero(root: &Path) -> Result<String, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    run(Command::new(&cargo).current_dir(root).args(["rustc", "-q", "--release", "-p", "niji-boundary", "--example", "secure_zero_codegen", "--", "-C", "relocation-model=static"]))?;
+    run(Command::new(&cargo).current_dir(root).args(SECURE_ZERO_BUILD))?;
     let exe = root.join("target/release/examples/secure_zero_codegen");
     let funcs = functions(&output(Command::new("objdump").args(["-d", "--no-show-raw-insn", "-C"]).arg(&exe))?);
     let got = got_words(&output(Command::new("objdump").args(["-s", "-j", ".got"]).arg(&exe))?);
@@ -437,14 +442,27 @@ pub(crate) fn link_helpers(root: &Path) -> Result<(PathBuf, PathBuf, PathBuf, Pa
     Ok((dir, driver, nounwind, personality))
 }
 
+/// The crate's features each checked and tested on its own (step 2 of [`run_native`]).
+pub const CRATE_FEATURES: [&str; 2] = ["static", "dynamic"];
+
+/// Step 2's cargo commands for `feature`, the arguments after `cargo`: clippy, then the unit tests. The train's
+/// prebuild (`overlap.rs`, GATE-VARIANT-BUILD-OVERLAP) builds the same ahead.
+pub fn crate_steps(feature: &str) -> [Vec<&str>; 2] {
+    [
+        vec!["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", feature, "--", "-D", "warnings"],
+        vec!["test", "-q", "-p", "niji-native", "--lib", "--features", feature],
+    ]
+}
+
 pub fn run_native(root: &Path) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let (libc_a, libc_so, _) = products(root)?;
 
     // 2. The crate on its own, with each feature.
-    for feature in ["static", "dynamic"] {
-        run(Command::new(&cargo).current_dir(root).args(["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", feature, "--", "-D", "warnings"]))?;
-        run(Command::new(&cargo).current_dir(root).args(["test", "-q", "-p", "niji-native", "--lib", "--features", feature]))?;
+    for feature in CRATE_FEATURES {
+        for args in crate_steps(feature) {
+            run(Command::new(&cargo).current_dir(root).args(args))?;
+        }
     }
 
     // 3. The link helpers.

@@ -1,0 +1,13 @@
+{"task": "GATE-VARIANT-BUILD-OVERLAP-2",
+ "result": "first heavy CI train with the prebuild: the four target steps 166 s vs heavy median 366 s, main nextest not slowed; native-examples' fat-LTO release example now also built ahead; the CI instr red came from another train member (startup code), not this xtask-only branch",
+ "branch": "task/gate-variant-build-overlap-2", "head": "ab96174b6",
+ "jobs": [{"host": "mei", "label": "gate-variant-build-overlap-2-xtask-3"}, {"host": "mei", "label": "gate-variant-build-overlap-2-plants-3"}],
+ "rulings": [],
+ "informational": ["CI red of 45101dc11 (instr startup_instr_c 2259 > 2237): this branch changes only xtask/, records/ and handoff/ (so.rs: the native pass's interpreter build, which bench does not run); the train carried startup code from STATIC-MALLOC-INTERNAL-2 (continued as -3); the CI gate itself was green",
+                   "affected escalates to FULL (xtask): the train's; ran cargo xtask so + cargo test -p xtask and the plants",
+                   "diagnostic job gate-variant-build-overlap-2-ne-probe (rc 101, evidence only): its third stage used rustc --emit=metadata, which still links; the stages before it gave the numbers used",
+                   "probe gate-variant-build-overlap-2-ne-probe-2 dropped unstarted: queued over an hour behind the snapshot batch on mei",
+                   "kill-mine s2 --dry-run lists a process of another job (snap-t-a-1, a snapshot validation kit under /tmp) with its cwd in role s2; not touched"],
+ "refused": [],
+ "impact": [{"kind": "perf", "what": "heavy CI train: test-sets + native setup + interposed + native-examples (one train vs median of 24 heavy trains)", "before": 366, "after": 166, "unit": "s", "measured": true},
+            {"kind": "perf", "what": "native-examples step on a heavy train with its release example built ahead", "before": 74, "after": null, "unit": "s", "measured": false}]}
