@@ -13,7 +13,7 @@ gap-own-slot | crates/rt/src/heap.rs | lit:t != i) ==> t != SLABS) | cargo test 
 gap-last-chunk | crates/rt/src/heap.rs | lit:let gap = used[..SLABS - 1].iter() ==> let gap = used[..].iter() | cargo test -q -p niji-rt --lib a_bitmap_slot_takes | msg:left: \(1984, 1\)
 # The segment free path reads its current slab's bitmap through the cache (D-3.32): a neighbouring slot instead.
 seg-wrong-slot | crates/rt/src/heap.rs | lit:let ra = uz(k.class(c, K_REC)); ==> let ra = uz(k.class(c, K_REC)) + 64; | cargo test -q -p niji-rt --test heap_and_sync the_fast_paths_follow_each_free_and_each_filled_word | msg:a block of the current slab
-# cargo xtask plants results (9 plants: 9 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cargo xtask plants results (10 plants: 10 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
 # forecast-capped: CAUGHT, caught by a_mid_size_buffer_grown_by_half_skips_classes (the test binary is not named in the log)
 # no-keep-forecast: CAUGHT, caught by a_mid_size_buffer_grown_by_half_skips_classes (the test binary is not named in the log)
 # keep-any-shrink: CAUGHT, caught by a_mid_size_buffer_grown_by_half_skips_classes (the test binary is not named in the log)
@@ -23,3 +23,4 @@ seg-wrong-slot | crates/rt/src/heap.rs | lit:let ra = uz(k.class(c, K_REC)); ==>
 # gap-any-bit: CAUGHT, caught by heap::tests::a_bitmap_slot_takes_the_lowest_aligned_gap_or_a_whole_chunk (the test binary is not named in the log)
 # gap-own-slot: CAUGHT, caught by heap::tests::a_bitmap_slot_takes_the_lowest_aligned_gap_or_a_whole_chunk (the test binary is not named in the log)
 # gap-last-chunk: CAUGHT, caught by heap::tests::a_bitmap_slot_takes_the_lowest_aligned_gap_or_a_whole_chunk (the test binary is not named in the log)
+# seg-wrong-slot: CAUGHT, caught by the_fast_paths_follow_each_free_and_each_filled_word (the test binary is not named in the log)
