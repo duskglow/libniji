@@ -2,7 +2,7 @@
  "result": "next merged into the dlmopen branch (dlopen.rs conflict resolved: namespace scopes with next's symbol memo; the vDSO's name answered in namespace 0 only, probe N-12); in-namespace dlopen(RTLD_GLOBAL) probed per ruling #9432 and kept refused 'invalid mode'; 11 plants",
  "branch": "task/dl-namespaces-2",
  "head": null,
- "jobs": [{"host": "mei", "label": "dl-namespaces-2-gate-1"}, {"host": "mei", "label": "dl-namespaces-2-plants-1"}],
+ "jobs": [{"host": "mei", "label": "dl-namespaces-2-gate-1"}, {"host": "mei", "label": "dl-namespaces-2-plants-2"}],
  "rulings": [],
  "informational": ["RTLD_NOLOAD when no file is found (namespace 0 too): libniji returns NULL with no dlerror text; the reference sets '<name>: cannot open shared object file: No such file or directory'. Not namespace-specific; check 28 asserts only the NULL; a follow-up would search for the file on a NOLOAD miss",
                    "TLS module ids across namespaces (probe N-8) not tested here"],

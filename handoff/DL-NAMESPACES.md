@@ -26,7 +26,8 @@ settled the open items. Role mei:~/w/s1.
 
 - dl-namespaces-2-gate-1: direct gate (`cargo xtask affected --run`) plus the full-profile
   `hot_text_products`; `cargo xtask test` is the train's (FULL).
-- dl-namespaces-2-plants-1: the eleven plants.
+- dl-namespaces-2-plants-2: the eleven plants, all caught.
+- SUPERSEDED: dl-namespaces-2-plants-1 (stopped by me at its start: its RAM dir was under /dev/shm, this is a Skylake-SP host).
 - Diagnostic: dl-namespaces-2-t1 (check 28 asserted a NOLOAD text libniji does not set, see below),
   dl-namespaces-2-t2 (the namespace test green).
 
