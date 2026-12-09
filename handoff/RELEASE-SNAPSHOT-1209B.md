@@ -1,4 +1,21 @@
-# RELEASE-SNAPSHOT-1209B: snapshot 2026-12-09.1 of 419a9314d (new float parser) - IN PROGRESS (shift 1 ended ~10:35Z)
+# RELEASE-SNAPSHOT-1209B: snapshot 2026-12-09.1 of 419a9314d (new float parser) - SNAPSHOT-READY (shift 2, 10:59Z)
+
+## Shift 2 (10:21Z on): DONE
+- cdiff rc 0 (skylake-sp class, wall 8283 s; 12-08.2 9597 s): `RESULT rerun=1 rerun-kept=25 rerun-dropped=0` (same as
+  12-08.2), TOTAL packages=437 probes=183016 noisy=0 differing=0. Driver exited, all steps ended.
+- Final verdict (scratch verdict-3.txt, st091/report.txt): `SNAPSHOT-READY 419a9314d1c695d71824ed831fa1a6f293658df4`;
+  113 pass, 1 fail (`FAIL advisory y14r: rc=0, wanted == 1 (previous)`: the healthy value, A-55), 0 not run,
+  0 new, 57 recorded. No A-59 needed (A-59 still free: highest on origin/next A-52, other snapshot branches <= A-52).
+- Staging: the driver's own `stage` step already staged keke `~/release-staging/snapshot-20261209.1/` at 08:54Z
+  (12 files + MANIFEST + SHA256SUMS, head 419a9314d). Checked, not redone: its SHA256SUMS = the mei role kit debs-2
+  bytes (12/12 identical), `sha256sum -c` 12/12 OK.
+- Branch gate `release-snapshot-1209b-gate` (mei ~/w/s4, synced to acd65e1f1, clippy + static + affected --run).
+  No plants: the branch is data only (allowed.toml rows, release notes, handoff), as 1208A.
+- Wall: start 07:02Z -> READY 10:59Z (3h57m; shift 1 measured ~3h15m to all-but-cdiff; cdiff alone 2h18m);
+  calls ~100 (shift 1) + ~45 (shift 2). 1208A: 3h08m to all-but-cdiff, ~140 calls; 1209A(-2) ran over four legs with
+  two rulings and recorded no comparable figure.
+
+# Shift 1 record
 
 Branch `task/release-snapshot-1209b`. Snapshot head `419a9314d1c695d71824ed831fa1a6f293658df4` (origin/next at start;
 commit date 12-09 06:12Z -> serial **2026-12-09.1**; no 20261209.1 version or tag existed). Prev
@@ -35,16 +52,8 @@ Next free A-id **A-59**.
   healthy value, A-55), 1 not run (cdiff), 1 new (cdiff gone-step = not ended), 51 recorded. A-53..A-58 committed
   (debs overlay out, y13 debug size, y14r zdump fix, start-up zen1/skl -312 instr -2 faults, kstart-zen1 glibc spread).
 
-## Exact next steps
-1. Wait for cdiff (skylake-sp class, mei; started ~08:18Z; 12-08.2 took 9597 s): `sh status.sh` in scratch, or
-   `sh waitsteps.sh cdiff` in the background. Driver alive.
-2. Verdict: `python3 -I tools/snapshot/validate.py verdict --state $S/st091 --prev ~/w/.scratch/RELEASE-SNAPSHOT-1209A/st082`
-   in the worktree. A cdiff NEW line: check KNOWLEDGE (getcwd conftest A-28/29/31/32; rerun count line A-44).
-3. Stage now or after (brief allows staging when only cdiff is pending): on keke like 1209A
-   (`~/release-staging/snapshot-20261209.1/`, head's tools/deb/stage-release.sh, the .dsc, orig, debian tarballs, 9 debs,
-   SHA256SUMS; then `sha256sum -c`). The files are in mei role kit `debs/` (copy to keke first, check hashes).
-4. Branch proof: allowed.toml rows reach xtask/tests/snapshot_validate.rs -> run the direct-tier gate and plants on mei
-   `~/w/s4` after syncing the branch (role steps have all ended; cdiff runs from the skylake-sp kit, not s4). Labels must
-   start with `release-snapshot-1209b-`. Then precheck on the final head, report json, handback-check.
-5. Hand-back: wall time (start 07:02Z) and calls vs 1209A-2 (1208A: 3h08m to all-but-cdiff, ~140 calls; this run:
-   ~3h15m to all-but-cdiff, shift 1 ~100 calls).
+
+## Exact next step
+- Nothing for this story after the hand-back. The coordinator publishes tag snapshot-2026-12-09.1 from the keke
+  staging dir and tells Yohane. LIBM-LD-HEADS-ON-CORES (landed 07:15Z) and everything after 419a9314d go in the next
+  snapshot; that run takes A-59 on and uses st091 as --prev.
