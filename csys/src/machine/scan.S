@@ -2678,8 +2678,10 @@ __GI___rawmemchr:
  * [s + 16, s + 64) when n > 16 (MEMCHR-SSE2). Otherwise n <= 32 (AVX2) or 16 (SSE2) with that
  * vector inside s's page is one unaligned vector (STR-K3); else the head is the aligned
  * 64-byte group holding s, masked below s; then the aligned group
- * g1 = (s & -64) + 64 and 128-byte aligned groups from (g1 + 64) & -128, each loaded only if it
- * starts below r8 = s + n (saturated). SAFETY (D-4.14 page rule): n >= 1 makes s's page
+ * g1 = (s & -64) + 64 and aligned groups after it, each loaded only if it starts below
+ * r8 = s + n: SSE2, 128-byte groups from (g1 + 64) & -128; AVX2, from g1 + 64 a 64-byte group
+ * and a 128-byte group as needed to reach 256-alignment (no byte checked twice), then 256-byte
+ * groups (STRING-KERNELS-ZEN1-MID-2). SAFETY (D-4.14 page rule): n >= 1 makes s's page
  * readable, and the head never leaves it; an aligned group never spans two pages, and its first
  * byte lies in [s, s + n) after bytes that did not match, so the caller guarantees it. A match
  * found at or beyond s + n gives NULL. */
@@ -2760,34 +2762,27 @@ __GI_memchr:
 .Lmemchr_head_miss:
 	/* [s, s + 64) holds no match: NULL when n <= 64 (the head covered [s, s + n)). Else the
 	 * aligned group g1 = (s & -64) + 64 starts in (s, s + 64], below s + n, after bytes that did
-	 * not match: loaded with no end test (D-4.14 page rule), and a match there is checked as an
-	 * index from s (no end pointer to set up). */
+	 * not match: both of its blocks are loaded with no end test (D-4.14 page rule: an aligned
+	 * 64-byte group never spans two pages). STRING-KERNELS-ZEN1-MID-2: one block at a time,
+	 * one branch each (a match in g1 settles with no mask merge), and no re-check after:
+	 * .Lmemchr_avx_g2 continues at g1 + 64. r8 = s + n needs no saturation: the kernel's
+	 * n <= isize::MAX (strz::find_n, the gate above) and a user address is below 2^63, so the
+	 * sum stays below 2^64. */
 	cmpq $64, %rdx
 	jbe .Lmemchr_avx_none
 	movq %rdi, %rax
 	andq $-64, %rax
+	leaq (%rdi,%rdx), %r8
 	vpcmpeqb 64(%rax), %ymm0, %ymm1
-	vpcmpeqb 96(%rax), %ymm0, %ymm2
 	vpmovmskb %ymm1, %r9d
-	vpmovmskb %ymm2, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jz .Lmemchr_g1_miss
-	bsfq %r9, %r9
-	vzeroupper
-	leaq 64(%rax,%r9), %rax
-	movq %rax, %r9
-	subq %rdi, %r9
-	cmpq %rdx, %r9
-	jae .Lmemchr_none
-	ret
-.Lmemchr_g1_miss:
-	/* As .Lmemchr_avx_body after its first group: rax = g1, r8 = s + n (saturated). */
-	addq $64, %rax
-	movq %rdi, %r8
-	addq %rdx, %r8
-	movq $-1, %r9
-	cmovcq %r9, %r8
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_g1_hit0
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_g1_hit32
+	/* rax = g1 + 64: as .Lmemchr_avx_body after its first group. */
+	subq $-128, %rax
 	jmp .Lmemchr_avx_g2
 	/* STR-K3: 1 <= n <= 32 and [s, s + 32) inside s's page: one vector; a match counts only
 	 * below n (bsf's undefined target for a zero mask is never used: ZF is then set). */
@@ -2861,15 +2856,29 @@ __GI_memchr:
 	shlq $32, %r10
 	orq %r10, %r9
 	jnz .Lmemchr_avx_found
-.Lmemchr_avx_g2:
-	/* rax = g1; [s, g1 + 64) holds no match. */
 	addq $64, %rax
-	andq $-128, %rax
-	/* TIMING-N100-SCAN-64K: 256-byte groups, 256-aligned (SAFETY: an aligned group never spans
+.Lmemchr_avx_g2:
+	/* rax = g1 + 64 (64-aligned); [s, rax) holds no match; r8 = s + n.
+	 * TIMING-N100-SCAN-64K: 256-byte groups, 256-aligned (SAFETY: an aligned group never spans
 	 * two pages, 4096 being a multiple of 256; its first byte lies below r8 after bytes that did
-	 * not match). A 128-aligned rax that is not 256-aligned first takes one 128-byte group. */
+	 * not match). STRING-KERNELS-ZEN1-MID-2: rax reaches 256-alignment with no byte checked twice:
+	 * one 64-byte group when rax is not 128-aligned, then one 128-byte group when it is not
+	 * 256-aligned (each aligned to its size, so in one page, and loaded only below r8). Rounding
+	 * rax down to 128 instead re-checked g1 inside a 256-byte group (memchr_128 paid the loop
+	 * and its locate step for a match 64 bytes past g1). */
 	cmpq %r8, %rax
 	jae .Lmemchr_avx_none
+	testl $64, %eax
+	jz .Lmemchr_avx_g128
+	vpcmpeqb (%rax), %ymm0, %ymm1
+	vpcmpeqb 32(%rax), %ymm0, %ymm2
+	vpor %ymm1, %ymm2, %ymm3
+	vptest %ymm3, %ymm3
+	jnz .Lmemchr_avx_lo
+	addq $64, %rax
+	cmpq %r8, %rax
+	jae .Lmemchr_avx_none
+.Lmemchr_avx_g128:
 	testl $128, %eax
 	jz .Lmemchr_avx_loop
 	vpcmpeqb (%rax), %ymm0, %ymm1
@@ -2911,31 +2920,89 @@ __GI_memchr:
 	/* ymm9 = the first 128 bytes' fold; the compares are still in ymm1-ymm8. */
 	vptest %ymm9, %ymm9
 	jnz .Lmemchr_avx_lo
-	subq $-128, %rax
+	/* STRING-KERNELS-ZEN1-MID-2: the match is in the second 128 bytes (ymm5-ymm8); located
+	 * block by block, one branch each (the 64-bit mask merges cost 5 more per 64 bytes). */
 	vpmovmskb %ymm5, %r9d
-	vpmovmskb %ymm6, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jnz .Lmemchr_avx_found
-	addq $64, %rax
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit128
+	vpmovmskb %ymm6, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit160
 	vpmovmskb %ymm7, %r9d
-	vpmovmskb %ymm8, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jmp .Lmemchr_avx_found
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit192
+	vpmovmskb %ymm8, %r9d
+	bsfl %r9d, %r9d
+	leaq 224(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
 .Lmemchr_avx_lo:
-	/* The compares of the 128 bytes at rax are in ymm1-ymm4: the mask of the first or the
-	 * second 64 bytes. */
+	/* The compares of the bytes at rax are in ymm1-ymm4 (the 128-byte group, the loop's first
+	 * 128 bytes) or ymm1-ymm2 (the 64-byte group, whose match is then in one of the two: the
+	 * ladder ends there). Block by block, one branch each; a pointer at or past r8 = s + n is
+	 * outside the region (and so is every later match). */
 	vpmovmskb %ymm1, %r9d
-	vpmovmskb %ymm2, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jnz .Lmemchr_avx_found
-	addq $64, %rax
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit0
+	vpmovmskb %ymm2, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit32
 	vpmovmskb %ymm3, %r9d
-	vpmovmskb %ymm4, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit64
+	vpmovmskb %ymm4, %r9d
+	bsfl %r9d, %r9d
+	leaq 96(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit0:
+	addq %r9, %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit32:
+	leaq 32(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_g1_hit0:
+	/* From .Lmemchr_head_miss: rax = s & -64, the match in g1's first block. */
+.Lmemchr_avx_hit64:
+	leaq 64(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_g1_hit32:
+	leaq 96(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit128:
+	leaq 128(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit160:
+	leaq 160(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit192:
+	leaq 192(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
 .Lmemchr_avx_found:
 	/* A pointer from here: at or past r8 = s + n (saturated) is outside the region. */
 	bsfq %r9, %r9
