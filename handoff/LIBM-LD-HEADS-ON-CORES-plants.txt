@@ -1,0 +1,14 @@
+# LIBM-LD-HEADS-ON-CORES (D-10.137) plants: cargo xtask plants handoff/LIBM-LD-HEADS-ON-CORES-plants.txt --dir <RAM dir>
+sinh-half | crates/math/src/wide.rs | lit:Some(wide_core::add(u, q).ldexp(-1)) ==> Some(wide_core::add(u, q).ldexp(0)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Sinh F80
+cosh-recip | crates/math/src/wide.rs | lit:wide_core::div(wide_core::ONE, e) ==> wide_core::div(e, e) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Cosh F80
+tanh-two | crates/math/src/wide.rs | lit:wide_core::div(u, wide_core::add(u, wide_core::TWO)) ==> wide_core::div(u, wide_core::add(u, wide_core::ONE)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Tanh F80
+asinh-den | crates/math/src/wide.rs | lit:wide_core::div(a2, wide_core::add(s, wide_core::ONE)) ==> wide_core::div(a2, s) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Asinh F80
+acosh-two | crates/math/src/wide.rs | lit:wide_core::mul(t, wide_core::add(t, wide_core::TWO)) ==> wide_core::mul(t, wide_core::add(t, wide_core::ONE)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Acosh F80
+atanh-half | crates/math/src/wide.rs | lit:.ldexp(1)).ldexp(-1) ==> .ldexp(1)).ldexp(0) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:Atanh F80
+head-sign | crates/math/src/wide.rs | lit:v.and_then(|v| wide_core::round::<F>(v.signed(neg), mode)) ==> v.and_then(|v| wide_core::round::<F>(v.signed(false), mode)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:F80
+ln1p-split | crates/math/src/wide_int_el.rs | lit:    if e + 128 <= -7 { ==>     if e + 128 <= -3 { | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(index out of bounds|overflow|F80)
+ln1p-one | crates/math/src/wide_int_el.rs | lit:((m >> 1) + one, e + 1) ==> ((m >> 1) + (one >> 1), e + 1) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(Asinh|Acosh|Atanh) F80
+sqrt-odd | crates/math/src/wide_core.rs | lit:(a.m >> 1, a.e + 1) // one bit dropped ==> (a.m >> 1, a.e - 1) // one bit dropped | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(Asinh|Acosh) F80
+add-align | crates/math/src/wide_core.rs | lit:lo.m.checked_shr(d + 1) ==> lo.m.checked_shr(d + 2) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:F80
+minus-one | crates/math/src/wide_core.rs | lit:1..=63 => norm(false, (s << e) - 1, 0) ==> 1..=63 => norm(false, s << e, 0) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:left == right
+one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:left == right

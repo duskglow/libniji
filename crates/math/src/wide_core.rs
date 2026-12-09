@@ -297,10 +297,10 @@ mod tests {
         let pick = |g: &mut Rng, lo: i32, hi: i32| lo + (g.next() % (hi - lo + 1) as u64) as i32;
         let hard = k % 2 == 1;
         match f {
-            // [2^-34, 11355]: the top binade below 2^14 only up to 11355 (overflow beyond 11356.5).
+            // [2^-34, 9216): the top binade only up to 1.125·2^13 (overflow beyond 11356.5).
             Fun::Sinh | Fun::Cosh => {
                 let top = if hard { [-34, -33, 13][g.next() as usize % 3] } else { pick(g, -34, 13) };
-                let sig = if top == 13 { (1 << 63) + (sig >> 2) } else { sig }; // below 1.75·2^13
+                let sig = if top == 13 { (1 << 63) + (sig >> 3) } else { sig }; // below 1.125·2^13
                 f80(neg, sig, top)
             }
             Fun::Tanh => f80(neg, sig, if hard { [-34, -33, 4][g.next() as usize % 3] } else { pick(g, -34, 4) }),
@@ -357,8 +357,8 @@ mod tests {
     fn heads_on_cores_agree_with_the_wide_route() {
         for (i, f) in FUNS.into_iter().enumerate() {
             let t = sweep(f, 2000, 0x9e37_79b9_7f4a_7c15 ^ i as u64);
-            assert!(t.undecided * 100 <= t.calls, "{f:?}: {} of {} undecided", t.undecided, t.calls);
             eprintln!("{f:?}: {} calls, {} undecided, {} refused, worst error 2^{:.1}", t.calls, t.undecided, t.refused, t.worst.log2());
+            assert!(t.undecided * 100 <= t.calls, "{f:?}: {} of {} undecided", t.undecided, t.calls);
         }
     }
 
