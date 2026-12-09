@@ -84,7 +84,7 @@ __clog10	(math-gen)	crates/boundary/src/posix/s10_math.tsv:196	mret::cplx
 __clog10	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:19	mret::cplx
 __clog10f	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:24	mret::cplx
 __clone		csys/src/adapter/variadic.c:99	
-__close	GLIBC_2.2.5	csys/src/machine/points.S:196	niji_close_rest
+__close	GLIBC_2.2.5	csys/src/machine/points.S:230	niji_close_rest
 __cmsg_nxthdr	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:190	ret::ptr
 __confstr_chk	GLIBC_2.4	crates/boundary/src/posix/s24_system.rs:260	ret::size0
 __connect	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:73	ret::zero
@@ -115,7 +115,7 @@ __dn_skipname	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:34	dn_skipname
 __dprintf_chk		csys/src/adapter/variadic.c:172	niji_vdprintf4
 __dup2	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:324	ret::fd
 __duplocale	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:39	ret::null
-__endmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1035	mntent::endmntent
+__endmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1043	mntent::endmntent
 __errno_location	GLIBC_2.2.5	csys/src/machine/tp.S:33	niji_errno_rest
 __explicit_bzero_chk	GLIBC_2.25	crates/boundary/src/posix/s04_strings.rs:149	ret::unit
 __fbufsize	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:114	ret::or_zero
@@ -152,24 +152,24 @@ __fsetlocking	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:149	ret::or_zer
 __fwprintf_chk		csys/src/adapter/variadic.c:178	niji_vfwprintf4
 __fwritable	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:144	ret::truth
 __fwriting	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:134	ret::truth
-__fxstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:290	ret::store_into
-__fxstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:295	ret::store_into
-__fxstatat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:300	ret::store_into
-__fxstatat64	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:306	ret::store_into
+__fxstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:298	ret::store_into
+__fxstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:303	ret::store_into
+__fxstatat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:308	ret::store_into
+__fxstatat64	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:314	ret::store_into
 __getauxval	GLIBC_2.16	crates/boundary/src/posix/s01_startup.rs:202	ret::with_errno
-__getcwd_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:649	ret::null
+__getcwd_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:657	ret::null
 __getdelim	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:288	ret::record
 __getdomainname_chk	GLIBC_2.4	crates/boundary/src/posix/s24_system.rs:352	ret::zero
 __getgroups_chk	GLIBC_2.4	crates/boundary/src/posix/s17_users.rs:61	ret::count
 __gethostname_chk	GLIBC_2.4	crates/boundary/src/posix/s24_system.rs:340	ret::zero
 __getlogin_r_chk	GLIBC_2.4	crates/boundary/src/posix/s17_users.rs:426	users::getlogin_r
-__getmntent_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1018	ret::entry
+__getmntent_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1026	ret::entry
 __getpagesize	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:271	ret::int
 __getpgid	GLIBC_2.2.5	crates/boundary/src/posix/s18_processes.rs:378	ret::int32
 __getpid	GLIBC_2.2.5	crates/boundary/src/posix/s18_processes.rs:36	
 __gets_chk	GLIBC_2.3.4	crates/boundary/src/posix/s12_stdio.rs:298	ret::buf_or_null
 __gettimeofday	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:60	ret::store_both
-__getwd_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:661	ret::null
+__getwd_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:669	ret::null
 __gmtime_r	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:243	ret::null
 __h_errno_location	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:271	netdb::h_errno_location
 __hostalias	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:650	core::ptr::with_exposed_provenance
@@ -269,8 +269,8 @@ __loc_aton	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:933	resolv:
 __loc_ntoa	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:939	core::ptr::with_exposed_provenance
 __longjmp_chk	GLIBC_2.11	crates/boundary/src/posix/s21_contexts.rs:23	context::longjmp_chk
 __lseek	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:304	ret::off
-__lxstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:278	ret::store_into
-__lxstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:284	ret::store_into
+__lxstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:286	ret::store_into
+__lxstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:292	ret::store_into
 __malloc_hook	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3897	
 __malloc_initialize_hook	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3905	
 __mbrlen	GLIBC_2.2.5	crates/boundary/src/posix/s06_multibyte.rs:113	
@@ -397,7 +397,7 @@ __read_chk	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:216	ret::raw_ssize
 __readlink_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:97	ret::ssize
 __readlinkat_chk	GLIBC_2.5	crates/boundary/src/posix/s13_filesystem.rs:103	ret::ssize
 __realloc_hook	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3929	
-__realpath_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:919	ret::null
+__realpath_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:927	ret::null
 __recv_chk	GLIBC_2.4	crates/boundary/src/posix/s15_sockets.rs:142	cancel::point
 __recvfrom_chk	GLIBC_2.4	crates/boundary/src/posix/s15_sockets.rs:160	cancel::point
 __register_atfork	GLIBC_2.3.2	crates/boundary/src/posix/s18_processes.rs:84	ret::errnum
@@ -427,7 +427,7 @@ __secure_getenv	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:161	ret::pt
 __secure_getenv	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:167	ret::ptr
 __select	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:350	ret::count
 __send	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:130	ret::ssize
-__setmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1001	ret::null
+__setmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1009	ret::null
 __setpgid	GLIBC_2.2.5	crates/boundary/src/posix/s18_processes.rs:398	ret::zero
 __sigaction	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:45	ret::store_if
 __sigaddset	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:163	conv::req
@@ -442,7 +442,7 @@ __sigsuspend	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:253	cancel::po
 __snprintf_chk		csys/src/adapter/variadic.c:174	niji_vsnprintf6
 __sprintf_chk		csys/src/adapter/variadic.c:173	niji_vsnprintf6
 __stack_chk_fail	GLIBC_2.4	crates/boundary/src/posix/s02_diagnostics.rs:55	process::stack_chk_fail
-__statfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:439	ret::store
+__statfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:447	ret::store
 __stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:721	niji_machine_stpcpy_chk
 __stpcpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:732	niji_hot_stpcpy_rest
 __stpncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1303	niji_hot_stpncpy_rest
@@ -574,8 +574,8 @@ __xmknodat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:193	ret::zero
 __xpg_basename	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:918	ret::path_part
 __xpg_sigpause	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:218	ret::zero
 __xpg_strerror_r	GLIBC_2.3.4	crates/boundary/src/posix/s02_diagnostics.rs:89	report::xpg_strerror_r
-__xstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:266	ret::store_into
-__xstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:272	ret::store_into
+__xstat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:274	ret::store_into
+__xstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:280	ret::store_into
 _authenticate	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:157	
 _dl_debug_state		crates/boundary/src/ld.rs:65	core::sync::atomic::compiler_fence
 _dl_find_object	GLIBC_2.35	crates/boundary/src/posix/s27_dynlink.rs:228	i64::from_ne_bytes
@@ -622,7 +622,7 @@ abort	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:113	ret::abort
 abs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1033	num_compat::abs32
 accept	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:55	cancel::point
 accept4	GLIBC_2.10	crates/boundary/src/posix/s15_sockets.rs:61	cancel::point
-access	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:363	ret::zero
+access	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:371	ret::zero
 acct	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:417	ret::zero
 acos	(math-gen)	crates/boundary/src/posix/s10_math.tsv:138	mret::elem32_onepass
 acos	(math-gen)	crates/boundary/src/posix/s10_math.tsv:139	mret::elem
@@ -640,7 +640,7 @@ acoshf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:221	mret::elem32_fa
 acoshf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:231	mret::elem32_fast
 acoshf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:236	mret::elem_fast
 acoshf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:241	mret::elem_fast
-addmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1024	ret::zero_or_one
+addmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1032	ret::zero_or_one
 addseverity	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:154	fmtmsg::addseverity
 adjtime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:111	ret::store_if
 adjtimex	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:116	ret::int32
@@ -677,8 +677,8 @@ aio_write64	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:739	ret::zero
 aio_write64	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:739	ret::zero
 alarm	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:173	
 aligned_alloc	GLIBC_2.16	crates/boundary/src/posix/s03_memory.rs:96	ret::null
-alphasort	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:791	strz::dirent_coll
-alphasort64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:798	strz::dirent_coll
+alphasort	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:799	strz::dirent_coll
+alphasort64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:806	strz::dirent_coll
 arc4random	GLIBC_2.36	crates/boundary/src/posix/s09_random.rs:34	ret::arc4
 arc4random_buf	GLIBC_2.36	crates/boundary/src/posix/s09_random.rs:39	ret::unit
 arc4random_uniform	GLIBC_2.36	crates/boundary/src/posix/s09_random.rs:45	ret::arc4
@@ -798,7 +798,7 @@ calloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:50	ret::null
 callrpc	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_clnt.rs:257	
 canonicalize	(math-gen)	crates/boundary/src/posix/s10_math.tsv:63	mret::canonical
 canonicalize	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:581	mret::canonical
-canonicalize_file_name	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:925	ret::null
+canonicalize_file_name	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:933	ret::null
 canonicalizef	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:586	mret::canonical
 canonicalizef128	GLIBC_2.26	crates/boundary/src/posix/s10_math_gen.rs:591	mret::canonical
 canonicalizef32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:596	mret::canonical
@@ -884,11 +884,11 @@ cfree	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:45	heap::free_entry
 cfsetispeed	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:54	ret::zero
 cfsetospeed	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:49	ret::zero
 cfsetspeed	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:59	ret::zero
-chdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:672	ret::zero
-chflags	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:619	ret::zero
-chmod	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:312	ret::zero
-chown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:335	ret::zero
-chroot	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:683	ret::zero
+chdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:680	ret::zero
+chflags	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:627	ret::zero
+chmod	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:320	ret::zero
+chown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:343	ret::zero
+chroot	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:691	ret::zero
 cimag	(math-gen)	crates/boundary/src/posix/s10_math.tsv:186	mret::cpart
 cimag	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:1026	mret::cpart
 cimagf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:1031	mret::cpart
@@ -938,9 +938,9 @@ clogf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:1121	mret::cplx_fas
 clogf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:1126	mret::cplx_fast
 clogf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:1131	mret::cplx_fast
 clone		csys/src/adapter/variadic.c:98	
-close	GLIBC_2.2.5	csys/src/machine/points.S:193	niji_close_rest
+close	GLIBC_2.2.5	csys/src/machine/points.S:227	niji_close_rest
 close_range	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:120	ret::zero
-closedir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:737	ret::zero
+closedir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:745	ret::zero
 closefrom	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:125	ret::must
 closelog	GLIBC_2.2.5	crates/boundary/src/posix/s26_syslog.rs:22	syslog::closelog
 cnd_broadcast	GLIBC_2.28	crates/boundary/src/posix/s22_threads.rs:1296	sync::c11
@@ -1054,7 +1054,7 @@ delete_module	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:460	ret::zero
 des_setparity	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:55	
 dgettext	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:100	ret::ptr
 difftime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:278	niji::time::difftime
-dirfd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:742	ret::int
+dirfd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:750	ret::int
 dirname	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:924	ret::path_part
 div	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1053	pack::div
 dl_iterate_phdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:113	i64::from_ne_bytes
@@ -1088,15 +1088,15 @@ dup2	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:319	ret::fd
 dup3	GLIBC_2.9	crates/boundary/src/posix/s11_lowio.rs:329	ret::fd
 duplocale	GLIBC_2.3	crates/boundary/src/posix/s07_locale.rs:34	ret::null
 dysize	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:283	niji::time::dysize
-eaccess	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:381	ret::zero
+eaccess	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:389	ret::zero
 ecb_crypt	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:39	
 ecvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:977	ret::null
 ecvt_r	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:997	ret::int
 endaliasent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:463	netdb::endaliasent
-endfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1068	mntent::endfsent
+endfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1076	mntent::endfsent
 endgrent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:207	
 endhostent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:207	netdb::endhostent
-endmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1030	mntent::endmntent
+endmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1038	mntent::endmntent
 endnetent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:253	netdb::endnetent
 endnetgrent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:445	netdb::endnetgrent
 endprotoent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:364	netdb::endprotoent
@@ -1150,7 +1150,7 @@ ether_line	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:496	ret::int_mus
 ether_ntoa	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:491	ret::null
 ether_ntoa_r	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:485	ret::null
 ether_ntohost	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:508	ret::int_must
-euidaccess	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:375	ret::zero
+euidaccess	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:383	ret::zero
 eventfd	GLIBC_2.7	crates/boundary/src/posix/s11_lowio.rs:654	ret::fd
 eventfd_read	GLIBC_2.7	crates/boundary/src/posix/s11_lowio.rs:659	ret::zero
 eventfd_write	GLIBC_2.7	crates/boundary/src/posix/s11_lowio.rs:664	ret::zero
@@ -1220,19 +1220,19 @@ fabsf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:2278	mret::pure
 fabsf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:2288	mret::pure
 fabsf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:2293	mret::pure
 fabsf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:2298	mret::pure
-faccessat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:369	ret::zero
+faccessat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:377	ret::zero
 fadd	GLIBC_2.28	crates/boundary/src/posix/s10_math_gen.rs:2313	mret::Soft::enter
 fallocate	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:483	ret::zero
 fallocate64	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:488	ret::zero
 fanotify_init	GLIBC_2.13	crates/boundary/src/posix/s11_lowio.rs:690	ret::fd
 fanotify_mark	GLIBC_2.13	crates/boundary/src/posix/s11_lowio.rs:695	ret::zero
 fattach	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:501	ret::zero
-fchdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:678	ret::zero
-fchflags	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:624	ret::zero
-fchmod	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:318	ret::zero
-fchmodat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:323	ret::zero
-fchown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:347	ret::zero
-fchownat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:352	ret::zero
+fchdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:686	ret::zero
+fchflags	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:632	ret::zero
+fchmod	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:326	ret::zero
+fchmodat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:331	ret::zero
+fchown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:355	ret::zero
+fchownat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:360	ret::zero
 fclose	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:52	ret::zero
 fcloseall	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:57	ret::zero
 fcntl		csys/src/adapter/variadic.c:34	
@@ -1249,7 +1249,7 @@ fdimf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:2348	mret::Soft::e
 fdimf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:2354	mret::Soft::enter
 fdiv	GLIBC_2.28	crates/boundary/src/posix/s10_math_gen.rs:2370	mret::Soft::enter
 fdopen	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:34	ret::null
-fdopendir	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:697	ret::null
+fdopendir	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:705	ret::null
 feclearexcept	GLIBC_2.2.5	crates/boundary/src/posix/s10_math.rs:19	mret::done
 fedisableexcept	GLIBC_2.2.5	crates/boundary/src/posix/s10_math.rs:102	fpu::disable
 feenableexcept	GLIBC_2.2.5	crates/boundary/src/posix/s10_math.rs:97	fpu::enable
@@ -1297,13 +1297,13 @@ fgetwc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:517	stdio::getwc_c
 fgetwc_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:527	stdio::getwc_c
 fgetws	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:662	ret::buf_or_null
 fgetws_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:668	ret::buf_or_null
-fgetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:512	ret::ssize
+fgetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:520	ret::ssize
 fileno	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:62	ret::int
 fileno_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:67	ret::int
 finite	(math-gen)	crates/boundary/src/posix/s10_math.tsv:21	mret::pure
 finite	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:2394	mret::pure
 finitef	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:2399	mret::pure
-flistxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:530	ret::ssize
+flistxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:538	ret::ssize
 flock	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:701	ret::zero
 flockfile	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:445	stdio::flockfile
 floor	(math-gen)	crates/boundary/src/posix/s10_math.tsv:30	mret::ret
@@ -1423,7 +1423,7 @@ free	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:35	heap::free_entry
 freeaddrinfo	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:141	netdb::freeaddrinfo
 freeifaddrs	GLIBC_2.3	crates/boundary/src/posix/s15_sockets.rs:326	netaddr::release
 freelocale	GLIBC_2.3	crates/boundary/src/posix/s07_locale.rs:44	locale::freelocale
-fremovexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:548	ret::zero
+fremovexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:556	ret::zero
 freopen	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:40	ret::null
 freopen64	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:46	ret::null
 frexp	(math-gen)	crates/boundary/src/posix/s10_math.tsv:45	mret::ret_out
@@ -1444,25 +1444,25 @@ fromfpxf	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:3192	mret::Soft::e
 fromfpxf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3203	mret::Soft::enter
 fromfpxf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3209	mret::Soft::enter
 fromfpxf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3215	mret::Soft::enter
-fsconfig	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:584	ret::zero
+fsconfig	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:592	ret::zero
 fseek	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:353	ret::zero
 fseeko	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:358	ret::zero
 fseeko64	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:363	ret::zero
 fsetpos	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:398	ret::zero
 fsetpos64	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:403	ret::zero
-fsetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:494	ret::zero
-fsmount	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:590	ret::fd
-fsopen	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:578	ret::fd
-fspick	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:595	ret::fd
+fsetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:502	ret::zero
+fsmount	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:598	ret::fd
+fsopen	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:586	ret::fd
+fspick	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:603	ret::fd
 fsqrt	GLIBC_2.35	crates/boundary/src/posix/s10_math_gen.rs:3231	mret::Soft::enter
-fstat	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:238	ret::store_into
-fstat64	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:243	ret::store_into
-fstatat	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:248	ret::store_into
-fstatat64	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:254	ret::store_into
-fstatfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:445	ret::store
-fstatfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:450	ret::store
-fstatvfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:467	ret::store
-fstatvfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:472	ret::store
+fstat	GLIBC_2.33	csys/src/machine/stat.S:32	niji_machine_stat_fail
+fstat64	GLIBC_2.33	csys/src/machine/stat.S:35	niji_machine_stat_fail
+fstatat	GLIBC_2.33	csys/src/machine/stat.S:113	niji_machine_stat_fail
+fstatat64	GLIBC_2.33	csys/src/machine/stat.S:116	niji_machine_stat_fail
+fstatfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:453	ret::store
+fstatfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:458	ret::store
+fstatvfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:475	ret::store
+fstatvfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:480	ret::store
 fsub	GLIBC_2.28	crates/boundary/src/posix/s10_math_gen.rs:3243	mret::Soft::enter
 fsync	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:433	cancel::point
 ftell	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:368	ret::off_signed
@@ -1473,22 +1473,22 @@ ftok	GLIBC_2.2.5	crates/boundary/src/posix/s25_ipc.rs:48	strz::path
 ftruncate	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:39	ret::zero
 ftruncate64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:44	ret::zero
 ftrylockfile	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:450	ret::truth
-fts64_children	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:885	ret::entry_or_zero
-fts64_close	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:895	ret::zero
-fts64_open	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:874	ret::null
-fts64_read	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:880	ret::entry_or_zero
-fts64_set	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:890	ret::zero
-fts_children	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:859	ret::entry_or_zero
-fts_close	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:869	ret::zero
-fts_open	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:848	ret::null
-fts_read	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:854	ret::entry_or_zero
-fts_set	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:864	ret::zero
-ftw	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:824	ret::signed
-ftw64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:830	ret::signed
+fts64_children	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:893	ret::entry_or_zero
+fts64_close	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:903	ret::zero
+fts64_open	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:882	ret::null
+fts64_read	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:888	ret::entry_or_zero
+fts64_set	GLIBC_2.23	crates/boundary/src/posix/s13_filesystem.rs:898	ret::zero
+fts_children	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:867	ret::entry_or_zero
+fts_close	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:877	ret::zero
+fts_open	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:856	ret::null
+fts_read	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:862	ret::entry_or_zero
+fts_set	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:872	ret::zero
+ftw	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:832	ret::signed
+ftw64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:838	ret::signed
 funlockfile	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:455	stdio::funlockfile
-futimens	GLIBC_2.6	crates/boundary/src/posix/s13_filesystem.rs:422	ret::zero
-futimes	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:405	ret::zero
-futimesat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:410	ret::zero
+futimens	GLIBC_2.6	crates/boundary/src/posix/s13_filesystem.rs:430	ret::zero
+futimes	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:413	ret::zero
+futimesat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:418	ret::zero
 fwide	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:438	ret::or_zero
 fwprintf		csys/src/adapter/variadic.c:168	niji_vfwprintf4
 fwrite	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:339	stdio::fwrite_elements
@@ -1505,7 +1505,7 @@ gamma	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3255	mret::lgamma
 gammaf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3260	mret::lgamma
 gcvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1021	ret::same
 get_avphys_pages	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:291	ret::sysconf
-get_current_dir_name	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:667	ret::null
+get_current_dir_name	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:675	ret::null
 get_kernel_syms	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:478	ret::int
 get_myaddress	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_clnt.rs:309	
 get_nprocs	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:276	ret::int
@@ -1525,22 +1525,22 @@ getchar	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:166	stdio::getc_c
 getchar_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:181	stdio::getc_c
 getcontext		csys/src/machine/context.S:290	niji_machine_getcontext
 getcpu	GLIBC_2.29	crates/boundary/src/posix/s24_system.rs:207	ret::store_both
-getcwd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:643	ret::null
+getcwd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:651	ret::null
 getdate	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:367	ret::ptr
 getdate_r	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:373	timefmt::getdate_r
 getdelim	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:283	ret::record
-getdents64	GLIBC_2.30	crates/boundary/src/posix/s13_filesystem.rs:747	ret::ssize
-getdirentries	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:753	ret::ssize
-getdirentries64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:759	ret::ssize
+getdents64	GLIBC_2.30	crates/boundary/src/posix/s13_filesystem.rs:755	ret::ssize
+getdirentries	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:761	ret::ssize
+getdirentries64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:767	ret::ssize
 getdomainname	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:346	ret::zero
 getdtablesize	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:296	ret::int
 getegid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:40	
 getentropy	GLIBC_2.25	crates/boundary/src/posix/s09_random.rs:28	ret::zero
 getenv	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:155	ret::ptr
 geteuid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:30	
-getfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1051	ret::entry
-getfsfile	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1062	ret::entry
-getfsspec	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1056	ret::entry
+getfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1059	ret::entry
+getfsfile	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1070	ret::entry
+getfsspec	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1064	ret::entry
 getgid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:35	
 getgrent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:212	ret::null
 getgrent_r	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:217	conv::buf_mut
@@ -1567,8 +1567,8 @@ getline	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:278	ret::record
 getloadavg	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:390	usize::try_from
 getlogin	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:415	ret::null
 getlogin_r	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:420	users::getlogin_r
-getmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1007	ret::entry
-getmntent_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1012	ret::entry
+getmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1015	ret::entry
+getmntent_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1020	ret::entry
 getmsg	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:513	ret::zero
 getnameinfo	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:151	netdb::getnameinfo
 getnetbyaddr	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:237	ret::ptr
@@ -1670,8 +1670,8 @@ getwc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:522	stdio::getwc_c
 getwc_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:532	stdio::getwc_c
 getwchar	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:537	stdio::getwc_c
 getwchar_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:542	stdio::getwc_c
-getwd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:655	ret::null
-getxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:500	ret::ssize
+getwd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:663	ret::null
+getxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:508	ret::ssize
 glob	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:280	patterns::glob_2_2_5
 glob	GLIBC_2.27	crates/boundary/src/posix/s14_search.rs:266	patterns::glob
 glob64	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:288	patterns::glob_2_2_5
@@ -1690,7 +1690,7 @@ grantpt	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:142	ret::zero
 group_member	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:67	ret::int
 gsignal	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:110	ret::zero
 gtty	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:202	ret::zero
-hasmntopt	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1040	ret::null
+hasmntopt	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1048	ret::null
 hcreate	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:208	ret::nonzero
 hcreate_r	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:226	ret::nonzero
 hdestroy	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:220	search_c::hdestroy
@@ -1867,8 +1867,8 @@ killpg	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:228	ret::zero
 klogctl	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:411	ret::int
 l64a	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1093	ret::null
 labs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1038	num_compat::abs64
-lchmod	GLIBC_2.3.2	crates/boundary/src/posix/s13_filesystem.rs:329	ret::zero
-lchown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:341	ret::zero
+lchmod	GLIBC_2.3.2	crates/boundary/src/posix/s13_filesystem.rs:337	ret::zero
+lchown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:349	ret::zero
 lckpwdf	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:333	users::lckpwdf
 lcong48	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:154	prng_global::lcong48_from
 lcong48_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:199	ret::int
@@ -1892,7 +1892,7 @@ lgammaf32x_r	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3630	mret::lga
 lgammaf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3635	mret::lgamma
 lgammaf64_r	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3640	mret::lgamma_r
 lgammaf_r	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3655	mret::lgamma_r
-lgetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:506	ret::ssize
+lgetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:514	ret::ssize
 link	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:61	ret::zero
 linkat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:67	ret::zero
 lio_listio	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:796	cancel::point
@@ -1900,10 +1900,10 @@ lio_listio	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:796	cancel::point
 lio_listio64	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:802	cancel::point
 lio_listio64	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:802	cancel::point
 listen	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:50	ret::zero
-listxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:518	ret::ssize
+listxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:526	ret::ssize
 llabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1043	num_compat::abs64
 lldiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1063	pack::lldiv
-llistxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:524	ret::ssize
+llistxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:532	ret::ssize
 llogb	(math-gen)	crates/boundary/src/posix/s10_math.tsv:50	mret::ret
 llogb	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:3670	mret::Soft::enter
 llogbf	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:3676	mret::Soft::enter
@@ -1981,7 +1981,7 @@ logwtmp	GLIBC_2.34	crates/boundary/src/posix/s17_users.rs:589	ret::errno_only
 longjmp		csys/src/machine/setjmp.S:160	niji_machine_siglongjmp
 lrand48	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:119	prng_global::lrand48
 lrand48_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:164	ret::int
-lremovexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:542	ret::zero
+lremovexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:550	ret::zero
 lrint	(math-gen)	crates/boundary/src/posix/s10_math.tsv:36	mret::ret
 lrint	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:4010	mret::Soft::enter
 lrintf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:4016	mret::Soft::enter
@@ -1997,10 +1997,10 @@ lroundf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4084	mret::Soft::
 lsearch	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:166	ret::at
 lseek	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:294	ret::off
 lseek64	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:299	ret::off
-lsetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:488	ret::zero
-lstat	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:226	ret::store_into
-lstat64	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:232	ret::store_into
-lutimes	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:399	ret::zero
+lsetxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:496	ret::zero
+lstat	GLIBC_2.33	csys/src/machine/stat.S:85	niji_machine_stat_fail
+lstat64	GLIBC_2.33	csys/src/machine/stat.S:88	niji_machine_stat_fail
+lutimes	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:407	ret::zero
 madvise	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:569	ret::zero
 makecontext		csys/src/adapter/variadic.c:67	
 mallinfo	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:162	malloc_compat::mallinfo
@@ -2045,20 +2045,20 @@ memset	GLIBC_2.2.5	csys/src/machine/fold.S:482
 mincore	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:605	ret::zero
 mkdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:151	ret::zero
 mkdirat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:157	ret::zero
-mkdtemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:981	ret::this_or_null
+mkdtemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:989	ret::this_or_null
 mkfifo	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:163	ret::zero
 mkfifoat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:169	ret::zero
 mknod	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:175	ret::zero
 mknodat	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:181	ret::zero
-mkostemp	GLIBC_2.7	crates/boundary/src/posix/s13_filesystem.rs:945	ret::fd
-mkostemp64	GLIBC_2.7	crates/boundary/src/posix/s13_filesystem.rs:951	ret::fd
-mkostemps	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:969	ret::fd
-mkostemps64	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:975	ret::fd
-mkstemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:933	ret::fd
-mkstemp64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:939	ret::fd
-mkstemps	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:957	ret::fd
-mkstemps64	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:963	ret::fd
-mktemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:987	ret::value_with
+mkostemp	GLIBC_2.7	crates/boundary/src/posix/s13_filesystem.rs:953	ret::fd
+mkostemp64	GLIBC_2.7	crates/boundary/src/posix/s13_filesystem.rs:959	ret::fd
+mkostemps	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:977	ret::fd
+mkostemps64	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:983	ret::fd
+mkstemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:941	ret::fd
+mkstemp64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:947	ret::fd
+mkstemps	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:965	ret::fd
+mkstemps64	GLIBC_2.11	crates/boundary/src/posix/s13_filesystem.rs:971	ret::fd
+mktemp	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:995	ret::value_with
 mktime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:263	ret::long
 mlock	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:611	ret::zero
 mlock2	GLIBC_2.27	crates/boundary/src/posix/s11_lowio.rs:616	ret::zero
@@ -2074,9 +2074,9 @@ modff64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4129	mret::Soft::en
 modify_ldt	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:501	ret::int
 moncontrol	GLIBC_2.2.5	crates/boundary/src/posix/s28_profiling.rs:225	
 monstartup	GLIBC_2.2.5	crates/boundary/src/posix/s28_profiling.rs:198	Text::new
-mount	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:554	ret::zero
-mount_setattr	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:613	ret::zero
-move_mount	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:607	ret::zero
+mount	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:562	ret::zero
+mount_setattr	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:621	ret::zero
+move_mount	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:615	ret::zero
 mprobe	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:253	heap::mprobe
 mprotect	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:539	ret::zero
 mq_close	GLIBC_2.3.4	crates/boundary/src/posix/s25_ipc.rs:140	ret::zero
@@ -2161,8 +2161,8 @@ nextupf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4362	mret::Soft::
 nextupf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4368	mret::Soft::enter
 nextupf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4374	mret::Soft::enter
 nfsservctl	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:490	ret::off
-nftw	GLIBC_2.3.3	crates/boundary/src/posix/s13_filesystem.rs:836	ret::signed
-nftw64	GLIBC_2.3.3	crates/boundary/src/posix/s13_filesystem.rs:842	ret::signed
+nftw	GLIBC_2.3.3	crates/boundary/src/posix/s13_filesystem.rs:844	ret::signed
+nftw64	GLIBC_2.3.3	crates/boundary/src/posix/s13_filesystem.rs:850	ret::signed
 ngettext	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:124	ret::ptr
 nice	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:95	ret::signed
 niji___clog10l_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:29	mret::cplx
@@ -2346,7 +2346,7 @@ niji_compat_pthread_cond_wait		crates/boundary/src/posix/s22_threads.rs:764	ret:
 niji_compat_putmsg		crates/boundary/src/posix/s29_legacy.rs:519	ret::zero
 niji_compat_putpmsg		crates/boundary/src/posix/s29_legacy.rs:531	ret::zero
 niji_compat_query_module		crates/boundary/src/posix/s24_system.rs:484	ret::int
-niji_compat_realpath		crates/boundary/src/posix/s13_filesystem.rs:910	niji_legacy::versioned::realpath_2_2_5
+niji_compat_realpath		crates/boundary/src/posix/s13_filesystem.rs:918	niji_legacy::versioned::realpath_2_2_5
 niji_compat_registerrpc		crates/boundary/src/posix/s29_rpc_svc.rs:150	
 niji_compat_res_gethostbyaddr		crates/boundary/src/posix/s16_nameservices.rs:126	u32::try_from
 niji_compat_res_gethostbyname		crates/boundary/src/posix/s16_nameservices.rs:112	ret::ptr
@@ -2864,11 +2864,11 @@ open		csys/src/adapter/variadic.c:28
 open64		csys/src/adapter/variadic.c:29	
 open_by_handle_at	GLIBC_2.14	crates/boundary/src/posix/s11_lowio.rs:84	ret::fd
 open_memstream	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:476	ret::null
-open_tree	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:601	ret::fd
+open_tree	GLIBC_2.36	crates/boundary/src/posix/s13_filesystem.rs:609	ret::fd
 open_wmemstream	GLIBC_2.4	crates/boundary/src/posix/s12_stdio.rs:698	ret::null
 openat		csys/src/adapter/variadic.c:32	
 openat64		csys/src/adapter/variadic.c:33	
-opendir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:691	ret::null
+opendir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:699	ret::null
 openlog	GLIBC_2.2.5	crates/boundary/src/posix/s26_syslog.rs:17	syslog::openlog
 openpty	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:169	cancel::point
 openpty	GLIBC_2.34	crates/boundary/src/posix/s19_terminals.rs:169	cancel::point
@@ -2893,7 +2893,7 @@ pidfd_spawn	GLIBC_2.39	crates/boundary/src/posix/s18_processes.rs:147	ret::errnu
 pidfd_spawnp	GLIBC_2.39	crates/boundary/src/posix/s18_processes.rs:154	ret::errnum_if
 pipe	GLIBC_2.2.5	crates/boundary/src/posix/s25_ipc.rs:33	ret::pair
 pipe2	GLIBC_2.9	crates/boundary/src/posix/s25_ipc.rs:43	ret::pair
-pivot_root	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:572	ret::zero
+pivot_root	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:580	ret::zero
 pkey_alloc	GLIBC_2.27	crates/boundary/src/posix/s11_lowio.rs:549	ret::int32
 pkey_free	GLIBC_2.27	crates/boundary/src/posix/s11_lowio.rs:554	ret::zero
 pkey_get	GLIBC_2.27	crates/boundary/src/posix/s11_lowio.rs:559	ret::int32
@@ -2950,8 +2950,8 @@ powf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4410	mret::elem_fas
 powf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4415	mret::elem_fast
 ppoll	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:388	cancel::point
 prctl		csys/src/adapter/variadic.c:113	
-pread	GLIBC_2.2.5	csys/src/machine/points.S:115	niji_pread_rest
-pread64	GLIBC_2.2.5	csys/src/machine/points.S:118	niji_pread_rest
+pread	GLIBC_2.2.5	csys/src/machine/points.S:133	niji_pread_rest
+pread64	GLIBC_2.2.5	csys/src/machine/points.S:136	niji_pread_rest
 preadv	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:246	cancel::point
 preadv2	GLIBC_2.26	crates/boundary/src/posix/s11_lowio.rs:270	cancel::point
 preadv64	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:252	cancel::point
@@ -3223,8 +3223,8 @@ putwc_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:572	ret::wint_
 putwchar	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:577	ret::wint_written
 putwchar_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:582	ret::wint_written
 pvalloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:126	ret::null
-pwrite	GLIBC_2.2.5	csys/src/machine/points.S:152	niji_pwrite_rest
-pwrite64	GLIBC_2.2.5	csys/src/machine/points.S:155	niji_pwrite_rest
+pwrite	GLIBC_2.2.5	csys/src/machine/points.S:178	niji_pwrite_rest
+pwrite64	GLIBC_2.2.5	csys/src/machine/points.S:181	niji_pwrite_rest
 pwritev	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:258	cancel::point
 pwritev2	GLIBC_2.26	crates/boundary/src/posix/s11_lowio.rs:282	cancel::point
 pwritev64	GLIBC_2.10	crates/boundary/src/posix/s11_lowio.rs:264	cancel::point
@@ -3252,19 +3252,19 @@ re_search	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:363	regex::gnu_sea
 re_search_2	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:368	regex::gnu_search
 re_set_registers	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:383	regex::re_set_registers
 re_set_syntax	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:347	regex::re_set_syntax
-read	GLIBC_2.2.5	csys/src/machine/points.S:49	niji_read_rest
+read	GLIBC_2.2.5	csys/src/machine/points.S:53	niji_read_rest
 readahead	GLIBC_2.3	crates/boundary/src/posix/s11_lowio.rs:468	ret::ssize_zero
-readdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:702	core::ptr::with_exposed_provenance_mut
-readdir64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:707	core::ptr::with_exposed_provenance_mut
-readdir64_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:717	ret::errnum
-readdir_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:712	ret::errnum
+readdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:710	core::ptr::with_exposed_provenance_mut
+readdir64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:715	core::ptr::with_exposed_provenance_mut
+readdir64_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:725	ret::errnum
+readdir_r	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:720	ret::errnum
 readlink	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:85	ret::ssize
 readlinkat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:91	ret::ssize
 readv	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:234	cancel::point
 realloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:60	heap::c_realloc_fit
 reallocarray	GLIBC_2.26	crates/boundary/src/posix/s03_memory.rs:91	ret::null
-realpath	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:910	niji_legacy::versioned::realpath_2_2_5
-realpath	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:902	ret::null
+realpath	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:918	niji_legacy::versioned::realpath_2_2_5
+realpath	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:910	ret::null
 reboot	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:405	ret::zero
 recv	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:136	cancel::point
 recvfrom	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:154	cancel::point
@@ -3287,7 +3287,7 @@ remainderf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4453	mret::So
 remainderf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4459	mret::Soft::enter
 remap_file_pages	GLIBC_2.3.3	crates/boundary/src/posix/s11_lowio.rs:595	ret::zero
 remove	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:127	ret::zero
-removexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:536	ret::zero
+removexattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:544	ret::zero
 remque	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:250	search_c::remque
 remquo	(math-gen)	crates/boundary/src/posix/s10_math.tsv:68	mret::remquo
 remquo	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:4475	mret::Soft::enter
@@ -3302,7 +3302,7 @@ res_send_setqhook	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:662
 res_send_setrhook	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:667	
 revoke	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:212	ret::zero
 rewind	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:383	stdio::rewind
-rewinddir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:722	ret::errno_only
+rewinddir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:730	ret::errno_only
 rexec	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:565	
 rexec_af	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:571	
 rindex	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:477	ret::found
@@ -3348,10 +3348,10 @@ scalbnf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:4723	mret::Soft::e
 scalbnf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4734	mret::Soft::enter
 scalbnf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4740	mret::Soft::enter
 scalbnf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:4746	mret::Soft::enter
-scandir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:767	ret::int
-scandir64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:773	ret::int
-scandirat	GLIBC_2.15	crates/boundary/src/posix/s13_filesystem.rs:779	ret::int
-scandirat64	GLIBC_2.15	crates/boundary/src/posix/s13_filesystem.rs:785	ret::int
+scandir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:775	ret::int
+scandir64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:781	ret::int
+scandirat	GLIBC_2.15	crates/boundary/src/posix/s13_filesystem.rs:787	ret::int
+scandirat64	GLIBC_2.15	crates/boundary/src/posix/s13_filesystem.rs:793	ret::int
 sched_get_priority_max	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:170	ret::int32
 sched_get_priority_min	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:160	ret::int32
 sched_getaffinity	GLIBC_2.3.4	crates/boundary/src/posix/s24_system.rs:201	ret::zero
@@ -3368,7 +3368,7 @@ sched_yield	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:185	ret::zero
 secure_getenv	GLIBC_2.17	crates/boundary/src/posix/s01_startup.rs:161	ret::ptr
 seed48	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:149	ret::ptr
 seed48_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:194	ret::int
-seekdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:727	ret::errno_only
+seekdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:735	ret::errno_only
 select	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:345	cancel::point
 sem_clockwait	GLIBC_2.30	crates/boundary/src/posix/s22_threads.rs:1217	ret::zero
 sem_clockwait	GLIBC_2.34	crates/boundary/src/posix/s22_threads.rs:1217	ret::zero
@@ -3410,7 +3410,7 @@ setdomainname	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:364	ret::zero
 setegid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:90	ret::zero
 setenv	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:173	ret::zero
 seteuid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:85	ret::zero
-setfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1046	mntent::setfsent
+setfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1054	mntent::setfsent
 setfsgid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:120	ret::id_int
 setfsuid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:115	ret::id_int
 setgid	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:80	ret::zero
@@ -3426,7 +3426,7 @@ setlinebuf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:99	ret::unit
 setlocale	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:16	ret::ptr
 setlogin	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:432	ret::zero
 setlogmask	GLIBC_2.2.5	crates/boundary/src/posix/s26_syslog.rs:27	syslog::setlogmask
-setmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:995	ret::null
+setmntent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1003	ret::null
 setnetent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:248	netdb::setnetent
 setnetgrent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:428	netdb::setnetgrent
 setns	GLIBC_2.14	crates/boundary/src/posix/s18_processes.rs:442	ret::zero
@@ -3469,7 +3469,7 @@ setusershell	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:455	users::rewin
 setutent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:469	users::setutent
 setutxent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:511	users::setutent
 setvbuf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:84	ret::zero
-setxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:482	ret::zero
+setxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:490	ret::zero
 sgetsgent	GLIBC_2.10	crates/boundary/src/posix/s17_users.rs:375	ret::null
 sgetsgent_r	GLIBC_2.10	crates/boundary/src/posix/s17_users.rs:381	strz::strz
 sgetspent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:303	ret::null
@@ -3567,13 +3567,13 @@ srandom	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:73	prng_global::sran
 srandom_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:96	ret::zero
 ssignal	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:60	ret::handler
 sstk	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:543	ret::addr_or_neg1
-stat	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:214	ret::store_into
-stat64	GLIBC_2.33	crates/boundary/src/posix/s13_filesystem.rs:220	ret::store_into
-statfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:427	ret::store
-statfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:433	ret::store
-statvfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:455	ret::store
-statvfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:461	ret::store
-statx	GLIBC_2.28	crates/boundary/src/posix/s13_filesystem.rs:260	ret::store_into
+stat	GLIBC_2.33	csys/src/machine/stat.S:56	niji_machine_stat_fail
+stat64	GLIBC_2.33	csys/src/machine/stat.S:59	niji_machine_stat_fail
+statfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:435	ret::store
+statfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:441	ret::store
+statvfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:463	ret::store
+statvfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:469	ret::store
+statx	GLIBC_2.28	csys/src/machine/stat.S:140	niji_machine_stat_fail
 stdc_bit_ceil_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1429	StdBit::bit_ceil_
 stdc_bit_ceil_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1439	StdBit::bit_ceil_
 stdc_bit_ceil_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1444	StdBit::bit_ceil_
@@ -3747,8 +3747,8 @@ svcunix_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:106
 svcunixfd_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:112	
 swab	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:303	ret::unit
 swapcontext		csys/src/machine/context.S:304	niji_machine_swapcontext
-swapoff	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:635	ret::zero
-swapon	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:629	ret::zero
+swapoff	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:643	ret::zero
+swapon	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:637	ret::zero
 swprintf		csys/src/adapter/variadic.c:169	niji_vswprintf6
 symlink	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:73	ret::zero
 symlinkat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:79	ret::zero
@@ -3802,7 +3802,7 @@ tcsetpgrp	GLIBC_2.2.5	crates/boundary/src/posix/s19_terminals.rs:106	ret::zero
 tdelete	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:184	ret::null
 tdestroy	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:202	search_c::tdestroy
 tee	GLIBC_2.5	crates/boundary/src/posix/s11_lowio.rs:513	ret::ssize
-telldir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:732	ret::long
+telldir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:740	ret::long
 tempnam	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:499	ret::null
 textdomain	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:142	ret::ptr
 tfind	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:178	ret::null
@@ -3916,9 +3916,9 @@ ufromfpxf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:5332	mret::Sof
 ufromfpxf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:5338	mret::Soft::enter
 ulckpwdf	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:338	users::ulckpwdf
 ulimit		csys/src/adapter/variadic.c:49	
-umask	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:358	
-umount	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:560	ret::zero
-umount2	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:566	ret::zero
+umask	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:366	
+umount	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:568	ret::zero
+umount2	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:574	ret::zero
 uname	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:329	ret::store
 ungetc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:231	ret::byte_written
 ungetwc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:592	ret::wint_written
@@ -3933,10 +3933,10 @@ uselib	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:496	ret::zero
 uselocale	GLIBC_2.3	crates/boundary/src/posix/s07_locale.rs:54	ret::ptr
 user2netname	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:183	
 usleep	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:151	cancel::point
-ustat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:477	ret::store
-utime	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:387	ret::zero
-utimensat	GLIBC_2.6	crates/boundary/src/posix/s13_filesystem.rs:416	ret::zero
-utimes	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:393	ret::zero
+ustat	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:485	ret::store
+utime	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:395	ret::zero
+utimensat	GLIBC_2.6	crates/boundary/src/posix/s13_filesystem.rs:424	ret::zero
+utimes	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:401	ret::zero
 utmpname	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:499	ret::zero
 utmpxname	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:541	ret::zero
 valloc	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:116	ret::null
@@ -3944,8 +3944,8 @@ vasprintf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:1201	ret::count
 vdprintf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:1153	ret::count
 verr	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:131	report::report
 verrx	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:137	report::report
-versionsort	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:805	ret::order
-versionsort64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:811	ret::order
+versionsort	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:813	ret::order
+versionsort64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:819	ret::order
 vfork		csys/src/machine/vfork.S:21	niji_vfork_fail
 vfprintf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:1129	ret::count
 vfscanf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:954	ret::int_or_eof
@@ -4049,7 +4049,7 @@ wmemset	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1358	ret::same
 wordexp	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:312	patterns::wordexp
 wordfree	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:318	patterns::wordfree
 wprintf		csys/src/adapter/variadic.c:167	niji_vfwprintf4
-write	GLIBC_2.2.5	csys/src/machine/points.S:82	niji_write_rest
+write	GLIBC_2.2.5	csys/src/machine/points.S:93	niji_write_rest
 writev	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:240	cancel::point
 xdecrypt	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:76	
 xdr_bool	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:2766	niji_compat_xdr_bool
