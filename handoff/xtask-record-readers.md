@@ -1,6 +1,7 @@
-# XTASK-RECORD-READERS: handoff (leg 2)
+# XTASK-RECORD-READERS: handoff (leg 3, XTASK-RECORD-READERS-2)
 
-Branch `task/xtask-record-readers` (from origin/next e0eb6cee9), head 747f9c5f3. Role keke:~/w/n1 (sync with
+Branch `task/xtask-record-readers-2` (the commits of `task/xtask-record-readers` plus handoff-only commits; from
+origin/next e0eb6cee9); code head 747f9c5f3. Role keke:~/w/n1 (sync with
 `bash ~/src/liella-ops/tools/sync_role.sh --story XTASK-RECORD-READERS --base origin/next <worktree> keke n1`).
 Decision D-X.209 (records/decisions/D-X/D-X.209.toml).
 
@@ -29,19 +30,20 @@ Decision D-X.209 (records/decisions/D-X/D-X.209.toml).
 - Final head 747f9c5f3: `xtask-record-readers-gate-3`, `xtask-record-readers-plants-3`
   (`--copies 1 --timeout 1200`, dir /dev/shm/claude/XTASK-RECORD-READERS/plants-4).
 
+- Leg 3 (XTASK-RECORD-READERS-2): step 0 on fdd6ffd86 in keke:~/w/n1: `cargo xtask clippy` rc 0, `cargo xtask static`
+  rc 0. `xtask-record-readers-plants-3` ended rc 0: 7 CAUGHT, 0 SURVIVED (results in
+  handoff/XTASK-RECORD-READERS-plants.txt). xrr-bad-compat-record was caught by the `cargo xtask static` step (FAIL;
+  baseline ok). Its `msg:COMPAT-1` would also match the command line in the log, so the rc carries that catch.
+
 ## Status at hand-back
-Gate-3 green on 747f9c5f3 (802 tests, static ok). Plants-3 was still running (products built; baseline next).
+Done. Gate-3 green on 747f9c5f3 (802 tests, static ok); plants-3 7/7 on the same code. The heads after 747f9c5f3
+change only handoff/. Coordinator note (17:47Z): the earlier red was the role holding 747f9c5f3, not the jobs; this
+leg synced the clean head into the role and ran `ops handback-check` there (exit 0; gate-3 has no ~/logs/.tested
+record, which it reports as a NOTE, not a red).
 
 ## Exact next step
-Precheck was RED on head at hand-back (log ~/logs/xtask-record-readers-hbc-pre-f524a4977-1.log): the 16:49 sync
-carried an uncommitted handoff draft (code = 747f9c5f3; f524a4977 adds handoff files only), and no job has a
-~/logs/.tested record because jobrun takes the role from a `w/<role>` path in the command and none named one.
-1. Read `xtask-record-readers-plants-3` (`~/bin/jobwait xtask-record-readers-plants-3`): 7/7 caught expected.
-2. Once it ends, sync f524a4977 (clean worktree), then rerun the gate with the role in the command line:
-   `jobrun xtask-record-readers-gate-4 gate -- bash -c 'cd ~/w/n1 && cargo xtask affected --run --base origin/next'`.
-3. `ops handback-check XTASK-RECORD-READERS --head <head> --jobs <gate-4>,xtask-record-readers-plants-3,...`;
-   green makes this COMPLETE. (Plants-3 tested the same code; if the dispatcher wants a .tested record for it, rerun
-   it the same way with `--timeout 1200`.)
+None for this story: land it. Follow-ups if wanted: give xrr-bad-compat-record a tighter message (`FAIL +cargo xtask
+static`); PLANTS-NO-PRODUCTS-REBUILD (submitted) removes the per-plant product rebuild (170-549 s per plant here).
 
 ## Owed after landing
 Ruling #9761: xtask step seconds on the next 10 record-only gates, before (this record's median per host) vs after.

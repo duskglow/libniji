@@ -13,3 +13,11 @@ xrr-layout-module | xtask/src/layout.rs | perl:s/\nmod tests \{\n/\nmod tests {\
 xrr-helper-reached-test | xtask/src/headers.rs | lit:fn reserved_omit_rows_name_their_decision() { ==> fn reserved_omit_rows_name_their_decision() { panic!("XRR-PLANT-headers"); | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-headers
 xrr-new-reader-test | xtask/src/kernel_index.rs | perl:s/\nmod tests \{\n/\nmod tests {\n    #[test]\n    fn xrr_plant_new_reader() {\n        let ids = crate::records::ids(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap(), crate::records::Kind::Compat);\n        panic!("XRR-PLANT-new-reader {}", ids.len());\n    }\n/ | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:XRR-PLANT-new-reader
 xrr-bad-compat-record | records/compat/COMPAT-1.toml | lit:id = "COMPAT-1" ==> id = "COMPAT-1x" | cargo xtask affected --run --files records/compat/COMPAT-1.toml | msg:COMPAT-1
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# xrr-records-module: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-compat-ids-module: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-trace-module: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-layout-module: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-helper-reached-test: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-new-reader-test: CAUGHT, caught by `-p xtask --bin xtask` (the log names no failing test)
+# xrr-bad-compat-record: CAUGHT, caught by no test the log names
