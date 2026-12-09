@@ -1,0 +1,23 @@
+{
+  "task": "PLANTS-NO-PRODUCTS-REBUILD-2",
+  "result": "no code change: the train 1164 red (release-profile start-up windows, locale and tool 3/2) belongs to HEAP-RELEASE-EMPTY-2, the only branch in the train that changes library code; PLANTS-NO-PRODUCTS-REBUILD's xtask change re-proved on mei: gate green, proof 3 of 3 CAUGHT, replays 1 of 1 and 7 of 7",
+  "branch": "task/plants-no-products-rebuild-2",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "plants-no-products-rebuild-2-gate"},
+    {"host": "mei", "label": "plants-no-products-rebuild-2-proof-2"},
+    {"host": "mei", "label": "plants-no-products-rebuild-2-replay-spf3"},
+    {"host": "mei", "label": "plants-no-products-rebuild-2-replay-tsni"}
+  ],
+  "rulings": [],
+  "informational": [
+    "train 1164 red (WINDOW-BIN-BYTES, window bin 0 headroom 56 bytes) comes from HEAP-RELEASE-EMPTY-2's heap and runtime.rs change; this branch touches xtask and docs only",
+    "plants-no-products-rebuild-2-proof (--timeout 600) superseded: its unmutated baseline `cargo xtask affected --files records/compat/COMPAT-1.toml --run` ran past 600 s on a 6-CPU slot (products build 156 s, xtask unit tests and static); rerun with --timeout 1500 as proof-2",
+    "an xtask/records plant whose command is `affected --files <f> --run` still pays that command's own products build and xtask test build (311-330 s per plant on mei); a narrower command in the plants file is the cheaper choice"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "per-plant time, xtask/records plants (nopr-record, nopr-xtask-tool) on mei 6-CPU slot; before: past the 600 s limit (traced rebuild 403.6 s + the command's own traced build 378.6 s on keke)", "before": null, "after": 330, "unit": "s/plant (max of the two)", "measured": true},
+    {"kind": "perf", "what": "plants-tool product builds per plant on a file reaching no product", "before": 1, "after": 0, "unit": "product builds/plant", "measured": true}
+  ]
+}
