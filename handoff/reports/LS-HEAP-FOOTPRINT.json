@@ -21,7 +21,7 @@
   }
  ],
  "informational": [
-  "pending at hand-back (wall-time): gate7, plants8, counts-static6, percall3 on head 49fdcf54c; 5f3cdcd30 (one commit before the free_seg cut) had gate6 green (2495 passed) and plants7 9/9 CAUGHT",
+  "gate7 GREEN on 49fdcf54c (2495 passed, 0 failed, conformance 9/9); pending at hand-back (wall-time): plants8, counts-static6, percall3 on 49fdcf54c (the branch tip adds handoff text only; sync_role refused BUSY while these queued jobs hold the role); 5f3cdcd30 (one commit before the free_seg cut) had gate6 green (2495 passed) and plants7 9/9 CAUGHT",
   "residual about 11 heap pages per run on mei: per-class pages inherent to segregated storage plus the file table's first block (HEAP-DESIGN-ANALYSIS F3)",
   "minor-fault price on mei (Skylake-SP): about 6.6k cycles:k + 0.8k cycles:u per fresh anonymous page (2000 pages, perf stat -r 50, three repeats within 0.9%)",
   "FIRST_BOUND (heap_meta_products, first malloc 12) measured 4 at 5f3cdcd30; base value unknown, not tightened"

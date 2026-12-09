@@ -35,7 +35,7 @@ Fault price on mei (scratch fault.c, 2000 fresh pages, perf stat -r 50 x3): 6.6k
 ## Jobs (mei, role s4)
 
 Head 5f3cdcd30: gate6 green (2495 passed), plants7 9/9 CAUGHT, cycles (du and ls not slower), percall2.
-Head 49fdcf54c (tree 9260ebafa): ls-heap-footprint-gate7, ls-heap-footprint-plants8 (10 plants, adds seg-wrong-slot),
+Head 49fdcf54c (tree 9260ebafa): ls-heap-footprint-gate7 GREEN (2495 passed), ls-heap-footprint-plants8 (10 plants, adds seg-wrong-slot),
 ls-heap-footprint-counts-static6 (5 workloads, WL_LINK=static), ls-heap-footprint-percall3 (bench-after3.txt and
 after/target/niji/bench/counters-cbench_malloc.tsv in mei:~/work/LS-HEAP-FOOTPRINT/; compare with
 before/target/niji/bench/counters-cbench_malloc.tsv, every row's niji_instr <= before).
