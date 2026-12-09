@@ -3231,7 +3231,7 @@ fn names_records(text: &str) -> bool {
     text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| {
         let path_read = l.match_indices(&path).any(|(i, _)| {
             let pre = &l[..i];
-            pre.ends_with('/') || (pre.ends_with('"') && !COMPARE.iter().any(|c| pre[..pre.len() - 1].trim_end().ends_with(c)))
+            pre.ends_with('/') || (pre.ends_with('\u{22}') && !COMPARE.iter().any(|c| pre[..pre.len() - 1].trim_end().ends_with(c)))
         });
         path_read
             || l.match_indices(&dir).any(|(i, _)| {
@@ -3459,7 +3459,7 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
     let mut commands = BTreeSet::new();
     if let Some((m, main)) = files.iter().enumerate().find(|(_, f)| f.rel == "xtask/src/main.rs") {
         let lines: Vec<&str> = main.code.lines().collect();
-        let arm = |l: &str| l.trim_start().strip_prefix('"').and_then(|r| r.split_once('"')).filter(|(c, rest)| !c.is_empty() && (rest.trim_start().starts_with("=>") || rest.trim_start().starts_with("if ") || rest.trim_start().starts_with('|'))).map(|(c, _)| c.to_string());
+        let arm = |l: &str| l.trim_start().strip_prefix('\u{22}').and_then(|r| r.split_once('\u{22}')).filter(|(c, rest)| !c.is_empty() && (rest.trim_start().starts_with("=>") || rest.trim_start().starts_with("if ") || rest.trim_start().starts_with('|'))).map(|(c, _)| c.to_string());
         let arms: Vec<usize> = (0..lines.len()).filter(|&i| arm(lines[i]).is_some()).collect();
         for (a, &i) in arms.iter().enumerate() {
             let text = lines[i..arms.get(a + 1).copied().unwrap_or(lines.len()).min(i + 12)].join("\n");
