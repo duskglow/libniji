@@ -1,8 +1,9 @@
 # SCANF-INPUT-WINDOW plants: each breaks one step of the windowed input model (D-12.37); the engine's
 # chunked-input agreement tests, and the scanf oracle (string and stream, a 3-byte
 # stream buffer included) must catch it.
-# The stream and printf-letter plants run tests that need no locales: scanf_products and printf_products skip
+# The stream plants run tests that need no locales: scanf_products and printf_products skip
 # without localedef, and the plants run could not start it (plants-4: those three plants survived by the skip).
+# SCANF-INPUT-WINDOW-2: conversion-letter-dropped left with the printf change (next has the same match).
 refill-count-dropped | crates/core/src/scanf.rs | lit:        self.done = self.done.saturating_add(self.pos); ==>         let _ = self.done; | cargo test -p niji --lib scanf | msg:panicked|FAILED
 in-place-straddle | crates/core/src/scanf.rs | lit:            if src.short && !r.last { ==>             if src.short && false { | cargo test -p niji --lib scanf | msg:panicked|FAILED
 run-width-uncut | crates/core/src/scanf.rs | lit:                let lent = lent.get(..left).unwrap_or(lent); ==>                 let lent = lent.get(..).unwrap_or(lent); | cargo test -p niji --lib scanf | msg:panicked|FAILED
@@ -16,4 +17,3 @@ head-nan-open | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room
 head-no-number | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p) ==> (whole || (room && byte_at(head, p.used) != b'(')).then_some(p) | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
 strtod-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtod_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtod(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
 strtof-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtof_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtof(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
-conversion-letter-dropped | crates/core/src/printf.rs | perl:s#b'C' \| b's' \| b'S' \| b'p' \| b'n' \| b'm'\)\)#b'C'|b'Q'|b'S'|b'p'|b'n'|b'm'))# | cargo test -p niji --lib printf | msg:panicked|FAILED
