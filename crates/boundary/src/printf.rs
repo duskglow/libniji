@@ -359,12 +359,13 @@ fn format<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<
 
 /// [`format_at`] of the caller's own format, for [`format_routed`]: a cold call there, so the
 /// simple formats' paths keep their registers and layout (as a plain call, `%s` alone took two
-/// more instructions per call; PRINTF-NO-HEAP-2). `format_at` itself is not cold: its own
-/// inlining is unchanged.
+/// more instructions per call; PRINTF-NO-HEAP-2). The one-pass loop runs in this frame: through
+/// [`format_at`] and [`format_walk`] the general rows paid two more frames between the simple
+/// tier's decline and the loop (PRINTF-ONE-ENGINE-2).
 #[cold]
 #[inline(never)]
 fn format_general<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    format_at(fmt, fmt.as_ptr().expose_provenance(), flag, ap, out)
+    route::<u8, O, true>(fmt, fmt.as_ptr().expose_provenance(), flag, ap, out)
 }
 
 /// [`format`] when a stream's plan cache (D-12.21) may already know `fmt`: `kept` is its plan
@@ -613,19 +614,25 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     }
     Ok(n)
 }
-
 /// [`format`] of a copy of the caller's format, which lies at `origin` (the fortified `%n` rule
 /// asks where the caller's format is, not the copy). Kept out of line: inlined into
 /// [`format_routed`] it changed the simple formats' code there (`%s:%d: %s` +14 instructions
 /// per call; PRINTF-NO-HEAP-2), and the general path's own cost dwarfs a call.
 #[inline(never)]
 fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    // The one-pass loop (D-12.36) takes every format without registered conversions that names
-    // no argument by position, gives no count past INT_MAX and, for a fortified call, has no `%n`
-    // (those rules are decided on the whole format, before any output, by the path below).
+    route::<U, O, false>(fmt, origin, flag, ap, out)
+}
+
+/// The routing of [`format_at`], inlined into its caller. The one-pass loop (D-12.36) takes
+/// every format without registered conversions that names no argument by position, gives no
+/// count past INT_MAX and, for a fortified call, has no `%n` (those rules are decided on the
+/// whole format, before any output, by the path below). `HERE`: the loop runs in the caller's
+/// frame ([`format_general`]), not in [`format_walk`]'s.
+#[inline(always)]
+fn route<U: Unit, O: Out<U>, const HERE: bool>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     if !reg::active() {
         match pf::skim(fmt, flag > 0) {
-            pf::Skim::InOrder => return format_walk(fmt, ap, out),
+            pf::Skim::InOrder => return if HERE { walk_in_order(fmt, ap, out) } else { format_walk(fmt, ap, out) },
             pf::Skim::Positional => return format_positional(fmt, origin, flag, ap, out),
             pf::Skim::Whole => {}
         }
@@ -659,6 +666,12 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
 /// [`format_at`] through the one-pass loop (D-12.36), in its own frame.
 #[inline(never)]
 fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
+    walk_in_order(fmt, ap, out)
+}
+
+/// The one-pass loop over the arguments in order, in the caller's frame.
+#[inline(always)]
+fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], ap: usize, out: &mut O) -> KResult<usize> {
     let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(), out)?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {

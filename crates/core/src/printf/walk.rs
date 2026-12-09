@@ -94,6 +94,45 @@ use crate::num::format::{self as nf, Case};
 /// `%`.
 const PCT: u32 = 0x25;
 
+/// [`skim`]'s classes of ASCII units inside a directive; any other unit is a letter.
+const SK_LETTER: u8 = 0;
+/// A digit: a run of 10 may be a width or precision past `INT_MAX`.
+const SK_DIGIT: u8 = 1;
+/// `$`: the directive may name an argument by position.
+const SK_DOLLAR: u8 = 2;
+/// A flag, `*`, `.` or a length modifier's letter: passed over.
+const SK_PASS: u8 = 3;
+/// `n`: a letter, which a fortified call's rule needs the whole format for.
+const SK_COUNT: u8 = 4;
+/// A floating conversion letter.
+const SK_FLOATING: u8 = 5;
+
+/// The class of an ASCII character in a directive, for [`SKIM_CLASS`].
+const fn skim_class(c: u8) -> u8 {
+    match c {
+        b'0'..=b'9' => SK_DIGIT,
+        b'$' => SK_DOLLAR,
+        b'-' | b'+' | b' ' | b'#' | b'\'' | b'I' | b'*' | b'.' | b'h' | b'l' | b'L' | b'q' | b'j' | b'z' | b'Z' | b't' | b'w' => SK_PASS,
+        b'n' => SK_COUNT,
+        b'a' | b'A' | b'e' | b'E' | b'f' | b'F' | b'g' | b'G' => SK_FLOATING,
+        _ => SK_LETTER,
+    }
+}
+
+/// [`skim_class`] of each ASCII character: one load per unit (the `match` itself, in the skim's
+/// loop, was a chain of compares per unit).
+static SKIM_CLASS: [u8; 128] = {
+    let mut table = [SK_LETTER; 128];
+    let mut c = 0u8;
+    let mut rest: &mut [u8] = &mut table;
+    while let [slot, tail @ ..] = rest {
+        *slot = skim_class(c);
+        c = c.wrapping_add(1);
+        rest = tail;
+    }
+    table
+};
+
 /// How [`walk`] may take `fmt`, from a skim of each directive's characters: [`Skim::Positional`]
 /// when a directive may name an argument by position (a `$`); [`Skim::Whole`] (the whole-format
 /// path then decides, exactly) when a directive may give a width or precision past `INT_MAX` (a run of 10 or more digits: that
@@ -104,37 +143,38 @@ const PCT: u32 = 0x25;
 /// `.`, `$`, length modifiers), so the letter it stops at is at or before the parser's.
 #[inline]
 pub fn skim<U: Copy + Into<u32>>(fmt: &[U], count_checked: bool) -> Skim {
-    let mut i = 0usize;
+    let class = |c: u32| usize::try_from(c).ok().and_then(|c| SKIM_CLASS.get(c)).copied().unwrap_or(SK_LETTER);
+    let mut units = fmt.iter();
     let mut positional = false;
     let mut floating = false;
-    while let Some(&u) = fmt.get(i) {
-        i += 1;
+    while let Some(&u) = units.next() {
         if u.into() != PCT {
             continue;
         }
         let mut run = 0u32;
+        // Past the directive's flags, digits, counts and modifiers to its letter (`%` of `%%`
+        // included; none at the end of the format).
         loop {
-            let c = fmt.get(i).map_or(0, |&u| u.into());
-            match u8::try_from(c).unwrap_or(0) {
-                b'0'..=b'9' => {
+            match class(units.next().map_or(0, |&u| u.into())) {
+                SK_DIGIT => {
                     run += 1;
                     if run >= 10 {
                         return Skim::Whole;
                     }
                 }
-                b'$' => {
+                SK_PASS => run = 0,
+                SK_DOLLAR => {
                     positional = true;
                     run = 0;
                 }
-                b'-' | b'+' | b' ' | b'#' | b'\'' | b'I' | b'*' | b'.' | b'h' | b'l' | b'L' | b'q' | b'j' | b'z' | b'Z' | b't' | b'w' => run = 0,
-                b'n' if count_checked => return Skim::Whole,
+                SK_COUNT if count_checked => return Skim::Whole,
+                SK_FLOATING => {
+                    floating = true;
+                    break;
+                }
                 _ => break,
             }
-            i += 1;
         }
-        // The letter (`%` of `%%` included).
-        floating |= matches!(fmt.get(i).map_or(0, |&u| u.into()), 0x41 | 0x45..=0x47 | 0x61 | 0x65..=0x67);
-        i += 1;
     }
     // A positional format with a floating conversion measured slower through the loop by index
     // (`%1$.2f` 2,030 instructions against 1,912 on the whole-format path; PRINTF-ONE-ENGINE).
