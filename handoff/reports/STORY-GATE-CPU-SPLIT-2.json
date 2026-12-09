@@ -1,6 +1,6 @@
 {"task": "STORY-GATE-CPU-SPLIT-2",
  "result": "xtask step is a fixed, CPU-allotment-bound cost (keke 4-CPU runs 1540 s median vs 584-612 s on 6/12 CPUs); a records/-only change selects it in 19 of 55 non-FULL story gates (349 step-min in two days, critical path in 22 of 25); narrowing #9761 accepted (brief XTASK-RECORD-READERS); briefs for #9713 (measure-then-shard) and #9714 (reach measurement)",
- "branch": "task/story-gate-cpu-split-2", "head": null,
+ "branch": "task/story-gate-cpu-split-2", "head": "3e7bc744d",
  "jobs": [],
  "rulings": [
   {"item": "#9761 narrow the xtask tests on a records/-only change (19/55 story gates, median 1071 s, 349 step-min in two days): ACCEPTED 14:08Z with conditions (scan-derived readers; plants both ways)", "recommendation": "brief handoff/STORY-GATE-CPU-SPLIT-2/XTASK-RECORD-READERS.md implements it; submit it first"}],
