@@ -588,11 +588,17 @@ pub(crate) fn settle_route() {
     let _ = settled_last();
 }
 
+/// Whether [`RESERVE_LAST`]'s value `v` is one of the two undecided states.
+#[inline(always)]
+fn undecided(v: usize) -> bool {
+    v.wrapping_sub(RESERVE_OPEN + 2) < 2
+}
+
 /// [`RESERVE_LAST`], first deciding the route if it is undecided.
 #[inline(always)]
 fn settled_last() -> usize {
     let v = reserve_last();
-    if v.wrapping_sub(RESERVE_OPEN + 2) < 2 { settle_cold(v) } else { v }
+    if undecided(v) { settle_cold(v) } else { v }
 }
 
 /// Decide the undecided route `v` of a static program (`caller_alloc::family_replaced_static`):
@@ -690,7 +696,7 @@ pub fn rust_alloc(size: usize, align: usize) -> usize {
         }
         return rust_alloc_slow(size, align);
     }
-    rust_alloc_gated(size, align, false)
+    rust_alloc_closed(size, align, false)
 }
 
 /// [`rust_alloc`] past its fast path: the heap's slow path, else the reserve. Out of line, so
@@ -710,7 +716,22 @@ pub fn rust_alloc_zeroed(size: usize, align: usize) -> usize {
         }
         return rust_alloc_zeroed_slow(size, align);
     }
-    rust_alloc_gated(size, align, true)
+    rust_alloc_closed(size, align, true)
+}
+
+/// [`rust_alloc`] and [`rust_alloc_zeroed`] with their fast path closed: a static program's
+/// undecided route is decided first ([`settle_cold`]), and when that opens the fast path the
+/// call takes it again, so a start that is not routed never reaches [`rust_alloc_gated`] (whose
+/// body is the heap's whole general path). Small and cold: the gate is closed once per process
+/// at most for an unrouted one.
+#[cold]
+#[inline(never)]
+fn rust_alloc_closed(size: usize, align: usize, zero: bool) -> usize {
+    let v = reserve_last();
+    if undecided(v) && settle_cold(v) == RESERVE_OPEN {
+        return if zero { rust_alloc_zeroed(size, align) } else { rust_alloc(size, align) };
+    }
+    rust_alloc_gated(size, align, zero)
 }
 
 /// [`rust_alloc_zeroed`] past its fast path, as [`rust_alloc_slow`].
