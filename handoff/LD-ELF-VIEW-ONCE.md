@@ -23,20 +23,26 @@ Bare start P 27,304 -> 12,894 (52.8%; rule: halved); ld.so 169,744 -> 153,174 tr
 (-4.1%), ls -42.6k (-5.0%), vim -154k, python3 -64k, dlopen-52 -708k (-4.5%). `check_table` not cut (ruling).
 
 ## Jobs (keke, role n2)
-* ld-elf-view-once-2-gate-4 and ld-elf-view-once-2-plants-3 on b5529c31c (the final code head): see the report.
-* SUPERSEDED: gate, plants (d6afec5d5, ended for the Obj change); clippy-2 (unused variable, fixed); gate-2
-  (8a880c064: only the bound test, which asked for its rows to be tightened, now done); gate-3 (ended while queued:
-  started after a BUSY sync); plants-2 (8a880c064: 15 caught, 1 equivalent, 2 survived, below).
+* GREEN on 4b4a0ca29 (code = b5529c31c): ld-elf-view-once-2-gate-5 (18 suites, 1,411 tests, static ok).
+* ld-elf-view-once-2-cbt-2 (build new2, counts-new2.txt, fdist-new2.raw): the measurement above.
+* RED: ld-elf-view-once-2-plants-3 (b5529c31c): 16 caught, 1 equivalent, `evo-spans-copy-len` SURVIVED (rc 1):
+  handback-check is red on it. Results: handoff/LD-ELF-VIEW-ONCE-2-plants.txt.
+* SUPERSEDED: gate, plants (d6afec5d5); clippy-2; gate-2 (bound row, now tightened); gate-3 (ended while queued);
+  gate-4 (b5529c31c: static, D-27.114 body had a newline, fixed in f3a79336a); plants-2 (past-eight survived; fixed).
 
-## Open
-* Plant `evo-spans-copy-len` (run 1's copy length in `image_spans`) survives: no test start has a Copy span (a
-  table in a segment relocation changes; TEXTREL objects are refused, `-Wl,-N` objects are not page-aligned, and
-  ld.bfd fails internally on a `--section-start` placing `.gnu.version` in the writable segment). A product test
-  needs a linker script: RULING NEEDED (recommend a follow-up test with a PHDRS script, not a blocker).
-* `evo-spans-past-eight` survived plants-2 because dlopen reads the file, not the mapped image; libmany.so is now a
-  start-time dependency of the dlopen texts test's program (b5529c31c); plants-3 shows whether it is caught.
+## EXACT NEXT STEP (leg 2 of LD-ELF-VIEW-ONCE-2)
+Make `evo-spans-copy-len` caught: a start-time dependency with a Copy span (a table the loader reads lying in a
+PT_LOAD that relocation changes; `image_span_kind_with` in crates/ld/src/elf.rs decides). Tried and failed: TEXTREL
+(refused by libniji), `-Wl,-N` (segments not page-aligned: refused), `--section-start=.gnu.version=...` into the RW
+segment (ld.bfd internal error). Try: in crates/ld/tests/dlopen.rs (s27_1_c_1 test, beside libmany.so) a
+`libcopy.so` linked `-nostdlib -fPIC -shared -Wl,--version-script=<V1 { global: *; };>` and `-Wl,-T,<script>`
+whose SECTIONS put `.gnu.version`/`.gnu.version_d` after `.data` (with a pointer in `.data`, so an
+R_X86_64_RELATIVE changes that segment) and `.dynamic`/`.got` after them; assert in Rust that its versym's segment is
+writable; add it as DT_NEEDED of PROG (like libmany.so, `-l:libcopy.so`) and call into it (check 32). Probe first
+on keke: `~/work/LD-ELF-VIEW-ONCE-2/probe2.sh` pattern, run under `~/work/LD-ELF-VIEW-ONCE-2/base` and `new2`. Then
+sync, plants (whole file, new --dir plants-4) and gate-6 on the new head; commit plants results as
+handoff/LD-ELF-VIEW-ONCE-2-plants.txt; update the report json (jobs, head); handback-check; hand back COMPLETE.
+If no such object can be made, RULING NEEDED (accept the gap) with the attempts above.
 
 ## Not to redo
-The fault trace; fdist and counts of new1/new2; the bare P trace (an-base-none / an-new1-none).
-## Next step
-None for this story once its jobs are green; it lands with or after loader-object-record-4.
+The fault trace; fdist and counts of new1/new2; the bare P trace (an-base-none / an-new1-none); the bound rows.
