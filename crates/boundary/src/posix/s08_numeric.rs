@@ -707,46 +707,72 @@ pub extern "C" fn atof(s: *const c_char) -> f64 {
     num_compat::atof(ret::must(unsafe { strz::strz(s) }), &CSys, locale::radix(locale::current()))
 }}
 
+/// Bytes a narrow float parse reads before it would measure the text: a number and the
+/// lookahead after it, in the common shapes (D-12.37).
+const STRTOD_HEAD: usize = 64;
+
+/// The narrow `strtod` family (§8.1): decided from the first [`STRTOD_HEAD`] bytes when they hold
+/// the number and what may follow it, else from the whole text.
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+fn strtod_narrow(s: *const c_char, e: Option<&mut *mut c_char>, radix: &[u8]) -> f64 {
+    // UNSAFE(slice) SAFETY: s is a string; at most STRTOD_HEAD bytes of it are read (§8.1).
+    let head = ret::must(unsafe { strz::strz_n(s, STRTOD_HEAD) });
+    let mut e = e;
+    if let Some(r) = num_compat::strtod_head(head, head.len() < STRTOD_HEAD, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
+        return ret::with_errno(r);
+    }
+    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, radix))
+}
+
+/// The narrow `strtof` family (§8.1), as [`strtod_narrow`].
+// UNSAFE(slice): the export's C string is read through `strz`.
+#[allow(unsafe_code)]
+fn strtof_narrow(s: *const c_char, e: Option<&mut *mut c_char>, radix: &[u8]) -> f32 {
+    // UNSAFE(slice) SAFETY: s is a string; at most STRTOD_HEAD bytes of it are read (§8.1).
+    let head = ret::must(unsafe { strz::strz_n(s, STRTOD_HEAD) });
+    let mut e = e;
+    if let Some(r) = num_compat::strtof_head(head, head.len() < STRTOD_HEAD, conv::addr(s), conv::end(e.as_deref_mut()), &CSys, radix) {
+        return ret::with_errno(r);
+    }
+    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, radix))
+}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtod(s: *const c_char, e: Option<&mut *mut c_char>) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtod_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof64(s: *const c_char, e: Option<&mut *mut c_char>) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtod_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof32x(s: *const c_char, e: Option<&mut *mut c_char>) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtod_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.3";
 pub extern "C" fn strtod_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtod_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtod_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtod_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof64_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtod_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof32x_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f64 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtod_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -755,38 +781,32 @@ pub extern "C" fn __strtod_internal(s: *const c_char, e: Option<&mut *mut c_char
         // F64 bits fill only the low 64 bits, so the conversion is exact.
         return f64::from_bits(u64::try_from(strtof_group(s, e, Format::F64)).unwrap_or(0));
     }
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtod_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtof(s: *const c_char, e: Option<&mut *mut c_char>) -> f32 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtof_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof32(s: *const c_char, e: Option<&mut *mut c_char>) -> f32 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtof_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.3";
 pub extern "C" fn strtof_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f32 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtof_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtof_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f32 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtof_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.27";
 pub extern "C" fn strtof32_l(s: *const c_char, e: Option<&mut *mut c_char>, loc: locale_t) -> f32 {
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::of(conv::addr(loc)))))
+    strtof_narrow(s, e, locale::radix(locale::of(conv::addr(loc))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -795,8 +815,7 @@ pub extern "C" fn __strtof_internal(s: *const c_char, e: Option<&mut *mut c_char
         // F32 bits fill only the low 32 bits, so the conversion is exact.
         return f32::from_bits(u32::try_from(strtof_group(s, e, Format::F32)).unwrap_or(0));
     }
-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
-    ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, locale::radix(locale::current())))
+    strtof_narrow(s, e, locale::radix(locale::current()))
 }}
 
 export! { "GLIBC_2.2.5";

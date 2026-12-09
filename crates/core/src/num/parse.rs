@@ -480,6 +480,19 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
     rare(s, i, neg, radix, fmt, mode, dialect)
 }
 
+/// [`parse_float_bits`] from the first units of a text that may go on past them (`whole`: `head`
+/// is all of it), so strtod need not measure the text first (D-12.37). `None` when the head
+/// cannot decide the parse: no number in it, a number that stops within `8 + radix.len()` units
+/// of its end (the parse looks that far past the last unit it takes, at most: "inf" before
+/// "inity", an exponent's marker, sign and digit, a hex prefix's `x`, radix and digit), or one
+/// that stops at a NaN's `(` (a payload runs to its `)`, however far).
+#[inline(always)]
+pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
+    let p = parse_float_bits(head, radix, fmt, mode, dialect);
+    let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
+    (whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p)
+}
+
 fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {
     ParsedBits { bits: p.value.pack(fmt), used: p.used, range: p.range, inexact: p.inexact }
 }
