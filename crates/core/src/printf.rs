@@ -992,342 +992,56 @@ fn unsigned(v: u64, bits: u32) -> u64 {
     if bits >= 64 { v } else { v & ((1u64 << bits) - 1) }
 }
 
-/// The size of group `i` of a number's integer digits (counted from the radix leftwards)
-/// under the locale's grouping list `g` (POSIX `LC_NUMERIC`: past the list the last size
-/// repeats, 127 ends the grouping, a first 0 means none, a later 0 takes the size before it),
-/// or `None` when there is no such group. Separators are placed from these sizes as the
-/// digits go out, so no length of number needs memory (PRINTF-NO-HEAP).
-fn group_size(g: &[u8], i: usize) -> Option<usize> {
+/// Insert the locale's thousands separators into the run of ASCII digits `digits`.
+fn group(env: &dyn Env, digits: &[u8], out: &mut Text) -> Result<()> {
+    let sep = env.thousands();
+    let g = env.grouping();
+    if sep.is_empty() || g.first().is_none_or(|&x| x == 0 || x == 127) {
+        return out.extend_from_slice(digits);
+    }
+    // Group boundaries from the right.
+    let mut cuts: InlineVec<usize, 32> = InlineVec::new();
+    let mut pos = digits.len();
+    let mut gi = 0usize;
     let mut size = 0usize;
-    for (k, &s) in g.iter().enumerate() {
-        if s == 127 || s == 0 && k == 0 {
-            return None;
-        }
-        if s != 0 {
-            size = usize::from(s);
-        }
-        if k == i {
-            return Some(size);
-        }
-    }
-    (size != 0).then_some(size)
-}
-
-/// The leftmost separator of a run of integer digits under the grouping list `g`: the
-/// largest cut `c` (the integer digits right of a separator, a sum of the first group sizes)
-/// with `c <= lim`, and the index of its group, or `None`. The repeated tail is one division.
-fn top_cut(g: &[u8], lim: usize) -> Option<(usize, usize)> {
-    let (mut c, mut i, mut top) = (0usize, 0usize, None);
-    while let Some(s) = group_size(g, i) {
-        if i >= g.len() {
-            // Past the list every group has this size.
-            let k = lim.saturating_sub(c) / s;
-            if k > 0 {
-                top = Some((c.saturating_add(k.saturating_mul(s)), i.saturating_add(k - 1)));
+    loop {
+        if let Some(&s) = g.get(gi) {
+            if s == 127 || s == 0 && gi == 0 {
+                break;
             }
+            if s != 0 {
+                size = usize::from(s);
+            }
+            gi += 1;
+        }
+        if size == 0 || pos <= size {
             break;
         }
-        if c.saturating_add(s) > lim {
+        pos -= size;
+        cuts.push(pos)?;
+        if g.get(gi).is_some_and(|&s| s == 127) {
             break;
         }
-        c = c.saturating_add(s);
-        top = Some((c, i));
-        i += 1;
     }
-    top
-}
-
-/// Put `text` to `out` with its ASCII digits replaced by the locale's (`I`): the other bytes
-/// in runs, each replacement whole (a multibyte digit is never split between puts).
-fn put_local<K: Sink>(env: &dyn Env, text: &[u8], out: &mut K) {
-    // A digit the locale writes as itself (the C locale's) stays in the run.
     let mut from = 0usize;
-    for (k, &d) in text.iter().enumerate() {
-        if !d.is_ascii_digit() {
-            continue;
-        }
-        let local = env.digit(d.wrapping_sub(b'0'));
-        if local == [d] {
-            continue;
-        }
-        out.put(text.get(from..k).unwrap_or(&[]));
-        out.put(local);
-        from = k.saturating_add(1);
+    for &cut in cuts.iter().rev() {
+        out.extend_from_slice(digits.get(from..cut).unwrap_or(&[]))?;
+        out.extend_from_slice(sep)?;
+        from = cut;
     }
-    out.put(text.get(from..).unwrap_or(&[]));
+    out.extend_from_slice(digits.get(from..).unwrap_or(&[]))
 }
 
-/// Put the ASCII integer digits `digits` to `out`: `seen` integer digits came before them, `n`
-/// in all. With `group`, the locale's thousands separator goes between the groups
-/// ([`top_cut`], then from cut to cut: the work is per group, not per digit); with `local`,
-/// the locale's digits replace the ASCII ones (in the separator too).
-fn put_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, group: bool, local: bool, out: &mut K) {
-    if group && !local {
-        // ASCII groups and separators gathered into one put per 64 bytes, not two per group.
-        let mut c = Chunk { buf: [0; 64], len: 0, out };
-        walk_digits(env, digits, n, seen, true, false, &mut c);
-        c.flush();
-    } else {
-        walk_digits(env, digits, n, seen, group, local, out);
-    }
-}
-
-/// A sink gathering small puts into a 64-byte stack chunk for `out` ([`put_digits`]).
-struct Chunk<'a, K: Sink> {
-    buf: [u8; 64],
-    len: usize,
-    out: &'a mut K,
-}
-
-impl<K: Sink> Chunk<'_, K> {
-    fn flush(&mut self) {
-        self.out.put(self.buf.get(..self.len).unwrap_or(&[]));
-        self.len = 0;
-    }
-}
-
-impl<K: Sink> Sink for Chunk<'_, K> {
-    /// Each put reaches `out` whole (a multibyte separator is never split between puts).
-    fn put(&mut self, bytes: &[u8]) {
-        if bytes.len() > self.buf.len() - self.len {
-            self.flush();
-            if bytes.len() > self.buf.len() {
-                self.out.put(bytes);
-                return;
-            }
-        }
-        for &b in bytes {
-            if let Some(slot) = self.buf.get_mut(self.len) {
-                *slot = b;
-                self.len += 1;
-            }
+/// Replace ASCII digits by the locale's (`I`).
+fn localize_digits(env: &dyn Env, text: &[u8], out: &mut Text) -> Result<()> {
+    for &b in text {
+        if b.is_ascii_digit() {
+            out.extend_from_slice(env.digit(b - b'0'))?;
+        } else {
+            out.push(b)?;
         }
     }
-}
-
-/// [`put_digits`]' walk from cut to cut, into any sink.
-fn walk_digits<K: Sink>(env: &dyn Env, digits: &[u8], n: usize, seen: usize, group: bool, local: bool, out: &mut K) {
-    let put = |s: &[u8], out: &mut K| if local { put_local(env, s, out) } else { out.put(s) };
-    let mut from = 0usize;
-    if group {
-        let sep = env.thousands();
-        let g = env.grouping();
-        // Separators go before a digit after the first, at or after these digits' first.
-        let mut cut = top_cut(g, n.saturating_sub(seen.max(1)));
-        while let Some((c, i)) = cut {
-            let Some(k) = n.checked_sub(c).and_then(|at| at.checked_sub(seen)).filter(|&k| k < digits.len()) else { break };
-            put(digits.get(from..k).unwrap_or(&[]), out);
-            put(sep, out);
-            from = k;
-            cut = if i == 0 { None } else { group_size(g, i).map(|s| (c.saturating_sub(s), i - 1)) };
-        }
-    }
-    put(digits.get(from..).unwrap_or(&[]), out);
-}
-
-/// Integer digits of a grouped floating conversion held until the first non-digit tells how
-/// many there are (the grouping counts from the radix). Every `double` fits (`DBL_MAX` has
-/// 309); a longer run (`long double`) is counted, and the number is formatted again with the
-/// count known ([`float_local`]).
-const HELD_DIGITS: usize = 320;
-
-/// The held room for a number of at most this many integer digits ([`int_digits_bound`]): a
-/// 64-byte clear instead of [`HELD_DIGITS`]'s.
-const SMALL_HELD: usize = 64;
-
-/// At least the number of integer digits `x` has in decimal, a rounding carry included: `x` is
-/// below `2^bits`, which is below `10^(bits/3 + 1)` (`log10 2 < 1/3`). Only sizes the held room:
-/// a run longer than the room is counted and formatted again, never cut.
-fn int_digits_bound(x: Float) -> usize {
-    match x.value {
-        crate::num::float::Value::Finite { mant, exp } => {
-            let bits = i64::from(128 - mant.leading_zeros()).saturating_add(i64::from(exp));
-            usize::try_from(bits.max(0) / 3).unwrap_or(usize::MAX).saturating_add(2)
-        }
-        _ => 1,
-    }
-}
-
-/// Where [`Localized`] is in the formatter's text.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// The first byte: `-` or the first of the magnitude.
-    Sign,
-    /// The hexadecimal prefix (`0x`): this many bytes still pass as they are.
-    Prefix(u8),
-    /// The integer digits, grouped.
-    Int,
-    /// The rest: the radix, the fraction, the exponent, or a non-finite value's text.
-    Rest,
-    /// Nothing more is put (a first pass whose integer digits did not fit).
-    Skip,
-}
-
-/// A byte sink that rebuilds a floating conversion's text with the sign flags, the grouping
-/// and the locale's digits as the formatter makes it, into `out`: no length of number needs
-/// memory (PRINTF-NO-HEAP). The text is the formatter's with its `-` (or `+`/space by the
-/// flags) first, a finite hexadecimal value's `0x` after it, the integer digits of a finite
-/// decimal value grouped (`group`), and every ASCII digit after the prefix replaced by the
-/// locale's (`local`; not for hexadecimal).
-struct Localized<'a, K: Sink> {
-    env: &'a dyn Env,
-    out: &'a mut K,
-    flags: Flags,
-    group: bool,
-    local: bool,
-    hex: bool,
-    finite: bool,
-    /// The sign was put by a first pass: this pass skips it.
-    signed: bool,
-    phase: Phase,
-    /// The number of integer digits, when known (a second pass).
-    ints: Option<usize>,
-    /// Integer digits put (count known) or seen (held, the first [`HELD_DIGITS`] of them).
-    seen: usize,
-    held: &'a mut [u8],
-    /// The sign's length, and the prefix's (`0x`) once seen.
-    prefix: usize,
-}
-
-impl<K: Sink> Localized<'_, K> {
-    /// Integer digits of the formatter's text.
-    fn int_digits(&mut self, d: &[u8]) {
-        if let Some(n) = self.ints {
-            put_digits(self.env, d, n, self.seen, true, self.local, self.out);
-        } else if let Some(dst) = self.seen.checked_add(d.len()).and_then(|end| self.held.get_mut(self.seen..end)) {
-            dst.copy_from_slice(d);
-        }
-        self.seen = self.seen.saturating_add(d.len());
-    }
-
-    /// The integer digits ended (a non-digit, or the end of the text).
-    fn end_int(&mut self) {
-        self.phase = Phase::Rest;
-        if self.ints.is_none() {
-            if self.seen > self.held.len() {
-                self.phase = Phase::Skip;
-                return;
-            }
-            let n = self.seen;
-            self.ints = Some(n);
-            put_digits(self.env, self.held.get(..n).unwrap_or(&[]), n, 0, true, self.local, self.out);
-        }
-    }
-
-    /// The formatter is done: the number of integer digits when they did not fit (format again
-    /// with it), else `None`.
-    fn finish(&mut self) -> Option<usize> {
-        if self.phase == Phase::Int {
-            self.end_int();
-        }
-        (self.phase == Phase::Skip).then_some(self.seen)
-    }
-}
-
-impl<K: Sink> Sink for Localized<'_, K> {
-    fn put(&mut self, bytes: &[u8]) {
-        let mut b = bytes;
-        while let Some((&first, tail)) = b.split_first() {
-            match self.phase {
-                Phase::Sign => {
-                    let neg = first == b'-';
-                    let sign: &[u8] = if neg {
-                        b"-"
-                    } else if self.flags.plus {
-                        b"+"
-                    } else if self.flags.space {
-                        b" "
-                    } else {
-                        b""
-                    };
-                    if !self.signed && !sign.is_empty() {
-                        self.out.put(sign);
-                    }
-                    self.prefix = sign.len();
-                    if neg {
-                        b = tail;
-                    }
-                    self.phase = if self.hex && self.finite {
-                        self.prefix += 2;
-                        Phase::Prefix(2)
-                    } else if self.group {
-                        Phase::Int
-                    } else {
-                        Phase::Rest
-                    };
-                }
-                Phase::Prefix(n) => {
-                    let k = usize::from(n).min(b.len());
-                    let (p, r) = b.split_at(k);
-                    self.out.put(p);
-                    b = r;
-                    let left = n.saturating_sub(u8::try_from(k).unwrap_or(n));
-                    self.phase = if left == 0 { Phase::Rest } else { Phase::Prefix(left) };
-                }
-                Phase::Int => {
-                    let k = b.iter().position(|c| !c.is_ascii_digit()).unwrap_or(b.len());
-                    let (d, r) = b.split_at(k);
-                    if self.ints.is_none() && self.seen == 0 && !r.is_empty() {
-                        // The whole run in this put (the scaled `%f` path's one put): its
-                        // count is known, nothing to hold.
-                        (self.ints, self.seen, self.phase) = (Some(k), k, Phase::Rest);
-                        put_digits(self.env, d, k, 0, true, self.local, self.out);
-                        b = r;
-                        continue;
-                    }
-                    self.int_digits(d);
-                    b = r;
-                    if !b.is_empty() {
-                        self.end_int();
-                    }
-                }
-                Phase::Rest => {
-                    if self.local && !self.hex {
-                        put_local(self.env, b, self.out);
-                    } else {
-                        self.out.put(b);
-                    }
-                    return;
-                }
-                Phase::Skip => return,
-            }
-        }
-    }
-}
-
-/// A floating conversion with grouping or the locale's digits (`'` with separators in the
-/// locale, `I`), straight into `out` ([`Localized`]): the prefix length (the sign, and `0x`
-/// of a finite hexadecimal value). The text is formatted twice only when its integer digits
-/// pass [`HELD_DIGITS`].
-#[cold]
-#[inline(never)]
-fn float_local<K: Sink>(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags, out: &mut K) -> usize {
-    let hex = spec.style == Style::Hex;
-    let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
-    let group = flags.group && !hex && finite && grouping_active(env);
-    // The held digits only for grouping, and the full room only for a number that may need it
-    // (no 320-byte clear for the common sizes).
-    let mut small;
-    let mut room;
-    let held: &mut [u8] = if !group {
-        &mut []
-    } else if int_digits_bound(x) <= SMALL_HELD {
-        small = [0u8; SMALL_HELD];
-        &mut small
-    } else {
-        room = [0u8; HELD_DIGITS];
-        &mut room
-    };
-    let mut s = Localized { env, out, flags, group, local: flags.i18n, hex, finite, signed: false, phase: Phase::Sign, ints: None, seen: 0, held, prefix: 0 };
-    nf::format_float(&mut s, x, kind, spec, env.radix(), env.rounding());
-    let prefix = s.prefix;
-    if let Some(n) = s.finish() {
-        // Again with the count known; the sign is out already.
-        (s.signed, s.phase, s.ints, s.seen) = (true, Phase::Sign, Some(n), 0);
-        nf::format_float(&mut s, x, kind, spec, env.radix(), env.rounding());
-        s.finish();
-    }
-    prefix
+    Ok(())
 }
 
 /// A floating conversion's text before padding.
@@ -1379,12 +1093,46 @@ pub fn float_text_into(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, fl
 /// [`float_text`] for every case: it formats into a scratch buffer, then rebuilds the text
 /// with the sign, the grouping and the locale's digits.
 pub fn float_text_general(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags) -> Result<FloatText> {
-    let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
-    let mut text = Text::new();
-    let mut b = Bytes(&mut text, None);
-    let prefix = float_local(env, x, kind, spec, flags, &mut b);
+    let mut raw = Text::new();
+    let mut radix = Text::new();
+    radix.extend_from_slice(env.radix())?;
+    let mut b = Bytes(&mut raw, None);
+    nf::format_float(&mut b, x, kind, spec, &radix, env.rounding());
     if let Some(e) = b.1 {
         return Err(e);
+    }
+    let hex = spec.style == Style::Hex;
+    let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
+    let (neg, mag) = match raw.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, &raw[..]),
+    };
+    let mut text = Text::new();
+    if neg {
+        text.push(b'-')?;
+    } else if flags.plus {
+        text.push(b'+')?;
+    } else if flags.space {
+        text.push(b' ')?;
+    }
+    if hex && finite {
+        text.extend_from_slice(mag.get(..2).unwrap_or(&[]))?;
+    }
+    let prefix = text.len();
+    let mag = if hex && finite { mag.get(2..).unwrap_or(&[]) } else { mag };
+    let mut grouped = Text::new();
+    if flags.group && !hex && finite {
+        // The integer digits come first, up to the radix or the exponent.
+        let int_end = mag.iter().position(|b| !b.is_ascii_digit()).unwrap_or(mag.len());
+        group(env, mag.get(..int_end).unwrap_or(&[]), &mut grouped)?;
+        grouped.extend_from_slice(mag.get(int_end..).unwrap_or(&[]))?;
+    } else {
+        grouped.extend_from_slice(mag)?;
+    }
+    if flags.i18n && !hex {
+        localize_digits(env, &grouped, &mut text)?;
+    } else {
+        text.extend_from_slice(&grouped)?;
     }
     Ok(FloatText { text, prefix, finite })
 }
@@ -1547,14 +1295,19 @@ fn field<U: Unit, S: Units<U>>(c: &Conv, letter: u8, prec: Option<usize>, args: 
             U::from_text(env, &text, None, body)?;
             zeros(body, min.saturating_sub(digits.len()))?;
             if (c.flags.group || c.flags.i18n) && radix == 10 {
-                // Straight to `body` (no length of separator or locale digit needs memory).
-                let env: &dyn Env = env;
-                let mut sink: ToUnits<'_, U, S> = ToUnits { env, body, buf: [0; INLINE_TEXT], len: 0, err: None, _unit: core::marker::PhantomData };
-                put_digits(env, digits, digits.len(), 0, c.flags.group && grouping_active(env), c.flags.i18n, &mut sink);
-                sink.flush();
-                if let Some(e) = sink.err {
-                    return Err(e);
+                let mut grouped = Text::new();
+                if c.flags.group {
+                    group(env, digits, &mut grouped)?;
+                } else {
+                    grouped.extend_from_slice(digits)?;
                 }
+                let mut local = Text::new();
+                if c.flags.i18n {
+                    localize_digits(env, &grouped, &mut local)?;
+                } else {
+                    local.extend_from_slice(&grouped)?;
+                }
+                U::from_text(env, &local, None, body)?;
             } else {
                 U::from_text(env, digits, None, body)?;
             }
@@ -1581,13 +1334,9 @@ fn field<U: Unit, S: Units<U>>(c: &Conv, letter: u8, prec: Option<usize>, args: 
             }
             let general = c.flags.i18n || c.flags.group && style != Style::Hex && grouping_active(env);
             if general {
-                let env: &dyn Env = env;
-                let mut sink: ToUnits<'_, U, S> = ToUnits { env, body, buf: [0; INLINE_TEXT], len: 0, err: None, _unit: core::marker::PhantomData };
-                prefix = float_local(env, x, kind, spec, c.flags, &mut sink);
-                sink.flush();
-                if let Some(e) = sink.err {
-                    return Err(e);
-                }
+                let t = float_text_general(env, x, kind, spec, c.flags)?;
+                prefix = t.prefix;
+                U::from_text(env, &t.text, None, body)?;
             } else {
                 prefix = float_units(env, x, kind, spec, c.flags, body)?;
             }
@@ -2790,282 +2539,6 @@ mod simple_tests {
             }
         }
         assert!(n > 5000);
-    }
-
-    /// A locale for the grouping and locale-digit checks.
-    struct LocEnv {
-        radix: &'static [u8],
-        sep: &'static [u8],
-        grouping: &'static [u8],
-        digits: [&'static [u8]; 10],
-    }
-
-    impl Env for LocEnv {
-        fn text(&mut self, _: usize, _: Option<usize>) -> &'static [u8] {
-            b""
-        }
-        fn wide(&mut self, _: usize, _: Option<usize>) -> &'static [i32] {
-            &[]
-        }
-        fn store_count(&mut self, _: usize, _: Len, _: usize) {}
-        fn error_text(&mut self, _: &mut ErrorText) -> Result<()> {
-            Ok(())
-        }
-        fn radix(&self) -> &[u8] {
-            self.radix
-        }
-        fn thousands(&self) -> &[u8] {
-            self.sep
-        }
-        fn grouping(&self) -> &[u8] {
-            self.grouping
-        }
-        fn digit(&self, d: u8) -> &[u8] {
-            self.digits[usize::from(d)]
-        }
-        fn encode(&self, wc: u32, out: &mut [u8; 16]) -> Option<usize> {
-            out[0] = u8::try_from(wc).ok()?;
-            Some(1)
-        }
-        fn decode(&self, text: &[u8]) -> Option<(u32, usize)> {
-            text.first().map(|&b| (u32::from(b), 1))
-        }
-        fn rounding(&self) -> Rounding {
-            Rounding::Nearest
-        }
-    }
-
-    const ASCII_DIGITS: [&[u8]; 10] = [b"0", b"1", b"2", b"3", b"4", b"5", b"6", b"7", b"8", b"9"];
-    /// Arabic-Indic digits (two bytes each in UTF-8).
-    const ARABIC_DIGITS: [&[u8]; 10] = [
-        "\u{660}".as_bytes(),
-        "\u{661}".as_bytes(),
-        "\u{662}".as_bytes(),
-        "\u{663}".as_bytes(),
-        "\u{664}".as_bytes(),
-        "\u{665}".as_bytes(),
-        "\u{666}".as_bytes(),
-        "\u{667}".as_bytes(),
-        "\u{668}".as_bytes(),
-        "\u{669}".as_bytes(),
-    ];
-
-    /// The locales of the checks: common groupings, a repeated-size list, a mid-list 0, a 127
-    /// end, sizes of 1 (a separator per digit), a multibyte separator, radix and digits.
-    fn loc_envs() -> Vec<LocEnv> {
-        let mut v = Vec::new();
-        for grouping in [&b"\x03\x03"[..], b"\x03", b"\x03\x02", b"\x01", b"\x03\x00\x02", b"\x02\x7f", b"\x7f", b"\x00", b"", b"\x04\x01\x02"] {
-            v.push(LocEnv { radix: b".", sep: b",", grouping, digits: ASCII_DIGITS });
-        }
-        v.push(LocEnv { radix: b",", sep: b"", grouping: b"\x03", digits: ASCII_DIGITS });
-        v.push(LocEnv { radix: "\u{66b}".as_bytes(), sep: "\u{66c}".as_bytes(), grouping: b"\x03", digits: ARABIC_DIGITS });
-        v.push(LocEnv { radix: b".", sep: "\u{202f}".as_bytes(), grouping: b"\x03\x02", digits: ARABIC_DIGITS });
-        v
-    }
-
-    /// The text the scratch-buffer implementation (before PRINTF-NO-HEAP's streaming of
-    /// grouped and locale-digit numbers) made: the oracle of the streaming path.
-    fn oracle_group(env: &dyn Env, digits: &[u8]) -> Vec<u8> {
-        let sep = env.thousands();
-        let g = env.grouping();
-        if sep.is_empty() || g.first().is_none_or(|&x| x == 0 || x == 127) {
-            return digits.to_vec();
-        }
-        let mut cuts = Vec::new();
-        let (mut pos, mut gi, mut size) = (digits.len(), 0usize, 0usize);
-        loop {
-            if let Some(&s) = g.get(gi) {
-                if s == 127 || s == 0 && gi == 0 {
-                    break;
-                }
-                if s != 0 {
-                    size = usize::from(s);
-                }
-                gi += 1;
-            }
-            if size == 0 || pos <= size {
-                break;
-            }
-            pos -= size;
-            cuts.push(pos);
-            if g.get(gi).is_some_and(|&s| s == 127) {
-                break;
-            }
-        }
-        let (mut out, mut from) = (Vec::new(), 0usize);
-        for &cut in cuts.iter().rev() {
-            out.extend_from_slice(&digits[from..cut]);
-            out.extend_from_slice(sep);
-            from = cut;
-        }
-        out.extend_from_slice(&digits[from..]);
-        out
-    }
-
-    fn oracle_local(env: &dyn Env, text: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        for &b in text {
-            if b.is_ascii_digit() {
-                out.extend_from_slice(env.digit(b - b'0'));
-            } else {
-                out.push(b);
-            }
-        }
-        out
-    }
-
-    fn oracle_float(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags) -> (Vec<u8>, usize) {
-        struct V(Vec<u8>);
-        impl Sink for V {
-            fn put(&mut self, b: &[u8]) {
-                self.0.extend_from_slice(b);
-            }
-        }
-        let mut raw = V(Vec::new());
-        nf::format_float(&mut raw, x, kind, spec, env.radix(), env.rounding());
-        let hex = spec.style == Style::Hex;
-        let finite = !matches!(x.value, crate::num::float::Value::Inf | crate::num::float::Value::Nan { .. });
-        let (neg, mag) = match raw.0.split_first() {
-            Some((b'-', rest)) => (true, rest),
-            _ => (false, &raw.0[..]),
-        };
-        let mut text = Vec::new();
-        if neg {
-            text.push(b'-');
-        } else if flags.plus {
-            text.push(b'+');
-        } else if flags.space {
-            text.push(b' ');
-        }
-        if hex && finite {
-            text.extend_from_slice(&mag[..2]);
-        }
-        let prefix = text.len();
-        let mag = if hex && finite { &mag[2..] } else { mag };
-        let mut grouped = Vec::new();
-        if flags.group && !hex && finite {
-            let int_end = mag.iter().position(|b| !b.is_ascii_digit()).unwrap_or(mag.len());
-            grouped = oracle_group(env, &mag[..int_end]);
-            grouped.extend_from_slice(&mag[int_end..]);
-        } else {
-            grouped.extend_from_slice(mag);
-        }
-        if flags.i18n && !hex {
-            text.extend(oracle_local(env, &grouped));
-        } else {
-            text.extend(grouped);
-        }
-        (text, prefix)
-    }
-
-    /// The streaming grouping and locale digits (`put_digits`) give the scratch-buffer text for
-    /// integer runs of every length up to 400 digits, in every check locale.
-    #[test]
-    fn streamed_grouping_matches_the_scratch_buffer_text() {
-        // Trace: s12_6_f_2 (no memory for a number's text); grouping per POSIX LC_NUMERIC.
-        struct V(Vec<u8>);
-        impl Sink for V {
-            fn put(&mut self, b: &[u8]) {
-                self.0.extend_from_slice(b);
-            }
-        }
-        let all: Vec<u8> = (0..400u32).map(|i| b'0' + u8::try_from((i * 7 + 3) % 10).unwrap()).collect();
-        let mut n = 0usize;
-        for env in loc_envs() {
-            for len in 0..=all.len() {
-                let digits = &all[..len];
-                for (group, local) in [(true, false), (false, true), (true, true)] {
-                    let grouped = if group { oracle_group(&env, digits) } else { digits.to_vec() };
-                    let want = if local { oracle_local(&env, &grouped) } else { grouped };
-                    let active = group && grouping_active(&env);
-                    let mut whole = V(Vec::new());
-                    put_digits(&env, digits, len, 0, active, local, &mut whole);
-                    assert_eq!(whole.0, want, "{:?} len {len} group {group} local {local}", env.grouping);
-                    // The same digits arriving in two pieces (`seen` carried over).
-                    let mut split = V(Vec::new());
-                    let half = len / 2;
-                    put_digits(&env, &digits[..half], len, 0, active, local, &mut split);
-                    put_digits(&env, &digits[half..], len, half, active, local, &mut split);
-                    assert_eq!(split.0, want, "split {:?} len {len}", env.grouping);
-                    n += 1;
-                }
-            }
-        }
-        assert!(n > 10_000);
-    }
-
-    /// The streaming general float text (`float_local`, through `float_text_general`) equals the
-    /// scratch-buffer text for every style, flag set and check locale, a `long double` whose
-    /// integer digits pass `HELD_DIGITS` (formatted twice) included.
-    #[test]
-    fn streamed_float_text_matches_the_scratch_buffer_text() {
-        // Trace: s12_6_f_2 (no memory for a number's text); the `'` and `I` flags (§12.6).
-        use crate::num::float::Format;
-        let mut vals: Vec<(u128, Format)> = Vec::new();
-        for v in [0.0f64, -0.0, 1.0, -1.5, 0.1, 999.5, 1234567.891, -98765432.1, 1e15, 1e300, -1e300, 1.7976931348623157e308, 5e-324, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
-            vals.push((u128::from(v.to_bits()), Format::F64));
-        }
-        for e in [100u128, 1100, 1200, 4000] {
-            vals.push((((16383 + e) << 64) | (1 << 63) | 12345, Format::F80));
-        }
-        let mut n = 0usize;
-        for env in loc_envs() {
-            for &(bits, fmt) in &vals {
-                let x = Float::unpack(bits, fmt);
-                for style in [Style::Exp, Style::Fixed, Style::General, Style::Hex] {
-                    for precision in [None, Some(0), Some(3), Some(40)] {
-                        for fl in 0..16u8 {
-                            let flags = Flags { plus: fl & 1 != 0, space: fl & 2 != 0, group: fl & 4 != 0, i18n: fl & 8 != 0, ..Flags::default() };
-                            let spec = nf::Spec { style, case: Case::Lower, precision, alternate: false };
-                            let got = float_text_general(&env, x, fmt, spec, flags).unwrap();
-                            let (want, prefix) = oracle_float(&env, x, fmt, spec, flags);
-                            assert_eq!((&got.text[..], got.prefix), (&want[..], prefix), "{bits:#x} {style:?} {precision:?} {flags:?} {:?}", env.grouping);
-                            n += 1;
-                        }
-                    }
-                }
-            }
-        }
-        assert!(n > 40_000);
-    }
-
-    /// [`int_digits_bound`] is never below the integer digits `%f` prints: every `double`
-    /// exponent with the smallest and the largest significand (the largest rounds up to the next
-    /// power of ten where a carry can), and `long double` samples. A low bound costs only a second
-    /// pass (the output is the same), so this is what keeps the small room the common case's.
-    #[test]
-    fn int_digits_bound_covers_every_integer_run() {
-        // Trace: no spec clause (the size of the held room, PRINTF-NO-HEAP).
-        use crate::num::float::Format;
-        struct V(Vec<u8>);
-        impl Sink for V {
-            fn put(&mut self, b: &[u8]) {
-                self.0.extend_from_slice(b);
-            }
-        }
-        let mut vals: Vec<(u128, Format)> = Vec::new();
-        for e in 0u128..2047 {
-            for m in [0u128, (1 << 52) - 1] {
-                vals.push(((e << 52) | m, Format::F64));
-            }
-        }
-        for e in [0u128, 63, 64, 200, 1000, 4000] {
-            vals.push((((16383 + e) << 64) | u128::from(u64::MAX), Format::F80));
-        }
-        let mut small = 0usize;
-        for &(bits, fmt) in &vals {
-            let x = Float::unpack(bits, fmt);
-            for precision in [Some(0), Some(3)] {
-                let mut out = V(Vec::new());
-                let spec = nf::Spec { style: Style::Fixed, case: Case::Lower, precision, alternate: false };
-                nf::format_float(&mut out, x, fmt, spec, b".", Rounding::Nearest);
-                let ints = out.0.iter().position(|&c| c == b'.').unwrap_or(out.0.len());
-                assert!(ints <= int_digits_bound(x), "{bits:#x} {precision:?}: {ints} digits, bound {}", int_digits_bound(x));
-                small += usize::from(int_digits_bound(x) <= SMALL_HELD);
-            }
-        }
-        // The small room is what every value below about 2^186 takes.
-        assert!(small > 2 * (1023 + 180));
     }
 
     /// Every format of up to three tokens from the simple subset (and a few outside it, which

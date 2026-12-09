@@ -1,7 +1,6 @@
 ---
 section: changes
 ---
-- **Grouped and locale-digit numbers in `printf` need no memory:** the `'` and `I` flags now rebuild a number's
-  text as it is formatted, so `%'f`, `%If` and `%'d` of any length no longer allocate (before, a text past 128 bytes
-  did). The output is unchanged. In a single-threaded process `fopen` and `fclose` take the stream-list and stream
-  locks without atomic instructions (D-12.35).
+- **`fopen` and `fclose` use no atomic instructions in a single-threaded process:** while the process has one
+  thread, they take the stream-list and stream locks with plain loads and stores. Once a thread is created, they
+  go back to atomic instructions for good (D-12.35).
