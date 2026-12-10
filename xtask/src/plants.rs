@@ -2654,6 +2654,8 @@ mod tests {
         assert_eq!(auto_copies(Some(u64::MAX), big, 1, || false), 1, "one plant needs one copy");
         // PLANTS-COPIES-WIDE: a third copy needs the RAM for three, 4 CPUs and 3 plants each; never a fourth.
         let wide = 3 * CPUS_PER_COPY;
+        assert_eq!(auto_copies(Some(u64::MAX), 12, 9, || false), 3, "a 12-CPU slot with 9 plants runs three");
+        assert_eq!(auto_copies(Some(u64::MAX), 11, 50, || false), 2, "an 11-CPU slot keeps two");
         assert_eq!(auto_copies(Some(3 * COPY_PEAK_BYTES), wide, 3 * PLANTS_PER_COPY, || false), 3);
         assert_eq!(auto_copies(Some(3 * COPY_PEAK_BYTES - 1), wide, 3 * PLANTS_PER_COPY, || false), 2, "RAM for two only");
         assert_eq!(auto_copies(Some(u64::MAX), wide - 1, 3 * PLANTS_PER_COPY, || false), 2, "fewer than 4 CPUs a copy");

@@ -1,0 +1,52 @@
+# PLANTS-COPIES-WIDE: a third plants copy on large slots
+
+Branch `task/plants-copies-wide` (base origin/next 611a2680a). Code commit 55f5d4539: `auto_copies` gains a third copy;
+decision D-X.215; docs/plants.md ("Copies"); plants file `handoff/PLANTS-COPIES-WIDE-plants.txt` (7 plants).
+
+## Rule in force
+
+`--copies auto` keeps the old one/two-copy rule. Where it gives two, it runs min(RAM / 14 GiB, CPUs / 4, plants / 3, 3)
+copies when that is above two **and no plant reads the products** (the products check is asked only then).
+
+## Measurement (shiki build slot, 12 CPUs, warm plant copies, head 611a2680a, jobs.tsv numbers)
+
+State measured: PLANTS-PRODUCTS-ONCE in force (only a copy with a product-reading plant runs `cargo xtask so`; the
+others run only their commands' baselines); PLANTS-ONE-BASELINE not landed. Copies 3 and 4 were first made warm by the
+run `c4warm` (not counted). Slots on this host overlap: every 12-CPU job is pinned to cpus 0-11, so neighbours add
+noise; load average is given per round.
+
+ICONV-ISO2022JP-UTF7-plants.txt (18 plants, one reads the products):
+
+| label | copies | wall s | CPU s | mem_peak GB | anon peak GB | `so` s (copy 1) | load |
+|---|---|---|---|---|---|---|---|
+| c4warm (copies 3, 4 cold) | 4 | 752.2 | 3238 | 7.73 | 3.61 | 228 | ~40 |
+| c2 | 2 | 855.6 | 2484 | 4.09 | 2.45 | 474 | ~38 |
+| c3 | 3 | 1280.5 | 2101 | 5.13 | 2.98 | 736 | ~38 |
+| c4 | 4 | 800.2 | 2593 | 6.11 | 3.35 | 355 | ~40 |
+| c3r2 | 3 | 541.5 | 1925 | 5.24 | 2.91 | 276 | 3-18 |
+| c2r2 | 2 | 509.2 | 1826 | 3.78 | 2.41 | 241 | 2-12 |
+
+The copy that builds the products (so + baseline + its one plant's product rebuild, 247-513 s) is the critical path at
+every count; the 17 lib-test plants took 246-567 s in one copy at two copies and 133-505 s per copy at three.
+
+STRTOD-PARSE-CORE-plants.txt (13 plants, none reads the products, dealt evenly; no `so` in any copy):
+
+| label | copies | wall s | CPU s | mem_peak GB | anon peak GB | load |
+|---|---|---|---|---|---|---|
+| s2 | 2 | 222.8 | 715 | 3.29 | 1.72 | ~38 |
+| s3 | 3 | 127.6 | 544 | 4.82 | 2.08 | ~34 |
+| s4 | 4 | 159.7 | 503 | 6.07 | 2.47 | ~37 |
+| s4r2 | 4 | 115.6 | 476 | 6.27 | 2.49 | ~26 |
+| s3r2 | 3 | 101.5 | 412 | 5.01 | 2.07 | ~18 |
+| s2r2 | 2 | 125.9 | 386 | 3.37 | 1.43 | ~10 |
+
+Rule (brief): largest n whose wall is at least 15% below n-1's, at 4 CPUs a copy. No products: 3 vs 2 -43% / -19%
+(yes), 4 vs 3 +25% / +14% (no) -> 3. One product reader: 3 vs 2 +50% / +6% -> 2. Peak RAM per copy is about 1.5-2 GB
+by memory.peak (plus 1.3-2.8 GB per warm copy on zram), far below COPY_PEAK_BYTES (14 GiB), which stays as the RAM bound.
+
+## Open / not to redo
+
+- Do not redo the measurement. Not measured: a file where several copies build the products; 4 copies on 16+ CPUs.
+- The per-plant time rose with copies (lib-test plant about 15 s at two copies, 16-21 s at three-four): the copies
+  share CPUs; the third copy wins only while the plant phase dominates.
+- Next step: none needed to land; the gate and plants jobs named in the hand-back prove the head.
