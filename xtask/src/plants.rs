@@ -2236,6 +2236,42 @@ mod tests {
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
+    // no spec clause (XTASK-PLANT-BUILD-OPT with SO-MUTANT-PRODUCTS, D-X.212): a filtered xtask test command kept
+    // unoptimised that reads a product its partial rebuild left runs again, after the full rebuild, still unoptimised
+    #[test]
+    fn an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised() {
+        let (src, dir) = toy("unoptimised-rerun");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(crate::so_cache::READS_SCRIPT);
+        fs::create_dir_all(src.join("tools")).unwrap();
+        fs::copy(&script, src.join(crate::so_cache::READS_SCRIPT)).unwrap();
+        fs::create_dir_all(src.join("target/niji")).unwrap();
+        if let Err(e) = crate::so_cache::Reads::start_on(&src, &src.join("target/niji"), &src.parent().unwrap().join("probe")) {
+            eprintln!("skipped: no unprivileged fanotify read watcher here ({e})");
+            return;
+        }
+        let w = |rel: &str, text: &str| fs::write(src.join(rel), text).unwrap();
+        w("Cargo.toml", "[package]\nname = \"xtask\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n[profile.dev.package.xtask]\nopt-level = 1\n");
+        w("build.rs", "fn main() { println!(\"cargo:rustc-env=PLANT_OPT_LEVEL={}\", std::env::var(\"OPT_LEVEL\").unwrap()); }\n");
+        w("src/main.rs", "fn main() {}\nconst ANSWER: u32 = 42;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn reads_left() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        let left = std::fs::read_to_string(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/target/niji/b.txt\")).unwrap();\n        assert!(left.contains(\"answer=42\"));\n        assert_eq!(super::ANSWER, 42);\n    }\n}\n");
+        let plants = "rerun | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 43 | cargo test -p xtask --bin xtask reads_left | msg:reads_left.*FAILED\n";
+        let mut cfg = config(&src, &dir, plants);
+        cfg.timeout = 300;
+        // `so --products libc` lists b.txt as left from the baseline; `so` writes it (as the partial-rebuild test).
+        cfg.prepare = sh(&format!(
+            "mkdir -p target/niji && if [ \"$0\" = --products ]; then printf '# left\\nb.txt\\n' > target/niji/{}; else cp src/value.txt target/niji/b.txt.new && mv target/niji/b.txt.new target/niji/b.txt; fi",
+            crate::so::BASELINE_LIST
+        ));
+        cfg.uses_products = |_, ps| vec![true; ps.len()];
+        cfg.reads_products = |_, ps| vec![true; ps.len()];
+        cfg.narrow = |_, ps| vec![Some("libc".to_string()); ps.len()];
+        let out = run(&cfg);
+        assert_eq!(out.verdicts, vec![("rerun".to_string(), Verdict::Caught)]);
+        let log = |name: &str| fs::read_to_string(dir.join("logs").join(name)).unwrap_or_default();
+        assert!(dir.join("logs/rerun.so-full.log").is_file(), "the left product's read was not seen");
+        assert!(log("rerun.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("rerun.log"));
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
     // no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a mutant whose products do not build is judged on the build's log
     #[test]
     fn a_mutant_that_breaks_the_products_build_is_judged_on_its_log() {
