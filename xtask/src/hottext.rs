@@ -1556,7 +1556,8 @@ traces_wait
         let _ = std::fs::remove_dir_all(&tmp);
         let burst = "i=0; while [ $i -lt 20000 ]; do i=$((i + 1)); done";
         let slow = format!("for n in $(seq 14); do {burst}; sleep 0.5; done");
-        let cases: [(&str, String, &[(&str, &str)]); 4] = [
+        type Case<'a> = (&'a str, String, &'a [(&'a str, &'a str)]);
+        let cases: [Case; 4] = [
             ("hang", "sleep 30 & echo $! > \"$WORK/kid\"; wait".to_string(), &[]),
             ("slow", slow.clone(), &[]),
             ("spin", "while [ $SECONDS -lt 30 ]; do :; done".to_string(), &[("HOTTEXT_GUARD_CPU", "1")]),
