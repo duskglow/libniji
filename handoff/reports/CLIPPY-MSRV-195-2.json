@@ -1,0 +1,54 @@
+{
+  "task": "CLIPPY-MSRV-195-2",
+  "result": "COMPLETE: clippy msrv 1.95.0 matches rust-version with start-up and per-call counts back to next: the +98 startup_instr_c rise was Auxv::iter's as_chunks rewrite (gdb step trace), restored with a local allow; rt start.rs header walks restored too",
+  "branch": "task/clippy-msrv-195-2",
+  "head": "87a1ce105",
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "clippy-msrv-195-2-gate"
+    },
+    {
+      "host": "keke",
+      "label": "clippy-msrv-195-2-counts-final"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "chunks_exact_to_as_chunks allowed in [workspace.lints.clippy] and niji-boundary (from CLIPPY-MSRV-195, #10168 open)",
+      "recommendation": "accept; the follow-up as_chunks story must count start-up first: Auxv::iter (+97 instr per static start) and rt start.rs were measured costlier here"
+    }
+  ],
+  "informational": [
+    "the 18 higher cbench_memref cells of CLIPPY-MSRV-195 (--runs 1) did not reproduce with 5 counted runs: within 0.5 instr after the auxv fix, within +2 on the final run where glibc's own column moved the same amount",
+    "startup_kinstr_c (user+kernel) moves several hundred instructions run to run for glibc too (714363..717248 over three runs); it has no limit",
+    "superseded (earlier heads, A/B evidence only): clippy-msrv-195-2-ab1 (rc 1: startup_instr_c over limit on bb679f1da), -counts and -hottext3 (on 10d9a8b6b), -hottext and -hottext2 (rc 1: --rows not budget rows)"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "tooling",
+      "what": "clippy per-crate msrv config warning (#9093) gone; msrv 1.95.0 lints applied except as_chunks",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "cbench_startup startup_instr_c (keke, 5 counted runs): next 2236, inherited head 2334, final 2236",
+      "before": 2334,
+      "after": 2236,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "hot_text_products dynamic empty main user instructions (keke): next 137514, mid-run 137523, final 137514; every page-fault COUNT equal to next",
+      "before": 137523,
+      "after": 137514,
+      "unit": "instr",
+      "measured": true
+    }
+  ]
+}
