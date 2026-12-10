@@ -1,0 +1,22 @@
+{
+  "task": "HOT-TRACER-COST-2",
+  "result": "26 G per trace is gdb creating 8,042 one-shot breakpoints (89% of CPU, grows ~k^2.3); trace-at-build is 236 of 481 s of an uncached so; an int3 prototype is byte-identical on 10 runs at 19-23x fewer instructions: HOT-TRACER-INT3 briefed",
+  "branch": "task/hot-tracer-cost-2",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "hot-tracer-cost-2-counts-2"},
+    {"host": "shiki", "label": "hot-tracer-cost-2-int3-2"},
+    {"host": "shiki", "label": "hot-tracer-cost-2-gate"},
+    {"host": "shiki", "label": "hot-tracer-cost-2-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "gdb on the build hosts is stripped and has no debug symbols installed: perf cannot name gdb's own functions (the phase timing of an instrumented tracer copy named the call instead; installing symbols needs root, not asked)",
+    "the CI train reads no trace cache (NIJI_TRAIN), so every train product build pays trace-at-build: 236 s of an uncached 481 s so step on shiki"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "step: so/trace-at-build and so/trace-at-build-ldso lines in cargo xtask so (seconds, uncached build, shiki)", "before": null, "after": 236.4, "unit": "s", "measured": true},
+    {"kind": "unblock", "what": "HOT-TRACER-INT3 briefed: one page_faults true trace, test form (prototype, user instructions)", "before": 25.91, "after": 1.13, "unit": "G instr", "measured": true}
+  ]
+}
