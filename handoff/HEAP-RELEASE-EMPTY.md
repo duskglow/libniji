@@ -162,6 +162,40 @@ heap-release-empty-2-gate2, the direct tier against next's merge-base 33afa152e.
 heap-release-empty-2-gate passed in 33 s on nothing). The percall, counts and sweep numbers above still describe
 this code; they were not rerun.
 
+## HEAP-RELEASE-EMPTY-3 (continuation, branch task/heap-release-empty-3, code head d0732e71b)
+
+CI red on e0185abd0: `cbench_startup/startup_instr_c` 2249 against the EPYC 7551 limit 2237 (INSTR-REGRESS). Step 0
+on the inherited head (shiki, role sh3): clippy rc 0, static rc 0.
+
+Cause (a ptrace single-step count of the static `cbench_startup true`, per symbol, merge base 33afa152e against the
+branch; shiki, Xeon E5-2697 v3): the head ran `conv::env_find` out of line for the `MALLOC_PERTURB_` read in
+`runtime::start::<false>` (95 instructions: the wrapper's NUL test over the 15-byte name, which folds away when
+inlined); the base inlined it at all 5 start-up reads. Fat LTO, one codegen unit: the inliner's choice flipped when
+the second tunables reader grew `start`. No feature code ran. startup-pair base vs e0185abd0: +94 to +115 on every
+user-mode row (startup_instr_c 2265 -> 2359/2365).
+
+Fix (d0732e71b):
+- `conv::env_find` `#[inline(always)]` (a two-line wrapper; a constant name's NUL test folds away), so no start-up
+  read depends on the inliner;
+- `heap::tunables_from_start` (cold, inline(never)): parses `niji.malloc.keep_empty_slabs` and `glibc.malloc.perturb`
+  only when `GLIBC_TUNABLES` is set; both start instances call it through `perturb_from_start` as the base did;
+- the static `start` reads `GLIBC_TUNABLES` once for the CPU and heap tunables (one environment scan fewer);
+- new conformance program `s03_keep_empty_tunable` (`keep_empty_slabs=0`: 8 MiB of freed small blocks leave at most
+  128 resident pages; the default 4 leaves >= 256), run by s03_memory_clauses `d3_33_keep_empty_tunable_at_start`;
+- D-3.33 amended (the start-up read, the new test).
+
+startup-pair, merge base vs d0732e71b (heap-release-empty-3-check4, shiki, 5 rounds, min/median/max):
+startup_instr_c 2265 -> 2239 (-26), printf 59215 -> 58693 (-523), setloc 54782 -> 54246 (-536), wctype 55256 ->
+54715 (-541), startup_kinstr_c within its slack. Intermediate (check2, inline(always) without the single read): +3
+on startup_instr_c, the residue two alignment nops and one jmp (codegen layout); the single read removed it.
+Layout (fast profile, layout-bins.tsv against the base): start 6031 -> 5895 B, env_lookup 212 -> 181,
+setlocale_env_kept 1192 -> 1083; global_locale::replace 712 -> 2041 (find_cached, 836 B, now inlined into it); all
+layout contracts ok; "mode locale/tool: 3 windows > windows-fast 2" is printed identically by the base build.
+
+Not rerun: the threshold sweep, the wl counts and cbench_malloc percall (no allocator path changed; the change is
+start-up only). keke's own count for this head is the CI instr job's.
+
 ## Exact next step
 
-None for this story: land. Do not redo the sweep (table above, raw data on keke).
+None for this story: land. Do not redo the sweep (table above, raw data on keke). If the CI instr job on keke still reports startup_instr_c over 2237, compare with next's
+own count on keke first (the limit has 2 of headroom over its D-3.27 measurement).

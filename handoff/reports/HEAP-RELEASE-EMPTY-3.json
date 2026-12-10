@@ -1,0 +1,25 @@
+{
+  "task": "HEAP-RELEASE-EMPTY-3",
+  "result": "CI instr red fixed: an inliner flip made start-up call env_find out of line (+95 instr here, +12 on keke); env_find always inlined, the heap tunables parsed in one cold reader, GLIBC_TUNABLES read once: startup_instr_c 2265 -> 2239 vs the merge base, setlocale rows -523..-541",
+  "branch": "task/heap-release-empty-3",
+  "head": "d0732e71b",
+  "jobs": [
+    {"host": "shiki", "label": "heap-release-empty-3-gate"},
+    {"host": "shiki", "label": "heap-release-empty-3-plants"},
+    {"host": "shiki", "label": "heap-release-empty-3-check4"},
+    {"host": "shiki", "label": "heap-release-empty-3-fullprof"},
+    {"host": "shiki", "label": "heap-release-empty-3-precheck2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Fast-profile layout prints 'mode locale/tool: 3 windows > windows-fast 2' identically on the merge base 33afa152e: not this change",
+    "global_locale::replace grew 712 -> 2041 B (find_cached inlined into it); start, env_lookup and setlocale_env_kept shrank; all layout contracts ok"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "cbench_startup startup_instr_c, static, shiki (Xeon E5-2697 v3), merge base 33afa152e vs head", "before": 2265, "after": 2239, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_startup startup_instr_c vs the previous branch head e0185abd0 (shiki)", "before": 2365, "after": 2239, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_startup startup_instr_setloc, merge base vs head (shiki)", "before": 54782, "after": 54246, "unit": "instr", "measured": true},
+    {"kind": "coverage", "what": "niji.malloc.keep_empty_slabs start-up wiring tested end to end (conformance s03_keep_empty_tunable)", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
