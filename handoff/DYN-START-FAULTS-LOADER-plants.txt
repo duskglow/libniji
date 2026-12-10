@@ -1,0 +1,7 @@
+# DYN-START-FAULTS-LOADER plants (cargo xtask plants): the start's path store in the loader's scratch arena, the rseq
+# area written before registration.
+store-overlaps-views | crates/boundary/src/ld/image.rs | lit:let at = arena_take(len)?; ==> let at = arena_take(len).map(|_| ARENA.0.as_ptr().expose_provenance())?; | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
+rseq-word-not-zero | crates/boundary/src/ld/entry.rs | lit:mem.set_word(at, 0, 0); ==> mem.set_word(at, 1, 1); | cargo xtask so && cargo test -p niji-ld --test ldso_run | msg:(FAILED|panicked)
+# Not planted: process::secure_at_start (a wrong answer shows only under AT_SECURE: secure_env's set-group-ID copy
+# runs without it in the RAM plants directory, DYN-START-FAULTS-REST). PathStore::at_start taking no arena bytes is
+# equivalent in behaviour (the same paths, from a mapping): its effect is the fault count, measured in the counts job.

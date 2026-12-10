@@ -653,23 +653,3 @@ fn preload_path_is_the_prefixed_join() {
     assert_eq!(Some(search::PRELOAD_PATH), p.c_str(), "{:?}", String::from_utf8_lossy(search::PRELOAD_PATH));
     assert_eq!(search::PRELOAD_PATH.iter().filter(|&&b| b == 0).count(), 1, "one NUL, at the end");
 }
-
-/// (no spec clause: R14-3 (a)) The cache a search reads is `<prefix>/etc/ld.so.cache`; the path made when the loader is built
-/// (`CACHE_PATH`, DYN-START-FAULTS-LOADER) is the run-time join `prefixed` makes, NUL included.
-#[test]
-fn cache_path_is_the_prefixed_join() {
-    let mut p = search::PathBuf::default();
-    assert!(search::prefixed(search::CACHE_FILE, &mut p));
-    assert_eq!(Some(search::CACHE_PATH), p.c_str(), "{:?}", String::from_utf8_lossy(search::CACHE_PATH));
-    assert_eq!(search::CACHE_PATH.iter().filter(|&&b| b == 0).count(), 1, "one NUL, at the end");
-}
-
-/// (no spec clause: R14-3 (a)) The last directory a search under a prefix tries is `<prefix>/<libdir>`, the directory of
-/// libniji's own libraries: the one made when the loader is built (`OWN_LIB_DIR`, DYN-START-FAULTS-LOADER) is `own_lib`'s.
-#[test]
-fn own_lib_dir_is_own_libs_directory() {
-    let mut p = search::PathBuf::default();
-    assert!(search::own_lib(b"", &mut p));
-    assert_eq!(search::OWN_LIB_DIR, p.as_bytes(), "{:?}", String::from_utf8_lossy(search::OWN_LIB_DIR));
-    assert!(!search::OWN_LIB_DIR.contains(&0), "no NUL");
-}

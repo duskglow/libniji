@@ -9,7 +9,7 @@ use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{Checked, Refusal};
-use niji_ld::search;
+use niji_ld::search::{self, PathBuf};
 use niji_ld::{boot, elf, map, start};
 use crate::{conv, raw};
 use super::debug;
@@ -1189,9 +1189,8 @@ pub(super) fn read_cache() -> Option<(&'static [u8], Cache<'static>)> {
     if super::state::cache_inhibited() {
         return None;
     }
-    // The path joined when the loader was built: no path buffer in this frame, which a start's
-    // search reaches at its deepest (DYN-START-FAULTS-LOADER).
-    let (f, fd) = open_whole(search::CACHE_PATH)?;
+    let mut path = PathBuf::default();
+    let (f, fd) = if search::prefixed(search::CACHE_FILE, &mut path) { path.c_str().and_then(open_whole) } else { None }?;
     let _ = crate::ffi_sys::niji_sys_close(fd);
     let parsed = Cache::parse(f);
     if parsed.is_none() {
