@@ -26,8 +26,8 @@ Branch `task/hot-text-counts-on-pass` (from next ff1a0bf92). Gate: job `hot-text
 * Gate 1 (mei, `hot-text-counts-on-pass-gate`, head e6602db36, before the affected summary): rc 0, 2533 passed. In
   target/affected.log: 18 bounded COUNT lines, 8 WARNs, and the layout WARN for bin 0, fast
   (63916 of 64512, headroom 596). Dynamic empty main fast on this Xeon 8151: 14622 of 14864 (1.62%).
-* Gate 2 (`hot-text-counts-on-pass-gate2`, head 619d7cf72): rc 0, 2534 passed; the console summary lists 10 WARN lines
-  (7 counts at 0 headroom; bins 0, 6, 7). Bins 6 and 7 run no probe mode and are filled to capacity by the planner:
+* Gate 2 (`hot-text-counts-on-pass-gate2`, head 619d7cf72): rc 0, 2534 passed; the console summary lists 11 WARN lines
+  (8 counts at 0 headroom; bins 0, 6, 7). Bins 6 and 7 run no probe mode and are filled to capacity by the planner:
   recommend warning only bins with modes (ruling). After 619d7cf72: handoff/ only.
 
 ## Premise note

@@ -2,7 +2,7 @@
  "task": "HOT-TEXT-COUNTS-ON-PASS",
  "result": "every hot_text_products bound prints 'COUNT <test> [<what>]: <value> of <bound> (headroom <n>, <p>%)' on a pass; nextest, the layout verdict and the affected (gate) summary list bounds under 1% headroom as WARN lines",
  "branch": "task/hot-text-counts-on-pass",
- "head": "619d7cf72",
+ "head": "1bb5b2da0",
  "jobs": [
   {
    "host": "mei",
@@ -26,7 +26,7 @@
  "informational": [
   "premise partly true: COUNT lines (values and bounds) already reached target/affected.log on a pass, and the layout bins' headroom printed on every so; missing were the headroom in COUNT lines, any near-edge warning, and their presence in the gate's console summary",
   "gate 1 on mei: layout bin 0 (fast) 63916 of 64512, headroom 596 (WARN); dynamic empty main (fast, Xeon 8151) 14622 of 14864, 1.62%",
-  "gate 2 (619d7cf72): rc 0, 18 suites, 2534 passed; the console summary lists 10 WARN lines (7 bounded counts at 0 headroom, layout bins 0, 6, 7)"
+  "gate 2 (619d7cf72): rc 0, 18 suites, 2534 passed; the console summary lists 11 WARN lines (8 bounded counts at 0 headroom, layout bins 0, 6, 7)"
  ],
  "refused": [],
  "impact": [
