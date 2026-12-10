@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-3 of ~5, merged with next)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-4 of 5, merged with next)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -167,24 +167,81 @@ Same-host before/after counts on next were not run this leg (no host time left b
 `before` (a copy of next) then `after` (this branch) with leg 3's scenarios on one idle role:
 `counts4.sh <next tree> ~/w/<role>`. Use them for the last leg's net table (ruling #10310).
 
-EXACT NEXT STEP: check gate-5 / plants-6 (if a run ended before them); then leg 4 (`image`, list below) from this
-head: `git fetch` and `git merge-tree` against origin/next first (next moves fast; ruling #10350 was this). Next
-changed `hot_text_products.rs` (HOT-TEXT-TRACE-SPLIT-2: four trace tests) and `iconv_reloc_products.rs`; they are in
-this tree now. Still open: the plants judge for an area name.
+## Leg 4 (done, PRODUCTS-AREA-BINARIES-3, branch `task/products-area-binaries-3`): the `image` area, 6 modules, ~3.9k lines
+
+cold_bss, heap_meta, hot_text, iconv_reloc, mallocdbg, tool_symtab (`_products`, from niji). No merge was needed:
+`git merge-tree` against next c9e8c8171 (12 commits past the leg 3 merge) was clean and touched none of these files.
+
+* `affected::LAYOUT_TESTS` (hot_text, heap_meta, cold_bss) and `nextest::PASS2_PRODUCTS` (heap_meta, hot_text;
+  timers stays `("niji", ..)` until leg 5) name `(crate::products_area::PACKAGE, <module>)`. The second pass's
+  kept terms are `(binary_id(niji-products::image) & test(/^<module>::/))` (`nextest_term`); every other image
+  module runs in the first pass only, as before. `pass_targets` and the layout selection go through discovery's
+  module targets, unchanged code.
+* `plants::names_layout`: `--test image` / `--test=image` (an area holding a layout module, no module filter) is a
+  layout command, so such a plant builds traced (conservative; `--test image -- iconv_reloc_products::` is traced too).
+* `PASS2_PRODUCTS`' source check (`products_targets_run_in_the_second_pass_only_when_listed`) finds a module's file
+  through `products_area::locate`.
+* The modules include `support/*` and `data/hot_text_bounds.tsv` by path (`../../../core/tests/...`);
+  `CARGO_MANIFEST_DIR/../..` is the root from crates/products too. The fault counts are the child programs' own
+  (getrusage in the static programs), so the harness at opt-level 0 counts the same.
+* Size: 3.9k lines (1.55x the ~2.5k guidance; hot_text alone is 2.45k). Kept as one area: splitting keeps a binary
+  for a smaller edit; the same-host one-file numbers are in the table below.
+* Doc, record and tool-comment paths (46 decision records, tools/hottext/*,
+  xtask comments, the bounds table header) point at `crates/products/tests/image/`; generated views are the train's.
+* Selection (`affected --list --files`): a module file selects itself, `image/main.rs` all 6, `hot_text_bounds.tsv`
+  and `oracle/page_faults.c` and `tools/hottext/ldso_trace.sh` select `niji-products::hot_text_products`, a libc.a
+  source (`crates/kernel/src/lib.rs`) the three layout modules.
+
+Leg 4 jobs (shiki, head 097f9a7b9; later commits are handoff only): precheck GREEN; gate
+`products-area-binaries-3-gate` rc 0 (direct tier, 15 suites, 3193 passed; all 6 image modules ran, 59 tests; the
+two near-edge hot_text WARNs are the ones gate-5 printed on next's code; FULL: the train's for xtask files), test job
+`products-area-binaries-3-test` (`cargo nextest run -p niji-products -p xtask`) rc 0, 1007 passed, 1 skipped; plants
+`products-area-binaries-3-plants` 19/19 caught (the 14 earlier legs' plants again plus 5 for this leg); counts
+`products-area-binaries-3-counts` (below).
+
+Leg 4 counts (job `products-area-binaries-3-counts`, shiki, `counts5.sh` + `units5.py`: the SAME host and role, one
+tree after the other with no other job of this story running; before = next c9e8c8171 (no products package, 73
+targets at opt-level 2), after = this branch (text, math, system, image areas at opt-level 0, 21 targets left);
+products test units from cargo `--timings`, `cargo test --no-run -p niji -p niji-math -p niji-boundary [-p niji-products]`):
+
+| scenario | before: units, unit-s, wall | after: units, unit-s, wall |
+|---|---|---|
+| cold | 73, 419.1, 204.4 s | 27, 110.8, 183.8 s |
+| one text file (getopt) | 1, 0.2, 0.8 s | 1, 0.9, 1.4 s |
+| one math file (elem) | 1, 0.2, 0.8 s | 1, 1.3, 1.8 s |
+| one system file (users) | 1, 0.2, 0.8 s | 1, 1.0, 1.5 s |
+| one image file (hot_text, 2.45k lines) | 1, 0.5, 1.0 s | 1, 0.8, 1.4 s |
+| one image file (cold_bss) | 1, 0.1, 0.7 s | 1, 0.7, 1.2 s |
+| `support/oracle.rs` touched | 62, 23.8, 3.4 s | 19, 9.9, 2.6 s |
+| `crates/core/src/lib.rs` touched | 73, 26.7, 22.4 s | 26, 12.3, 18.3 s |
+| products test binaries | 73 | 26 (25 + the package's empty lib's unit-test binary, counted as legs 1-3 did) |
+
+Slower: a one-file products edit, +0.4 to +1.0 s wall. Faster: a helper edit -0.8 s, a library edit -4.1 s, a cold
+build -20.6 s wall (-308 unit-s). NOTE: on current next this host's before numbers are far below the premise's
+carried ones (library change ~335 unit-s, one-file 1.9 s, both from a loaded keke): the net gain is real but small
+in wall time; the warm gate wall time (leg 5's step) decides how large.
+
+EXACT NEXT STEP: leg 5 (`runtime`, list below) from this head: `git fetch` and `git merge-tree` against origin/next
+first. Before moving, grep the tests for `read_dir` over `crates/core/tests` (nscache_reach was the leg 3 case). Leg 5
+moves `timers_products` (the last `("niji", ..)` entry of `PASS2_PRODUCTS`), `aio_products` (the nextest priority
+filter `binary_id(niji-products::system) | binary(=aio_products)` in .config/nextest.toml and the system group's
+neighbour) and `failinject_products` (niji-boundary, not niji). Then the final net table with `counts5.sh` (this run's
+scratch, copied to shiki `~/work/PRODUCTS-AREA-BINARIES-3/`; add the runtime scenarios) and route the plants judge.
 
 ## Open questions
 
 * Resolved (#10310): keep ~2.5k-line areas; report the full net table at the last leg.
 * `test_uses_products(krate, "text")` (plants' judge of `cargo test -p niji-products --test text`) finds no target
   by an area name, so it answers "may use products" (conservative: the plants tool rebuilds the products). Route it
-  through `products_area` in leg 2 (`modules_of(area)`, any module `products`).
+  through `products_area` in leg 2 (`modules_of(area)`, any module `products`). Leg 4 note: the verdict is already
+  right (every products module uses the products); routing only restores `reach::selected_tests_read`'s per-test
+  narrowing for a plant filtered to tests of a products module that read none, which is rare. Leg 5 or drop it.
 
 ## Next legs (one area each; keep next green at every push)
 
 2. `math`: done (leg 2 above).
 3. `system`: done (leg 3 above); aio_products goes to `runtime`.
-4. `image` (hot_text, heap_meta, cold_bss, iconv_reloc, tool_symtab, mallocdbg): PASS2_PRODUCTS and LAYOUT_TESTS
-   keys become `(niji-products, m)` (`nextest_term` already maps PASS2 terms); tools/hottext, validation/wl_lock*.
+4. `image`: done (leg 4 above).
 5. `runtime` (aio, crt, cxx_throw, forced_unwind, backtrace, gmon, thread_db, libmvec, sonames, deb_symbols,
    legacy_default, timers, gai_*, hostconf_*, digits_dots, netaddr, ns_parse, iconv_codespace, failinject) and the
    final before/after table on next with the warm gate wall time (brief step 3). Also route the plants judge
