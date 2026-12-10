@@ -161,7 +161,7 @@ fn execcount_loader_proof_refuses_another_loader() {
         let out = Command::new("cc").args(args).output().expect("run cc");
         assert!(out.status.success(), "cc {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
     };
-    let p = |n: &str| dir.join(n).to_str().expect("utf-8 test path").to_owned();
+    let p = |n: &str| format!("{}", dir.join(n).display());
     let (ec, m_c, host) = (p("execcount"), p("m.c"), p("host"));
     cc(&["-O2", "-o", &ec, repo.join(EXECCOUNT).to_str().unwrap()]);
     std::fs::write(&m_c, "int main(void) { return 0; }\n").expect("write m.c");
@@ -175,7 +175,7 @@ fn execcount_loader_proof_refuses_another_loader() {
     // The loader the row expects: libniji's built ld.so when present, else another object with a build id (the
     // program itself), which no kernel maps as an interpreter.
     let niji = repo.join("target/niji/ld-linux-x86-64.so.2");
-    let expected = if niji.is_file() { niji.to_str().unwrap().to_owned() } else { host.clone() };
+    let expected = if niji.is_file() { format!("{}", niji.display()) } else { host.clone() };
     eprintln!("execcount_loader_proof: the expected loader is {expected}");
 
     // Refused: the host program under the expected (libniji) loader, single form and either side of a pair.
