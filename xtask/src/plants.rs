@@ -574,6 +574,52 @@ fn affected_run(cmd: &str) -> bool {
     words.windows(2).any(|w| w == ["xtask", "affected"]) && words.contains(&"--run") && !words.iter().any(|w| w.starts_with("--only"))
 }
 
+/// XTASK-PLANT-BUILD-OPT (D-X.212): the profile override a plant's `cargo test -p xtask` runs with (its baseline
+/// too), as a `--config` after `cargo`; the gate and the workspace profile keep opt-level 2. Each copy has its own
+/// target directory and the override gives the unoptimised build its own artefacts, so no cache is shared or
+/// overwritten. Measured on 6 mutants (Haswell-EP, 12 CPUs): build plus filtered tests, median 20.4 s wall and 19 CPU s
+/// against 56.0 s and 226 CPU s at opt-level 2 (handoff/XTASK-PLANT-BUILD-OPT.md).
+pub const XTASK_TEST_CONFIG: &str = "profile.dev.package.xtask.opt-level=0";
+/// The tests of an unoptimised baseline may take this long (the sum of libtest's `finished in`): some xtask tests
+/// run 7 times slower unoptimised (739 s against 98 s), so a command over it runs as written.
+pub const XTASK_UNOPT_TEST_SECS: f64 = 20.0;
+/// The limit of an unoptimised baseline (its build and tests): what a command that falls back wastes at most.
+pub const XTASK_UNOPT_BASELINE_SECS: u64 = 150;
+
+/// `cmd` with [`XTASK_TEST_CONFIG`] when it is one simple command, a `cargo test -p xtask` with a test name filter or
+/// of `--test` targets only (a whole unit-test run is long unoptimised); `None` (run as written) for anything else.
+pub fn xtask_unoptimised(cmd: &str) -> Option<String> {
+    let cmds = simple_commands(cmd)?;
+    let [words] = cmds.as_slice() else { return None };
+    let t = cargo_test(words)?;
+    if t.package.as_deref() != Some("xtask") || (t.filters.is_empty() && (t.unit || t.tests.is_empty())) {
+        return None;
+    }
+    let quote = |w: &String| {
+        if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "_-.,:=/+@%".contains(c)) {
+            w.clone()
+        } else {
+            format!("'{}'", w.replace('\'', r"'\''"))
+        }
+    };
+    let rest: Vec<String> = words[1..].iter().map(quote).collect();
+    Some(format!("cargo --config {XTASK_TEST_CONFIG} {}", rest.join(" ")))
+}
+
+/// Whether an unoptimised baseline that ended with `rc` and wrote `log` keeps its command unoptimised: it passed and
+/// its tests (libtest's `finished in`, summed over the test binaries) took at most [`XTASK_UNOPT_TEST_SECS`].
+pub fn keeps_unoptimised(rc: i32, log: &str) -> Result<f64, String> {
+    if rc != 0 {
+        return Err(if rc == TIMED_OUT { "timed out".into() } else { format!("exit {rc}") });
+    }
+    let secs: Vec<f64> = log.lines().filter(|l| l.starts_with("test result:")).filter_map(|l| l.rsplit_once("finished in ")?.1.trim().strip_suffix('s')?.parse().ok()).collect();
+    match secs.iter().sum::<f64>() {
+        _ if secs.is_empty() => Err("no test result line".into()),
+        s if s > XTASK_UNOPT_TEST_SECS => Err(format!("its tests took {s:.1} s, over {XTASK_UNOPT_TEST_SECS} s")),
+        s => Ok(s),
+    }
+}
+
 /// The start-up layout of a plants run's product build (`NIJI_LAYOUT_TRACE`, [`crate::hotlists::TRACE_ENV`]).
 fn layout_env(layout: crate::hotlists::Layout) -> &'static str {
     match layout {
@@ -1321,6 +1367,10 @@ pub fn run(cfg: &Config) -> Outcome {
             println!("plants: {}: products: not rebuilt with the mutant: {} reaches no product ({why}); layout {}", p.id, p.path, if *t { "traced (its command's selection measures the layout)" } else { "ungrouped" });
         }
     }
+    let unoptimised = cfg.plants.iter().filter(|p| xtask_unoptimised(&p.cmd).is_some()).count();
+    if unoptimised > 0 {
+        println!("plants: xtask tests: {unoptimised} of {} plants run a filtered `cargo test -p xtask`: each such command gets `--config {XTASK_TEST_CONFIG}` (D-X.212; the gate's profile is unchanged) while its baseline passes with tests of at most {XTASK_UNOPT_TEST_SECS} s", cfg.plants.len());
+    }
     let shares = assign(&needs, cfg.copies);
     let builders = shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
     println!("plants: products: {} of {} plants read them, {} rebuilt with their mutant; built in {builders} of {} copies", needs.iter().filter(|n| n.reads).count(), needs.len(), needs.iter().filter(|n| n.mutant).count(), shares.len());
@@ -1502,6 +1552,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     }
     // The layout the products in the copy hold (the last build's).
     let mut held = Layout::Ungrouped;
+    // XTASK-PLANT-BUILD-OPT: (command, layout, the command run instead) of the commands whose plants build xtask's
+    // tests unoptimised.
+    let mut unoptimised: Vec<(String, Layout, String)> = Vec::new();
     for (name, argv, layout) in &baseline {
         if abort.load(Ordering::SeqCst) {
             out.aborted = true;
@@ -1512,6 +1565,21 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let build = name.starts_with("so");
         let limit = if build { cfg.prepare_timeout } else { cfg.timeout };
         let start = Instant::now();
+        // XTASK-PLANT-BUILD-OPT: a command that builds xtask's tests is first tried unoptimised; kept when its
+        // baseline passes with short tests, else (any failure too) the baseline and its plants run it as written.
+        if let Some(fast) = xtask_unoptimised(&argv[2]).filter(|_| !build) {
+            let fast_log = logs.join(format!("{name}-unoptimised.log"));
+            let fast_limit = limit.min(XTASK_UNOPT_BASELINE_SECS);
+            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag).and_then(|rc| keeps_unoptimised(rc, &fs::read_to_string(&fast_log).unwrap_or_default()));
+            match kept {
+                Ok(secs) => {
+                    println!("{pre} {name} ok ({fast}; layout {}; xtask's tests unoptimised (D-X.212): tests {secs:.1} s, in {:.0}s)", layout_name(*layout), start.elapsed().as_secs_f64());
+                    unoptimised.push((argv[2].clone(), *layout, fast));
+                    continue;
+                }
+                Err(why) => println!("{pre} {name}: xtask's tests unoptimised not kept ({why}; limit {fast_limit} s; log {}); run as written", fast_log.display()),
+            }
+        }
         match run_logged(&copy, argv, &log, limit, *layout, &tag) {
             Ok(0) if build => {
                 held = *layout;
@@ -1625,7 +1693,8 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         }
         let build_timed_out = products && matches!(built, Ok(TIMED_OUT));
-        let rc = if matches!(built, Ok(0)) { run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag) } else { built };
+        let cmd = unoptimised.iter().find(|(c, l, _)| *c == p.cmd && *l == layout).map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str());
+        let rc = if matches!(built, Ok(0)) { run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag) } else { built };
         // Restore by writing (a fresh mtime) before anything else can go wrong.
         if let Err(e) = write_fresh(&file, &original) {
             println!("{pre} {}: ERROR: restore: {e}; stopping (the copy holds the mutant)", p.id);
@@ -1887,6 +1956,76 @@ mod tests {
         ] {
             assert!(!targets_layout(cmd), "{cmd}");
         }
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): one `cargo test -p xtask` of a filtered set or of `--test`
+    // targets gets the unoptimised profile as `--config` after `cargo`; a whole unit-test run, another package, another
+    // program or several commands run as written
+    #[test]
+    fn filtered_xtask_test_commands_get_the_unoptimised_profile() {
+        let o0 = "cargo --config profile.dev.package.xtask.opt-level=0 test";
+        for (cmd, want) in [
+            ("cargo test -p xtask --bin xtask -- affected::tests::a affected::tests::b", "-p xtask --bin xtask -- affected::tests::a affected::tests::b"),
+            ("cargo test -p xtask locales::", "-p xtask locales::"),
+            ("cargo test --package=xtask --test website", "--package=xtask --test website"),
+            ("sh -c 'cargo test -p xtask --bin xtask plants::'", "-p xtask --bin xtask plants::"),
+            ("cargo test -p xtask --bin xtask \"a b\" -- --exact", "-p xtask --bin xtask 'a b' -- --exact"),
+        ] {
+            assert_eq!(xtask_unoptimised(cmd), Some(format!("{o0} {want}")), "{cmd}");
+        }
+        for cmd in [
+            "cargo test -p xtask --bin xtask",
+            "cargo test -p xtask",
+            "cargo test -p xtask --bins",
+            "cargo test -p xtask --lib --test website",
+            "cargo test -p niji --test stdio_short_io fflush",
+            "cargo xtask affected --run --files records/compat/COMPAT-1.toml",
+            "cargo test -p xtask --bin xtask a && cargo test -p xtask --bin xtask b",
+            "cargo test -p xtask --test website | tail",
+            "cargo --config x=1 test -p xtask --bin xtask a",
+        ] {
+            assert_eq!(xtask_unoptimised(cmd), None, "{cmd}");
+        }
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): an unoptimised baseline is kept only when it passed and its
+    // tests (every test binary's `finished in`) took at most XTASK_UNOPT_TEST_SECS
+    #[test]
+    fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
+        let result = |secs: &str| format!("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in {secs}s\n");
+        let two = format!("running 2 tests\n{}\n     Running tests/website.rs\n{}", result("1.50"), result("3.25"));
+        assert_eq!(keeps_unoptimised(0, &two), Ok(4.75));
+        assert_eq!(keeps_unoptimised(0, &result("20.00")), Ok(20.0));
+        assert_eq!(keeps_unoptimised(0, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
+        assert_eq!(keeps_unoptimised(0, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
+        assert_eq!(keeps_unoptimised(101, &result("0.10")), Err("exit 101".into()));
+        assert_eq!(keeps_unoptimised(TIMED_OUT, ""), Err("timed out".into()));
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
+    // whose build script records the opt-level: a command whose unoptimised baseline passes runs its baseline and plant
+    // at 0; one whose unoptimised baseline fails runs both as written (1); both plants are caught
+    #[test]
+    fn a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails() {
+        let (src, dir) = toy("unoptimised");
+        let w = |rel: &str, text: &str| fs::write(src.join(rel), text).unwrap();
+        w("Cargo.toml", "[package]\nname = \"xtask\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n[profile.dev.package.xtask]\nopt-level = 1\n");
+        w("build.rs", "fn main() { println!(\"cargo:rustc-env=PLANT_OPT_LEVEL={}\", std::env::var(\"OPT_LEVEL\").unwrap()); }\n");
+        w("src/main.rs", "fn main() {}\nconst ANSWER: u32 = 42;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn any_level() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        assert_eq!(super::ANSWER, 42);\n    }\n    #[test]\n    fn optimised_only() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        assert_ne!(env!(\"PLANT_OPT_LEVEL\"), \"0\");\n        assert_eq!(super::ANSWER, 42);\n    }\n}\n");
+        let plants = "kept | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 43 | cargo test -p xtask --bin xtask any_level | msg:any_level.*FAILED\n\
+                      fallback | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 44 | cargo test -p xtask --bin xtask optimised_only | msg:optimised_only.*FAILED\n";
+        let mut cfg = config(&src, &dir, plants);
+        cfg.timeout = 300;
+        let out = run(&cfg);
+        assert_eq!(out.verdicts, vec![("kept".to_string(), Verdict::Caught), ("fallback".to_string(), Verdict::Caught)]);
+        let log = |name: &str| fs::read_to_string(dir.join("logs").join(name)).unwrap_or_default();
+        assert!(log("baseline-1-unoptimised.log").contains("test result: ok"), "{}", log("baseline-1-unoptimised.log"));
+        assert!(!dir.join("logs/baseline-1.log").exists(), "a kept unoptimised baseline is the baseline");
+        assert!(log("kept.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("kept.log"));
+        assert!(log("baseline-2-unoptimised.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("baseline-2-unoptimised.log"));
+        assert!(log("baseline-2.log").contains("test result: ok"), "{}", log("baseline-2.log"));
+        assert!(log("fallback.log").contains("PLANT-OPT-LEVEL 1"), "{}", log("fallback.log"));
+        let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
     // no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a mutant whose products do not build is judged on the build's log
