@@ -433,7 +433,7 @@ def redirect_path():
 #    run: gdb (15.1, probed with plain `run`, no tracer) reports no fork event in a run after one that followed a
 #    fork child, so a later class run traces the parent's path and its child runs untraced (as with the gdb
 #    breakpoints before: the traced set is unchanged; following the child in every class changes the lists).
-# Measured (HOT-TRACER-INT3, keke, same products, every output byte-identical): user instructions of one test-form
+# Measured (HOT-TRACER-INT3, Zen 1 host, same products, every output byte-identical): user instructions of one test-form
 # trace (1 class) 26.0-27.4 G -> 1.17-1.24 G; the build's 29 traces 972 G -> 57 G (probe traces 17-20x).
 INT3 = b"\xcc"
 SIGTRAP = "SIGTRAP"
