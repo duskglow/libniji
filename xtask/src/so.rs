@@ -1701,6 +1701,8 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
     let errf = logf.try_clone().map_err(|e| e.to_string())?;
     println!("so: trace-at-build: tracing the probes linked against this build (log {})", log.display());
     let before = tracked_files(root)?;
+    // HOT-TRACER-COST-2: the trace's own `step:` line (also when it failed): its share of the build shows in every log.
+    let started = std::time::Instant::now();
     let st = Command::new("bash")
         .arg(root.join("tools/hottext/regen.sh"))
         .arg(root)
@@ -1714,6 +1716,7 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
         .stderr(errf)
         .status()
         .map_err(|e| format!("tools/hottext/regen.sh: {e}"))?;
+    println!("{}", phase_line("trace-at-build", started.elapsed()));
     // A build never writes the tree: the trace's lists go to `lists` only, and the hand-kept inputs stay
     // as committed (a regen.sh step that rewrites one in place would dirty every trace-mode build).
     let changed = restore_tracked(root, &before)?;
@@ -3244,6 +3247,7 @@ fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, 
     let errf = logf.try_clone().map_err(|e| e.to_string())?;
     println!("so: trace-at-build: tracing the interpreter (prefix {prefix}; log {})", log.display());
     let before = tracked_files(root)?;
+    let started = std::time::Instant::now();
     let st = Command::new("bash")
         .arg(root.join("tools/hottext/ldso_trace.sh"))
         .arg(root)
@@ -3258,6 +3262,7 @@ fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, 
         .stderr(errf)
         .status()
         .map_err(|e| format!("tools/hottext/ldso_trace.sh: {e}"))?;
+    println!("{}", phase_line("trace-at-build-ldso", started.elapsed()));
     let changed = restore_tracked(root, &before)?;
     if !changed.is_empty() {
         return Err(format!("so: trace-at-build: tools/hottext/ldso_trace.sh changed {} in {} (restored)", changed.join(", "), crate::hotlists::TRACKED));
