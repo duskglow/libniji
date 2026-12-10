@@ -1,0 +1,3 @@
+# SNAPVAL-TEST-ORPHAN: the start test's fake jobrun ends once its dir is gone (bounded, owned; the test fails on a leak).
+unbounded-loop | tools/snapshot/test_validate.py | lit:while [ -d "{job}" ] && [ ! -e "{job}/go" ] && [ "$n" -lt {bound} ]; do sleep 0.05; n=$((n + 1)); done ==> while [ ! -e "{job}/go" ]; do sleep 0.05; done | python3 -I tools/snapshot/test_validate.py FirstFullRun | msg:leak: the fake jobrun outlived its directory
+no-dir-check | tools/snapshot/test_validate.py | lit:while [ -d "{job}" ] && [ ! -e ==> while [ ! -e | python3 -I tools/snapshot/test_validate.py FirstFullRun | msg:leak: the fake jobrun outlived its directory

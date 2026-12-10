@@ -1,0 +1,28 @@
+# LIBM-POWL-ON-CORES (D-10.138) plants: cargo xtask plants handoff/LIBM-POWL-ON-CORES-plants.txt --dir <RAM dir>
+pow-sign | crates/math/src/wide.rs | lit:wide_core::round_within::<F>(r.signed(neg), mode, pow_err(z)) ==> wide_core::round_within::<F>(r.signed(false), mode, pow_err(z)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+pow-z-ln | crates/math/src/wide.rs | lit:wide_core::mul(wide_core::ln(ax), wide_core::of(b)) ==> wide_core::mul(wide_core::ln(ax), wide_core::of(b)).ldexp(1) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+pow-err-fixed | crates/math/src/wide.rs | lit:(1u64 << (z.e + 128 + 25).max(0)) + (1 << 18) + 4 ==> (1u64 << 36) + 4 | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(left == right|pow)
+pow-err-scale | crates/math/src/wide.rs | lit:(1u64 << (z.e + 128 + 25).max(0)) ==> (1u64 << (z.e + 128 + 17).max(0)) | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(left == right|pow)
+pow-near-one | crates/math/src/wide.rs | lit:return Some(near_one(neg, !z.neg, mode)); ==> return Some(near_one(neg, z.neg, mode)); | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+pow-near-one-cut | crates/math/src/wide.rs | lit:    if k <= -67 { ==>     if k <= -40 { | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+pow-limit | crates/math/src/wide.rs | lit:return Some(if z.neg { elem::underflow(neg, mode) } else { elem::overflow(neg, mode) }); ==> return Some(if z.neg { elem::overflow(neg, mode) } else { elem::underflow(neg, mode) }); | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+pow-y-half | crates/math/src/wide.rs | lit:(1, -1) if !b.neg => ==> (1, -1) => | cargo test -p niji-math --release --lib -- wide::tests | msg:(left == right|assertion|panicked)
+pow-y-minus-one | crates/math/src/wide.rs | lit:(1, 0) if b.neg => { ==> (1, 0) if b.neg && false => { | cargo test -p niji-math --release --lib -- wide::tests | msg:(left == right|assertion|panicked)
+exp-low-sign | crates/math/src/wide_core.rs | lit:if x.neg { (1u128 << 127) - t + q } ==> if x.neg { (1u128 << 127) + t + q } | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(e\^|pow)
+exp-low-sq | crates/math/src/wide_core.rs | lit:let q = crate::wide_int::mulhi(t, t); // l²/2 ==> let q = 0; // l²/2 | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(e\^|pow)
+exp-low-shift | crates/math/src/wide_core.rs | lit:let sh = x.e + 127; ==> let sh = x.e + 126; | cargo test -p niji-math --release --lib -- wide_core::tests | msg:(e\^|pow)
+pow-overflow-exit | crates/math/src/wide.rs | lit:return Some(elem::overflow(neg, mode)); ==> return Some(elem::underflow(neg, mode)); | cargo test -p niji-math --release --lib -- wide_core::tests | msg:pow
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# pow-sign: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# pow-z-ln: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# pow-err-fixed: CAUGHT, caught by niji_math wide_core::tests::wide_exp_argument_and_pow_bound
+# pow-err-scale: CAUGHT, caught by niji_math wide_core::tests::wide_exp_argument_and_pow_bound
+# pow-near-one: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# pow-near-one-cut: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# pow-limit: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# pow-y-half: CAUGHT, caught by niji_math wide::tests::exact_cases_are_exact
+# pow-y-minus-one: CAUGHT, caught by niji_math wide::tests::exact_cases_are_exact
+# exp-low-sign: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route
+# exp-low-sq: CAUGHT, caught by niji_math wide_core::tests::wide_exp_argument_and_pow_bound
+# exp-low-shift: CAUGHT, caught by niji_math wide_core::tests::wide_exp_argument_and_pow_bound
+# pow-overflow-exit: CAUGHT, caught by niji_math wide_core::tests::pow_on_cores_agrees_with_the_wide_route

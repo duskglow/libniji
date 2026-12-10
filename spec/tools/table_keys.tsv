@@ -53,6 +53,7 @@ spec/abi/diagattrs.tsv	name	key	row
 spec/abi/empty-versions.tsv	library,version	-	row
 spec/abi/enum-macros.tsv	name	key	row
 spec/abi/enumerators.tsv	tag,name	-	row
+spec/abi/enumerators-additions.tsv	tag,name	-	row
 spec/abi/errmsgs.tsv	errno	-	row
 spec/abi/export-decls.tsv	name	key	row
 spec/abi/exports-diff-aarch64.tsv	library,symbol	key	row
@@ -64,6 +65,7 @@ spec/abi/kernel-spelled.tsv	name	key	row
 spec/abi/langinfo.tsv	category,index	-	row
 spec/abi/layouts-aarch64.tsv	type	-	block
 spec/abi/layouts.tsv	type	-	block
+spec/abi/layouts-additions.tsv	type	-	block
 spec/abi/libm-ulps.tsv	function,type	-	row
 spec/abi/macro-aliases.tsv	header,name	key	row
 spec/abi/macro-forms.tsv	header,name	key	row

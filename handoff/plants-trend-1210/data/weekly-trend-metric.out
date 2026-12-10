@@ -1,0 +1,30 @@
+week(mon) | trend-metric n med | true-plants n med p90 | other n med
+10-19 | 306   4.1 | 305   4.1  13.5 |   1  42.6
+11-02 | 333   6.0 | 328   5.9  21.0 |   5  44.4
+11-09 | 324  20.7 | 324  20.7  59.1 |   0   0.0
+11-16 | 307  22.2 | 298  22.6  58.1 |   9   6.0
+11-23 | 204  25.9 | 198  26.5  49.7 |   6   7.6
+11-30 |  20  14.2 |  20  14.2  35.4 |   0   0.0
+12-07 | 116  14.1 |  98  14.4  36.7 |  18  11.9
+[('plants', 495), ('other(gateN)', 3), ('other(gate)', 3), ('other(unitN)', 2), ('other(precheck)', 2), ('other(hbc-lint)', 2), ('other(replay-spfN)', 2), ('other(precheckN)', 1), ('other(mN)', 1), ('other(why)', 1), ('other(unit)', 1), ('other(xtask)', 1)]
+9 keke s18er-plants 10-20T04:09 4.2 0
+44 keke beps2-plants 10-20T12:48 2.0 1
+46 keke beps2-plants2 10-20T12:51 2.1 1
+48 keke beps2-plants3 10-20T12:55 1.9 0
+61 keke beps3-plants 10-20T16:18 1.0 0
+110 keke mcmid-plants2 10-20T20:10 4.6 1
+114 keke gf-plants 10-20T20:15 2.9 0
+120 keke mcmid2-plants 10-20T20:31 4.9 0
+123 keke scc-plants2 10-20T20:44 1.6 0
+139 keke strvec-plants 10-20T21:20 7.3 0
+144 keke mh2-plants 10-20T21:17 6.0 0
+149 keke scc2-plants 10-20T21:39 2.9 0
+166 keke pl-plants 10-20T22:07 2.2 2
+178 keke ctli-plants2 10-20T22:43 1.9 0
+183 keke far02-plants 10-20T22:59 22.4 0
+203 keke htft4-plants 10-20T23:14 1.3 0
+206 keke w08-plants2 10-20T23:12 1.0 0
+212 keke ftok-plants 10-20T23:39 3.7 0
+218 keke cti-plants2 10-21T00:08 5.6 0
+220 keke far05-2-plants 10-21T00:14 3.9 0
+226 keke cr13b-plants4 10-21T00:26 14.9 1

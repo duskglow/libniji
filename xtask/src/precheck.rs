@@ -32,7 +32,9 @@
 //!    the merge base is red.
 //!    `slice-contract` (plan/headers.md 4.1): a header slice story (`SL-HEADERS-*`, `--story` or the role's `.synced`)
 //!    whose branch changes the shared header generator (`xtask/src/headers.rs`, `xtask/src/headers/*.rs` outside
-//!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files.
+//!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files. A file that an
+//!    accepted ruling of the story's chain names (a row of `plan/headers-generator-rulings.tsv` on the merge base:
+//!    the chain's first story id, matching it and its `-<n>` continuations, the file, the ruling) is a NOTE instead.
 //! 5. `jobs` (`--jobs`, the labels you will name in `JOBS:`; labels of another host are left to `ops handback-check`):
 //!    hand-back step a (`jobs_problems`): no job at all, or an ended job with rc != 0, is red (with the first failure
 //!    lines of its log); a plants job must have run through `cargo xtask plants` (a `plants: copy` line); a job with a
@@ -377,7 +379,9 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
             Some(Ok(c)) => {
                 let synced = read_kv(&root.join(".synced"));
                 let story = opts.story.clone().or_else(|| synced.get("story").cloned()).unwrap_or_default();
-                Verdict::from_problems(slice_contract_problems(&story, c), vec![], vec![], "no header slice change to the shared generator")
+                let rulings = generator_rulings(&fs::read_to_string(root.join(GENERATOR_RULINGS)).unwrap_or_default(), c);
+                let (red, notes) = slice_contract_problems(&story, c, &rulings);
+                Verdict::from_problems(red, vec![], notes, "no header slice change to the shared generator")
             }
             Some(Err(e)) => Verdict { level: Level::Red, lines: vec![format!("cannot tell the branch's changes: {e}")] },
             None => Verdict::ok(""),
@@ -629,20 +633,65 @@ pub(crate) fn shared_header_generator(f: &str) -> bool {
     f == "xtask/src/headers.rs" || f == "spec/tools/header_check.py" || (f.starts_with("xtask/src/headers/") && f.ends_with(".rs") && !f.starts_with("xtask/src/headers/slices/"))
 }
 
+/// Accepted rulings on a header slice chain's change to the shared generator (SLICE-CONTRACT-CARRY): one row per
+/// (chain, file), so a continuation of the chain does not ask again for what was already ruled on.
+pub(crate) const GENERATOR_RULINGS: &str = "plan/headers-generator-rulings.tsv";
+
+/// One accepted ruling: the chain's first story id, a shared generator file, the ruling's reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GeneratorRuling {
+    pub chain: String,
+    pub file: String,
+    pub ruling: String,
+}
+
+/// The rows of [`GENERATOR_RULINGS`] (tab-separated `chain`, `file`, `ruling`; `#` lines and the `chain` header
+/// skipped). A row the branch itself adds does not count (a ruling is on the merge base before a story relies on it),
+/// and neither does a row without a ruling reference or one naming a placeholder (`NEW`, `TBD`, `?`).
+pub(crate) fn generator_rulings(text: &str, c: &Changes) -> Vec<GeneratorRuling> {
+    let added: BTreeSet<&str> = c.added.get(GENERATOR_RULINGS).map(|v| v.iter().map(|l| l.trim_end()).collect()).unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#') && !added.contains(l.trim_end()))
+        .filter_map(|l| {
+            let mut f = l.split('\t').map(str::trim);
+            let (chain, file, ruling) = (f.next()?, f.next()?, f.next().unwrap_or(""));
+            let placeholder = ruling.is_empty() || ["NEW", "TBD", "?"].iter().any(|p| ruling.contains(p));
+            (chain != "chain" && !chain.is_empty() && !file.is_empty() && !placeholder)
+                .then(|| GeneratorRuling { chain: chain.into(), file: file.into(), ruling: ruling.into() })
+        })
+        .collect()
+}
+
+/// `story` is the chain's first story or one of its continuations (`<chain>-<n>`), case aside.
+fn in_chain(story: &str, chain: &str) -> bool {
+    let (s, ch) = (story.to_ascii_lowercase(), chain.to_ascii_lowercase());
+    s == ch || s.strip_prefix(&ch).and_then(|r| r.strip_prefix('-')).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// `slice-contract`: a header slice story (`SL-HEADERS-*`) whose branch changes the shared generator is red, with a
 /// `RULING NEEDED` line naming the files, so the change is ruled on instead of meeting another slice's in a merge.
-pub(crate) fn slice_contract_problems(story: &str, c: &Changes) -> Vec<String> {
+/// A file an accepted ruling of the story's chain names ([`generator_rulings`]) is a note instead; any other file stays
+/// red. Returns (red lines, notes).
+pub(crate) fn slice_contract_problems(story: &str, c: &Changes, rulings: &[GeneratorRuling]) -> (Vec<String>, Vec<String>) {
     if !story.to_ascii_lowercase().starts_with("sl-headers-") {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
-    let files: Vec<&str> = c.files.iter().filter(|f| shared_header_generator(f) && !c.same_as_base.contains(*f)).map(String::as_str).collect();
+    let ruled = |f: &str| rulings.iter().find(|r| r.file == f && in_chain(story, &r.chain));
+    let (mut files, mut notes) = (Vec::new(), Vec::new());
+    for f in c.files.iter().filter(|f| shared_header_generator(f) && !c.same_as_base.contains(*f)) {
+        match ruled(f) {
+            Some(r) => notes.push(format!("note: {story} changes the shared header generator file {f}, ruled on for chain {} ({}; {GENERATOR_RULINGS})", r.chain, r.ruling)),
+            None => files.push(f.as_str()),
+        }
+    }
     if files.is_empty() {
-        return Vec::new();
+        return (Vec::new(), notes);
     }
-    vec![
+    let red = vec![
         format!("RULING NEEDED: header slice {story} changes the shared header generator: {}", files.join(", ")),
-        "fix: a slice adds data only (templates, headers/slices/, spec/tools/header_checks/, xtask/src/headers/slices/<s>.rs; plan/headers.md 4.1): move the change to a generator story, or hand back with it as RULING NEEDED and your recommendation".into(),
-    ]
+        format!("fix: a slice adds data only (templates, headers/slices/, spec/tools/header_checks/, xtask/src/headers/slices/<s>.rs; plan/headers.md 4.1): move the change to a generator story, or hand back with it as RULING NEEDED and your recommendation (an accepted ruling is a row of {GENERATOR_RULINGS}, landed before a continuation relies on it)"),
+    ];
+    (red, notes)
 }
 
 fn train_owned_verdict(root: &Path, c: &Changes) -> Verdict {
@@ -1117,12 +1166,45 @@ mod tests {
         // no spec clause: the header slice contract (plan/headers.md 4.1).
         let files = ["xtask/src/headers/aggregates.rs", "xtask/src/headers/slices/s09.rs", "headers/stdio.h.in", "spec/tools/header_check.py", "xtask/src/headers.rs", "spec/tools/header_checks/s09.py"];
         let c = Changes { files: files.iter().map(|f| f.to_string()).collect(), same_as_base: ["xtask/src/headers.rs".to_string()].into(), ..Changes::default() };
-        let p = slice_contract_problems("SL-HEADERS-S08-5", &c);
+        let (p, n) = slice_contract_problems("SL-HEADERS-S08-5", &c, &[]);
         assert_eq!(p.len(), 2, "{p:?}");
+        assert!(n.is_empty(), "{n:?}");
         assert_eq!(p[0], "RULING NEEDED: header slice SL-HEADERS-S08-5 changes the shared header generator: xtask/src/headers/aggregates.rs, spec/tools/header_check.py");
-        assert!(slice_contract_problems("HEADERS-GEN-COMPLETE", &c).is_empty(), "a generator story may change it");
+        assert!(slice_contract_problems("HEADERS-GEN-COMPLETE", &c, &[]).0.is_empty(), "a generator story may change it");
         let data = Changes { files: vec!["xtask/src/headers/slices/s09.rs".into(), "headers/slices/s09.tsv".into(), "spec/tools/header_checks/s09.py".into()], ..Changes::default() };
-        assert!(slice_contract_problems("sl-headers-s09-4", &data).is_empty(), "a slice's data is its own");
+        assert!(slice_contract_problems("sl-headers-s09-4", &data, &[]).0.is_empty(), "a slice's data is its own");
+    }
+
+    #[test]
+    fn slice_contract_carries_an_accepted_ruling_to_the_chains_continuations() {
+        // no spec clause: the header slice contract (plan/headers.md 4.1), SLICE-CONTRACT-CARRY.
+        let text = "# comment\nchain\tfile\truling\nSL-HEADERS-UNSHIPPED-REST\txtask/src/headers.rs\towner 12-10 (#8536)\nSL-HEADERS-UNSHIPPED-REST\txtask/src/headers/aggregates.rs\tTBD\nSL-HEADERS-S08\tspec/tools/header_check.py\towner 12-01\n";
+        let files = ["xtask/src/headers.rs", "spec/tools/header_check.py", "headers/aio.h.in"];
+        let c = Changes { files: files.iter().map(|f| f.to_string()).collect(), ..Changes::default() };
+        let r = generator_rulings(text, &c);
+        assert_eq!(r.len(), 2, "a placeholder ruling does not count: {r:?}");
+        // the ruled file is a note for every continuation of the chain; a file the ruling does not name stays red
+        for story in ["SL-HEADERS-UNSHIPPED-REST", "SL-HEADERS-UNSHIPPED-REST-3", "sl-headers-unshipped-rest-4"] {
+            let (red, notes) = slice_contract_problems(story, &c, &r);
+            assert_eq!(red.len(), 2, "{story}: {red:?}");
+            assert!(red[0].ends_with("changes the shared header generator: spec/tools/header_check.py"), "{story}: {}", red[0]);
+            assert_eq!(notes.len(), 1, "{story}: {notes:?}");
+            assert!(notes[0].contains("xtask/src/headers.rs") && notes[0].contains("chain SL-HEADERS-UNSHIPPED-REST (owner 12-10 (#8536)"), "{}", notes[0]);
+        }
+        let only_ruled = Changes { files: vec!["xtask/src/headers.rs".into(), "headers/aio.h.in".into()], ..Changes::default() };
+        let (red, notes) = slice_contract_problems("SL-HEADERS-UNSHIPPED-REST-4", &only_ruled, &r);
+        assert!(red.is_empty() && notes.len() == 1, "{red:?} {notes:?}");
+        // a ruling carries to its own chain only: another chain, or a story whose id merely shares the prefix
+        for story in ["SL-HEADERS-S09-2", "SL-HEADERS-UNSHIPPED-REST-X", "SL-HEADERS-UNSHIPPED-RESTORE", "SL-HEADERS-UNSHIPPED-REST-"] {
+            let (red, notes) = slice_contract_problems(story, &only_ruled, &r);
+            assert_eq!((red.len(), notes.len()), (2, 0), "{story}: {red:?} {notes:?}");
+        }
+        assert!(slice_contract_problems("SL-HEADERS-S08-2", &c, &r).1.len() == 1, "S08's own ruling carries");
+        // a ruling row the branch adds itself does not count
+        let added = Changes { added: [(GENERATOR_RULINGS.to_string(), vec!["SL-HEADERS-UNSHIPPED-REST\txtask/src/headers.rs\towner 12-10 (#8536)".to_string()])].into(), files: c.files.clone(), ..Changes::default() };
+        let r2 = generator_rulings(text, &added);
+        assert!(r2.iter().all(|x| x.file != "xtask/src/headers.rs"), "{r2:?}");
+        assert_eq!(slice_contract_problems("SL-HEADERS-UNSHIPPED-REST-4", &only_ruled, &r2).0.len(), 2);
     }
 
     #[test]

@@ -1,0 +1,25 @@
+{
+  "task": "LIBM-POWL-ON-CORES-2",
+  "result": "LAYOUT-JITTER: the CI red startup_instr_c 2249 > 2237 (keke EPYC row) is not this branch's cost: startup-pair on shiki +0 base vs head and +0 next vs next+branch; same row red for 3 unrelated stories' trains; powl code unchanged (1,442 instr/call, was 100,751)",
+  "branch": "task/libm-powl-on-cores-2",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "libm-powl-on-cores-2-startpair"},
+    {"host": "shiki", "label": "libm-powl-on-cores-2-gate"},
+    {"host": "shiki", "label": "libm-powl-on-cores-2-plants"}
+  ],
+  "rulings": [
+    {"item": "CI red cbench_startup/startup_instr_c 2249 > 2237 on keke (flag #9778)", "recommendation": "treat as LAYOUT-JITTER: hold until the row's layout sensitivity is fixed or a keke pair of next vs next+branch decides; no powl or limit change"}
+  ],
+  "informational": [
+    "startup-pair on shiki (Haswell), 5 rounds per side, exact: base 1e8829adf 2265 vs head 2265; next e0eb6cee9 2265 vs next+branch (merge-tree 3e2b925) 2265; printf/setloc/wctype start-up rows -121..-515 instructions.",
+    "The merged static cbench_startup binary lays out differently from next's (.text -3264 B, .rodata one page lower and +16 B, .bss -48 B); the instr limit row exists only for EPYC 7551 with 2 instructions of headroom (2235 measured 12-01).",
+    "Same row red on keke for unrelated trains: STDIO-PERF-FOLLOWUPS-2 2241, STATIC-MALLOC-INTERNAL-2 + GATE-VARIANT-BUILD-OVERLAP 2259, SPEC-ABI-TABLES-REPRO-2 2249, train c2968ae7d 2249; next e0eb6cee9 alone passed.",
+    "powl evidence from LIBM-POWL-ON-CORES stands (code unchanged): 100,751 -> 1,442 instr/call (glibc 666), 296 ns vs glibc 381 ns on Ivy Bridge, 0 mismatches in 4M 4-mode calls."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "powl cbench_libm per call (LIBM-POWL-ON-CORES, code unchanged)", "before": 100751.2, "after": 1441.8, "unit": "instr/call", "measured": false},
+    {"kind": "perf", "what": "startup_instr_c on shiki, next vs next+branch", "before": 2265, "after": 2265, "unit": "instr/process", "measured": true}
+  ]
+}

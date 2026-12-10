@@ -1,0 +1,28 @@
+== C (12-08..12-10) groups
+  ALL                                n 102  wall med  13.9 p25   6.2 p75  26.5 p90  36.7 | per-plant med  3.1 | min/day 891.8
+  no product work (so 0, rebuild 0)  n  44  wall med   6.7 p25   3.0 p75  12.4 p90  32.3 | per-plant med  2.0 | min/day 222.2
+  baseline so only (no rebuild)      n  10  wall med  11.7 p25   6.6 p75  27.8 p90  33.2 | per-plant med  1.7 | min/day  85.7
+  so + per-mutant rebuild            n  48  wall med  19.2 p25  13.9 p75  28.9 p90  38.1 | per-plant med  3.8 | min/day 583.9
+  host keke                          n  37  wall med  26.3 p25  13.5 p75  31.5 p90  39.1 | per-plant med  5.5 | min/day 485.0
+  host keke with products            n  21  wall med  30.3 p25  26.3 p75  34.4 p90  59.7 | per-plant med  6.5 | min/day 372.0
+  host mei                           n  39  wall med   6.2 p25   2.7 p75  13.0 p90  18.8 | per-plant med  1.1 | min/day 146.8
+  host mei with products             n  19  wall med  13.0 p25   6.6 p75  18.8 p90  19.5 | per-plant med  2.6 | min/day 111.5
+  host shiki                         n  26  wall med  16.2 p25  11.0 p75  27.2 p90  42.0 | per-plant med  3.3 | min/day 260.0
+  host shiki with products           n  18  wall med  16.3 p25  11.7 p75  21.2 p90  33.1 | per-plant med  3.3 | min/day 186.0
+  n <= 6 plants                      n  56  wall med  11.7 p25   5.0 p75  17.0 p90  27.8 | per-plant med  3.2 | min/day 356.7
+  n > 6 plants                       n  46  wall med  18.8 p25   7.6 p75  33.1 p90  46.2 | per-plant med  3.1 | min/day 535.0
+  plant-phase minutes/day spent on plants beyond the 6th of a job: 176
+  plant phase of 2-copy jobs with >=3 plants: 420 min/day; ideal at 3 copies saves 140, at 4 saves 210
+  baseline so wall min/day: 163 (keke 72)
+  --release jobs: [('libm-ld-heads-on-cores-plants', 13, 39.1), ('libm-powl-on-cores-plants-2', 13, 40.7), ('libm-powl-on-cores-2-plants', 13, 36.7), ('libm-powl-on-cores-3-plants', 13, 42.0)]
+  rebuild minutes of jobs whose planted files were not found: [('ld-elf-view-once-2-plants-4', 28.916666666666668), ('ld-symbol-index-memo-plants-4', 26.45), ('go-tls-empty-image-plants-2', 18.3), ('static-malloc-internal-3-plants2', 15.333333333333334), ('static-malloc-internal-2-plants', 11.45), ('plants-no-products-rebuild-plants-proof-2', 8.533333333333333), ('spec-abi-tables-repro-2-plants2', 4.4)]
+  kinds of rebuilding jobs in C: Counter({'library': 35, 'tooling': 10, 'headers': 2, 'tests': 1})
+  baseline command classes of rebuilding jobs: Counter({'--test': 33, 'other': 10, 'affected': 5})
+    compat19-allowlist-plants2 shiki 18 reb 61 so 6 wall 67 cargo test -p niji-ld --test exec_stack
+    xtask-record-readers-plants-3 keke 7 reb 57 so 9 wall 161 cargo xtask affected --run --files records/compat/COMPAT-1.toml
+    pthread-getattr-static-tls-size-plants1 keke 7 reb 37 so 16 wall 67 cargo test -p niji --test s22_threads_clauses s22_2_c_4
+    loader-small-parity-plants5 keke 12 reb 27 so 5 wall 38 cargo test -p niji-ld --test search_cache platform
+    dl-namespaces-plants-2 keke 9 reb 25 so 5 wall 30 cargo test -p niji-ld --test dlopen s27_1_c_2
+    loader-object-record-2-plants-3 keke 5 reb 24 so 5 wall 29 cargo test -p niji-ld --test dlsym --test dlopen
+    pthread-stack-rlimit-once-plants-4 keke 4 reb 23 so 7 wall 34 cargo test -p niji --test s22_threads_clauses s22_2_g_0
+    syscall-wrapper-plain-path-2-plants1 keke 7 reb 22 so 15 wall 46 cargo test -p niji-boundary --test s22_threads_symbols sym_pthread_cancel

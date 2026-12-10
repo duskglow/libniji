@@ -1,0 +1,13 @@
+# SELECT-LD-EXEC-STACK plants (cargo xtask plants). Premise check for backlog #77: the selection already holds on next
+# (AFFECTED-SELECTION-FOLLOWUPS, 8bbc0a1bb); these show a break in ld/exec_stack.rs is caught by niji-ld::exec_stack,
+# which the direct tier selects for every crates/boundary/src/ld/*.rs, and that reverting that selection rule is caught.
+# An object asking for an executable stack is accepted without the tunable or the allowlist.
+listed-bypass | crates/boundary/src/ld/exec_stack.rs | lit:if !listed(obj, secure) { ==> if false && !listed(obj, secure) { | cargo xtask affected --run --files crates/boundary/src/ld/exec_stack.rs --only exec_stack | msg:FAIL.*exec_stack
+# The COMPAT-19 tunable no longer accepts.
+tunable-ignored | crates/boundary/src/ld/exec_stack.rs | lit:exec_stack == Some(true)) { ==> exec_stack == Some(false)) { | cargo xtask affected --run --files crates/boundary/src/ld/exec_stack.rs --only exec_stack | msg:FAIL.*exec_stack
+# Revert of the selection: a module compiled only into ld.so no longer selects the niji-ld tests that run ld.so.
+ldso-selection-revert | xtask/src/affected.rs | lit:if repo.image.ldso.contains(&(cname.clone(), name.clone())) { ==> if false && repo.image.ldso.contains(&(cname.clone(), name.clone())) { | cargo test -p xtask --bin xtask -- a_loader_change_does_not_select_the_math_suites | msg:exec_stack.rs \((Direct|Wide)\)
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# listed-bypass: CAUGHT, caught by no test the log names
+# tunable-ignored: CAUGHT, caught by no test the log names
+# ldso-selection-revert: CAUGHT, caught by xtask affected::tests::a_loader_change_does_not_select_the_math_suites

@@ -1,0 +1,12 @@
+{"task": "EXECCOUNT-PATH-NORMALISE",
+ "result": "premise gone: COUNT-ENV-LENGTH (259d737dd, 12-08) already normalises argv[0]/AT_EXECFN in execcount and makes --pair refuse unequal LD_LIBRARY_PATH/PT_INTERP lengths; demo on shiki: +16-char paths refused rc 6, equal paths 149112 = 149112",
+ "branch": "task/execcount-path-normalise",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "execcount-path-normalise-gate-3"},
+          {"host": "shiki", "label": "execcount-path-normalise-demo-pair-4"}],
+ "rulings": [],
+ "informational": [
+   "The snapshot kits on the hosts still compile their own execcount; RELEASE-SNAPSHOT-1209A did not adopt tools/snapshot/kit/execcount.c (COUNT-ENV-LENGTH next step 1, for a snapshot agent). Until a kit does, its single-form COUNT lines still carry the product path.",
+   "startup-pair (static, one root, fixed argv/env/AT_EXECFN) and wl_count/wl_percall (~/wl/products/<sha> keys, one profile and link per run) pair equal-length paths by construction."],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "no code change; premise already fixed by COUNT-ENV-LENGTH. Demo: a product path 16 characters longer counts +371 (149112 -> 149483) in single runs, --pair refuses it", "before": 149112, "after": 149483, "unit": "instr", "measured": true}]}

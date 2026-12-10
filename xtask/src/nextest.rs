@@ -476,7 +476,21 @@ pub const PRODUCTS_BUILT: (&str, &str) = ("NIJI_PRODUCTS_BUILT", "1");
 fn skip_report(log: &str) -> String {
     let mut out = grouped(log, "SKIPPED ", "tests that skipped part of their checks at run time");
     out.push_str(&grouped(log, "COUNT ", "counts the cost and count tests measured against their bounds"));
+    let near: String = log.lines().filter(|l| near_edge(l)).map(|l| format!("WARN near the edge (under 1% headroom): {l}\n")).collect();
+    out.push_str(&grouped(&near, "WARN ", "bounds with under 1% headroom (HOT-TEXT-COUNTS-ON-PASS: near the edge, not yet red)"));
     out
+}
+
+/// Whether `line` is a bounded count (`COUNT <binary>: <test> [<what>]: <value> of <bound> (headroom <n>, <p>%)`,
+/// the tests' `skip_note::bounded`) with less than 1% of its bound left, or over it. Integer arithmetic on the
+/// headroom and the bound, so a percent printed as `1.00` from 0.996 cannot hide a near edge. An exact ratchet's
+/// line (`skip_note::ratchet`, `(at its ratchet)`) has no headroom and is never one, unless over its bound.
+fn near_edge(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("COUNT ") else { return false };
+    let Some((head, tail)) = rest.split_once(" (headroom ") else { return false };
+    let Some(bound) = head.rsplit_once(": ").and_then(|(_, vb)| vb.split_once(" of ")).and_then(|(_, b)| b.parse::<i128>().ok()) else { return false };
+    let Some(room) = tail.split_once(", ").and_then(|(n, _)| n.parse::<i128>().ok()) else { return false };
+    bound > 0 && room.saturating_mul(100) < bound
 }
 
 /// The lines of `log` that start with `prefix`, sorted, the repeats folded into `(xN)`, under `heading: N`.
@@ -853,6 +867,23 @@ mod tests {
         let r = skip_report("COUNT p: pair 1911 (bound 2100)\nSKIPPED a: no cc\nnoise\nCOUNT h: true 9 faults\n");
         assert_eq!(r, "tests that skipped part of their checks at run time: 1\n  SKIPPED a: no cc\ncounts the cost and count tests measured against their bounds: 2\n  COUNT h: true 9 faults\n  COUNT p: pair 1911 (bound 2100)\n");
         assert_eq!(skip_report("COUNT p: pair 1911\n"), "counts the cost and count tests measured against their bounds: 1\n  COUNT p: pair 1911\n", "counts without skips");
+    }
+
+    #[test]
+    fn bounds_under_one_percent_headroom_are_warned_in_the_summary() {
+        // no spec clause: gate tooling (HOT-TEXT-COUNTS-ON-PASS), not libc behaviour. The fixture holds a bound
+        // forced near its edge (13100 of 13182: 82 left, 0.62%), one over it, one exactly at 1% (not warned)
+        // and one far from it; exact ratchets at and under their bound (ruling #9998) are not near edges.
+        let near = "COUNT h: init_dyn [dynamic empty main, release]: 13100 of 13182 (headroom 82, 0.62%); ratio in 1/10000";
+        let over = "COUNT h: t [x: y]: 1330 of 1318 (headroom -12, -0.91%)";
+        let at = "COUNT h: t [one percent]: 9900 of 10000 (headroom 100, 1.00%)";
+        let far = "COUNT h: t [far]: 50 of 100 (headroom 50, 50.00%)";
+        let ratchets = "COUNT h: t [dynamic empty, openat]: 5 of 5 (at its ratchet)\nCOUNT h: t [r]: 23 of 25 (2 under its ratchet: lower the bound to 23)";
+        let r = skip_report(&format!("{near}\n{over}\n{at}\n{far}\n{ratchets}\nCOUNT p: pair 1911 (bound 2100)\nCOUNT z: t [zero]: 0 of 0 (headroom 0, 0.00%)\n"));
+        let warns: Vec<&str> = r.lines().filter(|l| l.trim_start().starts_with("WARN ")).collect();
+        assert_eq!(warns, [format!("  WARN near the edge (under 1% headroom): {near}"), format!("  WARN near the edge (under 1% headroom): {over}")], "{r}");
+        assert!(r.contains("bounds with under 1% headroom (HOT-TEXT-COUNTS-ON-PASS: near the edge, not yet red): 2\n"), "{r}");
+        assert!(!skip_report(&format!("{at}\n{far}\n")).contains("WARN"), "no near bound, no WARN heading");
     }
 
     #[test]

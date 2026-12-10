@@ -232,6 +232,65 @@ fn s27_1_f_0_static_program_dlopen_fails_with_text() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// A library with one TLS variable, `INIT` (0: `.tbss` only, `PT_TLS` `p_filesz` 0; else an 8-byte image).
+const LIB_TLS_EDGE: &str = "__thread long l_z = INIT;
+long l_get(void) { return l_z; }
+void l_set(long v) { l_z = v; }
+";
+/// argv[1]: a library whose `PT_TLS` image is empty, `p_vaddr` outside its segments: opened, its
+/// variable reads 0 and holds what is written. argv[2]: the same with an 8-byte image there: refused.
+const TLS_EDGE_PROG: &str = r#"#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    void *h = dlopen(argv[1], RTLD_NOW);
+    if (!h) { fprintf(stderr, "empty image: %s\n", dlerror()); return 1; }
+    long (*get)(void) = (long (*)(void))dlsym(h, "l_get");
+    void (*set)(long) = (void (*)(long))dlsym(h, "l_set");
+    if (!get || !set) { fprintf(stderr, "dlsym: %s\n", dlerror()); return 2; }
+    if (get() != 0) return 3;
+    set(9);
+    if (get() != 9) return 4;
+    char want[4200];
+    snprintf(want, sizeof want, "%s: malformed ELF object", argv[2]);
+    void *bad = dlopen(argv[2], RTLD_NOW);
+    const char *e = dlerror();
+    if (bad || !e || strcmp(e, want) != 0) { fprintf(stderr, "image outside: [%s]\n", e ? e : "(null)"); return 5; }
+    return 0;
+}
+"#;
+
+/// no spec clause (x86-64 psABI §3.4.6, the ELF gABI: `PT_TLS`'s `p_filesz` bytes at `p_vaddr` are the
+/// initialisation image; libniji#30), s27_1_c_1 (an object `dlopen` cannot load fails with its
+/// text): a `PT_TLS` with an empty image whose `p_vaddr` lies outside every segment, as Go's linker
+/// writes one, is opened with a zero block; an 8-byte image there is refused as malformed.
+#[test]
+fn s27_1_c_1_dlopen_tls_empty_image_outside_segments() {
+    let Some((d, ld, libc, crt1)) = setup("tls-edge") else { return };
+    let mut libs = Vec::new();
+    for (init, want) in [("0", 0u64), ("7", 8)] {
+        let lib = cc(&d, &format!("libedge{init}.so"), LIB_TLS_EDGE, &["-nostdlib", "-fPIC", "-shared", &format!("-DINIT={init}"), ld.to_str().unwrap()]);
+        let mut v = std::fs::read(&lib).unwrap();
+        let elf = Elf::parse::<Native>(&v).unwrap();
+        let (phoff, phnum) = (elf.header().phoff as usize, elf.header().phnum as usize);
+        let far = 1u64 << 40;
+        assert!(elf.program_headers().filter(|p| p.p_type == niji_ld::elf::pt::LOAD).all(|p| far >= p.vaddr + p.memsz), "a segment reaches {far:#x}");
+        assert_eq!(elf.find(niji_ld::elf::pt::TLS).map(|p| p.filesz), Some(want), "libedge{init}.so: p_filesz");
+        let t = (0..phnum).map(|i| phoff + i * 56).find(|&o| v[o..o + 4] == 7u32.to_le_bytes()).unwrap();
+        for (at, x) in [(8, 0), (16, far), (24, far)] {
+            v[t + at..t + at + 8].copy_from_slice(&x.to_le_bytes());
+        }
+        std::fs::write(&lib, v).unwrap();
+        libs.push(lib);
+    }
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(&d, "tlsedge", TLS_EDGE_PROG, &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    use std::os::unix::process::ExitStatusExt;
+    let o = Command::new(&p).args(&libs).output().unwrap();
+    assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "dlopen TLS check {:?} failed; stderr: {}", o.status.code(), String::from_utf8_lossy(&o.stderr));
+    std::fs::remove_dir_all(&d).ok();
+}
+
 /// The library every namespace gets a copy of (DL-22): a counter, lookups, a `dlopen` and a call back
 /// into the program from inside the namespace, and the C library's addresses as the namespace sees them.
 const LIB_COUNT: &str = r#"#define _GNU_SOURCE

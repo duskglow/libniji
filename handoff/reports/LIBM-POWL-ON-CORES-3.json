@@ -1,0 +1,19 @@
+{
+  "task": "LIBM-POWL-ON-CORES-3",
+  "result": "powl on the L and E cores (design (d) M2), code unchanged since LIBM-POWL-ON-CORES: back to CI after STARTUP-INSTR-LAYOUT showed the static start-up program and libc.a are byte-identical with this branch (startup_instr_c 2236 on keke both ways); clippy and static rc 0; the direct gate and the 13 plants are the jobs named here",
+  "branch": "task/libm-powl-on-cores-3",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "libm-powl-on-cores-3-gate"},
+    {"host": "shiki", "label": "libm-powl-on-cores-3-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "STARTUP-INSTR-LAYOUT (on next, e2fdf1347): next and next + task/libm-powl-on-cores link byte-identical static cbench_startup programs and libc.a on keke; startup_instr_c 2236 for both. This branch changes libm.so.6 only.",
+    "clippy prints the existing notice that the MSRV in clippy.toml and Cargo.toml differ (1.85.0 used); neither file is touched by this branch."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "powl cbench_libm per call (LIBM-POWL-ON-CORES, code unchanged)", "before": 100751.2, "after": 1441.8, "unit": "instr/call", "measured": false}
+  ]
+}

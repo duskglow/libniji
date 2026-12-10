@@ -414,8 +414,19 @@ pub fn lookup<A: Arch>(word: impl Fn(u64) -> u64, generation: u64, module: u64, 
 
 /// Whether module `m`'s initialisation image (`p_filesz` bytes at `p_vaddr`) lies in the file part of
 /// one of `elf`'s `PT_LOAD` segments: the loader copies it from the loaded object, so an image
-/// anywhere else is refused rather than read.
+/// anywhere else is refused rather than read. See [`image_within`].
 pub fn image_in_load(elf: &crate::elf::Elf<'_>, m: &Module) -> bool {
+    image_within(m, elf.program_headers().filter(|p| p.p_type == crate::elf::pt::LOAD).map(|p| (p.vaddr, p.filesz)))
+}
+
+/// Whether module `m`'s initialisation image, the `p_filesz` bytes at `p_vaddr` that the loader
+/// copies, lies in the file part of one of `loads` (each `PT_LOAD`'s `p_vaddr`, `p_filesz`). An empty
+/// image (`p_filesz` 0, a `.tbss`-only block) has no byte to read, so its `p_vaddr` is not checked:
+/// a linker may place it outside every segment (libniji#30), and its block is `p_memsz` zero bytes.
+pub fn image_within(m: &Module, mut loads: impl Iterator<Item = (u64, u64)>) -> bool {
+    if m.filesz == 0 {
+        return true;
+    }
     let Some(end) = m.vaddr.checked_add(m.filesz) else { return false };
-    elf.program_headers().any(|p| p.p_type == crate::elf::pt::LOAD && p.vaddr <= m.vaddr && end <= p.vaddr.saturating_add(p.filesz))
+    loads.any(|(vaddr, filesz)| vaddr <= m.vaddr && end <= vaddr.saturating_add(filesz))
 }
