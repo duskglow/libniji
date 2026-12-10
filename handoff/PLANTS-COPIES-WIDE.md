@@ -50,3 +50,16 @@ by memory.peak (plus 1.3-2.8 GB per warm copy on zram), far below COPY_PEAK_BYTE
 - The per-plant time rose with copies (lib-test plant about 15 s at two copies, 16-21 s at three-four): the copies
   share CPUs; the third copy wins only while the plant phase dominates.
 - Next step: none needed to land; the gate and plants jobs named in the hand-back prove the head.
+
+## PLANTS-COPIES-WIDE-2 (continuation, branch `task/plants-copies-wide-2`)
+
+The CI red on 11c8b3a52 (`cbench_startup/startup_instr_c` 2249 > 2237, INSTR-REGRESS) is not this change. Evidence
+(keke ci-instr and mei ci-gate logs, 12-10): all five failing trains from 06:08 to 08:12 (da643d3db, cf75bf1f5,
+3e465d159, 6ec8deb9e, 656b582a7) contain HEAP-RELEASE-EMPTY (crates/boundary/src/heap.rs, runtime.rs). Three of
+them (da643d3db, cf75bf1f5, 656b582a7) do not contain this branch. The last green train, c9643705c at 05:27, has
+neither. Since then next changed only handoff/ files. The failing builds trace 101 start-up functions where the green
+one traced 100. This branch changes only xtask/src/plants.rs, docs and records. Reported to the coordinator
+(flag #10176). No code change in this run: clippy and static were clean on the inherited head, and the gate and
+plants were rerun on the final head.
+
+- Next step: none for this branch. The start-up count belongs to HEAP-RELEASE-EMPTY.
