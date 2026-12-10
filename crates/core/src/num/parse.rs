@@ -251,14 +251,40 @@ fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize,
     (v, i, over)
 }
 
-/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
-pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
-    if base == 1 || base > 36 {
-        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
-    }
+/// One integer subject sequence: the sign, where its digits start and end, the magnitude
+/// (saturated) and whether it overflowed.
+struct Run {
+    neg: bool,
+    start: usize,
+    end: usize,
+    mag: u64,
+    over: bool,
+}
+
+/// [`prefix`] then [`digits`]; `signed`: saturate at the `i64` bound of the sign, else at
+/// `u64::MAX`. The units examined lie at or before `end + 1`: the digits stop at `end`, and the
+/// prefix looks two units past a `0` at `i` (for an `x` or `b` and a digit after it) only when
+/// that `0` is a digit, so `end >= i + 1`.
+fn run<T: Unit>(s: &[T], base: u32, dialect: Dialect, signed: bool) -> Run {
     let (neg, start, b) = prefix(s, base, dialect);
-    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
+    let limit = match (signed, neg) {
+        (false, _) => u64::MAX,
+        (true, true) => 1u64 << 63,
+        (true, false) => i64::MAX as u64,
+    };
     let (mag, end, over) = digits(s, start, b, limit);
+    Run { neg, start, end, mag, over }
+}
+
+/// Whether a [`run`] over `head` decides the text that `head` starts (STRTOL-HEAD-PARSE): it is
+/// all of the text, or every unit the run examined (at or before `end + 1`) lies in it, so the
+/// whole text gives the same run.
+fn decided<T>(head: &[T], whole: bool, r: &Run) -> bool {
+    whole || r.end.saturating_add(1) < head.len()
+}
+
+fn signed_of(r: Run) -> ParsedInt<i64> {
+    let Run { neg, start, end, mag, over } = r;
     if end == start {
         return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
     }
@@ -267,6 +293,26 @@ pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64
     }
     let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
     ParsedInt { value, used: end, status: Status::Ok }
+}
+
+/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
+pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
+    if base == 1 || base > 36 {
+        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
+    }
+    signed_of(run(s, base, dialect, true))
+}
+
+/// [`parse_i64`] from a bounded head of the text, so a C string need not be measured first:
+/// `head` is the start of the text, `whole` whether it is all of it. `Some` is exactly what
+/// [`parse_i64`] gives on the whole text; `None` (the head may end inside the subject sequence
+/// or its look-ahead): parse the whole text.
+pub fn parse_i64_head<T: Unit>(head: &[T], whole: bool, base: u32, dialect: Dialect) -> Option<ParsedInt<i64>> {
+    if base == 1 || base > 36 {
+        return Some(ParsedInt { value: 0, used: 0, status: Status::InvalidBase });
+    }
+    let r = run(head, base, dialect, true);
+    decided(head, whole, &r).then(|| signed_of(r))
 }
 
 /// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
@@ -322,8 +368,20 @@ pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigne
     if base == 1 || base > 36 {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let (mag, end, over) = digits(s, start, b, u64::MAX);
+    unsigned_of(run(s, base, dialect, false))
+}
+
+/// [`parse_u64`] from a bounded head of the text, as [`parse_i64_head`].
+pub fn parse_u64_head<T: Unit>(head: &[T], whole: bool, base: u32, dialect: Dialect) -> Option<ParsedUnsigned> {
+    if base == 1 || base > 36 {
+        return Some(ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false });
+    }
+    let r = run(head, base, dialect, false);
+    decided(head, whole, &r).then(|| unsigned_of(r))
+}
+
+fn unsigned_of(r: Run) -> ParsedUnsigned {
+    let Run { neg, start, end, mag, over } = r;
     let parsed = if end == start {
         ParsedInt { value: 0, used: 0, status: Status::NoDigits }
     } else if over {

@@ -10,7 +10,7 @@
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
-use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, Status};
+use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_head, parse_i64_short, parse_u64, parse_u64_head, Dialect, FloatRange, Status};
 use niji::num::{self, Float, Format, Rounding, StdBit};
 use niji_kernel::Errno;
 use niji_legacy::mb_compat::Local;
@@ -461,6 +461,48 @@ fn short_path_agrees() {
     assert_eq!(parse_i64_short(b"-12x", 0, true), Some((-12, 3)));
     assert_eq!(parse_i64_short(b"name", 10, true), Some((0, 0)));
     assert_eq!(parse_i64_short(b"1234567890123456789", 10, true), None);
+    bounded_head_agrees();
+}
+
+/// Part of s8_1_c_0 (STRTOL-HEAD-PARSE): the strtol and strtoul families parse a bounded head
+/// of the text and measure the rest only when the head does not decide. A head that decides
+/// gives the whole text's value, end, status and sign at every cut, narrow and wide; a rule that
+/// trusted a head whose digits, or the prefix look-ahead after a `0`, run to the cut would stop
+/// the subject sequence short (`0x1f` cut after `0x` is `0`, end 1).
+fn bounded_head_agrees() {
+    let texts: [&[u8]; 22] = [b"0x1f", b"-0X7fz", b"0xg", b"0x", b"  0x1f", b"0b101", b"0b2", b"017", b"019", b"0",
+        b"\t\n -42 rest", b"+ 5", b"zz9", b"99999999999999999999", b"-9223372036854775809", b"9223372036854775807",
+        b"18446744073709551616", b"-18446744073709551615", b"", b"-", b"   ", b"00000000000000000000000000000017"];
+    let mut decided = 0;
+    for s in texts {
+        let w: Vec<i32> = s.iter().map(|&c| i32::from(c)).collect();
+        for base in [0u32, 2, 8, 10, 16, 36, 1, 37] {
+            for d in [Dialect::C99, Dialect::C23] {
+                let (fi, fu) = (parse_i64(s, base, d), parse_u64(s, base, d));
+                assert_eq!((parse_i64(&w[..], base, d), parse_u64(&w[..], base, d)), (fi, fu), "{s:?} wide, base {base}");
+                for cut in 0..=s.len() {
+                    let whole = cut == s.len();
+                    let heads = [(parse_i64_head(&s[..cut], whole, base, d), parse_u64_head(&s[..cut], whole, base, d)),
+                        (parse_i64_head(&w[..cut], whole, base, d), parse_u64_head(&w[..cut], whole, base, d))];
+                    for (i, u) in heads {
+                        assert!(!whole || (i.is_some() && u.is_some()), "{s:?} base {base}: the whole text always decides");
+                        if let Some(i) = i {
+                            assert_eq!(i, fi, "{s:?} base {base} {d:?} cut {cut}");
+                            decided += usize::from(!whole);
+                        }
+                        if let Some(u) = u {
+                            assert_eq!(u, fu, "{s:?} base {base} {d:?} cut {cut}, unsigned");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(decided > 500, "most cuts past a short number decide without the rest ({decided})");
+    // A unit outside the byte range ends the subject sequence in the wide head as in the whole text.
+    let w = [i32::from(b'4'), i32::from(b'2'), 0x0662, i32::from(b'7')];
+    assert_eq!(parse_i64_head(&w[..3], false, 10, Dialect::C99).map(|p| (p.value, p.used)), Some((42, 2)));
+    assert_eq!(parse_i64_head(&w[..2], false, 10, Dialect::C99), None, "digits up to the cut: undecided");
 }
 
 /// Part of s8_2_c_0 (strtod's bounded head, D-12.37).
