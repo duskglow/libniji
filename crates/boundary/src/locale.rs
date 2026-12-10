@@ -845,13 +845,12 @@ pub fn newlocale(mask: i32, name: Option<&[u8]>, base: usize) -> Result<usize, n
         gl::newlocale(&CSys, &Glue, cats, name, base_locale)?
     };
     // `base` is consumed: reuse its block (D-7.3).
-    if base != 0 && base != GLOBAL {
-        if let Some(w) = tb::locale_object(base) {
+    if base != 0 && base != GLOBAL
+        && let Some(w) = tb::locale_object(base) {
             fill(w, handle);
             refresh_views_of(base);
             return Ok(base);
         }
-    }
     match new_object(handle) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),

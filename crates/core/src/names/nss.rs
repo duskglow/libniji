@@ -375,13 +375,12 @@ impl Spec {
     /// Append `s`: in place while there is room, else ([`Spec::spill`]) in an allocation.
     /// `ENOMEM` without memory (the spec is unchanged then).
     pub fn push(&mut self, s: Step) -> Result<()> {
-        if self.more.is_empty() {
-            if let Some(slot) = self.inline.get_mut(self.len) {
+        if self.more.is_empty()
+            && let Some(slot) = self.inline.get_mut(self.len) {
                 *slot = s;
                 self.len = self.len.saturating_add(1);
                 return Ok(());
             }
-        }
         self.spill(s)
     }
 

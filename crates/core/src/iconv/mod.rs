@@ -270,11 +270,10 @@ pub fn builtin(name: Name<'_>) -> Option<Codec> {
     while rows != 0 {
         let i = usize::try_from(rows.trailing_zeros()).unwrap_or(usize::MAX);
         rows &= rows.wrapping_sub(1);
-        if let Some((n, c)) = name_row(i) {
-            if name.is(n) {
+        if let Some((n, c)) = name_row(i)
+            && name.is(n) {
                 return Some(c);
             }
-        }
     }
     None
 }
@@ -599,11 +598,10 @@ impl Codec {
     fn decode(self, input: &[u8], order: Option<Order>) -> Dec {
         let need = |n: usize| input.len() < n;
         // ASCII is itself in the byte codecs that contain it.
-        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_)) = (input.first(), self) {
-            if b < 0x80 {
+        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_)) = (input.first(), self)
+            && b < 0x80 {
                 return Dec::Char(u32::from(b), 1);
             }
-        }
         match self {
             Codec::Utf8 => decode_utf8(input),
             Codec::Ascii => match input.first() {
@@ -1115,13 +1113,12 @@ impl Conv {
         }
         let (n, lossy) = self.encode_char(c, buf, loc)?;
         // Only transliterations (lossy) that fit; a character the target encodes never gets here.
-        if let (true, Ok(len), Some(src)) = (lossy, u8::try_from(n), buf.get(..n)) {
-            if let Some(dst) = slot.bytes.get_mut(..n) {
+        if let (true, Ok(len), Some(src)) = (lossy, u8::try_from(n), buf.get(..n))
+            && let Some(dst) = slot.bytes.get_mut(..n) {
                 dst.copy_from_slice(src);
                 slot.char = c;
                 slot.len = len;
             }
-        }
         Some((n, lossy))
     }
 
@@ -1210,11 +1207,10 @@ fn translit(c: u32, loc: &Locale, mut all: impl FnMut(&mut dyn Iterator<Item = u
         }
         Ctype::C | Ctype::CUtf8 => {
             let mut d = [0u32; 32];
-            if let Some(len) = derived_translit(c, matches!(loc.ctype(), Ctype::CUtf8), &mut d) {
-                if let Some(n) = all(&mut d.iter().take(len).copied()) {
+            if let Some(len) = derived_translit(c, matches!(loc.ctype(), Ctype::CUtf8), &mut d)
+                && let Some(n) = all(&mut d.iter().take(len).copied()) {
                     return Some(n);
                 }
-            }
             all(&mut core::iter::once(u32::from(b'?')))
         }
     }

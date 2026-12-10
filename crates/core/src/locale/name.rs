@@ -42,12 +42,11 @@ pub fn parse(name: &[u8]) -> Parts<'_> {
 pub fn normalize_codeset(codeset: &[u8], out: &mut [u8]) -> usize {
     let mut n = 0;
     for &b in codeset {
-        if b.is_ascii_alphanumeric() {
-            if let Some(o) = out.get_mut(n) {
+        if b.is_ascii_alphanumeric()
+            && let Some(o) = out.get_mut(n) {
                 *o = b.to_ascii_lowercase();
                 n = n.saturating_add(1);
             }
-        }
     }
     n
 }
@@ -123,11 +122,10 @@ pub fn candidates<T>(parts: &Parts<'_>, mut f: impl FnMut(&[u8]) -> Option<T>) -
             }
             // A candidate is a path component (`dir/<candidate>/LC_*`): an empty one, `.` or
             // `..` would name the directory itself or its parent (D-7.7).
-            if ok && component(c.as_bytes()) {
-                if let Some(r) = f(c.as_bytes()) {
+            if ok && component(c.as_bytes())
+                && let Some(r) = f(c.as_bytes()) {
                     return Some(r);
                 }
-            }
         }
     }
     None

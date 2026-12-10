@@ -162,11 +162,10 @@ pub fn each_path<T>(nlspath: Option<&[u8]>, name: &[u8], locale: &[u8], mut f: i
     let mut buf = [0u8; PATH_MAX];
     let from_env = nlspath.filter(|p| !p.is_empty()).into_iter().flat_map(|p| p.split(|&b| b == b':'));
     for template in from_env.chain(DEFAULTS.iter().copied()) {
-        if let Some(n) = expand(template, name, locale, &mut buf) {
-            if let Some(r) = f(buf.get(..n).unwrap_or(&[])) {
+        if let Some(n) = expand(template, name, locale, &mut buf)
+            && let Some(r) = f(buf.get(..n).unwrap_or(&[])) {
                 return Some(r);
             }
-        }
     }
     None
 }

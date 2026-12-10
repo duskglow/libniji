@@ -1648,7 +1648,7 @@ fn a_pointer_past_a_slabs_last_block_is_invalid() {
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
     let pages = FakePages::new();
-    for &size in CLASSES.iter().filter(|&&n| SLAB % n != 0) {
+    for &size in CLASSES.iter().filter(|&&n| !SLAB.is_multiple_of(n)) {
         let b = heap.alloc(&CSys, &pages, size, ALIGN).unwrap();
         assert_eq!(b.usable, size);
         // The slab's tail: where block `SLAB / size` would start, inside the slab.

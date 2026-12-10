@@ -486,14 +486,12 @@ fn run<U: Unit, O: Out<U>>(cx: &Ctx<'_>, fmt: &[U], out: &mut O, depth: u8, inhe
             continue;
         }
         // A conversion right after the `%` (no flag, width or modifier, no inherited padding).
-        if cx.direct && inherit.is_none() {
-            if let Some(c) = fmt.get(i + 1).and_then(|u| u8::try_from(u.code()).ok()) {
-                if direct(cx, c, out, depth)? {
+        if cx.direct && inherit.is_none()
+            && let Some(c) = fmt.get(i + 1).and_then(|u| u8::try_from(u.code()).ok())
+                && direct(cx, c, out, depth)? {
                     i += 2;
                     continue;
                 }
-            }
-        }
         let start = i;
         let mut j = i + 1;
         let mut spec = Spec { pad: Pad::Default, upper: false, swap: false, width: None };
@@ -586,18 +584,17 @@ fn text_field<U: Unit>(cx: &Ctx<'_>, body: &mut Buf<U>, case: Case, spec: Spec, 
 /// A number with its natural width and default padding (module documentation); `alt` uses the
 /// locale's alternative digits when it has a symbol for `v`.
 fn number<U: Unit>(cx: &Ctx<'_>, v: i128, natural: usize, default: Pad, spec: Spec, alt: bool, out: &mut dyn Out<U>) -> Result<()> {
-    if alt {
-        if let Some(s) = i64::try_from(v).ok().and_then(|n| cx.time.alt_digit(n)) {
+    if alt
+        && let Some(s) = i64::try_from(v).ok().and_then(|n| cx.time.alt_digit(n)) {
             let mut body = Buf::new();
             text_units(s, || cx.text_enc(), &mut body)?;
             let fill = U::of(u32::from(if spec.pad == Pad::Zero { b'0' } else { b' ' }));
             return out.field(&[], spec.width.unwrap_or(0).saturating_sub(body.len()), fill, &body);
         }
-    }
     // Most fields are below 10000 (all but years past 9999 and `%s`): four digits at most,
     // worked out directly.
-    if let Ok(small) = u16::try_from(v) {
-        if small < 10_000 {
+    if let Ok(small) = u16::try_from(v)
+        && small < 10_000 {
             let all = [small / 1000, small / 100 % 10, small / 10 % 10, small % 10].map(|d| U::of(u32::from(d) + u32::from(b'0')));
             let skip = match small {
                 0..=9 => 3,
@@ -607,7 +604,6 @@ fn number<U: Unit>(cx: &Ctx<'_>, v: i128, natural: usize, default: Pad, spec: Sp
             };
             return signed_field(all.get(skip..).unwrap_or(&[]), false, natural, default, spec, out);
         }
-    }
     let mut digits = [0u8; 40];
     let mut n = 0usize;
     // 64-bit division for every value that fits (all but `%s` beyond `time_t`).

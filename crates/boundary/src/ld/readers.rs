@@ -515,11 +515,10 @@ extern "C" fn iterate(cb: usize, data: usize) -> i64 {
         let start = v.start_adds();
         let mut i = 0usize;
         while i < v.len0() {
-            if let Some(e) = v.entry(i) {
-                if let Some(r) = report(start, i, &e, cb, data) {
+            if let Some(e) = v.entry(i)
+                && let Some(r) = report(start, i, &e, cb, data) {
                     return r;
                 }
-            }
             i = i.wrapping_add(1);
         }
         if i < v.len() {
@@ -535,11 +534,10 @@ extern "C" fn iterate(cb: usize, data: usize) -> i64 {
 fn iterate_past(v: &View, start: u64, cb: usize, data: usize) -> i64 {
     let mut i = CAP;
     while i < v.len() {
-        if let Some(e) = v.entry_past(i) {
-            if let Some(r) = report(start, i, &e, cb, data) {
+        if let Some(e) = v.entry_past(i)
+            && let Some(r) = report(start, i, &e, cb, data) {
                 return r;
             }
-        }
         i = i.wrapping_add(1);
     }
     0

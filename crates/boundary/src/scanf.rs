@@ -176,12 +176,11 @@ impl Input<'static> for Wide<'_> {
     }
 
     fn finish(&mut self, used: usize) {
-        if used == 0 {
-            if let Some(u) = self.held.take() {
+        if used == 0
+            && let Some(u) = self.held.take() {
                 // One character given back; the stream keeps up to four.
                 let _ = sc::ungetwc(self.file, self.ext, u, self.enc);
             }
-        }
     }
 }
 

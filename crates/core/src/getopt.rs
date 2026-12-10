@@ -383,11 +383,10 @@ pub fn next<A: Args + ?Sized, L: Longs + ?Sized>(st: &mut State, args: &mut A, s
         if let Some(e) = boundary(st, args, spec.order) {
             return e;
         }
-        if let Some(table) = longs {
-            if let Some(e) = long_element(st, args, spec, table, long_only) {
+        if let Some(table) = longs
+            && let Some(e) = long_element(st, args, spec, table, long_only) {
                 return e;
             }
-        }
         st.cursor = 1;
     }
     letter(st, args, spec, longs, long_only)

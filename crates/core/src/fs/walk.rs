@@ -221,11 +221,10 @@ impl Levels {
 
     /// Close the deepest level.
     pub fn pop<S: Sys>(&mut self, sys: &S) {
-        if let Some(l) = self.stack.pop() {
-            if let Some(fd) = l.fd {
+        if let Some(l) = self.stack.pop()
+            && let Some(fd) = l.fd {
                 let _ = sys.close(fd);
             }
-        }
     }
 
     /// Close every level.
@@ -594,11 +593,10 @@ fn visit<F: FnMut(Event<'_>) -> Result<Action> + ?Sized>(path: &[u8], base: usiz
 
 /// `SkipSiblings` ends the listing of the innermost directory being read.
 fn apply(frames: &mut TryVec<Frame>, a: Action) -> Result<()> {
-    if a == Action::SkipSiblings {
-        if let Some(top) = frames.len().checked_sub(1).and_then(|t| frames.get_mut(t)) {
+    if a == Action::SkipSiblings
+        && let Some(top) = frames.len().checked_sub(1).and_then(|t| frames.get_mut(t)) {
             top.skip = true;
         }
-    }
     Ok(())
 }
 

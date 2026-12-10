@@ -966,11 +966,10 @@ fn complete(a: usize, v: KResult<usize>, b: &mut Batch) {
 fn finish(a: usize, v: KResult<usize>, b: &mut Batch) {
     let fd = lo32(w(rec(a), R_FD));
     let na = node_find(fd);
-    if let Some(na) = na {
-        if w(node(na), N_RUNNING) == a {
+    if let Some(na) = na
+        && w(node(na), N_RUNNING) == a {
             put(node(na), N_RUNNING, 0);
         }
-    }
     complete(a, v, b);
     if let Some(na) = na {
         schedule(na);
@@ -2236,12 +2235,11 @@ extern "C" fn helper_main(_: usize) -> usize {
         match wait {
             None => drain(&ring),
             Some(true) if DEAD.load(Acquire) == 0 => {
-                if let Err(e) = raw::io_uring_enter(ring.fd, 0, 1, ENTER_GETEVENTS) {
-                    if !matches!(e, Errno::EINTR | Errno::EAGAIN | Errno::EBUSY) {
+                if let Err(e) = raw::io_uring_enter(ring.fd, 0, 1, ENTER_GETEVENTS)
+                    && !matches!(e, Errno::EINTR | Errno::EAGAIN | Errno::EBUSY) {
                         let _g = lock();
                         abandon(&ring);
                     }
-                }
             }
             Some(_) => {}
         }

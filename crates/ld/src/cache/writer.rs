@@ -105,11 +105,10 @@ fn check(i: usize, e: &Entry<'_>) -> Result<(), WriteError> {
     if !name_ok(e.key) {
         return Err(WriteError::Key(i));
     }
-    if let Some(h) = e.hwcaps {
-        if !name_ok(h) {
+    if let Some(h) = e.hwcaps
+        && !name_ok(h) {
             return Err(WriteError::Hwcaps(i));
         }
-    }
     let dir = match e.hwcaps {
         None => e.path.strip_suffix(e.key).and_then(|d| d.strip_suffix(b"/")),
         // ldconfig makes no soname links in a glibc-hwcaps subdirectory, so such an entry names the file itself

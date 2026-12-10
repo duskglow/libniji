@@ -177,12 +177,11 @@ fn udp<S: Sys>(sys: &S, server: &Server, queries: &[&[u8]], res: &mut [Res], tim
         return Ok(());
     }
     for (q, r) in queries.iter().zip(res.iter()) {
-        if matches!(r, Res::Pending) {
-            if let Err(e) = sys.sendto(s.fd, q, MSG_NOSIGNAL, None) {
+        if matches!(r, Res::Pending)
+            && let Err(e) = sys.sendto(s.fd, q, MSG_NOSIGNAL, None) {
                 fail(res, e);
                 return Ok(());
             }
-        }
     }
     let deadline = now(sys).saturating_add(u64::from(timeout.max(1)).saturating_mul(1_000_000_000));
     let mut buf: TryVec<u8> = TryVec::new();
@@ -355,11 +354,10 @@ pub fn exchange<S: Sys>(sys: &S, t: &Transport<'_>, queries: &[&[u8]]) -> core::
                 }
             }
             for (i, r) in res.iter_mut().enumerate() {
-                if matches!(r, Res::NeedTcp) {
-                    if let Some(q) = queries.get(i) {
+                if matches!(r, Res::NeedTcp)
+                    && let Some(q) = queries.get(i) {
                         *r = tcp(sys, server, q, t.timeout).map_err(Failure::Os)?;
                     }
-                }
             }
             for (i, r) in res.into_iter().enumerate() {
                 match r {

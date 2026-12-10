@@ -262,12 +262,11 @@ impl State {
     /// unless the position is not known or the read claims more than the buffer holds.
     pub fn mark_window(&mut self, at: Option<u64>, r: &Result<usize>, len: usize) {
         self.win_known = false;
-        if let (Some(at), Ok(n)) = (at, r) {
-            if *n <= len.saturating_sub(RESERVE) {
+        if let (Some(at), Ok(n)) = (at, r)
+            && *n <= len.saturating_sub(RESERVE) {
                 self.win_known = true;
                 self.win_end = at;
             }
-        }
     }
 
     /// The next byte (`fgetc`, `__uflow`); `None` at end of input.

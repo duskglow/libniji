@@ -59,11 +59,10 @@ pub fn setmntent(path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize
 /// `endmntent(fp)`: closes the stream; 1 always (getmntent(3)), `errno` set when the close
 /// failed. NULL does nothing.
 pub fn endmntent(fp: usize) -> i32 {
-    if fp != 0 {
-        if let Err(e) = stdio::fclose(fp) {
+    if fp != 0
+        && let Err(e) = stdio::fclose(fp) {
             crate::errno::set(e);
         }
-    }
     1
 }
 
@@ -224,11 +223,10 @@ pub fn lookup(key: KResult<&[u8]>, field: usize) -> KResult<Option<usize>> {
                 return Ok(None);
             }
             at = at.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
-            if let Some(e) = mnttab::parse(&line)? {
-                if e.field(field) == key {
+            if let Some(e) = mnttab::parse(&line)?
+                && e.field(field) == key {
                     return own_fstab(&e).map(Some);
                 }
-            }
         }
     })();
     let _ = CSys.close(fd);

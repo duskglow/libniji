@@ -739,11 +739,10 @@ fn mem_write<E: Env>(env: &E, m: &mut MemStream, data: &[u8]) -> KResult<usize> 
     m.pos += n;
     if m.pos > m.len {
         m.len = m.pos;
-        if m.len < m.size && add_nul == 1 {
-            if let Some(b) = buf.get_mut(m.len) {
+        if m.len < m.size && add_nul == 1
+            && let Some(b) = buf.get_mut(m.len) {
                 *b = 0;
             }
-        }
     }
     Ok(n)
 }
@@ -762,11 +761,10 @@ pub fn mem_backing<E: Env>(env: &E, addr: usize, size: usize, m: &Mode, owned: b
         b'r' if old && m.write => (strlen(buf), 0),
         b'r' => (size, 0),
         b'w' => {
-            if old || (m.read && m.write) {
-                if let Some(b) = buf.first_mut() {
+            if (old || (m.read && m.write))
+                && let Some(b) = buf.first_mut() {
                     *b = 0;
                 }
-            }
             (0, 0)
         }
         _ => {
@@ -793,11 +791,10 @@ fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize
         g.cap = cap;
     }
     let buf = env.bytes(g.buf, g.cap);
-    if g.pos > g.filled {
-        if let Some(gap) = buf.get_mut(g.filled..g.pos) {
+    if g.pos > g.filled
+        && let Some(gap) = buf.get_mut(g.filled..g.pos) {
             niji::mem::fill(gap, 0);
         }
-    }
     if let Some(d) = buf.get_mut(g.pos..end) {
         niji::mem::copy(d, data);
     }
@@ -1115,11 +1112,10 @@ pub fn flush_all<E: Env>(env: &E) -> KResult<()> {
             if let Some((lock, ext)) = parts(env, file) {
                 lock.lock(env.sys(), env.tid());
                 let ext = env.ext_at(ext);
-                if ext.state.role == Role::Writing || matches!(ext.kind, Kind::Grow(_)) {
-                    if let Err(e) = flush(env, file, ext) {
+                if (ext.state.role == Role::Writing || matches!(ext.kind, Kind::Grow(_)))
+                    && let Err(e) = flush(env, file, ext) {
                         result = Err(e);
                     }
-                }
                 lock.unlock(env.sys(), env.tid());
             }
         });
@@ -2001,11 +1997,10 @@ fn short_copy(dst: &mut [u8], data: &[u8]) {
     if n > HALF {
         for at in [0, n.wrapping_sub(HALF)] {
             let end = at.wrapping_add(HALF);
-            if let (Some(a), Some(b)) = (dst.get_mut(at..end), data.get(at..end)) {
-                if let (Ok(a), Ok(b)) = (<&mut [u8; HALF]>::try_from(a), <&[u8; HALF]>::try_from(b)) {
+            if let (Some(a), Some(b)) = (dst.get_mut(at..end), data.get(at..end))
+                && let (Ok(a), Ok(b)) = (<&mut [u8; HALF]>::try_from(a), <&[u8; HALF]>::try_from(b)) {
                     *a = *b;
                 }
-            }
         }
     } else {
         niji::mem::copy(dst, data);
@@ -2026,11 +2021,10 @@ fn front_copy(dst: &mut [u8], data: &[u8]) {
     #[inline(always)]
     fn piece(d: &mut [u8], s: &[u8], at: usize) {
         let end = at.wrapping_add(HALF);
-        if let (Some(a), Some(b)) = (d.get_mut(at..end), s.get(at..end)) {
-            if let (Ok(a), Ok(b)) = (<&mut [u8; HALF]>::try_from(a), <&[u8; HALF]>::try_from(b)) {
+        if let (Some(a), Some(b)) = (d.get_mut(at..end), s.get(at..end))
+            && let (Ok(a), Ok(b)) = (<&mut [u8; HALF]>::try_from(a), <&[u8; HALF]>::try_from(b)) {
                 *a = *b;
             }
-        }
     }
     let n = data.len();
     if n > HALF && n <= FRONT_INLINE && dst.len() == n {

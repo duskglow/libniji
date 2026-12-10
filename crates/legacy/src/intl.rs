@@ -994,11 +994,10 @@ impl Resolution {
                 let hint = self.hints.get(hint_of(msgid));
                 let guess = hint.map_or(0, |x| x.load(Relaxed));
                 let found = m.find_in_hinted(h.bytes_at(a, w(P_INDEX.saturating_add(1))), msgid, guess);
-                if let (Some(x), Some(e)) = (hint, found) {
-                    if e.saturating_add(1) != guess {
+                if let (Some(x), Some(e)) = (hint, found)
+                    && e.saturating_add(1) != guess {
                         x.store(e.saturating_add(1), Relaxed);
                     }
-                }
                 found
             }
         };

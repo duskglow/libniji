@@ -843,11 +843,10 @@ pub fn sinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(n.neg, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
             return r;
         }
-    }
     approx(signed(mp::sinh_cosh(value(&n).abs()).0, n.neg), mode)
 }
 
@@ -868,11 +867,10 @@ pub fn cosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(false, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
             return r;
         }
-    }
     approx(mp::sinh_cosh(value(&n).abs()).1, mode)
 }
 
@@ -889,11 +887,10 @@ pub fn tanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > f64::from(F::PREC + 3) * 0.35 {
         return near_one(n.neg, false, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
             return r;
         }
-    }
     let (s, c) = mp::sinh_cosh(value(&n).abs());
     approx(signed(s.div(c), n.neg), mode)
 }
@@ -912,11 +909,10 @@ pub fn asinh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
     if cubic_tiny::<F>(&n) {
         return near_x(&n, false, mode); // x − x³/6
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
             return r;
         }
-    }
     let a = value(&n).abs();
     let one = Mp::from_i64(1);
     let a2 = a.sqr();
@@ -946,11 +942,10 @@ pub fn acosh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
     if v == one {
         return (float::zero(false), Status::OK);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
             return r;
         }
-    }
     let t = v.sub(one);
     let root = t.mul(Mp::from_i64(2).add(t)).sqrt();
     approx(mp::ln1p(t.add(root)), mode)

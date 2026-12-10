@@ -937,11 +937,10 @@ impl<T: ZeroValid, const N: usize> Spill<T, N> {
         if !self.wide.reserve(len.max(N.saturating_mul(2))) {
             return false;
         }
-        if first {
-            if let Some(w) = self.wide.slice_mut(N) {
+        if first
+            && let Some(w) = self.wide.slice_mut(N) {
                 w.copy_from_slice(&self.inline);
             }
-        }
         true
     }
 

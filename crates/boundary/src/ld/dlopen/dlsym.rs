@@ -174,11 +174,10 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
-    if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0 {
-        if let Some(a) = find_at_start(name, version) {
+    if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0
+        && let Some(a) = find_at_start(name, version) {
             return Some(a);
         }
-    }
     find_in_state(handle, name, version, caller)
 }
 

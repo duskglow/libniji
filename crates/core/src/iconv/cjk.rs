@@ -166,15 +166,12 @@ pub(super) fn decode(w: Which, input: &[u8]) -> Dec {
         return decode_four(input);
     }
     let r = usize::from(b0.wrapping_sub(s.lead_lo));
-    if let Some(&(off, first, last)) = part(&ROWS, s.rows).get(r) {
-        if (first..=last).contains(&b1) {
-            if let Some(&c) = part(&CELLS, s.cells).get(usize::from(off) + usize::from(b1 - first)) {
-                if c != 0 {
+    if let Some(&(off, first, last)) = part(&ROWS, s.rows).get(r)
+        && (first..=last).contains(&b1)
+            && let Some(&c) = part(&CELLS, s.cells).get(usize::from(off) + usize::from(b1 - first))
+                && c != 0 {
                     return Dec::Char(u32::from(c), 2);
                 }
-            }
-        }
-    }
     let map = part(&SKIP_ROW, s.skip_row).get(r).and_then(|&k| part(&SKIP1, s.skip1).get(usize::from(k)));
     let one = map.and_then(|m| m.get(usize::from(b1 / 32))).is_some_and(|&word| word & (1 << (b1 % 32)) != 0);
     Dec::Invalid(if one { 1 } else { 2 })
@@ -241,13 +238,12 @@ mod tests {
             let mut n = 0;
             for v in 0x80..=0xFFFFu32 {
                 let seq: Vec<u8> = if v < 0x100 { vec![u8::try_from(v).unwrap()] } else { v.to_be_bytes()[2..].to_vec() };
-                if let Dec::Char(c, len) = decode(w, &seq) {
-                    if len == seq.len() {
+                if let Dec::Char(c, len) = decode(w, &seq)
+                    && len == seq.len() {
                         n += 1;
                         let back = enc(w, c).unwrap();
                         assert_eq!(decode(w, &back), Dec::Char(c, back.len()), "{w:?} U+{c:04X}");
                     }
-                }
             }
             assert_eq!(n, n_want, "{w:?}: characters below four bytes");
         }

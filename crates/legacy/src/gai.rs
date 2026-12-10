@@ -830,14 +830,13 @@ pub fn getnameinfo<S: Sys>(ctx: &Ctx<'_, S>, sa: &[u8], flags: i32, want_host: b
             match netdb::host_by_addr(ctx, ip) {
                 Ok(h) => {
                     let mut name = h.name();
-                    if flags & NI_NOFQDN != 0 {
-                        if let (Some(d), Some(dot)) = (own_domain(ctx.sys), name.iter().position(|&c| c == b'.')) {
+                    if flags & NI_NOFQDN != 0
+                        && let (Some(d), Some(dot)) = (own_domain(ctx.sys), name.iter().position(|&c| c == b'.')) {
                             let tail = name.get(dot.saturating_add(1)..).unwrap_or(&[]);
                             if tail.eq_ignore_ascii_case(d.as_bytes()) {
                                 name = name.get(..dot).unwrap_or(name);
                             }
                         }
-                    }
                     out.host = Some(if flags & NI_IDN != 0 { idn_to_unicode(name, ctx.locale)? } else { TryVec::from_slice(name)? });
                 }
                 // Observed (`gai_down.c`): with or without NI_NAMEREQD, not the numeric form.

@@ -710,8 +710,7 @@ pub fn env_audit(root: &Path) -> Result<(), String> {
                         }
                         '}' => {
                             depth -= 1;
-                            if open.last().is_some_and(|o| o.2 == depth) {
-                                let (nm, st, _) = open.pop().unwrap();
+                            if let Some((nm, st, _)) = open.pop_if(|o| o.2 == depth) {
                                 spans.push((nm, st, n));
                             }
                         }

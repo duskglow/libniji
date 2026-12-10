@@ -119,6 +119,9 @@ as_conversions = "warn"
 mem_forget = "deny"
 # S8: allowed by default (tests); every library crate root denies it outside tests (clippy.toml).
 disallowed_methods = "allow"
+# clippy msrv 1.95.0 (#9093): `chunks_exact(N)` -> `as_chunks::<N>()` is left for its own change (108 sites; the
+# autofix does not compile where a chunk is passed through `try_into`); crates/rt already uses `as_chunks`.
+chunks_exact_to_as_chunks = "allow"
 
 [profile.dev]
 panic = "abort"

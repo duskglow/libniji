@@ -912,11 +912,10 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             }
             img.copy(p, t.s, len);
             // A noted object is a pointer: a COPY narrower than one is never written through.
-            if size >= 8 {
-                if let Some(k) = noted_copy(o, me, st.name, r.sym, memo) {
+            if size >= 8
+                && let Some(k) = noted_copy(o, me, st.name, r.sym, memo) {
                     img.noted_copy(k, p);
                 }
-            }
             Ok(false)
         }
         RelocKind::DtpMod | RelocKind::DtpOff | RelocKind::TpOff | RelocKind::TlsDesc if deferred => Ok(false),
@@ -1029,8 +1028,8 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
     for table in tables {
         for r in table.map_err(RelocError::Elf)?.into_iter().flatten() {
             // As `one` in this pass: only a reference bound to an IFUNC definition is written.
-            if quick_kind(r.kind) {
-                if let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
+            if quick_kind(r.kind)
+                && let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants) {
                     let t = t?;
                     if t.ifunc {
                         let s = img.call(t.s);
@@ -1038,7 +1037,6 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
                     }
                     continue;
                 }
-            }
             one::<A, I>(set, i, &loads, &r, true, text, img, unique, &vmemo, &mut answers)?;
         }
     }

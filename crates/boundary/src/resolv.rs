@@ -207,11 +207,10 @@ fn config_of(bytes: &mut [u8; STATE_SIZE], addr: usize) -> KResult<Config> {
     }
     let servers = st.servers(&v6)?;
     let mut c = st.config(servers, &search)?;
-    if c.servers.len() == 3 || c.search.len() == 6 {
-        if let Ok(full) = resolv::load(&CSys, PATH_RESCONF, env()) {
+    if (c.servers.len() == 3 || c.search.len() == 6)
+        && let Ok(full) = resolv::load(&CSys, PATH_RESCONF, env()) {
             resolv::extend(&mut c, &full)?;
         }
-    }
     Ok(c)
 }
 

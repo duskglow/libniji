@@ -1838,7 +1838,7 @@ pub(crate) unsafe fn headers_at(addr: usize, n: usize) -> &'static [[u64; niji_r
 /// The executable's program headers (`AT_PHDR`, `AT_PHNUM`), mapped by the kernel with it for
 /// the life of the process: `n` words at `addr`.
 pub(crate) fn program_headers(addr: usize, n: usize) -> &'static [u64] {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): the loaded program headers.
@@ -1884,7 +1884,7 @@ pub(crate) fn loaded(addr: usize, len: usize) -> &'static [u8] {
 /// the walk lists it) and, for the object holding a live frame's return address, as for
 /// [`loaded`].
 pub(crate) fn image_program_headers(addr: usize, n: usize) -> &'static [u64] {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): the loaded program headers.
@@ -2461,7 +2461,7 @@ pub(crate) fn store_words<const N: usize>(addr: usize, words: [usize; N]) {
 /// that stack). Crate-private contract: `addr` is 8-aligned, just below the top of the stack the
 /// caller passed, which `clone`'s contract makes writable memory the caller owns.
 pub(crate) fn store_words_user<const N: usize>(addr: usize, words: [usize; N]) -> KResult<()> {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return Err(Errno::EINVAL);
     }
     store_words(addr, words);
@@ -2528,7 +2528,7 @@ pub(crate) fn mapped_bytes(addr: usize, len: usize) -> &'static [u8] {
 #[allow(unsafe_code)]
 pub(crate) unsafe fn obj64<'a, T>(p: *const T) -> KResult<&'a [core::sync::atomic::AtomicUsize]> {
     let a = p.expose_provenance();
-    if a == 0 || a % 8 != 0 {
+    if a == 0 || !a.is_multiple_of(8) {
         return Err(Errno::EINVAL);
     }
     // UNSAFE(slice): see the function's contract.
@@ -2564,7 +2564,7 @@ pub(crate) unsafe fn opt_obj64<'a, T>(p: *const T) -> KResult<Option<&'a [core::
 #[allow(unsafe_code)]
 pub(crate) unsafe fn obj32<'a, T>(p: *const T) -> KResult<&'a [core::sync::atomic::AtomicU32]> {
     let a = p.expose_provenance();
-    if a == 0 || a % 4 != 0 {
+    if a == 0 || !a.is_multiple_of(4) {
         return Err(Errno::EINVAL);
     }
     // UNSAFE(slice): see the function's contract.
@@ -2618,7 +2618,7 @@ pub(crate) unsafe fn mutex<'a, T>(p: *const T) -> KResult<(&'a [core::sync::atom
         cold();
         return Err(Errno::EINVAL);
     }
-    if a % 8 != 0 {
+    if !a.is_multiple_of(8) {
         cold();
         return Err(Errno::EINVAL);
     }
@@ -2768,7 +2768,7 @@ pub(crate) fn named_bytes_mut(addr: usize, n: usize) -> Option<&'static mut [u8]
 /// the view stays valid for the life of the process; lock-free lookups and the writers (under
 /// the environment lock) share it through atomic accesses only.
 pub(crate) fn env_table_words(addr: usize, n: usize) -> &'static [core::sync::atomic::AtomicUsize] {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): the contract above.
@@ -2785,7 +2785,7 @@ pub(crate) fn env_table_words(addr: usize, n: usize) -> &'static [core::sync::at
 /// request is done; the library and the caller then share it through atomic accesses only).
 /// `None` for NULL or a misaligned address.
 pub(crate) fn named_words(addr: usize, n: usize) -> Option<&'static [core::sync::atomic::AtomicUsize]> {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -2802,7 +2802,7 @@ pub(crate) fn named_words(addr: usize, n: usize) -> Option<&'static [core::sync:
 /// view: it unmaps only when the setup fails, before a view exists, and in a `fork` child, where
 /// no other thread (and so no view) exists. `None` for 0 or a misaligned address.
 pub(crate) fn ring_words(addr: usize, n: usize) -> Option<&'static [core::sync::atomic::AtomicU32]> {
-    if addr == 0 || addr % 4 != 0 {
+    if addr == 0 || !addr.is_multiple_of(4) {
         return None;
     }
     // UNSAFE(slice): a kernel-shared mapping becomes atomic words (the contract above).
@@ -2947,7 +2947,7 @@ pub(crate) fn regoff_array(addr: usize, n: usize) -> Option<&'static mut [i32]> 
 /// (`gl_offs + gl_pathc`, or `we_offs + we_wordc`, entries). `None` for NULL or a misaligned
 /// address.
 pub(crate) fn result_vector(addr: usize, n: usize) -> Option<&'static [u64]> {
-    if addr == 0 || addr % 8 != 0 || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -3013,7 +3013,7 @@ pub(crate) unsafe fn fe_arg<'a, T>(p: *const T) -> FeArg<'a, T> {
 /// `old_block` allocated (`n` words, heap-aligned) and has not freed: the block is freed only
 /// once the caller's word no longer names it and no waiter is inside.
 pub(crate) fn old_cond_block<'a>(p: usize, n: usize) -> KResult<(&'a core::sync::atomic::AtomicU32, &'a [core::sync::atomic::AtomicU32])> {
-    if p == 0 || p % 4 != 0 {
+    if p == 0 || !p.is_multiple_of(4) {
         return Err(Errno::EINVAL);
     }
     // UNSAFE(slice): see the function's contract.

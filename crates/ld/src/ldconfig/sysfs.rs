@@ -139,11 +139,10 @@ impl<'s, S: Sys> SysFs<'s, S> {
 
     /// The descriptor [`Fs::read_at`] reads `path` through.
     fn reader(&mut self, path: &[u8]) -> Result<Fd, i32> {
-        if let Some((p, fd)) = &self.last {
-            if p.as_slice() == path {
+        if let Some((p, fd)) = &self.last
+            && p.as_slice() == path {
                 return Ok(*fd);
             }
-        }
         self.forget();
         let mut p = Vec::new();
         extend(&mut p, path).map_err(|_| ENOMEM)?;

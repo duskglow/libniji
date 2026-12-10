@@ -65,7 +65,7 @@ pub fn program(heads: &[[u64; PHDR_WORDS]], phdr_addr: usize) -> Program {
 /// [`program`] over `phnum` headers in a table of words; a header cut short at the table's end
 /// is not read.
 pub fn program_words(words: &[u64], phnum: usize, phdr_addr: usize) -> Program {
-    read_headers(words.chunks_exact(PHDR_WORDS).take(phnum).filter_map(|h| h.try_into().ok()), phdr_addr)
+    read_headers(words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum), phdr_addr)
 }
 
 #[inline(always)]
@@ -110,8 +110,8 @@ pub fn relro(words: &[u64], phnum: usize, phdr_addr: usize, page: usize) -> Opti
 /// program); for a kernel-started program without `PT_PHDR` it finds the bias from the ELF
 /// header in the image (D-27.18).
 pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option<(usize, usize)> {
-    let field = |h: &[u64], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
-    let h = words.chunks_exact(PHDR_WORDS).take(phnum).find(|h| h.first().is_some_and(|w| w & 0xffff_ffff == PT_GNU_RELRO))?;
+    let field = |h: &[u64; PHDR_WORDS], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
+    let h = words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum).find(|h| h.first().is_some_and(|w| w & 0xffff_ffff == PT_GNU_RELRO))?;
     relro_pages(field(h, 2).wrapping_add(bias), field(h, 5), page)
 }
 
@@ -127,9 +127,9 @@ pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option
 /// executable (DL-LIBC-START-BIAS-3).
 pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl FnOnce(usize) -> [u8; 64]) -> Option<usize> {
     const PHENT: u64 = 56;
-    let heads = || words.chunks_exact(PHDR_WORDS).take(phnum);
-    let ty = |h: &[u64]| h.first().map_or(0, |w| w & 0xffff_ffff);
-    let field = |h: &[u64], i: usize| h.get(i).copied().unwrap_or(0);
+    let heads = || words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum);
+    let ty = |h: &[u64; PHDR_WORDS]| h.first().map_or(0, |w| w & 0xffff_ffff);
+    let field = |h: &[u64; PHDR_WORDS], i: usize| h.get(i).copied().unwrap_or(0);
     if let Some(h) = heads().find(|h| ty(h) == PT_PHDR) {
         return Some(phdr.wrapping_sub(usize::try_from(field(h, 2)).ok()?));
     }
@@ -166,8 +166,8 @@ pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl 
 pub fn relro_pieces<E>(words: &[u64], phnum: usize, bias: usize, page: usize, mut protect: impl FnMut(usize, usize) -> Result<(), E>) -> Result<(), E> {
     const PT_LOAD: u64 = 1;
     let Some((from, len)) = relro_at(words, phnum, bias, page) else { return Ok(()) };
-    let field = |h: &[u64], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
-    for h in words.chunks_exact(PHDR_WORDS).take(phnum).filter(|h| h.first().is_some_and(|w| w & 0xffff_ffff == PT_LOAD)) {
+    let field = |h: &[u64; PHDR_WORDS], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
+    for h in words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum).filter(|h| h.first().is_some_and(|w| w & 0xffff_ffff == PT_LOAD)) {
         if let Some((at, n)) = relro_piece(from, from.wrapping_add(len), field(h, 2).wrapping_add(bias), field(h, 5), page) {
             protect(at, n)?;
         }
@@ -202,8 +202,8 @@ fn relro_pages(vaddr: usize, memsz: usize, page: usize) -> Option<(usize, usize)
 pub fn read_only(words: &[u64], phnum: usize, bias: usize, addr: usize) -> bool {
     const PT_LOAD: u64 = 1;
     const PF_W: u64 = 2;
-    let field = |h: &[u64], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
-    words.chunks_exact(PHDR_WORDS).take(phnum).any(|h| {
+    let field = |h: &[u64; PHDR_WORDS], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
+    words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum).any(|h| {
         let w0 = h.first().copied().unwrap_or(0);
         let start = field(h, 2).wrapping_add(bias);
         w0 & 0xffff_ffff == PT_LOAD && (w0 >> 32) & PF_W == 0 && addr >= start && addr.wrapping_sub(start) < field(h, 5)
@@ -473,7 +473,7 @@ mod tests {
         w.extend(phdr(PT_PHDR, 0x80, 0x1c0, 0x1c0, 8));
         w.extend(phdr(PT_TLS, 0x5000, 16, 32, 8));
         w.extend(phdr(PT_GNU_RELRO, 0x6000, 0x1000, 0x1000, 1));
-        let heads: Vec<[u64; PHDR_WORDS]> = w.chunks_exact(PHDR_WORDS).map(|h| h.try_into().unwrap()).collect();
+        let heads: Vec<[u64; PHDR_WORDS]> = w.as_chunks::<PHDR_WORDS>().0.to_vec();
         let p = program(&heads, 0x5555_0040);
         let tls = Some(TlsImage { addr: 0x5555_2000, filesz: 8, memsz: 64, align: 16 });
         assert_eq!(p, Program { tls, bias: 0x5555_0000, relro: Some((0x5555_3000, 0x2000)) }, "the first of each read type, no lookalike");

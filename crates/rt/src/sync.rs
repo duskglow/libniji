@@ -400,10 +400,8 @@ impl RawRwLock {
     /// word's new value.
     #[cold]
     fn sleep<S: Sys>(&self, sys: &S, s: u32, scope: Scope) -> u32 {
-        if s & RW_SLEEPERS == 0 {
-            if let Err(v) = self.state.compare_exchange(s, s | RW_SLEEPERS, Relaxed, Relaxed) {
-                return v;
-            }
+        if s & RW_SLEEPERS == 0 && let Err(v) = self.state.compare_exchange(s, s | RW_SLEEPERS, Relaxed, Relaxed) {
+            return v;
         }
         let _ = futex::wait(sys, &self.state, s | RW_SLEEPERS, scope);
         self.state.load(Relaxed)

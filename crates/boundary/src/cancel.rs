@@ -469,11 +469,10 @@ pub fn cleanup_routine(frame: KResult<&[AtomicUsize]>) {
 /// Act on a due cancellation request now (`pthread_testcancel` and the async-cancel-safe
 /// calls; filled in with the internal signal's handler).
 pub fn test_cancel() {
-    if let Ok(d) = thread::desc() {
-        if niji_rt::thread::cancel_due(d.cancel.load(Acquire)) {
+    if let Ok(d) = thread::desc()
+        && niji_rt::thread::cancel_due(d.cancel.load(Acquire)) {
             unwind(usize::MAX);
         }
-    }
 }
 
 /// A cancellation point's result (C0.2): if the call found a request due (`CANCEL_HIT`), the
@@ -485,11 +484,10 @@ pub fn test_cancel() {
 /// clear (a locked read-modify-write, ~20 cycles on every read/write/close) runs only when the
 /// bit is set (WL-RESID).
 pub fn point<T>(v: T) -> T {
-    if let Some(d) = thread::current() {
-        if d.cancel.load(Acquire) & CANCEL_HIT != 0 && d.cancel.fetch_and(!CANCEL_HIT, AcqRel) & CANCEL_HIT != 0 {
+    if let Some(d) = thread::current()
+        && d.cancel.load(Acquire) & CANCEL_HIT != 0 && d.cancel.fetch_and(!CANCEL_HIT, AcqRel) & CANCEL_HIT != 0 {
             unwind(usize::MAX);
         }
-    }
     v
 }
 
@@ -534,11 +532,10 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
         let mut p = [0usize; 12];
         ffi::niji_machine_plain_bounds(&mut p);
         for w in p.chunks_exact(3) {
-            if let [start, end, exit] = *w {
-                if start <= at && at < end {
+            if let [start, end, exit] = *w
+                && start <= at && at < end {
                     pc.store(exit, Relaxed);
                 }
-            }
         }
     }
 }
@@ -593,11 +590,10 @@ pub fn request(tp: usize) -> KResult<()> {
         }
         return Ok(());
     }
-    if niji_rt::thread::cancel_due(now) {
-        if let Ok(tid) = thread::tid_of(tp) {
+    if niji_rt::thread::cancel_due(now)
+        && let Ok(tid) = thread::tid_of(tp) {
             let _ = CSys.tgkill(CSys.getpid(), tid, SIG_INTERNAL);
         }
-    }
     Ok(())
 }
 

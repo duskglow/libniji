@@ -373,11 +373,10 @@ fn settime_thread(serial: usize, flags: i32, new: &Itimerspec) -> KResult<Itimer
         // `timer_set_while_the_helper_reads` under load).
         let took = r.get(RETRY).is_some_and(|w| w.swap(0, SeqCst) != 0);
         trace(4, usize::from(took));
-        if took {
-            if let Some(ep) = epoll() {
+        if took
+            && let Some(ep) = epoll() {
                 let _ = arm(ep, fd_of(r), serial, EPOLL_CTL_MOD);
             }
-        }
         // A setting, arming or disarming, clears the overrun count, as the reference's
         // timers do. The generation moves first: a helper that read the expirations of the
         // previous setting and stores their count after this point clears it again
@@ -484,12 +483,11 @@ fn publish(fd: Fd, function: usize, value: usize, attr: Option<&[AtomicUsize]>) 
     pthread::attr_copy(attr, attrs(r))?;
     // Only a notification on a caller-supplied stack can be queued and then abandoned
     // ([`abandoned`]), which needs a way to wake the helper.
-    if pthread::attr_decode(attrs(r)).stack.is_some() {
-        if let Err(e) = waker(ep) {
+    if pthread::attr_decode(attrs(r)).stack.is_some()
+        && let Err(e) = waker(ep) {
             pthread::attr_release(attrs(r));
             return Err(resource(e));
         }
-    }
     let serial = SERIAL.fetch_add(1, Relaxed).wrapping_add(1) & SERIAL_MASK;
     if let Err(e) = arm(ep, fd, serial, EPOLL_CTL_ADD) {
         pthread::attr_release(attrs(r));

@@ -75,11 +75,10 @@ pub(crate) fn char_before(mode: Mode, bytes: &[u8], p: usize) -> Option<u32> {
         Mode::Bytes => bytes.get(p - 1).map(|b| u32::from(*b)),
         Mode::Multi(_) => {
             for len in 1..=p.min(8) {
-                if let Unit::Char(c, n) = unit_at(mode, bytes.get(..p).unwrap_or(&[]), p - len) {
-                    if n == len {
+                if let Unit::Char(c, n) = unit_at(mode, bytes.get(..p).unwrap_or(&[]), p - len)
+                    && n == len {
                         return Some(c);
                     }
-                }
             }
             None
         }
@@ -260,13 +259,11 @@ impl CharSet {
         if self.classes.iter().any(|&k| in_class(mode, loc, c, class_of(k))) {
             return true;
         }
-        if !self.seq.is_empty() {
-            if let Order::At(v) = order(mode, loc, c) {
-                if self.seq.iter().any(|&(lo, hi)| lo <= v && v <= hi) {
+        if !self.seq.is_empty()
+            && let Order::At(v) = order(mode, loc, c)
+                && self.seq.iter().any(|&(lo, hi)| lo <= v && v <= hi) {
                     return true;
                 }
-            }
-        }
         if !self.equiv.is_empty() {
             let (pc, nc) = primary(mode, loc, c);
             for &e in self.equiv.iter() {
@@ -297,11 +294,10 @@ impl CharSet {
         let n: u32 = if mode.multibyte() { 128 } else { 256 };
         let mut t = [0u64; 4];
         for c in 0..n {
-            if self.compute(mode, loc, c) {
-                if let Some(w) = t.get_mut(usize::try_from(c >> 6).unwrap_or(0)) {
+            if self.compute(mode, loc, c)
+                && let Some(w) = t.get_mut(usize::try_from(c >> 6).unwrap_or(0)) {
                     *w |= 1 << (c & 63);
                 }
-            }
         }
         self.table = t;
     }

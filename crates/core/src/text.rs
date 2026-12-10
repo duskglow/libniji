@@ -506,8 +506,8 @@ fn mbs_lane<W: TryFrom<u32> + Copy>(input: &[u8], mut out: Option<&mut [W]>, cap
     let utf8 = enc == Encoding::Utf8;
     let (mut at, mut done) = (r.consumed, r.written);
     let finished = 'lane: loop {
-        if cap.saturating_sub(done) >= 8 {
-            if let Some(chunk) = input.get(at..at.saturating_add(8)).and_then(|c| <[u8; 8]>::try_from(c).ok()) {
+        if cap.saturating_sub(done) >= 8
+            && let Some(chunk) = input.get(at..at.saturating_add(8)).and_then(|c| <[u8; 8]>::try_from(c).ok()) {
                 let x = u64::from_le_bytes(chunk);
                 // No byte with its top bit set, and (the zero-byte test, exact once no top bit
                 // is set) no terminator.
@@ -524,7 +524,6 @@ fn mbs_lane<W: TryFrom<u32> + Copy>(input: &[u8], mut out: Option<&mut [W]>, cap
                     continue;
                 }
             }
-        }
         // Up to eight characters one at a time before the next eight-byte test (mixed text
         // would otherwise pay that test at every character).
         for _ in 0..8 {

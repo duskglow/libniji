@@ -897,7 +897,7 @@ pub unsafe fn find_str_n(h: *const i8, n: *const i8) -> KResult<Option<usize>> {
 // UNSAFE(slice): as for `find_str`, in units.
 #[allow(unsafe_code)]
 pub unsafe fn find_wcs(h: *const i32, needle: &[i32]) -> KResult<Option<usize>> {
-    if h.addr() % 4 != 0 {
+    if !h.addr().is_multiple_of(4) {
         // UNSAFE(slice): measuring the wide string under the caller's contract.
         // SAFETY: the caller's contract.
         let t = unsafe { wcsz(h) }?;

@@ -75,12 +75,11 @@ impl Sink for Rec {
     }
     fn bytes(&mut self, addr: usize, data: &[u8]) {
         // A text stored in pieces (a run, then its terminator) is one store.
-        if let Some(St::Bytes(arg, v)) = self.0.last_mut() {
-            if *arg * 16 + v.len() == addr {
+        if let Some(St::Bytes(arg, v)) = self.0.last_mut()
+            && *arg * 16 + v.len() == addr {
                 v.extend_from_slice(data);
                 return;
             }
-        }
         self.0.push(St::Bytes(addr / 16, data.to_vec()));
     }
     fn wide(&mut self, addr: usize, data: &[u32]) {

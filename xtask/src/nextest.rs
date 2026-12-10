@@ -583,11 +583,10 @@ pub fn run_hooked(cargo: &str, root: &std::path::Path, args: &[String], env: &[(
             let _ = echo.write_all(&l);
             let _ = echo.write_all(b"\n");
             let s = String::from_utf8_lossy(&l);
-            if on_start.is_some() && run_started(&s) {
-                if let Some(f) = on_start.take() {
+            if on_start.is_some() && run_started(&s)
+                && let Some(f) = on_start.take() {
                     f();
                 }
-            }
             tally.line(&s);
         }
     }

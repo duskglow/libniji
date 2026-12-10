@@ -31,11 +31,10 @@ fn jis0208(p: usize) -> u32 {
     if row == 12 || (88..=91).contains(&row) {
         return 0;
     }
-    if p <= 94 + 43 {
-        if let Some(&(_, c)) = JIS0208_CELLS.iter().find(|&&(q, _)| q == p) {
+    if p <= 94 + 43
+        && let Some(&(_, c)) = JIS0208_CELLS.iter().find(|&&(q, _)| q == p) {
             return c;
         }
-    }
     JIS0208.get(p).map_or(0, |&c| u32::from(c))
 }
 
@@ -196,12 +195,11 @@ mod tests {
         let twos = (0..=0xFFFFu16).map(|v| v.to_be_bytes().to_vec());
         for seq in ones.chain(twos) {
             for s in [seq.clone(), [vec![0x8F], seq].concat()] {
-                if let Dec::Char(c, len) = decode(&s) {
-                    if len == s.len() {
+                if let Dec::Char(c, len) = decode(&s)
+                    && len == s.len() {
                         assert_eq!(enc(c).as_deref(), Some(&s[..]), "U+{c:04X}");
                         n += 1;
                     }
-                }
             }
         }
         assert_eq!(n, 13167, "the characters the reference decodes");

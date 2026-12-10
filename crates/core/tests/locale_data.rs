@@ -627,11 +627,10 @@ impl MemFiles {
     fn origin(&self, d: Option<niji::locale::Data>) -> String {
         let Some(niji::locale::Data::File(f)) = d else { return "none".into() };
         let p = f.bytes().as_ptr();
-        if let Some(a) = self.files.get(niji::locale::ARCHIVE) {
-            if a.as_ptr_range().contains(&p) {
+        if let Some(a) = self.files.get(niji::locale::ARCHIVE)
+            && a.as_ptr_range().contains(&p) {
                 return "archive".into();
             }
-        }
         let key = self.files.iter().find(|(_, v)| v.as_ptr() == p).map(|(k, _)| String::from_utf8_lossy(k).into_owned()).unwrap();
         key.rsplit_once("/LC_").map(|(d, _)| d.trim_end_matches("/LC_MESSAGES").to_string()).unwrap()
     }

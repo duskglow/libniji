@@ -133,7 +133,7 @@ fn offsets_whole_elements() {
     }
     impl search::SortCompare for Wild {
         fn gt(&mut self, base: &[u8], a: usize, b: usize) -> bool {
-            let whole = |o: usize| o % self.size == 0 && o + self.size <= base.len() && base.len() % self.size == 0;
+            let whole = |o: usize| o.is_multiple_of(self.size) && o + self.size <= base.len() && base.len().is_multiple_of(self.size);
             self.bad += usize::from(!whole(a) || !whole(b));
             self.calls += 1;
             self.x = self.x.wrapping_mul(1_103_515_245).wrapping_add(12345);
@@ -188,7 +188,7 @@ fn elements_in_place() {
         let mut bad = 0usize;
         let mut check = |e: &[u8]| {
             let at = e.as_ptr().addr();
-            let ok = at >= lo && at + size <= hi && (at - lo) % size == 0 && e == &orig[at - lo..at - lo + size];
+            let ok = at >= lo && at + size <= hi && (at - lo).is_multiple_of(size) && e == &orig[at - lo..at - lo + size];
             bad += usize::from(!ok);
         };
         sort_stable(&mut v, size, &mut |a, b| {

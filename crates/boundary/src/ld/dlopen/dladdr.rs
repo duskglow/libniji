@@ -372,11 +372,10 @@ pub(super) fn keep_start_paths(l: &mut Loader) {
         // A link map the start named keeps the path the start found the object by (DL-NAME-PATH-2;
         // its `$ORIGIN` came from the program's, which a search again may not know).
         let linked = l.nodes[i].l_ld != 0 && l.nodes[i].l_name != 0 && c_string(l.nodes[i].l_name).contains(&b'/');
-        if (linked && out.push(c_string(l.nodes[i].l_name))) || start_path(l, i, &mut out) {
-            if let Some(span) = l.keep(out.as_bytes()) {
+        if ((linked && out.push(c_string(l.nodes[i].l_name))) || start_path(l, i, &mut out))
+            && let Some(span) = l.keep(out.as_bytes()) {
                 l.nodes[i].path = span;
             }
-        }
         given_name(l, i);
     }
 }

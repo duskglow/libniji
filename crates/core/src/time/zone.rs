@@ -235,12 +235,11 @@ impl Rule {
                 return Some([(i128::from(s), true), (i128::from(slot.end.load(Relaxed)), false)]);
             }
             let [(s, _), (e, _)] = self.changes(year, &[])?;
-            if let (Ok(s), Ok(e)) = (i64::try_from(s), i64::try_from(e)) {
-                if s != i64::MIN {
+            if let (Ok(s), Ok(e)) = (i64::try_from(s), i64::try_from(e))
+                && s != i64::MIN {
                     slot.end.store(e, Relaxed);
                     slot.start.store(s, Release);
                 }
-            }
             return Some([(s, true), (e, false)]);
         }
         let day = i128::from(DAY);
@@ -487,11 +486,10 @@ impl Zone {
                 _ => self.base,
             };
         }
-        if n == self.trans.len() {
-            if let Some(r) = self.rule {
+        if n == self.trans.len()
+            && let Some(r) = self.rule {
                 return r.at(t, &self.rule_years);
             }
-        }
         self.trans.get(n - 1).and_then(|&(_, i)| self.types.get(usize::from(i))).copied().unwrap_or(self.base)
     }
 
@@ -610,8 +608,8 @@ impl Zone {
             }
         }
         let last = self.trans.last().map(|&(tt, _)| i128::from(tt));
-        if let Some(r) = self.rule.filter(|r| r.dst.is_some()) {
-            if last.is_none_or(|l| b >= l) {
+        if let Some(r) = self.rule.filter(|r| r.dst.is_some())
+            && last.is_none_or(|l| b >= l) {
                 let lo = last.map_or(a, |l| a.max(l));
                 let (y0, y1) = (year_of(lo).saturating_sub(1), year_of(b).saturating_add(1));
                 let mut y = y0;
@@ -624,7 +622,6 @@ impl Zone {
                     y = y.saturating_add(1);
                 }
             }
-        }
         let all = out.as_mut_slice();
         all.sort_unstable();
         let mut dedup = InlineVec::<i128, SPAN>::new();
@@ -714,11 +711,10 @@ impl Zone {
     /// [`Zone::resolve_in`]; `fast`: whether the shortcuts may answer (false: always the full
     /// search, the reference the tests compare the shortcuts with).
     fn resolve_by(&self, f: &Fields, isdst: i32, mut c: Option<&mut Period>, fast: bool) -> Result<(i64, Local)> {
-        if fast && self.leaps.is_empty() {
-            if let Some(r) = self.resolve_small(f, isdst, c.as_deref_mut()) {
+        if fast && self.leaps.is_empty()
+            && let Some(r) = self.resolve_small(f, isdst, c.as_deref_mut()) {
                 return r;
             }
-        }
         // The seconds are elapsed time after the other fields' instant (as glibc).
         let l = Fields { second: 0, ..*f }.seconds();
         if i64::try_from(l + i128::from(f.second)).is_err() {
@@ -773,11 +769,10 @@ impl Zone {
             if (i == 0 || t >= s) && e.is_none_or(|e| t < e) {
                 cands.push((t, k))?;
             }
-            if let (Some(e), Some(next)) = (e, segs.get(i + 1)) {
-                if gap.is_none() && t >= e && l - i128::from(next.2.offset) < e {
+            if let (Some(e), Some(next)) = (e, segs.get(i + 1))
+                && gap.is_none() && t >= e && l - i128::from(next.2.offset) < e {
                     gap = Some(t);
                 }
-            }
         }
         let cands = cands.as_mut_slice();
         cands.sort_unstable_by_key(|c| c.0);
