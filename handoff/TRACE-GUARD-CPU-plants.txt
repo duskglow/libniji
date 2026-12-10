@@ -1,0 +1,9 @@
+# TRACE-GUARD-CPU plants: cargo xtask plants handoff/TRACE-GUARD-CPU-plants.txt --dir <RAM dir>
+# tools/hottext/guard.py, the trace guard of runner.sh; the tests: xtask hottext::tests (the guard and runner tests).
+progress-ignored | tools/hottext/guard.py | lit:last_cpu, last_t = used, now ==> last_cpu = used | cargo test -p xtask -- hottext::tests::trace_guard | msg:a trace slowed to CPU bursts did not complete
+idle-never | tools/hottext/guard.py | lit:elif now - last_t >= IDLE: ==> elif False: | cargo test -p xtask -- hottext::tests::trace_guard | msg:a hung trace was not ended as hung
+kill-leader-only | tools/hottext/guard.py | lit:os.kill(p, signal.SIGKILL) ==> os.kill(sid, signal.SIGKILL) | cargo test -p xtask -- hottext::tests::trace_guard | msg:outlived it
+session-leader-only | tools/hottext/guard.py | lit:if st and st[1] == sid: ==> if st and int(d) == sid: | cargo test -p xtask -- hottext::tests::trace_guard | msg:outlived it
+ceiling-never | tools/hottext/guard.py | lit:if used >= CPU: ==> if used >= CPU * 1000: | cargo test -p xtask -- hottext::tests::trace_guard | msg:did not meet the CPU ceiling
+backstop-never | tools/hottext/guard.py | lit:if why is None and now - t0 >= WALL: ==> if why is None and now - t0 >= WALL * 1000: | cargo test -p xtask -- hottext::tests::trace_guard | msg:past the wall backstop was not ended
+status-lost | tools/hottext/guard.py | lit:sys.exit(rc if rc >= 0 else 128 - rc) ==> sys.exit(0) | cargo test -p xtask -- hottext::tests:: | msg:a failed trace did not fail the wait

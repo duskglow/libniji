@@ -1539,4 +1539,70 @@ traces_wait
         assert_eq!(same, ("a\n".to_string(), old), "put_changed rewrote a file whose bytes did not change");
         assert_eq!(changed.0, "b\n", "put_changed did not write new bytes");
     }
+    #[test]
+    fn trace_guard_ends_a_hung_trace_and_never_a_slow_one() {
+        // TRACE-GUARD-CPU (no spec clause: build tooling): runner.sh runs each trace under
+        // tools/hottext/guard.py, which ends a trace by the CPU time of its process tree, never by load.
+        // Fake tracers (HOTTEXT_GDB) with small limits: a tracer blocked with a child in its session
+        // (no CPU progress for HOTTEXT_GUARD_IDLE) is ended, its child too, and fails the wait with the
+        // guard's reason; a tracer slowed to short CPU bursts 0.5 s apart runs for more than twice the
+        // idle window and completes (a wall-clock guard of that window would end it; the 0.5 s gap
+        // against the 3 s window is the margin for a loaded host); a spinning tracer meets the CPU
+        // ceiling; a slow tracer past the wall backstop is ended. Each fake ends by itself within 30 s
+        // if the guard misses it (hang guard only; the assertions read the outcome, never a duration).
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let here = root.join("tools/hottext");
+        let tmp = root.join(format!("target/xtask-guard-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let burst = "i=0; while [ $i -lt 20000 ]; do i=$((i + 1)); done";
+        let slow = format!("for n in $(seq 14); do {burst}; sleep 0.5; done");
+        let cases: [(&str, String, &[(&str, &str)]); 4] = [
+            ("hang", "sleep 30 & echo $! > \"$WORK/kid\"; wait".to_string(), &[]),
+            ("slow", slow.clone(), &[]),
+            ("spin", "while [ $SECONDS -lt 30 ]; do :; done".to_string(), &[("HOTTEXT_GUARD_CPU", "1")]),
+            ("backstop", slow, &[("HOTTEXT_GUARD_WALL", "2")]),
+        ];
+        let driver = "set -eu\nwork=$1; here=$2\n. \"$here/runner.sh\"\nrun_traced \"$work/names\" \"$work/gdb.log\" LANG=C -- ./prog\ntraces_wait\n";
+        let results: Vec<(String, bool, String, std::path::PathBuf)> = std::thread::scope(|s| {
+            let hs: Vec<_> = cases
+                .iter()
+                .map(|(name, body, envs)| {
+                    let work = tmp.join(name);
+                    let here = &here;
+                    s.spawn(move || {
+                        std::fs::create_dir_all(&work).unwrap();
+                        let fake = format!("WORK='{}'\n{body}\nprintf 'done\\n' > \"$HOT_TEXT_OUT\"\n", work.display());
+                        std::fs::write(work.join("fake-gdb"), fake).unwrap();
+                        let o = std::process::Command::new("bash")
+                            .args(["-c", driver, "driver"])
+                            .arg(&work)
+                            .arg(here)
+                            .env("HOTTEXT_GDB", format!("bash {}", work.join("fake-gdb").display()))
+                            .env("HOTTEXT_GUARD_IDLE", "3")
+                            .env("HOTTEXT_GUARD_POLL", "0.2")
+                            .envs(envs.iter().copied())
+                            .output()
+                            .expect("bash runs tools/hottext/runner.sh");
+                        (name.to_string(), o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned(), work)
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let get = |n: &str| results.iter().find(|r| r.0 == n).unwrap();
+        let (_, ok, err, work) = get("hang");
+        let kid = std::fs::read_to_string(work.join("kid")).unwrap();
+        let kid_stat = std::fs::read_to_string(format!("/proc/{}/stat", kid.trim())).unwrap_or_default();
+        let kid_alive = kid_stat.rsplit_once(") ").is_some_and(|(_, rest)| !rest.starts_with('Z'));
+        let (_, slow_ok, slow_err, slow_work) = get("slow");
+        let slow_names = std::fs::read_to_string(slow_work.join("names")).unwrap_or_default();
+        let (_, spin_ok, spin_err, _) = get("spin");
+        let (_, back_ok, back_err, _) = get("backstop");
+        std::fs::remove_dir_all(&tmp).unwrap();
+        assert!(!ok && err.contains("trace failed (rc 124)") && err.contains("no CPU progress"), "guard: a hung trace was not ended as hung: {err}");
+        assert!(!kid_alive, "guard: the hung trace's child {} outlived it", kid.trim());
+        assert!(slow_ok && slow_names == "done\n", "guard: a trace slowed to CPU bursts did not complete: {slow_err}");
+        assert!(!spin_ok && spin_err.contains("CPU ceiling"), "guard: a spinning trace did not meet the CPU ceiling: {spin_err}");
+        assert!(!back_ok && back_err.contains("wall backstop"), "guard: a trace past the wall backstop was not ended: {back_err}");
+    }
 }
