@@ -24,7 +24,12 @@ judged as a serial run judges it; a copy that stops (refused, baseline failed) s
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
 at the measured per-copy peak (`COPY_PEAK_BYTES` in `plants.rs`, 14 GiB), the file has two plants or more, and the
 job may use 8 CPUs or more (`SPLIT_CPUS`) or the file has more than 5 plants (`SPLIT_PLANTS`: two copies share a
-small slot's CPUs, so the split pays only over enough plants); else one. "The RAM this job may use" is
+small slot's CPUs, so the split pays only over enough plants); else one. Where two qualify, auto runs more when each
+copy gets 4 CPUs (`CPUS_PER_COPY`) and 3 plants (`PLANTS_PER_COPY`) and the RAM holds them all, up to three
+(`AUTO_MAX_COPIES`), unless a plant reads the products: a 12-CPU slot runs three copies of a file of 9 plants or more
+that reads none (PLANTS-COPIES-WIDE: there three copies took 19% and 43% less wall time than two, four took 14% and
+25% more than three; with one product-reading plant the copy that builds the products was the longest and three
+copies took 6% more than two; `handoff/PLANTS-COPIES-WIDE.md`). "The RAM this job may use" is
 the smallest of `NIJI_PLANTS_RAM_GB` (GiB: a role's RAM budget, set by whoever starts the job), the `memory.max` of
 the job's cgroup and every cgroup above it, and `MemAvailable`; none known means one copy. Measured wall time and peak
 RAM, serial against two copies: `handoff/PLANTS-COPIES.md`.
@@ -131,6 +136,20 @@ After a plant that rebuilt the products, the next plant whose command reads them
 used and its layout (`build: the baseline products (layout ungrouped), not rebuilt`, `rebuilt with the mutant,
 layout ungrouped, in <n>s`, or `none (its command reads no products)`).
 
+**Only the products the command reads** (SO-MUTANT-PRODUCTS, D-X.214). A plant rebuilt with its mutant on an ungrouped
+layout rebuilds only the product groups its command reads (`cargo xtask so --products <set>`; the groups are `libc`,
+`ld`, `libs` (the placeholder libraries and libresolv.so.2), `libm` and `tools`): when the command is made of `cargo
+test`s of named `--test` targets only, the tool reads each target and the files it includes (its support directories,
+`#[path]` modules) and takes `libc` and every group the text names (the interpreter, libm, a placeholder library, a
+tool); a unit test, another command or a target that names `conformance` is unsure, and unsure is the full build. The
+other products stay as the baseline built them; the partial set lists them in `target/niji/.products-baseline` and
+its manifest's profile line names the set, so it is never imported or cached. The command runs under a read watcher
+on `target/niji` (`tools/so_reads.py`): a command that opens a product the partial build left (or a file the watcher
+could not place), or that could not be watched, is not judged on that run. The plant's line says so (`its command (rc N) read 1 product(s) left from the
+baseline (libm.so.6): the products rebuilt in full with the mutant ... and the command run again`), and its verdict
+is the second run's. A traced plant, a copy whose products hold an earlier mutant and a baseline that is not a
+finished full set of this build always rebuild in full.
+
 **Which copies build the products** (PLANTS-PRODUCTS-ONCE). A command *reads* the products when it may use them
 (above), measures the layout, or is a `cargo test` of unit tests (`--lib`, `--bin`, `--bins`) that may read them by
 the rule `cargo xtask affected` orders the gate's steps with (an xtask unit test whose text joins a products path,
@@ -172,7 +191,19 @@ them) still does so, in the plant's layout. The baseline builds once per layout 
 itself, so a value in the caller's environment does not matter. A baseline command that fails on the ungrouped
 build says so: if it measures the layout, mark its plants `layout:traced`.
 
-Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above).
+**xtask's tests unoptimised** (XTASK-PLANT-BUILD-OPT, D-X.212). A plant command that is one `cargo test -p xtask`
+with a test name filter (or of `--test` targets only) runs as `cargo --config profile.dev.package.xtask.opt-level=0
+test ...`, its baseline too; the workspace profile (opt-level 2, which the gate uses) is unchanged, and the
+unoptimised build gets its own artefacts in the copy's `target/`. Each mutant recompiles xtask, and a filtered run's
+tests are short, so the build dominates: on 6 mutants (Haswell-EP, 12 CPUs) build plus tests took a median 20.4 s wall and
+19 CPU s against 56.0 s and 226 CPU s at opt-level 2 (handoff/XTASK-PLANT-BUILD-OPT.md). Some xtask tests run up to
+7 times slower unoptimised (739 s against 98 s), so the unoptimised baseline (`baseline-<n>-unoptimised.log`, limit
+150 s) is kept only when it passes and its tests (libtest's `finished in`, summed) took at most 20 s; otherwise the
+run says why and the baseline and the plants run the command as written. The run names the commands in one line
+(`plants: xtask tests: ...`) and each baseline line says which way it ran. A whole unit-test run, several commands
+or another package run as written.
+
+Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `baseline-<n>-unoptimised.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above).
 `CARGO_TARGET_DIR` is removed from the commands' environment, so the copy builds into its own `target/`.
 
 ## The plants file
@@ -200,6 +231,15 @@ id | path | pattern | cmd
   reached only from C programs: `cargo xtask affected --only conformance:<prog> --with-exports --run`; a failed program's
   status and the last 40 lines of its stdout and stderr are on the console (D-X.27), so `msg:` can name the program's own
   failure message. A `cmd` may contain ` | `, but a job's output should not be piped.
+  **A plant's command should not use `--release`; use the dev profile (no profile flag)** (PLANTS-RELEASE-TEST-PROFILE,
+  D-X.211). The release profile links with fat LTO in one codegen unit, so every mutant recompiles and fat-links its
+  test binary: one `niji-math` plant (`cargo test -p niji-math --lib -- wide_core::tests`) measured 219 CPU s and 222 s
+  of build per mutant (two plants each, Haswell-EP) with `--release`, 18 CPU s and 10 s in the dev profile (which builds `niji`, `niji-boundary` and
+  `niji-math` at opt-level 2 with debug assertions), and 82 to 94 CPU s and 26 to 35 s in a release profile without LTO, with 16
+  codegen units and incremental builds; all three caught the mutant. The tool prints `WARN-RELEASE` for a plant whose
+  command uses `--release`, `-r` or `--profile release`, and repeats it in the hand-back WARN list. The dev profile keeps overflow checks on, so a mutant may fail its test
+  earlier with `attempt to ... with overflow` instead of the assertion a `--release` run showed: name both in `msg:`
+  (one of the 13 replayed LIBM-LD-HEADS-ON-CORES plants did this).
 - The last field:
   - `msg:<regex>` (a `grep -E` regular expression): the failing test or message the plant must produce. Name the
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).

@@ -1,0 +1,13 @@
+{"task": "SELECT-LD-EXEC-STACK",
+ "result": "premise gone: on next the direct tier already selects niji-ld::exec_stack (and all 27 niji-ld ld.so-running targets) for every crates/boundary/src/ld/*.rs (fixed by 8bbc0a1bb, AFFECTED-SELECTION-FOLLOWUPS); 3 plants CAUGHT, no code change",
+ "branch": "task/select-ld-exec-stack",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "select-ld-exec-stack-gate"}, {"host": "keke", "label": "select-ld-exec-stack-plants"}],
+ "rulings": [],
+ "informational": [
+   "8 niji-ld targets (cache_write, dlopen_rules, elf_readelf_parity, elf_reader, elf_tables, ldconfig, symbols, unique_table) are not selected by ld/ changes, correctly: they test niji-ld library code in process or against system tools, never a product built from boundary::ld",
+   "the ldconfig and localedef products compile boundary::ld helpers, but no test target runs either built binary: a coverage gap, not a selection gap",
+   "cargo xtask plants prints 'caught by no test the log names' for a plant whose command is 'cargo xtask affected --run --only <t>' even when the log has 'FAILED: niji-ld::exec_stack <test>' lines"
+ ],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "premise gone; selection already correct on next", "before": null, "after": null, "unit": null, "measured": true}]}

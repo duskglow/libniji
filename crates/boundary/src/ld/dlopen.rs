@@ -1298,7 +1298,7 @@ impl Loader {
 
 /// The mapped range of `o`: lowest and highest run-time address of its `PT_LOAD`s.
 fn range(o: &Obj<'_>) -> (usize, usize) {
-    let loads = || o.elf.program_headers().filter(|p| p.p_type == pt::LOAD);
+    let loads = || o.elf().program_headers().filter(|p| p.p_type == pt::LOAD);
     let lo = loads().map(|p| p.vaddr).min().unwrap_or(0);
     let hi = loads().map(|p| p.vaddr.saturating_add(p.memsz)).max().unwrap_or(0);
     let at = |v: u64| usize::try_from(o.bias.wrapping_add(v)).unwrap_or(0);
@@ -1308,7 +1308,7 @@ fn range(o: &Obj<'_>) -> (usize, usize) {
 /// Fill node `i` of `o`, not yet linked.
 fn describe(l: &mut Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u64), prefix: bool) {
     let (lo, hi) = range(o);
-    let dynv = o.elf.find(pt::DYNAMIC).map_or(0, |p| p.vaddr);
+    let dynv = o.elf().find(pt::DYNAMIC).map_or(0, |p| p.vaddr);
     let prev = if i == 0 { 0 } else { l.node_addr(i.wrapping_sub(1)) };
     if let Some(node) = l.nodes.get_mut(i) {
         // A start-time node the start linked (DL-23) keeps its public prefix: the chain a debugger
@@ -1342,7 +1342,7 @@ fn start_object(k: usize, interp: usize) -> Option<(Obj<'static>, Object<'static
         // Its static block, so a `dlopen`ed object's TLS relocation against one of its
         // symbols finds the place (DL-16d).
         let tls = elf.find(pt::TLS).and_then(|ph| super::initial_place(w[2].wrapping_add(ph.vaddr)));
-        let mut o = Obj::new(elf, dynm, w[2], b"", tls);
+        let mut o = Obj::new(dynm, w[2], b"", tls);
         o.name = if k == 0 { b"" } else { o.soname.unwrap_or(b"") };
         o
     };
@@ -1362,7 +1362,7 @@ fn adopt(k: usize, interp: usize, o: &mut Obj<'static>) {
         o.name = Native::INTERP.as_bytes();
         o.tls = None;
     } else {
-        o.tls = o.elf.find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr)));
+        o.tls = o.elf().find(pt::TLS).and_then(|ph| super::initial_place(o.bias.wrapping_add(ph.vaddr)));
         o.name = if k == 0 { b"" } else { o.soname.unwrap_or(b"") };
     }
 }
@@ -1518,7 +1518,7 @@ fn adopt_tls(l: &mut Loader, n: usize, interp: usize) -> bool {
     }
     for (k, o) in objs.iter().enumerate() {
         if k != interp {
-            mods[k] = o.elf.find(pt::TLS).map(|ph| Module::of(&ph));
+            mods[k] = o.elf().find(pt::TLS).map(|ph| Module::of(&ph));
         }
     }
     if ltls::layout::<Native>(&mods[..n], &mut placed[..n], INITIAL_TAIL, super::tls::surplus_bytes()).is_err() {
@@ -2550,7 +2550,7 @@ fn candidate(l: &mut Loader, path: &[u8], given: &'static [u8], k: usize, search
         super::readers::count_unmapped(1);
         return Some(Found::Full(NO_ROOM));
     };
-    let o = Obj::new(elf, dynm, loaded.bias, given, None);
+    let o = Obj::new(dynm, loaded.bias, given, None);
     report_nonshared(&elf, shown);
     l.objs.set(k, o);
     l.syms.set(k, sym);
@@ -2961,10 +2961,10 @@ fn place_tls(l: &mut Loader, base: usize, k: usize, new: &mut super::NewTls) -> 
     let (lo, hi, tp_align) = super::surplus();
     for i in base..k {
         let Some(mut o) = l.objs_upto(k).get(i).copied() else { continue };
-        let Some(ph) = o.elf.find(pt::TLS) else { continue };
+        let Some(ph) = o.elf().find(pt::TLS) else { continue };
         let m = Module::of(&ph);
         let refused = |l: &Loader| fail_parts(&[l_path_static(l, i), b": ", Refusal::StaticTls.text()]);
-        if !ltls::image_in_load(&o.elf, &m) {
+        if !ltls::image_in_load(o.elf(), &m) {
             return Err(fail_parts(&[l_path_static(l, i), b": ", Refusal::Malformed.text()]));
         }
         if thread_walk(l) == 0 {

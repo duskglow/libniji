@@ -1,0 +1,21 @@
+{
+ "task": "HEAP-RELEASE-EMPTY-2",
+ "result": "no code change: the CI red (fstree_equals_the_reference) is a host-glibc reference fault on the CI host (stat of a 36-link chain answered ELOOP on every retry), not this branch; ruling #9684 (keep 4) is what D-3.33 already does; direct gate and plants rerun green on the unchanged code; land HEAP-RELEASE-EMPTY's change",
+ "branch": "task/heap-release-empty-2",
+ "head": null,
+ "jobs": [
+  {"host": "keke", "label": "heap-release-empty-2-gate2"},
+  {"host": "keke", "label": "heap-release-empty-2-plants"},
+  {"host": "keke", "label": "heap-release-empty-2-precheck"}
+ ],
+ "rulings": [],
+ "informational": [
+  "CI red cause: the reference (host glibc) probe's stat of rp/ch/l35 gave ELOOP on all 4 tries (l0..l34 resolved); the same fault on the CI host in ci-gate-a3dfe5b3b (12-08, another branch, at l20); a recurring CI-host fault, flagged #9866 for a test-infrastructure story",
+  "heap-release-empty-2-gate is SUPERSEDED: the role was synced against the unlanded parent branch, so the direct tier was empty (rc 0 in 33 s on nothing)",
+  "percall, counts and sweep numbers in handoff/HEAP-RELEASE-EMPTY.md are HEAP-RELEASE-EMPTY's, on the same code; not rerun"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "faults", "what": "probe freeall 3000: RSS left after freeing 8 MiB (KiB), HEAP-RELEASE-EMPTY's change (its measurement)", "before": 8832, "after": 1720, "unit": "KiB", "measured": false}
+ ]
+}

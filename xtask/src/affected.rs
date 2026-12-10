@@ -15,6 +15,12 @@
 //! git query with an explicit list (used by the unit tests and to
 //! ask "what would a change in X select?" without making it).
 //!
+//! `--run --repeat N` (REPEAT-BUILD-ONCE; a flake check): run 1 is the whole `--run`; runs 2..N rerun only the selected
+//! tests, on the products run 1 built (no prechecks, stubs, policy checks, clippy or products build). Each run's
+//! result is printed with its number, then `repeat: P of N runs passed`; a failed run fails the command and is named.
+//! Run 1 logs to `target/affected.log`, run k to `target/affected.run<k>.log`. A selection escalated to FULL is
+//! refused (its `cargo xtask test` builds the products itself): repeat named targets with `--only`.
+//!
 //! # Rules, in order of precedence
 //!
 //! 1. ESCALATE TO FULL (everything: the workspace clippy and `cargo xtask test`): `csys/` (but
@@ -30,7 +36,9 @@
 //!    policy checks and `cargo xtask static`, no tests; but a file that code names as a path (a quoted path on a
 //!    non-comment line, e.g. a test's `spec/behaviour/*.glibc.txt` record, `docs/codemap/symbols.tsv`, which this
 //!    command reads, or a tool a test runs, `tools/probe/probe`) selects its readers: that test target, the crate's
-//!    unit tests, or the xtask tests (unit and `xtask/tests/`) (XTASK-AFFECTED-DOCS-PATHS, D-X.35). A tool a test
+//!    unit tests, or the xtask tests (unit and `xtask/tests/`) (XTASK-AFFECTED-DOCS-PATHS, D-X.35); a file only
+//!    xtask code names selects the xtask tests that read it (`file_readers`, a scan at selection time), not the
+//!    whole xtask suite (XTASK-DOC-READERS, D-X.219). A tool a test
 //!    reaches without naming it (run by another tool, or found by listing its directory) selects the readers of
 //!    the path the test names, through the `TOOL_REACH` table (XTASK-AFFECTED-TOOL-TESTS). A tool that no test
 //!    reaches selects no tests.
@@ -1124,6 +1132,30 @@ fn build_closures(root: &Path, crates: &[Crate], nodes: &[Node]) -> BTreeMap<Str
     out
 }
 
+/// SO-MUTANT-PRODUCTS: the product groups (`so::GROUPS`) a test's text names beyond libc, which every set holds:
+/// the interpreter (`INTERP`, `ld-linux`, `ld.so`), libm (`libm`, `-lm`), the placeholder libraries and libresolv,
+/// the tools. `None` when the text names the whole products directory to a program that may read any of them
+/// (`conformance`).
+pub fn products_named(text: &str) -> Option<crate::so::Products> {
+    use crate::so::Group;
+    if text.contains("conformance") {
+        return None;
+    }
+    let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    let mut set = std::collections::BTreeSet::from([Group::Libc]);
+    for (g, words) in [
+        (Group::Ld, &["INTERP", "ld-linux", "ld.so", "ld_so", "ldso"][..]),
+        (Group::Libm, &["libm", "-lm", "libmvec"][..]),
+        (Group::Libs, &["libpthread", "libdl", "librt", "libutil", "libanl", "malloc_debug", "libresolv", "-lpthread", "-ldl", "-lrt", "-lutil", "-lanl", "-lresolv", "placeholder"][..]),
+        (Group::Tools, &["ldconfig", "localedef", "getconf", "getent", "iconv", "ldd"][..]),
+    ] {
+        if any(words) {
+            set.insert(g);
+        }
+    }
+    Some(crate::so::Products(set))
+}
+
 /// Whether a test target's text (its source and the support files it names) uses the products, so they are built
 /// before it runs. `join("niji")`: the products directory under the target dir, as the ld tests that run the built
 /// `ld.so` name it (`target().join("niji").join(Native::INTERP)`).
@@ -1490,9 +1522,12 @@ pub struct Selection {
     pub tests: BTreeMap<(String, String), String>,
     pub conf: BTreeMap<String, String>,
     pub xtask_tests: bool,
-    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), run in place of the whole
+    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), and XTASK-DOC-READERS
+    /// (D-X.219) those of a doc or data file only xtask code reads ([`file_readers`]), run in place of the whole
     /// suite while no other rule sets `xtask_tests` ([`Selection::xtask_narrowed`]).
-    pub xtask_readers: RecordReaders,
+    pub xtask_readers: XtaskReaders,
+    /// XTASK-DOC-READERS: the records/ scan has been merged into `xtask_readers` (it runs once per selection).
+    pub records_scanned: bool,
     /// xtask commands to run (`cargo xtask <c>`), for a changed audit/report module.
     pub xtask_cmds: BTreeSet<String>,
     /// `--only`: the named binaries and nothing else (no checks, no clippy): NOT a gate.
@@ -2187,6 +2222,7 @@ const XTASK_TOOLS: &[(&str, &str)] = &[
     ("table_keys", "the table key check of spec/tools/table_keys.tsv (static: table-keys)"),
     ("abi_versions", "the versions tables against their additions and reference digest (static: abi-versions)"),
     ("abi_prototypes", "the prototypes table against its additions and reference digest (static: abi-prototypes)"),
+    ("abi_additions", "the layouts and enumerators tables against their hand-kept additions (static: abi-additions)"),
     ("codemap", "the code map view (static: codemap)"),
     ("compat_plan", "the compat dispatch table check (static: compat-plan)"),
     ("compatprobe", "the compat probe list check (static: compat-probes)"),
@@ -2826,8 +2862,10 @@ fn select_files(repo: &Repo, files: &[String], products: bool, tier: Tier) -> Se
                     add(&mut sel.libs, n.krate.clone(), &format!("{f}: the source names the file"));
                     readers.push(format!("lib:{}", n.krate));
                 }
-                if sel.xtask_readers.units.is_empty() && sel.xtask_readers.itests.is_empty() {
-                    sel.xtask_readers = record_readers(&repo.xtask_texts);
+                if !sel.records_scanned {
+                    sel.records_scanned = true;
+                    // XTASK-DOC-READERS (D-X.219): beside the readers of a doc or data file, if any.
+                    sel.xtask_readers.merge(record_readers(&repo.xtask_texts));
                 }
                 let r = &sel.xtask_readers;
                 sel.notes.push(format!("{f}: a record or view input (`cargo xtask static` and the xtask tests that read records/: {} unit-test filters, {} integration targets{}; not FULL)", r.units.len(), r.itests.len(), readers.iter().map(|r| format!(", {r}")).collect::<String>()));
@@ -3118,7 +3156,22 @@ fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
 
 /// The code that names `f` as a path (`names_path`), selected: a test target, the owning crate's unit tests (a crate
 /// source), the xtask unit tests (an xtask source). Returns the readers' names for the note.
+///
+/// XTASK-DOC-READERS (D-X.219): when only xtask code names `f` (no test target, no crate source), the xtask tests
+/// that read it ([`file_readers`], a scan at selection time) instead of the whole xtask suite; a scan that finds no
+/// test keeps the whole suite. A file another rule gives the whole suite to (`xtask_tests`) still gets it, and the
+/// FULL train runs it.
 fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<String> {
+    let crate_reads = repo.targets.iter().any(|t| names_path(&t.text, f)) || repo.nodes.iter().any(|n| names_path(&n.text, f));
+    let named: Vec<&str> = repo.xtask_texts.iter().filter(|(_, t)| names_path(t, f)).map(|(p, _)| p.as_str()).collect();
+    if !crate_reads && !named.is_empty() {
+        let r = file_readers(&repo.xtask_texts, f);
+        if !r.units.is_empty() || !r.itests.is_empty() {
+            let note = format!("the xtask tests that read it ({} unit-test filters, {} integration targets; named in {}), not the whole xtask suite", r.units.len(), r.itests.len(), named.join(", "));
+            sel.xtask_readers.merge(r);
+            return vec![note];
+        }
+    }
     readers_of(repo, f, &format!("{f}: the source names the file"), sel)
 }
 
@@ -3197,11 +3250,23 @@ fn names_path(text: &str, path: &str) -> bool {
 /// through a glob `use <module>::*` from another file. `cargo xtask static`, which runs on every record change,
 /// checks the real tree through every one of those, and the FULL train gate runs the whole suite.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct RecordReaders {
+pub(crate) struct XtaskReaders {
     /// libtest name filters for `cargo test -p xtask --bins -- <filters>` -> why.
     pub units: BTreeMap<String, String>,
     /// Integration-test targets (`cargo test -p xtask --test <name>`) -> why.
     pub itests: BTreeMap<String, String>,
+}
+
+impl XtaskReaders {
+    /// XTASK-DOC-READERS (D-X.219): add `other`'s tests (a union; a test selected twice keeps its first why).
+    fn merge(&mut self, other: XtaskReaders) {
+        for (k, why) in other.units {
+            self.units.entry(k).or_insert(why);
+        }
+        for (k, why) in other.itests {
+            self.itests.entry(k).or_insert(why);
+        }
+    }
 }
 
 /// The records directory's name, spelled so that this file's own scan code ([`names_records`]) does not read as a
@@ -3375,9 +3440,22 @@ fn scan_items(code: &str) -> Vec<ScanItem> {
         .collect()
 }
 
-/// XTASK-RECORD-READERS: the scan (see [`RecordReaders`]) over `texts`, `(path from the root, text)` of the xtask
+/// XTASK-RECORD-READERS: the scan (see [`XtaskReaders`]) over `texts`, `(path from the root, text)` of the xtask
 /// sources.
-pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
+pub(crate) fn record_readers(texts: &[(String, String)]) -> XtaskReaders {
+    reader_scan(texts, &names_records, "records/")
+}
+
+/// XTASK-DOC-READERS (D-X.219): the same scan for one file `path` (a doc or data file only xtask code names): an item
+/// reads it when its code names the path ([`names_path`]), so the reader modules, the tests that reach a reader through
+/// a helper and the integration targets that name the path or run a reading command are selected, as for records/.
+pub(crate) fn file_readers(texts: &[(String, String)], path: &str) -> XtaskReaders {
+    reader_scan(texts, &|t: &str| names_path(t, path), path)
+}
+
+/// The scan of [`XtaskReaders`] over `texts`: `read_by(code)` says whether code names what is read (`what`, for the
+/// notes).
+fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> bool, what: &str) -> XtaskReaders {
     struct File {
         rel: String,
         /// Module path under `xtask/src` (`records`, `check`), `None` for an integration-test file.
@@ -3408,7 +3486,7 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
         let pair = |m: &str| { let p = (m.to_string(), n.to_string()); item.reach.contains(&p) || f.uses.contains(&p) };
         pair(gs.last().map_or("crate", String::as_str)) || f.segs.as_ref().is_some_and(|fs| fs.len() == gs.len() + 1 && fs.starts_with(gs) && pair("super"))
     };
-    let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| names_records(&i.text).then(|| "names records/".to_string())).collect()).collect();
+    let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| read_by(&i.text).then(|| format!("names {what}"))).collect()).collect();
     loop {
         let mut readers: Vec<(usize, &str)> = Vec::new();
         for (g, f) in files.iter().enumerate() {
@@ -3430,17 +3508,17 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
             break;
         }
     }
-    let mut out = RecordReaders::default();
+    let mut out = XtaskReaders::default();
     for (k, f) in files.iter().enumerate() {
         let Some(segs) = &f.segs else { continue };
-        if !segs.is_empty() && names_records(&f.code) {
-            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names records/; its unit tests)", f.rel));
+        if !segs.is_empty() && read_by(&f.code) {
+            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names {what}; its unit tests)", f.rel));
             continue;
         }
         for (j, item) in f.items.iter().enumerate().filter(|(_, i)| i.test) {
             if let Some(how) = &via[k][j] {
                 let path: Vec<&str> = segs.iter().map(String::as_str).chain([item.inline.as_str(), item.name.as_str()]).filter(|s| !s.is_empty()).collect();
-                out.units.insert(path.join("::"), format!("{}: test {} reads records/ ({how})", f.rel, item.name));
+                out.units.insert(path.join("::"), format!("{}: test {} reads {what} ({how})", f.rel, item.name));
             }
         }
     }
@@ -3454,7 +3532,7 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
             let text = lines[i..arms.get(a + 1).copied().unwrap_or(lines.len()).min(i + 12)].join("\n");
             let (ids, reach) = (ident_set(&text), qualified_names(&text));
             let reads = files.iter().enumerate().any(|(g, f)| f.items.iter().enumerate().any(|(j, it)| !it.test && via[g][j].is_some() && ids.contains(&it.name) && ((g == m && names_unqualified(&text, &it.name)) || f.segs.as_ref().is_some_and(|s| reach.contains(&(s.last().cloned().unwrap_or_else(|| "crate".into()), it.name.clone()))))));
-            if reads || names_records(&text) {
+            if reads || read_by(&text) {
                 commands.extend(arm(lines[i]));
             }
         }
@@ -3469,8 +3547,8 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
     for f in files.iter().filter(|f| f.segs.is_none()) {
         let Some(t) = target(&f.rel) else { continue };
         let cmd = commands.iter().find(|c| f.code.contains(&format!("\"{c}\"")));
-        if names_records(&f.code) || cmd.is_some() {
-            let how = cmd.map_or("names records/".to_string(), |c| format!("runs `cargo xtask {c}`, which reads records/"));
+        if read_by(&f.code) || cmd.is_some() {
+            let how = cmd.map_or(format!("names {what}"), |c| format!("runs `cargo xtask {c}`, which reads {what}"));
             out.itests.entry(t).or_insert_with(|| format!("{}: {how}", f.rel));
         }
     }
@@ -4530,6 +4608,21 @@ fn classify_step(success: bool, step_out: &str, allow_skip: bool) -> Outcome {
     }
 }
 
+/// HOT-TEXT-COUNTS-ON-PASS: the summary's near-edge lines, the distinct `WARN near the edge ...` lines of the steps'
+/// log (the nextest summary's bounded counts under 1% headroom, the layout verdict's bins under 1% of a window), from
+/// the `WARN` on, sorted; empty when there are none. A near edge is not a failure.
+fn near_edge_report(log: &str) -> String {
+    let near: BTreeSet<&str> = log.lines().filter_map(|l| l.find("WARN near the edge").and_then(|i| l.get(i..))).collect();
+    if near.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("WARN lines: {} (bounds near the edge: under 1% headroom; not a failure)\n", near.len());
+    for l in near {
+        out.push_str(&format!("  {l}\n"));
+    }
+    out
+}
+
 /// The number of `SKIPPED <test>: <reason>` lines a log holds (TEST-SILENT-SKIPS): raw lines count once
 /// each; a line the nextest report folded (`... (xN)`) counts N. The report's own heading and the
 /// `SKIPPED lines:` summary do not start with `SKIPPED <word>:`.
@@ -4938,15 +5031,19 @@ fn summary(log: &str) -> String {
     out
 }
 
-fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) -> Result<(), String> {
+fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool, run: usize) -> Result<(), String> {
     let started = Instant::now();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let log = root.join("target").join("affected.log");
+    let log = root.join("target").join(run_log_name(run));
     let _ = fs::create_dir_all(root.join("target"));
     let _ = fs::remove_file(&log);
     let mut ok = true;
     let mut skipped: Vec<String> = Vec::new();
-    run_prechecks_or_stop(root, &log, sel)?;
+    // REPEAT-BUILD-ONCE: a later run of `--repeat` reruns the tests only; run 1 ran the checks and built the products.
+    let rerun = !checks_in_run(run);
+    if !rerun {
+        run_prechecks_or_stop(root, &log, sel)?;
+    }
     if !sel.full.is_empty() {
         println!("escalated to FULL: running the workspace clippy and `cargo xtask test`");
         // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those `cargo xtask test` wrote
@@ -4976,6 +5073,8 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
     } else {
         if sel.only {
             println!("ONLY mode: the named binaries, no stubs, policy checks or clippy. NOT A GATE.");
+        } else if rerun {
+            println!("repeat run {run}: the selected tests only (run 1 ran the stubs, policy checks and clippy)");
         } else {
             ok &= check_logged(&log, "stubs", crate::spec::stubs(root, false)).is_ok();
             // Each check on its own, so the log names every one that failed (TOOLS-9: a summary said "static checks
@@ -4987,7 +5086,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
                 ok &= check_logged(&log, "K5 (ffi.rs and niji_csys.h agree)", crate::csys::machine_decls_match(root)).is_ok();
             }
         }
-        if !sel.clippy.is_empty() {
+        if !rerun && !sel.clippy.is_empty() {
             // The workspace, as the gate runs it: per-package feature unification differs and
             // would report (or hide) lints the gate does not. Incremental, so cheap.
             let mut cmd = Command::new(&cargo);
@@ -5020,6 +5119,10 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
         let second = |c: &str, ts: &[&str]| second_pass(interpose, c, ts);
         // The native pass runs on the products.
         let products = builds_products(root, repo, sel, per.iter().any(|(c, ts)| second(c, ts)));
+        if products && rerun {
+            println!("products: reusing the build of run 1 (repeat run {run} builds nothing)");
+        }
+        let products = builds_in_run(run, products);
         // AFFECTED-LAYOUT-ROWS-2: the products build, the xtask tests and the crates' test passes are the steps of one
         // bounded run (`run_steps`): a step starts when the steps it needs have ended, up to `step_slots` at a time
         // (memory and free CPUs); each step's output is printed and logged in one piece, in this order.
@@ -5072,7 +5175,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
             if !r.itests.is_empty() {
                 let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
                 args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
-                steps.push(xtask_test_step(&cargo, "xtask integration tests that read records/", &args, built.filter(|_| itests_need)));
+                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.filter(|_| itests_need)));
             }
         }
         let nextest = crate::nextest::available(&cargo);
@@ -5204,6 +5307,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
     let text = read(&log);
     print!("{}", summary(&text));
     println!("SKIPPED lines: {} (tests that skipped part of their checks because a tool or capability was absent; they tested less)", count_skips(&text));
+    print!("{}", near_edge_report(&text));
     if !skipped.is_empty() {
         println!("skipped (no test matched the selection; counted apart, not a failure): {} - {}", skipped.len(), skipped.join("; "));
     }
@@ -5676,7 +5780,7 @@ fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> b
 }
 
 /// XTASK-RECORD-READERS: the label of the narrowed unit-test step (the step-time reports group by label).
-const XTASK_READERS_LABEL: &str = "xtask unit tests that read records/";
+const XTASK_READERS_LABEL: &str = "xtask unit tests that read the changed files";
 
 /// XTASK-RECORD-READERS: whether the narrowed xtask tests may read products: (the unit-test filters may select a
 /// test of [`product_unit_tests_at`], a selected integration target runs products ([`xtask_test_split`])).
@@ -5981,7 +6085,7 @@ fn default_base(env: Option<String>) -> String {
 /// XTASK-AFFECTED-EXPLICIT: the one line printed (exit 2) when `affected` is given neither `--list` nor `--run`. There is
 /// no default mode: a gate that ran `cargo xtask affected` without `--run` used to list the selection, run nothing and
 /// exit 0, a green gate that tested nothing.
-pub const USAGE: &str = "usage: cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports]  or  affected --replay <records> [--tier direct|wide|full]  or  affected --reverse (--failed <test-id>... | --failed-from <log>) --branch <name>=<file-list>... [--tier direct|wide|full]; --list prints the selection, --run runs it, one of them is required (but with --replay or --reverse); --help explains --reverse";
+pub const USAGE: &str = "usage: cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] [--repeat <n>]  or  affected --replay <records> [--tier direct|wide|full]  or  affected --reverse (--failed <test-id>... | --failed-from <log>) --branch <name>=<file-list>... [--tier direct|wide|full]; --list prints the selection, --run runs it, one of them is required (but with --replay or --reverse); --repeat <n> with --run builds once and runs the tests n times; --help explains --reverse";
 
 /// `affected --help`: the `--reverse` interface (XTASK-AFFECTED-REVERSE), printed after [`USAGE`].
 pub const REVERSE_HELP: &str = "\
@@ -6032,6 +6136,8 @@ struct Opts {
     failed: Vec<String>,
     failed_from: Option<String>,
     branches: Vec<(String, String)>,
+    /// `--repeat N` (REPEAT-BUILD-ONCE): run the selection N times, building once.
+    repeat: Option<usize>,
     help: bool,
 }
 
@@ -6054,7 +6160,7 @@ fn list_values<'a>(it: &mut std::slice::Iter<'a, String>) -> Vec<String> {
 }
 
 fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
-    let mut o = Opts { base: default_base, mode: None, with_exports: false, files: None, only: None, tier: Tier::Direct, replay_file: None, reverse: false, failed: Vec::new(), failed_from: None, branches: Vec::new(), help: false };
+    let mut o = Opts { base: default_base, mode: None, with_exports: false, files: None, only: None, tier: Tier::Direct, replay_file: None, reverse: false, failed: Vec::new(), failed_from: None, branches: Vec::new(), repeat: None, help: false };
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -6081,6 +6187,10 @@ fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
                 o.mode = Some(m);
             }
             "--with-exports" => o.with_exports = true,
+            "--repeat" => {
+                let n = it.next().ok_or("--repeat needs a count")?;
+                o.repeat = Some(n.parse::<usize>().ok().filter(|n| (1..=MAX_REPEAT).contains(n)).ok_or(format!("--repeat `{n}`: want a count from 1 to {MAX_REPEAT}"))?);
+            }
             "--only" => o.only = Some(it.next().ok_or("--only needs a list: <target>[,crate::target][,conformance:<program>][,lib:<crate>][,xtask]")?.clone()),
             "--files" => o.files = Some(list_values(&mut it)),
             other => return Err(format!("unknown argument `{other}` ({USAGE})")),
@@ -6095,6 +6205,9 @@ fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
         }
     } else if !o.failed.is_empty() || o.failed_from.is_some() || !o.branches.is_empty() {
         return Err("--failed, --failed-from and --branch need --reverse".into());
+    }
+    if o.repeat.is_some() && (o.mode != Some(Mode::Run) || o.reverse || o.replay_file.is_some()) {
+        return Err("--repeat reruns a --run: give --run (not --list, --replay or --reverse)".into());
     }
     Ok(o)
 }
@@ -6174,8 +6287,9 @@ pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
     }
 }
 
-/// Runs a selection: `run_selection`, or a recorder in the unit tests.
-type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool) -> Result<(), String> + 'a;
+/// Runs a selection: `run_selection`, or a recorder in the unit tests. The last argument is the run's number (1-based;
+/// above 1 only under `--repeat`, where a later run builds nothing).
+type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool, usize) -> Result<(), String> + 'a;
 
 /// The work of one `affected` command; `runner` runs a selection when the mode is `--run`.
 fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result<(), String> {
@@ -6209,12 +6323,58 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
         let repo = Repo::load(root);
         let sel = select_only(&repo, list)?;
         print_selection(&repo, &[], &sel);
-        return if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) };
+        return if mode == Mode::Run { run_repeated(o.repeat, &sel, &mut |run| runner(root, &repo, &sel, o.with_exports, run)) } else { Ok(()) };
     }
     let (repo, files, sel) = base_selection(root, o, None)?;
     println!("tier: {tier:?} (per-fix gates: direct; the landing gate runs everything)");
     print_selection(&repo, &files, &sel);
-    if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) }
+    if mode == Mode::Run { run_repeated(o.repeat, &sel, &mut |run| runner(root, &repo, &sel, o.with_exports, run)) } else { Ok(()) }
+}
+
+/// REPEAT-BUILD-ONCE: the most runs one `--repeat` takes (a flake check of 1000 runs fits; a typo of 10^6 does not).
+const MAX_REPEAT: usize = 100_000;
+
+/// REPEAT-BUILD-ONCE: the log of run `run` under `target/`: `affected.log` for the first (or only) run, so every reader
+/// of that log is unchanged, `affected.run<k>.log` for a later run of `--repeat`.
+fn run_log_name(run: usize) -> String {
+    if run <= 1 { "affected.log".into() } else { format!("affected.run{run}.log") }
+}
+
+/// REPEAT-BUILD-ONCE: whether run `run` builds the products, given that its selection needs them (`needed`): only
+/// run 1 does; a later run of `--repeat` tests on the products run 1 built.
+fn builds_in_run(run: usize, needed: bool) -> bool {
+    needed && run <= 1
+}
+
+/// REPEAT-BUILD-ONCE: whether run `run` runs the prechecks, stubs, policy checks and clippy: only run 1 (a later run
+/// of `--repeat` is the same tree; they could not give another answer).
+fn checks_in_run(run: usize) -> bool {
+    run <= 1
+}
+
+/// REPEAT-BUILD-ONCE: run a selection once (no `--repeat`: exactly as before) or `repeat` times. Run 1 is the whole
+/// `--run` (prechecks, checks, clippy, the products build and the tests); runs 2.. rerun the selected tests on the
+/// products run 1 built. Every run's result is printed with its number, then the pass count; any failed run fails the
+/// command, naming the runs. A FULL selection is refused: its step is `cargo xtask test`, which builds the products
+/// itself, so a repeat would rebuild them every run.
+fn run_repeated(repeat: Option<usize>, sel: &Selection, run: &mut dyn FnMut(usize) -> Result<(), String>) -> Result<(), String> {
+    let Some(n) = repeat else { return run(1) };
+    if !sel.full.is_empty() {
+        return Err(format!("--repeat: the selection escalated to FULL ({}); a FULL run rebuilds the products every time, so name the targets to repeat with --only", sel.full.join("; ")));
+    }
+    let mut failed = Vec::new();
+    for i in 1..=n {
+        println!("=== repeat: run {i} of {n}{}", if i == 1 { " (builds)" } else { " (reuses run 1's build)" });
+        match run(i) {
+            Ok(()) => println!("repeat: run {i} of {n}: ok"),
+            Err(e) => {
+                println!("repeat: run {i} of {n}: FAILED ({e}), log target/{}", run_log_name(i));
+                failed.push(i.to_string());
+            }
+        }
+    }
+    println!("repeat: {} of {n} runs passed{}", n - failed.len(), if failed.is_empty() { String::new() } else { format!("; failed runs: {}", failed.join(", ")) });
+    if failed.is_empty() { Ok(()) } else { Err(format!("repeat: {} of {n} runs failed (runs {})", failed.len(), failed.join(", "))) }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -6258,7 +6418,7 @@ mod tests {
             let o = opts(&["--files", "docs/plants.md", flag]).unwrap();
             let mut runs = 0;
             let mut seen_docs_note = false;
-            let mut rec = |_: &Path, _: &Repo, sel: &Selection, exports: bool| -> Result<(), String> {
+            let mut rec = |_: &Path, _: &Repo, sel: &Selection, exports: bool, _: usize| -> Result<(), String> {
                 runs += 1;
                 seen_docs_note = sel.notes.iter().any(|n| n.starts_with("docs/plants.md: docs only")) && sel.no_escalation() && !exports;
                 Ok(())
@@ -6267,9 +6427,54 @@ mod tests {
             assert_eq!(runs, want_runs, "{flag}");
             assert_eq!(seen_docs_note, want_runs == 1, "{flag}: the runner got the docs-only selection");
         }
-        let mut fail = |_: &Path, _: &Repo, _: &Selection, _: bool| -> Result<(), String> { Err("a selected test failed".into()) };
+        let mut fail = |_: &Path, _: &Repo, _: &Selection, _: bool, _: usize| -> Result<(), String> { Err("a selected test failed".into()) };
         let o = opts(&["--files", "docs/plants.md", "--run"]).unwrap();
         assert_eq!(execute(&root(), &o, Mode::Run, &mut fail).unwrap_err(), "a selected test failed");
+    }
+
+    // REPEAT-BUILD-ONCE: `--run --repeat 3` hands the selection to the runner three times, numbered 1, 2, 3 (run 1
+    // builds, the later runs reuse it: `run_selection` keys its build on the number); a failed run fails the command
+    // and is named by its number; without --repeat the runner runs once, as run 1.
+    #[test]
+    fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
+        // Trace: no spec clause (test-harness tooling; REPEAT-BUILD-ONCE).
+        for (args, want) in [(&["--files", "docs/plants.md", "--run", "--repeat", "3"][..], vec![1, 2, 3]), (&["--files", "docs/plants.md", "--run"][..], vec![1])] {
+            let o = opts(args).unwrap();
+            let mut runs = Vec::new();
+            let mut rec = |_: &Path, _: &Repo, _: &Selection, _: bool, run: usize| -> Result<(), String> {
+                runs.push(run);
+                Ok(())
+            };
+            execute(&root(), &o, Mode::Run, &mut rec).unwrap();
+            assert_eq!(runs, want, "{args:?}");
+        }
+        let o = opts(&["--only", "xtask", "--run", "--repeat", "3"]).unwrap();
+        let mut runs = Vec::new();
+        let mut second_fails = |_: &Path, _: &Repo, _: &Selection, _: bool, run: usize| -> Result<(), String> {
+            runs.push(run);
+            if run == 2 { Err("a selected test failed".into()) } else { Ok(()) }
+        };
+        let e = execute(&root(), &o, Mode::Run, &mut second_fails).unwrap_err();
+        assert_eq!(runs, [1, 2, 3], "a failed run does not stop the later ones");
+        assert_eq!(e, "repeat: 1 of 3 runs failed (runs 2)");
+        // Only run 1 writes the log every reader of `target/affected.log` reads.
+        assert_eq!((run_log_name(1).as_str(), run_log_name(2).as_str()), ("affected.log", "affected.run2.log"));
+        // What `run_selection` does in each run: run 1 builds the products a selection needs and runs the checks; the
+        // later runs build nothing and check nothing (the premise: every run rebuilt the traced products).
+        assert!(builds_in_run(1, true) && !builds_in_run(1, false) && checks_in_run(1));
+        for run in [2, 3, MAX_REPEAT] {
+            assert!(!builds_in_run(run, true) && !checks_in_run(run), "run {run} rebuilds or rechecks");
+        }
+        // A FULL selection is refused before anything runs: its `cargo xtask test` would build the products every run.
+        let o = opts(&["--files", "docs/plants.md", "--tier", "full", "--run", "--repeat", "2"]).unwrap();
+        let mut never = |_: &Path, _: &Repo, _: &Selection, _: bool, _: usize| -> Result<(), String> { panic!("a FULL selection was run under --repeat") };
+        let e = execute(&root(), &o, Mode::Run, &mut never).unwrap_err();
+        assert!(e.starts_with("--repeat: the selection escalated to FULL"), "{e}");
+        // The flag's shape: a count from 1 to MAX_REPEAT, with --run only.
+        for bad in [&["--run", "--repeat", "0"][..], &["--run", "--repeat", "x"], &["--run", "--repeat"], &["--list", "--repeat", "2"], &["--repeat", "2"], &["--replay", "r.txt", "--repeat", "2"]] {
+            assert!(opts(bad).is_err(), "{bad:?} was accepted");
+        }
+        assert_eq!(opts(&["--repeat", "5", "--run"]).unwrap().repeat, Some(5));
     }
 
     // TOOLS-7 (1): a failed step's FULL output lands in target/<name> (only that step's, not earlier steps'), and a
@@ -6279,6 +6484,17 @@ mod tests {
         // Trace: no spec clause (test-harness reporting; TEST-SILENT-SKIPS).
         let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\n";
         assert_eq!(count_skips(log), 3);
+    }
+
+    #[test]
+    fn near_edge_lines_from_every_step_reach_the_summary_once() {
+        // Trace: no spec clause (test-harness reporting; HOT-TEXT-COUNTS-ON-PASS). The fixture holds a bound forced
+        // near its edge in the nextest summary (twice, from two steps) and a layout bin 56 bytes under its budget.
+        let count = "WARN near the edge (under 1% headroom): COUNT h: t [x]: 13100 of 13182 (headroom 82, 0.62%)";
+        let bin = "WARN near the edge (under 1% of a 65536-byte window left): window bin 0: 64456 bytes of 64512 (headroom 56)";
+        let log = format!("noise\n  {count}\nlayout: WINDOW-BIN-BYTES:   {bin}\n  {count}\nCOUNT h: t [far]: 5 of 100 (headroom 95, 95.00%)\n");
+        assert_eq!(near_edge_report(&log), format!("WARN lines: 2 (bounds near the edge: under 1% headroom; not a failure)\n  {count}\n  {bin}\n"));
+        assert_eq!(near_edge_report("COUNT h: t [far]: 5 of 100 (headroom 95, 95.00%)\n"), "", "nothing near the edge, no WARN heading");
     }
 
     #[test]
@@ -7329,18 +7545,20 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
             let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
             assert!(has(&s, "niji", "regex_record") && has(&s, "niji", "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
-            // Read by this command (`Repo::load`), so by the xtask unit tests.
+            // Read by this command (`Repo::load`) and no crate, so by this module's unit tests, not the whole xtask
+            // suite (XTASK-DOC-READERS, D-X.219).
             let s = tier(&["docs/codemap/symbols.tsv"], t);
-            assert!(s.no_escalation() && s.xtask_tests, "{t:?}: {s:?}");
+            assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_readers.units.contains_key("affected::"), "{t:?}: {s:?}");
         }
     }
 
     // XTASK-AFFECTED-TOOL-TESTS; no spec clause. The probe client is run by an xtask integration test that names it
-    // (`xtask/tests/probe_client.rs`): a change to the client alone selects the xtask tests (it selected none).
+    // (`xtask/tests/probe_client.rs`): a change to the client alone selects that xtask test (it selected none), not the
+    // whole xtask suite (XTASK-DOC-READERS, D-X.219).
     #[test]
     fn direct_tier_tool_named_by_an_xtask_integration_test_selects_the_xtask_tests() {
         let s = tier(&["tools/probe/probe"], Tier::Direct);
-        assert!(s.no_escalation() && s.xtask_tests && s.xtask_cmds.contains("static") && s.tests.is_empty() && s.libs.is_empty(), "{s:?}");
+        assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_readers.itests.contains_key("probe_client") && s.xtask_cmds.contains("static") && s.tests.is_empty() && s.libs.is_empty(), "{s:?}");
         assert!(s.notes.iter().any(|n| n.contains("xtask/tests/probe_client.rs")), "the reader is the integration test: {:?}", s.notes);
     }
 
@@ -7525,6 +7743,60 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn a_record_beside_xtask_code_keeps_the_whole_xtask_suite() {
         let s = select_tier(repo(), &["records/compat/COMPAT-1.toml".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
         assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
+    }
+
+    // XTASK-DOC-READERS (D-X.219): no spec clause. A doc or data file that only xtask code names selects the xtask
+    // tests that read it (its reader module's unit tests), never the whole suite; beside a file that gives the whole
+    // suite it keeps the whole suite; beside a record the two reader sets are joined.
+    #[test]
+    fn docs_read_only_by_xtask_select_their_readers_not_the_suite() {
+        let cases = [("docs/RELEASE-NOTES.md", "oldname::"), ("spec/tools/table_keys.tsv", "table_keys::"), ("plan/headers-inventory.tsv", "visibility::"), ("spec/tools/header_check.py", "headers::slices::s12::")];
+        for t in [Tier::Direct, Tier::Wide] {
+            for (f, m) in cases {
+                let s = select_tier(repo(), &[f.to_string()], t);
+                assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_cmds.contains("static"), "{f} ({t:?}) must select its xtask readers and `cargo xtask static`, not the suite: {s:?}");
+                assert!(s.xtask_readers.units.contains_key(m), "{f} ({t:?}): the reader module {m} must be selected: {:?}", s.xtask_readers.units);
+            }
+        }
+        let s = select_tier(repo(), &["docs/RELEASE-NOTES.md".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
+        let s = select_tier(repo(), &["docs/RELEASE-NOTES.md".to_string(), "records/compat/COMPAT-1.toml".to_string()], Tier::Direct);
+        for m in ["oldname::", "records::", "compat_ids::"] {
+            assert!(s.xtask_narrowed() && s.xtask_readers.units.contains_key(m), "{m} must be selected for the pair: {:?}", s.xtask_readers.units);
+        }
+    }
+
+    // XTASK-DOC-READERS (D-X.219): no spec clause. Over a small xtask: the reader module is selected whole, a test in
+    // another module that reaches the reader through a helper and a new integration test naming the file are selected,
+    // a test reaching no reader is not; a file a crate test or a crate source also names keeps the whole suite, and a
+    // file whose only xtask reader has no test the scan can find keeps it too.
+    #[test]
+    fn a_doc_read_only_by_xtask_selects_the_scanned_readers() {
+        const F: &str = "docs/doc-readers-probe.tsv";
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
+        r.xtask_texts = [
+            ("xtask/src/rd.rs", format!("pub fn load(root: &Path) -> String {{\n    read(root.join(\"{F}\"))\n}}\n#[cfg(test)]\nmod tests {{\n    #[test]\n    fn t() {{}}\n}}\n")),
+            ("xtask/src/user.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn reaches() {\n        crate::rd::load(p);\n    }\n\n    #[test]\n    fn does_not() {}\n}\n".to_string()),
+            ("xtask/tests/new_reader.rs", format!("#[test]\nfn reads() {{\n    let t = std::fs::read_to_string(\"../{F}\");\n}}\n")),
+            ("xtask/tests/other.rs", "#[test]\nfn runs() {}\n".to_string()),
+        ]
+        .into_iter()
+        .map(|(p, t)| (p.to_string(), t))
+        .collect();
+        let s = select_tier(&r, &[F.to_string()], Tier::Direct);
+        assert!(!s.xtask_tests && s.xtask_narrowed(), "{s:?}");
+        assert_eq!(s.xtask_readers.units.keys().collect::<Vec<_>>(), ["rd::", "user::tests::reaches"], "{s:?}");
+        assert_eq!(s.xtask_readers.itests.keys().collect::<Vec<_>>(), ["new_reader"], "{s:?}");
+        let mut c = Repo { xtask_texts: r.xtask_texts.clone(), ..Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) } };
+        c.targets[0].text.push_str(&format!("\nconst P: &str = \"{F}\";\n"));
+        let s = select_tier(&c, &[F.to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed() && s.tests.contains_key(&(c.targets[0].krate.clone(), c.targets[0].name.clone())), "a crate test reads it too: {s:?}");
+        let mut n = Repo { xtask_texts: r.xtask_texts.clone(), ..Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) } };
+        n.nodes[0].text.push_str(&format!("\nconst P: &str = \"{F}\";\n"));
+        assert!(select_tier(&n, &[F.to_string()], Tier::Direct).xtask_tests, "a crate source reads it too");
+        r.xtask_texts = vec![("xtask/src/main.rs".to_string(), format!("fn main() {{\n    let _ = read(\"{F}\");\n}}\n"))];
+        let s = select_tier(&r, &[F.to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed(), "no test found: the whole suite: {s:?}");
     }
 
     // XTASK-RECORD-READERS (D-X.209): no spec clause. The reader scan over a small xtask: a module whose code reads

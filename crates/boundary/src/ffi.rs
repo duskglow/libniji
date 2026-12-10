@@ -441,6 +441,13 @@ unsafe extern "C" {
     /// guard holds, i.e. no access in `[0, 64 KiB)` can succeed; positive and nonzero only while
     /// the AVX2 flag is set).
     pub(crate) safe static niji_machine_move_long: core::sync::atomic::AtomicUsize;
+    /// The copy entry's AVX2 span word (machine/fold.S `.Lmove_long`, STRING-KERNELS-ZEN1-MID-3):
+    /// sizes with `n - 257 < word` (unsigned) take `niji_machine_move_avx2` from the entry after
+    /// its NULL tests. Written only by `crate::cpu`'s `set_avx2_erms_window` (the start-up
+    /// decision, after the flag) and `publish_move_span` (self-tests), and by
+    /// `crate::dispatch::select` (0 before the flag drops) (proof obligation: nonzero
+    /// only while the AVX2 flag is set, and never above `cpu::AVX2_COPY_END - 257`).
+    pub(crate) safe static niji_machine_move_span: core::sync::atomic::AtomicUsize;
     pub(crate) safe fn niji_machine_memmove(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
     /// The direct `mempcpy` entry (machine/fold.S, WL-HOT-SEQ2; `mempcpy` and `__mempcpy` in the
     /// products): the copy of `niji_machine_memmove`, returning `d + n`. Proof obligation

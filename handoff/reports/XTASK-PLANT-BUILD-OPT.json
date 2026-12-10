@@ -1,0 +1,23 @@
+{
+  "task": "XTASK-PLANT-BUILD-OPT",
+  "result": "cargo xtask plants builds xtask's tests at opt-level 0 for a filtered cargo test -p xtask (kept while its baseline passes with tests <= 20 s): per mutant median 56.0 -> 20.4 s wall, 226 -> 19 CPU s (D-X.212)",
+  "branch": "task/xtask-plant-build-opt",
+  "head": "3c8cc7750",
+  "jobs": [
+    {"host": "shiki", "label": "xtask-plant-build-opt-gate-6"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-plants-6"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-measure"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-pertest"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Plants that run `cargo xtask affected --run` (the XRR kind) still build xtask at opt-level 2: they run the gate's selection and keep the gate's profile.",
+    "An unfiltered `cargo test -p xtask --bin xtask` plant command is not rewritten (the whole suite took 750-1055 s at opt-level 0 against 356-474 s at 2)."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "xtask test build + filtered tests per mutant, median wall over 6 mutants (12-CPU slot)", "before": 56.0, "after": 20.4, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "xtask test build + filtered tests per mutant, median CPU over 6 mutants", "before": 226.4, "after": 19.4, "unit": "cpu-s", "measured": true},
+    {"kind": "cost", "what": "each plants warm copy also holds the unoptimised xtask build (incremental data + test binary); fix-forward: none needed unless zram gets tight", "before": 0, "after": 0.6, "unit": "GB", "measured": true}
+  ]
+}

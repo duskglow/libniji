@@ -1,0 +1,27 @@
+{
+ "task": "HOT-TEXT-COUNTS-ON-PASS-2",
+ "result": "rulings #9998/#9999 in: exact ratchet rows (=) print 'at its ratchet', modeless bins are not warned; gate summary WARN lines 11 -> 3, all real tolerance bounds",
+ "branch": "task/hot-text-counts-on-pass-2",
+ "head": null,
+ "jobs": [
+  {"host": "shiki", "label": "hot-text-counts-on-pass-2-gate2"},
+  {"host": "shiki", "label": "hot-text-counts-on-pass-2-plants2"}
+ ],
+ "rulings": [
+  {
+   "item": "TRUE_RATIO 345 and FORK_RATIO 715 (fast) sit at 0 headroom and WARN on every run",
+   "recommendation": "if they were set to the measured ratio on purpose, mark them exact (=) too; otherwise leave the WARN"
+  }
+ ],
+ "informational": [
+  "the openat start-up bounds are search-path upper bounds (4 of 5, 7 of 17 on shiki), not ratchets: kept as tolerance bounds",
+  "superseded: hot-text-counts-on-pass-2-gate and -plants (rc 0, 3/3 CAUGHT) ran on dbdbf4b13, before the openat fix",
+  "refused: a kill of my own stray 'ops --json attention' process by PID (it ended by itself)"
+ ],
+ "refused": [
+  "for p in $(pgrep -u $(id -u) -f \"bin/ops --json attention\"); do kill $p; done"
+ ],
+ "impact": [
+  {"kind": "tooling", "what": "near-edge WARN lines in the gate summary (noise removed)", "before": 11, "after": 3, "unit": "lines", "measured": true}
+ ]
+}

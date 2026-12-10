@@ -1,0 +1,9 @@
+id = "D-X.215"
+section = "x"
+status = "active"
+story = "PLANTS-COPIES-WIDE"
+date = "2026-12-10"
+tests = ["xtask/src/plants.rs::auto_copies_follows_the_ram_limit"]
+body = '''
+**`--copies auto` runs three plants copies when each gets 4 CPUs and 3 plants, the RAM holds three and no plant reads the products; never more than three** (PLANTS-COPIES-WIDE, 2026-12-10; tooling only, no ABI or behaviour change). Measured on one 12-CPU build slot, warm copies, one head, each count run twice: 13 plants reading no products: 2 copies 222.8 / 125.9 s, 3 copies 127.6 / 101.5 s (-43% / -19%), 4 copies 159.7 / 115.6 s (+25% / +14% against 3); 18 plants, one reading the products: 2 copies 855.6 / 509.2 s, 3 copies 1280.5 / 541.5 s (+50% / +6%), 4 copies 800.2 s, the copy that builds the products being the longest at every count. The brief's rule (largest n at least 15% below n-1, at 4 CPUs a copy) gives 3 for the first file and 2 for the second, hence the products condition. `xtask/src/plants.rs` (`auto_copies`, `AUTO_MAX_COPIES`, `CPUS_PER_COPY`, `PLANTS_PER_COPY`), `docs/plants.md` ("Copies"), `handoff/PLANTS-COPIES-WIDE.md`.
+'''

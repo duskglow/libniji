@@ -1,0 +1,33 @@
+{
+ "task": "SPEC-ABI-TABLES-REPRO-2",
+ "result": "layouts.tsv/enumerators.tsv regenerate from abi_extract.py --layouts-only; direct gate 12 suites ok (1323 tests), plants 7 CAUGHT",
+ "branch": "task/spec-abi-tables-repro-2",
+ "head": "d555fe837",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "spec-abi-tables-repro-2-gate"
+  },
+  {
+   "host": "mei",
+   "label": "spec-abi-tables-repro-2-plants2"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "spec/abi/PROVENANCE is train-owned and was not regenerated; fragment spec/abi/provenance.d/SPEC-ABI-TABLES-REPRO.txt added",
+  "hand-kept shallower rows (_fpstate, _libc_fpstate, group_source_req, La_x86_64_regs) could take the probe's deeper rows in a later story; it would change generated headers",
+  "gate ran on the head before the plants-file/handoff-only commits; no code differs"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "tooling",
+   "what": "layouts.tsv/enumerators.tsv regeneration: rows differing from the committed tables",
+   "before": 1657,
+   "after": 0,
+   "unit": "rows (436+221 layouts, 1068+3 enumerators; order-only change remains)",
+   "measured": true
+  }
+ ]
+}

@@ -803,6 +803,8 @@ pub fn set_kernel_avx2(avx2: bool) -> bool {
         return false;
     }
     crate::dispatch::select(avx2);
+    // The copy entry's AVX2 span follows the flag (`dispatch::select` leaves it to the caller).
+    crate::cpu::publish_move_span();
     true
 }
 
@@ -1123,6 +1125,12 @@ type V = niji_abi::ctypes::c_void;
 /// are correct everywhere, ERMS only makes them fast. `crate::cpu::init` restores the decision.
 pub fn set_erms(on: bool) {
     crate::cpu::force_erms(on);
+}
+
+/// The copy entry's AVX2 span word as the entry reads it (machine/fold.S `.Lmove_long`,
+/// STRING-KERNELS-ZEN1-MID-3): sizes with `n - 257 < word` take the AVX2 copy from the entry.
+pub fn move_span_word() -> usize {
+    crate::ffi::niji_machine_move_span.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 /// The block loops in ascending (`back == false`) or descending address order: the bytes

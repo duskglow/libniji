@@ -574,6 +574,14 @@ fn s3_2_c_1_perturb() {
     conformance(&["s03_perturb", "s03_perturb_tunable"]);
 }
 
+/// `niji.malloc.keep_empty_slabs` read at start: with 0 kept, a program's freed slabs give their
+/// pages back (a C program, so that the environment is read at start; D-3.33).
+#[test]
+fn d3_33_keep_empty_tunable_at_start() {
+    // no spec clause (a libniji tunable, D-3.33)
+    conformance(&["s03_keep_empty_tunable"]);
+}
+
 /// With `M_PERTURB` on, a released block keeps its fill while the next allocations are served
 /// elsewhere (perturbation's quarantine), so a read after `free` sees the fill byte. An explicit
 /// `mallopt` wins over the test runner's switch.

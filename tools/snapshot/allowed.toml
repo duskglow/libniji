@@ -550,3 +550,47 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-09\.2$'
 reason = "libniji start-up on Skylake-SP: +17 user instructions and -1 user page fault on every row: startup pie0 155824 -> 155841, pie3 240831 -> 240848, time 166751 -> 166768, faults 52/66/55 -> 51/65/54; kstart pie0 155804 -> 155821, pie3 240665 -> 240682, time 166731 -> 166748; rstart pie0 155804 -> 155821, res0 233452 -> 233469 (faults 56 -> 55); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.1's products unchanged (startup pie0 155824, kstart pie0 155804): the libraries, as A-60 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1209C"
+
+[[allow]]
+id = "A-62"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((589936|602752) bytes\); debug files installed: 26$'
+serial = '^2026-12-10\.1$'
+reason = "the loader's debug file 589936 -> 602752 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: cba1d2aabeabc1d9... at 2026-12-09.2, 3f02b67bb0305466... at 2026-12-10.1; crates/ld changed with LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4 and DYN-START-FAULTS-REST), so its debug file changes size, as A-17, A-21, A-40, A-49, A-54 and A-59"
+ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-63"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155617|240463|166573|233077|134312|218044|144113|206426) +instr_min +(155637|240606|166593|134332|218187|144132|155617|240463|166573|233077|134312|218044|144112|206426) +instr_max +N +faults_median +(48|51|52|53|55|63|65) '
+serial = '^2026-12-10\.1$'
+reason = "libniji dynamic start-up on Zen 1, fewer user instructions and page faults on every row: startup min pie0 155637 -> 134332, pie3 240606 -> 218187, time 166593 -> 144132, faults 51/65/55 -> 48/63/52; kstart median pie0 155617 -> 134312, pie3 240463 -> 218044, time 166573 -> 144113; rstart pie0 155617 -> 134312, res0 233077 -> 206426 (faults 55 -> 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-09.2's products at 2026-12-09.2's own values (startup pie0 155637, kstart pie0 155617) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's (crates/ld: LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4, DYN-START-FAULTS-REST) plus SYSCALL-WRAPPER-PLAIN-PATH-2 and HEAP-GROWTH-IN-PLACE-3; not measured per story"
+ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-64"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155821|240682|166748|233469|134516|218263|144287|206818) +instr_min +(155841|240848|166768|134536|218429|144307|155821|240682|166748|233469|134516|218263|144287|206818) +instr_max +N +faults_median +(48|51|53|54|55|63|65) '
+serial = '^2026-12-10\.1$'
+reason = "libniji dynamic start-up on Skylake-SP, fewer user instructions and page faults on every row: startup pie0 155841 -> 134536, pie3 240848 -> 218429, time 166768 -> 144307, faults 51/65/54 -> 48/63/51; kstart pie0 155821 -> 134516, pie3 240682 -> 218263, time 166748 -> 144287; rstart pie0 155821 -> 134516, res0 233469 -> 206818 (faults 55 -> 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.2's products unchanged (startup pie0 155841, kstart pie0 155821) and the reference rows did not move: the libraries, as A-63 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-65"
+steps = '^mint$'
+change = "added|removed"
+text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previous=(0|5)$'
+serial = '^2026-12-10\.1$'
+reason = "the asprintf row in all five link modes (exe, so, pre, exe_r, so_r): libniji's calls and frees reaching the replacement malloc 2/2 -> 1/1 (own=1 unchanged), now equal to the reference's 1/1; the row stays ok and fail=0. PRINTF-ONE-ENGINE-2 made asprintf collect its output on the stack first and allocate the result once, instead of a heap vector copied into a second allocation"
+ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-66"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\t2\.41-only$'
+reason = "A standing entry, as A-33/A-34 (owner #9128): the same diffutils automake timestamp-resolution row, which comes and goes with timing, classed 2.41-only instead of libniji-vs-both because the stock 2.39 side answered 0.1. At 2026-12-10.1 stock 2.41 0.2, libniji 0.1, s239 0.1; at 2026-12-09.2 0.2, 0.1, 0.2. libniji's answer did not change; only a reference side moved, inside the spread A-33 measured (s239 answered 0.1 in 1 of 6 repeated runs; every side answers 0.1 or 0.2). The libniji-vs-both row leaving is A-34. Timing spread of the check, not a change in the libc"
+ref = "RELEASE-SNAPSHOT-1210A"

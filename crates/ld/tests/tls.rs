@@ -253,6 +253,25 @@ fn tls_dtv_lookup_checks_generation_and_module() {
 
 // ------------------------------------------------------------------ (2) the model matrix
 
+/// no spec clause (x86-64 psABI §3.4.6, the ELF gABI; libniji#30): the image check covers only the
+/// `p_filesz` bytes the loader reads: an image inside a segment's file part is accepted, one past it,
+/// before it, in its zero fill only, or whose end overflows is refused, and an empty image passes
+/// wherever its `p_vaddr` points (0 in a non-PIE program, past every segment).
+#[test]
+fn tls_image_check_covers_only_the_bytes_read() {
+    let m = |vaddr: u64, filesz: u64| Module { vaddr, filesz, memsz: filesz + 8, align: 8 };
+    let loads = || [(0x40_0000u64, 0x1000u64), (0x40_3000, 0x100)].into_iter();
+    assert!(tls::image_within(&m(0x40_3000, 0x100), loads()), "the whole file part");
+    assert!(tls::image_within(&m(0x40_0010, 8), loads()), "inside the first segment");
+    for (vaddr, filesz, what) in [(0x40_30f9, 8, "past the file part by one"), (0x3f_fff8, 8, "before the segment"), (0x40_3100, 8, "in the zero fill"), (0, 8, "at 0"), (u64::MAX - 3, 8, "end overflows")] {
+        assert!(!tls::image_within(&m(vaddr, filesz), loads()), "{what}: accepted");
+    }
+    for vaddr in [0, 0x40_3100, 1 << 40, u64::MAX] {
+        assert!(tls::image_within(&m(vaddr, 0), loads()), "an empty image at {vaddr:#x}: refused");
+        assert!(tls::image_within(&m(vaddr, 0), std::iter::empty()), "an empty image without segments at {vaddr:#x}: refused");
+    }
+}
+
 const LIBB: &str = "__thread long b_v = 0x1234;
 __thread char b_z[100] __attribute__((aligned(16)));
 long *b_gd(void) { return &b_v; }
@@ -468,5 +487,94 @@ fn tls_get_addr_refuses_a_thread_without_a_vector() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(o.status.code(), Some(127), "status; stderr {err}");
     assert!(err.contains("__tls_get_addr: this thread has no TLS vector"), "stderr: {err}");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// A library with one TLS variable, `INIT` (0: `.tbss` only, so `PT_TLS` has `p_filesz` 0; else
+/// `.tdata`, an image of 8 bytes), reached by GD from its functions.
+const EDGE_LIB: &str = "__thread long l_z = INIT;
+long l_get(void) { return l_z; }
+void l_set(long v) { l_z = v; }
+";
+/// The program: its own TLS variable (`INIT` as in [`EDGE_LIB`], LE) and, with `-DLIB=1`, the
+/// library's read 0 and then hold what is written; exits 0, else the number of the first failed check.
+const EDGE_PROG: &str = "__thread long p_z = INIT;
+long l_get(void); void l_set(long);
+static void bye(int c) { __asm__ volatile(\"syscall\" :: \"a\"(231), \"D\"(c)); __builtin_unreachable(); }
+static int check(void) {
+  if (p_z != 0) return 1;
+  p_z = 5;
+  if (p_z != 5) return 2;
+  if (LIB) {
+    if (l_get() != 0) return 3;
+    l_set(9);
+    if (l_get() != 9 || p_z != 5) return 4;
+  }
+  return 0;
+}
+void _start(void) { bye(check()); }
+";
+
+/// Rewrite `f`'s `PT_TLS` as Go's internal linker writes one (libniji#30): `p_offset` 0 and
+/// `p_vaddr` (and `p_paddr`) `vaddr`, outside every `PT_LOAD`, sizes kept. Its `p_filesz`.
+fn move_tls(f: &Path, vaddr: u64) -> u64 {
+    let mut v = std::fs::read(f).unwrap();
+    let word = |v: &[u8], o: usize| u64::from_le_bytes(v[o..o + 8].try_into().unwrap());
+    let (phoff, phnum) = (word(&v, 32) as usize, usize::from(u16::from_le_bytes([v[56], v[57]])));
+    let hs: Vec<usize> = (0..phnum).map(|i| phoff + 56 * i).collect();
+    let is = |v: &[u8], h: usize, t: u32| v[h..h + 4] == t.to_le_bytes();
+    let t = *hs.iter().find(|&&h| is(&v, h, 7)).expect("a PT_TLS header");
+    for h in hs.iter().filter(|&&h| is(&v, h, 1)) {
+        let (a, n) = (word(&v, h + 16), word(&v, h + 40));
+        assert!(vaddr < a || vaddr >= a + n, "{}: {vaddr:#x} lies in the PT_LOAD at {a:#x}", f.display());
+    }
+    for (at, x) in [(8, 0), (16, vaddr), (24, vaddr)] {
+        v[t + at..t + at + 8].copy_from_slice(&x.to_le_bytes());
+    }
+    let filesz = word(&v, t + 32);
+    std::fs::remove_file(f).unwrap();
+    exec_stage::write_for_exec(f, &v, 0o755);
+    filesz
+}
+
+/// no spec clause (x86-64 psABI §3.4.6 and the ELF gABI: `PT_TLS`'s `p_filesz` bytes at `p_vaddr` are
+/// the initialisation image, the rest of its `p_memsz` zero; libniji#30): a `PT_TLS` whose image is
+/// empty starts wherever its `p_vaddr` points, its block `p_memsz` zero bytes, read as 0 and
+/// writable, both in a program without dependencies (the start for the program alone) and in a
+/// non-PIE program at `p_vaddr` 0 with a library at a `p_vaddr` past its segments (the start that
+/// links objects, Go's shape); started by the kernel and as `ld.so PROGRAM`. A non-empty image
+/// outside every segment is still refused with its message, status 127, in both starts.
+#[test]
+fn tls_empty_image_outside_segments_starts_and_image_refused() {
+    let (true, Some(ld)) = (tools_ok(), product()) else { return };
+    let d = target().join(format!("ld-tls-edge-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let lds = ld.to_str().unwrap();
+    let interp = format!("-Wl,--dynamic-linker={lds}");
+    let far = 1u64 << 40;
+    let run = |p: &Path| [Command::new(p).output().unwrap(), Command::new(&ld).arg(p).output().unwrap()];
+    for (init, want) in [("0", 0u64), ("7", 8)] {
+        let lib = build(&d, &format!("libedge{init}.so"), EDGE_LIB, &["-fPIC", "-shared", &format!("-DINIT={init}"), lds]);
+        assert_eq!(move_tls(&lib, far), want, "libedge{init}.so: p_filesz");
+        let alone = build(&d, &format!("alone{init}"), EDGE_PROG, &["-fPIE", "-pie", &format!("-DINIT={init}"), "-DLIB=0", &interp]);
+        assert_eq!(move_tls(&alone, far), want, "alone{init}: p_filesz");
+        let rpath = format!("-Wl,-rpath,{}", d.display());
+        let linked = build(&d, &format!("linked{init}"), EDGE_PROG, &["-no-pie", "-DINIT=0", "-DLIB=1", &interp, "-Wl,--no-as-needed", lib.to_str().unwrap(), lds, &rpath]);
+        assert_eq!(move_tls(&linked, 0), 0, "linked{init}: p_filesz");
+        for (name, p, refusal) in [
+            ("alone", &alone, "ld.so: the program's TLS image lies outside its segments\n".to_owned()),
+            ("linked", &linked, format!("libedge{init}.so: the TLS image lies outside the object's segments\n")),
+        ] {
+            for (how, o) in ["kernel-started", "ld.so PROGRAM"].iter().zip(run(p)) {
+                let err = String::from_utf8_lossy(&o.stderr);
+                if want == 0 {
+                    assert_eq!((o.status.code(), err.as_ref()), (Some(0), ""), "{name}{init} {how}: an empty image outside the segments, check {:?} failed", o.status.code());
+                } else {
+                    assert_eq!(o.status.code(), Some(127), "{name}{init} {how}: an image outside the segments ran; stderr {err}");
+                    assert!(err.ends_with(&refusal), "{name}{init} {how}: stderr {err}");
+                }
+            }
+        }
+    }
     std::fs::remove_dir_all(&d).ok();
 }

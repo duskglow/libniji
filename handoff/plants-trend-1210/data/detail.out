@@ -1,0 +1,77 @@
+== product rebuild minutes/day by planted area (period C, then A)
+  C crates/boundary                plants   88   226.3 min/day (copy-summed)
+  C ?                              plants   57   136.2 min/day (copy-summed)
+  C csys                           plants   10    20.5 min/day (copy-summed)
+  C crates/ld                      plants    4    12.8 min/day (copy-summed)
+  C xtask/src/(other)              plants   10     9.4 min/day (copy-summed)
+  C headers                        plants   13     5.9 min/day (copy-summed)
+  C crates/rt                      plants    1     4.9 min/day (copy-summed)
+  C bench                          plants    6     4.6 min/day (copy-summed)
+  C crates/legacy                  plants    2     4.5 min/day (copy-summed)
+  C validation                     plants   14     0.6 min/day (copy-summed)
+  C crates/core                    plants    3     0.1 min/day (copy-summed)
+  C spec                           plants    1     0.0 min/day (copy-summed)
+  A ?                              plants  440   183.5 min/day (copy-summed)
+  A crates/boundary                plants  258   172.7 min/day (copy-summed)
+  A xtask/src/(other)              plants  239   105.3 min/day (copy-summed)
+  A crates/core                    plants  131   104.9 min/day (copy-summed)
+  A crates/ld                      plants   60    52.3 min/day (copy-summed)
+  A csys                           plants   47    45.7 min/day (copy-summed)
+  A headers                        plants  127    40.5 min/day (copy-summed)
+  A tools                          plants  177    35.3 min/day (copy-summed)
+  A spec                           plants   86    31.2 min/day (copy-summed)
+  A crates/legacy                  plants   35    24.9 min/day (copy-summed)
+  A crates/rt                      plants   15    16.9 min/day (copy-summed)
+  A validation                     plants   46     8.2 min/day (copy-summed)
+
+== rest (baseline cmds + plant cmds + setup) by command class: jobs, min/day, median rest per plant (min)
+  A cargo test (debug)      151   124.5 min/day   1.6  (wall med  22.9)
+  A cargo test -p xtask      76   100.9 min/day   2.2  (wall med  24.2)
+  A python spec tool         52    78.9 min/day   1.3  (wall med  31.0)
+  A affected --run           24    36.2 min/day   3.1  (wall med  32.0)
+  A shell/tools script       33    29.4 min/day   2.3  (wall med  18.1)
+  A other                     5     3.3 min/day   1.4  (wall med  20.8)
+  A xtask check               4     2.9 min/day   0.3  (wall med  11.7)
+  A cargo test --release      1     0.3 min/day   0.7  (wall med   8.8)
+  C cargo test -p xtask      27   143.4 min/day   2.2  (wall med  12.1)
+  C cargo test (debug)       54   121.8 min/day   0.7  (wall med  14.1)
+  C affected --run            6    84.5 min/day   3.8  (wall med  28.6)
+  C cargo test --release      4    75.1 min/day   6.1  (wall med  39.9)
+  C python spec tool         10    18.5 min/day   1.3  (wall med   6.6)
+  C shell/tools script        1     0.5 min/day   0.2  (wall med  11.3)
+
+== plants jobs per story (stories with a plants job since 11-20)
+  A stories 334 | jobs/story med 1 p90 1 max 2 | plants/story med 6 p90 12 | wall: all 9746 min, all but the last job of each story 363 min (4%), rc!=0 376 min (4%)
+  C stories 99 | jobs/story med 1 p90 1 max 2 | plants/story med 6 p90 13 | wall: all 1882 min, all but the last job of each story 81 min (4%), rc!=0 29 min (2%)
+  rc per period: [(('A', 0), 339), (('A', 1), 4), (('A', 2), 2), (('A', 3), 1), (('B', 0), 47), (('C', 0), 101), (('C', 1), 1)]
+
+== surviving per-plant logs: build s (cargo Finished sum), test s
+   heap-test-node-pin-2-plants tests 2 0 n1
+   heap-test-node-pin-2-plants tests 1 0 n1
+   mq-open-cloexec-row-2-plants-2 library 83 11 n1
+   mq-open-cloexec-row-2-plants-2 library 81 11 n1
+   headers-lseek-and-syscall-names-plants3 tooling 0 0 n0
+   headers-lseek-and-syscall-names-plants3 tooling 0 0 n0
+   headers-lseek-and-syscall-names-plants3 tooling 0 0 n0
+   static-malloc-internal-plants library 0 0 n0
+   static-malloc-internal-plants library 0 0 n0
+   static-malloc-internal-plants library 0 0 n0
+   strcpy-memcmp-short-classes-plants-5 library 12 1 n1
+   strcpy-memcmp-short-classes-plants-5 library 12 1 n1
+   strcpy-memcmp-short-classes-plants-5 library 11 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 12 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 11 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 11 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 10 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 10 1 n1
+   strcpy-memcmp-short-classes-plants-5 library 8 0 n1
+   strcpy-memcmp-short-classes-plants-5 library 8 1 n1
+   select-core-support-helper-plants tooling 90 4 n1
+   select-core-support-helper-plants tooling 99 4 n1
+   select-core-support-helper-plants tooling 99 8 n1
+   select-core-support-helper-plants tooling 101 2 n1
+   repeat-build-once-plants tooling 48 8 n1
+   repeat-build-once-plants tooling 46 9 n1
+   repeat-build-once-plants tooling 47 3 n1
+   repeat-build-once-plants tooling 61 8 n1
+   repeat-build-once-plants tooling 45 10 n1

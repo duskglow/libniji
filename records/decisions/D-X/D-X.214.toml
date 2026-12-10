@@ -1,0 +1,9 @@
+id = "D-X.214"
+section = "x"
+status = "active"
+story = "SO-MUTANT-PRODUCTS"
+date = "2026-12-10"
+tests = ["xtask/src/plants.rs::a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one", "xtask/src/plants.rs::a_plant_is_narrowed_to_the_groups_its_test_targets_name", "xtask/src/plants.rs::ordinary_plants_build_ungrouped_and_layout_plants_traced"]
+body = '''
+**A plant rebuilt with its mutant rebuilds only the product groups its command reads** (SO-MUTANT-PRODUCTS, 2026-12-10; tooling only): `cargo xtask so --products <set>` builds the named groups (`libc`, always in the set since every other product links against it, `ld`, `libs`, `libm`, `tools`) over a finished full set of the same tag, profile, ungrouped layout and toolchain, leaving the others; the files it left are listed in `target/niji/.products-baseline` and the manifest's profile line names the set, so no import or cache takes a partial set. `cargo xtask plants` passes the set when the command is `cargo test`s of named test targets whose text names only those groups (unsure: full), and watches the command's opens below `target/niji` (fanotify, `tools/so_reads.py`): a read of a left product, an open the watcher could not place, or no watcher reruns the plant on a full rebuild, so a stale product never decides a verdict. The baselines build the first plant's layout last, so the copy holds it when the plants start. Why: measured on a 6-core Skylake-SP story slot (origin/next 611a2680a, five plants of 12-08..10), the products no sample command reads (placeholders and libresolv, ldconfig, localedef, the utilities, the layout check, and the wait for the early ldconfig and localedef builds) took 43-47% of each 164-209 s mutant rebuild (rule: 25%; PLANTS-TREND-1210: 285 job-minutes a day on rebuilds).
+'''

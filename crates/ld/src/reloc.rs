@@ -34,8 +34,6 @@ const PF_R: u32 = 4;
 /// One loaded object as the relocator sees it.
 #[derive(Clone, Copy, Debug)]
 pub struct Obj<'a> {
-    /// The object's file, through the reader.
-    pub elf: Elf<'a>,
     /// Its dynamic section.
     pub dynm: Dynamic<'a>,
     /// Run-time address minus link-time address.
@@ -51,12 +49,20 @@ pub struct Obj<'a> {
 }
 
 impl<'a> Obj<'a> {
-    /// The record of an object: its reader `elf`, its dynamic section `dynm`, its load bias, the name
+    /// The record of an object: its dynamic section `dynm` (which holds its reader), its load bias, the name
     /// it was loaded by and its static TLS place; its `DT_SONAME` is read here, once.
     #[must_use]
-    pub fn new(elf: Elf<'a>, dynm: Dynamic<'a>, bias: u64, name: &'a [u8], tls: Option<crate::tls::Placed>) -> Self {
+    pub fn new(dynm: Dynamic<'a>, bias: u64, name: &'a [u8], tls: Option<crate::tls::Placed>) -> Self {
         let soname = dynm.soname().and_then(|s| dynm.string(s).ok());
-        Self { elf, dynm, bias, name, tls, soname }
+        Self { dynm, bias, name, tls, soname }
+    }
+
+    /// The object's ELF reader: the one its dynamic section was read from (kept once, in
+    /// [`Obj::dynm`]: LD-ELF-VIEW-ONCE-2, a second copy here made each record 96 bytes longer).
+    #[inline]
+    #[must_use]
+    pub fn elf(&self) -> &Elf<'a> {
+        &self.dynm.elf
     }
 }
 
@@ -499,7 +505,7 @@ fn protected_canonical<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, s
     let st = me.symtab().get(sym).map_err(RelocError::Elf)?;
     let name = me.dynamic().string(u64::from(st.name)).map_err(RelocError::Elf)?;
     let Some(def) = t.obj.and_then(|d| set.objs.get(d)) else { return Ok(()) };
-    if needs_indirect_extern_access::<A>(&def.elf) {
+    if needs_indirect_extern_access::<A>(def.elf()) {
         return Err(RelocError::IndirectExternAccess(name));
     }
     let prog = set.objs.get(i).map_or(&b""[..], |o| o.name);
@@ -522,7 +528,7 @@ fn canonical_slots<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, befor
     // Where a field can point after the plain pass to hold a canonical entry: the program's span
     // (lowest to highest `PT_LOAD` address, run time), read once here, not once per slot.
     let prog = set.objs.first().ok_or(RelocError::Lookup(LookupError::NoObject(0)))?;
-    let loads = || prog.elf.program_headers().filter(|p| p.p_type == pt::LOAD);
+    let loads = || prog.elf().program_headers().filter(|p| p.p_type == pt::LOAD);
     let lo = loads().map(|p| p.vaddr).min().unwrap_or(0);
     let hi = loads().filter_map(|p| p.vaddr.checked_add(p.memsz)).max().unwrap_or(0);
     let span = (prog.bias.wrapping_add(lo), hi.saturating_sub(lo));
@@ -598,7 +604,7 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
         };
         let Some(f) = f else { return Ok(()) };
         let w = usize::from(f.width);
-        if !inside(&o.elf, r.offset, u64::from(f.width), any) {
+        if !inside(o.elf(), r.offset, u64::from(f.width), any) {
             return Err(RelocError::Outside(r.offset));
         }
         let (le, be) = (f.value.to_le_bytes(), f.value.to_be_bytes());
@@ -609,7 +615,7 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
     match (t.ifunc, deferred) {
         (false, false) => put(img, t.s, text).map(|()| false),
         (false, true) => Ok(false),
-        (true, false) => inside(&o.elf, r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
+        (true, false) => inside(o.elf(), r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
         (true, true) => {
             let s = img.call(t.s);
             put(img, s, false).map(|()| true)
@@ -824,7 +830,7 @@ fn field<'a, A: Arch>(kind: RelocKind, s: u64, bias: u64, r: &Rela) -> Result<Op
 #[inline(always)]
 fn put<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, r: &Rela, f: Option<crate::arch::Field>, any: bool) -> Result<(), RelocError<'a>> {
     let Some(f) = f else { return Ok(()) };
-    if !loads.inside(&o.elf, r.offset, u64::from(f.width), any) {
+    if !loads.inside(o.elf(), r.offset, u64::from(f.width), any) {
         return Err(RelocError::Outside(r.offset));
     }
     let p = o.bias.wrapping_add(r.offset);
@@ -877,7 +883,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
         RelocKind::Relative if !deferred => put(img, field(r.kind, 0)?, text).map(|()| false),
         RelocKind::Relative => Ok(false),
         // Pass 1 checks the field a deferred entry will write, so pass 2 meets no new error.
-        RelocKind::Irelative if !deferred => loads.inside(&o.elf, r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
+        RelocKind::Irelative if !deferred => loads.inside(o.elf(), r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
         RelocKind::Irelative => {
             let resolver = field(r.kind, 0)?.map_or(0, |f| f.value);
             let v = img.call(resolver);
@@ -891,7 +897,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             match (t.ifunc, deferred) {
                 (false, false) => put(img, field(r.kind, t.s)?, text).map(|()| false),
                 (false, true) => Ok(false),
-                (true, false) => loads.inside(&o.elf, r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
+                (true, false) => loads.inside(o.elf(), r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
                 (true, true) => {
                     let s = img.call(t.s);
                     put(img, field(r.kind, s)?, false).map(|()| true)
@@ -907,7 +913,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             let src = t.obj.filter(|&d| i == 0 && d != 0).and_then(|d| set.objs.get(d)).ok_or(RelocError::Copy(r.offset))?;
             // The program's size; a smaller definition copies only what it has.
             let len = size.min(t.size);
-            if !inside(&src.elf, t.s.wrapping_sub(src.bias), len, true) || !loads.inside(&o.elf, r.offset, size, false) {
+            if !inside(src.elf(), t.s.wrapping_sub(src.bias), len, true) || !loads.inside(o.elf(), r.offset, size, false) {
                 return Err(RelocError::Outside(r.offset));
             }
             img.copy(p, t.s, len);
@@ -949,7 +955,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
                 let resolver = img.tlsdesc_static().ok_or(RelocError::Tls(r.r_type))?;
                 A::tls_descriptor(resolver, ops).map_err(|_| RelocError::Unsupported(r.r_type))?
             };
-            if !loads.inside(&o.elf, r.offset, 16, text) {
+            if !loads.inside(o.elf(), r.offset, 16, text) {
                 return Err(RelocError::Outside(r.offset));
             }
             let mut bytes = [0u8; 16];
@@ -966,7 +972,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
 /// Make the non-writable `PT_LOAD`s of a text-relocated object writable and not executable (`open`)
 /// or give them back their own protection.
 fn text_segments<I: Image>(o: &Obj<'_>, img: &mut I, page: u64, open: bool) -> Result<(), ()> {
-    for ph in o.elf.program_headers().filter(|p: &ProgramHeader| p.p_type == pt::LOAD && p.memsz != 0 && p.flags & PF_W == 0) {
+    for ph in o.elf().program_headers().filter(|p: &ProgramHeader| p.p_type == pt::LOAD && p.memsz != 0 && p.flags & PF_W == 0) {
         let (start, end) = pages(o.bias, ph.vaddr, ph.memsz, page);
         let prot = if open { PROT_READ | PROT_WRITE } else { prot_of(ph.flags) };
         img.protect(start, end.wrapping_sub(start), prot)?;
@@ -1018,7 +1024,7 @@ pub fn relocate_first<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, im
 pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<(), RelocError<'a>> {
     let o = *set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let text = textrel(&o.dynm);
-    let loads = Loads::of(&o.elf);
+    let loads = Loads::of(o.elf());
     let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
     let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
@@ -1055,7 +1061,7 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
 #[inline(always)]
 fn relative<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, window: &mut (u64, u64), at: u64, addend: i64, any: bool) -> Result<(), RelocError<'a>> {
     if !(window.0 <= at && at <= window.1) {
-        if !loads.inside(&o.elf, at, 8, any) {
+        if !loads.inside(o.elf(), at, 8, any) {
             return Err(RelocError::Outside(at));
         }
         *window = loads.window(any);
@@ -1103,7 +1109,7 @@ fn relr_checked<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, 
         let at = base.wrapping_add(u64::from(rest.trailing_zeros()).wrapping_mul(8));
         rest &= rest.wrapping_sub(1);
         if !(window.0 <= at && at <= window.1) {
-            if !loads.inside(&o.elf, at, 8, any) {
+            if !loads.inside(o.elf(), at, 8, any) {
                 return Err(RelocError::Outside(at));
             }
             *window = loads.window(any);
@@ -1117,7 +1123,7 @@ fn relr_checked<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, 
 /// out of [`relocate_first`], which then stays small.
 #[inline(never)]
 fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<bool, RelocError<'a>> {
-    let loads = Loads::of(&o.elf);
+    let loads = Loads::of(o.elf());
     if let Some(relrs) = o.dynm.relr().map_err(RelocError::Elf)? {
         let mut window = loads.window(text);
         relrs.runs(|base, bits| relr_entry::<A, I>(img, &loads, o, &mut window, base, bits, text), RelocError::Elf)?;
@@ -1164,7 +1170,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(set: &Objects<'_, 'a>,
                 if let Some(t) = quick {
                     let t = t?;
                     if t.ifunc {
-                        if !loads.inside(&o.elf, r.offset, 8, false) {
+                        if !loads.inside(o.elf(), r.offset, 8, false) {
                             return Err(RelocError::Outside(r.offset));
                         }
                         deferred = true;
@@ -1194,7 +1200,7 @@ pub fn relocate_all<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, img: &mut I, p
 
 /// The RELRO pages of object `o` at run time (start, length), whole pages inside `PT_GNU_RELRO`.
 pub fn relro_range(o: &Obj<'_>, page: u64) -> Option<(u64, u64)> {
-    let r = o.elf.find(pt::GNU_RELRO)?;
+    let r = o.elf().find(pt::GNU_RELRO)?;
     let mask = !page.wrapping_sub(1);
     let start = o.bias.wrapping_add(r.vaddr) & mask;
     let end = o.bias.wrapping_add(r.vaddr).wrapping_add(r.memsz) & mask;
@@ -1207,7 +1213,7 @@ pub fn relro_range(o: &Obj<'_>, page: u64) -> Option<(u64, u64)> {
 /// when the array is not in a writable segment ([`Elf::published_dynamic`]). After the object is
 /// relocated, before its RELRO pages are protected (DL-DYNAMIC-RELOC).
 pub fn publish_dynamic<I: Image>(o: &Obj<'_>, img: &mut I) {
-    let Some(d) = o.elf.published_dynamic() else { return };
+    let Some(d) = o.elf().published_dynamic() else { return };
     let mut at = o.bias.wrapping_add(d.vaddr).wrapping_add(8);
     for e in o.dynm.entries() {
         if crate::elf::RUNTIME_ADDRESS_TAGS.contains(&e.tag) {
@@ -1222,7 +1228,7 @@ pub fn publish_dynamic<I: Image>(o: &Obj<'_>, img: &mut I) {
 /// ([`Elf::published_dynamic`], as [`publish_dynamic`] writes it); `None` otherwise.
 #[must_use]
 pub fn dynamic_word(o: &Obj<'_>, tag: u64) -> Option<u64> {
-    let d = o.elf.published_dynamic()?;
+    let d = o.elf().published_dynamic()?;
     let k = o.dynm.entries().position(|e| e.tag == tag)?;
     let off = u64::try_from(k).ok()?.checked_mul(16)?.checked_add(8)?;
     Some(o.bias.wrapping_add(d.vaddr).wrapping_add(off))
@@ -1242,7 +1248,7 @@ pub fn protect_relro<I: Image>(objs: &[Obj<'_>], img: &mut I, page: u64) -> Resu
     for (i, o) in objs.iter().enumerate() {
         let Some((at, len)) = relro_range(o, page) else { continue };
         let (from, to) = (word(at), word(at.wrapping_add(len)));
-        for s in o.elf.program_headers().filter(|s| s.p_type == pt::LOAD) {
+        for s in o.elf().program_headers().filter(|s| s.p_type == pt::LOAD) {
             let piece = niji_rt::start::relro_piece(from, to, word(o.bias.wrapping_add(s.vaddr)), word(s.memsz), word(page));
             if let Some((a, n)) = piece {
                 let (a, n) = (u64::try_from(a).map_err(|_| i)?, u64::try_from(n).map_err(|_| i)?);

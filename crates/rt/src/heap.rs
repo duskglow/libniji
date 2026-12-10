@@ -161,6 +161,13 @@ pub const MAX_CACHES: usize = 1 << 20;
 pub const LARGE_KEEP: usize = 4;
 /// Bytes of large blocks a thread keeps for reuse (D-3.13).
 pub const LARGE_KEEP_BYTES: usize = 64 << 20;
+/// Empty slabs a shard keeps resident (D-3.33): past this many, releasing a slab gives the
+/// pages of the oldest resident one back to the kernel. [`Heap::set_keep_empty`] changes it
+/// (the tunable `niji.malloc.keep_empty_slabs`).
+pub const KEEP_EMPTY: usize = 4;
+/// The most [`Heap::set_keep_empty`] accepts: the walk to the slab to discard is this long at
+/// most (64 MiB of empty slabs per shard).
+pub const KEEP_EMPTY_MAX: usize = 256;
 
 const SEG_SHIFT: u32 = 24;
 const SLAB_SHIFT: u32 = 18;
@@ -588,6 +595,9 @@ pub struct Heap {
     large_mapped: AtomicUsize,
     /// Bytes of large blocks kept in caches (mapped, not in use).
     large_kept: AtomicUsize,
+    /// Empty slabs a shard keeps resident, plus one; 0 is [`KEEP_EMPTY`] (the heap stays all
+    /// zero until [`Heap::set_keep_empty`]).
+    keep_empty: AtomicUsize,
     /// High-water marks for the statistics, raised where memory is mapped (slow paths only).
     peak_mapped: AtomicUsize,
     peak_large_blocks: AtomicUsize,
@@ -690,8 +700,8 @@ fn rec_shard(w: u64) -> usize {
 fn rec_next(w: u64) -> u64 {
     w >> 32
 }
-/// Record word 0 of an empty slab: its pages went back to the kernel ([`Heap::trim`]) since it
-/// became empty. `release_slab` writes the word afresh, which clears it.
+/// Record word 0 of an empty slab: its pages went back to the kernel ([`Heap::trim`], or a
+/// release past the shard's kept empty slabs, D-3.33) since it became empty. `release_slab` writes the word afresh, which clears it.
 const DISCARDED: u64 = 1 << 24;
 /// A `usize` as a metadata word (lossless on the 64-bit targets).
 fn w64(x: usize) -> u64 {
@@ -867,6 +877,7 @@ impl Heap {
             large_count: AtomicUsize::new(0),
             large_mapped: AtomicUsize::new(0),
             large_kept: AtomicUsize::new(0),
+            keep_empty: AtomicUsize::new(0),
             peak_mapped: AtomicUsize::new(0),
             peak_large_blocks: AtomicUsize::new(0),
             peak_large_mapped: AtomicUsize::new(0),
@@ -900,6 +911,18 @@ impl Heap {
     pub fn set_numa(&self, on: bool) {
         self.numa.store(on, Relaxed);
         self.topology.store(true, Relaxed);
+    }
+
+    /// Keep at most `n` empty slabs resident per shard (D-3.33; default [`KEEP_EMPTY`]; above
+    /// [`KEEP_EMPTY_MAX`] is that). Meant for start-up, before the first free; a later call
+    /// applies from the next slab released.
+    pub fn set_keep_empty(&self, n: usize) {
+        self.keep_empty.store(n.min(KEEP_EMPTY_MAX) + 1, Relaxed);
+    }
+
+    /// Empty slabs a shard keeps resident (D-3.33).
+    fn keep_empty(&self) -> usize {
+        self.keep_empty.load(Relaxed).checked_sub(1).unwrap_or(KEEP_EMPTY)
     }
 
     /// The shard for a cache or slab being chosen (slow paths only; D-3.12 as amended by
@@ -1318,7 +1341,33 @@ impl Heap {
         self.descriptor(pages, s).store(0, Release);
         r.head[R_HEAD].store((w64(home) << 8) | (sh.empty.load(Relaxed) << 32), Release);
         sh.empty.store(s + 1, Relaxed);
-        sh.empties.fetch_add(1, Relaxed);
+        let held = sh.empties.fetch_add(1, Relaxed) + 1;
+        let keep = self.keep_empty();
+        if held > keep {
+            self.discard_past(pages, sh, keep);
+        }
+    }
+
+    /// Give back the pages of the empty slab at position `keep` of `sh`'s list (its lock held)
+    /// unless a release or a trim did already (D-3.33). The list is last in, first out, so that
+    /// slab is the one emptied longest ago of those still resident: each release past `keep`
+    /// discards the slab it moves to position `keep`, so every slab further down is discarded
+    /// already, and `take_held` hands out the resident ones first. Runs only when a whole slab
+    /// empties, never on the malloc and free fast paths; the walk is `keep` links through slab
+    /// records (segment metadata, resident).
+    #[cold]
+    #[inline(never)]
+    fn discard_past<P: Pages>(&self, pages: &P, sh: &Shard, keep: usize) {
+        let mut s = sh.empty.load(Relaxed);
+        for _ in 0..keep {
+            let Some(slab) = s.checked_sub(1) else { return };
+            s = rec_next(self.record(pages, slab).head[R_HEAD].load(Relaxed));
+        }
+        let Some(slab) = s.checked_sub(1) else { return };
+        let was = self.record(pages, slab).head[R_HEAD].fetch_or(DISCARDED, Relaxed);
+        if was & DISCARDED == 0 {
+            pages.discard(self.slab_base(pages, slab), SLAB);
+        }
     }
 
     // ------------------------------------------------------------------------- caches
@@ -1613,6 +1662,23 @@ impl Heap {
         true
     }
 
+    /// [`Heap::refill`] of class `c` whose current slab `s` is full only up to its touched
+    /// frontier, `end` bitmap words: the class's partial slab when it has a word of written free
+    /// blocks ([`Heap::reuse_partial`]), else `s`'s next word. Apart from `refill`, which every
+    /// program runs at its first allocation of a class (start-up text): this runs only once a
+    /// slab's opened words are full, so its bytes stay out of the start-up windows
+    /// (RELEASE-WINDOWS-HEADROOM: inline, `refill` grew by 410 bytes with them).
+    #[cold]
+    #[inline(never)]
+    fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
+        if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+            let bits = &self.record(pages, s).head[R_BITS];
+            bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
+            k.set_class(c, K_END, w64(end + 1));
+            k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+        }
+    }
+
     /// The current slab of class `c` is full (or absent): make another current. Pending
     /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
     /// current slab full only up to its touched frontier opens its next word instead, or makes
@@ -1624,12 +1690,7 @@ impl Heap {
         if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
             let end = uz(k.class(c, K_END));
             if end < blocks(c).div_ceil(64) {
-                if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
-                    let bits = &self.record(pages, s).head[R_BITS];
-                    bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
-                    k.set_class(c, K_END, w64(end + 1));
-                    k.set_class(c, K_FREE, k.class(c, K_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
-                }
+                self.grow_in_place(pages, k, c, s, end);
                 return Some(());
             }
         }

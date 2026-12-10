@@ -91,7 +91,12 @@ pub fn remove_stale(dir: &Path, now: &BTreeSet<String>) -> Result<Vec<String>, S
         }
     }
     let text: String = now.iter().map(|n| format!("{n}\n")).collect();
-    fs::write(&manifest, text).map_err(|e| format!("{}: {e}", manifest.display()))?;
+    // SO-MUTANT-PRODUCTS-2: a new file renamed into place, never the old one rewritten: a partial build
+    // (`so --products ... libs`) keeps the products directory, whose files the plants reset holds hard links to,
+    // and an in-place rewrite cannot be put back, so the next plant would rebuild every product.
+    let tmp = crate::so::tmp_name(&manifest);
+    fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    crate::so::publish_verbatim(&tmp, &manifest)?;
     Ok(removed)
 }
 
@@ -897,9 +902,15 @@ mod tests {
             fs::write(dir.join(f), "x").unwrap();
         }
         std::os::unix::fs::symlink("libold.so.1", dir.join("libold.so")).unwrap();
-        fs::write(dir.join(MANIFEST), "libold.a\nlibold.so\nlibkept.a\nlibgone.a\n../libc.so.6\n").unwrap();
+        let old = "libold.a\nlibold.so\nlibkept.a\nlibgone.a\n../libc.so.6\n";
+        fs::write(dir.join(MANIFEST), old).unwrap();
+        // SO-MUTANT-PRODUCTS-2 (no spec clause): the plants reset keeps a hard link to each products-directory
+        // file; the manifest is replaced by a new file, so the link still holds the old text and can be put back.
+        fs::hard_link(dir.join(MANIFEST), dir.join("manifest.link")).unwrap();
         let now: BTreeSet<String> = ["libkept.a", "libnew.so.1"].iter().map(|s| (*s).to_string()).collect();
         assert_eq!(remove_stale(&dir, &now).unwrap(), ["libold.a", "libold.so"]);
+        assert_eq!(fs::read_to_string(dir.join("manifest.link")).unwrap(), old, "the manifest was rewritten in place");
+        assert!(!crate::so::tmp_name(&dir.join(MANIFEST)).exists(), "the temporary file is renamed into place");
         for (f, present) in [("libc.so.6", true), ("libkept.a", true), ("libnew.so.1", true), ("libold.a", false)] {
             assert_eq!(dir.join(f).exists(), present, "{f}");
         }

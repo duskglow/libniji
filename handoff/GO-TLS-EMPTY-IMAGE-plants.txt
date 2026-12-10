@@ -1,0 +1,15 @@
+# GO-TLS-EMPTY-IMAGE plants: the PT_TLS image check covers only the p_filesz bytes read (libniji#30)
+# empty-image-checked: the old rule (an empty image's p_vaddr checked too); image-unchecked: no check at all.
+empty-image-checked | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if false { | cargo test -p niji-ld --test tls --test dlopen -- tls_empty_image_outside_segments s27_1_c_1_dlopen_tls_empty_image | msg:(tls_empty_image_outside_segments_starts_and_image_refused|s27_1_c_1_dlopen_tls_empty_image_outside_segments).*FAILED
+image-unchecked | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if true { | cargo test -p niji-ld --test tls --test dlopen -- tls_empty_image_outside_segments s27_1_c_1_dlopen_tls_empty_image | msg:(tls_empty_image_outside_segments_starts_and_image_refused|s27_1_c_1_dlopen_tls_empty_image_outside_segments).*FAILED
+empty-image-checked-pure | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if false { | cargo test -p niji-ld --test tls -- tls_image_check_covers_only_the_bytes_read | msg:tls_image_check_covers_only_the_bytes_read.*FAILED
+image-unchecked-pure | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if true { | cargo test -p niji-ld --test tls -- tls_image_check_covers_only_the_bytes_read | msg:tls_image_check_covers_only_the_bytes_read.*FAILED
+empty-image-checked-start | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if false { | cargo test -p niji-ld --test tls -- tls_empty_image_outside_segments | msg:tls_empty_image_outside_segments_starts_and_image_refused.*FAILED
+image-unchecked-start | crates/ld/src/tls.rs | lit:if m.filesz == 0 { ==> if true { | cargo test -p niji-ld --test tls -- tls_empty_image_outside_segments | msg:tls_empty_image_outside_segments_starts_and_image_refused.*FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# empty-image-checked: CAUGHT, caught by dlopen s27_1_c_1_dlopen_tls_empty_image_outside_segments
+# image-unchecked: CAUGHT, caught by dlopen s27_1_c_1_dlopen_tls_empty_image_outside_segments
+# empty-image-checked-pure: CAUGHT, caught by tls tls_image_check_covers_only_the_bytes_read
+# image-unchecked-pure: CAUGHT, caught by tls tls_image_check_covers_only_the_bytes_read
+# empty-image-checked-start: CAUGHT, caught by tls tls_empty_image_outside_segments_starts_and_image_refused
+# image-unchecked-start: CAUGHT, caught by tls tls_empty_image_outside_segments_starts_and_image_refused

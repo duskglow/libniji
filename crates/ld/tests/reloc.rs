@@ -254,7 +254,7 @@ fn reloc_model_corpus_one_object_per_type() {
             (lo, hi) = (lo.min(bias(i) + ph.vaddr), hi.max(bias(i) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        objs.push(Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(i), &names[i], None));
+        objs.push(Obj::new(elf.dynamic().unwrap().unwrap(), bias(i), &names[i], None));
     }
     let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
     let global: Vec<usize> = (0..objs.len()).collect();
@@ -322,7 +322,7 @@ fn reloc_model_corpus_one_object_per_type() {
         }
     }
     // TEXTREL: libt's text pages were writable during pass 1 and are executable, not writable, after.
-    let text = objs[3].elf.program_headers().find(|p| p.p_type == 1 && p.flags & 1 != 0).unwrap();
+    let text = objs[3].elf().program_headers().find(|p| p.p_type == 1 && p.flags & 1 != 0).unwrap();
     let page = (bias(3) + text.vaddr) & !4095;
     assert_eq!(m.prot.get(&page), Some(&(1 | PROT_EXEC)), "libt's text restored to r-x");
     // RELRO ranges come after relocation and cover each object's PT_GNU_RELRO pages.
@@ -364,11 +364,11 @@ fn reloc_publish_dynamic_in_the_model() {
             (lo, hi) = (lo.min(bias(i) + ph.vaddr), hi.max(bias(i) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        objs.push(Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(i), b"o", None));
+        objs.push(Obj::new(elf.dynamic().unwrap().unwrap(), bias(i), b"o", None));
     }
     for o in &objs {
-        let dynph = o.elf.published_dynamic().expect("the system linker puts the dynamic array in a writable segment");
-        let file = o.elf.segment_bytes(&dynph).unwrap().to_vec();
+        let dynph = o.elf().published_dynamic().expect("the system linker puts the dynamic array in a writable segment");
+        let file = o.elf().segment_bytes(&dynph).unwrap().to_vec();
         reloc::publish_dynamic(o, &mut m);
         let once = m.bytes(o.bias + dynph.vaddr, file.len()).to_vec();
         reloc::publish_dynamic(o, &mut m);
@@ -407,7 +407,7 @@ fn reloc_version_check_and_refusals_in_the_model() {
     let vname = v.to_str().unwrap().as_bytes();
     let obj = |f: &'static [u8], name: &'static [u8]| {
         let elf = Elf::parse::<Native>(f).unwrap();
-        Obj::new(elf, elf.dynamic().unwrap().unwrap(), 0, name, None)
+        Obj::new(elf.dynamic().unwrap().unwrap(), 0, name, None)
     };
     let leak = |b: Vec<u8>| -> &'static [u8] { Box::leak(b.into_boxed_slice()) };
     let (pf, vf, stub, vname) = (leak(pf), leak(vf), leak(stub), leak(vname.to_vec()));
@@ -457,7 +457,7 @@ fn reloc_version_check_beyond_the_kept_definitions() {
     let name = leak(up.to_str().unwrap().as_bytes().to_vec());
     let obj = |f: &'static [u8], name: &'static [u8]| {
         let elf = Elf::parse::<Native>(f).unwrap();
-        Obj::new(elf, elf.dynamic().unwrap().unwrap(), 0, name, None)
+        Obj::new(elf.dynamic().unwrap().unwrap(), 0, name, None)
     };
     assert_eq!(reloc::check_versions(&[obj(p, b"p70"), obj(upf, name)]), Ok(()), "versions in order");
     assert_eq!(reloc::check_versions(&[obj(p, b"p70"), obj(down, name)]), Ok(()), "versions in reverse order");
@@ -510,7 +510,7 @@ fn reloc_version_check_hashes_never_change_the_answer() {
     let p = leak(p);
     let obj = |f: &'static [u8], name: &'static [u8]| {
         let elf = Elf::parse::<Native>(f).unwrap();
-        Obj::new(elf, elf.dynamic().unwrap().unwrap(), 0, name, None)
+        Obj::new(elf.dynamic().unwrap().unwrap(), 0, name, None)
     };
     assert_eq!(reloc::check_versions(&[obj(p, b"p8"), obj(leak(full.clone()), pname)]), Ok(()), "as linked");
     // V_6's stored hash is wrong: found by its name.
@@ -593,7 +593,7 @@ fn reloc_field_must_lie_in_a_writable_segment() {
             (lo, hi) = (lo.min(bias(0) + ph.vaddr), hi.max(bias(0) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        let objs = [Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(0), b"libo.so", None)];
+        let objs = [Obj::new(elf.dynamic().unwrap().unwrap(), bias(0), b"libo.so", None)];
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
@@ -646,7 +646,7 @@ fn reloc_relative_run_checks_each_entry_after_the_first() {
             (lo, hi) = (lo.min(bias(0) + ph.vaddr), hi.max(bias(0) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        let objs = [Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(0), b"libo2.so", None)];
+        let objs = [Obj::new(elf.dynamic().unwrap().unwrap(), bias(0), b"libo2.so", None)];
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
@@ -722,7 +722,7 @@ long *p[40] = { &x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7], &x[8], &
             (lo, hi) = (lo.min(bias(0) + ph.vaddr), hi.max(bias(0) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        let objs = [Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(0), b"librr.so", None)];
+        let objs = [Obj::new(elf.dynamic().unwrap().unwrap(), bias(0), b"librr.so", None)];
         let syms = [Object::new(objs[0].dynm).unwrap()];
         let set = Objects { objs: &objs, syms: &syms, global: &[0] };
         let mut unique = UniqueTable::<8, 256>::default();
@@ -793,7 +793,7 @@ fn model_of<'a>(files: &'a [Vec<u8>], names: &'a [Vec<u8>]) -> (Model, Vec<Obj<'
             (lo, hi) = (lo.min(bias(i) + ph.vaddr), hi.max(bias(i) + ph.vaddr + ph.memsz));
         }
         m.spans.push((lo, hi));
-        objs.push(Obj::new(elf, elf.dynamic().unwrap().unwrap(), bias(i), &names[i], None));
+        objs.push(Obj::new(elf.dynamic().unwrap().unwrap(), bias(i), &names[i], None));
     }
     (m, objs)
 }

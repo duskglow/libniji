@@ -347,7 +347,10 @@ file above. It never changes the emitter modules (`xtask/src/headers.rs`, `xtask
 outside `slices/`) or `spec/tools/header_check.py`. `cargo xtask precheck` enforces it: its check
 `slice-contract` is red for an `SL-HEADERS-*` story whose branch changes any of them and prints a
 `RULING NEEDED` line naming the files, so the change is ruled on (and made once, in the generator, by a
-story of its own) instead of merged as a conflict. A construct the generator lacks is a generator story;
+story of its own) instead of merged as a conflict. Once such a ruling is accepted for a chain, a row of
+`plan/headers-generator-rulings.tsv` (chain, file, ruling; landed on `next` before a continuation relies on it)
+turns that file's red into a note for the chain and its continuations (`<chain>-<n>`); a file no row names
+stays red (SLICE-CONTRACT-CARRY). A construct the generator lacks is a generator story;
 a row it cannot emit yet is a `headers/rows-exceptions.tsv` row with a reason.
 
 `plan/system-libc.md` §6 item 7 becomes these slices. Its item 11 (SL-BOOTSTRAP-ESSENTIAL) needs

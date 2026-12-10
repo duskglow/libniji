@@ -27,12 +27,17 @@ use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 /// (as constants they sat on neighbouring lines and conflicted). [`parse_bounds`] holds the table to that layout.
 const BOUNDS_TSV: &str = include_str!("data/hot_text_bounds.tsv");
 
-/// A bounds table's rows, `(key, values)`, in file order. A row is `key<TAB>value<TAB>what`, the value one number or
-/// `fast/release`; a line starting with `#` is a comment, an empty line separates. Refused: a row whose line before
-/// is not a comment of its own block, a row not followed by an empty line (or the end), keys out of byte order or
-/// repeated, an empty `what`, a value that is not one or two numbers.
-fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
-    let mut rows: Vec<(&str, Vec<u64>)> = Vec::new();
+/// One row of a bounds table: its key, its values, and whether it is an exact ratchet (a leading `=` on the value).
+type BoundRow<'a> = (&'a str, Vec<u64>, bool);
+
+/// A bounds table's rows, `(key, values, exact)`, in file order. A row is `key<TAB>value<TAB>what`, the value one
+/// number or `fast/release`, led by `=` for an exact ratchet (ruling #9998: the bound is the measured count and may
+/// only go down, so the tests print it `at its ratchet`, not as a near edge); a line starting with `#` is a comment,
+/// an empty line separates. Refused: a row whose line before is not a comment of its own block, a row not followed
+/// by an empty line (or the end), keys out of byte order or repeated, an empty `what`, a value that is not one or
+/// two numbers.
+fn parse_bounds(text: &str) -> Result<Vec<BoundRow<'_>>, String> {
+    let mut rows: Vec<BoundRow<'_>> = Vec::new();
     let mut lines = text.lines().zip(1usize..).peekable();
     let mut above: Option<&str> = None;
     while let Some((line, n)) = lines.next() {
@@ -52,28 +57,29 @@ fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
         if key.is_empty() || key.trim() != key || what.trim().is_empty() {
             return Err(format!("line {n}: an empty or padded key, or no `what`: {line:?}"));
         }
+        let (exact, value) = value.strip_prefix('=').map_or((false, value), |v| (true, v));
         let values = value.split('/').map(|v| v.parse::<u64>().map_err(|e| format!("line {n}: value {value:?}: {e}"))).collect::<Result<Vec<u64>, String>>()?;
         if values.len() > 2 {
             return Err(format!("line {n}: value {value:?}: one number or fast/release"));
         }
-        if let Some((last, _)) = rows.last()
+        if let Some((last, _, _)) = rows.last()
             && *last >= key {
                 return Err(format!("line {n}: key {key:?} not after {last:?} (sorted by byte order, each key once)"));
             }
-        rows.push((key, values));
+        rows.push((key, values, exact));
     }
     Ok(rows)
 }
 
 /// The rows of [`BOUNDS_TSV`], parsed once.
-fn bounds_table() -> &'static [(&'static str, Vec<u64>)] {
-    static ROWS: std::sync::OnceLock<Vec<(&'static str, Vec<u64>)>> = std::sync::OnceLock::new();
+fn bounds_table() -> &'static [BoundRow<'static>] {
+    static ROWS: std::sync::OnceLock<Vec<BoundRow<'static>>> = std::sync::OnceLock::new();
     ROWS.get_or_init(|| parse_bounds(BOUNDS_TSV).unwrap_or_else(|e| panic!("tests/data/hot_text_bounds.tsv: {e}")))
 }
 
 /// The values of row `key` of [`BOUNDS_TSV`].
 fn bound_row(key: &str) -> &'static [u64] {
-    bounds_table().iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_slice()).unwrap_or_else(|| panic!("tests/data/hot_text_bounds.tsv has no row {key:?}"))
+    bounds_table().iter().find(|(k, _, _)| *k == key).map(|(_, v, _)| v.as_slice()).unwrap_or_else(|| panic!("tests/data/hot_text_bounds.tsv has no row {key:?}"))
 }
 
 /// A per-profile bound (`fast/release`), indexed by [`profile_index`].
@@ -89,6 +95,20 @@ fn bound_value(key: &str) -> u64 {
     match bound_row(key)[..] {
         [v] => v,
         ref v => panic!("tests/data/hot_text_bounds.tsv row {key:?}: {v:?}, want one number"),
+    }
+}
+
+/// Whether row `key` is an exact ratchet (`=` value): its count prints `at its ratchet`, not as a near edge.
+fn bound_exact(key: &str) -> bool {
+    bounds_table().iter().any(|(k, _, exact)| *k == key && *exact)
+}
+
+/// Print a count against row `key`'s bound: [`skip_note::ratchet`] for an exact row, else [`skip_note::bounded`].
+fn report_bound(key: &str, what: &str, value: u64, bound: u64, detail: &str) {
+    if bound_exact(key) {
+        skip_note::ratchet(what, value, bound, detail);
+    } else {
+        skip_note::bounded(what, value, bound, detail);
     }
 }
 
@@ -116,7 +136,7 @@ const BOUND_KEYS: [&str; 16] = [
 /// The `DYN_START_RATIO` bounds of a CPU model: its own row, else the `*` row.
 fn dyn_start_bounds(model: &str) -> [u64; 2] {
     let own = format!("DYN_START_RATIO/{model}");
-    ratio_bounds(if bounds_table().iter().any(|(k, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
+    ratio_bounds(if bounds_table().iter().any(|(k, _, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
 }
 
 /// HOT-TEXT-BOUNDS-TABLE; no spec clause (the test's own bounds). The table parses, holds a row for every key a test
@@ -126,10 +146,14 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     let rows = bounds_table();
     let single = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "STATE_DECLARED_MAX", "THREE_CALLS"];
     for key in BOUND_KEYS {
-        let (_, v) = rows.iter().find(|(k, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
+        let (_, v, _) = rows.iter().find(|(k, _, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
         assert_eq!(v.len(), if single.contains(&key) { 1 } else { 2 }, "row {key:?}: {v:?}");
     }
-    for (key, v) in rows {
+    // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
+    // tolerance bounds whose near edge the gate warns.
+    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "THREE_CALLS"];
+    for (key, v, is_exact) in rows {
+        assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
         let model = key.strip_prefix("DYN_START_RATIO/").is_some_and(|m| !m.is_empty());
         assert!(BOUND_KEYS.contains(key) || model, "row {key:?}: no test reads it");
         assert!(!model || v.len() == 2, "row {key:?}: {v:?}, want fast/release");
@@ -140,8 +164,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
 /// so conflict in a merge of two stories each changing one), and the other malformed rows.
 #[test]
 fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
-    let good = "# a\nA\t1\twhat a\n\n# b\nB\t2/3\twhat b\n";
-    assert_eq!(parse_bounds(good), Ok(vec![("A", vec![1]), ("B", vec![2, 3])]));
+    let good = "# a\nA\t1\twhat a\n\n# b\nB\t2/3\twhat b\n\n# c\nC\t=4\twhat c\n";
+    assert_eq!(parse_bounds(good), Ok(vec![("A", vec![1], false), ("B", vec![2, 3], false), ("C", vec![4], true)]));
     for (bad, why) in [
         ("# a\nA\t1\twhat a\nB\t2\twhat b\n", "not followed by an empty line"),
         ("# a\nA\t1\twhat a\n\nB\t2\twhat b\n", "without a `#` line"),
@@ -153,6 +177,7 @@ fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
         ("# a\nA\t1\t \n", "no `what`"),
         ("# a\nA \t1\twhat\n", "padded key"),
         ("# a\nA\tx\twhat\n", "value \"x\""),
+        ("# a\nA\t==1\twhat\n", "value \"=1\""),
         ("# a\nA\t1/2/3\twhat\n", "one number or fast/release"),
     ] {
         let e = parse_bounds(bad).expect_err(bad);
@@ -598,7 +623,7 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     let (bound, profile) = (bounds[p], ["fast", "release"][p]);
     let reference = reference.max(1);
     let ratio = niji.saturating_mul(1000).div_ceil(reference);
-    skip_note::measured(&format!("{what} ({profile}): {niji} page faults, the reference {reference}: ratio {ratio}/1000 (bound {bound}/1000; measured on {RATIO_HOSTS})"));
+    skip_note::bounded(&format!("{what}, {profile}"), ratio, bound, &format!("page-fault ratio in 1/1000: {niji} page faults, the reference {reference}; measured on {RATIO_HOSTS}"));
     fault_bound(
         niji.saturating_mul(1000) <= bound.saturating_mul(reference),
         &format!("{what} ({profile} products): {niji} page faults against the reference's {reference} on this host, ratio {ratio}/1000 > {bound}/1000 ({hint})"),
@@ -950,7 +975,8 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `/etc/ld.so.preload`, then per object searched (libc and the libraries) up to three
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
-        skip_note::measured(&format!("dynamic {name}: {rest} system calls besides {opens} openat (bounds {bound}, {open_bound})"));
+        report_bound(key, &format!("dynamic {name}, system calls besides openat"), u64::try_from(rest).unwrap_or(u64::MAX), u64::try_from(bound).unwrap_or(u64::MAX), "");
+        skip_note::bounded(&format!("dynamic {name}, openat"), u64::try_from(opens).unwrap_or(u64::MAX), u64::try_from(open_bound).unwrap_or(u64::MAX), "");
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
@@ -982,7 +1008,7 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
     let profile = ["fast", "release"][p];
     let ratio = niji.saturating_mul(10_000).div_ceil(host.max(1));
     let bound = dyn_start_bounds(&model)[p];
-    skip_note::measured(&format!("dynamic empty main ({profile}, {model}): {niji} user instructions; the host's C library {host}: ratio {ratio}/10000 (bound {bound}/10000)"));
+    skip_note::bounded(&format!("dynamic empty main, {profile}, {model}"), ratio, bound, &format!("user-instruction ratio in 1/10000: {niji} user instructions, the host's C library {host}"));
     // #8144: the kernel's instructions, reported and not gated: their run-to-run spread is over 1%
     // ([`DYN_KERNEL_SPREAD`]).
     match (nk, hk) {
@@ -1896,7 +1922,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
         }
         if *mode == "fork" {
             let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
-            skip_note::measured(&format!("fork child at every data phase: at most {most} page faults over {} phases (bound {fork_bound})", seen.len()));
+            report_bound("FORK_BOUND", "fork child at every data phase, most page faults", most, fork_bound, &format!("over {} phases", seen.len()));
         }
         if *mode == "fork" && seen.iter().any(|(_, n)| *n > fork_bound) {
             bad.push(format!("fork child above its bound {fork_bound}: {seen:?}"));

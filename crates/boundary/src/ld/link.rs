@@ -76,7 +76,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // Each object's run-time program header table (address, count), for `dlopen` (DL-16a).
     let mut phdrs: Table<(usize, usize), INLINE> = Table::new((prog.phdr, prog.phnum));
     let dynm = image.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
-    let first = Obj::new(image, dynm, u64::try_from(bias).unwrap_or(0), name, None);
+    let first = Obj::new(dynm, u64::try_from(bias).unwrap_or(0), name, None);
     let mut objs: Table<Obj<'static>, INLINE> = Table::new(first);
     // Entry 0, the program, in every per-object table (inline: nothing can fail).
     let grown = [parent.reserve(1), paths.reserve(1), ids.reserve(1), phdrs.reserve(1), objs.reserve(1)];
@@ -263,7 +263,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             if !matches!(f, Found::View(..)) {
                 let _ = crate::ffi_sys::niji_sys_close(i64::from(f.fd()));
             }
-            let (loaded, elf, dynm) = match f {
+            let (loaded, dynm) = match f {
                 Found::Mapped(m) => {
                     for x in m.maps {
                         keep_map(&mut vmaps, &mut nv, x, name);
@@ -271,7 +271,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                     keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
                     // `open_start` gave the image-mode reader with every `Found::Mapped`.
                     let Some(c) = checked else { fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE) };
-                    (m.loaded, c.elf, c.dynm)
+                    (m.loaded, c.dynm)
                 }
                 Found::Unmapped(_, _, e) => fail_with(&[name, b": ", e.message()], program::FAILURE),
                 Found::View(fd, at, file, _) => {
@@ -286,17 +286,17 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                     let loaded = loaded.unwrap_or_else(|e| fail_with(&[name, b": ", e.message()], program::FAILURE));
                     keep_map(&mut maps, &mut nm, (at, file.len()), name);
                     match checked {
-                        Some(c) => (loaded, c.elf, c.dynm),
+                        Some(c) => (loaded, c.dynm),
                         None => {
                             let o = parse(file, name, loaded.bias);
-                            (loaded, o.elf, o.dynm)
+                            (loaded, o.dynm)
                         }
                     }
                 }
             };
             ids[n] = id;
             phdrs[n] = (usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
-            objs[n] = Obj::new(elf, dynm, loaded.bias, name, None);
+            objs[n] = Obj::new(dynm, loaded.bias, name, None);
             parent[n] = q;
             if pre.is_none() {
                 edge(q, n, name);
@@ -324,7 +324,7 @@ fn finish(
     use niji_ld::reloc::{self, Obj, Objects};
     for (k, o) in objs[..n].iter().enumerate() {
         if Some(k) != interp {
-            report_nonshared(&o.elf, o.name);
+            report_nonshared(o.elf(), o.name);
         }
     }
     // Static TLS of the initially loaded objects (design §7, R14-4, D-27.20).
@@ -337,8 +337,8 @@ fn finish(
         if Some(k) == interp {
             continue;
         }
-        *m = o.elf.find(niji_ld::elf::pt::TLS).map(|ph| Module::of(&ph));
-        if m.is_some_and(|m| !ltls::image_in_load(&o.elf, &m)) {
+        *m = o.elf().find(niji_ld::elf::pt::TLS).map(|ph| Module::of(&ph));
+        if m.is_some_and(|m| !ltls::image_in_load(o.elf(), &m)) {
             fail_with(&[o.name, b": the TLS image lies outside the object's segments\n"], program::FAILURE);
         }
     }
@@ -532,7 +532,7 @@ fn start_rare(objs: &[niji_ld::reloc::Obj<'static>], syms: &[niji_ld::symbols::O
 #[inline(never)]
 fn shstk_decide(objs: &[niji_ld::reloc::Obj<'static>], code: u8) -> Option<u64> {
     let m = niji_ld::shstk::mode_of(code)?;
-    niji_ld::shstk::start_allowed::<Native>(objs.iter().map(|o| &o.elf)).then(|| niji_ld::shstk::lock_mask(m))
+    niji_ld::shstk::start_allowed::<Native>(objs.iter().map(|o| o.elf())).then(|| niji_ld::shstk::lock_mask(m))
 }
 
 /// `DT_DEBUG`: the dynamic entry the loader points at the debugger rendezvous.
@@ -587,7 +587,7 @@ fn rendezvous_start(objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8
     let n = objs.len();
     let own_base = OWN_BASE.load(Relaxed);
     let empty = c"".as_ptr().expose_provenance();
-    let ld_of = |o: &niji_ld::reloc::Obj<'_>| usize::try_from(o.bias.wrapping_add(o.elf.find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr))).unwrap_or(0);
+    let ld_of = |o: &niji_ld::reloc::Obj<'_>| usize::try_from(o.bias.wrapping_add(o.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr))).unwrap_or(0);
     // The previous link map: its address (0: none yet) and its start-time index (None: the vDSO's).
     let mut prev: (usize, Option<usize>) = (0, None);
     let mut put = |k: usize, l_addr: usize, name: usize, l_ld: usize| {
@@ -653,9 +653,9 @@ fn own_dynamic(base: usize) -> usize {
 /// segment holds it, NUL-terminated; else `""`.
 fn interp_name(prog: &niji_ld::reloc::Obj<'_>) -> usize {
     let empty = c"".as_ptr().expose_provenance();
-    let Some(ph) = prog.elf.find(elf::pt::INTERP).filter(|ph| ph.filesz > 0) else { return empty };
+    let Some(ph) = prog.elf().find(elf::pt::INTERP).filter(|ph| ph.filesz > 0) else { return empty };
     let end = ph.vaddr.saturating_add(ph.filesz);
-    if !prog.elf.program_headers().any(|s| s.p_type == elf::pt::LOAD && s.vaddr <= ph.vaddr && end <= s.vaddr.saturating_add(s.filesz)) {
+    if !prog.elf().program_headers().any(|s| s.p_type == elf::pt::LOAD && s.vaddr <= ph.vaddr && end <= s.vaddr.saturating_add(s.filesz)) {
         return empty;
     }
     let Ok(at) = usize::try_from(prog.bias.wrapping_add(ph.vaddr)) else { return empty };

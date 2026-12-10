@@ -314,9 +314,17 @@ fn cos_poly(u: u128, u1: u64) -> u128 {
 /// Step 5: `±m·2^e` rounded into `F` (64-bit significand) in `mode`, or `None` when the bound
 /// does not decide it.
 pub(crate) fn round<F: Float>(neg: bool, m: u128, e: i32, mode: Rounding) -> Option<(F, Status)> {
+    round_within::<F>(neg, m, e, mode, ERR)
+}
+
+/// [`round`] for an approximation within `err` units of `m`'s last place (`err` below `2^62`;
+/// `round` passes the `2^-92` bound's `ERR`): a composition whose bound depends on its operands
+/// (`powl`, D-10.138) states it this way.
+#[inline]
+pub(crate) fn round_within<F: Float>(neg: bool, m: u128, e: i32, mode: Rounding, err: u64) -> Option<(F, Status)> {
     let lo = m as u64;
-    // The distance above the last representable value or midpoint must lie in [ERR, 2^63 - ERR].
-    if (lo & (u64::MAX >> 1)).wrapping_sub(ERR) > (1 << 63) - 2 * ERR {
+    // The distance above the last representable value or midpoint must lie in [err, 2^63 - err].
+    if (lo & (u64::MAX >> 1)).wrapping_sub(err) > (1 << 63) - 2 * err {
         return None;
     }
     let up = match mode {

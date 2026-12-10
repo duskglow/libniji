@@ -1957,6 +1957,10 @@ struct icmp6_hdr	icmp6_dataun	4		union <anon>
 struct icmp6_hdr	icmp6_dataun.icmp6_un_data32	4		uint32_t[1]	
 struct icmp6_hdr	icmp6_dataun.icmp6_un_data16	4		uint16_t[2]	
 struct icmp6_hdr	icmp6_dataun.icmp6_un_data8	4		uint8_t[4]	
+struct res_sym		24	8		
+struct res_sym	number	0		int	
+struct res_sym	name	8		char *	
+struct res_sym	humanname	16		char *	
 struct ether_header		14	1		
 struct ether_header	ether_dhost	0		uint8_t[6]	
 struct ether_header	ether_shost	6		uint8_t[6]	
@@ -1981,13 +1985,6 @@ struct ip_mreqn	imr_multiaddr.s_addr	0		in_addr_t
 struct ip_mreqn	imr_address	4		struct in_addr	
 struct ip_mreqn	imr_address.s_addr	4		in_addr_t	
 struct ip_mreqn	imr_ifindex	8		int	
-struct ip_mreq_source		12	4		
-struct ip_mreq_source	imr_multiaddr	0		struct in_addr	
-struct ip_mreq_source	imr_multiaddr.s_addr	0		in_addr_t	
-struct ip_mreq_source	imr_interface	4		struct in_addr	
-struct ip_mreq_source	imr_interface.s_addr	4		in_addr_t	
-struct ip_mreq_source	imr_sourceaddr	8		struct in_addr	
-struct ip_mreq_source	imr_sourceaddr.s_addr	8		in_addr_t	
 struct ipv6_mreq		20	4		
 struct ipv6_mreq	ipv6mr_multiaddr	0		struct in6_addr	
 struct ipv6_mreq	ipv6mr_multiaddr.__in6_u	0		union <anon>	
@@ -2306,6 +2303,10 @@ struct packet_mreq	mr_ifindex	0		int
 struct packet_mreq	mr_type	4		short unsigned int	
 struct packet_mreq	mr_alen	6		short unsigned int	
 struct packet_mreq	mr_address	8		unsigned char[8]	
+struct sockaddr_pkt		18	2		
+struct sockaddr_pkt	spkt_family	0		sa_family_t	
+struct sockaddr_pkt	spkt_device	2		unsigned char[14]	
+struct sockaddr_pkt	spkt_protocol	16		short unsigned int	
 struct mtop		8	4		
 struct mtop	mt_op	0		short int	
 struct mtop	mt_count	4		int	
@@ -2353,6 +2354,177 @@ struct ar_hdr	ar_fmag	58		char[2]
 struct utimbuf		16	8		
 struct utimbuf	actime	0		__time_t	
 struct utimbuf	modtime	8		__time_t	
+ax25_address		7	1		
+ax25_address	ax25_call	0		char[7]	
+rose_address		5	1		
+rose_address	rose_addr	0		char[5]	
+struct sockaddr_ax25		16	4		
+struct sockaddr_ax25	sax25_family	0		sa_family_t	
+struct sockaddr_ax25	sax25_call	2		ax25_address	
+struct sockaddr_ax25	sax25_call.ax25_call	2		char[7]	
+struct sockaddr_ax25	sax25_ndigis	12		int	
+struct full_sockaddr_ax25		72	4		
+struct full_sockaddr_ax25	fsa_ax25	0		struct sockaddr_ax25	
+struct full_sockaddr_ax25	fsa_ax25.sax25_family	0		sa_family_t	
+struct full_sockaddr_ax25	fsa_ax25.sax25_call	2		ax25_address	
+struct full_sockaddr_ax25	fsa_ax25.sax25_call.ax25_call	2		char[7]	
+struct full_sockaddr_ax25	fsa_ax25.sax25_ndigis	12		int	
+struct full_sockaddr_ax25	fsa_digipeater	16		ax25_address[8]	
+struct full_sockaddr_ax25	fsa_digipeater.ax25_call	16		char[7]	
+struct ax25_routes_struct		71	1		
+struct ax25_routes_struct	port_addr	0		ax25_address	
+struct ax25_routes_struct	port_addr.ax25_call	0		char[7]	
+struct ax25_routes_struct	dest_addr	7		ax25_address	
+struct ax25_routes_struct	dest_addr.ax25_call	7		char[7]	
+struct ax25_routes_struct	digi_count	14		unsigned char	
+struct ax25_routes_struct	digi_addr	15		ax25_address[8]	
+struct ax25_routes_struct	digi_addr.ax25_call	15		char[7]	
+struct ax25_route_opt_struct		24	4		
+struct ax25_route_opt_struct	port_addr	0		ax25_address	
+struct ax25_route_opt_struct	port_addr.ax25_call	0		char[7]	
+struct ax25_route_opt_struct	dest_addr	7		ax25_address	
+struct ax25_route_opt_struct	dest_addr.ax25_call	7		char[7]	
+struct ax25_route_opt_struct	cmd	16		int	
+struct ax25_route_opt_struct	arg	20		int	
+struct ax25_ctl_struct		104	8		
+struct ax25_ctl_struct	port_addr	0		ax25_address	
+struct ax25_ctl_struct	port_addr.ax25_call	0		char[7]	
+struct ax25_ctl_struct	source_addr	7		ax25_address	
+struct ax25_ctl_struct	source_addr.ax25_call	7		char[7]	
+struct ax25_ctl_struct	dest_addr	14		ax25_address	
+struct ax25_ctl_struct	dest_addr.ax25_call	14		char[7]	
+struct ax25_ctl_struct	cmd	24		unsigned int	
+struct ax25_ctl_struct	arg	32		long unsigned int	
+struct ax25_ctl_struct	digi_count	40		unsigned char	
+struct ax25_ctl_struct	digi_addr	41		ax25_address[8]	
+struct ax25_ctl_struct	digi_addr.ax25_call	41		char[7]	
+struct ax25_info_struct		52	4		
+struct ax25_info_struct	n2	0		unsigned int	
+struct ax25_info_struct	n2count	4		unsigned int	
+struct ax25_info_struct	t1	8		unsigned int	
+struct ax25_info_struct	t1timer	12		unsigned int	
+struct ax25_info_struct	t2	16		unsigned int	
+struct ax25_info_struct	t2timer	20		unsigned int	
+struct ax25_info_struct	t3	24		unsigned int	
+struct ax25_info_struct	t3timer	28		unsigned int	
+struct ax25_info_struct	idle	32		unsigned int	
+struct ax25_info_struct	idletimer	36		unsigned int	
+struct ax25_info_struct	state	40		unsigned int	
+struct ax25_info_struct	rcv_q	44		unsigned int	
+struct ax25_info_struct	snd_q	48		unsigned int	
+struct ax25_fwd_struct		14	1		
+struct ax25_fwd_struct	port_from	0		ax25_address	
+struct ax25_fwd_struct	port_from.ax25_call	0		char[7]	
+struct ax25_fwd_struct	port_to	7		ax25_address	
+struct ax25_fwd_struct	port_to.ax25_call	7		char[7]	
+struct nr_route_struct		112	4		
+struct nr_route_struct	type	0		int	
+struct nr_route_struct	callsign	4		ax25_address	
+struct nr_route_struct	callsign.ax25_call	4		char[7]	
+struct nr_route_struct	device	11		char[16]	
+struct nr_route_struct	quality	28		unsigned int	
+struct nr_route_struct	mnemonic	32		char[7]	
+struct nr_route_struct	neighbour	39		ax25_address	
+struct nr_route_struct	neighbour.ax25_call	39		char[7]	
+struct nr_route_struct	obs_count	48		unsigned int	
+struct nr_route_struct	ndigis	52		unsigned int	
+struct nr_route_struct	digipeaters	56		ax25_address[8]	
+struct nr_route_struct	digipeaters.ax25_call	56		char[7]	
+struct sockaddr_rose		28	4		
+struct sockaddr_rose	srose_family	0		sa_family_t	
+struct sockaddr_rose	srose_addr	2		rose_address	
+struct sockaddr_rose	srose_addr.rose_addr	2		char[5]	
+struct sockaddr_rose	srose_call	7		ax25_address	
+struct sockaddr_rose	srose_call.ax25_call	7		char[7]	
+struct sockaddr_rose	srose_ndigis	16		int	
+struct sockaddr_rose	srose_digi	20		ax25_address	
+struct sockaddr_rose	srose_digi.ax25_call	20		char[7]	
+struct full_sockaddr_rose		64	4		
+struct full_sockaddr_rose	srose_family	0		sa_family_t	
+struct full_sockaddr_rose	srose_addr	2		rose_address	
+struct full_sockaddr_rose	srose_addr.rose_addr	2		char[5]	
+struct full_sockaddr_rose	srose_call	7		ax25_address	
+struct full_sockaddr_rose	srose_call.ax25_call	7		char[7]	
+struct full_sockaddr_rose	srose_ndigis	16		unsigned int	
+struct full_sockaddr_rose	srose_digis	20		ax25_address[6]	
+struct full_sockaddr_rose	srose_digis.ax25_call	20		char[7]	
+struct rose_route_struct		88	2		
+struct rose_route_struct	address	0		rose_address	
+struct rose_route_struct	address.rose_addr	0		char[5]	
+struct rose_route_struct	mask	6		short unsigned int	
+struct rose_route_struct	neighbour	8		ax25_address	
+struct rose_route_struct	neighbour.ax25_call	8		char[7]	
+struct rose_route_struct	device	15		char[16]	
+struct rose_route_struct	ndigis	31		unsigned char	
+struct rose_route_struct	digipeaters	32		ax25_address[8]	
+struct rose_route_struct	digipeaters.ax25_call	32		char[7]	
+struct rose_cause_struct		2	1		
+struct rose_cause_struct	cause	0		unsigned char	
+struct rose_cause_struct	diagnostic	1		unsigned char	
+struct rose_facilities_struct		128	4		
+struct rose_facilities_struct	source_addr	0		rose_address	
+struct rose_facilities_struct	source_addr.rose_addr	0		char[5]	
+struct rose_facilities_struct	dest_addr	5		rose_address	
+struct rose_facilities_struct	dest_addr.rose_addr	5		char[5]	
+struct rose_facilities_struct	source_call	10		ax25_address	
+struct rose_facilities_struct	source_call.ax25_call	10		char[7]	
+struct rose_facilities_struct	dest_call	17		ax25_address	
+struct rose_facilities_struct	dest_call.ax25_call	17		char[7]	
+struct rose_facilities_struct	source_ndigis	24		unsigned char	
+struct rose_facilities_struct	dest_ndigis	25		unsigned char	
+struct rose_facilities_struct	source_digis	26		ax25_address[6]	
+struct rose_facilities_struct	source_digis.ax25_call	26		char[7]	
+struct rose_facilities_struct	dest_digis	68		ax25_address[6]	
+struct rose_facilities_struct	dest_digis.ax25_call	68		char[7]	
+struct rose_facilities_struct	rand	112		unsigned int	
+struct rose_facilities_struct	fail_addr	116		rose_address	
+struct rose_facilities_struct	fail_addr.rose_addr	116		char[5]	
+struct rose_facilities_struct	fail_call	121		ax25_address	
+struct rose_facilities_struct	fail_call.ax25_call	121		char[7]	
+struct sockaddr_ipx		16	4		
+struct sockaddr_ipx	sipx_family	0		sa_family_t	
+struct sockaddr_ipx	sipx_port	2		uint16_t	
+struct sockaddr_ipx	sipx_network	4		uint32_t	
+struct sockaddr_ipx	sipx_node	8		unsigned char[6]	
+struct sockaddr_ipx	sipx_type	14		uint8_t	
+struct sockaddr_ipx	sipx_zero	15		unsigned char	
+struct ipx_route_definition		24	8		
+struct ipx_route_definition	ipx_network	0		long unsigned int	
+struct ipx_route_definition	ipx_router_network	8		long unsigned int	
+struct ipx_route_definition	ipx_router_node	16		unsigned char[6]	
+struct ipx_interface_definition		32	8		
+struct ipx_interface_definition	ipx_network	0		long unsigned int	
+struct ipx_interface_definition	ipx_device	8		unsigned char[16]	
+struct ipx_interface_definition	ipx_dlink_type	24		unsigned char	
+struct ipx_interface_definition	ipx_special	25		unsigned char	
+struct ipx_interface_definition	ipx_node	26		unsigned char[6]	
+struct ipx_config_data		2	1		
+struct ipx_config_data	ipxcfg_auto_select_primary	0		unsigned char	
+struct ipx_config_data	ipxcfg_auto_create_interfaces	1		unsigned char	
+struct ipx_route_def		40	8		
+struct ipx_route_def	ipx_network	0		long unsigned int	
+struct ipx_route_def	ipx_router_network	8		long unsigned int	
+struct ipx_route_def	ipx_router_node	16		unsigned char[6]	
+struct ipx_route_def	ipx_device	22		unsigned char[16]	
+struct ipx_route_def	ipx_flags	38		short unsigned int	
+struct sockaddr_ec		16	8		
+struct sockaddr_ec	sec_family	0		sa_family_t	
+struct sockaddr_ec	port	2		unsigned char	
+struct sockaddr_ec	cb	3		unsigned char	
+struct sockaddr_ec	type	4		unsigned char	
+struct sockaddr_ec	addr	5		struct ec_addr	
+struct sockaddr_ec	addr.station	5		unsigned char	
+struct sockaddr_ec	addr.net	6		unsigned char	
+struct sockaddr_ec	cookie	8		long unsigned int	
+struct ec_addr		2	1		
+struct ec_addr	station	0		unsigned char	
+struct ec_addr	net	1		unsigned char	
+struct sockaddr_ash		32	4		
+struct sockaddr_ash	sash_family	0		sa_family_t	
+struct sockaddr_ash	sash_ifindex	4		int	
+struct sockaddr_ash	sash_channel	8		unsigned char	
+struct sockaddr_ash	sash_plen	12		unsigned int	
+struct sockaddr_ash	sash_prefix	16		unsigned char[16]	
 struct tcp_md5sig		216	8		
 struct tcp_md5sig	tcpm_addr	0		struct sockaddr_storage	
 struct tcp_md5sig	tcpm_addr.ss_family	0		sa_family_t	
@@ -2855,10 +3027,6 @@ struct elf_siginfo		12	4
 struct elf_siginfo	si_signo	0		int	
 struct elf_siginfo	si_code	4		int	
 struct elf_siginfo	si_errno	8		int	
-struct res_sym		24	8		
-struct res_sym	number	0		int	
-struct res_sym	name	8		char *	
-struct res_sym	humanname	16		char *	
 struct td_thrhandle		16	8		
 struct td_thrhandle	th_ta_p	0		td_thragent_t *	
 struct td_thrhandle	th_unique	8		psaddr_t	
@@ -3110,177 +3278,181 @@ struct netinfo	rip_dst	0		struct sockaddr
 struct netinfo	rip_dst.sa_family	0		sa_family_t	
 struct netinfo	rip_dst.sa_data	2		char[14]	
 struct netinfo	rip_metric	16		int	
-ax25_address		7	1		
-ax25_address	ax25_call	0		char[7]	
-rose_address		5	1		
-rose_address	rose_addr	0		char[5]	
-struct sockaddr_ax25		16	4		
-struct sockaddr_ax25	sax25_family	0		sa_family_t	
-struct sockaddr_ax25	sax25_call	2		ax25_address	
-struct sockaddr_ax25	sax25_call.ax25_call	2		char[7]	
-struct sockaddr_ax25	sax25_ndigis	12		int	
-struct full_sockaddr_ax25		72	4		
-struct full_sockaddr_ax25	fsa_ax25	0		struct sockaddr_ax25	
-struct full_sockaddr_ax25	fsa_ax25.sax25_family	0		sa_family_t	
-struct full_sockaddr_ax25	fsa_ax25.sax25_call	2		ax25_address	
-struct full_sockaddr_ax25	fsa_ax25.sax25_call.ax25_call	2		char[7]	
-struct full_sockaddr_ax25	fsa_ax25.sax25_ndigis	12		int	
-struct full_sockaddr_ax25	fsa_digipeater	16		ax25_address[8]	
-struct full_sockaddr_ax25	fsa_digipeater.ax25_call	16		char[7]	
-struct ax25_routes_struct		71	1		
-struct ax25_routes_struct	port_addr	0		ax25_address	
-struct ax25_routes_struct	port_addr.ax25_call	0		char[7]	
-struct ax25_routes_struct	dest_addr	7		ax25_address	
-struct ax25_routes_struct	dest_addr.ax25_call	7		char[7]	
-struct ax25_routes_struct	digi_count	14		unsigned char	
-struct ax25_routes_struct	digi_addr	15		ax25_address[8]	
-struct ax25_routes_struct	digi_addr.ax25_call	15		char[7]	
-struct ax25_route_opt_struct		24	4		
-struct ax25_route_opt_struct	port_addr	0		ax25_address	
-struct ax25_route_opt_struct	port_addr.ax25_call	0		char[7]	
-struct ax25_route_opt_struct	dest_addr	7		ax25_address	
-struct ax25_route_opt_struct	dest_addr.ax25_call	7		char[7]	
-struct ax25_route_opt_struct	cmd	16		int	
-struct ax25_route_opt_struct	arg	20		int	
-struct ax25_ctl_struct		104	8		
-struct ax25_ctl_struct	port_addr	0		ax25_address	
-struct ax25_ctl_struct	port_addr.ax25_call	0		char[7]	
-struct ax25_ctl_struct	source_addr	7		ax25_address	
-struct ax25_ctl_struct	source_addr.ax25_call	7		char[7]	
-struct ax25_ctl_struct	dest_addr	14		ax25_address	
-struct ax25_ctl_struct	dest_addr.ax25_call	14		char[7]	
-struct ax25_ctl_struct	cmd	24		unsigned int	
-struct ax25_ctl_struct	arg	32		long unsigned int	
-struct ax25_ctl_struct	digi_count	40		unsigned char	
-struct ax25_ctl_struct	digi_addr	41		ax25_address[8]	
-struct ax25_ctl_struct	digi_addr.ax25_call	41		char[7]	
-struct ax25_info_struct		52	4		
-struct ax25_info_struct	n2	0		unsigned int	
-struct ax25_info_struct	n2count	4		unsigned int	
-struct ax25_info_struct	t1	8		unsigned int	
-struct ax25_info_struct	t1timer	12		unsigned int	
-struct ax25_info_struct	t2	16		unsigned int	
-struct ax25_info_struct	t2timer	20		unsigned int	
-struct ax25_info_struct	t3	24		unsigned int	
-struct ax25_info_struct	t3timer	28		unsigned int	
-struct ax25_info_struct	idle	32		unsigned int	
-struct ax25_info_struct	idletimer	36		unsigned int	
-struct ax25_info_struct	state	40		unsigned int	
-struct ax25_info_struct	rcv_q	44		unsigned int	
-struct ax25_info_struct	snd_q	48		unsigned int	
-struct ax25_fwd_struct		14	1		
-struct ax25_fwd_struct	port_from	0		ax25_address	
-struct ax25_fwd_struct	port_from.ax25_call	0		char[7]	
-struct ax25_fwd_struct	port_to	7		ax25_address	
-struct ax25_fwd_struct	port_to.ax25_call	7		char[7]	
-struct nr_route_struct		112	4		
-struct nr_route_struct	type	0		int	
-struct nr_route_struct	callsign	4		ax25_address	
-struct nr_route_struct	callsign.ax25_call	4		char[7]	
-struct nr_route_struct	device	11		char[16]	
-struct nr_route_struct	quality	28		unsigned int	
-struct nr_route_struct	mnemonic	32		char[7]	
-struct nr_route_struct	neighbour	39		ax25_address	
-struct nr_route_struct	neighbour.ax25_call	39		char[7]	
-struct nr_route_struct	obs_count	48		unsigned int	
-struct nr_route_struct	ndigis	52		unsigned int	
-struct nr_route_struct	digipeaters	56		ax25_address[8]	
-struct nr_route_struct	digipeaters.ax25_call	56		char[7]	
-struct sockaddr_rose		28	4		
-struct sockaddr_rose	srose_family	0		sa_family_t	
-struct sockaddr_rose	srose_addr	2		rose_address	
-struct sockaddr_rose	srose_addr.rose_addr	2		char[5]	
-struct sockaddr_rose	srose_call	7		ax25_address	
-struct sockaddr_rose	srose_call.ax25_call	7		char[7]	
-struct sockaddr_rose	srose_ndigis	16		int	
-struct sockaddr_rose	srose_digi	20		ax25_address	
-struct sockaddr_rose	srose_digi.ax25_call	20		char[7]	
-struct full_sockaddr_rose		64	4		
-struct full_sockaddr_rose	srose_family	0		sa_family_t	
-struct full_sockaddr_rose	srose_addr	2		rose_address	
-struct full_sockaddr_rose	srose_addr.rose_addr	2		char[5]	
-struct full_sockaddr_rose	srose_call	7		ax25_address	
-struct full_sockaddr_rose	srose_call.ax25_call	7		char[7]	
-struct full_sockaddr_rose	srose_ndigis	16		unsigned int	
-struct full_sockaddr_rose	srose_digis	20		ax25_address[6]	
-struct full_sockaddr_rose	srose_digis.ax25_call	20		char[7]	
-struct rose_route_struct		88	2		
-struct rose_route_struct	address	0		rose_address	
-struct rose_route_struct	address.rose_addr	0		char[5]	
-struct rose_route_struct	mask	6		short unsigned int	
-struct rose_route_struct	neighbour	8		ax25_address	
-struct rose_route_struct	neighbour.ax25_call	8		char[7]	
-struct rose_route_struct	device	15		char[16]	
-struct rose_route_struct	ndigis	31		unsigned char	
-struct rose_route_struct	digipeaters	32		ax25_address[8]	
-struct rose_route_struct	digipeaters.ax25_call	32		char[7]	
-struct rose_cause_struct		2	1		
-struct rose_cause_struct	cause	0		unsigned char	
-struct rose_cause_struct	diagnostic	1		unsigned char	
-struct rose_facilities_struct		128	4		
-struct rose_facilities_struct	source_addr	0		rose_address	
-struct rose_facilities_struct	source_addr.rose_addr	0		char[5]	
-struct rose_facilities_struct	dest_addr	5		rose_address	
-struct rose_facilities_struct	dest_addr.rose_addr	5		char[5]	
-struct rose_facilities_struct	source_call	10		ax25_address	
-struct rose_facilities_struct	source_call.ax25_call	10		char[7]	
-struct rose_facilities_struct	dest_call	17		ax25_address	
-struct rose_facilities_struct	dest_call.ax25_call	17		char[7]	
-struct rose_facilities_struct	source_ndigis	24		unsigned char	
-struct rose_facilities_struct	dest_ndigis	25		unsigned char	
-struct rose_facilities_struct	source_digis	26		ax25_address[6]	
-struct rose_facilities_struct	source_digis.ax25_call	26		char[7]	
-struct rose_facilities_struct	dest_digis	68		ax25_address[6]	
-struct rose_facilities_struct	dest_digis.ax25_call	68		char[7]	
-struct rose_facilities_struct	rand	112		unsigned int	
-struct rose_facilities_struct	fail_addr	116		rose_address	
-struct rose_facilities_struct	fail_addr.rose_addr	116		char[5]	
-struct rose_facilities_struct	fail_call	121		ax25_address	
-struct rose_facilities_struct	fail_call.ax25_call	121		char[7]	
-struct sockaddr_ipx		16	4		
-struct sockaddr_ipx	sipx_family	0		sa_family_t	
-struct sockaddr_ipx	sipx_port	2		uint16_t	
-struct sockaddr_ipx	sipx_network	4		uint32_t	
-struct sockaddr_ipx	sipx_node	8		unsigned char[6]	
-struct sockaddr_ipx	sipx_type	14		uint8_t	
-struct sockaddr_ipx	sipx_zero	15		unsigned char	
-struct ipx_route_definition		24	8		
-struct ipx_route_definition	ipx_network	0		long unsigned int	
-struct ipx_route_definition	ipx_router_network	8		long unsigned int	
-struct ipx_route_definition	ipx_router_node	16		unsigned char[6]	
-struct ipx_interface_definition		32	8		
-struct ipx_interface_definition	ipx_network	0		long unsigned int	
-struct ipx_interface_definition	ipx_device	8		unsigned char[16]	
-struct ipx_interface_definition	ipx_dlink_type	24		unsigned char	
-struct ipx_interface_definition	ipx_special	25		unsigned char	
-struct ipx_interface_definition	ipx_node	26		unsigned char[6]	
-struct ipx_config_data		2	1		
-struct ipx_config_data	ipxcfg_auto_select_primary	0		unsigned char	
-struct ipx_config_data	ipxcfg_auto_create_interfaces	1		unsigned char	
-struct ipx_route_def		40	8		
-struct ipx_route_def	ipx_network	0		long unsigned int	
-struct ipx_route_def	ipx_router_network	8		long unsigned int	
-struct ipx_route_def	ipx_router_node	16		unsigned char[6]	
-struct ipx_route_def	ipx_device	22		unsigned char[16]	
-struct ipx_route_def	ipx_flags	38		short unsigned int	
-struct sockaddr_ec		16	8		
-struct sockaddr_ec	sec_family	0		sa_family_t	
-struct sockaddr_ec	port	2		unsigned char	
-struct sockaddr_ec	cb	3		unsigned char	
-struct sockaddr_ec	type	4		unsigned char	
-struct sockaddr_ec	addr	5		struct ec_addr	
-struct sockaddr_ec	addr.station	5		unsigned char	
-struct sockaddr_ec	addr.net	6		unsigned char	
-struct sockaddr_ec	cookie	8		long unsigned int	
-struct ec_addr		2	1		
-struct ec_addr	station	0		unsigned char	
-struct ec_addr	net	1		unsigned char	
-struct sockaddr_ash		32	4		
-struct sockaddr_ash	sash_family	0		sa_family_t	
-struct sockaddr_ash	sash_ifindex	4		int	
-struct sockaddr_ash	sash_channel	8		unsigned char	
-struct sockaddr_ash	sash_plen	12		unsigned int	
-struct sockaddr_ash	sash_prefix	16		unsigned char[16]	
+struct group_req		136	8		
+struct group_req	gr_interface	0		uint32_t	
+struct group_req	gr_group	8		struct sockaddr_storage	
+struct group_req	gr_group.ss_family	8		sa_family_t	
+struct group_req	gr_group.__ss_padding	10		char[118]	
+struct group_req	gr_group.__ss_align	128		long unsigned int	
+struct group_filter		272	8		
+struct group_filter	gf_interface	0		uint32_t	
+struct group_filter	gf_group	8		struct sockaddr_storage	
+struct group_filter	gf_group.ss_family	8		sa_family_t	
+struct group_filter	gf_group.__ss_padding	10		char[118]	
+struct group_filter	gf_group.__ss_align	128		long unsigned int	
+struct group_filter	gf_fmode	136		uint32_t	
+struct group_filter	gf_numsrc	140		uint32_t	
+struct group_filter	gf_slist	144		struct sockaddr_storage[1]	
+struct group_filter	gf_slist.ss_family	144		sa_family_t	
+struct group_filter	gf_slist.__ss_padding	146		char[118]	
+struct group_filter	gf_slist.__ss_align	264		long unsigned int	
+struct ip_msfilter		20	4		
+struct ip_msfilter	imsf_multiaddr	0		struct in_addr	
+struct ip_msfilter	imsf_multiaddr.s_addr	0		in_addr_t	
+struct ip_msfilter	imsf_interface	4		struct in_addr	
+struct ip_msfilter	imsf_interface.s_addr	4		in_addr_t	
+struct ip_msfilter	imsf_fmode	8		uint32_t	
+struct ip_msfilter	imsf_numsrc	12		uint32_t	
+struct ip_msfilter	imsf_slist	16		struct in_addr[1]	
+struct ip_msfilter	imsf_slist.s_addr	16		in_addr_t	
+struct ip_mreq_source		12	4		
+struct ip_mreq_source	imr_multiaddr	0		struct in_addr	
+struct ip_mreq_source	imr_multiaddr.s_addr	0		in_addr_t	
+struct ip_mreq_source	imr_interface	4		struct in_addr	
+struct ip_mreq_source	imr_interface.s_addr	4		in_addr_t	
+struct ip_mreq_source	imr_sourceaddr	8		struct in_addr	
+struct ip_mreq_source	imr_sourceaddr.s_addr	8		in_addr_t	
+struct ip_opts		44	4		
+struct ip_opts	ip_dst	0		struct in_addr	
+struct ip_opts	ip_dst.s_addr	0		in_addr_t	
+struct ip_opts	ip_opts	4		char[40]	
+struct timestamp		40	4		
+struct timestamp	len	0		uint8_t	
+struct timestamp	ptr	1		uint8_t	
+struct timestamp	flags	0		unsigned int	bits 4@16
+struct timestamp	overflow	0		unsigned int	bits 4@20
+struct timestamp	data	4		uint32_t[9]	
+Elf32_RegInfo		24	4		
+Elf32_RegInfo	ri_gprmask	0		Elf32_Word	
+Elf32_RegInfo	ri_cprmask	4		Elf32_Word[4]	
+Elf32_RegInfo	ri_gp_value	20		Elf32_Sword	
+Elf32_gptab		8	4		
+Elf32_gptab	gt_header	0		struct <anon>	
+Elf32_gptab	gt_header.gt_current_g_value	0		Elf32_Word	
+Elf32_gptab	gt_header.gt_unused	4		Elf32_Word	
+Elf32_gptab	gt_entry	0		struct <anon>	
+Elf32_gptab	gt_entry.gt_g_value	0		Elf32_Word	
+Elf32_gptab	gt_entry.gt_bytes	4		Elf32_Word	
+Elf_MIPS_ABIFlags_v0		24	4		
+Elf_MIPS_ABIFlags_v0	version	0		Elf32_Half	
+Elf_MIPS_ABIFlags_v0	isa_level	2		unsigned char	
+Elf_MIPS_ABIFlags_v0	isa_rev	3		unsigned char	
+Elf_MIPS_ABIFlags_v0	gpr_size	4		unsigned char	
+Elf_MIPS_ABIFlags_v0	cpr1_size	5		unsigned char	
+Elf_MIPS_ABIFlags_v0	cpr2_size	6		unsigned char	
+Elf_MIPS_ABIFlags_v0	fp_abi	7		unsigned char	
+Elf_MIPS_ABIFlags_v0	isa_ext	8		Elf32_Word	
+Elf_MIPS_ABIFlags_v0	ases	12		Elf32_Word	
+Elf_MIPS_ABIFlags_v0	flags1	16		Elf32_Word	
+Elf_MIPS_ABIFlags_v0	flags2	20		Elf32_Word	
+Elf_Options		8	4		
+Elf_Options	kind	0		unsigned char	
+Elf_Options	size	1		unsigned char	
+Elf_Options	section	2		Elf32_Section	
+Elf_Options	info	4		Elf32_Word	
+Elf_Options_Hw		8	4		
+Elf_Options_Hw	hwp_flags1	0		Elf32_Word	
+Elf_Options_Hw	hwp_flags2	4		Elf32_Word	
+struct atalk_addr		4	2		
+struct atalk_addr	s_net	0		__be16	
+struct atalk_addr	s_node	2		__u8	
+struct atalk_netrange		6	2		
+struct atalk_netrange	nr_phase	0		__u8	
+struct atalk_netrange	nr_firstnet	2		__be16	
+struct atalk_netrange	nr_lastnet	4		__be16	
+struct sockaddr_at		16	2		
+struct sockaddr_at	sat_family	0		__kernel_sa_family_t	
+struct sockaddr_at	sat_port	2		__u8	
+struct sockaddr_at	sat_addr	4		struct atalk_addr	
+struct sockaddr_at	sat_addr.s_net	4		__be16	
+struct sockaddr_at	sat_addr.s_node	6		__u8	
+struct sockaddr_at	sat_zero	8		char[8]	
+struct fddi_header		13	1		
+struct fddi_header	fddi_fc	0		uint8_t	
+struct fddi_header	fddi_dhost	1		uint8_t[6]	
+struct fddi_header	fddi_shost	7		uint8_t[6]	
+struct tr_statistics		168	8		
+struct tr_statistics	rx_packets	0		long unsigned int	
+struct tr_statistics	tx_packets	8		long unsigned int	
+struct tr_statistics	rx_bytes	16		long unsigned int	
+struct tr_statistics	tx_bytes	24		long unsigned int	
+struct tr_statistics	rx_errors	32		long unsigned int	
+struct tr_statistics	tx_errors	40		long unsigned int	
+struct tr_statistics	rx_dropped	48		long unsigned int	
+struct tr_statistics	tx_dropped	56		long unsigned int	
+struct tr_statistics	multicast	64		long unsigned int	
+struct tr_statistics	transmit_collision	72		long unsigned int	
+struct tr_statistics	line_errors	80		long unsigned int	
+struct tr_statistics	internal_errors	88		long unsigned int	
+struct tr_statistics	burst_errors	96		long unsigned int	
+struct tr_statistics	A_C_errors	104		long unsigned int	
+struct tr_statistics	abort_delimiters	112		long unsigned int	
+struct tr_statistics	lost_frames	120		long unsigned int	
+struct tr_statistics	recv_congest_count	128		long unsigned int	
+struct tr_statistics	frame_copied_errors	136		long unsigned int	
+struct tr_statistics	frequency_errors	144		long unsigned int	
+struct tr_statistics	token_errors	152		long unsigned int	
+struct tr_statistics	dummy1	160		long unsigned int	
+struct trh_hdr		32	2		
+struct trh_hdr	ac	0		uint8_t	
+struct trh_hdr	fc	1		uint8_t	
+struct trh_hdr	daddr	2		uint8_t[6]	
+struct trh_hdr	saddr	8		uint8_t[6]	
+struct trh_hdr	rcf	14		uint16_t	
+struct trh_hdr	rseg	16		uint16_t[8]	
+struct trllc		8	2		
+struct trllc	dsap	0		uint8_t	
+struct trllc	ssap	1		uint8_t	
+struct trllc	llc	2		uint8_t	
+struct trllc	protid	3		uint8_t[3]	
+struct trllc	ethertype	6		uint16_t	
+struct trn_hdr		32	2		
+struct trn_hdr	trn_ac	0		uint8_t	
+struct trn_hdr	trn_fc	1		uint8_t	
+struct trn_hdr	trn_dhost	2		uint8_t[6]	
+struct trn_hdr	trn_shost	8		uint8_t[6]	
+struct trn_hdr	trn_rcf	14		uint16_t	
+struct trn_hdr	trn_rseg	16		uint16_t[8]	
+struct shaperconf		20	4		
+struct shaperconf	ss_cmd	0		uint16_t	
+struct shaperconf	ss_u	4		union <anon>	
+struct shaperconf	ss_u.ssu_name	4		char[14]	
+struct shaperconf	ss_u.ssu_speed	4		uint32_t	
+struct sockaddr_iucv		32	4		
+struct sockaddr_iucv	siucv_family	0		sa_family_t	
+struct sockaddr_iucv	siucv_port	2		short unsigned int	
+struct sockaddr_iucv	siucv_addr	4		unsigned int	
+struct sockaddr_iucv	siucv_nodeid	8		char[8]	
+struct sockaddr_iucv	siucv_user_id	16		char[8]	
+struct sockaddr_iucv	siucv_name	24		char[8]	
+struct r_debug_extended		48	8		
+struct r_debug_extended	base	0		struct r_debug	
+struct r_debug_extended	base.r_version	0		int	
+struct r_debug_extended	base.r_map	8		struct link_map *	
+struct r_debug_extended	base.r_brk	16		Elf64_Addr	
+struct r_debug_extended	base.r_state	24		enum <anon>	
+struct r_debug_extended	base.r_ldbase	32		Elf64_Addr	
+struct r_debug_extended	r_next	40		struct r_debug_extended *	
+struct ns_tsig_key		2072	8		
+struct ns_tsig_key	name	0		char[1025]	
+struct ns_tsig_key	alg	1025		char[1025]	
+struct ns_tsig_key	data	2056		unsigned char *	
+struct ns_tsig_key	len	2064		int	
+struct ns_tcp_tsig_state		544	8		
+struct ns_tcp_tsig_state	counter	0		int	
+struct ns_tcp_tsig_state	key	8		struct dst_key *	
+struct ns_tcp_tsig_state	ctx	16		void *	
+struct ns_tcp_tsig_state	sig	24		unsigned char[512]	
+struct ns_tcp_tsig_state	siglen	536		int	
+struct _ns_flagdata		8	4		
+struct _ns_flagdata	mask	0		int	
+struct _ns_flagdata	shift	4		int	
+struct gaih_addrtuple		40	8		
+struct gaih_addrtuple	next	0		struct gaih_addrtuple *	
+struct gaih_addrtuple	name	8		char *	
+struct gaih_addrtuple	family	16		int	
+struct gaih_addrtuple	addr	20		uint32_t[4]	
+struct gaih_addrtuple	scopeid	36		uint32_t	
 struct ax25_parms_struct		48	2		
 struct ax25_parms_struct	port_addr	0		ax25_address	
 struct ax25_parms_struct	port_addr.ax25_call	0		char[7]	
@@ -3503,175 +3675,3 @@ struct ifpppcstatsreq	stats.d.inc_packets	100		__u32
 struct ifpppcstatsreq	stats.d.in_count	104		__u32	
 struct ifpppcstatsreq	stats.d.bytes_out	108		__u32	
 struct ifpppcstatsreq	stats.d.ratio	112		double	
-struct group_req		136	8		
-struct group_req	gr_interface	0		uint32_t	
-struct group_req	gr_group	8		struct sockaddr_storage	
-struct group_req	gr_group.ss_family	8		sa_family_t	
-struct group_req	gr_group.__ss_padding	10		char[118]	
-struct group_req	gr_group.__ss_align	128		long unsigned int	
-struct group_filter		272	8		
-struct group_filter	gf_interface	0		uint32_t	
-struct group_filter	gf_group	8		struct sockaddr_storage	
-struct group_filter	gf_group.ss_family	8		sa_family_t	
-struct group_filter	gf_group.__ss_padding	10		char[118]	
-struct group_filter	gf_group.__ss_align	128		long unsigned int	
-struct group_filter	gf_fmode	136		uint32_t	
-struct group_filter	gf_numsrc	140		uint32_t	
-struct group_filter	gf_slist	144		struct sockaddr_storage[1]	
-struct group_filter	gf_slist.ss_family	144		sa_family_t	
-struct group_filter	gf_slist.__ss_padding	146		char[118]	
-struct group_filter	gf_slist.__ss_align	264		long unsigned int	
-struct ip_msfilter		20	4		
-struct ip_msfilter	imsf_multiaddr	0		struct in_addr	
-struct ip_msfilter	imsf_multiaddr.s_addr	0		in_addr_t	
-struct ip_msfilter	imsf_interface	4		struct in_addr	
-struct ip_msfilter	imsf_interface.s_addr	4		in_addr_t	
-struct ip_msfilter	imsf_fmode	8		uint32_t	
-struct ip_msfilter	imsf_numsrc	12		uint32_t	
-struct ip_msfilter	imsf_slist	16		struct in_addr[1]	
-struct ip_msfilter	imsf_slist.s_addr	16		in_addr_t	
-struct ip_opts		44	4		
-struct ip_opts	ip_dst	0		struct in_addr	
-struct ip_opts	ip_dst.s_addr	0		in_addr_t	
-struct ip_opts	ip_opts	4		char[40]	
-struct timestamp		40	4		
-struct timestamp	len	0		uint8_t	
-struct timestamp	ptr	1		uint8_t	
-struct timestamp	flags	0		unsigned int	bits 4@16
-struct timestamp	overflow	0		unsigned int	bits 4@20
-struct timestamp	data	4		uint32_t[9]	
-struct sockaddr_pkt		18	2		
-struct sockaddr_pkt	spkt_family	0		sa_family_t	
-struct sockaddr_pkt	spkt_device	2		unsigned char[14]	
-struct sockaddr_pkt	spkt_protocol	16		short unsigned int	
-Elf32_RegInfo		24	4		
-Elf32_RegInfo	ri_gprmask	0		Elf32_Word	
-Elf32_RegInfo	ri_cprmask	4		Elf32_Word[4]	
-Elf32_RegInfo	ri_gp_value	20		Elf32_Sword	
-Elf32_gptab		8	4		
-Elf32_gptab	gt_header	0		struct <anon>	
-Elf32_gptab	gt_header.gt_current_g_value	0		Elf32_Word	
-Elf32_gptab	gt_header.gt_unused	4		Elf32_Word	
-Elf32_gptab	gt_entry	0		struct <anon>	
-Elf32_gptab	gt_entry.gt_g_value	0		Elf32_Word	
-Elf32_gptab	gt_entry.gt_bytes	4		Elf32_Word	
-Elf_MIPS_ABIFlags_v0		24	4		
-Elf_MIPS_ABIFlags_v0	version	0		Elf32_Half	
-Elf_MIPS_ABIFlags_v0	isa_level	2		unsigned char	
-Elf_MIPS_ABIFlags_v0	isa_rev	3		unsigned char	
-Elf_MIPS_ABIFlags_v0	gpr_size	4		unsigned char	
-Elf_MIPS_ABIFlags_v0	cpr1_size	5		unsigned char	
-Elf_MIPS_ABIFlags_v0	cpr2_size	6		unsigned char	
-Elf_MIPS_ABIFlags_v0	fp_abi	7		unsigned char	
-Elf_MIPS_ABIFlags_v0	isa_ext	8		Elf32_Word	
-Elf_MIPS_ABIFlags_v0	ases	12		Elf32_Word	
-Elf_MIPS_ABIFlags_v0	flags1	16		Elf32_Word	
-Elf_MIPS_ABIFlags_v0	flags2	20		Elf32_Word	
-Elf_Options		8	4		
-Elf_Options	kind	0		unsigned char	
-Elf_Options	size	1		unsigned char	
-Elf_Options	section	2		Elf32_Section	
-Elf_Options	info	4		Elf32_Word	
-Elf_Options_Hw		8	4		
-Elf_Options_Hw	hwp_flags1	0		Elf32_Word	
-Elf_Options_Hw	hwp_flags2	4		Elf32_Word	
-struct atalk_addr		4	2		
-struct atalk_addr	s_net	0		__be16	
-struct atalk_addr	s_node	2		__u8	
-struct atalk_netrange		6	2		
-struct atalk_netrange	nr_phase	0		__u8	
-struct atalk_netrange	nr_firstnet	2		__be16	
-struct atalk_netrange	nr_lastnet	4		__be16	
-struct sockaddr_at		16	2		
-struct sockaddr_at	sat_family	0		__kernel_sa_family_t	
-struct sockaddr_at	sat_port	2		__u8	
-struct sockaddr_at	sat_addr	4		struct atalk_addr	
-struct sockaddr_at	sat_addr.s_net	4		__be16	
-struct sockaddr_at	sat_addr.s_node	6		__u8	
-struct sockaddr_at	sat_zero	8		char[8]	
-struct fddi_header		13	1		
-struct fddi_header	fddi_fc	0		uint8_t	
-struct fddi_header	fddi_dhost	1		uint8_t[6]	
-struct fddi_header	fddi_shost	7		uint8_t[6]	
-struct tr_statistics		168	8		
-struct tr_statistics	rx_packets	0		long unsigned int	
-struct tr_statistics	tx_packets	8		long unsigned int	
-struct tr_statistics	rx_bytes	16		long unsigned int	
-struct tr_statistics	tx_bytes	24		long unsigned int	
-struct tr_statistics	rx_errors	32		long unsigned int	
-struct tr_statistics	tx_errors	40		long unsigned int	
-struct tr_statistics	rx_dropped	48		long unsigned int	
-struct tr_statistics	tx_dropped	56		long unsigned int	
-struct tr_statistics	multicast	64		long unsigned int	
-struct tr_statistics	transmit_collision	72		long unsigned int	
-struct tr_statistics	line_errors	80		long unsigned int	
-struct tr_statistics	internal_errors	88		long unsigned int	
-struct tr_statistics	burst_errors	96		long unsigned int	
-struct tr_statistics	A_C_errors	104		long unsigned int	
-struct tr_statistics	abort_delimiters	112		long unsigned int	
-struct tr_statistics	lost_frames	120		long unsigned int	
-struct tr_statistics	recv_congest_count	128		long unsigned int	
-struct tr_statistics	frame_copied_errors	136		long unsigned int	
-struct tr_statistics	frequency_errors	144		long unsigned int	
-struct tr_statistics	token_errors	152		long unsigned int	
-struct tr_statistics	dummy1	160		long unsigned int	
-struct trh_hdr		32	2		
-struct trh_hdr	ac	0		uint8_t	
-struct trh_hdr	fc	1		uint8_t	
-struct trh_hdr	daddr	2		uint8_t[6]	
-struct trh_hdr	saddr	8		uint8_t[6]	
-struct trh_hdr	rcf	14		uint16_t	
-struct trh_hdr	rseg	16		uint16_t[8]	
-struct trllc		8	2		
-struct trllc	dsap	0		uint8_t	
-struct trllc	ssap	1		uint8_t	
-struct trllc	llc	2		uint8_t	
-struct trllc	protid	3		uint8_t[3]	
-struct trllc	ethertype	6		uint16_t	
-struct trn_hdr		32	2		
-struct trn_hdr	trn_ac	0		uint8_t	
-struct trn_hdr	trn_fc	1		uint8_t	
-struct trn_hdr	trn_dhost	2		uint8_t[6]	
-struct trn_hdr	trn_shost	8		uint8_t[6]	
-struct trn_hdr	trn_rcf	14		uint16_t	
-struct trn_hdr	trn_rseg	16		uint16_t[8]	
-struct shaperconf		20	4		
-struct shaperconf	ss_cmd	0		uint16_t	
-struct shaperconf	ss_u	4		union <anon>	
-struct shaperconf	ss_u.ssu_name	4		char[14]	
-struct shaperconf	ss_u.ssu_speed	4		uint32_t	
-struct sockaddr_iucv		32	4		
-struct sockaddr_iucv	siucv_family	0		sa_family_t	
-struct sockaddr_iucv	siucv_port	2		short unsigned int	
-struct sockaddr_iucv	siucv_addr	4		unsigned int	
-struct sockaddr_iucv	siucv_nodeid	8		char[8]	
-struct sockaddr_iucv	siucv_user_id	16		char[8]	
-struct sockaddr_iucv	siucv_name	24		char[8]	
-struct r_debug_extended		48	8		
-struct r_debug_extended	base	0		struct r_debug	
-struct r_debug_extended	base.r_version	0		int	
-struct r_debug_extended	base.r_map	8		struct link_map *	
-struct r_debug_extended	base.r_brk	16		Elf64_Addr	
-struct r_debug_extended	base.r_state	24		enum <anon>	
-struct r_debug_extended	base.r_ldbase	32		Elf64_Addr	
-struct r_debug_extended	r_next	40		struct r_debug_extended *	
-struct ns_tsig_key		2072	8		
-struct ns_tsig_key	name	0		char[1025]	
-struct ns_tsig_key	alg	1025		char[1025]	
-struct ns_tsig_key	data	2056		unsigned char *	
-struct ns_tsig_key	len	2064		int	
-struct ns_tcp_tsig_state		544	8		
-struct ns_tcp_tsig_state	counter	0		int	
-struct ns_tcp_tsig_state	key	8		struct dst_key *	
-struct ns_tcp_tsig_state	ctx	16		void *	
-struct ns_tcp_tsig_state	sig	24		unsigned char[512]	
-struct ns_tcp_tsig_state	siglen	536		int	
-struct _ns_flagdata		8	4		
-struct _ns_flagdata	mask	0		int	
-struct _ns_flagdata	shift	4		int	
-struct gaih_addrtuple		40	8		
-struct gaih_addrtuple	next	0		struct gaih_addrtuple *	
-struct gaih_addrtuple	name	8		char *	
-struct gaih_addrtuple	family	16		int	
-struct gaih_addrtuple	addr	20		uint32_t[4]	
-struct gaih_addrtuple	scopeid	36		uint32_t	
