@@ -2,7 +2,7 @@
  "result": "Replayed the 120 story gates of 12-07..10 on next: tonight's fixes left target selection unchanged (7,317 -> 7,451 targets) and moved 29 of 96 gates off the full xtask suite. Ranked causes; one over-wide with evidence (data files read only by xtask modules select the whole xtask suite: <=20.9 wall-min/day); 4 briefs",
  "branch": "task/gate-trend-1210",
  "head": "2b199c6c0",
- "jobs": [],
+ "jobs": [{"host": "shiki", "label": "gate-trend-1210-hbc-pre-566c92c4b-1"}],
  "rulings": [
   {"item": "XTASK-DOC-READERS: extend #9761's reader narrowing from records/ to docs and data files whose only readers are xtask modules (22 gates/3 days ran the full xtask suite only for these; <=20.9 wall-min/day)", "recommendation": "yes, on #9761's two conditions (path-reader scan, plants both ways)"},
   {"item": "Per-module narrowing of the xtask suite when xtask code changes (46 gates/3 days, 221 xtask step-min/day, <=56.6 wall-min/day)", "recommendation": "measure first, like #9714 for crates; no code yet"},
