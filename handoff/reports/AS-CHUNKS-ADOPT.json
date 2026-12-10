@@ -2,8 +2,8 @@
   "task": "AS-CHUNKS-ADOPT",
   "result": "DO NOT LAND: premise not met on next. The chunks_exact_to_as_chunks allows and msrv 1.95.0 exist only on task/clippy-msrv-195-2, which has not landed, so next has no sites to adopt (flag #10236). No code changed",
   "branch": "task/as-chunks-adopt",
-  "head": null,
-  "jobs": [],
+  "head": "eb64c94ae",
+  "jobs": [{"host": "mei", "label": "as-chunks-adopt-gate"}],
   "rulings": [
     {
       "item": "AS-CHUNKS-ADOPT depends on CLIPPY-MSRV-195-2, which is not on next",
