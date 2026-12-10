@@ -1,4 +1,4 @@
-# PROBE-VERSION-STAMP handoff (2026-12-10, updated by PROBE-VERSION-STAMP-2)
+# PROBE-VERSION-STAMP handoff (2026-12-10, updated by PROBE-VERSION-STAMP-2 and -3)
 
 Branch task/probe-version-stamp-2 (stacked on task/probe-version-stamp, from origin/next 611a2680a). Code commit
 f4dfcd56d; lab-names fix 94d1a7837. Gate: probe-version-stamp-2-gate (keke, role n1) on the final head.
@@ -27,4 +27,11 @@ f4dfcd56d; lab-names fix 94d1a7837. Gate: probe-version-stamp-2-gate (keke, role
 ## Not done / next step
 - keke already has ~/bin/probe.stamp (81346f27d702..., stamped live in the first run); probe bytes = next's.
 - Next step: none, beyond landing it. If tools/probe/probe changes on next, run --install from next after it lands.
-- Plants were not run: the brief names JOBS: gate only.
+- PROBE-VERSION-STAMP-3 (branch task/probe-version-stamp-3, same base): the CI red that ended run 2
+  (cbench_startup/startup_instr_c 2249 > 2237, train 3e465d159) is not this branch. It changes no crate
+  (only tools/probe, xtask/tests/probe_client.rs, handoff/), so every libniji product equals its base. The same
+  train carried HEAP-RELEASE-EMPTY (crates/rt/src/heap.rs, boundary runtime.rs, core config.rs; a tunable read at
+  start-up), the plausible cause. Flagged #10163; no code change here. Clippy and static green on the inherited head.
+- Plants added: handoff/plants/PROBE-VERSION-STAMP-3.plants (check ignored, wrong stamp on install, refusal status
+  dropped, no stamp on install): 4 of 4 CAUGHT (probe-version-stamp-3-plants, keke).
+  Gate: probe-version-stamp-3-gate (keke, role n1).
