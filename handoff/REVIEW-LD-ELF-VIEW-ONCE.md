@@ -1,0 +1,22 @@
+# Handoff: REVIEW-LD-ELF-VIEW-ONCE (planning, review)
+
+- Branch: task/review-ld-elf-view-once. Head: see the hand-back. Deliverable: plan/reviews/REVIEW-LD-ELF-VIEW-ONCE.md.
+- Verdict: not a rabbit hole. LD-ELF-VIEW-ONCE-2 lands as it stands, with no more agent runs on the chain.
+- Premise challenge flagged early as #10281:
+  - 14 gains = the same effects counted twice across the two members.
+  - The 1 counted red was the ratchet's tighten side.
+  - No agent cost since 12-09T21:22Z.
+- Evidence used:
+  - `ops log` for both members, both briefs, and both report JSONs on their branches.
+  - Run 1's gate-2 log on keke, `~/logs/ld-elf-view-once-gate-2.log`: "ratio 16144/10000, more than 10% under 18070".
+  - Train 1167's CI gate log on mei (Skylake-SP): 134868 against 101501, 13288 vs bound 13182.
+  - Coordinator note #9956.
+  - `git merge-tree` of next 0f20730ba with -2: clean.
+  - ops/tripwire.py's dedup key.
+- Open for the owner: whether to defer the tripwire while a chain is only queued in CI (#8157 implementation).
+- Open for the coordinator:
+  - Dedup of gains across continuations.
+  - Leaving tighten-side gate reds out of the red count.
+  - About 1% start-up headroom for -2 on the CI host, with the decision rule in the review.
+- Do not redo: the measurements are done. No jobs were run (planning).
+- Next step: none for this story. The coordinator acts on the report.
