@@ -8446,6 +8446,8 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         want.sort_unstable();
         assert_eq!(got, want);
         assert!(d.tests.keys().all(|(c, _)| c == crate::products_area::PACKAGE), "{:?}", d.tests.keys());
+        // By the area rule, not by the fallback for an unknown file (the whole package, which one area cannot tell apart).
+        assert!(d.tests.values().all(|why| why.contains("the area binary's root declares the module")), "{:?}", d.tests);
     }
 
     #[test]
