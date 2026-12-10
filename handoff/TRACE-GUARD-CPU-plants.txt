@@ -7,3 +7,4 @@ session-leader-only | tools/hottext/guard.py | lit:if st and st[1] == sid: ==> i
 ceiling-never | tools/hottext/guard.py | lit:if used >= CPU: ==> if used >= CPU * 1000: | cargo test -p xtask -- hottext::tests::trace_guard | msg:did not meet the CPU ceiling
 backstop-never | tools/hottext/guard.py | lit:if why is None and now - t0 >= WALL: ==> if why is None and now - t0 >= WALL * 1000: | cargo test -p xtask -- hottext::tests::trace_guard | msg:past the wall backstop was not ended
 status-lost | tools/hottext/guard.py | lit:sys.exit(rc if rc >= 0 else 128 - rc) ==> sys.exit(0) | cargo test -p xtask -- hottext::tests:: | msg:a failed trace did not fail the wait
+no-rescan | tools/hottext/guard.py | lit:members, rescan = session(sid) or [sid], now + RESCAN ==> members, rescan = [sid], now + RESCAN | cargo test -p xtask -- hottext::tests::trace_guard | msg:a trace slowed to CPU bursts did not complete

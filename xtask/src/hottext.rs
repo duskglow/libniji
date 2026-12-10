@@ -1545,7 +1545,8 @@ traces_wait
         // tools/hottext/guard.py, which ends a trace by the CPU time of its process tree, never by load.
         // Fake tracers (HOTTEXT_GDB) with small limits: a tracer blocked with a child in its session
         // (no CPU progress for HOTTEXT_GUARD_IDLE) is ended, its child too, and fails the wait with the
-        // guard's reason; a tracer slowed to short CPU bursts 0.5 s apart runs for more than twice the
+        // guard's reason; a tracer whose child (found by the guard's member lookup) burns short CPU bursts 0.5 s
+        // apart while the tracer waits runs for more than twice the
         // idle window and completes (a wall-clock guard of that window would end it; the 0.5 s gap
         // against the 3 s window is the margin for a loaded host); a spinning tracer meets the CPU
         // ceiling; a slow tracer past the wall backstop is ended. Each fake ends by itself within 30 s
@@ -1555,7 +1556,7 @@ traces_wait
         let tmp = root.join(format!("target/xtask-guard-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let burst = "i=0; while [ $i -lt 20000 ]; do i=$((i + 1)); done";
-        let slow = format!("for n in $(seq 14); do {burst}; sleep 0.5; done");
+        let slow = format!("(for n in $(seq 14); do {burst}; sleep 0.5; done) & wait");
         type Case<'a> = (&'a str, String, &'a [(&'a str, &'a str)]);
         let cases: [Case; 4] = [
             ("hang", "sleep 30 & echo $! > \"$WORK/kid\"; wait".to_string(), &[]),

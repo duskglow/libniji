@@ -35,6 +35,7 @@ IDLE = knob("HOTTEXT_GUARD_IDLE", 180.0)
 CPU = knob("HOTTEXT_GUARD_CPU", 600.0)
 WALL = knob("HOTTEXT_GUARD_WALL", 14400.0)
 POLL = knob("HOTTEXT_GUARD_POLL", 5.0)
+RESCAN = min(60.0, IDLE / 3)  # how often the session's members are looked up again (below)
 TICK = os.sysconf("SC_CLK_TCK")
 
 
@@ -60,10 +61,11 @@ def session(sid):
     return pids
 
 
-def cpu_of(sid):
+def cpu_of(sid, members):
     """CPU-seconds of the session's tree: each live member's own and reaped children's time (a reaped
-    process's time is in its parent's, so nothing is counted twice)."""
-    return sum((stat(p) or (0, 0, 0))[2] for p in session(sid)) / TICK
+    process's time is in its parent's, so nothing is counted twice). A pid that left the session (reused)
+    does not count."""
+    return sum(st[2] for st in map(stat, members) if st and st[1] == sid) / TICK
 
 
 def end(sid):
@@ -91,8 +93,9 @@ def main():
 
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, on_signal)
-    t0 = last_t = time.monotonic()
+    t0 = last_t = rescan = time.monotonic()
     last_cpu = 0.0
+    members = [sid]
     why = None
     while True:
         try:
@@ -101,10 +104,15 @@ def main():
         except subprocess.TimeoutExpired:
             pass
         now = time.monotonic()
-        used = cpu_of(sid)
+        # A whole /proc scan costs ~23 ms of CPU on an 870-process host (keke): every RESCAN, and every
+        # poll reads only the members found (~0.05 ms each). A member found up to RESCAN late only
+        # delays its progress by that, a third of HOTTEXT_GUARD_IDLE at most.
+        if now >= rescan:
+            members, rescan = session(sid) or [sid], now + RESCAN
+        used = cpu_of(sid, members)
         if asked:
             why = f"ended on signal {asked[0]}"
-        elif used > last_cpu:
+        elif used != last_cpu:
             last_cpu, last_t = used, now
             if used >= CPU:
                 why = f"CPU ceiling: {used:.1f} CPU-s used (limit {CPU:g}): a runaway trace"
