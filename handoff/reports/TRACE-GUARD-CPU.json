@@ -1,7 +1,7 @@
 {"task": "TRACE-GUARD-CPU", "model": "opus", "tokens": null,
  "result": "runner.sh's wall-clock `timeout 900` replaced by tools/hottext/guard.py: a trace is ended after 180 s without CPU progress of its process tree, at 600 CPU-s, or after a 4 h wall backstop; the snapshot's failure reproduced (base rc 124 at 971 s with all traces on one CPU) and the guard passes the same run",
  "branch": "task/trace-guard-cpu", "head": "d747422a7",
- "gate": {"affected": "trace-guard-cpu-gate-5 (final content); gate-3 on the content before a comment-only fix: 11 suites, 892 passed, 0 failed, static red only for a host name in a comment (fixed)", "peak": "4.8G (gate-3)"},
+ "gate": {"affected": "trace-guard-cpu-gate-5 on d747422a7: 11 suites ok, 892 passed, 0 failed, rc 0; plants-5: 8 CAUGHT, 0 SURVIVED", "peak": "4.9G"},
  "accepted_first_attempt": null,
  "rulings": [],
  "informational": [
