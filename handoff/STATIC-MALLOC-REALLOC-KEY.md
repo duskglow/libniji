@@ -38,7 +38,8 @@ to heap corruption and application crashes."
   defsym'd local ABS marker has no relocation at the word.
 
 ## Exact next steps (leg 2)
-1. Sync (`sync_role.sh --story STATIC-MALLOC-REALLOC-KEY --base origin/next <wt> mei s1`), `cargo xtask so` as a job;
+1. Leg 1 synced 663760963 and started job `static-malloc-realloc-key-so1` (`cargo xtask so` in mei:~/w/s1): read
+   `~/logs/static-malloc-realloc-key-so1.log` (jobwait it) and
    fix compile/check errors (const-eval of wrapping_sub on the extern static; fetch_byte_sub availability).
 2. Step 4 checks: `ar t` anchors first; static PIE `readelf -r` has no reloc at RESERVE_LAST; libc.so.6 none either;
    objdump the four hot functions vs next. Tests: s12_malloc_fails + routing tests (grep conformance for
