@@ -437,11 +437,10 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     }
     // The general case: e^(y·ln|x|), on the cores (x87) and else, or when their test refuses, in
     // the 384-bit arithmetic.
-    if wide_core::serves::<F>() {
-        if let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
             return r;
         }
-    }
     pow_mp(&ax, &b, neg, mode)
 }
 
