@@ -1603,6 +1603,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     // mutant ([`Need::mutant`]); one that only reads them runs on the unmutated build in its layout (rebuilt so first
     // when a plant left its mutant or another layout in it); one that reads none needs nothing.
     let mut products_hold_mutant = false;
+    // SO-MUTANT-PRODUCTS: whether target/niji holds the unmutated ungrouped full set, which a partial rebuild keeps
+    // (a reset that lost files outside it, such as rewritten dep-info files, leaves it so).
+    let mut niji_clean = held == Layout::Ungrouped;
     for ((&i, p), &layout) in share.iter().zip(&plants).zip(&layouts) {
         if abort.load(Ordering::SeqCst) {
             out.aborted = true;
@@ -1621,6 +1624,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag) {
                 Ok(0) => {
                     products_hold_mutant = false;
+                    niji_clean = restore_layout == Layout::Ungrouped;
                     held = restore_layout;
                     build = format!("the products, rebuilt unmutated after the last plant, layout {}, in {:.0}s (log {})", layout_name(restore_layout), start.elapsed().as_secs_f64(), log.display());
                 }
@@ -1662,7 +1666,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         };
         let snap_secs = snap_start.elapsed().as_secs_f64();
-        let (pre_hold, pre_held) = (products_hold_mutant, held);
+        let (pre_hold, pre_held, pre_clean) = (products_hold_mutant, held, niji_clean);
         if let Err(e) = write_fresh(&file, &mutant) {
             error(&mut out, e);
             if let Err(e) = reset::reset(&copy, &cfg.src, &snap, &marks) {
@@ -1674,7 +1678,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let mut log = logs.join(format!("{}.log", p.id));
         let mut built = Ok(0);
         // SO-MUTANT-PRODUCTS: only the groups the command reads, on the unmutated full set of this layout.
-        let only = narrow.get(i).cloned().flatten().filter(|_| products && !products_hold_mutant && held == layout && layout == Layout::Ungrouped);
+        let only = narrow.get(i).cloned().flatten().filter(|_| products && niji_clean && layout == Layout::Ungrouped);
         if products {
             let so_log = logs.join(format!("{}.so.log", p.id));
             let start = Instant::now();
@@ -1724,10 +1728,12 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 let products_note = if r.lost.is_empty() {
                     // Every file of the target area is back as it was: so are the products.
                     products_hold_mutant = pre_hold;
+                    niji_clean = pre_clean;
                     held = pre_held;
                     String::new()
                 } else {
                     products_hold_mutant = true;
+                    niji_clean = pre_clean && !r.lost.iter().any(|p| p.starts_with("target/niji/"));
                     let shown: Vec<&str> = r.lost.iter().take(5).map(String::as_str).collect();
                     format!(" ({}{}; the products are rebuilt before the next plant that reads them)", shown.join(", "), if r.lost.len() > 5 { ", ..." } else { "" })
                 };
