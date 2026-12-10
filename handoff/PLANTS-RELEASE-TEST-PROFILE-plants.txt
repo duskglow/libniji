@@ -1,0 +1,23 @@
+# PLANTS-RELEASE-TEST-PROFILE (D-X.211) plants: cargo xtask plants handoff/PLANTS-RELEASE-TEST-PROFILE-plants.txt --dir <RAM dir>
+# The WARN-RELEASE check (xtask/src/plants.rs):
+warn-long | xtask/src/plants.rs | perl:s/"--release" \| "--profile=release" => true,/"--profile=release" => true,/ | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+warn-short-off | xtask/src/plants.rs | lit:"-r" => words[..i].contains(&"cargo"), ==> "-r" => false, | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+warn-short-any | xtask/src/plants.rs | lit:"-r" => words[..i].contains(&"cargo"), ==> "-r" => true, | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+warn-profile-any | xtask/src/plants.rs | lit:"--profile" => words.get(i + 1) == Some(&"release"), ==> "--profile" => words.get(i + 1).is_some(), | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+warn-profile-off | xtask/src/plants.rs | lit:"--profile" => words.get(i + 1) == Some(&"release"), ==> "--profile" => false, | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+warn-filter | xtask/src/plants.rs | lit:plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!( ==> plants.iter().filter(|p| !builds_release(&p.cmd)).map(|p| format!( | cargo test -p xtask --bin xtask -- plants::tests::a_release_plant_command_is_warned_about | msg:a_release_plant_command_is_warned_about.*FAILED
+# The 13 LIBM-LD-HEADS-ON-CORES plants replayed in the dev profile (their committed commands less --release): the
+# step-0 rule's catch check for the dev profile.
+ldheads-sinh-half | crates/math/src/wide.rs | lit:Some(wide_core::add(u, q).ldexp(-1)) ==> Some(wide_core::add(u, q).ldexp(0)) | cargo test -p niji-math --lib -- wide_core::tests | msg:Sinh F80
+ldheads-cosh-recip | crates/math/src/wide.rs | lit:wide_core::div(wide_core::ONE, e) ==> wide_core::div(e, e) | cargo test -p niji-math --lib -- wide_core::tests | msg:Cosh F80
+ldheads-tanh-two | crates/math/src/wide.rs | lit:wide_core::div(u, wide_core::add(u, wide_core::TWO)) ==> wide_core::div(u, wide_core::add(u, wide_core::ONE)) | cargo test -p niji-math --lib -- wide_core::tests | msg:Tanh F80
+ldheads-asinh-den | crates/math/src/wide.rs | lit:wide_core::div(a2, wide_core::add(s, wide_core::ONE)) ==> wide_core::div(a2, s) | cargo test -p niji-math --lib -- wide_core::tests | msg:Asinh F80
+ldheads-acosh-two | crates/math/src/wide.rs | lit:wide_core::mul(t, wide_core::add(t, wide_core::TWO)) ==> wide_core::mul(t, wide_core::add(t, wide_core::ONE)) | cargo test -p niji-math --lib -- wide_core::tests | msg:Acosh F80
+ldheads-atanh-half | crates/math/src/wide.rs | lit:.ldexp(1)).ldexp(-1) ==> .ldexp(1)).ldexp(0) | cargo test -p niji-math --lib -- wide_core::tests | msg:Atanh F80
+ldheads-head-sign | crates/math/src/wide.rs | lit:v.and_then(|v| wide_core::round::<F>(v.signed(neg), mode)) ==> v.and_then(|v| wide_core::round::<F>(v.signed(false), mode)) | cargo test -p niji-math --lib -- wide_core::tests | msg:F80
+ldheads-ln1p-split | crates/math/src/wide_int_el.rs | lit:    if e + 128 <= -7 { ==>     if e + 128 <= -3 { | cargo test -p niji-math --lib -- wide_core::tests | msg:(index out of bounds|overflow|F80)
+ldheads-ln1p-one | crates/math/src/wide_int_el.rs | lit:((m >> 1) + one, e + 1) ==> ((m >> 1) + (one >> 1), e + 1) | cargo test -p niji-math --lib -- wide_core::tests | msg:(Asinh|Acosh|Atanh) F80
+ldheads-sqrt-odd | crates/math/src/wide_core.rs | lit:(a.m >> 1, a.e + 1) // one bit dropped ==> (a.m >> 1, a.e - 1) // one bit dropped | cargo test -p niji-math --lib -- wide_core::tests | msg:(Asinh|Acosh) F80
+ldheads-add-align | crates/math/src/wide_core.rs | lit:lo.m.checked_shr(d + 1) ==> lo.m.checked_shr(d + 2) | cargo test -p niji-math --lib -- wide_core::tests | msg:F80
+ldheads-minus-one | crates/math/src/wide_core.rs | lit:1..=63 => norm(false, (s << e) - 1, 0) ==> 1..=63 => norm(false, s << e, 0) | cargo test -p niji-math --lib -- wide_core::tests | msg:left == right
+ldheads-one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --lib -- wide_core::tests | msg:left == right
