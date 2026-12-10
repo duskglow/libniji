@@ -1883,7 +1883,7 @@ mod tests {
         fs::create_dir_all(src.join("tools")).unwrap();
         fs::copy(&script, src.join(crate::so_cache::READS_SCRIPT)).unwrap();
         fs::create_dir_all(src.join("target/niji")).unwrap();
-        if let Err(e) = crate::so_cache::Reads::start_on(&src, &src.join("target/niji"), &dir.join("probe")) {
+        if let Err(e) = crate::so_cache::Reads::start_on(&src, &src.join("target/niji"), &src.parent().unwrap().join("probe")) {
             eprintln!("skipped: no unprivileged fanotify read watcher here ({e})");
             return;
         }
