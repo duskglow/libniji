@@ -67,7 +67,12 @@ order. The first hit is `__niji_libc_early_init`, so nothing of libc ran before 
 outside list. `snap_measure.sh <tag>`: snapshot the role's release products, then measure and trace them.
 Results: `base.counts.tsv`, `base.analysis.txt`, `base.tr/`.
 
-## Open: the ruling asked (#10379)
+## The ruling (#10379, answered 21:47Z): re-scope accepted
+
+The coordinator briefed LAYOUT-DYN-TRACE, stacked on HOT-TRACER-INT3 (cheap traces first). The added traces must not make the
+uncached build slower than today. This story hands back INCOMPLETE with the base table and tools. The design
+recommended in the flag:
+
 
 Recommended design: a dynamic trace at build. Link an ungrouped libc.so.6 from `hot-text.pre-group.a`. Trace a
 dynamic empty main and a tool-shaped probe against it with this tracer's method, adapted into `trace_gdb.py`'s
@@ -88,6 +93,6 @@ The base table and traces above, made on af9a58a2f. A newer next needs them re-r
 
 ## Exact next step
 
-The coordinator's answer to #10379. With the recommended design: implement the dynamic trace in
+None in this story: LAYOUT-DYN-TRACE takes it over. For that story: implement the dynamic trace in
 `tools/hottext/regen.sh` / `xtask/src/so.rs` (`trace_layout`), build release, run `snap_measure.sh branch`, and
 compare with `base.counts.tsv`.

@@ -4,7 +4,7 @@
  "head": null,
  "jobs": [{"host": "shiki", "label": "layout-startup-exports-hot-so-base"},
           {"host": "shiki", "label": "layout-startup-exports-hot-counts-base-3"}],
- "rulings": [{"item": "Scope: dynamic-start functions (internal and exported) join libc's hot list through a dynamic trace at build (ungrouped libc.so.6 from hot-text.pre-group.a), at an unmeasured build-time cost, instead of exported entries only", "recommendation": "re-scope to the dynamic trace at build; measure its build-time and bin-0 cost first"}],
+ "rulings": [{"item": "Scope: dynamic-start functions (internal and exported) join libc's hot list through a dynamic trace at build (ungrouped libc.so.6 from hot-text.pre-group.a), at an unmeasured build-time cost, instead of exported entries only", "recommendation": "re-scope to the dynamic trace at build (answered 21:47Z: accepted as LAYOUT-DYN-TRACE on HOT-TRACER-INT3)"}],
  "informational": ["validation/wl_prep.sh cannot build the workload kits on shiki (no validation build trees: 'no link command for sort'); the 18-program rows used the host binaries under libniji's loader (PT_INTERP rewrite, loader proved), and there is no static 18-program row",
                    "Exported entries such as exit, fileno, fopen, realloc, getdelim, sysconf run at the start of real programs but not in any static probe trace"],
  "refused": ["jobrun lseh-so-base / lseh-kit-base (label without the story id; rerun with layout-startup-exports-hot-*)",
