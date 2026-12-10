@@ -27,7 +27,7 @@ and numbers below. Not new stories tonight.
 ## Jobs (mei, head b9eea78ea content)
 
 `strcpy-memcmp-short-classes-gate-4` -> `-startup-3` -> `-sky-after-5` (~/work/STRCPY-MEMCMP-SHORT-CLASSES/chain.sh,
-one after another) and `-plants-4` in parallel. Superseded, do not name: gate, gate-2, gate-3 (stopped: tests changed),
+one after another) and `-plants-5` (10/10 CAUGHT, handoff/STRCPY-MEMCMP-SHORT-CLASSES-plants.txt). Superseded, do not name: plants-4 (sc-shll pattern), gate, gate-2, gate-3 (stopped: tests changed),
 startup, startup-2 and sky-after-4 (never started), plants, plants-2, plants-3 (3 survivors, fixed), sky-after..-3.
 
 ## Counts (Skylake-SP, instr/call, glibc / base d74881f7a / after)
@@ -53,4 +53,4 @@ gives 27: rejected.
 ## Exact next step
 
 `~/bin/jobwait` the four jobs on mei; a red: fix, push, rerun all four with new labels. Green: precheck
-`--jobs strcpy-memcmp-short-classes-gate-4,...-startup-3,...-sky-after-5,...-plants-4 --head <head>`, then hand back.
+`--jobs strcpy-memcmp-short-classes-gate-4,...-startup-3,...-sky-after-5,...-plants-5 --head <head>`, then hand back.
