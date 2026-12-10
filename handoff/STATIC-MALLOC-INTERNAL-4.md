@@ -41,7 +41,9 @@ stream's slot is made. On the branch that first allocation finds the fast path c
 * Keep: the defsym + libc.so.6 check from c42f22f11 (any design that refers weakly to the own names needs it).
 
 ## Jobs
-* shiki static-malloc-internal-4-counts: the -4 merge's numbers above (rc 1 = startup-pair WORSE on startup_instr_c).
+* shiki static-malloc-internal-4-static: clippy and `cargo xtask static` on the final head (the hand-back's JOBS).
+* shiki static-malloc-internal-4-counts: evidence, the -4 merge's numbers above (rc 1 = startup-pair WORSE on
+  startup_instr_c); not in JOBS (§8: its rc 1 is the finding).
 * Baselines and superseded runs (labels outside the story prefix; ran outside the role): smi4-dyn-next,
   smi4-dyn-base, smi4-dyn-merged (-3 merge), smi4-pair-merged2 (unwinder.S attempt, STARTUP-TEXT-WINDOWS broken),
   smi4-pair-merged3 (conflicting merge, xtask did not compile).
