@@ -91,6 +91,15 @@ format: `mode` is now "todo" and the target is in the unit's text) are in the -2
 Slower: a one-file math edit rebuilds the 2.7k-line area (5.8 unit-s, 8.2 s wall); before, one ~200-line target.
 Faster: the 12 math targets were 12 units of every helper and library change, now one.
 
+Leg 2 jobs (shiki): gate `products-area-binaries-2-gate` rc 0 (direct tier; FULL: the train's for .config/nextest.toml,
+crates/products/Cargo.toml, xtask), plants `products-area-binaries-2-plants-2` 7/7 caught (`-plants` was refused at
+its pattern check: superseded), counts `products-area-binaries-2-counts`, `-mathbefore`, `-mathafter` rc 0.
+
+EXACT NEXT STEP (leg 2 close-out, then leg 3): on the final head, sync, run `cargo xtask precheck` and a `test` job
+`cargo nextest run -p niji-products -p xtask` (the FULL escalation's "changed crates' tests"; the math area last ran
+whole in `-mathafter`, before skip_note's const fns were rewritten without indexing), then
+`ops handback-check --jobs` naming gate, plants-2, counts and that test job. Then leg 3 (`system`) below.
+
 ## Open questions
 
 * Resolved (#10310): keep ~2.5k-line areas; report the full net table at the last leg.
