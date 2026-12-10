@@ -14,8 +14,13 @@
  * the kernel's exec work is left out, ld.so and the library's start-up are in). The child waits on a pipe
  * until the counter is open, so nothing before the exec is counted. Each row prints the best ns of its
  * spawns and, with CBENCH_COUNTERS=1, a `ctr` line whose instructions AND user-instructions fields both
- * hold this user-mode count per process (other fields -1); the minimum of 5 children (ASLR moves a few
- * instructions). These rows carry instruction limits (bench/instr_limits.tsv) for the per-train CI check.
+ * hold this user-mode count per process (other fields -1); the minimum of 5 children. These rows carry
+ * instruction limits (bench/instr_limits.tsv) for the per-train CI check.
+ * Fixed layout (STARTUP-PAIR-DETERMINISTIC, D-X.224): every counted child execs with address-space randomisation
+ * off (ADDR_NO_RANDOMIZE), so one build gives one count. Randomised, memcpy and memset counts follow the random
+ * stack and heap alignment: one unchanged static program's setloc row read 54067 to 54117 over 200 children, and
+ * a median of minimums read equal code as +23. CBENCH_STARTUP_ASLR=1 counts the children randomised instead (the
+ * spread: reported, never judged). A child whose layout cannot be set as asked ends the program (exit 1).
  *   startup_instr_c        start + exit, no setlocale (the C locale)
  *   startup_instr_setloc   setlocale(LC_ALL, "") under LC_ALL=en_US.UTF-8, exit
  *   startup_instr_printf   as startup_instr_setloc + one printf("%s %d\n")
@@ -36,6 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/personality.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -163,11 +169,31 @@ static long run_bin_true(void)
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 3;
 }
 
+/* The counted child's address layout, set in the child before its exec (D-X.224): randomisation off when `fixed`,
+ * on otherwise (so a parent run under `setarch -R` does not fix the randomised rows). 0 when the persona now says so. */
+static int child_layout(int fixed)
+{
+    int p = personality(0xffffffff);
+    if (p == -1)
+        return -1;
+    unsigned long want = fixed ? ((unsigned long)p | ADDR_NO_RANDOMIZE) : ((unsigned long)p & ~(unsigned long)ADDR_NO_RANDOMIZE);
+    if (personality(want) == -1)
+        return -1;
+    p = personality(0xffffffff);
+    return p != -1 && ((p & ADDR_NO_RANDOMIZE) != 0) == (fixed != 0) ? 0 : -1;
+}
+
 /* One instruction row: 5 children in `mode`, each counted from its exec to its exit (user mode only,
  * or user and kernel mode with `kernel`: the start-up's system calls then count too). */
 static double instr_row(const char *name, char *mode, char **envp, int kernel)
 {
     double best_ns = 1e300, best_instr = -1.0;
+    const char *aslr = getenv("CBENCH_STARTUP_ASLR");
+    int fixed = !(aslr && aslr[0] == '1');
+    /* The layout check (xtask startpair tests): every counted child runs a mode that checks its own layout. */
+    const char *check = getenv("CBENCH_STARTUP_CHILD");
+    if (check && strcmp(check, "layout") == 0)
+        mode = fixed ? "fixed-layout" : "random-layout";
     for (int r = 0; r < 5; r++) {
         int pfd[2];
         if (pipe(pfd) != 0)
@@ -182,6 +208,8 @@ static double instr_row(const char *name, char *mode, char **envp, int kernel)
             if (read(pfd[0], &c, 1) != 1)
                 _exit(9);
             close(pfd[0]);
+            if (child_layout(fixed) != 0)
+                _exit(6);
             int dn = open("/dev/null", O_WRONLY);
             if (dn < 0 || dup2(dn, 1) < 0)
                 _exit(8);
@@ -204,7 +232,13 @@ static double instr_row(const char *name, char *mode, char **envp, int kernel)
         if (write(pfd[1], "x", 1) != 1)
             fail("pipe write");
         close(pfd[1]);
-        if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        if (waitpid(pid, &status, 0) != pid)
+            fail(name);
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 6)
+            fail(fixed ? "counted child: address-space randomisation cannot be turned off here (personality "
+                         "ADDR_NO_RANDOMIZE refused); CBENCH_STARTUP_ASLR=1 counts the children randomised"
+                       : "counted child: address-space randomisation cannot be turned on (CBENCH_STARTUP_ASLR=1)");
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
             fail(name);
         double ns = now() - t0;
         if (ns < best_ns)
@@ -254,6 +288,12 @@ int main(int argc, char **argv)
                 return 2;
             volatile wint_t c = 0xE9;
             return iswalpha(c) && towupper(c) == 0xC9 && wcwidth((wchar_t)c) == 1 ? 0 : 3;
+        }
+        /* The layout check's children (CBENCH_STARTUP_CHILD=layout): 0 when this process runs at the layout its
+         * counted row asked for. Tested after every counted mode, so none of them runs these compares. */
+        if (strcmp(argv[1], "fixed-layout") == 0 || strcmp(argv[1], "random-layout") == 0) {
+            int p = personality(0xffffffff);
+            return p != -1 && ((p & ADDR_NO_RANDOMIZE) != 0) == (argv[1][0] == 'f') ? 0 : 5;
         }
         return 4;
     }

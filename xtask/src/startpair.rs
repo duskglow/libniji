@@ -16,6 +16,10 @@
 //! `KERNEL_SLACK` of the base's median (kernel counts move run to run by up to about 1%). Exit 1 on a WORSE
 //! judged row. The pad exists only in these programs (`target/niji/bench/pair/`), never in a product.
 //! Dynamic rows are not padded: libc.so.6 has one read-only segment at every text size (D-X.143).
+//! STARTUP-PAIR-DETERMINISTIC (D-X.224): the judged rounds count children that exec with address-space
+//! randomisation off (`CBENCH_STARTUP_ASLR=0`), so one program gives one user-mode count; randomised, memcpy and
+//! memset counts follow the random stack and heap alignment and equal code read +23 by median. One randomised
+//! unpadded pair (`CBENCH_STARTUP_ASLR=1`) is printed after it, reported and never judged.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -169,15 +173,22 @@ fn ro_count(exe: &Path) -> Result<usize, String> {
     read_only_loads(&String::from_utf8_lossy(&out.stdout)).map_err(|e| format!("{}: {e}", exe.display()))
 }
 
-/// `runs` interleaved rounds of both programs (the order alternates per round).
-fn measure(base: &Path, head: &Path, rows: &str, runs: usize) -> Result<Pair, String> {
+/// The environment of one counted run of `cbench_startup` (D-X.224): its counted children exec at a fixed
+/// address layout (`CBENCH_STARTUP_ASLR=0`, judged) or randomised (`=1`, reported only). Set either way, so an
+/// inherited value never decides which.
+pub fn counted_env(rows: &str, aslr: bool) -> [(&'static str, String); 3] {
+    [("CBENCH_COUNTERS", "1".into()), ("CBENCH_ROWS", rows.to_string()), ("CBENCH_STARTUP_ASLR", if aslr { "1" } else { "0" }.into())]
+}
+
+/// `runs` interleaved rounds of both programs (the order alternates per round); `aslr`: children randomised.
+fn measure(base: &Path, head: &Path, rows: &str, runs: usize, aslr: bool) -> Result<Pair, String> {
     let mut p = Pair::default();
     for r in 0..runs {
         let order = if r % 2 == 0 { [(base, 0), (head, 1)] } else { [(head, 1), (base, 0)] };
         for (exe, side) in order {
-            let out = crate::bench::bench_output(crate::bench::c_command(BENCH, exe).env("CBENCH_COUNTERS", "1").env("CBENCH_ROWS", rows)).map_err(|e| format!("{}: {e}", exe.display()))?;
+            let out = crate::bench::bench_output(crate::bench::c_command(BENCH, exe).envs(counted_env(rows, aslr))).map_err(|e| format!("{}: {e}", exe.display()))?;
             if !out.status.success() {
-                return Err(format!("{} (counted run) failed", exe.display()));
+                return Err(format!("{} (counted run) failed: {}", exe.display(), String::from_utf8_lossy(&out.stderr).lines().filter(|l| !l.starts_with("ctr\t")).collect::<Vec<_>>().join("; ")));
             }
             for (row, v) in crate::bench::parse_counters(&out.stderr) {
                 if v[0] <= 0.0 {
@@ -287,11 +298,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     if head_pad > 0 {
         println!("startup-pair: self-check: the head's program carries {head_pad} more text bytes at every pad (--head-pad)");
     }
-    let unpadded = measure(&exe("base", 0), &exe("head", 0), &rows, runs)?;
-    print_pair(&format!("unpadded pair (base {b0}, head {h0} read-only PT_LOADs){}", if pad.is_some() { ", reported" } else { ", judged" }), &unpadded);
+    let unpadded = measure(&exe("base", 0), &exe("head", 0), &rows, runs, false)?;
+    print_pair(&format!("unpadded pair (base {b0}, head {h0} read-only PT_LOADs), fixed layout{}", if pad.is_some() { ", reported" } else { ", judged" }), &unpadded);
+    let randomised = measure(&exe("base", 0), &exe("head", 0), &rows, runs, true)?;
+    print_pair("unpadded pair, randomised layout (CBENCH_STARTUP_ASLR=1), reported, never judged (D-X.224)", &randomised);
     let padded = match pad {
         Some(p) => {
-            let m = measure(&exe("base", p), &exe("head", p), &rows, runs)?;
+            let m = measure(&exe("base", p), &exe("head", p), &rows, runs, false)?;
             print_pair(&format!("padded pair (text pad {p:#x}), judged (ruling #7061)"), &m);
             Some(m)
         }
@@ -414,6 +427,46 @@ mod tests {
         assert!(sides(&wl, &fast, &home, Some(&wrong)).unwrap_err().contains("PROFILE MISMATCH"));
         // a wl base already in the head's profile is used as it is.
         assert_eq!(sides(&wl, &rel, &home, Some(&never)), Ok((wl.join("target/niji"), rel.join("target/niji"))));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // no spec clause: tooling (STARTUP-PAIR-DETERMINISTIC, D-X.224). The counted children of `cbench_startup` exec at
+    // the layout their run asks for: randomisation off for the judged runs (whatever the parent's), on for the
+    // reported ones (even under a parent with it off, `setarch -R`). The program is built against the host's C
+    // library (the fork/exec path is the bench's own code); with CBENCH_STARTUP_CHILD=layout each counted child
+    // checks its own persona and the run fails on a mismatch, with or without a usable perf counter.
+    #[test]
+    fn counted_children_exec_at_the_layout_their_run_asks_for() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+        let dir = std::env::temp_dir().join(format!("niji-startpair-layout-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join(BENCH);
+        let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+        let out = Command::new(&cc).args(["-std=c17", "-O2"]).arg(root.join(format!("bench/c/{BENCH}.c"))).arg("-o").arg(&exe).output().expect("cc");
+        assert!(out.status.success(), "{cc} {BENCH}.c: {}", String::from_utf8_lossy(&out.stderr));
+        let setarch = Command::new("setarch").arg("--help").output().is_ok_and(|o| o.status.success());
+        if !setarch {
+            eprintln!("counted_children_exec_at_the_layout_their_run_asks_for: setarch is not installed: the parent-fixed cases are not run");
+        }
+        for aslr in [false, true] {
+            for parent_fixed in [false, true].into_iter().filter(|&f| !f || setarch) {
+                let mut cmd = if parent_fixed {
+                    let mut c = Command::new("setarch");
+                    c.arg("-R").arg(&exe);
+                    c
+                } else {
+                    Command::new(&exe)
+                };
+                let o = cmd.env_clear().env("PATH", "/usr/bin:/bin").envs(counted_env("startup_instr_c,startup_instr_setloc", aslr)).env("CBENCH_STARTUP_CHILD", "layout").output().unwrap();
+                assert!(
+                    o.status.success(),
+                    "aslr {aslr}, parent fixed {parent_fixed}: {:?} {}",
+                    o.status,
+                    String::from_utf8_lossy(&o.stderr)
+                );
+            }
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 
