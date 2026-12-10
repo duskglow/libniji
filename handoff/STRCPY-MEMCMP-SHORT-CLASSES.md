@@ -2,7 +2,7 @@
 
 Branch `task/strcpy-memcmp-short-classes`, stacked on `task/string-kernels-zen1-mid-5` (d74881f7a, not on next yet;
 sync and gate with `--base origin/task/string-kernels-zen1-mid-5`). Role mei:~/w/s1 (Skylake-SP). Code head
-b9eea78ea (scan.S unchanged since b6879517c; b9eea78ea adds tests, plant fixes and D-4.72) + handoff commits.
+b9eea78ea (scan.S unchanged since b6879517c; b9eea78ea adds tests, plant fixes and D-4.73 (a record, records/decisions/D-4/D-4.73.toml)) + handoff commits.
 
 ## Scope (coordinator answer to #9945, 2026-12-09T23:50Z)
 
@@ -14,7 +14,7 @@ and numbers below. Not new stories tonight.
 
 - Leg 2: the strcpy/stpcpy AVX2 64-127 classes in their own sections (`.text.niji_machine_strcpy_mid`,
   `.text.niji_machine_stpcpy_mid`), and one folded entry test `(s - 1) & 4095 < niji_machine_strcmp_vlim` (3968 AVX2,
-  0 SSE2) for NULL, page offset 0 and the [s, s + 128) page (D-4.72).
+  0 SSE2) for NULL, page offset 0 and the [s, s + 128) page (D-4.73).
 - Leg 3: plants-3 on b6879517c had 3 survivors, all test gaps, now covered (b9eea78ea):
   `strcpy_never_reads_past_the_page_holding_the_terminator` ran only at the default level, so the AVX2 128-byte page
   limit was never checked against an unmapped page (sc-page128, sp-page128); it now runs strcpy and stpcpy on both
