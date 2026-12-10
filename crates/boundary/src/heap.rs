@@ -629,9 +629,11 @@ fn reserve_last() -> usize {
     // later thread starts after those stores (thread creation orders them) and a fork child copies
     // the settled word, so no store runs concurrently with this read (no data race); its initial
     // value is the link's (a constant in the image). The pointer is a static's, always valid and
-    // aligned for a pointer-sized word, and only its address is taken from the value read.
+    // aligned for a pointer-sized word; the word is read as the integer it is (a pointer's bytes
+    // read as `usize` are its address, without provenance), so the tests compare integers as
+    // before the word became a pointer (a pointer comparison changed the fast path's block order).
     unsafe {
-        (*RESERVE_LAST.as_ptr()).addr()
+        *RESERVE_LAST.as_ptr().cast::<usize>()
     }
 }
 

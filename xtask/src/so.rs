@@ -1933,11 +1933,15 @@ fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<()
 const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
 const REALLOC_MEMBER: &str = "niji-realloc.o";
 /// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
-/// initial value plus one (crates/boundary/src/heap.rs `REALLOC_OWN`).
+/// initial value (crates/boundary/src/heap.rs `REALLOC_OWN`).
 pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
 /// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
 /// `realloc_own_value_matches_the_heap` keeps equal to this.
 pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
+/// The weak value the static anchors (csys/src/machine/entry.S, `NIJI_STATIC_ANCHOR`) give
+/// [`REALLOC_OWN_NAME`]: all ones, the routed state. It stands when the program defines `realloc`,
+/// so that the link takes no [`REALLOC_MEMBER`].
+const REALLOC_ROUTED_VALUE: i64 = -1;
 
 /// D-X.220: makes a static program's link decide its allocation route. In the published `archive`,
 /// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
@@ -2297,6 +2301,7 @@ fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) -> Result<(),
         let o = work.join(name);
         let mut c = Command::new(&cc);
         c.arg("-c").arg("-DNIJI_STATIC_ANCHOR").args(&defines).arg(format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}"));
+        c.arg(format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}"));
         if pie {
             c.arg("-DNIJI_STATIC_PIE");
         }
@@ -5146,15 +5151,21 @@ mod tests {
         }
         for (name, sym, pie) in STATIC_ANCHORS {
             let target = format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}");
-            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
+            let routed = format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}");
+            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), Some(routed.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
             let o = asm(entry, &defs, name);
             assert_eq!(check_group_end(&o), Ok(()), "{name}");
             let syms = String::from_utf8_lossy(&Command::new("readelf").arg("-sW").arg(&o).output().unwrap().stdout).into_owned();
-            let defined: Vec<(&str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-                [_, _, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind)),
+            let defined: Vec<(&str, &str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+                [_, value, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind, value)),
                 _ => None,
             }).collect();
-            assert_eq!(defined, [(sym, "WEAK")], "{name}: defines its start symbol only, weak");
+            let (marker, start): (Vec<_>, Vec<_>) = defined.into_iter().partition(|d| d.0 == REALLOC_OWN_NAME);
+            assert_eq!(start.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(), [(sym, "WEAK")], "{name}: defines its start symbol, weak");
+            // D-X.220: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
+            let all_ones = format!("{:016x}", REALLOC_ROUTED_VALUE as u64);
+            assert_eq!(marker, [(REALLOC_OWN_NAME, "WEAK", all_ones.as_str())], "{name}: the routing marker's fallback");
+            assert_eq!(all_ones, "ffffffffffffffff", "REALLOC_ROUTED_VALUE is the routed state, all ones");
             assert!(syms.contains(&format!("UND {OWN_PREFIX}{sym}")), "{name}: jumps to {OWN_PREFIX}{sym}");
         }
     }

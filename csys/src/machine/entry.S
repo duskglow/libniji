@@ -189,10 +189,14 @@ niji_machine_localedef_entry:
 	 * value in a static program is `__niji_realloc_own`'s address, with no arithmetic on it (rustc
 	 * does not keep an offset outside the symbol's object). libc.a's `realloc` member defines it
 	 * (machine/realloc.S, the closed state) and is linked only when the program leaves `realloc`
-	 * undefined; this weak all-ones value (routed) stands when the program defines `realloc`. */
+	 * undefined; this weak all-ones value (routed, `cargo xtask so` passes it as
+	 * NIJI_REALLOC_ROUTED) stands when the program defines `realloc`. */
+#ifndef NIJI_REALLOC_ROUTED
+#error "NIJI_REALLOC_ROUTED: assemble the static anchor through cargo xtask so (xtask/src/so.rs REALLOC_ROUTED_VALUE)"
+#endif
 	.weak __niji_realloc_own
 	.hidden __niji_realloc_own
-	.set __niji_realloc_own, -1
+	.set __niji_realloc_own, NIJI_REALLOC_ROUTED
 	/* CRT-START-FILES (GitHub #27): assembled with -DNIJI_STATIC_ANCHOR it is the static-link anchor,
 	 * libc.a's first member (`cargo xtask so` inserts it there and checks it): the layout anchors
 	 * below, which the start objects carried until then, so that a dynamic program (whose libc.a is
