@@ -1,0 +1,19 @@
+{
+ "task": "GETOPT-STATE-SO-PAGE",
+ "result": "getopt's nine statics move into libc.so.6's .data1 start-up cluster only, through a so-only marker of startup-state.list that libc.so.6's own pass reads (libc.a unchanged); NEXT alone measured no gain (FIRST/LAST share its page); counts on the final code pending in the gate job",
+ "branch": "task/getopt-state-so-page",
+ "head": null,
+ "jobs": [
+  {"host": "mei", "label": "getopt-state-so-page-gate"},
+  {"host": "mei", "label": "getopt-state-so-page-plants"}
+ ],
+ "rulings": [],
+ "informational": [
+  "Premise correction: NEXT alone moved to .data1 but ls stayed at 86 faults (job getopt-state-so-page-counts): FIRST and LAST share its .data page; the whole getopt state is declared so-only",
+  "Stacked on task/libc-data-startup-pages-2 (not on next yet); counts compare against that story's final products and next dc4cb6ded's kit"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "faults", "what": "dynamic ls --version per start (Skylake-SP)", "before": 86, "after": null, "unit": "page faults", "measured": false}
+ ]
+}
