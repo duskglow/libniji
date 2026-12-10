@@ -43,23 +43,19 @@ pub(crate) fn measured(msg: &str) {
 /// former products target, now a module of an area binary of niji-products, PRODUCTS-AREA-BINARIES), else the
 /// crate, which is the test binary. A `const fn`, so [`SET`] can key caches and size shards at compile time.
 const fn test_set(path: &'static str) -> &'static str {
-    const SUFFIX: &[u8] = b"_products";
-    let b = path.as_bytes();
-    let (mut start, mut i, mut first) = (0, 0, None);
-    while i <= b.len() {
-        if i == b.len() || b[i] == b':' {
-            let (_, rest) = b.split_at(start);
-            let (part, _) = rest.split_at(i - start);
-            if first.is_none() {
-                first = Some(part);
-            }
-            if part.len() >= SUFFIX.len() && same(part.split_at(part.len() - SUFFIX.len()).1, SUFFIX) {
-                return as_str(part);
-            }
-            start = i + 2;
-            i += 2;
-        } else {
-            i += 1;
+    let mut first = None;
+    let mut rest = path.as_bytes();
+    loop {
+        let (part, after) = first_part(rest);
+        if first.is_none() {
+            first = Some(part);
+        }
+        if ends_with(part, b"_products") {
+            return as_str(part);
+        }
+        match after {
+            Some(a) => rest = a,
+            None => break,
         }
     }
     match first {
@@ -67,6 +63,32 @@ const fn test_set(path: &'static str) -> &'static str {
         None => path,
     }
 }
+
+/// The bytes of `b` before its first `::`, and the bytes after that `::` (`None`: `b` has none).
+const fn first_part(b: &'static [u8]) -> (&'static [u8], Option<&'static [u8]>) {
+    let (mut n, mut tail) = (0usize, b);
+    while let Some((c, t)) = tail.split_first() {
+        if *c == b':' {
+            let after = match t.split_first() {
+                Some((_, a)) => a,
+                None => t,
+            };
+            return (b.split_at(n).0, Some(after));
+        }
+        n = n.saturating_add(1);
+        tail = t;
+    }
+    (b, None)
+}
+
+/// Whether `b` ends with `suffix`.
+const fn ends_with(b: &[u8], suffix: &[u8]) -> bool {
+    match b.len().checked_sub(suffix.len()) {
+        Some(k) => same(b.split_at(k).1, suffix),
+        None => false,
+    }
+}
+
 
 /// The test set of the including test (`test_set` of this copy's module path): the products module, else the test
 /// binary. It is the logical name a former products target had as `CARGO_CRATE_NAME`, so verdict and value cache
@@ -83,18 +105,22 @@ const fn as_str(b: &'static [u8]) -> &'static str {
 
 /// Byte equality usable in a const context.
 const fn same(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
+    let (mut a, mut b) = (a, b);
+    loop {
+        match (a.split_first(), b.split_first()) {
+            (Some((x, ra)), Some((y, rb))) => {
+                if *x != *y {
+                    return false;
+                }
+                a = ra;
+                b = rb;
+            }
+            (None, None) => return true,
+            _ => return false,
         }
-        i += 1;
     }
-    true
 }
+
 
 // The module ending in `_products` wins over the area binary; with none, the crate (the test binary) is the set.
 const _: () = assert!(same(test_set("math::special_ld_products::skip_note").as_bytes(), b"special_ld_products"));
