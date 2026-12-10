@@ -1,0 +1,13 @@
+{"task": "LAYOUT-STARTUP-EXPORTS-HOT",
+ "result": "INCOMPLETE: premise too narrow (flag #10379). libc.so.6's hot group is traced from static probes only, so the whole dynamic-only start path (39 exported entries plus up to 44 internal functions per start) sits outside it; the empty dynamic main touches 4 outside 64K windows, ls /usr 16. Base table and tools are in place; no code change pending the ruling.",
+ "branch": "task/layout-startup-exports-hot",
+ "head": null,
+ "jobs": [{"host": "shiki", "label": "layout-startup-exports-hot-so-base"},
+          {"host": "shiki", "label": "layout-startup-exports-hot-counts-base-3"}],
+ "rulings": [{"item": "Scope: dynamic-start functions (internal and exported) join libc's hot list through a dynamic trace at build (ungrouped libc.so.6 from hot-text.pre-group.a), at an unmeasured build-time cost, instead of exported entries only", "recommendation": "re-scope to the dynamic trace at build; measure its build-time and bin-0 cost first"}],
+ "informational": ["validation/wl_prep.sh cannot build the workload kits on shiki (no validation build trees: 'no link command for sort'); the 18-program rows used the host binaries under libniji's loader (PT_INTERP rewrite, loader proved), and there is no static 18-program row",
+                   "Exported entries such as exit, fileno, fopen, realloc, getdelim, sysconf run at the start of real programs but not in any static probe trace"],
+ "refused": ["jobrun lseh-so-base / lseh-kit-base (label without the story id; rerun with layout-startup-exports-hot-*)",
+             "a heredoc probe (python3 - <<'EOF'), refused by the no-heredocs hook"],
+ "impact": [{"kind": "faults", "what": "dynamic empty main: libc.so.6 64K windows outside the hot group (base; the fix is not done)", "before": 4, "after": null, "unit": "windows", "measured": true},
+            {"kind": "faults", "what": "ls /usr dynamic: libc.so.6 64K windows outside the hot group (base; the fix is not done)", "before": 16, "after": null, "unit": "windows", "measured": true}]}
