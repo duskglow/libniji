@@ -586,3 +586,11 @@ text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previ
 serial = '^2026-12-10\.1$'
 reason = "the asprintf row in all five link modes (exe, so, pre, exe_r, so_r): libniji's calls and frees reaching the replacement malloc 2/2 -> 1/1 (own=1 unchanged), now equal to the reference's 1/1; the row stays ok and fail=0. PRINTF-ONE-ENGINE-2 made asprintf collect its output on the stack first and allocate the result once, instead of a heap vector copied into a second allocation"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-66"
+steps = '^cdiff$'
+change = "row-added|row-removed"
+text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\t2\.41-only$'
+reason = "A standing entry, as A-33/A-34 (owner #9128): the same diffutils automake timestamp-resolution row, which comes and goes with timing, classed 2.41-only instead of libniji-vs-both because the stock 2.39 side answered 0.1. At 2026-12-10.1 stock 2.41 0.2, libniji 0.1, s239 0.1; at 2026-12-09.2 0.2, 0.1, 0.2. libniji's answer did not change; only a reference side moved, inside the spread A-33 measured (s239 answered 0.1 in 1 of 6 repeated runs; every side answers 0.1 or 0.2). The libniji-vs-both row leaving is A-34. Timing spread of the check, not a change in the libc"
+ref = "RELEASE-SNAPSHOT-1210A"
