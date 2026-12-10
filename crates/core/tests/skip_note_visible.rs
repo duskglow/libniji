@@ -10,6 +10,7 @@
 mod skip_note;
 // A second copy as a `_products` module, as an area binary of niji-products includes it (PRODUCTS-AREA-BINARIES):
 // its lines name that module (the former target), not this binary.
+#[allow(clippy::duplicate_mod)]
 #[path = "support/skip_note.rs"]
 mod probe_products;
 use std::io::Write;
