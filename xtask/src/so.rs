@@ -2060,6 +2060,65 @@ pub fn executable_segment_errors(phdrs: &str) -> Result<(), String> {
     }
 }
 
+/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, and `.data1` (the
+/// written start-up cluster, which holds the relocated writable objects) starts a page.
+fn check_relocated_data(so: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let bytes = fs::read(so).map_err(|e| format!("{}: {e}", so.display()))?;
+    relocated_data_errors(&String::from_utf8_lossy(&secs.stdout), &bytes).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_relocated_data)", so.display()))
+}
+
+/// The addresses the words of a `DT_RELR` table relocate (ELF gABI: an even word is an address, an odd word
+/// a bitmap of the 63 words after the previous address's run).
+pub fn relr_targets(words: impl IntoIterator<Item = u64>) -> Vec<u64> {
+    let (mut out, mut next) = (Vec::new(), 0u64);
+    for w in words {
+        if w & 1 == 0 {
+            out.push(w);
+            next = w.wrapping_add(8);
+        } else {
+            out.extend((0..63u64).filter(|j| (w >> (j + 1)) & 1 == 1).map(|j| next.wrapping_add(8 * j)));
+            next = next.wrapping_add(63 * 8);
+        }
+    }
+    out
+}
+
+/// The check of [`check_relocated_data`] on `readelf -SW` text and the object's bytes: no target of its
+/// `RELR` or `RELA` sections (the dynamic relocations) inside `.data`, and `.data1` page-aligned.
+pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String> {
+    // `[Nr] Name Type Address Off Size ...`
+    let secs: Vec<(String, String, u64, usize, usize)> = sections
+        .lines()
+        .filter_map(|l| {
+            let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+            let hex = |i: usize| u64::from_str_radix(g.get(i)?, 16).ok();
+            Some((g.first()?.to_string(), g.get(1)?.to_string(), hex(2)?, usize::try_from(hex(3)?).ok()?, usize::try_from(hex(4)?).ok()?))
+        })
+        .collect();
+    let find = |n: &str| secs.iter().find(|s| s.0 == n);
+    let (_, _, data1, _, _) = find(".data1").ok_or("no .data1 section (the written start-up cluster)")?;
+    if data1 % 4096 != 0 {
+        return Err(format!(".data1 at {data1:#x}, not on a page: its anchor (entry.S with NIJI_LIBC_SO) is missing"));
+    }
+    let Some((_, _, d0, _, dsize)) = find(".data") else { return Ok(()) };
+    let mut targets = Vec::new();
+    for (name, kind, _, off, size) in &secs {
+        let words = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
+        match kind.as_str() {
+            "RELR" => targets.extend(relr_targets(words()?.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap_or_default())))),
+            "RELA" => targets.extend(words()?.chunks_exact(24).map(|c| u64::from_le_bytes(c[..8].try_into().unwrap_or_default()))),
+            _ => {}
+        }
+    }
+    let inside: Vec<String> = targets.iter().filter(|a| (*d0..d0 + *dsize as u64).contains(a)).map(|a| format!("{a:#x}")).collect();
+    if inside.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} dynamic relocations write into .data ({}): each such page is written at every start", inside.len(), inside.join(", ")))
+    }
+}
+
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, led by the start-up group.
 fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -2461,6 +2520,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
             return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
         }
         have.extend(defined(&compat_obj)?);
+        // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
+        // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only.
+        crate::coldbss::move_relocated_data_object(&compat_obj)?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -2484,6 +2546,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let scopes = libc_scopes(root)?;
         let so_input = product.join("libc-so-input.a");
         weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
+        // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
+        // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
+        // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
+        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"))?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -2536,6 +2602,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         check_rodata1_anchor(&so, rodata1_align)?;
         check_read_only_segment(&so)?;
         check_executable_segment(&so)?;
+        check_relocated_data(&so)?;
         check_no_link_edge(&so)?;
         check_no_static_unwinder(&so)?;
         let symbolic = check_self_binding(&so)?;
@@ -5414,6 +5481,41 @@ mod tests {
         assert!(read_only_segment_errors(&after, &secs(0x3a0000)).is_err_and(|e| e.contains("no longer leads it")));
         assert!(read_only_segment_errors(&one, "").is_err_and(|e| e.contains("no .startup_ro")));
         assert!(read_only_segment_errors(&load(0, "R  "), &secs(0)).is_err_and(|e| e.contains("no executable")));
+    }
+
+    /// LIBC-DATA-STARTUP-PAGES (D-X.224; ELF gABI, `DT_RELR`): an even word relocates its own address, an odd
+    /// word the bits it sets among the 63 words after the previous run.
+    #[test]
+    fn relr_targets_decodes_addresses_and_bitmaps() {
+        assert_eq!(relr_targets([0x1000, 0b1011, 0x2000]), [0x1000, 0x1008, 0x1018, 0x2000]);
+        assert_eq!(relr_targets([0x1000, 1 | (1 << 63), 1 | 2]), [0x1000, 0x1008 + 62 * 8, 0x1008 + 63 * 8]);
+    }
+
+    /// LIBC-DATA-STARTUP-PAGES (D-X.224; no spec clause: layout of the products): a RELR or RELA target inside
+    /// `.data` is named; targets in `.data1` or RELRO pass; `.data1` off a page is refused.
+    #[test]
+    fn relocated_data_errors_names_relocations_into_data() {
+        let secs = |data1: u64| {
+            format!(
+                "  [ 8] .rela.dyn RELA 0000000000000400 000400 000030 18 A 4 0 8\n  [ 9] .relr.dyn RELR 0000000000000430 000430 000010 08 A 0 0 8\n  [18] .data.rel.ro PROGBITS 0000000000005000 005000 001000 00 WA 0 0 4096\n  [21] .data PROGBITS 0000000000006000 006000 002000 00 WA 0 0 8\n  [22] .data1 PROGBITS {data1:016x} 008000 000100 00 WA 0 0 4096\n"
+            )
+        };
+        let file = |rela: [u64; 2], relr: [u64; 2]| {
+            let mut b = vec![0u8; 0x440];
+            for (i, a) in rela.iter().enumerate() {
+                b[0x400 + 24 * i..0x408 + 24 * i].copy_from_slice(&a.to_le_bytes());
+            }
+            for (i, w) in relr.iter().enumerate() {
+                b[0x430 + 8 * i..0x438 + 8 * i].copy_from_slice(&w.to_le_bytes());
+            }
+            b
+        };
+        assert_eq!(relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8008], [0x5008, 0b111])), Ok(()));
+        let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x6ff8], [0x8000, 1]));
+        assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6ff8)")), "{e:?}");
+        let e = relocated_data_errors(&secs(0x8000), &file([0x5000, 0x8000], [0x5ff0, 0b101]));
+        assert!(e.as_ref().is_err_and(|e| e.starts_with("1 dynamic relocations write into .data (0x6000)")), "{e:?}");
+        assert!(relocated_data_errors(&secs(0x8040), &file([0; 2], [0; 2])).is_err_and(|e| e.contains("not on a page")));
     }
 
     /// LAYOUT-RO-STABLE (D-X.143; no spec clause: layout of the products): with [`RODATA1_FIRST`] a shared
