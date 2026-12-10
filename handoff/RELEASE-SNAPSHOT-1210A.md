@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1210A: snapshot 2026-12-10.1 of ff1a0bf92 (printf, scanf, loader record, heap growth) - IN PROGRESS (shift 2: cdiff NEW)
+# RELEASE-SNAPSHOT-1210A: snapshot 2026-12-10.1 of ff1a0bf92 (printf, scanf, loader record, heap growth) - COMPLETE (SNAPSHOT-READY)
 
 Branch `task/release-snapshot-1210a`. Snapshot head `ff1a0bf92ee34c14875a54ceec69833dc6eb1553` (origin/next at start,
 commit date 12-10 00:05Z), serial **2026-12-10.1**, previous 2026-12-09.2 (`~/w/.scratch/RELEASE-SNAPSHOT-1209C/st092`).
@@ -6,7 +6,12 @@ State `~/w/.scratch/RELEASE-SNAPSHOT-1210A/st101`; scripts in `~/w/.scratch/RELE
 hosts.toml start.sh status.sh waitsteps.sh allow3.py insert_notes.py run-probes.sh probes/ float/).
 
 ## Result
-- Verdict (shift 1 end, 05:26Z): `NOT-READY: cdiff` - 114 pass, 0 fail, 0 not run; 1 new, 39 recorded. The NEW line: `NEW cdiff row-added: diffutils ac:.:am_cv_filesystem_timestamp_resolution 2.41-only` (to classify: shift 2). @VERDICT@
+- Verdict (shift 2, after A-66): `SNAPSHOT-READY ff1a0bf92ee34c14875a54ceec69833dc6eb1553` - 114 pass, 0 fail, 0 not
+  run; 0 new, 40 recorded (scratch verdict-4.txt). Shift 1's only NEW line (`NEW cdiff row-added: diffutils
+  ac:.:am_cv_filesystem_timestamp_resolution 2.41-only`) is A-66 (ea62ec974): libniji 0.1 at both snapshots,
+  stock 2.41 0.2 at both, only s239 moved 0.2 -> 0.1, so the row's class changed from libniji-vs-both (A-33/A-34,
+  standing, owner #9128) to 2.41-only. That is the check's timing spread. A-66 is standing like A-33/A-34
+  (row-added|row-removed): coordinator to confirm (report rulings).
 - Recorded this run (serial '^2026-12-10\.1$', one commit each): A-62 y13 loader debug file 589936 -> 602752 bytes
   (ld.so sha256 cba1d2aa... -> 3f02b67b...); A-63/A-64 startup/kstart/rstart on Zen 1 / Skylake-SP: every libniji
   row 21.3k-26.7k fewer user instructions and 2-3 fewer user page faults (pie0 Zen 1 155637 -> 134332, faults
@@ -16,7 +21,10 @@ hosts.toml start.sh status.sh waitsteps.sh allow3.py insert_notes.py run-probes.
   (PRINTF-ONE-ENGINE-2: asprintf collects on the stack first).
 - 13 steps end rc 1 as at 2026-12-09.2 (hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14); the
   verdict passes them.
-- cdiff: rc 0, 8307 s, `RESULT rerun=1 rerun-kept=25 rerun-dropped=0` (= 12-09.2); TOTAL packages=437 differing=4 (12-09.2: 0). @CDIFF@
+- cdiff: rc 0, 8307 s, `RESULT rerun=1 rerun-kept=25 rerun-dropped=0` (= 12-09.2); main TOTAL packages=437 differing=99
+  noisy=4 (12-09.2: 97, noisy 6; TWO-SIDE 2.41-only 1 -> 4: the diffutils row (A-66) and gettext's two rwlock
+  rows (A-2)); the rerun subset's TOTAL differing=4 (12-09.2: 6). Shift 1 read "12-09.2: 0" wrongly: it compared
+  against the wrong TOTAL line.
 - debs: ROOT identical 9/9, SRC 18/18, REPREPRO rc 0 x2 (9 entries each), NMU 7 suffixed + 2 plain, WEB rustc-web 9/9
   (mmdebstrap rc 0, product check 9/9). Extract: scratch handback-debs.txt.
 - Staging: keke ~/release-staging/snapshot-20261210.1/ (driver stage step): 12 files, `sha256sum -c` 12 OK, each
@@ -29,7 +37,8 @@ hosts.toml start.sh status.sh waitsteps.sh allow3.py insert_notes.py run-probes.
   0.42 ulp of the exact value on all 34 lines (stock up to 1.58), truth file identical to 12-09.2; distance to stock
   6 lines, worst 2 ulp (tanhl 0.5L); domain lines (acoshl(1.0L)=0, atanhl(+-1)=+-inf errno 34, acoshl(0.5L) -nan
   errno 33) identical to stock.
-- Branch gate: not run yet (waited for cdiff on mei, A-28 rule). @GATE@
+- Branch gate: release-snapshot-1210a-gate on mei s1 (branch ea62ec974 synced after cdiff ended, A-28 rule): rc 0,
+  647 s; affected 10 suites ok, 810 passed, 0 failed; static ok.
 
 ## Decisions in force
 - Ruling #9718: x87 hyperbolic lines are judged against the exact value (float/truth.py); distance to stock is info.
@@ -41,7 +50,7 @@ hosts.toml start.sh status.sh waitsteps.sh allow3.py insert_notes.py run-probes.
 Everything above. The coordinator publishes the tag and tells Yohane.
 
 ## Next step
-Shift 2: classify the cdiff NEW (diffutils am_cv_filesystem_timestamp_resolution, a timing-dependent automake conftest; the 4 differing rows; cdtool results on mei ~/work/snap-20261210.1/cdtool/configure-diff/), record A-66 if host noise (else BLOCKED), rerun verdict, sync the branch to mei s1, run gate release-snapshot-1210a-gate, fill the @ markers, report json, handback-check. After this story, next snapshot: next free A-id after this story's last (check every release-snapshot branch);
+None for this story (handed back). For the next snapshot: next free A-id is A-67 (check every release-snapshot branch);
 previous state ~/w/.scratch/RELEASE-SNAPSHOT-1210A/st101; kits mei ~/work/snap-20261210.1-role, mei
 ~/work/snap-20261210.1, keke ~/work/snap-20261210.1; lint forbids ff1a0bf92, e0eb6cee9. mint's changed_from_previous
 goes 5 -> 0 at the next snapshot (a NEW line again; the asprintf row itself stays 1/1).
