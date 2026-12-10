@@ -14,9 +14,17 @@ keke:~/w/n1 (AMD EPYC 7551, Zen 1).
 * D-X.221 (amends D-X.165) records the split. The bounds table is unchanged: its self-test lists bound keys, not
   test names.
 
-## Evidence
-* Gate `hot-text-trace-split-2-gate` (keke, direct tier): rc 0, SKIPPED 0.
-* Plants `hot-text-trace-split-2-plants`: 2 of 2 CAUGHT (`handoff/HOT-TEXT-TRACE-SPLIT-2-plants.txt`).
+## Evidence (final-head jobs: `-gate2`, `-plants2`, `-counts3`)
+* Gate `hot-text-trace-split-2-gate2` (keke, direct tier): rc 0, SKIPPED 0.
+* Plants `hot-text-trace-split-2-plants2`: 2 of 2 CAUGHT (`handoff/HOT-TEXT-TRACE-SPLIT-2-plants.txt` holds the
+  first run's results; the rerun is identical).
+* Counts `hot-text-trace-split-2-counts3` (final head, idle keke): `-j 1` sums 96.3 s and 96.6 s, longest part
+  24.4 s. In parallel: 33.7 s wall, longest part 25.8 s (26.2% of the old test). Against the old test's
+  98.0 / 99.0 s: test-s -2%.
+  Across all six new serial runs below and here, the sums are 96.3-104.0 s, at most +5.6% over the old median.
+* Superseded, same test code: `-gate`, `-plants`, `-counts` and `-counts-new` ran before the role was re-synced.
+  The baseline measurement had synced the pre-split file temporarily, so handback-check refuses them. Their numbers
+  follow for the record.
   `setlocale-ungrouped` (the build leaves `setlocale` out of the group) is caught by the locale test, which names
   the function. `data-pad-count-moves` is caught by the pad matrix's equality check.
 * Counts (keke, nextest per-test lines, same products, idle host):
