@@ -142,7 +142,7 @@ fn run(loc: &Locale, sel: u8, short: usize, x: [&[u8]; 3]) {
         })
         .collect();
     let wr: [&[i32]; 3] = [&w[0], &w[1], &w[2]];
-    check_order("wcscoll", &wr, |a, b| loc.compare_wide(a, b));
+    check_order("wcscoll", &wr, |a, b| loc.compare_wide(&mut niji::cursor::Known::new(a), &mut niji::cursor::Known::new(b)));
     let wkeys: Vec<Option<Vec<i32>>> = wr.iter().map(|s| wkey(loc, s)).collect();
     for (s, k) in wr.iter().zip(&wkeys) {
         let Some(k) = k else { continue };
@@ -156,7 +156,7 @@ fn run(loc: &Locale, sel: u8, short: usize, x: [&[u8]; 3]) {
     for i in 0..3 {
         for j in 0..3 {
             if let (Some(ki), Some(kj)) = (&wkeys[i], &wkeys[j]) {
-                assert_eq!(loc.compare_wide(wr[i], wr[j]), ki.cmp(kj), "sign(wcscoll) != wcscmp(wcsxfrm): {:?} {:?} keys {ki:?} {kj:?}", wr[i], wr[j]);
+                assert_eq!(loc.compare_wide(&mut niji::cursor::Known::new(wr[i]), &mut niji::cursor::Known::new(wr[j])), ki.cmp(kj), "sign(wcscoll) != wcscmp(wcsxfrm): {:?} {:?} keys {ki:?} {kj:?}", wr[i], wr[j]);
             }
         }
     }

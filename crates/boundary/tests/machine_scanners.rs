@@ -18,7 +18,8 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use niji_abi::ctypes::{c_char, c_int, c_void};
+use niji_abi::ctypes::{c_char, c_int, c_void, wchar_t};
+use niji_boundary::posix::s08_numeric as n;
 use niji_boundary::posix::s04_strings as s;
 use niji_boundary::selftest;
 use niji_boundary::sys::CSys;
@@ -2510,4 +2511,103 @@ fn strncmp_resumes_after_a_writers_change_with_the_zero_vector_on_both_heads() {
     CSys.munmap(lo2).unwrap();
     CSys.munmap(hi).unwrap();
     CSys.munmap(lo).unwrap();
+}
+
+/// A wide string of `len` units of `fill` at unit `at` of `buf`: zero units before it, its
+/// terminator, then nonzero units to the end.
+fn wide_at(buf: &mut [i32], at: usize, len: usize, fill: i32) -> *const wchar_t {
+    buf.fill(0);
+    buf[at..at + len].fill(fill);
+    buf[at + len] = 0;
+    buf[at + len + 1..].fill(9);
+    buf[at..].as_ptr()
+}
+
+#[test]
+fn wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length() {
+    // Clauses: s4_8_c_0 (TEXT-CURSOR, D-4.74): wcslen, wcsnlen and the cursor's searches find
+    // the first zero unit on both scan levels at every unit offset across two 64-byte groups
+    // (the scanner's head group, then its loop), with zero units before the string masked off.
+    let _g = level();
+    for avx2 in paths() {
+        assert!(selftest::set_scan_avx2(avx2));
+        let mut buf = vec![0i32; 16 + 32 + 1100];
+        let base = buf.as_ptr().align_offset(64);
+        for off in 0..32 {
+            let at = base + off;
+            for len in (0..140).chain([255, 256, 257, 511, 1000]) {
+                let what = format!("avx2 {avx2} off {off} len {len}");
+                let p = wide_at(&mut buf, at, len, 7);
+                assert_eq!(s::wcslen(p), len, "{what}: wcslen");
+                for m in [0, 1, len.saturating_sub(1), len, len + 1, usize::MAX] {
+                    assert_eq!(s::wcsnlen(p, m), len.min(m), "{what}: wcsnlen {m}");
+                }
+                assert_eq!(s::wcschr(p, 0).cast_const(), p.wrapping_add(len), "{what}: wcschr of the terminator");
+                assert_eq!(s::wcschrnul(p, 9).cast_const(), p.wrapping_add(len), "{what}: wcschrnul past the end");
+                assert!(s::wcschr(p, 9).is_null(), "{what}: wcschr past the end");
+                if len > 0 {
+                    buf[at + len - 1] = 5;
+                    let p = buf[at..].as_ptr();
+                    assert_eq!(s::wcschr(p, 5).cast_const(), p.wrapping_add(len - 1), "{what}: wcschr of the last unit");
+                }
+            }
+        }
+    }
+    selftest::set_scan_avx2(false);
+}
+
+#[test]
+fn wide_functions_never_read_past_the_page_holding_the_terminator() {
+    // Clauses: s4_8_c_0 (TEXT-CURSOR, D-4.74): the wide scanner and the functions reading
+    // through the cursor touch nothing past the page holding the terminator: each string ends on
+    // the last unit of a page before an unmapped one, on both scan levels.
+    let _g = level();
+    let (_lo, _hi, base) = guarded();
+    let digits: Vec<i32> = "123456789".bytes().map(i32::from).chain([0]).collect();
+    let x = [i32::from(b'x'), 0];
+    for avx2 in paths() {
+        assert!(selftest::set_scan_avx2(avx2));
+        for len in 0..140usize {
+            let at = base + PAGE - 4 * (len + 1);
+            let text: Vec<i32> = (0..len).map(|i| i32::from(b'1') + (i % 9) as i32).chain([0]).collect();
+            s::memcpy(at as *mut c_void, text.as_ptr().cast(), 4 * (len + 1));
+            let p = at as *const wchar_t;
+            let end = p.wrapping_add(len);
+            let what = format!("avx2 {avx2} len {len}");
+            assert_eq!(s::wcslen(p), len, "{what}: wcslen");
+            assert_eq!(s::wcsnlen(p, usize::MAX), len, "{what}: wcsnlen");
+            assert_eq!(s::wcschr(p, 0).cast_const(), end, "{what}: wcschr 0");
+            assert!(s::wcschr(p, x[0]).is_null(), "{what}: wcschr");
+            assert_eq!(s::wcschrnul(p, x[0]).cast_const(), end, "{what}: wcschrnul");
+            assert_eq!((s::wcscmp(p, p), s::wcscasecmp(p, p), s::wcscoll(p, p)), (0, 0, 0), "{what}: compares");
+            assert_eq!(s::wcsspn(p, digits.as_ptr()), len, "{what}: wcsspn");
+            assert_eq!(s::wcscspn(p, x.as_ptr()), len, "{what}: wcscspn");
+            assert!(s::wcspbrk(p, x.as_ptr()).is_null(), "{what}: wcspbrk");
+            let mut e = core::ptr::null_mut();
+            let _ = n::wcstol(p, Some(&mut e), 10);
+            assert_eq!(e.cast_const(), if len == 0 { p } else { end }, "{what}: wcstol end");
+            let mut e = core::ptr::null_mut();
+            let _ = n::wcstod(p, Some(&mut e));
+            assert_eq!(e.cast_const(), if len == 0 { p } else { end }, "{what}: wcstod end");
+            let mut save = core::ptr::null_mut();
+            let tok = s::wcstok(p.cast_mut(), x.as_ptr(), Some(&mut save));
+            assert_eq!(tok.cast_const(), if len == 0 { core::ptr::null() } else { p }, "{what}: wcstok token");
+            assert_eq!(save.cast_const(), end, "{what}: wcstok saved position");
+        }
+    }
+    selftest::set_scan_avx2(false);
+}
+
+#[test]
+fn wide_compares_keep_their_end_rules() {
+    // Clauses: s4_5_c_0 (TEXT-CURSOR, D-4.74): through the cursor, wcscmp and wcscasecmp order the
+    // end of the shorter text as a zero unit (a negative wchar_t orders below it), and wcscoll in
+    // the C locale orders by code point as slices do (a proper prefix first), as before.
+    let a = [5, 0];
+    let b = [5, -1, 0];
+    let c = [5, 7, 0];
+    assert!(s::wcscmp(a.as_ptr(), b.as_ptr()) > 0 && s::wcscmp(b.as_ptr(), a.as_ptr()) < 0, "wcscmp: the end orders as zero");
+    assert!(s::wcscasecmp(a.as_ptr(), b.as_ptr()) > 0, "wcscasecmp: the end orders as zero");
+    assert!(s::wcscoll(a.as_ptr(), b.as_ptr()) < 0 && s::wcscoll(b.as_ptr(), a.as_ptr()) > 0, "wcscoll: a proper prefix first");
+    assert!(s::wcscmp(a.as_ptr(), c.as_ptr()) < 0 && s::wcscoll(a.as_ptr(), c.as_ptr()) < 0, "a positive unit orders after the end");
 }

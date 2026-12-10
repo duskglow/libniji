@@ -12,7 +12,8 @@ use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
-use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
+use niji::cursor::Text;
+use niji::num::parse::{parse_float_head, parse_float_text, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -28,8 +29,8 @@ pub fn strtoul_value(p: ParsedUnsigned) -> u64 {
 }
 
 /// `atoi`: `(int)strtol(s, NULL, 10)` (truncating; overflow is not reported).
-pub fn atoi<T: Unit>(s: &[T]) -> i32 {
-    parse_i64(s, 10, Dialect::C99).value as i32
+pub fn atoi<'a, C: Text<'a> + ?Sized>(t: &mut C) -> i32 {
+    parse_i64(t, 10, Dialect::C99).value as i32
 }
 
 /// What an `ecvt`-family call produced.
@@ -171,21 +172,21 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// `strtol` and its siblings: the value and the `errno` to report. No digits: 0 and the end at
 /// the start; overflow: the clamped value and `ERANGE`; an invalid base: 0 and `EINVAL`, the
 /// end untouched.
-pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
+pub fn strtol<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_i64(s, b, dialect);
+    let p = parse_i64(t, b, dialect);
     match p.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
-            end_at::<T>(end, addr, 0);
+            end_at::<C::Unit>(end, addr, 0);
             (0, None)
         }
         Status::Overflow => {
-            end_at::<T>(end, addr, p.used);
+            end_at::<C::Unit>(end, addr, p.used);
             (p.value, Some(Errno::ERANGE))
         }
         Status::Ok => {
-            end_at::<T>(end, addr, p.used);
+            end_at::<C::Unit>(end, addr, p.used);
             (p.value, None)
         }
     }
@@ -201,51 +202,51 @@ pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i3
 }
 
 /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
-pub fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
+pub fn strtoul<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_u64(s, b, dialect);
+    let p = parse_u64(t, b, dialect);
     match p.parsed.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
-            end_at::<T>(end, addr, 0);
+            end_at::<C::Unit>(end, addr, 0);
             (0, None)
         }
         Status::Overflow => {
-            end_at::<T>(end, addr, p.parsed.used);
+            end_at::<C::Unit>(end, addr, p.parsed.used);
             (u64::MAX, Some(Errno::ERANGE))
         }
         Status::Ok => {
-            end_at::<T>(end, addr, p.parsed.used);
+            end_at::<C::Unit>(end, addr, p.parsed.used);
             (strtoul_value(p), None)
         }
     }
 }
 
 /// `atol`/`atoll`: `strtol(s, NULL, 10)` without error reporting.
-pub fn atol<T: Unit>(s: &[T]) -> i64 {
-    parse_i64(s, 10, Dialect::C99).value
+pub fn atol<'a, C: Text<'a> + ?Sized>(t: &mut C) -> i64 {
+    parse_i64(t, 10, Dialect::C99).value
 }
 
 /// The `strtod` family in format `fmt` with the locale's radix `radix` (D-8.3): the value's
 /// bits and the `errno` to report (`ERANGE` on overflow and underflow). Rounds in `m`'s
 /// rounding mode and raises the exceptions the rounding signals in `m` (D-8.12).
 #[inline(always)]
-pub fn strto_float<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[T]) -> (u128, Option<Errno>) {
-    let p = parse_float_bits(s, radix, fmt, mode_of(m), Dialect::C99);
-    end_at::<T>(end, addr, p.used);
+pub fn strto_float<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[C::Unit]) -> (u128, Option<Errno>) {
+    let p = parse_float_text(t, radix, fmt, mode_of(m), Dialect::C99);
+    end_at::<C::Unit>(end, addr, p.used);
     raise_signals(m, p.signals());
     (p.bits, (p.range != FloatRange::Ok).then_some(Errno::ERANGE))
 }
 
 /// `strtof`.
-pub fn strtof<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[T]) -> (f32, Option<Errno>) {
-    let (b, e) = strto_float(s, addr, end, Format::F32, m, radix);
+pub fn strtof<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f32, Option<Errno>) {
+    let (b, e) = strto_float(t, addr, end, Format::F32, m, radix);
     (f32::from_bits(b as u32), e)
 }
 
 /// `strtod`.
-pub fn strtod<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[T]) -> (f64, Option<Errno>) {
-    let (b, e) = strto_float(s, addr, end, Format::F64, m, radix);
+pub fn strtod<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f64, Option<Errno>) {
+    let (b, e) = strto_float(t, addr, end, Format::F64, m, radix);
     (f64::from_bits(b as u64), e)
 }
 
@@ -271,8 +272,8 @@ pub fn strtof_head(head: &[u8], whole: bool, addr: usize, end: Option<impl Curso
 }
 
 /// `atof`: `strtod(s, NULL)`, exceptions included.
-pub fn atof<T: Unit>(s: &[T], m: &impl Machine, radix: &[T]) -> f64 {
-    let p = parse_float_bits(s, radix, Format::F64, mode_of(m), Dialect::C99);
+pub fn atof<'a, C: Text<'a> + ?Sized>(t: &mut C, m: &impl Machine, radix: &[C::Unit]) -> f64 {
+    let p = parse_float_text(t, radix, Format::F64, mode_of(m), Dialect::C99);
     raise_signals(m, p.signals());
     f64::from_bits(p.bits as u64)
 }

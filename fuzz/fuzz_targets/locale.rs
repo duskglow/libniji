@@ -107,7 +107,7 @@ fn use_locale(loc: &Locale) {
     let wide: [&[i32]; 3] = [&[0x61, 0x62], &[0xe9, 0x41], &[0x4e00, -1]];
     for a in wide {
         for b in wide {
-            let _ = loc.compare_wide(a, b);
+            let _ = loc.compare_wide(&mut niji::cursor::Known::new(a), &mut niji::cursor::Known::new(b));
         }
         let _ = loc.xfrm_wide(a).take(4096).count();
     }

@@ -17,6 +17,7 @@ pub mod table3;
 pub mod view;
 
 use collate::{Collate, Collation};
+use crate::cursor::{self, Text};
 use ctype::CtypeFile;
 use file::{Cat, Category};
 
@@ -414,10 +415,14 @@ impl Locale {
     }
 
     /// Compare `wchar_t` strings as `wcscoll` does in this locale.
-    pub fn compare_wide(&self, a: &[i32], b: &[i32]) -> core::cmp::Ordering {
+    ///
+    /// By code point the texts are read only up to the first difference (slice order: a proper
+    /// prefix first; TEXT-CURSOR); collation rules weigh the whole texts, so they are read to
+    /// their ends first.
+    pub fn compare_wide<'a, 'b>(&self, a: &mut impl Text<'a, Unit = i32>, b: &mut impl Text<'b, Unit = i32>) -> core::cmp::Ordering {
         match &self.collation {
-            Collation::CodePoint => a.cmp(b),
-            Collation::Rules(c) => collate::compare(c, a, b),
+            Collation::CodePoint => cursor::compare(a, b, cursor::End::First, |u| u),
+            Collation::Rules(c) => collate::compare(c, a.rest(), b.rest()),
         }
     }
 

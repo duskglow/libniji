@@ -1024,22 +1024,42 @@ pub(crate) unsafe fn ctext() -> CText {
 }
 
 impl niji_legacy::string_compat::TextAt<u8> for CText {
-    fn text_at(&mut self, addr: usize) -> Option<&mut [u8]> {
+    type Text<'t> = crate::strz::ZText<'t, u8>;
+
+    fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, u8>> {
         // UNSAFE(slice): see `ctext`.
         #[allow(unsafe_code)]
         // SAFETY: the constructor's contract.
-        let t = unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+        let t = unsafe { crate::strz::byte_text(core::ptr::with_exposed_provenance(addr)) };
         t.ok()
+    }
+
+    fn cut(&mut self, addr: usize) {
+        // UNSAFE(slice): see `ctext`.
+        #[allow(unsafe_code)]
+        // SAFETY: the constructor's contract: `addr` is a byte of a writable string before its
+        // terminator (the tokenizer read it through the cursor).
+        unsafe { core::ptr::with_exposed_provenance_mut::<u8>(addr).write(0) }
     }
 }
 
 impl niji_legacy::string_compat::TextAt<i32> for CText {
-    fn text_at(&mut self, addr: usize) -> Option<&mut [i32]> {
+    type Text<'t> = crate::strz::ZText<'t, i32>;
+
+    fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, i32>> {
         // UNSAFE(slice): see `ctext`.
         #[allow(unsafe_code)]
         // SAFETY: the constructor's contract.
-        let t = unsafe { crate::strz::wcsz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+        let t = unsafe { crate::strz::wide_text(core::ptr::with_exposed_provenance(addr)) };
         t.ok()
+    }
+
+    fn cut(&mut self, addr: usize) {
+        // UNSAFE(slice): see `ctext`.
+        #[allow(unsafe_code)]
+        // SAFETY: the constructor's contract: `addr` is a unit of a writable wide string before
+        // its terminator (the tokenizer read it through the cursor); unaligned as the caller's.
+        unsafe { core::ptr::with_exposed_provenance_mut::<i32>(addr).write_unaligned(0) }
     }
 }
 

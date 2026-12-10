@@ -8538,4 +8538,154 @@ niji_machine_wcspair:
 	jmp .Lniji_machine_wcspair_sse_loop
 	.size niji_machine_wcspair, .-niji_machine_wcspair
 
+/* size_t niji_machine_wcsnlen(const int *s, size_t max) (TEXT-CURSOR, D-4.74): the wide
+ * zero-unit scanner under wcslen, wcsnlen, strz::wcsz and the text cursor's windows. Units
+ * (4 bytes) before the first zero unit at s, at most max. Contract (Rust's, strz::wide_len): s
+ * is 4-byte aligned and max >= 1 (s's first unit is readable). A max of 2^45 or more is no
+ * bound: no user-space wide string is that long, and s + 4 max cannot then wrap.
+ * The aligned 64-byte group holding s is read whole, with the same instructions whatever it
+ * holds, so a window ending at the group's end costs the same at any tail length (the cursor's
+ * first fetch); units before s are shifted out of its mask. Then whole aligned 64-byte groups,
+ * each loaded only if it starts before s + 4 max: its first unit then lies within the bound with
+ * no zero unit before it, so the caller guarantees it readable, and an aligned group never leaves
+ * its page. Units after the zero unit are read and ignored. Rust checks the answer (D-4.21). */
+	.section .text.niji_machine_wcsnlen,"ax",@progbits
+	.globl niji_machine_wcsnlen
+	.type niji_machine_wcsnlen, @function
+	.p2align 6
+niji_machine_wcsnlen:
+	/* r8 = the bound's address s + 4 max, or all ones for no bound. */
+	movq $-1, %r8
+	leaq (%rdi,%rsi,4), %r9
+	movq %rsi, %rax
+	shrq $45, %rax
+	cmovzq %r9, %r8
+	/* rdx = the group holding s, cl = s's byte offset in it (a multiple of 4). */
+	movl %edi, %ecx
+	andl $63, %ecx
+	movq %rdi, %rdx
+	andq $-64, %rdx
+	cmpl $0, niji_machine_scan_level(%rip)
+	je .Lniji_machine_wcsnlen_sse2
+	vpxor %xmm0, %xmm0, %xmm0
+	vpcmpeqd (%rdx), %ymm0, %ymm1
+	vpcmpeqd 32(%rdx), %ymm0, %ymm2
+	vpmovmskb %ymm1, %eax
+	vpmovmskb %ymm2, %r9d
+	shlq $32, %r9
+	orq %r9, %rax
+	shrq %cl, %rax
+	bsfq %rax, %rax
+	jz .Lniji_machine_wcsnlen_avx_next
+	shrq $2, %rax
+	cmpq %rsi, %rax
+	cmovaq %rsi, %rax
+	vzeroupper
+	ret
+.Lniji_machine_wcsnlen_avx_next:
+	addq $64, %rdx
+	cmpq %r8, %rdx
+	jae .Lniji_machine_wcsnlen_avx_max
+	.p2align 4
+.Lniji_machine_wcsnlen_avx_loop:
+	vpcmpeqd (%rdx), %ymm0, %ymm1
+	vpcmpeqd 32(%rdx), %ymm0, %ymm2
+	vpor %ymm1, %ymm2, %ymm3
+	vpmovmskb %ymm3, %eax
+	testl %eax, %eax
+	jnz .Lniji_machine_wcsnlen_avx_found
+	addq $64, %rdx
+	cmpq %r8, %rdx
+	jb .Lniji_machine_wcsnlen_avx_loop
+.Lniji_machine_wcsnlen_avx_max:
+	movq %rsi, %rax
+	vzeroupper
+	ret
+.Lniji_machine_wcsnlen_avx_found:
+	vpmovmskb %ymm1, %eax
+	vpmovmskb %ymm2, %r9d
+	shlq $32, %r9
+	orq %r9, %rax
+	bsfq %rax, %rax
+	addq %rdx, %rax
+	subq %rdi, %rax
+	shrq $2, %rax
+	cmpq %rsi, %rax
+	cmovaq %rsi, %rax
+	vzeroupper
+	ret
+.Lniji_machine_wcsnlen_sse2:
+	pxor %xmm0, %xmm0
+	movdqa (%rdx), %xmm1
+	movdqa 16(%rdx), %xmm2
+	movdqa 32(%rdx), %xmm3
+	movdqa 48(%rdx), %xmm4
+	pcmpeqd %xmm0, %xmm1
+	pcmpeqd %xmm0, %xmm2
+	pcmpeqd %xmm0, %xmm3
+	pcmpeqd %xmm0, %xmm4
+	pmovmskb %xmm1, %eax
+	pmovmskb %xmm2, %r9d
+	pmovmskb %xmm3, %r10d
+	pmovmskb %xmm4, %r11d
+	shll $16, %r9d
+	shlq $32, %r10
+	shlq $48, %r11
+	orq %r9, %rax
+	orq %r10, %rax
+	orq %r11, %rax
+	shrq %cl, %rax
+	bsfq %rax, %rax
+	jz .Lniji_machine_wcsnlen_sse_next
+	shrq $2, %rax
+	cmpq %rsi, %rax
+	cmovaq %rsi, %rax
+	ret
+.Lniji_machine_wcsnlen_sse_next:
+	addq $64, %rdx
+	cmpq %r8, %rdx
+	jae .Lniji_machine_wcsnlen_sse_max
+	.p2align 4
+.Lniji_machine_wcsnlen_sse_loop:
+	movdqa (%rdx), %xmm1
+	movdqa 16(%rdx), %xmm2
+	movdqa 32(%rdx), %xmm3
+	movdqa 48(%rdx), %xmm4
+	pcmpeqd %xmm0, %xmm1
+	pcmpeqd %xmm0, %xmm2
+	pcmpeqd %xmm0, %xmm3
+	pcmpeqd %xmm0, %xmm4
+	movdqa %xmm1, %xmm5
+	por %xmm2, %xmm5
+	por %xmm3, %xmm5
+	por %xmm4, %xmm5
+	pmovmskb %xmm5, %eax
+	testl %eax, %eax
+	jnz .Lniji_machine_wcsnlen_sse_found
+	addq $64, %rdx
+	cmpq %r8, %rdx
+	jb .Lniji_machine_wcsnlen_sse_loop
+.Lniji_machine_wcsnlen_sse_max:
+	movq %rsi, %rax
+	ret
+.Lniji_machine_wcsnlen_sse_found:
+	pmovmskb %xmm1, %eax
+	pmovmskb %xmm2, %r9d
+	pmovmskb %xmm3, %r10d
+	pmovmskb %xmm4, %r11d
+	shll $16, %r9d
+	shlq $32, %r10
+	shlq $48, %r11
+	orq %r9, %rax
+	orq %r10, %rax
+	orq %r11, %rax
+	bsfq %rax, %rax
+	addq %rdx, %rax
+	subq %rdi, %rax
+	shrq $2, %rax
+	cmpq %rsi, %rax
+	cmovaq %rsi, %rax
+	ret
+	.size niji_machine_wcsnlen, .-niji_machine_wcsnlen
+
 	.section .note.GNU-stack,"",@progbits

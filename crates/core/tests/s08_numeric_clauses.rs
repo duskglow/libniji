@@ -10,12 +10,53 @@
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
-use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, Status};
+use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64_short, Dialect, FloatRange, Status};
+use niji::bytes::Unit;
+use niji::cursor::Known;
+use niji::num::parse::{ParsedInt, ParsedUnsigned};
+
+/// The engines take a cursor (TEXT-CURSOR, D-4.74); these tests hand them slices through its
+/// explicit adapter.
+fn parse_i64<T: Unit>(s: &[T], base: u32, d: Dialect) -> ParsedInt<i64> {
+    niji::num::parse::parse_i64(&mut Known::new(s), base, d)
+}
+
+/// As `parse_i64`.
+fn parse_u64<T: Unit>(s: &[T], base: u32, d: Dialect) -> ParsedUnsigned {
+    niji::num::parse::parse_u64(&mut Known::new(s), base, d)
+}
 use niji::num::{self, Float, Format, Rounding, StdBit};
 use niji_kernel::Errno;
 use niji_legacy::mb_compat::Local;
 use niji_boundary::sys::CSys;
-use niji_legacy::num_compat as nc;
+
+/// `num_compat`'s parse glue takes a cursor (TEXT-CURSOR, D-4.74); these tests hand it slices
+/// through the cursor's explicit adapter.
+mod nc {
+    pub(crate) use niji_legacy::num_compat::*;
+    use niji::bytes::Unit;
+    use niji::cursor::Known;
+    use niji::num::parse::Dialect;
+    use niji_kernel::machine::Machine;
+    use niji_kernel::Errno;
+    use niji_legacy::string_compat::Cursor;
+
+    pub(crate) fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, d: Dialect) -> (i64, Option<Errno>) {
+        niji_legacy::num_compat::strtol(&mut Known::new(s), addr, end, base, d)
+    }
+
+    pub(crate) fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, d: Dialect) -> (u64, Option<Errno>) {
+        niji_legacy::num_compat::strtoul(&mut Known::new(s), addr, end, base, d)
+    }
+
+    pub(crate) fn strtod<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[T]) -> (f64, Option<Errno>) {
+        niji_legacy::num_compat::strtod(&mut Known::new(s), addr, end, m, radix)
+    }
+
+    pub(crate) fn atoi<T: Unit>(s: &[T]) -> i32 {
+        niji_legacy::num_compat::atoi(&mut Known::new(s))
+    }
+}
 
 const N: Rounding = Rounding::Nearest;
 

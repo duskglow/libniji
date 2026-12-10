@@ -1,0 +1,416 @@
+file	function	reader	count	reason
+crates/boundary/src/posix/s01_startup.rs	__posix_getopt	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	getopt	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	getopt_long	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	getopt_long_only	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	niji_argp_error3	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	niji_argp_failure5	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	setenv	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s01_startup.rs	unsetenv	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	__assert	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_fail	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_fail	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_perror_fail	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_perror_fail	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	addseverity	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	strz_opt	4	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	niji_report7	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	perror	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	verr	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	verrx	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	vwarn	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s02_diagnostics.rs	vwarnx	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcat_chk	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c1	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c3	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strdup	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strlcat_chk	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strlcat_chk	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strlcpy_chk	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strncat_chk	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strncat_chk	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strndup	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c3	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strsep_g	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strspn_c1	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strspn_c2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strspn_c3	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__strtok_r	strz	1	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	__strverscmp	strz	2	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	__strxfrm_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	__wcpcpy_chk	wcsz	1	copies the whole string
+crates/boundary/src/posix/s04_strings.rs	__wcpncpy_chk	wcsz_n	1	copies at most n units (the caller's bound) and pads
+crates/boundary/src/posix/s04_strings.rs	__wcscat_chk	wcsz	2	appends the whole source at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	__wcscpy_chk	wcsz	1	copies the whole string
+crates/boundary/src/posix/s04_strings.rs	__wcslcat_chk	wcsz	1	returns the source's whole length plus the bounded destination's (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	__wcslcat_chk	wcsz_n	1	returns the source's whole length plus the bounded destination's (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	__wcslcpy_chk	wcsz	1	returns the source's whole length (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	__wcsncasecmp_l	wcsz_n	2	bounded by the caller's n; NEXT: a bounded cursor compare stops at the first difference
+crates/boundary/src/posix/s04_strings.rs	__wcsncat_chk	wcsz	1	appends at most n units at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	__wcsncat_chk	wcsz_n	1	appends at most n units at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	__wcsncpy_chk	wcsz_n	1	copies at most n units (the caller's bound) and pads
+crates/boundary/src/posix/s04_strings.rs	__wcsxfrm_l	wcsz	1	the transform covers the whole string
+crates/boundary/src/posix/s04_strings.rs	__xpg_basename	strz_mut_or_empty	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	argz_add	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	argz_add_sep	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	argz_create_sep	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	argz_insert	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	argz_replace	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	basename	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	copy_str_chk	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	copy_str_rest	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	copy_str_rest	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	dirname	strz_mut_or_empty	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	envz_add	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	envz_add	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	envz_entry	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	envz_get	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	envz_remove	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_stpcpy_rest	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_stpncpy_chk_rest	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_stpncpy_rest	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_strcpy_chk_rest	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_strcpy_rest	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_strncpy_chk_rest	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	hot_strncpy_rest	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	rindex	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	2	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strcat	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strcspn	strz	2	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strdup	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strfry	strz_mut	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strlcat	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strlcat	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strlcpy	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strlen	strz::len	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strncat	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strncat	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strndup	strz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strpbrk	strz	2	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strrchr	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strsep	strz	1	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strspn	strz	2	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strtok	strz	1	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strtok_r	strz	1	INSTANCE: PERF-SPAN-CURSOR (the set is needed whole; the text moves onto the cursor)
+crates/boundary/src/posix/s04_strings.rs	strverscmp	strz	2	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strxfrm	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	strxfrm_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s04_strings.rs	wcpcpy	wcsz	1	copies the whole string
+crates/boundary/src/posix/s04_strings.rs	wcpncpy	wcsz_n	1	copies at most n units (the caller's bound) and pads
+crates/boundary/src/posix/s04_strings.rs	wcscat	wcsz	2	appends the whole source at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	wcscpy	wcsz	1	copies the whole string
+crates/boundary/src/posix/s04_strings.rs	wcscspn	wcsz	1	the set: membership needs all of it (the text itself goes through the cursor)
+crates/boundary/src/posix/s04_strings.rs	wcsdup	wcsz	1	duplicates the whole string
+crates/boundary/src/posix/s04_strings.rs	wcslcat	wcsz	1	returns the source's whole length plus the bounded destination's (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	wcslcat	wcsz_n	1	returns the source's whole length plus the bounded destination's (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	wcslcpy	wcsz	1	returns the source's whole length (the BSD contract)
+crates/boundary/src/posix/s04_strings.rs	wcslen	wcsz	1	the length is the answer
+crates/boundary/src/posix/s04_strings.rs	wcsncasecmp	wcsz_n	2	bounded by the caller's n; NEXT: a bounded cursor compare stops at the first difference
+crates/boundary/src/posix/s04_strings.rs	wcsncasecmp_l	wcsz_n	2	bounded by the caller's n; NEXT: a bounded cursor compare stops at the first difference
+crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz	1	appends at most n units at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz_n	1	appends at most n units at the destination's terminator (both measured)
+crates/boundary/src/posix/s04_strings.rs	wcsncmp	wcsz_n	2	bounded by the caller's n; NEXT: a bounded cursor compare stops at the first difference
+crates/boundary/src/posix/s04_strings.rs	wcsncpy	wcsz_n	1	copies at most n units (the caller's bound) and pads
+crates/boundary/src/posix/s04_strings.rs	wcsnlen	wcsz_n	1	the bounded length is the answer
+crates/boundary/src/posix/s04_strings.rs	wcspbrk	wcsz	1	the set: membership needs all of it (the text itself goes through the cursor)
+crates/boundary/src/posix/s04_strings.rs	wcsrchr	wcsz	1	the last occurrence: the whole string is searched
+crates/boundary/src/posix/s04_strings.rs	wcsspn	wcsz	1	the set: membership needs all of it (the text itself goes through the cursor)
+crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	1	the needle: matched whole (the haystack is never measured)
+crates/boundary/src/posix/s04_strings.rs	wcstok	wcsz	1	the delimiter set: membership needs all of it (the text goes through the cursor)
+crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	1	the needle: matched whole (the haystack is never measured)
+crates/boundary/src/posix/s04_strings.rs	wcsxfrm	wcsz	1	the transform covers the whole string
+crates/boundary/src/posix/s04_strings.rs	wcsxfrm_l	wcsz	1	the transform covers the whole string
+crates/boundary/src/posix/s05_ctype.rs	__wctrans_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s05_ctype.rs	__wctype_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s05_ctype.rs	wctrans	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s05_ctype.rs	wctrans_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s05_ctype.rs	wctype	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s05_ctype.rs	wctype_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s06_multibyte.rs	iconv_open	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s06_multibyte.rs	wcswidth	wcsz_n	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	__dcgettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	__dgettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	__newlocale	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	bind_textdomain_codeset	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	bindtextdomain	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	catopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	dcgettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	dcngettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	dgettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	dngettext	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	gettext	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	newlocale	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	ngettext	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	niji_vstrfmon5	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	setlocale	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s07_locale.rs	textdomain	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoumax	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__strtoul_internal	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__strtoul_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__strtoull_internal	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	__strtoull_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	a64l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	atof	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	atoi	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	atol	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	atoll	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	niji_strfromf128_bits	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	niji_strfroml_bits	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	niji_strtof128_bits	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	niji_strtold_bits	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strfromd	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strfromf	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strfromf32	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strfromf32x	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strfromf64	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtod_long	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtod_narrow	strz_n	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtof_group	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtof_long	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtof_narrow	strz_n	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtol_group	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtol_narrow	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtol_narrow	strz_n	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtoul	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtoul_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtoull	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtoull_l	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtoumax	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	strtouq	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the narrow parsers move onto the cursor)
+crates/boundary/src/posix/s08_numeric.rs	wcstof_group	wcsz	1	grouped parse (group != 0 in the legacy __wcsto*_internal): the grouping parser takes a slice; rare
+crates/boundary/src/posix/s08_numeric.rs	wcstol_group	wcsz	1	grouped parse (group != 0 in the legacy __wcsto*_internal): the grouping parser takes a slice; rare
+crates/boundary/src/posix/s10_math_gen.rs	nan	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	nanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	nanf32	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	nanf32x	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	nanf64	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanf128_bits	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanf64x_bits	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanl_bits	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	_IO_vsprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vfscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vfwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vsscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vswscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vfscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vfwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vsscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vswscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__obstack_vprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vasprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vdprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vfprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vfscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__vfwprintf_chk	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vsnprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vsnprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vsprintf_chk	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vsscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	__vswprintf_chk	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	__vwprintf_chk	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	fdopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fmemopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fopen64	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fopencookie	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fputs	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fputs_unlocked	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fputws	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	fputws_unlocked	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	freopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	freopen64	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	niji_compat_fmemopen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	niji_obstack_vprintf4	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vasprintf4	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vdprintf4	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vfprintf4	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vfscanf4	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	niji_vfwprintf4	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vfwscanf4	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	niji_vsnprintf6	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vsscanf4	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	niji_vswprintf6	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	niji_vswscanf4	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	obstack_vprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	parse_printf_format	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	puts	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	register_printf_modifier	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	tempnam	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vasprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vdprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vfprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vfscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vfwprintf	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vfwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vsnprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vsprintf	strz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vsscanf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vswprintf	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vswscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s12_stdio.rs	vwprintf	wcsz	1	INSTANCE: PRINTF-LITERAL-SPAN (the format)
+crates/boundary/src/posix/s12_stdio.rs	vwscanf	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	__realpath_chk	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	__setmntent	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	addmntent	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	canonicalize_file_name	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	ftw	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	ftw64	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	getfsfile	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	getfsspec	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	hasmntopt	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkdtemp	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkostemp	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkostemp64	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkostemps	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkostemps64	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkstemp	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkstemp64	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkstemps	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mkstemps64	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	mktemp	strz_mut_z	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	nftw	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	nftw64	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	realpath	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s13_filesystem.rs	setmntent	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	ether_aton	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the address parsers move onto the cursor)
+crates/boundary/src/posix/s15_sockets.rs	ether_aton_r	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the address parsers move onto the cursor)
+crates/boundary/src/posix/s15_sockets.rs	ether_hostton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	ether_line	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	if_nametoindex	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	inet_addr	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the address parsers move onto the cursor)
+crates/boundary/src/posix/s15_sockets.rs	inet_aton	strz	1	INSTANCE: PERF-NUM-PARSE-CURSOR (the address parsers move onto the cursor)
+crates/boundary/src/posix/s15_sockets.rs	inet_net_pton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	inet_network	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	inet_nsap_addr	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s15_sockets.rs	inet_pton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__b64_pton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__dn_count_labels	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__hostalias	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__loc_aton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__niji_resolv_pfcode	strz	5	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__nss_configure_lookup	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__nss_hostname_digits_dots	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__res_hostalias	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__res_nameinquery	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__res_randomid	strz	8	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__res_randomid	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	__sym_ston	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getaddrinfo	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getaliasbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getaliasbyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname2_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getnetbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getnetbyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getprotobyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getprotobyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getrpcbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getrpcbyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname_r	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyport	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	getservbyport_r	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	herror	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz_opt	3	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat__gethtbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat__gethtbyname2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat_res_gethostbyname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat_res_gethostbyname2	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_datetosecs	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_makecanon	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_name_compress	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_name_pton	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_parse_ttl	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_samedomain	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_samename	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrr	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrrf	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrrf	strz_opt	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	ns_subdomain	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s16_nameservices.rs	setnetgrent	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getgrnam	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getgrnam_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getgrouplist	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getpass	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getpwnam	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getpwnam_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getsgnam	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getsgnam_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getspnam	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	getspnam_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	initgroups	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	logout	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	logwtmp	strz	3	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	putgrent	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	putpwent	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	putsgent	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	putspent	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	sgetsgent	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	sgetsgent_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	sgetspent	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	sgetspent_r	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	updwtmp	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	updwtmpx	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	utmpname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s17_users.rs	utmpxname	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s18_processes.rs	popen	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s19_terminals.rs	getttynam	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s20_signals.rs	psiginfo	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s20_signals.rs	psignal	strz_opt	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s22_threads.rs	niji_sem_open4	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s22_threads.rs	pthread_setname_np	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s22_threads.rs	sem_unlink	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	__strftime_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	__wcsftime_l	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	getdate	strz	1	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	getdate_r	strz	1	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strftime	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	strftime_l	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	strptime	strz	2	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strptime_l	strz	2	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	wcsftime	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s23_time.rs	wcsftime_l	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s25_ipc.rs	shm_open	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s25_ipc.rs	shm_unlink	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s26_syslog.rs	__vsyslog_chk	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s26_syslog.rs	niji_vsyslog4	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s26_syslog.rs	vsyslog	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/posix/s27_dynlink.rs	niji_dl_open	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/runtime.rs	exec_stacks_at_start	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/runtime.rs	publish	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/runtime.rs	start	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	casecmp_measured	strz_n	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	chr	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	chr_or_end	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	coll_general	strz	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	dirent_name	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	env_value	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	find_str_n	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	find_wcs	wcsz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	next	strz_n	1	scanf's input chunks: bounded reads as the scan goes (D-12.37)
+crates/boundary/src/strz.rs	next	wcsz_n	1	scanf's input chunks: bounded reads as the scan goes (D-12.37)
+crates/boundary/src/strz.rs	order_n	strz_n	2	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	strz_mut_or_empty	strz_mut	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	strz_opt	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor
+crates/boundary/src/strz.rs	tm_zone	strz	1	SEED: a whole read from before the cursor (TEXT-CURSOR), not reviewed yet: give the real reason or adopt the cursor

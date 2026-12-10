@@ -47,10 +47,21 @@ fn text(b: &[u8]) -> &[u8] {
 struct Mem<'a>(&'a mut [u8]);
 
 impl TextAt<u8> for &mut Mem<'_> {
-    fn text_at(&mut self, addr: usize) -> Option<&mut [u8]> {
-        let rest = self.0.get_mut(addr.checked_sub(1)?..)?;
+    type Text<'t>
+        = niji::cursor::Known<'t, u8>
+    where
+        Self: 't;
+
+    fn text_at(&mut self, addr: usize) -> Option<niji::cursor::Known<'_, u8>> {
+        let rest = self.0.get(addr.checked_sub(1)?..)?;
         let n = rest.iter().position(|&c| c == 0)?;
-        rest.get_mut(..n)
+        Some(niji::cursor::Known::new(rest.get(..n)?))
+    }
+
+    fn cut(&mut self, addr: usize) {
+        if let Some(c) = addr.checked_sub(1).and_then(|i| self.0.get_mut(i)) {
+            *c = 0;
+        }
     }
 }
 

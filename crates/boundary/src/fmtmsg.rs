@@ -182,7 +182,7 @@ fn msgverb(value: &[u8]) -> u32 {
 fn sev_level_element(element: &[u8]) -> Option<(i32, &[u8])> {
     let (_keyword, rest) = split_once(element, b',')?;
     let (level, string) = split_once(rest, b',')?;
-    let parsed = parse_i64(level, 0, Dialect::C99);
+    let parsed = parse_i64(&mut niji::cursor::Known::new(level), 0, Dialect::C99);
     if !matches!(parsed.status, Status::Ok) || parsed.used != level.len() {
         return None;
     }

@@ -11,6 +11,7 @@
 //! It is an atomic, so concurrent use is memory-safe though, as in the C contract, not
 //! meaningful.
 
+use niji::cursor::{self, Text};
 use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -48,10 +49,19 @@ pub fn strsep_step<T: Unit>(s: &mut [T], is_delim: impl Fn(T) -> bool) -> Option
     Some(at.saturating_add(1))
 }
 
-/// Text reached by address (the boundary converts the address under the export's contract).
-pub trait TextAt<T> {
-    /// The NUL-terminated text at `addr` (without its terminator), writable.
-    fn text_at(&mut self, addr: usize) -> Option<&mut [T]>;
+/// Text reached by address (the boundary converts the address under the export's contract):
+/// read through a cursor that reads on demand (TEXT-CURSOR, D-4.74), cut by storing a
+/// terminator.
+pub trait TextAt<T: Unit> {
+    /// The cursor over the text at an address.
+    type Text<'t>: Text<'t, Unit = T>
+    where
+        Self: 't;
+    /// The writable NUL-terminated text at `addr` as a cursor (nothing read yet).
+    fn text_at(&mut self, addr: usize) -> Option<Self::Text<'_>>;
+    /// Store a terminator at `addr`: a unit before the terminator of a text read through
+    /// [`TextAt::text_at`].
+    fn cut(&mut self, addr: usize);
 }
 
 /// A saved position (an address, 0 for none): `strtok`'s cursor, `strtok_r`'s `saveptr`,
@@ -97,22 +107,29 @@ pub fn strtok<T: Unit>(s: usize, is_delim: impl Fn(T) -> bool, mut cur: impl Cur
     if from == 0 {
         return 0;
     }
-    let Some(text) = mem.text_at(from) else {
+    let Some(mut text) = mem.text_at(from) else {
         cur.set(0);
         return 0;
     };
-    let len = text.len();
-    let (tok, next) = strtok_step(text, is_delim);
-    match tok {
-        Some(off) => {
-            cur.set(advance::<T>(from, next));
-            advance::<T>(from, off)
-        }
-        None => {
-            cur.set(advance::<T>(from, len));
-            0
-        }
+    // The token starts at the first unit that is no delimiter and ends at the next one that is:
+    // the text is read only that far (TEXT-CURSOR), never measured first.
+    let start = cursor::span(&mut text, &is_delim);
+    text.take(start.saturating_sub(text.pos()));
+    if text.window().is_empty() {
+        cur.set(advance::<T>(from, start));
+        return 0;
     }
+    let stop = cursor::find_where(&mut text, &is_delim);
+    let end = text.pos();
+    drop(text);
+    match stop {
+        Some(at) => {
+            mem.cut(advance::<T>(from, at));
+            cur.set(advance::<T>(from, at.saturating_add(1)));
+        }
+        None => cur.set(advance::<T>(from, end)),
+    }
+    advance::<T>(from, start)
 }
 
 /// `strsep` over C memory: returns the token (the old `*stringp`, 0 if it was NULL) and
@@ -122,7 +139,11 @@ pub fn strsep<T: Unit>(mut cur: impl Cursor, is_delim: impl Fn(T) -> bool, mut m
     if tok == 0 {
         return 0;
     }
-    let next = mem.text_at(tok).and_then(|text| strsep_step(text, is_delim));
-    cur.set(next.map_or(0, |n| advance::<T>(tok, n)));
+    // Read only up to the first delimiter (TEXT-CURSOR).
+    let at = mem.text_at(tok).and_then(|mut text| cursor::find_where(&mut text, &is_delim));
+    if let Some(at) = at {
+        mem.cut(advance::<T>(tok, at));
+    }
+    cur.set(at.map_or(0, |n| advance::<T>(tok, n.saturating_add(1))));
     tok
 }

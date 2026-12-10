@@ -26,6 +26,7 @@ pub mod getopt;
 pub mod argp;
 pub mod diag;
 pub mod bytes;
+pub mod cursor;
 pub mod charmap;
 pub mod ctype;
 pub mod unicode;

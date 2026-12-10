@@ -7,6 +7,7 @@
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects)] // digit arithmetic on bounded values
 
 use crate::bytes::Unit;
+use crate::cursor::{Known, Text};
 use crate::num::bigint::Big;
 use crate::num::float::{round, Float, Format, Rounded, Rounding, Value};
 
@@ -61,6 +62,13 @@ pub fn is_space(b: u8) -> bool {
 
 fn byte_at<T: Unit>(s: &[T], i: usize) -> u8 {
     s.get(i).and_then(|c| c.as_byte()).unwrap_or(0)
+}
+
+/// The byte `i` units past the cursor's position: 0 past the end of the text, and for a unit
+/// wider than a byte (never white space, a sign, a prefix letter or a digit), as [`byte_at`].
+#[inline(always)]
+fn byte_of<'a, C: Text<'a> + ?Sized>(t: &mut C, i: usize) -> u8 {
+    t.at(i).and_then(Unit::as_byte).unwrap_or(0)
 }
 
 fn digit_value(b: u8) -> Option<u32> {
@@ -202,13 +210,14 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
 }
 
 /// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
-fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
+/// Reads the text at the cursor only as far as the prefix decides (TEXT-CURSOR).
+fn prefix<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> (bool, usize, u32) {
     let mut i = 0usize;
-    while is_space(byte_at(s, i)) && i < s.len() {
+    while is_space(byte_of(t, i)) {
         i += 1;
     }
     let mut neg = false;
-    match byte_at(s, i) {
+    match byte_of(t, i) {
         b'-' => {
             neg = true;
             i += 1;
@@ -218,12 +227,12 @@ fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
     }
     let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
     let lower = |b: u8| b.to_ascii_lowercase();
-    if byte_at(s, i) == b'0' {
-        let next = lower(byte_at(s, i + 1));
-        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_at(s, i + 2), 16) {
+    if byte_of(t, i) == b'0' {
+        let next = lower(byte_of(t, i + 1));
+        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_of(t, i + 2), 16) {
             return (neg, i + 2, 16);
         }
-        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_at(s, i + 2), 2) {
+        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_of(t, i + 2), 2) {
             return (neg, i + 2, 2);
         }
         if base == 0 {
@@ -233,15 +242,13 @@ fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
     (neg, i, if base == 0 { 10 } else { base })
 }
 
-/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`.
-fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
+/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`; the text
+/// is read up to the first unit that is not such a digit, no further.
+fn digits<'a, C: Text<'a> + ?Sized>(t: &mut C, start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
     let mut v: u64 = 0;
     let mut over = false;
     let mut i = start;
-    while let Some(d) = digit_value(byte_at(s, i)).filter(|&d| d < base) {
-        if i >= s.len() {
-            break;
-        }
+    while let Some(d) = digit_value(byte_of(t, i)).filter(|&d| d < base) {
         match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
             Some(x) if x <= limit => v = x,
             _ => over = true,
@@ -251,14 +258,15 @@ fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize,
     (v, i, over)
 }
 
-/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
-pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
+/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on the text at the cursor (TEXT-CURSOR:
+/// read up to the first unit that ends the number; a slice comes in through [`Known`]).
+pub fn parse_i64<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> ParsedInt<i64> {
     if base == 1 || base > 36 {
         return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
+    let (neg, start, b) = prefix(t, base, dialect);
     let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
-    let (mag, end, over) = digits(s, start, b, limit);
+    let (mag, end, over) = digits(t, start, b, limit);
     if end == start {
         return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
     }
@@ -317,13 +325,14 @@ pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usiz
     Some((if neg { -m } else { m }, i))
 }
 
-/// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it.
-pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigned {
+/// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it (on the text
+/// at the cursor, as [`parse_i64`]).
+pub fn parse_u64<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> ParsedUnsigned {
     if base == 1 || base > 36 {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let (mag, end, over) = digits(s, start, b, u64::MAX);
+    let (neg, start, b) = prefix(t, base, dialect);
+    let (mag, end, over) = digits(t, start, b, u64::MAX);
     let parsed = if end == start {
         ParsedInt { value: 0, used: 0, status: Status::NoDigits }
     } else if over {
@@ -490,7 +499,29 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
     let p = parse_float_bits(head, radix, fmt, mode, dialect);
     let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
-    (whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p)
+    if whole || (p.used > 0 && room && byte_at(head, p.used) != b'(') {
+        return Some(p);
+    }
+    // No number: final once the white space and the `8 + radix.len()` units after it are in
+    // the head (the furthest a parse that takes nothing looks: sign, radix and digit, "inf",
+    // "nan", a hex prefix), so text that is no number is not read to its end.
+    let lead = head.iter().take_while(|c| c.as_byte().is_some_and(is_space)).count();
+    (p.used == 0 && lead.saturating_add(8).saturating_add(radix.len()) <= head.len()).then_some(p)
+}
+
+/// The `strtod` family on the text at the cursor (TEXT-CURSOR): [`parse_float_head`] on the
+/// known units, reading on while the parse could still reach past them, so the text is read
+/// only about as far as the number (the slice parse is the core, on a head of the text).
+pub fn parse_float_text<'a, C: Text<'a> + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
+    loop {
+        let head = t.known();
+        if let Some(p) = parse_float_head(head, false, radix, fmt, mode, dialect) {
+            return p;
+        }
+        if !t.more() {
+            return parse_float_bits(t.known(), radix, fmt, mode, dialect);
+        }
+    }
 }
 
 fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {
@@ -518,7 +549,7 @@ fn rare<T: Unit>(s: &[T], i: usize, neg: bool, radix: &[T], fmt: Format, mode: R
             }
             if byte_at(s, j) == b')' && j < s.len() {
                 let seq = s.get(start..j).unwrap_or(&[]);
-                let p = parse_u64(seq, 0, dialect);
+                let p = parse_u64(&mut Known::new(seq), 0, dialect);
                 if p.parsed.used == seq.len() && p.parsed.status == Status::Ok {
                     payload = u128::from(p.parsed.value);
                 }
@@ -1102,21 +1133,21 @@ mod tests {
 
     #[test]
     fn integers() {
-        let p = parse_i64(b"  -0x1F z".as_slice(), 0, Dialect::C99);
+        let p = parse_i64(&mut Known::new(b"  -0x1F z".as_slice()), 0, Dialect::C99);
         assert_eq!((p.value, p.used, p.status), (-31, 7, Status::Ok));
-        let p = parse_i64(b"0b101".as_slice(), 0, Dialect::C99);
+        let p = parse_i64(&mut Known::new(b"0b101".as_slice()), 0, Dialect::C99);
         assert_eq!((p.value, p.used), (0, 1), "C99: 0b is not a prefix");
-        let p = parse_i64(b"0b101".as_slice(), 0, Dialect::C23);
+        let p = parse_i64(&mut Known::new(b"0b101".as_slice()), 0, Dialect::C23);
         assert_eq!((p.value, p.used), (5, 5));
-        let p = parse_i64(b"9223372036854775808".as_slice(), 10, Dialect::C99);
+        let p = parse_i64(&mut Known::new(b"9223372036854775808".as_slice()), 10, Dialect::C99);
         assert_eq!((p.value, p.status), (i64::MAX, Status::Overflow));
-        let p = parse_i64(b"-9223372036854775808".as_slice(), 10, Dialect::C99);
+        let p = parse_i64(&mut Known::new(b"-9223372036854775808".as_slice()), 10, Dialect::C99);
         assert_eq!((p.value, p.status), (i64::MIN, Status::Ok));
-        let u = parse_u64(b"-1".as_slice(), 10, Dialect::C99);
+        let u = parse_u64(&mut Known::new(b"-1".as_slice()), 10, Dialect::C99);
         assert_eq!((u.parsed.value, u.negated), (1, true));
-        assert_eq!(parse_i64(b"+".as_slice(), 10, Dialect::C99).status, Status::NoDigits);
-        assert_eq!(parse_i64(b"1".as_slice(), 37, Dialect::C99).status, Status::InvalidBase);
-        assert_eq!(parse_i64(b"zz".as_slice(), 36, Dialect::C99).value, 35 * 36 + 35);
+        assert_eq!(parse_i64(&mut Known::new(b"+".as_slice()), 10, Dialect::C99).status, Status::NoDigits);
+        assert_eq!(parse_i64(&mut Known::new(b"1".as_slice()), 37, Dialect::C99).status, Status::InvalidBase);
+        assert_eq!(parse_i64(&mut Known::new(b"zz".as_slice()), 36, Dialect::C99).value, 35 * 36 + 35);
     }
 
     const MODES: [Rounding; 4] = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];

@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -139,6 +140,11 @@ static int (*volatile fprintf_fn)(FILE *, const char *, ...) = fprintf;
 int __sprintf_chk(char *, int, size_t, const char *, ...);
 static int (*volatile sprintf_chk_fn)(char *, int, size_t, const char *, ...) = __sprintf_chk;
 static int (*volatile strcmp_fn)(const char *, const char *) = strcmp;
+/* TEXT-CURSOR: the wide rows whose answer rests on the first units of a long text. */
+static long (*volatile wcstol_fn)(const wchar_t *, wchar_t **, int) = wcstol;
+static int (*volatile wcscmp_fn)(const wchar_t *, const wchar_t *) = wcscmp;
+static wchar_t *(*volatile wcschr_fn)(const wchar_t *, wchar_t) = wcschr;
+static size_t (*volatile wcslen_fn)(const wchar_t *) = wcslen;
 static int (*volatile strcoll_fn)(const char *, const char *) = strcoll;
 static size_t (*volatile strftime_fn)(char *, size_t, const char *, const struct tm *) = strftime;
 static time_t (*volatile mktime_fn)(struct tm *) = mktime;
@@ -183,6 +189,18 @@ static char text_ascii[4096 + 1], text_latin[4096 + 1], text_mixed[4096 + 1];
 static char utf16_mixed[16384];
 static size_t utf16_mixed_len;
 static char long_a[260], long_b[260];
+static wchar_t w_num[260], w_a[4100], w_b[4100], w_ab[4100], w_long[4100];
+
+/* `head`, then `tail` units of text the answer does not need, then the terminator. */
+static void wide_tail(wchar_t *w, const char *head, int tail) {
+    static const char lorem[] = ",lorem ipsum dolor sit amet consectetur adipiscing elit";
+    size_t h = strlen(head);
+    for (size_t i = 0; i < h; i++)
+        w[i] = (unsigned char)head[i];
+    for (int i = 0; i < tail; i++)
+        w[h + (size_t)i] = (unsigned char)lorem[(size_t)i % (sizeof lorem - 1)];
+    w[h + (size_t)tail] = 0;
+}
 static char eq_a[] = "abcdefghijklmno", eq_b[] = "abcdefghijklmno";
 
 static void make_inputs(void)
@@ -226,6 +244,13 @@ static void make_inputs(void)
     memset(long_a, 'p', 256);
     memcpy(long_b, long_a, 256);
     long_a[255] = 'a';
+    wide_tail(w_num, "12345", 200);
+    wide_tail(w_a, "a1", 4000);
+    wide_tail(w_b, "b1", 4000);
+    wide_tail(w_ab, "abXab", 4000);
+    for (int i = 0; i < 4000; i++)
+        w_long[i] = L'a' + i % 26;
+    w_long[4000] = 0;
     long_b[255] = 'b';
 }
 
@@ -710,6 +735,12 @@ int main(int argc, char **argv)
     MEASURE("strcmp_names", 1250000, cmp_names(strcmp_fn, i));
     MEASURE("strcmp_equal_16", 1250000, strcmp_fn(eq_a, eq_b));
     MEASURE("strcmp_late_256", 500000, strcmp_fn(long_a, long_b));
+    /* ---- wide text (TEXT-CURSOR, D-4.74): the tail after the deciding units must cost nothing;
+     * wcslen measures the whole text by design. */
+    MEASURE("wcstol_tail200", 1250000, (int)wcstol_fn(w_num, NULL, 10));
+    MEASURE("wcscmp_diff0_4000", 1250000, wcscmp_fn(w_a, w_b));
+    MEASURE("wcschr_tail4000", 1250000, wcschr_fn(w_ab, L'X') != NULL);
+    MEASURE("wcslen_4000", 125000, (int)wcslen_fn(w_long));
     MEASURE("strcoll_c_names", 1250000, cmp_names(strcoll_fn, i));
     if (!setlocale(LC_ALL, "C.UTF-8"))
         fail("setlocale C.UTF-8");

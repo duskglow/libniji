@@ -878,7 +878,7 @@ pub fn nan_tag(tag: &[u8]) -> u128 {
     if !tag.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
         return 0;
     }
-    let p = parse_u64(tag, 0, Dialect::C99);
+    let p = parse_u64(&mut niji::cursor::Known::new(tag), 0, Dialect::C99);
     match p.parsed.status {
         P::Ok | P::Overflow if p.parsed.used == tag.len() && !p.negated => u128::from(p.parsed.value),
         _ => 0,
