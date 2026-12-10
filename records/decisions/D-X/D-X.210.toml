@@ -1,0 +1,9 @@
+id = "D-X.210"
+section = "x"
+status = "active"
+story = "SELECT-CORE-SUPPORT-HELPER"
+date = "2026-12-10"
+tests = ["xtask/src/affected.rs::direct_tier_selects_no_core_target_for_a_support_file_none_compiles", "xtask/src/affected.rs::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it"]
+body = '''
+**A Rust file of a crate's `tests/` support directory that is in the tree but compiled by no target of that crate selects none of its targets (only those whose includes cannot be followed); a file not in the tree keeps the whole-directory rule** (SELECT-CORE-SUPPORT-HELPER, 2026-12-10; tooling only). Why: `crates/core/tests/support/verdict.rs` and `verdict_programs.rs` are included only by niji-math's tests (selected by path), yet a change to either selected all 154 core targets, because "no target compiles it" was read as "cannot be told". `Target::uses` is read from the tree at selection time (`support_edges`), so a target that starts compiling the file is selected the day it does. A deleted or renamed file is not in `Repo::support_rust`, so every target naming the directory still runs (a target may include it by its old path). Measured on next ff1a0bf92 with `affected --list --files`: verdict.rs 164 -> 10 targets, verdict_programs.rs 162 -> 8; every other support file already followed use (AFFECTED-SELECTION-FOLLOWUPS) and is unchanged.
+'''

@@ -1,0 +1,9 @@
+{"task": "SELECT-CORE-SUPPORT-HELPER",
+ "result": "premise mostly stale (support/ already follows use); fixed the residual: support/verdict.rs and verdict_programs.rs, compiled by no core target, now select 0 core targets instead of 154 (164 -> 10 and 162 -> 8 targets)",
+ "branch": "task/select-core-support-helper", "head": null,
+ "jobs": [{"host": "shiki", "label": "select-core-support-helper-gate"}, {"host": "shiki", "label": "select-core-support-helper-plants"}, {"host": "shiki", "label": "select-core-support-helper-replays"}],
+ "rulings": [], "informational": ["backlog #68 closed by this change; the earlier part of it was done by AFFECTED-SELECTION-FOLLOWUPS", "no merge since 10-25 had test-side changes only in core support/, so the replays are the two verdict*.rs merges plus a contain.rs control"],
+ "refused": ["heredoc in a Bash call (owner policy hook); rewrote it with the Edit/Write tools"],
+ "impact": [{"kind": "perf", "what": "direct-tier selection for a change to crates/core/tests/support/verdict.rs (replay dc80e4676)", "before": 164, "after": 10, "unit": "test targets", "measured": true},
+            {"kind": "perf", "what": "direct-tier selection for a change to crates/core/tests/support/verdict_programs.rs", "before": 162, "after": 8, "unit": "test targets", "measured": true},
+            {"kind": "perf", "what": "gate minutes saved per verdict*-only gate (test -p niji step in two recent ~150-core-target gates)", "before": null, "after": null, "unit": "min, estimated 5-6.5", "measured": false}]}
