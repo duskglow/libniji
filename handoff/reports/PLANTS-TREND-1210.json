@@ -2,7 +2,7 @@
   "task": "PLANTS-TREND-1210",
   "result": "Plants trend measured over 495 jobs since 11-20 (plus the anchor week). The 4.1 anchor measured hand-run in-tree crate-test plants, before cargo xtask plants with product rebuilds became required (11-05). Today per-mutant work is 82% of 892 job-min/day, and keke's 4-CPU slots produce 54% of it. Six briefs and two rulings.",
   "branch": "task/plants-trend-1210",
-  "head": null,
+  "head": "0316dd15b",
   "jobs": [],
   "rulings": [
     {"item": "Plants trend anchor 4.1 min (10-19 week: hand-run, in-tree, crate tests, no products) does not fit the required cargo xtask plants procedure", "recommendation": "Split the metric into story plants jobs [products] / [no products] (today 19.2 / 6.7 min). Bootstrap the anchors from the first 7 days after the plants levers land. Count only plants labels, not the gate jobs of PLANTS-* stories."},
