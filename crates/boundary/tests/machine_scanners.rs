@@ -110,22 +110,65 @@ fn guarded() -> (niji_kernel::mem::Region, niji_kernel::mem::Region, usize) {
 fn strcpy_never_reads_past_the_page_holding_the_terminator() {
     // Clauses: s4_1_c_6 (D-4.22). STRCPY-SHORT-3: the direct strcpy entry's 64-byte head and its
     // aligned long scan stay in the pages the string occupies; the terminator is the last byte.
+    // STRCPY-MEMCMP-SHORT-CLASSES: on both scan levels (the AVX2 64-127 classes read to s + 128
+    // only when the entry's page test allows it), strcpy and stpcpy.
+    let _g = level();
     let (lo, hi, base) = guarded();
-    for len in 0..200usize {
-        let at = base + PAGE - 1 - len;
-        // [at, base + PAGE) lies in the mapped, writable first page (the crate forbids `unsafe`,
-        // so the text goes in through memcpy).
-        let mut want: Vec<u8> = (0..len).map(|i| b'a' + (i % 26) as u8).collect();
-        want.push(0);
-        s::memcpy(at as *mut c_void, want.as_ptr().cast(), len + 1);
-        let mut d = vec![0x5au8; len + 2];
-        let r = s::strcpy(d.as_mut_ptr().cast::<c_char>(), at as *const c_char);
-        assert_eq!(r, d.as_mut_ptr().cast::<c_char>(), "len {len}: return value");
-        assert_eq!(&d[..=len], &want[..], "len {len}: text and terminator");
-        assert_eq!(d[len + 1], 0x5a, "len {len}: wrote outside");
+    for avx2 in paths() {
+        assert!(selftest::set_scan_avx2(avx2));
+        for len in 0..200usize {
+            let at = base + PAGE - 1 - len;
+            // [at, base + PAGE) lies in the mapped, writable first page (the crate forbids `unsafe`,
+            // so the text goes in through memcpy).
+            let mut want: Vec<u8> = (0..len).map(|i| b'a' + (i % 26) as u8).collect();
+            want.push(0);
+            s::memcpy(at as *mut c_void, want.as_ptr().cast(), len + 1);
+            for f in 0..2 {
+                let mut d = vec![0x5au8; len + 2];
+                let dp = d.as_mut_ptr().cast::<c_char>();
+                let r = if f == 0 { s::strcpy(dp, at as *const c_char) } else { s::stpcpy(dp, at as *const c_char) };
+                let what = format!("avx2 {avx2} f {f} len {len}");
+                assert_eq!(r, if f == 0 { dp } else { dp.wrapping_add(len) }, "{what}: return value");
+                assert_eq!(&d[..=len], &want[..], "{what}: text and terminator");
+                assert_eq!(d[len + 1], 0x5a, "{what}: wrote outside");
+            }
+        }
     }
+    selftest::set_scan_avx2(false);
+    niji_boundary::cpu::init();
     CSys.munmap(hi).unwrap();
     CSys.munmap(lo).unwrap();
+}
+
+/// The NULL-source child's call (set before the fork): bit 0 stpcpy, bit 1 the AVX2 level.
+static CPY_NULL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn null_source_copy(_k: &CSys) -> i32 {
+    // No core dump: the caller runs this through `in_child_quiet`.
+    let c = CPY_NULL.load(std::sync::atomic::Ordering::SeqCst);
+    if !selftest::set_scan_avx2(c & 2 != 0) {
+        return 3;
+    }
+    let mut d = [0u8; 8];
+    let dp = d.as_mut_ptr().cast::<c_char>();
+    let r = if c & 1 == 0 { s::strcpy(dp, core::ptr::null()) } else { s::stpcpy(dp, core::ptr::null()) };
+    std::hint::black_box(r);
+    0
+}
+
+#[test]
+fn strcpy_and_stpcpy_abort_on_a_null_source_on_each_level() {
+    // Clause: s4_1_c_6 with S6 (a NULL source is a contract violation: the diagnostic abort, never
+    // a read of page zero). STRCPY-MEMCMP-SHORT-CLASSES: the entries' folded page test sends a
+    // NULL s ((s - 1) & 4095 = 4095) to the path holding the NULL test, on both scan levels.
+    let _g = level();
+    for avx2 in paths() {
+        for f in 0..2usize {
+            CPY_NULL.store(f | usize::from(avx2) << 1, std::sync::atomic::Ordering::SeqCst);
+            let end = selftest::in_child_quiet(null_source_copy).unwrap();
+            assert_eq!(end, selftest::ChildEnd::Signaled(6), "avx2 {avx2} f {f}: NULL source");
+        }
+    }
 }
 
 /// The source text of `strcpy_family_sweep_on_level`: `len` letters then the NUL at page offset `off` of a
