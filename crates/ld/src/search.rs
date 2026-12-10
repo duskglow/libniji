@@ -406,7 +406,6 @@ fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, try_open: 
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
 /// tried as a directory.
-#[inline(never)]
 fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf) -> bool) -> bool {
     let mut dir = PathBuf::default();
     let mut path = PathBuf::default();
@@ -463,14 +462,12 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
-    if name.contains(&b'$') && !name.contains(&b'/') {
-        return false;
-    }
-    // The one path buffer of this frame, which a program start's search reaches at its deepest
-    // (each branch's own made the frame two buffers deep; DYN-START-FAULTS-LOADER).
-    let mut path = PathBuf::default();
     if name.contains(&b'/') {
+        let mut path = PathBuf::default();
         return expand::<A>(name, me.origin, ctx, &mut path) && try_open(&mut path);
+    }
+    if name.contains(&b'$') {
+        return false;
     }
     if pinned(name) {
         // R14-3 (a): LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
@@ -478,6 +475,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
         if env_path.is_some_and(|p| in_list::<A>(p, b":;", program_origin, name, ctx, try_open)) {
             return true;
         }
+        let mut path = PathBuf::default();
         return own_lib(name, &mut path) && try_open(&mut path);
     }
     if me.runpath.is_none() {
@@ -493,6 +491,7 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     if me.runpath.is_some_and(|r| in_list::<A>(r, b":", me.origin, name, ctx, try_open)) {
         return true;
     }
+    let mut path = PathBuf::default();
     if let Some(found) = ctx.cache.get().and_then(|c| c.lookup(name, A::CACHE_FLAGS, ctx.hwcaps)) {
         path.clear();
         if path.push(found) && try_open(&mut path) {
