@@ -39,6 +39,16 @@ have ended, then sync the branch and run the branch gate).
   logs); the stamp's inputs are a marker, so the next driver start runs attempt 3. Driver NOT running.
   **Blocked on a ruling: team request #58, flag #10381** (recommended: attempt 3 on mei, or on keke kept free; plus
   a fix story for the guard). Go toolchain re-fetched on keke (/dev/shm had been cleaned; getgo.sh).
+- Ruling (coordinator 21:53Z on #10381): attempt 3 on mei; TRACE-GUARD-CPU and HOT-TRACER-INT3 fix the guard. Role
+  class moved: hosts.toml role = mei ~/w/release-snapshot-1210b (sync_role.sh --story from scratch wt-snap, a
+  detached worktree at 0f20730ba, tree ad9c386b) and kit mei ~/work/snap-20261210.2-role (1542 files = keke's).
+  Driver restarted 22:05Z (run-3.log).
+- **debs attempt 3 PASS** (wall 3093 s): ROOT identical=9, SRC 18 ok, REPREPRO rc 0 x2 (9 entries each), NMU 7 +0yohane1
+  + 2 arch:all plain, WEB 9/9 (scratch debs3-summary.txt, debs3-system.txt).
+- **Go TLS on 12-10.2 (keke, Zen 1): PASS**: netuser and cgoc dynamic rc 0 kernel-started and via ld.so (12-10.1: 127),
+  cgoc static rc 0 against the deb's libc.a; PT_TLS filesz 0 memsz 8 (probe-results/gotls-102.txt).
+- **Probes on 12-10.2: PASS**, outputs identical to base101 apart from the deb names (probe-results/*-new.txt,
+  ulp-new.txt, truth-new.txt). Gate, plants, heapnode now run on mei with the rest of the driver.
 
 ## Exact next steps
 1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1210B/status.sh` (driver alive?). Wait with waitsteps.sh in the background
