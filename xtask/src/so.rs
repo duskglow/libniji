@@ -458,8 +458,13 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
+/// Also defines libc.a's own names of [`ROUTE_FAMILY`] as 0 (ruling #7583): the static family check
+/// (`niji_link_family_replaced_static`, adapter/runtime.c, compiled once for both products) refers
+/// to them weakly, and so bound in the link, libc.so.6 imports none of them: no dynamic start pays
+/// the loader a failed lookup for each ([`check_no_static_unwinder`]).
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).collect())
+    let own = ROUTE_FAMILY.iter().map(|f| format!("-Wl,--defsym={OWN_PREFIX}{f}=0"));
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(own).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.
@@ -1077,6 +1082,11 @@ fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names: &BTreeSet
 /// takes it back only through them (`boundary::caller_alloc`).
 const INTERPOSABLE: &[&str] = &["malloc", "free", "calloc", "realloc", "reallocarray", "aligned_alloc", "malloc_usable_size", "memalign", "posix_memalign", "pvalloc", "valloc", "cfree"];
 
+/// The interposable functions whose libc.a definitions also get the library's own name
+/// (`__niji_libc_<name>`, strong, at the weak `<name>`): the four a static start compares with the
+/// symbols to decide whether the program replaced the family (ruling #7583).
+const ROUTE_FAMILY: &[&str] = &["malloc", "calloc", "realloc", "free"];
+
 /// The prefix of the library's own name for a function it defines (D-X.14).
 pub const OWN_PREFIX: &str = "__niji_libc_";
 
@@ -1210,6 +1220,15 @@ fn weaken_archive(src: &Path, work: &Path, dst: &Path) -> Result<(usize, usize),
         let mut pass2 = Command::new(&objcopy);
         let mut any = false;
         for (name, ty, bind, ndx, value) in symbols_of(&obj)? {
+            // The family a static program may replace keeps its weak name for the library's calls,
+            // and gets its own name too, so that the start can tell libc.a's definition from the
+            // program's (`niji_link_family_replaced_static`, ruling #7583).
+            if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) {
+                let Some(sec) = sections.get(&ndx) else { return Err(format!("{m}: {name} in section {ndx}, which has no name")) };
+                pass2.arg(format!("--add-symbol={OWN_PREFIX}{name}={sec}:0x{value},global,function"));
+                any = true;
+                continue;
+            }
             let Some(orig) = name.strip_prefix(OWN_PREFIX) else { continue };
             if bind != "GLOBAL" && bind != "WEAK" {
                 continue;
@@ -2101,11 +2120,16 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 }
 
 /// D-22.21: libc.so.6 neither imports nor refers to [`STATIC_UNWINDER`] (it finds the unwinder
-/// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
+/// with `dlsym` at a thread's exit, D-22.19), nor to libc.a's own names of [`ROUTE_FAMILY`]
+/// (adapter/runtime.c's static family check, ruling #7583; the link defines them as 0): no symbol
+/// and no start-up lookup (each such weak import cost every dynamic start a failed lookup in the
+/// loader).
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s))) {
-        Some(l) => Err(format!("{} refers to the unwinder: {l} (D-22.21)", so.display())),
+    let own: Vec<String> = ROUTE_FAMILY.iter().map(|f| format!("{OWN_PREFIX}{f}")).collect();
+    let static_only = |s: &str| STATIC_UNWINDER.contains(&s) || own.iter().any(|o| o == s);
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(static_only)) {
+        Some(l) => Err(format!("{} refers to a name only libc.a may: {l} (D-22.21)", so.display())),
         None => Ok(()),
     }
 }

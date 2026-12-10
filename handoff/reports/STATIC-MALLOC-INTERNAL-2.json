@@ -1,0 +1,12 @@
+{"task": "STATIC-MALLOC-INTERNAL-2",
+ "result": "Fixed the CI red (s12_malloc_fails): once routed, a standard stream's slot that the program's refusing malloc cannot give now comes from the reserve (D-12.17), so stdout/stderr/perror/dprintf work again; other routed allocations unchanged",
+ "branch": "task/static-malloc-internal-2", "head": "fea105bdc",
+ "jobs": [{"host": "keke", "label": "static-malloc-internal-2-gate"}, {"host": "keke", "label": "static-malloc-internal-2-plants"},
+          {"host": "keke", "label": "static-malloc-internal-2-conf2"}],
+ "rulings": [],
+ "informational": ["CI red on 867df1cdc was this branch's: conformance s12_malloc_fails exit 56; cause a standard-stream slot (728 bytes) sent to the refusing replacement with no reserve fallback once routed; same gap for a routed dynamic program (shared path, not probed separately)",
+                   "the first run's direct gate was green on 5fcef20db yet CI failed s12_malloc_fails; why it was not caught there is not established",
+                   "affected: FULL escalation for csys/src/adapter/runtime.c and xtask/src/so.rs (from STATIC-MALLOC-INTERNAL); FULL is the train's"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "routed program with a refusing malloc: conformance s12_malloc_fails (stdout, stderr, perror, dprintf)", "before": 0, "after": 1, "unit": "passing", "measured": true},
+            {"kind": "coverage", "what": "plants on the reserve fallback (handoff/STATIC-MALLOC-INTERNAL-2-plants.txt)", "before": null, "after": 2, "unit": "plants", "measured": true}]}

@@ -38,12 +38,15 @@ unsafe extern "C" {
     /// Stores the image's start and end and the addresses of `malloc`, `calloc`, `realloc` and
     /// `free` as this object's calls reach them; no obligation (six words it owns).
     safe fn niji_link_alloc_family(w: &mut [usize; 6]);
+    /// Nonzero when, in a static program, `malloc`, `calloc`, `realloc` or `free` is not libc.a's
+    /// own definition (the program defines it); no obligation.
+    safe fn niji_link_family_replaced_static() -> core::ffi::c_int;
 }
 
 /// Whether `malloc`, `calloc`, `realloc` or `free`, as this object's calls reach them, lies outside
 /// the library's image (from `__ehdr_start` to `_end`): a program, an `LD_PRELOAD` library or a
 /// tool replaced the family. In a static program the image is the whole program, so the answer
-/// there is no; a non-PIE program's canonical PLT stub for `malloc` counts as outside, which is
+/// there is no (`heap::settle_cold` asks [`family_replaced_static`] there instead); a non-PIE program's canonical PLT stub for `malloc` counts as outside, which is
 /// harmless (its calls reach this library's own family).
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
 fn family_replaced() -> bool {
@@ -70,6 +73,15 @@ pub(crate) fn decide_route() {
     }
 }
 
+/// [`decide_route`]'s question for a static program (ruling #7583), asked once, when the library
+/// first needs the answer (`heap::settle_cold`: its first allocation of its own, the locale
+/// arena, the first thread creation), not at start (`heap::open_own_fast_static` only marks it undecided): the program's
+/// image holds both its family and libc.a's, so the question is whether each of the four is
+/// libc.a's own definition. A program that defines one of them (its strong definition overrides
+/// libc.a's weak one) gets the library's own allocations, as a dynamic program does.
+pub(crate) fn family_replaced_static() -> bool {
+    niji_link_family_replaced_static() != 0
+}
 
 /// Count `d` caller-owned blocks more (or fewer) live on the calling thread when `yes`: the
 /// test builds' leak measure (`selftest::caller_blocks`, FREE-POISON-TESTS-6 ruling #296), valid

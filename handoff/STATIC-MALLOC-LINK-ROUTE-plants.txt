@@ -1,0 +1,7 @@
+# STATIC-MALLOC-LINK-ROUTE plants (ruling #7583: a static program's route is undecided from init_initial's one store, decided at first need)
+# static-opens: the static arm opens the fast path instead of marking the route undecided, so a static program's own family never gets libc.a's allocations.
+# static-arm-skip: the static arm makes no store, so the word stays closed and the route is never asked.
+# never-undecided: the undecided test never matches, so the route is never decided.
+static-opens | crates/boundary/src/heap.rs | lit:    RESERVE_LAST.store(RESERVE_UNDECIDED, Relaxed); ==>     RESERVE_LAST.store(RESERVE_OPEN, Relaxed); | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+static-arm-skip | crates/boundary/src/thread.rs | lit:        crate::heap::open_own_fast_static(); ==>  | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+never-undecided | crates/boundary/src/heap.rs | lit:    v == RESERVE_UNDECIDED ==>     v == RESERVE_UNDECIDED + 1 | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
