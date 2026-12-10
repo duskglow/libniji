@@ -521,10 +521,7 @@ impl Sets {
     /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
     /// A failure is printed, never a build error.
     pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
-        let r = store_set(&self.dir, &self.key, release, product, profile).map(|n| {
-            evict(&self.dir, KEEP_SETS);
-            n
-        });
+        let r = store_set(&self.dir, &self.key, release, product, profile).inspect(|_| evict(&self.dir, KEEP_SETS));
         match r {
             Ok(n) => println!("so: product cache stored {} ({n} products)", self.key),
             Err(e) => println!("so: product cache: could not store {} ({e}); the build is complete", self.key),
