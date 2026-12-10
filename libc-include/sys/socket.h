@@ -12,10 +12,13 @@
 /* The kernel's SOL_SOCKET, SO_*, SCM_* and socket ioctl names (with what <asm/socket.h> itself includes) where its UAPI
    header is reachable, in the configurations of __USE_MISC, as the reference takes them (black-box probe,
    HEADERS-STATX-KERNEL): the options of the installed kernel's interface. Elsewhere, and without it, the definitions
-   below (the reference does not compile without it in those configurations). */
+   below (the reference does not compile without it in those configurations). The test names the header as a string
+   literal, which perl's h2ph translates (an operand in angle brackets it does not, HEADERS-H2PH-TRANSLATABLE); that
+   form also searches this header's directory and the -iquote directories, so a kernel header found only there is the
+   include's missing file, as with the reference (black-box probe). */
 #ifdef __USE_MISC
 # ifdef __has_include
-#  if __has_include (<asm/socket.h>)
+#  if __has_include ("asm/socket.h")
 #   include <asm/socket.h>
 #  endif
 # endif

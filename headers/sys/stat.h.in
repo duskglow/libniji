@@ -7,11 +7,14 @@
 /* The kernel's struct statx, struct statx_timestamp and STATX_* names (with what <linux/stat.h> itself includes) where
    its UAPI header is reachable, in the configurations that declare statx, as the reference takes them (black-box probe,
    HEADERS-STATX-KERNEL): the members of the installed kernel's interface (stx_atomic_write_unit_min with 6.12), and a
-   program that also includes <linux/stat.h>, before or after, sees the one definition of each. */
+   program that also includes <linux/stat.h>, before or after, sees the one definition of each. The test and the
+   include name the header as a string literal, which perl's h2ph translates (an operand in angle brackets it does not,
+   HEADERS-H2PH-TRANSLATABLE); that form searches this header's directory and the -iquote directories first, so a
+   linux/stat.h there is the one taken, as with the reference (black-box probe). */
 #ifdef __USE_GNU
 # ifdef __has_include
-#  if __has_include (<linux/stat.h>)
-#   include <linux/stat.h>
+#  if __has_include ("linux/stat.h")
+#   include "linux/stat.h"
 #  endif
 # endif
 #endif
