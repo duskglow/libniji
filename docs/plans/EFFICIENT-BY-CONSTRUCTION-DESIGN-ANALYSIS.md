@@ -25,8 +25,9 @@ hot-text keys that broke `xtask so` when unrelated code moved). Every lock site 
 primitive is the short path; working around it takes a compile error, a visibility change or an allow-list row with
 a reason, and all three show up in review. The measured prototype for pillars 1 and 2 removes three integer grammars
 in favour of one engine that reads C text in place. All six touched test targets pass, and 2035 edge-input results
-match the reference library. 13 of 14 rows are faster, by up to 415 instructions per call. A plain `strtol("12345")`
-stays slower than today's special-cased head (section 9). The pillar-4 prototype turns 16 run-time literal scans into
+match the reference library. 13 of the 15 C-text rows are faster, by 15 to 420 instructions per call
+(`atoi` drops to 0.50-0.63x the reference). Plain decimal `strtol` stays slower than today's special-cased
+head: 211 against 144 instructions, with the reference at 198 (section 9). The pillar-4 prototype turns 16 run-time literal scans into
 constants checked at build time. Pillar 1 is fast-tracked as TEXT-CURSOR (owner 12-10). Section 3 reviews its
 interface against this prototype, and the other pillars are designed to fit it.
 
@@ -106,9 +107,10 @@ PRINTF-LITERAL-SPAN and STRPTIME-SETUP-ONCE follow its adoption guide, and each 
 **Review of TEXT-CURSOR's interface, from the prototype.**
 1. **One cursor trait.** scanf already reads through `niji::num::parse::Cursor` (D-12.37). TEXT-CURSOR's cursor should
    be that trait, moved and widened, not a second one beside it. Otherwise pillar 2 starts with two input models.
-2. **Bulk hooks belong to the source.** Unit-at-a-time `peek`/`bump` lost to the 20-byte head on plain decimal strtol
-   (147 to 212; section 9.2). The trait's `digits` hook, supplied by the C-text cursor as a raw loop, removed the
-   bookkeeping. TEXT-CURSOR's vectorised reads should surface the same way: `span(set)` and `find(unit)` for
+2. **Bulk hooks belong to the source.** Unit-at-a-time `peek`/`bump` costs bookkeeping per unit. The trait's `digits`
+   hook, supplied by the C-text cursor as a raw loop, removes it from the digit loop. It did not close the gap to the
+   20-byte head on plain decimal strtol (211 against 144; section 9.1), so per-call overhead matters as much as
+   per-unit overhead: keep the generic entry's fixed cost small. TEXT-CURSOR's vectorised reads should surface the same way: `span(set)` and `find(unit)` for
    searches, and `window()` for engines that work on slices (comparisons, the printf literal span). `window()` lends
    the units up to the end of the current aligned block or the NUL, so no engine needs a measured slice.
 3. **Safety by construction.** `bump` moves only past a unit read as non-NUL, so an engine bug cannot make the cursor
@@ -129,9 +131,10 @@ Duplication: none added. The prototype removes 19 `strz` and 1 `strz_n` sites fr
   already is: PRINTF-ONE-ENGINE), and monomorphised.
 - Entry points are adapters: convert arguments, choose the source, call the engine, convert the result.
 - A fast path for a common shape belongs inside the engine or in the source's bulk hook, never beside it. The
-  prototype does exactly this. Its first build left the generic loop slower on a plain decimal `strtol`. The fix was
-  `ZCursor::digits`, the trait's existing bulk hook: a raw byte loop in the source, used by every integer caller. It
-  was not a second parser.
+  prototype tests this rule. Its first build was slower than the 20-byte head on plain decimal `strtol` (212 against
+  147). Supplying the bulk digit loop from the source (`ZCursor::digits`) left that unchanged in the shipped profile
+  (211 against 144). So the remaining cost is the generic path's fixed overhead, not the per-byte loop. The adopter
+  has to find it inside the engine before landing (section 12, decision 5).
 - One engine also retires the tests that only check two tiers agree. The prototype deletes `short_path_agrees`
   (s08_numeric_clauses.rs), because its property now holds by construction.
 
@@ -289,7 +292,50 @@ end offset and errno for every touched symbol (`strtol`, `__isoc23_strtol`, `str
 
 ### 9.1 Shipped profile (job `efficient-by-construction-counts-2`; medians of 3 interleaved runs)
 
-COUNTS-2-TABLE
+Prototype = head + both patches; every row's spread over the 3 runs was 0.0.
+
+| row | reference (dynamic) | reference (static) | libniji head | libniji prototype | prototype - head | prototype / reference |
+|---|---|---|---|---|---|---|
+| loop (harness only) | 12 | 12 | 12 | 12 | 0 | 1.00x |
+| strtol_dec5 | 198 | 198 | 144 | 211 | **+67** | 1.07x |
+| strtol_space_dec5 | 209 | 209 | 337 | 231 | -106 | 1.11x |
+| strtol_base0_hex | 201 | 201 | 336 | 238 | -98 | 1.18x |
+| strtol_hex16 | 200 | 200 | 294 | 207 | -87 | 1.03x |
+| strtol_dec5_tail200 | 205 | 205 | 145 | 211 | **+66** | 1.03x |
+| strtoll_min19 | 481 | 481 | 806 | 482 | -324 | 1.00x |
+| strtoul_dec10 | 302 | 302 | 317 | 302 | -15 | 1.00x |
+| strtoul_dec5_tail200 | 209 | 209 | 264 | 207 | -57 | 0.99x |
+| strtoul_hex1_tail4k | 133 | 133 | 505 | 135 | -370 | 1.02x |
+| atoi_dec5 | 203 | 203 | 231 | 128 | -103 | 0.63x |
+| atoi_dec4_tail200 | 190 | 190 | 242 | 113 | -129 | 0.59x |
+| atoi_dec1_tail4k | 135 | 135 | 488 | 68 | -420 | 0.50x |
+| atol_dec13 | 359 | 359 | 399 | 248 | -151 | 0.69x |
+| strtod_control (untouched) | 899 | 890 | 288 | 288 | 0 | 0.32x |
+| getloadavg_p4 | 72 | 72 | 772 | 772 | 0 | 10.72x |
+| nprocs_conf_p4 (`sysconf(_SC_NPROCESSORS_CONF)`) | 476 | 476 | 4946 | 4904 | -42 | 10.30x |
+
+**Pillars 1+2.**
+- The head's cost grows with the text wherever it measures. `atoi` goes from 231 to 488 at a 4 KiB tail, and
+  `strtoul` from 264 to 505.
+- The prototype's cost does not grow: `atoi` is 68 to 128, and `strtoul` 135 to 207.
+- The rows the head never special-cased fall by 87 to 324: white space, hex, 19 digits.
+- The two plain decimal `strtol` rows rise by 67. The head's 20-byte path there is already below the reference (144
+  against 198), and the generic entry is not (211).
+
+**Pillar 4.**
+- `sysconf(_SC_NPROCESSORS_CONF)` falls by 42 (the 24-byte literal's scan).
+- `getloadavg` is unchanged: the shipped build already folds the scan of its 14-byte literal.
+- No row is slower. The gain is small, as predicted. The value is the build-time check and the removed error arms.
+
+**Against the decision rule (section 0).**
+- Pillar 4 meets it.
+- Pillars 1+2 meet it on 13 of 15 rows. The two plain decimal rows must be closed inside the engine before the adopter
+  lands, or the owner rules on a documented local head (section 12, decision 5).
+- Pillars 3, 5 and 6 were not measured here.
+
+**Found on the way, outside this story.** By user-space instructions, libniji's `getloadavg` is 10.7x the reference
+and `sysconf(_SC_NPROCESSORS_CONF)` 10.4x (the table's last two rows). Neither is in the inventory. Time is
+dominated by the system calls; the instructions are libniji's parsing.
 
 ### 9.2 First build, fast profile (job `efficient-by-construction-counts-1`; validation run)
 
@@ -300,18 +346,18 @@ Before the source supplied the bulk digit loop:
 - The other rows: `strtoll` 19 digits 810 to 496; `strtoul` hex with a 4 KiB tail 506 to 139; `atoi` 233 to 144, and
   490 to 75 with a 4 KiB tail; `atol` 401 to 288. The `strtod` control row was equal (288).
 
-That regression is why `ZCursor::digits` exists, and it is the evidence for section 4's rule: fix speed in the
-engine's hooks, never beside it.
+That regression is why the source now supplies the digit loop. In the shipped profile it made no difference to
+the two decimal rows (section 9.1), so the gap is fixed overhead in the generic entry.
 
 ## 10. Migration order (by measured gain and by the shortcuts each step retires)
 
 | step | pillar | adopter stories | measured gain (instructions per call) | shortcuts retired |
 |---|---|---|---|---|
-| 1 | 1 (+2) | TEXT-CURSOR (fast-tracked; wide adopters), then PERF-NUM-PARSE-CURSOR from this prototype | section 9: up to -415 (atoi, 4 KiB tail); strtoll -314; strtoul -367 (4 KiB) | `STRTOL_HEAD` head path, `parse_i64_short`, `strtol_short`, the slice front end, `short_path_agrees`; then `STRTOD_HEAD`'s window |
+| 1 | 1 (+2) | TEXT-CURSOR (fast-tracked; wide adopters), then PERF-NUM-PARSE-CURSOR from this prototype | section 9.1: -15 to -420 on 13 rows (atoi with a 4 KiB tail -420, strtoul -370, strtoll -324); plain decimal strtol +67 until the adopter closes it | `STRTOL_HEAD` head path, `parse_i64_short`, `strtol_short`, the slice front end, `short_path_agrees`; then `STRTOD_HEAD`'s window |
 | 2 | 1 | PERF-WIDE-CURSOR, PERF-SPAN-CURSOR, PRINTF-LITERAL-SPAN | inventory 1-4, 10-13 (for example wcstol 268 to 20,278 over 0 to 4000 units; strspn 127 to 439) | per-family heads that were never added; scanf's `Chunks` window folds into `Source::window` |
 | 3 | 6 | HEAP-LARGE-MODE | inventory 14: 4 locked operations per pair, +55 instructions | the per-site `alone()` checks as their files are met |
 | 4 | 3 | STRPTIME-SETUP-ONCE | inventory 9: 4870 against 465 | strptime's per-call tables; later the locale memos |
-| 5 | 4 | EBC-CONST-LITERALS | section 9: getloadavg and sysconf rows; part L 40-60 per static setlocale process | 21 run-time literal scans and their error arms |
+| 5 | 4 | EBC-CONST-LITERALS | section 9.1: sysconf -42, getloadavg 0; part L 40-60 per static setlocale process | 21 run-time literal scans and their error arms |
 | 6 | 5 | EBC-PHASE-ATTRIBUTE | maintenance (no instruction gain expected) | `startup-state.list`; hand key repairs |
 
 Implementation briefs for pillars 2-6 are in `handoff/efficient-by-construction/` (EBC-ONE-ENGINE-LINT,

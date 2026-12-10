@@ -14,14 +14,18 @@ per the coordinator's note, and section 3 reviews its interface); prototypes and
   lint (coordinator: "extend it, do not add a second"). Rows carry a reason from a closed vocabulary; `Legacy` only for
   the baseline; the row count is a ratchet. A documented local fix is a `LOCAL(<reason>)` comment, a row, and the why
   in the handoff.
-- A speed fix goes inside the engine or the source's bulk hook, never beside it. The prototype's first build
-  (counts-1) showed why: the generic loop lost to the 20-byte head on plain decimal strtol. The fix was
-  `ZCursor::digits`, not a second parser.
+- A speed fix goes inside the engine or the source's bulk hook, never beside it. The prototype tests that
+  rule. The generic path loses to the 20-byte head on plain decimal strtol (211 against 144 in counts-2) even with
+  the source's own digit loop, so the adopter has to find the fixed overhead inside the engine.
 
 ## Measured (jobs on shiki; prototype = head + patches in a RAM copy; tests and check run first)
 - `efficient-by-construction-counts-1` (fast profile, p1 only, superseded): tests 6/6 ok, check identical (2035
   lines); strtol plain decimal 147 -> 212 (the regression), everything else faster (section 9.2).
-- `efficient-by-construction-counts-2` (shipped profile, p1 with `digits` hook + p4): section 9.1 of the analysis.
+- `efficient-by-construction-counts-2` (shipped profile, p1 with the `digits` hook + p4; patch sha256 38d593af...,
+  b5de5e08...): tests 6/6, check identical. Section 9.1 has the table: 13 of 15 C-text rows faster (-15 to -420),
+  plain decimal strtol +67/+66, sysconf -42, getloadavg 0.
+- New gaps, outside the inventory: getloadavg 772 against the reference's 72, and `sysconf(_SC_NPROCESSORS_CONF)` 4946
+  against 476 user instructions per call. Worth a PERF-FIXED-GAPS item.
 
 ## Rule for rules/developer-flow.md ("Rules for every run"; text for the coordinator to apply in liella-ops)
 

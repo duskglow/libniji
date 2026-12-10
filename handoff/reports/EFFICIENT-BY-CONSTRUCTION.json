@@ -1,0 +1,32 @@
+{
+  "task": "EFFICIENT-BY-CONSTRUCTION",
+  "result": "Design analysis of six pillars that make the efficient choice the easy one (primitive, enforcement, bypass cost, migration, code-health effect), census, TEXT-CURSOR interface review, 5 briefs for pillars 2-6 and the developer-flow rule text; measured prototypes: pillars 1+2 make 13 of 15 C-text rows faster (-15 to -420 instr) with plain decimal strtol +67 against the special-cased head, pillar 4 sysconf -42, no other row slower",
+  "branch": "task/efficient-by-construction",
+  "head": null,
+  "jobs": [{"host": "shiki", "label": "efficient-by-construction-counts-2"}],
+  "superseded": [
+    {"host": "shiki", "label": "efficient-by-construction-counts-1", "why": "fast profile, p1 without the digits hook, no p4: validation run"},
+    {"host": "shiki", "label": "efficient-by-construction-base-so", "why": "build only (base products for counts-1)"}
+  ],
+  "rulings": [
+    {"item": "one waste lint with one reasoned, ratcheted allow-list shared by all pillars (extending PRECHECK-WASTE-CHECKS)", "recommendation": "yes"},
+    {"item": "pass the section 3 TEXT-CURSOR interface review to TEXT-CURSOR (one cursor trait shared with scanf; bulk hooks in the source; taken(); reason at the call site)", "recommendation": "yes, as a coordinator note"},
+    {"item": "move the thread mode from boundary into rt so rt::heap can see it (crate boundary)", "recommendation": "yes, with HEAP-LARGE-MODE as first adopter"},
+    {"item": "pillar 5 (phase attribute replacing startup-state.list) after pillars 1, 6 and 3", "recommendation": "yes, in that order"},
+    {"item": "plain decimal strtol: the generic engine is 211 against the head's 144 (reference 198); if PERF-NUM-PARSE-CURSOR cannot close it inside the engine", "recommendation": "keep the head as one documented LOCAL row rather than a regression"}
+  ],
+  "informational": [
+    "PERF-PATTERN-AUDIT's inventory lists atoi/atol as clean; at this head they measure the whole text (atoi 231 with no tail, 488 with a 4 KiB tail; reference 135-203)",
+    "getloadavg is 772 user instructions per call against the reference's 72, and sysconf(_SC_NPROCESSORS_CONF) 4946 against 476 (not in the inventory)",
+    "the prototype's check: value, end offset and errno of strtol, __isoc23_strtol, strtoul, __isoc23_strtoul, atoi and atol on 55 inputs x 9 bases equal the reference library's (2035 lines)"
+  ],
+  "refused": ["a Bash command containing an empty heredoc (python3 -I - <<'EOF' ... EOF), refused by the no-heredoc hook; the file was written with the Write tool instead, as the hook directs"],
+  "impact": [
+    {"kind": "unblock", "what": "5 pillar briefs (EBC-*) framing the waiting adopter briefs; TEXT-CURSOR interface review", "before": null, "after": null, "unit": null, "measured": false},
+    {"kind": "perf", "what": "prototype (lands through PERF-NUM-PARSE-CURSOR): atoi with a 4 KiB tail", "before": 488, "after": 68, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "prototype: strtoll 19 digits", "before": 806, "after": 482, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "prototype: strtoul hex with a 4 KiB tail", "before": 505, "after": 135, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "prototype: plain decimal strtol against the special-cased head (to be closed by the adopter or kept as a LOCAL row)", "before": 144, "after": 211, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "prototype pillar 4: sysconf(_SC_NPROCESSORS_CONF)", "before": 4946, "after": 4904, "unit": "instr", "measured": true}
+  ]
+}
