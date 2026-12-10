@@ -1,0 +1,8 @@
+# DYN-START-INSTR-PROFILE plants (cargo xtask plants)
+lane-mask-7bit | crates/ld/src/elf.rs | lit:const LO8: u64 = 0x00FF_00FF_00FF_00FF; ==> const LO8: u64 = 0x007F_007F_007F_007F; | cargo test -p niji-ld --lib name_hash | msg:name_hash_matches_the_byte_fold.*FAILED|panicked
+partial-word-shift | crates/ld/src/elf.rs | lit:x.wrapping_shl(64u32.wrapping_sub(n.wrapping_mul(8))) ==> x.wrapping_shl(56u32.wrapping_sub(n.wrapping_mul(8))) | cargo test -p niji-ld --test symbols lookup_fast_paths | msg:lookup_fast_paths_answer_as_the_plain_ones.*FAILED|panicked
+whole-word-power | crates/ld/src/elf.rs | lit:h = h.wrapping_mul(POW33[8]).wrapping_add(word_poly(x)); ==> h = h.wrapping_mul(POW33[7]).wrapping_add(word_poly(x)); | cargo test -p niji-ld --lib name_hash | msg:name_hash_matches_the_byte_fold.*FAILED|panicked
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lane-mask-7bit: CAUGHT, caught by niji_ld elf::name_hash_tests::name_hash_matches_the_byte_fold
+# partial-word-shift: CAUGHT, caught by symbols lookup_fast_paths_answer_as_the_plain_ones
+# whole-word-power: CAUGHT, caught by niji_ld elf::name_hash_tests::name_hash_matches_the_byte_fold

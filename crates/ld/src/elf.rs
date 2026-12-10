@@ -1085,6 +1085,108 @@ pub struct Dynamic<'a> {
     pub(crate) elf: Elf<'a>,
 }
 
+/// `33^k` modulo 2^32, `k` from 0 to 8: the GNU hash's multiplier over `k` bytes.
+const POW33: [u32; 9] = [pow33(0), pow33(1), pow33(2), pow33(3), pow33(4), pow33(5), pow33(6), pow33(7), pow33(8)];
+
+/// `33^k` modulo 2^32.
+const fn pow33(k: u32) -> u32 {
+    let (mut p, mut i) = (1u32, 0);
+    while i < k {
+        p = p.wrapping_mul(33);
+        i = i.wrapping_add(1);
+    }
+    p
+}
+
+/// The GNU hash's contribution of the eight bytes of `x` (lowest first, as in memory):
+/// `sum c_i * 33^(7-i)` modulo 2^32. Pairs in 16-bit lanes (`c0 * 33 + c1` is at most 8,670), then
+/// pairs of pairs in 32-bit lanes (at most 9,450,300), then the two halves: no lane carries into the
+/// next, so each multiply is one instruction for all lanes. Zero bytes at the bottom of `x` add
+/// nothing: `x` shifted up by `8 * (8 - n)` gives the sum over its first `n` bytes.
+#[allow(clippy::inline_always)]
+#[inline(always)]
+fn word_poly(x: u64) -> u32 {
+    const LO8: u64 = 0x00FF_00FF_00FF_00FF;
+    const LO16: u64 = 0x0000_FFFF_0000_FFFF;
+    let pairs = (x & LO8).wrapping_mul(33).wrapping_add(x.wrapping_shr(8) & LO8);
+    let quads = (pairs & LO16).wrapping_mul(1089).wrapping_add(pairs.wrapping_shr(16) & LO16);
+    let (lo, hi) = (u32::try_from(quads & 0xFFFF_FFFF).unwrap_or(0), u32::try_from(quads.wrapping_shr(32)).unwrap_or(0));
+    lo.wrapping_mul(1_185_921).wrapping_add(hi)
+}
+
+/// The length of the NUL-terminated string at the start of `rest` and its GNU hash
+/// (`symbols::gnu_hash`), in one pass; `None` without a NUL. Eight bytes at a time
+/// (DYN-START-INSTR-PROFILE): the lowest set bit of `(w - 0x0101..01) & !w & 0x8080..80` marks the
+/// word's first zero byte (a borrow only sets bits above a zero byte). The `n` bytes before it, moved
+/// to the word's top, hash in one step ([`word_poly`]): `h * 33^n + poly`. Byte by byte only where
+/// fewer than eight bytes are left.
+#[allow(clippy::inline_always)]
+#[inline(always)]
+fn name_hash(rest: &[u8]) -> Option<(usize, u32)> {
+    let mut h = 5381u32;
+    let mut done = 0usize;
+    while let Some(w) = rest.get(done..).and_then(<[u8]>::first_chunk::<8>) {
+        let x = u64::from_le_bytes(*w);
+        let zero = x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080;
+        if zero == 0 {
+            h = h.wrapping_mul(POW33[8]).wrapping_add(word_poly(x));
+            done = done.wrapping_add(8);
+            continue;
+        }
+        let n = zero.trailing_zeros().wrapping_shr(3);
+        let k = usize::try_from(n).unwrap_or(0);
+        if let Some(&p) = POW33.get(k).filter(|_| k != 0) {
+            h = h.wrapping_mul(p).wrapping_add(word_poly(x.wrapping_shl(64u32.wrapping_sub(n.wrapping_mul(8)))));
+        }
+        return Some((done.wrapping_add(k), h));
+    }
+    for (n, &c) in rest.get(done..).unwrap_or(&[]).iter().enumerate() {
+        if c == 0 {
+            return Some((done.wrapping_add(n), h));
+        }
+        h = h.wrapping_mul(33).wrapping_add(u32::from(c));
+    }
+    None
+}
+
+#[cfg(test)]
+mod name_hash_tests {
+    /// Covers no spec clause (GNU hash section format: `h = h * 33 + c` from 5381): the word-at-a-time
+    /// hash and length equal the byte fold for every length from 0 to 24, bytes from the whole range
+    /// (above 0x7f too, which the lane bounds must hold), the string followed by eight or more bytes
+    /// (the word path) or by fewer (the byte tail), and bytes after the NUL that must not count.
+    #[test]
+    fn name_hash_matches_the_byte_fold() {
+        let fold = |s: &[u8]| s.iter().fold(5381u32, |h, &c| h.wrapping_mul(33).wrapping_add(u32::from(c)));
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        for len in 0..=24usize {
+            for round in 0..64 {
+                let name: Vec<u8> = (0..len)
+                    .map(|i| {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        let b = u8::try_from(seed & 0xff).unwrap_or(1);
+                        match (round, i % 3) {
+                            (0, _) => 0xff,
+                            (1, _) => 0x80,
+                            (2, 0) => 0x01,
+                            _ => b.max(1),
+                        }
+                    })
+                    .collect();
+                for after in [0usize, 3, 7, 8, 15] {
+                    let mut t = name.clone();
+                    t.push(0);
+                    t.extend((0..after).map(|j| u8::try_from(0xa5 ^ j).unwrap_or(1)));
+                    assert_eq!(super::name_hash(&t), Some((len, fold(&name))), "len {len} round {round} after {after}");
+                }
+                assert_eq!(super::name_hash(&name), None, "no NUL: len {len}");
+            }
+        }
+    }
+}
+
 impl<'a> Dynamic<'a> {
     /// The number of entries, the terminating `DT_NULL` included.
     #[must_use]
@@ -1202,27 +1304,8 @@ impl<'a> Dynamic<'a> {
         let off = u64::from(off);
         let tab = self.strtab.ok_or(ElfError::MissingStrtab)?;
         let rest = usize::try_from(off).ok().and_then(|o| tab.get(o..)).filter(|r| !r.is_empty()).ok_or(ElfError::StringOutOfRange(off))?;
-        let mut h = 5381u32;
-        // Eight bytes at a time while none of them is the NUL (a word holds a zero byte exactly when
-        // `(w - 0x0101..01) & !w & 0x8080..80` is not zero), then byte by byte.
-        let mut done = 0usize;
-        while let Some(w) = rest.get(done..).and_then(<[u8]>::first_chunk::<8>) {
-            let x = u64::from_le_bytes(*w);
-            if x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080 != 0 {
-                break;
-            }
-            for &c in w {
-                h = h.wrapping_mul(33).wrapping_add(u32::from(c));
-            }
-            done = done.wrapping_add(8);
-        }
-        for (n, &c) in rest.get(done..).unwrap_or(&[]).iter().enumerate() {
-            if c == 0 {
-                return rest.get(..done.wrapping_add(n)).map(|s| (s, h)).ok_or(ElfError::StringUnterminated(off));
-            }
-            h = h.wrapping_mul(33).wrapping_add(u32::from(c));
-        }
-        Err(ElfError::StringUnterminated(off))
+        let (len, h) = name_hash(rest).ok_or(ElfError::StringUnterminated(off))?;
+        rest.get(..len).map(|s| (s, h)).ok_or(ElfError::StringUnterminated(off))
     }
 
     /// Whether [`Dynamic::string`] at `off` is `name`, which holds no NUL (the caller's promise), with
