@@ -1,0 +1,20 @@
+{"task": "GATE-TREND-1210",
+ "result": "Replayed the 120 story gates of 12-07..10 on next: tonight's fixes left target selection unchanged (7,317 -> 7,451 targets) and moved 29 of 96 gates off the full xtask suite. Ranked causes; one over-wide with evidence (data files read only by xtask modules select the whole xtask suite: <=20.9 wall-min/day); 4 briefs",
+ "branch": "task/gate-trend-1210",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+  {"item": "XTASK-DOC-READERS: extend #9761's reader narrowing from records/ to docs and data files whose only readers are xtask modules (22 gates/3 days ran the full xtask suite only for these; <=20.9 wall-min/day)", "recommendation": "yes, on #9761's two conditions (path-reader scan, plants both ways)"},
+  {"item": "Per-module narrowing of the xtask suite when xtask code changes (46 gates/3 days, 221 xtask step-min/day, <=56.6 wall-min/day)", "recommendation": "measure first, like #9714 for crates; no code yet"},
+  {"item": "HOT-TEXT-PRODUCTS-COST candidate: run only the harness-dependent hot_text_products tests in the native pass (241 of its 640 CI test-s)", "recommendation": "decide on the measurement in that brief"}
+ ],
+ "informational": [
+  "The trend metric's `gate` label filter counted 11 non-gate jobs (plants/lint/xtask of gate-* stories) of 131 in 3 days (brief TREND-GATE-LABELS)",
+  "keke runs 56% of story gate wall-min; its xtask step median is 25.3 min against 9.5 (mei) and 10.1 (shiki)",
+  "BOUNDARY-TEST-REACH (ruling #9714, 12-09) was never submitted; refreshed as BOUNDARY-TEST-REACH-2"
+ ],
+ "refused": ["Two Bash commands with heredocs (writing bin/xt.py; patching bin/an3.py) were refused by the no-heredoc hook; per the hook's instruction the files were written with the Write/Edit tools"],
+ "impact": [
+  {"kind": "perf", "what": "story gate wall-min/day, XTASK-DOC-READERS (upper bound, W model)", "before": 930, "after": 909, "unit": "gate wall-min/day", "measured": false},
+  {"kind": "tooling", "what": "cause ranking and 4 briefs for the story gate trend", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
