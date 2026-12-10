@@ -433,7 +433,7 @@ mod tests {
     // no spec clause: tooling (STARTUP-PAIR-DETERMINISTIC, D-X.224). The counted children of `cbench_startup` exec at
     // the layout their run asks for: randomisation off for the judged runs (whatever the parent's), on for the
     // reported ones (even under a parent with it off, `setarch -R`). The program is built against the host's C
-    // library (the fork/exec path is the bench's own code); with CBENCH_STARTUP_CHILD=layout each counted child
+    // library (the fork/exec path is the bench's own code); with CBENCH_STARTUP_CHILD naming the layout expected, each counted child
     // checks its own persona and the run fails on a mismatch, with or without a usable perf counter.
     #[test]
     fn counted_children_exec_at_the_layout_their_run_asks_for() {
@@ -458,7 +458,7 @@ mod tests {
                 } else {
                     Command::new(&exe)
                 };
-                let o = cmd.env_clear().env("PATH", "/usr/bin:/bin").envs(counted_env("startup_instr_c,startup_instr_setloc", aslr)).env("CBENCH_STARTUP_CHILD", "layout").output().unwrap();
+                let o = cmd.env_clear().env("PATH", "/usr/bin:/bin").envs(counted_env("startup_instr_c,startup_instr_setloc", aslr)).env("CBENCH_STARTUP_CHILD", if aslr { "random-layout" } else { "fixed-layout" }).output().unwrap();
                 assert!(
                     o.status.success(),
                     "aslr {aslr}, parent fixed {parent_fixed}: {:?} {}",

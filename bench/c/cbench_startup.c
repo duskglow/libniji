@@ -190,10 +190,11 @@ static double instr_row(const char *name, char *mode, char **envp, int kernel)
     double best_ns = 1e300, best_instr = -1.0;
     const char *aslr = getenv("CBENCH_STARTUP_ASLR");
     int fixed = !(aslr && aslr[0] == '1');
-    /* The layout check (xtask startpair tests): every counted child runs a mode that checks its own layout. */
-    const char *check = getenv("CBENCH_STARTUP_CHILD");
-    if (check && strcmp(check, "layout") == 0)
-        mode = fixed ? "fixed-layout" : "random-layout";
+    /* The layout check (xtask startpair tests): CBENCH_STARTUP_CHILD=fixed-layout or random-layout, the layout the
+     * check expects; every counted child then runs that mode, which checks its own layout. */
+    char *check = getenv("CBENCH_STARTUP_CHILD");
+    if (check && (strcmp(check, "fixed-layout") == 0 || strcmp(check, "random-layout") == 0))
+        mode = check;
     for (int r = 0; r < 5; r++) {
         int pfd[2];
         if (pipe(pfd) != 0)
@@ -289,7 +290,7 @@ int main(int argc, char **argv)
             volatile wint_t c = 0xE9;
             return iswalpha(c) && towupper(c) == 0xC9 && wcwidth((wchar_t)c) == 1 ? 0 : 3;
         }
-        /* The layout check's children (CBENCH_STARTUP_CHILD=layout): 0 when this process runs at the layout its
+        /* The layout check's children (CBENCH_STARTUP_CHILD): 0 when this process runs at the layout its
          * counted row asked for. Tested after every counted mode, so none of them runs these compares. */
         if (strcmp(argv[1], "fixed-layout") == 0 || strcmp(argv[1], "random-layout") == 0) {
             int p = personality(0xffffffff);
