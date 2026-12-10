@@ -405,7 +405,7 @@ def main() -> int:
         # in-file unit tests (`#[cfg(test)] mod x { ... }` and `#[test] fn`) are test code, not src
         test_ranges = []
         if rust:
-            for m in re.finditer(r"#\[cfg\(test\)\]\s*(pub(\([a-z]+\))?\s+)?mod\s+\w+\s*\{", code):
+            for m in re.finditer(r"#\[cfg\(test\)\]\s*(#\[[^\]]*\]\s*)*(pub(\([a-z]+\))?\s+)?mod\s+\w+\s*\{", code):
                 e = match_brace(code, m.end() - 1)
                 if e > 0:
                     test_ranges.append((code.count("\n", 0, m.start()) + 1, code.count("\n", 0, e) + 1))
