@@ -539,38 +539,45 @@ unsafe impl GlobalAlloc for Niji {
 // `thread::init_initial`) are the only writers; both run at most once, on the initial thread,
 // before any other thread exists.
 // A static program's route is decided by its link (ruling #7583, owner #10296: keyed on
-// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word's initial value is [`REALLOC_OWN`]` - 1`. libc.a
+// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word's initial value is [`REALLOC_OWN`]'s address,
+// with no arithmetic on it (rustc 1.99 drops an offset outside the symbol's object from a constant
+// initialiser: `&SYM - 1` became `&SYM`, and LLVM may treat such an offset as poison). libc.a
 // defines `realloc` only in a member of its own, a `jmp` to the library's `realloc` that also
-// defines `REALLOC_OWN` as `RESERVE_OPEN + 2` (`cargo xtask so`, `REALLOC_MEMBER`): a program that
-// does not define `realloc` pulls that member and starts closed, as every dynamic start does
-// (libc.so.6's link defines the same value); one that defines it (every replacement of the family
-// the GNU C Library manual describes provides `realloc`) leaves the weak reference 0 and starts
-// routed (`0 - 1`). No instruction runs for the decision; `open_own_fast` then opens the closed
-// state as in every start.
+// defines `REALLOC_OWN` as `RESERVE_OPEN + 1`, the closed state (`cargo xtask so`,
+// `REALLOC_MEMBER`): a program that does not define `realloc` pulls that member and starts closed,
+// as every dynamic start does (libc.so.6's link defines the same value); in one that defines it
+// (every replacement of the family the GNU C Library manual describes provides `realloc`) the
+// static anchor's weak all-ones definition stands (machine/entry.S) and the start is routed. No
+// instruction runs for the decision; `open_own_fast` then subtracts one as in every start.
 
 /// [`RESERVE_LAST`] with the allocation fast path open: the offset of the last 8-byte slot of the
 /// reserve.
 const RESERVE_OPEN: usize = RESERVE - 8;
 
 #[cfg(feature = "runtime")]
+// UNSAFE(extern): Rust cannot name a symbol the link defines without declaring it; only its
+// address is taken (a link-time constant), never a byte read at it.
+#[allow(unsafe_code)]
 unsafe extern "C" {
-    /// An absolute symbol at `RESERVE_OPEN + 2` where libc.a's `realloc` member is linked (and in
-    /// libc.so.6's link); a weak reference in libc.a (`cargo xtask so` weakens it), so 0 in a
-    /// static program that defines `realloc`. Only its address is used, never a byte at it.
+    /// An absolute symbol: `RESERVE_OPEN + 1` (closed) where libc.a's `realloc` member is linked
+    /// and in libc.so.6's link; all ones (routed) from the static anchor's weak definition in a
+    /// static program that defines `realloc`. A weak reference in libc.a (`cargo xtask so` weakens
+    /// it). Only its address is used, never a byte at it.
     #[link_name = "__niji_realloc_own"]
     safe static REALLOC_OWN: u8;
 }
 
-/// [`REALLOC_OWN`]'s address where it is defined: one above the closed state. `cargo xtask so`
-/// gives the link this value (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a test there reads this line).
+/// [`REALLOC_OWN`]'s address where libc.a's `realloc` member or libc.so.6 defines it: the closed
+/// state. `cargo xtask so` gives the link this value (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a
+/// test there reads this line).
 #[cfg(feature = "runtime")]
-const REALLOC_OWN_VALUE: usize = 0xfffa;
+const REALLOC_OWN_VALUE: usize = 0xfff9;
 #[cfg(feature = "runtime")]
-const _: () = assert!(REALLOC_OWN_VALUE == RESERVE_OPEN + 2);
+const _: () = assert!(REALLOC_OWN_VALUE == RESERVE_OPEN + 1);
 
-/// [`RESERVE_LAST`]'s initial value: `REALLOC_OWN - 1`, a link-time constant (above).
+/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN`]'s address, a link-time constant (above).
 #[cfg(feature = "runtime")]
-const RESERVE_FIRST: *mut u8 = (&raw const REALLOC_OWN).cast_mut().wrapping_sub(1);
+const RESERVE_FIRST: *mut u8 = (&raw const REALLOC_OWN).cast_mut();
 /// [`RESERVE_LAST`]'s initial value outside the libc product: closed.
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);

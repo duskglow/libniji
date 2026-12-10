@@ -1935,15 +1935,17 @@ const REALLOC_MEMBER: &str = "niji-realloc.o";
 /// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
 /// initial value plus one (crates/boundary/src/heap.rs `REALLOC_OWN`).
 pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
-/// Its value, one above the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 2`), which
+/// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
 /// `realloc_own_value_matches_the_heap` keeps equal to this.
-pub const REALLOC_OWN_VALUE: u64 = 0xfffa;
+pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
 
 /// D-X.220: makes a static program's link decide its allocation route. In the published `archive`,
-/// the member defining `realloc` (weak, the Rust crate's) keeps the definition under the library's
-/// own name `__niji_libc_realloc` (strong) and loses `realloc` itself (objcopy refuses if a relocation
-/// of that member names `realloc`: its calls would no longer reach a replacement); every reference to
-/// [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
+/// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
+/// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
+/// `heap::entry_points`, MALLOC_TRACE's caller search, which wants the body a frame runs in, not the
+/// thunk, a `jmp` that leaves no frame); a call (any other relocation type) is an error, as it would
+/// no longer reach a replacement. Every reference to [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
 /// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
 /// leaves `realloc` undefined. Anything else found before or after is an error.
 fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
@@ -1985,10 +1987,21 @@ fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(),
         let obj = work.join(m);
         let mut c = Command::new(&objcopy);
         if m == dm {
-            let rows = symbols_of(&obj)?;
-            let Some((_, _, _, ndx, value)) = rows.iter().find(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") else { return Err(format!("{m}: no weak function realloc")) };
-            let Some(sec) = sections_of(&obj)?.get(ndx).cloned() else { return Err(format!("{m}: realloc in section {ndx}, which has no name")) };
-            c.arg(format!("--add-symbol={own}={sec}:0x{value},global,function")).arg("--strip-symbol=realloc");
+            if !symbols_of(&obj)?.iter().any(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") {
+                return Err(format!("{m}: no weak function realloc"));
+            }
+            // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
+            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let calls: Vec<&str> = text
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2).is_some_and(|v| v.split(['+', '-']).next() == Some("realloc")))
+                .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
+                .collect();
+            if !out.status.success() || !calls.is_empty() {
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.220)"));
+            }
+            c.arg(format!("--redefine-sym=realloc={own}"));
         }
         if refs.contains(m) {
             c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
@@ -2000,7 +2013,7 @@ fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(),
     run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
     let defined = nm(&["--defined-only"])?;
     let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
-    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "T"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
     for (name, m, k) in want {
         if got(name) != [(m.to_string(), k.to_string())] {
             return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.220)", archive.display(), got(name)));
