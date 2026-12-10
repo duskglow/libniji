@@ -361,12 +361,13 @@ fn narrow_one(copy: &Path, repo: &crate::affected::Repo, cmd: &str) -> Option<cr
 }
 
 /// SO-MUTANT-PRODUCTS: the products a partial build left in `copy` ([`crate::so::BASELINE_LIST`]) that `reads` (the
-/// watcher's paths below `target/niji`) holds; `Err` when the list cannot be read.
+/// watcher's paths below `target/niji`) holds, and every open the watcher could not place (`?<name>`: it may be one);
+/// `Err` when the list cannot be read.
 fn stale_reads(copy: &Path, reads: &[String]) -> Result<Vec<String>, String> {
     let list = copy.join("target/niji").join(crate::so::BASELINE_LIST);
     let text = fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
     let left: std::collections::BTreeSet<&str> = text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect();
-    Ok(reads.iter().filter(|r| left.contains(r.as_str())).cloned().collect())
+    Ok(reads.iter().filter(|r| r.starts_with('?') || left.contains(r.as_str())).cloned().collect())
 }
 
 /// `Repo` leaves xtask's own crate out (it is the tool, not a product crate), so an xtask test target is judged here
@@ -1921,10 +1922,17 @@ mod tests {
     #[test]
     fn a_plant_is_narrowed_to_the_groups_its_test_targets_name() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let cmds = ["cargo test -p niji-ld --test runpath_search", "cargo test -p niji-ld --lib", "cargo test -p niji-ld", "cargo xtask so && cargo test -p niji-ld --test runpath_search"];
+        let cmds = [
+            "cargo test -p niji-ld --test runpath_search",
+            "cargo test -p niji-ld --lib",
+            "cargo test -p niji-ld",
+            "cargo xtask so && cargo test -p niji-ld --test runpath_search",
+            "cargo test -p niji-ld --lib --test runpath_search",
+        ];
         let plants: Vec<Plant> = cmds.iter().map(|c| parse_plants(&format!("x | crates/ld/src/tls.rs | lit:a ==> b | {c} | msg:x\n")).unwrap().remove(0)).collect();
-        assert_eq!(plants_narrow(&root, &plants), [Some("libc,ld".to_string()), None, None, None]);
-        assert_eq!(crate::so::Products::parse("ld,libc").unwrap().to_string(), "libc,ld");
+        assert_eq!(plants_narrow(&root, &plants), [Some("libc,ld".to_string()), None, None, None, None]);
+        // Every set holds libc (the other products link against it).
+        assert_eq!(crate::so::Products::parse("ld").unwrap().to_string(), "libc,ld");
         assert!(crate::so::Products::parse("libc,").is_err() && crate::so::Products::parse("lib").is_err());
     }
 
