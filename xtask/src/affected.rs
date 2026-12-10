@@ -286,6 +286,9 @@ pub struct Repo {
     crates: Vec<Crate>,
     /// GATE-TIER-3: the files of the `tests/` support directories some target names (path -> text).
     support_texts: BTreeMap<String, String>,
+    /// SELECT-CORE-SUPPORT-HELPER: every Rust file of the `tests/` support directories some target names (relative
+    /// paths), used or not: such a file that no target compiles selects none of its crate's targets (`support_users`).
+    support_rust: BTreeSet<String>,
     /// Transitive dependencies per crate name (dev-dependencies included).
     closure: BTreeMap<String, BTreeSet<String>>,
     nodes: Vec<Node>,
@@ -1215,6 +1218,7 @@ impl Repo {
         let mut nodes = Vec::new();
         let mut targets = Vec::new();
         let mut support_texts = BTreeMap::new();
+        let mut support_rust = BTreeSet::new();
         for c in crates.iter().filter(|c| c.dir != "xtask") {
             let cdir = root.join(&c.dir);
             // Nodes: top-level modules of src (one per file of boundary's `posix/`).
@@ -1336,6 +1340,7 @@ impl Repo {
                 let products = names_products(&text);
                 targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs, name, support, products, text, own, uses });
             }
+            support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rs")).cloned());
         }
         // GATE-TIER-2: the C entry points and the modules each one's body names.
         let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
@@ -1447,7 +1452,7 @@ impl Repo {
         }
         examples.sort();
         let abi_sections = read(&root.join("spec/symbols.tsv")).lines().skip(1).filter_map(|l| { let mut c = l.split('\t'); Some((c.next()?.to_string(), c.next()?.parse().ok()?)) }).collect();
-        Repo { crates, support_texts, closure, nodes, targets, conf, hubs, test_only, image,csys, entries, entry_hubs, csys_refs, abi_sections, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok(), entry_diff: fs::read_to_string(root.join(".changed.abi")).ok(), entry_texts: ENTRY_TABLES.iter().filter_map(|f| fs::read_to_string(root.join(f)).ok().map(|t| (f.to_string(), t))).collect() }
+        Repo { crates, support_texts, support_rust, closure, nodes, targets, conf, hubs, test_only, image,csys, entries, entry_hubs, csys_refs, abi_sections, hdr_diff: fs::read_to_string(root.join(".changed.hdr")).ok(), fits: fit_files(root), xtask_texts, examples, xtask_diff: fs::read_to_string(root.join(".changed.xtask")).ok(), entry_diff: fs::read_to_string(root.join(".changed.abi")).ok(), entry_texts: ENTRY_TABLES.iter().filter_map(|f| fs::read_to_string(root.join(f)).ok().map(|t| (f.to_string(), t))).collect() }
     }
 
     /// The module of the graph a source path belongs to, `(crate, module)`, as `classify_path` names it.
@@ -3767,14 +3772,19 @@ fn support_edges<'c>(text: &str, cands: &[&'c str]) -> Option<Vec<&'c str>> {
 
 /// AFFECTED-SELECTION-FOLLOWUPS: the targets of `krate` that compile a Rust file `f` of a `tests/` support directory
 /// `parts[0]` (`Target::uses` holds it), with every target naming the directory whose `uses` cannot be told. `None`
-/// (every target naming the directory, as before) for a non-Rust file, or a file no target is known to compile (a
-/// new file, or one only something else reads).
+/// (every target naming the directory, as before) for a non-Rust file, or a file not in the tree that no target is
+/// known to compile (deleted or renamed: a target may still include it by its old path).
+///
+/// SELECT-CORE-SUPPORT-HELPER: a file in the tree (`Repo::support_rust`) that no target compiles selects only the
+/// targets whose `uses` cannot be told (often none): core's `support/verdict.rs`, included only by niji-math's tests
+/// (selected by path elsewhere), selected all 154 core targets before. `uses` is read from the tree at selection
+/// time, so a target that starts compiling the file is selected the day it does.
 fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -> Option<BTreeSet<String>> {
     if parts.len() < 2 || !f.ends_with(".rs") {
         return None;
     }
     let naming = || repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]));
-    if !naming().any(|t| t.uses.as_ref().is_some_and(|u| u.contains(f))) {
+    if !repo.support_rust.contains(f) && !naming().any(|t| t.uses.as_ref().is_some_and(|u| u.contains(f))) {
         return None;
     }
     Some(naming().filter(|t| t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect())
@@ -8365,6 +8375,42 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         assert_eq!(support_edges("include!(concat!(env!(\"D\"), x));\n", &c), Some(vec![]), "a literal in the line: read as names");
         assert_eq!(support_edges("include!(path!());\n", &c), None, "an include without a literal: cannot be told");
         assert_eq!(support_edges("mod sup;\n", &c), None, "a directory module without mod.rs: cannot be told");
+    }
+
+    // SELECT-CORE-SUPPORT-HELPER red-before-green (no spec clause): a Rust file of a support directory that no target of
+    // its crate compiles selects none of them (only those whose includes cannot be followed); another crate's tests that
+    // include it by path still run. Before: `support/verdict.rs` and `support/verdict_programs.rs` (no core target
+    // compiles either; niji-math's tests include `verdict.rs`) selected all 154 core targets. A target that starts
+    // compiling the file is selected the day it does; a file not in the tree (deleted, renamed) keeps the directory rule.
+    #[test]
+    fn direct_tier_selects_no_core_target_for_a_support_file_none_compiles() {
+        let repo = repo();
+        let naming = |r: &Repo| r.targets.iter().filter(|t| t.krate == "niji" && t.support.contains("support")).map(|t| t.name.clone()).collect::<BTreeSet<_>>();
+        let core = |s: &Selection| s.tests.keys().filter(|(k, _)| k == "niji").map(|(_, n)| n.clone()).collect::<BTreeSet<_>>();
+        for f in ["crates/core/tests/support/verdict.rs", "crates/core/tests/support/verdict_programs.rs"] {
+            assert!(repo.support_rust.contains(f), "{f}: a support file in the tree");
+            let untold: BTreeSet<String> = repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains("support") && t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect();
+            let d = tier(&[f], Tier::Direct);
+            assert_eq!(core(&d), untold, "{f}: the core targets selected are those that compile it or cannot be told");
+            assert!(untold.len() * 10 < naming(repo).len(), "{f}: {} of {} core targets", untold.len(), naming(repo).len());
+        }
+        let v = tier(&["crates/core/tests/support/verdict.rs"], Tier::Direct);
+        assert!(v.tests.keys().any(|(k, _)| k == "niji-math"), "niji-math's tests including verdict.rs by path: {:?}", v.tests.keys().collect::<Vec<_>>());
+        // A new test that starts using the helper: its `uses`, read by `support_edges` from its source, holds the file.
+        let f = "crates/core/tests/support/verdict.rs";
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
+        let cands: Vec<&str> = r.support_rust.iter().filter(|p| p.starts_with("crates/core/tests/support/")).map(String::as_str).collect();
+        let uses = support_edges("#[path = \"support/verdict.rs\"]\nmod verdict;\n", &cands).map(|u| u.into_iter().map(String::from).collect::<BTreeSet<_>>());
+        assert_eq!(uses.as_ref().map(|u| u.iter().map(String::as_str).collect::<Vec<_>>()), Some(vec![f]));
+        r.targets.push(Target { krate: "niji".into(), name: "new_verdict_user".into(), sections: BTreeSet::new(), refs: BTreeSet::new(), support: BTreeSet::from(["support".to_string()]), products: false, text: String::new(), own: 0, uses });
+        let s = select_tier(&r, &[f.to_string()], Tier::Direct);
+        assert!(core(&s).contains("new_verdict_user"), "a new user of {f} is selected: {:?}", core(&s));
+        assert!(core(&s).len() * 10 < naming(&r).len(), "and only the users: {} of {}", core(&s).len(), naming(&r).len());
+        // Not in the tree (deleted or renamed), so a target may still include it by its old path: every target naming
+        // the directory.
+        r.targets.pop();
+        r.support_rust.remove(f);
+        assert_eq!(core(&select_tier(&r, &[f.to_string()], Tier::Direct)), naming(&r), "{f} deleted: the directory rule");
     }
 
     // GATE-TIER-3 red-before-green: a sectionless core module does not pull in other sections' programs through
