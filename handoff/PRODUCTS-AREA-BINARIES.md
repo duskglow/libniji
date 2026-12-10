@@ -134,7 +134,19 @@ Leg 3 jobs (shiki, head 7dd535628): gate `products-area-binaries-2-gate-3` rc 0 
 `products-area-binaries-2-counts-3` rc 0, precheck GREEN. Selection (`affected --list --files`): a system module selects
 itself only, `system/main.rs` all 14 modules, `support/timeout.rs` the modules that include it (system and text seen) and the niji targets that do.
 
-EXACT NEXT STEP: leg 4 (`image`) below, from this branch's head. Also still open: the plants judge for an area name.
+`products-area-binaries-2-test-3` rc 0 (head 067ac7440, 933 passed, 1 skipped).
+
+EXACT NEXT STEP (ruling #10350, 12-10): FIRST merge origin/next into this branch (the one named merge; `git merge
+origin/next`, no rebase). `git merge-tree` at 067ac7440 showed two conflicts: (1) `xtask/src/affected.rs` in
+`docs_read_by_code_select_their_readers`: keep next's new comment (XTASK-DOC-READERS, D-X.219) and this branch's
+`has(&s, crate::products_area::PACKAGE, "patterns_products")`; (2) `crates/core/tests/support/skip_note.rs`: next added
+HOT-TEXT-COUNTS-ON-PASS `bounded`/`bounded_line` and a `note(kind, body)` that names the test EXECUTABLE in
+`<kind> <test binary>: ...` lines; this branch names the test set (the module in an area, `test_set(module_path!())` /
+`SET`). Carry the module naming into next's COUNT and SKIPPED lines (an area binary would otherwise print
+`COUNT text:`), check what reads COUNT lines (`cargo xtask nextest`'s WARN summary, xtask/src/nextest.rs) still
+matches, then clippy, static, re-gate (direct tier) and plants on the merged head. Next also changed
+`hot_text_products.rs` (HOT-TEXT-TRACE-SPLIT-2: its four traces are tests of their own) and `iconv_reloc_products.rs`:
+leg 4 (`image`) moves them from the merged tree. Still open: the plants judge for an area name.
 
 ## Open questions
 
