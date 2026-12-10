@@ -656,7 +656,7 @@ fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
     let copies = copies.unwrap_or_else(|| {
         let limit = ram_limit();
         let cpus = std::thread::available_parallelism().map_or(1, usize::from);
-        let n = auto_copies(limit, cpus, plants.len());
+        let n = auto_copies(limit, cpus, plants.len(), || plants_read_products(root, &plants).contains(&true));
         let gib = |b: u64| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64);
         println!("plants: --copies auto: {n} (RAM this job may use: {}; one copy needs up to {}; {cpus} CPUs, {} plants; --copies <n> overrides)", limit.map_or("unknown".into(), gib), gib(COPY_PEAK_BYTES), plants.len());
         n
@@ -1228,13 +1228,32 @@ pub const SPLIT_CPUS: usize = 8;
 /// 1433 s in one (handoff/PLANTS-WARM-COPY.md), so two copies from 6 plants on.
 pub const SPLIT_PLANTS: usize = 5;
 
+/// PLANTS-COPIES-WIDE: the most copies `--copies auto` runs. On a 12-CPU slot (warm copies, 13 plants that read no
+/// products) three copies took 19% and 43% less wall time than two in two rounds, four took 14% and 25% more than
+/// three (handoff/PLANTS-COPIES-WIDE.md), so auto stops at three. With a plant that reads the products, the copy that
+/// builds them was the longest at two copies and three took 6% more on a quiet host, so auto then keeps two.
+pub const AUTO_MAX_COPIES: usize = 3;
+
+/// PLANTS-COPIES-WIDE: past two copies, auto gives each copy at least this many of the slot's CPUs ...
+pub const CPUS_PER_COPY: usize = 4;
+
+/// PLANTS-COPIES-WIDE: ... and at least this many of the file's plants (a copy's baseline must be shared by enough
+/// plants to pay).
+pub const PLANTS_PER_COPY: usize = 3;
+
 /// PLANTS-COPIES: how many copies `--copies auto` (the default) runs, given the RAM this job may use (`None`: unknown),
 /// the CPUs it may use and the plants in the file: two when that RAM holds two copies at [`COPY_PEAK_BYTES`] each, the
 /// file has two plants or more, and (PLANTS-WARM-COPY) the slot has [`SPLIT_CPUS`] CPUs or the file more than
-/// [`SPLIT_PLANTS`] plants; else one (a serial run).
-pub fn auto_copies(limit: Option<u64>, cpus: usize, plants: usize) -> usize {
+/// [`SPLIT_PLANTS`] plants; else one (a serial run). Where two qualify (PLANTS-COPIES-WIDE), the smallest of the
+/// copies that RAM holds, the CPUs over [`CPUS_PER_COPY`], the plants over [`PLANTS_PER_COPY`] and [`AUTO_MAX_COPIES`],
+/// when that is more than two and no plant reads the products (`reads_products`, asked only then).
+pub fn auto_copies(limit: Option<u64>, cpus: usize, plants: usize, reads_products: impl FnOnce() -> bool) -> usize {
     match limit {
-        Some(l) if l >= 2 * COPY_PEAK_BYTES && plants >= 2 && (cpus >= SPLIT_CPUS || plants > SPLIT_PLANTS) => 2,
+        Some(l) if l >= 2 * COPY_PEAK_BYTES && plants >= 2 && (cpus >= SPLIT_CPUS || plants > SPLIT_PLANTS) => {
+            let ram = usize::try_from(l / COPY_PEAK_BYTES).unwrap_or(usize::MAX);
+            let n = ram.min(cpus / CPUS_PER_COPY).min(plants / PLANTS_PER_COPY).min(AUTO_MAX_COPIES).max(2);
+            if n > 2 && reads_products() { 2 } else { n }
+        }
         _ => 1,
     }
 }
@@ -2623,19 +2642,31 @@ mod tests {
     }
 
     // no spec clause (PLANTS-COPIES): auto runs two copies only when the job's RAM holds two at the measured peak, and
-    // (PLANTS-WARM-COPY) only when the slot's CPUs or the file's plants make the split pay
+    // (PLANTS-WARM-COPY) only when the slot's CPUs or the file's plants make the split pay; (PLANTS-COPIES-WIDE) three when
+    // each copy gets 4 CPUs and 3 plants and no plant reads the products, never more
     #[test]
     fn auto_copies_follows_the_ram_limit() {
         let big = SPLIT_CPUS;
-        assert_eq!(auto_copies(None, big, 9), 1);
-        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), big, 9), 1);
-        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES), big, 9), 2);
-        assert_eq!(auto_copies(Some(u64::MAX), big, 9), 2);
-        assert_eq!(auto_copies(Some(u64::MAX), big, 1), 1, "one plant needs one copy");
+        assert_eq!(auto_copies(None, big, 9, || false), 1);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), big, 9, || false), 1);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES), big, 9, || false), 2);
+        assert_eq!(auto_copies(Some(u64::MAX), big, 9, || false), 2, "8 CPUs give two copies 4 each, not three");
+        assert_eq!(auto_copies(Some(u64::MAX), big, 1, || false), 1, "one plant needs one copy");
+        // PLANTS-COPIES-WIDE: a third copy needs the RAM for three, 4 CPUs and 3 plants each; never a fourth.
+        let wide = 3 * CPUS_PER_COPY;
+        assert_eq!(auto_copies(Some(3 * COPY_PEAK_BYTES), wide, 3 * PLANTS_PER_COPY, || false), 3);
+        assert_eq!(auto_copies(Some(3 * COPY_PEAK_BYTES - 1), wide, 3 * PLANTS_PER_COPY, || false), 2, "RAM for two only");
+        assert_eq!(auto_copies(Some(u64::MAX), wide - 1, 3 * PLANTS_PER_COPY, || false), 2, "fewer than 4 CPUs a copy");
+        assert_eq!(auto_copies(Some(u64::MAX), wide, 3 * PLANTS_PER_COPY - 1, || false), 2, "fewer than 3 plants a copy");
+        assert_eq!(auto_copies(Some(u64::MAX), 4 * CPUS_PER_COPY, 4 * PLANTS_PER_COPY, || false), AUTO_MAX_COPIES);
+        assert_eq!(auto_copies(Some(u64::MAX), 64, 100, || false), 3, "at most three");
+        assert_eq!(auto_copies(Some(u64::MAX), wide, 50, || true), 2, "a copy that builds the products keeps two");
+        assert_eq!(auto_copies(Some(u64::MAX), big, 50, || panic!("asked")), 2, "the products are judged only for a third copy");
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), wide, 50, || false), 1, "RAM still decides first");
         // A small slot: one copy up to SPLIT_PLANTS plants, two past it.
-        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS), 1);
-        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS + 1), 2);
-        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), SPLIT_CPUS - 1, 50), 1, "RAM still decides first");
+        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS, || false), 1);
+        assert_eq!(auto_copies(Some(u64::MAX), SPLIT_CPUS - 1, SPLIT_PLANTS + 1, || false), 2);
+        assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), SPLIT_CPUS - 1, 50, || false), 1, "RAM still decides first");
     }
 
     // no spec clause (PLANTS-COPIES): the RAM a job may use is the smallest of the role budget, every cgroup's
@@ -2660,7 +2691,7 @@ mod tests {
         fs::write(&file, format!("d1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:WRONG-ANSWER\n")).unwrap();
         let args = |c: &str| vec![file.display().to_string(), "--dir".into(), dir.display().to_string(), "--copies".into(), c.to_string()];
         assert_eq!(parse_args(&src, &args("2")).unwrap().copies, 2);
-        assert!((1..=2).contains(&parse_args(&src, &args("auto")).unwrap().copies));
+        assert!((1..=AUTO_MAX_COPIES).contains(&parse_args(&src, &args("auto")).unwrap().copies));
         for bad in ["0", "9", "two"] {
             assert!(parse_args(&src, &args(bad)).is_err(), "--copies {bad} accepted");
         }

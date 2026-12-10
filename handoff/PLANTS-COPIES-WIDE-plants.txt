@@ -1,0 +1,8 @@
+# PLANTS-COPIES-WIDE: plants for auto_copies' third copy (xtask/src/plants.rs).
+max-four | xtask/src/plants.rs | lit:pub const AUTO_MAX_COPIES: usize = 3; ==> pub const AUTO_MAX_COPIES: usize = 4; | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:at most three
+products-ignored | xtask/src/plants.rs | lit:if n > 2 && reads_products() { 2 } else { n } ==> n | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:a copy that builds the products keeps two
+products-asked-always | xtask/src/plants.rs | lit:if n > 2 && reads_products() { 2 } ==> if reads_products() && n > 2 { 2 } | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:asked
+cpus-per-copy-three | xtask/src/plants.rs | lit:pub const CPUS_PER_COPY: usize = 4; ==> pub const CPUS_PER_COPY: usize = 3; | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:fewer than 4 CPUs a copy
+plants-unbounded | xtask/src/plants.rs | lit:.min(plants / PLANTS_PER_COPY) ==>  | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:fewer than 3 plants a copy
+ram-unbounded | xtask/src/plants.rs | lit:ram.min(cpus / CPUS_PER_COPY) ==> (cpus / CPUS_PER_COPY) | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:RAM for two only
+no-floor-of-two | xtask/src/plants.rs | lit:.min(AUTO_MAX_COPIES).max(2); ==> .min(AUTO_MAX_COPIES); | cargo test -p xtask --bin xtask plants::tests::auto_copies | msg:auto_copies_follows_the_ram_limit.*FAILED|panicked
