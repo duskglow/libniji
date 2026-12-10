@@ -125,6 +125,8 @@ dependencies = [
  "niji",
  "niji-boundary",
  "niji-kernel",
+ "niji-math",
+ "niji-mathtools",
 ]
 
 [[package]]
