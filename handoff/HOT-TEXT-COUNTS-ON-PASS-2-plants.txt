@@ -1,0 +1,8 @@
+# HOT-TEXT-COUNTS-ON-PASS-2 plants (cargo xtask plants): rulings #9998 (exact ratchet rows print `at its ratchet`, not
+# a near edge) and #9999 (only bins some counted mode runs are warned).
+# Not planted: `report_bound`'s choice between ratchet and bounded lines in hot_text_products.rs. Its callers are the
+# product-measuring tests, which assert the bounds, not the printed line; the gate's summary shows it (no WARN for the
+# ratchet rows).
+bins-modeless-warned | xtask/src/binbudget.rs | lit:< w && !lb.modes().is_empty() { ==> < w { | cargo test -p xtask -- binbudget::tests::a_bin_within_one_percent | msg:a_bin_within_one_percent.*(FAILED|panicked)
+ratchet-as-headroom | crates/core/tests/support/skip_note.rs | lit:let Some(under) = bound.checked_sub(value) else { ==> let Some(under) = bound.checked_sub(value).filter(|_| false) else { | cargo test -p niji --test skip_note_visible | msg:a_bounded_count_shows_its_headroom.*(FAILED|panicked)
+parse-drops-exact | crates/core/tests/hot_text_products.rs | lit:rows.push((key, values, exact)); ==> rows.push((key, values, false)); | cargo test -p niji --test hot_text_products -- harness_bounds | msg:harness_bounds.*(FAILED|panicked)

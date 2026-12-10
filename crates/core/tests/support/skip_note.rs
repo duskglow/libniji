@@ -61,6 +61,24 @@ pub(crate) fn bounded_line(test: &str, what: &str, value: u64, bound: u64, detai
     format!("{test} [{what}]: {value} of {bound} (headroom {room}, {sign}{whole}.{frac:02}%){tail}")
 }
 
+/// [`bounded`] for an exact ratchet: a bound set to the measured count that may only go down (ruling #9998), so a
+/// value at it is its normal state, not a near edge. At the bound the line ends `(at its ratchet)`, under it
+/// `(<n> under its ratchet: lower the bound to <value>)`; neither carries `(headroom `, so the gate summary does not
+/// WARN them. Over the bound it is [`bounded`]'s line (negative headroom, warned), as the test fails.
+pub(crate) fn ratchet(what: &str, value: u64, bound: u64, detail: &str) {
+    let name = std::thread::current().name().map(str::to_owned).unwrap_or_default();
+    let test = name.rsplit("::").next().unwrap_or_default();
+    note("COUNT", &ratchet_line(test, what, value, bound, detail));
+}
+
+/// The body of [`ratchet`]'s line.
+pub(crate) fn ratchet_line(test: &str, what: &str, value: u64, bound: u64, detail: &str) -> String {
+    let Some(under) = bound.checked_sub(value) else { return bounded_line(test, what, value, bound, detail) };
+    let state = if under == 0 { "at its ratchet".to_string() } else { format!("{under} under its ratchet: lower the bound to {value}") };
+    let tail = if detail.is_empty() { String::new() } else { format!("; {detail}") };
+    format!("{test} [{what}]: {value} of {bound} ({state}){tail}")
+}
+
 /// `<kind> <test binary>: <body>` to stderr and appended to `NIJI_SKIP_LOG` when that is set.
 fn note(kind: &str, body: &str) {
     let exe = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();

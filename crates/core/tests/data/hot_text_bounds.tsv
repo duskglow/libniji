@@ -3,6 +3,8 @@
 #   key    the bound's name (the constant it replaced); `FAMILY/<item>` for a family (the dynamic probe's modes,
 #          the CPU models of DYN_START_RATIO, whose `*` row serves a model with no row of its own).
 #   value  one number, or `fast/release` for a bound per product profile.
+#          A leading `=` marks an exact ratchet (the measured count, may only go down): its count prints
+#          `at its ratchet` on a pass, never as a near edge; the other rows are tolerance bounds.
 #   what   what the row bounds, and the test that reads it.
 # The rows' history (why each value) is the `#` block right above the row. To tighten a row, change its value and
 # add a line at the end of its block; do not reorder or reflow other rows' blocks.
@@ -12,7 +14,8 @@
 
 # The same as EMPTY_CALLS for the main calling clock_gettime (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
 # PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 24 -> 25.
-CLOCK_CALLS	25	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
+# HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
+CLOCK_CALLS	=25	system calls besides openat of a dynamic main calling clock_gettime (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # The dynamic probe, one row per mode of DYN_PROBE_MODES (init_dynamic_startup_only_program_stays_within_its_page_fault_bound).
 # The history of the three rows (first the absolute bound, then the ratio):
@@ -183,7 +186,8 @@ DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	14864/13775	user in
 # Each of the three bounds rose by 1 again for D-22.31 (PTHREAD-STACK-RLIMIT-ONCE, coordinator ruling #9205):
 # `RLIMIT_STACK` is read at start-up (one `prlimit64`), so that `pthread_create` makes no rlimit call after a
 # sandbox is in. 24 -> 25.
-EMPTY_CALLS	25	system calls besides openat of a dynamic empty main (init_dynamic_start_system_calls_stay_within_their_bounds)
+# HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
+EMPTY_CALLS	=25	system calls besides openat of a dynamic empty main (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # The faults of a program's first `%.2f` (PERF-FIRSTCALL-MKTIME-SNPRINTF). `format_float` with the
 # full decimal expansion inlined had a 24 KiB frame whose prologue probed six stack pages.
@@ -213,7 +217,8 @@ FLOAT_RATIO	4000/4000	page faults of the first %.2f (page_faults.c float) agains
 # LAYOUT-TRACE-DEFAULT: 5 in both profiles on all four host classes (see TRUE_BOUND); FORK_BOUND 6 -> 5.
 # GATE-HONEST-METRICS: the fork test is a ratio to the reference ([`FORK_RATIO`]); this absolute bound stays only
 # in [`init_data_clusters_hold_at_every_text_phase`], a structural check of the `.data1` cluster at every data pad.
-FORK_BOUND	5	page faults of the fork child at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
+# HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
+FORK_BOUND	=5	page faults of the fork child at every data pad, absolute (init_data_clusters_hold_at_every_text_phase)
 
 # The fork child's faults against the reference's on the same host, in thousandths (see [`TRUE_RATIO`]).
 FORK_RATIO	715/715	page faults of the fork child (page_faults.c fork) against the reference's, thousandths (init_fork_child_stays_within_its_page_fault_bound)
@@ -278,7 +283,8 @@ STATE_DECLARED_MAX	8192	the largest object, in bytes, startup-state.list may dec
 
 # The same as EMPTY_CALLS for the main calling three libraries (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
 # PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 51 -> 52.
-THREE_CALLS	52	system calls besides openat of a dynamic main calling three libraries (init_dynamic_start_system_calls_stay_within_their_bounds)
+# HOT-TEXT-COUNTS-ON-PASS-2 (ruling #9998): marked exact (`=`), the measured count that may only go down.
+THREE_CALLS	=52	system calls besides openat of a dynamic main calling three libraries (init_dynamic_start_system_calls_stay_within_their_bounds)
 
 # "tool" mode: a coreutils-shaped program (setlocale, bindtextdomain, atexit, getenv, strtoimax,
 # printf), see `init_coreutils_shaped_program_stays_within_its_page_fault_bound`.

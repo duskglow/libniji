@@ -84,4 +84,9 @@ fn a_bounded_count_shows_its_headroom_never_rounded_up() {
     assert_eq!(skip_note::bounded_line("t", "w", 1, 3, "d"), "t [w]: 1 of 3 (headroom 2, 66.66%); d", "66.666...% truncates, never rounds up");
     assert_eq!(skip_note::bounded_line("t", "w", 9901, 10000, ""), "t [w]: 9901 of 10000 (headroom 99, 0.99%)");
     assert_eq!(skip_note::bounded_line("t", "w", 0, 0, ""), "t [w]: 0 of 0 (headroom 0, 0.00%)", "a zero bound: no division");
+    // Ruling #9998: an exact ratchet at its bound is its normal state (no headroom, so no WARN); under it, the line
+    // asks for the bound to come down; over it, the bounded line with its negative headroom (warned).
+    assert_eq!(skip_note::ratchet_line("t", "w", 25, 25, "d"), "t [w]: 25 of 25 (at its ratchet); d");
+    assert_eq!(skip_note::ratchet_line("t", "w", 23, 25, ""), "t [w]: 23 of 25 (2 under its ratchet: lower the bound to 23)");
+    assert_eq!(skip_note::ratchet_line("t", "w", 26, 25, ""), "t [w]: 26 of 25 (headroom -1, -4.00%)", "over a ratchet: warned");
 }
