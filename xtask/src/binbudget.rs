@@ -239,6 +239,10 @@ pub fn verdict(a: &Analysis, b: &Budgets, base: Option<&BTreeMap<String, u64>>) 
         report.push(bin_line(n, lb));
         let room = if n == 0 { b.head_room } else { 0 };
         let budget = lb.budget(w, room);
+        // HOT-TEXT-COUNTS-ON-PASS: a bin within 1% of one window of its budget is near the edge before it is red.
+        if lb.bytes() <= budget && (budget - lb.bytes()).saturating_mul(100) < w {
+            report.push(format!("WARN near the edge (under 1% of a {w}-byte window left): {}", bin_line(n, lb)));
+        }
         let off = lb.start % w;
         if n == 0 && off > b.head_room {
             broken.push(format!("head bin starts {off} bytes into its {w}-byte window, more than head-room {}: what the probe links ahead of the group grew", b.head_room));
@@ -526,6 +530,22 @@ mod tests {
         assert!(report[1].starts_with("window bin 1: 37120 bytes of 65536 (headroom 28416)"), "{report:?}");
         assert!(report.iter().any(|l| l == "windows per mode (fast, count/budget): locale 2/2 strings 1/1 true 1/1"), "{report:?}");
         assert!(report.iter().any(|l| l.starts_with(".data1: 11744 bytes from its 4096-byte boundary of 12288")), "{report:?}");
+        assert!(!report.iter().any(|l| l.starts_with("WARN")), "3072 bytes left is no near edge: {report:?}");
+    }
+
+    #[test]
+    fn a_bin_within_one_percent_of_a_window_of_its_budget_is_warned() {
+        // no spec clause: tooling (HOT-TEXT-COUNTS-ON-PASS). The head bin forced to 56 bytes under its budget (the
+        // release bin 0 of CI trains 1164-1167): still green, and a WARN line names it; bin 1 is far from its edge.
+        let mut l = link();
+        l[1] = sec(0x41_8040, 0x7bc8, &crate::bins::section(0, false, 2, "setlocale"));
+        l[2] = sec(0x41_fc08, 0x300, &crate::bins::section(0, true, 0, "cold_a"));
+        let a = analyse(&l, &sig_rows(), str::to_string, BIN).unwrap();
+        let (report, broken) = verdict(&a, &budgets("true:1,locale:2,strings:1"), None);
+        assert!(broken.is_empty(), "{broken:?}");
+        let warns: Vec<&String> = report.iter().filter(|l| l.starts_with("WARN")).collect();
+        assert_eq!(warns.len(), 1, "{report:?}");
+        assert!(warns[0].starts_with(&format!("WARN near the edge (under 1% of a {BIN}-byte window left): window bin 0: 64456 bytes of 64512 (headroom 56)")), "{warns:?}");
     }
 
     #[test]

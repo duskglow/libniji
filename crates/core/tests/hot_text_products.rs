@@ -599,7 +599,7 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     let (bound, profile) = (bounds[p], ["fast", "release"][p]);
     let reference = reference.max(1);
     let ratio = niji.saturating_mul(1000).div_ceil(reference);
-    skip_note::measured(&format!("{what} ({profile}): {niji} page faults, the reference {reference}: ratio {ratio}/1000 (bound {bound}/1000; measured on {RATIO_HOSTS})"));
+    skip_note::bounded(&format!("{what}, {profile}"), ratio, bound, &format!("page-fault ratio in 1/1000: {niji} page faults, the reference {reference}; measured on {RATIO_HOSTS}"));
     fault_bound(
         niji.saturating_mul(1000) <= bound.saturating_mul(reference),
         &format!("{what} ({profile} products): {niji} page faults against the reference's {reference} on this host, ratio {ratio}/1000 > {bound}/1000 ({hint})"),
@@ -951,7 +951,8 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `/etc/ld.so.preload`, then per object searched (libc and the libraries) up to three
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
-        skip_note::measured(&format!("dynamic {name}: {rest} system calls besides {opens} openat (bounds {bound}, {open_bound})"));
+        skip_note::bounded(&format!("dynamic {name}, system calls besides openat"), rest as u64, bound as u64, "");
+        skip_note::bounded(&format!("dynamic {name}, openat"), opens as u64, open_bound as u64, "");
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
@@ -983,7 +984,7 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
     let profile = ["fast", "release"][p];
     let ratio = niji.saturating_mul(10_000).div_ceil(host.max(1));
     let bound = dyn_start_bounds(&model)[p];
-    skip_note::measured(&format!("dynamic empty main ({profile}, {model}): {niji} user instructions; the host's C library {host}: ratio {ratio}/10000 (bound {bound}/10000)"));
+    skip_note::bounded(&format!("dynamic empty main, {profile}, {model}"), ratio, bound, &format!("user-instruction ratio in 1/10000: {niji} user instructions, the host's C library {host}"));
     // #8144: the kernel's instructions, reported and not gated: their run-to-run spread is over 1%
     // ([`DYN_KERNEL_SPREAD`]).
     match (nk, hk) {
@@ -1898,7 +1899,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
         }
         if *mode == "fork" {
             let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
-            skip_note::measured(&format!("fork child at every data phase: at most {most} page faults over {} phases (bound {fork_bound})", seen.len()));
+            skip_note::bounded("fork child at every data phase, most page faults", most, fork_bound, &format!("over {} phases", seen.len()));
         }
         if *mode == "fork" && seen.iter().any(|(_, n)| *n > fork_bound) {
             bad.push(format!("fork child above its bound {fork_bound}: {seen:?}"));
