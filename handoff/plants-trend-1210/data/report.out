@@ -1,0 +1,91 @@
+wall minutes: med/p90/sum; pl = plants per job (median, p90); min/p = per-plant minutes ((wall-so)*copies/n); cop = copies; cpu/w = cpu-tree/wall; reb = jobs with a product rebuild; so/rebld/rest = median minutes on the critical path
+
+== per week (monday)
+group                         n |   med   p90   sum |   pl pl90 | min/p |  cop | cpu/w |  reb |    so rebld  rest
+11-16                       174 |  21.1  45.8 4464.9 |    5   11 |   4.2 |  2.0 |  3.2 |  90% |   8.8   6.2   5.5
+11-23                       199 |  26.5  49.7 5792.2 |    6   13 |   4.8 |  2.0 |  3.1 |  86% |  10.9   6.1   4.9
+11-30                        20 |  15.4  35.4 371.1 |    6   12 |   1.9 |  1.5 |  2.5 |  90% |   5.3   5.5   2.8
+12-07                       102 |  13.9  36.7 1881.7 |    6   13 |   3.1 |  2.0 |  2.8 |  47% |   1.4   0.0   4.8
+
+== per kind, per period
+group                         n |   med   p90   sum |   pl pl90 | min/p |  cop | cpu/w |  reb |    so rebld  rest
+A 11-20..26 library         163 |  26.0  48.5 4832.9 |    5   12 |   5.9 |  2.0 |  3.3 |  87% |   9.7   9.8   4.7
+A 11-20..26 headers          44 |  30.6  59.9 1471.6 |    6   20 |   3.9 |  2.0 |  3.0 |  98% |  14.0   5.8   5.9
+A 11-20..26 tooling         117 |  22.6  44.1 2906.5 |    6   11 |   4.0 |  2.0 |  3.1 |  89% |  10.1   4.8   6.7
+A 11-20..26 tests            21 |  19.4  32.3 534.7 |    3    6 |   3.5 |  2.0 |  3.4 | 100% |  10.2   3.4   2.3
+A 11-20..26 ALL             346 |  24.2  48.0 9745.9 |    5   12 |   4.8 |  2.0 |  3.2 |  89% |  10.1   6.9   5.3
+B 11-27..12-07 library       12 |  34.6  40.6 342.6 |    6   10 |   6.4 |  1.5 |  3.1 | 100% |   8.6  15.2   4.8
+B 11-27..12-07 headers        7 |   9.9  14.5  77.9 |    9   11 |   2.0 |  2.0 |  2.7 |  57% |   0.9   0.9   3.6
+B 11-27..12-07 tooling       28 |  12.7  33.5 461.9 |    6   12 |   2.1 |  2.0 |  2.6 |  75% |   1.5   3.7   3.9
+B 11-27..12-07 ALL           47 |  15.4  37.2 882.4 |    6   12 |   2.7 |  2.0 |  2.7 |  79% |   5.0   4.3   4.2
+C 12-08..10 library          58 |  16.2  39.1 1181.0 |    6   13 |   3.5 |  2.0 |  2.8 |  60% |   3.5   5.1   3.7
+C 12-08..10 headers           6 |   6.7  17.0  42.2 |    6   11 |   1.3 |  2.0 |  2.6 |  33% |   0.0   0.0   4.5
+C 12-08..10 tooling          30 |  11.3  32.3 581.8 |    6   11 |   2.5 |  2.0 |  3.1 |  33% |   0.0   0.0   6.2
+C 12-08..10 tests             8 |   8.6  16.3  76.7 |    4    8 |   0.8 |  1.0 |  2.6 |  12% |   4.6   0.0   2.9
+C 12-08..10 ALL             102 |  13.9  36.7 1881.7 |    6   13 |   3.1 |  2.0 |  2.8 |  47% |   1.4   0.0   4.8
+
+== per kind, per week
+group                         n |   med   p90   sum |   pl pl90 | min/p |  cop | cpu/w |  reb |    so rebld  rest
+11-16 library               101 |  24.0  47.7 2884.8 |    5   12 |   5.8 |  2.0 |  3.3 |  88% |   8.4   9.8   5.5
+11-16 headers                 9 |  15.2  26.2 152.3 |    4    9 |   4.1 |  2.0 |  2.9 |  89% |   6.3   2.8   5.7
+11-16 tooling                53 |  18.1  33.0 1107.4 |    6   11 |   3.2 |  2.0 |  2.9 |  91% |   9.7   3.4   6.3
+11-16 tests                  11 |  11.5 105.2 320.5 |    3    5 |   2.8 |  2.0 |  3.4 | 100% |   7.1   2.2   2.2
+11-23 library                66 |  27.0  57.7 2084.7 |    5   13 |   6.8 |  2.0 |  3.2 |  85% |  10.3  11.0   3.8
+11-23 headers                42 |  30.7  59.9 1397.2 |    8   20 |   2.9 |  2.0 |  3.0 |  93% |  14.4   5.5   4.9
+11-23 tooling                80 |  25.1  45.0 2096.0 |    6   11 |   4.6 |  2.0 |  3.1 |  84% |  11.1   5.0   8.1
+11-23 tests                  10 |  22.9  26.6 214.3 |    3   10 |   5.3 |  2.0 |  3.4 | 100% |  12.0   6.0   2.6
+11-30 library                 8 |  31.3  35.4 206.1 |    5    6 |   6.4 |  1.0 |  2.7 | 100% |   7.1  14.2   4.7
+11-30 tooling                12 |  12.4  33.5 165.0 |    6   13 |   1.5 |  2.0 |  2.1 |  83% |   1.4   3.7   1.9
+12-07 library                58 |  16.2  39.1 1181.0 |    6   13 |   3.5 |  2.0 |  2.8 |  60% |   3.5   5.1   3.7
+12-07 headers                 6 |   6.7  17.0  42.2 |    6   11 |   1.3 |  2.0 |  2.6 |  33% |   0.0   0.0   4.5
+12-07 tooling                30 |  11.3  32.3 581.8 |    6   11 |   2.5 |  2.0 |  3.1 |  33% |   0.0   0.0   6.2
+12-07 tests                   8 |   8.6  16.3  76.7 |    4    8 |   0.8 |  1.0 |  2.6 |  12% |   4.6   0.0   2.9
+
+== wall minutes per day by component (critical path), per period
+period           jobs/d |     so  rebld   rest | total
+A 11-20..26        49.4 |  520.0  495.9  376.6 | 1392.3
+  library          23.3 |  228.2  297.5  164.9 | 690.4
+  headers           6.3 |   76.9   66.1   67.2 | 210.2
+  tooling          16.7 |  173.8  107.5  133.9 | 415.2
+  tests             3.0 |   41.0   24.8   10.6 |  76.4
+B 11-27..12-07      4.3 |   22.6   27.1   30.5 |  80.2
+  library           1.1 |    9.0   17.1    5.1 |  31.1
+  headers           0.6 |    2.2    1.1    3.8 |   7.1
+  tooling           2.5 |   11.4    8.9   21.7 |  42.0
+  tests             0.0 |    0.0    0.0    0.0 |   0.0
+C 12-08..10        48.3 |  162.9  285.2  443.7 | 891.8
+  library          27.5 |  103.5  235.2  221.0 | 559.7
+  headers           2.8 |    1.9    4.8   13.3 |  20.0
+  tooling          14.2 |   39.9   45.1  190.7 | 275.7
+  tests             3.8 |   17.6    0.1   18.7 |  36.3
+
+== plants by build class per period (count, median build s, p90 build s)
+A 11-20..26 {'baseline-reused/traced': 16, 'baseline-reused/ungrouped': 387, 'none': 57, 'rebuilt-failed/traced': 5, 'rebuilt-failed/ungrouped': 43, 'rebuilt/traced': 49, 'rebuilt/ungrouped': 1597, 'restore-rebuild/ungrouped': 45}
+B 11-27..12-07 {'baseline-reused/ungrouped': 3, 'none': 142, 'rebuilt-failed/traced': 1, 'rebuilt-failed/ungrouped': 4, 'rebuilt/traced': 6, 'rebuilt/ungrouped': 184, 'restore-rebuild/ungrouped': 2}
+C 12-08..10 {'baseline-reused/traced': 19, 'baseline-reused/ungrouped': 46, 'none': 486, 'rebuilt-failed/ungrouped': 7, 'rebuilt/traced': 10, 'rebuilt/ungrouped': 186, 'restore-rebuild/traced': 2, 'restore-rebuild/ungrouped': 4}
+product rebuild seconds per plant (class, layout, host): n med p90
+  ('rebuilt', 'traced', 'keke') 13 565 2796
+  ('rebuilt', 'traced', 'mei') 43 339 938
+  ('rebuilt', 'traced', 'shiki') 9 293 449
+  ('rebuilt', 'ungrouped', 'keke') 940 206 477
+  ('rebuilt', 'ungrouped', 'mei') 693 92 272
+  ('rebuilt', 'ungrouped', 'shiki') 334 102 421
+  ('rebuilt-failed', 'traced', 'mei') 6 256 546
+  ('rebuilt-failed', 'ungrouped', 'keke') 24 288 455
+  ('rebuilt-failed', 'ungrouped', 'mei') 21 107 245
+  ('rebuilt-failed', 'ungrouped', 'shiki') 9 96 354
+  ('restore-rebuild', 'traced', 'shiki') 2 3 3
+  ('restore-rebuild', 'ungrouped', 'keke') 26 190 337
+  ('restore-rebuild', 'ungrouped', 'mei') 18 206 313
+  ('restore-rebuild', 'ungrouped', 'shiki') 7 15 132
+baseline so seconds per copy (period, host): n med p90
+  ('A 11-20..26', 'keke') 170 812 954
+  ('A 11-20..26', 'mei') 141 393 620
+  ('A 11-20..26', 'shiki') 33 555 689
+  ('B 11-27..12-07', 'keke') 9 645 890
+  ('B 11-27..12-07', 'mei') 20 344 642
+  ('B 11-27..12-07', 'shiki') 8 450 459
+  ('C 12-08..10', 'keke') 21 341 830
+  ('C 12-08..10', 'mei') 19 247 382
+  ('C 12-08..10', 'shiki') 18 501 577
+plant in (12-09+): n 12 med 103 p90 488
