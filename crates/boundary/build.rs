@@ -79,7 +79,8 @@ fn main() {
     // The compat versions' `.symver` stubs belong to libc.so.6 alone (`cargo xtask so`, LG-1,
     // R15-2): a static link cannot bind a non-default version.
     // The interpreter's names for tools (`strcmp`, VALGRIND-LDSO-SYMBOLS) belong to ld.so's link alone.
-    srcs.retain(|p| !matches!(p.file_name().and_then(|n| n.to_str()), Some("entry.S" | "compat_aliases.S" | "ld_names.S")));
+    // libc.a's `realloc` member (machine/realloc.S, ruling #7583) belongs to libc.a alone (`cargo xtask so`).
+    srcs.retain(|p| !matches!(p.file_name().and_then(|n| n.to_str()), Some("entry.S" | "compat_aliases.S" | "ld_names.S" | "realloc.S")));
     let mut objs = Vec::new();
     let mut read = std::collections::BTreeSet::new();
     for (i, src) in srcs.iter().enumerate() {

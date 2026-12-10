@@ -458,13 +458,11 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
-/// Also defines libc.a's own names of [`ROUTE_FAMILY`] as 0 (ruling #7583): the static family check
-/// (`niji_link_family_replaced_static`, adapter/runtime.c, compiled once for both products) refers
-/// to them weakly, and so bound in the link, libc.so.6 imports none of them: no dynamic start pays
-/// the loader a failed lookup for each ([`check_no_static_unwinder`]).
+/// Also [`REALLOC_OWN_NAME`] (D-X.220): the routing word starts closed, as libc.a's `realloc` member
+/// makes it in a static program; local (the version script), absolute, so no relocation and no import.
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    let own = ROUTE_FAMILY.iter().map(|f| format!("-Wl,--defsym={OWN_PREFIX}{f}=0"));
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(own).collect())
+    let own = format!("-Wl,--defsym={REALLOC_OWN_NAME}={REALLOC_OWN_VALUE:#x}");
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(std::iter::once(own)).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.
@@ -1082,11 +1080,6 @@ fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names: &BTreeSet
 /// takes it back only through them (`boundary::caller_alloc`).
 const INTERPOSABLE: &[&str] = &["malloc", "free", "calloc", "realloc", "reallocarray", "aligned_alloc", "malloc_usable_size", "memalign", "posix_memalign", "pvalloc", "valloc", "cfree"];
 
-/// The interposable functions whose libc.a definitions also get the library's own name
-/// (`__niji_libc_<name>`, strong, at the weak `<name>`): the four a static start compares with the
-/// symbols to decide whether the program replaced the family (ruling #7583).
-const ROUTE_FAMILY: &[&str] = &["malloc", "calloc", "realloc", "free"];
-
 /// The prefix of the library's own name for a function it defines (D-X.14).
 pub const OWN_PREFIX: &str = "__niji_libc_";
 
@@ -1220,15 +1213,6 @@ fn weaken_archive(src: &Path, work: &Path, dst: &Path) -> Result<(usize, usize),
         let mut pass2 = Command::new(&objcopy);
         let mut any = false;
         for (name, ty, bind, ndx, value) in symbols_of(&obj)? {
-            // The family a static program may replace keeps its weak name for the library's calls,
-            // and gets its own name too, so that the start can tell libc.a's definition from the
-            // program's (`niji_link_family_replaced_static`, ruling #7583).
-            if bind == "WEAK" && ty == "FUNC" && ROUTE_FAMILY.contains(&name.as_str()) {
-                let Some(sec) = sections.get(&ndx) else { return Err(format!("{m}: {name} in section {ndx}, which has no name")) };
-                pass2.arg(format!("--add-symbol={OWN_PREFIX}{name}={sec}:0x{value},global,function"));
-                any = true;
-                continue;
-            }
             let Some(orig) = name.strip_prefix(OWN_PREFIX) else { continue };
             if bind != "GLOBAL" && bind != "WEAK" {
                 continue;
@@ -1826,6 +1810,9 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     // D-22.21: the published archive only (libc.so.6 keeps the form that returns 0).
     static_unwinder_member(root, &staged, &product.join("unwinder-work"))?;
     println!("so: libc.a refers weakly to the unwinder a static program links (D-22.21)");
+    // D-X.220: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
+    static_realloc_member(root, &staged, &product.join("realloc-work"))?;
+    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.220)");
     // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
@@ -1938,6 +1925,95 @@ fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<()
     if refs != want {
         return Err(format!("{}: references to the unwinder are {refs:?}, expected only {want:?} (D-22.21)", archive.display()));
     }
+    Ok(())
+}
+
+/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
+/// and the member made from it.
+const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
+const REALLOC_MEMBER: &str = "niji-realloc.o";
+/// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
+/// initial value plus one (crates/boundary/src/heap.rs `REALLOC_OWN`).
+pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
+/// Its value, one above the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 2`), which
+/// `realloc_own_value_matches_the_heap` keeps equal to this.
+pub const REALLOC_OWN_VALUE: u64 = 0xfffa;
+
+/// D-X.220: makes a static program's link decide its allocation route. In the published `archive`,
+/// the member defining `realloc` (weak, the Rust crate's) keeps the definition under the library's
+/// own name `__niji_libc_realloc` (strong) and loses `realloc` itself (objcopy refuses if a relocation
+/// of that member names `realloc`: its calls would no longer reach a replacement); every reference to
+/// [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
+/// leaves `realloc` undefined. Anything else found before or after is an error.
+fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let own = format!("{OWN_PREFIX}realloc");
+    let defined = nm(&["--defined-only"])?;
+    let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.220)", archive.display())) };
+    if kind != "W" {
+        return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
+    }
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
+        return Err(format!("{}: member {m} already defines {s} (D-X.220)", archive.display()));
+    }
+    let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
+    if refs.is_empty() {
+        return Err(format!("{}: no member refers to {REALLOC_OWN_NAME} (crates/boundary/src/heap.rs RESERVE_LAST)", archive.display()));
+    }
+    let mut change = refs.clone();
+    change.insert(dm.clone());
+    run(Command::new(&ar).current_dir(work).arg("x").arg(archive).args(&change))?;
+    for m in &change {
+        let obj = work.join(m);
+        let mut c = Command::new(&objcopy);
+        if m == dm {
+            let rows = symbols_of(&obj)?;
+            let Some((_, _, _, ndx, value)) = rows.iter().find(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") else { return Err(format!("{m}: no weak function realloc")) };
+            let Some(sec) = sections_of(&obj)?.get(ndx).cloned() else { return Err(format!("{m}: realloc in section {ndx}, which has no name")) };
+            c.arg(format!("--add-symbol={own}={sec}:0x{value},global,function")).arg("--strip-symbol=realloc");
+        }
+        if refs.contains(m) {
+            c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
+        }
+        run(c.arg(&obj))?;
+    }
+    run(Command::new(&ar).current_dir(work).arg("r").arg(archive).args(&change))?;
+    run(Command::new(&cc).arg("-c").arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")).arg(root.join(REALLOC_SRC)).arg("-o").arg(work.join(REALLOC_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
+    let defined = nm(&["--defined-only"])?;
+    let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "T"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    for (name, m, k) in want {
+        if got(name) != [(m.to_string(), k.to_string())] {
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.220)", archive.display(), got(name)));
+        }
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.220)", archive.display()));
+    }
+    if !undefined.iter().any(|(_, _, s)| s == "realloc") {
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.220)", archive.display()));
+    }
+    let _ = fs::remove_dir_all(work);
     Ok(())
 }
 
@@ -2120,16 +2196,11 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 }
 
 /// D-22.21: libc.so.6 neither imports nor refers to [`STATIC_UNWINDER`] (it finds the unwinder
-/// with `dlsym` at a thread's exit, D-22.19), nor to libc.a's own names of [`ROUTE_FAMILY`]
-/// (adapter/runtime.c's static family check, ruling #7583; the link defines them as 0): no symbol
-/// and no start-up lookup (each such weak import cost every dynamic start a failed lookup in the
-/// loader).
+/// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    let own: Vec<String> = ROUTE_FAMILY.iter().map(|f| format!("{OWN_PREFIX}{f}")).collect();
-    let static_only = |s: &str| STATIC_UNWINDER.contains(&s) || own.iter().any(|o| o == s);
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(static_only)) {
-        Some(l) => Err(format!("{} refers to a name only libc.a may: {l} (D-22.21)", so.display())),
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.220)", so.display())),
         None => Ok(()),
     }
 }
@@ -5330,6 +5401,17 @@ mod tests {
         let line = phase_line("headers-gen", std::time::Duration::from_millis(1500));
         assert_eq!(line, "step: so/headers-gen 1.5s");
         assert_eq!(crate::steptime::parse(&line), Some(("so/headers-gen", 1.5)));
+    }
+
+    #[test]
+    fn realloc_own_value_matches_the_heap() {
+        // D-X.220 (no spec clause; the build's link-time routing marker): the value the link gives
+        // the marker is the one the heap's routing word is built around.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let heap = fs::read_to_string(root.join("crates/boundary/src/heap.rs")).unwrap();
+        let line = heap.lines().find(|l| l.starts_with("const REALLOC_OWN_VALUE: usize = ")).expect("heap.rs REALLOC_OWN_VALUE");
+        let v = line.trim_start_matches("const REALLOC_OWN_VALUE: usize = 0x").trim_end_matches(';');
+        assert_eq!(u64::from_str_radix(v, 16).unwrap(), REALLOC_OWN_VALUE, "{line}");
     }
 
     #[test]

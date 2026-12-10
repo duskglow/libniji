@@ -393,7 +393,8 @@ fn state_sections(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bo
     let (mut seen, mut big) = (vec![0usize; list.len()], Vec::new());
     for (member, s) in members.iter().flat_map(|(m, h)| h.iter().map(move |s| (m, s))) {
         let name = s.name.as_str();
-        let raw = name.strip_prefix(".data.").or_else(|| name.strip_prefix(".bss."));
+        // `.data.rel.<symbol>`: a written static whose initial value the link gives (heap::RESERVE_LAST, D-X.220).
+        let raw = name.strip_prefix(".data.rel.").or_else(|| name.strip_prefix(".data.")).or_else(|| name.strip_prefix(".bss."));
         // LLVM may split a static and number the part (`.data.<symbol>.0`); under ThinLTO a split part is
         // `<symbol>.0.llvm.<n>`: both suffixes go (timer::EPOLL).
         let k = raw.map(|sym| match sym.rsplit_once('.') {
