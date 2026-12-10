@@ -52,10 +52,43 @@ commands, another package and `cargo xtask ...` run as written.
 Cost: the unoptimised build adds its own artefacts to each warm copy, about 0.6 GB of incremental data plus an 18-20 MB
 test binary (zram). The workspace profile and the gate are unchanged.
 
+## XTASK-PLANT-BUILD-OPT-2 (continuation, head in the hand-back; code unchanged since 3c8cc7750)
+
+**The CI red (train 1181, 3e465d159: `cbench_startup/startup_instr_c` 2249 > 2237) is not this branch.** This branch
+changes only xtask/src/plants.rs, docs/plants.md and records. Each of the four CI instr runs on keke since 06:08
+(da643d3db, cf75bf1f5, 3e465d159, 6ec8deb9e; trains 1179-1182) counts exactly 2249. All four trains carry the
+same library change set (crates/boundary/src/heap.rs, runtime.rs, crates/rt/src/heap.rs, D-3.33:
+HEAP-RELEASE-EMPTY-2, the only library-changing branch, which CI carries forward each time with "no failure
+attributed"). Train cf75bf1f5 carried that set plus tools/snapshot/test_validate.py and no xtask change, and it was
+red with 2249 too. The 611a2680a trains without it (02:17-05:27) passed. Flagged #10164 (challenge). The code is
+re-proved here unchanged, so the branch can go back to CI as it is.
+
+Step 0 on the inherited head (job `xtask-plant-build-opt-2-static`, shiki): clippy and static clean.
+Gate `xtask-plant-build-opt-2-gate` (Direct tier) rc 0. Plants `xtask-plant-build-opt-2-plants`: 9 of 9 CAUGHT (130 s).
+
+**End to end on a real plants file** (job `xtask-plant-build-opt-2-ab`, shiki, 12-CPU slot, shared host). The input was
+SELECT-CORE-SUPPORT-HELPER's 4 plants of xtask/src/affected.rs, filtered `cargo test -p xtask`, with 2 copies
+(auto). Two configs:
+- o0: the file as written, so the D-X.212 rewrite applies. Its unoptimised baseline was kept: filtered tests 13.0-13.3 s, under the 20 s limit.
+- o2: the same commands spelled `cargo --config profile.dev.package.xtask.opt-level=2 test ...`, which is the
+  workspace's own level and runs as written (the behaviour before D-X.212).
+
+The order alternated o2, o0, o2, o0, and every run had a new `--dir`. Times come from /usr/bin/time over the whole
+`cargo xtask plants`, which includes the warm copy, the baselines and the plants.
+
+| config | run 1 wall / CPU s | run 2 wall / CPU s | median wall | median CPU | all caught |
+|---|---|---|---|---|---|
+| o2 (before) | 520.2 / 2670.4 | 445.5 / 2045.4 | 482.8 | 2357.9 | 4/4, 4/4 |
+| **o0 (D-X.212)** | 74.0 / 155.5 | 74.7 / 155.0 | **74.4** | **155.2** | 4/4, 4/4 |
+
+So the whole plants job takes -85% wall and -93% CPU. The o2 numbers match the original SELECT-CORE-SUPPORT-HELPER plants job
+(443.6 s wall, 1824 CPU s). The premise's 143 job-minutes a day should fall to roughly 25-30, assuming the same
+mix and that most xtask plant commands are eligible. That is an estimate and was not measured.
+
 ## Not done / next
 
-- Not measured end to end on a real plants file at opt-level 2 against 0. Only per-mutant build + tests were timed. This story's own plants
-  job uses the rewrite (its command is a filtered `cargo test -p xtask`). Its log's `plants: xtask tests:` line
-  and the baseline lines show which way each command ran.
-- `cargo xtask affected --run` plants (the XRR kind) still build at o2; they run the gate's selection, so they keep
-  the gate's profile.
+- Nothing left in this story's scope. `cargo xtask affected --run` plants (the XRR kind) still build at o2. They run
+  the gate's selection, so they keep the gate's profile. Whether they should also get o0 is a separate story with
+  its own measurement: their selection can include long tests, which run up to 7x slower unoptimised.
+- If the filtered tests of a common plants file drift near the 20 s limit (13 s here), the command falls back
+  to o2. Its baseline line then says `xtask's tests unoptimised not kept (<why>)`, which is where to look when an xtask plants job is slow.

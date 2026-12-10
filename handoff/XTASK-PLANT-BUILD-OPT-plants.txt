@@ -28,3 +28,4 @@ baseline-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(&fast), &f
 # plant-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
 # no-fallback: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
 # baseline-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# XTASK-PLANT-BUILD-OPT-2 rerun of this file on the unchanged code (job xtask-plant-build-opt-2-plants): 9 plants: 9 CAUGHT, 0 SURVIVED, the same catching tests as above.
