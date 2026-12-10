@@ -68,16 +68,15 @@ pub(super) fn map_area(area: &Area) -> usize {
 }
 
 /// The program's `PT_TLS` from its header words, refused unless its image lies in the file part of a
-/// `PT_LOAD` (word 0 of a header holds `p_type`; words 2, 4, 5, 6 `p_vaddr`, `p_filesz`, `p_memsz`,
-/// `p_align`).
+/// `PT_LOAD` (`ltls::image_within`: an empty image is not checked; word 0 of a header holds
+/// `p_type`; words 2, 4, 5, 6 `p_vaddr`, `p_filesz`, `p_memsz`, `p_align`).
 pub(super) fn program_tls(headers: &[u64], phnum: usize) -> Option<Module> {
     let hs = || headers.chunks_exact(PHDR_WORDS).take(phnum);
     let w = |h: &[u64], i: usize| h.get(i).copied().unwrap_or(0);
     let t = hs().find(|h| lo32(w(h, 0)) == niji_ld::elf::pt::TLS)?;
     let m = Module { vaddr: w(t, 2), filesz: w(t, 4), memsz: w(t, 5), align: w(t, 6) };
-    let end = m.vaddr.checked_add(m.filesz);
-    let inside = hs().any(|h| lo32(w(h, 0)) == niji_ld::elf::pt::LOAD && w(h, 2) <= m.vaddr && end.is_some_and(|e| e <= w(h, 2).saturating_add(w(h, 4))));
-    if !inside {
+    let loads = hs().filter(|h| lo32(w(h, 0)) == niji_ld::elf::pt::LOAD).map(|h| (w(h, 2), w(h, 4)));
+    if !ltls::image_within(&m, loads) {
         refuse(b"ld.so: the program's TLS image lies outside its segments\n");
     }
     Some(m)
