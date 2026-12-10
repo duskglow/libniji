@@ -5,3 +5,6 @@
 # continuation relies on it: a row the story's own branch adds does not count. `ruling` names where it was given
 # (owner <date>, review #, D-row); an empty or placeholder reference (NEW, TBD, ?) does not count.
 chain	file	ruling
+SL-HEADERS-UNSHIPPED-REST	xtask/src/headers.rs	review #8492 (2026-11-25), #8536
+SL-HEADERS-UNSHIPPED-REST	xtask/src/headers/functions.rs	review #8492 (2026-11-25), #8536
+SL-HEADERS-UNSHIPPED-REST	xtask/src/headers/typedefs.rs	review #8492 (2026-11-25), #8536
