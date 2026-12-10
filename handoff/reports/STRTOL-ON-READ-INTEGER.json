@@ -4,22 +4,39 @@
   "branch": "task/strtol-on-read-integer",
   "head": "7b8b3ff70",
   "jobs": [
-    {"host": "mei", "label": "strtol-on-read-integer-counts-before"},
-    {"host": "mei", "label": "strtol-on-read-integer-counts-a2"},
-    {"host": "mei", "label": "strtol-on-read-integer-counts-a3"},
-    {"host": "mei", "label": "strtol-on-read-integer-prof"},
-    {"host": "mei", "label": "strtol-on-read-integer-t3"}
+    {
+      "host": "mei",
+      "label": "strtol-on-read-integer-counts-final"
+    },
+    {
+      "host": "mei",
+      "label": "strtol-on-read-integer-t5"
+    }
   ],
   "rulings": [
-    {"item": "Keep ruling #9666 (strtol/strtoul keep their own parser); the measured gap is the per-digit cost of read_integer (~22 instr/digit vs ~5-10)", "recommendation": "keep parked; if reopened, first a base-specialised digit run in Text::digits, then re-measure with handoff/strtol-on-read-integer/run.sh"},
-    {"item": "The bounded-head parse (no strlen) alone gains strtol_space -37, strtol_hex0 -36, 19-digit -67, 20-digit overflow -67, octal -57 instr/call", "recommendation": "a separate story: the head parse on the existing prefix/digits parser"}
+    {
+      "item": "Keep ruling #9666 (strtol/strtoul keep their own parser); the measured gap is the per-digit cost of read_integer (~22 instr/digit vs ~5-10)",
+      "recommendation": "keep parked; if reopened, first a base-specialised digit run in Text::digits, then re-measure with handoff/strtol-on-read-integer/run.sh"
+    },
+    {
+      "item": "The bounded-head parse (no strlen) alone gains strtol_space -37, strtol_hex0 -36, 19-digit -67, 20-digit overflow -67, octal -57 instr/call",
+      "recommendation": "a separate story: the head parse on the existing prefix/digits parser"
+    }
   ],
   "informational": [
+    "Evidence runs on earlier heads (numbers in handoff/STRTOL-ON-READ-INTEGER.md): mei strtol-on-read-integer-counts-before (next af9a58a2f), -counts-a2 (variant A), -counts-a3 (variant B; counts-final on the final head reproduces it row for row), -prof (variant A)",
     "strtol-on-read-integer-t4: s12_stdio_clauses panicked 'the products are missing': it ran while the counts job rebuilt target/niji in the same role (my concurrency, not the change); s08_numeric_clauses passed 51 in t3 and t4",
     "Plants file handoff/STRTOL-ON-READ-INTEGER-plants.txt written for the code, not run (evidence branch)"
   ],
   "refused": [],
   "impact": [
-    {"kind": "none", "what": "evidence only; strtoul_hex with read_integer", "before": 262, "after": 289, "unit": "instr", "measured": true}
+    {
+      "kind": "none",
+      "what": "evidence only; strtoul_hex with read_integer",
+      "before": 262,
+      "after": 289,
+      "unit": "instr",
+      "measured": true
+    }
   ]
 }
