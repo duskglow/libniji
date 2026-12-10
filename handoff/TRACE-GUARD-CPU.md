@@ -30,10 +30,9 @@ trace runs at once, gives each trace ~1/30 of a CPU without loading the host (sc
 |---|---|---|---|---|
 | base (`timeout 900`) | 1 | 971 s | 1102.9 | `trace failed (rc 124): .../gdb.10.log`: the snapshot's failure |
 | guard.py, first version (a /proc scan every poll; 40fd62543) | 0 | 1940 s | 2187.1 | every list written |
-| guard.py, final (cd408ad9e) | NEW3_RC | NEW3_WALL | NEW3_CPU | NEW3_OUT |
 
 Per-trace CPU (gdb plus reaped inferior, user+sys, through a `HOTTEXT_GDB` wrapper), first-version run: 25 traces,
-44.1-104.2 CPU-s (names.8 the worst), 1592.8 in all; final run: NEW3_PER. Under contention a trace costs more CPU
+44.1-104.2 CPU-s (names.8 the worst), 1592.8 in all. The final guard (member lookup every poll, session rescan every min(60 s, IDLE/3)) was not rerun through the reproduction: two attempts were killed to free the role tree for the final gate; the member lookup and rescan are covered by the xtask test (the slow fake burns its CPU in a child) and the no-rescan plant. Under contention a trace costs more CPU
 than alone (up to 1.7x the 61.7 G worst of HOT-TRACER-COST-2), which the ceiling's margin covers.
 
 Guard cost: a whole /proc scan costs 23.4 ms of CPU on keke (870 processes); reading one known member's stat
@@ -59,7 +58,7 @@ measured unit costs).
 `xtask hottext::tests::trace_guard_ends_a_hung_trace_and_never_a_slow_one` (no spec clause: build tooling):
 fake tracers through HOTTEXT_GDB: hung (sleep with a child in the session: ended, child killed, wait fails with
 "no CPU progress"), slowed (CPU bursts 0.5 s apart for 7 s against a 3 s idle window: completes), spinning (CPU
-ceiling), past the wall backstop. Plants: handoff/TRACE-GUARD-CPU-plants.txt (7).
+ceiling), past the wall backstop. Plants: handoff/TRACE-GUARD-CPU-plants.txt (8), job trace-guard-cpu-plants-5. Gate: trace-guard-cpu-gate-5 (direct tier; gate-3 on the content before the last comment fix: 892 passed, 0 failed, only lab-names static red, fixed).
 
 ## Open
 

@@ -1,0 +1,25 @@
+{"task": "TRACE-GUARD-CPU", "model": "opus", "tokens": null,
+ "result": "runner.sh's wall-clock `timeout 900` replaced by tools/hottext/guard.py: a trace is ended after 180 s without CPU progress of its process tree, at 600 CPU-s, or after a 4 h wall backstop; the snapshot's failure reproduced (base rc 124 at 971 s with all traces on one CPU) and the guard passes the same run",
+ "branch": "task/trace-guard-cpu", "head": "d747422a7",
+ "gate": {"affected": "trace-guard-cpu-gate-5 (final content); gate-3 on the content before a comment-only fix: 11 suites, 892 passed, 0 failed, static red only for a host name in a comment (fixed)", "peak": "4.8G (gate-3)"},
+ "accepted_first_attempt": null,
+ "rulings": [],
+ "informational": [
+   "The package build traces release-profile products (NIJI_FULL_PROFILE=1); their per-trace CPU is not measured here (fast profile: 44-104 CPU-s per trace under contention, ceiling 600 CPU-s = 5.8x)",
+   "Wall-clock timeouts in tools/deb verification steps (check.sh, check-system.sh, root-system.sh, inside.sh, swap-cmds.sh: 60 s around millisecond programs; dbg-cmds.sh / check-system.sh 120-300 s around gdb lookups and a compile, margin not measured; parity.py urlopen 120 s, network) are not on the debian/rules build path; listed in handoff/TRACE-GUARD-CPU.md, not changed",
+   "The snapshot driver lives in liella-ops (read-only here) and was not inspected for wall guards",
+   "The final guard (member lookup each poll, rescan every min(60 s, IDLE/3)) was not rerun through the 1-CPU reproduction; the first version (a /proc scan each poll) passed it; the lookup is covered by the test and the no-rescan plant",
+   "No D- decision row was added for the guard's limits (budget); the numbers and evidence are in handoff/TRACE-GUARD-CPU.md and guard.py's header",
+   "Gate WARN lines (hot_text_products near-edge bounds) are pre-existing and unrelated"
+ ],
+ "refused": ["A python3 heredoc edit of tools/hottext/runner.sh was refused by the no-heredocs hook; done with the Edit tool as the hook directs"],
+ "impact": [
+   {"kind": "correctness", "what": "trace-at-build (real regen.sh, fast products, every trace at once inside a 1-CPU quota): base runner fails (trace rc 124) vs this change completes with every list written", "before": 1, "after": 0, "unit": "regen exit status", "measured": true},
+   {"kind": "unblock", "what": "package builds no longer fail on host load alone in the trace step (RELEASE-SNAPSHOT-1210B's lost first attempt)", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "cost", "what": "guard CPU on a loaded host: /proc scan per poll (23.4 ms) replaced by member reads (0.05 ms each) plus a rescan every min(60 s, IDLE/3); estimated ~260 -> ~21 CPU-s for the reproduction run", "before": 260, "after": 21, "unit": "CPU-s (estimate from measured unit costs)", "measured": false},
+   {"kind": "coverage", "what": "xtask test trace_guard_ends_a_hung_trace_and_never_a_slow_one; 8 plants", "before": 0, "after": 8, "unit": "plants", "measured": true}
+ ],
+ "improvement": "the 1-CPU CPUQuota scope reproduces a saturated host for one job without loading the host; with the slot's 4-CPU affinity, HOTTEXT_JOBS must be raised so every trace runs at once",
+ "next_step": "none beyond landing; optional: measure release-profile per-trace CPU to confirm the 600 CPU-s ceiling margin",
+ "report_file": "handoff/TRACE-GUARD-CPU.md",
+ "jobs": [{"host": "keke", "label": "trace-guard-cpu-gate-5"}, {"host": "keke", "label": "trace-guard-cpu-plants-5"}, {"host": "keke", "label": "trace-guard-cpu-repro-old-2"}, {"host": "keke", "label": "trace-guard-cpu-repro-new-2"}]}
