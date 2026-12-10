@@ -22,7 +22,8 @@ Attribution: `docs/plans/DYN-START-INSTR-PROFILE.md`. Decision D-27.115. Plants:
 `name_hash` in `crates/ld/src/elf.rs`: 8 bytes per step (zero-byte mask, lane-parallel polynomial, `33^n` advance).
 A/B on shiki (Haswell), distribution programs via `--library-path`, median of 9: gzip -3.0%, printf -3.1%, bash -2.8%,
 ls -3.2%, gawk -3.6%, true -2.9% (no locale vars); -1.95%..-3.5% under en_US. Faults +-1..5, no direction (no ld.so
-layout trace yet, §9). Job `dyn-start-instr-profile-ab-3` (shiki).
+layout trace yet, §9). Jobs `dyn-start-instr-profile-ab-3` (before lint-only edits), `-ab-4` (final head: gzip -3.1%,
+printf -3.1%, gawk -3.7%, bash -2.9%, ls -3.2%, true -3.0%; faults +1..+3 on 5 of 6 rows without locale vars: RULING asked).
 
 ## Not done / next
 * Kit on current next done (keke job `dyn-start-instr-profile-kits`, job env; numbers in the doc section 1). Not done:

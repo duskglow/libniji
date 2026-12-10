@@ -1,20 +1,87 @@
-{"task": "DYN-START-INSTR-PROFILE",
+{
+ "task": "DYN-START-INSTR-PROFILE",
  "result": "Dynamic start surplus attributed (loader 70% relocation, ~1,170 instr per symbolic relocation; per-program spread is the locale environment, not DT_NEEDED); cut: word-at-a-time symbol name hash, -2.0..-3.6% user instructions per start on every measured program",
  "branch": "task/dyn-start-instr-profile",
  "head": null,
- "jobs": [{"host": "shiki", "label": "dyn-start-instr-profile-gate-5"},
-          {"host": "shiki", "label": "dyn-start-instr-profile-startup-4"},
-          {"host": "shiki", "label": "dyn-start-instr-profile-plants-4"},
-          {"host": "shiki", "label": "dyn-start-instr-profile-ab-3"},
-          {"host": "keke", "label": "dyn-start-instr-profile-kits"}],
- "rulings": [],
+ "jobs": [
+  {
+   "host": "shiki",
+   "label": "dyn-start-instr-profile-gate-6"
+  },
+  {
+   "host": "shiki",
+   "label": "dyn-start-instr-profile-startup-4"
+  },
+  {
+   "host": "shiki",
+   "label": "dyn-start-instr-profile-plants-4"
+  },
+  {
+   "host": "shiki",
+   "label": "dyn-start-instr-profile-ab-4"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "Brief bar: 0 page-fault regression on start-up rows. Final-head A/B (ab-4, explicit-loader form, Haswell): instructions fall on all 12 rows (-1.98..-3.7%); faults +1..+3 on 5 of 6 rows without locale vars (gzip 80->81, printf 80->81, gawk 178->179, bash 122->124, ls 118->121), -2..+2 under en_US.UTF-8. ld.so has no traced layout (dev-flow reference section 9: loader fault deltas move with any loader growth until LAYOUT-LDSO-ORDER).",
+   "recommendation": "land: the fault deltas are loader layout movement, not new work on the start path; recheck faults when LAYOUT-LDSO-ORDER lands"
+  }
+ ],
  "informational": [
-   "Nightly wl_kits per-start rows depend on the job's locale environment (no locale vars: every program 1.38-1.56x; C.UTF-8: 0.70-0.98; en_US.UTF-8: coreutils hide the loader surplus). Probable nightly env: LANG=en_US.UTF-8 without LC_CTYPE (inferred). Recommend wl_kits.sh record env in its table and fix the per-start env.",
-   "PERF-GAPS-1210 invalid dynamic rows: LD_LIBRARY_PATH set around perf makes perf itself load libniji's libc.so.6 under the host loader (assertion); use the loader's --library-path for the measured process only.",
-   "Follow-ups ranked in docs/plans/DYN-START-INSTR-PROFILE.md section 4: quick_target straight-line path (~330/lookup), per-object views (40k fixed), mapping (18.7k)."],
+  "Nightly wl_kits per-start rows depend on the job's locale environment (no locale vars: every program 1.38-1.56x; C.UTF-8: 0.70-0.98; en_US.UTF-8: coreutils hide the loader surplus). Probable nightly env: LANG=en_US.UTF-8 without LC_CTYPE (inferred). Recommend wl_kits.sh record env in its table and fix the per-start env.",
+  "PERF-GAPS-1210 invalid dynamic rows: LD_LIBRARY_PATH set around perf makes perf itself load libniji's libc.so.6 under the host loader (assertion); use the loader's --library-path for the measured process only.",
+  "Follow-ups ranked in docs/plans/DYN-START-INSTR-PROFILE.md section 4: quick_target straight-line path (~330/lookup), per-object views (40k fixed), mapping (18.7k).",
+  "keke:dyn-start-instr-profile-kits measured base next dc4cb6ded (not this head): per-start in the job env gzip 265,858 vs 275,071, gawk 648,824 vs 748,233, bash 471,115 vs 519,461, printf 339,284 vs 294,689."
+ ],
  "refused": [],
  "impact": [
-   {"kind": "perf", "what": "gzip --version user instructions per start (Haswell, no locale vars)", "before": 214296, "after": 207829, "unit": "instr", "measured": true},
-   {"kind": "perf", "what": "bash --version user instructions per start (Haswell, no locale vars)", "before": 602896, "after": 585842, "unit": "instr", "measured": true},
-   {"kind": "perf", "what": "gawk --version (gmp/mpfr/readline) user instructions per start (Haswell, no locale vars)", "before": 1925668, "after": 1856047, "unit": "instr", "measured": true},
-   {"kind": "perf", "what": "printf --version user instructions per start (Haswell, no locale vars)", "before": 203299, "after": 197059, "unit": "instr", "measured": true}]}
+  {
+   "kind": "perf",
+   "what": "gzip --version user instructions per start (Haswell, no locale vars)",
+   "before": 214299,
+   "after": 207734,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "printf --version user instructions per start (Haswell, no locale vars)",
+   "before": 203295,
+   "after": 196964,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "bash --version user instructions per start (Haswell, no locale vars)",
+   "before": 602897,
+   "after": 585625,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "gawk (gmp/mpfr/readline) --version user instructions per start (Haswell, no locale vars)",
+   "before": 1926201,
+   "after": 1854598,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "ls --version user instructions per start (Haswell, no locale vars)",
+   "before": 538069,
+   "after": 520744,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "ls --version page faults per start (Haswell, no locale vars; loader layout)",
+   "before": 118,
+   "after": 121,
+   "unit": "faults",
+   "measured": true
+  }
+ ]
+}
