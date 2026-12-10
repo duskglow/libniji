@@ -1537,11 +1537,14 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     // This copy's plants, owned: the products check and a failed baseline's message take a slice of them.
     let owned: Vec<Plant> = plants.iter().map(|p| (*p).clone()).collect();
     let layouts: Vec<Layout> = share.iter().map(|&i| if traced[i] { Layout::Traced } else { Layout::Ungrouped }).collect();
-    // The products, then each distinct command on the unmutated copy, once per layout the plants use (ungrouped
-    // first): each command's baseline sees the products in the layout its plants are built with.
+    // The products, then each distinct command on the unmutated copy, once per layout the plants use: each command's
+    // baseline sees the products in the layout its plants are built with. SO-MUTANT-PRODUCTS: the first plant's
+    // layout last, so the copy holds it when the plants start (a partial rebuild needs the ungrouped full set there,
+    // and a plant that only reads the products needs no restore build).
     let mut baseline: Vec<(String, Vec<String>, Layout)> = Vec::new();
     let mut n = 0;
-    for layout in [Layout::Ungrouped, Layout::Traced] {
+    let order = if layouts.first() == Some(&Layout::Traced) { [Layout::Ungrouped, Layout::Traced] } else { [Layout::Traced, Layout::Ungrouped] };
+    for layout in order {
         if !layouts.contains(&layout) {
             continue;
         }
@@ -1957,13 +1960,14 @@ mod tests {
         let out = run(&cfg);
         assert_eq!(out.verdicts, vec![("or".into(), Verdict::Caught), ("mk".into(), Verdict::Caught), ("nm".into(), Verdict::Caught)]);
         assert_eq!(out.code, EXIT_OK);
-        // Baseline ungrouped, then traced; then each plant's mutant in its own layout.
+        // Baseline traced, then ungrouped (the first plant's layout last, SO-MUTANT-PRODUCTS); then each plant's mutant
+        // in its own layout.
         let builds = fs::read_to_string(&builds).unwrap();
-        assert_eq!(builds, "answer=42 layout=ungrouped\nanswer=42 layout=1\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
+        assert_eq!(builds, "answer=42 layout=1\nanswer=42 layout=ungrouped\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
         assert!(dir.join("logs/so.log").is_file() && dir.join("logs/so-traced.log").is_file());
         // The baseline of each command, then the plant's run, each in the plant's layout.
         let cmds = fs::read_to_string(&cmds).unwrap();
-        assert_eq!(cmds, "cmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\ncmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\n");
+        assert_eq!(cmds, "cmd-mk=1\nhot_text_products cmd-nm=1\ncmd-or=ungrouped\ncmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\n");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
