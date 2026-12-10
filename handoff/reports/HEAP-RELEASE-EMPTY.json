@@ -1,0 +1,86 @@
+{
+ "task": "HEAP-RELEASE-EMPTY",
+ "result": "a shard keeps at most 4 emptied slabs resident and discards the oldest past that (D-3.33, tunable niji.malloc.keep_empty_slabs); freeall 3000 resident 8832 -> 1720 KiB (stock 276); kit rows no worse; cbench_malloc rows unchanged and ahead of stock",
+ "branch": "task/heap-release-empty",
+ "head": "7e7c7adb9",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "heap-release-empty-gate2"
+  },
+  {
+   "host": "keke",
+   "label": "heap-release-empty-plants2"
+  },
+  {
+   "host": "keke",
+   "label": "heap-release-empty-precheck2"
+  },
+  {
+   "host": "keke",
+   "label": "heap-release-empty-percall"
+  },
+  {
+   "host": "keke",
+   "label": "heap-release-empty-fullprof"
+  },
+  {
+   "host": "keke",
+   "label": "heap-release-empty-sweep2"
+  }
+ ],
+ "rulings": [
+  {
+   "item": "freeall 3000 leaves 1720 KiB resident at the owner's 4 kept slabs against stock 276 KiB (base 8832); 2 gives 1208 KiB at +7% faults on repeated peaks, 0 gives 696 KiB but +490 faults on du and more faults than stock on repeated peaks",
+   "recommendation": "keep 4 (the sweep finds no value better than 4 on every row); revisit after the design series' full measurement"
+  }
+ ],
+ "informational": [
+  "wl_count du verdict FAIL (4092 = 1.228x glibc over held level 1.1891) is pre-existing: base 33afa152e measures 4102; this change lowers it",
+  "cbench_malloc before numbers are LS-HEAP-FOOTPRINT's on mei (cross-host): every row within 0.5%; no same-host base percall run",
+  "heap-release-empty-counts3 (keke) is SUPERSEDED for JOBS: it ends rc 1 only on the du held-level verdict that base 33afa152e fails too (4102 vs new 4092); its table is the kit evidence in handoff/HEAP-RELEASE-EMPTY.md"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "probe freeall 3000: RSS left after freeing 8 MiB (KiB)",
+   "before": 8832,
+   "after": 1720,
+   "unit": "KiB",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "probe freeall 64: RSS left after freeing 8 MiB (KiB)",
+   "before": 9620,
+   "after": 2696,
+   "unit": "KiB",
+   "measured": true
+  },
+  {
+   "kind": "cost",
+   "what": "probe cycles 3000 x20 (repeated 8 MiB peaks): page faults (stock 40646; fix-forward: none needed, still below stock)",
+   "before": 2323,
+   "after": 36366,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "wl ls-l-enUS page faults (static count)",
+   "before": 3682,
+   "after": 3672,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "cbench_malloc heap_mix_real libniji instructions per call (before: LS-HEAP-FOOTPRINT, other host)",
+   "before": 143.8,
+   "after": 144.4,
+   "unit": "instr/call",
+   "measured": true
+  }
+ ]
+}

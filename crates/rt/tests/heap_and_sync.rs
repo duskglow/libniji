@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
-use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, MAX_SMALL, MID_GROWTH, PAGE, SEG};
+use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, MAX_SMALL, MID_GROWTH, PAGE, SEG};
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
 /// A mapping of the fake address space.
@@ -1640,6 +1640,43 @@ fn remote_frees_collected_into_the_current_slab_are_reused_first() {
     pages.thread.set(0);
     heap.trim(&CSys, &pages);
     assert_eq!(a(), p, "the collected block comes back before a new slab's");
+}
+
+#[test]
+fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
+    // Trace: no spec clause (a shard keeps KEEP_EMPTY emptied slabs resident and discards the
+    // rest as they empty, D-3.33; HEAP-RELEASE-EMPTY).
+    let _wd = Watchdog::new("emptied_slabs_past_the_kept_count_give_their_pages_back", 60);
+    const SLAB: usize = 1 << 18;
+    // A 4 MiB peak of 1 KiB blocks, all freed: the slabs emptied (the current one stays with
+    // the thread's cache).
+    let peak = |heap: &Heap, pages: &FakePages| {
+        let blocks: Vec<usize> = (0..4096).map(|_| heap.alloc(&CSys, pages, 1024, ALIGN).unwrap().addr).collect();
+        for b in blocks {
+            heap.free(&CSys, pages, b).unwrap();
+        }
+        heap.stats(&CSys, pages).empty_slabs
+    };
+    let discarded = |pages: &FakePages| *pages.discarded.borrow() / SLAB;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let empty = peak(&heap, &pages);
+    assert!(empty > KEEP_EMPTY + 2, "{empty} slabs emptied");
+    assert_eq!(discarded(&pages), empty - KEEP_EMPTY, "all but the kept ones go back as they empty");
+    // A trim releases the kept ones only: the others are marked discarded.
+    heap.trim(&CSys, &pages);
+    assert_eq!(discarded(&pages), empty, "trim skips the slabs discarded already");
+    // A second peak takes the slabs back (resident again once used) and empties them again.
+    assert_eq!(peak(&heap, &pages), empty);
+    assert_eq!(discarded(&pages), 2 * empty - KEEP_EMPTY, "a reused slab is discarded again");
+    // Keep none, two, or above the maximum (the maximum: more than this peak empties).
+    for (keep, gone) in [(0, empty), (2, empty - 2), (usize::MAX, 0)] {
+        let heap = Heap::new();
+        let pages = FakePages::new();
+        heap.set_keep_empty(keep);
+        assert_eq!(peak(&heap, &pages), empty);
+        assert_eq!(discarded(&pages), gone, "keep {keep}");
+    }
 }
 
 #[test]

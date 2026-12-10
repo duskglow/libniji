@@ -495,7 +495,7 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
         CSys.set_x87_control(cw);
     }
     let secure = process::secure();
-    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
+    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| crate::heap::tunables_from_start(v, secure)));
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
     // program can install one (D-3.27).
@@ -669,7 +669,9 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     ffi::__libc_stack_end.store(stack_end.expose_provenance(), Release);
 
     // 4. Tunables and the CPU paths.
-    let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map_or(Tunables::default(), |v| {
+    // One read of `GLIBC_TUNABLES` at start serves the CPU tunables here and the heap's below.
+    let tunables_value = process::getenv(crate::startup_names::GLIBC_TUNABLES);
+    let tunables = tunables_value.map_or(Tunables::default(), |v| {
         // UNSAFE(slice): the variable's value, inside the environment.
         #[allow(unsafe_code)]
         // SAFETY: `getenv` returned the address of a NUL-terminated value.
@@ -732,7 +734,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // Decided lazily at the first small copy or fill (`dispatch::resolve_fold`, STARTUP-1).
     // The C `malloc` family's `M_PERTURB` from `glibc.malloc.perturb` or `MALLOC_PERTURB_`
     // (§3.2; both removed in a secure process).
-    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
+    crate::heap::perturb_from_start(tunables_value.and_then(|v| crate::heap::tunables_from_start(v, secure)));
     // The name-service cache (D-16.10): `NIJI_NSCACHE`, and where the shared regions are.
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
