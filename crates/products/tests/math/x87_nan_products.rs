@@ -7,10 +7,10 @@
 //! NaN choice is not specified by IEEE 754, so libniji follows the reference (no gain in
 //! differing). Needs the products (`cargo xtask so`) and a C compiler.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "../../core/tests/support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "../../core/tests/support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 

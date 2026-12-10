@@ -25,23 +25,23 @@
 //! `target/test-oracles/complex_f128_accuracy.tsv`. Needs the products (`cargo xtask so`) and a C
 //! compiler.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "../../core/tests/support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "../../core/tests/support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
-#[path = "../../core/tests/support/verdict.rs"]
+#[path = "../../../core/tests/support/verdict.rs"]
 mod verdict;
-#[path = "../../core/tests/support/verdict_programs.rs"]
+#[path = "../../../core/tests/support/verdict_programs.rs"]
 mod verdict_programs;
 
-#[path = "support/shard.rs"]
+#[path = "../../../math/tests/support/shard.rs"]
 mod shard;
 use shard::Tally;
 
-#[path = "support/oracle_values.rs"]
+#[path = "../../../math/tests/support/oracle_values.rs"]
 mod oracle_values;
 use oracle_values::Query;
 
@@ -190,17 +190,17 @@ fn complex_f128_functions(k: usize) {
     assert!(build(&host, false), "complex_f128_diff.c does not build against the host C library");
     assert!(build(&ours, true), "complex_f128_diff.c does not link against the products");
     // Runs only when an input changed since this shard last passed (D-10.57).
-    let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", env!("CARGO_CRATE_NAME"))).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
+    let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
     // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
-    let outputs = verdict::Key::new(&format!("{}.outputs", env!("CARGO_CRATE_NAME"))).file(&host).file(&ours).loaded_by(&host);
-    let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(env!("CARGO_CRATE_NAME"), &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
+    let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
+    let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let t_oracle = t0.elapsed();
     let id = shard::run_id(&want_text, &got_text);
     // The oracle's values of earlier runs, when the oracle has not changed (D-10.131).
-    let vname = format!("{}.s{k}", env!("CARGO_CRATE_NAME"));
-    let mut values = oracle_values::Values::open(&vname, concat!(env!("CARGO_MANIFEST_DIR"), "/tests/complex_f128_products.rs"), eval);
+    let vname = format!("{}.s{k}", skip_note::SET);
+    let mut values = oracle_values::Values::open(&vname, concat!(env!("CARGO_MANIFEST_DIR"), "/tests/math/complex_f128_products.rs"), eval);
     let (want, got): (Vec<&str>, Vec<&str>) = (want_text.lines().collect(), got_text.lines().collect());
     assert_eq!(want.len(), got.len());
     assert!(want.len() > 70_000,"the reference printed only {} lines", want.len());

@@ -8,16 +8,16 @@
 //! range error, libniji's rule (`ERANGE` for an overflow to ±∞ or an underflow to ±0).
 //! Needs the products (`cargo xtask so`) and a C compiler.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_possible_wrap, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "../../core/tests/support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "../../core/tests/support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
-#[path = "../../core/tests/support/verdict.rs"]
+#[path = "../../../core/tests/support/verdict.rs"]
 mod verdict;
-#[path = "../../core/tests/support/verdict_programs.rs"]
+#[path = "../../../core/tests/support/verdict_programs.rs"]
 mod verdict_programs;
 
 use std::path::Path;
@@ -89,7 +89,7 @@ fn special_functions_on_special_operands() {
     assert!(build(&host, false), "special_diff.c does not build against the host C library");
     assert!(build(&ours, true), "special_diff.c does not link against the products");
     // Runs only when an input changed since this shard last passed (D-10.57).
-    let Some(verdict) = verdict::Key::new(env!("CARGO_CRATE_NAME")).shard(0, 1).file(&host).file(&ours).loaded_by(&host).begin() else {
+    let Some(verdict) = verdict::Key::new(skip_note::SET).shard(0, 1).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
     let run = |exe: &Path| String::from_utf8(Command::new(exe).env_clear().output().unwrap().stdout).unwrap();

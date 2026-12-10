@@ -1,25 +1,21 @@
-//! The elementary functions of `long double` end to end (spec §10.3, D-10.19):
-//! `tests/oracle/elem_ld_diff.c` built against the host C library and statically against
-//! libniji's products (`libm.a`, `libc.a`), every function in every rounding direction on special,
-//! boundary and random operands. A line where the two agree passes. Where they differ, libniji
-//! must be right by the test oracle (`niji-mathtools::mp`): its result correctly rounded, its
-//! inexact, underflow and overflow flags those of that rounding, its invalid and
-//! division-by-zero flags and its NaNs those of the reference, and `errno` as the reference
-//! sets it or (on range lines) as libniji's rule for its own result says (`ERANGE` for an
-//! overflow to ±∞ or an underflow to ±0, D-10.14). The count of lines where only the reference
-//! is wrong is printed. Needs the products (`cargo xtask so`) and a C compiler.
+//! The elementary functions of `_Float128` end to end (spec §10.3, D-10.19): the exponentials,
+//! logarithms, `pow`, `cbrt`, the trigonometric and hyperbolic functions and their inverses,
+//! `atan2` and `sincos`: `tests/oracle/elem_f128_diff.c` built against the host C library and statically
+//! against libniji's products (`libm.a`, `libc.a`), every function in every rounding direction on
+//! special, boundary, exact and random operands. A line where the two agree passes. Where they
+//! differ, libniji must be right by the test oracle (`niji-mathtools::mp`): its result correctly
+//! rounded, its inexact, underflow and overflow flags those of that rounding, its invalid and
+//! division-by-zero flags and its NaNs those of the reference, and `errno` as the reference sets
+//! it or (on range lines) as libniji's rule for its own result says (`ERANGE` for an overflow to
+//! ±∞ or an underflow to ±0, D-10.14). The count of lines where only the reference is wrong is
+//! printed. Needs the products (`cargo xtask so`) and a C compiler.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "../../core/tests/support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "../../core/tests/support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
-
-#[path = "../../core/tests/support/verdict.rs"]
-mod verdict;
-#[path = "../../core/tests/support/verdict_programs.rs"]
-mod verdict_programs;
 
 use std::path::Path;
 use std::process::Command;
@@ -28,7 +24,7 @@ use niji_mathtools::cmp;
 use niji_mathtools::mp::{self, Approx, Big, Fmt, Round};
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/math/tests/oracle/elem_ld_diff.c").libm().build(out, niji)
+    oracle::build_pair("crates/math/tests/oracle/elem_f128_diff.c").libm().build(out, niji)
 }
 
 /// One printed line: function, mode, operands, results, flags, errno.
@@ -55,15 +51,15 @@ fn has(flags: &str, c: char) -> bool {
 
 /// The correctly rounded result and its flags, by the oracle.
 fn oracle(func: &str, mode: Round, ops: &[u128]) -> Option<(u128, mp::Rounded)> {
-    let args: Vec<Big> = ops.iter().map(|b| Big::from_bits(Fmt::F80, *b)).collect();
-    cmp::oracle(func, &args, 64)?;
-    // Up to 2^16 bits: the deviation of sin(2^-16445) from its operand is 2^-32890 relative.
-    mp::correctly_rounded(Fmt::F80, mode, 1 << 16, |p| cmp::oracle(func, &args, p).unwrap_or(Approx { value: Big::nan(), exact: true })).ok()
+    let args: Vec<Big> = ops.iter().map(|b| Big::from_bits(Fmt::F128, *b)).collect();
+    cmp::oracle(func, &args, 128)?;
+    // Up to 2^16 bits: the deviation of expm1(2^-16494) from its operand is 2^-32988 relative.
+    mp::correctly_rounded(Fmt::F128, mode, 1 << 16, |p| cmp::oracle(func, &args, p).unwrap_or(Approx { value: Big::nan(), exact: true })).ok()
 }
 
 #[test]
-fn long_double_elementary_functions_against_the_reference() {
-    // Clauses: s10_3_c_0, s10_0_f_0, s10_0_g_0 (D-10.14, D-10.19).
+fn float128_elementary_functions_against_the_reference() {
+    // Clauses: s10_3_c_0, s10_3_c_r3, s10_3_c_r4, s10_3_c_r5, s10_0_f_0, s10_0_g_0 (D-10.14, D-10.19).
     let r = root();
     assert!(r.join("target/niji/libm.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {
@@ -72,18 +68,14 @@ fn long_double_elementary_functions_against_the_reference() {
     }
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
-    let (host, ours) = (dir.join("elem_ld_diff_host"), dir.join("elem_ld_diff_niji"));
-    assert!(build(&host, false), "elem_ld_diff.c does not build against the host C library");
-    assert!(build(&ours, true), "elem_ld_diff.c does not link against the products");
-    // Runs only when an input changed since this shard last passed (D-10.57).
-    let Some(verdict) = verdict::Key::new(env!("CARGO_CRATE_NAME")).shard(0, 1).file(&host).file(&ours).loaded_by(&host).begin() else {
-        return;
-    };
+    let (host, ours) = (dir.join("elem_f128_diff_host"), dir.join("elem_f128_diff_niji"));
+    assert!(build(&host, false), "elem_f128_diff.c does not build against the host C library");
+    assert!(build(&ours, true), "elem_f128_diff.c does not link against the products");
     let run = |exe: &Path| String::from_utf8(Command::new(exe).env_clear().output().unwrap().stdout).unwrap();
     let (want, got) = (run(&host), run(&ours));
     let (want, got): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());
     assert_eq!(want.len(), got.len());
-    assert!(want.len() > 20_000, "the reference printed only {} lines", want.len());
+    assert!(want.len() > 30_000, "the reference printed only {} lines", want.len());
     let mut errors = Vec::new();
     let (mut checked, mut reference_wrong, mut flags_only) = (0, 0, 0);
     for (w, g) in want.iter().zip(&got) {
@@ -92,21 +84,22 @@ fn long_double_elementary_functions_against_the_reference() {
         }
         checked += 1;
         let (lw, lg) = (parse(w), parse(g));
+        assert_eq!((lw.func, &lw.ops), (lg.func, &lg.ops), "the two builds ran different lines");
         let mode = cmp::round(lw.mode).unwrap();
-        let funcs: Vec<&str> = if lw.func == "sincosl" { vec!["sin", "cos"] } else { vec![lw.func.strip_suffix('l').unwrap()] };
+        let funcs: Vec<&str> = if lw.func == "sincosf128" { vec!["sin", "cos"] } else { vec![lw.func.strip_suffix("f128").unwrap()] };
         let mut want_flags = (false, false, false); // inexact, underflow, overflow
-        for (i, f) in funcs.iter().enumerate() {
-            let Some((cr, rd)) = oracle(f, mode, &lw.ops) else {
+        for (i, func) in funcs.iter().enumerate() {
+            let Some((cr, rd)) = oracle(func, mode, &lw.ops) else {
                 errors.push(format!("oracle undecided: {w}"));
                 continue;
             };
             let (rw, rg) = (lw.res[i], lg.res[i]);
-            if cmp::is_nan(Fmt::F80, cr) {
+            if cmp::is_nan(Fmt::F128, cr) {
                 if rw != rg {
                     errors.push(format!("NaN differs\n  reference: {w}\n     niji: {g}"));
                 }
             } else if rg != cr {
-                errors.push(format!("not correctly rounded (want {cr:x})\n  reference: {w}\n     niji: {g}"));
+                errors.push(format!("not correctly rounded (want {cr:032x})\n  reference: {w}\n     niji: {g}"));
             } else if rw != cr {
                 reference_wrong += 1;
             }
@@ -124,7 +117,7 @@ fn long_double_elementary_functions_against_the_reference() {
         }
         // errno: the reference's, or on a range line libniji's own rule (D-10.14).
         let range_by_rule = lg.res.iter().any(|b| {
-            let v = Big::from_bits(Fmt::F80, *b);
+            let v = Big::from_bits(Fmt::F128, *b);
             (v.is_inf() && has(fl, 'O')) || (v.is_zero() && has(fl, 'U'))
         });
         let range_line = has(fl, 'O') || has(fl, 'U') || has(lw.flags, 'O') || has(lw.flags, 'U');
@@ -134,8 +127,7 @@ fn long_double_elementary_functions_against_the_reference() {
         }
     }
     eprintln!("{} lines, {checked} differ from the reference ({reference_wrong} results where only the reference is not correctly rounded, {flags_only} lines differing in flags or errno only); each checked against the oracle", want.len());
-    // Every problem, for study: target/test-oracles/elem_ld_problems.txt.
-    std::fs::write(dir.join("elem_ld_problems.txt"), errors.join("\n")).unwrap();
+    // Every problem, for study: target/test-oracles/elem_f128_problems.txt.
+    std::fs::write(dir.join("elem_f128_problems.txt"), errors.join("\n")).unwrap();
     assert!(errors.is_empty(), "{} problems:\n{}", errors.len(), errors.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
-    verdict.pass();
 }

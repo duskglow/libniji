@@ -17,6 +17,9 @@ publish.workspace = true
 niji = { workspace = true }
 niji-boundary = { workspace = true, features = ["selftest"] }
 niji-kernel = { workspace = true }
+# The math area: the libm test oracle (D-10.3) and the in-process Ziv retry count of complex_f128_products.
+niji-math = { workspace = true }
+niji-mathtools = { workspace = true }
 
 [lints]
 workspace = true

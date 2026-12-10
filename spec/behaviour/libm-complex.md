@@ -14,7 +14,7 @@ underflow thresholds, huge values, ±∞, quiet, negative, signalling and payloa
 bits, the flags raised and `errno`). The probe's random section (2,000 operands per function
 and format, round-to-nearest, a fixed generator) is not recorded; it is the measurement of
 `docs/libm-accuracy.tsv`. The same program is the differential test
-`crates/math/tests/complex_products.rs`, which checks every line where libniji differs against
+`crates/products/tests/math/complex_products.rs`, which checks every line where libniji differs against
 the project's oracle (`crates/mathtools/src/cplx.rs`).
 
 Nothing here describes or derives from glibc's source code.

@@ -7220,17 +7220,20 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     // (which both the loader and niji-math link), still select niji-math.
     #[test]
     fn a_loader_change_does_not_select_the_math_suites() {
-        let math = |s: &Selection| s.tests.keys().any(|(k, _)| k == "niji-math") || s.libs.contains_key("niji-math");
+        // niji-math's own suites, and its products tests, now modules of the math area of niji-products.
+        let math = |s: &Selection| {
+            s.tests.keys().any(|(k, t)| k == "niji-math" || (k == crate::products_area::PACKAGE && crate::products_area::area_of(t) == Some("math"))) || s.libs.contains_key("niji-math")
+        };
         for tier in [Tier::Direct, Tier::Wide] {
             for f in ["crates/ld/src/lib.rs", "crates/ld/src/init.rs", "crates/ld/src/boot.rs"] {
                 let s = select_tier(repo(), &[f.to_string()], tier);
-                assert!(s.no_escalation() && !math(&s), "{f} ({tier:?}) is loader code: no niji-math suite: {:?} {:?}", s.libs.keys().collect::<Vec<_>>(), s.tests.keys().filter(|(k, _)| k == "niji-math").collect::<Vec<_>>());
+                assert!(s.no_escalation() && !math(&s), "{f} ({tier:?}) is loader code: no niji-math suite: {:?} {:?}", s.libs.keys().collect::<Vec<_>>(), s.tests.keys().filter(|(k, _)| k == "niji-math" || k == crate::products_area::PACKAGE).collect::<Vec<_>>());
             }
             let s = select_tier(repo(), &["crates/ld/src/lib.rs".to_string()], tier);
             assert!(s.tests.keys().any(|(k, _)| k == "niji-ld") && s.libs.contains_key("niji-boundary") && s.conf.len() == repo().conf.len() && has_test(&s, LAYOUT_TESTS[0].1), "{tier:?}: the loader's own tests, boundary's, every conformance program and the layout tests: {:?}", s.tests.keys().collect::<Vec<_>>());
             for f in ["crates/math/src/lib.rs", "crates/rt/src/lib.rs"] {
                 let s = select_tier(repo(), &[f.to_string()], tier);
-                assert!(math(&s) && s.tests.keys().any(|(k, t)| k == "niji-math" && t == "elem_products"), "{f} ({tier:?}): niji-math's suites run");
+                assert!(math(&s) && s.tests.keys().any(|(k, t)| k == crate::products_area::PACKAGE && t == "elem_products"), "{f} ({tier:?}): niji-math's suites run");
             }
             let s = select_tier(repo(), &["crates/rt/src/lib.rs".to_string()], tier);
             assert!(s.tests.keys().any(|(k, _)| k == "niji-ld"), "niji-rt ({tier:?}): the loader's suites run too");
@@ -7313,8 +7316,8 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             ("niji-boundary", "math_fma_paths"),
             ("niji-boundary", "libm_fma_select"),
             ("niji-math", "s10_math_clauses"),
-            ("niji-math", "special_products"),
-            ("niji-math", "elem_products"),
+            (crate::products_area::PACKAGE, "special_products"),
+            (crate::products_area::PACKAGE, "elem_products"),
             ("niji-math", "fast64"),
         ];
         for (f, cmd) in [

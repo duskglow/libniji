@@ -1,11 +1,7 @@
-//! `cexp`, `clog`, `clog10`, `csqrt` and `cpow` (M5-2), the trigonometric, hyperbolic and
-//! inverse functions `csin` ... `catanh` (M5-3) of `long double` and `_Float64x`, and
-//! `__clog10l`, end to end (spec §10.5, Track M milestone 5; the rules of milestone 4's
-//! `complex_products.rs` in the x87 format): `tests/oracle/complex_ld_cr_diff.c` built against
-//! the host C library and statically against libniji's products, on a grid of special and
-//! boundary parts over the x87 exponent range (both signs of zero on the branch cuts, the Annex G
-//! rows) in every rounding direction and on a random sample in round-to-nearest. A line where the
-//! two agree passes. Where they differ:
+//! The complex functions of `float` and `double` end to end (spec §10.5, Track M milestone 4):
+//! `tests/oracle/complex_diff.c` built against the host C library and statically against
+//! libniji's products, on a grid of special and boundary parts in every rounding direction and
+//! on a random sample in round-to-nearest. A line where the two agree passes. Where they differ:
 //!
 //! * finite operands: each part of libniji's result is the correctly rounded value by the test
 //!   oracle (`niji_mathtools::cplx`), a part the oracle finds exactly zero has the reference's
@@ -23,26 +19,26 @@
 //!
 //! The random lines also give the measurement of D-10.3 (bit-identical fraction, glibc's
 //! correctly rounded fraction and largest error), printed and written to
-//! `target/test-oracles/complex_ld_accuracy.tsv`. Needs the products (`cargo xtask so`) and a C
+//! `target/test-oracles/complex_accuracy.tsv`. Needs the products (`cargo xtask so`) and a C
 //! compiler.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "../../core/tests/support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "../../core/tests/support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
-#[path = "../../core/tests/support/verdict.rs"]
+#[path = "../../../core/tests/support/verdict.rs"]
 mod verdict;
-#[path = "../../core/tests/support/verdict_programs.rs"]
+#[path = "../../../core/tests/support/verdict_programs.rs"]
 mod verdict_programs;
 
-#[path = "support/shard.rs"]
+#[path = "../../../math/tests/support/shard.rs"]
 mod shard;
 use shard::Tally;
 
-#[path = "support/oracle_values.rs"]
+#[path = "../../../math/tests/support/oracle_values.rs"]
 mod oracle_values;
 use oracle_values::Query;
 
@@ -54,7 +50,7 @@ use niji_mathtools::mp::{self, Approx, Big, Fmt, Round};
 use niji_mathtools::{cmp, cplx};
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/math/tests/oracle/complex_ld_cr_diff.c").libm().build(out, niji)
+    oracle::build_pair("crates/math/tests/oracle/complex_diff.c").libm().build(out, niji)
 }
 
 struct Line<'a> {
@@ -78,12 +74,12 @@ fn has(flags: &str, c: char) -> bool {
     flags.contains(c)
 }
 
-/// The format and the base name of a function (`cexpl`, `cexpf64x` → x87, `cexp`;
-/// `__clog10l` → `clog10`).
+/// The format and the base name of a function (`cexpf` → binary32, `cexp`).
 fn format_of(func: &str) -> (Fmt, &str) {
-    let name = func.strip_prefix("__").unwrap_or(func);
-    let base = name.strip_suffix("f64x").or_else(|| name.strip_suffix('l')).unwrap_or_else(|| panic!("unexpected function {func}"));
-    (Fmt::F80, base)
+    match func.strip_suffix('f') {
+        Some(base) => (Fmt::F32, base),
+        None => (Fmt::F64, func),
+    }
 }
 
 fn round_of(c: char) -> Round {
@@ -96,7 +92,7 @@ fn part(func: &str, ops: &[Big], j: usize, p: u32) -> Approx {
     match func {
         "cabs" => cmp::oracle("hypot", ops, p).unwrap_or_else(nan),
         "carg" => cmp::oracle("atan2", &[ops[1].clone(), ops[0].clone()], p).unwrap_or_else(nan),
-        _ => match cplx::complex_wide(func, ops, p) {
+        _ => match cplx::complex(func, ops, p) {
             Some((a, b)) => if j == 0 { a } else { b },
             None => nan(),
         },
@@ -111,11 +107,7 @@ fn cr(func: &str, fmt: Fmt, mode: Round, ops: &[Big], j: usize) -> Option<(u128,
         return None;
     }
     let exact_zero = a.exact && a.value.is_zero();
-    // 2^17 bits (ruling #962): an x87 part next to a short dyadic value can sit 2^-32891 from it
-    // (cos and ln(1 + y^2) of y = 2^-16445), and ccos/ccosh's real part at x, y = ±2^-16445 sits
-    // 2^-65783 below 1 (cos x cosh y − 1 ≈ −x⁴/6, summed as its own quantity by the oracle), beyond
-    // the 2^16 bits a Ziv interval of width 2^-p needs to resolve it.
-    let (v, r) = mp::correctly_rounded(fmt, mode, 1 << 17, |p| part(func, ops, j, p)).ok()?;
+    let (v, r) = mp::correctly_rounded(fmt, mode, 1 << 14, |p| part(func, ops, j, p)).ok()?;
     Some((v, r, exact_zero))
 }
 
@@ -179,7 +171,7 @@ fn errno_by_rule(fmt: Fmt, lg: &Line<'_>, nan_operand: bool, exact_zero: &[bool]
 }
 
 /// The test, split by line index over `shard::SHARDS` tests (`shard::mine`); `k` is this shard.
-fn complex_long_double_functions(k: usize) {
+fn complex_functions(k: usize) {
     let r = root();
     assert!(r.join("target/niji/libm.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {
@@ -189,24 +181,24 @@ fn complex_long_double_functions(k: usize) {
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
     let t0 = std::time::Instant::now();
-    let (host, ours) = (dir.join("complex_ld_cr_diff_host"), dir.join("complex_ld_cr_diff_niji"));
-    assert!(build(&host, false), "complex_ld_cr_diff.c does not build against the host C library");
-    assert!(build(&ours, true), "complex_ld_cr_diff.c does not link against the products");
+    let (host, ours) = (dir.join("complex_diff_host"), dir.join("complex_diff_niji"));
+    assert!(build(&host, false), "complex_diff.c does not build against the host C library");
+    assert!(build(&ours, true), "complex_diff.c does not link against the products");
     // Runs only when an input changed since this shard last passed (D-10.57).
-    let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", env!("CARGO_CRATE_NAME"))).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
+    let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
     // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
-    let outputs = verdict::Key::new(&format!("{}.outputs", env!("CARGO_CRATE_NAME"))).file(&host).file(&ours).loaded_by(&host);
-    let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(env!("CARGO_CRATE_NAME"), &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
+    let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
+    let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let t_oracle = t0.elapsed();
     let id = shard::run_id(&want_text, &got_text);
     // The oracle's values of earlier runs, when the oracle has not changed (D-10.131).
-    let vname = format!("{}.s{k}", env!("CARGO_CRATE_NAME"));
-    let mut values = oracle_values::Values::open(&vname, concat!(env!("CARGO_MANIFEST_DIR"), "/tests/complex_ld_cr_products.rs"), eval);
+    let vname = format!("{}.s{k}", skip_note::SET);
+    let mut values = oracle_values::Values::open(&vname, concat!(env!("CARGO_MANIFEST_DIR"), "/tests/math/complex_products.rs"), eval);
     let (want, got): (Vec<&str>, Vec<&str>) = (want_text.lines().collect(), got_text.lines().collect());
     assert_eq!(want.len(), got.len());
-    assert!(want.len() > 35_000,"the reference printed only {} lines", want.len());
+    assert!(want.len() > 180_000, "the reference printed only {} lines", want.len());
     let mut errors = Vec::new();
     let mut tally: BTreeMap<String, Tally> = BTreeMap::new();
     let mut checked = 0;
@@ -225,6 +217,12 @@ fn complex_long_double_functions(k: usize) {
         let special = !ops.iter().all(Big::is_finite) || (base == "cpow" && ops[0].is_zero() && ops[1].is_zero());
         if w != g {
             checked += 1;
+        }
+        if matches!(base, "creal" | "cimag" | "conj" | "cproj") {
+            if w != g {
+                errors.push(format!("differs\n  reference: {w}\n     niji: {g}"));
+            }
+            continue;
         }
         let fl = lg.flags;
         let check_errno = |errors: &mut Vec<String>, exact_zero: &[bool]| {
@@ -321,17 +319,17 @@ fn complex_long_double_functions(k: usize) {
     }
     values.summary(&vname);
     values.save();
-    eprintln!("complex_ld shard {k}: building and running the programs {:.1} s, checking {:.1} s", t_oracle.as_secs_f64(), (t0.elapsed() - t_oracle).as_secs_f64());
-    shard::check_share("complex_ld", k, taken, want.len());
+    eprintln!("complex shard {k}: building and running the programs {:.1} s, checking {:.1} s", t_oracle.as_secs_f64(), (t0.elapsed() - t_oracle).as_secs_f64());
+    shard::check_share("complex", k, taken, want.len());
     eprintln!("{checked} lines of this shard differ from the reference; each checked");
-    std::fs::write(dir.join(format!("complex_ld_cr_problems.s{k}.txt")), errors.join("\n")).unwrap();
+    std::fs::write(dir.join(format!("complex_problems.s{k}.txt")), errors.join("\n")).unwrap();
     // The rows of docs/libm-accuracy.tsv (a line counts as correctly rounded when both its parts
     // are; the largest errors are per part, glibc's infinite ones counted apart), merged from
     // every shard's partial counts by the shard that finishes last.
-    if let Some(all) = shard::merge_tally(&dir, "complex_ld_accuracy", k, id, &tally) {
+    if let Some(all) = shard::merge_tally(&dir, "complex_accuracy", k, id, &tally) {
         let table = accuracy_table(&all);
         eprint!("{table}");
-        shard::write_table(&dir.join("complex_ld_accuracy.tsv"), &table);
+        shard::write_table(&dir.join("complex_accuracy.tsv"), &table);
     }
     assert!(errors.is_empty(), "{} problems:\n{}", errors.len(), errors.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
     verdict.pass();
@@ -340,7 +338,10 @@ fn complex_long_double_functions(k: usize) {
 fn accuracy_table(tally: &BTreeMap<String, Tally>) -> String {
     let mut table = String::new();
     for (f, t) in tally {
-        let (base, fmt) = (format_of(f).1, 'l');
+        let (base, fmt) = match f.strip_suffix('f') {
+            Some(b) => (b, 'f'),
+            None => (f.as_str(), 'd'),
+        };
         let _ = writeln!(
             table,
             "{base}\t{fmt}\tN\t{}\t{}\t{:.6}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{:.3}\t# glibc infinite errors: {}",
@@ -367,48 +368,21 @@ macro_rules! shards {
     ($($name:ident = $k:expr;)*) => {$(
         #[test]
         fn $name() {
-            // Clauses: s10_5_c_0, s10_0_f_0, s10_0_g_0 (D-10.17, D-10.18, D-10.21).
-            complex_long_double_functions($k);
+            // Clauses: s10_5_c_0, s10_0_f_0, s10_0_g_0 (D-10.17, D-10.18).
+            complex_functions($k);
         }
     )*
-        /// The shard tests are exactly shards `0..SHARDS`, in order: none missing, none twice.
+        /// The shard tests are exactly shards `0..shard::SHARDS`, in order.
         const _: () = assert!(shard::list_is_exact(&[$($k),*]));
     };
 }
-
-/// The shards of the sweep: 20 since CI-GATE-DIET (8 shards ran 330-500 s each in the CI gate);
-/// the inputs are the same lines, split 20 ways instead of 8. The number is this target's entry in
-/// `shard.rs`'s `WIDE` table; the check in `shards!` holds the list below to it, and this one
-/// fails the build if the target ever falls back to the default.
-const SHARDS: usize = shard::SHARDS;
-const _: () = assert!(SHARDS == 20 && SHARDS != shard::DEFAULT_SHARDS);
-
-#[test]
-fn the_shards_check_every_line_exactly_once() {
-    // no spec clause: the sharding of the sweep (CI-GATE-DIET) covers the unsharded test's lines.
-    for len in [0, 1, 19, 20, 21, 35_001, 36_017] {
-        assert!(shard::partition_holds(len), "{len} lines");
-    }
-}
 shards! {
-    complex_long_double_functions_against_the_reference_and_the_oracle_s0 = 0;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s1 = 1;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s2 = 2;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s3 = 3;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s4 = 4;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s5 = 5;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s6 = 6;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s7 = 7;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s8 = 8;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s9 = 9;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s10 = 10;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s11 = 11;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s12 = 12;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s13 = 13;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s14 = 14;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s15 = 15;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s16 = 16;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s17 = 17;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s18 = 18;
-    complex_long_double_functions_against_the_reference_and_the_oracle_s19 = 19;
+    complex_functions_against_the_reference_and_the_oracle_s0 = 0;
+    complex_functions_against_the_reference_and_the_oracle_s1 = 1;
+    complex_functions_against_the_reference_and_the_oracle_s2 = 2;
+    complex_functions_against_the_reference_and_the_oracle_s3 = 3;
+    complex_functions_against_the_reference_and_the_oracle_s4 = 4;
+    complex_functions_against_the_reference_and_the_oracle_s5 = 5;
+    complex_functions_against_the_reference_and_the_oracle_s6 = 6;
+    complex_functions_against_the_reference_and_the_oracle_s7 = 7;
 }

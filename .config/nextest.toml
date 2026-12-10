@@ -58,18 +58,18 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=strstr_find) & test(/^str(case)?str_matches_a_naive_search/))
 | (binary(=small_compare) & test(/^compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_/))
 | (binary(=special_cr) & test(/^long_double_bessel_functions_are_correctly_rounded_/))
-| (binary(=complex_ld_cr_products) & test(/^complex_long_double_functions_against_the_reference_and_the_oracle_s/))
+| (binary_id(niji-products::math) & test(/^complex_ld_cr_products::complex_long_double_functions_against_the_reference_and_the_oracle_s/))
 | (binary(=casecmp_avx2) & test(=casecmp_equals_the_path_of_before_at_every_alignment_pair_length_and_difference))
 | test(=affected::tests::csys_assembly_selects_the_users_of_its_symbols)
 | test(=affected::tests::csys_falls_back_to_full_when_unsure)
 | test(=bench::tests::counters_files_hold_only_their_own_runs_rows)
 | test(=fast32::tests::inverse_trig_cores_are_within_their_bounds)
 | (binary(=fast_gamma) & test(/^double_gamma_(kernels_stay_within_their_bounds_and_rarely_fall_back|fast_tier_rounds_correctly)/))
-| (binary(=complex_f128_products) & test(/^complex_f128_functions_against_the_reference_and_the_oracle_s/))
-| (binary(=complex_products) & test(/^complex_functions_against_the_reference_and_the_oracle_s/))
-| (binary(=special_ld_products) & test(/^long_double_special_functions_against_the_reference_s/))
-| (binary(=special_f128_products) & test(/^float128_special_functions_against_the_reference_s/))
-| (binary(=special_products) & test(=special_functions_on_special_operands))
+| (binary_id(niji-products::math) & test(/^complex_f128_products::complex_f128_functions_against_the_reference_and_the_oracle_s/))
+| (binary_id(niji-products::math) & test(/^complex_products::complex_functions_against_the_reference_and_the_oracle_s/))
+| (binary_id(niji-products::math) & test(/^special_ld_products::long_double_special_functions_against_the_reference_s/))
+| (binary_id(niji-products::math) & test(/^special_f128_products::float128_special_functions_against_the_reference_s/))
+| (binary_id(niji-products::math) & test(=special_products::special_functions_on_special_operands))
 | (binary(=regex_subpatterns) & test(=back_references_over_unary_strings_finish))
 | (binary(=heap_threads) & test(=statistics_never_read_below_the_blocks_live_throughout))
 | (binary(=core_contracts) & test(=mutex_stress_mixed_entry_points_lose_no_update))
@@ -87,5 +87,5 @@ priority = 90
 # threads used to share a 12-CPU CI slot, load ~119 with half the allowed CPUs idle). The test
 # special_ld_products::pool_matches_the_nextest_config keeps the two numbers equal.
 [[profile.default.overrides]]
-filter = "binary(=special_ld_products) | binary(=special_f128_products)"
+filter = "binary_id(niji-products::math) & (test(/^special_ld_products::/) | test(/^special_f128_products::/))"
 threads-required = 4

@@ -15,31 +15,50 @@ pub const PACKAGE: &str = "niji-products";
 /// The area binaries and their modules (each a former `*_products` target of the same name). About 2.5k lines an
 /// area: an edit recompiles its area at opt-level 0 (~3 s), a change of the libraries relinks a handful of binaries
 /// instead of every products target (PRODUCTS-ONE-BINARY-2's measurements).
-pub const AREAS: &[(&str, &[&str])] = &[(
-    "text",
-    &[
-        "argp_products",
-        "diag_products",
-        "env_contract_products",
-        "getopt_products",
-        "iconv_charmaps_products",
-        "iconv_listing_products",
-        "iconv_products",
-        "langpack_products",
-        "locale_products",
-        "monetary_products",
-        "printf_corpus_products",
-        "printf_products",
-        "regex_corpus_products",
-        "registry_products",
-        "scanf_products",
-        "stdio_products",
-        "timefmt_products",
-        "versions_products",
-        "wstream_products",
-        "zones_products",
-    ],
-)];
+pub const AREAS: &[(&str, &[&str])] = &[
+    (
+        "math",
+        &[
+            "complex_f128_products",
+            "complex_ld_cr_products",
+            "complex_ld_products",
+            "complex_products",
+            "elem_f128_products",
+            "elem_ld_products",
+            "elem_products",
+            "exact_products",
+            "special_f128_products",
+            "special_ld_products",
+            "special_products",
+            "x87_nan_products",
+        ],
+    ),
+    (
+        "text",
+        &[
+            "argp_products",
+            "diag_products",
+            "env_contract_products",
+            "getopt_products",
+            "iconv_charmaps_products",
+            "iconv_listing_products",
+            "iconv_products",
+            "langpack_products",
+            "locale_products",
+            "monetary_products",
+            "printf_corpus_products",
+            "printf_products",
+            "regex_corpus_products",
+            "registry_products",
+            "scanf_products",
+            "stdio_products",
+            "timefmt_products",
+            "versions_products",
+            "wstream_products",
+            "zones_products",
+        ],
+    ),
+];
 
 /// Where a logical test set is built and how its tests are told apart from the rest of the binary.
 #[derive(Debug, PartialEq, Eq, Clone)]
