@@ -1,5 +1,5 @@
 import sqlite3, os, re, statistics as st, datetime as dt, csv, collections
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 c = sqlite3.connect('file:' + os.path.expanduser('~/state/ops.db') + '?mode=ro', uri=True)
 rows = c.execute("select id,story,host,label,kind,started,wall_s,cpu_s,cpu_tree_s,rc,run from jobs where kind='named' and started>='2026-10-12' and label like '%plant%'").fetchall()
 def role(story, label):

@@ -1,6 +1,6 @@
 import os
 import json, glob, re, collections, statistics as st
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 J = [x for x in json.load(open(S + 'jobs.json')) if not x.get('nolog')]
 pf = json.load(open(S + 'pfiles.json'))
 ana = {}

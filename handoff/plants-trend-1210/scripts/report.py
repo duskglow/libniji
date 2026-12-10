@@ -1,5 +1,6 @@
+import os
 import json, collections, statistics as st, datetime as dt
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 J = [x for x in json.load(open(S + 'jobs.json')) if not x.get('nolog')]
 def wk(s):
     d = dt.date.fromisoformat(s[:10]); return (d - dt.timedelta(days=d.weekday())).isoformat()[5:]

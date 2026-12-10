@@ -1,5 +1,5 @@
 import sqlite3, os, re, statistics as st, datetime as dt, csv
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 c = sqlite3.connect('file:' + os.path.expanduser('~/state/ops.db') + '?mode=ro', uri=True)
 print(c.execute("select sql from sqlite_master where name='stories'").fetchone()[0])
 print(c.execute("select sql from sqlite_master where name='settings'").fetchone()[0])

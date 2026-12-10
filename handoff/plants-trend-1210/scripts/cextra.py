@@ -1,5 +1,6 @@
+import os
 import json, collections, statistics as st, re
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 J = [x for x in json.load(open(S + 'jobs.json')) if not x.get('nolog')]
 C = [x for x in J if x['started'] >= '2026-12-08']; D = 2.11
 def q(v, f):

@@ -1,5 +1,6 @@
+import os
 import csv, collections
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 B = [0, 2, 5, 10, 20, 30, 45, 60, 1e9]
 def per(s):
     if '2026-10-19' <= s < '2026-10-26': return '0 anchor 10-19..25'

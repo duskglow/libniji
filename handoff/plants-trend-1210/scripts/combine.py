@@ -1,5 +1,5 @@
 import json, glob, csv, re, os, collections, statistics as st, datetime as dt
-S = '/home/claude/w/.scratch/PLANTS-TREND-1210/'
+S = os.path.expanduser('~/w/.scratch/PLANTS-TREND-1210/')
 pf = json.load(open(S + 'pfiles.json'))
 ana = {}
 for fn in glob.glob(S + 'ana-*.jsonl'):
