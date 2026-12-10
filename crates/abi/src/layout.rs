@@ -146,9 +146,6 @@
 //! * `prstatus_t.pr_reg (elf_gregset_t)`
 //! * `prpsinfo_t.pr_uid (__pr_uid_t)`
 //! * `prpsinfo_t.pr_gid (__pr_gid_t)`
-//! * `struct_ppp_idle.xmit_idle (__kernel_old_time_t)`
-//! * `struct_ppp_idle.recv_idle (__kernel_old_time_t)`
-//! * `struct_npioctl.mode (enum NPmode)`
 //! * `Elf32_RegInfo.ri_gprmask (Elf32_Word)`
 //! * `Elf32_RegInfo.ri_cprmask (Elf32_Word[4])`
 //! * `Elf32_RegInfo.ri_gp_value (Elf32_Sword)`
@@ -169,6 +166,9 @@
 //! * `struct_atalk_netrange.nr_firstnet (__be16)`
 //! * `struct_atalk_netrange.nr_lastnet (__be16)`
 //! * `struct_sockaddr_at.sat_family (__kernel_sa_family_t)`
+//! * `struct_ppp_idle.xmit_idle (__kernel_old_time_t)`
+//! * `struct_ppp_idle.recv_idle (__kernel_old_time_t)`
+//! * `struct_npioctl.mode (enum NPmode)`
 
 #![allow(non_camel_case_types, non_snake_case, missing_docs, clippy::all)]
 
@@ -3088,6 +3088,14 @@ pub struct struct_icmp6_hdr {
     pub icmp6_dataun: struct_icmp6_hdr__icmp6_dataun,
 }
 
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_res_sym {
+    pub number: i32,
+    pub name: usize,
+    pub humanname: usize,
+}
+
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct struct_ether_header {
@@ -3124,14 +3132,6 @@ pub struct struct_ip_mreqn {
     pub imr_multiaddr: struct_in_addr,
     pub imr_address: struct_in_addr,
     pub imr_ifindex: i32,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_ip_mreq_source {
-    pub imr_multiaddr: struct_in_addr,
-    pub imr_interface: struct_in_addr,
-    pub imr_sourceaddr: struct_in_addr,
 }
 
 #[repr(C, align(4))]
@@ -3468,6 +3468,14 @@ pub struct struct_packet_mreq {
     pub mr_address: [u8; 8],
 }
 
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_pkt {
+    pub spkt_family: u16,
+    pub spkt_device: [u8; 14],
+    pub spkt_protocol: u16,
+}
+
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
 pub struct struct_mtop {
@@ -3530,6 +3538,230 @@ pub struct struct_ar_hdr {
 pub struct struct_utimbuf {
     pub actime: i64,
     pub modtime: i64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ax25_address {
+    pub ax25_call: [i8; 7],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct rose_address {
+    pub rose_addr: [i8; 5],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ax25 {
+    pub sax25_family: u16,
+    pub sax25_call: ax25_address,
+    pub sax25_ndigis: i32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_full_sockaddr_ax25 {
+    pub fsa_ax25: struct_sockaddr_ax25,
+    pub fsa_digipeater: [ax25_address; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_routes_struct {
+    pub port_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub digi_count: u8,
+    pub digi_addr: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_route_opt_struct {
+    pub port_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub cmd: i32,
+    pub arg: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_ctl_struct {
+    pub port_addr: ax25_address,
+    pub source_addr: ax25_address,
+    pub dest_addr: ax25_address,
+    pub cmd: u32,
+    pub arg: u64,
+    pub digi_count: u8,
+    pub digi_addr: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_info_struct {
+    pub n2: u32,
+    pub n2count: u32,
+    pub t1: u32,
+    pub t1timer: u32,
+    pub t2: u32,
+    pub t2timer: u32,
+    pub t3: u32,
+    pub t3timer: u32,
+    pub idle: u32,
+    pub idletimer: u32,
+    pub state: u32,
+    pub rcv_q: u32,
+    pub snd_q: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_fwd_struct {
+    pub port_from: ax25_address,
+    pub port_to: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_route_struct {
+    pub r#type: i32,
+    pub callsign: ax25_address,
+    pub device: [i8; 16],
+    pub quality: u32,
+    pub mnemonic: [i8; 7],
+    pub neighbour: ax25_address,
+    pub obs_count: u32,
+    pub ndigis: u32,
+    pub digipeaters: [ax25_address; 8],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_rose {
+    pub srose_family: u16,
+    pub srose_addr: rose_address,
+    pub srose_call: ax25_address,
+    pub srose_ndigis: i32,
+    pub srose_digi: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_full_sockaddr_rose {
+    pub srose_family: u16,
+    pub srose_addr: rose_address,
+    pub srose_call: ax25_address,
+    pub srose_ndigis: u32,
+    pub srose_digis: [ax25_address; 6],
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_rose_route_struct {
+    pub address: rose_address,
+    pub mask: u16,
+    pub neighbour: ax25_address,
+    pub device: [i8; 16],
+    pub ndigis: u8,
+    pub digipeaters: [ax25_address; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_rose_cause_struct {
+    pub cause: u8,
+    pub diagnostic: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_rose_facilities_struct {
+    pub source_addr: rose_address,
+    pub dest_addr: rose_address,
+    pub source_call: ax25_address,
+    pub dest_call: ax25_address,
+    pub source_ndigis: u8,
+    pub dest_ndigis: u8,
+    pub source_digis: [ax25_address; 6],
+    pub dest_digis: [ax25_address; 6],
+    pub rand: u32,
+    pub fail_addr: rose_address,
+    pub fail_call: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ipx {
+    pub sipx_family: u16,
+    pub sipx_port: u16,
+    pub sipx_network: u32,
+    pub sipx_node: [u8; 6],
+    pub sipx_type: u8,
+    pub sipx_zero: u8,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_route_definition {
+    pub ipx_network: u64,
+    pub ipx_router_network: u64,
+    pub ipx_router_node: [u8; 6],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_interface_definition {
+    pub ipx_network: u64,
+    pub ipx_device: [u8; 16],
+    pub ipx_dlink_type: u8,
+    pub ipx_special: u8,
+    pub ipx_node: [u8; 6],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_config_data {
+    pub ipxcfg_auto_select_primary: u8,
+    pub ipxcfg_auto_create_interfaces: u8,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ipx_route_def {
+    pub ipx_network: u64,
+    pub ipx_router_network: u64,
+    pub ipx_router_node: [u8; 6],
+    pub ipx_device: [u8; 16],
+    pub ipx_flags: u16,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ec {
+    pub sec_family: u16,
+    pub port: u8,
+    pub cb: u8,
+    pub r#type: u8,
+    pub addr: struct_ec_addr,
+    pub cookie: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ec_addr {
+    pub station: u8,
+    pub net: u8,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_sockaddr_ash {
+    pub sash_family: u16,
+    pub sash_ifindex: i32,
+    pub sash_channel: u8,
+    pub sash_plen: u32,
+    pub sash_prefix: [u8; 16],
 }
 
 #[repr(C, align(8))]
@@ -4266,14 +4498,6 @@ pub struct struct_elf_siginfo {
 
 #[repr(C, align(8))]
 #[derive(Clone, Copy)]
-pub struct struct_res_sym {
-    pub number: i32,
-    pub name: usize,
-    pub humanname: usize,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
 pub struct struct_td_thrhandle {
     pub th_ta_p: usize,
     pub th_unique: [u64; 1],
@@ -4633,374 +4857,6 @@ pub struct struct_netinfo {
     pub rip_metric: i32,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct ax25_address {
-    pub ax25_call: [i8; 7],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct rose_address {
-    pub rose_addr: [i8; 5],
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_ax25 {
-    pub sax25_family: u16,
-    pub sax25_call: ax25_address,
-    pub sax25_ndigis: i32,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_full_sockaddr_ax25 {
-    pub fsa_ax25: struct_sockaddr_ax25,
-    pub fsa_digipeater: [ax25_address; 8],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_routes_struct {
-    pub port_addr: ax25_address,
-    pub dest_addr: ax25_address,
-    pub digi_count: u8,
-    pub digi_addr: [ax25_address; 8],
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_route_opt_struct {
-    pub port_addr: ax25_address,
-    pub dest_addr: ax25_address,
-    pub cmd: i32,
-    pub arg: i32,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_ctl_struct {
-    pub port_addr: ax25_address,
-    pub source_addr: ax25_address,
-    pub dest_addr: ax25_address,
-    pub cmd: u32,
-    pub arg: u64,
-    pub digi_count: u8,
-    pub digi_addr: [ax25_address; 8],
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_info_struct {
-    pub n2: u32,
-    pub n2count: u32,
-    pub t1: u32,
-    pub t1timer: u32,
-    pub t2: u32,
-    pub t2timer: u32,
-    pub t3: u32,
-    pub t3timer: u32,
-    pub idle: u32,
-    pub idletimer: u32,
-    pub state: u32,
-    pub rcv_q: u32,
-    pub snd_q: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_fwd_struct {
-    pub port_from: ax25_address,
-    pub port_to: ax25_address,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_nr_route_struct {
-    pub r#type: i32,
-    pub callsign: ax25_address,
-    pub device: [i8; 16],
-    pub quality: u32,
-    pub mnemonic: [i8; 7],
-    pub neighbour: ax25_address,
-    pub obs_count: u32,
-    pub ndigis: u32,
-    pub digipeaters: [ax25_address; 8],
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_rose {
-    pub srose_family: u16,
-    pub srose_addr: rose_address,
-    pub srose_call: ax25_address,
-    pub srose_ndigis: i32,
-    pub srose_digi: ax25_address,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_full_sockaddr_rose {
-    pub srose_family: u16,
-    pub srose_addr: rose_address,
-    pub srose_call: ax25_address,
-    pub srose_ndigis: u32,
-    pub srose_digis: [ax25_address; 6],
-}
-
-#[repr(C, align(2))]
-#[derive(Clone, Copy)]
-pub struct struct_rose_route_struct {
-    pub address: rose_address,
-    pub mask: u16,
-    pub neighbour: ax25_address,
-    pub device: [i8; 16],
-    pub ndigis: u8,
-    pub digipeaters: [ax25_address; 8],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_rose_cause_struct {
-    pub cause: u8,
-    pub diagnostic: u8,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_rose_facilities_struct {
-    pub source_addr: rose_address,
-    pub dest_addr: rose_address,
-    pub source_call: ax25_address,
-    pub dest_call: ax25_address,
-    pub source_ndigis: u8,
-    pub dest_ndigis: u8,
-    pub source_digis: [ax25_address; 6],
-    pub dest_digis: [ax25_address; 6],
-    pub rand: u32,
-    pub fail_addr: rose_address,
-    pub fail_call: ax25_address,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_ipx {
-    pub sipx_family: u16,
-    pub sipx_port: u16,
-    pub sipx_network: u32,
-    pub sipx_node: [u8; 6],
-    pub sipx_type: u8,
-    pub sipx_zero: u8,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ipx_route_definition {
-    pub ipx_network: u64,
-    pub ipx_router_network: u64,
-    pub ipx_router_node: [u8; 6],
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ipx_interface_definition {
-    pub ipx_network: u64,
-    pub ipx_device: [u8; 16],
-    pub ipx_dlink_type: u8,
-    pub ipx_special: u8,
-    pub ipx_node: [u8; 6],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_ipx_config_data {
-    pub ipxcfg_auto_select_primary: u8,
-    pub ipxcfg_auto_create_interfaces: u8,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ipx_route_def {
-    pub ipx_network: u64,
-    pub ipx_router_network: u64,
-    pub ipx_router_node: [u8; 6],
-    pub ipx_device: [u8; 16],
-    pub ipx_flags: u16,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_ec {
-    pub sec_family: u16,
-    pub port: u8,
-    pub cb: u8,
-    pub r#type: u8,
-    pub addr: struct_ec_addr,
-    pub cookie: u64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_ec_addr {
-    pub station: u8,
-    pub net: u8,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_ash {
-    pub sash_family: u16,
-    pub sash_ifindex: i32,
-    pub sash_channel: u8,
-    pub sash_plen: u32,
-    pub sash_prefix: [u8; 16],
-}
-
-#[repr(C, align(2))]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_parms_struct {
-    pub port_addr: ax25_address,
-    pub values: [u16; 20],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct struct_ax25_bpqaddr_struct {
-    pub dev: [i8; 16],
-    pub addr: ax25_address,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_nr_parms_struct {
-    pub quality: u32,
-    pub obs_count: u32,
-    pub ttl: u32,
-    pub timeout: u32,
-    pub ack_delay: u32,
-    pub busy_delay: u32,
-    pub tries: u32,
-    pub window: u32,
-    pub paclen: u32,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_nr_ctl_struct {
-    pub index: u8,
-    pub id: u8,
-    pub cmd: u32,
-    pub arg: u64,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_stats {
-    pub p: struct_pppstat,
-    pub vj: struct_vjstat,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_pppstat {
-    pub ppp_discards: u32,
-    pub ppp_ibytes: u32,
-    pub ppp_ioctects: u32,
-    pub ppp_ipackets: u32,
-    pub ppp_ierrors: u32,
-    pub ppp_ilqrs: u32,
-    pub ppp_obytes: u32,
-    pub ppp_ooctects: u32,
-    pub ppp_opackets: u32,
-    pub ppp_oerrors: u32,
-    pub ppp_olqrs: u32,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_vjstat {
-    pub vjs_packets: u32,
-    pub vjs_compressed: u32,
-    pub vjs_searches: u32,
-    pub vjs_misses: u32,
-    pub vjs_uncompressedin: u32,
-    pub vjs_compressedin: u32,
-    pub vjs_errorin: u32,
-    pub vjs_tossed: u32,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_compstat {
-    pub unc_bytes: u32,
-    pub unc_packets: u32,
-    pub comp_bytes: u32,
-    pub comp_packets: u32,
-    pub inc_bytes: u32,
-    pub inc_packets: u32,
-    pub in_count: u32,
-    pub bytes_out: u32,
-    pub ratio: f64,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_comp_stats {
-    pub c: struct_compstat,
-    pub d: struct_compstat,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_idle {
-    pub xmit_idle: [u64; 1],
-    pub recv_idle: [u64; 1],
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_idle32 {
-    pub xmit_idle: i32,
-    pub recv_idle: i32,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_idle64 {
-    pub xmit_idle: i64,
-    pub recv_idle: i64,
-}
-
-#[repr(C, align(4))]
-#[derive(Clone, Copy)]
-pub struct struct_npioctl {
-    pub protocol: i32,
-    pub mode: [u32; 1],
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ppp_option_data {
-    pub ptr: usize,
-    pub length: u32,
-    pub transmit: i32,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ifpppstatsreq {
-    pub b: struct_ifreq,
-    pub stats: struct_ppp_stats,
-}
-
-#[repr(C, align(8))]
-#[derive(Clone, Copy)]
-pub struct struct_ifpppcstatsreq {
-    pub b: struct_ifreq,
-    pub stats: struct_ppp_comp_stats,
-}
-
 #[repr(C, align(8))]
 #[derive(Clone, Copy)]
 pub struct struct_group_req {
@@ -5030,6 +4886,14 @@ pub struct struct_ip_msfilter {
 
 #[repr(C, align(4))]
 #[derive(Clone, Copy)]
+pub struct struct_ip_mreq_source {
+    pub imr_multiaddr: struct_in_addr,
+    pub imr_interface: struct_in_addr,
+    pub imr_sourceaddr: struct_in_addr,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
 pub struct struct_ip_opts {
     pub ip_dst: struct_in_addr,
     pub ip_opts: [i8; 40],
@@ -5042,14 +4906,6 @@ pub struct struct_timestamp {
     pub ptr: u8,
     pub flags: [u8; 1],
     pub data: [u32; 9],
-}
-
-#[repr(C, align(2))]
-#[derive(Clone, Copy)]
-pub struct struct_sockaddr_pkt {
-    pub spkt_family: u16,
-    pub spkt_device: [u8; 14],
-    pub spkt_protocol: u16,
 }
 
 #[repr(C, align(4))]
@@ -5269,5 +5125,149 @@ pub struct struct_gaih_addrtuple {
     pub family: i32,
     pub addr: [u32; 4],
     pub scopeid: u32,
+}
+
+#[repr(C, align(2))]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_parms_struct {
+    pub port_addr: ax25_address,
+    pub values: [u16; 20],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct struct_ax25_bpqaddr_struct {
+    pub dev: [i8; 16],
+    pub addr: ax25_address,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_parms_struct {
+    pub quality: u32,
+    pub obs_count: u32,
+    pub ttl: u32,
+    pub timeout: u32,
+    pub ack_delay: u32,
+    pub busy_delay: u32,
+    pub tries: u32,
+    pub window: u32,
+    pub paclen: u32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_nr_ctl_struct {
+    pub index: u8,
+    pub id: u8,
+    pub cmd: u32,
+    pub arg: u64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_stats {
+    pub p: struct_pppstat,
+    pub vj: struct_vjstat,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_pppstat {
+    pub ppp_discards: u32,
+    pub ppp_ibytes: u32,
+    pub ppp_ioctects: u32,
+    pub ppp_ipackets: u32,
+    pub ppp_ierrors: u32,
+    pub ppp_ilqrs: u32,
+    pub ppp_obytes: u32,
+    pub ppp_ooctects: u32,
+    pub ppp_opackets: u32,
+    pub ppp_oerrors: u32,
+    pub ppp_olqrs: u32,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_vjstat {
+    pub vjs_packets: u32,
+    pub vjs_compressed: u32,
+    pub vjs_searches: u32,
+    pub vjs_misses: u32,
+    pub vjs_uncompressedin: u32,
+    pub vjs_compressedin: u32,
+    pub vjs_errorin: u32,
+    pub vjs_tossed: u32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_compstat {
+    pub unc_bytes: u32,
+    pub unc_packets: u32,
+    pub comp_bytes: u32,
+    pub comp_packets: u32,
+    pub inc_bytes: u32,
+    pub inc_packets: u32,
+    pub in_count: u32,
+    pub bytes_out: u32,
+    pub ratio: f64,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_comp_stats {
+    pub c: struct_compstat,
+    pub d: struct_compstat,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle {
+    pub xmit_idle: [u64; 1],
+    pub recv_idle: [u64; 1],
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle32 {
+    pub xmit_idle: i32,
+    pub recv_idle: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_idle64 {
+    pub xmit_idle: i64,
+    pub recv_idle: i64,
+}
+
+#[repr(C, align(4))]
+#[derive(Clone, Copy)]
+pub struct struct_npioctl {
+    pub protocol: i32,
+    pub mode: [u32; 1],
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ppp_option_data {
+    pub ptr: usize,
+    pub length: u32,
+    pub transmit: i32,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifpppstatsreq {
+    pub b: struct_ifreq,
+    pub stats: struct_ppp_stats,
+}
+
+#[repr(C, align(8))]
+#[derive(Clone, Copy)]
+pub struct struct_ifpppcstatsreq {
+    pub b: struct_ifreq,
+    pub stats: struct_ppp_comp_stats,
 }
 
