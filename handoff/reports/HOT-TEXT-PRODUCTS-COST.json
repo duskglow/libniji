@@ -2,7 +2,7 @@
   "task": "HOT-TEXT-PRODUCTS-COST",
   "result": "hot_text_products' long test (147 s main / 94 s native CI medians) is 85% four gdb traces (75.6 of 88.5 s on keke; 26-27 G instr each vs 0.45 G untraced), not its pad phases (12.8 s). Build-once fails; split passes only by tail wall (approx -2.9 min per gate where it is the tail); native-only fails; new measure-first brief on the tracer's cost.",
   "branch": "task/hot-text-products-cost",
-  "head": null,
+  "head": "5ce2f1e7f",
   "jobs": [{"host": "keke", "label": "hot-text-products-cost-counts"}],
   "rulings": [
     {"item": "Does tail wall (the step's critical path where the target is its tail) count toward the brief's '>= 2 step-min per gate'? By the trend's CPU-share step-min, no change confined to the long test can pass (the whole test is 1.6 step-min per gate).", "recommendation": "Accept tail wall for single serial tests and submit HOT-TEXT-TRACE-SPLIT (test file only, nothing checked less). Submit HOT-TRACER-COST either way."},
