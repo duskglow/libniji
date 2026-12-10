@@ -205,7 +205,19 @@ them) still does so, in the plant's layout. The baseline builds once per layout 
 itself, so a value in the caller's environment does not matter. A baseline command that fails on the ungrouped
 build says so: if it measures the layout, mark its plants `layout:traced`.
 
-Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above); the kept baseline sets are in
+**xtask's tests unoptimised** (XTASK-PLANT-BUILD-OPT, D-X.212). A plant command that is one `cargo test -p xtask`
+with a test name filter (or of `--test` targets only) runs as `cargo --config profile.dev.package.xtask.opt-level=0
+test ...`, its baseline too; the workspace profile (opt-level 2, which the gate uses) is unchanged, and the
+unoptimised build gets its own artefacts in the copy's `target/`. Each mutant recompiles xtask, and a filtered run's
+tests are short, so the build dominates: on 6 mutants (Haswell-EP, 12 CPUs) build plus tests took a median 20.4 s wall and
+19 CPU s against 56.0 s and 226 CPU s at opt-level 2 (handoff/XTASK-PLANT-BUILD-OPT.md). Some xtask tests run up to
+7 times slower unoptimised (739 s against 98 s), so the unoptimised baseline (`baseline-<n>-unoptimised.log`, limit
+150 s) is kept only when it passes and its tests (libtest's `finished in`, summed) took at most 20 s; otherwise the
+run says why and the baseline and the plants run the command as written. The run names the commands in one line
+(`plants: xtask tests: ...`) and each baseline line says which way it ran. A whole unit-test run, several commands
+or another package run as written.
+
+Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `baseline-<n>-unoptimised.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above); the kept baseline sets are in
 `<dir>/baseline-products/`.
 `CARGO_TARGET_DIR` is removed from the commands' environment, so the copy builds into its own `target/`.
 

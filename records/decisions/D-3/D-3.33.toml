@@ -1,0 +1,11 @@
+id = "D-3.33"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+story = "HEAP-RELEASE-EMPTY"
+date = "2026-12-09"
+tests = ["crates/rt/tests/heap_and_sync.rs::emptied_slabs_past_the_kept_count_give_their_pages_back", "crates/core/src/config.rs::keep_empty_slabs", "crates/ld/tests/ldso_program_options.rs", "crates/core/tests/s03_memory_clauses.rs::d3_33_keep_empty_tunable_at_start"]
+body = '''
+**A shard keeps at most 4 emptied slabs resident; each slab that empties past that returns the oldest resident one's pages** (HEAP-RELEASE-EMPTY; HEAP-DESIGN-ANALYSIS design R, owner 12-09 D2 (a): "we'll go with 4 slabs and see what happens right now"). Before, an emptied slab kept its pages until `malloc_trim` (8 MiB allocated and freed left 8.9 MiB resident). `release_slab` pushes the slab on its shard's last-in-first-out list; when the list then holds more than the kept count, the slab at that position (the one emptied longest ago of those still resident: every slab further down was discarded by an earlier release) is discarded (`Pages::discard`) and marked `DISCARDED`, so a trim skips it; `take_held` hands out the resident slabs first. Runs only when a whole slab empties (out of line, cold): no cost on the malloc and free fast paths; the walk is the kept count of record links. The count is the tunable `niji.malloc.keep_empty_slabs` (0 to 256, read at start-up; no glibc alias). Start-up cost (HEAP-RELEASE-EMPTY-3): `runtime::start` reads `GLIBC_TUNABLES` once for the CPU and the heap tunables (one snapshot, taken before the program's IFUNC resolvers run) and parses the heap's two in one cold function only when it is set; the scanner wrapper `conv::env_find` is always inlined, so a constant name never costs an out-of-line byte-by-byte test (left to the inliner, one start-up read did: +12 to +100 user instructions per start by host). Threshold sweep over 0, 1, 2, 4, 8 and 16 with the rule stated first (keep 4 unless another value is no worse on every kit row and better on resident size or faults): handoff/HEAP-RELEASE-EMPTY.md.
+'''

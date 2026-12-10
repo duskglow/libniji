@@ -1,0 +1,5 @@
+# HOT-TRACER-COST-2: the two trace-at-build step lines of cargo xtask so are log lines only (no behaviour, no test
+# reads them); their format is phase_line's, checked by a_phase_prints_one_gate_step_line. The lines themselves are
+# shown by the counts job's build log (hot-tracer-cost-2-counts on shiki).
+no-trace-step | xtask/src/so.rs | lit:    println!("{}", phase_line("trace-at-build", started.elapsed())); ==> | cargo test -p xtask --bin xtask -- so::tests::a_phase_prints_one_gate_step_line | equivalent:log line only; no product, list or exit status depends on it
+no-ldso-trace-step | xtask/src/so.rs | lit:    println!("{}", phase_line("trace-at-build-ldso", started.elapsed())); ==> | cargo test -p xtask --bin xtask -- so::tests::a_phase_prints_one_gate_step_line | equivalent:log line only; no product, list or exit status depends on it

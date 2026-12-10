@@ -153,6 +153,17 @@ enum {
   PA_LAST = 8,
 #  endif
 };
+#  ifndef __LINE__
+#   define PA_INT 0
+#   define PA_CHAR 1
+#   define PA_WCHAR 2
+#   define PA_STRING 3
+#   define PA_WSTRING 4
+#   define PA_POINTER 5
+#   define PA_FLOAT 6
+#   define PA_DOUBLE 7
+#   define PA_LAST 8
+#  endif
 #  endif
 # endif
 # define PA_FLAG_MASK 65280

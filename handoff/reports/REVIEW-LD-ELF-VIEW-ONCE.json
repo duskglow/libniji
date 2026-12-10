@@ -1,0 +1,22 @@
+{
+  "task": "REVIEW-LD-ELF-VIEW-ONCE",
+  "result": "COMPLETE: chain LD-ELF-VIEW-ONCE is not a rabbit hole: measured gain (dyn empty main -10.5%, phase P -52.8%), 0 reds caused by its code, gains counted twice by the tripwire; land -2 as is, no more runs",
+  "branch": "task/review-ld-elf-view-once",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Tripwire fires on a chain whose open members are all queued_ci/finished/held with no live or ready run (cost cannot grow; this review looked at finished work)", "recommendation": "Defer the alert in that state; fire on a new red or a new admitted run; a landing re-arms anyway"}
+  ],
+  "informational": [
+    "Premise: 14 measured gains = 5 (LD-ELF-VIEW-ONCE, superseded branch) + 9 (-2 re-measured on a new base); the dedup key (kind, what, before, after) misses re-measurements; count only the latest landing member's report",
+    "Premise: the 1 counted red was run 1's INCOMPLETE hand-back whose gate failed only the tighten side (16144 vs 18070, >10% under); -2's train 1167 red was STATIC-MALLOC-INTERNAL-3 (+2396, #9956); 0 reds from the chain's code",
+    "Tighten-side gate reds (gain beyond the bound window) could be excluded from the tripwire red count like INCOMPLETE hand-backs",
+    "-2 leaves ~1% dyn empty main headroom on Zen 1 (#9956) and ~1% on the Skylake-SP CI host (estimate from train 1167); decision rule in the review if its train reds on that test",
+    "Start-up bound attribution by file overlap blamed -2 for another story's growth (owe #341 covers it; the SYSTEMIC 13:25Z alert is largely this pattern)",
+    "-2 merges cleanly with next 0f20730ba; DYN_START_RATIO rows on next unchanged since its base"
+  ],
+  "refused": ["cat > .../gen/mk.py <<'X' (a heredoc; refused by the no-heredoc hook; the step was not needed)"],
+  "impact": [
+    {"kind": "none", "what": "review document; no code change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

@@ -66,6 +66,11 @@ enum {
   FSETLOCKING_BYCALLER = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define FSETLOCKING_QUERY 0
+#   define FSETLOCKING_INTERNAL 1
+#   define FSETLOCKING_BYCALLER 2
+#  endif
 #  endif
 # endif
 # define FSETLOCKING_QUERY FSETLOCKING_QUERY

@@ -64,6 +64,10 @@ enum {
   SFD_CLOEXEC = 524288,
 #  endif
 };
+#  ifndef __LINE__
+#   define SFD_NONBLOCK 2048
+#   define SFD_CLOEXEC 524288
+#  endif
 #  endif
 # endif
 # ifndef SFD_CLOEXEC

@@ -1,0 +1,11 @@
+id = "D-4.73"
+section = "s04"
+spec = "§4.2"
+ann = "PERF"
+status = "active"
+story = "STRCPY-MEMCMP-SHORT-CLASSES"
+date = "2026-12-10"
+tests = ["crates/boundary/tests/machine_scanners.rs::strcpy_family_sweep_on_level", "crates/boundary/tests/machine_scanners.rs::strcpy_never_reads_past_the_page_holding_the_terminator", "crates/boundary/tests/machine_scanners.rs::strcpy_and_stpcpy_abort_on_a_null_source_on_each_level"]
+body = '''
+**`strcpy` and `stpcpy` keep their AVX2 64-127 byte classes in their own text sections and test the 128-byte source page once at the entry** (STRCPY-MEMCMP-SHORT-CLASSES, 2026-12-10). The 64-127 classes live in `.text.niji_machine_strcpy_mid` and `.text.niji_machine_stpcpy_mid` (hidden function labels, so the start-up layout tracer keys them and the hot entries stay inside the WINDOW-BIN-BYTES contract); the entries compare `(s - 1) & 4095` with `niji_machine_strcmp_vlim` (3968 with AVX2, 0 with SSE2) in place of a separate page check in the 64-127 classes, and a NULL `s` (4095) reaches the path holding the NULL test. Skylake-SP, instructions per call: strcpy_80 and stpcpy_80 87 before, 46 with the classes alone (glibc 41); the strcpy_8..40 rows each 1-2 fewer. Offsets 3969-4032 take the SSE2 head, which stays inside the page.
+'''

@@ -429,6 +429,11 @@ enum {
   AIO_ALLDONE = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define AIO_CANCELED 0
+#   define AIO_NOTCANCELED 1
+#   define AIO_ALLDONE 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_LIO_NOP
@@ -445,6 +450,11 @@ enum {
   LIO_NOP = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define LIO_READ 0
+#   define LIO_WRITE 1
+#   define LIO_NOP 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_LIO_NOWAIT
@@ -458,6 +468,10 @@ enum {
   LIO_NOWAIT = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define LIO_WAIT 0
+#   define LIO_NOWAIT 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_SIGEV_NONE
@@ -477,6 +491,12 @@ enum {
   SIGEV_THREAD_ID = 4,
 #  endif
 };
+#  ifndef __LINE__
+#   define SIGEV_SIGNAL 0
+#   define SIGEV_NONE 1
+#   define SIGEV_THREAD 2
+#   define SIGEV_THREAD_ID 4
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_m___LITTLE_ENDIAN

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use niji_ld::arch::{Arch, Native};
-use niji_ld::elf::Elf;
+use niji_ld::elf::{dt, pt, Elf};
 
 fn target() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -60,6 +60,16 @@ const LIB_OK: &str = "extern int dl_ctor_count;
 __attribute__((constructor)) static void c(void) { dl_ctor_count++; }
 int dl_ok_fn(void) { return 42; }
 ";
+/// Six variables in sections of their own (placed apart by the test, one PT_LOAD each).
+const LIB_MANY: &str = r#"#define V(n) __attribute__((section(".a" #n))) int a##n = n;
+V(1) V(2) V(3) V(4) V(5) V(6)
+int many_loads(void) { return a1 + a2 + a3 + a4 + a5 + a6; }
+"#;
+/// A pointer in `.data` (a relative relocation writes that segment) and, by the test's linker script
+/// ([`COPY_SCRIPT`]), the string table placed after `.data`: a table the loader reads lying in the
+/// writable segment, which the start copies before the relocator runs (a Copy span).
+const LIB_COPY: &str = "static int copy_val = 7;\nint *copy_ptr = &copy_val;\nint copy_fn(void) { return *copy_ptr; }\n";
+const COPY_SCRIPT: &str = "SECTIONS { .dynstr : { *(.dynstr) } } INSERT AFTER .data;\n";
 const LIB_GONE: &str = "extern int gone_fn(void); int needs_gone(void) { return gone_fn(); }\n";
 const LIB_UNDEF: &str = "extern int undefined_symbol_xyz; int uses_undef(void) { return undefined_symbol_xyz; }\n";
 /// An IFUNC whose resolver writes one byte to fd 99 by a raw `write` (no relocation of its own),
@@ -81,6 +91,8 @@ const PROG: &str = r#"#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+extern int many_loads(void);
+extern int copy_fn(void);
 int dl_ctor_count;
 static char path[4096], want[8192], maps[1 << 16];
 static int fail(int n, const char *what, const char *got) {
@@ -156,6 +168,19 @@ int main(int argc, char **argv) {
     }
     if (read(pfd[0], &b, 1) != -1) return fail(28, "no resolver ran in a failing set", "marked");
     if (!dlopen(at(dir, "libifn.so"), RTLD_NOW) || read(pfd[0], &b, 1) != 1 || b != 'R') return fail(29, "the resolver runs on success", dlerror());
+    /* An object of ten PT_LOADs whose dynamic array lies in the last, a dependency of this program: the
+       start reads its mapped image, keeping the first eight PT_LOADs from one walk of the headers and
+       walking again for the rest (LD-ELF-VIEW-ONCE-2); then opened again by path. */
+    if (many_loads() != 21) return fail(30, "ten PT_LOADs: the dependency's data", "sum");
+    void *many = dlopen(at(dir, "libmany.so"), RTLD_NOW);
+    int (*many_fn)(void) = many ? (int (*)(void))dlsym(many, "many_loads") : 0;
+    if (!many_fn || many_fn() != 21) return fail(31, "ten PT_LOADs: opened by path", dlerror());
+    /* A dependency whose string table lies in its writable segment: the start copies that segment
+       before relocating it, binds through the copy, and dlsym reads the image again. */
+    if (copy_fn() != 7) return fail(32, "table in the writable segment: the dependency's data", "value");
+    void *copy = dlopen(at(dir, "libcopy.so"), RTLD_NOW);
+    int (*copy_f)(void) = copy ? (int (*)(void))dlsym(copy, "copy_fn") : 0;
+    if (!copy_f || copy_f() != 7) return fail(33, "table in the writable segment: opened by path", dlerror());
     return 0;
 }
 "#;
@@ -165,7 +190,8 @@ int main(int argc, char **argv) {
 /// handle for a second open, an `RTLD_NOLOAD` hit and a symlink, `l_name`; every refusal text with
 /// one `dlerror` each, the sweep over every unused mode bit; a failed open (missing dependency,
 /// undefined symbol) leaves nothing mapped and runs no IFUNC resolver in either dependency order (s27_1_f_0,
-/// probe P-10); an `RTLD_NOLOAD` miss and a success clear a pending text.
+/// probe P-10); an `RTLD_NOLOAD` miss and a success clear a pending text; start-time dependencies with
+/// more than eight PT_LOADs and with a loader-read table in the writable segment (LD-ELF-VIEW-ONCE).
 #[test]
 fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     let Some((d, ld, libc, crt1)) = setup("texts") else { return };
@@ -177,6 +203,20 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::remove_file(d.join("libGone.so")).unwrap();
     cc(&d, "libundef.so", LIB_UNDEF, &["-nostdlib", "-fPIC", "-shared"]);
     cc(&d, "libifn.so", LIB_IFUNC, &["-nostdlib", "-fPIC", "-shared"]);
+    // Ten PT_LOADs: six one-variable sections placed apart, and the dynamic array after them.
+    let starts: Vec<String> = (1..=6).map(|i| format!("-Wl,--section-start=.a{i}={:#x}", i * 0x20_0000)).collect();
+    let mut flags: Vec<&str> = vec!["-nostdlib", "-fPIC", "-shared", "-Wl,--section-start=.dynamic=0x1400000"];
+    flags.extend(starts.iter().map(String::as_str));
+    let many = cc(&d, "libmany.so", LIB_MANY, &flags);
+    let loads = Elf::parse::<Native>(&std::fs::read(&many).unwrap()).unwrap().program_headers().filter(|p| p.p_type == pt::LOAD).count();
+    assert!(loads > 8, "libmany.so has {loads} PT_LOADs, not more than eight: the linker placed the sections otherwise");
+    std::fs::write(d.join("copy.ld"), COPY_SCRIPT).unwrap();
+    let script = format!("-Wl,-T,{}", d.join("copy.ld").display());
+    let copy = std::fs::read(cc(&d, "libcopy.so", LIB_COPY, &["-nostdlib", "-fPIC", "-shared", &script])).unwrap();
+    let copy = Elf::parse::<Native>(&copy).unwrap();
+    let strtab = copy.dynamic().unwrap().unwrap().get(dt::STRTAB).unwrap();
+    let in_writable = copy.program_headers().any(|p| p.p_type == pt::LOAD && p.flags & 2 != 0 && p.vaddr <= strtab && strtab < p.vaddr + p.filesz);
+    assert!(in_writable, "libcopy.so's string table is not in a writable PT_LOAD: the linker placed the sections otherwise");
     let rpath = format!("-Wl,-rpath,{dir}");
     for (root, first, second) in [("libroot_ui.so", "libundef.so", "libifn.so"), ("libroot_iu.so", "libifn.so", "libundef.so")] {
         let (a, b) = (format!("-l:{first}"), format!("-l:{second}"));
@@ -193,7 +233,7 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::write(d.join("long.txt"), "x".repeat(4096)).unwrap();
     std::fs::create_dir_all(d.join("subdir")).unwrap();
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
-    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    let p = cc(&d, "prog", PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc", &format!("-L{dir}"), "-l:libmany.so", "-l:libcopy.so", &rpath]);
     for (how, mut cmd) in [("kernel-started", Command::new(&p)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&p); c })] {
         use std::os::unix::process::ExitStatusExt;
         let o = cmd.arg(&d).output().unwrap();

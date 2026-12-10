@@ -305,12 +305,12 @@ fn ldso_program_inhibit_rpath_hwcaps_and_lists() {
     assert_eq!(dep(&["--glibc-hwcaps-prepend", "myhw", "--glibc-hwcaps-prepend", ""]), "dep:6", "the last copy wins");
     assert_eq!(dep(&["--glibc-hwcaps-prepend", "myhw", "--glibc-hwcaps-mask", ""]), "dep:5", "the prepended are not masked");
     // --list-tunables: libniji's tunables in the reference's form; a program after it is not opened.
-    let o = ran(&run(&ld, d, &[("GLIBC_TUNABLES", "niji.pthread.rseq=0:glibc.cpu.x86_rep_movsb_threshold=0x1000:glibc.cpu.hwcaps=-AVX2")], &["--list-tunables", "./nosuch"]), "--list-tunables");
-    for line in ["niji.pthread.rseq: 0 (min: 0, max: 1)", "niji.cpu.rep_movsb_threshold: 0x1000 (min: 0x100, max: 0xffffffffffffffff)", "niji.cpu.hwcaps: -AVX2", "niji.malloc.perturb: 0 (min: 0, max: 255)"] {
+    let o = ran(&run(&ld, d, &[("GLIBC_TUNABLES", "niji.pthread.rseq=0:glibc.cpu.x86_rep_movsb_threshold=0x1000:glibc.cpu.hwcaps=-AVX2:niji.malloc.keep_empty_slabs=16")], &["--list-tunables", "./nosuch"]), "--list-tunables");
+    for line in ["niji.pthread.rseq: 0 (min: 0, max: 1)", "niji.cpu.rep_movsb_threshold: 0x1000 (min: 0x100, max: 0xffffffffffffffff)", "niji.cpu.hwcaps: -AVX2", "niji.malloc.perturb: 0 (min: 0, max: 255)", "niji.malloc.keep_empty_slabs: 16 (min: 0, max: 256)"] {
         assert!(o.lines().any(|l| l == line), "{line:?} in\n{o}");
     }
     let o = ran(&run(&ld, d, &[], &["--list-tunables"]), "defaults");
-    assert!(o.lines().any(|l| l == "niji.pthread.rseq: 1 (min: 0, max: 1)") && o.lines().any(|l| l == "niji.cpu.hwcaps:"), "{o}");
+    assert!(o.lines().any(|l| l == "niji.pthread.rseq: 1 (min: 0, max: 1)") && o.lines().any(|l| l == "niji.cpu.hwcaps:") && o.lines().any(|l| l == "niji.malloc.keep_empty_slabs: 4 (min: 0, max: 256)"), "{o}");
     // --list-diagnostics: key=value lines, strings quoted and escaped, numbers in hexadecimal.
     let o = ran(&run(&ld, d, &[("ZZ_SECRET", "hidden"), ("LD_X", "a\"b\\c\td")], &["--list-diagnostics", "./nosuch"]), "--list-diagnostics");
     assert!(o.lines().all(|l| l.split_once('=').is_some_and(|(k, _)| !k.is_empty())), "every line is key=value:\n{o}");

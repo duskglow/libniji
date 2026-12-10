@@ -177,6 +177,11 @@ enum {
   mtx_timed = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define mtx_plain 0
+#   define mtx_recursive 1
+#   define mtx_timed 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_thrd_busy
@@ -199,6 +204,13 @@ enum {
   thrd_timedout = 4,
 #  endif
 };
+#  ifndef __LINE__
+#   define thrd_success 0
+#   define thrd_busy 1
+#   define thrd_error 2
+#   define thrd_nomem 3
+#   define thrd_timedout 4
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_m___LITTLE_ENDIAN

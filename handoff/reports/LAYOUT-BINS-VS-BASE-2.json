@@ -1,0 +1,11 @@
+{
+ "task": "LAYOUT-BINS-VS-BASE-2",
+ "result": "Decision renumbered D-X.211 -> D-X.222 (D-X.211 is PLANTS-RELEASE-TEST-PROFILE's); LAYOUT-BINS-VS-BASE's data-bin diff against next's layout-data-bins.tsv unchanged otherwise.",
+ "branch": "task/layout-bins-vs-base-2",
+ "head": null,
+ "jobs": [{"host": "mei", "label": "layout-bins-vs-base-2-gate"}, {"host": "mei", "label": "layout-bins-vs-base-2-plants"}],
+ "rulings": [],
+ "informational": ["tools/resolve_dx.py resolves conflict markers only; with no conflict the renumber was a git mv plus id edits."],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "data-bin red names what grew against next (takes effect in trains with LAYOUT-BASE-EXPORT)", "before": null, "after": null, "unit": null, "measured": false}]
+}

@@ -1,0 +1,18 @@
+{
+  "task": "HEADERS-H2PH-TRANSLATABLE",
+  "result": "h2ph over every installed header now yields .ph files perl -c accepts (4 of 246 failed on next: sys/socket, sys/stat, sys/prctl, sys/rseq, from __has_include (<X>)); kernel-header test uses a string operand; C/C++ preprocessed output identical in 312/312 cases; -iquote behaviour now matches the reference; new checks header_checks/h2ph.py and iquote.py; D-X.217",
+  "branch": "task/headers-h2ph-translatable",
+  "head": "e0e867ef8",
+  "jobs": [{"host": "keke", "label": "headers-h2ph-translatable-gate"}, {"host": "keke", "label": "headers-h2ph-translatable-plants"}],
+  "rulings": [],
+  "informational": [
+    "h2ph used was the build host's (keke, Ubuntu perl 5.38.2); a search of /srv/mirrors (depth 6) found no perl package in the time spent, so the Debian mirror's h2ph was not run (NIJI_H2PH=<path> runs the check with another h2ph)",
+    "s12.rs: @@needs of a header without a template is now a generator error; no plant (no template exercises it)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "installed headers whose h2ph .ph files fail perl -c", "before": 4, "after": 0, "unit": "headers", "measured": true},
+    {"kind": "coverage", "what": "header check: h2ph + perl -c over every installed header; -iquote kernel-header expectations", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "unblock", "what": "Debian perl build header check (libniji#31, Aqours/Yohane)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

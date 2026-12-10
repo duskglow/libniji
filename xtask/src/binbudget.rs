@@ -26,6 +26,9 @@
 //!   RELRO, `.data`, `.bss` and the rest) is a bin of its own: from the page (written) or window (read-only)
 //!   boundary below its first start-up object to the end of its last, within `data-bins-<profile>` units. A section
 //!   pushed across a boundary by what is linked ahead of it is red here in bytes, as it costs a page there.
+//!   Every check writes the data bins' start-up objects and section offsets ([`DATA_PLAN`], beside `layout-bins.tsv`);
+//!   against a base of it (`NIJI_LAYOUT_BASE_DATA`: next's `layout-data-bins.tsv`) a red data bin names its objects
+//!   new or grown and its sections that start further into their unit, largest growth first.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,6 +36,10 @@ use crate::bins::WARM_UP;
 
 /// The environment variable naming a base plan (another revision's `layout-bins.tsv`) for the member diff.
 pub const BASE_ENV: &str = "NIJI_LAYOUT_BASE_BINS";
+/// The environment variable naming a base data plan (another revision's [`DATA_PLAN`]) for the object diff.
+pub const DATA_BASE_ENV: &str = "NIJI_LAYOUT_BASE_DATA";
+/// The data bins' plan, written by every check of the start-up data bins beside [`crate::bins::PLAN`].
+pub const DATA_PLAN: &str = "layout-data-bins.tsv";
 /// Members named per bin in a red verdict, largest first.
 const LARGEST: usize = 5;
 /// Members named per bin as new or grown against the base, largest growth first.
@@ -393,12 +400,99 @@ pub fn data_bins(objs: &[DataObject], window: u64, page: u64, budgets: &BTreeMap
     out
 }
 
+/// A data plan ([`DATA_PLAN`]): per bin, `object` rows (a start-up object's key and its bytes as the bin counts them,
+/// cut to its first unit; objects of one key summed) and `section` rows (how far into its unit the section starts).
+#[derive(Debug, Default, PartialEq)]
+pub struct DataBase {
+    pub objects: BTreeMap<(String, String), u64>,
+    pub sections: BTreeMap<(String, String), u64>,
+}
+
+impl DataBase {
+    /// The plan of `bins` (object names are build-stable keys, as the caller names them).
+    pub fn of(bins: &BTreeMap<String, DataBin>) -> DataBase {
+        let mut out = DataBase::default();
+        for (name, b) in bins {
+            for o in &b.objs {
+                *out.objects.entry((name.clone(), o.name.clone())).or_insert(0) += o.end - o.start;
+            }
+            for s in &b.sections {
+                out.sections.insert((name.clone(), s.name.clone()), s.start % b.unit);
+            }
+        }
+        out
+    }
+
+    /// `<bin> TAB object|section TAB <key> TAB <bytes or offset>`, sorted, after a header comment.
+    pub fn tsv(&self) -> String {
+        let mut t = String::from("# start-up data bins (cargo xtask layout-check): bin, kind, key, bytes (object) or offset into its unit (section)\n");
+        for ((b, k), n) in &self.objects {
+            t.push_str(&format!("{b}\tobject\t{k}\t{n}\n"));
+        }
+        for ((b, k), n) in &self.sections {
+            t.push_str(&format!("{b}\tsection\t{k}\t{n}\n"));
+        }
+        t
+    }
+
+    pub fn parse(tsv: &str) -> Result<DataBase, String> {
+        let mut out = DataBase::default();
+        for (n, l) in tsv.lines().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.starts_with('#')) {
+            let f: Vec<&str> = l.split('\t').collect();
+            let [bin, kind, key, v] = f.as_slice() else {
+                return Err(format!("line {}: not four tab-separated columns: {l}", n + 1));
+            };
+            let v: u64 = v.parse().map_err(|_| format!("line {}: `{v}` is not a number", n + 1))?;
+            let k = (bin.to_string(), key.to_string());
+            match *kind {
+                "object" => *out.objects.entry(k).or_insert(0) += v,
+                "section" => {
+                    out.sections.insert(k, v);
+                }
+                _ => return Err(format!("line {}: kind `{kind}` is neither object nor section", n + 1)),
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// The objects of bin `name` new or grown against `base`, and its sections starting further into their unit, largest
+/// growth first.
+fn fmt_data_grown(name: &str, b: &DataBin, base: Option<&DataBase>) -> String {
+    let Some(base) = base else {
+        return format!("no base to diff against (set {DATA_BASE_ENV} to next's target/product/<profile>/{DATA_PLAN})");
+    };
+    let now = DataBase::of(&BTreeMap::from([(name.to_string(), b.clone())]));
+    let mut v: Vec<(u64, String)> = Vec::new();
+    for ((_, k), &n) in &now.objects {
+        match base.objects.get(&(name.to_string(), k.clone())) {
+            None => v.push((n, format!("{k} new {n}"))),
+            Some(&was) if n > was => v.push((n - was, format!("{k} +{} ({was} -> {n})", n - was))),
+            _ => {}
+        }
+    }
+    for ((_, s), &at) in &now.sections {
+        match base.sections.get(&(name.to_string(), s.clone())) {
+            Some(&was) if at > was => v.push((at - was, format!("section {s} starts +{} into its unit ({was} -> {at})", at - was))),
+            None => v.push((0, format!("section {s} new in the bin ({at} bytes into its unit)"))),
+            _ => {}
+        }
+    }
+    if v.is_empty() {
+        return "no object new or grown and no section moved against the base".into();
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let total: u64 = v.iter().map(|x| x.0).sum();
+    format!("{} new or grown against the base, {total} bytes: {}", v.len(), v.iter().take(GROWN).map(|x| x.1.as_str()).collect::<Vec<_>>().join(", "))
+}
+
 /// The data-bin gate (D-X.138): `(report, broken)`. Every output section holding start-up data needs a budget in
 /// `data-bins-<profile>` (`<section>[+<section>...]:<units>`, pages for written sections, windows for read-only ones)
 /// and its bin's bytes must fit `units x unit`; a budget no start-up data lies in is red too (the data moved). The
 /// count STARTUP-DATA-WINDOWS reports is at most the bins' units added up, so with sections that share a unit joined in
-/// one bin, a green byte gate keeps the count within the sum.
-pub fn data_verdict(bins: &BTreeMap<String, DataBin>, budgets: &BTreeMap<String, u64>, profile: &str) -> (Vec<String>, Vec<String>) {
+/// one bin, a green byte gate keeps the count within the sum. A red bin names, against a `base` plan, its objects new or
+/// grown and its sections that start further into their unit.
+pub fn data_verdict(bins: &BTreeMap<String, DataBin>, budgets: &BTreeMap<String, u64>, profile: &str, base: Option<&DataBase>) -> (Vec<String>, Vec<String>) {
     let mut report = Vec::new();
     let mut broken = Vec::new();
     let mut sums = [(0u64, 0u64); 2];
@@ -436,13 +530,14 @@ pub fn data_verdict(bins: &BTreeMap<String, DataBin>, budgets: &BTreeMap<String,
             let largest: Vec<String> = objs.iter().take(LARGEST).map(|o| format!("{} {} at 0x{:x}", o.name, o.end - o.start, o.start)).collect();
             let at: Vec<String> = touched.iter().map(|u| format!("0x{:x}", u * b.unit)).collect();
             broken.push(format!(
-                "data bin {name} ({class}): {bytes} bytes from its {}-byte boundary > {budget} ({units} {what}; headroom {}): its start-up objects touch {} {what} ({}); sections {} (what is linked ahead of a section places it); largest objects: {}",
+                "data bin {name} ({class}): {bytes} bytes from its {}-byte boundary > {budget} ({units} {what}; headroom {}): its start-up objects touch {} {what} ({}); sections {} (what is linked ahead of a section places it); largest objects: {}; {}",
                 b.unit,
                 budget as i64 - bytes as i64,
                 touched.len(),
                 at.join(" "),
                 secs.join(", "),
-                largest.join(", ")
+                largest.join(", "),
+                fmt_data_grown(name, b, base)
             ));
         }
     }
@@ -670,14 +765,14 @@ mod tests {
         // .got crossed a page boundary (8 written pages counted while every byte bin passed).
         let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
         let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
-        let (report, broken) = data_verdict(&data_bins(&next, BIN, 4096, &budgets), &budgets, "fast");
+        let (report, broken) = data_verdict(&data_bins(&next, BIN, 4096, &budgets), &budgets, "fast", None);
         assert!(broken.is_empty(), "{broken:?}");
         assert!(report.iter().any(|l| l.starts_with("data bin .got (written): 465 bytes from its 4096-byte boundary of 4096 (1 pages; headroom 3631), 2 start-up objects")), "{report:?}");
         assert!(report.iter().any(|l| l.starts_with("data bin .lbss (written): 4096 bytes")), "a large object counts its first page: {report:?}");
         assert!(report.iter().any(|l| l.starts_with("data bin .rodata1 (read-only): 320 bytes from its 65536-byte boundary")), "{report:?}");
         assert!(report.iter().any(|l| l == "data bins (fast): written 4 pages touched of 4 budgeted, read-only 1 windows touched of 1 budgeted"), "{report:?}");
         let moved = data_link(sec(0x86_afc8, 0xc8, ".got"), [0x86_afe0, 0x86_b088]);
-        let (_, broken) = data_verdict(&data_bins(&moved, BIN, 4096, &budgets), &budgets, "fast");
+        let (_, broken) = data_verdict(&data_bins(&moved, BIN, 4096, &budgets), &budgets, "fast", None);
         assert_eq!(broken.len(), 1, "{broken:?}");
         assert!(
             broken[0].starts_with("data bin .got (written): 4233 bytes from its 4096-byte boundary > 4096 (1 pages; headroom -137): its start-up objects touch 2 pages (0x86a000 0x86b000); sections .got 0x86afc8-0x86b090 (4040 bytes into its unit)"),
@@ -685,16 +780,16 @@ mod tests {
         );
         let mut ro = next.clone();
         ro.push(dobj(0x81_0000, 8, "FAR", &sec(0x80_0000, 0x1_0010, ".rodata1"), false));
-        let (_, broken) = data_verdict(&data_bins(&ro, BIN, 4096, &budgets), &budgets, "fast");
+        let (_, broken) = data_verdict(&data_bins(&ro, BIN, 4096, &budgets), &budgets, "fast", None);
         assert!(broken.iter().any(|l| l.starts_with("data bin .rodata1 (read-only): 65544 bytes from its 65536-byte boundary > 65536 (1 windows")), "{broken:?}");
         // The release link: a second large buffer 0x4f000 bytes further into .lbss costs one page, not the span.
         let mut far = next.clone();
         far.push(dobj(0x96_f000, 0x1_0000, "OTHER", &sec(0x88_c000, 0xc_4418, ".lbss"), true));
         let two = parse_budgets(".data.rel.ro:2,.got:1,.lbss:2,.rodata1:1").unwrap();
-        let (report, broken) = data_verdict(&data_bins(&far, BIN, 4096, &two), &two, "release");
+        let (report, broken) = data_verdict(&data_bins(&far, BIN, 4096, &two), &two, "release", None);
         assert!(broken.is_empty(), "{broken:?}");
         assert!(report.iter().any(|l| l.starts_with("data bin .lbss (written): 8192 bytes from its 4096-byte boundary of 8192 (2 pages; headroom 0), 2 start-up objects")), "{report:?}");
-        let (_, broken) = data_verdict(&data_bins(&far, BIN, 4096, &budgets), &budgets, "release");
+        let (_, broken) = data_verdict(&data_bins(&far, BIN, 4096, &budgets), &budgets, "release", None);
         assert!(broken.iter().any(|l| l.starts_with("data bin .lbss (written): 8192 bytes from its 4096-byte boundary > 4096 (1 pages")), "{broken:?}");
     }
 
@@ -708,15 +803,15 @@ mod tests {
             vec![d(0x88_8000, 0x40, "DETECTIONS"), d(0x88_9da8, 0xe0, "stderr"), d(0x88_adc8, 8, "__environ"), dobj(at, 8, "WORD", &bss, true)]
         };
         let budgets = parse_budgets(".data1+.bss:3").unwrap();
-        let (report, broken) = data_verdict(&data_bins(&link(0x88_ae00), BIN, 4096, &budgets), &budgets, "fast");
+        let (report, broken) = data_verdict(&data_bins(&link(0x88_ae00), BIN, 4096, &budgets), &budgets, "fast", None);
         assert!(broken.is_empty(), "{broken:?}");
         assert!(report.iter().any(|l| l.starts_with("data bin .data1+.bss (written): 11784 bytes from its 4096-byte boundary of 12288 (3 pages; headroom 504), 4 start-up objects 0x888000-0x88ae08, 3 pages touched; .data1 0x888000")), "{report:?}");
-        let (_, broken) = data_verdict(&data_bins(&link(0x88_b000), BIN, 4096, &budgets), &budgets, "fast");
+        let (_, broken) = data_verdict(&data_bins(&link(0x88_b000), BIN, 4096, &budgets), &budgets, "fast", None);
         assert!(broken.iter().any(|l| l.starts_with("data bin .data1+.bss (written): 12296 bytes from its 4096-byte boundary > 12288 (3 pages; headroom -8): its start-up objects touch 4 pages")), "{broken:?}");
         let mixed = parse_budgets(".data1+.rodata1:3").unwrap();
         let mut objs = link(0x88_ae00);
         objs.push(dobj(0x80_0100, 8, "NAMES", &sec(0x80_0000, 0x9400, ".rodata1"), false));
-        let (_, broken) = data_verdict(&data_bins(&objs, BIN, 4096, &mixed), &mixed, "fast");
+        let (_, broken) = data_verdict(&data_bins(&objs, BIN, 4096, &mixed), &mixed, "fast", None);
         assert!(broken.iter().any(|l| l.starts_with("data bin .data1+.rodata1: joins written and read-only sections")), "{broken:?}");
     }
 
@@ -726,7 +821,7 @@ mod tests {
         let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
         let check = |b: &str| {
             let b = parse_budgets(b).unwrap();
-            data_verdict(&data_bins(&next, BIN, 4096, &b), &b, "fast").1
+            data_verdict(&data_bins(&next, BIN, 4096, &b), &b, "fast", None).1
         };
         let broken = check(".data.rel.ro:2,.lbss:1,.rodata1:1");
         assert!(broken.iter().any(|l| l.starts_with("data bin .got (written): 2 start-up objects at 0x86b128-0x86b1d1 (1 pages) and no budget in data-bins-fast")), "{broken:?}");
@@ -734,5 +829,64 @@ mod tests {
         assert_eq!(broken, ["data bin .bss: budgeted in data-bins-fast but no start-up object lies there (section renamed, or its start-up data moved?)"]);
         let broken = check(".data.rel.ro:1,.got:1,.lbss:1,.rodata1:1");
         assert!(broken.iter().any(|l| l.starts_with("data bin .data.rel.ro (written): 5192 bytes from its 4096-byte boundary > 4096 (1 pages; headroom -1096)")), "{broken:?}");
+    }
+
+    #[test]
+    fn a_data_plan_round_trips_and_rejects_a_malformed_row() {
+        // no spec clause: tooling (LAYOUT-BINS-VS-BASE): the plan a check writes is the base a later check reads.
+        let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
+        let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
+        let plan = DataBase::of(&data_bins(&next, BIN, 4096, &budgets));
+        assert_eq!(plan.objects[&(".got".to_string(), "<unnamed .got byte>".to_string())], 2, "objects of one key are summed");
+        assert_eq!(plan.objects[&(".lbss".to_string(), "RESERVE_MEM".to_string())], 4096, "an object counts its first unit");
+        assert_eq!(plan.sections[&(".got".to_string(), ".got".to_string())], 272);
+        let tsv = plan.tsv();
+        assert!(tsv.contains(".got\tobject\t<unnamed .got byte>\t2\n") && tsv.contains(".got\tsection\t.got\t272\n"), "{tsv}");
+        assert_eq!(DataBase::parse(&tsv).unwrap(), plan);
+        assert!(DataBase::parse(".got\tobject\tx\n").is_err());
+        assert!(DataBase::parse(".got\tobject\tx\tmany\n").is_err());
+        assert!(DataBase::parse(".got\tsymbol\tx\t1\n").is_err());
+    }
+
+    #[test]
+    fn a_red_data_bin_names_what_grew_against_the_base() {
+        // no spec clause: tooling (LAYOUT-BINS-VS-BASE, backlog #75): a red data bin names, against next's data plan,
+        // its objects new or grown and its sections moved further into their unit, largest growth first.
+        let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
+        let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
+        let base = DataBase::of(&data_bins(&next, BIN, 4096, &budgets));
+        // D-X.138's red (THREAD-FORCED-UNWIND-2): nothing in .got grew; what is linked ahead of it moved it 3,768 bytes.
+        let moved = data_link(sec(0x86_afc8, 0xc8, ".got"), [0x86_afe0, 0x86_b088]);
+        let (_, broken) = data_verdict(&data_bins(&moved, BIN, 4096, &budgets), &budgets, "fast", Some(&base));
+        assert_eq!(broken.len(), 1, "{broken:?}");
+        assert!(broken[0].ends_with("; 1 new or grown against the base, 3768 bytes: section .got starts +3768 into its unit (272 -> 4040)"), "{broken:?}");
+        let (_, broken) = data_verdict(&data_bins(&moved, BIN, 4096, &budgets), &budgets, "fast", None);
+        assert!(broken[0].ends_with("; no base to diff against (set NIJI_LAYOUT_BASE_DATA to next's target/product/<profile>/layout-data-bins.tsv)"), "{broken:?}");
+        // .data1+.bss: one object grew by 256 bytes, one is new with 512; the unchanged ones are not named.
+        let (data1, bss) = (sec(0x88_8000, 0x2df0, ".data1"), sec(0x88_ae00, 0xf60, ".bss"));
+        let link = |stderr: u64, extra: bool| {
+            let d = |a: u64, n: u64, name: &str| dobj(a, n, name, &data1, true);
+            let mut v = vec![d(0x88_8000, 0x40, "DETECTIONS"), d(0x88_9da8, stderr, "stderr"), d(0x88_adc8, 8, "__environ"), dobj(0x88_ae00, 8, "WORD", &bss, true)];
+            if extra {
+                v.push(dobj(0x88_b000, 0x200, "NEWBUF", &bss, true));
+            }
+            v
+        };
+        let budgets = parse_budgets(".data1+.bss:3").unwrap();
+        let base = DataBase::of(&data_bins(&link(0xe0, false), BIN, 4096, &budgets));
+        let (_, broken) = data_verdict(&data_bins(&link(0x1e0, true), BIN, 4096, &budgets), &budgets, "fast", Some(&base));
+        assert_eq!(broken.len(), 1, "{broken:?}");
+        assert!(broken[0].ends_with("; 2 new or grown against the base, 768 bytes: NEWBUF new 512, stderr +256 (224 -> 480)"), "{broken:?}");
+        // Red against a base it equals: nothing grew (the budget, not the bin, changed).
+        let tight = parse_budgets(".data1+.bss:2").unwrap();
+        let (_, broken) = data_verdict(&data_bins(&link(0xe0, false), BIN, 4096, &tight), &tight, "fast", Some(&base));
+        assert!(broken[0].ends_with("; no object new or grown and no section moved against the base"), "{broken:?}");
+        // A section new in a bin is named; an object is matched in its own bin only.
+        let mut base2 = DataBase::of(&data_bins(&link(0x1e0, true), BIN, 4096, &budgets));
+        base2.sections.remove(&(".data1+.bss".to_string(), ".bss".to_string()));
+        base2.objects.retain(|(_, k), _| k != "WORD" && k != "NEWBUF" && k != "stderr");
+        base2.objects.insert(("other".to_string(), "stderr".to_string()), 480);
+        let (_, broken) = data_verdict(&data_bins(&link(0x1e0, true), BIN, 4096, &budgets), &budgets, "fast", Some(&base2));
+        assert!(broken[0].ends_with("; 4 new or grown against the base, 1000 bytes: NEWBUF new 512, stderr new 480, WORD new 8, section .bss new in the bin (3584 bytes into its unit)"), "{broken:?}");
     }
 }

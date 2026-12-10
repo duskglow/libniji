@@ -13,9 +13,12 @@
 #include <stddef.h>
 /* The kernel's definitions (struct rseq, struct rseq_cs, the rseq enumerations, and what <linux/rseq.h> itself
    includes) where its UAPI header is reachable, as the reference takes them (black-box probe, HEADERS-STAGE2-GAPS-R):
-   a program that also includes <linux/rseq.h>, before or after, sees the one definition of each. */
+   a program that also includes <linux/rseq.h>, before or after, sees the one definition of each. The test names the
+   header as a string literal, which perl's h2ph translates (an operand in angle brackets it does not,
+   HEADERS-H2PH-TRANSLATABLE); that form also searches this header's directory and the -iquote directories, so a
+   kernel header found only there is the include's missing file, as with the reference (black-box probe). */
 #ifdef __has_include
-# if __has_include (<linux/rseq.h>)
+# if __has_include ("linux/rseq.h")
 #  include <linux/rseq.h>
 # endif
 #endif

@@ -1,0 +1,31 @@
+{
+ "task": "STRING-KERNELS-ZEN1-MID-2",
+ "result": "memchr_128/129 93->62 (1.00x glibc) and memchr_256 95->83 (1.01x) on Zen 1, memset_16384 943->816 and memset_1024 103->96 (JCC pad NOP out of the AVX2 fill loop); no avx2_families or strstr_getline row slower at the AVX2 level; Skylake-SP not re-measured",
+ "branch": "task/string-kernels-zen1-mid-2",
+ "head": null,
+ "jobs": [
+  {"host": "keke", "label": "string-kernels-zen1-mid-2-gate-3"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-2-plants-2"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-2-percall-3"},
+  {"host": "keke", "label": "string-kernels-zen1-mid-2-sse2-level-2"}
+ ],
+ "rulings": [],
+ "informational": [
+  "SSE2 level (job sse2-level-2): every memchr/memset row identical to base (no level-0 code changed); gl_long 4957.7 vs base 4872.1 (sd 25.36; the previous run read 4996.5) and ss_pairmiss_4k 2201.4 vs 2193.0 (sd 8.43) vary run to run on unchanged code and the base column is one cached measurement: re-measure the base several times before calling them noise (open)",
+  "Skylake-SP not re-measured in this leg (no role there); the first leg showed libniji's counts identical on Zen 1 and Skylake-SP (one AVX2 path)",
+  "The memset 'nopl inside the loop' was the JCC padding of D-4.67 (fused add/jnz across a 32-byte boundary); a heuristic scan of padded scan.S/fold.S also lists NOPs inside backward-jump ranges of casecmp, memcmp/__memcmpeq and env_find/env_slot (may be cold paths; unchecked)",
+  "gas turns an undefined .L label into an undefined symbol without an error (caught here by nm before any build)",
+  "superseded: trace-before (killed, not needed), percall-1, gate, gate-2 (stale content: later commits), plants-1 (6 CAUGHT, 1 SURVIVED -> test extended, 1 WARN-NO-MSG -> regex fixed), percall-2 and sse2-level (same scan.S, older test file)"
+ ],
+ "refused": [
+  "a Bash call containing a stray heredoc (python3 - <<'EOF' ... EOF); hook policy, rerun without it"
+ ],
+ "impact": [
+  {"kind": "perf", "what": "avx2_families memchr_128 per call, Zen 1 (libniji dynamic)", "before": 93, "after": 62, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memchr_256 per call, Zen 1", "before": 95, "after": 83, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memchr_1024 per call, Zen 1", "before": 155, "after": 150, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memset_1024 per call, Zen 1", "before": 103, "after": 96, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memset_16384 per call, Zen 1", "before": 943, "after": 816, "unit": "instr/call", "measured": true},
+  {"kind": "coverage", "what": "machine_scanners memchr sweep: page-aligned base, every 256-alignment step class and page offsets past 4032", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}

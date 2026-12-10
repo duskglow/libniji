@@ -1715,6 +1715,11 @@ pub(crate) fn env_text() -> CText {
 
 /// The address of the first entry of the current `environ` array (spec §1.3) that is `name`
 /// followed by `=`, found by the C layer in one pass over the array (PJ-8; `getenv`).
+/// Always inlined: for a constant name (the start-up reads) the NUL test folds away and the
+/// scanner is called directly. Left to the inliner, one of `runtime::start`'s reads became an
+/// out-of-line call that tested the name byte by byte, +12 to +100 user instructions per
+/// process start by host (HEAP-RELEASE-EMPTY-3).
+#[inline(always)]
 pub(crate) fn env_find(name: &[u8]) -> Option<usize> {
     // A name holding a NUL matches no entry; the scanner's contract excludes it (its word
     // compare would read past an entry's terminator as a name byte, TINY-HOT).

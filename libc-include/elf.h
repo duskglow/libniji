@@ -543,6 +543,17 @@ enum {
   Val_GNU_MIPS_ABI_FP_MAX = 7,
 #  endif
 };
+#  ifndef __LINE__
+#   define Val_GNU_MIPS_ABI_FP_ANY 0
+#   define Val_GNU_MIPS_ABI_FP_DOUBLE 1
+#   define Val_GNU_MIPS_ABI_FP_SINGLE 2
+#   define Val_GNU_MIPS_ABI_FP_SOFT 3
+#   define Val_GNU_MIPS_ABI_FP_OLD_64 4
+#   define Val_GNU_MIPS_ABI_FP_XX 5
+#   define Val_GNU_MIPS_ABI_FP_64 6
+#   define Val_GNU_MIPS_ABI_FP_64A 7
+#   define Val_GNU_MIPS_ABI_FP_MAX 7
+#  endif
 #  endif
 # endif
 # define EI_NIDENT 16

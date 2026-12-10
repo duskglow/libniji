@@ -822,6 +822,10 @@ enum {
   PTHREAD_CANCEL_ASYNCHRONOUS = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_CANCEL_DEFERRED 0
+#   define PTHREAD_CANCEL_ASYNCHRONOUS 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_CANCEL_DISABLE
@@ -835,6 +839,10 @@ enum {
   PTHREAD_CANCEL_DISABLE = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_CANCEL_ENABLE 0
+#   define PTHREAD_CANCEL_DISABLE 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_CREATE_DETACHED
@@ -848,6 +856,10 @@ enum {
   PTHREAD_CREATE_DETACHED = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_CREATE_JOINABLE 0
+#   define PTHREAD_CREATE_DETACHED 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_EXPLICIT_SCHED
@@ -861,6 +873,10 @@ enum {
   PTHREAD_EXPLICIT_SCHED = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_INHERIT_SCHED 0
+#   define PTHREAD_EXPLICIT_SCHED 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP
@@ -906,6 +922,27 @@ enum {
   PTHREAD_MUTEX_ADAPTIVE_NP = 3,
 #  endif
 };
+#  ifndef __LINE__
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#   define PTHREAD_MUTEX_DEFAULT 0
+#   endif
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#   define PTHREAD_MUTEX_NORMAL 0
+#   endif
+#   define PTHREAD_MUTEX_TIMED_NP 0
+#   if defined __USE_GNU
+#   define PTHREAD_MUTEX_FAST_NP 0
+#   endif
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#   define PTHREAD_MUTEX_RECURSIVE 1
+#   endif
+#   define PTHREAD_MUTEX_RECURSIVE_NP 1
+#   if __NIJI_POSIX >= 200809 || __NIJI_XSI >= 500
+#   define PTHREAD_MUTEX_ERRORCHECK 2
+#   endif
+#   define PTHREAD_MUTEX_ERRORCHECK_NP 2
+#   define PTHREAD_MUTEX_ADAPTIVE_NP 3
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_PROCESS_PRIVATE
@@ -919,6 +956,10 @@ enum {
   PTHREAD_PROCESS_SHARED = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_PROCESS_PRIVATE 0
+#   define PTHREAD_PROCESS_SHARED 1
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_SCOPE_PROCESS
@@ -932,6 +973,10 @@ enum {
   PTHREAD_SCOPE_PROCESS = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_SCOPE_SYSTEM 0
+#   define PTHREAD_SCOPE_PROCESS 1
+#  endif
 #  endif
 # endif
 #endif
@@ -950,6 +995,11 @@ enum {
   PTHREAD_PRIO_PROTECT = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_PRIO_NONE 0
+#   define PTHREAD_PRIO_INHERIT 1
+#   define PTHREAD_PRIO_PROTECT 2
+#  endif
 #  endif
 # endif
 #endif
@@ -971,6 +1021,12 @@ enum {
   PTHREAD_MUTEX_ROBUST_NP = 1,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_MUTEX_STALLED 0
+#   define PTHREAD_MUTEX_STALLED_NP 0
+#   define PTHREAD_MUTEX_ROBUST 1
+#   define PTHREAD_MUTEX_ROBUST_NP 1
+#  endif
 #  endif
 # endif
 #endif
@@ -992,6 +1048,12 @@ enum {
   PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define PTHREAD_RWLOCK_DEFAULT_NP 0
+#   define PTHREAD_RWLOCK_PREFER_READER_NP 0
+#   define PTHREAD_RWLOCK_PREFER_WRITER_NP 1
+#   define PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP 2
+#  endif
 #  endif
 # endif
 #endif

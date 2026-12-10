@@ -163,20 +163,25 @@ DYN_RATIO/true	1355/1355	page faults of the dynamic probe in mode true against t
 # 138,228 release, the host's C library 95,828: ratios 15,485 and 14,425. Every row lowered by that count over its
 # host's reference, rounded down (Zen 1 95,828: -2,313; Haswell-EP 98,341: -2,254; Skylake-SP 101,873: -2,176),
 # the same gain on every class (user instructions are the same code); the margins over the level stay as before.
+# LD-ELF-VIEW-ONCE-2 (Zen 1 host): the loader reads each object's dynamic array and program headers once (D-27.114),
+# so a bare dynamic start runs 17,141 fewer user instructions (dlprobe none, perf stat -r 30: 421,843 -> 404,702,
+# base 48f6a1879 against head 8a880c064); the test's own fast ratio on the head 13,911 (it asked for the tightening).
+# Every row lowered by that count over its host's reference, rounded down (Zen 1: -1,788; Haswell-EP: -1,743;
+# Skylake-SP: -1,682), both columns, as above.
 # A CPU model with no row of its own: the highest row.
-DYN_START_RATIO/*	15757/14591	user instructions of a dynamic empty main against the host C library's, ten-thousandths, a CPU model without a row
+DYN_START_RATIO/*	13969/12803	user instructions of a dynamic empty main against the host C library's, ten-thousandths, a CPU model without a row
 
 # Zen 1 host (history: the DYN_START_RATIO/* block).
-DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	15757/14591	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
+DYN_START_RATIO/AMD EPYC 7551 32-Core Processor	13969/12803	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Zen 1
 
 # Haswell-EP host (history: the DYN_START_RATIO/* block).
 # START-UP-RESIDUALS: release 16524 -> 16489, the measured gain of the loader's load/finish split on this CPU (kit empty main, release, exact over 3 rounds of 101: 159539 -> 159199 user instructions, -340, against 98324: -35 ten-thousandths); fast not measured, unchanged.
 # LD-START-TABLE-WALKS on top of that (merge of next): both rows lowered by its Haswell-EP 2,254 (fast 17652 -> 15398,
 # release 16489 -> 14235).
-DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	15398/14235	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
+DYN_START_RATIO/Intel(R) Xeon(R) CPU E5-2697 v3 @ 2.60GHz	13655/12492	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Haswell-EP
 
 # Skylake-SP host (history: the DYN_START_RATIO/* block).
-DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	14864/13775	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
+DYN_START_RATIO/Intel(R) Xeon(R) Platinum 8151 CPU @ 3.40GHz	13182/12093	user instructions of a dynamic empty main against the host C library's, ten-thousandths, Skylake-SP
 
 # [`init_dynamic_start_system_calls_stay_within_their_bounds`]: the empty main's calls besides `openat`
 # (DYN-START-RING, measured on the Zen 1 host). Each of the three bounds rose by 1 for D-3.27

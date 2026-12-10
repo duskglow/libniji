@@ -37,12 +37,11 @@ fn each_build(test: fn(&str)) {
     for b in builds {
         assert!(selftest::set_kernel_avx2(b), "the CPU has AVX2 but its build cannot be forced");
         assert_eq!(selftest::kernel_avx2(), b);
-        // The checked entries once (the AVX2 flag changes only the 65-256 copy classes, which the
-        // checked and folded entries reach through the same assembly).
-        if !b {
-            assert!(selftest::set_null_fold(false));
-            test("sse2 checked");
-        }
+        // The checked entries with each build: with the AVX2 build and folding off the copy entry
+        // sends 1-64 and 129-256 through its span test above 256 (`.Lmove_long`, whose wrapped
+        // compare must reject them).
+        assert!(selftest::set_null_fold(false));
+        test(if b { "avx2 checked" } else { "sse2 checked" });
         // Every gate machine has vm.mmap_min_addr >= 64 KiB (the Linux default): folding must be
         // allowed there, so this is an assertion, not a skip.
         assert!(selftest::set_null_fold(true), "vm.mmap_min_addr below 64 KiB or unreadable: NULL folding refused");
@@ -310,7 +309,8 @@ fn null_faults_in_the_folded_sizes_and_aborts_in_every_other() {
     // 64-byte aligned and takes its aligned branch) is checked without ERMS hardware too.
     let mut runs = vec![(false, false, false), (true, false, false), (true, false, true)];
     if niji_boundary::cpu::avx2() {
-        runs.push((true, true, false));
+        // Folding off too: the AVX2 copy entry's span test sees every size above 64 there.
+        runs.extend([(true, true, false), (false, true, false)]);
     }
     for (fold, avx2, erms) in runs {
         NULL_FOLD.store(fold, SeqCst);
@@ -321,7 +321,8 @@ fn null_faults_in_the_folded_sizes_and_aborts_in_every_other() {
         let sizes: Vec<usize> = match (fold, avx2, erms) {
             (_, _, true) => vec![1280, 4096, 65_536, 65_537, 1 << 20],
             (true, false, _) => (1..=66).chain([96, 127, 128, 129, 130, 144, 200, 255, 256, 257, 4096, 65_537]).collect(),
-            (true, true, _) => (60..=70).chain([96, 127, 128, 129, 144, 256, 257]).collect(),
+            // 257 to 64 KiB: the copy entry's AVX2 span (its own NULL tests, then the S6 abort).
+            (true, true, _) => (60..=70).chain([96, 127, 128, 129, 144, 256, 257, 4096, 65_536, 65_537]).collect(),
             _ => vec![1, 2, 3, 4, 7, 8, 15, 16, 17, 32, 33, 63, 64, 65, 96, 127, 128, 129, 144, 200, 256, 257, 4096],
         };
         for n in sizes {
