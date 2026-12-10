@@ -120,6 +120,25 @@ fn dynamic_unrunnable(exe: &Path) -> Option<String> {
     (!Path::new(&interp).exists()).then(|| format!("its interpreter {interp} (the building tree's loader) is not on this machine"))
 }
 
+/// MEASURE-LOADER-PROOF: the libniji dynamic column is measured only when libniji's loader is what starts `exe`.
+/// `validation/loader_proof.c` (built into `target/niji/bench/`) starts `exe` once, unmeasured, stopped at its exec, and
+/// checks that the object the kernel mapped as the interpreter carries the build id of `root`'s
+/// `target/niji/ld-linux-x86-64.so.2` and is about to run; the counted runs are separate processes and pay nothing.
+/// Any other loader would report its own numbers as libniji's, so a refusal ends the bench.
+pub(crate) fn prove_loader(root: &Path, exe: &Path) -> Result<(), String> {
+    let (src, tool) = (root.join("validation/loader_proof.c"), root.join("target/niji/bench/loader_proof"));
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = Command::new(&cc).args(["-O2", "-o"]).arg(&tool).arg(&src).output().map_err(|e| format!("{cc}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{} does not build:\n{}", src.display(), String::from_utf8_lossy(&out.stderr)));
+    }
+    let out = Command::new(&tool).arg(root.join("target/niji/ld-linux-x86-64.so.2")).arg(exe).output().map_err(|e| format!("{}: {e}", tool.display()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!("{}: not measured, libniji's loader would not start it: {}", exe.display(), String::from_utf8_lossy(&out.stderr).trim()))
+}
+
 /// The compiler command that builds `bench/c/<name>.c` as `build`, and the program it writes.
 fn c_build_command(root: &Path, name: &str, build: Build) -> (Command, std::path::PathBuf) {
     let dir = root.join("target/niji/bench");
@@ -985,6 +1004,9 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
         if build_only {
             println!("{name}: built, not measured (--build-only)");
             continue;
+        }
+        if let Some(Some(e)) = builds.iter().position(|(b, _)| *b == Build::NijiDynamic).and_then(|k| exes.get(k)) {
+            prove_loader(root, e).map_err(|e| format!("{name}: {e}"))?;
         }
         // XTASK-BENCH-ROWS-BASE: `--rows` becomes one CBENCH_ROWS list, the same for every build (`compare_command`).
         let mut all_rows: Option<Vec<String>> = None;
@@ -2841,6 +2863,25 @@ ctr	short	1
             let tmp = std::env::temp_dir().join(format!("xtask-niji-dyn-libm-{}", std::process::id()));
             let e = c_build(&tmp, "cbench_libm", Build::NijiDynamic).unwrap_err();
             assert!(e.contains("D-27.16") && e.contains("no libniji dynamic build"), "{e}");
+            let _ = fs::remove_dir_all(&tmp);
+        }
+        // MEASURE-LOADER-PROOF: the column is measured only under the products' loader. A host program stands in
+        // (its interpreter is the host's loader): with the host loader as the tree's loader it is proved, with any
+        // other object (here the program itself) it is refused, naming both build ids.
+        {
+            let _run = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let tmp = std::env::temp_dir().join(format!("xtask-loader-proof-{}", std::process::id()));
+            let prog = Path::new("/bin/true");
+            let host_ld = elf_interp(&fs::read(prog).unwrap()).expect("/bin/true is a dynamic program");
+            fs::create_dir_all(tmp.join("validation")).unwrap();
+            fs::create_dir_all(tmp.join("target/niji/bench")).unwrap();
+            fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../validation/loader_proof.c"), tmp.join("validation/loader_proof.c")).unwrap();
+            let ld = tmp.join("target/niji/ld-linux-x86-64.so.2");
+            fs::copy(&host_ld, &ld).unwrap();
+            prove_loader(&tmp, prog).unwrap();
+            fs::copy(prog, &ld).unwrap();
+            let e = prove_loader(&tmp, prog).unwrap_err();
+            assert!(e.contains("not measured, libniji's loader would not start it") && e.contains("FAIL: /bin/true is started by") && e.contains("(build id "), "{e}");
             let _ = fs::remove_dir_all(&tmp);
         }
         // every build has its own program; --no-build finds the same names
