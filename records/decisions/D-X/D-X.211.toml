@@ -1,0 +1,8 @@
+id = "D-X.211"
+section = "x"
+status = "active"
+story = "PLANTS-RELEASE-TEST-PROFILE"
+date = "2026-12-10"
+body = '''
+**Plants run in the dev profile, not `--release`** (PLANTS-RELEASE-TEST-PROFILE, 2026-12-10; tooling decision, no product code). `docs/plants.md` says a plant command should not use `--release`, and `cargo xtask plants` prints `WARN-RELEASE` (repeated in the hand-back WARN list) for a command with `--release`, cargo `-r` or `--profile release`. No new profile: rule stated before measuring, the cheapest of (a) `--release`, (b) dev, (c) release with `lto = false`, `codegen-units = 16`, `incremental = true` whose tests pass unmutated and catch the plants. Measured on Haswell-EP, `cargo test -p niji-math <profile> --lib -- wide_core::tests`, one mutant rebuild plus tests, two plants (sinh-half, add-align) each: (a) 218.6/219.3 CPU s, cargo build 223/221 s; (b) 17.7/18.1 CPU s, 9.9/10.2 s; (c) 81.6/94.2 CPU s, 25.5/35.3 s; all pass unmutated and caught both with the expected message. (b) then caught all 13 LIBM-LD-HEADS-ON-CORES plants through `cargo xtask plants` (job plants-release-test-profile-plants). The dev profile builds `niji`, `niji-boundary` and `niji-math` at opt-level 2 with debug assertions; no test in those crates is limited to release builds.
+'''
