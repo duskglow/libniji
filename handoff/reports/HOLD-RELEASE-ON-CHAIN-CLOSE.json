@@ -1,0 +1,10 @@
+{"task": "HOLD-RELEASE-ON-CHAIN-CLOSE", "model": "opus", "tokens": null,
+ "result": "liella-ops a82a490: a hold until X lands ends (unhold + normal alert naming both) when X is closed without landing and no continuing link of its chain is open; multi-story holds move on; tests + 6/6 plants; full suite 950 tests, only known test_flow_split fails",
+ "branch": "task/hold-release-on-chain-close", "head": null,
+ "ops_branch": "liella-ops task/hold-release-on-chain-close", "ops_head": "a82a490",
+ "jobs": [],
+ "rulings": [{"item": "Re-point an outside hold automatically to a live continuing link of its awaited chain (today only same-chain holds on remove, all holds on chain_continuation)", "recommendation": "not now; the existing hold-until alert names the live link so the coordinator decides"}],
+ "informational": ["Premise held on origin/main 1968749: closed-without-landing awaited story kept the hold (alert only). The real LSG-6 case: 50 h mostly while the STARTUP-GOT-PAGE chain was still open; the coordinator unheld it 5 min before closing the chain"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "holds on a closed, unlanded chain end automatically with a normal alert instead of waiting for the coordinator", "before": null, "after": null, "unit": null, "measured": false}],
+ "report_file": "handoff/hold-release-on-chain-close.md"}
