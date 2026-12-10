@@ -1,0 +1,9 @@
+id = "D-X.212"
+section = "x"
+status = "active"
+story = "XTASK-PLANT-BUILD-OPT"
+date = "2026-12-10"
+tests = ["xtask/src/plants.rs::filtered_xtask_test_commands_get_the_unoptimised_profile", "xtask/src/plants.rs::an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests", "xtask/src/plants.rs::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails"]
+body = '''
+**`cargo xtask plants` builds xtask's tests unoptimised for a plant command that is one filtered `cargo test -p xtask` (`cargo --config profile.dev.package.xtask.opt-level=0 test ...`, its baseline too), kept only while that baseline passes with tests of at most 20 s; the workspace profile and the gate keep opt-level 2** (XTASK-PLANT-BUILD-OPT, 2026-12-10; tooling only). Why: every mutant recompiles the xtask crate and a filtered run's tests are short, so the opt-level 2 build dominates a plant (PLANTS-TREND-1210: 143 job-minutes a day). Measured on Haswell-EP (12 CPUs) over 3 mutants of `xtask/src/affected.rs` and 3 of records/compat_ids/trace, build plus filtered tests, median: opt-level 2 56.0 s wall / 226 CPU s; 1 35.9 / 97; 0 20.4 / 19; `codegen-units = 256` (already the incremental default) no better at any level. Guard: the whole bin unit-test suite took 750 and 1055 s at 0 against 474 and 356 s at 2 (two runs each), and single tests up to 739 s against 98 s (affected::tests), over the 600 s plant limit, so a long-test command would be falsely CAUGHT by timeout; the unoptimised baseline (limit 150 s) therefore decides per command, and any failure falls back to the command as written. Not rewritten: a whole unit-test run, several commands, another package, `cargo xtask ...` commands.
+'''

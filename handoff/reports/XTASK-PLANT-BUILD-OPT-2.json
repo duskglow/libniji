@@ -1,0 +1,25 @@
+{
+  "task": "XTASK-PLANT-BUILD-OPT-2",
+  "result": "CI red (startup_instr_c 2249 > 2237) is not this branch: trains 1179-1182 all count 2249 and all carry HEAP-RELEASE-EMPTY-2, including one with no xtask change (flag #10164); code unchanged and re-proved; end to end on SELECT-CORE-SUPPORT-HELPER's 4 xtask plants the whole plants job goes 482.8 -> 74.4 s wall, 2358 -> 155 CPU s (D-X.212)",
+  "branch": "task/xtask-plant-build-opt-2",
+  "head": "dbe08970b",
+  "jobs": [
+    {"host": "shiki", "label": "xtask-plant-build-opt-2-gate"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-2-plants"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-2-ab"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-2-static"}
+  ],
+  "rulings": [
+    {"item": "CI attribution: INSTR-REGRESS startup_instr_c 2249 on trains 1179-1182 is common to HEAP-RELEASE-EMPTY-2 (the only library-changing branch, carried forward each time with no failure attributed) while its trainmates are made red", "recommendation": "attribute it to HEAP-RELEASE-EMPTY-2 (or train it alone) and re-queue XTASK-PLANT-BUILD-OPT-2 unchanged"}
+  ],
+  "informational": [
+    "Train cf75bf1f5 (1180) held only HEAP-RELEASE-EMPTY-2's library files plus tools/snapshot/test_validate.py and was red with the same 2249; the 611a2680a trains before it passed.",
+    "`cargo xtask affected --run` plants still build xtask at opt-level 2 (they run the gate's selection); an o0 variant would need its own measurement."
+  ],
+  "refused": ["Bash: a no-op `python3 - <<'X'` heredoc (my mistake; hook: no heredocs); nothing ran, redone with the Edit tool"],
+  "impact": [
+    {"kind": "perf", "what": "whole `cargo xtask plants` job, SELECT-CORE-SUPPORT-HELPER's 4 xtask plants, median wall of 2 runs each (12-CPU slot)", "before": 482.8, "after": 74.4, "unit": "s", "measured": true},
+    {"kind": "perf", "what": "same job, median CPU (user+sys) of 2 runs each", "before": 2357.9, "after": 155.2, "unit": "cpu-s", "measured": true},
+    {"kind": "unblock", "what": "CI red diagnosed as a trainmate's start-up instruction regression, not this branch", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
