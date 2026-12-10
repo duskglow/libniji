@@ -63,3 +63,15 @@ one traced 100. This branch changes only xtask/src/plants.rs, docs and records. 
 plants were rerun on the final head.
 
 - Next step: none for this branch. The start-up count belongs to HEAP-RELEASE-EMPTY.
+
+## PLANTS-COPIES-WIDE-3 (continuation, branch `task/plants-copies-wide-3`)
+
+Same red again on 6a348cd24 (train 01ddafc0d, startup_instr_c 2249 > 2237, attribution "one"). Trains of 12-10
+(keke ci-instr, mei ci-gate logs): all 8 red trains (da643d3db, cf75bf1f5, 3e465d159, 6ec8deb9e, 656b582a7,
+ef8e9c2f6, 01ddafc0d, 4a3ae4758) change crates/boundary/src/heap.rs (HEAP-RELEASE-EMPTY); only 3 of them carry this
+branch (xtask/src/plants.rs). Every train without heap.rs is green (c9643705c 05:27, 9d371601e 10:05 and all earlier).
+Flagged as #10187. No code change: clippy and static clean on the inherited head; gate and plants rerun on the
+final head.
+
+- Next step: none for this branch. Do not start another continuation for this red; it lands once the train no longer
+  carries HEAP-RELEASE-EMPTY's start-up cost (or that story's limit change).
