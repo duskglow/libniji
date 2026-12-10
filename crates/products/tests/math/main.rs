@@ -17,4 +17,5 @@ mod exact_products;
 mod special_f128_products;
 mod special_ld_products;
 mod special_products;
+// ARCH(x86_64): the x87 80-bit NaN and invalid encodings are x86-64 long double's (the module tags its own seams).
 mod x87_nan_products;
