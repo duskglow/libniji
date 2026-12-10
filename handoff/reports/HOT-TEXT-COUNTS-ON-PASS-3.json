@@ -1,0 +1,24 @@
+{
+ "task": "HOT-TEXT-COUNTS-ON-PASS-3",
+ "result": "verified the stacked change on keke: clippy/static clean, direct gate 2534 passed with 3 real WARN lines, plants 3/3 CAUGHT; no code change needed",
+ "branch": "task/hot-text-counts-on-pass-3",
+ "head": null,
+ "jobs": [
+  {"host": "keke", "label": "hot-text-counts-on-pass-3-gate2"},
+  {"host": "keke", "label": "hot-text-counts-on-pass-3-plants"}
+ ],
+ "rulings": [
+  {
+   "item": "#10070: TRUE_RATIO 345 and FORK_RATIO 715 (fast) sit at 0 headroom and WARN on every run (shiki and keke)",
+   "recommendation": "if they were set to the measured ratio on purpose, mark them exact (=); otherwise leave the WARN"
+  }
+ ],
+ "informational": [
+  "superseded: hot-text-counts-on-pass-3-gate (rc 0 but 0 suites: synced against the stacked branch, which equals this leg's code)",
+  "init_dynamic_empty_main instruction bound prints on a pass: 15470 of 15757 (headroom 1.82%) on keke"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "tooling", "what": "start-up bound tests print their counts and headroom on a pass; near-edge WARN lines 11 -> 3", "before": 11, "after": 3, "unit": "lines", "measured": true}
+ ]
+}
