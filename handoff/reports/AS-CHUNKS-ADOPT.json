@@ -1,0 +1,20 @@
+{
+  "task": "AS-CHUNKS-ADOPT",
+  "result": "DO NOT LAND: premise not met on next. The chunks_exact_to_as_chunks allows and msrv 1.95.0 exist only on task/clippy-msrv-195-2, which has not landed, so next has no sites to adopt (flag #10236). No code changed",
+  "branch": "task/as-chunks-adopt",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {
+      "item": "AS-CHUNKS-ADOPT depends on CLIPPY-MSRV-195-2, which is not on next",
+      "recommendation": "re-dispatch after CLIPPY-MSRV-195-2 lands, or rule that this story may branch from task/clippy-msrv-195-2"
+    }
+  ],
+  "informational": [
+    "origin/task/clippy-msrv-195-2: 125 chunks_exact text matches in 60 .rs files (core 47, boundary 34, ld 20, legacy 11, rt 6, mem 3, kernel 3, abi 1); details in handoff/as-chunks-adopt.md"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "no code change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
