@@ -2,7 +2,7 @@
   "task": "EFFICIENT-BY-CONSTRUCTION",
   "result": "Design analysis of six pillars that make the efficient choice the easy one (primitive, enforcement, bypass cost, migration, code-health effect), census, TEXT-CURSOR interface review, 5 briefs for pillars 2-6 and the developer-flow rule text; measured prototypes: pillars 1+2 make 13 of 15 C-text rows faster (-15 to -420 instr) with plain decimal strtol +67 against the special-cased head, pillar 4 sysconf -42, no other row slower",
   "branch": "task/efficient-by-construction",
-  "head": null,
+  "head": "47e7cedaf8e8",
   "jobs": [{"host": "shiki", "label": "efficient-by-construction-counts-2"}],
   "superseded": [
     {"host": "shiki", "label": "efficient-by-construction-counts-1", "why": "fast profile, p1 without the digits hook, no p4: validation run"},
