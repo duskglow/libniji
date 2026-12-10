@@ -6,8 +6,10 @@ what the driver does instead."""
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -27,6 +29,43 @@ def step(sid="s", **kw):
         kw["pass"] = kw.pop("rule")
     st.update(kw)
     return st
+
+
+def fake_jobrun(job, bound=2400):
+    """A stand-in for jobrun (`jobrun LABEL KIND -- CMD...`) that holds its job until JOB/go exists. It is bounded and
+    owned: it records its pid (the leader of its process group, as the driver starts it with setsid) in JOB/pid, ends
+    without running the job once JOB is gone, and gives up after `bound` polls."""
+    return (f'shift 3\necho $$ > "{job}/pid"\nn=0\n'
+            f'while [ -d "{job}" ] && [ ! -e "{job}/go" ] && [ "$n" -lt {bound} ]; do sleep 0.05; n=$((n + 1)); done\n'
+            f'[ -e "{job}/go" ] || exit 0\n"$@"\n')
+
+
+def poll(cond, tries):
+    """cond() within `tries` polls 0.05 s apart (an iteration budget; a hang guard only)."""
+    for _ in range(tries):
+        if cond():
+            return True
+        time.sleep(0.05)
+    return cond()
+
+
+def running(pid, script):
+    """Whether pid is still the fake jobrun running `script` (not ended, not a zombie, not a reused pid)."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False
+    return stat.rsplit(")", 1)[1].split()[0] != "Z" and script.encode() in cmd
+
+
+def end_group(pid, script):
+    """End the fake jobrun's process group (the fake and its sleep) if the fake still leads it."""
+    try:
+        if running(pid, script) and os.getpgid(pid) == pid:
+            os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 class Tmp(unittest.TestCase):
@@ -509,11 +548,13 @@ class FirstFullRun(Tmp):
         return {"head": HEAD, "head12": HEAD[:12], "prefix": "snap-t", **v.serial_parts("2026-11-29.2")}
 
     def test_start_returns_while_the_job_runs(self):
-        kit, go = self.d / "kit", self.d / "go"
+        kit, job = self.d / "kit", self.d / "job"
+        pidf = job / "pid"
         kit.mkdir()
+        job.mkdir()
         (kit / "a.sh").write_text("true\n")
         jr = self.d / "jobrun.sh"
-        jr.write_text(f'shift 3\nwhile [ ! -e "{go}" ]; do sleep 0.05; done\n"$@"\n')
+        jr.write_text(fake_jobrun(job))
         hosts = {"c1": {"ssh": v.LOCAL, "kit": str(kit), "ram": str(self.d / "ram"), "jobrun": f"sh {jr}",
                         "logs": str(self.d / "logs")}}
         (self.d / "logs").mkdir()
@@ -522,10 +563,20 @@ class FirstFullRun(Tmp):
         t = threading.Thread(target=v.tick, args=({"a": step("a")}, self.params(), hosts, self.d / "st", v.Ssh(hosts)),
                              kwargs={"log": lambda *_: None}, daemon=True)
         t.start()
-        t.join(60)  # hang guard only: with the start held by the job, tick returns only after go exists
+        t.join(60)  # hang guard only: with the start held by the job, tick returns only after the job ends
         alive = t.is_alive()
-        go.write_text("")
+        pid = poll(lambda: pidf.exists() and pidf.read_text().strip().isdigit(), 1200) and int(pidf.read_text())
+        if pid:
+            # The driver starts the job with setsid, so the fake leads its own process group; the test ends that
+            # group however the test ends (cleanups run after tearDown has removed the dirs).
+            self.addCleanup(end_group, pid, str(jr))
+        # The fake must end once its directory is gone, as when tearDown's rmtree wins the race against `go`
+        # (12-03: a fake that waited for `go` alone looped for 2.5 days after its tmp dir was removed).
+        shutil.rmtree(job)
         self.assertFalse(alive, "tick waited for the job it started")
+        self.assertTrue(pid, "the fake jobrun never wrote its pid")
+        self.assertTrue(poll(lambda: not running(pid, str(jr)), 1200),  # hang guard: an iteration budget
+                        "leak: the fake jobrun outlived its directory")
         self.assertEqual(v.read_stamp(self.d / "st", "a")["label"], "snap-t-a-1")
 
     def test_cap_starts_the_longest_first(self):
