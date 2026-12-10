@@ -145,3 +145,74 @@ fn execcount_normalises_or_refuses() {
     assert!(lines.len() == 2 && lines[0].starts_with("A ") && lines[1].starts_with("B "), "{pair}");
     assert_eq!(instr_min(lines[0]), instr_min(lines[1]), "the pair's counts differ:\n{pair}");
 }
+
+// SNAPSHOT-KIT-LOADER-PROOF: `execcount --loader LDSO` (and `--loader-a`/`--loader-b` of the pair form) proves, in
+// one uncounted start before the counted runs, that LDSO is the interpreter the kernel starts the program with. A
+// row pointed at another loader (a libniji row that would run the host's) is refused with exit 7 and nothing is
+// counted; a proved row prints its usual stdout line, the verdict going to stderr only.
+// Trace: no spec clause (release tooling).
+#[test]
+fn execcount_loader_proof_refuses_another_loader() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("execcount-loader");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("make the test directory");
+    let cc = |args: &[&str]| {
+        let out = Command::new("cc").args(args).output().expect("run cc");
+        assert!(out.status.success(), "cc {args:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
+    };
+    let p = |n: &str| dir.join(n).to_str().expect("utf-8 test path").to_owned();
+    let (ec, m_c, host) = (p("execcount"), p("m.c"), p("host"));
+    cc(&["-O2", "-o", &ec, repo.join(EXECCOUNT).to_str().unwrap()]);
+    std::fs::write(&m_c, "int main(void) { return 0; }\n").expect("write m.c");
+    // A host program: its interpreter is the host's loader, the one a failed interpreter rewrite leaves in place.
+    let host_ld = "/lib64/ld-linux-x86-64.so.2";
+    cc(&["-o", &host, &m_c, "-Wl,--build-id", &format!("-Wl,--dynamic-linker={host_ld}")]);
+    let run = |args: &[&str]| {
+        let out = Command::new(&ec).args(args).output().expect("run execcount");
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    // The loader the row expects: libniji's built ld.so when present, else another object with a build id (the
+    // program itself), which no kernel maps as an interpreter.
+    let niji = repo.join("target/niji/ld-linux-x86-64.so.2");
+    let expected = if niji.is_file() { niji.to_str().unwrap().to_owned() } else { host.clone() };
+    eprintln!("execcount_loader_proof: the expected loader is {expected}");
+
+    // Refused: the host program under the expected (libniji) loader, single form and either side of a pair.
+    let (code, out, err) = run(&["--loader", &expected, "/a", "3", &host]);
+    assert_eq!(code, Some(7), "a row run by the host's loader was not refused: {err}");
+    assert!(err.contains(&format!("execcount: refused: {host} is started by the object at 0x")) && err.contains(&format!("not {expected} (build id ")) && err.contains("nothing counted"), "{err}");
+    assert!(out.is_empty() && !err.contains("loader proved"), "a refused row printed counts: {out}");
+    let (code, out, err) = run(&["--pair", "3", "--loader-b", &expected, "/a", &host, "/b", &host]);
+    assert_eq!(code, Some(7), "the pair's side B run by the host's loader was not refused: {err}");
+    assert!(out.is_empty(), "{out}");
+    let (code, _, err) = run(&["--pair", "3", "--loader-a", &expected, "/a", &host, "/b", &host]);
+    assert_eq!(code, Some(7), "the pair's side A run by the host's loader was not refused: {err}");
+    // Refused: a static program (no interpreter), and an expected loader without a build id.
+    let st = p("static");
+    std::fs::write(dir.join("s.c"), "void _start(void) { __asm__ volatile(\"syscall\" : : \"a\"(231L), \"D\"(0L)); }\n").expect("write s.c");
+    cc(&["-O2", "-static", "-nostdlib", "-fno-stack-protector", "-o", &st, &p("s.c")]);
+    let (code, _, err) = run(&["--loader", host_ld, "/a", "3", &st]);
+    assert_eq!(code, Some(7), "a static program was not refused: {err}");
+    assert!(err.contains("has no program interpreter (AT_BASE 0)"), "{err}");
+    let noid = p("noid");
+    cc(&["-o", &noid, &m_c, "-Wl,--build-id=none"]);
+    let (code, _, err) = run(&["--loader", &noid, "/a", "3", &host]);
+    assert_eq!(code, Some(7), "an expected loader without a build id was not refused: {err}");
+    assert!(err.contains("has no GNU build id"), "{err}");
+
+    // Proved: the host program under the host's loader; the proof comes before the counted runs and leaves stdout
+    // as it was (one line, the usual fields), whether or not this host has a user-mode instruction counter.
+    let (code, out, err) = run(&["--loader", host_ld, "/a", "3", &host]);
+    assert!(err.starts_with(&format!("execcount: loader proved: {host} is started by {host_ld} (build id ")), "{err}");
+    if code == Some(4) {
+        eprintln!("execcount_loader_proof: counting part skipped, no user-mode instruction counter here: {err}");
+        return;
+    }
+    assert_eq!(code, Some(0), "a proved row failed: {err}");
+    assert!(out.lines().count() == 1 && out.starts_with("instr_median ") && out.trim_end().ends_with(&format!("libpath_len 2 interp_len {}", host_ld.len())), "{out}");
+    let (code, out, err) = run(&["--pair", "3", "--loader-a", host_ld, "--loader-b", host_ld, "/a", &host, "/b", &host]);
+    assert_eq!(code, Some(0), "a proved pair failed: {err}");
+    assert_eq!(err.matches("execcount: loader proved: ").count(), 2, "{err}");
+    assert!(out.lines().count() == 2, "{out}");
+}
