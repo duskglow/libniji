@@ -240,7 +240,7 @@ impl Len {
 /// What a specification converts.
 #[derive(Clone, Copy)]
 enum Conv {
-    /// An integer in `base` (0: by its prefix); `bin`: base 0 also takes a `0b` prefix.
+    /// An integer in `base` (0: by its prefix); `bin`: a `0b` prefix is taken (base 0 or 2).
     Int { base: u32, signed: bool, bin: bool },
     /// `a e f g` and their capitals.
     Float,
@@ -329,7 +329,7 @@ fn spec<F: FmtUnit>(fmt: &[F], start: usize, set: Set) -> Option<(Spec, usize)> 
         b'o' => Conv::Int { base: 8, signed: false, bin: false },
         b'u' => Conv::Int { base: 10, signed: false, bin: false },
         b'x' | b'X' => Conv::Int { base: 16, signed: false, bin: false },
-        b'b' => Conv::Int { base: 2, signed: false, bin: false },
+        b'b' => Conv::Int { base: 2, signed: false, bin: true },
         b'p' => {
             s.len = Len::Max;
             Conv::Int { base: 16, signed: false, bin: false }

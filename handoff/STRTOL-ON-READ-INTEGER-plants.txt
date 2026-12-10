@@ -1,0 +1,12 @@
+# STRTOL-ON-READ-INTEGER plants: each breaks one step of the strtol family on read_integer (D-8.14):
+# the bounded head's refusal, the end of a bare prefix, the C23-only 0b prefix, the sign and range
+# of the result. The s08 clauses (every head cut against the whole text, the C99/C23 prefix cases,
+# the range cases) must catch them.
+digits-short-dropped | crates/core/src/num/parse.rs | lit:                self.short = true; ==>                 let _ = 0; | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+peek-short-dropped | crates/core/src/num/parse.rs | lit:        self.short |= u.is_none(); ==>         let _ = &u; | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+head-trusted | crates/core/src/num/parse.rs | lit:    (whole || !short).then(|| signed(n, used)) ==>     (whole || true).then(|| signed(n, used)) | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+bare-prefix-end | crates/core/src/num/parse.rs | lit:    let used = n.map_or(0, |n| t.i - usize::from(n.bare_prefix)); ==>     let used = n.map_or(0, |_| t.i); | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+bin-under-c99 | crates/core/src/num/parse.rs | lit:            b'b' if bin && base != 16 => 2, ==>             b'b' if base != 16 => 2, | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+unsigned-sign-lost | crates/core/src/num/parse.rs | lit:    ParsedUnsigned { parsed, negated: n.neg } ==>     ParsedUnsigned { parsed, negated: false } | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+signed-limit-dropped | crates/core/src/num/parse.rs | lit:    if n.over || n.mag > limit { ==>     if n.over { | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+digits-over-lost | crates/core/src/num/parse.rs | lit:        (self.i, *mag, *over) = (i, m, o); ==>         (self.i, *mag) = (i, m); | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED

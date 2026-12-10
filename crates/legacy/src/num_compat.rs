@@ -12,7 +12,7 @@ use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
-use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
+use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_head, parse_i64_short, parse_u64, parse_u64_head, Dialect, FloatRange, ParsedInt, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -173,7 +173,30 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// end untouched.
 pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_i64(s, b, dialect);
+    signed_result::<T>(parse_i64(s, b, dialect), addr, end)
+}
+
+/// [`strtol`] on narrow text from its first bytes, without measuring it: `head` is the start
+/// of the text at `addr`, `whole` whether it is all of it. `None` (nothing stored): the head
+/// does not decide the parse, call [`strtol`] on the whole text.
+#[inline(always)]
+pub fn strtol_head(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect, whole: bool) -> Option<(i64, Option<Errno>)> {
+    let Ok(b) = u32::try_from(base) else { return Some((0, Some(Errno::EINVAL))) };
+    Some(signed_result::<u8>(parse_i64_head(head, b, dialect, whole)?, addr, end))
+}
+
+/// [`strtol`] on narrow text when its first bytes are a short decimal number (STRTOIMAX): as
+/// [`strtol_head`], for the shapes [`parse_i64_short`] decides. These never set `errno`.
+#[inline(always)]
+pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, whole: bool) -> Option<i64> {
+    let (v, used) = parse_i64_short(head, u32::try_from(base).ok()?, whole)?;
+    end_at::<u8>(end, addr, used);
+    Some(v)
+}
+
+/// A signed parse as `strtol` reports it.
+#[inline(always)]
+fn signed_result<T>(p: ParsedInt<i64>, addr: usize, end: Option<impl Cursor>) -> (i64, Option<Errno>) {
     match p.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
@@ -191,19 +214,22 @@ pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32
     }
 }
 
-/// [`strtol`] on narrow text when the first bytes decide it (STRTOIMAX): `head` is the start of
-/// the text at `addr`, `whole` whether it is all of it. `None`: call [`strtol`] on the whole text.
-/// The common shapes never set `errno`.
-pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, whole: bool) -> Option<i64> {
-    let (v, used) = parse_i64_short(head, u32::try_from(base).ok()?, whole)?;
-    end_at::<u8>(end, addr, used);
-    Some(v)
-}
-
 /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
 pub fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    let p = parse_u64(s, b, dialect);
+    unsigned_result::<T>(parse_u64(s, b, dialect), addr, end)
+}
+
+/// [`strtoul`] on narrow text from its first bytes, as [`strtol_head`].
+#[inline(always)]
+pub fn strtoul_head(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect, whole: bool) -> Option<(u64, Option<Errno>)> {
+    let Ok(b) = u32::try_from(base) else { return Some((0, Some(Errno::EINVAL))) };
+    Some(unsigned_result::<u8>(parse_u64_head(head, b, dialect, whole)?, addr, end))
+}
+
+/// An unsigned parse as `strtoul` reports it.
+#[inline(always)]
+fn unsigned_result<T>(p: ParsedUnsigned, addr: usize, end: Option<impl Cursor>) -> (u64, Option<Errno>) {
     match p.parsed.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {

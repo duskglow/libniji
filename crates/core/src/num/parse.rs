@@ -137,7 +137,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
 }
 
 /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
-/// under base 0 or 16; `0b` under base 2, and base 0 when `bin`; a leading `0` makes base 0 octal),
+/// under base 0 or 16; `0b` under base 0 or 2 when `bin`; a leading `0` makes base 0 octal),
 /// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
 /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
 /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
@@ -163,7 +163,7 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
         let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
         let to = match l {
             b'x' if base != 2 => 16,
-            b'b' if base == 2 || (bin && base == 0) => 2,
+            b'b' if bin && base != 16 => 2,
             _ => 0,
         };
         if to != 0 {
@@ -201,79 +201,120 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
     Some(IntText { neg, mag, over, digits, bare_prefix })
 }
 
-/// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
-fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
-    let mut i = 0usize;
-    while is_space(byte_at(s, i)) && i < s.len() {
-        i += 1;
-    }
-    let mut neg = false;
-    match byte_at(s, i) {
-        b'-' => {
-            neg = true;
-            i += 1;
-        }
-        b'+' => i += 1,
-        _ => {}
-    }
-    let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
-    let lower = |b: u8| b.to_ascii_lowercase();
-    if byte_at(s, i) == b'0' {
-        let next = lower(byte_at(s, i + 1));
-        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_at(s, i + 2), 16) {
-            return (neg, i + 2, 16);
-        }
-        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_at(s, i + 2), 2) {
-            return (neg, i + 2, 2);
-        }
-        if base == 0 {
-            return (neg, i, 8);
-        }
-    }
-    (neg, i, if base == 0 { 10 } else { base })
+/// A text the `strtol` family reads with [`read_integer`]: `s` is the text, or only its start;
+/// `i` counts the units taken. `short` is set once the parse looks past the end of `s`, so a
+/// parse of a start that did not set it decided the whole text.
+struct Text<'a, T> {
+    s: &'a [T],
+    i: usize,
+    short: bool,
 }
 
-/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`.
-fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
-    let mut v: u64 = 0;
-    let mut over = false;
-    let mut i = start;
-    while let Some(d) = digit_value(byte_at(s, i)).filter(|&d| d < base) {
-        if i >= s.len() {
-            break;
-        }
-        match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
-            Some(x) if x <= limit => v = x,
-            _ => over = true,
-        }
-        i += 1;
-    }
-    (v, i, over)
+/// A unit as [`read_integer`] sees it: a byte's value; a wide character that is not a byte
+/// is no digit, sign or prefix letter.
+#[inline(always)]
+fn unit_value<T: Unit>(c: T) -> u32 {
+    c.as_byte().map_or(u32::MAX, u32::from)
 }
+
+impl<T: Unit> Cursor for Text<'_, T> {
+    #[inline(always)]
+    fn peek(&mut self) -> Option<u32> {
+        let u = self.s.get(self.i).map(|&c| unit_value(c));
+        self.short |= u.is_none();
+        u
+    }
+    #[inline(always)]
+    fn bump(&mut self) {
+        self.i += 1;
+    }
+    #[inline(always)]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        // The run is read in locals and stored once: through the references, the compiled
+        // loop stored the magnitude on every digit.
+        let (s, start) = (self.s, self.i);
+        let (mut i, mut m, mut o) = (start, *mag, *over);
+        loop {
+            let Some(&c) = s.get(i) else {
+                self.short = true;
+                break;
+            };
+            let Some(d) = digit_of(Some(unit_value(c)), base) else { break };
+            accumulate(&mut m, &mut o, base, d);
+            i += 1;
+        }
+        (self.i, *mag, *over) = (i, m, o);
+        i - start
+    }
+}
+
+/// The number at the start of `s` (spec §8.1): white space, then [`read_integer`] (`0b` only
+/// under C23, D-8.1). Returns what was read (`None`: no digits), the units the number ends at,
+/// and whether the parse looked past the end of `s`.
+#[inline(always)]
+fn scan<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (Option<IntText>, usize, bool) {
+    let mut t = Text { s, i: 0, short: false };
+    while t.peek().and_then(|u| u8::try_from(u).ok()).is_some_and(is_space) {
+        t.bump();
+    }
+    let n = read_integer(&mut t, base, dialect == Dialect::C23, &[]).filter(|n| n.digits > 0);
+    let used = n.map_or(0, |n| t.i - usize::from(n.bare_prefix));
+    (n, used, t.short)
+}
+
+/// Bases the `strtol` family takes: 0 (by prefix) and 2 to 36.
+#[inline(always)]
+fn base_ok(base: u32) -> bool {
+    base != 1 && base <= 36
+}
+
+/// [`scan`]'s result as a signed value, clamped to the `long` range.
+#[inline(always)]
+fn signed(n: Option<IntText>, used: usize) -> ParsedInt<i64> {
+    let Some(n) = n else { return ParsedInt { value: 0, used: 0, status: Status::NoDigits } };
+    let limit = if n.neg { 1u64 << 63 } else { i64::MAX as u64 };
+    if n.over || n.mag > limit {
+        return ParsedInt { value: if n.neg { i64::MIN } else { i64::MAX }, used, status: Status::Overflow };
+    }
+    let value = if n.neg { (n.mag as i64).wrapping_neg() } else { n.mag as i64 };
+    ParsedInt { value, used, status: Status::Ok }
+}
+
+/// [`scan`]'s result as a magnitude and its sign.
+#[inline(always)]
+fn unsigned(n: Option<IntText>, used: usize) -> ParsedUnsigned {
+    let Some(n) = n else { return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::NoDigits }, negated: false } };
+    let parsed = if n.over { ParsedInt { value: u64::MAX, used, status: Status::Overflow } } else { ParsedInt { value: n.mag, used, status: Status::Ok } };
+    ParsedUnsigned { parsed, negated: n.neg }
+}
+
+const INVALID_BASE: ParsedInt<i64> = ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
 
 /// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
 pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
-    if base == 1 || base > 36 {
-        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
+    if !base_ok(base) {
+        return INVALID_BASE;
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
-    let (mag, end, over) = digits(s, start, b, limit);
-    if end == start {
-        return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
+    let (n, used, _) = scan(s, base, dialect);
+    signed(n, used)
+}
+
+/// [`parse_i64`] from the start of a text, which is not measured first: `head` is its first
+/// units, `whole` whether they are all of it. `None` when the parse reaches the end of a `head`
+/// that is not `whole` (a longer number, or white space to its end): parse the whole text.
+pub fn parse_i64_head<T: Unit>(head: &[T], base: u32, dialect: Dialect, whole: bool) -> Option<ParsedInt<i64>> {
+    if !base_ok(base) {
+        return Some(INVALID_BASE);
     }
-    if over {
-        return ParsedInt { value: if neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
-    }
-    let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
-    ParsedInt { value, used: end, status: Status::Ok }
+    let (n, used, short) = scan(head, base, dialect);
+    (whole || !short).then(|| signed(n, used))
 }
 
 /// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
 /// most 18 decimal digits (no overflow possible), or no digits at all (bash's `legal_number`
 /// probes names). `head` is the start of the text, `whole` whether it is all of it. `Some((value,
 /// used))` when `head` decides the result exactly as [`parse_i64`] would (`used` 0 = no digits);
-/// `None` sends the call to [`parse_i64`] (white space, a `0` under base 0, other bases, long or
+/// `None` sends the call to [`parse_i64_head`] (white space, a `0` under base 0, other bases, long or
 /// undecided digit runs).
 pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usize)> {
     if base != 10 && base != 0 {
@@ -319,19 +360,20 @@ pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usiz
 
 /// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it.
 pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigned {
-    if base == 1 || base > 36 {
+    if !base_ok(base) {
         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
     }
-    let (neg, start, b) = prefix(s, base, dialect);
-    let (mag, end, over) = digits(s, start, b, u64::MAX);
-    let parsed = if end == start {
-        ParsedInt { value: 0, used: 0, status: Status::NoDigits }
-    } else if over {
-        ParsedInt { value: u64::MAX, used: end, status: Status::Overflow }
-    } else {
-        ParsedInt { value: mag, used: end, status: Status::Ok }
-    };
-    ParsedUnsigned { parsed, negated: neg && end != start }
+    let (n, used, _) = scan(s, base, dialect);
+    unsigned(n, used)
+}
+
+/// [`parse_u64`] from the start of a text, as [`parse_i64_head`].
+pub fn parse_u64_head<T: Unit>(head: &[T], base: u32, dialect: Dialect, whole: bool) -> Option<ParsedUnsigned> {
+    if !base_ok(base) {
+        return Some(ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false });
+    }
+    let (n, used, short) = scan(head, base, dialect);
+    (whole || !short).then(|| unsigned(n, used))
 }
 
 /// Range outcome of a floating parse.

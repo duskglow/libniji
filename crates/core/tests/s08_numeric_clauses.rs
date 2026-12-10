@@ -10,7 +10,7 @@
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
-use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, Status};
+use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_head, parse_i64_short, parse_u64, parse_u64_head, Dialect, FloatRange, Status};
 use niji::num::{self, Float, Format, Rounding, StdBit};
 use niji_kernel::Errno;
 use niji_legacy::mb_compat::Local;
@@ -438,29 +438,46 @@ fn s8_10_c_0() {
     assert_eq!(num::l64a(0x1_0000_0000, &mut out), 0, "only the low 32 bits");
 }
 
-/// Part of s8_1_c_0 (STRTOIMAX fast path).
+/// Part of s8_1_c_0 (STRTOIMAX: the bounded head).
 fn short_path_agrees() {
-    // STRTOIMAX: the one-pass shapes give parse_i64's value and end, from any head of the text.
-    let texts: [&[u8]; 24] = [b"12345", b"0", b"7", b"-42x", b"+9 ", b"abc", b"", b" 12", b"-", b"+", b"- 5", b"0x1f", b"012",
-        b"999999999999999999", b"9999999999999999999", b"-9223372036854775808", b"123456789012345678z", b"1.5", b"	-3", b"x12",
+    // STRTOIMAX: a head of the text that decides the parse gives the whole text's value, end and
+    // outcome, at every cut, for both signednesses; a head that does not (the number or white
+    // space runs to its end) is refused, never trusted.
+    let texts: [&[u8]; 30] = [b"12345", b"0", b"7", b"-42x", b"+9 ", b"abc", b"", b" 12", b"-", b"+", b"- 5", b"0x1f", b"012",
+        b"999999999999999999", b"9999999999999999999", b"-9223372036854775808", b"-9223372036854775809", b"123456789012345678z", b"1.5", b"	-3", b"x12",
         b"00000000000000000000001", b"-0", b"5
-", b"0b11"];
+", b"0b11", b"0x", b"0b", b"0xg", b"99999999999999999999", b"   ffff "];
     for s in texts {
-        for base in [0u32, 10, 16, 2] {
+        for base in [0u32, 10, 16, 2, 8, 36, 1, 37] {
             for d in [Dialect::C99, Dialect::C23] {
                 let full = parse_i64(s, base, d);
+                let fullu = parse_u64(s, base, d);
                 for cut in 0..=s.len() {
-                    let Some((v, used)) = parse_i64_short(&s[..cut], base, cut == s.len()) else { continue };
-                    assert!(full.status == Status::Ok || full.status == Status::NoDigits, "{s:?} {base}");
-                    assert_eq!((v, used), (full.value, full.used), "{s:?} base {base} cut {cut}");
+                    let whole = cut == s.len();
+                    if let Some(p) = parse_i64_head(&s[..cut], base, d, whole) {
+                        assert_eq!(p, full, "{s:?} base {base} cut {cut}");
+                    } else {
+                        assert!(!whole, "a whole text always decides: {s:?} base {base}");
+                    }
+                    if let Some((v, used)) = parse_i64_short(&s[..cut], base, whole) {
+                        assert!(full.status == Status::Ok || full.status == Status::NoDigits, "{s:?} {base}");
+                        assert_eq!((v, used), (full.value, full.used), "decimal tier {s:?} base {base} cut {cut}");
+                    }
+                    if let Some(p) = parse_u64_head(&s[..cut], base, d, whole) {
+                        assert_eq!(p, fullu, "unsigned {s:?} base {base} cut {cut}");
+                    } else {
+                        assert!(!whole, "a whole text always decides: {s:?} base {base}");
+                    }
                 }
             }
         }
     }
-    assert_eq!(parse_i64_short(b"12345", 10, true), Some((12345, 5)));
-    assert_eq!(parse_i64_short(b"-12x", 0, true), Some((-12, 3)));
-    assert_eq!(parse_i64_short(b"name", 10, true), Some((0, 0)));
-    assert_eq!(parse_i64_short(b"1234567890123456789", 10, true), None);
+    let p = parse_i64_head(b"12345 ", 10, Dialect::C99, false).unwrap();
+    assert_eq!((p.value, p.used), (12345, 5), "the unit after the digits is in the head");
+    assert_eq!(parse_i64_head(b"12345", 10, Dialect::C99, false), None, "the digits may go on past the head");
+    assert_eq!(parse_i64_head(b"   ", 10, Dialect::C99, false), None, "white space may go on past the head");
+    assert_eq!(parse_u64_head(b"0x", 16, Dialect::C99, false), None, "a hexadecimal digit may follow the prefix");
+    assert_eq!(parse_i64_head(b"1", 1, Dialect::C99, false).map(|p| p.status), Some(Status::InvalidBase));
 }
 
 /// Part of s8_2_c_0 (strtod's bounded head, D-12.37).
