@@ -57,7 +57,9 @@ niji_machine_rshort_mask:
 /* TIMING-COV-STRCMP-SHORT-AVX2: strcmp's entry limit for (a - 1) & 4095, set with the level:
  * 3968 on the AVX2 level (below it, the 129 bytes from a - 1 lie in a's page: the AVX2 head's
  * page test of a), 0 on SSE2 (no offset is below 0). One compare at the entry is the level test
- * and a's page test of the AVX2 head; every other call takes the SSE2 head. */
+ * and a's page test of the AVX2 head; every other call takes the SSE2 head. The strcpy and
+ * stpcpy entries compare (s - 1) & 4095 below it too: [s, s + 128) in s's page for their
+ * 64-127 classes (STRCPY-MEMCMP-SHORT-CLASSES). */
 	.p2align 2
 niji_machine_strcmp_vlim:
 	.long 0
@@ -594,15 +596,19 @@ strcpy:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_strcpy_rest
-	testq %rsi, %rsi
-	jz niji_hot_strcpy_rest
-	movl %esi, %ecx
-	andl $4095, %ecx
-	cmpl niji_machine_short_lim(%rip), %ecx
+	/* STRCPY-MEMCMP-SHORT-CLASSES: r8d = (s - 1) & 4095, below niji_machine_strcmp_vlim (3968
+	 * on the AVX2 level, else 0) exactly when s's page offset is 1..3968 on that level, so
+	 * [s, s + 128) lies in s's page and the 64-127 classes need no page test of their own; a
+	 * NULL s (4095), offset 0 and offsets 3969..4095 go to .Lsc_sse (the SSE2 head when
+	 * [s, s + 64) lies in the page), whose .Lsc_page holds the NULL test. */
+	leal -1(%rsi), %r8d
+	andl $4095, %r8d
+	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsc_sse
 	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
 	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
-	 * 16-31 B, then ONE 32-byte test for 32-63 B with two overlapping 32-byte stores. */
+	 * 16-31 B, then ONE 32-byte test for 32-63 B with two overlapping 32-byte stores, and
+	 * (STRCPY-MEMCMP-SHORT-CLASSES) one 32-byte test each for 64-95 and 96-127 B. */
 	movq %rdi, %rax
 	vpxor %xmm2, %xmm2, %xmm2
 	vpcmpeqb (%rsi), %xmm2, %xmm0
@@ -623,7 +629,7 @@ strcpy:
 	vpcmpeqb 32(%rsi), %ymm2, %ymm0
 	vpmovmskb %ymm0, %ecx
 	bsfl %ecx, %ecx
-	jz .Lsc_afull
+	jz niji_machine_strcpy_mid
 	vmovdqu (%rsi), %ymm0
 	vmovdqu 1(%rsi,%rcx), %ymm1
 	vmovdqu %ymm0, (%rdi)
@@ -631,12 +637,10 @@ strcpy:
 	movb $0, 32(%rdi,%rcx)
 	vzeroupper
 	ret
-.Lsc_afull:
-	vzeroupper
-	jmp .Lsc_full
 .Lsc_sse:
-	cmpl $4032, %ecx
+	cmpl $4031, %r8d
 	ja .Lsc_page
+.Lsc_sse_go:
 	movq %rdi, %rax
 	pxor %xmm2, %xmm2
 	movdqu (%rsi), %xmm0
@@ -711,13 +715,22 @@ strcpy:
 	movb $0, 32(%rdi,%rcx)
 	ret
 .Lsc_page:
+	/* r8d = (s - 1) & 4095 is 4032 or more: a NULL s or [s, s + 64) leaving s's page goes to
+	 * the Rust rest entry; a non-NULL s at page offset 0 (4095) takes the SSE2 head. */
+	testq %rsi, %rsi
+	jz .Lsc_rest
+	cmpl $4095, %r8d
+	je .Lsc_sse_go
+.Lsc_rest:
 	xorl %ecx, %ecx
 	jmp niji_hot_strcpy_rest
 .Lsc_full:
-	/* No NUL in [s, s + 64): aligned 16-byte blocks from the one holding s + 64 (each holds a
-	 * byte of the string not past its NUL, so it lies in a page the string occupies); bytes
-	 * before s + 64 are shifted out of the first mask. xmm2 is still zero here. */
+	/* No NUL in [s, s + 64) (from .Lsc_a128: [s, s + 128), r9 = s + 128): aligned 16-byte
+	 * blocks from the one holding r9 (each holds a byte of the string not past its NUL, so it
+	 * lies in a page the string occupies); bytes before r9 are cleared from the first mask.
+	 * xmm2 is still zero here. */
 	leaq 64(%rsi), %r9
+.Lsc_from:
 	movl %r9d, %ecx
 	andl $15, %ecx
 	andq $-16, %r9
@@ -725,11 +738,9 @@ strcpy:
 	pcmpeqb %xmm2, %xmm0
 	pmovmskb %xmm0, %r10d
 	shrl %cl, %r10d
+	shll %cl, %r10d
 	testl %r10d, %r10d
-	jz .Lsc_loop
-	bsfl %r10d, %r10d
-	addq $64, %r10
-	jmp .Lsc_copy
+	jnz .Lsc_hit
 .Lsc_loop:
 	addq $16, %r9
 	movdqa (%r9), %xmm0
@@ -737,6 +748,7 @@ strcpy:
 	pmovmskb %xmm0, %r10d
 	testl %r10d, %r10d
 	jz .Lsc_loop
+.Lsc_hit:
 	bsfl %r10d, %r10d
 	addq %r9, %r10
 	subq %rsi, %r10
@@ -757,6 +769,53 @@ strcpy:
 #ifdef NIJI_EXPORT
 	.size strcpy, .-strcpy
 #endif
+
+/* STRCPY-MEMCMP-SHORT-CLASSES: the strcpy 64-127 byte classes (AVX2 level, entered from .Lsc_a32 with
+ * no NUL in [s, s + 64)) in a section of their own, so the start-up text of the hot strcpy entry
+ * keeps its size: a string of 64 or more bytes is not on a start-up path. */
+	.section .text.niji_machine_strcpy_mid,"ax",@progbits
+	.globl niji_machine_strcpy_mid
+	.hidden niji_machine_strcpy_mid
+	.type niji_machine_strcpy_mid, @function
+	.p2align 4
+niji_machine_strcpy_mid:
+	/* len 64..127 ([s, s + 128) lies in s's page: the entry's test): %ecx = len - 64 (or
+	 * len - 96), three (four) overlapping 32-byte stores cover [d, d + len + 1). */
+	vpcmpeqb 64(%rsi), %ymm2, %ymm0
+	vpmovmskb %ymm0, %ecx
+	bsfl %ecx, %ecx
+	jz .Lsc_a96
+	vmovdqu (%rsi), %ymm0
+	vmovdqu 32(%rsi), %ymm1
+	vmovdqu 33(%rsi,%rcx), %ymm3
+	vmovdqu %ymm0, (%rdi)
+	vmovdqu %ymm1, 32(%rdi)
+	vmovdqu %ymm3, 33(%rdi,%rcx)
+	movb $0, 64(%rdi,%rcx)
+	vzeroupper
+	ret
+.Lsc_a96:
+	vpcmpeqb 96(%rsi), %ymm2, %ymm0
+	vpmovmskb %ymm0, %ecx
+	bsfl %ecx, %ecx
+	jz .Lsc_a128
+	vmovdqu (%rsi), %ymm0
+	vmovdqu 32(%rsi), %ymm1
+	vmovdqu 64(%rsi), %ymm3
+	vmovdqu 65(%rsi,%rcx), %ymm4
+	vmovdqu %ymm0, (%rdi)
+	vmovdqu %ymm1, 32(%rdi)
+	vmovdqu %ymm3, 64(%rdi)
+	vmovdqu %ymm4, 65(%rdi,%rcx)
+	movb $0, 96(%rdi,%rcx)
+	vzeroupper
+	ret
+.Lsc_a128:
+	/* No NUL in [s, s + 128): the aligned scan starts at s + 128. */
+	vzeroupper
+	leaq 128(%rsi), %r9
+	jmp .Lsc_from
+	.size niji_machine_strcpy_mid, .-niji_machine_strcpy_mid
 
 /* The direct stpcpy / __stpcpy / __stpcpy_chk entries (STRCPY-FAMILY, D-4.22): the strcpy
  * entry's shape with a room limit in %rdx (SIZE_MAX for stpcpy and __stpcpy, set by their
@@ -798,11 +857,11 @@ __stpcpy_chk:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_stpcpy_rest
-	testq %rsi, %rsi
-	jz niji_hot_stpcpy_rest
-	movl %esi, %ecx
-	andl $4095, %ecx
-	cmpl niji_machine_short_lim(%rip), %ecx
+	/* r8d = (s - 1) & 4095, as in niji_machine_strcpy (NULL s, offset 0 and offsets above 3968
+	 * go to .Lsp_sse). */
+	leal -1(%rsi), %r8d
+	andl $4095, %r8d
+	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsp_sse
 	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
 	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
@@ -830,7 +889,7 @@ __stpcpy_chk:
 	vpcmpeqb 32(%rsi), %ymm2, %ymm0
 	vpmovmskb %ymm0, %ecx
 	bsfl %ecx, %ecx
-	jz .Lsp_afull
+	jz niji_machine_stpcpy_mid
 	addl $32, %ecx
 	cmpq %rcx, %rdx
 	jbe .Lsp_arest
@@ -845,12 +904,17 @@ __stpcpy_chk:
 .Lsp_arest:
 	vzeroupper
 	jmp niji_hot_stpcpy_rest
-.Lsp_afull:
-	vzeroupper
-	jmp .Lsp_full
+.Lsp_page:
+	/* As .Lsc_page: NULL s and [s, s + 64) leaving s's page to the rest entry; offset 0 SSE2. */
+	testq %rsi, %rsi
+	jz niji_hot_stpcpy_rest
+	cmpl $4095, %r8d
+	je .Lsp_sse_go
+	jmp niji_hot_stpcpy_rest
 .Lsp_sse:
-	cmpl $4032, %ecx
-	ja niji_hot_stpcpy_rest
+	cmpl $4031, %r8d
+	ja .Lsp_page
+.Lsp_sse_go:
 	pxor %xmm2, %xmm2
 	movdqu (%rsi), %xmm0
 	pcmpeqb %xmm2, %xmm0
@@ -932,8 +996,10 @@ __stpcpy_chk:
 	movb $0, (%rax)
 	ret
 .Lsp_full:
-	/* No NUL in [s, s + 64): as .Lsc_full; the room check comes before the copy. */
+	/* No NUL in [s, s + 64) (from .Lsp_a128: [s, s + 128), r9 = s + 128): as .Lsc_full; the
+	 * room check comes before the copy. */
 	leaq 64(%rsi), %r9
+.Lsp_from:
 	movl %r9d, %ecx
 	andl $15, %ecx
 	andq $-16, %r9
@@ -941,11 +1007,9 @@ __stpcpy_chk:
 	pcmpeqb %xmm2, %xmm0
 	pmovmskb %xmm0, %r10d
 	shrl %cl, %r10d
+	shll %cl, %r10d
 	testl %r10d, %r10d
-	jz .Lsp_loop
-	bsfl %r10d, %r10d
-	addq $64, %r10
-	jmp .Lsp_copy
+	jnz .Lsp_hit
 .Lsp_loop:
 	addq $16, %r9
 	movdqa (%r9), %xmm0
@@ -953,6 +1017,7 @@ __stpcpy_chk:
 	pmovmskb %xmm0, %r10d
 	testl %r10d, %r10d
 	jz .Lsp_loop
+.Lsp_hit:
 	bsfl %r10d, %r10d
 	addq %r9, %r10
 	subq %rsi, %r10
@@ -977,6 +1042,59 @@ __stpcpy_chk:
 	.size stpcpy, .-stpcpy
 	.size __stpcpy, .-__stpcpy
 #endif
+
+/* STRCPY-MEMCMP-SHORT-CLASSES: the stpcpy 64-127 byte classes (AVX2 level, entered from .Lsp_a32 with
+ * no NUL in [s, s + 64)) in a section of their own, so the start-up text of the hot stpcpy entry
+ * keeps its size: a string of 64 or more bytes is not on a start-up path. */
+	.section .text.niji_machine_stpcpy_mid,"ax",@progbits
+	.globl niji_machine_stpcpy_mid
+	.hidden niji_machine_stpcpy_mid
+	.type niji_machine_stpcpy_mid, @function
+	.p2align 4
+niji_machine_stpcpy_mid:
+	/* len 64..127, as niji_machine_strcpy_mid; %ecx = len after the add. */
+	vpcmpeqb 64(%rsi), %ymm2, %ymm0
+	vpmovmskb %ymm0, %ecx
+	bsfl %ecx, %ecx
+	jz .Lsp_a96
+	addl $64, %ecx
+	cmpq %rcx, %rdx
+	jbe .Lsp_arest
+	leaq (%rdi,%rcx), %rax
+	vmovdqu (%rsi), %ymm0
+	vmovdqu 32(%rsi), %ymm1
+	vmovdqu -31(%rsi,%rcx), %ymm3
+	vmovdqu %ymm0, (%rdi)
+	vmovdqu %ymm1, 32(%rdi)
+	vmovdqu %ymm3, -31(%rdi,%rcx)
+	movb $0, (%rax)
+	vzeroupper
+	ret
+.Lsp_a96:
+	vpcmpeqb 96(%rsi), %ymm2, %ymm0
+	vpmovmskb %ymm0, %ecx
+	bsfl %ecx, %ecx
+	jz .Lsp_a128
+	addl $96, %ecx
+	cmpq %rcx, %rdx
+	jbe .Lsp_arest
+	leaq (%rdi,%rcx), %rax
+	vmovdqu (%rsi), %ymm0
+	vmovdqu 32(%rsi), %ymm1
+	vmovdqu 64(%rsi), %ymm3
+	vmovdqu -31(%rsi,%rcx), %ymm4
+	vmovdqu %ymm0, (%rdi)
+	vmovdqu %ymm1, 32(%rdi)
+	vmovdqu %ymm3, 64(%rdi)
+	vmovdqu %ymm4, -31(%rdi,%rcx)
+	movb $0, (%rax)
+	vzeroupper
+	ret
+.Lsp_a128:
+	vzeroupper
+	leaq 128(%rsi), %r9
+	jmp .Lsp_from
+	.size niji_machine_stpcpy_mid, .-niji_machine_stpcpy_mid
 
 /* The direct __strcpy_chk entry (STRCPY-FAMILY, D-4.22): the stpcpy_chk shape returning d;
  * len < destlen (%rdx) is checked BEFORE any store; else, for a NULL, or for [s, s + 64)
