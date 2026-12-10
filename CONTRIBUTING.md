@@ -71,6 +71,7 @@ every build command are in [docs/toolchain.md](docs/toolchain.md).
 ```bash
 cargo xtask stubs     # regenerate test stubs and spec/clauses.tsv from the spec
 cargo xtask so        # build libc.a, libc.so.6, ld.so, crt files, utilities into target/niji/
+cargo xtask so --products libc,ld   # only those groups (libc, ld, libs, libm, tools); the rest kept from the last full build (plants, docs/plants.md)
 cargo xtask test      # the full test gate (long); math sweep shards with unchanged inputs print
                       # `verdict cached` and skip (D-10.57); NIJI_NO_VERDICT_CACHE=1 runs them all
                       # and recomputes the oracle's stored values (D-10.131; NIJI_NO_ORACLE_VALUES=1: only that)

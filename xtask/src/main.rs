@@ -249,9 +249,11 @@ fn main() -> ExitCode {
         "startup-pair" => startpair::run(&root, &args[1..]),
         "sweep" => sweep::run(&root, &args[1..]),
         "long-sweeps" => longsweeps::run(&root, &args[1..]),
-        "so" => match args.get(1) {
-            None => so::run_so(&root),
-            Some(a) => Err(format!("so: unexpected argument {a} (usage: cargo xtask so; NIJI_FULL_PROFILE=1 for the release profile, NIJI_LAYOUT_TRACE=ungrouped without a tracer)")),
+        "so" => match (args.get(1).map(String::as_str), args.get(2), args.get(3)) {
+            (None, _, _) => so::run_so(&root),
+            // SO-MUTANT-PRODUCTS: only these product groups, the others kept from the finished full build.
+            (Some("--products"), Some(set), None) => so::Products::parse(set).and_then(|set| so::run_so_products(&root, &set)),
+            _ => Err(format!("so: unexpected arguments {:?} (usage: cargo xtask so [--products <group>,...]; NIJI_FULL_PROFILE=1 for the release profile, NIJI_LAYOUT_TRACE=ungrouped without a tracer)", &args[1..])),
         },
         "ldso-trace" => so::run_ldso_trace(&root, &args[1..]),
         "repro" => repro::run(&root, &args[1..]),
