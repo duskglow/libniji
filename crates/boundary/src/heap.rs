@@ -554,43 +554,45 @@ unsafe impl GlobalAlloc for Niji {
 /// reserve.
 const RESERVE_OPEN: usize = RESERVE - 8;
 
-#[cfg(feature = "runtime")]
-// UNSAFE(extern): Rust cannot name a symbol the link defines without declaring it; only its
-// address is taken (a link-time constant), never a byte read at it.
-#[allow(unsafe_code)]
-unsafe extern "C" {
-    /// An absolute symbol: `RESERVE_OPEN + 1` (closed) where libc.a's `realloc` member is linked
-    /// and in libc.so.6's link; all ones (routed) from the static anchor's weak definition in a
-    /// static program that defines `realloc`. A weak reference in libc.a (`cargo xtask so` weakens
-    /// it). Only its address is used, never a byte at it.
-    #[link_name = "__niji_realloc_own"]
-    safe static REALLOC_OWN: u8;
-}
-
-/// [`REALLOC_OWN`]'s address where libc.a's `realloc` member or libc.so.6 defines it: the closed
-/// state. `cargo xtask so` gives the link this value (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a
-/// test there reads this line).
+/// [`REALLOC_OWN`](crate::caller_alloc::REALLOC_OWN)'s address where libc.a's `realloc` member
+/// or libc.so.6 defines it: the closed state. `cargo xtask so` gives the link this value
+/// (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a test there reads this line).
 #[cfg(feature = "runtime")]
 const REALLOC_OWN_VALUE: usize = 0xfff9;
 #[cfg(feature = "runtime")]
 const _: () = assert!(REALLOC_OWN_VALUE == RESERVE_OPEN + 1);
 
-/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN`]'s address, a link-time constant (above).
+/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN`](crate::caller_alloc::REALLOC_OWN)'s address, a link-time constant (above).
 #[cfg(feature = "runtime")]
-const RESERVE_FIRST: *mut u8 = (&raw const REALLOC_OWN).cast_mut();
+const RESERVE_FIRST: *mut u8 = (&raw const crate::caller_alloc::REALLOC_OWN).cast_mut();
 /// [`RESERVE_LAST`]'s initial value outside the libc product: closed.
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);
 
 /// The largest offset from the reserve's base that the release path sends to the reserve's
-/// branch, and the allocation fast path's gate (the states above). A pointer only so that the
-/// link can give its initial value; its address is the only part ever read.
-static RESERVE_LAST: AtomicPtr<u8> = AtomicPtr::new(RESERVE_FIRST);
+/// branch, and the allocation fast path's gate (the states above).
+static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
+
+/// [`RESERVE_LAST`]'s type: a pointer only so that the link can give its initial value, used as
+/// the integer it holds. Read through [`RouteWord::as_ptr`] as a `usize` (a pointer's bytes read
+/// as an integer are its address, without provenance): an integer compare keeps the allocation
+/// fast path laid out as before the word became a pointer (LLVM predicts a pointer equality
+/// false and moved the fast path behind a taken branch).
+#[repr(transparent)]
+struct RouteWord(AtomicPtr<u8>);
+
+impl RouteWord {
+    /// The word's storage as an integer.
+    #[inline(always)]
+    const fn as_ptr(&self) -> *mut usize {
+        self.0.as_ptr().cast()
+    }
+}
 
 /// Route the library's own allocations through the replacing malloc family from here on
 /// (`caller_alloc::decide_route`, once, in `early_init`, before any thread exists).
 pub(crate) fn route_internal() {
-    RESERVE_LAST.store(core::ptr::without_provenance_mut(usize::MAX), Relaxed);
+    RESERVE_LAST.0.store(core::ptr::without_provenance_mut(usize::MAX), Relaxed);
 }
 
 /// Open the fast path of the library's own allocations unless they are routed:
@@ -600,8 +602,10 @@ pub(crate) fn route_internal() {
 /// `init_initial` once): a second call would close the fast path and cut the reserve's last slot
 /// from the release bound.
 #[inline(always)]
+// The workspace's rust-version is 1.95 (D-X.185); clippy.toml's msrv (1.85) only limits suggestions.
+#[allow(clippy::incompatible_msrv)]
 pub(crate) fn open_own_fast() {
-    RESERVE_LAST.fetch_byte_sub(1, Relaxed);
+    RESERVE_LAST.0.fetch_byte_sub(1, Relaxed);
 }
 
 /// Whether the library's own allocations are routed ([`route_internal`] ran).
@@ -629,11 +633,9 @@ fn reserve_last() -> usize {
     // later thread starts after those stores (thread creation orders them) and a fork child copies
     // the settled word, so no store runs concurrently with this read (no data race); its initial
     // value is the link's (a constant in the image). The pointer is a static's, always valid and
-    // aligned for a pointer-sized word; the word is read as the integer it is (a pointer's bytes
-    // read as `usize` are its address, without provenance), so the tests compare integers as
-    // before the word became a pointer (a pointer comparison changed the fast path's block order).
+    // aligned for a pointer-sized word, read as the integer it holds ([`RouteWord::as_ptr`]).
     unsafe {
-        *RESERVE_LAST.as_ptr().cast::<usize>()
+        *RESERVE_LAST.as_ptr()
     }
 }
 
