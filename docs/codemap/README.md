@@ -94,7 +94,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:447 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:438 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:48 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1488, crates/boundary/src/ld/image.rs:1537, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1501, crates/boundary/src/ld/image.rs:1550, crates/boundary/src/pthread.rs:300, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:592 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:132 |
