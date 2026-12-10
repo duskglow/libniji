@@ -6,8 +6,7 @@
   "jobs": [
     {"host": "mei", "label": "so-mutant-products-gate-4"},
     {"host": "mei", "label": "so-mutant-products-plants-4"},
-    {"host": "mei", "label": "so-mutant-products-after-4"},
-    {"host": "mei", "label": "so-mutant-products-before"}
+    {"host": "mei", "label": "so-mutant-products-after-4"}
   ],
   "rulings": [],
   "informational": [
