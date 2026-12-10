@@ -25,8 +25,8 @@ ls -3.2%, gawk -3.6%, true -2.9% (no locale vars); -1.95%..-3.5% under en_US. Fa
 layout trace yet, §9). Job `dyn-start-instr-profile-ab-3` (shiki).
 
 ## Not done / next
-* Re-measure with the kit on current next (keke job `dyn-start-instr-profile-kits`, still building at hand-back; see
-  the hand-back for its state).
+* Kit on current next done (keke job `dyn-start-instr-profile-kits`, job env; numbers in the doc section 1). Not done:
+  a per-start kit run with a fixed, recorded environment.
 * Ranked follow-ups (doc section 4): (1) `quick_target`'s ~330 straight-line instructions per lookup (456-byte frame);
   (2) per-object views 40k fixed (tables read up to three times); (3) mapping 18.7k.
 * Do not redo: the sampled split needs period >= ~40k on these hosts (8000/s limit: 32 samples per tick), and a

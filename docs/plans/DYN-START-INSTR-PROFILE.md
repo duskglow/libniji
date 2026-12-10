@@ -24,6 +24,11 @@ the surplus. gzip shows the surplus because `gzip --version` does little locale 
 passes `LANG` and no `LC_CTYPE`, while an interactive session here also passes `LC_CTYPE=C.UTF-8` (which gives gzip
 264k / 291k). Rows of that table compare only under one stated environment.
 
+Current next (dc4cb6ded, after LD-ELF-VIEW-ONCE-2), the kit on the Zen 1 host in a job environment with
+`LANG=en_US.UTF-8` and `LC_CTYPE=C.UTF-8`, median of 3: gzip 265,858 vs 275,071 (1.035), gawk 648,824 vs 748,233
+(1.153), bash 471,115 vs 519,461 (1.103), printf 339,284 vs 294,689 (0.869). In that environment next 611a2680a gave
+gzip 264,229 vs 291,024: LD-ELF-VIEW-ONCE-2 took about 16k from each start.
+
 ## 2. Split by object (no locale variables)
 
 | program | libniji: loader / libc.so.6 / program (exact, single-step trace) | reference: loader / libc.so.6 / program (sampled) |
