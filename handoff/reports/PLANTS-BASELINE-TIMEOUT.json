@@ -1,0 +1,8 @@
+{"task": "PLANTS-BASELINE-TIMEOUT",
+ "result": "premise gone: the fixed 2400 s baseline limit no longer exists; the build has its own --prepare-timeout (default 3600 s, c5aea4a0b) and timeouts already name the step, limit, flag and plants; slowest baseline build in the last 14 days was 1707 s; no code change",
+ "branch": "task/plants-baseline-timeout", "head": null,
+ "jobs": [],
+ "rulings": [],
+ "informational": ["7 of the 9 baseline timeouts in the last 14 days were plant commands like `cargo xtask affected --run --files records/compat/COMPAT-1.toml` running past the 600 s per-plant --timeout with no mutant (XTASK-RECORD-READERS, PLANTS-NO-PRODUCTS-REBUILD proofs); the fix is narrower plant commands, a possible factor in the plants trend alert"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "premise gone; no change", "before": null, "after": null, "unit": null, "measured": true}]}
