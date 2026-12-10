@@ -99,7 +99,7 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 - `fast32/gamma.rs:324` `pub fn eval_lgamma(x: f32, mode: Rounding) -> Option<((f32, Status), i32)>` — bound: undocumented — doc: `lgammaf` by the fast path with the sign of Γ(x) (`signgam`), or `None` (see [`eval`]): the value as `eval(Fast::Lgamma, ..)`, the sign from Γ(x) itself ([`lgam…
 - `fast32/gamma.rs:333` `pub fn lgamma_first(x: f32, mode: Rounding) -> Option<((f32, Status), i32)>` — bound: undocumented — doc: The first try: the pieces of [`lgamma_core_signed`] and one rounding test.
 - `fast32/gamma.rs:349` `pub fn lgamma_rest(x: f32, mode: Rounding) -> Option<((f32, Status), i32)>` — bound: undocumented — doc: The second tries after [`lgamma_first`] refused x: its pieces again (y with margin `d`, `edge` as [`lgamma_core_signed`]'s; `None` there, the poles and the othe…
-- `fast32/gamma.rs:374` `pub fn eval_tgamma(x: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `tgammaf` by the fast path, or `None` (see [`eval`]).
+- `fast32/gamma.rs:372` `pub fn eval_tgamma(x: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `tgammaf` by the fast path, or `None` (see [`eval`]).
 
 ## fast32/hyperbolic.rs (f32 hyperbolic)
 
