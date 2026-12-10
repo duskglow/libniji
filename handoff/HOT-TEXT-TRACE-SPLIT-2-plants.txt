@@ -5,3 +5,6 @@
 setlocale-ungrouped | xtask/src/hottext.rs | lit:match keys.get(&key(f)) { ==> match keys.get(&key(f)).filter(|_| f != "setlocale") { | cargo test -p niji --test hot_text_products -- init_locale_startup_text_is_in_the_hot_group | msg:locale \(build files, locale-archive\): [^ ]*setlocale[^ ]* at 0x
 # data-pad-count-moves: the fault count at one data pad reads one more; the pad matrix's cross-pad equality must fail.
 data-pad-count-moves | crates/core/tests/hot_text_products.rs | perl:s/(let n = faults\(&exe, mode\))(;\n\s*eprintln!\("data phase)/$1 + u64::from(pad == 0x3000)$2/ | cargo test -p niji --test hot_text_products -- init_data_clusters_hold_at_every_text_phase | msg:fault count moves with the data phase
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# setlocale-ungrouped: CAUGHT, caught by hot_text_products init_locale_startup_text_is_in_the_hot_group
+# data-pad-count-moves: CAUGHT, caught by hot_text_products init_data_clusters_hold_at_every_text_phase
