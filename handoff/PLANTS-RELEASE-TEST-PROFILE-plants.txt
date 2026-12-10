@@ -21,3 +21,23 @@ ldheads-sqrt-odd | crates/math/src/wide_core.rs | lit:(a.m >> 1, a.e + 1) // one
 ldheads-add-align | crates/math/src/wide_core.rs | lit:lo.m.checked_shr(d + 1) ==> lo.m.checked_shr(d + 2) | cargo test -p niji-math --lib -- wide_core::tests | msg:F80
 ldheads-minus-one | crates/math/src/wide_core.rs | lit:1..=63 => norm(false, (s << e) - 1, 0) ==> 1..=63 => norm(false, s << e, 0) | cargo test -p niji-math --lib -- wide_core::tests | msg:left == right
 ldheads-one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --lib -- wide_core::tests | msg:(left == right|shift left with overflow)
+# cargo xtask plants results (19 plants: 19 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# warn-long: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# warn-short-off: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# warn-short-any: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# warn-profile-any: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# warn-profile-off: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# warn-filter: CAUGHT, caught by xtask plants::tests::a_release_plant_command_is_warned_about
+# ldheads-sinh-half: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-cosh-recip: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-tanh-two: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-asinh-den: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-acosh-two: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-atanh-half: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-head-sign: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-ln1p-split: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-ln1p-one: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-sqrt-odd: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-add-align: CAUGHT, caught by niji_math wide_core::tests::heads_on_cores_agree_with_the_wide_route
+# ldheads-minus-one: CAUGHT, caught by niji_math wide_core::tests::exact_differences_are_exact
+# ldheads-one-minus: CAUGHT, caught by niji_math wide_core::tests::exact_differences_are_exact
