@@ -1,0 +1,20 @@
+{
+  "task": "XTASK-PLANT-BUILD-OPT-3",
+  "result": "CI merge conflict with next resolved in xtask/src/plants.rs: next's watched run and full-rebuild rerun (SO-MUTANT-PRODUCTS) now both run the command D-X.212 kept unoptimised; new rerun test, 11/11 plants caught, direct gate and precheck green",
+  "branch": "task/xtask-plant-build-opt-3",
+  "head": "7878747ba",
+  "jobs": [
+    {"host": "shiki", "label": "xtask-plant-build-opt-3-gate"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-3-plants"},
+    {"host": "shiki", "label": "xtask-plant-build-opt-3-static"}
+  ],
+  "rulings": [],
+  "informational": [
+    "`cargo xtask affected --run` plants still build xtask at opt-level 2 (they run the gate's selection); an o0 variant would need its own measurement (unchanged from XTASK-PLANT-BUILD-OPT-2)."
+  ],
+  "refused": ["Bash: `cat > /home/claude/w/.scratch/XTASK-PLANT-BUILD-OPT-3/resolve.py <<'EOF'` (an empty heredoc; my mistake; hook: no heredocs); nothing ran, done with the Edit tool instead"],
+  "impact": [
+    {"kind": "unblock", "what": "branch merges with next again (CI CONFLICT in xtask/src/plants.rs resolved), so D-X.212's measured gain (whole xtask plants job 482.8 -> 74.4 s wall, XTASK-PLANT-BUILD-OPT-2) can land", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "coverage", "what": "plants test of the stale-read rerun with an unoptimised xtask command", "before": 0, "after": 1, "unit": "tests", "measured": true}
+  ]
+}

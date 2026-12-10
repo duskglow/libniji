@@ -22,7 +22,7 @@ baseline-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(&fast), &f
 watched-as-written | xtask/src/plants.rs | lit:run_watched(&copy, &logs, &p.id, cmd, ==> run_watched(&copy, &logs, &p.id, &p.cmd, | cargo test -p xtask --bin xtask -- plants::tests::a_filtered_xtask_test_command plants::tests::an_unoptimised_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|PLANT-OPT-LEVEL 1
 # 11. (XTASK-PLANT-BUILD-OPT-3) The rerun after a stale product read and a full rebuild gets the command as written.
 rerun-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag) ==> run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag) | cargo test -p xtask --bin xtask -- plants::tests::a_filtered_xtask_test_command plants::tests::an_unoptimised_command | msg:an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised.*(FAILED|panicked)|PLANT-OPT-LEVEL 1
-# cargo xtask plants results (9 plants: 9 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
 # same-level: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
 # no-filter-guard: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
 # first-command: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
@@ -32,4 +32,6 @@ rerun-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(cmd), &log, c
 # plant-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
 # no-fallback: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
 # baseline-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
-# XTASK-PLANT-BUILD-OPT-2 rerun of this file on the unchanged code (job xtask-plant-build-opt-2-plants): 9 plants: 9 CAUGHT, 0 SURVIVED, the same catching tests as above.
+# watched-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# rerun-as-written: CAUGHT, caught by xtask plants::tests::an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised
+# XTASK-PLANT-BUILD-OPT-2 reran plants 1-9 on the unchanged code (job xtask-plant-build-opt-2-plants): 9 CAUGHT. XTASK-PLANT-BUILD-OPT-3 ran all 11 after the merge with next (job xtask-plant-build-opt-3-plants, 443 s): 11 CAUGHT.

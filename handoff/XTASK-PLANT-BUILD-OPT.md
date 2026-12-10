@@ -92,3 +92,26 @@ mix and that most xtask plant commands are eligible. That is an estimate and was
   its own measurement: their selection can include long tests, which run up to 7x slower unoptimised.
 - If the filtered tests of a common plants file drift near the 20 s limit (13 s here), the command falls back
   to o2. Its baseline line then says `xtask's tests unoptimised not kept (<why>)`, which is where to look when an xtask plants job is slow.
+
+## XTASK-PLANT-BUILD-OPT-3 (continuation: the merge with next; head in the hand-back)
+
+Why this run: CI could not merge next into the branch (conflict in xtask/src/plants.rs). Next had replaced the plant's
+single `run_logged` with `run_watched` (SO-MUTANT-PRODUCTS: watch the command for reads of products a partial rebuild
+left; if it read one, rebuild in full and run the command again). This branch ran the command its baseline kept
+unoptimised (D-X.212).
+
+- Step 0 on the inherited head (job `xtask-plant-build-opt-3-static`, shiki): clippy and static rc 0.
+- Merge commit: next's watched run and full-rebuild rerun are kept, and both get the command the baseline chose
+  (`cmd`). `run_watched` now takes the plant id and the command instead of the `Plant`, so it cannot fall back to
+  `p.cmd` by accident.
+- New test `an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised` (in plants.rs, beside the two it
+  combines). A kept-unoptimised xtask test command reads a product its partial rebuild left. The test checks that the
+  rerun happened (`.so-full.log`) and that the rerun's log shows opt-level 0. Where no unprivileged fanotify watcher
+  is available it skips with a message, like the existing partial-rebuild test. The existing toy-crate test already
+  covers the watched run, because an unwatched `run_watched` runs `cmd`.
+- Plants: two new ones (watched-as-written, rerun-as-written) plus the 9 earlier ones; job
+  `xtask-plant-build-opt-3-plants`: 11 of 11 CAUGHT (443 s).
+- Precheck on the role: GREEN (35 checks). Gate `xtask-plant-build-opt-3-gate` (direct tier): rc 0.
+
+Not done / next: nothing in this story's scope. The two follow-ups above (an `affected --run` plant at o0, and
+the 20 s fallback limit) still hold. Do not redo the measurements or the merge.
