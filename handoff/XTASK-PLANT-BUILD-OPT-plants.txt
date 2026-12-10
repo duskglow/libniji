@@ -18,3 +18,13 @@ plant-as-written | xtask/src/plants.rs | lit:.map_or(p.cmd.as_str(), |(_, _, fas
 no-fallback | xtask/src/plants.rs | lit:match kept { ==> match Ok::<f64, String>(kept.unwrap_or(0.0)) { | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|baseline-2.log
 # 9. The baseline runs the command as written while the plants get the unoptimised one.
 baseline-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(&fast), &fast_log, ==> run_logged(&copy, argv, &fast_log, | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|PLANT-OPT-LEVEL
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# same-level: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# no-filter-guard: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# first-command: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# no-quote: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# long-tests-kept: CAUGHT, caught by xtask plants::tests::an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests
+# failure-ignored: CAUGHT, caught by xtask plants::tests::an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests
+# plant-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# no-fallback: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# baseline-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
