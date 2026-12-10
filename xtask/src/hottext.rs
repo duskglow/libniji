@@ -495,15 +495,10 @@ fn position_of(section: &str) -> Option<usize> {
     d.parse().ok()
 }
 
-/// (name, size, alignment) of every section of the ELF64 little-endian object `obj`, read from
-/// its section headers. Not `readelf -SW`: it cuts names at 256 bytes, so a long mangled name
-/// would be renamed under a name no section has (LAYOUT-STARTUP-RODATA-3, #4354).
-fn section_table(obj: &Path) -> Result<Vec<(String, u64, u64)>, String> {
-    let b = fs::read(obj).map_err(|e| format!("{}: {e}", obj.display()))?;
-    elf_sections(&b).ok_or_else(|| format!("{}: not a well-formed ELF64 little-endian object", obj.display()))
-}
-
-/// [`section_table`] of the bytes `b`; `None` when they are not a well-formed ELF64 LE file.
+/// (name, size, alignment) of every section of the ELF64 little-endian object `b`, in index order, read
+/// from its section headers; `None` when they are not a well-formed ELF64 LE file. Not `readelf -SW`: it
+/// cuts names at 256 bytes, so a long mangled name would be renamed under a name no section has
+/// (LAYOUT-STARTUP-RODATA-3, #4354).
 fn elf_sections(b: &[u8]) -> Option<Vec<(String, u64, u64)>> {
     Some(elf_headers(b)?.into_iter().map(|s| (s.name, s.size, s.align)).collect())
 }
