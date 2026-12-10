@@ -104,7 +104,7 @@ def main():
         except subprocess.TimeoutExpired:
             pass
         now = time.monotonic()
-        # A whole /proc scan costs ~23 ms of CPU on an 870-process host (keke): every RESCAN, and every
+        # A whole /proc scan costs ~23 ms of CPU on an 870-process Zen 1 build host: every RESCAN, and every
         # poll reads only the members found (~0.05 ms each). A member found up to RESCAN late only
         # delays its progress by that, a third of HOTTEXT_GUARD_IDLE at most.
         if now >= rescan:
