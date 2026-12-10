@@ -1,0 +1,9 @@
+{"task": "HOLDS-MET-AUDIT",
+ "result": "premise gone: hold_until holds are auto-released each dispatcher cycle (apply_landing_holds); 0 of 21 current holds met; no free-text hold has named a story since 11-24",
+ "branch": "task/holds-met-audit", "head": null,
+ "jobs": [],
+ "rulings": [{"item": "free-text holds naming a story are not machine-checked",
+              "recommendation": "if they recur, have `ops hold` warn at placement when the reason names an existing story id without --until-landed (prevent instead of audit); nothing needed now"}],
+ "informational": ["evidence from read-only queries on ~/state/ops.db at 2026-12-10T02:1xZ: 406 --until-landed holds and 130 free-text holds since 11-20; free-text holds that named a landed story only on 11-23 (max lag about 5 h, SPEC-ABI-ADDITIONS-2)"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "premise check only; no code changed", "before": null, "after": null, "unit": null, "measured": true}]}
