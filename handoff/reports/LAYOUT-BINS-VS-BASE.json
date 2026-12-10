@@ -1,0 +1,11 @@
+{
+ "task": "LAYOUT-BINS-VS-BASE",
+ "result": "A red data bin names its start-up objects new or grown and its sections moved against next's layout-data-bins.tsv (NIJI_LAYOUT_BASE_DATA), largest growth first; every full check writes the data plan beside layout-bins.tsv (D-X.211). Ops half (CI exporting both bases) is a note: CI exports neither today.",
+ "branch": "task/layout-bins-vs-base",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "layout-bins-vs-base-gate"}, {"host": "keke", "label": "layout-bins-vs-base-plants"}, {"host": "keke", "label": "layout-bins-vs-base-unit"}],
+ "rulings": [{"item": "Ops half: ops/ci.py exports neither NIJI_LAYOUT_BASE_BINS nor NIJI_LAYOUT_BASE_DATA (flag #10066)", "recommendation": "After each green landing copy the landed head's target/product/<profile>/layout-bins.tsv and layout-data-bins.tsv to ~/ci/layout-base/<profile>/ and export each variable in gate_cmd only when its file exists (handoff/layout-bins-vs-base.md)"}],
+ "informational": ["No recorded link map of a real data-bin red exists in the repo; the D-X.138 .got red is rebuilt in the unit test from its recorded addresses.", "A cached layout-check pass does not rewrite layout-data-bins.tsv; the train always checks in full (NIJI_TRAIN), locally NIJI_LAYOUT_CACHE=0."],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "data-bin red names what grew against next (needs the ops export to take effect in trains)", "before": null, "after": null, "unit": null, "measured": false}]
+}
