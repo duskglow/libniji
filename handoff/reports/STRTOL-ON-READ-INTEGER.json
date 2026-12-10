@@ -1,0 +1,25 @@
+{
+  "task": "STRTOL-ON-READ-INTEGER",
+  "result": "DO NOT LAND: read_integer does not meet the strtol path (strtoul_hex 262 -> 289, strtoul_dec 312 -> 348, strtoul_neg 160 -> 183, wcstol_5 270 -> 282, strtol_5 142 -> 144 with the decimal tier kept, 251 without); the duplication stays recorded (#9666)",
+  "branch": "task/strtol-on-read-integer",
+  "head": "7b8b3ff70",
+  "jobs": [
+    {"host": "mei", "label": "strtol-on-read-integer-counts-before"},
+    {"host": "mei", "label": "strtol-on-read-integer-counts-a2"},
+    {"host": "mei", "label": "strtol-on-read-integer-counts-a3"},
+    {"host": "mei", "label": "strtol-on-read-integer-prof"},
+    {"host": "mei", "label": "strtol-on-read-integer-t3"}
+  ],
+  "rulings": [
+    {"item": "Keep ruling #9666 (strtol/strtoul keep their own parser); the measured gap is the per-digit cost of read_integer (~22 instr/digit vs ~5-10)", "recommendation": "keep parked; if reopened, first a base-specialised digit run in Text::digits, then re-measure with handoff/strtol-on-read-integer/run.sh"},
+    {"item": "The bounded-head parse (no strlen) alone gains strtol_space -37, strtol_hex0 -36, 19-digit -67, 20-digit overflow -67, octal -57 instr/call", "recommendation": "a separate story: the head parse on the existing prefix/digits parser"}
+  ],
+  "informational": [
+    "strtol-on-read-integer-t4: s12_stdio_clauses panicked 'the products are missing': it ran while the counts job rebuilt target/niji in the same role (my concurrency, not the change); s08_numeric_clauses passed 51 in t3 and t4",
+    "Plants file handoff/STRTOL-ON-READ-INTEGER-plants.txt written for the code, not run (evidence branch)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "evidence only; strtoul_hex with read_integer", "before": 262, "after": 289, "unit": "instr", "measured": true}
+  ]
+}
