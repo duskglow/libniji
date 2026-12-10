@@ -90,7 +90,7 @@ fn isolated(test: &str, body: impl FnOnce()) {
 #[test]
 fn sym_malloc() {
     let p = opaque::malloc(100);
-    assert!(!p.is_null() && addr(p) % 16 == 0, "aligned for any fundamental type");
+    assert!(!p.is_null() && addr(p).is_multiple_of(16), "aligned for any fundamental type");
     assert!(s::malloc_usable_size(p) >= 100);
     fill(p, 0xAB, 100);
     assert_eq!(bytes(p, 100), vec![0xAB; 100]);
@@ -240,7 +240,7 @@ fn sym_reallocarray() {
 fn sym_aligned_alloc() {
     for a in [1usize, 8, 16, 64, 4096, 1 << 16, 1 << 21] {
         let p = opaque::aligned_alloc(a, 100);
-        assert!(!p.is_null() && addr(p) % a == 0, "alignment {a}");
+        assert!(!p.is_null() && addr(p).is_multiple_of(a), "alignment {a}");
         opaque::free(p);
     }
     let p = opaque::aligned_alloc(64, 7);
@@ -272,7 +272,7 @@ fn sym___libc_memalign() {
 fn sym_posix_memalign() {
     let mut out: *mut c_void = null_mut();
     assert_eq!(opaque::posix_memalign(Some(&mut out), 64, 100), 0);
-    assert!(!out.is_null() && addr(out) % 64 == 0);
+    assert!(!out.is_null() && addr(out).is_multiple_of(64));
     opaque::free(out);
     let sentinel = 0x1234usize as *mut c_void;
     let mut out = sentinel;
@@ -1035,14 +1035,13 @@ fn kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken() {
         let cover = |top: usize| -> Option<(usize, usize)> {
             let mut size = 4 * SEG;
             loop {
-                if let Some(at) = top.checked_sub(size) {
-                    if let Ok(m) = CSys.mmap(at, size, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0) {
+                if let Some(at) = top.checked_sub(size)
+                    && let Ok(m) = CSys.mmap(at, size, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0) {
                         if m.addr() == at {
                             return Some((at, size));
                         }
                         KernelPages.unmap(m.addr(), size);
                     }
-                }
                 if size == LATER {
                     return None;
                 }

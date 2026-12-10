@@ -219,7 +219,7 @@ mod deep_nesting {
         assert_eq!(one(&s), [(n + 1).to_string()], "{n} nested $((...))");
         // Parentheses, unary operators and conditionals inside one expansion.
         assert_eq!(one(&format!("$(({}))", nest("(", "1+2", ")", n))), ["3"], "{n} parentheses");
-        assert_eq!(one(&format!("$(({}1))", "- ".repeat(n))), [if n % 2 == 0 { "1" } else { "-1" }], "{n} unary minus");
+        assert_eq!(one(&format!("$(({}1))", "- ".repeat(n))), [if n.is_multiple_of(2) { "1" } else { "-1" }], "{n} unary minus");
         assert_eq!(one(&format!("$(({}7))", "0?1:".repeat(n))), ["7"], "{n} conditionals");
         assert_eq!(one(&format!("$(({}0))", "1?".repeat(n) + &"0:".repeat(n))), ["0"], "{n} nested middle operands");
         // A side not taken is parsed, not evaluated: no error from its division by zero.

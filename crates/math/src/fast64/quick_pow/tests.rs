@@ -139,11 +139,10 @@ fn pow_quick_matches_correctly_rounded_pow() {
     let (mut miss, mut wrong) = (0usize, 0usize);
     for (i, (x, y)) in operands(n).into_iter().enumerate() {
         let e = cr(x, y);
-        if pow_domain(x, y) {
-            if let Some((zh, _, sc, _)) = pow_quick_parts(x, y) {
+        if pow_domain(x, y)
+            && let Some((zh, _, sc, _)) = pow_quick_parts(x, y) {
                 wrong += usize::from((zh * sc).to_bits() != e.to_bits());
             }
-        }
         match pow_quick(x, y) {
             Some(v) => assert_eq!(v.to_bits(), e.to_bits(), "quick pow({x:e}, {y:e}): {v:e}, correctly rounded {e:e}"),
             None if i < n => miss += 1,

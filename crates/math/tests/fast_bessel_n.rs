@@ -56,7 +56,7 @@ impl Rng {
     }
     /// An order in `2..=300`, small ones more often.
     fn order(&mut self) -> u64 {
-        if self.next() % 2 == 0 { 2 + self.next() % 20 } else { 2 + self.next() % 299 }
+        if self.next().is_multiple_of(2) { 2 + self.next() % 20 } else { 2 + self.next() % 299 }
     }
     /// `(n, x, regime)` for `jn` (`y == false`) or `yn`, with random signs where defined.
     fn operand(&mut self, y: bool, float: bool) -> (i32, f64, usize) {
@@ -93,8 +93,8 @@ impl Rng {
         } else {
             2
         };
-        let n = if self.next() % 4 == 0 { -(n as i32) } else { n as i32 };
-        let x = if !y && self.next() % 3 == 0 { -x } else { x };
+        let n = if self.next().is_multiple_of(4) { -(n as i32) } else { n as i32 };
+        let x = if !y && self.next().is_multiple_of(3) { -x } else { x };
         (n, x, regime)
     }
 }

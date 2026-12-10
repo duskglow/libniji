@@ -251,11 +251,10 @@ fn workspace_dir(root: &Path, name: &str) -> Option<PathBuf> {
         let Ok(rd) = std::fs::read_dir(&base) else { continue };
         for e in rd.flatten() {
             let toml = e.path().join("Cargo.toml");
-            if let Ok(t) = std::fs::read_to_string(&toml) {
-                if t.lines().any(|l| l.trim() == want) {
+            if let Ok(t) = std::fs::read_to_string(&toml)
+                && t.lines().any(|l| l.trim() == want) {
                     cands.push(e.path());
                 }
-            }
         }
     }
     cands.sort();

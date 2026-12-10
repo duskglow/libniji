@@ -332,11 +332,10 @@ fn blocks(text: &str, start: &str) -> Vec<(String, Vec<String>)> {
         if line.contains(start) {
             let name = line.split('\'').nth(1).unwrap_or("").to_string();
             out.push((name, Vec::new()));
-        } else if let Some(b) = out.last_mut() {
-            if !line.trim().is_empty() {
+        } else if let Some(b) = out.last_mut()
+            && !line.trim().is_empty() {
                 b.1.push(line.to_string());
             }
-        }
     }
     out
 }

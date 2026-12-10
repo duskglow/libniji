@@ -56,11 +56,10 @@ fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
         if values.len() > 2 {
             return Err(format!("line {n}: value {value:?}: one number or fast/release"));
         }
-        if let Some((last, _)) = rows.last() {
-            if *last >= key {
+        if let Some((last, _)) = rows.last()
+            && *last >= key {
                 return Err(format!("line {n}: key {key:?} not after {last:?} (sorted by byte order, each key once)"));
             }
-        }
         rows.push((key, values));
     }
     Ok(rows)
@@ -1250,12 +1249,11 @@ fn hot_text_range(map: &str) -> (u64, u64) {
         if w.is_empty() {
             w = lines.get(i.saturating_add(1)).map(|n| n.split_whitespace().collect()).unwrap_or_default();
         }
-        if let (Some(a), Some(s)) = (w.first().and_then(|x| hex(x)), w.get(1).and_then(|x| hex(x))) {
-            if a != 0 && s != 0 {
+        if let (Some(a), Some(s)) = (w.first().and_then(|x| hex(x)), w.get(1).and_then(|x| hex(x)))
+            && a != 0 && s != 0 {
                 lo = lo.min(a);
                 hi = hi.max(a.saturating_add(s));
             }
-        }
     }
     (lo, hi)
 }
@@ -1558,7 +1556,7 @@ fn bin_window_errors(map: &str) -> Vec<String> {
     match inputs.iter().position(|s| s.0 == GROUP_END) {
         None => bad.push(format!("GROUP-END: no {GROUP_END} input in .text (niji-crt1.o built without it?)")),
         Some(e) => {
-            if inputs[e].1 % 0x10000 != 0 {
+            if !inputs[e].1.is_multiple_of(0x10000) {
                 bad.push(format!("GROUP-END: {GROUP_END} at {:#x}, not on a 64 KiB boundary", inputs[e].1));
             }
             let late: Vec<&str> = inputs[e..].iter().filter(|s| s.2 > 0 && bin_of(&s.0).is_some()).map(|s| s.0.as_str()).collect();
@@ -1977,11 +1975,10 @@ fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
     let syms = Command::new("nm").arg("--defined-only").arg(exe).output().expect("nm");
     let mut names: std::collections::BTreeMap<u64, Vec<String>> = std::collections::BTreeMap::new();
     for l in String::from_utf8_lossy(&syms.stdout).lines() {
-        if let [a, _, n] = l.split_whitespace().collect::<Vec<_>>()[..] {
-            if let Ok(a) = u64::from_str_radix(a, 16) {
+        if let [a, _, n] = l.split_whitespace().collect::<Vec<_>>()[..]
+            && let Ok(a) = u64::from_str_radix(a, 16) {
                 names.entry(a).or_default().push(n.to_string());
             }
-        }
     }
     let (mut outside, mut library) = (Vec::new(), 0usize);
     for (&a, mode) in &ran {

@@ -91,11 +91,10 @@ impl Gen<'_> {
         let total = head.and_then(|r| r["offset_or_size"].parse::<u64>().ok());
         let align = head.and_then(|r| r["align"].parse::<u64>().ok());
         // Unnamed padding the layout rows do not list (`struct timex` ends in 44 bytes of it).
-        if let (Some(end), Some(total)) = (lv.end, total) {
-            if total > end && (total - end) % 4 == 0 {
+        if let (Some(end), Some(total)) = (lv.end, total)
+            && total > end && (total - end) % 4 == 0 {
                 lv.lines.extend((0..(total - end) / 4).map(|_| "  int : 32;".to_string()));
             }
-        }
         let kw = if lv.count > 1 && lv.offs.len() == 1 && !lv.bits { "union" } else { "struct" };
         let (mut attrs, mut td_attrs) = (String::new(), String::new());
         if transparent_union(head) {

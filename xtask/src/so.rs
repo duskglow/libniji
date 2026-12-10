@@ -661,11 +661,10 @@ fn manifest_deps(text: &str, workspace: bool) -> Vec<(String, Option<String>)> {
     let mut current: Option<Option<String>> = None;
     let mut one = (None, false);
     let flush = |current: &Option<Option<String>>, one: &(Option<String>, bool), out: &mut Vec<(String, Option<String>)>| {
-        if let Some(Some(name)) = current {
-            if one.0.is_some() || one.1 {
+        if let Some(Some(name)) = current
+            && (one.0.is_some() || one.1) {
                 out.push((name.clone(), one.0.clone()));
             }
-        }
     };
     for raw in text.lines() {
         let line = raw.split(" #").next().unwrap_or("").trim();
@@ -733,11 +732,10 @@ fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path, profile: 
     let mut paths = depinfo_paths(&text);
     for e in fs::read_dir(dir.join("build")).into_iter().flatten().flatten() {
         for l in fs::read_to_string(e.path().join("output")).unwrap_or_default().lines() {
-            if let Some(p) = l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed=")) {
-                if Path::new(p).is_absolute() {
+            if let Some(p) = l.strip_prefix("cargo:rerun-if-changed=").or_else(|| l.strip_prefix("cargo::rerun-if-changed="))
+                && Path::new(p).is_absolute() {
                     paths.push(p.into());
                 }
-            }
         }
     }
     missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))?;
@@ -805,13 +803,11 @@ fn check_native_exports(root: &Path, so: &Path) -> Result<usize, String> {
     let mut exported: BTreeMap<String, String> = BTreeMap::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
-        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6)) {
-            if *ndx != "UND" {
-                if let Some((name, ver)) = sym.split_once('@') {
+        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6))
+            && *ndx != "UND"
+                && let Some((name, ver)) = sym.split_once('@') {
                     exported.insert(name.to_string(), ver.to_string());
                 }
-            }
-        }
     }
     let want: BTreeMap<String, String> = crate::native::symbols(root)?.into_iter().collect();
     let mut errors = Vec::new();
@@ -835,11 +831,10 @@ pub fn libc_scopes(root: &Path) -> Result<BTreeMap<(String, String), String>, St
     let mut m = BTreeMap::new();
     for line in table.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
-        if let [lib, sym, ver, _binding, _ty, scope, ..] = f.as_slice() {
-            if *lib == "libc.so.6" && (*scope == "WEAK" || *scope == "GLOBAL") {
+        if let [lib, sym, ver, _binding, _ty, scope, ..] = f.as_slice()
+            && *lib == "libc.so.6" && (*scope == "WEAK" || *scope == "GLOBAL") {
                 m.insert(((*sym).to_string(), (*ver).to_string()), (*scope).to_string());
             }
-        }
     }
     Ok(m)
 }
@@ -897,11 +892,10 @@ pub fn table_versions(root: &Path, lib: &str) -> Result<BTreeMap<String, BTreeMa
     let mut m: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
     for line in table.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
-        if let [l, sym, ver, binding, ..] = f.as_slice() {
-            if *l == lib && (*binding == "default" || *binding == "compat") {
+        if let [l, sym, ver, binding, ..] = f.as_slice()
+            && *l == lib && (*binding == "default" || *binding == "compat") {
                 m.entry((*sym).to_string()).or_default().insert((*ver).to_string(), *binding == "default");
             }
-        }
     }
     Ok(m)
 }
@@ -1552,14 +1546,13 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
         },
         _ => None,
     };
-    if let Some(k) = &trace_key {
-        if let Some(lines) = crate::so_cache::trace_restore(root, k, &lists)? {
+    if let Some(k) = &trace_key
+        && let Some(lines) = crate::so_cache::trace_restore(root, k, &lists)? {
             for l in lines {
                 println!("{l}");
             }
             return Ok(());
         }
-    }
     let mut printed = Vec::new();
     fs::create_dir_all(&tdir).map_err(|e| format!("{}: {e}", tdir.display()))?;
     let copy = tdir.join("niji-processed.a");
@@ -1607,11 +1600,10 @@ fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), Str
         println!("{line}");
         printed.push(line);
     }
-    if let Some(k) = &trace_key {
-        if crate::so_cache::reads_in_key(root, "trace cache")? {
+    if let Some(k) = &trace_key
+        && crate::so_cache::reads_in_key(root, "trace cache")? {
             crate::so_cache::trace_store(root, k, &lists, &cache_names, &printed);
         }
-    }
     Ok(())
 }
 
@@ -2123,11 +2115,10 @@ pub fn start_file_errors(sections: &str, notes: &str, symbols: &str, start: &str
     let mut data = None;
     let mut have = BTreeSet::new();
     for l in sections.lines() {
-        if let Some((ndx, rest)) = l.trim_start().strip_prefix('[').and_then(|r| r.split_once(']')) {
-            if rest.split_whitespace().next() == Some(".data") {
+        if let Some((ndx, rest)) = l.trim_start().strip_prefix('[').and_then(|r| r.split_once(']'))
+            && rest.split_whitespace().next() == Some(".data") {
                 data = Some(ndx.trim().to_string());
             }
-        }
     }
     for l in symbols.lines() {
         // Num: Value Size Type Bind Vis Ndx Name
@@ -4476,11 +4467,10 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
     let mut exported = BTreeSet::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
-        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6)) {
-            if *ndx != "UND" && sym.contains("@@") {
+        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6))
+            && *ndx != "UND" && sym.contains("@@") {
                 exported.insert((*sym).to_string());
             }
-        }
     }
     if exported.len() != count {
         return Err(format!("libm.so.6 exports {} versioned symbols, the version script {count}", exported.len()));

@@ -350,7 +350,7 @@ mod tests {
         }
         offs.push(d.len());
         d.extend_from_slice(&shstr);
-        while d.len() % 8 != 0 {
+        while !d.len().is_multiple_of(8) {
             d.push(0);
         }
         let shoff = d.len();

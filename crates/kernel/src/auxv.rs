@@ -36,10 +36,7 @@ impl<'a> Auxv<'a> {
 
     /// All pairs in order.
     pub fn iter(&self) -> impl Iterator<Item = (u64, u64)> + 'a {
-        self.words.chunks_exact(2).filter_map(|p| match p {
-            [k, v] => Some((*k, *v)),
-            _ => None,
-        })
+        self.words.as_chunks::<2>().0.iter().map(|&[k, v]| (k, v))
     }
 
     /// Number of pairs.
@@ -57,10 +54,8 @@ impl<'a> Auxv<'a> {
 /// written. Trailing bytes that do not form a whole word are ignored.
 pub fn words_from_bytes(bytes: &[u8], out: &mut [u64]) -> usize {
     let mut n = 0usize;
-    for (slot, chunk) in out.iter_mut().zip(bytes.chunks_exact(8)) {
-        let mut w = [0u8; 8];
-        w.copy_from_slice(chunk);
-        *slot = u64::from_ne_bytes(w);
+    for (slot, chunk) in out.iter_mut().zip(bytes.as_chunks::<8>().0.iter()) {
+        *slot = u64::from_ne_bytes(*chunk);
         n = n.saturating_add(1);
     }
     n

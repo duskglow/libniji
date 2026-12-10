@@ -135,11 +135,10 @@ pub(crate) fn verdict(mode: Mode, entry: impl FnOnce() -> Result<(PathBuf, Strin
         },
     };
     let lines = full()?;
-    if let Some((path, key)) = at {
-        if let Err(e) = store(&path, &key, &lines) {
+    if let Some((path, key)) = at
+        && let Err(e) = store(&path, &key, &lines) {
             println!("layout: verdict cache: could not store {} ({e}); the check passed", path.display());
         }
-    }
     Ok(Outcome::Checked)
 }
 

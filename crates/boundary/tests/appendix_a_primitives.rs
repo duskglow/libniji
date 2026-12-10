@@ -1572,12 +1572,11 @@ fn selftest_synced_child_dies_with_its_parent() {
         let h = i32::from_ne_bytes(ids[4..].try_into().unwrap());
         let mut g_end = None;
         for _ in 0..500 {
-            if let Ok((pid, status)) = K.wait4(g, WNOHANG, None) {
-                if pid == g {
+            if let Ok((pid, status)) = K.wait4(g, WNOHANG, None)
+                && pid == g {
                     g_end = Some(selftest::decode_status(status));
                     break;
                 }
-            }
             std::thread::sleep(Duration::from_millis(20));
         }
         for pid in [g, h] {

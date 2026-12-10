@@ -314,11 +314,10 @@ pub fn log10<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     // x = 10^k = 5^k·2^k exactly iff its odd part is 5^e and its power of two is e (5^55 is
     // the largest power of 5 below 2^128; no wider odd part exists): one comparison, no scan.
     let (odd, e) = odd_part(&n);
-    if let Some(five) = u32::try_from(e).ok().filter(|&k| k <= 55).and_then(|k| 5u128.checked_pow(k)) {
-        if odd == five {
+    if let Some(five) = u32::try_from(e).ok().filter(|&k| k <= 55).and_then(|k| 5u128.checked_pow(k))
+        && odd == five {
             return exact(Mp::from_i64(e), mode);
         }
-    }
     if let Some(r) = tiers::<F>(wide_dd::Kernel::Log10, &n, mode) {
         return r;
     }
