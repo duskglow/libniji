@@ -32,7 +32,7 @@ pub const SECTION: &str = crate::hottext::STARTUP_SECTION;
 /// group's upper bound was 33 KiB on next 2e33a3cb9.
 pub const ALIGN: u64 = 65536;
 /// The tiers of the build's traced `hot-text.list` whose functions' read-only data joins the group (ruling
-/// #4313): the probes whose page faults `crates/core/tests/hot_text_products.rs` bounds (start-up, the
+/// #4313): the probes whose page faults `crates/products/tests/image/hot_text_products.rs` bounds (start-up, the
 /// setlocale + printf program and the coreutils-shaped tool) run functions of these tiers; `fork` and
 /// `extra` (other traced programs) stay out.
 const HOT_TIERS: [&str; 5] = ["startup", "stdio", "strings", "locale", "tool"];

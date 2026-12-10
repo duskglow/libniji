@@ -17,6 +17,17 @@ pub const PACKAGE: &str = "niji-products";
 /// instead of every products target (PRODUCTS-ONE-BINARY-2's measurements).
 pub const AREAS: &[(&str, &[&str])] = &[
     (
+        "image",
+        &[
+            "cold_bss_products",
+            "heap_meta_products",
+            "hot_text_products",
+            "iconv_reloc_products",
+            "mallocdbg_products",
+            "tool_symtab_products",
+        ],
+    ),
+    (
         "math",
         &[
             "complex_f128_products",
@@ -202,7 +213,8 @@ mod tests {
     fn a_module_is_located_in_its_area_and_anything_else_in_place() {
         // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
         assert_eq!(locate(PACKAGE, "getopt_products"), Loc { package: PACKAGE.into(), binary: "text".into(), module: Some("getopt_products".into()) });
-        assert_eq!(locate("niji", "hot_text_products"), Loc { package: "niji".into(), binary: "hot_text_products".into(), module: None });
+        assert_eq!(locate(PACKAGE, "hot_text_products").binary, "image");
+        assert_eq!(locate("niji", "timers_products"), Loc { package: "niji".into(), binary: "timers_products".into(), module: None });
         assert_eq!(locate("niji", "getopt_products").module, None, "only the package's own modules are mapped");
         assert_eq!(nextest_term(PACKAGE, "getopt_products"), "(binary_id(niji-products::text) & test(/^getopt_products::/))");
         assert_eq!(nextest_term("niji", "aio_products"), "binary_id(niji::aio_products)");

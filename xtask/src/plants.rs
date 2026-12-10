@@ -635,10 +635,13 @@ pub fn targets_layout(cmd: &str) -> bool {
     affected_run(cmd) || names_layout(cmd)
 }
 
-/// Whether `cmd` names a start-up layout test or `layout-check`.
+/// Whether `cmd` names a start-up layout test or `layout-check`, or builds the area binary holding a layout test
+/// (`--test <area>`, PRODUCTS-AREA-BINARIES: without a module filter it runs every module of the area).
 fn names_layout(cmd: &str) -> bool {
     let names = |w: &str| w.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).any(|t| t == "layout-check" || crate::affected::LAYOUT_TESTS.iter().any(|(_, name)| t == *name));
-    cmd.split_whitespace().any(names)
+    let area = |w: &str| crate::affected::LAYOUT_TESTS.iter().any(|(k, name)| *k == crate::products_area::PACKAGE && crate::products_area::area_of(name) == Some(w));
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    words.iter().any(|w| names(w) || w.strip_prefix("--test=").is_some_and(area)) || words.windows(2).any(|w| matches!(w, [t, a] if *t == "--test" && area(a)))
 }
 
 /// Whether `cmd` runs `cargo xtask affected ... --run` without `--only`.
@@ -2361,9 +2364,10 @@ mod tests {
     #[test]
     fn which_commands_target_the_layout() {
         for cmd in [
-            "cargo test -p niji --test hot_text_products",
-            "cargo test -p niji --test=heap_meta_products",
-            "cargo test -p niji --test cold_bss_products startup",
+            "cargo test -p niji-products --test image -- hot_text_products::",
+            "cargo test -p niji-products --test=image",
+            "cargo test -p niji-products --test image",
+            "cargo nextest run -p niji-products -E 'test(/^cold_bss_products::/)'",
             "cargo xtask layout-check",
             "cargo xtask affected --only test:niji:hot_text_products --run",
             "cargo xtask affected --files csys/src/x.c --run",
@@ -2377,6 +2381,8 @@ mod tests {
             "cargo test -p xtask --bin xtask affected::tests --run",
             "cargo test -p xtask --bin xtask layout::tests",
             "cargo test -p niji --test hot_text_products_helper",
+            "cargo test -p niji-products --test text",
+            "cargo test -p niji-products --test=system image",
         ] {
             assert!(!targets_layout(cmd), "{cmd}");
         }
@@ -3160,7 +3166,7 @@ mod tests {
         assert!(plant_traced(root, &plant("crates/libc-so/src/lib.rs", "cargo xtask affected --files records/compat/COMPAT-1.toml --run")), "the mutant may move the layout");
         assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run --no-such-flag")), "unsure: traced");
         assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run | tail")), "shell syntax: traced");
-        assert!(plant_traced(root, &plant(rec, "cargo test -p niji --test hot_text_products")));
+        assert!(plant_traced(root, &plant(rec, "cargo test -p niji-products --test image -- hot_text_products::")));
         assert!(!plant_traced(root, &plant(rec, "cargo test -p xtask --bins records::")));
         let mut marked = plant(rec, "true");
         marked.layout = true;

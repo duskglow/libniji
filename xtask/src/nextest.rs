@@ -82,7 +82,7 @@ pub const PRODUCTS_SUFFIX: &str = "_products";
 /// and adds only the harness's own spawn and pipe reads on libniji, which every other second-pass
 /// test that starts a child also makes. Listed: the targets that have failed in the second pass
 /// only (TEST-REDUNDANCY-AUDIT H1: 608 CI gates and 90 developer gates since 2026-10-21).
-pub const PASS2_PRODUCTS: &[(&str, &str)] = &[("niji", "heap_meta_products"), ("niji", "hot_text_products"), ("niji", "timers_products")];
+pub const PASS2_PRODUCTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "hot_text_products"), ("niji", "timers_products")];
 
 /// Whether test target `target` of `krate` is a products target that runs in the first pass only
 /// (D-X.161): a `*_products` target not in [`PASS2_PRODUCTS`]. A new products target runs once
@@ -701,7 +701,13 @@ mod tests {
         // A kept target that was renamed or removed would leave the list silently empty of it.
         for &(c, t) in PASS2_PRODUCTS {
             let dir = if c == "niji" { "core" } else { c.strip_prefix("niji-").unwrap_or(c) };
-            assert!(root.join(format!("crates/{dir}/tests/{t}.rs")).is_file(), "{c}::{t} is listed in PASS2_PRODUCTS but has no source");
+            // A module of an area binary (PRODUCTS-AREA-BINARIES) is a file of its area's directory.
+            let l = crate::products_area::locate(c, t);
+            let file = match l.module {
+                Some(m) => format!("crates/{dir}/tests/{}/{m}.rs", l.binary),
+                None => format!("crates/{dir}/tests/{t}.rs"),
+            };
+            assert!(root.join(file).is_file(), "{c}::{t} is listed in PASS2_PRODUCTS but has no source");
             assert!(t.ends_with(PRODUCTS_SUFFIX) && !products_once(c, t) && !first_pass_only(c, t), "{c}::{t} must stay in the second pass");
         }
         // Every other products target runs once, a new one included; the same name in another
@@ -713,13 +719,13 @@ mod tests {
             assert!(!products_once(c, t) && !first_pass_only(c, t), "{c}::{t} is not a products target");
         }
         assert!(first_pass_only("niji-math", "special_cr") && !products_once("niji-math", "special_cr"));
-        let products = "binary_id(niji-math::special_cr) | binary_id(niji-math::mp_kernels) | ((binary_id(/_products$/) | package(niji-products)) & not (binary_id(niji::heap_meta_products) | binary_id(niji::hot_text_products) | binary_id(niji::timers_products)))";
+        let products = "binary_id(niji-math::special_cr) | binary_id(niji-math::mp_kernels) | ((binary_id(/_products$/) | package(niji-products)) & not ((binary_id(niji-products::image) & test(/^heap_meta_products::/)) | (binary_id(niji-products::image) & test(/^hot_text_products::/)) | binary_id(niji::timers_products)))";
         let base = format!("{products} | {}", later_shards_term(|_, _| true).unwrap_or_default());
         assert_eq!(pass1_filter(&[], &[]).unwrap_or_default(), ["-E".to_string(), format!("not ({base})")]);
         assert_eq!(pass1_filter(&["-E".to_string(), "test(x)".to_string()], &[]), None);
-        // A run-once binary already left out by a rule is not repeated; a kept products target is.
-        let once = ["niji-math::special_cr", "niji::aio_products", "niji-math::fast64", "niji::hot_text_products"].map(str::to_string);
-        assert_eq!(pass1_filter(&[], &once).unwrap_or_default()[1], format!("not ({base} | binary_id(niji-math::fast64) | binary_id(niji::hot_text_products))"));
+        // A run-once binary already left out by a rule is not repeated; a kept products target or area binary is.
+        let once = ["niji-math::special_cr", "niji::aio_products", "niji-math::fast64", "niji::timers_products", "niji::hot_text_products", "niji-products::image"].map(str::to_string);
+        assert_eq!(pass1_filter(&[], &once).unwrap_or_default()[1], format!("not ({base} | binary_id(niji-math::fast64) | binary_id(niji::timers_products) | binary_id(niji-products::image))"));
     }
 
     #[test]

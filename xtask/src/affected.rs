@@ -203,7 +203,7 @@ const IMAGE_MANIFEST: &str = "crates/libc-so/Cargo.toml";
 /// that reaches the image selects them. They need the products, so `cargo xtask so` runs first, and its end runs
 /// every layout contract (`layout::check_products`, D-X.48/D-X.49) as well.
 /// `cargo xtask plants` builds a plant whose command names one of them traced (PLANTS-UNGROUPED-MUTANTS).
-pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[("niji", "hot_text_products"), ("niji", "heap_meta_products"), ("niji", "cold_bss_products")];
+pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "cold_bss_products")];
 
 /// XTASK-AFFECTED-LAYOUT: xtask sources that shape the image itself (the hot-text grouping, the start-up state
 /// move, the archive build). They escalate to FULL anyway; named so the rule says what it covers.
@@ -7656,7 +7656,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     // prefixed interpreter (LDSO-TRACE-PREFIX); only `.sh` files directly in the directory.
     #[test]
     fn direct_tier_hottext_scripts_reached_by_listing_select_the_xtask_tests() {
-        let products = ("niji".to_string(), "hot_text_products".to_string());
+        let products = (crate::products_area::PACKAGE.to_string(), "hot_text_products".to_string());
         for f in ["tools/hottext/canon_host.sh", "tools/hottext/probe_text.sh", "tools/hottext/startup_data.sh", "tools/hottext/ldso_trace.sh"] {
             let s = tier(&[f], Tier::Direct);
             assert!(s.no_escalation() && s.xtask_tests && s.tests.keys().eq([&products]), "{f}: {s:?}");
@@ -9293,9 +9293,13 @@ fn plain() {}", &aliases);
     #[test]
     fn the_native_pass_runs_only_the_listed_products_targets() {
         // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
-        let ts = ["aio_products", "hot_text_products", "heap_meta_products", "timers_products", "s03_memory_clauses", "printf_rules"];
+        let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
         assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
-        assert_eq!(pass_targets(1, "niji", &ts), ["hot_text_products", "heap_meta_products", "timers_products", "s03_memory_clauses", "printf_rules"]);
+        assert_eq!(pass_targets(1, "niji", &ts), ["timers_products", "s03_memory_clauses", "printf_rules"]);
+        // The area modules of niji-products: the listed ones by module, the rest of their area first pass only.
+        let image = ["cold_bss_products", "hot_text_products", "heap_meta_products", "tool_symtab_products"];
+        assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &image), ["hot_text_products", "heap_meta_products"]);
+        assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), [""; 0], "the module name in another crate is not the listed module");
         assert_eq!(pass_targets(2, "niji", &ts), ["s03_memory_clauses"], "the interposed pass runs the suite's targets only");
         assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["fast64"]);
     }

@@ -6,7 +6,7 @@
 //! passes over a size-0 one). Needs the products (`cargo xtask so`) and `readelf`; without `readelf`
 //! the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::collections::{BTreeMap, BTreeSet};

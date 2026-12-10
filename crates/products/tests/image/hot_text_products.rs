@@ -7,9 +7,9 @@
 //! program runs without address-space randomisation, so a build gives the same count every run.
 //! Faults are deterministic counters (WL gate rule), not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/contain.rs"]
+#[path = "../../../core/tests/support/contain.rs"]
 mod contain;
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 /// the name the constant had (`TRUE_RATIO`, `FORK_BOUND`, `DYN_RATIO/true`, ...), its history in the `#` block above
 /// it. One row per bound, sorted, never next to another row, so stories tightening different bounds merge cleanly
 /// (as constants they sat on neighbouring lines and conflicted). [`parse_bounds`] holds the table to that layout.
-const BOUNDS_TSV: &str = include_str!("data/hot_text_bounds.tsv");
+const BOUNDS_TSV: &str = include_str!("../../../core/tests/data/hot_text_bounds.tsv");
 
 /// One row of a bounds table: its key, its values, and whether it is an exact ratchet (a leading `=` on the value).
 type BoundRow<'a> = (&'a str, Vec<u64>, bool);

@@ -7,7 +7,7 @@
 //! instructions per start). A static program that only writes wide characters to `stderr` links
 //! none of the CJK codecs (D-6.21). Needs `cargo xtask so` and `readelf`; without either it skips.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::path::PathBuf;

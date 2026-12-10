@@ -4,7 +4,7 @@ status = "active"
 amends = ["D-X.165"]
 story = "HOT-TEXT-TRACE-SPLIT-2"
 date = "2026-12-10"
-tests = ["crates/core/tests/hot_text_products.rs::init_data_clusters_hold_at_every_text_phase", "crates/core/tests/hot_text_products.rs::init_true_startup_text_is_in_the_hot_group", "crates/core/tests/hot_text_products.rs::init_locale_startup_text_is_in_the_hot_group", "crates/core/tests/hot_text_products.rs::init_tool_startup_text_is_in_the_hot_group", "crates/core/tests/hot_text_products.rs::init_fork_startup_text_is_in_the_hot_group"]
+tests = ["crates/products/tests/image/hot_text_products.rs::init_data_clusters_hold_at_every_text_phase", "crates/products/tests/image/hot_text_products.rs::init_true_startup_text_is_in_the_hot_group", "crates/products/tests/image/hot_text_products.rs::init_locale_startup_text_is_in_the_hot_group", "crates/products/tests/image/hot_text_products.rs::init_tool_startup_text_is_in_the_hot_group", "crates/products/tests/image/hot_text_products.rs::init_fork_startup_text_is_in_the_hot_group"]
 body = '''
 **D-X.165's start-up text trace (#8133) runs as one test per traced mode (true, locale, tool, fork); `init_data_clusters_hold_at_every_text_phase` keeps the pad matrix** (HOT-TEXT-TRACE-SPLIT-2; test layout only, no check dropped). Each mode test links the probe unpadded in a directory of its own, runs `canon_host.sh` only for the modes that load a locale (#8323), and fails naming every libc.a function outside the hot group. Why: the four gdb traces were about 75 s of that test's serial 88 s on a Zen 1 host and the tail of small gates' `test -p niji` step; as separate tests nextest runs them in parallel.
 '''
