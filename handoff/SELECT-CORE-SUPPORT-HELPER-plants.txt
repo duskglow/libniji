@@ -1,0 +1,14 @@
+# SELECT-CORE-SUPPORT-HELPER plants (xtask/src/affected.rs: support_users, Repo::support_rust)
+# 1. An unused in-tree support file falls back to the whole directory again (the old behaviour).
+unused-fallback | xtask/src/affected.rs | lit:if !repo.support_rust.contains(f) && !naming().any( ==> if !naming().any( | cargo test -p xtask --bin xtask -- affected::tests::direct_tier_selects_no_core_target affected::tests::direct_tier_maps_a_support_rust | msg:direct_tier_selects_no_core_target_for_a_support_file_none_compiles.*(FAILED|panicked)|panicked.*verdict
+# 2. The narrowed selection drops the targets that compile the file (a broken helper's users would not run).
+drop-users | xtask/src/affected.rs | lit:Some(naming().filter(|t| t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect()) ==> Some(naming().filter(|t| t.uses.is_none()).map(|t| t.name.clone()).collect()) | cargo test -p xtask --bin xtask -- affected::tests::direct_tier_selects_no_core_target affected::tests::direct_tier_maps_a_support_rust | msg:(direct_tier_selects_no_core_target_for_a_support_file_none_compiles|direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it).*(FAILED|panicked)|new user of|selected false
+# 3. A deleted support file is narrowed too (a target still naming its old path would not run).
+deleted-narrowed | xtask/src/affected.rs | lit:if !repo.support_rust.contains(f) && !naming().any( ==> if false && !naming().any( | cargo test -p xtask --bin xtask -- affected::tests::direct_tier_selects_no_core_target affected::tests::direct_tier_maps_a_support_rust | msg:deleted: the directory rule
+# 4. The tree's support files are not collected (every unused file falls back again).
+no-collect | xtask/src/affected.rs | lit:support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rs")).cloned()); ==> support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rx")).cloned()); | cargo test -p xtask --bin xtask -- affected::tests::direct_tier_selects_no_core_target affected::tests::direct_tier_maps_a_support_rust | msg:a support file in the tree
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# unused-fallback: CAUGHT, caught by xtask affected::tests::direct_tier_selects_no_core_target_for_a_support_file_none_compiles
+# drop-users: CAUGHT, caught by xtask affected::tests::direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it
+# deleted-narrowed: CAUGHT, caught by xtask affected::tests::direct_tier_selects_no_core_target_for_a_support_file_none_compiles
+# no-collect: CAUGHT, caught by xtask affected::tests::direct_tier_selects_no_core_target_for_a_support_file_none_compiles
