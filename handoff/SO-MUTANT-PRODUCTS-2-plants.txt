@@ -1,3 +1,10 @@
-# SO-MUTANT-PRODUCTS-2: plants on the manifest replace (no in-place rewrite) and the reset's narrowing rule
+# SO-MUTANT-PRODUCTS-2: plants on the manifest replace and the reset's narrowing rule; then leg 2's seven, re-proved (a_partial_rebuild changed)
 manifest-in-place | xtask/src/placeholders.rs | lit:let tmp = crate::so::tmp_name(&manifest); ==> let tmp = manifest.clone(); | cargo test -p xtask --bin xtask -- placeholders::tests::a_product_dropped | msg:panicked|FAILED
 lost-outside-niji | xtask/src/plants.rs | lit:niji_clean = pre_clean && !r.lost.iter().any(|p| p.starts_with("target/niji/")); ==> niji_clean = false; | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+narrow-unit | xtask/src/plants.rs | lit:if t.unit || t.tests.is_empty() { ==> if t.tests.is_empty() { | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+narrow-ld-words | xtask/src/affected.rs | lit:(Group::Ld, &["INTERP", "ld-linux", "ld.so", "ld_so", "ldso"][..]), ==> (Group::Ld, &["ld_so"][..]), | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+libc-always | xtask/src/so.rs | lit:let mut set = BTreeSet::from([Group::Libc]); ==> let mut set = BTreeSet::new(); | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+stale-empty | xtask/src/plants.rs | lit:Ok(stale) if stale.is_empty() => None, ==> Ok(stale) if stale.len() < 2 => None, | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+stale-match | xtask/src/plants.rs | lit:r.starts_with('?') || left.contains(r.as_str()) ==> r.starts_with('?') || !left.contains(r.as_str()) | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+unwatched | xtask/src/plants.rs | lit:only.is_some() && products, &log ==> false, &log | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+baseline-order | xtask/src/plants.rs | lit:let order = if layouts.first() == Some(&Layout::Traced) { ==> let order = if true { | cargo test -p xtask --bin xtask -- plants::tests::ordinary_plants_build | msg:panicked|FAILED
