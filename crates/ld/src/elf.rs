@@ -1086,15 +1086,17 @@ pub struct Dynamic<'a> {
 }
 
 /// `33^k` modulo 2^32, `k` from 0 to 8: the GNU hash's multiplier over `k` bytes.
-const POW33: [u32; 9] = {
-    let mut t = [1u32; 9];
-    let mut k = 1;
-    while k < 9 {
-        t[k] = t[k - 1].wrapping_mul(33);
-        k += 1;
+const POW33: [u32; 9] = [pow33(0), pow33(1), pow33(2), pow33(3), pow33(4), pow33(5), pow33(6), pow33(7), pow33(8)];
+
+/// `33^k` modulo 2^32.
+const fn pow33(k: u32) -> u32 {
+    let (mut p, mut i) = (1u32, 0);
+    while i < k {
+        p = p.wrapping_mul(33);
+        i = i.wrapping_add(1);
     }
-    t
-};
+    p
+}
 
 /// The GNU hash's contribution of the eight bytes of `x` (lowest first, as in memory):
 /// `sum c_i * 33^(7-i)` modulo 2^32. Pairs in 16-bit lanes (`c0 * 33 + c1` is at most 8,670), then
