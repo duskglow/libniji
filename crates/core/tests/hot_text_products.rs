@@ -1873,7 +1873,9 @@ fn section_span(exe: &Path, name: &str) -> Option<(u64, u64)> {
 /// `.data` by 0x800, 0x1000, 0x2000 and 0x3000 bytes ahead of every library object, as another order of
 /// `.data` would (a libm change re-partitioned niji_boundary's codegen units and moved
 /// `__libc_single_threaded` and `_IO_2_1_stdout_` to a page of their own): start-up writes nothing in
-/// `.data` outside the cluster, so the counts stay. No spec clause (layout of the products).
+/// `.data` outside the cluster, so the counts stay. The text pads' cause check (GATE-HONEST-METRICS, #8133: no
+/// start-up function outside the hot group) is one test per traced mode, [`traced_startup_text_in_the_hot_group`]
+/// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). No spec clause (layout of the products).
 #[test]
 fn init_data_clusters_hold_at_every_text_phase() {
     let fork_bound = bound_value("FORK_BOUND");
@@ -1902,8 +1904,8 @@ fn init_data_clusters_hold_at_every_text_phase() {
             // GATE-HONEST-METRICS (#8133): the text pads (`pre`, `cold`) no longer compare fault counts. A count
             // there moved by one when unrelated bytes made a start-up function outside the hot group straddle a
             // 64 KiB window (the per-locale-directory load on a host without locale-archive), and passed again
-            // when other bytes moved it back. The cause is checked instead, at every phase at once:
-            // [`startup_text_outside_the_hot_group`] below. Equal counts stay required at the `lbss` and `data`
+            // when other bytes moved it back. The cause is checked instead, at every phase at once, one test per
+            // traced mode ([`startup_text_outside_the_hot_group`] below). Equal counts stay required at the `lbss` and `data`
             // pads, which move the `.lbss` and `.data` objects against the page grid (the written start-up state
             // must not be there) and no text.
             for mode in ["true", "tool", "fork"].into_iter().filter(|_| region == "lbss" || region == "data") {
@@ -1913,10 +1915,6 @@ fn init_data_clusters_hold_at_every_text_phase() {
             }
         }
     }
-    let traced = base.join("traced");
-    std::fs::create_dir_all(&traced).expect("temp dir");
-    let map = link_map(&traced, &root().join("target/niji/niji-crt1.o"));
-    bad.extend(startup_text_outside_the_hot_group(&traced.join("page_faults"), &map));
     let _ = std::fs::remove_dir_all(&base);
     for (mode, seen) in &counts {
         if seen.iter().any(|(_, n)| *n != seen[0].1) {
@@ -1934,12 +1932,59 @@ fn init_data_clusters_hold_at_every_text_phase() {
 }
 
 /// The `page_faults` modes whose start-up text [`startup_text_outside_the_hot_group`] traces: the whole-process
-/// probes of [`init_data_clusters_hold_at_every_text_phase`] (`fork` traced into its child) and `locale`.
+/// probes of [`init_data_clusters_hold_at_every_text_phase`] (`fork` traced into its child) and `locale`. Each is
+/// a test of its own (`init_<mode>_startup_text_is_in_the_hot_group`, HOT-TEXT-TRACE-SPLIT-2, D-X.221), so nextest
+/// runs the four traces in parallel; [`traced_startup_text_in_the_hot_group`] refuses a mode not listed here.
 const TRACED_STARTUP_MODES: [&str; 4] = ["true", "locale", "tool", "fork"];
 
+/// The probe linked unpadded (one link checks every text phase: group membership is by section) in a directory
+/// of this test's own, its start-up text traced in `mode` of [`TRACED_STARTUP_MODES`]: fails naming every
+/// function of `libc.a` it ran outside the hot group.
+fn traced_startup_text_in_the_hot_group(mode: &str) {
+    assert!(TRACED_STARTUP_MODES.contains(&mode), "{mode} is not a traced start-up mode");
+    let dir = std::env::temp_dir().join(format!("niji-traced-{mode}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let map = link_map(&dir, &root().join("target/niji/niji-crt1.o"));
+    let outside = startup_text_outside_the_hot_group(&dir.join("page_faults"), &map, mode);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(outside.is_empty(), "traced start-up text, mode {mode}: {outside:#?}");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `true` with the host's own files:
+/// no libc.a function start-up runs lies outside the hot group. No spec clause (layout of the products).
+#[test]
+fn init_true_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("true");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `locale` with the build's
+/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_locale_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("locale");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `tool` with the build's
+/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_tool_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("tool");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `fork` traced into its child, with
+/// the host's own files: no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_fork_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("fork");
+}
+
 /// GATE-HONEST-METRICS (#8133, owner ruling: gate on the cause, not on count equality across pads). Every
-/// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in [`TRACED_STARTUP_MODES`]
-/// lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
+/// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in `mode` (one of
+/// [`TRACED_STARTUP_MODES`]) lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
 /// the function and its input section. Traced with the build's tracer (`tools/hottext/trace_gdb.py`, a
 /// one-shot breakpoint on every function) on the host's own CPU, with the environment the fault probes run
 /// with (`LANG=en_US.UTF-8`, stdin `/dev/null`). One locale load form is checked, the locale-archive (the CI
@@ -1950,7 +1995,7 @@ const TRACED_STARTUP_MODES: [&str; 4] = ["true", "locale", "tool", "fork"];
 /// not depend on any pad: group membership is by section, so one link checks every text phase, and a
 /// function outside the group is named whether or not a pad happens to make it straddle a window (the count
 /// equality it replaces saw it only then). No spec clause (layout of the products).
-fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
+fn startup_text_outside_the_hot_group(exe: &Path, map: &str, mode: &str) -> Vec<String> {
     let (lo, hi) = hot_text_range(map);
     assert!(lo < hi, "no .text.startup / .text.sorted.h* input sections in the link map");
     let inputs = text_inputs(map);
@@ -1959,47 +2004,45 @@ fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
     // GATE-HONEST-METRICS-4 (#8323): the locale load form is pinned to the archive. The host's own files run
     // whichever form the host has (a host without locale-archive reads one directory per locale), so the modes
     // that load a locale take the build's data files (`canon_host.sh`): its archive redirection (last line).
-    let canon = dir.join("canon");
-    let o = Command::new("bash").arg(root().join("tools/hottext/canon_host.sh")).arg(&canon).stdin(Stdio::null()).output().expect("bash");
-    assert!(o.status.success(), "canon_host.sh failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).trim());
-    let archive = String::from_utf8_lossy(&o.stdout).lines().next_back().unwrap_or_default().to_string();
-    assert!(archive.contains("/usr/lib/locale/locale-archive="), "canon_host.sh archive redirection: {archive:?}");
-    let runs = TRACED_STARTUP_MODES.iter().map(|&m| match m {
-        "locale" | "tool" => (m, "build files, locale-archive", archive.as_str()),
-        _ => (m, "host files", ""),
-    });
-    let mut ran = std::collections::BTreeMap::new();
-    for (n, (mode, form, redirect)) in runs.enumerate() {
-        let (names, addrs, log) = (dir.join(format!("names.{n}.{mode}")), dir.join(format!("addrs.{n}.{mode}")), dir.join(format!("gdb.{n}.{mode}.log")));
-        let o = Command::new("gdb")
-            .args(["-nx", "-batch", "-x"])
-            .arg(&tracer)
-            .arg("--args")
-            .arg(exe)
-            .arg(mode)
-            .env("HOT_TEXT_OUT", &names)
-            .env("HOT_TEXT_ADDRS", &addrs)
-            .env("HOT_TEXT_CLASSES", "host")
-            .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
-            .env("HOT_TEXT_STDIN", "/dev/null")
-            .env("HOT_TEXT_FOLLOW_FORK", if mode == "fork" { "child" } else { "" })
-            .env("HOT_TEXT_REDIRECT", redirect)
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .stdin(Stdio::null())
-            .output()
-            .expect("gdb (the build's tracer needs it too)");
-        let _ = std::fs::write(&log, &o.stderr);
-        let text = std::fs::read_to_string(&addrs).unwrap_or_default();
-        assert!(
-            o.status.success() && !text.is_empty(),
-            "trace of page_faults {mode} ({form}) failed ({}): {}",
-            o.status,
-            String::from_utf8_lossy(&o.stderr).lines().rev().take(6).collect::<Vec<_>>().join(" | ")
-        );
-        for a in text.lines().filter_map(|l| u64::from_str_radix(l.trim(), 16).ok()) {
-            ran.entry(a).or_insert_with(|| format!("{mode} ({form})"));
+    // The modes that load no locale take the host's files and need no redirection, so they skip `canon_host.sh`.
+    let (form, redirect) = match mode {
+        "locale" | "tool" => {
+            let canon = dir.join("canon");
+            let o = Command::new("bash").arg(root().join("tools/hottext/canon_host.sh")).arg(&canon).stdin(Stdio::null()).output().expect("bash");
+            assert!(o.status.success(), "canon_host.sh failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).trim());
+            let archive = String::from_utf8_lossy(&o.stdout).lines().next_back().unwrap_or_default().to_string();
+            assert!(archive.contains("/usr/lib/locale/locale-archive="), "canon_host.sh archive redirection: {archive:?}");
+            ("build files, locale-archive", archive)
         }
-    }
+        _ => ("host files", String::new()),
+    };
+    let (names, addrs, log) = (dir.join(format!("names.{mode}")), dir.join(format!("addrs.{mode}")), dir.join(format!("gdb.{mode}.log")));
+    let o = Command::new("gdb")
+        .args(["-nx", "-batch", "-x"])
+        .arg(&tracer)
+        .arg("--args")
+        .arg(exe)
+        .arg(mode)
+        .env("HOT_TEXT_OUT", &names)
+        .env("HOT_TEXT_ADDRS", &addrs)
+        .env("HOT_TEXT_CLASSES", "host")
+        .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
+        .env("HOT_TEXT_STDIN", "/dev/null")
+        .env("HOT_TEXT_FOLLOW_FORK", if mode == "fork" { "child" } else { "" })
+        .env("HOT_TEXT_REDIRECT", &redirect)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(Stdio::null())
+        .output()
+        .expect("gdb (the build's tracer needs it too)");
+    let _ = std::fs::write(&log, &o.stderr);
+    let text = std::fs::read_to_string(&addrs).unwrap_or_default();
+    assert!(
+        o.status.success() && !text.is_empty(),
+        "trace of page_faults {mode} ({form}) failed ({}): {}",
+        o.status,
+        String::from_utf8_lossy(&o.stderr).lines().rev().take(6).collect::<Vec<_>>().join(" | ")
+    );
+    let ran: std::collections::BTreeSet<u64> = text.lines().filter_map(|l| u64::from_str_radix(l.trim(), 16).ok()).collect();
     let syms = Command::new("nm").arg("--defined-only").arg(exe).output().expect("nm");
     let mut names: std::collections::BTreeMap<u64, Vec<String>> = std::collections::BTreeMap::new();
     for l in String::from_utf8_lossy(&syms.stdout).lines() {
@@ -2010,17 +2053,17 @@ fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
         }
     }
     let (mut outside, mut library) = (Vec::new(), 0usize);
-    for (&a, mode) in &ran {
+    for &a in &ran {
         let Some(s) = inputs.iter().find(|s| s.2 > 0 && (s.1..s.1.saturating_add(s.2)).contains(&a)) else { continue };
         if !s.3.contains("libc.a(") {
             continue; // the program's own functions and the start file's `_start` (`.text.startup`)
         }
         library = library.saturating_add(1);
         if !(lo..hi).contains(&a) {
-            outside.push(format!("{mode}: {} at {a:#x} ({}, {}) runs outside the hot group {lo:#x}..{hi:#x}", names.get(&a).map_or("?".into(), |n| n.join("/")), s.0, s.3));
+            outside.push(format!("{mode} ({form}): {} at {a:#x} ({}, {}) runs outside the hot group {lo:#x}..{hi:#x}", names.get(&a).map_or("?".into(), |n| n.join("/")), s.0, s.3));
         }
     }
-    eprintln!("traced start-up text: {} functions ran ({library} of libc.a) in modes {TRACED_STARTUP_MODES:?} (true and fork with the host's files, locale and tool with the build's locale-archive); {} outside the hot group {lo:#x}..{hi:#x}", ran.len(), outside.len());
+    eprintln!("traced start-up text: {} functions ran ({library} of libc.a) in mode {mode} ({form}); {} outside the hot group {lo:#x}..{hi:#x}", ran.len(), outside.len());
     outside
 }
 
