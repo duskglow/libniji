@@ -179,7 +179,26 @@ __GI_strlen:
 	vzeroupper
 	ret
 .Lstrlen_h128:
-	addq $64, %rax
+	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch, before the loop: a
+	 * 128-159 B string ends here instead of in the 128-byte group and its locate step (+20
+	 * instructions at 128 B). SAFETY: a + 64 is aligned and starts at the next unchecked byte,
+	 * which the string holds (no NUL in [s, a + 64)); a + 96 likewise after a miss. Two misses
+	 * enter the loop at L = (a + 128) & -128, in (a, a + 128]: after s, at or before the next
+	 * unchecked byte, so [s, L) is checked; L's group is aligned (no page crossing). The hit's
+	 * return, the loop and its locate step are in subsection 1 (after the SSE2 path, which keeps
+	 * its offset: the .org below). */
+	vpcmpeqb 64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_h128_hit
+	/* The sixth block, a + 96 (aligned, starts at the next unchecked byte): the loop then starts
+	 * at L = (a + 128) & -128, in (a, a + 128], so its first group re-checks at most 96 bytes
+	 * (from a + 96 it re-checked up to 96 and the match often fell in a later block). */
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_h160_hit
+	subq $-128, %rax
 	andq $-128, %rax
 	jmp .Lstrlen_avx_loop
 .Lstrlen_pre:
@@ -319,33 +338,7 @@ __GI_strlen:
 	jnz .Lstrlen_avx_found
 	addq $64, %rax
 	andq $-128, %rax
-	.p2align 4
-.Lstrlen_avx_loop:
-	vmovdqa (%rax), %ymm1
-	vpminub 32(%rax), %ymm1, %ymm1
-	vmovdqa 64(%rax), %ymm2
-	vpminub 96(%rax), %ymm2, %ymm2
-	vpminub %ymm1, %ymm2, %ymm3
-	vpcmpeqb %ymm0, %ymm3, %ymm3
-	subq $-128, %rax
-	/* PARITY-SCAN-AVX2: vptest is the any-match test (ZF set iff no byte compared equal), one
-	 * instruction for vpmovmskb + test: 9 per 128 bytes. */
-	vptest %ymm3, %ymm3
-	jz .Lstrlen_avx_loop
-	addq $-128, %rax
-	/* ymm1 = the minimum of the group's first 64 bytes. */
-	vpcmpeqb %ymm0, %ymm1, %ymm1
-	vpmovmskb %ymm1, %edx
-	testl %edx, %edx
-	jnz .Lstrlen_avx_half
-	addq $64, %rax
-.Lstrlen_avx_half:
-	vpcmpeqb (%rax), %ymm0, %ymm1
-	vpcmpeqb 32(%rax), %ymm0, %ymm2
-	vpmovmskb %ymm1, %edx
-	vpmovmskb %ymm2, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
+	jmp .Lstrlen_avx_loop
 .Lstrlen_avx_found:
 	bsfq %rdx, %rdx
 	subq %rdi, %rax
@@ -353,6 +346,10 @@ __GI_strlen:
 	vzeroupper
 	ret
 
+	/* LAYOUT(STRLEN-SSE2-PIN): int3 fill, never reached (after a ret): the SSE2 path starts at
+	 * offset 0x220, as before STRING-KERNELS-ZEN1-MID moved the AVX2 loop to subsection 1 (the
+	 * assembler refuses if the code above grows past it). */
+	.org niji_machine_strlen + 0x220, 0xcc
 	/* SSE2 (STR-K1). Head: [s, s + 64) unaligned when it lies in s's page (page offset <=
 	 * 4032), else the aligned 64-byte group holding s, masked below s. Then the aligned group
 	 * g1 = (s & -64) + 64, then 128-byte aligned groups from (g1 + 64) & -128 (g1 or g1 + 64),
@@ -496,10 +493,78 @@ __GI_strlen:
 .Lstrlen_sse_head:
 	bsfq %rdx, %rax
 	ret
+
+	/* STRING-KERNELS-ZEN1-MID: the AVX2 fifth block's hit, the 128-byte loop and its locate step,
+	 * assembled after the SSE2 path. */
+	.subsection 1
+.Lstrlen_h128_hit:
+	subq %rdi, %rax
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lstrlen_h160_hit:
+	subq %rdi, %rax
+	leaq 96(%rax,%rdx), %rax
+	vzeroupper
+	ret
+	.p2align 4
+.Lstrlen_avx_loop:
+	vmovdqa (%rax), %ymm1
+	vpminub 32(%rax), %ymm1, %ymm1
+	vmovdqa 64(%rax), %ymm2
+	vpminub 96(%rax), %ymm2, %ymm2
+	vpminub %ymm1, %ymm2, %ymm3
+	vpcmpeqb %ymm0, %ymm3, %ymm3
+	subq $-128, %rax
+	/* PARITY-SCAN-AVX2: vptest is the any-match test (ZF set iff no byte compared equal), one
+	 * instruction for vpmovmskb + test: 9 per 128 bytes. */
+	vptest %ymm3, %ymm3
+	jz .Lstrlen_avx_loop
+	/* STRING-KERNELS-ZEN1-MID: locate block by block, one branch each (rax = the group's end):
+	 * a NUL in the group's first block costs 8 instructions to the return, 12 / 16 / 19 in the
+	 * later ones (the 64-byte half merge took 16 / 16 / 17 / 17). */
+	vpcmpeqb -128(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g0
+	vpcmpeqb -96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g32
+	vpcmpeqb -64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lstrlen_avx_g64
+	vpcmpeqb -32(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	leaq -32(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g0:
+	leaq -128(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g32:
+	leaq -96(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+.Lstrlen_avx_g64:
+	leaq -64(%rax,%rdx), %rax
+	subq %rdi, %rax
+	vzeroupper
+	ret
+	.subsection 0
+	/* The sizes run to the end of subsection 1, the section's end. */
+	.subsection 1
 	.size niji_machine_strlen, .-niji_machine_strlen
 #ifdef NIJI_EXPORT
 	.size __GI_strlen, .-__GI_strlen
 #endif
+	.subsection 0
 	.section .text.niji_machine_strcpy,"ax",@progbits
 
 /* The direct strcpy entry (STRCPY-SHORT-2, D-4.22): in the products this IS `strcpy` (second
@@ -2130,12 +2195,25 @@ __GI___rawmemchr:
 	vzeroupper
 	ret
 .Lraw_h128:
+	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch (a match at 128-159
+	 * bytes ends here, not in the peeled group and its locate step). SAFETY: a + 64 is aligned
+	 * and starts after checked bytes, before the asserted match. Then the sixth, a + 96, the
+	 * same way; a miss peels the group at (a + 128) & -128, in (a, a + 128]: after s, at or
+	 * before the next unchecked byte. */
+	vpcmpeqb 64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_h128_hit
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_h160_hit
 	/* PERF-STRNLEN-MID-2: the loop's first group, peeled as two 64-byte halves, so a match in
 	 * the first half is located without the second half's compares and the second half ends
 	 * in the loop's own branch (no jmp). The group at (a + 64) & -128 starts in (a - 64, a + 64]
 	 * after bytes with no match (SAFETY: aligned groups never leave their page, as the loop's).
 	 * The halves leave their compares in ymm1/ymm2 and ymm3/ymm4, as the loop's exit expects. */
-	addq $64, %rax
+	subq $-128, %rax
 	andq $-128, %rax
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpcmpeqb 32(%rax), %ymm0, %ymm2
@@ -2148,7 +2226,7 @@ __GI___rawmemchr:
 	subq $-128, %rax
 	vptest %ymm6, %ymm6
 	jz .Lraw_avx_align
-	addq $-64, %rax
+	addq $-128, %rax
 	jmp .Lraw_avx_hi
 .Lraw_pre:
 	/* ecx = s's page offset, from the entry test (SSE2-STRLEN), and ecx > 4032 (the compare at
@@ -2252,35 +2330,60 @@ __GI___rawmemchr:
 	vptest %ymm11, %ymm11
 	jz .Lraw_avx_loop
 	addq $-256, %rax
-	/* ymm9 = the first 128 bytes' fold; the compares are still in ymm1-ymm8. */
 	vptest %ymm9, %ymm9
 	jnz .Lraw_avx_lo
+	/* STRING-KERNELS-ZEN1-MID: the second 128 bytes, block by block (one branch each; the
+	 * 64-byte mask merges took one to three instructions more per block). */
 	subq $-128, %rax
 	vpmovmskb %ymm5, %edx
-	vpmovmskb %ymm6, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jnz .Lraw_avx_found
-	addq $64, %rax
+	bsfl %edx, %edx
+	jnz .Lraw_f0
+	vpmovmskb %ymm6, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_f32
 	vpmovmskb %ymm7, %edx
-	vpmovmskb %ymm8, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jmp .Lraw_avx_found
-	/* The compares of the 128 bytes at rax are in ymm1-ymm4: the mask of the first or the
-	 * second 64 bytes. */
+	bsfl %edx, %edx
+	jnz .Lraw_f64
+	vpmovmskb %ymm8, %edx
+	jmp .Lraw_f96
+	/* rax = a group's base, ymm1-ymm4 its four blocks' compares (a match in one of them). */
 .Lraw_avx_lo:
 	vpmovmskb %ymm1, %edx
-	vpmovmskb %ymm2, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
-	jnz .Lraw_avx_found
-	addq $64, %rax
+	bsfl %edx, %edx
+	jnz .Lraw_f0
+	vpmovmskb %ymm2, %edx
+	bsfl %edx, %edx
+	jnz .Lraw_f32
 .Lraw_avx_hi:
 	vpmovmskb %ymm3, %edx
-	vpmovmskb %ymm4, %r8d
-	shlq $32, %r8
-	orq %r8, %rdx
+	bsfl %edx, %edx
+	jnz .Lraw_f64
+	vpmovmskb %ymm4, %edx
+.Lraw_f96:
+	bsfl %edx, %edx
+	leaq 96(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f64:
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f32:
+	leaq 32(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_f0:
+	addq %rdx, %rax
+	vzeroupper
+	ret
+.Lraw_h128_hit:
+	leaq 64(%rax,%rdx), %rax
+	vzeroupper
+	ret
+.Lraw_h160_hit:
+	leaq 96(%rax,%rdx), %rax
+	vzeroupper
+	ret
 .Lraw_avx_found:
 	bsfq %rdx, %rdx
 	addq %rdx, %rax
@@ -2575,8 +2678,10 @@ __GI___rawmemchr:
  * [s + 16, s + 64) when n > 16 (MEMCHR-SSE2). Otherwise n <= 32 (AVX2) or 16 (SSE2) with that
  * vector inside s's page is one unaligned vector (STR-K3); else the head is the aligned
  * 64-byte group holding s, masked below s; then the aligned group
- * g1 = (s & -64) + 64 and 128-byte aligned groups from (g1 + 64) & -128, each loaded only if it
- * starts below r8 = s + n (saturated). SAFETY (D-4.14 page rule): n >= 1 makes s's page
+ * g1 = (s & -64) + 64 and aligned groups after it, each loaded only if it starts below
+ * r8 = s + n: SSE2, 128-byte groups from (g1 + 64) & -128; AVX2, from g1 + 64 a 64-byte group
+ * and a 128-byte group as needed to reach 256-alignment (no byte checked twice), then 256-byte
+ * groups (STRING-KERNELS-ZEN1-MID-2). SAFETY (D-4.14 page rule): n >= 1 makes s's page
  * readable, and the head never leaves it; an aligned group never spans two pages, and its first
  * byte lies in [s, s + n) after bytes that did not match, so the caller guarantees it. A match
  * found at or beyond s + n gives NULL. */
@@ -2657,34 +2762,27 @@ __GI_memchr:
 .Lmemchr_head_miss:
 	/* [s, s + 64) holds no match: NULL when n <= 64 (the head covered [s, s + n)). Else the
 	 * aligned group g1 = (s & -64) + 64 starts in (s, s + 64], below s + n, after bytes that did
-	 * not match: loaded with no end test (D-4.14 page rule), and a match there is checked as an
-	 * index from s (no end pointer to set up). */
+	 * not match: both of its blocks are loaded with no end test (D-4.14 page rule: an aligned
+	 * 64-byte group never spans two pages). STRING-KERNELS-ZEN1-MID-2: one block at a time,
+	 * one branch each (a match in g1 settles with no mask merge), and no re-check after:
+	 * .Lmemchr_avx_g2 continues at g1 + 64. r8 = s + n needs no saturation: the kernel's
+	 * n <= isize::MAX (strz::find_n, the gate above) and a user address is below 2^63, so the
+	 * sum stays below 2^64. */
 	cmpq $64, %rdx
 	jbe .Lmemchr_avx_none
 	movq %rdi, %rax
 	andq $-64, %rax
+	leaq (%rdi,%rdx), %r8
 	vpcmpeqb 64(%rax), %ymm0, %ymm1
-	vpcmpeqb 96(%rax), %ymm0, %ymm2
 	vpmovmskb %ymm1, %r9d
-	vpmovmskb %ymm2, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jz .Lmemchr_g1_miss
-	bsfq %r9, %r9
-	vzeroupper
-	leaq 64(%rax,%r9), %rax
-	movq %rax, %r9
-	subq %rdi, %r9
-	cmpq %rdx, %r9
-	jae .Lmemchr_none
-	ret
-.Lmemchr_g1_miss:
-	/* As .Lmemchr_avx_body after its first group: rax = g1, r8 = s + n (saturated). */
-	addq $64, %rax
-	movq %rdi, %r8
-	addq %rdx, %r8
-	movq $-1, %r9
-	cmovcq %r9, %r8
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_g1_hit0
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_g1_hit32
+	/* rax = g1 + 64: as .Lmemchr_avx_body after its first group. */
+	subq $-128, %rax
 	jmp .Lmemchr_avx_g2
 	/* STR-K3: 1 <= n <= 32 and [s, s + 32) inside s's page: one vector; a match counts only
 	 * below n (bsf's undefined target for a zero mask is never used: ZF is then set). */
@@ -2758,15 +2856,29 @@ __GI_memchr:
 	shlq $32, %r10
 	orq %r10, %r9
 	jnz .Lmemchr_avx_found
-.Lmemchr_avx_g2:
-	/* rax = g1; [s, g1 + 64) holds no match. */
 	addq $64, %rax
-	andq $-128, %rax
-	/* TIMING-N100-SCAN-64K: 256-byte groups, 256-aligned (SAFETY: an aligned group never spans
+.Lmemchr_avx_g2:
+	/* rax = g1 + 64 (64-aligned); [s, rax) holds no match; r8 = s + n.
+	 * TIMING-N100-SCAN-64K: 256-byte groups, 256-aligned (SAFETY: an aligned group never spans
 	 * two pages, 4096 being a multiple of 256; its first byte lies below r8 after bytes that did
-	 * not match). A 128-aligned rax that is not 256-aligned first takes one 128-byte group. */
+	 * not match). STRING-KERNELS-ZEN1-MID-2: rax reaches 256-alignment with no byte checked twice:
+	 * one 64-byte group when rax is not 128-aligned, then one 128-byte group when it is not
+	 * 256-aligned (each aligned to its size, so in one page, and loaded only below r8). Rounding
+	 * rax down to 128 instead re-checked g1 inside a 256-byte group (memchr_128 paid the loop
+	 * and its locate step for a match 64 bytes past g1). */
 	cmpq %r8, %rax
 	jae .Lmemchr_avx_none
+	testl $64, %eax
+	jz .Lmemchr_avx_g128
+	vpcmpeqb (%rax), %ymm0, %ymm1
+	vpcmpeqb 32(%rax), %ymm0, %ymm2
+	vpor %ymm1, %ymm2, %ymm3
+	vptest %ymm3, %ymm3
+	jnz .Lmemchr_avx_lo
+	addq $64, %rax
+	cmpq %r8, %rax
+	jae .Lmemchr_avx_none
+.Lmemchr_avx_g128:
 	testl $128, %eax
 	jz .Lmemchr_avx_loop
 	vpcmpeqb (%rax), %ymm0, %ymm1
@@ -2808,31 +2920,89 @@ __GI_memchr:
 	/* ymm9 = the first 128 bytes' fold; the compares are still in ymm1-ymm8. */
 	vptest %ymm9, %ymm9
 	jnz .Lmemchr_avx_lo
-	subq $-128, %rax
+	/* STRING-KERNELS-ZEN1-MID-2: the match is in the second 128 bytes (ymm5-ymm8); located
+	 * block by block, one branch each (the 64-bit mask merges cost 5 more per 64 bytes). */
 	vpmovmskb %ymm5, %r9d
-	vpmovmskb %ymm6, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jnz .Lmemchr_avx_found
-	addq $64, %rax
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit128
+	vpmovmskb %ymm6, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit160
 	vpmovmskb %ymm7, %r9d
-	vpmovmskb %ymm8, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jmp .Lmemchr_avx_found
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit192
+	vpmovmskb %ymm8, %r9d
+	bsfl %r9d, %r9d
+	leaq 224(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
 .Lmemchr_avx_lo:
-	/* The compares of the 128 bytes at rax are in ymm1-ymm4: the mask of the first or the
-	 * second 64 bytes. */
+	/* The compares of the bytes at rax are in ymm1-ymm4 (the 128-byte group, the loop's first
+	 * 128 bytes) or ymm1-ymm2 (the 64-byte group, whose match is then in one of the two: the
+	 * ladder ends there). Block by block, one branch each; a pointer at or past r8 = s + n is
+	 * outside the region (and so is every later match). */
 	vpmovmskb %ymm1, %r9d
-	vpmovmskb %ymm2, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
-	jnz .Lmemchr_avx_found
-	addq $64, %rax
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit0
+	vpmovmskb %ymm2, %r9d
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit32
 	vpmovmskb %ymm3, %r9d
-	vpmovmskb %ymm4, %r10d
-	shlq $32, %r10
-	orq %r10, %r9
+	bsfl %r9d, %r9d
+	jnz .Lmemchr_avx_hit64
+	vpmovmskb %ymm4, %r9d
+	bsfl %r9d, %r9d
+	leaq 96(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit0:
+	addq %r9, %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit32:
+	leaq 32(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_g1_hit0:
+	/* From .Lmemchr_head_miss: rax = s & -64, the match in g1's first block. */
+.Lmemchr_avx_hit64:
+	leaq 64(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_g1_hit32:
+	leaq 96(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit128:
+	leaq 128(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit160:
+	leaq 160(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
+.Lmemchr_avx_hit192:
+	leaq 192(%rax,%r9), %rax
+	vzeroupper
+	cmpq %r8, %rax
+	jae .Lmemchr_none
+	ret
 .Lmemchr_avx_found:
 	/* A pointer from here: at or past r8 = s + n (saturated) is outside the region. */
 	bsfq %r9, %r9
@@ -4624,7 +4794,13 @@ niji_machine_fill_erms:
 	.type niji_machine_copy_avx2, @function
 	.globl niji_machine_move_avx2
 	.type niji_machine_move_avx2, @function
+	/* The hidden second label: the copy entry (machine/fold.S `.Lmove_long`) tail-jumps here
+	 * directly (no PLT hop through the exported name), after its NULL tests and span test. */
+	.globl niji_machine_move_avx2_entry
+	.hidden niji_machine_move_avx2_entry
+	.type niji_machine_move_avx2_entry, @function
 	.p2align 6
+niji_machine_move_avx2_entry:
 niji_machine_copy_avx2:
 niji_machine_move_avx2:
 	vmovdqu (%rsi), %ymm4			/* the first 32 bytes */
@@ -4888,20 +5064,24 @@ niji_machine_fill_avx2:
 	leaq -128(%r9), %r10			/* the last 128 bytes start here (n >= 128: not below dst) */
 	cmpq %r10, %rcx
 	ja .Lfill_ends
-	/* MEMSET-4K-LOOP: k = (r10 - rcx) / 128 + 1 whole steps; r11 = the end of the last one, rcx the
-	 * negative offset -128 * k from it, so the loop counts rcx up to zero (one add, one branch). */
-	movq %r10, %r11
-	subq %rcx, %r11
-	andq $-128, %r11
-	leaq 128(%rcx,%r11), %r11
-	subq %r11, %rcx
+	/* MEMSET-4K-LOOP: k = (r10 - rcx) / 128 + 1 whole steps; rdx = the end of the last one, rcx the
+	 * negative offset -128 * k from it, so the loop counts rcx up to zero (one add, one branch).
+	 * STRING-KERNELS-ZEN1-MID-2: rdx (n is no longer needed) as the base and an 8-bit immediate
+	 * keep the loop at 29 bytes (two-byte VEX prefixes; r11 needed three), so from a 16-byte
+	 * aligned label its fused sub/jnz neither crosses nor ends on a 32-byte boundary and the JCC
+	 * padding (D-4.67) puts no NOP inside the loop (it had one per 128 bytes). */
+	movq %r10, %rdx
+	subq %rcx, %rdx
+	andq $-128, %rdx
+	leaq 128(%rcx,%rdx), %rdx
+	subq %rdx, %rcx
 	.p2align 4
-.Lfill_128:					/* the whole steps, 128 bytes at r11 + rcx each */
-	vmovdqa %ymm0, (%r11,%rcx)
-	vmovdqa %ymm0, 32(%r11,%rcx)
-	vmovdqa %ymm0, 64(%r11,%rcx)
-	vmovdqa %ymm0, 96(%r11,%rcx)
-	addq $128, %rcx
+.Lfill_128:					/* the whole steps, 128 bytes at rdx + rcx each */
+	vmovdqa %ymm0, (%rdx,%rcx)
+	vmovdqa %ymm0, 32(%rdx,%rcx)
+	vmovdqa %ymm0, 64(%rdx,%rcx)
+	vmovdqa %ymm0, 96(%rdx,%rcx)
+	subq $-128, %rcx
 	jnz .Lfill_128
 .Lfill_ends:					/* fewer than 128 bytes left from rcx: the last 128 */
 	vmovdqu %ymm0, (%r10)

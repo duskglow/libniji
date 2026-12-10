@@ -432,7 +432,21 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
     ];
     let mut dirs = [0usize; 2];
     for (c, t) in configs.iter().enumerate() {
+        // D-4.72 (STRING-KERNELS-ZEN1-MID-5): the decision writes the copy entry's span word from
+        // its own AVX2 choice and window. A forced build and window first leave another value in
+        // the word (on an AVX2 host), so a decision that skips the write or reads a stale flag or
+        // window fails here.
+        let f = niji_boundary::cpu::features_cached();
+        let erms = f.erms() && t.erms.unwrap_or(true);
+        let window = niji_boundary::cpu::avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold);
+        let span = niji_boundary::cpu::move_span(niji_boundary::cpu::avx2_wanted(&f, t), window);
+        // The window first, then the build: the build's own write puts the forced window's span in
+        // the word whatever the decision's write path does.
+        selftest::set_erms(span != niji_boundary::cpu::move_span(true, niji_boundary::cpu::AVX2_ERMS_NARROW));
+        selftest::set_kernel_avx2(true);
         niji_boundary::cpu::init_with(t);
+        assert_eq!(niji_boundary::cpu::avx2(), niji_boundary::cpu::avx2_wanted(&f, t), "config {c}");
+        assert_eq!(selftest::move_span_word(), span, "the span word the decision writes, config {c}");
         for n in COPY_SIZES.iter().copied().chain([16_383, 16_384, 16_385]) {
             // Every alignment pair below 16 KiB; at 16 KiB a few (they share the code paths).
             let w = if n < 16_384 { 64 } else { 3 };
@@ -456,6 +470,31 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
         }
     }
     assert!(dirs[0] > 0 && dirs[1] > 0, "both copy directions reached: {dirs:?}");
+    // STRING-KERNELS-ZEN1-MID-5: the static start's `decide` keeps an earlier (default) decision
+    // only when the tunables set none of the fields `init_with` reads; each such field re-decides.
+    use niji_boundary::cpu::{decide, sets_cpu_paths};
+    assert!(!sets_cpu_paths(&Tunables::default()));
+    assert!(!sets_cpu_paths(&Tunables::parse(b"glibc.malloc.check=0", false)), "a tunable outside the CPU paths");
+    let fields = [
+        Tunables { avx2: Some(false), ..Tunables::default() },
+        Tunables { erms: Some(false), ..Tunables::default() },
+        Tunables { fma: Some(false), ..Tunables::default() },
+        Tunables { rep_movsb_threshold: Some(4096), ..Tunables::default() },
+        Tunables { rep_stosb_threshold: Some(4096), ..Tunables::default() },
+    ];
+    for (i, t) in fields.iter().enumerate() {
+        assert!(sets_cpu_paths(t), "CPU tunable field {i}");
+    }
+    // A kept decision keeps a forced ERMS bit; a new decision would put the CPU's back both times.
+    let other = Tunables::parse(b"glibc.malloc.check=0", false);
+    niji_boundary::cpu::init_with(&Tunables::default());
+    selftest::set_erms(true);
+    let with_erms = decide(&other);
+    selftest::set_erms(false);
+    assert_ne!(decide(&other), with_erms, "the decision stands");
+    decide(&fields[0]);
+    assert!(!niji_boundary::cpu::avx2(), "an AVX2 tunable after a default decision re-decides");
+    niji_boundary::cpu::init_with(&Tunables::default());
     // memmove with overlap at the same sizes (from 129 bytes it takes the AVX2 copy, MEM-BULK).
     for n in COPY_SIZES {
         for shift in [1usize, 31, 32, 33, 64, 200] {
@@ -493,8 +532,15 @@ fn memchr_finds_the_first_match_inside_the_bound_at_every_alignment_length_and_p
     let rescans = selftest::rescans();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
-        let mut buf = vec![0u8; 64 + 700 + 64];
-        for align in 0..64 {
+        // Offsets from a page-aligned base: every residue mod 64, and two in each other quarter
+        // of 256. The AVX2 path steps from (s & -64) + 128 to a 256-aligned address with a
+        // 64-byte group, a 128-byte group, both or neither, chosen by s mod 256: each choice is
+        // taken at some offset whatever address the allocator returns. Page offsets past 4032
+        // take the masked head instead (its aligned group, then the same steps); the region
+        // continues into the next page of the buffer.
+        let mut buf = vec![0u8; 4096 + 4096 + 700 + 64];
+        let base = buf.as_ptr().align_offset(4096);
+        for align in (0..64).chain([64, 97, 128, 161, 192, 255, 4033, 4064, 4095]).map(|off| base + off) {
             for n in (0..=300).chain(BOUNDED_LENGTHS) {
                 // The target byte everywhere outside the region: a load outside it would match.
                 buf.fill(b'#');
@@ -1237,14 +1283,16 @@ fn first(buf: &[u8], from: usize, c: u8) -> Option<usize> {
 }
 
 #[test]
-fn terminator_scanners_match_a_byte_loop_for_every_length_to_512_and_alignment() {
+fn terminator_scanners_match_a_byte_loop_for_every_length_to_768_and_alignment() {
     // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, STR-K1). Every byte value 1..=255 appears in the
     // strings (the SSE2 loop folds blocks with an unsigned minimum: high bytes must not hide a
     // zero), zero bytes sit before the start (the head must mask them), and the bounds cover
     // every group edge around the terminator.
     let _g = level();
     let rescans = selftest::rescans();
-    const N: usize = 512;
+    // 768 (STRING-KERNELS-ZEN1-MID): past the head, the peeled and the aligned 128-byte groups, the AVX2
+    // rawmemchr loop's 256-byte group reaches its second half (located block by block) only above ~450 B.
+    const N: usize = 768;
     let mut buf = vec![0u8; 64 + N + 128];
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -1961,6 +2009,18 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         assert_eq!(niji_boundary::cpu::erms_large_window(true, true, Some(4096)), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(true, false, None), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(false, true, None), 65_537);
+        // STRING-KERNELS-ZEN1-MID-3: the copy entry's AVX2 span (sizes 257 up to the window's start
+        // or 64 KiB + 1, less 257), 0 without the AVX2 build or below a 258-byte window start.
+        let span = niji_boundary::cpu::move_span;
+        assert_eq!(span(true, (usize::MAX, 0)), 65_280);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4096 - 257);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_NARROW), 16_384 - 257);
+        assert_eq!(span(true, (258, 65_537)), 1);
+        assert_eq!(span(true, (257, 65_537)), 0);
+        assert_eq!(span(true, (100, 65_537)), 0);
+        assert_eq!(span(true, (70_000, 65_537)), 65_280, "an empty window");
+        assert_eq!(span(false, (usize::MAX, 0)), 0);
+        assert_eq!(selftest::move_span_word(), 0, "the live word with the SSE2 build, erms {erms}");
         for n in [0usize, 1, 128, 65_537, 1 << 20] {
             assert_ne!(selftest::bulk_move_kernel(base + 8, base, n), "avx2", "move {n} erms {erms}");
             assert_eq!(selftest::bulk_move_kernel(base + 8, base, n), "checked", "move {n} erms {erms}");
@@ -1969,6 +2029,8 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         if has_avx2 {
             selftest::set_kernel_avx2(true);
             assert_eq!(selftest::bulk_move_kernel(base + 8, base, 4096), "avx2");
+            // The live span word follows the build and the forced window (narrow: 16 KiB).
+            assert_eq!(selftest::move_span_word(), if erms { 16_384 - 257 } else { 65_280 }, "the live span word, erms {erms}");
             // MEMCPY-POLICY-2: the `rep movsb` window of the AVX2 range (forced ERMS: the narrow
             // class window, 16 KiB up to 20 KiB), disjoint copies whose addresses agree modulo 64.
             for n in [16_383usize, 16_384, 16_448, 20_416, 20_479, 20_480] {
