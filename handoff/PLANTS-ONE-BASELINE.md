@@ -26,6 +26,14 @@ byte for byte, equal tags), never through the cache key; land D-X.216 as is.
   SO-MUTANT-PRODUCTS recorded that plant as surviving in every run before and after; not this change.
 - Premise recheck: the warm baseline `so` on keke is now 241 s (one build, nothing beside it) against the premise's
   341 s median; the saving is still one such build per run whose copies all read the products.
+- Next moved again during the run (XTASK-PLANT-BUILD-OPT, a2a79984d: filtered `cargo test -p xtask` commands tried
+  with xtask's tests unoptimised). Second merge `ce3fb5796`: both blocks sit at the top of `run_copy`'s baseline loop
+  and do not overlap (the restore only for the product build, the unoptimised try only for a command); kept both,
+  docs/plants.md keeps both paragraphs. On it: precheck GREEN, direct gate `plants-one-baseline-3-gate-2` rc 0, plants
+  `plants-one-baseline-3-plants-3` 6 of 6 CAUGHT (the same six). These are the jobs of the final head; the first gate and plants
+  above and the narrow probe ran on the first merge.
+- `plants-one-baseline-3-plants-2` was refused at once (the results copy had two stray log lines at its top; fixed in
+  bdd6c8a8e); superseded.
 - `plants-one-baseline-3-measure` (measure.plants) was stopped by me after 2 min: its commands do not narrow, so it
   proved less than the narrow probe; superseded.
 
