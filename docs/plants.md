@@ -139,8 +139,8 @@ test`s of named `--test` targets only, the tool reads each target and the files 
 tool); a unit test, another command or a target that names `conformance` is unsure, and unsure is the full build. The
 other products stay as the baseline built them; the partial set lists them in `target/niji/.products-baseline` and
 its manifest's profile line names the set, so it is never imported or cached. The command runs under a read watcher
-on `target/niji` (`tools/so_reads.py`): a command that opens a product the partial build left, or that could not be
-watched, is not judged on that run. The plant's line says so (`its command (rc N) read 1 product(s) left from the
+on `target/niji` (`tools/so_reads.py`): a command that opens a product the partial build left (or a file the watcher
+could not place), or that could not be watched, is not judged on that run. The plant's line says so (`its command (rc N) read 1 product(s) left from the
 baseline (libm.so.6): the products rebuilt in full with the mutant ... and the command run again`), and its verdict
 is the second run's. A traced plant, a copy whose products hold an earlier mutant and a baseline that is not a
 finished full set of this build always rebuild in full.
