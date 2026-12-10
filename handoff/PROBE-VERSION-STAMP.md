@@ -1,7 +1,7 @@
 # PROBE-VERSION-STAMP handoff (2026-12-10)
 
 Branch task/probe-version-stamp (from origin/next 611a2680a). Code commit f4dfcd56d. Status: COMPLETE once the gate
-job probe-version-stamp-gate-3 (keke, role r1) is green (pending at hand-back; probe-version-stamp-gate was terminated and -gate-2 was stopped by me, both while still queued, before any test ran; -gate-2 was stopped because the tests moved into probe_client.rs after handback-check flagged a new test binary).
+job probe-version-stamp-gate-4 (keke, role r1) is green (pending at hand-back; probe-version-stamp-gate was terminated and -gate-2 and -gate-3 were stopped by me, both while still queued, before any test ran; -gate-2 was stopped because the tests moved into probe_client.rs after handback-check flagged a new test binary).
 
 ## Done
 - tools/probe/remote.sh: `--install` writes `~/bin/probe.stamp` = `git hash-object --no-filters tools/probe/probe`
