@@ -1134,9 +1134,6 @@ fn build_closures(root: &Path, crates: &[Crate], nodes: &[Node]) -> BTreeMap<Str
     out
 }
 
-/// Whether a test target's text (its source and the support files it names) uses the products, so they are built
-/// before it runs. `join("niji")`: the products directory under the target dir, as the ld tests that run the built
-/// `ld.so` name it (`target().join("niji").join(Native::INTERP)`).
 /// SO-MUTANT-PRODUCTS: the product groups (`so::GROUPS`) a test's text names beyond libc, which every set holds:
 /// the interpreter (`INTERP`, `ld-linux`, `ld.so`), libm (`libm`, `-lm`), the placeholder libraries and libresolv,
 /// the tools. `None` when the text names the whole products directory to a program that may read any of them
@@ -1161,6 +1158,9 @@ pub fn products_named(text: &str) -> Option<crate::so::Products> {
     Some(crate::so::Products(set))
 }
 
+/// Whether a test target's text (its source and the support files it names) uses the products, so they are built
+/// before it runs. `join("niji")`: the products directory under the target dir, as the ld tests that run the built
+/// `ld.so` name it (`target().join("niji").join(Native::INTERP)`).
 pub fn names_products(text: &str) -> bool {
     text.contains("target/niji")
         || text.contains("join(\"niji\")")

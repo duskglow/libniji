@@ -1459,9 +1459,10 @@ pub(crate) enum Group {
 pub struct Products(pub(crate) BTreeSet<Group>);
 
 impl Products {
-    /// `libc,ld`: names of [`GROUPS`], comma-separated; an unknown or empty name is an error.
+    /// `libc,ld`: names of [`GROUPS`], comma-separated; an unknown or empty name is an error. Every set holds libc:
+    /// the other products link against it, so a set that kept the full build's libc would build them on a stale one.
     pub fn parse(text: &str) -> Result<Products, String> {
-        let mut set = BTreeSet::new();
+        let mut set = BTreeSet::from([Group::Libc]);
         for name in text.split(',') {
             let Some((_, g, _)) = GROUPS.iter().find(|(n, _, _)| *n == name) else {
                 let known: Vec<&str> = GROUPS.iter().map(|(n, _, _)| *n).collect();
