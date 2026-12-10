@@ -53,8 +53,8 @@ pub(crate) fn bounded(what: &str, value: u64, bound: u64, detail: &str) {
 
 /// The body of [`bounded`]'s line.
 pub(crate) fn bounded_line(test: &str, what: &str, value: u64, bound: u64, detail: &str) -> String {
-    let room = i128::from(bound) - i128::from(value);
-    let hundredths = if bound == 0 { 0 } else { room * 10_000 / i128::from(bound) };
+    let room = i128::from(bound).saturating_sub(i128::from(value));
+    let hundredths = room.saturating_mul(10_000).checked_div(i128::from(bound)).unwrap_or(0);
     let sign = if hundredths < 0 { "-" } else { "" };
     let (whole, frac) = (hundredths.abs() / 100, hundredths.abs() % 100);
     let tail = if detail.is_empty() { String::new() } else { format!("; {detail}") };
