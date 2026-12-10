@@ -1,0 +1,20 @@
+{
+  "task": "HOT-TEXT-PRODUCTS-COST",
+  "result": "hot_text_products' long test (147 s main / 94 s native CI medians) is 85% four gdb traces (75.6 of 88.5 s on keke; 26-27 G instr each vs 0.45 G untraced), not its pad phases (12.8 s). Build-once fails; split passes only by tail wall (approx -2.9 min per gate where it is the tail); native-only fails; new measure-first brief on the tracer's cost.",
+  "branch": "task/hot-text-products-cost",
+  "head": "5ce2f1e7f",
+  "jobs": [{"host": "keke", "label": "hot-text-products-cost-counts"}],
+  "rulings": [
+    {"item": "Does tail wall (the step's critical path where the target is its tail) count toward the brief's '>= 2 step-min per gate'? By the trend's CPU-share step-min, no change confined to the long test can pass (the whole test is 1.6 step-min per gate).", "recommendation": "Accept tail wall for single serial tests and submit HOT-TEXT-TRACE-SPLIT (test file only, nothing checked less). Submit HOT-TRACER-COST either way."},
+    {"item": "Candidate 3: run only harness-dependent hot_text_products tests in the native pass", "recommendation": "Do not pursue: fault-count tests of this target failed in pass 2 only 12 times (TEST-REDUNDANCY-AUDIT T5). After the split, dropping the 4 trace tests from pass 2 saves about 80 native test-s, 0.5 step-min, below the rule."}
+  ],
+  "informational": [
+    "init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_trace took 519-540 s in 4 of the last 13 CI main passes (ci-gate-37f164a30-1796898357, 855545555-1796900181, c664c66d1-1796902537, f05720426-1796908386), 8-13 s otherwise; passed every time. Bimodal: a wait, not work (+520 test-s each time).",
+    "GATE-TREND step-min is CPU share (test-s x host factor) and under-counts a single long serial test in small gates; in 1-3 target gates the long test is the `test -p niji` step (mei 116 s step vs 107-147 s test).",
+    "Story gate logs keep failing tests only, so per-test times for small selections are not recorded anywhere."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "planning: measurement and two briefs; nothing lands", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
