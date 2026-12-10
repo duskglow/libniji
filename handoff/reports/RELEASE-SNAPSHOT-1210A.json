@@ -1,0 +1,26 @@
+{
+  "task": "RELEASE-SNAPSHOT-1210A",
+  "result": "COMPLETE: snapshot-ready at ff1a0bf92ee34c14875a54ceec69833dc6eb1553 (snapshot 2026-12-10.1: 114 pass, 0 fail, 0 new, 40 recorded; A-62..A-66; staged 12/12 OK; Yohane probes pass)",
+  "branch": "task/release-snapshot-1210a",
+  "head": null,
+  "jobs": [{"host": "mei", "label": "release-snapshot-1210a-gate"}],
+  "rulings": [
+    {"item": "A-66 (diffutils am_cv_filesystem_timestamp_resolution, class 2.41-only) is a standing entry (no serial, row-added|row-removed), like A-33/A-34 under owner #9128: the same timing-spread row, which changes class when only a reference side moves (s239 0.2 -> 0.1; libniji 0.1 and stock 2.41 0.2 unchanged)", "recommendation": "confirm standing; otherwise scope it to serial 2026-12-10.1 and expect a row-removed NEW when the row leaves"}
+  ],
+  "informational": [
+    "Start-up on both CPU classes: every libniji row 21.3k-26.7k fewer user instructions and 2-3 fewer user page faults at 2026-12-10.1 (pie0 Zen 1 155637 -> 134332, faults 51 -> 48), system calls unchanged, 2026-12-09.2's products unchanged in the same runs: the libraries (LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4, DYN-START-FAULTS-REST) (A-63, A-64)",
+    "mint asprintf row 2/2 -> 1/1 allocations in all 5 link modes, now equal to stock (PRINTF-ONE-ENGINE-2) (A-65); at the next snapshot changed_from_previous goes 5 -> 0 (a NEW line again)",
+    "x87 hyperbolic smoke (ruling #9718): libniji within 0.42 ulp of the exact value on all 34 lines (stock trixie up to 1.58 ulp); 6 lines differ from stock, worst 2 ulp (tanhl 0.5L), information only; domain lines identical to stock",
+    "13 steps end rc 1 as at 2026-12-09.2 (hp4 yb9 yb10 gn g14b g14bstock ystage2cmp fp dlcd drp drp-ref yhc y14); the verdict passes them",
+    "Shift 1's handoff said cdiff differing went 0 -> 4; that compared the rerun subset's TOTAL line with the main one. Main TOTAL differing 97 -> 99 (2.41-only 1 -> 4), rerun subset 6 -> 4"
+  ],
+  "refused": [
+    "a heredoc in a Bash command (cat >> allowed.toml <<EOF): refused by the hook (owner policy); used the Edit tool instead"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-10.1 (printf, scanf, loader object record, heap growth in place) validated and staged for Yohane", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Zen 1, snapshot startup step (2026-12-09.2 -> 2026-12-10.1)", "before": 155637, "after": 134332, "unit": "instr", "measured": true},
+    {"kind": "faults", "what": "dynamic start-up pie0 user page faults, Zen 1, snapshot startup step", "before": 51, "after": 48, "unit": "faults", "measured": true},
+    {"kind": "accuracy", "what": "x87 sinhl/coshl/tanhl/asinhl/acoshl/atanhl smoke, worst error vs exact value (libniji dyn+static; stock trixie 1.58)", "before": 0.42, "after": 0.42, "unit": "ulp", "measured": true}
+  ]
+}

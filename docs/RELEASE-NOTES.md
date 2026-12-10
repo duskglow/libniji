@@ -3,10 +3,83 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-09.1` below.
+snapshot's list is in `snapshot-2026-12-09.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-second pre-release, 2026-12-09 (`snapshot-2026-12-09.2`)
+
+This is the fifty-second public pre-release. `main` is promoted to commit `e0eb6cee`, tagged `snapshot-2026-12-09.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-09.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-09.1).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries much faster x87 hyperbolic functions and a smaller heap
+footprint.
+
+### Summary
+
+- **x87 hyperbolic functions about 50 to 100 times cheaper.** `sinhl`, `coshl`, `tanhl`, `asinhl`, `acoshl` and
+  `atanhl` are now built on the shared exponential and logarithm cores with one rounding test, instead of a slow
+  general path. User instructions per call: `sinhl` 42,532 to 879, `coshl` 42,505 to 801, `tanhl` 49,376 to 843,
+  `asinhl` 86,588 to 841, `acoshl` 82,256 to 1,054, `atanhl` 76,148 to 965. They were checked on 24 million calls
+  across the 4 rounding modes with no mismatch. On this snapshot's smoke test they are correctly rounded on every
+  line (at most 0.42 ulp from the exact value); stock trixie is up to 1.58 ulp off on the same inputs, so a few
+  results differ from stock by up to 2 ulp, with libniji the closer one.
+- **Smaller heap footprint.** The heap's per-class bookkeeping is sized by need and kept out of band. Static page
+  faults on Skylake-SP: `ls -l` in `en_US.UTF-8` 3,004 to 2,764, `ls -lR` 2,784 to 2,554, `du` 2,934 to 2,884,
+  `sed` 237 to 227, with no more instructions.
+
+Other changes:
+
+- A test of `regcomp` running out of memory now states its size bound instead of assuming one.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261209.2+e0eb6cee94f1`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261209.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261209.2-1.dsc`, with `niji_2.39+niji20261209.2.orig.tar.xz` and
+  `niji_2.39+niji20261209.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-09.1, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | same result as 12-09.1: no difference |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, x87 hyperbolic functions | pass on these packages |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical |
+
+### Known limitations
+
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the kernel
+  release. A filter that allows `clone` but kills `uname` would stop thread creation.
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- `dlopen` with `RTLD_NOLOAD` of a library that is not loaded returns `NULL` without a `dlerror` message.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: fifty-first pre-release, 2026-12-09 (`snapshot-2026-12-09.1`)
 
