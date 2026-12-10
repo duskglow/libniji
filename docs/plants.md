@@ -206,7 +206,9 @@ id | path | pattern | cmd
   of build per mutant (two plants each, Haswell-EP) with `--release`, 18 CPU s and 10 s in the dev profile (which builds `niji`, `niji-boundary` and
   `niji-math` at opt-level 2 with debug assertions), and 82 to 94 CPU s and 26 to 35 s in a release profile without LTO, with 16
   codegen units and incremental builds; all three caught the mutant. The tool prints `WARN-RELEASE` for a plant whose
-  command uses `--release`, `-r` or `--profile release`, and repeats it in the hand-back WARN list.
+  command uses `--release`, `-r` or `--profile release`, and repeats it in the hand-back WARN list. The dev profile keeps overflow checks on, so a mutant may fail its test
+  earlier with `attempt to ... with overflow` instead of the assertion a `--release` run showed: name both in `msg:`
+  (one of the 13 replayed LIBM-LD-HEADS-ON-CORES plants did this).
 - The last field:
   - `msg:<regex>` (a `grep -E` regular expression): the failing test or message the plant must produce. Name the
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).

@@ -20,4 +20,4 @@ ldheads-ln1p-one | crates/math/src/wide_int_el.rs | lit:((m >> 1) + one, e + 1) 
 ldheads-sqrt-odd | crates/math/src/wide_core.rs | lit:(a.m >> 1, a.e + 1) // one bit dropped ==> (a.m >> 1, a.e - 1) // one bit dropped | cargo test -p niji-math --lib -- wide_core::tests | msg:(Asinh|Acosh) F80
 ldheads-add-align | crates/math/src/wide_core.rs | lit:lo.m.checked_shr(d + 1) ==> lo.m.checked_shr(d + 2) | cargo test -p niji-math --lib -- wide_core::tests | msg:F80
 ldheads-minus-one | crates/math/src/wide_core.rs | lit:1..=63 => norm(false, (s << e) - 1, 0) ==> 1..=63 => norm(false, s << e, 0) | cargo test -p niji-math --lib -- wide_core::tests | msg:left == right
-ldheads-one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --lib -- wide_core::tests | msg:left == right
+ldheads-one-minus | crates/math/src/wide_core.rs | lit:Some(norm(false, (1u128 << sh) - s, e)) ==> Some(norm(false, (1u128 << sh) - s - 1, e)) | cargo test -p niji-math --lib -- wide_core::tests | msg:(left == right|shift left with overflow)
