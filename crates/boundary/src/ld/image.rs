@@ -9,7 +9,7 @@ use niji_ld::arch::{Arch, Native};
 use niji_ld::program;
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{Checked, Refusal};
-use niji_ld::search::{self, PathBuf};
+use niji_ld::search;
 use niji_ld::{boot, elf, map, start};
 use crate::{conv, raw};
 use super::debug;
@@ -264,6 +264,19 @@ fn arena_take(len: usize) -> Option<usize> {
             Err(now) => from = now,
         }
     }
+}
+
+/// `len` zero-filled bytes of [`ARENA`] never handed out before, kept for the process (the start's
+/// path store, [`super::table::PathStore::at_start`]); `None` when the arena has no room.
+pub(super) fn arena_bytes(len: usize) -> Option<&'static mut [u8]> {
+    let at = arena_take(len)?;
+    // UNSAFE(slice): a range of the scratch arena, handed out once.
+    #[allow(unsafe_code)]
+    // SAFETY: [at, at + len) lies inside `ARENA` (`arena_take` checked the end), a static of atomic words
+    // (writes through its address allowed) never read or written as words; `ARENA_USED` moves back only
+    // over given-up bytes (`arena_give_back`), so no slice in use covers these; they are zero (never
+    // handed out, or zeroed when given back) and live for the process.
+    Some(unsafe { conv::bytes_at_mut(at, len) })
 }
 
 /// `len` (> 0) zero-filled read-write bytes, never used before: (address, the length to unmap after
@@ -1176,8 +1189,9 @@ pub(super) fn read_cache() -> Option<(&'static [u8], Cache<'static>)> {
     if super::state::cache_inhibited() {
         return None;
     }
-    let mut path = PathBuf::default();
-    let (f, fd) = if search::prefixed(search::CACHE_FILE, &mut path) { path.c_str().and_then(open_whole) } else { None }?;
+    // The path joined when the loader was built: no path buffer in this frame, which a start's
+    // search reaches at its deepest (DYN-START-FAULTS-LOADER).
+    let (f, fd) = open_whole(search::CACHE_PATH)?;
     let _ = crate::ffi_sys::niji_sys_close(fd);
     let parsed = Cache::parse(f);
     if parsed.is_none() {

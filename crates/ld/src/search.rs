@@ -91,6 +91,37 @@ pub const LIBDIR: &str = match option_env!("NIJI_LIBDIR") {
     None => "lib",
 };
 
+/// [`CACHE_FILE`]'s path ([`prefixed`]'s join) with its NUL, made when the loader is built: a search
+/// that reaches the cache opens it below the search's own frame, the start's deepest call chain, where
+/// a [`PathBuf`] to build it would be 4 KiB more stack (DYN-START-FAULTS-LOADER).
+pub const CACHE_PATH: &[u8] = &CACHE_PATH_C;
+
+const CACHE_PATH_C: [u8; joined_len(PREFIX, CACHE_FILE)] = joined(PREFIX, CACHE_FILE);
+const _: () = assert!(CACHE_PATH_C.len() <= PATH_MAX, "the cache's path is longer than PATH_MAX");
+
+/// `<prefix>/<libdir>` ([`own_lib`]'s directory, no NUL), made when the loader is built: the last
+/// directory a search under a prefix other than `/` tries, without a second [`PathBuf`] in the
+/// search's frame (DYN-START-FAULTS-LOADER).
+pub const OWN_LIB_DIR: &[u8] = &OWN_LIB_DIR_C;
+
+// `joined` without room for the NUL: the bytes of the join only.
+#[allow(clippy::arithmetic_side_effects)]
+const OWN_LIB_DIR_C: [u8; joined_len(PREFIX, slashes_trimmed(LIBDIR.as_bytes())) - 1] = joined(PREFIX, slashes_trimmed(LIBDIR.as_bytes()));
+const _: () = assert!(OWN_LIB_DIR_C.len() < PATH_MAX, "libniji's library directory is longer than PATH_MAX");
+
+/// `s` without its leading and trailing `/`s (as `str::trim_matches('/')`, which [`own_lib`] uses).
+// Evaluated only when the loader is built (OWN_LIB_DIR_C): an index out of range or an overflow is a build error.
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+const fn slashes_trimmed(mut s: &[u8]) -> &[u8] {
+    while !s.is_empty() && s[0] == b'/' {
+        s = s.split_at(1).1;
+    }
+    while !s.is_empty() && s[s.len() - 1] == b'/' {
+        s = s.split_at(s.len() - 1).0;
+    }
+    s
+}
+
 /// The longest path the loader builds (Linux `PATH_MAX`, NUL included); a longer candidate is skipped.
 pub const PATH_MAX: usize = 4096;
 
@@ -472,6 +503,5 @@ pub fn search<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open
     if PREFIX == "/" {
         return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, try_open));
     }
-    let mut dir = PathBuf::default();
-    own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, try_open)
+    in_dir(OWN_LIB_DIR, name, ctx, &mut path, try_open)
 }

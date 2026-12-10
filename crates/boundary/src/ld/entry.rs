@@ -68,6 +68,16 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     }
     let at = tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET);
     let size = niji_rt::thread::RSEQ_SIZE;
+    // The area's first word written (with the zeros it holds) before the kernel's registration
+    // reads and then writes it: one write fault for its untouched page, not two
+    // (DYN-START-FAULTS-LOADER).
+    // UNSAFE(slice): the initial thread's rseq area (zero-filled, writable).
+    #[allow(unsafe_code)]
+    // SAFETY: `at` is the rseq area inside the TLS area `map_area` mapped private and read-write for the
+    // process, the word's 8 bytes inside it (the area is `RSEQ_SIZE` bytes); only this thread exists and no
+    // reference to the area is live while the word is written.
+    let mut mem = unsafe { conv::ctext() };
+    mem.set_word(at, 0, 0);
     let ok = crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) == 0;
     if !ok {
         return 0;

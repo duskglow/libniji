@@ -494,7 +494,7 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     if cw != X87_DEFAULT_CONTROL {
         CSys.set_x87_control(cw);
     }
-    let secure = process::secure();
+    let secure = process::secure_at_start();
     crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| crate::heap::tunables_from_start(v, secure)));
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
