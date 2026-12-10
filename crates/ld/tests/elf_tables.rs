@@ -521,6 +521,8 @@ fn relocation_tags_checked() {
     // refused, the same value twice included.
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERSYM, VERSYM_AT as u64)), ElfError::DuplicateDynamic(dt::VERSYM));
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERNEEDNUM, 1)), ElfError::DuplicateDynamic(dt::VERNEEDNUM));
+    // DT_GNU_HASH, the one noted tag outside both of the pass's tables (LD-ELF-VIEW-ONCE-2).
+    assert_eq!(with(|m| m.retag(dt::RELRENT, dt::GNU_HASH, GNU_AT as u64)), ElfError::DuplicateDynamic(dt::GNU_HASH));
 }
 
 #[test]

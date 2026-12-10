@@ -1,0 +1,119 @@
+{
+ "task": "LD-ELF-VIEW-ONCE-2",
+ "result": "ELF view parsed and checked once per object, restacked on loader-object-record-4: bare-start phase P 27,304 -> 12,894 (52.8%), every start and dlopen row fewer instructions, the extra fault traced (third reloc::Obj copy into the arena's second page) and removed by dropping Obj's duplicate Elf; a start-time dependency with a table in its writable segment (Copy span) now in the dlopen texts test, so every plant is caught",
+ "branch": "task/ld-elf-view-once-2",
+ "head": "55663d939",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "ld-elf-view-once-2-gate-6"
+  },
+  {
+   "host": "keke",
+   "label": "ld-elf-view-once-2-plants-4"
+  },
+  {
+   "host": "keke",
+   "label": "ld-elf-view-once-2-cbt-2"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "DYN_START_RATIO rows (crates/core/tests/data/hot_text_bounds.tsv) lowered on all three CPU classes and both columns by the bare start gain measured on Zen 1 (17,141 instructions), as the block convention does; only the Zen 1 fast column was measured by the test itself (13,911 under 13,969)",
+  "the dlsym probes keep +0.2 to +0.3 faults on 300-run means (se 0.07) while 60 traced runs show -0.12: stack (ASLR) and text fault-around variation, no page that base does not touch",
+  "cbt-2 measured code head b5529c31c; later commits change only tests, records and handoff"
+ ],
+ "refused": [
+  "python3 - <<'EOF' (a heredoc; refused by the no-heredoc hook, which the brief states; no step depended on it)"
+ ],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "bare dynamic start (dlprobe none) user instructions, perf stat -r 30, Zen 1",
+   "before": 421843,
+   "after": 404702,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "bare dynamic start phase P (ELF view parse and checks), gdb single-step trace",
+   "before": 27304,
+   "after": 12894,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "ls --version user instructions",
+   "before": 857520,
+   "after": 814875,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "vim --version user instructions",
+   "before": 7908110,
+   "after": 7754026,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "python3 -I -S -c pass user instructions",
+   "before": 26136662,
+   "after": 26072209,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "dlopen of 52 libraries user instructions",
+   "before": 15565460,
+   "after": 14857882,
+   "unit": "instr",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "python3 start page faults, mean of 300",
+   "before": 948.37,
+   "after": 947.05,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "faults",
+   "what": "ls --version page faults, perf stat -r 30",
+   "before": 203,
+   "after": 200,
+   "unit": "faults",
+   "measured": true
+  },
+  {
+   "kind": "size",
+   "what": "start scratch arena use",
+   "before": 4384,
+   "after": 4144,
+   "unit": "bytes",
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "an object of ten PT_LOADs loaded at start and by dlopen; every held dynamic tag compared with the walk; duplicate DT_GNU_HASH refused",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "a start-time dependency whose string table lies in its writable PT_LOAD (Copy span): called at start and through dlsym",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}
