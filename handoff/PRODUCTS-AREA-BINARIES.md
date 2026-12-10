@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-3 of ~5)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-3 of ~5, merged with next)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -136,17 +136,41 @@ itself only, `system/main.rs` all 14 modules, `support/timeout.rs` the modules t
 
 `products-area-binaries-2-test-3` rc 0 (head 067ac7440, 933 passed, 1 skipped).
 
-EXACT NEXT STEP (ruling #10350, 12-10): FIRST merge origin/next into this branch (the one named merge; `git merge
-origin/next`, no rebase). `git merge-tree` at 067ac7440 showed two conflicts: (1) `xtask/src/affected.rs` in
-`docs_read_by_code_select_their_readers`: keep next's new comment (XTASK-DOC-READERS, D-X.219) and this branch's
-`has(&s, crate::products_area::PACKAGE, "patterns_products")`; (2) `crates/core/tests/support/skip_note.rs`: next added
-HOT-TEXT-COUNTS-ON-PASS `bounded`/`bounded_line` and a `note(kind, body)` that names the test EXECUTABLE in
-`<kind> <test binary>: ...` lines; this branch names the test set (the module in an area, `test_set(module_path!())` /
-`SET`). Carry the module naming into next's COUNT and SKIPPED lines (an area binary would otherwise print
-`COUNT text:`), check what reads COUNT lines (`cargo xtask nextest`'s WARN summary, xtask/src/nextest.rs) still
-matches, then clippy, static, re-gate (direct tier) and plants on the merged head. Next also changed
-`hot_text_products.rs` (HOT-TEXT-TRACE-SPLIT-2: its four traces are tests of their own) and `iconv_reloc_products.rs`:
-leg 4 (`image`) moves them from the merged tree. Still open: the plants judge for an area name.
+## Merge with next (done, PRODUCTS-AREA-BINARIES-2 leg-3 refresh, ruling #10350)
+
+`git merge origin/next` (next af9a58a2f) as merge commit 7bff1b6d7; the branch merges cleanly with next again.
+
+* `xtask/src/affected.rs` (`docs_read_by_code_select_their_readers`): next's XTASK-DOC-READERS comment plus this
+  branch's `has(&s, crate::products_area::PACKAGE, "patterns_products")`.
+* `crates/core/tests/support/skip_note.rs`: next's `bounded`/`bounded_line`/`ratchet`/`ratchet_line`
+  (HOT-TEXT-COUNTS-ON-PASS) kept beside this branch's `test_set`/`SET`; `note()` prints `<kind> <test set>: ...`
+  (the products module in an area, else the crate), so an area never prints `COUNT text:`. The readers
+  (`cargo xtask nextest`'s `skip_report`/`near_edge`, affected's `count_skips`) key on the `COUNT `/`SKIPPED ` prefix
+  and the `: ` separators only; a module name keeps them. Their doc comments now say `<test set>`.
+* `skip_note_visible` (extended, no new file) includes a second copy as `mod probe_products` (with
+  `clippy::duplicate_mod` allowed, as the area roots do) and checks its SKIPPED and COUNT lines name `probe_products`.
+* Found by the merged head's gate (`products-area-binaries-2-gate-4`, red): `nscache_reach`'s
+  `the_one_mode_tests_are_the_known_programs` listed `crates/core/tests/*_products.rs` only, so since leg 3 it saw aio
+  and mallocdbg alone (catalogs, fstree, mntent, posixipc, syslog live in `crates/products/tests/system/`). It now
+  reads `crates/core/tests` and every area directory. Gate-3 did not select nscache_reach for the leg 3 move (a
+  test that lists a directory is not selected when files leave it); the merge's skip_note change selected it. Leg 4/5
+  moves: grep the tests for `read_dir` over `crates/core/tests` before each move.
+* Plants: 14 (leg 2's 7, leg 3's 5, note-names-binary, nscache-areas-off), all on the final head.
+
+Jobs (shiki): precheck GREEN on 7bff1b6d7; `products-area-binaries-2-gate-4` rc 1 (8b93ca177: the nscache_reach
+failure above and clippy duplicate_mod; superseded), `products-area-binaries-2-plants-4` refused (directory existed;
+superseded), `products-area-binaries-2-plants-5` 13/13 caught (8b93ca177; superseded by -6), then on 220d3c2b8:
+`products-area-binaries-2-gate-5` and `products-area-binaries-2-plants-6` (results in the report json).
+
+Same-host before/after counts on next were not run this leg (no host time left before the run's deadline):
+`counts4.sh` and `units4.py` in the -2 scratch directory (copied to shiki `~/work/PRODUCTS-AREA-BINARIES-2/`) run
+`before` (a copy of next) then `after` (this branch) with leg 3's scenarios on one idle role:
+`counts4.sh <next tree> ~/w/<role>`. Use them for the last leg's net table (ruling #10310).
+
+EXACT NEXT STEP: check gate-5 / plants-6 (if a run ended before them); then leg 4 (`image`, list below) from this
+head: `git fetch` and `git merge-tree` against origin/next first (next moves fast; ruling #10350 was this). Next
+changed `hot_text_products.rs` (HOT-TEXT-TRACE-SPLIT-2: four trace tests) and `iconv_reloc_products.rs`; they are in
+this tree now. Still open: the plants judge for an area name.
 
 ## Open questions
 
