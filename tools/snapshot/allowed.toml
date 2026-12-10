@@ -568,3 +568,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-10\.1$'
 reason = "libniji dynamic start-up on Zen 1, fewer user instructions and page faults on every row: startup min pie0 155637 -> 134332, pie3 240606 -> 218187, time 166593 -> 144132, faults 51/65/55 -> 48/63/52; kstart median pie0 155617 -> 134312, pie3 240463 -> 218044, time 166573 -> 144113; rstart pie0 155617 -> 134312, res0 233077 -> 206426 (faults 55 -> 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-09.2's products at 2026-12-09.2's own values (startup pie0 155637, kstart pie0 155617) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's (crates/ld: LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4, DYN-START-FAULTS-REST) plus SYSCALL-WRAPPER-PLAIN-PATH-2 and HEAP-GROWTH-IN-PLACE-3; not measured per story"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-64"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155821|240682|166748|233469|134516|218263|144287|206818) +instr_min +(155841|240848|166768|134536|218429|144307|155821|240682|166748|233469|134516|218263|144287|206818) +instr_max +N +faults_median +(48|51|53|54|55|63|65) '
+serial = '^2026-12-10\.1$'
+reason = "libniji dynamic start-up on Skylake-SP, fewer user instructions and page faults on every row: startup pie0 155841 -> 134536, pie3 240848 -> 218429, time 166768 -> 144307, faults 51/65/54 -> 48/63/51; kstart pie0 155821 -> 134516, pie3 240682 -> 218263, time 166748 -> 144287; rstart pie0 155821 -> 134516, res0 233469 -> 206818 (faults 55 -> 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.2's products unchanged (startup pie0 155841, kstart pie0 155821) and the reference rows did not move: the libraries, as A-63 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1210A"
