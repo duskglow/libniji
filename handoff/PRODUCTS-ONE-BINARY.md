@@ -90,3 +90,18 @@ test run time with the test crate at O0 (the code under test stays at 2), and th
 
 Next step: unchanged. The answer to #10119 decides it. Option 1 is a new L story (spec in the "Open question"
 section above, the area size taken from this table); option 2 closes #169 as measured. Do not redo the tables.
+
+## PRODUCTS-ONE-BINARY-3 (continuation; branch `task/products-one-binary-3`, head 9bb066532 inherited)
+
+The dispatcher chained this run because -2's DO NOT LAND verified as "incomplete". Nothing had changed:
+#10119, #10132 and #10134 were all still open, and -2's handoff names no step except the ruling. So this run
+changed no code and measured nothing new; nothing left to measure would change the decision. Challenge #10152
+asks the coordinator to answer #10119 and to stop auto-continuing DO NOT LAND evidence runs while their ruling is
+open.
+
+Step 0 on the inherited head: `cargo xtask clippy` and `cargo xtask static` green (job
+`products-one-binary-3-lint`, shiki sh3, rc 0). The only warning is a config warning repeated per crate, from next
+(not this branch): `clippy.toml` msrv 1.85 vs `Cargo.toml` rust-version 1.95.0.
+
+Next step: unchanged (answer #10119; option 1 = new L brief, option 2 = close #169). Do not draft a -4 before
+that answer.

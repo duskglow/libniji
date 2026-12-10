@@ -1,0 +1,19 @@
+{"task": "PRODUCTS-ONE-BINARY-3", "model": "opus", "tokens": null,
+ "result": "No change, ruling #10119 still open: this run was auto-chained on an unchanged state; step 0 (clippy, static) green on the inherited head; challenge #10152 raised",
+ "branch": "task/products-one-binary-3", "head": null,
+ "gate": null,
+ "jobs": [{"host": "shiki", "label": "products-one-binary-3-lint"}],
+ "rulings": [
+   {"item": "#10119 (and #10132, #10134, #10152): no products single-binary form meets 'no warm-gate regression'; measured area form: one-file edit 1.9 -> ~3.3 s (+1.4 s) for ~6 areas of ~2.5k lines, helper edit 182 -> ~20 unit-s, lib change ~335 -> ~20 unit-s", "recommendation": "relax to a net rule and brief a new L story (test-only products package at opt-level 0, ~6 areas); else close #169 as measured. No further -N continuation until answered"}
+ ],
+ "informational": [
+   "the dispatcher chained -3 from -2's DO NOT LAND (evidence only) while the chain's ruling was open; -2 had already suggested waiting for the ruling",
+   "clippy config warning from next (not this branch): clippy.toml msrv 1.85 vs Cargo.toml rust-version 1.95.0, repeated per crate"
+ ],
+ "refused": ["cat > /home/claude/w/.scratch/PRODUCTS-ONE-BINARY-3/handoff-add.md <<'EOF' (heredoc; hook policy; my error, used the Edit tool instead)"],
+ "impact": [
+   {"kind": "none", "what": "no change; awaiting ruling #10119", "before": null, "after": null, "unit": null, "measured": false}
+ ],
+ "improvement": "a hand-back of DO NOT LAND with an open RULING NEEDED should hold the chain until the ruling, not chain a -N (cost of this run: ~20 calls and a role slot)",
+ "next_step": "answer #10119; option 1 -> new L brief using the area table in handoff/PRODUCTS-ONE-BINARY.md; option 2 -> close #169",
+ "report_file": "handoff/PRODUCTS-ONE-BINARY.md"}
