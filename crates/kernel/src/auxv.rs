@@ -35,8 +35,14 @@ impl<'a> Auxv<'a> {
     }
 
     /// All pairs in order.
+    // `chunks_exact` kept (clippy msrv 1.95.0): `as_chunks::<2>` here cost about 97 user
+    // instructions per static program start-up (cbench_startup startup_instr_c 2236 -> 2334).
+    #[allow(clippy::chunks_exact_to_as_chunks)]
     pub fn iter(&self) -> impl Iterator<Item = (u64, u64)> + 'a {
-        self.words.as_chunks::<2>().0.iter().map(|&[k, v]| (k, v))
+        self.words.chunks_exact(2).filter_map(|p| match p {
+            [k, v] => Some((*k, *v)),
+            _ => None,
+        })
     }
 
     /// Number of pairs.
