@@ -1,0 +1,13 @@
+# STARTUP-PAIR-DETERMINISTIC plants (D-X.224): cbench_startup's counted children exec at the layout their run asks for
+# (randomisation off by default, on with CBENCH_STARTUP_ASLR=1, whatever the parent's), and startup-pair asks for each.
+layout-not-set | bench/c/cbench_startup.c | lit:if (child_layout(fixed) != 0) ==> if (0 && child_layout(fixed) != 0) | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
+aslr-ignored-c | bench/c/cbench_startup.c | lit:int fixed = !(aslr && aslr[0] == '1'); ==> int fixed = 1; | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
+never-fixed-c | bench/c/cbench_startup.c | lit:int fixed = !(aslr && aslr[0] == '1'); ==> int fixed = 0; | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
+no-clear | bench/c/cbench_startup.c | lit:: ((unsigned long)p & ~(unsigned long)ADDR_NO_RANDOMIZE); ==> : (unsigned long)p; | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
+env-aslr-ignored | xtask/src/startpair.rs | lit:if aslr { "1" } else { "0" }.into() ==> "0".into() | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# layout-not-set: CAUGHT, caught by xtask startpair::tests::counted_children_exec_at_the_layout_their_run_asks_for
+# aslr-ignored-c: CAUGHT, caught by xtask startpair::tests::counted_children_exec_at_the_layout_their_run_asks_for
+# never-fixed-c: CAUGHT, caught by xtask startpair::tests::counted_children_exec_at_the_layout_their_run_asks_for
+# no-clear: CAUGHT, caught by xtask startpair::tests::counted_children_exec_at_the_layout_their_run_asks_for
+# env-aslr-ignored: CAUGHT, caught by xtask startpair::tests::counted_children_exec_at_the_layout_their_run_asks_for
