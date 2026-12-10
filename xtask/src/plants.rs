@@ -1785,7 +1785,7 @@ fn rc_text(rc: &Result<i32, String>) -> String {
 /// SO-MUTANT-PRODUCTS: `p`'s command in `copy`, watched (when `watch`) for opens below `target/niji`; with its result,
 /// why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
 #[allow(clippy::too_many_arguments)]
-fn run_watched(copy: &Path, logs: &Path, p: &Plant, watch: bool, log: &Path, timeout: u64, layout: Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
+fn run_watched(copy: &Path, logs: &Path, p: &Plant, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
     if !watch {
         return Ok((run_logged(copy, &sh(&p.cmd), log, timeout, layout, tag), None));
     }
