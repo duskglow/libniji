@@ -8,3 +8,9 @@ int3-no-rewind | tools/hottext/trace_gdb.py | lit:    gdb.execute("set $pc = %d"
 int3-byte-not-restored | tools/hottext/trace_gdb.py | lit:        inf.write_memory(at, ARMED.pop(at)) ==>         ARMED.pop(at) | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3/prod | msg:trapped twice
 int3-fork-parent-armed | tools/hottext/trace_gdb.py | lit:        inf.write_memory(addr, b) ==>         pass | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3/prod | msg:fork parent keeps
 int3-no-fork-catch | tools/hottext/trace_gdb.py | lit:    for kind in ("fork", "vfork"): ==>     for kind in (): | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3/prod | msg:never forked
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# int3-arm-nothing: CAUGHT, caught by no test the log names
+# int3-no-rewind: CAUGHT, caught by no test the log names
+# int3-byte-not-restored: CAUGHT, caught by no test the log names
+# int3-fork-parent-armed: CAUGHT, caught by no test the log names
+# int3-no-fork-catch: CAUGHT, caught by no test the log names
