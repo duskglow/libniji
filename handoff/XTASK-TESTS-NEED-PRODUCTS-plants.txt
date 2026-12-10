@@ -7,3 +7,8 @@ tnp-split-by-content | xtask/src/affected.rs | lit:let runs_products = names_pro
 tnp-skip-outside-gate | xtask/tests/test_link/mod.rs | lit:if std::env::var_os(PRODUCTS_BUILT).is_some_and(|v| !v.is_empty()) { ==> if true { | cargo test -p xtask --test transcripts a_missing_product_skips_outside_a_gate_and_fails_inside_one | msg:a_missing_product_skips_outside_a_gate_and_fails_inside_one.*(FAILED|panicked)
 # A missing product skips inside a gate that built the products too (a skip there would pass unseen).
 tnp-fail-inside-gate | xtask/tests/test_link/mod.rs | lit:if std::env::var_os(PRODUCTS_BUILT).is_some_and(|v| !v.is_empty()) { ==> if false { | cargo test -p xtask --test transcripts a_missing_product_skips_outside_a_gate_and_fails_inside_one | msg:a_missing_product_skips_outside_a_gate_and_fails_inside_one.*(FAILED|panicked)
+# cargo xtask plants results (4 plants: 4 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# tnp-build-for-xtask: CAUGHT, caught by xtask affected::tests::an_xtask_only_change_builds_the_products_its_tests_run
+# tnp-split-by-content: CAUGHT, caught by xtask affected::tests::the_xtask_targets_that_run_products_wait_for_the_products
+# tnp-skip-outside-gate: CAUGHT, caught by transcripts a_missing_product_skips_outside_a_gate_and_fails_inside_one
+# tnp-fail-inside-gate: CAUGHT, caught by transcripts a_missing_product_skips_outside_a_gate_and_fails_inside_one
