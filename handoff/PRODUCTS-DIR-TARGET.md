@@ -1,7 +1,7 @@
 # PRODUCTS-DIR-TARGET (backlog #70, #6934): MOOT
 
-Branch `task/products-dir-target` on next 611a2680a. The only change is decision row D-X.213 in
-`plan/07-decisions/x-implementation-decisions.md`. There is no code change and so no plants.
+Branch `task/products-dir-target` on next 611a2680a. The only change is decision record
+`records/decisions/D-X/D-X.213.toml` (the train regenerates the plan/07-decisions view). There is no code change and so no plants.
 
 ## Decision in force (D-X.213)
 `cargo xtask so` keeps its products in `<source>/target/product` and `<source>/target/niji` whatever
