@@ -1,6 +1,6 @@
 # LAYOUT-BINS-VS-BASE: a red data bin names what grew against next
 
-Branch `task/layout-bins-vs-base` (from next 611a2680a). Decision D-X.211 (amends D-X.138's "Not done").
+Branch `task/layout-bins-vs-base` (from next 611a2680a). Decision D-X.222 (amends D-X.138's "Not done").
 
 ## What changed
 
@@ -42,4 +42,11 @@ repo (the `.map` files are version scripts), so the "real red" is the D-X.138 on
 
 ## Next step
 
-Land on the train; then the ops change above.
+Land on the train. The ops half is LAYOUT-BASE-EXPORT (merged; rulings #10066/#10113).
+
+## Run 2 (LAYOUT-BINS-VS-BASE-2, branch `task/layout-bins-vs-base-2`)
+
+Run 1's train hold: D-X.211 was reserved for PLANTS-RELEASE-TEST-PROFILE. The decision is now D-X.222 (reserved by
+`ops reserve`); record renamed, contract reason and handoff/plants records updated; no code change.
+`tools/resolve_dx.py` resolves conflict markers only and there was no conflict, so the rename was done by hand.
+Precheck green on mei s1; gate and plants rerun on the final head (labels in the report). Do not redo the code.
