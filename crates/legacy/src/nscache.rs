@@ -1106,8 +1106,8 @@ pub fn gid_list<S: Sys>(ctx: &Ctx<'_, S>, user: &[u8], fill: impl FnOnce() -> Re
         },
         |b| {
             let mut v = TryVec::new();
-            for c in b.get(1..)?.chunks_exact(4) {
-                v.push(u32::from_le_bytes(c.try_into().ok()?)).ok()?;
+            for c in b.get(1..)?.as_chunks::<4>().0.iter() {
+                v.push(u32::from_le_bytes(*c)).ok()?;
             }
             Some(v)
         },

@@ -179,11 +179,10 @@ pub fn copy_padded<T: Unit>(dst: &mut [T], src: &[T]) -> usize {
 
 /// Swap adjacent byte pairs from `src` into `dst` (`swab`); an odd final byte is dropped.
 pub fn swap_pairs(dst: &mut [u8], src: &[u8]) {
-    for (d, s) in dst.chunks_exact_mut(2).zip(src.chunks_exact(2)) {
-        if let ([d0, d1], [s0, s1]) = (d, s) {
-            *d0 = *s1;
-            *d1 = *s0;
-        }
+    for (d, s) in dst.as_chunks_mut::<2>().0.iter_mut().zip(src.as_chunks::<2>().0.iter()) {
+        let ([d0, d1], [s0, s1]) = (d, s);
+        *d0 = *s1;
+        *d1 = *s0;
     }
 }
 
@@ -247,9 +246,8 @@ pub fn compare_text_by<T: Unit>(a: &[T], b: &[T], fold: impl Fn(T) -> T) -> Orde
 pub fn compare_text_ascii_folded(a: &[u8], b: &[u8], fold: impl Fn(u8) -> u8) -> Ordering {
     const HIGH: u64 = 0x8080_8080_8080_8080;
     let mut i = 0usize;
-    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
-        let (Ok(xb), Ok(yb)) = (<[u8; 8]>::try_from(x), <[u8; 8]>::try_from(y)) else { break };
-        let (xw, yw) = (u64::from_le_bytes(xb), u64::from_le_bytes(yb));
+    for (x, y) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0.iter()) {
+        let (xw, yw) = (u64::from_le_bytes(*x), u64::from_le_bytes(*y));
         if xw != yw {
             if (xw | yw) & HIGH == 0 {
                 let (fx, fy) = (ascii_lower_word(xw), ascii_lower_word(yw));
@@ -259,7 +257,7 @@ pub fn compare_text_ascii_folded(a: &[u8], b: &[u8], fold: impl Fn(u8) -> u8) ->
                     return fx.to_le_bytes().get(k).cmp(&fy.to_le_bytes().get(k));
                 }
             } else {
-                for (&p, &q) in xb.iter().zip(&yb) {
+                for (&p, &q) in x.iter().zip(y) {
                     let (p, q) = (fold(p), fold(q));
                     if p != q {
                         return p.cmp(&q);

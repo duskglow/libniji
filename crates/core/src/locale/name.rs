@@ -198,16 +198,15 @@ fn newline(s: &[u8]) -> usize {
     const ONES: u64 = 0x0101_0101_0101_0101;
     const HIGH: u64 = 0x8080_8080_8080_8080;
     let mut at = 0usize;
-    let mut words = s.chunks_exact(8);
-    for w in words.by_ref() {
-        let Ok(bytes) = <[u8; 8]>::try_from(w) else { break };
-        let x = u64::from_le_bytes(bytes) ^ (ONES * u64::from(b'\n'));
+    let (words, rest) = s.as_chunks::<8>();
+    for w in words {
+        let x = u64::from_le_bytes(*w) ^ (ONES * u64::from(b'\n'));
         if x.wrapping_sub(ONES) & !x & HIGH != 0 {
             return at.saturating_add(w.iter().position(|&b| b == b'\n').unwrap_or(0));
         }
         at = at.saturating_add(8);
     }
-    at.saturating_add(words.remainder().iter().position(|&b| b == b'\n').unwrap_or(words.remainder().len()))
+    at.saturating_add(rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len()))
 }
 
 /// Parse a composite name (`LC_CTYPE=…;LC_NUMERIC=…;…`): the twelve names in [`Cat::ALL`]

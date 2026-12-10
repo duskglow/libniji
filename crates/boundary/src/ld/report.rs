@@ -166,7 +166,7 @@ pub(super) fn diagnostics(hwcaps: &[&[u8]], page: u64, platform: &str, envp: usi
     o.put(b"version.libniji=");
     o.quoted(env!("CARGO_PKG_VERSION").as_bytes());
     o.put(b"version.version=\"2.39\"\n");
-    for (i, pair) in auxv.chunks_exact(2).take_while(|p| p.first().is_some_and(|&t| t != 0)).enumerate() {
+    for (i, pair) in auxv.as_chunks::<2>().0.iter().take_while(|p| p.first().is_some_and(|&t| t != 0)).enumerate() {
         let (t, v) = (pair.first().copied().unwrap_or(0), pair.get(1).copied().unwrap_or(0));
         o.indexed(b"auxv", i, b".a_type=");
         o.num(t, true);

@@ -59,12 +59,12 @@ impl Policy for Posix {
     }
 
     fn prefer(&self, mask: Option<(u32, u32)>, cand: &[i32], inc: &[i32]) -> bool {
-        let groups = cand.chunks_exact(2).zip(inc.chunks_exact(2));
+        let groups = cand.as_chunks::<2>().0.iter().zip(inc.as_chunks::<2>().0.iter());
         for (g, (c, i)) in (1u32..).zip(groups) {
             if mask.is_some_and(|(lo, hi)| lo <= g && g <= hi) {
                 continue;
             }
-            let (&[cs, ce], &[is, ie]) = (c, i) else { continue };
+            let (&[cs, ce], &[is, ie]) = (c, i);
             match (cs >= 0, is >= 0) {
                 (false, false) => continue,
                 (true, false) => return true,

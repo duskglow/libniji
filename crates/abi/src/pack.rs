@@ -66,7 +66,7 @@ pub fn fields(t: &struct_tm) -> Fields {
 pub fn tm_bytes(t: &struct_tm) -> [u8; 56] {
     let mut out = [0u8; 56];
     let words = [t.tm_sec, t.tm_min, t.tm_hour, t.tm_mday, t.tm_mon, t.tm_year, t.tm_wday, t.tm_yday, t.tm_isdst];
-    let mut parts = out.chunks_exact_mut(4);
+    let mut parts = out.as_chunks_mut::<4>().0.iter_mut();
     for (w, chunk) in words.iter().zip(&mut parts) {
         chunk.copy_from_slice(&w.to_ne_bytes());
     }

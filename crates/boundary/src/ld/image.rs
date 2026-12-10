@@ -321,7 +321,7 @@ fn live_segment(at: usize, len: usize) -> &'static [u8] {
 /// bytes less of the scratch arena per object than one slot per header (LOADER-OBJECT-RECORD-2:
 /// room for the start's records in the pages its views already touch).
 fn span_count(table: &[u8], phnum: usize) -> usize {
-    let loads = table.chunks_exact(niji_ld::elf::PHDR_SIZE).take(phnum).filter(|h| h.first_chunk::<4>().is_some_and(|t| u32::from_ne_bytes(*t) == niji_ld::elf::pt::LOAD)).count();
+    let loads = table.as_chunks::<{ niji_ld::elf::PHDR_SIZE }>().0.iter().take(phnum).filter(|h| h.first_chunk::<4>().is_some_and(|t| u32::from_ne_bytes(*t) == niji_ld::elf::pt::LOAD)).count();
     loads.saturating_add(1).min(phnum)
 }
 

@@ -74,7 +74,7 @@ fn ints(v: &[u32]) -> Vec<u8> {
 }
 
 fn back(v: &[u8]) -> Vec<u32> {
-    v.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+    v.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
 }
 
 fn cmp4(a: &[u8], b: &[u8]) -> Ordering {
@@ -112,7 +112,7 @@ fn s14_1_i_0() {
         flip = !flip;
         if flip { Ordering::Less } else { Ordering::Greater }
     });
-    let mut firsts: Vec<u8> = w.chunks_exact(100).map(|e| {
+    let mut firsts: Vec<u8> = w.as_chunks::<100>().0.iter().map(|e| {
         assert!(e.iter().all(|&b| b == e[0]), "an element stays whole");
         e[0]
     }).collect();
@@ -216,7 +216,7 @@ fn s14_1_g_2() {
     sort_stable(&mut v, 8, &mut by_key);
     sort_stable_in_place(&mut w, 8, &mut by_key);
     for s in [&v, &w] {
-        let idx: Vec<u32> = s.chunks_exact(8).map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
+        let idx: Vec<u32> = s.as_chunks::<8>().0.iter().map(|e| u32::from_le_bytes(e[4..].try_into().unwrap())).collect();
         for k in 0..3 {
             let run: Vec<u32> = idx.iter().copied().filter(|i| i % 3 == k).collect();
             assert!(run.windows(2).all(|p| p[0] < p[1]), "equal keys keep their order");
@@ -288,7 +288,7 @@ fn k_sort_stable_descending_input() {
             sort_stable(&mut v, 8, &mut |a, b| cmp4(&a[..4], &b[..4]));
             let mut want = input.clone();
             want.sort_by_key(|&(k, _)| k);
-            let got: Vec<(u32, u32)> = v.chunks_exact(8).map(|e| {
+            let got: Vec<(u32, u32)> = v.as_chunks::<8>().0.iter().map(|e| {
                 (u32::from_le_bytes(e[..4].try_into().unwrap()), u32::from_le_bytes(e[4..].try_into().unwrap()))
             }).collect();
             assert_eq!(got, want, "shape {shape}, n {n}: sorted, equal keys in their order");

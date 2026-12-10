@@ -516,7 +516,7 @@ pub fn login_name<S: Sys, T>(sys: &S, pages: &dyn niji_rt::chunks::ChunkPages, f
         let text = niji::system::read_file(sys, files.utmp).map_err(|_| Errno::ENOENT)?;
         let mut key = Utmp::default();
         users::set_field(&mut key.line, tty);
-        let found = text.chunks_exact(UTMP_SIZE).filter_map(|c| c.try_into().ok()).map(Utmp::from_bytes).find(|u| u.matches_line(&key)).ok_or(Errno::ENOENT)?;
+        let found = text.as_chunks::<UTMP_SIZE>().0.iter().map(Utmp::from_bytes).find(|u| u.matches_line(&key)).ok_or(Errno::ENOENT)?;
         name = TryVec::from_slice(users::field_text(&found.user))?;
         if name.is_empty() {
             return Err(Errno::ENOENT);

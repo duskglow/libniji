@@ -363,7 +363,7 @@ pub(crate) fn auxv_from_proc(key: u64) -> Option<u64> {
     let n = LEN.load(Ordering::Acquire);
     WORDS
         .get(..n)?
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .filter_map(|p| Some((p.first()?.load(Ordering::Relaxed), p.get(1)?.load(Ordering::Relaxed))))
         .take_while(|&(k, _)| k != 0)
         .find(|&(k, _)| k == key)

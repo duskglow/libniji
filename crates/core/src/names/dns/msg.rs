@@ -69,7 +69,7 @@ impl Header {
     pub fn bytes(&self) -> [u8; HFIXEDSZ] {
         let mut b = [0u8; HFIXEDSZ];
         let words = [self.id, self.flags, self.counts[0], self.counts[1], self.counts[2], self.counts[3]];
-        for (chunk, w) in b.chunks_exact_mut(2).zip(words) {
+        for (chunk, w) in b.as_chunks_mut::<2>().0.iter_mut().zip(words) {
             chunk.copy_from_slice(&w.to_be_bytes());
         }
         b

@@ -959,7 +959,7 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
                 return Err(RelocError::Outside(r.offset));
             }
             let mut bytes = [0u8; 16];
-            for (b, w) in bytes.chunks_exact_mut(8).zip(words) {
+            for (b, w) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(words) {
                 b.copy_from_slice(&if A::EI_DATA == ELFDATA2LSB { w.to_le_bytes() } else { w.to_be_bytes() });
             }
             img.store(p, &bytes);

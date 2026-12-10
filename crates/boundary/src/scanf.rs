@@ -46,7 +46,7 @@ impl Sink for Args<'_> {
     }
 
     fn wide(&mut self, addr: usize, data: &[u32]) {
-        for (d, w) in conv::out_bytes(addr, data.len().saturating_mul(4)).chunks_exact_mut(4).zip(data) {
+        for (d, w) in conv::out_bytes(addr, data.len().saturating_mul(4)).as_chunks_mut::<4>().0.iter_mut().zip(data) {
             d.copy_from_slice(&w.to_ne_bytes());
         }
     }

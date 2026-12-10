@@ -494,7 +494,7 @@ fn image_changes(p: &ProgramHeader, text: bool) -> bool {
 /// The (tag, value) entries of the dynamic bytes `dynamic` up to its `DT_NULL` or its end.
 fn image_entries(dynamic: &[u8], be: bool) -> impl Iterator<Item = (u64, u64)> + '_ {
     dynamic
-        .chunks_exact(DYN_SIZE)
+        .as_chunks::<DYN_SIZE>().0.iter()
         .map_while(move |e| Some((word(e.first_chunk::<8>()?, be), word(e.last_chunk::<8>()?, be))))
         .take_while(|&(tag, _)| tag != dt::NULL)
 }
@@ -527,7 +527,7 @@ pub fn dynamic_published(vaddr: u64, size: u64, writable: impl IntoIterator<Item
 /// entries in native byte order up to the first `DT_NULL` (a trailing partial entry is left alone).
 /// With the load bias negated, this turns a copy of a published array back into link-time values.
 pub fn shift_address_entries(bytes: &mut [u8], delta: u64) {
-    for e in bytes.chunks_exact_mut(DYN_SIZE) {
+    for e in bytes.as_chunks_mut::<DYN_SIZE>().0.iter_mut() {
         let (tag, val) = e.split_at_mut(8);
         let word = |b: &[u8]| <[u8; 8]>::try_from(b).map_or(0, u64::from_ne_bytes);
         let tag = word(tag);
@@ -809,7 +809,7 @@ impl<'a> Elf<'a> {
     /// walks the tables hundreds of times). Empty only for a table of no entries.
     fn table(&self) -> impl Iterator<Item = &'a [u8; PHDR_SIZE]> + 'a {
         let t = sub(self.rd.b, self.header.phoff, self.table_len()).unwrap_or(&[]);
-        t.chunks_exact(PHDR_SIZE).filter_map(<[u8]>::first_chunk::<PHDR_SIZE>)
+        t.as_chunks::<PHDR_SIZE>().0.iter()
     }
 
     fn read_phdr(&self, i: u16) -> Option<ProgramHeader> {
@@ -961,7 +961,7 @@ impl<'a> Elf<'a> {
         let mut seen = 0u8;
         let mut count = 0usize;
         let mut ended = false;
-        for e in all.chunks_exact(DYN_SIZE) {
+        for e in all.as_chunks::<DYN_SIZE>().0.iter() {
             let (Some(t), Some(v)) = (e.first_chunk::<8>(), e.last_chunk::<8>()) else { break };
             let (tag, val) = (word(t, be), word(v, be));
             count = count.wrapping_add(1);
@@ -1126,7 +1126,7 @@ impl<'a> Dynamic<'a> {
     fn walk(&self, tag: u64) -> impl Iterator<Item = u64> + 'a {
         let be = self.be;
         let want = if be { tag.to_be_bytes() } else { tag.to_le_bytes() };
-        self.b.chunks_exact(DYN_SIZE).filter(move |e| e.first_chunk::<8>() == Some(&want)).filter_map(move |e| e.last_chunk::<8>().map(|v| word(v, be)))
+        self.b.as_chunks::<DYN_SIZE>().0.iter().filter(move |e| e.first_chunk::<8>() == Some(&want)).filter_map(move |e| e.last_chunk::<8>().map(|v| word(v, be)))
     }
 
     /// [`Dynamic::get`] by walking the entries.
@@ -2513,8 +2513,8 @@ impl<'a> GnuHash<'a> {
 fn buckets_inside(b: &[u8], symoffset: u32, count: u32) -> bool {
     let span = count.wrapping_sub(symoffset);
     let mut out = 0u32;
-    for w in b.chunks_exact(4) {
-        let v = u32::from_le_bytes(w.try_into().unwrap_or_default());
+    for w in b.as_chunks::<4>().0.iter() {
+        let v = u32::from_le_bytes(*w);
         out |= u32::from(v != 0) & u32::from(v.wrapping_sub(symoffset) >= span);
     }
     out == 0
@@ -2526,8 +2526,8 @@ fn buckets_inside(b: &[u8], symoffset: u32, count: u32) -> bool {
 /// when one is subtracted, so it never is the lowest).
 fn bucket_range<const BE: bool>(b: &[u8], symoffset: u32) -> Option<u32> {
     let (mut top, mut low) = (0u32, u32::MAX);
-    for w in b.chunks_exact(4) {
-        let w: [u8; 4] = w.try_into().unwrap_or_default();
+    for w in b.as_chunks::<4>().0.iter() {
+        let w: [u8; 4] = *w;
         let v = if BE { u32::from_be_bytes(w) } else { u32::from_le_bytes(w) };
         top = top.max(v);
         low = low.min(v.wrapping_sub(1));
@@ -2742,7 +2742,7 @@ impl<'a> Symtab<'a> {
         let bytes = self.b.get(..n.saturating_mul(SYM_SIZE).min(self.b.len())).unwrap_or(&[]);
         let be = self.be;
         let w8 = move |a: [u8; 8]| if be { u64::from_be_bytes(a) } else { u64::from_le_bytes(a) };
-        bytes.chunks_exact(SYM_SIZE).zip(0u32..).filter_map(move |(e, k)| {
+        bytes.as_chunks::<SYM_SIZE>().0.iter().zip(0u32..).filter_map(move |(e, k)| {
             let e = e.first_chunk::<SYM_SIZE>()?;
             let (v, s) = e.split_at(8).1.split_at(8);
             let start = bias.wrapping_add(w8(*v.first_chunk::<8>()?));
@@ -3182,7 +3182,7 @@ impl<'a, A: Arch> Relas<'a, A> {
         // a saturating update per entry was a sixth of the loop).
         let mut done = 0usize;
         let mut out = Ok(());
-        for e in rest.chunks_exact(RELA_SIZE).take(n) {
+        for e in rest.as_chunks::<RELA_SIZE>().0.iter().take(n) {
             let Some((offset, e)) = e.split_first_chunk::<8>() else { break };
             let Some((info, e)) = e.split_first_chunk::<8>() else { break };
             let Some((addend, _)) = e.split_first_chunk::<8>() else { break };
@@ -3309,7 +3309,7 @@ impl Relrs<'_> {
         }
         let start = self.idx.saturating_mul(RELR_SIZE);
         let mut base = self.base;
-        for (n, e) in self.rd.b.get(start..).unwrap_or(&[]).chunks_exact(RELR_SIZE).enumerate() {
+        for (n, e) in self.rd.b.get(start..).unwrap_or(&[]).as_chunks::<RELR_SIZE>().0.iter().enumerate() {
             let Some(e) = e.first_chunk::<8>() else { break };
             let e = if BE { u64::from_be_bytes(*e) } else { u64::from_le_bytes(*e) };
             if e & 1 == 0 {

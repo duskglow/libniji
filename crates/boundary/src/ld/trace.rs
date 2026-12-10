@@ -31,11 +31,10 @@ fn hex16(v: u64) -> [u8; 16] {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let digit = |n: u8| HEX.get(usize::from(n & 0xf)).copied().unwrap_or(b'0');
     let mut out = [b'0'; 16];
-    for (pair, byte) in out.chunks_exact_mut(2).zip(v.to_be_bytes()) {
-        if let [hi, lo] = pair {
-            *hi = digit(byte.wrapping_shr(4));
-            *lo = digit(byte);
-        }
+    for (pair, byte) in out.as_chunks_mut::<2>().0.iter_mut().zip(v.to_be_bytes()) {
+        let [hi, lo] = pair;
+        *hi = digit(byte.wrapping_shr(4));
+        *lo = digit(byte);
     }
     out
 }

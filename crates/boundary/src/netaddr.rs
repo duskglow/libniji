@@ -279,7 +279,7 @@ pub fn digits_dots<'a>(name: KResult<&[u8]>, af: i32, mut p: DigitsDots<'_>, vie
     if let Some(d) = mem.get_mut(..16) {
         d.copy_from_slice(&bytes);
     }
-    for (d, w) in mem.get_mut(16..DD_HEAD).unwrap_or(&mut []).chunks_exact_mut(8).zip(words) {
+    for (d, w) in mem.get_mut(16..DD_HEAD).unwrap_or(&mut []).as_chunks_mut::<8>().0.iter_mut().zip(words) {
         d.copy_from_slice(&w.to_ne_bytes());
     }
     let name_end = DD_HEAD.saturating_add(name.len());

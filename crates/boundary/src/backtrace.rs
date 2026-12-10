@@ -133,7 +133,7 @@ pub fn capture(out: &mut [u8], entry: usize) -> c_int {
     let _ = ffi::niji_machine_getcontext(&mut uc);
     let exe = Executable::find();
     let objects = [exe.object(), library(&exe).unwrap_or_default()];
-    let mut slots = out.chunks_exact_mut(WORD);
+    let mut slots = out.as_chunks_mut::<WORD>().0.iter_mut();
     let n = unwind::trace(&objects, &OwnMemory::new(&CSys), registers(&uc), entry, max, |pc| {
         if let Some(s) = slots.next() {
             s.copy_from_slice(&pc.to_ne_bytes());
@@ -328,7 +328,7 @@ extern "C" fn holds_pc(info: &struct_dl_phdr_info, _size: usize, found: &Found) 
 
 /// The addresses in `array` (native words).
 fn addresses(array: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    array.chunks_exact(WORD).map(|w| <[u8; WORD]>::try_from(w).map_or(0, usize::from_ne_bytes))
+    array.as_chunks::<WORD>().0.iter().map(|w| usize::from_ne_bytes(*w))
 }
 
 /// The text of the frame at `addr`.
@@ -357,7 +357,7 @@ pub fn symbols(array: &[u8]) -> KResult<usize> {
     let base = p.expose_provenance();
     let (pointers, texts) = block.split_at_mut_checked(table).ok_or(Errno::ENOMEM)?;
     let mut at = 0usize;
-    for (slot, addr) in pointers.chunks_exact_mut(WORD).zip(addresses(array)) {
+    for (slot, addr) in pointers.as_chunks_mut::<WORD>().0.iter_mut().zip(addresses(array)) {
         slot.copy_from_slice(&base.wrapping_add(table).wrapping_add(at).to_ne_bytes());
         for part in text(&exe, name, addr, false).parts() {
             for &b in part {
