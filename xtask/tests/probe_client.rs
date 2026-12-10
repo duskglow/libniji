@@ -61,11 +61,12 @@ fn a_probe_with_niji_takes_that_tree() {
 }
 
 // PROBE-VERSION-STAMP: tools/probe/remote.sh --install stamps ~/bin/probe.stamp with the blob id of the copied
-// tools/probe/probe; every other mode refuses (exit 2, "probe on keke is stale ...") when the stamp is not the
+// tools/probe/probe; every other mode refuses (exit 2, "probe on <host> is stale ...") when the stamp is not the
 // caller's blob. The lab host is simulated: fake ssh and scp on PATH act on a scratch HOME, and ~/bin/probe is then
 // a stub that prints a marker, so the test sees whether the remote probe ran.
 
-const STALE: &str = "probe on keke is stale: run tools/probe/remote.sh --install";
+// The host name in the message comes from remote.sh's host map; the test checks the rest of it.
+const STALE: &str = " is stale: run tools/probe/remote.sh --install";
 const RAN: &str = "STUB-PROBE-RAN";
 
 fn script(path: &Path, body: &str) {
@@ -101,7 +102,9 @@ fn remote(lab: &Path, args: &[&str]) -> (Option<i32>, String, String) {
         .current_dir(lab)
         .env("HOME", lab.join("home"))
         .env("PATH", path)
-        .env("NIJI_HOST_KEKE", "fake-keke")
+        // The fake ssh ignores the destination; keep the operator's host map out so lab_addr falls back to the bare name.
+        .env_remove("NIJI_LAB_HOSTS")
+        .env_remove("NIJI_OPS")
         .output()
         .expect("run tools/probe/remote.sh");
     (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
@@ -133,7 +136,7 @@ fn assert_refused(lab: &Path, what: &str) {
     for args in [&["--find", "word"][..], &[src.to_str().unwrap(), "--niji", "~/w/r1"][..]] {
         let (code, stdout, stderr) = remote(lab, args);
         assert_eq!(code, Some(2), "{what} {args:?}: stdout {stdout:?} stderr {stderr:?}");
-        assert!(stderr.contains(STALE), "{what} {args:?}: {stderr:?}");
+        assert!(stderr.starts_with("probe on ") && stderr.contains(STALE), "{what} {args:?}: {stderr:?}");
         assert!(!stdout.contains(RAN), "{what} {args:?}: the probe ran: {stdout:?}");
         // Refused before anything is uploaded.
         let uploaded = std::fs::read_dir(lab.join("home/probe-in")).map(|d| d.count()).unwrap_or(0);

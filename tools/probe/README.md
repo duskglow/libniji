@@ -18,11 +18,11 @@ runs it from the Windows host. Self-test passes on Zen 1 (7 checks). Not part of
     Put `--args` last. `--niji` is required for a probe and for `--selftest` (there is no default tree; without it the
     client exits 2): pass your own role tree (`--niji '~/w/<role>'`; quote the ~). `--find`, `--show` and `--record` need no tree.
     Why required: a default tree is one nobody keeps current, so a probe without `--niji` measured an old libniji unseen.
-    tools/probe/remote.sh --install         copy this checkout's tools/probe/probe to keke as ~/bin/probe
+    tools/probe/remote.sh --install         copy this checkout's tools/probe/probe to the Zen 1 probe host as ~/bin/probe
     The installed copy is stamped: `--install` writes `~/bin/probe.stamp` = `git hash-object --no-filters tools/probe/probe`.
     Every other mode compares that stamp with your checkout's blob in the ssh call it makes anyway (no extra round trip),
     before uploading anything; a different or missing stamp exits 2 with
-    `probe on keke is stale: run tools/probe/remote.sh --install`. Why: keke's ~/bin/probe was once an older copy
+    `probe on <host> is stale: run tools/probe/remote.sh --install`. Why: the Zen 1 ~/bin/probe was once an older copy
     without `--niji`, and remote.sh used it without a word (HOST-TOOL-VERSIONS, 12-10). So a checkout whose
     tools/probe/probe differs from the installed one (older or newer) is refused until it installs its own copy.
 
