@@ -1,0 +1,3 @@
+# SO-MUTANT-PRODUCTS-2: plants on the manifest replace (no in-place rewrite) and the reset's narrowing rule
+manifest-in-place | xtask/src/placeholders.rs | lit:let tmp = crate::so::tmp_name(&manifest); ==> let tmp = manifest.clone(); | cargo test -p xtask --bin xtask -- placeholders::tests::a_product_dropped | msg:panicked|FAILED
+lost-outside-niji | xtask/src/plants.rs | lit:niji_clean = pre_clean && !r.lost.iter().any(|p| p.starts_with("target/niji/")); ==> niji_clean = false; | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED

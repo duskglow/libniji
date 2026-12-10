@@ -1884,7 +1884,8 @@ mod tests {
     // no spec clause (SO-MUTANT-PRODUCTS): a plant whose command reads only the groups it is rebuilt with keeps the
     // other products from the baseline (no full rebuild); a plant whose command reads a product the partial build left
     // is not judged on it: the read is seen, the products are rebuilt in full with the mutant and the command runs
-    // again, so a mutant that only the stale product would hide is CAUGHT, not SURVIVED
+    // again, so a mutant that only the stale product would hide is CAUGHT, not SURVIVED; a reset that loses a file
+    // outside target/niji does not stop the next plant's narrowing (SO-MUTANT-PRODUCTS-2)
     #[test]
     fn a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one() {
         let (src, dir) = toy("partial");
@@ -1905,10 +1906,12 @@ mod tests {
         );
         let mut cfg = config(&src, &dir, &plants);
         let builds = record(&src, "builds.txt");
-        // `so --products libc` rebuilds a.txt only and lists b.txt as left; `so` rebuilds both.
+        // `so --products libc` rebuilds a.txt only and lists b.txt as left; `so` rebuilds both. Each build also
+        // rewrites target/dep.d in place (as cargo does a dep-info file): the reset loses it, which is outside
+        // target/niji, so the products there are still the unmutated full set and the next plant still narrows.
         let put = |f: &str| format!("cp src/value.txt target/niji/{f}.new && mv target/niji/{f}.new target/niji/{f}");
         cfg.prepare = sh(&format!(
-            "mkdir -p target/niji && {} && if [ \"$0\" = --products ]; then printf '# left\\nb.txt\\n' > target/niji/{}; else {}; fi && echo \"built $0 $1\" >> {}",
+            "mkdir -p target/niji && echo \"$0\" >> target/dep.d && {} && if [ \"$0\" = --products ]; then printf '# left\\nb.txt\\n' > target/niji/{}; else {}; fi && echo \"built $0 $1\" >> {}",
             put("a.txt"),
             crate::so::BASELINE_LIST,
             put("b.txt"),
