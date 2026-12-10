@@ -158,6 +158,9 @@ pub struct Config {
     /// PLANTS-PRODUCTS-ONCE: which plants' commands may read the products at all ([`plants_read_products`]); a plant
     /// that uses them reads them, whatever this says.
     pub reads_products: fn(&Path, &[Plant]) -> Vec<bool>,
+    /// SO-MUTANT-PRODUCTS: per plant, the product groups its command reads (`so --products`), `None` when unsure
+    /// (every product is rebuilt with its mutant), [`plants_narrow`].
+    pub narrow: fn(&Path, &[Plant]) -> Vec<Option<String>>,
     /// PLANTS-COPIES: how many tree copies run plants at the same time (1: serial); `--copies`, default
     /// [`auto_copies`].
     pub copies: usize,
@@ -312,6 +315,59 @@ pub fn assign(needs: &[Need], copies: usize) -> Vec<Vec<usize>> {
         shares.push(Vec::new());
     }
     shares
+}
+
+/// SO-MUTANT-PRODUCTS: per plant, the product groups its command reads ([`crate::affected::products_named`] of the
+/// text of each test target it runs and of the files those include), so that the rebuild with its mutant makes only
+/// those. `None` (every product) unless the command is made of `cargo test`s of named test targets only (unit tests
+/// and other commands may read anything) and every file is read. A wrong answer is caught when the command runs: it
+/// is watched, and a read of a product the partial build left makes the plant run again on a full rebuild.
+pub fn plants_narrow(copy: &Path, plants: &[Plant]) -> Vec<Option<String>> {
+    let repo = crate::affected::Repo::load(copy);
+    plants.iter().map(|p| narrow_one(copy, &repo, &p.cmd).filter(|s| !s.is_all()).map(|s| s.to_string())).collect()
+}
+
+fn narrow_one(copy: &Path, repo: &crate::affected::Repo, cmd: &str) -> Option<crate::so::Products> {
+    let mut set = std::collections::BTreeSet::new();
+    for w in simple_commands(cmd)? {
+        let t = cargo_test(&w)?;
+        if t.unit || t.tests.is_empty() {
+            return None;
+        }
+        for name in &t.tests {
+            let (dir, support) = repo.test_target_dirs(t.package.as_deref(), name)?;
+            let tests = copy.join(&dir).join("tests");
+            let mut files = vec![tests.join(format!("{name}.rs"))];
+            for s in &support {
+                for e in fs::read_dir(tests.join(s)).ok()?.flatten() {
+                    files.push(e.path());
+                }
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(f) = files.pop() {
+                if !seen.insert(f.clone()) || f.is_dir() {
+                    continue;
+                }
+                let text = fs::read_to_string(&f).ok()?;
+                // `#[path = "..."]` modules, relative to the including file.
+                for l in text.lines().filter_map(|l| l.trim().strip_prefix("#[path = \"")) {
+                    files.push(f.parent()?.join(l.split('"').next()?));
+                }
+                set.extend(crate::affected::products_named(&text)?.0);
+            }
+        }
+    }
+    Some(crate::so::Products(set))
+}
+
+/// SO-MUTANT-PRODUCTS: the products a partial build left in `copy` ([`crate::so::BASELINE_LIST`]) that `reads` (the
+/// watcher's paths below `target/niji`) holds, and every open the watcher could not place (`?<name>`: it may be one);
+/// `Err` when the list cannot be read.
+fn stale_reads(copy: &Path, reads: &[String]) -> Result<Vec<String>, String> {
+    let list = copy.join("target/niji").join(crate::so::BASELINE_LIST);
+    let text = fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
+    let left: std::collections::BTreeSet<&str> = text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).collect();
+    Ok(reads.iter().filter(|r| r.starts_with('?') || left.contains(r.as_str())).cloned().collect())
 }
 
 /// `Repo` leaves xtask's own crate out (it is the tool, not a product crate), so an xtask test target is judged here
@@ -661,7 +717,7 @@ fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
         println!("plants: --copies auto: {n} (RAM this job may use: {}; one copy needs up to {}; {cpus} CPUs, {} plants; --copies <n> overrides)", limit.map_or("unknown".into(), gib), gib(COPY_PEAK_BYTES), plants.len());
         n
     });
-    Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, copies, warm })
+    Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, narrow: plants_narrow, copies, warm })
 }
 
 /// Parse a plants file (see the module comment). Every line is checked; the errors are joined.
@@ -1394,6 +1450,8 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
 /// others; copy the tree, build, run the baseline of each distinct command of its plants, then each of its plants
 /// (`share`, indices into the plants file). It stops before its next step when `abort` is set (another copy stopped).
 fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[bool], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
+    // SO-MUTANT-PRODUCTS: the groups each plant's command reads, judged on the source tree.
+    let narrow = (cfg.narrow)(&cfg.src, &cfg.plants);
     use std::sync::atomic::Ordering;
     let (cold, logs) = if k == 0 { (cfg.dir.join("src"), cfg.dir.join("logs")) } else { (cfg.dir.join(format!("src-{}", k + 1)), cfg.dir.join(format!("logs-{}", k + 1))) };
     // The first copy's lines read as a serial run's; another copy's say which copy.
@@ -1479,11 +1537,14 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     // This copy's plants, owned: the products check and a failed baseline's message take a slice of them.
     let owned: Vec<Plant> = plants.iter().map(|p| (*p).clone()).collect();
     let layouts: Vec<Layout> = share.iter().map(|&i| if traced[i] { Layout::Traced } else { Layout::Ungrouped }).collect();
-    // The products, then each distinct command on the unmutated copy, once per layout the plants use (ungrouped
-    // first): each command's baseline sees the products in the layout its plants are built with.
+    // The products, then each distinct command on the unmutated copy, once per layout the plants use: each command's
+    // baseline sees the products in the layout its plants are built with. SO-MUTANT-PRODUCTS: the first plant's
+    // layout last, so the copy holds it when the plants start (a partial rebuild needs the ungrouped full set there,
+    // and a plant that only reads the products needs no restore build).
     let mut baseline: Vec<(String, Vec<String>, Layout)> = Vec::new();
     let mut n = 0;
-    for layout in [Layout::Ungrouped, Layout::Traced] {
+    let order = if layouts.first() == Some(&Layout::Traced) { [Layout::Ungrouped, Layout::Traced] } else { [Layout::Traced, Layout::Ungrouped] };
+    for layout in order {
         if !layouts.contains(&layout) {
             continue;
         }
@@ -1542,6 +1603,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     // mutant ([`Need::mutant`]); one that only reads them runs on the unmutated build in its layout (rebuilt so first
     // when a plant left its mutant or another layout in it); one that reads none needs nothing.
     let mut products_hold_mutant = false;
+    // SO-MUTANT-PRODUCTS: whether target/niji holds the unmutated ungrouped full set, which a partial rebuild keeps
+    // (a reset that lost files outside it, such as rewritten dep-info files, leaves it so).
+    let mut niji_clean = held == Layout::Ungrouped;
     for ((&i, p), &layout) in share.iter().zip(&plants).zip(&layouts) {
         if abort.load(Ordering::SeqCst) {
             out.aborted = true;
@@ -1560,6 +1624,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             match run_logged(&copy, &cfg.prepare, &log, cfg.prepare_timeout, restore_layout, &tag) {
                 Ok(0) => {
                     products_hold_mutant = false;
+                    niji_clean = restore_layout == Layout::Ungrouped;
                     held = restore_layout;
                     build = format!("the products, rebuilt unmutated after the last plant, layout {}, in {:.0}s (log {})", layout_name(restore_layout), start.elapsed().as_secs_f64(), log.display());
                 }
@@ -1601,7 +1666,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         };
         let snap_secs = snap_start.elapsed().as_secs_f64();
-        let (pre_hold, pre_held) = (products_hold_mutant, held);
+        let (pre_hold, pre_held, pre_clean) = (products_hold_mutant, held, niji_clean);
         if let Err(e) = write_fresh(&file, &mutant) {
             error(&mut out, e);
             if let Err(e) = reset::reset(&copy, &cfg.src, &snap, &marks) {
@@ -1612,20 +1677,45 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         }
         let mut log = logs.join(format!("{}.log", p.id));
         let mut built = Ok(0);
+        // SO-MUTANT-PRODUCTS: only the groups the command reads, on the unmutated full set of this layout.
+        let only = narrow.get(i).cloned().flatten().filter(|_| products && niji_clean && layout == Layout::Ungrouped);
         if products {
             let so_log = logs.join(format!("{}.so.log", p.id));
             let start = Instant::now();
-            built = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
+            let mut argv = cfg.prepare.clone();
+            argv.extend(only.iter().flat_map(|s| ["--products".to_string(), s.clone()]));
+            built = run_logged(&copy, &argv, &so_log, cfg.prepare_timeout, layout, &tag);
             held = layout;
-            build = format!("the products, rebuilt with the mutant, layout {}, in {:.0}s (log {})", layout_name(layout), start.elapsed().as_secs_f64(), so_log.display());
+            let what = only.as_ref().map_or(String::new(), |s| format!(" (only {s}; the other products the baseline's)"));
+            build = format!("the products, rebuilt with the mutant{what}, layout {}, in {:.0}s (log {})", layout_name(layout), start.elapsed().as_secs_f64(), so_log.display());
             if !matches!(built, Ok(0)) {
                 // The mutant does not build: judged on the build's log, the command is not run.
                 build = format!("the products build failed on the mutant: {build}");
                 log = so_log;
             }
         }
-        let build_timed_out = products && matches!(built, Ok(TIMED_OUT));
-        let rc = if matches!(built, Ok(0)) { run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag) } else { built };
+        let mut build_timed_out = products && matches!(built, Ok(TIMED_OUT));
+        let rc = if matches!(built, Ok(0)) { run_watched(&copy, &logs, p, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
+        // SO-MUTANT-PRODUCTS: a command that read a product the partial build left (or ran unwatched) is not judged
+        // on it: the products are rebuilt in full with the mutant and the command runs again.
+        let rc = match rc {
+            Ok((rc, Some(why))) => {
+                let so_log = logs.join(format!("{}.so-full.log", p.id));
+                let start = Instant::now();
+                let full = run_logged(&copy, &cfg.prepare, &so_log, cfg.prepare_timeout, layout, &tag);
+                build = format!("{build}; its command ({}) {why}: the products rebuilt in full with the mutant in {:.0}s (log {}) and the command run again", rc_text(&rc), start.elapsed().as_secs_f64(), so_log.display());
+                build_timed_out = matches!(full, Ok(TIMED_OUT));
+                if matches!(full, Ok(0)) {
+                    run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag)
+                } else {
+                    build = format!("the products build failed on the mutant: {build}");
+                    log = so_log;
+                    full
+                }
+            }
+            Ok((rc, None)) => rc,
+            Err(e) => Err(e),
+        };
         // Restore by writing (a fresh mtime) before anything else can go wrong.
         if let Err(e) = write_fresh(&file, &original) {
             println!("{pre} {}: ERROR: restore: {e}; stopping (the copy holds the mutant)", p.id);
@@ -1638,10 +1728,12 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 let products_note = if r.lost.is_empty() {
                     // Every file of the target area is back as it was: so are the products.
                     products_hold_mutant = pre_hold;
+                    niji_clean = pre_clean;
                     held = pre_held;
                     String::new()
                 } else {
                     products_hold_mutant = true;
+                    niji_clean = pre_clean && !r.lost.iter().any(|p| p.starts_with("target/niji/"));
                     let shown: Vec<&str> = r.lost.iter().take(5).map(String::as_str).collect();
                     format!(" ({}{}; the products are rebuilt before the next plant that reads them)", shown.join(", "), if r.lost.len() > 5 { ", ..." } else { "" })
                 };
@@ -1691,6 +1783,34 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     out
 }
 
+/// `Ok(rc)` or the error, for a log line.
+fn rc_text(rc: &Result<i32, String>) -> String {
+    match rc {
+        Ok(rc) => format!("rc {rc}"),
+        Err(e) => e.clone(),
+    }
+}
+
+/// SO-MUTANT-PRODUCTS: `p`'s command in `copy`, watched (when `watch`) for opens below `target/niji`; with its result,
+/// why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
+#[allow(clippy::too_many_arguments)]
+fn run_watched(copy: &Path, logs: &Path, p: &Plant, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
+    if !watch {
+        return Ok((run_logged(copy, &sh(&p.cmd), log, timeout, layout, tag), None));
+    }
+    let mut reads = match crate::so_cache::Reads::start_on(copy, &copy.join("target/niji"), &logs.join(format!("{}.reads", p.id))) {
+        Ok(r) => r,
+        Err(e) => return Ok((Err(format!("not run: no read watcher ({e})")), Some("could not be watched".into()))),
+    };
+    let rc = run_logged(copy, &sh(&p.cmd), log, timeout, layout, tag);
+    let why = match reads.so_far().and_then(|r| stale_reads(copy, &r)) {
+        Ok(stale) if stale.is_empty() => None,
+        Ok(stale) => Some(format!("read {} product(s) left from the baseline ({}{})", stale.len(), stale.iter().take(5).cloned().collect::<Vec<_>>().join(", "), if stale.len() > 5 { ", ..." } else { "" })),
+        Err(e) => Some(format!("ran with its reads unknown ({e})")),
+    };
+    Ok((rc, why))
+}
+
 #[cfg(test)]
 mod tests {
     // XTASK-PLANTS: no spec clause (developer tooling): the plants runner on a toy tree.
@@ -1711,7 +1831,7 @@ mod tests {
     const CHECK: &str = "grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
 
     fn config(src: &Path, dir: &Path, plants: &str) -> Config {
-        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], copies: 1, warm: None }
+        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], narrow: |_, ps| vec![None; ps.len()], copies: 1, warm: None }
     }
 
     const PRODUCT_CHECK: &str = "grep -q answer=42 product.txt || { echo WRONG-PRODUCT; exit 1; }";
@@ -1761,6 +1881,73 @@ mod tests {
         }
     }
 
+    // no spec clause (SO-MUTANT-PRODUCTS): a plant whose command reads only the groups it is rebuilt with keeps the
+    // other products from the baseline (no full rebuild); a plant whose command reads a product the partial build left
+    // is not judged on it: the read is seen, the products are rebuilt in full with the mutant and the command runs
+    // again, so a mutant that only the stale product would hide is CAUGHT, not SURVIVED; a reset that loses a file
+    // outside target/niji does not stop the next plant's narrowing (SO-MUTANT-PRODUCTS-2)
+    #[test]
+    fn a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one() {
+        let (src, dir) = toy("partial");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(crate::so_cache::READS_SCRIPT);
+        fs::create_dir_all(src.join("tools")).unwrap();
+        fs::copy(&script, src.join(crate::so_cache::READS_SCRIPT)).unwrap();
+        fs::create_dir_all(src.join("target/niji")).unwrap();
+        if let Err(e) = crate::so_cache::Reads::start_on(&src, &src.join("target/niji"), &src.parent().unwrap().join("probe")) {
+            eprintln!("skipped: no unprivileged fanotify read watcher here ({e})");
+            return;
+        }
+        let check = |f: &str| format!("grep -q answer=42 target/niji/{f} || {{ echo WRONG-PRODUCT; exit 1; }}");
+        let plants = format!(
+            "own | src/value.txt | lit:answer=42 ==> answer=43 | {} | msg:WRONG-PRODUCT\n\
+             stale | src/value.txt | lit:answer=42 ==> answer=44 | {} | msg:WRONG-PRODUCT\n",
+            check("a.txt"),
+            check("b.txt")
+        );
+        let mut cfg = config(&src, &dir, &plants);
+        let builds = record(&src, "builds.txt");
+        // `so --products libc` rebuilds a.txt only and lists b.txt as left; `so` rebuilds both. Each build also
+        // rewrites target/dep.d in place (as cargo does a dep-info file): the reset loses it, which is outside
+        // target/niji, so the products there are still the unmutated full set and the next plant still narrows.
+        let put = |f: &str| format!("cp src/value.txt target/niji/{f}.new && mv target/niji/{f}.new target/niji/{f}");
+        cfg.prepare = sh(&format!(
+            "mkdir -p target/niji && echo \"$0\" >> target/dep.d && {} && if [ \"$0\" = --products ]; then printf '# left\\nb.txt\\n' > target/niji/{}; else {}; fi && echo \"built $0 $1\" >> {}",
+            put("a.txt"),
+            crate::so::BASELINE_LIST,
+            put("b.txt"),
+            builds.display()
+        ));
+        cfg.uses_products = |_, ps| vec![true; ps.len()];
+        cfg.reads_products = |_, ps| vec![true; ps.len()];
+        cfg.narrow = |_, ps| vec![Some("libc".to_string()); ps.len()];
+        let out = run(&cfg);
+        assert_eq!(out.verdicts, vec![("own".into(), Verdict::Caught), ("stale".into(), Verdict::Caught)]);
+        let built: Vec<String> = fs::read_to_string(&builds).unwrap().lines().map(|l| l.trim().to_string()).collect();
+        // The baseline, `own` partial, `stale` partial and then in full.
+        assert_eq!(built, ["built sh", "built --products libc", "built --products libc", "built sh"].map(String::from).to_vec(), "{built:?}");
+        assert!(!dir.join("logs/own.so-full.log").exists() && dir.join("logs/stale.so-full.log").is_file());
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    // no spec clause (SO-MUTANT-PRODUCTS): the groups a plant's command reads come from its test targets' text; a unit
+    // test, an unnamed target or another command is unsure (every product)
+    #[test]
+    fn a_plant_is_narrowed_to_the_groups_its_test_targets_name() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let cmds = [
+            "cargo test -p niji-ld --test runpath_search",
+            "cargo test -p niji-ld --lib",
+            "cargo test -p niji-ld",
+            "cargo xtask so && cargo test -p niji-ld --test runpath_search",
+            "cargo test -p niji-ld --lib --test runpath_search",
+        ];
+        let plants: Vec<Plant> = cmds.iter().map(|c| parse_plants(&format!("x | crates/ld/src/tls.rs | lit:a ==> b | {c} | msg:x\n")).unwrap().remove(0)).collect();
+        assert_eq!(plants_narrow(&root, &plants), [Some("libc,ld".to_string()), None, None, None, None]);
+        // Every set holds libc (the other products link against it).
+        assert_eq!(crate::so::Products::parse("ld").unwrap().to_string(), "libc,ld");
+        assert!(crate::so::Products::parse("libc,").is_err() && crate::so::Products::parse("lib").is_err());
+    }
+
     // no spec clause (PLANTS-UNGROUPED-MUTANTS): an ordinary plant's products (and its baseline) are built ungrouped, a
     // plant that measures the layout (marked `layout:traced`, or naming a layout test) is built traced, and each command
     // sees its plant's layout in NIJI_LAYOUT_TRACE
@@ -1782,13 +1969,14 @@ mod tests {
         let out = run(&cfg);
         assert_eq!(out.verdicts, vec![("or".into(), Verdict::Caught), ("mk".into(), Verdict::Caught), ("nm".into(), Verdict::Caught)]);
         assert_eq!(out.code, EXIT_OK);
-        // Baseline ungrouped, then traced; then each plant's mutant in its own layout.
+        // Baseline traced, then ungrouped (the first plant's layout last, SO-MUTANT-PRODUCTS); then each plant's mutant
+        // in its own layout.
         let builds = fs::read_to_string(&builds).unwrap();
-        assert_eq!(builds, "answer=42 layout=ungrouped\nanswer=42 layout=1\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
+        assert_eq!(builds, "answer=42 layout=1\nanswer=42 layout=ungrouped\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
         assert!(dir.join("logs/so.log").is_file() && dir.join("logs/so-traced.log").is_file());
         // The baseline of each command, then the plant's run, each in the plant's layout.
         let cmds = fs::read_to_string(&cmds).unwrap();
-        assert_eq!(cmds, "cmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\ncmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\n");
+        assert_eq!(cmds, "cmd-mk=1\nhot_text_products cmd-nm=1\ncmd-or=ungrouped\ncmd-or=ungrouped\ncmd-mk=1\nhot_text_products cmd-nm=1\n");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 

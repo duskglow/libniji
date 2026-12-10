@@ -691,7 +691,7 @@ pub(crate) fn trace_store(cache_root: &Path, key: &str, lists: &Path, names: &[S
 }
 
 /// The read watcher (`tools/so_reads.py`, an unprivileged fanotify listener on every directory of the tree).
-const READS_SCRIPT: &str = "tools/so_reads.py";
+pub(crate) const READS_SCRIPT: &str = "tools/so_reads.py";
 /// `strict` makes a read outside the key a build error (the proof job and the plants); otherwise such a build
 /// stores nothing and says why.
 pub(crate) const READS_ENV: &str = "NIJI_SO_READS";
@@ -708,8 +708,14 @@ pub(crate) struct Reads {
 impl Reads {
     /// Starts the watcher on `root` and returns once its marks are in place.
     pub(crate) fn start(root: &Path) -> Result<Reads, String> {
+        Reads::start_on(root, root, &root.join(DIR).join("reads"))
+    }
+
+    /// SO-MUTANT-PRODUCTS: the watcher of `root`'s tree on the directory `watched` (its paths relative to that),
+    /// with its files in `dir` (made anew).
+    pub(crate) fn start_on(root: &Path, watched: &Path, dir: &Path) -> Result<Reads, String> {
         use std::io::BufRead;
-        let dir = root.join(DIR).join("reads");
+        let dir = dir.to_path_buf();
         let _ = fs::remove_dir_all(&dir);
         let sync_dir = dir.join("sync");
         fs::create_dir_all(&sync_dir).map_err(|e| format!("{}: {e}", sync_dir.display()))?;
@@ -717,7 +723,7 @@ impl Reads {
         let mut child = std::process::Command::new("python3")
             .arg("-I")
             .arg(root.join(READS_SCRIPT))
-            .arg(root)
+            .arg(watched)
             .arg(&file)
             .arg(&sync_dir)
             .stdin(std::process::Stdio::piped())

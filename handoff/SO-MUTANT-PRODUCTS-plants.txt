@@ -1,0 +1,8 @@
+# SO-MUTANT-PRODUCTS: plants on the product-set selection and the stale-read check
+narrow-unit | xtask/src/plants.rs | lit:if t.unit || t.tests.is_empty() { ==> if t.tests.is_empty() { | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+narrow-ld-words | xtask/src/affected.rs | lit:(Group::Ld, &["INTERP", "ld-linux", "ld.so", "ld_so", "ldso"][..]), ==> (Group::Ld, &["ld_so"][..]), | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+libc-always | xtask/src/so.rs | lit:let mut set = BTreeSet::from([Group::Libc]); ==> let mut set = BTreeSet::new(); | cargo test -p xtask --bin xtask -- plants::tests::a_plant_is_narrowed | msg:panicked|FAILED
+stale-empty | xtask/src/plants.rs | lit:Ok(stale) if stale.is_empty() => None, ==> Ok(stale) if stale.len() < 2 => None, | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+stale-match | xtask/src/plants.rs | lit:r.starts_with('?') || left.contains(r.as_str()) ==> r.starts_with('?') || !left.contains(r.as_str()) | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+unwatched | xtask/src/plants.rs | lit:only.is_some() && products, &log ==> false, &log | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
+baseline-order | xtask/src/plants.rs | lit:let order = if layouts.first() == Some(&Layout::Traced) { ==> let order = if true { | cargo test -p xtask --bin xtask -- plants::tests::ordinary_plants_build | msg:panicked|FAILED
