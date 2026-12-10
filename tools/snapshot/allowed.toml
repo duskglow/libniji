@@ -577,3 +577,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-10\.1$'
 reason = "libniji dynamic start-up on Skylake-SP, fewer user instructions and page faults on every row: startup pie0 155841 -> 134536, pie3 240848 -> 218429, time 166768 -> 144307, faults 51/65/54 -> 48/63/51; kstart pie0 155821 -> 134516, pie3 240682 -> 218263, time 166748 -> 144287; rstart pie0 155821 -> 134516, res0 233469 -> 206818 (faults 55 -> 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.2's products unchanged (startup pie0 155841, kstart pie0 155821) and the reference rows did not move: the libraries, as A-63 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-65"
+steps = '^mint$'
+change = "added|removed"
+text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previous=(0|5)$'
+serial = '^2026-12-10\.1$'
+reason = "the asprintf row in all five link modes (exe, so, pre, exe_r, so_r): libniji's calls and frees reaching the replacement malloc 2/2 -> 1/1 (own=1 unchanged), now equal to the reference's 1/1; the row stays ok and fail=0. PRINTF-ONE-ENGINE-2 made asprintf collect its output on the stack first and allocate the result once, instead of a heap vector copied into a second allocation"
+ref = "RELEASE-SNAPSHOT-1210A"
