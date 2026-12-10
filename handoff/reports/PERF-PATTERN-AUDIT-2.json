@@ -1,0 +1,18 @@
+{
+  "task": "PERF-PATTERN-AUDIT-2",
+  "result": "static private-paths red fixed: the one home path (PERF-PATTERN-AUDIT report's refused-command record) written with ~; static and clippy clean on keke n2",
+  "branch": "task/perf-pattern-audit-2",
+  "head": "cf03bb8d3",
+  "jobs": [],
+  "rulings": [],
+  "informational": [
+    "Only one private-paths hit existed (handoff/reports/PERF-PATTERN-AUDIT.json line 21); kit/ and the tables had none.",
+    "Rulings #10427-#10429 recorded as resolved in handoff/PERF-PATTERN-AUDIT.md; no agent work left on the chain."
+  ],
+  "refused": [
+    "Bash command starting `cd <worktree> && python3 - <<'X' 2>/dev/null; ...` refused by the no-heredoc hook (my error: a stray heredoc); done with the Edit tool instead"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "PERF-PATTERN-AUDIT's audit and briefs pass xtask static and can land", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

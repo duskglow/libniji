@@ -30,7 +30,6 @@ past fix was a local shortcut beside the idiom (STRTOL_HEAD, the strtod window, 
 
 ## Open questions
 
-- PRECHECK-WASTE-CHECKS part 1 overlaps EFFICIENT-BY-CONSTRUCTION pillar 1's lint: keep one (coordinator).
 - Not briefed (fixed gaps, cause unknown): fputc on fmemopen +140, setlocale query +43, rand/random +25.
 - Pattern e (allocation) has no black-box count for libniji; checklist only.
 
@@ -39,7 +38,21 @@ past fix was a local shortcut beside the idiom (STRTOL_HEAD, the strtod window, 
 The scans and counts above; SCANF-INPUT-WINDOW's sscanf is flat (glibc grows 76 per 1000 bytes), and signed strtol,
 strstr, strcmp, getenv and localtime_r are clean.
 
+## Rulings resolved (#10427-#10429, applied)
+
+- #10427: the five pillar adopters (PERF-NUM-PARSE-CURSOR, PERF-WIDE-CURSOR, PERF-SPAN-CURSOR, STRPTIME-SETUP-ONCE,
+  PRINTF-LITERAL-SPAN) and HEAP-LARGE-MODE wait for EFFICIENT-BY-CONSTRUCTION's pillar briefs; the coordinator
+  submits them stacked on those.
+- #10428: one strz allow-list lint, carried by PRECHECK-WASTE-CHECKS (submitted); pillar 1 extends it, never a second.
+- #10429: the checklist lines are reviewer criteria in CODE-REVIEW-GATE and section 18 of the developer-flow reference.
+
+## PERF-PATTERN-AUDIT-2 (branch task/perf-pattern-audit-2)
+
+The last run's CI precheck was red on `xtask static` private-paths. One hit only: a home path inside the
+refused-command record of `reports/PERF-PATTERN-AUDIT.json`, now written with `~`; kit/ and the tables had none.
+`cargo xtask static` and `cargo xtask clippy` are clean on keke n2. Nothing else changed.
+
 ## Next step
 
-Coordinator: review with EFFICIENT-BY-CONSTRUCTION's design (#429), set `Stacks-on:` for the cursor adopters, submit
-PRECHECK-WASTE-CHECKS and PRINTF-LITERAL-SPAN first (largest reach), copy the checklist lines into rules/.
+Coordinator: submit the stacked adopter briefs once EFFICIENT-BY-CONSTRUCTION's pillar-1 and pillar-6 briefs exist
+(#10427). No agent work is left on this chain.
