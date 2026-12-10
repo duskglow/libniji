@@ -1,24 +1,27 @@
 #!/bin/sh
 # EFFICIENT-BY-CONSTRUCTION prototype counts (job efficient-by-construction-counts-<n>, run on the role's host).
 # 1. libniji at the synced head (the role tree, `cargo xtask so`);
-# 2. the same tree plus p1-cursor-engine.patch in a RAM copy, built the same way, and its numeric and scanf tests;
+# 2. the same tree plus p1-cursor-engine.patch and p4-const-literals.patch in a RAM copy, built the same way, and its numeric and scanf tests;
 # 3. every entry point the patch touches checked against the reference library on edge inputs (count.c check);
 # 4. instructions per call (count.c), reference dynamic and static, head, prototype; 3 runs each, interleaved;
 #    medians and spreads by table.py.
 # Exit status: 1 when a test fails or a check differs (after the counts are printed).
 set -eu
 . "$HOME/.cargo/env"
+# The shipped profile (fat LTO), as every house benchmark uses (docs/architecture.md: bench refuses fast products).
+export NIJI_FULL_PROFILE=1
 ROLE="$HOME/w/sh4"
 PROTO="$ROLE/handoff/efficient-by-construction/proto"
-W="/mnt/zram/claude/EFFICIENT-BY-CONSTRUCTION/p1"
+W="/mnt/zram/claude/EFFICIENT-BY-CONSTRUCTION/p14-release"
 mkdir -p "$W/src" "$W/bin"
 bad=0
-echo "patch: $(sha256sum "$PROTO/p1-cursor-engine.patch")"
+sha256sum "$PROTO/p1-cursor-engine.patch" "$PROTO/p4-const-literals.patch" "$PROTO/count.c"
 echo "== base products (role tree = the head)"
 (cd "$ROLE" && cargo xtask so)
 echo "== prototype tree"
 rsync -a --delete --exclude /target --exclude /.synced "$ROLE/" "$W/src/"
 (cd "$W/src" && patch -p1 --forward --quiet < "$PROTO/p1-cursor-engine.patch")
+(cd "$W/src" && patch -p1 --forward --quiet < "$PROTO/p4-const-literals.patch")
 (cd "$W/src" && cargo xtask so)
 echo "== prototype tests"
 for t in "-p niji --lib num::parse" "-p niji --test s08_numeric_clauses" "-p niji --test scanf_engine" \

@@ -200,10 +200,10 @@ index c8872d95e..704781633 100644
  
  export! { "GLIBC_2.2.5";
 diff --git a/crates/boundary/src/strz.rs b/crates/boundary/src/strz.rs
-index 9f9ae2369..3c420e2b9 100644
+index 9f9ae2369..b5a22ce84 100644
 --- a/crates/boundary/src/strz.rs
 +++ b/crates/boundary/src/strz.rs
-@@ -672,6 +672,52 @@ pub unsafe fn strz_n<'a>(p: *const i8, n: usize) -> KResult<&'a [u8]> {
+@@ -672,6 +672,72 @@ pub unsafe fn strz_n<'a>(p: *const i8, n: usize) -> KResult<&'a [u8]> {
      unsafe { text(p.cast(), n) }
  }
  
@@ -251,15 +251,53 @@ index 9f9ae2369..3c420e2b9 100644
 +            self.cur = 0;
 +        }
 +    }
++    /// The source's own bulk loop (the trait's hook): each byte is read once; the cursor stops
++    /// on the first byte that is not a digit of the base (a NUL never is), as peek would.
++    #[inline(always)]
++    // UNSAFE(slice): C text read in place, byte by byte, up to the first non-digit.
++    #[allow(unsafe_code)]
++    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
++        let start = self.p;
++        loop {
++            // UNSAFE(slice) SAFETY: as in peek: the pointer is the first byte or follows bytes
++            // read as digits (never NUL), so it is a byte of the text or its terminator.
++            let b = unsafe { byte_at(self.p, 0) };
++            let Some(d) = niji::num::parse::digit_of(Some(u32::from(b)), base) else {
++                self.cur = b;
++                break;
++            };
++            niji::num::parse::accumulate(mag, over, base, d);
++            self.p = self.p.wrapping_add(1);
++        }
++        self.p.addr().wrapping_sub(start.addr())
++    }
 +}
 +
  /// The text at `p` as a mutable view (the destructive tokenizers, XPG `basename`).
  ///
  /// # Safety
 diff --git a/crates/core/src/num/parse.rs b/crates/core/src/num/parse.rs
-index c3069def4..10cd5ba4b 100644
+index c3069def4..54b6994ae 100644
 --- a/crates/core/src/num/parse.rs
 +++ b/crates/core/src/num/parse.rs
+@@ -95,7 +95,7 @@ pub trait Cursor {
+ 
+ /// `mag * base + d`, saturating with `over` set.
+ #[inline(always)]
+-fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
++pub fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+     match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
+         Some(m) => *mag = m,
+         None => {
+@@ -123,7 +123,7 @@ pub struct IntText {
+ 
+ /// The value of `u` as a digit of `base` (2 to 36).
+ #[inline(always)]
+-fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
++pub fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+     let u = u?;
+     let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
+     let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
 @@ -137,7 +137,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
  }
  

@@ -1,7 +1,8 @@
 /* EFFICIENT-BY-CONSTRUCTION prototype counts: user-space instructions per call of the
  * C-string integer entry points, one row per input shape, through a volatile function pointer
  * so the call is never folded. Built three ways by run_counts.sh (the reference library, libniji
- * at the head, libniji with proto/p1-cursor-engine.patch) and run on the same host.
+ * at the head, libniji with proto/p1-cursor-engine.patch and proto/p4-const-literals.patch) and run
+ * on the same host. The *_p4 rows open a file by a literal path (pillar 4); the rest read C text (pillars 1, 2).
  * `count` prints `row<TAB>instructions per call` (the loop's own few instructions included, the
  * same in every build; the `loop` row measures them). `count check` prints, for every entry point
  * the patch touches, value, end offset and errno on edge inputs; the run script compares the
@@ -29,6 +30,8 @@ extern unsigned long x_strtoul23(const char *, char **, int) __asm__("__isoc23_s
 extern int x_atoi(const char *) __asm__("atoi");
 extern long x_atol(const char *) __asm__("atol");
 extern double x_strtod(const char *, char **) __asm__("strtod");
+extern int x_getloadavg(double *, int) __asm__("getloadavg");
+extern long x_sysconf(int) __asm__("sysconf");
 
 static long (*volatile p_strtol)(const char *, char **, int) = x_strtol;
 static long long (*volatile p_strtoll)(const char *, char **, int) = x_strtoll;
@@ -36,6 +39,8 @@ static unsigned long (*volatile p_strtoul)(const char *, char **, int) = x_strto
 static int (*volatile p_atoi)(const char *) = x_atoi;
 static long (*volatile p_atol)(const char *) = x_atol;
 static double (*volatile p_strtod)(const char *, char **) = x_strtod;
+static int (*volatile p_getloadavg)(double *, int) = x_getloadavg;
+static long (*volatile p_sysconf)(int) = x_sysconf;
 static volatile long sink;
 
 static int nop(const char *s) { return s[0]; }
@@ -131,5 +136,8 @@ int main(int argc, char **argv) {
     ROW("atoi_dec1_tail4k", p_atoi(tail4k));
     ROW("atol_dec13", p_atol("1234567890123"));
     ROW("strtod_control", p_strtod("3.14159", &e) > 3.0);
+    double la[3];
+    ROW("getloadavg_p4", p_getloadavg(la, 3));
+    ROW("nprocs_conf_p4", p_sysconf(_SC_NPROCESSORS_CONF));
     return 0;
 }
