@@ -6386,7 +6386,7 @@ mod tests {
             assert!(!builds_in_run(run, true) && !checks_in_run(run), "run {run} rebuilds or rechecks");
         }
         // A FULL selection is refused before anything runs: its `cargo xtask test` would build the products every run.
-        let o = opts(&["--files", "Cargo.lock", "--run", "--repeat", "2"]).unwrap();
+        let o = opts(&["--files", "docs/plants.md", "--tier", "full", "--run", "--repeat", "2"]).unwrap();
         let mut never = |_: &Path, _: &Repo, _: &Selection, _: bool, _: usize| -> Result<(), String> { panic!("a FULL selection was run under --repeat") };
         let e = execute(&root(), &o, Mode::Run, &mut never).unwrap_err();
         assert!(e.starts_with("--repeat: the selection escalated to FULL"), "{e}");
