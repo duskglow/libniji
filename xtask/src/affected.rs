@@ -36,7 +36,9 @@
 //!    policy checks and `cargo xtask static`, no tests; but a file that code names as a path (a quoted path on a
 //!    non-comment line, e.g. a test's `spec/behaviour/*.glibc.txt` record, `docs/codemap/symbols.tsv`, which this
 //!    command reads, or a tool a test runs, `tools/probe/probe`) selects its readers: that test target, the crate's
-//!    unit tests, or the xtask tests (unit and `xtask/tests/`) (XTASK-AFFECTED-DOCS-PATHS, D-X.35). A tool a test
+//!    unit tests, or the xtask tests (unit and `xtask/tests/`) (XTASK-AFFECTED-DOCS-PATHS, D-X.35); a file only
+//!    xtask code names selects the xtask tests that read it (`file_readers`, a scan at selection time), not the
+//!    whole xtask suite (XTASK-DOC-READERS, D-X.219). A tool a test
 //!    reaches without naming it (run by another tool, or found by listing its directory) selects the readers of
 //!    the path the test names, through the `TOOL_REACH` table (XTASK-AFFECTED-TOOL-TESTS). A tool that no test
 //!    reaches selects no tests.
@@ -1533,9 +1535,12 @@ pub struct Selection {
     pub tests: BTreeMap<(String, String), String>,
     pub conf: BTreeMap<String, String>,
     pub xtask_tests: bool,
-    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), run in place of the whole
+    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), and XTASK-DOC-READERS
+    /// (D-X.219) those of a doc or data file only xtask code reads ([`file_readers`]), run in place of the whole
     /// suite while no other rule sets `xtask_tests` ([`Selection::xtask_narrowed`]).
-    pub xtask_readers: RecordReaders,
+    pub xtask_readers: XtaskReaders,
+    /// XTASK-DOC-READERS: the records/ scan has been merged into `xtask_readers` (it runs once per selection).
+    pub records_scanned: bool,
     /// xtask commands to run (`cargo xtask <c>`), for a changed audit/report module.
     pub xtask_cmds: BTreeSet<String>,
     /// `--only`: the named binaries and nothing else (no checks, no clippy): NOT a gate.
@@ -2873,8 +2878,10 @@ fn select_files(repo: &Repo, files: &[String], products: bool, tier: Tier) -> Se
                     add(&mut sel.libs, n.krate.clone(), &format!("{f}: the source names the file"));
                     readers.push(format!("lib:{}", n.krate));
                 }
-                if sel.xtask_readers.units.is_empty() && sel.xtask_readers.itests.is_empty() {
-                    sel.xtask_readers = record_readers(&repo.xtask_texts);
+                if !sel.records_scanned {
+                    sel.records_scanned = true;
+                    // XTASK-DOC-READERS (D-X.219): beside the readers of a doc or data file, if any.
+                    sel.xtask_readers.merge(record_readers(&repo.xtask_texts));
                 }
                 let r = &sel.xtask_readers;
                 sel.notes.push(format!("{f}: a record or view input (`cargo xtask static` and the xtask tests that read records/: {} unit-test filters, {} integration targets{}; not FULL)", r.units.len(), r.itests.len(), readers.iter().map(|r| format!(", {r}")).collect::<String>()));
@@ -3165,7 +3172,22 @@ fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
 
 /// The code that names `f` as a path (`names_path`), selected: a test target, the owning crate's unit tests (a crate
 /// source), the xtask unit tests (an xtask source). Returns the readers' names for the note.
+///
+/// XTASK-DOC-READERS (D-X.219): when only xtask code names `f` (no test target, no crate source), the xtask tests
+/// that read it ([`file_readers`], a scan at selection time) instead of the whole xtask suite; a scan that finds no
+/// test keeps the whole suite. A file another rule gives the whole suite to (`xtask_tests`) still gets it, and the
+/// FULL train runs it.
 fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<String> {
+    let crate_reads = repo.targets.iter().any(|t| names_path(&t.text, f)) || repo.nodes.iter().any(|n| names_path(&n.text, f));
+    let named: Vec<&str> = repo.xtask_texts.iter().filter(|(_, t)| names_path(t, f)).map(|(p, _)| p.as_str()).collect();
+    if !crate_reads && !named.is_empty() {
+        let r = file_readers(&repo.xtask_texts, f);
+        if !r.units.is_empty() || !r.itests.is_empty() {
+            let note = format!("the xtask tests that read it ({} unit-test filters, {} integration targets; named in {}), not the whole xtask suite", r.units.len(), r.itests.len(), named.join(", "));
+            sel.xtask_readers.merge(r);
+            return vec![note];
+        }
+    }
     readers_of(repo, f, &format!("{f}: the source names the file"), sel)
 }
 
@@ -3244,11 +3266,23 @@ fn names_path(text: &str, path: &str) -> bool {
 /// through a glob `use <module>::*` from another file. `cargo xtask static`, which runs on every record change,
 /// checks the real tree through every one of those, and the FULL train gate runs the whole suite.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct RecordReaders {
+pub(crate) struct XtaskReaders {
     /// libtest name filters for `cargo test -p xtask --bins -- <filters>` -> why.
     pub units: BTreeMap<String, String>,
     /// Integration-test targets (`cargo test -p xtask --test <name>`) -> why.
     pub itests: BTreeMap<String, String>,
+}
+
+impl XtaskReaders {
+    /// XTASK-DOC-READERS (D-X.219): add `other`'s tests (a union; a test selected twice keeps its first why).
+    fn merge(&mut self, other: XtaskReaders) {
+        for (k, why) in other.units {
+            self.units.entry(k).or_insert(why);
+        }
+        for (k, why) in other.itests {
+            self.itests.entry(k).or_insert(why);
+        }
+    }
 }
 
 /// The records directory's name, spelled so that this file's own scan code ([`names_records`]) does not read as a
@@ -3422,9 +3456,22 @@ fn scan_items(code: &str) -> Vec<ScanItem> {
         .collect()
 }
 
-/// XTASK-RECORD-READERS: the scan (see [`RecordReaders`]) over `texts`, `(path from the root, text)` of the xtask
+/// XTASK-RECORD-READERS: the scan (see [`XtaskReaders`]) over `texts`, `(path from the root, text)` of the xtask
 /// sources.
-pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
+pub(crate) fn record_readers(texts: &[(String, String)]) -> XtaskReaders {
+    reader_scan(texts, &names_records, "records/")
+}
+
+/// XTASK-DOC-READERS (D-X.219): the same scan for one file `path` (a doc or data file only xtask code names): an item
+/// reads it when its code names the path ([`names_path`]), so the reader modules, the tests that reach a reader through
+/// a helper and the integration targets that name the path or run a reading command are selected, as for records/.
+pub(crate) fn file_readers(texts: &[(String, String)], path: &str) -> XtaskReaders {
+    reader_scan(texts, &|t: &str| names_path(t, path), path)
+}
+
+/// The scan of [`XtaskReaders`] over `texts`: `read_by(code)` says whether code names what is read (`what`, for the
+/// notes).
+fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> bool, what: &str) -> XtaskReaders {
     struct File {
         rel: String,
         /// Module path under `xtask/src` (`records`, `check`), `None` for an integration-test file.
@@ -3455,7 +3502,7 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
         let pair = |m: &str| { let p = (m.to_string(), n.to_string()); item.reach.contains(&p) || f.uses.contains(&p) };
         pair(gs.last().map_or("crate", String::as_str)) || f.segs.as_ref().is_some_and(|fs| fs.len() == gs.len() + 1 && fs.starts_with(gs) && pair("super"))
     };
-    let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| names_records(&i.text).then(|| "names records/".to_string())).collect()).collect();
+    let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| read_by(&i.text).then(|| format!("names {what}"))).collect()).collect();
     loop {
         let mut readers: Vec<(usize, &str)> = Vec::new();
         for (g, f) in files.iter().enumerate() {
@@ -3477,17 +3524,17 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
             break;
         }
     }
-    let mut out = RecordReaders::default();
+    let mut out = XtaskReaders::default();
     for (k, f) in files.iter().enumerate() {
         let Some(segs) = &f.segs else { continue };
-        if !segs.is_empty() && names_records(&f.code) {
-            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names records/; its unit tests)", f.rel));
+        if !segs.is_empty() && read_by(&f.code) {
+            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names {what}; its unit tests)", f.rel));
             continue;
         }
         for (j, item) in f.items.iter().enumerate().filter(|(_, i)| i.test) {
             if let Some(how) = &via[k][j] {
                 let path: Vec<&str> = segs.iter().map(String::as_str).chain([item.inline.as_str(), item.name.as_str()]).filter(|s| !s.is_empty()).collect();
-                out.units.insert(path.join("::"), format!("{}: test {} reads records/ ({how})", f.rel, item.name));
+                out.units.insert(path.join("::"), format!("{}: test {} reads {what} ({how})", f.rel, item.name));
             }
         }
     }
@@ -3501,7 +3548,7 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
             let text = lines[i..arms.get(a + 1).copied().unwrap_or(lines.len()).min(i + 12)].join("\n");
             let (ids, reach) = (ident_set(&text), qualified_names(&text));
             let reads = files.iter().enumerate().any(|(g, f)| f.items.iter().enumerate().any(|(j, it)| !it.test && via[g][j].is_some() && ids.contains(&it.name) && ((g == m && names_unqualified(&text, &it.name)) || f.segs.as_ref().is_some_and(|s| reach.contains(&(s.last().cloned().unwrap_or_else(|| "crate".into()), it.name.clone()))))));
-            if reads || names_records(&text) {
+            if reads || read_by(&text) {
                 commands.extend(arm(lines[i]));
             }
         }
@@ -3516,8 +3563,8 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> RecordReaders {
     for f in files.iter().filter(|f| f.segs.is_none()) {
         let Some(t) = target(&f.rel) else { continue };
         let cmd = commands.iter().find(|c| f.code.contains(&format!("\"{c}\"")));
-        if names_records(&f.code) || cmd.is_some() {
-            let how = cmd.map_or("names records/".to_string(), |c| format!("runs `cargo xtask {c}`, which reads records/"));
+        if read_by(&f.code) || cmd.is_some() {
+            let how = cmd.map_or(format!("names {what}"), |c| format!("runs `cargo xtask {c}`, which reads {what}"));
             out.itests.entry(t).or_insert_with(|| format!("{}: {how}", f.rel));
         }
     }
@@ -5130,7 +5177,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool, 
             if !r.itests.is_empty() {
                 let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
                 args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
-                steps.push(xtask_test_step(&cargo, "xtask integration tests that read records/", &args, built.filter(|_| itests_need)));
+                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.filter(|_| itests_need)));
             }
         }
         let nextest = crate::nextest::available(&cargo);
@@ -5735,7 +5782,7 @@ fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> b
 }
 
 /// XTASK-RECORD-READERS: the label of the narrowed unit-test step (the step-time reports group by label).
-const XTASK_READERS_LABEL: &str = "xtask unit tests that read records/";
+const XTASK_READERS_LABEL: &str = "xtask unit tests that read the changed files";
 
 /// XTASK-RECORD-READERS: whether the narrowed xtask tests may read products: (the unit-test filters may select a
 /// test of [`product_unit_tests_at`], a selected integration target runs products ([`xtask_test_split`])).
@@ -7489,18 +7536,20 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
             // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
             let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
             assert!(has(&s, "niji", "regex_record") && has(&s, "niji", "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
-            // Read by this command (`Repo::load`), so by the xtask unit tests.
+            // Read by this command (`Repo::load`) and no crate, so by this module's unit tests, not the whole xtask
+            // suite (XTASK-DOC-READERS, D-X.219).
             let s = tier(&["docs/codemap/symbols.tsv"], t);
-            assert!(s.no_escalation() && s.xtask_tests, "{t:?}: {s:?}");
+            assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_readers.units.contains_key("affected::"), "{t:?}: {s:?}");
         }
     }
 
     // XTASK-AFFECTED-TOOL-TESTS; no spec clause. The probe client is run by an xtask integration test that names it
-    // (`xtask/tests/probe_client.rs`): a change to the client alone selects the xtask tests (it selected none).
+    // (`xtask/tests/probe_client.rs`): a change to the client alone selects that xtask test (it selected none), not the
+    // whole xtask suite (XTASK-DOC-READERS, D-X.219).
     #[test]
     fn direct_tier_tool_named_by_an_xtask_integration_test_selects_the_xtask_tests() {
         let s = tier(&["tools/probe/probe"], Tier::Direct);
-        assert!(s.no_escalation() && s.xtask_tests && s.xtask_cmds.contains("static") && s.tests.is_empty() && s.libs.is_empty(), "{s:?}");
+        assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_readers.itests.contains_key("probe_client") && s.xtask_cmds.contains("static") && s.tests.is_empty() && s.libs.is_empty(), "{s:?}");
         assert!(s.notes.iter().any(|n| n.contains("xtask/tests/probe_client.rs")), "the reader is the integration test: {:?}", s.notes);
     }
 
@@ -7685,6 +7734,60 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn a_record_beside_xtask_code_keeps_the_whole_xtask_suite() {
         let s = select_tier(repo(), &["records/compat/COMPAT-1.toml".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
         assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
+    }
+
+    // XTASK-DOC-READERS (D-X.219): no spec clause. A doc or data file that only xtask code names selects the xtask
+    // tests that read it (its reader module's unit tests), never the whole suite; beside a file that gives the whole
+    // suite it keeps the whole suite; beside a record the two reader sets are joined.
+    #[test]
+    fn docs_read_only_by_xtask_select_their_readers_not_the_suite() {
+        let cases = [("docs/RELEASE-NOTES.md", "oldname::"), ("spec/tools/table_keys.tsv", "table_keys::"), ("plan/headers-inventory.tsv", "visibility::"), ("spec/tools/header_check.py", "headers::slices::s12::")];
+        for t in [Tier::Direct, Tier::Wide] {
+            for (f, m) in cases {
+                let s = select_tier(repo(), &[f.to_string()], t);
+                assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_cmds.contains("static"), "{f} ({t:?}) must select its xtask readers and `cargo xtask static`, not the suite: {s:?}");
+                assert!(s.xtask_readers.units.contains_key(m), "{f} ({t:?}): the reader module {m} must be selected: {:?}", s.xtask_readers.units);
+            }
+        }
+        let s = select_tier(repo(), &["docs/RELEASE-NOTES.md".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
+        let s = select_tier(repo(), &["docs/RELEASE-NOTES.md".to_string(), "records/compat/COMPAT-1.toml".to_string()], Tier::Direct);
+        for m in ["oldname::", "records::", "compat_ids::"] {
+            assert!(s.xtask_narrowed() && s.xtask_readers.units.contains_key(m), "{m} must be selected for the pair: {:?}", s.xtask_readers.units);
+        }
+    }
+
+    // XTASK-DOC-READERS (D-X.219): no spec clause. Over a small xtask: the reader module is selected whole, a test in
+    // another module that reaches the reader through a helper and a new integration test naming the file are selected,
+    // a test reaching no reader is not; a file a crate test or a crate source also names keeps the whole suite, and a
+    // file whose only xtask reader has no test the scan can find keeps it too.
+    #[test]
+    fn a_doc_read_only_by_xtask_selects_the_scanned_readers() {
+        const F: &str = "docs/doc-readers-probe.tsv";
+        let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
+        r.xtask_texts = [
+            ("xtask/src/rd.rs", format!("pub fn load(root: &Path) -> String {{\n    read(root.join(\"{F}\"))\n}}\n#[cfg(test)]\nmod tests {{\n    #[test]\n    fn t() {{}}\n}}\n")),
+            ("xtask/src/user.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn reaches() {\n        crate::rd::load(p);\n    }\n\n    #[test]\n    fn does_not() {}\n}\n".to_string()),
+            ("xtask/tests/new_reader.rs", format!("#[test]\nfn reads() {{\n    let t = std::fs::read_to_string(\"../{F}\");\n}}\n")),
+            ("xtask/tests/other.rs", "#[test]\nfn runs() {}\n".to_string()),
+        ]
+        .into_iter()
+        .map(|(p, t)| (p.to_string(), t))
+        .collect();
+        let s = select_tier(&r, &[F.to_string()], Tier::Direct);
+        assert!(!s.xtask_tests && s.xtask_narrowed(), "{s:?}");
+        assert_eq!(s.xtask_readers.units.keys().collect::<Vec<_>>(), ["rd::", "user::tests::reaches"], "{s:?}");
+        assert_eq!(s.xtask_readers.itests.keys().collect::<Vec<_>>(), ["new_reader"], "{s:?}");
+        let mut c = Repo { xtask_texts: r.xtask_texts.clone(), ..Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) } };
+        c.targets[0].text.push_str(&format!("\nconst P: &str = \"{F}\";\n"));
+        let s = select_tier(&c, &[F.to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed() && s.tests.contains_key(&(c.targets[0].krate.clone(), c.targets[0].name.clone())), "a crate test reads it too: {s:?}");
+        let mut n = Repo { xtask_texts: r.xtask_texts.clone(), ..Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) } };
+        n.nodes[0].text.push_str(&format!("\nconst P: &str = \"{F}\";\n"));
+        assert!(select_tier(&n, &[F.to_string()], Tier::Direct).xtask_tests, "a crate source reads it too");
+        r.xtask_texts = vec![("xtask/src/main.rs".to_string(), format!("fn main() {{\n    let _ = read(\"{F}\");\n}}\n"))];
+        let s = select_tier(&r, &[F.to_string()], Tier::Direct);
+        assert!(s.xtask_tests && !s.xtask_narrowed(), "no test found: the whole suite: {s:?}");
     }
 
     // XTASK-RECORD-READERS (D-X.209): no spec clause. The reader scan over a small xtask: a module whose code reads
