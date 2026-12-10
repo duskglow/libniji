@@ -4537,6 +4537,21 @@ fn classify_step(success: bool, step_out: &str, allow_skip: bool) -> Outcome {
     }
 }
 
+/// HOT-TEXT-COUNTS-ON-PASS: the summary's near-edge lines, the distinct `WARN near the edge ...` lines of the steps'
+/// log (the nextest summary's bounded counts under 1% headroom, the layout verdict's bins under 1% of a window), from
+/// the `WARN` on, sorted; empty when there are none. A near edge is not a failure.
+fn near_edge_report(log: &str) -> String {
+    let near: BTreeSet<&str> = log.lines().filter_map(|l| l.find("WARN near the edge").and_then(|i| l.get(i..))).collect();
+    if near.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("WARN lines: {} (bounds near the edge: under 1% headroom; not a failure)\n", near.len());
+    for l in near {
+        out.push_str(&format!("  {l}\n"));
+    }
+    out
+}
+
 /// The number of `SKIPPED <test>: <reason>` lines a log holds (TEST-SILENT-SKIPS): raw lines count once
 /// each; a line the nextest report folded (`... (xN)`) counts N. The report's own heading and the
 /// `SKIPPED lines:` summary do not start with `SKIPPED <word>:`.
@@ -5211,6 +5226,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
     let text = read(&log);
     print!("{}", summary(&text));
     println!("SKIPPED lines: {} (tests that skipped part of their checks because a tool or capability was absent; they tested less)", count_skips(&text));
+    print!("{}", near_edge_report(&text));
     if !skipped.is_empty() {
         println!("skipped (no test matched the selection; counted apart, not a failure): {} - {}", skipped.len(), skipped.join("; "));
     }
@@ -6287,6 +6303,17 @@ mod tests {
         // Trace: no spec clause (test-harness reporting; TEST-SILENT-SKIPS).
         let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\n";
         assert_eq!(count_skips(log), 3);
+    }
+
+    #[test]
+    fn near_edge_lines_from_every_step_reach_the_summary_once() {
+        // Trace: no spec clause (test-harness reporting; HOT-TEXT-COUNTS-ON-PASS). The fixture holds a bound forced
+        // near its edge in the nextest summary (twice, from two steps) and a layout bin 56 bytes under its budget.
+        let count = "WARN near the edge (under 1% headroom): COUNT h: t [x]: 13100 of 13182 (headroom 82, 0.62%)";
+        let bin = "WARN near the edge (under 1% of a 65536-byte window left): window bin 0: 64456 bytes of 64512 (headroom 56)";
+        let log = format!("noise\n  {count}\nlayout: WINDOW-BIN-BYTES:   {bin}\n  {count}\nCOUNT h: t [far]: 5 of 100 (headroom 95, 95.00%)\n");
+        assert_eq!(near_edge_report(&log), format!("WARN lines: 2 (bounds near the edge: under 1% headroom; not a failure)\n  {count}\n  {bin}\n"));
+        assert_eq!(near_edge_report("COUNT h: t [far]: 5 of 100 (headroom 95, 95.00%)\n"), "", "nothing near the edge, no WARN heading");
     }
 
     #[test]
