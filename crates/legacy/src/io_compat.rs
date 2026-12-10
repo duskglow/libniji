@@ -57,11 +57,10 @@ pub fn closefrom<S: Sys>(sys: &S, lo: i32) -> Result<()> {
             }
             let name = rec.get(19..reclen).unwrap_or(&[]);
             let name = name.split(|&b| b == 0).next().unwrap_or(&[]);
-            if let Some(fd) = decimal(name) {
-                if fd >= lo && fd != u32::try_from(dir.raw()).unwrap_or(u32::MAX) {
+            if let Some(fd) = decimal(name)
+                && fd >= lo && fd != u32::try_from(dir.raw()).unwrap_or(u32::MAX) {
                     let _ = sys.close(Fd::new(i32::try_from(fd).unwrap_or(-1)));
                 }
-            }
             off = off.saturating_add(reclen);
         }
     }

@@ -1,0 +1,12 @@
+{"task": "STARTUP-ALIGN-16",
+ "result": "Start-up text that is no exported entry is planned and placed at 16 bytes (D-4.33 amended, one rule in the hot-group layout): release joint headroom of bins 0 and 2 247 -> 1911 bytes on Zen 1, every hot_text_products COUNT line identical to next; Skylake-SP counts and the timing proof not run",
+ "branch": "task/startup-align-16", "head": null,
+ "jobs": [{"host": "keke", "label": "startup-align-16-gate-2"}, {"host": "keke", "label": "startup-align-16-plants-5"}, {"host": "keke", "label": "startup-align-16-base-so"}],
+ "rulings": [{"item": "The brief's ~4 KB expectation assumed the 5.8 KB padding was mostly non-exported members; 92 sections qualify and bins 0 and 2 gain 1664 bytes. More needs exported start-up entries below 64 too, which the ruling keeps at 64", "recommendation": "land the +1664 as is; do not lower exported entries"},
+              {"item": "A product-level headroom floor (the brief's 'headroom check') would turn unrelated start-up growth red, the failure this story removes; the revert-to-64 plant is caught by the rule's unit test instead", "recommendation": "keep it so; no new floor"}],
+ "informational": ["Not run: start-up counts on Skylake-SP (no role on such a host in this run) and the timing of the start-up rows on a timing host (needs a booking and two staged benches); the code changed is layout only and every Zen 1 instruction, syscall and fault COUNT line matched next byte for byte",
+                   "The .comment (compiler-made object) condition, which keeps csys/src/machine/*.S at 64, is not planted"],
+ "refused": [],
+ "impact": [{"kind": "size", "what": "release window bins 0+2 joint headroom (Zen 1, WINDOW-BIN-BYTES report)", "before": 247, "after": 1911, "unit": "bytes", "measured": true},
+            {"kind": "faults", "what": "hot_text_products start-up page-fault rows (true/locale/tool, static and dynamic), release, Zen 1", "before": null, "after": null, "unit": "unchanged: all 15 COUNT lines identical", "measured": true},
+            {"kind": "perf", "what": "dynamic empty main user instructions, release, Zen 1", "before": 137514, "after": 137514, "unit": "instructions", "measured": true}]}

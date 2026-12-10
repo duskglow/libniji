@@ -196,7 +196,7 @@ const _: () = {
     let _: fn(&ThreadBlock) -> &AtomicU32 = |b| &b.tid;
     let _: fn(&ThreadBlock) -> &AtomicU32 = |b| &b.flags;
     assert!(size_of::<AtomicU32>() == 4 && align_of::<AtomicU32>() == 4);
-    assert!(align_of::<ThreadBlock>() % 64 == 0);
+    assert!(align_of::<ThreadBlock>().is_multiple_of(64));
     assert!(<TidWord as Field>::OFFSET % 4 == 0 && <TidWord as Field>::OFFSET % 64 + 8 <= 64);
     assert!(<FlagsWord as Field>::OFFSET % 4 == 0 && <FlagsWord as Field>::OFFSET % 64 + 8 <= 64);
     assert!(<TidWord as Field>::OFFSET + 8 <= niji_rt::tls::BLOCK_SIZE);
@@ -564,7 +564,7 @@ pub(crate) fn charmap_at(addr: usize) -> &'static niji::charmap::Charmap {
 /// released (spec §7.3: any other value is undefined behaviour of the caller), and an 8-aligned
 /// heap block the library allocated.
 pub(crate) fn locale_object(addr: usize) -> Option<&'static [AtomicUsize]> {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -580,7 +580,7 @@ pub(crate) fn locale_object(addr: usize) -> Option<&'static [AtomicUsize]> {
 /// of `FILE_WORDS` words, a library-allocated stream or an exported standard stream. Such
 /// memory is never unmapped (closed streams are recycled, not freed).
 pub(crate) fn file_words(addr: usize) -> Option<&'static [AtomicUsize]> {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -734,7 +734,7 @@ pub(crate) fn walk_block(addr: usize, len: usize) -> &'static mut [u8] {
 /// contract: `addr` is the 8-aligned address of such a variable that the caller's contract keeps
 /// valid while the stream (or the argp call) uses it.
 pub(crate) fn c_word(addr: usize) -> Option<&'static AtomicUsize> {
-    if addr == 0 || addr % 8 != 0 {
+    if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -748,7 +748,7 @@ pub(crate) fn c_word(addr: usize) -> Option<&'static AtomicUsize> {
 /// an entry's `*flag`, `argp_parse`'s `*arg_index`). Crate-private contract: `addr` is the
 /// 4-aligned address of an `int` the running call's C contract keeps valid.
 pub(crate) fn c_int(addr: usize) -> Option<&'static AtomicU32> {
-    if addr == 0 || addr % 4 != 0 {
+    if addr == 0 || !addr.is_multiple_of(4) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -762,7 +762,7 @@ pub(crate) fn c_int(addr: usize) -> Option<&'static AtomicU32> {
 /// value `iconv_open` returned and `iconv_close` has not yet released (spec §6.4: any other
 /// value is undefined behaviour of the caller), an 8-aligned heap block of [`ICONV_WORDS`].
 pub(crate) fn iconv_object(addr: usize) -> Option<&'static [AtomicUsize]> {
-    if addr == 0 || addr == usize::MAX || addr % 8 != 0 {
+    if addr == 0 || addr == usize::MAX || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -845,7 +845,7 @@ pub(crate) fn registered(addr: usize, n: usize) -> &'static [AtomicUsize] {
 /// cleanup record names it). Crate-private contract: `addr` is the address of a live,
 /// 4-aligned `pthread_once_t` the calling thread's `pthread_once` is running.
 pub(crate) fn words32_of(addr: usize) -> Option<&'static AtomicU32> {
-    if addr == 0 || addr % 4 != 0 {
+    if addr == 0 || !addr.is_multiple_of(4) {
         return None;
     }
     // UNSAFE(slice): the contract above.
@@ -860,7 +860,7 @@ pub(crate) fn words32_of(addr: usize) -> Option<&'static AtomicU32> {
 /// `ctx` is that handler's third argument, during the handler (the kernel's signal frame on
 /// this thread's stack).
 pub(crate) fn saved_pc(ctx: usize) -> Option<&'static AtomicUsize> {
-    if ctx == 0 || ctx % 8 != 0 {
+    if ctx == 0 || !ctx.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.

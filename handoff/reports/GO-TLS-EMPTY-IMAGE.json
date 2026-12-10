@@ -1,0 +1,40 @@
+{
+ "task": "GO-TLS-EMPTY-IMAGE",
+ "result": "ld.so checks only the p_filesz bytes of a PT_TLS image: an empty image outside every segment (Go's cgo binaries, libniji#30) starts and dlopens with a zero block; a non-empty one outside is still refused",
+ "branch": "task/go-tls-empty-image",
+ "head": "4b4813208",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "go-tls-empty-image-gate"
+  },
+  {
+   "host": "mei",
+   "label": "go-tls-empty-image-plants-2"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "golang-go is installed on none of keke, mei, shiki, kanon: the issue's Go reproducer was not run; the ELF tests (non-PIE program with PT_TLS p_offset 0, p_vaddr 0, p_filesz 0, p_memsz 8, align 8 and a DT_NEEDED library) stand in",
+  "gh is not installed on the agent host: issue #30 was not read; the brief's header values were used"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "correctness",
+   "what": "programs and libraries whose PT_TLS has p_filesz 0 outside every PT_LOAD (every cgo program from go build) start and dlopen instead of being refused",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "unblock",
+   "what": "Yohane Linux: go build of cgo programs runs under libniji",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": false
+  }
+ ]
+}

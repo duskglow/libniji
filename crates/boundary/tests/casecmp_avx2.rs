@@ -179,7 +179,7 @@ fn casecmp_equals_the_path_of_before_on_random_mixed_text() {
             let high = round % 4 == 0;
             for i in 0..len {
                 let r = next(&mut st);
-                let c = if high && r % 11 == 0 { 0x80 + (r >> 8) as u8 % 128 } else { ALPHA[(r >> 8) as usize % ALPHA.len()] };
+                let c = if high && r.is_multiple_of(11) { 0x80 + (r >> 8) as u8 % 128 } else { ALPHA[(r >> 8) as usize % ALPHA.len()] };
                 a[aa + i] = c;
                 b[ba + i] = match (r >> 40) % 8 {
                     0 => c ^ 0x20,

@@ -556,6 +556,34 @@ enum {
   IPPORT_USERRESERVED = 5000,
 #  endif
 };
+#  ifndef __LINE__
+#   define IPPORT_ECHO 7
+#   define IPPORT_DISCARD 9
+#   define IPPORT_SYSTAT 11
+#   define IPPORT_DAYTIME 13
+#   define IPPORT_NETSTAT 15
+#   define IPPORT_FTP 21
+#   define IPPORT_TELNET 23
+#   define IPPORT_SMTP 25
+#   define IPPORT_TIMESERVER 37
+#   define IPPORT_NAMESERVER 42
+#   define IPPORT_WHOIS 43
+#   define IPPORT_MTP 57
+#   define IPPORT_TFTP 69
+#   define IPPORT_RJE 77
+#   define IPPORT_FINGER 79
+#   define IPPORT_TTYLINK 87
+#   define IPPORT_SUPDUP 95
+#   define IPPORT_BIFFUDP 512
+#   define IPPORT_EXECSERVER 512
+#   define IPPORT_LOGINSERVER 513
+#   define IPPORT_WHOSERVER 513
+#   define IPPORT_CMDSERVER 514
+#   define IPPORT_EFSSERVER 520
+#   define IPPORT_ROUTESERVER 520
+#   define IPPORT_RESERVED 1024
+#   define IPPORT_USERRESERVED 5000
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_IPPROTO_AH
@@ -654,6 +682,37 @@ enum {
   IPPROTO_MAX = 263,
 #  endif
 };
+#  ifndef __LINE__
+#   define IPPROTO_IP 0
+#   define IPPROTO_ICMP 1
+#   define IPPROTO_IGMP 2
+#   define IPPROTO_IPIP 4
+#   define IPPROTO_TCP 6
+#   define IPPROTO_EGP 8
+#   define IPPROTO_PUP 12
+#   define IPPROTO_UDP 17
+#   define IPPROTO_IDP 22
+#   define IPPROTO_TP 29
+#   define IPPROTO_DCCP 33
+#   define IPPROTO_IPV6 41
+#   define IPPROTO_RSVP 46
+#   define IPPROTO_GRE 47
+#   define IPPROTO_ESP 50
+#   define IPPROTO_AH 51
+#   define IPPROTO_MTP 92
+#   define IPPROTO_BEETPH 94
+#   define IPPROTO_ENCAP 98
+#   define IPPROTO_PIM 103
+#   define IPPROTO_COMP 108
+#   define IPPROTO_L2TP 115
+#   define IPPROTO_SCTP 132
+#   define IPPROTO_UDPLITE 136
+#   define IPPROTO_MPLS 137
+#   define IPPROTO_ETHERNET 143
+#   define IPPROTO_RAW 255
+#   define IPPROTO_MPTCP 262
+#   define IPPROTO_MAX 263
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_IPPROTO_DSTOPTS
@@ -683,6 +742,15 @@ enum {
   IPPROTO_MH = 135,
 #  endif
 };
+#  ifndef __LINE__
+#   define IPPROTO_HOPOPTS 0
+#   define IPPROTO_ROUTING 43
+#   define IPPROTO_FRAGMENT 44
+#   define IPPROTO_ICMPV6 58
+#   define IPPROTO_NONE 59
+#   define IPPROTO_DSTOPTS 60
+#   define IPPROTO_MH 135
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_m___LITTLE_ENDIAN

@@ -300,7 +300,7 @@ impl Mem {
         let a = BASE + self.bytes.len();
         self.bytes.extend(s.bytes());
         self.bytes.push(0);
-        while self.bytes.len() % 8 != 0 {
+        while !self.bytes.len().is_multiple_of(8) {
             self.bytes.push(0);
         }
         a
@@ -385,11 +385,10 @@ impl CCall for Calls<'_> {
     fn call3(&mut self, f: usize, a: usize, b: usize, _c: usize) -> usize {
         self.log.push((f, a, b));
         // Function 99 "calls exit again": the remaining entries run from inside it.
-        if f == 99 {
-            if let Some(r) = self.nested.take() {
+        if f == 99
+            && let Some(r) = self.nested.take() {
                 exit_handlers::run_all(r, &CSys, &KernelPages, 0, self);
             }
-        }
         0
     }
     fn call0(&mut self, f: usize) {

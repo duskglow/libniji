@@ -134,14 +134,13 @@ fn fnmatch_agrees_with_the_reference_on_the_corpus() {
         // both flags, libniji answers these pairs by the documented definition. libniji's answer is
         // still checked here; only the reference's differing answer is accepted.
         let both = flags & (fm::EXTMATCH | fm::LEADING_DIR) == fm::EXTMATCH | fm::LEADING_DIR;
-        if both {
-            if let Some((_, _, niji)) = EXTMATCH_LEADING_DIR.iter().find(|(kp, ks, _)| kp == p && ks == s) {
+        if both
+            && let Some((_, _, niji)) = EXTMATCH_LEADING_DIR.iter().find(|(kp, ks, _)| kp == p && ks == s) {
                 if got != *niji {
                     bad.push(format!("loc {l} flags {flags:#04x} pattern {:?} string {:?}: niji {got}, documented {niji} (EXTMATCH|LEADING_DIR)", String::from_utf8_lossy(p), String::from_utf8_lossy(s)));
                 }
                 continue;
             }
-        }
         if got != w {
             bad.push(format!("loc {l} flags {flags:#04x} pattern {:?} string {:?}: niji {got}, reference {w}", String::from_utf8_lossy(p), String::from_utf8_lossy(s)));
         }

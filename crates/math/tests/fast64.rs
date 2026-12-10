@@ -137,7 +137,7 @@ fn double_exp_log_fast_paths_round_correctly_and_rarely_fall_back() {
             if excluded(name, x) || (range.is_some() && !(-708.0..=709.0).contains(&(x * if name == "exp2" { core::f64::consts::LN_2 } else if name == "exp10" { core::f64::consts::LN_10 } else { 1.0 }))) {
                 continue; // the subnormal exponentials are checked below, not counted
             }
-            let mode = if n % 2 == 0 { Rounding::Nearest } else { Rounding::Up };
+            let mode = if n.is_multiple_of(2) { Rounding::Nearest } else { Rounding::Up };
             core::hint::black_box(entry(x, mode));
             n += 1;
         }
@@ -224,7 +224,7 @@ fn double_pow_fast_path_rounds_correctly_and_rarely_falls_back() {
                 let x = f64::from_bits(0x0010_0000_0000_0000 + rng.next() % 0x7fd0_0000_0000_0000);
                 (x, (-700.0 + 1400.0 * rng.unit()) / x.ln())
             }
-            _ => (-(0.01 + 9.99 * rng.unit()), f64::from(2 * (rng.next() % 60) as i32 + 3) * if rng.next() % 2 == 0 { 1.0 } else { -1.0 }),
+            _ => (-(0.01 + 9.99 * rng.unit()), f64::from(2 * (rng.next() % 60) as i32 + 3) * if rng.next().is_multiple_of(2) { 1.0 } else { -1.0 }),
         };
         settled += check_pow(x, y);
         tried += 4;

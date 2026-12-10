@@ -1,0 +1,10 @@
+id = "D-X.216"
+section = "x"
+status = "active"
+amends = ["D-X.182"]
+story = "PLANTS-ONE-BASELINE-2"
+date = "2026-12-10"
+tests = ["xtask/src/plants.rs::every_build_of_a_run_gets_one_build_tag", "xtask/src/so_cache.rs::a_kept_baseline_set_restores_exactly_or_not_at_all"]
+body = '''
+**Every warm plants copy builds with one tag, `plants-warm`, and when two copies or more need the baseline products of one layout, only the first builds them: it keeps its finished set in `--dir`, and each other copy waits for it and restores it by verified copy (every file checked by sha256, exactly the listed products, the manifest rewritten from the restored files and compared byte for byte); the restore is taken only when the copy's tag is the provider's, and any failure builds the copy's own set as before** (PLANTS-ONE-BASELINE, PLANTS-ONE-BASELINE-2; tooling only, no ABI or behaviour change). Amends D-X.182 (one tag per copy). The restore does not go through the product cache key: two copies' `set.key` differ by the copy's path (`flags root`, cargo's `CARGO_MANIFEST_DIR`/`PATH`, `LD_LIBRARY_PATH`, the line markers of the preprocessed probes) and by the xtask binary built in each copy, while their products differ only by the tag (handoff/PLANTS-ONE-BASELINE.md: 1687 of 1690 files identical, the other three by the tag byte and the build-id over it); with one tag they are the same set, which the per-file sums and the manifest comparison check. Per-mutant rebuilds stay in each copy. Rules in `xtask/src/plants.rs` (`warm_build_tag`, `Baselines`), `xtask/src/so_cache.rs` (`snapshot`, `restore_snapshot`) and `docs/plants.md`. Measured (handoff/PLANTS-ONE-BASELINE.md; one Zen 1 build host, a 4-CPU job slot, `--copies 2`, two plants that each rebuild the products with their mutant, one per copy; one warm run each after a warming run, next 611a2680a against this change): baseline phase 484 s and 496 s (two builds side by side) against 345 s (one build) and a 0.5 s restore; the whole run 1180 s wall and 4346 CPU s against 1081 s and 3564 CPU s (-8 % wall, -18 % CPU); verdicts identical.
+'''

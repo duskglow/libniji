@@ -43,21 +43,21 @@ fn zero_bytes(v: u64) -> u64 {
 pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
     let pat = LO.wrapping_mul(u64::from(x));
     let mut base = 0usize;
-    let mut blocks = s.chunks_exact(SCAN);
-    for b in &mut blocks {
+    let (blocks, rest) = s.as_chunks::<SCAN>();
+    for b in blocks {
         if words(b).iter().fold(0, |acc, &w| acc | zero_bytes(w ^ pat)) != 0 {
             return b.iter().position(|&v| v == x).map(|i| base.wrapping_add(i));
         }
         base = base.wrapping_add(SCAN);
     }
-    blocks.remainder().iter().position(|&v| v == x).map(|i| base.wrapping_add(i))
+    rest.iter().position(|&v| v == x).map(|i| base.wrapping_add(i))
 }
 
 /// Lexicographic order of bytes: equal blocks are skipped a word at a time.
 pub fn compare_u8(a: &[u8], b: &[u8]) -> Ordering {
     let n = a.len().min(b.len());
     let mut skip = 0usize;
-    for (x, y) in a.chunks_exact(SCAN).zip(b.chunks_exact(SCAN)) {
+    for (x, y) in a.as_chunks::<SCAN>().0.iter().zip(b.as_chunks::<SCAN>().0.iter()) {
         let (p, q) = (words(x), words(y));
         if p.iter().zip(&q).fold(0, |acc, (a, b)| acc | (a ^ b)) != 0 {
             break;

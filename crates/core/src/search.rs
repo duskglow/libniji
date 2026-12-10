@@ -778,7 +778,7 @@ pub fn prime_at_least(n: usize) -> usize {
         let mut d = 3;
         let mut prime = true;
         while d <= c / d {
-            if c % d == 0 {
+            if c.is_multiple_of(d) {
                 prime = false;
                 break;
             }

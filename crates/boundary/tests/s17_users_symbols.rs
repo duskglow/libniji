@@ -253,11 +253,10 @@ const INIT_PROCESS: i16 = 5;
 /// terminal; `Err(-1)` when the test cannot tell (a terminal without the UID's user).
 fn expected_login() -> Result<String, i32> {
     let uid: u32 = std::fs::read_to_string("/proc/self/loginuid").ok().and_then(|t| t.trim().parse().ok()).unwrap_or(u32::MAX);
-    if uid != u32::MAX {
-        if let Some(l) = passwd_line(|f| f[2] == uid.to_string()) {
+    if uid != u32::MAX
+        && let Some(l) = passwd_line(|f| f[2] == uid.to_string()) {
             return Ok(l.split(':').next().unwrap().to_string());
         }
-    }
     if (0..3).any(|fd| CSys.tcgets(Fd::new(fd)).is_ok()) {
         return Err(-1);
     }

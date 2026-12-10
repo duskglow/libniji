@@ -274,7 +274,7 @@ fn rounding_properties_all_formats() {
             };
             // 113 random bits, sometimes truncated to land near halfway cases.
             let mut x = g.big113(e);
-            if g.next() % 3 == 0 {
+            if g.next().is_multiple_of(3) {
                 x = x.round(fmt.prec + 1, Round::Zero);
             }
             check_rounding(fmt, &x);
@@ -291,7 +291,7 @@ fn encodings_round_trip() {
         let mask = if total == 128 { u128::MAX } else { (1u128 << total) - 1 };
         for _ in 0..50_000 {
             let mut bits = (u128::from(g.next()) << 64 | u128::from(g.next())) & mask;
-            if g.next() % 4 == 0 {
+            if g.next().is_multiple_of(4) {
                 bits &= !(((1u128 << fmt.exp_bits) - 1) << (total - 1 - fmt.exp_bits)); // subnormal
             }
             if fmt.explicit_lead {

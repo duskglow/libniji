@@ -417,13 +417,12 @@ pub fn index(m: &Mo<'_>) -> Result<Option<TryVec<u8>>, Errno> {
         let mut slot = slot_of(key(s), mask);
         let mut placed = false;
         for _ in 0..IX_PROBE_MAX.min(cap) {
-            if let Some(t) = table.as_mut_slice().get_mut(slot) {
-                if *t == 0 {
+            if let Some(t) = table.as_mut_slice().get_mut(slot)
+                && *t == 0 {
                     *t = u32::try_from(i.saturating_add(1)).map_err(|_| Errno::ENOMEM)?;
                     placed = true;
                     break;
                 }
-            }
             slot = slot.wrapping_add(1) & mask;
         }
         hashed = placed;

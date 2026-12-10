@@ -75,6 +75,10 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
         return Err(format!("{name} does not build:
 {}", String::from_utf8_lossy(&built.stderr)));
     }
+    if build == Build::NijiDynamic {
+        // MEASURE-LOADER-PROOF: the proof tool goes with the program, so a staged tree can prove it.
+        loader_proof_tool(root)?;
+    }
     Ok(exe)
 }
 
@@ -118,6 +122,41 @@ fn elf_interp(elf: &[u8]) -> Option<String> {
 fn dynamic_unrunnable(exe: &Path) -> Option<String> {
     let interp = fs::read(exe).ok().and_then(|b| elf_interp(&b))?;
     (!Path::new(&interp).exists()).then(|| format!("its interpreter {interp} (the building tree's loader) is not on this machine"))
+}
+
+/// MEASURE-LOADER-PROOF: the libniji dynamic column is measured only when libniji's loader is what starts `exe`.
+/// `validation/loader_proof.c` (built into `target/niji/bench/`) starts `exe` once, unmeasured, stopped at its exec, and
+/// checks that the object the kernel mapped as the interpreter carries the build id of `root`'s
+/// `target/niji/ld-linux-x86-64.so.2` and is about to run; the counted runs are separate processes and pay nothing.
+/// Any other loader would report its own numbers as libniji's, so a refusal ends the bench. A file that is not ELF
+/// is no `c_build` output (a staged tree's test stand-in script): nothing to prove.
+pub(crate) fn prove_loader(root: &Path, exe: &Path) -> Result<(), String> {
+    let mut magic = [0u8; 4];
+    if fs::File::open(exe).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic)).is_err() || magic != *b"\x7fELF" {
+        return Ok(());
+    }
+    let tool = loader_proof_tool(root)?;
+    let out = Command::new(&tool).arg(root.join("target/niji/ld-linux-x86-64.so.2")).arg(exe).output().map_err(|e| format!("{}: {e}", tool.display()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!("{}: not measured, libniji's loader would not start it: {}", exe.display(), String::from_utf8_lossy(&out.stderr).trim()))
+}
+
+/// The loader proof tool, `target/niji/bench/loader_proof`: built from `validation/loader_proof.c` on a build host
+/// (with the libniji dynamic program, so a staged tree carries it), the built one under `--no-build` (timing hosts
+/// have no compiler).
+fn loader_proof_tool(root: &Path) -> Result<std::path::PathBuf, String> {
+    let (src, tool) = (root.join("validation/loader_proof.c"), root.join("target/niji/bench/loader_proof"));
+    if COMPARE_NO_BUILD.load(std::sync::atomic::Ordering::Relaxed) || !src.is_file() {
+        return if tool.is_file() { Ok(tool) } else { Err(format!("{} is not built and {} is not here", tool.display(), src.display())) };
+    }
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = Command::new(&cc).args(["-O2", "-o"]).arg(&tool).arg(&src).output().map_err(|e| format!("{cc}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{} does not build:\n{}", src.display(), String::from_utf8_lossy(&out.stderr)));
+    }
+    Ok(tool)
 }
 
 /// The compiler command that builds `bench/c/<name>.c` as `build`, and the program it writes.
@@ -553,13 +592,11 @@ fn row_env(per: &mut BTreeMap<String, (usize, Vec<String>)>, kept: &[Vec<&str>])
         let e = &mut per.entry(x[0].to_string()).or_default().1;
         e.push(x[1].to_string());
         // A `ratio_to` row needs its base measured in the same run (often an output row with no budget line).
-        if x.get(2) == Some(&"ratio_to") {
-            if let Some((_, base)) = x.get(3).and_then(|b| b.split_once('x')) {
-                if !e.iter().any(|r| r == base) {
+        if x.get(2) == Some(&"ratio_to")
+            && let Some((_, base)) = x.get(3).and_then(|b| b.split_once('x'))
+                && !e.iter().any(|r| r == base) {
                     e.push(base.to_string());
                 }
-            }
-        }
     }
     per.iter().filter(|(b, (n, k))| b.starts_with("cbench_") && !k.is_empty() && k.len() < *n).map(|(b, (_, k))| (b.clone(), k.join(","))).collect()
 }
@@ -986,6 +1023,9 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
             println!("{name}: built, not measured (--build-only)");
             continue;
         }
+        if let Some(Some(e)) = builds.iter().position(|(b, _)| *b == Build::NijiDynamic).and_then(|k| exes.get(k)) {
+            prove_loader(root, e).map_err(|e| format!("{name}: {e}"))?;
+        }
         // XTASK-BENCH-ROWS-BASE: `--rows` becomes one CBENCH_ROWS list, the same for every build (`compare_command`).
         let mut all_rows: Option<Vec<String>> = None;
         let selected: Option<Vec<String>> = if row_items.is_empty() {
@@ -1070,8 +1110,8 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
             let instr = counters.then(|| (ctr[0].get(row), ctr[1].get(row), nd.and_then(|k| ctr[k].get(row))));
             println!("{}", compare_table_line(row, &cells, instr));
             tsv.push_str(&compare_tsv_line(row, &cells));
-            if counters {
-                if let (Some(lc), Some(gc)) = (ctr[0].get(row), ctr[1].get(row)) {
+            if counters
+                && let (Some(lc), Some(gc)) = (ctr[0].get(row), ctr[1].get(row)) {
                     let ns = match (l, h) {
                         (Some((lm, ..)), Some((hm, ..))) if hm > 0.0 => Some(lm / hm),
                         _ => None,
@@ -1079,7 +1119,6 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
                     // one counted run per side here: no spread, no sanity flags
                     ctr_lines.push((name.clone(), counters_line(name, row, ns, lc, gc, "-", "")));
                 }
-            }
             // measure.tsv: ratios of medians to glibc dynamic, counter ratios on both pairings.
             let med = |k: Option<usize>| k.and_then(|k| cell(k, row)).map(|(m, ..)| m);
             let host = med(Some(1));
@@ -1916,11 +1955,10 @@ struct CountVerdict {
 /// also over every counted limited row (its repeat test, BUILD-REPRODUCIBLE-PATHS, covers rows without a budget row).
 fn counted_failures(c: &Counted, k: &CountCheck) -> CountVerdict {
     let mut v = CountVerdict::default();
-    if let Some(filter) = k.filter {
-        if let Err(e) = check_counted(c.rows, filter) {
+    if let Some(filter) = k.filter
+        && let Err(e) = check_counted(c.rows, filter) {
             v.failures.push(e);
         }
-    }
     v.limited = k.limits.iter().filter(|l| l.applies(k.cpu) && k.counted.contains(&l.bench.as_str()) && k.selected.contains(&(l.bench.clone(), l.row.clone()))).count();
     v.failures.extend(check_instr_limits(k.limits, k.cpu, &c.instr, k.selected, k.counted));
     let mut spread_rows = k.selected.clone();
@@ -2841,6 +2879,25 @@ ctr	short	1
             let tmp = std::env::temp_dir().join(format!("xtask-niji-dyn-libm-{}", std::process::id()));
             let e = c_build(&tmp, "cbench_libm", Build::NijiDynamic).unwrap_err();
             assert!(e.contains("D-27.16") && e.contains("no libniji dynamic build"), "{e}");
+            let _ = fs::remove_dir_all(&tmp);
+        }
+        // MEASURE-LOADER-PROOF: the column is measured only under the products' loader. A host program stands in
+        // (its interpreter is the host's loader): with the host loader as the tree's loader it is proved, with any
+        // other object (here the program itself) it is refused, naming both build ids.
+        {
+            let _run = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let tmp = std::env::temp_dir().join(format!("xtask-loader-proof-{}", std::process::id()));
+            let prog = Path::new("/bin/true");
+            let host_ld = elf_interp(&fs::read(prog).unwrap()).expect("/bin/true is a dynamic program");
+            fs::create_dir_all(tmp.join("validation")).unwrap();
+            fs::create_dir_all(tmp.join("target/niji/bench")).unwrap();
+            fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../validation/loader_proof.c"), tmp.join("validation/loader_proof.c")).unwrap();
+            let ld = tmp.join("target/niji/ld-linux-x86-64.so.2");
+            fs::copy(&host_ld, &ld).unwrap();
+            prove_loader(&tmp, prog).unwrap();
+            fs::copy(prog, &ld).unwrap();
+            let e = prove_loader(&tmp, prog).unwrap_err();
+            assert!(e.contains("not measured, libniji's loader would not start it") && e.contains("FAIL: /bin/true is started by") && e.contains("(build id "), "{e}");
             let _ = fs::remove_dir_all(&tmp);
         }
         // every build has its own program; --no-build finds the same names

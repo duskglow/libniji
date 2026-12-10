@@ -90,11 +90,10 @@ impl Registry {
     pub fn register<S: Sys, P: Pages>(&self, sys: &S, pages: &P, e: Entry) -> bool {
         let _g = self.lock.lock(sys);
         let i = self.len.load(Relaxed);
-        if let Some(j) = i.checked_sub(FIXED) {
-            if !self.ext.reserve(pages, j, WORDS) {
+        if let Some(j) = i.checked_sub(FIXED)
+            && !self.ext.reserve(pages, j, WORDS) {
                 return false;
             }
-        }
         let Some(s) = self.slot(pages, i) else { return false };
         for (k, v) in e.iter().enumerate().skip(1) {
             if let Some(word) = s.get(k) {

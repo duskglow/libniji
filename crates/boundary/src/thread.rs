@@ -283,11 +283,10 @@ fn rseq_static(d: &'static Thread) -> &'static niji_kernel::uapi::Rseq {
 /// tp + RSEQ_OFFSET. `None` for every other thread (another C library's registration is not
 /// libniji's to read).
 pub(crate) fn own_rseq() -> Option<&'static niji_kernel::uapi::Rseq> {
-    if let Some(d) = current() {
-        if d.flags.load(Acquire) & DESC_RSEQ != 0 {
+    if let Some(d) = current()
+        && d.flags.load(Acquire) & DESC_RSEQ != 0 {
             return Some(&d.rseq);
         }
-    }
     let tp = tb::tp();
     (tp != 0 && LOADER_RSEQ_TP.load(Acquire) == tp).then(|| tb::rseq_at(tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET)))
 }
@@ -1153,11 +1152,10 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     let tp = base + lay.tp;
     // The TLS block: the image, then zeros (fresh or cleared memory). The loader's area (address
     // 0) is filled under the thread-list lock below.
-    if let Some(t) = img {
-        if t.addr != 0 {
+    if let Some(t) = img
+        && t.addr != 0 {
             conv::copy_mapped(t.addr, base + lay.tls, t.filesz);
         }
-    }
     let me = tb::current();
     let b = tb::fresh(tp);
     b.tcb.store(tp, Relaxed);

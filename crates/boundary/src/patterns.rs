@@ -512,11 +512,10 @@ pub fn wordexp(words: KResult<&[u8]>, we: Option<&mut wordexp_t>, flags: c_int) 
     }
     let mut got = Collected::new();
     let r = wordexp::wordexp(text, flags, locale::current(), &mut ProcessShell::default(), &mut got);
-    if let Err(e) = r {
-        if e != WordError::NoSpace {
+    if let Err(e) = r
+        && e != WordError::NoSpace {
             return e.code();
         }
-    }
     let append = flags & wordexp::APPEND != 0 && w.we_wordv != 0;
     let offs = if flags & (wordexp::DOOFFS | wordexp::APPEND) != 0 { width(w.we_offs) } else { 0 };
     let old_n = if append { width(w.we_wordc) } else { 0 };

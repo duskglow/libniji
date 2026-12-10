@@ -27,12 +27,17 @@ use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 /// (as constants they sat on neighbouring lines and conflicted). [`parse_bounds`] holds the table to that layout.
 const BOUNDS_TSV: &str = include_str!("data/hot_text_bounds.tsv");
 
-/// A bounds table's rows, `(key, values)`, in file order. A row is `key<TAB>value<TAB>what`, the value one number or
-/// `fast/release`; a line starting with `#` is a comment, an empty line separates. Refused: a row whose line before
-/// is not a comment of its own block, a row not followed by an empty line (or the end), keys out of byte order or
-/// repeated, an empty `what`, a value that is not one or two numbers.
-fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
-    let mut rows: Vec<(&str, Vec<u64>)> = Vec::new();
+/// One row of a bounds table: its key, its values, and whether it is an exact ratchet (a leading `=` on the value).
+type BoundRow<'a> = (&'a str, Vec<u64>, bool);
+
+/// A bounds table's rows, `(key, values, exact)`, in file order. A row is `key<TAB>value<TAB>what`, the value one
+/// number or `fast/release`, led by `=` for an exact ratchet (ruling #9998: the bound is the measured count and may
+/// only go down, so the tests print it `at its ratchet`, not as a near edge); a line starting with `#` is a comment,
+/// an empty line separates. Refused: a row whose line before is not a comment of its own block, a row not followed
+/// by an empty line (or the end), keys out of byte order or repeated, an empty `what`, a value that is not one or
+/// two numbers.
+fn parse_bounds(text: &str) -> Result<Vec<BoundRow<'_>>, String> {
+    let mut rows: Vec<BoundRow<'_>> = Vec::new();
     let mut lines = text.lines().zip(1usize..).peekable();
     let mut above: Option<&str> = None;
     while let Some((line, n)) = lines.next() {
@@ -52,29 +57,29 @@ fn parse_bounds(text: &str) -> Result<Vec<(&str, Vec<u64>)>, String> {
         if key.is_empty() || key.trim() != key || what.trim().is_empty() {
             return Err(format!("line {n}: an empty or padded key, or no `what`: {line:?}"));
         }
+        let (exact, value) = value.strip_prefix('=').map_or((false, value), |v| (true, v));
         let values = value.split('/').map(|v| v.parse::<u64>().map_err(|e| format!("line {n}: value {value:?}: {e}"))).collect::<Result<Vec<u64>, String>>()?;
         if values.len() > 2 {
             return Err(format!("line {n}: value {value:?}: one number or fast/release"));
         }
-        if let Some((last, _)) = rows.last() {
-            if *last >= key {
+        if let Some((last, _, _)) = rows.last()
+            && *last >= key {
                 return Err(format!("line {n}: key {key:?} not after {last:?} (sorted by byte order, each key once)"));
             }
-        }
-        rows.push((key, values));
+        rows.push((key, values, exact));
     }
     Ok(rows)
 }
 
 /// The rows of [`BOUNDS_TSV`], parsed once.
-fn bounds_table() -> &'static [(&'static str, Vec<u64>)] {
-    static ROWS: std::sync::OnceLock<Vec<(&'static str, Vec<u64>)>> = std::sync::OnceLock::new();
+fn bounds_table() -> &'static [BoundRow<'static>] {
+    static ROWS: std::sync::OnceLock<Vec<BoundRow<'static>>> = std::sync::OnceLock::new();
     ROWS.get_or_init(|| parse_bounds(BOUNDS_TSV).unwrap_or_else(|e| panic!("tests/data/hot_text_bounds.tsv: {e}")))
 }
 
 /// The values of row `key` of [`BOUNDS_TSV`].
 fn bound_row(key: &str) -> &'static [u64] {
-    bounds_table().iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_slice()).unwrap_or_else(|| panic!("tests/data/hot_text_bounds.tsv has no row {key:?}"))
+    bounds_table().iter().find(|(k, _, _)| *k == key).map(|(_, v, _)| v.as_slice()).unwrap_or_else(|| panic!("tests/data/hot_text_bounds.tsv has no row {key:?}"))
 }
 
 /// A per-profile bound (`fast/release`), indexed by [`profile_index`].
@@ -90,6 +95,20 @@ fn bound_value(key: &str) -> u64 {
     match bound_row(key)[..] {
         [v] => v,
         ref v => panic!("tests/data/hot_text_bounds.tsv row {key:?}: {v:?}, want one number"),
+    }
+}
+
+/// Whether row `key` is an exact ratchet (`=` value): its count prints `at its ratchet`, not as a near edge.
+fn bound_exact(key: &str) -> bool {
+    bounds_table().iter().any(|(k, _, exact)| *k == key && *exact)
+}
+
+/// Print a count against row `key`'s bound: [`skip_note::ratchet`] for an exact row, else [`skip_note::bounded`].
+fn report_bound(key: &str, what: &str, value: u64, bound: u64, detail: &str) {
+    if bound_exact(key) {
+        skip_note::ratchet(what, value, bound, detail);
+    } else {
+        skip_note::bounded(what, value, bound, detail);
     }
 }
 
@@ -117,7 +136,7 @@ const BOUND_KEYS: [&str; 16] = [
 /// The `DYN_START_RATIO` bounds of a CPU model: its own row, else the `*` row.
 fn dyn_start_bounds(model: &str) -> [u64; 2] {
     let own = format!("DYN_START_RATIO/{model}");
-    ratio_bounds(if bounds_table().iter().any(|(k, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
+    ratio_bounds(if bounds_table().iter().any(|(k, _, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
 }
 
 /// HOT-TEXT-BOUNDS-TABLE; no spec clause (the test's own bounds). The table parses, holds a row for every key a test
@@ -127,10 +146,14 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     let rows = bounds_table();
     let single = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "STATE_DECLARED_MAX", "THREE_CALLS"];
     for key in BOUND_KEYS {
-        let (_, v) = rows.iter().find(|(k, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
+        let (_, v, _) = rows.iter().find(|(k, _, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
         assert_eq!(v.len(), if single.contains(&key) { 1 } else { 2 }, "row {key:?}: {v:?}");
     }
-    for (key, v) in rows {
+    // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
+    // tolerance bounds whose near edge the gate warns.
+    let exact = ["CLOCK_CALLS", "EMPTY_CALLS", "FORK_BOUND", "THREE_CALLS"];
+    for (key, v, is_exact) in rows {
+        assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
         let model = key.strip_prefix("DYN_START_RATIO/").is_some_and(|m| !m.is_empty());
         assert!(BOUND_KEYS.contains(key) || model, "row {key:?}: no test reads it");
         assert!(!model || v.len() == 2, "row {key:?}: {v:?}, want fast/release");
@@ -141,8 +164,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
 /// so conflict in a merge of two stories each changing one), and the other malformed rows.
 #[test]
 fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
-    let good = "# a\nA\t1\twhat a\n\n# b\nB\t2/3\twhat b\n";
-    assert_eq!(parse_bounds(good), Ok(vec![("A", vec![1]), ("B", vec![2, 3])]));
+    let good = "# a\nA\t1\twhat a\n\n# b\nB\t2/3\twhat b\n\n# c\nC\t=4\twhat c\n";
+    assert_eq!(parse_bounds(good), Ok(vec![("A", vec![1], false), ("B", vec![2, 3], false), ("C", vec![4], true)]));
     for (bad, why) in [
         ("# a\nA\t1\twhat a\nB\t2\twhat b\n", "not followed by an empty line"),
         ("# a\nA\t1\twhat a\n\nB\t2\twhat b\n", "without a `#` line"),
@@ -154,6 +177,7 @@ fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
         ("# a\nA\t1\t \n", "no `what`"),
         ("# a\nA \t1\twhat\n", "padded key"),
         ("# a\nA\tx\twhat\n", "value \"x\""),
+        ("# a\nA\t==1\twhat\n", "value \"=1\""),
         ("# a\nA\t1/2/3\twhat\n", "one number or fast/release"),
     ] {
         let e = parse_bounds(bad).expect_err(bad);
@@ -599,7 +623,7 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     let (bound, profile) = (bounds[p], ["fast", "release"][p]);
     let reference = reference.max(1);
     let ratio = niji.saturating_mul(1000).div_ceil(reference);
-    skip_note::measured(&format!("{what} ({profile}): {niji} page faults, the reference {reference}: ratio {ratio}/1000 (bound {bound}/1000; measured on {RATIO_HOSTS})"));
+    skip_note::bounded(&format!("{what}, {profile}"), ratio, bound, &format!("page-fault ratio in 1/1000: {niji} page faults, the reference {reference}; measured on {RATIO_HOSTS}"));
     fault_bound(
         niji.saturating_mul(1000) <= bound.saturating_mul(reference),
         &format!("{what} ({profile} products): {niji} page faults against the reference's {reference} on this host, ratio {ratio}/1000 > {bound}/1000 ({hint})"),
@@ -951,7 +975,8 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `/etc/ld.so.preload`, then per object searched (libc and the libraries) up to three
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
-        skip_note::measured(&format!("dynamic {name}: {rest} system calls besides {opens} openat (bounds {bound}, {open_bound})"));
+        report_bound(key, &format!("dynamic {name}, system calls besides openat"), u64::try_from(rest).unwrap_or(u64::MAX), u64::try_from(bound).unwrap_or(u64::MAX), "");
+        skip_note::bounded(&format!("dynamic {name}, openat"), u64::try_from(opens).unwrap_or(u64::MAX), u64::try_from(open_bound).unwrap_or(u64::MAX), "");
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
@@ -983,7 +1008,7 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
     let profile = ["fast", "release"][p];
     let ratio = niji.saturating_mul(10_000).div_ceil(host.max(1));
     let bound = dyn_start_bounds(&model)[p];
-    skip_note::measured(&format!("dynamic empty main ({profile}, {model}): {niji} user instructions; the host's C library {host}: ratio {ratio}/10000 (bound {bound}/10000)"));
+    skip_note::bounded(&format!("dynamic empty main, {profile}, {model}"), ratio, bound, &format!("user-instruction ratio in 1/10000: {niji} user instructions, the host's C library {host}"));
     // #8144: the kernel's instructions, reported and not gated: their run-to-run spread is over 1%
     // ([`DYN_KERNEL_SPREAD`]).
     match (nk, hk) {
@@ -1250,12 +1275,11 @@ fn hot_text_range(map: &str) -> (u64, u64) {
         if w.is_empty() {
             w = lines.get(i.saturating_add(1)).map(|n| n.split_whitespace().collect()).unwrap_or_default();
         }
-        if let (Some(a), Some(s)) = (w.first().and_then(|x| hex(x)), w.get(1).and_then(|x| hex(x))) {
-            if a != 0 && s != 0 {
+        if let (Some(a), Some(s)) = (w.first().and_then(|x| hex(x)), w.get(1).and_then(|x| hex(x)))
+            && a != 0 && s != 0 {
                 lo = lo.min(a);
                 hi = hi.max(a.saturating_add(s));
             }
-        }
     }
     (lo, hi)
 }
@@ -1558,7 +1582,7 @@ fn bin_window_errors(map: &str) -> Vec<String> {
     match inputs.iter().position(|s| s.0 == GROUP_END) {
         None => bad.push(format!("GROUP-END: no {GROUP_END} input in .text (niji-crt1.o built without it?)")),
         Some(e) => {
-            if inputs[e].1 % 0x10000 != 0 {
+            if !inputs[e].1.is_multiple_of(0x10000) {
                 bad.push(format!("GROUP-END: {GROUP_END} at {:#x}, not on a 64 KiB boundary", inputs[e].1));
             }
             let late: Vec<&str> = inputs[e..].iter().filter(|s| s.2 > 0 && bin_of(&s.0).is_some()).map(|s| s.0.as_str()).collect();
@@ -1847,7 +1871,9 @@ fn section_span(exe: &Path, name: &str) -> Option<(u64, u64)> {
 /// `.data` by 0x800, 0x1000, 0x2000 and 0x3000 bytes ahead of every library object, as another order of
 /// `.data` would (a libm change re-partitioned niji_boundary's codegen units and moved
 /// `__libc_single_threaded` and `_IO_2_1_stdout_` to a page of their own): start-up writes nothing in
-/// `.data` outside the cluster, so the counts stay. No spec clause (layout of the products).
+/// `.data` outside the cluster, so the counts stay. The text pads' cause check (GATE-HONEST-METRICS, #8133: no
+/// start-up function outside the hot group) is one test per traced mode, [`traced_startup_text_in_the_hot_group`]
+/// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). No spec clause (layout of the products).
 #[test]
 fn init_data_clusters_hold_at_every_text_phase() {
     let fork_bound = bound_value("FORK_BOUND");
@@ -1876,8 +1902,8 @@ fn init_data_clusters_hold_at_every_text_phase() {
             // GATE-HONEST-METRICS (#8133): the text pads (`pre`, `cold`) no longer compare fault counts. A count
             // there moved by one when unrelated bytes made a start-up function outside the hot group straddle a
             // 64 KiB window (the per-locale-directory load on a host without locale-archive), and passed again
-            // when other bytes moved it back. The cause is checked instead, at every phase at once:
-            // [`startup_text_outside_the_hot_group`] below. Equal counts stay required at the `lbss` and `data`
+            // when other bytes moved it back. The cause is checked instead, at every phase at once, one test per
+            // traced mode ([`startup_text_outside_the_hot_group`] below). Equal counts stay required at the `lbss` and `data`
             // pads, which move the `.lbss` and `.data` objects against the page grid (the written start-up state
             // must not be there) and no text.
             for mode in ["true", "tool", "fork"].into_iter().filter(|_| region == "lbss" || region == "data") {
@@ -1887,10 +1913,6 @@ fn init_data_clusters_hold_at_every_text_phase() {
             }
         }
     }
-    let traced = base.join("traced");
-    std::fs::create_dir_all(&traced).expect("temp dir");
-    let map = link_map(&traced, &root().join("target/niji/niji-crt1.o"));
-    bad.extend(startup_text_outside_the_hot_group(&traced.join("page_faults"), &map));
     let _ = std::fs::remove_dir_all(&base);
     for (mode, seen) in &counts {
         if seen.iter().any(|(_, n)| *n != seen[0].1) {
@@ -1898,7 +1920,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
         }
         if *mode == "fork" {
             let most = seen.iter().map(|(_, n)| *n).max().unwrap_or(0);
-            skip_note::measured(&format!("fork child at every data phase: at most {most} page faults over {} phases (bound {fork_bound})", seen.len()));
+            report_bound("FORK_BOUND", "fork child at every data phase, most page faults", most, fork_bound, &format!("over {} phases", seen.len()));
         }
         if *mode == "fork" && seen.iter().any(|(_, n)| *n > fork_bound) {
             bad.push(format!("fork child above its bound {fork_bound}: {seen:?}"));
@@ -1908,12 +1930,59 @@ fn init_data_clusters_hold_at_every_text_phase() {
 }
 
 /// The `page_faults` modes whose start-up text [`startup_text_outside_the_hot_group`] traces: the whole-process
-/// probes of [`init_data_clusters_hold_at_every_text_phase`] (`fork` traced into its child) and `locale`.
+/// probes of [`init_data_clusters_hold_at_every_text_phase`] (`fork` traced into its child) and `locale`. Each is
+/// a test of its own (`init_<mode>_startup_text_is_in_the_hot_group`, HOT-TEXT-TRACE-SPLIT-2, D-X.221), so nextest
+/// runs the four traces in parallel; [`traced_startup_text_in_the_hot_group`] refuses a mode not listed here.
 const TRACED_STARTUP_MODES: [&str; 4] = ["true", "locale", "tool", "fork"];
 
+/// The probe linked unpadded (one link checks every text phase: group membership is by section) in a directory
+/// of this test's own, its start-up text traced in `mode` of [`TRACED_STARTUP_MODES`]: fails naming every
+/// function of `libc.a` it ran outside the hot group.
+fn traced_startup_text_in_the_hot_group(mode: &str) {
+    assert!(TRACED_STARTUP_MODES.contains(&mode), "{mode} is not a traced start-up mode");
+    let dir = std::env::temp_dir().join(format!("niji-traced-{mode}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let map = link_map(&dir, &root().join("target/niji/niji-crt1.o"));
+    let outside = startup_text_outside_the_hot_group(&dir.join("page_faults"), &map, mode);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(outside.is_empty(), "traced start-up text, mode {mode}: {outside:#?}");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `true` with the host's own files:
+/// no libc.a function start-up runs lies outside the hot group. No spec clause (layout of the products).
+#[test]
+fn init_true_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("true");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `locale` with the build's
+/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_locale_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("locale");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `tool` with the build's
+/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_tool_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("tool");
+}
+
+/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `fork` traced into its child, with
+/// the host's own files: no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// products).
+#[test]
+fn init_fork_startup_text_is_in_the_hot_group() {
+    traced_startup_text_in_the_hot_group("fork");
+}
+
 /// GATE-HONEST-METRICS (#8133, owner ruling: gate on the cause, not on count equality across pads). Every
-/// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in [`TRACED_STARTUP_MODES`]
-/// lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
+/// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in `mode` (one of
+/// [`TRACED_STARTUP_MODES`]) lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
 /// the function and its input section. Traced with the build's tracer (`tools/hottext/trace_gdb.py`, a
 /// one-shot breakpoint on every function) on the host's own CPU, with the environment the fault probes run
 /// with (`LANG=en_US.UTF-8`, stdin `/dev/null`). One locale load form is checked, the locale-archive (the CI
@@ -1924,7 +1993,7 @@ const TRACED_STARTUP_MODES: [&str; 4] = ["true", "locale", "tool", "fork"];
 /// not depend on any pad: group membership is by section, so one link checks every text phase, and a
 /// function outside the group is named whether or not a pad happens to make it straddle a window (the count
 /// equality it replaces saw it only then). No spec clause (layout of the products).
-fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
+fn startup_text_outside_the_hot_group(exe: &Path, map: &str, mode: &str) -> Vec<String> {
     let (lo, hi) = hot_text_range(map);
     assert!(lo < hi, "no .text.startup / .text.sorted.h* input sections in the link map");
     let inputs = text_inputs(map);
@@ -1933,68 +2002,65 @@ fn startup_text_outside_the_hot_group(exe: &Path, map: &str) -> Vec<String> {
     // GATE-HONEST-METRICS-4 (#8323): the locale load form is pinned to the archive. The host's own files run
     // whichever form the host has (a host without locale-archive reads one directory per locale), so the modes
     // that load a locale take the build's data files (`canon_host.sh`): its archive redirection (last line).
-    let canon = dir.join("canon");
-    let o = Command::new("bash").arg(root().join("tools/hottext/canon_host.sh")).arg(&canon).stdin(Stdio::null()).output().expect("bash");
-    assert!(o.status.success(), "canon_host.sh failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).trim());
-    let archive = String::from_utf8_lossy(&o.stdout).lines().next_back().unwrap_or_default().to_string();
-    assert!(archive.contains("/usr/lib/locale/locale-archive="), "canon_host.sh archive redirection: {archive:?}");
-    let runs = TRACED_STARTUP_MODES.iter().map(|&m| match m {
-        "locale" | "tool" => (m, "build files, locale-archive", archive.as_str()),
-        _ => (m, "host files", ""),
-    });
-    let mut ran = std::collections::BTreeMap::new();
-    for (n, (mode, form, redirect)) in runs.enumerate() {
-        let (names, addrs, log) = (dir.join(format!("names.{n}.{mode}")), dir.join(format!("addrs.{n}.{mode}")), dir.join(format!("gdb.{n}.{mode}.log")));
-        let o = Command::new("gdb")
-            .args(["-nx", "-batch", "-x"])
-            .arg(&tracer)
-            .arg("--args")
-            .arg(exe)
-            .arg(mode)
-            .env("HOT_TEXT_OUT", &names)
-            .env("HOT_TEXT_ADDRS", &addrs)
-            .env("HOT_TEXT_CLASSES", "host")
-            .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
-            .env("HOT_TEXT_STDIN", "/dev/null")
-            .env("HOT_TEXT_FOLLOW_FORK", if mode == "fork" { "child" } else { "" })
-            .env("HOT_TEXT_REDIRECT", redirect)
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .stdin(Stdio::null())
-            .output()
-            .expect("gdb (the build's tracer needs it too)");
-        let _ = std::fs::write(&log, &o.stderr);
-        let text = std::fs::read_to_string(&addrs).unwrap_or_default();
-        assert!(
-            o.status.success() && !text.is_empty(),
-            "trace of page_faults {mode} ({form}) failed ({}): {}",
-            o.status,
-            String::from_utf8_lossy(&o.stderr).lines().rev().take(6).collect::<Vec<_>>().join(" | ")
-        );
-        for a in text.lines().filter_map(|l| u64::from_str_radix(l.trim(), 16).ok()) {
-            ran.entry(a).or_insert_with(|| format!("{mode} ({form})"));
+    // The modes that load no locale take the host's files and need no redirection, so they skip `canon_host.sh`.
+    let (form, redirect) = match mode {
+        "locale" | "tool" => {
+            let canon = dir.join("canon");
+            let o = Command::new("bash").arg(root().join("tools/hottext/canon_host.sh")).arg(&canon).stdin(Stdio::null()).output().expect("bash");
+            assert!(o.status.success(), "canon_host.sh failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).trim());
+            let archive = String::from_utf8_lossy(&o.stdout).lines().next_back().unwrap_or_default().to_string();
+            assert!(archive.contains("/usr/lib/locale/locale-archive="), "canon_host.sh archive redirection: {archive:?}");
+            ("build files, locale-archive", archive)
         }
-    }
+        _ => ("host files", String::new()),
+    };
+    let (names, addrs, log) = (dir.join(format!("names.{mode}")), dir.join(format!("addrs.{mode}")), dir.join(format!("gdb.{mode}.log")));
+    let o = Command::new("gdb")
+        .args(["-nx", "-batch", "-x"])
+        .arg(&tracer)
+        .arg("--args")
+        .arg(exe)
+        .arg(mode)
+        .env("HOT_TEXT_OUT", &names)
+        .env("HOT_TEXT_ADDRS", &addrs)
+        .env("HOT_TEXT_CLASSES", "host")
+        .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
+        .env("HOT_TEXT_STDIN", "/dev/null")
+        .env("HOT_TEXT_FOLLOW_FORK", if mode == "fork" { "child" } else { "" })
+        .env("HOT_TEXT_REDIRECT", &redirect)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(Stdio::null())
+        .output()
+        .expect("gdb (the build's tracer needs it too)");
+    let _ = std::fs::write(&log, &o.stderr);
+    let text = std::fs::read_to_string(&addrs).unwrap_or_default();
+    assert!(
+        o.status.success() && !text.is_empty(),
+        "trace of page_faults {mode} ({form}) failed ({}): {}",
+        o.status,
+        String::from_utf8_lossy(&o.stderr).lines().rev().take(6).collect::<Vec<_>>().join(" | ")
+    );
+    let ran: std::collections::BTreeSet<u64> = text.lines().filter_map(|l| u64::from_str_radix(l.trim(), 16).ok()).collect();
     let syms = Command::new("nm").arg("--defined-only").arg(exe).output().expect("nm");
     let mut names: std::collections::BTreeMap<u64, Vec<String>> = std::collections::BTreeMap::new();
     for l in String::from_utf8_lossy(&syms.stdout).lines() {
-        if let [a, _, n] = l.split_whitespace().collect::<Vec<_>>()[..] {
-            if let Ok(a) = u64::from_str_radix(a, 16) {
+        if let [a, _, n] = l.split_whitespace().collect::<Vec<_>>()[..]
+            && let Ok(a) = u64::from_str_radix(a, 16) {
                 names.entry(a).or_default().push(n.to_string());
             }
-        }
     }
     let (mut outside, mut library) = (Vec::new(), 0usize);
-    for (&a, mode) in &ran {
+    for &a in &ran {
         let Some(s) = inputs.iter().find(|s| s.2 > 0 && (s.1..s.1.saturating_add(s.2)).contains(&a)) else { continue };
         if !s.3.contains("libc.a(") {
             continue; // the program's own functions and the start file's `_start` (`.text.startup`)
         }
         library = library.saturating_add(1);
         if !(lo..hi).contains(&a) {
-            outside.push(format!("{mode}: {} at {a:#x} ({}, {}) runs outside the hot group {lo:#x}..{hi:#x}", names.get(&a).map_or("?".into(), |n| n.join("/")), s.0, s.3));
+            outside.push(format!("{mode} ({form}): {} at {a:#x} ({}, {}) runs outside the hot group {lo:#x}..{hi:#x}", names.get(&a).map_or("?".into(), |n| n.join("/")), s.0, s.3));
         }
     }
-    eprintln!("traced start-up text: {} functions ran ({library} of libc.a) in modes {TRACED_STARTUP_MODES:?} (true and fork with the host's files, locale and tool with the build's locale-archive); {} outside the hot group {lo:#x}..{hi:#x}", ran.len(), outside.len());
+    eprintln!("traced start-up text: {} functions ran ({library} of libc.a) in mode {mode} ({form}); {} outside the hot group {lo:#x}..{hi:#x}", ran.len(), outside.len());
     outside
 }
 

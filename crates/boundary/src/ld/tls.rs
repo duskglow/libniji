@@ -42,7 +42,7 @@ pub(super) const INITIAL_TAIL: u64 = {
     let end = (niji_rt::tls::RSEQ_OFFSET + niji_rt::thread::RSEQ_SIZE as usize).next_multiple_of(64) as u64;
     if end > Native::TCB_SIZE { end } else { Native::TCB_SIZE }
 };
-const _: () = assert!(niji_rt::tls::RSEQ_OFFSET % 32 == 0, "the rseq area is 32-byte aligned");
+const _: () = assert!(niji_rt::tls::RSEQ_OFFSET.is_multiple_of(32), "the rseq area is 32-byte aligned");
 
 // The thread-block slots the arch table names are the fields of libniji's block (D-4.15).
 #[allow(clippy::as_conversions)] // const context: no `try_from`; the values are small offsets
@@ -68,16 +68,15 @@ pub(super) fn map_area(area: &Area) -> usize {
 }
 
 /// The program's `PT_TLS` from its header words, refused unless its image lies in the file part of a
-/// `PT_LOAD` (word 0 of a header holds `p_type`; words 2, 4, 5, 6 `p_vaddr`, `p_filesz`, `p_memsz`,
-/// `p_align`).
+/// `PT_LOAD` (`ltls::image_within`: an empty image is not checked; word 0 of a header holds
+/// `p_type`; words 2, 4, 5, 6 `p_vaddr`, `p_filesz`, `p_memsz`, `p_align`).
 pub(super) fn program_tls(headers: &[u64], phnum: usize) -> Option<Module> {
     let hs = || headers.chunks_exact(PHDR_WORDS).take(phnum);
     let w = |h: &[u64], i: usize| h.get(i).copied().unwrap_or(0);
     let t = hs().find(|h| lo32(w(h, 0)) == niji_ld::elf::pt::TLS)?;
     let m = Module { vaddr: w(t, 2), filesz: w(t, 4), memsz: w(t, 5), align: w(t, 6) };
-    let end = m.vaddr.checked_add(m.filesz);
-    let inside = hs().any(|h| lo32(w(h, 0)) == niji_ld::elf::pt::LOAD && w(h, 2) <= m.vaddr && end.is_some_and(|e| e <= w(h, 2).saturating_add(w(h, 4))));
-    if !inside {
+    let loads = hs().filter(|h| lo32(w(h, 0)) == niji_ld::elf::pt::LOAD).map(|h| (w(h, 2), w(h, 4)));
+    if !ltls::image_within(&m, loads) {
         refuse(b"ld.so: the program's TLS image lies outside its segments\n");
     }
     Some(m)
@@ -208,11 +207,10 @@ impl Places {
         if !self.wide.reserve(len.saturating_mul(2)) {
             return false;
         }
-        if first {
-            if let Some(w) = self.wide.slice_mut(len) {
+        if first
+            && let Some(w) = self.wide.slice_mut(len) {
                 w.copy_from_slice(&self.inline);
             }
-        }
         true
     }
 }
@@ -265,7 +263,7 @@ fn dtv_slot(module: u64) -> Option<usize> {
 /// The `n` words of a dtv at `at`, as atomics: a running thread reads its own vector while a
 /// `dlopen` in another thread fills a new module's slot ([`tls_visit`]).
 fn dtv_words(at: usize, n: usize) -> &'static [AtomicU64] {
-    if at == 0 || at % 8 != 0 {
+    if at == 0 || !at.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): a thread's dtv as atomic words.
@@ -608,11 +606,10 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
         // ([`release_blocks`]): one of the two frees each block.
         for m in mods {
             let Some(w) = usize::try_from(m[3]).ok().and_then(|id| id.checked_sub(1)).and_then(module_words) else { continue };
-            if w[3] == m[3] && ltls::dynamic_align(w[4]).is_some() {
-                if let Some(s) = dtv_slot(m[3]).and_then(|i| dtv.get(i)) {
+            if w[3] == m[3] && ltls::dynamic_align(w[4]).is_some()
+                && let Some(s) = dtv_slot(m[3]).and_then(|i| dtv.get(i)) {
                     block_free(s.swap(0, AcqRel), w[2]);
                 }
-            }
         }
         return 0;
     }
@@ -759,11 +756,10 @@ fn block_image(block: usize, src: u64, len: u64) -> Option<()> {
 
 /// Free the on-demand block at `block` of a module of `p_memsz` `memsz` ([`block_alloc`]).
 fn block_free(block: u64, memsz: u64) {
-    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz)) {
-        if at != 0 {
+    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
+        && at != 0 {
             let _ = raw::munmap(at, len);
         }
-    }
 }
 
 /// Free the on-demand blocks of the ending thread at `tp` (DL-19). Each slot is taken with a swap:
@@ -945,7 +941,7 @@ const DESC_PER_PAGE: usize = (4096 - 8) / DESC_BYTES;
 
 /// The four words of the record at `at` (or the link word of a page at `at`, as its first).
 fn desc_words(at: usize) -> &'static [AtomicU64] {
-    if at == 0 || at % 8 != 0 {
+    if at == 0 || !at.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): a record of the dynamic TLS descriptor function, as atomic words.

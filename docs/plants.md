@@ -16,9 +16,22 @@ cargo xtask plants <plants-file> --dir <new-directory> [--timeout <secs>] [--pre
 ```
 
 **Copies (PLANTS-COPIES).** `--copies <n>` (1 to 8) runs the plants in `n` copies of the tree at the same time: plant
-`i` of the file goes to copy `i % n`. Each copy does steps 2 to 4 below for its own plants (its own `cargo xtask so`
-and the baselines of its own plants' commands), in `<dir>/src` and `<dir>/logs` (the first copy, the same paths as a
-serial run) or `<dir>/src-<k>` and `<dir>/logs-<k>`. Lines from a copy after the first start `plants[copy <k>]:`. The
+`i` of the file goes to copy `i % n`. Each copy does steps 2 to 4 below for its own plants (the baselines of its own
+plants' commands, and each plant's own product build), in `<dir>/src` and `<dir>/logs` (the first copy, the same paths
+as a serial run) or `<dir>/src-<k>` and `<dir>/logs-<k>`.
+
+**One baseline product build per run (PLANTS-ONE-BASELINE).** When two copies or more need the baseline products of
+one layout, the first of them (the provider) builds them and keeps its finished set in `<dir>/baseline-products/<layout>`
+(`baseline products: kept for the other copies`); each other copy waits for it and restores it instead of building the
+same set at the same time: every product and side file is checked against its sha256, the products directory must
+then hold exactly the listed products, and the manifest written from the restored files must equal the provider's
+byte for byte. Its `so.log` and console say `baseline products: restored from copy 1 (...)`. The copies are content
+copies of one tree with one build tag (below), one environment and one layout, and the products do not depend on the
+directory that builds them (D-X.159), so the set is the one the copy would build. A copy whose tag differs from the
+provider's (one warm, one cold) or whose restore fails builds its own, as before
+(`baseline products: not restored from copy 1 (<why>); built here`). Every plant's own product build (with its
+mutant, or the unmutated rebuild after one) stays in its copy; a partial one (`--products`, SO-MUTANT-PRODUCTS) starts
+on a restored set as on a built one (the same profile marker and manifest). Lines from a copy after the first start `plants[copy <k>]:`. The
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
@@ -57,7 +70,7 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   failure here makes the copy cold instead. The run prints `warm copy <tree> -> <copy> (synced by content ...)`.
 - So a warm copy holds what a cold copy holds plus what cargo itself judges fresh by its mtime checks; the verdicts
   are those of a cold run (measured: handoff/PLANTS-WARM-COPY.md, handoff/PLANTS-WARM-COPY-2.md). Its build tag is
-  fixed per copy (step 4), so the products' tagged crates are part of what cargo judges fresh.
+  fixed (step 4), so the products' tagged crates are part of what cargo judges fresh.
 
 ## What it does
 
@@ -86,9 +99,10 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
    started makes the reset fail rather than copy it.
    Every command it runs in the copy (the product build, the baseline commands, each plant's command) has
    `NIJI_PLANTS_BUILD_TAG` in its environment, one value for the copy: `plants-<pid>` in a cold copy (one value for
-   the whole run), `plants-warm-<k>` in warm copy `k` (the same in every run, so the crates that carry the tag and
+   the whole run), `plants-warm` in every warm copy (the same in every run, so the crates that carry the tag and
    the loader-side builds stay in its cargo cache from run to run and rebuild only when cargo's freshness check says
-   so; PLANTS-WARM-COPY-2). The run prints `build tag <tag>`. `cargo xtask so` uses it as the
+   so; PLANTS-WARM-COPY-2; and the same in every copy, so one copy's baseline products serve the others,
+   PLANTS-ONE-BASELINE). The run prints `build tag <tag>`. `cargo xtask so` uses it as the
    products' build tag instead of the hash of the sources, so a mutant outside `niji-boundary` and `niji-ld` does not
    rebuild them in every product target directory (the hash changes with every mutant). Products built outside a
    plants run keep the hash tag. `cargo xtask so` also prints a `step: so/<phase> <seconds>s` line per phase.
@@ -191,7 +205,20 @@ them) still does so, in the plant's layout. The baseline builds once per layout 
 itself, so a value in the caller's environment does not matter. A baseline command that fails on the ungrouped
 build says so: if it measures the layout, mark its plants `layout:traced`.
 
-Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above).
+**xtask's tests unoptimised** (XTASK-PLANT-BUILD-OPT, D-X.212). A plant command that is one `cargo test -p xtask`
+with a test name filter (or of `--test` targets only) runs as `cargo --config profile.dev.package.xtask.opt-level=0
+test ...`, its baseline too; the workspace profile (opt-level 2, which the gate uses) is unchanged, and the
+unoptimised build gets its own artefacts in the copy's `target/`. Each mutant recompiles xtask, and a filtered run's
+tests are short, so the build dominates: on 6 mutants (Haswell-EP, 12 CPUs) build plus tests took a median 20.4 s wall and
+19 CPU s against 56.0 s and 226 CPU s at opt-level 2 (handoff/XTASK-PLANT-BUILD-OPT.md). Some xtask tests run up to
+7 times slower unoptimised (739 s against 98 s), so the unoptimised baseline (`baseline-<n>-unoptimised.log`, limit
+150 s) is kept only when it passes and its tests (libtest's `finished in`, summed) took at most 20 s; otherwise the
+run says why and the baseline and the plants run the command as written. The run names the commands in one line
+(`plants: xtask tests: ...`) and each baseline line says which way it ran. A whole unit-test run, several commands
+or another package run as written.
+
+Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `baseline-<n>-unoptimised.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above); the kept baseline sets are in
+`<dir>/baseline-products/`.
 `CARGO_TARGET_DIR` is removed from the commands' environment, so the copy builds into its own `target/`.
 
 ## The plants file
@@ -219,6 +246,15 @@ id | path | pattern | cmd
   reached only from C programs: `cargo xtask affected --only conformance:<prog> --with-exports --run`; a failed program's
   status and the last 40 lines of its stdout and stderr are on the console (D-X.27), so `msg:` can name the program's own
   failure message. A `cmd` may contain ` | `, but a job's output should not be piped.
+  **A plant's command should not use `--release`; use the dev profile (no profile flag)** (PLANTS-RELEASE-TEST-PROFILE,
+  D-X.211). The release profile links with fat LTO in one codegen unit, so every mutant recompiles and fat-links its
+  test binary: one `niji-math` plant (`cargo test -p niji-math --lib -- wide_core::tests`) measured 219 CPU s and 222 s
+  of build per mutant (two plants each, Haswell-EP) with `--release`, 18 CPU s and 10 s in the dev profile (which builds `niji`, `niji-boundary` and
+  `niji-math` at opt-level 2 with debug assertions), and 82 to 94 CPU s and 26 to 35 s in a release profile without LTO, with 16
+  codegen units and incremental builds; all three caught the mutant. The tool prints `WARN-RELEASE` for a plant whose
+  command uses `--release`, `-r` or `--profile release`, and repeats it in the hand-back WARN list. The dev profile keeps overflow checks on, so a mutant may fail its test
+  earlier with `attempt to ... with overflow` instead of the assertion a `--release` run showed: name both in `msg:`
+  (one of the 13 replayed LIBM-LD-HEADS-ON-CORES plants did this).
 - The last field:
   - `msg:<regex>` (a `grep -E` regular expression): the failing test or message the plant must produce. Name the
     failure, not just the test, because a passing run prints the test's name too (for example `msg:my_test.*FAILED|panicked`).

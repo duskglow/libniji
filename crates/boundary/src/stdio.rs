@@ -167,7 +167,7 @@ impl Env for Glue {
     /// wild `FILE *` may), never written, before it passes.
     #[inline(always)]
     fn record(&self, fp: usize, ext: usize) -> bool {
-        if ext <= SEAL_BEFORE_EXT || ext % 8 != 0 {
+        if ext <= SEAL_BEFORE_EXT || !ext.is_multiple_of(8) {
             return false;
         }
         tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)).is_some_and(|seal| seal.load(Relaxed) == seal_of(fp))
@@ -1011,13 +1011,12 @@ pub fn putc_c(fp: usize, how: Locking, c: i32) -> core::ffi::c_int {
     // `_IO_write_ptr` advanced, as header-inline `putc` does. Every other case validates below.
     // PERF-STDIO-UNLOCKED-TRIM (owner #1654): no null or alignment test of the caller's `fp`.
     let file = tb::file_words_trusted(fp);
-    if let Some(p) = sc::window_room(file, 1) {
-        if how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file) {
+    if let Some(p) = sc::window_room(file, 1)
+        && (how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file)) {
             tb::window_set_byte(p, b);
             sc::set_write_ptr(file, p.wrapping_add(1));
             return core::ffi::c_int::from(b);
         }
-    }
     match put_front_ext(fp, how, &[b]) {
         (Front::Done, _) => core::ffi::c_int::from(b),
         (Front::Locked, ext) => putc_lock_c(fp, how, b, ext),
@@ -1120,11 +1119,10 @@ pub fn fgets(buf: KResult<&mut [u8]>, fp: usize, how: Locking) -> KResult<Option
 /// thread may use the stream, else the engine's.
 #[inline(never)]
 fn fgets_slow(buf: &mut [u8], fp: usize, how: Locking, f: Front) -> KResult<Option<usize>> {
-    if f == Front::Locked {
-        if let Some(n) = window_locked(fp, |file, ext, p| sc::gets_front(&Glue, file, ext, p, buf)) {
+    if f == Front::Locked
+        && let Some(n) = window_locked(fp, |file, ext, p| sc::gets_front(&Glue, file, ext, p, buf)) {
             return Ok(Some(n));
         }
-    }
     with(fp, how, |g, file, ext| sc::gets_into(g, file, ext, buf))?
 }
 
@@ -1307,11 +1305,10 @@ fn puts_front(fp: usize, s: &[u8]) -> u8 {
 #[inline(never)]
 fn puts_general(fp: usize, s: &[u8], s_done: bool) -> KResult<usize> {
     with(fp, Locking::Locked, |g, file, ext| {
-        if !s_done {
-            if let Some(e) = sc::write(g, file, ext, s).error {
+        if !s_done
+            && let Some(e) = sc::write(g, file, ext, s).error {
                 return Err(e);
             }
-        }
         sc::write(g, file, ext, b"\n").error.map_or(Ok(s.len().saturating_add(1)), Err)
     })?
 }
@@ -1441,11 +1438,10 @@ fn fread_engine(out: &mut [u8], file: &'static [AtomicUsize], ext: usize) -> nij
 /// [`fread`] past its front path: as [`fgets_slow`].
 #[inline(never)]
 fn fread_slow(out: &mut [u8], fp: usize, how: Locking, f: Front) -> niji::stream::Transfer {
-    if f == Front::Locked {
-        if let Some(n) = window_locked(fp, |file, ext, p| sc::read_front(&Glue, file, ext, p, out)) {
+    if f == Front::Locked
+        && let Some(n) = window_locked(fp, |file, ext, p| sc::read_front(&Glue, file, ext, p, out)) {
             return niji::stream::Transfer { done: n, error: None };
         }
-    }
     with(fp, how, |g, file, ext| sc::read(g, file, ext, out)).unwrap_or_else(|e| niji::stream::Transfer { done: 0, error: Some(e) })
 }
 
@@ -1621,11 +1617,10 @@ pub fn fseek(fp: usize, offset: i64, from: i32) -> KResult<()> {
 /// its window inline ([`sc::tell_front`]: a few loads, no call); anything else goes out of line.
 #[inline(always)]
 pub fn ftell(fp: usize) -> KResult<i64> {
-    if let Some(p) = front_parts(fp).and_then(|(file, ext)| sc::tell_front(file, ext)) {
-        if let Ok(v) = i64::try_from(p) {
+    if let Some(p) = front_parts(fp).and_then(|(file, ext)| sc::tell_front(file, ext))
+        && let Ok(v) = i64::try_from(p) {
             return Ok(v);
         }
-    }
     ftell_general(fp)
 }
 
@@ -1643,11 +1638,10 @@ pub fn rewind(fp: usize) {
 /// answer inline when it needs no lock and no call).
 #[inline(always)]
 pub fn fgetpos(fp: usize) -> KResult<niji_abi::layout::fpos_t> {
-    if let Some((p, mb)) = front_parts(fp).and_then(|(file, ext)| sc::getpos_front(file, ext)) {
-        if let Ok(pos) = i64::try_from(p) {
+    if let Some((p, mb)) = front_parts(fp).and_then(|(file, ext)| sc::getpos_front(file, ext))
+        && let Ok(pos) = i64::try_from(p) {
             return Ok(fpos(pos, mb));
         }
-    }
     fgetpos_general(fp)
 }
 
@@ -1708,11 +1702,10 @@ fn lock_direct(fp: usize) -> Option<(&'static StreamLock, u32)> {
 
 /// `flockfile`: taken without waiting on the direct path, else [`flockfile_full`].
 pub fn flockfile(fp: usize) {
-    if let Some((lock, me)) = lock_direct(fp) {
-        if lock.lock_fast(me) {
+    if let Some((lock, me)) = lock_direct(fp)
+        && lock.lock_fast(me) {
             return;
         }
-    }
     flockfile_full(fp);
 }
 
@@ -1962,11 +1955,10 @@ pub fn getwc(fp: usize, how: Locking) -> KResult<Option<u32>> {
 pub fn getwc_c(fp: usize, how: Locking) -> u32 {
     if let Some(file) = tb::file_words(fp) {
         let ext = sc::ext_word(file);
-        if Glue.record(fp, ext) && (how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file)) {
-            if let Some(c) = sc::getwc_front(&Glue, file, tb::stream_ext_at(ext)) {
+        if Glue.record(fp, ext) && (how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file))
+            && let Some(c) = sc::getwc_front(&Glue, file, tb::stream_ext_at(ext)) {
                 return c;
             }
-        }
     }
     getwc_c_slow(fp, how)
 }

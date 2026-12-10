@@ -484,8 +484,8 @@ impl Debug {
 
     /// Record a live block (the lock held); false without memory for the table.
     fn insert<S: Sys, P: Pages, M: Mem>(&self, c: &Ctx<'_, S, P>, m: &M, key: usize, size: usize, off: usize) -> bool {
-        if let Found::Live(i) | Found::Freed(i) = self.find(m, key) {
-            if let Some((t, _)) = self.slots(m) {
+        if let Found::Live(i) | Found::Freed(i) = self.find(m, key)
+            && let Some((t, _)) = self.slots(m) {
                 if Self::word(t, i, 2) & FREED != 0 {
                     self.live.fetch_add(1, Relaxed);
                 }
@@ -493,7 +493,6 @@ impl Debug {
                 Self::set_word(t, i, 2, off);
                 return true;
             }
-        }
         let (filled, cap) = (self.filled.load(Relaxed), self.cap.load(Relaxed));
         if filled.saturating_add(1).saturating_mul(4) > cap.saturating_mul(3) && !self.rebuild(c, m) {
             return false;
@@ -650,8 +649,8 @@ impl Debug {
     fn release_perturbed<S: Sys, P: Pages, M: Mem>(&self, c: &Ctx<'_, S, P>, m: &M, p: usize) -> core::result::Result<(), Misuse> {
         let mut give = Some(p);
         // A secure block's release zeroes it (D-X.11): never perturbed, never held.
-        if !c.heap.is_secure(c.pages, p) {
-            if let Ok(u) = c.heap.usable(c.sys, c.pages, p) {
+        if !c.heap.is_secure(c.pages, p)
+            && let Ok(u) = c.heap.usable(c.sys, c.pages, p) {
                 if self.is_held(m, p) {
                     return Err(Misuse::DoubleFree);
                 }
@@ -660,7 +659,6 @@ impl Debug {
                     give = self.hold(c, m, p);
                 }
             }
-        }
         give.map_or(Ok(()), |q| c.heap.free(c.sys, c.pages, q))
     }
 
@@ -750,12 +748,11 @@ impl Debug {
                 Err(e) => (Err(e), MCHECK_OK),
             }
         };
-        if f & TRACE != 0 {
-            if let Ok(Ok(q)) = r {
+        if f & TRACE != 0
+            && let Ok(Ok(q)) = r {
                 self.log(c.sys, caller, b'<', p, None);
                 self.log(c.sys, caller, b'>', q, Some(n));
             }
-        }
         (r, status)
     }
 

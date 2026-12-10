@@ -306,11 +306,10 @@ fn token(rest: &[u8]) -> Option<(&'static [u8], &[u8])> {
         if let Some(after) = rest.strip_prefix(b"{").and_then(|r| r.strip_prefix(name)).and_then(|r| r.strip_prefix(b"}")) {
             return Some((name, after));
         }
-        if let Some(after) = rest.strip_prefix(name) {
-            if !after.first().is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_') {
+        if let Some(after) = rest.strip_prefix(name)
+            && !after.first().is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_') {
                 return Some((name, after));
             }
-        }
     }
     None
 }

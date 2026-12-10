@@ -105,11 +105,10 @@ const PIPE_BUF: i64 = 4096;
 /// consult `statfs` (`_PC_LINK_MAX`, `_PC_FILESIZEBITS`, `_PC_2_SYMLINKS` by `f_type`; the
 /// block sizes; the name length); `Ok(None)` is -1 without `errno`.
 pub fn pathconf<S: Sys>(sys: &S, t: Target<'_>, name: i32) -> Result<Option<i64>> {
-    if let Target::Path(p) = t {
-        if p.is_empty() {
+    if let Target::Path(p) = t
+        && p.is_empty() {
             return Err(Errno::ENOENT);
         }
-    }
     Ok(match name {
         0 => {
             let fs = t.statfs(sys)?;
@@ -289,11 +288,10 @@ pub const HOSTID_FILE: &[u8] = b"/etc/hostid\0";
 /// longer one only the first 4 bytes
 /// count (observed in a private mount namespace, 2026-10-03).
 pub fn gethostid<S: Sys>(sys: &S, pages: &dyn niji_rt::chunks::ChunkPages, file: &[u8]) -> i32 {
-    if let Ok(text) = system::read_file(sys, file) {
-        if let Some(b) = text.get(..4).and_then(|b| <[u8; 4]>::try_from(b).ok()) {
+    if let Ok(text) = system::read_file(sys, file)
+        && let Some(b) = text.get(..4).and_then(|b| <[u8; 4]>::try_from(b).ok()) {
             return i32::from_ne_bytes(b);
         }
-    }
     let Ok(u) = sys.uname() else { return 0 };
     let end = u.nodename.iter().position(|&c| c == 0).unwrap_or(u.nodename.len());
     let name = u.nodename.get(..end).unwrap_or(&[]);

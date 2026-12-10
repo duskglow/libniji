@@ -97,13 +97,12 @@ impl Global {
         if facility & !FACMASK == 0 {
             self.facility.store(facility, Relaxed);
         }
-        if options & LOG_NDELAY != 0 && !self.link().is_open() {
-            if let Ok(ch) = host.channels() {
+        if options & LOG_NDELAY != 0 && !self.link().is_open()
+            && let Ok(ch) = host.channels() {
                 let mut l = Link::CLOSED;
                 let _ = l.connect(sys, ch.socket);
                 self.set_link(l);
             }
-        }
     }
 
     /// `closelog`.

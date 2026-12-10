@@ -488,7 +488,7 @@ fn image_span_kind_finds_each_table() {
     let dynph = elf.find(pt::DYNAMIC).unwrap();
     let mut dynamic = elf.segment_bytes(&dynph).unwrap().to_vec();
     // DT_RELAENT retagged DT_TEXTREL: every segment may change, so a table decides Copy or Unseen.
-    let at = dynamic.chunks_exact(16).position(|e| e[..8] == dt::RELAENT.to_le_bytes()).unwrap() * 16;
+    let at = dynamic.as_chunks::<16>().0.iter().position(|e| e[..8] == dt::RELAENT.to_le_bytes()).unwrap() * 16;
     dynamic[at..at + 8].copy_from_slice(&dt::TEXTREL.to_le_bytes());
     let load = elf.program_headers().find(|p| p.p_type == pt::LOAD).unwrap();
     for at in [STR_AT, SYSV_AT, GNU_AT, VERSYM_AT, VERDEF_AT, VERNEED_AT, RELA_AT, JMPREL_AT, RELR_AT] {
@@ -521,6 +521,8 @@ fn relocation_tags_checked() {
     // refused, the same value twice included.
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERSYM, VERSYM_AT as u64)), ElfError::DuplicateDynamic(dt::VERSYM));
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERNEEDNUM, 1)), ElfError::DuplicateDynamic(dt::VERNEEDNUM));
+    // DT_GNU_HASH, the one noted tag outside both of the pass's tables (LD-ELF-VIEW-ONCE-2).
+    assert_eq!(with(|m| m.retag(dt::RELRENT, dt::GNU_HASH, GNU_AT as u64)), ElfError::DuplicateDynamic(dt::GNU_HASH));
 }
 
 #[test]

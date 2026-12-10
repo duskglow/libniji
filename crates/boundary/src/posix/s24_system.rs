@@ -33,11 +33,10 @@ use crate::sys::CSys;
 /// follows (D-3.27: the heap reads the limit at start-up, not after it).
 fn set_limit(pid: c_int, resource: c_int, new: Option<&Rlimit>) -> Result<Rlimit, Errno> {
     let r = CSys.prlimit(pid, conv::bits(resource), new);
-    if let (Ok(_), Some(l)) = (&r, new) {
-        if conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS && (pid == 0 || pid == CSys.getpid()) {
+    if let (Ok(_), Some(l)) = (&r, new)
+        && conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS && (pid == 0 || pid == CSys.getpid()) {
             crate::heap::note_address_limit(l.cur);
         }
-    }
     r
 }
 

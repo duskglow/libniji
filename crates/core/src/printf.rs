@@ -243,14 +243,13 @@ impl<U: Copy + Default> core::ops::Deref for Field<U> {
 impl<U: Copy> Units<U> for Field<U> {
     #[inline]
     fn extend_from_slice(&mut self, s: &[U]) -> Result<()> {
-        if self.kept == self.total {
-            if let Some(dst) = self.kept.checked_add(s.len()).and_then(|end| self.inline.get_mut(self.kept..end)) {
+        if self.kept == self.total
+            && let Some(dst) = self.kept.checked_add(s.len()).and_then(|end| self.inline.get_mut(self.kept..end)) {
                 crate::mem::copy_inline(dst, s);
                 self.kept = self.kept.wrapping_add(s.len());
                 self.total = self.kept;
                 return Ok(());
             }
-        }
         // Past the room: counted only (the kept units stop at the last whole piece).
         self.total = self.total.saturating_add(s.len());
         Ok(())
@@ -290,14 +289,13 @@ impl<U: Unit, O: Out<U>> Units<U> for Building<'_, U, O> {
     #[inline]
     fn extend_from_slice(&mut self, s: &[U]) -> Result<()> {
         let f = &mut *self.body;
-        if f.kept == f.total {
-            if let Some(dst) = f.kept.checked_add(s.len()).and_then(|end| f.inline.get_mut(f.kept..end)) {
+        if f.kept == f.total
+            && let Some(dst) = f.kept.checked_add(s.len()).and_then(|end| f.inline.get_mut(f.kept..end)) {
                 crate::mem::copy_inline(dst, s);
                 f.kept = f.kept.wrapping_add(s.len());
                 f.total = f.kept;
                 return Ok(());
             }
-        }
         self.past(s);
         Ok(())
     }
@@ -562,8 +560,8 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
         let mut c = Conv { span: (start, start), ..Conv::default() };
         // `n$`: the argument's position.
         let mut positional = None;
-        if let (Some(n), j) = number(i) {
-            if at(j) == u32::from(b'$') && n > 0 {
+        if let (Some(n), j) = number(i)
+            && at(j) == u32::from(b'$') && n > 0 {
                 if n > NL_ARGMAX {
                     return Err(Errno::EINVAL);
                 }
@@ -571,7 +569,6 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
                 p.positional = true;
                 i = j + 1;
             }
-        }
         // Flags.
         loop {
             match u8::try_from(at(i)).unwrap_or(0) {
@@ -588,8 +585,8 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
         }
         // A `*` count: positional (`*m$`) or the next argument.
         let star = |i: &mut usize, next: &mut usize, named: &mut bool| -> Result<Count> {
-            if let (Some(m), j) = number(*i) {
-                if at(j) == u32::from(b'$') && m > 0 {
+            if let (Some(m), j) = number(*i)
+                && at(j) == u32::from(b'$') && m > 0 {
                     if m > NL_ARGMAX {
                         return Err(Errno::EINVAL);
                     }
@@ -597,7 +594,6 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
                     *named = true;
                     return Ok(Count::Arg(m - 1));
                 }
-            }
             let idx = *next;
             *next += 1;
             Ok(Count::Arg(idx))
@@ -728,11 +724,10 @@ pub fn parse_from<U: Copy + Into<u32>, const N: usize>(fmt: &[U], reg: &mut dyn 
             set_class(first + k, *class, &mut p.classes)?;
         }
         for count in [c.width, c.prec] {
-            if let Count::Arg(a) = count {
-                if p.classes.len() <= a {
+            if let Count::Arg(a) = count
+                && p.classes.len() <= a {
                     set_class(a, Class::Int, &mut p.classes)?;
                 }
-            }
         }
         p.pieces.push(Piece::Conv(c))?;
         lit = i;
@@ -1728,11 +1723,10 @@ fn simple_conv(fmt: &[u8], i: usize) -> core::result::Result<(SimpleConv, usize)
         j += 1;
     }
     // Width then the letter, with no precision or length modifier (`%08x`): no further scan.
-    if let Some(&letter @ (b'd' | b'i' | b'u' | b'x' | b'X' | b's' | b'c')) = fmt.get(j) {
-        if flags & (F_ALT | F_PLUS | F_SPACE) == 0 {
+    if let Some(&letter @ (b'd' | b'i' | b'u' | b'x' | b'X' | b's' | b'c')) = fmt.get(j)
+        && flags & (F_ALT | F_PLUS | F_SPACE) == 0 {
             return Ok((SimpleConv { width, bits: 32, letter, prec: NO_PREC, flags }, j + 1));
         }
-    }
     // A `*` width right after the flags (`%*s`, `%-*s`, `%*.*f`): parsed out of line, with no
     // precision or length scan here (SPRINTF-RENDER).
     if digits == 0 && fmt.get(j) == Some(&b'*') {
@@ -1774,11 +1768,10 @@ fn simple_star(fmt: &[u8], mut j: usize, flags: u8) -> core::result::Result<(Sim
     let flags = flags | F_STAR;
     // The letter right after the `*` (ls -l's `%*s` / `%-*s` columns): no precision, length or
     // floating scan (SPRINTF-RENDER: those cost `%*s` about 40 instructions a parse).
-    if fmt.get(j) != Some(&b'.') && flags & (F_ALT | F_PLUS | F_SPACE) == 0 {
-        if let Some(&letter @ (b's' | b'c' | b'd' | b'i' | b'u' | b'x' | b'X')) = fmt.get(j) {
+    if fmt.get(j) != Some(&b'.') && flags & (F_ALT | F_PLUS | F_SPACE) == 0
+        && let Some(&letter @ (b's' | b'c' | b'd' | b'i' | b'u' | b'x' | b'X')) = fmt.get(j) {
             return Ok((SimpleConv { width: 0, bits: 32, letter, prec: NO_PREC, flags }, j + 1));
         }
-    }
     // A floating conversion (gawk's `"%*.*f"`): a precision of at most two digits or `*`, then
     // the letter; its `int`s and the value are read by `simple_float_star`.
     let mut prec = NO_PREC;

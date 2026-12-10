@@ -190,8 +190,8 @@ fn unnamed_tail(ty: &str) -> Option<&'static str> {
 
 /// Split `T[n]` / `T[]` into (T, Some(n) / Some(0)).
 fn split_array(c: &str) -> (String, Option<u64>) {
-    if let Some(open) = c.rfind('[') {
-        if c.ends_with(']') {
+    if let Some(open) = c.rfind('[')
+        && c.ends_with(']') {
             let inner = &c[open + 1..c.len() - 1];
             let n = if inner.is_empty() { 0 } else { inner.parse().unwrap_or(0) };
             let (base, outer) = split_array(c[..open].trim());
@@ -201,7 +201,6 @@ fn split_array(c: &str) -> (String, Option<u64>) {
                 None => (base, Some(n)),
             };
         }
-    }
     (c.to_string(), None)
 }
 
@@ -250,12 +249,11 @@ fn group(level: &[&Row], rows: &[Row], depth: usize) -> Result<Vec<Node>, String
         i += 1;
         // Consecutive bitfields sharing a storage unit form one group: the first stands for all,
         // with the summed width.
-        if r.bitfield {
-            if let Some(l) = out.last_mut().filter(|l| l.bitfield && l.offset == r.offset) {
+        if r.bitfield
+            && let Some(l) = out.last_mut().filter(|l| l.bitfield && l.offset == r.offset) {
                 l.bits += r.bits;
                 continue;
             }
-        }
         if r.path[depth] == "<anon>" {
             let start = i;
             match r.anon {
@@ -319,7 +317,7 @@ impl Gen<'_> {
     /// An opaque stand-in of `size` bytes at `offset`: the widest integer dividing both.
     fn opaque(&mut self, what: String, offset: u64, size: u64) -> String {
         self.opaque.push(what);
-        let w = [8u64, 4, 2, 1].into_iter().find(|w| offset % w == 0 && size % w == 0).unwrap_or(1);
+        let w = [8u64, 4, 2, 1].into_iter().find(|w| offset.is_multiple_of(*w) && size.is_multiple_of(*w)).unwrap_or(1);
         let t = match w { 8 => "u64", 4 => "u32", 2 => "u16", _ => "u8" };
         format!("[{t}; {}]", size / w)
     }
@@ -349,11 +347,10 @@ impl Gen<'_> {
         let mut attrs = String::from("C");
         if packed {
             attrs.push_str(", packed");
-        } else if let Some(a) = align {
-            if a > 1 {
+        } else if let Some(a) = align
+            && a > 1 {
                 let _ = write!(attrs, ", align({a})");
             }
-        }
         let _ = writeln!(self.out, "#[repr({attrs})]\n#[derive(Clone, Copy)]\npub {kw} {name} {{");
         for (f, t) in &fields {
             let _ = writeln!(self.out, "    pub {f}: {t},");

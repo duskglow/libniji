@@ -128,7 +128,7 @@ impl File {
         put(&mut out, 4, u32::try_from(n).map_err(|_| Error::syntax(0, "too many items"))?);
         for (i, (aligned, data)) in self.items.into_inner().into_iter().enumerate() {
             if aligned {
-                while out.len() % 4 != 0 {
+                while !out.len().is_multiple_of(4) {
                     out.push(0)?;
                 }
             }

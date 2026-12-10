@@ -228,12 +228,11 @@ fn map_aligned_exactly(head: usize, len: usize, align: usize) -> Option<usize> {
         // `from` itself is at or below that lower mapped page, outside the gap: start a step up.
         let mut at = from.saturating_add(step);
         while at < to {
-            if let Some(b) = map_fixed_noreplace(at, PAGE, PROT_NONE) {
-                if let Some(slot) = blockers.get_mut(held) {
+            if let Some(b) = map_fixed_noreplace(at, PAGE, PROT_NONE)
+                && let Some(slot) = blockers.get_mut(held) {
                     *slot = b;
                     held = held.saturating_add(1);
                 }
-            }
             at = at.saturating_add(step);
         }
     }
@@ -956,11 +955,10 @@ pub(crate) fn c_malloc(n: usize) -> KResult<usize> {
 /// about four `malloc` calls per file). The same result as `ret::null(c_malloc(n))`.
 #[inline(always)]
 pub(crate) fn malloc_entry(n: usize) -> *mut core::ffi::c_void {
-    if !DEBUG.active() {
-        if let Some(b) = Heap::alloc_fast(&OwnPages, n, ALIGN) {
+    if !DEBUG.active()
+        && let Some(b) = Heap::alloc_fast(&OwnPages, n, ALIGN) {
             return core::ptr::with_exposed_provenance_mut(b.addr);
         }
-    }
     malloc_general(n)
 }
 
@@ -1350,6 +1348,22 @@ pub fn perturb_from_start(tunable: Option<u8>) {
     if let Some(v) = tunable.or(env) {
         DEBUG.set_perturb(i32::from(v));
     }
+}
+
+/// The C heap's tunables at start-up, from the value of `GLIBC_TUNABLES` at `value` (an
+/// environment entry's value address): sets the kept empty slabs per shard from
+/// `niji.malloc.keep_empty_slabs` (D-3.33; a secure process keeps the default) and answers
+/// `glibc.malloc.perturb` for [`perturb_from_start`]. Cold and out of line, so a process
+/// without `GLIBC_TUNABLES` pays one test for both: a second reader inlined into
+/// `runtime::start` cost every start an out-of-line environment scan (HEAP-RELEASE-EMPTY-3).
+#[cold]
+#[inline(never)]
+pub fn tunables_from_start(value: usize, secure: bool) -> Option<u8> {
+    let text = crate::strz::env_value(value);
+    if let Some(n) = niji::config::Tunables::malloc_keep_empty_slabs(text, secure) {
+        HEAP.set_keep_empty(n);
+    }
+    niji::config::Tunables::malloc_perturb(text, secure)
 }
 
 /// Text written to a stream a line at a time (`malloc_stats`, `malloc_info`), without

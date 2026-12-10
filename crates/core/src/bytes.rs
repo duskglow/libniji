@@ -414,11 +414,10 @@ impl ByteSet {
     pub fn new(set: &[u8]) -> ByteSet {
         let mut bits = [0u64; 4];
         for &b in set {
-            if b != 0 {
-                if let Some(w) = bits.get_mut(usize::from(b >> 6)) {
+            if b != 0
+                && let Some(w) = bits.get_mut(usize::from(b >> 6)) {
                     *w |= 1u64 << (b & 63);
                 }
-            }
         }
         ByteSet(bits)
     }

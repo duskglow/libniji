@@ -167,6 +167,23 @@ pub struct Config {
     /// PLANTS-WARM-COPY: the role's warm copies, `<warm>/copy-<k>` (each locked by `<warm>/copy-<k>.lock` for one run
     /// at a time); `None`: every copy is cold, in `--dir` (`--cold`). Default [`default_warm`].
     pub warm: Option<PathBuf>,
+    /// PLANTS-ONE-BASELINE: keeps a copy's finished baseline products as `<dir>/<name>` (given the copy's root), for
+    /// [`Config::restore`] into another copy; the number of products. [`so_snapshot`] for `cargo xtask so`.
+    pub snapshot: fn(&Path, &str, &Path) -> Result<usize, String>,
+    /// PLANTS-ONE-BASELINE: puts `<dir>/<name>` of [`Config::snapshot`] into a copy that holds no products, every file
+    /// checked; on an error the copy builds its own. [`so_restore`] for `cargo xtask so`.
+    pub restore: fn(&Path, &str, &Path) -> Result<usize, String>,
+}
+
+/// PLANTS-ONE-BASELINE: [`Config::snapshot`] of `cargo xtask so`'s set (the profile of the test paths, which the
+/// plants' product builds use).
+fn so_snapshot(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
+    crate::so_cache::snapshot(dir, name, root, crate::so::Profile::for_tests().name())
+}
+
+/// PLANTS-ONE-BASELINE: [`Config::restore`] of `cargo xtask so`'s set.
+fn so_restore(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
+    crate::so_cache::restore_snapshot(dir, name, root)
 }
 
 /// XTASK-PLANTS-PRODUCTS-REBUILD: per plant, whether its command may use the products, so that
@@ -630,6 +647,52 @@ fn affected_run(cmd: &str) -> bool {
     words.windows(2).any(|w| w == ["xtask", "affected"]) && words.contains(&"--run") && !words.iter().any(|w| w.starts_with("--only"))
 }
 
+/// XTASK-PLANT-BUILD-OPT (D-X.212): the profile override a plant's `cargo test -p xtask` runs with (its baseline
+/// too), as a `--config` after `cargo`; the gate and the workspace profile keep opt-level 2. Each copy has its own
+/// target directory and the override gives the unoptimised build its own artefacts, so no cache is shared or
+/// overwritten. Measured on 6 mutants (Haswell-EP, 12 CPUs): build plus filtered tests, median 20.4 s wall and 19 CPU s
+/// against 56.0 s and 226 CPU s at opt-level 2 (handoff/XTASK-PLANT-BUILD-OPT.md).
+pub const XTASK_TEST_CONFIG: &str = "profile.dev.package.xtask.opt-level=0";
+/// The tests of an unoptimised baseline may take this long (the sum of libtest's `finished in`): some xtask tests
+/// run 7 times slower unoptimised (739 s against 98 s), so a command over it runs as written.
+pub const XTASK_UNOPT_TEST_SECS: f64 = 20.0;
+/// The limit of an unoptimised baseline (its build and tests): what a command that falls back wastes at most.
+pub const XTASK_UNOPT_BASELINE_SECS: u64 = 150;
+
+/// `cmd` with [`XTASK_TEST_CONFIG`] when it is one simple command, a `cargo test -p xtask` with a test name filter or
+/// of `--test` targets only (a whole unit-test run is long unoptimised); `None` (run as written) for anything else.
+pub fn xtask_unoptimised(cmd: &str) -> Option<String> {
+    let cmds = simple_commands(cmd)?;
+    let [words] = cmds.as_slice() else { return None };
+    let t = cargo_test(words)?;
+    if t.package.as_deref() != Some("xtask") || (t.filters.is_empty() && (t.unit || t.tests.is_empty())) {
+        return None;
+    }
+    let quote = |w: &String| {
+        if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "_-.,:=/+@%".contains(c)) {
+            w.clone()
+        } else {
+            format!("'{}'", w.replace('\'', r"'\''"))
+        }
+    };
+    let rest: Vec<String> = words[1..].iter().map(quote).collect();
+    Some(format!("cargo --config {XTASK_TEST_CONFIG} {}", rest.join(" ")))
+}
+
+/// Whether an unoptimised baseline that ended with `rc` and wrote `log` keeps its command unoptimised: it passed and
+/// its tests (libtest's `finished in`, summed over the test binaries) took at most [`XTASK_UNOPT_TEST_SECS`].
+pub fn keeps_unoptimised(rc: i32, log: &str) -> Result<f64, String> {
+    if rc != 0 {
+        return Err(if rc == TIMED_OUT { "timed out".into() } else { format!("exit {rc}") });
+    }
+    let secs: Vec<f64> = log.lines().filter(|l| l.starts_with("test result:")).filter_map(|l| l.rsplit_once("finished in ")?.1.trim().strip_suffix('s')?.parse().ok()).collect();
+    match secs.iter().sum::<f64>() {
+        _ if secs.is_empty() => Err("no test result line".into()),
+        s if s > XTASK_UNOPT_TEST_SECS => Err(format!("its tests took {s:.1} s, over {XTASK_UNOPT_TEST_SECS} s")),
+        s => Ok(s),
+    }
+}
+
 /// The start-up layout of a plants run's product build (`NIJI_LAYOUT_TRACE`, [`crate::hotlists::TRACE_ENV`]).
 fn layout_env(layout: crate::hotlists::Layout) -> &'static str {
     match layout {
@@ -652,13 +715,41 @@ pub struct Outcome {
     pub verdicts: Vec<(String, Verdict)>,
 }
 
+/// PLANTS-RELEASE-TEST-PROFILE (D-X.211): whether `cmd` builds with the release profile (`--release`, `-r` or
+/// `--profile release` among its words). That profile links with fat LTO in one codegen unit, so every mutant
+/// recompiles and fat-links its test binary.
+fn builds_release(cmd: &str) -> bool {
+    let words: Vec<&str> = cmd.split(|c: char| c.is_whitespace() || "'\";&|()".contains(c)).filter(|w| !w.is_empty()).collect();
+    words.iter().enumerate().any(|(i, w)| match *w {
+        "--release" | "--profile=release" => true,
+        // `-r` is cargo's short `--release` only in a cargo command.
+        "-r" => words[..i].contains(&"cargo"),
+        "--profile" => words.get(i + 1) == Some(&"release"),
+        _ => false,
+    })
+}
+
+/// PLANTS-RELEASE-TEST-PROFILE (D-X.211): one WARN-RELEASE line per plant whose command builds with the release
+/// profile, with the measured cost and the profile to use instead.
+pub fn release_warnings(plants: &[Plant]) -> Vec<String> {
+    plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!("plants: WARN-RELEASE: {}: its command builds with --release: {RELEASE_COST}", p.id)).collect()
+}
+
+/// What a `--release` plant costs (step 0 of PLANTS-RELEASE-TEST-PROFILE, D-X.211) and what to use instead.
+const RELEASE_COST: &str = "every mutant then recompiles and fat-links its test binary (measured on niji-math: 219 CPU s per mutant, 18 in the dev profile, which builds niji, niji-boundary and niji-math at opt-level 2); a plant command should not use --release (docs/plants.md, D-X.211)";
+
 /// `cargo xtask plants`: parse the arguments and run.
 pub fn main(root: &Path, args: &[String]) -> ExitCode {
     match parse_args(root, args) {
         Ok(cfg) => {
+            let release = release_warnings(&cfg.plants);
+            for w in &release {
+                println!("{w}");
+            }
             let out = run(&cfg);
             // The rules ask for every WARN line in the hand-back: repeat them together at the end.
-            let warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg)).map(|(id, v)| format!("{id} {}", v.label())).collect();
+            let mut warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg)).map(|(id, v)| format!("{id} {}", v.label())).collect();
+            warns.extend(cfg.plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!("{} WARN-RELEASE", p.id)));
             if !warns.is_empty() {
                 println!("plants: WARN lines for the hand-back: {}", warns.join(", "));
             }
@@ -717,7 +808,7 @@ fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
         println!("plants: --copies auto: {n} (RAM this job may use: {}; one copy needs up to {}; {cpus} CPUs, {} plants; --copies <n> overrides)", limit.map_or("unknown".into(), gib), gib(COPY_PEAK_BYTES), plants.len());
         n
     });
-    Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, narrow: plants_narrow, copies, warm })
+    Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, narrow: plants_narrow, copies, warm, snapshot: so_snapshot, restore: so_restore })
 }
 
 /// Parse a plants file (see the module comment). Every line is checked; the errors are joined.
@@ -748,15 +839,14 @@ fn parse_line(line: &str) -> Result<Plant, String> {
     let mut fields: Vec<&str> = line.split(" | ").map(str::trim).collect();
     // PLANTS-UNGROUPED-MUTANTS: an optional last field `layout:traced`, after the expectation.
     let mut layout = false;
-    if fields.len() >= 5 {
-        if let Some(v) = fields[fields.len() - 1].strip_prefix("layout:") {
+    if fields.len() >= 5
+        && let Some(v) = fields[fields.len() - 1].strip_prefix("layout:") {
             if v.trim() != "traced" {
                 return Err(format!("`layout:{v}`: the only layout mark is `layout:traced` (the plant's products are built with the traced start-up layout)"));
             }
             layout = true;
             fields.pop();
         }
-    }
     if fields.len() < 4 {
         return Err("expected `id | path | pattern | cmd | msg:<regex>` (or `equivalent:<reason>` last)".into());
     }
@@ -904,15 +994,17 @@ fn run_build_tag() -> String {
     format!("plants-{}", std::process::id())
 }
 
-/// PLANTS-WARM-COPY-2: the build tag of warm copy `k` (from 0), the same in every run that uses that copy. The tag is a
-/// cargo input of the crates that carry it (`niji-boundary`, `niji-ld`) and of the loader-side builds (`ld.so`,
-/// `ldconfig`, `localedef`), so a tag new in every run ([`run_build_tag`]) rebuilt them, and everything built on them,
-/// in every warm copy's baseline whatever the tree held. With one tag per copy cargo's own freshness check decides, as
-/// it does for every other crate of a warm copy and for every mutant of one run (which share one tag): a file the sync
-/// or a restore wrote has a fresh mtime, so what was built from its old text rebuilds. Both products of one build
-/// still carry one tag (the ld.so start-up check). A cold copy keeps the run's tag.
-fn warm_build_tag(k: usize) -> String {
-    format!("plants-warm-{}", k + 1)
+/// PLANTS-WARM-COPY-2: the build tag of the warm copies, the same in every run and every copy. The tag is a cargo input
+/// of the crates that carry it (`niji-boundary`, `niji-ld`) and of the loader-side builds (`ld.so`, `ldconfig`,
+/// `localedef`), so a tag new in every run ([`run_build_tag`]) rebuilt them, and everything built on them, in every
+/// warm copy's baseline whatever the tree held. With one fixed tag cargo's own freshness check decides, as it does for
+/// every other crate of a warm copy and for every mutant of one run (which share one tag): a file the sync or a reset
+/// wrote has a fresh mtime, so what was built from its old text rebuilds. Both products of one build still carry one
+/// tag (the ld.so start-up check). PLANTS-ONE-BASELINE: one tag for every copy (it was one per copy), so the copies of
+/// a run, synced to one tree by content, build the same baseline products and one copy's set serves the others
+/// ([`Baselines`]). A cold copy keeps the run's tag (also one for every copy).
+fn warm_build_tag() -> String {
+    "plants-warm".to_string()
 }
 
 /// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout`, its output into `log`, with `NIJI_LAYOUT_TRACE` set
@@ -1341,6 +1433,94 @@ pub fn smallest_limit(env_gib: Option<&str>, memory_max: &[String], meminfo: &st
 }
 
 /// What one copy's worker ended with.
+/// PLANTS-ONE-BASELINE: the state of one layout's shared baseline products.
+#[derive(Clone, Debug, PartialEq)]
+enum Slot {
+    /// The provider has not built them yet.
+    Pending,
+    /// Kept in `<dir>/baseline-products/<layout>`, built with this build tag.
+    Ready(String),
+    /// Not coming (the provider's build or snapshot failed, or it ended first): the waiters build their own.
+    Gone(String),
+}
+
+/// PLANTS-ONE-BASELINE: one baseline product build per layout and run. Each layout's first copy that builds the
+/// products (its provider) keeps its finished baseline set in `--dir`; every other copy that builds them waits for it
+/// and restores it (each file checked by sha256) instead of building the same set at the same time. The copies are
+/// content copies of one tree, built with one build tag (warm or cold), one environment and one layout, and the
+/// products do not depend on the directory that builds them (D-X.159), so the set is the one the copy would build.
+/// A copy whose tag differs from the provider's, or whose restore fails, builds its own, as without sharing.
+struct Baselines {
+    dir: PathBuf,
+    /// Per layout: its provider (a copy index) and its slot; no entry when at most one copy builds that layout.
+    slots: std::sync::Mutex<Vec<(crate::hotlists::Layout, usize, Slot)>>,
+    ready: std::sync::Condvar,
+}
+
+impl Baselines {
+    /// The providers of the run: for each layout two copies or more build (`builds[k]`: the layouts copy `k` builds),
+    /// the first of them.
+    fn new(dir: PathBuf, builds: &[Vec<crate::hotlists::Layout>]) -> Baselines {
+        let mut slots = Vec::new();
+        for layout in [crate::hotlists::Layout::Ungrouped, crate::hotlists::Layout::Traced] {
+            let mut by = builds.iter().enumerate().filter(|(_, b)| b.contains(&layout)).map(|(k, _)| k);
+            if let (Some(first), Some(_)) = (by.next(), by.next()) {
+                slots.push((layout, first, Slot::Pending));
+            }
+        }
+        Baselines { dir, slots: std::sync::Mutex::new(slots), ready: std::sync::Condvar::new() }
+    }
+
+    /// The provider of `layout` when copy `k` is to wait for it (another copy provides that layout).
+    fn provider_for(&self, k: usize, layout: crate::hotlists::Layout) -> Option<usize> {
+        self.slots.lock().ok()?.iter().find(|(l, p, _)| *l == layout && *p != k).map(|(_, p, _)| *p)
+    }
+
+    /// Whether copy `k` provides `layout` to others.
+    fn provides(&self, k: usize, layout: crate::hotlists::Layout) -> bool {
+        self.slots.lock().is_ok_and(|s| s.iter().any(|(l, p, _)| *l == layout && *p == k))
+    }
+
+    /// The directory of `layout`'s kept set.
+    fn name(layout: crate::hotlists::Layout) -> &'static str {
+        layout_name(layout)
+    }
+
+    fn set(&self, layout: crate::hotlists::Layout, slot: Slot) {
+        if let Ok(mut s) = self.slots.lock() {
+            for e in s.iter_mut().filter(|e| e.0 == layout && e.2 == Slot::Pending) {
+                e.2 = slot.clone();
+            }
+        }
+        self.ready.notify_all();
+    }
+
+    /// Copy `k` has ended: what it was to provide and did not is not coming.
+    fn ended(&self, k: usize) {
+        if let Ok(mut s) = self.slots.lock() {
+            for e in s.iter_mut().filter(|e| e.1 == k && e.2 == Slot::Pending) {
+                e.2 = Slot::Gone(format!("copy {} ended before its baseline products were built", k + 1));
+            }
+        }
+        self.ready.notify_all();
+    }
+
+    /// Waits until `layout`'s slot is no longer pending; `None` when the run aborts first.
+    fn wait(&self, layout: crate::hotlists::Layout, abort: &std::sync::atomic::AtomicBool) -> Option<Slot> {
+        let mut s = self.slots.lock().ok()?;
+        loop {
+            let slot = s.iter().find(|e| e.0 == layout).map(|e| e.2.clone()).unwrap_or(Slot::Gone("no copy provides them".into()));
+            if slot != Slot::Pending {
+                return Some(slot);
+            }
+            if abort.load(std::sync::atomic::Ordering::SeqCst) {
+                return None;
+            }
+            s = self.ready.wait_timeout(s, std::time::Duration::from_millis(500)).ok()?.0;
+        }
+    }
+}
+
 struct CopyRun {
     /// `Some(code)`: the copy stopped early (refused, baseline failed, or a step that leaves the copy unusable), with the
     /// exit status a serial run would have stopped with.
@@ -1363,11 +1543,10 @@ pub fn run(cfg: &Config) -> Outcome {
     if cfg.dir.starts_with(&cfg.src) {
         return refused(format!("{} is inside the tree it copies", cfg.dir.display()));
     }
-    if let Some(warm) = &cfg.warm {
-        if warm.starts_with(&cfg.src) || cfg.src.starts_with(warm) || cfg.dir.starts_with(warm) || warm.starts_with(&cfg.dir) {
+    if let Some(warm) = &cfg.warm
+        && (warm.starts_with(&cfg.src) || cfg.src.starts_with(warm) || cfg.dir.starts_with(warm) || warm.starts_with(&cfg.dir)) {
             return refused(format!("the warm copies' directory {} overlaps the tree {} or --dir {} (--warm <dir> elsewhere, or --cold)", warm.display(), cfg.src.display(), cfg.dir.display()));
         }
-    }
     if let Err(e) = check_all(&cfg.src, &cfg.plants) {
         return refused(e);
     }
@@ -1377,11 +1556,10 @@ pub fn run(cfg: &Config) -> Outcome {
     if cfg.dir.starts_with("/dev/shm") {
         println!("plants: WARN-DEV-SHM: {} is under /dev/shm: a test that mounts its own /dev or /dev/shm cannot see the copy (posixipc_products; nscache_mode.sh binds it back)", cfg.dir.display());
     }
-    if let Some(parent) = cfg.dir.parent() {
-        if let Err(e) = fs::create_dir_all(parent) {
+    if let Some(parent) = cfg.dir.parent()
+        && let Err(e) = fs::create_dir_all(parent) {
             return refused(format!("cannot create {}: {e}", parent.display()));
         }
-    }
     // `create_dir` (not `_all`) fails if the directory appeared meanwhile: still no reuse.
     if let Err(e) = fs::create_dir(&cfg.dir) {
         return refused(format!("cannot create {}: {e}", cfg.dir.display()));
@@ -1396,19 +1574,36 @@ pub fn run(cfg: &Config) -> Outcome {
             println!("plants: {}: products: not rebuilt with the mutant: {} reaches no product ({why}); layout {}", p.id, p.path, if *t { "traced (its command's selection measures the layout)" } else { "ungrouped" });
         }
     }
+    let unoptimised = cfg.plants.iter().filter(|p| xtask_unoptimised(&p.cmd).is_some()).count();
+    if unoptimised > 0 {
+        println!("plants: xtask tests: {unoptimised} of {} plants run a filtered `cargo test -p xtask`: each such command gets `--config {XTASK_TEST_CONFIG}` (D-X.212; the gate's profile is unchanged) while its baseline passes with tests of at most {XTASK_UNOPT_TEST_SECS} s", cfg.plants.len());
+    }
     let shares = assign(&needs, cfg.copies);
     let builders = shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
     println!("plants: products: {} of {} plants read them, {} rebuilt with their mutant; built in {builders} of {} copies", needs.iter().filter(|n| n.reads).count(), needs.len(), needs.iter().filter(|n| n.mutant).count(), shares.len());
     let abort = std::sync::atomic::AtomicBool::new(false);
+    // PLANTS-ONE-BASELINE: the layouts each copy builds baseline products of (as `run_copy` decides).
+    let builds: Vec<Vec<crate::hotlists::Layout>> = shares
+        .iter()
+        .map(|s| {
+            let layout = |i: usize| if traced[i] { crate::hotlists::Layout::Traced } else { crate::hotlists::Layout::Ungrouped };
+            [crate::hotlists::Layout::Ungrouped, crate::hotlists::Layout::Traced].into_iter().filter(|l| s.iter().any(|&i| needs[i].reads && layout(i) == *l)).collect()
+        })
+        .collect();
+    let shared = Baselines::new(cfg.dir.join("baseline-products"), &builds);
     let runs: Vec<CopyRun> = if shares.len() == 1 {
-        vec![run_copy(cfg, 0, &shares[0], &needs, &traced, &abort)]
+        vec![run_copy(cfg, 0, &shares[0], &needs, &traced, &abort, &shared)]
     } else {
         let sizes: Vec<String> = shares.iter().map(|s| s.len().to_string()).collect();
         println!("plants: {} copies, running at the same time (plants each: {}; the plants file's order is kept in the results)", shares.len(), sizes.join(", "));
         std::thread::scope(|s| {
             let handles: Vec<_> = shares.iter().enumerate().map(|(k, share)| {
-                let (abort, needs, traced) = (&abort, &needs, &traced);
-                s.spawn(move || run_copy(cfg, k, share, needs, traced, abort))
+                let (abort, needs, traced, shared) = (&abort, &needs, &traced, &shared);
+                s.spawn(move || {
+                    let r = run_copy(cfg, k, share, needs, traced, abort, shared);
+                    shared.ended(k);
+                    r
+                })
             }).collect();
             handles.into_iter().map(|h| h.join().unwrap_or(CopyRun { stop: Some(EXIT_SURVIVED), aborted: false, plants: Vec::new(), failed: true })).collect()
         })
@@ -1468,7 +1663,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
 /// One copy (`k` from 0): `<dir>/src` and `<dir>/logs` for the first, `<dir>/src-<k+1>` and `<dir>/logs-<k+1>` for the
 /// others; copy the tree, build, run the baseline of each distinct command of its plants, then each of its plants
 /// (`share`, indices into the plants file). It stops before its next step when `abort` is set (another copy stopped).
-fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[bool], abort: &std::sync::atomic::AtomicBool) -> CopyRun {
+fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[bool], abort: &std::sync::atomic::AtomicBool, shared: &Baselines) -> CopyRun {
     // SO-MUTANT-PRODUCTS: the groups each plant's command reads, judged on the source tree.
     let narrow = (cfg.narrow)(&cfg.src, &cfg.plants);
     use std::sync::atomic::Ordering;
@@ -1514,7 +1709,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         }
     }
     let copy = warm.as_ref().map_or_else(|| cold.clone(), |w| w.path.clone());
-    let tag = if warm.is_some() { warm_build_tag(k) } else { run_build_tag() };
+    let tag = if warm.is_some() { warm_build_tag() } else { run_build_tag() };
     println!("{pre} build tag {tag} ({})", if warm.is_some() { "this warm copy's, the same every run" } else { "this run's" });
     if warm.is_none() {
         // The source only: `target/` holds deliberately unreadable test files and stale builds.
@@ -1582,6 +1777,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     }
     // The layout the products in the copy hold (the last build's).
     let mut held = Layout::Ungrouped;
+    // XTASK-PLANT-BUILD-OPT: (command, layout, the command run instead) of the commands whose plants build xtask's
+    // tests unoptimised.
+    let mut unoptimised: Vec<(String, Layout, String)> = Vec::new();
     for (name, argv, layout) in &baseline {
         if abort.load(Ordering::SeqCst) {
             out.aborted = true;
@@ -1592,10 +1790,65 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let build = name.starts_with("so");
         let limit = if build { cfg.prepare_timeout } else { cfg.timeout };
         let start = Instant::now();
+        // PLANTS-ONE-BASELINE: another copy builds these baseline products for this one; restore its set.
+        if let Some(p) = build.then(|| shared.provider_for(k, *layout)).flatten() {
+            let Some(slot) = shared.wait(*layout, abort) else {
+                out.aborted = true;
+                return out;
+            };
+            let waited = start.elapsed().as_secs_f64();
+            let why = match slot {
+                Slot::Ready(t) if t == tag => {
+                    let restoring = Instant::now();
+                    match (cfg.restore)(&shared.dir, Baselines::name(*layout), &copy) {
+                        Ok(n) => {
+                            held = *layout;
+                            let line = format!("{pre} baseline products: restored from copy {} ({name}: {n} products, layout {}, build tag {tag}, every file checked by sha256; waited {waited:.0}s, restored in {:.1}s)", p + 1, layout_name(*layout), restoring.elapsed().as_secs_f64());
+                            let _ = fs::write(&log, format!("{line}\n"));
+                            println!("{line}");
+                            continue;
+                        }
+                        Err(e) => format!("the restore failed: {e}"),
+                    }
+                }
+                Slot::Ready(t) => format!("copy {} built them with build tag {t}, this copy's is {tag}", p + 1),
+                Slot::Gone(e) => e,
+                Slot::Pending => "still pending".into(),
+            };
+            println!("{pre} baseline products: not restored from copy {} ({why}); built here", p + 1);
+        }
+        // XTASK-PLANT-BUILD-OPT: a command that builds xtask's tests is first tried unoptimised; kept when its
+        // baseline passes with short tests, else (any failure too) the baseline and its plants run it as written.
+        if let Some(fast) = xtask_unoptimised(&argv[2]).filter(|_| !build) {
+            let fast_log = logs.join(format!("{name}-unoptimised.log"));
+            let fast_limit = limit.min(XTASK_UNOPT_BASELINE_SECS);
+            let kept = run_logged(&copy, &sh(&fast), &fast_log, fast_limit, *layout, &tag).and_then(|rc| keeps_unoptimised(rc, &fs::read_to_string(&fast_log).unwrap_or_default()));
+            match kept {
+                Ok(secs) => {
+                    println!("{pre} {name} ok ({fast}; layout {}; xtask's tests unoptimised (D-X.212): tests {secs:.1} s, in {:.0}s)", layout_name(*layout), start.elapsed().as_secs_f64());
+                    unoptimised.push((argv[2].clone(), *layout, fast));
+                    continue;
+                }
+                Err(why) => println!("{pre} {name}: xtask's tests unoptimised not kept ({why}; limit {fast_limit} s; log {}); run as written", fast_log.display()),
+            }
+        }
         match run_logged(&copy, argv, &log, limit, *layout, &tag) {
             Ok(0) if build => {
                 held = *layout;
                 println!("{pre} {name} ok ({}; layout {}, NIJI_LAYOUT_TRACE={}, in {:.0}s)", argv.join(" "), layout_name(*layout), layout_env(*layout), start.elapsed().as_secs_f64());
+                if shared.provides(k, *layout) {
+                    let keeping = Instant::now();
+                    match fs::create_dir_all(&shared.dir).map_err(|e| e.to_string()).and_then(|()| (cfg.snapshot)(&shared.dir, Baselines::name(*layout), &copy)) {
+                        Ok(n) => {
+                            println!("{pre} baseline products: kept for the other copies ({n} products, layout {}, build tag {tag}, in {:.1}s)", layout_name(*layout), keeping.elapsed().as_secs_f64());
+                            shared.set(*layout, Slot::Ready(tag.clone()));
+                        }
+                        Err(e) => {
+                            println!("{pre} baseline products: not kept for the other copies ({e}); each builds its own");
+                            shared.set(*layout, Slot::Gone(format!("copy {} could not keep them: {e}", k + 1)));
+                        }
+                    }
+                }
             }
             Ok(0) => println!("{pre} {name} ok ({}; layout {})", argv.join(" "), layout_name(*layout)),
             Ok(TIMED_OUT) if build => {
@@ -1714,7 +1967,9 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         }
         let mut build_timed_out = products && matches!(built, Ok(TIMED_OUT));
-        let rc = if matches!(built, Ok(0)) { run_watched(&copy, &logs, p, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
+        // XTASK-PLANT-BUILD-OPT: the command as its baseline kept it (unoptimised xtask tests, D-X.212) or as written.
+        let cmd = unoptimised.iter().find(|(c, l, _)| *c == p.cmd && *l == layout).map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str());
+        let rc = if matches!(built, Ok(0)) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag) } else { Ok((built, None)) };
         // SO-MUTANT-PRODUCTS: a command that read a product the partial build left (or ran unwatched) is not judged
         // on it: the products are rebuilt in full with the mutant and the command runs again.
         let rc = match rc {
@@ -1725,7 +1980,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 build = format!("{build}; its command ({}) {why}: the products rebuilt in full with the mutant in {:.0}s (log {}) and the command run again", rc_text(&rc), start.elapsed().as_secs_f64(), so_log.display());
                 build_timed_out = matches!(full, Ok(TIMED_OUT));
                 if matches!(full, Ok(0)) {
-                    run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag)
+                    run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag)
                 } else {
                     build = format!("the products build failed on the mutant: {build}");
                     log = so_log;
@@ -1810,18 +2065,18 @@ fn rc_text(rc: &Result<i32, String>) -> String {
     }
 }
 
-/// SO-MUTANT-PRODUCTS: `p`'s command in `copy`, watched (when `watch`) for opens below `target/niji`; with its result,
-/// why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
+/// SO-MUTANT-PRODUCTS: plant `id`'s command `cmd` in `copy`, watched (when `watch`) for opens below `target/niji`; with
+/// its result, why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
 #[allow(clippy::too_many_arguments)]
-fn run_watched(copy: &Path, logs: &Path, p: &Plant, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
+fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<(Result<i32, String>, Option<String>), String> {
     if !watch {
-        return Ok((run_logged(copy, &sh(&p.cmd), log, timeout, layout, tag), None));
+        return Ok((run_logged(copy, &sh(cmd), log, timeout, layout, tag), None));
     }
-    let mut reads = match crate::so_cache::Reads::start_on(copy, &copy.join("target/niji"), &logs.join(format!("{}.reads", p.id))) {
+    let mut reads = match crate::so_cache::Reads::start_on(copy, &copy.join("target/niji"), &logs.join(format!("{id}.reads"))) {
         Ok(r) => r,
         Err(e) => return Ok((Err(format!("not run: no read watcher ({e})")), Some("could not be watched".into()))),
     };
-    let rc = run_logged(copy, &sh(&p.cmd), log, timeout, layout, tag);
+    let rc = run_logged(copy, &sh(cmd), log, timeout, layout, tag);
     let why = match reads.so_far().and_then(|r| stale_reads(copy, &r)) {
         Ok(stale) if stale.is_empty() => None,
         Ok(stale) => Some(format!("read {} product(s) left from the baseline ({}{})", stale.len(), stale.iter().take(5).cloned().collect::<Vec<_>>().join(", "), if stale.len() > 5 { ", ..." } else { "" })),
@@ -1850,7 +2105,17 @@ mod tests {
     const CHECK: &str = "grep -q answer=42 src/value.txt || { echo WRONG-ANSWER; exit 1; }";
 
     fn config(src: &Path, dir: &Path, plants: &str) -> Config {
-        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], narrow: |_, ps| vec![None; ps.len()], copies: 1, warm: None }
+        Config { src: src.to_path_buf(), text: plants.to_string(), plants: parse_plants(plants).unwrap(), dir: dir.to_path_buf(), prepare: sh("true"), timeout: 60, prepare_timeout: 60, uses_products: |_, ps| vec![false; ps.len()], reads_products: |_, ps| vec![false; ps.len()], narrow: |_, ps| vec![None; ps.len()], copies: 1, warm: None, snapshot: toy_snapshot, restore: toy_restore }
+    }
+
+    /// The toy products are `product.txt` at the copy's root.
+    fn toy_snapshot(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
+        fs::create_dir_all(dir.join(name)).map_err(|e| e.to_string())?;
+        fs::copy(root.join("product.txt"), dir.join(name).join("product.txt")).map(|_| 1).map_err(|e| e.to_string())
+    }
+
+    fn toy_restore(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
+        fs::copy(dir.join(name).join("product.txt"), root.join("product.txt")).map(|_| 1).map_err(|e| e.to_string())
     }
 
     const PRODUCT_CHECK: &str = "grep -q answer=42 product.txt || { echo WRONG-PRODUCT; exit 1; }";
@@ -2043,31 +2308,52 @@ mod tests {
         assert!(run_build_tag().starts_with("plants-") && run_build_tag().len() > "plants-".len());
         let cmds = fs::read_to_string(&cmds).unwrap();
         assert!(cmds.lines().all(|l| l == format!("cmd={}", tags.iter().next().unwrap())), "{cmds:?}");
-        // PLANTS-WARM-COPY-2: in a warm copy every build and command of every run gets that copy's one tag, and
-        // another copy gets another; never the run's tag (new each run: the tagged crates would rebuild every run).
-        // The record is kept outside the copies: the sync deletes what the tree lacks.
+        // PLANTS-WARM-COPY-2: in a warm copy every build and command of every run gets the warm copies' one tag, the
+        // same in every copy (PLANTS-ONE-BASELINE); never the run's tag (new each run: the tagged crates would rebuild
+        // every run). The record is kept outside the copies: the sync deletes what the tree lacks.
         let base = src.parent().unwrap().to_path_buf();
         let record = base.join("warm-tags.txt");
         let warm_cfg = |dir: &Path| {
             let mut c = Config { warm: Some(base.join("warm")), copies: 2, ..config(&src, dir, &plants) };
-            c.prepare = sh(&format!("cp src/value.txt product.txt && echo build $(basename \"$PWD\") ${} >> {}", crate::so::PLANTS_TAG_ENV, record.display()));
+            c.prepare = sh(&format!("cp src/value.txt product.txt && echo build $(basename \"$PWD\") $(cat src/value.txt | head -1) ${} >> {}", crate::so::PLANTS_TAG_ENV, record.display()));
             c.uses_products = |_, ps| vec![true; ps.len()];
             c
         };
         for (n, dir) in [base.join("w1"), base.join("w2")].iter().enumerate() {
             let out = run(&warm_cfg(dir));
             assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught), ("p2".into(), Verdict::Caught)], "warm run {n}");
+            // PLANTS-ONE-BASELINE: copy 2's baseline products are copy 1's set, restored, not built again; its plant
+            // (p2) still rebuilds them with its own mutant, which is what catches it.
+            let so2 = fs::read_to_string(dir.join("logs-2/so.log")).unwrap();
+            assert!(so2.contains("baseline products: restored from copy 1"), "warm run {n}: {so2:?}");
+            assert!(fs::read_to_string(dir.join("logs-2/p2.so.log")).is_ok(), "warm run {n}: p2 rebuilt the products with its mutant");
         }
         let lines = fs::read_to_string(&record).unwrap();
-        for k in [0, 1] {
-            let copy = format!("build copy-{} ", k + 1);
-            let tags: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix(copy.as_str())).collect();
-            assert!(tags.len() >= 4, "the baseline and the mutant of two runs built in copy {k}: {lines:?}");
-            assert!(tags.iter().all(|t| *t == warm_build_tag(k)), "copy {k}: {lines:?}");
+        let tagged = |copy: &str| -> Vec<String> { lines.lines().filter_map(|l| l.strip_prefix(&format!("build {copy} "))).map(str::to_string).collect() };
+        let tag = warm_build_tag();
+        let (b, m1, m2) = (format!("answer=42 {tag}"), format!("answer=43 {tag}"), format!("answer=44 {tag}"));
+        assert_eq!(tagged("copy-1"), vec![b.clone(), m1.clone(), b, m1], "copy 1: its baseline and its mutant, each run: {lines:?}");
+        assert_eq!(tagged("copy-2"), vec![m2.clone(), m2], "copy 2: only its mutant, each run: {lines:?}");
+        assert_eq!(lines.lines().count(), 6, "every build in a warm copy: {lines:?}");
+        assert!(!tag.contains(&std::process::id().to_string()));
+        // A copy whose restore fails builds its own baseline; so does a copy whose build tag is not the provider's
+        // (here copy 2 is cold, its warm copy held by another run: the run's tag).
+        let failing = |dir: &Path| Config { restore: |_, _, _| Err("broken set".into()), ..warm_cfg(dir) };
+        let failed = run(&failing(&base.join("w3")));
+        let held = take_warm(&base.join("warm"), 1).unwrap().expect("copy 2 is free");
+        let other_tag = run(&warm_cfg(&base.join("w4")));
+        for (what, out, dir) in [("restore fails", failed, base.join("w3")), ("tags differ", other_tag, base.join("w4"))] {
+            assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught), ("p2".into(), Verdict::Caught)], "{what}");
+            let console = fs::read_to_string(dir.join("logs-2/so.log")).unwrap_or_default();
+            assert!(!console.contains("restored from copy 1"), "{what}: {console:?}");
+            if what == "restore fails" {
+                drop(fs::File::open(dir.join("logs-2/so.log")).expect("copy 2 built its own baseline"));
+            }
         }
-        assert_eq!(lines.lines().count(), lines.lines().filter(|l| l.starts_with("build copy-")).count(), "every build in a warm copy: {lines:?}");
-        assert_ne!(warm_build_tag(0), warm_build_tag(1));
-        assert!(!warm_build_tag(0).contains(&std::process::id().to_string()));
+        drop(held);
+        let lines = fs::read_to_string(&record).unwrap();
+        assert_eq!(lines.lines().filter(|l| l.starts_with("build copy-2 answer=42")).count(), 1, "the failed restore: copy 2 built its baseline: {lines:?}");
+        assert_eq!(lines.lines().filter(|l| l.starts_with("build src-2 answer=42")).count(), 1, "the other tag: cold copy 2 built its baseline: {lines:?}");
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
@@ -2094,6 +2380,112 @@ mod tests {
         ] {
             assert!(!targets_layout(cmd), "{cmd}");
         }
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): one `cargo test -p xtask` of a filtered set or of `--test`
+    // targets gets the unoptimised profile as `--config` after `cargo`; a whole unit-test run, another package, another
+    // program or several commands run as written
+    #[test]
+    fn filtered_xtask_test_commands_get_the_unoptimised_profile() {
+        let o0 = "cargo --config profile.dev.package.xtask.opt-level=0 test";
+        for (cmd, want) in [
+            ("cargo test -p xtask --bin xtask -- affected::tests::a affected::tests::b", "-p xtask --bin xtask -- affected::tests::a affected::tests::b"),
+            ("cargo test -p xtask locales::", "-p xtask locales::"),
+            ("cargo test --package=xtask --test website", "--package=xtask --test website"),
+            ("sh -c 'cargo test -p xtask --bin xtask plants::'", "-p xtask --bin xtask plants::"),
+            ("cargo test -p xtask --bin xtask \"a b\" -- --exact", "-p xtask --bin xtask 'a b' -- --exact"),
+        ] {
+            assert_eq!(xtask_unoptimised(cmd), Some(format!("{o0} {want}")), "{cmd}");
+        }
+        for cmd in [
+            "cargo test -p xtask --bin xtask",
+            "cargo test -p xtask",
+            "cargo test -p xtask --bins",
+            "cargo test -p xtask --lib --test website",
+            "cargo test -p niji --test stdio_short_io fflush",
+            "cargo xtask affected --run --files records/compat/COMPAT-1.toml",
+            "cargo test -p xtask --bin xtask a && cargo test -p xtask --bin xtask b",
+            "cargo test -p xtask --test website | tail",
+            "cargo --config x=1 test -p xtask --bin xtask a",
+        ] {
+            assert_eq!(xtask_unoptimised(cmd), None, "{cmd}");
+        }
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): an unoptimised baseline is kept only when it passed and its
+    // tests (every test binary's `finished in`) took at most XTASK_UNOPT_TEST_SECS
+    #[test]
+    fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
+        let result = |secs: &str| format!("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in {secs}s\n");
+        let two = format!("running 2 tests\n{}\n     Running tests/website.rs\n{}", result("1.50"), result("3.25"));
+        assert_eq!(keeps_unoptimised(0, &two), Ok(4.75));
+        assert_eq!(keeps_unoptimised(0, &result("20.00")), Ok(20.0));
+        assert_eq!(keeps_unoptimised(0, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
+        assert_eq!(keeps_unoptimised(0, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
+        assert_eq!(keeps_unoptimised(101, &result("0.10")), Err("exit 101".into()));
+        assert_eq!(keeps_unoptimised(TIMED_OUT, ""), Err("timed out".into()));
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
+    // whose build script records the opt-level: a command whose unoptimised baseline passes runs its baseline and plant
+    // at 0; one whose unoptimised baseline fails runs both as written (1); both plants are caught
+    #[test]
+    fn a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails() {
+        let (src, dir) = toy("unoptimised");
+        let w = |rel: &str, text: &str| fs::write(src.join(rel), text).unwrap();
+        w("Cargo.toml", "[package]\nname = \"xtask\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n[profile.dev.package.xtask]\nopt-level = 1\n");
+        w("build.rs", "fn main() { println!(\"cargo:rustc-env=PLANT_OPT_LEVEL={}\", std::env::var(\"OPT_LEVEL\").unwrap()); }\n");
+        w("src/main.rs", "fn main() {}\nconst ANSWER: u32 = 42;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn any_level() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        assert_eq!(super::ANSWER, 42);\n    }\n    #[test]\n    fn optimised_only() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        assert_ne!(env!(\"PLANT_OPT_LEVEL\"), \"0\");\n        assert_eq!(super::ANSWER, 42);\n    }\n}\n");
+        let plants = "kept | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 43 | cargo test -p xtask --bin xtask any_level | msg:any_level.*FAILED\n\
+                      fallback | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 44 | cargo test -p xtask --bin xtask optimised_only | msg:optimised_only.*FAILED\n";
+        let mut cfg = config(&src, &dir, plants);
+        cfg.timeout = 300;
+        let out = run(&cfg);
+        assert_eq!(out.verdicts, vec![("kept".to_string(), Verdict::Caught), ("fallback".to_string(), Verdict::Caught)]);
+        let log = |name: &str| fs::read_to_string(dir.join("logs").join(name)).unwrap_or_default();
+        assert!(log("baseline-1-unoptimised.log").contains("test result: ok"), "{}", log("baseline-1-unoptimised.log"));
+        assert!(!dir.join("logs/baseline-1.log").exists(), "a kept unoptimised baseline is the baseline");
+        assert!(log("kept.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("kept.log"));
+        assert!(log("baseline-2-unoptimised.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("baseline-2-unoptimised.log"));
+        assert!(log("baseline-2.log").contains("test result: ok"), "{}", log("baseline-2.log"));
+        assert!(log("fallback.log").contains("PLANT-OPT-LEVEL 1"), "{}", log("fallback.log"));
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    // no spec clause (XTASK-PLANT-BUILD-OPT with SO-MUTANT-PRODUCTS, D-X.212): a filtered xtask test command kept
+    // unoptimised that reads a product its partial rebuild left runs again, after the full rebuild, still unoptimised
+    #[test]
+    fn an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised() {
+        let (src, dir) = toy("unoptimised-rerun");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(crate::so_cache::READS_SCRIPT);
+        fs::create_dir_all(src.join("tools")).unwrap();
+        fs::copy(&script, src.join(crate::so_cache::READS_SCRIPT)).unwrap();
+        fs::create_dir_all(src.join("target/niji")).unwrap();
+        if let Err(e) = crate::so_cache::Reads::start_on(&src, &src.join("target/niji"), &src.parent().unwrap().join("probe")) {
+            eprintln!("skipped: no unprivileged fanotify read watcher here ({e})");
+            return;
+        }
+        let w = |rel: &str, text: &str| fs::write(src.join(rel), text).unwrap();
+        w("Cargo.toml", "[package]\nname = \"xtask\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n\n[profile.dev.package.xtask]\nopt-level = 1\n");
+        w("build.rs", "fn main() { println!(\"cargo:rustc-env=PLANT_OPT_LEVEL={}\", std::env::var(\"OPT_LEVEL\").unwrap()); }\n");
+        w("src/main.rs", "fn main() {}\nconst ANSWER: u32 = 42;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn reads_left() {\n        println!(\"PLANT-OPT-LEVEL {}\", env!(\"PLANT_OPT_LEVEL\"));\n        let left = std::fs::read_to_string(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/target/niji/b.txt\")).unwrap();\n        assert!(left.contains(\"answer=42\"));\n        assert_eq!(super::ANSWER, 42);\n    }\n}\n");
+        let plants = "rerun | src/main.rs | lit:ANSWER: u32 = 42 ==> ANSWER: u32 = 43 | cargo test -p xtask --bin xtask reads_left | msg:reads_left.*FAILED\n";
+        let mut cfg = config(&src, &dir, plants);
+        cfg.timeout = 300;
+        // `so --products libc` lists b.txt as left from the baseline; `so` writes it (as the partial-rebuild test).
+        cfg.prepare = sh(&format!(
+            "mkdir -p target/niji && if [ \"$0\" = --products ]; then printf '# left\\nb.txt\\n' > target/niji/{}; else cp src/value.txt target/niji/b.txt.new && mv target/niji/b.txt.new target/niji/b.txt; fi",
+            crate::so::BASELINE_LIST
+        ));
+        cfg.uses_products = |_, ps| vec![true; ps.len()];
+        cfg.reads_products = |_, ps| vec![true; ps.len()];
+        cfg.narrow = |_, ps| vec![Some("libc".to_string()); ps.len()];
+        let out = run(&cfg);
+        assert_eq!(out.verdicts, vec![("rerun".to_string(), Verdict::Caught)]);
+        let log = |name: &str| fs::read_to_string(dir.join("logs").join(name)).unwrap_or_default();
+        assert!(dir.join("logs/rerun.so-full.log").is_file(), "the left product's read was not seen");
+        assert!(log("rerun.log").contains("PLANT-OPT-LEVEL 0"), "{}", log("rerun.log"));
+        let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
     // no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a mutant whose products do not build is judged on the build's log
@@ -2951,5 +3343,20 @@ mod tests {
         assert_eq!(out.code, EXIT_BASELINE);
         assert!(!dir.join("results.txt").exists());
         let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    // no spec clause (PLANTS-RELEASE-TEST-PROFILE, D-X.211): a plant whose command builds with the release profile
+    // (`--release`, cargo's `-r`, `--profile release`, also inside `sh -c`) gets one WARN-RELEASE line naming it and
+    // the cost; a dev-profile command, another profile, another program's `-r` or a word that only contains
+    // "release" gets none
+    #[test]
+    fn a_release_plant_command_is_warned_about() {
+        let warned = ["cargo test -p niji-math --release --lib -- wide_core::tests", "cargo test -r -p x", "cargo test --profile release -p x", "cargo test --profile=release -p x", "sh -c 'cargo build && cargo test --release -p x'"];
+        let quiet = ["cargo test -p niji-math --lib -- wide_core::tests", "cargo test --profile plants -p x", "rm -r out && cargo test -p x", "cargo test -p x -- release_notes", "cargo test --profile release-lto-off -p x"];
+        let line = |n: usize, cmd: &str| format!("p{n} | src/value.txt | lit:answer=42 ==> answer=43 | {cmd} | msg:X\n");
+        let text: String = warned.iter().chain(&quiet).enumerate().map(|(n, c)| line(n, c)).collect();
+        let warns = release_warnings(&parse_plants(&text).unwrap());
+        let want: Vec<String> = (0..warned.len()).map(|n| format!("plants: WARN-RELEASE: p{n}: its command builds with --release: {RELEASE_COST}")).collect();
+        assert_eq!(warns, want);
     }
 }

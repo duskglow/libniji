@@ -743,11 +743,10 @@ impl<P: Policy> Matcher<'_, P> {
         if node == NONE || idx(node) >= idx(self.prog.nodes) {
             return Ok(());
         }
-        if let (false, Some((bs, _))) = (st.run.late, st.best) {
-            if start > bs {
+        if let (false, Some((bs, _))) = (st.run.late, st.best)
+            && start > bs {
                 return Ok(());
             }
-        }
         st.work += 1;
         if st.run.budget.is_some_and(|b| st.work > b) {
             return Err(Fail::Re(ReError::ESpace));
@@ -1141,11 +1140,10 @@ impl<P: Policy> Matcher<'_, P> {
         let at_pos = i32::try_from(pos).map_err(|_| Fail::Re(ReError::ESpace))?;
         let mut hops = 0usize;
         loop {
-            if let (false, Some((bs, _))) = (st.run.late, st.best) {
-                if start > bs {
+            if let (false, Some((bs, _))) = (st.run.late, st.best)
+                && start > bs {
                     return Ok(());
                 }
-            }
             st.work += 1;
             if st.run.budget.is_some_and(|b| st.work > b) {
                 return Err(Fail::Re(ReError::ESpace));
@@ -1278,11 +1276,10 @@ impl<P: Policy> Matcher<'_, P> {
                 }
             }
             OP_SET => {
-                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p) {
-                    if prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
+                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p)
+                    && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
                         self.reach(st, p + n, prog.node(inst.b, 0), start, caps, 0)?;
                     }
-                }
             }
             OP_BACKREF => {
                 let at = idx(inst.a.saturating_sub(1)) * 2;
@@ -1317,11 +1314,10 @@ impl<P: Policy> Matcher<'_, P> {
                 }
             }
             OP_SET => {
-                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p) {
-                    if prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
+                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p)
+                    && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
                         self.insert(st, p + n, prog.node(inst.b, 0), start, caps)?;
                     }
-                }
             }
             OP_OPEN | OP_CLOSE => {
                 st.carry = None;
@@ -1657,11 +1653,10 @@ impl<P: Policy> Matcher<'_, P> {
         if node == NONE || n >= st.nodes {
             return;
         }
-        if let (false, Some((bs, _))) = (st.run.late, st.best) {
-            if start > bs {
+        if let (false, Some((bs, _))) = (st.run.late, st.best)
+            && start > bs {
                 return;
             }
-        }
         if pos - st.cur >= st.r && st.r < RING {
             st.beyond = true;
             return;
@@ -1672,11 +1667,10 @@ impl<P: Policy> Matcher<'_, P> {
         let seen = st.stamp.get(at).copied() == Some(epoch);
         if seen {
             let old = st.start.get(at).copied().unwrap_or(start);
-            if Self::start_better(st.run, start, old) {
-                if let Some(s) = st.start.get_mut(at) {
+            if Self::start_better(st.run, start, old)
+                && let Some(s) = st.start.get_mut(at) {
                     *s = start;
                 }
-            }
             return;
         }
         if let (Some(s), Some(t)) = (st.start.get_mut(at), st.stamp.get_mut(at)) {
@@ -1704,11 +1698,10 @@ impl<P: Policy> Matcher<'_, P> {
                 }
             }
             OP_SET => {
-                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p) {
-                    if prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
+                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p)
+                    && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
                         self.fast_insert(st, p + n, prog.node(inst.b, 0), start);
                     }
-                }
             }
             OP_OPEN | OP_CLOSE | OP_ASSERT if inst.op != OP_ASSERT || self.assert_ok(inst.a, p) => self.fast_insert(st, p, prog.node(inst.b, j), start),
             OP_ASSERT => {}
@@ -1945,9 +1938,9 @@ impl<P: Policy> Matcher<'_, P> {
             // one-pass walk collects the subexpressions on it when the program allows (D-14.15
             // amendment RX-ONEPASS; RE-SEARCH: the merge of both left this arm without it, so
             // every regexec/re_search with a DFA span ran the thread-set pass).
-            if let (true, true, Some(end)) = (caps, self.prog.one_pass, base.end) {
-                if base.first_start == base.last_start {
-                    if let Some(f) = self.one_pass(base.first_start, end, &mut mem.pools())? {
+            if let (true, true, Some(end)) = (caps, self.prog.one_pass, base.end)
+                && base.first_start == base.last_start
+                    && let Some(f) = self.one_pass(base.first_start, end, &mut mem.pools())? {
                         #[cfg(test)]
                         super::dfa::counters::bump(&super::dfa::counters::SPAN_ONE_PASS);
                         #[cfg(feature = "selftest")]
@@ -1955,8 +1948,6 @@ impl<P: Policy> Matcher<'_, P> {
                         out(f.caps)?;
                         return Ok(Some((f.start, f.end)));
                     }
-                }
-            }
             #[cfg(feature = "selftest")]
             super::paths::hit(super::paths::Path::ThreadSet);
             *base
@@ -1968,14 +1959,13 @@ impl<P: Policy> Matcher<'_, P> {
                 super::paths::hit(super::paths::Path::FastOnly);
                 return Ok(Some((start, end)));
             }
-            if self.prog.one_pass {
-                if let Some(f) = self.one_pass(start, end, &mut mem.pools())? {
+            if self.prog.one_pass
+                && let Some(f) = self.one_pass(start, end, &mut mem.pools())? {
                     #[cfg(feature = "selftest")]
                     super::paths::hit(super::paths::Path::FastOnePass);
                     out(f.caps)?;
                     return Ok(Some((f.start, f.end)));
                 }
-            }
             #[cfg(feature = "selftest")]
             super::paths::hit(super::paths::Path::ThreadSet);
             Run { caps: true, first_start: start, last_start: start, late: false, end: Some(end), budget: base.budget }
@@ -2100,13 +2090,11 @@ impl<P: Policy> Matcher<'_, P> {
                         NONE
                     }
                     OP_SET => {
-                        if p < e {
-                            if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p) {
-                                if p + n <= e && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
+                        if p < e
+                            && let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p)
+                                && p + n <= e && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
                                     return (OneStep::Next(inst.b, n), lp);
                                 }
-                            }
-                        }
                         NONE
                     }
                     OP_MATCH => {

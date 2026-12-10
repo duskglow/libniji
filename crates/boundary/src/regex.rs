@@ -371,8 +371,8 @@ fn entry(m: &Match, i: usize) -> (i32, i32) {
 /// `regerror`: the message's length plus one; as much of it as fits, terminated, in `buf`.
 pub fn regerror(code: c_int, buf: KResult<Option<&mut [u8]>>) -> usize {
     let msg = regex::message_z(code);
-    if let Ok(Some(b)) = buf {
-        if let Some((last, room)) = b.split_last_mut() {
+    if let Ok(Some(b)) = buf
+        && let Some((last, room)) = b.split_last_mut() {
             let n = room.len().min(msg.len().saturating_sub(1));
             for (d, s) in room.iter_mut().zip(msg.iter()).take(n) {
                 *d = *s;
@@ -382,7 +382,6 @@ pub fn regerror(code: c_int, buf: KResult<Option<&mut [u8]>>) -> usize {
                 None => *last = 0,
             }
         }
-    }
     msg.len()
 }
 
@@ -575,11 +574,10 @@ pub fn gnu_search(buffer: Option<&mut regex_t>, a: GnuArgs, regs: Option<&mut st
             }
         }
     };
-    if let (true, Some(r)) = (fill, regs) {
-        if fill_registers(b, r, &m, nsub).is_err() {
+    if let (true, Some(r)) = (fill, regs)
+        && fill_registers(b, r, &m, nsub).is_err() {
             return -2;
         }
-    }
     let at = if a.anchored { m.end.saturating_sub(m.start) } else { m.start };
     i32::try_from(at).unwrap_or(-2)
 }

@@ -563,12 +563,8 @@ impl<'a> Mutex<'a> {
         if let Some(p) = self.links.first() {
             p.store(head_addr, Relaxed);
         }
-        if first != head_addr {
-            if let Some(fl) = c.links(first) {
-                if let Some(p) = fl.first() {
-                    p.store(self.entry, Relaxed);
-                }
-            }
+        if first != head_addr && let Some(fl) = c.links(first) && let Some(p) = fl.first() {
+            p.store(self.entry, Relaxed);
         }
         h[0].store(self.entry, Release);
     }
@@ -581,17 +577,11 @@ impl<'a> Mutex<'a> {
         let next = self.links.get(1).map_or(0, |x| x.load(Relaxed));
         if prev == head_addr || prev == 0 {
             h[0].store(if next == 0 { head_addr } else { next }, Release);
-        } else if let Some(pl) = c.links(prev) {
-            if let Some(n) = pl.get(1) {
-                n.store(next, Release);
-            }
+        } else if let Some(pl) = c.links(prev) && let Some(n) = pl.get(1) {
+            n.store(next, Release);
         }
-        if next != head_addr && next != 0 {
-            if let Some(nl) = c.links(next) {
-                if let Some(p) = nl.first() {
-                    p.store(prev, Relaxed);
-                }
-            }
+        if next != head_addr && next != 0 && let Some(nl) = c.links(next) && let Some(p) = nl.first() {
+            p.store(prev, Relaxed);
         }
     }
 
@@ -825,10 +815,8 @@ impl<'a> Cond<'a> {
     /// `pthread_cond_wait`/`timedwait`/`clockwait`: release `m`, wait, retake `m`.
     /// `ECANCELED` (a cancellation request acted on while waiting) comes back with `m` held.
     pub fn wait<C: Ctx>(&self, c: &C, m: &Mutex<'_>, deadline: Option<(Clock, &Timespec)>) -> KResult<()> {
-        if let Some((_, t)) = deadline {
-            if !valid(t) {
-                return Err(Errno::EINVAL);
-            }
+        if let Some((_, t)) = deadline && !valid(t) {
+            return Err(Errno::EINVAL);
         }
         self.lock(c);
         let mut seen = w(self.words, C_SEQ).load(Relaxed);
@@ -1255,10 +1243,8 @@ impl<'a> Sem<'a> {
     pub fn wait<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
         // An invalid deadline is EINVAL even when the semaphore could be taken (§22.7: the
         // check is allowed there; D-22.26, as the reference).
-        if let LockWait::Until(_, t) = how {
-            if !valid(t) {
-                return Err(Errno::EINVAL);
-            }
+        if let LockWait::Until(_, t) = how && !valid(t) {
+            return Err(Errno::EINVAL);
         }
         if self.try_take() {
             return Ok(());

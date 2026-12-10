@@ -310,6 +310,11 @@ enum {
   LA_ACT_DELETE = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define LA_ACT_CONSISTENT 0
+#   define LA_ACT_ADD 1
+#   define LA_ACT_DELETE 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_LA_FLG_BINDFROM
@@ -323,6 +328,10 @@ enum {
   LA_FLG_BINDFROM = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define LA_FLG_BINDTO 1
+#   define LA_FLG_BINDFROM 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_LA_SER_CONFIG
@@ -348,6 +357,14 @@ enum {
   LA_SER_SECURE = 128,
 #  endif
 };
+#  ifndef __LINE__
+#   define LA_SER_ORIG 1
+#   define LA_SER_LIBPATH 2
+#   define LA_SER_RUNPATH 4
+#   define LA_SER_CONFIG 8
+#   define LA_SER_DEFAULT 64
+#   define LA_SER_SECURE 128
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_LA_SYMB_ALTVALUE
@@ -370,6 +387,13 @@ enum {
   LA_SYMB_ALTVALUE = 16,
 #  endif
 };
+#  ifndef __LINE__
+#   define LA_SYMB_NOPLTENTER 1
+#   define LA_SYMB_NOPLTEXIT 2
+#   define LA_SYMB_STRUCTCALL 4
+#   define LA_SYMB_DLSYM 8
+#   define LA_SYMB_ALTVALUE 16
+#  endif
 #  endif
 # endif
 # define LAV_CURRENT 2

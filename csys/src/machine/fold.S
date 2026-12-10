@@ -16,7 +16,8 @@
  * tail-jumps to Rust: `niji_hot_move_rest` / `niji_hot_fill_rest` (the folding decision, the
  * explicit S6 NULL checks, the large sizes). The 65-256 copy and fill classes are here, after an explicit NULL test (owner ruling 2026-10-08, option B: 65 and up keeps
  * the explicit checks); a NULL goes to Rust, which aborts with EFAULT (S6). Exception: the 129-256
- * copy class is folded while `niji_machine_move_long` is 256 (owner ruling #3304, D-4.55).
+ * copy class is folded while `niji_machine_move_long` is 256 (owner ruling #3304, D-4.55), and with
+ * the AVX2 build 257 bytes up to the AVX2 copy's end jump to that kernel (`.Lmove_long`).
  *
  * HOT-KERNEL CONTRACT (what the callers rely on): the C contract only - d valid for writing n
  * bytes and s valid for reading n bytes (or NULL, handled as above). Each class reads only
@@ -155,7 +156,8 @@ memcpy:
  * else 0, so its one load is the class's range test, its folding gate and its build choice (the
  * SSE2 path reads one word, as the checked path did before folding: NULLFOLD-COPY-MID-3; the AVX2
  * flag byte is not read here): sizes above 256, and every size above 128 with folding off or
- * undecided, take `niji_hot_move_rest` (the explicit S6 NULL checks, then the Rust large path).
+ * undecided, take `.Lmove_long` (the AVX2 build's sizes above 256) or `niji_hot_move_rest` (the
+ * explicit S6 NULL checks, then the Rust large path).
  * ORDER: the first access is the load of s's head block at offset 0 and every load comes before
  * the first store, so a NULL s faults on page zero before anything is written to d; a NULL d faults
  * on its first store, at d + 0. Both touch [0, 256), inside the [0, 64 KiB) guard (dispatch). */
@@ -164,7 +166,7 @@ memcpy:
 	testq %rcx, %rcx
 	js .Lmove_129_sse2_gate
 	cmpq %rcx, %rdx
-	ja niji_hot_move_rest
+	ja .Lmove_long
 .Lmove_129_avx2:
 	vmovdqu (%rsi), %ymm0
 	vmovdqu 32(%rsi), %ymm1
@@ -222,6 +224,23 @@ memcpy:
 	movups %xmm14, -32(%rdi,%rdx)
 	movups %xmm15, -16(%rdi,%rdx)
 	ret
+/* 257 bytes up to the AVX2 copy's end (STRING-KERNELS-ZEN1-MID-3): straight to the AVX2 kernel
+ * after the explicit NULL tests, the choice `hot::move_large` makes for these sizes, without the
+ * Rust hop (24 instructions per call on Zen 1). `niji_machine_move_span` is that span's length
+ * less 257 bytes: min(the `rep movsb` window's start, AVX2_COPY_END) - 257 while the AVX2 flag is
+ * set, else 0, so one unsigned compare of n - 257 is the range test, the window test and the
+ * flag test (n below 257 wraps above every span: folding off sends 1-64 and 129-256 here). Reached
+ * only from the AVX2 side of the 129-256 gate (the move word's sign bit clear); a NULL d or s, the
+ * window and every other size take `niji_hot_move_rest`. */
+.Lmove_long:
+	leaq -257(%rdx), %rcx
+	cmpq niji_machine_move_span(%rip), %rcx
+	jae niji_hot_move_rest
+	testq %rdi, %rdi
+	jz niji_hot_move_rest
+	testq %rsi, %rsi
+	jz niji_hot_move_rest
+	jmp niji_machine_move_avx2_entry
 /* void niji_machine_move_mid(void *d, const void *s, size_t n): the library's internal copy
  * (crates/boundary/src/hot/mem.rs `internal_move`, D-X.15) for 65 <= n <= 256 with d and s non-NULL
  * (its contract; no NULL tests, no range test beyond the class split): the classes above. Returns
@@ -1748,12 +1767,24 @@ niji_machine_fill_erms_from:
  * 128 while NULL folding is on, else 0 (written by `crate::dispatch::select_null_fold`: dropped
  * before the fold limit, raised after it). Sizes above the fold limit with `n <= word` take the
  * 65-128 class. Read only by `memset` and written only by the startup decision, as the word above,
- * so it shares that word's line; the padding completes it. */
+ * so it shares that word's line. */
 	.globl niji_machine_set_mid
 	.hidden niji_machine_set_mid
 	.type niji_machine_set_mid, @object
 niji_machine_set_mid:
-	.zero 56
+	.zero 8
 	.size niji_machine_set_mid, 8
+/* The copy entry's AVX2 span word (STRING-KERNELS-ZEN1-MID-3; `ffi::niji_machine_move_span`, read
+ * at `.Lmove_long`): sizes with `n - 257 < word` (unsigned) take the AVX2 copy from the entry after
+ * its NULL tests. min(the `rep movsb` window's start, AVX2_COPY_END) - 257 while the AVX2 flag is
+ * set, else 0; written only by the Rust side (`ffi::niji_machine_move_span` names the writers:
+ * dropped before the AVX2 flag goes off, raised after it is set). Read by the calls and written only by the startup decisions, as
+ * the two words above, so it shares their line; the padding completes it. */
+	.globl niji_machine_move_span
+	.hidden niji_machine_move_span
+	.type niji_machine_move_span, @object
+niji_machine_move_span:
+	.zero 48
+	.size niji_machine_move_span, 8
 
 	.section .note.GNU-stack,"",@progbits

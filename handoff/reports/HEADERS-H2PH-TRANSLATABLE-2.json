@@ -1,0 +1,21 @@
+{
+  "task": "HEADERS-H2PH-TRANSLATABLE-2",
+  "result": "libniji#31 fix confirmed with Debian trixie perl 5.40.1's own h2ph and header check (local mirror source; libniji headers over /usr/include): next fails sys/socket.ph, branch passes 9/9 like the host glibc; h2ph.py with that h2ph: next 4/246 fail, branch 0/246; last run's red (train-owned view) already fixed on the branch; known limitation recorded: h2ph writes no sub for 112 enum constants (sys/socket.ph 25, wait.ph 87)",
+  "branch": "task/headers-h2ph-translatable-2",
+  "head": "0f9d1116a",
+  "jobs": [{"host": "keke", "label": "headers-h2ph-translatable-2-gate"}, {"host": "keke", "label": "headers-h2ph-translatable-2-plants"}],
+  "rulings": [],
+  "informational": [
+    "Beyond this story (compile only): the branch's .ph files lack 112 constants the host glibc's define (black-box require + value dump of Debian's 9 headers): sys/socket.ph 25 (MSG_*, SHUT_*, SCM_RIGHTS), wait.ph 87 (si_code values, REG_*, SIGEV_*, SS_*, P_ALL); all are enumerators in libniji's headers, which h2ph does not translate. Debian's check passes regardless. Recommend a follow-up story for h2ph value parity of enum constants (flag #10259).",
+    "Debian's check was replayed with the build host's perl 5.38.2 running Debian's 5.40.1 h2ph and check-require (the host's perl-base modules in the build tree), not inside a trixie root."
+  ],
+  "refused": [
+    "jobrun refused the labels HEADERS-H2PH-TRANSLATABLE-2-gate and HEADERS-H2PH-TRANSLATABLE-2-plants (labels must be the story id in lower case); the jobs ran under the lower-case labels it names",
+    "git commit -q --amend --no-edit && git push -q --force-with-lease origin task/headers-h2ph-translatable-2 (to fix those labels in this report; denied, rightly: no force-push); fixed in a new commit instead"
+  ],
+  "impact": [
+    {"kind": "correctness", "what": "Debian perl 5.40.1 header step (h2ph -a + check-require over debian/headers) on libniji headers: failing .ph files", "before": 1, "after": 0, "unit": "headers", "measured": true},
+    {"kind": "correctness", "what": "installed headers whose Debian-h2ph .ph files fail perl -c", "before": 4, "after": 0, "unit": "headers", "measured": true},
+    {"kind": "unblock", "what": "Debian perl build header check (libniji#31, Aqours/Yohane)", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

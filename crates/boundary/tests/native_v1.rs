@@ -328,7 +328,7 @@ fn watched_secure(n: usize, pattern: u8) -> *mut core::ffi::c_void {
 fn assert_wiped(n: usize, how: &str) {
     let w = selftest::watched_wipe();
     assert_eq!(w.count, 1, "{how}: zeroed once ({w:?})");
-    assert!(w.len >= n.max(1) && w.len % 4096 == 0, "{how}: the whole mapping ({w:?})");
+    assert!(w.len >= n.max(1) && w.len.is_multiple_of(4096), "{how}: the whole mapping ({w:?})");
     assert_eq!(w.dirty_before, n, "{how}: the pattern was there just before ({w:?})");
     assert_eq!(w.dirty_after, 0, "{how}: every byte zero just after ({w:?})");
 }

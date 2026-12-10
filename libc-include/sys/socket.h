@@ -12,10 +12,13 @@
 /* The kernel's SOL_SOCKET, SO_*, SCM_* and socket ioctl names (with what <asm/socket.h> itself includes) where its UAPI
    header is reachable, in the configurations of __USE_MISC, as the reference takes them (black-box probe,
    HEADERS-STATX-KERNEL): the options of the installed kernel's interface. Elsewhere, and without it, the definitions
-   below (the reference does not compile without it in those configurations). */
+   below (the reference does not compile without it in those configurations). The test names the header as a string
+   literal, which perl's h2ph translates (an operand in angle brackets it does not, HEADERS-H2PH-TRANSLATABLE); that
+   form also searches this header's directory and the -iquote directories, so a kernel header found only there is the
+   include's missing file, as with the reference (black-box probe). */
 #ifdef __USE_MISC
 # ifdef __has_include
-#  if __has_include (<asm/socket.h>)
+#  if __has_include ("asm/socket.h")
 #   include <asm/socket.h>
 #  endif
 # endif
@@ -511,6 +514,32 @@ enum {
   MSG_CMSG_CLOEXEC = 1073741824,
 #  endif
 };
+#  ifndef __LINE__
+#   define MSG_OOB 1
+#   define MSG_PEEK 2
+#   define MSG_DONTROUTE 4
+#   if defined __USE_GNU
+#   define MSG_TRYHARD 4
+#   endif
+#   define MSG_CTRUNC 8
+#   define MSG_PROXY 16
+#   define MSG_TRUNC 32
+#   define MSG_DONTWAIT 64
+#   define MSG_EOR 128
+#   define MSG_WAITALL 256
+#   define MSG_FIN 512
+#   define MSG_SYN 1024
+#   define MSG_CONFIRM 2048
+#   define MSG_RST 4096
+#   define MSG_ERRQUEUE 8192
+#   define MSG_NOSIGNAL 16384
+#   define MSG_MORE 32768
+#   define MSG_WAITFORONE 65536
+#   define MSG_BATCH 262144
+#   define MSG_ZEROCOPY 67108864
+#   define MSG_FASTOPEN 536870912
+#   define MSG_CMSG_CLOEXEC 1073741824
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_SCM_CREDENTIALS
@@ -536,6 +565,18 @@ enum {
 #  endif
 #  endif
 };
+#  ifndef __LINE__
+#   define SCM_RIGHTS 1
+#   if defined __USE_GNU
+#   define SCM_CREDENTIALS 2
+#   endif
+#   if defined __USE_GNU
+#   define SCM_SECURITY 3
+#   endif
+#   if defined __USE_GNU
+#   define SCM_PIDFD 4
+#   endif
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_SHUT_RD
@@ -552,6 +593,11 @@ enum {
   SHUT_RDWR = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define SHUT_RD 0
+#   define SHUT_WR 1
+#   define SHUT_RDWR 2
+#  endif
 #  endif
 # endif
 # define SOCK_STREAM SOCK_STREAM

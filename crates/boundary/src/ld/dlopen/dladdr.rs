@@ -290,13 +290,13 @@ fn serinfo(v: &View, i: usize, arg: usize, fill: bool) {
 /// The run-time address of object `i`'s program header table and its entry count.
 fn phdr(v: &View, i: usize) -> (usize, usize) {
     let Some(o) = v.obj(i) else { return (0, 0) };
-    let n = o.elf.program_headers().count();
+    let n = o.elf().program_headers().count();
     let at = |x: u64| usize::try_from(o.bias.wrapping_add(x)).unwrap_or(0);
-    if let Some(p) = o.elf.find(pt::PHDR) {
+    if let Some(p) = o.elf().find(pt::PHDR) {
         return (at(p.vaddr), n);
     }
-    let off = o.elf.header().phoff;
-    let load = o.elf.program_headers().find(|p| p.p_type == pt::LOAD && p.offset <= off && off < p.offset.saturating_add(p.filesz));
+    let off = o.elf().header().phoff;
+    let load = o.elf().program_headers().find(|p| p.p_type == pt::LOAD && p.offset <= off && off < p.offset.saturating_add(p.filesz));
     (load.map_or(0, |p| at(p.vaddr.wrapping_add(off.wrapping_sub(p.offset)))), n)
 }
 
@@ -305,7 +305,7 @@ fn phdr(v: &View, i: usize) -> (usize, usize) {
 /// without `PT_TLS`.
 fn tls_place(v: &View, i: usize) -> Option<Placed> {
     let o = v.obj(i)?;
-    let image = o.bias.wrapping_add(o.elf.find(pt::TLS)?.vaddr);
+    let image = o.bias.wrapping_add(o.elf().find(pt::TLS)?.vaddr);
     super::super::initial_place(image)
 }
 
@@ -372,11 +372,10 @@ pub(super) fn keep_start_paths(l: &mut Loader) {
         // A link map the start named keeps the path the start found the object by (DL-NAME-PATH-2;
         // its `$ORIGIN` came from the program's, which a search again may not know).
         let linked = l.nodes[i].l_ld != 0 && l.nodes[i].l_name != 0 && c_string(l.nodes[i].l_name).contains(&b'/');
-        if (linked && out.push(c_string(l.nodes[i].l_name))) || start_path(l, i, &mut out) {
-            if let Some(span) = l.keep(out.as_bytes()) {
+        if ((linked && out.push(c_string(l.nodes[i].l_name))) || start_path(l, i, &mut out))
+            && let Some(span) = l.keep(out.as_bytes()) {
                 l.nodes[i].path = span;
             }
-        }
         given_name(l, i);
     }
 }

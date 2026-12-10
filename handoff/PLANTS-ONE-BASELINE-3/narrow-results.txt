@@ -1,0 +1,8 @@
+# PLANTS-ONE-BASELINE-3 end-to-end probe (--copies 2): copy 2 restores copy 1's baseline set, then its plant's
+# narrowed product build (SO-MUTANT-PRODUCTS, --products) must start as a partial build on the restored set.
+# The two plants are from handoff/SO-MUTANT-PRODUCTS-sample-plants.txt.
+holder-extent | crates/boundary/src/ld/dlopen/dlsym.rs | lit:&& crate::ld::readers::extent_holds(i, a) ==> && (crate::ld::readers::extent_holds(i, a) || i != usize::MAX) | cargo test -p niji-ld --test runpath_search | msg:secure_dlopen_caller_origin_only_trusted.*FAILED|panicked
+tls-filesz-over | crates/ld/src/tls.rs | lit:|| m.filesz > m.memsz || self.is_full() ==> || m.filesz > m.memsz.wrapping_add(1) || self.is_full() | cargo test -p niji-ld --test tls --test dlopen | msg:FAILED|panicked
+# cargo xtask plants results (2 plants: 1 CAUGHT, 1 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# holder-extent: SURVIVED
+# tls-filesz-over: CAUGHT, caught by tls tls_surplus_first_fit_alignment_gap_reuse_and_rollback

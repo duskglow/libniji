@@ -2659,11 +2659,10 @@ mod p12 {
 
     impl Tmp {
         pub(crate) fn new(tag: &str) -> Tmp {
-            if std::env::var(CHILD).is_ok() {
-                if let Ok(p) = std::env::var(CHILD_DIR) {
+            if std::env::var(CHILD).is_ok()
+                && let Ok(p) = std::env::var(CHILD_DIR) {
                     return Tmp { path: PathBuf::from(p), owned: false };
                 }
-            }
             let n = super::SEQ.fetch_add(1, Ordering::Relaxed);
             let p = crate::scratch::base().join(format!("s13-{}-{tag}-{n}", std::process::id()));
             let _ = std::fs::remove_dir_all(&p);

@@ -67,6 +67,8 @@ missing_docs = "warn"
 unreachable_pub = "warn"
 
 [lints.clippy]
+# clippy msrv 1.95.0: as the workspace table, `as_chunks` adoption is its own change.
+chunks_exact_to_as_chunks = "allow"
 undocumented_unsafe_blocks = "deny"
 multiple_unsafe_ops_per_block = "deny"
 unwrap_used = "deny"

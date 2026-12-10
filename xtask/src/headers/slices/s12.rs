@@ -1,8 +1,9 @@
 //! Slice 12 (plan/headers.md section 4: network core and name services): the markers of the sixteen network headers.
 //! Listed by `xtask/build.rs` (plan/headers.md section 4, "Adding a slice").
 //!
-//! * `@@needs H ...`: the headers H (slices not yet generated) supply the names `visibility.tsv` lists for them; the
-//!   include is `__has_include`-guarded while H has no template.
+//! * `@@needs H ...`: `#include <H>`; the headers H supply the names `visibility.tsv` lists for them. Each H needs a
+//!   template: every header libniji ships has one, and an include guarded by `__has_include (<H>)` is not
+//!   translatable by perl's h2ph (HEADERS-H2PH-TRANSLATABLE), so a header without one is an error.
 //! * `@@alias NAME OF`: `#define NAME OF`, spelled as the macro it equals (linux/in.h spells `IP_RECVRETOPTS` as `IP_RETOPTS`,
 //!   so a later kernel definition repeats the replacement list token for token, C 6.10.3p2); refused when `macros.tsv`
 //!   gives the two different types or values. The template also names NAME in `@@owns-macro`.
@@ -26,11 +27,10 @@ fn supply(g: &mut Gen<'_>, header: &str, within: u64) {
 fn needs(g: &mut Gen<'_>, args: &[&str]) {
     for n in args {
         supply(g, n, u64::MAX);
-        if g.root.join("headers").join(format!("{n}.in")).is_file() {
-            g.out.push(format!("#include <{n}>"));
-        } else {
-            g.out.extend([format!("#if __has_include(<{n}>)"), format!("# include <{n}>"), "#endif".into()]);
+        if !g.root.join("headers").join(format!("{n}.in")).is_file() {
+            g.errors.push(format!("headers/{}.in: @@needs {n}: libniji has no template headers/{n}.in", g.header));
         }
+        g.out.push(format!("#include <{n}>"));
     }
 }
 

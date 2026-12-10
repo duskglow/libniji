@@ -13,6 +13,8 @@
 #   1. wl_prep.sh twice: the static kit (~/wl/kit/SHA-release, libc.a; the nightly sweep's) and the dynamic kit
 #      (WL_LINK=dynamic, ~/wl/kit/SHA-release-dyn: libniji's libc.so.6 and ld.so, wl_dyncc.sh), only the programs
 #      the workloads use; the glibc kit is the host build, dynamic.
+#   1b. every dynamic-kit program is proved to start under this sha's libniji loader (validation/loader_proof.c, one
+#      unmeasured start each, stopped at its exec): otherwise rc 1 and nothing is measured (MEASURE-LOADER-PROOF).
 #   2. per workload, WLK_RUNS (default 5) rounds, glibc / static / dynamic interleaved in each round: perf stat
 #      instructions:u, instructions:k, page-faults, task-clock, and the wall time; one output md5 per column; one
 #      `strace -f -e trace=execve` (static column): how many times each kit program starts.
@@ -66,6 +68,15 @@ raw=$out/raw.tsv
 work=$WL/work
 tmp=$(mktemp -d "$WL/tmp.kits.XXXXXX") || exit 1
 trap 'rm -rf "$tmp" "$raw.$$"' EXIT
+# MEASURE-LOADER-PROOF: the dynamic column is libniji's only if libniji's loader starts each of its programs; under any
+# other loader it would be that loader's numbers and nothing would fail. loader_proof.c starts each program once,
+# unmeasured, stopped at its exec, and checks the build id of the interpreter the kernel mapped against this sha's
+# products. A refusal ends the run before anything is measured.
+cc -O2 -o "$tmp/loader_proof" "$here/loader_proof.c" || { echo "wl_kits: validation/loader_proof.c does not build" >&2; exit 1; }
+for p in $progs; do
+    "$tmp/loader_proof" "$WL/products/$(WL_LINK=dynamic wl_key "$sha")/ld-linux-x86-64.so.2" "${kit[dynamic]}/$p" --version ||
+        { echo "wl_kits: the dynamic column would not be libniji's ($p, above): nothing measured" >&2; exit 1; }
+done
 [ -d "$work/tree" ] || { mkdir -p "$work/tree" && tar -xf "$work/tree.tar" -C "$work/tree"; }
 ev() { grep ",$2," "$1" | tail -1 | cut -d, -f1; }
 # The rule names its host and input (D-X.207, wl_kits.py header): this host's CPU, tree.tar's sha256, whether the

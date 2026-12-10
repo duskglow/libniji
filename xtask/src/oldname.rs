@@ -101,7 +101,7 @@ fn strip_allowed(path: &str, line: &str, name: &str) -> Vec<u8> {
     let lower = line.to_ascii_lowercase();
     if lower.contains("ruling") || lower.contains("owner") {
         let quotes: Vec<usize> = b.iter().enumerate().filter(|(_, c)| **c == b'"').map(|(i, _)| i).collect();
-        for pair in quotes.chunks_exact(2) {
+        for pair in quotes.as_chunks::<2>().0 {
             blank(&mut b, pair[0], pair[1] - pair[0] + 1);
         }
     }

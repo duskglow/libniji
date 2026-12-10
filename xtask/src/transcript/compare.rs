@@ -130,11 +130,10 @@ pub(crate) fn diff(a: &[u8], b: &[u8]) -> String {
         let open = !x.ends_with(b"\n");
         let body = x.strip_suffix(b"\n").unwrap_or(x);
         let mut v: Vec<String> = body.split(|&c| c == b'\n').map(|l| escape(l, false)).collect();
-        if open {
-            if let Some(last) = v.last_mut() {
+        if open
+            && let Some(last) = v.last_mut() {
                 last.push_str("  (no newline at end)");
             }
-        }
         v
     };
     let (la, lb) = (split(a), split(b));

@@ -132,7 +132,7 @@ fn s3_1_c_0() {
 fn s3_1_c_1() {
     for n in [0usize, 1, 15, 16, 17, 255, 4096, 65_536, 1 << 20] {
         let p = opaque::malloc(n);
-        assert!(!p.is_null() && addr(p) % 16 == 0, "malloc({n}) aligned to alignof(max_align_t)");
+        assert!(!p.is_null() && addr(p).is_multiple_of(16), "malloc({n}) aligned to alignof(max_align_t)");
         assert!(m::malloc_usable_size(p) >= n);
         opaque::free(p);
     }
@@ -221,7 +221,7 @@ fn s3_1_c_6_1() {
     assert!(opaque::aligned_alloc(3, 9).is_null());
     assert_eq!(errno::get(), EINVAL, "power-of-two alignment required");
     let p = opaque::aligned_alloc(64, 65);
-    assert!(!p.is_null() && addr(p) % 64 == 0, "any size (not a multiple of the alignment) is accepted");
+    assert!(!p.is_null() && addr(p).is_multiple_of(64), "any size (not a multiple of the alignment) is accepted");
     opaque::free(p);
 }
 
@@ -572,6 +572,14 @@ fn s3_2_c_4() {
 fn s3_2_c_1_perturb() {
     // Clauses: s3_2_c_1, s1_8_c_0 (D-3.4).
     conformance(&["s03_perturb", "s03_perturb_tunable"]);
+}
+
+/// `niji.malloc.keep_empty_slabs` read at start: with 0 kept, a program's freed slabs give their
+/// pages back (a C program, so that the environment is read at start; D-3.33).
+#[test]
+fn d3_33_keep_empty_tunable_at_start() {
+    // no spec clause (a libniji tunable, D-3.33)
+    conformance(&["s03_keep_empty_tunable"]);
 }
 
 /// With `M_PERTURB` on, a released block keeps its fill while the next allocations are served

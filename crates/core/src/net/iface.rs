@@ -161,11 +161,10 @@ pub fn links<S: Sys>(sys: &S) -> Result<TryVec<Link>> {
     let req = netlink::request(RTM_GETLINK, NLM_F_REQUEST | NLM_F_DUMP, SEQ, &ifinfomsg(0), None)?;
     let mut out = TryVec::new();
     netlink::transact(sys, &req, SEQ, true, |m| {
-        if m.ty == RTM_NEWLINK {
-            if let Some(l) = parse_link(m.body) {
+        if m.ty == RTM_NEWLINK
+            && let Some(l) = parse_link(m.body) {
                 out.push(l)?;
             }
-        }
         Ok(())
     })?;
     Ok(out)
@@ -176,14 +175,13 @@ pub fn addrs<S: Sys>(sys: &S) -> Result<TryVec<Addr>> {
     let req = netlink::request(RTM_GETADDR, NLM_F_REQUEST | NLM_F_DUMP, SEQ, &[0u8; 8], None)?;
     let mut out = TryVec::new();
     netlink::transact(sys, &req, SEQ, true, |m| {
-        if m.ty == RTM_NEWADDR {
-            if let Some(a) = parse_addr(m.body) {
+        if m.ty == RTM_NEWADDR
+            && let Some(a) = parse_addr(m.body) {
                 let fam = u32::from(a.family);
                 if fam == niji_kernel::uapi::AF_INET || fam == niji_kernel::uapi::AF_INET6 {
                     out.push(a)?;
                 }
             }
-        }
         Ok(())
     })?;
     Ok(out)

@@ -19,6 +19,7 @@
 //! | `niji.compat.no_classed_swap` | (none) | 0 or 1; `1` (and unset, the default since ruling #3434) keeps the file's SSE2 page at the classed entries: no page swap at start-up; `0` turns the AVX2-class swap on (COMPAT-20, D-4.53) |
 //! | `niji.compat.execstack` | (none) | 0 or 1; `1` lets the dynamic loader accept an object whose `PT_GNU_STACK` asks for an executable stack and make the stacks executable (COMPAT-19); unset or `0`: refused |
 //! | `niji.malloc.perturb` | `glibc.malloc.perturb` | 0 to 255: `M_PERTURB` for the C `malloc` family (§3.2); overrides `MALLOC_PERTURB_` ([`Tunables::malloc_perturb`]) |
+//! | `niji.malloc.keep_empty_slabs` | (none) | 0 to 256: empty slabs a heap shard keeps resident, default 4 (D-3.33; [`Tunables::malloc_keep_empty_slabs`]) |
 //!
 //! **Syntax** (black-box probes of glibc 2.39, LEGACY-TUNABLES-POLICY, 2026-10-23):
 //! * entries are `:`-separated, and a value runs from the first `=` to the next `:`. An entry
@@ -38,6 +39,8 @@
 //!   later valid setting of a tunable replaces an earlier one.
 
 #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // slices are cut at positions found in the same slice
+
+use niji_rt::heap::KEEP_EMPTY_MAX;
 
 /// The parsed tunables. `None` means "not set": the built-in choice applies.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,6 +109,7 @@ enum Key {
     StosbThreshold,
     Rseq,
     Perturb,
+    KeepEmptySlabs,
     NoClassedSwap,
     ExecStack,
     OptionalStaticTls,
@@ -120,6 +124,7 @@ fn key_of(name: &[u8]) -> Option<Key> {
         b"niji.cpu.rep_stosb_threshold" | b"glibc.cpu.x86_rep_stosb_threshold" => Key::StosbThreshold,
         b"niji.pthread.rseq" | b"glibc.pthread.rseq" => Key::Rseq,
         b"niji.malloc.perturb" | b"glibc.malloc.perturb" => Key::Perturb,
+        b"niji.malloc.keep_empty_slabs" => Key::KeepEmptySlabs,
         b"niji.compat.no_classed_swap" => Key::NoClassedSwap,
         b"niji.compat.execstack" => Key::ExecStack,
         b"glibc.rtld.optional_static_tls" => Key::OptionalStaticTls,
@@ -332,7 +337,7 @@ impl Tunables {
                 Key::MovsbThreshold => t.rep_movsb_threshold = threshold(value, 0x100).or(t.rep_movsb_threshold),
                 Key::StosbThreshold => t.rep_stosb_threshold = threshold(value, 1).or(t.rep_stosb_threshold),
                 Key::Rseq => t.rseq = ranged(value, 0, 1).map(|n| n != 0).or(t.rseq),
-                Key::Perturb => {} // read on its own by `malloc_perturb`
+                Key::Perturb | Key::KeepEmptySlabs => {} // read on their own (`malloc_perturb`, `malloc_keep_empty_slabs`)
                 Key::NoClassedSwap => t.no_classed_swap = ranged(value, 0, 1).map(|n| n != 0).or(t.no_classed_swap),
                 Key::ExecStack => t.exec_stack = ranged(value, 0, 1).map(|n| n != 0).or(t.exec_stack),
                 Key::Shstk => {
@@ -357,6 +362,20 @@ impl Tunables {
             return None;
         }
         entries(text).filter(|(k, _)| matches!(k, Key::Perturb)).filter_map(|(_, v)| u8::try_from(ranged(v, 0, 255)?).ok()).last()
+    }
+
+    /// The tunable `niji.malloc.keep_empty_slabs` in `GLIBC_TUNABLES` (no `glibc.*` alias): how
+    /// many empty slabs a heap shard keeps resident before it gives the oldest one's pages back
+    /// to the kernel (D-3.33), 0 to [`KEEP_EMPTY_MAX`]; other values are ignored, the last valid
+    /// setting counts. In secure mode nothing is honoured.
+    #[cold]
+    #[inline(never)]
+    pub fn malloc_keep_empty_slabs(text: &[u8], secure: bool) -> Option<usize> {
+        if secure {
+            return None;
+        }
+        let max = u64::try_from(KEEP_EMPTY_MAX).unwrap_or(u64::MAX);
+        entries(text).filter(|(k, _)| matches!(k, Key::KeepEmptySlabs)).filter_map(|(_, v)| usize::try_from(ranged(v, 0, max)?).ok()).last()
     }
 }
 
@@ -399,6 +418,21 @@ mod tests {
         assert_eq!(Tunables::parse(b"niji.compat.no_classed_swap=0", false).no_classed_swap, Some(false));
         assert_eq!(Tunables::parse(b"niji.compat.no_classed_swap=2", false).no_classed_swap, None);
         assert_eq!(Tunables::parse(b"", false).no_classed_swap, None);
+    }
+
+    #[test]
+    fn keep_empty_slabs() {
+        // D-3.33: no spec clause (a libniji tunable). 0 to 256, the last valid entry counts; no
+        // glibc alias; nothing in secure mode.
+        let k = |s: &[u8]| Tunables::malloc_keep_empty_slabs(s, false);
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=0"), Some(0));
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=0x100"), Some(256));
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=257"), None);
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=8:niji.malloc.keep_empty_slabs=x"), Some(8));
+        assert_eq!(k(b"niji.malloc.keep_empty_slabs=8:niji.malloc.keep_empty_slabs=2"), Some(2));
+        assert_eq!(k(b"glibc.malloc.keep_empty_slabs=8"), None);
+        assert_eq!(k(b""), None);
+        assert_eq!(Tunables::malloc_keep_empty_slabs(b"niji.malloc.keep_empty_slabs=8", true), None);
     }
 
     // D-21.6 (no spec clause: the reference's tunables, probe-settled on the N100 class): which

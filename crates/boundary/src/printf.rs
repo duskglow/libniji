@@ -383,11 +383,10 @@ fn format_general<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
 #[inline(always)]
 fn format_routed<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, route: pf::Planned, kept: Option<&pf::SimpleFormat>, out: &mut O) -> KResult<usize> {
     if let Some(plan) = kept {
-        if plan.is_lone() {
-            if let Some(r) = render_lone(fmt, plan, ap, out) {
+        if plan.is_lone()
+            && let Some(r) = render_lone(fmt, plan, ap, out) {
                 return r;
             }
-        }
         return render_plan(fmt, plan, ap, out);
     }
     match route {
@@ -426,11 +425,10 @@ fn format_planned<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
         if let Some(r) = render_lone(fmt, &plan, ap, out) {
             return r;
         }
-    } else if plan.is_pair() {
-        if let Some(r) = render_pair_s(fmt, &plan, ap, out) {
+    } else if plan.is_pair()
+        && let Some(r) = render_pair_s(fmt, &plan, ap, out) {
             return r;
         }
-    }
     render_plan(fmt, &plan, ap, out)
 }
 
@@ -517,8 +515,8 @@ fn render_pair_s<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out
     let fits_int = n <= usize::try_from(i32::MAX).unwrap_or(usize::MAX);
     // The whole result fits the sink (sprintf into a large enough buffer): the pieces written in
     // place, the same bytes in the same order as the `put`s below, without a call per piece.
-    if fits_int {
-        if let Some(mut rest) = out.room(n) {
+    if fits_int
+        && let Some(mut rest) = out.room(n) {
             place(&mut rest, head);
             place(&mut rest, s0);
             place(&mut rest, mid);
@@ -532,7 +530,6 @@ fn render_pair_s<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out
             place(&mut rest, tail);
             return Some(Ok(n));
         }
-    }
     let mut put = |piece: &[u8]| {
         if !piece.is_empty() {
             out.put(piece);
@@ -1421,11 +1418,10 @@ pub fn parse_format(fmt: KResult<&[u8]>, types: KResult<&mut [u32]>) -> KResult<
                     set(a, reg::PA_INT);
                 }
             }
-            if c.nargs == 1 && !handled.contains(&c.span.0) {
-                if let Some(t) = reg::builtin_type(c) {
+            if c.nargs == 1 && !handled.contains(&c.span.0)
+                && let Some(t) = reg::builtin_type(c) {
                     set(c.arg, t);
                 }
-            }
         }
     }
     Ok(parsed.classes.len())
@@ -1471,10 +1467,9 @@ pub fn formatter(fp: usize, info: Option<&struct_printf_info>, args: usize, whic
 /// `is_long_double`), stored when there is room.
 pub fn size_info(info: Option<&struct_printf_info>, n: usize, argtypes: Option<&mut i32>) -> KResult<i64> {
     let info = Info::from_c(info.ok_or(Errno::EINVAL)?);
-    if n > 0 {
-        if let Some(t) = argtypes {
+    if n > 0
+        && let Some(t) = argtypes {
             *t = reg::printf_size_type(&info);
         }
-    }
     Ok(1)
 }

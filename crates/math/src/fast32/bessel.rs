@@ -430,12 +430,11 @@ pub(crate) fn bessel_large(f: usize, x: f32, mode: Rounding, name: &'static str)
     }
     let (y, b) = large_core(f, a);
     let y = if f == 1 && x < 0.0 { -y } else { y };
-    if let Some(d) = large_delta(y, b) {
-        if let Some(v) = round(y, d, mode) {
+    if let Some(d) = large_delta(y, b)
+        && let Some(v) = round(y, d, mode) {
             stats::record(name, true);
             return Some((v, Status::flags(Flags::INEXACT)));
         }
-    }
     let tab = lg_tab(f);
     let i = tab.binary_search_by(|e| ((e >> 32) as u32 & 0x7fff_ffff).cmp(&a)).ok()?;
     // A value a 2^-28 relative step from F on its side: every mode rounds it as the value.

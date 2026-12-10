@@ -1,0 +1,101 @@
+{
+ "task": "STRING-KERNELS-ZEN1-MID",
+ "result": "strlen_128 65->44 and rawmemchr_128 61->45 instr/call on Zen 1 (1.00x glibc), no avx2_families row slower on Zen 1, Skylake-SP or the SSE2 level; memchr, memset, memcpy/memmove, strcmp and memcmp rows profiled, not changed",
+ "branch": "task/string-kernels-zen1-mid",
+ "head": "0b7820973",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-gate-4"
+  },
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-plants-3"
+  },
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-static"
+  },
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-percall-before"
+  },
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-percall-after-3"
+  },
+  {
+   "host": "keke",
+   "label": "string-kernels-zen1-mid-sse2-level-2"
+  },
+  {
+   "host": "mei",
+   "label": "string-kernels-zen1-mid-sky-before"
+  },
+  {
+   "host": "mei",
+   "label": "string-kernels-zen1-mid-sky-after-4"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "libniji runs the same AVX2 kernels on Zen 1 and Skylake-SP (one AVX2 level), so its counts are identical on both; the Zen 1 gaps are AVX2 path-structure gaps, not Zen tuning",
+  "cbench_memref has no 128-byte strlen/rawmemchr rows, so no instr_limits row could be tightened at the fixed size; follow-up: add the rows and their Zen 1 limits",
+  "memset's AVX2 fill loop executes a nopl alignment pad inside the loop on every 128-byte iteration (memset_1024 trace)",
+  "gate-3 (575ba6533): 10866 tests passed, 0 failed; red only on cargo xtask static (layout: the new LAYOUT(STRLEN-SSE2-PIN) tag had no layout/contracts.tsv row), fixed in e506b6204; gate-4, plants-3 and static re-run on the final head",
+  "superseded (same scan.S, older test/contract content): percall-after-2, sse2-level, sky-after-3 (their numbers are the ones in the handoff), gate-3, plants-2"
+ ],
+ "refused": [
+  "a heredoc in a Bash call (hook policy; rewritten with the Write tool)"
+ ],
+ "impact": [
+  {
+   "kind": "perf",
+   "what": "avx2_families strlen_128 per call, Zen 1 (libniji dynamic)",
+   "before": 65,
+   "after": 44,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "avx2_families rawmemchr_128 per call, Zen 1",
+   "before": 61,
+   "after": 45,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "avx2_families rawmemchr_256 per call, Zen 1",
+   "before": 76,
+   "after": 67,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "avx2_families strlen_256 per call, Zen 1",
+   "before": 74,
+   "after": 72,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "perf",
+   "what": "avx2_families strlen_128 per call, Skylake-SP",
+   "before": 65,
+   "after": 44,
+   "unit": "instr/call",
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "terminator scanner sweep every length 0..768 (was 512) at every alignment, both levels",
+   "before": 512,
+   "after": 768,
+   "unit": "bytes",
+   "measured": true
+  }
+ ]
+}

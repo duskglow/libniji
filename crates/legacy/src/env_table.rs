@@ -220,7 +220,7 @@ mod tests {
             let a = self.0.len();
             self.0.extend_from_slice(s);
             self.0.push(0);
-            while self.0.len() % 8 != 0 {
+            while !self.0.len().is_multiple_of(8) {
                 self.0.push(0);
             }
             a

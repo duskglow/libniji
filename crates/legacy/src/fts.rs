@@ -749,12 +749,11 @@ impl Fts {
 
     fn free_node<M: FtsMem>(&mut self, mem: &mut M, n: usize) {
         self.drop_children(mem, n);
-        if let Some(slot) = self.nodes.get_mut(n) {
-            if let Some(x) = slot.take() {
+        if let Some(slot) = self.nodes.get_mut(n)
+            && let Some(x) = slot.take() {
                 mem.free(x.block);
                 let _ = self.free_slots.push(n);
             }
-        }
     }
 
     fn drop_children<M: FtsMem>(&mut self, mem: &mut M, n: usize) {
@@ -797,13 +796,12 @@ impl Fts {
             }
         }
         let fd = self.levels.fd(sys, ulevel)?;
-        if self.chdir_mode() && how != Build::NameOnly {
-            if let Err(e) = sys.fchdir(fd) {
+        if self.chdir_mode() && how != Build::NameOnly
+            && let Err(e) = sys.fchdir(fd) {
                 self.levels.pop(sys);
                 self.node_mut(n)?.children = Children::NoSearch(e);
                 return Ok(());
             }
-        }
         let mut kids = TryVec::with_capacity(16)?;
         // A directory read before (`fts_children` called again) is read from its start. Each
         // entry is made from the kernel's record as it is read, with no listing of the names

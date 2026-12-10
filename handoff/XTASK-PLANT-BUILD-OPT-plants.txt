@@ -1,0 +1,37 @@
+# XTASK-PLANT-BUILD-OPT plants (xtask/src/plants.rs: xtask_unoptimised, keeps_unoptimised, their use in run_copy; D-X.212)
+# Run: cargo xtask plants handoff/XTASK-PLANT-BUILD-OPT-plants.txt --dir <new RAM directory>
+# 1. The override keeps the gate's opt-level (the rewrite would gain nothing).
+same-level | xtask/src/plants.rs | lit:pub const XTASK_TEST_CONFIG: &str = "profile.dev.package.xtask.opt-level=0"; ==> pub const XTASK_TEST_CONFIG: &str = "profile.dev.package.xtask.opt-level=2"; | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:filtered_xtask_test_commands_get_the_unoptimised_profile.*(FAILED|panicked)|panicked.*opt-level
+# 2. A whole unit-test run is rewritten too (its long tests would run unoptimised).
+no-filter-guard | xtask/src/plants.rs | lit:|| (t.filters.is_empty() && (t.unit || t.tests.is_empty())) ==> || false | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:filtered_xtask_test_commands_get_the_unoptimised_profile.*(FAILED|panicked)|plants::tests::filtered
+# 3. The first of several commands is taken for the whole list.
+first-command | xtask/src/plants.rs | lit:let [words] = cmds.as_slice() else { return None }; ==> let Some(words) = cmds.first() else { return None }; | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:filtered_xtask_test_commands_get_the_unoptimised_profile.*(FAILED|panicked)|&& cargo test
+# 4. A word with a space is not quoted again (the rewritten command splits it).
+no-quote | xtask/src/plants.rs | lit:if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() ==> if true || w.chars().all(|c| c.is_ascii_alphanumeric() | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:filtered_xtask_test_commands_get_the_unoptimised_profile.*(FAILED|panicked)|a b
+# 5. Long unoptimised tests are kept (the limit is doubled).
+long-tests-kept | xtask/src/plants.rs | lit:s if s > XTASK_UNOPT_TEST_SECS => ==> s if s > XTASK_UNOPT_TEST_SECS * 2.0 => | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests.*(FAILED|panicked)|21\.0
+# 6. A failed or timed-out unoptimised baseline is judged on its log alone.
+failure-ignored | xtask/src/plants.rs | lit:return Err(if rc == TIMED_OUT { "timed out".into() } else { format!("exit {rc}") }); ==> let _ = rc; | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests.*(FAILED|panicked)|exit 101|timed out
+# 7. The plants run their command as written although the baseline ran unoptimised.
+plant-as-written | xtask/src/plants.rs | lit:.map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str()); ==> .map_or(p.cmd.as_str(), |_| p.cmd.as_str()); | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|PLANT-OPT-LEVEL 1
+# 8. A failed unoptimised baseline is kept (no fallback to the command as written).
+no-fallback | xtask/src/plants.rs | lit:match kept { ==> match Ok::<f64, String>(kept.unwrap_or(0.0)) { | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|baseline-2.log
+# 9. The baseline runs the command as written while the plants get the unoptimised one.
+baseline-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(&fast), &fast_log, ==> run_logged(&copy, argv, &fast_log, | cargo test -p xtask --bin xtask -- plants::tests::filtered_xtask_test_commands plants::tests::an_unoptimised_baseline plants::tests::a_filtered_xtask_test_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|PLANT-OPT-LEVEL
+# 10. (XTASK-PLANT-BUILD-OPT-3, after the merge with next's run_watched) The plant's run gets the command as written.
+watched-as-written | xtask/src/plants.rs | lit:run_watched(&copy, &logs, &p.id, cmd, ==> run_watched(&copy, &logs, &p.id, &p.cmd, | cargo test -p xtask --bin xtask -- plants::tests::a_filtered_xtask_test_command plants::tests::an_unoptimised_command | msg:a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails.*(FAILED|panicked)|PLANT-OPT-LEVEL 1
+# 11. (XTASK-PLANT-BUILD-OPT-3) The rerun after a stale product read and a full rebuild gets the command as written.
+rerun-as-written | xtask/src/plants.rs | lit:run_logged(&copy, &sh(cmd), &log, cfg.timeout, layout, &tag) ==> run_logged(&copy, &sh(&p.cmd), &log, cfg.timeout, layout, &tag) | cargo test -p xtask --bin xtask -- plants::tests::a_filtered_xtask_test_command plants::tests::an_unoptimised_command | msg:an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised.*(FAILED|panicked)|PLANT-OPT-LEVEL 1
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# same-level: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# no-filter-guard: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# first-command: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# no-quote: CAUGHT, caught by xtask plants::tests::filtered_xtask_test_commands_get_the_unoptimised_profile
+# long-tests-kept: CAUGHT, caught by xtask plants::tests::an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests
+# failure-ignored: CAUGHT, caught by xtask plants::tests::an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests
+# plant-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# no-fallback: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# baseline-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# watched-as-written: CAUGHT, caught by xtask plants::tests::a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails
+# rerun-as-written: CAUGHT, caught by xtask plants::tests::an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised
+# XTASK-PLANT-BUILD-OPT-2 reran plants 1-9 on the unchanged code (job xtask-plant-build-opt-2-plants): 9 CAUGHT. XTASK-PLANT-BUILD-OPT-3 ran all 11 after the merge with next (job xtask-plant-build-opt-3-plants, 443 s): 11 CAUGHT.

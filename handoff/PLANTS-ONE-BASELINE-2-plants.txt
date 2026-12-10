@@ -1,0 +1,8 @@
+# PLANTS-ONE-BASELINE-2 plants: one baseline product build per plants run (copy k restores copy 1's kept set).
+# Each is caught by the plants tool's warm-copy test (copy 2 restores, its mutant still rebuilds; a failed restore or
+# another tag builds its own) or by the kept-set restore test in so_cache.
+restore-skipped | xtask/src/plants.rs | lit:build.then(|| shared.provider_for(k, *layout)) ==> false.then(|| shared.provider_for(k, *layout)) | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:every_build_of_a_run_gets_one_build_tag \.\.\. FAILED
+tag-per-copy | xtask/src/plants.rs | lit:let tag = if warm.is_some() { warm_build_tag() } ==> let tag = if warm.is_some() { format!("{}-{}", warm_build_tag(), k + 1) } | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:every_build_of_a_run_gets_one_build_tag \.\.\. FAILED
+tag-check-dropped | xtask/src/plants.rs | lit:Slot::Ready(t) if t == tag => ==> Slot::Ready(_) => | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:every_build_of_a_run_gets_one_build_tag \.\.\. FAILED
+manifest-check-dropped | xtask/src/so_cache.rs | lit:if got != want { ==> if false { | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:a_kept_baseline_set_restores_exactly_or_not_at_all \.\.\. FAILED
+failed-set-left-finished | xtask/src/so_cache.rs | lit:if r.is_err() { ==> if false { | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:a_kept_baseline_set_restores_exactly_or_not_at_all \.\.\. FAILED

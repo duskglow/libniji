@@ -684,11 +684,10 @@ fn find_named(
 ) -> Option<Data> {
     let parts = name::parse(target);
     let locpath = src.locpath();
-    if locpath.is_none() {
-        if let Some(answer) = in_archive(src, cat, &parts, archive_slot, looked) {
+    if locpath.is_none()
+        && let Some(answer) = in_archive(src, cat, &parts, archive_slot, looked) {
             return answer;
         }
-    }
     // Candidate by candidate, each in every directory (D-7.21): a more specific name in a later
     // directory comes before a less specific one in an earlier directory.
     let dirs = || locpath.into_iter().flat_map(|lp| lp.split(|&b| b == b':')).filter(|d| !d.is_empty()).chain(core::iter::once(LOCALE_DIR));

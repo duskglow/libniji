@@ -435,11 +435,10 @@ pub(crate) fn function_of(section: &str) -> Option<&str> {
     }
     if let Some(rest) = f.strip_prefix("sorted.h") {
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0 {
-            if let Some(name) = rest.get(digits..).and_then(|r| r.strip_prefix('.')) {
+        if digits > 0
+            && let Some(name) = rest.get(digits..).and_then(|r| r.strip_prefix('.')) {
                 return Some(name);
             }
-        }
     }
     Some(f.strip_prefix("hot.").unwrap_or(f))
 }
@@ -495,15 +494,10 @@ fn position_of(section: &str) -> Option<usize> {
     d.parse().ok()
 }
 
-/// (name, size, alignment) of every section of the ELF64 little-endian object `obj`, read from
-/// its section headers. Not `readelf -SW`: it cuts names at 256 bytes, so a long mangled name
-/// would be renamed under a name no section has (LAYOUT-STARTUP-RODATA-3, #4354).
-fn section_table(obj: &Path) -> Result<Vec<(String, u64, u64)>, String> {
-    let b = fs::read(obj).map_err(|e| format!("{}: {e}", obj.display()))?;
-    elf_sections(&b).ok_or_else(|| format!("{}: not a well-formed ELF64 little-endian object", obj.display()))
-}
-
-/// [`section_table`] of the bytes `b`; `None` when they are not a well-formed ELF64 LE file.
+/// (name, size, alignment) of every section of the ELF64 little-endian object `b`, in index order, read
+/// from its section headers; `None` when they are not a well-formed ELF64 LE file. Not `readelf -SW`: it
+/// cuts names at 256 bytes, so a long mangled name would be renamed under a name no section has
+/// (LAYOUT-STARTUP-RODATA-3, #4354).
 fn elf_sections(b: &[u8]) -> Option<Vec<(String, u64, u64)>> {
     Some(elf_headers(b)?.into_iter().map(|s| (s.name, s.size, s.align)).collect())
 }
@@ -704,19 +698,23 @@ fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, 
     // Every section to place, in archive order.
     let mut secs: Vec<Sec> = Vec::new();
     for m in &members {
-        for (name, size, align) in section_table(&work.join(m))? {
+        let bytes = fs::read(work.join(m)).map_err(|e| format!("{}: {e}", work.join(m).display()))?;
+        let table = elf_sections(&bytes).ok_or_else(|| format!("{}: not a well-formed ELF64 little-endian object", work.join(m).display()))?;
+        // STARTUP-ALIGN-16: the sections whose alignment may be lowered (bins::lower_startup).
+        let lowerable = lowerable_sections(&bytes).ok_or_else(|| format!("{}: unreadable symbol table", work.join(m).display()))?;
+        for (index, (name, size, align)) in table.into_iter().enumerate() {
             if name == STARTUP_SECTION {
                 startup += 1;
                 continue;
             }
             if is_startup_names(&name) {
                 startup += 1;
-                secs.push(Sec { member: m.clone(), name, want: STARTUP_SECTION.to_string(), size, align, set_align: 0 });
+                secs.push(Sec { member: m.clone(), name, want: STARTUP_SECTION.to_string(), size, align, set_align: 0, lowerable: false });
                 continue;
             }
             let Some(f) = function_of(&name) else { continue };
             let want = rename_for(&name, f, &keys);
-            secs.push(Sec { member: m.clone(), name, want, size, align, set_align: 0 });
+            secs.push(Sec { member: m.clone(), name, want, size, align, set_align: 0, lowerable: lowerable.contains(&index) });
         }
     }
     // LAYOUT-WINDOW-BINS slice 2 (D-X.103): the window-bin plan, applied. It replaces the 0-fault
@@ -783,6 +781,68 @@ struct Sec {
     size: u64,
     align: u64,
     set_align: u64,
+    /// STARTUP-ALIGN-16: whether its alignment may be lowered when it is start-up text ([`lowerable_sections`]).
+    lowerable: bool,
+}
+
+/// STARTUP-ALIGN-16 (D-4.33 as amended 2026-12-10): the indices of the sections of the ELF64 little-endian
+/// relocatable object `b` whose alignment [`crate::bins::lower_startup`] may lower: none when no compiler made
+/// the object (no `.comment` section: hand-written assembly, whose code may align a label inside a function past
+/// what its entry needs, `csys/src/machine/*.S`), else every section that holds no exported entry, a function
+/// (`STT_FUNC`, `STT_GNU_IFUNC`) symbol with a C name (not a mangled Rust or C++ one), global or weak binding
+/// and default or protected visibility: the names libc.so.6 and libc.a export, whose entries keep their 64
+/// bytes (checked on the linked library by [`crate::align::check`]). `None` when the symbol table is malformed.
+pub(crate) fn lowerable_sections(b: &[u8]) -> Option<BTreeSet<usize>> {
+    let headers = elf_headers(b)?;
+    if !headers.iter().any(|h| h.name == ".comment") {
+        return Some(BTreeSet::new());
+    }
+    let u16_at = |o: usize| Some(u16::from_le_bytes(b.get(o..o.checked_add(2)?)?.try_into().ok()?));
+    let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?));
+    let u64_at = |o: usize| Some(u64::from_le_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?));
+    let shoff = usize::try_from(u64_at(0x28)?).ok()?;
+    let entsize = usize::from(u16_at(0x3a)?);
+    let hdr = |i: usize| i.checked_mul(entsize).and_then(|o| o.checked_add(shoff));
+    let field = |i: usize, at: usize| hdr(i).and_then(|h| h.checked_add(at));
+    let mut entries = BTreeSet::new();
+    for (i, h) in headers.iter().enumerate() {
+        const SHT_SYMTAB: u32 = 2;
+        const SHT_SYMTAB_SHNDX: u32 = 18;
+        if h.kind != SHT_SYMTAB {
+            continue;
+        }
+        let (off, size) = (usize::try_from(u64_at(field(i, 24)?)?).ok()?, usize::try_from(u64_at(field(i, 32)?)?).ok()?);
+        let strtab = usize::try_from(u32_at(field(i, 40)?)?).ok()?;
+        let stroff = usize::try_from(u64_at(field(strtab, 24)?)?).ok()?;
+        // Extended section indices: the SHT_SYMTAB_SHNDX section that links this table.
+        let ext = (0..headers.len()).find(|&x| headers[x].kind == SHT_SYMTAB_SHNDX && field(x, 40).and_then(u32_at) == u32::try_from(i).ok());
+        let ext = match ext {
+            Some(x) => Some(usize::try_from(u64_at(field(x, 24)?)?).ok()?),
+            None => None,
+        };
+        for n in 0..size / 24 {
+            let e = off.checked_add(n * 24)?;
+            let (info, other, shndx) = (*b.get(e + 4)?, *b.get(e + 5)?, u32::from(u16_at(e + 6)?));
+            let (bind, kind, vis) = (info >> 4, info & 0xf, other & 3);
+            // STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE; STT_FUNC, STT_GNU_IFUNC; STV_DEFAULT, STV_PROTECTED.
+            if !matches!(bind, 1 | 2 | 10) || !matches!(kind, 2 | 10) || !matches!(vis, 0 | 3) {
+                continue;
+            }
+            let index = match shndx {
+                0xffff => u32_at(ext?.checked_add(n * 4)?)?,
+                0 => continue,
+                s if s >= 0xff00 => continue,
+                s => s,
+            };
+            let at = stroff.checked_add(usize::try_from(u32_at(e)?).ok()?)?;
+            let rest = b.get(at..)?;
+            let name = &rest[..rest.iter().position(|c| *c == 0)?];
+            if !(name.starts_with(b"_R") || name.starts_with(b"_ZN")) {
+                entries.insert(usize::try_from(index).ok()?);
+            }
+        }
+    }
+    Some((1..headers.len()).filter(|i| !entries.contains(i)).collect())
 }
 
 /// LAYOUT-WINDOW-BINS (D-X.103): the window-bin plan of the grouped sections of `secs` (those whose
@@ -810,6 +870,10 @@ fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, Str
         items.push(Item { name: n.clone(), bytes: s.size, align: s.align, pos, sig: sig.clone() });
         item_of.push(i);
     }
+    // STARTUP-ALIGN-16 (D-4.33): start-up text that holds no exported entry keeps 16 bytes, planned and placed so.
+    let lowered = crate::bins::lower_startup(&mut items, |k| secs[item_of[k]].lowerable);
+    let lowered_bytes: u64 = lowered.iter().map(|&k| items[k].bytes).sum();
+    println!("so: start-up alignment: {} start-up sections ({lowered_bytes} bytes) at {} bytes, not their own (D-4.33)", lowered.len(), crate::bins::STARTUP_ALIGN);
     let cold: Vec<usize> = (0..secs.len()).filter(|&i| always.contains(&secs[i].member) && secs[i].size > 0 && secs[i].want.starts_with(".text.") && !secs[i].want.starts_with(".text.sorted.")).collect();
     if always.is_empty() && !items.is_empty() {
         return Err(format!(
@@ -830,7 +894,7 @@ fn plan_bins(list: &Path, secs: &[Sec]) -> Result<Vec<(usize, String, u64)>, Str
     }
     println!("so: window bins: filler pool {} sections of {} always-linked members; plan in {}", pool.len(), always.len(), out.display());
     let mut placed = Vec::new();
-    for p in plan.placements(&items, crate::bins::HEAD_ANCHOR) {
+    for p in plan.placements(&items, crate::bins::HEAD_ANCHOR, &lowered) {
         let i = if p.filler { cold[p.index] } else { item_of[p.index] };
         let n = &secs[i].want;
         let f = function_of(n).ok_or_else(|| format!("{n}: not a function section"))?;

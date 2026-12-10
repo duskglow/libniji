@@ -465,7 +465,7 @@ struct Phdr {
 /// The first `phnum` program headers in `words` (`Elf64_Phdr`: type and flags share the
 /// first word, then offset, vaddr, paddr, filesz, memsz, align).
 fn phdrs(words: &[u64], phnum: usize) -> impl Iterator<Item = Phdr> + '_ {
-    words.chunks_exact(PHDR_WORDS).take(phnum).map(|h| {
+    words.as_chunks::<PHDR_WORDS>().0.iter().take(phnum).map(|h| {
         let w = |i: usize| h.get(i).copied().unwrap_or(0);
         Phdr { kind: w(0) & 0xffff_ffff, flags: w(0).checked_shr(32).unwrap_or(0), offset: w(1), vaddr: w(2), filesz: w(4), memsz: w(5) }
     })
@@ -880,7 +880,7 @@ impl Row {
 
     /// Write the row to a spill record of [`ROW_BYTES`]: the CFA rule, then each register's.
     fn store(&self, out: &mut [u8]) -> Option<()> {
-        let mut cells = out.chunks_exact_mut(CELL);
+        let mut cells = out.as_chunks_mut::<CELL>().0.iter_mut();
         cells.next()?.copy_from_slice(&self.cfa.cell());
         for rule in &self.rules {
             cells.next()?.copy_from_slice(&rule.cell());
@@ -890,7 +890,7 @@ impl Row {
 
     /// The row [`Row::store`] wrote.
     fn load(bytes: &[u8]) -> Option<Row> {
-        let mut cells = bytes.chunks_exact(CELL);
+        let mut cells = bytes.as_chunks::<CELL>().0.iter();
         let mut row = Row { cfa: Cfa::from_cell(cells.next()?)?, rules: [Rule::Same; REGS] };
         for slot in &mut row.rules {
             *slot = Rule::from_cell(cells.next()?)?;
@@ -1499,7 +1499,7 @@ impl<'a> Object<'a> {
         if table_enc == PE_DATAREL_SDATA4 {
             // As `search`: the table must fit in its segment, else no lookup reads it.
             let Some(rows) = count.checked_mul(8).and_then(|n| self.bytes(table)?.get(..n)) else { return false };
-            return rows.chunks_exact(8).any(|r| {
+            return rows.as_chunks::<8>().0.iter().any(|r| {
                 let fde = r.get(4..8).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes).and_then(|d| isize::try_from(d).ok());
                 fde.is_some_and(|d| self.handler_at(hdr.wrapping_add_signed(d), want, last))
             });

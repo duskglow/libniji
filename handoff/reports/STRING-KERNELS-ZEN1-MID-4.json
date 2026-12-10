@@ -1,0 +1,27 @@
+{
+ "task": "STRING-KERNELS-ZEN1-MID-4",
+ "result": "lands the STRING-KERNELS-ZEN1-MID chain as a5a092a8e (view fix already in: D-4.72 is a record, s04 register equals next); first Skylake-SP measurement: 16 rows faster (memcpy/memmove_1024 170->155, memset_1024 103->96, memchr_128 93->62), 7 rows +3 (rep movsb window sizes >= 4096, 78->81; accepted by ruling #9815); plants 5/5 CAUGHT on Skylake-SP",
+ "branch": "task/string-kernels-zen1-mid-4",
+ "head": "a5a092a8e",
+ "jobs": [
+  {"host": "mei", "label": "string-kernels-zen1-mid-4-gate"},
+  {"host": "mei", "label": "string-kernels-zen1-mid-4-plants"},
+  {"host": "mei", "label": "string-kernels-zen1-mid-4-sky-percall"}
+ ],
+ "rulings": [
+  {"item": "#9815 Skylake-SP: D-4.72's span compare adds 3 instr/call to sizes in the rep movsb window (memcpy/memmove_4096, _16384, _65536 78->81; strstr_getline memcpy_10k 80->83)", "recommendation": "resolved: accepted, land as is; the copy entry taking the window itself goes on the post-series list"}
+ ],
+ "informational": [
+  "head is the code under test; later commits change only handoff/",
+  "no bench/instr_limits row covers the Skylake-SP copy rows >= 4096 B",
+  "Zen 1 counts are MID-3's (keke string-kernels-zen1-mid-3-percall, code identical); not re-run in this leg"
+ ],
+ "refused": ["a Bash call using a heredoc (python3 - file <<'X'), refused by the no-heredoc hook; done with Edit instead"],
+ "impact": [
+  {"kind": "perf", "what": "avx2_families memcpy_1024 / memmove_1024 per call, Skylake-SP (whole chain vs next)", "before": 170, "after": 155, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memset_1024 per call, Skylake-SP (whole chain vs next)", "before": 103, "after": 96, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memchr_128 per call, Skylake-SP (whole chain vs next)", "before": 93, "after": 62, "unit": "instr/call", "measured": true},
+  {"kind": "cost", "what": "memcpy/memmove 4096-65536 and memcpy_10k per call, Skylake-SP (rep movsb window; accepted #9815, fix-forward on the post-series list)", "before": 78, "after": 81, "unit": "instr/call", "measured": true},
+  {"kind": "perf", "what": "avx2_families memcpy_1024 per call, Zen 1 (MID-3's measurement)", "before": 170, "after": 155, "unit": "instr/call", "measured": false}
+ ]
+}

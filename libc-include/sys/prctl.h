@@ -10,9 +10,12 @@
 /* The kernel's PR_* names and struct prctl_mm_map (with what <linux/prctl.h> itself includes) where its UAPI header is
    reachable, in every configuration, as the reference takes them (black-box probe, HEADERS-STATX-KERNEL): the
    operations of the installed kernel's interface. Without it, the PR_* definitions below (the reference does not
-   compile then). */
+   compile then). The test names the header as a string literal, which perl's h2ph translates (an operand in angle
+   brackets it does not, HEADERS-H2PH-TRANSLATABLE); that form also searches this header's directory and the -iquote
+   directories, so a kernel header found only there is the include's missing file, as with the reference (black-box
+   probe). */
 #ifdef __has_include
-# if __has_include (<linux/prctl.h>)
+# if __has_include ("linux/prctl.h")
 #  include <linux/prctl.h>
 # endif
 #endif

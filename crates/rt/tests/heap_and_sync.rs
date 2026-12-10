@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 
 use niji_boundary::sys::CSys;
 use niji_rt::futex::Scope;
-use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, MAX_SMALL, MID_GROWTH, PAGE, SEG};
+use niji_rt::heap::{class_for, Heap, Misuse, Pages, RacePoint, ALIGN, CLASSES, KEEP_EMPTY, MAX_SMALL, MID_GROWTH, PAGE, SEG};
 use niji_rt::sync::{RawCondvar, RawMutex, RawOnce, RawRwLock};
 
 /// A mapping of the fake address space.
@@ -196,7 +196,7 @@ impl Pages for FakePages {
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
         let (base, m) = self.mapping_of(addr);
-        assert!(addr % 8 == 0 && addr + 8 * n <= base + m.len, "metadata inside the mapping");
+        assert!(addr.is_multiple_of(8) && addr + 8 * n <= base + m.len, "metadata inside the mapping");
         let all = self.store[m.slot].get_or_init(|| (0..m.len / 8).map(|_| AtomicU64::new(0)).collect());
         let off = (addr - base) / 8;
         &all[off..off + n]
@@ -250,7 +250,7 @@ fn classes_cover_every_small_size_with_the_fundamental_alignment() {
     // Clauses: s3_1_c_1, s3_1_g_3 (D-3.10).
     for size in 0..=MAX_SMALL {
         let c = class_for(size, ALIGN).unwrap();
-        assert!(CLASSES[c] >= size.max(1) && CLASSES[c] % ALIGN == 0);
+        assert!(CLASSES[c] >= size.max(1) && CLASSES[c].is_multiple_of(ALIGN));
         assert!(c == 0 || CLASSES[c - 1] < size.max(1), "the smallest fitting class");
     }
     // Smaller alignments pick the same class (the table path for sizes up to 1024, HEAP-CUTS C3).
@@ -525,7 +525,7 @@ fn large_blocks_map_and_unmap_and_remap() {
     let pages = FakePages::new();
     // Warm up: the first large block also maps the heap's large-block table.
     let w = heap.alloc(&CSys, &pages, 1_000_000, ALIGN).unwrap();
-    assert!(w.zeroed && w.usable >= 1_000_000 && w.addr % PAGE == 0, "a fresh mapping");
+    assert!(w.zeroed && w.usable >= 1_000_000 && w.addr.is_multiple_of(PAGE), "a fresh mapping");
     heap.free(&CSys, &pages, w.addr).unwrap();
     let before = pages.maps.borrow().clone();
     let b = heap.alloc(&CSys, &pages, 1_000_000, ALIGN).unwrap();
@@ -573,7 +573,7 @@ fn secure_blocks_are_wiped_on_every_release_and_never_kept() {
     // A secure block: a fresh mapping of its own (zero, page-aligned), kept out of core dumps,
     // never the kept ordinary block.
     let a = heap.alloc_secure(&CSys, &pages, 32, ALIGN).unwrap();
-    assert!(a.zeroed && a.usable == PAGE && a.addr % PAGE == 0);
+    assert!(a.zeroed && a.usable == PAGE && a.addr.is_multiple_of(PAGE));
     assert_ne!(a.addr, l.addr, "a kept ordinary block is not reused for a secure one");
     assert_eq!(*pages.undumped.borrow(), [(a.addr, PAGE)]);
     assert_eq!(heap.usable(&CSys, &pages, a.addr), Ok(PAGE));
@@ -1643,12 +1643,49 @@ fn remote_frees_collected_into_the_current_slab_are_reused_first() {
 }
 
 #[test]
+fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
+    // Trace: no spec clause (a shard keeps KEEP_EMPTY emptied slabs resident and discards the
+    // rest as they empty, D-3.33; HEAP-RELEASE-EMPTY).
+    let _wd = Watchdog::new("emptied_slabs_past_the_kept_count_give_their_pages_back", 60);
+    const SLAB: usize = 1 << 18;
+    // A 4 MiB peak of 1 KiB blocks, all freed: the slabs emptied (the current one stays with
+    // the thread's cache).
+    let peak = |heap: &Heap, pages: &FakePages| {
+        let blocks: Vec<usize> = (0..4096).map(|_| heap.alloc(&CSys, pages, 1024, ALIGN).unwrap().addr).collect();
+        for b in blocks {
+            heap.free(&CSys, pages, b).unwrap();
+        }
+        heap.stats(&CSys, pages).empty_slabs
+    };
+    let discarded = |pages: &FakePages| *pages.discarded.borrow() / SLAB;
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let empty = peak(&heap, &pages);
+    assert!(empty > KEEP_EMPTY + 2, "{empty} slabs emptied");
+    assert_eq!(discarded(&pages), empty - KEEP_EMPTY, "all but the kept ones go back as they empty");
+    // A trim releases the kept ones only: the others are marked discarded.
+    heap.trim(&CSys, &pages);
+    assert_eq!(discarded(&pages), empty, "trim skips the slabs discarded already");
+    // A second peak takes the slabs back (resident again once used) and empties them again.
+    assert_eq!(peak(&heap, &pages), empty);
+    assert_eq!(discarded(&pages), 2 * empty - KEEP_EMPTY, "a reused slab is discarded again");
+    // Keep none, two, or above the maximum (the maximum: more than this peak empties).
+    for (keep, gone) in [(0, empty), (2, empty - 2), (usize::MAX, 0)] {
+        let heap = Heap::new();
+        let pages = FakePages::new();
+        heap.set_keep_empty(keep);
+        assert_eq!(peak(&heap, &pages), empty);
+        assert_eq!(discarded(&pages), gone, "keep {keep}");
+    }
+}
+
+#[test]
 fn a_pointer_past_a_slabs_last_block_is_invalid() {
     // Clauses: s3_1_f_3 (D-3.11, D-3.13: an address that is not a block's start is misuse).
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
     let pages = FakePages::new();
-    for &size in CLASSES.iter().filter(|&&n| SLAB % n != 0) {
+    for &size in CLASSES.iter().filter(|&&n| !SLAB.is_multiple_of(n)) {
         let b = heap.alloc(&CSys, &pages, size, ALIGN).unwrap();
         assert_eq!(b.usable, size);
         // The slab's tail: where block `SLAB / size` would start, inside the slab.

@@ -617,12 +617,11 @@ fn decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, 
         return ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false };
     }
     let mut used = i;
-    if byte_at(s, i) | 0x20 == b'e' {
-        if let Some((e, end)) = exponent(s, i + 1) {
+    if byte_at(s, i) | 0x20 == b'e'
+        && let Some((e, end)) = exponent(s, i + 1) {
             e10 = e10.saturating_add(e);
             used = end;
         }
-    }
     if !truncated && mode == Rounding::Nearest {
         // Clinger's fast path: both operands exact, so one IEEE operation is correctly rounded
         // (to nearest; it raises its own inexact).
@@ -730,12 +729,11 @@ fn parse_hex<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format
     }
     let mut used = i;
     // Optional binary exponent.
-    if byte_at(s, i).eq_ignore_ascii_case(&b'p') && i < s.len() {
-        if let Some((e, end)) = exponent(s, i + 1) {
+    if byte_at(s, i).eq_ignore_ascii_case(&b'p') && i < s.len()
+        && let Some((e, end)) = exponent(s, i + 1) {
             exp = exp.saturating_add(e);
             used = end;
         }
-    }
     let exp = exp.clamp(-1_000_000, 1_000_000) as i32;
     result(round(neg, q, exp, sticky, fmt, mode), used)
 }
@@ -855,11 +853,10 @@ fn parse_decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Fo
 /// The decimal exponent after the mantissa folded into its `dexp`, and where the number ends.
 fn exponent_part<T: Unit>(s: &[T], m: &Mantissa) -> (i64, usize) {
     let i = m.end;
-    if byte_at(s, i).eq_ignore_ascii_case(&b'e') && i < s.len() {
-        if let Some((e, end)) = exponent(s, i + 1) {
+    if byte_at(s, i).eq_ignore_ascii_case(&b'e') && i < s.len()
+        && let Some((e, end)) = exponent(s, i + 1) {
             return (m.dexp.saturating_add(e), end);
         }
-    }
     (m.dexp, i)
 }
 

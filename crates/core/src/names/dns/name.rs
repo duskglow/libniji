@@ -458,14 +458,12 @@ pub fn pack(wire: &[u8], msg: &mut [u8], at: usize, limit: usize, comp: Option<&
         let p = u16::try_from(p).map_err(|_| E)? | 0xc000;
         tail.copy_from_slice(&p.to_be_bytes());
     }
-    if let Some(c) = comp {
-        if own > 0 && c.record && at < 0x4000 && c.len < c.names.len() {
-            if let Some(slot) = c.names.get_mut(c.len) {
+    if let Some(c) = comp
+        && own > 0 && c.record && at < 0x4000 && c.len < c.names.len()
+            && let Some(slot) = c.names.get_mut(c.len) {
                 *slot = at;
                 c.len = c.len.saturating_add(1);
             }
-        }
-    }
     Ok(total)
 }
 

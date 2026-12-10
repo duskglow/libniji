@@ -186,6 +186,37 @@ fn added(sig: &BTreeSet<String>, modes: &BTreeSet<String>) -> usize {
     sig.difference(modes).count()
 }
 
+/// STARTUP-ALIGN-16 (D-4.33 as amended by the owner's ruling of 2026-12-10, #9954: "The point is to avoid
+/// page faults and keep to memory alignment, not to use memory unnecessarily"): the alignment a grouped
+/// member keeps when it is start-up text ([`startup_only`]) and holds no exported entry. 16 bytes is the
+/// compilers' own alignment of loop heads inside a function, so no code in such a section asks for more;
+/// what the 64-byte entry alignment bought there was padding in the start-up windows (5.8 KB in the release
+/// layout's bins 0 and 2). Exported entries and the hot library paths keep their 64.
+pub const STARTUP_ALIGN: u64 = 16;
+
+/// Whether a member of signature `sig` is start-up text: some mode counts it and no measured phase (`phases`: the modes
+/// with a warm-up) does. A member a measured phase counts is a hot library path and keeps its alignment.
+pub fn startup_only(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
+    let c = counted(sig);
+    !c.is_empty() && c.is_disjoint(phases)
+}
+
+/// STARTUP-ALIGN-16: lowers to [`STARTUP_ALIGN`] the alignment of every item that is start-up text
+/// ([`startup_only`]) and that `lowerable` allows (the caller's knowledge of the object: no exported entry in
+/// the section, and a compiler, not hand-written assembly, chose its alignment). Before the plan, so the
+/// planner packs the bins with the alignments the link will see. Returns the indices lowered.
+pub fn lower_startup(items: &mut [Item], lowerable: impl Fn(usize) -> bool) -> BTreeSet<usize> {
+    let ph = phases(items);
+    let mut out = BTreeSet::new();
+    for (i, it) in items.iter_mut().enumerate() {
+        if it.align > STARTUP_ALIGN && startup_only(&it.sig, &ph) && lowerable(i) {
+            it.align = STARTUP_ALIGN;
+            out.insert(i);
+        }
+    }
+    out
+}
+
 /// The phase modes of `items`: the modes whose warm-up ([`WARM_UP`]) some signature holds.
 fn phases(items: &[Item]) -> BTreeSet<String> {
     items.iter().flat_map(|it| it.sig.iter()).filter_map(|m| m.strip_suffix(WARM_UP)).map(String::from).collect()
@@ -343,13 +374,12 @@ pub fn plan(items: &[Item], cold: &[Cold]) -> Plan {
         b.used = extent(items, &b.members);
         b.end = b.used;
     }
-    if let Some(b) = bins.first_mut() {
-        if let Some(order) = head_order(items, b, &phases) {
+    if let Some(b) = bins.first_mut()
+        && let Some(order) = head_order(items, b, &phases) {
             b.members = order;
             b.used = ordered_extent(items, &b.members);
             b.end = b.used;
         }
-    }
     // Fillers: best fit, largest first, into every gap, the last bin's included: the start file aligns
     // what follows the group to the next boundary ([`GROUP_END`]), so that gap is padding unless filled.
     let mut pool: Vec<usize> = (0..cold.len()).filter(|&c| cold[c].bytes > 0 && cold[c].align <= BIN).collect();
@@ -388,15 +418,22 @@ impl Plan {
     /// position for a member and the filler's order for a filler, so [`section`] names sort into
     /// exactly this order. The first member with bytes of every bin that follows a gap (and of the head
     /// bin when `anchor`) is aligned to [`BIN`]: that bin then starts on a boundary wherever the
-    /// program puts the group, so no byte outside it moves its windows.
-    pub fn placements(&self, items: &[Item], anchor: bool) -> Vec<Placement> {
+    /// program puts the group, so no byte outside it moves its windows. A member [`lower_startup`] lowered
+    /// (`lowered`) is given [`STARTUP_ALIGN`] unless it starts a bin.
+    pub fn placements(&self, items: &[Item], anchor: bool, lowered: &BTreeSet<usize>) -> Vec<Placement> {
         let mut out = Vec::new();
         for (n, b) in self.bins.iter().enumerate() {
             let aligned = if n == 0 { anchor } else { self.bins[n - 1].gap };
             let head = if aligned { b.members.iter().copied().find(|&i| items[i].bytes > 0) } else { None };
             let mut last: Option<(usize, usize)> = None;
             for &i in &b.members {
-                let align = if Some(i) == head && items[i].align < BIN { BIN } else { 0 };
+                let align = if Some(i) == head && items[i].align < BIN {
+                    BIN
+                } else if lowered.contains(&i) {
+                    STARTUP_ALIGN
+                } else {
+                    0
+                };
                 // The list position, or one past the previous place where the head bin's order is not list
                 // order ([`head_order`]); a repeated position after an unmoved one keeps it, as before.
                 let place = match last {
@@ -663,7 +700,7 @@ mod tests {
         let pool = [cold("f0", 0x800, 1), cold("f1", 0x400, 1)];
         let p = plan(&items, &pool);
         assert_eq!(names(&p, &items), [vec!["h0", "h1"], vec!["a0", "a1"], vec!["b0"], vec!["u0"]]);
-        let pl = p.placements(&items, false);
+        let pl = p.placements(&items, false, &BTreeSet::new());
         let named: Vec<String> = pl.iter().map(|x| section(x.bin, x.filler, x.place, if x.filler { &pool[x.index].name } else { &items[x.index].name })).collect();
         let mut sorted = named.clone();
         sorted.sort();
@@ -672,8 +709,33 @@ mod tests {
         assert!(named.contains(&".text.sorted.h900100000.f0".to_string()) && named.contains(&".text.sorted.h900100001.f1".to_string()), "{named:?}");
         let aligned: Vec<(&str, u64)> = pl.iter().filter(|x| x.align > 0).map(|x| (items[x.index].name.as_str(), x.align)).collect();
         assert_eq!(aligned, [("a1", BIN), ("b0", BIN), ("u0", BIN)], "a zero-byte member never carries the alignment");
-        assert!(p.placements(&items, true).iter().any(|x| x.index == 1 && !x.filler && x.align == BIN), "an anchored head bin");
+        assert!(p.placements(&items, true, &BTreeSet::new()).iter().any(|x| x.index == 1 && !x.filler && x.align == BIN), "an anchored head bin");
         assert!(p.bins.len() <= MAX_BINS);
+    }
+
+    #[test]
+    fn startup_text_that_is_no_exported_entry_keeps_16_bytes() {
+        // STARTUP-ALIGN-16 (no spec clause: build tooling, D-4.33 as amended 2026-12-10): a member only whole-process
+        // modes count (start-up text) is lowered to 16 when the caller allows it (no exported entry); one a measured
+        // phase counts (a hot library path), one the caller refuses (an exported entry) and one already at 16 keep
+        // their alignment. The planner then packs with 16, and the placements give it, except to a bin's first member.
+        let mut items = vec![
+            item("s0", 0x40, 64, 0, &["true", "locale", "strings", "strings.pre"]),
+            item("e0", 0x40, 64, 1, &["true", "locale", "strings", "strings.pre"]),
+            item("p0", 0x40, 64, 2, &["strings"]),
+            item("l0", 0x40, 64, 3, &["locale", "strings"]),
+            item("s1", 0x30, 16, 4, &["true"]),
+            item("s2", 0x41, 64, 5, &["tool"]),
+            item("u0", 0x40, 64, 6, &[]),
+        ];
+        let lowered = super::lower_startup(&mut items, |i| i != 1);
+        assert_eq!(lowered, BTreeSet::from([0, 5]), "only start-up text outside exported entries");
+        assert_eq!(items.iter().map(|i| i.align).collect::<Vec<_>>(), [16, 64, 64, 64, 16, 16, 64]);
+        let p = plan(&items, &[]);
+        let pl = p.placements(&items, false, &lowered);
+        let given: Vec<(&str, u64)> = pl.iter().filter(|x| x.align > 0).map(|x| (items[x.index].name.as_str(), x.align)).collect();
+        assert!(given.contains(&("s0", super::STARTUP_ALIGN)) && given.contains(&("s2", super::STARTUP_ALIGN)), "{given:?}");
+        assert!(!given.iter().any(|g| ["e0", "p0", "l0", "s1"].contains(&g.0) && g.1 == super::STARTUP_ALIGN), "the others keep their own (a bin start aside): {given:?}");
     }
 
     #[test]
@@ -825,7 +887,7 @@ mod tests {
         assert_eq!(names(&q, &inlined), [vec!["start", "fold", "rusage", "equal"]]);
         assert_eq!(q.windows(), p.windows(), "the tail moves inside the bin: no mode's planned windows change");
         // The section names sort into exactly that link order (GNU ld's SORT), `rusage` after `fold`.
-        let mut named: Vec<(String, usize)> = q.placements(&inlined, false).iter().map(|x| (section(x.bin, x.filler, x.place, &inlined[x.index].name), x.index)).collect();
+        let mut named: Vec<(String, usize)> = q.placements(&inlined, false, &BTreeSet::new()).iter().map(|x| (section(x.bin, x.filler, x.place, &inlined[x.index].name), x.index)).collect();
         named.sort();
         assert_eq!(named.iter().map(|(_, i)| inlined[*i].name.as_str()).collect::<Vec<_>>(), ["start", "fold", "rusage", "equal"]);
         assert!(q.summary(&inlined, &[]).iter().any(|l| l == "so: head bin order: 1 measured-phase sections linked ahead of rusage; phase modes exposed: none"), "{:#?}", q.summary(&inlined, &[]));

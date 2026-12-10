@@ -87,13 +87,12 @@ fn run(path: &str, check: bool, root: &Path, cache: Option<&Cache>, o: &mut Outc
             coeff: on_disk.as_deref(),
         })
     });
-    if let (Some(c), Some(k)) = (cache, key.as_deref()) {
-        if let Some(report) = c.lookup(k) {
+    if let (Some(c), Some(k)) = (cache, key.as_deref())
+        && let Some(report) = c.lookup(k) {
             o.out.push_str(&report);
             let _ = writeln!(o.out, "  {}: up to date (cached {k})", spec.output);
             return Ok(true);
         }
-    }
     let g = generate(&spec, &display).map_err(|e| format!("{path}: {e}"))?;
     o.out.push_str(&g.report);
     let on_disk = on_disk.and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
@@ -102,11 +101,10 @@ fn run(path: &str, check: bool, root: &Path, cache: Option<&Cache>, o: &mut Outc
         return Ok(false);
     }
     let _ = writeln!(o.out, "  {}: up to date", g.output);
-    if let (Some(c), Some(k)) = (cache, key.as_deref()) {
-        if let Err(e) = c.store(k, &g.report) {
+    if let (Some(c), Some(k)) = (cache, key.as_deref())
+        && let Err(e) = c.store(k, &g.report) {
             let _ = writeln!(o.err, "remez: verdict not cached: {e}");
         }
-    }
     Ok(true)
 }
 

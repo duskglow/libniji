@@ -202,14 +202,13 @@ impl Config {
                 _ => {}
             }
         }
-        if !searched {
-            if let Some(dot) = hostname.iter().position(|&b| b == b'.') {
+        if !searched
+            && let Some(dot) = hostname.iter().position(|&b| b == b'.') {
                 let d = hostname.get(dot.saturating_add(1)..).unwrap_or(&[]);
                 if !d.is_empty() {
                     c.search.push(TryVec::from_slice(d)?)?;
                 }
             }
-        }
         if let Some(l) = localdomain {
             c.set_search(l)?;
         }

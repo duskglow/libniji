@@ -439,7 +439,7 @@ fn noload_finds_objects_by_their_loaded_names() {
 fn handle_scopes_hold_start_objects_without_soname_and_the_vdso() {
     let Some(c) = setup("handles") else { return };
     // AT_SYSINFO_EHDR (33) with a nonzero value: the process has a vDSO.
-    if !std::fs::read("/proc/self/auxv").is_ok_and(|a| a.chunks_exact(16).any(|w| w[..8] == 33u64.to_ne_bytes() && w[8..] != [0; 8])) {
+    if !std::fs::read("/proc/self/auxv").is_ok_and(|a| a.as_chunks::<16>().0.iter().any(|w| w[..8] == 33u64.to_ne_bytes() && w[8..] != [0; 8])) {
         eprintln!("SKIP: this process has no vDSO (AT_SYSINFO_EHDR)");
         return;
     }

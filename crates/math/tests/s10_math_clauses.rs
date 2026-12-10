@@ -606,11 +606,10 @@ fn s10_4_t_r2() {
         }
         let (got, _) = fused::div::<F128, F80>(F128(xb), F128(yb), mode);
         let want = mp::correctly_rounded(Fmt::F80, mp_round(mode), 1 << 12, |p| mp::Approx { value: bx.div(&by, p, Round::Nearest), exact: false });
-        if let Ok((w, _)) = want {
-            if !Big::from_bits(Fmt::F80, w).is_nan() && !by.is_zero() {
+        if let Ok((w, _)) = want
+            && !Big::from_bits(Fmt::F80, w).is_nan() && !by.is_zero() {
                 assert_eq!(got.0, w, "f64xdivf128 {xb:x} {yb:x} {mode:?}");
             }
-        }
     }
 }
 

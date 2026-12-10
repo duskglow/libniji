@@ -180,11 +180,10 @@ fn initial_thread<const PIE: bool>(aux: &Auxv<'_>) -> (start::Program, Option<bo
 /// across the call for it).
 #[inline(always)]
 fn protect_relro(range: Option<(usize, usize)>) {
-    if let Some((addr, len)) = range {
-        if raw::mprotect(addr, len, i32::try_from(PROT_READ).unwrap_or(1)).is_err() {
+    if let Some((addr, len)) = range
+        && raw::mprotect(addr, len, i32::try_from(PROT_READ).unwrap_or(1)).is_err() {
             relro_by_segment();
         }
-    }
 }
 
 /// `PT_GNU_RELRO` made read-only segment by segment (D-27.25), after the single `mprotect` of
@@ -495,7 +494,7 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
         CSys.set_x87_control(cw);
     }
     let secure = process::secure();
-    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
+    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| crate::heap::tunables_from_start(v, secure)));
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the
     // program can install one (D-3.27).
@@ -669,7 +668,9 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     ffi::__libc_stack_end.store(stack_end.expose_provenance(), Release);
 
     // 4. Tunables and the CPU paths.
-    let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map_or(Tunables::default(), |v| {
+    // One read of `GLIBC_TUNABLES` at start serves the CPU tunables here and the heap's below.
+    let tunables_value = process::getenv(crate::startup_names::GLIBC_TUNABLES);
+    let tunables = tunables_value.map_or(Tunables::default(), |v| {
         // UNSAFE(slice): the variable's value, inside the environment.
         #[allow(unsafe_code)]
         // SAFETY: `getenv` returned the address of a NUL-terminated value.
@@ -689,15 +690,15 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         }
         Tunables::parse(text, secure)
     });
-    let cpu_state = cpu::init_with(&tunables);
+    // Once per start: the decision a scanner made already stands unless the tunables change it.
+    let cpu_state = cpu::decide(&tunables);
     // D-21.6: the shadow stack, asked for by the tunables, for a static program whose image is
     // marked; before its constructors. `start` never returns, as the enable requires.
     // The decision is cold; only the enable stays here, in the frame that never returns.
-    if static_program && tunables.shstk == Some(true) {
-        if let Some(lock) = shstk_static_start(&tunables, &aux) {
+    if static_program && tunables.shstk == Some(true)
+        && let Some(lock) = shstk_static_start(&tunables, &aux) {
             let _ = ffi::niji_machine_shstk_enter(lock);
         }
-    }
     // The classed entries (D-4.53): on the AVX2 class, the AVX2 page moves over the SSE2 page,
     // here, with one thread and before the program's IFUNC resolvers and constructors. A program
     // started by another `ld.so` keeps the SSE2 page (other objects' code may have run). The
@@ -731,7 +732,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // Decided lazily at the first small copy or fill (`dispatch::resolve_fold`, STARTUP-1).
     // The C `malloc` family's `M_PERTURB` from `glibc.malloc.perturb` or `MALLOC_PERTURB_`
     // (§3.2; both removed in a secure process).
-    crate::heap::perturb_from_start(process::getenv(crate::startup_names::GLIBC_TUNABLES).and_then(|v| Tunables::malloc_perturb(strz::env_value(v), secure)));
+    crate::heap::perturb_from_start(tunables_value.and_then(|v| crate::heap::tunables_from_start(v, secure)));
     // The name-service cache (D-16.10): `NIJI_NSCACHE`, and where the shared regions are.
     crate::nscache::start(secure);
     // The heap's answers from calls a sandbox does not expect of an allocator, before the

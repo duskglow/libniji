@@ -1144,11 +1144,10 @@ mod tests {
             // Random doubles: every magnitude the small path takes, a few it does not.
             let bits = xorshift(&mut r);
             let v = Float::unpack(u128::from(bits), Format::F64);
-            if let Value::Finite { mant, exp } = v.value {
-                if (-140..=80).contains(&exp) || bits % 32 == 0 {
+            if let Value::Finite { mant, exp } = v.value
+                && ((-140..=80).contains(&exp) || bits.is_multiple_of(32)) {
                     cases.push((mant, exp));
                 }
-            }
         }
         for _ in 0..100 {
             let mant = xorshift(&mut r) | 1 << 63;
@@ -1281,17 +1280,17 @@ mod tests {
                 let pi = digits as i32;
                 let x10 = if kind % 8 == 6 {
                     [-6, -5, -4, -3, pi - 2, pi - 1, pi, pi + 1][(xorshift(r) % 8) as usize]
-                } else if xorshift(r) % 4 == 0 {
+                } else if xorshift(r).is_multiple_of(4) {
                     (xorshift(r) % 640) as i32 - 330
                 } else {
                     (xorshift(r) % 66) as i32 - 25
                 };
                 let frac = if digits > 1 { format!("{rest:0w$}", w = digits - 1) } else { String::new() };
                 let mut v: f64 = format!("{lead}.{frac}{tail}e{x10}").parse().unwrap();
-                if xorshift(r) % 3 == 0 {
+                if xorshift(r).is_multiple_of(3) {
                     v = nudge(v, r);
                 }
-                if xorshift(r) % 5 == 0 {
+                if xorshift(r).is_multiple_of(5) {
                     v = format!("1e{}", (xorshift(r) % 632) as i32 - 323).parse().unwrap();
                     v = nudge(v, r);
                 }
@@ -1316,7 +1315,7 @@ mod tests {
         for i in 0..n {
             let rp = (xorshift(&mut r) % 21) as usize;
             let (mut x, fmt) = differential_value(&mut r, i, if i % 2 == 0 { 6 } else { rp });
-            x.neg = xorshift(&mut r) % 4 == 0;
+            x.neg = xorshift(&mut r).is_multiple_of(4);
             let Value::Finite { mant, exp } = x.value else { continue };
             let pick = xorshift(&mut r);
             let specs = [

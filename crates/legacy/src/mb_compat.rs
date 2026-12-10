@@ -374,11 +374,10 @@ pub fn wcsrtombs(mut cur: impl Cursor, limit: usize, out: Option<&mut [u8]>, mut
     let room = out.as_ref().is_none_or(|o| r.written < o.len());
     let at_end = r.consumed >= input.len();
     finish(&mut r, &MbState::INITIAL, bounded && at_end, room);
-    if r.finished {
-        if let Some(slot) = out.as_mut().and_then(|o| o.get_mut(r.written)) {
+    if r.finished
+        && let Some(slot) = out.as_mut().and_then(|o| o.get_mut(r.written)) {
             *slot = 0;
         }
-    }
     if writing {
         st.store(MbState::INITIAL);
         cur.set(if r.finished { 0 } else { addr.saturating_add(r.consumed.saturating_mul(4)) });

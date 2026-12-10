@@ -1,0 +1,14 @@
+{"task": "HEAP-CLASSES-1K-4K",
+ "result": "Design C measured and not adopted: 8 classes per doubling from 1 to 4 KiB improve the fill rows (fill 2100: 1268 to 1148 faults, 1.22x to 1.11x stock) but 53 of 58 kit rows get more faults (+2 per process from the larger thread cache); recorded as SR-89",
+ "branch": "task/heap-classes-1k-4k",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "heap-classes-1k-4k-gate"}],
+ "rulings": [],
+ "informational": [
+  "Evidence jobs on keke (not on the final head; base c5f9de361 and scratch variant fef5e8772, not pushed): heap-classes-1k-4k-kits-base, heap-classes-1k-4k-kits-variant, heap-classes-1k-4k-probe, all rc 0",
+  "Kit faults rise by about +2 per process started: the 64-class thread cache is 4480 bytes instead of 3968, and the first two caches of a process now span three pages; printf-loop (20000 starts) +40030 static, +40109 dynamic",
+  "Untried: a cache layout that keeps the new class lines in a page touched only when they are used; ls (+1 per start beyond the constant) and churn 16..4016 (+194 faults, -14% instructions:u) suggest the rule would still fail",
+  "task-clock and cycles:u/cycles:k come from an unbooked build host: advisory, mixed both ways"
+ ],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "size classes 1 to 4 KiB unchanged (variant not adopted); kit faults with the variant +2 per process", "before": null, "after": null, "unit": null, "measured": true}]}

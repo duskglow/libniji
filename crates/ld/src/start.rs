@@ -322,7 +322,7 @@ pub mod private {
             let t = s.lookup(&tag).map_err(|_| PrivateError::Malformed(k))?.filter(|t| t.st.size == TAG_SIZE);
             let Some(t) = t.filter(|t| {
                 let end = t.st.value.checked_add(TAG_SIZE);
-                o.elf.program_headers().any(|p| p.p_type == crate::elf::pt::LOAD && p.vaddr <= t.st.value && end.is_some_and(|e| e <= p.vaddr.saturating_add(p.filesz)))
+                o.elf().program_headers().any(|p| p.p_type == crate::elf::pt::LOAD && p.vaddr <= t.st.value && end.is_some_and(|e| e <= p.vaddr.saturating_add(p.filesz)))
             }) else {
                 return Err(PrivateError::Mismatch(k));
             };
