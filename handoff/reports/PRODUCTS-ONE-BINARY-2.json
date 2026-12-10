@@ -1,0 +1,20 @@
+{"task": "PRODUCTS-ONE-BINARY-2", "model": "opus", "tokens": null,
+ "result": "Evidence only, ruling #10119 still open: a products area binary at opt-level 0 costs ~3.0 s (10 files) / ~5.3 s (20 files) per one-file edit vs 1.9 s today; six areas would cut an oracle.rs edit 182 -> ~20 unit-s and a lib change ~335 -> ~20 unit-s",
+ "branch": "task/products-one-binary-2", "head": null,
+ "gate": null,
+ "jobs": [{"host": "keke", "label": "products-one-binary-2-lint"}, {"host": "keke", "label": "products-one-binary-2-counts"}],
+ "rulings": [
+   {"item": "#10119 / #10132: no products single-binary form meets 'no warm-gate regression'; measured area form: one-file edit 1.9 -> ~3.3 s (+1.4 s) for ~6 areas of ~2.5k lines, helper edit 182 -> ~20 unit-s, lib change ~335 -> ~20 unit-s", "recommendation": "relax to a net rule and brief a new L story (test-only products package at opt-level 0, ~6 areas, one (crate,target)->(package,binary,module) helper); else close #169 as measured. Not a further -N continuation of an M brief"}
+ ],
+ "informational": [
+   "PRODUCTS-ONE-BINARY-2 was drafted automatically while ruling #10119 was still open, so the inherited next step was only a ruling; challenge #10132 raised",
+   "not measured: product test run time with the test crate at opt-level 0, and the whole-build wall"
+ ],
+ "refused": ["pgrep -u \"$(id -u)\" -af 'ops --json attention' ; for p in $(pgrep -u \"$(id -u)\" -f 'bin/ops --json attention'); do kill $p; done (stopping my own mistaken `ops --json attention` call; it ended by itself)"],
+ "impact": [
+   {"kind": "none", "what": "evidence only; rebuild after a one-file product test edit, 10-file area target at opt-level 0 (today 1.9 s wall, own target at opt-level 2)", "before": 1.9, "after": 3.1, "unit": "s wall", "measured": true},
+   {"kind": "none", "what": "evidence only; rebuild after a one-file product test edit, 20-file area target at opt-level 0", "before": 1.9, "after": 5.3, "unit": "s wall", "measured": true}
+ ],
+ "improvement": "the dispatcher drafted a -N continuation while the chain's ruling was open; a red whose hand-back is RULING NEEDED could wait for the ruling before drafting",
+ "next_step": "answer #10119; option 1 -> new L brief using the area table in handoff/PRODUCTS-ONE-BINARY.md; option 2 -> close #169",
+ "report_file": "handoff/PRODUCTS-ONE-BINARY.md"}

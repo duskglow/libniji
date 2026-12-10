@@ -63,3 +63,30 @@ today; the unit-seconds above are the comparison).
 
 The before table (same host, same commit). The prototype script is `proto.sh` in the role's work directory; the
 throwaway target is removed by the script itself.
+
+## PRODUCTS-ONE-BINARY-2 (continuation; branch `task/products-one-binary-2`, same base 611a2680a)
+
+Ruling #10119 was still open when this run started, so it changed no code (challenge #10132 asks for the ruling
+and, if option 1, a new L brief). Step 0 on the inherited head: `cargo xtask clippy` and `cargo xtask static`
+green (job `products-one-binary-2-lint`, keke n1).
+
+Measured the estimate option 1 rested on (job `products-one-binary-2-counts`, keke n1, scripts `area.sh` and
+`run.sh` in the role's work directory `PRODUCTS-ONE-BINARY-2/`). A throwaway area target at opt-level 0, not
+committed and removed by the script, had `getopt_products.rs` plus the first N-1 other niji `*_products.rs` files
+by name. Unit durations come from `cargo --timings`; each row is two repeats:
+
+| area target | lines | one product file touched: unit s | wall s | `support/oracle.rs` touched: unit s |
+|---|---|---|---|---|
+| today: own target, opt-level 2 (PRODUCTS-ONE-BINARY, keke n2) | ~250 | 1.3 | 1.9 | 182 (62 units) |
+| 10 files, O0 | 2198 | 3.0 / 3.0 | 3.15 / 3.09 | 2.8 / 3.0 |
+| 20 files, O0 | 4346 | 5.2 / 5.3 | 5.26 / 5.44 | 5.5 / 5.1 |
+| 60 files, O0 (PRODUCTS-ONE-BINARY) | ~15k | 15 | 15 | 15 |
+
+The cost is about linear: roughly 0.3 s plus 1.2 s per 1000 lines. Derived for option 1, not measured as a whole:
+six areas of about 2.5k lines each cost about 3.3 s for a one-file edit (+1.4 s wall vs 1.9 s), about 20 unit-s
+for an `oracle.rs` edit (vs 182) and about 20 unit-s for a niji lib change (vs about 335, since all 73 rebuild
+today). More, smaller areas reduce the one-file cost toward today's and add links back. Not measured: product
+test run time with the test crate at O0 (the code under test stays at 2), and the whole-build wall.
+
+Next step: unchanged. The answer to #10119 decides it. Option 1 is a new L story (spec in the "Open question"
+section above, the area size taken from this table); option 2 closes #169 as measured. Do not redo the tables.
