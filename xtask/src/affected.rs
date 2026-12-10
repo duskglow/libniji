@@ -2323,6 +2323,8 @@ const VALIDATION_COVERED: &[(&str, &[&str])] = &[
     (VALIDATION_KITS_TEST, &[VALIDATION_KITS_TEST]),
     // The loader proof every dynamic measurement makes (wl_kits.sh, cargo xtask bench's libniji dynamic column).
     ("validation/loader_proof.c", &[VALIDATION_LOADER_PROOF_TEST]),
+    // Its call site in wl_kits.sh (section 5 runs the real script beside stand-ins: a refusal measures nothing).
+    ("validation/wl_kits.sh", &[VALIDATION_LOADER_PROOF_TEST]),
     (VALIDATION_LOADER_PROOF_TEST, &[VALIDATION_LOADER_PROOF_TEST]),
 ];
 
@@ -2340,7 +2342,6 @@ const VALIDATION_UNCOVERED: &[(&str, &str)] = &[
     ("validation/wl_fallback.sh", "lab queueing fallback; no self-test"),
     ("validation/wl_gate.sh", "the workload gate driver (lab hosts); no self-test"),
     ("validation/wl_install.sh", "installs the lab tools on a host; no self-test"),
-    ("validation/wl_kits.sh", "static vs dynamic vs glibc kit comparison on a lab host (built kits, perf); no self-test"),
     ("validation/wl_launch.sh", "detached lab launcher; no self-test"),
     ("validation/wl_local.sh", "role-directory variant of the lab drivers; no self-test"),
     ("validation/wl_percall.sh", "its check wl_percall_tunables_test.sh is a lab count job (built products, minutes), not a gate step"),
