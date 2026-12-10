@@ -1251,7 +1251,7 @@ pub fn auto_copies(limit: Option<u64>, cpus: usize, plants: usize, reads_product
     match limit {
         Some(l) if l >= 2 * COPY_PEAK_BYTES && plants >= 2 && (cpus >= SPLIT_CPUS || plants > SPLIT_PLANTS) => {
             let ram = usize::try_from(l / COPY_PEAK_BYTES).unwrap_or(usize::MAX);
-            let n = ram.min(cpus / CPUS_PER_COPY).min(plants / PLANTS_PER_COPY).min(AUTO_MAX_COPIES).max(2);
+            let n = ram.min(cpus / CPUS_PER_COPY).min(plants / PLANTS_PER_COPY).clamp(2, AUTO_MAX_COPIES);
             if n > 2 && reads_products() { 2 } else { n }
         }
         _ => 1,
