@@ -39,10 +39,16 @@ pub(crate) fn measured(msg: &str) {
     note("COUNT", msg);
 }
 
+/// The test set a line names, from the module path of this file's copy: the module ending in `_products` (one
+/// former products target, now a module of an area binary of niji-products, PRODUCTS-AREA-BINARIES), else the
+/// crate, which is the test binary.
+fn test_set(path: &str) -> &str {
+    path.split("::").find(|m| m.ends_with("_products")).or_else(|| path.split("::").next()).unwrap_or_default()
+}
+
 /// `<kind> <test binary>: <body>` to stderr and appended to `NIJI_SKIP_LOG` when that is set.
 fn note(kind: &str, body: &str) {
-    let exe = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-    let exe = exe.rsplit_once('-').map_or(exe.as_str(), |(stem, hash)| if hash.len() == 16 { stem } else { exe.as_str() });
+    let exe = test_set(module_path!());
     let line = format!("{kind} {exe}: {body}\n");
     let _ = std::io::stderr().write_all(line.as_bytes());
     if let Some(path) = std::env::var_os("NIJI_SKIP_LOG") {

@@ -131,6 +131,7 @@ mod release_notes;
 mod arch;
 mod plants;
 mod precheck;
+mod products_area;
 mod placeholders;
 mod empty_versions;
 mod libmvec;

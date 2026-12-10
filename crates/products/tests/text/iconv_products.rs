@@ -1,13 +1,13 @@
-//! printf end to end (spec §12.6; D-12.4, D-12.5, D-12.12): `tests/oracle/printf_diff.c` built
-//! against the host C library and statically against libniji's products, run with the same
+//! iconv end to end (spec §6.4; D-6.8, D-6.9): `tests/oracle/iconv_diff.c` built against the
+//! host C library and statically against libniji's products, run with the same environment and
 //! `LOCPATH`; the outputs must be identical line by line, except the recorded differences in
-//! [`KNOWN`]. Needs the products (`cargo xtask so`), a C compiler and `localedef`; without the
-//! latter two the test says so and passes.
+//! [`KNOWN`]. Needs the products (`cargo xtask so`), a C compiler, `localedef` and the
+//! installed charmaps; without the latter three the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
@@ -23,39 +23,41 @@ fn ensure_locale(dir: &Path, name: &str) -> bool {
 }
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/core/tests/oracle/printf_diff.c").build(out, niji)
+    oracle::build_pair("crates/core/tests/oracle/iconv_diff.c").build(out, niji)
 }
 
 /// Lines that differ from the reference by decision: the start of the line, the locale it is
 /// under (`*` any), and why. A recorded line that no longer differs fails the test.
-const KNOWN: [(&str, &str, &str); 2] = [
-    ("argmax [%4097$.0d", "*", "a position over NL_ARGMAX is EINVAL (POSIX range; D-12.18)"),
-    ("argmax [%1$*4097$d", "*", "a width position over NL_ARGMAX is EINVAL (POSIX range; D-12.18)"),
-];
+/// None today: the stateful ISO-2022-JP and UTF-7, recorded here until D-6.22, convert as the
+/// reference does.
+const KNOWN: [(&str, &str, &str); 0] = [];
+
 #[test]
-fn printf_behaviour_equals_the_reference() {
-    // Clauses: s12_6_c_0, s12_6_c_r1, s12_6_c_r2, s12_6_c_r3, s12_6_c_r4, s12_6_c_r5, s12_6_c_r6, s12_6_c_p1,
-    // s12_6_c_2, s12_6_c_3, s12_6_c_4, s12_6_c_5, s12_6_c_6, s12_6_g_1, s12_6_g_2, s12_6_g_3, s12_6_g_3_1,
-    // s12_6_g_3_2, s12_6_g_3_3, s12_6_g_4, s12_6_g_5, s12_6_f_0, s12_6_f_1, s12_6_f_2, s12_6_f_3, s12_6_f_4
-    // (D-12.4, D-12.5, D-12.12).
+fn iconv_behaviour_equals_the_reference() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_1_3, s6_4_c_2, s6_4_c_3, s6_4_c_4, s6_4_c_5, s6_4_f_1,
+    // s6_4_f_2, s6_4_f_2_1, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3, s6_4_g_0 (D-6.8, D-6.9).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+    if !Path::new("/usr/share/i18n/charmaps").exists() {
+        skip_note::skipped("skipped: no charmaps");
+        return;
+    }
     let locales = r.join("target/test-locales");
     std::fs::create_dir_all(&locales).unwrap();
-    if !["en_US.UTF-8", "de_DE.UTF-8", "ps_AF.UTF-8"].iter().all(|n| ensure_locale(&locales, n)) {
+    if !["en_US.UTF-8", "de_DE.UTF-8"].iter().all(|n| ensure_locale(&locales, n)) {
         skip_note::skipped("skipped: no localedef");
         return;
     }
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
-    let (host, ours) = (dir.join("printf_diff_host"), dir.join("printf_diff_niji"));
+    let (host, ours) = (dir.join("iconv_diff_host"), dir.join("iconv_diff_niji"));
     // Without a C compiler the test cannot run; with one, the program must build.
     if skip_note::missing("cc") {
         skip_note::skipped("skipped: no C compiler");
         return;
     }
-    assert!(build(&host, false), "printf_diff.c does not build against the host C library");
-    assert!(build(&ours, true), "printf_diff.c does not link against the products");
+    assert!(build(&host, false), "iconv_diff.c does not build against the host C library");
+    assert!(build(&ours, true), "iconv_diff.c does not link against the products");
     let run = |exe: &Path| -> String {
         let o = Command::new(exe).env_clear().env("LOCPATH", &locales).output().unwrap();
         assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
@@ -64,7 +66,7 @@ fn printf_behaviour_equals_the_reference() {
     let (want, got) = (run(&host), run(&ours));
     let (mut diffs, mut locale, mut seen) = (0, String::from("C"), [false; KNOWN.len()]);
     for (k, (w, g)) in want.lines().zip(got.lines()).enumerate() {
-        if let Some(rest) = w.strip_prefix("== ") {
+        if let Some(rest) = w.strip_prefix("locale ") {
             locale = rest.to_string();
         }
         let known = KNOWN.iter().position(|(start, l, _)| (*l == "*" || *l == locale) && w.starts_with(start));
@@ -87,30 +89,4 @@ fn printf_behaviour_equals_the_reference() {
     for (i, s) in seen.iter().enumerate() {
         assert!(s, "recorded difference no longer seen: {:?}", KNOWN[i]);
     }
-}
-
-/// A found-by-fuzzing timeout (2026-10-05): `%100000000$s` made `parse` record that many argument
-/// classes (gigabytes, seconds) before anything checked them. Positions are limited to
-/// `[1, NL_ARGMAX]` as POSIX says, for `%n$` and for `*m$`; a higher one is `EINVAL` (D-12.18).
-/// Needs no products.
-#[test]
-fn printf_position_over_nl_argmax_is_einval() {
-    // Clauses: s12_6_c_6 (D-12.18).
-    use niji::error::Errno;
-    use niji::printf::{self, Plain, NL_ARGMAX};
-    let top = format!("%{NL_ARGMAX}$d");
-    assert!(printf::parse(top.as_bytes(), &mut Plain).is_ok());
-    for f in [
-        format!("%{}$d", NL_ARGMAX + 1),
-        "%142949672950$s".to_string(),
-        "%100000000$s".to_string(),
-        format!("%1$*{}$d", NL_ARGMAX + 1),
-        format!("%1$.*{}$d", NL_ARGMAX + 1),
-        "%1$.*99999999999999999999$d".to_string(),
-    ] {
-        assert_eq!(printf::parse(f.as_bytes(), &mut Plain).err(), Some(Errno::EINVAL), "{f}");
-    }
-    // Wide formats go through the same parse.
-    let wide: Vec<u32> = "%5000$d".chars().map(u32::from).collect();
-    assert_eq!(printf::parse(&wide, &mut Plain).err(), Some(Errno::EINVAL));
 }

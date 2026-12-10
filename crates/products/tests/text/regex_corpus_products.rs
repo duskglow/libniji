@@ -5,7 +5,7 @@
 //! the optimization thread has not fixed yet are recorded in `validation/corpus/regex.known`.
 #![allow(missing_docs)]
 
-#[path = "support/corpus.rs"]
+#[path = "../../../core/tests/support/corpus.rs"]
 mod corpus_support;
 
 #[test]

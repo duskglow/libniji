@@ -4,10 +4,10 @@
 //! answers), except the recorded differences in [`KNOWN`]. Needs the products (`cargo xtask so`), a C compiler and `localedef`; without
 //! the latter two the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 

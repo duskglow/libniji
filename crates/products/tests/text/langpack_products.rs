@@ -5,12 +5,12 @@
 //! identical. Needs the products (`cargo xtask so`), a C compiler, `msgfmt`, `unshare -r -m` and
 //! the `en_US.UTF-8` locale; without them the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 use std::path::Path;

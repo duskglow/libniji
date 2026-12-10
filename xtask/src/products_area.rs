@@ -1,0 +1,192 @@
+//! PRODUCTS-AREA-BINARIES (D-X.218): where a products test lives. The products tests (end-to-end tests of the built
+//! products, once one `crates/*/tests/<name>_products.rs` target each) move into the test-only package
+//! [`PACKAGE`] as modules of a few area binaries, `crates/products/tests/<area>/<module>.rs` declared by
+//! `tests/<area>/main.rs`. Every tool keeps naming a test set by its logical `(crate, target)`: a moved one is
+//! `(niji-products, <module>)`, a test set that is not moved stays `(<crate>, <target>)`. This module is the one map
+//! from the logical name to the cargo target and the nextest filter that select it; `affected`, `nextest`, the
+//! plants and the records go through it.
+//!
+//! The table [`AREAS`] is checked against the tree (`areas_match_the_tree`): each area is a directory with a
+//! `main.rs` declaring exactly its modules, one file each.
+
+/// The package of the area binaries.
+pub const PACKAGE: &str = "niji-products";
+
+/// The area binaries and their modules (each a former `*_products` target of the same name). About 2.5k lines an
+/// area: an edit recompiles its area at opt-level 0 (~3 s), a change of the libraries relinks a handful of binaries
+/// instead of every products target (PRODUCTS-ONE-BINARY-2's measurements).
+pub const AREAS: &[(&str, &[&str])] = &[(
+    "text",
+    &[
+        "argp_products",
+        "diag_products",
+        "env_contract_products",
+        "getopt_products",
+        "iconv_charmaps_products",
+        "iconv_listing_products",
+        "iconv_products",
+        "langpack_products",
+        "locale_products",
+        "monetary_products",
+        "printf_corpus_products",
+        "printf_products",
+        "regex_corpus_products",
+        "registry_products",
+        "scanf_products",
+        "stdio_products",
+        "timefmt_products",
+        "versions_products",
+        "wstream_products",
+        "zones_products",
+    ],
+)];
+
+/// Where a logical test set is built and how its tests are told apart from the rest of the binary.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Loc {
+    /// The cargo package (`-p`).
+    pub package: String,
+    /// The test target (`--test`): the area for a module, else the target itself.
+    pub binary: String,
+    /// The module whose tests these are (`<module>::<test>`); `None`: the whole binary.
+    pub module: Option<String>,
+}
+
+/// The area binary of module `module` of [`PACKAGE`]; `None` when no area declares it.
+pub fn area_of(module: &str) -> Option<&'static str> {
+    AREAS.iter().find(|(_, ms)| ms.contains(&module)).map(|(a, _)| *a)
+}
+
+/// Whether `name` is an area binary of [`PACKAGE`].
+pub fn is_area(name: &str) -> bool {
+    AREAS.iter().any(|(a, _)| *a == name)
+}
+
+/// The modules of area `area` (empty for an unknown one).
+pub fn modules_of(area: &str) -> &'static [&'static str] {
+    AREAS.iter().find(|(a, _)| *a == area).map_or(&[], |(_, ms)| ms)
+}
+
+/// Where test set `(krate, target)` is: a module of [`PACKAGE`] in its area binary, anything else its own binary.
+pub fn locate(krate: &str, target: &str) -> Loc {
+    match (krate == PACKAGE).then(|| area_of(target)).flatten() {
+        Some(area) => Loc { package: PACKAGE.to_string(), binary: area.to_string(), module: Some(target.to_string()) },
+        None => Loc { package: krate.to_string(), binary: target.to_string(), module: None },
+    }
+}
+
+/// The nextest filterset term of test set `(krate, target)`: `binary_id(<package>::<binary>)`, and for a module
+/// `& test(/^<module>::/)`.
+pub fn nextest_term(krate: &str, target: &str) -> String {
+    let l = locate(krate, target);
+    match l.module {
+        Some(m) => format!("(binary_id({}::{}) & test(/^{m}::/))", l.package, l.binary),
+        None => format!("binary_id({}::{})", l.package, l.binary),
+    }
+}
+
+/// The cargo selection of test sets `targets` of package `krate`: the `--test <binary>` arguments (each binary
+/// once, in first-use order), and the modules to keep when every binary named is an area whose selected modules
+/// are not all of it (`None`: run every test of the binaries named).
+pub fn cargo_selection(krate: &str, targets: &[&str]) -> (Vec<String>, Option<Vec<String>>) {
+    let mut bins: Vec<String> = Vec::new();
+    let mut modules: Vec<String> = Vec::new();
+    let mut whole = false;
+    for t in targets {
+        let l = locate(krate, t);
+        if !bins.contains(&l.binary) {
+            bins.push(l.binary.clone());
+        }
+        match l.module {
+            Some(m) => modules.push(m),
+            None => whole = true,
+        }
+    }
+    let all = bins.iter().all(|b| modules_of(b).iter().all(|m| modules.iter().any(|s| s == m)));
+    let args = bins.into_iter().flat_map(|b| ["--test".to_string(), b]).collect();
+    (args, (!whole && !all && !modules.is_empty()).then_some(modules))
+}
+
+/// The nextest filter expression keeping only `modules` (`cargo_selection`'s second part).
+pub fn modules_filter(modules: &[String]) -> String {
+    modules.iter().map(|m| format!("test(/^{m}::/)")).collect::<Vec<_>>().join(" | ")
+}
+
+/// The logical test set of a nextest test `<package>::<binary> <test>`: for an area binary, the module the test
+/// name starts with; `None` when the binary is an area and the name has no module of it.
+pub fn set_of_test(package: &str, binary: &str, test: &str) -> Option<(String, String)> {
+    if package == PACKAGE && is_area(binary) {
+        let m = test.split("::").next()?;
+        return modules_of(binary).contains(&m).then(|| (PACKAGE.to_string(), m.to_string()));
+    }
+    Some((package.to_string(), binary.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The package's directory, relative to the root.
+    const DIR: &str = "crates/products";
+
+    #[test]
+    fn areas_match_the_tree() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES), not libc behaviour.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let tests = root.join(DIR).join("tests");
+        let mut dirs: Vec<String> = std::fs::read_dir(&tests).unwrap().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        dirs.sort();
+        let mut names: Vec<&str> = AREAS.iter().map(|(a, _)| *a).collect();
+        names.sort_unstable();
+        assert_eq!(dirs, names, "every directory of {DIR}/tests is an area of AREAS and back");
+        let mut seen = std::collections::BTreeSet::new();
+        for (area, modules) in AREAS {
+            let main = std::fs::read_to_string(tests.join(area).join("main.rs")).unwrap();
+            let mut declared: Vec<&str> = main.lines().filter_map(|l| l.trim().strip_prefix("mod ")?.strip_suffix(';')).collect();
+            declared.sort_unstable();
+            let mut listed = modules.to_vec();
+            listed.sort_unstable();
+            assert_eq!(declared, listed, "{area}/main.rs declares the modules AREAS lists");
+            let mut files: Vec<String> = std::fs::read_dir(tests.join(area)).unwrap().flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".rs").map(str::to_string)).filter(|f| f != "main").collect();
+            files.sort();
+            assert_eq!(files, listed, "{area}: one file per module and no other");
+            for m in *modules {
+                assert!(m.ends_with(crate::nextest::PRODUCTS_SUFFIX), "{m}: a products module keeps its `_products` name");
+                assert!(seen.insert(*m), "{m} is in two areas");
+                for dir in ["crates/core", "crates/math", "crates/boundary"] {
+                    assert!(!root.join(dir).join("tests").join(format!("{m}.rs")).exists(), "{m} is also a target of {dir}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_module_is_located_in_its_area_and_anything_else_in_place() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        assert_eq!(locate(PACKAGE, "getopt_products"), Loc { package: PACKAGE.into(), binary: "text".into(), module: Some("getopt_products".into()) });
+        assert_eq!(locate("niji", "hot_text_products"), Loc { package: "niji".into(), binary: "hot_text_products".into(), module: None });
+        assert_eq!(locate("niji", "getopt_products").module, None, "only the package's own modules are mapped");
+        assert_eq!(nextest_term(PACKAGE, "getopt_products"), "(binary_id(niji-products::text) & test(/^getopt_products::/))");
+        assert_eq!(nextest_term("niji", "aio_products"), "binary_id(niji::aio_products)");
+    }
+
+    #[test]
+    fn a_selection_builds_each_area_once_and_keeps_only_its_modules() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        let (args, keep) = cargo_selection(PACKAGE, &["getopt_products", "printf_products"]);
+        assert_eq!(args, ["--test", "text"]);
+        assert_eq!(keep, Some(vec!["getopt_products".to_string(), "printf_products".to_string()]));
+        assert_eq!(modules_filter(&keep.unwrap_or_default()), "test(/^getopt_products::/) | test(/^printf_products::/)");
+        let all: Vec<&str> = modules_of("text").to_vec();
+        assert_eq!(cargo_selection(PACKAGE, &all), (vec!["--test".to_string(), "text".to_string()], None), "a whole area needs no filter");
+        assert_eq!(cargo_selection("niji", &["aio_products", "s07_locale_clauses"]).1, None);
+    }
+
+    #[test]
+    fn binary_ids_and_test_names_map_back_to_their_sets() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        assert_eq!(set_of_test(PACKAGE, "text", "getopt_products::getopt_equals_the_reference"), Some((PACKAGE.to_string(), "getopt_products".to_string())));
+        assert_eq!(set_of_test(PACKAGE, "text", "nothing_here::x"), None);
+        assert_eq!(set_of_test("niji", "aio_products", "aio_equals_the_reference"), Some(("niji".to_string(), "aio_products".to_string())));
+    }
+}

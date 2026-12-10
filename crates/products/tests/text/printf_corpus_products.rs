@@ -6,7 +6,7 @@
 //! `validation/corpus/printf.known`.
 #![allow(missing_docs)]
 
-#[path = "support/corpus.rs"]
+#[path = "../../../core/tests/support/corpus.rs"]
 mod corpus_support;
 
 #[test]

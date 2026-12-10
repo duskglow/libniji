@@ -2,7 +2,7 @@
  * against UTF-32LE, then every single byte decoded (its code points, or the error) and each
  * decoded code point encoded back (its bytes, or the error). One line per name, so a name the
  * library does not know, or knows as another conversion, shows as a differing line.
- * Used by crates/core/tests/iconv_charmaps_products.rs. */
+ * Used by crates/products/tests/text/iconv_charmaps_products.rs. */
 #include <errno.h>
 #include <iconv.h>
 #include <stdio.h>

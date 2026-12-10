@@ -119,6 +119,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "niji-products"
+version = "0.0.0"
+dependencies = [
+ "niji",
+ "niji-boundary",
+ "niji-kernel",
+]
+
+[[package]]
 name = "niji-rt"
 version = "0.0.0"
 dependencies = [

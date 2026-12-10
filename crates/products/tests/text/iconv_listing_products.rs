@@ -6,10 +6,10 @@
 //! IBM874's, or absent). Needs the products and a `/usr/share/i18n/charmaps` directory; without
 //! one it says so and skips.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 
 use std::collections::BTreeSet;

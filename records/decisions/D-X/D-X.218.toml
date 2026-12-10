@@ -1,0 +1,9 @@
+id = "D-X.218"
+section = "x"
+status = "active"
+story = "PRODUCTS-AREA-BINARIES"
+date = "2026-12-10"
+tests = ["xtask/src/products_area.rs::areas_match_the_tree", "xtask/src/affected.rs::an_area_module_selects_its_own_test_set_only", "xtask/src/affected.rs::an_area_root_selects_every_module_of_its_area", "xtask/src/affected.rs::a_step_over_area_modules_keeps_only_them"]
+body = '''
+**The products tests (`*_products`) become modules of a few area binaries in the test-only package `niji-products` (`crates/products/tests/<area>/`), built at opt-level 0; every tool still names a test set by its logical `(crate, target)` and `xtask/src/products_area.rs` maps it to `(package, binary, module)`** (PRODUCTS-AREA-BINARIES, backlog #169, owner ruling #10119 "net faster"; tooling only, no ABI or behaviour change). A moved test set is `(niji-products, <module>)`: `cargo xtask affected` selects it alone (a module file selects its module, the area's `main.rs` every module of it, an oracle program or support file the modules that name or include it by path), and runs it as `-p niji-products --test <area>` with `-E 'test(/^<module>::/)'` (libtest filters `<module>::` without nextest); the gate's first-pass-only rule covers the package (`nextest::products_once_term`); a failed test `niji-products::<area> <module>::<name>` maps back to its module (`--reverse`). The measured basis is PRODUCTS-ONE-BINARY (-1, -2): one binary costs 15 s (O0) to 39 s (O2) for any edit, an area of about 2.5k lines at O0 about 3 s for a one-file edit (1.9 s today) against about 20 unit-s instead of 182 for a support-helper edit and instead of about 335 for a library change. Moved in legs, one area at a time (the table `AREAS`, checked against the tree); leg 1 moved the `text` area (20 modules, ~2.2k lines). `handoff/PRODUCTS-AREA-BINARIES.md` has the legs and the measurements.
+'''

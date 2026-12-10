@@ -486,7 +486,7 @@ fn readme(root: &Path, old: &str, errors: &mut Vec<String>) -> Result<String, St
         .collect::<Result<_, String>>()?;
     let mut tests = Vec::new();
     for c in fs::read_dir(root.join("crates")).into_iter().flatten().flatten() {
-        tests.extend(files(root, &rel(root, &c.path().join("tests")), "rs").into_iter().filter(|p| p.parent() == Some(&c.path().join("tests"))));
+        tests.extend(files(root, &rel(root, &c.path().join("tests")), "rs").into_iter().filter(|p| p.parent() == Some(&c.path().join("tests")) || p.to_string_lossy().ends_with("_products.rs")));
     }
     tests.sort();
     let mut o = String::from("# Code map (generated: `cargo xtask codemap`; do not edit by hand above the hand-written sections)\n\n\
@@ -527,7 +527,7 @@ fn readme(root: &Path, old: &str, errors: &mut Vec<String>) -> Result<String, St
         o += &format!("| {n} | {title} | {} | {} | {} | {} | {} | {} |\n", boundary.join(", "), mods.join(", "), clause.join(", "), conf.join(", "), dec.join(", "), rec.join(", "));
     }
     let diff: Vec<String> = tests.iter().filter(|p| p.to_string_lossy().ends_with("_products.rs")).map(|p| rel(root, p)).collect();
-    o += &format!("\nDifferential tests (`crates/*/tests/*_products.rs`): {}\n", diff.join(", "));
+    o += &format!("\nDifferential tests (`*_products.rs`: `crates/*/tests/` and the area binaries' modules, `crates/products/tests/<area>/`): {}\n", diff.join(", "));
     let crates: Vec<String> = fs::read_dir(root.join("crates")).into_iter().flatten().flatten().filter(|e| e.path().join("Cargo.toml").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect::<BTreeSet<_>>().into_iter().collect();
     o += &format!("\nOther crates: {}\n\n{SYS_HEADING}\n\n| Path | Named at (file:line; the first is usually the constant) |\n|---|---|\n", crates.join(", "));
     let mut sys: BTreeMap<String, Vec<String>> = BTreeMap::new();

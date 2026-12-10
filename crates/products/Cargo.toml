@@ -1,0 +1,22 @@
+[package]
+name = "niji-products"
+description = "The products tests: end-to-end tests of the built products, one test binary per area"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# PRODUCTS-AREA-BINARIES (D-X.218): the products tests are modules of a few area binaries
+# (`tests/<area>/main.rs`, one module per former `*_products` target) instead of one binary each.
+# The package is built at opt-level 0 (the workspace profile has no entry for it): the tests drive
+# the products in other processes, and an edit recompiles one area. `xtask/src/products_area.rs`
+# maps each module to its area binary for every tool that selects tests.
+
+[dev-dependencies]
+niji = { workspace = true }
+niji-boundary = { workspace = true, features = ["selftest"] }
+niji-kernel = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,13 +1,13 @@
-//! strfmon end to end (spec §7.5; D-7.11): `tests/oracle/monetary_diff.c` built
+//! printf end to end (spec §12.6; D-12.4, D-12.5, D-12.12): `tests/oracle/printf_diff.c` built
 //! against the host C library and statically against libniji's products, run with the same
 //! `LOCPATH`; the outputs must be identical line by line, except the recorded differences in
 //! [`KNOWN`]. Needs the products (`cargo xtask so`), a C compiler and `localedef`; without the
 //! latter two the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
@@ -23,61 +23,39 @@ fn ensure_locale(dir: &Path, name: &str) -> bool {
 }
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/core/tests/oracle/monetary_diff.c").build(out, niji)
+    oracle::build_pair("crates/core/tests/oracle/printf_diff.c").build(out, niji)
 }
 
 /// Lines that differ from the reference by decision: the start of the line, the locale it is
 /// under (`*` any), and why. A recorded line that no longer differs fails the test.
-const ZERO: &str = "D-7.11: -0.0 (and -NaN) is negative by its sign bit; glibc prints `$-0.00`";
-const KNOWN: [(&str, &str, &str); 22] = [
-    ("[%n] 0 max=200", "*", ZERO),
-    ("[%i] 0 max=200", "*", ZERO),
-    ("[%=*#10n] 0 max=200", "*", ZERO),
-    ("[%^n] 0 max=200", "*", ZERO),
-    ("[%+n] 0 max=200", "*", ZERO),
-    ("[%(n] 0 max=200", "*", ZERO),
-    ("[%!n] 0 max=200", "*", ZERO),
-    ("[%-14n] 0 max=200", "*", ZERO),
-    ("[%14n] 0 max=200", "*", ZERO),
-    ("[%#5n] 0 max=200", "*", ZERO),
-    ("[%#5.0n] 0 max=200", "*", ZERO),
-    ("[%.3i] 0 max=200", "*", ZERO),
-    ("[%=0#8n] 0 max=200", "*", ZERO),
-    ("[%(#5i] 0 max=200", "*", ZERO),
-    ("[%^#9.1n] 0 max=200", "*", ZERO),
-    ("[%!(#7n] 0 max=200", "*", ZERO),
-    ("[%+#6i] 0 max=200", "*", ZERO),
-    ("[%-#6.2n|] 0 max=200", "*", ZERO),
-    ("[a %n b %% c] 0 max=200", "*", ZERO),
-    ("[%=x-16.1i|] 0 max=200", "*", ZERO),
-    ("[%!n] ", "de_CH.UTF-8", "D-7.11: `!` drops the symbol with its separating space; a space only between non-empty parts"),
-    ("[%!(#7n] ", "nl_NL.UTF-8", "D-7.11: `#` aligns on the printed text, not on the suppressed symbol"),
+const KNOWN: [(&str, &str, &str); 2] = [
+    ("argmax [%4097$.0d", "*", "a position over NL_ARGMAX is EINVAL (POSIX range; D-12.18)"),
+    ("argmax [%1$*4097$d", "*", "a width position over NL_ARGMAX is EINVAL (POSIX range; D-12.18)"),
 ];
 #[test]
-fn strfmon_equals_the_reference() {
-    // Clauses: s7_5_c_0, s7_5_f_0 (D-7.4, D-7.11).
+fn printf_behaviour_equals_the_reference() {
+    // Clauses: s12_6_c_0, s12_6_c_r1, s12_6_c_r2, s12_6_c_r3, s12_6_c_r4, s12_6_c_r5, s12_6_c_r6, s12_6_c_p1,
+    // s12_6_c_2, s12_6_c_3, s12_6_c_4, s12_6_c_5, s12_6_c_6, s12_6_g_1, s12_6_g_2, s12_6_g_3, s12_6_g_3_1,
+    // s12_6_g_3_2, s12_6_g_3_3, s12_6_g_4, s12_6_g_5, s12_6_f_0, s12_6_f_1, s12_6_f_2, s12_6_f_3, s12_6_f_4
+    // (D-12.4, D-12.5, D-12.12).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let locales = r.join("target/test-locales");
     std::fs::create_dir_all(&locales).unwrap();
-    if !["en_US.UTF-8", "de_DE.UTF-8", "fr_FR.UTF-8", "ja_JP.UTF-8", "it_IT.UTF-8", "de_CH.UTF-8", "nl_NL.UTF-8", "en_IN.UTF-8"].iter().all(|n| ensure_locale(&locales, n)) {
+    if !["en_US.UTF-8", "de_DE.UTF-8", "ps_AF.UTF-8"].iter().all(|n| ensure_locale(&locales, n)) {
         skip_note::skipped("skipped: no localedef");
         return;
     }
-    // An own test locale (en_US but an empty mon_thousands_sep with mon_grouping 3): strfmon must not group.
-    let nosep = r.join("crates/core/tests/oracle/xx_NOSEP.locale");
-    let nosep = nosep.to_str().unwrap();
-    assert!(oracle::locale(&locales.join("xx_NOSEP.UTF-8"), nosep, "UTF-8", "LC_MONETARY"), "localedef could not build {nosep}");
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
-    let (host, ours) = (dir.join("monetary_diff_host"), dir.join("monetary_diff_niji"));
+    let (host, ours) = (dir.join("printf_diff_host"), dir.join("printf_diff_niji"));
     // Without a C compiler the test cannot run; with one, the program must build.
     if skip_note::missing("cc") {
         skip_note::skipped("skipped: no C compiler");
         return;
     }
-    assert!(build(&host, false), "monetary_diff.c does not build against the host C library");
-    assert!(build(&ours, true), "monetary_diff.c does not link against the products");
+    assert!(build(&host, false), "printf_diff.c does not build against the host C library");
+    assert!(build(&ours, true), "printf_diff.c does not link against the products");
     let run = |exe: &Path| -> String {
         let o = Command::new(exe).env_clear().env("LOCPATH", &locales).output().unwrap();
         assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
@@ -109,4 +87,30 @@ fn strfmon_equals_the_reference() {
     for (i, s) in seen.iter().enumerate() {
         assert!(s, "recorded difference no longer seen: {:?}", KNOWN[i]);
     }
+}
+
+/// A found-by-fuzzing timeout (2026-10-05): `%100000000$s` made `parse` record that many argument
+/// classes (gigabytes, seconds) before anything checked them. Positions are limited to
+/// `[1, NL_ARGMAX]` as POSIX says, for `%n$` and for `*m$`; a higher one is `EINVAL` (D-12.18).
+/// Needs no products.
+#[test]
+fn printf_position_over_nl_argmax_is_einval() {
+    // Clauses: s12_6_c_6 (D-12.18).
+    use niji::error::Errno;
+    use niji::printf::{self, Plain, NL_ARGMAX};
+    let top = format!("%{NL_ARGMAX}$d");
+    assert!(printf::parse(top.as_bytes(), &mut Plain).is_ok());
+    for f in [
+        format!("%{}$d", NL_ARGMAX + 1),
+        "%142949672950$s".to_string(),
+        "%100000000$s".to_string(),
+        format!("%1$*{}$d", NL_ARGMAX + 1),
+        format!("%1$.*{}$d", NL_ARGMAX + 1),
+        "%1$.*99999999999999999999$d".to_string(),
+    ] {
+        assert_eq!(printf::parse(f.as_bytes(), &mut Plain).err(), Some(Errno::EINVAL), "{f}");
+    }
+    // Wide formats go through the same parse.
+    let wide: Vec<u32> = "%5000$d".chars().map(u32::from).collect();
+    assert_eq!(printf::parse(&wide, &mut Plain).err(), Some(Errno::EINVAL));
 }
