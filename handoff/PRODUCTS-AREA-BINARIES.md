@@ -41,6 +41,12 @@ so absolute numbers are loaded-host numbers like the before table's):
 Slower: a one-file edit in the text area, +2.5 s (unit) / +2.5 s (wall). Faster: every helper and library change
 (-69 and -48 unit-s at this leg; the 20 moved units cost ~4.6 unit-s each at opt-level 2, the area 5-8 s).
 
+Gate: `products-area-binaries-gate-3` (keke r5, direct tier, head 5bfe7e501): rc 0; `test -p niji-products
+(products targets)` 129.9 s, all 20 modules ran (23 passed, 2 skipped by their own tool checks). The tier escalates
+Cargo.toml / Cargo.lock / xtask files to the train's FULL (bounded set here). Plants: `products-area-binaries-plants-4`
+13 of 14 caught; area-root-none survived (with one area the unknown-file fallback selects the same set), the test now
+checks the rule's reason, and `products-area-binaries-plants-5` caught it on the final head.
+
 ## Open questions
 
 * RULING NEEDED (owner/coordinator, cheap): the `text` area has 20 modules / 2.2k lines and its one-file edit costs
