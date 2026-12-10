@@ -76,7 +76,7 @@ impl<'h> Image<'h> {
     /// Every writable `PT_LOAD` (link-time address, size in memory), in header order; [`image`]
     /// checked there is at least one and that no end overflows.
     pub fn writable(&self) -> impl Iterator<Item = (u64, u64)> + 'h {
-        self.headers.chunks_exact(PHDR_WORDS).filter_map(writable_load)
+        self.headers.as_chunks::<PHDR_WORDS>().0.iter().filter_map(|h| writable_load(h))
     }
 }
 
@@ -113,7 +113,7 @@ pub fn own_headers(ehdr: &[u8]) -> Option<(u64, usize)> {
 pub fn image(words: &[u64], phnum: usize) -> Result<Image<'_>, BootError> {
     let headers = words.get(..phnum.saturating_mul(PHDR_WORDS)).unwrap_or(words);
     let (mut header, mut dynamic, mut writable) = (None, None, false);
-    for h in headers.chunks_exact(PHDR_WORDS) {
+    for h in headers.as_chunks::<PHDR_WORDS>().0.iter() {
         let (w0, vaddr, memsz) = (h.first().copied().unwrap_or(0), h.get(2).copied().unwrap_or(0), h.get(5).copied().unwrap_or(0));
         let ty = u32::try_from(w0 & 0xffff_ffff).unwrap_or(0);
         if ty == pt::LOAD && h.get(1) == Some(&0) && header.is_none() {
@@ -151,7 +151,7 @@ pub struct Tables {
 pub fn tables(dynamic: &[u64], img: &Image<'_>) -> Result<Tables, BootError> {
     let mut t = Tables::default();
     let mut ended = false;
-    for e in dynamic.chunks_exact(2) {
+    for e in dynamic.as_chunks::<2>().0.iter() {
         let (tag, val) = (e.first().copied().unwrap_or(0), e.get(1).copied().unwrap_or(0));
         match tag {
             dt::NULL => {
@@ -262,7 +262,7 @@ fn rela_entry(e: &[u8]) -> (u64, u32, u64) {
 
 /// Pass 1 over one RELA table: apply its `Relative` entries, leave `Irelative`/`None`, refuse others.
 fn relative<A: Arch, M: Memory>(table: &[u8], seg: &mut Writer<'_, M>, bias: u64) -> Result<(), BootError> {
-    for e in table.chunks_exact(RELA_SIZE) {
+    for e in table.as_chunks::<RELA_SIZE>().0.iter() {
         let (offset, r_type, addend) = rela_entry(e);
         match A::classify(r_type) {
             RelocKind::Relative => seg.store(offset, bias.wrapping_add(addend))?,
@@ -277,8 +277,8 @@ fn relative<A: Arch, M: Memory>(table: &[u8], seg: &mut Writer<'_, M>, bias: u64
 /// starts a run; an odd word is a bitmap of the 63 words after the run's last address.
 fn relr<M: Memory>(table: &[u8], seg: &mut Writer<'_, M>, bias: u64) -> Result<(), BootError> {
     let mut base: Option<u64> = None;
-    for w in table.chunks_exact(RELR_SIZE) {
-        let w = <[u8; 8]>::try_from(w).map_or(0, u64::from_ne_bytes);
+    for w in table.as_chunks::<RELR_SIZE>().0.iter() {
+        let w = u64::from_ne_bytes(*w);
         if w & 1 == 0 {
             seg.add(w, bias)?;
             base = Some(w.checked_add(8).ok_or(BootError::Outside(w))?);
@@ -383,7 +383,7 @@ pub fn publish_dynamic<M: Memory>(img: Image<'_>, mem: M, bias: u64) -> Result<(
 
 /// Pass 2's work list: the (`r_offset`, `r_addend`) of each `Irelative` entry of `table`, in order.
 pub fn irelative<A: Arch>(table: &[u8]) -> impl Iterator<Item = (u64, u64)> + '_ {
-    table.chunks_exact(RELA_SIZE).map(rela_entry).filter(|&(_, t, _)| A::classify(t) == RelocKind::Irelative).map(|(o, _, a)| (o, a))
+    table.as_chunks::<RELA_SIZE>().0.iter().map(|e| rela_entry(e)).filter(|&(_, t, _)| A::classify(t) == RelocKind::Irelative).map(|(o, _, a)| (o, a))
 }
 
 #[cfg(test)]

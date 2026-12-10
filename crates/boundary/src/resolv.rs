@@ -574,8 +574,8 @@ pub fn dn_comp(text: KResult<&[u8]>, dst: usize, len: i32, dnptrs: usize, last: 
 pub fn name_rollback(src: usize, dnptrs: usize, last: usize) {
     let Some(slots) = last.checked_sub(dnptrs).map(|n| n / 8) else { return };
     let Some(raw) = conv::named_bytes_mut(dnptrs, slots.saturating_mul(8)) else { return };
-    for chunk in raw.chunks_exact_mut(8) {
-        let p = usize::from_ne_bytes(<[u8; 8]>::try_from(&*chunk).unwrap_or([0; 8]));
+    for chunk in raw.as_chunks_mut::<8>().0.iter_mut() {
+        let p = usize::from_ne_bytes(*chunk);
         if p == 0 {
             return;
         }

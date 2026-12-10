@@ -216,7 +216,7 @@ impl Lines {
             let [flag, n, rest @ ..] = &mut slot;
             *flag = u8::from(c.line(db).is_some());
             *n = u8::try_from(head.len()).unwrap_or(0);
-            for (chunk, s) in rest.chunks_exact_mut(STEP_BYTES).zip(head) {
+            for (chunk, s) in rest.as_chunks_mut::<STEP_BYTES>().0.iter_mut().zip(head) {
                 chunk.copy_from_slice(&s.encode());
             }
             self.inline.store_at(k.saturating_mul(SLOT), &slot);
@@ -254,7 +254,7 @@ impl Lines {
             self.inline.load_at(base.saturating_add(2), body);
             let mut spec = Spec::EMPTY;
             let mut ok = true;
-            for chunk in body.chunks_exact(STEP_BYTES) {
+            for chunk in body.as_chunks::<STEP_BYTES>().0.iter() {
                 // In place: cannot fail.
                 ok &= Step::decode(chunk).is_some_and(|s| spec.push(s).is_ok());
             }

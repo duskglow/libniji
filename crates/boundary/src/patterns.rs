@@ -256,7 +256,7 @@ fn place_block(offs: usize, old: &[u64], got: &Collected) -> KResult<usize> {
     let addr = p.expose_provenance();
     let (head, tail) = buf.split_at_mut(n.saturating_mul(8));
     let base = addr.saturating_add(head.len());
-    let mut slots = head.chunks_exact_mut(8).skip(offs);
+    let mut slots = head.as_chunks_mut::<8>().0.iter_mut().skip(offs);
     let mut pos = 0usize;
     for &w in old {
         let slot = slots.next();

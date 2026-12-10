@@ -71,8 +71,8 @@ pub(super) fn map_area(area: &Area) -> usize {
 /// `PT_LOAD` (`ltls::image_within`: an empty image is not checked; word 0 of a header holds
 /// `p_type`; words 2, 4, 5, 6 `p_vaddr`, `p_filesz`, `p_memsz`, `p_align`).
 pub(super) fn program_tls(headers: &[u64], phnum: usize) -> Option<Module> {
-    let hs = || headers.chunks_exact(PHDR_WORDS).take(phnum);
-    let w = |h: &[u64], i: usize| h.get(i).copied().unwrap_or(0);
+    let hs = || headers.as_chunks::<PHDR_WORDS>().0.iter().take(phnum);
+    let w = |h: &[u64; PHDR_WORDS], i: usize| h.get(i).copied().unwrap_or(0);
     let t = hs().find(|h| lo32(w(h, 0)) == niji_ld::elf::pt::TLS)?;
     let m = Module { vaddr: w(t, 2), filesz: w(t, 4), memsz: w(t, 5), align: w(t, 6) };
     let loads = hs().filter(|h| lo32(w(h, 0)) == niji_ld::elf::pt::LOAD).map(|h| (w(h, 2), w(h, 4)));

@@ -51,8 +51,8 @@ pub(crate) fn scan(phdr: usize, phnum: usize, first_load_bias_from: Option<usize
     #[allow(unsafe_code)]
     // SAFETY: `AT_PHDR`/`AT_PHNUM` (or the vDSO image's e_phoff/e_phnum) describe mapped headers.
     let w = unsafe { conv::words_at(phdr, phnum.saturating_mul(7)) };
-    let hs = || w.chunks_exact(7).take(phnum);
-    let ty = |h: &[u64]| u32::try_from(h.first().copied().unwrap_or(0) & 0xffff_ffff).unwrap_or(0);
+    let hs = || w.as_chunks::<7>().0.iter().take(phnum);
+    let ty = |h: &[u64; 7]| u32::try_from(h.first().copied().unwrap_or(0) & 0xffff_ffff).unwrap_or(0);
     let bias = match first_load_bias_from {
         Some(base) => hs().find(|h| ty(h) == PT_LOAD).map_or(0, |h| base.wrapping_sub(word(h, 2))),
         None => process::exe_bias(w, phnum, phdr),
@@ -81,7 +81,7 @@ pub(crate) fn vdso_dynamic(phdr: usize, phnum: usize, bias: usize) -> usize {
     #[allow(unsafe_code)]
     // SAFETY: `phdr`/`phnum` are the vDSO image's e_phoff/e_phnum (`vdso_headers`): mapped headers.
     let w = unsafe { conv::words_at(phdr, phnum.saturating_mul(7)) };
-    w.chunks_exact(7).take(phnum).find(|h| h.first().copied().unwrap_or(0) & 0xffff_ffff == u64::from(PT_DYNAMIC)).map_or(0, |h| bias.wrapping_add(word(h, 2)))
+    w.as_chunks::<7>().0.iter().take(phnum).find(|h| h.first().copied().unwrap_or(0) & 0xffff_ffff == u64::from(PT_DYNAMIC)).map_or(0, |h| bias.wrapping_add(word(h, 2)))
 }
 
 /// The low 32 bits of a call's `rax` as the `int` a C function returned there.
@@ -180,8 +180,8 @@ pub(crate) fn find_in(phdr: usize, phnum: usize, bias: usize, pc: usize, extent:
     #[allow(unsafe_code)]
     // SAFETY: `AT_PHDR`/`AT_PHNUM` (or the vDSO image's e_phoff/e_phnum) describe mapped headers.
     let w = unsafe { conv::words_at(phdr, phnum.saturating_mul(7)) };
-    let ty = |h: &[u64]| u32::try_from(h.first().copied().unwrap_or(0) & 0xffff_ffff).unwrap_or(0);
-    let loads = || w.chunks_exact(7).take(phnum).filter(|h| ty(h) == PT_LOAD).map(|h| (bias.wrapping_add(word(h, 2)), bias.wrapping_add(word(h, 2)).wrapping_add(word(h, 5))));
+    let ty = |h: &[u64; 7]| u32::try_from(h.first().copied().unwrap_or(0) & 0xffff_ffff).unwrap_or(0);
+    let loads = || w.as_chunks::<7>().0.iter().take(phnum).filter(|h| ty(h) == PT_LOAD).map(|h| (bias.wrapping_add(word(h, 2)), bias.wrapping_add(word(h, 2)).wrapping_add(word(h, 5))));
     let (lo, hi) = match extent {
         Extent::Whole => (loads().map(|r| r.0).min()?, loads().map(|r| r.1).max()?),
         Extent::Segment => loads().find(|&(lo, hi)| lo <= pc && pc < hi)?,
@@ -190,7 +190,7 @@ pub(crate) fn find_in(phdr: usize, phnum: usize, bias: usize, pc: usize, extent:
     if !(lo..hi).contains(&pc) {
         return None;
     }
-    let eh = w.chunks_exact(7).take(phnum).find(|h| ty(h) == PT_GNU_EH_FRAME).map_or(0, |h| bias.wrapping_add(word(h, 2)));
+    let eh = w.as_chunks::<7>().0.iter().take(phnum).find(|h| ty(h) == PT_GNU_EH_FRAME).map_or(0, |h| bias.wrapping_add(word(h, 2)));
     Some((lo, hi, eh))
 }
 

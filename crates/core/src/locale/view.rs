@@ -33,7 +33,7 @@ fn fill_table(out: &mut [Item], cat: Cat, f: &Category) {
     let n = f.len();
     let words = WORD_ITEMS.get(cat.index()).copied().unwrap_or(0);
     let offsets = data.get(8..n.saturating_mul(4).saturating_add(8)).unwrap_or(&[]);
-    let mut starts = offsets.chunks_exact(4).map(|w| w.try_into().map_or(0, |b: [u8; 4]| usize::try_from(u32::from_le_bytes(b)).unwrap_or(0)));
+    let mut starts = offsets.as_chunks::<4>().0.iter().map(|w| usize::try_from(u32::from_le_bytes(*w)).unwrap_or(0));
     let Some(mut start) = starts.next() else { return };
     for (i, slot) in out.iter_mut().take(n).enumerate() {
         let end = starts.next().unwrap_or(data.len());

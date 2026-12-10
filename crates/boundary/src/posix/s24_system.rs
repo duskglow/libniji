@@ -393,7 +393,7 @@ pub extern "C" fn getloadavg(loadavg: *mut f64, nelem: c_int) -> c_int {
     ret::int(unsafe { conv::buf_mut(loadavg.cast(), n.saturating_mul(8)) }.and_then(|out| {
         let mut v = [0f64; 3];
         let got = system::loadavg(&CSys, v.get_mut(..n).unwrap_or(&mut []))?;
-        for (d, x) in out.chunks_exact_mut(8).zip(v.iter()).take(got) {
+        for (d, x) in out.as_chunks_mut::<8>().0.iter_mut().zip(v.iter()).take(got) {
             d.copy_from_slice(&x.to_ne_bytes());
         }
         Ok(i64::try_from(got).unwrap_or(0))

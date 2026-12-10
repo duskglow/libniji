@@ -106,14 +106,14 @@ fn ascii_run<const SZ: usize, const BE: bool>(input: &[u8], out: &mut [u8]) -> u
         if u64::from_ne_bytes(*eight) & HIGH != 0 || room - n < 8 {
             break;
         }
-        for (unit, &b) in out.get_mut(n * SZ..).unwrap_or(&mut []).chunks_exact_mut(SZ).zip(eight) {
+        for (unit, &b) in out.get_mut(n * SZ..).unwrap_or(&mut []).as_chunks_mut::<SZ>().0.iter_mut().zip(eight) {
             if let Some(unit) = unit.first_chunk_mut::<SZ>() {
                 put::<SZ, BE>(unit, u32::from(b));
             }
         }
         n += 8;
     }
-    for (unit, &b) in out.get_mut(n * SZ..).unwrap_or(&mut []).chunks_exact_mut(SZ).zip(input.get(n..).unwrap_or(&[])) {
+    for (unit, &b) in out.get_mut(n * SZ..).unwrap_or(&mut []).as_chunks_mut::<SZ>().0.iter_mut().zip(input.get(n..).unwrap_or(&[])) {
         if !b.is_ascii() {
             break;
         }
@@ -138,7 +138,7 @@ fn run<const SZ: usize, const BE: bool, const UCS2: bool>(input: &[u8], out: &mu
             let m = src.len().min(dst.len() / SZ).min(8);
             let mut k = 0usize;
             if let (Some(s8), Some(d8)) = (src.get(..m), dst.get_mut(..m * SZ)) {
-                for (unit, &b) in d8.chunks_exact_mut(SZ).zip(s8) {
+                for (unit, &b) in d8.as_chunks_mut::<SZ>().0.iter_mut().zip(s8) {
                     if !b.is_ascii() {
                         break;
                     }
@@ -258,12 +258,12 @@ fn narrow_ascii_run<const SZ: usize, const BE: bool>(input: &[u8], out: &mut [u8
         if (u64::from_le_bytes(*a) | u64::from_le_bytes(*b)) & mask != 0 {
             break;
         }
-        for (d, unit) in dst.iter_mut().zip(blk.chunks_exact(SZ)) {
+        for (d, unit) in dst.iter_mut().zip(blk.as_chunks::<SZ>().0.iter()) {
             *d = unit.get(low).copied().unwrap_or(0);
         }
         n += per;
     }
-    for (slot, unit) in out.get_mut(n..).unwrap_or(&mut []).iter_mut().zip(input.get(n * SZ..).unwrap_or(&[]).chunks_exact(SZ)) {
+    for (slot, unit) in out.get_mut(n..).unwrap_or(&mut []).iter_mut().zip(input.get(n * SZ..).unwrap_or(&[]).as_chunks::<SZ>().0.iter()) {
         let Some(unit) = unit.first_chunk::<SZ>() else { break };
         let c = load::<SZ, BE>(unit);
         if c >= 0x80 {

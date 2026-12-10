@@ -383,13 +383,11 @@ fn stride_of(ngroups: usize, backrefs: bool) -> usize {
 /// Copy a thread's captures (`dst` and `src` of the same length) in 16-byte blocks: a slice copy
 /// of a run-time length is a library call, and threads are copied at every step of a search.
 fn copy_caps(dst: &mut [i32], src: &[i32]) {
-    let (mut d, mut s) = (dst.chunks_exact_mut(4), src.chunks_exact(4));
-    for (d, s) in (&mut d).zip(&mut s) {
-        if let (Ok(d), Ok(s)) = (<&mut [i32; 4]>::try_from(d), <&[i32; 4]>::try_from(s)) {
-            *d = *s;
-        }
+    let ((d, d_rest), (s, s_rest)) = (dst.as_chunks_mut::<4>(), src.as_chunks::<4>());
+    for (d, s) in d.iter_mut().zip(s) {
+        *d = *s;
     }
-    for (d, s) in d.into_remainder().iter_mut().zip(s.remainder()) {
+    for (d, s) in d_rest.iter_mut().zip(s_rest) {
         *d = *s;
     }
 }

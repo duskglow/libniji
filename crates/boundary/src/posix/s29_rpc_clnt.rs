@@ -128,7 +128,7 @@ fn set_createerr(stat: c_int, err: RpcErrC) {
     let w = |v: c_int| u64::from(u32::from_ne_bytes(v.to_ne_bytes()));
     let words = [w(stat), w(err.re_status), err.a, err.b];
     if let Some((_, b)) = createerr_block() {
-        for (c, v) in b.chunks_exact_mut(8).zip(words) {
+        for (c, v) in b.as_chunks_mut::<8>().0.iter_mut().zip(words) {
             c.copy_from_slice(&v.to_ne_bytes());
         }
         return;
@@ -141,8 +141,8 @@ fn set_createerr(stat: c_int, err: RpcErrC) {
 fn createerr() -> (c_int, c_int, u64) {
     let mut words = [0u64; 4];
     if let Some((_, b)) = createerr_block() {
-        for (o, c) in words.iter_mut().zip(b.chunks_exact(8)) {
-            *o = u64::from_ne_bytes(c.try_into().unwrap_or([0; 8]));
+        for (o, c) in words.iter_mut().zip(b.as_chunks::<8>().0.iter()) {
+            *o = u64::from_ne_bytes(*c);
         }
     } else {
         for (o, c) in words.iter_mut().zip(CREATEERR.iter()) {

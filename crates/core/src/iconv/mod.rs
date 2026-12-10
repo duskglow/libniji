@@ -1028,12 +1028,12 @@ impl Conv {
                     match size {
                         1 => dst.copy_from_slice(src),
                         2 => {
-                            for (unit, &b) in dst.chunks_exact_mut(2).zip(src) {
+                            for (unit, &b) in dst.as_chunks_mut::<2>().0.iter_mut().zip(src) {
                                 unit.copy_from_slice(&if le { [b, 0] } else { [0, b] });
                             }
                         }
                         _ => {
-                            for (unit, &b) in dst.chunks_exact_mut(4).zip(src) {
+                            for (unit, &b) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src) {
                                 unit.copy_from_slice(&if le { [b, 0, 0, 0] } else { [0, 0, 0, b] });
                             }
                         }

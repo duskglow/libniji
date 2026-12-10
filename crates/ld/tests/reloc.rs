@@ -374,7 +374,7 @@ fn reloc_publish_dynamic_in_the_model() {
         reloc::publish_dynamic(o, &mut m);
         assert_eq!(m.bytes(o.bias + dynph.vaddr, file.len()), &once[..], "a second call stores the same words");
         let (mut shifted, mut ended) = (0, false);
-        for (f, r) in file.as_chunks::<16>().0.iter().zip(once.chunks_exact(16)) {
+        for (f, r) in file.as_chunks::<16>().0.iter().zip(once.as_chunks::<16>().0.iter()) {
             let (tag, fv, rv) = (u64::from_le_bytes(f[..8].try_into().unwrap()), u64::from_le_bytes(f[8..].try_into().unwrap()), u64::from_le_bytes(r[8..].try_into().unwrap()));
             assert_eq!(&f[..8], &r[..8], "tags unchanged");
             let address = !ended && RUNTIME_ADDRESS_TAGS.contains(&tag);

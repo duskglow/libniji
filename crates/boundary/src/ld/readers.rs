@@ -291,7 +291,7 @@ pub(super) fn headers(phdr: usize, phnum: usize) -> impl Iterator<Item = (u64, u
     // SAFETY: `phdr`/`phnum` come from a live entry read inside `read_section`: the object stays
     // mapped until this reader has left.
     let w = unsafe { conv::words_at(phdr, phnum.saturating_mul(7)) };
-    w.chunks_exact(7).map(|h| {
+    w.as_chunks::<7>().0.iter().map(|h| {
         let w0 = h.first().copied().unwrap_or(0);
         (w0 & 0xffff_ffff, h.get(2).copied().unwrap_or(0), h.get(5).copied().unwrap_or(0), w0 >> 32)
     })
@@ -344,7 +344,7 @@ fn soname_at(bias: usize, phdr: usize, phnum: usize) -> usize {
     // SAFETY: PT_DYNAMIC of a start-time object, which `link` read and relocated; `memsz / 8` words.
     let d = unsafe { conv::words_at(at, usize::try_from(memsz / 8).unwrap_or(0)) };
     let (mut strtab, mut soname) = (None, None);
-    for e in d.chunks_exact(2) {
+    for e in d.as_chunks::<2>().0.iter() {
         match e.first().copied().unwrap_or(0) {
             0 => break,
             DT_STRTAB => strtab = e.get(1).copied(),
