@@ -33,6 +33,12 @@ have ended, then sync the branch and run the branch gate).
   check-symbols and MVEC failed only on the empty debs/system. Set aside with aside.py (stamp + evidence + kit logs in
   scratch debs-attempt1/), driver restarted 19:42Z (run-2.log); **debs attempt 2 = snap-20261210-2-debs-2**. Team
   finding #57 (the guard is inside the package build, so a loaded distribution builder can fail too).
+- Shift 2 (21:43Z): debs attempt 2 rc 1 (wall 7576 s): `timeout 900` on trace 8 again, now in the .dsc build (ROOT
+  identical=0, REPREPRO dsc FAIL) and the rustc-web root (WEB FAIL); build.sh system/coexist and binNMU passed. No
+  trace-path change since 12-10.1. Set aside with aside2.py (scratch debs-attempt2/: stamp, evidence, job log, kit
+  logs); the stamp's inputs are a marker, so the next driver start runs attempt 3. Driver NOT running.
+  **Blocked on a ruling: team request #58, flag #10381** (recommended: attempt 3 on mei, or on keke kept free; plus
+  a fix story for the guard). Go toolchain re-fetched on keke (/dev/shm had been cleaned; getgo.sh).
 
 ## Exact next steps
 1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1210B/status.sh` (driver alive?). Wait with waitsteps.sh in the background
