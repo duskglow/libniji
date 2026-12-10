@@ -219,6 +219,10 @@ pub(crate) fn init_initial(static_program: bool) {
         d.slots.store(daddr + rt::DESC_SIZE + KEY_AREA, Relaxed);
         d.tp.store(tp, Relaxed);
         tb::current().thread.store(daddr, Release);
+        // D-X.60, ruling #7583: the library's own allocations stay off the fast path until the
+        // route is decided at their first need (`heap::settle_cold`); one store, in place of the
+        // dynamic arm's `open_own_fast`.
+        crate::heap::open_own_fast_static();
         d
     } else {
         // libniji's `ld.so` ran the program's `.preinit_array` and every shared object's
@@ -238,6 +242,9 @@ pub(crate) fn init_initial(static_program: bool) {
             // libniji's loader registered this thread's area at tp + RSEQ_OFFSET (D-3.21).
             LOADER_RSEQ_TP.store(tb::tp(), Release);
         }
+        // D-X.60: the library's own allocations take the fast path unless they are routed
+        // (ruling #7583).
+        crate::heap::open_own_fast();
         d
     };
     // Joinable like any other (§22.1); its mapping is not the runtime's (no base), and the TID
@@ -246,10 +253,9 @@ pub(crate) fn init_initial(static_program: bool) {
     d.tp.store(tb::tp(), Relaxed);
     OWNED.store(true, Release);
     OWNED_HERE.store(usize::MAX, Release);
-    // D-X.60: the heap's C entries take their plain paths (no further test of whose block), and
-    // so do the library's own allocations unless they are routed (ruling #7583).
+    // D-X.60: the heap's C entries take their plain paths (no further test of whose block); the
+    // library's own allocations were opened in each arm above.
     crate::heap::DEBUG.clear_foreign();
-    crate::heap::open_own_fast();
     LOCK_ALONE.store(SINGLE_THREADED.load(Acquire) != 0, Release);
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));

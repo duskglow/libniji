@@ -533,15 +533,16 @@ unsafe impl GlobalAlloc for Niji {
 //   `rust_alloc_gated`, where the routing test is.
 // Its states: `RESERVE_OPEN + 1` (closed: before `thread::init_initial`, and for good in a
 // process another library started), `RESERVE_OPEN` (open), at least `usize::MAX - 1` (routed),
-// and in a static program, until the question is first asked, `RESERVE_OPEN + 3` and
-// `RESERVE_OPEN + 2` (undecided; closed, and closed after `open_own_fast`). A static start makes
-// no route decision (`defer_route_static`, one store): the first reader that needs the answer
-// ([`routed`]: the gated allocation path, the locale arena, the standard streams' reserve) or the
-// first thread creation ([`settle_route`]) asks once ([`settle_cold`]) and the word becomes
-// closed, open or routed. Every bound below the routed state covers every block the reserve
+// and in a static program, from `thread::init_initial` until the question is first asked,
+// `RESERVE_OPEN + 2` (undecided, fast path closed). A static start makes no route decision and
+// no store for it: `init_initial` stores the undecided state in place of the `open_own_fast`
+// subtraction ([`open_own_fast_static`], STATIC-MALLOC-LINK-ROUTE); the first reader that needs
+// the answer ([`routed`]: the gated allocation path, the locale arena, the standard streams'
+// reserve) or the first thread creation ([`settle_route`]) asks once ([`settle_cold`]) and the
+// word becomes open or routed. Every bound below the routed state covers every block the reserve
 // hands out (`reserve_alloc` starts each at a multiple of 8 from its page-aligned base, so at an
 // offset of at most `RESERVE - 8`) and no byte past it. `route_internal` (in `early_init`),
-// `defer_route_static` (in `runtime::start`), `open_own_fast` (in `thread::init_initial`) and
+// `open_own_fast` and `open_own_fast_static` (in `thread::init_initial`, one of them) and
 // `settle_cold` are the only writers; each runs at most once, on the only thread (`settle_cold`
 // at the latest before the first thread creation).
 
@@ -561,23 +562,25 @@ pub(crate) fn route_internal() {
 /// Open the fast path of the library's own allocations unless they are routed:
 /// `thread::init_initial`, once, when the runtime owns the initial thread's block. One
 /// subtraction whatever the state: closed becomes [`RESERVE_OPEN`], routed stays above the
-/// reserve (`usize::MAX - 1`), undecided becomes its second undecided state. At most once per process (each `runtime::start` instance calls
+/// reserve (`usize::MAX - 1`). At most once per process (each `runtime::start` instance calls
 /// `init_initial` once): a second call would close the fast path and cut the reserve's last slot
-/// from the release bound.
+/// from the release bound. A static program calls [`open_own_fast_static`] instead.
 #[inline(always)]
 pub(crate) fn open_own_fast() {
     RESERVE_LAST.fetch_sub(1, Relaxed);
 }
 
-/// [`RESERVE_LAST`] in a static program before the route is decided, before `open_own_fast`
-/// (which lowers it to the second undecided state, `RESERVE_OPEN + 2`).
-const RESERVE_UNDECIDED: usize = RESERVE_OPEN + 3;
+/// [`RESERVE_LAST`] in a static program from `thread::init_initial` until the route is decided:
+/// the fast path stays closed, so the library's first allocation reaches [`settle_cold`].
+const RESERVE_UNDECIDED: usize = RESERVE_OPEN + 2;
 
-/// A static program's start (`runtime::start`, before `thread::init_initial` and before the
-/// library's first allocation; ruling #7583): the route is decided when first needed, not here,
-/// so a start that never allocates for itself pays one store for it.
+/// [`open_own_fast`] for a static program (`thread::init_initial`'s static arm, once; ruling
+/// #7583): the route is decided when first needed ([`settle_cold`]), not at start, and this one
+/// store marks it undecided in place of the subtraction, so the static start pays nothing for the
+/// decision. No allocation of the library's precedes it in a static start, so none is made before
+/// the route is known.
 #[inline(always)]
-pub(crate) fn defer_route_static() {
+pub(crate) fn open_own_fast_static() {
     RESERVE_LAST.store(RESERVE_UNDECIDED, Relaxed);
 }
 
@@ -588,27 +591,27 @@ pub(crate) fn settle_route() {
     let _ = settled_last();
 }
 
-/// Whether [`RESERVE_LAST`]'s value `v` is one of the two undecided states.
+/// Whether [`RESERVE_LAST`]'s value `v` is the undecided state.
 #[inline(always)]
 fn undecided(v: usize) -> bool {
-    v.wrapping_sub(RESERVE_OPEN + 2) < 2
+    v == RESERVE_UNDECIDED
 }
 
 /// [`RESERVE_LAST`], first deciding the route if it is undecided.
 #[inline(always)]
 fn settled_last() -> usize {
     let v = reserve_last();
-    if undecided(v) { settle_cold(v) } else { v }
+    if undecided(v) { settle_cold() } else { v }
 }
 
-/// Decide the undecided route `v` of a static program (`caller_alloc::family_replaced_static`):
-/// routed, else two states down (closed before `open_own_fast`, open after it). Runs while the
-/// process has one thread ([`settle_route`] before the first creation); a signal handler that
-/// interrupts it on that thread computes and stores the same answer.
+/// Decide the undecided route of a static program (`caller_alloc::family_replaced_static`):
+/// routed, else the fast path opens ([`RESERVE_OPEN`]). Runs while the process has one thread
+/// ([`settle_route`] before the first creation); a signal handler that interrupts it on that
+/// thread computes and stores the same answer.
 #[cold]
 #[inline(never)]
-fn settle_cold(v: usize) -> usize {
-    let n = if caller_alloc::family_replaced_static() { usize::MAX } else { v.wrapping_sub(2) };
+fn settle_cold() -> usize {
+    let n = if caller_alloc::family_replaced_static() { usize::MAX } else { RESERVE_OPEN };
     RESERVE_LAST.store(n, Relaxed);
     n
 }
@@ -728,7 +731,7 @@ pub fn rust_alloc_zeroed(size: usize, align: usize) -> usize {
 #[inline(never)]
 fn rust_alloc_closed(size: usize, align: usize, zero: bool) -> usize {
     let v = reserve_last();
-    if undecided(v) && settle_cold(v) == RESERVE_OPEN {
+    if undecided(v) && settle_cold() == RESERVE_OPEN {
         return if zero { rust_alloc_zeroed(size, align) } else { rust_alloc(size, align) };
     }
     rust_alloc_gated(size, align, zero)

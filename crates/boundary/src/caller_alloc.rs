@@ -75,7 +75,7 @@ pub(crate) fn decide_route() {
 
 /// [`decide_route`]'s question for a static program (ruling #7583), asked once, when the library
 /// first needs the answer (`heap::settle_cold`: its first allocation of its own, the locale
-/// arena, the first thread creation), not at start (`heap::defer_route_static`): the program's
+/// arena, the first thread creation), not at start (`heap::open_own_fast_static` only marks it undecided): the program's
 /// image holds both its family and libc.a's, so the question is whether each of the four is
 /// libc.a's own definition. A program that defines one of them (its strong definition overrides
 /// libc.a's weak one) gets the library's own allocations, as a dynamic program does.
