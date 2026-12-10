@@ -1,0 +1,22 @@
+{
+  "task": "SO-MUTANT-PRODUCTS",
+  "result": "cargo xtask so --products <set> and its use by plants (read-watched, stale read reruns in full); step 0 passed (unread products 43-47% of a mutant rebuild, rule 25%); gate and code plants green on earlier heads; after-job measurement on the final head pending",
+  "branch": "task/so-mutant-products",
+  "head": "3ac2d77f0",
+  "jobs": [
+    {"host": "mei", "label": "so-mutant-products-gate-4"},
+    {"host": "mei", "label": "so-mutant-products-plants-4"},
+    {"host": "mei", "label": "so-mutant-products-after-4"},
+    {"host": "mei", "label": "so-mutant-products-before"}
+  ],
+  "rulings": [],
+  "informational": [
+    "mei is the CI gate host: ~/slots/ci_hold=1 holds every story job while a ci-gate job runs (20-27 min each); this run waited out four such holds. Flag #10079 (stall) was a misreading, corrected in #10080.",
+    "head-nan-open's s08 target cannot narrow: its support directory oracle/ holds C files naming conformance, so the whole directory is read as the target's text."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "plants mutant rebuild seconds, libc,ld commands (tls-filesz-over, holder-extent), mei", "before": 196, "after": null, "unit": "s", "measured": false},
+    {"kind": "tooling", "what": "cargo xtask so --products; plants rebuild only the groups a command reads, a stale read reruns in full", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
