@@ -8,6 +8,10 @@
 
 #[path = "support/skip_note.rs"]
 mod skip_note;
+// A second copy as a `_products` module, as an area binary of niji-products includes it (PRODUCTS-AREA-BINARIES):
+// its lines name that module (the former target), not this binary.
+#[path = "support/skip_note.rs"]
+mod probe_products;
 use std::io::Write;
 use std::process::Command;
 
@@ -25,6 +29,8 @@ fn child_probe() {
     skip_note::skipped("no msgfmt (probe)");
     skip_note::measured("probe pair: 7 instructions (bound 9)");
     skip_note::bounded("probe pair, release", 9950, 10000, "ratio in 1/10000");
+    probe_products::skipped("no gencat (area probe)");
+    probe_products::measured("area probe: 3 calls (bound 4)");
 }
 
 /// Run the child with `envs`; (its stdout, its stderr, the skip log's text).
@@ -51,11 +57,13 @@ fn a_skip_prints_one_line_and_is_logged() {
     let want = "SKIPPED skip_note_visible: no msgfmt (probe)\n";
     let count = "COUNT skip_note_visible: probe pair: 7 instructions (bound 9)\n";
     let bounded = "COUNT skip_note_visible: child_probe [probe pair, release]: 9950 of 10000 (headroom 50, 0.50%); ratio in 1/10000\n";
-    assert_eq!(err.lines().filter(|l| l.starts_with("SKIPPED ")).count(), 1, "stderr: {err}");
+    let area = "SKIPPED probe_products: no gencat (area probe)\nCOUNT probe_products: area probe: 3 calls (bound 4)\n";
+    assert_eq!(err.lines().filter(|l| l.starts_with("SKIPPED ")).count(), 2, "stderr: {err}");
     assert!(err.contains(want), "stderr: {err}");
     assert!(err.contains(count), "a measured count is printed like a skip (COST-TEST-COUNTS); stderr: {err}");
     assert!(err.contains(bounded), "a bounded count names its test, value, bound and headroom (HOT-TEXT-COUNTS-ON-PASS); stderr: {err}");
-    assert_eq!(log, format!("{want}{count}{bounded}"), "the skip log records the skip and the measured counts, in order");
+    assert!(err.contains(area), "a copy in a `_products` module names that module, not the binary; stderr: {err}");
+    assert_eq!(log, format!("{want}{count}{bounded}{area}"), "the skip log records the skips and the measured counts, in order");
 }
 
 #[test]
