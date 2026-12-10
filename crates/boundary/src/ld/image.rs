@@ -265,6 +265,19 @@ fn arena_take(len: usize) -> Option<usize> {
     }
 }
 
+/// `len` zero-filled bytes of [`ARENA`] never handed out before, kept for the process (the start's
+/// path store, [`super::table::PathStore::at_start`]); `None` when the arena has no room.
+pub(super) fn arena_bytes(len: usize) -> Option<&'static mut [u8]> {
+    let at = arena_take(len)?;
+    // UNSAFE(slice): a range of the scratch arena, handed out once.
+    #[allow(unsafe_code)]
+    // SAFETY: [at, at + len) lies inside `ARENA` (`arena_take` checked the end), a static of atomic words
+    // (writes through its address allowed) never read or written as words; `ARENA_USED` moves back only
+    // over given-up bytes (`arena_give_back`), so no slice in use covers these; they are zero (never
+    // handed out, or zeroed when given back) and live for the process.
+    Some(unsafe { conv::bytes_at_mut(at, len) })
+}
+
 /// `len` (> 0) zero-filled read-write bytes, never used before: (address, the length to unmap after
 /// the last use, bytes). With `arena` (only `link`'s views of the program, which end with `link`),
 /// from the loader's scratch arena while it has room (length 0: nothing to unmap; the start's views
