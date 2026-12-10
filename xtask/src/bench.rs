@@ -75,6 +75,10 @@ fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path::PathBuf, 
         return Err(format!("{name} does not build:
 {}", String::from_utf8_lossy(&built.stderr)));
     }
+    if build == Build::NijiDynamic {
+        // MEASURE-LOADER-PROOF: the proof tool goes with the program, so a staged tree can prove it.
+        loader_proof_tool(root)?;
+    }
     Ok(exe)
 }
 
@@ -124,19 +128,35 @@ fn dynamic_unrunnable(exe: &Path) -> Option<String> {
 /// `validation/loader_proof.c` (built into `target/niji/bench/`) starts `exe` once, unmeasured, stopped at its exec, and
 /// checks that the object the kernel mapped as the interpreter carries the build id of `root`'s
 /// `target/niji/ld-linux-x86-64.so.2` and is about to run; the counted runs are separate processes and pay nothing.
-/// Any other loader would report its own numbers as libniji's, so a refusal ends the bench.
+/// Any other loader would report its own numbers as libniji's, so a refusal ends the bench. A file that is not ELF
+/// is no `c_build` output (a staged tree's test stand-in script): nothing to prove.
 pub(crate) fn prove_loader(root: &Path, exe: &Path) -> Result<(), String> {
-    let (src, tool) = (root.join("validation/loader_proof.c"), root.join("target/niji/bench/loader_proof"));
-    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-    let out = Command::new(&cc).args(["-O2", "-o"]).arg(&tool).arg(&src).output().map_err(|e| format!("{cc}: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("{} does not build:\n{}", src.display(), String::from_utf8_lossy(&out.stderr)));
+    let mut magic = [0u8; 4];
+    if fs::File::open(exe).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic)).is_err() || magic != *b"\x7fELF" {
+        return Ok(());
     }
+    let tool = loader_proof_tool(root)?;
     let out = Command::new(&tool).arg(root.join("target/niji/ld-linux-x86-64.so.2")).arg(exe).output().map_err(|e| format!("{}: {e}", tool.display()))?;
     if out.status.success() {
         return Ok(());
     }
     Err(format!("{}: not measured, libniji's loader would not start it: {}", exe.display(), String::from_utf8_lossy(&out.stderr).trim()))
+}
+
+/// The loader proof tool, `target/niji/bench/loader_proof`: built from `validation/loader_proof.c` on a build host
+/// (with the libniji dynamic program, so a staged tree carries it), the built one under `--no-build` (timing hosts
+/// have no compiler).
+fn loader_proof_tool(root: &Path) -> Result<std::path::PathBuf, String> {
+    let (src, tool) = (root.join("validation/loader_proof.c"), root.join("target/niji/bench/loader_proof"));
+    if COMPARE_NO_BUILD.load(std::sync::atomic::Ordering::Relaxed) || !src.is_file() {
+        return if tool.is_file() { Ok(tool) } else { Err(format!("{} is not built and {} is not here", tool.display(), src.display())) };
+    }
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = Command::new(&cc).args(["-O2", "-o"]).arg(&tool).arg(&src).output().map_err(|e| format!("{cc}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{} does not build:\n{}", src.display(), String::from_utf8_lossy(&out.stderr)));
+    }
+    Ok(tool)
 }
 
 /// The compiler command that builds `bench/c/<name>.c` as `build`, and the program it writes.
