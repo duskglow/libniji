@@ -2106,8 +2106,8 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
     for (name, kind, _, off, size) in &secs {
         let words = || bytes.get(*off..off.saturating_add(*size)).ok_or_else(|| format!("{name}: outside the file"));
         match kind.as_str() {
-            "RELR" => targets.extend(relr_targets(words()?.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap_or_default())))),
-            "RELA" => targets.extend(words()?.chunks_exact(24).map(|c| u64::from_le_bytes(c[..8].try_into().unwrap_or_default()))),
+            "RELR" => targets.extend(relr_targets(words()?.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)))),
+            "RELA" => targets.extend(words()?.as_chunks::<24>().0.iter().map(|c| u64::from_le_bytes(c[..8].try_into().unwrap_or_default()))),
             _ => {}
         }
     }
