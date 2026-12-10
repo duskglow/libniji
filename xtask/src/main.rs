@@ -77,6 +77,7 @@ mod layout_verdict;
 mod benchstage;
 mod sha256;
 mod float_casts;
+mod waste;
 mod forkalloc;
 mod fs_order;
 mod benchrows;
@@ -212,6 +213,8 @@ fn main() -> ExitCode {
         "arch-check" => arch_check(&root),
         "purity" => policy::purity(&root),
         "float-casts" => float_casts::static_check(&root),
+        "measure-sites" => waste::static_check(&root),
+        "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
         "csys-audit" => policy::csys_audit(&root),
         "env-audit" => policy::env_audit(&root),
@@ -327,8 +330,8 @@ fn static_checks(root: &Path) -> Result<(), String> {
 /// The checks of `cargo xtask static`, in order (`precheck` runs them by name too).
 pub(crate) type StaticCheck = fn(&Path) -> Result<(), String>;
 
-pub(crate) fn static_list() -> [(&'static str, StaticCheck); 47] {
-    [("align", align::static_check), ("arch-audit", |r| arch::audit(r, false, &arch_tools())), ("remap", remap::static_check), ("classed-xref", classed::static_check), ("jcc-check", jcc::static_check), ("layout", layout::static_check), ("k5", csys::machine_decls_match), ("purity", policy::purity), ("unsafe-audit", policy::unsafe_audit), ("csys-audit", policy::csys_audit), ("env-audit", policy::env_audit), ("opaque-audit", policy::opaque_audit), ("crash-audit", policy::crash_audit), ("fork-child-alloc", forkalloc::fork_child_alloc), ("fs-order", fs_order::fs_order), ("trace", trace::run), ("fuzz-check", fuzz::check), ("machine-exports", affected::machine_exports_check), ("compat-gen", |r| compat::run(r, true)), ("compat-plan", compat_plan::check), ("compat-probes", compatprobe::check), ("records", records::check), ("records-gen", records::fresh_check), ("register", register::check), ("compat-ids", compat_ids::check), ("table-keys", table_keys::check), ("visibility", visibility::check), ("abi-types", abi_types::check), ("abi-versions", abi_versions::check), ("abi-additions", abi_additions::check), ("abi-prototypes", abi_prototypes::check),("callsites", callsites::check),("lab-names", labnames::check), ("private-paths", privpaths::check), ("old-name", oldname::check), ("reexec-audit", policy::reexec_audit), ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])), ("lock-fresh", locks::static_check), ("hottext", hottext::static_check), ("codemap", |r| codemap::run(r, true, false)), ("partial-write", partial_write::static_check), ("float-casts", float_casts::static_check), ("long-sweeps", longsweeps::static_check), ("test-coverage", coverage::check), ("harness-contain", harness_contain::check), ("release-notes", release_notes::check), ("reserved-decisions", headers::reserved_decisions)]
+pub(crate) fn static_list() -> [(&'static str, StaticCheck); 48] {
+    [("align", align::static_check), ("arch-audit", |r| arch::audit(r, false, &arch_tools())), ("remap", remap::static_check), ("classed-xref", classed::static_check), ("jcc-check", jcc::static_check), ("layout", layout::static_check), ("k5", csys::machine_decls_match), ("purity", policy::purity), ("unsafe-audit", policy::unsafe_audit), ("csys-audit", policy::csys_audit), ("env-audit", policy::env_audit), ("opaque-audit", policy::opaque_audit), ("crash-audit", policy::crash_audit), ("fork-child-alloc", forkalloc::fork_child_alloc), ("fs-order", fs_order::fs_order), ("trace", trace::run), ("fuzz-check", fuzz::check), ("machine-exports", affected::machine_exports_check), ("compat-gen", |r| compat::run(r, true)), ("compat-plan", compat_plan::check), ("compat-probes", compatprobe::check), ("records", records::check), ("records-gen", records::fresh_check), ("register", register::check), ("compat-ids", compat_ids::check), ("table-keys", table_keys::check), ("visibility", visibility::check), ("abi-types", abi_types::check), ("abi-versions", abi_versions::check), ("abi-additions", abi_additions::check), ("abi-prototypes", abi_prototypes::check),("callsites", callsites::check),("lab-names", labnames::check), ("private-paths", privpaths::check), ("old-name", oldname::check), ("reexec-audit", policy::reexec_audit), ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])), ("lock-fresh", locks::static_check), ("hottext", hottext::static_check), ("codemap", |r| codemap::run(r, true, false)), ("partial-write", partial_write::static_check), ("float-casts", float_casts::static_check), ("measure-sites", waste::static_check), ("long-sweeps", longsweeps::static_check), ("test-coverage", coverage::check), ("harness-contain", harness_contain::check), ("release-notes", release_notes::check), ("reserved-decisions", headers::reserved_decisions)]
 }
 
 /// `cargo xtask clippy`: clippy with exactly the flags the gate and `affected` use (the whole workspace, all targets,
@@ -516,4 +519,10 @@ fn interposed_suite(root: &Path, cargo: &str, extra: &[String], t: &mut steptime
 
 fn ctest(root: &Path) -> Result<(), String> {
     run(Command::new("sh").current_dir(root).arg("conformance/run.sh"))
+}
+
+/// The counted waste rows (PRECHECK-WASTE-CHECKS) for `cargo xtask precheck`: here, not in precheck.rs, because main.rs
+/// is the module that may name the tool modules (`tool_modules_stay_off_the_product_path`).
+pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, String), String> {
+    waste::counts_check(root).map(|v| (v.red, v.notes, v.ok))
 }

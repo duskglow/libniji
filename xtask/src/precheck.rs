@@ -20,6 +20,10 @@
 //!    (1385 s and 875 s), `conformance` (27 s, needs the products), `native-examples` (54 s), `rust-dylib` (66 s).
 //! 2. `static`: the rest of `cargo xtask static` (the list `~/bin/static-checks` and CI's precheck run), each check by
 //!    name; the ones step 1 already ran are not run twice.
+//!    `waste-counts` (PRECHECK-WASTE-CHECKS, `waste.rs`): the counted waste rows of `bench/waste/tailcost.c` on the
+//!    products (`cargo xtask so` first, a copy from its cache when the tree's products were built): a tail row whose
+//!    T = 4000 minus T = 0 cost exceeds its limit, or a single-thread row with more locked operations, is red. A pass
+//!    is stored by the products' and the program's hash (2.9 s with current products, 0.2 s of it the program).
 //! 3. `placeholders`: the ops hand-back check's step b (`ops/handback.py` `id_problems`, which reuses CI's
 //!    `CloneGit.placeholders`): a line the branch adds that names a placeholder id (`COMPAT-`, `D-` or `SR-` with `NEW` as its number) is red, except
 //!    under `handoff/`, the placeholder machinery (`xtask/src/records/`, `tools/records_import.py`) and
@@ -102,6 +106,7 @@ pub(crate) fn fix(name: &str) -> String {
         "trace" => "name the spec clause each new test covers (or `no spec clause`)".into(),
         "fuzz-check" => "make the fuzz harnesses build again (fuzz/)".into(),
         "clippy" => "fix the lints (`cargo xtask clippy`; full output in target/precheck-clippy.log)".into(),
+        "waste-counts" => "read only what the result needs (a bounded head or a cursor) and take the thread mode where a lock is; a limit is lowered, never raised, by a fixing brief (`cargo xtask waste-counts --reference` prints the reference; bench/waste/limits.tsv)".into(),
         "msrv" => "build with the declared minimum compiler (full output in target/precheck-msrv.log): use only what that release has, or raise rust-version and debian/control's Build-Depends together (a ruling: packagers build with it, D-X.185)".into(),
         n if n.starts_with("validation:") => "run the self-test named above (`bash <it>`) and fix it".into(),
         _ => "see the message above (the check's own text names the rule)".into(),
@@ -295,7 +300,7 @@ fn own_host() -> String {
 
 fn check_names() -> BTreeSet<&'static str> {
     let mut s: BTreeSet<&'static str> = CHEAP_STEPS.iter().copied().collect();
-    s.extend(["validation", "static", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy", "msrv"]);
+    s.extend(["validation", "static", "waste-counts", "placeholders", "train-owned", "slice-contract", "jobs", "head", "clippy", "msrv"]);
     s
 }
 
@@ -356,6 +361,15 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
                 red.push("fix: each FAILED check's message names its rule (`cargo xtask static` for the full text)".into());
             }
             Verdict::from_problems(red, vec![], vec![], format!("{ran} checks (the rest ran above)"))
+        });
+    }
+    if wanted(opts, "waste-counts") {
+        timed("waste-counts", &mut || match crate::waste_counts(root) {
+            Ok((red, notes, ok)) => {
+                let red = if red.is_empty() { red } else { red.into_iter().chain([format!("fix: {}", fix("waste-counts"))]).collect() };
+                Verdict::from_problems(red, vec![], notes, ok)
+            }
+            Err(e) => Verdict { level: Level::Red, lines: vec![format!("cannot count: {e}"), format!("fix: {}", fix("waste-counts"))] },
         });
     }
     let needs_changes = ["placeholders", "train-owned", "slice-contract"].iter().any(|c| wanted(opts, c));
