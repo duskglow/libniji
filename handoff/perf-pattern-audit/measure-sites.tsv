@@ -1,0 +1,464 @@
+crates/boundary/src/conv.rs	1031	text_at	strz_mut	let t = unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+crates/boundary/src/conv.rs	1041	text_at	wcsz	let t = unsafe { crate::strz::wcsz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+crates/boundary/src/conv.rs	1360	argv	strz	let text = unsafe { crate::strz::strz(p.cast_const())? };
+crates/boundary/src/conv.rs	1506	text	strz	let t = unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) };
+crates/boundary/src/conv.rs	1771	process_text	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
+crates/boundary/src/conv.rs	1783	env_value_text	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
+crates/boundary/src/conv.rs	1796	caller_text	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
+crates/boundary/src/conv.rs	1808	caller_text_mut	strz_mut	unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) }.unwrap_or(&mut [])
+crates/boundary/src/conv.rs	1820	session_text	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
+crates/boundary/src/conv.rs	2679	printf_text	strz	None => unsafe { crate::strz::strz(p) },
+crates/boundary/src/conv.rs	2695	printf_wide	wcsz	None => unsafe { crate::strz::wcsz(p) },
+crates/boundary/src/conv.rs	2744	named_text	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance::<i8>(addr)) }.ok()
+crates/boundary/src/conv.rs	2889	regex_subject_z	strz	unsafe { crate::strz::strz(core::ptr::with_exposed_provenance::<i8>(addr)) }.ok()
+crates/boundary/src/conv.rs	2979	alt_dirent	strz	let name = unsafe { crate::strz::strz(core::ptr::with_exposed_provenance::<i8>(name_at)) }.ok()?;
+crates/boundary/src/runtime.rs	324	publish	strz	let name = unsafe { strz::strz(core::ptr::with_exposed_provenance(argv0)) }.unwrap_or(&[]);
+crates/boundary/src/runtime.rs	361	exec_stacks_at_start	strz	let len = if execfn == 0 { 0 } else { unsafe { strz::strz(core::ptr::with_exposed_provenance::<i8>(execfn)) }.map_or(0, <[u8]>::len) };
+crates/boundary/src/runtime.rs	663	start	strz	let name = unsafe { strz::strz(core::ptr::with_exposed_provenance(argv0)) }.unwrap_or(&[]);
+crates/boundary/src/runtime.rs	677	start	strz	let text = unsafe { strz::strz(core::ptr::with_exposed_provenance(v)) }.unwrap_or(&[]);
+crates/boundary/src/strz.rs	231	coll_general	strz	crate::ret::order(unsafe { strz(a) }.and_then(|x| unsafe { strz(b) }.map(|y| l.compare_bytes(x, y))))
+crates/boundary/src/strz.rs	551	env_value	strz	strz(core::ptr::with_exposed_provenance::<i8>(addr)).unwrap_or(&[])
+crates/boundary/src/strz.rs	565	tm_zone	strz	strz(core::ptr::with_exposed_provenance::<i8>(addr)).ok()
+crates/boundary/src/strz.rs	754	dirent_name	strz	unsafe { strz(p) }
+crates/boundary/src/strz.rs	856	find_str_n	strz	let rest = unsafe { strz(q.wrapping_add(i).cast()) }?.len();
+crates/boundary/src/strz.rs	903	find_wcs	wcsz	let t = unsafe { wcsz(h) }?;
+crates/boundary/src/strz.rs	1263	strz_opt	strz	unsafe { strz(p).map(Some) }
+crates/boundary/src/strz.rs	1279	strz_mut_or_empty	strz_mut	unsafe { strz_mut(p) }
+crates/boundary/src/strz.rs	1724	chr	strz	let want = unsafe { strz(p) }.ok().and_then(|t| niji::bytes::find_z(t, crate::conv::byte(c)));
+crates/boundary/src/strz.rs	1743	chr_or_end	strz	let want = unsafe { strz(p) }.ok().map(|t| niji::bytes::find_z_or_end(t, crate::conv::byte(c)));
+crates/boundary/src/ld/trace.rs	79	list	kstr_bytes	let interp_path = invoked.or(interp).unwrap_or(Native::INTERP.as_bytes());
+crates/boundary/src/ld/trace.rs	130	list	kstr_bytes	if name == Native::INTERP.as_bytes() || name == interp_name || name == interp_path {
+crates/boundary/src/ld/trace.rs	160	list	kstr_bytes	hit_path.push(p.as_bytes());
+crates/boundary/src/ld/trace.rs	166	list	kstr_bytes	fail_loading(prog, if by_path { hit_path.as_bytes() } else { name }, text)
+crates/boundary/src/ld/trace.rs	178	list	kstr_bytes	let found = hit_path.as_bytes();
+crates/boundary/src/posix/s01_startup.rs	175	setenv	strz	ret::zero(unsafe { strz::strz(name) }.and_then(|n| unsafe { strz::strz(value) }.and_then(|v| process::setenv(n, v, overwrite))))
+crates/boundary/src/posix/s01_startup.rs	181	unsetenv	strz	ret::zero(unsafe { strz::strz(name) }.and_then(process::unsetenv))
+crates/boundary/src/posix/s01_startup.rs	211	getopt	strz	options::getopt(argc, conv::addr(argv), unsafe { strz::strz(optstring) }.unwrap_or(b""), 0, 0, false, false)
+crates/boundary/src/posix/s01_startup.rs	217	__posix_getopt	strz	options::getopt(argc, conv::addr(argv), unsafe { strz::strz(optstring) }.unwrap_or(b""), 0, 0, false, true)
+crates/boundary/src/posix/s01_startup.rs	223	getopt_long	strz	options::getopt(argc, conv::addr(argv), unsafe { strz::strz(optstring) }.unwrap_or(b""), conv::addr(longopts), conv::addr(longind), false, f
+crates/boundary/src/posix/s01_startup.rs	229	getopt_long_only	strz	options::getopt(argc, conv::addr(argv), unsafe { strz::strz(optstring) }.unwrap_or(b""), conv::addr(longopts), conv::addr(longind), true, fa
+crates/boundary/src/posix/s01_startup.rs	262	niji_argp_error3	strz_opt	argp::error(conv::addr(state), unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s01_startup.rs	268	niji_argp_failure5	strz_opt	argp::failure(conv::addr(state), status, errnum, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	39	__assert_fail	strz	process::assert_fail(unsafe { strz::strz(assertion) }.unwrap_or(b"?"), unsafe { strz::strz(file) }.unwrap_or(b"?"), line, unsafe { strz::str
+crates/boundary/src/posix/s02_diagnostics.rs	45	__assert_perror_fail	strz	process::assert_perror_fail(errnum, unsafe { strz::strz(file) }.unwrap_or(b"?"), line, unsafe { strz::strz_opt(function) }.unwrap_or(None))
+crates/boundary/src/posix/s02_diagnostics.rs	51	__assert	strz	process::assert_fail(unsafe { strz::strz(assertion) }.unwrap_or(b"?"), unsafe { strz::strz(file) }.unwrap_or(b"?"), ret::line(line), None)
+crates/boundary/src/posix/s02_diagnostics.rs	107	perror	strz_opt	report::perror(unsafe { strz::strz_opt(s) })
+crates/boundary/src/posix/s02_diagnostics.rs	115	niji_report7	strz_opt	report::report(Kind::of(kind), status, errnum, unsafe { strz::strz_opt(file) }, line, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	121	vwarn	strz_opt	report::report(Kind::Warn, 0, 0, Ok(None), 0, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	127	vwarnx	strz_opt	report::report(Kind::Warnx, 0, 0, Ok(None), 0, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	133	verr	strz_opt	report::report(Kind::Err, status, 0, Ok(None), 0, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	139	verrx	strz_opt	report::report(Kind::Errx, status, 0, Ok(None), 0, unsafe { strz::strz_opt(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s02_diagnostics.rs	147	fmtmsg	strz_opt	let (label, text) = (unsafe { strz::strz_opt(label) }, unsafe { strz::strz_opt(text) });
+crates/boundary/src/posix/s02_diagnostics.rs	149	fmtmsg	strz_opt	let (action, tag) = (unsafe { strz::strz_opt(action) }, unsafe { strz::strz_opt(tag) });
+crates/boundary/src/posix/s02_diagnostics.rs	156	addseverity	strz_opt	fmtmsg::addseverity(severity, unsafe { strz::strz_opt(text) }.unwrap_or(None))
+crates/boundary/src/posix/s04_strings.rs	311	strlen	len	unsafe { strz::len(s) }
+crates/boundary/src/posix/s04_strings.rs	431	strverscmp	strz	ret::order(unsafe { strz::strz(a) }.and_then(|x| unsafe { strz::strz(b) }.map(|y| bytes::compare_versions(x, y))))
+crates/boundary/src/posix/s04_strings.rs	437	__strverscmp	strz	ret::order(unsafe { strz::strz(a) }.and_then(|x| unsafe { strz::strz(b) }.map(|y| bytes::compare_versions(x, y))))
+crates/boundary/src/posix/s04_strings.rs	443	strxfrm	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::current().xfrm_bytes_into(t, o),
+crates/boundary/src/posix/s04_strings.rs	449	strxfrm_l	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::of(conv::addr(loc)).xfrm_bytes_i
+crates/boundary/src/posix/s04_strings.rs	455	__strxfrm_l	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::of(conv::addr(loc)).xfrm_bytes_i
+crates/boundary/src/posix/s04_strings.rs	473	strrchr	strz	ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::rfind_z(t, conv::byte(c))))
+crates/boundary/src/posix/s04_strings.rs	479	rindex	strz	ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::rfind_z(t, conv::byte(c))))
+crates/boundary/src/posix/s04_strings.rs	527	strcasestr	strz	ret::found(h, unsafe { strz::strz(h) }.and_then(|x| unsafe { strz::strz(n) }.map(|y| conv::find_slice_ci(x, y))))
+crates/boundary/src/posix/s04_strings.rs	533	__strcasestr	strz	ret::found(h, unsafe { strz::strz(h) }.and_then(|x| unsafe { strz::strz(n) }.map(|y| conv::find_slice_ci(x, y))))
+crates/boundary/src/posix/s04_strings.rs	539	strspn	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::span(t, bytes::ByteSet::new(u).predicate()))))
+crates/boundary/src/posix/s04_strings.rs	545	strcspn	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::span(t, bytes::ByteSet::new(u).absent()))))
+crates/boundary/src/posix/s04_strings.rs	551	strpbrk	strz	ret::found(s, unsafe { strz::strz(s) }.and_then(|t| unsafe { strz::strz(set) }.map(|u| bytes::find_any(t, bytes::ByteSet::new(u).predicate()
+crates/boundary/src/posix/s04_strings.rs	557	__strspn_c1	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a)]).predicate())))
+crates/boundary/src/posix/s04_strings.rs	563	__strspn_c2	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
+crates/boundary/src/posix/s04_strings.rs	569	__strspn_c3	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate()
+crates/boundary/src/posix/s04_strings.rs	575	__strcspn_c1	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r)]).absent())))
+crates/boundary/src/posix/s04_strings.rs	581	__strcspn_c2	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2)]).absent())))
+crates/boundary/src/posix/s04_strings.rs	587	__strcspn_c3	strz	ret::must(unsafe { strz::strz(s) }.map(|t| bytes::span(t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2), conv::byte(r3)]).absent())))
+crates/boundary/src/posix/s04_strings.rs	593	__strpbrk_c2	strz	ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::find_any(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
+crates/boundary/src/posix/s04_strings.rs	599	__strpbrk_c3	strz	ret::found(s, unsafe { strz::strz(s) }.map(|t| bytes::find_any(t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).pre
+crates/boundary/src/posix/s04_strings.rs	616	hot_strcpy_rest	strz	match unsafe { copy_str_rest(d, s, skip) } { Some(_) => d, None => ret::same(d, unsafe { strz::strz(s) }.and_then(|t| cstring::copy_z(t, uns
+crates/boundary/src/posix/s04_strings.rs	635	copy_str_rest	strz	let len = unsafe { strz::strz(s.wrapping_add(skip)) }.ok()?.len().checked_add(skip)?;
+crates/boundary/src/posix/s04_strings.rs	655	hot_strcpy_chk_rest	strz	match unsafe { copy_str_chk(d, s, destlen) } { Some(_) => d, None => ret::same(d, unsafe { strz::strz(s) }.and_then(|t| cstring::copy_z(t, u
+crates/boundary/src/posix/s04_strings.rs	670	copy_str_chk	strz	let len = unsafe { strz::strz(s) }.ok()?.len();
+crates/boundary/src/posix/s04_strings.rs	704	hot_stpcpy_rest	strz	match unsafe { copy_str_chk(d, s, room) } { Some(len) => d.wrapping_add(len), None => ret::done(d, unsafe { strz::strz(s) }.and_then(|t| cst
+crates/boundary/src/posix/s04_strings.rs	780	strcat	strz	ret::same(d, unsafe { strz::strz(d.cast_const()) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz(s) }.and_then(|t| cstring::cat_z(k, t, 
+crates/boundary/src/posix/s04_strings.rs	786	__strcat_chk	strz	ret::same(d, unsafe { strz::strz(d.cast_const()) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz(s) }.and_then(|t| cstring::cat_z(k, t, 
+crates/boundary/src/posix/s04_strings.rs	792	strncat	strz	ret::same(d, unsafe { strz::strz(d.cast_const()) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz_n(s, n) }.and_then(|t| cstring::cat_z(k
+crates/boundary/src/posix/s04_strings.rs	798	__strncat_chk	strz	ret::same(d, unsafe { strz::strz(d.cast_const()) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz_n(s, n) }.and_then(|t| cstring::cat_z(k
+crates/boundary/src/posix/s04_strings.rs	804	strlcpy	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| cstring::lcpy(t, n, unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	810	__strlcpy_chk	strz	ret::must(unsafe { strz::strz(s) }.and_then(|t| cstring::lcpy(t, conv::chk(n, destlen), unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	816	strlcat	strz	ret::must(unsafe { strz::strz_n(d.cast_const(), n) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz(s) }.and_then(|t| cstring::lcat(k, t,
+crates/boundary/src/posix/s04_strings.rs	822	__strlcat_chk	strz	ret::must(unsafe { strz::strz_n(d.cast_const(), conv::chk(n, destlen)) }.map(<[u8]>::len).and_then(|k| unsafe { strz::strz(s) }.and_then(|t|
+crates/boundary/src/posix/s04_strings.rs	828	strdup	strz	ret::null(unsafe { strz::strz(s) }.and_then(caller_alloc::dup_z))
+crates/boundary/src/posix/s04_strings.rs	834	__strdup	strz	ret::null(unsafe { strz::strz(s) }.and_then(caller_alloc::dup_z))
+crates/boundary/src/posix/s04_strings.rs	854	strfry	strz_mut	ret::same(s, unsafe { strz::strz_mut(s) }.map(|t| bytes::shuffle(t, |b| random::uniform(&CSys, b).unwrap_or(0))))
+crates/boundary/src/posix/s04_strings.rs	860	strtok	strz	ret::ptr(ret::must(unsafe { strz::strz(delim) }.map(|u| string_compat::strtok(conv::addr(s), bytes::ByteSet::new(u).predicate(), string_comp
+crates/boundary/src/posix/s04_strings.rs	866	strtok_r	strz	ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::n
+crates/boundary/src/posix/s04_strings.rs	872	__strtok_r	strz	ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::n
+crates/boundary/src/posix/s04_strings.rs	884	strsep	strz	ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::new(u).predicat
+crates/boundary/src/posix/s04_strings.rs	890	__strsep_g	strz	ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::new(u).predicat
+crates/boundary/src/posix/s04_strings.rs	914	basename	strz	ret::at(path, unsafe { strz::strz(path) }.map(bytes::basename_gnu))
+crates/boundary/src/posix/s04_strings.rs	920	__xpg_basename	strz_mut	ret::path_part(path, unsafe { strz::strz_mut_or_empty(path) }.map(bytes::basename_xpg))
+crates/boundary/src/posix/s04_strings.rs	926	dirname	strz_mut	ret::path_part(path, unsafe { strz::strz_mut_or_empty(path) }.map(bytes::dirname))
+crates/boundary/src/posix/s04_strings.rs	938	argz_create_sep	strz	ret::errnum(unsafe { strz::strz(s) }.and_then(|t| cstring::argz_from_sep(t, conv::byte(sep))).and_then(|b| conv::argz_out(argz, len).and_the
+crates/boundary/src/posix/s04_strings.rs	974	argz_add	strz	ret::errnum(unsafe { strz::strz(s) }.and_then(|t| unsafe { conv::argz(argz, len) }.and_then(|a| a.update(|b, _| cstring::argz_add(b, t)))))
+crates/boundary/src/posix/s04_strings.rs	980	argz_add_sep	strz	ret::errnum(unsafe { strz::strz(s) }.and_then(|t| unsafe { conv::argz(argz, len) }.and_then(|a| a.update(|b, _| cstring::argz_add_sep(b, t, 
+crates/boundary/src/posix/s04_strings.rs	998	argz_insert	strz	ret::errnum(unsafe { strz::strz(entry) }.and_then(|t| unsafe { conv::argz(argz, len) }.and_then(|a| a.update(|b, base| cstring::argz_insert_
+crates/boundary/src/posix/s04_strings.rs	1016	argz_replace	strz	ret::errnum(unsafe { strz::strz(from) }.and_then(|f| unsafe { strz::strz(to) }.and_then(|t| unsafe { conv::argz(argz, len) }.and_then(|a| a.
+crates/boundary/src/posix/s04_strings.rs	1022	envz_entry	strz	ret::found(envz, unsafe { conv::buf(envz.cast(), len) }.and_then(|b| unsafe { strz::strz(name) }.map(|n| cstring::envz_entry(b, n))))
+crates/boundary/src/posix/s04_strings.rs	1028	envz_get	strz	ret::found(envz, unsafe { conv::buf(envz.cast(), len) }.and_then(|b| unsafe { strz::strz(name) }.map(|n| cstring::envz_get(b, n))))
+crates/boundary/src/posix/s04_strings.rs	1034	envz_add	strz	ret::errnum(unsafe { strz::strz(name) }.and_then(|n| unsafe { strz::strz_opt(value) }.and_then(|v| unsafe { conv::argz(envz, len) }.and_then
+crates/boundary/src/posix/s04_strings.rs	1046	envz_remove	strz	ret::unit(unsafe { strz::strz(name) }.and_then(|n| unsafe { conv::argz(envz, len) }.and_then(|a| a.update(|b, _| cstring::envz_remove(b, n))
+crates/boundary/src/posix/s04_strings.rs	1058	wcslen	wcsz	ret::must(unsafe { strz::wcsz(s) }.map(<[i32]>::len))
+crates/boundary/src/posix/s04_strings.rs	1070	wcscmp	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| bytes::compare_text(x, y))))
+crates/boundary/src/posix/s04_strings.rs	1076	wcscoll	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| locale::current().compare_wide(x, y))))
+crates/boundary/src/posix/s04_strings.rs	1082	wcscoll_l	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| locale::of(conv::addr(loc)).compare_wide(x, y))))
+crates/boundary/src/posix/s04_strings.rs	1088	__wcscoll_l	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| locale::of(conv::addr(loc)).compare_wide(x, y))))
+crates/boundary/src/posix/s04_strings.rs	1100	wcscasecmp	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| bytes::compare_text_by(x, y, locale::wlower(locale::curren
+crates/boundary/src/posix/s04_strings.rs	1106	wcscasecmp_l	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| bytes::compare_text_by(x, y, locale::wlower(locale::of(con
+crates/boundary/src/posix/s04_strings.rs	1112	__wcscasecmp_l	wcsz	ret::order(unsafe { strz::wcsz(a) }.and_then(|x| unsafe { strz::wcsz(b) }.map(|y| bytes::compare_text_by(x, y, locale::wlower(locale::of(con
+crates/boundary/src/posix/s04_strings.rs	1136	wcsxfrm	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::current().xfrm_wide_into(t, o), 
+crates/boundary/src/posix/s04_strings.rs	1142	wcsxfrm_l	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::of(conv::addr(loc)).xfrm_wide_in
+crates/boundary/src/posix/s04_strings.rs	1148	__wcsxfrm_l	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| cstring::xfrm_fill(n, unsafe { conv::dest(d) }, |o| locale::of(conv::addr(loc)).xfrm_wide_in
+crates/boundary/src/posix/s04_strings.rs	1154	wcschr	wcsz	ret::found(s, unsafe { strz::wcsz(s) }.map(|t| bytes::find_z(t, c)))
+crates/boundary/src/posix/s04_strings.rs	1160	wcsrchr	wcsz	ret::found(s, unsafe { strz::wcsz(s) }.map(|t| bytes::rfind_z(t, c)))
+crates/boundary/src/posix/s04_strings.rs	1166	wcschrnul	wcsz	ret::at(s, unsafe { strz::wcsz(s) }.map(|t| bytes::find_z_or_end(t, c)))
+crates/boundary/src/posix/s04_strings.rs	1173	wcsstr	wcsz	ret::found(h, unsafe { strz::wcsz(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+crates/boundary/src/posix/s04_strings.rs	1180	wcswcs	wcsz	ret::found(h, unsafe { strz::wcsz(n) }.and_then(|y| unsafe { strz::find_wcs(h, y) }))
+crates/boundary/src/posix/s04_strings.rs	1186	wcsspn	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| unsafe { strz::wcsz(set) }.map(|u| bytes::span(t, bytes::member_of(u)))))
+crates/boundary/src/posix/s04_strings.rs	1192	wcscspn	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| unsafe { strz::wcsz(set) }.map(|u| bytes::span(t, bytes::not_member_of(u)))))
+crates/boundary/src/posix/s04_strings.rs	1198	wcspbrk	wcsz	ret::found(s, unsafe { strz::wcsz(s) }.and_then(|t| unsafe { strz::wcsz(set) }.map(|u| bytes::find_any(t, bytes::member_of(u)))))
+crates/boundary/src/posix/s04_strings.rs	1204	wcscpy	wcsz	ret::same(d, unsafe { strz::wcsz(s) }.and_then(|t| cstring::copy_z(t, unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	1210	__wcscpy_chk	wcsz	ret::same(d, unsafe { strz::wcsz(s) }.and_then(|t| cstring::copy_z(t, unsafe { conv::dest_chk(d, destlen) })))
+crates/boundary/src/posix/s04_strings.rs	1216	wcpcpy	wcsz	ret::done(d, unsafe { strz::wcsz(s) }.and_then(|t| cstring::copy_z(t, unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	1222	__wcpcpy_chk	wcsz	ret::done(d, unsafe { strz::wcsz(s) }.and_then(|t| cstring::copy_z(t, unsafe { conv::dest_chk(d, destlen) })))
+crates/boundary/src/posix/s04_strings.rs	1252	wcscat	wcsz	ret::same(d, unsafe { strz::wcsz(d.cast_const()) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz(s) }.and_then(|t| cstring::cat_z(k, t,
+crates/boundary/src/posix/s04_strings.rs	1258	__wcscat_chk	wcsz	ret::same(d, unsafe { strz::wcsz(d.cast_const()) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz(s) }.and_then(|t| cstring::cat_z(k, t,
+crates/boundary/src/posix/s04_strings.rs	1264	wcsncat	wcsz	ret::same(d, unsafe { strz::wcsz(d.cast_const()) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz_n(s, n) }.and_then(|t| cstring::cat_z(
+crates/boundary/src/posix/s04_strings.rs	1270	__wcsncat_chk	wcsz	ret::same(d, unsafe { strz::wcsz(d.cast_const()) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz_n(s, n) }.and_then(|t| cstring::cat_z(
+crates/boundary/src/posix/s04_strings.rs	1276	wcslcpy	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| cstring::lcpy(t, n, unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	1282	__wcslcpy_chk	wcsz	ret::must(unsafe { strz::wcsz(s) }.and_then(|t| cstring::lcpy(t, conv::chk(n, destlen), unsafe { conv::dest(d) })))
+crates/boundary/src/posix/s04_strings.rs	1288	wcslcat	wcsz	ret::must(unsafe { strz::wcsz_n(d.cast_const(), n) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz(s) }.and_then(|t| cstring::lcat(k, t
+crates/boundary/src/posix/s04_strings.rs	1294	__wcslcat_chk	wcsz	ret::must(unsafe { strz::wcsz_n(d.cast_const(), conv::chk(n, destlen)) }.map(<[i32]>::len).and_then(|k| unsafe { strz::wcsz(s) }.and_then(|t
+crates/boundary/src/posix/s04_strings.rs	1300	wcsdup	wcsz	ret::null(unsafe { strz::wcsz(s) }.and_then(caller_alloc::dup_z))
+crates/boundary/src/posix/s04_strings.rs	1306	wcstok	wcsz	ret::ptr(ret::must(unsafe { strz::wcsz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::member_of(
+crates/boundary/src/posix/s05_ctype.rs	502	wctrans	strz	ret::ptr::<i32>(ret::must(ctype_tables::wctrans_of(unsafe { strz::strz(name) }, locale::current()))).cast_const()
+crates/boundary/src/posix/s05_ctype.rs	508	wctrans_l	strz	ret::ptr::<i32>(ret::must(ctype_tables::wctrans_of(unsafe { strz::strz(name) }, locale::of(conv::addr(loc))))).cast_const()
+crates/boundary/src/posix/s05_ctype.rs	514	__wctrans_l	strz	ret::ptr::<i32>(ret::must(ctype_tables::wctrans_of(unsafe { strz::strz(name) }, locale::of(conv::addr(loc))))).cast_const()
+crates/boundary/src/posix/s05_ctype.rs	520	wctype	strz	ret::must(ctype_tables::wctype_of(unsafe { strz::strz(name) }, locale::current()))
+crates/boundary/src/posix/s05_ctype.rs	526	wctype_l	strz	ret::must(ctype_tables::wctype_of(unsafe { strz::strz(name) }, locale::of(conv::addr(loc))))
+crates/boundary/src/posix/s05_ctype.rs	532	__wctype_l	strz	ret::must(ctype_tables::wctype_of(unsafe { strz::strz(name) }, locale::of(conv::addr(loc))))
+crates/boundary/src/posix/s06_multibyte.rs	277	iconv_open	strz	ret::addr_or_neg1(iconv::open(unsafe { strz::strz(tocode) }, unsafe { strz::strz(fromcode) }))
+crates/boundary/src/posix/s07_locale.rs	18	setlocale	strz_opt	ret::ptr(locale::setlocale_c(category, unsafe { strz::strz_opt(name) }))
+crates/boundary/src/posix/s07_locale.rs	24	newlocale	strz	ret::null(locale::newlocale_c(mask, unsafe { strz::strz(name) }, conv::addr(base)))
+crates/boundary/src/posix/s07_locale.rs	30	__newlocale	strz	ret::null(locale::newlocale_c(mask, unsafe { strz::strz(name) }, conv::addr(base)))
+crates/boundary/src/posix/s07_locale.rs	96	gettext	strz_opt	ret::ptr(catalog::gettext(conv::addr(msgid), unsafe { strz::strz_opt(msgid) }))
+crates/boundary/src/posix/s07_locale.rs	102	dgettext	strz_opt	ret::ptr(catalog::dcgettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, 5))
+crates/boundary/src/posix/s07_locale.rs	108	__dgettext	strz_opt	ret::ptr(catalog::dcgettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, 5))
+crates/boundary/src/posix/s07_locale.rs	114	dcgettext	strz_opt	ret::ptr(catalog::dcgettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, category))
+crates/boundary/src/posix/s07_locale.rs	120	__dcgettext	strz_opt	ret::ptr(catalog::dcgettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, category))
+crates/boundary/src/posix/s07_locale.rs	126	ngettext	strz_opt	ret::ptr(catalog::dcngettext(Ok(None), conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, conv::addr(msgid_plural), n, 5))
+crates/boundary/src/posix/s07_locale.rs	132	dngettext	strz_opt	ret::ptr(catalog::dcngettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, conv::addr(msgid_plural
+crates/boundary/src/posix/s07_locale.rs	138	dcngettext	strz_opt	ret::ptr(catalog::dcngettext(unsafe { strz::strz_opt(domain) }, conv::addr(msgid), unsafe { strz::strz_opt(msgid) }, conv::addr(msgid_plural
+crates/boundary/src/posix/s07_locale.rs	144	textdomain	strz_opt	ret::ptr(catalog::textdomain(unsafe { strz::strz_opt(name) }))
+crates/boundary/src/posix/s07_locale.rs	150	bindtextdomain	strz_opt	ret::ptr(catalog::bindtextdomain(unsafe { strz::strz_opt(domain) }, unsafe { strz::strz_opt(dir) }))
+crates/boundary/src/posix/s07_locale.rs	156	bind_textdomain_codeset	strz_opt	ret::ptr(catalog::bind_textdomain_codeset(unsafe { strz::strz_opt(domain) }, unsafe { strz::strz_opt(codeset) }))
+crates/boundary/src/posix/s07_locale.rs	164	catopen	strz	ret::addr_or_neg1(catalog::catopen(unsafe { strz::strz(name) }, flag))
+crates/boundary/src/posix/s07_locale.rs	182	niji_vstrfmon5	strz	ret::ssize(crate::monetary::vstrfmon(unsafe { conv::buf_mut(s.cast(), max) }, conv::addr(loc), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s08_numeric.rs	266	strtol_group	strz	ret::with_errno(with_group(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), l.thousands_sep(), locale::radix(l), l.grouping
+crates/boundary/src/posix/s08_numeric.rs	276	wcstol_group	wcsz	ret::with_errno(with_group(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), sep.get(..n).unwrap_or(&[]), &locale::wradix(l)
+crates/boundary/src/posix/s08_numeric.rs	287	strtof_group	strz	ret::with_errno(with_group(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), l.thousands_sep(), radix, l.grouping(), Grouped
+crates/boundary/src/posix/s08_numeric.rs	299	wcstof_group	wcsz	ret::with_errno(with_group(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), sep.get(..n).unwrap_or(&[]), &radix, l.grouping
+crates/boundary/src/posix/s08_numeric.rs	314	strtol_narrow	strz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, dialect))
+crates/boundary/src/posix/s08_numeric.rs	401	strtoul	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	407	strtoull	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	413	strtouq	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	419	strtoumax	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	425	strtoul_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	431	__strtoul_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	437	strtoull_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	443	__strtoull_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	452	__strtoul_internal	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	461	__strtoull_internal	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	467	__isoc23_strtoul	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	473	__isoc23_strtoull	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	479	__isoc23_strtoumax	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	485	__isoc23_strtoul_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	491	__isoc23_strtoull_l	strz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	497	wcstol	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	503	wcstoll	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	509	wcstoq	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	515	wcstoimax	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	521	wcstol_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	527	__wcstol_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	533	wcstoll_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	539	__wcstoll_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	548	__wcstol_internal	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	557	__wcstoll_internal	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	563	__isoc23_wcstol	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	569	__isoc23_wcstoll	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	575	__isoc23_wcstoimax	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	581	__isoc23_wcstol_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	587	__isoc23_wcstoll_l	wcsz	ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	593	wcstoul	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	599	wcstoull	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	605	wcstouq	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	611	wcstoumax	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	617	wcstoul_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	623	__wcstoul_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	629	wcstoull_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	635	__wcstoull_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	644	__wcstoul_internal	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	653	__wcstoull_internal	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
+crates/boundary/src/posix/s08_numeric.rs	659	__isoc23_wcstoul	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	665	__isoc23_wcstoull	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	671	__isoc23_wcstoumax	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	677	__isoc23_wcstoul_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	683	__isoc23_wcstoull_l	wcsz	ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
+crates/boundary/src/posix/s08_numeric.rs	689	atoi	strz	num_compat::atoi(ret::must(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s08_numeric.rs	695	atol	strz	num_compat::atol(ret::must(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s08_numeric.rs	701	atoll	strz	num_compat::atol(ret::must(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s08_numeric.rs	707	atof	strz	num_compat::atof(ret::must(unsafe { strz::strz(s) }), &CSys, locale::radix(locale::current()))
+crates/boundary/src/posix/s08_numeric.rs	740	strtod_long	strz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, radix))
+crates/boundary/src/posix/s08_numeric.rs	767	strtof_long	strz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), &CSys, radix))
+crates/boundary/src/posix/s08_numeric.rs	851	wcstod	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	857	wcstof64	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	863	wcstof32x	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	869	wcstod_l	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	875	__wcstod_l	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	881	wcstof64_l	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	887	wcstof32x_l	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	897	__wcstod_internal	wcsz	ret::with_errno(num_compat::strtod(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	903	wcstof	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	909	wcstof32	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	915	wcstof_l	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	921	__wcstof_l	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	927	wcstof32_l	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::of(conv:
+crates/boundary/src/posix/s08_numeric.rs	937	__wcstof_internal	wcsz	ret::with_errno(num_compat::strtof(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), &CSys, &locale::wradix(locale::current(
+crates/boundary/src/posix/s08_numeric.rs	959	niji_strtold_bits	strz	LdBits::from_bits(ret::with_errno(num_compat::strto_float(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), Format::F80, &CS
+crates/boundary/src/posix/s08_numeric.rs	965	niji_strtof128_bits	strz	F128Bits::from_bits(ret::with_errno(num_compat::strto_float(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), Format::F128, 
+crates/boundary/src/posix/s08_numeric.rs	971	niji_wcstold_bits	wcsz	LdBits::from_bits(ret::with_errno(num_compat::strto_float(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), Format::F80, &CS
+crates/boundary/src/posix/s08_numeric.rs	977	niji_wcstof128_bits	wcsz	F128Bits::from_bits(ret::with_errno(num_compat::strto_float(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), Format::F128, 
+crates/boundary/src/posix/s08_numeric.rs	983	strfromd	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, num_compat::fr
+crates/boundary/src/posix/s08_numeric.rs	989	strfromf64	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, num_compat::fr
+crates/boundary/src/posix/s08_numeric.rs	995	strfromf32x	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, num_compat::fr
+crates/boundary/src/posix/s08_numeric.rs	1001	strfromf	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, num_compat::fr
+crates/boundary/src/posix/s08_numeric.rs	1007	strfromf32	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, num_compat::fr
+crates/boundary/src/posix/s08_numeric.rs	1013	niji_strfroml_bits	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, Float::unpack(
+crates/boundary/src/posix/s08_numeric.rs	1019	niji_strfromf128_bits	strz	ret::int(unsafe { strz::strz(f) }.and_then(|t| unsafe { conv::buf_mut(buf.cast(), n) }.and_then(|b| num_compat::strfrom(b, t, Float::unpack(
+crates/boundary/src/posix/s08_numeric.rs	1146	a64l	strz	ret::must(unsafe { strz::strz(s) }.map(num::a64l))
+crates/boundary/src/posix/s10_math_gen.rs	4147	nan	strz	mret::pure(math::manip::nan_payload::<f64>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4153	nanf	strz	mret::pure(math::manip::nan_payload::<f32>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4159	niji_nanf128_bits	strz	mret::pure(math::manip::nan_payload::<math::F128>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4165	nanf32	strz	mret::pure(math::manip::nan_payload::<f32>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4171	nanf32x	strz	mret::pure(math::manip::nan_payload::<f64>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4177	nanf64	strz	mret::pure(math::manip::nan_payload::<f64>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4183	niji_nanf64x_bits	strz	mret::pure(math::manip::nan_payload::<math::F80>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s10_math_gen.rs	4189	niji_nanl_bits	strz	mret::pure(math::manip::nan_payload::<math::F80>(mret::nan_tag(ret::must(unsafe { strz::strz(x) }))))
+crates/boundary/src/posix/s12_stdio.rs	24	fopen	strz	ret::null(stdio::fopen(unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s12_stdio.rs	30	fopen64	strz	ret::null(stdio::fopen(unsafe { strz::path(path) }, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s12_stdio.rs	36	fdopen	strz	ret::null(stdio::fdopen(fd, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s12_stdio.rs	42	freopen	strz	ret::null(stdio::freopen(unsafe { strz::opt_path(path) }, unsafe { strz::strz(mode) }, conv::addr(fp)))
+crates/boundary/src/posix/s12_stdio.rs	48	freopen64	strz	ret::null(stdio::freopen(unsafe { strz::opt_path(path) }, unsafe { strz::strz(mode) }, conv::addr(fp)))
+crates/boundary/src/posix/s12_stdio.rs	262	fputs	strz	ret::count(stdio::fputs(unsafe { strz::strz(s) }, conv::addr(fp), Locking::Locked))
+crates/boundary/src/posix/s12_stdio.rs	268	fputs_unlocked	strz	ret::count(stdio::fputs(unsafe { strz::strz(s) }, conv::addr(fp), Locking::Unlocked))
+crates/boundary/src/posix/s12_stdio.rs	274	puts	strz	ret::count(stdio::puts(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s12_stdio.rs	464	fmemopen	strz	ret::null(stdio::fmemopen(conv::addr(buf), size, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s12_stdio.rs	472	niji_compat_fmemopen	strz	ret::null(stdio::fmemopen_2_2_5(conv::addr(buf), size, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s12_stdio.rs	483	fopencookie	strz	ret::null(stdio::fopencookie(conv::addr(cookie), unsafe { strz::strz(mode) }, functions))
+crates/boundary/src/posix/s12_stdio.rs	501	tempnam	strz_opt	ret::null(stdio::tempnam(unsafe { strz::strz_opt(dir) }, unsafe { strz::strz_opt(pfx) }))
+crates/boundary/src/posix/s12_stdio.rs	688	fputws	wcsz	ret::count(stdio::fputws(unsafe { strz::wcsz(ws) }, conv::addr(fp), Locking::Locked))
+crates/boundary/src/posix/s12_stdio.rs	694	fputws_unlocked	wcsz	ret::count(stdio::fputws(unsafe { strz::wcsz(ws) }, conv::addr(fp), Locking::Unlocked))
+crates/boundary/src/posix/s12_stdio.rs	926	niji_vfscanf4	strz	ret::int_or_eof(scanf::vfscanf(conv::addr(fp), scanf::flavour(flavour), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	932	niji_vsscanf4	strz	ret::int_or_eof(scanf::vsscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(flavour), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	938	niji_vfwscanf4	wcsz	ret::int_or_eof(scanf::vfwscanf(conv::addr(fp), scanf::flavour(flavour), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	944	niji_vswscanf4	wcsz	ret::int_or_eof(scanf::vswscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(flavour), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	950	vscanf	strz	ret::int_or_eof(scanf::vfscanf(0, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	956	vfscanf	strz	ret::int_or_eof(scanf::vfscanf(conv::addr(fp), scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	962	__vfscanf	strz	ret::int_or_eof(scanf::vfscanf(conv::addr(fp), scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	968	vsscanf	strz	ret::int_or_eof(scanf::vsscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	974	__vsscanf	strz	ret::int_or_eof(scanf::vsscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	980	vwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(0, scanf::flavour(0), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	986	vfwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(conv::addr(fp), scanf::flavour(0), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	992	vswscanf	wcsz	ret::int_or_eof(scanf::vswscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(0), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	998	__isoc99_vscanf	strz	ret::int_or_eof(scanf::vfscanf(0, scanf::flavour(1), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1004	__isoc99_vfscanf	strz	ret::int_or_eof(scanf::vfscanf(conv::addr(fp), scanf::flavour(1), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1010	__isoc99_vsscanf	strz	ret::int_or_eof(scanf::vsscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(1), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1016	__isoc99_vwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(0, scanf::flavour(1), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1022	__isoc99_vfwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(conv::addr(fp), scanf::flavour(1), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1028	__isoc99_vswscanf	wcsz	ret::int_or_eof(scanf::vswscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(1), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1034	__isoc23_vscanf	strz	ret::int_or_eof(scanf::vfscanf(0, scanf::flavour(2), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1040	__isoc23_vfscanf	strz	ret::int_or_eof(scanf::vfscanf(conv::addr(fp), scanf::flavour(2), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1046	__isoc23_vsscanf	strz	ret::int_or_eof(scanf::vsscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(2), unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1052	__isoc23_vwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(0, scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1058	__isoc23_vfwscanf	wcsz	ret::int_or_eof(scanf::vfwscanf(conv::addr(fp), scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1064	__isoc23_vswscanf	wcsz	ret::int_or_eof(scanf::vswscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1070	_IO_vfscanf	strz	let r = scanf::vfscanf(conv::addr(fp), scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap));
+crates/boundary/src/posix/s12_stdio.rs	1083	niji_vfprintf4	strz	ret::count(printf::vfprintf(conv::addr(fp), flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1089	niji_vdprintf4	strz	ret::count(printf::vdprintf(fd, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1095	niji_vsnprintf6	strz	ret::count(printf::vsnprintf(conv::addr(s), maxlen, flag, slen, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1101	niji_vasprintf4	strz	ret::count(printf::vasprintf(conv::var(strp), flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1107	niji_obstack_vprintf4	strz	ret::count(printf::obstack_vprintf(obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1113	niji_vfwprintf4	wcsz	ret::count(printf::vfwprintf(conv::addr(fp), flag, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1119	niji_vswprintf6	wcsz	ret::count(printf::vswprintf(conv::addr(s), maxlen, flag, slen, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1125	vprintf	strz	ret::count(printf::vfprintf(0, 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1131	vfprintf	strz	ret::count(printf::vfprintf(conv::addr(fp), 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1137	_IO_vfprintf	strz	ret::count(printf::vfprintf(conv::addr(fp), 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1143	__vprintf_chk	strz	ret::count(printf::vfprintf(0, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1149	__vfprintf_chk	strz	ret::count(printf::vfprintf(conv::addr(fp), flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1155	vdprintf	strz	ret::count(printf::vdprintf(fd, 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1161	__vdprintf_chk	strz	ret::count(printf::vdprintf(fd, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1167	vsprintf	strz	ret::count(printf::vsnprintf(conv::addr(s), usize::MAX, 0, usize::MAX, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1173	_IO_vsprintf	strz	ret::count(printf::vsnprintf(conv::addr(s), usize::MAX, 0, usize::MAX, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1179	__vsprintf_chk	strz	ret::count(printf::vsnprintf(conv::addr(s), usize::MAX, flag, slen, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1185	vsnprintf	strz	ret::count(printf::vsnprintf(conv::addr(s), maxlen, 0, usize::MAX, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1191	__vsnprintf	strz	ret::count(printf::vsnprintf(conv::addr(s), maxlen, 0, usize::MAX, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1197	__vsnprintf_chk	strz	ret::count(printf::vsnprintf(conv::addr(s), maxlen, flag, slen, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1203	vasprintf	strz	ret::count(printf::vasprintf(conv::var(strp), 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1209	__vasprintf_chk	strz	ret::count(printf::vasprintf(conv::var(strp), flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1215	obstack_vprintf	strz	ret::count(printf::obstack_vprintf(obs, 0, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1221	__obstack_vprintf_chk	strz	ret::count(printf::obstack_vprintf(obs, flag, unsafe { strz::strz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1227	vwprintf	wcsz	ret::count(printf::vfwprintf(0, 0, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1233	__vwprintf_chk	wcsz	ret::count(printf::vfwprintf(0, flag, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1239	vfwprintf	wcsz	ret::count(printf::vfwprintf(conv::addr(fp), 0, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1245	__vfwprintf_chk	wcsz	ret::count(printf::vfwprintf(conv::addr(fp), flag, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1251	vswprintf	wcsz	ret::count(printf::vswprintf(conv::addr(s), maxlen, 0, usize::MAX, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1257	__vswprintf_chk	wcsz	ret::count(printf::vswprintf(conv::addr(s), maxlen, flag, slen, unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
+crates/boundary/src/posix/s12_stdio.rs	1275	register_printf_modifier	wcsz	ret::int(unsafe { strz::wcsz(text) }.and_then(printf_registry::register_modifier).map(i64::from))
+crates/boundary/src/posix/s12_stdio.rs	1286	parse_printf_format	strz	ret::size0(printf::parse_format(unsafe { strz::strz(fmt) }, unsafe { conv::array_mut::<u32>(argtypes.cast(), conv::count_sz(n)) }))
+crates/boundary/src/posix/s13_filesystem.rs	815	versionsort	dirent_name	ret::order(unsafe { strz::dirent_name(a) }.and_then(|x| unsafe { strz::dirent_name(b) }.map(|y| bytes::compare_versions(x, y))))
+crates/boundary/src/posix/s13_filesystem.rs	821	versionsort64	dirent_name	ret::order(unsafe { strz::dirent_name(a) }.and_then(|x| unsafe { strz::dirent_name(b) }.map(|y| bytes::compare_versions(x, y))))
+crates/boundary/src/posix/s13_filesystem.rs	834	ftw	strz	ret::signed(unsafe { strz::strz(path) }.and_then(|p| conv::req(f).and_then(|f| walk_guarded(|st| fs_tree::ftw(&CSys, p, f, st)))).map(i64::f
+crates/boundary/src/posix/s13_filesystem.rs	840	ftw64	strz	ret::signed(unsafe { strz::strz(path) }.and_then(|p| conv::req(f).and_then(|f| walk_guarded(|st| fs_tree::ftw(&CSys, p, f, st)))).map(i64::f
+crates/boundary/src/posix/s13_filesystem.rs	846	nftw	strz	ret::signed(unsafe { strz::strz(path) }.and_then(|p| conv::req(f).and_then(|f| walk_guarded(|st| fs_tree::nftw(&CSys, p, f, flags, st)))).ma
+crates/boundary/src/posix/s13_filesystem.rs	852	nftw64	strz	ret::signed(unsafe { strz::strz(path) }.and_then(|p| conv::req(f).and_then(|f| walk_guarded(|st| fs_tree::nftw(&CSys, p, f, flags, st)))).ma
+crates/boundary/src/posix/s13_filesystem.rs	912	realpath	strz_opt	ret::null(dirtree::realpath(unsafe { strz::strz_opt(path) }, unsafe { conv::opt_buf_mut(resolved, PATH_MAX) }))
+crates/boundary/src/posix/s13_filesystem.rs	929	__realpath_chk	strz_opt	ret::null(dirtree::realpath(unsafe { strz::strz_opt(path) }, unsafe { conv::opt_buf_mut(resolved, resolvedlen.min(PATH_MAX)) }))
+crates/boundary/src/posix/s13_filesystem.rs	935	canonicalize_file_name	strz_opt	ret::null(dirtree::realpath(unsafe { strz::strz_opt(path) }, Ok(None)))
+crates/boundary/src/posix/s13_filesystem.rs	943	mkstemp	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, 0, 0))
+crates/boundary/src/posix/s13_filesystem.rs	949	mkstemp64	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, 0, 0))
+crates/boundary/src/posix/s13_filesystem.rs	955	mkostemp	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, 0, flags))
+crates/boundary/src/posix/s13_filesystem.rs	961	mkostemp64	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, 0, flags))
+crates/boundary/src/posix/s13_filesystem.rs	967	mkstemps	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, suffixlen, 0))
+crates/boundary/src/posix/s13_filesystem.rs	973	mkstemps64	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, suffixlen, 0))
+crates/boundary/src/posix/s13_filesystem.rs	979	mkostemps	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, suffixlen, flags))
+crates/boundary/src/posix/s13_filesystem.rs	985	mkostemps64	strz_mut	ret::fd(dirtree::mkostemps(unsafe { strz::strz_mut_z(template) }, suffixlen, flags))
+crates/boundary/src/posix/s13_filesystem.rs	991	mkdtemp	strz_mut	ret::this_or_null(template, dirtree::mkdtemp(unsafe { strz::strz_mut_z(template) }))
+crates/boundary/src/posix/s13_filesystem.rs	997	mktemp	strz_mut	ret::value_with(template, dirtree::mktemp(unsafe { strz::strz_mut_z(template) }))
+crates/boundary/src/posix/s13_filesystem.rs	1005	setmntent	strz	ret::null(mntent::setmntent(unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s13_filesystem.rs	1011	__setmntent	strz	ret::null(mntent::setmntent(unsafe { strz::path(file) }, unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s13_filesystem.rs	1034	addmntent	strz_opt	ret::zero_or_one(mntent::addmntent(conv::addr(fp), ent, &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }))
+crates/boundary/src/posix/s13_filesystem.rs	1050	hasmntopt	strz_opt	ret::null(mntent::hasmntopt(ent, unsafe { strz::strz_opt(opt) }, &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }))
+crates/boundary/src/posix/s13_filesystem.rs	1066	getfsspec	strz	ret::entry(mntent::lookup(unsafe { strz::strz(name) }, 0))
+crates/boundary/src/posix/s13_filesystem.rs	1072	getfsfile	strz	ret::entry(mntent::lookup(unsafe { strz::strz(name) }, 1))
+crates/boundary/src/posix/s15_sockets.rs	200	inet_pton	strz	ret::int(netaddr::pton(af, unsafe { strz::strz(src) }, |n| unsafe { conv::buf_mut(dst, n) }))
+crates/boundary/src/posix/s15_sockets.rs	212	inet_aton	strz	ret::int_must(netaddr::aton(unsafe { strz::strz(cp) }, inp))
+crates/boundary/src/posix/s15_sockets.rs	218	inet_addr	strz	ret::must(netaddr::inet_addr(unsafe { strz::strz(cp) }))
+crates/boundary/src/posix/s15_sockets.rs	224	inet_network	strz	ret::must(netaddr::network(unsafe { strz::strz(cp) }))
+crates/boundary/src/posix/s15_sockets.rs	250	inet_net_pton	strz	ret::int(netaddr::net_pton(af, unsafe { strz::strz(cp) }, unsafe { conv::buf_mut(buf, len) }))
+crates/boundary/src/posix/s15_sockets.rs	268	inet_nsap_addr	strz	netaddr::nsap_addr(unsafe { strz::strz(cp) }, unsafe { conv::buf_mut(buf.cast(), conv::nonneg(len)) })
+crates/boundary/src/posix/s15_sockets.rs	302	if_nametoindex	strz	ret::with_errno(netaddr::nametoindex(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s15_sockets.rs	475	ether_aton_r	strz	ret::null(netaddr::ether_aton_r(unsafe { strz::strz(asc) }, addr))
+crates/boundary/src/posix/s15_sockets.rs	481	ether_aton	strz	ret::null(netaddr::ether_aton(unsafe { strz::strz(asc) }))
+crates/boundary/src/posix/s15_sockets.rs	498	ether_line	strz	ret::int_must(netaddr::ether_line(unsafe { strz::strz(line) }, addr, |n| unsafe { conv::buf_mut(hostname.cast(), n) }))
+crates/boundary/src/posix/s15_sockets.rs	504	ether_hostton	strz	ret::int_must(netaddr::ether_hostton(unsafe { strz::strz(hostname) }, addr))
+crates/boundary/src/posix/s16_nameservices.rs	29	__nss_configure_lookup	strz	ret::zero(netdb::configure_lookup(unsafe { strz::strz(db) }, unsafe { strz::strz(spec) }))
+crates/boundary/src/posix/s16_nameservices.rs	80	niji_compat__gethtbyname	strz	ret::ptr(netdb::compat_gethtbyname2(unsafe { strz::strz(name) }, AF_INET))
+crates/boundary/src/posix/s16_nameservices.rs	87	niji_compat__gethtbyname2	strz	ret::ptr(netdb::compat_gethtbyname2(unsafe { strz::strz(name) }, af))
+crates/boundary/src/posix/s16_nameservices.rs	114	niji_compat_res_gethostbyname	strz	ret::ptr(netdb::compat_res_gethostbyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	121	niji_compat_res_gethostbyname2	strz	ret::ptr(netdb::compat_res_gethostbyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	137	getaddrinfo	strz_opt	netdb::getaddrinfo(unsafe { strz::strz_opt(node) }, unsafe { strz::strz_opt(service) }, hints, res)
+crates/boundary/src/posix/s16_nameservices.rs	161	gethostbyname	strz	ret::ptr(netdb::gethostbyname2(unsafe { strz::strz(name) }, AF_INET))
+crates/boundary/src/posix/s16_nameservices.rs	167	gethostbyname2	strz	ret::ptr(netdb::gethostbyname2(unsafe { strz::strz(name) }, af))
+crates/boundary/src/posix/s16_nameservices.rs	180	__nss_hostname_digits_dots	strz	crate::netaddr::digits_dots(unsafe { strz::strz(name) }, af, crate::netaddr::DigitsDots { resbuf, buffer, buffer_size, buflen, result, statu
+crates/boundary/src/posix/s16_nameservices.rs	186	gethostbyname_r	strz	netdb::gethostbyname2_r(unsafe { strz::strz(name) }, AF_INET, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result, h_errnop)
+crates/boundary/src/posix/s16_nameservices.rs	192	gethostbyname2_r	strz	netdb::gethostbyname2_r(unsafe { strz::strz(name) }, af, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result, h_errnop)
+crates/boundary/src/posix/s16_nameservices.rs	227	getnetbyname	strz	ret::ptr(netdb::getnetbyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	233	getnetbyname_r	strz	netdb::getnetbyname_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result, h_errnop)
+crates/boundary/src/posix/s16_nameservices.rs	278	herror	strz_opt	netdb::herror(unsafe { strz::strz_opt(s) })
+crates/boundary/src/posix/s16_nameservices.rs	291	getservbyname	strz	ret::null(netdb::getservbyname(unsafe { strz::strz(name) }, unsafe { strz::strz_opt(proto) }))
+crates/boundary/src/posix/s16_nameservices.rs	297	getservbyname_r	strz	netdb::getservbyname_r(unsafe { strz::strz(name) }, unsafe { strz::strz_opt(proto) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, res
+crates/boundary/src/posix/s16_nameservices.rs	303	getservbyport	strz_opt	ret::null(netdb::getservbyport(port, unsafe { strz::strz_opt(proto) }))
+crates/boundary/src/posix/s16_nameservices.rs	309	getservbyport_r	strz_opt	netdb::getservbyport_r(port, unsafe { strz::strz_opt(proto) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s16_nameservices.rs	338	getprotobyname	strz	ret::null(netdb::getprotobyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	344	getprotobyname_r	strz	netdb::getprotobyname_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s16_nameservices.rs	384	getrpcbyname	strz	ret::null(netdb::getrpcbyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	390	getrpcbyname_r	strz	netdb::getrpcbyname_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s16_nameservices.rs	430	setnetgrent	strz	netdb::setnetgrent(unsafe { strz::strz(group) })
+crates/boundary/src/posix/s16_nameservices.rs	452	innetgr	strz	netdb::innetgr(unsafe { strz::strz(group) }, unsafe { strz::strz_opt(host) }, unsafe { strz::strz_opt(user) }, unsafe { strz::strz_opt(domai
+crates/boundary/src/posix/s16_nameservices.rs	481	getaliasbyname	strz	ret::null(netdb::getaliasbyname(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s16_nameservices.rs	487	getaliasbyname_r	strz	netdb::getaliasbyname_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s16_nameservices.rs	564	__res_randomid	strz	resolv::query(resolv::Which::Thread, unsafe { strz::strz(dname) }, class, rtype, unsafe { conv::buf_mut(answer.cast(), conv::nonneg(anslen))
+crates/boundary/src/posix/s16_nameservices.rs	570	__res_randomid	strz	resolv::search(resolv::Which::Thread, unsafe { strz::strz(dname) }, class, rtype, unsafe { conv::buf_mut(answer.cast(), conv::nonneg(anslen)
+crates/boundary/src/posix/s16_nameservices.rs	576	__res_randomid	strz	resolv::querydomain(resolv::Which::Thread, unsafe { strz::strz(name) }, unsafe { strz::strz_opt(domain) }, class, rtype, unsafe { conv::buf_
+crates/boundary/src/posix/s16_nameservices.rs	588	__res_randomid	strz	resolv::mkquery(resolv::Which::Thread, op, unsafe { strz::strz(dname) }, class, rtype, unsafe { conv::buf(data.cast(), conv::nonneg(datalen)
+crates/boundary/src/posix/s16_nameservices.rs	601	__res_randomid	strz	resolv::query(resolv::Which::Caller(unsafe { conv::buf_mut(statep.cast(), STATE) }), unsafe { strz::strz(dname) }, class, rtype, unsafe { co
+crates/boundary/src/posix/s16_nameservices.rs	607	__res_randomid	strz	resolv::search(resolv::Which::Caller(unsafe { conv::buf_mut(statep.cast(), STATE) }), unsafe { strz::strz(dname) }, class, rtype, unsafe { c
+crates/boundary/src/posix/s16_nameservices.rs	613	__res_randomid	strz	resolv::querydomain(resolv::Which::Caller(unsafe { conv::buf_mut(statep.cast(), STATE) }), unsafe { strz::strz(name) }, unsafe { strz::strz_
+crates/boundary/src/posix/s16_nameservices.rs	625	__res_randomid	strz	resolv::mkquery(resolv::Which::Caller(unsafe { conv::buf_mut(statep.cast(), STATE) }), op, unsafe { strz::strz(dname) }, class, rtype, unsaf
+crates/boundary/src/posix/s16_nameservices.rs	641	__res_nameinquery	strz	resolv::nameinquery(unsafe { strz::strz(name) }, rtype, class, conv::addr(buf), conv::addr(eom))
+crates/boundary/src/posix/s16_nameservices.rs	652	__hostalias	strz	core::ptr::with_exposed_provenance(resolv::hostalias(None, unsafe { strz::strz(name) }, None))
+crates/boundary/src/posix/s16_nameservices.rs	658	__res_hostalias	strz	core::ptr::with_exposed_provenance(resolv::hostalias(resolv::state_options(unsafe { conv::buf_mut(statep.cast(), STATE) }), unsafe { strz::s
+crates/boundary/src/posix/s16_nameservices.rs	694	__niji_resolv_pfcode	strz	resolv::check(unsafe { strz::strz(dn) }, Check::Host)
+crates/boundary/src/posix/s16_nameservices.rs	700	__niji_resolv_pfcode	strz	resolv::check(unsafe { strz::strz(dn) }, Check::Owner)
+crates/boundary/src/posix/s16_nameservices.rs	706	__niji_resolv_pfcode	strz	resolv::check(unsafe { strz::strz(dn) }, Check::Mail)
+crates/boundary/src/posix/s16_nameservices.rs	712	__niji_resolv_pfcode	strz	resolv::check(unsafe { strz::strz(dn) }, Check::Domain)
+crates/boundary/src/posix/s16_nameservices.rs	725	__niji_resolv_pfcode	strz	resolv::dn_comp(unsafe { strz::strz(exp_dn) }, conv::addr(comp_dn), length, conv::addr(dnptrs), conv::addr(lastdnptr))
+crates/boundary/src/posix/s16_nameservices.rs	747	__dn_count_labels	strz	resolv::count_labels(unsafe { strz::strz(name) })
+crates/boundary/src/posix/s16_nameservices.rs	759	ns_name_pton	strz	resolv::name_pton(unsafe { strz::strz(src) }, unsafe { conv::buf_mut(dst.cast(), dstsiz) })
+crates/boundary/src/posix/s16_nameservices.rs	782	ns_name_compress	strz	resolv::name_compress(unsafe { strz::strz(src) }, conv::addr(dst), dstsiz, conv::addr(dnptrs), conv::addr(lastdnptr))
+crates/boundary/src/posix/s16_nameservices.rs	804	ns_samename	strz	resolv::samename(unsafe { strz::strz(a) }, unsafe { strz::strz(b) })
+crates/boundary/src/posix/s16_nameservices.rs	810	ns_samedomain	strz	resolv::samedomain(unsafe { strz::strz(a) }, unsafe { strz::strz(b) })
+crates/boundary/src/posix/s16_nameservices.rs	816	ns_subdomain	strz	resolv::subdomain(unsafe { strz::strz(a) }, unsafe { strz::strz(b) })
+crates/boundary/src/posix/s16_nameservices.rs	822	ns_makecanon	strz	resolv::makecanon(unsafe { strz::strz(src) }, unsafe { conv::buf_mut(dst.cast(), dstsize) })
+crates/boundary/src/posix/s16_nameservices.rs	851	ns_sprintrr	strz_opt	resolv::sprintrr(handle, rr, unsafe { strz::strz_opt(name_ctx) }, unsafe { strz::strz_opt(origin) }, unsafe { conv::buf_mut(buf.cast(), bufl
+crates/boundary/src/posix/s16_nameservices.rs	857	ns_sprintrrf	strz	resolv::sprintrrf(unsafe { conv::buf(msg.cast(), msglen) }, unsafe { strz::strz(name) }, class, rtype, ttl, conv::addr(rdata), rdlen, unsafe
+crates/boundary/src/posix/s16_nameservices.rs	911	ns_parse_ttl	strz	resolv::parse_ttl(unsafe { strz::strz(src) }, dst)
+crates/boundary/src/posix/s16_nameservices.rs	917	ns_datetosecs	strz	resolv::datetosecs(unsafe { strz::strz(cp) }, errp)
+crates/boundary/src/posix/s16_nameservices.rs	929	__b64_pton	strz	resolv::b64_pton(unsafe { strz::strz(src) }, unsafe { conv::opt_buf_mut(target.cast(), targsize) })
+crates/boundary/src/posix/s16_nameservices.rs	935	__loc_aton	strz	resolv::loc_aton(unsafe { strz::strz(ascii) }, unsafe { conv::buf_mut(binary.cast(), 16) })
+crates/boundary/src/posix/s16_nameservices.rs	977	__sym_ston	strz	resolv::sym_ston(conv::addr(syms), unsafe { strz::strz(name) }, success)
+crates/boundary/src/posix/s17_users.rs	169	getpwnam	strz	ret::null(users::pw_by(unsafe { strz::strz(name) }.map(Key::Name)))
+crates/boundary/src/posix/s17_users.rs	180	getpwnam_r	strz	users::pw_by_r(unsafe { strz::strz(name) }.map(Key::Name), out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	192	putpwent	strz_opt	ret::zero(users::putpwent(p, conv::addr(stream), &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }))
+crates/boundary/src/posix/s17_users.rs	236	getgrnam	strz	ret::null(users::gr_by(unsafe { strz::strz(name) }.map(Key::Name)))
+crates/boundary/src/posix/s17_users.rs	247	getgrnam_r	strz	users::gr_by_r(unsafe { strz::strz(name) }.map(Key::Name), out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	259	putgrent	strz_opt	ret::zero(users::putgrent(g, conv::addr(stream), &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }, &|a| unsafe { conv::
+crates/boundary/src/posix/s17_users.rs	265	getgrouplist	strz	users::getgrouplist(unsafe { strz::strz(user) }, group, ngroups, |n| unsafe { conv::array_mut::<u32>(groups.cast(), conv::count_sz(n)) })
+crates/boundary/src/posix/s17_users.rs	305	sgetspent	strz	ret::null(users::SHADOW.text(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s17_users.rs	311	sgetspent_r	strz	users::SHADOW.text_r(unsafe { strz::strz(s) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	317	getspnam	strz	ret::null(users::sp_by(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s17_users.rs	323	getspnam_r	strz	users::sp_by_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	329	putspent	strz_opt	ret::zero(users::putspent(p, conv::addr(stream), &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }))
+crates/boundary/src/posix/s17_users.rs	377	sgetsgent	strz	ret::null(users::GSHADOW.text(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s17_users.rs	383	sgetsgent_r	strz	users::GSHADOW.text_r(unsafe { strz::strz(s) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	389	getsgnam	strz	ret::null(users::sg_by(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s17_users.rs	395	getsgnam_r	strz	users::sg_by_r(unsafe { strz::strz(name) }, out, unsafe { conv::buf_mut(buf.cast(), buflen) }, result)
+crates/boundary/src/posix/s17_users.rs	401	putsgent	strz_opt	ret::zero(users::putsgent(g, conv::addr(stream), &|a| unsafe { strz::strz_opt(core::ptr::with_exposed_provenance(a)) }, &|a| unsafe { conv::
+crates/boundary/src/posix/s17_users.rs	409	initgroups	strz	ret::zero(users::initgroups(unsafe { strz::strz(user) }, group))
+crates/boundary/src/posix/s17_users.rs	444	getpass	strz	ret::null(users::getpass(unsafe { strz::strz(prompt) }))
+crates/boundary/src/posix/s17_users.rs	501	utmpname	strz	ret::zero(users::utmpname(unsafe { strz::strz(file) }))
+crates/boundary/src/posix/s17_users.rs	507	updwtmp	strz	ret::errno_only(users::updwtmp(unsafe { strz::strz(file) }, rec))
+crates/boundary/src/posix/s17_users.rs	543	utmpxname	strz	ret::zero(users::utmpname(unsafe { strz::strz(file) }))
+crates/boundary/src/posix/s17_users.rs	549	updwtmpx	strz	ret::errno_only(users::updwtmp(unsafe { strz::strz(file) }, rec))
+crates/boundary/src/posix/s17_users.rs	585	logout	strz	users::logout(unsafe { strz::strz(line) })
+crates/boundary/src/posix/s17_users.rs	591	logwtmp	strz	ret::errno_only(users::logwtmp(unsafe { strz::strz(line) }, unsafe { strz::strz(name) }, unsafe { strz::strz(host) }))
+crates/boundary/src/posix/s18_processes.rs	356	popen	strz	ret::null(spawn::popen(conv::addr(command), unsafe { strz::strz(mode) }))
+crates/boundary/src/posix/s19_terminals.rs	198	getttynam	strz	ret::null(terminal::getttynam(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s20_signals.rs	310	psignal	strz_opt	unsafe { strz::strz_opt(s) }.map_or((), |p| psignal_stream(sig, p))
+crates/boundary/src/posix/s20_signals.rs	341	psiginfo	strz_opt	unsafe { strz::strz_opt(s) }.ok().zip(info).map_or((), |(p, i)| signal_compat::psiginfo(i, p, psiginfo_direct))
+crates/boundary/src/posix/s22_threads.rs	434	pthread_setname_np	strz	ret::errnum(pthread::setname(thread, unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s22_threads.rs	1231	niji_sem_open4	strz	ret::null(sync::sem_open(unsafe { strz::strz(name) }, oflag, mode, value))
+crates/boundary/src/posix/s22_threads.rs	1242	sem_unlink	strz	ret::zero(sync::sem_unlink(unsafe { strz::strz(name) }))
+crates/boundary/src/posix/s23_time.rs	321	strftime	strz	ret::size0(timefmt::strftime(unsafe { conv::buf_mut(s.cast(), max) }, unsafe { strz::strz(fmt) }, tm, locale::view()))
+crates/boundary/src/posix/s23_time.rs	327	strftime_l	strz	ret::size0(timefmt::strftime(unsafe { conv::buf_mut(s.cast(), max) }, unsafe { strz::strz(fmt) }, tm, locale::view_of(conv::addr(loc))))
+crates/boundary/src/posix/s23_time.rs	333	__strftime_l	strz	ret::size0(timefmt::strftime(unsafe { conv::buf_mut(s.cast(), max) }, unsafe { strz::strz(fmt) }, tm, locale::view_of(conv::addr(loc))))
+crates/boundary/src/posix/s23_time.rs	339	wcsftime	wcsz	ret::size0(timefmt::wcsftime(unsafe { conv::wide_mut(s, max) }, unsafe { strz::wcsz(fmt) }, tm, locale::current()))
+crates/boundary/src/posix/s23_time.rs	345	wcsftime_l	wcsz	ret::size0(timefmt::wcsftime(unsafe { conv::wide_mut(s, max) }, unsafe { strz::wcsz(fmt) }, tm, locale::of(conv::addr(loc))))
+crates/boundary/src/posix/s23_time.rs	351	__wcsftime_l	wcsz	ret::size0(timefmt::wcsftime(unsafe { conv::wide_mut(s, max) }, unsafe { strz::wcsz(fmt) }, tm, locale::of(conv::addr(loc))))
+crates/boundary/src/posix/s23_time.rs	357	strptime	strz	ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
+crates/boundary/src/posix/s23_time.rs	363	strptime_l	strz	ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::strz(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc))))
+crates/boundary/src/posix/s23_time.rs	369	getdate	strz	ret::ptr(timefmt::getdate(unsafe { strz::strz(s) }))
+crates/boundary/src/posix/s23_time.rs	375	getdate_r	strz	timefmt::getdate_r(unsafe { strz::strz(s) }, res)
+crates/boundary/src/posix/s25_ipc.rs	195	shm_open	strz	ret::fd(unsafe { strz::strz(name) }.and_then(|n| ipc::shm_open(&CSys, mqueue::shm_dir(), n, conv::bits(oflag), mode)))
+crates/boundary/src/posix/s25_ipc.rs	201	shm_unlink	strz	ret::zero(unsafe { strz::strz(name) }.and_then(|n| ipc::shm_unlink(&CSys, mqueue::shm_dir(), n)))
+crates/boundary/src/posix/s26_syslog.rs	34	niji_vsyslog4	strz	syslog::vsyslog(pri, flag, unsafe { strz::strz(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s26_syslog.rs	40	vsyslog	strz	syslog::vsyslog(pri, 0, unsafe { strz::strz(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s26_syslog.rs	46	__vsyslog_chk	strz	syslog::vsyslog(pri, flag, unsafe { strz::strz(fmt) }, conv::addr(ap))
+crates/boundary/src/posix/s27_dynlink.rs	295	niji_dl_open	strz	let name = if file.is_null() { &[][..] } else { unsafe { crate::strz::strz(file.cast()) }.unwrap_or(&[]) };
