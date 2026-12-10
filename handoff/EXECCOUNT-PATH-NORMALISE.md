@@ -24,14 +24,14 @@ The other two-tree tools:
 - `wl_count.sh` and `wl_percall.sh` take both sides from `~/wl/products/<40-hex sha>[-release][-dyn]` with one
   profile and one link per run, so the paths have equal length by construction.
 
-## Proof (shiki, tree 611a2680a, fast products, ASLR off, 101 runs)
+## Proof (shiki, the branch head: next 611a2680a plus this note, fast products, ASLR off, 101 runs)
 
-- `execcount-path-normalise-demo-pair` (rc 0): libniji products copied to `/dev/shm/.../p` (42 bytes) and
+- `execcount-path-normalise-demo-pair-4` (rc 0; same figures in the earlier `-demo-pair`, `-2`, `-3`): libniji products copied to `/dev/shm/.../p` (42 bytes) and
   `.../p0123456789abcdef` (58 bytes, +16), plus `.../q` (42 bytes):
   - single runs: p 149,112, long 149,483 (+371; the lines show `libpath_len 42/58 interp_len 48/64`), q 149,112;
   - `--pair p long`: `execcount: refused: the LD_LIBRARY_PATH lengths differ (42 and 58 bytes)`, rc 6;
   - `--pair p q`: A 149,112 = B 149,112 (min and median), rc 0.
-- `execcount-path-normalise-gate` (rc 0): `cargo test -p xtask --test snapshot_validate -- execcount`; the counting
+- `execcount-path-normalise-gate-3` (rc 0): `cargo xtask affected --run` (`affected: ok`), then `cargo test -p xtask --test snapshot_validate -- execcount`; the counting
   part ran (it was not skipped).
 
 ## Open (not this story's)
