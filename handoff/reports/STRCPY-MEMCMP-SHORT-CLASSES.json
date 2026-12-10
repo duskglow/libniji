@@ -1,7 +1,7 @@
 {"task": "STRCPY-MEMCMP-SHORT-CLASSES",
  "result": "strcpy/stpcpy_80 87 -> 46 instr/call on Skylake-SP (glibc 41; ~44 expected with the folded entry test, sky-after-5 pending), no strcpy_8..63 row slower; plants 10/10 caught after closing three test gaps; strncpy/stpncpy 5-48 and memcmp/bcmp head-differs moved to the post-series list (coordinator #9945); Zen 1 and Ivy Bridge not measured",
  "branch": "task/strcpy-memcmp-short-classes",
- "head": "124ebb0ee",
+ "head": "119674282",
  "jobs": [{"host": "mei", "label": "strcpy-memcmp-short-classes-gate-4"},
           {"host": "mei", "label": "strcpy-memcmp-short-classes-startup-3"},
           {"host": "mei", "label": "strcpy-memcmp-short-classes-sky-after-5"},
@@ -12,7 +12,7 @@
                    "Plant sc-shll (deleting one shll in the strcpy section) made gas refuse `.size niji_machine_strcpy` as not constant; unexplained, the shipped code does not trip it.",
                    "Zen 1 (keke) and Ivy Bridge (timing host) counts not run: keke needs the coordinator's leave, Ivy Bridge a booking.",
                    "Superseded on older heads: gate, gate-2, gate-3 (stopped when tests changed), startup, plants..plants-4, sky-after..sky-after-3; startup-2 and sky-after-4 never started."],
- "refused": ["cat >> plan/07-decisions/... <<'EOF' (heredoc, hook policy; done with the Edit tool)"],
+ "refused": ["cat >> plan/07-decisions/... <<'EOF' (heredoc, hook policy; the row was then made record D-4.73, the register being train-owned)"],
  "impact": [{"kind": "perf", "what": "strcpy_80 and stpcpy_80 per call, Skylake-SP (after = classes alone, sky-after-2)", "before": 87, "after": 46, "unit": "instr/call", "measured": true},
             {"kind": "perf", "what": "strcpy_16 / strcpy_40 per call, Skylake-SP", "before": 35, "after": 33, "unit": "instr/call", "measured": true},
             {"kind": "coverage", "what": "strcpy/stpcpy guarded-page test on both scan levels; NULL source S6 abort test", "before": null, "after": null, "unit": null, "measured": true}]}
