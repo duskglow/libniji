@@ -951,8 +951,8 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `/etc/ld.so.preload`, then per object searched (libc and the libraries) up to three
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
-        skip_note::bounded(&format!("dynamic {name}, system calls besides openat"), rest as u64, bound as u64, "");
-        skip_note::bounded(&format!("dynamic {name}, openat"), opens as u64, open_bound as u64, "");
+        skip_note::bounded(&format!("dynamic {name}, system calls besides openat"), u64::try_from(rest).unwrap_or(u64::MAX), u64::try_from(bound).unwrap_or(u64::MAX), "");
+        skip_note::bounded(&format!("dynamic {name}, openat"), u64::try_from(opens).unwrap_or(u64::MAX), u64::try_from(open_bound).unwrap_or(u64::MAX), "");
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
