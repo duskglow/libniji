@@ -222,6 +222,3 @@ niji_legacy::intl::R_NEXT
 niji_legacy::intl::R_PREV
 niji_legacy::intl::Host::language::LANGUAGE
 niji_legacy::intl::RESOLVED
-# LIBC-DATA-STARTUP-PAGES (D-X.224): getopt's state, written by the first getopt/getopt_long call, which most
-# programs make at start (a dynamic `ls --version` faulted on its `.data` page once relocation no longer did).
-niji_boundary::options::NEXT
