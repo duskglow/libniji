@@ -1,0 +1,10 @@
+# HOT-TRACER-INT3-2 (rerun of HOT-TRACER-INT3's plants on the final head): the tracer's one-shot set as its own int3 bytes (tools/hottext/trace_gdb.py, TRACE-INT3). Each
+# plant runs regen.sh, the build's trace (every probe and page_faults mode, with canon_host.sh's redirection, the
+# fork modes into the child), against the trace products of this tree's build copied to RAM on keke
+# (target/product/fast/trace -> /dev/shm/claude/HOT-TRACER-INT3-2/prod). regen.sh fails on a failed trace and on its
+# own checks (a library function a probe names that never ran).
+int3-arm-nothing | tools/hottext/trace_gdb.py | lit:        inf.write_memory(addr, INT3) ==>         pass | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3-2/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3-2/prod | msg:never ran|trace_gdb: |regen:
+int3-no-rewind | tools/hottext/trace_gdb.py | lit:    gdb.execute("set $pc = %d" % at) ==> | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3-2/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3-2/prod | msg:never ran|trace_gdb: |regen:
+int3-byte-not-restored | tools/hottext/trace_gdb.py | lit:        inf.write_memory(at, ARMED.pop(at)) ==>         ARMED.pop(at) | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3-2/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3-2/prod | msg:trapped twice
+int3-fork-parent-armed | tools/hottext/trace_gdb.py | lit:        inf.write_memory(addr, b) ==>         pass | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3-2/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3-2/prod | msg:fork parent keeps
+int3-no-fork-catch | tools/hottext/trace_gdb.py | lit:    for kind in ("fork", "vfork"): ==>     for kind in (): | d=$(mktemp -d /dev/shm/claude/HOT-TRACER-INT3-2/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/regen.sh . --products /dev/shm/claude/HOT-TRACER-INT3-2/prod | msg:never forked

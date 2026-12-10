@@ -51,5 +51,15 @@ a fresh inferior per run) changes the lists: a RULING under GATE-HONEST-METRICS 
 ## Not to redo
 The identity proof and the counts above. counts.sh re-runs both (`counts.sh old|new`).
 
+## HOT-TRACER-INT3-2 (continuation, branch task/hot-tracer-int3-2)
+
+The last run's only red (handback-check on 655c3cf5b: plan/07-decisions/s26-29.md, a train-owned view, was edited)
+was already fixed at a3f31ed6f (view restored to the merge base, D-27.116 written as records/decisions/D-27/D-27.116.toml).
+No code changed in this run. Clippy and `cargo xtask static` on the inherited head: clean (keke, role n1). The gate and
+the same 5 plants (handoff/HOT-TRACER-INT3-2-plants.txt, products in /dev/shm/claude/HOT-TRACER-INT3-2/prod on keke)
+were rerun on the final head: labels hot-tracer-int3-2-gate, hot-tracer-int3-2-plants. Ruling #10394 applied: keep
+identity (the fork child is followed in the first class run only); following it in every class is its own story.
+
 ## Exact next step
-Land after the gate and plants on the final head are green.
+Land after the gate and plants on the final head are green. Owed (ruling #10394): a separate story that follows the
+fork child in every class run, judged by start-up faults and counts.
