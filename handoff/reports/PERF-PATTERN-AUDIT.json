@@ -18,7 +18,7 @@
     "Clean: signed strtol/atoi (flat, 60 below glibc), sscanf %d (flat; glibc grows 76 per 1000 bytes), strstr, wcsstr, strcmp, getenv (17 vs 40 per 1000 entries), localtime_r"
   ],
   "refused": [
-    "cd /home/claude/w/.scratch/PERF-PATTERN-AUDIT && python3 - <<'EOF' ... (heredoc hook; my error, rules forbid heredocs)",
+    "cd ~/w/.scratch/PERF-PATTERN-AUDIT && python3 - <<'EOF' ... (heredoc hook; my error, rules forbid heredocs)",
     "ssh keke '~/bin/jobrun --script ~/work/PERF-PATTERN-AUDIT/run.sh ppa-counts counts' < run.sh (jobrun: label must start with the story id; rerun with the required label perf-pattern-audit-counts)"
   ],
   "impact": [
