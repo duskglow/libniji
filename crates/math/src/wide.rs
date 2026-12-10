@@ -127,7 +127,7 @@ fn exp_special<F: Float>(x: F, neg_inf_is_minus_one: bool, zero_is_x: bool) -> R
 /// (EMAX + PREC + 2)·ln 2, a factor 4 beyond that half. About 11401.6 for x87 `long double` (smallest
 /// subnormal 2^-16445) and 11435.7 for `_Float128` (2^-16494, whose subnormals reach e^-11433:
 /// the x87 cut-off would flush them).
-fn exp_limit<F: Float>() -> f64 {
+pub(crate) fn exp_limit<F: Float>() -> f64 {
     f64::from(F::EMAX + F::PREC as i32 + 2) * core::f64::consts::LN_2
 }
 
@@ -413,23 +413,21 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     if a.neg && !y_int {
         return elem::domain();
     }
-    let vy = value(&b);
+    // The exactly computable cases: y = 1, −1 and 1/2 read from y's odd part (no 384-bit value).
     let one_mp = Mp::from_i64(1);
-    // The exactly computable cases.
-    if vy == one_mp {
-        return (x, Status::OK);
-    }
-    if vy == one_mp.neg() {
-        let (v, st) = fused::div::<F, F>(one(false), x, mode);
-        return (v, float::range_errno(v, st));
-    }
-    if vy == one_mp.ldexp(-1) {
-        return fused::sqrt::<F, F>(float::with_sign(x, false), mode);
+    match odd_part(&b) {
+        (1, 0) if b.neg => {
+            let (v, st) = fused::div::<F, F>(one(false), x, mode);
+            return (v, float::range_errno(v, st));
+        }
+        (1, 0) => return (x, Status::OK),
+        (1, -1) if !b.neg => return fused::sqrt::<F, F>(float::with_sign(x, false), mode),
+        _ => {}
     }
     let (odd, e) = odd_part(&ax);
     if odd == 1 {
         // A power of two: 2^(e·y) is exact when e·y is an integer.
-        let p = Mp::from_i64(e).mul(vy);
+        let p = Mp::from_i64(e).mul(value(&b));
         if p.exp <= 40 && p.frac().is_zero() {
             let k = p.round_i64();
             return exact(signed(one_mp.ldexp(k), neg), mode);
@@ -438,8 +436,19 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     if let Some(r) = exact_power::<F>(&ax, &b, neg, mode) {
         return r;
     }
-    // The general case: e^(y·ln|x|).
-    let z = mp::ln_atanh(value(&ax)).mul(vy);
+    // The general case: e^(y·ln|x|), on the cores (x87) and else, or when their test refuses, in
+    // the 384-bit arithmetic.
+    if wide_core::serves::<F>() {
+        if let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
+            return r;
+        }
+    }
+    pow_mp(&ax, &b, neg, mode)
+}
+
+/// `pow`'s general case in the 384-bit arithmetic: `_Float128`'s route and the cores' fallback.
+pub(crate) fn pow_mp<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding) -> (F, Status) {
+    let z = mp::ln_atanh(value(ax)).mul(value(b));
     let zf = z.to_f64();
     if zf > exp_limit::<F>() {
         return elem::overflow(neg, mode);
@@ -452,6 +461,47 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
         return near_one(neg, !z.neg, mode);
     }
     approx(signed(mp::exp(z), neg), mode)
+}
+
+/// `pow`'s general case on the cores (D-10.138): `±e^z`, `z = y·ln|x|` from L and one product,
+/// then E on the 128-bit `z`; `None` sends the caller to the 384-bit route. `|x| != 1` and `y` are
+/// finite and nonzero, the exact cases are settled. Bound: L `2^-103.2` and the product `2^-126`
+/// relative make `z` within `|z|·2^-103.19` absolute, which E passes on as a relative error of the
+/// result (`e^d − 1` within `|d|·(1 + 2^-80)`), plus E's own `2^-110.3`: for `|z| < 2^k`, `2^(k −
+/// 103.18) + 2^-110.3` relative, below `2^(k + 25) + 2^18` units of the result's last place (its
+/// 128-bit significand at least `2^127`). The error of `L` is amplified by `|z|`: a fixed bound
+/// would hold only for `|z| < 2^11`.
+fn pow_on_cores<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding) -> Option<(F, Status)> {
+    let z = pow_z(ax, b);
+    let k = z.e + 128; // |z| < 2^k
+    if k <= -67 {
+        // |z| < 2^-67 (true |z| below 2^-66.9): e^z lies within a quarter of the last place of 1.
+        return Some(near_one(neg, !z.neg, mode));
+    }
+    // |z| beyond exp_limit (11401.7 for x87, below 2^14): the result is ±∞ or rounds from below
+    // half the smallest subnormal. z's error (2^-89 absolute at most) cannot move it across.
+    // k = 14: |z| = (m/2^64)·2^-50.
+    if k > 14 || (k == 14 && ((z.m >> 64) as u64 as f64) * (1.0 / (1u64 << 50) as f64) > exp_limit::<F>()) {
+        return Some(if z.neg { elem::underflow(neg, mode) } else { elem::overflow(neg, mode) });
+    }
+    let r = wide_core::exp(z)?; // 2^-67 <= |z| < 2^14
+    if r.e + 127 > F::EMAX {
+        // r >= 2^(EMAX + 1): the exact result is above (1 − 2^-89) of that, beyond the largest
+        // finite value (1 − 2^-PREC of it).
+        return Some(elem::overflow(neg, mode));
+    }
+    wide_core::round_within::<F>(r.signed(neg), mode, pow_err(z))
+}
+
+/// `z = y·ln|x|` of [`pow_on_cores`] (L, then one product), within `|z|·2^-103.19`.
+pub(crate) fn pow_z(ax: &Num, b: &Num) -> V {
+    wide_core::mul(wide_core::ln(ax), wide_core::of(b))
+}
+
+/// The bound of `e^z` from [`pow_z`] and E, in units of the result's last place (see
+/// [`pow_on_cores`]), for `|z| < 2^14`.
+pub(crate) fn pow_err(z: V) -> u64 {
+    (1u64 << (z.e + 128 + 25).max(0)) + (1 << 18) + 4
 }
 
 /// `|x|^y` when it is a dyadic number of at most 128 significant bits (exactly representable or
@@ -1006,6 +1056,11 @@ mod tests {
         assert_eq!(pow(f80(9.0), f80(1.5), Rounding::Down), (f80(27.0), Status::OK));
         assert_eq!(pow(f80(-3.0), f80(3.0), Rounding::Up), (f80(-27.0), Status::OK));
         assert_eq!(pow(f80(16.0), f80(0.75), Rounding::Up), (f80(8.0), Status::OK));
+        // y = 1, −1 and 1/2 read from y's odd part: −1/2 is none of them.
+        assert_eq!(pow(f80(-2.5), f80(1.0), n), (f80(-2.5), Status::OK));
+        assert_eq!(pow(f80(-8.0), f80(-1.0), n), (f80(-0.125), Status::OK));
+        assert_eq!(pow(f80(16.0), f80(-0.5), n), (f80(0.25), Status::OK));
+        assert_eq!(pow(f80(2.25), f80(0.5), n), (f80(1.5), Status::OK));
         assert_eq!(cbrt(f80(-0.125), Rounding::Up), (f80(-0.5), Status::OK));
         assert_eq!(log(f80(1.0), Rounding::Down).0, f80(0.0));
         assert_eq!(acosh(f80(1.0), Rounding::Down).0, f80(0.0));

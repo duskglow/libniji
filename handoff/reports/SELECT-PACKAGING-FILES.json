@@ -1,0 +1,11 @@
+{"task": "SELECT-PACKAGING-FILES",
+ "result": "COMPLETE: premise gone: AFFECTED-PACKAGING-LD (2c0d148ba, D-X.196) already routes tools/deb/*/*.ld to the packaging checks (1-2 of 326 targets, no layout tests); its 9 plants caught on current next",
+ "branch": "task/select-packaging-files",
+ "head": "ff1a0bf92",
+ "jobs": [{"host": "keke", "label": "select-packaging-files-list-replay"}, {"host": "keke", "label": "select-packaging-files-plants1"}],
+ "rulings": [],
+ "informational": ["No tools/deb file is a product link input: the .ld files are the packages' installed libc.so/libm.so scripts (manifest.tsv text rows), read only by manifest.py and the deb tests.",
+                   "The open story-gate trend is not caused by this rule. Its cause lies elsewhere.",
+                   "Plants job: 9 xtask-only plants took 29 min wall (6201 s CPU) on keke; relevant to the open plants trend alert."],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "premise gone; no code change", "before": null, "after": null, "unit": null, "measured": true}]}

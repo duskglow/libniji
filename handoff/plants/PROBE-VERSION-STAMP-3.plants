@@ -1,0 +1,9 @@
+# PROBE-VERSION-STAMP-3: plants on tools/probe/remote.sh's stamp (cargo xtask plants; docs/plants.md).
+# check always passes: the comparison no longer depends on the stamp (a stale or missing stamp is used).
+stamp-check-ignored | tools/probe/remote.sh | lit:2>/dev/null)\" = $blob ] || ==> 2>/dev/null)\" != x$blob ] || | cargo test -p xtask --test probe_client | msg:(a_stale_stamp_is_refused|a_host_with_no_stamp_is_refused) \.\.\. FAILED
+# install writes the wrong stamp: a fresh install is then refused (and its stamp is not the blob).
+install-wrong-stamp | tools/probe/remote.sh | lit:echo $blob > ~/bin/probe.stamp ==> echo 0 > ~/bin/probe.stamp | cargo test -p xtask --test probe_client | msg:a_fresh_install_passes \.\.\. FAILED
+# the refusal's exit status dropped: remote.sh goes on, uploads and runs the stale probe.
+refusal-status-dropped | tools/probe/remote.sh | lit:mkdir -p ~/probe-in" || exit 2 ==> mkdir -p ~/probe-in" || true | cargo test -p xtask --test probe_client | msg:(a_stale_stamp_is_refused|a_host_with_no_stamp_is_refused) \.\.\. FAILED
+# install no longer writes a stamp at all.
+install-no-stamp | tools/probe/remote.sh | lit:&& echo $blob > ~/bin/probe.stamp ==> | cargo test -p xtask --test probe_client | msg:a_fresh_install_passes \.\.\. FAILED

@@ -24,7 +24,12 @@ judged as a serial run judges it; a copy that stops (refused, baseline failed) s
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
 at the measured per-copy peak (`COPY_PEAK_BYTES` in `plants.rs`, 14 GiB), the file has two plants or more, and the
 job may use 8 CPUs or more (`SPLIT_CPUS`) or the file has more than 5 plants (`SPLIT_PLANTS`: two copies share a
-small slot's CPUs, so the split pays only over enough plants); else one. "The RAM this job may use" is
+small slot's CPUs, so the split pays only over enough plants); else one. Where two qualify, auto runs more when each
+copy gets 4 CPUs (`CPUS_PER_COPY`) and 3 plants (`PLANTS_PER_COPY`) and the RAM holds them all, up to three
+(`AUTO_MAX_COPIES`), unless a plant reads the products: a 12-CPU slot runs three copies of a file of 9 plants or more
+that reads none (PLANTS-COPIES-WIDE: there three copies took 19% and 43% less wall time than two, four took 14% and
+25% more than three; with one product-reading plant the copy that builds the products was the longest and three
+copies took 6% more than two; `handoff/PLANTS-COPIES-WIDE.md`). "The RAM this job may use" is
 the smallest of `NIJI_PLANTS_RAM_GB` (GiB: a role's RAM budget, set by whoever starts the job), the `memory.max` of
 the job's cgroup and every cgroup above it, and `MemAvailable`; none known means one copy. Measured wall time and peak
 RAM, serial against two copies: `handoff/PLANTS-COPIES.md`.
@@ -130,6 +135,20 @@ After a plant that rebuilt the products, the next plant whose command reads them
 (`<id>.so-restore.log`), so no command sees an earlier plant's mutant. The verdict line names the build
 used and its layout (`build: the baseline products (layout ungrouped), not rebuilt`, `rebuilt with the mutant,
 layout ungrouped, in <n>s`, or `none (its command reads no products)`).
+
+**Only the products the command reads** (SO-MUTANT-PRODUCTS, D-X.214). A plant rebuilt with its mutant on an ungrouped
+layout rebuilds only the product groups its command reads (`cargo xtask so --products <set>`; the groups are `libc`,
+`ld`, `libs` (the placeholder libraries and libresolv.so.2), `libm` and `tools`): when the command is made of `cargo
+test`s of named `--test` targets only, the tool reads each target and the files it includes (its support directories,
+`#[path]` modules) and takes `libc` and every group the text names (the interpreter, libm, a placeholder library, a
+tool); a unit test, another command or a target that names `conformance` is unsure, and unsure is the full build. The
+other products stay as the baseline built them; the partial set lists them in `target/niji/.products-baseline` and
+its manifest's profile line names the set, so it is never imported or cached. The command runs under a read watcher
+on `target/niji` (`tools/so_reads.py`): a command that opens a product the partial build left (or a file the watcher
+could not place), or that could not be watched, is not judged on that run. The plant's line says so (`its command (rc N) read 1 product(s) left from the
+baseline (libm.so.6): the products rebuilt in full with the mutant ... and the command run again`), and its verdict
+is the second run's. A traced plant, a copy whose products hold an earlier mutant and a baseline that is not a
+finished full set of this build always rebuild in full.
 
 **Which copies build the products** (PLANTS-PRODUCTS-ONCE). A command *reads* the products when it may use them
 (above), measures the layout, or is a `cargo test` of unit tests (`--lib`, `--bin`, `--bins`) that may read them by

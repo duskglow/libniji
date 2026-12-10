@@ -1341,8 +1341,9 @@ pub fn products_profile(dir: &Path) -> Option<Profile> {
 struct EarlyBuilds(Option<std::thread::JoinHandle<()>>);
 
 impl EarlyBuilds {
-    fn start(root: &Path, product: &Path, profile: Profile) -> EarlyBuilds {
-        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD), ("early-cargo-ldconfig", &LDCONFIG_BUILD), ("early-cargo-localedef", &LOCALEDEF_BUILD)].into_iter().map(|(n, b)| (n, b.command(root, product, profile, None))).collect();
+    /// `ld` and `tools`: whether the build makes the interpreter and the freestanding tools (SO-MUTANT-PRODUCTS).
+    fn start(root: &Path, product: &Path, profile: Profile, ld: bool, tools: bool) -> EarlyBuilds {
+        let cmds: Vec<(&str, Command)> = [("early-cargo-ld", &LD_BUILD, ld), ("early-cargo-ldconfig", &LDCONFIG_BUILD, tools), ("early-cargo-localedef", &LOCALEDEF_BUILD, tools)].into_iter().filter(|(_, _, on)| *on).map(|(n, b, _)| (n, b.command(root, product, profile, None))).collect();
         EarlyBuilds(Some(std::thread::spawn(move || {
             for (phase, mut c) in cmds {
                 let started = std::time::Instant::now();
@@ -1426,6 +1427,133 @@ fn write_data_products(root: &Path, release: &Path) -> Result<Vec<String>, Strin
 /// `cargo xtask so`: the products with the test profile (see `Profile::for_tests`).
 pub fn run_so(root: &Path) -> Result<(), String> {
     run_so_as(root, Profile::for_tests())
+}
+
+/// SO-MUTANT-PRODUCTS: `cargo xtask so --products <set>`, the test profile's build of `set` only ([`run_so_only`]).
+pub fn run_so_products(root: &Path, set: &Products) -> Result<(), String> {
+    run_so_only(root, Profile::for_tests(), Some(set))
+}
+
+/// SO-MUTANT-PRODUCTS: the product groups `cargo xtask so --products` can build alone, by name, with what each holds.
+/// The charmaps, locale sources and staged headers (the data products) are written by every build.
+pub(crate) const GROUPS: [(&str, Group, &str); 5] = [
+    ("libc", Group::Libc, "libc.a, libc.so.6, libc-owner.so, the start objects and libc_nonshared.a"),
+    ("ld", Group::Ld, "the interpreter"),
+    ("libs", Group::Libs, "the placeholder libraries and libresolv.so.2"),
+    ("libm", Group::Libm, "libm and libmvec"),
+    ("tools", Group::Tools, "ldconfig, localedef, getconf, getent, iconv and ldd"),
+];
+
+/// One group of [`GROUPS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Group {
+    Libc,
+    Ld,
+    Libs,
+    Libm,
+    Tools,
+}
+
+/// SO-MUTANT-PRODUCTS: a set of [`GROUPS`] (`libc,ld`), the products a partial build makes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Products(pub(crate) BTreeSet<Group>);
+
+impl Products {
+    /// `libc,ld`: names of [`GROUPS`], comma-separated; an unknown or empty name is an error. Every set holds libc:
+    /// the other products link against it, so a set that kept the full build's libc would build them on a stale one.
+    pub fn parse(text: &str) -> Result<Products, String> {
+        let mut set = BTreeSet::from([Group::Libc]);
+        for name in text.split(',') {
+            let Some((_, g, _)) = GROUPS.iter().find(|(n, _, _)| *n == name) else {
+                let known: Vec<&str> = GROUPS.iter().map(|(n, _, _)| *n).collect();
+                return Err(format!("so: --products: unknown product group {name:?} (known: {})", known.join(", ")));
+            };
+            set.insert(*g);
+        }
+        Ok(Products(set))
+    }
+
+    pub(crate) fn has(&self, g: Group) -> bool {
+        self.0.contains(&g)
+    }
+
+    /// Every group: a set that names them all is the full build.
+    pub(crate) fn is_all(&self) -> bool {
+        GROUPS.iter().all(|(_, g, _)| self.has(*g))
+    }
+}
+
+impl std::fmt::Display for Products {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = GROUPS.iter().filter(|(_, g, _)| self.has(*g)).map(|(n, _, _)| *n).collect();
+        f.write_str(&names.join(","))
+    }
+}
+
+/// SO-MUTANT-PRODUCTS: the file in a partial set (`target/niji`) that lists, one path per line, the products the
+/// partial build left as the earlier full build made them (`cargo xtask plants` reads it to see a stale read).
+pub(crate) const BASELINE_LIST: &str = ".products-baseline";
+
+/// The directories of `target/niji` every build writes again (the staged headers), never listed as left.
+const ALWAYS_STAGED: &[&str] = &["include", "uapi"];
+
+/// Why a partial build of `set` cannot start on `release` (`None`: it can): it measures no layout (a traced build is
+/// always full), and `release` holds a finished full set whose manifest has this build's tag, profile, layout and
+/// toolchain (the commit is not compared: a plants copy holds a mutant).
+pub(crate) fn partial_refused(release: &Path, want: &crate::import::Header, layout: Layout, set: &Products) -> Option<String> {
+    if layout != Layout::Ungrouped {
+        return Some(format!("a traced build is always full ({}=ungrouped allows a partial one)", crate::hotlists::TRACE_ENV));
+    }
+    if set.is_all() {
+        return Some("the set names every group".into());
+    }
+    if !release.join(".profile").is_file() {
+        return Some("no finished product set to keep the other products from".into());
+    }
+    let text = match fs::read_to_string(release.join(crate::import::MANIFEST)) {
+        Ok(t) => t,
+        Err(e) => return Some(format!("no products manifest ({e})")),
+    };
+    let got = match crate::import::parse_manifest(&text) {
+        Ok((h, _)) => h,
+        Err(e) => return Some(format!("unreadable products manifest ({e})")),
+    };
+    let differs: Vec<&str> = [("tag", got.tag == want.tag), ("profile and layout", got.profile == want.profile), ("toolchain", got.toolchain == want.toolchain)].into_iter().filter(|(_, same)| !same).map(|(k, _)| k).collect();
+    if differs.is_empty() { None } else { Some(format!("the products there were built with another {} (a partial build keeps only a full set of this build's)", differs.join(", "))) }
+}
+
+/// A file's identity: a file a build publishes anew (a rename or a rewrite) differs in one of these.
+type Identity = (u64, u64, i64, i64, u64);
+
+/// Every file below `release` by its path and identity, but the other commands' directories and [`ALWAYS_STAGED`].
+fn identities(release: &Path) -> Result<std::collections::BTreeMap<String, Identity>, String> {
+    use std::os::unix::fs::MetadataExt as _;
+    fn walk(dir: &Path, rel: &str, out: &mut std::collections::BTreeMap<String, Identity>) -> Result<(), String> {
+        for e in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let e = e.map_err(|e| format!("{}: {e}", dir.display()))?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            if rel.is_empty() && (OTHER_COMMANDS.contains(&name.as_str()) || ALWAYS_STAGED.contains(&name.as_str())) {
+                continue;
+            }
+            let m = e.path().symlink_metadata().map_err(|er| format!("{}: {er}", e.path().display()))?;
+            if m.is_dir() {
+                walk(&e.path(), &path, out)?;
+            } else {
+                out.insert(path, (m.dev(), m.ino(), m.mtime(), m.mtime_nsec(), m.size()));
+            }
+        }
+        Ok(())
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(release, "", &mut out)?;
+    Ok(out)
+}
+
+/// The products of `before` ([`identities`] at the start of a partial build) that are still the same files: left.
+fn left_from_baseline(release: &Path, before: &std::collections::BTreeMap<String, Identity>) -> Result<Vec<String>, String> {
+    let now = identities(release)?;
+    Ok(before.iter().filter(|(p, id)| !p.starts_with('.') && now.get(*p) == Some(id)).map(|(p, _)| p.clone()).collect())
 }
 
 /// Step 1 of `run_so`: the product crate as a static archive in `product`, its math names
@@ -2229,6 +2357,14 @@ fn print_dropped(release: &Path, cleared: &[String]) {
 }
 
 pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
+    run_so_only(root, profile, None)
+}
+
+/// The product build of `profile`: every product, or (SO-MUTANT-PRODUCTS) with `only`, the groups of that set, the
+/// other products left as the finished full set in `target/niji` holds them ([`partial_refused`] says when that
+/// cannot be: then every product is built). A partial set is never imported or cached: its manifest's profile line
+/// names the set (`<profile> <layout> partial <set>`), and [`BASELINE_LIST`] lists the products it left.
+pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
     // One product build per tree at a time; the lock is held to the end of this function.
@@ -2236,14 +2372,33 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     // PLANTS-BUILD-2: a `step: so/<phase> <seconds>s` line per phase (the `so/cargo-*` and `so/early-cargo-*` lines are
     // parts of the phases that hold them, or beside them), so a phase that grows shows in every plants and gate log.
     let (mut phases, run_started) = (Phases(std::time::Instant::now()), std::time::Instant::now());
-    let cleared = begin_products(&release)?;
     // LAYOUT-TRACE-DEFAULT: every product build traces its own layout unless the switch says otherwise.
     let layout = Layout::from_env()?;
-    println!("so: profile {}", profile.name());
     // CI-PRODUCTS-ONCE: what this build is made from, compared by an import and written into the manifest.
     let tag = build_tag(root);
-    let built_from = crate::import::header(root, tag.clone(), &format!("{} {}", profile.name(), layout.name()));
-    if crate::import::try_import(&release, &built_from)? {
+    let mut built_from = crate::import::header(root, tag.clone(), &format!("{} {}", profile.name(), layout.name()));
+    // SO-MUTANT-PRODUCTS: a partial build keeps the finished set's other products, so it clears nothing.
+    let only = only.and_then(|set| match partial_refused(&release, &built_from, layout, set) {
+        None => Some(set),
+        Some(why) => {
+            println!("so: --products {set}: every product is built: {why}");
+            None
+        }
+    });
+    let want = |g: Group| only.is_none_or(|set| set.has(g));
+    let (cleared, before) = match only {
+        None => (begin_products(&release)?, None),
+        Some(set) => {
+            let _ = fs::remove_file(release.join(".profile"));
+            crate::import::remove_manifest(&release);
+            let _ = fs::remove_file(release.join(BASELINE_LIST));
+            built_from.profile = format!("{} partial {set}", built_from.profile);
+            println!("so: --products {set}: a partial build; the other products stay as the full build left them (listed in {BASELINE_LIST})");
+            (Vec::new(), Some(identities(&release)?))
+        }
+    };
+    println!("so: profile {}", profile.name());
+    if only.is_none() && crate::import::try_import(&release, &built_from)? {
         print_dropped(&release, &cleared);
         println!("{}", phase_line("total", run_started.elapsed()));
         return Ok(());
@@ -2255,6 +2410,8 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     // XTASK-SO-PRODUCT-CACHE: a set whose every input is that of an earlier full build is restored, not rebuilt.
     let env = |k: &str| std::env::var(k).ok();
     let sets = match crate::so_cache::Ctx::of_process(root, &env, format!("{} {}", profile.name(), layout.name())) {
+        // SO-MUTANT-PRODUCTS: a partial set is neither restored nor stored.
+        _ if only.is_some() => None,
         Ok(ctx) => crate::so_cache::Sets::open(root, &ctx, &release),
         Err(e) => {
             println!("so: product cache not usable ({e}): every product built");
@@ -2277,181 +2434,194 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
         crate::so_cache::watch_reads(root);
     }
     phases.mark("cache-key");
-    let early = EarlyBuilds::start(root, &product, profile);
+    let early = EarlyBuilds::start(root, &product, profile, want(Group::Ld), want(Group::Tools));
     let data = EarlyData::start(root, &release);
     if layout == Layout::Traced {
         println!("so: trace-at-build (the default; {}=ungrouped opts out): the start-up layout comes from a trace of this build", crate::hotlists::TRACE_ENV);
     }
 
-    // 1. The archive, with its definitions made overridable (D-X.14).
-    let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
-    phases.mark("libc-archive");
-
-    // 2. The compat versions (LG-1, `compat.rs`): their stubs are assembled here and linked into
-    //    libc.so.6 only, never archived (R15-2); every stub's target must be defined by libc.a.
-    let compat_obj = product.join("compat_aliases.o");
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-    run(Command::new(&cc).arg("-c").arg(root.join(crate::compat::FILE)).arg("-o").arg(&compat_obj))?;
-    let compat = crate::compat::entries(root)?;
-    let mut have = defined(&archive)?;
-    let missing: Vec<String> = compat.iter().filter(|e| !have.contains(&e.target)).map(|e| format!("{}@{} -> {}", e.name, e.version, e.target)).collect();
-    if !missing.is_empty() {
-        return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
-    }
-    have.extend(defined(&compat_obj)?);
-    // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
-    let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
-    have.extend(defined(&tag_obj)?);
-    // The opted-in registrations (D-27.29): `name@NIJI_OWNER_1` shims, libc.so.6 only. Their
-    // targets are the library's own `niji_owner_*` entries (local).
-    let owner_obj = product.join("owner.o");
-    run(Command::new(&cc).arg("-c").arg(root.join(OWNER_SHIMS)).arg("-o").arg(&owner_obj))?;
+    // SO-MUTANT-PRODUCTS: the libc chain (steps 1 to 4), its summary lines printed after the placeholders as before.
+    let mut libc_chain = || -> Result<Vec<String>, String> {
+        // 1. The archive, with its definitions made overridable (D-X.14).
+        let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
+        phases.mark("libc-archive");
 
-    // 3. The version script.
-    let (script, count) = version_script(root, &have)?;
-    let map = product.join("libc.map");
-    fs::write(&map, script).map_err(|e| e.to_string())?;
+        // 2. The compat versions (LG-1, `compat.rs`): their stubs are assembled here and linked into
+        //    libc.so.6 only, never archived (R15-2); every stub's target must be defined by libc.a.
+        let compat_obj = product.join("compat_aliases.o");
+        run(Command::new(&cc).arg("-c").arg(root.join(crate::compat::FILE)).arg("-o").arg(&compat_obj))?;
+        let compat = crate::compat::entries(root)?;
+        let mut have = defined(&archive)?;
+        let missing: Vec<String> = compat.iter().filter(|e| !have.contains(&e.target)).map(|e| format!("{}@{} -> {}", e.name, e.version, e.target)).collect();
+        if !missing.is_empty() {
+            return Err(format!("libc.a does not define the target of {} compat versions: {}", missing.len(), missing.join(", ")));
+        }
+        have.extend(defined(&compat_obj)?);
+        // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
+        let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
+        have.extend(defined(&tag_obj)?);
+        // The opted-in registrations (D-27.29): `name@NIJI_OWNER_1` shims, libc.so.6 only. Their
+        // targets are the library's own `niji_owner_*` entries (local).
+        let owner_obj = product.join("owner.o");
+        run(Command::new(&cc).arg("-c").arg(root.join(OWNER_SHIMS)).arg("-o").arg(&owner_obj))?;
 
-    // 3. The shared object, linked from the archive as rustc built it (not the weakened copy:
-    //    D-X.14 concerns static links only) with only our version script (rustc's own cdylib
-    //    script would make every export unversioned). Unreferenced code is dropped.
-    //    glibc's WEAK exports (versions.tsv `scope`) are weak definitions in the input, so the
-    //    exported binding matches (checked below).
-    let so_final = release.join("libc.so.6");
-    let so = tmp_name(&so_final);
-    let scopes = libc_scopes(root)?;
-    let so_input = product.join("libc-so-input.a");
-    weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
-    // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
-    // aliases (SL-SONAMES) the version script names.
-    let defsyms = forward_defsyms(root, &have)?;
-    // LAYOUT-DYN-PHASE (D-X.133): the start-up read-only group's anchor (entry.S with -DNIJI_LIBC_SO), the
-    // first input of both links, so the group starts on its alignment (as the start object does in a program).
-    let rodata1_align = crate::startup_ro::cluster_aligns(&archive)?.into_iter().find(|(d, _)| *d == "NIJI_RODATA1_ALIGN").map_or(crate::startup_ro::ALIGN, |(_, a)| a);
-    let anchor = product.join("libc-so-anchor.o");
-    run(Command::new(&cc).arg("-c").arg("-DNIJI_LIBC_SO").arg(format!("-DNIJI_RODATA1_ALIGN={rodata1_align}")).arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&anchor))?;
-    // D-22.21: the unwinder entries' form that returns 0 (the C layer leaves the file out of the product).
-    let unwinder = product.join("libc-so-unwinder.o");
-    run(Command::new(&cc).arg("-c").arg(root.join(UNWINDER_SRC)).arg("-o").arg(&unwinder))?;
-    // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only segment in both links.
-    let ro_first = product.join("libc-rodata1-first.ld");
-    fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
-    // DYN-START-RING: one executable segment whatever the size of the tables before the text.
-    let plt_after = product.join("libc-plt-after-text.ld");
-    fs::write(&plt_after, PLT_AFTER_TEXT).map_err(|e| format!("{}: {e}", plt_after.display()))?;
-    // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
-    let dyn_list = product.join("libc-preemptible.list");
-    fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-    let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
-        run(Command::new(&cc)
-            .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
-            // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
-            // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
-            .arg("-Wl,-z,pack-relative-relocs")
-            .arg(format!("-Wl,--dynamic-list={}", dyn_list.display()))
-            .arg("-Wl,--dynamic-list-data")
-            .arg(format!("-Wl,-T,{}", ro_first.display()))
-            .arg(format!("-Wl,-T,{}", plt_after.display()))
-            .args(extra)
-            .arg(format!("-Wl,--version-script={}", map.display()))
-            .arg("-Wl,-soname,libc.so.6")
-            .args(&defsyms)
-            .arg(&anchor)
-            .arg(&tag_obj)
-            .arg("-Wl,--whole-archive")
-            .arg(&so_input)
-            .arg("-Wl,--no-whole-archive")
-            .arg(&compat_obj)
-            .arg(&unwinder)
-            .arg(owner)
-            .arg("-lgcc")
-            .arg("-o")
-            .arg(out))
+        // 3. The version script.
+        let (script, count) = version_script(root, &have)?;
+        let map = product.join("libc.map");
+        fs::write(&map, script).map_err(|e| e.to_string())?;
+
+        // 3. The shared object, linked from the archive as rustc built it (not the weakened copy:
+        //    D-X.14 concerns static links only) with only our version script (rustc's own cdylib
+        //    script would make every export unversioned). Unreferenced code is dropped.
+        //    glibc's WEAK exports (versions.tsv `scope`) are weak definitions in the input, so the
+        //    exported binding matches (checked below).
+        let so_final = release.join("libc.so.6");
+        let so = tmp_name(&so_final);
+        let scopes = libc_scopes(root)?;
+        let so_input = product.join("libc-so-input.a");
+        weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
+        // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
+        // aliases (SL-SONAMES) the version script names.
+        let defsyms = forward_defsyms(root, &have)?;
+        // LAYOUT-DYN-PHASE (D-X.133): the start-up read-only group's anchor (entry.S with -DNIJI_LIBC_SO), the
+        // first input of both links, so the group starts on its alignment (as the start object does in a program).
+        let rodata1_align = crate::startup_ro::cluster_aligns(&archive)?.into_iter().find(|(d, _)| *d == "NIJI_RODATA1_ALIGN").map_or(crate::startup_ro::ALIGN, |(_, a)| a);
+        let anchor = product.join("libc-so-anchor.o");
+        run(Command::new(&cc).arg("-c").arg("-DNIJI_LIBC_SO").arg(format!("-DNIJI_RODATA1_ALIGN={rodata1_align}")).arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&anchor))?;
+        // D-22.21: the unwinder entries' form that returns 0 (the C layer leaves the file out of the product).
+        let unwinder = product.join("libc-so-unwinder.o");
+        run(Command::new(&cc).arg("-c").arg(root.join(UNWINDER_SRC)).arg("-o").arg(&unwinder))?;
+        // LAYOUT-RO-STABLE (D-X.143): the group leads the read-only segment in both links.
+        let ro_first = product.join("libc-rodata1-first.ld");
+        fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
+        // DYN-START-RING: one executable segment whatever the size of the tables before the text.
+        let plt_after = product.join("libc-plt-after-text.ld");
+        fs::write(&plt_after, PLT_AFTER_TEXT).map_err(|e| format!("{}: {e}", plt_after.display()))?;
+        // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
+        let dyn_list = product.join("libc-preemptible.list");
+        fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
+        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
+            run(Command::new(&cc)
+                .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
+                // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
+                // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
+                .arg("-Wl,-z,pack-relative-relocs")
+                .arg(format!("-Wl,--dynamic-list={}", dyn_list.display()))
+                .arg("-Wl,--dynamic-list-data")
+                .arg(format!("-Wl,-T,{}", ro_first.display()))
+                .arg(format!("-Wl,-T,{}", plt_after.display()))
+                .args(extra)
+                .arg(format!("-Wl,--version-script={}", map.display()))
+                .arg("-Wl,-soname,libc.so.6")
+                .args(&defsyms)
+                .arg(&anchor)
+                .arg(&tag_obj)
+                .arg("-Wl,--whole-archive")
+                .arg(&so_input)
+                .arg("-Wl,--no-whole-archive")
+                .arg(&compat_obj)
+                .arg(&unwinder)
+                .arg(owner)
+                .arg("-lgcc")
+                .arg("-o")
+                .arg(out))
+        };
+        link_libc(&owner_obj, &so, &[])?;
+        check_debug_reader_rodata(&so)?;
+        check_valgrind_string_names(&so)?;
+        check_rodata1_anchor(&so, rodata1_align)?;
+        check_read_only_segment(&so)?;
+        check_executable_segment(&so)?;
+        check_no_link_edge(&so)?;
+        check_no_static_unwinder(&so)?;
+        let symbolic = check_self_binding(&so)?;
+        println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
+        let native =check_native_exports(root, &so)?;
+        let compat_count = check_compat_exports(root, &so, "libc.so.6", &compat)?;
+        let objects = crate::compat_objects::check(root, &so)?;
+        println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
+        println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
+        let bound = check_binding(root, &so)?;
+        println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
+        let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
+        // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
+        // nodes: no versions.tsv rows.
+        let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
+        let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
+        let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
+        let versioned = check_version_sets(root, &so, "libc.so.6", &have, &own_nodes)?;
+        println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
+        let named = name_versioned_defaults(&so)?;
+        println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+        // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.
+        publish(&so, &so_final)?;
+        // The opt-in's link-time interface (D-27.29): the same link with the three entries at the
+        // DEFAULT version of NIJI_OWNER_1, so a module linked against it binds them there, and
+        // every other name as libc.so.6 exports it (one soname: the link editor loads one object
+        // per soname, so a partial stub next to libc.so.6 would hide the library). Link time
+        // only: the module's DT_NEEDED libc.so.6 is the library above at run time.
+        let owner_link_obj = product.join("owner-link.o");
+        run(Command::new(&cc).arg("-c").arg("-DNIJI_OWNER_LINK_STUB").arg(root.join(OWNER_SHIMS)).arg("-o").arg(&owner_link_obj))?;
+        let owner_dir = release.join("niji-owner");
+        fs::create_dir_all(&owner_dir).map_err(|e| format!("{}: {e}", owner_dir.display()))?;
+        let stub = owner_dir.join("libc-owner.so");
+        let staged = tmp_name(&stub);
+        link_libc(&owner_link_obj, &staged, &["-Wl,--strip-all"])?;
+        publish(&staged, &stub)?;
+        phases.mark("libc-link");
+
+        // 4. The start object.
+        build_crt1(root, &cc, &release)?;
+        // The static-PIE start object (D-27.10): the same file, calling the relocating start.
+        let rcrt1 = tmp_name(&release.join("niji-rcrt1.o"));
+        run(Command::new(&cc).arg("-c").arg("-DNIJI_STATIC_PIE").arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&rcrt1))?;
+        start_object_pc_relative(&rcrt1)?;
+        check_start_file(&rcrt1)?;
+        publish(&rcrt1, &release.join("niji-rcrt1.o"))?;
+        // The profiling start object for `-pg` programs (GCRT1-START): the same `_start`, plus
+        // `__gmon_start__` in `.preinit_array` (monstartup over the text, atexit(_mcleanup)).
+        let gcrt1 = tmp_name(&release.join("niji-gcrt1.o"));
+        run(Command::new(&cc).arg("-c").arg(root.join("csys/start/gcrt1.S")).arg("-o").arg(&gcrt1))?;
+        check_start_file(&gcrt1)?;
+        publish(&gcrt1, &release.join("niji-gcrt1.o"))?;
+        // SL-CRT: the `-pg -static-pie` start object, the same file over the static-PIE `_start`
+        // (checked like `niji-rcrt1.o`), and the objects every driver link adds: crti.o and crtn.o
+        // (the `.init`/`.fini` prologue and epilogue) and Mcrt1.o (no content: no driver names it).
+        let grcrt1 = tmp_name(&release.join("niji-grcrt1.o"));
+        run(Command::new(&cc).arg("-c").arg("-DNIJI_STATIC_PIE").arg(root.join("csys/start/gcrt1.S")).arg("-o").arg(&grcrt1))?;
+        start_object_pc_relative(&grcrt1)?;
+        check_start_file(&grcrt1)?;
+        publish(&grcrt1, &release.join("niji-grcrt1.o"))?;
+        for name in START_FILES {
+            let out = tmp_name(&release.join(format!("niji-{name}.o")));
+            run(Command::new(&cc).arg("-c").arg(root.join(format!("csys/start/{name}.S"))).arg("-o").arg(&out))?;
+            publish(&out, &release.join(format!("niji-{name}.o")))?;
+        }
+        // The link-time archive and the installed `libc.so` script (D-27.28).
+        build_nonshared(root, &cc, &release)?;
+        phases.mark("crt");
+        let redirected: Vec<String> = copies.redirected.iter().map(|(n, c)| format!("{n} {c}")).collect();
+        let kept: usize = copies.kept.values().sum();
+        Ok(vec![
+            format!("so: internal copies (D-X.15): {} references to the internal entries (redirected now: {}; made relaxable: {}), {kept} other uses of memcpy/memmove/memset kept", copies.internal, redirected.join(", "), copies.relaxable_internal),
+            format!("so: GOT calls, jumps and loads made relaxable (D-X.15, PJ-19): {}, {} other GOT uses left as they are", copies.relaxable, copies.unrecognised),
+            format!("so: target/niji/libc.a ({} functions overridable with internal calls bound to the library, {} names weak in place), libc.so.6 ({count} versioned symbols, {native} of them native), niji-crt1.o, niji-rcrt1.o, niji-gcrt1.o, niji-grcrt1.o, niji-crti.o, niji-crtn.o, niji-Mcrt1.o, libresolv placeholder", weak.0, weak.1),
+        ])
     };
-    link_libc(&owner_obj, &so, &[])?;
-    check_debug_reader_rodata(&so)?;
-    check_valgrind_string_names(&so)?;
-    check_rodata1_anchor(&so, rodata1_align)?;
-    check_read_only_segment(&so)?;
-    check_executable_segment(&so)?;
-    check_no_link_edge(&so)?;
-    check_no_static_unwinder(&so)?;
-    let symbolic = check_self_binding(&so)?;
-    println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
-    let native =check_native_exports(root, &so)?;
-    let compat_count = check_compat_exports(root, &so, "libc.so.6", &compat)?;
-    let objects = crate::compat_objects::check(root, &so)?;
-    println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
-    println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
-    let bound = check_binding(root, &so)?;
-    println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
-    let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
-    // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
-    // nodes: no versions.tsv rows.
-    let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
-    let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
-    let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
-    let versioned = check_version_sets(root, &so, "libc.so.6", &have, &own_nodes)?;
-    println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
-    let named = name_versioned_defaults(&so)?;
-    println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
-    // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.
-    publish(&so, &so_final)?;
-    // The opt-in's link-time interface (D-27.29): the same link with the three entries at the
-    // DEFAULT version of NIJI_OWNER_1, so a module linked against it binds them there, and
-    // every other name as libc.so.6 exports it (one soname: the link editor loads one object
-    // per soname, so a partial stub next to libc.so.6 would hide the library). Link time
-    // only: the module's DT_NEEDED libc.so.6 is the library above at run time.
-    let owner_link_obj = product.join("owner-link.o");
-    run(Command::new(&cc).arg("-c").arg("-DNIJI_OWNER_LINK_STUB").arg(root.join(OWNER_SHIMS)).arg("-o").arg(&owner_link_obj))?;
-    let owner_dir = release.join("niji-owner");
-    fs::create_dir_all(&owner_dir).map_err(|e| format!("{}: {e}", owner_dir.display()))?;
-    let stub = owner_dir.join("libc-owner.so");
-    let staged = tmp_name(&stub);
-    link_libc(&owner_link_obj, &staged, &["-Wl,--strip-all"])?;
-    publish(&staged, &stub)?;
-    phases.mark("libc-link");
-
-    // 4. The start object.
-    build_crt1(root, &cc, &release)?;
-    // The static-PIE start object (D-27.10): the same file, calling the relocating start.
-    let rcrt1 = tmp_name(&release.join("niji-rcrt1.o"));
-    run(Command::new(&cc).arg("-c").arg("-DNIJI_STATIC_PIE").arg(root.join("csys/src/machine/entry.S")).arg("-o").arg(&rcrt1))?;
-    start_object_pc_relative(&rcrt1)?;
-    check_start_file(&rcrt1)?;
-    publish(&rcrt1, &release.join("niji-rcrt1.o"))?;
-    // The profiling start object for `-pg` programs (GCRT1-START): the same `_start`, plus
-    // `__gmon_start__` in `.preinit_array` (monstartup over the text, atexit(_mcleanup)).
-    let gcrt1 = tmp_name(&release.join("niji-gcrt1.o"));
-    run(Command::new(&cc).arg("-c").arg(root.join("csys/start/gcrt1.S")).arg("-o").arg(&gcrt1))?;
-    check_start_file(&gcrt1)?;
-    publish(&gcrt1, &release.join("niji-gcrt1.o"))?;
-    // SL-CRT: the `-pg -static-pie` start object, the same file over the static-PIE `_start`
-    // (checked like `niji-rcrt1.o`), and the objects every driver link adds: crti.o and crtn.o
-    // (the `.init`/`.fini` prologue and epilogue) and Mcrt1.o (no content: no driver names it).
-    let grcrt1 = tmp_name(&release.join("niji-grcrt1.o"));
-    run(Command::new(&cc).arg("-c").arg("-DNIJI_STATIC_PIE").arg(root.join("csys/start/gcrt1.S")).arg("-o").arg(&grcrt1))?;
-    start_object_pc_relative(&grcrt1)?;
-    check_start_file(&grcrt1)?;
-    publish(&grcrt1, &release.join("niji-grcrt1.o"))?;
-    for name in START_FILES {
-        let out = tmp_name(&release.join(format!("niji-{name}.o")));
-        run(Command::new(&cc).arg("-c").arg(root.join(format!("csys/start/{name}.S"))).arg("-o").arg(&out))?;
-        publish(&out, &release.join(format!("niji-{name}.o")))?;
-    }
-    // The link-time archive and the installed `libc.so` script (D-27.28).
-    build_nonshared(root, &cc, &release)?;
-    phases.mark("crt");
+    let libc_lines = if want(Group::Libc) { libc_chain()? } else { Vec::new() };
 
     // 5. The placeholder libraries (D-27.9, design plan/ph14/design.md §16; spec §22 notes: since
     //    2.34 libpthread is in libc.so.6): libpthread.so.0, libdl.so.2, librt.so.1, libutil.so.1,
     //    libanl.so.1 and libc_malloc_debug.so.0, generated from versions.tsv, linked against
     //    libc.so.6 and each checked against the table; empty static archives for `-l<x>`.
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-    let resolv_own = libresolv_object(root, &ar, profile, &release.join("libc.so.6"))?;
-    println!("so: libresolv.so.2's own code: {} names in {}", resolv_own.1.len(), resolv_own.0.display());
     let cdebug = release_debug_cflags(root, profile);
-    println!("so: {}", crate::placeholders::build(root, &release, &product.join("placeholders"), &cc, &ar, Some(&resolv_own), &cdebug)?);
+    if want(Group::Libs) {
+        let resolv_own = libresolv_object(root, &ar, profile, &release.join("libc.so.6"))?;
+        println!("so: libresolv.so.2's own code: {} names in {}", resolv_own.1.len(), resolv_own.0.display());
+        println!("so: {}", crate::placeholders::build(root, &release, &product.join("placeholders"), &cc, &ar, Some(&resolv_own), &cdebug)?);
+    }
 
     //    libresolv (D-16.6, SL-SONAMES): the symbols spec Appendix C places in `libresolv.so.2`
     //    (`inet_net_pton`, `res_*`, `ns_*`, ...) are in `libc.a` like every other symbol, so the
@@ -2460,31 +2630,35 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     //    exports only `placeholders::STILL_FORWARDED` as `NIJI_PRIVATE` aliases, which
     //    `libresolv.so.2` (step 5) forwards to.
 
-    let redirected: Vec<String> = copies.redirected.iter().map(|(n, c)| format!("{n} {c}")).collect();
-    let kept: usize = copies.kept.values().sum();
-    println!("so: internal copies (D-X.15): {} references to the internal entries (redirected now: {}; made relaxable: {}), {kept} other uses of memcpy/memmove/memset kept", copies.internal, redirected.join(", "), copies.relaxable_internal);
-    println!("so: GOT calls, jumps and loads made relaxable (D-X.15, PJ-19): {}, {} other GOT uses left as they are", copies.relaxable, copies.unrecognised);
-    println!("so: target/niji/libc.a ({} functions overridable with internal calls bound to the library, {} names weak in place), libc.so.6 ({count} versioned symbols, {native} of them native), niji-crt1.o, niji-rcrt1.o, niji-gcrt1.o, niji-grcrt1.o, niji-crti.o, niji-crtn.o, niji-Mcrt1.o, libresolv placeholder", weak.0, weak.1);
+    for l in &libc_lines {
+        println!("{l}");
+    }
     phases.mark("placeholders");
-    run_libm(root, &cc, &ar, profile)?;
-    phases.mark("libm");
-    // libmvec.so.1 (SYS-LIBMVEC): the vector function ABI exports of versions.tsv, each lane libm's
-    // scalar function, so it is linked after libm.so.6; libmvec.a and the libmvec.so link.
-    println!("so: {}", crate::libmvec::build(root, &release, &product.join("libmvec"), &cc, &ar, &cdebug)?);
-    phases.mark("libmvec");
+    if want(Group::Libm) {
+        run_libm(root, &cc, &ar, profile)?;
+        phases.mark("libm");
+        // libmvec.so.1 (SYS-LIBMVEC): the vector function ABI exports of versions.tsv, each lane libm's
+        // scalar function, so it is linked after libm.so.6; libmvec.a and the libmvec.so link.
+        println!("so: {}", crate::libmvec::build(root, &release, &product.join("libmvec"), &cc, &ar, &cdebug)?);
+        phases.mark("libmvec");
+    }
     drop(early);
     phases.mark("early-builds-wait");
-    run_ld(root, &cc, profile, layout)?;
-    phases.mark("ld");
-    run_ldconfig(root, &cc, profile)?;
-    phases.mark("ldconfig");
-    run_localedef(root, &cc, profile)?;
-    phases.mark("localedef");
-    run_getconf(root, &cc, &release, &cdebug)?;
-    run_getent(root, &cc, &cdebug)?;
-    run_iconv(root, &cc, &cdebug)?;
-    run_ldd(root, &cc, &release, &cdebug)?;
-    phases.mark("utilities");
+    if want(Group::Ld) {
+        run_ld(root, &cc, profile, layout)?;
+        phases.mark("ld");
+    }
+    if want(Group::Tools) {
+        run_ldconfig(root, &cc, profile)?;
+        phases.mark("ldconfig");
+        run_localedef(root, &cc, profile)?;
+        phases.mark("localedef");
+        run_getconf(root, &cc, &release, &cdebug)?;
+        run_getent(root, &cc, &cdebug)?;
+        run_iconv(root, &cc, &cdebug)?;
+        run_ldd(root, &cc, &release, &cdebug)?;
+        phases.mark("utilities");
+    }
     // The data products, written beside the builds since the start ([`EarlyData`]); their lines print here, in order.
     for line in data.wait()? {
         println!("{line}");
@@ -2504,20 +2678,35 @@ pub fn run_so_as(root: &Path, profile: Profile) -> Result<(), String> {
     // LAYOUT-TRACE-AT-BUILD: the products name the lists they were grouped from (before the check, whose verdict
     // cache hashes the products directory and so the lists' hashes in the marker).
     let lists = trace_lists_dir(&product, profile);
-    let tmp = tmp_name(&release.join(crate::hotlists::MARKER));
-    fs::write(&tmp, crate::hotlists::marker_text(&release, &lists)).map_err(|e| e.to_string())?;
-    publish(&tmp, &release.join(crate::hotlists::MARKER))?;
-    match crate::layout::check_products(root, &release, Some(profile.name())) {
-        // The explicit opt-out (ruling #5190): an ungrouped product is correct but misses the start-up contracts.
-        Err(e) if layout == Layout::Ungrouped => println!("so: WARNING: {}=ungrouped: an UNGROUPED product (no start-up layout; more start-up faults); its layout contracts fail:
+    if let Some(set) = only {
+        // SO-MUTANT-PRODUCTS: an ungrouped set's contracts fail anyway (the warning below); a partial set keeps the
+        // full set's layout marker.
+        println!("so: --products {set}: the layout contracts are not checked (an ungrouped partial set)");
+    } else {
+        let tmp = tmp_name(&release.join(crate::hotlists::MARKER));
+        fs::write(&tmp, crate::hotlists::marker_text(&release, &lists)).map_err(|e| e.to_string())?;
+        publish(&tmp, &release.join(crate::hotlists::MARKER))?;
+        match crate::layout::check_products(root, &release, Some(profile.name())) {
+            // The explicit opt-out (ruling #5190): an ungrouped product is correct but misses the start-up contracts.
+            Err(e) if layout == Layout::Ungrouped => println!("so: WARNING: {}=ungrouped: an UNGROUPED product (no start-up layout; more start-up faults); its layout contracts fail:
 {e}", crate::hotlists::TRACE_ENV),
-        r => r?,
+            r => r?,
+        }
+        phases.mark("layout");
     }
-    phases.mark("layout");
     // D-X.164: every shipped object (each ELF file, each archive member of a product named by a `file` row of
     // tools/deb/manifest.tsv) has the SHSTK property.
     let cet = crate::cetnote::check_release(root, &release)?;
     println!("so: {cet} shipped ELF files and archives carry the SHSTK property (D-X.164, {})", crate::cetnote::SHIPPED_MANIFEST);
+    // SO-MUTANT-PRODUCTS: the products this partial build left, before the marker and the manifest (which lists it).
+    if let (Some(set), Some(before)) = (only, &before) {
+        let left = left_from_baseline(&release, before)?;
+        let list = tmp_name(&release.join(BASELINE_LIST));
+        let text: String = left.iter().map(|p| format!("{p}\n")).collect();
+        fs::write(&list, format!("# SO-MUTANT-PRODUCTS: built --products {set}; these products are the full build's\n{text}")).map_err(|e| e.to_string())?;
+        publish(&list, &release.join(BASELINE_LIST))?;
+        println!("so: --products {set}: {} product(s) left as the full build made them ({BASELINE_LIST})", left.len());
+    }
     // The marker last, so a set that was not finished has none.
     let marker = tmp_name(&release.join(".profile"));
     fs::write(&marker, format!("{}

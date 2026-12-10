@@ -2684,6 +2684,14 @@ fn abi_struct_icmp6_hdr() {
 }
 
 #[test]
+fn abi_struct_res_sym() {
+    expect_type("struct res_sym", size_of::<struct_res_sym>(), align_of::<struct_res_sym>());
+    expect_member("struct res_sym", "number", offset_of!(struct_res_sym, number));
+    expect_member("struct res_sym", "name", offset_of!(struct_res_sym, name));
+    expect_member("struct res_sym", "humanname", offset_of!(struct_res_sym, humanname));
+}
+
+#[test]
 fn abi_struct_ether_header() {
     expect_type("struct ether_header", size_of::<struct_ether_header>(), align_of::<struct_ether_header>());
     expect_member("struct ether_header", "ether_dhost", offset_of!(struct_ether_header, ether_dhost));
@@ -2721,17 +2729,6 @@ fn abi_struct_ip_mreqn() {
     expect_member("struct ip_mreqn", "imr_address", offset_of!(struct_ip_mreqn, imr_address));
     expect_member("struct ip_mreqn", "imr_address.s_addr", offset_of!(struct_ip_mreqn, imr_address.s_addr));
     expect_member("struct ip_mreqn", "imr_ifindex", offset_of!(struct_ip_mreqn, imr_ifindex));
-}
-
-#[test]
-fn abi_struct_ip_mreq_source() {
-    expect_type("struct ip_mreq_source", size_of::<struct_ip_mreq_source>(), align_of::<struct_ip_mreq_source>());
-    expect_member("struct ip_mreq_source", "imr_multiaddr", offset_of!(struct_ip_mreq_source, imr_multiaddr));
-    expect_member("struct ip_mreq_source", "imr_multiaddr.s_addr", offset_of!(struct_ip_mreq_source, imr_multiaddr.s_addr));
-    expect_member("struct ip_mreq_source", "imr_interface", offset_of!(struct_ip_mreq_source, imr_interface));
-    expect_member("struct ip_mreq_source", "imr_interface.s_addr", offset_of!(struct_ip_mreq_source, imr_interface.s_addr));
-    expect_member("struct ip_mreq_source", "imr_sourceaddr", offset_of!(struct_ip_mreq_source, imr_sourceaddr));
-    expect_member("struct ip_mreq_source", "imr_sourceaddr.s_addr", offset_of!(struct_ip_mreq_source, imr_sourceaddr.s_addr));
 }
 
 #[test]
@@ -3179,6 +3176,14 @@ fn abi_struct_packet_mreq() {
 }
 
 #[test]
+fn abi_struct_sockaddr_pkt() {
+    expect_type("struct sockaddr_pkt", size_of::<struct_sockaddr_pkt>(), align_of::<struct_sockaddr_pkt>());
+    expect_member("struct sockaddr_pkt", "spkt_family", offset_of!(struct_sockaddr_pkt, spkt_family));
+    expect_member("struct sockaddr_pkt", "spkt_device", offset_of!(struct_sockaddr_pkt, spkt_device));
+    expect_member("struct sockaddr_pkt", "spkt_protocol", offset_of!(struct_sockaddr_pkt, spkt_protocol));
+}
+
+#[test]
 fn abi_struct_mtop() {
     expect_type("struct mtop", size_of::<struct_mtop>(), align_of::<struct_mtop>());
     expect_member("struct mtop", "mt_op", offset_of!(struct_mtop, mt_op));
@@ -3239,6 +3244,261 @@ fn abi_struct_utimbuf() {
     expect_type("struct utimbuf", size_of::<struct_utimbuf>(), align_of::<struct_utimbuf>());
     expect_member("struct utimbuf", "actime", offset_of!(struct_utimbuf, actime));
     expect_member("struct utimbuf", "modtime", offset_of!(struct_utimbuf, modtime));
+}
+
+#[test]
+fn abi_ax25_address() {
+    expect_type("ax25_address", size_of::<ax25_address>(), align_of::<ax25_address>());
+    expect_member("ax25_address", "ax25_call", offset_of!(ax25_address, ax25_call));
+}
+
+#[test]
+fn abi_rose_address() {
+    expect_type("rose_address", size_of::<rose_address>(), align_of::<rose_address>());
+    expect_member("rose_address", "rose_addr", offset_of!(rose_address, rose_addr));
+}
+
+#[test]
+fn abi_struct_sockaddr_ax25() {
+    expect_type("struct sockaddr_ax25", size_of::<struct_sockaddr_ax25>(), align_of::<struct_sockaddr_ax25>());
+    expect_member("struct sockaddr_ax25", "sax25_family", offset_of!(struct_sockaddr_ax25, sax25_family));
+    expect_member("struct sockaddr_ax25", "sax25_call", offset_of!(struct_sockaddr_ax25, sax25_call));
+    expect_member("struct sockaddr_ax25", "sax25_call.ax25_call", offset_of!(struct_sockaddr_ax25, sax25_call.ax25_call));
+    expect_member("struct sockaddr_ax25", "sax25_ndigis", offset_of!(struct_sockaddr_ax25, sax25_ndigis));
+}
+
+#[test]
+fn abi_struct_full_sockaddr_ax25() {
+    expect_type("struct full_sockaddr_ax25", size_of::<struct_full_sockaddr_ax25>(), align_of::<struct_full_sockaddr_ax25>());
+    expect_member("struct full_sockaddr_ax25", "fsa_ax25", offset_of!(struct_full_sockaddr_ax25, fsa_ax25));
+    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_family", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_family));
+    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_call", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_call));
+    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_call.ax25_call", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_call.ax25_call));
+    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_ndigis", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_ndigis));
+    expect_member("struct full_sockaddr_ax25", "fsa_digipeater", offset_of!(struct_full_sockaddr_ax25, fsa_digipeater));
+}
+
+#[test]
+fn abi_struct_ax25_routes_struct() {
+    expect_type("struct ax25_routes_struct", size_of::<struct_ax25_routes_struct>(), align_of::<struct_ax25_routes_struct>());
+    expect_member("struct ax25_routes_struct", "port_addr", offset_of!(struct_ax25_routes_struct, port_addr));
+    expect_member("struct ax25_routes_struct", "port_addr.ax25_call", offset_of!(struct_ax25_routes_struct, port_addr.ax25_call));
+    expect_member("struct ax25_routes_struct", "dest_addr", offset_of!(struct_ax25_routes_struct, dest_addr));
+    expect_member("struct ax25_routes_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_routes_struct, dest_addr.ax25_call));
+    expect_member("struct ax25_routes_struct", "digi_count", offset_of!(struct_ax25_routes_struct, digi_count));
+    expect_member("struct ax25_routes_struct", "digi_addr", offset_of!(struct_ax25_routes_struct, digi_addr));
+}
+
+#[test]
+fn abi_struct_ax25_route_opt_struct() {
+    expect_type("struct ax25_route_opt_struct", size_of::<struct_ax25_route_opt_struct>(), align_of::<struct_ax25_route_opt_struct>());
+    expect_member("struct ax25_route_opt_struct", "port_addr", offset_of!(struct_ax25_route_opt_struct, port_addr));
+    expect_member("struct ax25_route_opt_struct", "port_addr.ax25_call", offset_of!(struct_ax25_route_opt_struct, port_addr.ax25_call));
+    expect_member("struct ax25_route_opt_struct", "dest_addr", offset_of!(struct_ax25_route_opt_struct, dest_addr));
+    expect_member("struct ax25_route_opt_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_route_opt_struct, dest_addr.ax25_call));
+    expect_member("struct ax25_route_opt_struct", "cmd", offset_of!(struct_ax25_route_opt_struct, cmd));
+    expect_member("struct ax25_route_opt_struct", "arg", offset_of!(struct_ax25_route_opt_struct, arg));
+}
+
+#[test]
+fn abi_struct_ax25_ctl_struct() {
+    expect_type("struct ax25_ctl_struct", size_of::<struct_ax25_ctl_struct>(), align_of::<struct_ax25_ctl_struct>());
+    expect_member("struct ax25_ctl_struct", "port_addr", offset_of!(struct_ax25_ctl_struct, port_addr));
+    expect_member("struct ax25_ctl_struct", "port_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, port_addr.ax25_call));
+    expect_member("struct ax25_ctl_struct", "source_addr", offset_of!(struct_ax25_ctl_struct, source_addr));
+    expect_member("struct ax25_ctl_struct", "source_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, source_addr.ax25_call));
+    expect_member("struct ax25_ctl_struct", "dest_addr", offset_of!(struct_ax25_ctl_struct, dest_addr));
+    expect_member("struct ax25_ctl_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, dest_addr.ax25_call));
+    expect_member("struct ax25_ctl_struct", "cmd", offset_of!(struct_ax25_ctl_struct, cmd));
+    expect_member("struct ax25_ctl_struct", "arg", offset_of!(struct_ax25_ctl_struct, arg));
+    expect_member("struct ax25_ctl_struct", "digi_count", offset_of!(struct_ax25_ctl_struct, digi_count));
+    expect_member("struct ax25_ctl_struct", "digi_addr", offset_of!(struct_ax25_ctl_struct, digi_addr));
+}
+
+#[test]
+fn abi_struct_ax25_info_struct() {
+    expect_type("struct ax25_info_struct", size_of::<struct_ax25_info_struct>(), align_of::<struct_ax25_info_struct>());
+    expect_member("struct ax25_info_struct", "n2", offset_of!(struct_ax25_info_struct, n2));
+    expect_member("struct ax25_info_struct", "n2count", offset_of!(struct_ax25_info_struct, n2count));
+    expect_member("struct ax25_info_struct", "t1", offset_of!(struct_ax25_info_struct, t1));
+    expect_member("struct ax25_info_struct", "t1timer", offset_of!(struct_ax25_info_struct, t1timer));
+    expect_member("struct ax25_info_struct", "t2", offset_of!(struct_ax25_info_struct, t2));
+    expect_member("struct ax25_info_struct", "t2timer", offset_of!(struct_ax25_info_struct, t2timer));
+    expect_member("struct ax25_info_struct", "t3", offset_of!(struct_ax25_info_struct, t3));
+    expect_member("struct ax25_info_struct", "t3timer", offset_of!(struct_ax25_info_struct, t3timer));
+    expect_member("struct ax25_info_struct", "idle", offset_of!(struct_ax25_info_struct, idle));
+    expect_member("struct ax25_info_struct", "idletimer", offset_of!(struct_ax25_info_struct, idletimer));
+    expect_member("struct ax25_info_struct", "state", offset_of!(struct_ax25_info_struct, state));
+    expect_member("struct ax25_info_struct", "rcv_q", offset_of!(struct_ax25_info_struct, rcv_q));
+    expect_member("struct ax25_info_struct", "snd_q", offset_of!(struct_ax25_info_struct, snd_q));
+}
+
+#[test]
+fn abi_struct_ax25_fwd_struct() {
+    expect_type("struct ax25_fwd_struct", size_of::<struct_ax25_fwd_struct>(), align_of::<struct_ax25_fwd_struct>());
+    expect_member("struct ax25_fwd_struct", "port_from", offset_of!(struct_ax25_fwd_struct, port_from));
+    expect_member("struct ax25_fwd_struct", "port_from.ax25_call", offset_of!(struct_ax25_fwd_struct, port_from.ax25_call));
+    expect_member("struct ax25_fwd_struct", "port_to", offset_of!(struct_ax25_fwd_struct, port_to));
+    expect_member("struct ax25_fwd_struct", "port_to.ax25_call", offset_of!(struct_ax25_fwd_struct, port_to.ax25_call));
+}
+
+#[test]
+fn abi_struct_nr_route_struct() {
+    expect_type("struct nr_route_struct", size_of::<struct_nr_route_struct>(), align_of::<struct_nr_route_struct>());
+    expect_member("struct nr_route_struct", "type", offset_of!(struct_nr_route_struct, r#type));
+    expect_member("struct nr_route_struct", "callsign", offset_of!(struct_nr_route_struct, callsign));
+    expect_member("struct nr_route_struct", "callsign.ax25_call", offset_of!(struct_nr_route_struct, callsign.ax25_call));
+    expect_member("struct nr_route_struct", "device", offset_of!(struct_nr_route_struct, device));
+    expect_member("struct nr_route_struct", "quality", offset_of!(struct_nr_route_struct, quality));
+    expect_member("struct nr_route_struct", "mnemonic", offset_of!(struct_nr_route_struct, mnemonic));
+    expect_member("struct nr_route_struct", "neighbour", offset_of!(struct_nr_route_struct, neighbour));
+    expect_member("struct nr_route_struct", "neighbour.ax25_call", offset_of!(struct_nr_route_struct, neighbour.ax25_call));
+    expect_member("struct nr_route_struct", "obs_count", offset_of!(struct_nr_route_struct, obs_count));
+    expect_member("struct nr_route_struct", "ndigis", offset_of!(struct_nr_route_struct, ndigis));
+    expect_member("struct nr_route_struct", "digipeaters", offset_of!(struct_nr_route_struct, digipeaters));
+}
+
+#[test]
+fn abi_struct_sockaddr_rose() {
+    expect_type("struct sockaddr_rose", size_of::<struct_sockaddr_rose>(), align_of::<struct_sockaddr_rose>());
+    expect_member("struct sockaddr_rose", "srose_family", offset_of!(struct_sockaddr_rose, srose_family));
+    expect_member("struct sockaddr_rose", "srose_addr", offset_of!(struct_sockaddr_rose, srose_addr));
+    expect_member("struct sockaddr_rose", "srose_addr.rose_addr", offset_of!(struct_sockaddr_rose, srose_addr.rose_addr));
+    expect_member("struct sockaddr_rose", "srose_call", offset_of!(struct_sockaddr_rose, srose_call));
+    expect_member("struct sockaddr_rose", "srose_call.ax25_call", offset_of!(struct_sockaddr_rose, srose_call.ax25_call));
+    expect_member("struct sockaddr_rose", "srose_ndigis", offset_of!(struct_sockaddr_rose, srose_ndigis));
+    expect_member("struct sockaddr_rose", "srose_digi", offset_of!(struct_sockaddr_rose, srose_digi));
+    expect_member("struct sockaddr_rose", "srose_digi.ax25_call", offset_of!(struct_sockaddr_rose, srose_digi.ax25_call));
+}
+
+#[test]
+fn abi_struct_full_sockaddr_rose() {
+    expect_type("struct full_sockaddr_rose", size_of::<struct_full_sockaddr_rose>(), align_of::<struct_full_sockaddr_rose>());
+    expect_member("struct full_sockaddr_rose", "srose_family", offset_of!(struct_full_sockaddr_rose, srose_family));
+    expect_member("struct full_sockaddr_rose", "srose_addr", offset_of!(struct_full_sockaddr_rose, srose_addr));
+    expect_member("struct full_sockaddr_rose", "srose_addr.rose_addr", offset_of!(struct_full_sockaddr_rose, srose_addr.rose_addr));
+    expect_member("struct full_sockaddr_rose", "srose_call", offset_of!(struct_full_sockaddr_rose, srose_call));
+    expect_member("struct full_sockaddr_rose", "srose_call.ax25_call", offset_of!(struct_full_sockaddr_rose, srose_call.ax25_call));
+    expect_member("struct full_sockaddr_rose", "srose_ndigis", offset_of!(struct_full_sockaddr_rose, srose_ndigis));
+    expect_member("struct full_sockaddr_rose", "srose_digis", offset_of!(struct_full_sockaddr_rose, srose_digis));
+}
+
+#[test]
+fn abi_struct_rose_route_struct() {
+    expect_type("struct rose_route_struct", size_of::<struct_rose_route_struct>(), align_of::<struct_rose_route_struct>());
+    expect_member("struct rose_route_struct", "address", offset_of!(struct_rose_route_struct, address));
+    expect_member("struct rose_route_struct", "address.rose_addr", offset_of!(struct_rose_route_struct, address.rose_addr));
+    expect_member("struct rose_route_struct", "mask", offset_of!(struct_rose_route_struct, mask));
+    expect_member("struct rose_route_struct", "neighbour", offset_of!(struct_rose_route_struct, neighbour));
+    expect_member("struct rose_route_struct", "neighbour.ax25_call", offset_of!(struct_rose_route_struct, neighbour.ax25_call));
+    expect_member("struct rose_route_struct", "device", offset_of!(struct_rose_route_struct, device));
+    expect_member("struct rose_route_struct", "ndigis", offset_of!(struct_rose_route_struct, ndigis));
+    expect_member("struct rose_route_struct", "digipeaters", offset_of!(struct_rose_route_struct, digipeaters));
+}
+
+#[test]
+fn abi_struct_rose_cause_struct() {
+    expect_type("struct rose_cause_struct", size_of::<struct_rose_cause_struct>(), align_of::<struct_rose_cause_struct>());
+    expect_member("struct rose_cause_struct", "cause", offset_of!(struct_rose_cause_struct, cause));
+    expect_member("struct rose_cause_struct", "diagnostic", offset_of!(struct_rose_cause_struct, diagnostic));
+}
+
+#[test]
+fn abi_struct_rose_facilities_struct() {
+    expect_type("struct rose_facilities_struct", size_of::<struct_rose_facilities_struct>(), align_of::<struct_rose_facilities_struct>());
+    expect_member("struct rose_facilities_struct", "source_addr", offset_of!(struct_rose_facilities_struct, source_addr));
+    expect_member("struct rose_facilities_struct", "source_addr.rose_addr", offset_of!(struct_rose_facilities_struct, source_addr.rose_addr));
+    expect_member("struct rose_facilities_struct", "dest_addr", offset_of!(struct_rose_facilities_struct, dest_addr));
+    expect_member("struct rose_facilities_struct", "dest_addr.rose_addr", offset_of!(struct_rose_facilities_struct, dest_addr.rose_addr));
+    expect_member("struct rose_facilities_struct", "source_call", offset_of!(struct_rose_facilities_struct, source_call));
+    expect_member("struct rose_facilities_struct", "source_call.ax25_call", offset_of!(struct_rose_facilities_struct, source_call.ax25_call));
+    expect_member("struct rose_facilities_struct", "dest_call", offset_of!(struct_rose_facilities_struct, dest_call));
+    expect_member("struct rose_facilities_struct", "dest_call.ax25_call", offset_of!(struct_rose_facilities_struct, dest_call.ax25_call));
+    expect_member("struct rose_facilities_struct", "source_ndigis", offset_of!(struct_rose_facilities_struct, source_ndigis));
+    expect_member("struct rose_facilities_struct", "dest_ndigis", offset_of!(struct_rose_facilities_struct, dest_ndigis));
+    expect_member("struct rose_facilities_struct", "source_digis", offset_of!(struct_rose_facilities_struct, source_digis));
+    expect_member("struct rose_facilities_struct", "dest_digis", offset_of!(struct_rose_facilities_struct, dest_digis));
+    expect_member("struct rose_facilities_struct", "rand", offset_of!(struct_rose_facilities_struct, rand));
+    expect_member("struct rose_facilities_struct", "fail_addr", offset_of!(struct_rose_facilities_struct, fail_addr));
+    expect_member("struct rose_facilities_struct", "fail_addr.rose_addr", offset_of!(struct_rose_facilities_struct, fail_addr.rose_addr));
+    expect_member("struct rose_facilities_struct", "fail_call", offset_of!(struct_rose_facilities_struct, fail_call));
+    expect_member("struct rose_facilities_struct", "fail_call.ax25_call", offset_of!(struct_rose_facilities_struct, fail_call.ax25_call));
+}
+
+#[test]
+fn abi_struct_sockaddr_ipx() {
+    expect_type("struct sockaddr_ipx", size_of::<struct_sockaddr_ipx>(), align_of::<struct_sockaddr_ipx>());
+    expect_member("struct sockaddr_ipx", "sipx_family", offset_of!(struct_sockaddr_ipx, sipx_family));
+    expect_member("struct sockaddr_ipx", "sipx_port", offset_of!(struct_sockaddr_ipx, sipx_port));
+    expect_member("struct sockaddr_ipx", "sipx_network", offset_of!(struct_sockaddr_ipx, sipx_network));
+    expect_member("struct sockaddr_ipx", "sipx_node", offset_of!(struct_sockaddr_ipx, sipx_node));
+    expect_member("struct sockaddr_ipx", "sipx_type", offset_of!(struct_sockaddr_ipx, sipx_type));
+    expect_member("struct sockaddr_ipx", "sipx_zero", offset_of!(struct_sockaddr_ipx, sipx_zero));
+}
+
+#[test]
+fn abi_struct_ipx_route_definition() {
+    expect_type("struct ipx_route_definition", size_of::<struct_ipx_route_definition>(), align_of::<struct_ipx_route_definition>());
+    expect_member("struct ipx_route_definition", "ipx_network", offset_of!(struct_ipx_route_definition, ipx_network));
+    expect_member("struct ipx_route_definition", "ipx_router_network", offset_of!(struct_ipx_route_definition, ipx_router_network));
+    expect_member("struct ipx_route_definition", "ipx_router_node", offset_of!(struct_ipx_route_definition, ipx_router_node));
+}
+
+#[test]
+fn abi_struct_ipx_interface_definition() {
+    expect_type("struct ipx_interface_definition", size_of::<struct_ipx_interface_definition>(), align_of::<struct_ipx_interface_definition>());
+    expect_member("struct ipx_interface_definition", "ipx_network", offset_of!(struct_ipx_interface_definition, ipx_network));
+    expect_member("struct ipx_interface_definition", "ipx_device", offset_of!(struct_ipx_interface_definition, ipx_device));
+    expect_member("struct ipx_interface_definition", "ipx_dlink_type", offset_of!(struct_ipx_interface_definition, ipx_dlink_type));
+    expect_member("struct ipx_interface_definition", "ipx_special", offset_of!(struct_ipx_interface_definition, ipx_special));
+    expect_member("struct ipx_interface_definition", "ipx_node", offset_of!(struct_ipx_interface_definition, ipx_node));
+}
+
+#[test]
+fn abi_struct_ipx_config_data() {
+    expect_type("struct ipx_config_data", size_of::<struct_ipx_config_data>(), align_of::<struct_ipx_config_data>());
+    expect_member("struct ipx_config_data", "ipxcfg_auto_select_primary", offset_of!(struct_ipx_config_data, ipxcfg_auto_select_primary));
+    expect_member("struct ipx_config_data", "ipxcfg_auto_create_interfaces", offset_of!(struct_ipx_config_data, ipxcfg_auto_create_interfaces));
+}
+
+#[test]
+fn abi_struct_ipx_route_def() {
+    expect_type("struct ipx_route_def", size_of::<struct_ipx_route_def>(), align_of::<struct_ipx_route_def>());
+    expect_member("struct ipx_route_def", "ipx_network", offset_of!(struct_ipx_route_def, ipx_network));
+    expect_member("struct ipx_route_def", "ipx_router_network", offset_of!(struct_ipx_route_def, ipx_router_network));
+    expect_member("struct ipx_route_def", "ipx_router_node", offset_of!(struct_ipx_route_def, ipx_router_node));
+    expect_member("struct ipx_route_def", "ipx_device", offset_of!(struct_ipx_route_def, ipx_device));
+    expect_member("struct ipx_route_def", "ipx_flags", offset_of!(struct_ipx_route_def, ipx_flags));
+}
+
+#[test]
+fn abi_struct_sockaddr_ec() {
+    expect_type("struct sockaddr_ec", size_of::<struct_sockaddr_ec>(), align_of::<struct_sockaddr_ec>());
+    expect_member("struct sockaddr_ec", "sec_family", offset_of!(struct_sockaddr_ec, sec_family));
+    expect_member("struct sockaddr_ec", "port", offset_of!(struct_sockaddr_ec, port));
+    expect_member("struct sockaddr_ec", "cb", offset_of!(struct_sockaddr_ec, cb));
+    expect_member("struct sockaddr_ec", "type", offset_of!(struct_sockaddr_ec, r#type));
+    expect_member("struct sockaddr_ec", "addr", offset_of!(struct_sockaddr_ec, addr));
+    expect_member("struct sockaddr_ec", "addr.station", offset_of!(struct_sockaddr_ec, addr.station));
+    expect_member("struct sockaddr_ec", "addr.net", offset_of!(struct_sockaddr_ec, addr.net));
+    expect_member("struct sockaddr_ec", "cookie", offset_of!(struct_sockaddr_ec, cookie));
+}
+
+#[test]
+fn abi_struct_ec_addr() {
+    expect_type("struct ec_addr", size_of::<struct_ec_addr>(), align_of::<struct_ec_addr>());
+    expect_member("struct ec_addr", "station", offset_of!(struct_ec_addr, station));
+    expect_member("struct ec_addr", "net", offset_of!(struct_ec_addr, net));
+}
+
+#[test]
+fn abi_struct_sockaddr_ash() {
+    expect_type("struct sockaddr_ash", size_of::<struct_sockaddr_ash>(), align_of::<struct_sockaddr_ash>());
+    expect_member("struct sockaddr_ash", "sash_family", offset_of!(struct_sockaddr_ash, sash_family));
+    expect_member("struct sockaddr_ash", "sash_ifindex", offset_of!(struct_sockaddr_ash, sash_ifindex));
+    expect_member("struct sockaddr_ash", "sash_channel", offset_of!(struct_sockaddr_ash, sash_channel));
+    expect_member("struct sockaddr_ash", "sash_plen", offset_of!(struct_sockaddr_ash, sash_plen));
+    expect_member("struct sockaddr_ash", "sash_prefix", offset_of!(struct_sockaddr_ash, sash_prefix));
 }
 
 #[test]
@@ -3993,14 +4253,6 @@ fn abi_struct_elf_siginfo() {
 }
 
 #[test]
-fn abi_struct_res_sym() {
-    expect_type("struct res_sym", size_of::<struct_res_sym>(), align_of::<struct_res_sym>());
-    expect_member("struct res_sym", "number", offset_of!(struct_res_sym, number));
-    expect_member("struct res_sym", "name", offset_of!(struct_res_sym, name));
-    expect_member("struct res_sym", "humanname", offset_of!(struct_res_sym, humanname));
-}
-
-#[test]
 fn abi_struct_td_thrhandle() {
     expect_type("struct td_thrhandle", size_of::<struct_td_thrhandle>(), align_of::<struct_td_thrhandle>());
     expect_member("struct td_thrhandle", "th_ta_p", offset_of!(struct_td_thrhandle, th_ta_p));
@@ -4367,258 +4619,276 @@ fn abi_struct_netinfo() {
 }
 
 #[test]
-fn abi_ax25_address() {
-    expect_type("ax25_address", size_of::<ax25_address>(), align_of::<ax25_address>());
-    expect_member("ax25_address", "ax25_call", offset_of!(ax25_address, ax25_call));
+fn abi_struct_group_req() {
+    expect_type("struct group_req", size_of::<struct_group_req>(), align_of::<struct_group_req>());
+    expect_member("struct group_req", "gr_interface", offset_of!(struct_group_req, gr_interface));
+    expect_member("struct group_req", "gr_group", offset_of!(struct_group_req, gr_group));
+    expect_member("struct group_req", "gr_group.ss_family", offset_of!(struct_group_req, gr_group.ss_family));
+    expect_member("struct group_req", "gr_group.__ss_padding", offset_of!(struct_group_req, gr_group.__ss_padding));
+    expect_member("struct group_req", "gr_group.__ss_align", offset_of!(struct_group_req, gr_group.__ss_align));
 }
 
 #[test]
-fn abi_rose_address() {
-    expect_type("rose_address", size_of::<rose_address>(), align_of::<rose_address>());
-    expect_member("rose_address", "rose_addr", offset_of!(rose_address, rose_addr));
+fn abi_struct_group_filter() {
+    expect_type("struct group_filter", size_of::<struct_group_filter>(), align_of::<struct_group_filter>());
+    expect_member("struct group_filter", "gf_interface", offset_of!(struct_group_filter, gf_interface));
+    expect_member("struct group_filter", "gf_group", offset_of!(struct_group_filter, gf_group));
+    expect_member("struct group_filter", "gf_group.ss_family", offset_of!(struct_group_filter, gf_group.ss_family));
+    expect_member("struct group_filter", "gf_group.__ss_padding", offset_of!(struct_group_filter, gf_group.__ss_padding));
+    expect_member("struct group_filter", "gf_group.__ss_align", offset_of!(struct_group_filter, gf_group.__ss_align));
+    expect_member("struct group_filter", "gf_fmode", offset_of!(struct_group_filter, gf_fmode));
+    expect_member("struct group_filter", "gf_numsrc", offset_of!(struct_group_filter, gf_numsrc));
+    expect_member("struct group_filter", "gf_slist", offset_of!(struct_group_filter, gf_slist));
 }
 
 #[test]
-fn abi_struct_sockaddr_ax25() {
-    expect_type("struct sockaddr_ax25", size_of::<struct_sockaddr_ax25>(), align_of::<struct_sockaddr_ax25>());
-    expect_member("struct sockaddr_ax25", "sax25_family", offset_of!(struct_sockaddr_ax25, sax25_family));
-    expect_member("struct sockaddr_ax25", "sax25_call", offset_of!(struct_sockaddr_ax25, sax25_call));
-    expect_member("struct sockaddr_ax25", "sax25_call.ax25_call", offset_of!(struct_sockaddr_ax25, sax25_call.ax25_call));
-    expect_member("struct sockaddr_ax25", "sax25_ndigis", offset_of!(struct_sockaddr_ax25, sax25_ndigis));
+fn abi_struct_ip_msfilter() {
+    expect_type("struct ip_msfilter", size_of::<struct_ip_msfilter>(), align_of::<struct_ip_msfilter>());
+    expect_member("struct ip_msfilter", "imsf_multiaddr", offset_of!(struct_ip_msfilter, imsf_multiaddr));
+    expect_member("struct ip_msfilter", "imsf_multiaddr.s_addr", offset_of!(struct_ip_msfilter, imsf_multiaddr.s_addr));
+    expect_member("struct ip_msfilter", "imsf_interface", offset_of!(struct_ip_msfilter, imsf_interface));
+    expect_member("struct ip_msfilter", "imsf_interface.s_addr", offset_of!(struct_ip_msfilter, imsf_interface.s_addr));
+    expect_member("struct ip_msfilter", "imsf_fmode", offset_of!(struct_ip_msfilter, imsf_fmode));
+    expect_member("struct ip_msfilter", "imsf_numsrc", offset_of!(struct_ip_msfilter, imsf_numsrc));
+    expect_member("struct ip_msfilter", "imsf_slist", offset_of!(struct_ip_msfilter, imsf_slist));
 }
 
 #[test]
-fn abi_struct_full_sockaddr_ax25() {
-    expect_type("struct full_sockaddr_ax25", size_of::<struct_full_sockaddr_ax25>(), align_of::<struct_full_sockaddr_ax25>());
-    expect_member("struct full_sockaddr_ax25", "fsa_ax25", offset_of!(struct_full_sockaddr_ax25, fsa_ax25));
-    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_family", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_family));
-    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_call", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_call));
-    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_call.ax25_call", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_call.ax25_call));
-    expect_member("struct full_sockaddr_ax25", "fsa_ax25.sax25_ndigis", offset_of!(struct_full_sockaddr_ax25, fsa_ax25.sax25_ndigis));
-    expect_member("struct full_sockaddr_ax25", "fsa_digipeater", offset_of!(struct_full_sockaddr_ax25, fsa_digipeater));
+fn abi_struct_ip_mreq_source() {
+    expect_type("struct ip_mreq_source", size_of::<struct_ip_mreq_source>(), align_of::<struct_ip_mreq_source>());
+    expect_member("struct ip_mreq_source", "imr_multiaddr", offset_of!(struct_ip_mreq_source, imr_multiaddr));
+    expect_member("struct ip_mreq_source", "imr_multiaddr.s_addr", offset_of!(struct_ip_mreq_source, imr_multiaddr.s_addr));
+    expect_member("struct ip_mreq_source", "imr_interface", offset_of!(struct_ip_mreq_source, imr_interface));
+    expect_member("struct ip_mreq_source", "imr_interface.s_addr", offset_of!(struct_ip_mreq_source, imr_interface.s_addr));
+    expect_member("struct ip_mreq_source", "imr_sourceaddr", offset_of!(struct_ip_mreq_source, imr_sourceaddr));
+    expect_member("struct ip_mreq_source", "imr_sourceaddr.s_addr", offset_of!(struct_ip_mreq_source, imr_sourceaddr.s_addr));
 }
 
 #[test]
-fn abi_struct_ax25_routes_struct() {
-    expect_type("struct ax25_routes_struct", size_of::<struct_ax25_routes_struct>(), align_of::<struct_ax25_routes_struct>());
-    expect_member("struct ax25_routes_struct", "port_addr", offset_of!(struct_ax25_routes_struct, port_addr));
-    expect_member("struct ax25_routes_struct", "port_addr.ax25_call", offset_of!(struct_ax25_routes_struct, port_addr.ax25_call));
-    expect_member("struct ax25_routes_struct", "dest_addr", offset_of!(struct_ax25_routes_struct, dest_addr));
-    expect_member("struct ax25_routes_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_routes_struct, dest_addr.ax25_call));
-    expect_member("struct ax25_routes_struct", "digi_count", offset_of!(struct_ax25_routes_struct, digi_count));
-    expect_member("struct ax25_routes_struct", "digi_addr", offset_of!(struct_ax25_routes_struct, digi_addr));
+fn abi_struct_ip_opts() {
+    expect_type("struct ip_opts", size_of::<struct_ip_opts>(), align_of::<struct_ip_opts>());
+    expect_member("struct ip_opts", "ip_dst", offset_of!(struct_ip_opts, ip_dst));
+    expect_member("struct ip_opts", "ip_dst.s_addr", offset_of!(struct_ip_opts, ip_dst.s_addr));
+    expect_member("struct ip_opts", "ip_opts", offset_of!(struct_ip_opts, ip_opts));
 }
 
 #[test]
-fn abi_struct_ax25_route_opt_struct() {
-    expect_type("struct ax25_route_opt_struct", size_of::<struct_ax25_route_opt_struct>(), align_of::<struct_ax25_route_opt_struct>());
-    expect_member("struct ax25_route_opt_struct", "port_addr", offset_of!(struct_ax25_route_opt_struct, port_addr));
-    expect_member("struct ax25_route_opt_struct", "port_addr.ax25_call", offset_of!(struct_ax25_route_opt_struct, port_addr.ax25_call));
-    expect_member("struct ax25_route_opt_struct", "dest_addr", offset_of!(struct_ax25_route_opt_struct, dest_addr));
-    expect_member("struct ax25_route_opt_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_route_opt_struct, dest_addr.ax25_call));
-    expect_member("struct ax25_route_opt_struct", "cmd", offset_of!(struct_ax25_route_opt_struct, cmd));
-    expect_member("struct ax25_route_opt_struct", "arg", offset_of!(struct_ax25_route_opt_struct, arg));
+fn abi_struct_timestamp() {
+    expect_type("struct timestamp", size_of::<struct_timestamp>(), align_of::<struct_timestamp>());
+    expect_member("struct timestamp", "len", offset_of!(struct_timestamp, len));
+    expect_member("struct timestamp", "ptr", offset_of!(struct_timestamp, ptr));
+    expect_member("struct timestamp", "data", offset_of!(struct_timestamp, data));
 }
 
 #[test]
-fn abi_struct_ax25_ctl_struct() {
-    expect_type("struct ax25_ctl_struct", size_of::<struct_ax25_ctl_struct>(), align_of::<struct_ax25_ctl_struct>());
-    expect_member("struct ax25_ctl_struct", "port_addr", offset_of!(struct_ax25_ctl_struct, port_addr));
-    expect_member("struct ax25_ctl_struct", "port_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, port_addr.ax25_call));
-    expect_member("struct ax25_ctl_struct", "source_addr", offset_of!(struct_ax25_ctl_struct, source_addr));
-    expect_member("struct ax25_ctl_struct", "source_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, source_addr.ax25_call));
-    expect_member("struct ax25_ctl_struct", "dest_addr", offset_of!(struct_ax25_ctl_struct, dest_addr));
-    expect_member("struct ax25_ctl_struct", "dest_addr.ax25_call", offset_of!(struct_ax25_ctl_struct, dest_addr.ax25_call));
-    expect_member("struct ax25_ctl_struct", "cmd", offset_of!(struct_ax25_ctl_struct, cmd));
-    expect_member("struct ax25_ctl_struct", "arg", offset_of!(struct_ax25_ctl_struct, arg));
-    expect_member("struct ax25_ctl_struct", "digi_count", offset_of!(struct_ax25_ctl_struct, digi_count));
-    expect_member("struct ax25_ctl_struct", "digi_addr", offset_of!(struct_ax25_ctl_struct, digi_addr));
+fn abi_elf32_reginfo() {
+    expect_type("Elf32_RegInfo", size_of::<Elf32_RegInfo>(), align_of::<Elf32_RegInfo>());
+    expect_member("Elf32_RegInfo", "ri_gprmask", offset_of!(Elf32_RegInfo, ri_gprmask));
+    expect_member("Elf32_RegInfo", "ri_cprmask", offset_of!(Elf32_RegInfo, ri_cprmask));
+    expect_member("Elf32_RegInfo", "ri_gp_value", offset_of!(Elf32_RegInfo, ri_gp_value));
 }
 
 #[test]
-fn abi_struct_ax25_info_struct() {
-    expect_type("struct ax25_info_struct", size_of::<struct_ax25_info_struct>(), align_of::<struct_ax25_info_struct>());
-    expect_member("struct ax25_info_struct", "n2", offset_of!(struct_ax25_info_struct, n2));
-    expect_member("struct ax25_info_struct", "n2count", offset_of!(struct_ax25_info_struct, n2count));
-    expect_member("struct ax25_info_struct", "t1", offset_of!(struct_ax25_info_struct, t1));
-    expect_member("struct ax25_info_struct", "t1timer", offset_of!(struct_ax25_info_struct, t1timer));
-    expect_member("struct ax25_info_struct", "t2", offset_of!(struct_ax25_info_struct, t2));
-    expect_member("struct ax25_info_struct", "t2timer", offset_of!(struct_ax25_info_struct, t2timer));
-    expect_member("struct ax25_info_struct", "t3", offset_of!(struct_ax25_info_struct, t3));
-    expect_member("struct ax25_info_struct", "t3timer", offset_of!(struct_ax25_info_struct, t3timer));
-    expect_member("struct ax25_info_struct", "idle", offset_of!(struct_ax25_info_struct, idle));
-    expect_member("struct ax25_info_struct", "idletimer", offset_of!(struct_ax25_info_struct, idletimer));
-    expect_member("struct ax25_info_struct", "state", offset_of!(struct_ax25_info_struct, state));
-    expect_member("struct ax25_info_struct", "rcv_q", offset_of!(struct_ax25_info_struct, rcv_q));
-    expect_member("struct ax25_info_struct", "snd_q", offset_of!(struct_ax25_info_struct, snd_q));
+fn abi_elf32_gptab() {
+    expect_type("Elf32_gptab", size_of::<Elf32_gptab>(), align_of::<Elf32_gptab>());
+    expect_member("Elf32_gptab", "gt_header", offset_of!(Elf32_gptab, gt_header));
+    expect_member("Elf32_gptab", "gt_header.gt_current_g_value", offset_of!(Elf32_gptab, gt_header.gt_current_g_value));
+    expect_member("Elf32_gptab", "gt_header.gt_unused", offset_of!(Elf32_gptab, gt_header.gt_unused));
+    expect_member("Elf32_gptab", "gt_entry", offset_of!(Elf32_gptab, gt_entry));
+    expect_member("Elf32_gptab", "gt_entry.gt_g_value", offset_of!(Elf32_gptab, gt_entry.gt_g_value));
+    expect_member("Elf32_gptab", "gt_entry.gt_bytes", offset_of!(Elf32_gptab, gt_entry.gt_bytes));
 }
 
 #[test]
-fn abi_struct_ax25_fwd_struct() {
-    expect_type("struct ax25_fwd_struct", size_of::<struct_ax25_fwd_struct>(), align_of::<struct_ax25_fwd_struct>());
-    expect_member("struct ax25_fwd_struct", "port_from", offset_of!(struct_ax25_fwd_struct, port_from));
-    expect_member("struct ax25_fwd_struct", "port_from.ax25_call", offset_of!(struct_ax25_fwd_struct, port_from.ax25_call));
-    expect_member("struct ax25_fwd_struct", "port_to", offset_of!(struct_ax25_fwd_struct, port_to));
-    expect_member("struct ax25_fwd_struct", "port_to.ax25_call", offset_of!(struct_ax25_fwd_struct, port_to.ax25_call));
+fn abi_elf_mips_abiflags_v0() {
+    expect_type("Elf_MIPS_ABIFlags_v0", size_of::<Elf_MIPS_ABIFlags_v0>(), align_of::<Elf_MIPS_ABIFlags_v0>());
+    expect_member("Elf_MIPS_ABIFlags_v0", "version", offset_of!(Elf_MIPS_ABIFlags_v0, version));
+    expect_member("Elf_MIPS_ABIFlags_v0", "isa_level", offset_of!(Elf_MIPS_ABIFlags_v0, isa_level));
+    expect_member("Elf_MIPS_ABIFlags_v0", "isa_rev", offset_of!(Elf_MIPS_ABIFlags_v0, isa_rev));
+    expect_member("Elf_MIPS_ABIFlags_v0", "gpr_size", offset_of!(Elf_MIPS_ABIFlags_v0, gpr_size));
+    expect_member("Elf_MIPS_ABIFlags_v0", "cpr1_size", offset_of!(Elf_MIPS_ABIFlags_v0, cpr1_size));
+    expect_member("Elf_MIPS_ABIFlags_v0", "cpr2_size", offset_of!(Elf_MIPS_ABIFlags_v0, cpr2_size));
+    expect_member("Elf_MIPS_ABIFlags_v0", "fp_abi", offset_of!(Elf_MIPS_ABIFlags_v0, fp_abi));
+    expect_member("Elf_MIPS_ABIFlags_v0", "isa_ext", offset_of!(Elf_MIPS_ABIFlags_v0, isa_ext));
+    expect_member("Elf_MIPS_ABIFlags_v0", "ases", offset_of!(Elf_MIPS_ABIFlags_v0, ases));
+    expect_member("Elf_MIPS_ABIFlags_v0", "flags1", offset_of!(Elf_MIPS_ABIFlags_v0, flags1));
+    expect_member("Elf_MIPS_ABIFlags_v0", "flags2", offset_of!(Elf_MIPS_ABIFlags_v0, flags2));
 }
 
 #[test]
-fn abi_struct_nr_route_struct() {
-    expect_type("struct nr_route_struct", size_of::<struct_nr_route_struct>(), align_of::<struct_nr_route_struct>());
-    expect_member("struct nr_route_struct", "type", offset_of!(struct_nr_route_struct, r#type));
-    expect_member("struct nr_route_struct", "callsign", offset_of!(struct_nr_route_struct, callsign));
-    expect_member("struct nr_route_struct", "callsign.ax25_call", offset_of!(struct_nr_route_struct, callsign.ax25_call));
-    expect_member("struct nr_route_struct", "device", offset_of!(struct_nr_route_struct, device));
-    expect_member("struct nr_route_struct", "quality", offset_of!(struct_nr_route_struct, quality));
-    expect_member("struct nr_route_struct", "mnemonic", offset_of!(struct_nr_route_struct, mnemonic));
-    expect_member("struct nr_route_struct", "neighbour", offset_of!(struct_nr_route_struct, neighbour));
-    expect_member("struct nr_route_struct", "neighbour.ax25_call", offset_of!(struct_nr_route_struct, neighbour.ax25_call));
-    expect_member("struct nr_route_struct", "obs_count", offset_of!(struct_nr_route_struct, obs_count));
-    expect_member("struct nr_route_struct", "ndigis", offset_of!(struct_nr_route_struct, ndigis));
-    expect_member("struct nr_route_struct", "digipeaters", offset_of!(struct_nr_route_struct, digipeaters));
+fn abi_elf_options() {
+    expect_type("Elf_Options", size_of::<Elf_Options>(), align_of::<Elf_Options>());
+    expect_member("Elf_Options", "kind", offset_of!(Elf_Options, kind));
+    expect_member("Elf_Options", "size", offset_of!(Elf_Options, size));
+    expect_member("Elf_Options", "section", offset_of!(Elf_Options, section));
+    expect_member("Elf_Options", "info", offset_of!(Elf_Options, info));
 }
 
 #[test]
-fn abi_struct_sockaddr_rose() {
-    expect_type("struct sockaddr_rose", size_of::<struct_sockaddr_rose>(), align_of::<struct_sockaddr_rose>());
-    expect_member("struct sockaddr_rose", "srose_family", offset_of!(struct_sockaddr_rose, srose_family));
-    expect_member("struct sockaddr_rose", "srose_addr", offset_of!(struct_sockaddr_rose, srose_addr));
-    expect_member("struct sockaddr_rose", "srose_addr.rose_addr", offset_of!(struct_sockaddr_rose, srose_addr.rose_addr));
-    expect_member("struct sockaddr_rose", "srose_call", offset_of!(struct_sockaddr_rose, srose_call));
-    expect_member("struct sockaddr_rose", "srose_call.ax25_call", offset_of!(struct_sockaddr_rose, srose_call.ax25_call));
-    expect_member("struct sockaddr_rose", "srose_ndigis", offset_of!(struct_sockaddr_rose, srose_ndigis));
-    expect_member("struct sockaddr_rose", "srose_digi", offset_of!(struct_sockaddr_rose, srose_digi));
-    expect_member("struct sockaddr_rose", "srose_digi.ax25_call", offset_of!(struct_sockaddr_rose, srose_digi.ax25_call));
+fn abi_elf_options_hw() {
+    expect_type("Elf_Options_Hw", size_of::<Elf_Options_Hw>(), align_of::<Elf_Options_Hw>());
+    expect_member("Elf_Options_Hw", "hwp_flags1", offset_of!(Elf_Options_Hw, hwp_flags1));
+    expect_member("Elf_Options_Hw", "hwp_flags2", offset_of!(Elf_Options_Hw, hwp_flags2));
 }
 
 #[test]
-fn abi_struct_full_sockaddr_rose() {
-    expect_type("struct full_sockaddr_rose", size_of::<struct_full_sockaddr_rose>(), align_of::<struct_full_sockaddr_rose>());
-    expect_member("struct full_sockaddr_rose", "srose_family", offset_of!(struct_full_sockaddr_rose, srose_family));
-    expect_member("struct full_sockaddr_rose", "srose_addr", offset_of!(struct_full_sockaddr_rose, srose_addr));
-    expect_member("struct full_sockaddr_rose", "srose_addr.rose_addr", offset_of!(struct_full_sockaddr_rose, srose_addr.rose_addr));
-    expect_member("struct full_sockaddr_rose", "srose_call", offset_of!(struct_full_sockaddr_rose, srose_call));
-    expect_member("struct full_sockaddr_rose", "srose_call.ax25_call", offset_of!(struct_full_sockaddr_rose, srose_call.ax25_call));
-    expect_member("struct full_sockaddr_rose", "srose_ndigis", offset_of!(struct_full_sockaddr_rose, srose_ndigis));
-    expect_member("struct full_sockaddr_rose", "srose_digis", offset_of!(struct_full_sockaddr_rose, srose_digis));
+fn abi_struct_atalk_addr() {
+    expect_type("struct atalk_addr", size_of::<struct_atalk_addr>(), align_of::<struct_atalk_addr>());
+    expect_member("struct atalk_addr", "s_net", offset_of!(struct_atalk_addr, s_net));
+    expect_member("struct atalk_addr", "s_node", offset_of!(struct_atalk_addr, s_node));
 }
 
 #[test]
-fn abi_struct_rose_route_struct() {
-    expect_type("struct rose_route_struct", size_of::<struct_rose_route_struct>(), align_of::<struct_rose_route_struct>());
-    expect_member("struct rose_route_struct", "address", offset_of!(struct_rose_route_struct, address));
-    expect_member("struct rose_route_struct", "address.rose_addr", offset_of!(struct_rose_route_struct, address.rose_addr));
-    expect_member("struct rose_route_struct", "mask", offset_of!(struct_rose_route_struct, mask));
-    expect_member("struct rose_route_struct", "neighbour", offset_of!(struct_rose_route_struct, neighbour));
-    expect_member("struct rose_route_struct", "neighbour.ax25_call", offset_of!(struct_rose_route_struct, neighbour.ax25_call));
-    expect_member("struct rose_route_struct", "device", offset_of!(struct_rose_route_struct, device));
-    expect_member("struct rose_route_struct", "ndigis", offset_of!(struct_rose_route_struct, ndigis));
-    expect_member("struct rose_route_struct", "digipeaters", offset_of!(struct_rose_route_struct, digipeaters));
+fn abi_struct_atalk_netrange() {
+    expect_type("struct atalk_netrange", size_of::<struct_atalk_netrange>(), align_of::<struct_atalk_netrange>());
+    expect_member("struct atalk_netrange", "nr_phase", offset_of!(struct_atalk_netrange, nr_phase));
+    expect_member("struct atalk_netrange", "nr_firstnet", offset_of!(struct_atalk_netrange, nr_firstnet));
+    expect_member("struct atalk_netrange", "nr_lastnet", offset_of!(struct_atalk_netrange, nr_lastnet));
 }
 
 #[test]
-fn abi_struct_rose_cause_struct() {
-    expect_type("struct rose_cause_struct", size_of::<struct_rose_cause_struct>(), align_of::<struct_rose_cause_struct>());
-    expect_member("struct rose_cause_struct", "cause", offset_of!(struct_rose_cause_struct, cause));
-    expect_member("struct rose_cause_struct", "diagnostic", offset_of!(struct_rose_cause_struct, diagnostic));
+fn abi_struct_sockaddr_at() {
+    expect_type("struct sockaddr_at", size_of::<struct_sockaddr_at>(), align_of::<struct_sockaddr_at>());
+    expect_member("struct sockaddr_at", "sat_family", offset_of!(struct_sockaddr_at, sat_family));
+    expect_member("struct sockaddr_at", "sat_port", offset_of!(struct_sockaddr_at, sat_port));
+    expect_member("struct sockaddr_at", "sat_addr", offset_of!(struct_sockaddr_at, sat_addr));
+    expect_member("struct sockaddr_at", "sat_addr.s_net", offset_of!(struct_sockaddr_at, sat_addr.s_net));
+    expect_member("struct sockaddr_at", "sat_addr.s_node", offset_of!(struct_sockaddr_at, sat_addr.s_node));
+    expect_member("struct sockaddr_at", "sat_zero", offset_of!(struct_sockaddr_at, sat_zero));
 }
 
 #[test]
-fn abi_struct_rose_facilities_struct() {
-    expect_type("struct rose_facilities_struct", size_of::<struct_rose_facilities_struct>(), align_of::<struct_rose_facilities_struct>());
-    expect_member("struct rose_facilities_struct", "source_addr", offset_of!(struct_rose_facilities_struct, source_addr));
-    expect_member("struct rose_facilities_struct", "source_addr.rose_addr", offset_of!(struct_rose_facilities_struct, source_addr.rose_addr));
-    expect_member("struct rose_facilities_struct", "dest_addr", offset_of!(struct_rose_facilities_struct, dest_addr));
-    expect_member("struct rose_facilities_struct", "dest_addr.rose_addr", offset_of!(struct_rose_facilities_struct, dest_addr.rose_addr));
-    expect_member("struct rose_facilities_struct", "source_call", offset_of!(struct_rose_facilities_struct, source_call));
-    expect_member("struct rose_facilities_struct", "source_call.ax25_call", offset_of!(struct_rose_facilities_struct, source_call.ax25_call));
-    expect_member("struct rose_facilities_struct", "dest_call", offset_of!(struct_rose_facilities_struct, dest_call));
-    expect_member("struct rose_facilities_struct", "dest_call.ax25_call", offset_of!(struct_rose_facilities_struct, dest_call.ax25_call));
-    expect_member("struct rose_facilities_struct", "source_ndigis", offset_of!(struct_rose_facilities_struct, source_ndigis));
-    expect_member("struct rose_facilities_struct", "dest_ndigis", offset_of!(struct_rose_facilities_struct, dest_ndigis));
-    expect_member("struct rose_facilities_struct", "source_digis", offset_of!(struct_rose_facilities_struct, source_digis));
-    expect_member("struct rose_facilities_struct", "dest_digis", offset_of!(struct_rose_facilities_struct, dest_digis));
-    expect_member("struct rose_facilities_struct", "rand", offset_of!(struct_rose_facilities_struct, rand));
-    expect_member("struct rose_facilities_struct", "fail_addr", offset_of!(struct_rose_facilities_struct, fail_addr));
-    expect_member("struct rose_facilities_struct", "fail_addr.rose_addr", offset_of!(struct_rose_facilities_struct, fail_addr.rose_addr));
-    expect_member("struct rose_facilities_struct", "fail_call", offset_of!(struct_rose_facilities_struct, fail_call));
-    expect_member("struct rose_facilities_struct", "fail_call.ax25_call", offset_of!(struct_rose_facilities_struct, fail_call.ax25_call));
+fn abi_struct_fddi_header() {
+    expect_type("struct fddi_header", size_of::<struct_fddi_header>(), align_of::<struct_fddi_header>());
+    expect_member("struct fddi_header", "fddi_fc", offset_of!(struct_fddi_header, fddi_fc));
+    expect_member("struct fddi_header", "fddi_dhost", offset_of!(struct_fddi_header, fddi_dhost));
+    expect_member("struct fddi_header", "fddi_shost", offset_of!(struct_fddi_header, fddi_shost));
 }
 
 #[test]
-fn abi_struct_sockaddr_ipx() {
-    expect_type("struct sockaddr_ipx", size_of::<struct_sockaddr_ipx>(), align_of::<struct_sockaddr_ipx>());
-    expect_member("struct sockaddr_ipx", "sipx_family", offset_of!(struct_sockaddr_ipx, sipx_family));
-    expect_member("struct sockaddr_ipx", "sipx_port", offset_of!(struct_sockaddr_ipx, sipx_port));
-    expect_member("struct sockaddr_ipx", "sipx_network", offset_of!(struct_sockaddr_ipx, sipx_network));
-    expect_member("struct sockaddr_ipx", "sipx_node", offset_of!(struct_sockaddr_ipx, sipx_node));
-    expect_member("struct sockaddr_ipx", "sipx_type", offset_of!(struct_sockaddr_ipx, sipx_type));
-    expect_member("struct sockaddr_ipx", "sipx_zero", offset_of!(struct_sockaddr_ipx, sipx_zero));
+fn abi_struct_tr_statistics() {
+    expect_type("struct tr_statistics", size_of::<struct_tr_statistics>(), align_of::<struct_tr_statistics>());
+    expect_member("struct tr_statistics", "rx_packets", offset_of!(struct_tr_statistics, rx_packets));
+    expect_member("struct tr_statistics", "tx_packets", offset_of!(struct_tr_statistics, tx_packets));
+    expect_member("struct tr_statistics", "rx_bytes", offset_of!(struct_tr_statistics, rx_bytes));
+    expect_member("struct tr_statistics", "tx_bytes", offset_of!(struct_tr_statistics, tx_bytes));
+    expect_member("struct tr_statistics", "rx_errors", offset_of!(struct_tr_statistics, rx_errors));
+    expect_member("struct tr_statistics", "tx_errors", offset_of!(struct_tr_statistics, tx_errors));
+    expect_member("struct tr_statistics", "rx_dropped", offset_of!(struct_tr_statistics, rx_dropped));
+    expect_member("struct tr_statistics", "tx_dropped", offset_of!(struct_tr_statistics, tx_dropped));
+    expect_member("struct tr_statistics", "multicast", offset_of!(struct_tr_statistics, multicast));
+    expect_member("struct tr_statistics", "transmit_collision", offset_of!(struct_tr_statistics, transmit_collision));
+    expect_member("struct tr_statistics", "line_errors", offset_of!(struct_tr_statistics, line_errors));
+    expect_member("struct tr_statistics", "internal_errors", offset_of!(struct_tr_statistics, internal_errors));
+    expect_member("struct tr_statistics", "burst_errors", offset_of!(struct_tr_statistics, burst_errors));
+    expect_member("struct tr_statistics", "A_C_errors", offset_of!(struct_tr_statistics, A_C_errors));
+    expect_member("struct tr_statistics", "abort_delimiters", offset_of!(struct_tr_statistics, abort_delimiters));
+    expect_member("struct tr_statistics", "lost_frames", offset_of!(struct_tr_statistics, lost_frames));
+    expect_member("struct tr_statistics", "recv_congest_count", offset_of!(struct_tr_statistics, recv_congest_count));
+    expect_member("struct tr_statistics", "frame_copied_errors", offset_of!(struct_tr_statistics, frame_copied_errors));
+    expect_member("struct tr_statistics", "frequency_errors", offset_of!(struct_tr_statistics, frequency_errors));
+    expect_member("struct tr_statistics", "token_errors", offset_of!(struct_tr_statistics, token_errors));
+    expect_member("struct tr_statistics", "dummy1", offset_of!(struct_tr_statistics, dummy1));
 }
 
 #[test]
-fn abi_struct_ipx_route_definition() {
-    expect_type("struct ipx_route_definition", size_of::<struct_ipx_route_definition>(), align_of::<struct_ipx_route_definition>());
-    expect_member("struct ipx_route_definition", "ipx_network", offset_of!(struct_ipx_route_definition, ipx_network));
-    expect_member("struct ipx_route_definition", "ipx_router_network", offset_of!(struct_ipx_route_definition, ipx_router_network));
-    expect_member("struct ipx_route_definition", "ipx_router_node", offset_of!(struct_ipx_route_definition, ipx_router_node));
+fn abi_struct_trh_hdr() {
+    expect_type("struct trh_hdr", size_of::<struct_trh_hdr>(), align_of::<struct_trh_hdr>());
+    expect_member("struct trh_hdr", "ac", offset_of!(struct_trh_hdr, ac));
+    expect_member("struct trh_hdr", "fc", offset_of!(struct_trh_hdr, fc));
+    expect_member("struct trh_hdr", "daddr", offset_of!(struct_trh_hdr, daddr));
+    expect_member("struct trh_hdr", "saddr", offset_of!(struct_trh_hdr, saddr));
+    expect_member("struct trh_hdr", "rcf", offset_of!(struct_trh_hdr, rcf));
+    expect_member("struct trh_hdr", "rseg", offset_of!(struct_trh_hdr, rseg));
 }
 
 #[test]
-fn abi_struct_ipx_interface_definition() {
-    expect_type("struct ipx_interface_definition", size_of::<struct_ipx_interface_definition>(), align_of::<struct_ipx_interface_definition>());
-    expect_member("struct ipx_interface_definition", "ipx_network", offset_of!(struct_ipx_interface_definition, ipx_network));
-    expect_member("struct ipx_interface_definition", "ipx_device", offset_of!(struct_ipx_interface_definition, ipx_device));
-    expect_member("struct ipx_interface_definition", "ipx_dlink_type", offset_of!(struct_ipx_interface_definition, ipx_dlink_type));
-    expect_member("struct ipx_interface_definition", "ipx_special", offset_of!(struct_ipx_interface_definition, ipx_special));
-    expect_member("struct ipx_interface_definition", "ipx_node", offset_of!(struct_ipx_interface_definition, ipx_node));
+fn abi_struct_trllc() {
+    expect_type("struct trllc", size_of::<struct_trllc>(), align_of::<struct_trllc>());
+    expect_member("struct trllc", "dsap", offset_of!(struct_trllc, dsap));
+    expect_member("struct trllc", "ssap", offset_of!(struct_trllc, ssap));
+    expect_member("struct trllc", "llc", offset_of!(struct_trllc, llc));
+    expect_member("struct trllc", "protid", offset_of!(struct_trllc, protid));
+    expect_member("struct trllc", "ethertype", offset_of!(struct_trllc, ethertype));
 }
 
 #[test]
-fn abi_struct_ipx_config_data() {
-    expect_type("struct ipx_config_data", size_of::<struct_ipx_config_data>(), align_of::<struct_ipx_config_data>());
-    expect_member("struct ipx_config_data", "ipxcfg_auto_select_primary", offset_of!(struct_ipx_config_data, ipxcfg_auto_select_primary));
-    expect_member("struct ipx_config_data", "ipxcfg_auto_create_interfaces", offset_of!(struct_ipx_config_data, ipxcfg_auto_create_interfaces));
+fn abi_struct_trn_hdr() {
+    expect_type("struct trn_hdr", size_of::<struct_trn_hdr>(), align_of::<struct_trn_hdr>());
+    expect_member("struct trn_hdr", "trn_ac", offset_of!(struct_trn_hdr, trn_ac));
+    expect_member("struct trn_hdr", "trn_fc", offset_of!(struct_trn_hdr, trn_fc));
+    expect_member("struct trn_hdr", "trn_dhost", offset_of!(struct_trn_hdr, trn_dhost));
+    expect_member("struct trn_hdr", "trn_shost", offset_of!(struct_trn_hdr, trn_shost));
+    expect_member("struct trn_hdr", "trn_rcf", offset_of!(struct_trn_hdr, trn_rcf));
+    expect_member("struct trn_hdr", "trn_rseg", offset_of!(struct_trn_hdr, trn_rseg));
 }
 
 #[test]
-fn abi_struct_ipx_route_def() {
-    expect_type("struct ipx_route_def", size_of::<struct_ipx_route_def>(), align_of::<struct_ipx_route_def>());
-    expect_member("struct ipx_route_def", "ipx_network", offset_of!(struct_ipx_route_def, ipx_network));
-    expect_member("struct ipx_route_def", "ipx_router_network", offset_of!(struct_ipx_route_def, ipx_router_network));
-    expect_member("struct ipx_route_def", "ipx_router_node", offset_of!(struct_ipx_route_def, ipx_router_node));
-    expect_member("struct ipx_route_def", "ipx_device", offset_of!(struct_ipx_route_def, ipx_device));
-    expect_member("struct ipx_route_def", "ipx_flags", offset_of!(struct_ipx_route_def, ipx_flags));
+fn abi_struct_shaperconf() {
+    expect_type("struct shaperconf", size_of::<struct_shaperconf>(), align_of::<struct_shaperconf>());
+    expect_member("struct shaperconf", "ss_cmd", offset_of!(struct_shaperconf, ss_cmd));
+    expect_member("struct shaperconf", "ss_u", offset_of!(struct_shaperconf, ss_u));
+    expect_member("struct shaperconf", "ss_u.ssu_name", offset_of!(struct_shaperconf, ss_u.ssu_name));
+    expect_member("struct shaperconf", "ss_u.ssu_speed", offset_of!(struct_shaperconf, ss_u.ssu_speed));
 }
 
 #[test]
-fn abi_struct_sockaddr_ec() {
-    expect_type("struct sockaddr_ec", size_of::<struct_sockaddr_ec>(), align_of::<struct_sockaddr_ec>());
-    expect_member("struct sockaddr_ec", "sec_family", offset_of!(struct_sockaddr_ec, sec_family));
-    expect_member("struct sockaddr_ec", "port", offset_of!(struct_sockaddr_ec, port));
-    expect_member("struct sockaddr_ec", "cb", offset_of!(struct_sockaddr_ec, cb));
-    expect_member("struct sockaddr_ec", "type", offset_of!(struct_sockaddr_ec, r#type));
-    expect_member("struct sockaddr_ec", "addr", offset_of!(struct_sockaddr_ec, addr));
-    expect_member("struct sockaddr_ec", "addr.station", offset_of!(struct_sockaddr_ec, addr.station));
-    expect_member("struct sockaddr_ec", "addr.net", offset_of!(struct_sockaddr_ec, addr.net));
-    expect_member("struct sockaddr_ec", "cookie", offset_of!(struct_sockaddr_ec, cookie));
+fn abi_struct_sockaddr_iucv() {
+    expect_type("struct sockaddr_iucv", size_of::<struct_sockaddr_iucv>(), align_of::<struct_sockaddr_iucv>());
+    expect_member("struct sockaddr_iucv", "siucv_family", offset_of!(struct_sockaddr_iucv, siucv_family));
+    expect_member("struct sockaddr_iucv", "siucv_port", offset_of!(struct_sockaddr_iucv, siucv_port));
+    expect_member("struct sockaddr_iucv", "siucv_addr", offset_of!(struct_sockaddr_iucv, siucv_addr));
+    expect_member("struct sockaddr_iucv", "siucv_nodeid", offset_of!(struct_sockaddr_iucv, siucv_nodeid));
+    expect_member("struct sockaddr_iucv", "siucv_user_id", offset_of!(struct_sockaddr_iucv, siucv_user_id));
+    expect_member("struct sockaddr_iucv", "siucv_name", offset_of!(struct_sockaddr_iucv, siucv_name));
 }
 
 #[test]
-fn abi_struct_ec_addr() {
-    expect_type("struct ec_addr", size_of::<struct_ec_addr>(), align_of::<struct_ec_addr>());
-    expect_member("struct ec_addr", "station", offset_of!(struct_ec_addr, station));
-    expect_member("struct ec_addr", "net", offset_of!(struct_ec_addr, net));
+fn abi_struct_r_debug_extended() {
+    expect_type("struct r_debug_extended", size_of::<struct_r_debug_extended>(), align_of::<struct_r_debug_extended>());
+    expect_member("struct r_debug_extended", "base", offset_of!(struct_r_debug_extended, base));
+    expect_member("struct r_debug_extended", "base.r_version", offset_of!(struct_r_debug_extended, base.r_version));
+    expect_member("struct r_debug_extended", "base.r_map", offset_of!(struct_r_debug_extended, base.r_map));
+    expect_member("struct r_debug_extended", "base.r_brk", offset_of!(struct_r_debug_extended, base.r_brk));
+    expect_member("struct r_debug_extended", "base.r_state", offset_of!(struct_r_debug_extended, base.r_state));
+    expect_member("struct r_debug_extended", "base.r_ldbase", offset_of!(struct_r_debug_extended, base.r_ldbase));
+    expect_member("struct r_debug_extended", "r_next", offset_of!(struct_r_debug_extended, r_next));
 }
 
 #[test]
-fn abi_struct_sockaddr_ash() {
-    expect_type("struct sockaddr_ash", size_of::<struct_sockaddr_ash>(), align_of::<struct_sockaddr_ash>());
-    expect_member("struct sockaddr_ash", "sash_family", offset_of!(struct_sockaddr_ash, sash_family));
-    expect_member("struct sockaddr_ash", "sash_ifindex", offset_of!(struct_sockaddr_ash, sash_ifindex));
-    expect_member("struct sockaddr_ash", "sash_channel", offset_of!(struct_sockaddr_ash, sash_channel));
-    expect_member("struct sockaddr_ash", "sash_plen", offset_of!(struct_sockaddr_ash, sash_plen));
-    expect_member("struct sockaddr_ash", "sash_prefix", offset_of!(struct_sockaddr_ash, sash_prefix));
+fn abi_struct_ns_tsig_key() {
+    expect_type("struct ns_tsig_key", size_of::<struct_ns_tsig_key>(), align_of::<struct_ns_tsig_key>());
+    expect_member("struct ns_tsig_key", "name", offset_of!(struct_ns_tsig_key, name));
+    expect_member("struct ns_tsig_key", "alg", offset_of!(struct_ns_tsig_key, alg));
+    expect_member("struct ns_tsig_key", "data", offset_of!(struct_ns_tsig_key, data));
+    expect_member("struct ns_tsig_key", "len", offset_of!(struct_ns_tsig_key, len));
+}
+
+#[test]
+fn abi_struct_ns_tcp_tsig_state() {
+    expect_type("struct ns_tcp_tsig_state", size_of::<struct_ns_tcp_tsig_state>(), align_of::<struct_ns_tcp_tsig_state>());
+    expect_member("struct ns_tcp_tsig_state", "counter", offset_of!(struct_ns_tcp_tsig_state, counter));
+    expect_member("struct ns_tcp_tsig_state", "key", offset_of!(struct_ns_tcp_tsig_state, key));
+    expect_member("struct ns_tcp_tsig_state", "ctx", offset_of!(struct_ns_tcp_tsig_state, ctx));
+    expect_member("struct ns_tcp_tsig_state", "sig", offset_of!(struct_ns_tcp_tsig_state, sig));
+    expect_member("struct ns_tcp_tsig_state", "siglen", offset_of!(struct_ns_tcp_tsig_state, siglen));
+}
+
+#[test]
+fn abi_struct_ns_flagdata() {
+    expect_type("struct _ns_flagdata", size_of::<struct__ns_flagdata>(), align_of::<struct__ns_flagdata>());
+    expect_member("struct _ns_flagdata", "mask", offset_of!(struct__ns_flagdata, mask));
+    expect_member("struct _ns_flagdata", "shift", offset_of!(struct__ns_flagdata, shift));
+}
+
+#[test]
+fn abi_struct_gaih_addrtuple() {
+    expect_type("struct gaih_addrtuple", size_of::<struct_gaih_addrtuple>(), align_of::<struct_gaih_addrtuple>());
+    expect_member("struct gaih_addrtuple", "next", offset_of!(struct_gaih_addrtuple, next));
+    expect_member("struct gaih_addrtuple", "name", offset_of!(struct_gaih_addrtuple, name));
+    expect_member("struct gaih_addrtuple", "family", offset_of!(struct_gaih_addrtuple, family));
+    expect_member("struct gaih_addrtuple", "addr", offset_of!(struct_gaih_addrtuple, addr));
+    expect_member("struct gaih_addrtuple", "scopeid", offset_of!(struct_gaih_addrtuple, scopeid));
 }
 
 #[test]
@@ -4905,276 +5175,6 @@ fn abi_struct_ifpppcstatsreq() {
     expect_member("struct ifpppcstatsreq", "stats.d.in_count", offset_of!(struct_ifpppcstatsreq, stats.d.in_count));
     expect_member("struct ifpppcstatsreq", "stats.d.bytes_out", offset_of!(struct_ifpppcstatsreq, stats.d.bytes_out));
     expect_member("struct ifpppcstatsreq", "stats.d.ratio", offset_of!(struct_ifpppcstatsreq, stats.d.ratio));
-}
-
-#[test]
-fn abi_struct_group_req() {
-    expect_type("struct group_req", size_of::<struct_group_req>(), align_of::<struct_group_req>());
-    expect_member("struct group_req", "gr_interface", offset_of!(struct_group_req, gr_interface));
-    expect_member("struct group_req", "gr_group", offset_of!(struct_group_req, gr_group));
-    expect_member("struct group_req", "gr_group.ss_family", offset_of!(struct_group_req, gr_group.ss_family));
-    expect_member("struct group_req", "gr_group.__ss_padding", offset_of!(struct_group_req, gr_group.__ss_padding));
-    expect_member("struct group_req", "gr_group.__ss_align", offset_of!(struct_group_req, gr_group.__ss_align));
-}
-
-#[test]
-fn abi_struct_group_filter() {
-    expect_type("struct group_filter", size_of::<struct_group_filter>(), align_of::<struct_group_filter>());
-    expect_member("struct group_filter", "gf_interface", offset_of!(struct_group_filter, gf_interface));
-    expect_member("struct group_filter", "gf_group", offset_of!(struct_group_filter, gf_group));
-    expect_member("struct group_filter", "gf_group.ss_family", offset_of!(struct_group_filter, gf_group.ss_family));
-    expect_member("struct group_filter", "gf_group.__ss_padding", offset_of!(struct_group_filter, gf_group.__ss_padding));
-    expect_member("struct group_filter", "gf_group.__ss_align", offset_of!(struct_group_filter, gf_group.__ss_align));
-    expect_member("struct group_filter", "gf_fmode", offset_of!(struct_group_filter, gf_fmode));
-    expect_member("struct group_filter", "gf_numsrc", offset_of!(struct_group_filter, gf_numsrc));
-    expect_member("struct group_filter", "gf_slist", offset_of!(struct_group_filter, gf_slist));
-}
-
-#[test]
-fn abi_struct_ip_msfilter() {
-    expect_type("struct ip_msfilter", size_of::<struct_ip_msfilter>(), align_of::<struct_ip_msfilter>());
-    expect_member("struct ip_msfilter", "imsf_multiaddr", offset_of!(struct_ip_msfilter, imsf_multiaddr));
-    expect_member("struct ip_msfilter", "imsf_multiaddr.s_addr", offset_of!(struct_ip_msfilter, imsf_multiaddr.s_addr));
-    expect_member("struct ip_msfilter", "imsf_interface", offset_of!(struct_ip_msfilter, imsf_interface));
-    expect_member("struct ip_msfilter", "imsf_interface.s_addr", offset_of!(struct_ip_msfilter, imsf_interface.s_addr));
-    expect_member("struct ip_msfilter", "imsf_fmode", offset_of!(struct_ip_msfilter, imsf_fmode));
-    expect_member("struct ip_msfilter", "imsf_numsrc", offset_of!(struct_ip_msfilter, imsf_numsrc));
-    expect_member("struct ip_msfilter", "imsf_slist", offset_of!(struct_ip_msfilter, imsf_slist));
-}
-
-#[test]
-fn abi_struct_ip_opts() {
-    expect_type("struct ip_opts", size_of::<struct_ip_opts>(), align_of::<struct_ip_opts>());
-    expect_member("struct ip_opts", "ip_dst", offset_of!(struct_ip_opts, ip_dst));
-    expect_member("struct ip_opts", "ip_dst.s_addr", offset_of!(struct_ip_opts, ip_dst.s_addr));
-    expect_member("struct ip_opts", "ip_opts", offset_of!(struct_ip_opts, ip_opts));
-}
-
-#[test]
-fn abi_struct_timestamp() {
-    expect_type("struct timestamp", size_of::<struct_timestamp>(), align_of::<struct_timestamp>());
-    expect_member("struct timestamp", "len", offset_of!(struct_timestamp, len));
-    expect_member("struct timestamp", "ptr", offset_of!(struct_timestamp, ptr));
-    expect_member("struct timestamp", "data", offset_of!(struct_timestamp, data));
-}
-
-#[test]
-fn abi_struct_sockaddr_pkt() {
-    expect_type("struct sockaddr_pkt", size_of::<struct_sockaddr_pkt>(), align_of::<struct_sockaddr_pkt>());
-    expect_member("struct sockaddr_pkt", "spkt_family", offset_of!(struct_sockaddr_pkt, spkt_family));
-    expect_member("struct sockaddr_pkt", "spkt_device", offset_of!(struct_sockaddr_pkt, spkt_device));
-    expect_member("struct sockaddr_pkt", "spkt_protocol", offset_of!(struct_sockaddr_pkt, spkt_protocol));
-}
-
-#[test]
-fn abi_elf32_reginfo() {
-    expect_type("Elf32_RegInfo", size_of::<Elf32_RegInfo>(), align_of::<Elf32_RegInfo>());
-    expect_member("Elf32_RegInfo", "ri_gprmask", offset_of!(Elf32_RegInfo, ri_gprmask));
-    expect_member("Elf32_RegInfo", "ri_cprmask", offset_of!(Elf32_RegInfo, ri_cprmask));
-    expect_member("Elf32_RegInfo", "ri_gp_value", offset_of!(Elf32_RegInfo, ri_gp_value));
-}
-
-#[test]
-fn abi_elf32_gptab() {
-    expect_type("Elf32_gptab", size_of::<Elf32_gptab>(), align_of::<Elf32_gptab>());
-    expect_member("Elf32_gptab", "gt_header", offset_of!(Elf32_gptab, gt_header));
-    expect_member("Elf32_gptab", "gt_header.gt_current_g_value", offset_of!(Elf32_gptab, gt_header.gt_current_g_value));
-    expect_member("Elf32_gptab", "gt_header.gt_unused", offset_of!(Elf32_gptab, gt_header.gt_unused));
-    expect_member("Elf32_gptab", "gt_entry", offset_of!(Elf32_gptab, gt_entry));
-    expect_member("Elf32_gptab", "gt_entry.gt_g_value", offset_of!(Elf32_gptab, gt_entry.gt_g_value));
-    expect_member("Elf32_gptab", "gt_entry.gt_bytes", offset_of!(Elf32_gptab, gt_entry.gt_bytes));
-}
-
-#[test]
-fn abi_elf_mips_abiflags_v0() {
-    expect_type("Elf_MIPS_ABIFlags_v0", size_of::<Elf_MIPS_ABIFlags_v0>(), align_of::<Elf_MIPS_ABIFlags_v0>());
-    expect_member("Elf_MIPS_ABIFlags_v0", "version", offset_of!(Elf_MIPS_ABIFlags_v0, version));
-    expect_member("Elf_MIPS_ABIFlags_v0", "isa_level", offset_of!(Elf_MIPS_ABIFlags_v0, isa_level));
-    expect_member("Elf_MIPS_ABIFlags_v0", "isa_rev", offset_of!(Elf_MIPS_ABIFlags_v0, isa_rev));
-    expect_member("Elf_MIPS_ABIFlags_v0", "gpr_size", offset_of!(Elf_MIPS_ABIFlags_v0, gpr_size));
-    expect_member("Elf_MIPS_ABIFlags_v0", "cpr1_size", offset_of!(Elf_MIPS_ABIFlags_v0, cpr1_size));
-    expect_member("Elf_MIPS_ABIFlags_v0", "cpr2_size", offset_of!(Elf_MIPS_ABIFlags_v0, cpr2_size));
-    expect_member("Elf_MIPS_ABIFlags_v0", "fp_abi", offset_of!(Elf_MIPS_ABIFlags_v0, fp_abi));
-    expect_member("Elf_MIPS_ABIFlags_v0", "isa_ext", offset_of!(Elf_MIPS_ABIFlags_v0, isa_ext));
-    expect_member("Elf_MIPS_ABIFlags_v0", "ases", offset_of!(Elf_MIPS_ABIFlags_v0, ases));
-    expect_member("Elf_MIPS_ABIFlags_v0", "flags1", offset_of!(Elf_MIPS_ABIFlags_v0, flags1));
-    expect_member("Elf_MIPS_ABIFlags_v0", "flags2", offset_of!(Elf_MIPS_ABIFlags_v0, flags2));
-}
-
-#[test]
-fn abi_elf_options() {
-    expect_type("Elf_Options", size_of::<Elf_Options>(), align_of::<Elf_Options>());
-    expect_member("Elf_Options", "kind", offset_of!(Elf_Options, kind));
-    expect_member("Elf_Options", "size", offset_of!(Elf_Options, size));
-    expect_member("Elf_Options", "section", offset_of!(Elf_Options, section));
-    expect_member("Elf_Options", "info", offset_of!(Elf_Options, info));
-}
-
-#[test]
-fn abi_elf_options_hw() {
-    expect_type("Elf_Options_Hw", size_of::<Elf_Options_Hw>(), align_of::<Elf_Options_Hw>());
-    expect_member("Elf_Options_Hw", "hwp_flags1", offset_of!(Elf_Options_Hw, hwp_flags1));
-    expect_member("Elf_Options_Hw", "hwp_flags2", offset_of!(Elf_Options_Hw, hwp_flags2));
-}
-
-#[test]
-fn abi_struct_atalk_addr() {
-    expect_type("struct atalk_addr", size_of::<struct_atalk_addr>(), align_of::<struct_atalk_addr>());
-    expect_member("struct atalk_addr", "s_net", offset_of!(struct_atalk_addr, s_net));
-    expect_member("struct atalk_addr", "s_node", offset_of!(struct_atalk_addr, s_node));
-}
-
-#[test]
-fn abi_struct_atalk_netrange() {
-    expect_type("struct atalk_netrange", size_of::<struct_atalk_netrange>(), align_of::<struct_atalk_netrange>());
-    expect_member("struct atalk_netrange", "nr_phase", offset_of!(struct_atalk_netrange, nr_phase));
-    expect_member("struct atalk_netrange", "nr_firstnet", offset_of!(struct_atalk_netrange, nr_firstnet));
-    expect_member("struct atalk_netrange", "nr_lastnet", offset_of!(struct_atalk_netrange, nr_lastnet));
-}
-
-#[test]
-fn abi_struct_sockaddr_at() {
-    expect_type("struct sockaddr_at", size_of::<struct_sockaddr_at>(), align_of::<struct_sockaddr_at>());
-    expect_member("struct sockaddr_at", "sat_family", offset_of!(struct_sockaddr_at, sat_family));
-    expect_member("struct sockaddr_at", "sat_port", offset_of!(struct_sockaddr_at, sat_port));
-    expect_member("struct sockaddr_at", "sat_addr", offset_of!(struct_sockaddr_at, sat_addr));
-    expect_member("struct sockaddr_at", "sat_addr.s_net", offset_of!(struct_sockaddr_at, sat_addr.s_net));
-    expect_member("struct sockaddr_at", "sat_addr.s_node", offset_of!(struct_sockaddr_at, sat_addr.s_node));
-    expect_member("struct sockaddr_at", "sat_zero", offset_of!(struct_sockaddr_at, sat_zero));
-}
-
-#[test]
-fn abi_struct_fddi_header() {
-    expect_type("struct fddi_header", size_of::<struct_fddi_header>(), align_of::<struct_fddi_header>());
-    expect_member("struct fddi_header", "fddi_fc", offset_of!(struct_fddi_header, fddi_fc));
-    expect_member("struct fddi_header", "fddi_dhost", offset_of!(struct_fddi_header, fddi_dhost));
-    expect_member("struct fddi_header", "fddi_shost", offset_of!(struct_fddi_header, fddi_shost));
-}
-
-#[test]
-fn abi_struct_tr_statistics() {
-    expect_type("struct tr_statistics", size_of::<struct_tr_statistics>(), align_of::<struct_tr_statistics>());
-    expect_member("struct tr_statistics", "rx_packets", offset_of!(struct_tr_statistics, rx_packets));
-    expect_member("struct tr_statistics", "tx_packets", offset_of!(struct_tr_statistics, tx_packets));
-    expect_member("struct tr_statistics", "rx_bytes", offset_of!(struct_tr_statistics, rx_bytes));
-    expect_member("struct tr_statistics", "tx_bytes", offset_of!(struct_tr_statistics, tx_bytes));
-    expect_member("struct tr_statistics", "rx_errors", offset_of!(struct_tr_statistics, rx_errors));
-    expect_member("struct tr_statistics", "tx_errors", offset_of!(struct_tr_statistics, tx_errors));
-    expect_member("struct tr_statistics", "rx_dropped", offset_of!(struct_tr_statistics, rx_dropped));
-    expect_member("struct tr_statistics", "tx_dropped", offset_of!(struct_tr_statistics, tx_dropped));
-    expect_member("struct tr_statistics", "multicast", offset_of!(struct_tr_statistics, multicast));
-    expect_member("struct tr_statistics", "transmit_collision", offset_of!(struct_tr_statistics, transmit_collision));
-    expect_member("struct tr_statistics", "line_errors", offset_of!(struct_tr_statistics, line_errors));
-    expect_member("struct tr_statistics", "internal_errors", offset_of!(struct_tr_statistics, internal_errors));
-    expect_member("struct tr_statistics", "burst_errors", offset_of!(struct_tr_statistics, burst_errors));
-    expect_member("struct tr_statistics", "A_C_errors", offset_of!(struct_tr_statistics, A_C_errors));
-    expect_member("struct tr_statistics", "abort_delimiters", offset_of!(struct_tr_statistics, abort_delimiters));
-    expect_member("struct tr_statistics", "lost_frames", offset_of!(struct_tr_statistics, lost_frames));
-    expect_member("struct tr_statistics", "recv_congest_count", offset_of!(struct_tr_statistics, recv_congest_count));
-    expect_member("struct tr_statistics", "frame_copied_errors", offset_of!(struct_tr_statistics, frame_copied_errors));
-    expect_member("struct tr_statistics", "frequency_errors", offset_of!(struct_tr_statistics, frequency_errors));
-    expect_member("struct tr_statistics", "token_errors", offset_of!(struct_tr_statistics, token_errors));
-    expect_member("struct tr_statistics", "dummy1", offset_of!(struct_tr_statistics, dummy1));
-}
-
-#[test]
-fn abi_struct_trh_hdr() {
-    expect_type("struct trh_hdr", size_of::<struct_trh_hdr>(), align_of::<struct_trh_hdr>());
-    expect_member("struct trh_hdr", "ac", offset_of!(struct_trh_hdr, ac));
-    expect_member("struct trh_hdr", "fc", offset_of!(struct_trh_hdr, fc));
-    expect_member("struct trh_hdr", "daddr", offset_of!(struct_trh_hdr, daddr));
-    expect_member("struct trh_hdr", "saddr", offset_of!(struct_trh_hdr, saddr));
-    expect_member("struct trh_hdr", "rcf", offset_of!(struct_trh_hdr, rcf));
-    expect_member("struct trh_hdr", "rseg", offset_of!(struct_trh_hdr, rseg));
-}
-
-#[test]
-fn abi_struct_trllc() {
-    expect_type("struct trllc", size_of::<struct_trllc>(), align_of::<struct_trllc>());
-    expect_member("struct trllc", "dsap", offset_of!(struct_trllc, dsap));
-    expect_member("struct trllc", "ssap", offset_of!(struct_trllc, ssap));
-    expect_member("struct trllc", "llc", offset_of!(struct_trllc, llc));
-    expect_member("struct trllc", "protid", offset_of!(struct_trllc, protid));
-    expect_member("struct trllc", "ethertype", offset_of!(struct_trllc, ethertype));
-}
-
-#[test]
-fn abi_struct_trn_hdr() {
-    expect_type("struct trn_hdr", size_of::<struct_trn_hdr>(), align_of::<struct_trn_hdr>());
-    expect_member("struct trn_hdr", "trn_ac", offset_of!(struct_trn_hdr, trn_ac));
-    expect_member("struct trn_hdr", "trn_fc", offset_of!(struct_trn_hdr, trn_fc));
-    expect_member("struct trn_hdr", "trn_dhost", offset_of!(struct_trn_hdr, trn_dhost));
-    expect_member("struct trn_hdr", "trn_shost", offset_of!(struct_trn_hdr, trn_shost));
-    expect_member("struct trn_hdr", "trn_rcf", offset_of!(struct_trn_hdr, trn_rcf));
-    expect_member("struct trn_hdr", "trn_rseg", offset_of!(struct_trn_hdr, trn_rseg));
-}
-
-#[test]
-fn abi_struct_shaperconf() {
-    expect_type("struct shaperconf", size_of::<struct_shaperconf>(), align_of::<struct_shaperconf>());
-    expect_member("struct shaperconf", "ss_cmd", offset_of!(struct_shaperconf, ss_cmd));
-    expect_member("struct shaperconf", "ss_u", offset_of!(struct_shaperconf, ss_u));
-    expect_member("struct shaperconf", "ss_u.ssu_name", offset_of!(struct_shaperconf, ss_u.ssu_name));
-    expect_member("struct shaperconf", "ss_u.ssu_speed", offset_of!(struct_shaperconf, ss_u.ssu_speed));
-}
-
-#[test]
-fn abi_struct_sockaddr_iucv() {
-    expect_type("struct sockaddr_iucv", size_of::<struct_sockaddr_iucv>(), align_of::<struct_sockaddr_iucv>());
-    expect_member("struct sockaddr_iucv", "siucv_family", offset_of!(struct_sockaddr_iucv, siucv_family));
-    expect_member("struct sockaddr_iucv", "siucv_port", offset_of!(struct_sockaddr_iucv, siucv_port));
-    expect_member("struct sockaddr_iucv", "siucv_addr", offset_of!(struct_sockaddr_iucv, siucv_addr));
-    expect_member("struct sockaddr_iucv", "siucv_nodeid", offset_of!(struct_sockaddr_iucv, siucv_nodeid));
-    expect_member("struct sockaddr_iucv", "siucv_user_id", offset_of!(struct_sockaddr_iucv, siucv_user_id));
-    expect_member("struct sockaddr_iucv", "siucv_name", offset_of!(struct_sockaddr_iucv, siucv_name));
-}
-
-#[test]
-fn abi_struct_r_debug_extended() {
-    expect_type("struct r_debug_extended", size_of::<struct_r_debug_extended>(), align_of::<struct_r_debug_extended>());
-    expect_member("struct r_debug_extended", "base", offset_of!(struct_r_debug_extended, base));
-    expect_member("struct r_debug_extended", "base.r_version", offset_of!(struct_r_debug_extended, base.r_version));
-    expect_member("struct r_debug_extended", "base.r_map", offset_of!(struct_r_debug_extended, base.r_map));
-    expect_member("struct r_debug_extended", "base.r_brk", offset_of!(struct_r_debug_extended, base.r_brk));
-    expect_member("struct r_debug_extended", "base.r_state", offset_of!(struct_r_debug_extended, base.r_state));
-    expect_member("struct r_debug_extended", "base.r_ldbase", offset_of!(struct_r_debug_extended, base.r_ldbase));
-    expect_member("struct r_debug_extended", "r_next", offset_of!(struct_r_debug_extended, r_next));
-}
-
-#[test]
-fn abi_struct_ns_tsig_key() {
-    expect_type("struct ns_tsig_key", size_of::<struct_ns_tsig_key>(), align_of::<struct_ns_tsig_key>());
-    expect_member("struct ns_tsig_key", "name", offset_of!(struct_ns_tsig_key, name));
-    expect_member("struct ns_tsig_key", "alg", offset_of!(struct_ns_tsig_key, alg));
-    expect_member("struct ns_tsig_key", "data", offset_of!(struct_ns_tsig_key, data));
-    expect_member("struct ns_tsig_key", "len", offset_of!(struct_ns_tsig_key, len));
-}
-
-#[test]
-fn abi_struct_ns_tcp_tsig_state() {
-    expect_type("struct ns_tcp_tsig_state", size_of::<struct_ns_tcp_tsig_state>(), align_of::<struct_ns_tcp_tsig_state>());
-    expect_member("struct ns_tcp_tsig_state", "counter", offset_of!(struct_ns_tcp_tsig_state, counter));
-    expect_member("struct ns_tcp_tsig_state", "key", offset_of!(struct_ns_tcp_tsig_state, key));
-    expect_member("struct ns_tcp_tsig_state", "ctx", offset_of!(struct_ns_tcp_tsig_state, ctx));
-    expect_member("struct ns_tcp_tsig_state", "sig", offset_of!(struct_ns_tcp_tsig_state, sig));
-    expect_member("struct ns_tcp_tsig_state", "siglen", offset_of!(struct_ns_tcp_tsig_state, siglen));
-}
-
-#[test]
-fn abi_struct_ns_flagdata() {
-    expect_type("struct _ns_flagdata", size_of::<struct__ns_flagdata>(), align_of::<struct__ns_flagdata>());
-    expect_member("struct _ns_flagdata", "mask", offset_of!(struct__ns_flagdata, mask));
-    expect_member("struct _ns_flagdata", "shift", offset_of!(struct__ns_flagdata, shift));
-}
-
-#[test]
-fn abi_struct_gaih_addrtuple() {
-    expect_type("struct gaih_addrtuple", size_of::<struct_gaih_addrtuple>(), align_of::<struct_gaih_addrtuple>());
-    expect_member("struct gaih_addrtuple", "next", offset_of!(struct_gaih_addrtuple, next));
-    expect_member("struct gaih_addrtuple", "name", offset_of!(struct_gaih_addrtuple, name));
-    expect_member("struct gaih_addrtuple", "family", offset_of!(struct_gaih_addrtuple, family));
-    expect_member("struct gaih_addrtuple", "addr", offset_of!(struct_gaih_addrtuple, addr));
-    expect_member("struct gaih_addrtuple", "scopeid", offset_of!(struct_gaih_addrtuple, scopeid));
 }
 
 #[test]

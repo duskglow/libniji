@@ -615,8 +615,43 @@ def layouts(tmp, types, szmap):
         if s is None:
             continue
         for o, name, ty, bits in members(dies, s):
+            if name == "__p_type" and label in ("Elf32_Phdr", "Elf64_Phdr"):
+                name = "p_type"  # the C++ spelling in the header is __p_type; programs write p_type
             rows.append((label, name, o, "", ty, bits))
     return rows, enumerators(dies)
+
+# Rows the probe cannot give (kernel UAPI types, rows kept as committed, enumerations without a tag) are in
+# layouts-additions.tsv and enumerators-additions.tsv, merged after the probe (provenance fragment
+# SPEC-ABI-TABLES-REPRO). OMIT_TYPES are probed types the committed layouts.tsv has never carried.
+OMIT_TYPES = ("__sigset_t",)  # typedef of a one-array struct; no clause or consumer reads its layout rows
+
+def read_additions(name):
+    with open(os.path.join(OUT, name)) as f:
+        lines = [l.rstrip("\n") for l in f if not l.startswith("#")]
+    return [l.split("\t") for l in lines[1:] if l]
+
+def merge_layouts(lay):
+    add = collections.OrderedDict()
+    for r in read_additions("layouts-additions.tsv"):
+        add.setdefault(r[0], []).append(tuple(r))
+    out, done = [], set()
+    for r in lay:
+        t = r[0]
+        if t in OMIT_TYPES:
+            continue
+        if t in add:
+            if t not in done:
+                out.extend(add[t])
+                done.add(t)
+            continue
+        out.append(r)
+    for t, rows in add.items():
+        if t not in done:
+            out.extend(rows)
+    return out
+
+def merge_enumerators(enums):
+    return list(enums) + [tuple(r) for r in read_additions("enumerators-additions.tsv")]
 
 def initializers(tmp):
     if cross():
@@ -1022,6 +1057,7 @@ def main():
         types = available_types(tmp)
         szmap = sizes(tmp, types)
         lay, enums = layouts(tmp, types, szmap)
+        lay, enums = merge_layouts(lay), merge_enumerators(enums)
         write("layouts.tsv", ["type", "member", "offset_or_size", "align", "member_type", "bitfield"], lay)
         write("enumerators.tsv", ["tag", "name", "value"], enums)
         if "--layouts-only" in sys.argv:

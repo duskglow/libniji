@@ -1,0 +1,19 @@
+{
+ "task": "XTASK-TESTS-NEED-PRODUCTS",
+ "result": "premise gone: on current next an xtask-only change in a fresh role (no target/) builds the products first and runs green, 0 SKIPPED lines (AFFECTED-LAYOUT-ROWS D-X.175/176 split by content, TRANSCRIPTS-SKIP-NO-ICONV D-X.197); 4 plants reverting it all CAUGHT; no code change",
+ "branch": "task/xtask-tests-need-products",
+ "head": "the commit that adds this report (handoff files only on top of origin/next ff1a0bf92)",
+ "jobs": [
+  {"host": "keke", "label": "xtask-tests-need-products-gate"},
+  {"host": "keke", "label": "xtask-tests-need-products-plants"},
+  {"host": "keke", "label": "xtask-tests-need-products-fresh"}
+ ],
+ "rulings": [],
+ "informational": [
+  "cold role: the step 'xtask tests that run no products' took 1892 s beside the 1091 s products build (4 CPUs); not this story"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "none", "what": "premise gone; plants file records that the existing tests catch a revert of the fix", "before": null, "after": null, "unit": null, "measured": true}
+ ]
+}

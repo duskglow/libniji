@@ -1,0 +1,13 @@
+{"task": "REPEAT-BUILD-ONCE",
+ "result": "cargo xtask affected --run --repeat N builds once: run 1 is the whole run, runs 2..N rerun only the selected tests (demo: 258 s, then 0 s, 0 s); each run is numbered, failed runs are named",
+ "branch": "task/repeat-build-once",
+ "head": "49d6c3b1e",
+ "jobs": [{"host": "shiki", "label": "repeat-build-once-gate"},
+          {"host": "shiki", "label": "repeat-build-once-plants"},
+          {"host": "shiki", "label": "repeat-build-once-demo"}],
+ "rulings": [{"item": "liella-ops rules/developer-flow.md does not mention --repeat (read-only to the agent)",
+              "recommendation": "add under Rules for every run: 'Flake checks: cargo xtask affected --run --repeat N [--only <target>] (builds once; never a shell loop of affected --run)'"}],
+ "informational": ["Runs 2..N still prepare the native pass each run (pass2::prepare links a native ld.so); not measured, a follow-up if a repeat of native-pass targets is still slow",
+                   "A selection escalated to FULL is refused under --repeat (its cargo xtask test builds the products itself); repeat named targets with --only"],
+ "refused": [],
+ "impact": [{"kind": "tooling", "what": "a repeated run of a products-using selection (demo: --only conformance:s01_exit_status --repeat 3), seconds per extra run", "before": 258, "after": 0, "unit": "s/run", "measured": true}]}
