@@ -6,3 +6,7 @@
 bins-modeless-warned | xtask/src/binbudget.rs | lit:< w && !lb.modes().is_empty() { ==> < w { | cargo test -p xtask -- binbudget::tests::a_bin_within_one_percent | msg:a_bin_within_one_percent.*(FAILED|panicked)
 ratchet-as-headroom | crates/core/tests/support/skip_note.rs | lit:let Some(under) = bound.checked_sub(value) else { ==> let Some(under) = bound.checked_sub(value).filter(|_| false) else { | cargo test -p niji --test skip_note_visible | msg:a_bounded_count_shows_its_headroom.*(FAILED|panicked)
 parse-drops-exact | crates/core/tests/hot_text_products.rs | lit:rows.push((key, values, exact)); ==> rows.push((key, values, false)); | cargo test -p niji --test hot_text_products -- harness_bounds | msg:harness_bounds.*(FAILED|panicked)
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# bins-modeless-warned: CAUGHT, caught by xtask binbudget::tests::a_bin_within_one_percent_of_a_window_of_its_budget_is_warned
+# ratchet-as-headroom: CAUGHT, caught by skip_note_visible a_bounded_count_shows_its_headroom_never_rounded_up
+# parse-drops-exact: CAUGHT, caught by hot_text_products harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows

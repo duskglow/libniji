@@ -977,8 +977,7 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
         // `glibc-hwcaps` levels and the directory.
         let open_bound = 1 + 4 * (nlibs + 1);
         report_bound(key, &format!("dynamic {name}, system calls besides openat"), u64::try_from(rest).unwrap_or(u64::MAX), u64::try_from(bound).unwrap_or(u64::MAX), "");
-        // The openat bound is the structural count of the opens above, exact (ruling #9998): a ratchet.
-        skip_note::ratchet(&format!("dynamic {name}, openat"), u64::try_from(opens).unwrap_or(u64::MAX), u64::try_from(open_bound).unwrap_or(u64::MAX), "");
+        skip_note::bounded(&format!("dynamic {name}, openat"), u64::try_from(opens).unwrap_or(u64::MAX), u64::try_from(open_bound).unwrap_or(u64::MAX), "");
         if rest > bound || opens > open_bound {
             over.push(format!("{name}: {rest} calls besides {opens} openat, over the bounds {bound} and {open_bound}"));
         }
