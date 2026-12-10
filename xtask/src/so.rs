@@ -458,8 +458,13 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
+/// Also defines libc.a's own names of [`ROUTE_FAMILY`] as 0 (ruling #7583): the static family check
+/// (`niji_link_family_replaced_static`, adapter/runtime.c, compiled once for both products) refers
+/// to them weakly, and so bound in the link, libc.so.6 imports none of them: no dynamic start pays
+/// the loader a failed lookup for each ([`check_no_static_unwinder`]).
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).collect())
+    let own = ROUTE_FAMILY.iter().map(|f| format!("-Wl,--defsym={OWN_PREFIX}{f}=0"));
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(own).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.
@@ -1978,11 +1983,16 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 }
 
 /// D-22.21: libc.so.6 neither imports nor refers to [`STATIC_UNWINDER`] (it finds the unwinder
-/// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
+/// with `dlsym` at a thread's exit, D-22.19), nor to libc.a's own names of [`ROUTE_FAMILY`]
+/// (adapter/runtime.c's static family check, ruling #7583; the link defines them as 0): no symbol
+/// and no start-up lookup (each such weak import cost every dynamic start a failed lookup in the
+/// loader).
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s))) {
-        Some(l) => Err(format!("{} refers to the unwinder: {l} (D-22.21)", so.display())),
+    let own: Vec<String> = ROUTE_FAMILY.iter().map(|f| format!("{OWN_PREFIX}{f}")).collect();
+    let static_only = |s: &str| STATIC_UNWINDER.contains(&s) || own.iter().any(|o| o == s);
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(static_only)) {
+        Some(l) => Err(format!("{} refers to a name only libc.a may: {l} (D-22.21)", so.display())),
         None => Ok(()),
     }
 }
