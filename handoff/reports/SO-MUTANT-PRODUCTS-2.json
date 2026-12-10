@@ -2,15 +2,14 @@
   "task": "SO-MUTANT-PRODUCTS-2",
   "result": "plants rebuild only the product groups a command reads, now for every plant of a copy: the placeholders manifest is replaced, not rewritten in place (which made the reset mark target/niji dirty after the first libs partial); libc,ld plants 172 -> 74 s and 196 -> 88 s per mutant rebuild on mei, verdicts unchanged",
   "branch": "task/so-mutant-products-2",
-  "head": null,
+  "head": "62cb93172",
   "jobs": [
     {"host": "mei", "label": "so-mutant-products-2-gate-2"},
-    {"host": "mei", "label": "so-mutant-products-2-plants-2"},
-    {"host": "mei", "label": "so-mutant-products-2-after-2"}
+    {"host": "mei", "label": "so-mutant-products-2-plants-2"}
   ],
   "rulings": [],
   "informational": [
-    "so-mutant-products-2-after-2 ends rc 1 from the sample plants' own verdicts (holder-extent and sc-null-s SURVIVED, fixed-slot WARN-NO-MSG), the same in the before job on origin/next 611a2680a: other stories' plants, kept as the measurement sample.",
+    "The before/after numbers come from mei job so-mutant-products-2-after-2 (head 62cb93172, the sample plants file handoff/SO-MUTANT-PRODUCTS-sample-plants.txt). It is not in jobs: it ends rc 1 from the sample plants' own verdicts (holder-extent and sc-null-s SURVIVED, fixed-slot WARN-NO-MSG), the same in the before job on origin/next 611a2680a: other stories' plants, kept as the measurement sample.",
     "Unit-test plant commands (`cargo test -p <crate> -- <filter>`, e.g. sc-null-s) still rebuild every product; narrowing them needs a reads rule for a crate's src/ text (not started).",
     "FULL: the train's (xtask commands are part of the gate); the direct gate ran the xtask bounded set."
   ],

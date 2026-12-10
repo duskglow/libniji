@@ -40,7 +40,7 @@ not done (placeholders, libresolv, libm, ldconfig, localedef, utilities, layout 
 
 so-mutant-products-2-gate-2 (ok, direct tier; FULL: the train's, xtask commands are part of the gate),
 so-mutant-products-2-plants-2 (9/9 CAUGHT: this leg's 2 plus leg 2's 7, re-proved because the toy test changed;
-results in handoff/SO-MUTANT-PRODUCTS-2-plants.txt), so-mutant-products-2-after-2 (the table; rc 1 from the sample's own verdicts, the same as before the change).
+results in handoff/SO-MUTANT-PRODUCTS-2-plants.txt), so-mutant-products-2-after-2 (the table; rc 1 from the sample's own verdicts, the same as before the change, so it is evidence, not in JOBS).
 SUPERSEDED: so-mutant-products-2-gate, -plants, -after (dequeued before starting, to sync the plants file).
 
 ## Not to redo
