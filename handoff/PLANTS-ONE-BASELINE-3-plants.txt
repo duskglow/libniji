@@ -1,5 +1,3 @@
-plants: dd-v4-len: products: --test digits_dots_products: whole-target rule, a full product build (unsure: crates/core/tests/oracle/cyg_hooks.c (support the target names) names the products)
-plants: dd-want6: products: --test digits_dots_products: whole-target rule, a full product build (unsure: crates/core/tests/oracle/cyg_hooks.c (support the target names) names the products)
 # PLANTS-ONE-BASELINE-3 plants (the merged head): one baseline product build per plants run (copy k restores copy 1's kept set).
 # Each is caught by the plants tool's warm-copy test (copy 2 restores, its mutant still rebuilds; a failed restore or
 # another tag builds its own) or by the kept-set restore test in so_cache.
