@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-2 of ~5)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-3 of ~5)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -95,10 +95,46 @@ Leg 2 jobs (shiki): gate `products-area-binaries-2-gate` rc 0 (direct tier; FULL
 crates/products/Cargo.toml, xtask), plants `products-area-binaries-2-plants-2` 7/7 caught (`-plants` was refused at
 its pattern check: superseded), counts `products-area-binaries-2-counts`, `-mathbefore`, `-mathafter` rc 0.
 
-EXACT NEXT STEP (leg 2 close-out, then leg 3): on the final head, sync, run `cargo xtask precheck` and a `test` job
-`cargo nextest run -p niji-products -p xtask` (the FULL escalation's "changed crates' tests"; the math area last ran
-whole in `-mathafter`, before skip_note's const fns were rewritten without indexing), then
-`ops handback-check --jobs` naming gate, plants-2, counts and that test job. Then leg 3 (`system`) below.
+Leg 2 close-out: `products-area-binaries-2-test` (`cargo nextest run -p niji-products -p xtask`, head ad79e4939) rc 0,
+916 passed, 1 skipped. Precheck GREEN.
+
+## Leg 3 (done, PRODUCTS-AREA-BINARIES-2): the `system` area, 14 modules, ~3.1k lines
+
+admin, catalogs, dns, fstree, mntent, netdb, noproc, nscache, patterns, posixipc, process, syslog, terminals, users
+(`_products`, from niji): exactly nextest's `privileged` group. aio_products stays a niji target (it runs beside
+the group, not in it, AIO-ONE-REFERENCE; one area holding it would need a `& !test(..)` group filter): it moves with
+the runtime area.
+
+* The group filter is the whole binary, `binary_id(niji-products::system)`; the priority filter
+  `binary_id(niji-products::system) | binary(=aio_products)`. `affected::test_group_binaries` accepts a
+  `binary_id(<package>::<binary>)` term (kept as `<package>::<binary>`; any other form still gives None) and
+  `in_test_group` matches a target by its binary or its `<package>::<binary>` (a module: its area).
+* noproc: `scratch::base()` (its own `mod scratch`), not `crate::scratch`.
+* Doc and record paths (D-7.23, D-13.17/18, D-16.14/16, D-31.28, D-X.12, D-X.218, spec/behaviour/noproc.md,
+  spec/tools/regex_posix_reference.py, boundary test comments, docs/nextest.md) point at `crates/products/tests/system/`.
+  Generated views (codemap, plan/07-decisions) are the train's.
+* 3.1k lines is 1.25x the ~2.5k guidance; splitting it in two would add a binary and a second group term for ~1 s
+  less per one-file edit. Counts below.
+
+Leg 3 counts (job `products-area-binaries-2-counts-3`, shiki, `counts3.sh` in the -2 scratch directory: leg 2's
+scenarios and `units.py` parse, a fresh target, plus a one-file system edit; the host ran this story's gate and other
+work at the time, so NOT comparable with leg 2's table; the last leg does the same-host before/after on next):
+
+| scenario (after leg 3, 31 products test binaries) | products units | unit-s | wall |
+|---|---|---|---|
+| cold | 32 | 189.2 (math 14.2, text 10.2, system 8.9) | 230.6 s |
+| one text file touched (getopt) | 1 | 0.9 / 1.4 | 1.6 / 2.0 s |
+| one math file touched (elem) | 1 | 1.8 | 2.6 s |
+| one system file touched (users) | 1 | 1.1 | 1.7 s |
+| `support/oracle.rs` touched | 19 | 19.4 (math 3.0, text 2.5, system 1.4) | 4.4 s |
+| `crates/core/src/lib.rs` touched | 31 | 29.5 | 31.3 s |
+
+Leg 3 jobs (shiki, head 7dd535628): gate `products-area-binaries-2-gate-3` rc 0 (direct tier; all 14 system modules ran, 101 products tests passed, 3080 in all; FULL: the train's for .config/nextest.toml, crates/products/Cargo.toml, xtask), test job `products-area-binaries-2-test-3` (`cargo nextest run -p niji-products -p xtask`, the escalation's changed crates' tests), plants
+`products-area-binaries-2-plants-3` 12/12 caught (leg 2's 7 again on this head plus leg 3's 5), counts
+`products-area-binaries-2-counts-3` rc 0, precheck GREEN. Selection (`affected --list --files`): a system module selects
+itself only, `system/main.rs` all 14 modules, `support/timeout.rs` the modules that include it (system and text seen) and the niji targets that do.
+
+EXACT NEXT STEP: leg 4 (`image`) below, from this branch's head. Also still open: the plants judge for an area name.
 
 ## Open questions
 
@@ -110,13 +146,10 @@ whole in `-mathafter`, before skip_note's const fns were rewritten without index
 ## Next legs (one area each; keep next green at every push)
 
 2. `math`: done (leg 2 above).
-3. `system` (the nextest `privileged` group (here `affected::test_group_binaries` must read `binary_id(..) & test(..)` terms): admin, aio, catalogs, dns, fstree, mntent, netdb, noproc, nscache,
-   patterns, posixipc, process, syslog, terminals, users; ~3.5k lines, maybe two areas): the group filter becomes
-   `binary_id(niji-products::system)`; noproc's `crate::scratch` path (PRODUCTS-ONE-BINARY note) needs a module
-   scratch.
+3. `system`: done (leg 3 above); aio_products goes to `runtime`.
 4. `image` (hot_text, heap_meta, cold_bss, iconv_reloc, tool_symtab, mallocdbg): PASS2_PRODUCTS and LAYOUT_TESTS
    keys become `(niji-products, m)` (`nextest_term` already maps PASS2 terms); tools/hottext, validation/wl_lock*.
-5. `runtime` (crt, cxx_throw, forced_unwind, backtrace, gmon, thread_db, libmvec, sonames, deb_symbols,
+5. `runtime` (aio, crt, cxx_throw, forced_unwind, backtrace, gmon, thread_db, libmvec, sonames, deb_symbols,
    legacy_default, timers, gai_*, hostconf_*, digits_dots, netaddr, ns_parse, iconv_codespace, failinject) and the
    final before/after table on next with the warm gate wall time (brief step 3). Also route the plants judge
    (`test_uses_products` / `test_target_dirs`) through `products_area` for an area name (still open, see above).
