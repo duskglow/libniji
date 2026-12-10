@@ -736,7 +736,7 @@ mod tests {
         let pl = p.placements(&items, false, &lowered);
         let given: Vec<(&str, u64)> = pl.iter().filter(|x| x.align > 0).map(|x| (items[x.index].name.as_str(), x.align)).collect();
         assert!(given.contains(&("s0", super::STARTUP_ALIGN)) && given.contains(&("s2", super::STARTUP_ALIGN)), "{given:?}");
-        assert!(!given.iter().any(|g| ["e0", "p0", "l0", "s1"].contains(&g.0)), "the others keep their own: {given:?}");
+        assert!(!given.iter().any(|g| ["e0", "p0", "l0", "s1"].contains(&g.0) && g.1 == super::STARTUP_ALIGN), "the others keep their own (a bin start aside): {given:?}");
     }
 
     #[test]
