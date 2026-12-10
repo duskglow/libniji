@@ -1,0 +1,12 @@
+# STRTOL-HEAD-PARSE plants: each breaks one step of the bounded-head parse of the strtol family: the
+# rule that the head decides (the unit after the digits must be inside it), the whole-text case, the
+# unsigned saturation of the shared run, and each export helper's "the head is the whole text" flag.
+# The s08 clause test (every head cut against the whole text) and the export tests (texts whose
+# digits or prefix look-ahead reach the 32nd unit) must catch them.
+lookahead | crates/core/src/num/parse.rs | lit:whole || r.end.saturating_add(1) < head.len() ==> whole || r.end < head.len() | cargo test -p niji --test s08_numeric_clauses | msg:(FAILED|panicked)
+whole-ignored | crates/core/src/num/parse.rs | lit:whole || r.end.saturating_add(1) < head.len() ==> r.end.saturating_add(1) < head.len() | cargo test -p niji --test s08_numeric_clauses | msg:(FAILED|panicked)
+unsigned-limit | crates/core/src/num/parse.rs | lit:(false, _) => u64::MAX, ==> (false, _) => i64::MAX as u64, | cargo test -p niji --test s08_numeric_clauses | msg:(FAILED|panicked)
+strtol-whole | crates/boundary/src/posix/s08_numeric.rs | lit:let whole = head.len() < STRTOL_HEAD; ==> let whole = true; | cargo test -p niji-boundary --test s08_numeric_symbols sym_strtol | msg:(FAILED|panicked)
+strtoul-whole | crates/boundary/src/posix/s08_numeric.rs | perl:s/(fn strtoul_narrow.*?)head\.len\(\) < STRTOL_HEAD/${1}true/s | cargo test -p niji-boundary --test s08_numeric_symbols sym_strtoul | msg:(FAILED|panicked)
+wcstol-whole | crates/boundary/src/posix/s08_numeric.rs | perl:s/(fn wcstol_wide.*?)head\.len\(\) < STRTOL_HEAD/${1}true/s | cargo test -p niji-boundary --test s08_numeric_symbols sym_wcstol | msg:(FAILED|panicked)
+wcstoul-whole | crates/boundary/src/posix/s08_numeric.rs | perl:s/(fn wcstoul_wide.*?)head\.len\(\) < STRTOL_HEAD/${1}true/s | cargo test -p niji-boundary --test s08_numeric_symbols sym_wcstoul | msg:(FAILED|panicked)

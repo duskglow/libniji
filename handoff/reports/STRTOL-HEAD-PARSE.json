@@ -1,0 +1,22 @@
+{
+  "task": "STRTOL-HEAD-PARSE",
+  "result": "DO NOT LAND: stopped by the coordinator (owner 12-10: strtol adopts the NUL-bounded cursor instead); no library change on the branch. The head-parse patch measured strtol_space/hex0/oct0/19/ovf -28..-35, long-tail rows -280..-5432, but strtoul_dec +64, strtoul_hex +44, strtoul_neg +28, strtoul_ovf +99 instr/call, so it failed the bar as well",
+  "branch": "task/strtol-head-parse",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "strtol-head-parse-counts-before"},
+    {"host": "shiki", "label": "strtol-head-parse-counts-after"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Coordinator note 2026-12-10T22:37Z arrived after the patch was committed and measured; the patch is kept as evidence in handoff/strtol-head-parse/head-parse.patch and reverted on the branch (62e31f961 then c565f11f3)",
+    "No gate or plants run: stopped before them; plants file written (handoff/strtol-head-parse/plants.txt), not run",
+    "Long-tail rows for the cursor work: wcstol_long_tail 5755 vs glibc 235, strtoul_long_tail 562 vs 206, strtol_hex_tail 681 vs 218, strtoul_hex_tail 597 vs 223 instr/call on next (Haswell-EP)",
+    "The STRTOL-ON-READ-INTEGER runner read ctr column 7, which now prints 0; the instruction count is column 3 (fixed in handoff/strtol-head-parse/run.sh)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "none", "what": "evidence only; strtoul_dec with the head parse (the bar failed)", "before": 312, "after": 376, "unit": "instr", "measured": true},
+    {"kind": "none", "what": "evidence only; wcstol_long_tail with the head parse (the gain a NUL-bounded cursor should keep)", "before": 5755, "after": 322, "unit": "instr", "measured": true}
+  ]
+}
