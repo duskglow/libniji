@@ -1,0 +1,20 @@
+{"task": "PRODUCTS-ONE-BINARY", "model": "opus", "tokens": null,
+ "result": "Measured, not merged: one niji products binary cuts cold product unit time 240 -> 40 s (opt-level 2) or 16 s (opt-level 0) but a one-file edit goes 1.9 -> 39 s (15 s at O0), failing the brief's no-warm-regression rule",
+ "branch": "task/products-one-binary", "head": null,
+ "gate": null,
+ "rulings": [
+   {"item": "#169 products one-binary: no single-binary form meets 'no warm-gate regression' (one-file edit 1.9 -> 15 s at best)", "recommendation": "relax to a net rule and brief an L story: a test-only products package at opt-level 0 split into ~6 area binaries, one (crate,target)->(package,binary,module) helper for every consumer; else close #169 as measured"}
+ ],
+ "informational": [
+   "the coordinator's 11-24 draft was asked for (flag #10032); no note arrived during the run",
+   "keke slot queue: each counts job waited ~40 min for a slot; the whole-build wall with a merged target was not measured, unit-seconds from cargo --timings carry the comparison"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "none", "what": "evidence only; product unit-seconds per cold test build of niji (60 targets -> 1, opt-level 2)", "before": 240, "after": 40, "unit": "unit-s", "measured": true},
+   {"kind": "none", "what": "evidence only; rebuild after a one-file product test edit (opt-level 0 merged)", "before": 1.9, "after": 15, "unit": "s wall", "measured": true}
+ ],
+ "improvement": "a brief whose decision rule needs a cold-vs-warm build comparison could name the prototype (a throwaway #[path]-module main.rs) up front; it answers the rule in two jobs",
+ "next_step": "owner/coordinator ruling on the rule; if relaxed, an L story per handoff/PRODUCTS-ONE-BINARY.md",
+ "report_file": "handoff/PRODUCTS-ONE-BINARY.md",
+ "jobs": ["keke:products-one-binary-before", "keke:products-one-binary-proto2", "keke:products-one-binary-proto-o0"]}
