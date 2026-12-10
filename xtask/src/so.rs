@@ -2521,8 +2521,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         }
         have.extend(defined(&compat_obj)?);
         // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
-        // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only.
-        crate::coldbss::move_relocated_data_object(&compat_obj)?;
+        // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only. Exported
+        // `.data` objects join it as well: the loader reads each one a program copy-relocates at its start.
+        let exported: BTreeSet<String> = libc_scopes(root)?.into_keys().map(|(s, _)| s).collect();
+        crate::coldbss::move_relocated_data_object(&compat_obj, &exported)?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -2549,7 +2551,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
         // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
         // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
-        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"))?;
+        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
