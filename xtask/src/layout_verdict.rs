@@ -277,6 +277,8 @@ pub(crate) fn tree_inputs(root: &Path, dir: &Path, profile: Option<&str>, env: &
     let canon = |p: &Path| p.canonicalize().map(|c| c.display().to_string()).unwrap_or_else(|e| format!("({e})"));
     let mut out = vec![format!("root {} {}", root.display(), canon(root)), format!("products {} {}", dir.display(), canon(dir)), format!("profile {}", profile.unwrap_or("-"))];
     let mut entries: Vec<(String, PathBuf)> = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.map(|e| e.map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))).collect::<Result<_, _>>().map_err(|e| format!("{}: {e}", dir.display()))?;
+    // The data plan is the check's output, not its input: keyed, its first write would miss the next lookup.
+    entries.retain(|(n, _)| n != crate::binbudget::DATA_PLAN);
     entries.sort();
     let (files, other): (Vec<_>, Vec<_>) = entries.into_iter().partition(|(_, p)| p.is_file());
     let product_paths: Vec<String> = files.iter().map(|(_, p)| p.display().to_string()).collect();
@@ -459,6 +461,8 @@ mod tests {
         let k = |profile: Option<&str>| key(&[host.clone(), tree_inputs(&root, &dir, profile, &env).unwrap()].concat()).unwrap();
         let k0 = k(Some("fast"));
         assert_eq!(k(Some("fast")), k0, "the same inputs, the same key");
+        write(&format!("target/niji/{}", crate::binbudget::DATA_PLAN), "the check's output\n");
+        assert_eq!(k(Some("fast")), k0, "the data plan the check writes is no input (LAYOUT-BINS-VS-BASE)");
         assert_ne!(k(Some("release")), k0, "profile");
         let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
         let exe_hash = sha256_files(Path::new("/"), &[exe.display().to_string()]).unwrap().remove(0);

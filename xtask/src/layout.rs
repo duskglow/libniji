@@ -863,7 +863,7 @@ fn target_objects(targets: &[(u64, String)], objs: &BTreeMap<String, Vec<DataObj
         }
         match all.iter().filter(|o| (o.start..o.end).contains(a)).min_by_key(|o| o.end - o.start) {
             Some(o) => out.push((*o).clone()),
-            None => out.push(DataObj { start: *a, end: a + 1, name: format!("<unnamed {} byte addressed by {f}>", sec.name), rw: sec.writable }),
+            None => out.push(DataObj { start: *a, end: a + 1, name: format!("<unnamed {} byte addressed by {}>", sec.name, crate::hottext::key(f)), rw: sec.writable }),
         }
     }
     out
@@ -1080,6 +1080,13 @@ fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Produc
         }
         _ => None,
     };
+    let data_base = match std::env::var_os(crate::binbudget::DATA_BASE_ENV) {
+        Some(b) if !b.is_empty() => {
+            let t = std::fs::read_to_string(&b).map_err(|e| one(format!("layout: {}: {}={}: {e}", c.id, crate::binbudget::DATA_BASE_ENV, b.to_string_lossy())))?;
+            Some(crate::binbudget::DataBase::parse(&t).map_err(|e| one(format!("layout: {}: {}: {e}", c.id, b.to_string_lossy())))?)
+        }
+        _ => None,
+    };
     let data_budgets = crate::binbudget::parse_budgets(param(p, c, &format!("data-bins-{profile}")).map_err(one)?).map_err(|e| one(format!("layout: {}: data-bins-{profile}: {e}", c.id)))?;
     let probe = link_startup_probe(pr, true).map_err(|e| one(format!("layout: {}: {e}", c.id)))?;
     let secs: Vec<Linked> = parse_map(&probe.map).into_iter().map(|s| Linked { start: s.start, end: s.end, name: s.name }).collect();
@@ -1089,11 +1096,15 @@ fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Produc
     let mut data = Vec::new();
     for o in &d.objects {
         let s = out.iter().find(|s| (s.start..s.end).contains(&o.start)).ok_or_else(|| one(c.broken(&o.name, "a start-up object outside every allocated section")))?;
-        data.push(DataObject { obj: Linked { start: o.start, end: o.end, name: o.name.clone() }, section: Linked { start: s.start, end: s.end, name: s.name.clone() }, rw: o.rw });
+        // Keyed (build-stable) names: the data plan and its diff against a base match objects by them.
+        data.push(DataObject { obj: Linked { start: o.start, end: o.end, name: crate::hottext::key(&o.name) }, section: Linked { start: s.start, end: s.end, name: s.name.clone() }, rw: o.rw });
     }
     let find = |n: &str| out.iter().find(|s| s.name == n).map(|s| Linked { start: s.start, end: s.end, name: s.name.clone() });
     let dbins = crate::binbudget::data_bins(&data, STARTUP_WINDOW, page, &data_budgets);
-    let (data_report, data_broken) = crate::binbudget::data_verdict(&dbins, &data_budgets, &profile);
+    // Written on every full check, pass or red: next's copy is the base a story's red diffs against.
+    let plan = pr.dir.join(crate::binbudget::DATA_PLAN);
+    std::fs::write(&plan, crate::binbudget::DataBase::of(&dbins).tsv()).map_err(|e| one(format!("layout: {}: {}: {e}", c.id, plan.display())))?;
+    let (data_report, data_broken) = crate::binbudget::data_verdict(&dbins, &data_budgets, &profile, data_base.as_ref());
     let b = Budgets { window, page, head_room, profile, modes, counts_report, rodata1: find(".rodata1").map(|s| (s, rodata1)), data1: find(".data1").map(|s| (s, data1)) };
     let (mut report, mut broken) = crate::binbudget::verdict(&a, &b, base.as_ref());
     report.extend(data_report);
