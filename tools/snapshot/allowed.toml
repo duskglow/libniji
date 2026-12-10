@@ -550,3 +550,12 @@ text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|
 serial = '^2026-12-09\.2$'
 reason = "libniji start-up on Skylake-SP: +17 user instructions and -1 user page fault on every row: startup pie0 155824 -> 155841, pie3 240831 -> 240848, time 166751 -> 166768, faults 52/66/55 -> 51/65/54; kstart pie0 155804 -> 155821, pie3 240665 -> 240682, time 166731 -> 166748; rstart pie0 155804 -> 155821, res0 233452 -> 233469 (faults 56 -> 55); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-09.1's products unchanged (startup pie0 155824, kstart pie0 155804): the libraries, as A-60 on Zen 1"
 ref = "RELEASE-SNAPSHOT-1209C"
+
+[[allow]]
+id = "A-62"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((589936|602752) bytes\); debug files installed: 26$'
+serial = '^2026-12-10\.1$'
+reason = "the loader's debug file 589936 -> 602752 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: cba1d2aabeabc1d9... at 2026-12-09.2, 3f02b67bb0305466... at 2026-12-10.1; crates/ld changed with LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4 and DYN-START-FAULTS-REST), so its debug file changes size, as A-17, A-21, A-40, A-49, A-54 and A-59"
+ref = "RELEASE-SNAPSHOT-1210A"
