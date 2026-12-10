@@ -3,10 +3,99 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-09.2` below.
+snapshot's list is in `snapshot-2026-12-10.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: fifty-third pre-release, 2026-12-10 (`snapshot-2026-12-10.1`)
+
+This is the fifty-third public pre-release. `main` is promoted to commit `ff1a0bf9`, tagged `snapshot-2026-12-10.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-09.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-09.2).
+
+It is published for Yohane Linux, which ships its own build of libniji from the source package and builds every
+package as a binary-only rebuild (binNMU). It carries a faster program start, a faster dynamic loader and faster
+`scanf`. The fix for [#30](https://github.com/duskglow/libniji/issues/30) (Go programs with an empty TLS image) is
+not in this snapshot; it follows in the next one.
+
+### Summary
+
+- **Every dynamically linked program starts with fewer instructions.** The loader walks its start-up tables once
+  and keeps what it derived. On Zen 1 and Skylake-SP every libniji start-up row takes 21,300 to 26,700 fewer user
+  instructions and 2 to 3 fewer page faults, with the same system calls. For example, a minimal position-independent
+  program on Zen 1 goes from 155,637 to 134,332 instructions and from 51 to 48 page faults.
+- **Faster `dlopen` and first `dlsym`.** The loader keeps what it derived about each start-time object (its headers,
+  dynamic array, symbol tables and `DT_SONAME`) for the life of the process, so the first `dlsym` or `dlopen` no
+  longer reads the loaded objects again, and a `dlopen` checks only the new objects' symbol versions. Opening 52
+  common libraries one after another takes about half the instructions it did (29.8 to 16.0 million).
+- **Faster `scanf`.** It reads its input a window at a time instead of one character per call: `fscanf` takes fields
+  straight from the stream's buffer, `sscanf` no longer measures its whole string first, and integer and floating
+  fields are parsed in place. `fscanf("%d")` and `sscanf("%lf")` take about 60% and 50% fewer instructions, with the
+  same behaviour.
+
+Other changes:
+
+- `fopen` and `fclose` use no atomic instructions while the process has one thread; once a thread is created they go
+  back to atomic instructions for good.
+- `read`, `write`, `pread` and `pwrite` are the bare system call until the process makes its first cancellation
+  request, and `fstat`, `stat`, `lstat`, `fstatat` (and their `64` names) and `statx` are always the bare system
+  call. Every argument now goes to the kernel untested, so a NULL buffer gets the kernel's answer, as with the
+  reference: `read(fd, NULL, n)` on a directory fails with `EISDIR`, and `write` of a NULL buffer to `/dev/null`
+  returns the count. Cancellation, `errno` and `SA_RESTART` behaviour are unchanged.
+- `asprintf` builds its result on the stack first and makes one allocation instead of two, as stock does.
+- A `dlopen`ed object mapped between the segments of the program or of `ld.so` is now always taken for itself (for
+  its `RUNPATH`, `$ORIGIN` and `RTLD_NODELETE` pin), never for the object around it.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261210.1+ff1a0bf92ee3`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261210.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261210.1-1.dsc`, with `niji_2.39+niji20261210.1.orig.tar.xz` and
+  `niji_2.39+niji20261210.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| The scripted validation against 12-09.2, run on the attached packages | 114 steps pass, no new difference |
+| The configure comparison against stock (cdiff) | no new difference; one timing-sensitive diffutils row changed class, as before |
+| Yohane Linux's probes, ISO-2022-JP and UTF-7 conversions, float parsing, x87 hyperbolic functions | pass on these packages |
+| Packages from the `.dsc` against `build.sh` in the same root | byte-identical |
+
+### Known limitations
+
+- **Go programs with an empty TLS image** ([#30](https://github.com/duskglow/libniji/issues/30)): fixed on `next`,
+  in the next snapshot.
+- **Perl's `h2ph`** ([#31](https://github.com/duskglow/libniji/issues/31)) turns `sys/socket.h`, `sys/stat.h`,
+  `sys/prctl.h` and `sys/rseq.h` into `.ph` files that do not compile. A fix is in testing.
+- **Thread creation inside a restrictive sandbox.** A program's first `pthread_create` still asks for the kernel
+  release. A filter that allows `clone` but kills `uname` would stop thread creation.
+- **Other system calls under restrictive sandboxes.** A sweep of 319 wrappers against stock found 21 that issue a
+  different system call than stock does, or an extra one. None is known to break a program on Yohane Linux's alpha
+  image. The list is in `handoff/SYSCALL-NR-SWEEP.md` on `next`.
+- `dlopen` with `RTLD_NOLOAD` of a library that is not loaded returns `NULL` without a `dlerror` message.
+- `dlopen` of a file name longer than the system's limit reports "No such file or directory" where stock reports
+  "File name too long"; both refuse it.
+- Some macros still differ from stock's in strict feature configurations, for example through `<netinet/if_ether.h>`.
+- gcc's Go dump lacks the sizes of 19 stock-internal or kernel-shared types; libgo does not use them.
+- `SLC_NAMES` in `<arpa/telnet.h>`: a program's own definition is replaced where stock keeps it.
+- en_US.UTF-8's identification metadata (`LC_IDENTIFICATION`) differs from stock's.
+- `<resolv.h>` does not define `__RES`.
+- `finclude/math-vector-fortran.h` is not shipped.
+- `niji-cc` is not packaged.
+- The rest of [#21](https://github.com/duskglow/libniji/issues/21) and of
+  [#6](https://github.com/duskglow/libniji/issues/6) are still open.
+- `$ORIGIN` in set-user-ID programs is limited on purpose.
+- Thread debugging of dynamically linked programs waits for the loader's debugger interface.
 
 ## libniji: fifty-second pre-release, 2026-12-09 (`snapshot-2026-12-09.2`)
 
