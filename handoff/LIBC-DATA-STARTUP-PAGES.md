@@ -1,7 +1,9 @@
 # LIBC-DATA-STARTUP-PAGES: libc.so.6's relocated and exported writable objects in its start-up cluster
 
-**Branch** `task/libc-data-startup-pages` from origin/next dc4cb6ded. Code 4c09d2751 + cb6c2286b (97bcf1cc4 reverted by 99973115f); this note and
-`handoff/reports/LIBC-DATA-STARTUP-PAGES.json` on top. Decision row D-X.224 (reserved).
+**Branch** `task/libc-data-startup-pages` from origin/next dc4cb6ded. Code 4c09d2751 + cb6c2286b (97bcf1cc4 reverted by 99973115f),
+MSRV-safe table reads 395b0a171 (final code head); this note and the reports on top. Decision row D-X.224 (reserved).
+Run 2 (LIBC-DATA-STARTUP-PAGES-2, branch `task/libc-data-startup-pages-2`, same code): reran the gate, start-up
+checks, counts and plants on 395b0a171 (section "Jobs"); no code change. Ruling #10346 (keep) is in force.
 
 ## Page map (mei, Skylake-SP; release products of next dc4cb6ded; ASLR off, empty env)
 
@@ -42,7 +44,8 @@ refers to it).
 Per start, `<prog> --version`, faults / user instructions, median of 11, ASLR off, empty environment; mei
 (Skylake-SP), release products; base = next dc4cb6ded's dynamic kit, new = the same programs repointed at the
 products of the code in cb6c2286b (identical to the final head's code; job `libc-data-startup-pages-counts-3`),
-glibc = the host build.
+glibc = the host build. Run 2 remeasured on the final head's products (job `libc-data-startup-pages-2-gate`): the same
+fault column for all 18; instructions move by at most 0.03 points (largest rise now printf +0.067%, under 0.1%).
 
 ```
 prog               base            new          glibc      dF     dI%
@@ -98,8 +101,11 @@ Measure with `meas.sh` (mei:~/work/libc-data-startup-pages/; base kit ~/wl/kit/<
 
 ## Jobs (mei)
 
-* Final code head (MSRV-safe relocation-table reads): `libc-data-startup-pages-gate-4` (`cargo xtask affected --run`, then the start-up checks
-  `cargo xtask test` and `NIJI_FULL_PROFILE=1` so + hot_text_products, then `meas.sh` on the final products: the
-  counts on the final head), `libc-data-startup-pages-plants-6`. Both pending at hand-back.
+* Final code head 395b0a171 (run 2, role s3, synced tree b4bfbbe13): `libc-data-startup-pages-2-gate` rc 0
+  (clippy, `cargo xtask affected --run`, `cargo xtask test`, `NIJI_FULL_PROFILE=1` so + hot_text_products 40 passed,
+  then `meas.sh` on the final products: the counts on the final head), `libc-data-startup-pages-2-plants` rc 0
+  (8 CAUGHT, 0 SURVIVED; `handoff/LIBC-DATA-STARTUP-PAGES-2-plants.txt`, identical to this story's plants file).
+* Superseded: `libc-data-startup-pages-gate-4` and `-plants-6` (run 1) tested a tree from before 395b0a171.
+* Next has moved past dc4cb6ded (55 commits at 22:50Z); the measured base is the merge base, as section 9 pairs it.
 * plants-4 on d4f493c3d (code as final but for the clippy fix): 8 CAUGHT, 0 SURVIVED (the committed plants file).
 * Decision: records/decisions/D-X/D-X.224.toml (the generated view is the train's).

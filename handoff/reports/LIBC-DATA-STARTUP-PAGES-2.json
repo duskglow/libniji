@@ -1,0 +1,24 @@
+{
+ "task": "LIBC-DATA-STARTUP-PAGES-2",
+ "result": "Reran gate, start-up checks, counts and plants on the final code head 395b0a171 (no code change): gate rc 0, 8 plants CAUGHT; every one of the 18 dynamic --version programs loses 1..4 faults per start (bash 109->105, printf 80->77, ls 87->86), none rises, user instructions at most +0.067%; ruling #10346 (keep) in force",
+ "branch": "task/libc-data-startup-pages-2",
+ "head": "395b0a171",
+ "jobs": [
+  {"host": "mei", "label": "libc-data-startup-pages-2-gate"},
+  {"host": "mei", "label": "libc-data-startup-pages-2-plants"}
+ ],
+ "rulings": [],
+ "informational": [
+  "Superseded: libc-data-startup-pages-gate-4 and libc-data-startup-pages-plants-6 (run 1, role s4) tested a tree from before 395b0a171 (xtask/src/so.rs MSRV fix)",
+  "origin/next is 55 commits past the branch's merge base dc4cb6ded; counts compare against the merge base's dynamic kit (section 9 pairing); the train merges",
+  "Follow-up brief (ruling #10346): getopt's state (niji_boundary::options::NEXT) on a libc.so.6-only cluster page for ls -1 more fault; written in handoff/LIBC-DATA-STARTUP-PAGES.md"
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "faults", "what": "dynamic bash --version per start (Skylake-SP, release-dyn kit)", "before": 109, "after": 105, "unit": "page faults", "measured": true},
+  {"kind": "faults", "what": "dynamic printf --version per start", "before": 80, "after": 77, "unit": "page faults", "measured": true},
+  {"kind": "faults", "what": "dynamic ls --version per start", "before": 87, "after": 86, "unit": "page faults", "measured": true},
+  {"kind": "faults", "what": "dynamic gawk --version per start (tar 91->88)", "before": 127, "after": 124, "unit": "page faults", "measured": true},
+  {"kind": "perf", "what": "largest user-instruction rise over the 18 --version starts (printf)", "before": 202854, "after": 202989, "unit": "instr", "measured": true}
+ ]
+}
