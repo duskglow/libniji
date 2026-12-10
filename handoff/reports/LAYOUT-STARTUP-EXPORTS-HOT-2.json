@@ -1,0 +1,10 @@
+{"task": "LAYOUT-STARTUP-EXPORTS-HOT-2",
+ "result": "DO NOT LAND: duplicate of LAYOUT-DYN-TRACE (challenge #10403, coordinator: hand back with no work); records only, no code; clippy and static clean on the inherited head",
+ "branch": "task/layout-startup-exports-hot-2",
+ "head": null,
+ "jobs": [{"host": "keke", "label": "layout-startup-exports-hot-2-static"}],
+ "rulings": [],
+ "informational": ["next moved past af9a58a2f (9b818d928 at this run) with loader/runtime code changes (crates/ld/src/elf.rs, crates/boundary/src/ld/*, process.rs, runtime.rs): the base table and window offsets in handoff/LAYOUT-STARTUP-EXPORTS-HOT.md are stale for LAYOUT-DYN-TRACE, which must re-measure on its own base",
+                   "the dispatcher continued an INCOMPLETE hand-back whose remaining work a ruling had already moved to another story (LAYOUT-DYN-TRACE); the coordinator confirmed the draft auto-submitted before the chain was closed"],
+ "refused": [],
+ "impact": [{"kind": "none", "what": "no code change; the work is LAYOUT-DYN-TRACE's", "before": null, "after": null, "unit": null, "measured": false}]}

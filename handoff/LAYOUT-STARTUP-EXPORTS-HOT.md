@@ -96,3 +96,16 @@ The base table and traces above, made on af9a58a2f. A newer next needs them re-r
 None in this story: LAYOUT-DYN-TRACE takes it over. For that story: implement the dynamic trace in
 `tools/hottext/regen.sh` / `xtask/src/so.rs` (`trace_layout`), build release, run `snap_measure.sh branch`, and
 compare with `base.counts.tsv`.
+
+## LAYOUT-STARTUP-EXPORTS-HOT-2 (continuation, closed without work)
+
+Branch `task/layout-startup-exports-hot-2`, inheriting 9f1fa7e4e. The dispatcher opened this continuation after
+run 1's INCOMPLETE hand-back. Its remaining work had already moved to LAYOUT-DYN-TRACE (rulings #10379 and #10382),
+so this story was a duplicate. I flagged that (#10403), and the coordinator answered: hand back DO NOT LAND with
+no work; LAYOUT-DYN-TRACE owns it. On keke, clippy and `cargo xtask static` were clean on the inherited head. No
+code changed.
+
+For LAYOUT-DYN-TRACE: next moved past af9a58a2f (to 9b818d928 when this ran) with loader and runtime code changes
+(`crates/ld/src/elf.rs`, `crates/boundary/src/ld/*`, `crates/boundary/src/process.rs`,
+`crates/boundary/src/runtime.rs`). The offsets, windows and base counts above are therefore stale; re-run
+`snap_measure.sh` on its own base before comparing.
