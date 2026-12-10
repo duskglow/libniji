@@ -1599,10 +1599,10 @@ traces_wait
         let (_, spin_ok, spin_err, _) = get("spin");
         let (_, back_ok, back_err, _) = get("backstop");
         std::fs::remove_dir_all(&tmp).unwrap();
-        assert!(!ok && err.contains("trace failed (rc 124)") && err.contains("no CPU progress"), "guard: a hung trace was not ended as hung: {err}");
+        assert!(!*ok && err.contains("trace failed (rc 124)") && err.contains("no CPU progress"), "guard: a hung trace was not ended as hung: {err}");
         assert!(!kid_alive, "guard: the hung trace's child {} outlived it", kid.trim());
-        assert!(slow_ok && slow_names == "done\n", "guard: a trace slowed to CPU bursts did not complete: {slow_err}");
-        assert!(!spin_ok && spin_err.contains("CPU ceiling"), "guard: a spinning trace did not meet the CPU ceiling: {spin_err}");
-        assert!(!back_ok && back_err.contains("wall backstop"), "guard: a trace past the wall backstop was not ended: {back_err}");
+        assert!(*slow_ok && slow_names == "done\n", "guard: a trace slowed to CPU bursts did not complete: {slow_err}");
+        assert!(!*spin_ok && spin_err.contains("CPU ceiling"), "guard: a spinning trace did not meet the CPU ceiling: {spin_err}");
+        assert!(!*back_ok && back_err.contains("wall backstop"), "guard: a trace past the wall backstop was not ended: {back_err}");
     }
 }
