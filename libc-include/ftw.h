@@ -101,6 +101,23 @@ enum {
 #  endif
 #  endif
 };
+#  ifndef __LINE__
+#   if __NIJI_XSI >= 450
+#   define FTW_PHYS 1
+#   endif
+#   if __NIJI_XSI >= 450
+#   define FTW_MOUNT 2
+#   endif
+#   if __NIJI_XSI >= 450
+#   define FTW_CHDIR 4
+#   endif
+#   if __NIJI_XSI >= 450
+#   define FTW_DEPTH 8
+#   endif
+#   if defined __USE_GNU
+#   define FTW_ACTIONRETVAL 16
+#   endif
+#  endif
 #  endif
 # endif
 #endif
@@ -138,6 +155,21 @@ enum {
 #  endif
 #  endif
 };
+#  ifndef __LINE__
+#   define FTW_F 0
+#   define FTW_D 1
+#   define FTW_DNR 2
+#   define FTW_NS 3
+#   if defined __USE_MISC || __NIJI_XSI >= 450
+#   define FTW_SL 4
+#   endif
+#   if __NIJI_XSI >= 450
+#   define FTW_DP 5
+#   endif
+#   if __NIJI_XSI >= 450
+#   define FTW_SLN 6
+#   endif
+#  endif
 #  endif
 # endif
 #endif
@@ -159,6 +191,12 @@ enum {
   FTW_SKIP_SIBLINGS = 3,
 #  endif
 };
+#  ifndef __LINE__
+#   define FTW_CONTINUE 0
+#   define FTW_STOP 1
+#   define FTW_SKIP_SUBTREE 2
+#   define FTW_SKIP_SIBLINGS 3
+#  endif
 #  endif
 # endif
 #endif

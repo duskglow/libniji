@@ -1,0 +1,8 @@
+id = "D-X.223"
+section = "x"
+status = "active"
+story = "HEADERS-H2PH-CONSTANTS"
+date = "2026-12-10"
+body = '''
+**An enumeration without a name also gives its members' values to perl's h2ph, in a block C never takes** (HEADERS-H2PH-CONSTANTS, 2026-12-10; no spec clause: a consumer's requirement). Each member of such an enumeration sits under its own `#ifndef NAME` (a kernel macro of the name may come first); h2ph drops the `#if` blocks of an enumeration and writes nothing for `#define NAME NAME`, so its .ph files lacked those constants (112 of Debian's 9 checked headers: `MSG_*`, `SHUT_*`, `SCM_RIGHTS`, the `si_code` values, `REG_*`, `SIGEV_*`, `SS_*`; 5161 over all headers, `_NL_*` and `_SC_*` among them). After the enumeration, the generator writes each member as `#define NAME VALUE` (under the member's narrower condition, if any) inside `#ifndef __LINE__`: C and C++ always define `__LINE__` (C 6.10.8.1, C++ [cpp.predefined]), h2ph's .ph files do not, so only h2ph takes the block, and a .ph constant already defined (a kernel .ph file first) stays, as `#ifndef NAME` does in C. Rejected: a fallback after each `#define NAME NAME` (relies on h2ph skipping that line, and misses the members without such a macro); unguarded members (a kernel macro first would break C); macros of the values (C++ would lose the enumeration type, `#if` would see values). Proof: header_checks/h2ph.py compares every integer constant a C program has from each header (in the configuration of h2ph's `_h2ph_pre.ph`, without kernel headers) with its .ph sub: 5161 differences before, 0 of 33041 after; `-E -dD -P` of every header unchanged for gcc and g++. Escaped character constants (`'\0'`) stay an h2ph limit, counted by the check: their C++ type is `char`.
+'''

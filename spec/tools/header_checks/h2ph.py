@@ -11,7 +11,9 @@ The check runs `h2ph -d <work>/h2ph -r -l .` in the tree under check (every head
 symbolic links kept as links), then `perl -c` on each .ph file it wrote. A FAIL names:
 
 * each header h2ph wrote no .ph file for, and an h2ph that exits with an error;
-* each .ph file `perl -c` rejects, with perl's first message.
+* each .ph file `perl -c` rejects, with perl's first message;
+* (HEADERS-H2PH-CONSTANTS) each integer constant a C program has from a header that the header's .ph file lacks or
+  gives another value ([`values`]; self-checking: the C compiler's values are the reference).
 
 Every header is covered, not only those of the slice tables: a header added later is checked without a list to
 update. Skipped, with the reason printed, where perl or h2ph is not on PATH (`NIJI_H2PH` names another h2ph).
@@ -20,6 +22,7 @@ Loaded by spec/tools/header_check.py, which lists this directory; standalone: `p
 """
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,8 +72,153 @@ def run(inc, work, jobs):
         return f"h2ph {h}: perl -c: {first.replace(out + os.sep, '')}"
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        fails += [f for f in pool.map(compile_ph, phs) if f]
-    print(f"h2ph: {len(phs)} .ph files checked with perl -c, {len(fails)} failed")
+        bad = [f for f in pool.map(compile_ph, phs) if f]
+    print(f"h2ph: {len(phs)} .ph files checked with perl -c, {len(bad)} failed")
+    fails += bad
+    failed = {f.split(":")[0][len("h2ph "):] for f in bad}
+    return fails + values(inc, out, work, [h for h, _ in phs if h not in failed], perl, jobs)
+
+
+# The values perl's `require` gives the names on standard input (one per line), for `perl -e PERL OUT NAME.ph`: one
+# line `NAME=VALUE` each (`NAME!` when the .ph file defines no such constant or calling it dies), or `REQUIRE! msg`.
+# @INC holds OUT and perl's module directories, not a directory of the system's own .ph files (one holding a
+# `_h2ph_pre.ph`), so a .ph file outside the tree under check is not found rather than read from the system.
+PERL = r"""
+my ($out, $ph) = @ARGV;
+@INC = ($out, grep { !-e "$_/_h2ph_pre.ph" } @INC);
+chomp(my @names = <STDIN>);
+local $SIG{__WARN__} = sub {};
+eval { package main; require $ph; 1 } or do { (my $e = $@) =~ s/\n.*//s; print "REQUIRE! $e\n"; exit 0 };
+for my $n (@names) {
+    my $v = defined &{"main::$n"} ? eval { local $SIG{ALRM} = sub { die "loop\n" }; alarm 2; my $r = &{"main::$n"}(); alarm 0; $r } : undef;
+    alarm 0;
+    print defined $v ? "$n=$v\n" : "$n!\n";
+}
+"""
+
+
+def c_constants(inc, gccinc, pre, h):
+    """The integer constants a C program has from header `h` (relative path) in the configuration h2ph's .ph files
+    take, as {name: (value, limit)}, with the compiler's own headers it reads; None when it does not compile so. That
+    configuration is `pre` (the C dialect and feature macros of h2ph's `_h2ph_pre.ph`, perl's own build flags), without
+    kernel headers (h2ph translates no `__has_include`). `limit`: the expansion holds a character constant with an
+    escape (`'\\0'`), which h2ph translates as the backslash's code; its type is part of the interface (`char` in C++), so
+    a .ph file cannot have its value (h2ph's limit, counted, not a FAIL). A constant is a macro or an enumerator that a
+    file of the tree defines, without the implementation's `__` prefix, whose expansion is an integer constant
+    expression (an enumerator's value; a string, a floating, a pointer or a type is not one)."""
+    flags = ["gcc", *pre, "-nostdinc", "-isystem", inc, "-isystem", gccinc, "-w", "-x", "c"]
+    r = subprocess.run([*flags, "-E", "-dD", "-"], input=f"#include <{h}>\n", capture_output=True, text=True)
+    if r.returncode != 0:
+        return None, set()
+    names, used, text, cur = set(), set(), [], ""
+    for ln in r.stdout.splitlines():
+        m = re.match(r'# \d+ "([^"]+)"', ln)
+        if m:
+            cur = m.group(1)
+            if cur.startswith(gccinc + os.sep):
+                used.add(os.path.relpath(cur, gccinc))
+            continue
+        mine = cur.startswith(inc + os.sep)
+        m = re.match(r"#(define|undef) (\w+)(\(?)", ln)
+        if m:
+            if m.group(1) == "undef" or not mine or m.group(3):
+                names.discard(m.group(2))
+            else:
+                names.add(m.group(2))
+        elif mine:
+            text.append(ln)
+    for body in re.findall(r"\benum\b\s*\w*\s*\{([^{}]*)\}", "\n".join(text)):
+        names.update(m.group(1) for m in (re.match(r"\s*([A-Za-z_]\w*)", x) for x in body.split(",")) if m)
+    names = sorted(n for n in names if not n.startswith("__"))
+    while names:
+        src = [f"#include <{h}>", '#line 1 "h2ph-probe"']
+        src += [f"enum {{ __h2ph_e{i} = ({n}) }}; const long long __h2ph_v{i} = ({n}); const signed char __h2ph_n{i} = "
+                f"({n}) < 0;" for i, n in enumerate(names)]
+        r = subprocess.run([*flags, "-S", "-o", "-", "-"], input="\n".join(src) + "\n", capture_output=True, text=True)
+        bad = {int(x) - 1 for x in re.findall(r"h2ph-probe:(\d+):", r.stderr)}
+        if r.returncode == 0 or not bad:
+            break
+        names = [n for i, n in enumerate(names) if i not in bad]
+    else:
+        return {}, used
+    if r.returncode != 0:
+        return None, used
+    data, label = {}, None
+    for ln in r.stdout.splitlines():
+        m = re.match(r"__h2ph_([vn])(\d+):", ln)
+        if m:
+            label = (m.group(1), int(m.group(2)))
+            continue
+        m = re.match(r"\s+\.(quad|byte|zero)\s+(-?\d+)", ln)
+        if m and label:
+            data[label] = 0 if m.group(1) == "zero" else int(m.group(2))
+            label = None
+    src = [f"#include <{h}>"] + [f"__h2ph_x{i} {n}" for i, n in enumerate(names)]
+    r = subprocess.run([*flags, "-E", "-P", "-"], input="\n".join(src) + "\n", capture_output=True, text=True)
+    limit = {int(m.group(1)) for m in re.finditer(r"^__h2ph_x(\d+) (.*)$", r.stdout, re.M) if "'\\" in m.group(2)}
+    out = {}
+    for i, n in enumerate(names):
+        v = data.get(("v", i), 0)
+        out[n] = (v if data.get(("n", i)) or v >= 0 else v + 2 ** 64, i in limit)
+    return out, used
+
+
+def same(c, p):
+    """Perl's value `p` (text) is the C value `c`: as an integer, or a floating value that is it exactly."""
+    try:
+        return int(p) == c
+    except ValueError:
+        try:
+            return float(p) == c and float(c) == float(p)
+        except ValueError:
+            return False
+
+
+def values(inc, out, work, hs, perl, jobs):
+    """FAIL lines for the constants of the headers `hs` that their .ph files lack or give another value: for each
+    header a C program compiles in the configuration of `c_constants`, every constant there must be a sub of the
+    header's .ph file, under its name, returning the C value."""
+    gccinc = subprocess.run(["gcc", "-print-file-name=include"], capture_output=True, text=True).stdout.strip()
+    pre = open(os.path.join(out, "_h2ph_pre.ph")).read() if os.path.isfile(os.path.join(out, "_h2ph_pre.ph")) else ""
+    m = re.search(r"__STDC_VERSION__\(\) \{ (\d+) \}", pre)
+    cpre = ["-std=" + {"199901": "gnu99", "201112": "gnu11", "202311": "gnu23"}.get(m.group(1) if m else "", "gnu17")]
+    cpre += [f"-D{n}={v}" for n, v in re.findall(r"sub (_[A-Z]\w*)\(\) \{ (-?\d+) \}", pre)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        cs = dict(zip(hs, pool.map(lambda h: c_constants(inc, gccinc, cpre, h), hs)))
+    # The compiler's own headers the tree includes (<stddef.h>): their .ph files, as on a system that runs h2ph -a.
+    used = sorted({u for _, us in cs.values() for u in us})
+    if used:
+        os.makedirs(os.path.join(work, "h2ph-cc"), exist_ok=True)
+        subprocess.run([shutil.which("h2ph") if not os.environ.get("NIJI_H2PH") else os.environ["NIJI_H2PH"], "-d",
+                        os.path.join(work, "h2ph-cc"), *used], cwd=gccinc, capture_output=True)
+        for u in used:
+            ph = os.path.join(work, "h2ph-cc", u[:-2] + ".ph")
+            if os.path.isfile(ph) and not os.path.exists(os.path.join(out, u[:-2] + ".ph")):
+                os.makedirs(os.path.dirname(os.path.join(out, u[:-2] + ".ph")), exist_ok=True)
+                shutil.copy(ph, os.path.join(out, u[:-2] + ".ph"))
+
+    def compare(h):
+        c, _ = cs[h]
+        if not c:
+            return []
+        r = subprocess.run([perl, "-e", PERL, out, h[:-2] + ".ph"], input="\n".join(c) + "\n", capture_output=True,
+                           text=True)
+        if r.stdout.startswith("REQUIRE! "):
+            return [f"h2ph values {h}: require: {r.stdout[9:].split(' (@INC')[0].strip()}"]
+        got = dict(ln.split("=", 1) for ln in r.stdout.splitlines() if "=" in ln)
+        bad = [(n, v, lim) for n, (v, lim) in c.items() if n not in got or not same(v, got[n])]
+        return [(lim, f"h2ph values {h}: {n} " + ("missing" if n not in got else f"is {got[n]}") + f", C has {v}")
+                for n, v, lim in bad]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        found = [f for fs in pool.map(compare, hs) for f in fs]
+    fails = [f for lim, f in found if not lim]
+    limits = sorted({f.split(": ")[1].split(" ")[0] for lim, f in found if lim})
+    skipped = sum(1 for c, _ in cs.values() if c is None)
+    print(f"h2ph values: {sum(len(c or ()) for c, _ in cs.values())} constants of {len(hs) - skipped} headers compared, "
+          f"{len(fails)} differ; {skipped} headers do not compile without kernel headers (not compared)")
+    if limits:
+        print(f"NOTE h2ph values: {len(limits)} escaped character constants h2ph mistranslates: {' '.join(limits)}")
     return fails
 
 

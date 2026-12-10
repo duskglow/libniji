@@ -109,18 +109,28 @@ impl Gen<'_> {
             test.push_str(&chunk.join(" || "));
         }
         let mut body = vec![format!("#  if {test}"), "enum {".to_string()];
-        for (n, v, c) in members {
-            let under = narrow(&c);
+        // perl's h2ph drops the `#if` blocks of an enumeration, so it reads none of these members; the same values as
+        // macros, in a block only a translator that is not a C preprocessor takes (C and C++ always define __LINE__,
+        // which h2ph's .ph files do not), give its .ph files the constants (HEADERS-H2PH-CONSTANTS, D-X.223).
+        let mut h2ph = vec!["#  ifndef __LINE__".to_string()];
+        for (n, v, c) in &members {
+            let under = narrow(c);
             if under {
                 body.push(format!("#  if {c}"));
+                h2ph.push(format!("#   if {c}"));
             }
             body.extend([format!("#  ifndef {n}"), format!("  {n} = {v},"), "#  endif".into()]);
+            h2ph.push(format!("#   define {n} {v}"));
             if under {
                 body.push("#  endif".into());
+                h2ph.push("#   endif".into());
             }
             self.emitted.insert(format!("enumerator {n}"));
         }
-        body.extend(["};".into(), "#  endif".into()]);
+        h2ph.push("#  endif".into());
+        body.push("};".into());
+        body.extend(h2ph);
+        body.push("#  endif".into());
         let key = format!("anon_{}", &tag["anon ".len()..]);
         self.guard(&key, body);
     }

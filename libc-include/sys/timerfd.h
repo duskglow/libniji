@@ -66,6 +66,10 @@ enum {
   TFD_CLOEXEC = 524288,
 #  endif
 };
+#  ifndef __LINE__
+#   define TFD_NONBLOCK 2048
+#   define TFD_CLOEXEC 524288
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_TFD_TIMER_ABSTIME
@@ -79,6 +83,10 @@ enum {
   TFD_TIMER_CANCEL_ON_SET = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define TFD_TIMER_ABSTIME 1
+#   define TFD_TIMER_CANCEL_ON_SET 2
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_m___LITTLE_ENDIAN

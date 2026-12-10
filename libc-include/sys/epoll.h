@@ -144,6 +144,9 @@ enum {
   EPOLL_CLOEXEC = 524288,
 #  endif
 };
+#  ifndef __LINE__
+#   define EPOLL_CLOEXEC 524288
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_m___LITTLE_ENDIAN

@@ -26,6 +26,10 @@ enum {
   UL_SETFSIZE = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define UL_GETFSIZE 1
+#   define UL_SETFSIZE 2
+#  endif
 #  endif
 # endif
 # define UL_GETFSIZE UL_GETFSIZE

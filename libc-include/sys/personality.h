@@ -221,6 +221,9 @@ enum {
   ADDR_NO_RANDOMIZE = 262144,
 #  endif
 };
+#  ifndef __LINE__
+#   define ADDR_NO_RANDOMIZE 262144
+#  endif
 #  endif
 # endif
 #endif

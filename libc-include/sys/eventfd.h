@@ -42,6 +42,11 @@ enum {
   EFD_CLOEXEC = 524288,
 #  endif
 };
+#  ifndef __LINE__
+#   define EFD_SEMAPHORE 1
+#   define EFD_NONBLOCK 2048
+#   define EFD_CLOEXEC 524288
+#  endif
 #  endif
 # endif
 # ifndef EFD_SEMAPHORE

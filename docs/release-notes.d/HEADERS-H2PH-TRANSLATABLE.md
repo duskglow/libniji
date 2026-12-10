@@ -8,7 +8,4 @@ section: changes
   without the kernel headers installed. Only a kernel header that an `-iquote` directory also holds is handled
   differently, now as in the reference: `<sys/stat.h>` takes the `-iquote` `linux/stat.h`, and the other three stop
   with the kernel header's "No such file" when only the `-iquote` directory has it. A new header check runs h2ph over
-  the whole tree and `perl -c` on every result. Known limitation: h2ph does not translate enumerators, so the .ph
-  files do not define the constants libniji's headers declare that way (`MSG_PEEK`, `SHUT_RDWR` and `SCM_RIGHTS` in
-  `sys/socket.ph`; the `si_code` values, `REG_*`, `SIGEV_*`, `SS_*` and `P_ALL` in `wait.ph`); Perl's `Socket` module
-  provides the socket ones.
+  the whole tree and `perl -c` on every result.

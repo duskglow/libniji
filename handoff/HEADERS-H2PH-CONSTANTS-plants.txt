@@ -1,0 +1,4 @@
+# HEADERS-H2PH-CONSTANTS plants: every integer constant a C program has from an installed header is a constant of the
+# header's h2ph .ph file with the C value (header_checks/h2ph.py values(), problems_title "h2ph perl -c").
+h2ph-block-dropped | xtask/src/headers/enums.rs | lit:        body.extend(h2ph); ==>         drop(h2ph); | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "h2ph perl"' | msg:FAIL h2ph values sys/socket.h: MSG_PEEK missing, C has 2
+h2ph-block-wrong-value | xtask/src/headers/enums.rs | lit:            h2ph.push(format!("#   define {n} {v}")); ==>             h2ph.push(format!("#   define {n} ({v} + 1)")); | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "h2ph perl"' | msg:FAIL h2ph values sys/socket.h: MSG_PEEK is 3, C has 2
