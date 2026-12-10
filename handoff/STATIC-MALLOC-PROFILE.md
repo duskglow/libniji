@@ -1,6 +1,6 @@
 # STATIC-MALLOC-PROFILE (handoff): where the static malloc routing's start-up instructions go, and the design
 
-Branch `task/static-malloc-profile` (next f05720426 plus this note and the report; no library code). Measured:
+Branch `task/static-malloc-profile` (next f05720426 plus this note and the report; no library code). JOBS: the trace. Measured:
 the STATIC-MALLOC-LINK-ROUTE code head 3747d2be4 (synced to mei:~/w/s2) against next f05720426 (wl products),
 mei (Xeon), jobs `static-malloc-profile-counts` (build + startup-pair, rc 1 = the known WORSE, the finding) and
 `static-malloc-profile-trace` (rc 0). Rulings in force: #7583 (routing), #10239, #10258 (pending: this answers it).
