@@ -10,14 +10,15 @@ Branch `task/layout-bins-vs-base` (from next 611a2680a). Decision D-X.211 (amend
   bin), largest growth first, at most 10, as `fmt_grown` does for text. `data_verdict` takes `base: Option<&DataBase>`.
 * `xtask/src/layout.rs` (`check_window_bins`): data object names are keyed (build-stable); the unnamed bytes are
   named by the key of the addressing function; every full check writes `target/product/<profile>/layout-data-bins.tsv`
-  (red or green); `NIJI_LAYOUT_BASE_DATA` names a base copy.
-* `xtask/src/layout_verdict.rs`: the data plan is not hashed into the verdict cache key (it is the check's output).
+  (red or green; not in `target/niji/`, the products the check reads and the verdict cache hashes);
+  `NIJI_LAYOUT_BASE_DATA` names a base copy. On keke's build of this branch: 158 rows, hash-free keys, `.bss` 4032
+  bytes into its page.
 * `layout/contracts.tsv`: the WINDOW-BIN-BYTES reason mentions NIJI_LAYOUT_BASE_DATA.
 
 Tests: `a_red_data_bin_names_what_grew_against_the_base` (D-X.138's `.got` red, from its recorded addresses:
 `section .got starts +3768 into its unit (272 -> 4040)`; a grown and a new object; per-bin matching; nothing grown),
-`a_data_plan_round_trips_and_rejects_a_malformed_row`, and a line in `the_key_changes_with_every_input`.
-Plants: `handoff/plants/LAYOUT-BINS-VS-BASE.plants` (11). No recorded link map of a real data-bin red exists in the
+`a_data_plan_round_trips_and_rejects_a_malformed_row`.
+Plants: `handoff/plants/LAYOUT-BINS-VS-BASE.plants` (10; run 1 had an 11th on a verdict-key exclusion since removed). No recorded link map of a real data-bin red exists in the
 repo (the `.map` files are version scripts), so the "real red" is the D-X.138 one, rebuilt from its recorded addresses.
 
 ## Decisions in force

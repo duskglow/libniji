@@ -1101,9 +1101,12 @@ fn check_window_bins(c: &Contract, p: &BTreeMap<String, String>, pr: &mut Produc
     }
     let find = |n: &str| out.iter().find(|s| s.name == n).map(|s| Linked { start: s.start, end: s.end, name: s.name.clone() });
     let dbins = crate::binbudget::data_bins(&data, STARTUP_WINDOW, page, &data_budgets);
-    // Written on every full check, pass or red: next's copy is the base a story's red diffs against.
-    let plan = pr.dir.join(crate::binbudget::DATA_PLAN);
-    std::fs::write(&plan, crate::binbudget::DataBase::of(&dbins).tsv()).map_err(|e| one(format!("layout: {}: {}: {e}", c.id, plan.display())))?;
+    // Written on every full check, pass or red, beside the text plan (`target/product/<profile>/`, not among the
+    // products): next's copy is the base a story's red diffs against.
+    let plan = pr.root.join("target/product").join(&profile).join(crate::binbudget::DATA_PLAN);
+    std::fs::create_dir_all(plan.parent().unwrap_or(pr.root))
+        .and_then(|()| std::fs::write(&plan, crate::binbudget::DataBase::of(&dbins).tsv()))
+        .map_err(|e| one(format!("layout: {}: {}: {e}", c.id, plan.display())))?;
     let (data_report, data_broken) = crate::binbudget::data_verdict(&dbins, &data_budgets, &profile, data_base.as_ref());
     let b = Budgets { window, page, head_room, profile, modes, counts_report, rodata1: find(".rodata1").map(|s| (s, rodata1)), data1: find(".data1").map(|s| (s, data1)) };
     let (mut report, mut broken) = crate::binbudget::verdict(&a, &b, base.as_ref());

@@ -1,0 +1,24 @@
+# LAYOUT-BINS-VS-BASE (D-X.211): a red data bin names its objects new or grown and its sections moved against next's data plan.
+grown-not-named | xtask/src/binbudget.rs | lit:Some(&was) if n > was => v.push((n - was, ==> Some(&was) if n < was => v.push((was - n, | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+new-not-named | xtask/src/binbudget.rs | lit:None => v.push((n, format!("{k} new {n}"))), ==> None => {} | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+section-move-ignored | xtask/src/binbudget.rs | lit:Some(&was) if at > was => ==> Some(&was) if at > was + 4096 => | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+new-section-ignored | xtask/src/binbudget.rs | lit:None => v.push((0, format!("section {s} new in the bin ({at} bytes into its unit)"))), ==> None => {} | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+smallest-first | xtask/src/binbudget.rs | perl:s/(fn fmt_data_grown.*?)b\.0\.cmp\(&a\.0\)/$1a.0.cmp(&b.0)/s | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+other-bin-matched | xtask/src/binbudget.rs | lit:match base.objects.get(&(name.to_string(), k.clone())) { ==> match base.objects.iter().find(|((_, x), _)| x == k).map(|(_, n)| n) { | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+diff-not-attached | xtask/src/binbudget.rs | lit:fmt_data_grown(name, b, base) ==> fmt_data_grown(name, b, None) | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
+keys-not-summed | xtask/src/binbudget.rs | lit:*out.objects.entry((name.clone(), o.name.clone())).or_insert(0) += o.end - o.start; ==> *out.objects.entry((name.clone(), o.name.clone())).or_insert(0) = o.end - o.start; | cargo test -p xtask --bin xtask binbudget | msg:a_data_plan_round_trips_and_rejects_a_malformed_row.*FAILED|panicked
+section-offset-absolute | xtask/src/binbudget.rs | lit:out.sections.insert((name.clone(), s.name.clone()), s.start % b.unit); ==> out.sections.insert((name.clone(), s.name.clone()), s.start); | cargo test -p xtask --bin xtask binbudget | msg:a_data_plan_round_trips_and_rejects_a_malformed_row.*FAILED|panicked
+unknown-kind-accepted | xtask/src/binbudget.rs | perl:s/_ => return Err\(format!\("line \{\}: kind `\{kind\}` is neither object nor section", n \+ 1\)\),/_ => {}/ | cargo test -p xtask --bin xtask binbudget | msg:a_data_plan_round_trips_and_rejects_a_malformed_row.*FAILED|panicked
+plan-keyed | xtask/src/layout_verdict.rs | lit:    entries.retain(|(n, _)| n != crate::binbudget::DATA_PLAN); ==> | cargo test -p xtask --bin xtask layout_verdict | msg:the_key_changes_with_every_input.*FAILED|panicked
+# cargo xtask plants results (11 plants: 11 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# grown-not-named: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# new-not-named: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# section-move-ignored: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# new-section-ignored: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# smallest-first: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# other-bin-matched: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# diff-not-attached: CAUGHT, caught by xtask binbudget::tests::a_red_data_bin_names_what_grew_against_the_base
+# keys-not-summed: CAUGHT, caught by xtask binbudget::tests::a_data_plan_round_trips_and_rejects_a_malformed_row
+# section-offset-absolute: CAUGHT, caught by xtask binbudget::tests::a_data_plan_round_trips_and_rejects_a_malformed_row
+# unknown-kind-accepted: CAUGHT, caught by xtask binbudget::tests::a_data_plan_round_trips_and_rejects_a_malformed_row
+# plan-keyed: CAUGHT, caught by xtask layout_verdict::tests::the_key_changes_with_every_input
