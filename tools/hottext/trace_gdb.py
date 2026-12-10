@@ -1,5 +1,5 @@
 # Hot-text tracer (PAGEFAULTS-2): run under `gdb -batch -x trace_gdb.py --args <static program> ...`.
-# Puts a one-shot breakpoint on every function of OUR static binary, runs it, and writes the names of
+# Arms a one-shot int3 byte on every function of OUR static binary, runs it, and writes the names of
 # the functions that executed (every name at each hit address) to $HOT_TEXT_OUT, one per line, in
 # first-touch order (HOT-ORDER: the list keeps that order and the link lays the group out by it).
 # libniji products only (the binary is linked against libc.a); never point it at glibc.
@@ -409,111 +409,190 @@ def redirect_path():
     gdb.execute("set $%s = %d" % (r, at))
 
 
-# TRACE-BP-POOL: the one-shot breakpoints are made once per tracer process, not once per class run. gdb's cost
-# of a breakpoint grows with the number it holds, and a static program has thousands of functions: making and
-# deleting every one of them in each class run was most of a trace's time (CI-PRODUCTS-ONCE). A pooled
-# breakpoint behaves as the temporary one it replaces: it is disabled at the stop that hits it (gdb deletes a
-# temporary one there), and re-enabled for the next run. The pool is made again when the addresses differ
-# (an interpreter loaded at another base).
-POOL = {"key": None, "bps": {}}
+# TRACE-INT3 (HOT-TRACER-INT3): the one-shot set is `int3` bytes the tracer writes into the process itself, not
+# gdb breakpoints. gdb's cost of a breakpoint grows with the number it holds (creating 8,042 took 15.2 of a
+# `page_faults true` trace's 17.0 CPU-s, growing about as k^2.3, and every stop walked them all:
+# handoff/hot-tracer-cost.md), and a static program has thousands of functions. Each run (the `starti` stop: a
+# static program's entry, or the interpreter's after rebase()) reads the first byte of every one-shot function
+# and writes 0xcc there; only the per-call entries (CPU, clock, topology) and any address gdb itself holds a
+# breakpoint at are gdb breakpoints. The trap of an armed byte reaches gdb as a SIGTRAP it has no breakpoint
+# for (`handle SIGTRAP nopass`: the program never sees it), which gdb reports as a stop that is not a
+# BreakpointEvent; the tracer checks the byte before pc is its 0xcc, writes the function's byte back, moves pc
+# back onto it and counts the function. A one-shot function so stops once per run by construction:
+#  * threads (all-stop): a second thread can trap on the same byte before the first stop is handled; every
+#    address armed in this run is kept (EVER), and a thread that stops with pc-1 in it after its byte is back
+#    is rewound only. A trap at an address never armed (the program's own int3, or a missed rewind) and a
+#    thread rewound twice at one address fail the trace by name.
+#  * system call stops (HOT_TEXT_REDIRECT's catchpoint): an armed byte at a system call stop's pc runs at the
+#    next resume and is counted then, with nothing run between: the first-touch order is unchanged.
+#  * fork (`catch fork`): a fork child is a copy, armed bytes included. HOT_TEXT_FOLLOW_FORK=child follows it
+#    (its armed bytes are wanted) and gdb detaches the parent: at the fork stop, before the resume that
+#    detaches it, the parent gets every still-armed byte back (read back: none is left 0xcc). A fork the trace
+#    does not follow, or a vfork (one memory for both), would leave a process running int3 bytes nobody
+#    handles: the trace fails by name. A follow-child trace that sees no fork fails too.
+# Measured (HOT-TRACER-INT3: see its handoff): page_faults true 1-class trace 25.9 G -> about 1.1 G user
+# instructions; the build's 25 probe traces 967 G -> see the handoff.
+INT3 = b"\xcc"
+SIGTRAP = "SIGTRAP"
+ARMED = {}  # address -> its original byte: armed in this run, not hit yet
+EVER = set()  # every address armed in this run
+LAST = {"kind": None}  # the kind of the latest stop: "bp", "fork", "vfork", "trap" or "signal"
+CATCH_FORK = {}  # catchpoint number -> "fork" / "vfork" (this run's)
+gdb.execute("handle SIGTRAP stop print nopass", to_string=True)
+FOLLOW_CHILD = os.environ.get("HOT_TEXT_FOLLOW_FORK") == "child"
 
 
 def on_stop(event):
-    """A hit pooled breakpoint goes out of the run, as gdb deletes a temporary breakpoint at the stop that hits it."""
-    pool = set(POOL["bps"].values())
-    for bp in getattr(event, "breakpoints", ()):
-        if bp in pool and bp.enabled:
-            bp.enabled = False
+    """The kind of the stop: a gdb breakpoint's (the per-call entries, the catchpoints) or the tracer's own trap."""
+    if isinstance(event, gdb.BreakpointEvent):
+        kinds = [CATCH_FORK.get(bp.number) for bp in event.breakpoints]
+        LAST["kind"] = next((k for k in kinds if k), "bp")
+    elif isinstance(event, gdb.SignalEvent) and event.stop_signal != SIGTRAP:
+        LAST["kind"] = "signal"
+    else:
+        LAST["kind"] = "trap"
 
 
 gdb.events.stop.connect(on_stop)
 
 
+def gdb_breakpoint_addrs():
+    """The addresses gdb holds an enabled breakpoint at, its own internal ones included (an interpreter's
+    shared-library event): an int3 byte there would be gdb's shadow byte, so these stay gdb breakpoints."""
+    out = gdb.execute("maint info breakpoints", to_string=True)
+    addrs = set()
+    for line in out.splitlines():
+        m = re.search(r"\s(?:y|y-)\s+(0x[0-9a-f]+)\s", line)
+        if m:
+            addrs.add(int(m.group(1), 16))
+    return addrs
+
+
 def arm(addrs):
-    """The pooled breakpoints of `addrs` (sorted), every one enabled, unhit: {address: breakpoint}."""
-    key = tuple(addrs)
-    if POOL["key"] != key:
-        for bp in POOL["bps"].values():
-            if bp.is_valid():
-                bp.delete()
-        POOL["bps"] = {}
-        for addr in addrs:
-            bp = gdb.Breakpoint("*0x%x" % addr, internal=True)
-            bp.silent = True
-            POOL["bps"][addr] = bp
-        POOL["key"] = key
-    for bp in POOL["bps"].values():
-        if bp.hit_count:
-            bp.hit_count = 0
-        if not bp.enabled:
-            bp.enabled = True
-    return dict(POOL["bps"])
+    """Write int3 over the first byte of every address in `addrs` (in this run's process); return the ones left to
+    gdb breakpoints (gdb already holds one there)."""
+    inf = gdb.selected_inferior()
+    held = gdb_breakpoint_addrs()
+    ARMED.clear()
+    EVER.clear()
+    left = []
+    for addr in addrs:
+        if addr in held:
+            left.append(addr)
+            continue
+        b = bytes(inf.read_memory(addr, 1))
+        if b == INT3:
+            fail("0x%x (%s) already starts with an int3 byte: the tracer cannot arm it" % (addr, "/".join(names.get(addr, ["?"]))))
+        ARMED[addr] = b
+        inf.write_memory(addr, INT3)
+    EVER.update(ARMED)
+    if left:
+        sys.stderr.write("trace_gdb: %d one-shot function(s) left to gdb breakpoints (gdb holds one there)\n" % len(left))
+    return left
 
 
-def check_one_shot():
-    """A pooled breakpoint stops at most once per run (it is disabled at the stop that hits it)."""
-    over = sorted((a, bp.hit_count) for a, bp in POOL["bps"].items() if bp.hit_count > 1)
-    if over:
-        fail("one-shot breakpoint(s) stopped more than once in a run (not disabled at their hit): %s" % " ".join("0x%x:%d" % o for o in over[:8]))
+def on_trap(pc, tid, rewound):
+    """At the tracer's own trap (pc just past an armed byte): the byte back, pc onto it; the function's address
+    when this is its first touch, else None."""
+    at = pc - 1
+    if at not in EVER:
+        fail("a trap at 0x%x the tracer never armed (the program's own int3, or a missed rewind; pc 0x%x)" % (at, pc))
+    if (tid, at) in rewound:
+        fail("thread %s trapped twice at 0x%x (%s): its byte was not written back" % (tid, at, "/".join(names.get(at, ["?"]))))
+    rewound.add((tid, at))
+    inf = gdb.selected_inferior()
+    first = at in ARMED
+    if first:
+        if bytes(inf.read_memory(at, 1)) != INT3:
+            fail("the byte at 0x%x is not the tracer's int3 at its trap" % at)
+        inf.write_memory(at, ARMED.pop(at))
+    gdb.execute("set $pc = %d" % at)
+    return at if first else None
+
+
+def on_fork(kind):
+    """At a fork catchpoint's stop, in the parent: give the parent its bytes back when gdb is to detach it."""
+    if kind == "vfork":
+        fail("a vfork: the child shares the parent's memory and its armed bytes; the tracer follows no vfork")
+    if not FOLLOW_CHILD:
+        fail("a fork the trace does not follow (HOT_TEXT_FOLLOW_FORK=child): the detached child would run armed bytes")
+    inf = gdb.selected_inferior()
+    for addr, b in ARMED.items():
+        inf.write_memory(addr, b)
+    left = [a for a in ARMED if bytes(inf.read_memory(a, 1)) == INT3]
+    if left:
+        fail("the fork parent keeps %d armed byte(s) after their restore (0x%x first)" % (len(left), left[0]))
 
 
 def run_one(cls):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
-    made = []
+    gdb.execute("starti", to_string=True)
     if ldso:
-        gdb.execute("starti", to_string=True)
         rebase(int(gdb.selected_frame().pc()) - LDSO_ENTRY)
     VCLOCK.clear()
     VCLOCK.update(ns=0, tsc=1 << 32)
     every = set(clocks) | set(topo) | (set(emul) if cls != "host" else set())  # entries answered at every call
-    # (in the order the per-run breakpoints were made: the order `names` holds them)
-    once = arm([addr for addr in names if addr not in every])
+    made, bp_once = [], {}
     for addr in sorted(every):
         bp = gdb.Breakpoint("*0x%x" % addr, internal=True)
         bp.silent = True
         made.append(bp)
+    CATCH_FORK.clear()
+    for kind in ("fork", "vfork"):
+        gdb.execute("catch " + kind, to_string=True)
+        CATCH_FORK[gdb.breakpoints()[-1].number] = kind
+    entry = int(gdb.selected_frame().pc())
+    # The interpreter's entry is counted at this stop (below), so it is not armed; a static program's entry is
+    # armed like every function and counted at its trap.
+    for addr in arm([addr for addr in names if addr not in every and not (ldso and addr == entry)]):
+        bp = gdb.Breakpoint("*0x%x" % addr, internal=True)  # gdb holds a breakpoint here: a one-shot of its own
+        bp.silent = True
+        made.append(bp)
+        bp_once[addr] = bp
     if redirect:
         shutil.rmtree(run_dir, ignore_errors=True)
         os.mkdir(run_dir)
         gdb.execute(CATCH, to_string=True)
-    hit, seen, in_call = [], set(), set()
+    hit, seen, in_call, rewound, forks = [], set(), set(), set(), 0
     if ldso:
         # Stopped at the entry (the starti stop, not a breakpoint's): it is the first function run.
-        entry = int(gdb.selected_frame().pc())
         if entry not in names:
             fail("%s: no function at its entry (offset 0x%x)" % (ldso, LDSO_ENTRY))
         seen.add(entry)
         hit.append(entry)
-        gdb.execute("continue", to_string=True)
-    else:
-        gdb.execute("run", to_string=True)
+    gdb.execute("continue", to_string=True)
     while True:
         try:
             pc = int(gdb.selected_frame().pc())
         except gdb.error:
             break
-        # A system call stop (the catchpoint) is told from a breakpoint by %orig_rax (the call's number
-        # at a system call stop, -1 at a breakpoint's trap), never by the pc: the instruction after a
-        # `syscall` can be a function's address (a label such as niji_machine_cancel_window_end)
-        # whose one-shot breakpoint has not run yet. Entry and return stops alternate per thread.
         tid = gdb.selected_thread().ptid
-        if redirect and reg("orig_rax") != NOT_SYSCALL and tid not in in_call:
+        kind = LAST["kind"]
+        if kind == "trap":
+            at = on_trap(pc, tid, rewound)
+            if at is not None and at not in seen:
+                seen.add(at)
+                hit.append(at)
+        elif kind in ("fork", "vfork"):
+            on_fork(kind)
+            forks += 1
+        # A system call stop (the catchpoint) is told from a breakpoint by %orig_rax (the call's number at a
+        # system call stop, -1 at a breakpoint's trap), never by the pc: the instruction after a `syscall` can be
+        # a function's address (a label such as niji_machine_cancel_window_end) whose armed byte has not run yet
+        # (it runs at the resume, and is counted then). Entry and return stops alternate per thread.
+        elif redirect and reg("orig_rax") != NOT_SYSCALL and tid not in in_call:
             in_call.add(tid)
             redirect_path()
-            bp = once.pop(pc, None)
-            if bp is not None and bp.enabled:
-                # gdb cannot resume a system call stop over a breakpoint at its pc (the program ended
-                # there: p_cold's first cancellable open): drop it, count the function at the return.
-                bp.enabled = False
         elif redirect and tid in in_call:
             in_call.discard(tid)
-            if pc in names and pc not in seen and pc not in once:
-                seen.add(pc)
-                hit.append(pc)
-        elif pc in names and pc not in seen:  # one-shot breakpoints stop once each; the CPU entries at every call
+        elif kind == "bp" and pc in names and pc not in seen:  # the per-call entries' first call; gdb-held one-shots
             seen.add(pc)
             hit.append(pc)
-        if pc in emul and cls != "host":
+            if pc in bp_once:
+                bp_once.pop(pc).enabled = False
+        if kind != "bp":  # the answered entries are gdb breakpoints: a trap's or fork's pc is none of them
+            pass
+        elif pc in emul and cls != "host":
             answer(emul[pc], cls)
         elif pc in clocks and (not redirect or reg("orig_rax") == NOT_SYSCALL):  # its breakpoint, not a system call stop
             read = time_read(clocks[pc])
@@ -527,13 +606,16 @@ def run_one(cls):
             gdb.execute("continue", to_string=True)
         except gdb.error:
             break
-    for bp in made:
+    if FOLLOW_CHILD and not forks:
+        fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked")
+    late = sorted(gdb_breakpoint_addrs() & EVER)  # one gdb set after arm() over an armed byte: its shadow was the int3
+    if late:
+        fail("gdb set breakpoint(s) of its own at armed address(es) during the run: %s" % " ".join("0x%x" % a for a in late[:8]))
+    for bp in gdb.breakpoints() or ():  # the entries' and the catchpoints (gdb lists internal breakpoints too)
         if bp.is_valid():
             bp.delete()
-    check_one_shot()
-    pool = set(POOL["bps"].values())
-    for bp in gdb.breakpoints() or ():  # the catchpoint (not the pool: gdb lists internal breakpoints too)
-        if bp not in pool:
+    for bp in made:
+        if bp.is_valid():
             bp.delete()
     if ldso:  # offsets in the image: the same in every run, whatever the base
         hit = [a - BASE[0] for a in hit]
@@ -557,11 +639,11 @@ def merge(runs):
 
 
 runs = [run_one(c) for c in classes]
-# TRACE-BP-POOL: every run starts where the first did (its entry); a run that does not found its one-shot
-# breakpoints still disabled from an earlier run.
+# TRACE-INT3: every run starts where the first did (its entry); a run that does not ran without its one-shot
+# bytes armed.
 for c, r in zip(classes[1:], runs[1:]):
     if r[:1] != runs[0][:1]:
-        fail("class %s: its run did not start at the function the first run started at (one-shot breakpoints not re-armed)" % c)
+        fail("class %s: its run did not start at the function the first run started at (one-shot bytes not armed)" % c)
 sys.stderr.write("trace_gdb: node count answered %d times, node read %d times\n" % (TOPO_ANSWERS["count"], TOPO_ANSWERS["read"]))
 shutil.rmtree(stage, ignore_errors=True)
 if host_reads:
