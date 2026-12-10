@@ -18,6 +18,13 @@ runs it from the Windows host. Self-test passes on Zen 1 (7 checks). Not part of
     Put `--args` last. `--niji` is required for a probe and for `--selftest` (there is no default tree; without it the
     client exits 2): pass your own role tree (`--niji '~/w/<role>'`; quote the ~). `--find`, `--show` and `--record` need no tree.
     Why required: a default tree is one nobody keeps current, so a probe without `--niji` measured an old libniji unseen.
+    tools/probe/remote.sh --install         copy this checkout's tools/probe/probe to keke as ~/bin/probe
+    The installed copy is stamped: `--install` writes `~/bin/probe.stamp` = `git hash-object --no-filters tools/probe/probe`.
+    Every other mode compares that stamp with your checkout's blob in the ssh call it makes anyway (no extra round trip),
+    before uploading anything; a different or missing stamp exits 2 with
+    `probe on keke is stale: run tools/probe/remote.sh --install`. Why: keke's ~/bin/probe was once an older copy
+    without `--niji`, and remote.sh used it without a word (HOST-TOOL-VERSIONS, 12-10). So a checkout whose
+    tools/probe/probe differs from the installed one (older or newer) is refused until it installs its own copy.
 
 ### How it works (decisions, DECIDE OR ASK)
 - Cache `~/probe-cache/<key>/` (machine state, not committed). key = sha256(source, flags, args, stdin, env, timeout).
@@ -42,6 +49,8 @@ runs it from the Windows host. Self-test passes on Zen 1 (7 checks). Not part of
 - Programs that print the stack/ASLR values differ run to run; use `--no-cache` sparingly (it also reruns glibc).
 - Next step: coordinator copies the usage lines into thread_common.
 - Tested by xtask/tests/probe_client.rs (no `--niji`: exit 2 naming the option); the full self-test is `--selftest --niji <tree>`.
+- The stamp check is tested by xtask/tests/probe_remote_stamp.rs (fake ssh/scp against a scratch HOME: fresh install
+  passes, stale stamp and no stamp are refused before any upload).
 Full report: this file; record: liella-historic:handoff/reports/PR-8.json.
 
 Affected run: `cargo xtask affected --files ... --run` on Zen 1 ~/w/b escalated to FULL (tools/ is an unknown path): 9257 passed, 0 failed, 80 conformance, 2813 s; summary reported "340 suites (339 ok, 1 failed)" with 0 failed tests, exit ok (not investigated). Suggest affected.rs treat tools/ as policy-only.
