@@ -1,0 +1,104 @@
+{
+  "task": "SCANF-INPUT-WINDOW",
+  "result": "Windowed scanf input (design B) with a bounded strtod head; strtod rows within 5% of the base; the printf +94 rows traced to a layout-dependent table search and fixed; gate green except static on a handoff path (fixed); counts-final5 and plants-5 pending",
+  "branch": "task/scanf-input-window",
+  "head": "bbf625640",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "scanf-input-window-counts-final3"
+    },
+    {
+      "host": "mei",
+      "label": "scanf-input-window-counts-final5"
+    },
+    {
+      "host": "mei",
+      "label": "scanf-input-window-plants-5"
+    },
+    {
+      "host": "mei",
+      "label": "scanf-input-window-gate-3"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "Share num::parse::read_integer with strtol/strtoul (brief item 2): as built, strtoul_hex goes 262 -> 306 instr/call",
+      "recommendation": "Keep strtol's own parser until the shared machine meets that row; scanf already uses read_integer"
+    }
+  ],
+  "informational": [
+    "Plants runs on mei cannot start localedef, so scanf_products and printf_products print SKIPPED and pass. In plants-4, three plants survived only because of that skip. The plants file now names tests for them that need no locales (stdio_short_io, --lib printf).",
+    "counts-final4 is void: the gate replaced target/niji in the same role tree mid-run (libc.a missing). Two jobs must not run in one role tree at once.",
+    "sscanf rows are about 44 instr/call above leg 1's numbers since strz::Chunks; still far below the base. Follow-up.",
+    "A test probe's PT trace accidentally included the host timeout utility. Its trace was deleted unread; only our own static binaries were analysed.",
+    "SUPERSEDED: scanf-input-window-gate-2 (rc 1: 11743 tests and 138 conformance passed; the only red, static private-paths on a handoff home path, was fixed in 76de93c50) by gate-3; scanf-input-window-plants-4 (rc 1: 11 caught; the 3 survivors were product-test skips without localedef) by plants-5; scanf-input-window-lint-3 (static red on the same handoff line; clippy rc 0) by gate-3."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "perf",
+      "what": "fscanf_d per call",
+      "before": 3172.2,
+      "after": 1171.9,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "sscanf_lf per call",
+      "before": 3339.8,
+      "after": 1670.4,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "sscanf_s per call",
+      "before": 1875.6,
+      "after": 1247.2,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "sscanf_set per call",
+      "before": 1530.3,
+      "after": 1215.0,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "sscanf_d per call",
+      "before": 1197.0,
+      "after": 1050.4,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "strtod_long_tail per call",
+      "before": 561.4,
+      "after": 358.5,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "strtod_short per call (bounded head; within the 5% gate, still 0.35x stock)",
+      "before": 232.2,
+      "after": 240.3,
+      "unit": "instr/call",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "printf::parse_from per snprintf(\"%.100s\") call, layout-independent conversion-letter test (Intel PT, before fix 525)",
+      "before": 431,
+      "after": null,
+      "unit": "instr/call",
+      "measured": false
+    }
+  ]
+}

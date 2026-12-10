@@ -72,6 +72,135 @@ fn digit_value(b: u8) -> Option<u32> {
     }
 }
 
+/// Text read one unit at a time (scanf's input window, SCANF-INPUT-WINDOW, D-12.37), for the
+/// integer machine [`read_integer`].
+pub trait Cursor {
+    /// The next unit (a byte, or a wide character's value), not yet taken; `None` at the end.
+    fn peek(&mut self) -> Option<u32>;
+    /// Take the unit [`Cursor::peek`] returned.
+    fn bump(&mut self);
+    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
+    /// `u64::MAX`, `over` set when it did not fit); how many were taken.
+    #[inline(always)]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        let mut n = 0;
+        while let Some(d) = digit_of(self.peek(), base) {
+            accumulate(mag, over, base, d);
+            n += 1;
+            self.bump();
+        }
+        n
+    }
+}
+
+/// `mag * base + d`, saturating with `over` set.
+#[inline(always)]
+fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+    match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
+        Some(m) => *mag = m,
+        None => {
+            *over = true;
+            *mag = u64::MAX;
+        }
+    }
+}
+
+/// What [`read_integer`] read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IntText {
+    /// A `-` came first.
+    pub neg: bool,
+    /// The magnitude, saturated at `u64::MAX`.
+    pub mag: u64,
+    /// The magnitude did not fit in 64 bits.
+    pub over: bool,
+    /// Digits taken (the `0` of a `0x`/`0b` prefix counts; 0: no number).
+    pub digits: usize,
+    /// The only digit is a prefix's `0`, and its `x`/`b` was taken too: the number ends one
+    /// unit before the units taken (`strtol` reads `0x` with no hexadecimal digit as `0`).
+    pub bare_prefix: bool,
+}
+
+/// The value of `u` as a digit of `base` (2 to 36).
+#[inline(always)]
+fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+    let u = u?;
+    let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
+    let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
+        u.wrapping_sub(u32::from(b'0'))
+    } else if letter < 26 {
+        letter + 10
+    } else {
+        return None;
+    };
+    (d < base).then_some(d)
+}
+
+/// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
+/// under base 0 or 16; `0b` under base 2, and base 0 when `bin`; a leading `0` makes base 0 octal),
+/// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
+/// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
+/// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
+/// `group`, when not empty, is a separator accepted after a digit (scanf's `'` flag): `None`
+/// when one was begun and the input does not complete it (its units read so far are taken).
+/// A field width is the cursor's to apply.
+#[inline(always)]
+pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
+    let mut u = c.peek();
+    let neg = u == Some(u32::from(b'-'));
+    if neg || u == Some(u32::from(b'+')) {
+        c.bump();
+        u = c.peek();
+    }
+    let mut base = base;
+    let mut digits = 0usize;
+    let mut bare_prefix = false;
+    if u == Some(u32::from(b'0')) && matches!(base, 0 | 2 | 16) {
+        // The `0` of a prefix is a digit: `0x` alone is 0.
+        c.bump();
+        digits = 1;
+        u = c.peek();
+        let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
+        let to = match l {
+            b'x' if base != 2 => 16,
+            b'b' if base == 2 || (bin && base == 0) => 2,
+            _ => 0,
+        };
+        if to != 0 {
+            base = to;
+            bare_prefix = true;
+            c.bump();
+            u = c.peek();
+        } else if base == 0 {
+            base = 8;
+        }
+    } else if base == 0 {
+        base = 10;
+    }
+    let (mut mag, mut over) = (0u64, false);
+    let before = digits;
+    loop {
+        if digit_of(u, base).is_some() {
+            digits += c.digits(base, &mut mag, &mut over);
+            u = c.peek();
+        }
+        if digits > 0 && !group.is_empty() && u == group.first().copied() {
+            for &s in group {
+                if c.peek() != Some(s) {
+                    return None;
+                }
+                c.bump();
+            }
+            u = c.peek();
+            continue;
+        }
+        break;
+    }
+    // A prefix is bare when no digit of its base follows it.
+    let bare_prefix = bare_prefix && digits == before;
+    Some(IntText { neg, mag, over, digits, bare_prefix })
+}
+
 /// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
 fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
     let mut i = 0usize;
@@ -349,6 +478,19 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
         return decimal(s, i, neg, radix, fmt, mode);
     }
     rare(s, i, neg, radix, fmt, mode, dialect)
+}
+
+/// [`parse_float_bits`] from the first units of a text that may go on past them (`whole`: `head`
+/// is all of it), so strtod need not measure the text first (D-12.37). `None` when the head
+/// cannot decide the parse: no number in it, a number that stops within `8 + radix.len()` units
+/// of its end (the parse looks that far past the last unit it takes, at most: "inf" before
+/// "inity", an exponent's marker, sign and digit, a hex prefix's `x`, radix and digit), or one
+/// that stops at a NaN's `(` (a payload runs to its `)`, however far).
+#[inline(always)]
+pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
+    let p = parse_float_bits(head, radix, fmt, mode, dialect);
+    let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
+    (whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p)
 }
 
 fn bits_of(p: ParsedFloat, fmt: Format) -> ParsedBits {

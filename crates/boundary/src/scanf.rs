@@ -3,7 +3,7 @@
 //! (`niji_legacy::scanf_va`), the calling thread's locale and rounding mode.
 
 use niji::error::{Errno, KResult};
-use niji::scanf::{self as engine, Ctx, FmtUnit, Input, Outcome, Set, Sink};
+use niji::scanf::{self as engine, Ctx, FmtUnit, Input, Lent, Outcome, Set, Sink};
 use niji::text::Encoding;
 use niji_kernel::machine::Machine;
 use niji_legacy::scanf_va::Pointers;
@@ -12,7 +12,7 @@ use niji_legacy::stdio_compat as sc;
 use crate::stdio::{self, Locking};
 use crate::sys::CSys;
 use crate::va_source::CVa;
-use crate::{caller_alloc, conv, errno, locale};
+use crate::{caller_alloc, conv, errno, locale, strz};
 
 /// The symbol set an export belongs to (0 plain, 1 `__isoc99_`, 2 `__isoc23_`).
 pub fn flavour(n: i32) -> Set {
@@ -40,8 +40,8 @@ impl Sink for Args<'_> {
     }
 
     fn bytes(&mut self, addr: usize, data: &[u8]) {
-        for (d, s) in conv::out_bytes(addr, data.len()).iter_mut().zip(data) {
-            *d = *s;
+        if let Some(d) = conv::out_bytes(addr, data.len()).get_mut(..data.len()) {
+            d.copy_from_slice(data);
         }
     }
 
@@ -74,7 +74,7 @@ impl Sink for Args<'_> {
 /// `None` (`EOF`) for an input failure before the first conversion; `errno` is set for a read
 /// or encoding error whatever the result, otherwise to `ERANGE` when a floating conversion's
 /// result was out of range (D-12.26).
-fn run<F: FmtUnit>(fmt: &[F], set: Set, ap: usize, input: &mut dyn Input) -> KResult<Option<i32>> {
+fn run<F: FmtUnit>(fmt: &[F], set: Set, ap: usize, input: &mut dyn Input<'static, Unit = F>) -> KResult<Option<i32>> {
     let loc = locale::current();
     // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
     let ctx = Ctx { loc, enc: Encoding::of(loc), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()), set };
@@ -94,58 +94,94 @@ fn run<F: FmtUnit>(fmt: &[F], set: Set, ap: usize, input: &mut dyn Input) -> KRe
     })
 }
 
-/// A C string (bytes, or `wchar_t` units).
-struct Text<'a, T> {
-    s: &'a [T],
-    pos: usize,
+/// Units of a string lent at a time: the string is read in chunks of at most this many units as
+/// the scan goes, never measured first (D-12.37; `strtol` reads a bounded head the same way).
+const CHUNK: usize = 64;
+
+/// A C string (bytes, or `wchar_t` units), lent in bounded chunks.
+struct Text<T> {
+    s: strz::Chunks<T>,
 }
 
-impl<T: FmtUnit> Input for Text<'_, T> {
-    fn next(&mut self) -> KResult<Option<u32>> {
-        let c = self.s.get(self.pos).map(|u| u.code());
-        if c.is_some() {
-            self.pos = self.pos.saturating_add(1);
-        }
-        Ok(c)
+impl Input<'static> for Text<i8> {
+    type Unit = u8;
+
+    fn lend(&mut self, used: usize) -> KResult<Lent<'static, u8>> {
+        self.s.take(used);
+        let w = self.s.next(CHUNK)?;
+        Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, w.len() < CHUNK) })
     }
 
-    fn back(&mut self, _: u32) {
-        self.pos = self.pos.saturating_sub(1);
+    fn finish(&mut self, used: usize) {
+        self.s.take(used);
     }
 }
 
-/// A byte stream whose lock is held.
+impl Input<'static> for Text<i32> {
+    type Unit = i32;
+
+    fn lend(&mut self, used: usize) -> KResult<Lent<'static, i32>> {
+        self.s.take(used);
+        let w = self.s.next(CHUNK)?;
+        Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, w.len() < CHUNK) })
+    }
+
+    fn finish(&mut self, used: usize) {
+        self.s.take(used);
+    }
+}
+
+/// A byte stream whose lock is held: its read window is lent (D-12.37).
 struct Bytes<'a> {
     file: &'static [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
 }
 
-impl Input for Bytes<'_> {
-    fn next(&mut self) -> KResult<Option<u32>> {
-        sc::getc(&stdio::Glue, self.file, self.ext).map(|c| c.map(u32::from))
+impl Input<'static> for Bytes<'_> {
+    type Unit = u8;
+
+    fn lend(&mut self, used: usize) -> KResult<Lent<'static, u8>> {
+        sc::consume_window(self.file, self.ext, used);
+        let w = sc::lend_window(&stdio::Glue, self.file, self.ext)?;
+        Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, false) })
     }
 
-    fn back(&mut self, unit: u32) {
-        // The unit was just read, so the pushback room has it.
-        let _ = sc::ungetc(&stdio::Glue, self.file, self.ext, u8::try_from(unit).unwrap_or(0));
+    fn finish(&mut self, used: usize) {
+        sc::consume_window(self.file, self.ext, used);
     }
 }
 
-/// A wide-oriented stream whose lock is held, decoded by its codec.
+/// A wide-oriented stream whose lock is held, decoded by its codec one character at a time.
 struct Wide<'a> {
     file: &'static [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     enc: Encoding,
+    /// The character lent last.
+    held: Option<u32>,
 }
 
-impl Input for Wide<'_> {
-    fn next(&mut self) -> KResult<Option<u32>> {
-        sc::getwc(&stdio::Glue, self.file, self.ext, self.enc)
+impl Input<'static> for Wide<'_> {
+    type Unit = i32;
+
+    fn lend(&mut self, _: usize) -> KResult<Lent<'static, i32>> {
+        // Everything lent before is taken.
+        self.held = None;
+        Ok(match sc::getwc(&stdio::Glue, self.file, self.ext, self.enc)? {
+            Some(u) => {
+                self.held = Some(u);
+                Lent::One(i32::from_ne_bytes(u.to_ne_bytes()))
+            }
+            None => Lent::End,
+        })
     }
 
-    fn back(&mut self, unit: u32) {
-        // One character given back; the stream keeps up to four.
-        let _ = sc::ungetwc(self.file, self.ext, unit, self.enc);
+    fn finish(&mut self, used: usize) {
+        if used == 0 {
+            if let Some(u) = self.held.take() {
+                // One character given back; the stream keeps up to four.
+                let _ = sc::ungetwc(self.file, self.ext, u, self.enc);
+            }
+        }
     }
 }
 
@@ -157,10 +193,13 @@ pub fn vfscanf(fp: usize, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<O
     stdio::with(fp, Locking::Locked, |_, file, ext| run(fmt, set, ap, &mut Bytes { file, ext }))?
 }
 
-/// `vsscanf(s, fmt, ap)`.
-pub fn vsscanf(s: KResult<&[u8]>, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<Option<i32>> {
-    let (s, fmt) = (s?, fmt?);
-    run(fmt, set, ap, &mut Text { s, pos: 0 })
+/// `vsscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks (a bad pointer is the
+/// call's error before the format is read).
+pub fn vsscanf(s: strz::Chunks<i8>, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<Option<i32>> {
+    let mut s = s;
+    s.next(CHUNK)?;
+    let fmt = fmt?;
+    run(fmt, set, ap, &mut Text { s })
 }
 
 /// `vfwscanf(fp, fmt, ap)` (`fp` 0: `stdin`): the stream becomes wide-oriented; a
@@ -173,12 +212,14 @@ pub fn vfwscanf(fp: usize, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult
         if !sc::wide_oriented(file, ext, enc) {
             return Err(Errno::EINVAL);
         }
-        run(fmt, set, ap, &mut Wide { file, ext, enc })
+        run(fmt, set, ap, &mut Wide { file, ext, enc, held: None })
     })?
 }
 
-/// `vswscanf(s, fmt, ap)`.
-pub fn vswscanf(s: KResult<&[i32]>, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult<Option<i32>> {
-    let (s, fmt) = (s?, fmt?);
-    run(fmt, set, ap, &mut Text { s, pos: 0 })
+/// `vswscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks.
+pub fn vswscanf(s: strz::Chunks<i32>, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult<Option<i32>> {
+    let mut s = s;
+    s.next(CHUNK)?;
+    let fmt = fmt?;
+    run(fmt, set, ap, &mut Text { s })
 }

@@ -1,0 +1,35 @@
+# SCANF-INPUT-WINDOW plants: each breaks one step of the windowed input model (D-12.37); the engine's
+# chunked-input agreement tests, and the scanf oracle (string and stream, a 3-byte
+# stream buffer included) must catch it.
+# The stream plants run tests that need no locales: scanf_products and printf_products skip
+# without localedef, and the plants run could not start it (plants-4: those three plants survived by the skip).
+# SCANF-INPUT-WINDOW-2: conversion-letter-dropped left with the printf change (next has the same match).
+# SCANF-INPUT-WINDOW-3: consume-unpublished runs only the test that now catches it at once (the other fscanf tests
+# loop forever under it, which cost the 600 s timeout).
+refill-count-dropped | crates/core/src/scanf.rs | lit:        self.done = self.done.saturating_add(self.pos); ==>         let _ = self.done; | cargo test -p niji --lib scanf | msg:panicked|FAILED
+in-place-straddle | crates/core/src/scanf.rs | lit:            if src.short && !r.last { ==>             if src.short && false { | cargo test -p niji --lib scanf | msg:panicked|FAILED
+run-width-uncut | crates/core/src/scanf.rs | lit:                let lent = lent.get(..left).unwrap_or(lent); ==>                 let lent = lent.get(..).unwrap_or(lent); | cargo test -p niji --lib scanf | msg:panicked|FAILED
+held-unit-retaken | crates/core/src/scanf.rs | lit:        if self.pos < self.len { ==>         if self.pos <= self.len && self.held.is_some() { | cargo test -p niji --lib scanf | msg:panicked|FAILED
+hex-prefix-base0-only | crates/core/src/num/parse.rs | lit:            b'x' if base != 2 => 16, ==>             b'x' if base == 0 => 16, | cargo test -p niji --lib scanf | msg:panicked|FAILED
+consume-unpublished | crates/legacy/src/stdio_compat.rs | lit:    s.rpos = s.rpos.saturating_add(n).min(s.rend); ==>     s.rpos = s.rpos.min(s.rend); | cargo test -p niji --test stdio_short_io fscanf_mismatch_leaves_byte_and_eof_repeats | msg:panicked|FAILED
+stale-window | crates/legacy/src/stdio_compat.rs | lit:        if s.role == Role::Reading && s.rpos < s.rend { ==>         if s.role == Role::Reading { | cargo test -p niji --test stdio_short_io | msg:panicked|FAILED
+bin-prefix-c23-only | crates/core/src/num/parse.rs | lit:            b'b' if base == 2 || (bin && base == 0) => 2, ==>             b'b' if bin && base == 0 => 2, | cargo test -p niji --test scanf_engine | msg:panicked|FAILED
+head-room-short | crates/core/src/num/parse.rs | lit:    let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len(); ==>     let room = p.used.saturating_add(3) <= head.len(); | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+head-nan-open | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p) ==> (whole || (p.used > 0 && room)).then_some(p) | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+head-no-number | crates/core/src/num/parse.rs | lit:(whole || (p.used > 0 && room && byte_at(head, p.used) != b'(')).then_some(p) ==> (whole || (room && byte_at(head, p.used) != b'(')).then_some(p) | cargo test -p niji --test s08_numeric_clauses | msg:panicked|FAILED
+strtod-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtod_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtod(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
+strtof-full-head-whole | crates/boundary/src/posix/s08_numeric.rs | lit:        return strtof_long(s, e, head, radix); ==>         return ret::with_errno(num_compat::strtof(head, conv::addr(s), conv::end(e), &CSys, radix)); | cargo test -p niji-boundary --test s08_numeric_symbols strto | msg:panicked|FAILED
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# refill-count-dropped: CAUGHT, caught by niji scanf::tests::text_sets_allocation_and_counts
+# in-place-straddle: CAUGHT, caught by niji scanf::tests::partial_numbers_are_consumed_and_fail
+# run-width-uncut: CAUGHT, caught by niji scanf::tests::text_sets_allocation_and_counts
+# held-unit-retaken: CAUGHT, caught by niji scanf::tests::integers_follow_strtol_with_one_unit_of_pushback
+# hex-prefix-base0-only: CAUGHT, caught by niji scanf::tests::integers_follow_strtol_with_one_unit_of_pushback
+# consume-unpublished: CAUGHT, caught by stdio_short_io fscanf_mismatch_leaves_byte_and_eof_repeats
+# stale-window: CAUGHT, caught by stdio_short_io fscanf_eintr_before_any_input
+# bin-prefix-c23-only: CAUGHT, caught by scanf_engine integer_conversions
+# head-room-short: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# head-nan-open: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# head-no-number: CAUGHT, caught by s08_numeric_clauses s8_2_c_0
+# strtod-full-head-whole: CAUGHT, caught by s08_numeric_symbols sym_strtod
+# strtof-full-head-whole: CAUGHT, caught by s08_numeric_symbols sym_strtof

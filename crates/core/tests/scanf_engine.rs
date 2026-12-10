@@ -8,32 +8,49 @@
 use niji::error::{Errno, Result};
 use niji::locale::Locale;
 use niji::num::float::Rounding;
-use niji::scanf::{scan, Ctx, FmtUnit, Input, Outcome, Scanned, Set, Sink};
+use niji::scanf::{scan, Ctx, FmtUnit, Input, Lent, Outcome, Scanned, Set, Sink};
 
 /// Input units, with an optional read error at a position.
-struct Units {
-    u: Vec<u32>,
+/// The input lent 3 units at a time (fields straddle refills), failing with `EIO` when the
+/// scan reaches unit `fail_at`.
+struct Units<'s, F> {
+    u: &'s [F],
     pos: usize,
     fail_at: Option<usize>,
 }
 
-impl Input for Units {
-    fn next(&mut self) -> Result<Option<u32>> {
-        if self.fail_at == Some(self.pos) {
-            return Err(Errno::EIO);
+impl<'s, F: FmtUnit> Input<'s> for Units<'s, F> {
+    type Unit = F;
+    fn lend(&mut self, used: usize) -> Result<Lent<'s, F>> {
+        self.pos += used;
+        let end = self.u.len().min(self.fail_at.unwrap_or(usize::MAX)).min(self.pos + 3);
+        if self.pos == end {
+            return if self.fail_at == Some(self.pos) { Err(Errno::EIO) } else { Ok(Lent::End) };
         }
-        let c = self.u.get(self.pos).copied();
-        if c.is_some() {
-            self.pos += 1;
-        }
-        Ok(c)
+        Ok(Lent::Units(&self.u[self.pos..end], end == self.u.len() && self.fail_at.is_none_or(|f| f > end)))
     }
-    fn back(&mut self, _: u32) {
-        self.pos -= 1;
+    fn finish(&mut self, used: usize) {
+        self.pos += used;
     }
 }
 
-/// What the engine stored, by argument number (pointer `n` is `n * 16`).
+/// A unit of the test's text from its value.
+trait FromCode: FmtUnit {
+    fn from_code(c: u32) -> Self;
+}
+
+impl FromCode for u8 {
+    fn from_code(c: u32) -> u8 {
+        u8::try_from(c).unwrap_or(0)
+    }
+}
+
+impl FromCode for i32 {
+    fn from_code(c: u32) -> i32 {
+        i32::from_ne_bytes(c.to_ne_bytes())
+    }
+}
+
 #[derive(Debug, PartialEq, Clone)]
 enum St {
     Int(usize, usize, u64),
@@ -57,6 +74,13 @@ impl Sink for Rec {
         self.0.push(St::Int(addr / 16, size, value & mask));
     }
     fn bytes(&mut self, addr: usize, data: &[u8]) {
+        // A text stored in pieces (a run, then its terminator) is one store.
+        if let Some(St::Bytes(arg, v)) = self.0.last_mut() {
+            if *arg * 16 + v.len() == addr {
+                v.extend_from_slice(data);
+                return;
+            }
+        }
         self.0.push(St::Bytes(addr / 16, data.to_vec()));
     }
     fn wide(&mut self, addr: usize, data: &[u32]) {
@@ -83,9 +107,10 @@ struct Run {
     st: Vec<St>,
 }
 
-fn go<F: FmtUnit>(fmt: &[F], input: Vec<u32>, fail_at: Option<usize>, loc: &Locale, rounding: Rounding, set: Set) -> Run {
+fn go<F: FromCode>(fmt: &[F], input: Vec<u32>, fail_at: Option<usize>, loc: &Locale, rounding: Rounding, set: Set) -> Run {
     let ctx = Ctx { loc, enc: loc.encoding(), rounding, set };
-    let mut inp = Units { u: input, pos: 0, fail_at };
+    let units: Vec<F> = input.iter().map(|&c| F::from_code(c)).collect();
+    let mut inp = Units { u: &units, pos: 0, fail_at };
     let mut rec = Rec::default();
     let out = scan(fmt, &mut inp, &mut rec, ctx).unwrap();
     Run { out, pos: inp.pos, st: rec.0 }
@@ -216,11 +241,12 @@ fn wide_sets_with_members_above_255() {
 #[test]
 fn long_fields_are_stored_in_chunks_after_each_other() {
     // s12_7_c_3 (decision record §3): text goes to the caller's object 1024 units at a time, each chunk after the
-    // last (the test sink records address / 16: 16 + 1024 bytes is 65, 16 + 4096 is 257).
+    // last (the test sink records address / 16: 16 + 4096 is 257; byte stores that each start where the last
+    // ended are one record, so a piece stored anywhere else shows as a second one).
     let r = n(&[b'a'; 1500], "%s");
-    let mut tail = vec![b'a'; 476];
-    tail.push(0);
-    assert_eq!((r.out.outcome, r.st), (a(1), vec![b(1, &[b'a'; 1024]), b(65, &tail)]));
+    let mut all = vec![b'a'; 1500];
+    all.push(0);
+    assert_eq!((r.out.outcome, r.st), (a(1), vec![b(1, &all)]));
     let r = w(&"a".repeat(1500), "%ls");
     let mut tail = vec![0x61u32; 476];
     tail.push(0);

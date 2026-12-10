@@ -1519,6 +1519,14 @@ fn sym_strtod() {
     assert_eq!(f(&t, &mut e), 0.0);
     assert_eq!(e.cast_const(), t.as_ptr(), "no conversion");
     assert_eq!(f(&c("0.1"), &mut e), 0.1, "correctly rounded");
+    // The first bytes decide only a number that ends well inside them (D-12.37): one longer than them, and one
+    // followed by a long text.
+    let t = c(&format!("1{}x", "0".repeat(99)));
+    assert_eq!(f(&t, &mut e), 1e99);
+    assert_eq!(e.cast_const(), t.as_ptr().wrapping_add(100));
+    let t = c(&format!("2.5 {}", "x".repeat(200)));
+    assert_eq!(f(&t, &mut e), 2.5);
+    assert_eq!(e.cast_const(), t.as_ptr().wrapping_add(3));
 }
 
 #[test]
@@ -1595,6 +1603,13 @@ fn sym_strtof() {
     assert_eq!(f(&t, &mut e), 0.0);
     assert_eq!(e.cast_const(), t.as_ptr(), "no conversion");
     assert_eq!(f(&c("0.1"), &mut e), 0.1, "correctly rounded");
+    // As for strtod (D-12.37): a number longer than the first bytes, then one followed by a long text.
+    let t = c(&format!("1{}e-60", "0".repeat(70)));
+    assert_eq!(f(&t, &mut e), 1e10);
+    assert_eq!(e.cast_const(), t.as_ptr().wrapping_add(75));
+    let t = c(&format!("2.5 {}", "x".repeat(200)));
+    assert_eq!(f(&t, &mut e), 2.5);
+    assert_eq!(e.cast_const(), t.as_ptr().wrapping_add(3));
 }
 
 #[test]

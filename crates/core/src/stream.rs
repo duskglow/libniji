@@ -283,6 +283,19 @@ impl State {
         Ok(Some(b))
     }
 
+    /// The bytes read ahead and not consumed, `buf[rpos..rend]`, filling the empty read window
+    /// first as [`State::getc`] does; their count, 0 at end of input. Nothing is consumed
+    /// (scanf's input window, D-12.37).
+    pub fn window(&mut self, buf: &mut [u8], back: &mut dyn Backing) -> Result<usize> {
+        if self.role != Role::Reading || self.rpos >= self.rend {
+            self.enter_reading(buf, back)?;
+            if self.rpos >= self.rend {
+                self.fill(buf, back)?;
+            }
+        }
+        Ok(self.rend.saturating_sub(self.rpos))
+    }
+
     /// Read up to `out.len()` bytes (`fread`): stops early only at end of input or on an error.
     /// A request at least as large as the buffer bypasses it.
     pub fn read(&mut self, buf: &mut [u8], back: &mut dyn Backing, out: &mut [u8]) -> Transfer {
