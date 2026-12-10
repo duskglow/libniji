@@ -429,7 +429,10 @@ def redirect_path():
 #    (its armed bytes are wanted) and gdb detaches the parent: at the fork stop, before the resume that
 #    detaches it, the parent gets every still-armed byte back (read back: none is left 0xcc). A fork the trace
 #    does not follow, or a vfork (one memory for both), would leave a process running int3 bytes nobody
-#    handles: the trace fails by name. A follow-child trace that sees no fork fails too.
+#    handles: the trace fails by name. A follow-child trace whose first run sees no fork fails too. Only the first
+#    run: gdb (15.1, probed with plain `run`, no tracer) reports no fork event in a run after one that followed a
+#    fork child, so a later class run traces the parent's path and its child runs untraced (as with the gdb
+#    breakpoints before: the traced set is unchanged; following the child in every class changes the lists).
 # Measured (HOT-TRACER-INT3: see its handoff): page_faults true 1-class trace 25.9 G -> about 1.1 G user
 # instructions; the build's 25 probe traces 967 G -> see the handoff.
 INT3 = b"\xcc"
@@ -524,7 +527,7 @@ def on_fork(kind):
         fail("the fork parent keeps %d armed byte(s) after their restore (0x%x first)" % (len(left), left[0]))
 
 
-def run_one(cls):
+def run_one(cls, first):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
     gdb.execute("starti", to_string=True)
     if ldso:
@@ -606,7 +609,7 @@ def run_one(cls):
             gdb.execute("continue", to_string=True)
         except gdb.error:
             break
-    if FOLLOW_CHILD and not forks:
+    if FOLLOW_CHILD and first and not forks:  # the first run only: gdb follows no fork in a later run (header)
         fail("HOT_TEXT_FOLLOW_FORK=child, and the program never forked")
     late = sorted(gdb_breakpoint_addrs() & EVER)  # one gdb set after arm() over an armed byte: its shadow was the int3
     if late:
@@ -638,7 +641,7 @@ def merge(runs):
     return order
 
 
-runs = [run_one(c) for c in classes]
+runs = [run_one(c, i == 0) for i, c in enumerate(classes)]
 # TRACE-INT3: every run starts where the first did (its entry); a run that does not ran without its one-shot
 # bytes armed.
 for c, r in zip(classes[1:], runs[1:]):

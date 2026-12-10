@@ -1984,7 +1984,7 @@ fn init_fork_startup_text_is_in_the_hot_group() {
 /// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in `mode` (one of
 /// [`TRACED_STARTUP_MODES`]) lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
 /// the function and its input section. Traced with the build's tracer (`tools/hottext/trace_gdb.py`, a
-/// one-shot breakpoint on every function) on the host's own CPU, with the environment the fault probes run
+/// one-shot int3 byte on every function) on the host's own CPU, with the environment the fault probes run
 /// with (`LANG=en_US.UTF-8`, stdin `/dev/null`). One locale load form is checked, the locale-archive (the CI
 /// host's default, and the form the build traces): `true` and `fork`, which load no locale, run with the host's
 /// own data files (no redirection); `locale` and `tool` run with the build's data files in their archive form
