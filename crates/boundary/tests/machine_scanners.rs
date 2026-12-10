@@ -2600,7 +2600,7 @@ fn wide_functions_never_read_past_the_page_holding_the_terminator() {
 
 #[test]
 fn wide_compares_keep_their_end_rules() {
-    // Clauses: s4_5_c_0 (TEXT-CURSOR, D-4.74): through the cursor, wcscmp and wcscasecmp order the
+    // Clauses: s4_3_c_1, s4_3_c_5 (TEXT-CURSOR, D-4.74): through the cursor, wcscmp and wcscasecmp order the
     // end of the shorter text as a zero unit (a negative wchar_t orders below it), and wcscoll in
     // the C locale orders by code point as slices do (a proper prefix first), as before.
     let a = [5, 0];
