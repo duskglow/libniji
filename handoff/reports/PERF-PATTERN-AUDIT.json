@@ -1,0 +1,31 @@
+{
+  "task": "PERF-PATTERN-AUDIT",
+  "result": "15 measured wasteful-pattern instances (long-tail counts vs glibc), root cause named, 7 ready briefs fixing through the EFFICIENT-BY-CONSTRUCTION pillars incl. a precheck waste-check brief and long-tail bench rows",
+  "branch": "task/perf-pattern-audit",
+  "head": "5fe630274",
+  "jobs": [
+    {"host": "keke", "label": "perf-pattern-audit-counts"},
+    {"host": "keke", "label": "perf-pattern-audit-counts-2"}
+  ],
+  "rulings": [
+    {"item": "Stacks-on for PERF-NUM-PARSE-CURSOR, PERF-WIDE-CURSOR, PERF-SPAN-CURSOR, STRPTIME-SETUP-ONCE, PRINTF-LITERAL-SPAN (cursor) and HEAP-LARGE-MODE (mode type): the pillar implementation briefs do not exist yet", "recommendation": "set Stacks-on to EFFICIENT-BY-CONSTRUCTION's pillar-1 and pillar-6 briefs once written; submit PRECHECK-WASTE-CHECKS first"},
+    {"item": "PRECHECK-WASTE-CHECKS part 1 (strz allow-list lint) overlaps EFFICIENT-BY-CONSTRUCTION pillar 1's enforcement", "recommendation": "keep one lint, in whichever brief lands first; keep parts 2 (tail-slope counts) and 3 (locked-op counts) here"},
+    {"item": "Review checklist lines for patterns c and e (INVENTORY.md) belong in rules/, which is read-only for agents", "recommendation": "copy the four lines into rules/developer-flow.md for every performance-touching brief"}
+  ],
+  "informational": [
+    "Fixed per-call gaps without a length term, cause unknown: fputc on an fmemopen stream 365 vs 225, setlocale(LC_ALL, NULL) 83 vs 40, rand/random 88 vs 63",
+    "Instruction counts cannot see locked operations; the audit's calibrated raw event (AMD 0x25 masks 0x04+0x08) is the proposed counter",
+    "Clean: signed strtol/atoi (flat, 60 below glibc), sscanf %d (flat; glibc grows 76 per 1000 bytes), strstr, wcsstr, strcmp, getenv (17 vs 40 per 1000 entries), localtime_r"
+  ],
+  "refused": [
+    "cd /home/claude/w/.scratch/PERF-PATTERN-AUDIT && python3 - <<'EOF' ... (heredoc hook; my error, rules forbid heredocs)",
+    "ssh keke '~/bin/jobrun --script ~/work/PERF-PATTERN-AUDIT/run.sh ppa-counts counts' < run.sh (jobrun: label must start with the story id; rerun with the required label perf-pattern-audit-counts)"
+  ],
+  "impact": [
+    {"kind": "perf", "what": "printf literal text, instructions per call at 4000 literal bytes (snprintf, 8 KiB buffer): today libniji vs glibc", "before": 25130, "after": null, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcscmp, strings differing at unit 0, 4000-unit tails", "before": 40059, "after": null, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strptime %Y-%m-%d per call (glibc 465)", "before": 4870, "after": null, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "malloc+free 256 KiB, locked operations per pair with one thread (glibc 0)", "before": 4, "after": null, "unit": "locked ops", "measured": true},
+    {"kind": "tooling", "what": "precheck waste checks (lint, tail slope, locked ops) briefed", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}
