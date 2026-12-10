@@ -1,0 +1,17 @@
+{"task": "BACKLOG-G1-TRIAGE",
+ "result": "54 table rows (all 43 open G1 items plus the G7 pipeline items): 24 DONE, 6 MOOT, 24 OPEN grouped into 14 ready briefs; premise flag: the 12-08 triage (liella-ops state/SPINUP-TRIAGE-1208.md) already grouped these, and 12 of its tooling stories were never briefed",
+ "branch": "task/backlog-g1-triage",
+ "head": null,
+ "jobs": [],
+ "rulings": [
+   {"item": "#247 hbc_new_test_bin enforce review (due 11-27)", "recommendation": "keep enforce: ops.db events since 11-24 show 0 story reds from the rule; 5 stories met an in-loop handback-check red and fixed it there"},
+   {"item": "#211 release step: the 12-08 triage listed it as done or obsolete", "recommendation": "re-open it: the live ci_gate_cmd still runs the release step with cargo test while the full run uses nextest; brief RELEASE-STEP-NEXTEST measures both first"}
+ ],
+ "informational": [
+   "liella-ops state/SPINUP-TRIAGE-1208.md (12-08) is an earlier triage of the same backlog that my brief did not name; the briefs here reuse its story names where the evidence still holds",
+   "#29: every run ended since 11-20 has calls and cost_usd in ops.db; only 8 rows from 11-16..11-19 lack them, so RUN-COST-ACCOUNTING as proposed on 12-08 is not needed (owe #317 is separate)",
+   "kanon ~/bin/jobwait is stale (3157929646b7 vs 5c4d961fac96); alma, hayase and nijika refused the host key from chisato; natsumi does not resolve",
+   "keke ~/bin/probe is the 11-21 copy without --niji; agents using remote.sh with --niji on keke get the old tool until it is reinstalled (HOST-TOOL-VERSIONS)"
+ ],
+ "refused": ["a heredoc in a Bash call (hook: no heredocs); I wrote the generator to scratch with Write and ran it instead, as the hook says"],
+ "impact": [{"kind": "tooling", "what": "backlog items closed without an agent run (DONE/MOOT, each with evidence)", "before": 54, "after": 24, "unit": "open rows", "measured": true}]}
