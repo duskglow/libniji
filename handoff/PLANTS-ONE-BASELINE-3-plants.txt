@@ -1,3 +1,5 @@
+plants: dd-v4-len: products: --test digits_dots_products: whole-target rule, a full product build (unsure: crates/core/tests/oracle/cyg_hooks.c (support the target names) names the products)
+plants: dd-want6: products: --test digits_dots_products: whole-target rule, a full product build (unsure: crates/core/tests/oracle/cyg_hooks.c (support the target names) names the products)
 # PLANTS-ONE-BASELINE-3 plants (the merged head): one baseline product build per plants run (copy k restores copy 1's kept set).
 # Each is caught by the plants tool's warm-copy test (copy 2 restores, its mutant still rebuilds; a failed restore or
 # another tag builds its own) or by the kept-set restore test in so_cache.
@@ -7,3 +9,10 @@ tag-check-dropped | xtask/src/plants.rs | lit:Slot::Ready(t) if t == tag => ==> 
 manifest-check-dropped | xtask/src/so_cache.rs | lit:if got != want { ==> if false { | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:a_kept_baseline_set_restores_exactly_or_not_at_all \.\.\. FAILED
 failed-set-left-finished | xtask/src/so_cache.rs | lit:if r.is_err() { ==> if false { | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:a_kept_baseline_set_restores_exactly_or_not_at_all \.\.\. FAILED
 marker-not-restored | xtask/src/so_cache.rs | perl:s/if has_marker \{(\n\s+let tmp = crate::so::tmp_name)/if false {$1/ | cargo test -p xtask --bin xtask -- plants:: so_cache:: | msg:a_kept_baseline_set_restores_exactly_or_not_at_all \.\.\. FAILED
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# restore-skipped: CAUGHT, caught by xtask plants::tests::every_build_of_a_run_gets_one_build_tag
+# tag-per-copy: CAUGHT, caught by xtask plants::tests::every_build_of_a_run_gets_one_build_tag
+# tag-check-dropped: CAUGHT, caught by xtask plants::tests::every_build_of_a_run_gets_one_build_tag
+# manifest-check-dropped: CAUGHT, caught by xtask so_cache::tests::a_kept_baseline_set_restores_exactly_or_not_at_all
+# failed-set-left-finished: CAUGHT, caught by xtask so_cache::tests::a_kept_baseline_set_restores_exactly_or_not_at_all
+# marker-not-restored: CAUGHT, caught by xtask so_cache::tests::a_kept_baseline_set_restores_exactly_or_not_at_all
