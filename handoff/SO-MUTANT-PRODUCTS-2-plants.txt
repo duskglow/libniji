@@ -8,3 +8,13 @@ stale-empty | xtask/src/plants.rs | lit:Ok(stale) if stale.is_empty() => None, =
 stale-match | xtask/src/plants.rs | lit:r.starts_with('?') || left.contains(r.as_str()) ==> r.starts_with('?') || !left.contains(r.as_str()) | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
 unwatched | xtask/src/plants.rs | lit:only.is_some() && products, &log ==> false, &log | cargo test -p xtask --bin xtask -- plants::tests::a_partial_rebuild | msg:panicked|FAILED
 baseline-order | xtask/src/plants.rs | lit:let order = if layouts.first() == Some(&Layout::Traced) { ==> let order = if true { | cargo test -p xtask --bin xtask -- plants::tests::ordinary_plants_build | msg:panicked|FAILED
+# cargo xtask plants results (9 plants: 9 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# manifest-in-place: CAUGHT, caught by xtask placeholders::tests::a_product_dropped_from_the_tables_is_removed
+# lost-outside-niji: CAUGHT, caught by xtask plants::tests::a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one
+# narrow-unit: CAUGHT, caught by xtask plants::tests::a_plant_is_narrowed_to_the_groups_its_test_targets_name
+# narrow-ld-words: CAUGHT, caught by xtask plants::tests::a_plant_is_narrowed_to_the_groups_its_test_targets_name
+# libc-always: CAUGHT, caught by xtask plants::tests::a_plant_is_narrowed_to_the_groups_its_test_targets_name
+# stale-empty: CAUGHT, caught by xtask plants::tests::a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one
+# stale-match: CAUGHT, caught by xtask plants::tests::a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one
+# unwatched: CAUGHT, caught by xtask plants::tests::a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one
+# baseline-order: CAUGHT, caught by xtask plants::tests::ordinary_plants_build_ungrouped_and_layout_plants_traced

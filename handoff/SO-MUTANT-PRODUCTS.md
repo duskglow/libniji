@@ -1,77 +1,55 @@
-# SO-MUTANT-PRODUCTS: rebuild only the products a plant's command reads (handoff, leg 2)
+# SO-MUTANT-PRODUCTS: rebuild only the products a plant's command reads (handoff, leg 3 = SO-MUTANT-PRODUCTS-2)
 
-Branch `task/so-mutant-products` (from origin/next 611a2680a), head 3ac2d77f0 (code; this note on top). Role mei s2.
+Branch `task/so-mutant-products-2` (leg 2's branch `task/so-mutant-products` plus this leg; from origin/next 611a2680a).
+Code head 62cb93172 (this note and the report on top). Role mei s1.
 
-## Step 0 (measurement, job so-mutant-products-before, unchanged origin/next 611a2680a)
+## What leg 3 found and fixed
 
-Sample: `handoff/SO-MUTANT-PRODUCTS-sample-plants.txt` (five product-rebuilding plants of 12-08..10, sites moved since
-re-pointed in the same files). Seconds from each mutant rebuild's `step: so/...` lines (mei, warm copy, 6 cores).
-Critical path: the main thread's phases; `early-data` and the early cargo builds run beside it, and `early-builds-wait`
-is the main thread waiting for them (ld.so alone ends at ~85 s, before the main thread reaches the wait at ~150 s,
-so the wait is ldconfig + localedef).
+Leg 2's after job (so-mutant-products-after-4, head 3ac2d77f0) narrowed only its first eligible plant:
+tls-filesz-over rebuilt `libc,ld,libs` in 98 s, then holder-extent rebuilt everything (176 s). Cause: the partial build
+keeps target/niji, and `placeholders::remove_stale` rewrote `target/niji/.placeholders` with `fs::write` on the inode
+the plants reset holds a hard link to; the reset cannot put it back (`1 rewritten in place removed
+(target/niji/.placeholders ...)`), so `niji_clean` went false and every later plant in that copy rebuilt in full. A full
+build never shows it: `clear_products` empties target/niji first, so each write makes a new file.
 
-| plant | reads (tests' sources) | total | placeholders+libresolv | early-builds-wait (ldconfig, localedef) | ldconfig+localedef+utilities | layout | unread share |
-|---|---|---|---|---|---|---|---|
-| head-nan-open | libc.a; `-lm` | 208.5 | 24.3 | 47.9 | 7.2 | 19.5 | 47% |
-| tls-filesz-over | ld.so, libc.so.6, crt1, libc.a | 190.7 | 19.6 | 39.7 | 6.7 | 16.7 | 43% |
-| holder-extent | ld.so, libc.so.6, crt1 | 164.0 | 16.6 | 39.0 | 4.6 | 12.9 | 45% |
-| sc-null-s | (boundary unit tests: unsure) | 196.5 | 23.2 | 39.7 | 7.1 | 20.3 | 46% |
-| fixed-slot | runs `cargo xtask so` (everything) | build failed on the mutant (by design of the plant) | | | | | |
+Fix (f3842708a): the manifest is written under `so::tmp_name` and renamed into place (`so::publish_verbatim`).
+Probe job so-mutant-products-2-inplace (full ungrouped build, then `so --products libc,ld,libs` and `libc,tools`):
+no other products-directory file rewritten in place. Its two other hits (locale-charmaps/GBK.gz,
+locale-sources/translit_shared) are recycled inode numbers: locale-sources is removed and rewritten whole, and in a
+plants copy the snapshot's hard links keep the old inodes alive, so they cannot recur there (after-2 below: 0 lost).
+`libc,libm` was not probed: a partial over a partial is refused by design (it built in full from the cache).
 
-Unread by every sample command: libs (placeholders, libresolv), tools (ldconfig, localedef, utilities), the layout
-check. Median share 45% (rule: 25%) -> proceed. Counting only the phases themselves without the wait: 22-25%.
-libm (33 s) is read only by head-nan-open (`-lm`), so it is not counted.
+Tests: `a_product_dropped_from_the_tables_is_removed` keeps a hard link to the old manifest; the toy test
+`a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one` now also rewrites target/dep.d in place
+each build, so a reset loses a file outside target/niji and the next plant must still narrow (leg 2's open gap 3).
 
-## What the code does
+## Before/after (handoff/SO-MUTANT-PRODUCTS-sample-plants.txt, mei warm copy; seconds of the mutant rebuild)
 
-- `cargo xtask so --products <set>` (xtask/src/so.rs `Products`, `GROUPS`, `run_so_only`, `partial_refused`): groups
-  libc (always in the set), ld, libs, libm, tools; over a finished full set of the same tag, profile, ungrouped layout
-  and toolchain (else a full build, reason printed); no import, no cache, no layout check; writes
-  `target/niji/.products-baseline` (files whose identity did not change) and a manifest whose profile line names the set.
-- plants (xtask/src/plants.rs): `plants_narrow` (cargo tests of named `--test` targets only; text rule
-  `affected::products_named`); the command runs under the read watcher on target/niji; a read of a left product, an
-  unplaced open or no watcher reruns the plant on a full rebuild (`<id>.so-full.log`), said in the plant's line.
-  Baselines now build the first plant's layout last (the leg-2 after job showed a traced plant in the file left the
-  copy traced, so nothing narrowed).
-- Tests: `a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one`,
-  `a_plant_is_narrowed_to_the_groups_its_test_targets_name`, `ordinary_plants_build_ungrouped_and_layout_plants_traced`
-  (order). Plants: `handoff/SO-MUTANT-PRODUCTS-plants.txt` (7). Docs: docs/plants.md, docs/architecture.md, CONTRIBUTING.md, D-X.214.
+| plant | before (611a2680a) | after-4 (3ac2d77f0, leg 2) | after-2 (62cb93172, this leg) | verdict (all runs) |
+|---|---|---|---|---|
+| head-nan-open | 209 | 188 (full) | 168 (full: `oracle/` names conformance) | CAUGHT |
+| tls-filesz-over | 196 | 98 (libc,ld,libs) | 88 (libc,ld,libs) | CAUGHT |
+| holder-extent | 172 | 176 (full: the bug above) | 74 (libc,ld) | SURVIVED |
+| sc-null-s | 197 | 168 (full: unit tests) | 158 (full: unit tests) | SURVIVED |
+| fixed-slot | build fails (WARN-NO-MSG) | 1038 (traced, full) | 1024 (traced, full; fails by design) | WARN-NO-MSG |
 
-## Before/after (same sample, mei warm copy)
+No stale-read rerun (`so-full`) in after-2. Wall seconds on a shared host, not a timing host: the gain is the work
+not done (placeholders, libresolv, libm, ldconfig, localedef, utilities, layout check), about half of each rebuild.
 
-| plant | before (611a2680a) s | verdict | after-2 (dbdff422e) s | verdict | after-4 (3ac2d77f0) |
-|---|---|---|---|---|---|
-| head-nan-open | 209 | CAUGHT | 276 (full) | CAUGHT | PENDING |
-| tls-filesz-over | 196 | CAUGHT | 240 (full) | CAUGHT | PENDING |
-| holder-extent | 172 | SURVIVED | 167 (full) | SURVIVED | PENDING |
-| sc-null-s | 197 | SURVIVED | 157 (full) | SURVIVED | PENDING |
-| fixed-slot | build failed (WARN-NO-MSG) | | not reached (ended) | | PENDING |
+## Jobs (mei)
 
-after-2 and after-3 narrowed nothing, for two reasons now fixed: the traced baseline was built last (fixed in
-46210a59b), and a plant reset that lost dep-info files outside target/niji refused every later partial rebuild (fixed
-in 3ac2d77f0). The verdicts were unchanged in both. Expected after-4: head-nan-open full (its `oracle` support
-directory names `conformance`), tls-filesz-over and holder-extent `libc,ld`, sc-null-s full (unit tests), fixed-slot
-full (traced). Predicted libc,ld rebuild ~85-100 s (libc chain ~75 + crt/ld/manifest; early ld.so ends before it is
-waited for) against ~165-195 s: not measured yet. SUPERSEDED: so-mutant-products-xtest (piped, ended),
-xtest2/xtest3 (compile error, probe dir; fixed), clippy (dequeued), clippy2 (ok on dbdff422e; the code since adds
-two plain statements in plants.rs), after/gate/plants (dequeued unstarted), after-2, gate-2 (ok), after-3, gate-3
-(ok), plants-3 (7/7 CAUGHT on 46210a59b).
+so-mutant-products-2-gate-2 (ok, direct tier; FULL: the train's, xtask commands are part of the gate),
+so-mutant-products-2-plants-2 (9/9 CAUGHT: this leg's 2 plus leg 2's 7, re-proved because the toy test changed;
+results in handoff/SO-MUTANT-PRODUCTS-2-plants.txt), so-mutant-products-2-after-2 (the table; rc 1 from the sample's own verdicts, the same as before the change).
+SUPERSEDED: so-mutant-products-2-gate, -plants, -after (dequeued before starting, to sync the plants file).
 
 ## Not to redo
 
-Step 0 (above). so-mutant-products-after-2 (head dbdff422e, before the order fix): verdicts unchanged
-(CAUGHT, CAUGHT, SURVIVED, SURVIVED) and no plant narrowed (276/240/167/157 s), which is what found the order bug.
-mei is the CI gate host: ~/slots/ci_hold=1 holds story jobs while a ci-gate job runs (~20-27 min each); #10079 was
-a misreading, corrected in #10080.
+Step 0 (leg 2 note in git history of this file). The in-place probe. The cause of after-4's full rebuilds.
 
-## Next step
+## Open / next step
 
-1. Read mei jobs so-mutant-products-plants-4 (code plants, expect 7 CAUGHT) and so-mutant-products-after-4
-   (`grep -oE "rebuilt with the mutant[^,]*, layout [a-z]+, in [0-9]+s|its command \(rc [0-9]+\) [^:]*"
-   ~/logs/so-mutant-products-after-4.log`): tls-filesz-over and holder-extent must say `(only libc,ld; ...)`, no
-   `read N product(s) left` line expected, verdicts as before. Fill the after-4 column.
-2. If after-4 narrows nothing again, find the guard that refused (the `.so.log` head says why when `--products` was
-   passed) before any other change; DO NOT LAND until a measured gain exists.
-3. Open gap: no plant covers the `niji_clean` reset rule (`r.lost` outside target/niji); a toy test where a reset
-   loses a file outside target/niji and the next plant still narrows would let one be planted.
-4. FULL: the train's (xtask commands are part of the gate); the direct gate ran the xtask bounded set.
+1. Land: nothing is pending in this story. holder-extent and sc-null-s SURVIVED in every run, before and after: their
+   plants are leg-2 samples of other stories, not this story's to fix.
+2. Possible follow-up (not started): sc-null-s-style commands (`cargo test -p <crate> -- <filter>`, unit tests) always
+   rebuild in full; narrowing them needs a reads rule for unit tests (a crate's src/ text), with the watcher as the net.
