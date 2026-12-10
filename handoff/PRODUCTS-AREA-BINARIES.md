@@ -192,34 +192,40 @@ cold_bss, heap_meta, hot_text, iconv_reloc, mallocdbg, tool_symtab (`_products`,
   and `oracle/page_faults.c` and `tools/hottext/ldso_trace.sh` select `niji-products::hot_text_products`, a libc.a
   source (`crates/kernel/src/lib.rs`) the three layout modules.
 
-Leg 4 jobs (shiki, head 097f9a7b9; later commits are handoff only): precheck GREEN; gate
+Leg 4 jobs (shiki): the first set ran on 097f9a7b9 whose committed Cargo.lock lacked leg 2's niji-math /
+niji-mathtools dev-dependency entries (cargo rewrote it in the role; committed as 4b3ff3856), so it was rerun on
+the final head as gate-2 (16 suites, 3206 passed), test-2 (1007 passed, 1 skipped), plants-2 (19/19) and counts-2;
+first set: gate
 `products-area-binaries-3-gate` rc 0 (direct tier, 15 suites, 3193 passed; all 6 image modules ran, 59 tests; the
 two near-edge hot_text WARNs are the ones gate-5 printed on next's code; FULL: the train's for xtask files), test job
 `products-area-binaries-3-test` (`cargo nextest run -p niji-products -p xtask`) rc 0, 1007 passed, 1 skipped; plants
 `products-area-binaries-3-plants` 19/19 caught (the 14 earlier legs' plants again plus 5 for this leg); counts
 `products-area-binaries-3-counts` (below).
 
-Leg 4 counts (job `products-area-binaries-3-counts`, shiki, `counts5.sh` + `units5.py`: the SAME host and role, one
-tree after the other with no other job of this story running; before = next c9e8c8171 (no products package, 73
-targets at opt-level 2), after = this branch (text, math, system, image areas at opt-level 0, 21 targets left);
-products test units from cargo `--timings`, `cargo test --no-run -p niji -p niji-math -p niji-boundary [-p niji-products]`):
+Leg 4 counts (jobs `products-area-binaries-3-counts` on 097f9a7b9's code and `-counts-2` on the final head, shiki,
+`counts5.sh` + `units5.py`: the same host and role, one tree after the other, no other job of this story running,
+but the host at load average ~17 on 12 CPUs from other roles, so wall times are noisy; before = next c9e8c8171 (no
+products package, 73 targets at opt-level 2), after = this branch (text, math, system, image areas at opt-level 0,
+21 targets left); products test units from cargo `--timings`, `cargo test --no-run -p niji -p niji-math -p
+niji-boundary [-p niji-products]`; "run 1 / run 2"):
 
 | scenario | before: units, unit-s, wall | after: units, unit-s, wall |
 |---|---|---|
-| cold | 73, 419.1, 204.4 s | 27, 110.8, 183.8 s |
-| one text file (getopt) | 1, 0.2, 0.8 s | 1, 0.9, 1.4 s |
-| one math file (elem) | 1, 0.2, 0.8 s | 1, 1.3, 1.8 s |
-| one system file (users) | 1, 0.2, 0.8 s | 1, 1.0, 1.5 s |
-| one image file (hot_text, 2.45k lines) | 1, 0.5, 1.0 s | 1, 0.8, 1.4 s |
-| one image file (cold_bss) | 1, 0.1, 0.7 s | 1, 0.7, 1.2 s |
-| `support/oracle.rs` touched | 62, 23.8, 3.4 s | 19, 9.9, 2.6 s |
-| `crates/core/src/lib.rs` touched | 73, 26.7, 22.4 s | 26, 12.3, 18.3 s |
+| cold | 73, 419.1 / 352.3, 204.4 / 218.3 s | 27, 110.8 / 110.7, 183.8 / 166.6 s |
+| one text file (getopt) | 1, 0.2 / 0.3, 0.8 / 0.8 s | 1, 0.9 / 0.9, 1.4 / 1.4 s |
+| one math file (elem) | 1, 0.2 / 0.2, 0.8 / 0.8 s | 1, 1.3 / 1.3, 1.8 / 1.8 s |
+| one system file (users) | 1, 0.2 / 0.2, 0.8 / 0.8 s | 1, 1.0 / 0.9, 1.5 / 1.4 s |
+| one image file (hot_text, 2.45k lines) | 1, 0.5 / 0.5, 1.0 / 1.0 s | 1, 0.8 / 0.7, 1.4 / 1.2 s |
+| one image file (cold_bss) | 1, 0.1 / 0.1, 0.7 / 0.6 s | 1, 0.7 / 0.7, 1.2 / 1.2 s |
+| `support/oracle.rs` touched | 62, 23.8 / 23.1, 3.4 / 3.3 s | 19, 9.9 / 16.4, 2.6 / 3.2 s |
+| `crates/core/src/lib.rs` touched | 73, 26.7 / 41.5, 22.4 / 23.4 s | 26, 12.3 / 22.3, 18.3 / 24.4 s |
 | products test binaries | 73 | 26 (25 + the package's empty lib's unit-test binary, counted as legs 1-3 did) |
 
-Slower: a one-file products edit, +0.4 to +1.0 s wall. Faster: a helper edit -0.8 s, a library edit -4.1 s, a cold
-build -20.6 s wall (-308 unit-s). NOTE: on current next this host's before numbers are far below the premise's
-carried ones (library change ~335 unit-s, one-file 1.9 s, both from a loaded keke): the net gain is real but small
-in wall time; the warm gate wall time (leg 5's step) decides how large.
+Reproducible: a one-file products edit +0.4 to +1.0 s wall; products unit-s of a helper or library edit about halve,
+of a cold build -70% (-20 to -50 s wall). Not shown at this load: a wall gain for a library edit (-4.1 s, then +1.0 s;
+the library's own crates dominate that build). The carried premise figures (library ~335 -> ~20 unit-s, one-file
+1.9 -> 3.3 s, from a loaded keke) do not hold on current next on this host. The warm gate wall time (leg 5's step)
+decides the net; flagged to the coordinator (ops flag, info).
 
 EXACT NEXT STEP: leg 5 (`runtime`, list below) from this head: `git fetch` and `git merge-tree` against origin/next
 first. Before moving, grep the tests for `read_dir` over `crates/core/tests` (nscache_reach was the leg 3 case). Leg 5
