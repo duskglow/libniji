@@ -8,3 +8,6 @@ stat-angle-test | headers/sys/stat.h.in | lit:#  if __has_include ("linux/stat.h
 stat-include-angle | headers/sys/stat.h.in | lit:#   include "linux/stat.h" ==> #   include <linux/stat.h> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel header via"' | msg:FAIL kernel header via -iquote A gcc sys/stat.h: system, expected taken
 prctl-include-quoted | headers/sys/prctl.h.in | lit:#  include <linux/prctl.h> ==> #  include "linux/prctl.h" | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel header via"' | msg:FAIL kernel header via -iquote A gcc sys/prctl.h: taken, expected system
 socket-test-angle-iquote | headers/sys/socket.h.in | lit:#  if __has_include ("asm/socket.h") ==> #  if __has_include (<asm/socket.h>) | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "kernel header via"' | msg:FAIL kernel header via -iquote B gcc sys/socket.h
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT; keke job headers-h2ph-translatable-plants):
+# prctl-angle-test, rseq-angle-test, socket-angle-test, stat-angle-test: CAUGHT by header_checks/h2ph.py (perl -c)
+# stat-include-angle, prctl-include-quoted, socket-test-angle-iquote: CAUGHT by header_checks/iquote.py
