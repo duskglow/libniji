@@ -1105,13 +1105,12 @@ const fn pow33(k: u32) -> u32 {
 /// nothing: `x` shifted up by `8 * (8 - n)` gives the sum over its first `n` bytes.
 #[allow(clippy::inline_always)]
 #[inline(always)]
-const fn word_poly(x: u64) -> u32 {
+fn word_poly(x: u64) -> u32 {
     const LO8: u64 = 0x00FF_00FF_00FF_00FF;
     const LO16: u64 = 0x0000_FFFF_0000_FFFF;
     let pairs = (x & LO8).wrapping_mul(33).wrapping_add(x.wrapping_shr(8) & LO8);
     let quads = (pairs & LO16).wrapping_mul(1089).wrapping_add(pairs.wrapping_shr(16) & LO16);
-    #[allow(clippy::cast_possible_truncation)]
-    let (lo, hi) = (quads as u32, quads.wrapping_shr(32) as u32);
+    let (lo, hi) = (u32::try_from(quads & 0xFFFF_FFFF).unwrap_or(0), u32::try_from(quads.wrapping_shr(32)).unwrap_or(0));
     lo.wrapping_mul(1_185_921).wrapping_add(hi)
 }
 
