@@ -34,15 +34,16 @@ final-status-level = "fail"
 # until its 150-minute cap (the longest tests take about 3 minutes).
 slow-timeout = { period = "180s", terminate-after = 10 }
 
+# The group is the system area binary of niji-products (its 14 modules, PRODUCTS-AREA-BINARIES).
 [[profile.default.overrides]]
-filter = "binary(=admin_products) | binary(=catalogs_products) | binary(=dns_products) | binary(=fstree_products) | binary(=mntent_products) | binary(=netdb_products) | binary(=noproc_products) | binary(=nscache_products) | binary(=patterns_products) | binary(=posixipc_products) | binary(=process_products) | binary(=syslog_products) | binary(=terminals_products) | binary(=users_products)"
+filter = "binary_id(niji-products::system)"
 test-group = "privileged"
 
 # GATE-SPEED: the privileged group is the longest chain of a pass (17 tests one at a time,
 # ~635 s of a ~645 s pass on Zen 1 host, aio_products alone ~290 s): its tests start first, so the chain
 # begins at once and is never queued behind other tests.
 [[profile.default.overrides]]
-filter = "binary(=admin_products) | binary(=aio_products) | binary(=catalogs_products) | binary(=dns_products) | binary(=fstree_products) | binary(=mntent_products) | binary(=netdb_products) | binary(=noproc_products) | binary(=nscache_products) | binary(=patterns_products) | binary(=posixipc_products) | binary(=process_products) | binary(=syslog_products) | binary(=terminals_products) | binary(=users_products)"
+filter = "binary_id(niji-products::system) | binary(=aio_products)"
 priority = 100
 
 # GATE-SPEED: the longest tests (minutes each, measured in the merge gates) start first, so the

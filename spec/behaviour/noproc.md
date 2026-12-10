@@ -15,7 +15,7 @@ Documentation/admin-guide/devices.txt (terminal device numbers).
 
 **Probe:** `crates/core/tests/oracle/noproc_diff.c`. **Record:** `noproc.glibc.txt` (glibc
 2.39-0ubuntu8.9, dynamically linked, kernel 6.8.0-146, on Zen 1; the working directory on ext4).
-The differential test `crates/core/tests/noproc_products.rs` runs the same probe against
+The differential test `crates/products/tests/system/noproc_products.rs` runs the same probe against
 libniji's products.
 
 ## What the probe does

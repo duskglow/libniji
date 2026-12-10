@@ -34,6 +34,25 @@ pub const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "system",
+        &[
+            "admin_products",
+            "catalogs_products",
+            "dns_products",
+            "fstree_products",
+            "mntent_products",
+            "netdb_products",
+            "noproc_products",
+            "nscache_products",
+            "patterns_products",
+            "posixipc_products",
+            "process_products",
+            "syslog_products",
+            "terminals_products",
+            "users_products",
+        ],
+    ),
+    (
         "text",
         &[
             "argp_products",

@@ -5507,8 +5507,9 @@ fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
 }
 
 /// The binaries of the nextest test groups (`.config/nextest.toml` text `config`): the names of every
-/// `binary(=<name>)` of an override with a `test-group`. `None` when a grouped override's filter is anything else
-/// (a `test(...)`, a pattern, an `&`): then no test step may run beside another test step that could hold a group.
+/// `binary(=<name>)` of an override with a `test-group`, and `<package>::<binary>` of every `binary_id(<package>::<binary>)`
+/// (an area binary of niji-products, whole). `None` when a grouped override's filter is anything else (a `test(...)`, a
+/// pattern, an `&`): then no test step may run beside another test step that could hold a group.
 fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
     let mut names = BTreeSet::new();
     for block in config.split("[[").skip(1) {
@@ -5520,8 +5521,17 @@ fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
         let filter = block[at + "filter".len()..].trim_start().strip_prefix('=')?.trim_start();
         let (q, rest) = if let Some(r) = filter.strip_prefix("\"\"\"") { ("\"\"\"", r) } else { ("\"", filter.strip_prefix('"')?) };
         for part in rest.split_once(q)?.0.split('|') {
-            let name = part.trim().strip_prefix("binary(=")?.strip_suffix(')')?;
-            if name.is_empty() || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-') {
+            let part = part.trim();
+            let name = match part.strip_prefix("binary_id(") {
+                Some(id) => id.strip_suffix(')')?,
+                None => part.strip_prefix("binary(=")?.strip_suffix(')')?,
+            };
+            let plain = |n: &str| !n.is_empty() && n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-');
+            let ok = match name.split_once("::") {
+                Some((p, b)) => part.starts_with("binary_id(") && plain(p) && plain(b),
+                None => part.starts_with("binary(=") && plain(name),
+            };
+            if !ok {
                 return None;
             }
             names.insert(name.to_string());
@@ -5531,9 +5541,16 @@ fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
 }
 
 /// Whether a step of crate `c` (its unit tests when `lib`, its targets `ts`) runs a binary of a test group
-/// (`grouped`, [`test_group_binaries`]; `None`: any test step may).
+/// (`grouped`, [`test_group_binaries`]; `None`: any test step may). A target is in it by its binary's name or its
+/// `<package>::<binary>` (a module of an area binary: the area's).
 fn in_test_group(grouped: Option<&BTreeSet<String>>, c: &str, lib: bool, ts: &[&str]) -> bool {
-    grouped.is_none_or(|g| (lib && g.contains(&c.replace('-', "_"))) || ts.iter().any(|t| g.contains(&crate::products_area::locate(c, t).binary)))
+    grouped.is_none_or(|g| {
+        (lib && g.contains(&c.replace('-', "_")))
+            || ts.iter().any(|t| {
+                let l = crate::products_area::locate(c, t);
+                g.contains(&l.binary) || g.contains(&format!("{}::{}", l.package, l.binary))
+            })
+    })
 }
 
 /// Crate `c`'s first-pass selection (targets `ts`, its unit tests when `lib`) split by what may run before the
@@ -6602,17 +6619,25 @@ mod tests {
 
     // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
     // form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
-    // binary is the crate's name with `_`.
+    // binary is the crate's name with `_`. PRODUCTS-AREA-BINARIES leg 3: a whole area binary is grouped as
+    // `binary_id(<package>::<area>)`, and each of its modules is then in the group.
     #[test]
     fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
         // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
         let live = test_group_binaries(&read(&root().join(".config/nextest.toml"))).expect("the live grouped filters are binary names");
-        assert!(live.contains("dns_products") && live.contains("admin_products") && !live.contains("aio_products"), "{live:?}");
+        let pkg = crate::products_area::PACKAGE;
+        assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
+        let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
+        assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped("niji", "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
         let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
         assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
         assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
+        assert_eq!(test_group_binaries(&cfg("\"binary_id(p-q::a) | binary(=b)\"")), Some(["p-q::a", "b"].map(String::from).into()));
         assert_eq!(test_group_binaries(&cfg("\"binary(=a) | test(=t)\"")), None);
         assert_eq!(test_group_binaries(&cfg("\"binary(~a)\"")), None);
+        assert_eq!(test_group_binaries(&cfg("\"binary_id(a)\"")), None, "a binary id names its package");
+        assert_eq!(test_group_binaries(&cfg("\"binary(=p::a)\"")), None, "a binary name has no package");
+        assert_eq!(test_group_binaries(&cfg("\"binary_id(p::a) & test(/^m::/)\"")), None);
         let g: BTreeSet<String> = ["niji_boundary", "dns_products"].map(String::from).into();
         assert!(in_test_group(Some(&g), "niji-boundary", true, &[]) && !in_test_group(Some(&g), "niji-boundary", false, &["x"]));
         assert!(in_test_group(Some(&g), "niji", false, &["x", "dns_products"]) && !in_test_group(Some(&g), "niji", true, &["x"]));
@@ -7535,10 +7560,10 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         for t in [Tier::Direct, Tier::Wide] {
             let s = tier(&["spec/behaviour/aio.glibc.txt"], t);
             assert!(s.no_escalation() && has(&s, "niji", "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
-            assert!(!has(&s, "niji", "syslog_products"), "only the readers: {s:?}");
+            assert!(!has(&s, crate::products_area::PACKAGE, "syslog_products"), "only the readers: {s:?}");
             // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
             let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
-            assert!(has(&s, "niji", "regex_record") && has(&s, "niji", "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
+            assert!(has(&s, "niji", "regex_record") && has(&s, crate::products_area::PACKAGE, "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
             // Read by this command (`Repo::load`), so by the xtask unit tests.
             let s = tier(&["docs/codemap/symbols.tsv"], t);
             assert!(s.no_escalation() && s.xtask_tests, "{t:?}: {s:?}");

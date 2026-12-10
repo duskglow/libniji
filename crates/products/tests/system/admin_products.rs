@@ -8,12 +8,12 @@
 //! namespace runs `unshare` with unprivileged user namespaces; without them the test says so and
 //! passes. Never runs as root (the program refuses).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 use std::os::unix::process::ExitStatusExt;

@@ -7,14 +7,14 @@
 //! fallback. Needs the products (`cargo xtask so`), a C compiler and user namespaces; without
 //! the last two the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 
-#[path = "support/scratch.rs"]
+#[path = "../../../core/tests/support/scratch.rs"]
 mod scratch;
 use std::path::Path;
 use std::process::Command;
@@ -102,7 +102,7 @@ fn noproc_equals_the_reference() {
     assert!(build(&ours, true), "noproc_diff.c does not link against the products");
     // The working directory is the scratch directory (pathconf asks about it; mkstemp makes a
     // file there and removes it).
-    let work = crate::scratch::base().join(format!("noproc-{}", std::process::id()));
+    let work = scratch::base().join(format!("noproc-{}", std::process::id()));
     std::fs::create_dir_all(&work).unwrap();
     let run = |exe: &Path, hidden: bool| -> String {
         let mut cmd = if hidden {

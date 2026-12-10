@@ -10,7 +10,7 @@
 //! to the system log. The tests share the logger, so each takes [`LOCK`]. `syslog` and
 //! `__syslog_chk` are variadic: their fixed-arity target `niji_vsyslog4` is tested here (with
 //! formats that take no argument) and the C entry points through real varargs in
-//! `crates/core/tests/syslog_products.rs` (a private `/dev`).
+//! `crates/products/tests/system/syslog_products.rs` (a private `/dev`).
 #![allow(non_snake_case)]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
 

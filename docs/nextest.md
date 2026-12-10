@@ -29,7 +29,9 @@ adds this note. Commits: 7353020 (s23 test fix; ALSO carries `.config/nextest.to
 * `privileged` (max-threads 1): the 13 `*_products` binaries that use `sudo -n` (aio, catalogs,
   dns, fstree, mntent, netdb, nscache, patterns, posixipc, process, syslog, terminals, users) and
   the two that run in their own user/PID/mount namespaces (admin, noproc). dns_products' own lock
-  says load stretches its timed waits. One at a time = how cargo test ran them.
+  says load stretches its timed waits. One at a time = how cargo test ran them. Those but aio are
+  now the modules of the `system` area binary of niji-products (PRODUCTS-AREA-BINARIES), so the
+  group's filter is `binary_id(niji-products::system)`; aio_products is in no group (AIO-ONE-REFERENCE).
 * Cross-process conformance runner: NOT a group but a per-program flock in run.sh. The ~25 test
   files guard run.sh with an in-process `RUNNER` mutex, which does nothing across nextest's
   processes, and many programs are run from several tests (s01_argp x7): their exe/logs/secure copy
