@@ -521,35 +521,83 @@ impl Sets {
     /// Stores the finished set (its manifest written): the products as the manifest lists them and the side files.
     /// A failure is printed, never a build error.
     pub(crate) fn store(&self, release: &Path, product: &Path, profile: &str) {
-        let r = (|| -> Result<usize, String> {
-            let text = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
-            let (_, entries) = crate::import::parse_manifest(&text)?;
-            let side = side_files(product, profile);
-            let side_sums = sha256_files(product, &side)?;
-            let mut records = Vec::new();
-            let mut files: Vec<(&str, &Path, String)> = Vec::new();
-            for e in entries.iter().filter(|e| owned(e.path())) {
-                match e {
-                    Entry::File { path, sha } => {
-                        records.push(format!("product file {sha} {path}"));
-                        files.push(("products", release, path.clone()));
-                    }
-                    Entry::Link { path, target } => records.push(format!("product link {target} {path}")),
-                }
-            }
-            for (p, h) in side.iter().zip(&side_sums) {
-                records.push(format!("side file {h} {p}"));
-                files.push(("side", product, p.clone()));
-            }
-            write_entry(&self.dir, &self.key, SET_MAGIC, &records, &files)?;
+        let r = store_set(&self.dir, &self.key, release, product, profile).map(|n| {
             evict(&self.dir, KEEP_SETS);
-            Ok(entries.len())
-        })();
+            n
+        });
         match r {
             Ok(n) => println!("so: product cache stored {} ({n} products)", self.key),
             Err(e) => println!("so: product cache: could not store {} ({e}); the build is complete", self.key),
         }
     }
+}
+
+/// Writes the finished set of `release` (its manifest written) and its side files below `product` as the entry
+/// `kind_dir/key`; the number of products.
+fn store_set(kind_dir: &Path, key: &str, release: &Path, product: &Path, profile: &str) -> Result<usize, String> {
+    let text = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
+    let (_, entries) = crate::import::parse_manifest(&text)?;
+    let side = side_files(product, profile);
+    let side_sums = sha256_files(product, &side)?;
+    let mut records = Vec::new();
+    let mut files: Vec<(&str, &Path, String)> = Vec::new();
+    for e in entries.iter().filter(|e| owned(e.path())) {
+        match e {
+            Entry::File { path, sha } => {
+                records.push(format!("product file {sha} {path}"));
+                files.push(("products", release, path.clone()));
+            }
+            Entry::Link { path, target } => records.push(format!("product link {target} {path}")),
+        }
+    }
+    for (p, h) in side.iter().zip(&side_sums) {
+        records.push(format!("side file {h} {p}"));
+        files.push(("side", product, p.clone()));
+    }
+    write_entry(kind_dir, key, SET_MAGIC, &records, &files)?;
+    Ok(entries.len())
+}
+
+/// PLANTS-ONE-BASELINE: the manifest kept beside a run snapshot's entry.
+const SNAPSHOT_MANIFEST: &str = "manifest";
+
+/// PLANTS-ONE-BASELINE: keeps the finished product set of the tree `root` (`target/niji` with its manifest, and the side
+/// files of `target/product`, [`side_files`] of `profile`) as the entry `dir/name`, for [`restore_snapshot`] into
+/// another tree that is a content copy of this one built with the same build tag, environment and layout. The entry is
+/// the product cache's (each file with its sha256, the index summed); it is not keyed: the caller vouches that the
+/// trees match. The number of products.
+pub(crate) fn snapshot(dir: &Path, name: &str, root: &Path, profile: &str) -> Result<usize, String> {
+    let release = root.join("target/niji");
+    let n = store_set(dir, name, &release, &root.join("target/product"), profile)?;
+    let manifest = release.join(crate::import::MANIFEST);
+    fs::copy(&manifest, dir.join(name).join(SNAPSHOT_MANIFEST)).map_err(|e| format!("copy {}: {e}", manifest.display()))?;
+    Ok(n)
+}
+
+/// PLANTS-ONE-BASELINE: puts the entry `dir/name` of [`snapshot`] into the tree `root`, whose `target/niji` holds no
+/// product (a pruned warm copy or a new copy). Every file is checked against its stored sha256 and the products
+/// directory must then hold exactly the listed products ([`restore_records`]); the manifest is written from the
+/// restored files with the stored header and must equal the stored manifest byte for byte. On an error the set is
+/// left unfinished (no profile marker, no manifest), so a product build there starts afresh.
+pub(crate) fn restore_snapshot(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
+    let (entry, release) = (dir.join(name), root.join("target/niji"));
+    let r = (|| -> Result<usize, String> {
+        let want = fs::read_to_string(entry.join(SNAPSHOT_MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
+        let (header, _) = crate::import::parse_manifest(&want)?;
+        let records = read_index(&entry, SET_MAGIC, name)?.ok_or_else(|| format!("{}: no entry", entry.display()))?;
+        let n = restore_records(&entry, &records, &release, &root.join("target/product"))?;
+        crate::import::write_manifest(&release, &header)?;
+        let got = fs::read_to_string(release.join(crate::import::MANIFEST)).map_err(|e| format!("manifest: {e}"))?;
+        if got != want {
+            return Err("the restored set's manifest differs from the kept one".into());
+        }
+        Ok(n)
+    })();
+    if r.is_err() {
+        let _ = fs::remove_file(release.join(".profile"));
+        crate::import::remove_manifest(&release);
+    }
+    r
 }
 
 /// Copies an entry's records into place and checks every copy; the number of products.
@@ -1176,5 +1224,52 @@ mod tests {
         stamp(&kind.join("k1"), &kind);
         evict(&kind, 2);
         assert!(kind.join("k1").exists() && kind.join("k3").exists() && !kind.join("k2").exists());
+    }
+
+    // no spec clause (PLANTS-ONE-BASELINE): a plants run's kept baseline set restores into another copy exactly (the
+    // products, the side files, the same manifest), and a set that does not verify leaves the copy unfinished (no
+    // manifest, no profile marker), so its own product build runs
+    #[test]
+    fn a_kept_baseline_set_restores_exactly_or_not_at_all() {
+        let base = std::env::temp_dir().join(format!("xtask-so-snapshot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (one, keep) = (base.join("copy-1"), base.join("kept"));
+        let put = |p: &Path, t: &str| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, t).unwrap();
+        };
+        put(&one.join("target/niji/libc.a"), "archive");
+        put(&one.join("target/niji/include/stdio.h"), "header");
+        put(&one.join("target/niji/.profile"), "fast\n");
+        put(&one.join("target/product/fast/start-up.lists"), "lists");
+        let header = crate::import::Header { tag: "plants-warm".into(), head: "h".into(), toolchain: vec!["rustc 1".into()], profile: "fast ungrouped".into() };
+        crate::import::write_manifest(&one.join("target/niji"), &header).unwrap();
+        assert_eq!(snapshot(&keep, "ungrouped", &one, "fast").unwrap(), 3);
+        let two = base.join("copy-2");
+        assert_eq!(restore_snapshot(&keep, "ungrouped", &two).unwrap(), 3);
+        for f in ["target/niji/libc.a", "target/niji/include/stdio.h", "target/niji/.profile", "target/niji/.products-manifest", "target/product/fast/start-up.lists"] {
+            assert_eq!(fs::read(two.join(f)).unwrap(), fs::read(one.join(f)).unwrap(), "{f}");
+        }
+        // A kept file that changed, and a copy that already holds an unlisted product: neither is taken.
+        let three = base.join("copy-3");
+        put(&three.join("target/niji/stray.so"), "earlier");
+        let e = restore_snapshot(&keep, "ungrouped", &three).unwrap_err();
+        assert!(e.contains("stray.so"), "{e}");
+        put(&keep.join("ungrouped/files/products/libc.a"), "mutant");
+        let e = restore_snapshot(&keep, "ungrouped", &base.join("copy-4")).unwrap_err();
+        assert!(e.contains("libc.a"), "{e}");
+        for c in ["copy-3", "copy-4"] {
+            for f in [".products-manifest", ".profile"] {
+                assert!(!base.join(c).join("target/niji").join(f).exists(), "{c}: {f} left by a set that did not verify");
+            }
+        }
+        // The manifest is checked too: one whose header differs from the restored set's is refused.
+        put(&keep.join("ungrouped/files/products/libc.a"), "archive");
+        let kept = fs::read_to_string(keep.join("ungrouped").join(SNAPSHOT_MANIFEST)).unwrap();
+        put(&keep.join("ungrouped").join(SNAPSHOT_MANIFEST), &kept.replacen("libc.a", "libc.b", 1));
+        let e = restore_snapshot(&keep, "ungrouped", &base.join("copy-5")).unwrap_err();
+        assert!(e.contains("manifest differs"), "{e}");
+        assert!(!base.join("copy-5/target/niji/.products-manifest").exists());
+        let _ = fs::remove_dir_all(&base);
     }
 }

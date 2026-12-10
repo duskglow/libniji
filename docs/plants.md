@@ -16,9 +16,21 @@ cargo xtask plants <plants-file> --dir <new-directory> [--timeout <secs>] [--pre
 ```
 
 **Copies (PLANTS-COPIES).** `--copies <n>` (1 to 8) runs the plants in `n` copies of the tree at the same time: plant
-`i` of the file goes to copy `i % n`. Each copy does steps 2 to 4 below for its own plants (its own `cargo xtask so`
-and the baselines of its own plants' commands), in `<dir>/src` and `<dir>/logs` (the first copy, the same paths as a
-serial run) or `<dir>/src-<k>` and `<dir>/logs-<k>`. Lines from a copy after the first start `plants[copy <k>]:`. The
+`i` of the file goes to copy `i % n`. Each copy does steps 2 to 4 below for its own plants (the baselines of its own
+plants' commands, and each plant's own product build), in `<dir>/src` and `<dir>/logs` (the first copy, the same paths
+as a serial run) or `<dir>/src-<k>` and `<dir>/logs-<k>`.
+
+**One baseline product build per run (PLANTS-ONE-BASELINE).** When two copies or more need the baseline products of
+one layout, the first of them (the provider) builds them and keeps its finished set in `<dir>/baseline-products/<layout>`
+(`baseline products: kept for the other copies`); each other copy waits for it and restores it instead of building the
+same set at the same time: every product and side file is checked against its sha256, the products directory must
+then hold exactly the listed products, and the manifest written from the restored files must equal the provider's
+byte for byte. Its `so.log` and console say `baseline products: restored from copy 1 (...)`. The copies are content
+copies of one tree with one build tag (below), one environment and one layout, and the products do not depend on the
+directory that builds them (D-X.159), so the set is the one the copy would build. A copy whose tag differs from the
+provider's (one warm, one cold) or whose restore fails builds its own, as before
+(`baseline products: not restored from copy 1 (<why>); built here`). Every plant's own product build (with its
+mutant, or the unmutated rebuild after one) stays in its copy. Lines from a copy after the first start `plants[copy <k>]:`. The
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
@@ -52,7 +64,7 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
   failure here makes the copy cold instead. The run prints `warm copy <tree> -> <copy> (synced by content ...)`.
 - So a warm copy holds what a cold copy holds plus what cargo itself judges fresh by its mtime checks; the verdicts
   are those of a cold run (measured: handoff/PLANTS-WARM-COPY.md, handoff/PLANTS-WARM-COPY-2.md). Its build tag is
-  fixed per copy (step 4), so the products' tagged crates are part of what cargo judges fresh.
+  fixed (step 4), so the products' tagged crates are part of what cargo judges fresh.
 
 ## What it does
 
@@ -81,9 +93,10 @@ copy `k` of a run uses the role's **warm copy** `<warm>/copy-<k>` instead, kept 
    started makes the reset fail rather than copy it.
    Every command it runs in the copy (the product build, the baseline commands, each plant's command) has
    `NIJI_PLANTS_BUILD_TAG` in its environment, one value for the copy: `plants-<pid>` in a cold copy (one value for
-   the whole run), `plants-warm-<k>` in warm copy `k` (the same in every run, so the crates that carry the tag and
+   the whole run), `plants-warm` in every warm copy (the same in every run, so the crates that carry the tag and
    the loader-side builds stay in its cargo cache from run to run and rebuild only when cargo's freshness check says
-   so; PLANTS-WARM-COPY-2). The run prints `build tag <tag>`. `cargo xtask so` uses it as the
+   so; PLANTS-WARM-COPY-2; and the same in every copy, so one copy's baseline products serve the others,
+   PLANTS-ONE-BASELINE). The run prints `build tag <tag>`. `cargo xtask so` uses it as the
    products' build tag instead of the hash of the sources, so a mutant outside `niji-boundary` and `niji-ld` does not
    rebuild them in every product target directory (the hash changes with every mutant). Products built outside a
    plants run keep the hash tag. `cargo xtask so` also prints a `step: so/<phase> <seconds>s` line per phase.
@@ -172,7 +185,8 @@ them) still does so, in the plant's layout. The baseline builds once per layout 
 itself, so a value in the caller's environment does not matter. A baseline command that fails on the ungrouped
 build says so: if it measures the layout, mark its plants `layout:traced`.
 
-Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above).
+Logs go to `<dir>/logs/` (`so.log`, `baseline-<n>.log`, `<id>.log`, `<id>.so.log`, `<id>.so-restore.log`). The tool writes nothing outside `--dir` but the warm copies (above); the kept baseline sets are in
+`<dir>/baseline-products/`.
 `CARGO_TARGET_DIR` is removed from the commands' environment, so the copy builds into its own `target/`.
 
 ## The plants file

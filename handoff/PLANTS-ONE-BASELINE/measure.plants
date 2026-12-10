@@ -1,0 +1,4 @@
+# PLANTS-ONE-BASELINE measurement: two plants that rebuild the products with their mutant, so with --copies 2 each
+# copy needs the baseline products (one plant per copy).
+dd-v4-len | crates/legacy/src/inet_compat.rs | lit:(2, b, 4) ==> (2, b, 3) | cargo test -p niji --test digits_dots_products | msg:digits_dots_equals_the_reference.*(FAILED|panicked)|panicked.*digits_dots
+dd-want6 | crates/legacy/src/inet_compat.rs | lit:let want6 = af == AF_INET6; ==> let want6 = af != AF_INET6; | cargo test -p niji --test digits_dots_products | msg:digits_dots_equals_the_reference.*(FAILED|panicked)|panicked.*digits_dots

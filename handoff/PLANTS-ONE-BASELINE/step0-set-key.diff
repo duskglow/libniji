@@ -1,0 +1,58 @@
+3,4c3,4
+< flags root /dev/shm/claude/plants-warm/n1/copy-1
+< host checker f5fc0b281b560ca6d97fb5daf443c227e284b8d3675d5a86e08d6d57ba836e8a
+---
+> flags root /dev/shm/claude/plants-warm/n1/copy-2
+> host checker 58f815045743c30638199a4970bb5e1477a3da1f86a0b6715d83d546ab09b09f
+9,10c9,10
+< host env CARGO_MANIFEST_DIR=Some("/dev/shm/claude/plants-warm/n1/copy-1/xtask")
+< host env CARGO_MANIFEST_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-1/xtask/Cargo.toml")
+---
+> host env CARGO_MANIFEST_DIR=Some("/dev/shm/claude/plants-warm/n1/copy-2/xtask")
+> host env CARGO_MANIFEST_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-2/xtask/Cargo.toml")
+39c39
+< host env LD_LIBRARY_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-1/target/debug:/dev/shm/claude/plants-warm/n1/copy-1/target/debug/deps:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib")
+---
+> host env LD_LIBRARY_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-2/target/debug:/dev/shm/claude/plants-warm/n1/copy-2/target/debug/deps:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib")
+43c43
+< host env NIJI_PLANTS_BUILD_TAG=Some("plants-warm-1")
+---
+> host env NIJI_PLANTS_BUILD_TAG=Some("plants-warm-2")
+79c79
+< host version env LD_LIBRARY_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-1/target/debug:/dev/shm/claude/plants-warm/n1/copy-1/target/debug/deps:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib")
+---
+> host version env LD_LIBRARY_PATH=Some("/dev/shm/claude/plants-warm/n1/copy-2/target/debug:/dev/shm/claude/plants-warm/n1/copy-2/target/debug/deps:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib:~/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib")
+83c83
+< host version env NIJI_PLANTS_BUILD_TAG=Some("plants-warm-1")
+---
+> host version env NIJI_PLANTS_BUILD_TAG=Some("plants-warm-2")
+86c86
+< host version tool checker /dev/shm/claude/plants-warm/n1/copy-1/target/debug/xtask -> /dev/shm/claude/plants-warm/n1/copy-1/target/debug/xtask f5fc0b281b560ca6d97fb5daf443c227e284b8d3675d5a86e08d6d57ba836e8a
+---
+> host version tool checker /dev/shm/claude/plants-warm/n1/copy-2/target/debug/xtask -> /dev/shm/claude/plants-warm/n1/copy-2/target/debug/xtask 58f815045743c30638199a4970bb5e1477a3da1f86a0b6715d83d546ab09b09f
+2486,2497c2486,2497
+< probes probe tools/hottext/probes/p_cat.c 0bd1a4c0bdb7be295b7dfc050a190d5e4b519867bd6aaca8e94518b1061ba944
+< probes probe tools/hottext/probes/p_cold.c c10ff2732ad0156316ee3375e07ff17c4778de868c8149cad765b11daeab9255
+< probes probe tools/hottext/probes/p_fmt.c 0a3beae1bbecd93dc77952bdea88ecb929994582d89d4d2a8cbab1e0a0a271c8
+< probes probe tools/hottext/probes/p_fork.c 9425a509f9ab52a825881aa8d803d7787729ccc0c106f309cfaf766a3a719b2a
+< probes probe tools/hottext/probes/p_loc.c 7bf854f71283f8163ac5f0ef35e3299413c3e007e2f9a1c7cfd8824418d6aede
+< probes probe tools/hottext/probes/p_locuse.c 150856586c5c63e8b0928025b2d41d988353fcf625674653993fb7fdb78273d8
+< probes probe tools/hottext/probes/p_nss.c f76c770031ee1dd28f5342824be15fb0b5bf2efa0eccb81513ea699d3dc3a54a
+< probes probe tools/hottext/probes/p_puts.c b5a89198bf730440ed2bd3751e29de54747d9e2965408db465eb5a6962a04e10
+< probes probe tools/hottext/probes/p_str.c 1dae0dc9890d7a256f0c95df8f944e3dc0b6a1209529ac27cd52848150368c5e
+< probes probe tools/hottext/probes/p_strlazy.c 5fddcc03d0dfab262e2c1bb41a905d2920d54ee08237678014d01032a1aa100b
+< probes probe tools/hottext/probes/p_true.c 04dc82d93f9ef1cef16bf545c551c11e5611f37aff8ff96483a8a567322f7cda
+< probes probe crates/core/tests/oracle/page_faults.c fdd1c8203fdb985f6ed348274ba164e15e56a4af7e344ebe86545ebb2e34ec86
+---
+> probes probe tools/hottext/probes/p_cat.c 57bd697d491bbac9f25914fed7b2a06517df96d8f79f62702c5674363ce675e9
+> probes probe tools/hottext/probes/p_cold.c 98378e04a5b54158e6b1e09665d3b8801903f0bce85dfbf6cf8ee4d3e900cca5
+> probes probe tools/hottext/probes/p_fmt.c 9d2ccd6b1467e10d784948228c2864d9e6bf354d284a0909e3a79a3e1cb330d9
+> probes probe tools/hottext/probes/p_fork.c f62ecac84eb4f02094257c51d528fa66c3be1ed6e5f333cb017ed1b3ae0c2108
+> probes probe tools/hottext/probes/p_loc.c 567e532a548efc66dd28867c14124d81ee41d7ccb22e3b134627e538e3f4384a
+> probes probe tools/hottext/probes/p_locuse.c 32394505f1b83aa1d3547e62b322fb92aebba5f020249d21792525ba49d87c31
+> probes probe tools/hottext/probes/p_nss.c 55debd86e881ecedbe330f5fd45e6d3f1f7589c644767b7ec9b99ec662993a04
+> probes probe tools/hottext/probes/p_puts.c 0b98b7be24040d3000d932f649c25893f799b1fd89436b573c42f586927fe609
+> probes probe tools/hottext/probes/p_str.c 48672d95ab7a7a3b1dc4946240a45c052597f224cbcba887755f3d9c3d573113
+> probes probe tools/hottext/probes/p_strlazy.c 232b1c1f7293381d81955942300947daee771d207d7db87b3fd710d65d982fa8
+> probes probe tools/hottext/probes/p_true.c 1ac6dbc08d76cee7f1e3598fe5eaed2b01f7daabb331db2288ec60cfec7f09c5
+> probes probe crates/core/tests/oracle/page_faults.c a104bd87d1a2abfd50dfadc994c6532f92a27eaaadeee3e2b13b377eb0d968da
