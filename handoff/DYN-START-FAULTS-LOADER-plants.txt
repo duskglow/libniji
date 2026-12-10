@@ -7,3 +7,6 @@ rseq-word-value | crates/boundary/src/ld/entry.rs | lit:mem.set_word(at, 0, 0); 
 # equivalent in behaviour (the same paths, from a mapping): its effect is the fault count, measured in the counts job.
 # plants-2 (superseded): store-overlaps-views (arena base) and rseq-word-not-zero (rseq_cs = 1) SURVIVED: the program
 # view's first bytes are not read again after link, and rseq_cs is read only on preemption, which short tests rarely meet.
+# cargo xtask plants results, job dyn-start-faults-loader-plants-3 (2 plants: 1 CAUGHT, 0 SURVIVED, 1 EQUIVALENT):
+# store-overlaps-last-view: CAUGHT, caught by preload preload_interposes_and_reaches_next
+# rseq-word-value: EQUIVALENT
