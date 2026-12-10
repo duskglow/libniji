@@ -2,6 +2,9 @@
 //! formatted and wide I/O, diagnostics, the environment, locales, language packs, time formatting
 //! and zones, iconv. Each module is one former `*_products` target, unchanged; its tests are
 //! `<module>::<name>` (`xtask/src/products_area.rs` maps them).
+// Each module includes the support helpers it needs by path, as it did as a target of its own, so a module is
+// unchanged by the move and `affected` maps a helper to the modules that include it; the copies are the price.
+#![allow(clippy::duplicate_mod)]
 mod argp_products;
 mod diag_products;
 mod env_contract_products;
