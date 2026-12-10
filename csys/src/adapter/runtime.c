@@ -129,6 +129,24 @@ void niji_link_alloc_family(volatile uintptr_t w[6]) {
     w[5] = (uintptr_t)&free;
 }
 
+/* The library's own definitions of the four, by the names `cargo xtask so` gives them in libc.a
+ * (`__niji_libc_<name>`, strong, beside the weak `<name>` a program's definition overrides; D-X.14).
+ * Weak references: they pull no archive member, and outside libc.a (libc.so.6) they are 0. */
+extern const char niji_own_malloc[] __asm__("__niji_libc_malloc") __attribute__((weak, visibility("hidden")));
+extern const char niji_own_calloc[] __asm__("__niji_libc_calloc") __attribute__((weak, visibility("hidden")));
+extern const char niji_own_realloc[] __asm__("__niji_libc_realloc") __attribute__((weak, visibility("hidden")));
+extern const char niji_own_free[] __asm__("__niji_libc_free") __attribute__((weak, visibility("hidden")));
+
+/* A static program (libc.a; `caller_alloc::family_replaced_static`, ruling #7583): nonzero when
+ * `malloc`, `calloc`, `realloc` or `free` is not the library's own definition, i.e. the program
+ * defines it (its strong definition overrode libc.a's weak one at link time). Each address is a
+ * link-time constant (`lea`): no GOT entry stays in the program (D-X.140). Without libc.a's own
+ * names (another build of the archive) the answer is no, as before the names existed. */
+int niji_link_family_replaced_static(void) {
+    return niji_own_malloc != 0 && (((uintptr_t)&malloc ^ (uintptr_t)niji_own_malloc) | ((uintptr_t)&calloc ^ (uintptr_t)niji_own_calloc) |
+            ((uintptr_t)&realloc ^ (uintptr_t)niji_own_realloc) | ((uintptr_t)&free ^ (uintptr_t)niji_own_free)) != 0;
+}
+
 extern const char niji_eh_frame_start[] __attribute__((weak, visibility("hidden")));
 static const uint32_t niji_eh_frame_end __attribute__((section(".eh_frame.niji_end"), aligned(4))) = 0;
 

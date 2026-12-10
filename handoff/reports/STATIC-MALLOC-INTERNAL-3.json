@@ -1,0 +1,13 @@
+{"task": "STATIC-MALLOC-INTERNAL-3",
+ "result": "Fixed the release layout red WINDOW-BIN-BYTES of the deferred static route decision: the closed allocation path settles the route and retries the fast path, so rust_alloc_gated (1286 B) left the start-up trace; 13/13 layout contracts hold, plants 3/3; gate pending; startup_instr_c not measured on this head",
+ "branch": "task/static-malloc-internal-3",
+ "head": "7e9212750",
+ "jobs": [{"host": "keke", "label": "static-malloc-internal-3-gate2"},
+          {"host": "keke", "label": "static-malloc-internal-3-plants2"},
+          {"host": "keke", "label": "static-malloc-internal-3-bench2"}],
+ "rulings": [],
+ "informational": ["startup_instr_c (CI limit 2237) not measured on 7e9212750: the deadline left no room for a counts job after the gate; the CI instr job checks it. Leg 1 measured the deferred decision at +2 over the merge base (startup-pair)."],
+ "refused": [],
+ "impact": [{"kind": "size", "what": "release layout window bin 0 (start-up) bytes", "before": 64299, "after": 60455, "unit": "bytes", "measured": true},
+            {"kind": "correctness", "what": "release layout contract WINDOW-BIN-BYTES, mode tool windows", "before": 3, "after": 2, "unit": "windows", "measured": true},
+            {"kind": "correctness", "what": "a static program that replaces malloc gets libc.a's internal allocations (ruling #7583), decided when first needed", "before": null, "after": null, "unit": null, "measured": true}]}

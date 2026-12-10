@@ -1,0 +1,11 @@
+{"task": "STATIC-MALLOC-INTERNAL",
+ "result": "Premise confirmed and fixed under #7583: a static program that defines malloc/calloc/realloc/free now gets libc.a's own allocations (opendir 0 -> 3 calls routed); caller-owned results already matched the reference; no foreign frees; conformance x_internal_alloc_static pins it",
+ "branch": "task/static-malloc-internal", "head": "d91502049",
+ "jobs": [{"host": "keke", "label": "static-malloc-internal-gate"}, {"host": "keke", "label": "static-malloc-internal-plants"},
+          {"host": "keke", "label": "static-malloc-internal-probe"}],
+ "rulings": [{"item": "Static start-up cost of the route decision (one C call and four address compares per static process start; not counted)", "recommendation": "Accept: ruling #7583 routes static programs like dynamic ones; if startup_instr_c must stay flat, ask for a counts story"}],
+ "informational": ["Gate (static-malloc-internal-gate) ran on code head 5fcef20db; later commits change only handoff files and records/decisions/D-X/D-X.156.toml; precheck on d91502049 green (rc 0)", "precheck: the jobs were 'not judged' (no ~/logs/.tested record for the labels)", "the tracked docs/differences-from-glibc.md and plan/07-decisions view are train-owned: records-gen renders the amended fragment and record on the train"],
+ "refused": [],
+ "impact": [{"kind": "correctness", "what": "static program with its own malloc family: library-internal allocations routed (opendir calls seen by the family)", "before": 0, "after": 3, "unit": "calls", "measured": true},
+            {"kind": "coverage", "what": "conformance x_internal_alloc_static, 3 plants caught", "before": null, "after": 3, "unit": "plants", "measured": true},
+            {"kind": "cost", "what": "static start-up: route decision (C call + 4 compares)", "before": null, "after": null, "unit": "instr/start", "measured": false}]}
