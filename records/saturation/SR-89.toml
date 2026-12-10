@@ -1,0 +1,13 @@
+id = "SR-89"
+section = "4"
+row = "Size classes from 1 to 4 KiB: eight per doubling instead of four (design C of HEAP-DESIGN-ANALYSIS; HEAP-CLASSES-1K-4K, 2026-12-09)"
+now = "not adopted; four classes per doubling stay above 1 KiB (56 classes, D-3.26)"
+limit = "every class adds a line to each thread's cache: 64 classes take the cache from 3968 to 4480 bytes, so a process's first two caches span three pages instead of two (+2 faults per process)"
+reason_class = "footprint (per-process pages)"
+basis = "M"
+source = "HEAP-CLASSES-1K-4K"
+tried = "NEGATIVE: 1152 to 4096 in steps of an eighth (64 classes, the free path's masked-table cap), `CACHE_WORDS` 496 to 560; Zen 1 build host, same host and inputs for both sides, base and variant on the HEAP-RELEASE-EMPTY head. Decision rule stated first: adopt only if no workload-kit row gets more faults and the fill rows improve. Kits (`validation/wl_kits.sh`, 29 workloads, static and dynamic, medians of 5): 53 of 58 rows have more faults, almost all +2 per process started (printf-loop: 20000 starts, +40030 static and +40109 dynamic; cut-tr-uniq: 3 starts, +6; du: 10 starts, +21 static); `ls -lR` and `ls -l` (10 starts) +30 and +31, about +1 per start more than that; instructions:u within 0.995 to 1.0004 of base on every row; task-clock advisory and mixed (unbooked host). Probe (hp.c fill modes, 4 MiB of one size, faults stock / base / variant): 2100 B 1037 / 1268 / 1148 (1.22x to 1.11x of stock), 1100 B 1050 / 1211 / 1091, 1300 B 1040 / 1230 / 1127, 2700 B 1038 / 1185 / 1086, 3300 B 1035 / 1130 / 1060, 3700 B 1034 / 1148 / 1084, 1900 B 1042 / 1119 / 1056; sizes whose class does not change +2; one block of each of 12 to 45 sizes +3 or +4; 20000 live blocks of 16 to 4016 B replaced 200000 times +194 faults (11735 to 11929) with 14% fewer instructions:u (162.5M to 140.3M). The fill rows improve but kit rows get more faults: not adopted. Not tried: a cache layout that keeps the per-process page count (the new class lines in a page only touched when they are used); that removes the +2 per process, but `ls` (+1 per start beyond it) and the mixed-size churn (+194) show a per-class cost as well"
+flag = "none"
+status = "active"
+body = '''
+'''
