@@ -25,3 +25,16 @@ after in ~/work/CLIPPY-MSRV-195/after.
 - Follow-up story: adopt `as_chunks` at the 108 sites, crate by crate, remove the two allows; check counts for
   memref/hot/startup rows (ld and boundary have start-up paths). Sites list: mei:~/work/CLIPPY-MSRV-195/chunks.txt.
 - Do not redo: rt hand fixes; the WIP re-application.
+
+## Counts so far (cbench_memref part of clippy-msrv-195-counts vs clippy-msrv-195-counts-base on next, --runs 1)
+117 rows compared, 234 libniji instruction cells: 215 within 2 instr, 1 lower (memcpy_64k static 91.0 -> 84.8),
+18 higher: memset_64k dynamic 38.9 -> 44.3; +2.5..+6.4 instr/op on 4k/64k string rows (strcasestr_hit_4k, wcsstr_*_4k,
+memmove/memcmp/memchr/strlen/strnlen/rawmemchr_64k, static and dynamic). cbench_hot, cbench_startup and
+hot_text_products had not finished at hand-back (the job ran on, results in ~/work/CLIPPY-MSRV-195/after on mei).
+
+## EXACT NEXT STEP
+1. Read ~/logs/clippy-msrv-195-counts.log and ~/work/CLIPPY-MSRV-195/{base,after}/ (counters-*.tsv, COUNT lines,
+   layout-bins.tsv) for the hot/startup rows and the start-up bins.
+2. Repeat both count runs (cargo xtask bench --counters-only --count-runs 5 --only cbench_memref) to tell noise
+   from cost; suspects are the mem crate edits of commit 1 (WIP as_chunks in find_u8/compare_u8 paths).
+3. Any row that stays higher: revert that site and `#[allow(clippy::<lint>)]` it locally with a one-line reason.

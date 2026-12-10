@@ -1,6 +1,6 @@
 {
   "task": "CLIPPY-MSRV-195",
-  "result": "clippy msrv 1.95.0 (matches rust-version): rt hand-fixed, 115 files autofixed, chunks_exact_to_as_chunks allowed workspace-wide (108 sites) as a follow-up",
+  "result": "INCOMPLETE: clippy msrv 1.95.0 (matches rust-version): rt hand-fixed, 115 files autofixed, chunks_exact_to_as_chunks allowed workspace-wide (108 sites) as a follow-up; 18 memref instruction cells rose (+2.5..+6.4/op), not yet explained",
   "branch": "task/clippy-msrv-195",
   "head": "b98834ca4",
   "jobs": [
@@ -18,6 +18,7 @@
   "refused": [],
   "impact": [
     {"kind": "tooling", "what": "clippy config warning per crate (#9093) gone; msrv 1.95.0 idioms adopted except as_chunks", "before": null, "after": null, "unit": null, "measured": true},
-    {"kind": "perf", "what": "cbench_memref/cbench_hot/cbench_startup libniji instructions and hot_text_products counts", "before": null, "after": null, "unit": "instr", "measured": false}
+    {"kind": "perf", "what": "memset_64k libniji dynamic instr/op (one of 18 cbench_memref cells that rose; 215 unchanged, 1 lower; hot/startup not finished)", "before": 38.9, "after": 44.3, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "memcpy_64k libniji static instr/op", "before": 91.0, "after": 84.8, "unit": "instr", "measured": true}
   ]
 }
