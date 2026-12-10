@@ -1,0 +1,6 @@
+# HEAP-RELEASE-EMPTY-3 plants (cargo xtask plants): the start-up wiring of the heap tunables after the move into one
+# cold reader: the kept count not applied, perturbation's value dropped, the one GLIBC_TUNABLES read not passed on;
+# the inline attribute on the scanner wrapper is a cost property, proven by the start-up counts (startup-pair), not a plant.
+no-keep-wire | crates/boundary/src/heap.rs | lit:        HEAP.set_keep_empty(n); ==>         let _ = n; | cargo test -q -p niji --test s03_memory_clauses d3_33_keep_empty_tunable_at_start | msg:s03_keep_empty_tunable
+no-perturb-wire | crates/boundary/src/heap.rs | lit:    niji::config::Tunables::malloc_perturb(text, secure) ==>     niji::config::Tunables::malloc_perturb(b"", secure) | cargo test -q -p niji --test s03_memory_clauses s3_2_c_1_perturb | msg:s03_perturb_tunable
+no-read-passed | crates/boundary/src/runtime.rs | lit:perturb_from_start(tunables_value.and_then( ==> perturb_from_start(tunables_value.and(None::<usize>).and_then( | cargo test -q -p niji --test s03_memory_clauses d3_33_keep_empty_tunable_at_start | msg:s03_keep_empty_tunable

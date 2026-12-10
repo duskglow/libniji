@@ -1352,14 +1352,20 @@ pub fn perturb_from_start(tunable: Option<u8>) {
     }
 }
 
-/// The heap's kept empty slabs per shard from the tunable `niji.malloc.keep_empty_slabs`
-/// (D-3.33; unset or a secure process: the default). Inlined into both instances of
-/// `runtime::start`, as [`perturb_from_start`].
-#[inline(always)]
-pub fn keep_empty_from_start(tunable: Option<usize>) {
-    if let Some(n) = tunable {
+/// The C heap's tunables at start-up, from the value of `GLIBC_TUNABLES` at `value` (an
+/// environment entry's value address): sets the kept empty slabs per shard from
+/// `niji.malloc.keep_empty_slabs` (D-3.33; a secure process keeps the default) and answers
+/// `glibc.malloc.perturb` for [`perturb_from_start`]. Cold and out of line, so a process
+/// without `GLIBC_TUNABLES` pays one test for both: a second reader inlined into
+/// `runtime::start` cost every start an out-of-line environment scan (HEAP-RELEASE-EMPTY-3).
+#[cold]
+#[inline(never)]
+pub fn tunables_from_start(value: usize, secure: bool) -> Option<u8> {
+    let text = crate::strz::env_value(value);
+    if let Some(n) = niji::config::Tunables::malloc_keep_empty_slabs(text, secure) {
         HEAP.set_keep_empty(n);
     }
+    niji::config::Tunables::malloc_perturb(text, secure)
 }
 
 /// Text written to a stream a line at a time (`malloc_stats`, `malloc_info`), without
