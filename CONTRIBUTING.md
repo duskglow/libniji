@@ -76,6 +76,8 @@ cargo xtask test      # the full test gate (long); math sweep shards with unchan
                       # and recomputes the oracle's stored values (D-10.131; NIJI_NO_ORACLE_VALUES=1: only that)
 cargo xtask affected --list   # only the tests your change can reach (--tier direct, the default)
 cargo xtask affected --run    # run them (--list or --run is required: without either, exit 2)
+cargo xtask affected --run --repeat 20 [--only <target>]   # a flake check: builds once, runs the tests
+                      # 20 times, prints each run's result and `repeat: P of 20 runs passed` (FULL: refused)
 cargo xtask clippy            # must be clean (workspace, all targets, -D warnings)
 cargo xtask static            # static policy checks
 ```

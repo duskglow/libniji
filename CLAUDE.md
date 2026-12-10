@@ -55,6 +55,7 @@ cargo xtask stubs            # regenerate test stubs and spec/clauses.tsv from t
 cargo xtask so               # build libc.a, libc.so.6, ld.so, crt files, utilities into target/niji/
 cargo xtask affected --list  # tests your change can reach (direct tier); pass --base origin/next
 cargo xtask affected --run   # run them (no mode given: usage, exit 2)
+cargo xtask affected --run --repeat 20 --only <target>   # flake check: builds once, runs 20 times
 cargo xtask clippy           # workspace, all targets, -D warnings: must be clean
 cargo xtask static           # policy checks (unsafe audit, traceability, compat ids, ...)
 cargo xtask precheck --jobs <labels> --head <sha>   # every cheap hand-back check; red = NOT READY

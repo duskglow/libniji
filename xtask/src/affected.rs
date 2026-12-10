@@ -15,6 +15,12 @@
 //! git query with an explicit list (used by the unit tests and to
 //! ask "what would a change in X select?" without making it).
 //!
+//! `--run --repeat N` (REPEAT-BUILD-ONCE; a flake check): run 1 is the whole `--run`; runs 2..N rerun only the selected
+//! tests, on the products run 1 built (no prechecks, stubs, policy checks, clippy or products build). Each run's
+//! result is printed with its number, then `repeat: P of N runs passed`; a failed run fails the command and is named.
+//! Run 1 logs to `target/affected.log`, run k to `target/affected.run<k>.log`. A selection escalated to FULL is
+//! refused (its `cargo xtask test` builds the products itself): repeat named targets with `--only`.
+//!
 //! # Rules, in order of precedence
 //!
 //! 1. ESCALATE TO FULL (everything: the workspace clippy and `cargo xtask test`): `csys/` (but
@@ -4945,15 +4951,19 @@ fn summary(log: &str) -> String {
     out
 }
 
-fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) -> Result<(), String> {
+fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool, run: usize) -> Result<(), String> {
     let started = Instant::now();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let log = root.join("target").join("affected.log");
+    let log = root.join("target").join(run_log_name(run));
     let _ = fs::create_dir_all(root.join("target"));
     let _ = fs::remove_file(&log);
     let mut ok = true;
     let mut skipped: Vec<String> = Vec::new();
-    run_prechecks_or_stop(root, &log, sel)?;
+    // REPEAT-BUILD-ONCE: a later run of `--repeat` reruns the tests only; run 1 ran the checks and built the products.
+    let rerun = !checks_in_run(run);
+    if !rerun {
+        run_prechecks_or_stop(root, &log, sel)?;
+    }
     if !sel.full.is_empty() {
         println!("escalated to FULL: running the workspace clippy and `cargo xtask test`");
         // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those `cargo xtask test` wrote
@@ -4983,6 +4993,8 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
     } else {
         if sel.only {
             println!("ONLY mode: the named binaries, no stubs, policy checks or clippy. NOT A GATE.");
+        } else if rerun {
+            println!("repeat run {run}: the selected tests only (run 1 ran the stubs, policy checks and clippy)");
         } else {
             ok &= check_logged(&log, "stubs", crate::spec::stubs(root, false)).is_ok();
             // Each check on its own, so the log names every one that failed (TOOLS-9: a summary said "static checks
@@ -4994,7 +5006,7 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
                 ok &= check_logged(&log, "K5 (ffi.rs and niji_csys.h agree)", crate::csys::machine_decls_match(root)).is_ok();
             }
         }
-        if !sel.clippy.is_empty() {
+        if !rerun && !sel.clippy.is_empty() {
             // The workspace, as the gate runs it: per-package feature unification differs and
             // would report (or hide) lints the gate does not. Incremental, so cheap.
             let mut cmd = Command::new(&cargo);
@@ -5027,6 +5039,10 @@ fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool) 
         let second = |c: &str, ts: &[&str]| second_pass(interpose, c, ts);
         // The native pass runs on the products.
         let products = builds_products(root, repo, sel, per.iter().any(|(c, ts)| second(c, ts)));
+        if products && rerun {
+            println!("products: reusing the build of run 1 (repeat run {run} builds nothing)");
+        }
+        let products = builds_in_run(run, products);
         // AFFECTED-LAYOUT-ROWS-2: the products build, the xtask tests and the crates' test passes are the steps of one
         // bounded run (`run_steps`): a step starts when the steps it needs have ended, up to `step_slots` at a time
         // (memory and free CPUs); each step's output is printed and logged in one piece, in this order.
@@ -5989,7 +6005,7 @@ fn default_base(env: Option<String>) -> String {
 /// XTASK-AFFECTED-EXPLICIT: the one line printed (exit 2) when `affected` is given neither `--list` nor `--run`. There is
 /// no default mode: a gate that ran `cargo xtask affected` without `--run` used to list the selection, run nothing and
 /// exit 0, a green gate that tested nothing.
-pub const USAGE: &str = "usage: cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports]  or  affected --replay <records> [--tier direct|wide|full]  or  affected --reverse (--failed <test-id>... | --failed-from <log>) --branch <name>=<file-list>... [--tier direct|wide|full]; --list prints the selection, --run runs it, one of them is required (but with --replay or --reverse); --help explains --reverse";
+pub const USAGE: &str = "usage: cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] [--repeat <n>]  or  affected --replay <records> [--tier direct|wide|full]  or  affected --reverse (--failed <test-id>... | --failed-from <log>) --branch <name>=<file-list>... [--tier direct|wide|full]; --list prints the selection, --run runs it, one of them is required (but with --replay or --reverse); --repeat <n> with --run builds once and runs the tests n times; --help explains --reverse";
 
 /// `affected --help`: the `--reverse` interface (XTASK-AFFECTED-REVERSE), printed after [`USAGE`].
 pub const REVERSE_HELP: &str = "\
@@ -6040,6 +6056,8 @@ struct Opts {
     failed: Vec<String>,
     failed_from: Option<String>,
     branches: Vec<(String, String)>,
+    /// `--repeat N` (REPEAT-BUILD-ONCE): run the selection N times, building once.
+    repeat: Option<usize>,
     help: bool,
 }
 
@@ -6062,7 +6080,7 @@ fn list_values<'a>(it: &mut std::slice::Iter<'a, String>) -> Vec<String> {
 }
 
 fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
-    let mut o = Opts { base: default_base, mode: None, with_exports: false, files: None, only: None, tier: Tier::Direct, replay_file: None, reverse: false, failed: Vec::new(), failed_from: None, branches: Vec::new(), help: false };
+    let mut o = Opts { base: default_base, mode: None, with_exports: false, files: None, only: None, tier: Tier::Direct, replay_file: None, reverse: false, failed: Vec::new(), failed_from: None, branches: Vec::new(), repeat: None, help: false };
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -6089,6 +6107,10 @@ fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
                 o.mode = Some(m);
             }
             "--with-exports" => o.with_exports = true,
+            "--repeat" => {
+                let n = it.next().ok_or("--repeat needs a count")?;
+                o.repeat = Some(n.parse::<usize>().ok().filter(|n| (1..=MAX_REPEAT).contains(n)).ok_or(format!("--repeat `{n}`: want a count from 1 to {MAX_REPEAT}"))?);
+            }
             "--only" => o.only = Some(it.next().ok_or("--only needs a list: <target>[,crate::target][,conformance:<program>][,lib:<crate>][,xtask]")?.clone()),
             "--files" => o.files = Some(list_values(&mut it)),
             other => return Err(format!("unknown argument `{other}` ({USAGE})")),
@@ -6103,6 +6125,9 @@ fn parse_args(args: &[String], default_base: String) -> Result<Opts, String> {
         }
     } else if !o.failed.is_empty() || o.failed_from.is_some() || !o.branches.is_empty() {
         return Err("--failed, --failed-from and --branch need --reverse".into());
+    }
+    if o.repeat.is_some() && (o.mode != Some(Mode::Run) || o.reverse || o.replay_file.is_some()) {
+        return Err("--repeat reruns a --run: give --run (not --list, --replay or --reverse)".into());
     }
     Ok(o)
 }
@@ -6182,8 +6207,9 @@ pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
     }
 }
 
-/// Runs a selection: `run_selection`, or a recorder in the unit tests.
-type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool) -> Result<(), String> + 'a;
+/// Runs a selection: `run_selection`, or a recorder in the unit tests. The last argument is the run's number (1-based;
+/// above 1 only under `--repeat`, where a later run builds nothing).
+type Runner<'a> = dyn FnMut(&Path, &Repo, &Selection, bool, usize) -> Result<(), String> + 'a;
 
 /// The work of one `affected` command; `runner` runs a selection when the mode is `--run`.
 fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result<(), String> {
@@ -6217,12 +6243,58 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
         let repo = Repo::load(root);
         let sel = select_only(&repo, list)?;
         print_selection(&repo, &[], &sel);
-        return if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) };
+        return if mode == Mode::Run { run_repeated(o.repeat, &sel, &mut |run| runner(root, &repo, &sel, o.with_exports, run)) } else { Ok(()) };
     }
     let (repo, files, sel) = base_selection(root, o, None)?;
     println!("tier: {tier:?} (per-fix gates: direct; the landing gate runs everything)");
     print_selection(&repo, &files, &sel);
-    if mode == Mode::Run { runner(root, &repo, &sel, o.with_exports) } else { Ok(()) }
+    if mode == Mode::Run { run_repeated(o.repeat, &sel, &mut |run| runner(root, &repo, &sel, o.with_exports, run)) } else { Ok(()) }
+}
+
+/// REPEAT-BUILD-ONCE: the most runs one `--repeat` takes (a flake check of 1000 runs fits; a typo of 10^6 does not).
+const MAX_REPEAT: usize = 100_000;
+
+/// REPEAT-BUILD-ONCE: the log of run `run` under `target/`: `affected.log` for the first (or only) run, so every reader
+/// of that log is unchanged, `affected.run<k>.log` for a later run of `--repeat`.
+fn run_log_name(run: usize) -> String {
+    if run <= 1 { "affected.log".into() } else { format!("affected.run{run}.log") }
+}
+
+/// REPEAT-BUILD-ONCE: whether run `run` builds the products, given that its selection needs them (`needed`): only
+/// run 1 does; a later run of `--repeat` tests on the products run 1 built.
+fn builds_in_run(run: usize, needed: bool) -> bool {
+    needed && run <= 1
+}
+
+/// REPEAT-BUILD-ONCE: whether run `run` runs the prechecks, stubs, policy checks and clippy: only run 1 (a later run
+/// of `--repeat` is the same tree; they could not give another answer).
+fn checks_in_run(run: usize) -> bool {
+    run <= 1
+}
+
+/// REPEAT-BUILD-ONCE: run a selection once (no `--repeat`: exactly as before) or `repeat` times. Run 1 is the whole
+/// `--run` (prechecks, checks, clippy, the products build and the tests); runs 2.. rerun the selected tests on the
+/// products run 1 built. Every run's result is printed with its number, then the pass count; any failed run fails the
+/// command, naming the runs. A FULL selection is refused: its step is `cargo xtask test`, which builds the products
+/// itself, so a repeat would rebuild them every run.
+fn run_repeated(repeat: Option<usize>, sel: &Selection, run: &mut dyn FnMut(usize) -> Result<(), String>) -> Result<(), String> {
+    let Some(n) = repeat else { return run(1) };
+    if !sel.full.is_empty() {
+        return Err(format!("--repeat: the selection escalated to FULL ({}); a FULL run rebuilds the products every time, so name the targets to repeat with --only", sel.full.join("; ")));
+    }
+    let mut failed = Vec::new();
+    for i in 1..=n {
+        println!("=== repeat: run {i} of {n}{}", if i == 1 { " (builds)" } else { " (reuses run 1's build)" });
+        match run(i) {
+            Ok(()) => println!("repeat: run {i} of {n}: ok"),
+            Err(e) => {
+                println!("repeat: run {i} of {n}: FAILED ({e}), log target/{}", run_log_name(i));
+                failed.push(i.to_string());
+            }
+        }
+    }
+    println!("repeat: {} of {n} runs passed{}", n - failed.len(), if failed.is_empty() { String::new() } else { format!("; failed runs: {}", failed.join(", ")) });
+    if failed.is_empty() { Ok(()) } else { Err(format!("repeat: {} of {n} runs failed (runs {})", failed.len(), failed.join(", "))) }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -6266,7 +6338,7 @@ mod tests {
             let o = opts(&["--files", "docs/plants.md", flag]).unwrap();
             let mut runs = 0;
             let mut seen_docs_note = false;
-            let mut rec = |_: &Path, _: &Repo, sel: &Selection, exports: bool| -> Result<(), String> {
+            let mut rec = |_: &Path, _: &Repo, sel: &Selection, exports: bool, _: usize| -> Result<(), String> {
                 runs += 1;
                 seen_docs_note = sel.notes.iter().any(|n| n.starts_with("docs/plants.md: docs only")) && sel.no_escalation() && !exports;
                 Ok(())
@@ -6275,9 +6347,54 @@ mod tests {
             assert_eq!(runs, want_runs, "{flag}");
             assert_eq!(seen_docs_note, want_runs == 1, "{flag}: the runner got the docs-only selection");
         }
-        let mut fail = |_: &Path, _: &Repo, _: &Selection, _: bool| -> Result<(), String> { Err("a selected test failed".into()) };
+        let mut fail = |_: &Path, _: &Repo, _: &Selection, _: bool, _: usize| -> Result<(), String> { Err("a selected test failed".into()) };
         let o = opts(&["--files", "docs/plants.md", "--run"]).unwrap();
         assert_eq!(execute(&root(), &o, Mode::Run, &mut fail).unwrap_err(), "a selected test failed");
+    }
+
+    // REPEAT-BUILD-ONCE: `--run --repeat 3` hands the selection to the runner three times, numbered 1, 2, 3 (run 1
+    // builds, the later runs reuse it: `run_selection` keys its build on the number); a failed run fails the command
+    // and is named by its number; without --repeat the runner runs once, as run 1.
+    #[test]
+    fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
+        // Trace: no spec clause (test-harness tooling; REPEAT-BUILD-ONCE).
+        for (args, want) in [(&["--files", "docs/plants.md", "--run", "--repeat", "3"][..], vec![1, 2, 3]), (&["--files", "docs/plants.md", "--run"][..], vec![1])] {
+            let o = opts(args).unwrap();
+            let mut runs = Vec::new();
+            let mut rec = |_: &Path, _: &Repo, _: &Selection, _: bool, run: usize| -> Result<(), String> {
+                runs.push(run);
+                Ok(())
+            };
+            execute(&root(), &o, Mode::Run, &mut rec).unwrap();
+            assert_eq!(runs, want, "{args:?}");
+        }
+        let o = opts(&["--only", "xtask", "--run", "--repeat", "3"]).unwrap();
+        let mut runs = Vec::new();
+        let mut second_fails = |_: &Path, _: &Repo, _: &Selection, _: bool, run: usize| -> Result<(), String> {
+            runs.push(run);
+            if run == 2 { Err("a selected test failed".into()) } else { Ok(()) }
+        };
+        let e = execute(&root(), &o, Mode::Run, &mut second_fails).unwrap_err();
+        assert_eq!(runs, [1, 2, 3], "a failed run does not stop the later ones");
+        assert_eq!(e, "repeat: 1 of 3 runs failed (runs 2)");
+        // Only run 1 writes the log every reader of `target/affected.log` reads.
+        assert_eq!((run_log_name(1).as_str(), run_log_name(2).as_str()), ("affected.log", "affected.run2.log"));
+        // What `run_selection` does in each run: run 1 builds the products a selection needs and runs the checks; the
+        // later runs build nothing and check nothing (the premise: every run rebuilt the traced products).
+        assert!(builds_in_run(1, true) && !builds_in_run(1, false) && checks_in_run(1));
+        for run in [2, 3, MAX_REPEAT] {
+            assert!(!builds_in_run(run, true) && !checks_in_run(run), "run {run} rebuilds or rechecks");
+        }
+        // A FULL selection is refused before anything runs: its `cargo xtask test` would build the products every run.
+        let o = opts(&["--files", "Cargo.lock", "--run", "--repeat", "2"]).unwrap();
+        let mut never = |_: &Path, _: &Repo, _: &Selection, _: bool, _: usize| -> Result<(), String> { panic!("a FULL selection was run under --repeat") };
+        let e = execute(&root(), &o, Mode::Run, &mut never).unwrap_err();
+        assert!(e.starts_with("--repeat: the selection escalated to FULL"), "{e}");
+        // The flag's shape: a count from 1 to MAX_REPEAT, with --run only.
+        for bad in [&["--run", "--repeat", "0"][..], &["--run", "--repeat", "x"], &["--run", "--repeat"], &["--list", "--repeat", "2"], &["--repeat", "2"], &["--replay", "r.txt", "--repeat", "2"]] {
+            assert!(opts(bad).is_err(), "{bad:?} was accepted");
+        }
+        assert_eq!(opts(&["--repeat", "5", "--run"]).unwrap().repeat, Some(5));
     }
 
     // TOOLS-7 (1): a failed step's FULL output lands in target/<name> (only that step's, not earlier steps'), and a

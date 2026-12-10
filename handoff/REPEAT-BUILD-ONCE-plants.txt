@@ -1,0 +1,13 @@
+# REPEAT-BUILD-ONCE: plants on `cargo xtask affected --run --repeat N` (xtask/src/affected.rs): run 1 builds and
+# checks, runs 2..N only rerun the tests; each run is numbered, a failed run is named, FULL is refused.
+# Run: cargo xtask plants handoff/REPEAT-BUILD-ONCE-plants.txt --dir <new-directory>
+# The revert of the fix: every run builds the products again (the premise).
+rbo-rebuild-every-run | xtask/src/affected.rs | lit:    needed && run <= 1 ==>     needed | cargo test -p xtask --bin xtask affected::tests::repeat | msg:repeat_runs_the_selection_n_times_and_names_a_failed_run \.\.\. FAILED
+# Every run reruns the prechecks, stubs, policy checks and clippy.
+rbo-recheck-every-run | xtask/src/affected.rs | lit:    run <= 1 ==>     run >= 1 | cargo test -p xtask --bin xtask affected::tests::repeat | msg:repeat_runs_the_selection_n_times_and_names_a_failed_run \.\.\. FAILED
+# The repeat is ignored: the selection runs once.
+rbo-runs-once | xtask/src/affected.rs | lit:    let Some(n) = repeat else { return run(1) }; ==>     let Some(_) = repeat else { return run(1) }; let n = 1; | cargo test -p xtask --bin xtask affected::tests::repeat | msg:repeat_runs_the_selection_n_times_and_names_a_failed_run \.\.\. FAILED
+# A failed run is not counted (the command passes with a red run).
+rbo-failure-lost | xtask/src/affected.rs | lit:                failed.push(i.to_string()); ==>                 failed.push(i.to_string()); failed.clear(); | cargo test -p xtask --bin xtask affected::tests::repeat | msg:repeat_runs_the_selection_n_times_and_names_a_failed_run \.\.\. FAILED
+# A FULL selection is repeated (its `cargo xtask test` would rebuild the products every run).
+rbo-full-repeated | xtask/src/affected.rs | lit:return Err(format!("--repeat: the selection escalated to FULL ==> let _ = Some(format!("--repeat: the selection escalated to FULL | cargo test -p xtask --bin xtask affected::tests::repeat | msg:repeat_runs_the_selection_n_times_and_names_a_failed_run \.\.\. FAILED
