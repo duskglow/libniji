@@ -8,3 +8,12 @@ data1-page | xtask/src/so.rs | lit:if data1 % 4096 != 0 { ==> if data1 % 64 != 0
 rela-skipped | xtask/src/so.rs | lit:"RELA" => targets.extend ==> "RELA_" => targets.extend | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_errors_names.*FAILED|panicked
 no-move | xtask/src/so.rs | lit:crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported)?; ==> let _ = (&so_input, &exported); | cargo xtask so | msg:dynamic relocations write into \.data
 exported-ignored | xtask/src/coldbss.rs | lit:(has_rel(&s.name) || exported.contains(&s.name[".data.".len()..])) ==> has_rel(&s.name) | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_picks.*FAILED|panicked
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# ro-picked: CAUGHT, caught by xtask coldbss::tests::relocated_data_picks_data_sections_with_relocations
+# rel-type-ignored: CAUGHT, caught by xtask coldbss::tests::relocated_data_picks_data_sections_with_relocations
+# relr-next: CAUGHT, caught by xtask so::tests::relocated_data_errors_names_relocations_into_data
+# relr-run-step: CAUGHT, caught by xtask so::tests::relr_targets_decodes_addresses_and_bitmaps
+# data1-page: CAUGHT, caught by xtask so::tests::relocated_data_errors_names_relocations_into_data
+# rela-skipped: CAUGHT, caught by xtask so::tests::relocated_data_errors_names_relocations_into_data
+# no-move: CAUGHT, caught by no test the log names
+# exported-ignored: CAUGHT, caught by xtask coldbss::tests::relocated_data_picks_data_sections_with_relocations
