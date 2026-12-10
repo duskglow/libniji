@@ -1,6 +1,6 @@
 {
  "task": "LAYOUT-BINS-VS-BASE",
- "result": "A red data bin names its start-up objects new or grown and its sections moved against next's layout-data-bins.tsv (NIJI_LAYOUT_BASE_DATA), largest growth first; every full check writes the data plan beside layout-bins.tsv (D-X.211). Ops half (CI exporting both bases) is a note: CI exports neither today.",
+ "result": "A red data bin names its start-up objects new or grown and its sections moved against next's layout-data-bins.tsv (NIJI_LAYOUT_BASE_DATA), largest growth first; every full check writes the data plan beside layout-bins.tsv (D-X.222). Ops half (CI exporting both bases) is a note: CI exports neither today.",
  "branch": "task/layout-bins-vs-base",
  "head": "3537c68f7",
  "jobs": [{"host": "keke", "label": "layout-bins-vs-base-gate-2"}, {"host": "keke", "label": "layout-bins-vs-base-gate"}, {"host": "keke", "label": "layout-bins-vs-base-plants"}, {"host": "keke", "label": "layout-bins-vs-base-unit"}],

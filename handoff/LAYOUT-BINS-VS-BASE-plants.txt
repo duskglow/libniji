@@ -1,4 +1,4 @@
-# LAYOUT-BINS-VS-BASE (D-X.211): a red data bin names its objects new or grown and its sections moved against next's data plan.
+# LAYOUT-BINS-VS-BASE (D-X.222): a red data bin names its objects new or grown and its sections moved against next's data plan.
 grown-not-named | xtask/src/binbudget.rs | lit:Some(&was) if n > was => v.push((n - was, ==> Some(&was) if n < was => v.push((was - n, | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
 new-not-named | xtask/src/binbudget.rs | lit:None => v.push((n, format!("{k} new {n}"))), ==> None => {} | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
 section-move-ignored | xtask/src/binbudget.rs | lit:Some(&was) if at > was => ==> Some(&was) if at > was + 4096 => | cargo test -p xtask --bin xtask binbudget | msg:a_red_data_bin_names_what_grew_against_the_base.*FAILED|panicked
