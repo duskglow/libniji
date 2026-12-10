@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (leg 1 of ~5)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-2 of ~5)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -47,23 +47,61 @@ Cargo.toml / Cargo.lock / xtask files to the train's FULL (bounded set here). Pl
 13 of 14 caught; area-root-none survived (with one area the unknown-file fallback selects the same set), the test now
 checks the rule's reason, and `products-area-binaries-plants-5` caught it on the final head.
 
+## Leg 2 (done, PRODUCTS-AREA-BINARIES-2, branch `task/products-area-binaries-2`): the `math` area, 12 modules, ~2.7k lines
+
+complex_f128, complex_ld_cr, complex_ld, complex, elem_f128, elem_ld, elem, exact, special_f128, special_ld, special,
+x87_nan (`_products`), from niji-math. niji-products gains dev-deps niji-math (no features) and niji-mathtools.
+
+* `skip_note::SET` (const fn over the including copy's `module_path!()`: the `_products` module, else the crate)
+  replaces `env!("CARGO_CRATE_NAME")` in verdict keys, `verdict_programs::shared_outputs` names, oracle value cache
+  names and `shard::SHARDS` (`shards_of(super::skip_note::SET)`). It equals the old target name, so every cache
+  key and shard count is unchanged (complex_ld_cr's `SHARDS == 20` compile-time check still holds).
+* `verdict_programs.rs` reaches `verdict` as `super::verdict` (it was `crate::`, the area root in an area).
+* nextest.toml: the priority terms and the special_ld/special_f128 `threads-required` override use
+  `binary_id(niji-products::math) & test(/^<module>::.../)`; `pool_matches_the_nextest_config` checks those terms.
+  `test_group_binaries` needed no change (no math binary is in a test group; leg 3's `privileged` group does).
+* longsweeps: the retry-count row runs `--test math` with `complex_f128_products::accuracy_suite_retry_count`;
+  `static_check` now reports a row whose `--test` target does not build its file (`target_mismatch`).
+* Doc paths (spec/behaviour/libm-*.md, differences.d/layout.md, D-10.21, D-10.104, libm-accuracy.tsv,
+  libm-fastpath-plants.md commands) point at `crates/products/tests/math/`. Generated views
+  (differences-from-glibc.md, plan/07-decisions, codemap) are the train's to regenerate.
+* Selection checked with `affected --list --files`: a math module selects itself, `math/main.rs` all 12,
+  `crates/math/tests/support/shard.rs` the 5 including modules, `oracle/special_diff.c` `special_products` by path,
+  `crates/ld/src/init.rs` no math module (the loader test now counts the math area as a math suite).
+* Run time at opt-level 0 (decision rule: the area's per-module test seconds within 1.1x of opt-level 2 before):
+  jobs `products-area-binaries-2-mathbefore` (12 niji-math targets at O2, cold caches) and `-mathafter` (math area at
+  O0, `NIJI_NO_VERDICT_CACHE=1`), shiki, nextest durations: 2642 -> 1702 test-s, the heavy modules 0.57-0.80x
+  (the oracle runs in niji-mathtools at O3 and in the C programs), the five sub-10 s modules +0.1-0.3 s each. Wall
+  time on a shared host, used only to show no slowdown, not claimed as a gain.
+* Counts (job `products-area-binaries-2-counts`, shiki, same unit-second method): see the report json and the table
+  below.
+
+Leg 2 counts (shiki, the host also ran this story's gate and plants; NOT comparable with leg 1's keke table, the
+last leg does the same-host before/after on next). `counts.sh` and `units.py` (the parse of this cargo's timing
+format: `mode` is now "todo" and the target is in the unit's text) are in the -2 scratch directory.
+
+| scenario (after leg 2, 44 products test binaries) | products units | unit-s | wall |
+|---|---|---|---|
+| cold | 45 | 608.1 (math area 23.4, text area 30.3) | 466.8 s |
+| one text file touched (getopt) | 1 | 3.6 / 3.5 | 5.5 / 4.8 s |
+| one math file touched (elem) | 1 | 5.8 | 8.2 s |
+| `support/oracle.rs` touched | 32 | 57.7 (math 8.6, text 6.7) | 11.1 s |
+| `crates/core/src/lib.rs` touched | 44 | 63.6 | 51.2 s |
+
+Slower: a one-file math edit rebuilds the 2.7k-line area (5.8 unit-s, 8.2 s wall); before, one ~200-line target.
+Faster: the 12 math targets were 12 units of every helper and library change, now one.
+
 ## Open questions
 
-* RULING NEEDED (owner/coordinator, cheap): the `text` area has 20 modules / 2.2k lines and its one-file edit costs
-  3.9 s; -2's table says ~1.2 s per 1000 lines, so 1.5k-line areas would give ~2.5 s at one more link each.
-  Recommendation: keep ~2.5k-line areas as briefed (the net is what the ruling asks for).
+* Resolved (#10310): keep ~2.5k-line areas; report the full net table at the last leg.
 * `test_uses_products(krate, "text")` (plants' judge of `cargo test -p niji-products --test text`) finds no target
   by an area name, so it answers "may use products" (conservative: the plants tool rebuilds the products). Route it
   through `products_area` in leg 2 (`modules_of(area)`, any module `products`).
 
 ## Next legs (one area each; keep next green at every push)
 
-2. `math` (12 niji-math files, 2.7k lines): replace `env!("CARGO_CRATE_NAME")` (verdict keys, `shard.rs`
-   `shards_of`, oracle_values names) by the module name (`module_path!()`'s `_products` component, as skip_note
-   does); rewrite nextest.toml's priority and `threads-required` entries to `binary_id(niji-products::math) &
-   test(/^special_ld_products::.../)`; `affected::test_group_binaries` must then read `binary_id(..)` terms;
-   `longsweeps.rs` path; `pool_matches_the_nextest_config`; `CARGO_MANIFEST_DIR/tests/<file>.rs` -> module paths.
-3. `system` (the nextest `privileged` group: admin, aio, catalogs, dns, fstree, mntent, netdb, noproc, nscache,
+2. `math`: done (leg 2 above).
+3. `system` (the nextest `privileged` group (here `affected::test_group_binaries` must read `binary_id(..) & test(..)` terms): admin, aio, catalogs, dns, fstree, mntent, netdb, noproc, nscache,
    patterns, posixipc, process, syslog, terminals, users; ~3.5k lines, maybe two areas): the group filter becomes
    `binary_id(niji-products::system)`; noproc's `crate::scratch` path (PRODUCTS-ONE-BINARY note) needs a module
    scratch.
@@ -71,7 +109,8 @@ checks the rule's reason, and `products-area-binaries-plants-5` caught it on the
    keys become `(niji-products, m)` (`nextest_term` already maps PASS2 terms); tools/hottext, validation/wl_lock*.
 5. `runtime` (crt, cxx_throw, forced_unwind, backtrace, gmon, thread_db, libmvec, sonames, deb_symbols,
    legacy_default, timers, gai_*, hostconf_*, digits_dots, netaddr, ns_parse, iconv_codespace, failinject) and the
-   final before/after table on next with the warm gate wall time (brief step 3).
+   final before/after table on next with the warm gate wall time (brief step 3). Also route the plants judge
+   (`test_uses_products` / `test_target_dirs`) through `products_area` for an area name (still open, see above).
 
 ## Do not redo
 
