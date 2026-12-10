@@ -5,7 +5,7 @@ rel-type-ignored | xtask/src/coldbss.rs | lit:(r.kind == SHT_REL && r.name ==> (
 relr-next | xtask/src/so.rs | lit:next = w.wrapping_add(8); ==> next = w; | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relr_targets_decodes.*FAILED|panicked
 relr-run-step | xtask/src/so.rs | lit:next = next.wrapping_add(63 * 8); ==> next = next.wrapping_add(64 * 8); | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relr_targets_decodes.*FAILED|panicked
 data1-page | xtask/src/so.rs | lit:if data1 % 4096 != 0 { ==> if data1 % 64 != 0 { | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_errors_names.*FAILED|panicked
-rela-skipped | xtask/src/so.rs | lit:"RELA" => targets.extend ==> "RELA_" => targets.extend | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_errors_names.*FAILED|panicked
+rela-skipped | xtask/src/so.rs | lit:"RELA" => { let w ==> "RELA_" => { let w | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_errors_names.*FAILED|panicked
 no-move | xtask/src/so.rs | lit:crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported)?; ==> let _ = (&so_input, &exported); | cargo xtask so | msg:dynamic relocations write into \.data
 exported-ignored | xtask/src/coldbss.rs | lit:(has_rel(&s.name) || exported.contains(&s.name[".data.".len()..])) ==> has_rel(&s.name) | cargo test -p xtask --bin xtask -- relocated_data relr_targets | msg:relocated_data_picks.*FAILED|panicked
 # cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):

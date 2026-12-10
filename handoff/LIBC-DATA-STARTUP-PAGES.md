@@ -98,8 +98,8 @@ Measure with `meas.sh` (mei:~/work/libc-data-startup-pages/; base kit ~/wl/kit/<
 
 ## Jobs (mei)
 
-* Final head 755c47184: `libc-data-startup-pages-gate-3` (`cargo xtask affected --run`, then the start-up checks
+* Final code head (MSRV-safe relocation-table reads): `libc-data-startup-pages-gate-4` (`cargo xtask affected --run`, then the start-up checks
   `cargo xtask test` and `NIJI_FULL_PROFILE=1` so + hot_text_products, then `meas.sh` on the final products: the
-  counts on the final head), `libc-data-startup-pages-plants-5`. Both pending at hand-back.
+  counts on the final head), `libc-data-startup-pages-plants-6`. Both pending at hand-back.
 * plants-4 on d4f493c3d (code as final but for the clippy fix): 8 CAUGHT, 0 SURVIVED (the committed plants file).
 * Decision: records/decisions/D-X/D-X.224.toml (the generated view is the train's).
