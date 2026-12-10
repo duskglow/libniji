@@ -1,0 +1,9 @@
+# Plants for MEASURE-LOADER-PROOF: the check that libniji's loader starts a measured dynamic program.
+# No spec clause (measurement tooling). Run: cargo xtask plants validation/loader_proof.plants --dir <new RAM dir>.
+# The interpreter plants (brief step 3) point the test program's interpreter at the host loader, directly and through
+# a symlink under the test's temporary directory, and need libniji's built loader (target/niji, built if missing).
+proof-compare-skipped | validation/loader_proof.c | lit:if (gn != wn || memcmp(got, want, (size_t)wn) != 0) { ==> if (0) { | bash validation/loader_proof_test.sh | msg:FAIL another object expected: refused
+proof-static-accepted | validation/loader_proof.c | lit:if (base == 0) { ==> if (0) { | bash validation/loader_proof_test.sh | msg:FAIL static refusal says why
+interp-host-loader | validation/loader_proof_test.sh | lit:cc -o "$tmp/nprog" "$tmp/main.c" "-Wl,--dynamic-linker=$N" ==> cc -o "$tmp/nprog" "$tmp/main.c" | test -f target/niji/ld-linux-x86-64.so.2 || cargo xtask so > /dev/null 2>&1; bash validation/loader_proof_test.sh | msg:FAIL interpreter libniji's: proved
+interp-symlink-to-host | validation/loader_proof_test.sh | lit:ln -s "$N" "$tmp/ld.so" ==> ln -s "$host_ld" "$tmp/ld.so" | test -f target/niji/ld-linux-x86-64.so.2 || cargo xtask so > /dev/null 2>&1; bash validation/loader_proof_test.sh | msg:FAIL interpreter a symlink to libniji's: proved
+bench-proof-always-ok | xtask/src/bench.rs | perl:s/(\.arg\(exe\)\.output\(\)\.map_err[^\n]*\n\s*)if out\.status\.success\(\) \{/$1if true {/ | cargo test -p xtask niji_dynamic_build_links_libniji_libc_so_under_its_loader | msg:unwrap_err
