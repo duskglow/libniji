@@ -1230,7 +1230,7 @@ mod tests {
     }
 
     // no spec clause (PLANTS-ONE-BASELINE): a plants run's kept baseline set restores into another copy exactly (the
-    // products, the side files, the same manifest), and a set that does not verify leaves the copy unfinished (no
+    // products, the side files, the same manifest; a partial rebuild may start on it), and a set that does not verify leaves the copy unfinished (no
     // manifest, no profile marker), so its own product build runs
     #[test]
     fn a_kept_baseline_set_restores_exactly_or_not_at_all() {
@@ -1253,6 +1253,9 @@ mod tests {
         for f in ["target/niji/libc.a", "target/niji/include/stdio.h", "target/niji/.profile", "target/niji/.products-manifest", "target/product/fast/start-up.lists"] {
             assert_eq!(fs::read(two.join(f)).unwrap(), fs::read(one.join(f)).unwrap(), "{f}");
         }
+        // SO-MUTANT-PRODUCTS: a plant's partial rebuild starts on the restored set as on one its copy built.
+        let set = crate::so::Products::parse("libc").unwrap();
+        assert_eq!(crate::so::partial_refused(&two.join("target/niji"), &header, crate::hotlists::Layout::Ungrouped, &set), None);
         // A kept file that changed, and a copy that already holds an unlisted product: neither is taken.
         let three = base.join("copy-3");
         put(&three.join("target/niji/stray.so"), "earlier");

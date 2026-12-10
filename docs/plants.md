@@ -30,7 +30,8 @@ copies of one tree with one build tag (below), one environment and one layout, a
 directory that builds them (D-X.159), so the set is the one the copy would build. A copy whose tag differs from the
 provider's (one warm, one cold) or whose restore fails builds its own, as before
 (`baseline products: not restored from copy 1 (<why>); built here`). Every plant's own product build (with its
-mutant, or the unmutated rebuild after one) stays in its copy. Lines from a copy after the first start `plants[copy <k>]:`. The
+mutant, or the unmutated rebuild after one) stays in its copy; a partial one (`--products`, SO-MUTANT-PRODUCTS) starts
+on a restored set as on a built one (the same profile marker and manifest). Lines from a copy after the first start `plants[copy <k>]:`. The
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
