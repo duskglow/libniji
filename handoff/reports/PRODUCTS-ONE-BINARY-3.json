@@ -10,7 +10,7 @@
    "the dispatcher chained -3 from -2's DO NOT LAND (evidence only) while the chain's ruling was open; -2 had already suggested waiting for the ruling",
    "clippy config warning from next (not this branch): clippy.toml msrv 1.85 vs Cargo.toml rust-version 1.95.0, repeated per crate"
  ],
- "refused": ["cat > /home/claude/w/.scratch/PRODUCTS-ONE-BINARY-3/handoff-add.md <<'EOF' (heredoc; hook policy; my error, used the Edit tool instead)"],
+ "refused": ["cat > $S/work/PRODUCTS-ONE-BINARY-3/handoff-add.md <<'EOF' (heredoc; hook policy; my error, used the Edit tool instead)"],
  "impact": [
    {"kind": "none", "what": "no change; awaiting ruling #10119", "before": null, "after": null, "unit": null, "measured": false}
  ],
