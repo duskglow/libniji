@@ -12,7 +12,7 @@ use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
-use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_head, parse_i64_short, parse_u64, parse_u64_head, Dialect, FloatRange, ParsedInt, ParsedUnsigned, Signals, Status};
+use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
 use niji::num::{Float, Format, Rounding, Value};
@@ -173,18 +173,7 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// end untouched.
 pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    signed_result::<T>(parse_i64(s, b, dialect), addr, end)
-}
-
-/// [`strtol`] from a bounded head of the text (STRTOL-HEAD-PARSE): `head` is the start of the
-/// text at `addr`, `whole` whether it is all of it. `None` (the head does not decide it, nothing
-/// stored): call [`strtol`] on the whole text.
-pub fn strtol_head<T: Unit>(head: &[T], whole: bool, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> Option<(i64, Option<Errno>)> {
-    let Ok(b) = u32::try_from(base) else { return Some((0, Some(Errno::EINVAL))) };
-    Some(signed_result::<T>(parse_i64_head(head, whole, b, dialect)?, addr, end))
-}
-
-fn signed_result<T>(p: ParsedInt<i64>, addr: usize, end: Option<impl Cursor>) -> (i64, Option<Errno>) {
+    let p = parse_i64(s, b, dialect);
     match p.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
@@ -214,16 +203,7 @@ pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i3
 /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
 pub fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
-    unsigned_result::<T>(parse_u64(s, b, dialect), addr, end)
-}
-
-/// [`strtoul`] from a bounded head of the text, as [`strtol_head`].
-pub fn strtoul_head<T: Unit>(head: &[T], whole: bool, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> Option<(u64, Option<Errno>)> {
-    let Ok(b) = u32::try_from(base) else { return Some((0, Some(Errno::EINVAL))) };
-    Some(unsigned_result::<T>(parse_u64_head(head, whole, b, dialect)?, addr, end))
-}
-
-fn unsigned_result<T>(p: ParsedUnsigned, addr: usize, end: Option<impl Cursor>) -> (u64, Option<Errno>) {
+    let p = parse_u64(s, b, dialect);
     match p.parsed.status {
         Status::InvalidBase => (0, Some(Errno::EINVAL)),
         Status::NoDigits => {
