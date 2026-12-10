@@ -853,11 +853,12 @@ mod tests {
         let tight = parse_budgets(".data1+.bss:2").unwrap();
         let (_, broken) = data_verdict(&data_bins(&link(0xe0, false), BIN, 4096, &tight), &tight, "fast", Some(&base));
         assert!(broken[0].ends_with("; no object new or grown and no section moved against the base"), "{broken:?}");
-        // A section new in a bin is named even when it starts on its unit's boundary.
+        // A section new in a bin is named; an object is matched in its own bin only.
         let mut base2 = DataBase::of(&data_bins(&link(0x1e0, true), BIN, 4096, &budgets));
         base2.sections.remove(&(".data1+.bss".to_string(), ".bss".to_string()));
-        base2.objects.retain(|(_, k), _| k != "WORD" && k != "NEWBUF");
+        base2.objects.retain(|(_, k), _| k != "WORD" && k != "NEWBUF" && k != "stderr");
+        base2.objects.insert(("other".to_string(), "stderr".to_string()), 480);
         let (_, broken) = data_verdict(&data_bins(&link(0x1e0, true), BIN, 4096, &budgets), &budgets, "fast", Some(&base2));
-        assert!(broken[0].ends_with("; 3 new or grown against the base, 520 bytes: NEWBUF new 512, WORD new 8, section .bss new in the bin (3584 bytes into its unit)"), "{broken:?}");
+        assert!(broken[0].ends_with("; 4 new or grown against the base, 1000 bytes: NEWBUF new 512, stderr new 480, WORD new 8, section .bss new in the bin (3584 bytes into its unit)"), "{broken:?}");
     }
 }
