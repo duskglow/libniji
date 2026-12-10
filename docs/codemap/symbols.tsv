@@ -391,7 +391,7 @@ __ptsname_r_chk	GLIBC_2.4	crates/boundary/src/posix/s19_terminals.rs:163	ret::er
 __putlong	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:891	resolv::put_be
 __putshort	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:896	resolv::put_be
 __pwrite64	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:210	ret::ssize
-__rawmemchr	GLIBC_2.2.5	csys/src/machine/scan.S:2132	niji_hot_rawmemchr_rest
+__rawmemchr	GLIBC_2.2.5	csys/src/machine/scan.S:2250	niji_hot_rawmemchr_rest
 __read	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:143	ret::ssize
 __read_chk	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:216	ret::raw_ssize
 __readlink_chk	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:97	ret::ssize
@@ -443,16 +443,16 @@ __snprintf_chk		csys/src/adapter/variadic.c:174	niji_vsnprintf6
 __sprintf_chk		csys/src/adapter/variadic.c:173	niji_vsnprintf6
 __stack_chk_fail	GLIBC_2.4	crates/boundary/src/posix/s02_diagnostics.rs:55	process::stack_chk_fail
 __statfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:447	ret::store
-__stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:786	niji_machine_stpcpy_chk
-__stpcpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:797	niji_hot_stpcpy_rest
-__stpncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1368	niji_hot_stpncpy_rest
-__stpncpy_chk	GLIBC_2.4	csys/src/machine/scan.S:1513	niji_hot_stpncpy_chk_rest
+__stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:845	niji_machine_stpcpy_chk
+__stpcpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:856	niji_hot_stpcpy_rest
+__stpncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1486	niji_hot_stpncpy_rest
+__stpncpy_chk	GLIBC_2.4	csys/src/machine/scan.S:1631	niji_hot_stpncpy_chk_rest
 __strcasecmp	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:383	locale::view
 __strcasecmp_l	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:405	ret::order
 __strcasestr	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:531	ret::found
 __strcat_chk	GLIBC_2.3.4	crates/boundary/src/posix/s04_strings.rs:784	ret::same
 __strcoll_l	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:353	locale::of
-__strcpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:994	niji_hot_strcpy_chk_rest
+__strcpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:1112	niji_hot_strcpy_chk_rest
 __strcspn_c1	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:573	ret::must
 __strcspn_c2	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:579	ret::must
 __strcspn_c3	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:585	ret::must
@@ -464,7 +464,7 @@ __strlcat_chk	GLIBC_2.38	crates/boundary/src/posix/s04_strings.rs:820	ret::must
 __strlcpy_chk	GLIBC_2.38	crates/boundary/src/posix/s04_strings.rs:808	ret::must
 __strncasecmp_l	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:423	ret::order
 __strncat_chk	GLIBC_2.3.4	crates/boundary/src/posix/s04_strings.rs:796	ret::same
-__strncpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:1338	niji_hot_strncpy_chk_rest
+__strncpy_chk	GLIBC_2.3.4	csys/src/machine/scan.S:1456	niji_hot_strncpy_chk_rest
 __strndup	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:845	ret::null
 __strpbrk_c2	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:591	ret::found
 __strpbrk_c3	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:597	ret::found
@@ -1723,7 +1723,7 @@ ilogbf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3373	mret::Soft::
 ilogbf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3379	mret::Soft::enter
 imaxabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1094	num_compat::abs64
 imaxdiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1114	pack::imaxdiv
-index	GLIBC_2.2.5	csys/src/machine/scan.S:6445	niji_hot_strchr_null
+index	GLIBC_2.2.5	csys/src/machine/scan.S:6563	niji_hot_strchr_null
 inet6_opt_append	GLIBC_2.5	crates/boundary/src/posix/s15_sockets.rs:339	netaddr::opt_append
 inet6_opt_find	GLIBC_2.5	crates/boundary/src/posix/s15_sockets.rs:369	netaddr::opt_walk
 inet6_opt_finish	GLIBC_2.5	crates/boundary/src/posix/s15_sockets.rs:345	netaddr::opt_finish
@@ -2031,7 +2031,7 @@ mcheck_pedantic	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:226	heap::mc
 mcount		csys/src/machine/mcount.S:37	niji_mcount_save
 memalign	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:101	ret::null
 memccpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:161	ret::found
-memchr	GLIBC_2.2.5	csys/src/machine/scan.S:2708	niji_hot_memchr_rest
+memchr	GLIBC_2.2.5	csys/src/machine/scan.S:2826	niji_hot_memchr_rest
 memcmp	GLIBC_2.2.5	csys/src/machine/fold.S:604	niji_hot_compare_rescan
 memcpy	GLIBC_2.14	csys/src/machine/fold.S:51	niji_hot_move_rest
 memcpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:58	hot::move_bytes
@@ -2040,7 +2040,7 @@ memfrob	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:297	ret::same
 memmem	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:291	ret::found
 memmove	GLIBC_2.2.5	csys/src/machine/fold.S:48	niji_hot_move_rest
 mempcpy	GLIBC_2.2.5	csys/src/machine/fold.S:278	niji_machine_memmove
-memrchr	GLIBC_2.2.5	csys/src/machine/scan.S:6743	niji_hot_memrchr_rest
+memrchr	GLIBC_2.2.5	csys/src/machine/scan.S:6861	niji_hot_memrchr_rest
 memset	GLIBC_2.2.5	csys/src/machine/fold.S:501	
 mincore	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:605	ret::zero
 mkdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:151	ret::zero
@@ -3239,7 +3239,7 @@ rand	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:50	prng_global::rand
 rand_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:62	ret::must
 random	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:67	prng_global::random
 random_r	GLIBC_2.2.5	crates/boundary/src/posix/s09_random.rs:90	ret::zero
-rawmemchr	GLIBC_2.2.5	csys/src/machine/scan.S:2129	niji_hot_rawmemchr_rest
+rawmemchr	GLIBC_2.2.5	csys/src/machine/scan.S:2247	niji_hot_rawmemchr_rest
 rcmd	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:553	
 rcmd_af	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:559	
 re_comp	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:388	regex::re_comp
@@ -3646,18 +3646,18 @@ stdc_trailing_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1220
 stdc_trailing_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1205	StdBit::trailing_zeros_
 step	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:35	
 stime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:106	ret::zero
-stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:785	niji_machine_stpcpy_chk
-stpncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1365	niji_hot_stpncpy_rest
+stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:844	niji_machine_stpcpy_chk
+stpncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1483	niji_hot_stpncpy_rest
 strcasecmp	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:377	locale::view
 strcasecmp_l	GLIBC_2.3	crates/boundary/src/posix/s04_strings.rs:399	ret::order
 strcasestr	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:525	ret::found
 strcat	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:778	ret::same
-strchr	GLIBC_2.2.5	csys/src/machine/scan.S:6442	niji_hot_strchr_null
-strchrnul	GLIBC_2.2.5	csys/src/machine/scan.S:6308	niji_hot_strchr_null
-strcmp	GLIBC_2.2.5	csys/src/machine/scan.S:3552	niji_hot_strcmp_null
+strchr	GLIBC_2.2.5	csys/src/machine/scan.S:6560	niji_hot_strchr_null
+strchrnul	GLIBC_2.2.5	csys/src/machine/scan.S:6426	niji_hot_strchr_null
+strcmp	GLIBC_2.2.5	csys/src/machine/scan.S:3670	niji_hot_strcmp_null
 strcoll	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:335	locale::current
 strcoll_l	GLIBC_2.3	crates/boundary/src/posix/s04_strings.rs:344	locale::of
-strcpy	GLIBC_2.2.5	csys/src/machine/scan.S:593	niji_hot_strcpy_rest
+strcpy	GLIBC_2.2.5	csys/src/machine/scan.S:595	niji_hot_strcpy_rest
 strcspn	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:543	ret::must
 strdup	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:826	ret::null
 strerror	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:67	ret::ptr
@@ -3681,8 +3681,8 @@ strlen	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:309	strz::len
 strncasecmp	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:411	locale::view
 strncasecmp_l	GLIBC_2.3	crates/boundary/src/posix/s04_strings.rs:417	ret::order
 strncat	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:790	ret::same
-strncmp	GLIBC_2.2.5	csys/src/machine/scan.S:7088	niji_hot_strncmp_null
-strncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1199	niji_hot_strncpy_rest
+strncmp	GLIBC_2.2.5	csys/src/machine/scan.S:7206	niji_hot_strncmp_null
+strncpy	GLIBC_2.2.5	csys/src/machine/scan.S:1317	niji_hot_strncpy_rest
 strndup	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:838	ret::null
 strnlen	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:315	strz::len_n
 strpbrk	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:549	ret::found
@@ -3692,7 +3692,7 @@ strrchr	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:471	ret::found
 strsep	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:882	ret::ptr
 strsignal	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:293	ret::ptr
 strspn	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:537	ret::must
-strstr	GLIBC_2.2.5	csys/src/machine/scan.S:8009	niji_machine_strpair_avx_run
+strstr	GLIBC_2.2.5	csys/src/machine/scan.S:8127	niji_machine_strpair_avx_run
 strtod	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:771	locale::radix
 strtod_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:786	locale::radix
 strtof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:815	locale::radix
