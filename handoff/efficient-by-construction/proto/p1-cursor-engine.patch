@@ -1,0 +1,664 @@
+diff --git a/crates/boundary/src/posix/s08_numeric.rs b/crates/boundary/src/posix/s08_numeric.rs
+index c8872d95e..704781633 100644
+--- a/crates/boundary/src/posix/s08_numeric.rs
++++ b/crates/boundary/src/posix/s08_numeric.rs
+@@ -31,8 +31,6 @@ use crate::ret;
+ use crate::strz;
+ use crate::sys::CSys;
+ 
+-/// Bytes the `strtol` fast path looks at first: a sign, 18 digits and the terminator.
+-const STRTOL_HEAD: usize = 20;
+ 
+ // ------------------------------------------------------------------ the compat `group` flag
+ 
+@@ -299,19 +297,39 @@ fn wcstof_group(s: *const wchar_t, e: Option<&mut *mut wchar_t>, fmt: Format) ->
+     ret::with_errno(with_group(ret::must(unsafe { strz::wcsz(s) }), conv::addr(s), conv::end(e), sep.get(..n).unwrap_or(&[]), &radix, l.grouping(), Grouped::Float, |t, c| num_compat::strto_float(t, 0, c, fmt, m,&radix)))
+ }
+ 
+-/// The narrow signed `strtol` family (§8.1): the common shapes from the first
+-/// [`STRTOL_HEAD`] bytes without measuring the text (STRTOIMAX), the rest by the full parse.
+-// UNSAFE(slice): the export's C string is read through `strz`.
++/// The narrow signed `strtol` family (§8.1): the text is read in place up to the end of its
++/// number, never measured (EFFICIENT-BY-CONSTRUCTION prototype).
++// UNSAFE(slice): the export's C string is read through a NUL-bounded cursor.
+ #[allow(unsafe_code)]
+ fn strtol_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_long {
+-    // UNSAFE(slice) SAFETY: s is a string; at most STRTOL_HEAD bytes of it are read (§8.1).
+-    let head = ret::must(unsafe { strz::strz_n(s, STRTOL_HEAD) });
+-    let mut e = e;
+-    if let Some(v) = num_compat::strtol_short(head, conv::addr(s), conv::end(e.as_deref_mut()), base, head.len() < STRTOL_HEAD) {
+-        return v;
+-    }
+     // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtol(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, dialect))
++    let mut c = ret::must(unsafe { strz::zcursor(s) });
++    ret::with_errno(num_compat::strtol_from::<u8, _>(&mut c, conv::addr(s), conv::end(e), base, dialect))
++}
++
++/// The narrow `strtoul` family (§8.1), read as [`strtol_narrow`] reads.
++// UNSAFE(slice): the export's C string is read through a NUL-bounded cursor.
++#[allow(unsafe_code)]
++fn strtoul_narrow(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, dialect: Dialect) -> c_ulong {
++    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
++    let mut c = ret::must(unsafe { strz::zcursor(s) });
++    ret::with_errno(num_compat::strtoul_from::<u8, _>(&mut c, conv::addr(s), conv::end(e), base, dialect))
++}
++
++/// `atoi` (§8.1), read as [`strtol_narrow`] reads.
++// UNSAFE(slice): the export's C string is read through a NUL-bounded cursor.
++#[allow(unsafe_code)]
++fn atoi_narrow(s: *const c_char) -> c_int {
++    // UNSAFE(slice) SAFETY: s is a string (§8.1).
++    num_compat::atoi_from(&mut ret::must(unsafe { strz::zcursor(s) }))
++}
++
++/// `atol`/`atoll` (§8.1), read as [`strtol_narrow`] reads.
++// UNSAFE(slice): the export's C string is read through a NUL-bounded cursor.
++#[allow(unsafe_code)]
++fn atol_narrow(s: *const c_char) -> c_long {
++    // UNSAFE(slice) SAFETY: s is a string (§8.1).
++    num_compat::atol_from(&mut ret::must(unsafe { strz::zcursor(s) }))
+ }
+ 
+ export! { "GLIBC_2.2.5";
+@@ -397,50 +415,42 @@ pub extern "C" fn __isoc23_strtoll_l(s: *const c_char, e: Option<&mut *mut c_cha
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn strtoul(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn strtoull(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn strtouq(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn strtoumax(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.3";
+ pub extern "C" fn strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn __strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.3.3";
+ pub extern "C" fn strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn __strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+@@ -448,8 +458,7 @@ pub extern "C" fn __strtoul_internal(s: *const c_char, e: Option<&mut *mut c_cha
+     if group != 0 {
+         return strtol_group(s, e, base, |t, c| num_compat::strtoul(t, 0, c, base, Dialect::C99));
+     }
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+@@ -457,38 +466,32 @@ pub extern "C" fn __strtoull_internal(s: *const c_char, e: Option<&mut *mut c_ch
+     if group != 0 {
+         return strtol_group(s, e, base, |t, c| num_compat::strtoul(t, 0, c, base, Dialect::C99));
+     }
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C99))
++    strtoul_narrow(s, e, base, Dialect::C99)
+ }}
+ 
+ export! { "GLIBC_2.38";
+ pub extern "C" fn __isoc23_strtoul(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
++    strtoul_narrow(s, e, base, Dialect::C23)
+ }}
+ 
+ export! { "GLIBC_2.38";
+ pub extern "C" fn __isoc23_strtoull(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
++    strtoul_narrow(s, e, base, Dialect::C23)
+ }}
+ 
+ export! { "GLIBC_2.38";
+ pub extern "C" fn __isoc23_strtoumax(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
++    strtoul_narrow(s, e, base, Dialect::C23)
+ }}
+ 
+ export! { "GLIBC_2.38";
+ pub extern "C" fn __isoc23_strtoul_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
++    strtoul_narrow(s, e, base, Dialect::C23)
+ }}
+ 
+ export! { "GLIBC_2.38";
+ pub extern "C" fn __isoc23_strtoull_l(s: *const c_char, e: Option<&mut *mut c_char>, base: c_int, _loc: locale_t) -> c_ulong {
+-    // UNSAFE(slice) SAFETY: s is a string; e is NULL or a pointer variable (§8.1).
+-    ret::with_errno(num_compat::strtoul(ret::must(unsafe { strz::strz(s) }), conv::addr(s), conv::end(e), base, Dialect::C23))
++    strtoul_narrow(s, e, base, Dialect::C23)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+@@ -685,20 +688,17 @@ pub extern "C" fn __isoc23_wcstoull_l(s: *const wchar_t, e: Option<&mut *mut wch
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn atoi(s: *const c_char) -> c_int {
+-    // UNSAFE(slice) SAFETY: s is a string (§8.1).
+-    num_compat::atoi(ret::must(unsafe { strz::strz(s) }))
++    atoi_narrow(s)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn atol(s: *const c_char) -> c_long {
+-    // UNSAFE(slice) SAFETY: s is a string (§8.1).
+-    num_compat::atol(ret::must(unsafe { strz::strz(s) }))
++    atol_narrow(s)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+ pub extern "C" fn atoll(s: *const c_char) -> c_long {
+-    // UNSAFE(slice) SAFETY: s is a string (§8.1).
+-    num_compat::atol(ret::must(unsafe { strz::strz(s) }))
++    atol_narrow(s)
+ }}
+ 
+ export! { "GLIBC_2.2.5";
+diff --git a/crates/boundary/src/strz.rs b/crates/boundary/src/strz.rs
+index 9f9ae2369..3c420e2b9 100644
+--- a/crates/boundary/src/strz.rs
++++ b/crates/boundary/src/strz.rs
+@@ -672,6 +672,52 @@ pub unsafe fn strz_n<'a>(p: *const i8, n: usize) -> KResult<&'a [u8]> {
+     unsafe { text(p.cast(), n) }
+ }
+ 
++/// C text read in place, one byte at a time, by an engine that takes a cursor
++/// (`niji::num::parse::Cursor`): nothing is measured first, and nothing after the first NUL is
++/// read (EFFICIENT-BY-CONSTRUCTION prototype, pillar 1). `bump` moves on only past a byte that
++/// `peek` read as not NUL, so whatever the engine does the cursor stays within the text; the
++/// answer agrees with the bytes read (D-4.21).
++pub struct ZCursor<'a> {
++    p: *const u8,
++    cur: u8,
++    text: core::marker::PhantomData<&'a [u8]>,
++}
++
++/// A [`ZCursor`] at the start of the text at `p`; NULL is `EFAULT`.
++///
++/// # Safety
++/// `p` is NULL or points to a readable NUL-terminated string, not written for `'a` (the C
++/// contract of the export calling this).
++// UNSAFE(slice): C text read in place through a cursor that never passes its terminator.
++#[allow(unsafe_code)]
++pub unsafe fn zcursor<'a>(p: *const i8) -> KResult<ZCursor<'a>> {
++    if p.is_null() {
++        return Err(Errno::EFAULT);
++    }
++    Ok(ZCursor { p: p.cast(), cur: 0, text: core::marker::PhantomData })
++}
++
++impl niji::num::parse::Cursor for ZCursor<'_> {
++    #[inline(always)]
++    // UNSAFE(slice): one byte of C text read in place.
++    #[allow(unsafe_code)]
++    fn peek(&mut self) -> Option<u32> {
++        // UNSAFE(slice) SAFETY: `p` is the text's first byte, or the byte after one that `peek`
++        // read as not NUL (only `bump` moves `p`, and only then): a byte of the text or its
++        // terminator (`zcursor`'s contract).
++        let b = unsafe { byte_at(self.p, 0) };
++        self.cur = b;
++        (b != 0).then_some(u32::from(b))
++    }
++    #[inline(always)]
++    fn bump(&mut self) {
++        if self.cur != 0 {
++            self.p = self.p.wrapping_add(1);
++            self.cur = 0;
++        }
++    }
++}
++
+ /// The text at `p` as a mutable view (the destructive tokenizers, XPG `basename`).
+ ///
+ /// # Safety
+diff --git a/crates/core/src/num/parse.rs b/crates/core/src/num/parse.rs
+index c3069def4..10cd5ba4b 100644
+--- a/crates/core/src/num/parse.rs
++++ b/crates/core/src/num/parse.rs
+@@ -137,7 +137,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+ }
+ 
+ /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
+-/// under base 0 or 16; `0b` under base 2, and base 0 when `bin`; a leading `0` makes base 0 octal),
++/// under base 0 or 16; `0b` under base 0 and 2 when `bin`; a leading `0` makes base 0 octal),
+ /// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
+ /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
+ /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
+@@ -163,7 +163,7 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group:
+         let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
+         let to = match l {
+             b'x' if base != 2 => 16,
+-            b'b' if base == 2 || (bin && base == 0) => 2,
++            b'b' if bin && (base == 2 || base == 0) => 2,
+             _ => 0,
+         };
+         if to != 0 {
+@@ -201,137 +201,127 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group:
+     Some(IntText { neg, mag, over, digits, bare_prefix })
+ }
+ 
+-/// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
+-fn prefix<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> (bool, usize, u32) {
+-    let mut i = 0usize;
+-    while is_space(byte_at(s, i)) && i < s.len() {
+-        i += 1;
++/// A slice read through a [`Cursor`], so that text whose length is already known (wide
++/// strings, tags, buffers) goes through the same integer machine as C text read in place
++/// (EFFICIENT-BY-CONSTRUCTION prototype, pillar 2: one engine, generic over its source).
++pub struct SliceCursor<'a, T> {
++    s: &'a [T],
++    i: usize,
++}
++
++impl<'a, T: Unit> SliceCursor<'a, T> {
++    /// A cursor at the start of `s`.
++    pub fn new(s: &'a [T]) -> Self {
++        Self { s, i: 0 }
+     }
+-    let mut neg = false;
+-    match byte_at(s, i) {
+-        b'-' => {
+-            neg = true;
+-            i += 1;
+-        }
+-        b'+' => i += 1,
+-        _ => {}
++}
++
++impl<T: Unit> Cursor for SliceCursor<'_, T> {
++    #[inline(always)]
++    fn peek(&mut self) -> Option<u32> {
++        // A unit wider than a byte is never a digit, a sign or white space: 0x100 stands for it.
++        self.s.get(self.i).map(|&c| c.as_byte().map_or(0x100, u32::from))
+     }
+-    let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
+-    let lower = |b: u8| b.to_ascii_lowercase();
+-    if byte_at(s, i) == b'0' {
+-        let next = lower(byte_at(s, i + 1));
+-        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_at(s, i + 2), 16) {
+-            return (neg, i + 2, 16);
+-        }
+-        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_at(s, i + 2), 2) {
+-            return (neg, i + 2, 2);
+-        }
+-        if base == 0 {
+-            return (neg, i, 8);
+-        }
++    #[inline(always)]
++    fn bump(&mut self) {
++        self.i += 1;
+     }
+-    (neg, i, if base == 0 { 10 } else { base })
+ }
+ 
+-/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`.
+-fn digits<T: Unit>(s: &[T], start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
+-    let mut v: u64 = 0;
+-    let mut over = false;
+-    let mut i = start;
+-    while let Some(d) = digit_value(byte_at(s, i)).filter(|&d| d < base) {
+-        if i >= s.len() {
+-            break;
+-        }
+-        match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
+-            Some(x) if x <= limit => v = x,
+-            _ => over = true,
+-        }
+-        i += 1;
+-    }
+-    (v, i, over)
++/// A cursor that counts the units taken through it (`strtol`'s end is a count from the start).
++struct Counted<'c, C: ?Sized> {
++    c: &'c mut C,
++    n: usize,
+ }
+ 
+-/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64).
+-pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
+-    if base == 1 || base > 36 {
+-        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
++impl<C: Cursor + ?Sized> Cursor for Counted<'_, C> {
++    #[inline(always)]
++    fn peek(&mut self) -> Option<u32> {
++        self.c.peek()
+     }
+-    let (neg, start, b) = prefix(s, base, dialect);
+-    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
+-    let (mag, end, over) = digits(s, start, b, limit);
+-    if end == start {
+-        return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
++    #[inline(always)]
++    fn bump(&mut self) {
++        self.c.bump();
++        self.n += 1;
+     }
+-    if over {
+-        return ParsedInt { value: if neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
++    #[inline(always)]
++    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
++        let k = self.c.digits(base, mag, over);
++        self.n += k;
++        k
+     }
+-    let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
+-    ParsedInt { value, used: end, status: Status::Ok }
+ }
+ 
+-/// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
+-/// most 18 decimal digits (no overflow possible), or no digits at all (bash's `legal_number`
+-/// probes names). `head` is the start of the text, `whole` whether it is all of it. `Some((value,
+-/// used))` when `head` decides the result exactly as [`parse_i64`] would (`used` 0 = no digits);
+-/// `None` sends the call to [`parse_i64`] (white space, a `0` under base 0, other bases, long or
+-/// undecided digit runs).
+-pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usize)> {
+-    if base != 10 && base != 0 {
++/// What [`strto_int`] read: the number, and the units from the start of the text to the end of
++/// the number (0 when there is none: `*endptr` is the start).
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct StrtoInt {
++    /// The number as [`read_integer`] read it.
++    pub text: IntText,
++    /// Units from the start of the text to the end of the number.
++    pub used: usize,
++}
++
++/// The `strtol`/`strtoul` grammar (spec §8.1) in one pass over `c`: white space, then
++/// [`read_integer`] (`0b` under base 0 and 2 in C23). `None`: an invalid base. Only the units
++/// that continue the number are taken, so a C string is never measured.
++#[inline(always)]
++pub fn strto_int<C: Cursor + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
++    if base == 1 || base > 36 {
+         return None;
+     }
+-    let (neg, start) = match head.first() {
+-        Some(b'-') => (true, 1),
+-        Some(b'+') => (false, 1),
+-        _ => (false, 0),
+-    };
+-    let Some(&c) = head.get(start) else {
+-        // The whole text is empty or a lone sign: no digits.
+-        return whole.then_some((0, 0));
+-    };
+-    if !c.is_ascii_digit() {
+-        // No digits: after a sign nothing is skipped; before one, white space is.
+-        if start == 0 && is_space(c) {
+-            return None;
+-        }
+-        return Some((0, 0));
++    let mut k = Counted { c, n: 0 };
++    while k.peek().and_then(|u| u8::try_from(u).ok()).is_some_and(is_space) {
++        k.bump();
+     }
+-    if base == 0 && c == b'0' {
+-        return None;
+-    }
+-    let mut v: u64 = 0;
+-    let mut i = start;
+-    while let Some(&d) = head.get(i) {
+-        if !d.is_ascii_digit() {
+-            break;
+-        }
+-        if i - start == 18 {
+-            return None;
+-        }
+-        v = v * 10 + u64::from(d - b'0');
+-        i += 1;
++    // With no group separator `read_integer` always answers.
++    let text = read_integer(&mut k, base, dialect == Dialect::C23, &[])?;
++    let used = if text.digits == 0 { 0 } else { k.n.saturating_sub(usize::from(text.bare_prefix)) };
++    Some(StrtoInt { text, used })
++}
++
++/// [`strto_int`]'s answer as `strtol` reports it: the value, clamped on overflow.
++#[inline(always)]
++pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
++    let Some(StrtoInt { text: t, used }) = r else {
++        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
++    };
++    if t.digits == 0 {
++        return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
+     }
+-    if i == head.len() && !whole {
+-        return None;
++    let limit = if t.neg { 1u64 << 63 } else { i64::MAX as u64 };
++    if t.over || t.mag > limit {
++        return ParsedInt { value: if t.neg { i64::MIN } else { i64::MAX }, used, status: Status::Overflow };
+     }
+-    let m = v as i64;
+-    Some((if neg { -m } else { m }, i))
++    let value = if t.neg { (t.mag as i64).wrapping_neg() } else { t.mag as i64 };
++    ParsedInt { value, used, status: Status::Ok }
+ }
+ 
+-/// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it.
+-pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigned {
+-    if base == 1 || base > 36 {
++/// [`strto_int`]'s answer as `strtoul` reports it: the magnitude, plus whether a `-` preceded it.
++#[inline(always)]
++pub fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
++    let Some(StrtoInt { text: t, used }) = r else {
+         return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
+-    }
+-    let (neg, start, b) = prefix(s, base, dialect);
+-    let (mag, end, over) = digits(s, start, b, u64::MAX);
+-    let parsed = if end == start {
++    };
++    let parsed = if t.digits == 0 {
+         ParsedInt { value: 0, used: 0, status: Status::NoDigits }
+-    } else if over {
+-        ParsedInt { value: u64::MAX, used: end, status: Status::Overflow }
++    } else if t.over {
++        ParsedInt { value: u64::MAX, used, status: Status::Overflow }
+     } else {
+-        ParsedInt { value: mag, used: end, status: Status::Ok }
++        ParsedInt { value: t.mag, used, status: Status::Ok }
+     };
+-    ParsedUnsigned { parsed, negated: neg && end != start }
++    ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
++}
++
++/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on text of known length.
++pub fn parse_i64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedInt<i64> {
++    strto_i64(strto_int(&mut SliceCursor::new(s), base, dialect))
++}
++
++/// `strtoul`/`strtoull`/`strtoumax` on text of known length: the magnitude, plus whether a `-`
++/// preceded it.
++pub fn parse_u64<T: Unit>(s: &[T], base: u32, dialect: Dialect) -> ParsedUnsigned {
++    strto_u64(strto_int(&mut SliceCursor::new(s), base, dialect))
+ }
+ 
+ /// Range outcome of a floating parse.
+diff --git a/crates/core/src/scanf.rs b/crates/core/src/scanf.rs
+index 55dc11e52..55f8f6235 100644
+--- a/crates/core/src/scanf.rs
++++ b/crates/core/src/scanf.rs
+@@ -329,7 +329,7 @@ fn spec<F: FmtUnit>(fmt: &[F], start: usize, set: Set) -> Option<(Spec, usize)>
+         b'o' => Conv::Int { base: 8, signed: false, bin: false },
+         b'u' => Conv::Int { base: 10, signed: false, bin: false },
+         b'x' | b'X' => Conv::Int { base: 16, signed: false, bin: false },
+-        b'b' => Conv::Int { base: 2, signed: false, bin: false },
++        b'b' => Conv::Int { base: 2, signed: false, bin: true },
+         b'p' => {
+             s.len = Len::Max;
+             Conv::Int { base: 16, signed: false, bin: false }
+diff --git a/crates/core/tests/s08_numeric_clauses.rs b/crates/core/tests/s08_numeric_clauses.rs
+index 30d10e4bd..ebeff0dac 100644
+--- a/crates/core/tests/s08_numeric_clauses.rs
++++ b/crates/core/tests/s08_numeric_clauses.rs
+@@ -10,7 +10,7 @@
+ #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
+ 
+ use niji::num::format::{format_float, Bounded, Case, Spec, Style};
+-use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, Status};
++use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64, parse_u64, Dialect, FloatRange, Status};
+ use niji::num::{self, Float, Format, Rounding, StdBit};
+ use niji_kernel::Errno;
+ use niji_legacy::mb_compat::Local;
+@@ -50,7 +50,6 @@ fn s8_n_2() {
+ 
+ #[test]
+ fn s8_1_c_0() {
+-    short_path_agrees();
+     let p = parse_i64(b"123abc", 10, Dialect::C99);
+     assert_eq!((p.value, p.used, p.status), (123, 3, Status::Ok), "the longest initial integer, and where it stopped");
+     // A prefix with no digit of its base after it is not part of the subject sequence: the
+@@ -438,31 +437,6 @@ fn s8_10_c_0() {
+     assert_eq!(num::l64a(0x1_0000_0000, &mut out), 0, "only the low 32 bits");
+ }
+ 
+-/// Part of s8_1_c_0 (STRTOIMAX fast path).
+-fn short_path_agrees() {
+-    // STRTOIMAX: the one-pass shapes give parse_i64's value and end, from any head of the text.
+-    let texts: [&[u8]; 24] = [b"12345", b"0", b"7", b"-42x", b"+9 ", b"abc", b"", b" 12", b"-", b"+", b"- 5", b"0x1f", b"012",
+-        b"999999999999999999", b"9999999999999999999", b"-9223372036854775808", b"123456789012345678z", b"1.5", b"	-3", b"x12",
+-        b"00000000000000000000001", b"-0", b"5
+-", b"0b11"];
+-    for s in texts {
+-        for base in [0u32, 10, 16, 2] {
+-            for d in [Dialect::C99, Dialect::C23] {
+-                let full = parse_i64(s, base, d);
+-                for cut in 0..=s.len() {
+-                    let Some((v, used)) = parse_i64_short(&s[..cut], base, cut == s.len()) else { continue };
+-                    assert!(full.status == Status::Ok || full.status == Status::NoDigits, "{s:?} {base}");
+-                    assert_eq!((v, used), (full.value, full.used), "{s:?} base {base} cut {cut}");
+-                }
+-            }
+-        }
+-    }
+-    assert_eq!(parse_i64_short(b"12345", 10, true), Some((12345, 5)));
+-    assert_eq!(parse_i64_short(b"-12x", 0, true), Some((-12, 3)));
+-    assert_eq!(parse_i64_short(b"name", 10, true), Some((0, 0)));
+-    assert_eq!(parse_i64_short(b"1234567890123456789", 10, true), None);
+-}
+-
+ /// Part of s8_2_c_0 (strtod's bounded head, D-12.37).
+ fn head_parse_agrees() {
+     // A head that decides the parse gives the whole text's value, end and range, at every cut: a rule that
+diff --git a/crates/legacy/src/num_compat.rs b/crates/legacy/src/num_compat.rs
+index b9132b662..7326ac81a 100644
+--- a/crates/legacy/src/num_compat.rs
++++ b/crates/legacy/src/num_compat.rs
+@@ -12,7 +12,7 @@ use niji::bytes::Unit;
+ use niji::error::{Errno, Result};
+ use niji::num::first_trailing_one;
+ use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
+-use niji::num::parse::{parse_float_bits, parse_float_head, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
++use niji::num::parse::{parse_float_bits, parse_float_head, strto_i64, strto_int, strto_u64, Cursor as TextCursor, Dialect, FloatRange, ParsedUnsigned, Signals, SliceCursor, Status};
+ use niji_kernel::machine::Machine;
+ use niji_rt::fpu::{self, Flags};
+ use niji::num::{Float, Format, Rounding, Value};
+@@ -29,7 +29,12 @@ pub fn strtoul_value(p: ParsedUnsigned) -> u64 {
+ 
+ /// `atoi`: `(int)strtol(s, NULL, 10)` (truncating; overflow is not reported).
+ pub fn atoi<T: Unit>(s: &[T]) -> i32 {
+-    parse_i64(s, 10, Dialect::C99).value as i32
++    atoi_from(&mut SliceCursor::new(s))
++}
++
++/// [`atoi`] on any text source (a C string read in place: nothing is measured).
++pub fn atoi_from<C: TextCursor + ?Sized>(c: &mut C) -> i32 {
++    strto_i64(strto_int(c, 10, Dialect::C99)).value as i32
+ }
+ 
+ /// What an `ecvt`-family call produced.
+@@ -172,8 +177,13 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
+ /// the start; overflow: the clamped value and `ERANGE`; an invalid base: 0 and `EINVAL`, the
+ /// end untouched.
+ pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
++    strtol_from::<T, _>(&mut SliceCursor::new(s), addr, end, base, dialect)
++}
++
++/// [`strtol`] on any text source of `T` units (a C string read in place: nothing is measured).
++pub fn strtol_from<T, C: TextCursor + ?Sized>(c: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
+     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
+-    let p = parse_i64(s, b, dialect);
++    let p = strto_i64(strto_int(c, b, dialect));
+     match p.status {
+         Status::InvalidBase => (0, Some(Errno::EINVAL)),
+         Status::NoDigits => {
+@@ -191,19 +201,15 @@ pub fn strtol<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32
+     }
+ }
+ 
+-/// [`strtol`] on narrow text when the first bytes decide it (STRTOIMAX): `head` is the start of
+-/// the text at `addr`, `whole` whether it is all of it. `None`: call [`strtol`] on the whole text.
+-/// The common shapes never set `errno`.
+-pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, whole: bool) -> Option<i64> {
+-    let (v, used) = parse_i64_short(head, u32::try_from(base).ok()?, whole)?;
+-    end_at::<u8>(end, addr, used);
+-    Some(v)
+-}
+-
+ /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
+ pub fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
++    strtoul_from::<T, _>(&mut SliceCursor::new(s), addr, end, base, dialect)
++}
++
++/// [`strtoul`] on any text source of `T` units (a C string read in place: nothing is measured).
++pub fn strtoul_from<T, C: TextCursor + ?Sized>(c: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
+     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
+-    let p = parse_u64(s, b, dialect);
++    let p = strto_u64(strto_int(c, b, dialect));
+     match p.parsed.status {
+         Status::InvalidBase => (0, Some(Errno::EINVAL)),
+         Status::NoDigits => {
+@@ -223,7 +229,12 @@ pub fn strtoul<T: Unit>(s: &[T], addr: usize, end: Option<impl Cursor>, base: i3
+ 
+ /// `atol`/`atoll`: `strtol(s, NULL, 10)` without error reporting.
+ pub fn atol<T: Unit>(s: &[T]) -> i64 {
+-    parse_i64(s, 10, Dialect::C99).value
++    atol_from(&mut SliceCursor::new(s))
++}
++
++/// [`atol`] on any text source (a C string read in place: nothing is measured).
++pub fn atol_from<C: TextCursor + ?Sized>(c: &mut C) -> i64 {
++    strto_i64(strto_int(c, 10, Dialect::C99)).value
+ }
+ 
+ /// The `strtod` family in format `fmt` with the locale's radix `radix` (D-8.3): the value's
