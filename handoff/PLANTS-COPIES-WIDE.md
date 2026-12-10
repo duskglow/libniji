@@ -1,6 +1,6 @@
 # PLANTS-COPIES-WIDE: a third plants copy on large slots
 
-Branch `task/plants-copies-wide` (base origin/next 611a2680a). Code commit 55f5d4539: `auto_copies` gains a third copy;
+Branch `task/plants-copies-wide` (base origin/next 611a2680a). Code commits 55f5d4539, cb94760fb, a766be6a5 (proved by plants-copies-wide-gate4 and -plants4, 7/7 CAUGHT): `auto_copies` gains a third copy;
 decision D-X.215; docs/plants.md ("Copies"); plants file `handoff/PLANTS-COPIES-WIDE-plants.txt` (7 plants).
 
 ## Rule in force
