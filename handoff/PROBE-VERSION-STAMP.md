@@ -1,7 +1,7 @@
 # PROBE-VERSION-STAMP handoff (2026-12-10)
 
 Branch task/probe-version-stamp (from origin/next 611a2680a). Code commit f4dfcd56d. Status: COMPLETE once the gate
-job probe-version-stamp-gate-2 (keke, role r1) is green (pending at hand-back; the first run, probe-version-stamp-gate, was terminated while still queued, before any test ran).
+job probe-version-stamp-gate-3 (keke, role r1) is green (pending at hand-back; probe-version-stamp-gate was terminated and -gate-2 was stopped by me, both while still queued, before any test ran; -gate-2 was stopped because the tests moved into probe_client.rs after handback-check flagged a new test binary).
 
 ## Done
 - tools/probe/remote.sh: `--install` writes `~/bin/probe.stamp` = `git hash-object --no-filters tools/probe/probe`
@@ -10,7 +10,7 @@ job probe-version-stamp-gate-2 (keke, role r1) is green (pending at hand-back; t
   into the existing first ssh call (`mkdir -p ~/probe-in`). That is one round trip, as before, and it runs before
   any scp upload. A missing stamp is refused the same way.
 - tools/probe/README.md: documents the stamp, the message and why.
-- xtask/tests/probe_remote_stamp.rs (3 tests): fake `ssh`/`scp` on PATH run the remote side against a scratch HOME.
+- xtask/tests/probe_client.rs (3 tests): fake `ssh`/`scp` on PATH run the remote side against a scratch HOME.
   The tests cover: a fresh install passes (the stub probe runs); a stale stamp is refused; no stamp is refused (exit 2
   with the message, the probe does not run, nothing is uploaded).
 

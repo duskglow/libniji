@@ -49,7 +49,7 @@ runs it from the Windows host. Self-test passes on Zen 1 (7 checks). Not part of
 - Programs that print the stack/ASLR values differ run to run; use `--no-cache` sparingly (it also reruns glibc).
 - Next step: coordinator copies the usage lines into thread_common.
 - Tested by xtask/tests/probe_client.rs (no `--niji`: exit 2 naming the option); the full self-test is `--selftest --niji <tree>`.
-- The stamp check is tested by xtask/tests/probe_remote_stamp.rs (fake ssh/scp against a scratch HOME: fresh install
+- The stamp check is tested by xtask/tests/probe_client.rs (fake ssh/scp against a scratch HOME: fresh install
   passes, stale stamp and no stamp are refused before any upload).
 Full report: this file; record: liella-historic:handoff/reports/PR-8.json.
 
