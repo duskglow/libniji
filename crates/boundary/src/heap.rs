@@ -631,9 +631,8 @@ fn reserve_last() -> usize {
     // `RESERVE_LAST`; each runs at most once, on the initial thread (`early_init`,
     // `thread::init_initial`), before the runtime or the program creates any other thread; every
     // later thread starts after those stores (thread creation orders them) and a fork child copies
-    // the settled word, so no store runs concurrently with this read (no data race); its initial
-    // value is the link's (a constant in the image). The pointer is a static's, always valid and
-    // aligned for a pointer-sized word, read as the integer it holds ([`RouteWord::as_ptr`]).
+    // the settled word, so no store runs concurrently with this read (no data race). The pointer
+    // is a static's (its initial value the link's), valid and aligned for a `usize` (RouteWord).
     unsafe {
         *RESERVE_LAST.as_ptr()
     }

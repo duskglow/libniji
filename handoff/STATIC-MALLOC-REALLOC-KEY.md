@@ -2,7 +2,7 @@
 
 Branch `task/static-malloc-realloc-key`: next e0ec02283 + merge of `origin/task/static-malloc-link-route` (brief:
 "build on it") + WIP commits. Role mei:~/w/s1. Plan: handoff/STATIC-MALLOC-PROFILE.md "Implementation brief"
-(on task/static-malloc-profile), steps 1-5. Probe scripts: chisato `/home/claude/w/.scratch/STATIC-MALLOC-REALLOC-KEY/probe/`
+(on task/static-malloc-profile), steps 1-5. Probe scripts: chisato `~/w/.scratch/STATIC-MALLOC-REALLOC-KEY/probe/`
 (copies on mei in `~/scratch/smrk/`): `partial.c` (-DM -DF -DC -DR picks the replaced functions), `glibc.sh`,
 `niji.sh <tree> <tag>` (links every set, static and static-pie, against `<tree>/target/niji/libc.a`; prints
 link result, routing, whether the realloc member was linked, RESERVE_LAST's initial word, relocations at it).
