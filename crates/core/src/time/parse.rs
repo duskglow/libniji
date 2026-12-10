@@ -228,11 +228,10 @@ impl<E: Env> Scan<'_, E> {
             if name.is_empty() {
                 continue;
             }
-            if let Some(n) = self.prefix(pos, name) {
-                if best.is_none_or(|(_, m)| n > m) {
+            if let Some(n) = self.prefix(pos, name)
+                && best.is_none_or(|(_, m)| n > m) {
                     best = Some((v, n));
                 }
-            }
         }
         best.map(|(v, n)| (v, pos + n))
     }

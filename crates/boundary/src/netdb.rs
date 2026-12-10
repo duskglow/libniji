@@ -1038,11 +1038,10 @@ pub fn getnameinfo(sa: KResult<&[u8]>, host: Option<&mut [u8]>, serv: Option<&mu
         Err(e) => return eai(e),
     };
     for (text, buf) in [(names.host, host), (names.serv, serv)] {
-        if let (Some(t), Some(b)) = (text, buf) {
-            if niji::net::copy_z(&t, b).is_none() {
+        if let (Some(t), Some(b)) = (text, buf)
+            && niji::net::copy_z(&t, b).is_none() {
                 return gai::EAI_OVERFLOW;
             }
-        }
     }
     0
 }

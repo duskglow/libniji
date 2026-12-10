@@ -471,7 +471,7 @@ mod mp_constant_tests {
         assert_eq!(f(&b[12]), -691.0 / 2730.0);
         // γ = 0.57721566490153286060651209008240243104215933593992...
         let g = euler_gamma(200);
-        let want = Big::from_f64(0.577_215_664_901_532_9);
+        let want = Big::from_f64(core::f64::consts::EULER_GAMMA);
         assert!(g.sub(&want).abs().to_f64() < 1e-16);
         // Against 50 decimal digits: γ·10^49 truncated.
         let digits = "57721566490153286060651209008240243104215933593992";

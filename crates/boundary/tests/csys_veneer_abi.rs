@@ -111,12 +111,11 @@ fn veneer_wrappers_issue_the_kernels_call_and_return_its_result() {
 
     let o = Command::new(&bin).output().unwrap();
     let err = String::from_utf8_lossy(&o.stderr);
-    if o.status.code() == Some(77) {
-        if let Some(why) = err.lines().find_map(|l| l.strip_prefix("SKIP: ")) {
+    if o.status.code() == Some(77)
+        && let Some(why) = err.lines().find_map(|l| l.strip_prefix("SKIP: ")) {
             skip_note::skipped(&format!("skipped: {why}; the veneer's calls not checked"));
             return;
         }
-    }
     assert!(o.status.success(), "the oracle failed: {:?}\n{err}", o.status);
     let want = format!("veneer_abi: rows={rows} failures=0");
     assert!(err.lines().any(|l| l == want), "expected `{want}`:\n{err}");

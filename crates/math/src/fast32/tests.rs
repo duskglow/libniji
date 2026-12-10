@@ -321,7 +321,7 @@ pub(super) const SWEEP_CHUNK: u64 = 1 << 16;
 pub(super) fn exhaustive_range_by(start: u64, end: u64, check: impl Fn(&[f32]) -> u64 + Sync) -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     const CHUNK: u64 = SWEEP_CHUNK;
-    assert!(start % CHUNK == 0 && end % CHUNK == 0 && start < end && end <= 1 << 32, "shard {start:#x}..{end:#x}");
+    assert!(start.is_multiple_of(CHUNK) && end.is_multiple_of(CHUNK) && start < end && end <= 1 << 32, "shard {start:#x}..{end:#x}");
     let n = std::thread::available_parallelism().map_or(8, |n| n.get());
     let stride = std::env::var("NIJI_SWEEP_STRIDE").ok().and_then(|s| s.parse::<usize>().ok()).filter(|&k| k > 0).unwrap_or(1);
     let next = AtomicU64::new(start);

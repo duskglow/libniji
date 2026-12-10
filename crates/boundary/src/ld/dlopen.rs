@@ -315,11 +315,10 @@ impl UniqueRegistry for Uniq<'_> {
     }
     fn bound(&mut self, by: usize, found: &SymFound) {
         let Some(b) = self.binds.as_deref_mut() else { return };
-        if found.obj != by {
-            if let Some(w) = b.word(by, found.obj).and_then(|at| b.bits.get_mut(at)) {
+        if found.obj != by
+            && let Some(w) = b.word(by, found.obj).and_then(|at| b.bits.get_mut(at)) {
                 *w |= 1u64 << (found.obj % 64);
             }
-        }
     }
 }
 
@@ -532,11 +531,11 @@ static LOADER: AtomicUsize = AtomicUsize::new(0);
 
 /// Words of [`NODES`].
 const NODE_WORDS: usize = CAP * size_of::<Node>() / 8;
-const _: () = assert!(size_of::<Node>() % 8 == 0 && core::mem::align_of::<Node>() <= 64);
+const _: () = assert!(size_of::<Node>().is_multiple_of(8) && core::mem::align_of::<Node>() <= 64);
 
 /// Entries of `ld.so`'s table of thread-local modules ([`thread_mods_head`]) held before the nodes.
 pub(super) const MODS_HEAD: usize = 16;
-const _: () = assert!(MODS_HEAD * 5 * 8 % 64 == 0);
+const _: () = assert!((MODS_HEAD * 5 * 8).is_multiple_of(64));
 
 /// The storage of every link-map node (DL-23): in `ld.so`'s own zero-filled data rather than in the
 /// loader's mapping, so the start fills the start-time objects' public `struct link_map` prefix
@@ -1747,11 +1746,10 @@ impl Finis {
             return;
         }
         let e = Fin { call: node.fini, range: (node.lo, node.hi), idx: ix32(i) };
-        if self.put(l, e) {
-            if let Some(node) = l.nodes.get_mut(i) {
+        if self.put(l, e)
+            && let Some(node) = l.nodes.get_mut(i) {
                 node.finalising = true;
             }
-        }
     }
 
     /// Add a start-time object's finalisation words (`i`: its node; never unloaded).
@@ -1908,14 +1906,13 @@ fn unpin(token: usize) {
     CALL.lock();
     STATE.lock();
     let mut f = Finis::NONE;
-    if let Some(l) = loader() {
-        if let Some(nd) = l.nodes.get_mut(i).filter(|nd| !nd.gone && nd.pins > 0) {
+    if let Some(l) = loader()
+        && let Some(nd) = l.nodes.get_mut(i).filter(|nd| !nd.gone && nd.pins > 0) {
             nd.pins = nd.pins.saturating_sub(1);
             if nd.pins == 0 && nd.opens == 0 && !nd.nodelete {
                 collect(l, &mut f);
             }
         }
-    }
     STATE.unlock();
     if f.len > 0 {
         // As in `close_entry`: a destructor may call `dlopen` or `dlclose`.
@@ -1991,13 +1988,12 @@ fn collect(l: &mut Loader, f: &mut Finis) {
 fn live_set(l: &Loader, set: &[bool], keep: &mut [bool], stack: &mut [u32]) {
     let mut sp = 0usize;
     let push = |keep: &mut [bool], stack: &mut [u32], sp: &mut usize, i: usize| {
-        if let (Some(k), Some(s)) = (keep.get_mut(i), stack.get_mut(*sp)) {
-            if !*k {
+        if let (Some(k), Some(s)) = (keep.get_mut(i), stack.get_mut(*sp))
+            && !*k {
                 *k = true;
                 *s = ix32(i);
                 *sp = sp.saturating_add(1);
             }
-        }
     };
     for (i, nd) in l.nodes.upto(l.n).enumerate() {
         let mine = set.get(i).copied().unwrap_or(false);
@@ -2075,11 +2071,10 @@ fn close_end(f: &Finis) {
     // `RTLD_DEFAULT`/`RTLD_NEXT`).
     for i in l.n_start..l.n {
         let r = l.nodes.get(i).map_or(0, |nd| ix(nd.root));
-        if !l.gone(i) && l.gone(r) {
-            if let Some(nd) = l.nodes.get_mut(i) {
+        if !l.gone(i) && l.gone(r)
+            && let Some(nd) = l.nodes.get_mut(i) {
                 nd.root = ix32(i);
             }
-        }
     }
     if !tls.mods.is_empty() {
         super::release_tls(thread_walk(l), &mut tls, generation);
@@ -2287,11 +2282,10 @@ fn record_binds(l: &mut Loader, base: usize, k: usize, end: usize, b: &Binds) {
             if !wanted(l, j) {
                 continue;
             }
-            if !l.deps.push(ix32(j)) {
-                if let Some(nd) = l.nodes.get_mut(j) {
+            if !l.deps.push(ix32(j))
+                && let Some(nd) = l.nodes.get_mut(j) {
                     nd.nodelete = true;
                 }
-            }
         }
         if let Some(nd) = l.nodes.get_mut(i) {
             nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0));
@@ -2774,11 +2768,10 @@ fn make_global(l: &mut Loader, set: &[u32]) {
 /// Unmap the objects `base..k` of a failed attempt and rewind the arenas and the unique table.
 fn unwind(l: &mut Loader, base: usize, k: usize, names_top: usize, deps_top: usize) {
     // A failed first set of a namespace leaves it empty again (its id free, N-5).
-    if let Some(s) = (l.space != 0).then(|| super::debug::space(usize::from(l.space))).flatten() {
-        if s.root().is_some_and(|r| (base..k).contains(&r)) {
+    if let Some(s) = (l.space != 0).then(|| super::debug::space(usize::from(l.space))).flatten()
+        && s.root().is_some_and(|r| (base..k).contains(&r)) {
             s.set_root(None);
         }
-    }
     for node in (base..k).filter_map(|i| l.nodes.get(i)) {
         map::Mapper::unmap(&mut SysMapper { fd: -1 }, node.reserve.0, node.reserve.1);
         let _ = raw::munmap(node.file.0, node.file.1);
@@ -3280,11 +3273,10 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
     }
     // The whole set is known: when freed slots below the top can hold it, it goes to the first run
     // that does (a process that closes objects out of order keeps its tables at what it holds).
-    if l.holes >= k - base {
-        if let Some(h) = settle(l, base, k) {
+    if l.holes >= k - base
+        && let Some(h) = settle(l, base, k) {
             (base, k) = (h, h + (k - base));
         }
-    }
     // Every loaded object and the set: `end` is `k` unless the set went below the top.
     let end = k.max(l.n);
     // The set's per-object tables, sized now, while the attempt can still be unwound: from here on

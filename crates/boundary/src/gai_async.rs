@@ -221,11 +221,10 @@ fn finish(c: &[AtomicUsize], ret: i32, result: usize) {
     let group = c.get(W_GROUP).map_or(0, |w| w.swap(0, Relaxed));
     set_status(c, ret, ST_DONE);
     completed();
-    if let Some(g) = group.checked_sub(1).and_then(group_at) {
-        if gw(g, G_REMAINING).fetch_sub(1, AcqRel) == 1 {
+    if let Some(g) = group.checked_sub(1).and_then(group_at)
+        && gw(g, G_REMAINING).fetch_sub(1, AcqRel) == 1 {
             notify(group.saturating_sub(1));
         }
-    }
 }
 
 /// Run one request in the calling thread.
@@ -325,12 +324,11 @@ fn grow() -> bool {
 /// Under the lock: take `addr` off the queue (leaving a hole the workers skip).
 fn unqueue(addr: usize) -> bool {
     for k in 0..LEN.load(Relaxed) {
-        if let Some(s) = queued(k) {
-            if us(s.load(Relaxed)) == addr {
+        if let Some(s) = queued(k)
+            && us(s.load(Relaxed)) == addr {
                 s.store(0, Relaxed);
                 return true;
             }
-        }
     }
     false
 }

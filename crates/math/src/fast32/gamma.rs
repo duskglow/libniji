@@ -352,14 +352,12 @@ pub fn lgamma_rest(x: f32, mode: Rounding) -> Option<((f32, Status), i32)> {
         return None;
     }
     let st = Status::flags(Flags::INEXACT).hw(Status::HW_ANY);
-    if d == LGAMMA_SMALL_DELTA {
-        if let Some((y2, d2, _, _)) = lgamma_edge(f64::from(x)) {
-            if let Some(v) = round(y2, d2, mode) {
+    if d == LGAMMA_SMALL_DELTA
+        && let Some((y2, d2, _, _)) = lgamma_edge(f64::from(x))
+            && let Some(v) = round(y2, d2, mode) {
                 stats::record("lgammaf", true);
                 return Some(((v, st), sign));
             }
-        }
-    }
     let i = LGT.binary_search_by(|e| ((e >> 32) as u32).cmp(&x.to_bits())).ok()?;
     let e = LGT[i];
     let f = f64::from(f32::from_bits(e as u32 & 0x7fff_ffff));
@@ -531,11 +529,10 @@ mod tests {
         let mut found = std::vec::Vec::new();
         for b in (-2.46f32).to_bits()..=(-2.6f32).to_bits() {
             let x = f32::from_bits(b);
-            if let Some((y, LGAMMA_SMALL_DELTA, _, false)) = lgamma_core_signed(x) {
-                if round(y, LGAMMA_SMALL_DELTA, Rounding::Nearest).is_none() {
+            if let Some((y, LGAMMA_SMALL_DELTA, _, false)) = lgamma_core_signed(x)
+                && round(y, LGAMMA_SMALL_DELTA, Rounding::Nearest).is_none() {
                     found.push(x);
                 }
-            }
         }
         for &x in &found {
             for m in MODES {
@@ -581,11 +578,10 @@ mod tests {
         if !lgamma_tabled(d, edge) {
             return None;
         }
-        if d == LGAMMA_SMALL_DELTA {
-            if let Some((y2, d2, _, _)) = lgamma_edge(f64::from(x)) {
+        if d == LGAMMA_SMALL_DELTA
+            && let Some((y2, d2, _, _)) = lgamma_edge(f64::from(x)) {
                 return Some(round(y2, d2, Rounding::Nearest).is_none());
             }
-        }
         Some(true)
     }
 

@@ -341,7 +341,7 @@ const _: () = assert!(core::mem::offset_of!(Thread, cancel) == 32);
 pub const ROBUST_FUTEX_OFFSET: isize = -32;
 
 const _: () = assert!(KEYS > 1024, "keys beyond PTHREAD_KEYS_MAX are allowed (D-22.5)");
-const _: () = assert!(DESC_SIZE <= 512 && DESC_SIZE % 64 == 0 && RSEQ_IN_DESC % 32 == 0);
+const _: () = assert!(DESC_SIZE <= 512 && DESC_SIZE.is_multiple_of(64) && RSEQ_IN_DESC.is_multiple_of(32));
 
 impl Thread {
     /// Prepare a fresh (zeroed) descriptor at `addr`: the robust list empty (its head points to
@@ -657,12 +657,12 @@ mod tests {
         assert_eq!(l.guard, PAGE);
         assert_eq!(l.tp % 64, 0);
         assert_eq!(l.tp - l.tls, 224, "variant II: round_up(memsz, align) below the thread pointer");
-        assert!(l.sp < l.tls && l.sp % 16 == 0 && l.sp + 16 <= l.tls);
+        assert!(l.sp < l.tls && l.sp.is_multiple_of(16) && l.sp + 16 <= l.tls);
         assert_eq!(l.sp + 16, l.guard + (64 << 10), "the stack starts at its page-rounded top");
         assert_eq!((l.stack_lo, l.stack_size), (l.guard, 64 << 10), "a page multiple is reported whole");
-        assert!(l.desc >= l.tp + BLOCK_SIZE && l.desc % 64 == 0);
+        assert!(l.desc >= l.tp + BLOCK_SIZE && l.desc.is_multiple_of(64));
         assert!(l.keys >= l.desc + DESC_SIZE);
-        assert!(l.len >= l.keys + KEY_AREA + SLOT_AREA && l.len % PAGE == 0);
+        assert!(l.len >= l.keys + KEY_AREA + SLOT_AREA && l.len.is_multiple_of(PAGE));
         let none = Layout::new(0, 0, None).unwrap();
         assert_eq!(none.guard, 0);
         assert!(none.sp > 0 && none.sp % 16 == 0, "a minimum stack of a page");

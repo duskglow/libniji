@@ -230,24 +230,20 @@ pub fn walk<U: Unit, O: Out<U>, S: Source>(fmt: &[U], src: &mut S, env: &mut dyn
         }
         // `n$`: the argument's position.
         let mut pos = None;
-        if S::POSITIONAL {
-            if let (Some(n), j) = number(i) {
-                if ch(j) == b'$' && n > 0 {
+        if S::POSITIONAL
+            && let (Some(n), j) = number(i)
+                && ch(j) == b'$' && n > 0 {
                     pos = Some(n - 1);
                     i = j + 1;
                 }
-            }
-        }
         // A `*` count's argument: `*m$`, or the next one.
         let mut star_at = |i: &mut usize| -> usize {
-            if S::POSITIONAL {
-                if let (Some(m), j) = number(*i) {
-                    if ch(j) == b'$' && m > 0 {
+            if S::POSITIONAL
+                && let (Some(m), j) = number(*i)
+                    && ch(j) == b'$' && m > 0 {
                         *i = j + 1;
                         return m - 1;
                     }
-                }
-            }
             next += 1;
             next - 1
         };

@@ -423,11 +423,10 @@ fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
         }
         if let Some(rest) = t.strip_prefix(".globl").or_else(|| t.strip_prefix(".global")).or_else(|| t.strip_prefix(".weak")) {
             out.extend(rest.split([' ', '\t', ',']).filter(|w| !w.is_empty()).map(String::from));
-        } else if l.starts_with("niji_") {
-            if let Some((label, _)) = l.split_once(':') {
+        } else if l.starts_with("niji_")
+            && let Some((label, _)) = l.split_once(':') {
                 out.push(label.trim().to_string());
             }
-        }
     }
     out.sort();
     out.dedup();
@@ -518,11 +517,10 @@ fn parse_manifest(text: &str) -> (String, BTreeSet<String>) {
             continue;
         }
         if section == "package" {
-            if let Some(rest) = l.strip_prefix("name") {
-                if let Some(v) = rest.trim_start().strip_prefix('=') {
+            if let Some(rest) = l.strip_prefix("name")
+                && let Some(v) = rest.trim_start().strip_prefix('=') {
                     name = v.trim().trim_matches('\u{22}').to_string();
                 }
-            }
         } else if section.ends_with("dependencies") {
             let Some((key, value)) = l.split_once('=') else { continue };
             let key = key.trim();
@@ -582,11 +580,10 @@ fn sections_of_text(file_name: &str, text: &str) -> BTreeSet<u32> {
     };
     if let Some(r) = file_name.strip_prefix('s') {
         let digits = r.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0 && r[digits..].starts_with('_') {
-            if let Ok(n) = r[..digits].parse() {
+        if digits > 0 && r[digits..].starts_with('_')
+            && let Ok(n) = r[..digits].parse() {
                 out.insert(n);
             }
-        }
     }
     for part in text.split('§').skip(1) {
         if let Some(n) = num(part) {
@@ -602,19 +599,17 @@ fn sections_of_text(file_name: &str, text: &str) -> BTreeSet<u32> {
         if c == b's' {
             let rest = &text[i + 1..];
             let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            if digits > 0 && rest.as_bytes().get(digits) == Some(&b'_') && rest.as_bytes().get(digits + 1).is_some_and(u8::is_ascii_digit) {
-                if let Ok(n) = rest[..digits].parse() {
+            if digits > 0 && rest.as_bytes().get(digits) == Some(&b'_') && rest.as_bytes().get(digits + 1).is_some_and(u8::is_ascii_digit)
+                && let Ok(n) = rest[..digits].parse() {
                     out.insert(n);
                 }
-            }
         } else if c == b'D' && text[i..].starts_with("D-") {
             let rest = &text[i + 2..];
             let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            if digits > 0 && rest.as_bytes().get(digits) == Some(&b'.') {
-                if let Ok(n) = rest[..digits].parse() {
+            if digits > 0 && rest.as_bytes().get(digits) == Some(&b'.')
+                && let Ok(n) = rest[..digits].parse() {
                     out.insert(n);
                 }
-            }
         }
     }
     out
@@ -699,17 +694,15 @@ fn refs_closed<'t, 'k>(text: &'t str, aliases: &'k BTreeMap<String, String>) -> 
             return;
         }
         if let Some(krate) = aliases.get(root) {
-            if let Some(&m) = path.get(1) {
-                if m != "*" {
+            if let Some(&m) = path.get(1)
+                && m != "*" {
                     out.insert((Some(krate.as_str()), m));
                 }
-            }
         } else if matches!(root, "crate" | "self" | "super") {
-            if let Some(&m) = path.get(1) {
-                if m != "*" {
+            if let Some(&m) = path.get(1)
+                && m != "*" {
                     out.insert((None, m));
                 }
-            }
         } else {
             out.insert((None, root));
         }
@@ -937,11 +930,10 @@ fn features_on(manifest: &str, enabled: &BTreeSet<String>) -> BTreeSet<String> {
             section = l;
             continue;
         }
-        if section == "[features]" {
-            if let Some((k, v)) = l.split_once('=') {
+        if section == "[features]"
+            && let Some((k, v)) = l.split_once('=') {
                 table.insert(k.trim().to_string(), v.split('\u{22}').skip(1).step_by(2).map(String::from).collect());
             }
-        }
     }
     let mut on: BTreeSet<String> = enabled.iter().cloned().chain(std::iter::once("default".to_string())).collect();
     let mut stack: Vec<String> = on.iter().cloned().collect();
@@ -972,11 +964,10 @@ fn feature_gated_modules(root_text: &str) -> Vec<(String, String)> {
         if l.starts_with("#[") || l.starts_with("//") || l.is_empty() {
             continue;
         }
-        if let Some(f) = gate {
-            if let Some(m) = l.strip_prefix("pub ").unwrap_or(l).strip_prefix("mod ") {
+        if let Some(f) = gate
+            && let Some(m) = l.strip_prefix("pub ").unwrap_or(l).strip_prefix("mod ") {
                 out.push((f.to_string(), m.trim_end_matches([';', '{', ' ']).to_string()));
             }
-        }
         gate = None;
     }
     out
@@ -1058,11 +1049,10 @@ fn module_gates(root_text: &str) -> Vec<(BTreeSet<String>, String)> {
         if l.starts_with("#[") || l.starts_with("//") || l.is_empty() {
             continue;
         }
-        if let Some(Some(fs)) = gate.take() {
-            if let Some(m) = l.strip_prefix("pub ").unwrap_or(l).strip_prefix("mod ") {
+        if let Some(Some(fs)) = gate.take()
+            && let Some(m) = l.strip_prefix("pub ").unwrap_or(l).strip_prefix("mod ") {
                 out.push((fs, m.trim_end_matches([';', '{', ' ']).to_string()));
             }
-        }
     }
     out
 }
@@ -1230,13 +1220,11 @@ impl Repo {
     pub fn load(root: &Path) -> Repo {
         let top = read(&root.join("Cargo.toml"));
         let mut members = Vec::new();
-        if let Some(i) = top.find("members") {
-            if let Some(open) = top[i..].find('[') {
-                if let Some(close) = top[i + open..].find(']') {
+        if let Some(i) = top.find("members")
+            && let Some(open) = top[i..].find('[')
+                && let Some(close) = top[i + open..].find(']') {
                     members = top[i + open + 1..i + open + close].split('\u{22}').skip(1).step_by(2).map(String::from).collect();
                 }
-            }
-        }
         let mut crates = Vec::new();
         for dir in &members {
             let manifest = read(&root.join(dir).join("Cargo.toml"));
@@ -1385,12 +1373,11 @@ impl Repo {
         // "first implementation call" column. A stale codemap only loses these extra names.
         for l in read(&root.join("docs/codemap/symbols.tsv")).lines().skip(1) {
             let f: Vec<&str> = l.split('\t').collect();
-            if let (Some(sym), Some(imp)) = (f.first(), f.get(3)) {
-                if !entries.contains_key(*sym) && entries.contains_key(*imp) {
+            if let (Some(sym), Some(imp)) = (f.first(), f.get(3))
+                && !entries.contains_key(*sym) && entries.contains_key(*imp) {
                     let to: Vec<Entry> = entries[*imp].iter().map(|e| Entry { node: e.node, refs: e.refs.clone() }).collect();
                     entries.insert(sym.to_string(), to);
                 }
-            }
         }
         // AFFECTED-TESTS-ONE-LOAD, D-X.160: the nodes each reference names, by (crate, module), so that a count below goes from a
         // text's references to the nodes they name instead of asking every text about every node.
@@ -2612,21 +2599,18 @@ fn entry_line(l: &str) -> EntryLine<'_> {
     {
         return EntryLine::Attr;
     }
-    if let Some(n) = l.strip_prefix("pub struct ").or_else(|| l.strip_prefix("pub union ")).and_then(|r| r.strip_suffix(" {")) {
-        if is_ident(n) {
+    if let Some(n) = l.strip_prefix("pub struct ").or_else(|| l.strip_prefix("pub union ")).and_then(|r| r.strip_suffix(" {"))
+        && is_ident(n) {
             return EntryLine::Open(n);
         }
-    }
-    if let Some((n, t)) = l.strip_prefix("pub struct ").and_then(|r| r.strip_suffix(");")).and_then(|r| r.split_once("(pub ")) {
-        if is_ident(n) && entry_type(t) {
+    if let Some((n, t)) = l.strip_prefix("pub struct ").and_then(|r| r.strip_suffix(");")).and_then(|r| r.split_once("(pub "))
+        && is_ident(n) && entry_type(t) {
             return EntryLine::Newtype(n);
         }
-    }
-    if let Some((f, t)) = l.strip_prefix("    pub ").and_then(|r| r.strip_suffix(',')).and_then(|r| r.split_once(": ")) {
-        if is_ident(f.strip_prefix("r#").unwrap_or(f)) && entry_type(t) {
+    if let Some((f, t)) = l.strip_prefix("    pub ").and_then(|r| r.strip_suffix(',')).and_then(|r| r.split_once(": "))
+        && is_ident(f.strip_prefix("r#").unwrap_or(f)) && entry_type(t) {
             return EntryLine::Member;
         }
-    }
     EntryLine::Other
 }
 
@@ -4244,11 +4228,10 @@ fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut BTreeSet<St
     if users.is_empty() && exported.is_empty() && siblings.is_empty() && abi.is_empty() && steps.is_empty() && !loader {
         return full(sel, "no Rust or conformance source uses its symbols".into());
     }
-    if !abi.is_empty() {
-        if let Err(s) = abi_reach(repo, f, &abi, sel) {
+    if !abi.is_empty()
+        && let Err(s) = abi_reach(repo, f, &abi, sel) {
             return full(sel, format!("defines `{s}`, which may be part of the exported C ABI, and no test or conformance program names it nor carries its spec section"));
         }
-    }
     for cmd in &steps {
         sel.xtask_cmds.insert(cmd.to_string());
         sel.example_steps = true;
@@ -5647,11 +5630,10 @@ fn check_into(log: &Path, label: &str, r: Result<(), String>, out: &mut dyn std:
 }
 
 fn run_one(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> Outcome {
-    if let Some(prep) = s.prep.take() {
-        if !prep(log, &mut s.cmd, out) {
+    if let Some(prep) = s.prep.take()
+        && !prep(log, &mut s.cmd, out) {
             return Outcome::Failed;
         }
-    }
     step_out(root, log, &s.label, &mut s.cmd, s.krate.as_deref(), out)
 }
 

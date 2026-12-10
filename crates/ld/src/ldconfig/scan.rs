@@ -335,11 +335,10 @@ impl<A: Arch, F: Fs> Run<'_, A, F> {
     fn link(&mut self, dir: &[u8], soname: &[u8], winner: &[u8], r: &mut Outcome) -> Result<bool, Oom> {
         let path = join(dir, soname)?;
         let target = join(dir, winner)?;
-        if let (Ok(cur), Ok(win)) = (self.fs.stat(&path), self.fs.stat(&target)) {
-            if (cur.dev, cur.ino) == (win.dev, win.ino) {
+        if let (Ok(cur), Ok(win)) = (self.fs.stat(&path), self.fs.stat(&target))
+            && (cur.dev, cur.ino) == (win.dev, win.ino) {
                 return Ok(false);
             }
-        }
         self.link_at(&path, winner, r)
     }
 
@@ -461,12 +460,11 @@ pub(super) fn main<A: Arch, F: Fs>(me: &[u8], o: &Options<'_>, fs: &mut F, gener
 }
 
 fn go<A: Arch, F: Fs>(me: &[u8], o: &Options<'_>, fs: &mut F, generator: &[u8], r: &mut Outcome) -> Result<u8, Oom> {
-    if let Some(f) = o.format {
-        if f == b"old" || f == b"compat" {
+    if let Some(f) = o.format
+        && (f == b"old" || f == b"compat") {
             r.err.bytes(me).bytes(b": cache format `").bytes(f).bytes(b"' is not supported: libniji writes only the new format (-c new)\n");
             return Ok(1);
         }
-    }
     let cache_path = o.cache.unwrap_or(CACHE);
     let mut shown_cache = Vec::new();
     extend(&mut shown_cache, fs.root())?;

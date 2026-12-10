@@ -35,6 +35,9 @@ impl<'a> Auxv<'a> {
     }
 
     /// All pairs in order.
+    // `chunks_exact` kept (clippy msrv 1.95.0): `as_chunks::<2>` here cost about 97 user
+    // instructions per static program start-up (cbench_startup startup_instr_c 2236 -> 2334).
+    #[allow(clippy::chunks_exact_to_as_chunks)]
     pub fn iter(&self) -> impl Iterator<Item = (u64, u64)> + 'a {
         self.words.chunks_exact(2).filter_map(|p| match p {
             [k, v] => Some((*k, *v)),
@@ -57,10 +60,8 @@ impl<'a> Auxv<'a> {
 /// written. Trailing bytes that do not form a whole word are ignored.
 pub fn words_from_bytes(bytes: &[u8], out: &mut [u64]) -> usize {
     let mut n = 0usize;
-    for (slot, chunk) in out.iter_mut().zip(bytes.chunks_exact(8)) {
-        let mut w = [0u8; 8];
-        w.copy_from_slice(chunk);
-        *slot = u64::from_ne_bytes(w);
+    for (slot, chunk) in out.iter_mut().zip(bytes.as_chunks::<8>().0.iter()) {
+        *slot = u64::from_ne_bytes(*chunk);
         n = n.saturating_add(1);
     }
     n

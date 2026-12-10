@@ -179,11 +179,10 @@ pub fn fromfp<F: Float>(x: F, rnd: i32, width: u32, signed: bool, inexact: bool)
         (true, w) => (-(1i128 << (w - 1)), (1i128 << (w - 1)) - 1),
         (false, w) => (0, (1i128 << w) - 1),
     };
-    if let Some((v, lost)) = to_int(x, Dir::from_c(rnd), lo, hi) {
-        if w > 0 {
+    if let Some((v, lost)) = to_int(x, Dir::from_c(rnd), lo, hi)
+        && w > 0 {
             return (v, if inexact && lost { Status::flags(Flags::INEXACT) } else { Status::OK });
         }
-    }
     let n = float::decode(x);
     // glibc picks the end by the sign bit, NaNs included.
     // An invalid x87 encoding counts as the default NaN (negative), whatever its sign bit (#902).

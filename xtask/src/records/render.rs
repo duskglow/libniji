@@ -66,7 +66,7 @@ fn cells(r: &Record, v: &View, l: &Links) -> Vec<String> {
 /// opens no span.
 fn code_spans(cell: &str) -> Vec<(usize, usize)> {
     let ticks: Vec<usize> = cell.match_indices('`').map(|(i, _)| i).collect();
-    ticks.chunks_exact(2).map(|p| (p[0] + 1, p[1])).collect()
+    ticks.as_chunks::<2>().0.iter().map(|p| (p[0] + 1, p[1])).collect()
 }
 
 /// `cell` with each view rename applied inside its code spans only (the prose around them is the record's own words).

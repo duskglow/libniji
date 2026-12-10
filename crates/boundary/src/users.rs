@@ -834,12 +834,11 @@ fn read_line_fd(fd: Fd, limit: usize) -> KResult<Secret> {
             line.clear();
             fail = Some(Errno::EOVERFLOW);
         }
-        if fail.is_none() {
-            if let Err(e) = line.push(part) {
+        if fail.is_none()
+            && let Err(e) = line.push(part) {
                 line.clear();
                 fail = Some(e);
             }
-        }
         if end {
             break fail.map_or(Ok(()), Err);
         }

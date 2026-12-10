@@ -209,13 +209,12 @@ impl<'a> Parser<'a> {
     /// A literal character as a node: its bytes, or a case-folding set under `RE_ICASE`.
     fn literal(&mut self, start: usize, end: usize, v: Option<u32>) -> Result<Node, ReError> {
         let bytes = self.p.get(start..end).unwrap_or(&[]);
-        if let (true, Some(c)) = (self.icase, v) {
-            if text::lower(self.mode, self.loc, c) != c || text::upper(self.mode, self.loc, c) != c {
+        if let (true, Some(c)) = (self.icase, v)
+            && (text::lower(self.mode, self.loc, c) != c || text::upper(self.mode, self.loc, c) != c) {
                 let mut cs = CharSet::new(text::SET_ICASE);
                 nomem(cs.ranges.push((c, c)))?;
                 return self.set(cs);
             }
-        }
         if let [b] = bytes {
             return Ok(Node::Byte(*b));
         }

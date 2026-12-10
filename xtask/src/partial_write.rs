@@ -137,12 +137,11 @@ fn vreg(op: &str) -> Option<u32> {
 pub(crate) fn parse_objdump(text: &str) -> (BTreeMap<u64, Insn>, BTreeMap<u64, String>) {
     let (mut insns, mut syms) = (BTreeMap::new(), BTreeMap::new());
     for line in text.lines() {
-        if let Some((a, rest)) = line.split_once(" <") {
-            if let (Ok(addr), Some(name)) = (u64::from_str_radix(a.trim(), 16), rest.strip_suffix(">:")) {
+        if let Some((a, rest)) = line.split_once(" <")
+            && let (Ok(addr), Some(name)) = (u64::from_str_radix(a.trim(), 16), rest.strip_suffix(">:")) {
                 syms.insert(addr, name.to_string());
                 continue;
             }
-        }
         let Some((a, rest)) = line.split_once(":\t") else { continue };
         let Ok(addr) = u64::from_str_radix(a.trim(), 16) else { continue };
         let body = rest.split('#').next().unwrap_or("").trim();

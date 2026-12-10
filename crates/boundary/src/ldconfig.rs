@@ -118,14 +118,12 @@ fn small_alloc(c: usize) -> usize {
     let size = class_size(c);
     let mask = size.wrapping_sub(1);
     let next = NEXT.load(Relaxed);
-    if next != 0 {
-        if let Some(start) = next.checked_add(mask).map(|n| n & !mask) {
-            if start.checked_add(size).is_some_and(|e| e <= END.load(Relaxed)) {
+    if next != 0
+        && let Some(start) = next.checked_add(mask).map(|n| n & !mask)
+            && start.checked_add(size).is_some_and(|e| e <= END.load(Relaxed)) {
                 NEXT.store(start.wrapping_add(size), Relaxed);
                 return start;
             }
-        }
-    }
     // A new chunk; what is left of the old one (less than the largest class) is not used again.
     let Ok(region) = CSys.mmap(0, CHUNK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0) else { return 0 };
     let base = region.addr();

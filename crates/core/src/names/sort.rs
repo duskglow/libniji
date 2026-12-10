@@ -149,13 +149,12 @@ impl Table {
     /// Append `x`: in place while there is room, else ([`Table::spill`]) in an allocation.
     /// `ENOMEM` without memory (the table is unchanged then).
     pub fn push(&mut self, x: Entry) -> Result<()> {
-        if self.more.is_empty() {
-            if let Some(slot) = self.inline.get_mut(self.n) {
+        if self.more.is_empty()
+            && let Some(slot) = self.inline.get_mut(self.n) {
                 *slot = x;
                 self.n = self.n.saturating_add(1);
                 return Ok(());
             }
-        }
         self.spill(x)
     }
 
@@ -265,11 +264,10 @@ impl Policy {
             };
             // A table that could not take an entry is `None`: the default stands for it.
             let add = |t: &mut Option<Table>, x: Option<Entry>| {
-                if let (Some(tab), Some(x)) = (t.as_mut(), x) {
-                    if tab.push(x).is_err() {
+                if let (Some(tab), Some(x)) = (t.as_mut(), x)
+                    && tab.push(x).is_err() {
                         *t = None;
                     }
-                }
             };
             match key {
                 b"precedence" => add(&mut prec, entry(arg, w.next())),
@@ -349,15 +347,14 @@ fn prefer(policy: &Policy, da: &Candidate, db: &Candidate) -> Option<bool> {
         return Some(ca < cb);
     }
     // Rule 9: longest matching prefix, IPv6 only.
-    if let (Some((sa, la)), Some((sb, lb))) = (sa, sb) {
-        if !is_mapped(&da.dest) && !is_mapped(&db.dest) {
+    if let (Some((sa, la)), Some((sb, lb))) = (sa, sb)
+        && !is_mapped(&da.dest) && !is_mapped(&db.dest) {
             let a = common_prefix(&sa, &da.dest).min(usize::from(la));
             let b = common_prefix(&sb, &db.dest).min(usize::from(lb));
             if a != b {
                 return Some(a > b);
             }
         }
-    }
     None
 }
 

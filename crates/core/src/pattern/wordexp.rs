@@ -256,8 +256,8 @@ fn is_name(b: u8) -> bool {
 fn push_text<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, text: &mut InlineVec<u8, 128>, floor: usize, b: &[u8], quoted: bool) -> Wr<()> {
     // With `first` 0 (a word's own list) any last segment is ours: no length read.
     let ours = first == 0 || segs.len() > first;
-    if let Some(Seg::Text { at, quoted: q, input: false }) = segs.as_mut_slice().last_mut() {
-        if ours && *q == quoted && at.0 >= floor {
+    if let Some(Seg::Text { at, quoted: q, input: false }) = segs.as_mut_slice().last_mut()
+        && ours && *q == quoted && at.0 >= floor {
             if at.1 != text.len() {
                 let start = text.len();
                 for k in at.0..at.1 {
@@ -270,7 +270,6 @@ fn push_text<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, text: &
             at.1 = text.len();
             return Ok(());
         }
-    }
     let start = text.len();
     text.extend_from_slice(b)?;
     segs.push(Seg::Text { at: (start, text.len()), quoted, input: false })?;
@@ -284,12 +283,11 @@ fn push_text<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, text: &
 /// either way.)
 fn push_input<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, at: Span, quoted: bool) -> Wr<()> {
     let ours = first == 0 || segs.len() > first;
-    if let Some(Seg::Text { at: last, quoted: q, input: true }) = segs.as_mut_slice().last_mut() {
-        if ours && *q == quoted && last.1 == at.0 {
+    if let Some(Seg::Text { at: last, quoted: q, input: true }) = segs.as_mut_slice().last_mut()
+        && ours && *q == quoted && last.1 == at.0 {
             last.1 = at.1;
             return Ok(());
         }
-    }
     segs.push(Seg::Text { at, quoted, input: true })?;
     Ok(())
 }
@@ -901,8 +899,8 @@ impl Parser<'_> {
         // The usual word, plain bytes up to its `}` (nothing the steps below treat apart: no
         // quote, escape, brace, expansion or leading `~`): one text segment, without a frame.
         let rest = self.s.get(self.i..).unwrap_or(&[]);
-        if let Some(n) = rest.iter().position(|&b| matches!(b, b'}' | b'{' | b'\\' | b'\'' | b'"' | b'$' | b'`')) {
-            if rest.get(n) == Some(&b'}') && rest.first() != Some(&b'~') {
+        if let Some(n) = rest.iter().position(|&b| matches!(b, b'}' | b'{' | b'\\' | b'\'' | b'"' | b'$' | b'`'))
+            && rest.get(n) == Some(&b'}') && rest.first() != Some(&b'~') {
                 let start = self.arena.len();
                 if n > 0 {
                     let at = self.text.len();
@@ -912,7 +910,6 @@ impl Parser<'_> {
                 self.i += n + 1;
                 return Ok(Some(Seg::Param { name, form: Form::Op { op, colon, word: (start, self.arena.len()) }, quoted }));
             }
-        }
         let first = self.nest.len();
         self.frames.push(Frame::Brace { name, op, colon, quoted, depth: 0, at_start: true, first })?;
         Ok(None)
@@ -922,11 +919,10 @@ impl Parser<'_> {
     /// the `}` that closes it (brace levels counted, quoted strings and substitutions skipped:
     /// XCU 2.6.2); `depth` and `at_start` as in [`Frame::Brace`].
     fn brace_step(&mut self, segs: &mut Segs, quoted: bool, depth: usize, at_start: bool) -> Wr<()> {
-        if at_start {
-            if let Some(Frame::Brace { at_start, .. }) = self.frames.as_mut_slice().last_mut() {
+        if at_start
+            && let Some(Frame::Brace { at_start, .. }) = self.frames.as_mut_slice().last_mut() {
                 *at_start = false;
             }
-        }
         let Some(b) = self.peek() else { return Err(WordError::Syntax) };
         match b {
             b'}' if depth == 0 => {
@@ -1710,12 +1706,11 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
 
     /// Whether `c` (a character at `v[i..]`) is in `IFS`, and whether it is IFS white space.
     fn ifs_class(&self, v: &[u8], i: usize) -> (bool, bool, usize) {
-        if let (Some((set, limit)), Some(&b)) = (&self.ifs_set, v.get(i)) {
-            if usize::from(b) < *limit {
+        if let (Some((set, limit)), Some(&b)) = (&self.ifs_set, v.get(i))
+            && usize::from(b) < *limit {
                 let inifs = set.get(usize::from(b >> 6)).is_some_and(|w| w & (1 << (b & 63)) != 0);
                 return (inifs, inifs && matches!(b, b' ' | b'\t' | b'\n'), 1);
             }
-        }
         let mode = Mode::of(self.loc);
         let (c, n) = match text::unit_at(mode, v, i) {
             Unit::Char(c, n) => (Some(c), n.max(1)),

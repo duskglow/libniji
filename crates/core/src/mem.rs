@@ -194,13 +194,12 @@ impl<T: Copy + Default, const N: usize> InlineVec<T, N> {
 
     /// Append `value`.
     pub fn push(&mut self, value: T) -> Result<()> {
-        if self.heap.is_none() {
-            if let Some(slot) = self.inline.get_mut(self.len) {
+        if self.heap.is_none()
+            && let Some(slot) = self.inline.get_mut(self.len) {
                 *slot = value;
                 self.len = self.len.saturating_add(1);
                 return Ok(());
             }
-        }
         self.extend_from_slice(&[value])
     }
 
@@ -208,13 +207,12 @@ impl<T: Copy + Default, const N: usize> InlineVec<T, N> {
     /// (a short copy without a call, PJ-20); the rest is [`Self::extend_spill`].
     #[inline]
     pub fn extend_from_slice(&mut self, items: &[T]) -> Result<()> {
-        if self.heap.is_none() {
-            if let Some(dst) = self.len.checked_add(items.len()).and_then(|end| self.inline.get_mut(self.len..end)) {
+        if self.heap.is_none()
+            && let Some(dst) = self.len.checked_add(items.len()).and_then(|end| self.inline.get_mut(self.len..end)) {
                 copy_inline(dst, items);
                 self.len = self.len.wrapping_add(items.len());
                 return Ok(());
             }
-        }
         self.extend_spill(items)
     }
 
@@ -222,13 +220,12 @@ impl<T: Copy + Default, const N: usize> InlineVec<T, N> {
     /// is appended otherwise).
     #[inline]
     pub fn extend_inline(&mut self, items: &[T]) -> bool {
-        if self.heap.is_none() {
-            if let Some(dst) = self.len.checked_add(items.len()).and_then(|end| self.inline.get_mut(self.len..end)) {
+        if self.heap.is_none()
+            && let Some(dst) = self.len.checked_add(items.len()).and_then(|end| self.inline.get_mut(self.len..end)) {
                 copy_inline(dst, items);
                 self.len = self.len.wrapping_add(items.len());
                 return true;
             }
-        }
         false
     }
 
@@ -440,11 +437,10 @@ pub fn copy_small<T: Copy>(dst: &mut [T], src: &[T]) -> Option<usize> {
     #[inline(always)]
     fn piece<T: Copy, const K: usize>(d: &mut [T], s: &[T], at: usize) {
         let end = at.wrapping_add(K);
-        if let (Some(a), Some(b)) = (d.get_mut(at..end), s.get(at..end)) {
-            if let (Ok(a), Ok(b)) = (<&mut [T; K]>::try_from(a), <&[T; K]>::try_from(b)) {
+        if let (Some(a), Some(b)) = (d.get_mut(at..end), s.get(at..end))
+            && let (Ok(a), Ok(b)) = (<&mut [T; K]>::try_from(a), <&[T; K]>::try_from(b)) {
                 *a = *b;
             }
-        }
     }
     let n = dst.len().min(src.len());
     if n.saturating_mul(size_of::<T>()) > SMALL {
@@ -466,11 +462,10 @@ pub fn fill_small<T: Copy>(dst: &mut [T], v: T) -> bool {
     /// `K` units at `at`.
     #[inline(always)]
     fn piece<T: Copy, const K: usize>(d: &mut [T], at: usize, v: T) {
-        if let Some(a) = d.get_mut(at..at.wrapping_add(K)) {
-            if let Ok(a) = <&mut [T; K]>::try_from(a) {
+        if let Some(a) = d.get_mut(at..at.wrapping_add(K))
+            && let Ok(a) = <&mut [T; K]>::try_from(a) {
                 *a = [v; K];
             }
-        }
     }
     let n = dst.len();
     if n.saturating_mul(size_of::<T>()) > SMALL {

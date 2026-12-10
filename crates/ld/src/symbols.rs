@@ -750,15 +750,14 @@ impl<'a> Object<'a> {
         if let (Some(memo), Some(tab)) = (memo, self.dynm.strtab()) {
             let base = tab.as_ptr().addr();
             let (key, at) = memo_key(index, reference, base);
-            if let Some(s) = memo.slots.get(at).map(Cell::get) {
-                if s.key & MEMO_MATCH == key && s.strtab == base {
+            if let Some(s) = memo.slots.get(at).map(Cell::get)
+                && s.key & MEMO_MATCH == key && s.strtab == base {
                     let off = usize::try_from(s.off).unwrap_or(usize::MAX);
                     let len = usize::try_from(s.key >> MEMO_LEN_SHIFT).unwrap_or(0) & 0x1fff;
                     if let Some(name) = off.checked_add(len).and_then(|end| tab.get(off..end)) {
                         return Ok(Some((name, s.key & MEMO_OWN != 0)));
                     }
                 }
-            }
         }
         self.memo_fill(memo, index, reference)
     }
@@ -772,11 +771,10 @@ impl<'a> Object<'a> {
         let base = tab.as_ptr().addr();
         let (key, at) = memo_key(index, reference, base);
         let off = n.as_ptr().addr().wrapping_sub(base);
-        if let (Some(slot), true) = (memo.slots.get(at), off.checked_add(n.len()).is_some_and(|end| end <= tab.len())) {
-            if let (Ok(off), Ok(len @ 0..0x2000)) = (u32::try_from(off), u32::try_from(n.len())) {
+        if let (Some(slot), true) = (memo.slots.get(at), off.checked_add(n.len()).is_some_and(|end| end <= tab.len()))
+            && let (Ok(off), Ok(len @ 0..0x2000)) = (u32::try_from(off), u32::try_from(n.len())) {
                 slot.set(MemoSlot { strtab: base, key: key | if own { MEMO_OWN } else { 0 } | len << MEMO_LEN_SHIFT, off });
             }
-        }
         Ok(found)
     }
 
@@ -856,13 +854,11 @@ impl<'a> Object<'a> {
     /// [`Object::lookup`]; `chain_only`: the scope walk ran the Bloom test and it passed, so the walk
     /// starts at the hash chain ([`Object::bloom`]).
     fn lookup_in(&self, req: &Request<'_>, chain_only: bool) -> Result<Option<Def>, LookupError> {
-        if !chain_only {
-            if let Hash::Gnu(g) = &self.hash {
-                if !g.bloom_checked(req.gnu)? {
+        if !chain_only
+            && let Hash::Gnu(g) = &self.hash
+                && !g.bloom_checked(req.gnu)? {
                     return Ok(None);
                 }
-            }
-        }
         let mut best: Option<Def> = None;
         self.for_each_candidate(req, |i| {
             let st = self.symtab.get(i)?;

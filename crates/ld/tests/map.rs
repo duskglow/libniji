@@ -191,7 +191,7 @@ impl<'f> Space<'f> {
 
     fn range(&self, at: u64, len: u64) -> impl Iterator<Item = u64> {
         assert_eq!(at % self.page, 0, "unaligned address {at:#x}");
-        assert!(len > 0 && len % self.page == 0, "length {len:#x} not whole pages");
+        assert!(len > 0 && len.is_multiple_of(self.page), "length {len:#x} not whole pages");
         (at..at + len).step_by(self.page as usize)
     }
 

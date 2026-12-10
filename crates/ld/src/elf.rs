@@ -1662,11 +1662,10 @@ impl<'a> Dynamic<'a> {
     /// [`Dynamic::symtab`] meets it, after the tags.
     pub(crate) fn symtab_with(&self, h: &Hashes<'a>, count: Result<Option<u32>, ElfError>) -> Result<Option<Symtab<'a>>, ElfError> {
         let Some(addr) = self.once(dt::SYMTAB)? else { return Ok(None) };
-        if let Some(e) = self.once(dt::SYMENT)? {
-            if usize::try_from(e).ok() != Some(SYM_SIZE) {
+        if let Some(e) = self.once(dt::SYMENT)?
+            && usize::try_from(e).ok() != Some(SYM_SIZE) {
                 return Err(ElfError::BadDynamicValue(dt::SYMENT));
             }
-        }
         let count = self.symtab_count(h, count?)?;
         let b = self.elf.bytes_from(addr)?;
         Ok(Some(Symtab { b, be: self.be, n: count.unwrap_or(0), known: count.is_some() }))
@@ -2921,11 +2920,10 @@ impl Verdefs<'_> {
                 continue;
             }
             let Some(at) = usize::try_from(def).ok() else { continue };
-            if let Some(e) = self.rd.b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>) {
-                if self.first_name_is(at, e, name) {
+            if let Some(e) = self.rd.b.get(at..).and_then(<[u8]>::first_chunk::<VERDEF_SIZE>)
+                && self.first_name_is(at, e, name) {
                     return true;
                 }
-            }
         }
         !h.whole && self.has_hashed(hash, name)
     }

@@ -167,13 +167,12 @@ impl State<'_> {
             let fam = u16::from_ne_bytes([sa[0], sa[1]]);
             if u32::from(fam) == niji_kernel::uapi::AF_INET {
                 out.push(Server { ip: Ip::V4([sa[4], sa[5], sa[6], sa[7]]), port: u16::from_be_bytes([sa[2], sa[3]]), scope: 0 })?;
-            } else if let Some(b) = v6 {
-                if u32::from(u16::from_ne_bytes([b[0], b[1]])) == niji_kernel::uapi::AF_INET6 {
+            } else if let Some(b) = v6
+                && u32::from(u16::from_ne_bytes([b[0], b[1]])) == niji_kernel::uapi::AF_INET6 {
                     let mut a = [0u8; 16];
                     a.copy_from_slice(b.get(8..24).unwrap_or(&[0; 16]));
                     out.push(Server { ip: Ip::V6(a), port: u16::from_be_bytes([b[2], b[3]]), scope: u32::from_ne_bytes([b[24], b[25], b[26], b[27]]) })?;
                 }
-            }
         }
         Ok(out)
     }
@@ -488,11 +487,10 @@ fn h_of(m: Miss) -> i32 {
 /// `HOSTALIASES` file's text).
 #[allow(clippy::too_many_arguments)] // the C call's arguments
 pub fn nsearch<S: Sys>(sys: &S, c: &Config, name: &[u8], class: i32, rtype: i32, answer: &mut [u8], aliases: Option<&[u8]>) -> core::result::Result<usize, Fail> {
-    if !name.contains(&b'.') && c.options & RES_NOALIASES == 0 {
-        if let Some(real) = aliases.and_then(|t| hostalias(name, t)) {
+    if !name.contains(&b'.') && c.options & RES_NOALIASES == 0
+        && let Some(real) = aliases.and_then(|t| hostalias(name, t)) {
             return nquery(sys, c, real, class, rtype, answer);
         }
-    }
     let domains: TryVec<&[u8]> = {
         let mut d = TryVec::new();
         for s in c.search.iter() {
@@ -582,13 +580,11 @@ fn lookup_one<S: Sys>(sys: &S, c: &Config, n: &[u8], family: Family, net: &mut N
     for &t in types {
         let mut q = build_query(sys, c, n, niji::names::dns::CLASS_IN, t).map_err(|_| Miss::NoRecovery)?;
         // Distinct IDs for the queries sent together.
-        if let (Some(prev), Some(id)) = (qs.first(), q.get_mut(..2)) {
-            if prev.get(..2) == Some(&*id) {
-                if let Some(b) = id.get_mut(1) {
+        if let (Some(prev), Some(id)) = (qs.first(), q.get_mut(..2))
+            && prev.get(..2) == Some(&*id)
+                && let Some(b) = id.get_mut(1) {
                     *b ^= 1;
                 }
-            }
-        }
         qs.push(q).map_err(|_| Miss::NoRecovery)?;
     }
     let refs: TryVec<&[u8]> = {

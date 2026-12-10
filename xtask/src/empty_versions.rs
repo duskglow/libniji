@@ -63,11 +63,10 @@ fn definitions(readelf_v: &str) -> Vec<(String, String, Option<String>)> {
             if let Some((_, name)) = line.split_once("Name: ") {
                 out.push((name.trim().to_string(), flags.to_string(), None));
             }
-        } else if inside && line.contains("Parent 1: ") {
-            if let (Some(last), Some((_, p))) = (out.last_mut(), line.split_once("Parent 1: ")) {
+        } else if inside && line.contains("Parent 1: ")
+            && let (Some(last), Some((_, p))) = (out.last_mut(), line.split_once("Parent 1: ")) {
                 last.2 = Some(p.trim().to_string());
             }
-        }
     }
     out
 }

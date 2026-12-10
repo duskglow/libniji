@@ -243,7 +243,7 @@ pub fn catopen(name: KResult<&[u8]>, flag: i32) -> KResult<usize> {
 /// The words of a live descriptor, or `EBADF`. `(nl_catd)-1`, NULL and misaligned values are
 /// rejected; any other value must be a descriptor `catopen` returned (spec §7.8).
 fn descriptor(cd: usize) -> KResult<&'static [AtomicUsize]> {
-    if cd == 0 || cd == usize::MAX || cd % 8 != 0 {
+    if cd == 0 || cd == usize::MAX || !cd.is_multiple_of(8) {
         return Err(Errno::EBADF);
     }
     let w = tb::words64(cd, CAT_WORDS);

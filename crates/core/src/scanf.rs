@@ -1021,8 +1021,8 @@ fn read_text<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(r: &mut Reader<'_,
             eof = true;
             break;
         };
-        if runs {
-            if let Some(lent) = F::narrow(r.rest()) {
+        if runs
+            && let Some(lent) = F::narrow(r.rest()) {
                 let lent = lent.get(..left).unwrap_or(lent);
                 let n = match accept {
                     Accept::Any => lent.len(),
@@ -1037,7 +1037,6 @@ fn read_text<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized>(r: &mut Reader<'_,
                     continue;
                 }
             }
-        }
         let member = match accept {
             Accept::Any => true,
             Accept::NotSpace => !r.space(u),
@@ -1381,12 +1380,11 @@ mod tests {
         }
         fn bytes(&mut self, addr: usize, data: &[u8]) {
             // A text stored in pieces is one store of its bytes.
-            if let Some((at, v)) = self.0.last_mut() {
-                if *at + v.len() == addr && !v.is_empty() {
+            if let Some((at, v)) = self.0.last_mut()
+                && *at + v.len() == addr && !v.is_empty() {
                     v.extend_from_slice(data);
                     return;
                 }
-            }
             self.0.push((addr, data.to_vec()));
         }
         fn wide(&mut self, addr: usize, data: &[u32]) {

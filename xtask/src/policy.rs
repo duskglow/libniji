@@ -365,11 +365,10 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
         }
         let mut files = Vec::new();
         rust_files(dir, &mut files);
-        if let Ok(build) = fs::read_to_string(dir.join("build.rs")) {
-            if words(&strip(&build)).any(|w| w == "unsafe") {
+        if let Ok(build) = fs::read_to_string(dir.join("build.rs"))
+            && words(&strip(&build)).any(|w| w == "unsafe") {
                 errors.push(format!("{}: `unsafe` in a build script", dir.join("build.rs").display()));
             }
-        }
         for f in &files {
             checked += 1;
             let src = fs::read_to_string(f).map_err(|e| e.to_string())?;
@@ -588,11 +587,10 @@ pub fn csys_audit(root: &Path) -> Result<(), String> {
         }
         let raw = fs::read_to_string(f).map_err(|e| e.to_string())?;
         for (n, l) in raw.lines().enumerate() {
-            if let Some(inc) = l.trim().strip_prefix("#include") {
-                if !INCLUDES.contains(&inc.trim()) {
+            if let Some(inc) = l.trim().strip_prefix("#include")
+                && !INCLUDES.contains(&inc.trim()) {
                     errors.push(format!("{rel}:{}: include {} not permitted (freestanding layer)", n + 1, inc.trim()));
                 }
-            }
         }
         let code = strip(&raw);
         let adapter = rel.starts_with("csys/src/adapter/");
@@ -712,8 +710,7 @@ pub fn env_audit(root: &Path) -> Result<(), String> {
                         }
                         '}' => {
                             depth -= 1;
-                            if open.last().is_some_and(|o| o.2 == depth) {
-                                let (nm, st, _) = open.pop().unwrap();
+                            if let Some((nm, st, _)) = open.pop_if(|o| o.2 == depth) {
                                 spans.push((nm, st, n));
                             }
                         }

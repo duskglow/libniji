@@ -163,12 +163,11 @@ fn quick_declines_or_rounds_right_on_hard_cases() {
     }
     let mut wrong = 0usize;
     for x in uniform(400_000, 0x9e37_79b9_7f4a_7c15, -708.0, 708.0) {
-        if let Some((zh, zl, sc)) = exp_quick_parts(x) {
-            if (zh + zl) * sc != cr(x) {
+        if let Some((zh, zl, sc)) = exp_quick_parts(x)
+            && (zh + zl) * sc != cr(x) {
                 wrong += 1;
                 hard.push(x);
             }
-        }
     }
     assert!(wrong >= 20, "only {wrong} raw misroundings found: the hard set is too small");
     for x in hard {
@@ -316,12 +315,11 @@ fn family_declines_or_rounds_right_on_hard_cases() {
         }
         let mut wrong = 0usize;
         for x in uniform(400_000, 0x9e37_79b9_7f4a_7c15, -300.0, 300.0) {
-            if let Some((zh, zl, sc)) = parts(x) {
-                if (zh + zl) * sc != cr(x) {
+            if let Some((zh, zl, sc)) = parts(x)
+                && (zh + zl) * sc != cr(x) {
                     wrong += 1;
                     hard.push(x);
                 }
-            }
         }
         assert!(wrong >= 20, "{name}: only {wrong} raw misroundings found: the hard set is too small");
         for x in hard {

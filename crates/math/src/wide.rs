@@ -314,11 +314,10 @@ pub fn log10<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     // x = 10^k = 5^k·2^k exactly iff its odd part is 5^e and its power of two is e (5^55 is
     // the largest power of 5 below 2^128; no wider odd part exists): one comparison, no scan.
     let (odd, e) = odd_part(&n);
-    if let Some(five) = u32::try_from(e).ok().filter(|&k| k <= 55).and_then(|k| 5u128.checked_pow(k)) {
-        if odd == five {
+    if let Some(five) = u32::try_from(e).ok().filter(|&k| k <= 55).and_then(|k| 5u128.checked_pow(k))
+        && odd == five {
             return exact(Mp::from_i64(e), mode);
         }
-    }
     if let Some(r) = tiers::<F>(wide_dd::Kernel::Log10, &n, mode) {
         return r;
     }
@@ -438,11 +437,10 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     }
     // The general case: e^(y·ln|x|), on the cores (x87) and else, or when their test refuses, in
     // the 384-bit arithmetic.
-    if wide_core::serves::<F>() {
-        if let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
             return r;
         }
-    }
     pow_mp(&ax, &b, neg, mode)
 }
 
@@ -894,11 +892,10 @@ pub fn sinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(n.neg, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
             return r;
         }
-    }
     approx(signed(mp::sinh_cosh(value(&n).abs()).0, n.neg), mode)
 }
 
@@ -919,11 +916,10 @@ pub fn cosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(false, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
             return r;
         }
-    }
     approx(mp::sinh_cosh(value(&n).abs()).1, mode)
 }
 
@@ -940,11 +936,10 @@ pub fn tanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if crate::dd::abs(est(&n)) > f64::from(F::PREC + 3) * 0.35 {
         return near_one(n.neg, false, mode);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
             return r;
         }
-    }
     let (s, c) = mp::sinh_cosh(value(&n).abs());
     approx(signed(s.div(c), n.neg), mode)
 }
@@ -963,11 +958,10 @@ pub fn asinh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
     if cubic_tiny::<F>(&n) {
         return near_x(&n, false, mode); // x − x³/6
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
             return r;
         }
-    }
     let a = value(&n).abs();
     let one = Mp::from_i64(1);
     let a2 = a.sqr();
@@ -997,11 +991,10 @@ pub fn acosh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
     if v == one {
         return (float::zero(false), Status::OK);
     }
-    if wide_core::serves::<F>() {
-        if let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
+    if wide_core::serves::<F>()
+        && let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
             return r;
         }
-    }
     let t = v.sub(one);
     let root = t.mul(Mp::from_i64(2).add(t)).sqrt();
     approx(mp::ln1p(t.add(root)), mode)

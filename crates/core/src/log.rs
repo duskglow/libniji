@@ -433,11 +433,10 @@ pub fn emit<S: Sys>(sys: &S, link: &mut Link, ch: &Channels<'_>, options: u32, r
     if out == Delivery::Lost && options & LOG_CONS != 0 && rec.console().and_then(|t| to_console(sys, ch.console, t.as_slice(), ch.wait_ns)).is_ok() {
         out = Delivery::Console;
     }
-    if options & LOG_PERROR != 0 {
-        if let Ok(t) = rec.stderr() {
+    if options & LOG_PERROR != 0
+        && let Ok(t) = rec.stderr() {
             let _ = write_all(sys, ch.stderr, t.as_slice(), None);
         }
-    }
     out
 }
 

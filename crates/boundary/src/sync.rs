@@ -180,12 +180,11 @@ fn protect_restore(m: &Mutex<'_>) {
 pub fn mutex_lock(m: MutexParts<'_>, how: LockWait<'_>) -> KResult<()> {
     let m = mutex_of(m)?;
     m.lock(&ThreadCtx, how)?;
-    if m.protected() {
-        if let Err(e) = protect_raise(&m) {
+    if m.protected()
+        && let Err(e) = protect_raise(&m) {
             m.unlock(&ThreadCtx)?;
             return Err(e);
         }
-    }
     Ok(())
 }
 

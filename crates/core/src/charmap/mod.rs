@@ -310,11 +310,10 @@ pub fn header_names(text: &[u8], f: &mut dyn FnMut(&[u8])) {
             f(trim(rest));
         } else if let Some(rest) = line.strip_prefix(b"<comment_char>") {
             comment = trim(rest).first().copied().unwrap_or(comment);
-        } else if line.first() == Some(&comment) {
-            if let Some(a) = trim(line.get(1..).unwrap_or(&[])).strip_prefix(b"alias") {
+        } else if line.first() == Some(&comment)
+            && let Some(a) = trim(line.get(1..).unwrap_or(&[])).strip_prefix(b"alias") {
                 f(trim(a));
             }
-        }
     }
 }
 
@@ -632,12 +631,11 @@ impl Charmap {
     /// Encode `cp` into `out`; the byte count, or `None` if the charset cannot represent it. A
     /// code point listed under several sequences takes the lowest.
     pub fn encode(&self, cp: u32, out: &mut [u8]) -> Option<usize> {
-        if let Some(t) = &self.single {
-            if let Some(&b) = usize::try_from(cp).ok().and_then(|i| t.encode.get(i)) {
+        if let Some(t) = &self.single
+            && let Some(&b) = usize::try_from(cp).ok().and_then(|i| t.encode.get(i)) {
                 *out.first_mut()? = u8::try_from(b).ok()?;
                 return Some(1);
             }
-        }
         let i = self.by_cp.partition_point(|r| r.cp <= cp);
         // Ranges covering `cp` lie before `i` and after the last place where nothing reaches
         // past `cp` (`reach` grows monotonically; usually one range, a few when a code point is

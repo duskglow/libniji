@@ -110,11 +110,10 @@ pub fn each<T>(locale: &[u8], mut f: impl FnMut(&[u8]) -> Option<T>) -> Option<T
             if let Some(m) = modifier {
                 ok &= b.push(b"@") && b.push(m);
             }
-            if ok && safe_component(b.as_bytes()) {
-                if let Some(r) = f(b.as_bytes()) {
+            if ok && safe_component(b.as_bytes())
+                && let Some(r) = f(b.as_bytes()) {
                     return Some(r);
                 }
-            }
         }
     }
     None

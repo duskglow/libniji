@@ -428,8 +428,8 @@ impl Parser<'_> {
                     Ok(b'!') => Some(Op::Not),
                     _ => None,
                 };
-                if let Some(op) = op {
-                    if let Some(close) = self.group_close(i + 2, to)? {
+                if let Some(op) = op
+                    && let Some(close) = self.group_close(i + 2, to)? {
                         let alts = self.alternatives(i + 2, close, prog, todo)?;
                         let id = prog.groups;
                         prog.groups += 1;
@@ -437,7 +437,6 @@ impl Parser<'_> {
                         i = close + 1;
                         continue;
                     }
-                }
             }
             if c == ch(b'?') {
                 items.push(Item::Any)?;

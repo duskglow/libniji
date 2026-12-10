@@ -98,11 +98,10 @@ fn arena_give_back(tail: &'static mut [u8]) {
     let from = tail.as_ptr().expose_provenance().wrapping_sub(base);
     let end = from.wrapping_add(tail.len());
     // `arena_take` ends every range on a 16-byte boundary; bytes before `from`'s are still in use.
-    if let (Some(keep), Some(end)) = (from.checked_next_multiple_of(16), end.checked_next_multiple_of(16)) {
-        if keep <= end {
+    if let (Some(keep), Some(end)) = (from.checked_next_multiple_of(16), end.checked_next_multiple_of(16))
+        && keep <= end {
             let _ = ARENA_USED.compare_exchange(end, keep, Relaxed, Relaxed);
         }
-    }
 }
 
 /// The start-time objects' records (LOADER-OBJECT-RECORD, D-27.113): each object's lookup view
@@ -131,7 +130,7 @@ type RecSyms = niji_ld::symbols::Object<'static>;
 // The arena hands out 16-byte aligned ranges; the lookup views follow the biases (`len` words: any
 // multiple of 8 bytes), the readers the views (a multiple of 8 bytes each), so each array is aligned
 // when 8 bytes suffice.
-const _: () = assert!(align_of::<RecSyms>() <= 8 && size_of::<RecSyms>() % 8 == 0 && align_of::<RecObj>() <= 8 && align_of::<u64>() == 8);
+const _: () = assert!(align_of::<RecSyms>() <= 8 && size_of::<RecSyms>().is_multiple_of(8) && align_of::<RecObj>() <= 8 && align_of::<u64>() == 8);
 
 /// Where the record arrays of `len` records at `at` start: (lookup views, biases, readers).
 fn rec_parts(at: usize, len: usize) -> (usize, usize, usize) {
@@ -992,11 +991,10 @@ pub(super) fn map_view(fd: i32, len: usize) -> Result<usize, ()> {
 /// its own.
 #[inline(always)]
 fn map_view_as(fd: i32, len: usize, prot: i32) -> Result<usize, ()> {
-    if VIEWS_STATE.load(Relaxed) != VIEWS_NONE {
-        if let Some(at) = views_take(len) {
+    if VIEWS_STATE.load(Relaxed) != VIEWS_NONE
+        && let Some(at) = views_take(len) {
             return raw::mmap(at, len, prot, MAP_PRIVATE_I32 | MAP_FIXED_I32, fd, 0).map_err(|_| ());
         }
-    }
     map_view_alone(fd, len, prot)
 }
 

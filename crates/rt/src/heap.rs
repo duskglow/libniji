@@ -254,9 +254,9 @@ const LOCALS: usize = PAGE;
 const BITMAP_BYTES: usize = BITMAP_WORDS * 8;
 const REMOTE_OFF: usize = SLABS * BITMAP_BYTES;
 const META: usize = LOCALS + 2 * REMOTE_OFF;
-const _: () = assert!(HEADS + SLABS * HEAD_WORDS * 8 <= LOCALS && META % PAGE == 0);
+const _: () = assert!(HEADS + SLABS * HEAD_WORDS * 8 <= LOCALS && META.is_multiple_of(PAGE));
 const _: () = assert!(META + SLABS * SLAB <= SEG);
-const _: () = assert!(CHUNK_UNITS.is_power_of_two() && CHUNK_UNITS <= 32 && BITMAP_BYTES % UNIT == 0);
+const _: () = assert!(CHUNK_UNITS.is_power_of_two() && CHUNK_UNITS <= 32 && BITMAP_BYTES.is_multiple_of(UNIT));
 const IDX_BITS: u32 = 21;
 const IDX_MASK: u64 = (1 << IDX_BITS) - 1;
 const _: () = assert!(MAX_SEGS.is_power_of_two() && MAX_SEGS < (1 << IDX_BITS) && LARGE_CAP.is_power_of_two() && MAX_CACHES.is_power_of_two());
@@ -1254,10 +1254,8 @@ impl Heap {
         // The current segment's mapped part is spent but its window is not: grow it in place.
         // The test stays here and the growth out of line, so a program whose heap fits a new
         // segment's first SEG_FIRST slabs (start-up) neither runs nor carries it.
-        if sh.seg.load(Relaxed) != 0 && sh.mapped.load(Relaxed) < SLABS {
-            if let Some(s) = self.grow_segment(pages, shard) {
-                return Some(s);
-            }
+        if sh.seg.load(Relaxed) != 0 && sh.mapped.load(Relaxed) < SLABS && let Some(s) = self.grow_segment(pages, shard) {
+            return Some(s);
         }
         let (idx, first) = self.new_segment(sys, pages, shard)?;
         sh.seg.store(idx + 1, Relaxed);
@@ -1331,7 +1329,7 @@ impl Heap {
         // wrote. Clearing them keeps an unowned slab's bitmap all zero (D-3.15).
         if let Some(c) = rec_class(head) {
             let n = blocks(c);
-            if n % 64 != 0 {
+            if !n.is_multiple_of(64) {
                 r.local[n / 64].store(0, Relaxed);
             }
         }
@@ -1579,7 +1577,7 @@ impl Heap {
         // the last block is written: its bits past the last block read as allocated, and the
         // words past it are never read (D-3.15). Untouched bitmap pages stay unfaulted.
         debug_assert!(r.local[..n.div_ceil(64)].iter().all(|w| w.load(Relaxed) == 0));
-        if n % 64 != 0 {
+        if !n.is_multiple_of(64) {
             r.local[n / 64].store(u64::MAX << (n % 64), Relaxed);
         }
         // The first allocation reads word 0 before it sets a bit: written here first, its page
@@ -2049,17 +2047,13 @@ impl Heap {
             // `FORECAST_CAP`), so with the mask the cache-word and class-table indexes of the
             // hint path need no bounds checks. The index is at most 64, inside `SMALL_CLASS`.
             let c = usize::from(SMALL_CLASS[(size + 15) >> 4]) & 31;
-            if let Some(k) = Self::own_cache(pages) {
-                if let Some(b) = Self::alloc_hint(pages, &k, c) {
-                    return Some(b);
-                }
+            if let Some(k) = Self::own_cache(pages) && let Some(b) = Self::alloc_hint(pages, &k, c) {
+                return Some(b);
             }
         } else if let Some(c) = class_for(size, align) {
             // The fast path: a free bit in the current slab's hint word.
-            if let Some(k) = Self::own_cache(pages) {
-                if let Some(b) = Self::alloc_hint(pages, &k, c) {
-                    return Some(b);
-                }
+            if let Some(k) = Self::own_cache(pages) && let Some(b) = Self::alloc_hint(pages, &k, c) {
+                return Some(b);
             }
         }
         None
@@ -2281,24 +2275,20 @@ impl Heap {
     pub fn free_seg<P: Pages>(pages: &P, addr: usize) -> bool {
         if let Some(k) = Self::own_cache(pages) {
             let seg = uz(k.get(C_SEG));
-            if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) {
-                if let Ok(Some((s, c, i, _))) = Self::block_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) {
-                if k.class(c, K_CUR) == s + 1 {
-                    // A current slab's bitmap is the cache's record address (`make_current`; the
-                    // slot does not change while a cache owns the slab): no slot load (D-3.32).
-                    let ra = uz(k.class(c, K_REC));
-                    let Some(r) = Self::record_words(pages, ra) else { return false };
-                    let (j, b) = bit(i);
-                    // `block_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
-                    // the mask lets the compiler see it (no bounds check, no panic call).
-                    let j = j & (BITMAP_WORDS - 1);
-                    let v = r.local[j].load(Relaxed);
-                    if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) {
-                        r.local[j].store(v & !b, Relaxed);
-                        k.freed_into(c, j);
-                        return true;
-                    }
-                }
+            if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) && let Ok(Some((s, c, i, _))) = Self::block_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) && k.class(c, K_CUR) == s + 1 {
+                // A current slab's bitmap is the cache's record address (`make_current`; the
+                // slot does not change while a cache owns the slab): no slot load (D-3.32).
+                let ra = uz(k.class(c, K_REC));
+                let Some(r) = Self::record_words(pages, ra) else { return false };
+                let (j, b) = bit(i);
+                // `block_in` keeps `i` below the slab's block count, so `j` is in the bitmap;
+                // the mask lets the compiler see it (no bounds check, no panic call).
+                let j = j & (BITMAP_WORDS - 1);
+                let v = r.local[j].load(Relaxed);
+                if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) {
+                    r.local[j].store(v & !b, Relaxed);
+                    k.freed_into(c, j);
+                    return true;
                 }
             }
         }
@@ -2364,10 +2354,8 @@ impl Heap {
         }
         // The owner's cache flag before the bit (D-3.16), read again now that the count pins
         // the slab: the owner's free fast paths look at the remote bit only once it is set.
-        if let Some(o) = self.cache_at(pages, r.head[R_OWNER].load(Acquire)) {
-            if !o.remote_any() {
-                o.w[C_REMOTE].store(1, Release);
-            }
+        if let Some(o) = self.cache_at(pages, r.head[R_OWNER].load(Acquire)) && !o.remote_any() {
+            o.w[C_REMOTE].store(1, Release);
         }
         if r.remote[j].fetch_or(b, AcqRel) & b != 0 {
             r.head[R_REMOTE].fetch_sub(1, Release);
@@ -2488,23 +2476,21 @@ impl Heap {
     #[inline(always)]
     pub fn resize_held<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         let c = h.c & 63;
-        if let Some(k) = Self::own_cache(pages) {
-            if let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) {
-                let (j, b) = bit(h.q);
-                let j = j & (BITMAP_WORDS - 1);
-                let word = &r.local[j];
-                let usable = uz(FREE_VIEW[c][0]);
-                let target = Self::move_target(usable, size);
-                // `target <= FORECAST_CAP`: the table's class (at most 31, so the mask is the
-                // identity and spares the cache words' bounds checks); above it, the general rule.
-                let nc = if target <= FORECAST_CAP { Some(usize::from(SMALL_CLASS[(target + 15) >> 4]) & 31) } else { class_for(target, ALIGN) };
-                if let Some(new) = nc.and_then(|nc| Self::alloc_hint(pages, &k, nc)) {
-                    copy(addr, new.addr, usable.min(size));
-                    let v = word.load(Relaxed);
-                    word.store(v & !b, Relaxed);
-                    k.freed_into(c, j);
-                    return Ok(Some(new));
-                }
+        if let Some(k) = Self::own_cache(pages) && let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) {
+            let (j, b) = bit(h.q);
+            let j = j & (BITMAP_WORDS - 1);
+            let word = &r.local[j];
+            let usable = uz(FREE_VIEW[c][0]);
+            let target = Self::move_target(usable, size);
+            // `target <= FORECAST_CAP`: the table's class (at most 31, so the mask is the
+            // identity and spares the cache words' bounds checks); above it, the general rule.
+            let nc = if target <= FORECAST_CAP { Some(usize::from(SMALL_CLASS[(target + 15) >> 4]) & 31) } else { class_for(target, ALIGN) };
+            if let Some(new) = nc.and_then(|nc| Self::alloc_hint(pages, &k, nc)) {
+                copy(addr, new.addr, usable.min(size));
+                let v = word.load(Relaxed);
+                word.store(v & !b, Relaxed);
+                k.freed_into(c, j);
+                return Ok(Some(new));
             }
         }
         self.resize_slow(sys, pages.general(), addr, size, copy)
@@ -2707,10 +2693,8 @@ impl Heap {
         for seg in 0..self.nsegs.load(Acquire) {
             for i in 0..SLABS {
                 let r = self.record(pages, w64(seg * SLABS + i));
-                if r.head[R_OWNER].load(Acquire) != 0 && !r.local.is_empty() {
-                    if let Some(c) = rec_class(r.head[R_HEAD].load(Acquire)) {
-                        in_use += Self::in_use_bits(r, c) * CLASSES[c];
-                    }
+                if r.head[R_OWNER].load(Acquire) != 0 && !r.local.is_empty() && let Some(c) = rec_class(r.head[R_HEAD].load(Acquire)) {
+                    in_use += Self::in_use_bits(r, c) * CLASSES[c];
                 }
             }
         }

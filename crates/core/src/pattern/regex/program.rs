@@ -1030,12 +1030,11 @@ impl Built {
         let word = self.insts.iter().any(|i| i.op == OP_ASSERT && (word_lo..=word_hi).contains(&i.a));
         let mut lits = [0u64; 4];
         for i in self.insts.iter() {
-            if i.op == OP_BYTE {
-                if let Ok(b) = u8::try_from(i.a) {
+            if i.op == OP_BYTE
+                && let Ok(b) = u8::try_from(i.a) {
                     let m = bit(usize::from(b));
                     lits = [lits[0] | m[0], lits[1] | m[1], lits[2] | m[2], lits[3] | m[3]];
                 }
-            }
         }
         lits = and(lits, all);
         let mut parts: TryVec<Mask> = TryVec::new();
@@ -1179,11 +1178,10 @@ impl Built {
         nomem(indeg.resize(nodes, 0))?;
         for &(pc, j) in owner.iter() {
             for (t, tj) in self.eps(pc, j) {
-                if t != NONE {
-                    if let Some(d) = indeg.get_mut(usize::try_from(self.node(t, tj)).unwrap_or(usize::MAX)) {
+                if t != NONE
+                    && let Some(d) = indeg.get_mut(usize::try_from(self.node(t, tj)).unwrap_or(usize::MAX)) {
                         *d += 1;
                     }
-                }
             }
         }
         let mut queue: TryVec<u32> = TryVec::new();
@@ -1799,7 +1797,7 @@ impl<'a> ProgRef<'a> {
     /// inside the sections can change answers but never reads outside `b`.
     pub fn from_bytes(b: &'a [u8]) -> Option<ProgRef<'a>> {
         let h = |n: usize| word(b, n);
-        if h(0)? != MAGIC || b.len() % 4 != 0 {
+        if h(0)? != MAGIC || !b.len().is_multiple_of(4) {
             return None;
         }
         let flags = h(1)?;
@@ -1980,11 +1978,10 @@ impl<'a> ProgRef<'a> {
         let mut base = 0usize;
         let mut chunks = r.chunks_exact(4);
         for c in &mut chunks {
-            if let &[a, b, d, e] = c {
-                if hit(a) | hit(b) | hit(d) | hit(e) {
+            if let &[a, b, d, e] = c
+                && hit(a) | hit(b) | hit(d) | hit(e) {
                     break;
                 }
-            }
             base += 4;
         }
         r.get(base..)?.iter().position(|&b| hit(b)).map(|k| base + k)
@@ -2042,11 +2039,10 @@ mod class_tests {
         for pc in 0..p.ninsts() {
             let i = p.inst(u32::try_from(pc).unwrap());
             word |= i.op == OP_ASSERT && (4..=7).contains(&i.a);
-            if i.op == OP_BYTE {
-                if let Ok(b) = u8::try_from(i.a) {
+            if i.op == OP_BYTE
+                && let Ok(b) = u8::try_from(i.a) {
                     is_lit[usize::from(b)] = true;
                 }
-            }
         }
         let leave = p.leave_class();
         // In a multibyte locale every byte >= 0x80 is the LEAVE class; in a single-byte locale

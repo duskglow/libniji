@@ -67,12 +67,11 @@ fn mapping(c: u32) -> Mapped {
     let Some(i) = i.checked_sub(1) else { return m };
     let (Some(&start), Some(&run), Some(&arg)) = (MAP_START.get(i), MAP_LEN.get(i), MAP_ARG.get(i)) else { return m };
     if run != 0 {
-        if c.saturating_sub(start) < u32::from(run) {
-            if let Some(d) = m.buf.first_mut() {
+        if c.saturating_sub(start) < u32::from(run)
+            && let Some(d) = m.buf.first_mut() {
                 *d = c.wrapping_add(arg);
                 m.len = 1;
             }
-        }
     } else if c == start {
         let off = usize::try_from(arg >> 8).unwrap_or(0);
         let len = usize::try_from(arg & 0xff).unwrap_or(0);
@@ -134,16 +133,14 @@ fn decompose(c: u32, out: &mut TryVec<u32>) -> Result<()> {
 }
 
 fn compose_pair(a: u32, b: u32) -> Option<u32> {
-    if let Some(l) = a.checked_sub(L_BASE).filter(|&l| l < L_COUNT) {
-        if let Some(v) = b.checked_sub(V_BASE).filter(|&v| v < V_COUNT) {
+    if let Some(l) = a.checked_sub(L_BASE).filter(|&l| l < L_COUNT)
+        && let Some(v) = b.checked_sub(V_BASE).filter(|&v| v < V_COUNT) {
             return Some(S_BASE.saturating_add(l.saturating_mul(N_COUNT)).saturating_add(v.saturating_mul(T_COUNT)));
         }
-    }
-    if let Some(s) = a.checked_sub(S_BASE).filter(|&s| s < S_COUNT && s % T_COUNT == 0) {
-        if let Some(t) = b.checked_sub(T_BASE).filter(|&t| t > 0 && t < T_COUNT) {
+    if let Some(s) = a.checked_sub(S_BASE).filter(|&s| s < S_COUNT && s % T_COUNT == 0)
+        && let Some(t) = b.checked_sub(T_BASE).filter(|&t| t > 0 && t < T_COUNT) {
             return Some(S_BASE.saturating_add(s).saturating_add(t));
         }
-    }
     if a >= 1 << 21 || b >= 1 << 21 {
         return None;
     }
@@ -181,14 +178,13 @@ pub fn nfc(input: &[u32]) -> Result<TryVec<u32>> {
         let cc = ccc(c);
         if let Some(si) = starter {
             let blocked = last_cc.is_some_and(|l| l == 0 || l >= cc);
-            if !blocked {
-                if let Some(comp) = out.get(si).and_then(|&s| compose_pair(s, c)) {
+            if !blocked
+                && let Some(comp) = out.get(si).and_then(|&s| compose_pair(s, c)) {
                     if let Some(slot) = out.get_mut(si) {
                         *slot = comp;
                     }
                     continue;
                 }
-            }
         }
         if cc == 0 {
             starter = Some(out.len());

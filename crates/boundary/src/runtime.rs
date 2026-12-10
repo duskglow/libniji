@@ -180,11 +180,10 @@ fn initial_thread<const PIE: bool>(aux: &Auxv<'_>) -> (start::Program, Option<bo
 /// across the call for it).
 #[inline(always)]
 fn protect_relro(range: Option<(usize, usize)>) {
-    if let Some((addr, len)) = range {
-        if raw::mprotect(addr, len, i32::try_from(PROT_READ).unwrap_or(1)).is_err() {
+    if let Some((addr, len)) = range
+        && raw::mprotect(addr, len, i32::try_from(PROT_READ).unwrap_or(1)).is_err() {
             relro_by_segment();
         }
-    }
 }
 
 /// `PT_GNU_RELRO` made read-only segment by segment (D-27.25), after the single `mprotect` of
@@ -696,11 +695,10 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // D-21.6: the shadow stack, asked for by the tunables, for a static program whose image is
     // marked; before its constructors. `start` never returns, as the enable requires.
     // The decision is cold; only the enable stays here, in the frame that never returns.
-    if static_program && tunables.shstk == Some(true) {
-        if let Some(lock) = shstk_static_start(&tunables, &aux) {
+    if static_program && tunables.shstk == Some(true)
+        && let Some(lock) = shstk_static_start(&tunables, &aux) {
             let _ = ffi::niji_machine_shstk_enter(lock);
         }
-    }
     // The classed entries (D-4.53): on the AVX2 class, the AVX2 page moves over the SSE2 page,
     // here, with one thread and before the program's IFUNC resolvers and constructors. A program
     // started by another `ld.so` keeps the SSE2 page (other objects' code may have run). The

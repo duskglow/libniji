@@ -244,12 +244,11 @@ fn dir_trusted(buf: &mut [u8], k: usize) -> bool {
 fn search(path: &[u8], bufs: &mut [u8]) -> bool {
     let admin = open_dir(exec_list::ADMIN_DIR);
     let mut yes = admin.is_some_and(|(fd, ok)| ok && scan(fd, exec_list::ADMIN_DIR, path, None, bufs));
-    if !yes {
-        if let Some((fd, ok)) = open_dir(exec_list::VENDOR_DIR) {
+    if !yes
+        && let Some((fd, ok)) = open_dir(exec_list::VENDOR_DIR) {
             yes = ok && scan(fd, exec_list::VENDOR_DIR, path, admin.map(|a| a.0), bufs);
             let _ = crate::ffi_sys::niji_sys_close(fd);
         }
-    }
     if let Some((fd, _)) = admin {
         let _ = crate::ffi_sys::niji_sys_close(fd);
     }

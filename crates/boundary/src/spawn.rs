@@ -413,11 +413,10 @@ pub fn add_action(fa: Option<&mut CFileActions>, action: FileAction<'_>) -> KRes
 #[inline(never)]
 pub fn wait4(pid: i32, status: Option<&mut i32>, options: i32, usage: Option<&mut niji_kernel::uapi::Rusage>) -> KResult<i32> {
     let (p, st) = CP.wait4(pid, conv::bits(options), usage)?;
-    if p > 0 {
-        if let Some(s) = status {
+    if p > 0
+        && let Some(s) = status {
             *s = st;
         }
-    }
     Ok(p)
 }
 
@@ -847,8 +846,8 @@ pub fn daemon(nochdir: bool, noclose: bool) -> KResult<()> {
     if !nochdir {
         let _ = CSys.chdir(kstr(b"/\0"));
     }
-    if !noclose {
-        if let Ok(null) = CSys.openat(Fd::CWD, kstr(b"/dev/null\0"), O_RDWR, 0) {
+    if !noclose
+        && let Ok(null) = CSys.openat(Fd::CWD, kstr(b"/dev/null\0"), O_RDWR, 0) {
             for fd in 0..3 {
                 if fd != null.raw() {
                     let _ = CSys.dup2(null, Fd::new(fd));
@@ -858,6 +857,5 @@ pub fn daemon(nochdir: bool, noclose: bool) -> KResult<()> {
                 let _ = CSys.close(null);
             }
         }
-    }
     Ok(())
 }

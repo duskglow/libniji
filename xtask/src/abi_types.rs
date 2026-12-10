@@ -154,16 +154,14 @@ pub fn check_tables(typedefs: &str, macros: &str, visibility: &str, layouts: &st
                 _ => errors.push(format!("{at}: size {size} and align {align}: not a multiple of a power of two")),
             }
             let label = if kind == "struct" || kind == "union" { format!("{kind} {name}") } else { name.to_string() };
-            if let Some((ls, la)) = layout.get(label.as_str()).filter(|_| kind != "object") {
-                if (*ls, *la) != (size, align) {
+            if let Some((ls, la)) = layout.get(label.as_str()).filter(|_| kind != "object")
+                && (*ls, *la) != (size, align) {
                     errors.push(format!("{at}: `{label}` is {size}/{align} here but {ls}/{la} in layouts.tsv"));
                 }
-            }
-            if let Some(vs) = object_sizes.get(name).filter(|_| kind == "object") {
-                if vs.iter().any(|v| *v != size) {
+            if let Some(vs) = object_sizes.get(name).filter(|_| kind == "object")
+                && vs.iter().any(|v| *v != size) {
                     errors.push(format!("{at}: object `{name}` is {size} bytes here but {vs:?} in versions.tsv"));
                 }
-            }
         }
     }
 
@@ -184,11 +182,10 @@ pub fn check_tables(typedefs: &str, macros: &str, visibility: &str, layouts: &st
         if let Some((_, lo, hi)) = INTS.iter().find(|(t, _, _)| *t == ty) {
             match value.parse::<i128>() {
                 Ok(v) if (*lo..=*hi).contains(&v) => {
-                    if let Some(c) = constant.get(name).and_then(|c| c.parse::<i128>().ok()) {
-                        if c.rem_euclid(1 << 64) != v.rem_euclid(1 << 64) {
+                    if let Some(c) = constant.get(name).and_then(|c| c.parse::<i128>().ok())
+                        && c.rem_euclid(1 << 64) != v.rem_euclid(1 << 64) {
                             errors.push(format!("{at}: `{name}` is {value} here but {c} in constants.tsv"));
                         }
-                    }
                 }
                 _ => errors.push(format!("{at}: `{value}` is not a value of type {ty}")),
             }
@@ -215,11 +212,10 @@ pub fn check_tables(typedefs: &str, macros: &str, visibility: &str, layouts: &st
             // constants.tsv gives it (signed), compared modulo 2^64 like the unsigned integers.
             match value.parse::<i128>() {
                 Ok(v) if (i64::MIN as i128..=u64::MAX as i128).contains(&v) => {
-                    if let Some(c) = constant.get(name).and_then(|c| c.parse::<i128>().ok()) {
-                        if c.rem_euclid(1 << 64) != v.rem_euclid(1 << 64) {
+                    if let Some(c) = constant.get(name).and_then(|c| c.parse::<i128>().ok())
+                        && c.rem_euclid(1 << 64) != v.rem_euclid(1 << 64) {
                             errors.push(format!("{at}: `{name}` is {value} here but {c} in constants.tsv"));
                         }
-                    }
                 }
                 _ => errors.push(format!("{at}: `{value}` is not an address of type {ty}")),
             }

@@ -320,13 +320,12 @@ fn check_family(build: &str, rho: f64) -> usize {
             }
             let got = if name == "exp2" { m::exp2(x) } else { m::exp10(x) };
             assert_eq!(got.to_bits(), e.to_bits(), "{build} entry {name}({x:e}): {got:e}, correctly rounded {e:e}");
-            if i % 64 == 0 {
-                if let Some((zh, zl, sc)) = parts(x) {
+            if i % 64 == 0
+                && let Some((zh, zl, sc)) = parts(x) {
                     let want = mp::exp(Mp::from_f64(x).mul(lnb)).mul(Mp::from_f64(1.0 / sc));
                     let err = want.sub(Mp::from_f64(zh)).sub(Mp::from_f64(zl));
                     assert!(err.cmp_abs(Mp::from_f64(rho * zh.abs())).is_le(), "{build} quick {name}({x:e}): error {:e} above the bound", err.to_f64() / zh);
                 }
-            }
         }
         for n in 1..=22i32 {
             let x = f64::from(n);
@@ -370,12 +369,11 @@ fn check_expm1(build: &str) -> usize {
         }
         let got = m::expm1(x);
         assert_eq!(got.to_bits(), e.to_bits(), "{build} entry expm1({x:e}): {got:e}, correctly rounded {e:e}");
-        if i % 16 == 0 {
-            if let Some((zh, zl)) = selftest::expm1_quick_parts(x) {
+        if i % 16 == 0
+            && let Some((zh, zl)) = selftest::expm1_quick_parts(x) {
                 let err = mp::exp(Mp::from_f64(x)).sub(Mp::from_f64(1.0)).sub(Mp::from_f64(zh)).sub(Mp::from_f64(zl));
                 assert!(err.cmp_abs(Mp::from_f64(RHO_M1 * zh.abs())).is_le(), "{build} quick expm1({x:e}): error {:e} above the bound", err.to_f64() / zh);
             }
-        }
     }
     miss
 }

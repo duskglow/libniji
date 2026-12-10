@@ -393,11 +393,10 @@ impl Program {
         nomem(indeg.resize(nodes, 0))?;
         for &(pc, j) in owner.iter() {
             for (t, tj) in self.eps(pc, j) {
-                if t != NONE {
-                    if let Some(d) = indeg.get_mut(usize::try_from(self.node(t, tj)).unwrap_or(usize::MAX)) {
+                if t != NONE
+                    && let Some(d) = indeg.get_mut(usize::try_from(self.node(t, tj)).unwrap_or(usize::MAX)) {
                         *d += 1;
                     }
-                }
             }
         }
         let mut queue: TryVec<u32> = TryVec::new();

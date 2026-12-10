@@ -115,11 +115,10 @@ pub fn month_days(year: i64, month: u8) -> i64 {
 
 /// Days from 1970-01-01 to the first day of `month` (1–12) of `year`, plus `day - 1`.
 pub fn days_from_civil(year: i128, month: i128, day: i128) -> i128 {
-    if let (Ok(y), Ok(m), Ok(d)) = (i64::try_from(year), i64::try_from(month), i64::try_from(day)) {
-        if y.unsigned_abs() < FAST && (1..=12).contains(&m) && d.unsigned_abs() < FAST {
+    if let (Ok(y), Ok(m), Ok(d)) = (i64::try_from(year), i64::try_from(month), i64::try_from(day))
+        && y.unsigned_abs() < FAST && (1..=12).contains(&m) && d.unsigned_abs() < FAST {
             return i128::from(days_from_civil64(y, m, d));
         }
-    }
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -167,7 +166,7 @@ pub(crate) fn civil_days64(days: i64) -> (i64, u8, u8, u16) {
     let jan_feb = ny >= 306;
     // The March-based year is 100 c + z: z is its last two digits, so it is a leap year (its
     // February 29 before March) when z is a multiple of 4 and not 0, or 0 with c a multiple of 4.
-    let leap = z % 4 == 0 && (z != 0 || c % 4 == 0);
+    let leap = z.is_multiple_of(4) && (z != 0 || c.is_multiple_of(4));
     let yday = if jan_feb { ny - 306 } else { ny + 59 + u64::from(leap) };
     let year = i64::try_from(100 * c + z).unwrap_or(0) - 400 * NS_ERAS + i64::from(jan_feb);
     let month = if jan_feb { m - 12 } else { m };
@@ -183,12 +182,11 @@ pub(crate) fn civil_from_days64(days: i64) -> (i64, u8, u8) {
 
 /// The year, month (1–12) and day (1–31) of day `days` since 1970-01-01.
 pub fn civil_from_days(days: i128) -> (i128, u8, u8) {
-    if let Ok(d) = i64::try_from(days) {
-        if d.unsigned_abs() < FAST {
+    if let Ok(d) = i64::try_from(days)
+        && d.unsigned_abs() < FAST {
             let (y, m, dd) = civil_from_days64(d);
             return (i128::from(y), m, dd);
         }
-    }
     let z = days + EPOCH_SHIFT;
     let era = z.div_euclid(ERA_DAYS);
     let doe = z - era * ERA_DAYS;

@@ -508,11 +508,10 @@ pub fn signal_roundtrip(sig: i32) -> KResult<(u32, i32)> {
 pub fn exec_child(path: niji_kernel::KStr<'_>, argv: &niji_kernel::mem::KPtrArray<'_>, envp: &niji_kernel::mem::KPtrArray<'_>) -> KResult<ChildEnd> {
     let pid = child_fork()?;
     if pid == 0 {
-        if let Ok(null) = niji_kernel::KStr::from_nul_terminated(b"/dev/null\0") {
-            if let Ok(fd) = CSys.openat(niji_kernel::Fd::CWD, null, niji_kernel::uapi::O_WRONLY, 0) {
+        if let Ok(null) = niji_kernel::KStr::from_nul_terminated(b"/dev/null\0")
+            && let Ok(fd) = CSys.openat(niji_kernel::Fd::CWD, null, niji_kernel::uapi::O_WRONLY, 0) {
                 let _ = CSys.dup2(fd, niji_kernel::Fd::STDOUT);
             }
-        }
         let _ = CSys.execve(path, argv, envp);
         CSys.exit_group(127);
     }

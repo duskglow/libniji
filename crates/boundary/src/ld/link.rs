@@ -229,11 +229,10 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             };
             // Another path to an object already loaded (L14-4): the same object, loaded once.
             let again = if is_interp { interp } else { ids[..n].iter().position(|x| *x == id) };
-            if is_interp || again.is_some() {
-                if let Some(f) = found.take() {
+            if (is_interp || again.is_some())
+                && let Some(f) = found.take() {
                     f.release();
                 }
-            }
             if pre.is_some() && (is_interp || again.is_some()) {
                 continue;
             }

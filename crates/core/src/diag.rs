@@ -180,12 +180,11 @@ pub fn unknown(e: i32, buf: &mut [u8; 32]) -> usize {
             n = n.saturating_add(1);
         }
     }
-    if e < 0 {
-        if let Some(slot) = buf.get_mut(n) {
+    if e < 0
+        && let Some(slot) = buf.get_mut(n) {
             *slot = b'-';
             n = n.saturating_add(1);
         }
-    }
     let mut digits = [0u8; 10];
     let mut d = 0usize;
     let mut v = e.unsigned_abs();

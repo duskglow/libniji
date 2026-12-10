@@ -422,12 +422,11 @@ impl<'t, 'a> Table<'t, 'a> {
         let mut current: Option<usize> = None;
         for (k, o) in opts.iter().enumerate() {
             let header = o.is_header();
-            if o.flags & OPTION_ALIAS != 0 && !header {
-                if let Some(e) = current {
+            if o.flags & OPTION_ALIAS != 0 && !header
+                && let Some(e) = current {
                     self.names_of(o, e)?;
                     continue;
                 }
-            }
             group = if o.group != 0 { o.group } else if header { group.wrapping_add(1) } else { group };
             let kind = if header { Kind::Header } else if o.flags & OPTION_DOC != 0 { Kind::Doc } else { Kind::Option };
             let at = self.names.len();

@@ -223,11 +223,10 @@ impl Collate {
     /// which fills; later calls take the fast paths.
     #[inline]
     fn warm(&self) {
-        if let Some(table) = self.ascii1 {
-            if !table.ready.load(Ordering::Acquire) {
+        if let Some(table) = self.ascii1
+            && !table.ready.load(Ordering::Acquire) {
                 self.fill(table);
             }
-        }
     }
 
     #[cold]
@@ -280,11 +279,10 @@ impl Collate {
             return ASCII_SLOW;
         }
         let w = <&[u8] as Text>::weights(self, at, 0);
-        if let (Ok(start), Ok(count)) = (u32::try_from(w.start), u8::try_from(w.count)) {
-            if start < 1 << 24 {
+        if let (Ok(start), Ok(count)) = (u32::try_from(w.start), u8::try_from(w.count))
+            && start < 1 << 24 {
                 return start << 8 | u32::from(count);
             }
-        }
         ASCII_SLOW
     }
 

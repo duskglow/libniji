@@ -298,11 +298,10 @@ impl<P: Policy> Matcher<'_, P> {
         if node == NONE || idx(node) >= idx(self.prog.nodes) {
             return Ok(());
         }
-        if let (false, Some(b)) = (st.run.late, &st.best) {
-            if start > b.start {
+        if let (false, Some(b)) = (st.run.late, &st.best)
+            && start > b.start {
                 return Ok(());
             }
-        }
         st.work += 1;
         if st.run.budget.is_some_and(|b| st.work > b) {
             return Err(ReError::ESpace);
@@ -513,11 +512,10 @@ impl<P: Policy> Matcher<'_, P> {
                 }
             }
             OP_SET => {
-                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p) {
-                    if prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
+                if let Unit::Char(c, n) = text::unit_at(self.mode, self.subject, p)
+                    && prog.sets.get(idx(inst.a)).is_some_and(|s| s.matches(self.mode, self.loc, c)) {
                         self.insert(st, p + n, prog.node(inst.b, 0), start, caps)?;
                     }
-                }
             }
             OP_OPEN | OP_CLOSE => {
                 if st.run.caps {

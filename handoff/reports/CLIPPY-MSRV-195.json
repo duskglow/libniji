@@ -1,0 +1,24 @@
+{
+  "task": "CLIPPY-MSRV-195",
+  "result": "INCOMPLETE: clippy msrv 1.95.0 (matches rust-version): rt hand-fixed, 115 files autofixed, chunks_exact_to_as_chunks allowed workspace-wide (108 sites) as a follow-up; 18 memref instruction cells rose (+2.5..+6.4/op), not yet explained",
+  "branch": "task/clippy-msrv-195",
+  "head": "b98834ca4",
+  "jobs": [
+    {"host": "mei", "label": "clippy-msrv-195-gate"},
+    {"host": "mei", "label": "clippy-msrv-195-counts"},
+    {"host": "mei", "label": "clippy-msrv-195-clippy-3"}
+  ],
+  "rulings": [
+    {"item": "chunks_exact_to_as_chunks allowed in [workspace.lints.clippy] and niji-boundary instead of 108 hand edits in 55 files", "recommendation": "accept; open a follow-up story to adopt as_chunks crate by crate with counts, then drop the allows"}
+  ],
+  "informational": [
+    "the housekeeping WIP was already an ancestor of next with its code reverted by 6904596de, so the brief's merge would have been a no-op; the edits were re-applied as a reverse of that commit",
+    "mei: jobs queued 20-30 min while 24 of 36 cores were idle behind a CI gate (flag #10142)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "clippy config warning per crate (#9093) gone; msrv 1.95.0 idioms adopted except as_chunks", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "memset_64k libniji dynamic instr/op (one of 18 cbench_memref cells that rose; 215 unchanged, 1 lower; hot/startup not finished)", "before": 38.9, "after": 44.3, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "memcpy_64k libniji static instr/op", "before": 91.0, "after": 84.8, "unit": "instr", "measured": true}
+  ]
+}

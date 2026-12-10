@@ -77,8 +77,8 @@ impl Arg for *mut c_void {
 /// descriptor (D-22.11), the plain path otherwise.
 fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
     let [a0, a1, a2, a3, a4, a5] = a;
-    if CP {
-        if let Some(d) = crate::thread::current() {
+    if CP
+        && let Some(d) = crate::thread::current() {
             let r = ffi::niji_machine_syscall_cancel(&d.cancel, nr, a0, a1, a2, a3, a4, a5);
             // -ECANCELED (125) from the window, or an interruption, while a request is due: the
             // export acts once its result is formed (`crate::cancel::point`).
@@ -87,7 +87,6 @@ fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
             }
             return r;
         }
-    }
     niji_sys_syscall(nr, a0, a1, a2, a3, a4, a5)
 }
 
@@ -199,11 +198,10 @@ pub(crate) fn pwrite_point_raw(fd: Fd, buf: *const c_void, n: usize, offset: i64
 /// as `CP.close` followed by `point` did. The raw result (`ret::raw_zero`).
 pub(crate) fn close_point(fd: Fd) -> i64 {
     let r = niji_sys_close(f(fd));
-    if let Some(d) = crate::thread::current() {
-        if niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire)) {
+    if let Some(d) = crate::thread::current()
+        && niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire)) {
             crate::cancel::act(r);
         }
-    }
     r
 }
 
@@ -856,13 +854,11 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
         // A cancellation point whose descriptor is closed regardless (§22.3, ⚑ KERN): the call
         // is made outside the window, then a due request is acted on.
         let r = niji_sys_close(f(fd));
-        if CP {
-            if let Some(d) = crate::thread::current() {
-                if niji_rt::thread::cancel_due(d.cancel.load(core::sync::atomic::Ordering::Acquire)) {
+        if CP
+            && let Some(d) = crate::thread::current()
+                && niji_rt::thread::cancel_due(d.cancel.load(core::sync::atomic::Ordering::Acquire)) {
                     d.cancel.fetch_or(niji_rt::thread::CANCEL_HIT, core::sync::atomic::Ordering::AcqRel);
                 }
-            }
-        }
         unit(r)
     }
     fn close_range(&self, first: u32, last: u32, flags: u32) -> KResult<()> {

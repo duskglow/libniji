@@ -75,11 +75,10 @@ pub(crate) fn char_before(mode: Mode, bytes: &[u8], p: usize) -> Option<u32> {
         Mode::Bytes => bytes.get(p - 1).map(|b| u32::from(*b)),
         Mode::Multi(_) => {
             for len in 1..=p.min(8) {
-                if let Unit::Char(c, n) = unit_at(mode, bytes.get(..p).unwrap_or(&[]), p - len) {
-                    if n == len {
+                if let Unit::Char(c, n) = unit_at(mode, bytes.get(..p).unwrap_or(&[]), p - len)
+                    && n == len {
                         return Some(c);
                     }
-                }
             }
             None
         }
@@ -251,11 +250,10 @@ impl CharSet {
         let n: u32 = if mode.multibyte() { 128 } else { 256 };
         let mut t = [0u64; 4];
         for c in 0..n {
-            if compute(self, mode, loc, c) {
-                if let Some(w) = t.get_mut(usize::try_from(c >> 6).unwrap_or(0)) {
+            if compute(self, mode, loc, c)
+                && let Some(w) = t.get_mut(usize::try_from(c >> 6).unwrap_or(0)) {
                     *w |= 1 << (c & 63);
                 }
-            }
         }
         self.table = t;
     }
@@ -315,13 +313,11 @@ fn listed<S: SetDef>(s: &S, mode: Mode, loc: &Locale, c: u32) -> bool {
         return true;
     }
     let mut seq = s.seq().peekable();
-    if seq.peek().is_some() {
-        if let Order::At(v) = order(mode, loc, c) {
-            if seq.any(|(lo, hi)| lo <= v && v <= hi) {
+    if seq.peek().is_some()
+        && let Order::At(v) = order(mode, loc, c)
+            && seq.any(|(lo, hi)| lo <= v && v <= hi) {
                 return true;
             }
-        }
-    }
     let mut equiv = s.equiv().peekable();
     if equiv.peek().is_some() {
         let (pc, nc) = primary(mode, loc, c);

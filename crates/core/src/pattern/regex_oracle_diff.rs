@@ -615,12 +615,11 @@ fn the_optimized_engine_agrees_with_the_oracle_on_the_harvested_corpus() {
                 let ef: i32 = f[3].parse().unwrap_or(0);
                 let subj = corpus_unesc(f[5]);
                 let (mut so, mut eo) = (0usize, subj.len());
-                if ef & STARTEND != 0 {
-                    if let Some((a, b)) = f[6].split_once(',') {
+                if ef & STARTEND != 0
+                    && let Some((a, b)) = f[6].split_once(',') {
                         so = a.parse().unwrap_or(0);
                         eo = b.parse().unwrap_or(subj.len());
                     }
-                }
                 compare(line, |new| case(new, cf, &pat, &subj, so, eo, ef, &loc))
             }
             Some(k @ ("S" | "M")) if f[2] == "-" && f.len() >= 13 => compare(line, |new| gnu_case(new, &f, k == "S", &loc)),

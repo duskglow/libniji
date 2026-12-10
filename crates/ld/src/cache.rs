@@ -272,11 +272,10 @@ impl<'a> Cache<'a> {
             }
             let index = usize::try_from(hwcap & 0xffff_ffff).ok()?;
             let Some(sub) = self.hwcaps_name(index) else { continue };
-            if let Some(rank) = hwcaps.iter().position(|h| *h == sub) {
-                if best.is_none_or(|b| rank < b.0) {
+            if let Some(rank) = hwcaps.iter().position(|h| *h == sub)
+                && best.is_none_or(|b| rank < b.0) {
                     best = Some((rank, value));
                 }
-            }
         }
         best.map(|b| b.1)
     }

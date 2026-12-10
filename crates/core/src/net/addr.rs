@@ -181,13 +181,12 @@ pub fn format_v6(a: [u8; 16]) -> AddrText {
     let run = if best_len >= 2 { Some((best_at, best_at.saturating_add(best_len))) } else { None };
     let mut i = 0usize;
     while i < 8 {
-        if let Some((s, e)) = run {
-            if i == s {
+        if let Some((s, e)) = run
+            && i == s {
                 t.push_all(b"::");
                 i = e;
                 continue;
             }
-        }
         if i > 0 && run.is_none_or(|(_, e)| e != i) {
             t.push(b':');
         }

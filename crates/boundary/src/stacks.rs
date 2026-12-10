@@ -165,12 +165,11 @@ fn sweep() {
     let mut gone = [0usize; ROUND];
     let mut n = 0;
     each(&OCCUPANTS, |a, r| {
-        if w(r, FLAGS) & F_REAPING == 0 && thread::release_kept(w(r, TP), false) {
-            if let Some(g) = gone.get_mut(n) {
+        if w(r, FLAGS) & F_REAPING == 0 && thread::release_kept(w(r, TP), false)
+            && let Some(g) = gone.get_mut(n) {
                 *g = a;
                 n = n.saturating_add(1);
             }
-        }
         n < ROUND
     });
     for &a in gone.iter().take(n) {

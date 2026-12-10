@@ -109,7 +109,7 @@ pub const BLOCK_SIZE: usize = size_of::<ThreadBlock>();
 /// `__rseq_offset`: the rseq area's offset from the thread pointer, the same in every thread
 /// (the descriptor follows the thread block, D-22.9).
 pub const RSEQ_OFFSET: usize = BLOCK_SIZE + crate::thread::RSEQ_IN_DESC;
-const _: () = assert!(BLOCK_SIZE % 64 == 0, "the descriptor sits right after the block");
+const _: () = assert!(BLOCK_SIZE.is_multiple_of(64), "the descriptor sits right after the block");
 /// `errno`'s offset from the thread pointer (`__errno_location`).
 pub const ERRNO_OFFSET: usize = offset_of!(ThreadBlock, errno);
 /// `h_errno`'s offset from the thread pointer (`__h_errno_location`).

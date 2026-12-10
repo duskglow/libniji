@@ -218,7 +218,7 @@ pub(super) fn consistent() {
 fn check_copy(at: usize, (lo, hi): (usize, usize)) {
     let len = COPY_LEN.load(Relaxed);
     let end = at.saturating_add(len);
-    if at % 8 != 0 || (at < hi && lo < end) {
+    if !at.is_multiple_of(8) || (at < hi && lo < end) {
         COPY.store(0, Relaxed);
         return;
     }

@@ -881,11 +881,10 @@ impl NsCache {
             }
             self.epoch.fetch_add(1, AcqRel);
         }
-        if own {
-            if let Some(c) = self.checked.get(ci) {
+        if own
+            && let Some(c) = self.checked.get(ci) {
                 c.store(now, Relaxed);
             }
-        }
         true
     }
 
@@ -1045,11 +1044,10 @@ pub fn lookup<S: Sys, V>(
     if val.push(tag).is_err() {
         return a;
     }
-    if let Ok(v) = &a {
-        if encode(v, &mut val).is_err() {
+    if let Ok(v) = &a
+        && encode(v, &mut val).is_err() {
             return a;
         }
-    }
     c.put(sys, mem, &s, key, &val, ttl);
     a
 }

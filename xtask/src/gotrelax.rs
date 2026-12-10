@@ -103,7 +103,7 @@ pub fn mark_object(obj: &mut [u8]) -> Result<Marked, String> {
         let (tty, toff, tsize, _) = section(obj, shoff, shentsize, info).ok_or_else(|| bad("relocated section out of range"))?;
         let rela = obj.get(off..off.checked_add(size).ok_or_else(|| bad("rela size"))?).ok_or_else(|| bad("rela out of range"))?;
         let code: &[u8] = if tty == SHT_NOBITS { &[] } else { obj.get(toff..toff.checked_add(tsize).ok_or_else(|| bad("section size"))?).ok_or_else(|| bad("section out of range"))? };
-        for (k, r) in rela.chunks_exact(24).enumerate() {
+        for (k, r) in rela.as_chunks::<24>().0.iter().enumerate() {
             let (Some(at), Some(info), Some(addend)) = (u64_at(r, 0), u64_at(r, 8), u64_at(r, 16)) else { continue };
             if info as u32 != GOTPCREL {
                 continue;
@@ -167,7 +167,7 @@ mod tests {
         o[18..20].copy_from_slice(&62u16.to_le_bytes());
         let text = o.len();
         o.extend_from_slice(code);
-        while o.len() % 8 != 0 {
+        while !o.len().is_multiple_of(8) {
             o.push(0);
         }
         let rela = o.len();
