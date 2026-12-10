@@ -19,7 +19,7 @@ use crate::conv;
 #[cfg(feature = "runtime")]
 // UNSAFE(extern): Rust cannot name a symbol the link defines without declaring it; only its
 // address is taken (a link-time constant), never a byte read at it. It sets `heap::RESERVE_LAST`'s
-// initial value (D-X.220).
+// initial value (D-X.225).
 #[allow(unsafe_code)]
 unsafe extern "C" {
     /// An absolute symbol: `RESERVE_OPEN + 1` (closed) where libc.a's `realloc` member is linked

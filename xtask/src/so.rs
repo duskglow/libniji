@@ -458,7 +458,7 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
-/// Also [`REALLOC_OWN_NAME`] (D-X.220): the routing word starts closed, as libc.a's `realloc` member
+/// Also [`REALLOC_OWN_NAME`] (D-X.225): the routing word starts closed, as libc.a's `realloc` member
 /// makes it in a static program; local (the version script), absolute, so no relocation and no import.
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
     let own = format!("-Wl,--defsym={REALLOC_OWN_NAME}={REALLOC_OWN_VALUE:#x}");
@@ -1810,9 +1810,9 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     // D-22.21: the published archive only (libc.so.6 keeps the form that returns 0).
     static_unwinder_member(root, &staged, &product.join("unwinder-work"))?;
     println!("so: libc.a refers weakly to the unwinder a static program links (D-22.21)");
-    // D-X.220: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
+    // D-X.225: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
     static_realloc_member(root, &staged, &product.join("realloc-work"))?;
-    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.220)");
+    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.225)");
     // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
@@ -1943,7 +1943,7 @@ pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
 /// so that the link takes no [`REALLOC_MEMBER`].
 const REALLOC_ROUTED_VALUE: i64 = -1;
 
-/// D-X.220: makes a static program's link decide its allocation route. In the published `archive`,
+/// D-X.225: makes a static program's link decide its allocation route. In the published `archive`,
 /// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
 /// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
 /// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
@@ -1973,12 +1973,12 @@ fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(),
     let own = format!("{OWN_PREFIX}realloc");
     let defined = nm(&["--defined-only"])?;
     let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
-    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.220)", archive.display())) };
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.225)", archive.display())) };
     if kind != "W" {
         return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
     }
     if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
-        return Err(format!("{}: member {m} already defines {s} (D-X.220)", archive.display()));
+        return Err(format!("{}: member {m} already defines {s} (D-X.225)", archive.display()));
     }
     let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
     if refs.is_empty() {
@@ -2003,7 +2003,7 @@ fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(),
                 .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
                 .collect();
             if !out.status.success() || !calls.is_empty() {
-                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.220)"));
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.225)"));
             }
             c.arg(format!("--redefine-sym=realloc={own}"));
         }
@@ -2020,15 +2020,15 @@ fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(),
     let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
     for (name, m, k) in want {
         if got(name) != [(m.to_string(), k.to_string())] {
-            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.220)", archive.display(), got(name)));
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.225)", archive.display(), got(name)));
         }
     }
     let undefined = nm(&["--undefined-only"])?;
     if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
-        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.220)", archive.display()));
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.225)", archive.display()));
     }
     if !undefined.iter().any(|(_, _, s)| s == "realloc") {
-        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.220)", archive.display()));
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.225)", archive.display()));
     }
     let _ = fs::remove_dir_all(work);
     Ok(())
@@ -2217,7 +2217,7 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
     match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
-        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.220)", so.display())),
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
         None => Ok(()),
     }
 }
@@ -5162,7 +5162,7 @@ mod tests {
             }).collect();
             let (marker, start): (Vec<_>, Vec<_>) = defined.into_iter().partition(|d| d.0 == REALLOC_OWN_NAME);
             assert_eq!(start.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(), [(sym, "WEAK")], "{name}: defines its start symbol, weak");
-            // D-X.220: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
+            // D-X.225: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
             let all_ones = format!("{:016x}", REALLOC_ROUTED_VALUE as u64);
             assert_eq!(marker, [(REALLOC_OWN_NAME, "WEAK", all_ones.as_str())], "{name}: the routing marker's fallback");
             assert_eq!(all_ones, "ffffffffffffffff", "REALLOC_ROUTED_VALUE is the routed state, all ones");
@@ -5429,7 +5429,7 @@ mod tests {
 
     #[test]
     fn realloc_own_value_matches_the_heap() {
-        // D-X.220 (no spec clause; the build's link-time routing marker): the value the link gives
+        // D-X.225 (no spec clause; the build's link-time routing marker): the value the link gives
         // the marker is the one the heap's routing word is built around.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let heap = fs::read_to_string(root.join("crates/boundary/src/heap.rs")).unwrap();

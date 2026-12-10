@@ -185,7 +185,7 @@ niji_machine_localedef_entry:
 	.section .rodata1,"aR",@progbits
 	.balign NIJI_RODATA1_ALIGN
 #elif defined(NIJI_STATIC_ANCHOR)
-	/* STATIC-MALLOC-REALLOC-KEY (D-X.220, ruling #7583, owner #10296): the routing word's initial
+	/* STATIC-MALLOC-REALLOC-KEY (D-X.225, ruling #7583, owner #10296): the routing word's initial
 	 * value in a static program is `__niji_realloc_own`'s address, with no arithmetic on it (rustc
 	 * does not keep an offset outside the symbol's object). libc.a's `realloc` member defines it
 	 * (machine/realloc.S, the closed state) and is linked only when the program leaves `realloc`

@@ -1,7 +1,7 @@
 /* STATIC-MALLOC-REALLOC-KEY (ruling #7583, owner #10296; no spec clause beyond the GNU C Library
  * manual's "Replacing malloc", whose minimum set a replacement provides is malloc, free, calloc and
  * realloc): a static program's route for the library's own allocations is decided by its link,
- * keyed on `realloc` (D-X.220). This program defines `malloc` alone, an incomplete set: it still
+ * keyed on `realloc` (D-X.225). This program defines `malloc` alone, an incomplete set: it still
  * links and runs, the memory the library hands the caller comes from the program's `malloc`
  * (strdup, asprintf), and the library's own allocations stay in the library: opendir, closedir,
  * qsort of 200,000 ints and setlocale make no call to it (x_internal_alloc_static: a program that
