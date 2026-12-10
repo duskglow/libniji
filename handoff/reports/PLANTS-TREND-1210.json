@@ -1,0 +1,21 @@
+{
+  "task": "PLANTS-TREND-1210",
+  "result": "Plants trend measured over 495 jobs since 11-20 (plus the anchor week). The 4.1 anchor measured hand-run in-tree crate-test plants, before cargo xtask plants with product rebuilds became required (11-05). Today per-mutant work is 82% of 892 job-min/day, and keke's 4-CPU slots produce 54% of it. Six briefs and two rulings.",
+  "branch": "task/plants-trend-1210",
+  "head": null,
+  "jobs": [],
+  "rulings": [
+    {"item": "Plants trend anchor 4.1 min (10-19 week: hand-run, in-tree, crate tests, no products) does not fit the required cargo xtask plants procedure", "recommendation": "Split the metric into story plants jobs [products] / [no products] (today 19.2 / 6.7 min). Bootstrap the anchors from the first 7 days after the plants levers land. Count only plants labels, not the gate jobs of PLANTS-* stories."},
+    {"item": "Plants per job: 46 of 102 jobs plant more than 6 times (p90 13); 176 job-min/day go to plants beyond the 6th", "recommendation": "Guidance, not a cap: one plant per distinct changed or added behaviour, and a stated reason above 8"}
+  ],
+  "informational": [
+    "PLANTS-NO-PRODUCTS-REBUILD, REPEAT-BUILD-ONCE and PLANTS-BASELINE-TIMEOUT move the plants trend by under 1% (about 15 copy-min/day of skippable rebuilds; repeat loops are not plants jobs; no rc 2 plants jobs since 12-08)",
+    "ops/trend.py 'story plants jobs' matches /plant/ in any named label, so it counts gate, unit and precheck jobs of PLANTS-* stories (18 of 116 in the week of 12-07; median effect 0.3 min)",
+    "One keke product rebuild (HEAP-TEST-NODE-PIN-2, pin-skipped) spent 2746 s in so/libc-archive",
+    "Brief JOBS says none (planning); no build jobs were run"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "plants job-minutes per day, measured baseline 12-08..10 (the briefs' estimated savings are not measured)", "before": 892, "after": null, "unit": "job-min/day", "measured": true}
+  ]
+}
