@@ -652,13 +652,41 @@ pub struct Outcome {
     pub verdicts: Vec<(String, Verdict)>,
 }
 
+/// PLANTS-RELEASE-TEST-PROFILE (D-X.211): whether `cmd` builds with the release profile (`--release`, `-r` or
+/// `--profile release` among its words). That profile links with fat LTO in one codegen unit, so every mutant
+/// recompiles and fat-links its test binary.
+fn builds_release(cmd: &str) -> bool {
+    let words: Vec<&str> = cmd.split(|c: char| c.is_whitespace() || "'\";&|()".contains(c)).filter(|w| !w.is_empty()).collect();
+    words.iter().enumerate().any(|(i, w)| match *w {
+        "--release" | "--profile=release" => true,
+        // `-r` is cargo's short `--release` only in a cargo command.
+        "-r" => words[..i].contains(&"cargo"),
+        "--profile" => words.get(i + 1) == Some(&"release"),
+        _ => false,
+    })
+}
+
+/// PLANTS-RELEASE-TEST-PROFILE (D-X.211): one WARN-RELEASE line per plant whose command builds with the release
+/// profile, with the measured cost and the profile to use instead.
+pub fn release_warnings(plants: &[Plant]) -> Vec<String> {
+    plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!("plants: WARN-RELEASE: {}: its command builds with --release: {RELEASE_COST}", p.id)).collect()
+}
+
+/// What a `--release` plant costs (step 0 of PLANTS-RELEASE-TEST-PROFILE, D-X.211) and what to use instead.
+const RELEASE_COST: &str = "every mutant then recompiles and fat-links its test binary (measured on niji-math: 219 CPU s per mutant, 18 in the dev profile, which builds niji, niji-boundary and niji-math at opt-level 2); a plant command should not use --release (docs/plants.md, D-X.211)";
+
 /// `cargo xtask plants`: parse the arguments and run.
 pub fn main(root: &Path, args: &[String]) -> ExitCode {
     match parse_args(root, args) {
         Ok(cfg) => {
+            let release = release_warnings(&cfg.plants);
+            for w in &release {
+                println!("{w}");
+            }
             let out = run(&cfg);
             // The rules ask for every WARN line in the hand-back: repeat them together at the end.
-            let warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg)).map(|(id, v)| format!("{id} {}", v.label())).collect();
+            let mut warns: Vec<String> = out.verdicts.iter().filter(|(_, v)| matches!(v, Verdict::WarnRcOnly | Verdict::WarnNoMsg)).map(|(id, v)| format!("{id} {}", v.label())).collect();
+            warns.extend(cfg.plants.iter().filter(|p| builds_release(&p.cmd)).map(|p| format!("{} WARN-RELEASE", p.id)));
             if !warns.is_empty() {
                 println!("plants: WARN lines for the hand-back: {}", warns.join(", "));
             }
@@ -2951,5 +2979,20 @@ mod tests {
         assert_eq!(out.code, EXIT_BASELINE);
         assert!(!dir.join("results.txt").exists());
         let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    // no spec clause (PLANTS-RELEASE-TEST-PROFILE, D-X.211): a plant whose command builds with the release profile
+    // (`--release`, cargo's `-r`, `--profile release`, also inside `sh -c`) gets one WARN-RELEASE line naming it and
+    // the cost; a dev-profile command, another profile, another program's `-r` or a word that only contains
+    // "release" gets none
+    #[test]
+    fn a_release_plant_command_is_warned_about() {
+        let warned = ["cargo test -p niji-math --release --lib -- wide_core::tests", "cargo test -r -p x", "cargo test --profile release -p x", "cargo test --profile=release -p x", "sh -c 'cargo build && cargo test --release -p x'"];
+        let quiet = ["cargo test -p niji-math --lib -- wide_core::tests", "cargo test --profile plants -p x", "rm -r out && cargo test -p x", "cargo test -p x -- release_notes", "cargo test --profile release-lto-off -p x"];
+        let line = |n: usize, cmd: &str| format!("p{n} | src/value.txt | lit:answer=42 ==> answer=43 | {cmd} | msg:X\n");
+        let text: String = warned.iter().chain(&quiet).enumerate().map(|(n, c)| line(n, c)).collect();
+        let warns = release_warnings(&parse_plants(&text).unwrap());
+        let want: Vec<String> = (0..warned.len()).map(|n| format!("plants: WARN-RELEASE: p{n}: its command builds with --release: {RELEASE_COST}")).collect();
+        assert_eq!(warns, want);
     }
 }
