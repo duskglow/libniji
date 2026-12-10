@@ -1,4 +1,4 @@
-# RELEASE-SNAPSHOT-1210B: snapshot 2026-12-10.2 of 0f20730ba (Go TLS #30, powl on cores, start-up alignment) - IN PROGRESS
+# RELEASE-SNAPSHOT-1210B: snapshot 2026-12-10.2 of 0f20730ba (Go TLS #30, powl on cores, start-up alignment) - IN PROGRESS (shift 3 next)
 
 Branch `task/release-snapshot-1210b`. Snapshot head `0f20730baf07aaabaee74747bcf5ed0d4f0dabd1` (origin/next at start,
 commit date 12-10 15:28Z), serial **2026-12-10.2**, previous 2026-12-10.1 (`~/w/.scratch/RELEASE-SNAPSHOT-1210A/st101`).
@@ -50,18 +50,39 @@ have ended, then sync the branch and run the branch gate).
 - **Probes on 12-10.2: PASS**, outputs identical to base101 apart from the deb names (probe-results/*-new.txt,
   ulp-new.txt, truth-new.txt). Gate, plants, heapnode now run on mei with the rest of the driver.
 
+## Shift 2 end (~23:57Z): driver running on mei + keke (run-3.log)
+- Gate attempt 1 failed at once: the mei tree was synced without `--base`, so there was no .changed list
+  (`xtask affected: no git history and no .changed list`). Set aside (aside_step.py, scratch gate-attempt1/), tree
+  re-synced with `--base origin/next` (.changed empty, merge_base 0f20730ba, same as keke n4), driver restarted:
+  **gate attempt 2 = snap-20261210-2-gate-2 running** in mei ~/w/release-snapshot-1210b.
+- Plants PASS (wall 1170 s). heapnode rc 101: all 9 heap_meta_products tests panic with "the products are missing: run
+  `cargo xtask so`". The mei tree has no target/niji because smoke built the products on keke n4. That is the move,
+  not libc (12-10.1 heapnode rc 0).
+- Mid-run verdict (scratch verdict-mid1.txt): real NEW lines so far are heapnode rc 0 -> 101 (above) and start-up
+  rows −2..−8 instructions with the same faults (startup/kstart/rstart zen1, pie0 134332 -> 134330). The rest are
+  unrun steps.
+
 ## Exact next steps
-1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1210B/status.sh` (driver alive?). Wait with waitsteps.sh in the background
-   (it stops at the 2 h tool limit; debs took 2.8 h under load). If debs-2 fails the same way: do not loop; post a
-   request to the coordinator (BLOCKED candidate: the hang guard, #57).
-2. When debs passes: record ROOT identical n/9, SRC, REPREPRO, NMU, WEB lines (grep the job log; WINDOW-BIN-BYTES in
-   the role kit's debs/web/dpkg-buildpackage.log for the rustc-web layout lines).
-3. Go TLS on the new debs: `ssh keke 'sh ~/work/RELEASE-SNAPSHOT-1210B/gotls/gotls.sh ~/work/snap-20261210.2-role/debs/system
-   /dev/shm/claude/rs1210b-gotls-102 ~/work/RELEASE-SNAPSHOT-1210B/gotls/src /dev/shm/claude/rs1210b-go/root/usr/lib/go-1.24
-   > ~/work/RELEASE-SNAPSHOT-1210B/gotls-102.txt 2>&1'`: dynamic must be rc 0 both ways.
-4. Probes: `ssh keke 'sh ~/work/RELEASE-SNAPSHOT-1210B/run-probes.sh ~/work/snap-20261210.2-role/debs/system new'`, then
-   compare *-new.txt with *-base101.txt; run float/ulp.py and float/truth.py on keke on the hyper work dir outputs
-   (/dev/shm/claude/rs1210b-probes-new/h/out.{trixie,niji-dyn,niji-static}); ruling #9718 judges x87 vs the exact value.
-5. Verdict, triage NEW lines (A-67 is next free; expected: y13 size (ld.so changed), start-up rows (rt/ld changed:
-   STARTUP-ALIGN-16-2, GO-TLS), mint changed_from_previous 5 -> 0, maybe libm rows (powl)), cdiff, staging check,
-   branch gate on keke n4 after syncing, handoff + report, hand-back (format in the brief).
+1. `sh ~/w/.scratch/RELEASE-SNAPSHOT-1210B/status.sh` (driver alive? the background waitsteps wait-all-2.txt ends at
+   2 h). Wait for gate-2 to end (it runs in the same mei tree).
+2. heapnode rerun: after gate-2 has ended, `ssh mei 'tar -C ~/w/release-snapshot-1210b -xzf
+   ~/work/snap-20261210.2-role/products.tgz'` (smoke's products at the same head) and check
+   `cd ~/w/release-snapshot-1210b && sha256sum -c ~/work/snap-20261210.2-role/products-so.sha`. Then stop the driver
+   (`pgrep -f "validate.py run --state /home/claude/w/.scratch/RELEASE-SNAPSHOT-1210B/st102"`, `kill <pid>`; never
+   pkill -f, which kills the calling shell), `python3 -I ~/w/.scratch/RELEASE-SNAPSHOT-1210B/aside_step.py heapnode
+   attempt1-products-missing-after-role-move`, `sh ~/w/.scratch/RELEASE-SNAPSHOT-1210B/start.sh`. If the products in
+   the tarball are not enough, run `cargo xtask so` in the tree as a jobrun job (label rs1210b-...).
+3. Verdict (`python3 -I tools/snapshot/validate.py verdict --state <st102> --prev <1210A st101>`), triage NEW lines
+   (A-67 is next free; one allowed.toml commit each; KNOWLEDGE "Recurring verdict differences": compare the p<prev> set
+   to see whether start-up moves come from the libraries; y13 size if ld.so changed; mint changed_from_previous 5 -> 0
+   expected; cdiff TOTAL lines like with like). cdiff on skylake-sp takes ~2.5 h.
+4. Staging: the driver's stage step stages keke ~/release-staging/snapshot-2026-12-10.2/; cross-check its SHA256SUMS
+   against the mei role kit's debs (12 names, tilde -> '.').
+5. Branch gate on the final branch head: sync keke n4 (`sync_role.sh --story RELEASE-SNAPSHOT-1210B --base origin/next
+   /home/claude/w/RELEASE-SNAPSHOT-1210B keke n4`) and run the gate there (jobrun label rs1210b-...), then precheck,
+   handoff, report json, `ops handback-check`, hand-back (brief format; JOBS names the debs-3/gate/plants labels +
+   branch gate).
+6. Clean up at the end: `git worktree remove ~/w/.scratch/RELEASE-SNAPSHOT-1210B/wt-snap`.
+Evidence for the hand-back: scratch debs3-summary.txt, debs3-system.txt, probe-results/{gotls-102,ulp-new,truth-new}.txt,
+role STATE.md (all shift 2 results). Team posts this shift: #58 request, #59 note, #60 finding; flag #10381 (ruled).
+Wall so far: run started 16:00Z.
