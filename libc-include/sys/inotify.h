@@ -49,6 +49,10 @@ enum {
   IN_CLOEXEC = 524288,
 #  endif
 };
+#  ifndef __LINE__
+#   define IN_NONBLOCK 2048
+#   define IN_CLOEXEC 524288
+#  endif
 #  endif
 # endif
 # ifndef IN_CLOEXEC

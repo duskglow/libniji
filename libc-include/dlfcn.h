@@ -169,6 +169,20 @@ enum {
   RTLD_DI_PHDR = 11,
 #  endif
 };
+#  ifndef __LINE__
+#   define RTLD_DI_LMID 1
+#   define RTLD_DI_LINKMAP 2
+#   define RTLD_DI_CONFIGADDR 3
+#   define RTLD_DI_SERINFO 4
+#   define RTLD_DI_SERINFOSIZE 5
+#   define RTLD_DI_ORIGIN 6
+#   define RTLD_DI_PROFILENAME 7
+#   define RTLD_DI_PROFILEOUT 8
+#   define RTLD_DI_TLS_MODID 9
+#   define RTLD_DI_TLS_DATA 10
+#   define RTLD_DI_MAX 11
+#   define RTLD_DI_PHDR 11
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_RTLD_DL_LINKMAP
@@ -182,6 +196,10 @@ enum {
   RTLD_DL_LINKMAP = 2,
 #  endif
 };
+#  ifndef __LINE__
+#   define RTLD_DL_SYMENT 1
+#   define RTLD_DL_LINKMAP 2
+#  endif
 #  endif
 # endif
 #endif

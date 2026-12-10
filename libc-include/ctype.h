@@ -464,6 +464,10 @@ enum {
   _ISupper = 256,
 #  endif
 };
+#  ifndef __LINE__
+#   define _ISalnum 8
+#   define _ISupper 256
+#  endif
 #  endif
 # endif
 # define __FD_SETSIZE 1024

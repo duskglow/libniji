@@ -413,6 +413,43 @@ enum {
 #  endif
 #  endif
 };
+#  ifndef __LINE__
+#   define ST_RDONLY 1
+#   define ST_NOSUID 2
+#   if defined __USE_GNU
+#   define ST_NODEV 4
+#   endif
+#   if defined __USE_GNU
+#   define ST_NOEXEC 8
+#   endif
+#   if defined __USE_GNU
+#   define ST_SYNCHRONOUS 16
+#   endif
+#   if defined __USE_GNU
+#   define ST_MANDLOCK 64
+#   endif
+#   if defined __USE_GNU
+#   define ST_WRITE 128
+#   endif
+#   if defined __USE_GNU
+#   define ST_APPEND 256
+#   endif
+#   if defined __USE_GNU
+#   define ST_IMMUTABLE 512
+#   endif
+#   if defined __USE_GNU
+#   define ST_NOATIME 1024
+#   endif
+#   if defined __USE_GNU
+#   define ST_NODIRATIME 2048
+#   endif
+#   if defined __USE_GNU
+#   define ST_RELATIME 4096
+#   endif
+#   if defined __USE_GNU
+#   define ST_NOSYMFOLLOW 8192
+#   endif
+#  endif
 #  endif
 # endif
 # define __FD_SETSIZE 1024

@@ -57,6 +57,18 @@ enum {
   MM_CONSOLE = 512,
 #  endif
 };
+#  ifndef __LINE__
+#   define MM_HARD 1
+#   define MM_SOFT 2
+#   define MM_FIRM 4
+#   define MM_APPL 8
+#   define MM_UTIL 16
+#   define MM_OPSYS 32
+#   define MM_RECOVER 64
+#   define MM_NRECOV 128
+#   define MM_PRINT 256
+#   define MM_CONSOLE 512
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_MM_ERROR
@@ -79,6 +91,13 @@ enum {
   MM_INFO = 4,
 #  endif
 };
+#  ifndef __LINE__
+#   define MM_NOSEV 0
+#   define MM_HALT 1
+#   define MM_ERROR 2
+#   define MM_WARNING 3
+#   define MM_INFO 4
+#  endif
 #  endif
 # endif
 # ifndef __NIJI_D_anon_MM_NOCON
@@ -98,6 +117,12 @@ enum {
   MM_NOCON = 4,
 #  endif
 };
+#  ifndef __LINE__
+#   define MM_NOTOK -1
+#   define MM_OK 0
+#   define MM_NOMSG 1
+#   define MM_NOCON 4
+#  endif
 #  endif
 # endif
 # define MM_HARD MM_HARD

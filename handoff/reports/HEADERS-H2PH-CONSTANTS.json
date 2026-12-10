@@ -1,0 +1,19 @@
+{
+  "task": "HEADERS-H2PH-CONSTANTS",
+  "result": "h2ph .ph files define every member of libniji's unnamed enumerations with the C value (block under #ifndef __LINE__, C/C++ -E -dD unchanged in 3444 pairs); Debian's 9 headers: 112 missing constants -> 0; h2ph.py now compares all 33041 C integer constants of 216 headers with the .ph values: 5161 differ before, 0 after",
+  "branch": "task/headers-h2ph-constants",
+  "head": null,
+  "jobs": [{"host": "shiki", "label": "headers-h2ph-constants-gate-3"}, {"host": "shiki", "label": "headers-h2ph-constants-plants-3"}],
+  "rulings": [],
+  "informational": [
+    "The reference's own wait.ph/signal.ph give SI_USER -3 and SI_QUEUE -4 while its C values are 0 and -1; libniji's .ph give 0 and -1 (differences row, no compat option).",
+    "Escaped character constants ('\\0': _POSIX_VDISABLE, CEOL, CBRK, CSTATUS, AREGTYPE, REC_EOF/EOR/ESC) get the backslash's code from h2ph; an h2ph translation limit, counted as a NOTE by the check (their C++ type is char).",
+    "h2ph's _h2ph_pre.ph carries perl's build flags (_GNU_SOURCE, _FILE_OFFSET_BITS=64, _FORTIFY_SOURCE=3), so .ph files see the GNU configuration; the check compiles C the same way."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "public constants missing from h2ph .ph files of Debian's 9 checked headers (vs reference .ph)", "before": 112, "after": 0, "unit": "constants", "measured": true},
+    {"kind": "correctness", "what": "C integer constants of installed headers whose h2ph .ph value is missing or differs", "before": 5161, "after": 0, "unit": "constants", "measured": true},
+    {"kind": "coverage", "what": "h2ph check compares .ph values with C values", "before": 0, "after": 33041, "unit": "constants", "measured": true}
+  ]
+}
