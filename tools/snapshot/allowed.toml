@@ -559,3 +559,12 @@ text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug 
 serial = '^2026-12-10\.1$'
 reason = "the loader's debug file 589936 -> 602752 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (sha256 of libc6's usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2: cba1d2aabeabc1d9... at 2026-12-09.2, 3f02b67bb0305466... at 2026-12-10.1; crates/ld changed with LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4 and DYN-START-FAULTS-REST), so its debug file changes size, as A-17, A-21, A-40, A-49, A-54 and A-59"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-63"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|155617|240463|166573|233077|134312|218044|144113|206426) +instr_min +(155637|240606|166593|134332|218187|144132|155617|240463|166573|233077|134312|218044|144112|206426) +instr_max +N +faults_median +(48|51|52|53|55|63|65) '
+serial = '^2026-12-10\.1$'
+reason = "libniji dynamic start-up on Zen 1, fewer user instructions and page faults on every row: startup min pie0 155637 -> 134332, pie3 240606 -> 218187, time 166593 -> 144132, faults 51/65/55 -> 48/63/52; kstart median pie0 155617 -> 134312, pie3 240463 -> 218044, time 166573 -> 144113; rstart pie0 155617 -> 134312, res0 233077 -> 206426 (faults 55 -> 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-09.2's products at 2026-12-09.2's own values (startup pie0 155637, kstart pie0 155617) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's (crates/ld: LD-START-TABLE-WALKS-2, LOADER-OBJECT-RECORD-4, DYN-START-FAULTS-REST) plus SYSCALL-WRAPPER-PLAIN-PATH-2 and HEAP-GROWTH-IN-PLACE-3; not measured per story"
+ref = "RELEASE-SNAPSHOT-1210A"
