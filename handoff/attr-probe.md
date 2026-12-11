@@ -1,33 +1,33 @@
-# attr_probe pure/const (ATTR-PROBE-DRIFT) handoff
+# attr_probe declaration-only columns (ATTR-PROBE-DRIFT, ATTR-PROBE-WUR) handoff
 
-**State:** branch task/attr-probe-drift, head `git log -1` on the branch (b6035d263 + the hand-back commit). Role
-shiki:~/w/sh4; job scripts and analysis in shiki `~/work/attr-probe-drift/` (dump.py: per-test results as JSON;
-analyze.py / coldiff.py: pure and column diffs vs the committed table; merit.c: run-time errno/rounding probe).
-Decision D-X.234; provenance fragment spec/abi/provenance.d/ATTR-PROBE-DRIFT.txt.
+**State:** branch task/attr-probe-wur (stacks on task/attr-probe-drift), head `git log -1` on the branch. Role
+shiki:~/w/sh4; job scripts and outputs in shiki `~/work/attr-probe-wur/` (exp1.sh/exp2.sh: full table runs, new probe,
+the F(..) variant and the base commit's probe; coldiff.py: per-column diff of two tables; configs.sh: check in all six
+configurations). Decisions D-X.234 (pure/const), D-X.237 (wur/deprecated); provenance fragments
+spec/abi/provenance.d/ATTR-PROBE-DRIFT.txt, ATTR-PROBE-WUR.txt.
 
-## Cause (per test, on the reference, GCC 13.3)
-* 30 committed-const double functions left empty by a full run: `r` (its -Wunused-value seeded pure) went through
-  tgmath.h's type-generic macro of the same name (libniji shipped tgmath.h 11-25, after the pure column of 11-23);
-  `ct` and `bp` only upgrade an already-seeded pure. Isolated `floor(1);` warns, with tgmath.h included it does not.
-* 152 complex.h rows "const": new rows (complex.h also shipped 11-25), never probed before; `r`, `ct`, `bp` read the
-  compiler's builtin knowledge (complex builtins are const without -frounding-math). With -fno-builtin the reference
-  keeps the errno check after cacos and cexp, so the declarations carry neither attribute.
-* The same builtin reading made the committed const on cos, sin, tan, asinh, atan, cbrt, erf, tanh, fma, rint,
-  nearbyint and nan (all float types) and pure on isw*/tow*: not the declaration's.
+## Decisions in force
+* Every attribute that is interface form is read from the declaration alone: the `r` (wur, deprecated), `p`/`pd`/`ct`
+  (pure, const), `e` (errno veto), `n`/`rn` (nonnull), `s`/`fa` (sentinel, format_arg) tests call `(F)(..)` in units
+  built with `DECL_FLAGS` (-fno-builtin). `results()` builds those units from one `decl` list; only `f`/`g`/`h`
+  (format), `nr`/`nz`/`nv` (noreturn), `ma` (malloc), `as` (alloc_size) and `bp` stay in the unit with builtins.
+* `table --columns` takes any of `COLUMN_KINDS` (nonnull, pure, wur, deprecated); the s19 test
+  `nonnull_pure_and_wur_columns_are_the_probes` pins all four.
+* wur result (GCC 13.3): abs, labs, llabs '' -> fortify; malloc, calloc, aligned_alloc 1 -> fortify; strdup, strndup
+  1 -> ''. With builtins on the compiler supplies the check for the allocation builtins and folds abs, so a default
+  build sees no change; a -fno-builtin build now matches the reference.
 
-## Fix (by construction)
-Pure tests `p` ((F)(..), -Wunused-value), `pd` (pure redeclaration) + `ct`, and the errno veto `e` run with
-`PURE_FLAGS = ("-fno-builtin",)` and call `(F)(..)`; `r` keeps wur/deprecated only. `check` compares p and e lines on
-their own signal (`SIGNALS`). `table --columns` takes any subset of `COLUMN_KINDS` (nonnull, pure) and compiles only
-those tests; the s19 test `nonnull_and_pure_columns_are_the_probes` now pins the pure column too.
-Result: pure column only: 96 const->'', 14 1->'', 76 ''->const (htonl/htons/ntohl/ntohs, isinf, isnan, 70 stdc_*).
-stdbit.h.in's inline definitions take `@@attrs(NAME)`. check base: 2837 functions, 0 differ.
+## Checked, not to redo
+* The base commit's probe reproduces the committed table (full run, 0 cells differ): the 8 cells come from the change.
+* `r` as F(..) (macros on) and as (F)(..) write the same table.
+* check on the final probe: base, gnu, default, fortify2, c++, c++-fortify3 all 0 differ. Outside base, check runs
+  only the nonnull tests by design; wur without _FORTIFY_SOURCE is pinned by the table's gnu rerun (`wur_off`).
 
 ## Open
-* wur column is still measured with builtins on: under -fno-builtin the reference's abs/labs/llabs declarations warn
-  -Wunused-result and strdup/strndup do not (libniji: the reverse); a follow-up should apply the same rule to wur.
-* Not done: the other five configurations of `check` (gnu, default, fortify2, c++, c++-fortify3) on the new p/e lines.
+* format, noreturn, malloc and alloc_size are still measured with builtins on (BUILTIN_SIZE special-cases strdup and
+  strndup's alloc_size for that reason). Moving their tests into a DECL_FLAGS unit is the same one-line change per
+  kind; measure the column diff first, as for wur.
 
 ## Exact next step
-`~/bin/jobwait attr-probe-drift-gate attr-probe-drift-plants` on shiki; green: hand back. A red plant: read
-`~/logs/attr-probe-drift-plants.log` and the plants dir /mnt/zram/claude/ATTR-PROBE-DRIFT/plants-1.
+None for this story once `attr-probe-wur-gate` and `attr-probe-wur-plants` are green on shiki (logs
+`~/logs/attr-probe-wur-{gate,plants}.log`, plants dir /mnt/zram/claude/ATTR-PROBE-WUR/plants-1).
