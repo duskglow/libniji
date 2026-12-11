@@ -569,15 +569,16 @@ mod tests {
             assert!(phase_of(bad).unwrap_err().contains("not a phase section"), "{bad}");
         }
         let mut members = vec![
-            ("a.o".to_string(), vec![sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 8), sec(".bss.niji.phase.start.niji_boundary::heap::HEAP", SHT_NOBITS, 5376), sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 4)]),
+            ("a.o".to_string(), vec![sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 8), sec(".bss.niji.phase.start.niji_boundary::heap::HEAP", SHT_NOBITS, 5376), sec(".data.niji.phase.start.niji_boundary::timer::EPOLL", 1, 4), sec(".data.niji.phase.start.niji_boundary::cpu::STATE", 1, 8)]),
             ("b.o".to_string(), vec![sec(".bss.niji.phase.start.environ", SHT_NOBITS, 8), sec(".bss.niji.phase.start.__libc_stack_end", SHT_NOBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary4heap5OTHER", 1, 8), sec(".data.niji.phase.so.getopt.x", 1, 8)]),
         ];
         let got = state_sections(&members, &[Tier::Start, Tier::FirstUse]).unwrap();
-        assert_eq!((got["a.o"].len(), got["b.o"].len()), (3, 2));
+        assert_eq!((got["a.o"].len(), got["b.o"].len()), (4, 2));
         assert!(!got["b.o"].iter().any(|(n, _, _)| n.contains("OTHER") || n.contains("getopt")));
         // LAYOUT-STARTUP-STATE-LOCALE (#4923): tier, then the name's tag and path, whatever the headers' order.
         let order = state_order(&got);
-        assert_eq!(order["a.o"], [".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.start.niji_boundary::timer::EPOLL", ".data.niji.phase.start.niji_boundary::timer::EPOLL"]);
+        // By path, not by section name: `.data.` cpu before `.bss.` heap.
+        assert_eq!(order["a.o"], [".data.niji.phase.start.niji_boundary::cpu::STATE", ".bss.niji.phase.start.niji_boundary::heap::HEAP", ".data.niji.phase.start.niji_boundary::timer::EPOLL", ".data.niji.phase.start.niji_boundary::timer::EPOLL"]);
         assert_eq!(order["b.o"], [".bss.niji.phase.start.__libc_stack_end", ".bss.niji.phase.start.environ"]);
         // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank.
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,

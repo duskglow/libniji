@@ -1,6 +1,6 @@
 # EBC-PHASE-ATTRIBUTE (D-X.243): placement declared on the code; each plant breaks one rule the story adds.
 # A raw link_section outside the phase macro: the unsafe audit refuses it.
-raw-link-section | crates/boundary/src/timer.rs | perl:s/^static SERIAL: AtomicUsize/#[unsafe(link_section = ".data1")]\nstatic SERIAL: AtomicUsize/m | cargo xtask unsafe-audit | msg:a raw `#\[link_section\]`
+raw-link-section | crates/boundary/src/timer.rs | perl:s/^static SERIAL: AtomicUsize/#[allow(unsafe_code)]\n#[unsafe(link_section = ".data1")]\nstatic SERIAL: AtomicUsize/m | cargo xtask unsafe-audit | msg:a raw `#\[link_section\]`
 # A new file beside crates/libc-so/Cargo.toml no longer refused.
 placement-list | xtask/src/hottext.rs | lit:!r.contains('/') && r != "Cargo.toml" && !RETIRED.contains(&r) ==> !r.contains('/') && r == "startup-state.list" | cargo test -p xtask -- retired_lists | msg:a placement list|panicked
 # The cluster in section-name order instead of phase order.
