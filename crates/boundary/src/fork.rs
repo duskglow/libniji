@@ -182,8 +182,6 @@ pub(crate) const USED_AIO: u32 = 1;
 pub(crate) const USED_GAI: u32 = 2;
 /// makecontext recorded a shadow stack (D-21.7 (5)).
 pub(crate) const USED_CONTEXT: u32 = 4;
-/// A thread was created (its descriptor and stack caches).
-pub(crate) const USED_THREAD: u32 = 8;
 /// The thread-stack registry took its lock.
 pub(crate) const USED_STACKS: u32 = 16;
 /// The timers' helper took its lock (`SIGEV_THREAD` timers, retries).
@@ -274,9 +272,6 @@ pub(crate) use set_if_differs;
 #[inline(never)]
 fn child_reset(used: u32) {
     thread::after_fork_child();
-    if used & USED_THREAD != 0 {
-        thread::after_fork_caches();
-    }
     if used & USED_STACKS != 0 {
         crate::stacks::after_fork_child();
     }
@@ -420,6 +415,6 @@ mod tests {
                 gated += 1;
             }
         }
-        assert!(gated >= 9, "child_reset: {gated} gated steps");
+        assert!(gated >= 8, "child_reset: {gated} gated steps");
     }
 }
