@@ -385,6 +385,8 @@ impl LocaleView {
     /// The view of `locale`, interned as `handle`. Every compiled category without an item table
     /// gets one here, built once and leaked with the view (LV-3): `reuse` returns a table an
     /// earlier view already built for the same category file, so composite locales share them.
+    /// The tables also hold the locale's derived facts, filled at their first read
+    /// ([`super::facts::Cell`]): interning derives nothing more.
     pub fn new(locale: Locale, handle: usize, reuse: &dyn Fn(Cat, &Data) -> Option<Tab>) -> Result<LocaleView, Errno> {
         LocaleView::new_in(locale, handle, reuse, &OnHeap)
     }
@@ -432,9 +434,13 @@ impl LocaleView {
                     }
                 }
             }
-            locale.tables = Some(perm.value(Tables(cats))?);
+            // The facts' cell in the same allocation, the tables pointing at it. The `C` facts are a
+            // placeholder until the cell's address is known; nothing reads the tables before that.
+            let (cell, tables) = perm.value((super::facts::Cell::new(), Tables { cats, facts: super::facts::At::known(super::facts::Facts::C) }))?;
+            tables.facts = super::facts::At::Cell(cell);
+            locale.tables = Some(tables);
         }
-        let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.0));
+        let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.cats));
         let names = TimeNames::of(cats.get(2).copied().unwrap_or(Tab::EMPTY)); // LC_TIME is C category 2
         let (wide, classes, case_descs) = match locale.ctype() {
             Ctype::File(f) => (Some((f.wide(), f.ascii_case())), ClassTable::for_file(), [f.case_desc(true), f.case_desc(false)]),

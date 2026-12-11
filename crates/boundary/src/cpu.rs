@@ -311,8 +311,15 @@ fn publish_fill_erms_from() {
 }
 
 /// Make sure the paths are decided (the scanners are correct either way; this is for speed).
+///
+/// In the C library (`runtime`) the decision is start-up state ("CpuFacts"):
+/// every start decides it ([`decide`], `runtime::start`) before the program's code runs, so a
+/// scan has nothing to check and this is empty; a scan before that decision runs the SSE2
+/// default, which is correct. The other products (libm, ld.so, the tools) and the test builds
+/// have no such start, and decide on first use here.
 #[inline]
 pub(crate) fn ready() {
+    #[cfg(not(feature = "runtime"))]
     flags();
 }
 

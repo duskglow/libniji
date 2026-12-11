@@ -1205,7 +1205,7 @@ fn init_cold_startup_functions_are_grouped() {
         "niji_machine_env_find",
         "niji_machine_strlen",
         "niji_machine_vcall3",
-        "13niji_boundary3cpu4init",
+        "13niji_boundary3cpu9init_with",
         "niji_machine_strncmp",
         "niji_machine_memchr_entry",
         "niji_machine_strcpy",

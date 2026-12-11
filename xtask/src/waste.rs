@@ -45,6 +45,8 @@ use std::process::Command;
 
 /// The reason list of the measure sites.
 pub(crate) const SITES: &str = "bench/waste/measure-sites.tsv";
+/// The row kinds of the one-engine rules (engine_lint.rs, run by `purity`): rows of [`SITES`], not reader calls.
+pub(crate) const ENGINE_KINDS: &[&str] = &["text-loop", "tier-name"];
 /// The rows' limits and the exports without a row.
 pub(crate) const LIMITS: &str = "bench/waste/limits.tsv";
 /// The counted program.
@@ -465,9 +467,9 @@ fn fn_name(code: &str) -> Option<String> {
     None
 }
 
-/// Every reader call of one source file (`rel` its path from the workspace root): the file is masked ([`mask`]), its
-/// test-only spans ([`exempt_spans`]) blanked, then read line by line for the enclosing functions and the calls.
-pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+/// The production code of a source file: masked ([`mask`]), its test-only spans ([`exempt_spans`]) blanked (newlines
+/// kept, so lines and columns hold).
+pub(crate) fn production(text: &str) -> Vec<char> {
     let raw: Vec<char> = text.chars().collect();
     let mut m = mask(text);
     for (a, b) in exempt_spans(&raw, &m) {
@@ -477,7 +479,13 @@ pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
             }
         }
     }
-    let masked: String = m.into_iter().collect();
+    m
+}
+
+/// Every reader call of one source file (`rel` its path from the workspace root): its [`production`] code, read line
+/// by line for the enclosing functions and the calls.
+pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
+    let masked: String = production(text).into_iter().collect();
     let mut out = Vec::new();
     let mut depth: i64 = 0;
     // (name, depth outside its body, extern "C")
@@ -575,8 +583,8 @@ pub(crate) fn parse_sites(text: &str) -> Result<Vec<Reason>, Vec<String>> {
             bad.push(format!("{SITES}:{}: not `file<TAB>function<TAB>reader<TAB>reason`", i + 1));
             continue;
         }
-        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" {
-            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)", i + 1, f[2]));
+        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !ENGINE_KINDS.contains(&f[2]) {
+            bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at; or a kind of xtask/src/engine_lint.rs: text-loop, tier-name)", i + 1, f[2]));
             continue;
         }
         if let Some(why) = reason_problem(f[3]) {
@@ -884,6 +892,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         Ok(l) => l,
         Err(bad) => return Err(bad.join("\n")),
     };
+    // The rows of the one-engine rules (engine_lint.rs, run by `purity`) share the list; they are not reader calls.
+    let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !ENGINE_KINDS.contains(&r.reader.as_str())).collect();
     let (new, stale) = match_sites(&sites, &reasons);
     for s in &new {
         red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line; add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));
