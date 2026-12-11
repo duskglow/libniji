@@ -479,4 +479,45 @@ mod tests {
         declaring.sort();
         assert_eq!(declaring, super::MODULES_WITH_CHECKS, "the modules declaring STATIC_CHECKS (left) are those build.rs collects (right)");
     }
+
+    #[test]
+    fn nextest_filters_name_xtask_tests_by_their_own_path() {
+        // no spec clause: every `.config/nextest.toml` filter on an xtask module's tests matches one test. Those
+        // tests sit under `modules::` (build.rs), so `test(=m::...)` or `test(/^m::/)` would match nothing, silently.
+        let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--list", "--format", "terse"]).output().unwrap();
+        let listed: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect();
+        let mods: std::collections::BTreeSet<&str> = listed.iter().filter_map(|n| n.strip_prefix("modules::")?.split("::").next()).collect();
+        assert!(!mods.is_empty(), "this binary lists its tests under `modules::`: {:?}", &listed[..listed.len().min(3)]);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let cfg = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
+        let plain = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':');
+        for line in cfg.lines().filter(|l| !l.trim_start().starts_with('#')) {
+            let mut rest = line;
+            while let Some(i) = rest.find("test(") {
+                rest = &rest[i + 5..];
+                let end = match rest.strip_prefix('/') {
+                    Some(r) => r.find("/)").map(|e| e + 2),
+                    None => rest.find(')'),
+                };
+                let body = &rest[..end.unwrap_or(rest.len())];
+                let term = format!("test({body})");
+                // `(^|::)<path>$` survives a module move; `=` and `^` do not.
+                let (path, ok_form) = if let Some(p) = body.strip_prefix('=') {
+                    (p, false)
+                } else if let Some(p) = body.strip_prefix("/(^|::)").and_then(|p| p.strip_suffix("$/")).filter(|p| plain(p)) {
+                    (p, true)
+                } else if let Some(p) = body.strip_prefix("/^") {
+                    (&p[..p.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':')).unwrap_or(p.len())], false)
+                } else {
+                    continue;
+                };
+                if !path.split("::").next().is_some_and(|m| mods.contains(m)) {
+                    continue;
+                }
+                assert!(ok_form, "nextest.toml: `{term}` names an xtask test by a path it does not have (its tests sit under `modules::`): write `test(/(^|::){path}$/)`");
+                let hits = listed.iter().filter(|n| *n == path || n.ends_with(&format!("::{path}"))).count();
+                assert_eq!(hits, 1, "nextest.toml: `{term}` matches {hits} xtask tests, not one");
+            }
+        }
+    }
 }

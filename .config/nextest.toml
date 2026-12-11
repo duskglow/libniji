@@ -50,6 +50,7 @@ priority = 100
 # gate does not end on one of them running alone while the other threads are idle (they used to
 # start among the last ~100 of ~4800). Priority changes only the order, never what runs. A new
 # test of more than a minute belongs here (the gate log's longest PASS lines show them).
+# xtask's tests sit under `modules::` (xtask/build.rs): name them by `(^|::)<path>$`, never `=`.
 # GATE-NEXTEST-PRIORITY-REFRESH (2026-11-07): refreshed from the 10 latest green FULL CI gates.
 [[profile.default.overrides]]
 filter = """
@@ -61,9 +62,9 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=special_cr) & test(/^long_double_bessel_functions_are_correctly_rounded_/))
 | (binary_id(niji-products::math) & test(/^complex_ld_cr_products::complex_long_double_functions_against_the_reference_and_the_oracle_s/))
 | (binary(=casecmp_avx2) & test(=casecmp_equals_the_path_of_before_at_every_alignment_pair_length_and_difference))
-| test(=affected::tests::csys_assembly_selects_the_users_of_its_symbols)
-| test(=affected::tests::csys_falls_back_to_full_when_unsure)
-| test(=bench::tests::counters_files_hold_only_their_own_runs_rows)
+| test(/(^|::)affected::tests::csys_assembly_selects_the_users_of_its_symbols$/)
+| test(/(^|::)affected::tests::csys_falls_back_to_full_when_unsure$/)
+| test(/(^|::)bench::tests::counters_files_hold_only_their_own_runs_rows$/)
 | test(=fast32::tests::inverse_trig_cores_are_within_their_bounds)
 | (binary(=fast_gamma) & test(/^double_gamma_(kernels_stay_within_their_bounds_and_rarely_fall_back|fast_tier_rounds_correctly)/))
 | (binary_id(niji-products::math) & test(/^complex_f128_products::complex_f128_functions_against_the_reference_and_the_oracle_s/))
@@ -77,8 +78,8 @@ test(/^pattern::regex::plain_tests::required_strings_are_in_every_match_/)
 | (binary(=iconv_codespace_products) & test(/^builtin_codecs_equal_the_reference_over_their_code_space_shard_/))
 | (binary(=reference) & test(/^generated_sources_(carry_the_probed_name_address_and_telephone|take_the_reference_values_and_its_ctype_differences)_shard_/))
 | (binary(=reference) & test(=collate_root::generated_root_collation_is_the_references_en_us))
-| test(=headers::slices::s12::tests::network_headers_pass_header_check)
-| test(=headers::slices::s12::tests::header_check_cache_follows_its_inputs)
+| test(/(^|::)headers::slices::s12::tests::network_headers_pass_header_check$/)
+| test(/(^|::)headers::slices::s12::tests::header_check_cache_follows_its_inputs$/)
 """
 priority = 90
 
