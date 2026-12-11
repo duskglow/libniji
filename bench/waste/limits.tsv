@@ -30,7 +30,7 @@ tail	strtof	74	-
 tail	strtoimax	1	-
 tail	strtok_r	318	__strtok_r,strtok_r
 tail	strtol	1	-
-tail	strtoul	16	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
+tail	strtoul	1	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
 tail	strtoul_hex	16	-
 tail	strtoull	16	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
 tail	strverscmp_diff0	636	__strverscmp,strverscmp
@@ -43,9 +43,9 @@ tail	wcstod	20019	__wcstod_internal,__wcstod_l,wcstod,wcstod_l
 tail	wcstol	20010	__wcstol_internal,__wcstol_l,wcstol,wcstol_l
 tail	wcstoul	20011	__wcstoul_internal,__wcstoul_l,wcstoul,wcstoul_l
 run	strtod_digits	51.1
-run	wcstod_digits	150.0
+run	wcstod_digits	64.0
 run	wcstod_sp	40.8
-run	wcstol_digits	24.8
+run	wcstol_digits	18.8
 run	wcstol_sp	14.7
 lock	fputc_mem	0.00
 lock	getc_mem	0.00
