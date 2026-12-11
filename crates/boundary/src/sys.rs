@@ -546,6 +546,7 @@ niji_kernel::phase! { first_use(localtime), zeroed;
     #[cfg(target_arch = "x86_64")]
     static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
 }
+// ARCH(x86_64): rdtsc's PR_GET_TSC state values (D-7.14)
 #[cfg(target_arch = "x86_64")]
 const TSC_UNKNOWN: u8 = 0;
 // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
