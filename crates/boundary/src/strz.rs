@@ -919,17 +919,19 @@ impl Scanned for i32 {
 
 /// C text read in place, forward on demand (TEXT-CURSOR, D-4.74): the engines'
 /// [`niji::text::Source`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
-/// first read is one block in place ([`head_block`]: the aligned 32 bytes holding the start, and
-/// the next 32 when those hold no terminator), so a short text costs one block read and its
-/// terminator test, and every engine works on a window from the first unit. Past the block the
-/// scanner lends windows: each asks for as many bytes again as are known (64 to 4096), so a
-/// whole pass costs about one scan of the text. Only units read as not the terminator are
-/// shown, so nothing past the terminator's aligned 64-byte group is read.
+/// first [`HEAD`] units are read one at a time as an engine peeks at them (no window is lent
+/// there, so the engines go unit by unit), which costs a short text no more than the units it
+/// uses. Past them the scanner lends windows: the first ends at the end of the aligned 64-byte
+/// group holding the position, each later one asks for as many bytes again as are known (64 to
+/// 4096), so a whole pass costs about one scan of the text. Only units read as not the
+/// terminator are shown, so nothing past the terminator's group is read.
 pub struct ZText<'a, T> {
     p: *const T,
     /// Units `0..known` were read as not the terminator.
     known: usize,
     pos: usize,
+    /// Units below this are read one at a time as they are peeked at; 0 once the end is known.
+    head: usize,
     /// The terminator is unit `known`.
     ended: bool,
     text: core::marker::PhantomData<&'a [T]>,
@@ -946,7 +948,7 @@ pub unsafe fn byte_text<'a>(p: *const i8) -> KResult<ZText<'a, u8>> {
     if p.is_null() {
         return Err(Errno::EFAULT);
     }
-    Ok(ZText { p: p.cast(), known: 0, pos: 0, ended: false, text: core::marker::PhantomData })
+    Ok(ZText { p: p.cast(), known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
 }
 
 /// The wide string at `p` as a cursor; NULL is `EFAULT`. Nothing is read here.
@@ -959,7 +961,7 @@ pub unsafe fn wide_text<'a>(p: *const i32) -> KResult<ZText<'a, i32>> {
     if p.is_null() {
         return Err(Errno::EFAULT);
     }
-    Ok(ZText { p, known: 0, pos: 0, ended: false, text: core::marker::PhantomData })
+    Ok(ZText { p, known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
 }
 
 /// A wide C string used as a set (`wcsspn`, `wcscspn`, `wcspbrk`, `wcstok`): membership reads
@@ -1018,6 +1020,10 @@ impl WideSet<'_> {
     }
 }
 
+/// The units a [`ZText`] reads one at a time before its scanner lends windows: below this a
+/// unit read costs less than a share of the scanner's call (its set-up, the checked answer).
+pub const HEAD: usize = 8;
+
 impl<'a, T: Scanned> ZText<'a, T> {
     /// Units `from..known` (none when `from` is past them).
     // UNSAFE(slice): the units read as not the terminator become a view.
@@ -1040,9 +1046,26 @@ impl<'a, T: Scanned> ZText<'a, T> {
         unsafe { read_unit(self.p, pos) }
     }
 
-    /// Learn up to `limit` more units (`None`: the next window's size, the head block first);
-    /// `false` when none. The work is out of line on plain values, so an engine's inlined loop
-    /// keeps the cursor in registers.
+    /// Unit `known`, read on its own: `None` (and the end known) when it is the terminator.
+    // UNSAFE(slice): one unit of C text, after units read as not the terminator.
+    #[allow(unsafe_code)]
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // `known` counts units of one object: below isize::MAX
+    fn read_next(&mut self) -> Option<T> {
+        // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
+        let u = unsafe { read_unit(self.p, self.known) };
+        if u == T::ZERO {
+            self.ended = true;
+            self.head = 0;
+            return None;
+        }
+        self.known += 1;
+        Some(u)
+    }
+
+    /// Learn up to `limit` more units (`None`: the rest of the head, read unit by unit, or past
+    /// it the next window's size); `false` when none. The work is out of line on plain values,
+    /// so an engine's inlined loop keeps the cursor in registers.
     #[inline(always)]
     fn learn(&mut self, limit: Option<usize>) -> bool {
         if self.ended {
@@ -1051,9 +1074,12 @@ impl<'a, T: Scanned> ZText<'a, T> {
         let have = self.known;
         // UNSAFE(slice) SAFETY: units `0..known` were read as not the terminator.
         #[allow(unsafe_code)]
-        let (known, ended) = unsafe { learn_at(self.p, have, limit) };
+        let (known, ended) = unsafe { learn_at(self.p, have, self.head, limit) };
         self.known = known;
-        self.ended = ended;
+        if ended {
+            self.ended = true;
+            self.head = 0;
+        }
         known > have
     }
 }
@@ -1071,9 +1097,9 @@ unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
     unsafe { p.wrapping_add(i).read_unaligned() }
 }
 
-/// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: the head
-/// block first, then the next window's size). The units known after, and whether the terminator
-/// follows them.
+/// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`
+/// one unit at a time, or past it the next window's size). The units known after, and whether
+/// the terminator follows them.
 ///
 /// # Safety
 /// `p` is a [`ZText`]'s text and its units `0..have` were read as not its terminator.
@@ -1081,12 +1107,18 @@ unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
 #[allow(unsafe_code)]
 #[inline(never)]
 #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
-unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, limit: Option<usize>) -> (usize, bool) {
-    if have == 0 && limit.is_none() {
-        // UNSAFE(slice) SAFETY: `p` is the text's start (the caller's contract with `have == 0`).
-        if let Some(r) = unsafe { head_block(p) } {
-            return r;
+unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Option<usize>) -> (usize, bool) {
+    if limit.is_none() && have < head {
+        let mut n = have;
+        while n < head {
+            // UNSAFE(slice) SAFETY: units `0..n` were read as not the terminator (`have` by the
+            // caller, the rest here).
+            if unsafe { read_unit(p, n) } == T::ZERO {
+                return (n, true);
+            }
+            n += 1;
         }
+        return (n, false);
     }
     let unit = size_of::<T>();
     let bytes = if have * unit < 64 {
@@ -1102,91 +1134,6 @@ unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, limit: Option<usize>) -
     (have.saturating_add(n), n < limit)
 }
 
-/// [`ZText`]'s first read (D-4.74): the aligned 32-byte block holding `p`, then the next one if
-/// the first holds no terminator at or after `p`. The units known, and whether the terminator
-/// follows them; `None` where no block is read (`p` not aligned to its unit, or no vector path),
-/// and the scanner's first window serves.
-///
-/// An aligned block never crosses a page, and the second is read only when the text goes on into
-/// it, so every load is in a page holding a unit of the text (the byte scanners' contract, D-4.14).
-/// The bytes before `p` are read but masked off. The answer rests on this read alone: there is no
-/// scanner answer to settle (D-4.21).
-///
-/// # Safety
-/// `p` is a [`ZText`]'s text: non-NULL, readable up to its terminator.
-// UNSAFE(slice): aligned blocks of C text read in place.
-#[allow(unsafe_code)]
-#[inline(always)]
-#[allow(clippy::arithmetic_side_effects)] // offsets inside one 64-byte block
-unsafe fn head_block<T: Scanned>(p: *const T) -> Option<(usize, bool)> {
-    let unit = size_of::<T>();
-    let a = p.addr();
-    if a & (unit - 1) != 0 {
-        return None;
-    }
-    let off = a & 31;
-    let q = p.cast::<u8>().wrapping_sub(off);
-    // UNSAFE(slice) SAFETY: `q` is the aligned block holding `p`, a unit of the text.
-    let m = unsafe { zero_mask::<T>(q) }? >> off;
-    if m != 0 {
-        return Some((usize::try_from(m.trailing_zeros()).unwrap_or(0) / unit, true));
-    }
-    // UNSAFE(slice) SAFETY: no terminator from `p` to the end of the first block, so the text
-    // goes on into the next aligned block.
-    let m = unsafe { zero_mask::<T>(q.wrapping_add(32)) }?;
-    if m != 0 {
-        return Some(((32 - off + usize::try_from(m.trailing_zeros()).unwrap_or(0)) / unit, true));
-    }
-    Some(((64 - off) / unit, false))
-}
-
-/// One bit per byte of the aligned 32-byte block at `q`, set on the bytes of each zero unit of
-/// `T`.
-///
-/// # Safety
-/// `q` is 32-byte aligned and its block holds a readable unit of the caller's text.
-// UNSAFE(slice): one aligned block of C text, as [`head_block`] states.
-#[allow(unsafe_code)]
-#[inline(always)]
-#[cfg(target_arch = "x86_64")] // ARCH(x86_64): SSE2 head block; another target takes the scanner's first window (A-8)
-unsafe fn zero_mask<T: Scanned>(q: *const u8) -> Option<u32> {
-    // ARCH(x86_64): SSE2 compares (baseline); another target takes the scanner's window (A-8)
-    use core::arch::x86_64::{__m128i, _mm_cmpeq_epi32, _mm_cmpeq_epi8, _mm_movemask_epi8, _mm_setzero_si128};
-    debug_assert!(q.addr() & 31 == 0, "head block not aligned");
-    // UNSAFE(slice) SAFETY: two aligned 16-byte loads of one aligned 32-byte block, inside the
-    // page of the text's unit it holds; volatile keeps the compiler from reasoning about the bytes
-    // outside the text.
-    let lo = unsafe { q.cast::<__m128i>().read_volatile() };
-    // UNSAFE(slice) SAFETY: as above, the block's second half.
-    let hi = unsafe { q.wrapping_add(16).cast::<__m128i>().read_volatile() };
-    let zeros = |v: __m128i| -> u32 {
-        // UNSAFE(slice) SAFETY: a register-only SSE2 operation (baseline on x86_64).
-        let z = unsafe { _mm_setzero_si128() };
-        let e = if size_of::<T>() == 1 {
-            // UNSAFE(slice) SAFETY: as above.
-            unsafe { _mm_cmpeq_epi8(v, z) }
-        } else {
-            // UNSAFE(slice) SAFETY: as above.
-            unsafe { _mm_cmpeq_epi32(v, z) }
-        };
-        // UNSAFE(slice) SAFETY: as above.
-        unsafe { _mm_movemask_epi8(e) }.cast_unsigned()
-    };
-    Some(zeros(lo) | (zeros(hi) << 16))
-}
-
-/// No vector path on this target: the scanner's first window serves.
-///
-/// # Safety
-/// None needed: nothing is read.
-// UNSAFE(slice): the vector twin's signature; nothing is read here.
-#[allow(unsafe_code)]
-#[inline(always)]
-#[cfg(not(target_arch = "x86_64"))] // ARCH(x86_64): the non-x86_64 arm reads no block (A-8)
-unsafe fn zero_mask<T: Scanned>(_: *const u8) -> Option<u32> {
-    None
-}
-
 /// The position moves only over units read as before the terminator (`take` is clamped to them,
 /// `bump` is `take(1)`), so no engine can make the cursor read past the terminator's aligned
 /// group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
@@ -1197,6 +1144,9 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
     fn peek(&mut self) -> Option<u32> {
         if self.pos < self.known {
             return Some(self.unit_at(self.pos).as_code());
+        }
+        if self.pos < self.head {
+            return self.read_next().map(|u| u.as_code());
         }
         if self.ended || !self.learn(None) {
             return None;
@@ -1216,10 +1166,10 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
         self.pos
     }
 
-    /// The units known from the position, reading on first when none are.
+    /// Within the head, only units already read (none at first): the engines then peek.
     #[inline]
     fn window(&mut self) -> &[T] {
-        if self.pos >= self.known && !self.ended {
+        if self.pos >= self.known && self.pos >= self.head && !self.ended {
             self.learn(None);
         }
         self.units(self.pos)
@@ -1230,21 +1180,66 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
         self.pos = self.pos.saturating_add(n).min(self.known);
     }
 
-    /// Windows from the first unit (the head block).
     #[inline(always)]
     fn unlent(&self) -> usize {
-        0
+        self.head.saturating_sub(self.pos)
     }
 
-    /// The windows, each searched by `stop`.
+    /// In the head, one unit read in place.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn step(&mut self) -> Option<T> {
+        if self.pos < self.head {
+            // UNSAFE(slice) SAFETY: units `0..pos` were read as not the terminator (`pos <= known`).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, self.pos) };
+            if u == T::ZERO {
+                self.known = self.pos;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            self.pos += 1;
+            self.known = self.known.max(self.pos);
+            return Some(u);
+        }
+        let u = T::of_code(niji::text::Source::peek(self)?);
+        niji::text::Source::bump(self);
+        Some(u)
+    }
+
+    /// In the head, one loop over the text in place (read, terminator test, `stop`); past it the
+    /// scanner's windows.
     #[inline(always)]
     #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
     fn seek<S: niji::text::Stop<T>>(&mut self, stop: &mut S) -> Option<T> {
+        let mut i = self.pos;
+        while i < self.head {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator (`pos <= known`,
+            // and this loop read the rest).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, i) };
+            if u == T::ZERO {
+                self.known = i;
+                self.pos = i;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            if stop.stop(u) {
+                self.known = self.known.max(i + 1);
+                self.pos = i;
+                return Some(u);
+            }
+            i += 1;
+        }
+        self.known = self.known.max(i);
+        self.pos = i;
         loop {
             let w = niji::text::Source::window(self);
             let n = w.len();
             if n == 0 {
-                // An empty window is the end.
+                // Past the head an empty window is the end.
                 return None;
             }
             if let Some(k) = stop.find_in(w) {
@@ -2705,7 +2700,7 @@ mod tests {
     #[allow(clippy::arithmetic_side_effects)] // unit counts of a test buffer
     fn grows_by_doubling<T: Scanned>(t: &mut ZText<'_, T>, n: usize, what: &str) {
         use niji::text::Held;
-        let window = 4096 / size_of::<T>();
+        let window = (4096 / size_of::<T>()).max(HEAD);
         let mut steps = 0;
         loop {
             let before = t.known().len();
@@ -2728,7 +2723,7 @@ mod tests {
     // UNSAFE(slice): the cursors read C text; the test hands them zero-terminated buffers.
     #[allow(unsafe_code)]
     fn more_at_least_doubles_a_c_text_cursors_known_units() {
-        // Clauses: no spec clause (D-4.74 GROW: past the head block, a C-text cursor's windows stop
+        // Clauses: no spec clause (D-4.74 GROW: past the head, a C-text cursor's windows stop
         // growing at 4096 bytes, yet each `text::more` at least doubles the known units, and runs
         // past double by at most one window, so a head parse retried on a long run does linear
         // work and reads about as far as it needs).

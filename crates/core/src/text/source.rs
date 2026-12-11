@@ -52,8 +52,8 @@ pub trait Source {
 
     /// Bulk hook: the units after the position that the source holds now, none of them the end,
     /// reading on first when it holds none. Empty at the end, and wherever the source lends no
-    /// window (always for this default): the engines then go unit by unit, and back to the
-    /// window once one is lent.
+    /// window (always for this default; a C-text cursor's head): the engines then go unit by
+    /// unit, and back to the window once one is lent.
     #[inline(always)]
     fn window(&mut self) -> &[Self::Unit] {
         &[]
@@ -403,7 +403,7 @@ mod tests {
     /// Text revealed `k` units per read, as a C-text cursor reveals it window by window; counts
     /// its reads, and in `lent` the units [`Held::known`] lent (a head parse's work). It lends no
     /// window before position `head` (`usize::MAX`: never, as scanf's sources; a small `head`:
-    /// a source that reads its first units one at a time).
+    /// as a C-text cursor's head, read unit by unit).
     struct Drip<'a> {
         s: &'a [i32],
         seen: usize,
@@ -568,7 +568,7 @@ mod tests {
         for (name, w, used) in [("digits", &digits, N), ("space", &space, N + 3), ("blank", &blank, 0)] {
             let q = parse_float_bits(w, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
             assert_eq!(q.used, used, "{name}: the whole-text parse");
-            // A C-text cursor's widest wide window first (with a unit-by-unit head), then narrower ones.
+            // A C-text cursor's widest wide window first (with its head), then narrower ones.
             for k in [1024, 16, 1] {
                 let mut t = if k == 1024 { drip_head(w, k) } else { drip(w, k) };
                 let p = parse_float_text(&mut t, &radix, Format::F64, Rounding::Nearest, Dialect::C99);

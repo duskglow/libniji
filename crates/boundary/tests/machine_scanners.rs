@@ -2606,64 +2606,6 @@ fn wide_functions_never_read_past_the_page_holding_the_terminator() {
 }
 
 #[test]
-fn text_cursor_head_block_reads_only_the_pages_of_the_text_at_every_alignment() {
-    // Clauses: s4_8_c_0 (D-4.74 head block, D-4.14 page rule): the cursor's first read is aligned
-    // 32-byte blocks. Byte and wide texts of 0 to 80 units start at every unit offset of the first
-    // 64 bytes of a page after an unmapped page, with zero bytes before them that the block reads
-    // and must mask off, and end on the last unit of a page before an unmapped one.
-    let _g = level();
-    let (_r, base) = fenced(1);
-    let dot = c_int::from(b'.');
-    let hash = [b'#' as c_char, 0];
-    let x = [i32::from(b'x'), 0];
-    let seven = [i32::from(b'7'), 0];
-    for avx2 in paths() {
-        assert!(selftest::set_scan_avx2(avx2));
-        for len in 0..=80usize {
-            for start in (0..64).map(|k| base + k).chain([base + PAGE - len - 1]) {
-                s::memset(base as *mut c_void, 0, PAGE);
-                s::memset(start as *mut c_void, dot, len);
-                let p = start as *mut c_char;
-                let end = p.wrapping_add(len);
-                let what = format!("bytes, avx2 {avx2} len {len} offset {}", start - base);
-                let mut save = core::ptr::null_mut();
-                let tok = s::strtok_r(p, hash.as_ptr(), Some(&mut save));
-                assert_eq!(tok, if len == 0 { core::ptr::null_mut() } else { p }, "{what}: strtok_r token");
-                if len > 0 {
-                    assert_eq!(save, end, "{what}: strtok_r saved position");
-                }
-                let mut subject = *b"a.b\0";
-                let sp = subject.as_mut_ptr().cast::<c_char>();
-                let mut save = core::ptr::null_mut();
-                assert_eq!(s::strtok_r(sp, p, Some(&mut save)), sp, "{what}: strtok_r, the delimiters read in place");
-                assert_eq!(subject[1], if len == 0 { b'.' } else { 0 }, "{what}: strtok_r cut");
-                let mut subject = *b"a.b\0";
-                let mut q = subject.as_mut_ptr().cast::<c_char>();
-                let first = q;
-                assert_eq!(s::strsep(Some(&mut q), p), first, "{what}: strsep");
-                assert_eq!(q, if len == 0 { core::ptr::null_mut() } else { first.wrapping_add(2) }, "{what}: strsep next");
-            }
-            for start in (0..16).map(|k| base + 4 * k).chain([base + PAGE - 4 * (len + 1)]) {
-                s::memset(base as *mut c_void, 0, PAGE);
-                let text: Vec<i32> = (0..len).map(|_| seven[0]).chain([0]).collect();
-                s::memcpy(start as *mut c_void, text.as_ptr().cast(), 4 * (len + 1));
-                let p = start as *const wchar_t;
-                let end = p.wrapping_add(len);
-                let what = format!("wide, avx2 {avx2} len {len} offset {}", start - base);
-                assert!(s::wcschr(p, x[0]).is_null(), "{what}: wcschr");
-                assert_eq!(s::wcschrnul(p, x[0]).cast_const(), end, "{what}: wcschrnul");
-                assert_eq!(s::wcsspn(p, seven.as_ptr()), len, "{what}: wcsspn");
-                assert_eq!((s::wcscmp(p, text.as_ptr()), s::wcscmp(text.as_ptr(), p)), (0, 0), "{what}: wcscmp");
-                let mut e = core::ptr::null_mut();
-                let _ = n::wcstol(p, Some(&mut e), 10);
-                assert_eq!(e.cast_const(), if len == 0 { p } else { end }, "{what}: wcstol end");
-            }
-        }
-    }
-    selftest::set_scan_avx2(false);
-}
-
-#[test]
 fn wide_compares_keep_their_end_rules() {
     // Clauses: s4_3_c_1, s4_3_c_5 (TEXT-CURSOR, D-4.74): through the cursor, wcscmp and wcscasecmp order the
     // end of the shorter text as a zero unit (a negative wchar_t orders below it), and wcscoll in
