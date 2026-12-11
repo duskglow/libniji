@@ -17,6 +17,7 @@ use niji::locale::view::LocaleView;
 use niji::locale::Locale;
 use niji::time::fast;
 use niji::time::format::{self, Tm, Written};
+use niji::text::Source;
 use niji::time::parse::{self, Local, Options};
 use niji::time::{Fields, Zone};
 use niji_abi::layout::struct_tm;
@@ -182,11 +183,12 @@ pub fn wcsftime(buf: KResult<&mut [i32]>, fmt: KResult<&[i32]>, tm: Option<&stru
     length(format::strftime(buf, fmt, &tm_of(tm), loc, &Process::new()))
 }
 
-/// `strptime(s, fmt, tm)` in `loc`, where `s` is at `base`: the address after the parsed text,
-/// or 0 if the text does not match; the fields it determined are stored in `tm`.
-pub fn strptime(base: usize, s: KResult<&[u8]>, fmt: KResult<&[u8]>, tm: Option<&mut struct_tm>, loc: &Locale) -> KResult<usize> {
-    let (s, fmt, tm) = (s?, fmt?, tm.ok_or(Errno::EFAULT)?);
-    let Some((n, p)) = parse::strptime(s, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
+/// `strptime(s, fmt, tm)` in `loc`, where `s` is at `base` and read through `text`: the address
+/// after the parsed text, or 0 if the text does not match; the fields it determined are stored
+/// in `tm`.
+pub fn strptime(base: usize, text: KResult<strz::ZText<'_, u8>>, fmt: KResult<&[u8]>, tm: Option<&mut struct_tm>, loc: &Locale) -> KResult<usize> {
+    let (mut text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
+    let Some(p) = parse::strptime(&mut text, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
     let set = |dst: &mut i32, v: Option<i32>| {
         if let Some(v) = v {
             *dst = v;
@@ -207,7 +209,7 @@ pub fn strptime(base: usize, s: KResult<&[u8]>, fmt: KResult<&[u8]>, tm: Option<
     if let Some(z) = p.zone {
         tm.tm_zone = z;
     }
-    Ok(base.saturating_add(n))
+    Ok(base.saturating_add(text.taken()))
 }
 
 /// The `struct tm` of `getdate(s)`, or the `getdate_err` number.

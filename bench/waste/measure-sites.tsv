@@ -429,10 +429,8 @@ crates/boundary/src/posix/s23_time.rs	getdate	strz	INSTANCE: STRPTIME-SETUP-ONCE
 crates/boundary/src/posix/s23_time.rs	getdate_r	strz	INSTANCE: STRPTIME-SETUP-ONCE
 crates/boundary/src/posix/s23_time.rs	strftime	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s23_time.rs	strftime_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s23_time.rs	strptime	strz	INSTANCE: STRPTIME-SETUP-ONCE
-crates/boundary/src/posix/s23_time.rs	strptime	strz	INSTANCE: STRPTIME-SETUP-ONCE
-crates/boundary/src/posix/s23_time.rs	strptime_l	strz	INSTANCE: STRPTIME-SETUP-ONCE
-crates/boundary/src/posix/s23_time.rs	strptime_l	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strptime	strz	the format is walked repeatedly and nested (names, %c and era formats); the input is read through the cursor (strz::byte_text)
+crates/boundary/src/posix/s23_time.rs	strptime_l	strz	the format is walked repeatedly and nested (names, %c and era formats); the input is read through the cursor (strz::byte_text)
 crates/boundary/src/posix/s23_time.rs	wcsftime	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s23_time.rs	wcsftime_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s25_ipc.rs	shm_open	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

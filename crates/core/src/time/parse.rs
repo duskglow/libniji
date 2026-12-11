@@ -38,7 +38,7 @@
 use crate::ctype::{wtrans, Trans};
 use crate::error::Result;
 use crate::locale::Locale;
-use crate::text::{self, Decoded, Encoding, MbState};
+use crate::text::{self, more, Decoded, Encoding, Held, MbState};
 
 use super::civil::{self, CivilTime};
 use super::lctime::{self, Era, Time};
@@ -151,7 +151,7 @@ struct Scan<'a, E: Env> {
     loc: &'a Locale,
     time: Time<'a>,
     env: &'a E,
-    input: &'a [u8],
+    input: Input<'a>,
     fold: bool,
     /// The input's (and the format's) encoding: `LC_CTYPE`'s.
     text: Encoding,
@@ -165,9 +165,70 @@ fn is_space(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r')
 }
 
-fn skip_space(input: &[u8], pos: usize) -> usize {
-    pos + input.get(pos..).map_or(0, |s| s.iter().take_while(|&&b| is_space(b)).count())
+fn skip_space(input: &Input<'_>, pos: usize) -> usize {
+    let mut p = pos;
+    while input.at(p).is_some_and(is_space) {
+        p += 1;
+    }
+    p
 }
+
+mod input {
+    use core::cell::Cell;
+
+    use crate::text::{self, Decoded, Encoding, MbState};
+
+    /// The input bytes the source has learnt. The parse reads them only through [`Input::at`]
+    /// and [`Input::decode`], which mark it short when it looks past them before the text's end:
+    /// its answer then rests on bytes not yet read, and it runs again on more.
+    pub(super) struct Input<'a> {
+        known: &'a [u8],
+        ended: bool,
+        short: Cell<bool>,
+    }
+
+    impl<'a> Input<'a> {
+        /// `known` bytes, the whole text when `ended`.
+        pub(super) fn new(known: &'a [u8], ended: bool) -> Self {
+            Input { known, ended, short: Cell::new(false) }
+        }
+
+        /// Whether the parse looked past the known bytes before the end.
+        pub(super) fn short(&self) -> bool {
+            self.short.get()
+        }
+
+        /// Byte `i`; `None` past the known bytes.
+        #[inline(always)]
+        pub(super) fn at(&self, i: usize) -> Option<u8> {
+            let b = self.known.get(i).copied();
+            if b.is_none() && !self.ended {
+                self.short.set(true);
+            }
+            b
+        }
+
+        /// The character at byte `i` in `enc` and its length; `None` past the known bytes or
+        /// at an invalid sequence.
+        pub(super) fn decode(&self, i: usize, enc: Encoding) -> Option<(u32, usize)> {
+            let s = self.known.get(i..).unwrap_or(&[]);
+            let d = if s.is_empty() { Decoded::Incomplete } else { text::decode(&mut MbState::INITIAL, s, enc) };
+            match d {
+                Decoded::Char(c, n) if n > 0 => Some((c, n)),
+                Decoded::Incomplete if !self.ended => {
+                    self.short.set(true);
+                    None
+                }
+                _ => None,
+            }
+        }
+    }
+}
+use input::Input;
+
+/// The input bytes learnt before the first attempt: a date and time usually fits, so the parse
+/// rarely runs again.
+const FIRST_LOOK: usize = 32;
 
 /// `%y`'s century rule: 69–99 are 1969–1999, 00–68 are 2000–2068.
 fn pivot(yy: i64) -> i64 {
@@ -191,17 +252,39 @@ fn decode(s: &[u8], enc: Encoding) -> Option<(u32, usize)> {
     }
 }
 
-/// Parse `input` by `fmt` in `loc`: the bytes consumed and the fields determined, `None` when
-/// the input does not match.
-pub fn strptime<E: Env>(input: &[u8], fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<(usize, Parsed<E::Zone>)> {
+/// Parse the text `input` reads by `fmt` in `loc`: the fields determined, `None` when the text
+/// does not match. On a match `input` has taken the bytes the match used. The text is read
+/// only as far as the parse looks (the format is walked repeatedly and nested, so it is whole).
+pub fn strptime<S: Held<Unit = u8> + ?Sized, E: Env>(input: &mut S, fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<Parsed<E::Zone>> {
+    while input.known().len() < FIRST_LOOK && more(input) {}
+    let mut ended = input.ended();
+    loop {
+        if let Some(r) = strptime_known(input.known(), ended, fmt, loc, env, opts) {
+            let (n, p) = r?;
+            input.take(n);
+            return Some(p);
+        }
+        // Short: each retry sees at least twice the bytes (`more`), so the work stays linear.
+        ended = !more(input) || input.ended();
+    }
+}
+
+/// [`strptime`] on the `known` bytes of a text (all of it when `ended`): `None` when the parse
+/// needs bytes past them, else the bytes the match used and the fields determined.
+#[allow(clippy::option_option)] // short, or the answer
+pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<Option<(usize, Parsed<E::Zone>)>> {
     let time = Time::of(loc);
     let text = loc.encoding();
     // The LC_TIME facts come from the locale's record, derived once.
     let facts = loc.time_facts();
+    let input = Input::new(known, ended);
     let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text), eras: facts.eras, alt: facts.alt_digits };
     let mut acc = Acc { out: Parsed::default(), year: None, century: None, yy: None, era: None, era_year: None, hour12: None, pm: None, week: None, iso_year: None, iso_week: None };
-    let end = scan.walk(&mut acc, 0, fmt, DEPTH, None)?;
-    Some((end, scan.finish(acc)?))
+    let r = scan.walk(&mut acc, 0, fmt, DEPTH, None);
+    if scan.input.short() {
+        return None;
+    }
+    Some(r.and_then(|end| Some((end, scan.finish(acc)?))))
 }
 
 impl<E: Env> Scan<'_, E> {
@@ -215,7 +298,7 @@ impl<E: Env> Scan<'_, E> {
         let (mut i, mut j) = (pos, 0);
         while j < name.len() {
             let (a, na) = decode(name.get(j..)?, self.names)?;
-            let (b, nb) = decode(self.input.get(i..)?, self.text)?;
+            let (b, nb) = self.input.decode(i, self.text)?;
             if !self.same(a, b) {
                 return None;
             }
@@ -246,10 +329,10 @@ impl<E: Env> Scan<'_, E> {
         let mut i = 0;
         while let Some(&c) = fmt.get(i) {
             if is_space(c) {
-                pos = skip_space(self.input, pos);
+                pos = skip_space(&self.input, pos);
                 i += 1;
             } else if c != b'%' {
-                let (n, used) = if self.fold { self.literal_fold(pos, fmt.get(i..)?)? } else { (usize::from(self.input.get(pos) == Some(&c)), 1) };
+                let (n, used) = if self.fold { self.literal_fold(pos, fmt.get(i..)?)? } else { (usize::from(self.input.at(pos) == Some(c)), 1) };
                 if n == 0 {
                     return None;
                 }
@@ -278,7 +361,7 @@ impl<E: Env> Scan<'_, E> {
     /// An ordinary format character against the input, ignoring case: (input bytes, format bytes).
     fn literal_fold(&self, pos: usize, fmt: &[u8]) -> Option<(usize, usize)> {
         let (a, na) = decode(fmt, self.text)?;
-        let (b, nb) = decode(self.input.get(pos..)?, self.text)?;
+        let (b, nb) = self.input.decode(pos, self.text)?;
         self.same(a, b).then_some((nb, na))
     }
 
@@ -286,10 +369,10 @@ impl<E: Env> Scan<'_, E> {
     /// another digit could only exceed `hi`, then within `lo..=hi`. No sign is taken: a leading
     /// `+` or `-` ends the conversion with no match.
     fn number(&self, pos: usize, digits: usize, lo: i64, hi: i64) -> Option<(i64, usize)> {
-        let p = skip_space(self.input, pos);
+        let p = skip_space(&self.input, pos);
         let (start, mut v) = (p, 0i64);
         let mut p = p;
-        while let Some(d) = self.input.get(p).filter(|d| d.is_ascii_digit() && p - start < digits) {
+        while let Some(d) = self.input.at(p).filter(|d| d.is_ascii_digit() && p - start < digits) {
             if p > start && v * 10 > hi {
                 break;
             }
@@ -301,7 +384,7 @@ impl<E: Env> Scan<'_, E> {
 
     /// `%O`: the longest of the locale's alternative symbols in `lo..=hi`, else a plain number.
     fn alt_number(&self, pos: usize, digits: usize, lo: i64, hi: i64) -> Option<(i64, usize)> {
-        let p = skip_space(self.input, pos);
+        let p = skip_space(&self.input, pos);
         self.longest(p, self.time.alt_digits().filter(|(n, _)| (lo..=hi).contains(n))).or_else(|| self.number(pos, digits, lo, hi))
     }
 
@@ -342,8 +425,8 @@ impl<E: Env> Scan<'_, E> {
         };
         let o = &mut acc.out;
         match conv {
-            b'%' => (self.input.get(pos) == Some(&b'%')).then_some(pos + 1),
-            b'n' | b't' => Some(skip_space(self.input, pos)),
+            b'%' => (self.input.at(pos) == Some(b'%')).then_some(pos + 1),
+            b'n' | b't' => Some(skip_space(&self.input, pos)),
             b'a' | b'A' => {
                 let t = self.time;
                 set(&mut o.wday, self.longest(pos, (0..7).flat_map(|w| [t.abday(w), t.day(w)].into_iter().flatten().map(move |n| (w, n))))?, 0)
@@ -466,7 +549,13 @@ impl<E: Env> Scan<'_, E> {
                 o.gmtoff = Some(v);
                 Some(p)
             }
-            b'Z' => Some(pos + self.input.get(pos..).map_or(0, |s| s.iter().take_while(|&&b| b != 0 && !is_space(b)).count())),
+            b'Z' => {
+                let mut p = pos;
+                while self.input.at(p).is_some_and(|b| b != 0 && !is_space(b)) {
+                    p += 1;
+                }
+                Some(p)
+            }
             b's' => self.seconds(acc, pos),
             _ => None,
         }
@@ -476,28 +565,28 @@ impl<E: Env> Scan<'_, E> {
     /// with or without a colon between them.
     fn offset(&self, pos: usize) -> Option<(i64, usize)> {
         let two = |p: usize| -> Option<i64> {
-            let s = self.input.get(p..p + 2)?;
-            s.iter().all(u8::is_ascii_digit).then(|| s.iter().fold(0, |v, &d| v * 10 + i64::from(d - b'0')))
+            let (a, b) = (self.input.at(p)?, self.input.at(p + 1)?);
+            (a.is_ascii_digit() && b.is_ascii_digit()).then(|| i64::from(a - b'0') * 10 + i64::from(b - b'0'))
         };
-        let sign = match self.input.get(pos)? {
+        let sign = match self.input.at(pos)? {
             b'Z' => return Some((0, pos + 1)),
             b'+' => 1,
             b'-' => -1,
             _ => return None,
         };
         let hh = two(pos + 1)?;
-        let colon = usize::from(self.input.get(pos + 3) == Some(&b':'));
-        let digit_at = |p: usize| self.input.get(p).is_some_and(u8::is_ascii_digit);
+        let colon = usize::from(self.input.at(pos + 3) == Some(b':'));
+        let digit_at = |p: usize| self.input.at(p).is_some_and(|d| d.is_ascii_digit());
         let (mm, end) = if colon == 1 || digit_at(pos + 3) { (two(pos + 3 + colon)?, pos + 5 + colon) } else { (0, pos + 3) };
         (mm < 60).then_some((sign * (hh * 3600 + mm * 60), end))
     }
 
     /// `%s`: a count of seconds, digits only (no sign); every field from its local time.
     fn seconds(&self, acc: &mut Acc<E::Zone>, pos: usize) -> Option<usize> {
-        let mut p = skip_space(self.input, pos);
+        let mut p = skip_space(&self.input, pos);
         let start = p;
         let mut t = 0i64;
-        while let Some(d) = self.input.get(p).filter(|d| d.is_ascii_digit()) {
+        while let Some(d) = self.input.at(p).filter(|d| d.is_ascii_digit()) {
             let d = i64::from(d - b'0');
             t = t.checked_mul(10)?.checked_add(d)?;
             p += 1;
@@ -615,6 +704,7 @@ impl<E: Env> Scan<'_, E> {
 mod tests {
     use super::*;
     use crate::error::Errno;
+    use crate::text::{Known, Reveal, Source};
 
     struct Utc;
 
@@ -637,7 +727,108 @@ mod tests {
     }
 
     fn p(fmt: &str, input: &str) -> Option<(usize, Parsed<u8>)> {
-        strptime(input.as_bytes(), fmt.as_bytes(), &Locale::C, &Utc, Options::default())
+        let mut t = Known::new(input.as_bytes());
+        let x = strptime(&mut t, fmt.as_bytes(), &Locale::C, &Utc, Options::default())?;
+        Some((t.taken(), x))
+    }
+
+    /// A text its source learns `k` bytes at a time; `known` is how far it was asked to learn.
+    struct Drip<'a> {
+        s: &'a [u8],
+        known: usize,
+        pos: usize,
+        k: usize,
+    }
+
+    impl Source for Drip<'_> {
+        type Unit = u8;
+
+        /// Only the known bytes (the parse reads through `known`).
+        fn peek(&mut self) -> Option<u32> {
+            self.known().first().map(|&b| u32::from(b))
+        }
+
+        fn bump(&mut self) {
+            self.take(1);
+        }
+
+        fn taken(&self) -> usize {
+            self.pos
+        }
+
+        fn take(&mut self, n: usize) {
+            self.pos = (self.pos + n).min(self.known);
+        }
+    }
+
+    impl Held for Drip<'_> {
+        fn known(&self) -> &[u8] {
+            self.s.get(self.pos..self.known).unwrap_or(&[])
+        }
+
+        fn reveal(&mut self, _: Reveal) -> usize {
+            let n = self.k.min(self.s.len() - self.known);
+            self.known += n;
+            n
+        }
+
+        fn ended(&self) -> bool {
+            self.known == self.s.len()
+        }
+    }
+
+    /// `(fmt, input)` through a source learning `k` bytes at a time: the bytes used, the fields,
+    /// and the bytes the source was asked to learn.
+    fn drip(fmt: &str, input: &str, k: usize, opts: Options) -> (Option<(usize, Parsed<u8>)>, usize) {
+        let mut t = Drip { s: input.as_bytes(), known: 0, pos: 0, k };
+        let x = strptime(&mut t, fmt.as_bytes(), &Locale::C, &Utc, opts);
+        (x.map(|x| (t.taken(), x)), t.known)
+    }
+
+    // no spec clause (the input cursor, D-4.74): an answer that rests on bytes not yet learnt
+    // is never given; the parse runs again on more.
+    #[test]
+    fn a_parse_gives_the_whole_text_answer_however_its_source_learns() {
+        let long = "2024-02-29 13:14:15 +0530 EST Thursday September 9999999999 ";
+        let cases = [
+            ("%Y-%m-%d", "2024-02-29"),
+            ("%Y-%m-%d", "2024-02-29 and the rest"),
+            ("%Y-%m-%d %H:%M:%S %z %Z %A %B %s", long),
+            ("%Y-%m-%d %H:%M:%S %z %Z %A %B %s %n", long),
+            ("%Y-%m-%d %H:%M:%S %z %Z %A %B %s x", long),
+            ("%Y-%m-%d %H:%M:%S %z %Z %A %Bx", long),
+            ("%B", "Septembe"),
+            ("%A %Z", "thu   zone"),
+            ("%z", "+05:3"),
+            ("%z", "+05:30x"),
+            ("%c", "Mon Jan  1 00:00:00 2024 tail"),
+            ("%Y", "2024000000000000000000000000000000000000000"),
+            ("   %d", "                                          7"),
+        ];
+        for (fmt, input) in cases {
+            for opts in [Options::default(), Options { fold: true }] {
+                let mut t = Known::new(input.as_bytes());
+                let want = strptime(&mut t, fmt.as_bytes(), &Locale::C, &Utc, opts).map(|x| (t.taken(), x));
+                for k in 1..=input.len() + 1 {
+                    assert_eq!(drip(fmt, input, k, opts).0, want, "{fmt:?} on {input:?}, {k} bytes at a time");
+                }
+            }
+        }
+    }
+
+    // no spec clause (the input cursor, D-4.74): the text after the match is not read, however
+    // long it is.
+    #[test]
+    fn a_parse_reads_about_the_bytes_it_uses() {
+        let tail = "x".repeat(100_000);
+        for (fmt, head, used) in [("%Y-%m-%d", "2024-01-02", 10), ("%Y-%m-%d %H:%M:%S %Y-%m-%d %H:%M:%S", "2024-01-02 03:04:05 2024-01-02 03:04:05", 39)] {
+            let input = format!("{head}{tail}");
+            for k in [1, 3, 64] {
+                let (x, known) = drip(fmt, &input, k, Options::default());
+                assert_eq!(x.map(|(n, _)| n), Some(used), "{fmt:?}");
+                assert!(known <= (FIRST_LOOK + k).max(2 * (used + 1) + k), "{fmt:?}, {k} at a time: learnt {known} bytes to use {used}");
+            }
+        }
     }
 
     /// (consumed, [sec, min, hour, mday, mon, year, wday, yday]) with -1 for unset.
@@ -706,7 +897,7 @@ mod tests {
         assert_eq!((n, s.year, s.mday, s.wday, s.isdst, s.gmtoff, s.zone), (5, Some(70), Some(2), Some(5), Some(0), Some(0), Some(7)));
         assert!(p("%s", "-1").is_none() && p("%s", "+1").is_none());
         assert!(p("%s", "99999999999999999999").is_none());
-        assert!(strptime(b"5", b"%s", &Locale::C, &NoZone, Options::default()).is_none());
+        assert!(strptime(&mut Known::new(b"5"), b"%s", &Locale::C, &NoZone, Options::default()).is_none());
     }
 
     #[test]
@@ -714,7 +905,7 @@ mod tests {
         assert_eq!(f("a b", "a     b").unwrap().0, 7);
         assert_eq!(f("ab", "a b"), None);
         assert_eq!(f("abc", "ABC"), None);
-        assert!(strptime(b"ABC", b"abc", &Locale::C, &Utc, Options { fold: true }).is_some());
+        assert!(strptime(&mut Known::new(b"ABC"), b"abc", &Locale::C, &Utc, Options { fold: true }).is_some());
         assert_eq!(f("%n%t", " \t\n  ").unwrap().0, 5);
         assert_eq!(f("%%", "%").unwrap().0, 1);
         assert_eq!((f("%Q", "x"), f("%", "%"), f("%Ea", "Mon")), (None, None, None));

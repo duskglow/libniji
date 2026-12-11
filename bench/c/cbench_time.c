@@ -106,7 +106,12 @@ int main(void)
 {
     struct tm r;
     char buf[128];
+    char tail200[211];
     time_t base = 1720000000;
+
+    memcpy(tail200, "2024-01-02", 10);
+    memset(tail200 + 10, 'x', 200);
+    tail200[210] = 0;
 
     MEASURE("gmtime_r", 2000000, (gmtime_r_fn(&(time_t){base + i * 3607}, &r), r.tm_mday));
     MEASURE("timegm", 2000000, tg(i));
@@ -126,5 +131,7 @@ int main(void)
     MEASURE("strftime_c", 1000000, strftime_fn(buf, sizeof buf, "%c", &r));
     /* The locale's LC_TIME facts come from its record, not per call. */
     MEASURE("strptime_iso", 1000000, (memset(&r, 0, sizeof r), strptime_fn("2024-01-02", "%Y-%m-%d", &r) != NULL) + r.tm_mday);
+    /* The text after the date is never read: the same cost as strptime_iso. */
+    MEASURE("strptime_tail200", 1000000, (memset(&r, 0, sizeof r), strptime_fn(tail200, "%Y-%m-%d", &r) != NULL) + r.tm_mday);
     return 0;
 }

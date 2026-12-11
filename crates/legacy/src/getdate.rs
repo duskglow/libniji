@@ -30,6 +30,7 @@ use niji::error::{Errno, KResult};
 use niji::locale::Locale;
 use niji::mem::TryVec;
 use niji::time::civil::{self, Fields};
+use niji::text::{Known, Source};
 use niji::time::parse::{self, Local, Options, Parsed};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
@@ -109,8 +110,9 @@ pub fn getdate<S: Sys, E: Env>(sys: &S, datemsk: Option<&[u8]>, input: &[u8], lo
         if line.iter().all(|&b| is_space(b)) {
             continue;
         }
-        let Some((n, p)) = parse::strptime(text, line, loc, env, Options { fold: true }) else { continue };
-        if !text.get(n..).unwrap_or(&[]).iter().all(|&b| is_space(b)) {
+        let mut t = Known::new(text);
+        let Some(p) = parse::strptime(&mut t, line, loc, env, Options { fold: true }) else { continue };
+        if !text.get(t.taken()..).unwrap_or(&[]).iter().all(|&b| is_space(b)) {
             continue;
         }
         return complete(&p, env);
@@ -199,7 +201,7 @@ mod tests {
     }
 
     fn done(fmt: &str, input: &str) -> Result<(i64, u8, u8, u8, u8, u8), i32> {
-        let (_, p) = parse::strptime(input.as_bytes(), fmt.as_bytes(), &Locale::C, &At, Options { fold: true }).ok_or(NO_MATCH)?;
+        let p = parse::strptime(&mut Known::new(input.as_bytes()), fmt.as_bytes(), &Locale::C, &At, Options { fold: true }).ok_or(NO_MATCH)?;
         let l = complete(&p, &At)?;
         let c = l.civil;
         Ok((c.year, c.month, c.day, c.hour, c.minute, c.second))
