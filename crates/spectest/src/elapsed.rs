@@ -85,10 +85,12 @@ pub fn group_tasks(pgid: u32) -> (Tasks, u32) {
         if let Some(hex) = fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed:")).map(String::from)) {
             // Comma-separated 32-bit hex words, the highest CPUs first.
             for (i, w) in hex.trim().rsplit(',').enumerate() {
-                if mask.len() <= i {
-                    mask.resize(i + 1, 0);
+                let bits = u32::from_str_radix(w, 16).unwrap_or(0);
+                // Words come in order, so a word not yet in `mask` is its next one.
+                match mask.get_mut(i) {
+                    Some(m) => *m |= bits,
+                    None => mask.push(bits),
                 }
-                mask[i] |= u32::from_str_radix(w, 16).unwrap_or(0);
             }
         }
         let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
