@@ -406,11 +406,10 @@ fn timer_notification_retried() {
         assert!((6..=11).contains(&tries), "attempts while refused for 2.6 s: {tries} (doubling from 10 ms, at most 1 s apart)");
         assert_eq!(RETRY_CALLS.load(SeqCst), 0, "no thread, no call");
         assert_eq!(episodes(), (e0.0 + 1, e0.1), "one episode begun, noted once for {tries} refusals");
-        let allowed = Instant::now();
+        let allowed = spectest::elapsed::Span::start();
         niji_boundary::selftest::allow_threads();
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the one-shot is notified once a thread can be made");
-        let late = allowed.elapsed();
-        assert!(late < ms(1500), "notified {late:?} after threads were allowed: the retries are at most 1 s apart");
+        allowed.end().assert_within("notified after threads were allowed: the retries are at most 1 s apart", ms(1500));
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "one expiration, no overrun");
         assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "the episode's recovery noted once");
         std::thread::sleep(ms(100));
@@ -472,11 +471,10 @@ fn timer_notification_retried() {
         niji_boundary::selftest::allow_threads();
         std::thread::sleep(ms(100));
         assert_eq!(RETRY_CALLS.load(SeqCst), 0, "the dropped expiry is not notified");
-        let armed = Instant::now();
+        let armed = spectest::elapsed::Span::start();
         assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "a new arming is notified");
-        let late = armed.elapsed();
-        assert!(late < ms(250), "a new arming after a dropped retry notified after {late:?}: at its expiry, not the old retry's time");
+        armed.end().assert_within("a new arming after a dropped retry notified late: at its expiry, not the old retry's time", ms(250));
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "the dropped expiry is not this setting's overrun");
         assert_eq!(tm::timer_delete(t), 0);
 
@@ -492,13 +490,12 @@ fn timer_notification_retried() {
         assert!(until(|| refused() >= r5 + 7), "the expiry's thread was refused and retried");
         niji_boundary::selftest::hold_refused_threads(true);
         assert!(until(|| refused() >= r5 + 8), "the retry at 1270 ms was refused");
-        let set_at = Instant::now();
+        let set_at = spectest::elapsed::Span::start();
         assert_eq!(tm::timer_settime(t, 0, Some(&its(20_000_000, 0)), None), 0);
         niji_boundary::selftest::allow_threads();
         niji_boundary::selftest::hold_refused_threads(false);
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the new setting is notified");
-        let late = set_at.elapsed();
-        assert!(late < ms(500), "a setting made during a refused attempt (due 20 ms after it) notified after {late:?}: at its expiry, not at the next retry 1 s away");
+        set_at.end().assert_within("a setting made during a refused attempt (due 20 ms after it) notified late: at its expiry, not at the next retry 1 s away", ms(500));
         assert_eq!(RETRY_OVERRUN.load(SeqCst), 0, "the old setting's expiry is not the new one's overrun");
         std::thread::sleep(ms(100));
         assert_eq!(RETRY_CALLS.load(SeqCst), 1, "the new setting is notified once");
@@ -534,22 +531,21 @@ fn timer_retry_back_off_ceiling_and_reset() {
         // reach the 1 s ceiling after 1270 ms; without it the retry after 2550 ms would come at
         // 5110 ms, 2.5 s after threads are allowed.
         std::thread::sleep(ms(2600));
-        let allowed = Instant::now();
+        let allowed = spectest::elapsed::Span::start();
         niji_boundary::selftest::allow_threads();
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "notified once a thread can be made");
-        let late = allowed.elapsed();
-        assert!(late < ms(1500), "notified {late:?} after threads were allowed, the refusal held past the ceiling: retries at most 1 s apart (back-off ceiling)");
+        allowed.end().assert_within("notified after threads were allowed, the refusal held past the ceiling: retries at most 1 s apart (back-off ceiling)", ms(1500));
         assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "the first episode begun and recovered once each");
 
         // A second episode on the same timer: its next expiry is refused.
         niji_boundary::selftest::forbid_threads();
         let r1 = refused();
         assert!(until(|| refused() > r1), "the second expiry's thread was refused");
-        let refused_at = Instant::now();
+        let refused_at = spectest::elapsed::Span::start();
         assert!(until(|| refused() > r1 + 1), "the second episode is retried");
-        let first = refused_at.elapsed();
+        let first = refused_at.end();
         assert_eq!(episodes(), (e0.0 + 2, e0.1 + 1), "a second episode begun: the first one's recovery reset the back-off");
-        assert!(first < ms(500), "the second episode's first retry came {first:?} after its refusal: it starts again from 10 ms, not from the first episode's 1 s");
+        first.assert_within("the second episode's first retry came late after its refusal: it starts again from 10 ms, not from the first episode's 1 s", ms(500));
         niji_boundary::selftest::allow_threads();
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 2), "the second expiry is notified");
         assert_eq!(episodes(), (e0.0 + 2, e0.1 + 2), "the second episode recovered once");
@@ -639,11 +635,10 @@ fn timer_abandoned_notification_retried() {
             assert_eq!(episodes(), (e0.0 + 1, e0.1), "{what}: one failure episode begun");
             assert_eq!(wake_count(), 0, "{what}: the helper drained the eventfd that woke it for the retry (a level-triggered event left set would make it spin)");
             // 3. Threads can be made again: the next retry (at most 1 s away) notifies.
-            let allowed = Instant::now();
+            let allowed = spectest::elapsed::Span::start();
             niji_boundary::selftest::allow_threads();
             assert!(until(|| RETRY_CALLS.load(SeqCst) >= 1), "{what}: notified once a thread can be made");
-            let late = allowed.elapsed();
-            assert!(late < ms(1500), "{what}: notified {late:?} after threads were allowed: the retries are at most 1 s apart");
+            allowed.end().assert_within(&format!("{what}: notified after threads were allowed: the retries are at most 1 s apart"), ms(1500));
             assert_eq!(episodes(), (e0.0 + 1, e0.1 + 1), "{what}: the episode's recovery noted once");
             let overrun = RETRY_FIRST_OVERRUN.load(SeqCst);
             if interval == 0 {

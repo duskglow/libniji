@@ -1,0 +1,13 @@
+# TEST-TIME-BOUNDS plants (cargo xtask plants). The underload.sh wrapper runs its test five times with one spinner
+# on every CPU of the job (handoff/TEST-TIME-BOUNDS.md); its unmutated baseline is the proof that s16_4_g_1 passes
+# under that load.
+# The resolver returns at 10x its allowance: s16_4_g_1 still fails under load.
+hang-10x | crates/core/src/names/dns/client.rs | perl:s/(fn udp<.*?)saturating_mul\(1_000_000_000\)/$1saturating_mul(10_000_000_000)/s | sh ~/work/test-time-bounds/underload.sh cargo test -p niji --test s16_nameservices_clauses s16_4_g_1 | msg:one timeout: took .* over its bound
+# A raw bound added to a test is caught by the static check.
+lint-raw-elapsed | crates/rt/tests/pthread_sync.rs | lit:spectest::elapsed::assert_not_before("not before its time", t0, Duration::from_millis(25)); ==> assert!(t0.elapsed() >= Duration::from_millis(25)); | cargo xtask time-bounds | msg:pthread_sync.rs:[0-9]+: raw elapsed-time bound
+lint-raw-wall | crates/core/tests/s16_nameservices_clauses.rs | lit:span.end().assert_between("two attempts", std::time::Duration::from_millis(1900), std::time::Duration::from_millis(3500)); ==> let dt = span.end().wall.as_secs_f64(); assert!((1.9..3.5).contains(&dt), "two attempts: {dt}"); | cargo xtask time-bounds | msg:s16_nameservices_clauses.rs:[0-9]+: raw elapsed-time bound
+# The helper's semantics.
+counted-is-wall | crates/spectest/src/elapsed.rs | lit:self.wall.saturating_sub(self.waited) ==> self.wall | cargo test -p spectest --lib | msg:panicked|FAILED
+no-cap | crates/spectest/src/elapsed.rs | lit:Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran))) ==> Duration::from_nanos(waited) | cargo test -p spectest --lib | msg:waits_are_capped.*(panicked|FAILED)|panicked at
+early-on-counted | crates/spectest/src/elapsed.rs | lit:assert!(self.wall >= min, ==> assert!(self.counted() >= min, | cargo test -p spectest --lib | msg:wall time, not counted time|before its 3.000 s
+follows-nothing | crates/spectest/src/elapsed.rs | lit:let tids: Vec<u32> = this_thread().into_iter().collect(); ==> let tids: Vec<u32> = Vec::new(); | cargo test -p spectest --lib | msg:the wait was not counted out

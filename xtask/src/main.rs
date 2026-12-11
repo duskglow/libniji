@@ -80,6 +80,7 @@ mod layout_verdict;
 mod benchstage;
 mod sha256;
 mod float_casts;
+mod time_bounds;
 mod memos;
 mod rustlex;
 mod mode_reads;
@@ -228,6 +229,7 @@ fn main() -> ExitCode {
         "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
         "memo-sites" => memos::check(&root),
         "measure-sites" => waste::static_check(&root),
+        "time-bounds" => time_bounds::check(&root),
         "waste-counts" => waste::main(&root, &args[1..]),
         "unsafe-audit" => policy::unsafe_audit(&root),
         "csys-audit" => policy::csys_audit(&root),
@@ -403,6 +405,7 @@ pub(crate) fn static_list() -> Vec<(&'static str, StaticCheck)> {
         ("table-keys", table_keys::check),
         ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])),
         ("test-coverage", coverage::check),
+        ("time-bounds", time_bounds::check),
         ("trace", trace::run),
         ("unsafe-audit", policy::unsafe_audit),
         ("visibility", visibility::check),

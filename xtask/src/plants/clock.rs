@@ -5,9 +5,11 @@
 //!
 //! The loss is read from a cgroup made for the run, `cpu.pressure` "full" (the kernel combines it per CPU: on each,
 //! every task of the run there runnable and none running, so the run's own tasks queuing for each other are
-//! charged). Without such a cgroup it comes from the run's process group, per thread `schedstat` ([`charge`]). A
-//! wall-clock backstop of [`BACKSTOP`] times the limit ends, unjudged, a run whose losses never let it reach the limit.
+//! charged). Without such a cgroup it comes from the run's process group, per thread `schedstat` ([`charge`]; read
+//! through `spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the
+//! limit ends, unjudged, a run whose losses never let it reach the limit.
 
+use spectest::elapsed::{full_total, group_tasks};
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -216,45 +218,6 @@ pub fn poll(ran: u64, booked: u64, wall: Duration) -> (u64, u64, u64) {
     let room = u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX).saturating_sub(ran);
     let waited = booked.min(room);
     (ran, waited, booked - waited)
-}
-
-/// The "full" `total=` of a `cpu.pressure` text, microseconds.
-pub fn full_total(text: &str) -> Option<u64> {
-    text.lines().find(|l| l.starts_with("full "))?.split_whitespace().find_map(|f| f.strip_prefix("total="))?.parse().ok()
-}
-
-/// Run and run-delay nanoseconds of every thread of every process in group `pgid`, and how many CPUs those
-/// processes may use between them (at least one).
-fn group_tasks(pgid: u32) -> (HashMap<u32, (u64, u64)>, u32) {
-    let mut out = HashMap::new();
-    let mut mask: Vec<u32> = Vec::new();
-    let Ok(procs) = fs::read_dir("/proc") else { return (out, 1) };
-    for p in procs.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
-        let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
-        if pgrp != Some(pgid) {
-            continue;
-        }
-        if let Some(hex) = fs::read_to_string(format!("/proc/{pid}/status")).ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed:")).map(str::to_string)) {
-            // Comma-separated 32-bit hex words, the highest CPUs first.
-            for (i, w) in hex.trim().rsplit(',').enumerate() {
-                if mask.len() <= i {
-                    mask.resize(i + 1, 0);
-                }
-                mask[i] |= u32::from_str_radix(w, 16).unwrap_or(0);
-            }
-        }
-        let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
-        for t in tasks.flatten() {
-            let Some(tid) = t.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-            let Ok(s) = fs::read_to_string(t.path().join("schedstat")) else { continue };
-            let mut f = s.split_whitespace().map(|x| x.parse::<u64>().unwrap_or(0));
-            out.insert(tid, (f.next().unwrap_or(0), f.next().unwrap_or(0)));
-        }
-    }
-    (out, mask.iter().map(|w| w.count_ones()).sum::<u32>().max(1))
 }
 
 #[cfg(test)]

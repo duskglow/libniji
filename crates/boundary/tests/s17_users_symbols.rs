@@ -1443,7 +1443,7 @@ fn sym_lckpwdf() {
     acct::lock_file(k, other, 1, 0).unwrap();
     let t = std::time::Instant::now();
     assert_eq!(acct::lock_passwd(k, path.as_bytes_with_nul(), 300), Err(niji_kernel::errno::Errno::EAGAIN));
-    assert!(t.elapsed() >= std::time::Duration::from_millis(300), "it waited");
+    spectest::elapsed::assert_not_before("it waited", t, std::time::Duration::from_millis(300));
     acct::unlock_file(k, other);
     assert_eq!(acct::lock_passwd(k, path.as_bytes_with_nul(), 300), Ok(true), "free: taken");
     assert_eq!(s::ulckpwdf(), 0);
