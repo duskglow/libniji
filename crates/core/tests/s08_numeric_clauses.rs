@@ -12,7 +12,7 @@
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
 use niji::num::parse::{parse_float, parse_float_bits, parse_float_head, parse_i64_short, Dialect, FloatRange, Status};
 use niji::bytes::Unit;
-use niji::cursor::Known;
+use niji::text::Known;
 use niji::num::parse::{ParsedInt, ParsedUnsigned};
 
 /// The engines take a cursor (TEXT-CURSOR, D-4.74); these tests hand them slices through its
@@ -35,7 +35,7 @@ use niji_boundary::sys::CSys;
 mod nc {
     pub(crate) use niji_legacy::num_compat::*;
     use niji::bytes::Unit;
-    use niji::cursor::Known;
+    use niji::text::Known;
     use niji::num::parse::Dialect;
     use niji_kernel::machine::Machine;
     use niji_kernel::Errno;

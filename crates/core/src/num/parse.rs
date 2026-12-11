@@ -7,7 +7,7 @@
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects)] // digit arithmetic on bounded values
 
 use crate::bytes::Unit;
-use crate::cursor::{Known, Text};
+use crate::text::{Held, Known, Source};
 use crate::num::bigint::Big;
 use crate::num::float::{round, Float, Format, Rounded, Rounding, Value};
 
@@ -64,13 +64,6 @@ fn byte_at<T: Unit>(s: &[T], i: usize) -> u8 {
     s.get(i).and_then(|c| c.as_byte()).unwrap_or(0)
 }
 
-/// The byte `i` units past the cursor's position: 0 past the end of the text, and for a unit
-/// wider than a byte (never white space, a sign, a prefix letter or a digit), as [`byte_at`].
-#[inline(always)]
-fn byte_of<'a, C: Text<'a> + ?Sized>(t: &mut C, i: usize) -> u8 {
-    t.at(i).and_then(Unit::as_byte).unwrap_or(0)
-}
-
 fn digit_value(b: u8) -> Option<u32> {
     match b {
         b'0'..=b'9' => Some(u32::from(b - b'0')),
@@ -80,30 +73,9 @@ fn digit_value(b: u8) -> Option<u32> {
     }
 }
 
-/// Text read one unit at a time (scanf's input window, SCANF-INPUT-WINDOW, D-12.37), for the
-/// integer machine [`read_integer`].
-pub trait Cursor {
-    /// The next unit (a byte, or a wide character's value), not yet taken; `None` at the end.
-    fn peek(&mut self) -> Option<u32>;
-    /// Take the unit [`Cursor::peek`] returned.
-    fn bump(&mut self);
-    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
-    /// `u64::MAX`, `over` set when it did not fit); how many were taken.
-    #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
-        let mut n = 0;
-        while let Some(d) = digit_of(self.peek(), base) {
-            accumulate(mag, over, base, d);
-            n += 1;
-            self.bump();
-        }
-        n
-    }
-}
-
 /// `mag * base + d`, saturating with `over` set.
 #[inline(always)]
-fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
+pub(crate) fn accumulate(mag: &mut u64, over: &mut bool, base: u32, d: u32) {
     match mag.checked_mul(u64::from(base)).and_then(|m| m.checked_add(u64::from(d))) {
         Some(m) => *mag = m,
         None => {
@@ -131,7 +103,7 @@ pub struct IntText {
 
 /// The value of `u` as a digit of `base` (2 to 36).
 #[inline(always)]
-fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
+pub(crate) fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
     let u = u?;
     let letter = (u | 0x20).wrapping_sub(u32::from(b'a'));
     let d = if u.wrapping_sub(u32::from(b'0')) < 10 {
@@ -145,7 +117,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
 }
 
 /// The integer at the cursor, without leading white space: an optional sign, a prefix (`0x`
-/// under base 0 or 16; `0b` under base 2, and base 0 when `bin`; a leading `0` makes base 0 octal),
+/// under base 0 or 16; `0b` under base 0 and 2 when `bin`; a leading `0` makes base 0 octal),
 /// then the digits of the base (0: by prefix, else 2 to 36). Each unit is taken only once it
 /// continues the number, so the cursor stops on the first unit that does not (scanf's one unit
 /// of pushback, spec §12.7; `strtol`'s end, spec §8.1, with [`IntText::bare_prefix`]).
@@ -153,7 +125,7 @@ fn digit_of(u: Option<u32>, base: u32) -> Option<u32> {
 /// when one was begun and the input does not complete it (its units read so far are taken).
 /// A field width is the cursor's to apply.
 #[inline(always)]
-pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
+pub fn read_integer<C: Source + ?Sized>(c: &mut C, base: u32, bin: bool, group: &[u32]) -> Option<IntText> {
     let mut u = c.peek();
     let neg = u == Some(u32::from(b'-'));
     if neg || u == Some(u32::from(b'+')) {
@@ -171,7 +143,7 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
         let l = u.and_then(|x| u8::try_from(x).ok()).map_or(0, |b| b.to_ascii_lowercase());
         let to = match l {
             b'x' if base != 2 => 16,
-            b'b' if base == 2 || (bin && base == 0) => 2,
+            b'b' if bin && (base == 2 || base == 0) => 2,
             _ => 0,
         };
         if to != 0 {
@@ -209,72 +181,72 @@ pub fn read_integer<C: Cursor + ?Sized>(c: &mut C, base: u32, bin: bool, group: 
     Some(IntText { neg, mag, over, digits, bare_prefix })
 }
 
-/// Common front end: white space, sign, base prefix. Returns (negative, digits start, base).
-/// Reads the text at the cursor only as far as the prefix decides (TEXT-CURSOR).
-fn prefix<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> (bool, usize, u32) {
-    let mut i = 0usize;
-    while is_space(byte_of(t, i)) {
-        i += 1;
-    }
-    let mut neg = false;
-    match byte_of(t, i) {
-        b'-' => {
-            neg = true;
-            i += 1;
-        }
-        b'+' => i += 1,
-        _ => {}
-    }
-    let is_digit_in = |b: u8, r: u32| digit_value(b).is_some_and(|d| d < r);
-    let lower = |b: u8| b.to_ascii_lowercase();
-    if byte_of(t, i) == b'0' {
-        let next = lower(byte_of(t, i + 1));
-        if (base == 0 || base == 16) && next == b'x' && is_digit_in(byte_of(t, i + 2), 16) {
-            return (neg, i + 2, 16);
-        }
-        if dialect == Dialect::C23 && (base == 0 || base == 2) && next == b'b' && is_digit_in(byte_of(t, i + 2), 2) {
-            return (neg, i + 2, 2);
-        }
-        if base == 0 {
-            return (neg, i, 8);
-        }
-    }
-    (neg, i, if base == 0 { 10 } else { base })
+/// What [`strto_int`] read: the number, and the units from the start of the text to the end of
+/// the number (0 when there is none: `*endptr` is the start).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StrtoInt {
+    /// The number as [`read_integer`] read it.
+    pub text: IntText,
+    /// Units from the start of the text to the end of the number.
+    pub used: usize,
 }
 
-/// Accumulate digits of `base` from `start` into a magnitude, saturating at `limit`; the text
-/// is read up to the first unit that is not such a digit, no further.
-fn digits<'a, C: Text<'a> + ?Sized>(t: &mut C, start: usize, base: u32, limit: u64) -> (u64, usize, bool) {
-    let mut v: u64 = 0;
-    let mut over = false;
-    let mut i = start;
-    while let Some(d) = digit_value(byte_of(t, i)).filter(|&d| d < base) {
-        match v.checked_mul(u64::from(base)).and_then(|x| x.checked_add(u64::from(d))) {
-            Some(x) if x <= limit => v = x,
-            _ => over = true,
-        }
-        i += 1;
-    }
-    (v, i, over)
-}
-
-/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on the text at the cursor (TEXT-CURSOR:
-/// read up to the first unit that ends the number; a slice comes in through [`Known`]).
-pub fn parse_i64<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> ParsedInt<i64> {
+/// The `strtol`/`strtoul` grammar (spec §8.1) in one pass over the source: white space, then
+/// [`read_integer`] (`0b` under base 0 and 2 in C23). `None`: an invalid base. Only the units
+/// that continue the number are taken, so C text is never measured; the end comes from
+/// [`Source::taken`].
+#[inline(always)]
+pub fn strto_int<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> Option<StrtoInt> {
     if base == 1 || base > 36 {
-        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
+        return None;
     }
-    let (neg, start, b) = prefix(t, base, dialect);
-    let limit = if neg { 1u64 << 63 } else { i64::MAX as u64 };
-    let (mag, end, over) = digits(t, start, b, limit);
-    if end == start {
+    let start = c.taken();
+    while c.peek().and_then(|u| u8::try_from(u).ok()).is_some_and(is_space) {
+        c.bump();
+    }
+    // With no group separator `read_integer` always answers.
+    let text = read_integer(c, base, dialect == Dialect::C23, &[])?;
+    let used = if text.digits == 0 { 0 } else { c.taken().saturating_sub(start).saturating_sub(usize::from(text.bare_prefix)) };
+    Some(StrtoInt { text, used })
+}
+
+/// [`strto_int`]'s answer as `strtol` reports it: the value, clamped on overflow.
+#[inline(always)]
+pub fn strto_i64(r: Option<StrtoInt>) -> ParsedInt<i64> {
+    let Some(StrtoInt { text: t, used }) = r else {
+        return ParsedInt { value: 0, used: 0, status: Status::InvalidBase };
+    };
+    if t.digits == 0 {
         return ParsedInt { value: 0, used: 0, status: Status::NoDigits };
     }
-    if over {
-        return ParsedInt { value: if neg { i64::MIN } else { i64::MAX }, used: end, status: Status::Overflow };
+    let limit = if t.neg { 1u64 << 63 } else { i64::MAX as u64 };
+    if t.over || t.mag > limit {
+        return ParsedInt { value: if t.neg { i64::MIN } else { i64::MAX }, used, status: Status::Overflow };
     }
-    let value = if neg { (mag as i64).wrapping_neg() } else { mag as i64 };
-    ParsedInt { value, used: end, status: Status::Ok }
+    let value = if t.neg { (t.mag as i64).wrapping_neg() } else { t.mag as i64 };
+    ParsedInt { value, used, status: Status::Ok }
+}
+
+/// [`strto_int`]'s answer as `strtoul` reports it: the magnitude, plus whether a `-` preceded it.
+#[inline(always)]
+pub fn strto_u64(r: Option<StrtoInt>) -> ParsedUnsigned {
+    let Some(StrtoInt { text: t, used }) = r else {
+        return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
+    };
+    let parsed = if t.digits == 0 {
+        ParsedInt { value: 0, used: 0, status: Status::NoDigits }
+    } else if t.over {
+        ParsedInt { value: u64::MAX, used, status: Status::Overflow }
+    } else {
+        ParsedInt { value: t.mag, used, status: Status::Ok }
+    };
+    ParsedUnsigned { parsed, negated: t.neg && t.digits != 0 }
+}
+
+/// `strtol`/`strtoll`/`strtoimax` (all 64-bit on x86_64) on the text at the source, read up to
+/// the first unit that ends the number (a slice comes in through [`Known`]).
+pub fn parse_i64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> ParsedInt<i64> {
+    strto_i64(strto_int(c, base, dialect))
 }
 
 /// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
@@ -326,21 +298,9 @@ pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usiz
 }
 
 /// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it (on the text
-/// at the cursor, as [`parse_i64`]).
-pub fn parse_u64<'a, C: Text<'a> + ?Sized>(t: &mut C, base: u32, dialect: Dialect) -> ParsedUnsigned {
-    if base == 1 || base > 36 {
-        return ParsedUnsigned { parsed: ParsedInt { value: 0, used: 0, status: Status::InvalidBase }, negated: false };
-    }
-    let (neg, start, b) = prefix(t, base, dialect);
-    let (mag, end, over) = digits(t, start, b, u64::MAX);
-    let parsed = if end == start {
-        ParsedInt { value: 0, used: 0, status: Status::NoDigits }
-    } else if over {
-        ParsedInt { value: u64::MAX, used: end, status: Status::Overflow }
-    } else {
-        ParsedInt { value: mag, used: end, status: Status::Ok }
-    };
-    ParsedUnsigned { parsed, negated: neg && end != start }
+/// at the source, as [`parse_i64`]).
+pub fn parse_u64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> ParsedUnsigned {
+    strto_u64(strto_int(c, base, dialect))
 }
 
 /// Range outcome of a floating parse.
@@ -512,7 +472,7 @@ pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Form
 /// The `strtod` family on the text at the cursor (TEXT-CURSOR): [`parse_float_head`] on the
 /// known units, reading on while the parse could still reach past them, so the text is read
 /// only about as far as the number (the slice parse is the core, on a head of the text).
-pub fn parse_float_text<'a, C: Text<'a> + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
+pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
     loop {
         let head = t.known();
         if let Some(p) = parse_float_head(head, false, radix, fmt, mode, dialect) {

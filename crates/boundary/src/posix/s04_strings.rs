@@ -10,7 +10,7 @@
 //! * Tokenizer cursors and `strtok`'s hidden position are addresses (`string_compat`).
 
 use niji::bytes;
-use niji::cursor;
+use niji::text;
 use niji::random;
 use niji_abi::ctypes::{c_char, c_int, c_uint, c_void, locale_t, size_t, ssize_t, wchar_t};
 use niji_kernel::errno::Errno;
@@ -1068,7 +1068,7 @@ pub extern "C" fn wcsnlen(s: *const wchar_t, n: size_t) -> size_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcscmp(a: *const wchar_t, b: *const wchar_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are wide strings (§4.3).
-    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| cursor::compare(&mut x, &mut y, cursor::End::Zero, |u| u))))
+    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| text::compare(&mut x, &mut y, text::End::Zero, |u| u))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1098,19 +1098,19 @@ pub extern "C" fn wcsncmp(a: *const wchar_t, b: *const wchar_t, n: size_t) -> c_
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcscasecmp(a: *const wchar_t, b: *const wchar_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are wide strings (§4.3).
-    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| cursor::compare(&mut x, &mut y, cursor::End::Zero, locale::wlower(locale::current())))))
+    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| text::compare(&mut x, &mut y, text::End::Zero, locale::wlower(locale::current())))))
 }}
 
 export! { "GLIBC_2.3";
 pub extern "C" fn wcscasecmp_l(a: *const wchar_t, b: *const wchar_t, loc: locale_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are wide strings (§4.3).
-    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| cursor::compare(&mut x, &mut y, cursor::End::Zero, locale::wlower(locale::of(conv::addr(loc)))))))
+    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| text::compare(&mut x, &mut y, text::End::Zero, locale::wlower(locale::of(conv::addr(loc)))))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __wcscasecmp_l(a: *const wchar_t, b: *const wchar_t, loc: locale_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are wide strings (§4.3).
-    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| cursor::compare(&mut x, &mut y, cursor::End::Zero, locale::wlower(locale::of(conv::addr(loc)))))))
+    ret::order(unsafe { strz::wide_text(a) }.and_then(|mut x| unsafe { strz::wide_text(b) }.map(|mut y| text::compare(&mut x, &mut y, text::End::Zero, locale::wlower(locale::of(conv::addr(loc)))))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1152,7 +1152,7 @@ pub extern "C" fn __wcsxfrm_l(d: *mut wchar_t, s: *const wchar_t, n: size_t, loc
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcschr(s: *const wchar_t, c: wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: s is a wide string (§4.5).
-    ret::found(s, unsafe { strz::wide_text(s) }.map(|mut t| cursor::find(&mut t, c)))
+    ret::found(s, unsafe { strz::wide_text(s) }.map(|mut t| text::find(&mut t, c)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1164,7 +1164,7 @@ pub extern "C" fn wcsrchr(s: *const wchar_t, c: wchar_t) -> *mut wchar_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcschrnul(s: *const wchar_t, c: wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: s is a wide string (§4.5).
-    ret::at(s, unsafe { strz::wide_text(s) }.map(|mut t| cursor::find_or_end(&mut t, c)))
+    ret::at(s, unsafe { strz::wide_text(s) }.map(|mut t| text::find_or_end(&mut t, c)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1184,19 +1184,19 @@ pub extern "C" fn wcswcs(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsspn(s: *const wchar_t, set: *const wchar_t) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| cursor::span(&mut t, bytes::member_of(u)))))
+    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::span(&mut t, bytes::member_of(u)))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcscspn(s: *const wchar_t, set: *const wchar_t) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| cursor::span(&mut t, bytes::not_member_of(u)))))
+    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::span(&mut t, bytes::not_member_of(u)))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcspbrk(s: *const wchar_t, set: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::found(s, unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| cursor::find_where(&mut t, bytes::member_of(u)))))
+    ret::found(s, unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::find_where(&mut t, bytes::member_of(u)))))
 }}
 
 export! { "GLIBC_2.2.5";

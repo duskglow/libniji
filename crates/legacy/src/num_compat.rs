@@ -12,7 +12,7 @@ use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
-use niji::cursor::Text;
+use niji::text::{Held, Source};
 use niji::num::parse::{parse_float_head, parse_float_text, parse_i64, parse_i64_short, parse_u64, Dialect, FloatRange, ParsedUnsigned, Signals, Status};
 use niji_kernel::machine::Machine;
 use niji_rt::fpu::{self, Flags};
@@ -29,7 +29,7 @@ pub fn strtoul_value(p: ParsedUnsigned) -> u64 {
 }
 
 /// `atoi`: `(int)strtol(s, NULL, 10)` (truncating; overflow is not reported).
-pub fn atoi<'a, C: Text<'a> + ?Sized>(t: &mut C) -> i32 {
+pub fn atoi<C: Source + ?Sized>(t: &mut C) -> i32 {
     parse_i64(t, 10, Dialect::C99).value as i32
 }
 
@@ -172,7 +172,7 @@ fn end_at<T>(end: Option<impl Cursor>, addr: usize, used: usize) {
 /// `strtol` and its siblings: the value and the `errno` to report. No digits: 0 and the end at
 /// the start; overflow: the clamped value and `ERANGE`; an invalid base: 0 and `EINVAL`, the
 /// end untouched.
-pub fn strtol<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
+pub fn strtol<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (i64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
     let p = parse_i64(t, b, dialect);
     match p.status {
@@ -202,7 +202,7 @@ pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i3
 }
 
 /// `strtoul` and its siblings, as [`strtol`]; a negated magnitude wraps (D-8.2).
-pub fn strtoul<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
+pub fn strtoul<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, base: i32, dialect: Dialect) -> (u64, Option<Errno>) {
     let Ok(b) = u32::try_from(base) else { return (0, Some(Errno::EINVAL)) };
     let p = parse_u64(t, b, dialect);
     match p.parsed.status {
@@ -223,7 +223,7 @@ pub fn strtoul<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<imp
 }
 
 /// `atol`/`atoll`: `strtol(s, NULL, 10)` without error reporting.
-pub fn atol<'a, C: Text<'a> + ?Sized>(t: &mut C) -> i64 {
+pub fn atol<C: Source + ?Sized>(t: &mut C) -> i64 {
     parse_i64(t, 10, Dialect::C99).value
 }
 
@@ -231,7 +231,7 @@ pub fn atol<'a, C: Text<'a> + ?Sized>(t: &mut C) -> i64 {
 /// bits and the `errno` to report (`ERANGE` on overflow and underflow). Rounds in `m`'s
 /// rounding mode and raises the exceptions the rounding signals in `m` (D-8.12).
 #[inline(always)]
-pub fn strto_float<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[C::Unit]) -> (u128, Option<Errno>) {
+pub fn strto_float<C: Held + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[C::Unit]) -> (u128, Option<Errno>) {
     let p = parse_float_text(t, radix, fmt, mode_of(m), Dialect::C99);
     end_at::<C::Unit>(end, addr, p.used);
     raise_signals(m, p.signals());
@@ -239,13 +239,13 @@ pub fn strto_float<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option
 }
 
 /// `strtof`.
-pub fn strtof<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f32, Option<Errno>) {
+pub fn strtof<C: Held + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f32, Option<Errno>) {
     let (b, e) = strto_float(t, addr, end, Format::F32, m, radix);
     (f32::from_bits(b as u32), e)
 }
 
 /// `strtod`.
-pub fn strtod<'a, C: Text<'a> + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f64, Option<Errno>) {
+pub fn strtod<C: Held + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[C::Unit]) -> (f64, Option<Errno>) {
     let (b, e) = strto_float(t, addr, end, Format::F64, m, radix);
     (f64::from_bits(b as u64), e)
 }
@@ -272,7 +272,7 @@ pub fn strtof_head(head: &[u8], whole: bool, addr: usize, end: Option<impl Curso
 }
 
 /// `atof`: `strtod(s, NULL)`, exceptions included.
-pub fn atof<'a, C: Text<'a> + ?Sized>(t: &mut C, m: &impl Machine, radix: &[C::Unit]) -> f64 {
+pub fn atof<C: Held + ?Sized>(t: &mut C, m: &impl Machine, radix: &[C::Unit]) -> f64 {
     let p = parse_float_text(t, radix, Format::F64, mode_of(m), Dialect::C99);
     raise_signals(m, p.signals());
     f64::from_bits(p.bits as u64)

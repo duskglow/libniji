@@ -8,10 +8,10 @@
 //! index (D-4.21: abort only on answers no writer can cause). Wide text is measured the same way
 //! by the C layer's wide scanner (`niji_machine_wcsnlen`, TEXT-CURSOR, D-4.74).
 //!
-//! Engines that parse or search take the text as a cursor ([`ZText`], from [`byte_text`] and
-//! [`wide_text`]): read forward on demand, never measured first. A whole-text read (`strz`,
-//! `wcsz` and the rest) is for a call that needs all of the text, and each site carries its
-//! reason in `docs/text-reads.tsv` (`cargo xtask static`, check `text-reads`).
+//! Engines that parse or search take the text as a source ([`ZText`], a `niji::text::Source`
+//! from [`byte_text`] and [`wide_text`]): read forward on demand, never measured first. A
+//! whole-text read (`strz`, `wcsz` and the rest) is for a call that needs all of the text (a
+//! copy, the length as the result, a collation key).
 //!
 //! Every view excludes the terminator. A NULL pointer is `EFAULT` (rule S6: callers without an
 //! error channel turn it into a diagnostic).
@@ -898,7 +898,7 @@ impl Scanned for i32 {
 }
 
 /// C text read in place, forward on demand (TEXT-CURSOR, D-4.74): the engines'
-/// [`niji::cursor::Text`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
+/// [`niji::text::Source`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
 /// first read ends at the end of the aligned 64-byte group holding the start (the wide scanner
 /// reads that group whole, so it costs the same whatever follows); each later one asks for as
 /// many bytes again as are known (64 to 4096), so a whole pass costs about one scan of the text.
@@ -971,11 +971,44 @@ impl<'a, T: Scanned> ZText<'a, T> {
     }
 }
 
-impl<'a, T: Scanned> niji::cursor::Text<'a> for ZText<'a, T> {
+/// The position moves only over units a scanner reported as before the terminator (`take` is
+/// clamped to them, `bump` is `take(1)`), so no engine can make the cursor read past the
+/// terminator's aligned group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
+impl<T: Scanned> niji::text::Source for ZText<'_, T> {
     type Unit = T;
 
     #[inline]
-    fn known(&self) -> &'a [T] {
+    fn peek(&mut self) -> Option<u32> {
+        niji::text::Source::window(self).first().map(|&u| u.as_code())
+    }
+
+    #[inline]
+    fn bump(&mut self) {
+        niji::text::Source::take(self, 1);
+    }
+
+    #[inline]
+    fn taken(&self) -> usize {
+        self.pos
+    }
+
+    #[inline]
+    fn window(&mut self) -> &[T] {
+        if self.pos >= self.seen.len() {
+            self.learn(None);
+        }
+        self.seen.get(self.pos..).unwrap_or(&[])
+    }
+
+    #[inline]
+    fn take(&mut self, n: usize) {
+        self.pos = self.pos.saturating_add(n).min(self.seen.len());
+    }
+}
+
+impl<T: Scanned> niji::text::Held for ZText<'_, T> {
+    #[inline]
+    fn known(&self) -> &[T] {
         self.seen.get(self.pos..).unwrap_or(&[])
     }
 
@@ -984,19 +1017,9 @@ impl<'a, T: Scanned> niji::cursor::Text<'a> for ZText<'a, T> {
         self.learn(None)
     }
 
-    #[inline]
-    fn take(&mut self, n: usize) {
-        self.pos = self.pos.saturating_add(n).min(self.seen.len());
-    }
-
-    #[inline]
-    fn pos(&self) -> usize {
-        self.pos
-    }
-
-    fn rest(&mut self) -> &'a [T] {
+    fn rest(&mut self) -> &[T] {
         self.learn(Some(usize::MAX));
-        self.known()
+        self.seen.get(self.pos..).unwrap_or(&[])
     }
 }
 

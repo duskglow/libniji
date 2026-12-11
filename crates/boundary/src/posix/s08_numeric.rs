@@ -13,7 +13,7 @@
 //! says ([`grouped`], STRTO-INTERNAL-GROUP-2; hex floats are not grouped yet). The `ecvt`/`fcvt`/`l64a`
 //! buffers are process-wide until the phase-4 thread blocks.
 
-use niji::cursor::Known;
+use niji::text::Known;
 use niji::bytes::Unit;
 use niji::error::Errno;
 use niji::mem::TryVec;

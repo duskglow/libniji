@@ -48,14 +48,14 @@ struct Mem<'a>(&'a mut [u8]);
 
 impl TextAt<u8> for &mut Mem<'_> {
     type Text<'t>
-        = niji::cursor::Known<'t, u8>
+        = niji::text::Known<'t, u8>
     where
         Self: 't;
 
-    fn text_at(&mut self, addr: usize) -> Option<niji::cursor::Known<'_, u8>> {
+    fn text_at(&mut self, addr: usize) -> Option<niji::text::Known<'_, u8>> {
         let rest = self.0.get(addr.checked_sub(1)?..)?;
         let n = rest.iter().position(|&c| c == 0)?;
-        Some(niji::cursor::Known::new(rest.get(..n)?))
+        Some(niji::text::Known::new(rest.get(..n)?))
     }
 
     fn cut(&mut self, addr: usize) {

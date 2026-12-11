@@ -11,7 +11,7 @@
 //! It is an atomic, so concurrent use is memory-safe though, as in the C contract, not
 //! meaningful.
 
-use niji::cursor::{self, Text};
+use niji::text::{self as source, Source};
 use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -54,7 +54,7 @@ pub fn strsep_step<T: Unit>(s: &mut [T], is_delim: impl Fn(T) -> bool) -> Option
 /// terminator.
 pub trait TextAt<T: Unit> {
     /// The cursor over the text at an address.
-    type Text<'t>: Text<'t, Unit = T>
+    type Text<'t>: Source<Unit = T>
     where
         Self: 't;
     /// The writable NUL-terminated text at `addr` as a cursor (nothing read yet).
@@ -113,14 +113,14 @@ pub fn strtok<T: Unit>(s: usize, is_delim: impl Fn(T) -> bool, mut cur: impl Cur
     };
     // The token starts at the first unit that is no delimiter and ends at the next one that is:
     // the text is read only that far (TEXT-CURSOR), never measured first.
-    let start = cursor::span(&mut text, &is_delim);
-    text.take(start.saturating_sub(text.pos()));
-    if text.window().is_empty() {
+    let start = source::span(&mut text, &is_delim);
+    text.take(start.saturating_sub(text.taken()));
+    if text.peek().is_none() {
         cur.set(advance::<T>(from, start));
         return 0;
     }
-    let stop = cursor::find_where(&mut text, &is_delim);
-    let end = text.pos();
+    let stop = source::find_where(&mut text, &is_delim);
+    let end = text.taken();
     drop(text);
     match stop {
         Some(at) => {
@@ -140,7 +140,7 @@ pub fn strsep<T: Unit>(mut cur: impl Cursor, is_delim: impl Fn(T) -> bool, mut m
         return 0;
     }
     // Read only up to the first delimiter (TEXT-CURSOR).
-    let at = mem.text_at(tok).and_then(|mut text| cursor::find_where(&mut text, &is_delim));
+    let at = mem.text_at(tok).and_then(|mut text| source::find_where(&mut text, &is_delim));
     if let Some(at) = at {
         mem.cut(advance::<T>(tok, at));
     }
