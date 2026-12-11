@@ -55,7 +55,7 @@ mod tests {
     // line, a size that wakes an `access` attribute, a builtin's own nonnull) passes it; this test sees it.
     // Skipped, and says why, where the compiler or the reference's headers are absent.
     #[test]
-    fn nonnull_pure_and_wur_columns_are_the_probes() {
+    fn nonnull_pure_wur_and_deprecated_columns_are_the_probes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         if !Path::new("/usr/include/stdio.h").exists() || std::process::Command::new("gcc").arg("--version").output().is_err() {
             eprintln!("skipped: needs gcc and the system's public headers (the reference of the probe)");

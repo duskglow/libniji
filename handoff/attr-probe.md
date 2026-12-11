@@ -12,7 +12,7 @@ spec/abi/provenance.d/ATTR-PROBE-DRIFT.txt, ATTR-PROBE-WUR.txt.
   built with `DECL_FLAGS` (-fno-builtin). `results()` builds those units from one `decl` list; only `f`/`g`/`h`
   (format), `nr`/`nz`/`nv` (noreturn), `ma` (malloc), `as` (alloc_size) and `bp` stay in the unit with builtins.
 * `table --columns` takes any of `COLUMN_KINDS` (nonnull, pure, wur, deprecated); the s19 test
-  `nonnull_pure_and_wur_columns_are_the_probes` pins all four.
+  `nonnull_pure_wur_and_deprecated_columns_are_the_probes` pins all four.
 * wur result (GCC 13.3): abs, labs, llabs '' -> fortify; malloc, calloc, aligned_alloc 1 -> fortify; strdup, strndup
   1 -> ''. With builtins on the compiler supplies the check for the allocation builtins and folds abs, so a default
   build sees no change; a -fno-builtin build now matches the reference.

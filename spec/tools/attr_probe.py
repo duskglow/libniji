@@ -31,11 +31,15 @@ It never reads `-E` or `-dM` output, disassembly or any header text.
 Tests per function F (parameters from prototypes.tsv: a pointer is `v[k]`, an arithmetic value is a literal,
 a `va_list` is an extern object; a function with a by-value aggregate parameter is not probed):
 * `r`   (F)(valid arguments) with the result unused, in the `e` unit: -Wunused-result, -Wdeprecated-declarations.
+* `ob`  F(valid arguments) with the result unused, builtins and macros on: the program's own build with literal
+        arguments. No column reads it; `check` compares it on every signal (fortify warnings with known sizes, any
+        attribute without a test of its own).
 * `p`   (F)(valid arguments), F with a result, its result unused, in the pure unit: -Wunused-value (pure or const).
-        Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin) and calls `(F)(..)`: the
-        compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno applies; strdup's checked
-        result; abs folded before its result is checked) and a function-like macro of the same name (tgmath.h's
-        floor) are not the declaration's attribute.
+        Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin); the r, p, ct, e and n tests
+        call `(F)(..)`: the compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno
+        applies; strdup's checked result; a constant abs call folded before its result is checked) and a
+        function-like macro of the same name (tgmath.h's floor) are not the declaration's attribute. The rn, s and
+        fa tests in those units call F(..).
 * `n.k` (F)(..), a call no function-like macro expands, with a null pointer constant for pointer parameter k, every other pointer (function pointers, pointer
         typedefs and `locale_t` included) a valid `v[j]` and every number 0: -Wnonnull. Compiled in a unit of
         its own with `-fno-builtin`, so the compiler's knowledge of a builtin (printf's format, fputs, nan)
@@ -63,8 +67,8 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         dropped when F is const (a pure F is called again; this tells pure from const).
 * `bp`  the same pure redeclaration in the unit with builtins: a conflict (-Wattributes) means the compiler knows
         F as a const builtin, and a pure F is written const (a pure declaration would warn in every caller's build).
-* `e`   a non-variadic F with a result, in a unit of its own (no pure redeclaration): errno = 0; r = (F)(opaque
-        arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
+* `e`   a non-variadic F with a result, in the unit it shares with `r` only (no pure redeclaration): errno = 0;
+        r = (F)(opaque arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
         (pure or const). Where the reference keeps it, the call may set errno, and the table marks F neither pure
         nor const, whatever the other tests say.
 * `ma`  two calls p = F(..), q = F(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
@@ -340,6 +344,7 @@ def corpus(names, heads, pr, cfg="base", every=None):
 
         null = "0" if cxx else "((void *) 0)"
         add("void r_@N@(void) { (%s)(%s); }" % (n, args()), (n, "r"))
+        add("void ob_@N@(void) { %s(%s); }" % (n, args()), (n, "ob"))
         if has_result:
             add("void p_@N@(void) { (%s)(%s); }" % (n, args()), (n, "p"))
         for j, k in enumerate(fixed):
@@ -730,10 +735,11 @@ def main():
     text, meta = corpus(names, heads, pr, cfg, kinds)
     if args.mode == "table":
         # Three independent compile sets at once: the corpus, the nonnull tests with _FORTIFY_SOURCE off (when the
-        # corpus has the nonnull tests), and (all columns) the r tests with it off.
+        # corpus has the nonnull tests), and (when the wur column is written) the r tests with it off.
         ref, plain, plain_w = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
                                         lambda: nn_sets(args.include, pr, "gnu", args.keep) if kinds is None or "n" in kinds else {},
-                                        lambda: wur_off(args.include, pr, args.keep) if kinds is None or "r" in kinds else None])
+                                        lambda: wur_off(args.include, pr, args.keep)
+                                        if kinds is None or "wur" in want else None])
     else:
         # The reference's side and libniji's at once.
         ref, got = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
@@ -827,15 +833,17 @@ def main():
             continue
         # A nonnull line (n, rn) is compared on the signal it measures only, in every mode: its unit is built with
         # -fno-builtin and its null and zero arguments wake other attributes (a sentinel, a format, a deprecation),
-        # which the r, s, f and h lines judge as the program's own build sees them. A line that builds on one side
-        # only is still a difference below.
+        # which their own tests judge. The program's own build (builtins on, every signal) is the ob line with
+        # literal arguments and the f, h and nr lines with unknown ones. A line that builds on one side only is
+        # still a difference below.
         if focus is not None or (ref[ln][0][1] in MEASURES and ref[ln][2] == got[ln][2]):
             if ref[ln][1] & MEASURES[ref[ln][0][1]] != got[ln][1] & MEASURES[ref[ln][0][1]]:
                 diff += 1
                 print("line %d %s: reference %s, libniji %s" % (ln, " ".join(map(str, ref[ln][0])), sorted(ref[ln][1]), sorted(got[ln][1])))
             continue
         # The r, pure and errno units are built with -fno-builtin: an `r`, `p` or `e` line is judged on the signal it
-        # measures (a pure F's ignored result on an r line is the p line's question, a format the f and h lines').
+        # measures (a pure F's ignored result on an r line is the p line's question; what the builtins add, the ob
+        # line's).
         sig = SIGNALS.get(ref[ln][0][1])
         rf, gf = (ref[ln][1] & sig, got[ln][1] & sig) if sig else (ref[ln][1], got[ln][1])
         if decided(rf) != decided(gf) or ref[ln][2] != got[ln][2]:
