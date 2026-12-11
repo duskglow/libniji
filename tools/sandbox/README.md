@@ -51,5 +51,6 @@ than Docker's, never stricter.
 ## The standing tier
 
 `crates/products/tests/image/sandbox_products.rs` runs a chosen set of conformance programs, static and dynamic, under each
-profile in `kill` mode (selected for every change to libc code). On a failure it runs them again in `log` mode
+profile in `kill` mode (`cargo xtask affected` selects it for every change that reaches `libc.a`, and for a change
+of a profile or its expected calls). On a failure it runs them again in `log` mode
 and names each call and the object making it.

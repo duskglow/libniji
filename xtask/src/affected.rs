@@ -105,7 +105,9 @@
 //!    normal dependencies, outside modules compiled only for tests or only under a feature the product does not
 //!    enable; csys sources and headers; `crates/libc-so/`; the image tools) selects the start-up layout tests
 //!    (`LAYOUT_TESTS`). Their programs link statically against `libc.a`, so growth anywhere in it can move start-up
-//!    pages. Not selected for `ld.so`-only code (boundary's `ld` feature), other crates, tests and docs.
+//!    pages. Not selected for `ld.so`-only code (boundary's `ld` feature), other crates, tests and docs. The same
+//!    changes select the image-wide tests (`IMAGE_WIDE_TESTS`, RESTRICTED-ENV: the sandbox tier, where a new system
+//!    call from anywhere in `libc.a` kills a program under a server's profile).
 //! 10. HEADERS-ABI-REGEN, in addition and in every tier: a generator's input or output (`GEN_PRECHECKS`, e.g.
 //!     `spec/abi/layouts.tsv` -> `abi-gen --check`, `headers-gen --check`, `stubs`) runs those checks first, in
 //!     process; a red one ends the run in seconds, before an escalated FULL run starts. HANDBACK-INLOOP-CHECKS: a run
@@ -204,6 +206,13 @@ const IMAGE_MANIFEST: &str = "crates/libc-so/Cargo.toml";
 /// every layout contract (`layout::check_products`, D-X.48/D-X.49) as well.
 /// `cargo xtask plants` builds a plant whose command names one of them traced (PLANTS-UNGROUPED-MUTANTS).
 pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "cold_bss_products")];
+
+/// RESTRICTED-ENV (D-X.240), selected with [`LAYOUT_TESTS`] by rule 9: the test targets that hold the whole built
+/// library to a bound on what it does rather than test one interface. `sandbox_products` runs start-up and the
+/// common paths under a server's seccomp profile, where one new system call from anywhere in `libc.a` kills the
+/// program. They carry no section, and the direct tier selects nothing by that, so the image rule names them. They
+/// measure no layout: plants and `run_selects_layout` keep naming only [`LAYOUT_TESTS`].
+pub(crate) const IMAGE_WIDE_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "sandbox_products")];
 
 /// XTASK-AFFECTED-LAYOUT: xtask sources that shape the image itself (the hot-text grouping, the start-up state
 /// move, the archive build). They escalate to FULL anyway; named so the rule says what it covers.
@@ -1761,6 +1770,12 @@ impl Selection {
                 add(&mut self.tests, (k.to_string(), t.to_string()), &why);
             }
         }
+        let why = format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses");
+        for (k, t) in IMAGE_WIDE_TESTS {
+            if repo.targets.iter().any(|x| x.krate == *k && x.name == *t) {
+                add(&mut self.tests, (k.to_string(), t.to_string()), &why);
+            }
+        }
     }
 
     fn all_conf(&mut self, repo: &Repo, why: &str) {
@@ -3218,7 +3233,8 @@ const WEBSITE_DIR: &str = "website/";
 /// changed file under the directory (direct children only) with that extension (`""`: any), or the file itself,
 /// selects the readers of the named path. The tools a test names directly (`tools/probe/probe` in
 /// `xtask/tests/probe_client.rs`, the `tools/deb` steps, `tools/hottext/runner.sh`, ...) need no row.
-const TOOL_REACH: [(&str, &str, &str, &str); 5] = [
+const TOOL_REACH: [(&str, &str, &str, &str); 6] = [
+    ("sandbox/profiles/", "", "sandbox/seccomp_run.c", "the sandbox tier hands each profile and its expected calls to the launcher"),
     ("hottext/", ".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
     ("deb/copyright", "", "deb/system.sh", "system.sh stages it in the symbols-only run"),
     ("deb/system/", "", "deb/system.sh", "system.sh stages its configuration files in the symbols-only run"),
@@ -7264,7 +7280,8 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     // gate never ran them, CI trains 582/583); code built only into ld.so, a docs change and another crate's test do not.
     #[test]
     fn image_changes_select_the_start_up_layout_tests() {
-        let state = |s: &Selection| LAYOUT_TESTS.iter().map(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string()))).collect::<Vec<_>>();
+        // RESTRICTED-ENV: the image-wide tests (the sandbox tier) go with them, the direct tier included.
+        let state = |s: &Selection| LAYOUT_TESTS.iter().chain(IMAGE_WIDE_TESTS).map(|(k, t)| s.tests.contains_key(&(k.to_string(), t.to_string()))).collect::<Vec<_>>();
         for tier in [Tier::Direct, Tier::Wide] {
             for f in ["crates/math/src/classify.rs", "crates/math/src/coeffs/trig.rs", "crates/ld/src/map.rs", "crates/kernel/src/fd.rs", "csys/src/machine/barrier.S", "crates/boundary/src/posix/s10_math.tsv"] {
                 let s = select_tier(repo(), &[f.to_string()], tier);
@@ -7682,6 +7699,18 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         assert!(s.no_escalation() && has_test(&s, "deb_symbols_products") && !s.xtask_tests, "only the deb test, not this module's table: {s:?}");
         let s = tier(&["tools/deb/copyright.made-up"], Tier::Direct);
         assert!(!has_test(&s, "deb_symbols_products"), "{s:?}");
+    }
+
+    // RESTRICTED-ENV (D-X.240); no spec clause. TOOL_REACH row 1: a server profile or its expected calls, which the
+    // sandbox tier passes to the launcher it names, selects that tier; a deeper path does not.
+    #[test]
+    fn direct_tier_sandbox_profiles_select_the_sandbox_tier() {
+        for f in ["tools/sandbox/profiles/docker-default.txt", "tools/sandbox/profiles/docker-default.expected"] {
+            let s = tier(&[f], Tier::Direct);
+            assert!(s.no_escalation() && has_test(&s, "sandbox_products") && !s.xtask_tests, "{f}: only the sandbox tier: {s:?}");
+        }
+        let s = tier(&["tools/sandbox/profiles/made-up/x.txt"], Tier::Direct);
+        assert!(!has_test(&s, "sandbox_products"), "{s:?}");
     }
 
     // XTASK-AFFECTED-TOOL-TESTS; no spec clause. TOOL_REACH row 3: the configuration files under tools/deb/system/,
