@@ -385,6 +385,7 @@ impl LocaleView {
     /// The view of `locale`, interned as `handle`. Every compiled category without an item table
     /// gets one here, built once and leaked with the view (LV-3): `reuse` returns a table an
     /// earlier view already built for the same category file, so composite locales share them.
+    /// The locale's derived facts ([`super::facts::Facts`]) are kept with the tables.
     pub fn new(locale: Locale, handle: usize, reuse: &dyn Fn(Cat, &Data) -> Option<Tab>) -> Result<LocaleView, Errno> {
         LocaleView::new_in(locale, handle, reuse, &OnHeap)
     }
@@ -432,7 +433,9 @@ impl LocaleView {
                     }
                 }
             }
-            locale.tables = Some(perm.value(Tables(cats))?);
+            // Derived from the category files while `tables` is unset: once per distinct locale.
+            let facts = super::facts::Facts::derive(&locale);
+            locale.tables = Some(perm.value(Tables(cats, facts))?);
         }
         let cats = by_number(locale.tables.map_or([Tab::EMPTY; 12], |t| t.0));
         let names = TimeNames::of(cats.get(2).copied().unwrap_or(Tab::EMPTY)); // LC_TIME is C category 2

@@ -193,7 +193,7 @@ fn decode(s: &[u8], enc: Encoding) -> Option<(u32, usize)> {
 pub fn strptime<E: Env>(input: &[u8], fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<(usize, Parsed<E::Zone>)> {
     let time = Time::of(loc);
     let text = loc.encoding();
-    // The LC_TIME facts come from the locale's record, derived when it was built (EBC-DERIVE-ONCE).
+    // The LC_TIME facts come from the locale's record, derived once.
     let facts = loc.time_facts();
     let scan = Scan { loc, time, env, input, fold: opts.fold, text, names: facts.encoding.unwrap_or(text), eras: facts.eras, alt: facts.alt_digits };
     let mut acc = Acc { out: Parsed::default(), year: None, century: None, yy: None, era: None, era_year: None, hour12: None, pm: None, week: None, iso_year: None, iso_week: None };

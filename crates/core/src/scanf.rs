@@ -1072,7 +1072,7 @@ const WIDE_THOUSANDS: usize = 4;
 fn numeric(loc: &Locale, wide: bool, narrow: &[u8], wide_item: usize) -> InlineVec<u32, 16> {
     let mut v = InlineVec::default();
     if wide {
-        // The record's wide items (EBC-DERIVE-ONCE): the radix's word, else the separator's.
+        // The record's wide items: the radix's word, else the separator's.
         let (radix, thousands) = loc.wide_numeric_words();
         let w = if wide_item == WIDE_RADIX { radix } else { thousands };
         if w != 0 && v.push(w).is_err() {

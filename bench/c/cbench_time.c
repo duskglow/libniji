@@ -124,7 +124,7 @@ int main(void)
     gmtime_r(&base, &r);
     MEASURE("strftime_iso", 1000000, strftime_fn(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S%z", &r));
     MEASURE("strftime_c", 1000000, strftime_fn(buf, sizeof buf, "%c", &r));
-    /* EBC-DERIVE-ONCE: the locale's LC_TIME facts come from its record, not per call. */
+    /* The locale's LC_TIME facts come from its record, not per call. */
     MEASURE("strptime_iso", 1000000, (memset(&r, 0, sizeof r), strptime_fn("2024-01-02", "%Y-%m-%d", &r) != NULL) + r.tm_mday);
     return 0;
 }

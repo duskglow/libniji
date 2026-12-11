@@ -349,7 +349,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// The encoding of `LC_TIME`'s strings (decoded for wide output): the locale record's, else
-    /// `LC_CTYPE`'s (EBC-DERIVE-ONCE: both are fields of the locale, read where needed).
+    /// `LC_CTYPE`'s (both are facts of the locale, read where needed).
     fn text_enc(&self) -> Encoding {
         self.loc.time_facts().encoding.unwrap_or_else(|| self.ctype_enc())
     }

@@ -1,4 +1,4 @@
-//! `memo-sites` (static; EBC-DERIVE-ONCE, EFFICIENT-BY-CONSTRUCTION pillar 3 "derive once"): a fact derived from
+//! `memo-sites` (static; EFFICIENT-BY-CONSTRUCTION pillar 3 "derive once"): a fact derived from
 //! stable inputs is a field of the record built once (the locale's [`facts`], the CPU's start-up decision), not a
 //! memo added beside a call. A branch that adds one outside a record module fails unless [`LIST`] has its row.
 //!
@@ -224,7 +224,7 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
 /// `cargo xtask memo-sites --list`: the current instances as list rows (reason `BASELINE: ...`), for seeding.
 pub(crate) fn print_rows(root: &Path) -> Result<(), String> {
     for (file, kind, name) in found(root) {
-        println!("{file}\t{kind}\t{name}\tBASELINE: in place before memo-sites (EBC-DERIVE-ONCE); move it into a record or write its reason");
+        println!("{file}\t{kind}\t{name}\tBASELINE: in place before memo-sites; move it into a record or write its reason");
     }
     Ok(())
 }

@@ -690,7 +690,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         }
         Tunables::parse(text, secure)
     });
-    // Once per start: the CPU facts (EBC-DERIVE-ONCE). The scans of the C library do not decide them (`cpu::ready` is empty
+    // Once per start: the CPU facts. The scans of the C library do not decide them (`cpu::ready` is empty
     // here); a copy before this point may have decided them with the defaults, which stand unless the tunables change them.
     let cpu_state = cpu::decide(&tunables);
     // D-21.6: the shadow stack, asked for by the tunables, for a static program whose image is
