@@ -47,6 +47,19 @@ ATTR-PROBE-WUR.txt.
   DECL_FLAGS unit is the same one-line change per kind; measure the column diff first, as for wur. The ob line keeps
   the builtins-on view compared in check once they move.
 
+## Jobs (keke)
+* `attr-probe-wur-2-gate` on 3a203e89d (the code; later commits change handoff/ only): green, 840 passed.
+* `attr-probe-wur-2-plants2` (plants dir /dev/shm/claude/ATTR-PROBE-WUR-2/plants-2): `probe-wur-off-skipped` CAUGHT;
+  `fortify-strncpy-n1` SURVIVED (n + 1 in strncpy's builtin args keeps check at 0 differ: the truncation warning is
+  not lost, or is lost on both sides alike; not yet known which).
+* `attr-probe-wur-2-plants` (plants-1): the first strncpy plant (chk form) stopped at header generation (no
+  `__strncpy_chk` row in chk-prototypes.tsv): WARN-NO-MSG, replaced.
+
 ## Exact next step
-None for this story once `attr-probe-wur-2-gate` and `attr-probe-wur-2-plants` are green on keke (logs
-`~/logs/attr-probe-wur-2-{gate,plants}.log`, plants dir /dev/shm/claude/ATTR-PROBE-WUR-2/plants-1).
+The ob line still has no proving plant. 1) Find out why `fortify-strncpy-n1` survives: apply its substitution to a
+scratch copy of the tree on keke, regenerate the headers there (the s19 test's `generate`, or `cargo xtask` headers
+gen into a scratch dir), and run `~/work/ATTR-PROBE-WUR-2/obsig.py <scratch tree> <keep dir>` (prints the ob
+signals per side). 2) Pick a mutation the ob line alone catches from what it shows; candidates: the snprintf /
+vsnprintf -Wformat-truncation= path (va form rows in headers/fortify.tsv), or strncpy's `$S0` replaced by a
+constant. 3) Replace `fortify-strncpy-n1` in handoff/ATTR-PROBE-WUR-2-plants.txt, run `cargo xtask plants` on it,
+commit the results; no code change expected.
