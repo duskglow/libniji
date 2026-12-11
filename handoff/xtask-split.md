@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 4d4262037
-(fifth merge of next, ad645802e, plus visibility fixes; later commits record only this hand-off).
+Branch `task/xtask-split-5` (continues `task/xtask-split-4`, `-3`, `-2` and `task/xtask-split`). Code head: 6787af071
+(seventh merge of next, c2f4fa143, after review R3's two fixes; later commits add plants and this hand-off only).
 
 ## What was done
 
@@ -13,7 +13,7 @@ parent glob-imports each child.
 | file (lines before) | parent after | children |
 |---|---|---|
 | affected.rs (9,319) | 532 | repo, select, classify, readers, reach, output, run, reverse, tests |
-| so.rs (5,953) | ~795 | version, tag, archive, checks, ld, utils, nonshared, libm, tests |
+| so.rs (5,953) | ~795 | version, tag, archive, checks, ld, utils, nonshared, libm, libc_so (merge 5), tests |
 | plants.rs (3,362) | 813 | judge, parse, exec, copies, tests (reach, reset existed) |
 | bench.rs (3,308) | 573 | build, stress, rows, compare, counts, limits, tests |
 | headers.rs (2,201) | 357 | tables, emit, files, tests (the older children stay) |
@@ -146,15 +146,45 @@ next ad645802e (LAYOUT-DYN-TRACE, plants clock work) edited so.rs (12 hunks) and
 placed 29 (plants: root 11, judge 1, exec 2, tests 4; so: root 6, archive 2, ld 3); two by hand (`use clock::End;`
 beside plants' module list; next's `so_plan_errors_hold_the_group_to_its_plan` at the top of so/tests.rs). Porter
 lesson: a changed signature line takes next's text, so it drops the split's `pub(super)` (`run_logged`); next's new
-relink items in so/ld.rs (`LibcSoChecks`, `LibcRelink` and their fields, `check_libc_so`, `exported_names`,
+relink items (`LibcSoChecks`, `LibcRelink` and their fields, `check_libc_so`, `exported_names`,
 `prepare_libc_so_input`, `relayout_libc_so`) and `lay_out_archive` (so/archive.rs) are `pub(super)` for the parent.
 D-X.229 and D-X.238 `tests` name so/tests.rs and plants/tests.rs. Left as written: plan/reviews/REVIEW-LAYOUT-DYN-
 TRACE.md (a dated review naming so.rs). Clippy and static clean.
 
-## Jobs (mei, role s4, on 4d4262037)
+## Sixth merge and review R3 (XTASK-SPLIT-5, c148c1cf9, b3e749312, 771ee7c30)
 
-- `xtask-split-4-gate3` (direct gate, base origin/next) and `xtask-split-4-plants3` (the split's 13 plants): started
-  14:03Z. Plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); the gate was PENDING at hand-back.
+- Merge (ruling #10754): next 280349348 added one `XTASK_AUDITS` row (`mode_reads.rs`) in affected.rs: now in
+  affected/classify.rs. No other split file moved; next's added text names no split root file.
+- R3 blocking 1: D-27.76's body says "`LIBC_PREEMPTIBLE` in xtask so" again (the fourth merge had taken next's
+  whole line); next's `crates/products/tests/image/` path kept.
+- R3 blocking 2: the libc.so.6 block merge 5 put in so/ld.rs by context matching (`LibcSoChecks` ... `so_plan_errors`,
+  188 lines) is now its own part, `so/libc_so.rs` (doc: libc.so.6's post-link checks, its relink, the plan check);
+  code unchanged, `pub(crate) use self::libc_so::*` as ld had. ld.rs 1,287 -> 1,098 lines; its doc is true again.
+- Re-check of split-3's edits (scratch `survive.py`: every line 59b503115 and cbf639a09 added outside handoff/ must
+  appear in the file at HEAD): 53 of 53 present; control on the pre-fix merge c148c1cf9 finds exactly D-27.76.
+  No other record or comment names so/ld.rs for a moved item (other stories' dated handoffs left as written).
+- Merge-procedure lesson (review note): after porting, re-run the survive check over every earlier split commit, and
+  check where a hunk adding new items lands against the receiving part's doc.
+- Not changed (brief: nothing else): next's `LAYOUT-DYN-TRACE:` comment prefixes in the moved code and so.rs.
+- `cargo xtask health` on a90a19fef, xtask row: 46,759 code lines, 33 long functions, 74 branchy, 2,944 lines over
+  120 characters, 0 huge files.
+
+## Seventh merge of next (XTASK-SPLIT-5, coordinator #11048, 6787af071)
+
+next c2f4fa143 (STATIC-ARCHIVE-NODEBUG) added 4 so.rs hunks. Placed by each item's part doc, not context alone:
+`check_archive_nodebug`, `archive_debug_errors` in so/checks.rs beside `check_debug_reader_rodata`;
+`strip_archive_debug` (a libc.a build step) in so/archive.rs; the two `run_so_only` calls in the parent; the test in
+so/tests.rs. Survive check over 59b503115, cbf639a09, 08205663f, 4d4262037, b3e749312, 771ee7c30: 257 added lines,
+242 at HEAD in their file, the other 15 are the block moved from so/ld.rs and are all in so/libc_so.rs. Precheck GREEN.
+
+## Jobs (mei, role s4, on the head after 6787af071)
+
+- `xtask-split-5-gate2` (direct gate, base origin/next) and `xtask-split-5-plants2` (`handoff/XTASK-SPLIT-5-plants.txt`:
+  the split's 13, `libc-so-part-plan` on so/libc_so.rs and `archive-nodebug-part` on so/checks.rs): see the report.
+- SUPERSEDED: `xtask-split-5-plants` (14 of 14 CAUGHT on a90a19fef) and `xtask-split-5-gate` (stopped on a90a19fef:
+  next moved on so.rs, coordinator #11048).
+- SUPERSEDED: `xtask-split-4-gate3` (green on 4d4262037, rc 0) and `xtask-split-4-plants3` (13 of 13 CAUGHT): the head
+  before this run's merge and fixes.
 - SUPERSEDED: `xtask-split-4-gate2`/`xtask-split-4-plants2` (green on 08205663f, the fourth merge: gate rc 0, 26 steps
   ok; plants 13 of 13 CAUGHT; next moved on so.rs and plants.rs after it).
 
@@ -176,13 +206,17 @@ TRACE.md (a dated review naming so.rs). Clippy and static clean.
 
 ## Exact next step
 
-Done: reviewed and approved (ruling #10848); merged with next ad645802e; gate and plants on 4d4262037. If next has moved on one of the five split files
+Done: review R3's two blocking findings fixed; merged with next c2f4fa143; gate and plants on the hand-back head. Next: code
+review of this head. If next has moved on one of the five split files
 (affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
 `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
 `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
 hunk's old lines in exactly one part, ignoring `pub(super)`/`pub(crate)` and, for test hunks, a 4-space dedent; make a
 new item `pub(super)` when a sibling uses it, `pub(crate)` when another xtask module does). A comment or record that next adds naming `xtask/src/<m>.rs` for an
-item in a part gets the "`<item>` in xtask <m>" form. Then clippy, static, commit, push, gate and plants again.
+item in a part gets the "`<item>` in xtask <m>" form. A hunk adding new items goes to the part its doc covers, not
+where its context lines are. Before committing, re-check that the split's earlier edits survive (the survive check
+above, over 59b503115, cbf639a09 and the records the merges repointed). Then clippy, static, commit, push, gate and
+plants again.
 
 ## Later
 
