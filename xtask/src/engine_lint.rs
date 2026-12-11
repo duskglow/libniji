@@ -42,7 +42,7 @@ const LIBM: &str = "crates/math/";
 /// The reason words a row may start with.
 const REASONS: &[&str] = &["Legacy", "two-phase-design", "LOCAL("];
 /// The baseline's `Legacy` rows per kind: the count may only fall; a branch that removes rows lowers its number.
-const LEGACY_ROWS: &[(&str, usize)] = &[(TEXT_LOOP, 2), (TIER_NAME, 40)];
+const LEGACY_ROWS: &[(&str, usize)] = &[(TEXT_LOOP, 2), (TIER_NAME, 38)];
 
 /// One function definition with a body, in masked text.
 #[derive(Debug)]

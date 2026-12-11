@@ -448,13 +448,11 @@ crates/boundary/src/selftest.rs	trig_quick	tier-name	Legacy: in place when the t
 crates/boundary/src/stdio.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/thread.rs	own_tid_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/num/glibc_diff.rs	differential_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
-crates/core/src/num/parse.rs	parse_i64_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/pattern/regex/exec.rs	run_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	is_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	render_simple	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/printf.rs	same_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/ld/src/elf.rs	set_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
-crates/legacy/src/num_compat.rs	strtol_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/legacy/src/stdio_compat.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/legacy/src/stdio_compat.rs	put_front_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/math/src/fast32/trig.rs	reduce_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
