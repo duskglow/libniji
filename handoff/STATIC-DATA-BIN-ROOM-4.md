@@ -25,6 +25,13 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
   `cluster start` or `cluster first-call`, and requires a reason in it. D-X.235 says this and names the new test.
 * **#498 (fork tests per USED subsystem), partly:** `s18_fork_reset` now also uses a SIGEV_THREAD `mq_notify` in
   every process it forks from and in every child (plant `mq-mark-missing`).
+* **#498, leg 2 (3baa69131):** `s18_fork_reset` gains a system phase (fork while another thread is inside
+  `system()`, blocked in its shell; the child's own `system("exit 3")` returns 3 and leaves SIGINT's action as it
+  found it: plant `spawn-mark-missing`, both locks `ResetLock::new(0)`) and a syslog phase (fork while another thread
+  holds syslog's lock, its LOG_PERROR copy blocked on a full stderr pipe, seen in /proc/self/task/<tid>/syscall; the
+  child's `closelog()` must not hang: plant `syslog-mark-missing`, the `mark_used` in `used()` removed). Probed on the
+  host C library: the system phase passes there (the check is written to hold whichever SIGINT action the child
+  starts with); the syslog phase is libniji's documented behaviour (log_compat: the child frees the lock).
 
 * `init_startup_data_accesses_are_in_the_data1_cluster` traces every probe mode for start-up statics outside
   `.data1`; the threaded modes create a thread (first-use state kept out of the bin by D-X.235), so they're listed
@@ -32,7 +39,9 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 
 ## Jobs (mei)
 
-* Final code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run, green; holds the FORK_MT bounds),
+* Final code head 3baa69131 (leg 2): `static-data-bin-room-4-gate3` (affected --run) and
+  `static-data-bin-room-4-plants3` (the plants file, 6 plants: the 4 below plus spawn/syslog-mark-missing).
+* Earlier code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run, green; holds the FORK_MT bounds),
   `static-data-bin-room-4-plants2` (handoff/STATIC-DATA-BIN-ROOM-4-plants.txt, 4 of 4 CAUGHT).
 * Counts (SUPERSEDED as jobs, rc 1: the clusters test panicked on the bounds table row spacing after printing every
   count; fixed in f39dc2207): `static-data-bin-room-4-after2` (96be4c21a, same library code and list) and the base
@@ -44,11 +53,16 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 
 ## Open
 
-* **#498, the rest:** no behavioural test yet for thread caches (USED_THREAD), stacks (USED_STACKS), syslog
-  (USED_SYSLOG) or spawn (USED_SPAWN). Leads: spawn: another thread inside `system()` at fork, so SIGINT/SIGQUIT are
-  ignored, and the child checks they are restored (SHELL_USERS reset; probe glibc's child first); stacks: the
-  registry's service thread (SERVICE/WORK) is not inherited, so find a child-side call that needs it. Thread caches
-  and syslog: not investigated in this leg. The guard `every_reset_is_gated` still catches a removed setter.
+* **#498, the rest:** no behavioural test yet for thread caches (USED_THREAD: `thread::after_fork_caches` empties
+  CACHE/CACHE_BYTES/DEAD; lead: parent leaves dead/cached threads, child creates and joins threads in a loop, find
+  what a stale DEAD entry breaks in the child) or stacks (USED_STACKS: `stacks::after_fork_child` clears
+  OCCUPANTS/COUNT/QUEUE/SERVICE/WORK; lead: the registry's service thread is not inherited, so find a child-side
+  call that needs it). The guard `every_reset_is_gated` still catches a removed setter.
+* **Spawn, a difference without a row (pre-existing, RULING NEEDED):** libniji's fork child of a parent whose other
+  thread is inside `system()` gets SIGINT/SIGQUIT back to the saved actions (spawn.rs `after_fork_child`, D-18.5);
+  the host C library's child keeps them ignored (probed on mei, leg 2). No differences row or compat flag exists.
+  The new test holds both behaviours.
+* **Merge:** the branch conflicts with origin/next (175 commits behind at leg 2); no merge is named (RULING NEEDED).
 * Review notes left as notes (the brief said nothing else): comment rot in aio.rs `after_fork_child` and
   gai_async.rs (the removed `used` parameter), USED_SPAWN's doc (lock_all sets it too), every_reset_is_gated's
   textual matching and `gated >= 9`, 120-column wraps in fork.rs.
@@ -60,6 +74,6 @@ placement (#10690).
 
 ## Exact next step
 
-If gate/plants are green: none for blocking 1. Next leg: the four remaining #498 tests above, each with a
-missing-mark plant (`ResetLock::new(0)` or the `mark_used` call removed), run through
-`cargo xtask affected --only conformance:s18_fork_reset --with-exports --run`.
+If `static-data-bin-room-4-gate3` and `-plants3` (3baa69131) are green: the two remaining #498 tests above (thread
+caches, stacks), each with a missing-mark plant (`ResetLock::new(0)` or the `mark_used` call removed), run through
+`cargo xtask affected --only conformance:s18_fork_reset --with-exports --run`, then re-gate and re-plant.
