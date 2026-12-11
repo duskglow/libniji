@@ -410,6 +410,52 @@ pub(crate) fn row_coverage(sites: &[Site], limits: &[Limit]) -> (BTreeSet<String
     (missing, stale)
 }
 
+/// The run-time constructors a literal argument must not reach: each scans or copies, and returns an error, that a
+/// literal settles when the program is built (`niji_kernel::kpath!`, EFFICIENT-BY-CONSTRUCTION pillar 4).
+const LITERAL_CTORS: [&str; 4] = ["from_nul_terminated(b\"", "from_nul_free_terminated(b\"", "KPathBuf::new(b\"", "KStrBuf::"];
+/// Files exempt from [`literal_sites`]: the run-time constructors' own tests, which feed them malformed literals.
+const LITERAL_CTOR_EXEMPT: [&str; 1] = ["crates/kernel/tests/kernel_types.rs"];
+
+/// The run-time constructor a line of code hands a byte-string literal to, if any (comment lines hold none).
+fn literal_ctor(line: &str) -> Option<&'static str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    LITERAL_CTORS.into_iter().find(|c| match c.strip_suffix("::") {
+        // `KStrBuf::new(b"..")` or `KStrBuf::<N>::new(b"..")`.
+        Some(ty) => l.split(ty).skip(1).any(|rest| {
+            let rest = rest.strip_prefix("::").unwrap_or(rest);
+            let rest = if rest.starts_with('<') { rest.split_once(">::").map_or("", |(_, r)| r) } else { rest };
+            rest.starts_with("new(b\"")
+        }),
+        None => l.contains(c),
+    })
+}
+
+/// Every line of the tree (all crates) handing a byte-string literal to a run-time `KStr`/`KStrBuf`/`KPathBuf`
+/// constructor: `niji_kernel::kpath!("..")` builds the same value when the program is built.
+fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    collect_rs(&root.join("crates"), &mut files)?;
+    files.sort();
+    let mut errors = Vec::new();
+    for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
+        if LITERAL_CTOR_EXEMPT.contains(&rel.as_str()) {
+            continue;
+        }
+        let src = std::fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        for (n, line) in src.lines().enumerate() {
+            if let Some(c) = literal_ctor(line) {
+                let c = c.trim_end_matches(['(', 'b', '"']);
+                errors.push(format!("{rel}:{}: `{c}` on a literal: use `niji_kernel::kpath!(\"..\")` (checked when built)", n + 1));
+            }
+        }
+    }
+    Ok(errors)
+}
+
 /// `cargo xtask static` step `measure-sites`.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let sites = tree_sites(root)?;
@@ -429,6 +475,8 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     for r in &stale {
         red.push(format!("{SITES}: `{}\t{}\t{}` names a call the tree no longer has: remove the line", r.file, r.func, r.reader));
     }
+    let literals = literal_sites(root)?;
+    red.extend(literals.iter().cloned());
     let (missing, stale_norow) = row_coverage(&sites, &limits);
     for e in &missing {
         red.push(format!("export `{e}` reads a whole C string but has no tail row: add a row to {PROGRAM} and a `tail` line naming `{e}` in {LIMITS} (or a `norow<TAB>{e}<TAB><reason>` line: why its cost cannot depend on input past what it needs)"));
@@ -437,7 +485,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         red.push(format!("{LIMITS}: `norow {e}`: the export holds no reader call or a tail row names it: remove the line"));
     }
     if red.is_empty() {
-        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason", sites.len());
+        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason; no literal reaches a run-time KStr constructor", sites.len());
         Ok(())
     } else {
         Err(red.join("\n"))
@@ -828,5 +876,28 @@ mod tests {
         assert_eq!(lock_event("vendor_id\t: AuthenticAMD\n").unwrap().0, 0x0c25);
         assert_eq!(lock_event("vendor_id\t: GenuineIntel\n").unwrap().0, 0x21d0);
         assert!(lock_event("vendor_id\t: Other\n").is_err());
+    }
+}
+
+#[cfg(test)]
+mod literal_tests {
+    //! no spec clause: the waste lint's literal pattern (EFFICIENT-BY-CONSTRUCTION pillar 4) on synthetic lines.
+    use super::literal_ctor;
+
+    #[test]
+    fn a_literal_handed_to_a_run_time_constructor_is_found() {
+        assert!(literal_ctor("    let p = KStr::from_nul_terminated(b\"/proc/loadavg\\0\")?;").is_some());
+        assert!(literal_ctor("x(niji_kernel::KStr::from_nul_free_terminated(b\"a\\0\").unwrap())").is_some());
+        assert!(literal_ctor("let b = KPathBuf::new(b\"/dev/zero\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(b\"abc\").unwrap();").is_some());
+        assert!(literal_ctor("let b = KStrBuf::new(b\"abc\").unwrap();").is_some());
+    }
+
+    #[test]
+    fn a_built_literal_a_variable_or_a_comment_passes() {
+        assert!(literal_ctor("let p = niji_kernel::kpath!(\"/proc/loadavg\");").is_none());
+        assert!(literal_ctor("let p = KStr::from_nul_terminated(&buf[..=n])?;").is_none());
+        assert!(literal_ctor("let b = KStrBuf::<16>::new(name)?;").is_none());
+        assert!(literal_ctor("    // KStr::from_nul_terminated(b\"x\\0\") was the old way").is_none());
     }
 }

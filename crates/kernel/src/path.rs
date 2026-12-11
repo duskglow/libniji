@@ -6,6 +6,20 @@
 
 use crate::errno::{Errno, KResult};
 
+/// A [`KStr`] for a string literal, built when the program is: `kpath!("/proc/loadavg")` appends
+/// the terminator and evaluates [`KStr::lit`] as a constant, so a literal holding a NUL fails the
+/// build and the call costs nothing at run time (no scan, no error arm).
+///
+/// ```compile_fail
+/// let _ = niji_kernel::kpath!("/proc/a\0b");
+/// ```
+#[macro_export]
+macro_rules! kpath {
+    ($s:literal) => {
+        const { $crate::KStr::lit(::core::concat!($s, "\0").as_bytes()) }
+    };
+}
+
 /// `PATH_MAX`: the kernel's limit for one path argument, including the terminator (⚑ KERN).
 pub const PATH_MAX: usize = 4096;
 /// `NAME_MAX`: the kernel's limit for one path component (⚑ KERN).
@@ -47,6 +61,21 @@ impl core::fmt::Debug for KStr<'_> {
 }
 
 impl<'a> KStr<'a> {
+    /// A literal, checked when the program is built: `bytes` ends with its only NUL, or the
+    /// constant evaluation fails and so does the build. Call it in a constant context (the
+    /// [`kpath!`](crate::kpath) macro does). A literal handed to
+    /// [`from_nul_terminated`](Self::from_nul_terminated) instead is refused by
+    /// `cargo xtask static` (step `measure-sites`, `xtask/src/waste.rs`).
+    pub const fn lit(bytes: &'static [u8]) -> KStr<'static> {
+        assert!(matches!(bytes.last(), Some(0)), "KStr::lit: the literal needs its terminator");
+        let mut rest = bytes;
+        while let [b, tail @ ..] = rest {
+            assert!(*b != 0 || tail.is_empty(), "KStr::lit: a NUL inside the literal");
+            rest = tail;
+        }
+        KStr(Repr::Slice(bytes))
+    }
+
     /// View `bytes`, which must end with its only NUL; otherwise `EINVAL`.
     ///
     /// The search for an earlier NUL is `<[u8]>::contains`, which core runs a word at a time:
