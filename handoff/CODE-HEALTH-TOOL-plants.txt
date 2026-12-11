@@ -8,6 +8,6 @@ huge-file-2000 | xtask/src/health/scan.rs | lit:    if code_lines > HUGE_FILE { 
 # The inline test-module rule removed: `#[cfg(test)] mod tests { .. }` read as library code.
 no-test-modules | xtask/src/health/scan.rs | lit:        for pat in ["#[cfg(test)]", "#[test]"] { ==>         for pat in ["#[test]"] { | cargo test -p xtask --bin xtask -- health:: | msg:cfg_test_module_with_attributes_is_test_code \.\.\. FAILED
 # Generated files' calls no longer count as library references.
-generated-callers | xtask/src/health/refs.rs | lit:        let lib_file = matches!(role, Role::Src | Role::Generated); ==>         let lib_file = matches!(role, Role::Src); | cargo test -p xtask --bin xtask -- health:: | msg:generated_callers_count_as_references \.\.\. FAILED
+generated-callers | xtask/src/health/refs.rs | perl:s/matches!\(role, Role::Src \x7c Role::Generated\)/matches!(role, Role::Src)/ | cargo test -p xtask --bin xtask -- health:: | msg:generated_callers_count_as_references \.\.\. FAILED
 # The shared stripper's char-literal rule removed: `b'{'` counts as a brace and `b'"'` opens a string again.
 char-literals | xtask/src/policy.rs | lit:        } else if c == b'\'' && let Some(end) = char_literal_end(b, i) { ==>         } else if c == 0 && let Some(end) = char_literal_end(b, i) { | cargo test -p xtask --bin xtask -- health:: | msg:char_literals_neither_open_strings_nor_count_as_braces \.\.\. FAILED
