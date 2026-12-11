@@ -2899,20 +2899,29 @@ pub(crate) fn so_plan_errors(readelf: &str, plan: &str, traced: &[&str]) -> Resu
         }
     }
     let mut spans = Vec::new();
-    let mut prev: Option<(u64, &str)> = None;
+    // Members of one list key (`.text.sorted.h<n>.`: functions whose names differ only in a `.llvm.<hash>` suffix)
+    // may lie in either order; each lies after every member of the keys before its own (`floor`).
+    let (mut floor, mut cur): (Option<(u64, &str)>, Option<(u64, &str)>) = (None, None);
+    let mut cur_key: Option<&str> = None;
     for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
         let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
             [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
             _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
         };
-        let name = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.')).map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+        let sorted = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.'));
+        let name = sorted.map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
         let Some(&a) = addr.get(name) else { continue };
-        if let Some((p, pn)) = prev
+        let key = sorted.map(|(k, _)| k);
+        if key.is_none() || key != cur_key {
+            floor = floor.max(cur);
+            (cur, cur_key) = (None, key);
+        }
+        if let Some((p, pn)) = floor
             && a < p
         {
             return Err(format!("{name} at {a:#x} is before {pn} at {p:#x}, which the plan puts first"));
         }
-        prev = Some((a, name));
+        cur = cur.max(Some((a, name)));
         spans.push((a, a.saturating_add(bytes)));
     }
     let lo = spans.first().ok_or("no member of the plan is a function of the library")?.0;
@@ -4846,7 +4855,7 @@ mod tests {
 
     /// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
     /// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
-    /// plan order, a function inside the group that is no member and a traced function outside every member (its
+    /// plan order (members of one list key in either order), a function inside the group that is no member and a traced function outside every member (its
     /// version suffix dropped) are each refused, named; a traced name that is no function of the library is skipped.
     #[test]
     fn so_plan_errors_hold_the_group_to_its_plan() {
@@ -4868,6 +4877,11 @@ mod tests {
         let foreign = sym(&[(0x1000, "a"), (0x1020, "b"), (0x1060, "c"), (0x1038, "stray")]);
         assert!(so_plan_errors(&foreign, plan, &[]).is_err_and(|e| e.contains("stray at 0x1038 lies inside")), "{:?}", so_plan_errors(&foreign, plan, &[]));
         assert!(so_plan_errors("no tables", plan, &[]).is_err());
+        // One list key, two functions (names that differ only in a `.llvm.<hash>` suffix): either order holds the plan.
+        let keyed = "0\t.text.sorted.h00000.a\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.1\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.2\t16\ttrue\n0\t.text.sorted.h00002.e\t16\ttrue\n";
+        assert_eq!(so_plan_errors(&sym(&[(0x1000, "a"), (0x1010, "d.llvm.2"), (0x1020, "d.llvm.1"), (0x1030, "e")]), keyed, &[]), Ok((4, 0)));
+        let late = sym(&[(0x1000, "a"), (0x1010, "e"), (0x1020, "d.llvm.1"), (0x1030, "d.llvm.2")]);
+        assert!(so_plan_errors(&late, keyed, &[]).is_err_and(|e| e.contains("e at 0x1010 is before d.llvm.2 at 0x1030")), "{:?}", so_plan_errors(&late, keyed, &[]));
         assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
     }
 
