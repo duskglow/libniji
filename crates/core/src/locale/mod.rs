@@ -128,8 +128,10 @@ pub struct Locale {
     encoding: crate::text::Encoding,
     mb_cur_max: u8,
     /// The other facts the hot paths need, derived per category when it is set
-    /// (EBC-DERIVE-ONCE, [`facts`]).
-    facts: facts::Facts,
+    /// (EBC-DERIVE-ONCE, [`facts`]): `LC_NUMERIC`'s strings and wide words, and one byte of
+    /// `LC_TIME` facts (it fits in this struct's padding).
+    numeric: facts::Numeric,
+    bits: facts::Bits,
     /// The item tables of this locale's categories (LV-3, D-7.13): set for the built-in locales
     /// and when the locale is interned ([`view::LocaleView::new`]); until then `None` and the
     /// reads parse the category files per call.
@@ -187,11 +189,11 @@ impl Eq for Locale {}
 
 impl Locale {
     /// The `"C"` (and `"POSIX"`) locale.
-    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, facts: facts::Facts::C, tables: Some(&C_SET) };
+    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, numeric: facts::C_NUMERIC, bits: facts::Bits::C, tables: Some(&C_SET) };
 
     /// The built-in `"C.UTF-8"` locale, named as given (`C.UTF-8` or `C.utf8`).
     pub const fn c_utf8(name: &'static [u8]) -> Locale {
-        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, facts: facts::Facts::C_UTF8, tables: Some(&C_UTF8_SET) }
+        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, numeric: facts::C_NUMERIC, bits: facts::Bits::C_UTF8, tables: Some(&C_UTF8_SET) }
     }
 
     /// The name of category `cat`.
@@ -238,7 +240,7 @@ impl Locale {
                 l.encoding = crate::text::Encoding::derive(&l);
                 l.mb_cur_max = u8::try_from(l.slow_mb_cur_max()).unwrap_or(u8::MAX);
             }
-            _ => l.facts = l.facts.derive(&l, cat),
+            _ => facts::derive(&mut l, cat),
         }
         Some(l)
     }
@@ -267,7 +269,7 @@ impl Locale {
 
     /// The `LC_NUMERIC` grouping (`GROUPING`), decoded when the locale was built.
     pub fn grouping(&self) -> &'static [u8] {
-        self.facts.numeric.grouping
+        self.numeric.grouping
     }
 
     /// Whether the `LC_CTYPE` codeset needs a charmap (it is not UTF-8, ASCII or ISO-8859-1).
@@ -348,17 +350,17 @@ impl Locale {
 
     /// The radix character (`RADIXCHAR`, `LC_NUMERIC`), as a string.
     pub fn decimal_point(&self) -> &'static [u8] {
-        self.facts.numeric.radix
+        self.numeric.radix
     }
 
     /// The wide radix character (`_NL_NUMERIC_DECIMAL_POINT_WC`), for the `wcstod` family.
     pub fn wradix(&self) -> i32 {
-        self.facts.numeric.wradix.map_or(0x2E, |w| i32::try_from(w).unwrap_or(0x2E))
+        if self.bits.wradix_word() { i32::try_from(self.numeric.wradix).unwrap_or(0x2E) } else { 0x2E }
     }
 
     /// The wide thousands separator (`_NL_NUMERIC_THOUSANDS_SEP_WC`), `None` when there is none.
     pub fn wthousands(&self) -> Option<i32> {
-        match self.facts.numeric.wthousands {
+        match self.numeric.wthousands {
             0 => None,
             w => Some(i32::try_from(w).unwrap_or(0)),
         }
@@ -367,22 +369,22 @@ impl Locale {
     /// The wide radix and thousands-separator words as stored (0 where the item is not a word),
     /// for `scanf`'s wide input.
     pub fn wide_numeric_words(&self) -> (u32, u32) {
-        (self.facts.numeric.wradix.unwrap_or(0), self.facts.numeric.wthousands)
+        (self.numeric.wradix, self.numeric.wthousands)
     }
 
     /// `LC_TIME`'s derived facts (the strings' encoding, eras, alternative digits).
     pub fn time_facts(&self) -> facts::TimeFacts {
-        self.facts.time
+        self.bits.time()
     }
 
     /// The radix character's first byte (the common single-byte case).
     pub fn radix(&self) -> u8 {
-        self.facts.numeric.radix.first().copied().unwrap_or(b'.')
+        self.numeric.radix.first().copied().unwrap_or(b'.')
     }
 
     /// The thousands separator (`THOUSEP`).
     pub fn thousands_sep(&self) -> &'static [u8] {
-        self.facts.numeric.thousands
+        self.numeric.thousands
     }
 
     /// The largest number of bytes one character takes in this locale's multibyte encoding
