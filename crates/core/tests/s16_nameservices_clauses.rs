@@ -1211,8 +1211,8 @@ fn s16_4_g_1() {
         c.servers.push(RServer { ip: Ip::V4([127, 0, 0, 1]), port, scope: 0 }).unwrap();
     }
     // The wait is the resolver's timeout: not before it (wall clock), and not much after it in the time this
-    // thread and the server's could run.
-    let span = spectest::elapsed::Span::following(&srv.udp_thread.into_iter().collect::<Vec<_>>());
+    // thread could run.
+    let span = spectest::elapsed::Span::start();
     assert_eq!(query(&c, "a.test", 1).map(|m| addrs_of(&m)), Ok(vec![[192, 0, 2, 10]]));
     span.end().assert_between("one timeout", std::time::Duration::from_millis(900), std::time::Duration::from_millis(2500));
     // No answer at all: every attempt waits its timeout, then TRY_AGAIN with ETIMEDOUT.

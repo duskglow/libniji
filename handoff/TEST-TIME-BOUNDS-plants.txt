@@ -9,5 +9,5 @@ lint-raw-wall | crates/core/tests/s16_nameservices_clauses.rs | lit:span.end().a
 # The helper's semantics.
 counted-is-wall | crates/spectest/src/elapsed.rs | lit:self.wall.saturating_sub(self.waited) ==> self.wall | cargo test -p spectest --lib | msg:panicked|FAILED
 no-cap | crates/spectest/src/elapsed.rs | lit:Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran))) ==> Duration::from_nanos(waited) | cargo test -p spectest --lib | msg:waits_are_capped.*(panicked|FAILED)|panicked at
-early-on-counted | crates/spectest/src/elapsed.rs | lit:assert!(self.wall >= min, ==> assert!(self.counted() >= min, | cargo test -p spectest --lib | msg:wall time, not counted time
-follows-nothing | crates/spectest/src/elapsed.rs | lit:let mut tids: Vec<u32> = this_thread().into_iter().collect(); ==> let mut tids: Vec<u32> = Vec::new(); | cargo test -p spectest --lib | msg:the wait was not counted out
+early-on-counted | crates/spectest/src/elapsed.rs | lit:assert!(self.wall >= min, ==> assert!(self.counted() >= min, | cargo test -p spectest --lib | msg:wall time, not counted time|before its 3.000 s
+follows-nothing | crates/spectest/src/elapsed.rs | lit:let tids: Vec<u32> = this_thread().into_iter().collect(); ==> let tids: Vec<u32> = Vec::new(); | cargo test -p spectest --lib | msg:the wait was not counted out

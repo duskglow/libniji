@@ -9,12 +9,13 @@
 //!   not fail it; a hang still does, as a thread that hangs (sleeping, or blocked) is not waiting for a CPU, and one
 //!   that spins is counted for the time it ran.
 //!
-//! [`Span::start`] follows the calling thread. [`Span::following`] also follows other threads the operation waits
-//! on (a server thread of the test, from [`this_thread`] run in it). Not the whole process: a test binary runs other
-//! tests in the same process, and their threads' waits are not this operation's (counting them would let a hang
-//! pass on a busy host).
+//! A [`Span`] follows the calling thread only: the helper is for an operation that thread performs. With one thread
+//! the run delay is exact (a thread never runs and waits at once). Summing several threads' waits is not right yet:
+//! the cap below credits a wait only while no followed thread runs (PLANTS-CLOCK-MT fixes [`Waits`] for the plants
+//! clock; a multi-threaded bound can follow once it has). Not the whole process either: a test binary runs other tests
+//! in the same process, and counting their waits would let a hang pass on a busy host.
 //!
-//! The wait is each followed thread's `schedstat` run delay (time runnable on a run queue, not running), summed and
+//! The wait is the thread's `schedstat` run delay (time runnable on a run queue, not running), summed and
 //! capped at the wall time the threads did not run ([`Waits::sample`]). Where `schedstat` cannot be read the wait is
 //! zero: the bound is then the wall-clock one, never a looser one.
 //!
@@ -90,7 +91,7 @@ pub fn group_tasks(pgid: u32) -> Tasks {
     out
 }
 
-/// The calling thread's id (from `/proc/thread-self`), for [`Span::following`]; `None` where it cannot be read.
+/// The calling thread's id (from `/proc/thread-self`); `None` where it cannot be read.
 pub fn this_thread() -> Option<u32> {
     let link = fs::read_link("/proc/thread-self").ok()?;
     link.file_name()?.to_str()?.parse().ok()
@@ -101,7 +102,7 @@ fn own_tasks(tids: &[u32]) -> Tasks {
     tids.iter().filter_map(|t| Some((*t, schedstat(&fs::read_to_string(format!("/proc/self/task/{t}/schedstat")).ok()?)))).collect()
 }
 
-/// An operation being timed: started by [`Span::start`] or [`Span::following`], ended by [`Span::end`].
+/// An operation being timed: started by [`Span::start`], ended by [`Span::end`].
 #[derive(Debug)]
 pub struct Span {
     start: Instant,
@@ -112,14 +113,7 @@ pub struct Span {
 impl Span {
     /// Start timing an operation of the calling thread.
     pub fn start() -> Span {
-        Span::following(&[])
-    }
-
-    /// Start timing an operation of the calling thread that also waits on the threads `others` (ids from
-    /// [`this_thread`]); their waits for a CPU are counted out too.
-    pub fn following(others: &[u32]) -> Span {
-        let mut tids: Vec<u32> = this_thread().into_iter().collect();
-        tids.extend(others.iter().filter(|t| !tids.contains(t)).collect::<Vec<_>>());
+        let tids: Vec<u32> = this_thread().into_iter().collect();
         let mut waits = Waits::default();
         waits.sample(own_tasks(&tids), Duration::ZERO);
         Span { start: Instant::now(), tids, waits }

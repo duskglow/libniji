@@ -5,14 +5,16 @@ handoff/TEST-TIME-BOUNDS-plants.txt.
 
 ## What is in force
 - `spectest::elapsed` (crates/spectest/src/elapsed.rs): `assert_not_before(what, since, min)` and
-  `Took::assert_not_before` (not too early, wall clock); `Span::start()` / `Span::following(&[tid])` then
+  `Took::assert_not_before` (not too early, wall clock); `Span::start()` then
   `end()` or, in a poll loop, `took()`, and `Took::assert_within` / `assert_between` (not too late: wall time minus
   the followed threads' schedstat run delay, capped at the wall time they did not run). `this_thread()` gives a tid.
 - One CPU-wait implementation: `spectest::elapsed::{Waits, group_tasks, full_total, schedstat}`; the plants clock
   (xtask/src/plants/clock.rs) now uses it for its process-group source (xtask depends on spectest).
-- A span follows named threads, not the whole process. Why: a test binary runs other tests in the same process, and
-  summing their waits would let a sleeping hang pass on a busy host. This narrows the brief's "this process's
-  threads" on purpose.
+- A span follows the calling thread only (coordinator note 10:49Z, #10855). With one thread the run delay is exact.
+  Summing several threads' waits under the shared cap credits a wait only while no followed thread runs, the flaw
+  PLANTS-CLOCK-MT fixes in the shared `Waits`; a multi-threaded bound can follow other threads once it has. The
+  first head (78abbb5c2) let s16_4_g_1 follow the DNS server's thread too; that was taken out. Not the whole process
+  either: other tests share it, and their waits would let a sleeping hang pass on a busy host.
 - `support/timeout.rs` lost `assert_within`/`assert_within_at` (load-scaled). Those sites moved to `Took::assert_within`
   at base x 2 (the old scale floor, so an idle host keeps the same bound). `limit`/`deadline`/`secs` stay as hang
   guards.
@@ -23,8 +25,7 @@ handoff/TEST-TIME-BOUNDS-plants.txt.
 
 ## Sites moved (file: bound, form)
 Not too late (`Took::assert_within` / `assert_between`, counted time):
-- core s16_nameservices_clauses s16_4_g_1: one timeout 0.9..2.5 s (between; follows the DNS server's UDP thread,
-  new `Server::udp_thread`); two attempts 1.9..3.5 s (between).
+- core s16_nameservices_clauses s16_4_g_1: one timeout 0.9..2.5 s (between); two attempts 1.9..3.5 s (between).
 - rt core_contracts: futex wait to deadline 40 ms..10 s (between); `eventually` poll guard 20 s and wake loop 20 s
   (within, `took()`).
 - boundary strto_internal_group: 100k separators 5 s.
@@ -47,6 +48,9 @@ Left as they are, each not an asserted bound on raw elapsed time:
   clock): core s23_time_clauses (tzset, `loaded`), s07_locale_clauses (`start`), boundary reload.rs (`checked`), C
   oracle nscache_check.c (`took < 900`).
 - Not-too-early wall checks that become a child's exit code: core s23_time_clauses alarm/usleep probes.
+- crates/core/tests/support/timeout.rs (#10855): its load-scaled `assert_within`/`assert_within_at` are removed
+  (sites above); `scale`, `secs`, `duration`, `limit`, `deadline`, `expired` stay as hang guards and watchdog
+  messages, never a bound on how long an operation took.
 - Hang guards: `timeout::limit/deadline/secs` users, and `while ... elapsed() < cap` loops (s25_ipc, s23_time,
   s11_lowio, regex_reentry, regex_dfa_signal_fork, s24_system, s18_processes, rt core_contracts).
 - Timing reports (`eprintln!`), and clock readings against `UNIX_EPOCH`.
