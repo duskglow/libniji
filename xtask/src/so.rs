@@ -1653,7 +1653,8 @@ fn build_archive_locked(root: &Path, product: &Path, out: &Path, rustflags: Opti
     // state words, out of the start-up pages (D-X.22). Both after the copies pass: its `ld -r` join of the
     // library's members merges every `.data1` input in member order, which would undo the declared order
     // (ruling #4923); the declared statics' own sections survive the join.
-    crate::coldbss::move_startup_state(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, root, &product.join("state-work"))?;
+    let report = crate::coldbss::move_startup_state(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("state-work"))?;
+    fs::write(product.join("startup-state.tsv"), report).map_err(|e| format!("startup-state.tsv: {e}"))?;
     crate::coldbss::move_cold_bss(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("coldbss-work"), crate::coldbss::MIN)?;
     // LAYOUT-TRACE-AT-BUILD (LT-1), LAYOUT-TRACE-DEFAULT, LAYOUT-DELETE-LISTS (LT-5): `layout` is the trace of
     // this build (the default of every build, measurement builds included) or the explicit `ungrouped`. A
@@ -2735,7 +2736,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let so_final = release.join("libc.so.6");
         let so = tmp_name(&so_final);
         let so_input = product.join("libc-so-input.a");
-        prepare_libc_so_input(root, &archive, &product, "", &so_input, &scopes)?;
+        prepare_libc_so_input(&archive, &product, "", &so_input, &scopes)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -3093,10 +3094,10 @@ fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<Strin
 /// libc.so.6's link input `input` from a laid-out `archive`, one sequence for both links ([`relayout_libc_so`]):
 /// glibc's WEAK exports weak ([`weaken_names_in_archive`]), then every `.data` object a dynamic relocation writes or
 /// the library exports moved to the written start-up cluster `.data1` (D-X.224; libc.a keeps its layout), with the
-/// `so-only` entries of startup-state.list (getopt's state, D-X.226). `tag` keeps each link's work directories apart.
-fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
+/// `so.` phase sections (getopt's state, D-X.226, D-X.243). `tag` keeps each link's work directories apart.
+fn prepare_libc_so_input(archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
     weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
-    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes), root)?;
+    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes))?;
     Ok(())
 }
 
@@ -3129,7 +3130,7 @@ fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(),
     fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
     lay_out_archive(root, &archive, &product, &so_list, Layout::Traced)?;
     let input = product.join("libc-so-dyn-input.a");
-    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
+    prepare_libc_so_input(&archive, &product, "-dyn", &input, &r.scopes)?;
     let so = tmp_name(&r.out);
     let args: Vec<std::ffi::OsString> = r.args.iter().map(|a| if *a == *r.input { input.clone().into_os_string() } else if *a == *r.out { so.clone().into_os_string() } else { a.clone() }).collect();
     run(Command::new(&r.cc).args(&args))?;

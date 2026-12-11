@@ -28,8 +28,10 @@ use niji_kernel::sys::Sys;
 use crate::futex::Scope;
 use crate::sync::RawMutex;
 
-/// The mode byte: true while the process certainly has one thread (see the module text).
-static ALONE: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup, zeroed;
+    /// The mode byte: true while the process certainly has one thread (see the module text).
+    static ALONE: AtomicBool = AtomicBool::new(false);
+}
 
 /// The runtime took the initial thread of a process it started: `single` is whether no other
 /// thread exists yet (`__libc_single_threaded`). Called once, before any other thread exists.

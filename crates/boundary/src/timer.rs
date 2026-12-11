@@ -133,22 +133,34 @@ const RETRY_FIRST_NS: usize = 10_000_000;
 /// second per timer, and a recovered system is noticed within a second.
 const RETRY_CEILING_NS: usize = 1_000_000_000;
 
-/// Serialises creation, deletion, the helper and the notification threads.
-static LOCK: RawMutex = RawMutex::new();
-/// The newest record (heap blocks of [`WORDS`] words, linked through [`NEXT`], never freed).
-static HEAD: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// Serialises creation, deletion, the helper and the notification threads.
+    static LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The newest record (heap blocks of [`WORDS`] words, linked through [`NEXT`], never freed).
+    static HEAD: AtomicUsize = AtomicUsize::new(0);
+}
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
-/// The helper's epoll descriptor; -1 until the first `SIGEV_THREAD` timer.
-static EPOLL: AtomicI32 = AtomicI32::new(-1);
-/// Some timer may have a retry pending (set and read by the helper, under the lock): only then
-/// does the helper look for due retries and wait with a timeout.
-static RETRYING: AtomicBool = AtomicBool::new(false);
-/// A message-queue or AIO notification may have a retry pending ([`retry_soon`]): only then does
-/// the helper ask those modules for their due retries.
-static OTHERS: AtomicBool = AtomicBool::new(false);
-/// The `eventfd` that wakes the helper for a retry scheduled by another thread ([`abandoned`]);
-/// -1 until the first timer whose attributes name a caller-supplied stack.
-static WAKE: AtomicI32 = AtomicI32::new(-1);
+niji_kernel::phase! { startup;
+    /// The helper's epoll descriptor; -1 until the first `SIGEV_THREAD` timer.
+    static EPOLL: AtomicI32 = AtomicI32::new(-1);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// Some timer may have a retry pending (set and read by the helper, under the lock): only then
+    /// does the helper look for due retries and wait with a timeout.
+    static RETRYING: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// A message-queue or AIO notification may have a retry pending ([`retry_soon`]): only then does
+    /// the helper ask those modules for their due retries.
+    static OTHERS: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup;
+    /// The `eventfd` that wakes the helper for a retry scheduled by another thread ([`abandoned`]);
+    /// -1 until the first timer whose attributes name a caller-supplied stack.
+    static WAKE: AtomicI32 = AtomicI32::new(-1);
+}
 /// The epoll data of [`WAKE`]'s event: above every serial ([`SERIAL_MASK`]).
 const WAKE_TOKEN: u64 = u64::MAX;
 

@@ -29,16 +29,18 @@ pub(crate) fn avx2() -> bool {
     AVX2.load(Relaxed)
 }
 
-/// Whether the `double` exp/log fast paths run their FMA builds (MATH-F64-FMA-PATH, D-10.25):
-/// the same mechanism as [`avx2`] (one byte, read only by Rust: `hot::exp_nearest`,
-/// `hot::log_nearest`, so it lives here rather than in fold.S). [`FMA_OFF`] (the baseline) or
-/// [`FMA_ON`]. In the C library the startup writes it (`cpu::init_with`); `libm.a` and
-/// `libm.so.6` link their own copy of this crate, whose byte that startup never sees, so the
-/// libm product's load-time constructor writes its copy (`niji_libm_start`, D-10.50, #2920).
-/// A math call never asks whether the byte is decided: before the constructor (a static
-/// program's own constructors linked ahead of libm's) it runs the baseline, which returns the
-/// same bits (D-10.25).
-static FMA: AtomicU8 = AtomicU8::new(FMA_OFF);
+niji_kernel::phase! { startup, zeroed;
+    /// Whether the `double` exp/log fast paths run their FMA builds (MATH-F64-FMA-PATH, D-10.25):
+    /// the same mechanism as [`avx2`] (one byte, read only by Rust: `hot::exp_nearest`,
+    /// `hot::log_nearest`, so it lives here rather than in fold.S). [`FMA_OFF`] (the baseline) or
+    /// [`FMA_ON`]. In the C library the startup writes it (`cpu::init_with`); `libm.a` and
+    /// `libm.so.6` link their own copy of this crate, whose byte that startup never sees, so the
+    /// libm product's load-time constructor writes its copy (`niji_libm_start`, D-10.50, #2920).
+    /// A math call never asks whether the byte is decided: before the constructor (a static
+    /// program's own constructors linked ahead of libm's) it runs the baseline, which returns the
+    /// same bits (D-10.25).
+    static FMA: AtomicU8 = AtomicU8::new(FMA_OFF);
+}
 const FMA_OFF: u8 = 0;
 const FMA_ON: u8 = 1;
 
@@ -248,9 +250,11 @@ pub(crate) fn null_folded() -> bool {
     FOLD.load(Relaxed) != 0
 }
 
-/// Whether the folding decision has been taken (STARTUP-1: the `vm.mmap_min_addr` read is lazy).
-/// Until it is, `FOLD` is 0 and every size takes the explicit S6 checks, which is always correct.
-static FOLD_RESOLVED: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup, zeroed;
+    /// Whether the folding decision has been taken (STARTUP-1: the `vm.mmap_min_addr` read is lazy).
+    /// Until it is, `FOLD` is 0 and every size takes the explicit S6 checks, which is always correct.
+    static FOLD_RESOLVED: AtomicBool = AtomicBool::new(false);
+}
 
 /// Turn NULL folding on or off. On only when page zero cannot be mapped (module proof obligation).
 /// Also marks the decision as taken, so a forced setting is never overridden by [`resolve_fold`].
@@ -305,11 +309,13 @@ pub(crate) fn resolve_fold_any() {
     }
 }
 
-/// Set while one caller reads `vm.mmap_min_addr`. The read's own system-call wrappers may call
-/// `memset` (a debug build zero-fills its argument array that way), which lands back in
-/// [`resolve_fold`]; that nested call, and any racing thread, returns at once and takes the explicit
-/// checks, which is always correct. Without it the nested call recursed until the stack overflowed.
-static FOLD_RESOLVING: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup, zeroed;
+    /// Set while one caller reads `vm.mmap_min_addr`. The read's own system-call wrappers may call
+    /// `memset` (a debug build zero-fills its argument array that way), which lands back in
+    /// [`resolve_fold`]; that nested call, and any racing thread, returns at once and takes the explicit
+    /// checks, which is always correct. Without it the nested call recursed until the stack overflowed.
+    static FOLD_RESOLVING: AtomicBool = AtomicBool::new(false);
+}
 
 #[cold]
 #[inline(never)]

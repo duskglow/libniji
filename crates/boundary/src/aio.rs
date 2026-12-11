@@ -253,25 +253,35 @@ fn set_status(c: &[AtomicUsize], err: i32, ret: isize) {
 
 // ------------------------------------------------------------------------------ state
 
-/// The lock over every queue, record and engine decision.
-static LOCK: RawMutex = RawMutex::new();
-/// The TID of the lock's holder (0: none): a signal handler interrupting its own thread's
-/// critical section (a `close` in a handler) must not wait for the lock.
-static OWNER: AtomicI32 = AtomicI32::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The lock over every queue, record and engine decision.
+    static LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The TID of the lock's holder (0: none): a signal handler interrupting its own thread's
+    /// critical section (a `close` in a handler) must not wait for the lock.
+    static OWNER: AtomicI32 = AtomicI32::new(0);
+}
 /// The workers wait here for ready requests.
 static WORK: RawCondvar = RawCondvar::new();
 
 const ENGINE_NONE: usize = 0;
 const ENGINE_RING: usize = 1;
 const ENGINE_WORKERS: usize = 2;
-static ENGINE: AtomicUsize = AtomicUsize::new(ENGINE_NONE);
+niji_kernel::phase! { startup, zeroed;
+    static ENGINE: AtomicUsize = AtomicUsize::new(ENGINE_NONE);
+}
 /// The program asked for the workers ([`use_threads`]); kept in a `fork` child.
 static FORCE_WORKERS: AtomicUsize = AtomicUsize::new(0);
 /// `aio_init`'s `aio_threads` (0: the default).
 static MAX_WORKERS: AtomicUsize = AtomicUsize::new(0);
-static WORKERS: AtomicUsize = AtomicUsize::new(0);
-/// Workers not running a request.
-static IDLE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static WORKERS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// Workers not running a request.
+    static IDLE: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// A list of requests whose turn has come, not yet handed to the kernel or a worker (linked
 /// through `R_NEXT`; changed under the lock).
@@ -293,12 +303,18 @@ impl Ready {
     }
 }
 
-/// The ready list of the engine: the ring's helper, or the workers.
-static READY: Ready = Ready::new();
-/// With the ring: the ready requests the workers run instead (`F_WORKER`).
-static WREADY: Ready = Ready::new();
-/// Requests queued or ready (not yet started): `close` needs the lock only when there are some.
-static PENDING: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The ready list of the engine: the ring's helper, or the workers.
+    static READY: Ready = Ready::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// With the ring: the ready requests the workers run instead (`F_WORKER`).
+    static WREADY: Ready = Ready::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// Requests queued or ready (not yet started): `close` needs the lock only when there are some.
+    static PENDING: AtomicUsize = AtomicUsize::new(0);
+}
 /// Free records, descriptor queues and list groups (heap blocks linked through word 0).
 static FREE_REC: AtomicUsize = AtomicUsize::new(0);
 static FREE_NODE: AtomicUsize = AtomicUsize::new(0);
@@ -309,11 +325,15 @@ static BUCKET: [AtomicUsize; BUCKETS] = [const { AtomicUsize::new(0) }; BUCKETS]
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 /// Advances with every completion; `aio_suspend` and `LIO_WAIT` sleep on it.
 static DONE: AtomicU32 = AtomicU32::new(0);
-static WAITERS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static WAITERS: AtomicUsize = AtomicUsize::new(0);
+}
 /// Advances when a whole list is done; `LIO_WAIT` sleeps on it (so it is not woken by every
 /// completion).
 static LIST_DONE: AtomicU32 = AtomicU32::new(0);
-static LIST_WAITERS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static LIST_WAITERS: AtomicUsize = AtomicUsize::new(0);
+}
 
 // A request record's words.
 const R_NEXT: usize = 0;
@@ -582,9 +602,11 @@ fn deliver(x: &Notice) {
     }
 }
 
-/// The blocks whose notification thread could not be started, waiting for a retry (linked
-/// through [`E_LINK`]; under the lock).
-static RETRIES: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The blocks whose notification thread could not be started, waiting for a retry (linked
+    /// through [`E_LINK`]; under the lock).
+    static RETRIES: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// Under the lock: the notification of `block` could not be started; retry it after the
 /// back-off.
@@ -1788,14 +1810,20 @@ const O_CQES: usize = 5;
 const O_SQ_MASK: usize = 6;
 const O_SQ_SIZE: usize = 7;
 const O_CQ_MASK: usize = 8;
-/// Requests in the kernel, and the most allowed (the completion queue's room).
-static INFLIGHT: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// Requests in the kernel, and the most allowed (the completion queue's room).
+    static INFLIGHT: AtomicUsize = AtomicUsize::new(0);
+}
 static LIMIT: AtomicUsize = AtomicUsize::new(0);
-/// The helper is (about to be) asleep and needs the eventfd to wake.
-static WAITING: AtomicUsize = AtomicUsize::new(0);
-/// The ring can no longer be used (its descriptor was closed or refused): the workers run the
-/// requests, and the helper only collects what is in the kernel.
-static DEAD: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The helper is (about to be) asleep and needs the eventfd to wake.
+    static WAITING: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The ring can no longer be used (its descriptor was closed or refused): the workers run the
+    /// requests, and the helper only collects what is in the kernel.
+    static DEAD: AtomicUsize = AtomicUsize::new(0);
+}
 
 fn pv(p: &[u32; 30], i: usize) -> u32 {
     p.get(i).copied().unwrap_or(0)

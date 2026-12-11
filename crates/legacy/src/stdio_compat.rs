@@ -999,11 +999,15 @@ fn run<E: Env, T>(env: &E, file: &[AtomicUsize], ext: &mut Ext, f: impl FnOnce(&
 
 // ------------------------------------------------------------------------------ open streams
 
-static LIST: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup, zeroed;
+    static LIST: RawMutex = RawMutex::new();
+}
 
-/// Set while a thread holds `LIST` and waits for stream locks under it (`flush_all`,
-/// `_flushlbf`). Input on a stream holds that stream's lock, so it must not wait for `LIST` then.
-static FLUSHING: AtomicBool = AtomicBool::new(false);
+niji_kernel::phase! { startup, zeroed;
+    /// Set while a thread holds `LIST` and waits for stream locks under it (`flush_all`,
+    /// `_flushlbf`). Input on a stream holds that stream's lock, so it must not wait for `LIST` then.
+    static FLUSHING: AtomicBool = AtomicBool::new(false);
+}
 
 /// The calling thread holds the open-streams list lock while `f` runs. Atomic take and release
 /// (D-12.35): `f` may run user code (a cookie stream's function, which may create a thread), so

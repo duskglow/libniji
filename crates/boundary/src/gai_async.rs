@@ -102,7 +102,9 @@ const ST_DONE: usize = 0;
 const ST_QUEUED: usize = 1;
 const ST_RUNNING: usize = 2;
 
-static LOCK: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup, zeroed;
+    static LOCK: RawMutex = RawMutex::new();
+}
 static WORK: RawCondvar = RawCondvar::new();
 /// The queue, under [`LOCK`]: a ring of [`CAP`] slots (a request's address, 0 for a hole),
 /// [`LEN`] of them from slot [`HEAD`] on. Its first [`QUEUE_INLINE`] slots are here, the rest in
@@ -110,10 +112,18 @@ static WORK: RawCondvar = RawCondvar::new();
 static QUEUED: [AtomicU64; QUEUE_INLINE] = [const { AtomicU64::new(0) }; QUEUE_INLINE];
 static QUEUE_MORE: Chunks = Chunks::new();
 static CAP: AtomicUsize = AtomicUsize::new(QUEUE_INLINE);
-static HEAD: AtomicUsize = AtomicUsize::new(0);
-static LEN: AtomicUsize = AtomicUsize::new(0);
-static WORKERS: AtomicUsize = AtomicUsize::new(0);
-static IDLE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static HEAD: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    static LEN: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    static WORKERS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    static IDLE: AtomicUsize = AtomicUsize::new(0);
+}
 /// Advances with every completion; `gai_suspend` and `GAI_WAIT` sleep on it.
 static DONE: AtomicU32 = AtomicU32::new(0);
 

@@ -21,13 +21,17 @@ use niji_rt::sync::RawMutex;
 use crate::sys::CSys;
 use crate::{ffi, heap, raw, tb, thread};
 
-/// The registry's lock.
-static ATFORK_LOCK: RawMutex = RawMutex::new();
-/// The registered handlers, oldest first: heap nodes of five words (prepare, parent, child,
-/// next, the registering object's DSO handle; 0 for `pthread_atfork`). A dropped registration
-/// ([`forget_dso`]) keeps its node with the three handler words 0: a `fork` in another thread may be
-/// walking the list without the lock.
-static FIRST: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The registry's lock.
+    static ATFORK_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The registered handlers, oldest first: heap nodes of five words (prepare, parent, child,
+    /// next, the registering object's DSO handle; 0 for `pthread_atfork`). A dropped registration
+    /// ([`forget_dso`]) keeps its node with the three handler words 0: a `fork` in another thread may be
+    /// walking the list without the lock.
+    static FIRST: AtomicUsize = AtomicUsize::new(0);
+}
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
@@ -171,10 +175,12 @@ fn raw_fork() -> KResult<i32> {
     Ok(i32::try_from(r).unwrap_or(0))
 }
 
-/// The subsystems a `fork` child resets only once the process has used them (D-18.8): their
-/// reset writes whole tables, whose pages a process that never used them would otherwise copy
-/// (or fault in) in every child. Each sets its bit on its first-use path, never at start-up.
-static USED: AtomicU32 = AtomicU32::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The subsystems a `fork` child resets only once the process has used them (D-18.8): their
+    /// reset writes whole tables, whose pages a process that never used them would otherwise copy
+    /// (or fault in) in every child. Each sets its bit on its first-use path, never at start-up.
+    static USED: AtomicU32 = AtomicU32::new(0);
+}
 /// `aio_*` took its lock.
 pub(crate) const USED_AIO: u32 = 1;
 /// `getaddrinfo_a` ran.

@@ -205,7 +205,7 @@ fn root() -> PathBuf {
 /// A generated start-up list (`hot-text.list`, `startup-data.keys`, ...) as the products were grouped from it: the
 /// directory the products' `target/niji/.hot-lists` marker names (`target/product/<profile>`, written by the
 /// build's own trace). No list is committed (LT-5, LAYOUT-DELETE-LISTS): products without the marker have none.
-/// The hand-written inputs (`hot-text.clusters`, `startup-state.list`) are always the committed ones.
+/// The build also writes its start-up data placement report there (`startup-state.tsv`).
 fn generated_list(name: &str) -> PathBuf {
     let m = std::fs::read_to_string(root().join("target/niji/.hot-lists"))
         .unwrap_or_else(|e| panic!("target/niji/.hot-lists: {e}: no start-up lists (every product build writes them from a trace of itself: run `cargo xtask so`)"));
@@ -2385,11 +2385,11 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("start-up accesses in .data/.bss/.lbss outside .data1: {touched:#?}");
-    assert!(bad.is_empty(), "STARTUP-DATA-KEYS: start-up touches statics outside the .data1 cluster (declare each in crates/libc-so/startup-state.list): {bad:#?}");
+    assert!(bad.is_empty(), "STARTUP-DATA-KEYS: start-up touches statics outside the .data1 cluster (declare each with niji_kernel::phase!, crates/kernel/src/phase.rs): {bad:#?}");
 }
 
 /// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): within each library object, the start-up state in `.data1`
-/// is linked in the order of `crates/libc-so/startup-state.list` (`xtask/src/coldbss.rs::state_order`),
+/// is linked in phase order (`xtask/src/coldbss.rs::state_order`, its report `startup-state.tsv`),
 /// not in the order the compiler emitted it: that order changed with any code change elsewhere, and the
 /// `.data1` pages then held other objects (the tool probe read 54 on next and 55 at 9 pads on a branch
 /// that only added libm code). The probe's map gives each `.data1` input section and its object; every
@@ -2408,19 +2408,16 @@ fn init_startup_state_follows_the_declared_order() {
     let lead = first_call.iter().find(|s| s.3.contains("libc.a(")).expect("no first-call cluster (.lbss) from libc.a in the link map");
     assert_eq!(lead.1 % 4096, 0, "STATE-ORDER: the first-call cluster starts at {:#x}, not on a page (FIRST_CALL_ALIGN)", lead.1);
     let inputs: Vec<(String, u64, u64, String)> = output_inputs(&map, ".data1").into_iter().chain(first_call).collect();
-    let list = std::fs::read_to_string(root().join("crates/libc-so/startup-state.list")).expect("startup-state.list");
-    // (entry position, a symbol matcher): a path by its v0 tail, a symbol or section entry by name.
-    let entries: Vec<String> = list.lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()).map(str::to_string).collect();
+    // The build's placement report (`xtask so`: member, section, new name, in link order): a phase section
+    // names the object's path (`<crate>::<module>::<NAME>`, matched by its v0 tail) or a C name.
+    let report = std::fs::read_to_string(generated_list("startup-state.tsv")).expect("startup-state.tsv");
+    let entries: Vec<String> = report.lines().filter_map(|l| l.split('\t').nth(1)).map(|s| s.split_once(".niji.phase.").map_or(s, |(_, t)| t).to_string()).collect();
     let position = |sym: &str| -> Option<usize> {
         let stem = symbol_stem(sym);
         entries.iter().position(|e| {
-            let f: Vec<&str> = e.split_whitespace().filter(|w| *w != "fast-only").collect();
-            match f.as_slice() {
-                ["symbol", n] => stem == *n,
-                ["section", s] => [".data.rel.local.", ".data.", ".bss."].iter().find_map(|p| s.strip_prefix(*p)) == Some(stem),
-                [path] => stem.ends_with(&path.split("::").map(|s| format!("{}{s}", s.len())).collect::<String>()),
-                _ => false,
-            }
+            let path = e.split_once('.').map_or(e.as_str(), |(_, p)| p);
+            let path = if path.contains("::") { path } else { path.rsplit('.').next().unwrap_or(path) };
+            if path.contains("::") { stem.ends_with(&path.split("::").map(|s| format!("{}{s}", s.len())).collect::<String>()) } else { stem == path }
         })
     };
     let (mut last, mut seen, mut bad) = (std::collections::BTreeMap::<String, (usize, String)>::new(), 0_usize, Vec::new());
@@ -2440,7 +2437,7 @@ fn init_startup_state_follows_the_declared_order() {
         }
     }
     assert!(seen.saturating_mul(2) >= entries.len(), "only {seen} declared statics found in .data1 of {} entries (symbols renamed?)", entries.len());
-    assert!(bad.is_empty(), "STATE-ORDER: .data1 is not in startup-state.list order: {bad:#?}");
+    assert!(bad.is_empty(), "STATE-ORDER: .data1 is not in phase order (startup-state.tsv): {bad:#?}");
 }
 
 /// LAYOUT-DATA-CLUSTERS-4 (D-X.68, D-27.10): every static PIE starts whatever the phase of its data.

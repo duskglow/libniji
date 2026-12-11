@@ -22,22 +22,22 @@
 #include "niji_csys.h"
 
 #ifdef NIJI_RUNTIME
-char **environ = 0;
+char **environ NIJI_PHASE_BSS("start", "environ") = 0;
 extern char **__environ __attribute__((alias("environ")));
 extern char **_environ __attribute__((alias("environ")));
-char *program_invocation_name = 0;
+char *program_invocation_name NIJI_PHASE_BSS("start", "program_invocation_name") = 0;
 extern char *__progname_full __attribute__((alias("program_invocation_name")));
-char *program_invocation_short_name = 0;
+char *program_invocation_short_name NIJI_PHASE_BSS("start", "program_invocation_short_name") = 0;
 extern char *__progname __attribute__((alias("program_invocation_short_name")));
-void *__libc_stack_end = 0;
+void *__libc_stack_end NIJI_PHASE_BSS("start", "__libc_stack_end") = 0;
 
 /* The time-zone globals (spec §23.6): `tzname`, `timezone` and `daylight` are weak aliases of
  * the `__` objects, as in glibc. Before the first `tzset`, both names are "GMT". */
-char *__tzname[2] = { (char *)"GMT", (char *)"GMT" };
+char *__tzname[2] NIJI_PHASE_DATA("use.4localtime", "__tzname") = { (char *)"GMT", (char *)"GMT" };
 extern char *tzname[2] __attribute__((weak, alias("__tzname")));
-long __timezone = 0;
+long __timezone NIJI_PHASE_BSS("use.4localtime", "__timezone") = 0;
 extern long timezone __attribute__((weak, alias("__timezone")));
-int __daylight = 0;
+int __daylight NIJI_PHASE_BSS("use.4localtime", "__daylight") = 0;
 extern int daylight __attribute__((weak, alias("__daylight")));
 
 /* argp's program-wide variables (spec §1.7). Programs commonly define `argp_program_version`,

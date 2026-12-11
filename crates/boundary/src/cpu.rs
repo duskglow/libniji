@@ -18,14 +18,20 @@ const READY: u8 = 1;
 const ERMS: u8 = 2;
 const AVX2: u8 = 4;
 
-static STATE: AtomicU8 = AtomicU8::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static STATE: AtomicU8 = AtomicU8::new(0);
+}
 
-/// The decoded CPUID result, kept after the first detection (STARTUP-1): `init` (a scanner's cold
-/// trampoline, possibly before startup) and `init_with` (startup, with the tunables) both decide
-/// from it, and a CPUID instruction traps in a VM (0.8-1.3 us each, six per detection). CPUID
-/// does not change within a process; the tunables are applied on top of it by every `init_with`.
-static FEATURES_READY: AtomicBool = AtomicBool::new(false);
-static FEATURES: [AtomicU64; 4] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+niji_kernel::phase! { startup, zeroed;
+    /// The decoded CPUID result, kept after the first detection (STARTUP-1): `init` (a scanner's cold
+    /// trampoline, possibly before startup) and `init_with` (startup, with the tunables) both decide
+    /// from it, and a CPUID instruction traps in a VM (0.8-1.3 us each, six per detection). CPUID
+    /// does not change within a process; the tunables are applied on top of it by every `init_with`.
+    static FEATURES_READY: AtomicBool = AtomicBool::new(false);
+}
+niji_kernel::phase! { startup, zeroed;
+    static FEATURES: [AtomicU64; 4] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+}
 
 /// The low and high 32 bits of a stored word.
 fn halves(w: u64) -> (u32, u32) {
@@ -62,7 +68,9 @@ pub fn features_cached() -> Features {
     features()
 }
 
-static DETECTIONS: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    static DETECTIONS: AtomicUsize = AtomicUsize::new(0);
+}
 
 /// Bytes from which a disjoint copy that the AVX2 copy does not take uses `rep movsb` on an ERMS
 /// CPU (in practice a CPU without AVX2; `niji.cpu.rep_movsb_threshold` overrides it). Measured
@@ -120,15 +128,25 @@ pub const AVX2_COPY_END: usize = 65_537;
 pub const AVX2_ERMS_WIDE: (usize, usize) = (4096, AVX2_COPY_END);
 /// See [`AVX2_ERMS_WIDE`].
 pub const AVX2_ERMS_NARROW: (usize, usize) = (16_384, 20_480);
-static COPY_MIN: AtomicUsize = AtomicUsize::new(COPY_ERMS_MIN);
-/// The start of the `rep movsb` window ([`AVX2_ERMS_WIDE`]): `usize::MAX` (no window) without
-/// a window class and before the startup decision.
-static AVX2_ERMS_FROM: AtomicUsize = AtomicUsize::new(usize::MAX);
-/// The end (exclusive) of the `rep movsb` window: 0 without a window.
-static AVX2_ERMS_TO: AtomicUsize = AtomicUsize::new(0);
-static FILL_MIN: AtomicUsize = AtomicUsize::new(FILL_ERMS_MIN);
-/// See [`erms_large_from`].
-static ERMS_LARGE_FROM: AtomicUsize = AtomicUsize::new(AVX2_COPY_END);
+niji_kernel::phase! { startup;
+    static COPY_MIN: AtomicUsize = AtomicUsize::new(COPY_ERMS_MIN);
+}
+niji_kernel::phase! { startup;
+    /// The start of the `rep movsb` window ([`AVX2_ERMS_WIDE`]): `usize::MAX` (no window) without
+    /// a window class and before the startup decision.
+    static AVX2_ERMS_FROM: AtomicUsize = AtomicUsize::new(usize::MAX);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The end (exclusive) of the `rep movsb` window: 0 without a window.
+    static AVX2_ERMS_TO: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup;
+    static FILL_MIN: AtomicUsize = AtomicUsize::new(FILL_ERMS_MIN);
+}
+niji_kernel::phase! { startup;
+    /// See [`erms_large_from`].
+    static ERMS_LARGE_FROM: AtomicUsize = AtomicUsize::new(AVX2_COPY_END);
+}
 
 /// Bytes from which a copy above the AVX2 copy's range takes `rep movsb` (ERMS CPUs; see
 /// [`ERMS_LARGE_FSRM_FROM`]).

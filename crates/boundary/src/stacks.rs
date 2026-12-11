@@ -51,21 +51,35 @@ const SERVICE_STACK: usize = 128 << 10;
 /// Occupants the service thread waits for in one round.
 const ROUND: usize = 16;
 
-/// Serialises the records and the service thread's start.
-static LOCK: RawMutex = RawMutex::new();
-/// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
-/// without the lock by every exiting thread on a caller-supplied stack).
-static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);
-static COUNT: AtomicUsize = AtomicUsize::new(0);
-/// The queued notifications, oldest first.
-static QUEUE_HEAD: AtomicUsize = AtomicUsize::new(0);
-static QUEUE_TAIL: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// Serialises the records and the service thread's start.
+    static LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
+    /// without the lock by every exiting thread on a caller-supplied stack).
+    static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The queued notifications, oldest first.
+    static QUEUE_HEAD: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    static QUEUE_TAIL: AtomicUsize = AtomicUsize::new(0);
+}
 /// Free records (heap blocks of [`WORDS`] words, never returned to the heap).
 static FREE: AtomicUsize = AtomicUsize::new(0);
-/// Advanced whenever the service thread may have work; it sleeps on it.
-static WORK: AtomicU32 = AtomicU32::new(0);
-/// The service thread exists.
-static SERVICE: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// Advanced whenever the service thread may have work; it sleeps on it.
+    static WORK: AtomicU32 = AtomicU32::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The service thread exists.
+    static SERVICE: AtomicUsize = AtomicUsize::new(0);
+}
 
 // A record's words: an occupant (`TP`, `FLAGS`) or a queued notification (`START`, `ARG`,
 // `MASK`, `ATTR`); both have a range.

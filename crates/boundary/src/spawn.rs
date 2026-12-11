@@ -482,12 +482,18 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ system (§18.7)
 
-/// Serializes `system`'s shared state.
-static SHELL_LOCK: RawMutex = RawMutex::new();
-/// Threads inside `system`.
-static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
-/// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
-static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+niji_kernel::phase! { startup, zeroed;
+    /// Serializes `system`'s shared state.
+    static SHELL_LOCK: RawMutex = RawMutex::new();
+}
+niji_kernel::phase! { startup, zeroed;
+    /// Threads inside `system`.
+    static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
+}
+niji_kernel::phase! { startup, zeroed;
+    /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
+    static SHELL_SAVED: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+}
 
 fn save(i: usize, a: &KSigAction) {
     let word = |v: usize| u64::try_from(v).unwrap_or(0);
@@ -590,8 +596,10 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
-/// The popen list: nodes of four words (stream, PID, descriptor, next).
-static POPEN_LOCK: RawMutex = RawMutex::new();
+niji_kernel::phase! { startup, zeroed;
+    /// The popen list: nodes of four words (stream, PID, descriptor, next).
+    static POPEN_LOCK: RawMutex = RawMutex::new();
+}
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {

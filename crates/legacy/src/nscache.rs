@@ -973,8 +973,10 @@ impl NsCache {
     }
 }
 
-/// The process's cache.
-pub static NSCACHE: NsCache = NsCache::new();
+niji_kernel::phase! { startup;
+    /// The process's cache.
+    pub static NSCACHE: NsCache = NsCache::new();
+}
 
 /// The account stamp of `euid`: its user-database name (looked up without the cache) and UID.
 fn account<S: Sys>(sys: &S, pages: &dyn ChunkPages, euid: u32) -> u64 {

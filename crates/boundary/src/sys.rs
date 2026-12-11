@@ -311,10 +311,16 @@ const VDSO_NAMES: [&[u8]; 5] = {
     [n::VDSO_CLOCK_GETTIME, n::VDSO_CLOCK_GETRES, n::VDSO_GETTIMEOFDAY, n::VDSO_TIME, n::VDSO_GETCPU]
 };
 
-/// `AT_SYSINFO_EHDR`: `usize::MAX` until known, 0 if the kernel provided no vDSO.
-static SYSINFO_EHDR: AtomicUsize = AtomicUsize::new(usize::MAX);
-static VDSO_STATE: AtomicU8 = AtomicU8::new(0); // 0 unresolved, 1 resolved
-static VDSO_FNS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+niji_kernel::phase! { startup;
+    /// `AT_SYSINFO_EHDR`: `usize::MAX` until known, 0 if the kernel provided no vDSO.
+    static SYSINFO_EHDR: AtomicUsize = AtomicUsize::new(usize::MAX);
+}
+niji_kernel::phase! { startup, zeroed;
+    static VDSO_STATE: AtomicU8 = AtomicU8::new(0); // 0 unresolved, 1 resolved
+}
+niji_kernel::phase! { startup, zeroed;
+    static VDSO_FNS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
+}
 
 /// The thread pointer (`ARCH_GET_FS`), or 0 when the query fails: the kernel then writes nothing
 /// and the word keeps its 0. `runtime::start` reads 0 as "no thread pointer yet" (a static
@@ -531,13 +537,15 @@ fn statx_of_stat(st: &Stat) -> Statx {
 
 // ---------------------------------------------------------------------------- Sys
 
-/// Whether `rdtsc` may be executed (D-7.14): read once per process, at the first gate use, from
-/// `prctl(PR_GET_TSC)`. A process that set `PR_TSC_SIGSEGV` (replay tools, sandboxes) would take a
-/// SIGSEGV from the instruction; it, and a failed query, keep the clock read. fork inherits the
-/// setting and the cache; exec starts a new image.
-// ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
-#[cfg(target_arch = "x86_64")]
-static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
+niji_kernel::phase! { first_use(localtime), zeroed;
+    /// Whether `rdtsc` may be executed (D-7.14): read once per process, at the first gate use, from
+    /// `prctl(PR_GET_TSC)`. A process that set `PR_TSC_SIGSEGV` (replay tools, sandboxes) would take a
+    /// SIGSEGV from the instruction; it, and a failed query, keep the clock read. fork inherits the
+    /// setting and the cache; exec starts a new image.
+    // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)
+    #[cfg(target_arch = "x86_64")]
+    static TSC_STATE: AtomicU8 = AtomicU8::new(TSC_UNKNOWN);
+}
 #[cfg(target_arch = "x86_64")]
 const TSC_UNKNOWN: u8 = 0;
 // ARCH(x86_64): rdtsc and its PR_GET_TSC gate (D-7.14); aarch64 reads CNTVCT_EL0 (A-6)

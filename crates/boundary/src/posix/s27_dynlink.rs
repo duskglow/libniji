@@ -329,9 +329,11 @@ pub extern "C" fn dlopen(file: *const c_char, mode: c_int) -> *mut c_void {
     niji_dl_open(file, mode, 0)
 }}
 
-/// The loader's `dlsym`/`dlvsym` entry (`StartInfo::dlsym`, stored by `runtime::early_init`): 0 in a
-/// program `ld.so` did not start (DL-16b; a static program, ruling #5005).
-pub static LOADER_DLSYM: AtomicUsize = AtomicUsize::new(0);
+niji_kernel::phase! { startup, zeroed;
+    /// The loader's `dlsym`/`dlvsym` entry (`StartInfo::dlsym`, stored by `runtime::early_init`): 0 in a
+    /// program `ld.so` did not start (DL-16b; a static program, ruling #5005).
+    pub static LOADER_DLSYM: AtomicUsize = AtomicUsize::new(0);
+}
 
 crate::internal_entry! {
 /// `dlsym(handle, name)` (`version` NULL) and `dlvsym(handle, name, version)` (§27.1, dlsym(3),

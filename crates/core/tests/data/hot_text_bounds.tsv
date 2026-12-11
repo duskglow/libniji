@@ -282,9 +282,9 @@ LOCALTIME_MKTIME_RATIO	1125/1125	whole-process page faults up to the end of the 
 # GATE-HONEST-METRICS: a ratio to the reference (see [`TRUE_RATIO`]).
 LOCALTIME_RATIO	1125/1125	whole-process page faults up to the end of the first localtime_r (page_faults.c localtime) against the reference, thousandths (init_first_localtime_r_stays_within_its_page_fault_bound)
 
-# The largest object `crates/libc-so/startup-state.list` may declare (xtask/src/coldbss.rs
+# The largest object a phase declaration (`niji_kernel::phase!`) may place (xtask/src/coldbss.rs
 # `STATE_DECLARED_MAX`): a start-up access to a smaller one outside the cluster is a missing entry.
-STATE_DECLARED_MAX	8192	the largest object, in bytes, startup-state.list may declare (init_startup_data_accesses_are_in_the_data1_cluster)
+STATE_DECLARED_MAX	8192	the largest object, in bytes, a phase declaration may place (init_startup_data_accesses_are_in_the_data1_cluster)
 
 # The same as EMPTY_CALLS for the main calling three libraries (DYN-START-RING; +1 for D-3.27, see EMPTY_CALLS).
 # PTHREAD-STACK-RLIMIT-ONCE: +1 again for D-22.31 (coordinator ruling #9205), see EMPTY_CALLS. 51 -> 52.
