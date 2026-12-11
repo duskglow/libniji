@@ -25,7 +25,6 @@ use niji_boundary::selftest::{self, ChildEnd};
 use niji_boundary::sys::CSys;
 use niji_kernel::fd::Fd;
 use niji_kernel::mem::Region;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MAP_SHARED, MFD_CLOEXEC, PROT_READ, PROT_WRITE, SIGABRT, SIGKILL, SIGUSR1};
 
@@ -87,7 +86,7 @@ struct Shared {
 
 impl Shared {
     fn map_with_entry() -> Shared {
-        let fd = CSys.memfd_create(KStr::from_nul_terminated(b"niji-race\0").unwrap(), MFD_CLOEXEC).unwrap();
+        let fd = CSys.memfd_create(niji_kernel::kpath!("niji-race"), MFD_CLOEXEC).unwrap();
         CSys.pwrite(fd, &[0u8; PAGE], 0).unwrap();
         let region = CSys.mmap(0, PAGE, PROT_READ | PROT_WRITE, MAP_SHARED, Some(fd), 0).unwrap();
         let p = Shared { fd, addr: region.addr(), region: Some(region) };

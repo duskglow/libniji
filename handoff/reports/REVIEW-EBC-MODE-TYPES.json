@@ -1,0 +1,25 @@
+{
+  "task": "REVIEW-EBC-MODE-TYPES",
+  "result": "COMPLETE: EBC-MODE-TYPES is not a rabbit hole: leg 1's measured gain (locked ops 4->0, 125.0->103.5 ns) is in runs.impact but the tripwire drops it; the 5th story is a merge-only conflict continuation; continue: release -5 merge-only (S) with a recount, review leg 1 once",
+  "branch": "task/review-ebc-mode-types",
+  "head": "2de2eb611",
+  "jobs": [],
+  "rulings": [
+    {"item": "Tripwire gains: #10281 drops the gains of a stacked-on member even when its commits are ancestors of the landed head (leg 1's 5 measured gains are invisible)", "recommendation": "count a stacked ancestor's gains when its head is a git ancestor of the landed member; keep #10281's exclusion for restacked or replaced branches"},
+    {"item": "Tripwire story count includes continuations created only for a NOT_FAILURE_REDS red (EBC-MODE-TYPES-5, CI CONFLICT), so it fired below $20 and 8 legs", "recommendation": "exclude such continuations from tripwire_stories, matching the red count"},
+    {"item": "Code review of a continuation diffs against its parent branch, so a parent that went red before review is never reviewed (leg 1: +905/-234, heap large path under Alone)", "recommendation": "review from the nearest reviewed ancestor or the trunk; for this chain, one review round on the whole stack vs next in parallel with -5, not blocking its merge"},
+    {"item": "A continuation for a mechanical or conflict red inherits template step 2 ('do the handoff's next steps') and an L budget; -2 turned a one-command restore into a 3.25 h migration, and -5 has the same contradiction", "recommendation": "a mechanical or conflict continuation is Size S and fix-only; new scope goes in a new story; apply to -5 now (about 40 calls, plus a locked-ops recount on the merged head that re-states leg 1's impact)"}
+  ],
+  "informational": [
+    "Brief generator not idempotent: '(to recheck on current next)' repeated once per generation (3x in -4), nested titles, duplicate '## Why it keeps going red' heading in -5",
+    "mode-reads is token matching; open holes: alias import of Alone, alone:bool spacing variants, standalone: bool false positive; proposal: compile Alone::assume out of the library build (check dev-feature resolution first), for #448",
+    "Plants with check-only commands rebuilt the full products (about 400 s each, #10842)",
+    "Unrouted: #10559 realloc growth 192 KiB -> 2 MiB + free 21.6 us vs 114 ns reference (1136 vs 516 instr), measured after HEAP-GROWTH-IN-PLACE landed",
+    "Unrouted: 256 KiB / 1 MiB malloc+free pairs still about 1.42x the reference in time after this chain (103.5 vs 72.9, 106.6 vs 72.2 ns)",
+    "Unrouted: Alloc<'_> token on TryVec/TryBox (1299 uses in 98 files, #10561), brief item 3, has no owed row"
+  ],
+  "refused": ["Bash heredoc (cat > file <<'X' ... X) refused by the no-heredoc hook; used the Write tool instead"],
+  "impact": [
+    {"kind": "none", "what": "review only; no code change", "before": null, "after": null, "unit": null, "measured": false}
+  ]
+}

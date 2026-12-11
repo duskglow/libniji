@@ -458,8 +458,11 @@ fn forward_targets(root: &Path, have: &BTreeSet<String>) -> Result<Vec<(String, 
 }
 
 /// The `--defsym` link options that define `libc.so.6`'s forwarding aliases (SL-SONAMES).
+/// Also [`REALLOC_OWN_NAME`] (D-X.225): the routing word starts closed, as libc.a's `realloc` member
+/// makes it in a static program; local (the version script), absolute, so no relocation and no import.
 fn forward_defsyms(root: &Path, have: &BTreeSet<String>) -> Result<Vec<String>, String> {
-    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).collect())
+    let own = format!("-Wl,--defsym={REALLOC_OWN_NAME}={REALLOC_OWN_VALUE:#x}");
+    Ok(forward_targets(root, have)?.into_iter().map(|(alias, target)| format!("-Wl,--defsym={alias}={target}")).chain(std::iter::once(own)).collect())
 }
 
 /// `libc.so.6`'s exports at `NIJI_PRIVATE` (design §14, D-27.22): what libniji's `ld.so` calls or reads.
@@ -1423,6 +1426,47 @@ pub fn run_so(root: &Path) -> Result<(), String> {
     run_so_as(root, Profile::for_tests())
 }
 
+/// PRECHECK-WASTE-CHECKS: whether this tree's products can be had without a build: [`Have::Built`] when
+/// `target/niji` holds them (its manifest's tag, clean head, toolchain and profile are this tree's, as an import
+/// checks them: a gate run leaves them so), [`Have::Cached`] when `cargo xtask so` would restore them from the
+/// product cache (a copy, seconds) rather than build them (minutes); otherwise why not.
+pub(crate) fn products_current(root: &Path) -> Result<Have, String> {
+    let layout = Layout::from_env()?;
+    let release = root.join("target/niji");
+    let want = crate::import::header(root, build_tag(root), &format!("{} {}", Profile::for_tests().name(), layout.name()));
+    if let Ok(text) = fs::read_to_string(release.join(crate::import::MANIFEST))
+        && let Ok((got, _)) = crate::import::parse_manifest(&text)
+        && crate::import::header_errors(&want, &got).is_empty()
+    {
+        return Ok(Have::Built);
+    }
+    products_cached(root, layout).map(|()| Have::Cached)
+}
+
+/// How [`products_current`] found the products.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Have {
+    Built,
+    Cached,
+}
+
+/// `Ok` when the product cache holds this tree's set. The headers are staged into a scratch directory and the set
+/// key taken there as the build takes it, so nothing in `target/niji` or the cache changes.
+fn products_cached(root: &Path, layout: Layout) -> Result<(), String> {
+    let scratch = root.join("target/waste/probe-release");
+    let _ = fs::remove_dir_all(&scratch);
+    fs::create_dir_all(&scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
+    crate::headers::stage(root, &scratch)?;
+    let env = |k: &str| std::env::var(k).ok();
+    let ctx = crate::so_cache::Ctx::of_process(root, &env, format!("{} {}", Profile::for_tests().name(), layout.name()))?;
+    let present = crate::so_cache::set_present(&ctx, &scratch);
+    let _ = fs::remove_dir_all(&scratch);
+    match present? {
+        true => Ok(()),
+        false => Err("this tree's products are not in the product cache (`cargo xtask so` would build them)".into()),
+    }
+}
+
 /// SO-MUTANT-PRODUCTS: `cargo xtask so --products <set>`, the test profile's build of `set` only ([`run_so_only`]).
 pub fn run_so_products(root: &Path, set: &Products) -> Result<(), String> {
     run_so_only(root, Profile::for_tests(), Some(set))
@@ -1781,8 +1825,17 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
         Layout::Ungrouped => std::path::PathBuf::new(),
         Layout::Traced => crate::hotlists::path("hot-text.list")?,
     };
+    lay_out_archive(root, archive, product, &list, layout)?;
+    let staged = tmp_name(out);
+    finish_staged(root, archive, product, out, &staged)
+}
+
+/// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
+/// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
+/// archive before grouping, with its own list ([`relayout_libc_so`]).
+fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
-    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, &list, &product.join("hot-work"), layout)?;
+    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
@@ -1791,14 +1844,21 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     println!("so: {relro} start-up relro sections in {} (at most {relro_bytes} bytes, from a {}-byte boundary)", crate::startup_ro::RELRO_SECTION, crate::startup_ro::PAGE);
     let edges = exclude_link_edges(archive)?;
     println!("so: {edges} link-edge words excluded from every link output (D-22.16)");
-    check_archive_elf(archive)?;
-    let staged = tmp_name(out);
+    check_archive_elf(archive)
+}
+
+/// The rest of [`finish_archive`]: `archive` (laid out) weakened into `staged` and published as `out`.
+fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged: &Path) -> Result<(usize, usize), String> {
+    let staged = staged.to_path_buf();
     let weak = weaken_archive(archive, &product.join("weaken"), &staged)?;
     // After the weakening pass, which rebuilds the product crate's objects.
     shared_personality_ref(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &staged, &product.join("personality-work"))?;
     // D-22.21: the published archive only (libc.so.6 keeps the form that returns 0).
     static_unwinder_member(root, &staged, &product.join("unwinder-work"))?;
     println!("so: libc.a refers weakly to the unwinder a static program links (D-22.21)");
+    // D-X.225: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
+    static_realloc_member(root, &staged, &product.join("realloc-work"))?;
+    println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.225)");
     // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
@@ -1911,6 +1971,112 @@ fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -> Result<()
     if refs != want {
         return Err(format!("{}: references to the unwinder are {refs:?}, expected only {want:?} (D-22.21)", archive.display()));
     }
+    Ok(())
+}
+
+/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
+/// and the member made from it.
+const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
+const REALLOC_MEMBER: &str = "niji-realloc.o";
+/// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
+/// initial value as its address (crates/boundary/src/caller_alloc.rs `REALLOC_OWN_ADDR`).
+pub const REALLOC_OWN_NAME: &str = "__niji_realloc_own";
+/// Its value, the closed state: heap.rs `REALLOC_OWN_VALUE` (`RESERVE_OPEN + 1`), which
+/// `realloc_own_value_matches_the_heap` keeps equal to this.
+pub const REALLOC_OWN_VALUE: u64 = 0xfff9;
+/// The weak value the static anchors (csys/src/machine/entry.S, `NIJI_STATIC_ANCHOR`) give
+/// [`REALLOC_OWN_NAME`]: all ones, the routed state. It stands when the program defines `realloc`,
+/// so that the link takes no [`REALLOC_MEMBER`].
+const REALLOC_ROUTED_VALUE: i64 = -1;
+
+/// D-X.225: makes a static program's link decide its allocation route. In the published `archive`,
+/// the member defining `realloc` (weak, the Rust crate's) has the definition renamed to the library's
+/// own name `__niji_libc_realloc` (still weak) and so loses `realloc` itself. The rename also moves
+/// that member's own references: the only one allowed is an address load (`R_X86_64_REX_GOTPCRELX`,
+/// `heap::entry_points`, MALLOC_TRACE's caller search, which wants the body a frame runs in, not the
+/// thunk, a `jmp` that leaves no frame); a call (any other relocation type) is an error, as it would
+/// no longer reach a replacement. Every reference to [`REALLOC_OWN_NAME`] is made weak; [`REALLOC_MEMBER`] (`realloc: jmp __niji_libc_realloc`, weak, and
+/// the marker at [`REALLOC_OWN_VALUE`]) is appended. A static link takes it only when the program
+/// leaves `realloc` undefined. Anything else found before or after is an error.
+fn static_realloc_member(root: &Path, archive: &Path, work: &Path) -> Result<(), String> {
+    let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
+    let _ = fs::remove_dir_all(work);
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
+    let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
+        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut w = l.split_whitespace().rev();
+                let (sym, kind) = (w.next()?, w.next()?);
+                Some((l.split(':').nth(1)?.to_string(), kind.to_string(), sym.to_string()))
+            })
+            .collect())
+    };
+    let own = format!("{OWN_PREFIX}realloc");
+    let defined = nm(&["--defined-only"])?;
+    let def: Vec<&(String, String, String)> = defined.iter().filter(|(_, _, s)| s == "realloc").collect();
+    let [(dm, kind, _)] = def.as_slice() else { return Err(format!("{}: members defining realloc: {def:?}, expected one (D-X.225)", archive.display())) };
+    if kind != "W" {
+        return Err(format!("{}: {dm} defines realloc as {kind}, expected weak (D-X.14)", archive.display()));
+    }
+    if let Some((m, _, s)) = defined.iter().find(|(_, _, s)| *s == own || s == REALLOC_OWN_NAME) {
+        return Err(format!("{}: member {m} already defines {s} (D-X.225)", archive.display()));
+    }
+    let refs: BTreeSet<String> = nm(&["--undefined-only"])?.into_iter().filter(|(_, _, s)| s == REALLOC_OWN_NAME).map(|(m, _, _)| m).collect();
+    if refs.is_empty() {
+        return Err(format!("{}: no member refers to {REALLOC_OWN_NAME} (crates/boundary/src/heap.rs RESERVE_LAST)", archive.display()));
+    }
+    let mut change = refs.clone();
+    change.insert(dm.clone());
+    run(Command::new(&ar).current_dir(work).arg("x").arg(archive).args(&change))?;
+    for m in &change {
+        let obj = work.join(m);
+        let mut c = Command::new(&objcopy);
+        if m == dm {
+            if !symbols_of(&obj)?.iter().any(|(n, ty, b, _, _)| n == "realloc" && ty == "FUNC" && b == "WEAK") {
+                return Err(format!("{m}: no weak function realloc"));
+            }
+            // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
+            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let calls: Vec<&str> = text
+                .lines()
+                .filter(|l| l.split_whitespace().nth(2).is_some_and(|v| v.split(['+', '-']).next() == Some("realloc")))
+                .filter(|l| l.split_whitespace().nth(1) != Some("R_X86_64_REX_GOTPCRELX"))
+                .collect();
+            if !out.status.success() || !calls.is_empty() {
+                return Err(format!("{m}: relocations naming realloc other than an address load: {calls:?}: renamed, such a call would no longer reach a replacement (D-X.225)"));
+            }
+            c.arg(format!("--redefine-sym=realloc={own}"));
+        }
+        if refs.contains(m) {
+            c.arg(format!("--weaken-symbol={REALLOC_OWN_NAME}"));
+        }
+        run(c.arg(&obj))?;
+    }
+    run(Command::new(&ar).current_dir(work).arg("r").arg(archive).args(&change))?;
+    run(Command::new(&cc).arg("-c").arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")).arg(root.join(REALLOC_SRC)).arg("-o").arg(work.join(REALLOC_MEMBER)))?;
+    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?;
+    let defined = nm(&["--defined-only"])?;
+    let got = |name: &str| -> Vec<(String, String)> { defined.iter().filter(|(_, _, s)| s == name).map(|(m, k, _)| (m.clone(), k.clone())).collect() };
+    let want = [("realloc", REALLOC_MEMBER, "W"), (own.as_str(), dm.as_str(), "W"), (REALLOC_OWN_NAME, REALLOC_MEMBER, "A")];
+    for (name, m, k) in want {
+        if got(name) != [(m.to_string(), k.to_string())] {
+            return Err(format!("{}: {name} defined as {:?}, expected only in {m} as {k} (D-X.225)", archive.display(), got(name)));
+        }
+    }
+    let undefined = nm(&["--undefined-only"])?;
+    if let Some((m, k, _)) = undefined.iter().find(|(_, k, s)| s == REALLOC_OWN_NAME && k != "w") {
+        return Err(format!("{}: {m} refers to {REALLOC_OWN_NAME} as {k}, expected weak: it would pull {REALLOC_MEMBER} into every link (D-X.225)", archive.display()));
+    }
+    if !undefined.iter().any(|(_, _, s)| s == "realloc") {
+        return Err(format!("{}: no member refers to realloc: {REALLOC_MEMBER} would never be linked (D-X.225)", archive.display()));
+    }
+    let _ = fs::remove_dir_all(work);
     Ok(())
 }
 
@@ -2155,8 +2321,8 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 /// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
 fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
-    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s))) {
-        Some(l) => Err(format!("{} refers to the unwinder: {l} (D-22.21)", so.display())),
+    match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
+        Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
         None => Ok(()),
     }
 }
@@ -2240,6 +2406,7 @@ fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) -> Result<(),
         let o = work.join(name);
         let mut c = Command::new(&cc);
         c.arg("-c").arg("-DNIJI_STATIC_ANCHOR").args(&defines).arg(format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}"));
+        c.arg(format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}"));
         if pie {
             c.arg("-DNIJI_STATIC_PIE");
         }
@@ -2495,6 +2662,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
 
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     // SO-MUTANT-PRODUCTS: the libc chain (steps 1 to 4), its summary lines printed after the placeholders as before.
+    let relink: std::cell::RefCell<Option<LibcRelink>> = std::cell::RefCell::new(None);
     let mut libc_chain = || -> Result<Vec<String>, String> {
         // 1. The archive, with its definitions made overridable (D-X.14).
         let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
@@ -2514,8 +2682,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
         // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only. Exported
         // `.data` objects join it as well: the loader reads each one a program copy-relocates at its start.
-        let exported: BTreeSet<String> = libc_scopes(root)?.into_keys().map(|(s, _)| s).collect();
-        crate::coldbss::move_relocated_data_object(&compat_obj, &exported)?;
+        let scopes = libc_scopes(root)?;
+        crate::coldbss::move_relocated_data_object(&compat_obj, &exported_names(&scopes))?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -2536,13 +2704,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         //    exported binding matches (checked below).
         let so_final = release.join("libc.so.6");
         let so = tmp_name(&so_final);
-        let scopes = libc_scopes(root)?;
         let so_input = product.join("libc-so-input.a");
-        weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
-        // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
-        // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
-        // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
-        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported)?;
+        prepare_libc_so_input(root, &archive, &product, "", &so_input, &scopes)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -2563,8 +2726,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
-            run(Command::new(&cc)
+        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+            let mut c = Command::new(&cc);
+            c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
                 // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
                 // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
@@ -2587,36 +2751,16 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg(owner)
                 .arg("-lgcc")
                 .arg("-o")
-                .arg(out))
+                .arg(out);
+            let args = c.get_args().map(std::ffi::OsStr::to_os_string).collect();
+            run(&mut c)?;
+            Ok(args)
         };
-        link_libc(&owner_obj, &so, &[])?;
-        check_debug_reader_rodata(&so)?;
-        check_valgrind_string_names(&so)?;
-        check_rodata1_anchor(&so, rodata1_align)?;
-        check_read_only_segment(&so)?;
-        check_executable_segment(&so)?;
-        check_relocated_data(&so)?;
-        check_no_link_edge(&so)?;
-        check_no_static_unwinder(&so)?;
-        let symbolic = check_self_binding(&so)?;
-        println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
-        let native =check_native_exports(root, &so)?;
-        let compat_count = check_compat_exports(root, &so, "libc.so.6", &compat)?;
-        let objects = crate::compat_objects::check(root, &so)?;
-        println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
-        println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
-        let bound = check_binding(root, &so)?;
-        println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
-        let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
-        // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
-        // nodes: no versions.tsv rows.
-        let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
-        let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
-        let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
-        let versioned = check_version_sets(root, &so, "libc.so.6", &have, &own_nodes)?;
-        println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
-        let named = name_versioned_defaults(&so)?;
-        println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+        let args = link_libc(&owner_obj, &so, &[])?;
+        let checks = LibcSoChecks { rodata1_align, compat, have };
+        let native = check_libc_so(root, &so, &checks)?;
+        // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).
+        *relink.borrow_mut() = Some(LibcRelink { cc: cc.clone(), args, input: so_input.clone(), out: so.clone(), scopes, checks });
         // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.
         publish(&so, &so_final)?;
         // The opt-in's link-time interface (D-27.29): the same link with the three entries at the
@@ -2710,6 +2854,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     if want(Group::Ld) {
         run_ld(root, &cc, profile, layout)?;
         phases.mark("ld");
+        if layout == Layout::Traced && let Some(r) = relink.borrow().as_ref() {
+            relayout_libc_so(root, profile, r)?;
+            phases.mark("libc-dyn-layout");
+        }
     }
     if want(Group::Tools) {
         run_ldconfig(root, &cc, profile)?;
@@ -2731,6 +2879,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
+    crate::safe_statics::check_products(root, &release)?;
     // SYS-ABI-DT-RELR: every symbol-less node of the reference that libniji honours is defined.
     let empty = crate::empty_versions::check(root, &release)?;
     println!("so: {empty} symbol-less version nodes defined ({})", crate::empty_versions::TABLE);
@@ -2846,6 +2995,195 @@ pub(crate) fn debug_prefix_flags(root: &Path, pwd: Option<&Path>) -> Vec<String>
 /// libc6-dbg carries), while unneeded symbols are still removed.
 const KEEP_DEBUG_SECTIONS: &str = "--keep-section=.debug_*";
 
+/// What libc.so.6's post-link checks need besides the object and the tree ([`check_libc_so`]).
+struct LibcSoChecks {
+    rodata1_align: u64,
+    compat: Vec<crate::compat::Entry>,
+    have: BTreeSet<String>,
+}
+
+/// Every check of a linked libc.so.6, and the `.symtab` names it gains ([`name_versioned_defaults`]): one sequence
+/// for both links of the library ([`relayout_libc_so`]), so a check added for one holds the other. Returns the
+/// number of native exports.
+fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, String> {
+    check_debug_reader_rodata(so)?;
+    check_valgrind_string_names(so)?;
+    check_rodata1_anchor(so, c.rodata1_align)?;
+    check_read_only_segment(so)?;
+    check_executable_segment(so)?;
+    check_relocated_data(so)?;
+    check_no_link_edge(so)?;
+    check_no_static_unwinder(so)?;
+    let symbolic = check_self_binding(so)?;
+    println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
+    let native = check_native_exports(root, so)?;
+    let compat_count = check_compat_exports(root, so, "libc.so.6", &c.compat)?;
+    let objects = crate::compat_objects::check(root, so)?;
+    println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
+    println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
+    let bound = check_binding(root, so)?;
+    println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
+    let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
+    // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
+    // nodes: no versions.tsv rows.
+    let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
+    let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
+    let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
+    let versioned = check_version_sets(root, so, "libc.so.6", &c.have, &own_nodes)?;
+    println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
+    let named = name_versioned_defaults(so)?;
+    println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+    Ok(native)
+}
+
+/// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
+/// input it linked (`input`, replaced in a copy of the arguments), its output path, and what the shared input
+/// preparation ([`prepare_libc_so_input`]) and checks ([`check_libc_so`]) take.
+struct LibcRelink {
+    cc: String,
+    args: Vec<std::ffi::OsString>,
+    input: std::path::PathBuf,
+    out: std::path::PathBuf,
+    scopes: BTreeMap<(String, String), String>,
+    checks: LibcSoChecks,
+}
+
+/// The exported names of `scopes` ([`libc_scopes`]).
+fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<String> {
+    scopes.keys().map(|(s, _)| s.clone()).collect()
+}
+
+/// libc.so.6's link input `input` from a laid-out `archive`, one sequence for both links ([`relayout_libc_so`]):
+/// glibc's WEAK exports weak ([`weaken_names_in_archive`]), then every `.data` object a dynamic relocation writes or
+/// the library exports moved to the written start-up cluster `.data1` (D-X.224; libc.a keeps its layout), with the
+/// `so-only` entries of startup-state.list (getopt's state, D-X.226). `tag` keeps each link's work directories apart.
+fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
+    weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
+    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes), root)?;
+    Ok(())
+}
+
+/// LAYOUT-DYN-TRACE: libc.so.6 laid out from its own list. libc's list comes from static probes only, so the dynamic
+/// start (`start_under_niji_ld`, `__niji_libc_early_init`, ...) and what tools call that no static probe does sat
+/// wherever object order put them. The interpreter's trace step (`tools/hottext/ldso_trace.sh`) also traces
+/// libc.so.6's functions in a dynamic empty main and a tool probe (`libc.dyn.<mode>.names`; the functions run do not
+/// depend on where they are placed, so the libc.so.6 linked from libc's list is traced). From them
+/// [`crate::hottext::so_lists`] writes libc.so.6's list and signatures ([`crate::hottext::SO_LISTS`]); a copy of the
+/// archive before grouping is laid out from them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again
+/// from it with the same arguments, input preparation and checks ([`prepare_libc_so_input`], [`check_libc_so`]).
+/// libc.a keeps libc's list (its layout and contracts do not change).
+fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
+    let product = root.join("target/product");
+    let lists = trace_lists_dir(&product, profile);
+    let read = |p: std::path::PathBuf| fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut runs = Vec::new();
+    for m in crate::hottext::DYN_MODES {
+        runs.push((m, read(lists.join(format!("libc.dyn.{m}.names")))?));
+    }
+    let runs: Vec<(&str, &str)> = runs.iter().map(|(m, t)| (*m, t.as_str())).collect();
+    let (list, sigs, added) = crate::hottext::so_lists(&read(lists.join("hot-text.list"))?, &read(lists.join(crate::bins::SIGNATURES))?, &runs, profile.name())?;
+    let dir = lists.join(crate::hottext::SO_LISTS);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let so_list = dir.join("hot-text.list");
+    fs::write(&so_list, list).map_err(|e| format!("{}: {e}", so_list.display()))?;
+    fs::write(dir.join(crate::bins::SIGNATURES), sigs).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let archive = product.join("libc-so-dyn.a");
+    fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
+    lay_out_archive(root, &archive, &product, &so_list, Layout::Traced)?;
+    let input = product.join("libc-so-dyn-input.a");
+    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
+    let so = tmp_name(&r.out);
+    let args: Vec<std::ffi::OsString> = r.args.iter().map(|a| if *a == *r.input { input.clone().into_os_string() } else if *a == *r.out { so.clone().into_os_string() } else { a.clone() }).collect();
+    run(Command::new(&r.cc).args(&args))?;
+    check_libc_so(root, &so, &r.checks)?;
+    let published = root.join("target/niji/libc.so.6");
+    publish(&so, &published)?;
+    let traced: Vec<&str> = runs.iter().flat_map(|(_, t)| t.lines()).collect();
+    let (held, inside) = check_so_plan(&published, &dir.join(crate::bins::PLAN), &traced)?;
+    println!("so: libc.so.6 laid out with its dynamic traces: {added} keys only they ran (tier dynamic), list and plan in {}", dir.display());
+    println!("so: libc.so.6's hot group holds its own plan: {held} members in plan order, no other function inside; {inside} traced functions, all inside");
+    Ok(())
+}
+
+/// LAYOUT-DYN-TRACE: the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over its
+/// `.symtab`) and holds every function its dynamic traces ran (`traced`); returns the members and traced functions found.
+fn check_so_plan(so: &Path, plan: &Path, traced: &[&str]) -> Result<(usize, usize), String> {
+    let out = Command::new("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf -sW {} failed", so.display()));
+    }
+    let plan_text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
+    so_plan_errors(&String::from_utf8_lossy(&out.stdout), &plan_text, traced).map_err(|e| format!("{}: not laid out from {} (LAYOUT-DYN-TRACE): {e}", so.display(), plan.display()))
+}
+
+/// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
+/// from `readelf -sW` output: each member's function (the plan's section `.text.sorted.h<n>.<name>` or a filler's
+/// `.text.<name>`, found by name among the `.symtab` functions without a version) sits at or after the one before it
+/// in plan order (an alias shares an address), and no other function lies inside the group, from its first member
+/// to the end (address plus the plan's bytes) of its last, outside every member. A library linked from another
+/// plan, or not relinked at all, has members out of order and other functions inside. Each traced name (`traced`,
+/// the dynamic runs' `libc.dyn.<mode>.names`; a version suffix `@...` dropped) that names a function of the library
+/// lies inside a member: an alias or an entry label shares its member's section, so the whole dynamic start the
+/// traces saw is in the group (the layout's purpose). Returns the members found and the traced functions found.
+pub(crate) fn so_plan_errors(readelf: &str, plan: &str, traced: &[&str]) -> Result<(usize, usize), String> {
+    let symtab = readelf.split_once("Symbol table '.symtab'").map(|(_, t)| t).ok_or("no .symtab")?;
+    let mut addr: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut funcs = Vec::new();
+    for f in symtab.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()) {
+        if let [num, value, _, "FUNC", _, _, ndx, name, ..] = f[..]
+            && num.ends_with(':')
+            && ndx != "UND"
+            && !name.contains('@')
+            && let Ok(a) = u64::from_str_radix(value, 16)
+        {
+            addr.entry(name).or_insert(a);
+            funcs.push((a, name));
+        }
+    }
+    let mut spans = Vec::new();
+    // Members of one list key (`.text.sorted.h<n>.`: functions whose names differ only in a `.llvm.<hash>` suffix)
+    // may lie in either order; each lies after every member of the keys before its own (`floor`).
+    let mut floor: Option<(u64, &str)> = None;
+    let mut cur: Option<(u64, &str)> = None;
+    let mut cur_key: Option<&str> = None;
+    for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
+            [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
+            _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
+        };
+        let sorted = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.'));
+        let name = sorted.map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+        let Some(&a) = addr.get(name) else { continue };
+        let key = sorted.map(|(k, _)| k);
+        if key.is_none() || key != cur_key {
+            floor = floor.max(cur);
+            (cur, cur_key) = (None, key);
+        }
+        if let Some((p, pn)) = floor
+            && a < p
+        {
+            return Err(format!("{name} at {a:#x} is before {pn} at {p:#x}, which the plan puts first"));
+        }
+        cur = cur.max(Some((a, name)));
+        spans.push((a, a.saturating_add(bytes)));
+    }
+    let lo = spans.first().ok_or("no member of the plan is a function of the library")?.0;
+    let hi = spans.iter().map(|s| s.1).max().unwrap_or(lo);
+    if let Some((a, n)) = funcs.iter().find(|(a, _)| (lo..hi).contains(a) && !spans.iter().any(|(x, y)| (*x..*y).contains(a))) {
+        return Err(format!("{n} at {a:#x} lies inside the hot group {lo:#x}-{hi:#x} but is no member of its plan"));
+    }
+    let mut inside = std::collections::BTreeSet::new();
+    for t in traced.iter().map(|t| t.split('@').next().unwrap_or(t).trim()).filter(|t| !t.is_empty()) {
+        let Some(&a) = addr.get(t) else { continue };
+        if !spans.iter().any(|(x, y)| (*x..*y).contains(&a)) {
+            return Err(format!("{t} at {a:#x}, which a dynamic trace ran, lies outside every member of the hot group {lo:#x}-{hi:#x}"));
+        }
+        inside.insert(t);
+    }
+    Ok((spans.len(), inside.len()))
+}
+
 fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(), String> {
     use niji_ld::arch::Arch as _;
     let name = niji_ld::arch::Native::INTERP;
@@ -2863,6 +3201,11 @@ fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(),
     for f in [crate::hottext::LDSO_LIST, crate::hottext::LDSO_SIGNATURES] {
         let _ = fs::remove_file(lists.join(f));
     }
+    // LAYOUT-DYN-TRACE: libc.so.6's dynamic traces and own lists come from this build's trace only.
+    for m in crate::hottext::DYN_MODES {
+        let _ = fs::remove_file(lists.join(format!("libc.dyn.{m}.names")));
+    }
+    let _ = fs::remove_dir_all(lists.join(crate::hottext::SO_LISTS));
     if layout == Layout::Traced {
         let (grouped_entry, grouped) = ldso_layout(root, cc, profile, &release, &entry, &archive, &link)?;
         link(&grouped_entry, &grouped, &staged)?;
@@ -3217,7 +3560,7 @@ fn carries_tag(bytes: &[u8], tag: &str) -> bool {
 /// read-only group [`crate::startup_ro::SECTION`]), `ld.so` (local: the tag the loader compares the C library's
 /// with, D-27.22) and the freestanding programs. No crate is compiled with the tag: as a compile input
 /// (`option_env!` in two library crates) it rebuilt every crate under them on any product source change.
-fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
     let name = String::from_utf8_lossy(niji_ld::start::private::BUILD_TAG);
     let bytes: Vec<String> = niji_ld::start::private::tag(tag).iter().map(u8::to_string).collect();
     let src = format!(
@@ -3296,7 +3639,10 @@ pub(crate) fn ldso_config_paths(prefix: &str) -> Vec<String> {
 /// Each of the interpreter's configuration files below `prefix` ([`ldso_config_paths`]) reads as absent
 /// (LDSO-TRACE-PREFIX): the trace reads no host file in either package flavour.
 fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, prefix: &str) -> Result<(), String> {
-    fs::copy(release.join("niji-crt1.o"), tdir.join("niji-crt1.o")).map_err(|e| format!("copy niji-crt1.o: {e}"))?;
+    // LAYOUT-DYN-TRACE: libc_nonshared.a too (the tool probe calls atexit).
+    for f in ["niji-crt1.o", "libc_nonshared.a"] {
+        fs::copy(release.join(f), tdir.join(f)).map_err(|e| format!("copy {f}: {e}"))?;
+    }
     // The programs name libc.so.6 by path (the interpreter takes no libc.so.6 from a run path, #4537).
     let by_path = tdir.join("by-path");
     fs::create_dir_all(&by_path).map_err(|e| format!("{}: {e}", by_path.display()))?;
@@ -4751,6 +5097,38 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
 mod tests {
     use super::*;
 
+    /// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
+    /// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
+    /// plan order (members of one list key in either order), a function inside the group that is no member and a traced function outside every member (its
+    /// version suffix dropped) are each refused, named; a traced name that is no function of the library is skipped.
+    #[test]
+    fn so_plan_errors_hold_the_group_to_its_plan() {
+        let sym = |rows: &[(u64, &str)]| {
+            let mut s = String::from("Symbol table '.dynsym' contains 1 entry:\n     1: 0000000000099000    10 FUNC    GLOBAL DEFAULT   12 a@@GLIBC_2.2.5\n\nSymbol table '.symtab' contains 9 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n");
+            for (i, (at, n)) in rows.iter().enumerate() {
+                s.push_str(&format!("{:6}: {at:016x}    16 FUNC    GLOBAL DEFAULT   12 {n}\n", i + 1));
+            }
+            s.push_str("    40: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND undefined_one\n");
+            s
+        };
+        let plan = "# plan\n0\t.text.sorted.h00000.a\t32\ttrue\n0\t.text.sorted.h00001.b\t16\ttrue\n1\t.text.sorted.h00002.gone\t8\ttool\n1\t.text.c\t64\tcold\n";
+        let good = sym(&[(0x1000, "a"), (0x1000, "a_alias"), (0x1010, "a_inner"), (0x1020, "b"), (0x1040, "c"), (0x5000, "far"), (0x0800, "low"), (0x1000, "a@GLIBC_2.2.5")]);
+        assert_eq!(so_plan_errors(&good, plan, &["a_alias", "b@@GLIBC_2.34", "c", "not_a_function"]), Ok((3, 3)));
+        assert!(so_plan_errors(&good, plan, &["a", "far"]).is_err_and(|e| e.contains("far at 0x5000, which a dynamic trace ran, lies outside")), "{:?}", so_plan_errors(&good, plan, &["far"]));
+        assert!(so_plan_errors(&good, plan, &["low@@GLIBC_2.2.5"]).is_err_and(|e| e.contains("low at 0x800")));
+        let swapped = sym(&[(0x1020, "a"), (0x1000, "b"), (0x1040, "c")]);
+        assert!(so_plan_errors(&swapped, plan, &[]).is_err_and(|e| e.contains("b at 0x1000 is before a")), "{:?}", so_plan_errors(&swapped, plan, &[]));
+        let foreign = sym(&[(0x1000, "a"), (0x1020, "b"), (0x1060, "c"), (0x1038, "stray")]);
+        assert!(so_plan_errors(&foreign, plan, &[]).is_err_and(|e| e.contains("stray at 0x1038 lies inside")), "{:?}", so_plan_errors(&foreign, plan, &[]));
+        assert!(so_plan_errors("no tables", plan, &[]).is_err());
+        // One list key, two functions (names that differ only in a `.llvm.<hash>` suffix): either order holds the plan.
+        let keyed = "0\t.text.sorted.h00000.a\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.1\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.2\t16\ttrue\n0\t.text.sorted.h00002.e\t16\ttrue\n";
+        assert_eq!(so_plan_errors(&sym(&[(0x1000, "a"), (0x1010, "d.llvm.2"), (0x1020, "d.llvm.1"), (0x1030, "e")]), keyed, &[]), Ok((4, 0)));
+        let late = sym(&[(0x1000, "a"), (0x1010, "e"), (0x1020, "d.llvm.1"), (0x1030, "d.llvm.2")]);
+        assert!(so_plan_errors(&late, keyed, &[]).is_err_and(|e| e.contains("e at 0x1010 is before d.llvm.2 at 0x1030")), "{:?}", so_plan_errors(&late, keyed, &[]));
+        assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
+    }
+
     /// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
     /// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes
     /// on what the build then makes; the other commands' directories and their files stay.
@@ -5097,15 +5475,21 @@ mod tests {
         }
         for (name, sym, pie) in STATIC_ANCHORS {
             let target = format!("-DNIJI_START_TARGET={OWN_PREFIX}{sym}");
-            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
+            let routed = format!("-DNIJI_REALLOC_ROUTED={REALLOC_ROUTED_VALUE}");
+            let defs: Vec<&str> = [Some("-DNIJI_STATIC_ANCHOR"), Some(target.as_str()), Some(routed.as_str()), pie.then_some("-DNIJI_STATIC_PIE")].into_iter().flatten().collect();
             let o = asm(entry, &defs, name);
             assert_eq!(check_group_end(&o), Ok(()), "{name}");
             let syms = String::from_utf8_lossy(&Command::new("readelf").arg("-sW").arg(&o).output().unwrap().stdout).into_owned();
-            let defined: Vec<(&str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-                [_, _, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind)),
+            let defined: Vec<(&str, &str, &str)> = syms.lines().filter_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+                [_, value, _, _, bind, _, ndx, n] if ndx != "UND" && matches!(bind, "GLOBAL" | "WEAK") => Some((n, bind, value)),
                 _ => None,
             }).collect();
-            assert_eq!(defined, [(sym, "WEAK")], "{name}: defines its start symbol only, weak");
+            let (marker, start): (Vec<_>, Vec<_>) = defined.into_iter().partition(|d| d.0 == REALLOC_OWN_NAME);
+            assert_eq!(start.iter().map(|d| (d.0, d.1)).collect::<Vec<_>>(), [(sym, "WEAK")], "{name}: defines its start symbol, weak");
+            // D-X.225: the routing marker's fallback, weak and all ones (routed), for a program defining realloc.
+            let all_ones = format!("{:016x}", REALLOC_ROUTED_VALUE as u64);
+            assert_eq!(marker, [(REALLOC_OWN_NAME, "WEAK", all_ones.as_str())], "{name}: the routing marker's fallback");
+            assert_eq!(all_ones, "ffffffffffffffff", "REALLOC_ROUTED_VALUE is the routed state, all ones");
             assert!(syms.contains(&format!("UND {OWN_PREFIX}{sym}")), "{name}: jumps to {OWN_PREFIX}{sym}");
         }
     }
@@ -5365,6 +5749,17 @@ mod tests {
         let line = phase_line("headers-gen", std::time::Duration::from_millis(1500));
         assert_eq!(line, "step: so/headers-gen 1.5s");
         assert_eq!(crate::steptime::parse(&line), Some(("so/headers-gen", 1.5)));
+    }
+
+    #[test]
+    fn realloc_own_value_matches_the_heap() {
+        // D-X.225 (no spec clause; the build's link-time routing marker): the value the link gives
+        // the marker is the one the heap's routing word is built around.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let heap = fs::read_to_string(root.join("crates/boundary/src/heap.rs")).unwrap();
+        let line = heap.lines().find(|l| l.starts_with("const REALLOC_OWN_VALUE: usize = ")).expect("heap.rs REALLOC_OWN_VALUE");
+        let v = line.trim_start_matches("const REALLOC_OWN_VALUE: usize = 0x").trim_end_matches(';');
+        assert_eq!(u64::from_str_radix(v, 16).unwrap(), REALLOC_OWN_VALUE, "{line}");
     }
 
     #[test]

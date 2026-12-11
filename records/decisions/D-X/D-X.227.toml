@@ -1,0 +1,9 @@
+id = "D-X.227"
+section = "x"
+status = "active"
+story = "TRACE-GUARD-CPU-2"
+date = "2026-12-11"
+tests = ["xtask/src/hottext.rs::trace_guard_ends_a_hung_trace_and_never_a_slow_one"]
+body = '''
+**A build-time trace is ended for hanging, never for running on a busy host** (TRACE-GUARD-CPU, TRACE-GUARD-CPU-2; no spec clause: build tooling). `tools/hottext/runner.sh` runs each trace (regen.sh, probe_text.sh, ldso_trace.sh) under `tools/hottext/guard.py` in place of a wall-clock `timeout 900`, which ended a healthy trace when the build host was saturated (a package build failed with rc 124). The guard runs the trace in its own session and watches the CPU time of the session's process tree (the tracer and its inferior, live and reaped): it ends the trace after 180 s of wall time with no CPU gained (blocked), at 600 CPU-s (spinning) or after a 4 h monotonic wall backstop, by killing the whole session; an ended trace exits 124 with the reason as its log's last line. The ceiling's margin: with every trace sharing one CPU, the worst trace took 104.2 CPU-s (fast products, Zen 1) and 24.7 CPU-s (release products, the ones the package build traces, Skylake-SP; fast 31.5 there). With the same products in a scope of a quarter of one CPU, the wall-clock limit failed the run (rc 124 at 1081 s) and the guard completed it (1541 s). The guard's own cost is about 1.3 ms of CPU per second of wall time per trace (Skylake-SP). `HOTTEXT_GUARD_IDLE`, `_CPU`, `_WALL` and `_POLL` set the limits for tests (xtask hottext test `trace_guard_ends_a_hung_trace_and_never_a_slow_one`).
+'''

@@ -1,7 +1,7 @@
 # The trace runner of tools/hottext/regen.sh and probe_text.sh (HOTLIST-REGEN-CHEAP), sourced by both.
 # The caller sets `work` (the trace directory) and `here` (tools/hottext). HOTTEXT_JOBS caps the traces
 # that run at once (default nproc); HOTTEXT_GDB replaces the tracer command (the runner's test in
-# xtask/src/hottext.rs). Every trace writes its own files, so the order of the results never depends on
+# xtask/src/hottext.rs); HOTTEXT_GUARD_* set guard.py's limits. Every trace writes its own files, so the order of the results never depends on
 # which trace ends first.
 hot_jobs_max=${HOTTEXT_JOBS:-$(nproc)}
 
@@ -18,7 +18,9 @@ run_traced() { # <names out> <log> <env assignment>... -- <program> <args...>: s
     while [ "$(jobs -rp | wc -l)" -ge "$hot_jobs_max" ]; do wait -n || true; done
     # The tree's data files (canon_host.sh) when the caller prepared them (canon_prepare).
     # shellcheck disable=SC2086
-    ( rc=0; env "${envs[@]}" HOT_TEXT_REDIRECT="${hot_redirect:-}" HOT_TEXT_OUT="$out" timeout 900 ${HOTTEXT_GDB:-gdb} -nx -batch -x "$here/trace_gdb.py" --args "$@" > "$log" 2>&1 || rc=$?; echo $rc > "$log.rc" ) &
+    # TRACE-GUARD-CPU: guard.py ends a trace that stops making progress (its CPU time stops growing), runs
+    # away (a CPU ceiling) or never ends (a long wall backstop); load alone never ends a trace.
+    ( rc=0; : > "$log"; python3 -B "$here/guard.py" "$log" env "${envs[@]}" HOT_TEXT_REDIRECT="${hot_redirect:-}" HOT_TEXT_OUT="$out" ${HOTTEXT_GDB:-gdb} -nx -batch -x "$here/trace_gdb.py" --args "$@" || rc=$?; echo $rc > "$log.rc" ) &
 }
 
 canon_prepare() { # the tree's data files for this run's traces, in $work/hostdata (canon_host.sh)

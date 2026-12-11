@@ -290,7 +290,7 @@ extern int signgam;
 #if (defined __USE_MISC && __NIJI_CXX < 2) || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)
 # ifndef __NIJI_D_isnan
 #  define __NIJI_D_isnan 1
-extern int isnan (double);
+extern int isnan (double) __attribute__ ((__const__));
 # endif
 #endif
 #if 1
@@ -304,7 +304,7 @@ extern double asin (double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_atan
 #  define __NIJI_D_atan 1
-extern double atan (double) __attribute__ ((__const__)) __NIJI_SIMD;
+extern double atan (double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_atan2
 #  define __NIJI_D_atan2 1
@@ -316,7 +316,7 @@ extern double ceil (double) __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_cos
 #  define __NIJI_D_cos 1
-extern double cos (double) __attribute__ ((__const__)) __NIJI_SIMD;
+extern double cos (double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_cosh
 #  define __NIJI_D_cosh 1
@@ -364,7 +364,7 @@ extern double pow (double, double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_sin
 #  define __NIJI_D_sin 1
-extern double sin (double) __attribute__ ((__const__)) __NIJI_SIMD;
+extern double sin (double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_sinh
 #  define __NIJI_D_sinh 1
@@ -376,11 +376,11 @@ extern double sqrt (double);
 # endif
 # ifndef __NIJI_D_tan
 #  define __NIJI_D_tan 1
-extern double tan (double) __attribute__ ((__const__)) __NIJI_SIMD;
+extern double tan (double) __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_tanh
 #  define __NIJI_D_tanh 1
-extern double tanh (double) __attribute__ ((__const__)) __NIJI_SIMD;
+extern double tanh (double) __NIJI_SIMD;
 # endif
 #endif
 #if __NIJI_ISOC >= 1999
@@ -410,15 +410,15 @@ extern float asinf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_asinh
 #  define __NIJI_D_asinh 1
-extern double asinh (double) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern double asinh (double) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_asinhf
 #  define __NIJI_D_asinhf 1
-extern float asinhf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float asinhf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_asinhl
 #  define __NIJI_D_asinhl 1
-extern long double asinhl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double asinhl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_asinl
 #  define __NIJI_D_asinl 1
@@ -434,7 +434,7 @@ extern long double atan2l (long double, long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_atanf
 #  define __NIJI_D_atanf 1
-extern float atanf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float atanf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_atanh
 #  define __NIJI_D_atanh 1
@@ -450,19 +450,19 @@ extern long double atanhl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_atanl
 #  define __NIJI_D_atanl 1
-extern long double atanl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double atanl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_cbrt
 #  define __NIJI_D_cbrt 1
-extern double cbrt (double) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern double cbrt (double) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_cbrtf
 #  define __NIJI_D_cbrtf 1
-extern float cbrtf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float cbrtf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_cbrtl
 #  define __NIJI_D_cbrtl 1
-extern long double cbrtl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double cbrtl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_ceilf
 #  define __NIJI_D_ceilf 1
@@ -486,7 +486,7 @@ extern long double copysignl (long double, long double) __NIJI_NOTHROW __attribu
 # endif
 # ifndef __NIJI_D_cosf
 #  define __NIJI_D_cosf 1
-extern float cosf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float cosf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_coshf
 #  define __NIJI_D_coshf 1
@@ -498,11 +498,11 @@ extern long double coshl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_cosl
 #  define __NIJI_D_cosl 1
-extern long double cosl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double cosl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_erf
 #  define __NIJI_D_erf 1
-extern double erf (double) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern double erf (double) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_erfc
 #  define __NIJI_D_erfc 1
@@ -518,11 +518,11 @@ extern long double erfcl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_erff
 #  define __NIJI_D_erff 1
-extern float erff (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float erff (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_erfl
 #  define __NIJI_D_erfl 1
-extern long double erfl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double erfl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_exp2
 #  define __NIJI_D_exp2 1
@@ -586,15 +586,15 @@ extern long double floorl (long double) __NIJI_NOTHROW __attribute__ ((__const__
 # endif
 # ifndef __NIJI_D_fma
 #  define __NIJI_D_fma 1
-extern double fma (double, double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double fma (double, double, double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fmaf
 #  define __NIJI_D_fmaf 1
-extern float fmaf (float, float, float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float fmaf (float, float, float) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fmal
 #  define __NIJI_D_fmal 1
-extern long double fmal (long double, long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double fmal (long double, long double, long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_fmax
 #  define __NIJI_D_fmax 1
@@ -790,27 +790,27 @@ extern long double modfl (long double, long double *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nan
 #  define __NIJI_D_nan 1
-extern double nan (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nan (const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nanf
 #  define __NIJI_D_nanf 1
-extern float nanf (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float nanf (const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nanl
 #  define __NIJI_D_nanl 1
-extern long double nanl (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double nanl (const char *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nearbyint
 #  define __NIJI_D_nearbyint 1
-extern double nearbyint (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nearbyint (double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nearbyintf
 #  define __NIJI_D_nearbyintf 1
-extern float nearbyintf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float nearbyintf (float) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nearbyintl
 #  define __NIJI_D_nearbyintl 1
-extern long double nearbyintl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double nearbyintl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_nextafter
 #  define __NIJI_D_nextafter 1
@@ -870,15 +870,15 @@ extern long double remquol (long double, long double, int *) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_rint
 #  define __NIJI_D_rint 1
-extern double rint (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double rint (double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_rintf
 #  define __NIJI_D_rintf 1
-extern float rintf (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float rintf (float) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_rintl
 #  define __NIJI_D_rintl 1
-extern long double rintl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double rintl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_round
 #  define __NIJI_D_round 1
@@ -918,7 +918,7 @@ extern long double scalbnl (long double, int) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sinf
 #  define __NIJI_D_sinf 1
-extern float sinf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float sinf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_sinhf
 #  define __NIJI_D_sinhf 1
@@ -930,7 +930,7 @@ extern long double sinhl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sinl
 #  define __NIJI_D_sinl 1
-extern long double sinl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double sinl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_sqrtf
 #  define __NIJI_D_sqrtf 1
@@ -942,19 +942,19 @@ extern long double sqrtl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tanf
 #  define __NIJI_D_tanf 1
-extern float tanf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float tanf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_tanhf
 #  define __NIJI_D_tanhf 1
-extern float tanhf (float) __NIJI_NOTHROW __attribute__ ((__const__)) __NIJI_SIMD;
+extern float tanhf (float) __NIJI_NOTHROW __NIJI_SIMD;
 # endif
 # ifndef __NIJI_D_tanhl
 #  define __NIJI_D_tanhl 1
-extern long double tanhl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double tanhl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tanl
 #  define __NIJI_D_tanl 1
-extern long double tanl (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double tanl (long double) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_tgamma
 #  define __NIJI_D_tgamma 1
@@ -1443,39 +1443,39 @@ extern long double asinf64x (long double) __NIJI_NOTHROW;
 # ifndef __NIJI_D_asinhf128
 #  define __NIJI_D_asinhf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 asinhf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 asinhf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_asinhf32
 #  define __NIJI_D_asinhf32 1
 #  if __NIJI_FLOATN
-extern _Float32 asinhf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 asinhf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float asinhf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float asinhf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_asinhf32x
 #  define __NIJI_D_asinhf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x asinhf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x asinhf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double asinhf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double asinhf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_asinhf64
 #  define __NIJI_D_asinhf64 1
 #  if __NIJI_FLOATN
-extern _Float64 asinhf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 asinhf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double asinhf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double asinhf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_asinhf64x
 #  define __NIJI_D_asinhf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x asinhf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x asinhf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double asinhf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double asinhf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atan2f128
@@ -1519,39 +1519,39 @@ extern long double atan2f64x (long double, long double) __NIJI_NOTHROW;
 # ifndef __NIJI_D_atanf128
 #  define __NIJI_D_atanf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 atanf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 atanf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atanf32
 #  define __NIJI_D_atanf32 1
 #  if __NIJI_FLOATN
-extern _Float32 atanf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 atanf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float atanf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float atanf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atanf32x
 #  define __NIJI_D_atanf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x atanf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x atanf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double atanf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double atanf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atanf64
 #  define __NIJI_D_atanf64 1
 #  if __NIJI_FLOATN
-extern _Float64 atanf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 atanf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double atanf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double atanf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atanf64x
 #  define __NIJI_D_atanf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x atanf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x atanf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double atanf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double atanf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_atanhf128
@@ -1633,39 +1633,39 @@ extern int canonicalizef64x (long double *, const long double *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_cbrtf128
 #  define __NIJI_D_cbrtf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 cbrtf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 cbrtf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cbrtf32
 #  define __NIJI_D_cbrtf32 1
 #  if __NIJI_FLOATN
-extern _Float32 cbrtf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 cbrtf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float cbrtf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float cbrtf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cbrtf32x
 #  define __NIJI_D_cbrtf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x cbrtf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x cbrtf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double cbrtf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double cbrtf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cbrtf64
 #  define __NIJI_D_cbrtf64 1
 #  if __NIJI_FLOATN
-extern _Float64 cbrtf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 cbrtf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double cbrtf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double cbrtf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cbrtf64x
 #  define __NIJI_D_cbrtf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x cbrtf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x cbrtf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double cbrtf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double cbrtf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_ceilf128
@@ -1747,39 +1747,39 @@ extern long double copysignf64x (long double, long double) __NIJI_NOTHROW __attr
 # ifndef __NIJI_D_cosf128
 #  define __NIJI_D_cosf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 cosf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 cosf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cosf32
 #  define __NIJI_D_cosf32 1
 #  if __NIJI_FLOATN
-extern _Float32 cosf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 cosf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float cosf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float cosf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cosf32x
 #  define __NIJI_D_cosf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x cosf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x cosf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double cosf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double cosf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cosf64
 #  define __NIJI_D_cosf64 1
 #  if __NIJI_FLOATN
-extern _Float64 cosf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 cosf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double cosf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double cosf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_cosf64x
 #  define __NIJI_D_cosf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x cosf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x cosf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double cosf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double cosf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_coshf128
@@ -1861,39 +1861,39 @@ extern long double erfcf64x (long double) __NIJI_NOTHROW;
 # ifndef __NIJI_D_erff128
 #  define __NIJI_D_erff128 1
 #  if __NIJI_FLOAT128
-extern _Float128 erff128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 erff128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_erff32
 #  define __NIJI_D_erff32 1
 #  if __NIJI_FLOATN
-extern _Float32 erff32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 erff32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float erff32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float erff32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_erff32x
 #  define __NIJI_D_erff32x 1
 #  if __NIJI_FLOATN
-extern _Float32x erff32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x erff32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double erff32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double erff32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_erff64
 #  define __NIJI_D_erff64 1
 #  if __NIJI_FLOATN
-extern _Float64 erff64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 erff64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double erff64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double erff64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_erff64x
 #  define __NIJI_D_erff64x 1
 #  if __NIJI_FLOATN
-extern _Float64x erff64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x erff64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double erff64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double erff64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_exp10f128
@@ -2597,39 +2597,39 @@ extern long double floorf64x (long double) __NIJI_NOTHROW __attribute__ ((__cons
 # ifndef __NIJI_D_fmaf128
 #  define __NIJI_D_fmaf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 fmaf128 (_Float128, _Float128, _Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 fmaf128 (_Float128, _Float128, _Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fmaf32
 #  define __NIJI_D_fmaf32 1
 #  if __NIJI_FLOATN
-extern _Float32 fmaf32 (_Float32, _Float32, _Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 fmaf32 (_Float32, _Float32, _Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float fmaf32 (float, float, float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float fmaf32 (float, float, float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fmaf32x
 #  define __NIJI_D_fmaf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x fmaf32x (_Float32x, _Float32x, _Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x fmaf32x (_Float32x, _Float32x, _Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double fmaf32x (double, double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double fmaf32x (double, double, double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fmaf64
 #  define __NIJI_D_fmaf64 1
 #  if __NIJI_FLOATN
-extern _Float64 fmaf64 (_Float64, _Float64, _Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 fmaf64 (_Float64, _Float64, _Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double fmaf64 (double, double, double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double fmaf64 (double, double, double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fmaf64x
 #  define __NIJI_D_fmaf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x fmaf64x (_Float64x, _Float64x, _Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x fmaf64x (_Float64x, _Float64x, _Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double fmaf64x (long double, long double, long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double fmaf64x (long double, long double, long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_fmaxf128
@@ -4039,77 +4039,77 @@ extern long double modff64x (long double, long double *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_nanf128
 #  define __NIJI_D_nanf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 nanf128 (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 nanf128 (const char *) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nanf32
 #  define __NIJI_D_nanf32 1
 #  if __NIJI_FLOATN
-extern _Float32 nanf32 (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 nanf32 (const char *) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float nanf32 (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float nanf32 (const char *) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nanf32x
 #  define __NIJI_D_nanf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x nanf32x (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x nanf32x (const char *) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double nanf32x (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nanf32x (const char *) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nanf64
 #  define __NIJI_D_nanf64 1
 #  if __NIJI_FLOATN
-extern _Float64 nanf64 (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 nanf64 (const char *) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double nanf64 (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nanf64 (const char *) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nanf64x
 #  define __NIJI_D_nanf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x nanf64x (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x nanf64x (const char *) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double nanf64x (const char *) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double nanf64x (const char *) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nearbyintf128
 #  define __NIJI_D_nearbyintf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 nearbyintf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 nearbyintf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nearbyintf32
 #  define __NIJI_D_nearbyintf32 1
 #  if __NIJI_FLOATN
-extern _Float32 nearbyintf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 nearbyintf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float nearbyintf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float nearbyintf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nearbyintf32x
 #  define __NIJI_D_nearbyintf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x nearbyintf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x nearbyintf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double nearbyintf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nearbyintf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nearbyintf64
 #  define __NIJI_D_nearbyintf64 1
 #  if __NIJI_FLOATN
-extern _Float64 nearbyintf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 nearbyintf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double nearbyintf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double nearbyintf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nearbyintf64x
 #  define __NIJI_D_nearbyintf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x nearbyintf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x nearbyintf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double nearbyintf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double nearbyintf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_nextafterf128
@@ -4343,39 +4343,39 @@ extern long double remquof64x (long double, long double, int *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_rintf128
 #  define __NIJI_D_rintf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 rintf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 rintf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_rintf32
 #  define __NIJI_D_rintf32 1
 #  if __NIJI_FLOATN
-extern _Float32 rintf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 rintf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float rintf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float rintf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_rintf32x
 #  define __NIJI_D_rintf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x rintf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x rintf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double rintf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double rintf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_rintf64
 #  define __NIJI_D_rintf64 1
 #  if __NIJI_FLOATN
-extern _Float64 rintf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 rintf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double rintf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double rintf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_rintf64x
 #  define __NIJI_D_rintf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x rintf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x rintf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double rintf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double rintf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_roundevenf128
@@ -4683,39 +4683,39 @@ extern void sincosl (long double, long double *, long double *) __NIJI_NOTHROW;
 # ifndef __NIJI_D_sinf128
 #  define __NIJI_D_sinf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 sinf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 sinf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_sinf32
 #  define __NIJI_D_sinf32 1
 #  if __NIJI_FLOATN
-extern _Float32 sinf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 sinf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float sinf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float sinf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_sinf32x
 #  define __NIJI_D_sinf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x sinf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x sinf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double sinf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double sinf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_sinf64
 #  define __NIJI_D_sinf64 1
 #  if __NIJI_FLOATN
-extern _Float64 sinf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 sinf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double sinf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double sinf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_sinf64x
 #  define __NIJI_D_sinf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x sinf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x sinf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double sinf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double sinf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_sinhf128
@@ -4797,77 +4797,77 @@ extern long double sqrtf64x (long double) __NIJI_NOTHROW;
 # ifndef __NIJI_D_tanf128
 #  define __NIJI_D_tanf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 tanf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 tanf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanf32
 #  define __NIJI_D_tanf32 1
 #  if __NIJI_FLOATN
-extern _Float32 tanf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 tanf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float tanf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float tanf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanf32x
 #  define __NIJI_D_tanf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x tanf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x tanf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double tanf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double tanf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanf64
 #  define __NIJI_D_tanf64 1
 #  if __NIJI_FLOATN
-extern _Float64 tanf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 tanf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double tanf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double tanf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanf64x
 #  define __NIJI_D_tanf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x tanf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x tanf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double tanf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double tanf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanhf128
 #  define __NIJI_D_tanhf128 1
 #  if __NIJI_FLOAT128
-extern _Float128 tanhf128 (_Float128) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float128 tanhf128 (_Float128) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanhf32
 #  define __NIJI_D_tanhf32 1
 #  if __NIJI_FLOATN
-extern _Float32 tanhf32 (_Float32) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32 tanhf32 (_Float32) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern float tanhf32 (float) __NIJI_NOTHROW __attribute__ ((__const__));
+extern float tanhf32 (float) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanhf32x
 #  define __NIJI_D_tanhf32x 1
 #  if __NIJI_FLOATN
-extern _Float32x tanhf32x (_Float32x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float32x tanhf32x (_Float32x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double tanhf32x (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double tanhf32x (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanhf64
 #  define __NIJI_D_tanhf64 1
 #  if __NIJI_FLOATN
-extern _Float64 tanhf64 (_Float64) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64 tanhf64 (_Float64) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern double tanhf64 (double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern double tanhf64 (double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tanhf64x
 #  define __NIJI_D_tanhf64x 1
 #  if __NIJI_FLOATN
-extern _Float64x tanhf64x (_Float64x) __NIJI_NOTHROW __attribute__ ((__const__));
+extern _Float64x tanhf64x (_Float64x) __NIJI_NOTHROW;
 #  elif !defined __cplusplus
-extern long double tanhf64x (long double) __NIJI_NOTHROW __attribute__ ((__const__));
+extern long double tanhf64x (long double) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_tgammaf128
@@ -5354,7 +5354,7 @@ extern long double ynl (int, long double) __NIJI_NOTHROW;
 #if defined __USE_MISC && __NIJI_CXX < 2
 # ifndef __NIJI_D_isinf
 #  define __NIJI_D_isinf 1
-extern int isinf (double);
+extern int isinf (double) __attribute__ ((__const__));
 # endif
 #endif
 #if defined __USE_MISC || (__NIJI_POSIX < 200112 && __NIJI_XSI >= 400)

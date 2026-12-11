@@ -34,7 +34,7 @@ documented ulp bound (x87 `long double` is judged in cycles), and that move upda
 change. No row has a compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results
 for a marginal speed gain is not offered. This is the recorded reason not to take a `COMPAT-N` id for these rows.
 
-Differences of behaviour, recorded in `crates/math/tests/exact_products.rs` (the differential test
+Differences of behaviour, recorded in `crates/products/tests/math/exact_products.rs` (the differential test
 of every exact and correctly rounded function, all formats, `spec/behaviour/libm-exact.md`):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -42,7 +42,7 @@ of every exact and correctly rounded function, all formats, `spec/behaviour/libm
 @rows libm-exact: case libniji glibc decision
 
 The elementary functions of `float` and `double` (milestone 2), recorded in
-`crates/math/tests/elem_products.rs` (special and boundary operands in every rounding direction,
+`crates/products/tests/math/elem_products.rs` (special and boundary operands in every rounding direction,
 `spec/behaviour/libm-elem.md`; every line where the two differ is checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -50,7 +50,7 @@ The elementary functions of `float` and `double` (milestone 2), recorded in
 @rows libm-elem: case libniji glibc decision
 
 The elementary functions of `long double` (milestone 5a), recorded in
-`crates/math/tests/elem_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/elem_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-elem-ld.md`; every differing line checked against the
 oracle):
 
@@ -59,7 +59,7 @@ oracle):
 @rows libm-elem-ld: case libniji glibc decision
 
 The special functions of `float` and `double` (milestone 3), recorded in
-`crates/math/tests/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
+`crates/products/tests/math/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
 checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -67,7 +67,7 @@ checked against the oracle):
 @rows libm-special: case libniji glibc decision
 
 The special functions of `long double` (milestone 5b), recorded in
-`crates/math/tests/special_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/special_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-special-ld.md`; every differing line checked against
 the oracle):
 
@@ -98,7 +98,7 @@ The functions of `_Float128` (elementary and special; measurements in the accura
 @rows libm-float128: case libniji glibc decision
 
 The complex functions of `float` and `double` (milestone 4a), recorded in
-`crates/math/tests/complex_products.rs` (special and boundary parts in every rounding
+`crates/products/tests/math/complex_products.rs` (special and boundary parts in every rounding
 direction and a random sample, `spec/behaviour/libm-complex.md`; every differing line checked
 against the oracle):
 

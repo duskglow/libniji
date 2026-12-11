@@ -11,7 +11,7 @@ Black-box observations of glibc 2.39 (Ubuntu 24.04, x86_64), made for Track M mi
 signalling NaNs, domain edges, the overflow and underflow thresholds, huge trigonometric
 arguments and the Annex F tables of `pow` and `atan2`, in every rounding direction, each with
 the result's bits, the flags raised and `errno`). The same program is the differential test
-`crates/math/tests/elem_products.rs`, which checks every line where libniji differs against the
+`crates/products/tests/math/elem_products.rs`, which checks every line where libniji differs against the
 project's oracle (`crates/mathtools`). Interior accuracy is measured separately
 (`cargo xtask mathcmp`, `docs/libm-accuracy.tsv`).
 

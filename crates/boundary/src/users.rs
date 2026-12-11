@@ -27,7 +27,6 @@ use niji_abi::pack::{self, Packer};
 use niji_kernel::errno::KResult;
 use niji_kernel::fd::Fd;
 use niji_kernel::ops::TcSet;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_RDWR};
 use niji_legacy::accounting::{self as acct, UTMP_DB};
@@ -910,7 +909,7 @@ pub fn getpass(prompt: KResult<&[u8]>) -> KResult<usize> {
     let prompt = prompt?;
     let _g = PASS_LOCK.lock(&CSys);
     let limit = pass_limit();
-    let line = match KStr::from_nul_terminated(b"/dev/tty\0").and_then(|p| CSys.openat(Fd::CWD, p, O_RDWR | O_NOCTTY | O_CLOEXEC, 0)) {
+    let line = match CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/tty"), O_RDWR | O_NOCTTY | O_CLOEXEC, 0) {
         Ok(tty) => {
             let (line, quiet) = without_echo(tty, || {
                 write_all(tty, prompt)?;

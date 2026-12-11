@@ -1,0 +1,10 @@
+id = "D-X.226"
+section = "x"
+status = "active"
+amends = ["D-X.224"]
+story = "GETOPT-STATE-SO-PAGE"
+date = "2026-12-10"
+tests = ["xtask/src/coldbss.rs::so_only_entries_join_the_library_pass_only"]
+body = '''
+**getopt's state joins libc.so.6's written start-up cluster, in the shared library only, through `so-only` entries of `crates/libc-so/startup-state.list`** (GETOPT-STATE-SO-PAGE, 2026-12-10; amends D-X.224; layout only, no symbol, ABI or behaviour change; libc.a unchanged). An entry ending with `so-only` is skipped by the pass that moves the declared state in the archive both libraries are built from (`move_startup_state`) and renamed to `.data1` by libc.so.6's own pass over `libc-so-input.a` (`move_relocated_data`), which reads the list itself, so no caller can leave it out; an entry that names no section is a build error, as for every entry. getopt's nine statics (`niji_boundary::options`: LOCK, NEXT, CURSOR, FIRST, LAST, ENDED, OPTOPT, STARTED, POSIXLY) are the first such entries. Why: after D-X.224 a dynamic `ls --version` still faulted one `.data` page of libc.so.6 that only the first `getopt_long` writes; moving NEXT alone did not free it (measured: ls 86 faults either way, FIRST and LAST share the page), so the whole state moves. Declaring it for both libraries (97bcf1cc4, reverted) grew the static probe's `.data1+.bss` bin past its pages, and static programs gain nothing from it there. Options weighed: (A) a second list file for libc.so.6, rejected: two places to declare start-up state; (B) first-call state keyed by a trace of the dynamic probes, rejected: D-X.70 keeps placement off traces; (C) a marker on the one list, adopted.
+'''

@@ -10,8 +10,7 @@ use niji_kernel::path::{KStr, PATH_MAX};
 
 /// Run the search over `path` for `name`, failing every candidate with `fail(candidate)`;
 /// the candidates in order (with their terminators) and the result.
-fn run(name: &[u8], path: &[u8], mut fail: impl FnMut(&[u8]) -> Errno) -> (Vec<Vec<u8>>, Errno) {
-    let name = KStr::from_nul_terminated(name).unwrap();
+fn run(name: KStr<'_>, path: &[u8], mut fail: impl FnMut(&[u8]) -> Errno) -> (Vec<Vec<u8>>, Errno) {
     let mut seen = Vec::new();
     let mut exec = |c: KStr<'_>| {
         seen.push(c.with_nul().to_vec());
@@ -26,7 +25,7 @@ fn candidates_are_exact_after_longer_ones() {
     // Trace: no clause ID (§18.3 is not parsed into spec/clauses.tsv); D-18.2.
     let long = format!("/nonexistent/{}", "m".repeat(240));
     let path = format!("{long}:/b::/usr/bin");
-    let (seen, e) = run(b"prog\0", path.as_bytes(), |_| Errno::ENOENT);
+    let (seen, e) = run(niji_kernel::kpath!("prog"), path.as_bytes(), |_| Errno::ENOENT);
     let want: Vec<Vec<u8>> = vec![format!("{long}/prog\0").into_bytes(), b"/b/prog\0".to_vec(), b"prog\0".to_vec(), b"/usr/bin/prog\0".to_vec()];
     assert_eq!(seen, want);
     assert_eq!(e, Errno::ENOENT);
@@ -38,7 +37,7 @@ fn long_path_tries_every_element_and_remembers_eacces() {
     let mut dirs: Vec<String> = (0..200).map(|k| format!("/nonexistent/stress/dir{k:03}")).collect();
     dirs.insert(7, "/noexec".to_string());
     let path = dirs.join(":");
-    let (seen, e) = run(b"cbench-no-such-command\0", path.as_bytes(), |c| if c.starts_with(b"/noexec/") { Errno::EACCES } else { Errno::ENOENT });
+    let (seen, e) = run(niji_kernel::kpath!("cbench-no-such-command"), path.as_bytes(), |c| if c.starts_with(b"/noexec/") { Errno::EACCES } else { Errno::ENOENT });
     assert_eq!(seen.len(), 201);
     for (c, d) in seen.iter().zip(&dirs) {
         assert_eq!(c, &format!("{d}/cbench-no-such-command\0").into_bytes());
@@ -73,7 +72,7 @@ fn split_matches_a_plain_split_at_every_length() {
             let a: Vec<u8> = (0..i).map(|k| fill[(k + j) % fill.len()]).collect();
             let b: Vec<u8> = (0..j).map(|k| fill[(k * 3 + i) % fill.len()]).collect();
             for path in [[&a[..], b":", &b[..]].concat(), [b":", &a[..], b":", &b[..], b":"].concat()] {
-                let (seen, e) = run(b"prog\0", &path, |_| Errno::ENOENT);
+                let (seen, e) = run(niji_kernel::kpath!("prog"), &path, |_| Errno::ENOENT);
                 assert_eq!(seen, model(b"prog", &path), "path {path:?}");
                 assert_eq!(e, Errno::ENOENT);
             }
@@ -87,7 +86,7 @@ fn nul_in_an_element_stops_with_einval() {
     // caller can pass one (a C `PATH` ends at its first NUL); the element is never tried. The
     // NUL sits in the word-wise part of the scan in one case and in the byte-wise tail in another.
     for path in [&b"/a:/b\0c:/d"[..], b"/a:/bbbbbbbbbbbbbbbbb\0:/d", b"/a:/bbbbbbbbbb\0bbbbbbbbbbbb:/d", b"/a:\0"] {
-        let (seen, e) = run(b"prog\0", path, |_| Errno::ENOENT);
+        let (seen, e) = run(niji_kernel::kpath!("prog"), path, |_| Errno::ENOENT);
         assert_eq!(seen, vec![b"/a/prog\0".to_vec()], "path {path:?}");
         assert_eq!(e, Errno::EINVAL);
     }
@@ -98,15 +97,15 @@ fn candidates_up_to_path_max_and_one_past() {
     // Trace: no clause ID (§18.3 is not parsed into spec/clauses.tsv); D-18.2. A candidate with
     // its terminator may fill PATH_MAX exactly; one byte more is ENAMETOOLONG, which ends the search.
     let name = |n: usize| [vec![b'n'; n], vec![0]].concat();
-    let (seen, e) = run(&name(PATH_MAX - 1), b":/x", |_| Errno::ENOENT);
+    let (seen, e) = run(KStr::from_nul_terminated(&name(PATH_MAX - 1)).unwrap(), b":/x", |_| Errno::ENOENT);
     assert_eq!(seen, vec![name(PATH_MAX - 1)]);
     assert_eq!(e, Errno::ENAMETOOLONG);
-    let (seen, e) = run(&name(PATH_MAX), b":/x", |_| Errno::ENOENT);
+    let (seen, e) = run(KStr::from_nul_terminated(&name(PATH_MAX)).unwrap(), b":/x", |_| Errno::ENOENT);
     assert!(seen.is_empty());
     assert_eq!(e, Errno::ENAMETOOLONG);
     let dir = format!("/{}", "d".repeat(PATH_MAX - 10));
     let fits = format!("{dir}:{dir}d:/y");
-    let (seen, e) = run(&name(PATH_MAX - dir.len() - 2), fits.as_bytes(), |_| Errno::ENOENT);
+    let (seen, e) = run(KStr::from_nul_terminated(&name(PATH_MAX - dir.len() - 2)).unwrap(),fits.as_bytes(), |_| Errno::ENOENT);
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].len(), PATH_MAX);
     assert_eq!(e, Errno::ENAMETOOLONG);
