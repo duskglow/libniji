@@ -73,7 +73,10 @@ leg-2 head by the rule above); `bench/tests.rs` an xtask tool module (unchanged)
 
 ## Exact next step
 
-None for the split: it should land. Then the items under Later, one per story.
+Ruling #10754 first: the branch conflicts with next 07bdbe9f9 (train at 06:31Z added a `waste` row to
+`XTASK_TOOLS` in `affected.rs`; it belongs in `affected/classify.rs`; so.rs +44 auto-merges, check its hunks sit in
+the right module). If a merge is allowed: merge origin/next, move the row, clippy, static, direct gate. Then the
+items under Later, one per story.
 
 ## Later
 
