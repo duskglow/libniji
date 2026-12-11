@@ -2,15 +2,25 @@
 //!
 //! An [`Alloc`] is a zero-sized token that each heap entry handing out or moving a block takes
 //! (`Heap::alloc`, `alloc_fast`, `alloc_group`, `alloc_slow`, `alloc_secure`, `resize`,
-//! `resize_held`), and so does every function that calls one. The compiler guarantees only this:
-//! code holding neither an `Alloc` nor a legacy allocation context (`Ctx`) cannot call those
-//! entries. It does not keep code from allocating. The global allocator (`TryVec`, `TryBox`)
-//! needs no token, and neither do boundary's public `heap::CTX` (its token field is public)
-//! or `rust_alloc`. Nothing static keeps library code in a `fork` child from allocating: the
-//! `fork-child-alloc` static check reads only test children (crates/*/tests). The
-//! async-signal-safe entries are checked at run time (crates/core/tests/as_safety.rs).
-//! The token is made only in `boundary/src/heap.rs`: the `alloc-grant` static check rejects
-//! [`Alloc::assume`] anywhere else in the library sources. Every token made so far is `'static`.
+//! `resize_held`), and so does every function that calls one, including boundary's heap
+//! functions (`c_malloc` and the rest of the malloc family, `rust_alloc`, `heap::ctx`). The
+//! legacy allocation context (`Ctx`) carries one in a field private to its crate, so making one
+//! takes a token; boundary's contexts are private statics of its heap module.
+//!
+//! The token is made only in `boundary/src/heap.rs`; outside it, only `heap::grant()` hands one
+//! out, and the `alloc-grant` static check allows that call only in an exported entry whose C
+//! contract lets it allocate (not an async-signal-safe entry, `fork`, `_Fork`, `vfork` or the
+//! loader) and at the listed sites of library-started threads and first-use setup. Code below
+//! an entry gets the token as a parameter, so a `fork` child's resets, a signal handler's path
+//! and the loader, which no caller hands one, cannot call the heap entries: that does not
+//! compile.
+//!
+//! Two paths still allocate without a token: the Rust global allocator (`Vec`, `Box`, `String`,
+//! `TryVec`, `TryBox`; `GlobalAlloc` takes no argument for it), and boundary's
+//! `caller_alloc::{malloc, calloc, realloc}`, which call the C symbol `malloc` so that a
+//! replacement allocator is used. In the contexts that must not allocate these are not checked
+//! statically; the async-signal-safe entries are checked at run time
+//! (crates/core/tests/as_safety.rs). Every token made so far is `'static`.
 
 use core::marker::PhantomData;
 

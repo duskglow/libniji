@@ -188,6 +188,8 @@ pub(crate) fn reallocarray(al: Alloc<'_>, addr: usize, k: usize, n: usize) -> KR
     }
     #[cfg(feature = "export")]
     {
+        // The token is the caller's right to allocate; the replaceable symbol needs no value.
+        let _ = al;
         reallocarray_by_symbol(addr, k, n)
     }
 }
