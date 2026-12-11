@@ -44,10 +44,24 @@ As leg 4 (splitter, aliases, clusters, window bins, `keys.py stable()`), plus th
 Legs 1-4 (see git log and D-X.242); leg 4's review fixes (SHF_LINK_ORDER links, merged-string fixture, plants).
 Leg 5: the weak-reference fix above; fixcheck2 green; mei kitcounts read (table above).
 
+## Jobs on the final code head 6ac766e30 (later commits: handoff and report only)
+
+- shiki gate3 (`affected --run`) green; plants5 6 of 6 caught (`handoff/STATIC-ARCHIVE-SPLIT-2-plants.txt`);
+  fixcheck2 (targeted tests, same code but for the type aliases) green.
+- mei dyncounts2 (dynamic release kit, 30 workloads): `wl_verdict: PASS`; 10 workloads +1 page fault against base
+  (wc 270 -> 271, md5sum, bash-loop, gawk x4, tar-tv, make-n, pipe-mix). The only libc.so.6 change is the run-first
+  order inside window bins (D-X.242): likely cause, not isolated. RULING asked (accept, fix forward).
+- shiki sec9 (`sec9.sh`: `cargo xtask test`, release `so`, hot_text_products, `sizes.sh`): see the hand-back.
+- Superseded: gate1/gate2 (clippy type_complexity), plants3/plants4, fixcheck (libm.a pulled the allocator),
+  dyncounts (older head, restarted), kitcounts (code 717c3fc2d; its static sizes table is above).
+
+## Ruling #11308 (in force)
+
+Land as a measured step; the 2 % bar moves to the next design step (split the C members, keep cluster order without
+one merged member), briefed after landing: do not start it here. Pull chains recorded in STATIC-LINK-PULL-DESIGN L1.
+
 ## Open / next step
 
-1. Jobs on the final head (shiki): gate2 (`affected --run`), plants4 (6 plants), then `sec9.sh` (`cargo xtask test`,
-   release `so`, hot_text_products, `sizes.sh 8504ae85...`) as `static-archive-split-2-sec9` with `gate 32G`.
-2. hot_text_products WARN (#11202): fast BASE vs NEW first localtime_r 34 vs 36 faults; compare release numbers
-   (basehot-rel vs sec9's hot_text_products) before calling it a cost.
-3. The ruling on #11308 (land as a gain over the default link, or hold for the cluster/C-member steps).
+1. If sec9 is red: read `~/logs/static-archive-split-2-sec9.log` on shiki (`sec9:` lines name the failing step).
+2. hot_text_products WARN (#11202): fast BASE vs NEW first localtime_r 34 vs 36 faults; compare the release numbers
+   (basehot-rel vs sec9) before calling it a cost.

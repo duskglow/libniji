@@ -6,9 +6,9 @@ merge-proxy-at-start | xtask/src/arsplit.rs | lit:.m"), at, 0, None)); ==> .m"),
 same-member-merge | xtask/src/arsplit.rs | lit:if merge_place(q, s) { ==> if merge_place(q, s) && q.sh.is_empty() { | cargo test -p xtask --bin xtask arsplit:: | msg:relocations differ from the object
 weak-edge-drops-one | crates/boundary/src/posix/s22_threads.rs | lit:pthread_mutex_lock, pthread_mutex_unlock, crate::posix::s20_signals::pthread_sigmask); ==> pthread_mutex_lock, pthread_mutex_lock, crate::posix::s20_signals::pthread_sigmask); | cargo xtask so && cargo test -p niji --test cxx_throw_products static_weak_references | msg:weak names resolved=3
 # cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
-# link-order-unmapped: CAUGHT, caught by xtask arsplit::tests::a_changed_member_is_refused_by_the_check
+# link-order-unmapped: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
 # link-order-unchecked: CAUGHT, caught by xtask arsplit::tests::a_changed_member_is_refused_by_the_check
 # merge-model-off: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
 # merge-proxy-at-start: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
-# same-member-merge: CAUGHT, caught by xtask arsplit::tests::a_changed_member_is_refused_by_the_check
+# same-member-merge: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
 # weak-edge-drops-one: CAUGHT, caught by cxx_throw_products static_weak_references_find_the_thread_names
