@@ -79,6 +79,7 @@ mod benchstage;
 mod sha256;
 mod float_casts;
 mod waste;
+mod engine_lint;
 mod forkalloc;
 mod fs_order;
 mod benchrows;
