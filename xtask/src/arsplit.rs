@@ -3,7 +3,7 @@
 //! only the sections its references reach (what `--gc-sections` keeps) and the code stays byte for byte the same.
 //!
 //! - A unit (one member) is one allocated section, a COMDAT group with its sections, a section with
-//!   `SHF_LINK_ORDER` together with the section it names, or the start-up relro cluster ([`CLUSTER`]). Members
+//!   `SHF_LINK_ORDER` together with the section it names, or a start-up cluster ([`CLUSTERS`]: relro, `.data1`, `.rodata1`). Members
 //!   follow the object's own section order. GNU ld places the members it pulls in the order it resolves their
 //!   symbols, not in archive order, so sections whose relative order the layout needs share a member; the rest is
 //!   placed by section name (`.text.sorted.*`, `.rodata1`, `.data1`) as before.
@@ -59,9 +59,16 @@ const STV_HIDDEN: u8 = 2;
 
 /// The symbol every member defining a start-up root references, defined by the member of the kept sections.
 pub const KEPT: &str = "__niji_split.kept";
-/// The sections that stay one member, in the object's order: the start-up relro cluster, whose page-aligned head must
-/// lead it. The link editor places the members it pulls in the order it resolves them, not archive order.
-const CLUSTER: &str = crate::startup_ro::RELRO_SECTION;
+/// The section-name prefixes whose sections stay one member each, in the object's order (the link editor places the
+/// members it pulls in the order it resolves them, not archive order): the start-up relro cluster, whose page-aligned
+/// head must lead it, and the start-up data clusters `.data1` and `.rodata1`, whose padding and page budget
+/// (WINDOW-BIN-BYTES) follow their order.
+const CLUSTERS: [&str; 3] = [crate::startup_ro::RELRO_SECTION, ".data1", ".rodata1"];
+
+/// The index in [`CLUSTERS`] of the cluster a section of this name belongs to.
+fn cluster_of(name: &str) -> Option<usize> {
+    CLUSTERS.iter().position(|c| name.starts_with(c))
+}
 /// The prefix of the hidden globals that carry a reference across members.
 pub const PROXY_PREFIX: &str = "__niji_split.";
 
@@ -329,11 +336,12 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
         units.push(unit);
     }
     let mut kept = Vec::new();
-    let mut cluster: Option<usize> = None;
+    let mut cluster: [Option<usize>; CLUSTERS.len()] = [None; CLUSTERS.len()];
     for i in 0..n {
         match roles[i] {
-            Role::Content if unit_of[i].is_none() && o.sh[i].flags & SHF_LINK_ORDER == 0 && o.sh[i].name.starts_with(CLUSTER) => {
-                let u = *cluster.get_or_insert(units.len());
+            Role::Content if unit_of[i].is_none() && o.sh[i].flags & SHF_LINK_ORDER == 0 && cluster_of(&o.sh[i].name).is_some() => {
+                let c = cluster_of(&o.sh[i].name).unwrap_or(0);
+                let u = *cluster[c].get_or_insert(units.len());
                 if u == units.len() {
                     units.push(Vec::new());
                 }

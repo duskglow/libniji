@@ -84,6 +84,14 @@ hd:
 ca:
     .quad 2
 
+    .section .data1,"aw",@progbits,unique,1
+d1a:
+    .quad 3
+
+    .section .data1,"aw",@progbits,unique,2
+d1b:
+    .quad 4
+
     .section .note.GNU-stack,"",@progbits
 "#;
 
@@ -122,9 +130,9 @@ fn every_relocation_and_fde_survives_the_split() {
     let Some(obj) = assemble(&dir, "c-x.rcgu.o", SOURCE) else { return };
     let data = fs::read(&obj).unwrap();
     let (members, stats) = split_object(&data, &roots()).unwrap();
-    // fa, fb, fc, fk, pers, tdat, tv, the group, the kept edge, the cluster and the assembler's empty .text, .data
+    // fa, fb, fc, fk, pers, tdat, tv, the group, the kept edge, the relro and .data1 clusters and the assembler's empty .text, .data
     // and .bss.
-    assert_eq!(stats.members, 13, "{stats:?}");
+    assert_eq!(stats.members, 14, "{stats:?}");
     assert_eq!(stats.fdes, 4, "{stats:?}");
     assert_eq!(stats.kept, 1, "{stats:?}");
     // fb (from fa), tdat and fk (local targets in other sections); tv is reached by its section symbol or itself.
@@ -135,9 +143,11 @@ fn every_relocation_and_fde_survives_the_split() {
     }
     // The cluster is one member, its head first.
     let o = Obj::parse(&data).unwrap();
-    let cl = members.iter().find(|m| o.sh[m.sections[0]].name.starts_with(CLUSTER)).unwrap();
+    let cl = members.iter().find(|m| o.sh[m.sections[0]].name.starts_with(CLUSTERS[0])).unwrap();
     let names: Vec<&str> = cl.sections.iter().map(|&i| o.sh[i].name.as_str()).collect();
     assert_eq!(names, [".data.rel.ro.local.niji_startup_head", ".data.rel.ro.local.niji_startup.a"]);
+    let d1 = members.iter().find(|m| o.sh[m.sections[0]].name == ".data1").unwrap();
+    assert_eq!(d1.sections.len(), 2, "the .data1 cluster is one member");
     // A reached local is aliased under its own name, which the layout keys read as that name.
     let fb = members.iter().find(|m| o.sh[m.sections[0]].name == ".text.fb").unwrap();
     let q = Obj::parse(&fb.body).unwrap();
