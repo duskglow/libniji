@@ -6,8 +6,9 @@
 //! code holding neither an `Alloc` nor a legacy allocation context (`Ctx`) cannot call those
 //! entries. It does not keep code from allocating. The global allocator (`TryVec`, `TryBox`)
 //! needs no token, and neither do boundary's public `heap::CTX` (its token field is public)
-//! or `rust_alloc`. An async-signal-safe entry or a `fork` child is kept from allocating by
-//! other means (the `fork-child-alloc` static check for the child), not by this type.
+//! or `rust_alloc`. Nothing static keeps library code in a `fork` child from allocating: the
+//! `fork-child-alloc` static check reads only test children (crates/*/tests). The
+//! async-signal-safe entries are checked at run time (crates/core/tests/as_safety.rs).
 //! The token is made only in `boundary/src/heap.rs`: the `alloc-grant` static check rejects
 //! [`Alloc::assume`] anywhere else in the library sources. Every token made so far is `'static`.
 
