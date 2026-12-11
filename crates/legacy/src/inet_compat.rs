@@ -526,17 +526,17 @@ mod tests {
     #[test]
     fn lenient_ipv4() {
         for (t, v) in [("1.2.3.4", 0x01020304), ("10.1", 0x0a000001), ("10.1.2", 0x0a010002), ("0x7f.1", 0x7f000001), ("0177.0.0.1", 0x7f000001), ("4294967295", 0xffffffff), ("1.2.3.4 x", 0x01020304), ("1.2 3", 0x01000002), ("0", 0)] {
-            assert_eq!(aton(t.as_bytes()), Some(v), "{t}");
+            assert_eq!(aton(&mut Known::new(t.as_bytes())), Some(v), "{t}");
         }
         for t in ["4294967296", "1.2.3.4.5", "1.2.3.256", "1.16777216", "08.1.1.1", "0x.1.1.1", " 1.2.3.4", "", "1.2.3.", ".1.2.3", "1.2.3.4x", "0x", "-1"] {
-            assert_eq!(aton(t.as_bytes()), None, "{t}");
+            assert_eq!(aton(&mut Known::new(t.as_bytes())), None, "{t}");
         }
     }
 
     #[test]
     fn network_numbers() {
         for (t, v) in [("1.2.3.4", Some(0x01020304)), ("10.1", Some(0x0a01)), ("0x7f.1", Some(0x7f01)), ("0x7f000001", None), ("1.2.3.4 ", Some(0x01020304)), ("1.2.3.4 x", None), ("4294967296", None), ("0377", Some(0xff)), ("0400", None)] {
-            assert_eq!(network(t.as_bytes()), v, "{t}");
+            assert_eq!(network(&mut Known::new(t.as_bytes())), v, "{t}");
         }
     }
 
