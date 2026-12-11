@@ -154,7 +154,7 @@ TRACE.md (a dated review naming so.rs). Clippy and static clean.
 ## Jobs (mei, role s4, on 4d4262037)
 
 - `xtask-split-4-gate3` (direct gate, base origin/next) and `xtask-split-4-plants3` (the split's 13 plants): started
-  14:03Z; PENDING at hand-back (the dispatcher verifies them).
+  14:03Z. Plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); the gate was PENDING at hand-back.
 - SUPERSEDED: `xtask-split-4-gate2`/`xtask-split-4-plants2` (green on 08205663f, the fourth merge: gate rc 0, 26 steps
   ok; plants 13 of 13 CAUGHT; next moved on so.rs and plants.rs after it).
 
