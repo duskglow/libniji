@@ -31,7 +31,20 @@ EFFICIENT-BY-CONSTRUCTION. Read `handoff/EBC-DERIVE-ONCE.md` for the first leg; 
   numeric strings inline in `Locale` (hot, LV-1). Plus those of the first leg.
 
 ## State at hand-back
-RESULTS
+Code head 8ad3dd7c3 (later commits: handoff only). Jobs on mei (role s2):
+- ebc-derive-once-2-plants6: 9/9 CAUGHT, rc 0 (code ca81fbd42 + the plants file; 8ad3dd7c3 changes only
+  hot_text_products.rs, which no plant runs).
+- ebc-derive-once-2-gate5 (affected --run) and ebc-derive-once-2-counts3 (~/work/EBC-DERIVE-ONCE-2/startup.sh:
+  `cargo xtask test`, NIJI_FULL_PROFILE=1 so + hot_text_products, bench --compare --counters cbench_time
+  cbench_locale cbench_startup; it waits for gate5) were PENDING at hand-back.
+- Superseded: gate/gate2/gate3/plants/plants2/plants3 (older heads, cancelled or red), gate4 (ca81fbd42: products
+  layout green, red only init_cold_startup_functions_are_grouped: `cpu::init` is off the C library start path since
+  the first leg made `cpu::ready` empty there; fixed in 8ad3dd7c3 to expect `cpu::init_with`), plants4 (eras-fact
+  skipped in the plant copy), plants5, counts, counts2 (cancelled), precheck (67ef9ccc7, GREEN).
+- Exact next step if gate5 or counts3 is red: read ~/w/s2/target/affected.log (gate) or ~/logs/<label>.log
+  (counts: layout lines `layout: ... BROKEN`); for a start-up text window red diff target/product/fast/layout-bins.tsv
+  against next. Then report strptime_iso/strftime rows against next (keke base, next 1ff4cfa16: strptime_iso 4179.1
+  instr, strftime_iso 746.8, strftime_c 1075.3).
 
 ## Open / next
 - Next adopters seen, not moved: `Conventions::of` (localeconv/strfmon), `rpmatch` (YESEXPR/NOEXPR per call),
