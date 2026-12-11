@@ -105,6 +105,13 @@ tests become a new story from next. The pre-existing system()/SIGINT difference 
 it is not this chain's change. If the land leg goes red again for anything other than a real defect in the
 branch's own code, stop the chain and re-brief from next.
 
+Update, 16:34 UTC: the coordinator accepted the premise challenge (#11096) and submitted STATIC-DATA-BIN-ROOM-5.
+It carries the merge with next, the surviving plant fixed, the last two #498 tests (thread caches and stacks), and
+the #11087 ruling: drop the SIGINT/SIGQUIT restore in a fork child of a parent inside system(). That is a behaviour
+change in system(). This review recommends otherwise. -5 should merge, re-gate and land. The two remaining tests
+and the #11087 behaviour change should be their own story from next. Each re-merge of a 190-commit gap costs a full
+gate, so the more -5 carries, the likelier a -6 becomes. The stop rule above applies to -5.
+
 Also seen (not this chain): many gates since 12-10 warn at 0% headroom on `init_fork_child` (715 of 715) and
 `init_short_programs` (345 of 345) page-fault bounds (#10615, #10670, #10701, #10767, #10840, #10843, #10918, #11017).
 That is the same "limit at zero headroom" pattern that started this chain.
