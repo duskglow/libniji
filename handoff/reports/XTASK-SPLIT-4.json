@@ -1,22 +1,23 @@
 {
  "task": "XTASK-SPLIT-4",
- "result": "Merged next 949081c67 into the approved xtask split (only so.rs conflicted: next's safe_statics::check_products call placed in run_so_only, tag_object made pub(crate) in so/ld.rs); precheck and direct gate green, 13 of 13 plants caught on the merged head",
+ "result": "Merged next twice into the approved xtask split (949081c67: so.rs, 2 hunks; bb9c46ea1: affected.rs and plants.rs, 30 hunks ported to the parts holding their lines, plus 3 records and a design-note pointer); precheck green, direct gate on 08205663f, 13 of 13 plants caught",
  "branch": "task/xtask-split-4",
- "head": "652e31233",
+ "head": "08205663f",
  "jobs": [
-  {"host": "mei", "label": "xtask-split-4-gate"},
-  {"host": "mei", "label": "xtask-split-4-plants"}
+  {"host": "mei", "label": "xtask-split-4-gate2"},
+  {"host": "mei", "label": "xtask-split-4-plants2"}
  ],
  "rulings": [],
  "informational": [
-  "Gate WARNs near the edge (0 headroom) in hot_text_products: init_dynamic_start_system_calls_stay_within_their_bounds (5 of 5), init_fork_child_stays_within_its_page_fault_bound (715 of 715), init_short_programs_stay_within_their_page_fault_bounds (345 of 345); the merge changes only xtask build tooling",
-  "Gate log shows dead_code warnings (hyp_quick, read_at_start, c_malloc, secure_at_start) from test code outside this change",
+  "Intermittent xtask unit failure (1 of 7 runs on mei at load 55-67, outside this merge's code): plants::tests::every_build_of_a_run_gets_one_build_tag 'warm run 1': warm copy-1's lock was still held, copy 1 went cold with another build tag and copy 2 could not restore its baseline. Likely cause (not proven): Warm (plants/copies.rs take_warm) releases its flock only by closing the fd, and a child spawned by another thread can still hold a copy of that fd between fork and exec. Fix to try: unlock explicitly in a Drop for Warm",
+  "Gate on 652e31233 WARNed near the edge (0 headroom) in hot_text_products: init_dynamic_start_system_calls_stay_within_their_bounds 5 of 5, init_fork_child_stays_within_its_page_fault_bound 715 of 715, init_short_programs_stay_within_their_page_fault_bounds 345 of 345; the merge changes only xtask build tooling",
+  "next's handoff/PRODUCTS-AREA-BINARIES*-plants.txt name xtask/src/affected.rs and plants.rs for code now in parts; left as other stories' dated records",
   "Review notes left for a later story (handoff/xtask-split.md, Later): glob-import parts, a fourth cfg(test) module parser, the four long functions to break up"
  ],
  "refused": [
   "jobrun labels XTASK-SPLIT-4-gate and XTASK-SPLIT-4-plants (upper case): jobrun refused them and named the lower-case form; reran as xtask-split-4-gate and xtask-split-4-plants"
  ],
  "impact": [
-  {"kind": "unblock", "what": "merge conflict of task/xtask-split with next on xtask/src/so.rs", "before": 1, "after": 0, "unit": "conflicted files", "measured": true}
+  {"kind": "unblock", "what": "merge conflicts of task/xtask-split with next (so.rs, then affected.rs, plants.rs, D-27.76, D-X.153)", "before": 5, "after": 0, "unit": "conflicted files", "measured": true}
  ]
 }

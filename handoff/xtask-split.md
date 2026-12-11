@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 652e31233
-(third merge of next, 949081c67; later commits record only this hand-off).
+Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 08205663f
+(fourth merge of next, bb9c46ea1, plus one visibility fix; later commits record only this hand-off).
 
 ## What was done
 
@@ -128,21 +128,37 @@ self::ld::*` re-exports it only at the item's own visibility). next's added text
 file for an item in a part (D-X.234's `tests` name `headers/slices/s19.rs`, which the split did not move).
 Precheck GREEN on mei s4 before the gate.
 
-## Jobs (mei, role s4, on 652e31233)
+## Fourth merge of next (XTASK-SPLIT-4, ruling #10754, 3cc9c8482 + 08205663f)
 
-- `xtask-split-4-gate` (direct gate, base origin/next) and `xtask-split-4-plants` (`handoff/XTASK-SPLIT-2-plants.txt`,
-  the split's 13 plants): gate rc 0 (FULL is the train's: product inputs changed; the bounded set ran clippy,
-  products, static, layout-check, fuzz-check, conformance 167, xtask tests, test -p niji/-boundary/-ld/-math/-rt: all
-  ok; 3 near-edge WARNs in hot_text_products, as on 59b503115 plus the dynamic start system-call row); plants 13 of
-  13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`, same verdicts and catchers as XTASK-SPLIT-3's).
-- SUPERSEDED: `XTASK-SPLIT-4-gate`/`XTASK-SPLIT-4-plants` (jobrun refused the upper-case labels, nothing ran);
+next bb9c46ea1 (PRODUCTS-AREA-BINARIES-2..4, PRECHECK-TRAIN-OWNED-NOTE) edited affected.rs (26 hunks) and plants.rs
+(4 hunks), and repointed two records' products tests. Ported with a scratch porter (a hunk's old lines in exactly
+one file of the module, ignoring `pub(super)`/`pub(crate)` and the tests.rs dedent): all 30 matched once (affected:
+root 1, repo 1, classify 1, reach 3, run 6, reverse 1, tests 13; plants: judge 1, tests 3). New `with_modules`
+(affected/run.rs) made `pub(super)` for its test. D-27.76 and D-X.153 keep `so/tests.rs` and take next's
+`crates/products/tests/image/` paths; next's new D-X.218 `tests` now name `affected/tests.rs` and `plants/tests.rs`;
+docs/plans/STATIC-LINK-PULL-DESIGN.md says "steps of `cargo xtask so`" for next's "steps of `so.rs`". Clippy clean,
+precheck GREEN. Left as written: next's handoff/ plants files naming `xtask/src/affected.rs`/`plants.rs` (other
+stories' dated records).
+
+## Jobs (mei, role s4, on 08205663f)
+
+- `xtask-split-4-gate2` (direct gate, base origin/next) and `xtask-split-4-plants2` (`handoff/XTASK-SPLIT-2-plants.txt`,
+  the split's 13 plants): plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); gate: see the hand-back.
+- One intermittent xtask unit failure while checking the merge (1 of 7 runs, load 55-67):
+  `plants::tests::every_build_of_a_run_gets_one_build_tag`, "warm run 1": copy 1 found warm copy-1's lock "busy",
+  went cold with another build tag, so copy 2 could not restore its baseline. Likely cause (not proven): `Warm`
+  releases its `flock` by closing the fd, and a child spawned by another test thread can still hold a copy of that fd
+  between fork and exec. Fix to try: unlock explicitly in a `Drop` for `Warm`. Not this merge's code; not changed here.
+- SUPERSEDED: `xtask-split-4-gate`/`xtask-split-4-plants` (green on 652e31233, the third merge: gate rc 0, plants 13
+  of 13 CAUGHT; next moved on affected.rs and plants.rs after it); `XTASK-SPLIT-4-gate`/`XTASK-SPLIT-4-plants`
+  (jobrun refused the upper-case labels, nothing ran);
   `xtask-split-3-gate`/`xtask-split-3-plants` (shiki sh5, green on 59b503115, before this merge); older heads (keke r2): `xtask-split-2-gate5` and `xtask-split-2-plants3` (green on 4d0f1b3b9),
   `-gate4`/`-plants2` (c91c8a1d8), `-gate3`/`-plants` (96cbc9200), `-gate`/`-gate2` (stacked base, stopped), leg 2's
   `xtask-split-gate2`/`xtask-split-plants2` (reds, fixed in leg 3).
 
 ## Exact next step
 
-Done: reviewed and approved (ruling #10848); merged with next 949081c67; gate and plants on 652e31233. If next has moved on one of the five split files
+Done: reviewed and approved (ruling #10848); merged with next bb9c46ea1; gate and plants on 08205663f. If next has moved on one of the five split files
 (affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
 `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
 `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
