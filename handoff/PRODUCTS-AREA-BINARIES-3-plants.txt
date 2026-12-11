@@ -1,0 +1,43 @@
+# PRODUCTS-AREA-BINARIES-2 plants (leg 2, the math area): the test-set name of a module (skip_note::SET) and the shard count keyed on it, the support helper's path to its sibling module, the threads-required override's area terms, the longsweeps row's target and its check, and the area table
+set-first-component | crates/core/tests/support/skip_note.rs | lit:        if ends_with(part, b"_products") { ==>         if false && ends_with(part, b"_products") { | cargo test -p niji-products --test math --no-run | msg:E0080
+shard-by-module-path | crates/math/tests/support/shard.rs | lit:shards_of(super::skip_note::SET) ==> shards_of(module_path!()) | cargo test -p niji-products --test math --no-run | msg:E0080
+verdict-programs-crate-root | crates/core/tests/support/verdict_programs.rs | lit:use super::verdict::Key; ==> use crate::verdict::Key; | cargo test -p niji-products --test math --no-run | msg:E0432
+pool-filter-module | .config/nextest.toml | lit:filter = "binary_id(niji-products::math) & (test(/^special_ld_products::/) ==> filter = "binary_id(niji-products::math) & (test(/^special_ld::/) | cargo test -p niji-products --test math -- special_ld_products::pool_matches_the_nextest_config | msg:pool_matches_the_nextest_config.*(FAILED|panicked)
+sweep-old-target | xtask/src/longsweeps.rs | lit:    it("crates/products/tests/math/complex_f128_products.rs", "math", ==>     it("crates/products/tests/math/complex_f128_products.rs", "complex_f128_products", | cargo test -p xtask --bin xtask longsweeps::tests::the_tables_match_the_tree | msg:the_tables_match_the_tree.*(FAILED|panicked)
+sweep-check-off | xtask/src/longsweeps.rs | lit:    (t != want).then( ==>     (false).then( | cargo test -p xtask --bin xtask longsweeps::tests::a_row_runs_the_target_that_builds_its_file | msg:a_row_runs_the_target_that_builds_its_file.*(FAILED|panicked)
+area-table-math | xtask/src/products_area.rs | lit:            "x87_nan_products", ==>             "x87_nan2_products", | cargo test -p xtask --bin xtask products_area::tests::areas_match_the_tree | msg:areas_match_the_tree.*(FAILED|panicked)
+# PRODUCTS-AREA-BINARIES-2 leg 3 (the system area): the grouped binary-id term, a module matched by its area id, the live group filter, the area table and the module-local scratch path; leg 2's plants above run again on the final head (12 in all: two legs' code, one final head)
+group-binary-id-off | xtask/src/affected.rs | lit:                Some(id) => id.strip_suffix(')')?, ==>                 Some(_) => return None, | cargo test -p xtask --bin xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none | msg:the_test_group_binaries_come_from_the_grouped_overrides_or_none.*(FAILED|panicked)
+group-area-id-off | xtask/src/affected.rs | lit:g.contains(&l.binary) || g.contains(&format!("{}::{}", l.package, l.binary)) ==> g.contains(&l.binary) | cargo test -p xtask --bin xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none | msg:the_test_group_binaries_come_from_the_grouped_overrides_or_none.*(FAILED|panicked)
+group-filter-wrong-area | .config/nextest.toml | lit:filter = "binary_id(niji-products::system)" ==> filter = "binary_id(niji-products::text)" | cargo test -p xtask --bin xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none | msg:the_test_group_binaries_come_from_the_grouped_overrides_or_none.*(FAILED|panicked)
+area-table-system | xtask/src/products_area.rs | lit:            "users_products", ==>             "users2_products", | cargo test -p xtask --bin xtask products_area::tests::areas_match_the_tree | msg:areas_match_the_tree.*(FAILED|panicked)
+noproc-crate-scratch | crates/products/tests/system/noproc_products.rs | lit:let work = scratch::base() ==> let work = crate::scratch::base() | cargo test -p niji-products --test system --no-run | msg:E0433
+# PRODUCTS-AREA-BINARIES-2 leg 3 merge with next (ruling #10350): next's COUNT/SKIPPED note() names the test set (the products module), not the binary; nscache_reach finds the one-mode products modules in the area directories; the 12 plants above run again on the merged head
+note-names-binary | crates/core/tests/support/skip_note.rs | lit:    let exe = SET; ==>     let exe = env!("CARGO_CRATE_NAME"); | cargo test -p niji --test skip_note_visible a_skip_prints_one_line_and_is_logged | msg:a_skip_prints_one_line_and_is_logged.*(FAILED|panicked)
+nscache-areas-off | crates/core/tests/nscache_reach.rs | lit:        dirs.extend(rd.map(|e| e.unwrap().path()).filter(|p| p.is_dir())); ==>         let _ = rd; | cargo test -p niji --test nscache_reach the_one_mode_tests_are_the_known_programs | msg:the_one_mode_tests_are_the_known_programs.*(FAILED|panicked)
+# PRODUCTS-AREA-BINARIES-3 leg 4 (the image area): the area table, the start-up layout tests and the second-pass products keyed by module of niji-products, and a plant command building `--test image` judged a layout command (both spellings); the 14 plants above run again on the final head (19 in all: four legs' code, one final head)
+area-table-image | xtask/src/products_area.rs | lit:            "tool_symtab_products", ==>             "tool_symtab2_products", | cargo test -p xtask --bin xtask products_area::tests::areas_match_the_tree | msg:areas_match_the_tree.*(FAILED|panicked)
+layout-tests-old-crate | xtask/src/affected.rs | lit:(crate::products_area::PACKAGE, "cold_bss_products")]; ==> ("niji", "cold_bss_products")]; | cargo test -p xtask --bin xtask affected::tests::image_model_and_layout_test_list_follow_the_tree | msg:image_model_and_layout_test_list_follow_the_tree.*(FAILED|panicked)
+pass2-old-crate | xtask/src/nextest.rs | lit:[(crate::products_area::PACKAGE, "heap_meta_products"), (crate ==> [("niji", "heap_meta_products"), (crate | cargo test -p xtask --bin xtask nextest::tests::products_targets_run_in_the_second_pass_only_when_listed | msg:products_targets_run_in_the_second_pass_only_when_listed.*(FAILED|panicked)
+layout-area-word-off | xtask/src/plants.rs | lit:|| words.windows(2).any(|w| matches!(w, [t, a] if *t == "--test" && area(a))) ==> || false | cargo test -p xtask --bin xtask plants::tests::which_commands_target_the_layout | msg:which_commands_target_the_layout.*(FAILED|panicked)
+layout-area-eq-off | xtask/src/plants.rs | lit:|| w.strip_prefix("--test=").is_some_and(area) ==> || false | cargo test -p xtask --bin xtask plants::tests::which_commands_target_the_layout | msg:which_commands_target_the_layout.*(FAILED|panicked)
+# cargo xtask plants results (19 plants: 19 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# set-first-component: CAUGHT, caught by the build (the mutant does not compile)
+# shard-by-module-path: CAUGHT, caught by the build (the mutant does not compile)
+# verdict-programs-crate-root: CAUGHT, caught by the build (the mutant does not compile)
+# pool-filter-module: CAUGHT, caught by math special_ld_products::pool_matches_the_nextest_config
+# sweep-old-target: CAUGHT, caught by xtask longsweeps::tests::the_tables_match_the_tree
+# sweep-check-off: CAUGHT, caught by xtask longsweeps::tests::a_row_runs_the_target_that_builds_its_file
+# area-table-math: CAUGHT, caught by xtask products_area::tests::areas_match_the_tree
+# group-binary-id-off: CAUGHT, caught by xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none
+# group-area-id-off: CAUGHT, caught by xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none
+# group-filter-wrong-area: CAUGHT, caught by xtask affected::tests::the_test_group_binaries_come_from_the_grouped_overrides_or_none
+# area-table-system: CAUGHT, caught by xtask products_area::tests::areas_match_the_tree
+# noproc-crate-scratch: CAUGHT, caught by the build (the mutant does not compile)
+# note-names-binary: CAUGHT, caught by skip_note_visible a_skip_prints_one_line_and_is_logged
+# nscache-areas-off: CAUGHT, caught by nscache_reach the_one_mode_tests_are_the_known_programs
+# area-table-image: CAUGHT, caught by xtask products_area::tests::areas_match_the_tree
+# layout-tests-old-crate: CAUGHT, caught by xtask affected::tests::image_model_and_layout_test_list_follow_the_tree
+# pass2-old-crate: CAUGHT, caught by xtask nextest::tests::products_targets_run_in_the_second_pass_only_when_listed
+# layout-area-word-off: CAUGHT, caught by xtask plants::tests::which_commands_target_the_layout
+# layout-area-eq-off: CAUGHT, caught by xtask plants::tests::which_commands_target_the_layout

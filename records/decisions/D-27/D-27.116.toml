@@ -1,0 +1,10 @@
+id = "D-27.116"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+story = "HOT-TRACER-INT3"
+date = "2026-12-10"
+body = '''
+**The start-up trace arms its one-shot set as int3 bytes it writes itself, not gdb breakpoints (HOT-TRACER-INT3; supersedes D-27.83's pool).** gdb's cost of creating breakpoints grows about as k^2.3 (8,042 took 15.2 of a page_faults trace's 17.0 CPU-s, handoff/hot-tracer-cost.md). `tools/hottext/trace_gdb.py` now stops each run at its first instruction (`starti`), writes 0xcc over the first byte of every one-shot function, and at a trap gdb has no breakpoint for writes the byte back, moves pc onto it and counts the function; the per-call entries and any address gdb itself holds a breakpoint at stay gdb breakpoints. Threads, redirected system call stops, the interpreter and fork-follow (the parent gets its bytes back at the fork catchpoint, read back) are covered; a trap at an unarmed address, a second trap of one thread at one address, an unfollowed fork, a vfork, and a follow-child first run with no fork fail the trace by name. Same products on a Zen 1 host: the 7 lists of a NIJI_SO_CACHE=0 build and all 29 tracer processes' outputs byte-identical to the old tracer's, and the 4 test-form traces (names and addrs); tracer user instructions 972 G -> 57 G for the build, 26.0-27.4 G -> 1.17-1.24 G per test-form trace.
+'''

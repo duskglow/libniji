@@ -6,7 +6,7 @@ script (XTASK-PLANTS, plan/next-batch-1024-2.md).
 
 **The tool is the required way to run plants (owner, 2026-11-05).** Do not write your own plants script: hand-written
 scripts printed CAUGHT next to passing tests, hung for 150 minutes and silently skipped plants. The project's
-per-plant limit is `--timeout 600` (the default); a plant whose command runs into it is CAUGHT ("caught by timeout"). The product build (`cargo xtask so`, the baseline and one per plant that uses the products)
+per-plant limit is `--timeout 600` (the default); a plant whose command runs into it is CAUGHT (timeout), a verdict of its own so that a run caught mostly by timeouts is visible. Both limits count only the time the command could run: time it waited for a CPU taken by other work is not counted (its cgroup's `cpu.pressure` "full", else its process group's `schedstat` run delay), so a busy host cannot turn a surviving plant into a timeout catch, and a hang (sleeping or spinning) is still ended at the limit. A command that waited so much that it reached ten times the limit in wall time is not judged: the run reports an error (D-X.232). The product build (`cargo xtask so`, the baseline and one per plant that uses the products)
 has its own limit, `--prepare-timeout <secs>` (default 3600), because a cold traced build can exceed 600 s. A baseline
 build that runs into it ends `BASELINE FAILED: so timed out after N s (prepare timeout)`; a mutant's build that does
 is reported `BUILD-TIMEOUT` (not CAUGHT: the mutant was not tested) and fails the run.
@@ -182,7 +182,7 @@ baseline) **ungrouped**: it sets `NIJI_LAYOUT_TRACE=ungrouped` for the build and
 such as `cargo xtask affected ... --run` that builds the products itself builds them the same way). A plant that
 measures the start-up layout is built **traced** (`NIJI_LAYOUT_TRACE=1`, the build and its command): a plant whose
 command names a start-up layout test (`hot_text_products`, `heap_meta_products`, `cold_bss_products`: `cargo xtask
-affected`'s layout tests) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
+affected`'s layout tests, modules of the products tests' `image` area, so `--test image` too) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
 the layout tests for a change that reaches `libc.a`), or that is marked `layout:traced` (below). Such a plant
 rebuilds the products with its mutant, unless its file reaches no product (next paragraph).
 
@@ -268,7 +268,8 @@ id | path | pattern | cmd
 
 | Verdict | Meaning | Exit |
 |---|---|---|
-| `CAUGHT` | the command failed and its log matches `msg:` (or a plant declared equivalent was caught anyway), or it ran into the timeout | 0 |
+| `CAUGHT` | the command failed and its log matches `msg:` (or a plant declared equivalent was caught anyway) | 0 |
+| `CAUGHT (timeout)` | the command ran into `--timeout` (waits for a CPU not counted) | 0 |
 | `WARN-NO-MSG` | the command failed, but its log does not match `msg:` | 0 |
 | `WARN-RC-ONLY` | the command failed, and the plant has no `msg:` | 0 |
 | `EQUIVALENT` | the command passed, and the plant is declared `equivalent:` | 0 |

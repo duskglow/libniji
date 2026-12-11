@@ -5,7 +5,7 @@
 usage: startup_data.py <linked probe> <isolated probe> <startup-text.keys> <profile> <startup-data.keys> <probe object>
 
 <linked probe>: crates/core/tests/oracle/page_faults.c linked statically against the products as
-crates/core/tests/hot_text_products.rs links it, from <probe object> (page_faults.c compiled alone;
+crates/products/tests/image/hot_text_products.rs links it, from <probe object> (page_faults.c compiled alone;
 tools/hottext/startup_data.sh does both).
 <isolated probe>: the same link with every input section of `.data`, `.data1`, `.bss` and `.lbss` on a
 64 KiB boundary of its own (the default linker script with SUBALIGN(65536) on those output sections).
