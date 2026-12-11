@@ -1,7 +1,7 @@
 # STATIC-ARCHIVE-SPLIT handoff (leg 1)
 
 Branch `task/static-archive-split` (stacked on `task/xtask-split-5`; sync with `--base origin/task/xtask-split-5`).
-Role mei:~/w/s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) saved on mei
+Role mei, role s3. Base products (merge base 3bda6a11e, job `static-archive-split-base-so`, kind baseline) saved on mei
 in the role host's `work/static-archive-split/base/` (target/niji copy).
 
 ## Done
