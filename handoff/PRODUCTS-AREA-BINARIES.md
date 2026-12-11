@@ -268,6 +268,78 @@ filter `binary_id(niji-products::system) | binary(=aio_products)` in .config/nex
 neighbour) and `failinject_products` (niji-boundary, not niji). Then the final net table with `counts5.sh` (this run's
 scratch, copied to shiki `~/work/PRODUCTS-AREA-BINARIES-3/`; add the runtime scenarios) and route the plants judge.
 
+## Leg 5 (PRODUCTS-AREA-BINARIES-5, branch `task/products-area-binaries-5`, IN PROGRESS: refreshed): the `runtime` area, 21 modules, ~3.4k lines
+
+aio, backtrace, crt, cxx_throw, deb_symbols, digits_dots, forced_unwind, gai_down, gai_queue, gmon, hostconf_diag,
+hostconf_env, iconv_codespace, legacy_default, libmvec, netaddr, ns_parse, sonames, thread_db, timers (`_products`,
+from niji) and failinject (from niji-boundary). Branch from next ddd83aeee (merge-tree: the branch was next). After
+this leg no `*_products` target is left outside niji-products. `read_dir` over crates/core/tests: only nscache_reach,
+which already reads the areas.
+
+Done (commits 24842795c, f3ba0c6a4, 6cef8a9c3):
+* Move; support paths `../../../core/tests/support/`; libmvec's C source `../core/tests/c/libmvec_lanes.c`.
+* `AREAS` gains `runtime`; `PASS2_PRODUCTS`' timers entry is `(PACKAGE, "timers_products")`; nextest.toml: aio's
+  priority term `(binary_id(niji-products::runtime) & test(/^aio_products::/))`, iconv_codespace's shard term likewise.
+* New test `products_area::the_nextest_config_names_live_test_binaries_and_area_modules`: every `binary(=x)` names a
+  crates/*/tests target and not a module, every `binary_id(niji-products::a)` an area, every module a test term names
+  is in the area before it (a stale aio term would silently drop its priority; nothing checked this).
+* affected GATE-TIER-3b (`support_c_call`): area modules have no support directory (they name C files by full path),
+  so since legs 1-4 a printf change did not reach area modules with C oracles. Fixed: the caller passes niji-products
+  targets, and `support_c_call` follows a support file the target names by full path (`"crates/...c"`).
+* Doc, record and comment paths point at crates/products/tests/runtime/; D-X.218 has a leg 5 sentence.
+
+EXACT NEXT STEP (one fix left, then the jobs):
+1. `affected::tests::direct_tier_maps_a_support_file_to_the_targets_naming_it` fails on 6cef8a9c3: a change to
+   `crates/core/tests/oracle/aio_diff.c` now selects every niji target naming `oracle` (31; "the test names the
+   directory `oracle`"), because no niji target names `aio_diff` any more and the in-crate rule
+   (`support_namers`, `select_files`) falls back to the directory. Fix: the fallback must not fire when a target of
+   another crate (an area module) names the file by full path (the cross-crate rule already selects
+   `(niji-products, aio_products)`). Check with `cargo xtask nextest -p xtask -E 'test(/direct_tier_maps_a_support/)'`.
+2. Then on the final head: gate (`cargo xtask affected --run`), plants `~/work/PRODUCTS-AREA-BINARIES-5/plants1.txt`
+   on shiki (5 plants; `products-area-binaries-5-plants` caught runtime-main-off and pass2-timers-niji, then stopped
+   because support-c-by-path-off's baseline test failed, the bug fixed in 6cef8a9c3), precheck, handback-check.
+3. Gate 1 also failed `aio_products::aio_equals_the_reference` once (workers/ENOSYS configuration, `aio_suspend` with a
+   SIGUSR1 handler at 100 ms: libniji `-1 EAGAIN` after the full 600 ms, reference `EINTR`; host load ~50). The C
+   program and libniji are unchanged by this move: check whether gate 2 repeats it; if it does, it is a libniji
+   finding (signal during the worker engine's suspend under load), INFORMATIONAL for this story, not caused by it.
+
+Jobs so far (shiki): `products-area-binaries-5-test` (stopped; first xtask run, found the 3 affected failures),
+`-gate` rc 1 (clippy collapsible_if, the 3 affected tests, the aio diff above), `-plants` exit 2 (2/2 caught before
+the baseline stop), `-test-3` rc 1 (4/5 fixed; item 1 above), `-gate-2`/`-plants-2` stopped (started on 6cef8a9c3
+before item 1 was seen), `-counts` rc 0 (below). Not done: the plants judge routing (open question below).
+
+### Net of the series (job `products-area-binaries-5-counts`, shiki role sh5, `counts6.py` in shiki
+`~/work/PRODUCTS-AREA-BINARIES-5/`): before = the pre-series base f05720426 (73 products targets, opt-level 2),
+after = 24842795c (5 areas at opt-level 0; the later commits change xtask only). `cargo test --no-run -p niji -p
+niji-math -p niji-boundary [-p niji-products]` (every package holding products tests; the rest of the workspace is
+the same in both), 3 reps, before/after interleaved (order alternating), fresh target per rep, medians (min-max).
+Host NOT quiet: load1 30-62 on 26 CPUs during the builds (no timing host builds; CPU seconds are the steadier column).
+
+| scenario | before | after |
+|---|---|---|
+| cold | n=3 wall 416.6 s (324.8-423.4), CPU 1521.8 s (1489.6-1669.7), products units 73 / 784.9 unit-s | n=3 wall 491.6 s (294.7-497.1), CPU 1387.6 s (1257.5-1476.9), products units 7 / 108.6 unit-s |
+| warm-noop | n=3 wall 1.4 s (0.6-2.4), CPU 0.8 s (0.5-0.9), products units 0 / 0 unit-s | n=3 wall 0.7 s (0.4-0.8), CPU 0.6 s (0.4-0.7), products units 0 / 0 unit-s |
+| one-file-text | n=3 wall 1.3 s (0.8-2.8), CPU 0.9 s (0.9-1.1), products units 1 / 0.4 unit-s | n=3 wall 2.1 s (1.4-2.6), CPU 2.1 s (1.6-2.3), products units 1 / 1.4 unit-s |
+| one-file-runtime | n=3 wall 1.4 s (0.9-2.3), CPU 1.0 s (0.9-1.1), products units 1 / 0.5 unit-s | n=3 wall 2.0 s (1.5-2.5), CPU 2.1 s (1.7-2.3), products units 1 / 1.5 unit-s |
+| helper | n=3 wall 13.3 s (7.3-15.9), CPU 34.8 s (32.1-52.2), products units 62 / 96.2 unit-s | n=3 wall 4.1 s (3.7-5.0), CPU 15.3 s (12.8-15.6), products units 5 / 14.1 unit-s |
+| library | n=3 wall 46.6 s (44.5-78.4), CPU 132.0 s (116.3-138.5), products units 73 / 72.7 unit-s | n=3 wall 34.3 s (24.4-39.0), CPU 104.6 s (94.3-113.2), products units 6 / 15.8 unit-s |
+| target before | n=3 bytes 2815486722 (2815469204-2815492756), test binaries 272, products binaries 73 | |
+| target after | n=3 bytes 2521776440 (2521738916-2521780551), test binaries 205, products binaries 6 | |
+
+Against the projection (row by row):
+* Library edit (projected ~335 -> ~20 products unit-s, "about 10x"): products unit-s 72.7 -> 15.8 (-78%), but the
+  whole build's CPU 132 -> 105 s (-21%) and wall 46.6 -> 34.3 s (-26%): the library's own crates dominate the build,
+  so the projection's unit-second ratio overstated the wall gain about 4x.
+* Helper edit (`support/oracle.rs`): 62 -> 5 products units, CPU 34.8 -> 15.3 s, wall 13.3 -> 4.1 s: the clearest gain.
+* Cold full build: CPU 1522 -> 1388 s (-9%); wall 417 -> 492 s median but the spread (295-497 after, 325-423 before)
+  is larger than the difference at this load: no wall claim either way. Products unit-s 785 -> 109.
+* One-file products edit (projected 1.9 -> 3.3 s): wall +0.6 to +0.8 s (1.3 -> 2.1 text, 1.4 -> 2.0 runtime), CPU
+  +1.1 s: the cost of rebuilding a ~3k-line area at opt-level 0 instead of one ~200-line target, as projected in sign,
+  smaller than projected.
+* Target bytes -294 MB (2.82 -> 2.52 GB, -10%); test binaries 272 -> 205 (products 73 -> 6: 5 areas + the
+  package's empty lib unit-test binary).
+* Not measured: the warm gate wall time (a gate on a loaded shared host is not comparable run to run).
+
 ## Open questions
 
 * Resolved (#10310): keep ~2.5k-line areas; report the full net table at the last leg.
