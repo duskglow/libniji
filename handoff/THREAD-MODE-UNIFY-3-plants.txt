@@ -1,4 +1,4 @@
-# Plants for THREAD-MODE-UNIFY-3 (merge of next; carried from THREAD-MODE-UNIFY-2 plus mode-gate-blind): cargo xtask plants handoff/THREAD-MODE-UNIFY-3-plants.txt
+# Plants for THREAD-MODE-UNIFY-3 (merge of next and lock groups; carried from THREAD-MODE-UNIFY-2 plus mode-gate-blind, group-read-unused): cargo xtask plants handoff/THREAD-MODE-UNIFY-3-plants.txt
 # stream-reset-dropped: the fork child no longer frees stream locks a gone thread held (s18_fork's hang guard).
 # pool-not-freed: dirtree's free-lists lock stays held in the child.
 # list-not-freed: the thread-list lock is dropped from the registry.
@@ -6,6 +6,7 @@
 # registry-not-called: child_reset skips the registry.
 # check-blind: fork-locks no longer reports a lock without a reset.
 # mode-gate-blind: child_reset runs the lock registry under a test that is not the mode; every_reset_is_gated must still refuse it.
+# group-read-unused: the child reads the cursors group without its used bit (a threaded parent that never used it pays its page faults).
 stream-reset-dropped | crates/boundary/src/fork.rs | lit:crate::stdio::after_fork_in_child(); ==> let _ = 0; | cargo xtask affected --only conformance:s18_fork --with-exports --run | msg:conformance FAILED: s18_fork
 pool-not-freed | crates/boundary/src/dirtree.rs | lit:POOL.reset(); ==> let _ = 0; | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
 list-not-freed | crates/boundary/src/fork.rs | lit:&crate::thread::LIST, ==> &crate::thread::RECYCLE, | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
@@ -13,3 +14,4 @@ dir-not-retired | crates/boundary/src/dirtree.rs | lit:s.magic.store(0, Relaxed)
 registry-not-called | crates/boundary/src/fork.rs | lit:        free_gone_holders(); ==>         if used == u32::MAX { free_gone_holders(); } | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
 check-blind | xtask/src/forkalloc.rs | lit:if !named && !s.contains ==> if false && !named && !s.contains | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
 mode-gate-blind | crates/boundary/src/fork.rs | lit:    if let niji_rt::thread::mode::Now::Shared(_) = niji_rt::thread::mode::now() { ==>     if used != u32::MAX { | cargo test -p niji-boundary --lib -- fork::tests::every_reset_is_gated | msg:every_reset_is_gated.*FAILED
+group-read-unused | crates/boundary/src/fork.rs | lit:    if used & g::CURSORS != 0 { ==>     if used & g::CURSORS == used & g::CURSORS { | cargo test -p niji-products --test image -- hot_text_products::init_data_clusters_hold_at_every_text_phase | msg:init_data_clusters_hold_at_every_text_phase

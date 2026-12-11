@@ -278,7 +278,6 @@ pub(crate) use set_if_differs;
 #[cold]
 #[inline(never)]
 fn free_gone_holders() {
-    use niji_rt::sync::group as g;
     for l in [
         &crate::fork::ATFORK_LOCK,
         &crate::thread::LIST,
@@ -295,6 +294,17 @@ fn free_gone_holders() {
     crate::process::EXIT_HANDLERS.reset_lock();
     crate::stdio::free_gone_holders();
     let used = niji_rt::sync::groups_used();
+    if used != 0 {
+        free_used_groups(used);
+    }
+}
+
+/// The lock groups of [`free_gone_holders`] the parent took (`used`, `niji_rt::sync::groups_used`):
+/// apart, so a child whose parent took none runs (and its trace places) none of this.
+#[cold]
+#[inline(never)]
+fn free_used_groups(used: u32) {
+    use niji_rt::sync::group as g;
     for (bit, l) in [
         (g::REPORT, &crate::report::LAST_LOCK),
         (g::USERS, &crate::users::PASS_LOCK),
