@@ -32,10 +32,12 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 
 ## Jobs (mei)
 
-* Final code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run), `static-data-bin-room-4-plants2`
-  (handoff/STATIC-DATA-BIN-ROOM-4-plants.txt, 4 plants), counts `static-data-bin-room-4-after2` (on 96be4c21a: same
-  library code and list; later commits touch only the bounds table, a test and handoff) and the base column
-  `static-data-bin-room-4-before4` (949081c67 + the probe, trace and budget commits).
+* Final code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run, green; holds the FORK_MT bounds),
+  `static-data-bin-room-4-plants2` (handoff/STATIC-DATA-BIN-ROOM-4-plants.txt, 4 of 4 CAUGHT).
+* Counts (SUPERSEDED as jobs, rc 1: the clusters test panicked on the bounds table row spacing after printing every
+  count; fixed in f39dc2207): `static-data-bin-room-4-after2` (96be4c21a, same library code and list) and the base
+  column `static-data-bin-room-4-before4` (949081c67 + the probe, trace and budget commits); logs on mei in
+  ~/work/STATIC-DATA-BIN-ROOM-4/.
 * Superseded: `-gate`/`-plants` (f39dc2207: STARTUP-DATA-KEYS named the new modes; plants 3 CAUGHT + 1 caught
   without its message, both fixed), `-before`..`-before3` (trace set and window budget missing), `-after` (cluster
   at the end of the start tier: 8/5), `-step0`, `-lint`.
