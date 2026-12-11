@@ -11,6 +11,7 @@ pub mod classes;
 mod builtin_items;
 pub mod collate;
 pub mod ctype;
+pub mod facts;
 pub mod file;
 pub mod name;
 pub mod table3;
@@ -123,13 +124,12 @@ pub struct Locale {
     /// The `LC_CTYPE` codeset's charmap, when it is not a built-in encoding (D-6.8).
     charmap: Option<&'static crate::charmap::Charmap>,
     /// Decoded once when the locale is built (LV-1), so the hot paths read fields: the
-    /// `LC_CTYPE` encoding (with its charmap attached), `MB_CUR_MAX`, and the `LC_NUMERIC`
-    /// radix, thousands separator and grouping (NUL stripped).
+    /// `LC_CTYPE` encoding (with its charmap attached) and `MB_CUR_MAX`.
     encoding: crate::text::Encoding,
     mb_cur_max: u8,
-    radix_str: &'static [u8],
-    thousands: &'static [u8],
-    grouping: &'static [u8],
+    /// The other facts the hot paths need, derived per category when it is set
+    /// (EBC-DERIVE-ONCE, [`facts`]).
+    facts: facts::Facts,
     /// The item tables of this locale's categories (LV-3, D-7.13): set for the built-in locales
     /// and when the locale is interned ([`view::LocaleView::new`]); until then `None` and the
     /// reads parse the category files per call.
@@ -187,11 +187,11 @@ impl Eq for Locale {}
 
 impl Locale {
     /// The `"C"` (and `"POSIX"`) locale.
-    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, radix_str: b".", thousands: b"", grouping: b"", tables: Some(&C_SET) };
+    pub const C: Locale = Locale { names: [C_NAME; 12], data: [Data::C; 12], ctype: Ctype::C, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Ascii, mb_cur_max: 1, facts: facts::Facts::C, tables: Some(&C_SET) };
 
     /// The built-in `"C.UTF-8"` locale, named as given (`C.UTF-8` or `C.utf8`).
     pub const fn c_utf8(name: &'static [u8]) -> Locale {
-        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, radix_str: b".", thousands: b"", grouping: b"", tables: Some(&C_UTF8_SET) }
+        Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, facts: facts::Facts::C_UTF8, tables: Some(&C_UTF8_SET) }
     }
 
     /// The name of category `cat`.
@@ -238,12 +238,7 @@ impl Locale {
                 l.encoding = crate::text::Encoding::derive(&l);
                 l.mb_cur_max = u8::try_from(l.slow_mb_cur_max()).unwrap_or(u8::MAX);
             }
-            Cat::Numeric => {
-                l.radix_str = l.string(Cat::Numeric, 0);
-                l.thousands = l.string(Cat::Numeric, 1);
-                l.grouping = l.string(Cat::Numeric, 2);
-            }
-            _ => {}
+            _ => l.facts = l.facts.derive(&l, cat),
         }
         Some(l)
     }
@@ -272,7 +267,7 @@ impl Locale {
 
     /// The `LC_NUMERIC` grouping (`GROUPING`), decoded when the locale was built.
     pub fn grouping(&self) -> &'static [u8] {
-        self.grouping
+        self.facts.numeric.grouping
     }
 
     /// Whether the `LC_CTYPE` codeset needs a charmap (it is not UTF-8, ASCII or ISO-8859-1).
@@ -290,8 +285,10 @@ impl Locale {
 
     /// `nl_langinfo` item `index` of category `cat` (D-7.10); an unknown item is `""`. Reads the
     /// category's item table when it has one (LV-3), else [`Locale::item_parsed`].
+    /// Private to this crate (EBC-DERIVE-ONCE): a fact a hot path needs is a [`facts`] field;
+    /// the C interfaces that return an item itself use [`Locale::langinfo`].
     #[inline]
-    pub fn item(&self, cat: Cat, index: usize) -> Item {
+    pub(crate) fn item(&self, cat: Cat, index: usize) -> Item {
         match self.table(cat) {
             Some(t) => t.get(index).unwrap_or(Item::Bytes(b"\0")),
             None => self.item_parsed(cat, index),
@@ -306,7 +303,7 @@ impl Locale {
 
     /// [`Locale::item`] read from the category itself, per call: what the item tables are
     /// built from, and the oracle that tests them.
-    pub fn item_parsed(&self, cat: Cat, index: usize) -> Item {
+    pub(crate) fn item_parsed(&self, cat: Cat, index: usize) -> Item {
         let empty = Item::Bytes(b"\0");
         match self.data(cat) {
             Data::C => builtin_items::items(false, cat.number()).get(index).unwrap_or(empty),
@@ -318,7 +315,7 @@ impl Locale {
     }
 
     /// A string item without its terminator (empty for words and unknown items).
-    pub fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
+    pub(crate) fn string(&self, cat: Cat, index: usize) -> &'static [u8] {
         match self.item(cat, index) {
             Item::Bytes(b) => b.get(..nul_at(b)).unwrap_or(&[]),
             Item::Word(_) => &[],
@@ -330,19 +327,62 @@ impl Locale {
         self.string(Cat::Ctype, 14)
     }
 
+    /// Item `index` of category `cat` as the C interfaces return it (`nl_langinfo`, `localeconv`,
+    /// `rpmatch`'s expressions). Not for a derivation: `cargo xtask static`'s `memo-sites` check
+    /// allows its calls only in the files that implement those interfaces (EBC-DERIVE-ONCE).
+    #[inline]
+    pub fn langinfo(&self, cat: Cat, index: usize) -> Item {
+        self.item(cat, index)
+    }
+
+    /// [`Locale::langinfo`] of a string item, without its terminator (empty for a word).
+    pub fn langinfo_string(&self, cat: Cat, index: usize) -> &'static [u8] {
+        self.string(cat, index)
+    }
+
+    /// `LC_CTYPE`'s output digit `d` (`outdigit0`..`outdigit9`, the `I` flag of `printf`), empty
+    /// when the locale has none.
+    pub fn outdigit(&self, d: u8) -> &'static [u8] {
+        self.string(Cat::Ctype, 41 + usize::from(d.min(9)))
+    }
+
     /// The radix character (`RADIXCHAR`, `LC_NUMERIC`), as a string.
     pub fn decimal_point(&self) -> &'static [u8] {
-        self.radix_str
+        self.facts.numeric.radix
+    }
+
+    /// The wide radix character (`_NL_NUMERIC_DECIMAL_POINT_WC`), for the `wcstod` family.
+    pub fn wradix(&self) -> i32 {
+        self.facts.numeric.wradix.map_or(0x2E, |w| i32::try_from(w).unwrap_or(0x2E))
+    }
+
+    /// The wide thousands separator (`_NL_NUMERIC_THOUSANDS_SEP_WC`), `None` when there is none.
+    pub fn wthousands(&self) -> Option<i32> {
+        match self.facts.numeric.wthousands {
+            0 => None,
+            w => Some(i32::try_from(w).unwrap_or(0)),
+        }
+    }
+
+    /// The wide radix and thousands-separator words as stored (0 where the item is not a word),
+    /// for `scanf`'s wide input.
+    pub fn wide_numeric_words(&self) -> (u32, u32) {
+        (self.facts.numeric.wradix.unwrap_or(0), self.facts.numeric.wthousands)
+    }
+
+    /// `LC_TIME`'s derived facts (the strings' encoding, eras, alternative digits).
+    pub fn time_facts(&self) -> facts::TimeFacts {
+        self.facts.time
     }
 
     /// The radix character's first byte (the common single-byte case).
     pub fn radix(&self) -> u8 {
-        self.radix_str.first().copied().unwrap_or(b'.')
+        self.facts.numeric.radix.first().copied().unwrap_or(b'.')
     }
 
     /// The thousands separator (`THOUSEP`).
     pub fn thousands_sep(&self) -> &'static [u8] {
-        self.thousands
+        self.facts.numeric.thousands
     }
 
     /// The largest number of bytes one character takes in this locale's multibyte encoding

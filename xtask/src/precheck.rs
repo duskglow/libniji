@@ -101,6 +101,7 @@ pub(crate) fn fix(name: &str) -> String {
         "tables-check" => regen("tables"),
         "trace" => "name the spec clause each new test covers (or `no spec clause`)".into(),
         "fuzz-check" => "make the fuzz harnesses build again (fuzz/)".into(),
+        "memo-sites" => "derive the fact once, as a field of its record (the locale's `facts`, the CPU's start-up decision), instead of a memo or a raw item read; a truly local one needs a row in bench/waste/memo-sites.tsv with its reason".into(),
         "clippy" => "fix the lints (`cargo xtask clippy`; full output in target/precheck-clippy.log)".into(),
         "msrv" => "build with the declared minimum compiler (full output in target/precheck-msrv.log): use only what that release has, or raise rust-version and debian/control's Build-Depends together (a ruling: packagers build with it, D-X.185)".into(),
         n if n.starts_with("validation:") => "run the self-test named above (`bash <it>`) and fix it".into(),

@@ -71,6 +71,7 @@ static struct tm *(*volatile localtime_r_fn)(const time_t *, struct tm *) = loca
 static time_t (*volatile mktime_fn)(struct tm *) = mktime;
 static time_t (*volatile timegm_fn)(struct tm *) = timegm;
 static size_t (*volatile strftime_fn)(char *, size_t, const char *, const struct tm *) = strftime;
+static char *(*volatile strptime_fn)(const char *, const char *, struct tm *) = strptime;
 
 static long lt(time_t t)
 {
@@ -123,5 +124,7 @@ int main(void)
     gmtime_r(&base, &r);
     MEASURE("strftime_iso", 1000000, strftime_fn(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S%z", &r));
     MEASURE("strftime_c", 1000000, strftime_fn(buf, sizeof buf, "%c", &r));
+    /* EBC-DERIVE-ONCE: the locale's LC_TIME facts come from its record, not per call. */
+    MEASURE("strptime_iso", 1000000, (memset(&r, 0, sizeof r), strptime_fn("2024-01-02", "%Y-%m-%d", &r) != NULL) + r.tm_mday);
     return 0;
 }

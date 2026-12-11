@@ -1,0 +1,9 @@
+# EBC-DERIVE-ONCE plants: the memo-sites check (a new memo type; a new memo static and OnceCell), the raw-item
+# visibility (a raw read outside the core crate fails to compile), and the moved LC_TIME and LC_NUMERIC facts.
+new-memo-type | crates/boundary/src/printf.rs | lit:fn grouping(&self) -> &[u8] { ==> fn grouping(&self) -> &[u8] { struct DigitMemo; let _ = DigitMemo; | cargo xtask memo-sites | msg:new type `DigitMemo` outside a record module
+new-memo-static | crates/core/src/time/parse.rs | lit:fn small(v: i64) -> Option<i32> { ==> static NAMES_CACHE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0); fn small(v: i64) -> Option<i32> { | cargo xtask memo-sites | msg:new static `NAMES_CACHE` outside a record module
+new-once-cell | crates/core/src/time/format.rs | lit:fn ctype_enc(&self) -> Encoding { ==> fn ctype_enc(&self) -> Encoding { let cell: core::cell::OnceCell<u8> = core::cell::OnceCell::new(); let _ = cell; | cargo xtask memo-sites | msg:new once `cell` outside a record module
+raw-item-compile | crates/boundary/src/posix/s08_numeric.rs | lit:    l.wthousands().map_or(([0], 0), |w| ([w], 1)) ==>     match l.item(niji::locale::file::Cat::Numeric, 4) { niji::locale::Item::Word(w) if w != 0 => ([i32::try_from(w).unwrap_or(0)], 1), _ => ([0], 0) } | cargo check -p niji-boundary | msg:method `item` is private
+eras-fact | crates/core/src/locale/facts.rs | lit:eras: t.has_eras(), ==> eras: false, | cargo test -p niji --test timefmt_products | msg:FAILED|panicked
+wthousands-fact | crates/core/src/locale/facts.rs | lit:            Item::Word(w) => w, ==>             Item::Word(_) => 0, | cargo test -p niji-boundary --test strto_internal_group | msg:FAILED|panicked
+c-facts-constant | crates/core/src/locale/facts.rs | lit:wradix: Some(0x2E), wthousands: 0 } ==> wradix: Some(0x2C), wthousands: 0 } | cargo test -p niji --lib -- locale::facts | msg:builtin_facts_are_the_derived_ones.*FAILED|panicked

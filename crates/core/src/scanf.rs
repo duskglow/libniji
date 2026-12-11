@@ -21,8 +21,7 @@
 
 use crate::ctype::{self, Class};
 use crate::error::{Errno, Result};
-use crate::locale::file::Cat;
-use crate::locale::{Item, Locale};
+use crate::locale::Locale;
 use crate::mem::{InlineVec, TryVec};
 use crate::num::float::{Format, Rounding};
 use crate::num::parse::{parse_float_bits, read_integer, Cursor, Dialect, FloatRange, Signals};
@@ -1073,10 +1072,9 @@ const WIDE_THOUSANDS: usize = 4;
 fn numeric(loc: &Locale, wide: bool, narrow: &[u8], wide_item: usize) -> InlineVec<u32, 16> {
     let mut v = InlineVec::default();
     if wide {
-        let w = match loc.item(Cat::Numeric, wide_item) {
-            Item::Word(w) => w,
-            Item::Bytes(_) => 0,
-        };
+        // The record's wide items (EBC-DERIVE-ONCE): the radix's word, else the separator's.
+        let (radix, thousands) = loc.wide_numeric_words();
+        let w = if wide_item == WIDE_RADIX { radix } else { thousands };
         if w != 0 && v.push(w).is_err() {
             return InlineVec::default();
         }
