@@ -1,0 +1,25 @@
+{
+  "task": "TEXT-CURSOR-2",
+  "result": "INCOMPLETE: the C-text cursor reads its first 8 units one at a time with its state in registers; every wide row flat in the tail (wcscmp T=0/4000 93/93, was 272/266) but T=0 still above next on wcscmp 59, wcschr 68, wcsspn 126, wcstol 268, strtok_r 163, strsep 132 and bench strtod_c, wcsstr_64 rows worse: not landable",
+  "branch": "task/text-cursor-2",
+  "head": "8ead60961",
+  "jobs": [
+    {"host": "kanon", "label": "text-cursor-2-gate2"},
+    {"host": "kanon", "label": "text-cursor-2-plants2"},
+    {"host": "kanon", "label": "text-cursor-2-counts"}
+  ],
+  "rulings": [],
+  "informational": [
+    "text-cursor-2-gate2 rc 1 from the host only: kanon refuses /proc/self/uid_map writes, so every user-namespace test fails (langpack_equals_the_reference, s17 set-id clauses and symbols, conformance s17_setxid, s17_setxid_ids, s17_initgroups, s17_setxid_abort); other stories' gates on kanon fail the same way (flag #10685); every other gate step green",
+    "text-cursor-2-counts ran on f7b16730f, whose code equals the final head's (8ead60961 adds a test and handoff only)",
+    "next has changed only csys/src/machine/entry.S since the chain's base 7a52806b3; base counts are from current next 1ff4cfa16"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "wcscmp_diff0 tailcost T=4000 (next -> head)", "before": 40059, "after": 93, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcscmp_diff0 tailcost T=0 (next -> head; bar 4 not met)", "before": 59, "after": 93, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcstol tailcost T=0 (next -> head; bar 4 not met)", "before": 268, "after": 291, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "wcschr_tail4000 bench (next -> head)", "before": 20087, "after": 107, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "strtod_c bench (next -> head), to fix before landing", "before": 282, "after": 358, "unit": "instr", "measured": true}
+  ]
+}

@@ -1,6 +1,6 @@
 # TEXT-CURSOR handoff (after TEXT-CURSOR-2, leg 3)
 
-Branch `task/text-cursor-2` (stacked on `task/text-cursor`), code head `f7b16730f`, base next `1ff4cfa16` (next has
+Branch `task/text-cursor-2` (stacked on `task/text-cursor`), code head `8ead60961` (code as `f7b16730f` plus a test), base next `1ff4cfa16` (next has
 changed only `csys/src/machine/entry.S` since the chain's base 7a52806b3, so base counts carry over). Role kanon:~/w/kn2.
 NOT LANDABLE YET: bar 4 (T = 0 rows no worse than next) still fails on several rows, see the table.
 
@@ -26,13 +26,31 @@ NOT LANDABLE YET: bar 4 (T = 0 rows no worse than next) still fails on several r
   computed only when the `8 + radix` room rule did not already decide.
 - Default `Source::digits` returns to the window path once a window appears (a cursor lends none in its head).
 
-## Jobs (kanon) on f7b16730f
+## Jobs (kanon)
 
-`text-cursor-2-gate` (direct gate), `text-cursor-2-plants` (handoff/TEXT-CURSOR-2-plants.txt, 6 plants),
-`text-cursor-2-counts` (~/work/TEXT-CURSOR-2/counts.sh: tail.sh then `bench --compare --counters` of cbench_opt,
-cbench_locale, cbench_memref, cbench_startup in next and head, both built in RAM). Results: see "Job results" below.
-Profiling tools (kanon ~/work/TEXT-CURSOR-2): tail.sh (tailcost table glibc | next | head), prof.c/prof.sh (one short
-call in a loop under `perf record -e instructions:u`, per symbol), annot.sh (hot instructions of one symbol).
+- Final head `8ead60961`: `text-cursor-2-gate2` rc 1, HOST, NOT THE CHANGE: every failing test needs a user namespace
+  and kanon refuses `/proc/self/uid_map` writes (`unshare: write failed /proc/self/uid_map: Operation not permitted`):
+  langpack_equals_the_reference, s17_users_clauses/s17_users_symbols set-id rows, conformance s17_setxid,
+  s17_setxid_ids, s17_initgroups, s17_setxid_abort. Other stories' gates on kanon fail the same way (flag #10685).
+  Every other step green: clippy, products, xtask tests, `test -p niji`, `-p niji-boundary` (machine_scanners) and
+  interposed, legacy, locale (+products), math (+products, native), rt, charmaps, portable-scan set, fuzz-check,
+  static. Rerun those namespace tests on another host. `text-cursor-2-plants2`: 6 of 6 CAUGHT (handoff/TEXT-CURSOR-2-
+  plants.txt). `text-cursor-2-counts` (code of f7b16730f = final code; ~/work/TEXT-CURSOR-2/counts.sh: tail.sh, then
+  `bench --compare --counters` of cbench_opt, cbench_locale, cbench_memref, cbench_startup on next and head): rc 0.
+- Superseded: `text-cursor-2-gate` (stopped: head changed), `text-cursor-2-plants` (5 CAUGHT, ztext-digits-accumulate
+  SURVIVED: the page-end test ignored wcstol's value; 8ead60961 checks it), `text-cursor-2-tail0`..`tail4`
+  (per-change measurements, table below).
+- Tools (kanon ~/work/TEXT-CURSOR-2, copy them to the next host with lab_copy): tail.sh (tailcost table glibc | next
+  | head), prof.c/prof.sh (one short call in a loop under `perf record -e instructions:u`, per symbol), annot.sh (hot
+  instructions of one symbol), counts.sh, benchcmp.py (niji_instr per bench row, base vs head). tailcost.c is
+  PERF-PATTERN-AUDIT's harness.
+
+## Bench rows (counts job, release profile, niji_instr per call, next -> head; 252 rows, 9 worse, 4 better)
+
+    better: wcscmp_diff0_4000 40102 -> 95, wcschr_tail4000 20087 -> 107, wcslen_4000 20035 -> 2356,
+            wcstol_tail200 1283 -> 295
+    WORSE:  strtod_c/_en_us/_utf8 282 -> 358 (+27%), wcsstr_hit_64 306 -> 369, wcsstr_miss_64 305 -> 353,
+            wcsstr_hit_4k/miss_4k +1.1-1.4%, startup_kinstr_c 157440 -> 160851 (+2.2%), re_mt4_distinct +1.0%
 
 ## Tail cost (tailcost, static libc.a fast profile, user instructions per call, T = 0/200/4000; kanon)
 
@@ -51,7 +69,7 @@ call in a loop under `perf record -e instructions:u`, per symbol), annot.sh (hot
     strtod (narrow)  | 693  693  693    |  238  368   368      | 465  355  355    | 303  386  386 (*)
     strptime         | 465  465  465    | 4203 4245  4517      | 4699 4741 5013   | 4204 4246 4518
 
-(*) measured before the lazy stop rule in f7b16730f; the final counts job has the head's numbers.
+(*) before the lazy stop rule; the final head (counts job) measures strtod 303/356/356 (T = 200 below next's 368).
 Every wide row is flat in the tail (T = 4000 minus T = 0 <= 4). Leg-by-leg on this run: tail1 (head reads) wcscmp
 141, tail2 (+compact state, peek after empty window, float stop rule) 114, tail3 (+inlined engines, ZText digits)
 100, tail4 (+register-friendly learn_at) 93.
@@ -100,5 +118,11 @@ The per-symbol profile above; the head/vector split; `first()`; the three-parse 
    with tail.sh (one build, ~5 min) and keep only what lowers T = 0.
 2. Narrow strtoul: cheaper digit loop in `read_integer`/`Source::digits` (precomputed `u64::MAX / base` cutoff, one
    counter, decimal fast check before the letter branch); re-measure strtoul, strtoul_hex, wcstol, sscanf_d.
-3. Explain wcscoll_C_diff0 (115 -> 130) and wcsstr (145 -> 167: `find_z`'s `T::len_at` path) with prof.sh.
-4. When every T = 0 row is <= next: gate, plants (this file's 6 plus any for the seek hook), counts.sh; then COMPLETE.
+3. Narrow strtod (bench strtod_c 282 -> 358, tailcost 238 -> 303): `parse_float_text` on `Known` is slower than the
+   base's direct `parse_float_bits` on the head slice; profile with prof.sh `strtod` and close it in the engine.
+4. Explain wcscoll_C_diff0 (115 -> 130) and wcsstr (tailcost 145 -> 167, bench 64-unit rows +16-21%: `find_z`'s
+   `T::len_at` path, the line head plus the scanner call per measure) with prof.sh.
+5. startup_kinstr_c +2.2% (kernel instructions at start-up) and re_mt4_distinct +1%: recount; if real, find the cause
+   (binary size or layout from the inlined engines?) before landing (no start-up row may get worse).
+6. When every T = 0 row and every bench row is <= next: gate (with the user-namespace tests on a host that allows
+   them), plants (this file's 6 plus any for the seek hook), counts.sh; then COMPLETE.
