@@ -212,7 +212,7 @@ fn main() -> ExitCode {
         "clippy" => clippy_gate(&root),
         "arch-audit" => arch::audit(&root, args.iter().any(|a| a == "--list"), &arch_tools()),
         "arch-check" => arch_check(&root),
-        "health" => health::run(&root, &args[1..], &health::Tools { source_files: policy::source_files, strip: policy::strip_marked }),
+        "health" => health::run(&root, &args[1..], &health_tools()),
         "purity" => policy::purity(&root),
         "float-casts" => float_casts::static_check(&root),
         "unsafe-audit" => policy::unsafe_audit(&root),
@@ -302,6 +302,11 @@ fn arch_check(root: &Path) -> Result<(), String> {
     }
     println!("arch-check: ok ({} check-set crates, {})", arch::CHECK_ALL_TARGETS.len() + arch::CHECK_LIB_ONLY.len(), arch::CROSS_TARGET);
     Ok(())
+}
+
+/// The policy audits' walker and marked stripper for `health` (audit modules stay leaves).
+fn health_tools() -> health::Tools {
+    health::Tools { source_files: policy::source_files, strip: policy::strip_marked }
 }
 
 fn arch_tools() -> arch::Tools {

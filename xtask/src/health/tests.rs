@@ -4,7 +4,7 @@ use super::{comments, measure, report, Report, SrcFile};
 
 fn run(files: &[(&str, &str)]) -> Report {
     let files: Vec<SrcFile> = files.iter().map(|(p, t)| SrcFile { path: p.to_string(), text: t.to_string() }).collect();
-    measure(&files, crate::policy::strip_marked)
+    measure(&files, crate::health_tools().strip)
 }
 
 fn one(text: &str) -> Report {
