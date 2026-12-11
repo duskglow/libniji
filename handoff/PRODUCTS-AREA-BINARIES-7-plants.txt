@@ -1,0 +1,5 @@
+# PRODUCTS-AREA-BINARIES-7: the native filterset names binaries only, and every name is a binary of the workspace.
+pattern-term-back | xtask/src/nextest.rs | perl:s#format!\("\(\(\{\}\) & not#format!("((binary_id(/_products\$/) \x7c {}) & not# | cargo xtask nextest -p xtask -E 'test(filter_terms_name_binaries)' | msg:binary_id\(/_products\$/\) matches no binary
+pass0-removed-binary | xtask/src/nextest.rs | lit:("niji-math", "mp_kernels")]; ==> ("niji-math", "mp_kernels_gone")]; | cargo xtask nextest -p xtask -E 'test(filter_terms_name_binaries)' | msg:binary_id\(niji-math::mp_kernels_gone\) matches no binary
+config-removed-area | .config/nextest.toml | perl:s#binary_id\(niji-products::system\)#binary_id(niji-products::sys)#g | cargo xtask nextest -p xtask -E 'test(filter_terms_name_binaries)' | msg:binary_id\(niji-products::sys\) matches no binary
+products-once-by-suffix | xtask/src/nextest.rs | lit:crate::products_area::locate(krate, target).module.is_some() && ==> target.ends_with("_products") && | cargo xtask nextest -p xtask -E 'test(products_targets_run_in_the_second_pass_only_when_listed)' | msg:niji::aio_products is not a products module

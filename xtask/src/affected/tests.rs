@@ -2910,14 +2910,15 @@ fn the_native_pass_runs_only_the_listed_products_targets() {
     // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
     let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
     assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
-    assert_eq!(pass_targets(1, "niji", &ts), ["s03_memory_clauses", "printf_rules"], "a products name in niji is not a listed module");
+    // A products name outside the area binaries runs in both passes, as the train's native filter leaves it in.
+    assert_eq!(pass_targets(1, "niji", &ts), ts, "a products name in niji is not an area module");
     // The area modules of niji-products: the listed ones by module, the rest of their area first pass only.
     let image = ["cold_bss_products", "hot_text_products", "heap_meta_products", "tool_symtab_products"];
     assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &image), ["hot_text_products", "heap_meta_products"]);
     assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &["aio_products", "timers_products", "crt_products"]), ["timers_products"]);
-    assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), [""; 0], "the module name in another crate is not the listed module");
+    assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), ["hot_text_products"], "the module name in another crate is not an area module");
     assert_eq!(pass_targets(2, "niji", &ts), ["s03_memory_clauses"], "the interposed pass runs the suite's targets only");
-    assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["fast64"]);
+    assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["complex_products", "fast64"]);
 }
 
 #[test]

@@ -70,13 +70,15 @@ pub fn pass0_only(krate: &str, target: &str) -> bool {
     PASS0_ONLY.iter().any(|&(c, t)| c == krate && t == target)
 }
 
-/// The name ending of a products target: its tests build C programs against the products
+/// The name ending of a products module: its tests build C programs against the products
 /// (`target/niji/libc.a`) and against the host library, run each as a child and compare them.
+/// The tree checks hold each module of `products_area::AREAS` to it.
+#[cfg(test)]
 pub const PRODUCTS_SUFFIX: &str = "_products";
 
 /// Products targets `(crate, target)` that also run in the second pass (PASS2-PRODUCTS-ONCE,
-/// D-X.161; it supersedes D-X.36's shard-0 rule). Every other `*_products` target runs in the
-/// first pass only: its subject is the child programs, which the second pass does not change (it
+/// D-X.161; it supersedes D-X.36's shard-0 rule). Every other products module of an area binary
+/// runs in the first pass only: its subject is the child programs, which the second pass does not change (it
 /// rewrites the harness's interpreter only, sets nothing the children read, and most harnesses
 /// clear the children's environment), so a second run compares the same programs' output again
 /// and adds only the harness's own spawn and pipe reads on libniji, which every other second-pass
@@ -85,10 +87,11 @@ pub const PRODUCTS_SUFFIX: &str = "_products";
 pub const PASS2_PRODUCTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "timers_products")];
 
 /// Whether test target `target` of `krate` is a products target that runs in the first pass only
-/// (D-X.161): a `*_products` target not in [`PASS2_PRODUCTS`]. A new products target runs once
-/// unless it is listed there.
+/// (D-X.161): a module of a products area binary (`products_area::AREAS`) not in
+/// [`PASS2_PRODUCTS`]. A new module runs once unless it is listed there. A `*_products` target
+/// outside the area binaries runs in both passes, as [`products_once_term`] leaves it in.
 pub fn products_once(krate: &str, target: &str) -> bool {
-    target.ends_with(PRODUCTS_SUFFIX) && !PASS2_PRODUCTS.contains(&(krate, target))
+    crate::products_area::locate(krate, target).module.is_some() && !PASS2_PRODUCTS.contains(&(krate, target))
 }
 
 /// Whether test target `target` of `krate` runs in the first pass only: a pure-Rust sweep
@@ -203,12 +206,14 @@ pub fn interposed_runs(root: &std::path::Path) -> Result<Vec<Vec<String>>, Strin
     Ok(runs)
 }
 
-/// The filterset term of the products targets that run in the first pass only (D-X.161): every
-/// binary id (`<crate>::<target>`) ending in [`PRODUCTS_SUFFIX`] and every test of the area binaries of
-/// `products_area::PACKAGE` (PRODUCTS-AREA-BINARIES), but those of [`PASS2_PRODUCTS`].
+/// The filterset term of the products modules that run in the first pass only (D-X.161): every
+/// test of the area binaries (`products_area::AREAS`, each by its binary id) but those of
+/// [`PASS2_PRODUCTS`]. Only binaries by name: nextest refuses a filterset whose `binary_id` term
+/// matches no binary, which a pattern can do unseen (`filter_terms_name_binaries` checks the names).
 fn products_once_term() -> String {
+    let areas: Vec<String> = crate::products_area::AREAS.iter().map(|(a, _)| format!("binary_id({}::{a})", crate::products_area::PACKAGE)).collect();
     let kept: Vec<String> = PASS2_PRODUCTS.iter().map(|(c, t)| crate::products_area::nextest_term(c, t)).collect();
-    format!("((binary_id(/{PRODUCTS_SUFFIX}$/) | package({})) & not ({}))", crate::products_area::PACKAGE, kept.join(" | "))
+    format!("(({}) & not ({}))", areas.join(" | "), kept.join(" | "))
 }
 
 /// The nextest filter of the second pass: every test but those of the targets that run in the
@@ -710,22 +715,87 @@ mod tests {
             assert!(root.join(file).is_file(), "{c}::{t} is listed in PASS2_PRODUCTS but has no source");
             assert!(t.ends_with(PRODUCTS_SUFFIX) && !products_once(c, t) && !first_pass_only(c, t), "{c}::{t} must stay in the second pass");
         }
-        // Every other products target runs once, a new one included; the same name in another
-        // crate is another target.
-        for (c, t) in [("niji", "aio_products"), ("niji-math", "complex_products"), ("niji-math", "special_ld_products"), ("niji", "a_new_products"), ("niji-math", "hot_text_products")] {
+        // Every other module of an area binary runs once.
+        let p = crate::products_area::PACKAGE;
+        for (c, t) in [(p, "aio_products"), (p, "complex_products"), (p, "special_ld_products"), (p, "failinject_products")] {
             assert!(products_once(c, t) && first_pass_only(c, t), "{c}::{t} must run in the first pass only");
         }
-        for (c, t) in [("niji", "s03_memory_clauses"), ("niji", "products_table"), ("niji-boundary", "heap_threads")] {
-            assert!(!products_once(c, t) && !first_pass_only(c, t), "{c}::{t} is not a products target");
+        // A `*_products` target outside the area binaries runs in both passes: the filter names
+        // area binaries only, and the pass split of `affected` must agree with it.
+        for (c, t) in [("niji", "s03_memory_clauses"), ("niji", "products_table"), ("niji-boundary", "heap_threads"), ("niji", "aio_products"), ("niji", "a_new_products"), ("niji-math", "hot_text_products"), (p, "runtime"), (p, "a_new_products")] {
+            assert!(!products_once(c, t) && !first_pass_only(c, t), "{c}::{t} is not a products module");
         }
         assert!(first_pass_only("niji-math", "special_cr") && !products_once("niji-math", "special_cr"));
-        let products = "binary_id(niji-math::special_cr) | binary_id(niji-math::mp_kernels) | ((binary_id(/_products$/) | package(niji-products)) & not ((binary_id(niji-products::image) & test(/^heap_meta_products::/)) | (binary_id(niji-products::image) & test(/^hot_text_products::/)) | (binary_id(niji-products::runtime) & test(/^timers_products::/))))";
+        let products = "binary_id(niji-math::special_cr) | binary_id(niji-math::mp_kernels) | ((binary_id(niji-products::image) | binary_id(niji-products::math) | binary_id(niji-products::runtime) | binary_id(niji-products::system) | binary_id(niji-products::text)) & not ((binary_id(niji-products::image) & test(/^heap_meta_products::/)) | (binary_id(niji-products::image) & test(/^hot_text_products::/)) | (binary_id(niji-products::runtime) & test(/^timers_products::/))))";
         let base = format!("{products} | {}", later_shards_term(|_, _| true).unwrap_or_default());
         assert_eq!(pass1_filter(&[], &[]).unwrap_or_default(), ["-E".to_string(), format!("not ({base})")]);
         assert_eq!(pass1_filter(&["-E".to_string(), "test(x)".to_string()], &[]), None);
-        // A run-once binary already left out by a rule is not repeated; a kept products target or area binary is.
-        let once = ["niji-math::special_cr", "niji::aio_products", "niji-math::fast64", "niji-products::runtime", "niji::hot_text_products", "niji-products::image"].map(str::to_string);
+        // A run-once binary already left out by a rule is not repeated; an area binary is.
+        let once = ["niji-math::special_cr", "niji-math::fast64", "niji-products::runtime", "niji-math::mp_kernels", "niji-products::image"].map(str::to_string);
         assert_eq!(pass1_filter(&[], &once).unwrap_or_default()[1], format!("not ({base} | binary_id(niji-math::fast64) | binary_id(niji-products::runtime) | binary_id(niji-products::image))"));
+    }
+
+    /// The `binary_id(..)` and `package(..)` arguments of filterset `expr`, in order.
+    fn named_sets(expr: &str) -> Vec<(&'static str, &str)> {
+        let mut out = Vec::new();
+        for kind in ["binary_id", "package"] {
+            let open = format!("{kind}(");
+            for (i, _) in expr.match_indices(&open) {
+                // `binary_id(` also ends `..binary_id(`; a `package(` inside a longer word is not a term.
+                if expr[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let rest = &expr[i + open.len()..];
+                out.push((kind, rest.split_once(')').map_or(rest, |(a, _)| a)));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn filter_terms_name_binaries() {
+        // no spec clause: gate tooling (PRODUCTS-AREA-BINARIES). nextest refuses the whole filterset when one
+        // `binary_id(..)` or `package(..)` term matches nothing, so the native step would fail before any test runs.
+        // Every such term of the native filters names a test binary or package of the workspace, by name.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+        let members = manifest.split_once("members = [").and_then(|(_, r)| r.split_once(']')).map(|(m, _)| m).unwrap_or_default();
+        // `<package>` with a library and `<package>::<test target>` (a `tests/<t>.rs` or `tests/<t>/main.rs`).
+        let mut known = std::collections::BTreeSet::new();
+        for dir in members.split(',').map(|m| m.trim().trim_matches('"')).filter(|m| !m.is_empty()) {
+            let text = std::fs::read_to_string(root.join(dir).join("Cargo.toml")).unwrap();
+            let name = text.lines().find_map(|l| l.strip_prefix("name = \"")).and_then(|n| n.split_once('"')).map(|(n, _)| n.to_string()).unwrap();
+            known.insert(format!("package:{name}"));
+            if root.join(dir).join("src/lib.rs").is_file() {
+                known.insert(format!("binary_id:{name}"));
+            }
+            for e in std::fs::read_dir(root.join(dir).join("tests")).into_iter().flatten().flatten() {
+                let f = e.file_name().to_string_lossy().into_owned();
+                let t = f.strip_suffix(".rs").map(str::to_string).or_else(|| e.path().join("main.rs").is_file().then_some(f));
+                known.extend(t.map(|t| format!("binary_id:{name}::{t}")));
+            }
+        }
+        assert!(known.contains("binary_id:niji-products::runtime") && known.contains("binary_id:niji-math::special_cr"), "the tree scan found {} names", known.len());
+        let mut filters = pass1_filter(&[], &[]).unwrap_or_default();
+        for (c, _) in SUITE_DIRS {
+            filters.extend(later_shards_filter(c, &PASS2_SHARD0.iter().map(|f| f.1).collect::<Vec<_>>()));
+        }
+        // nextest also refuses its configuration's overrides on such a term.
+        let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
+        filters.extend(config.lines().filter(|l| !l.trim_start().starts_with('#')).map(str::to_string));
+        let mut checked = 0;
+        let mut bad = Vec::new();
+        for (kind, arg) in filters.iter().filter(|f| *f != "-E").flat_map(|f| named_sets(f)) {
+            checked += 1;
+            if !known.contains(&format!("{kind}:{arg}")) {
+                bad.push(format!("{kind}({arg}) matches no binary of the workspace (a pattern or a removed or renamed target; name the binaries)"));
+            }
+        }
+        assert!(checked >= 10, "only {checked} terms found: {filters:?}");
+        assert!(bad.is_empty(), "{bad:#?}");
+        // The scan's own judge: a pattern and a removed binary are refused.
+        assert_eq!(named_sets("binary_id(/_products$/) | (package(niji) & test(=x))"), [("binary_id", "/_products$/"), ("package", "niji")]);
+        assert!(!known.contains("binary_id:/_products$/") && !known.contains("binary_id:niji::aio_products"));
     }
 
     #[test]
