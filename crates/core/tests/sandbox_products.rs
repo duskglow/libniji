@@ -79,8 +79,13 @@ fn under(profile: &str) {
     }
     let report = dir.join("log.tsv");
     let _ = suite(&exe, &defs, profile, "log", &report);
-    let calls: String = std::fs::read_to_string(&report).unwrap_or_default().lines().filter(|l| l.starts_with("outside")).map(|l| format!("{l}\n")).collect();
-    panic!("under the {profile} profile:\n{out}\ncalls outside it (call, number, count, program, calling object+offset):\n{calls}");
+    let log = std::fs::read_to_string(&report).unwrap_or_default();
+    let calls: String = log.lines().filter(|l| l.starts_with("outside")).map(|l| format!("{l}\n")).collect();
+    // The known calls seen, by name: a failure with no new call is one of their fallbacks.
+    let mut known: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("expected\t")?.split('\t').next()).collect();
+    known.sort_unstable();
+    known.dedup();
+    panic!("under the {profile} profile:\n{out}\ncalls outside it (call, number, count, program, calling object+offset):\n{calls}expected calls seen (given the profile's own answer): {}", known.join(" "));
 }
 
 /// D-X.240; `no spec clause`: Docker's default profile, the expected calls given EPERM.
