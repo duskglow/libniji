@@ -103,6 +103,9 @@ dependencies = [
 [[package]]
 name = "niji-mathtools"
 version = "0.0.0"
+dependencies = [
+ "spectest",
+]
 
 [[package]]
 name = "niji-mem"
@@ -136,4 +139,5 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "niji-ld",
+ "spectest",
 ]

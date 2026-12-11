@@ -19,6 +19,9 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+/// Elapsed-time bounds for tests: not too early (wall clock), not too late (CPU waits counted out). Uses `std`.
+pub mod elapsed;
+
 /// Body of every pending test. It fails, so running pending tests with `--ignored` reports them
 /// as not implemented rather than silently passing.
 #[track_caller]

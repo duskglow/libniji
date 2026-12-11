@@ -5,9 +5,9 @@
 //! Waiting time comes from the run's own cgroup, `cpu.pressure` "full" (every task of the run runnable and none
 //! running; "some" would also count a run whose own threads outnumber its CPUs). Without a cgroup the run can be put
 //! in, it comes from the process group's threads, `schedstat` run delay, capped per poll at the wall time the group did
-//! not run. A wall-clock backstop of [`BACKSTOP`] times the limit ends a run whose waits never let it reach the limit.
+//! not run (`spectest::elapsed`, shared with the tests' time bounds). A wall-clock backstop of [`BACKSTOP`] times the limit ends a run whose waits never let it reach the limit.
 
-use std::collections::HashMap;
+use spectest::elapsed::{self, full_total, group_tasks};
 use std::fs;
 use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -68,7 +68,7 @@ pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, Strin
     if let Some(mut gate) = child.stdin.take() {
         let _ = gate.write_all(b"\n");
     }
-    let mut waits = Waits { cgroup: cgroup.as_ref().map(|c| c.dir.join("cpu.pressure")), pgid: pid, tasks: HashMap::new(), full: 0 };
+    let mut waits = Waits { cgroup: cgroup.as_ref().map(|c| c.dir.join("cpu.pressure")), pgid: pid, tasks: elapsed::Waits::default(), full: 0 };
     waits.sample(Duration::ZERO);
     let start = Instant::now();
     let (mut last, mut counted, mut starved) = (start, Duration::ZERO, Duration::ZERO);
@@ -151,8 +151,8 @@ impl Drop for Cgroup {
 struct Waits {
     cgroup: Option<PathBuf>,
     pgid: u32,
-    /// Per thread of the group: run and run-delay nanoseconds at the previous sample.
-    tasks: HashMap<u32, (u64, u64)>,
+    /// The process group's threads, when there is no cgroup.
+    tasks: elapsed::Waits,
     /// The cgroup's "full" total, microseconds, at the previous sample.
     full: u64,
 }
@@ -167,47 +167,9 @@ impl Waits {
                 self.full = total;
                 Duration::from_micros(d)
             }
-            None => {
-                let (mut ran, mut waited) = (0u64, 0u64);
-                let now = group_tasks(self.pgid);
-                for (tid, (r, w)) in &now {
-                    let (r0, w0) = self.tasks.get(tid).copied().unwrap_or((0, 0));
-                    ran += r.saturating_sub(r0);
-                    waited += w.saturating_sub(w0);
-                }
-                self.tasks = now;
-                Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran)))
-            }
+            None => self.tasks.sample(group_tasks(self.pgid), wall),
         }
     }
-}
-
-/// The "full" `total=` of a `cpu.pressure` text, microseconds.
-pub fn full_total(text: &str) -> Option<u64> {
-    text.lines().find(|l| l.starts_with("full "))?.split_whitespace().find_map(|f| f.strip_prefix("total="))?.parse().ok()
-}
-
-/// Run and run-delay nanoseconds of every thread of every process in group `pgid`.
-fn group_tasks(pgid: u32) -> HashMap<u32, (u64, u64)> {
-    let mut out = HashMap::new();
-    let Ok(procs) = fs::read_dir("/proc") else { return out };
-    for p in procs.flatten() {
-        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
-        let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
-        if pgrp != Some(pgid) {
-            continue;
-        }
-        let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
-        for t in tasks.flatten() {
-            let Some(tid) = t.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-            let Ok(s) = fs::read_to_string(t.path().join("schedstat")) else { continue };
-            let mut f = s.split_whitespace().map(|x| x.parse::<u64>().unwrap_or(0));
-            out.insert(tid, (f.next().unwrap_or(0), f.next().unwrap_or(0)));
-        }
-    }
-    out
 }
 
 #[cfg(test)]

@@ -19,6 +19,9 @@ pub type Record = (&'static str, u16, Vec<u8>);
 pub struct Server {
     pub port: u16,
     pub log: Arc<Mutex<Vec<String>>>,
+    /// The thread answering over UDP, for a time bound that counts out its waits for a CPU
+    /// (`spectest::elapsed::Span::following`).
+    pub udp_thread: Option<u32>,
 }
 
 impl Server {
@@ -155,9 +158,11 @@ pub fn start(zone: Vec<Record>) -> Server {
             break (u, t, port);
         }
     };
-    {
+    let udp_thread = {
         let (zone, log) = (zone.clone(), log.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            let _ = tx.send(spectest::elapsed::this_thread());
             let mut q = [0u8; 4096];
             loop {
                 let Ok((n, from)) = u.recv_from(&mut q) else { continue };
@@ -171,7 +176,8 @@ pub fn start(zone: Vec<Record>) -> Server {
                 }
             }
         });
-    }
+        rx.recv().ok().flatten()
+    };
     {
         let (zone, log) = (zone.clone(), log.clone());
         std::thread::spawn(move || {
@@ -194,7 +200,7 @@ pub fn start(zone: Vec<Record>) -> Server {
             }
         });
     }
-    Server { port, log }
+    Server { port, log, udp_thread }
 }
 
 /// A port on 127.0.0.1 where nothing listens (UDP: connection refused).
