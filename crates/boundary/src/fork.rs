@@ -335,6 +335,7 @@ pub fn register_dso(prepare: usize, parent: usize, child: usize, dso: usize) -> 
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::arithmetic_side_effects)]
 mod tests {
     use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
     use std::os::fd::IntoRawFd;
