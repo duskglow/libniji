@@ -79,6 +79,7 @@ mod layout;
 mod layout_verdict;
 mod benchstage;
 mod sha256;
+mod site_lint;
 mod float_casts;
 mod memos;
 mod rustlex;

@@ -2,20 +2,21 @@
 //! adding a new instance fails before review. The instruction counts of `cargo xtask bench` cannot see them: their
 //! inputs are short, and one locked operation is one instruction.
 //!
-//! 1. `measure-sites` (static check, pattern a, a whole-input measure): every call of an unbounded reader in
-//!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `strz::len`, `CText::text_at`)
-//!    has a line in [`SITES`]: `file<TAB>function<TAB>reader<TAB>reason`, one line per call (lines are matched as a
-//!    multiset on file, enclosing function and reader, so a moved line keeps its entry and a second call in the same
-//!    function needs a second line). The reason says why the function needs the whole input ("strdup: copies the
-//!    whole string"); a known instance reads `INSTANCE: <brief id>` until its fixing brief removes the measure; the
-//!    lines in place before this check read `SEED: ...` (no reason written yet). A call with no line, or a line with
-//!    no call left, is red. Exempt: `strz.rs` (it defines the readers) and code that builds only into the unit tests
-//!    or the self-test build: the item (statement, field, arm) under a plain `#[cfg(P)]`, and the arm of
-//!    `if cfg!(P) {` up to its closing brace (its `else` is production code), where P is `test`,
-//!    `feature = "selftest"`, an `all(..)` holding one of them or an `any(..)` of only them; never `cfg_attr` (it keeps
-//!    the item), `not(..)` or a condition with more than the `cfg!`. The scan reads the file masked: comments and
-//!    literal contents (multi-line and raw strings too) are blanked in place, so no brace in them counts.
-//!    The same check keeps the tail rows complete: every export (`extern "C" fn`) holding a reader call is named by a
+//! 1. `measure-sites` (static check, pattern a, a whole-input measure): every use of an unbounded reader in
+//!    `crates/boundary/src` ([`KINDS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `strz::len`, `TextAt::text_at`) has a
+//!    line in [`SITES`]: `file<TAB>function<TAB>reader<TAB>reason`, one line per use (lines are matched as a multiset
+//!    on file, enclosing function and reader, so a moved line keeps its entry and a second use in the same function
+//!    needs a second line). The uses are found by name resolution, not text: the measure-sites lint
+//!    (`tools/lints/measure_sites`, run by [`crate::site_lint`] in every configuration a product builds the crate
+//!    with) records each path expression or method call that resolves to a reader, so a call, a function pointer, a
+//!    `use ... as` alias and a macro body all count (a macro's sites are one per function it generates). The reason
+//!    says why the function needs the whole input ("strdup: copies the whole string"); a known instance reads
+//!    `INSTANCE: <brief id>` until its fixing brief removes the measure; the lines in place before this check read
+//!    `SEED: ...` (no reason written yet). A use with no line, or a line with no use left, is red. Exempt: `strz.rs`
+//!    (it defines the readers) and code no product configuration compiles: an item under `#[cfg(test)]` or the
+//!    self-test build's `#[cfg(feature = "selftest")]`, and the arm of `if cfg!(P) {` when `cfg!(P)` is false in
+//!    every configuration (its `else` is compiled code; a condition with more than the `cfg!` is never exempt).
+//!    The same check keeps the tail rows complete: every export (`extern "C" fn`) holding a reader use is named by a
 //!    `tail` row of [`LIMITS`] or by a `norow` line with its reason, so a new parsing export without a row fails.
 //! 2. `waste-counts` tail rows (precheck; patterns a, b and f): [`PROGRAM`] linked against `target/niji/libc.a`
 //!    counts user-mode instructions per call with a tail of T = 0 and T = 4000 units after the head the result
@@ -55,17 +56,8 @@ pub(crate) const PROGRAM: &str = "bench/waste/tailcost.c";
 const SCOPE: &str = "crates/boundary/src";
 /// The module that defines the readers (its own calls are the readers' composition, not uses).
 const DEFINES: &str = "crates/boundary/src/strz.rs";
-/// The unbounded readers by the name called (the kind recorded in [`SITES`]).
-const READERS: &[(&str, &str)] = &[
-    ("strz", "strz"),
-    ("strz_opt", "strz_opt"),
-    ("strz_mut", "strz_mut"),
-    ("strz_mut_z", "strz_mut"),
-    ("strz_mut_or_empty", "strz_mut"),
-    ("wcsz", "wcsz"),
-    ("wcsz_mut", "wcsz"),
-    ("text_at", "text_at"),
-];
+/// The reader kinds the lint records (the third field of [`SITES`]).
+const KINDS: &[&str] = &["strz", "strz_opt", "strz_mut", "wcsz", "strz::len", "text_at"];
 /// A tail row may grow by this many instructions per call plus [`TAIL_SLACK_REL`] of its limit.
 pub(crate) const TAIL_SLACK_ABS: f64 = 16.0;
 pub(crate) const TAIL_SLACK_REL: f64 = 0.01;
@@ -430,43 +422,6 @@ fn exempt_spans(raw: &[char], m: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
-/// The identifier ending just before byte `end` of `s`, and the text before it.
-fn ident_before(s: &str, end: usize) -> (&str, &str) {
-    let start = s[..end].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |p| p + 1);
-    (&s[start..end], &s[..start])
-}
-
-/// The reader calls on one line of code.
-fn readers_in(code: &str) -> Vec<&'static str> {
-    let mut out = Vec::new();
-    for (p, _) in code.match_indices('(') {
-        let (id, before) = ident_before(code, p);
-        if id.is_empty() || before.trim_end().ends_with("fn") {
-            continue;
-        }
-        if id == "len" && before.ends_with("strz::") {
-            out.push("strz::len");
-        } else if let Some((_, kind)) = READERS.iter().find(|(n, _)| *n == id) {
-            out.push(kind);
-        }
-    }
-    out
-}
-
-/// The name after the first `fn ` of a line of code.
-fn fn_name(code: &str) -> Option<String> {
-    let mut rest = code;
-    while let Some(p) = rest.find("fn ") {
-        let ok_before = p == 0 || !rest[..p].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
-        let name: String = rest[p + 3..].trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        if ok_before && !name.is_empty() {
-            return Some(name);
-        }
-        rest = &rest[p + 3..];
-    }
-    None
-}
-
 /// The production code of a source file: masked ([`mask`]), its test-only spans ([`exempt_spans`]) blanked (newlines
 /// kept, so lines and columns hold).
 pub(crate) fn production(text: &str) -> Vec<char> {
@@ -482,57 +437,26 @@ pub(crate) fn production(text: &str) -> Vec<char> {
     m
 }
 
-/// Every reader call of one source file (`rel` its path from the workspace root): its [`production`] code, read line
-/// by line for the enclosing functions and the calls.
-pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
-    let masked: String = production(text).into_iter().collect();
+/// The sites of the measure-sites lint's records: the uses in [`SCOPE`] outside [`DEFINES`]. A record is
+/// `function, export ('-': none), kind, where the text is`.
+pub(crate) fn sites_of(records: &[crate::site_lint::Record]) -> Result<Vec<Site>, String> {
     let mut out = Vec::new();
-    let mut depth: i64 = 0;
-    // (name, depth outside its body, extern "C")
-    let mut fns: Vec<(String, i64, bool)> = Vec::new();
-    let mut pending_fn: Option<(String, bool)> = None;
-    for (i, (code, raw)) in masked.lines().zip(text.lines()).enumerate() {
-        let trimmed = code.trim();
-        let before = depth;
-        depth += code.matches('{').count() as i64 - code.matches('}').count() as i64;
-        if !trimmed.is_empty() {
-            if let Some(name) = fn_name(code) {
-                pending_fn = Some((name, code.contains("extern \" \" fn") && raw.contains("extern \"C\" fn")));
-            }
-            if let Some((name, ext)) = pending_fn.take() {
-                if code.contains('{') {
-                    fns.push((name, before, ext));
-                } else if !trimmed.ends_with(';') {
-                    pending_fn = Some((name, ext));
-                }
-            }
-            if rel != DEFINES {
-                for reader in readers_in(code) {
-                    let func = fns.last().map_or("?".to_string(), |f| f.0.clone());
-                    let export = fns.iter().rev().find(|f| f.2).map(|f| f.0.clone());
-                    out.push(Site { file: rel.to_string(), line: i + 1, func, export, reader });
-                }
-            }
+    for r in records {
+        if !r.file.starts_with(&format!("{SCOPE}/")) || r.file == DEFINES {
+            continue;
         }
-        while fns.last().is_some_and(|f| depth <= f.1) {
-            fns.pop();
-        }
-    }
-    out
-}
-
-/// Every reader call of the tree, in file and line order.
-pub(crate) fn tree_sites(root: &Path) -> Result<Vec<Site>, String> {
-    let mut files = Vec::new();
-    collect_rs(&root.join(SCOPE), &mut files)?;
-    files.sort();
-    let mut out = Vec::new();
-    for f in files {
-        let rel = f.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-        let text = std::fs::read_to_string(&f).map_err(|e| format!("{rel}: {e}"))?;
-        out.extend(scan(&rel, &text));
+        let [func, export, kind, _] = r.fields.as_slice() else { return Err(format!("{}:{}: not a measure-site record: {:?}", r.file, r.line, r.fields)) };
+        let reader = KINDS.iter().find(|k| *k == kind).ok_or_else(|| format!("{}:{}: `{kind}` is not a reader kind", r.file, r.line))?;
+        let export = (export != "-").then(|| export.clone());
+        out.push(Site { file: r.file.clone(), line: r.line, func: func.clone(), export, reader });
     }
     Ok(out)
+}
+
+/// Every reader use of the tree (the lint's, stored or run now), and whether it came from the store.
+pub(crate) fn tree_sites(root: &Path) -> Result<(Vec<Site>, bool), String> {
+    let (records, stored) = crate::site_lint::records(root, &crate::site_lint::MEASURE_SITES)?;
+    Ok((sites_of(&records)?, stored))
 }
 
 fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -583,7 +507,7 @@ pub(crate) fn parse_sites(text: &str) -> Result<Vec<Reason>, Vec<String>> {
             bad.push(format!("{SITES}:{}: not `file<TAB>function<TAB>reader<TAB>reason`", i + 1));
             continue;
         }
-        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !ENGINE_KINDS.contains(&f[2]) {
+        if !KINDS.contains(&f[2]) && !ENGINE_KINDS.contains(&f[2]) {
             bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at; or a kind of xtask/src/engine_lint.rs: text-loop, tier-name)", i + 1, f[2]));
             continue;
         }
@@ -882,7 +806,10 @@ fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
 
 /// `cargo xtask static` step `measure-sites`.
 pub fn static_check(root: &Path) -> Result<(), String> {
-    let sites = tree_sites(root)?;
+    let t = std::time::Instant::now();
+    let (sites, stored) = tree_sites(root)?;
+    let how = if stored { "stored result" } else { "lint run" };
+    let secs = t.elapsed().as_secs_f64();
     let mut red = Vec::new();
     let reasons = match parse_sites(&std::fs::read_to_string(root.join(SITES)).map_err(|e| format!("{SITES}: {e}"))?) {
         Ok(r) => r,
@@ -896,7 +823,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !ENGINE_KINDS.contains(&r.reader.as_str())).collect();
     let (new, stale) = match_sites(&sites, &reasons);
     for s in &new {
-        red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line; add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));
+        red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line ({how}); add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));
     }
     for r in &stale {
         red.push(format!("{SITES}: `{}\t{}\t{}` names a call the tree no longer has: remove the line", r.file, r.func, r.reader));
@@ -911,7 +838,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         red.push(format!("{LIMITS}: `norow {e}`: the export holds no reader call or a tail row names it: remove the line"));
     }
     if red.is_empty() {
-        println!("measure-sites: {} reader calls, each with a reason line; every parsing export has a tail row or a reason; no literal or constant reaches a run-time KStr constructor", sites.len());
+        println!("measure-sites: {} reader uses ({how}, {secs:.1} s), each with a reason line; every parsing export has a tail row or a reason; no literal or constant reaches a run-time KStr constructor", sites.len());
         Ok(())
     } else {
         Err(red.join("\n"))
@@ -1264,70 +1191,26 @@ mod tests {
     }
 
     #[test]
-    fn the_scan_finds_reader_calls_with_their_function_and_export() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the calls are attributed to the innermost fn, the export to
-        // the innermost `extern "C" fn`; definitions, comments, strings and bounded readers are not calls.
-        let src = "export! { \"GLIBC_2.2.5\";\npub extern \"C\" fn strspn(s: *const c_char) -> size_t {\n    let t = unsafe { strz::strz(s) };\n    // strz(s) in a comment\n    let u = \"strz(s)\";\n    let h = strz::strz_n(s, 4);\n    fn inner(p: *const i32) { let _ = wcsz(p); }\n    let n = unsafe { crate::strz::len(s) };\n    0\n}}\nfn helper(p: *mut i8) -> usize {\n    let a = strz_mut_or_empty(p);\n    let b = strz_opt(p as _);\n    a.len()\n}\nfn strz(p: *const i8) {}\n";
-        let got: Vec<(usize, String, Option<String>, &str)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func, s.export, s.reader)).collect();
+    fn the_lint_records_become_sites_in_scope_outside_the_definitions() {
+        // no spec clause: tooling. What a use is, its function and its export are the lint's (site_lint.rs test
+        // `the_lint_finds_uses_by_resolution`); here: only crates/boundary/src counts, strz.rs composes the readers
+        // (not uses), `-` is no export, and a record that is not one is an error, never a dropped site.
+        use crate::site_lint::Record;
+        let rec = |file: &str, f: &[&str]| Record { file: file.into(), line: 7, fields: f.iter().map(|x| x.to_string()).collect() };
+        let got = sites_of(&[
+            rec("crates/boundary/src/posix/s7.rs", &["strspn", "strspn", "strz", "x"]),
+            rec("crates/boundary/src/conv.rs", &["helper", "-", "text_at", "x"]),
+            rec(DEFINES, &["strz_opt", "-", "strz", "x"]),
+            rec("crates/boundary/tests/t.rs", &["t", "-", "strz", "x"]),
+            rec("crates/boundary/srcx/a.rs", &["t", "-", "strz", "x"]),
+        ])
+        .unwrap();
         assert_eq!(got, vec![
-            (3, "strspn".into(), Some("strspn".into()), "strz"),
-            (7, "inner".into(), Some("strspn".into()), "wcsz"),
-            (8, "strspn".into(), Some("strspn".into()), "strz::len"),
-            (12, "helper".into(), None, "strz_mut"),
-            (13, "helper".into(), None, "strz_opt"),
+            Site { file: "crates/boundary/src/posix/s7.rs".into(), line: 7, func: "strspn".into(), export: Some("strspn".into()), reader: "strz" },
+            Site { file: "crates/boundary/src/conv.rs".into(), line: 7, func: "helper".into(), export: None, reader: "text_at" },
         ]);
-        // Literals and comments that span lines, raw strings and brace characters do not throw the depth off.
-        let src = "fn m(p: *const i8) {\n    let s = \"a { b\n} \\\" strz(p) {\";\n    let r = r#\"x \" { strz(p) \"#;\n    let c = '{';\n    /* strz(p) /* nested */ { */\n    let _ = strz(p);\n}\nfn n(p: *const i8) { let _ = strz(p); }\n";
-        let got: Vec<(usize, String)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func)).collect();
-        assert_eq!(got, vec![(7, "m".into()), (9, "n".into())]);
-    }
-
-    #[test]
-    fn selftest_and_test_code_is_exempt_but_not_its_negation() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the brief exempts self-test-only uses. Production code in
-        // the shapes the tree uses is never exempt: `not(selftest)`, the `else` of `if cfg!(feature = "selftest")`
-        // (on its own lines or one line), a condition with `||`, `cfg_attr` (it keeps the item) and `any(..)` with a
-        // production option.
-        let src = r#"fn a(p: *const i8) {
-    if cfg!(feature = "selftest") {
-        let _ = strz(p);
-    } else {
-        let _ = strz(p);
-    }
-    if cfg!(feature = "selftest") { let _ = strz(p); } else { let _ = wcsz(p); }
-    if cfg!(feature = "selftest") || p.is_null() { let _ = strz(p); }
-    let _ = strz(p);
-}
-#[cfg(feature = "selftest")]
-fn b(p: *const i8) {
-    let _ = strz(p);
-}
-#[cfg(not(feature = "selftest"))]
-fn c(p: *const i8) {
-    let _ = strz(p);
-}
-#[cfg(test)]
-mod tests {
-    fn d(p: *const i8) { let _ = strz(p); }
-}
-#[cfg(all(feature = "selftest", not(niji_portable_scan)))]
-let _ = wcsz(q);
-#[cfg_attr(feature = "selftest", allow(dead_code))]
-fn f(p: *const i8) { let _ = strz(p); }
-#[cfg(any(feature = "selftest", niji_portable_scan))]
-fn g(p: *const i8) { let _ = strz(p); }
-#[cfg(any(test, feature = "selftest"))]
-fn h<A, B>(p: *const i8) -> Result<(), B> { let _ = strz(p); }
-fn e(p: *const i8) { let _ = strz(p); }
-"#;
-        let got: Vec<(usize, String)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func)).collect();
-        assert_eq!(got, vec![(5, "a".into()), (7, "a".into()), (8, "a".into()), (9, "a".into()), (17, "c".into()), (26, "f".into()), (28, "g".into()), (31, "e".into())]);
-    }
-
-    #[test]
-    fn the_definitions_module_is_not_scanned() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): strz.rs composes the readers; those are not uses.
-        assert!(scan(DEFINES, "pub fn strz_opt(p: *const i8) { strz(p) }\n").is_empty());
+        assert!(sites_of(&[rec("crates/boundary/src/a.rs", &["f", "-", "strlen", "x"])]).is_err());
+        assert!(sites_of(&[rec("crates/boundary/src/a.rs", &["f", "-"])]).is_err());
     }
 
     #[test]

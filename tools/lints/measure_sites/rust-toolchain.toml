@@ -1,0 +1,5 @@
+# The lint links against the compiler's own crates (rustc_private), so it builds with one pinned nightly and its
+# rustc-dev component. A bump is a deliberate change, as the stable pin is (docs/toolchain.md, "Site lints").
+[toolchain]
+channel = "nightly-2026-10-01"
+components = ["llvm-tools-preview", "rustc-dev"]

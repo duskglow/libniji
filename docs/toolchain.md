@@ -19,6 +19,7 @@ Which way into libniji a program should use, and what each way guarantees, is in
 6. [The Rust dylib and its programs](#6-the-rust-dylib-and-its-programs)
 7. [Introducing a new Rust ABI version](#7-introducing-a-new-rust-abi-version)
 8. [What cannot work yet](#8-what-cannot-work-yet)
+9. [Site lints](#9-site-lints)
 
 ## 1. The reference system
 
@@ -576,3 +577,24 @@ links that file into its root's `lib/`, the only directory a prefixed libniji lo
   static products; the `glibc-hwcaps` builds (P4) do not exist yet.
 * **A second real toolchain** has not been exercised: `lr999-test` uses lr1's.
 * **Building on Windows.** The library targets Linux x86_64 only; build inside Linux.
+
+## 9. Site lints
+
+A check whose sites are uses of a definition (`measure-sites`: the uses of niji-boundary's unbounded readers) reads
+them from the compiler's name resolution: a dylint late lint (`tools/lints/<name>`) records each use as a warning,
+and `xtask/src/site_lint.rs` runs it and reads the records (D-X.247). What each host needs:
+
+* **cargo-dylint 6.5.0 and dylint-link 6.5.0**: `cargo install --locked cargo-dylint@6.5.0 dylint-link@6.5.0`
+  (about 270 s once). `cargo xtask static` (measure-sites) is red without them, naming this command.
+* **The lint's nightly, `nightly-2026-10-01`, with `rustc-dev` and `llvm-tools-preview`**
+  (`tools/lints/measure_sites/rust-toolchain.toml`; rustup installs it on the first run). The lint links against
+  the compiler's own crates, so it builds with this one nightly only; a bump is a deliberate change, as the stable
+  pin is, and the lint's API calls may need updating with it.
+
+The lint runs once per configuration a product builds the crate with (the default features, then each product
+manifest's features), so code only a product compiles is seen. Its result is stored under a key over the crate's
+own sources and manifest, the lint, the product manifests, `Cargo.lock` and the cargo-dylint version
+(`target/site-lint/`), so a change elsewhere pays nothing; `NIJI_SITE_LINT_CACHE=0` or `NIJI_TRAIN` always runs it.
+No `DYLINT_TOML` is needed: the driver's `cargo metadata`, run from the crate's directory, failed only while
+`crates/Cargo.toml` (the product workspace) left `charmaps`, `collate-root` and `products` out of its `exclude`
+list, which took them into the product workspace (`xtask/src/remap.rs` now tests that every crate is listed).

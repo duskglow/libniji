@@ -222,5 +222,15 @@ mod tests {
                 assert!(depth >= 1, "{member}: path dependency {dep} lies outside crates/ (BUILD-PATH-HASH)");
             }
         }
+        // A crate under crates/ in neither list is taken into the product workspace when cargo starts from it (or
+        // loads it as a dependency from a crate's directory, as `cargo metadata` there does), and its
+        // `*.workspace = true` keys then fail.
+        for e in std::fs::read_dir(&crates).expect("crates/") {
+            let p = e.expect("crates/ entry").path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            if p.join("Cargo.toml").is_file() {
+                assert!(ws.contains(&format!("\"{name}\"")), "crates/{name} is in neither `members` nor `exclude` of crates/Cargo.toml");
+            }
+        }
     }
 }

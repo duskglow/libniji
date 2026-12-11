@@ -1,0 +1,18 @@
+# The compiler-resolved site lint (DYLINT-MEASURE-SITES): run by `cargo xtask static` (measure-sites) through
+# cargo-dylint, never built by the workspace (its own `[workspace]`, its own toolchain pin: rust-toolchain.toml).
+[package]
+name = "measure_sites"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dylint_linting = "=6.5.0"
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+[workspace]

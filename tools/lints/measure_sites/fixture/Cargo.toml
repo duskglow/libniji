@@ -1,0 +1,18 @@
+# The measure-sites lint's fixture (xtask/src/site_lint.rs, test `the_lint_finds_uses_by_resolution`): a crate under
+# the boundary crate's name whose uses of the readers are each a site or an exemption the test names by line.
+[package]
+name = "niji-boundary"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[features]
+selftest = []
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }
+
+[workspace]
