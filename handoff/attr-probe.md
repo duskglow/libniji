@@ -16,10 +16,17 @@ ATTR-PROBE-WUR.txt.
   unit with builtins.
 * `ob` (CR-ATTR-PROBE-WUR-R1 blocking 1): `F(..)` with literal arguments, builtins and macros on, the old `r` line.
   No column reads it; `check` compares it on every signal, so the program's own build with literal arguments is
-  still compared in full now that `r` is judged on -Wunused-result and -Wdeprecated-declarations only. On the
-  reference (GCC 13.3) only ob lines carry -Wstringop-truncation (strncpy, stpncpy) and -Wformat-truncation=
-  (snprintf, vsnprintf): r, nr, f, g and h would not see a header change that loses them (plant
-  `fortify-strncpy-n1`). check in base with ob: 2837 functions, 24078 tests, 0 differ.
+  still compared on every DECIDED signal (the ones a declaration's own attributes decide), as r was before, now
+  that `r` is judged on -Wunused-result and -Wdeprecated-declarations only. check in base with ob: 2837 functions,
+  24078 tests, 0 differ. ob is compared in base only, where _FORTIFY_SOURCE is off.
+* What ob adds today (obsig.py, GCC 13.3 reference): beyond nr (and wur/deprecated), ob lines carry only
+  -Wstringop-truncation (strncpy, stpncpy), -Wformat-truncation= (snprintf, vsnprintf),
+  -Wimplicit-function-declaration (gets, sched_getattr, sched_setattr) and -Wincompatible-pointer-types (mbsrtowcs,
+  mbsnrtowcs). None is DECIDED: check reports them as open and never compares them, so no header defect is
+  known that ob alone catches; it guards the builtins-on literal-argument view for a later header or compiler.
+  Plant `ob-strncpy-not-builtin` (strncpy with a `long` count is silently not GCC's builtin in a system header,
+  and its literal call loses -Wstringop-truncation) is declared equivalent to record this. wur/deprecated on ob vs
+  nr (builtins on) not compared by obsig.
 * `table --columns` takes any of `COLUMN_KINDS` (nonnull, pure, wur, deprecated); the _FORTIFY_SOURCE-off r rerun
   (`wur_off`) runs only when the wur column is written. The s19 test, now
   `nonnull_pure_wur_and_deprecated_columns_are_the_probes`, pins all four.
@@ -49,17 +56,16 @@ ATTR-PROBE-WUR.txt.
 
 ## Jobs (keke)
 * `attr-probe-wur-2-gate` on 3a203e89d (the code; later commits change handoff/ only): green, 840 passed.
-* `attr-probe-wur-2-plants2` (plants dir /dev/shm/claude/ATTR-PROBE-WUR-2/plants-2): `probe-wur-off-skipped` CAUGHT;
-  `fortify-strncpy-n1` SURVIVED (n + 1 in strncpy's builtin args keeps check at 0 differ: the truncation warning is
-  not lost, or is lost on both sides alike; not yet known which).
-* `attr-probe-wur-2-plants` (plants-1): the first strncpy plant (chk form) stopped at header generation (no
-  `__strncpy_chk` row in chk-prototypes.tsv): WARN-NO-MSG, replaced.
+* `attr-probe-wur-2-plants4` (plants-4; the final plants file): `ob-strncpy-not-builtin` (equivalent) and
+  `probe-wur-off-skipped`; results in handoff/ATTR-PROBE-WUR-2-plants.txt.
+* Superseded: `attr-probe-wur-2-plants3` (the same strncpy plant with a msg: SURVIVED, because the truncation signal
+  is open, not compared); `attr-probe-wur-2-plants2` (`fortify-strncpy-n1` SURVIVED: a fortify.tsv mutation is
+  never built in base, where ob is compared); `attr-probe-wur-2-plants` (chk-form plant failed at header
+  generation, WARN-NO-MSG).
+* How the plant was chosen: keke `~/work/ATTR-PROBE-WUR-2/bt.sh` compiles a literal and an opaque strncpy call
+  against four declarations (size_t, long, asm label, access attribute); only `long` loses -Wstringop-truncation.
 
 ## Exact next step
-The ob line still has no proving plant. 1) Find out why `fortify-strncpy-n1` survives: apply its substitution to a
-scratch copy of the tree on keke, regenerate the headers there (the s19 test's `generate`, or `cargo xtask` headers
-gen into a scratch dir), and run `~/work/ATTR-PROBE-WUR-2/obsig.py <scratch tree> <keep dir>` (prints the ob
-signals per side). 2) Pick a mutation the ob line alone catches from what it shows; candidates: the snprintf /
-vsnprintf -Wformat-truncation= path (va form rows in headers/fortify.tsv), or strncpy's `$S0` replaced by a
-constant. 3) Replace `fortify-strncpy-n1` in handoff/ATTR-PROBE-WUR-2-plants.txt, run `cargo xtask plants` on it,
-commit the results; no code change expected.
+None in this story once plants4 is green (EQUIVALENT + CAUGHT): review and landing. Open item above stays routed
+(#10831). Ruling asked: keep ob (+11.9 s CPU per check in base) for coverage it adds no DECIDED signal to today, or
+drop it and state the narrowing (recommend keep: cheap guard of the builtins-on literal view).
