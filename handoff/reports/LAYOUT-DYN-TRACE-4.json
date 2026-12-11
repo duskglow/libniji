@@ -1,0 +1,33 @@
+{
+  "task": "LAYOUT-DYN-TRACE-4",
+  "result": "merged origin/next 949081c67 into the approved LAYOUT-DYN-TRACE-3 change; the one-line trace_gdb.py conflict (next's run_one(cls) + home_inferior vs this branch's lib_base above it) is resolved keeping both; precheck green, direct gate green, 2 of 2 plants caught on the merged tree",
+  "branch": "task/layout-dyn-trace-4",
+  "head": "b6eaac3ce",
+  "jobs": [
+    {
+      "host": "mei",
+      "label": "layout-dyn-trace-4-gate"
+    },
+    {
+      "host": "mei",
+      "label": "layout-dyn-trace-4-plants"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Step 0 on the inherited head 2e696101e (mei, foreground): cargo xtask clippy rc 0, cargo xtask static rc 0.",
+    "The gate ran on merge 97fe585b9; later commits change only handoff/ files. Its products step ran the library-mode trace with the merged tracer (libc-dyn-text: true 48 names, tool 189 names).",
+    "next's safe_statics::check_products (auto-merged into run_so_only) runs after relayout_libc_so, so it checks the relinked libc.so.6.",
+    "affected lists xtask/src/hottext.rs and so.rs as 'FULL: the train's' (xtask bounded set); the direct run was that bounded set, not a FULL gate.",
+    "Gate WARN near the edge (0% headroom), as in earlier legs: hot_text_products dynamic empty openat 5 of 5, fork child page faults 715 of 715, short programs page faults 345 of 345 (fast profile).",
+    "Counts not re-measured (coordinator: merge only). Leg 5's counts are head vs next 5d0a916a6; next has moved 21 commits since.",
+    "The tracer plant used the gate's fast-profile trace products (target/product/fast/ldso-trace copied to RAM on mei); leg 5 used release products on shiki.",
+    "Owed follow-up (ruling #10796): a --version-shaped dynamic probe (getopt_long, version output) so the code diff/make --version share joins the group."
+  ],
+  "refused": [
+    "jobrun label LAYOUT-DYN-TRACE-4-gate (jobrun: labels must start with the story id in lower case); restarted as layout-dyn-trace-4-gate, the form the rule names"
+  ],
+  "impact": [
+    {"kind": "unblock", "what": "CI merge conflict with next (tools/hottext/trace_gdb.py) resolved; the approved change can land", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

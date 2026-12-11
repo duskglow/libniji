@@ -73,7 +73,7 @@ pub fn named<S: Sys>(sys: &S, pwd: Option<&[u8]>) -> Result<TryVec<u8>> {
         let mut z = TryVec::with_capacity(p.len().saturating_add(1))?;
         z.extend_from_slice(p)?;
         z.push(0)?;
-        let same = match (sys.fstatat(Fd::CWD, kstr(&z)?, 0), sys.fstatat(Fd::CWD, kstr(b".\0")?, 0)) {
+        let same = match (sys.fstatat(Fd::CWD, kstr(&z)?, 0), sys.fstatat(Fd::CWD, niji_kernel::kpath!("."), 0)) {
             (Ok(a), Ok(b)) => a.dev == b.dev && a.ino == b.ino,
             _ => false,
         };
@@ -88,13 +88,13 @@ pub fn named<S: Sys>(sys: &S, pwd: Option<&[u8]>) -> Result<TryVec<u8>> {
 /// The working directory's path found by walking up through `..` (any length). `EACCES` when
 /// an ancestor cannot be read, `ENOENT` when a directory is no longer in its parent.
 pub fn walk_up<S: Sys>(sys: &S) -> Result<TryVec<u8>> {
-    let mut cur = sys.openat(Fd::CWD, kstr(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
+    let mut cur = sys.openat(Fd::CWD, niji_kernel::kpath!("."), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
     // The names from the working directory up, each followed by its length (8 bytes).
     let mut names: TryVec<u8> = TryVec::with_capacity(256)?;
     let r = (|| -> Result<()> {
         loop {
             let st = sys.fstat(cur)?;
-            let parent = sys.openat(cur, kstr(b"..\0")?, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)?;
+            let parent = sys.openat(cur, niji_kernel::kpath!(".."), O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)?;
             let step = (|| -> Result<bool> {
                 let pst = sys.fstat(parent)?;
                 if pst.dev == st.dev && pst.ino == st.ino {

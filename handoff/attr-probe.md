@@ -1,33 +1,44 @@
-# attr_probe pure/const (ATTR-PROBE-DRIFT) handoff
+# attr_probe: every column read from the declaration, but pure's `bp` (ATTR-PROBE-DRIFT, -WUR, -WUR-2, -WUR-3, -DECL-ALL) handoff
 
-**State:** branch task/attr-probe-drift, head `git log -1` on the branch (b6035d263 + the hand-back commit). Role
-shiki:~/w/sh4; job scripts and analysis in shiki `~/work/attr-probe-drift/` (dump.py: per-test results as JSON;
-analyze.py / coldiff.py: pure and column diffs vs the committed table; merit.c: run-time errno/rounding probe).
-Decision D-X.234; provenance fragment spec/abi/provenance.d/ATTR-PROBE-DRIFT.txt.
+**State:** branch task/attr-probe-decl-all-2 (task/attr-probe-decl-all plus review R1's text fix: D-X.116, D-X.234,
+the s19 comment and attr_probe.py's docstring name `bp` and the (F)(..) forms), head `git log -1` on the branch;
+its gate ran on keke:~/w/r3. The earlier run's role shiki:~/w/sh4; job scripts and
+outputs in shiki `~/work/ATTR-PROBE-DECL-ALL/` (measure-2/: the step-1 variants per configuration, compare.py's
+input; cost-*/: the column test's probe CPU; check6/: check in all six configurations). Decisions D-X.234 (pure,
+const), D-X.237 (wur, deprecated, the ob line), D-X.241 (format, noreturn, malloc, alloc_size; the table test).
 
-## Cause (per test, on the reference, GCC 13.3)
-* 30 committed-const double functions left empty by a full run: `r` (its -Wunused-value seeded pure) went through
-  tgmath.h's type-generic macro of the same name (libniji shipped tgmath.h 11-25, after the pure column of 11-23);
-  `ct` and `bp` only upgrade an already-seeded pure. Isolated `floor(1);` warns, with tgmath.h included it does not.
-* 152 complex.h rows "const": new rows (complex.h also shipped 11-25), never probed before; `r`, `ct`, `bp` read the
-  compiler's builtin knowledge (complex builtins are const without -frounding-math). With -fno-builtin the reference
-  keeps the errno check after cacos and cexp, so the declarations carry neither attribute.
-* The same builtin reading made the committed const on cos, sin, tan, asinh, atan, cbrt, erf, tanh, fma, rint,
-  nearbyint and nan (all float types) and pure on isw*/tow*: not the declaration's.
+## Decisions in force
+* Every column is read from the declaration alone, in units built with `DECL_FLAGS` (-fno-builtin), but one input:
+  the pure column's `bp` keeps builtins on (a pure F that is a const builtin is written const). `DECL_KINDS`
+  (r, e, f, g, h, nr, nz, nv, ma, as) share one unit with no redeclaration; p/pd/ct (pure unit), n/rn (nonnull),
+  s/fa (sentinel, format_arg) have theirs. Every test but rn, s, fa and ob calls `(F)(..)`. Only `ob` (the program's
+  own build, F(..) with literal arguments) and `bp` (is F a const builtin?) keep builtins on; no column reads ob.
+* `check` judges each declaration-only line on the signal it measures (`MEASURES` for n/rn, `SIGNALS` for the rest);
+  ob on every DECIDED signal. `SENTINEL_FORMAT` and `BUILTIN_SIZE` are gone (the measure made them unnecessary).
+* `table` compiles only the tests of the columns it writes (`COLUMN_KINDS` covers all ten); one gnu corpus
+  (`fortify_off`) serves the nonnull and wur _FORTIFY_SOURCE-off reruns. The s19 test `diagattrs_table_is_the_probes`
+  runs a full `table` and requires the committed table byte for byte.
 
-## Fix (by construction)
-Pure tests `p` ((F)(..), -Wunused-value), `pd` (pure redeclaration) + `ct`, and the errno veto `e` run with
-`PURE_FLAGS = ("-fno-builtin",)` and call `(F)(..)`; `r` keeps wur/deprecated only. `check` compares p and e lines on
-their own signal (`SIGNALS`). `table --columns` takes any subset of `COLUMN_KINDS` (nonnull, pure) and compiles only
-those tests; the s19 test `nonnull_and_pure_columns_are_the_probes` now pins the pure column too.
-Result: pure column only: 96 const->'', 14 1->'', 76 ''->const (htonl/htons/ntohl/ntohs, isinf, isnan, 70 stdc_*).
-stdbit.h.in's inline definitions take `@@attrs(NAME)`. check base: 2837 functions, 0 differ.
+## Step-1 measure (GCC 13.3; variants V0 old unit with builtins and bp, V1 no bp, V2 -fno-builtin with F(..), V3 (F)(..))
+* V0 reproduces the committed table (0 cells). bp's redeclaration moved nothing (V0 = V1).
+* base, gnu, fortify2: format loses fprintf fscanf printf scanf sprintf sscanf strftime vfprintf vprintf vsprintf
+  (V1 -> V2: builtin knowledge); alloca loses malloc, alloc_size (V2 -> V3: its macro is the builtin; libniji's
+  alloca.h has the same macro). noreturn unchanged. strdup/strndup: no alloc_size in any variant without builtins.
+* default: the F(..) variants do not build (implicit declarations under -Werror); V3 does, and differs from base only
+  where default does not declare F. c++, c++-fortify3: 2829 of 2837 functions' moved test lines do not build in any
+  variant (the corpus's C forms); the 8 that do move as in base. Outside base only n/rn are checked, by design.
+
+## Cost (shiki, CPU user+sys; wall)
+* column test's probe: before (old probe, 4 columns) 162.0 s (144.9 s); after, same 4 columns 127.8 s (90.6 s);
+  after, all 10 columns (the test now) 144.4 s (93.1 s). keke's earlier 245.7 s is another host.
+
+## Checked, not to redo
+* check on the final probe: base 24078 tests, gnu, default, fortify2, c++, c++-fortify3 all 0 differ.
+* The full table run writes the committed table byte for byte (only the 12 measured cells changed).
 
 ## Open
-* wur column is still measured with builtins on: under -fno-builtin the reference's abs/labs/llabs declarations warn
-  -Wunused-result and strdup/strndup do not (libniji: the reverse); a follow-up should apply the same rule to wur.
-* Not done: the other five configurations of `check` (gnu, default, fortify2, c++, c++-fortify3) on the new p/e lines.
-
-## Exact next step
-`~/bin/jobwait attr-probe-drift-gate attr-probe-drift-plants` on shiki; green: hand back. A red plant: read
-`~/logs/attr-probe-drift-plants.log` and the plants dir /mnt/zram/claude/ATTR-PROBE-DRIFT/plants-1.
+* None from this story. The printf family and strftime now carry no format attribute (as the reference's
+  declarations): a -fno-builtin build gets no format warnings for them, as with the reference.
+* Review R1's notes left for follow-ups (not this story): keep or drop `bp` (a one-line decision either way; the
+  step-1 measure saw V0 = V1); an `ob` variant with an unknown `char *` format would restore check's builtins-on view
+  of non-literal formats; a plant on an `h`-derived format (vsnprintf) would prove the `h` path.

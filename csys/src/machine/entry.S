@@ -198,7 +198,7 @@ niji_machine_localedef_entry:
 	 * undefined; this weak all-ones value (routed, `cargo xtask so` passes it as
 	 * NIJI_REALLOC_ROUTED) stands when the program defines `realloc`. */
 #ifndef NIJI_REALLOC_ROUTED
-#error "NIJI_REALLOC_ROUTED: assemble the static anchor through cargo xtask so (xtask/src/so.rs REALLOC_ROUTED_VALUE)"
+#error "NIJI_REALLOC_ROUTED: assemble the static anchor through cargo xtask so (its REALLOC_ROUTED_VALUE)"
 #endif
 	.weak __niji_realloc_own
 	.hidden __niji_realloc_own

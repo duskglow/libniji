@@ -448,7 +448,7 @@ fn closefrom_child<S: Sys>(sys: &S, lo: u32) -> Result<()> {
     }
     let walked = (|| -> Result<()> {
         loop {
-            let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/fd\0")?, 0o200000 | 0o2000000, 0)?;
+            let dir = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/self/fd"), 0o200000 | 0o2000000, 0)?;
             let mut buf = [0u8; 1024];
             let mut closed = false;
             let mut res = Ok(());

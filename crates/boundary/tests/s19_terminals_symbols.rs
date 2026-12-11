@@ -104,7 +104,7 @@ fn stored(b: &[c_char]) -> String {
 
 /// `/dev/null`, opened close-on-exec.
 fn null() -> i32 {
-    CSys.openat(Fd::CWD, KStr::from_nul_terminated(b"/dev/null\0").unwrap(), O_RDWR | O_CLOEXEC, 0).unwrap().raw()
+    CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_RDWR | O_CLOEXEC, 0).unwrap().raw()
 }
 
 /// Set in a re-executed copy: the test it runs alone.

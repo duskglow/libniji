@@ -1,5 +1,5 @@
 // The parser of the compiler's dependency output that `build.rs` uses to watch what it compiles (PRODUCT-BUILD-BOUNDARY-ONCE).
-// Included by `build.rs` and by `cargo xtask so`'s watch check (`xtask/src/so.rs`, `check_boundary_watch`): one parser for both.
+// Included by `build.rs` and by `cargo xtask so`'s watch check (`check_boundary_watch`): one parser for both.
 // The including scope provides `PathBuf`.
 
 /// The files a compiler's dependency output (`-MD -MF`, one make rule `<object>: <source> <header>...`) names as
