@@ -1054,6 +1054,24 @@ mod tests {
         assert_eq!(key("_RNvNtNtCsevLNFiNqfJP_4core5slice6memchr14memchr_aligned.llvm.1234567"), "_RNvNtNtC4core5slice6memchr14memchr_aligned");
         assert_eq!(key("_ZN4core3fmt5write17h0123456789abcdefE"), "_ZN4core3fmt5writeE");
         assert_eq!(key("_RNvC5plain3fun"), "_RNvC5plain3fun");
+        assert_eq!(key("__niji_split.__niji_libc_setlocale"), "setlocale");
+        // D-X.242 (no spec clause: build tooling): keys.py keys the split archive's aliases as this does, and its
+        // `stable` (startup_data.py's filter) refuses a compiler-numbered constant, its split alias and a proxy
+        // named by section index, which have no build-stable name, and keeps a named object's alias.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let names = ["__niji_split.environ", "environ", "anon.0a1b.3", "__niji_split.anon.0a1b.3", "__niji_split..Lanon.2", "__niji_split.15023.0", ".LCPI3_0"];
+        let o = std::process::Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg("import sys; sys.path.insert(0, sys.argv[1]); import keys\nfor n in sys.argv[2:]: print(keys.key(n), keys.stable(n))")
+            .arg(root.join("tools/hottext"))
+            .args(["__niji_split.__niji_libc_setlocale"].iter().chain(&names))
+            .output()
+            .expect("python3 runs tools/hottext/keys.py");
+        assert!(o.status.success(), "keys.py: {}", String::from_utf8_lossy(&o.stderr));
+        let got = String::from_utf8(o.stdout).unwrap();
+        let want = "setlocale True\nenviron True\nenviron True\nanon.0a1b.3 False\nanon.0a1b.3 False\n.Lanon.2 False\n15023.0 False\n.LCPI3_0 False\n";
+        assert_eq!(got, want, "keys.py key and stable");
     }
 
     #[test]
