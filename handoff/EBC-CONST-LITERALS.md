@@ -50,8 +50,10 @@ PRECHECK-WASTE-CHECKS has landed on next, so role n1 on keke syncs with `--base 
 
 ## Evidence (keke, run 3)
 - Inherited head d2cfbde60: clippy rc 0, static rc 0; run 2's gate-2 and plants-3 ended rc 0 (4/4 caught).
-- Final head: see the report (handoff/reports/EBC-CONST-LITERALS-3.json) for gate and plants labels; plants in
-  handoff/EBC-CONST-LITERALS-3-plants.txt.
+- Code head 9e885c704: clippy and static rc 0; gate ebc-const-literals-3-gate rc 0 (affected: ok; the same two
+  hot_text_products page-fault bounds at 0% headroom, WARN only); plants ebc-const-literals-3-plants 4/4 CAUGHT,
+  results in
+  handoff/EBC-CONST-LITERALS-3-plants.txt. Later commits touch handoff/ only.
 - Counts: not re-measured; the run-3 sites are on system/popen/posix_spawn shell paths, fexecve, daemon,
   getcwd's long-path walk and ldconfig, none a counted row. Run 1's counts (nprocs_conf -42, static setlocale
   start -72) stand.
