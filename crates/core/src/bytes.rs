@@ -104,7 +104,18 @@ fn lowest(m: u32) -> usize {
 /// short loop is inlined where it is called (a printf format's literal runs are mostly short).
 #[inline(always)]
 pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
-    if s.len() < LANES { s.iter().position(|&v| v == x) } else { find_u8_long(s, x) }
+    if s.len() <= SHORT { find_u8_short(s, x) } else { find_u8_long(s, x) }
+}
+
+/// The longest slice [`find_u8`] searches with its plain loop alone.
+pub const SHORT: usize = LANES - 1;
+
+/// [`find_u8`] of a slice its caller keeps to at most [`SHORT`] bytes (any longer one is still
+/// searched right, one byte per step): the plain loop alone, so the caller's frame holds no call
+/// to the long search (D-4.75).
+#[inline(always)]
+pub fn find_u8_short(s: &[u8], x: u8) -> Option<usize> {
+    s.iter().position(|&v| v == x)
 }
 
 /// [`find_u8`] of at least 16 bytes.

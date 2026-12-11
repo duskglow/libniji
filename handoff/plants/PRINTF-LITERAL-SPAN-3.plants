@@ -1,0 +1,10 @@
+# PRINTF-LITERAL-SPAN-3 (the branch as a whole): the byte search masks, the printf readers' span step, the short planner and the length routing.
+lowest-bit | crates/core/src/bytes.rs | lit:usize::try_from(m.trailing_zeros()).unwrap_or(0) ==> usize::try_from(m.trailing_zeros().saturating_add(1)).unwrap_or(0) | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+high-half-shift | crates/core/src/bytes.rs | perl:s/block\(hi\) << LANES;/block(hi) << 15;/ | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+last-block-start | crates/core/src/bytes.rs | lit:let end = s.len().wrapping_sub(LANES); ==> let end = s.len().wrapping_sub(LANES - 1); | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+rest-first-block | crates/core/src/bytes.rs | lit:let m = rest.get(..LANES).map_or(0, block); ==> let m = 0u32; | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+next-pct-index | crates/core/src/printf.rs | lit:map_or(fmt.len(), |k| from + k) ==> map_or(fmt.len(), |k| from + k + 1) | cargo test -p niji --lib printf | msg:FAILED|panicked
+render-simple-find | crates/core/src/printf.rs | lit:and_then(u8::find_pct).map(|k| i + k); ==> and_then(u8::find_pct).map(|k| i + k + 1); | cargo test -p niji --lib printf | msg:FAILED|panicked
+walk-resume | crates/core/src/printf/walk.rs | perl:s/let lit = i;\n(\s*)i = next_pct\(fmt, i\);/let lit = i;\n$1i = next_pct(fmt, i + 1).min(fmt.len());/ | cargo test -p niji --lib printf | msg:FAILED|panicked
+short-planner | crates/core/src/printf.rs | lit:if SHORT { crate::bytes::find_u8_short(r, b'%') } ==> if SHORT { crate::bytes::find_u8_short(r, b'%').map(|k| k + 1) } | cargo test -p niji --lib printf::tests::simple_formats_render_as_the_general_path_does | msg:simple_formats_render.*FAILED|panicked
+long-format-route | crates/boundary/src/printf.rs | lit:if fmt.len() > pf::SHORT_FMT { ==> if fmt.len() > usize::MAX - 1 { | cargo xtask waste-counts | msg:tail row .snprintf_(big_)?fmt_tail.: .*over its limit

@@ -2150,8 +2150,24 @@ pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
 /// these as [`render`] does; the rest goes through the general parse.
 #[inline]
 pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
+    plan_simple::<false>(fmt, plan)
+}
+
+/// The longest format [`simple_into_short`] is for.
+pub const SHORT_FMT: usize = crate::bytes::SHORT;
+
+/// [`simple_into`] for a format of at most [`SHORT_FMT`] bytes, searching with the plain loop
+/// alone ([`crate::bytes::find_u8_short`]): a planner that calls it holds no call to the long
+/// search in its frame (D-4.75). The same plan for any format, a longer one searched slower.
+pub fn simple_into_short(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
+    plan_simple::<true>(fmt, plan)
+}
+
+/// [`simple_into`] (`SHORT` false) and [`simple_into_short`].
+#[inline(always)]
+fn plan_simple<const SHORT: bool>(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
     let mut i = 0;
-    while let Some(k) = fmt.get(i..).and_then(u8::find_pct) {
+    while let Some(k) = fmt.get(i..).and_then(|r| if SHORT { crate::bytes::find_u8_short(r, b'%') } else { u8::find_pct(r) }) {
         let Ok((conv, next)) = simple_conv(fmt, i + k) else { return false };
         // A run of repeated flags can make a conversion longer than its stored length allows.
         let Ok(len) = u8::try_from(next - (i + k)) else { return false };
@@ -2627,6 +2643,12 @@ mod simple_tests {
             let s = plan.is_some();
             let outside = [&b"%12345d"[..], b"%.2d", b"%*5d", b"%.*s", b"%ls", b"%Lf"].iter().any(|t| fmt.windows(t.len()).any(|w| w == *t));
             assert_eq!(s, !outside, "{}", std::string::String::from_utf8_lossy(fmt));
+            // The plain-loop planner of short formats plans every format alike (D-4.75).
+            let mut short = SimpleFormat::new();
+            assert_eq!(simple_into_short(fmt, &mut short), s, "{}", std::string::String::from_utf8_lossy(fmt));
+            if let Some(p) = &plan {
+                assert_eq!(std::format!("{short:?}"), std::format!("{p:?}"), "{}", std::string::String::from_utf8_lossy(fmt));
+            }
             if !s {
                 continue;
             }

@@ -1,7 +1,7 @@
-# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-2, run 1, leg 3)
+# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-3)
 
-Branch `task/printf-literal-span-2`, stacked on `c8fe40621` (TEXT-CURSOR-7, on next: sync with `--base origin/next`).
-Role keke:~/w/r2. Head: see `handoff/reports/PRINTF-LITERAL-SPAN-2.json`.
+Branch `task/printf-literal-span-3` (continues `task/printf-literal-span-2`), stacked on `c8fe40621` (TEXT-CURSOR-7, on next: sync with `--base origin/next`).
+Role keke:~/w/r4. Head: the hand-back of PRINTF-LITERAL-SPAN-3.
 
 ## Done (do not redo)
 
@@ -16,32 +16,37 @@ Role keke:~/w/r2. Head: see `handoff/reports/PRINTF-LITERAL-SPAN-2.json`.
 - Jobs (keke): printf-literal-span-2-plants 7/7 CAUGHT (results handoff/PRINTF-LITERAL-SPAN-2-plants.txt),
   printf-literal-span-2-counts green (slopes 2158 / 2532). printf-literal-span-2-gate was spoiled by my own concurrent
   bench job rebuilding target/niji (never run a product build beside a gate on one role); gate2 started at hand-back.
+- PRINTF-LITERAL-SPAN-3: the planner's frame (coordinator ruling on the +27). `format_routed` sends a format of more
+  than 15 bytes (`pf::SHORT_FMT` = `bytes::SHORT`) to an out-of-line `format_planned_long` (vector search through
+  `simple_into`); `format_planned` plans with `simple_into_short` (the plain loop alone, `bytes::find_u8_short`), so
+  its frame holds no call to the long search. Both render through one inline `render_planned`. D-4.75 extended;
+  release note numbers updated; the simple-formats test asserts the short planner's plan equals `simple`'s. Plants:
+  handoff/plants/PRINTF-LITERAL-SPAN-3.plants (SPAN-2's 7 + short-planner + long-format-route).
+
+## Layouts measured (keke, Zen 1; tailcost.c and an snprintf(dst, 8, fmt, 42) loop against target/niji/libc.a)
+
+    layout                                                   T=0  T=4000 fmt/big   %d   x=%d  15B   16B   26B   %d %d
+    base c8fe40621                                           385  24758/25132      387  426   535   541   647   911
+    SPAN-2 head (find_pct in the planner)                    412  2570/2944        414   -     -     -     -     -
+    A: 16-byte head search in the planner, long run -> out-of-line planner          421  2879/3252   423  466  -  -  -  -
+    A': A with a long run -> the general path (no new call)  417  4852/5229        419  462    -     -     -     -
+    G: length check first in format_planned, tail call      398  2592/2966        400  439   554   523   591   902
+    I: length check in format_routed (the caller)           391  2571/2945        393  435   544   502   570   908
+    J (kept): I with simple_into_short not #[inline(always)] 390  2571/2945        392  434   543   502   570   903
+
+15B = `abcdefghijkl=%d`, 16B = `abcdefghijklm=%d`, 26B = `request %d served, all good`. format_planned's frame:
+base 0x108, J 0x128: something besides the search still moves it; not found this run (no callgrind on keke; the
+sampled annotate skids onto instructions after calls).
+
+## Open: the residual +5 (RULING NEEDED)
+
+"%d" 390 against 385 (+5, 1.3%); short formats with text +8/+9; formats of 16 bytes or more faster than base
+(-39 to -77), the literal-text 10x kept. Recommendation: accept, or a follow-up that finds the frame's remaining
+change (diff fp-base.s / fp-j.s in the job directory, or a callgrind-capable host).
 
 ## Exact next step
 
-Check printf-literal-span-2-gate2; precheck --jobs gate2,plants,counts --head <head>. Then the ruling on the +27.
-
-## Counts (keke, tailcost.c against target/niji/libc.a; loop = snprintf(dst,8,"%d",42), perf stat per call)
-
-    variant (T = 0 / 4000 tailcost; loop)                  fmt_tail        big_fmt_tail    loop
-    base c8fe40621                                          385 / 24758     385 / 25132     387
-    head (find_pct in simple_into)                          412 / 2570      412 / 2944      414
-    simple_into with the scalar search (experiment)         387 / 24760     387 / 25134     389
-    simple_into without #[inline] (experiment)              436 / 2594      436 / 2968      438
-    find_u8_long #[cold] #[inline(never)] (experiment)      405 / 2565      405 / 2939      407
-    no search when the next byte is `%` or at the end       417 / 2565      417 / 2939      419
-
-Per-byte bar (<= 1) MET: 0.54 and 0.63 instructions per literal byte (glibc 0.85 / 0.27 by the premise).
-
-## The +27 at T = 0 (open; RULING NEEDED)
-
-All of it comes from `simple_into` calling the span search (the scalar search there gives 387). It is not executed
-search work: with no search run at all for "%d" (the last variant) the count is 417. The out-of-line long-search call
-changes how `format_planned` (with `simple_into` inlined) is compiled. `#[cold]` on the long search recovers 7 but marks
-every long memchr-style search cold (stream `read_until` too), and the stream rows were not measured: not adopted.
-Recommendation: accept the +27 (7% on "%d" alone) for the 10x on literal text, with a follow-up that plans a format
-without a call in `format_planned`'s frame (e.g. plan the format once, D-12 plan cache keyed by address and length, so
-a repeated format is not re-planned at all), or rule that the +27 must be gone before landing.
+Read the hand-back's jobs (gate, plants, bench); then the ruling on the +5.
 
 ## Not done
 
