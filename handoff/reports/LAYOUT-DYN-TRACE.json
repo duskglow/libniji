@@ -1,1 +1,21 @@
-{"task": "LAYOUT-DYN-TRACE", "result": "WIP leg 1: tracer lib mode, dynamic traces in ldso_trace.sh, libc.so.6 relayout wired; blocked on probe not loading libc.so.6 under libniji ld.so (RUNPATH)", "branch": "task/layout-dyn-trace", "head": null, "jobs": [{"host": "keke", "label": "layout-dyn-trace-base-so"}, {"host": "keke", "label": "layout-dyn-trace-check"}, {"host": "keke", "label": "layout-dyn-trace-try3"}], "rulings": [], "informational": ["ldso_trace.sh probes (true, libs3) fail to load libc.so.6 under libniji ld.so (rc 127, RUNPATH not used): the interpreter traces of LAYOUT-LDSO-ORDER likely trace a failed start; to verify"], "refused": [], "impact": [{"kind": "none", "what": "WIP, not measured yet", "before": null, "after": null, "unit": null, "measured": false}]}
+{"task": "LAYOUT-DYN-TRACE", "model": "opus", "tokens": null,
+ "result": "libc.so.6 laid out from libc's list plus a dynamic trace at build (empty dynamic main and a tool probe under libniji's loader): 62 dynamic-only keys added, hot group 0x20000-0xbfffe holds its 527-member plan and every traced function (build check); libc.a unchanged; gate, plants and counts queued on keke at hand-back",
+ "branch": "task/layout-dyn-trace", "head": "dd554c324",
+ "gate": null,
+ "accepted_first_attempt": null,
+ "rulings": [],
+ "informational": [
+   "No static check syntax-checks the shell scripts under tools/ (bash -n): a quoting error in tools/hottext/ldso_trace.sh reached a build before it was found. A `bash -n` pass over tracked *.sh in `cargo xtask static` would catch the class at once.",
+   "keke queue at 02:11Z: 9 jobs ahead of this story's three (two of them 8-core plants), so the named jobs could not end before the run's deadline.",
+   "~/src/liella-ops/tools/sync_role.sh is mode 644 (Permission denied when run directly); run as `bash sync_role.sh`."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "faults", "what": "dynamic start-up page faults, 18-program table (median of 11, ASLR off, loader proved): job layout-dyn-trace-counts2 pending at hand-back", "before": null, "after": null, "unit": "faults", "measured": false},
+   {"kind": "cost", "what": "cargo xtask so steps on keke (other load): trace-at-build-ldso 21.2 -> 35.9 s plus new libc-dyn-layout 11.4 s; trace-at-build 87.5 -> 73.9 s (no added work); still far under the pre-INT3 trace-at-build of 419.5 s", "before": 108.7, "after": 121.2, "unit": "s (trace-at-build + trace-at-build-ldso + libc-dyn-layout)", "measured": true},
+   {"kind": "coverage", "what": "build check: the published libc.so.6 holds its plan and every traced function; unit test cases and 6 plants (results pending)", "before": null, "after": null, "unit": null, "measured": false}
+ ],
+ "improvement": "trial builds on a congested host cost a leg each: a `bash -n` of edited scripts before syncing would have saved one build",
+ "next_step": "jobwait the three jobs; counts bar (no row worse, dynamic faults fall) into the release note and impact; plants results into handoff/LAYOUT-DYN-TRACE-plants.txt; precheck",
+ "report_file": "handoff/LAYOUT-DYN-TRACE.md",
+ "jobs": [{"host": "keke", "label": "layout-dyn-trace-gate"}, {"host": "keke", "label": "layout-dyn-trace-plants"}, {"host": "keke", "label": "layout-dyn-trace-counts2"}]}
