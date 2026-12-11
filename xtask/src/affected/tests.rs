@@ -1443,6 +1443,48 @@ fn the_record_reader_scan_follows_helpers_and_skips_non_reads() {
     assert!(r.units["user::tests::reaches"].contains("through mid::helper"), "the note says how: {r:?}");
 }
 
+// XTASK-RECORD-READERS (D-X.209): no spec clause. A module split into parts (`sp.rs` glob-importing `sp/<part>.rs`,
+// each part `use super::*`): a part's bare call of a sibling's reader reads, the reading part selects the parent's unit
+// tests (`sp::`, where its tests live), a test in `sp/tests.rs` that calls a reading helper bare is selected, a
+// `tp/tests.rs` naming records selects `tp::` as when it was `tp.rs`'s own tests, a caller elsewhere reaches a part's
+// item as `sp::<name>` (also from a command arm), and a bare name in an unrelated file does not resolve into the module.
+#[test]
+fn the_record_reader_scan_sees_a_split_module_as_one_scope() {
+    let texts: Vec<(String, String)> = [
+        ("xtask/src/sp.rs", "mod part;\nmod other;\nmod tests;\npub(crate) use self::part::*;\nuse other::*;\npub fn entry() {}\n"),
+        ("xtask/src/sp/part.rs", "use super::*;\npub(crate) fn load(root: &Path) -> String {\n    read(root.join(\"records/views.toml\"))\n}\n"),
+        ("xtask/src/sp/other.rs", "use super::*;\npub(crate) fn helper() -> String {\n    load(p)\n}\n"),
+        ("xtask/src/sp/tests.rs", "use super::*;\n\n#[test]\nfn reaches() {\n    helper();\n}\n\n#[test]\nfn does_not() {\n    entry();\n}\n"),
+        ("xtask/src/tp.rs", "mod tests;\npub fn f() {}\n"),
+        ("xtask/src/tp/tests.rs", "use super::*;\n\n#[test]\nfn t() {\n    read(\"records/views.toml\");\n}\n"),
+        ("xtask/src/far.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn bare() {\n        load();\n    }\n\n    #[test]\n    fn via_parent() {\n        crate::sp::helper();\n    }\n}\n"),
+        ("xtask/src/main.rs", "fn main() {\n    match cmd {\n        \"sp\" => sp::load(&root),\n        \"other\" => far::run(),\n    }\n}\n"),
+        ("xtask/tests/it.rs", "#[test]\nfn runs() {\n    xtask(&[\"sp\"]);\n}\n"),
+        ("xtask/tests/no.rs", "#[test]\nfn runs() {\n    xtask(&[\"other\"]);\n}\n"),
+    ]
+    .iter()
+    .map(|(p, t)| (p.to_string(), t.to_string()))
+    .collect();
+    let r = record_readers(&texts);
+    let units: Vec<&str> = r.units.keys().map(String::as_str).collect();
+    assert_eq!(units, ["far::tests::via_parent", "sp::", "sp::tests::reaches", "tp::"], "{r:?}");
+    let itests: Vec<&str> = r.itests.keys().map(String::as_str).collect();
+    assert_eq!(itests, ["it"], "{r:?}");
+    assert_eq!(glob_uses("use super::*;\npub(crate) use self::a::*;\nuse b::*;\nuse std::fs::*;\n    use super::*;\n"), ["super", "a", "b"]);
+}
+
+// XTASK-DOC-READERS (D-X.219): no spec clause. Code naming a split module's root file (`xtask/src/so.rs`) reads
+// every file of the module; a path elsewhere, or another module's file, is not named that way.
+#[test]
+fn a_split_module_part_is_named_by_its_root_file() {
+    assert_eq!(module_root("xtask/src/so/ld.rs").as_deref(), Some("xtask/src/so.rs"));
+    assert_eq!(module_root("xtask/src/so.rs"), None);
+    assert_eq!(module_root("crates/core/src/a/b.rs"), None);
+    let text = "let p = root.join(\"xtask/src/so.rs\");\n";
+    assert!(names_file(text, "xtask/src/so/ld.rs") && names_file(text, "xtask/src/so.rs"));
+    assert!(!names_file(text, "xtask/src/bench/rows.rs") && !names_file("// xtask/src/so.rs\n", "xtask/src/so/ld.rs"));
+}
+
 // XTASK-RECORD-READERS: no spec clause. String contents are blanked at the same byte offsets.
 #[test]
 fn blank_strings_keeps_offsets_and_code() {

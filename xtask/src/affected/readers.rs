@@ -38,8 +38,8 @@ pub(super) fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
 /// test keeps the whole suite. A file another rule gives the whole suite to (`xtask_tests`) still gets it, and the
 /// FULL train runs it.
 pub(super) fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<String> {
-    let crate_reads = repo.targets.iter().any(|t| names_path(&t.text, f)) || repo.nodes.iter().any(|n| names_path(&n.text, f));
-    let named: Vec<&str> = repo.xtask_texts.iter().filter(|(_, t)| names_path(t, f)).map(|(p, _)| p.as_str()).collect();
+    let crate_reads = repo.targets.iter().any(|t| names_file(&t.text, f)) || repo.nodes.iter().any(|n| names_file(&n.text, f));
+    let named: Vec<&str> = repo.xtask_texts.iter().filter(|(_, t)| names_file(t, f)).map(|(p, _)| p.as_str()).collect();
     if !crate_reads && !named.is_empty() {
         let r = file_readers(&repo.xtask_texts, f);
         if !r.units.is_empty() || !r.itests.is_empty() {
@@ -82,19 +82,31 @@ pub(super) fn tool_reached(f: &str, dir: &str, ext: &str) -> bool {
 /// the xtask integration tests (`xtask/tests/`), which `cargo test -p xtask` runs with the unit tests.
 pub(super) fn readers_of(repo: &Repo, f: &str, why: &str, sel: &mut Selection) -> Vec<String> {
     let mut readers = Vec::new();
-    for t in repo.targets.iter().filter(|t| names_path(&t.text, f)) {
+    for t in repo.targets.iter().filter(|t| names_file(&t.text, f)) {
         add(&mut sel.tests, (t.krate.clone(), t.name.clone()), why);
         readers.push(format!("{}::{}", t.krate, t.name));
     }
-    for n in repo.nodes.iter().filter(|n| names_path(&n.text, f)) {
+    for n in repo.nodes.iter().filter(|n| names_file(&n.text, f)) {
         add(&mut sel.libs, n.krate.clone(), why);
         readers.push(format!("lib:{}", n.krate));
     }
-    if let Some((x, _)) = repo.xtask_texts.iter().find(|(_, t)| names_path(t, f)) {
+    if let Some((x, _)) = repo.xtask_texts.iter().find(|(_, t)| names_file(t, f)) {
         sel.xtask_tests = true;
         readers.push(format!("xtask ({x})"));
     }
     readers
+}
+
+/// Whether `text` names file `f` as a path ([`names_path`]), or, for a file of a split xtask module
+/// (`xtask/src/<m>/...`), the module's root `xtask/src/<m>.rs`: a reader of the root's text reads the module.
+pub(super) fn names_file(text: &str, f: &str) -> bool {
+    names_path(text, f) || module_root(f).is_some_and(|r| names_path(text, &r))
+}
+
+/// The root file `xtask/src/<m>.rs` of a source `f` under `xtask/src/<m>/`; `None` for any other path.
+pub(super) fn module_root(f: &str) -> Option<String> {
+    let (m, _) = f.strip_prefix("xtask/src/")?.split_once('/')?;
+    f.ends_with(".rs").then(|| format!("xtask/src/{m}.rs"))
 }
 
 /// Whether `text` names `path` as a path in code: on a line that is not a comment, right after a quote or a `/`
@@ -112,18 +124,21 @@ pub(super) fn names_path(text: &str, path: &str) -> bool {
 ///
 /// What the scan reads (comment lines dropped): an ITEM is a `fn`, `const` or `static` starting a line indented at
 /// most 4 spaces (top level, an `impl`, `mod tests`); its text runs to the next item. An item READS records when its
-/// text names a records path ([`names_records`]), or names an item that reads: by its bare name in the same file, or,
-/// from another file, by a name that file reaches as `<module>::<name>` (a call or a `use <module>::{..}`; `crate::`
-/// for `main.rs`, `super::` from a child module). So a helper's callers count as readers, to any depth.
+/// text names a records path ([`names_records`]), or names an item that reads: by its bare name in the same file or a
+/// file its glob `use`s reach ([`glob_scopes`]: a split module's parts), or, from another file, by a name that file
+/// reaches as `<module>::<name>` (a call or a `use <module>::{..}`; `crate::` for `main.rs`, `super::` from a child
+/// module; `<module>` may be an ancestor that glob-imports the item's file). So a helper's callers count as readers,
+/// to any depth.
 ///
 /// Selected: (1) the whole unit-test module (`<path>::`) of every source whose code names records directly (the
-/// reader modules: records, compat_ids, trace, layout, ...; `register` only compares paths, so not); (2) every other unit test (`#[test]`) whose
-/// text reads (directly or through a helper anywhere in xtask); (3) every integration-test target whose text names
-/// records or a command whose `main.rs` arm (`"<cmd>" =>`) reads.
+/// reader modules: records, compat_ids, trace, layout, ...; `register` only compares paths, so not; for a split
+/// module's part, its parent's); (2) every other unit test (`#[test]`) whose text reads (directly or through a helper
+/// anywhere in xtask); (3) every integration-test target whose text names records or a command whose `main.rs` arm
+/// (`"<cmd>" =>`) reads.
 ///
 /// What it cannot see: a records path assembled at run time from strings that do not spell it, a read through a
 /// trait object or a function pointer stored outside the reading item's text, a macro body, and a name reached only
-/// through a glob `use <module>::*` from another file. `cargo xtask static`, which runs on every record change,
+/// through a glob `use crate::<module>::*`. `cargo xtask static`, which runs on every record change,
 /// checks the real tree through every one of those, and the FULL train gate runs the whole suite.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct XtaskReaders {
@@ -326,7 +341,58 @@ pub(crate) fn record_readers(texts: &[(String, String)]) -> XtaskReaders {
 /// reads it when its code names the path ([`names_path`]), so the reader modules, the tests that reach a reader through
 /// a helper and the integration targets that name the path or run a reading command are selected, as for records/.
 pub(crate) fn file_readers(texts: &[(String, String)], path: &str) -> XtaskReaders {
-    reader_scan(texts, &|t: &str| names_path(t, path), path)
+    reader_scan(texts, &|t: &str| names_file(t, path), path)
+}
+
+/// The modules `code`'s top-level glob imports name: `super` (`use super::*;`) or a child `c` (`use self::c::*;`,
+/// `use c::*;`), with any visibility. Other globs (`use crate::x::*`) are the scan's known limit.
+pub(super) fn glob_uses(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for l in code.lines().filter(|l| !l.starts_with(char::is_whitespace)) {
+        let l = l.strip_prefix("pub").map_or(l, |v| if v.starts_with('(') { v.split_once(") ").map_or("", |x| x.1) } else { v.trim_start() });
+        let Some(m) = l.strip_prefix("use ").and_then(|r| r.trim_end().strip_suffix("::*;")) else { continue };
+        let m = m.strip_prefix("self::").unwrap_or(m);
+        if !m.is_empty() && m.chars().all(is_ident_char) {
+            out.push(m.to_string());
+        }
+    }
+    out
+}
+
+/// For files `(module path, glob imports)` (path `None`: an integration test), each file's SCOPE (the files whose
+/// items it names bare: itself and, to any depth, what its globs import, so a split module's parts and its
+/// `<m>/tests.rs` see each other through `use super::*` and the parent's `use self::<c>::*`) and each file's HOMES (its
+/// own module path and every ancestor that glob-imports it, under which other modules name its items).
+pub(super) fn glob_scopes(files: &[(Option<Vec<String>>, Vec<String>)]) -> (Vec<HashSet<usize>>, Vec<Vec<Vec<String>>>) {
+    let at: std::collections::HashMap<&[String], usize> = files.iter().enumerate().filter_map(|(i, (s, _))| s.as_deref().map(|s| (s, i))).collect();
+    let edges: Vec<Vec<usize>> = files
+        .iter()
+        .map(|(s, globs)| {
+            let Some(s) = s else { return Vec::new() };
+            globs.iter().filter_map(|g| if g == "super" { s.split_last().and_then(|(_, p)| at.get(p)) } else { at.get([s.as_slice(), std::slice::from_ref(g)].concat().as_slice()) }).copied().collect()
+        })
+        .collect();
+    let scope = (0..files.len())
+        .map(|k| {
+            let (mut seen, mut todo) = (HashSet::from([k]), vec![k]);
+            while let Some(i) = todo.pop() {
+                todo.extend(edges[i].iter().filter(|&&j| seen.insert(j)));
+            }
+            seen
+        })
+        .collect();
+    let homes = (0..files.len())
+        .map(|g| {
+            let mut out: Vec<Vec<String>> = files[g].0.iter().cloned().collect();
+            let mut cur = g;
+            while let Some(p) = files[cur].0.as_ref().and_then(|s| s.split_last()).and_then(|(_, p)| at.get(p)).copied().filter(|&p| edges[p].contains(&cur)) {
+                out.extend(files[p].0.clone());
+                cur = p;
+            }
+            out
+        })
+        .collect();
+    (scope, homes)
 }
 
 /// The scan of [`XtaskReaders`] over `texts`: `read_by(code)` says whether code names what is read (`what`, for the
@@ -339,6 +405,8 @@ pub(super) fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> 
         code: String,
         /// The `(module, name)` pairs its `use` lines import.
         uses: HashSet<(String, String)>,
+        /// The modules its top-level glob `use`s import: `super`, or a child's name (`use self::<c>::*`).
+        globs: Vec<String>,
         items: Vec<ScanItem>,
     }
     let files: Vec<File> = texts
@@ -353,14 +421,15 @@ pub(super) fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> 
                 s
             });
             let uses = qualified_names(&blank_strings(&code).lines().filter(|l| l.trim_start().starts_with("use ") || l.trim_start().starts_with("pub use ")).collect::<Vec<_>>().join("\n"));
-            File { rel: rel.clone(), segs, uses, items: scan_items(&code), code }
+            File { rel: rel.clone(), segs, uses, globs: glob_uses(&code), items: scan_items(&code), code }
         })
         .collect();
-    // How file `f` names an item of file `g`: `<last segment>::`, `crate::` (main.rs), `super::` (a child module).
-    let reaches = |f: &File, item: &ScanItem, g: &File, n: &str| -> bool {
-        let Some(gs) = &g.segs else { return false };
+    let (scope, homes) = glob_scopes(&files.iter().map(|f| (f.segs.clone(), f.globs.clone())).collect::<Vec<_>>());
+    // How file `f` names an item of file `g` (or of a module that glob-imports it, `homes`): `<last segment>::`,
+    // `crate::` (main.rs), `super::` (a child module).
+    let reaches = |f: &File, item: &ScanItem, g: usize, n: &str| -> bool {
         let pair = |m: &str| { let p = (m.to_string(), n.to_string()); item.reach.contains(&p) || f.uses.contains(&p) };
-        pair(gs.last().map_or("crate", String::as_str)) || f.segs.as_ref().is_some_and(|fs| fs.len() == gs.len() + 1 && fs.starts_with(gs) && pair("super"))
+        homes[g].iter().any(|gs| pair(gs.last().map_or("crate", String::as_str)) || f.segs.as_ref().is_some_and(|fs| fs.len() == gs.len() + 1 && fs.starts_with(gs) && pair("super")))
     };
     let mut via: Vec<Vec<Option<String>>> = files.iter().map(|f| f.items.iter().map(|i| read_by(&i.text).then(|| format!("names {what}"))).collect()).collect();
     loop {
@@ -374,7 +443,7 @@ pub(super) fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> 
                 if via[k][j].is_some() {
                     continue;
                 }
-                if let Some((g, n)) = readers.iter().find(|&&(g, n)| item.idents.contains(n) && ((g == k && names_unqualified(&item.bare, n)) || reaches(f, item, &files[g], n))) {
+                if let Some((g, n)) = readers.iter().find(|&&(g, n)| item.idents.contains(n) && ((scope[k].contains(&g) && names_unqualified(&item.bare, n)) || reaches(f, item, g, n))) {
                     via[k][j] = Some(format!("through {}", if *g == k { n.to_string() } else { format!("{}::{n}", files[*g].segs.as_ref().map_or("crate".to_string(), |s| if s.is_empty() { "crate".to_string() } else { s.join("::") })) }));
                     changed = true;
                 }
@@ -388,7 +457,12 @@ pub(super) fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> 
     for (k, f) in files.iter().enumerate() {
         let Some(segs) = &f.segs else { continue };
         if !segs.is_empty() && read_by(&f.code) {
-            out.units.insert(format!("{}::", segs.join("::")), format!("{}: a reader module (its code names {what}; its unit tests)", f.rel));
+            // A split module's part (a child that glob-imports its parent, and is its `tests` file or has no tests of
+            // its own): the parent's unit tests, which test it, as when the part was the parent's own code.
+            let parents = segs.last().is_some_and(|l| l == "tests") || !f.items.iter().any(|i| i.test);
+            let part = segs.len() > 1 && parents && f.globs.iter().any(|g| g == "super");
+            let at = if part { &segs[..segs.len() - 1] } else { &segs[..] };
+            out.units.entry(format!("{}::", at.join("::"))).or_insert_with(|| format!("{}: a reader module (its code names {what}; its unit tests)", f.rel));
             continue;
         }
         for (j, item) in f.items.iter().enumerate().filter(|(_, i)| i.test) {
@@ -407,7 +481,7 @@ pub(super) fn reader_scan(texts: &[(String, String)], read_by: &dyn Fn(&str) -> 
         for (a, &i) in arms.iter().enumerate() {
             let text = lines[i..arms.get(a + 1).copied().unwrap_or(lines.len()).min(i + 12)].join("\n");
             let (ids, reach) = (ident_set(&text), qualified_names(&text));
-            let reads = files.iter().enumerate().any(|(g, f)| f.items.iter().enumerate().any(|(j, it)| !it.test && via[g][j].is_some() && ids.contains(&it.name) && ((g == m && names_unqualified(&text, &it.name)) || f.segs.as_ref().is_some_and(|s| reach.contains(&(s.last().cloned().unwrap_or_else(|| "crate".into()), it.name.clone()))))));
+            let reads = files.iter().enumerate().any(|(g, f)| f.items.iter().enumerate().any(|(j, it)| !it.test && via[g][j].is_some() && ids.contains(&it.name) && ((scope[m].contains(&g) && names_unqualified(&text, &it.name)) || homes[g].iter().any(|s| reach.contains(&(s.last().cloned().unwrap_or_else(|| "crate".into()), it.name.clone()))))));
             if reads || read_by(&text) {
                 commands.extend(arm(lines[i]));
             }
