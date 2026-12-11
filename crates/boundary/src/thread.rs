@@ -302,15 +302,6 @@ pub(crate) fn alone() -> bool {
     owned() && SINGLE_THREADED.load(Acquire) != 0
 }
 
-/// [`alone`] as the mutex fast paths ask it (MUTEX-2): the thread mode's byte
-/// (`niji_rt::thread::mode`), private (a program can write `__libc_single_threaded`), and once
-/// false never true again in this process (a fork child keeps its parent's value). New code takes
-/// the mode as a type (`niji_rt::with_mode!`) instead.
-#[inline]
-pub(crate) fn lock_alone() -> bool {
-    niji_rt::thread::mode::alone()
-}
-
 /// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
 /// caller (`clone(3)` with `CLONE_VM`, not suspended by `CLONE_VFORK`): from here on the mutex
 /// fast paths use atomics, for good. Called before the system call (a failed clone leaves the

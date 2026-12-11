@@ -1,4 +1,4 @@
-//! The thread mode as a type (EBC-MODE-TYPES; MUTEX-2, MUTEX-3).
+//! The thread mode as a type (MUTEX-2, MUTEX-3; D-22.38).
 //!
 //! While the process certainly has one thread, a lock that only serialises threads needs no
 //! LOCK-prefixed instruction, and neither does a counter only that thread changes. The mode is
@@ -39,13 +39,6 @@ pub fn leave() {
     ALONE.store(false, Release);
 }
 
-/// The mode as a plain answer, for the code that predates [`Mode`] (each such read outside
-/// this module is a baselined row of the `mode-reads` check; new code takes `M: Mode`).
-#[inline(always)]
-pub fn alone() -> bool {
-    ALONE.load(Relaxed)
-}
-
 /// The mode now: read once at an entry, then carried as a type.
 #[inline(always)]
 pub fn now() -> Now {
@@ -77,10 +70,22 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// The process's only thread: plain loads and stores. Made only by [`now`].
+/// The process's only thread: plain loads and stores. Made only by [`now`] in the library
+/// sources (the `mode-reads` static check); a test may assume it for an object only its own
+/// thread touches ([`Alone::assume`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Alone {
     _proof: (),
+}
+
+impl Alone {
+    /// The plain forms, asserted by a test for objects only the calling thread touches. Library
+    /// sources never call this (the `mode-reads` static check): they take the mode from [`now`].
+    #[doc(hidden)]
+    #[inline(always)]
+    pub const fn assume() -> Alone {
+        Alone { _proof: () }
+    }
 }
 
 /// Other threads may exist: the atomic forms. Always correct.
@@ -279,7 +284,6 @@ mod tests {
         // no spec clause: MUTEX-2; the test harness started this process, so the mode never
         // turned alone: every read is Shared.
         assert!(matches!(now(), Now::Shared(_)));
-        assert!(!alone());
     }
 
     #[test]

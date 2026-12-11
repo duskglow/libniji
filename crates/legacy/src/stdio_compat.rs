@@ -25,6 +25,7 @@ use niji_kernel::fd::Fd;
 use niji_kernel::sys::Sys;
 use niji_rt::futex::Scope;
 use niji_rt::sync::RawMutex;
+use niji_rt::thread::mode::Mode as ThreadMode;
 
 /// The words of a `FILE` object: `struct _IO_FILE` (216 bytes) and the vtable word (224 bytes,
 /// the size of the exported `_IO_2_1_*_` objects).
@@ -141,12 +142,12 @@ impl StreamLock {
         true
     }
 
-    /// [`StreamLock::lock`] for a caller that may be the process's only thread (`alone`, as
-    /// [`RawMutex::try_lock_alone`] takes it): a free lock is taken without an atomic.
-    /// Held already (by this thread, again), or not alone: [`StreamLock::lock`].
+    /// [`StreamLock::lock`] in thread mode `M`: alone, a free lock is taken without an atomic
+    /// ([`RawMutex::try_lock_alone`]). Held already (by this thread, again), or shared:
+    /// [`StreamLock::lock`].
     #[inline]
-    pub fn lock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
-        if alone && self.raw.try_lock_alone(true) {
+    pub fn lock_in<M: ThreadMode, S: Sys>(&self, _m: M, sys: &S, me: u32) {
+        if M::ALONE && self.raw.try_lock_alone(true) {
             self.owner.store(me, Relaxed);
             self.depth.store(1, Relaxed);
             return;
@@ -154,9 +155,9 @@ impl StreamLock {
         self.lock(sys, me);
     }
 
-    /// [`StreamLock::unlock`] with [`RawMutex::release_alone`] (`alone` asked anew: the holder
-    /// may have created a thread since it took the lock).
-    pub fn unlock_alone<S: Sys>(&self, alone: bool, sys: &S, me: u32) {
+    /// [`StreamLock::unlock`] in thread mode `M` ([`RawMutex::release_alone`]). The caller reads
+    /// the mode anew for the release: the holder may have created a thread since it took the lock.
+    pub fn unlock_in<M: ThreadMode, S: Sys>(&self, _m: M, sys: &S, me: u32) {
         if self.owner.load(Relaxed) != me {
             return;
         }
@@ -167,7 +168,7 @@ impl StreamLock {
         }
         self.depth.store(0, Relaxed);
         self.owner.store(0, Relaxed);
-        if self.raw.release_alone(alone) {
+        if self.raw.release_alone(M::ALONE) {
             self.wake(sys);
         }
     }
@@ -479,12 +480,6 @@ pub trait Env {
     fn sys(&self) -> &Self::S;
     /// The calling thread's TID.
     fn tid(&self) -> u32;
-    /// Whether the calling thread is certainly the process's only thread, and stays so until
-    /// it creates another (MUTEX-2: once false, false for good). Library locks are then taken
-    /// and released without LOCK-prefixed instructions ([`RawMutex::try_lock_alone`]).
-    fn alone(&self) -> bool {
-        false
-    }
     /// The `len` bytes at `addr`: a buffer this module allocated, or memory a caller gave a
     /// stream. Used only while the stream's lock is held.
     #[allow(clippy::mut_from_ref)]
@@ -1012,7 +1007,7 @@ static FLUSHING: AtomicBool = AtomicBool::new(false);
 
 /// The calling thread holds the open-streams list lock while `f` runs. Atomic take and release
 /// (D-12.35): `f` may run user code (a cookie stream's function, which may create a thread), so
-/// the single-thread form would ask [`Env::alone`] twice, which costs every `exit` more
+/// the single-thread form would read the thread mode twice, which costs every `exit` more
 /// instructions than the one locked instruction it saves (CI-STARTUP: startup_instr_c, +5 measured).
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     LIST.lock_raw(env.sys(), Scope::Private);
@@ -1022,15 +1017,20 @@ fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
 }
 
 /// [`with_list`] for an `f` that calls nothing outside this module (no user function, so no
-/// thread can be created while it runs): [`Env::alone`] is asked once, and the only thread takes
+/// thread can be created while it runs): the thread mode is read once, and the only thread takes
 /// and releases the lock without atomics. `link` and `unlink` (one each per `fopen`/`fclose`)
 /// pass here.
 #[inline(always)]
 fn with_list_inner<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
-    let alone = env.alone();
-    LIST.lock_raw_alone(alone, env.sys(), Scope::Private);
+    niji_rt::with_mode!(m => with_list_in(m, env.sys(), f))
+}
+
+/// [`with_list_inner`] in thread mode `M`.
+#[inline(always)]
+fn with_list_in<M: ThreadMode, S: Sys, T>(_m: M, sys: &S, f: impl FnOnce() -> T) -> T {
+    LIST.lock_raw_alone(M::ALONE, sys, Scope::Private);
     let r = f();
-    LIST.unlock_alone(alone, env.sys(), Scope::Private);
+    LIST.unlock_alone(M::ALONE, sys, Scope::Private);
     r
 }
 

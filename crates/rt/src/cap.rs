@@ -1,4 +1,4 @@
-//! The right to allocate as a value (EBC-MODE-TYPES; pillar 6).
+//! The right to allocate as a value (D-22.38).
 //!
 //! An [`Alloc`] is a zero-sized token that each heap entry handing out or moving a block takes
 //! (`Heap::alloc`, `alloc_fast`, `alloc_group`, `alloc_slow`, `alloc_secure`, `resize`,

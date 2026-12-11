@@ -382,7 +382,7 @@ pub static CTX: Ctx<'static, CSys, KernelPages> = Ctx { heap: &HEAP, sys: &CSys,
 /// [`CTX`] for the plain `c_*` paths, reached only with [`DEBUG`]'s word clear ([`OwnPages`]).
 static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &OwnPages, alloc: A };
 
-/// The right to allocate (`niji_rt::cap`, EBC-MODE-TYPES), made here and only here: this module
+/// The right to allocate (`niji_rt::cap`, D-22.38), made here and only here: this module
 /// holds the allocator's entries (`malloc` and its family, the Rust global allocator, [`CTX`]),
 /// whose callers may allocate by contract. Not exported from the module: code elsewhere in the
 /// library allocates through those entries, never with a token of its own (`alloc-grant`).
