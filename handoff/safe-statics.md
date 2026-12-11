@@ -76,3 +76,25 @@ reads libniji's objects only.
   job) stored the entry: `product cache stored 75a2de83... (1693 products)`, 135 s. Hit: `mei:so-cache-safe-statics-counts2` on 149ba5bbd, `product cache hit 75a2de83...` in 2 s. Gate `mei:so-cache-safe-statics-gate`: `affected: ok`.
 - Do not redo: never run a plants job, or any other job that reads the tree, on the role during a products build that
   must store; the watcher records the reads of every process.
+
+## SO-CACHE-SAFE-STATICS-2 (review CR-SO-CACHE-SAFE-STATICS-R1, two blocking items)
+
+- Branch `task/so-cache-safe-statics-2` (stacked on `task/so-cache-safe-statics` 9fab4770c); code commit cae28c935,
+  later commits only `handoff/`.
+- Scope (coordinator ruling: the narrower scope is correct): the module doc, the `safe-statics` row of xtask's
+  command table and D-X.230 (`records/decisions/D-X/D-X.230.toml`; the train regenerates the view) now say the check
+  covers the product sources, the `crates/` Rust files `so_cache::in_key` accepts. The one shared walk is kept.
+- Test `declarations_outside_the_product_cache_key_are_not_read`: each excluded file ends in an invalid UTF-8 byte, so
+  opening one makes `decls` fail ("a file outside the key was read"). Its doc comment now says crate `a` is no product
+  crate (a product crate's `src/tests/` is in the key and is read).
+- Plants `shiki:so-cache-safe-statics-2-plants` (`handoff/SO-CACHE-SAFE-STATICS-2-plants.txt`): `unfiltered-walk` and
+  `read-before-filter` (reads each file, then filters) both CAUGHT by that message.
+- Gate `shiki:so-cache-safe-statics-2-gate` on cae28c935: rc 0, `affected: ok`, 918 passed; one near-edge WARN on
+  layout window bin 0 (64492 of 64512 bytes), not touched here. Its products build was not stored: the plants job
+  copied the tree during it (2160 reads outside the key, README.md, bench/...). This is the watcher effect noted above.
+- Counts `shiki:so-cache-safe-statics-2-counts` (alone on the role, `NIJI_SO_READS=strict`, so a read outside the key
+  would be a build error): `product cache stored 828c11b1... (1693 products)`, so/total 220.3 s; then
+  `product cache hit 828c11b1...`, so/total 2.5 s. 28 declarations in the products.
+- Not done (non-blocking review notes): the walk still lists `tests/`/`target/` directories before it filters file by
+  file and follows symlinks (`is_dir`); `compat::defined_names` keeps its own copy of the tests/target rule.
+- Next: none.
