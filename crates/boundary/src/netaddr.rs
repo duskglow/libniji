@@ -20,6 +20,7 @@ use niji_rt::thread::{SLOT_ETHER_ATON, SLOT_ETHER_NTOA, SLOT_INET_NTOA};
 
 use crate::caller_alloc;
 use crate::conv;
+use crate::strz::ZText;
 use crate::sys::CSys;
 use crate::thread;
 
@@ -78,8 +79,8 @@ pub fn ntop<'a>(af: i32, src: impl FnOnce(usize) -> KResult<&'a [u8]>, dst: KRes
 }
 
 /// `inet_aton(cp, inp)`: 1 or 0; a NULL `inp` only validates.
-pub fn aton(text: KResult<&[u8]>, out: Option<&mut u32>) -> KResult<i64> {
-    Ok(match ic::aton(text?) {
+pub fn aton(text: KResult<ZText<'_, u8>>, out: Option<&mut u32>) -> KResult<i64> {
+    Ok(match ic::aton(&mut text?) {
         Some(v) => {
             if let Some(o) = out {
                 *o = v.to_be();
@@ -91,13 +92,13 @@ pub fn aton(text: KResult<&[u8]>, out: Option<&mut u32>) -> KResult<i64> {
 }
 
 /// `inet_addr(cp)`: the address in network order, `INADDR_NONE` for invalid text.
-pub fn inet_addr(text: KResult<&[u8]>) -> KResult<u32> {
-    Ok(ic::aton(text?).map_or(u32::MAX, u32::to_be))
+pub fn inet_addr(text: KResult<ZText<'_, u8>>) -> KResult<u32> {
+    Ok(ic::aton(&mut text?).map_or(u32::MAX, u32::to_be))
 }
 
 /// `inet_network(cp)`: the network number in host order, -1 for invalid text.
 pub fn network(text: KResult<&[u8]>) -> KResult<u32> {
-    Ok(ic::network(text?).unwrap_or(u32::MAX))
+    Ok(ic::network(&mut niji::text::Known::new(text?)).unwrap_or(u32::MAX))
 }
 
 /// `inet_ntoa(in)`: the text in the calling thread's slot (`ENOMEM` without one).
@@ -580,17 +581,17 @@ pub fn set_filter(fd: i32, iface: u32, group: KResult<&[u8]>, mode: u32, slist: 
 
 /// `ether_aton_r(asc, addr)`: the address of `addr`, or 0 (NULL) for invalid text; the bytes
 /// read before the failure are stored (as the reference).
-pub fn ether_aton_r(text: KResult<&[u8]>, out: Option<&mut [u8; 6]>) -> KResult<usize> {
-    let (text, out) = (text?, out.ok_or(Errno::EFAULT)?);
-    let p = ether::parse(text);
+pub fn ether_aton_r(text: KResult<ZText<'_, u8>>, out: Option<&mut [u8; 6]>) -> KResult<usize> {
+    let (mut text, out) = (text?, out.ok_or(Errno::EFAULT)?);
+    let p = ether::read(&mut text);
     let n = p.stored.min(6);
     out.get_mut(..n).ok_or(Errno::EINVAL)?.copy_from_slice(p.bytes.get(..n).ok_or(Errno::EINVAL)?);
     Ok(if p.address().is_some() { out.as_ptr().expose_provenance() } else { 0 })
 }
 
 /// `ether_aton(asc)`: the address in the calling thread's slot, or NULL.
-pub fn ether_aton(text: KResult<&[u8]>) -> KResult<usize> {
-    let p = ether::parse(text?);
+pub fn ether_aton(text: KResult<ZText<'_, u8>>) -> KResult<usize> {
+    let p = ether::read(&mut text?);
     let Some(a) = p.address() else { return Ok(0) };
     let buf = slot(SLOT_ETHER_ATON)?;
     buf.store(&a);

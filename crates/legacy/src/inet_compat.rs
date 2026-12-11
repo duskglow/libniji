@@ -6,55 +6,61 @@
 //!
 //! Values are host-order `u32`s; the boundary converts `struct in_addr` (network order).
 
+use niji::bytes::Unit as _;
 use niji::net::{hex_digit, hex_value, is_space, Text};
+use niji::text::{Known, Source};
 
-/// A number of the numbers-and-dots notation (`inet(3)`): `0x`/`0X` and hexadecimal digits,
-/// `0` and octal digits, or decimal digits. Its value (`None` beyond 32 bits) and length.
-fn number(text: &[u8]) -> Option<(u64, usize)> {
-    let (base, mut i) = match text {
-        [b'0', b'x' | b'X', ..] => (16u64, 2usize),
-        [b'0', ..] => (8, 1),
-        [b'1'..=b'9', ..] => (10, 0),
+/// A number of the numbers-and-dots notation (`inet(3)`) at the cursor: `0x`/`0X` and
+/// hexadecimal digits, `0` and octal digits, or decimal digits. Its value (`None` beyond 32
+/// bits). Each unit is taken only once it continues the number.
+fn number<C: Source + ?Sized>(c: &mut C) -> Option<u64> {
+    let byte = |u: Option<u32>| u.and_then(|x| u8::try_from(x).ok());
+    let base = match byte(c.peek())? {
+        b'0' => {
+            c.bump();
+            if matches!(byte(c.peek()), Some(b'x' | b'X')) {
+                c.bump();
+                16u64
+            } else {
+                8
+            }
+        }
+        b'1'..=b'9' => 10,
         _ => return None,
     };
-    let start = i;
     let mut v: u64 = 0;
-    while let Some(&c) = text.get(i) {
-        let d = match hex_value(c) {
-            Some(d) if u64::from(d) < base => u64::from(d),
-            _ => break,
-        };
+    let mut any = false;
+    while let Some(d) = byte(c.peek()).and_then(hex_value).map(u64::from).filter(|&d| d < base) {
         v = v.checked_mul(base)?.checked_add(d)?;
         if v > u64::from(u32::MAX) {
             return None;
         }
-        i = i.saturating_add(1);
+        c.bump();
+        any = true;
     }
     // "0x" needs a digit; a lone "0" is octal zero.
-    if base == 16 && i == start {
+    if base == 16 && !any {
         return None;
     }
-    Some((v, i))
+    Some(v)
 }
 
-/// The parts of a numbers-and-dots text (at most four) and where they end.
-fn parts(text: &[u8]) -> Option<([u64; 4], usize, usize)> {
+/// The parts of a numbers-and-dots text at the cursor (at most four); the cursor stops after
+/// the last part.
+fn parts<C: Source + ?Sized>(c: &mut C) -> Option<([u64; 4], usize)> {
     let mut v = [0u64; 4];
     let mut n = 0usize;
-    let mut i = 0usize;
     loop {
-        let (x, len) = number(text.get(i..)?)?;
-        *v.get_mut(n)? = x;
+        *v.get_mut(n)? = number(c)?;
         n = n.saturating_add(1);
-        i = i.saturating_add(len);
-        if text.get(i) == Some(&b'.') {
+        if c.peek() == Some(u32::from(b'.')) {
             if n == 4 {
                 return None;
             }
-            i = i.saturating_add(1);
+            c.bump();
             continue;
         }
-        return Some((v, n, i));
+        return Some((v, n));
     }
 }
 
@@ -64,9 +70,9 @@ fn parts(text: &[u8]) -> Option<([u64; 4], usize, usize)> {
 /// Kept by decision (D-15.2): the reference accepts the address field of a longer line, callers
 /// may rely on it, and the contract's leniency is the function's purpose; the strict form is
 /// `inet_pton`'s.
-pub fn aton(text: &[u8]) -> Option<u32> {
-    let (v, n, end) = parts(text)?;
-    if text.get(end).is_some_and(|&c| !is_space(c)) {
+pub fn aton<C: Source + ?Sized>(c: &mut C) -> Option<u32> {
+    let (v, n) = parts(c)?;
+    if c.peek().is_some_and(|u| u8::try_from(u).map_or(true, |b| !is_space(b))) {
         return None;
     }
     let [a, b, c, d] = v;
@@ -97,7 +103,7 @@ pub fn digits_dots(name: &[u8], af: i32) -> Option<Option<(i32, [u8; 16], usize)
     }
     let want6 = af == AF_INET6;
     Some(match (v4, want6) {
-        (true, false) => aton(name).map(|a| {
+        (true, false) => aton(&mut Known::new(name)).map(|a| {
             let mut b = [0u8; 16];
             if let Some(d) = b.get_mut(..4) {
                 d.copy_from_slice(&a.to_be_bytes());
@@ -113,9 +119,9 @@ pub fn digits_dots(name: &[u8], af: i32) -> Option<Option<(i32, [u8; 16], usize)
 /// syntax as [`aton`]), right-aligned (`"10.1"` is `0x0a01`), followed by nothing but white
 /// space. A part beyond 255 is invalid (the reference wraps a part beyond 32 bits modulo 2³²
 /// and so accepts `4294967296` as 0; libniji treats it as the out-of-range part it is).
-pub fn network(text: &[u8]) -> Option<u32> {
-    let (v, n, end) = parts(text)?;
-    if !text.get(end..)?.iter().all(|&c| is_space(c)) {
+pub fn network<C: Source + ?Sized>(c: &mut C) -> Option<u32> {
+    let (v, n) = parts(c)?;
+    if c.seek(&mut |u: C::Unit| u8::try_from(u.as_code()).map_or(true, |b| !is_space(b))).is_some() {
         return None;
     }
     let mut r: u32 = 0;

@@ -209,13 +209,13 @@ pub extern "C" fn inet_ntop(af: c_int, src: *const c_void, dst: *mut c_char, siz
 export! { "GLIBC_2.2.5";
 pub extern "C" fn inet_aton(cp: *const c_char, inp: Option<&mut u32>) -> c_int {
     // UNSAFE(slice) SAFETY: cp is a string (§15.3).
-    ret::int_must(netaddr::aton(unsafe { strz::strz(cp) }, inp))
+    ret::int_must(netaddr::aton(unsafe { strz::byte_text(cp) }, inp))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn inet_addr(cp: *const c_char) -> u32 {
     // UNSAFE(slice) SAFETY: cp is a string (§15.3).
-    ret::must(netaddr::inet_addr(unsafe { strz::strz(cp) }))
+    ret::must(netaddr::inet_addr(unsafe { strz::byte_text(cp) }))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -472,13 +472,13 @@ pub extern "C" fn setsourcefilter(s: c_int, interface: u32, group: *const c_void
 export! { "GLIBC_2.2.5";
 pub extern "C" fn ether_aton_r(asc: *const c_char, addr: Option<&mut [u8; 6]>) -> *mut c_void {
     // UNSAFE(slice) SAFETY: asc is a string (§15.7).
-    ret::null(netaddr::ether_aton_r(unsafe { strz::strz(asc) }, addr))
+    ret::null(netaddr::ether_aton_r(unsafe { strz::byte_text(asc) }, addr))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn ether_aton(asc: *const c_char) -> *mut c_void {
     // UNSAFE(slice) SAFETY: asc is a string (§15.7).
-    ret::null(netaddr::ether_aton(unsafe { strz::strz(asc) }))
+    ret::null(netaddr::ether_aton(unsafe { strz::byte_text(asc) }))
 }}
 
 export! { "GLIBC_2.2.5";

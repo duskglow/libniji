@@ -249,54 +249,6 @@ pub fn parse_i64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> 
     strto_i64(strto_int(c, base, dialect))
 }
 
-/// The common `strtol` shapes in one pass (STRTOIMAX): base 10 or 0, no leading white space, at
-/// most 18 decimal digits (no overflow possible), or no digits at all (bash's `legal_number`
-/// probes names). `head` is the start of the text, `whole` whether it is all of it. `Some((value,
-/// used))` when `head` decides the result exactly as [`parse_i64`] would (`used` 0 = no digits);
-/// `None` sends the call to [`parse_i64`] (white space, a `0` under base 0, other bases, long or
-/// undecided digit runs).
-pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usize)> {
-    if base != 10 && base != 0 {
-        return None;
-    }
-    let (neg, start) = match head.first() {
-        Some(b'-') => (true, 1),
-        Some(b'+') => (false, 1),
-        _ => (false, 0),
-    };
-    let Some(&c) = head.get(start) else {
-        // The whole text is empty or a lone sign: no digits.
-        return whole.then_some((0, 0));
-    };
-    if !c.is_ascii_digit() {
-        // No digits: after a sign nothing is skipped; before one, white space is.
-        if start == 0 && is_space(c) {
-            return None;
-        }
-        return Some((0, 0));
-    }
-    if base == 0 && c == b'0' {
-        return None;
-    }
-    let mut v: u64 = 0;
-    let mut i = start;
-    while let Some(&d) = head.get(i) {
-        if !d.is_ascii_digit() {
-            break;
-        }
-        if i - start == 18 {
-            return None;
-        }
-        v = v * 10 + u64::from(d - b'0');
-        i += 1;
-    }
-    if i == head.len() && !whole {
-        return None;
-    }
-    let m = v as i64;
-    Some((if neg { -m } else { m }, i))
-}
-
 /// `strtoul`/`strtoull`/`strtoumax`: the magnitude, plus whether a `-` preceded it (on the text
 /// at the source, as [`parse_i64`]).
 pub fn parse_u64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> ParsedUnsigned {

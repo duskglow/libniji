@@ -61,7 +61,7 @@ pub fn h_errno_of(e: LookupError) -> (i32, Option<Errno>) {
 /// The address a numeric host text spells, of `family`.
 pub fn numeric(text: &[u8], family: Family) -> Option<Ip> {
     if family != Family::V6 && !text.iter().any(|&c| is_space(c))
-        && let Some(v) = crate::inet_compat::aton(text) {
+        && let Some(v) = crate::inet_compat::aton(&mut niji::text::Known::new(text)) {
             return Some(Ip::V4(v.to_be_bytes()));
         }
     if family != Family::V4 {

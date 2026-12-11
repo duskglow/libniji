@@ -11,6 +11,9 @@ mod glibc_diff;
 
 pub use float::{Float, Format, Rounding, Value};
 
+use crate::bytes::Unit as _;
+use crate::text::Source;
+
 /// C23 `<stdbit.h>` over one unsigned width (D-8.7: one generic implementation, five widths).
 pub trait StdBit: Copy + Eq {
     /// Width in bits.
@@ -112,14 +115,26 @@ pub fn l64a(n: i64, out: &mut [u8; 6]) -> usize {
     len
 }
 
-/// `a64l`: the value of up to six radix-64 digits (least significant first), stopping at the
-/// first character outside the alphabet; the 32-bit result is sign-extended.
-pub fn a64l(s: &[u8]) -> i64 {
+/// The value of `u` in [`RADIX64`]: `./`, digits, upper case, lower case are runs of it.
+#[inline(always)]
+fn radix64_value(u: u32) -> Option<u32> {
+    let d = match u {
+        0x2e..=0x39 => u - 0x2e,
+        0x41..=0x5a => u - 0x41 + 12,
+        0x61..=0x7a => u - 0x61 + 38,
+        _ => return None,
+    };
+    Some(d)
+}
+
+/// `a64l`: the value of up to six radix-64 digits (least significant first) at the cursor,
+/// stopping at the first unit outside the alphabet; the 32-bit result is sign-extended. Only the
+/// units the value needs are read.
+pub fn a64l<C: Source + ?Sized>(c: &mut C) -> i64 {
     let mut v: u32 = 0;
-    for (i, &c) in s.iter().take(6).enumerate() {
-        let Some(d) = RADIX64.iter().position(|&x| x == c) else { break };
-        let shift = u32::try_from(i.saturating_mul(6)).unwrap_or(0);
-        v |= u32::try_from(d).unwrap_or(0).wrapping_shl(shift);
+    for shift in [0u32, 6, 12, 18, 24, 30] {
+        let Some(d) = c.step().and_then(|u| radix64_value(u.as_code())) else { break };
+        v |= d.wrapping_shl(shift);
     }
     i64::from(i32::from_le_bytes(v.to_le_bytes()))
 }
