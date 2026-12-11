@@ -120,8 +120,8 @@ crates/boundary/src/posix/s04_strings.rs	wcslcpy	wcsz	SEED: in place before meas
 crates/boundary/src/posix/s04_strings.rs	wcslen	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsrchr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	the needle is compared whole at each candidate; read through the cursor head (wcsz_short): a needle of up to 8 units never calls the scanner
+crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	the needle is compared whole at each candidate; read through the cursor head (wcsz_short): a needle of up to 8 units never calls the scanner
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s05_ctype.rs	__wctrans_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

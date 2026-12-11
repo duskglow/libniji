@@ -1,2 +1,4 @@
-# PERF-WIDE-CURSOR: compare's first pair peeled and its unit loop guarded per pair (cargo xtask plants).
+# PERF-WIDE-CURSOR: compare's first pair peeled and its unit loop guarded per pair; the needle of wcsstr read
+# whole through the cursor's head (ZText::whole), the rest past the head by the scanner (cargo xtask plants).
 compare-first-pair | crates/core/src/text/source.rs | lit:            if u != v { Some(u.cmp(&v)) } else { None } ==>             if u != v { Some(v.cmp(&u)) } else { None } | cargo test -p niji --lib text::source::tests::engines_give_the_slice_answers_at_every_window_split | msg:cmp
+needle-whole-rest | crates/boundary/src/strz.rs | lit:self.learn(Some(usize::MAX)); // past the head ==> self.learn(Some(1)); // past the head | cargo test -p niji-boundary --test wcsstr_find | msg:needle

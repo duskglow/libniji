@@ -1082,6 +1082,20 @@ impl<'a, T: Scanned> ZText<'a, T> {
         }
         known > have
     }
+
+    /// The whole text, for a caller that needs all of it (a needle): the head and one unit more
+    /// are read in place, so a text of up to [`HEAD`] units ends without the scanner's call;
+    /// past them the scanner measures the rest once.
+    #[inline(always)]
+    pub fn whole(mut self) -> &'a [T] {
+        while self.known <= HEAD {
+            if self.read_next().is_none() {
+                return self.units(0);
+            }
+        }
+        self.learn(Some(usize::MAX)); // past the head: the scanner, once
+        self.units(0)
+    }
 }
 
 /// Unit `i` of the text at `p`.
@@ -1302,6 +1316,18 @@ pub unsafe fn wcsz_n<'a>(p: *const i32, n: usize) -> KResult<&'a [i32]> {
 pub unsafe fn wcsz<'a>(p: *const i32) -> KResult<&'a [i32]> {
     // SAFETY: the caller's contract.
     unsafe { wide(p, usize::MAX) }
+}
+
+/// The wide text at `p`, measured through a cursor's head ([`ZText::whole`]): for short text
+/// (a needle) the units are read in place and the scanner is called only past [`HEAD`] units.
+///
+/// # Safety
+/// As for [`wcsz`].
+// UNSAFE(slice): wide C text into a Rust slice, read through the cursor.
+#[allow(unsafe_code)]
+pub unsafe fn wcsz_short<'a>(p: *const i32) -> KResult<&'a [i32]> {
+    // UNSAFE(slice) SAFETY: the caller's contract is `wide_text`'s.
+    Ok(unsafe { wide_text(p) }?.whole())
 }
 
 /// `strstr`'s search (STRSTR-VEC): the first index where `needle` occurs in the string at `h`
