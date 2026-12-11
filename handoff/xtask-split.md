@@ -92,7 +92,21 @@ extensions; each is reached by a caught plant. Equal added/dropped counts are mo
 
 ## Exact next step
 
-None for the split if gate4 and plants2 are green: it should land. Then the items under Later, one per story.
+Gate4 and plants2 are green on c91c8a1d8, but next moved again after that merge (trains 06:55Z and 07:32Z, next
+5d0a916a6) and the branch conflicts in `plants.rs`. Ruling #10754 (merge next, merge commit) covers doing it again:
+1. `git fetch`, `git merge --no-ff --no-commit origin/next`. In `plants.rs` keep the split parent (`git checkout
+   --ours`) and port next's 8 hunks since 07bdbe9f9 (`git diff 07bdbe9f9 origin/next -- xtask/src/plants.rs`): old
+   lines 43 (header), 120 `Plant`, 132 `Verdict`, 1007 `warm_build_tag`, 1637 `merge`, 2037 `run_copy`, tests 2678
+   and 3036, each into the module that now holds that item (`grep -n "fn warm_build_tag\|fn merge\|fn run_copy\|
+   struct Plant\|impl Verdict" xtask/src/plants.rs xtask/src/plants/*.rs`; test hunks go to `plants/tests.rs`).
+   Next also adds `plants/clock.rs`: check `plants.rs` declares `mod clock;`. so.rs (+144) auto-merges: check each
+   hunk sits in the so.rs parent or the right `so/` part.
+2. clippy and `cargo xtask static` on keke (foreground), commit, push, sync `--base origin/next` (check rc 0).
+3. Direct gate (`xtask-split-2-gate5`) and `cargo xtask plants ~/work/XTASK-SPLIT-2/plants.txt` (new RAM dir under
+   /dev/shm/claude/XTASK-SPLIT-2/) on the merged head; then precheck, handback-check, and hand back COMPLETE. The
+   moved-test table above is for the coordinator's alert #4288: recount it after the merge (scratch script: inline
+   module on next vs `<m>/tests.rs`, difflib opcodes).
+Each train that edits one of the five split files conflicts again: hand back promptly once green.
 
 ## Later
 
