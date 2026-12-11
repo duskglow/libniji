@@ -1,0 +1,9 @@
+{"task": "CR-POST-PLANTS-TIMEOUT-PRESSURE",
+ "result": "after-the-fact review of PLANTS-TIMEOUT-PRESSURE (merge d87f8641b): CHANGES, 1 blocking (the doc/D-X.232 claim that a busy host cannot cause a timeout catch does not hold for multi-threaded commands), 8 notes; follow-up brief PLANTS-TIMEOUT-MULTITHREAD drafted in the handoff",
+ "branch": "task/cr-post-plants-timeout-pressure",
+ "head": null,
+ "jobs": [],
+ "rulings": [{"item": "ops code-review record refuses after-the-fact review stories ('no code review CR-POST-PLANTS-TIMEOUT-PRESSURE'); the record is filed in handoff/cr-post-plants-timeout-pressure-review.json instead", "recommendation": "let ops code-review record accept a planning story that reviews a landed merge, so post-hoc reviews reach the same dispatcher state"}],
+ "informational": ["plants clock: the CPU-wait-aware limit duplicates SLOTS-WATCHDOG-PRESSURE's method and other wall-clock guards (crates/core/tests/support/timeout.rs) face the same host-load cause; a shared primitive is a candidate once the multi-threaded gap is settled"],
+ "refused": ["~/src/liella-ops/bin/ops code-review record CR-POST-PLANTS-TIMEOUT-PRESSURE --file /home/claude/w/.scratch/CR-POST-PLANTS-TIMEOUT-PRESSURE/review.json -> 'ops: no code review CR-POST-PLANTS-TIMEOUT-PRESSURE' (exit 1)"],
+ "impact": [{"kind": "accuracy", "what": "a false tooling claim (busy host cannot cause a timeout catch) found in docs/plants.md and D-X.232; follow-up drafted", "before": null, "after": null, "unit": null, "measured": false}]}
