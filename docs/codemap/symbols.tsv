@@ -123,7 +123,7 @@ __fcntl		csys/src/adapter/variadic.c:36
 __fdelt_chk	GLIBC_2.15	crates/boundary/src/posix/s11_lowio.rs:360	ret::fdelt
 __fdelt_warn	GLIBC_2.15	crates/boundary/src/posix/s11_lowio.rs:365	ret::fdelt
 __fentry__		csys/src/machine/mcount.S:57	niji_mcount_save
-__ffs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1125	num_compat::ffs32
+__ffs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1122	num_compat::ffs32
 __fgets_chk	GLIBC_2.4	crates/boundary/src/posix/s12_stdio.rs:248	ret::buf_or_null
 __fgets_unlocked_chk	GLIBC_2.4	crates/boundary/src/posix/s12_stdio.rs:254	ret::buf_or_null
 __fgetws_chk	GLIBC_2.4	crates/boundary/src/posix/s12_stdio.rs:674	ret::buf_or_null
@@ -193,32 +193,32 @@ __isnan	(math-gen)	crates/boundary/src/posix/s10_math.tsv:18	mret::pure
 __isnan	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:121	mret::pure
 __isnanf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:126	mret::pure
 __isnanf128	GLIBC_2.26	csys/src/machine/compat_aliases.S:42	__isnanf128
-__isoc23_strtoimax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:385	
-__isoc23_strtol	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:375	
-__isoc23_strtol_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:390	
-__isoc23_strtoll	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:380	
-__isoc23_strtoll_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:395	
-__isoc23_strtoul	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:466	ret::with_errno
-__isoc23_strtoul_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:484	ret::with_errno
-__isoc23_strtoull	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:472	ret::with_errno
-__isoc23_strtoull_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:490	ret::with_errno
-__isoc23_strtoumax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:478	ret::with_errno
+__isoc23_strtoimax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:382	
+__isoc23_strtol	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:372	
+__isoc23_strtol_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:387	
+__isoc23_strtoll	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:377	
+__isoc23_strtoll_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:392	
+__isoc23_strtoul	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:463	ret::with_errno
+__isoc23_strtoul_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:481	ret::with_errno
+__isoc23_strtoull	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:469	ret::with_errno
+__isoc23_strtoull_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:487	ret::with_errno
+__isoc23_strtoumax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:475	ret::with_errno
 __isoc23_vfscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1038	ret::int_or_eof
 __isoc23_vfwscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1056	ret::int_or_eof
 __isoc23_vscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1032	ret::int_or_eof
 __isoc23_vsscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1044	ret::int_or_eof
 __isoc23_vswscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1062	ret::int_or_eof
 __isoc23_vwscanf	GLIBC_2.38	crates/boundary/src/posix/s12_stdio.rs:1050	ret::int_or_eof
-__isoc23_wcstoimax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:574	ret::with_errno
-__isoc23_wcstol	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:562	ret::with_errno
-__isoc23_wcstol_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:580	ret::with_errno
-__isoc23_wcstoll	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:568	ret::with_errno
-__isoc23_wcstoll_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:586	ret::with_errno
-__isoc23_wcstoul	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:658	ret::with_errno
-__isoc23_wcstoul_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:676	ret::with_errno
-__isoc23_wcstoull	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:664	ret::with_errno
-__isoc23_wcstoull_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:682	ret::with_errno
-__isoc23_wcstoumax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:670	ret::with_errno
+__isoc23_wcstoimax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:571	ret::with_errno
+__isoc23_wcstol	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:559	ret::with_errno
+__isoc23_wcstol_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:577	ret::with_errno
+__isoc23_wcstoll	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:565	ret::with_errno
+__isoc23_wcstoll_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:583	ret::with_errno
+__isoc23_wcstoul	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:655	ret::with_errno
+__isoc23_wcstoul_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:673	ret::with_errno
+__isoc23_wcstoull	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:661	ret::with_errno
+__isoc23_wcstoull_l	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:679	ret::with_errno
+__isoc23_wcstoumax	GLIBC_2.38	crates/boundary/src/posix/s08_numeric.rs:667	ret::with_errno
 __isoc99_vfscanf	GLIBC_2.7	crates/boundary/src/posix/s12_stdio.rs:1002	ret::int_or_eof
 __isoc99_vfwscanf	GLIBC_2.7	crates/boundary/src/posix/s12_stdio.rs:1020	ret::int_or_eof
 __isoc99_vscanf	GLIBC_2.7	crates/boundary/src/posix/s12_stdio.rs:996	ret::int_or_eof
@@ -475,20 +475,20 @@ __strsep_g	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:889	ret::ptr
 __strspn_c1	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:556	ret::must
 __strspn_c2	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:562	ret::must
 __strspn_c3	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:568	ret::must
-__strtod_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:807	f64::from_bits
-__strtod_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:792	locale::radix
-__strtof_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:841	f32::from_bits
-__strtof_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:831	locale::radix
+__strtod_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:804	f64::from_bits
+__strtod_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:789	locale::radix
+__strtof_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:838	f32::from_bits
+__strtof_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:828	locale::radix
 __strtok_r	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:871	ret::ptr
 __strtok_r_1c	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:877	ret::ptr
-__strtol_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:359	num_compat::strtol
-__strtol_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:344	
-__strtoll_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:367	num_compat::strtol
-__strtoll_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:354	
-__strtoul_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:448	num_compat::strtoul
-__strtoul_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:430	ret::with_errno
-__strtoull_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:457	num_compat::strtoul
-__strtoull_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:442	ret::with_errno
+__strtol_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:356	num_compat::strtol
+__strtol_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:341	
+__strtoll_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:364	num_compat::strtol
+__strtoll_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:351	
+__strtoul_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:445	num_compat::strtoul
+__strtoul_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:427	ret::with_errno
+__strtoull_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:454	num_compat::strtoul
+__strtoull_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:439	ret::with_errno
 __strverscmp	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:436	ret::order
 __strxfrm_l	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:454	ret::must
 __swprintf_chk		csys/src/adapter/variadic.c:179	niji_vswprintf6
@@ -542,19 +542,19 @@ __wcsncat_chk	GLIBC_2.4	crates/boundary/src/posix/s04_strings.rs:1269	ret::same
 __wcsncpy_chk	GLIBC_2.4	crates/boundary/src/posix/s04_strings.rs:1233	ret::same
 __wcsnrtombs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:257	ret::size_or_neg1
 __wcsrtombs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:251	ret::size_or_neg1
-__wcstod_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:892	f64::from_bits
-__wcstod_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:874	ret::with_errno
-__wcstof_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:932	f32::from_bits
-__wcstof_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:920	ret::with_errno
-__wcstol_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:544	num_compat::strtol
-__wcstol_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:526	ret::with_errno
-__wcstoll_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:553	num_compat::strtol
-__wcstoll_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:538	ret::with_errno
+__wcstod_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:889	f64::from_bits
+__wcstod_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:871	ret::with_errno
+__wcstof_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:929	f32::from_bits
+__wcstof_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:917	ret::with_errno
+__wcstol_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:541	num_compat::strtol
+__wcstol_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:523	ret::with_errno
+__wcstoll_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:550	num_compat::strtol
+__wcstoll_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:535	ret::with_errno
 __wcstombs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:269	ret::size_or_neg1
-__wcstoul_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:640	num_compat::strtoul
-__wcstoul_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:622	ret::with_errno
-__wcstoull_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:649	num_compat::strtoul
-__wcstoull_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:634	ret::with_errno
+__wcstoul_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:637	num_compat::strtoul
+__wcstoul_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:619	ret::with_errno
+__wcstoull_internal	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:646	num_compat::strtoul
+__wcstoull_l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:631	ret::with_errno
 __wcsxfrm_l	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1147	ret::must
 __wctomb_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:166	ret::int
 __wctrans_l	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:512	ret::ptr
@@ -617,9 +617,9 @@ _sys_siglist	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3674
 _sys_siglist	GLIBC_2.3.3	csys/src/machine/compat_aliases.S:3675	
 _tolower	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:415	locale::tolower
 _toupper	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:450	locale::toupper
-a64l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1145	ret::must
+a64l	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1142	ret::must
 abort	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:113	ret::abort
-abs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1080	num_compat::abs32
+abs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1077	num_compat::abs32
 accept	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:55	cancel::point
 accept4	GLIBC_2.10	crates/boundary/src/posix/s15_sockets.rs:61	cancel::point
 access	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:371	ret::zero
@@ -746,10 +746,10 @@ atanhf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:431	mret::elem32_f
 atanhf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:436	mret::elem_fast
 atanhf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:441	mret::elem_fast
 atexit	nonshared	crates/boundary/src/posix/s01_startup.rs:118	ret::registered
-atof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:706	num_compat::atof
-atoi	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:688	num_compat::atoi
-atol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:694	num_compat::atol
-atoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:700	num_compat::atol
+atof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:703	num_compat::atof
+atoi	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:685	num_compat::atoi
+atol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:691	num_compat::atol
+atoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:697	num_compat::atol
 authdes_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:160	core::ptr::null_mut
 authdes_getucred	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:176	
 authdes_pk_create	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:168	core::ptr::null_mut
@@ -1056,7 +1056,7 @@ dgettext	GLIBC_2.2.5	crates/boundary/src/posix/s07_locale.rs:100	ret::ptr
 difftime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:278	niji::time::difftime
 dirfd	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:750	ret::int
 dirname	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:925	ret::path_part
-div	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1100	pack::div
+div	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1097	pack::div
 dl_iterate_phdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:113	i64::from_ne_bytes
 dladdr	GLIBC_2.2.5	crates/boundary/src/posix/s27_dynlink.rs:438	core::ptr::null_mut
 dladdr	GLIBC_2.34	crates/boundary/src/posix/s27_dynlink.rs:438	core::ptr::null_mut
@@ -1090,8 +1090,8 @@ duplocale	GLIBC_2.3	crates/boundary/src/posix/s07_locale.rs:34	ret::null
 dysize	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:283	niji::time::dysize
 eaccess	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:389	ret::zero
 ecb_crypt	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:39	
-ecvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1024	ret::null
-ecvt_r	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1044	ret::int
+ecvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1021	ret::null
+ecvt_r	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1041	ret::int
 endaliasent	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:463	netdb::endaliasent
 endfsent	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:1076	mntent::endfsent
 endgrent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:207	
@@ -1237,8 +1237,8 @@ fclose	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:52	ret::zero
 fcloseall	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:57	ret::zero
 fcntl		csys/src/adapter/variadic.c:34	
 fcntl64		csys/src/adapter/variadic.c:35	
-fcvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1029	ret::null
-fcvt_r	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1050	ret::int
+fcvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1026	ret::null
+fcvt_r	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1047	ret::int
 fdatasync	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:438	cancel::point
 fdetach	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:507	ret::zero
 fdim	(math-gen)	crates/boundary/src/posix/s10_math.tsv:81	mret::ret
@@ -1276,9 +1276,9 @@ fexecve	GLIBC_2.2.5	crates/boundary/src/posix/s18_processes.rs:122	ret::zero
 fflush	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:74	ret::zero
 fflush_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:79	ret::zero
 ffma	GLIBC_2.35	crates/boundary/src/posix/s10_math_gen.rs:2382	mret::Soft::enter
-ffs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1120	num_compat::ffs32
-ffsl	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1130	num_compat::ffs64
-ffsll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1135	num_compat::ffs64
+ffs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1117	num_compat::ffs32
+ffsl	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1127	num_compat::ffs64
+ffsll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1132	num_compat::ffs64
 fgetc	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:156	stdio::getc_c
 fgetc_unlocked	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:171	stdio::getc_c
 fgetgrent	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:223	ret::null
@@ -1503,7 +1503,7 @@ gai_suspend	GLIBC_2.34	crates/boundary/src/posix/s16_nameservices.rs:502	gai_asy
 gamma	(math-gen)	crates/boundary/src/posix/s10_math.tsv:173	mret::lgamma
 gamma	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3255	mret::lgamma
 gammaf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3260	mret::lgamma
-gcvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1068	ret::same
+gcvt	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1065	ret::same
 get_avphys_pages	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:290	ret::sysconf
 get_current_dir_name	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:675	ret::null
 get_kernel_syms	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:477	ret::int
@@ -1721,8 +1721,8 @@ ilogbf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3356	mret::Soft::en
 ilogbf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3367	mret::Soft::enter
 ilogbf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3373	mret::Soft::enter
 ilogbf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3379	mret::Soft::enter
-imaxabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1095	num_compat::abs64
-imaxdiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1115	pack::imaxdiv
+imaxabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1092	num_compat::abs64
+imaxdiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1112	pack::imaxdiv
 index	GLIBC_2.2.5	csys/src/machine/scan.S:6563	niji_hot_strchr_null
 inet6_opt_append	GLIBC_2.5	crates/boundary/src/posix/s15_sockets.rs:339	netaddr::opt_append
 inet6_opt_find	GLIBC_2.5	crates/boundary/src/posix/s15_sockets.rs:369	netaddr::opt_walk
@@ -1865,8 +1865,8 @@ key_setsecret	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_auth.rs:83
 kill	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:223	ret::zero
 killpg	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:228	ret::zero
 klogctl	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:410	ret::int
-l64a	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1140	ret::null
-labs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1085	num_compat::abs64
+l64a	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1137	ret::null
+labs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1082	num_compat::abs64
 lchmod	GLIBC_2.3.2	crates/boundary/src/posix/s13_filesystem.rs:337	ret::zero
 lchown	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:349	ret::zero
 lckpwdf	GLIBC_2.2.5	crates/boundary/src/posix/s17_users.rs:333	users::lckpwdf
@@ -1878,7 +1878,7 @@ ldexpf	GLIBC_2.2.5	crates/boundary/src/posix/s10_math_gen.rs:3551	mret::Soft::en
 ldexpf32	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3562	mret::Soft::enter
 ldexpf32x	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3568	mret::Soft::enter
 ldexpf64	GLIBC_2.27	crates/boundary/src/posix/s10_math_gen.rs:3574	mret::Soft::enter
-ldiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1105	pack::ldiv
+ldiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1102	pack::ldiv
 lfind	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:160	ret::found
 lgamma	(math-gen)	crates/boundary/src/posix/s10_math.tsv:172	mret::lgamma
 lgamma	GLIBC_2.23	crates/boundary/src/posix/s10_math_gen.rs:3590	mret::lgamma
@@ -1901,8 +1901,8 @@ lio_listio64	GLIBC_2.34	crates/boundary/src/posix/s11_lowio.rs:802	cancel::point
 lio_listio64	GLIBC_2.4	crates/boundary/src/posix/s11_lowio.rs:802	cancel::point
 listen	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:50	ret::zero
 listxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:526	ret::ssize
-llabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1090	num_compat::abs64
-lldiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1110	pack::lldiv
+llabs	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1087	num_compat::abs64
+lldiv	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:1107	pack::lldiv
 llistxattr	GLIBC_2.3	crates/boundary/src/posix/s13_filesystem.rs:532	ret::ssize
 llogb	(math-gen)	crates/boundary/src/posix/s10_math.tsv:50	mret::ret
 llogb	GLIBC_2.25	crates/boundary/src/posix/s10_math_gen.rs:3670	mret::Soft::enter
@@ -2711,11 +2711,11 @@ niji_process_arg_count	NIJI_NATIVE_1	crates/boundary/src/native/process.rs:21	ab
 niji_process_exit	NIJI_NATIVE_1	crates/boundary/src/native/process.rs:15	process::exit
 niji_process_id	NIJI_NATIVE_1	crates/boundary/src/native/process.rs:35	i64::from
 niji_ptrace4	NIJI_PRIVATE	crates/boundary/src/posix/s18_processes.rs:459	ret::long
-niji_qecvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1034	ret::null
-niji_qecvt_r_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1056	ret::int
-niji_qfcvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1039	ret::null
-niji_qfcvt_r_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1062	ret::int
-niji_qgcvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1074	ret::same
+niji_qecvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1031	ret::null
+niji_qecvt_r_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1053	ret::int
+niji_qfcvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1036	ret::null
+niji_qfcvt_r_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1059	ret::int
+niji_qgcvt_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1071	ret::same
 niji_remainderf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:4442	mret::ret
 niji_remainderf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:4465	mret::ret
 niji_remainderl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:4470	mret::ret
@@ -2762,11 +2762,11 @@ niji_sqrtf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:4989	m
 niji_sqrtf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5009	mret::sqrt
 niji_sqrtl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5014	mret::sqrt
 niji_start_main_static_pie		crates/boundary/src/posix/s01_startup.rs:80	crate::runtime::start
-niji_strfromf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1018	ret::int
-niji_strfroml_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1012	ret::int
-niji_strtof128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:964	F128Bits::from_bits
-niji_strtold_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:958	LdBits::from_bits
-niji_strtold_internal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:942	LdBits::from_bits
+niji_strfromf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1015	ret::int
+niji_strfroml_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:1009	ret::int
+niji_strtof128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:961	F128Bits::from_bits
+niji_strtold_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:955	LdBits::from_bits
+niji_strtold_internal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:939	LdBits::from_bits
 niji_syscall7	NIJI_PRIVATE	crates/boundary/src/posix/s24_system.rs:300	ret::long
 niji_tanf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5029	mret::elem
 niji_tanf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5049	mret::elem
@@ -2802,9 +2802,9 @@ niji_vstrfmon5	NIJI_PRIVATE	crates/boundary/src/posix/s07_locale.rs:180	ret::ssi
 niji_vswprintf6	NIJI_PRIVATE	crates/boundary/src/posix/s12_stdio.rs:1117	ret::count
 niji_vswscanf4	NIJI_PRIVATE	crates/boundary/src/posix/s12_stdio.rs:942	ret::int_or_eof
 niji_vsyslog4	NIJI_PRIVATE	crates/boundary/src/posix/s26_syslog.rs:32	syslog::vsyslog
-niji_wcstof128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:976	F128Bits::from_bits
-niji_wcstold_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:970	LdBits::from_bits
-niji_wcstold_internal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:950	LdBits::from_bits
+niji_wcstof128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:973	F128Bits::from_bits
+niji_wcstold_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:967	LdBits::from_bits
+niji_wcstold_internal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s08_numeric.rs:947	LdBits::from_bits
 niji_y0f128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5364	mret::elem
 niji_y0f64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5384	mret::elem
 niji_y0l_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:5389	mret::elem
@@ -3574,76 +3574,76 @@ statfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:441	ret::store
 statvfs	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:463	ret::store
 statvfs64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:469	ret::store
 statx	GLIBC_2.28	csys/src/machine/stat.S:140	niji_machine_stat_fail
-stdc_bit_ceil_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1476	StdBit::bit_ceil_
-stdc_bit_ceil_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1486	StdBit::bit_ceil_
-stdc_bit_ceil_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1491	StdBit::bit_ceil_
-stdc_bit_ceil_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1496	StdBit::bit_ceil_
-stdc_bit_ceil_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1481	StdBit::bit_ceil_
-stdc_bit_floor_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1451	StdBit::bit_floor_
-stdc_bit_floor_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1461	StdBit::bit_floor_
-stdc_bit_floor_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1466	StdBit::bit_floor_
-stdc_bit_floor_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1471	StdBit::bit_floor_
-stdc_bit_floor_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1456	StdBit::bit_floor_
-stdc_bit_width_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1426	num::bit_width
-stdc_bit_width_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1436	num::bit_width
-stdc_bit_width_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1441	num::bit_width
-stdc_bit_width_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1446	num::bit_width
-stdc_bit_width_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1431	num::bit_width
-stdc_count_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1376	StdBit::count_ones_
-stdc_count_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1386	StdBit::count_ones_
-stdc_count_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1391	StdBit::count_ones_
-stdc_count_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1396	StdBit::count_ones_
-stdc_count_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1381	StdBit::count_ones_
-stdc_count_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1351	num::count_zeros
-stdc_count_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1361	num::count_zeros
-stdc_count_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1366	num::count_zeros
-stdc_count_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1371	num::count_zeros
-stdc_count_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1356	num::count_zeros
-stdc_first_leading_one_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1276	num::first_leading_one
-stdc_first_leading_one_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1286	num::first_leading_one
-stdc_first_leading_one_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1291	num::first_leading_one
-stdc_first_leading_one_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1296	num::first_leading_one
-stdc_first_leading_one_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1281	num::first_leading_one
-stdc_first_leading_zero_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1251	num::first_leading_zero
-stdc_first_leading_zero_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1261	num::first_leading_zero
-stdc_first_leading_zero_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1266	num::first_leading_zero
-stdc_first_leading_zero_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1271	num::first_leading_zero
-stdc_first_leading_zero_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1256	num::first_leading_zero
-stdc_first_trailing_one_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1326	num::first_trailing_one
-stdc_first_trailing_one_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1336	num::first_trailing_one
-stdc_first_trailing_one_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1341	num::first_trailing_one
-stdc_first_trailing_one_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1346	num::first_trailing_one
-stdc_first_trailing_one_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1331	num::first_trailing_one
-stdc_first_trailing_zero_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1301	num::first_trailing_zero
-stdc_first_trailing_zero_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1311	num::first_trailing_zero
-stdc_first_trailing_zero_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1316	num::first_trailing_zero
-stdc_first_trailing_zero_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1321	num::first_trailing_zero
-stdc_first_trailing_zero_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1306	num::first_trailing_zero
-stdc_has_single_bit_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1401	num::has_single_bit
-stdc_has_single_bit_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1411	num::has_single_bit
-stdc_has_single_bit_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1416	num::has_single_bit
-stdc_has_single_bit_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1421	num::has_single_bit
-stdc_has_single_bit_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1406	num::has_single_bit
-stdc_leading_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1176	StdBit::leading_ones_
-stdc_leading_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1186	StdBit::leading_ones_
-stdc_leading_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1191	StdBit::leading_ones_
-stdc_leading_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1196	StdBit::leading_ones_
-stdc_leading_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1181	StdBit::leading_ones_
-stdc_leading_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1151	StdBit::leading_zeros_
-stdc_leading_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1161	StdBit::leading_zeros_
-stdc_leading_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1166	StdBit::leading_zeros_
-stdc_leading_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1171	StdBit::leading_zeros_
-stdc_leading_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1156	StdBit::leading_zeros_
-stdc_trailing_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1226	StdBit::trailing_ones_
-stdc_trailing_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1236	StdBit::trailing_ones_
-stdc_trailing_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1241	StdBit::trailing_ones_
-stdc_trailing_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1246	StdBit::trailing_ones_
-stdc_trailing_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1231	StdBit::trailing_ones_
-stdc_trailing_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1201	StdBit::trailing_zeros_
-stdc_trailing_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1211	StdBit::trailing_zeros_
-stdc_trailing_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1216	StdBit::trailing_zeros_
-stdc_trailing_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1221	StdBit::trailing_zeros_
-stdc_trailing_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1206	StdBit::trailing_zeros_
+stdc_bit_ceil_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1473	StdBit::bit_ceil_
+stdc_bit_ceil_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1483	StdBit::bit_ceil_
+stdc_bit_ceil_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1488	StdBit::bit_ceil_
+stdc_bit_ceil_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1493	StdBit::bit_ceil_
+stdc_bit_ceil_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1478	StdBit::bit_ceil_
+stdc_bit_floor_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1448	StdBit::bit_floor_
+stdc_bit_floor_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1458	StdBit::bit_floor_
+stdc_bit_floor_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1463	StdBit::bit_floor_
+stdc_bit_floor_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1468	StdBit::bit_floor_
+stdc_bit_floor_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1453	StdBit::bit_floor_
+stdc_bit_width_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1423	num::bit_width
+stdc_bit_width_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1433	num::bit_width
+stdc_bit_width_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1438	num::bit_width
+stdc_bit_width_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1443	num::bit_width
+stdc_bit_width_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1428	num::bit_width
+stdc_count_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1373	StdBit::count_ones_
+stdc_count_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1383	StdBit::count_ones_
+stdc_count_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1388	StdBit::count_ones_
+stdc_count_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1393	StdBit::count_ones_
+stdc_count_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1378	StdBit::count_ones_
+stdc_count_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1348	num::count_zeros
+stdc_count_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1358	num::count_zeros
+stdc_count_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1363	num::count_zeros
+stdc_count_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1368	num::count_zeros
+stdc_count_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1353	num::count_zeros
+stdc_first_leading_one_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1273	num::first_leading_one
+stdc_first_leading_one_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1283	num::first_leading_one
+stdc_first_leading_one_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1288	num::first_leading_one
+stdc_first_leading_one_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1293	num::first_leading_one
+stdc_first_leading_one_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1278	num::first_leading_one
+stdc_first_leading_zero_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1248	num::first_leading_zero
+stdc_first_leading_zero_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1258	num::first_leading_zero
+stdc_first_leading_zero_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1263	num::first_leading_zero
+stdc_first_leading_zero_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1268	num::first_leading_zero
+stdc_first_leading_zero_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1253	num::first_leading_zero
+stdc_first_trailing_one_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1323	num::first_trailing_one
+stdc_first_trailing_one_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1333	num::first_trailing_one
+stdc_first_trailing_one_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1338	num::first_trailing_one
+stdc_first_trailing_one_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1343	num::first_trailing_one
+stdc_first_trailing_one_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1328	num::first_trailing_one
+stdc_first_trailing_zero_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1298	num::first_trailing_zero
+stdc_first_trailing_zero_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1308	num::first_trailing_zero
+stdc_first_trailing_zero_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1313	num::first_trailing_zero
+stdc_first_trailing_zero_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1318	num::first_trailing_zero
+stdc_first_trailing_zero_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1303	num::first_trailing_zero
+stdc_has_single_bit_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1398	num::has_single_bit
+stdc_has_single_bit_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1408	num::has_single_bit
+stdc_has_single_bit_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1413	num::has_single_bit
+stdc_has_single_bit_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1418	num::has_single_bit
+stdc_has_single_bit_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1403	num::has_single_bit
+stdc_leading_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1173	StdBit::leading_ones_
+stdc_leading_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1183	StdBit::leading_ones_
+stdc_leading_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1188	StdBit::leading_ones_
+stdc_leading_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1193	StdBit::leading_ones_
+stdc_leading_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1178	StdBit::leading_ones_
+stdc_leading_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1148	StdBit::leading_zeros_
+stdc_leading_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1158	StdBit::leading_zeros_
+stdc_leading_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1163	StdBit::leading_zeros_
+stdc_leading_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1168	StdBit::leading_zeros_
+stdc_leading_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1153	StdBit::leading_zeros_
+stdc_trailing_ones_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1223	StdBit::trailing_ones_
+stdc_trailing_ones_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1233	StdBit::trailing_ones_
+stdc_trailing_ones_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1238	StdBit::trailing_ones_
+stdc_trailing_ones_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1243	StdBit::trailing_ones_
+stdc_trailing_ones_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1228	StdBit::trailing_ones_
+stdc_trailing_zeros_uc	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1198	StdBit::trailing_zeros_
+stdc_trailing_zeros_ui	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1208	StdBit::trailing_zeros_
+stdc_trailing_zeros_ul	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1213	StdBit::trailing_zeros_
+stdc_trailing_zeros_ull	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1218	StdBit::trailing_zeros_
+stdc_trailing_zeros_us	GLIBC_2.39	crates/boundary/src/posix/s08_numeric.rs:1203	StdBit::trailing_zeros_
 step	GLIBC_2.2.5	crates/boundary/src/posix/s14_search.rs:35	
 stime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:106	ret::zero
 stpcpy	GLIBC_2.2.5	csys/src/machine/scan.S:844	niji_machine_stpcpy_chk
@@ -3667,11 +3667,11 @@ strerrordesc_np	GLIBC_2.32	crates/boundary/src/posix/s02_diagnostics.rs:100	ret:
 strerrorname_np	GLIBC_2.32	crates/boundary/src/posix/s02_diagnostics.rs:95	ret::ptr
 strfmon		csys/src/adapter/variadic.c:226	
 strfmon_l		csys/src/adapter/variadic.c:227	
-strfromd	GLIBC_2.25	crates/boundary/src/posix/s08_numeric.rs:982	ret::int
-strfromf	GLIBC_2.25	crates/boundary/src/posix/s08_numeric.rs:1000	ret::int
-strfromf32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:1006	ret::int
-strfromf32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:994	ret::int
-strfromf64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:988	ret::int
+strfromd	GLIBC_2.25	crates/boundary/src/posix/s08_numeric.rs:979	ret::int
+strfromf	GLIBC_2.25	crates/boundary/src/posix/s08_numeric.rs:997	ret::int
+strfromf32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:1003	ret::int
+strfromf32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:991	ret::int
+strfromf64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:985	ret::int
 strfry	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:853	ret::same
 strftime	GLIBC_2.2.5	crates/boundary/src/posix/s23_time.rs:319	ret::size0
 strftime_l	GLIBC_2.3	crates/boundary/src/posix/s23_time.rs:325	ret::size0
@@ -3693,30 +3693,30 @@ strsep	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:883	ret::ptr
 strsignal	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:293	ret::ptr
 strspn	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:538	ret::must
 strstr	GLIBC_2.2.5	csys/src/machine/scan.S:8127	niji_machine_strpair_avx_run
-strtod	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:772	locale::radix
-strtod_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:787	locale::radix
-strtof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:816	locale::radix
-strtof32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:821	locale::radix
-strtof32_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:836	locale::radix
-strtof32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:782	locale::radix
-strtof32x_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:802	locale::radix
-strtof64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:777	locale::radix
-strtof64_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:797	locale::radix
-strtof_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:826	locale::radix
-strtoimax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:334	
+strtod	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:769	locale::radix
+strtod_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:784	locale::radix
+strtof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:813	locale::radix
+strtof32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:818	locale::radix
+strtof32_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:833	locale::radix
+strtof32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:779	locale::radix
+strtof32x_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:799	locale::radix
+strtof64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:774	locale::radix
+strtof64_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:794	locale::radix
+strtof_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:823	locale::radix
+strtoimax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:331	
 strtok	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:859	ret::ptr
 strtok_r	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:865	ret::ptr
-strtol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:319	
-strtol_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:339	
-strtoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:324	
-strtoll_l	GLIBC_2.3.3	crates/boundary/src/posix/s08_numeric.rs:349	
-strtoq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:329	
-strtoul	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:400	ret::with_errno
-strtoul_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:424	ret::with_errno
-strtoull	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:406	ret::with_errno
-strtoull_l	GLIBC_2.3.3	crates/boundary/src/posix/s08_numeric.rs:436	ret::with_errno
-strtoumax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:418	ret::with_errno
-strtouq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:412	ret::with_errno
+strtol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:316	
+strtol_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:336	
+strtoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:321	
+strtoll_l	GLIBC_2.3.3	crates/boundary/src/posix/s08_numeric.rs:346	
+strtoq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:326	
+strtoul	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:397	ret::with_errno
+strtoul_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:421	ret::with_errno
+strtoull	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:403	ret::with_errno
+strtoull_l	GLIBC_2.3.3	crates/boundary/src/posix/s08_numeric.rs:433	ret::with_errno
+strtoumax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:415	ret::with_errno
+strtouq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:409	ret::with_errno
 strverscmp	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:430	ret::order
 strxfrm	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:442	ret::must
 strxfrm_l	GLIBC_2.3	crates/boundary/src/posix/s04_strings.rs:448	ret::must
@@ -4005,30 +4005,30 @@ wcsrchr	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1159	ret::found
 wcsrtombs	GLIBC_2.2.5	crates/boundary/src/posix/s06_multibyte.rs:239	ret::size_or_neg1
 wcsspn	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1185	ret::must
 wcsstr	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1171	ret::found
-wcstod	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:850	ret::with_errno
-wcstod_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:868	ret::with_errno
-wcstof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:902	ret::with_errno
-wcstof32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:908	ret::with_errno
-wcstof32_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:926	ret::with_errno
-wcstof32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:862	ret::with_errno
-wcstof32x_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:886	ret::with_errno
-wcstof64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:856	ret::with_errno
-wcstof64_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:880	ret::with_errno
-wcstof_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:914	ret::with_errno
-wcstoimax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:514	ret::with_errno
+wcstod	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:847	ret::with_errno
+wcstod_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:865	ret::with_errno
+wcstof	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:899	ret::with_errno
+wcstof32	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:905	ret::with_errno
+wcstof32_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:923	ret::with_errno
+wcstof32x	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:859	ret::with_errno
+wcstof32x_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:883	ret::with_errno
+wcstof64	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:853	ret::with_errno
+wcstof64_l	GLIBC_2.27	crates/boundary/src/posix/s08_numeric.rs:877	ret::with_errno
+wcstof_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:911	ret::with_errno
+wcstoimax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:511	ret::with_errno
 wcstok	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1305	ret::ptr
-wcstol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:496	ret::with_errno
-wcstol_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:520	ret::with_errno
-wcstoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:502	ret::with_errno
-wcstoll_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:532	ret::with_errno
+wcstol	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:493	ret::with_errno
+wcstol_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:517	ret::with_errno
+wcstoll	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:499	ret::with_errno
+wcstoll_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:529	ret::with_errno
 wcstombs	GLIBC_2.2.5	crates/boundary/src/posix/s06_multibyte.rs:263	ret::size_or_neg1
-wcstoq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:508	ret::with_errno
-wcstoul	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:592	ret::with_errno
-wcstoul_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:616	ret::with_errno
-wcstoull	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:598	ret::with_errno
-wcstoull_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:628	ret::with_errno
-wcstoumax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:610	ret::with_errno
-wcstouq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:604	ret::with_errno
+wcstoq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:505	ret::with_errno
+wcstoul	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:589	ret::with_errno
+wcstoul_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:613	ret::with_errno
+wcstoull	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:595	ret::with_errno
+wcstoull_l	GLIBC_2.3	crates/boundary/src/posix/s08_numeric.rs:625	ret::with_errno
+wcstoumax	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:607	ret::with_errno
+wcstouq	GLIBC_2.2.5	crates/boundary/src/posix/s08_numeric.rs:601	ret::with_errno
 wcswcs	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1178	ret::found
 wcswidth	GLIBC_2.2.5	crates/boundary/src/posix/s06_multibyte.rs:197	ret::must
 wcsxfrm	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:1135	ret::must

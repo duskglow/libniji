@@ -113,6 +113,8 @@ pub(super) fn math_class(path: &str) -> Option<Class> {
 /// change escalates to FULL.
 pub(super) const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/policy.rs", &[]),
+    // The one-engine rules, run by policy.rs's purity (as policy.rs: every selection).
+    ("xtask/src/engine_lint.rs", &[]),
     ("xtask/src/forkalloc.rs", &[]),
     ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant"]),
     ("xtask/src/fs_order.rs", &[]),

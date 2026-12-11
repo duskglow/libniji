@@ -1,0 +1,8 @@
+# HC-COEXIST-IQUOTE plants
+iquote-no-skip | spec/tools/header_checks/iquote.py | lit:    if os.path.isfile(os.path.join(ctx.inc, "linux", "prctl.h")): ==>     if False: | cargo test -p xtask headers::slices::s12::tests::iquote_check_fits | msg:iquote_check_fits_the_tree_and_a_coexist_tree.*FAILED|the coexist tree
+bycheck-units-lost | spec/tools/header_check.py | lit:                by_check[tok] = by_check.get(tok, 0) + 1 ==>                 pass | cargo test -p xtask headers::slices::s12::tests::header_check_parallel | msg:header_check_parallel_prints_the_serial_result.*FAILED|the P5 units
+bycheck-line-lost | spec/tools/header_check.py | lit:    if by_check: ==>     if False: | cargo test -p xtask headers::slices::s12::tests::header_check_parallel | msg:header_check_parallel_prints_the_serial_result.*FAILED|panicked
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# iquote-no-skip: CAUGHT, caught by xtask headers::slices::s12::tests::iquote_check_fits_the_tree_and_a_coexist_tree
+# bycheck-units-lost: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
+# bycheck-line-lost: CAUGHT, caught by xtask headers::slices::s12::tests::header_check_parallel_prints_the_serial_result
