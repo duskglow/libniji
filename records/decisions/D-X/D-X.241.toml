@@ -1,0 +1,9 @@
+id = "D-X.241"
+section = "x"
+status = "active"
+story = "ATTR-PROBE-DECL-ALL"
+date = "2026-12-11"
+tests = ["xtask/src/headers/slices/s19.rs::diagattrs_table_is_the_probes", "xtask/src/headers/slices/s19.rs::diagnostic_attributes_match_the_reference"]
+body = '''
+**The format, noreturn, malloc and alloc_size columns of diagattrs.tsv are the reference's declaration alone, measured like pure, wur and deprecated (D-X.234, D-X.237): `attr_probe.py`'s f, g, h, nr, nz, nv, ma and as tests call `(F)(..)` in the declaration-only unit of `DECL_KINDS` (`DECL_FLAGS`, no redeclaration), and `diagattrs_table_is_the_probes` requires every column of the committed table to be the probe's.** Why: each attribute is interface form (the warnings and code a program gets); with builtins on, the compiler's own knowledge of a builtin answered, and in the old unit every F also carried `bp`'s pure redeclaration. Result on the reference system (GCC 13.3), base, gnu and fortify2 alike: format loses fprintf, fscanf, printf, scanf, sprintf, sscanf, strftime, vfprintf, vprintf and vsprintf (only the builtin checks their formats; the move comes from -fno-builtin); alloca loses malloc and alloc_size (its function-like macro, the builtin, supplied them; the move comes from `(F)(..)`, and libniji's alloca.h defines the same macro, so `alloca (n)` is still the builtin); noreturn is unchanged; strdup and strndup show no alloc_size, so the `BUILTIN_SIZE` exception is gone. With builtins on, the compiler applies its own knowledge to both headers alike, so a default build sees no change; a -fno-builtin build now matches the reference. `check` compares the builtins-on view through the `ob` line only and judges each declaration-only line on the signal it measures (`SIGNALS`). A `table` run compiles only the tests of the columns it writes, and one gnu corpus serves both _FORTIFY_SOURCE-off reruns (nonnull, wur).
+'''

@@ -1236,7 +1236,7 @@ extern int ptsname_r (int, char *, unsigned long) __NIJI_NOTHROW __attribute__ (
 #if defined __USE_MISC
 # ifndef __NIJI_D_alloca
 #  define __NIJI_D_alloca 1
-extern void *alloca (unsigned long) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (1)));
+extern void *alloca (unsigned long) __NIJI_NOTHROW;
 # endif
 # ifndef __NIJI_D_arc4random
 #  define __NIJI_D_arc4random 1
