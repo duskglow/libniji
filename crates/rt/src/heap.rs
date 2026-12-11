@@ -291,6 +291,9 @@ fn len_of(lw: u64) -> usize {
 }
 const LINK_MASK: u64 = (1 << 31) - 1;
 const LISTED: u64 = 1 << 63;
+/// Partial-list head flag: a class one or two above has listed a partial slab since this class
+/// last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
+const SPILL_HINT: u64 = 1 << 63;
 
 // Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks, parked flag; then per class eight words (current
 // slab id + 1, its record address, its first block address, the bitmap word to take from,
@@ -1610,17 +1613,38 @@ impl Heap {
     }
 
     /// Allocate a block of class `c`, aligned to `align`, from cache `k`.
-    fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
+    fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         loop {
             if k.class(c, K_CUR) != 0
                 && let Some(b) = Self::take_current(pages, k, c)
             {
                 return Some(b);
             }
-            if let Some(b) = self.refill(sys, pages, k, c, align)? {
+            self.refill(sys, pages, k, c)?;
+        }
+    }
+
+    /// [`Heap::alloc_small`] of class `c` found no block: a freed block of a class above
+    /// ([`Heap::spill`]) when `c` holds the spill hint, else a new slab; failing those, a mapping
+    /// of its own. Out of line, so that the refill that takes a slab carries nothing of the spill.
+    #[cold]
+    #[inline(never)]
+    fn alloc_small_failed<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+        if let (Some(k), Some(c)) = (k, class_for(size, align))
+            && k.class(c, K_PARTIAL) & SPILL_HINT != 0
+        {
+            if let Some(b) = self.spill(pages, k, c, align) {
+                return Some(b);
+            }
+            // Set again when a class above lists a slab.
+            k.set_class(c, K_PARTIAL, k.class(c, K_PARTIAL) & !SPILL_HINT);
+            if let Some(b) = self.alloc_small(sys, pages, k, c) {
                 return Some(b);
             }
         }
+        // No slab (a segment does not fit, as under a small address-space limit, T14): the block
+        // gets a mapping of its own, as a large block does.
+        self.alloc_large(sys, pages, k, size, align)
     }
 
     /// The lowest free block below the touched frontier of the current slab of class `c`
@@ -1660,7 +1684,7 @@ impl Heap {
     /// instead, if its size is a multiple of `align` (D-3.34). Only a class with a partial slab
     /// gives (freed space past its current slab), so a class whose current slab merely churns
     /// never keeps `c` on this path. Taken from that class's current slab, else from its partial
-    /// slab made current there; never from words not yet opened. Cold and apart from `refill`.
+    /// slab made current there; never from words not yet opened.
     #[cold]
     #[inline(never)]
     fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
@@ -1668,7 +1692,7 @@ impl Heap {
             if size & (align.max(ALIGN) - 1) != 0 {
                 continue;
             }
-            let Some(p) = k.class(d, K_PARTIAL).checked_sub(1) else { continue };
+            let Some(p) = (k.class(d, K_PARTIAL) & LINK_MASK).checked_sub(1) else { continue };
             if k.class(d, K_CUR) != 0
                 && let Some(b) = Self::take_current(pages, k, d)
             {
@@ -1707,7 +1731,7 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn reuse_partial<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) -> bool {
-        let Some(p) = k.class(c, K_PARTIAL).checked_sub(1) else { return false };
+        let Some(p) = (k.class(c, K_PARTIAL) & LINK_MASK).checked_sub(1) else { return false };
         let pr = self.record(pages, p);
         let opened = uz(pr.head[R_BITS].load(Relaxed) >> FRONT_SHIFT).div_ceil(CLASSES[c]).min(blocks(c));
         if opened.saturating_sub(uz(pr.head[R_USED].load(Relaxed))) < 64 {
@@ -1737,7 +1761,7 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
-        if k.class(c, K_PARTIAL) == 0 || !self.reuse_partial(pages, k, c, s) {
+        if k.class(c, K_PARTIAL) & LINK_MASK == 0 || !self.reuse_partial(pages, k, c, s) {
             let bits = &self.record(pages, s).head[R_BITS];
             bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
             k.set_class(c, K_END, w64(end + 1));
@@ -1748,31 +1772,28 @@ impl Heap {
     /// The current slab of class `c` is full (or absent): make another current. Pending
     /// slabs first, then the cache's partial slabs, then an empty slab from the shard. A
     /// current slab full only up to its touched frontier opens its next word instead, or makes
-    /// way for a partial slab ([`Heap::reuse_partial`]). Before a new slab, a freed block of a
-    /// class above may serve the request ([`Heap::spill`]): `Some(Some(block))`. `None`: no memory.
+    /// way for a partial slab ([`Heap::reuse_partial`]). `None`: no memory, or `c` has no partial
+    /// slab but holds the spill hint ([`Heap::alloc_small_failed`] decides).
     #[cold]
-    fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Option<Block>> {
+    fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
         // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
         // when it has a word of written free blocks, else the current slab's next word.
         if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
             let end = uz(k.class(c, K_END));
             if end < blocks(c).div_ceil(64) {
                 self.grow_in_place(pages, k, c, s, end);
-                return Some(None);
+                return Some(());
             }
         }
         self.retire_current(pages, k, c);
         self.collect(sys, pages, k);
-        if let Some(s) = k.class(c, K_PARTIAL).checked_sub(1) {
+        // The one test a class without partial slabs pays: the spill hint shares the word.
+        let p = k.class(c, K_PARTIAL);
+        if p != 0 {
+            let s = (p & LINK_MASK).checked_sub(1)?;
             self.unlist(pages, k, c, s);
             self.make_current(pages, k, c, s);
-            return Some(None);
-        }
-        // Tested here so that a class's first refill (every program's start-up) never enters it.
-        if (c + 1..NCLASSES.min(c + 3)).any(|d| k.class(d, K_PARTIAL) != 0)
-            && let Some(b) = self.spill(pages, k, c, align)
-        {
-            return Some(Some(b));
+            return Some(());
         }
         let shard = self.shard_of(pages);
         let s = {
@@ -1784,7 +1805,7 @@ impl Heap {
         };
         self.adopt(pages, k, c, s);
         self.make_current(pages, k, c, s);
-        Some(None)
+        Some(())
     }
 
     /// Collect the remote frees of every pending slab of cache `k`.
@@ -1853,14 +1874,20 @@ impl Heap {
     }
 
     fn list<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) {
-        let head = k.class(c, K_PARTIAL);
+        let word = k.class(c, K_PARTIAL);
+        let head = word & LINK_MASK;
         self.record(pages, s).head[R_LINKS].store(LISTED | head, Relaxed);
         if let Some(h) = head.checked_sub(1) {
             let hr = self.record(pages, h);
             let l = hr.head[R_LINKS].load(Relaxed);
             hr.head[R_LINKS].store((l & !(LINK_MASK << 31)) | ((s + 1) << 31), Relaxed);
+        } else {
+            // The class has freed space past its current slab: the two classes below may spill.
+            for b in c.saturating_sub(2)..c {
+                k.set_class(b, K_PARTIAL, k.class(b, K_PARTIAL) | SPILL_HINT);
+            }
         }
-        k.set_class(c, K_PARTIAL, s + 1);
+        k.set_class(c, K_PARTIAL, (word & SPILL_HINT) | (s + 1));
     }
 
     fn unlist<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64) {
@@ -1872,7 +1899,7 @@ impl Heap {
             let pl = pr.head[R_LINKS].load(Relaxed);
             pr.head[R_LINKS].store((pl & !LINK_MASK) | next, Relaxed);
         } else {
-            k.set_class(c, K_PARTIAL, next);
+            k.set_class(c, K_PARTIAL, (k.class(c, K_PARTIAL) & SPILL_HINT) | next);
         }
         if let Some(n) = next.checked_sub(1) {
             let nr = self.record(pages, n);
@@ -2200,12 +2227,10 @@ impl Heap {
         match class_for(size, align) {
             Some(c) => {
                 let k = self.cache(sys, pages);
-                if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c, align)) {
+                if let Some(b) = k.as_ref().and_then(|k| self.alloc_small(sys, pages, k, c)) {
                     return Some(b);
                 }
-                // No slab (a segment does not fit, as under a small address-space limit, T14):
-                // the block gets a mapping of its own, as a large block does.
-                self.alloc_large(sys, pages, k.as_ref(), size, align)
+                self.alloc_small_failed(sys, pages, k.as_ref(), size, align)
             }
             None => {
                 let k = self.cache(sys, pages);
