@@ -62,3 +62,18 @@ reads libniji's objects only.
 - Gate `keke:safe-static-check-2-gate` (direct tier) on b69b760c7: rc 0, `affected: ok`; two near-edge COUNT WARNs on
   page-fault rows this branch does not touch (fork child 715 of 715, short programs 345 of 345).
 - Next: none.
+
+## SO-CACHE-SAFE-STATICS (the products cache is stored again)
+
+- Branch `task/so-cache-safe-statics` from origin/next 4a90a3e8e; code commit 19492bcf0, later commits only `handoff/`.
+- `safe_statics::decls` reads only the `crates/` Rust sources `so_cache::in_key` accepts (the same function, not a
+  copy), so the `so` hook no longer opens `tests/` sources and the build may store its product cache entry.
+  Declarations found: 28 before and after (no `safe static` lives outside `crates/*/src`).
+- Test `safe_statics::tests::declarations_outside_the_product_cache_key_are_not_read`; plant `unfiltered-walk`
+  (`mei:so-cache-safe-statics-plants`) CAUGHT.
+- `mei:so-cache-safe-statics-counts` on 19492bcf0: run 1 was not stored, because the plants job copied the role tree
+  while run 1's read watcher (which sees every process) was running (11622 reads, README.md and so on). Run 2 (no other
+  job) stored the entry: `product cache stored 75a2de83... (1693 products)`, 135 s. The hit run and the gate are in
+  the hand-back.
+- Do not redo: never run a plants job, or any other job that reads the tree, on the role during a products build that
+  must store; the watcher records the reads of every process.
