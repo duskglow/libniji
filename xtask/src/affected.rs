@@ -3903,11 +3903,13 @@ fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -> Option<BT
 /// GATE-TIER-3b: the C entry points through which an oracle program prints the output its test compares.
 const ORACLE_OUTPUT: &[&str] = &["printf", "fprintf", "vprintf", "vfprintf", "dprintf", "puts", "fputs", "putchar", "fputc", "putc", "fwrite", "fflush"];
 
-/// GATE-TIER-3b: the first non-Rust file of `t`'s support directories that its own source names by stem and that
+/// GATE-TIER-3b: the first non-Rust file of `t`'s support directories that its own source names by stem, or of any
+/// crate's that it names by full path (`"crates/core/tests/oracle/aio_diff.c"`: a niji-products area module), and that
 /// calls one of `syms` (`name(`) (path, symbol).
 fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a str>) -> Option<(&'a str, &'a str)> {
     let dir = &repo.crates.iter().find(|c| c.name == t.krate)?.dir;
     let own = &t.text[..t.own];
+    let calls = |text: &str| syms.iter().find(|w| text.match_indices(&format!("{w}(")).any(|(i, _)| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))).copied();
     for s in &t.support {
         let prefix = format!("{dir}/tests/{s}/");
         for (p, text) in repo.support_texts.range(prefix.clone()..).take_while(|(p, _)| p.starts_with(&prefix)) {
@@ -3916,7 +3918,15 @@ fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a str>) -> O
             if p.ends_with(".rs") || stem.is_empty() || !own.contains(stem) {
                 continue;
             }
-            if let Some(sym) = syms.iter().find(|w| text.match_indices(&format!("{w}(")).any(|(i, _)| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))).copied() {
+            if let Some(sym) = calls(text) {
+                return Some((p.as_str(), sym));
+            }
+        }
+    }
+    for (i, _) in own.match_indices("\"crates/") {
+        let named = own[i + 1..].split('"').next().unwrap_or_default();
+        if let Some((p, text)) = repo.support_texts.get_key_value(named).filter(|(p, _)| !p.ends_with(".rs")) {
+            if let Some(sym) = calls(text) {
                 return Some((p.as_str(), sym));
             }
         }
@@ -8720,7 +8730,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     #[test]
     fn direct_tier_maps_a_support_file_to_the_targets_naming_it() {
         let repo = repo();
-        let all = repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains("oracle")).count();
+        let all = repo.targets.iter().filter(|t| (t.krate == "niji" || t.krate == crate::products_area::PACKAGE) && t.support.contains("oracle")).count();
         let d = tier(&["crates/core/tests/oracle/aio_diff.c"], Tier::Direct);
         assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
         assert!(d.tests.len() < all, "{} of {all} oracle targets", d.tests.len());

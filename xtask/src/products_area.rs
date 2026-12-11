@@ -352,4 +352,51 @@ mod tests {
         assert_eq!(set_of_test(PACKAGE, "text", "nothing_here::x"), None);
         assert_eq!(set_of_test("niji", "aio_products", "aio_equals_the_reference"), Some(("niji".to_string(), "aio_products".to_string())));
     }
+
+    #[test]
+    fn the_nextest_config_names_live_test_binaries_and_area_modules() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). A term naming a moved or renamed target matches
+        // nothing and nextest accepts it, so a group, priority or thread override would silently stop applying.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
+        let mut crates: Vec<_> = std::fs::read_dir(root.join("crates")).unwrap().flatten().map(|e| e.path().join("tests")).collect();
+        crates.sort();
+        let is_target = |t: &str| crates.iter().any(|d| d.join(format!("{t}.rs")).is_file() || d.join(t).join("main.rs").is_file());
+        let upto = |s: &str, end: char| s.find(end).map_or(s, |i| &s[..i]).to_string();
+        let area_id = format!("binary_id({PACKAGE}::");
+        let mut bad = Vec::new();
+        let mut checked = 0;
+        for line in config.lines().filter(|l| !l.trim_start().starts_with('#')) {
+            for (i, _) in line.match_indices("binary(=") {
+                let t = upto(&line[i + "binary(=".len()..], ')');
+                checked += 1;
+                if area_of(&t).is_some() {
+                    bad.push(format!("binary(={t}): a module of niji-products, selected as {}", nextest_term(PACKAGE, &t)));
+                } else if !is_target(&t) {
+                    bad.push(format!("binary(={t}): no crates/*/tests/{t}.rs target"));
+                }
+            }
+            for (i, _) in line.match_indices(&area_id) {
+                let a = upto(&line[i + area_id.len()..], ')');
+                checked += 1;
+                if !is_area(&a) {
+                    bad.push(format!("{area_id}{a}): not an area of AREAS"));
+                }
+            }
+            // A module named by a test term belongs to the area named last before it on the line.
+            for pre in ["test(/^", "test(="] {
+                for (i, _) in line.match_indices(pre) {
+                    let m = upto(&line[i + pre.len()..], ':');
+                    let Some(at) = line[..i].rfind(&area_id) else { continue };
+                    let a = upto(&line[at + area_id.len()..], ')');
+                    checked += 1;
+                    if is_area(&a) && !modules_of(&a).contains(&m.as_str()) {
+                        bad.push(format!("{area_id}{a}) & {pre}{m}::..: {m} is not a module of {a}"));
+                    }
+                }
+            }
+        }
+        assert!(checked > 10, "only {checked} terms found in .config/nextest.toml");
+        assert!(bad.is_empty(), ".config/nextest.toml names what is not there: {bad:#?}");
+    }
 }
