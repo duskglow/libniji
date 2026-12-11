@@ -1,56 +1,55 @@
-# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-2, run 1: refresh)
+# PRINTF-LITERAL-SPAN handoff (after PRINTF-LITERAL-SPAN-2, run 1, leg 2: refresh)
 
-Branch `task/printf-literal-span-2`, stacked on `task/text-cursor-7` (TEXT-CURSOR chain, not on next yet). Head: the
-WIP commit "Skip printf literal runs with the cursor's search, and count them". Role keke:~/w/r2.
+Branch `task/printf-literal-span-2`, stacked on `c8fe40621` (TEXT-CURSOR-7, now ON next: sync with
+`--base origin/next`). Role keke:~/w/r2. Head: the WIP commit "Inline the short byte search, and search printf literal
+runs with it directly" (3fe56d4cc), plus this note's commit.
 
-## Done (the WIP commit)
+## Done (do not redo)
 
-- One step for "the next `%` from here": `printf::Unit::find_pct` and `next_pct` (crates/core/src/printf.rs).
-  Bytes: `text::find(&mut Known::new(s), b'%')` (the cursor's find, `Is` -> `Unit::find_unit` -> `niji_mem::find_u8`).
-  Wide formats are `u32` (not a cursor unit): `LOCAL(no wide cursor unit)` position loop, the same loop the cursor
-  runs for wide units.
-- Used by every literal scanner: `parse_from`, `walk`, `skim` (now index based: jump to each `%`, then the old
-  directive scan; `i` resumes after the letter), `simple_into`, `render_simple`'s `find`.
-- Bench proof rows `snprintf_lit200`, `snprintf_lit4000` in bench/c/cbench_opt.c (`"%d"` + 200 / 4000 bytes of a
-  37-byte phrase, 512-byte buffer) with informational budgets rows; no instr_limits rows yet (not counted).
+- Leg 1: every format reader skips literal runs with one step, `printf::Unit::find_pct` / `next_pct` (parse_from,
+  walk, skim, simple_into, render_simple). Bench rows `snprintf_lit200`/`snprintf_lit4000` in bench/c/cbench_opt.c +
+  informational budgets rows.
+- Leg 2, the byte search vectorized (D-4.75, records/decisions/D-4/D-4.75.toml): `niji_mem::find_u8` moved to
+  `niji::bytes::find_u8` (+ `find_u8_long`), written as 16-byte match masks (`hits`: a bool-shift fold that LLVM emits
+  as pcmpeqb/pmovmskb). WHY it moved: `#![no_builtins]` crates are compiled outside LTO, and under LTO the vectorizers
+  run only post-link, so ANY loop in niji-mem stays scalar and is never inlined (proved: two-crate fat-LTO test on keke,
+  48 `sete` vs SSE2 inlined; also the product). `find_u8`'s short loop (< 16 bytes) is `#[inline(always)]`, the body
+  out of line. printf's byte `find_pct` calls `bytes::find` directly (no `Known`/`seek` wrapper: same unit search);
+  `simple_into` is `#[inline]`. stream `read_until` uses `crate::bytes::find_u8`. Tests: core
+  `bytes::tests::find_u8_answers_the_first_match_at_every_length_and_position` (moved niji-mem's find tests there).
+  `cargo test -p niji-mem -p niji --lib` was green on the first move (277 + 5); NOT rerun after the inline changes.
+- Plants file written, not run: `handoff/plants/PRINTF-LITERAL-SPAN-2.plants` (7: 4 on find_u8, 3 on printf span).
 
-## Counts (keke, `cargo xtask so && cargo xtask waste-counts --reference`, tail rows, T = 0 / 4000)
+## Counts (keke, own tailcost build of bench/waste/tailcost.c against target/niji/libc.a, fast profile)
 
-    row                      before (counts0)   step 1 (counts1)   glibc slope
-    snprintf_fmt_tail        385 / 24758        467 / 6054         3382 per 4000
-    snprintf_big_fmt_tail    385 / 25132        467 / 6428         1093 per 4000
+    row (T = 0 / 4000)        base c8fe40621   leg 1        leg 2 now
+    snprintf_fmt_tail         385 / 24758      467 / 6054   412 / 2570   (0.54 instr/byte; glibc slope 3382)
+    snprintf_big_fmt_tail     385 / 25132      467 / 6428   412 / 2944   (0.63 instr/byte; glibc slope 1093)
+    snprintf(dst,8,"%d",42) loop, perf stat: base 387, now 414 per call.
 
-Per byte: 6.09 -> 1.40 and 6.19 -> 1.49. Bar: <= 1.0, and no row worse.
+Per-byte bar (<= 1) MET on both. Open: T = 0 is +27 over base (the brief: no printf row worse).
 
-## Open: the two things between this head and COMPLETE
+## Exact next steps
 
-1. **T = 0 regression, +82 instructions** (385 -> 467) for a bare `"%d"`. Not yet located. The search call itself is
-   small. Suspects: inlining or register changes in `format_planned`/`simple_into` (simple_into calls find_pct
-   twice for `"%d"`: a hit at 0, then an empty slice), or `Known`/`seek` generic glue. Next step: objdump
-   `simple_into` and `format_planned::<ToBuffer>` on this head against counts0's head and diff them. Candidate fix if
-   it is the empty-slice call: in `next_pct`, return `fmt.len()` before calling `find_pct` when `from >= fmt.len()`.
-   That is truly local, not a second search. Check `snprintf_d`/`snprintf_s_d_colon` in `cargo xtask bench
-   --compare --counters cbench_opt` too: short literal runs now pay a call per run.
-2. **Per-byte cost 1.40/1.49.** It is mostly `niji_mem::find_u8`: SWAR, about 40 instructions per 32 bytes plus a
-   6-register prologue (objdump of the product libc.a). The C strlen of the format (`strz(fmt)`) is the small
-   remainder. A safe movemask form (`fold` of `u32::from(v == x) << i` over `[u8; 32]`) compiles to SSE2
-   `pcmpeqb`/`pmovmskb` (11 instructions per 32 bytes) with standalone rustc at `-C opt-level=3`, but **not at
-   opt-level 2**. In the product libc.a it came out scalar (sete per byte) and measured worse: slope 20683
-   (counts2, reverted, not on the branch). Workspace `[profile.release]` is opt-level 3 with fat LTO, so the product
-   profile (`xtask so`, `Profile::Fast`, `[profile.fast]`: xtask/src/so.rs:1232) is the likely reason. Check its
-   opt-level. Options: (a) explicit SSE2 `core::arch` compares (safe without pointer arguments; the load needs a safe
-   form, e.g. `_mm_set_epi64x` from two `u64::from_le_bytes`, then check that LLVM fuses it into `movdqu`); (b) give
-   niji-mem opt-level 3 in the product profile. Either way, run `cargo test -p niji-mem` (find_u8 against position
-   at every length, lib.rs tests) and count every row that reaches find_u8 (stream `read_until`: getline, getdelim).
-   `find_u8` is pillar 1's primitive: fix it there, not with a printf-local memchr.
-- Step 1's "the boundary's separate format measure goes" (conv.rs `printf_text` / `strz(fmt)`) is NOT done, and
-  should not be the next lever. The C-text cursor (`strz::ZText::seek`) also measures each window with the C scanner
-  and then runs `find_in` over it, so the per-byte work stays two passes. Revisit only if the counts after 2 show the
-  strlen pass above the bar.
-- Brief step 2 (plan cache over 40 bytes): not measured yet. Decide after 1 and 2 with `snprintf_lit200`.
+1. T = 0 +27. Base profile (perf record, loop.c in ~/work/PRINTF-LITERAL-SPAN-2 on keke): format_planned 244 (incl.
+   simple_into), simple_conv 50, __vsnprintf_chk 48, strlen 25. Now: format_planned 274 (simple_into inlined again),
+   simple_conv 22, vsnprintf_chk 50, strlen 33, snprintf_chk 17. Look at the "%d" path in format_planned/simple_into
+   (perf annotate) for what the find adds; e.g. the seek-free find now still forces callee-saved registers in the loop
+   because of the `find_u8_long` call. If it cannot reach 385 cheaply, report the residual as a `cost` impact with the
+   gain (lit rows 10x faster) and RULING NEEDED, never hide it.
+2. Run `cargo xtask bench --compare --counters cbench_opt` (release build) for snprintf_d, snprintf_s_d_colon,
+   snprintf_lit200/4000 and other printf rows; any worse row = must fix or rule.
+3. Ratchet: lower bench/waste/limits.tsv `tail snprintf_fmt_tail 24377` and `snprintf_big_fmt_tail 24751` to the new
+   slopes (about 2160 / 2540 + margin as the file's convention); add instr_limits rows for snprintf_lit200/4000 if the
+   convention asks. Then run `cargo xtask records-gen` (D-4.75), and `cargo xtask waste-counts` as the counts job.
+4. docs/release-notes.d/PRINTF-LITERAL-SPAN-2.md (printf literal text about 10x fewer instructions).
+5. Precheck, then plants (`cargo xtask plants handoff/plants/PRINTF-LITERAL-SPAN-2.plants --dir /dev/shm/claude/
+   PRINTF-LITERAL-SPAN-2/plants-1 --timeout 600`) and gate (`cargo xtask affected --run`) as jobrun jobs.
+- Brief step 2 (plan cache over 40 bytes): with literal runs at 0.54/byte the re-parse of a long format is under the
+  bar already: decide with snprintf_lit200 counts in step 2; likely no change (then no D-12 row).
 
-## Not done yet
+## Informational
 
-Plants (planned: `next_pct` off by one; skim resumes at `fmt.len()`; render_simple's `find` `+ 1`; a find_u8
-block-index bug if it changes; commands `cargo test -p niji --lib printf`, `cargo test -p niji-mem`), gate, precheck,
-D-12 row (only if the plan cache changes), release note.
+- niji-mem's `compare_u8` (and the copy/fill loops) are in the no-LTO crate too: they get no post-link vectorization
+  or inlining. Worth a measured look (not this story).
+- keke jobs queued 10+ min for a slot this leg (load ~21).
