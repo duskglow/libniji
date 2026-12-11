@@ -598,7 +598,7 @@ impl Fts {
             return Err(Errno::ENOENT);
         }
         let chdir = options & (FTS_NOCHDIR | FTS_LOGICAL) == 0;
-        let orig = if chdir { Some(sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
+        let orig = if chdir { Some(sys.openat(Fd::CWD, niji_kernel::kpath!("."), O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
         let mut f = Fts {
             options,
             compar,

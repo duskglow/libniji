@@ -184,9 +184,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                     if lib {
                         selection.push(unit_tests_flag(repo, c).to_string());
                     }
-                    for t in &ts {
-                        selection.extend(["--test".to_string(), t.to_string()]);
-                    }
+                    // PRODUCTS-AREA-BINARIES: a module of an area binary is built as its area, once, and kept by name.
+                    let (bins, keep) = crate::products_area::cargo_selection(c, &ts);
+                    selection.extend(bins);
                     // Through nextest when the gate's `xtask test` uses it (`nextest.rs`): the same
                     // runner and serial groups, and the summary lines of a `cargo test` log.
                     let mut cmd = Command::new(&cargo);
@@ -197,10 +197,10 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                         cmd.arg("test");
                     }
                     cmd.args(&selection);
-                    cmd.args(pass_filter(pass, nextest, c, &ts));
                     if pass == 2 {
                         cmd.args(["--features", crate::nextest::INTERPOSED_FEATURES]);
                     }
+                    cmd.args(with_modules(pass_filter(pass, nextest, c, &ts), nextest, keep.as_deref()));
                     let label = format!("test -p {c}{}{part}", match pass {
                         0 => "",
                         1 => " (native)",
@@ -495,8 +495,9 @@ pub(super) fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
 }
 
 /// The binaries of the nextest test groups (`.config/nextest.toml` text `config`): the names of every
-/// `binary(=<name>)` of an override with a `test-group`. `None` when a grouped override's filter is anything else
-/// (a `test(...)`, a pattern, an `&`): then no test step may run beside another test step that could hold a group.
+/// `binary(=<name>)` of an override with a `test-group`, and `<package>::<binary>` of every `binary_id(<package>::<binary>)`
+/// (an area binary of niji-products, whole). `None` when a grouped override's filter is anything else (a `test(...)`, a
+/// pattern, an `&`): then no test step may run beside another test step that could hold a group.
 pub(super) fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
     let mut names = BTreeSet::new();
     for block in config.split("[[").skip(1) {
@@ -508,8 +509,17 @@ pub(super) fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
         let filter = block[at + "filter".len()..].trim_start().strip_prefix('=')?.trim_start();
         let (q, rest) = if let Some(r) = filter.strip_prefix("\"\"\"") { ("\"\"\"", r) } else { ("\"", filter.strip_prefix('"')?) };
         for part in rest.split_once(q)?.0.split('|') {
-            let name = part.trim().strip_prefix("binary(=")?.strip_suffix(')')?;
-            if name.is_empty() || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-') {
+            let part = part.trim();
+            let name = match part.strip_prefix("binary_id(") {
+                Some(id) => id.strip_suffix(')')?,
+                None => part.strip_prefix("binary(=")?.strip_suffix(')')?,
+            };
+            let plain = |n: &str| !n.is_empty() && n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-');
+            let ok = match name.split_once("::") {
+                Some((p, b)) => part.starts_with("binary_id(") && plain(p) && plain(b),
+                None => part.starts_with("binary(=") && plain(name),
+            };
+            if !ok {
                 return None;
             }
             names.insert(name.to_string());
@@ -519,9 +529,16 @@ pub(super) fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
 }
 
 /// Whether a step of crate `c` (its unit tests when `lib`, its targets `ts`) runs a binary of a test group
-/// (`grouped`, [`test_group_binaries`]; `None`: any test step may).
+/// (`grouped`, [`test_group_binaries`]; `None`: any test step may). A target is in it by its binary's name or its
+/// `<package>::<binary>` (a module of an area binary: the area's).
 pub(super) fn in_test_group(grouped: Option<&BTreeSet<String>>, c: &str, lib: bool, ts: &[&str]) -> bool {
-    grouped.is_none_or(|g| (lib && g.contains(&c.replace('-', "_"))) || ts.iter().any(|t| g.contains(*t)))
+    grouped.is_none_or(|g| {
+        (lib && g.contains(&c.replace('-', "_")))
+            || ts.iter().any(|t| {
+                let l = crate::products_area::locate(c, t);
+                g.contains(&l.binary) || g.contains(&format!("{}::{}", l.package, l.binary))
+            })
+    })
 }
 
 /// Crate `c`'s first-pass selection (targets `ts`, its unit tests when `lib`) split by what may run before the
@@ -736,6 +753,20 @@ pub(super) fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> V
         crate::nextest::later_shards_filter(c, ts)
     } else {
         Vec::new()
+    }
+}
+
+/// PRODUCTS-AREA-BINARIES: a step's filter arguments `filter` (`pass_filter`) narrowed to the area modules `keep`
+/// (`products_area::cargo_selection`): one `-E` (nextest ORs several), or for `cargo test` the module prefixes as
+/// libtest filters (which it ORs). `None`: unchanged.
+fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[String]>) -> Vec<String> {
+    let Some(keep) = keep else { return filter };
+    let mods = crate::products_area::modules_filter(keep);
+    match (nextest, filter.as_slice()) {
+        (true, [e, expr]) if e == "-E" => vec!["-E".to_string(), format!("({expr}) & ({mods})")],
+        (true, []) => vec!["-E".to_string(), mods],
+        (true, _) => filter,
+        (false, _) => std::iter::once("--".to_string()).chain(keep.iter().map(|m| format!("{m}::"))).collect(),
     }
 }
 

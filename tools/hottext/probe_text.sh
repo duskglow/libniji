@@ -2,7 +2,7 @@
 # Trace the functions of the fault-bounded probe modes that no hot-text tier covers (D-X.62) into
 # $NIJI_HOT_LISTS/probe-text.keys (the lists of one product build, LT-5: never committed).
 # usage: NIJI_HOT_LISTS=<dir> tools/hottext/probe_text.sh <tree with built products> [--products <dir>]
-#   crates/core/tests/hot_text_products.rs bounds the page faults of `page_faults <mode>` for several
+#   crates/products/tests/image/hot_text_products.rs bounds the page faults of `page_faults <mode>` for several
 #   modes. The start-up read-only group (xtask/src/startup_ro.rs) takes the read-only data of the
 #   functions those modes run: the hot-text tiers cover `true`, `locale` and the tool (HOT_TIERS there);
 #   the modes in MODES below run functions the hot-text list files under `extra` (with every other
@@ -52,7 +52,7 @@ fi
 pkeys=$L/probe-text.keys
 {
     echo "# Written by tools/hottext/probe_text.sh during cargo xtask so (a trace of this build; never committed)."
-    echo "# D-X.62: the functions the fault-bounded \`page_faults <mode>\` probes of crates/core/tests/hot_text_products.rs run that"
+    echo "# D-X.62: the functions the fault-bounded \`page_faults <mode>\` probes of crates/products/tests/image/hot_text_products.rs run that"
     echo "# no hot-text tier covers (modes: $MODES): build-stable keys (tools/hottext/keys.py), first-touch order."
     echo "# <key> TAB extra TAB <profile traced>."
     python3 -B "$here/order.py" "$work/probe.keys" "$profile"

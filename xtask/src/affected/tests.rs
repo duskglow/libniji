@@ -228,17 +228,25 @@ fn two_test_group_steps_never_run_at_once() {
 
 // AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
 // form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
-// binary is the crate's name with `_`.
+// binary is the crate's name with `_`. PRODUCTS-AREA-BINARIES leg 3: a whole area binary is grouped as
+// `binary_id(<package>::<area>)`, and each of its modules is then in the group.
 #[test]
 fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
     // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
     let live = test_group_binaries(&read(&root().join(".config/nextest.toml"))).expect("the live grouped filters are binary names");
-    assert!(live.contains("dns_products") && live.contains("admin_products") && !live.contains("aio_products"), "{live:?}");
+    let pkg = crate::products_area::PACKAGE;
+    assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
+    let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
+    assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped("niji", "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
     let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
     assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
     assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
+    assert_eq!(test_group_binaries(&cfg("\"binary_id(p-q::a) | binary(=b)\"")), Some(["p-q::a", "b"].map(String::from).into()));
     assert_eq!(test_group_binaries(&cfg("\"binary(=a) | test(=t)\"")), None);
     assert_eq!(test_group_binaries(&cfg("\"binary(~a)\"")), None);
+    assert_eq!(test_group_binaries(&cfg("\"binary_id(a)\"")), None, "a binary id names its package");
+    assert_eq!(test_group_binaries(&cfg("\"binary(=p::a)\"")), None, "a binary name has no package");
+    assert_eq!(test_group_binaries(&cfg("\"binary_id(p::a) & test(/^m::/)\"")), None);
     let g: BTreeSet<String> = ["niji_boundary", "dns_products"].map(String::from).into();
     assert!(in_test_group(Some(&g), "niji-boundary", true, &[]) && !in_test_group(Some(&g), "niji-boundary", false, &["x"]));
     assert!(in_test_group(Some(&g), "niji", false, &["x", "dns_products"]) && !in_test_group(Some(&g), "niji", true, &["x"]));
@@ -846,17 +854,20 @@ fn image_model_and_layout_test_list_follow_the_tree() {
 // (which both the loader and niji-math link), still select niji-math.
 #[test]
 fn a_loader_change_does_not_select_the_math_suites() {
-    let math = |s: &Selection| s.tests.keys().any(|(k, _)| k == "niji-math") || s.libs.contains_key("niji-math");
+    // niji-math's own suites, and its products tests, now modules of the math area of niji-products.
+    let math = |s: &Selection| {
+        s.tests.keys().any(|(k, t)| k == "niji-math" || (k == crate::products_area::PACKAGE && crate::products_area::area_of(t) == Some("math"))) || s.libs.contains_key("niji-math")
+    };
     for tier in [Tier::Direct, Tier::Wide] {
         for f in ["crates/ld/src/lib.rs", "crates/ld/src/init.rs", "crates/ld/src/boot.rs"] {
             let s = select_tier(repo(), &[f.to_string()], tier);
-            assert!(s.no_escalation() && !math(&s), "{f} ({tier:?}) is loader code: no niji-math suite: {:?} {:?}", s.libs.keys().collect::<Vec<_>>(), s.tests.keys().filter(|(k, _)| k == "niji-math").collect::<Vec<_>>());
+            assert!(s.no_escalation() && !math(&s), "{f} ({tier:?}) is loader code: no niji-math suite: {:?} {:?}", s.libs.keys().collect::<Vec<_>>(), s.tests.keys().filter(|(k, _)| k == "niji-math" || k == crate::products_area::PACKAGE).collect::<Vec<_>>());
         }
         let s = select_tier(repo(), &["crates/ld/src/lib.rs".to_string()], tier);
         assert!(s.tests.keys().any(|(k, _)| k == "niji-ld") && s.libs.contains_key("niji-boundary") && s.conf.len() == repo().conf.len() && has_test(&s, LAYOUT_TESTS[0].1), "{tier:?}: the loader's own tests, boundary's, every conformance program and the layout tests: {:?}", s.tests.keys().collect::<Vec<_>>());
         for f in ["crates/math/src/lib.rs", "crates/rt/src/lib.rs"] {
             let s = select_tier(repo(), &[f.to_string()], tier);
-            assert!(math(&s) && s.tests.keys().any(|(k, t)| k == "niji-math" && t == "elem_products"), "{f} ({tier:?}): niji-math's suites run");
+            assert!(math(&s) && s.tests.keys().any(|(k, t)| k == crate::products_area::PACKAGE && t == "elem_products"), "{f} ({tier:?}): niji-math's suites run");
         }
         let s = select_tier(repo(), &["crates/rt/src/lib.rs".to_string()], tier);
         assert!(s.tests.keys().any(|(k, _)| k == "niji-ld"), "niji-rt ({tier:?}): the loader's suites run too");
@@ -939,8 +950,8 @@ fn math_wiring_and_coefficients_select_the_math_suites_not_full() {
         ("niji-boundary", "math_fma_paths"),
         ("niji-boundary", "libm_fma_select"),
         ("niji-math", "s10_math_clauses"),
-        ("niji-math", "special_products"),
-        ("niji-math", "elem_products"),
+        (crate::products_area::PACKAGE, "special_products"),
+        (crate::products_area::PACKAGE, "elem_products"),
         ("niji-math", "fast64"),
     ];
     for (f, cmd) in [
@@ -1158,10 +1169,10 @@ fn docs_read_by_code_select_their_readers() {
     for t in [Tier::Direct, Tier::Wide] {
         let s = tier(&["spec/behaviour/aio.glibc.txt"], t);
         assert!(s.no_escalation() && has(&s, "niji", "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
-        assert!(!has(&s, "niji", "syslog_products"), "only the readers: {s:?}");
+        assert!(!has(&s, crate::products_area::PACKAGE, "syslog_products"), "only the readers: {s:?}");
         // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
         let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
-        assert!(has(&s, "niji", "regex_record") && has(&s, "niji", "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
+        assert!(has(&s, "niji", "regex_record") && has(&s, crate::products_area::PACKAGE, "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
         // Read by this command (`Repo::load`) and no crate, so by this module's unit tests, not the whole xtask
         // suite (XTASK-DOC-READERS, D-X.219).
         let s = tier(&["docs/codemap/symbols.tsv"], t);
@@ -1185,7 +1196,7 @@ fn direct_tier_tool_named_by_an_xtask_integration_test_selects_the_xtask_tests()
 // prefixed interpreter (LDSO-TRACE-PREFIX); only `.sh` files directly in the directory.
 #[test]
 fn direct_tier_hottext_scripts_reached_by_listing_select_the_xtask_tests() {
-    let products = ("niji".to_string(), "hot_text_products".to_string());
+    let products = (crate::products_area::PACKAGE.to_string(), "hot_text_products".to_string());
     for f in ["tools/hottext/canon_host.sh", "tools/hottext/probe_text.sh", "tools/hottext/startup_data.sh", "tools/hottext/ldso_trace.sh"] {
         let s = tier(&[f], Tier::Direct);
         assert!(s.no_escalation() && s.xtask_tests && s.tests.keys().eq([&products]), "{f}: {s:?}");
@@ -1530,9 +1541,11 @@ fn own_module_runs_only_xtask_tests() {
 
 #[test]
 fn a_test_file_selects_its_target() {
-    let (_, s) = sel(&["crates/core/tests/printf_products.rs"]);
+    let (_, s) = sel(&["crates/products/tests/text/printf_products.rs"]);
     assert!(s.no_escalation() && s.tests.len() == 1 && has_test(&s, "printf_products"), "{s:?}");
-    assert!(s.conf.is_empty() && s.clippy.contains_key("niji"));
+    assert!(s.conf.is_empty() && s.clippy.contains_key(crate::products_area::PACKAGE));
+    let (_, s) = sel(&["crates/core/tests/s07_locale_clauses.rs"]);
+    assert!(s.no_escalation() && s.tests.len() == 1 && has_test(&s, "s07_locale_clauses") && s.clippy.contains_key("niji"), "{s:?}");
 }
 
 #[test]
@@ -2026,7 +2039,7 @@ fn tool_modules_stay_off_the_product_path() {
             if user == *m || user == "main" || user == "affected" || tools.contains(&user) || audits.contains(&user) || !names_xtask_module(text, m) {
                 continue;
             }
-            assert!(XTASK_TOOL_USES.iter().any(|(u, t, _)| *u == user && t == m), "{rel} names the tool module {m}: it is on the product path now; take {m} out of XTASK_TOOLS or, if the use is a check of `cargo xtask static` only, add an XTASK_TOOL_USES row");
+            assert!(XTASK_TOOL_USES.iter().any(|(u, t, _)| *u == user && t == m), "{rel} names the tool module {m}: it is on the product path now; take {m} out of XTASK_TOOLS or, if the use is a check of `cargo xtask static` or `cargo xtask precheck` only, add an XTASK_TOOL_USES row");
         }
     }
     let main = read(&root().join("xtask/src/main.rs"));
@@ -2175,8 +2188,56 @@ fn direct_tier_keeps_the_full_escalations_and_root_files_stay_wide() {
     assert!(!tier(&["docs/x.md"], Tier::Full).no_escalation(), "--tier full escalates");
     let (repo, d) = (repo(), tier(&["crates/core/src/lib.rs"], Tier::Direct));
     assert_eq!(d.conf.len(), repo.conf.len(), "a crate root is still wide");
-    let d = tier(&["crates/core/tests/printf_products.rs"], Tier::Direct);
+    let d = tier(&["crates/products/tests/text/printf_products.rs"], Tier::Direct);
     assert!(d.tests.len() == 1 && has_test(&d, "printf_products"), "a test file selects its target");
+}
+
+// PRODUCTS-AREA-BINARIES (D-X.218): the modules of an area binary are selected one by one, as their targets were.
+#[test]
+fn an_area_module_selects_its_own_test_set_only() {
+    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES), not libc behaviour.
+    let pkg = crate::products_area::PACKAGE;
+    for t in [Tier::Direct, Tier::Wide] {
+        let d = tier(&["crates/products/tests/text/getopt_products.rs"], t);
+        let tests: Vec<_> = d.tests.keys().cloned().collect();
+        assert_eq!(tests, [(pkg.to_string(), "getopt_products".to_string())], "{t:?}: one module, not its area");
+    }
+}
+
+#[test]
+fn an_area_root_selects_every_module_of_its_area() {
+    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    let d = tier(&["crates/products/tests/text/main.rs"], Tier::Direct);
+    let mut got: Vec<&str> = d.tests.keys().map(|(_, t)| t.as_str()).collect();
+    got.sort_unstable();
+    let mut want = crate::products_area::modules_of("text").to_vec();
+    want.sort_unstable();
+    assert_eq!(got, want);
+    assert!(d.tests.keys().all(|(c, _)| c == crate::products_area::PACKAGE), "{:?}", d.tests.keys());
+    // By the area rule, not by the fallback for an unknown file (the whole package, which one area cannot tell apart).
+    assert!(d.tests.values().all(|why| why.contains("the area binary's root declares the module")), "{:?}", d.tests);
+}
+
+#[test]
+fn an_oracle_program_selects_the_area_module_that_runs_it_by_path() {
+    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    let d = tier(&["crates/core/tests/oracle/getopt_diff.c"], Tier::Direct);
+    let pkg: Vec<&str> = d.tests.keys().filter(|(c, _)| c == crate::products_area::PACKAGE).map(|(_, t)| t.as_str()).collect();
+    assert_eq!(pkg, ["getopt_products"], "{:?}", d.tests.keys());
+    let d = tier(&["crates/core/tests/support/oracle.rs"], Tier::Direct);
+    assert!(crate::products_area::modules_of("text").iter().filter(|m| !m.contains("corpus")).all(|m| has_test(&d, m)), "every module including the helper: {:?}", d.tests.keys());
+}
+
+#[test]
+fn a_step_over_area_modules_keeps_only_them() {
+    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    let keep = ["getopt_products".to_string()];
+    assert_eq!(with_modules(Vec::new(), true, Some(&keep)), ["-E", "test(/^getopt_products::/)"]);
+    assert_eq!(with_modules(vec!["-E".into(), "not (x)".into()], true, Some(&keep)), ["-E", "(not (x)) & (test(/^getopt_products::/))"]);
+    assert_eq!(with_modules(Vec::new(), false, Some(&keep)), ["--", "getopt_products::"]);
+    assert_eq!(with_modules(vec!["-E".into(), "y".into()], true, None), ["-E", "y"]);
+    let id = "niji-products::text getopt_products::getopt_equals_the_reference";
+    assert!(matches!(FailedId::parse(id), FailedId::Target(c, t) if c == crate::products_area::PACKAGE && t == "getopt_products"));
 }
 
 // GATE-DEV-NO-FULL: in the per-fix tiers an escalated file of every class selects its bounded set, prints the
@@ -2444,7 +2505,7 @@ fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
 #[test]
 fn replay_reports_failures_outside_the_tier() {
     let repo = repo();
-    let inside = "LOG a\nFILES crates/core/src/printf.rs\nFAILS FAILED: niji::printf_products x|STEP FAILED: test -p niji|\n";
+    let inside = "LOG a\nFILES crates/core/src/printf.rs\nFAILS FAILED: niji-products::text printf_products::x|STEP FAILED: test -p niji|\n";
     let (out, misses) = replay(repo, inside, Tier::Direct);
     assert_eq!(misses, 0, "{out}");
     let outside = "LOG b\nFILES crates/core/src/printf.rs\nFAILS FAILED: niji-boundary::s18_processes_symbols x|\nLOG c\nFILES \nFAILS FAILED: niji::y z|\n";
@@ -2676,7 +2737,7 @@ fn ids(v: &[&str]) -> Vec<String> {
 fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
     // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
     let bs = branches(&[("docs", &["docs/x.md"]), ("printf", &["docs/y.md", "crates/core/src/printf.rs"])]);
-    let (atts, full) = reverse(repo(), &ids(&["niji::printf_products x"]), &bs, Tier::Direct);
+    let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x"]), &bs, Tier::Direct);
     assert_eq!(full, [false, false]);
     assert_eq!(hit_names(&atts[0]), ["printf"]);
     assert_eq!(atts[0].kind, "target");
@@ -2684,7 +2745,7 @@ fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
     assert!(!h.full && h.reasons.len() == 1, "{h:?}");
     assert!(h.reasons[0].0 == "crates/core/src/printf.rs" && !h.reasons[0].1.is_empty() && !h.reasons[0].2, "{h:?}");
     let s = reverse_summary(Tier::Direct, &bs, &full, &atts);
-    assert!(s.contains("niji::printf_products x: printf (high: crates/core/src/printf.rs)"), "{s}");
+    assert!(s.contains("niji-products::text printf_products::x: printf (high: crates/core/src/printf.rs)"), "{s}");
 }
 
 #[test]
@@ -2711,7 +2772,7 @@ fn reverse_reports_a_test_no_branch_selects() {
 fn reverse_flags_full_escalation_as_low_confidence() {
     // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
     let bs = branches(&[("cargo", &["Cargo.toml"]), ("printf", &["crates/core/src/printf.rs"]), ("mixed", &["Cargo.toml", "crates/core/src/printf.rs"])]);
-    let (atts, full) = reverse(repo(), &ids(&["niji::printf_products x", "niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
+    let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x", "niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
     assert_eq!(full, [true, false, true]);
     assert_eq!(hit_names(&atts[0]), ["cargo", "printf", "mixed"]);
     let [cargo, printf, mixed] = &atts[0].hits[..] else { panic!("{atts:?}") };
@@ -2847,9 +2908,13 @@ fn niji_boundary_tests_get_the_second_pass_whatever_selected_them() {
 #[test]
 fn the_native_pass_runs_only_the_listed_products_targets() {
     // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
-    let ts = ["aio_products", "hot_text_products", "heap_meta_products", "timers_products", "s03_memory_clauses", "printf_rules"];
+    let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
     assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
-    assert_eq!(pass_targets(1, "niji", &ts), ["hot_text_products", "heap_meta_products", "timers_products", "s03_memory_clauses", "printf_rules"]);
+    assert_eq!(pass_targets(1, "niji", &ts), ["timers_products", "s03_memory_clauses", "printf_rules"]);
+    // The area modules of niji-products: the listed ones by module, the rest of their area first pass only.
+    let image = ["cold_bss_products", "hot_text_products", "heap_meta_products", "tool_symtab_products"];
+    assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &image), ["hot_text_products", "heap_meta_products"]);
+    assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), [""; 0], "the module name in another crate is not the listed module");
     assert_eq!(pass_targets(2, "niji", &ts), ["s03_memory_clauses"], "the interposed pass runs the suite's targets only");
     assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["fast64"]);
 }

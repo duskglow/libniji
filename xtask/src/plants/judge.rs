@@ -462,10 +462,13 @@ pub fn targets_layout(cmd: &str) -> bool {
     affected_run(cmd) || names_layout(cmd)
 }
 
-/// Whether `cmd` names a start-up layout test or `layout-check`.
+/// Whether `cmd` names a start-up layout test or `layout-check`, or builds the area binary holding a layout test
+/// (`--test <area>`, PRODUCTS-AREA-BINARIES: without a module filter it runs every module of the area).
 pub(super) fn names_layout(cmd: &str) -> bool {
     let names = |w: &str| w.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).any(|t| t == "layout-check" || crate::affected::LAYOUT_TESTS.iter().any(|(_, name)| t == *name));
-    cmd.split_whitespace().any(names)
+    let area = |w: &str| crate::affected::LAYOUT_TESTS.iter().any(|(k, name)| *k == crate::products_area::PACKAGE && crate::products_area::area_of(name) == Some(w));
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    words.iter().any(|w| names(w) || w.strip_prefix("--test=").is_some_and(area)) || words.windows(2).any(|w| matches!(w, [t, a] if *t == "--test" && area(a)))
 }
 
 /// Whether `cmd` runs `cargo xtask affected ... --run` without `--only`.

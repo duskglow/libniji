@@ -75,13 +75,24 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
     if let Some(inner) = rest.strip_prefix("tests/") {
         add(&mut sel.clippy, cname.clone(), &format!("{f} changed"));
         let parts: Vec<&str> = inner.split('/').collect();
-        let own = if parts.len() == 1 { parts[0].trim_end_matches(".rs") } else { parts[0] };
+        // PRODUCTS-AREA-BINARIES: a module file of an area binary is its own test set; the area's `main.rs` is all of them.
+        let area = (cname == crate::products_area::PACKAGE && parts.len() == 2).then_some(parts[0]);
+        let own = match area {
+            Some(a) if parts[1] == "main.rs" => a,
+            Some(_) => parts[1].trim_end_matches(".rs"),
+            None if parts.len() == 1 => parts[0].trim_end_matches(".rs"),
+            None => parts[0],
+        };
         let users = support_users(repo, &cname, &parts, f);
         let namers = support_namers(repo, &c.dir, &cname, &parts, f).or_else(|| users.clone());
         let mut found = false;
         for t in repo.targets.iter().filter(|t| t.krate == cname) {
             if t.name == own {
                 add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f} changed"));
+                found = true;
+            }
+            if parts.get(1) == Some(&"main.rs") && area.is_some_and(|a| crate::products_area::area_of(&t.name) == Some(a)) {
+                add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the area binary's root declares the module"));
                 found = true;
             }
             if parts.len() > 1 && t.support.contains(parts[0]) {
@@ -108,6 +119,10 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
         for t in repo.targets.iter().filter(|t| t.krate != cname) {
             if t.text.lines().any(|l| l.contains(&through) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
                 add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` includes the file by path", t.krate));
+            } else if !f.ends_with(".rs") && names_path(&t.text[..t.own], f) {
+                // PRODUCTS-AREA-BINARIES: an oracle program or script another crate's test runs by its path
+                // (`build_pair("crates/core/tests/oracle/getopt_diff.c")` in niji-products).
+                add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` names the file by its path", t.krate));
             }
         }
         if !found {

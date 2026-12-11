@@ -1063,6 +1063,20 @@ impl Repo {
             // every target of the crate that names it (core's `oracle/` is named by about a hundred).
             type SupportFile = (String, String, BTreeSet<Ref>, bool);
             let mut support_files: BTreeMap<String, Vec<SupportFile>> = BTreeMap::new();
+            if c.name == crate::products_area::PACKAGE {
+                // PRODUCTS-AREA-BINARIES (D-X.218): each module of an area binary is a test set of its own (the logical
+                // `(niji-products, <module>)`, `products_area::locate`), its text its own file; the support it includes
+                // lives in other crates' `tests/` and is reached by path (the cross-crate rule of `select_files`).
+                for p in entries.iter().filter(|p| p.is_dir() && p.join("main.rs").is_file()) {
+                    for f in sorted_dir(p) {
+                        let Some(name) = f.file_name().and_then(|s| s.to_str()).and_then(|n| n.strip_suffix(".rs")).filter(|n| *n != "main").map(str::to_string) else { continue };
+                        let text = read(&f);
+                        let products = names_products(&text);
+                        targets.push(Target { krate: c.name.clone(), sections: sections_of(&name, &text), refs: refs_of(&text, &aliases), name, support: BTreeSet::new(), products, own: text.len(), text, uses: None });
+                    }
+                }
+                continue;
+            }
             for p in &entries {
                 let (name, file) = if p.is_dir() {
                     if !p.join("main.rs").exists() {

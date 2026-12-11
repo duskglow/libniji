@@ -223,7 +223,7 @@ const IMAGE_MANIFEST: &str = "crates/libc-so/Cargo.toml";
 /// that reaches the image selects them. They need the products, so `cargo xtask so` runs first, and its end runs
 /// every layout contract (`layout::check_products`, D-X.48/D-X.49) as well.
 /// `cargo xtask plants` builds a plant whose command names one of them traced (PLANTS-UNGROUPED-MUTANTS).
-pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[("niji", "hot_text_products"), ("niji", "heap_meta_products"), ("niji", "cold_bss_products")];
+pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "cold_bss_products")];
 
 /// XTASK-AFFECTED-LAYOUT: xtask sources that shape the image itself (the hot-text grouping, the start-up state
 /// move, the archive build). They escalate to FULL anyway; named so the rule says what it covers.

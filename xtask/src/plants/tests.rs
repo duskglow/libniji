@@ -272,9 +272,10 @@ fn every_build_of_a_run_gets_one_build_tag() {
 #[test]
 fn which_commands_target_the_layout() {
     for cmd in [
-        "cargo test -p niji --test hot_text_products",
-        "cargo test -p niji --test=heap_meta_products",
-        "cargo test -p niji --test cold_bss_products startup",
+        "cargo test -p niji-products --test image -- hot_text_products::",
+        "cargo test -p niji-products --test=image",
+        "cargo test -p niji-products --test image",
+        "cargo nextest run -p niji-products -E 'test(/^cold_bss_products::/)'",
         "cargo xtask layout-check",
         "cargo xtask affected --only test:niji:hot_text_products --run",
         "cargo xtask affected --files csys/src/x.c --run",
@@ -288,6 +289,8 @@ fn which_commands_target_the_layout() {
         "cargo test -p xtask --bin xtask affected::tests --run",
         "cargo test -p xtask --bin xtask layout::tests",
         "cargo test -p niji --test hot_text_products_helper",
+        "cargo test -p niji-products --test text",
+        "cargo test -p niji-products --test=system image",
     ] {
         assert!(!targets_layout(cmd), "{cmd}");
     }
@@ -1075,7 +1078,7 @@ fn an_affected_run_is_traced_only_when_the_mutant_or_its_selection_reaches_the_l
     assert!(plant_traced(root, &plant("crates/libc-so/src/lib.rs", "cargo xtask affected --files records/compat/COMPAT-1.toml --run")), "the mutant may move the layout");
     assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run --no-such-flag")), "unsure: traced");
     assert!(plant_traced(root, &plant(rec, "cargo xtask affected --run | tail")), "shell syntax: traced");
-    assert!(plant_traced(root, &plant(rec, "cargo test -p niji --test hot_text_products")));
+    assert!(plant_traced(root, &plant(rec, "cargo test -p niji-products --test image -- hot_text_products::")));
     assert!(!plant_traced(root, &plant(rec, "cargo test -p xtask --bins records::")));
     let mut marked = plant(rec, "true");
     marked.layout = true;

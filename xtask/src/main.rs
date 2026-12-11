@@ -136,6 +136,7 @@ mod arch;
 mod health;
 mod plants;
 mod precheck;
+mod products_area;
 mod placeholders;
 mod empty_versions;
 mod libmvec;
@@ -253,7 +254,7 @@ fn main() -> ExitCode {
         "test" => test_all(&root, &args[1..]),
         "test-pass2" => test_pass2(&root, &args[1..]),
         "ctest" => ctest(&root),
-        "nextest" => nextest::run(&std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()), &root, &args[1..]),
+        "nextest" => products_area::resolve_test_args(&args[1..]).and_then(|a| nextest::run(&std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()), &root, &a)),
         "affected" => return affected::main(&root, &args[1..]),
         "bench-rows" => benchrows::run(&root, &args[1..]),
         "startup-pair" => startpair::run(&root, &args[1..]),

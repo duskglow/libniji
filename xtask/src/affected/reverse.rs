@@ -26,7 +26,11 @@ impl FailedId {
             return FailedId::Xtask;
         }
         match bin.split_once("::") {
-            Some((c, t)) => FailedId::Target(c.to_string(), t.to_string()),
+            // PRODUCTS-AREA-BINARIES: a test of an area binary belongs to its module's test set.
+            Some((c, t)) => match crate::products_area::set_of_test(c, t, id.split_whitespace().nth(1).unwrap_or_default()) {
+                Some((c, t)) => FailedId::Target(c, t),
+                None => FailedId::Target(c.to_string(), t.to_string()),
+            },
             None => FailedId::Lib(bin.to_string()),
         }
     }

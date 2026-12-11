@@ -55,18 +55,10 @@ use crate::{caller_alloc, conv, ffi, heap, process, stdio, strz, tb};
 const SIG_BLOCK: u32 = 0;
 const SIG_SETMASK: u32 = 2;
 /// The shell (§18.3 fallback, §18.7), by absolute path whatever `PATH` says.
-const SH: &[u8] = b"/bin/sh\0";
+const SH: KStr<'static> = niji_kernel::kpath!("/bin/sh");
 /// The stack of a spawn child that shares the caller's memory (D-18.3): address space until
 /// touched; `run_child` needs a few KiB (a `PATH_MAX` candidate buffer and the call frames).
 const CHILD_STACK: usize = 128 * 1024;
-
-/// One of this module's terminated literals.
-fn kstr(b: &'static [u8]) -> KStr<'static> {
-    match KStr::from_nul_terminated(b) {
-        Ok(k) => k,
-        Err(e) => crate::ret::fatal(e),
-    }
-}
 
 fn addr_of(b: &[u8]) -> usize {
     b.as_ptr().expose_provenance()
@@ -117,9 +109,9 @@ fn count(argv: usize) -> usize {
 fn shell_fallback(file: KStr<'_>, argv: usize, envp: usize) -> Errno {
     let n = count(argv);
     let mut words = Words::new();
-    let pushed = words.push(addr_of(SH)).and_then(|()| words.push(addr_of(file.with_nul()))).and_then(|()| (1..n).try_for_each(|i| words.push(conv::exec_array_entry(argv, i)))).and_then(|()| words.push(0));
+    let pushed = words.push(addr_of(SH.with_nul())).and_then(|()| words.push(addr_of(file.with_nul()))).and_then(|()| (1..n).try_for_each(|i| words.push(conv::exec_array_entry(argv, i)))).and_then(|()| words.push(0));
     match pushed {
-        Ok(()) => raw::execve(kstr(SH), words.addr(), envp),
+        Ok(()) => raw::execve(SH, words.addr(), envp),
         Err(e) => e,
     }
 }
@@ -194,7 +186,7 @@ pub fn fexecve(fd: i32, argv: usize, envp: usize) -> Errno {
         return Errno::EINVAL;
     }
     let flags = i32::try_from(niji_kernel::uapi::AT_EMPTY_PATH).unwrap_or(0);
-    raw::execveat(fd, kstr(b"\0"), argv, envp, flags)
+    raw::execveat(fd, niji_kernel::kpath!(""), argv, envp, flags)
 }
 
 // ------------------------------------------------------------------------------ spawn (§18.4)
@@ -565,7 +557,7 @@ fn run_shell(cmd: usize) -> KResult<i32> {
             }
             let attr = SpawnAttr { flags: lp::SPAWN_SETSIGMASK | lp::SPAWN_SETSIGDEF, sigmask: old, sigdefault, ..SpawnAttr::default() };
             let argv = shell_argv(cmd);
-            let req = Request { program: Program::Path(kstr(SH)), actions: &[], attr: Some(attr), argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+            let req = Request { program: Program::Path(SH), actions: &[], attr: Some(attr), argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
             let r = match spawn(&req) {
                 Ok((pid, _)) => wait_shell(pid),
                 Err(Failure::Child(_)) => Ok(127 << 8),
@@ -651,7 +643,7 @@ fn popen_locked(cmd: usize, m: lp::PopenMode, entry: usize) -> KResult<usize> {
         return Err(e);
     }
     let argv = shell_argv(cmd);
-    let req = Request { program: Program::Path(kstr(SH)), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
     let pid = match spawn(&req) {
         Ok((pid, _)) => pid,
         Err(f) => {
@@ -774,11 +766,11 @@ fn capture_spawn(command: &[u8], show_err: bool, wr: Fd) -> KResult<i32> {
     }
     lp::encode(&FileAction::Dup2(wr.raw(), 1), &mut actions)?;
     if !show_err {
-        lp::encode(&FileAction::Open { fd: 2, path: kstr(b"/dev/null\0"), flags: niji_kernel::uapi::O_WRONLY, mode: 0 }, &mut actions)?;
+        lp::encode(&FileAction::Open { fd: 2, path: niji_kernel::kpath!("/dev/null"), flags: niji_kernel::uapi::O_WRONLY, mode: 0 }, &mut actions)?;
     }
     // `argv[0]` is the shell's path, which its messages then name.
-    let argv = [addr_of(SH), addr_of(b"-c\0"), addr_of(command), 0];
-    let req = Request { program: Program::Path(kstr(SH)), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
+    let argv = [addr_of(SH.with_nul()), addr_of(b"-c\0"), addr_of(command), 0];
+    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false };
     spawn(&req).map(|(pid, _)| pid).map_err(Failure::errno)
 }
 
@@ -844,10 +836,10 @@ pub fn daemon(nochdir: bool, noclose: bool) -> KResult<()> {
     }
     CSys.setsid()?;
     if !nochdir {
-        let _ = CSys.chdir(kstr(b"/\0"));
+        let _ = CSys.chdir(niji_kernel::kpath!("/"));
     }
     if !noclose
-        && let Ok(null) = CSys.openat(Fd::CWD, kstr(b"/dev/null\0"), O_RDWR, 0) {
+        && let Ok(null) = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), O_RDWR, 0) {
             for fd in 0..3 {
                 if fd != null.raw() {
                     let _ = CSys.dup2(null, Fd::new(fd));
