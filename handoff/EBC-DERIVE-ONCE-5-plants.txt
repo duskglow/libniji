@@ -1,0 +1,10 @@
+# EBC-DERIVE-ONCE-5 plants: the merge of next resolved xtask/src/main.rs, so the memo-sites plants of
+# EBC-DERIVE-ONCE-4 run again on the merged head, plus one for the resolution: a merge that drops memo-sites from
+# static_list must not build (the array length is checked at compile time).
+old-split | xtask/src/memos.rs | perl:s/ && top\.angle == 0 && !matches!.*? =>$/ =>/m | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+comma-in-angles | xtask/src/memos.rs | lit:top.angle == 0 && !matches! ==> !matches! | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+let-ends-at-semicolon | xtask/src/memos.rs | perl:s/Head::Let\(_\) \| Head::Static\(_\) \| Head::Type\("type", _\)\)/Head::Use)/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+arrow-no-bracket | xtask/src/memos.rs | perl:s/ \|\| punct\(k - 1, b'-'\)// | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+le-no-bracket | xtask/src/memos.rs | perl:s/\(punct\(k \+ 1, b'='\) && touches\(k, k \+ 1\)\)/false/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+angle-reset | xtask/src/memos.rs | lit:        f.angle = 0; ==> | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
+merge-drops-memo-sites | xtask/src/main.rs | lit:("memo-sites", memos::check), ("measure-sites" ==> ("measure-sites" | cargo build -p xtask | msg:expected an array with a size of 50|mismatched types
