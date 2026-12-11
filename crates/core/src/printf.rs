@@ -842,10 +842,11 @@ fn next_pct<U: Unit>(fmt: &[U], from: usize) -> usize {
 impl Unit for u8 {
     const WIDE: bool = false;
 
-    /// The text cursor's search (D-4.74): a window is searched by the vector unit search.
+    /// The text cursor's unit search (D-4.74, D-4.75), which a held format's window is: one
+    /// vector search per literal run (a short run inline).
     #[inline(always)]
     fn find_pct(s: &[u8]) -> Option<usize> {
-        crate::text::find(&mut crate::text::Known::new(s), b'%')
+        crate::bytes::find(s, b'%')
     }
 
     fn ascii(b: u8) -> u8 {
@@ -2147,6 +2148,7 @@ pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
 /// precision of at most two digits), each at most 255 bytes long; if so, its first
 /// [`SIMPLE_MAX`] conversions are in `plan` (a new one). [`render_simple`] formats exactly
 /// these as [`render`] does; the rest goes through the general parse.
+#[inline]
 pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
     let mut i = 0;
     while let Some(k) = fmt.get(i..).and_then(u8::find_pct) {

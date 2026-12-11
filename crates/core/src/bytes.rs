@@ -67,6 +67,7 @@ impl Unit for u8 {
     fn compare_units(a: &[u8], b: &[u8]) -> Ordering {
         niji_mem::compare_u8(a, b)
     }
+    #[inline(always)]
     fn find_unit(s: &[u8], x: u8) -> Option<usize> {
         find_u8(s, x)
     }
@@ -99,11 +100,15 @@ fn lowest(m: u32) -> usize {
 /// reading only the slice. Here, not in `niji_mem`: a `no_builtins` crate is compiled outside
 /// link-time optimisation, which leaves these masks scalar (D-4.75). Under 16 bytes a
 /// plain loop (no vector setup for a short run); otherwise 32 bytes per step as two match
-/// masks, then the rest as at most two 16-byte blocks, the last one ending at the end.
+/// masks, then the rest as at most two 16-byte blocks, the last one ending at the end. The
+/// short loop is inlined where it is called (a printf format's literal runs are mostly short).
+#[inline(always)]
 pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
-    if s.len() < LANES {
-        return s.iter().position(|&v| v == x);
-    }
+    if s.len() < LANES { s.iter().position(|&v| v == x) } else { find_u8_long(s, x) }
+}
+
+/// [`find_u8`] of at least 16 bytes.
+fn find_u8_long(s: &[u8], x: u8) -> Option<usize> {
     let block = |b: &[u8]| <&[u8; LANES]>::try_from(b).map_or(0, |b| hits(b, x));
     let mut base = 0usize;
     let (blocks, rest) = s.as_chunks::<SCAN>();
