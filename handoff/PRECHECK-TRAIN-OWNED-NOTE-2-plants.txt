@@ -1,0 +1,15 @@
+# PRECHECK-TRAIN-OWNED-NOTE-2 plants (cargo xtask plants). Each breaks one piece of the train-owned note; the named xtask test must fail.
+# A changed view made red again.
+note-red | xtask/src/precheck.rs | lit:Verdict::from_problems(vec![], vec![], notes, ==> Verdict::from_problems(notes, vec![], vec![], | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# A view the branch restored still named.
+restored-named | xtask/src/precheck.rs | lit:owned.contains(*f) && !c.same_as_base.contains(*f) ==> owned.contains(*f) | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# The merge base from git lost: the note falls back to the expression.
+git-merge-base | xtask/src/precheck.rs | lit:let mut c = Changes { merge_base: Some(mb.clone()), ..Changes::default() }; ==> let mut c = Changes::default(); | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# The merge base from the role's .synced lost.
+synced-merge-base | xtask/src/precheck.rs | lit:Ok(Changes { merge_base, ..Changes::from_role( ==> Ok(Changes { merge_base: None, ..Changes::from_role( | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# A record kind's directory taken from its name (records/decision/).
+kind-dir | xtask/src/precheck.rs | lit:k.dir(), ==> k.name(), | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# Any view with a dir treated as a fragment directory: the index view told to edit fragments.
+index-as-fragments | xtask/src/precheck.rs | lit:ViewKind::Index => ==> _ if v.dir.is_some() => format!("its fragments in {dir}/ (one per row)"), ViewKind::Index => | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# The tail prose file not named.
+tail-dropped | xtask/src/precheck.rs | lit:[Some(v.head.as_str()), v.tail.as_deref()] ==> [Some(v.head.as_str()), None] | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
