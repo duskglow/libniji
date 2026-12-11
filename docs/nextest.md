@@ -11,7 +11,10 @@ adds this note. Commits: 7353020 (s23 test fix; ALSO carries `.config/nextest.to
   nextest --version` works and `NIJI_NO_NEXTEST` is unset; otherwise `cargo test --workspace`
   exactly as before (vm510 guest has no nextest: unchanged there). `xtask/src/nextest.rs`.
 * `cargo xtask nextest <args>` = `cargo nextest run <args>` + the summary lines; `affected --run`
-  runs its per-crate tests through it (FULL escalation goes through `xtask test` anyway).
+  runs its per-crate tests through it (FULL escalation goes through `xtask test` anyway). A `--test
+  <name>_products` that is a module of a `niji-products` area binary runs as `--test <area>` plus a
+  filterset keeping that module (`products_area::resolve_test_args`), so a caller (CI's release step:
+  `cargo xtask nextest --test hot_text_products`) names the test set wherever it is built.
 * Summary lines: after nextest's own report, one `test result: ok|FAILED. P passed; F failed;
   S ignored; ... finished in Ts (nextest)` and `---- <binary> <test> stdout ----` per failed /
   signalled / timed-out test. `~/bin/test-summary` and affected's `summary()` parse it unchanged.

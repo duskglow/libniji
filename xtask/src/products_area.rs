@@ -171,6 +171,70 @@ pub fn set_of_test(package: &str, binary: &str, test: &str) -> Option<(String, S
     Some((package.to_string(), binary.to_string()))
 }
 
+/// `cargo xtask nextest`'s arguments with every `--test <module>` resolved: a module is named by its logical name
+/// (the former `*_products` target), so a caller such as CI's release step names the test set, not the binary it is
+/// built in. It becomes `--test <area>` and a filterset keeping its tests (`nextest_term`), ANDed with the caller's
+/// own `-E` filtersets; other `--test` targets stay whole (`binary(=<target>)`). Arguments naming no module are
+/// returned unchanged. A `-p` other than [`PACKAGE`] beside a module is an error naming the module's place.
+pub fn resolve_test_args(args: &[String]) -> Result<Vec<String>, String> {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    // (flag, value, index of the first token, tokens used) of each value flag this needs.
+    let mut found: Vec<(&str, String, usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i < end {
+        let a = args[i].as_str();
+        let (flag, inline) = match a.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v)),
+            _ => match a.strip_prefix("-p").filter(|v| !v.is_empty()) {
+                Some(v) => ("-p", Some(v)),
+                None => (a, None),
+            },
+        };
+        let flag = match flag {
+            "--test" => "--test",
+            "-p" | "--package" => "-p",
+            "-E" | "--filterset" | "--filter-expr" => "-E",
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let (value, used) = match inline {
+            Some(v) => (v.to_string(), 1),
+            None => (args.get(i + 1).filter(|_| i + 1 < end).ok_or_else(|| format!("{a} needs a value"))?.clone(), 2),
+        };
+        found.push((flag, value, i, used));
+        i += used;
+    }
+    let modules: Vec<&str> = found.iter().filter(|f| f.0 == "--test" && area_of(&f.1).is_some()).map(|f| f.1.as_str()).collect();
+    let Some(first) = modules.first() else { return Ok(args.to_vec()) };
+    if let Some(p) = found.iter().find(|f| f.0 == "-p" && f.1 != PACKAGE) {
+        let area = area_of(first).unwrap_or_default();
+        return Err(format!("--test {first}: a module of {PACKAGE}'s area binary `{area}`, not a target of `{}`; name it without -p or with -p {PACKAGE}", p.1));
+    }
+    let skip: std::collections::BTreeSet<usize> = found.iter().filter(|f| f.0 != "-p").flat_map(|f| f.2..f.2 + f.3).collect();
+    let mut out: Vec<String> = args[..end].iter().enumerate().filter(|(i, _)| !skip.contains(i)).map(|(_, a)| a.clone()).collect();
+    let (mut bins, mut terms) = (Vec::new(), Vec::new());
+    for t in found.iter().filter(|f| f.0 == "--test").map(|f| f.1.as_str()) {
+        let (bin, term) = match area_of(t) {
+            Some(area) => (area, nextest_term(PACKAGE, t)),
+            None => (t, format!("binary(={t})")),
+        };
+        if !bins.contains(&bin) {
+            bins.push(bin);
+        }
+        terms.push(term);
+    }
+    out.extend(bins.iter().flat_map(|b| ["--test".to_string(), b.to_string()]));
+    let theirs: Vec<String> = found.iter().filter(|f| f.0 == "-E").map(|f| format!("({})", f.1)).collect();
+    let ours = terms.join(" | ");
+    out.push("-E".to_string());
+    out.push(if theirs.is_empty() { ours } else { format!("({ours}) & ({})", theirs.join(" | ")) });
+    out.extend(args[end..].iter().cloned());
+    eprintln!("nextest: --test {}: resolved to {}", modules.join(", --test "), out.join(" "));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +294,27 @@ mod tests {
         let all: Vec<&str> = modules_of("text").to_vec();
         assert_eq!(cargo_selection(PACKAGE, &all), (vec!["--test".to_string(), "text".to_string()], None), "a whole area needs no filter");
         assert_eq!(cargo_selection("niji", &["aio_products", "s07_locale_clauses"]).1, None);
+    }
+
+    #[test]
+    fn a_nextest_command_naming_a_module_runs_it_in_its_area() {
+        // no spec clause: test tooling (CI's release step names hot_text_products, PRODUCTS-AREA-BINARIES).
+        let v = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let hot = "(binary_id(niji-products::image) & test(/^hot_text_products::/))";
+        assert_eq!(resolve_test_args(&v(&["--test", "hot_text_products", "--failure-output", "final"])), Ok(v(&["--failure-output", "final", "--test", "image", "-E", hot])));
+        assert_eq!(resolve_test_args(&v(&["-p", PACKAGE, "--test=hot_text_products"])), Ok(v(&["-p", PACKAGE, "--test", "image", "-E", hot])));
+        let plain = v(&["-p", "niji", "--test", "timers_products", "-E", "test(/x/)", "--", "--test", "hot_text_products"]);
+        assert_eq!(resolve_test_args(&plain), Ok(plain.clone()), "no module before `--`: unchanged");
+        let mixed = resolve_test_args(&v(&["--test", "hot_text_products", "--test", "timers_products", "--test", "cold_bss_products", "-E", "test(/a/)", "--filterset=test(/b/)", "--", "--nocapture"]));
+        let cold = "(binary_id(niji-products::image) & test(/^cold_bss_products::/))";
+        assert_eq!(mixed, Ok(v(&["--test", "image", "--test", "timers_products", "-E", &format!("({hot} | binary(=timers_products) | {cold}) & ((test(/a/)) | (test(/b/)))"), "--", "--nocapture"])));
+        for p in [&["-p", "niji"][..], &["--package=niji"], &["-pniji"]] {
+            let mut a = v(p);
+            a.extend(v(&["--test", "hot_text_products"]));
+            let e = resolve_test_args(&a).unwrap_err();
+            assert!(e.contains("area binary `image`") && e.contains("-p niji-products"), "{p:?}: {e}");
+        }
+        assert!(resolve_test_args(&v(&["--test"])).is_err());
     }
 
     #[test]
