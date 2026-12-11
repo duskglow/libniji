@@ -594,3 +594,12 @@ change = "row-added|row-removed"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\t2\.41-only$'
 reason = "A standing entry, as A-33/A-34 (owner #9128): the same diffutils automake timestamp-resolution row, which comes and goes with timing, classed 2.41-only instead of libniji-vs-both because the stock 2.39 side answered 0.1. At 2026-12-10.1 stock 2.41 0.2, libniji 0.1, s239 0.1; at 2026-12-09.2 0.2, 0.1, 0.2. libniji's answer did not change; only a reference side moved, inside the spread A-33 measured (s239 answered 0.1 in 1 of 6 repeated runs; every side answers 0.1 or 0.2). The libniji-vs-both row leaving is A-34. Timing spread of the check, not a change in the libc"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-67"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|134312|218044|144113|206426|134310|218036|144110|206424) +instr_min +(134332|218187|144132|134330|218179|144130|134312|218044|144112|206426|134310|218036|144110|206424) +instr_max +N +faults_median +(48|52|53|63) '
+serial = '^2026-12-10\.2$'
+reason = "libniji dynamic start-up on Zen 1, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134332 -> 134330, pie3 218187 -> 218179, time 144132 -> 144130 (faults 48/63/52); kstart median pie0 134312 -> 134310, pie3 218044 -> 218036, time 144113 -> 144110; rstart pie0 134312 -> 134310, res0 206426 -> 206424 (faults 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134332, pie3 218187, time 144132) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's TLS set-up (crates/ld and crates/boundary/src/ld tls.rs: GO-TLS-EMPTY-IMAGE), crates/rt/src/heap.rs (RELEASE-WINDOWS-HEADROOM) and the start-up layout (STARTUP-ALIGN-16-2); not measured per story"
+ref = "RELEASE-SNAPSHOT-1210B"
