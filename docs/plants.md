@@ -182,7 +182,7 @@ baseline) **ungrouped**: it sets `NIJI_LAYOUT_TRACE=ungrouped` for the build and
 such as `cargo xtask affected ... --run` that builds the products itself builds them the same way). A plant that
 measures the start-up layout is built **traced** (`NIJI_LAYOUT_TRACE=1`, the build and its command): a plant whose
 command names a start-up layout test (`hot_text_products`, `heap_meta_products`, `cold_bss_products`: `cargo xtask
-affected`'s layout tests) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
+affected`'s layout tests, modules of the products tests' `image` area, so `--test image` too) or `layout-check`, or runs `cargo xtask affected ... --run` without `--only` (which selects
 the layout tests for a change that reaches `libc.a`), or that is marked `layout:traced` (below). Such a plant
 rebuilds the products with its mutant, unless its file reaches no product (next paragraph).
 

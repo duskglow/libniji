@@ -11,7 +11,7 @@ NaNs, poles, the overflow and underflow thresholds, zeros of the Bessel function
 `lgamma`, huge arguments, orders −3, −1, 0, 1, 2, 5, 30 and 200, in every rounding direction;
 each line with the result's bits, the sign of Γ(x) stored for the gamma functions, the flags
 raised and `errno`). The same program is the differential test
-`crates/math/tests/special_products.rs`, which checks every line where libniji differs against
+`crates/products/tests/math/special_products.rs`, which checks every line where libniji differs against
 the project's oracle (`crates/mathtools`).
 
 Nothing here describes or derives from glibc's source code.

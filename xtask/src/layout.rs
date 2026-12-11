@@ -461,7 +461,7 @@ fn check_products_full(root: &Path, dir: &Path, profile: Option<&str>) -> Result
 // A static program's text is a file mapping, and the first touch of each 64 KiB window of it costs one page fault
 // (fault-around maps the window). The functions `page_faults true` runs (keys in the row's `keys=` list, written by
 // the trace of the build, `tools/hottext/regen.sh` run by `cargo xtask so`) must occupy at most `budget-<profile>=` distinct windows of `page_faults.c` linked from the
-// products as `crates/core/tests/hot_text_products.rs` links it, and none outside the hot group (D-X.20) may straddle
+// products as `crates/products/tests/image/hot_text_products.rs` links it, and none outside the hot group (D-X.20) may straddle
 // a window boundary. STARTUP-TEXT-GROUPED (`grouped=error|warn`): every start-up function of `libc.a` lies in the
 // hot group. Products and counters only: no timing, no tracing at check time.
 

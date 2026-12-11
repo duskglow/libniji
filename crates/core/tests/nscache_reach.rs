@@ -202,15 +202,22 @@ fn symbols(r: &Path) -> BTreeSet<String> {
     t.lines().filter_map(|l| l.split('\t').next()).filter(|s| !s.is_empty() && !s.starts_with('#')).map(str::to_owned).collect()
 }
 
-/// The `*_products.rs` tests that use `nscache_mode.sh` in one mode: their program names.
+/// The `*_products.rs` tests that use `nscache_mode.sh` in one mode: their program names. They are targets of
+/// `crates/core/tests` or modules of an area binary of niji-products, `crates/products/tests/<area>/`
+/// (PRODUCTS-AREA-BINARIES).
 fn one_mode_tests(r: &Path) -> BTreeSet<String> {
-    let dir = r.join("crates/core/tests");
-    let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
+    let mut dirs = vec![r.join("crates/core/tests")];
+    let areas = r.join("crates/products/tests");
+    if let Ok(rd) = std::fs::read_dir(&areas) {
+        dirs.extend(rd.map(|e| e.unwrap().path()).filter(|p| p.is_dir()));
+    }
+    let mut files: Vec<_> = dirs.iter().flat_map(|d| std::fs::read_dir(d).unwrap().map(|e| e.unwrap().path())).collect();
+    files.sort();
     let mut one = BTreeSet::new();
-    for n in names {
+    for path in files {
+        let n = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let Some(stem) = n.strip_suffix("_products.rs") else { continue };
-        let text = std::fs::read_to_string(dir.join(&n)).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
         // The code only: a comment may name either mode.
         let t: String = text.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");
         if !t.contains("nscache_mode.sh") {
