@@ -1,0 +1,5 @@
+# EXHAUSTIVE-FAST32-UNCAPPED plants (cargo xtask plants). Each breaks one piece; the named test must fail.
+# A fast32 function left without its own exhaustive sweep (cbrtf's sweep renamed away).
+sweep-missing | crates/math/src/fast32/tests.rs | lit:fn cbrtf_fast_path_agrees_exhaustively() { ==> fn cbrtf_sweep_renamed() { | cargo test -p niji-math --lib every_fast_function_has_its_own_exhaustive_sweep | msg:no exhaustive sweep .fn cbrtf_fast_path_agrees_exhaustively
+# erf.rs is the second source the check reads: erff's sweep renamed away there.
+sweep-missing-erf | crates/math/src/fast32/erf.rs | lit:fn erff_fast_path_agrees_exhaustively() { ==> fn erff_sweep_renamed() { | cargo test -p niji-math --lib every_fast_function_has_its_own_exhaustive_sweep | msg:no exhaustive sweep .fn erff_fast_path_agrees_exhaustively
