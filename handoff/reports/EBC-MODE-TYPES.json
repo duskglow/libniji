@@ -2,7 +2,7 @@
   "task": "EBC-MODE-TYPES",
   "result": "Thread mode (Alone/Shared, mode::Lock, Mode RMW helpers) and the Alloc token are types in rt; the heap large path takes M: Mode: 0 locked ops per 256 KiB / 1 MiB pair (was 4) and per realloc-growth triple (was 21), 256 KiB pair 125.0 -> 103.5 ns on Ivy Bridge; mode-reads and alloc-grant static checks with plants",
   "branch": "task/ebc-mode-types",
-  "head": null,
+  "head": "0b169aa8e",
   "jobs": [
     {"host": "shiki", "label": "ebc-mode-types-gate-2"},
     {"host": "shiki", "label": "ebc-mode-types-plants-2"},
