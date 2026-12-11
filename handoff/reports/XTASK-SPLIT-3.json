@@ -1,0 +1,20 @@
+{
+  "task": "XTASK-SPLIT-3",
+  "result": "Review CR-XTASK-SPLIT-2-R1 blocking 1 fixed: comments, messages and 27 decision records that named a split xtask root file for a moved item now name the item and command (46 files, text only); direct gate green, 13 of 13 plants caught",
+  "branch": "task/xtask-split-3",
+  "head": null,
+  "jobs": [
+    {"host": "shiki", "label": "xtask-split-3-gate"},
+    {"host": "shiki", "label": "xtask-split-3-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Gate warned near the edge (0 headroom) on hot_text_products page-fault bounds init_fork_child_stays_within_its_page_fault_bound (715 of 715) and init_short_programs_stay_within_their_page_fault_bounds (345 of 345); this change is comment and message text only",
+    "Dated reports (plan/reviews, results, docs/plans/CI-GATE-TREND-CAUSE.md, CODE-HEALTH-BASELINE) still name the old root files as they were; left as the record of their time",
+    "Review notes (not blocking) left for a later story: glob-import parts, a fourth cfg(test) module parser, untested #[cfg(test)] line check, so/utils.rs and affected/output.rs names, glob_scopes long line, story-id prefix on xtask_test_only"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "files with a pointer naming a split xtask root file for an item now in a part (comments, messages, records)", "before": 46, "after": 0, "unit": "files", "measured": true}
+  ]
+}

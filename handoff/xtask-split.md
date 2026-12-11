@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: 4d0f1b3b9 (the second merge of next, 5d0a916a6;
-later commits record only this hand-off).
+Branch `task/xtask-split-3` (continues `task/xtask-split-2` and `task/xtask-split`). Code head: 59b503115 (pointer
+fixes on the second merge of next, 5d0a916a6; later commits record only this hand-off).
 
 ## What was done
 
@@ -102,30 +102,52 @@ parts (tables, emit, files: 1,382 lines, 20 long lines) are. Raw lines over 120 
 whose old parent was measured (affected 732 / 695, so 413 / 402, bench 248 / 241); 25 signature lines cross 120 only
 because of the split's `pub(super)`.
 
-## Jobs (keke, role r2)
+## Leg 4: pointers (XTASK-SPLIT-3, 59b503115; review CR-XTASK-SPLIT-2-R1 blocking 1)
 
-- On 4d0f1b3b9 (the second merge): `xtask-split-2-gate5` (direct gate, base origin/next; FULL is the train's, as xtask
-  changed: clippy, products, xtask tests and unit tests, test -p niji, layout-check, static all ok) and
-  `xtask-split-2-plants3` (`handoff/XTASK-SPLIT-2-plants.txt`, 13 plants): 13 of 13 CAUGHT.
-- SUPERSEDED: `xtask-split-2-gate4` and `xtask-split-2-plants2` (green on c91c8a1d8, before the second merge);
-  `xtask-split-2-gate3` and `xtask-split-2-plants` (green, 13 of 13 CAUGHT, on 96cbc9200, before the
-  merge); `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
-  files; stopped); leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
+Comments, messages and records that named a split root file for an item now in a part (46 files, comment and message
+text only): heap.rs `REALLOC_OWN_VALUE`, csys_deps.rs, startpair.rs, csys entry.S and scan.S, crates/ld search.rs,
+the so checks' four error hints and tag.rs's `tag_covers` hint, headers/reserved.tsv and macro-groups.tsv, three spec
+tools, check-system.sh, affected classify/reach and sweep.rs comments, xtask/tests/affected_mode.rs, and 27 records
+(D-27.76, .78, .91, .100; D-X.14, 54, 73, 117, 119, 127, 128, 142, 143, 149, 175, 176, 177, 180, 182, 186, 190, 206,
+209, 215, 216, 225; D-10.134 and D-31.14 `tests` now name `headers/tests.rs` and `so/tests.rs::getconf_names_join_the_two_tables`).
+Form: the item and the command ("`build_tag` in xtask so"), so a move inside a module cannot make it false.
+"The module doc of `xtask/src/affected.rs`" stays (the doc is in the root) with the items listed as "its items".
+Left as written: dated reports (`plan/reviews/`, `results/`, `docs/plans/CI-GATE-TREND-CAUSE.md`,
+CODE-HEALTH-BASELINE), historical facts in D-X.194 and D-X.212, and whole-module pointers whose content stayed in the
+root (the version script and profiles in so.rs, bench flags and module doc in bench.rs, `NESTED_TAGS` in headers.rs).
+The plan/07-decisions views are train-owned: the train regenerates them from the records.
+Search used (scratch, not in the tree): every `xtask/src/<m>.rs` or bare `<m>.rs` mention outside handoff/, with the
+backticked or ALL_CAPS items near it looked up in the root and its parts.
+
+## Jobs (shiki, role sh5, on 59b503115)
+
+- `xtask-split-3-gate` (direct gate, base origin/next) and `xtask-split-3-plants` (`handoff/XTASK-SPLIT-2-plants.txt`,
+  the split's 13 plants, re-run on this head): gate rc 0 (FULL is the train's: product inputs changed; the bounded
+  set ran clippy, products, static, layout-check, fuzz-check, conformance 167, xtask tests, test -p niji/-boundary/-ld/
+  -math/-rt: all ok); plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-3-plants.txt`). Precheck GREEN before the gate.
+- SUPERSEDED (older heads, keke role r2): `xtask-split-2-gate5` and `xtask-split-2-plants3` (green on 4d0f1b3b9),
+  `-gate4`/`-plants2` (c91c8a1d8), `-gate3`/`-plants` (96cbc9200), `-gate`/`-gate2` (stacked base, stopped), leg 2's
+  `xtask-split-gate2`/`xtask-split-plants2` (reds, fixed in leg 3).
 
 ## Exact next step
 
-Done: gate5 and plants3 green on 4d0f1b3b9; precheck and handback-check on the hand-back head; handed back COMPLETE.
-If next has moved on one of the five split files (affected, so, plants, bench, headers) by the time this lands, merge
-next again under ruling #10754: `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split
-file, then `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines
-(the scratch porter used here: match a hunk's old lines in exactly one part, ignoring `pub(super)`/`pub(crate)` and,
-for test hunks, a 4-space dedent; make a new item `pub(super)` when a sibling uses it). Then clippy, static (a
-record's `tests` naming the old root file must name the part), commit, push, gate and plants again.
+Done: review blocking 1 fixed; gate and plants on 59b503115. If next has moved on one of the five split files
+(affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
+`git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
+`git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
+hunk's old lines in exactly one part, ignoring `pub(super)`/`pub(crate)` and, for test hunks, a 4-space dedent; make a
+new item `pub(super)` when a sibling uses it). A comment or record that next adds naming `xtask/src/<m>.rs` for an
+item in a part gets the "`<item>` in xtask <m>" form. Then clippy, static, commit, push, gate and plants again.
 
 ## Later
 
 - Break up `bench::run` (329 lines), `so::run_so_only` (250), `plants::run_copy` (276),
   `affected::run::run_selection` (199): one function per change with its own plants.
-- Comments in moved code were not rewritten (they move with their code).
+- Comments in moved code were not rewritten to the comment rule (story ids, history); only false pointers were fixed.
+- Review CR-XTASK-SPLIT-2-R1 notes (not blocking, not done): parts are glob-import files, not boundaries;
+  `classify::test_module_file` is a fourth `#[cfg(test)] mod` parser (repo.rs `test_only_modules`, health.rs
+  `declared_test_modules`, classify `test_module_interior`): one shared parser; no unit negative or plant
+  exercises the `#[cfg(test)]` line check; names `so/utils.rs` (utility builds) and `affected/output.rs` (starts
+  with git queries); `readers::glob_scopes` 200-character line; story-id prefix on `xtask_test_only`'s doc.
 - `cargo xtask health` (and measure.py) skip a file mentioning `@generated` in its first 8 lines: headers.rs is skipped; the test should look for the marker line itself (CODE-HEALTH-TOOL).
 - Do not redo the split: the spec files and the splitter were one-off scratch tools.
