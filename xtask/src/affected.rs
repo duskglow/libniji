@@ -2208,6 +2208,7 @@ fn math_class(path: &str) -> Option<Class> {
 const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/policy.rs", &[]),
     ("xtask/src/forkalloc.rs", &[]),
+    ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant"]),
     ("xtask/src/fs_order.rs", &[]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
