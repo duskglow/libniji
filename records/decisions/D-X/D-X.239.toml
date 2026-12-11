@@ -1,0 +1,8 @@
+id = "D-X.239"
+section = "x"
+status = "active"
+story = "PRECHECK-JOB-KIND"
+date = "2026-12-11"
+body = '''
+**Precheck judges a named job by what jobrun recorded, never by the text of its label** (PRECHECK-JOB-KIND, 12-11 #10731). A label is only a name: `xtask/src/precheck.rs` keeps it as an opaque `JobLabel` (no text methods), the plants rule reads only the `jobs.tsv` kind column (a continuation naming its parent's gate `plants-timeout-pressure-gate3` was red because the label held "plants"), and a baseline is told by its tested record instead of the words `before`/`base`/`baseline`/`pre`: the role held exactly the merge base (`head` = `merge_base`) from a clean tree, and its kind is neither `gate` nor `plants` (those prove the change, so they must test it). Why: a label rule misjudges any name that happens to hold the word, both ways (a baseline count named `-ref` was red as stale; a job named `-hbc-pre-` was exempt from the content check); the record says what the job ran. The dispatcher's hand-back check keeps its own label rule (`_BASELINE_LABEL`) until it takes the same one.
+'''
