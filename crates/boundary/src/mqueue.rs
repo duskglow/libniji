@@ -48,7 +48,6 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MqAttr, SigEvent, Timespec, AF_NETLINK, CLOCK_MONOTONIC, NETLINK_ROUTE, O_CREAT, SIGEV_THREAD, SOCK_CLOEXEC, SOCK_RAW};
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;

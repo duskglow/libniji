@@ -38,7 +38,6 @@ use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, SeqCst}};
 use niji_kernel::errno::{Errno, KResult};
 use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::futex::{self, Scope};
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::sys::CSys;

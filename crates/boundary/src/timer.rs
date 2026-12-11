@@ -104,7 +104,6 @@ use niji_kernel::uapi::{
     SIGEV_NONE, SIGEV_THREAD, TFD_CLOEXEC, TFD_NONBLOCK, TIMER_ABSTIME,
 };
 use niji_legacy::pthread_compat::ATTR_WORDS;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::Attr;
 
 use crate::diag::{self, Topic};

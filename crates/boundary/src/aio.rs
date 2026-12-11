@@ -148,7 +148,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, EFD_CLOEXEC, EFD_NONBLOCK, O_DSYNC, O_NONBLOCK, O_SYNC, S_IFBLK, S_IFMT, S_IFREG, SIGEV_NONE, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::futex::{self, Clock, Scope};
-use niji_rt::sync::{MutexGuard, RawCondvar, RawMutex};
+use niji_rt::sync::{MutexGuard, RawCondvar};
 use niji_rt::thread::Attr;
 
 use crate::sys::{CSys, CP};

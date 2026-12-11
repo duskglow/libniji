@@ -43,7 +43,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigEvent, SigInfo, Timespec, CLOCK_MONOTONIC, SIGEV_SIGNAL, SIGEV_THREAD};
 use niji_rt::chunks::Chunks;
 use niji_rt::futex::{self, Clock, Scope};
-use niji_rt::sync::{RawCondvar, RawMutex};
+use niji_rt::sync::RawCondvar;
 use niji_rt::thread::Attr;
 
 use crate::conv;

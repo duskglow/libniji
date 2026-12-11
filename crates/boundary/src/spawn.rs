@@ -46,7 +46,6 @@ use niji_kernel::sys::{Disposition, Sys};
 use niji_kernel::uapi::{KSigAction, SigSet, MAP_ANONYMOUS, MAP_PRIVATE, MAP_SHARED, MAP_STACK, O_CLOEXEC, O_RDONLY, O_RDWR, PROT_READ, PROT_WRITE, RLIMIT_NOFILE, SIGCHLD, SIGINT, SIGKILL, SIGQUIT};
 use niji_legacy::spawn_compat::CFileActions;
 use niji_rt::futex::Scope;
-use niji_rt::sync::RawMutex;
 
 use crate::raw::{self, Spawned};
 use crate::sys::{CSys, CP};
