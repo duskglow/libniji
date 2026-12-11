@@ -66,13 +66,14 @@ leg-2 head by the rule above); `bench/tests.rs` an xtask tool module (unchanged)
 
 - `xtask-split-2-plants` on 96cbc9200: `handoff/XTASK-SPLIT-2-plants.txt`, 13 of 13 CAUGHT (the 10 of leg 2 with
   the two commands fixed, plus 3 for `test_module_file`). More than 8: each is a separate rule the split touched.
-- `xtask-split-2-gate3` on 96cbc9200, base origin/next (the whole split, not only this leg): see the report.
+- `xtask-split-2-gate3` on 96cbc9200, base origin/next (all 76 changed files of the split): green, every step ok
+  (FULL is the train's: xtask sources escalate; the direct set ran clippy, so, xtask tests, niji, layout-check, static).
 - SUPERSEDED: `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
   files; stopped), leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
 
 ## Exact next step
 
-If gate3 is green: hand back COMPLETE. A red in a direct test: fix it in the split's terms (module, not file).
+None for the split: it should land. Then the items under Later, one per story.
 
 ## Later
 
