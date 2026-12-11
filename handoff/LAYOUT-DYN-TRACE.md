@@ -2,7 +2,8 @@
 
 Branch `task/layout-dyn-trace-3` (continues `task/layout-dyn-trace-2`). Its base HOT-TRACER-INT3-2 landed, so
 origin/next is merged in (coordinator ruling #10736): pre-merge head ed6f6088f, merge af8eb7098 (next ec7e27b3f),
-then the fixes on top. Role shiki:~/w/sh5. Scripts: `~/work/LAYOUT-DYN-TRACE-3/` on shiki (headbuild.sh,
+the fixes, then a second merge of next 5d0a916a6 (2b02f97b8: GETOPT-STATE-SO-PAGE's
+so-only `.data1` entries, D-X.226, now in `prepare_libc_so_input`, so the relink has them too). Role shiki:~/w/sh5. Scripts: `~/work/LAYOUT-DYN-TRACE-3/` on shiki (headbuild.sh,
 basecounts.sh, tools/measure.sh, tools/pages.sh + pages.py: present 64 KiB windows per mapping at exit_group).
 
 ## Design (in force; D-X.229)
@@ -22,10 +23,10 @@ other (review CR-LAYOUT-DYN-TRACE-2-R1, blocking 1). `check_so_plan` then holds 
   merged tree's counts (note 3).
 - Plants (handoff/LAYOUT-DYN-TRACE-3-plants.txt): 2 of 2 caught. `relink-without-data-move` puts back the old
   relink input step; `check_relocated_data` refuses `..libc.so.6.tmp.tmp` (the relink's output).
-- Counts, head vs next ec7e27b3f, full profile, shiki, median of 11 (every run equal), loader proved per row:
-  faults down in 17 of 23 rows (empty dynamic main 50 -> 48, ls /usr 116 -> 111, gzip 74 -> 71, sort 223 -> 219,
-  bash -c 173 -> 171, printf 92 -> 90), equal in 4, **+1 in diff --version (103 -> 104) and make --version
-  (135 -> 136)**. Instructions -6 to +1. The pre-merge pair (keke, last leg) had no row worse.
+- Counts, head 2b02f97b8 vs next 5d0a916a6, full profile, shiki, median of 11 (every run equal), loader proved per row:
+  faults down in 17 of 23 rows (empty dynamic main 50 -> 48, ls /usr 114 -> 109, gzip 72 -> 69, sort 221 -> 217,
+  bash -c 174 -> 172, printf 92 -> 90), equal in 4, **+1 in diff --version (101 -> 102) and make --version
+  (133 -> 134)**, net -27. Instructions -5 to +1. The first merge (next ec7e27b3f) gave the same pattern. The pre-merge pair (keke, last leg) had no row worse.
 - Cause of the two +1 rows (pages.sh): the group region's text windows are the same count on both sides (8). The
   cold text no trace runs spans one more 64 KiB window (diff 9 -> 10, make 13 -> 14), because the group grew by about
   a window and moved the cold code. Data and read-only windows are identical. RULING NEEDED in the hand-back.

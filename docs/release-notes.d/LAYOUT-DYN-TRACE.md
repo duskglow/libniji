@@ -7,7 +7,7 @@ section: changes
   start-up code libc.so.6 already grouped from the static traces. libc.a's layout is unchanged. The build
   checks that the published libc.so.6 holds the layout it was planned with and every traced function
   (D-X.229). Measured on a Haswell-EP host (page faults per start, programs started by libniji's loader,
-  against the same build without this change): an empty dynamic program 50 -> 48, `ls /usr` 116 -> 111,
-  `gzip --version` 74 -> 71, `sort --version` 223 -> 219; 17 of 23 measured programs take fewer, 4 the same,
+  against the same build without this change): an empty dynamic program 50 -> 48, `ls /usr` 114 -> 109,
+  `gzip --version` 72 -> 69, `sort --version` 221 -> 217; 17 of 23 measured programs take fewer, 4 the same,
   and `diff --version` and `make --version` one more each (code outside the start-up group that no trace runs
   moved by one window).
