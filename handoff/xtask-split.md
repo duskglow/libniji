@@ -143,7 +143,7 @@ stories' dated records).
 ## Jobs (mei, role s4, on 08205663f)
 
 - `xtask-split-4-gate2` (direct gate, base origin/next) and `xtask-split-4-plants2` (`handoff/XTASK-SPLIT-2-plants.txt`,
-  the split's 13 plants): plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); gate: see the hand-back.
+  the split's 13 plants): plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); gate rc 0, 26 steps ok (FULL is the train's; bounded set as before plus niji-products; one near-edge WARN: init_dynamic_start_system_calls 5 of 5).
 - One intermittent xtask unit failure while checking the merge (1 of 7 runs, load 55-67):
   `plants::tests::every_build_of_a_run_gets_one_build_tag`, "warm run 1": copy 1 found warm copy-1's lock "busy",
   went cold with another build tag, so copy 2 could not restore its baseline. Likely cause (not proven): `Warm`
