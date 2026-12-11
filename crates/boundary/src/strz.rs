@@ -1098,13 +1098,20 @@ impl<'a, T: Scanned> ZText<'a, T> {
         self.units(0)
     }
 
-    /// The cursor at the text's start, nothing known, lending windows from the start with no head
-    /// read unit by unit: for an engine that reads past [`HEAD`] units on almost every call (a
-    /// date), where the head would cost those reads on top of the scanner's call. Every field is
-    /// a constant here, so the engine's first look folds to one scanner call.
+    /// The cursor at the text's start with its first window learnt (to the end of the aligned
+    /// 64-byte group holding the start, or the whole text if it ends there) and no head read
+    /// unit by unit: for an engine that reads past [`HEAD`] units on almost every call (a date),
+    /// where the head would cost those reads, and the out-of-line step a call, on top of the
+    /// scanner's.
+    // UNSAFE(slice): the scanner reads the text's first group.
+    #[allow(unsafe_code)]
     #[inline(always)]
-    pub fn without_head(self) -> Self {
-        ZText { p: self.p, known: 0, pos: 0, head: 0, ended: false, text: core::marker::PhantomData }
+    pub fn first_window(self) -> Self {
+        let limit = (group_rest(self.p) / size_of::<T>()).max(1);
+        // UNSAFE(slice) SAFETY: `p` is the text's start (the constructor's contract): non-NULL
+        // and readable through its terminator; the scanner reads at most `limit` units from it.
+        let known = unsafe { T::len_at(self.p, limit) };
+        ZText { p: self.p, known, pos: 0, head: 0, ended: known < limit, text: core::marker::PhantomData }
     }
 }
 
@@ -1119,6 +1126,13 @@ impl<'a, T: Scanned> ZText<'a, T> {
 unsafe fn read_unit<T: Scanned>(p: *const T, i: usize) -> T {
     // UNSAFE(slice) SAFETY: the function's contract.
     unsafe { p.wrapping_add(i).read_unaligned() }
+}
+
+/// The bytes from `p` to the end of its aligned 64-byte group (1 to 64): a [`ZText`]'s first
+/// window, which reads nothing past the group holding the terminator.
+#[inline(always)]
+fn group_rest<T>(p: *const T) -> usize {
+    64 - (p.addr() & 63)
 }
 
 /// [`ZText`]'s reads past the `have` units known: up to `limit` more units (`None`: to `head`
@@ -1146,7 +1160,7 @@ unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Opt
     }
     let unit = size_of::<T>();
     let bytes = if have * unit < 64 {
-        64 - (p.wrapping_add(have).addr() & 63)
+        group_rest(p.wrapping_add(have))
     } else {
         (have * unit).checked_next_power_of_two().unwrap_or(4096).clamp(64, 4096)
     };
@@ -2762,5 +2776,24 @@ mod tests {
         // UNSAFE(slice) SAFETY: `bytes` is NUL-terminated and outlives the cursor.
         let mut t = unsafe { byte_text(bytes.as_ptr().cast()) }.unwrap();
         grows_by_doubling(&mut t, N, "bytes");
+    }
+
+    #[test]
+    // UNSAFE(slice): the cursors read C text; the test hands them zero-terminated buffers.
+    #[allow(unsafe_code)]
+    fn a_first_window_ends_at_its_group_or_the_text_end() {
+        // Clauses: no spec clause (D-4.74: a cursor's first window ends at the end of the aligned
+        // 64-byte group holding the text's start, so a parse of a short head never reads the tail).
+        for len in [0usize, 5, 63, 64, 130] {
+            for off in 0..64 {
+                let mut b = vec![b'x'; 256];
+                b[off + len] = 0;
+                let p = b[off..].as_ptr();
+                // UNSAFE(slice) SAFETY: `b` is NUL-terminated after `off` and outlives the cursor.
+                let t = unsafe { byte_text(p.cast()) }.unwrap().first_window();
+                let rest = 64 - (p.addr() & 63);
+                assert_eq!((t.known().len(), t.ended()), (len.min(rest), len < rest), "a text of {len} bytes, {rest} to its group's end: first window");
+            }
+        }
     }
 }

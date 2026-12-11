@@ -188,7 +188,7 @@ pub fn wcsftime(buf: KResult<&mut [i32]>, fmt: KResult<&[i32]>, tm: Option<&stru
 /// in `tm`.
 pub fn strptime(base: usize, text: KResult<strz::ZText<'_, u8>>, fmt: KResult<&[u8]>, tm: Option<&mut struct_tm>, loc: &Locale) -> KResult<usize> {
     let (text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
-    let mut text = text.without_head();
+    let mut text = text.first_window();
     let Some(p) = parse::strptime(&mut text, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
     let set = |dst: &mut i32, v: Option<i32>| {
         if let Some(v) = v {
