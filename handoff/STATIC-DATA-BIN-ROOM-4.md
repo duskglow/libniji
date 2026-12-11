@@ -39,8 +39,8 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 
 ## Jobs (mei)
 
-* Final code head 3baa69131 (leg 2): `static-data-bin-room-4-gate3` (affected --run) and
-  `static-data-bin-room-4-plants3` (the plants file, 6 plants: the 4 below plus spawn/syslog-mark-missing).
+* Code head 3baa69131 (leg 2): `static-data-bin-room-4-gate3` (affected --run, green) and
+  `static-data-bin-room-4-plants3` (rc 1: 5 CAUGHT, spawn-mark-missing SURVIVED; see the exact next step).
 * Earlier code head 6afe896c7: `static-data-bin-room-4-gate2` (affected --run, green; holds the FORK_MT bounds),
   `static-data-bin-room-4-plants2` (handoff/STATIC-DATA-BIN-ROOM-4-plants.txt, 4 of 4 CAUGHT).
 * Counts (SUPERSEDED as jobs, rc 1: the clusters test panicked on the bounds table row spacing after printing every
@@ -74,6 +74,13 @@ placement (#10690).
 
 ## Exact next step
 
-If `static-data-bin-room-4-gate3` and `-plants3` (3baa69131) are green: the two remaining #498 tests above (thread
+**Leg 2 ended with gate3 green and plants3 rc 1: `spawn-mark-missing` SURVIVED** (5 CAUGHT, syslog included). Why:
+without the reset, the child inherits SHELL_USERS 1, so its own `system()` counts 1 -> 2 -> 1, never saves or
+restores, and SIGINT ends as it began (as on the reference). Fix first: in the child, install a SIGINT handler that
+sets a flag, then `system("kill -INT $PPID; exit 3")`; with the reset, `system()` ignores SIGINT meanwhile (flag
+unset); without it nothing is ignored (flag set). Probe the reference's child first (`spawn_phase` alone, as leg 2
+did with a sed-made `main` in mei:~/work/STATIC-DATA-BIN-ROOM-4/probe). Then rerun plants and gate on the new head.
+
+Then: the two remaining #498 tests above (thread
 caches, stacks), each with a missing-mark plant (`ResetLock::new(0)` or the `mark_used` call removed), run through
 `cargo xtask affected --only conformance:s18_fork_reset --with-exports --run`, then re-gate and re-plant.
