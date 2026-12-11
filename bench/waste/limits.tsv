@@ -3,14 +3,14 @@
 # lock<TAB>row<TAB>locked operations per call
 # run<TAB>row<TAB>instructions per unit (a parse of a run of T units, T = 4000 to T = 100000; above it: faster than linear)
 # norow<TAB>export<TAB>reason (an export holding a reader call that has no tail row)
-tail	a64l	322	a64l
-tail	atof	130	atof
+tail	a64l	18	a64l
+tail	atof	74	atof
 tail	atoi	1	atoi
 tail	atol	1	atol
-tail	ether_aton	318	ether_aton
+tail	ether_aton	5	ether_aton
 tail	fnmatch_fail0	318	fnmatch
-tail	inet_addr	318	inet_addr
-tail	inet_aton	318	inet_aton
+tail	inet_addr	5	inet_addr
+tail	inet_aton	5	inet_aton
 tail	snprintf_big_fmt_tail	24751	-
 tail	snprintf_fmt_tail	24377	-
 tail	sscanf_d	0	-
@@ -25,14 +25,14 @@ tail	strptime	320	strptime,strptime_l
 tail	strsep	318	strsep
 tail	strspn	318	strspn
 tail	strstr	0	-
-tail	strtod	130	-
-tail	strtof	127	-
+tail	strtod	74	-
+tail	strtof	74	-
 tail	strtoimax	1	-
 tail	strtok_r	318	__strtok_r,strtok_r
 tail	strtol	1	-
-tail	strtoul	326	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
-tail	strtoul_hex	326	-
-tail	strtoull	326	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
+tail	strtoul	16	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
+tail	strtoul_hex	16	-
+tail	strtoull	16	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
 tail	strverscmp_diff0	636	__strverscmp,strverscmp
 tail	wcschr	24000	wcschr
 tail	wcscmp_diff0	40000	wcscmp

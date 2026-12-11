@@ -117,7 +117,6 @@ pub fn l64a(n: i64, out: &mut [u8; 6]) -> usize {
 
 /// The value of `u` in [`RADIX64`]: `./`, digits, upper case, lower case are runs of it.
 #[inline(always)]
-#[inline(always)]
 fn radix64_value(u: u32) -> Option<u32> {
     let d = match u {
         0x2e..=0x39 => u.wrapping_sub(0x2e),
