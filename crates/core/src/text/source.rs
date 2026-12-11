@@ -102,9 +102,14 @@ pub trait Source {
     #[inline(always)]
     fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
         let start = self.taken();
+        let b = u64::from(base);
         self.seek(&mut |u: Self::Unit| match digit_of(Some(u.as_code()), base) {
             Some(d) => {
-                accumulate(mag, over, base, d);
+                if *mag < SAFE {
+                    *mag = mag.wrapping_mul(b).wrapping_add(u64::from(d));
+                } else {
+                    accumulate(mag, over, base, d);
+                }
                 false
             }
             None => true,
@@ -113,7 +118,11 @@ pub trait Source {
     }
 }
 
-/// Where [`Source::seek`] stops: a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
+/// Below this magnitude `mag * base + digit` fits in a `u64` for every base up to 36
+/// (36 * 2^58 < 2^64): [`Source::digits`] multiplies and adds without an overflow check there.
+const SAFE: u64 = 1 << 58;
+
+/// Where [`Source::seek`] stops:a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
 pub trait Stop<T> {
     /// Whether the search stops at `u` (called once per unit, in order).
     fn stop(&mut self, u: T) -> bool;
@@ -527,6 +536,37 @@ mod tests {
         assert_eq!(t.taken(), 4000);
         let mut t = drip(&long, 16);
         assert_eq!(t.rest().len(), 4000, "the rest is the whole text, read once");
+    }
+
+    #[test]
+    fn the_digit_run_saturates_at_the_top_of_every_base() {
+        const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+        // Clauses: §8 strtoul (a value out of range saturates at ULONG_MAX); no spec clause for
+        // the unchecked multiply-add below `SAFE`: u64::MAX in each base fits, and the same text
+        // with a larger last digit overflows, so the bound is right at every base's edge.
+        for base in 2..=36u32 {
+            let mut text = Vec::new();
+            let mut v = u64::MAX;
+            while v > 0 {
+                text.push(DIGITS[usize::try_from(v % u64::from(base)).unwrap()]);
+                v /= u64::from(base);
+            }
+            text.reverse();
+            let (mut mag, mut over) = (0u64, false);
+            let n = Known::new(&text[..]).digits(base, &mut mag, &mut over);
+            assert_eq!((n, mag, over), (text.len(), u64::MAX, false), "base {base}");
+            let last = text.len() - 1;
+            if text[last] != DIGITS[usize::try_from(base - 1).unwrap()] {
+                text[last] = DIGITS[usize::try_from(base - 1).unwrap()];
+                let (mut mag, mut over) = (0u64, false);
+                Known::new(&text[..]).digits(base, &mut mag, &mut over);
+                assert_eq!((mag, over), (u64::MAX, true), "base {base} past the top");
+            }
+            text.push(b'0');
+            let (mut mag, mut over) = (0u64, false);
+            Known::new(&text[..]).digits(base, &mut mag, &mut over);
+            assert_eq!((mag, over), (u64::MAX, true), "base {base}, one digit more");
+        }
     }
 
     #[test]

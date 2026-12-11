@@ -13,6 +13,7 @@ use niji::text::{Known, Source};
 /// A number of the numbers-and-dots notation (`inet(3)`) at the cursor: `0x`/`0X` and
 /// hexadecimal digits, `0` and octal digits, or decimal digits. Its value (`None` beyond 32
 /// bits). Each unit is taken only once it continues the number.
+#[inline(always)]
 fn number<C: Source + ?Sized>(c: &mut C) -> Option<u64> {
     let byte = |u: Option<u32>| u.and_then(|x| u8::try_from(x).ok());
     let base = match byte(c.peek())? {
@@ -47,6 +48,7 @@ fn number<C: Source + ?Sized>(c: &mut C) -> Option<u64> {
 
 /// The parts of a numbers-and-dots text at the cursor (at most four); the cursor stops after
 /// the last part.
+#[inline(always)]
 fn parts<C: Source + ?Sized>(c: &mut C) -> Option<([u64; 4], usize)> {
     let mut v = [0u64; 4];
     let mut n = 0usize;
@@ -70,6 +72,7 @@ fn parts<C: Source + ?Sized>(c: &mut C) -> Option<([u64; 4], usize)> {
 /// Kept by decision (D-15.2): the reference accepts the address field of a longer line, callers
 /// may rely on it, and the contract's leniency is the function's purpose; the strict form is
 /// `inet_pton`'s.
+#[inline(always)]
 pub fn aton<C: Source + ?Sized>(c: &mut C) -> Option<u32> {
     let (v, n) = parts(c)?;
     if c.peek().is_some_and(|u| u8::try_from(u).map_or(true, |b| !is_space(b))) {

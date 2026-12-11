@@ -117,6 +117,7 @@ pub fn l64a(n: i64, out: &mut [u8; 6]) -> usize {
 
 /// The value of `u` in [`RADIX64`]: `./`, digits, upper case, lower case are runs of it.
 #[inline(always)]
+#[inline(always)]
 fn radix64_value(u: u32) -> Option<u32> {
     let d = match u {
         0x2e..=0x39 => u.wrapping_sub(0x2e),
@@ -130,6 +131,7 @@ fn radix64_value(u: u32) -> Option<u32> {
 /// `a64l`: the value of up to six radix-64 digits (least significant first) at the cursor,
 /// stopping at the first unit outside the alphabet; the 32-bit result is sign-extended. Only the
 /// units the value needs are read.
+#[inline(always)]
 pub fn a64l<C: Source + ?Sized>(c: &mut C) -> i64 {
     let mut v: u32 = 0;
     for shift in [0u32, 6, 12, 18, 24, 30] {

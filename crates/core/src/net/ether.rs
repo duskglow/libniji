@@ -38,6 +38,7 @@ pub fn parse(text: &[u8]) -> Parsed {
 
 /// Read an address at the cursor; each unit is taken only once it continues the address, so
 /// the cursor stops after it (`end`: the units taken).
+#[inline(always)]
 pub fn read<C: Source + ?Sized>(c: &mut C) -> Parsed {
     let byte = |u: Option<u32>| u.and_then(|x| u8::try_from(x).ok());
     let start = c.taken();
