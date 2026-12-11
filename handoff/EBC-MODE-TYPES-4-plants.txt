@@ -5,3 +5,7 @@
 bool-trade-dirtree | crates/boundary/src/dirtree.rs | perl:s/    if crate::thread::alone\(\) \{ None \} else \{ Some\(m\.lock\(&CSys\)\) \}\n\}/    lock_unless(m, true)\n}\n\nfn lock_unless(m: &RawMutex, alone: bool) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {\n    if alone { None } else { Some(m.lock(&CSys)) }\n}/ | cargo check -p niji-boundary && cargo xtask mode-reads | msg:crates/boundary/src/dirtree\.rs:[0-9]+: alone: bool \(the mode claimed without a read\)
 assume-trade-thread | crates/boundary/src/thread.rs | perl:s/(pub\(crate\) fn serialized<T>\(f: impl FnOnce\(\) -> T\) -> T \{\n)    if alone\(\) \{/$1    let _m = niji_rt::thread::mode::Alone::assume();\n    if true {/ | cargo check -p niji-boundary && cargo xtask mode-reads | msg:crates/boundary/src/thread\.rs:[0-9]+: Alone::assume\( \(the mode claimed without a read\)
 claims-baselined | xtask/src/mode_reads.rs | lit:        if !claimed.is_empty() { ==>         if found.len() + claimed.len() > allowed { | cargo test -p xtask --bin xtask -- mode_reads::tests | msg:mode_reads::tests::a_baselined_file_cannot_trade_a_read_for_a_claim \.\.\. FAILED
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# bool-trade-dirtree: CAUGHT, caught by no test the log names
+# assume-trade-thread: CAUGHT, caught by no test the log names
+# claims-baselined: CAUGHT, caught by xtask mode_reads::tests::a_baselined_file_cannot_trade_a_read_for_a_claim
