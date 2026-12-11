@@ -180,6 +180,8 @@ static const char *const names[] = {
 };
 #define NAMES ((long)(sizeof names / sizeof names[0]))
 static char paths[NAMES][96];
+/* A conversion then a run of literal text (a log line): "%d" then 200 or 4000 bytes. */
+static char lit_fmt200[2 + 200 + 1], lit_fmt4000[2 + 4000 + 1];
 
 /* 256 lines of logs, configuration and code, 40-100 bytes each. */
 #define LINES 256
@@ -205,6 +207,14 @@ static char eq_a[] = "abcdefghijklmno", eq_b[] = "abcdefghijklmno";
 
 static void make_inputs(void)
 {
+    lit_fmt200[0] = lit_fmt4000[0] = '%';
+    lit_fmt200[1] = lit_fmt4000[1] = 'd';
+    for (int i = 0; i < 4000; i++) {
+        char c = " request served from cache, status ok"[i % 37];
+        if (i < 200)
+            lit_fmt200[2 + i] = c;
+        lit_fmt4000[2 + i] = c;
+    }
     for (long i = 0; i < NAMES; i++)
         snprintf(paths[i], sizeof paths[i], "%s/%s", i % 3 == 0 ? "src/lib" : i % 3 == 1 ? "doc" : "src", names[i]);
     for (int i = 0; i < LINES; i++) {
@@ -712,6 +722,8 @@ int main(int argc, char **argv)
     MEASURE("snprintf_s_path", 500000, snprintf_fn(buf, sizeof buf, "%s", paths[i % NAMES]));
     MEASURE("snprintf_s_d_colon", 250000, snprintf_fn(buf, sizeof buf, "%s:%d: %s", "main.c", (int)i & 1023, "error"));
     MEASURE("snprintf_ls_line", 125000, ls_line(buf, sizeof buf, i));
+    MEASURE("snprintf_lit200", 250000, snprintf_fn(buf, sizeof buf, lit_fmt200, (int)i));
+    MEASURE("snprintf_lit4000", 50000, snprintf_fn(buf, sizeof buf, lit_fmt4000, (int)i));
     /* ls -l (coreutils, fortified): mode and link count column, "%s %*s " */
     MEASURE("sprintf_chk_ls_nlink", 500000, sprintf_chk_fn(buf, 1, sizeof buf, "%s %*s ", "-rw-r--r--", 2, (i & 1) ? "1" : "12"));
     MEASURE("snprintf_mixed", 125000, snprintf_fn(buf, sizeof buf, "%s=%d (%5.2f) %x", "key", (int)i, (double)i * 0.25, (unsigned)i));
