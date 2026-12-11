@@ -2,7 +2,7 @@
   "task": "LAYOUT-DYN-TRACE-3",
   "result": "review blocking 1 fixed: both libc.so.6 links share one input step (weaken + D-X.224 .data1 move) and one check sequence; next merged; head vs next: faults down in 17 of 23 rows (empty dynamic main 50->48, ls /usr 116->111), equal in 4, +1 in diff/make --version (cold code moved one window; RULING NEEDED)",
   "branch": "task/layout-dyn-trace-3",
-  "head": null,
+  "head": "c1deb370b",
   "jobs": [
     {"host": "shiki", "label": "layout-dyn-trace-3-gate"},
     {"host": "shiki", "label": "layout-dyn-trace-3-plants2"},
