@@ -1,0 +1,24 @@
+{
+  "task": "DYLINT-MEASURE-SITES-2",
+  "result": "measure-sites lint proved row for row against the text scanner on keke: merge base 428 rows equal (line too), the 15 macro-body `?` rows are exactly 30 generated functions, 0 unexplained; on current next the lint misses 2 ZText::whole uses (needs a merge plus that reader); landing needs listed; nothing installed elsewhere",
+  "branch": "task/dylint-measure-sites-2",
+  "head": "c7c34014c",
+  "jobs": [
+    {"host": "keke", "label": "dylint-measure-sites-2-rfr1"},
+    {"host": "keke", "label": "dylint-measure-sites-2-rfr1-cmp"}
+  ],
+  "rulings": [
+    {"item": "#11319: install cargo-dylint/dylint-link 6.5.0 and nightly-2026-10-01 (rustc-dev, llvm-tools) on every host that runs `cargo xtask static` (CI train mei; gate roles on mei and shiki; kanon when back; keke has them): about 1.5 GB per host plus 245 MB per role, and the train pays about 100 s warm / 206 s cold for measure-sites instead of 1 s", "recommendation": "decide with the open gate-time trend alerts in view; if yes, install on mei and shiki, then merge next into the branch and add ZText::whole to the lint before landing"},
+    {"item": "Next moved under the branch (17989f56e adds the reader ZText::whole); landing needs a merge of next into the branch, which this brief did not name (flag #11327)", "recommendation": "do the merge and the reader in the landing leg, after #11319"}
+  ],
+  "informational": [
+    "Step 0 on mei:~/w/s3 at c7c34014c: clippy clean; static red only at measure-sites because mei has no cargo-dylint (the designed message naming the install command)",
+    "The D-X.231/235/240/241 collisions came from the generated decision table, which c7c34014c already restored to the merge base's view; D-X.247 is reserved for this chain and not on next: nothing to renumber",
+    "libresolv, ld and localedef configurations add no site today (default 453; runtime +4, libm +1); dropping them would save about 60 s per lint run but loses by-construction coverage of code only those products compile"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "row-for-row agreement of the lint with the text scanner on the merge base (rows equal on file, function, reader and line; the rest is the 15 `?` rows named as 30 functions, 0 unexplained)", "before": 443, "after": 458, "unit": "sites (text scanner -> lint)", "measured": true},
+    {"kind": "cost", "what": "cargo xtask measure-sites cold in a fresh tree (lint library build + 6 configurations) vs the text scanner", "before": 1.0, "after": 206.4, "unit": "s wall", "measured": true}
+  ]
+}

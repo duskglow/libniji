@@ -1,46 +1,55 @@
-# DYLINT-MEASURE-SITES handoff
+# DYLINT-MEASURE-SITES handoff (leg 2: DYLINT-MEASURE-SITES-2)
 
-Branch `task/dylint-measure-sites`; code head ccaa560fa (later commits: this note and the report). Role keke:~/w/r2.
-Jobs on the final head: keke dylint-measure-sites-gate3 (direct gate, green: 913 tests, clippy, static),
-dylint-measure-sites-plants3 (7 plants; was running at hand-back). Superseded: -gate2 (clippy collapsible_if, fixed),
--plants2 (old head; ended), -gate/-plants/-try3 (older tree; ended).
+Branch `task/dylint-measure-sites-2` (= `task/dylint-measure-sites` + this note and the report); code head c7c34014c
+(merge base 3a05e4b2b). Status: INCOMPLETE by design: nothing that needs the tool lands until the owner rules (#11319).
 
-## Done
-- `tools/lints/measure_sites`: dylint late lint (nightly-2026-10-01 + rustc-dev; cargo-dylint/dylint-link 6.5.0,
-  pinned in docs/toolchain.md section 9), `Cargo.lock` committed. One warning per reader use resolved to its
-  definition (path expressions and method calls, so `use .. as`, function pointers and macro bodies count), message
-  `measure-site|func|export|kind|written-at`. Exempt: uncompiled code and the arm of a false `if cfg!(..)`. Fixture
-  crate `tools/lints/measure_sites/fixture`.
-- `xtask/src/site_lint.rs`: runs the lint for the default configuration and each product manifest's niji-boundary
-  features (runtime, libm, libresolv, ld, localedef), takes the union and stores it in
-  `target/site-lint/<lint>.<key16>.result`. The key covers the boundary sources (minus tests/examples/benches), the
-  lint dir, the product manifests, Cargo.lock, Cargo.toml and the cargo-dylint version. `NIJI_SITE_LINT_CACHE=0` or
-  `NIJI_TRAIN` always runs the lint.
-- `waste.rs`: text scanner retired; `sites_of`/`tree_sites` read the lint. Multiset match, SITES reasons, exemptions
-  and tail-row completeness kept. measure-sites.tsv: the 15 `?` macro-body rows became 30, one per generated
-  function. limits.tsv: 26 `norow` lines for the macro-body exports.
-- D-X.247 lives in records/decisions/D-X/D-X.247.toml; the tracked table is train-owned (records-gen).
-- DYLINT_TOML cause (ours): `crates/Cargo.toml` lacked charmaps, collate-root and products in `exclude`. Fixed, and
-  the remap.rs test now checks that every crate is listed. No DYLINT_TOML needed. D-X.247.
+## Decisions in force
+- D-X.247 (records/decisions/D-X/D-X.247.toml), reserved for this chain, not defined on next. The D-X.231/235/240/241
+  collisions of the last hand-back came from the generated decision table; c7c34014c left it at the merge base's view
+  (`git diff 3a05e4b2b HEAD -- plan/07-decisions` is empty). Nothing to renumber.
 
-## Measured (keke, job dylint-measure-sites-try4, RAM copy of the role at 8a6689236; the final head adds only two
-clippy let-chains, the decision record and the plants regexes)
-- `cargo xtask measure-sites`: cold 221 s (lint library build + 6 configurations), stored 0.85 s, warm (one
-  boundary file changed) 102 s, restored 0.8 s; 458 reader uses, all matched (base text check: 443; +15 = the
-  `?` rows split per function). Base text check on 3a05e4b2b: 1.25 s / 0.99 s.
-- Tests site_lint/waste/remap product: 15 passed.
+## Step 0 (mei:~/w/s3, head c7c34014c)
+clippy clean. static red only at measure-sites: "cargo-dylint 6.5.0 is needed (found: none); install it: ..." (mei has
+no cargo-dylint; the designed message). Every other static check green.
 
-## Open
-- RULING NEEDED (infra): every host that runs `cargo xtask static` (CI train, gate hosts) needs cargo-dylint 6.5.0
-  plus nightly-2026-10-01 rustc-dev, or measure-sites is red there (by design, with the install command). The host
-  tool list is in liella-ops (read-only here).
-- Cost: a boundary change costs ~100 s of precheck instead of ~1 s (6 configurations checked one after another in
-  one build dir). Next step if this matters: parallel configurations in separate build dirs, or fewer configurations
-  (the extra sites come only from runtime and libm).
-- Coordinator spike (analysis only): memo-sites `static`/`type` kinds are name rules, which clippy's
-  disallowed-types cannot express. `once` is type-based and could be expressed, but its allow-list would be an
-  in-source `#[expect]`. Recommendation: move memo-sites as a whole onto this dylint family (one record format,
-  one TSV allow-list).
+## Row-for-row proof (keke, jobs dylint-measure-sites-2-rfr1 + -rfr1-cmp; RAM trees from keke's source mirrors)
+Method: each tool lists every site it finds when measure-sites runs with an emptied measure-sites.tsv (every site is
+then "no reason line"); the lint also ran directly per configuration (`cargo dylint --path ... -p niji-boundary`).
+The branch files on keke were sha256-checked against c7c34014c. Scripts: keke ~/work/DYLINT-MEASURE-SITES-2/.
+- Real checks, TSV as committed: base text 443 (1.0 s), branch lint 458 (cold 206 s), next text 443 (0.9 s): all green.
+- xtask's lint view = the direct union over the 6 configurations: 458 = 458, no row differs.
+- A, merge-base boundary: text 443 vs lint 458. 428 rows equal on file, function, reader AND line. The 15 text rows
+  with function `?` (s16_nameservices.rs macro bodies: 13 strz, 2 strz_opt) are exactly 30 lint rows: each `?` row
+  is 2 generated functions at its written-at line (`res_query`/`__res_query`, ... `dn_comp`/`__dn_comp`). Unexplained: 0.
+- B, current next (78e90c659), the branch's lint unchanged: text 443 vs lint 456. Same 15 -> 30, plus 2 text-only
+  rows: `wcsstr` and `wcswcs` (s04_strings.rs) read the needle with `ZText::whole` (17989f56e, after the merge base),
+  a reader the branch's lint does not know. Nothing else differs.
+- Per configuration: default 453; `runtime` adds 4 (publish, exec_stacks_at_start, start x2), `libm` adds 1
+  (env_value_text); libresolv, ld, localedef add none today. Direct runs: first configuration 108-110 s (lint library
+  and dependencies), each further one 18-23 s.
 
-## Next step
-Land after the train's FULL gate; then the memo-sites port onto the lint family (a new story).
+## What landing needs (owner ruling #11319 open)
+- Hosts that run `cargo xtask static`: CI train (ci_host mei; ci_host:B kanon, lent), gate roles on keke (9, has the
+  tools), mei (4), shiki (3), kanon (2, lent). Install on mei and shiki; kanon when it returns.
+- Per host: cargo-dylint 6.5.0 + dylint-link 6.5.0 (`cargo install --locked ...`, crates.io; 13.5 MB of binaries;
+  keke's install log: release builds 3m16s and 4m06s, docs/toolchain.md says about 270 s); nightly-2026-10-01 with
+  rustc-dev and llvm-tools (1.5 GB on disk, 0.97 GB of it rustc-dev; rustup fetches it on the first run; download
+  time not measured); ~/.dylint_drivers 6.3 MB. Per role: target/site-lint 245 MB. mei 76 GB free, shiki 280 GB.
+- Cost: the train always runs the lint (NIJI_TRAIN): about 100 s warm, 206 s cold per train vs 1 s, against the open
+  gate-time trend alerts. Precheck after a boundary change: about 100 s; unchanged boundary: 0.85 s (stored).
+- Code: merge next into the branch (waste.rs conflicts with next's `("whole", "wcsz")` READERS line), add
+  `ZText::whole` (inherent method of `strz::ZText`, kind `wcsz` as next's TSV rows) to the lint with a fixture use
+  and a plant, rerun this proof on the merged tree (expect B's 2 rows to match), gate and plants on a role with the tools.
+- Rollback: `cargo uninstall cargo-dylint dylint-link`, `rustup toolchain uninstall nightly-2026-10-01`,
+  `rm -rf ~/.dylint_drivers` and each role's target/site-lint; revert the merge on next (the text scanner and the
+  443-row TSV come back).
+
+## Open questions
+- RULING #11319 (install on mei/shiki/kanon and accept the train cost) is the owner's; nothing is installed elsewhere.
+- Whether to keep libresolv/ld/localedef runs (no site today; ~60 s) or run configurations in parallel build dirs.
+
+## Do not redo
+The proof above; the D-X renumbering (nothing collides); the step-0 checks.
+
+## Exact next step
+After the owner's yes on #11319: the code step under "What landing needs", on a role with the tools.
