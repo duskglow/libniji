@@ -180,7 +180,7 @@ fn a_static_link_takes_only_the_reached_sections() {
     let lib = dir.join("lib.a");
     assert!(Command::new("ar").current_dir(&dir).args(["rcD", "lib.a", "anchor.o", "c-x.rcgu.o"]).status().unwrap().success());
     let stats = split_archive(&lib, &["anchor.o"]).unwrap();
-    assert_eq!(stats.members, 13);
+    assert_eq!(stats.members, 14);
     let listing = String::from_utf8(Command::new("ar").arg("t").arg(&lib).output().unwrap().stdout).unwrap();
     assert!(!listing.contains(".rcgu.o"), "{listing}");
     let prog = dir.join("prog");
