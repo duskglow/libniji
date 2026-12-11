@@ -27,7 +27,7 @@ Role mei, role s3. Base: merge base 3bda6a11e. Leg-1/2 scratch scripts in the ro
 
 ## Open / next step
 
-- Jobs on the final head (see the hand-back's JOBS): gate5, plants5 (8 plants), counts5 = one script job (role host `work/static-archive-split/counts-sizes.sh`): wl_count over all 30 kit workloads (its release build is the §9 `NIJI_FULL_PROFILE=1 cargo xtask so` check), then the sizes table (BASE default, BASE `--gc-sections`, NEW, ratio) and empty/probe start-up faults. The job exits with wl_count's rc: read the sizes table in its log (a missing row is a failed link).
+- Jobs on the final head (see the hand-back's JOBS): static-archive-split-gate6, -plants6 (8 plants), -counts6 = one script job (role host `work/static-archive-split/counts-sizes.sh`): wl_count over all 30 kit workloads (its release build is the §9 `NIJI_FULL_PROFILE=1 cargo xtask so` check), then the sizes table (BASE default, BASE `--gc-sections`, NEW, ratio) and empty/probe start-up faults. The job exits with wl_count's rc: read the sizes table in its log (a missing row is a failed link).
 - Bar for the sizes table: NEW within 2 % of BASE `--gc-sections`; start-up faults no worse; no counts row worse.
 - Developer-flow §9 start-up checks (`cargo xtask test`; `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1
   cargo xtask nextest --test hot_text_products`) `cargo xtask test` and the release `nextest --test hot_text_products` not run (the fast hot_text_products ran in the gate).
