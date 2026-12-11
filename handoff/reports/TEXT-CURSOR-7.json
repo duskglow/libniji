@@ -1,0 +1,22 @@
+{
+ "task": "TEXT-CURSOR-7",
+ "result": "CR-TEXT-CURSOR-6-R2 blocking 1 fixed: the shipped tail-cost table now has run rows (wcstod/wcstol on long digits and spaces, strtod on long digits, T = 4000 and 100000) judged in instructions per unit against run limits, so faster-than-linear cost in any engine is red in precheck and the gate; plant in the slice float core (outside Held) caught",
+ "branch": "task/text-cursor-7",
+ "head": "1ce8ebd18",
+ "jobs": [
+  {"host": "mei", "label": "text-cursor-7-gate"},
+  {"host": "mei", "label": "text-cursor-7-plants"},
+  {"host": "mei", "label": "text-cursor-7-counts2"}
+ ],
+ "rulings": [],
+ "informational": [
+  "Wide float run rows per unit vs glibc (mei): wcstod_digits 149.98 vs 7.00, wcstod_sp 40.80 vs 16.00; wcstol_digits 24.71 vs 14.00, wcstol_sp 14.70 vs 14.00; strtod_digits 51.07 vs 8.00. Linear, but the wide float rows are PERF-NUM-PARSE-CURSOR's to lower (with their run limits).",
+  "CR-TEXT-CURSOR-6-R2 non-blocking notes left as they are (brief: nothing else).",
+  "The brief's and context page's Premise line repeats '(to recheck on current next)' six times after every number: the brief generator appends the marker once per chain link."
+ ],
+ "refused": [],
+ "impact": [
+  {"kind": "coverage", "what": "waste-counts run rows: cost per unit at T = 100000 (faster-than-linear guard on the shipped libc.a)", "before": 0, "after": 5, "unit": "rows", "measured": true},
+  {"kind": "tooling", "what": "tailcost tail run time with the run rows (mei)", "before": null, "after": 0.07, "unit": "s", "measured": true}
+ ]
+}

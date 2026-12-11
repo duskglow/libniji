@@ -15,6 +15,11 @@ pub trait Unit: Copy + Eq + Ord + 'static {
     fn as_byte(self) -> Option<u8>;
     /// A byte as a unit.
     fn from_byte(b: u8) -> Self;
+    /// The unit's value as a text source reports it ([`crate::text::Source::peek`]): a byte, or
+    /// a `wchar_t`'s bits (a negative `wchar_t` is no character and matches nothing, D-4.1).
+    fn as_code(self) -> u32;
+    /// The unit whose value is `c` (`c` from [`Unit::as_code`] of the same unit type).
+    fn of_code(c: u32) -> Self;
     /// Copy into the start of `dst` (`niji_mem`, D-4.11); the units copied.
     fn copy_units(dst: &mut [Self], src: &[Self]) -> usize;
     /// As `copy_units`, whole blocks in descending address order (D-4.14); the units copied.
@@ -35,6 +40,14 @@ impl Unit for u8 {
     const ZERO: u8 = 0;
     fn as_byte(self) -> Option<u8> {
         Some(self)
+    }
+    #[inline(always)]
+    fn as_code(self) -> u32 {
+        u32::from(self)
+    }
+    #[inline(always)]
+    fn of_code(c: u32) -> u8 {
+        u8::try_from(c).unwrap_or(u8::MAX)
     }
     fn from_byte(b: u8) -> u8 {
         b
@@ -65,6 +78,14 @@ impl Unit for i32 {
     const ZERO: i32 = 0;
     fn as_byte(self) -> Option<u8> {
         u8::try_from(self).ok()
+    }
+    #[inline(always)]
+    fn as_code(self) -> u32 {
+        u32::from_ne_bytes(self.to_ne_bytes())
+    }
+    #[inline(always)]
+    fn of_code(c: u32) -> i32 {
+        i32::from_ne_bytes(c.to_ne_bytes())
     }
     fn from_byte(b: u8) -> i32 {
         i32::from(b)
@@ -417,6 +438,20 @@ impl ByteSet {
                     *w |= 1u64 << (b & 63);
                 }
         }
+        ByteSet(bits)
+    }
+
+    /// The set of the bytes of the text at the source, read once to its end (C text in place:
+    /// nothing is measured first).
+    #[inline(always)]
+    pub fn read<C: crate::text::Source<Unit = u8> + ?Sized>(t: &mut C) -> ByteSet {
+        let mut bits = [0u64; 4];
+        t.seek(&mut |b: u8| {
+            if let Some(w) = bits.get_mut(usize::from(b >> 6)) {
+                *w |= 1u64 << (b & 63);
+            }
+            false
+        });
         ByteSet(bits)
     }
 

@@ -54,9 +54,9 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:370, crates/boundary/src/nscache.rs:59 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:929 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:981 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2228, crates/boundary/src/users.rs:912, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:926 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:978 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2223, crates/boundary/src/users.rs:912, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:42 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
@@ -114,9 +114,9 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/bin/ls` | crates/rt/src/start.rs:606 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
 | `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:195 |
-| `/usr/lib/locale` | crates/core/src/locale/mod.rs:534, crates/locale/src/prog.rs:16 |
-| `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:952 |
-| `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:536, crates/locale/src/cmds.rs:21 |
+| `/usr/lib/locale` | crates/core/src/locale/mod.rs:539, crates/locale/src/prog.rs:16 |
+| `/usr/lib/locale/C.utf8/LC_CTYPE` | crates/core/src/locale/mod.rs:957 |
+| `/usr/lib/locale/locale-archive` | crates/core/src/locale/mod.rs:541, crates/locale/src/cmds.rs:21 |
 | `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
 | `/usr/lib/x.so` | crates/ld/src/exec_list.rs:195 |
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
@@ -126,7 +126,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/share/i18n/locales` | crates/locale/src/prog.rs:14 |
 | `/usr/share/locale` | crates/legacy/src/intl.rs:62 |
 | `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:66 |
-| `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:538 |
+| `/usr/share/locale/locale.alias` | crates/core/src/locale/mod.rs:543 |
 | `/usr/share/zoneinfo` | crates/core/src/time.rs:44 |
 | `/var/log/wtmp` | crates/legacy/src/accounting.rs:40 |
 | `/var/run/utmp` | crates/legacy/src/accounting.rs:38 |

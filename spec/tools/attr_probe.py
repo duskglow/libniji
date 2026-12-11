@@ -7,7 +7,7 @@
 `--config` names the build configuration (base: `_GNU_SOURCE`, `-O2`, `_FORTIFY_SOURCE=3`; gnu, default
 (no feature macro), fortify2, c++, c++-fortify3); outside base only the nonnull tests (`n.k`, `rn`) run, and a
 test line that builds on one side only is listed as "not declared alike", not counted. The table is written
-from base; `--columns nonnull,pure` writes those columns (from their own tests only) and keeps the others' values. `check
+from base; `--columns nonnull,pure,wur,deprecated` (any of COLUMN_KINDS) writes those columns (from their own tests only) and keeps the others' values. `check
 --kinds n,rn` compares only those test kinds; an `n` or `rn` line is compared on the signal it measures only
 (MEASURES), in every mode.
 
@@ -30,11 +30,18 @@ It never reads `-E` or `-dM` output, disassembly or any header text.
 
 Tests per function F (parameters from prototypes.tsv: a pointer is `v[k]`, an arithmetic value is a literal,
 a `va_list` is an extern object; a function with a by-value aggregate parameter is not probed):
-* `r`   F(valid arguments) with the result unused: -Wunused-result, -Wdeprecated-declarations.
+* `r`   (F)(valid arguments) with the result unused, in the `e` unit: -Wunused-result, -Wdeprecated-declarations.
+* `ob`  F(valid arguments) with the result unused, builtins and macros on: the program's own build with literal
+        arguments. No column reads it; `check` compares its DECIDED signals, as for f, h and nr. Every pointer but a
+        `const char *` (the literal "x") is `v[k]`, of unknown size, so no fortify check knows a destination's size
+        on it; the middle end's warnings (-Wstringop-*, -Wformat-overflow=, -Wformat-truncation=) are reported as
+        open, not compared.
 * `p`   (F)(valid arguments), F with a result, its result unused, in the pure unit: -Wunused-value (pure or const).
-        The pure unit (`p`, `pd`, `ct`) and the `e` unit are compiled with -fno-builtin and call `(F)(..)`: the
-        compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno applies) and a function-like
-        macro of the same name (tgmath.h's floor) are not the declaration's attribute.
+        Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin); the r, p, ct, e and n tests
+        call `(F)(..)`: the compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno
+        applies; strdup's checked result; a constant abs call folded before its result is checked) and a
+        function-like macro of the same name (tgmath.h's floor) are not the declaration's attribute. The rn, s and
+        fa tests in those units call F(..).
 * `n.k` (F)(..), a call no function-like macro expands, with a null pointer constant for pointer parameter k, every other pointer (function pointers, pointer
         typedefs and `locale_t` included) a valid `v[j]` and every number 0: -Wnonnull. Compiled in a unit of
         its own with `-fno-builtin`, so the compiler's knowledge of a builtin (printf's format, fputs, nan)
@@ -62,8 +69,8 @@ a `va_list` is an extern object; a function with a by-value aggregate parameter 
         dropped when F is const (a pure F is called again; this tells pure from const).
 * `bp`  the same pure redeclaration in the unit with builtins: a conflict (-Wattributes) means the compiler knows
         F as a const builtin, and a pure F is written const (a pure declaration would warn in every caller's build).
-* `e`   a non-variadic F with a result, in a unit of its own (no pure redeclaration): errno = 0; r = (F)(opaque
-        arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
+* `e`   a non-variadic F with a result, in the unit it shares with `r` only (no pure redeclaration): errno = 0;
+        r = (F)(opaque arguments); mk_e() when errno != 0. The marker is dropped when the compiler may assume F leaves errno alone
         (pure or const). Where the reference keeps it, the call may set errno, and the table marks F neither pure
         nor const, whatever the other tests say.
 * `ma`  two calls p = F(..), q = F(..), stores *p = 1 and *q = 2; the marker is called when *p != 1, so it is
@@ -100,9 +107,9 @@ MARKED = ("nr", "nz", "nv", "ma", "as", "ct", "e", "rn")
 # const from pure; `p` precedes it on its line, where the front end has not seen the redeclaration yet.
 PURE_KINDS = ("p", "pd", "ct")
 # The tests each column is derived from: a `table --columns` run that writes only these columns compiles only them.
-COLUMN_KINDS = {"nonnull": ("n", "rn"), "pure": PURE_KINDS + ("e", "bp")}
-# The pure and errno units' flags: without builtins, only the declaration's pure or const decides.
-PURE_FLAGS = ("-fno-builtin",)
+COLUMN_KINDS = {"nonnull": ("n", "rn"), "pure": PURE_KINDS + ("e", "bp"), "wur": ("r",), "deprecated": ("r",)}
+# The flags of every declaration-only unit: without builtins, only the declaration's attribute decides.
+DECL_FLAGS = ("-fno-builtin",)
 
 
 def additions():
@@ -338,7 +345,8 @@ def corpus(names, heads, pr, cfg="base", every=None):
             return ", ".join(o)
 
         null = "0" if cxx else "((void *) 0)"
-        add("void r_@N@(void) { %s(%s); }" % (n, args()), (n, "r"))
+        add("void r_@N@(void) { (%s)(%s); }" % (n, args()), (n, "r"))
+        add("void ob_@N@(void) { %s(%s); }" % (n, args()), (n, "ob"))
         if has_result:
             add("void p_@N@(void) { (%s)(%s); }" % (n, args()), (n, "p"))
         for j, k in enumerate(fixed):
@@ -484,17 +492,13 @@ def compile_side(text, inc, keep, tag, cfg="base", extra=(), header_errors=None)
 
 
 def results(text, meta, inc, keep, tag, cfg="base"):
-    """Units with the same line numbers, every other unit's test lines blank: the `e` tests (GCC merges a pure
-    redeclaration into the one declaration of F for the whole unit, wherever the line is), the pure tests, the
-    nonnull tests (`n.k`, `rn`), the sentinel and format_arg tests (all four with -fno-builtin, so that only the
-    header's declaration speaks) and the rest."""
+    """Units with the same line numbers, every other unit's test lines blank: the rest (builtins on), then the
+    declaration-only units (DECL_FLAGS): the `e` and `r` tests (no redeclaration: GCC merges a pure redeclaration
+    into the one declaration of F for the whole unit, wherever the line is), the pure tests, the nonnull tests
+    (`n.k`, `rn`), the sentinel and format_arg tests."""
     lines = text.split("\n")
-    # The sentinel and format_arg tests: -fno-builtin, so that only the declaration's own attribute decides
-    # (module docstring, `s.c`).
-    # The pure and errno tests: -fno-builtin, so that only the declaration's pure or const decides (module docstring, `p`).
-    units = [("", lambda k: k not in NN_KINDS + PURE_KINDS and k not in ("e", "s", "fa"), ()),
-             ("-e", lambda k: k == "e", PURE_FLAGS), ("-p", lambda k: k in PURE_KINDS, PURE_FLAGS),
-             ("-nn", lambda k: k in NN_KINDS, ("-fno-builtin",)), ("-s", lambda k: k in ("s", "fa"), ("-fno-builtin",))]
+    decl = [("-e", ("e", "r")), ("-p", PURE_KINDS), ("-nn", NN_KINDS), ("-s", ("s", "fa"))]
+    units = [("", lambda k: all(k not in ks for _, ks in decl), ())] + [(s, lambda k, ks=ks: k in ks, DECL_FLAGS) for s, ks in decl]
     calls = []
     for suffix, keep_kind, extra in units:
         mine = {ln for ln, key in meta.items() if keep_kind(key[1])}
@@ -576,7 +580,7 @@ def decided(flags):
 # What each nonnull test measures: `check --kinds` naming only these compares that signal alone (another attribute's
 # warning on the same line, a deprecation or warn_unused_result, is the question of that attribute's own tests).
 MEASURES = {"n": {"-Wnonnull"}, "rn": {"marker"}}
-SIGNALS = {"p": {"-Wunused-value"}, "e": {"marker", "folded"}}
+SIGNALS = {"r": {"-Wunused-result", "-Wdeprecated-declarations"}, "p": {"-Wunused-value"}, "e": {"marker", "folded"}}
 
 
 def fmt_kind(n):
@@ -733,10 +737,11 @@ def main():
     text, meta = corpus(names, heads, pr, cfg, kinds)
     if args.mode == "table":
         # Three independent compile sets at once: the corpus, the nonnull tests with _FORTIFY_SOURCE off (when the
-        # corpus has the nonnull tests), and (all columns) the r tests with it off.
+        # corpus has the nonnull tests), and (when the wur column is written) the r tests with it off.
         ref, plain, plain_w = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
                                         lambda: nn_sets(args.include, pr, "gnu", args.keep) if kinds is None or "n" in kinds else {},
-                                        lambda: None if kinds is not None else wur_off(args.include, pr, args.keep)])
+                                        lambda: wur_off(args.include, pr, args.keep)
+                                        if kinds is None or "wur" in want else None])
     else:
         # The reference's side and libniji's at once.
         ref, got = parallel([lambda: results(text, meta, None, args.keep, "ref", cfg),
@@ -765,7 +770,7 @@ def main():
         if split:
             sys.exit("attr_probe: the reference marks these nonnull in one _FORTIFY_SOURCE build only, which the table "
                      "cannot say: %s" % "; ".join(split))
-        if kinds is None:
+        if plain_w is not None:
             # The `r` tests again with _FORTIFY_SOURCE off: wur `1` where the result is still checked, `fortify` where
             # only the fortified build checks it (headers-gen emits __NIJI_FWUR). Checked off only: stop and name it.
             odd = sorted(n for n in plain_w if n in rows and rows[n]["wur"] != "1")
@@ -830,15 +835,17 @@ def main():
             continue
         # A nonnull line (n, rn) is compared on the signal it measures only, in every mode: its unit is built with
         # -fno-builtin and its null and zero arguments wake other attributes (a sentinel, a format, a deprecation),
-        # which the r, s, f and h lines judge as the program's own build sees them. A line that builds on one side
-        # only is still a difference below.
+        # which their own tests judge. The program's own build (builtins on) is compared on the DECIDED signals only,
+        # through the ob line with literal arguments and the f, h and nr lines with unknown ones. A line that builds
+        # on one side only is still a difference below.
         if focus is not None or (ref[ln][0][1] in MEASURES and ref[ln][2] == got[ln][2]):
             if ref[ln][1] & MEASURES[ref[ln][0][1]] != got[ln][1] & MEASURES[ref[ln][0][1]]:
                 diff += 1
                 print("line %d %s: reference %s, libniji %s" % (ln, " ".join(map(str, ref[ln][0])), sorted(ref[ln][1]), sorted(got[ln][1])))
             continue
-        # The pure and errno units are built with -fno-builtin: a `p` or `e` line is judged on the signal it measures (a
-        # format or warn_unused_result the builtins supply in the program's own build is the r, f and h lines' question).
+        # The r, pure and errno units are built with -fno-builtin: an `r`, `p` or `e` line is judged on the signal it
+        # measures (a pure F's ignored result on an r line is the p line's question; what the builtins add, the ob
+        # line's).
         sig = SIGNALS.get(ref[ln][0][1])
         rf, gf = (ref[ln][1] & sig, got[ln][1] & sig) if sig else (ref[ln][1], got[ln][1])
         if decided(rf) != decided(gf) or ref[ln][2] != got[ln][2]:

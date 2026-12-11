@@ -1,0 +1,6 @@
+# mode-reads baseline (xtask/src/mode_reads.rs): plain thread-mode reads per library source file that
+# predate niji_rt::thread::mode. Lowered by the change that removes a read; never raised.
+crates/boundary/src/dirtree.rs	1
+crates/boundary/src/fork.rs	1
+crates/boundary/src/stdio.rs	11
+crates/boundary/src/thread.rs	4

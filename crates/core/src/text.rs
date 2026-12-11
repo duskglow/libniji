@@ -5,8 +5,14 @@
 //! (D-6.7), UTF-8 for UTF-8 locales (phase 7). Conversions keep their partial state in an
 //! [`MbState`] that serialises into the 8-byte ABI `mbstate_t` (D-6.1); the all-zero state is
 //! the initial state.
+//!
+//! Engines that parse or search text read it through a [`Source`] (TEXT-CURSOR, D-4.74): C text
+//! read in place, scanf's input, or a slice through the explicit adapter [`Known`].
 
 use crate::locale::Locale;
+
+mod source;
+pub use source::{compare, find, find_or_end, find_where, more, span, to_end, End, Held, Is, Known, Reveal, Source, Stop};
 
 /// A multibyte encoding.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

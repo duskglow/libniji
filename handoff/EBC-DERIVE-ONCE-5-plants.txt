@@ -7,4 +7,4 @@ let-ends-at-semicolon | xtask/src/memos.rs | perl:s/Head::Let\(_\) \| Head::Stat
 arrow-no-bracket | xtask/src/memos.rs | perl:s/ \|\| punct\(k - 1, b'-'\)// | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 le-no-bracket | xtask/src/memos.rs | perl:s/\(punct\(k \+ 1, b'='\) && touches\(k, k \+ 1\)\)/false/ | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
 angle-reset | xtask/src/memos.rs | lit:        f.angle = 0; ==> | cargo test -p xtask --bins -- memos::tests | msg:finds_each_kind.*FAILED|panicked
-merge-drops-memo-sites | xtask/src/main.rs | lit:("memo-sites", memos::check), ("measure-sites" ==> ("measure-sites" | cargo build -p xtask | msg:expected an array with a size of 50|mismatched types
+merge-drops-memo-sites | xtask/src/main.rs | lit:("memo-sites", memos::check), ("measure-sites" ==> ("measure-sites" | cargo build -p xtask | msg:expected an array with a size of [0-9]+|mismatched types
