@@ -51,10 +51,15 @@ static void wfill(wchar_t *w, const char *head, int tail) {
     for (size_t i = 0; i <= n; i++) w[i] = (unsigned char)buf2[i];
 }
 
+/* The count so far. A read that is short, or of a counter that did not run the whole time it was enabled (not
+   scheduled, or multiplexed with other events), ends the program with status 3: never a wrong count. */
 static long long now(void) {
-    long long v = 0;
-    if (read(ctr, &v, sizeof v) != (ssize_t)sizeof v) return -1;
-    return v;
+    unsigned long long v[3] = {0, 0, 0}; /* value, time enabled, time running */
+    if (read(ctr, v, sizeof v) != (ssize_t)sizeof v || v[1] != v[2]) {
+        fputs("tailcost: the counter could not be read whole (not scheduled or multiplexed)\n", stderr);
+        exit(3);
+    }
+    return (long long)v[0];
 }
 
 /* One row: set-up (outside the count), then ITERS calls. */
@@ -227,6 +232,8 @@ int main(int argc, char **argv) {
     }
     at.exclude_kernel = 1;
     at.exclude_hv = 1;
+    at.pinned = 1;
+    at.read_format = PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
     ctr = (int)syscall(SYS_perf_event_open, &at, 0, -1, -1, 0);
     if (ctr < 0) { fputs("tailcost: perf_event_open failed\n", stderr); return 2; }
     static const struct row empty = {"none", s_none, c_none};
