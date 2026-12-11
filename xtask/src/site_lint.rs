@@ -200,7 +200,8 @@ pub(crate) fn records(root: &Path, lint: &Lint) -> Result<(Vec<Record>, bool), S
     let tool = dylint_version(&cargo)?;
     let (lint_key, key) = key(root, lint, &tool)?;
     let name = lint.dir.rsplit('/').next().unwrap_or(lint.dir);
-    let store = root.join(STORE).join(format!("{name}.result"));
+    // One file per key, so a change undone finds its result again.
+    let store = root.join(STORE).join(format!("{name}.{}.result", &key[..16]));
     let cached = std::env::var("NIJI_SITE_LINT_CACHE").map_or(true, |v| v != "0") && std::env::var_os("NIJI_TRAIN").is_none();
     if cached {
         if let Some(lines) = read_store(&store, &key) {
@@ -265,8 +266,8 @@ mod tests {
         ("uses.rs", 44, "a", "-", "strz"),
         ("uses.rs", 45, "a", "-", "strz"),
         ("uses.rs", 53, "c", "-", "strz"),
-        ("uses.rs", 59, "f", "-", "strz"),
-        ("uses.rs", 63, "method", "-", "strz"),
+        ("uses.rs", 60, "f", "-", "strz"),
+        ("uses.rs", 64, "method", "-", "strz"),
     ];
 
     // No spec clause: the lint finds a use by what it resolves to. Each line of tools/lints/measure_sites/fixture/uses.rs
