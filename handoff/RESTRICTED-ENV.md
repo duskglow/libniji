@@ -44,6 +44,17 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
 4. `crates/core/tests/oracle/enosys_trap.c` could become a profile for seccomp_run (one launcher).
 5. Stock comparison used the host glibc 2.39 (no 2.41 root found on keke).
 
+## Jobs (keke; code head 987817573, later commits only handoff/)
+
+- restricted-env-gate-2 (direct gate, `affected --run`), restricted-env-plants-2 (handoff/RESTRICTED-ENV/plants.txt, 3
+  plants), restricted-env-precheck-final (`precheck --jobs --head`); restricted-env-inventory (the inventory above,
+  with the final profiles and the launcher before `expect` support; its log mode is otherwise unchanged).
+- SUPERSEDED: restricted-env-gate (green, before the failure-message fix), restricted-env-plants (2 CAUGHT,
+  expect-ignored WARN-NO-MSG: the message named no expected call, fixed in 987817573), restricted-env-tier (wrong
+  package name), restricted-env-tier2 (s25_mqueue's unshare wrapper; dropped from the tier), restricted-env-precheck
+  (red: test notes, fixed), restricted-env-precheck2 (partial), restricted-env-profiles/-profiles2 (Docker JSON fetch),
+  restricted-env-so (products build).
+
 ## Not to redo
 
 The Docker JSON fetch (keke:/dev/shm/claude/RESTRICTED-ENV/profiles2/src/), the inventory
