@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn a_process_the_runtime_did_not_start_is_shared() {
-        // no spec clause: MUTEX-2; the test harness started this process, so the mode never
+        // no spec clause (D-22.38); the test harness started this process, so the mode never
         // turned alone: every read is Shared.
         assert!(matches!(now(), Now::Shared(_)));
     }

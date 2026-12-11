@@ -1,0 +1,8 @@
+# EBC-CONST-LITERALS plants: run with `cargo xtask plants handoff/EBC-CONST-LITERALS-plants.txt --dir <new RAM dir>`.
+# A converted site put back to the run-time constructor (the waste lint refuses it), a literal with a NUL inside
+# (the build fails), KStr::lit without its NUL check (the compile_fail doctest catches it), and the lint's matcher.
+revert-site | crates/core/src/system.rs | lit:niji_kernel::kpath!("/proc/loadavg") ==> niji_kernel::KStr::from_nul_terminated(b"/proc/loadavg\0")? | cargo xtask measure-sites | msg:system\.rs:[0-9]+: `from_nul_terminated` on a literal
+interior-nul | crates/core/src/system.rs | lit:niji_kernel::kpath!("/proc/loadavg") ==> niji_kernel::kpath!("/proc/load\0avg") | cargo check --workspace --lib | msg:a NUL inside the literal
+lit-no-scan | crates/kernel/src/path.rs | lit:assert!(*b != 0 || tail.is_empty(), "KStr::lit: a NUL inside the literal"); ==> let _ = b; | cargo test --doc -p niji-kernel kpath | msg:(compile_fail|FAILED)
+matcher-contains | xtask/src/waste.rs | lit:None => l.contains(c), ==> None => false, | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_literal_handed_to_a_run_time_constructor_is_found.*(FAILED|panicked)
+matcher-generic | xtask/src/waste.rs | lit:let rest = if rest.starts_with('<') ==> let rest = if false | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_literal_handed_to_a_run_time_constructor_is_found.*(FAILED|panicked)

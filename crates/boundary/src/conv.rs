@@ -244,7 +244,8 @@ pub(crate) fn fresh<'a, T: Copy + Default>(p: *mut c_void, n: usize) -> Option<&
 /// result: the library's object in memory the caller's allocator handed out (ruling #7583). The
 /// object is never dropped (`T` must not need it): its memory goes back with `free`.
 ///
-/// Proof: `p` came from `malloc(size_of::<T>())` and is not NULL: aligned for any fundamental type
+/// Proof: `p` came from `malloc(size_of::<T>())` (or `heap::routed_reserve(size_of::<T>())`,
+/// 16-aligned) and is not NULL: aligned for any fundamental type
 /// (`align_of::<T>() <= 16`, checked at compile time), referenced by nothing else, and written
 /// whole here before the reference to it is made.
 pub(crate) fn fresh_value<T>(p: *mut c_void, value: T) -> Option<&'static mut T> {
@@ -1024,22 +1025,42 @@ pub(crate) unsafe fn ctext() -> CText {
 }
 
 impl niji_legacy::string_compat::TextAt<u8> for CText {
-    fn text_at(&mut self, addr: usize) -> Option<&mut [u8]> {
+    type Text<'t> = crate::strz::ZText<'t, u8>;
+
+    fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, u8>> {
         // UNSAFE(slice): see `ctext`.
         #[allow(unsafe_code)]
         // SAFETY: the constructor's contract.
-        let t = unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+        let t = unsafe { crate::strz::byte_text(core::ptr::with_exposed_provenance(addr)) };
         t.ok()
+    }
+
+    fn cut(&mut self, addr: usize) {
+        // UNSAFE(slice): see `ctext`.
+        #[allow(unsafe_code)]
+        // SAFETY: the constructor's contract: `addr` is a byte of a writable string before its
+        // terminator (the tokenizer read it through the cursor).
+        unsafe { core::ptr::with_exposed_provenance_mut::<u8>(addr).write(0) }
     }
 }
 
 impl niji_legacy::string_compat::TextAt<i32> for CText {
-    fn text_at(&mut self, addr: usize) -> Option<&mut [i32]> {
+    type Text<'t> = crate::strz::ZText<'t, i32>;
+
+    fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, i32>> {
         // UNSAFE(slice): see `ctext`.
         #[allow(unsafe_code)]
         // SAFETY: the constructor's contract.
-        let t = unsafe { crate::strz::wcsz_mut(core::ptr::with_exposed_provenance_mut(addr)) };
+        let t = unsafe { crate::strz::wide_text(core::ptr::with_exposed_provenance(addr)) };
         t.ok()
+    }
+
+    fn cut(&mut self, addr: usize) {
+        // UNSAFE(slice): see `ctext`.
+        #[allow(unsafe_code)]
+        // SAFETY: the constructor's contract: `addr` is a unit of a writable wide string before
+        // its terminator (the tokenizer read it through the cursor); unaligned as the caller's.
+        unsafe { core::ptr::with_exposed_provenance_mut::<i32>(addr).write_unaligned(0) }
     }
 }
 
@@ -1594,14 +1615,14 @@ pub(crate) fn secure_zero(buf: &mut [u8]) {
 /// # Safety
 /// Both are live blocks of at least `len` bytes, `from` readable and `to` writable, that
 /// nothing else references during the copy (the kernel would also handle an overlap).
-// UNSAFE(hot-kernel): the validated entry to the copy kernel.
+// UNSAFE(slice): the validated entry to the copy kernel.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn copy_at(from: usize, to: usize, len: usize) {
     if len == 0 {
         // Nothing moves; neither address is touched (as the slice copy did).
         return;
     }
-    // SAFETY: the caller's contract: `to` valid for writing and `from` for reading `len` bytes.
+    // UNSAFE(slice) SAFETY: the caller's contract: `to` valid for writing and `from` for reading `len` bytes.
     unsafe {
         crate::hot::move_bytes(core::ptr::with_exposed_provenance_mut(to), core::ptr::with_exposed_provenance(from), len);
     }

@@ -1,0 +1,13 @@
+{"task": "CR-CHAIN-EBC-MODE-TYPES",
+ "result": "Whole-chain review of EBC-MODE-TYPES (next...ebc-mode-types-4): CHANGES, 1 blocking (cap.rs/heap.rs:387/D-22.38 claim that token-less contexts cannot allocate; false in boundary via pub CTX), 4 notes; leg 1's heap large path, Alone-only plain forms, fork and thread-creation boundaries found sound",
+ "branch": "task/cr-chain-ebc-mode-types",
+ "head": null,
+ "jobs": [],
+ "rulings": [],
+ "informational": [
+  "`ops code-review record CR-CHAIN-EBC-MODE-TYPES --file <record>` answered 'ops: no code review CR-CHAIN-EBC-MODE-TYPES' (no dispatcher review entry under this id); the record is handoff/reports/CR-CHAIN-EBC-MODE-TYPES.review.json",
+  "Follow-ups: make the Alloc token non-ambient in boundary; a regression guard for HEAP-LARGE-MODE's 0-locked-ops claim plus a libc.so .text size row; probe whether syscall() should clear the thread mode for clone/clone3 with CLONE_VM"
+ ],
+ "refused": ["heredoc in a Bash command (hook: owner policy); used the Write tool instead as the hook directs"],
+ "impact": [{"kind": "correctness", "what": "review: next leg's brief (doc of the allocation token's guarantee) drafted in handoff/CR-CHAIN-EBC-MODE-TYPES.md", "before": null, "after": null, "unit": null, "measured": false}]
+}

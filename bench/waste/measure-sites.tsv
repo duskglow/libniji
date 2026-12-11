@@ -1,0 +1,517 @@
+# Reasons for the whole-input measures of crates/boundary/src (cargo xtask static: measure-sites; xtask/src/waste.rs).
+# One line per call: file<TAB>enclosing function<TAB>reader (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)<TAB>reason.
+# The reason says what the function needs from the whole input. INSTANCE: <brief id> marks a known instance of
+# PERF-PATTERN-AUDIT (its fixing brief removes the measure and the line). SEED: lines were in place before the check.
+crates/boundary/src/conv.rs	alt_dirent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	argv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	caller_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	caller_text_mut	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	env_value_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	named_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	printf_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	printf_wide	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	process_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	regex_subject_z	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	session_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	__posix_getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	getopt_long	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	getopt_long_only	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	niji_argp_error3	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	niji_argp_failure5	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	setenv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	setenv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s01_startup.rs	unsetenv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_fail	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_fail	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_fail	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_perror_fail	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	__assert_perror_fail	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	addseverity	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	niji_report7	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	niji_report7	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	perror	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	verr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	verrx	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	vwarn	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s02_diagnostics.rs	vwarnx	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c1	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c3	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strdup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strlcat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strlcpy_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strncat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c3	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strspn_c1	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strspn_c2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strspn_c3	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strverscmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strverscmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strxfrm_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcpcpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcscat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcscat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcscpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcslcat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcslcpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcsncat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__wcsxfrm_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__xpg_basename	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_add	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_add_sep	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_create_sep	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_insert	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_replace	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	argz_replace	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	basename	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	copy_str_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	copy_str_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	dirname	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	envz_add	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	envz_add	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	envz_entry	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	envz_get	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	envz_remove	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	hot_stpcpy_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	hot_strcpy_chk_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	hot_strcpy_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	rindex	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strcat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strcat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strcspn	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strcspn	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strdup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strfry	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strlcat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strlcpy	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strlen	strz::len	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strncat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strpbrk	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strpbrk	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strrchr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strspn	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strspn	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strverscmp	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strverscmp	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strxfrm	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	strxfrm_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcpcpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcscat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcscat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcscpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsdup	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcslcat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcslcpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcslen	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsrchr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsxfrm	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	wcsxfrm_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	__wctrans_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	__wctype_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	wctrans	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	wctrans_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	wctype	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s05_ctype.rs	wctype_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s06_multibyte.rs	iconv_open	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s06_multibyte.rs	iconv_open	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	__dcgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	__dcgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	__dgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	__dgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	__newlocale	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	bind_textdomain_codeset	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	bind_textdomain_codeset	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	bindtextdomain	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	bindtextdomain	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	catopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dcgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dcgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dcngettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dcngettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dgettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dngettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	dngettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	gettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	newlocale	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	ngettext	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	niji_vstrfmon5	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	setlocale	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s07_locale.rs	textdomain	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoumax	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	__strtoul_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	__strtoul_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	__strtoull_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	__strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	a64l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	atof	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	atoi	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	atol	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	atoll	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strfromf128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strfroml_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strtof128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	niji_strtold_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strfromd	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strfromf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strfromf32	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strfromf32x	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strfromf64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strtod_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtof_group	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtof_long	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtol_group	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strtol_narrow	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s08_numeric.rs	strtoul	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtoul_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtoull	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtoumax	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	strtouq	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	wcstof_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
+crates/boundary/src/posix/s08_numeric.rs	wcstol_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
+crates/boundary/src/posix/s10_math_gen.rs	nan	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	nanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	nanf32	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	nanf32x	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	nanf64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanf128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanf64x_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s10_math_gen.rs	niji_nanl_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	_IO_vsprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vfscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vfwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vsscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vswscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc23_vwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vfscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vfwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vsscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vswscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__isoc99_vwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__obstack_vprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vasprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vdprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vfprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vfscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vfwprintf_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vsnprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vsnprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vsprintf_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vsscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vswprintf_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	__vwprintf_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fdopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fmemopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fopen64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fopencookie	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fputs	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fputs_unlocked	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fputws	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	fputws_unlocked	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	freopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	freopen64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_compat_fmemopen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_obstack_vprintf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vasprintf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vdprintf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vfprintf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vfscanf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vfwprintf4	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vfwscanf4	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vsnprintf6	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vsscanf4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vswprintf6	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	niji_vswscanf4	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	obstack_vprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	parse_printf_format	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	puts	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	register_printf_modifier	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	tempnam	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	tempnam	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vasprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vdprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vfprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vfscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vfwprintf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vfwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vsnprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vsprintf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vsscanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vswprintf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vswscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vwprintf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s12_stdio.rs	vwscanf	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	__realpath_chk	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	__setmntent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	addmntent	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	canonicalize_file_name	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	ftw	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	ftw64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	getfsfile	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	getfsspec	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	hasmntopt	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	hasmntopt	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkdtemp	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkostemp	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkostemp64	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkostemps	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkostemps64	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkstemp	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkstemp64	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkstemps	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mkstemps64	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	mktemp	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	nftw	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	nftw64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	realpath	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s13_filesystem.rs	setmntent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	fnmatch	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	fnmatch	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	glob	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	glob64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	glob_pattern_p	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	niji_compat_glob	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	niji_compat_glob64	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	re_comp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	re_exec	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	regcomp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s14_search.rs	wordexp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	ether_aton	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s15_sockets.rs	ether_aton_r	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s15_sockets.rs	ether_hostton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	ether_line	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	if_nametoindex	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	inet_addr	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s15_sockets.rs	inet_aton	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
+crates/boundary/src/posix/s15_sockets.rs	inet_net_pton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	inet_network	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	inet_nsap_addr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s15_sockets.rs	inet_pton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	?	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__b64_pton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__dn_count_labels	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__hostalias	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__loc_aton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__nss_configure_lookup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__nss_configure_lookup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__nss_hostname_digits_dots	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__res_hostalias	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__res_nameinquery	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	__sym_ston	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getaddrinfo	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getaddrinfo	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getaliasbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getaliasbyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname2_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	gethostbyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getnetbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getnetbyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getprotobyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getprotobyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getrpcbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getrpcbyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyname_r	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyport	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	getservbyport_r	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	herror	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	innetgr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat__gethtbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat__gethtbyname2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat_res_gethostbyname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	niji_compat_res_gethostbyname2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_datetosecs	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_makecanon	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_name_compress	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_name_pton	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_parse_ttl	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_samedomain	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_samedomain	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_samename	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_samename	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrr	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrrf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrrf	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_sprintrrf	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_subdomain	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	ns_subdomain	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s16_nameservices.rs	setnetgrent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getgrnam	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getgrnam_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getgrouplist	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getpass	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getpwnam	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getpwnam_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getsgnam	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getsgnam_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getspnam	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	getspnam_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	initgroups	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	logout	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	logwtmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	logwtmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	logwtmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	putgrent	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	putpwent	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	putsgent	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	putspent	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	sgetsgent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	sgetsgent_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	sgetspent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	sgetspent_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	updwtmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	updwtmpx	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	utmpname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s17_users.rs	utmpxname	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s18_processes.rs	popen	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s19_terminals.rs	getttynam	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s20_signals.rs	psiginfo	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s20_signals.rs	psignal	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s22_threads.rs	niji_sem_open4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s22_threads.rs	pthread_setname_np	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s22_threads.rs	sem_unlink	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	__strftime_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	__wcsftime_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	getdate	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	getdate_r	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strftime	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	strftime_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	strptime	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strptime	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strptime_l	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	strptime_l	strz	INSTANCE: STRPTIME-SETUP-ONCE
+crates/boundary/src/posix/s23_time.rs	wcsftime	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s23_time.rs	wcsftime_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s25_ipc.rs	shm_open	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s25_ipc.rs	shm_unlink	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s26_syslog.rs	__vsyslog_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s26_syslog.rs	niji_vsyslog4	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s26_syslog.rs	vsyslog	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s27_dynlink.rs	niji_dl_open	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/runtime.rs	exec_stacks_at_start	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/runtime.rs	publish	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+# One engine per grammar (xtask/src/engine_lint.rs, run by `purity`): kinds text-loop (a boundary function that
+# receives C text and loops) and tier-name (a function named *_short, *_fast, *_quick, *_simple or *_lone), one line
+# per function. Reasons: two-phase-design (libm's designed tiers, crates/math/ only), LOCAL(<reason>) (a documented
+# local fix, marked at the site), Legacy (the baseline only; its count per kind may only fall).
+crates/boundary/src/conv.rs	argv	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
+crates/boundary/src/runtime.rs	start	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
+crates/boundary/src/heap.rs	open_own_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/hot/hyperbolic.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/ld/dlopen.rs	room_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	cplx_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	elem32_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	elem_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	hypotf_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/mathret.rs	sincos_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/printf.rs	render_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/process.rs	register_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	acosh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	asinh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	atanh_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp10_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp2_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	exp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	expm1_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	log_family_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	log_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	pow_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	sincos_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/selftest.rs	trig_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/stdio.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/thread.rs	own_tid_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/num/glibc_diff.rs	differential_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/num/parse.rs	parse_i64_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/pattern/regex/exec.rs	run_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	is_lone	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	render_simple	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/core/src/printf.rs	same_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/ld/src/elf.rs	set_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/num_compat.rs	strtol_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/stdio_compat.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/legacy/src/stdio_compat.rs	put_front_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/math/src/fast32/trig.rs	reduce_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp10_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp2_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	exp_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	expm1_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick.rs	hyp_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	acosh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	asinh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_invhyp.rs	atanh_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log10_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log1p_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log2_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_log.rs	log_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast64/quick_pow.rs	pow_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast_special.rs	erf_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/fast_special.rs	erfc_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	atan_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	prod_short	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/special.rs	from_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig.rs	from_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	cos_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	sin_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	sincos_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/trig/quick.rs	tan_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/mathtools/src/tables.rs	log_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/heap.rs	alloc_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/heap.rs	free_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/pthread_sync.rs	lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/rt/src/pthread_sync.rs	unlock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason

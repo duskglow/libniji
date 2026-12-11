@@ -17,7 +17,7 @@ _longjmp			1
 _obstack_memory_used									1	
 a64l	1	fortify							1	
 abort			1							
-abs									const	
+abs		fortify							const	
 access	1									
 adjtimex	1									
 aio_error	1									
@@ -33,7 +33,7 @@ aio_suspend	1
 aio_suspend64	1									
 aio_write	1									
 aio_write64	1									
-aligned_alloc		1			1	2				
+aligned_alloc		fortify			1	2				
 alloca					1	1				
 alphasort	1,2								1	
 alphasort64	1,2								1	
@@ -43,24 +43,8 @@ arc4random_uniform		fortify
 argp_error				printf:2:3						
 argp_failure				printf:4:5						
 argz_count									1	
-asinh									const	
-asinhf									const	
-asinhf128									const	
-asinhf32									const	
-asinhf32x									const	
-asinhf64									const	
-asinhf64x									const	
-asinhl									const	
 asprintf		fortify		printf:2:3						
 at_quick_exit	1									
-atan									const	
-atanf									const	
-atanf128									const	
-atanf32									const	
-atanf32x									const	
-atanf64									const	
-atanf64x									const	
-atanl									const	
 atexit	1									
 atof	1	fortify								
 atoi	1	fortify								
@@ -75,19 +59,11 @@ bcopy	1,2
 brk		fortify								
 bsearch	1,2,5	fortify								
 bzero	1									
-calloc		1			1	1,2				
+calloc		fortify			1	1,2				
 canonicalize_file_name	1	fortify			1					
 catclose	1									
 catgets	1									
 catopen	1									
-cbrt									const	
-cbrtf									const	
-cbrtf128									const	
-cbrtf32									const	
-cbrtf32x									const	
-cbrtf64									const	
-cbrtf64x									const	
-cbrtl									const	
 ceil									const	
 ceilf									const	
 ceilf128									const	
@@ -114,14 +90,6 @@ copysignf32x									const
 copysignf64									const	
 copysignf64x									const	
 copysignl									const	
-cos									const	
-cosf									const	
-cosf128									const	
-cosf32									const	
-cosf32x									const	
-cosf64									const	
-cosf64x									const	
-cosl									const	
 creat	1									
 creat64	1									
 crypt	1,2									
@@ -153,14 +121,6 @@ epoll_pwait2	2
 epoll_wait	2									
 erand48	1									
 erand48_r	1,2									
-erf									const	
-erff									const	
-erff128									const	
-erff32									const	
-erff32x									const	
-erff64									const	
-erff64x									const	
-erfl									const	
 err			1	printf:2:3						
 error			nonzero:1	printf:3:4						
 error_at_line			nonzero:1	printf:5:6						
@@ -227,14 +187,6 @@ floorf32x									const
 floorf64									const	
 floorf64x									const	
 floorl									const	
-fma									const	
-fmaf									const	
-fmaf128									const	
-fmaf32									const	
-fmaf32x									const	
-fmaf64									const	
-fmaf64x									const	
-fmal									const	
 fmax									const	
 fmaxf									const	
 fmaxf128									const	
@@ -405,6 +357,8 @@ getwd	1	fortify					1
 gnu_dev_major									const	
 gnu_dev_makedev									const	
 gnu_dev_minor									const	
+htonl									const	
+htons									const	
 imaxabs									const	
 imaxdiv									const	
 index	1								1	
@@ -417,26 +371,16 @@ inet6_option_space							1
 inet_neta							1			
 initstate	2									
 initstate_r	2,4									
+isinf									const	
 isinff									const	
 isinfl									const	
+isnan									const	
 isnanf									const	
 isnanl									const	
-iswalnum									1	
-iswalpha									1	
-iswblank									1	
-iswcntrl									1	
-iswdigit									1	
-iswgraph									1	
-iswlower									1	
-iswprint									1	
-iswpunct									1	
-iswspace									1	
-iswupper									1	
-iswxdigit									1	
 jrand48	1									
 jrand48_r	1,2									
 l64a		fortify								
-labs									const	
+labs		fortify							const	
 lchmod	1									
 lchown	1	fortify								
 lcong48	1									
@@ -446,7 +390,7 @@ link	1,2	fortify
 linkat	2,4	fortify								
 lio_listio	2									
 lio_listio64	2									
-llabs									const	
+llabs		fortify							const	
 lldiv		fortify							const	
 lockf		fortify								
 lockf64		fortify								
@@ -456,7 +400,7 @@ lstat	1,2
 lstat64	1,2									
 lutimes	1									
 mallinfo							1			
-malloc		1			1	1				
+malloc		fortify			1	1				
 mbsinit									1	
 memalign		fortify			1	2				
 memccpy	1,2									
@@ -494,22 +438,6 @@ mq_timedreceive	2,5
 mq_timedsend	2,5									
 mq_unlink	1									
 mrand48_r	1,2									
-nan									const	
-nanf									const	
-nanf128									const	
-nanf32									const	
-nanf32x									const	
-nanf64									const	
-nanf64x									const	
-nanl									const	
-nearbyint									const	
-nearbyintf									const	
-nearbyintf128									const	
-nearbyintf32									const	
-nearbyintf32x									const	
-nearbyintf64									const	
-nearbyintf64x									const	
-nearbyintl									const	
 nftw	1,2									
 nftw64	1,2									
 ngettext										1,2
@@ -525,6 +453,8 @@ ns_samename							1
 ns_sprintrr							1			
 ns_sprintrrf							1			
 ns_subdomain							1			
+ntohl									const	
+ntohs									const	
 ntp_adjtime	1									
 ntp_gettime	1									
 ntp_gettimex	1									
@@ -729,14 +659,6 @@ revoke	1	fortify
 rewind	1									
 rewinddir	1									
 rindex	1								1	
-rint									const	
-rintf									const	
-rintf128									const	
-rintf32									const	
-rintf32x									const	
-rintf64									const	
-rintf64x									const	
-rintl									const	
 rmdir	1									
 round									const	
 roundeven									const	
@@ -821,14 +743,6 @@ sigsuspend	1
 sigtimedwait	1									
 sigwait	1,2									
 sigwaitinfo	1									
-sin									const	
-sinf									const	
-sinf128									const	
-sinf32									const	
-sinf32x									const	
-sinf64									const	
-sinf64x									const	
-sinl									const	
 snprintf				printf:3:4						
 sprintf				printf:2:3						
 srand48_r	2									
@@ -841,6 +755,76 @@ statfs64	1,2
 statvfs	1,2									
 statvfs64	1,2									
 statx	2,5									
+stdc_bit_ceil_uc									const	
+stdc_bit_ceil_ui									const	
+stdc_bit_ceil_ul									const	
+stdc_bit_ceil_ull									const	
+stdc_bit_ceil_us									const	
+stdc_bit_floor_uc									const	
+stdc_bit_floor_ui									const	
+stdc_bit_floor_ul									const	
+stdc_bit_floor_ull									const	
+stdc_bit_floor_us									const	
+stdc_bit_width_uc									const	
+stdc_bit_width_ui									const	
+stdc_bit_width_ul									const	
+stdc_bit_width_ull									const	
+stdc_bit_width_us									const	
+stdc_count_ones_uc									const	
+stdc_count_ones_ui									const	
+stdc_count_ones_ul									const	
+stdc_count_ones_ull									const	
+stdc_count_ones_us									const	
+stdc_count_zeros_uc									const	
+stdc_count_zeros_ui									const	
+stdc_count_zeros_ul									const	
+stdc_count_zeros_ull									const	
+stdc_count_zeros_us									const	
+stdc_first_leading_one_uc									const	
+stdc_first_leading_one_ui									const	
+stdc_first_leading_one_ul									const	
+stdc_first_leading_one_ull									const	
+stdc_first_leading_one_us									const	
+stdc_first_leading_zero_uc									const	
+stdc_first_leading_zero_ui									const	
+stdc_first_leading_zero_ul									const	
+stdc_first_leading_zero_ull									const	
+stdc_first_leading_zero_us									const	
+stdc_first_trailing_one_uc									const	
+stdc_first_trailing_one_ui									const	
+stdc_first_trailing_one_ul									const	
+stdc_first_trailing_one_ull									const	
+stdc_first_trailing_one_us									const	
+stdc_first_trailing_zero_uc									const	
+stdc_first_trailing_zero_ui									const	
+stdc_first_trailing_zero_ul									const	
+stdc_first_trailing_zero_ull									const	
+stdc_first_trailing_zero_us									const	
+stdc_has_single_bit_uc									const	
+stdc_has_single_bit_ui									const	
+stdc_has_single_bit_ul									const	
+stdc_has_single_bit_ull									const	
+stdc_has_single_bit_us									const	
+stdc_leading_ones_uc									const	
+stdc_leading_ones_ui									const	
+stdc_leading_ones_ul									const	
+stdc_leading_ones_ull									const	
+stdc_leading_ones_us									const	
+stdc_leading_zeros_uc									const	
+stdc_leading_zeros_ui									const	
+stdc_leading_zeros_ul									const	
+stdc_leading_zeros_ull									const	
+stdc_leading_zeros_us									const	
+stdc_trailing_ones_uc									const	
+stdc_trailing_ones_ui									const	
+stdc_trailing_ones_ul									const	
+stdc_trailing_ones_ull									const	
+stdc_trailing_ones_us									const	
+stdc_trailing_zeros_uc									const	
+stdc_trailing_zeros_ui									const	
+stdc_trailing_zeros_ul									const	
+stdc_trailing_zeros_ull									const	
+stdc_trailing_zeros_us									const	
 stpcpy	1,2									
 stpncpy	1,2									
 strcasecmp	1,2								1	
@@ -854,7 +838,7 @@ strcoll	1,2								1
 strcoll_l	1,2,3								1	
 strcpy	1,2									
 strcspn	1,2								1	
-strdup	1	1			1					
+strdup	1				1					
 strerror_r	2	fortify								
 strfmon				strfmon:3:4						
 strfmon_l				strfmon:4:5						
@@ -876,7 +860,7 @@ strncasecmp_l	1,2,4								1
 strncat	1,2									
 strncmp	1,2								1	
 strncpy	1,2									
-strndup	1	1			1					
+strndup	1				1					
 strnlen	1								1	
 strpbrk	1,2								1	
 strrchr	1								1	
@@ -919,22 +903,6 @@ symlink	1,2	fortify
 symlinkat	1,3	fortify								
 syslog				printf:2:3						
 system		fortify								
-tan									const	
-tanf									const	
-tanf128									const	
-tanf32									const	
-tanf32x									const	
-tanf64									const	
-tanf64x									const	
-tanh									const	
-tanhf									const	
-tanhf128									const	
-tanhf32									const	
-tanhf32x									const	
-tanhf64									const	
-tanhf64x									const	
-tanhl									const	
-tanl									const	
 telldir	1									
 tempnam		fortify			1					
 thrd_exit			1							
@@ -959,8 +927,6 @@ totalordermagf32x									1
 totalordermagf64									1	
 totalordermagf64x									1	
 totalordermagl									1	
-towlower									1	
-towupper									1	
 trunc									const	
 truncate	1	fortify								
 truncate64	1	fortify								

@@ -321,7 +321,7 @@ const INITIAL_USER_NS_INO: u64 = 0xEFFF_FFFD;
 /// carry another account's name in the shared directory (validation T13). Unknown (no
 /// `/proc`) counts as another namespace.
 fn initial_user_ns<S: Sys>(sys: &S) -> bool {
-    KStr::from_nul_terminated(b"/proc/self/ns/user\0").and_then(|p| sys.fstatat(Fd::CWD, p, 0)).is_ok_and(|s| s.ino == INITIAL_USER_NS_INO)
+    sys.fstatat(Fd::CWD, niji_kernel::kpath!("/proc/self/ns/user"), 0).is_ok_and(|s| s.ino == INITIAL_USER_NS_INO)
 }
 
 /// Take the region's OFD lock, trying `tries` times 0.5 ms apart: whether it is held.
@@ -349,7 +349,7 @@ fn unlock_region<S: Sys>(sys: &S, fd: Fd) {
 fn boot_id<S: Sys>(sys: &S) -> [u64; 2] {
     // One `read` (the file is 37 bytes).
     let mut text = [0u8; 64];
-    let Ok(fd) = KStr::from_nul_terminated(b"/proc/sys/kernel/random/boot_id\0").and_then(|p| sys.openat(Fd::CWD, p, niji_kernel::uapi::O_RDONLY | O_CLOEXEC, 0)) else { return [0, 0] };
+    let Ok(fd) = sys.openat(Fd::CWD, niji_kernel::kpath!("/proc/sys/kernel/random/boot_id"), niji_kernel::uapi::O_RDONLY | O_CLOEXEC, 0) else { return [0, 0] };
     let n = sys.read(fd, &mut text).unwrap_or(0);
     let _ = sys.close(fd);
     let text = text.get(..n).unwrap_or(&[]);

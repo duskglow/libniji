@@ -9,7 +9,11 @@
 #     true   main returns at once: libc.so.6 alone (every dynamic program's start-up);
 #     libs3  main calls one function in each of three trivial libraries (the per-object paths).
 #   Writes <lists dir>/ldso.<mode>.names; `cargo xtask so` makes ldso-text.list and ldso-text.signatures from
-#   them and links the interpreter grouped. Run it only through `cargo xtask so`. libniji binaries only.
+#   them and links the interpreter grouped.
+#   LAYOUT-DYN-TRACE: the same `true` start and `tool` (dyn_tool.c, ls-shaped over a fixed 12-entry directory)
+#   are also traced for libc.so.6's own functions (HOT_TEXT_LIB); <lists dir>/libc.dyn.<mode>.names lay out
+#   libc.so.6 (not libc.a). libc.so.6 is a pinned soname (crates/ld/src/search.rs: no run path serves it), so
+#   the programs name the by-path copy `cargo xtask so` passes (DT_SONAME rewritten, libc_by_path). Run it only through `cargo xtask so`. libniji binaries only.
 #   As regen.sh: the trace is a function of the tree, not of the host or of how fast the trace ran. The
 #   `true` trace again with 2 s at every time read (HOT_TEXT_SLOW) and on a simulated one-node host
 #   (HOT_TEXT_HOST_NODES=1) must give the same names (TRACE-TIME-PIN, TRACE-NUMA-PIN).
@@ -31,7 +35,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$P" ] || { echo "ldso_trace: --products <dir> is required" >&2; exit 1; }
 [ ${#configs[@]} -gt 0 ] || { echo "ldso_trace: --config <path> is required (the configuration files of the interpreter; cargo xtask so passes them)" >&2; exit 1; }
-for f in ld-linux-x86-64.so.2 libc.so.6 niji-crt1.o; do
+for f in ld-linux-x86-64.so.2 libc.so.6 niji-crt1.o libc_nonshared.a; do
     [ -f "$P/$f" ] || { echo "ldso_trace: $P/$f missing" >&2; exit 1; }
 done
 cc=${CC:-cc}
@@ -68,21 +72,43 @@ probe() { # <name> <libraries>: a program of this build calling one function in 
 }
 probe true 0
 probe libs3 3
+# LAYOUT-DYN-TRACE: the tool probe (dyn_tool.c, `ls <dir>`-shaped), over a directory of fixed names made here
+# before any trace runs (the work directory itself gains the traces' logs while they run).
+"$cc" -O2 -fno-stack-protector -fcf-protection=none -nostdlib -fPIE -pie -Wl,--dynamic-linker="$work/ld.so" \
+    "$P/niji-crt1.o" "$here/dyn_tool.c" -Wl,-rpath,"$work" "$P/libc_nonshared.a" "$work/libc.so.6" "$work/ld.so" -lgcc -o tool
+mkdir "$work/dir"
+for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu; do echo "$f" > "$work/dir/$f"; done
+mkdir "$work/dir/sub"
 run_traced "$work/true.names" "$work/gdb.true.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./true
 run_traced "$work/libs3.names" "$work/gdb.libs3.log" HOT_TEXT_LDSO="$work/ld.so" LANG=C -- ./libs3
 run_traced "$work/slow.names" "$work/gdb.slow.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_SLOW=2 LANG=C -- ./true
 run_traced "$work/numa1.names" "$work/gdb.numa1.log" HOT_TEXT_LDSO="$work/ld.so" HOT_TEXT_HOST_NODES=1 LANG=C -- ./true
+# LAYOUT-DYN-TRACE: libc.so.6's functions in the same dynamic start (HOT_TEXT_LIB) and in the tool probe, the
+# start again under the time and topology checks; `cargo xtask so` lays libc.so.6 (not libc.a) out from them.
+run_traced "$work/libc.true.names" "$work/gdb.libc.true.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 LANG=C -- ./true
+run_traced "$work/libc.tool.names" "$work/gdb.libc.tool.log" HOT_TEXT_LIB="$work/libc.so.6" LANG=C -- ./tool "$work/dir"
+run_traced "$work/libc.slow.names" "$work/gdb.libc.slow.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_SLOW=2 LANG=C -- ./true
+run_traced "$work/libc.numa1.names" "$work/gdb.libc.numa1.log" HOT_TEXT_LIB="$work/libc.so.6" HOT_TEXT_CLASS_FREE=1 HOT_TEXT_HOST_NODES=1 LANG=C -- ./true
 traces_wait
 for m in slow numa1; do
-    if ! cmp -s "$work/true.names" "$work/$m.names"; then
-        echo "ldso_trace: the interpreter's $m trace differs from its true trace (a host input trace_gdb.py does not answer):" \
-             "$(diff "$work/true.names" "$work/$m.names" | grep '^[<>]' | head -20 | tr '\n' ' ')" >&2
-        exit 1
-    fi
+    for t in "" libc.; do
+        if ! cmp -s "$work/${t}true.names" "$work/$t$m.names"; then
+            what=${t:+libc.so.6 }; what=${what:-interpreter }
+            echo "ldso_trace: the $what$m trace differs from its true trace (a host input trace_gdb.py does not answer):" \
+                 "$(diff "$work/${t}true.names" "$work/$t$m.names" | grep '^[<>]' | head -20 | tr '\n' ' ')" >&2
+            exit 1
+        fi
+    done
 done
 for m in true libs3; do
     [ -s "$work/$m.names" ] || { echo "ldso_trace: the $m trace ran no function of the interpreter" >&2; exit 1; }
     cp "$work/$m.names" "$L/ldso.$m.names"
     echo "ldso-text: $m: $(wc -l < "$work/$m.names") names"
+done
+for m in true tool; do
+    grep -qx __niji_libc_early_init "$work/libc.$m.names" ||
+        { echo "ldso_trace: the libc.so.6 $m trace never ran __niji_libc_early_init (armed after the library's first code?)" >&2; exit 1; }
+    cp "$work/libc.$m.names" "$L/libc.dyn.$m.names"
+    echo "libc-dyn-text: $m: $(wc -l < "$work/libc.$m.names") names"
 done
 grep -h "^trace_gdb:" "$work"/gdb.*.log | sort | uniq -c | sed 's/^/ldso-text: /' || true

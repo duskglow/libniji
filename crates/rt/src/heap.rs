@@ -1891,12 +1891,13 @@ impl Heap {
             return Some(b);
         }
         let shard = k.map_or(0, |k| uz(k.get(C_SHARD)));
-        self.map_large(m, sys, pages, (len, align), shard, 0)
+        self.map_large(m, sys, pages, len, align, shard, 0)
     }
 
     /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
     /// `shard`, recorded in the large table with the length-word `flags`.
-    fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, (len, align): (usize, usize), shard: usize, flags: u64) -> Option<Block> {
+    #[allow(clippy::too_many_arguments)] // the mode is zero-sized: nothing is passed for it
+    fn map_large<M: Mode, S: Sys, P: Pages>(&self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64) -> Option<Block> {
         let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
         if flags & SECURE != 0 {
             pages.exclude_from_dumps(addr, len);
@@ -2153,7 +2154,7 @@ impl Heap {
         }
         let len = size.max(1).checked_next_multiple_of(PAGE)?;
         let shard = Self::own_cache(pages).map_or(0, |k| uz(k.get(C_SHARD)));
-        crate::with_mode!(m => self.map_large(m, sys, pages, (len, align), shard, SECURE))
+        crate::with_mode!(m => self.map_large(m, sys, pages, len, align, shard, SECURE))
     }
 
     /// [`Heap::alloc`] past its fast path.

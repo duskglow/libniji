@@ -1091,7 +1091,7 @@ pub fn float_text(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: 
 /// copies of the general path (`%e` p 6 spent a third of its instructions on them) and
 /// without moving a result around (a move of the 150-byte text is a `memcpy` call). Returns
 /// the prefix length and whether the value is finite. The formatter writes `-` itself.
-pub fn float_text_into(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags, text: &mut InlineVec<u8, INLINE_TEXT>) -> Result<(usize, bool)> {
+pub(crate) fn float_text_into(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags, text: &mut InlineVec<u8, INLINE_TEXT>) -> Result<(usize, bool)> {
     debug_assert!(!flags.group && !flags.i18n && spec.style != Style::Hex);
     if !x.neg {
         if flags.plus {
@@ -1112,7 +1112,7 @@ pub fn float_text_into(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, fl
 
 /// [`float_text`] for every case: it formats into a scratch buffer, then rebuilds the text
 /// with the sign, the grouping and the locale's digits.
-pub fn float_text_general(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags) -> Result<FloatText> {
+pub(crate) fn float_text_general(env: &dyn Env, x: Float, kind: Format, spec: nf::Spec, flags: Flags) -> Result<FloatText> {
     let mut raw = Text::new();
     let mut radix = Text::new();
     radix.extend_from_slice(env.radix())?;
@@ -1969,7 +1969,7 @@ impl Default for SimpleFormat {
 }
 
 /// The longest format a [`PlanCache`] keeps (tar's `"%s %s/%s %*s %-*s"` is 18 bytes).
-pub const PLAN_CACHE_FMT: usize = 40;
+pub(crate) const PLAN_CACHE_FMT: usize = 40;
 
 /// One format a [`PlanCache`] keeps: its bytes, and its plan when it is simple.
 #[derive(Clone, Copy, Debug)]

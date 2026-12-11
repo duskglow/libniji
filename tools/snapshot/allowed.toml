@@ -594,3 +594,75 @@ change = "row-added|row-removed"
 text = '^diffutils\tac:\.:am_cv_filesystem_timestamp_resolution\t2\.41-only$'
 reason = "A standing entry, as A-33/A-34 (owner #9128): the same diffutils automake timestamp-resolution row, which comes and goes with timing, classed 2.41-only instead of libniji-vs-both because the stock 2.39 side answered 0.1. At 2026-12-10.1 stock 2.41 0.2, libniji 0.1, s239 0.1; at 2026-12-09.2 0.2, 0.1, 0.2. libniji's answer did not change; only a reference side moved, inside the spread A-33 measured (s239 answered 0.1 in 1 of 6 repeated runs; every side answers 0.1 or 0.2). The libniji-vs-both row leaving is A-34. Timing spread of the check, not a change in the libc"
 ref = "RELEASE-SNAPSHOT-1210A"
+
+[[allow]]
+id = "A-67"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|134312|218044|144113|206426|134310|218036|144110|206424) +instr_min +(134332|218187|144132|134330|218179|144130|134312|218044|144112|206426|134310|218036|144110|206424) +instr_max +N +faults_median +(48|52|53|63) '
+serial = '^2026-12-10\.2$'
+reason = "libniji dynamic start-up on Zen 1, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134332 -> 134330, pie3 218187 -> 218179, time 144132 -> 144130 (faults 48/63/52); kstart median pie0 134312 -> 134310, pie3 218044 -> 218036, time 144113 -> 144110; rstart pie0 134312 -> 134310, res0 206426 -> 206424 (faults 53); system calls 30, 60, 30 and 42 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134332, pie3 218187, time 144132) and the reference's rows did not move, so the move is the libraries, not the host. The start-up-reachable changes between the heads are the loader's TLS set-up (crates/ld and crates/boundary/src/ld tls.rs: GO-TLS-EMPTY-IMAGE), crates/rt/src/heap.rs (RELEASE-WINDOWS-HEADROOM) and the start-up layout (STARTUP-ALIGN-16-2); not measured per story"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-68"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((602752|603360) bytes\); debug files installed: 26$'
+serial = '^2026-12-10\.2$'
+reason = "the loader's debug file 602752 -> 603360 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (the root's ld-linux-x86-64.so.2 sha256 3f02b67b... at 2026-12-10.1, 5f23dc4e... at 2026-12-10.2; crates/ld/src/tls.rs and crates/boundary/src/ld/tls.rs changed with GO-TLS-EMPTY-IMAGE, crates/rt/src/heap.rs, linked into ld.so, with RELEASE-WINDOWS-HEADROOM), so its debug file changes size"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-69"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +(p<n> +)?(pie[03]|time|res0) +(p<n> +user\[)?instr_median +(N|134516|218263|144287|206818|134514|218255|144285|206816) +instr_min +(134536|218429|144307|134534|218421|144305|134516|218263|144287|206818|134514|218255|144285|206816) +instr_max +N +faults_median +(48|51|53|63) '
+serial = '^2026-12-10\.2$'
+reason = "libniji dynamic start-up on Skylake-SP, 2 to 8 fewer user instructions on every row, page faults unchanged: startup min pie0 134536 -> 134534, pie3 218429 -> 218421, time 144307 -> 144305 (faults 48/63/51); kstart median pie0 134516 -> 134514, pie3 218263 -> 218255, time 144287 -> 144285; rstart pie0 134516 -> 134514, res0 206818 -> 206816 (faults 53); system calls 31, 61, 31 and 44 unchanged. The same runs measured 2026-12-10.1's products at 2026-12-10.1's own values (startup pie0 134536, pie3 218429, time 144307) and the reference rows did not move: the libraries, as A-67 on Zen 1"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-70"
+steps = '^mint$'
+change = "added|removed"
+text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previous=(0|5)$'
+serial = '^2026-12-10\.2$'
+reason = "changed_from_previous counts the rows that differ from the previous snapshot's; at 2026-12-10.1 it was 5 (the asprintf row in five link modes, A-65), at 2026-12-10.2 no row changed, so 0; fail=0 at both"
+ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-71"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((603360|624584) bytes\); debug files installed: 26$'
+serial = '^2026-12-11\.1$'
+reason = "the loader's debug file 603360 -> 624584 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (the root's ld-linux-x86-64.so.2 sha256 5f23dc4e... at 2026-12-10.2, 243b05f2... at 2026-12-11.1; crates/ld, crates/boundary/src/ld and crates/rt, which is linked into ld.so, changed with LD-ELF-VIEW-ONCE-2, HEAP-RELEASE-EMPTY-3, DYN-START-INSTR-PROFILE, DYN-START-FAULTS-LOADER, CLIPPY-MSRV-195-3 and AS-CHUNKS-ADOPT-2), so its debug file changes size, as A-17/A-21/A-40/A-68"
+ref = "RELEASE-SNAPSHOT-1211A"
+
+[[allow]]
+id = "A-72"
+steps = '^startup215-(zen1|skl)$'
+change = "added|removed"
+text = '^COUNT +(glibc|p<n>) +(pie[03]|time) +instr_median +N +instr_min +(101253|136404|103392|741134|984067|763255|101199|136350|103338|740758|983577|762879|107175|142391|109285|741271|984197|763363|107165|142381|109275|740952|983764|763044) +instr_max +N +faults_median +(48|49|50|51|54|55|64|65) +faults_min +(48|49|50|51|54|55|64|65) +faults_max +N( +libpath_len +\d+ +interp_len +\d+)?$'
+serial = '^2026-12-11\.1$'
+reason = "the start-up kit changed, not the libraries: startup215 measures the fixed 21.5 product set and the reference, neither of which changed, and every one of its rows moved on both CPU classes in the same direction with every fault count unchanged. Zen 1: reference pie0 101253 -> 101199, pie3 136404 -> 136350, time 103392 -> 103338 (-54 each); 21.5 pie0 741134 -> 740758, pie3 984067 -> 983577, time 763255 -> 762879. Skylake-SP: reference 107175 -> 107165, 142391 -> 142381, 109285 -> 109275 (-10 each); 21.5 741271 -> 740952, 984197 -> 983764, 763363 -> 763044. SNAPSHOT-KIT-LOADER-PROOF changed the kit: execcount.c is now copied from the head and every libniji row runs with --loader, which proves the loader that ran and adds the 'libpath_len N interp_len N' fields to every row"
+ref = "RELEASE-SNAPSHOT-1211A"
+
+[[allow]]
+id = "A-73"
+steps = '^(startup|kstart|rstart)-zen1$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|100857|100874|102996|103013|114793|122745|134310|136093|136110|144110|162644|162661|173966|175150|206424|218036) +instr_min +(100857|100874|100997|101016|102996|103013|103136|103155|114793|114837|122745|122789|134310|134330|136093|136110|136226|136245|144110|144130|162644|162661|173966|175150|175209|206424|218036|218179) +instr_max +N +faults_median +(44|48|50|52|53|54|59|63|64) '
+serial = '^2026-12-11\.1$'
+reason = "libniji dynamic start-up on Zen 1, 14 to 20 percent fewer user instructions and 4 or 5 fewer user page faults on every row, one system call fewer. The same run measured 2026-12-10.2's products (p234) and 2026-12-11.1's (p235) with the same kit: startup min pie0 133978 -> 114837 (-14.3%), pie3 217717 -> 175209 (-19.5%), time 143778 -> 122789 (-14.6%), faults 48/63/52 -> 44/59/48; kstart median pie0 133947 -> 114793, pie3 217671 -> 175150, time 143747 -> 122745, system calls 30/60/30 -> 29/59/29, kernel-side faults 3/4/3 -> 1/2/1; rstart res0 206063 -> 173966 (-15.6%), faults 53 -> 48, system calls 42 -> 41. pie0 is now 13.7 percent above the reference (2026-12-10.2: 33.0). The rest of each move is the kit (SNAPSHOT-KIT-LOADER-PROOF, A-72): 2026-12-10.2's products measured 352 to 462 fewer than in their own run (startup pie0 134330 -> 133978, pie3 218179 -> 217717) and the reference rows 17 to 19 fewer, with their faults unchanged; every row gained 'libpath_len N interp_len N'. Start-up-reachable changes between the heads: LD-ELF-VIEW-ONCE-2, DYN-START-INSTR-PROFILE and DYN-START-FAULTS-LOADER (ld.so), LIBC-DATA-STARTUP-PAGES-2 and HEAP-RELEASE-EMPTY-3 (libc.so.6); not measured per story here"
+ref = "RELEASE-SNAPSHOT-1211A"
+
+[[allow]]
+id = "A-74"
+steps = '^(startup|kstart|rstart)-skl$'
+change = "added|removed"
+text = '^K?COUNT +((glibc|p<n>) +)?(pie[03]|time|res0) +((glibc|p<n>) +user\[)?instr_median +(N|106887|106910|108997|109020|115000|122923|134514|142138|142161|144285|168836|168859|174361|175372|206816|218255) +instr_min +(106887|106910|107091|107111|108997|109020|109201|109221|115000|115038|122923|122961|134514|134534|142138|142161|142257|142277|144285|144305|168836|168859|174361|175372|175449|206816|218255|218421) +instr_max +N +faults_median +(44|47|48|49|50|51|53|55|59|63|65) '
+serial = '^2026-12-11\.1$'
+reason = "libniji dynamic start-up on Skylake-SP, 14 to 20 percent fewer user instructions and 4 or 5 fewer user page faults on every row, one system call fewer, as A-73 on Zen 1. The same run measured 2026-12-10.2's products (p234) and 2026-12-11.1's (p235) with the same kit: startup min pie0 134183 -> 115038 (-14.3%), pie3 217960 -> 175449 (-19.5%), time 143954 -> 122961 (-14.6%), faults 48/63/51 -> 44/59/47; kstart median pie0 134145 -> 115000, pie3 217884 -> 175372, time 143916 -> 122923, system calls 31/61/31 -> 30/60/30, kernel-side faults 3/4/3 -> 1/2/1; rstart res0 206449 -> 174361 (-15.5%), faults 53 -> 48, system calls 44 -> 43. pie0 is now 7.4 percent above the reference (2026-12-10.2: 25.6). The rest of each move is the kit (SNAPSHOT-KIT-LOADER-PROOF, A-72): 2026-12-10.2's products measured 351 to 461 fewer than in their own run (startup pie0 134534 -> 134183, pie3 218421 -> 217960) and the reference rows 20 to 23 fewer, with their faults unchanged; every row gained 'libpath_len N interp_len N'"
+ref = "RELEASE-SNAPSHOT-1211A"

@@ -371,7 +371,8 @@ fn strip_legacy_hash(s: &str) -> String {
 
 /// The tiers of `hot-text.list` (HOTTEXT-STARTUP-COMPLETE), in first-touch order: the probe that
 /// touched a key first (tools/hottext/regen.sh). Keep in step with tools/hottext/merge.py.
-const TIERS: [&str; 7] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra"];
+/// `dynamic` (LAYOUT-DYN-TRACE): libc.so.6's list only ([`so_lists`]), the keys only its dynamic trace ran.
+const TIERS: [&str; 8] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra", "dynamic"];
 
 /// One key of the list: its tier and the profiles whose trace hit it (empty: none recorded).
 #[derive(Debug, PartialEq)]
@@ -936,6 +937,49 @@ pub fn ldso_lists(runs: &[(&str, &str)], profile: &str) -> (String, String) {
     (list, sig)
 }
 
+/// LAYOUT-DYN-TRACE: libc.so.6's own list and signatures (in [`SO_LISTS`] under the lists directory), from libc's
+/// (`list`, `sigs`: the static trace, which libc.a keeps) and the dynamic traces `runs` ((mode, libc.so.6 names in
+/// first-touch order) from `tools/hottext/ldso_trace.sh`, [`DYN_MODES`] order). The list is libc's, then every key
+/// only a dynamic trace ran, in tier `dynamic`, first-touch order; a key's signature is its static one plus
+/// `dyn-<mode>` for each dynamic trace that ran it, so the window bins of libc.so.6 also count the dynamic start
+/// and the tool probe. Returns (list, signatures, keys added).
+pub fn so_lists(list: &str, sigs: &str, runs: &[(&str, &str)], profile: &str) -> Result<(String, String, usize), String> {
+    let entries = parse_list(list)?;
+    let mut sig = crate::bins::parse_signatures(sigs)?;
+    let mut order: Vec<String> = entries.iter().map(|e| e.key.clone()).collect();
+    let listed: BTreeSet<String> = order.iter().cloned().collect();
+    let mut added = 0;
+    for (mode, names) in runs {
+        for n in names.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let k = key(n);
+            let s = sig.entry(k.clone()).or_default();
+            if s.is_empty() && !listed.contains(&k) && !order[listed.len()..].contains(&k) {
+                order.push(k.clone());
+                added += 1;
+            }
+            s.insert(format!("dyn-{mode}"));
+        }
+    }
+    let mut out = String::from("# LAYOUT-DYN-TRACE: libc.so.6's hot-text list: libc's, then the keys only its dynamic traces ran (cargo xtask so)\n");
+    for e in &entries {
+        out.push_str(&format!("{}\t{}\t{}\n", e.key, e.tier, if e.profiles.is_empty() { "-".to_string() } else { e.profiles.join(",") }));
+    }
+    for k in &order[listed.len()..] {
+        out.push_str(&format!("{k}\tdynamic\t{profile}\n"));
+    }
+    let mut so_sigs = String::from("# LAYOUT-DYN-TRACE: <key>\\t<modes>: libc's signatures plus dyn-<mode> (tools/hottext/ldso_trace.sh)\n");
+    for k in &order {
+        let m = sig.get(k).filter(|m| !m.is_empty()).map_or("-".to_string(), |m| m.iter().cloned().collect::<Vec<_>>().join(","));
+        so_sigs.push_str(&format!("{k}\t{m}\n"));
+    }
+    Ok((out, so_sigs, added))
+}
+
+/// LAYOUT-DYN-TRACE: the directory (under the lists directory) of libc.so.6's own list, signatures and plan.
+pub const SO_LISTS: &str = "libc-so";
+/// The dynamic traces of libc.so.6 (`libc.dyn.<mode>.names` in the lists directory, tools/hottext/ldso_trace.sh).
+pub const DYN_MODES: [&str; 2] = ["true", "tool"];
+
 /// LAYOUT-DELETE-LISTS (LT-5): the files no tree may track again. The four lists are written by every
 /// product build from a trace of that build ([`crate::hotlists::GENERATED`], under `target/product/<profile>`);
 /// the other two were hand-kept companions of the committed list (its allow-list of absent keys and its
@@ -963,8 +1007,23 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, RETIRED};
+    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, so_lists, RETIRED};
     use std::collections::{BTreeMap, BTreeSet};
+
+    /// LAYOUT-DYN-TRACE (no spec clause: a build layout input): libc.so.6's list keeps libc's keys and order,
+    /// adds the dynamic-only keys after them in tier `dynamic`, and tags every key a dynamic trace ran.
+    #[test]
+    fn so_lists_add_dynamic_keys_after_libc_and_tag_signatures() {
+        let list = "# h\nalpha\tstartup\trelease\nbeta\tstdio\trelease\n";
+        let sigs = "alpha\ttrue\nbeta\tlocale,tool\n";
+        let (l, s, added) = so_lists(list, sigs, &[("true", "gamma\nalpha\n"), ("tool", "beta\ndelta\ngamma\n")], "release").unwrap();
+        assert_eq!(added, 2);
+        let keys: Vec<&str> = l.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(keys, ["alpha\tstartup\trelease", "beta\tstdio\trelease", "gamma\tdynamic\trelease", "delta\tdynamic\trelease"]);
+        let rows: Vec<&str> = s.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(rows, ["alpha\tdyn-true,true", "beta\tdyn-tool,locale,tool", "gamma\tdyn-tool,dyn-true", "delta\tdyn-tool"]);
+        assert_eq!(parse_list(&l).unwrap().len(), 4);
+    }
 
     #[test]
     fn ldso_list_is_the_first_mode_then_what_later_modes_add() {
@@ -1198,10 +1257,11 @@ mod tests {
         let nm_line = py[nm..].lines().next().unwrap();
         assert!(nm_line.contains("env=nm_env") && py.contains("nm_env = dict(os.environ, LC_ALL=\"C\")"), "trace_gdb.py runs nm in the caller's locale");
         let sorted = py.find("names = {a: sorted(ns) for a, ns in names.items()}").expect("trace_gdb.py does not sort the names at one address");
-        // The interpreter's mode writes a rebased copy of the names (LAYOUT-LDSO-ORDER): the copy is
-        // taken after the sort, so both modes write the sorted lists.
-        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no rebased copy of the names");
-        let chosen = py.find("out_names = OFFSETS[0][1] if ldso else names").expect("trace_gdb.py: no choice of the names written");
+        // An image's mode (the interpreter, HOT_TEXT_LDSO, or a shared library, HOT_TEXT_LIB) writes from the copy
+        // of the names kept before rebasing (keyed by image offsets): the copy is taken after the sort, so every mode
+        // writes the sorted lists.
+        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no copy of the names kept before rebasing");
+        let chosen = py.find("out_names = OFFSETS[0][1] if image else names").expect("trace_gdb.py: no choice of the names written");
         let written = py.find("for n in out_names.get(addr, []):").expect("trace_gdb.py: no names output");
         assert!(nm < sorted && sorted < copied && copied < chosen && chosen < written, "trace_gdb.py sorts the names after it copies or writes them");
     }
@@ -1538,5 +1598,73 @@ traces_wait
         std::fs::remove_dir_all(&tmp).unwrap();
         assert_eq!(same, ("a\n".to_string(), old), "put_changed rewrote a file whose bytes did not change");
         assert_eq!(changed.0, "b\n", "put_changed did not write new bytes");
+    }
+    #[test]
+    fn trace_guard_ends_a_hung_trace_and_never_a_slow_one() {
+        // TRACE-GUARD-CPU (no spec clause: build tooling): runner.sh runs each trace under
+        // tools/hottext/guard.py, which ends a trace by the CPU time of its process tree, never by load.
+        // Fake tracers (HOTTEXT_GDB) with small limits: a tracer blocked with a child in its session
+        // (no CPU progress for HOTTEXT_GUARD_IDLE) is ended, its child too, and fails the wait with the
+        // guard's reason; a tracer whose child (found by the guard's member lookup) burns short CPU bursts 0.5 s
+        // apart while the tracer waits runs for more than twice the
+        // idle window and completes (a wall-clock guard of that window would end it; the 0.5 s gap
+        // against the 3 s window is the margin for a loaded host); a spinning tracer meets the CPU
+        // ceiling; a slow tracer past the wall backstop is ended. Each fake ends by itself within 30 s
+        // if the guard misses it (hang guard only; the assertions read the outcome, never a duration).
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let here = root.join("tools/hottext");
+        let tmp = root.join(format!("target/xtask-guard-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let burst = "i=0; while [ $i -lt 20000 ]; do i=$((i + 1)); done";
+        let slow = format!("(for n in $(seq 14); do {burst}; sleep 0.5; done) & wait");
+        type Case<'a> = (&'a str, String, &'a [(&'a str, &'a str)]);
+        let cases: [Case; 4] = [
+            ("hang", "sleep 30 & echo $! > \"$WORK/kid\"; wait".to_string(), &[]),
+            ("slow", slow.clone(), &[]),
+            ("spin", "while [ $SECONDS -lt 30 ]; do :; done".to_string(), &[("HOTTEXT_GUARD_CPU", "1")]),
+            ("backstop", slow, &[("HOTTEXT_GUARD_WALL", "2")]),
+        ];
+        let driver = "set -eu\nwork=$1; here=$2\n. \"$here/runner.sh\"\nrun_traced \"$work/names\" \"$work/gdb.log\" LANG=C -- ./prog\ntraces_wait\n";
+        let results: Vec<(String, bool, String, std::path::PathBuf)> = std::thread::scope(|s| {
+            let hs: Vec<_> = cases
+                .iter()
+                .map(|(name, body, envs)| {
+                    let work = tmp.join(name);
+                    let here = &here;
+                    s.spawn(move || {
+                        std::fs::create_dir_all(&work).unwrap();
+                        let fake = format!("WORK='{}'\n{body}\nprintf 'done\\n' > \"$HOT_TEXT_OUT\"\n", work.display());
+                        std::fs::write(work.join("fake-gdb"), fake).unwrap();
+                        let o = std::process::Command::new("bash")
+                            .args(["-c", driver, "driver"])
+                            .arg(&work)
+                            .arg(here)
+                            .env("HOTTEXT_GDB", format!("bash {}", work.join("fake-gdb").display()))
+                            .env("HOTTEXT_GUARD_IDLE", "3")
+                            .env("HOTTEXT_GUARD_POLL", "0.2")
+                            .envs(envs.iter().copied())
+                            .output()
+                            .expect("bash runs tools/hottext/runner.sh");
+                        (name.to_string(), o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned(), work)
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let get = |n: &str| results.iter().find(|r| r.0 == n).unwrap();
+        let (_, ok, err, work) = get("hang");
+        let kid = std::fs::read_to_string(work.join("kid")).unwrap();
+        let kid_stat = std::fs::read_to_string(format!("/proc/{}/stat", kid.trim())).unwrap_or_default();
+        let kid_alive = kid_stat.rsplit_once(") ").is_some_and(|(_, rest)| !rest.starts_with('Z'));
+        let (_, slow_ok, slow_err, slow_work) = get("slow");
+        let slow_names = std::fs::read_to_string(slow_work.join("names")).unwrap_or_default();
+        let (_, spin_ok, spin_err, _) = get("spin");
+        let (_, back_ok, back_err, _) = get("backstop");
+        std::fs::remove_dir_all(&tmp).unwrap();
+        assert!(!*ok && err.contains("trace failed (rc 124)") && err.contains("no CPU progress"), "guard: a hung trace was not ended as hung: {err}");
+        assert!(!kid_alive, "guard: the hung trace's child {} outlived it", kid.trim());
+        assert!(*slow_ok && slow_names == "done\n", "guard: a trace slowed to CPU bursts did not complete: {slow_err}");
+        assert!(!*spin_ok && spin_err.contains("CPU ceiling"), "guard: a spinning trace did not meet the CPU ceiling: {spin_err}");
+        assert!(!*back_ok && back_err.contains("wall backstop"), "guard: a trace past the wall backstop was not ended: {back_err}");
     }
 }

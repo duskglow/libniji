@@ -1,0 +1,24 @@
+{"task": "TRACE-GUARD-CPU-2", "model": "opus", "tokens": null,
+ "result": "The final trace guard was proved in the snapshot's failure mode on mei: with release products in a quarter-CPU scope, the base `timeout 900` failed (rc 124 at 1081 s) and guard.py completed (1541 s). Release traces cost at most 24.7 CPU-s, so the 600 CPU-s ceiling stands. Guard cost measured at 1.3 ms/s per trace. Limits recorded as D-X.227. No code change.",
+ "branch": "task/trace-guard-cpu-2", "head": null,
+ "gate": {"affected": "code unchanged since d747422a7: keke trace-guard-cpu-gate-5 (11 suites ok, 892 passed, 0 failed) and trace-guard-cpu-plants-5 (8 CAUGHT, 0 SURVIVED); this run adds a decision record, handoff and report only", "peak": null},
+ "accepted_first_attempt": null,
+ "rulings": [],
+ "informational": [
+   "keke trace-guard-cpu-repro-old-2 (rc 1) and mei trace-guard-cpu-2-repro-old-25 (rc 1) are the expected failures of the base `timeout 900` runner (the bug reproduced), not failures of this change",
+   "keke trace-guard-cpu-repro-new-2 ran the first guard version (40fd62543), not the final one; mei trace-guard-cpu-2-repro-new-25 and -release-2 replace it on the final guard",
+   "The release products measured were copied from role s3 (built 12-10 22:39, another story's tree); the trace cost depends on the products' symbols, not on the commit's small differences",
+   "D-X.227 is a new record; plan/07-decisions/x-implementation-decisions.md (generated) is left for the train's records-gen",
+   "On mei a whole 1-CPU reproduction takes 546 s (keke: 1940 s), so a 1-CPU scope there never reaches 900 s; the before/after pair used a quarter of one CPU"
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "trace-at-build of release products (the package build's) with every trace sharing a quarter of one CPU: base runner regen exit vs the final guard's", "before": 1, "after": 0, "unit": "regen exit status", "measured": true},
+   {"kind": "unblock", "what": "package builds no longer fail on host load alone in the trace step (RELEASE-SNAPSHOT-1210B's lost first attempt)", "before": null, "after": null, "unit": null, "measured": false},
+   {"kind": "cost", "what": "guard.py's own CPU per second of wall time per running trace (Skylake-SP, 60 s idle child; replaces the earlier unmeasured estimate)", "before": 0, "after": 1.3, "unit": "ms CPU per s", "measured": true},
+   {"kind": "none", "what": "worst release-profile trace CPU under 1-CPU contention against the 600 CPU-s ceiling", "before": null, "after": 24.7, "unit": "CPU-s", "measured": true}
+ ],
+ "improvement": "a role's 1-CPU reproduction needs its quota scaled to the host's speed (keke 1 CPU, mei 1/4) to pass the 900 s line; size the scope from a quick unconstrained run first",
+ "next_step": "none beyond landing",
+ "report_file": "handoff/TRACE-GUARD-CPU.md",
+ "jobs": [{"host": "keke", "label": "trace-guard-cpu-gate-5"}, {"host": "keke", "label": "trace-guard-cpu-plants-5"}, {"host": "mei", "label": "trace-guard-cpu-2-repro-release-2"}, {"host": "mei", "label": "trace-guard-cpu-2-repro-new-25"}]}

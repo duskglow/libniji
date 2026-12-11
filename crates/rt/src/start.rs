@@ -14,7 +14,6 @@
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::ops::FcntlInt;
-use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::O_RDWR;
 
@@ -272,7 +271,7 @@ pub fn open_std_fds<S: Sys>(sys: &S) -> KResult<()> {
         let fd = Fd::new(n);
         match sys.fcntl_int(fd, FcntlInt::GetFd, 0) {
             Err(Errno::EBADF) => {
-                let path = KStr::from_nul_terminated(b"/dev/null\0")?;
+                let path = niji_kernel::kpath!("/dev/null");
                 let got = sys.openat(Fd::CWD, path, O_RDWR, 0)?;
                 if got != fd {
                     let _ = sys.close(got);

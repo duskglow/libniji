@@ -245,8 +245,8 @@ pub(crate) fn init_initial(static_program: bool) {
     // so do the library's own allocations unless they are routed (ruling #7583).
     crate::heap::DEBUG.clear_foreign();
     crate::heap::open_own_fast();
-    // MUTEX-2: the thread mode (`niji_rt::thread::mode`) starts alone exactly when no thread
-    // exists yet, here where the runtime takes the initial thread (it then creates every thread).
+    // The thread mode (`niji_rt::thread::mode`) starts alone exactly when no thread
+    // exists yet (D-22.38), here where the runtime takes the initial thread (it then creates every thread).
     niji_rt::thread::mode::start(SINGLE_THREADED.load(Acquire) != 0);
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));

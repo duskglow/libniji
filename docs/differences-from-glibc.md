@@ -291,7 +291,7 @@ Delivered blocks, not here.
 | `mallinfo2`/`mallinfo` fields | Neutral: `arena` small-block segments, `hblks`/`hblkhd` large blocks, `uordblks` bytes in use (large blocks included), `fordblks` free bytes held, `keepcost` bytes in empty slabs; the arena-specific fields 0. | The arenas' bookkeeping (`uordblks` without the mmapped blocks). | D-3.4 | `s3_2_c_2`, `s3_2_c_3` |
 | `malloc_stats`, `malloc_info` | One `Arena 0` / one `<heap nr="0">` for the whole heap, an empty `<sizes>`, neutral numbers. | One per arena, free chunks by size. | D-3.4 | `s3_2_c_4`, `s3_2_c_5` |
 | `malloc_info` with options other than 0, a NULL stream, or a stream that fails | -1 with `errno` `EINVAL` (options, NULL) or the stream's error. | Returns 22 (`EINVAL` itself) with `errno` untouched; returns 0 when the write fails; no defined result for NULL. | §3.2 (owner ruling 2026-10-04) and malloc_info(3) | `s3_2_c_5` |
-| The library's own allocations when a program, an `LD_PRELOAD` library or a tool replaces the malloc family (dynamic programs) | Go through the replacement from the end of relocation on, except: the loader's data (`ld.so` keeps its object tables in its own mappings, which `dl_iterate_phdr` and `_dl_find_object` read without a lock, so `dlopen` and `dlclose` make no call to the replacement); blocks aligned above 16 bytes (a replacement need provide only `malloc`, `free`, `calloc` and `realloc`); a static program (not routed). `iconv_open` and `pthread_create` make no allocation the replacement sees; `closedir` keeps a few directory buffers for the next `opendir` instead of freeing them. | `dlopen`, `iconv_open` and `pthread_create` allocate through the replacement; `closedir` frees its buffer. | D-X.156 (ruling #7583; no compat option: routing the loader's tables through a replacement would give up lock-free readers, and the other cases have no allocation to route) | no clause ID (GNU C Library manual, "Replacing malloc") |
+| The library's own allocations when a program, an `LD_PRELOAD` library or a tool replaces the malloc family | Go through the replacement from the end of relocation on (a static program: from its start), except: the loader's data (`ld.so` keeps its object tables in its own mappings, which `dl_iterate_phdr` and `_dl_find_object` read without a lock, so `dlopen` and `dlclose` make no call to the replacement); blocks aligned above 16 bytes (a replacement need provide only `malloc`, `free`, `calloc` and `realloc`). `iconv_open` and `pthread_create` make no allocation the replacement sees; `closedir` keeps a few directory buffers for the next `opendir` instead of freeing them. A static program that defines part of the family without `realloc` (for example `malloc` alone) links, and the library keeps its own allocations in its own heap; one that defines `realloc` is routed. | `dlopen`, `iconv_open` and `pthread_create` allocate through the replacement; `closedir` frees its buffer. A static link of a program that defines `malloc`, `free` or `calloc` without the whole set fails with a multiple-definition error. | D-X.156 (ruling #7583; no compat option: routing the loader's tables through a replacement would give up lock-free readers, and the other cases have no allocation to route; a link failure for a partial set is not a behaviour to restore) | no clause ID (GNU C Library manual, "Replacing malloc") |
 | `pthread_create` under a seccomp filter that answers `mmap` with `EINVAL` for flags it does not list (OpenSSH's preauth sandbox allows `MAP_PRIVATE\|MAP_ANONYMOUS\|MAP_FIXED\|MAP_FIXED_NOREPLACE`) | Creates the thread: a stack mapping refused for `MAP_NORESERVE\|MAP_STACK` is made again with `MAP_PRIVATE\|MAP_ANONYMOUS` only (the flags change the commit charge and a hint, never the memory); the heap and the name-service cache do the same for `MAP_NORESERVE`. No compatibility option: it would only make thread creation fail while the memory it needs is available, which the contract (a new thread, `s22_1_c_1`) does not ask for. | Returns an error: the stack mapping asks for `MAP_STACK`, and the refusal stands (black-box probe: oracle `heap_address_space.c sshd-threads`, exit 17; strace shows the refused `mmap`). | D-3.27 | `s22_1_c_1` |
 | `malloc_trim` when nothing is released (all blocks live, a second call) | Returns 0. | Returns 1. | §3.2 and malloc_trim(3) (three-way: the spec and the documentation agree) | `s3_2_c_6` |
 | `__libc_freeres` | Now follows glibc (D-29.7, replacing ruling #1317's inert design): releases the buffers libniji allocated for streams (pending output written first; a stream with input read ahead keeps its buffer) and the calling thread's getpw*/netdb results, resolver state and `dlerror` record. Each part allocates again on its next use, so a second call finds nothing to release and a call mid-run loses no stream data; a getpw*/netdb result the calling thread obtained before the call is no longer valid after it. | Releases its internal allocations, for leak checkers to call at exit. | D-29.7; compat flag COMPAT-11 withdrawn (nothing to restore) | `s29_4_c_1`, `s29_4_c_1_counted` |
@@ -391,7 +391,7 @@ documented ulp bound (x87 `long double` is judged in cycles), and that move upda
 change. No row has a compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results
 for a marginal speed gain is not offered. This is the recorded reason not to take a `COMPAT-N` id for these rows.
 
-Differences of behaviour, recorded in `crates/math/tests/exact_products.rs` (the differential test
+Differences of behaviour, recorded in `crates/products/tests/math/exact_products.rs` (the differential test
 of every exact and correctly rounded function, all formats, `spec/behaviour/libm-exact.md`):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -404,7 +404,7 @@ of every exact and correctly rounded function, all formats, `spec/behaviour/libm
 | `scalbl(NaN, −∞)` | The NaN operand, quieted. | `7ffff800...`, a NaN its x87 code computes. | D-10.10 (s10_2_t_r9) |
 
 The elementary functions of `float` and `double` (milestone 2), recorded in
-`crates/math/tests/elem_products.rs` (special and boundary operands in every rounding direction,
+`crates/products/tests/math/elem_products.rs` (special and boundary operands in every rounding direction,
 `spec/behaviour/libm-elem.md`; every line where the two differ is checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -416,7 +416,7 @@ The elementary functions of `float` and `double` (milestone 2), recorded in
 | `errno` for a result that underflows to ±0 in a directed mode (`sin`, `atan`, `atan2(x, 1)`, `tanh`, `asinh`, `log1p`, `expm1` and their `float` forms, of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero), with underflow raised. | Not set; for most of these operands the result is the smallest subnormal rather than ±0 (the first row); `tanh` and `tanhf` toward zero return −0 with underflow and no `ERANGE`. `atan2(x, 2)` of the smallest subnormal to nearest: `ERANGE` on both. | D-10.14 (s10_0_f_0; probed 2026-11-05) |
 
 The elementary functions of `long double` (milestone 5a), recorded in
-`crates/math/tests/elem_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/elem_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-elem-ld.md`; every differing line checked against the
 oracle):
 
@@ -429,7 +429,7 @@ oracle):
 | `errno` for a result that underflows to ±0 in a directed mode (`atanl`, `log1pl` of the smallest subnormals) | `ERANGE` (§10.0: an underflow to zero). | Not set. | D-10.14 (s10_0_f_0) |
 
 The special functions of `float` and `double` (milestone 3), recorded in
-`crates/math/tests/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
+`crates/products/tests/math/special_products.rs` (`spec/behaviour/libm-special.md`; every differing line
 checked against the oracle):
 
 | Case | libniji | glibc 2.39 | Decision (clause) |
@@ -440,7 +440,7 @@ checked against the oracle):
 | `errno` for some subnormal results of `erfc`, `jn`, `yn` (and their `float` forms) | Not set (flags only). | `ERANGE`. | D-10.14 (s10_0_f_0) |
 
 The special functions of `long double` (milestone 5b), recorded in
-`crates/math/tests/special_ld_products.rs` (special, boundary and random operands in every
+`crates/products/tests/math/special_ld_products.rs` (special, boundary and random operands in every
 rounding direction, `spec/behaviour/libm-special-ld.md`; every differing line checked against
 the oracle):
 
@@ -476,7 +476,7 @@ The functions of `_Float128` (elementary and special; measurements in the accura
 | Results that differ from the correctly rounded value (`_Float128` elementary and special functions; `lgamma` 66.1% to `erfc` 99.1% identical in round to nearest on the special-function sample; up to 4.9 ulp in round to nearest (`y0`) and 34.4 ulp toward zero (`y1`)) | Correctly rounded in every mode (largest error 0.500 ulp in round to nearest, 1.000 in the directed modes). | Not always correctly rounded; measured as stated. | D-10.3, D-10.15, D-10.19 (s10_3_c_r6, s10_3_c_r7). No compatibility option (owner 2026-11-05): a switch back to the reference's less accurate results for a marginal speed gain is not offered. |
 
 The complex functions of `float` and `double` (milestone 4a), recorded in
-`crates/math/tests/complex_products.rs` (special and boundary parts in every rounding
+`crates/products/tests/math/complex_products.rs` (special and boundary parts in every rounding
 direction and a random sample, `spec/behaviour/libm-complex.md`; every differing line checked
 against the oracle):
 
