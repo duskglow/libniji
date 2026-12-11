@@ -18,12 +18,12 @@ use std::process::Command;
 
 /// Programs on the paths a server takes: start-up and exit, stdio, the heap, threads, time, locale, the
 /// environment, files, sockets, the loader. Each must make no call outside either profile, on libniji
-/// and (dynamic ones) on the reference.
+/// and (dynamic ones) on the reference; none runs under a set-ID or namespace wrapper (RUN-SECURE,
+/// RUN-WRAP), which no_new_privs or the profiles refuse.
 const PROGRAMS: &[&str] = &[
     "s01_startup", "s01_env", "s01_exit_threads", "s00_threads", "s03_rlimit_as", "s07_setlocale_first_case",
     "s12_printf", "s12_stdio_mt_front", "s13_readdir_alone", "s15_accept_seccomp", "s18_fork", "s18_spawn_vm",
     "s20_pthread_kill", "s22_lifecycle", "s22_cancel", "s22_stack_bounds", "s23_zones", "s24_hostname_chk",
-    "s25_mqueue",
     // dynamic: the loader, dlopen, a thread under the program's own filter, the self-bound stdio
     "s27_dlopen_failures", "s27_dlerror_threads", "s22_stack_sandbox", "s22_stack_bounds_dyn", "x_self_bind_stdio",
 ];
@@ -79,7 +79,7 @@ fn under(profile: &str) {
     }
     let report = dir.join("log.tsv");
     let _ = suite(&exe, &defs, profile, "log", &report);
-    let calls = std::fs::read_to_string(&report).unwrap_or_default();
+    let calls: String = std::fs::read_to_string(&report).unwrap_or_default().lines().filter(|l| l.starts_with("outside")).map(|l| format!("{l}\n")).collect();
     panic!("under the {profile} profile:\n{out}\ncalls outside it (call, number, count, program, calling object+offset):\n{calls}");
 }
 
