@@ -1,0 +1,17 @@
+{"task": "ATTR-PROBE-DECL-ALL",
+ "result": "attr_probe reads format, noreturn, malloc and alloc_size from the declaration only ((F)(..), -fno-builtin, the shared DECL_KINDS unit); 12 table cells follow the declarations; the s19 column test pins the whole table at 144.4 s CPU vs 162.0 s for 4 columns before (shiki)",
+ "branch": "task/attr-probe-decl-all",
+ "head": "4437278cc",
+ "jobs": [{"host": "shiki", "label": "attr-probe-decl-all-gate2"}, {"host": "shiki", "label": "attr-probe-decl-all-plants2"}, {"host": "shiki", "label": "attr-probe-decl-all-precheck2"}, {"host": "shiki", "label": "attr-probe-decl-all-check6"}, {"host": "shiki", "label": "attr-probe-decl-all-measure2"}, {"host": "shiki", "label": "attr-probe-decl-all-cost-before"}, {"host": "shiki", "label": "attr-probe-decl-all-cost-after4"}, {"host": "shiki", "label": "attr-probe-decl-all-table-all"}],
+ "rulings": [],
+ "informational": [
+   "The printf/scanf families and strftime lose the format attribute (the reference's declarations lack it; only GCC's builtin checks them): a -fno-builtin build of a libniji program gets no format warnings for them, as with the reference; builtins-on builds are unchanged.",
+   "libc-include on origin/next differs from headers-gen output in 22 more headers than the 5 this change regenerates; headers-gen --check (precheck) passes, so the differences are ones it ignores; not investigated.",
+   "lab_copy.sh failed twice copying a directory (work/ATTR-PROBE-DECL-ALL/gen, 246 headers) from shiki to local: 'sha256 mismatch on arrival'; single-file copies of the same files succeeded."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "diagattrs.tsv cells now read from the reference's declaration (format x10, alloca malloc and alloc_size)", "before": 12, "after": 0, "unit": "cells from builtin knowledge", "measured": true},
+   {"kind": "coverage", "what": "diagattrs.tsv columns pinned by the s19 column test", "before": 4, "after": 10, "unit": "columns", "measured": true},
+   {"kind": "cost", "what": "s19 column test probe CPU (user+sys), shiki", "before": 162.0, "after": 144.4, "unit": "CPU s", "measured": true}
+ ]}
