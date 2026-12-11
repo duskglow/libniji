@@ -441,6 +441,20 @@ impl ByteSet {
         ByteSet(bits)
     }
 
+    /// The set of the bytes of the text at the source, read once to its end (C text in place:
+    /// nothing is measured first).
+    #[inline(always)]
+    pub fn read<C: crate::text::Source<Unit = u8> + ?Sized>(t: &mut C) -> ByteSet {
+        let mut bits = [0u64; 4];
+        t.seek(&mut |b: u8| {
+            if let Some(w) = bits.get_mut(usize::from(b >> 6)) {
+                *w |= 1u64 << (b & 63);
+            }
+            false
+        });
+        ByteSet(bits)
+    }
+
     /// Membership.
     pub fn contains(&self, b: u8) -> bool {
         self.0.get(usize::from(b >> 6)).is_some_and(|w| w & (1u64 << (b & 63)) != 0)

@@ -858,19 +858,19 @@ pub extern "C" fn strfry(s: *mut c_char) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtok(s: *mut c_char, delim: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s (or the saved position) is a writable string, delim a string (§4.11).
-    ret::ptr(ret::must(unsafe { strz::strz(delim) }.map(|u| string_compat::strtok(conv::addr(s), bytes::ByteSet::new(u).predicate(), string_compat::GlobalCursor, unsafe { conv::ctext() }))))
+    ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.map(|mut u| string_compat::strtok(conv::addr(s), bytes::ByteSet::read(&mut u).predicate(), string_compat::GlobalCursor, unsafe { conv::ctext() }))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strtok_r(s: *mut c_char, delim: *const c_char, save: Option<&mut *mut c_char>) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s (or *save) is a writable string, delim a string, save a pointer variable (§4.11).
-    ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::new(u).predicate(), c, unsafe { conv::ctext() })))))
+    ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::read(&mut u).predicate(), c, unsafe { conv::ctext() })))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtok_r(s: *mut c_char, delim: *const c_char, save: Option<&mut *mut c_char>) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s (or *save) is a writable string, delim a string, save a pointer variable (§4.11).
-    ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::new(u).predicate(), c, unsafe { conv::ctext() })))))
+    ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::ByteSet::read(&mut u).predicate(), c, unsafe { conv::ctext() })))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -882,13 +882,13 @@ pub extern "C" fn __strtok_r_1c(s: *mut c_char, sep: c_char, save: Option<&mut *
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strsep(sp: Option<&mut *mut c_char>, delim: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string, delim a string (§4.11).
-    ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::new(u).predicate(), unsafe { conv::ctext() })))))
+    ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::read(&mut u).predicate(), unsafe { conv::ctext() })))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strsep_g(sp: Option<&mut *mut c_char>, delim: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string, delim a string (§4.11).
-    ret::ptr(ret::must(unsafe { strz::strz(delim) }.and_then(|u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::new(u).predicate(), unsafe { conv::ctext() })))))
+    ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(sp).map(|c| string_compat::strsep(c, bytes::ByteSet::read(&mut u).predicate(), unsafe { conv::ctext() })))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1184,19 +1184,19 @@ pub extern "C" fn wcswcs(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsspn(s: *const wchar_t, set: *const wchar_t) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::span(&mut t, bytes::member_of(u)))))
+    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wide_set(set) }.map(|u| text::span(&mut t, u.member()))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcscspn(s: *const wchar_t, set: *const wchar_t) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::span(&mut t, bytes::not_member_of(u)))))
+    ret::must(unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wide_set(set) }.map(|u| text::span(&mut t, u.absent()))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcspbrk(s: *const wchar_t, set: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: s and set are wide strings (§4.7).
-    ret::found(s, unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wcsz(set) }.map(|u| text::find_where(&mut t, bytes::member_of(u)))))
+    ret::found(s, unsafe { strz::wide_text(s) }.and_then(|mut t| unsafe { strz::wide_set(set) }.map(|u| text::find_where(&mut t, u.member()))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1304,7 +1304,7 @@ pub extern "C" fn wcsdup(s: *const wchar_t) -> *mut wchar_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcstok(s: *mut wchar_t, delim: *const wchar_t, save: Option<&mut *mut wchar_t>) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: s (or *save) is a writable wide string, delim a wide string, save a pointer variable (§4.11).
-    ret::ptr(ret::must(unsafe { strz::wcsz(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), bytes::member_of(u), c, unsafe { conv::ctext() })))))
+    ret::ptr(ret::must(unsafe { strz::wide_set(delim) }.and_then(|u| conv::cell(save).map(|c| string_compat::strtok(conv::addr(s), u.member(), c, unsafe { conv::ctext() })))))
 }}
 
 export! { "GLIBC_2.2.5";

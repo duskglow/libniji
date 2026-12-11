@@ -964,6 +964,62 @@ pub unsafe fn wide_text<'a>(p: *const i32) -> KResult<ZText<'a, i32>> {
     Ok(ZText { p, known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData })
 }
 
+/// A wide C string used as a set (`wcsspn`, `wcscspn`, `wcspbrk`, `wcstok`): membership reads
+/// the set in place up to the unit or the terminator, so the set is never measured; zero is
+/// never a member.
+#[derive(Clone, Copy)]
+pub struct WideSet<'a> {
+    p: *const i32,
+    set: core::marker::PhantomData<&'a [i32]>,
+}
+
+/// The wide string at `p` as a set; NULL is `EFAULT`. Nothing is read here.
+///
+/// # Safety
+/// As for [`wide_text`].
+// UNSAFE(slice): wide C text becomes a set read in place.
+#[allow(unsafe_code)]
+pub unsafe fn wide_set<'a>(p: *const i32) -> KResult<WideSet<'a>> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Ok(WideSet { p, set: core::marker::PhantomData })
+}
+
+impl WideSet<'_> {
+    /// Whether `u` is a unit of the set.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    pub fn contains(&self, u: i32) -> bool {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator, so unit `i` is
+            // a unit of the set or its terminator (the constructor's contract).
+            #[allow(unsafe_code)]
+            let s = unsafe { read_unit(self.p, i) };
+            if s == 0 {
+                return false;
+            }
+            if s == u {
+                return true;
+            }
+            i += 1;
+        }
+    }
+
+    /// The membership predicate.
+    #[inline(always)]
+    pub fn member(self) -> impl Fn(i32) -> bool {
+        move |u| self.contains(u)
+    }
+
+    /// The non-membership predicate (`wcscspn`).
+    #[inline(always)]
+    pub fn absent(self) -> impl Fn(i32) -> bool {
+        move |u| !self.contains(u)
+    }
+}
+
 /// The units a [`ZText`] reads one at a time before its scanner lends windows: below this a
 /// unit read costs less than a share of the scanner's call (its set-up, the checked answer).
 pub const HEAD: usize = 8;
@@ -1124,17 +1180,47 @@ impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
         self.pos = self.pos.saturating_add(n).min(self.known);
     }
 
-    /// Each digit is peeked at and taken in place: in the head one unit read per digit, past it
-    /// the scanner's windows.
-    #[inline]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
-        let start = self.pos;
-        while let Some(d) = niji::num::parse::digit_of(niji::text::Source::peek(self), base) {
-            niji::num::parse::accumulate(mag, over, base, d);
-            // A unit was peeked at, so `pos < known`.
-            self.pos = self.pos.wrapping_add(1);
+    /// In the head, one loop over the text in place (read, terminator test, `stop`); past it the
+    /// scanner's windows.
+    #[inline(always)]
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of one object: below isize::MAX
+    fn seek<S: niji::text::Stop<T>>(&mut self, stop: &mut S) -> Option<T> {
+        let mut i = self.pos;
+        while i < self.head {
+            // UNSAFE(slice) SAFETY: units `0..i` were read as not the terminator (`pos <= known`,
+            // and this loop read the rest).
+            #[allow(unsafe_code)]
+            let u = unsafe { read_unit(self.p, i) };
+            if u == T::ZERO {
+                self.known = i;
+                self.pos = i;
+                self.ended = true;
+                self.head = 0;
+                return None;
+            }
+            if stop.stop(u) {
+                self.known = self.known.max(i + 1);
+                self.pos = i;
+                return Some(u);
+            }
+            i += 1;
         }
-        self.pos.saturating_sub(start)
+        self.known = self.known.max(i);
+        self.pos = i;
+        loop {
+            let w = niji::text::Source::window(self);
+            let n = w.len();
+            if n == 0 {
+                // Past the head an empty window is the end.
+                return None;
+            }
+            if let Some(k) = stop.find_in(w) {
+                let u = w.get(k).copied();
+                self.pos += k;
+                return u;
+            }
+            self.pos += n;
+        }
     }
 }
 

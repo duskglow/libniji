@@ -54,34 +54,85 @@ pub trait Source {
         }
     }
 
-    /// Bulk hook: take the digits of `base` that come next into the magnitude `mag` (saturated
-    /// at `u64::MAX`, `over` set when it did not fit); how many were taken. The source stops on
-    /// the first unit that is not such a digit (the end never is one).
+    /// Bulk hook: take the units before the first one `stop` holds for and leave that one next;
+    /// it, or `None` at the end (every unit taken). `stop` sees each unit once, in order, up to
+    /// and including the one it holds for. The one loop of every search, span and digit run: a
+    /// source that reads C text in place runs it over the text itself.
     #[inline(always)]
-    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
-        let mut n = 0usize;
+    fn seek<S: Stop<Self::Unit>>(&mut self, stop: &mut S) -> Option<Self::Unit> {
         loop {
             let w = self.window();
-            if w.is_empty() {
-                let Some(d) = digit_of(self.peek(), base) else { return n };
-                accumulate(mag, over, base, d);
-                n = n.saturating_add(1);
+            let n = w.len();
+            if n == 0 {
+                let u = Self::Unit::of_code(self.peek()?);
+                if stop.stop(u) {
+                    return Some(u);
+                }
                 self.bump();
                 continue;
             }
-            let mut k = 0usize;
-            for &u in w {
-                let Some(d) = digit_of(Some(u.as_code()), base) else { break };
-                accumulate(mag, over, base, d);
-                k = k.saturating_add(1);
+            if let Some(i) = stop.find_in(w) {
+                let u = w.get(i).copied();
+                self.take(i);
+                return u;
             }
-            let all = k == w.len();
-            self.take(k);
-            n = n.saturating_add(k);
-            if !all {
-                return n;
-            }
+            self.take(n);
         }
+    }
+
+    /// Take the digits of `base` that come next into the magnitude `mag` (saturated at
+    /// `u64::MAX`, `over` set when it did not fit); how many were taken. Stops on the first unit
+    /// that is not such a digit (the end never is one).
+    #[inline(always)]
+    fn digits(&mut self, base: u32, mag: &mut u64, over: &mut bool) -> usize {
+        let start = self.taken();
+        self.seek(&mut |u: Self::Unit| match digit_of(Some(u.as_code()), base) {
+            Some(d) => {
+                accumulate(mag, over, base, d);
+                false
+            }
+            None => true,
+        });
+        self.taken().saturating_sub(start)
+    }
+}
+
+/// Where [`Source::seek`] stops: a predicate on units (any `FnMut(T) -> bool`), or [`Is`].
+pub trait Stop<T> {
+    /// Whether the search stops at `u` (called once per unit, in order).
+    fn stop(&mut self, u: T) -> bool;
+
+    /// The index of the first unit of `w` to stop at, [`Stop::stop`] having seen the units up to
+    /// it.
+    #[inline(always)]
+    fn find_in(&mut self, w: &[T]) -> Option<usize>
+    where
+        T: Copy,
+    {
+        w.iter().position(|&u| self.stop(u))
+    }
+}
+
+impl<T, F: FnMut(T) -> bool> Stop<T> for F {
+    #[inline(always)]
+    fn stop(&mut self, u: T) -> bool {
+        self(u)
+    }
+}
+
+/// Stop at one unit value: a window is searched by the vector unit search ([`Unit::find_unit`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Is<T>(pub T);
+
+impl<T: Unit> Stop<T> for Is<T> {
+    #[inline(always)]
+    fn stop(&mut self, u: T) -> bool {
+        u == self.0
+    }
+
+    #[inline(always)]
+    fn find_in(&mut self, w: &[T]) -> Option<usize> {
+        T::find_unit(w, self.0)
     }
 }
 
@@ -171,17 +222,8 @@ impl<T: Unit> Held for Known<'_, T> {
 /// Take every unit to the end; the text's length (the units taken from the start).
 #[inline(always)]
 pub fn to_end<C: Source + ?Sized>(t: &mut C) -> usize {
-    loop {
-        let n = t.window().len();
-        if n == 0 {
-            if t.peek().is_none() {
-                return t.taken();
-            }
-            t.bump();
-        } else {
-            t.take(n);
-        }
-    }
+    t.seek(&mut |_| false);
+    t.taken()
 }
 
 /// `strchr`/`wcschr` (spec §4.4): the index of the first `x` from the start, the terminator's
@@ -192,22 +234,8 @@ pub fn find<C: Source + ?Sized>(t: &mut C, x: C::Unit) -> Option<usize> {
     if x == C::Unit::ZERO {
         return Some(to_end(t));
     }
-    loop {
-        let at = t.taken();
-        let w = t.window();
-        let n = w.len();
-        if n == 0 {
-            if t.peek()? == x.as_code() {
-                return Some(at);
-            }
-            t.bump();
-            continue;
-        }
-        if let Some(i) = C::Unit::find_unit(w, x) {
-            return Some(at.saturating_add(i));
-        }
-        t.take(n);
-    }
+    t.seek(&mut Is(x))?;
+    Some(t.taken())
 }
 
 /// `strchrnul`/`wcschrnul`: as [`find`], the terminator's index when the text holds no `x`.
@@ -220,22 +248,8 @@ pub fn find_or_end<C: Source + ?Sized>(t: &mut C, x: C::Unit) -> usize {
 /// unit before the terminator does. Reads only up to the answer.
 #[inline(always)]
 pub fn find_where<C: Source + ?Sized>(t: &mut C, member: impl Fn(C::Unit) -> bool) -> Option<usize> {
-    loop {
-        let at = t.taken();
-        let w = t.window();
-        if let Some(i) = w.iter().position(|&c| member(c)) {
-            return Some(at.saturating_add(i));
-        }
-        let n = w.len();
-        if n == 0 {
-            if member(C::Unit::of_code(t.peek()?)) {
-                return Some(at);
-            }
-            t.bump();
-        } else {
-            t.take(n);
-        }
-    }
+    t.seek(&mut |c| member(c))?;
+    Some(t.taken())
 }
 
 /// `strspn`/`wcsspn` (and `strcspn`/`wcscspn` with the negated predicate): the length of the
@@ -445,12 +459,10 @@ mod tests {
                     }
                 }
                 let q = parse_float_bits(&w, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
-                let (mut d, mut whole) = (drip(&w, k), Known::new(&w[..]));
-                let sources: [&mut dyn Held<Unit = i32>; 2] = [&mut d, &mut whole];
-                for t in sources {
-                    let p = parse_float_text(t, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
-                    assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
-                }
+                let p = parse_float_text(&mut drip(&w, k), &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+                assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
+                let p = parse_float_text(&mut Known::new(&w[..]), &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+                assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
             }
         }
     }
