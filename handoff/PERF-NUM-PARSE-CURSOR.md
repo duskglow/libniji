@@ -1,83 +1,60 @@
-# PERF-NUM-PARSE-CURSOR handoff (leg 1)
+# PERF-NUM-PARSE-CURSOR handoff (leg 2)
 
-Head cacb3bd56 (pushed). Jobs on keke: perf-num-parse-cursor-base2 (killed in its cbench_opt compare after the tail
-table and the locale/netdb compares were saved: superseded as a whole), -after1 (rc 1: its clippy step failed;
-the tail table above it is valid for 026389529), -lint1 (rc 1, legacy test types), -lint2 on cacb3bd56 (rc 1:
-clippy CLEAN, static red on the items in step 0 below).
+Branch `task/perf-num-parse-cursor`, head 9c81ba363 plus this record, stacked on `task/text-cursor-7` (c8fe40621;
+sync with `--base origin/task/text-cursor-7`). Role keke:~/w/r4. DO NOT LAND: the T = 0 bar is not met (table below).
 
-Branch `task/perf-num-parse-cursor`, stacked on `task/text-cursor-7` (c8fe40621; TEXT-CURSOR not on next yet:
-sync with `--base origin/task/text-cursor-7`). Role keke:~/w/r4. Code commit 026389529.
+## Done (leg 2)
 
-## Done (code commit 026389529)
+- Static clean on 7fc15f445 (job perf-num-parse-cursor-lint3): fuzz `digits_dots` passes `Known`; the stale
+  measure-sites rows (29) and `norow` lines (11) are gone.
+- 267186ab9: `Source::digits` multiplies and adds unchecked below `SAFE = 1 << 58` (36 * 2^58 < 2^64), checked
+  above; unit test `the_digit_run_saturates_at_the_top_of_every_base` (u64::MAX in every base 2..36, a larger
+  last digit, one digit more). The small engines read through a cursor are `#[inline(always)]` (num::a64l,
+  radix64_value, net::ether::read, inet_compat::{number, parts, aton}), so the ZText stays in registers.
+- 37d0be70a: tail limits tightened for the rows now flat-ish (a64l 18, strtoul/strtoull/strtoul_hex 16,
+  strtod/strtof/atof 74, inet_aton/inet_addr/ether_aton 5); strtoul plant anchored to one export.
+- 9c81ba363: a saturated run takes its digits without the checked multiply (wcstol_digits had gone 24.8 -> 30.7
+  per unit with 267186ab9; this fix is NOT yet measured).
+- Plants file handoff/PERF-NUM-PARSE-CURSOR-plants.txt: 7 lines (added `digit-safe-bound`).
 
-- Every narrow export of brief items 1-3 reads through `strz::byte_text`: strtoul/strtoull/strtouq/strtoumax and
-  `_l`, `__strtou*_l`, `__isoc23_`, `__strtou*_internal` (group 0); strtol family (`strtol_narrow`); strtod/strtof
-  (`strtod_narrow`/`strtof_narrow`), `niji_strtold_bits`, atof, atoi, atol, atoll; a64l; inet_aton, inet_addr;
-  ether_aton, ether_aton_r. The `group != 0` paths (`strtol_group`, `strtof_group`) still measure (with_group
-  needs the slice): left as they are.
-- Retired: `STRTOL_HEAD` (`strtol_short`, `parse_i64_short` and its test `short_path_agrees`), `STRTOD_HEAD`
-  (`strtod_long`, `strtof_long`, `strto_float_head`, `strtod_head`, `strtof_head`).
-- Engines over `Source`: `num::a64l` (at most 6 `step`s; alphabet by its runs, no 64-entry search),
-  `inet_compat::{number, parts, aton, network}` (network's trailing-space check is one `seek`), `net::ether::read`
-  (`parse(&[u8])` wraps it for `ether_line`). Slice callers pass `Known`.
-- Test: `s8_10_c_0` checks all 256 bytes against the literal alphabet and the six-digit limit.
-- Bench: 10 rows in cbench_opt before `wcstol_tail200` (strtoul_tail200/4000, strtod_tail200/4000, a64l_tail200,
-  inet_aton_tail200, strspn_tail4000, strtok_r_line200, snprintf_lit200, strptime_tail200), budgets.tsv rows
-  (ratio_host 1.10, informational). wcstol_tail200 and wcscmp_diff0_4000 already existed.
-- Plants written, not run: handoff/PERF-NUM-PARSE-CURSOR-plants.txt (6).
+## Measured (keke, Zen 1, static libc.a, instructions per call at T = 0, scratch harness cnt.sh: 1M calls minus
+an empty call; agrees with waste-counts' T = 0 column)
 
-## Measured (keke, Zen 1, waste-counts: libniji T=0, T=4000, slope, limit, glibc slope)
+    row                  leg-1 head  37d0be70a  glibc  bar (next)
+    strtoul "12345"      281         262        198    <= 225
+    strtoul16 "0x7fff"   321         307        202    <= 249
+    strtol "12345"       303         284        194    <= 139 (retired STRTOL_HEAD path)
+    strtod "1.5"         387         387        685    <= 238
+    a64l "abc"           144          57         43    <= 93   MET
+    inet_aton            548         479        656    <= 431
+    ether_aton           508         411        247    <= 246
 
-Before (inherited head c8fe40621, job perf-num-parse-cursor-base2):
+waste-counts on 37d0be70a (job perf-num-parse-cursor-counts3, killed in its bench step when superseded): run rows
+red: `strtod_digits` 119.4 per unit (limit 51.1; leg 1's strtod-through-ZText re-parses the head as it doubles,
+2.3x) and `wcstol_digits` 30.7 (limit 24.8; fixed in 9c81ba363, unmeasured). Tail rows strtol/atoi/atol/
+strtoimax keep limit 1 but measure about 14 (a constant step: the run ended by a terminator vs by NUL): red until
+fixed; not loosened (RULING NEEDED if the step is accepted).
 
-    a64l 93/411/318   strtod 272/357/85   strtof 271/359/88   atof 272/357/85   strtol 139/140/1
-    strtoul 290/603/313   strtoul_hex 320/633/313   inet_aton 431/745/314   inet_addr 423/737/314
-    ether_aton 246/560/314   wcstod 429/507/78   wcstol 277/286/9   wcstoul 260/270/10
+## Where the T = 0 cost is (gdb single-step of one call, libniji only)
 
-Bench before (base2; counters saved in keke:~/work/PERF-NUM-PARSE-CURSOR/base/counters-cbench_{locale,netdb}.tsv;
-the cbench_opt base was stopped unfinished: its rows are not touched by this code).
-
-After (commit 026389529, job perf-num-parse-cursor-after1: `cargo xtask so`, waste-counts --reference, clippy):
-
-    a64l 145/158/13   strtod 386/455/69   strtof 383/452/69   atof 386/455/69   strtol 304/318/14
-    strtoimax 304/318/14   atoi 305/319/14   atol 304/318/14   strtoul 282/293/11   strtoul_hex 322/333/11
-    inet_aton 548/548/0   inet_addr 542/542/0   ether_aton 508/507/-1
-
-Tails: flat or one step (the digit run ended by the terminator vs by a unit). T = 0: WORSE on every row but
-strtoul (a64l +52, inet_aton +117, ether_aton +262, strtod +114, strtol +165 vs its retired head). DO NOT LAND this
-commit as it is. Likely cause, unproven: the generic engines (`num::a64l`, `inet_compat::{number, parts, aton}`,
-`ether::read`, `parse_float_text`, `strto_int`) are not inlined into the export, so the `ZText` lives behind
-`&mut` in memory and every `peek`/`bump` loads and stores its fields (TEXT-CURSOR's "keep its state in registers"
-needed the engine inlined); `parse_float_text::<ZText>` also re-enters through `text::more` after the unit-by-unit
-head. Profile before changing it.
-
-## Open: the T = 0 bar (the next leg's work)
-
-The brief's bar and both coordinator notes need each T = 0 row no worse than today and back to next: strtoul
-<= 225, strtoul_hex <= 249, strtod/strtof/atof <= 238, wcstol <= 268, wcstoul <= 256, wcstod <= 268, strtol no
-worse than 139 (today's head path, now retired), strtod_c bench back to 282, gawk-sum back to next. Shared cause
-(TEXT-CURSOR handoff): the digit loop in `read_integer`/`Source::digits` (digit_of letter branch, checked mul/add,
-`seek` closure) and `parse_float_text` out of line, plus `ZText`'s unit-by-unit head (HEAD = 8) before a float
-parse. Fix in the engine (one path), never per export: e.g. a base-10 run of at most 19 digits without overflow
-checks, `u64::MAX / base` cutoff otherwise; `parse_float_text` on a ZText: one parse when the known units end
-before the head is full.
+- strtoul "1": 178 vs "" 86: the first digit costs ~92 (seek setup, ZText field write-back at NUL: 4 stores,
+  `taken` arithmetic, the re-peek after the run, `used`); then ~17 per digit. Fixed cost is in
+  `num_compat::strtoul<ZText>` (one out-of-line function: 6 pushes, spills).
+- strtod "1.5": parse_float_text<ZText> 290, export 49, learn_at 38 (the 8-unit head read unit by unit).
+- ether_aton: read ~20 per unit through peek/bump/peek; boundary wrapper + slot ~90 (pre-existing).
+- Shared cause: ZText's unit-by-unit head (HEAD = 8, `read_next` per unit, `known` bookkeeping per unit). An
+  aligned page-safe block read (16 bytes, NUL found by a vector compare, the way `learn_at` already reads to the
+  64-byte boundary after the head) would reveal a short number in one step and make peek a compare and a load.
+  That is TEXT-CURSOR's primitive (D-4.74): a design change for its owner or a ruling, not done here.
 
 ## Exact next step
 
-0. Clear static (lint2 on cacb3bd56): fuzz target `digits_dots` (fuzz/ is its own workspace) calls
-   `inet_compat::aton`/`network` with a slice: pass `&mut niji::text::Known::new(..)`, then `cargo xtask fuzz`'s
-   build check; delete the bench/waste/measure-sites.tsv rows static names (`s08_numeric.rs __isoc23_strtoul strz`
-   and the others it lists: sites now read through cursors) and the limits.tsv `norow` lines it names (`norow
-   strtouq`, ...). Re-run `cargo xtask static` until clean.
-1. Profile strtoul/strtol/strtod at T = 0 (static libc.a, `perf record -e
-   instructions:u` on a loop of one call) and fix the shared digit loop and float entry.
-2. Lower bench/waste/limits.tsv tail slopes for the rows now flat (reference slope + 2), run
-   `cargo xtask waste-counts --reference`, then the gate (`cargo xtask affected --run`), the plants file, counts
-   (waste-counts + `bench --compare --counters` cbench_locale, cbench_netdb, cbench_opt), and a gawk-sum workload
-   count.
-3. Add a page-end test for the narrow parsers if none covers them (machine_scanners has the wide one).
+1. Results of perf-num-parse-cursor-gate4, -plants4, -counts4 (queued for a keke slot at hand-back; head 9c81ba363).
+2. Float entry: parse_float_text on a ZText: one parse, no re-parse on doubling (strtod_digits run row back <= 51,
+   T = 0 <= 238).
+3. ZText head as a block read (above), then strtoul/strtol/ether_aton fixed cost; strtol T>0 step to <= 2.
+4. Page-end test for the narrow parsers if none covers them.
 
 ## What not to redo
 
-The baseline table above; the export plumbing; the plants file (fix its lines only if `cargo xtask plants` rejects
-one).
+Leg-1 baseline table (in git history of this file), the export plumbing, static fixes, the SAFE test and plant.
