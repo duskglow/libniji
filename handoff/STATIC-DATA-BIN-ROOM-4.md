@@ -72,6 +72,13 @@ commits ahead: no merge was named). Build role mei:~/w/s3 (Skylake-SP). Earlier 
 Putting the fork cluster at the end of the start tier (measured 8/5); raising the bin's page count; the `.bss`-head
 placement (#10690).
 
+## Leg 3 (refresh 2, 2026-12-11 ~16:27Z): no code change
+
+Started with 38 minutes left before the run's deadline (17:05Z), too few for the spawn fix plus a re-plant and a
+re-gate. Per the wall-time rule it started no job and only recorded this. Code head is still 3baa69131
+(gate3 green, plants3 rc 1, spawn-mark-missing SURVIVED). The exact next step below is unchanged and still the
+first thing to do.
+
 ## Exact next step
 
 **Leg 2 ended with gate3 green and plants3 rc 1: `spawn-mark-missing` SURVIVED** (5 CAUGHT, syslog included). Why:
