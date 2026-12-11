@@ -1,0 +1,11 @@
+# PRECHECK-WASTE-CHECKS-2 plants (review CR-PRECHECK-WASTE-CHECKS-R1): run with
+# `cargo xtask plants handoff/PRECHECK-WASTE-CHECKS-2-plants.txt --dir <new RAM dir>`.
+# Blocking 1: the self-test exemption must not reach production code (the else arm, any(..) with a production option,
+# not(..)), and the masked scan must keep literals that span lines or are raw from moving the depth.
+# Blocking 2: precheck counts only on cached products; the probe must not claim a set the cache does not hold.
+else-arm | xtask/src/waste.rs | lit:out.push((j, bclose + 1)); ==> out.push((j, item_end(m, bclose + 1))); | cargo test -p xtask --bin xtask waste::tests::selftest_and_test_code_is_exempt_but_not_its_negation | msg:selftest_and_test_code_is_exempt_but_not_its_negation.*(FAILED|panicked)
+any-pred | xtask/src/waste.rs | lit:Pred::Any(v) => !v.is_empty() && v.iter().all(Pred::test_only), ==> Pred::Any(v) => !v.is_empty() && v.iter().any(Pred::test_only), | cargo test -p xtask --bin xtask waste::tests::selftest_and_test_code_is_exempt_but_not_its_negation | msg:selftest_and_test_code_is_exempt_but_not_its_negation.*(FAILED|panicked)
+not-pred | xtask/src/waste.rs | lit:"any" => Pred::Any(parts), ==> "any" => Pred::Any(parts), "not" => Pred::All(parts), | cargo test -p xtask --bin xtask waste::tests::selftest_and_test_code_is_exempt_but_not_its_negation | msg:selftest_and_test_code_is_exempt_but_not_its_negation.*(FAILED|panicked)
+line-string | xtask/src/waste.rs | lit:while j < b.len() && b[j] != '"' { ==> while j < b.len() && b[j] != '"' && b[j] != '\n' { | cargo test -p xtask --bin xtask waste::tests::the_scan_finds_reader_calls_with_their_function_and_export | msg:the_scan_finds_reader_calls_with_their_function_and_export.*(FAILED|panicked)
+raw-string | xtask/src/waste.rs | lit:if at(i + 1 + hashes) != Some('"') { ==> if true { | cargo test -p xtask --bin xtask waste::tests::the_scan_finds_reader_calls_with_their_function_and_export | msg:the_scan_finds_reader_calls_with_their_function_and_export.*(FAILED|panicked)
+probe-claims | xtask/src/so_cache.rs | lit:Ok(matches!(read_index(&ctx.root.join(DIR).join("sets").join(&key), SET_MAGIC, &key), Ok(Some(_)))) ==> Ok(!key.is_empty()) | cargo test -p xtask --bin xtask so_cache::tests::a_tree_file_change_rebuilds_the_products | msg:a_tree_file_change_rebuilds_the_products.*(FAILED|panicked)
