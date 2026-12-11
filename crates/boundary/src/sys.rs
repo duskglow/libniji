@@ -373,7 +373,7 @@ pub(crate) fn auxv_from_proc(key: u64) -> Option<u64> {
 /// `/proc/self/auxv` as words into `words`; how many.
 fn auxv_read_proc(words: &mut [u64; 512]) -> Option<usize> {
     let sys = CSys;
-    let path = KStr::from_nul_terminated(b"/proc/self/auxv\0").ok()?;
+    let path = niji_kernel::kpath!("/proc/self/auxv");
     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
     let mut bytes = [0u8; 4096];
     let mut len = 0usize;

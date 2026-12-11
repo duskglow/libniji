@@ -25,7 +25,7 @@ pub(crate) use crate::strz::portable::{
     niji_machine_memchr, niji_machine_memchr_entry, niji_machine_memrchr, niji_machine_memrchr_entry,
     niji_machine_rawmemchr, niji_machine_rawmemchr_entry, niji_machine_strchr, niji_machine_strchrnul,
     niji_machine_strcmp, niji_machine_strcmp_entry, niji_machine_strlen, niji_machine_strncmp,
-    niji_machine_strnlen,
+    niji_machine_strnlen, niji_machine_wcsnlen,
 };
 
 /// A spawn child's entry function (see `niji_machine_clone3_run`).
@@ -158,6 +158,11 @@ unsafe extern "C" {
     /// up to a NUL or `max` bytes.
     #[cfg(not(niji_portable_scan))]
     pub(crate) safe fn niji_machine_strnlen(s: *const u8, max: usize) -> usize;
+    /// Units before the first zero unit at `s`, at most `max` (TEXT-CURSOR, D-4.74: aligned
+    /// vector reads, never across a page). Proof obligation: `s` is non-NULL, 4-byte aligned and
+    /// readable up to a zero unit or `max` units, and `max >= 1` (`crate::strz::wide_len`).
+    #[cfg(not(niji_portable_scan))]
+    pub(crate) safe fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize;
     /// The direct `strcpy` entry (machine/scan.S, STRCPY-SHORT-2; the product's `strcpy`): the
     /// one-pass copy for a terminator in the first 64 bytes of `s`'s page, else (and for a NULL)
     /// a tail jump to `niji_hot_strcpy_rest`. Returns `d`.
@@ -395,8 +400,9 @@ unsafe extern "C" {
     /// has AVX2 and the OS saves the YMM state).
     pub(crate) safe static niji_machine_avx2: core::sync::atomic::AtomicBool;
     /// The classed section's page 0, the SSE2 page (machine/fold.S, D-4.53); page 1, the AVX2
-    /// page, follows at `+ 4096`. Only its address is used (`classed::page0_addr`).
-    pub(crate) safe static niji_classed_page0: u8;
+    /// page, follows at `+ 4096`. A code label of size 0, not an object: not `safe`, so no safe code
+    /// reads it; its one use takes the address (`classed::page0_addr`, `&raw const`). D-X.230.
+    pub(crate) static niji_classed_page0: u8;
     /// The `memset` entry's `rep stosb` word (machine/fold.S, MEMSET-4K-3): sizes above 256 with
     /// `n >= word` set the first 64 bytes and run `rep stosb` from the next 64-byte boundary in
     /// the entry itself. `usize::MAX` until the startup decision; written only by

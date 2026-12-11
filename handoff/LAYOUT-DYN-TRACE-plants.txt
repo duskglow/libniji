@@ -1,0 +1,22 @@
+# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build. The xtask plants run the unit tests of
+# so_lists (the dynamic keys' signatures) and so_plan_errors (libc.so.6 holds its plan and every traced function); the tracer plant runs
+# ldso_trace.sh (the build's dynamic traces) against this tree's products copied to RAM on keke, libc.so.6 by path
+# as `cargo xtask so` passes it (/dev/shm/claude/LAYOUT-DYN-TRACE/plantprod); the publish plant builds the traced
+# products, whose relayout step checks the published libc.so.6 against its plan.
+so-lists-no-dyn-tag | xtask/src/hottext.rs | lit:            s.insert(format!("dyn-{mode}")); ==> | cargo test -p xtask --bins -- hottext::tests::so_lists | msg:so_lists_add_dynamic_keys_after_libc_and_tag_signatures.*FAILED|panicked
+so-plan-order-unchecked | xtask/src/so.rs | lit:            && a < p ==>             && a < p && name.is_empty() | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+so-plan-foreign-unchecked | xtask/src/so.rs | lit:(lo..hi).contains(a) && ==> (lo..lo).contains(a) && | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+lib-base-off-by-a-page | tools/hottext/trace_gdb.py | lit:        rebase(lib_base()) ==>         rebase(lib_base() + 4096) | d=$(mktemp -d /dev/shm/claude/LAYOUT-DYN-TRACE/pl.XXXXXX) && NIJI_HOT_LISTS=$d bash tools/hottext/ldso_trace.sh . --products /dev/shm/claude/LAYOUT-DYN-TRACE/plantprod --config /etc/ld.so.preload --config /etc/ld.so.cache | msg:never ran __niji_libc_early_init|trace failed|trace_gdb:
+relayout-not-published | xtask/src/so.rs | lit:    publish(&so, &published)?; ==> | NIJI_SO_CACHE=0 cargo xtask so | msg:not laid out from|is before|lies inside the hot group | layout:traced
+so-plan-traced-unchecked | xtask/src/so.rs | lit:        if !spans.iter().any(|(x, y)| (*x..*y).contains(&a)) { ==>         if false && !spans.iter().any(|(x, y)| (*x..*y).contains(&a)) { | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+so-plan-key-order-strict | xtask/src/so.rs | lit:        if key.is_none() || key != cur_key { ==>         if true { | cargo test -p xtask --bins -- so::tests::so_plan_errors | msg:so_plan_errors_hold_the_group_to_its_plan.*FAILED|panicked
+trace-lib-names-unrebased | tools/hottext/trace_gdb.py | lit:out_names = OFFSETS[0][1] if image else names ==> out_names = OFFSETS[0][1] if ldso else names | cargo test -p xtask --bins -- hottext::tests::trace_writes_the_names | msg:trace_writes_the_names_at_one_address_in_byte_order.*FAILED|panicked
+# cargo xtask plants results (8 plants: 8 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# so-lists-no-dyn-tag: CAUGHT, caught by xtask hottext::tests::so_lists_add_dynamic_keys_after_libc_and_tag_signatures
+# so-plan-order-unchecked: CAUGHT, caught by xtask so::tests::so_plan_errors_hold_the_group_to_its_plan
+# so-plan-foreign-unchecked: CAUGHT, caught by xtask so::tests::so_plan_errors_hold_the_group_to_its_plan
+# lib-base-off-by-a-page: CAUGHT, caught by no test the log names
+# relayout-not-published: CAUGHT, caught by no test the log names
+# so-plan-traced-unchecked: CAUGHT, caught by xtask so::tests::so_plan_errors_hold_the_group_to_its_plan
+# so-plan-key-order-strict: CAUGHT, caught by xtask so::tests::so_plan_errors_hold_the_group_to_its_plan
+# trace-lib-names-unrebased: CAUGHT, caught by xtask hottext::tests::trace_writes_the_names_at_one_address_in_byte_order

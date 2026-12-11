@@ -64,8 +64,8 @@ impl tf::Env for Zone {
 fn use_locale(loc: &Locale) {
     for cat in Cat::ALL {
         for i in 0..160 {
-            let _ = loc.item(cat, i);
-            let _ = loc.string(cat, i);
+            let _ = loc.langinfo(cat, i);
+            let _ = loc.langinfo_string(cat, i);
         }
     }
     let _ = (loc.codeset(), loc.radix(), loc.thousands_sep(), loc.mb_cur_max(), loc.needs_charmap());
@@ -107,7 +107,7 @@ fn use_locale(loc: &Locale) {
     let wide: [&[i32]; 3] = [&[0x61, 0x62], &[0xe9, 0x41], &[0x4e00, -1]];
     for a in wide {
         for b in wide {
-            let _ = loc.compare_wide(a, b);
+            let _ = loc.compare_wide(&mut niji::text::Known::new(a), &mut niji::text::Known::new(b));
         }
         let _ = loc.xfrm_wide(a).take(4096).count();
     }

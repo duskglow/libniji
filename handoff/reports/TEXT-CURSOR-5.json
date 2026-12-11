@@ -1,0 +1,26 @@
+{
+  "task": "TEXT-CURSOR-5",
+  "result": "TEXT-CURSOR chain complete on code head 28c70d335: final jobs gate3, plants3 (9/9 CAUGHT), counts3 rc 0 on mei; next unchanged since (40740507d) so counts3 is current; static and clippy rc 0 in the foreground on shiki:sh3; no code work, no new jobs (coordinator note)",
+  "branch": "task/text-cursor-5",
+  "head": "28c70d335",
+  "jobs": [
+    {"host": "mei", "label": "text-cursor-3-gate3"},
+    {"host": "mei", "label": "text-cursor-3-plants3"},
+    {"host": "mei", "label": "text-cursor-3-counts3"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Superseded wlcount jobs: text-cursor-3-wlcount3 (never started: queued, gone at the mei role release), shiki text-cursor-4-wlcount (rc 1: shiki has no ~/validation/build trees), text-cursor-4-wlcount2 (start refused in the released mei role); final-head workload count waived by coordinator #10828 (nightly wl_kits re-checks after landing, owe #481)",
+    "On shiki:~/w/sh3 the logs of a foreground `cargo xtask static` (rc 0) and `cargo xtask clippy` (rc 0) both end with a stray 'Terminated' line after the last output; every check passed; the source was not found (not xtask's late static checks)",
+    "The T=0 rows still above next (wcscmp +19, wcsstr +22, wcstod +147, narrow strtod +34, strtoul +65; bench strtod +11.7%, wcsstr_*_64 +16-21%) stay with PERF-WIDE-CURSOR and PERF-NUM-PARSE-CURSOR (handoff/TEXT-CURSOR.md)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "wcschr tailcost T=0/4000 (next 68/24068)", "before": 24068, "after": 43, "unit": "instr", "measured": false},
+    {"kind": "perf", "what": "wcsspn tailcost T=4000 (next)", "before": 20126, "after": 77, "unit": "instr", "measured": false},
+    {"kind": "perf", "what": "wcscmp_diff0 tailcost T=4000 (next)", "before": 40059, "after": 78, "unit": "instr", "measured": false},
+    {"kind": "perf", "what": "wcstol tailcost T=4000 (next)", "before": 20278, "after": 286, "unit": "instr", "measured": false},
+    {"kind": "cost", "what": "bench strtod_c vs next; fix-forward PERF-NUM-PARSE-CURSOR", "before": 282.3, "after": 315.2, "unit": "instr", "measured": false},
+    {"kind": "cost", "what": "bench wcsstr_hit_64 vs next; fix-forward PERF-WIDE-CURSOR", "before": 305.5, "after": 368.8, "unit": "instr", "measured": false}
+  ]
+}

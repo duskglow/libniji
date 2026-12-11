@@ -536,7 +536,7 @@ y1	l	N	5000	3839	0.767800	0	5000	3839	5000	1161	0	0	0	3.469	0.500
 y1	l	U	5000	3370	0.674000	0	5000	3370	5000	1630	0	0	0	15.089	0.998
 y1	l	D	5000	3174	0.634800	0	5000	3174	5000	1826	0	0	0	11.531	0.998
 y1	l	Z	5000	3137	0.627400	0	5000	3137	5000	1863	0	0	0	7.458	0.998
-# Complex functions of float and double (milestone 4a, margarete, 2026-10-05; crates/math/tests/complex_products.rs): 2,000 random operands per function and format in round-to-nearest (a line counts as correctly rounded when both parts are; the largest errors are over both parts). glibc's directed modes are checked on the special-value grid only.
+# Complex functions of float and double (milestone 4a, margarete, 2026-10-05; crates/products/tests/math/complex_products.rs): 2,000 random operands per function and format in round-to-nearest (a line counts as correctly rounded when both parts are; the largest errors are over both parts). glibc's directed modes are checked on the special-value grid only.
 cacos	d	N	2000	1539	0.769500	7	2000	1539	2000	461	0	0	0	2.608	0.500
 cacos	f	N	2000	1262	0.631000	3	2000	1262	2000	738	0	0	0	2.390	0.500
 cacosh	d	N	2000	1570	0.785000	3	2000	1570	2000	430	0	0	0	2.279	0.500

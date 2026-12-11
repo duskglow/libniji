@@ -33,7 +33,9 @@ edits no list or function here. For each configuration of spec/abi/ftm-configs.t
 * P1G     the include guards headers/reserved.tsv emits: defined with their value where visibility.tsv shows them in
           a `p1` 1 header, not defined where it does not (see `guard_units`).
 
-Prints one FAIL line per failing unit and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
+Prints one FAIL line per failing unit, then (when any failed) `header_check: FAIL by check: <check> <n>, ...` (a
+slice module's or fragment's name for its problems, `slices` for the slice table's, a unit's first title word, e.g.
+`P5`, for the units) and `header_check: N failed of M`; exit 1 when any failed. `--only REGEX` runs
 only the units whose title matches (no P8; slice-module problems only of a module whose `problems_title` it matches;
 a plant's command); selecting none fails. A module's problems run counts one unit per FAIL line it returns, or one
 passed unit when it returns none.
@@ -547,10 +549,11 @@ def fork_problems(mods, ctx, only, work):
 
 def join_problems(runs):
     """Wait for every `fork_problems` child, then print each one's output and return the problems of all, in module
-    order (a serial run's), and how many modules' runs found none. A module whose `problems` raised, or whose process
-    died, ends the run with its traceback."""
+    order (a serial run's), how many modules' runs found none and each module's FAIL count (name, count; the modules
+    that found some, in module order). A module whose `problems` raised, or whose process died, ends the run with its
+    traceback."""
     status = {pid: os.waitpid(pid, 0)[1] for _, pid, _ in runs}
-    problems, clean = [], 0
+    problems, clean, counts = [], 0, []
     for name, pid, out in runs:
         with open(out) as f:
             sys.stdout.write(f.read())
@@ -565,7 +568,9 @@ def join_problems(runs):
             sys.exit(f"header_check: the problems of {name} raised")
         problems += value
         clean += not value
-    return problems, clean
+        if value:
+            counts.append((name, len(value)))
+    return problems, clean, counts
 
 
 def rows(rel):
@@ -684,7 +689,11 @@ def main():
         for _, pid, _ in runs:
             os.waitpid(pid, 0)
         raise
-    found, clean = join_problems(runs)
+    # FAIL lines per check, in a serial run's order, printed on one `header_check:` line before the total: a log cut
+    # to its first FAIL lines (or its last lines) still names every check that failed.
+    by_check = {"slices": len(problems)} if problems else {}
+    found, clean, counts = join_problems(runs)
+    by_check.update(counts)
     problems += found
     # Printed in a serial run's order: the problems, the units, clang P5, P8. Each FAIL line of a problems run is a
     # failed unit; a module whose problems ran and found none is one passed unit (so `--only form` selects the form
@@ -698,17 +707,23 @@ def main():
         for failed, lines, listed in segment:
             for line in lines:
                 print(line)
+            if failed:
+                tok = next((ln.split()[1] for ln in lines if ln.startswith("FAIL ") and len(ln.split()) > 1), "unit")
+                by_check[tok] = by_check.get(tok, 0) + 1
             if listing and listed is not None:
                 listing.write(listed)
             fails, total = fails + failed, total + 1
     if only and total == 0 and not runs:  # a matched module whose problems() passed did select something
         print(f"FAIL --only {args.only}: no unit selected")
         fails = 1
+        by_check["--only"] = 1
     if listing:
         listing.close()
     summary = unit_cache.finish()
     if summary:
         print(f"header_check: {summary}", file=sys.stderr)
+    if by_check:
+        print("header_check: FAIL by check: " + ", ".join(f"{k} {n}" for k, n in by_check.items()))
     print(f"header_check: {fails} failed of {total}")
     return 1 if fails else 0
 

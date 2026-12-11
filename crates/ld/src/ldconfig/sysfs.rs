@@ -120,7 +120,7 @@ impl<'s, S: Sys> SysFs<'s, S> {
     }
 
     fn stat_fd(&self, fd: &Owned<'s, S>) -> Result<Meta, i32> {
-        let st = self.sys.fstatat(fd.1, kpath(b"")?.as_kstr(), AT_EMPTY_PATH).map_err(errno)?;
+        let st = self.sys.fstatat(fd.1, niji_kernel::kpath!(""), AT_EMPTY_PATH).map_err(errno)?;
         Ok(meta(st.mode, st.dev, st.ino))
     }
 

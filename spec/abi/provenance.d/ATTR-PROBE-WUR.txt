@@ -1,0 +1,4 @@
+---
+order: 216
+---
+diagattrs.tsv (ATTR-PROBE-WUR, D-X.237): the wur column from `attr_probe.py table` on the reference system (GCC 13.3), after the `r` test (wur and deprecated) moved to `(F)(..)` calls in a unit built with `-fno-builtin` (the declaration decides, not the compiler's builtin knowledge): abs, labs and llabs `` -> `fortify`; malloc, calloc and aligned_alloc `1` -> `fortify`; strdup and strndup `1` -> ``. Every other column is unchanged; `table --columns nonnull,pure,wur,deprecated` writes the same table as a full run.

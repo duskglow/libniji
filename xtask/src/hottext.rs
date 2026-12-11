@@ -371,7 +371,8 @@ fn strip_legacy_hash(s: &str) -> String {
 
 /// The tiers of `hot-text.list` (HOTTEXT-STARTUP-COMPLETE), in first-touch order: the probe that
 /// touched a key first (tools/hottext/regen.sh). Keep in step with tools/hottext/merge.py.
-const TIERS: [&str; 7] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra"];
+/// `dynamic` (LAYOUT-DYN-TRACE): libc.so.6's list only ([`so_lists`]), the keys only its dynamic trace ran.
+const TIERS: [&str; 8] = ["startup", "fork", "stdio", "strings", "locale", "tool", "extra", "dynamic"];
 
 /// One key of the list: its tier and the profiles whose trace hit it (empty: none recorded).
 #[derive(Debug, PartialEq)]
@@ -936,6 +937,49 @@ pub fn ldso_lists(runs: &[(&str, &str)], profile: &str) -> (String, String) {
     (list, sig)
 }
 
+/// LAYOUT-DYN-TRACE: libc.so.6's own list and signatures (in [`SO_LISTS`] under the lists directory), from libc's
+/// (`list`, `sigs`: the static trace, which libc.a keeps) and the dynamic traces `runs` ((mode, libc.so.6 names in
+/// first-touch order) from `tools/hottext/ldso_trace.sh`, [`DYN_MODES`] order). The list is libc's, then every key
+/// only a dynamic trace ran, in tier `dynamic`, first-touch order; a key's signature is its static one plus
+/// `dyn-<mode>` for each dynamic trace that ran it, so the window bins of libc.so.6 also count the dynamic start
+/// and the tool probe. Returns (list, signatures, keys added).
+pub fn so_lists(list: &str, sigs: &str, runs: &[(&str, &str)], profile: &str) -> Result<(String, String, usize), String> {
+    let entries = parse_list(list)?;
+    let mut sig = crate::bins::parse_signatures(sigs)?;
+    let mut order: Vec<String> = entries.iter().map(|e| e.key.clone()).collect();
+    let listed: BTreeSet<String> = order.iter().cloned().collect();
+    let mut added = 0;
+    for (mode, names) in runs {
+        for n in names.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let k = key(n);
+            let s = sig.entry(k.clone()).or_default();
+            if s.is_empty() && !listed.contains(&k) && !order[listed.len()..].contains(&k) {
+                order.push(k.clone());
+                added += 1;
+            }
+            s.insert(format!("dyn-{mode}"));
+        }
+    }
+    let mut out = String::from("# LAYOUT-DYN-TRACE: libc.so.6's hot-text list: libc's, then the keys only its dynamic traces ran (cargo xtask so)\n");
+    for e in &entries {
+        out.push_str(&format!("{}\t{}\t{}\n", e.key, e.tier, if e.profiles.is_empty() { "-".to_string() } else { e.profiles.join(",") }));
+    }
+    for k in &order[listed.len()..] {
+        out.push_str(&format!("{k}\tdynamic\t{profile}\n"));
+    }
+    let mut so_sigs = String::from("# LAYOUT-DYN-TRACE: <key>\\t<modes>: libc's signatures plus dyn-<mode> (tools/hottext/ldso_trace.sh)\n");
+    for k in &order {
+        let m = sig.get(k).filter(|m| !m.is_empty()).map_or("-".to_string(), |m| m.iter().cloned().collect::<Vec<_>>().join(","));
+        so_sigs.push_str(&format!("{k}\t{m}\n"));
+    }
+    Ok((out, so_sigs, added))
+}
+
+/// LAYOUT-DYN-TRACE: the directory (under the lists directory) of libc.so.6's own list, signatures and plan.
+pub const SO_LISTS: &str = "libc-so";
+/// The dynamic traces of libc.so.6 (`libc.dyn.<mode>.names` in the lists directory, tools/hottext/ldso_trace.sh).
+pub const DYN_MODES: [&str; 2] = ["true", "tool"];
+
 /// LAYOUT-DELETE-LISTS (LT-5): the files no tree may track again. The four lists are written by every
 /// product build from a trace of that build ([`crate::hotlists::GENERATED`], under `target/product/<profile>`);
 /// the other two were hand-kept companions of the committed list (its allow-list of absent keys and its
@@ -963,8 +1007,23 @@ pub fn static_check(root: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, RETIRED};
+    use super::{ar_members, before_group, check_renames, elf_sections, function_of, Shdr, position_of, is_startup_names, key, ldso_lists, parse_list, positions, rename_for, retired_lists, section_for, so_lists, RETIRED};
     use std::collections::{BTreeMap, BTreeSet};
+
+    /// LAYOUT-DYN-TRACE (no spec clause: a build layout input): libc.so.6's list keeps libc's keys and order,
+    /// adds the dynamic-only keys after them in tier `dynamic`, and tags every key a dynamic trace ran.
+    #[test]
+    fn so_lists_add_dynamic_keys_after_libc_and_tag_signatures() {
+        let list = "# h\nalpha\tstartup\trelease\nbeta\tstdio\trelease\n";
+        let sigs = "alpha\ttrue\nbeta\tlocale,tool\n";
+        let (l, s, added) = so_lists(list, sigs, &[("true", "gamma\nalpha\n"), ("tool", "beta\ndelta\ngamma\n")], "release").unwrap();
+        assert_eq!(added, 2);
+        let keys: Vec<&str> = l.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(keys, ["alpha\tstartup\trelease", "beta\tstdio\trelease", "gamma\tdynamic\trelease", "delta\tdynamic\trelease"]);
+        let rows: Vec<&str> = s.lines().filter(|x| !x.starts_with('#')).collect();
+        assert_eq!(rows, ["alpha\tdyn-true,true", "beta\tdyn-tool,locale,tool", "gamma\tdyn-tool,dyn-true", "delta\tdyn-tool"]);
+        assert_eq!(parse_list(&l).unwrap().len(), 4);
+    }
 
     #[test]
     fn ldso_list_is_the_first_mode_then_what_later_modes_add() {
@@ -1198,10 +1257,11 @@ mod tests {
         let nm_line = py[nm..].lines().next().unwrap();
         assert!(nm_line.contains("env=nm_env") && py.contains("nm_env = dict(os.environ, LC_ALL=\"C\")"), "trace_gdb.py runs nm in the caller's locale");
         let sorted = py.find("names = {a: sorted(ns) for a, ns in names.items()}").expect("trace_gdb.py does not sort the names at one address");
-        // The interpreter's mode writes a rebased copy of the names (LAYOUT-LDSO-ORDER): the copy is
-        // taken after the sort, so both modes write the sorted lists.
-        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no rebased copy of the names");
-        let chosen = py.find("out_names = OFFSETS[0][1] if ldso else names").expect("trace_gdb.py: no choice of the names written");
+        // An image's mode (the interpreter, HOT_TEXT_LDSO, or a shared library, HOT_TEXT_LIB) writes from the copy
+        // of the names kept before rebasing (keyed by image offsets): the copy is taken after the sort, so every mode
+        // writes the sorted lists.
+        let copied = py.find("OFFSETS = [(d, dict(d)) for d in (names, ").expect("trace_gdb.py: no copy of the names kept before rebasing");
+        let chosen = py.find("out_names = OFFSETS[0][1] if image else names").expect("trace_gdb.py: no choice of the names written");
         let written = py.find("for n in out_names.get(addr, []):").expect("trace_gdb.py: no names output");
         assert!(nm < sorted && sorted < copied && copied < chosen && chosen < written, "trace_gdb.py sorts the names after it copies or writes them");
     }
