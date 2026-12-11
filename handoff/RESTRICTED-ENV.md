@@ -1,7 +1,9 @@
 # RESTRICTED-ENV: server seccomp profiles as a standing test setting
 
-Branch `task/restricted-env` (from `next` at ad645802e). Role keke:~/w/r5 (EPYC 7551, Linux 6.8, host glibc 2.39).
-Report: `handoff/reports/RESTRICTED-ENV.json`. Decision: D-X.240 (records/decisions/D-X/D-X.240.toml).
+Branch `task/restricted-env-2` (leg 3: `task/restricted-env` merged with origin/next 8504ae853; legs 1-2 on
+`task/restricted-env` from ad645802e, role keke:~/w/r5). Leg 3 role mei:~/w/s2 (Xeon 8151).
+Reports: `handoff/reports/RESTRICTED-ENV.json`, `RESTRICTED-ENV-2.json`. Decision: D-X.240
+(records/decisions/D-X/D-X.240.toml).
 
 ## What is in the branch
 
@@ -21,9 +23,9 @@ Report: `handoff/reports/RESTRICTED-ENV.json`. Decision: D-X.240 (records/decisi
 - Selection (leg 2 finding, fixed): the leg-1 claim "no section, so every libc change selects it" was false. The
   direct tier (the default gate) drops the "carries no section" rule, so the tier ran only for its own files or a crate
   root. `affected --list --files crates/boundary/src/heap.rs` / `crates/rt/src/heap.rs` showed only the layout tests.
-  Fix in `xtask/src/affected.rs`: `IMAGE_WIDE_TESTS` (the tier), selected by rule 9 with `LAYOUT_TESTS` for every
-  change that reaches `libc.a`. It is a list of its own, so plants and `run_selects_layout` keep meaning layout
-  measurement only. A `TOOL_REACH` row covers `tools/sandbox/profiles/*`: a profile change selects the tier (before,
+  Fix: `IMAGE_WIDE_TESTS` (the tier; `xtask/src/affected.rs`), selected by rule 9 (`layout_tests` in
+  `affected/select.rs`) with `LAYOUT_TESTS` for every change that reaches `libc.a`. It is a list of its own, so plants and `run_selects_layout` keep meaning layout
+  measurement only. A `TOOL_REACH` row (`affected/readers.rs`, last row, 6) covers `tools/sandbox/profiles/*`: a profile change selects the tier (before,
   those files counted as docs with no tests). Checked on keke: boundary/rt heap.rs, core lib.rs, ld map.rs, csys
   barrier.S and both profile files select it; boundary ld.rs (ld.so only) and docs do not.
 - Cost: in gate-3 the two tests took 33.3 s and 25.8 s, with plants loading the host. In gate-2 the whole
@@ -47,9 +49,8 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
 
 ## Open (follow-up briefs)
 
-1. RULING NEEDED `get_mempolicy` in containers: keep (1 call per start, EPERM = one node, NUMA placement lost in a
-   default Docker container on a multi-node host) or avoid it (e.g. Mems_allowed from /proc/self/status: 3 calls,
-   all in both profiles; start-up cost unmeasured). Recommend keep; it is already proven clean every gate.
+1. `get_mempolicy` in containers: ruled (#11122): keep the call with its EPERM fallback in this story; a lazy query
+   and the follow-ups are owed after landing.
 2. Narrow profiles: OpenSSH preauth sandbox and chrony `-F 1` as profiles (premise's uname/prlimit64 cases).
 3. Kits nightly: run the inventory over the kits (the job script is keke:~/work/RESTRICTED-ENV/inventory.sh +
    analyze.py, lab paths, not in the tree).
@@ -59,7 +60,20 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
    limit as the layout tests. The tier's 5 dynamic programs would see a new loader call, but only when something else
    selects the tier. A "reaches a product" rule (libc.so.6/ld.so) would close the gap: follow-up brief.
 
-## Jobs (keke; code head bb7c97593, later commits only handoff/)
+## Leg 3 (merge only; mei:~/w/s2; code head e3bd2f8bc, later commits only handoff/)
+
+- XTASK-SPLIT-6 split `affected.rs` into `affected/`. The merge of origin/next 8504ae853 moves the edits to where the
+  code now lives (const and rule-9 text in `affected.rs`, loop in `select.rs`, row in `readers.rs`, tests in
+  `tests.rs`). The `TOOL_REACH` row goes last so the existing "row N" test comments stay right. The plants
+  `image-wide-unselected` and `profile-unreached` now name `select.rs` / `readers.rs`. No new scope.
+- clippy and `cargo xtask static`: clean (foreground, on mei). restricted-env-2-gate: rc 0 (direct; the
+  products_area.rs change takes the bounded xtask set, FULL is the train's; sandbox_products and the 3 affected tests
+  ran). restricted-env-2-plants: 5 of 5 CAUGHT (`handoff/RESTRICTED-ENV-2-plants.txt`). restricted-env-2-precheck
+  runs on the final head.
+- Gate WARN, report-only: `init_short_programs` [startup-only, fast] fault ratio 358/1000, bound 345 (10 faults
+  against the reference's 28, on mei); this branch changes no library code.
+
+## Jobs, legs 1-2 (keke; code head bb7c97593, later commits only handoff/)
 
 - PENDING at hand-back (wall-time limit; all on bb7c97593): restricted-env-gate-4 (direct gate),
   restricted-env-plants-4 (rerun of plants-3 on the final code), restricted-env-precheck-4.
@@ -74,8 +88,8 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
 
 ## Exact next step
 
-Nothing in this story. If gate-4 or precheck-final-2 was still running at hand-back, the dispatcher checks them.
-Next, the follow-up briefs above, starting with the get_mempolicy ruling (item 1).
+Nothing in this story: land task/restricted-env-2. After landing, the follow-up briefs above (the lazy
+get_mempolicy query owed by ruling #11122 first).
 
 ## Not to redo
 
