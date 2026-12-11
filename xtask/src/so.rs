@@ -67,6 +67,9 @@ pub(crate) use self::utils::*;
 pub(crate) use self::nonshared::*;
 use self::libm::*;
 
+// The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
+include!("../../crates/boundary/csys_deps.rs");
+
 pub(crate) fn run(cmd: &mut Command) -> Result<(), String> {
     let status = cmd.status().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
     if status.success() { Ok(()) } else { Err(format!("{cmd:?} failed: {status}")) }
