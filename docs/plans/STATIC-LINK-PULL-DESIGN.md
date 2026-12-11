@@ -122,7 +122,7 @@ The splitter (in xtask, on the relocatable object; it needs no third-party crate
    `.text.hot`, `.text.unlikely` and the start-up read-only sections exactly as today).
 2. References across members: every relocation against a section symbol or a local symbol whose target lands in
    another member is rewritten against a new hidden global `__niji_s<n>` defined at that offset (unique per
-   section, so no clash); globals stay as they are (the existing weakening, renaming and `LIELLA_LINK_EDGE_*`
+   section, so no clash); globals stay as they are (the existing weakening, renaming and `NIJI_LINK_EDGE_*`
    steps of `so.rs` then run per member, unchanged).
 3. `.eh_frame`: each FDE moves to the member of the function it covers, with a copy of its CIE; the
    `.eh_frame_hdr` the link editor builds is unchanged in shape. `.note.gnu.property` (SHSTK, D-X.164) and
