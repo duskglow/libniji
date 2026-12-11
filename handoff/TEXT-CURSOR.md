@@ -1,6 +1,44 @@
-# TEXT-CURSOR handoff (after TEXT-CURSOR-6)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-7)
 
-**TEXT-CURSOR-6 (this run):** branch `task/text-cursor-6` = `task/text-cursor-5` + code commit `abfdc0dd4`
+**TEXT-CURSOR-7 (this run):** branch `task/text-cursor-7` = `task/text-cursor-6` + code commit `1ce8ebd18` (role
+mei:~/w/s2). Only change: code review CR-TEXT-CURSOR-6-R2 blocking 1, the long-input rows of the shipped tail-cost
+table. Everything below is TEXT-CURSOR-6's record and still holds.
+
+## RUN ROWS: the counts catch faster-than-linear cost in any engine
+
+- `bench/waste/tailcost.c` now counts run rows after the tail rows (`run<TAB>row<TAB>T<TAB>instr`): a parse whose
+  result needs every unit of a run, at T = 4000 and T = 100000 (2 calls per round, minimum of 3 rounds): wcstod and
+  wcstol on T + 1 digits and on T spaces (then "1.5" / "12345"), strtod on T + 1 digits. `xtask/src/waste.rs`
+  judges instructions per unit between the two lengths against a `run<TAB>row<TAB>limit` line of
+  `bench/waste/limits.tsv` (slack 0.5 + 2%); a run row with no limit, or a limit with no row, is red; precheck and
+  the train run it as part of `waste-counts` (stored-pass key covers the program, limits and checker).
+- Limits = today's counts (mei, static libc.a; identical in two runs): per unit (per call at T = 4000 -> 100000)
+
+      row             limit  libniji per unit (per call)          glibc per unit
+      strtod_digits    51.1   51.07 (220141 -> 5122891)             8.00
+      wcstod_digits   150.0  149.98 (542116 -> 14940430)            7.00
+      wcstod_sp        40.8   40.80 (137120 -> 4053466)            16.00
+      wcstol_digits    24.8   24.71 (99823 -> 2472299)             14.00
+      wcstol_sp        14.7   14.70 (59850 -> 1470728)             14.00
+
+  The R1 defect (304.5M at 100001 digits) reads about 3160 per unit here ((304455951 - 726174) / 96000): red by 20x. The wide float rows sit at
+  2.5x (spaces) to 21x (digits) glibc's per unit: PERF-NUM-PARSE-CURSOR's (re-parse per growth step, digit loop).
+- Precheck cost: `tailcost-niji tail` (all tail and run rows) runs in 0.07 s on mei; no iteration cut needed.
+- Plants (handoff/TEXT-CURSOR-7-plants.txt): `decimal-rescan` puts a per-digit re-read of the digits so far into the
+  slice float core `decimal` (crates/core/src/num/parse.rs; narrow strtod reaches it through `Known`, not Held's
+  growth) and must turn `run row strtod_digits ... faster than linear` red under `cargo xtask waste-counts`;
+  `run-per-unit` breaks the per-unit formula, caught by the extended judge test. Both CAUGHT (plants-1): the
+  mutant took strtod_digits from 51.07 to 272992.6 per unit (wcstod_digits 265890.1); the tail rows did not move.
+- Jobs (mei, role ~/w/s2 synced clean at 1ce8ebd18; later commits are handoff prose only): `text-cursor-7-gate` rc 0
+  (direct tier: products, xtask tests, static), `-plants` rc 0 (2 of 2 CAUGHT), `-counts2` rc 0 (`cargo xtask so &&
+  cargo xtask waste-counts --reference`, the table above). Superseded: `-counts1` rc 1 (uncommitted tree, before the
+  limits existed: "run row has no limit", the measurement the limits came from). Step 0 on the inherited head
+  67fc129c1: clippy and static rc 0.
+- The review's non-blocking notes (Held::reveal's doc, the re-parse of leading white space per retry, the Drip
+  test's k order, ZText window comment rot, strtod_digits +1679) are left as they are: this run's brief said
+  "Nothing else".
+
+**TEXT-CURSOR-6:** branch `task/text-cursor-6` = `task/text-cursor-5` + code commit `abfdc0dd4`
 (fixes code review CR-TEXT-CURSOR-5-R1 blocking 1; role mei:~/w/s1). Everything below this section is
 TEXT-CURSOR-5's record and still holds, except where this section corrects it.
 
@@ -169,7 +207,8 @@ wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's
    text needs `Held` (`parse_float_text`).
 4. Needing the whole text is `Held::rest()` in the engine or a whole read with its reason row in measure-sites.tsv.
 5. Prove with a page-end test (machine_scanners `wide_functions_never_read_past_the_page_holding_the_terminator`), a
-   window-split test (text::source `Drip`), a T = 0/200/4000 tail row, plants on engine and adopter.
+   window-split test (text::source `Drip`), a T = 0/200/4000 tail row, a run row (T = 4000/100000, `run` limit) when
+   the result can need a long run of the input, plants on engine and adopter.
 
 ## What not to redo
 
@@ -178,7 +217,8 @@ The per-symbol profiles above; the head/vector split; `first()`; the three-parse
 
 ## Exact next step
 
-After TEXT-CURSOR-6's jobs: code review round 2 of the GROW fix. The review's notes 1-7 (dead strtok_step/strsep_step,
+After TEXT-CURSOR-7's jobs: the coordinator's decision on CR-TEXT-CURSOR-6-R2 blocking 1 (run rows added). A story
+that lowers a wide float row's per-unit cost lowers its `run` limit in limits.tsv. The review's notes 1-7 (dead strtok_step/strsep_step,
 the no-op `take` in strtok, `find_or_end` by closure, wide_len's inline D-4.21 check, `parse_float_text::<Known>`
 inlining, comment rot, no unaligned wide test) were left as they are, as this run's brief asked (no other change).
 The earlier chain's rows: The rows above go to their owning stories. PERF-WIDE-CURSOR:
