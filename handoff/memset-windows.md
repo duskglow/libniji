@@ -1,4 +1,4 @@
-# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, final-build timing owed)
+# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green, handed back; final-build timing owed)
 
 Branch `task/memset-windows`. Probe: `tools/probe/rep_window.{c,sh}`, `rep_window_table.py` (lab-only; c0 = cold
 copy placement added in leg 2, not yet run). Tables: `handoff/memset-windows/{ivybridge,skylakesp}.tab`. Hosts:
@@ -25,13 +25,15 @@ A bound moves only where the new choice is not slower at any placement, cache-ho
 ## Coordinator note 12-11 04:08Z
 Booking 195 on mei cancelled (releases first). Hand back; timing runs after the snapshots on a quiet host.
 
-## Exact next step for leg 3 (this run): finish the hand-back
-* Jobs on shiki (head = this commit's parent code; this commit only adds handoff files): memset-windows-gate
-  (bulk_kernel_choice test, clippy, static, affected --run) and memset-windows-plants-3 (handoff/memset-windows/
-  plants.txt, same as shiki:~/work/MEMSET-WINDOWS/plants.txt). ; grep the logs.
-  SUPERSEDED: memset-windows-check (missing import), memset-windows-plants and -plants-2 (asm plant patterns refused).
-* Green: write handoff/reports/MEMSET-WINDOWS.json, push, ops handback-check, hand back COMPLETE (memset window
-  landed by measurement; final-build timing owed, step below). Red: fix, resync, rerun only what changed.
+## Done (leg 3): hand-back COMPLETE
+* shiki memset-windows-gate on code head a8086e278 (files verified identical by sha1): focused test, clippy, static,
+  affected --run all ok, rc=0. Edge WARNs (hot_text init_short_programs 345/345, fork child 715/715) are exact-ratio
+  bounds at their recorded value, not moved here.
+* shiki memset-windows-plants-3: 6 plants, 5 CAUGHT, 1 WARN-NO-MSG (fill-from-gt: caught by
+  bulk_kernel_choice_follows_the_cpu_flags at the default start, "fill 1280", before the msg:2560 row). Results in
+  handoff/MEMSET-WINDOWS-plants.txt. Report: handoff/reports/MEMSET-WINDOWS.json.
+
+## Exact next step (a later story or leg): the final-build timing below, on booked hosts after the snapshots
 
 ## Timing still owed (after the snapshots, a quiet booked mei, then kotori)
 1. On shiki build rep_window statically against base (origin/next) and this head (recipe in rep_window.c header),
