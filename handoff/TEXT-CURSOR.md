@@ -1,7 +1,7 @@
 # TEXT-CURSOR handoff (after TEXT-CURSOR-3)
 
-Branch `task/text-cursor-3` (stacked on `task/text-cursor-2` -> `task/text-cursor`), code head `37a261fb2`. Base next
-`a1f8db999` (it changed only docs since the chain's base, so base counts carry over). Role mei:~/w/s4. Closed under the
+Branch `task/text-cursor-3` (stacked on `task/text-cursor-2` -> `task/text-cursor`), head `28c70d335` (code `37a261fb2` + merge of next 40740507d). Base next
+`a1f8db999` for the numbers below (it changed only docs since the chain's base, so base counts carry over). Role mei:~/w/s4. Closed under the
 coordinator's stop rule (REVIEW-TEXT-CURSOR #10753): the seek-hook step is finished; the T = 0 rows still above next
 are listed below with the story that owns each.
 
@@ -59,14 +59,14 @@ wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's
     strtoul/strtoull    225   290   +65   not an adopter: `parse_u64::<Known>` (62% of the call): shared   PERF-NUM-PARSE-CURSOR
     strtoul_hex         249   320   +71   digit loop (digit_of letter branch, checked mul/add)
     strtod/strtof/atof  238   272   +34   `parse_float_text::<Known>` out of line vs next's inlined parse  PERF-NUM-PARSE-CURSOR
-    bench strtod_c/_en_us/_utf8 282 -> 358 (+27%, on 7bde28964, before the whole-text parse; counts2 re-measures)
+    bench strtod_c/_en_us/_utf8 282 -> 358 (+27%, on 7bde28964, before the whole-text parse; counts3 re-measures)
     bench wcsstr_hit_64 306 -> 369, wcsstr_miss_64 305 -> 353, wcsstr_hit/miss_4k +1.1-1.4%                PERF-WIDE-CURSOR
 
 ## Real workloads (validation/wl_count.sh, every workload, base next; on 7bde28964): verdict PASS (0 failing)
 
 - gawk-sum instructions:u +3.2% (1922.3M vs 1862.3M): strtod (profile: `parse_float_text::<Known>` 10.9% + strtod
   2.5% vs next's strtod 10.5%). The whole-text parse (37a261fb2) cuts strtod's cost by 31 of its 65 extra per call;
-  `text-cursor-3-wlcount2` re-measures. The rest is PERF-NUM-PARSE-CURSOR's (narrow strtod adoption).
+  `text-cursor-3-wlcount3` re-measures. The rest is PERF-NUM-PARSE-CURSOR's (narrow strtod adoption).
 - printf-loop page faults +5.0% (1680129 vs 1600133: +4 per process start, 20000 starts); +1..+10 faults on ls-lR,
   tar-c and others. libc.so.6 .text is 7.5 KB SMALLER; no start-up code changed: layout (START-UP LAYOUT JITTER, ruling
   #4347). RULING NEEDED in the hand-back.
@@ -82,10 +82,15 @@ wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's
 
 ## Jobs (mei)
 
-- Final code head 37a261fb2: `text-cursor-3-gate2`, `-plants2` (9 plants, handoff/TEXT-CURSOR-3-plants.txt),
-  `-counts2` (~/work/TEXT-CURSOR-3/tools/counts.sh), `-wlcount2` (every workload).
-- Superseded (head 7bde28964): `text-cursor-3-gate` rc 0, `-plants` rc 0 (8 of 8 CAUGHT), `-counts` rc 0,
-  `-wlcount` rc 0 (PASS). Measurements: `-tail0..3`, `-prof0`, `-gawkprof`.
+- Final head 28c70d335 (code of 37a261fb2 merged with next 40740507d, coordinator #10787; the merge brings next's own
+  code: heap, stdio, realloc.S, xtask, an auto-merged conv.rs): `text-cursor-3-gate3`, `-plants3` (9 plants,
+  handoff/TEXT-CURSOR-3-plants.txt), `-counts3` (tail.sh + bench compare, base now next 40740507d), `-wlcount3` (every
+  workload, base 40740507d). Started 09:00Z; PENDING at hand-back.
+- After the merge: 76 measure-sites.tsv rows and 43 limits.tsv `norow` rows deleted (exactly those static named:
+  sites and exports this chain converted to cursors).
+- Superseded: `-gate2`, `-counts2`, `-wlcount2` (stopped: head changed by the merge), `-plants2` rc 0 (9 of 9 on
+  37a261fb2), `-gate`, `-plants` (8 of 8 CAUGHT), `-counts`, `-wlcount` (PASS) all rc 0 on 7bde28964 (numbers above
+  are from those, base a1f8db999). Measurements: `-tail0..3`, `-prof0`, `-gawkprof`.
 - Tools: mei ~/work/TEXT-CURSOR-3/tools (tail.sh, prof.c/prof.sh, annot.sh, counts.sh, benchcmp.py, tailcost.c,
   gawkprof.sh). lab_copy of a directory fails its manifest check across hosts (locale-dependent `sort`): copy files.
 
