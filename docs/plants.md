@@ -314,7 +314,7 @@ mutants run `--in-place` in a copy made as the plants make theirs (the role's wa
 The MISSED and TIMEOUT mutants go to `<dir>/survivors.txt`, one per line with file:line and operator. Answer each in
 the hand-back: a new test, a plant, or `equivalent:<reason>`. **Survivors are advice, never a red**: the command exits
 0 when every crate ran, 2 when a baseline or cargo-mutants failed, 3 on refused input. Run it off the gate path: each
-mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask on keke), so a story's diff costs
+mutant is a rebuild of the crate's tests (about 100 s for niji-rt, 200 s for xtask on a Zen 1 build host), so a story's diff costs
 several times its plants job; `--list` counts the mutants in seconds, and `--shard k/n` splits a long run.
 
 The plants stay required: a product-level command (`cargo xtask so`, the conformance programs, the layout checks)
