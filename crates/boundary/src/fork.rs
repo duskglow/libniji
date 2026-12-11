@@ -211,8 +211,8 @@ pub(crate) use set_if_differs;
 
 /// The library's process-wide locks no subsystem reset frees, freed in a `fork` or `_Fork`
 /// child of a threaded parent (D-22.38): a thread that held one does not exist there. Every
-/// `static` lock is here or reset by its subsystem's after-fork function (the `fork-locks`
-/// static check). The data a freed lock guards are as that thread left them; [`lock_all`]
+/// `static` lock (a lock type or a struct holding one) is here, reset by its subsystem's after-fork
+/// function, or taken by [`lock_all`] (the `fork-locks` static check). The data a freed lock guards are as that thread left them; [`lock_all`]
 /// takes its locks first, so theirs are whole in a `fork` child.
 #[cold]
 #[inline(never)]
@@ -245,6 +245,16 @@ fn free_gone_holders() {
     for l in [&crate::options::LOCK, &niji_legacy::prng_global::LOCK, &niji_legacy::regex_compat::LOCK, &niji_legacy::printf_registry::LOCK] {
         l.reset();
     }
+    for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
+        c.reset_lock();
+    }
+    crate::process::EXIT_HANDLERS.reset_lock();
+    crate::process::QUICK_HANDLERS.reset_lock();
+    niji_legacy::accounting::UTMP_DB.reset_lock();
+    niji_legacy::nss::SWITCH.reset_lock();
+    niji_legacy::nss::HOST_CONF.reset_lock();
+    niji_legacy::nss::NETGROUP_CURSOR.reset_lock();
+    niji_legacy::log_compat::GLOBAL.reset_lock();
     crate::dirtree::after_fork_child();
 }
 

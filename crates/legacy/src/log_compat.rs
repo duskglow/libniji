@@ -65,6 +65,12 @@ impl Default for Global {
 }
 
 impl Global {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.lock.reset();
+    }
+
     /// No identifier, no options, `LOG_USER`, every priority, not connected.
     pub const fn new() -> Global {
         Global {

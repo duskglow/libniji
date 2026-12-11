@@ -306,6 +306,12 @@ impl Default for Switch {
 }
 
 impl Switch {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.override_lock.reset();
+    }
+
     /// Nothing read, nothing overridden.
     pub const fn new() -> Switch {
         Switch { file: Watched::new(), lines: Lines::new(), overrides: Lines::new(), override_lock: RawMutex::new(), overridden: AtomicBool::new(false) }
@@ -487,6 +493,12 @@ pub fn multi_of(text: &[u8]) -> bool {
 }
 
 impl HostConf {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.env_lock.reset();
+    }
+
     /// Never read.
     pub const fn new() -> HostConf {
         HostConf {
@@ -1062,6 +1074,12 @@ impl Default for NetgroupCursor {
 }
 
 impl NetgroupCursor {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.lock.reset();
+    }
+
     /// No group.
     pub const fn new() -> NetgroupCursor {
         NetgroupCursor { lock: RawMutex::new(), len: AtomicU64::new(0), at: AtomicU64::new(0), name: Buf::new() }

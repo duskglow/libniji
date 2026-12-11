@@ -190,6 +190,12 @@ impl Default for UtmpDb {
 }
 
 impl UtmpDb {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.lock.reset();
+    }
+
     /// Closed, on the system file.
     pub const fn new() -> UtmpDb {
         UtmpDb { lock: RawMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0), write_error: AtomicI32::new(0), named: AtomicBool::new(false), name_len: AtomicUsize::new(0), name: Buf::new() }

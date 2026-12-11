@@ -62,6 +62,12 @@ fn w(x: usize) -> u64 {
 }
 
 impl Registry {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.lock.reset();
+    }
+
     /// Hold the registry's lock until [`Registry::release`] (`fork`, the AS-safety harness).
     pub fn hold<S: Sys>(&self, sys: &S) {
         self.lock.lock_raw(sys, niji_rt::futex::Scope::Private);

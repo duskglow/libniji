@@ -267,8 +267,32 @@ pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
 const FORK_RS: &str = "crates/boundary/src/fork.rs";
 const REGISTRY: &str = "fn free_gone_holders";
 
-/// `(line, name)` of each `static NAME: RawMutex` or `SpinLock` in a stripped source.
-fn lock_statics(s: &str) -> Vec<(usize, String)> {
+/// The lock types: `RawMutex`, `SpinLock`, and each struct with a field of one (a stripped source's
+/// `struct Name {` up to its closing `}` at the start of a line).
+fn lock_types(sources: &[String]) -> HashSet<String> {
+    let mut types: HashSet<String> = ["RawMutex", "SpinLock"].iter().map(|t| (*t).to_string()).collect();
+    for s in sources {
+        let mut current: Option<String> = None;
+        for l in s.lines() {
+            let t = l.trim_start();
+            let t = t.strip_prefix("pub(crate) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
+            if let Some(rest) = t.strip_prefix("struct ") {
+                current = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().map(str::to_string).filter(|_| l.trim_end().ends_with('{'));
+            } else if l.starts_with('}') {
+                current = None;
+            } else if let Some(name) = &current {
+                let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
+                if ["RawMutex", "SpinLock"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
+                    types.insert(name.clone());
+                }
+            }
+        }
+    }
+    types
+}
+
+/// `(line, name)` of each `static NAME: T` in a stripped source whose type `T` is in `types`.
+fn lock_statics(s: &str, types: &HashSet<String>) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     for (i, l) in s.lines().enumerate() {
         let Some(at) = l.find("static ") else { continue };
@@ -277,7 +301,7 @@ fn lock_statics(s: &str) -> Vec<(usize, String)> {
         let name = name.trim();
         let ty = ty.split('=').next().unwrap_or("").trim();
         let last = ty.rsplit("::").next().unwrap_or(ty);
-        if !name.is_empty() && name.bytes().all(ident) && (last == "RawMutex" || last == "SpinLock") {
+        if !name.is_empty() && name.bytes().all(ident) && types.contains(last) {
             out.push((i + 1, name.to_string()));
         }
     }
@@ -293,8 +317,9 @@ fn path_of(rel: &str) -> Option<String> {
     Some(if module == "lib" { root } else { format!("{root}::{module}") })
 }
 
-/// Every process-wide lock in `files` (`(path, source)`) is freed in a fork child: named in
-/// `fork`'s [`REGISTRY`] (called from `child_reset`), or reset (`NAME.reset()`) in its own file.
+/// Every process-wide lock in `files` (`(path, source)`) is freed in a fork child: named
+/// (`module::NAME`) in `fork.rs` (its [`REGISTRY`], which `child_reset` calls, the child reset
+/// or the sweep), or reset (`NAME.reset...`) in its own file.
 fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
     let f = strip(fork);
     let registry = f.find(REGISTRY).and_then(|at| f.get(at..close_of(f.as_bytes(), at + f[at..].find('{')?))).unwrap_or("");
@@ -302,16 +327,21 @@ fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
     if registry.is_empty() || !f.contains("free_gone_holders();") {
         errors.push(format!("{FORK_RS}: `{REGISTRY}` is missing or `child_reset` does not call it"));
     }
+    let stripped: Vec<String> = files.iter().map(|(_, src)| strip(src)).collect();
+    let types = lock_types(&stripped);
     let mut n = 0;
-    for (rel, src) in files {
-        let s = strip(src);
-        for (line, name) in lock_statics(&s) {
+    for ((rel, _), s) in files.iter().zip(&stripped) {
+        for (line, name) in lock_statics(s, &types) {
             n += 1;
+            // `module::NAME` in fork.rs (the registry, the child reset or `fork`'s sweep).
             let named = path_of(rel).is_some_and(|p| {
-                let full = format!("{p}::{name}");
-                registry.match_indices(&full).any(|(at, _)| !registry.as_bytes().get(at + full.len()).is_some_and(|&c| ident(c)))
+                let token = format!("{}::{name}", p.rsplit("::").next().unwrap_or(&p));
+                f.match_indices(&token).any(|(at, _)| {
+                    let b = f.as_bytes();
+                    !b.get(at + token.len()).is_some_and(|&c| ident(c)) && !at.checked_sub(1).and_then(|i| b.get(i)).is_some_and(|&c| ident(c))
+                })
             });
-            if !named && !s.contains(&format!("{name}.reset()")) {
+            if !named && !s.contains(&format!("{name}.reset")) {
                 errors.push(format!("{rel}:{line}: process-wide lock `{name}` has no fork-child reset: name it in fork::free_gone_holders or reset it in its subsystem's after-fork function (D-22.38)"));
             }
         }
@@ -352,6 +382,10 @@ mod tests {
         assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", spin), fork).1.len(), 1);
         let own = format!("{spin}fn after_fork_child() {{ LOCK.reset(); }}\n");
         assert_eq!(lock_errors(&f("crates/legacy/src/intl.rs", &own), fork), (1, vec![]));
+        // A static of a struct that holds a lock is one too.
+        let held = "pub struct Cursor {\n    lock: RawMutex,\n}\npub static PW: Cursor = Cursor::new();\n";
+        assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", held), fork).1.len(), 1);
+        assert_eq!(lock_errors(&f("crates/legacy/src/cursors.rs", &format!("{held}fn c() {{ PW.reset(); }}\n")), fork), (1, vec![]));
         // A registry the child reset does not call.
         assert_eq!(lock_errors(&f("crates/boundary/src/dirtree.rs", lock), &fork.replace("{ free_gone_holders(); }", "{}")).1.len(), 1);
     }

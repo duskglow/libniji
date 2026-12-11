@@ -61,6 +61,12 @@ pub fn line_at<S: Sys>(sys: &S, fd: Fd, offset: u64, line: &mut TryVec<u8>) -> R
 }
 
 impl Cursor {
+    /// Free the lock whoever held it: in a `fork` child, for a holder that does not exist there
+    /// (`fork::free_gone_holders`, D-22.38).
+    pub fn reset_lock(&self) {
+        self.lock.reset();
+    }
+
     /// Closed, at the start.
     pub const fn new() -> Cursor {
         Cursor { lock: RawMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0) }

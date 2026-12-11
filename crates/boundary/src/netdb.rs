@@ -394,7 +394,7 @@ pub fn gethostent_r(out: Option<&mut struct_hostent>, buf: KResult<&mut [u8]>, r
 // ------------------------------------------------------------------------------ libresolv compat (LG-7)
 
 /// The `_gethtent` cursor: its own position in the hosts file, apart from `gethostent`'s.
-static HT_CURSOR: cursors::Cursor = cursors::Cursor::new();
+pub(crate) static HT_CURSOR: cursors::Cursor = cursors::Cursor::new();
 
 /// A `_ght*` result in its own block; a failure sets `h_errno` `HOST_NOT_FOUND` only (observed:
 /// `errno` is never changed, an unknown family is `HOST_NOT_FOUND` too).
