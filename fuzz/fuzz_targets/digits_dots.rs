@@ -11,6 +11,7 @@
 use libfuzzer_sys::fuzz_target;
 use niji::names::{Family, Ip};
 use niji::net::addr;
+use niji::text::Known;
 use niji_abi::layout::struct_hostent;
 use niji_boundary::posix::s16_nameservices as ns;
 use niji_legacy::{inet_compat, netdb_compat};
@@ -41,8 +42,8 @@ fuzz_target!(|text: &[u8]| {
             assert!(family.admits(&ip), "numeric() answers in the family asked");
         }
     }
-    let aton = inet_compat::aton(text);
-    let _ = inet_compat::network(text);
+    let aton = inet_compat::aton(&mut Known::new(text));
+    let _ = inet_compat::network(&mut Known::new(text));
     for len in [0usize, 1, 3, 4, 16] {
         let mut out = vec![0u8; len];
         if let Ok(bits) = inet_compat::net_pton(text, &mut out) {
