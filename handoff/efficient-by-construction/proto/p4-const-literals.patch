@@ -1,0 +1,222 @@
+diff --git a/crates/boundary/src/classed.rs b/crates/boundary/src/classed.rs
+index ea7f7fcd9..a78f10320 100644
+--- a/crates/boundary/src/classed.rs
++++ b/crates/boundary/src/classed.rs
+@@ -129,7 +129,7 @@ pub struct Kernel;
+ 
+ impl SwapOps for Kernel {
+     fn pagemap(&self, page0: usize) -> Option<[u64; 2]> {
+-        let fd = CSys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/pagemap\0").ok()?, O_RDONLY | O_CLOEXEC, 0).ok()?;
++        let fd = CSys.openat(Fd::CWD, const { KStr::lit(b"/proc/self/pagemap\0") }, O_RDONLY | O_CLOEXEC, 0).ok()?;
+         let mut buf = [0u8; 16];
+         let offset = i64::try_from((page0 / PAGE).saturating_mul(8)).ok();
+         let read = offset.and_then(|o| CSys.pread(fd, &mut buf, o).ok());
+diff --git a/crates/boundary/src/dispatch.rs b/crates/boundary/src/dispatch.rs
+index 12e5c957d..511d7922b 100644
+--- a/crates/boundary/src/dispatch.rs
++++ b/crates/boundary/src/dispatch.rs
+@@ -351,7 +351,7 @@ pub(crate) fn fold_resolved() -> bool {
+ /// (no `/proc`, a sandbox) or malformed is `false`: the explicit checks stay. Three system calls,
+ /// once per process.
+ pub(crate) fn page_zero_unmappable<S: Sys>(sys: &S) -> bool {
+-    let Ok(path) = KStr::from_nul_terminated(b"/proc/sys/vm/mmap_min_addr\0") else { return false };
++    let path = const { KStr::lit(b"/proc/sys/vm/mmap_min_addr\0") };
+     let Ok(fd) = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0) else { return false };
+     let mut buf = [0u8; 32];
+     let r = sys.read(fd, &mut buf);
+diff --git a/crates/boundary/src/stdio.rs b/crates/boundary/src/stdio.rs
+index 5a038c6fa..8e0effb19 100644
+--- a/crates/boundary/src/stdio.rs
++++ b/crates/boundary/src/stdio.rs
+@@ -2072,7 +2072,7 @@ pub fn fopencookie(cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::coo
+ /// random name and unlinked at once.
+ pub fn tmpfile() -> KResult<usize> {
+     use niji_kernel::uapi::{O_CLOEXEC, O_CREAT, O_EXCL, O_RDWR, O_TMPFILE};
+-    let dir = KStr::from_nul_terminated(b"/tmp\0")?;
++    let dir = const { KStr::lit(b"/tmp\0") };
+     let fd = match CSys.openat(Fd::CWD, dir, O_TMPFILE | O_RDWR | O_EXCL, 0o600) {
+         Ok(fd) => fd,
+         Err(_) => {
+diff --git a/crates/boundary/src/sys.rs b/crates/boundary/src/sys.rs
+index 78446539e..f49e83a65 100644
+--- a/crates/boundary/src/sys.rs
++++ b/crates/boundary/src/sys.rs
+@@ -373,7 +373,7 @@ pub(crate) fn auxv_from_proc(key: u64) -> Option<u64> {
+ /// `/proc/self/auxv` as words into `words`; how many.
+ fn auxv_read_proc(words: &mut [u64; 512]) -> Option<usize> {
+     let sys = CSys;
+-    let path = KStr::from_nul_terminated(b"/proc/self/auxv\0").ok()?;
++    let path = const { KStr::lit(b"/proc/self/auxv\0") };
+     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
+     let mut bytes = [0u8; 4096];
+     let mut len = 0usize;
+diff --git a/crates/core/src/fs/canon.rs b/crates/core/src/fs/canon.rs
+index 9a61512ac..8d084fba0 100644
+--- a/crates/core/src/fs/canon.rs
++++ b/crates/core/src/fs/canon.rs
+@@ -59,7 +59,7 @@ fn open_dir<S: Sys>(sys: &S, dir: Fd, name: &[u8]) -> Result<Fd> {
+ 
+ /// Open the directory `path` (absolute, physical, `""` for `/`) component by component.
+ fn reopen<S: Sys>(sys: &S, path: &[u8]) -> Result<Fd> {
+-    let mut fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
++    let mut fd = sys.openat(Fd::CWD, const { KStr::lit(b"/\0") }, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
+     for c in path.split(|&b| b == b'/').filter(|c| !c.is_empty()) {
+         let next = open_dir(sys, fd, c);
+         let _ = sys.close(fd);
+@@ -272,7 +272,7 @@ fn by_descriptor<S: Sys>(sys: &S, path: &[u8]) -> core::result::Result<TryVec<u8
+         if r.as_slice() == b"/" {
+             r.clear();
+         }
+-        let fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
++        let fd = sys.openat(Fd::CWD, const { KStr::lit(b".\0") }, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?;
+         (r, fd)
+     };
+     let mut fd = start;
+diff --git a/crates/core/src/process.rs b/crates/core/src/process.rs
+index 69ce813f3..3e7e78ee5 100644
+--- a/crates/core/src/process.rs
++++ b/crates/core/src/process.rs
+@@ -450,7 +450,7 @@ fn closefrom_child<S: Sys>(sys: &S, lo: u32) -> Result<()> {
+     }
+     let walked = (|| -> Result<()> {
+         loop {
+-            let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/fd\0")?, 0o200000 | 0o2000000, 0)?;
++            let dir = sys.openat(Fd::CWD, const { KStr::lit(b"/proc/self/fd\0") }, 0o200000 | 0o2000000, 0)?;
+             let mut buf = [0u8; 1024];
+             let mut closed = false;
+             let mut res = Ok(());
+diff --git a/crates/core/src/system.rs b/crates/core/src/system.rs
+index 2b32deecc..245aa07b7 100644
+--- a/crates/core/src/system.rs
++++ b/crates/core/src/system.rs
+@@ -188,7 +188,7 @@ pub fn domainname<S: Sys>(sys: &S, buf: &mut [u8]) -> Result<()> {
+ /// minute averages, two decimals each); how many were stored (at most `out.len()` and 3).
+ pub fn loadavg<S: Sys>(sys: &S, out: &mut [f64]) -> Result<usize> {
+     let mut text = [0u8; 128];
+-    let fd = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/loadavg\0")?, O_RDONLY | O_CLOEXEC, 0)?;
++    let fd = sys.openat(Fd::CWD, const { KStr::lit(b"/proc/loadavg\0") }, O_RDONLY | O_CLOEXEC, 0)?;
+     let n = sys.read(fd, &mut text);
+     let _ = sys.close(fd);
+     let text = text.get(..n?).unwrap_or(&[]);
+@@ -225,7 +225,7 @@ const PROC_SUPER_MAGIC: i64 = 0x9fa0;
+ /// the file cannot be opened or read, is not procfs's (`fstatfs`: a file mounted over it says
+ /// nothing), or has no such line (a kernel before 3.8). Allocates nothing.
+ pub fn seccomp_mode<S: Sys>(sys: &S) -> Option<u32> {
+-    let path = KStr::from_nul_terminated(b"/proc/thread-self/status\0").ok()?;
++    let path = const { KStr::lit(b"/proc/thread-self/status\0") };
+     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0).ok()?;
+     let mut mode = None;
+     if sys.fstatfs(fd).is_ok_and(|s| s.ftype == PROC_SUPER_MAGIC) {
+@@ -348,7 +348,7 @@ pub fn nprocs<S: Sys>(sys: &S) -> i64 {
+ /// `/sys/devices/system/cpu/`, falling back to `/proc/stat`, then to [`nprocs`].
+ pub fn nprocs_conf<S: Sys>(sys: &S) -> i64 {
+     let counted = (|| -> Result<i64> {
+-        let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/sys/devices/system/cpu\0")?, O_RDONLY | O_CLOEXEC | 0o200000, 0)?;
++        let dir = sys.openat(Fd::CWD, const { KStr::lit(b"/sys/devices/system/cpu\0") }, O_RDONLY | O_CLOEXEC | 0o200000, 0)?;
+         let mut buf = [0u8; 4096];
+         let mut n: i64 = 0;
+         let r = loop {
+diff --git a/crates/kernel/src/path.rs b/crates/kernel/src/path.rs
+index 8af3bb309..e1088d2a7 100644
+--- a/crates/kernel/src/path.rs
++++ b/crates/kernel/src/path.rs
+@@ -47,6 +47,21 @@ impl core::fmt::Debug for KStr<'_> {
+ }
+ 
+ impl<'a> KStr<'a> {
++    /// A literal path, checked when the program is built (EFFICIENT-BY-CONSTRUCTION, pillar 4):
++    /// `bytes` ends with its only NUL, or the constant evaluation fails and so does the build. Use it
++    /// in a constant context (`const { KStr::lit(b"/proc/loadavg\0") }`): no run-time scan, no error
++    /// to handle.
++    pub const fn lit(bytes: &'static [u8]) -> KStr<'static> {
++        let n = bytes.len();
++        assert!(n > 0 && bytes[n - 1] == 0, "KStr::lit: the literal needs its terminator");
++        let mut i = 0;
++        while i + 1 < n {
++            assert!(bytes[i] != 0, "KStr::lit: a NUL inside the literal");
++            i += 1;
++        }
++        KStr(Repr::Slice(bytes))
++    }
++
+     /// View `bytes`, which must end with its only NUL; otherwise `EINVAL`.
+     ///
+     /// The search for an earlier NUL is `<[u8]>::contains`, which core runs a word at a time:
+diff --git a/crates/legacy/src/cred_compat.rs b/crates/legacy/src/cred_compat.rs
+index 523bca9b2..55fafed9d 100644
+--- a/crates/legacy/src/cred_compat.rs
++++ b/crates/legacy/src/cred_compat.rs
+@@ -52,7 +52,7 @@ pub fn in_group_buffered<S: Sys, const N: usize>(sys: &S, gid: u32, primary: u32
+ /// automaton, so a number or the key split across chunks needs no carry-over.
+ fn status_has_group<S: Sys>(sys: &S, gid: u32) -> Result<bool> {
+     const KEY: &[u8] = b"\nGroups:";
+-    let path = KStr::from_nul_terminated(b"/proc/self/status\0")?;
++    let path = const { KStr::lit(b"/proc/self/status\0") };
+     let fd = sys.openat(Fd::CWD, path, O_RDONLY | O_CLOEXEC, 0)?;
+     let mut matched = 0usize; // bytes of KEY seen so far
+     let mut in_list = false;
+diff --git a/crates/legacy/src/fs_compat.rs b/crates/legacy/src/fs_compat.rs
+index c293397b3..e7366ced2 100644
+--- a/crates/legacy/src/fs_compat.rs
++++ b/crates/legacy/src/fs_compat.rs
+@@ -93,7 +93,7 @@ pub fn fchmodat<S: Sys>(sys: &S, dir: Fd, path: KStr<'_>, mode: u32, flags: u32)
+     }
+     let fd = sys.openat(dir, path, O_PATH | O_NOFOLLOW | O_CLOEXEC, 0)?;
+     let r = (|| {
+-        let st = sys.fstatat(fd, KStr::from_nul_terminated(b"\0")?, AT_EMPTY_PATH)?;
++        let st = sys.fstatat(fd, const { KStr::lit(b"\0") }, AT_EMPTY_PATH)?;
+         if st.mode & S_IFMT == S_IFLNK {
+             return Err(Errno::EOPNOTSUPP);
+         }
+diff --git a/crates/legacy/src/fs_tree.rs b/crates/legacy/src/fs_tree.rs
+index b6ea35ea9..b2ad72ec2 100644
+--- a/crates/legacy/src/fs_tree.rs
++++ b/crates/legacy/src/fs_tree.rs
+@@ -66,7 +66,7 @@ fn action(r: i32, retval: bool) -> Action {
+ /// Run a walk, following it with the working directory if `chdir`, and return to the caller's
+ /// working directory at the end.
+ fn run<S: Sys, V: FnMut(&walk::Visit<'_>) -> i32>(sys: &S, path: &[u8], opt: Options, chdir: bool, visit: &mut V, retval: bool, st: &mut WalkState) -> Result<i32> {
+-    let orig = if chdir { Some(sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
++    let orig = if chdir { Some(sys.openat(Fd::CWD, const { KStr::lit(b".\0") }, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
+     st.orig = orig;
+     let r = walk::walk_levels(sys, &mut st.levels, path, opt, &mut |ev| match ev {
+         Event::Enter(fd) => {
+diff --git a/crates/legacy/src/fts.rs b/crates/legacy/src/fts.rs
+index c444b1ae2..10b2569e3 100644
+--- a/crates/legacy/src/fts.rs
++++ b/crates/legacy/src/fts.rs
+@@ -598,7 +598,7 @@ impl Fts {
+             return Err(Errno::ENOENT);
+         }
+         let chdir = options & (FTS_NOCHDIR | FTS_LOGICAL) == 0;
+-        let orig = if chdir { Some(sys.openat(Fd::CWD, KStr::from_nul_terminated(b".\0")?, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
++        let orig = if chdir { Some(sys.openat(Fd::CWD, const { KStr::lit(b".\0") }, O_PATH | O_DIRECTORY | O_CLOEXEC, 0)?) } else { None };
+         let mut f = Fts {
+             options,
+             compar,
+diff --git a/crates/legacy/src/io_compat.rs b/crates/legacy/src/io_compat.rs
+index 8e69a5fbd..277eb8258 100644
+--- a/crates/legacy/src/io_compat.rs
++++ b/crates/legacy/src/io_compat.rs
+@@ -37,7 +37,7 @@ pub fn closefrom<S: Sys>(sys: &S, lo: i32) -> Result<()> {
+         Err(Errno::ENOSYS | Errno::EINVAL) => {}
+         Err(e) => return Err(e),
+     }
+-    let dir = sys.openat(Fd::CWD, KStr::from_nul_terminated(b"/proc/self/fd\0")?, O_RDONLY | O_DIRECTORY | 0o2000000, 0)?;
++    let dir = sys.openat(Fd::CWD, const { KStr::lit(b"/proc/self/fd\0") }, O_RDONLY | O_DIRECTORY | 0o2000000, 0)?;
+     let mut buf = [0u8; 4096];
+     let mut result = Ok(());
+     loop {
+diff --git a/crates/rt/src/start.rs b/crates/rt/src/start.rs
+index 3d1826430..be27c0eb0 100644
+--- a/crates/rt/src/start.rs
++++ b/crates/rt/src/start.rs
+@@ -257,7 +257,7 @@ pub fn open_std_fds<S: Sys>(sys: &S) -> KResult<()> {
+         let fd = Fd::new(n);
+         match sys.fcntl_int(fd, FcntlInt::GetFd, 0) {
+             Err(Errno::EBADF) => {
+-                let path = KStr::from_nul_terminated(b"/dev/null\0")?;
++                let path = const { KStr::lit(b"/dev/null\0") };
+                 let got = sys.openat(Fd::CWD, path, O_RDWR, 0)?;
+                 if got != fd {
+                     let _ = sys.close(got);
