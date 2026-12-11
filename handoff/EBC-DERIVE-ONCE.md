@@ -38,7 +38,7 @@ Branch `task/ebc-derive-once` (see the report for the head). Pillar 3 of EFFICIE
   red, fixed in 1fc21a256), ebc-derive-once-counts (killed while queued, old head).
 - c3f3275cc (the repack) has not been compiled by me: gate2 is its first build.
 - Exact next step if gate2 is red: read target/affected.log on the role; for a data-bin red, diff
-  target/product/fast/layout-bins.tsv against next (NIJI_LAYOUT_BASE_DATA) and shrink  further (e.g. move
+  target/product/fast/layout-bins.tsv against next (NIJI_LAYOUT_BASE_DATA) and shrink Locale further (e.g. move
   wradix/wthousands into Bits-sized codes) rather than raising a bound. Then add an instr_limits row for
   strptime_iso from counts2 and report setlocale/newlocale and start-up rows against next.
 
