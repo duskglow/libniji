@@ -13,3 +13,11 @@ kind-dir | xtask/src/precheck.rs | lit:k.dir(), ==> k.name(), | cargo test -p xt
 index-as-fragments | xtask/src/precheck.rs | lit:ViewKind::Index => ==> _ if v.dir.is_some() => format!("its fragments in {dir}/ (one per row)"), ViewKind::Index => | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
 # The tail prose file not named.
 tail-dropped | xtask/src/precheck.rs | lit:[Some(v.head.as_str()), v.tail.as_deref()] ==> [Some(v.head.as_str()), None] | cargo test -p xtask --bin xtask -- precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command | msg:train_owned_view_change_is_a_note.*(FAILED|panicked)
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# note-red: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# restored-named: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# git-merge-base: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# synced-merge-base: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# kind-dir: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# index-as-fragments: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command
+# tail-dropped: CAUGHT, caught by xtask precheck::tests::train_owned_view_change_is_a_note_with_the_restore_command

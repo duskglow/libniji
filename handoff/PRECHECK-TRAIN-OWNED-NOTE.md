@@ -1,32 +1,40 @@
-# PRECHECK-TRAIN-OWNED-NOTE
+# PRECHECK-TRAIN-OWNED-NOTE (runs 1 and 2)
 
-Branch `task/precheck-train-owned-note`, code head c94a5cb95 (this note is a prose commit on top of it).
+Branch `task/precheck-train-owned-note-2` (stacks on `task/precheck-train-owned-note`). Code head af46fb9b2; report
+`handoff/reports/PRECHECK-TRAIN-OWNED-NOTE-2.json`.
 
 ## Done
-- `xtask/src/precheck.rs` `train_owned_verdict`: a changed train-owned view is now a NOTE, not red (the dispatcher
-  restores it at hand-back). There is one note per view, naming the file, the exact `git checkout <merge-base> -- <file>`
-  command and what to edit instead.
-- The merge base comes from `Changes.merge_base`, which is new: `from_git` sets it from `git merge-base`, and a role
-  sets it from `.synced` `merge_base`. When it is unknown the note gives the `$(git merge-base HEAD origin/next)` expression.
-- `train_owned_source(views_toml, file)` gives what to edit instead:
-  - decision, compat or saturation views: `records/<dir>/`, the view name, its series and `cargo xtask records new <kind> <id>`
-  - views with a `dir` (differences, the saturation index): that directory
-  - every view: its head and tail prose files
-  - KERNELS.md: the fast* kernel doc comments
-  - symbols.tsv: the code and spec it maps
+- `xtask/src/precheck.rs` `train_owned_verdict`: a changed train-owned view is a NOTE, not red. The note gives the
+  file, the exact `git checkout <merge-base> -- <file>` command and "to change it, edit ..." (run 1).
+- Run 2 (review CR-PRECHECK-TRAIN-OWNED-NOTE-R1, blocking 1): `train_owned_source(views: Option<&[View]>, f)` takes
+  the typed views from `records::load_views` and uses `Kind::name()/dir()` and `ViewKind`. The second hand-written
+  views.toml parser and the kind-to-directory map are gone. If views.toml does not load, the note uses the generic text.
+- Review notes handled:
+  - views.toml is loaded only when a train-owned file changed.
+  - `.synced` is read once on the role path (`synced_merge_base`, `base_src_of`).
+  - The index view hint: edit the `## <n>. <title>` heading in each section view's head file.
+  - A table view's hint names `ops reserve --story <story> <series>` before `cargo xtask records new <kind> <id>`.
+  - "to change it, edit" now comes before the list.
+  - The module doc says CI's own rule stays red.
 - Test `train_owned_view_change_is_a_note_with_the_restore_command`:
-  - a changed view gets the note and the command
-  - a view the branch restored gets nothing
-  - a branch that changes no view gets Ok
-  - with no merge base known, the note uses the fallback expression
+  - It reads the repo's real `records/views.toml`.
+  - It covers the decision (two series, head and tail), compat, differences and index views, KERNELS.md, a restored
+    view, no view changed, an unknown merge base and a views.toml that does not load.
+  - It also checks the merge base as `Changes::find` gets it, from git (a scratch repo) and from a role's `.synced`.
+- Plants: `handoff/PRECHECK-TRAIN-OWNED-NOTE-2-plants.txt` (7).
 
-## Proof
-Gate `precheck-train-owned-note-gate` on kanon (kn1) passed: rc 0, `affected: ok`, 841 xtask tests passed. This is
-the Xtask bounded set; FULL is the train's.
+## Decisions in force
+- `train_owned_files` keeps its lenient `path = "..."` line scan. It mirrors CI's `train_owned_files`, so precheck
+  names the same files CI does, even for a views.toml that `load_views` rejects. Only the hint uses the typed views.
+- `xtask/src/affected.rs` `XTASK_TOOL_USES` has a row (precheck, records). The first gate run (`-gate`) failed on
+  `tool_modules_stay_off_the_product_path` because precheck now names `records`. No full-gate step calls it, and its
+  test is an xtask unit test, which a records change selects. So `records` stays in `XTASK_TOOLS`, and the table doc
+  now says a precheck-only use qualifies as well as a static-only one.
 
-## Not done / open
-- No plants: the brief names only the gate.
-- CI's `ci.train_owned_changes` (ops) is not touched. It is still red on the train, as the ops side of TRAIN-OWNED-AUTOFIX intends.
+## Open
+- Landing order: the note says the dispatcher restores the view. That holds only once ops TRAIN-OWNED-AUTOFIX
+  (branches `task/train-owned-autofix`, `-2`) lands. Until then ops `handback.py` step b still reports the file.
+  The note's restore command fixes it either way. Recommend landing this after the ops change.
 
 ## Next step
-None. The change is ready to land.
+None. Gate precheck-train-owned-note-2-gate2 (841 passed) and plants precheck-train-owned-note-2-plants2 (7/7 caught) are green on af46fb9b2.
