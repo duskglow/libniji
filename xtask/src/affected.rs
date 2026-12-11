@@ -2064,7 +2064,9 @@ impl Selection {
             .map(|(s, _)| s.as_str())
             .collect();
         if !calls_in.is_empty() {
-            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && !t.support.is_empty()) {
+            // An area module of niji-products has no support directory of its own: it names the files by path.
+            let has_support = |t: &Target| !t.support.is_empty() || t.krate == crate::products_area::PACKAGE;
+            for t in repo.targets.iter().filter(|t| eligible.contains(&t.krate) && has_support(t)) {
                 if let Some((p, sym)) = support_c_call(repo, t, &calls_in) {
                     add(&mut self.tests, (t.krate.clone(), t.name.clone()), &via(&format!("its support file {p} calls `{sym}`, whose entry is in the module or names it")));
                 }
@@ -3925,10 +3927,10 @@ fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a str>) -> O
     }
     for (i, _) in own.match_indices("\"crates/") {
         let named = own[i + 1..].split('"').next().unwrap_or_default();
-        if let Some((p, text)) = repo.support_texts.get_key_value(named).filter(|(p, _)| !p.ends_with(".rs")) {
-            if let Some(sym) = calls(text) {
-                return Some((p.as_str(), sym));
-            }
+        if let Some((p, text)) = repo.support_texts.get_key_value(named).filter(|(p, _)| !p.ends_with(".rs"))
+            && let Some(sym) = calls(text)
+        {
+            return Some((p.as_str(), sym));
         }
     }
     None
@@ -8730,7 +8732,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     #[test]
     fn direct_tier_maps_a_support_file_to_the_targets_naming_it() {
         let repo = repo();
-        let all = repo.targets.iter().filter(|t| (t.krate == "niji" || t.krate == crate::products_area::PACKAGE) && t.support.contains("oracle")).count();
+        let all = repo.targets.iter().filter(|t| (t.krate == "niji" && t.support.contains("oracle")) || (t.krate == crate::products_area::PACKAGE && t.text[..t.own].contains("crates/core/tests/oracle/"))).count();
         let d = tier(&["crates/core/tests/oracle/aio_diff.c"], Tier::Direct);
         assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
         assert!(d.tests.len() < all, "{} of {all} oracle targets", d.tests.len());
