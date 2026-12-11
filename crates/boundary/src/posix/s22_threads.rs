@@ -375,7 +375,8 @@ static NIJI_LINK_EDGE_PTHREAD_ONCE: extern "C" fn(usize, usize) -> i32 = crate::
 /// D-X.242: libc.a's split members leave a weak reference unresolved unless a strong one pulls the
 /// member): the compiler runtime's lock and signal-mask calls, and `__pthread_unwind_next`, which
 /// a `pthread_cleanup_push` frame calls when a cancellation or exit unwinds it.
-#[cfg(any(feature = "runtime", not(feature = "libresolv")))]
+/// libc only (`runtime`): libm.a and the libresolv product take none of these.
+#[cfg(feature = "runtime")]
 #[used]
 static NIJI_LINK_EDGE_WEAK_NAMES: (
     extern "C" fn(*mut __pthread_unwind_buf_t) -> !,
