@@ -1,0 +1,5 @@
+# STATIC-DATA-BIN-ROOM plants (cargo xtask plants): the reason column of startup-state.list (D-X.231). Each must be
+# caught by the coldbss unit test.
+reason-unchecked | xtask/src/coldbss.rs | lit:if !first && reason.is_empty() { ==> if false && reason.is_empty() { | cargo test -p xtask --bin xtask -- declared_startup_state | msg:names no reason|panicked
+reason-first-call-too | xtask/src/coldbss.rs | lit:if !first && reason.is_empty() { ==> if reason.is_empty() { | cargo test -p xtask --bin xtask -- declared_startup_state | msg:panicked
+reason-blank-counts | xtask/src/coldbss.rs | lit:map_or("", |(_, r)| r.trim()) ==> map_or("", |(_, r)| r) | cargo test -p xtask --bin xtask -- declared_startup_state | msg:panicked
