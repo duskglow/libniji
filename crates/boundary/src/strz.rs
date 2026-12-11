@@ -1148,7 +1148,7 @@ unsafe fn head_block<T: Scanned>(p: *const T) -> Option<(usize, bool)> {
 // UNSAFE(slice): one aligned block of C text, as [`head_block`] states.
 #[allow(unsafe_code)]
 #[inline(always)]
-#[cfg(target_arch = "x86_64")]
+#[cfg(target_arch = "x86_64")] // ARCH(x86_64): SSE2 head block; another target takes the scanner's first window (A-8)
 unsafe fn zero_mask<T: Scanned>(q: *const u8) -> Option<u32> {
     // ARCH(x86_64): SSE2 compares (baseline); another target takes the scanner's window (A-8)
     use core::arch::x86_64::{__m128i, _mm_cmpeq_epi32, _mm_cmpeq_epi8, _mm_movemask_epi8, _mm_setzero_si128};
@@ -1182,7 +1182,7 @@ unsafe fn zero_mask<T: Scanned>(q: *const u8) -> Option<u32> {
 // UNSAFE(slice): the vector twin's signature; nothing is read here.
 #[allow(unsafe_code)]
 #[inline(always)]
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(target_arch = "x86_64"))] // ARCH(x86_64): the non-x86_64 arm reads no block (A-8)
 unsafe fn zero_mask<T: Scanned>(_: *const u8) -> Option<u32> {
     None
 }
