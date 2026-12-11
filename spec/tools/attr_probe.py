@@ -32,8 +32,10 @@ Tests per function F (parameters from prototypes.tsv: a pointer is `v[k]`, an ar
 a `va_list` is an extern object; a function with a by-value aggregate parameter is not probed):
 * `r`   (F)(valid arguments) with the result unused, in the `e` unit: -Wunused-result, -Wdeprecated-declarations.
 * `ob`  F(valid arguments) with the result unused, builtins and macros on: the program's own build with literal
-        arguments. No column reads it; `check` compares it on every signal (fortify warnings with known sizes, any
-        attribute without a test of its own).
+        arguments. No column reads it; `check` compares its DECIDED signals, as for f, h and nr. Every pointer but a
+        `const char *` (the literal "x") is `v[k]`, of unknown size, so no fortify check knows a destination's size
+        on it; the middle end's warnings (-Wstringop-*, -Wformat-overflow=, -Wformat-truncation=) are reported as
+        open, not compared.
 * `p`   (F)(valid arguments), F with a result, its result unused, in the pure unit: -Wunused-value (pure or const).
         Every unit but the first of `results` is compiled with DECL_FLAGS (-fno-builtin); the r, p, ct, e and n tests
         call `(F)(..)`: the compiler's own knowledge of a builtin (cos, cacos: const unless -fmath-errno
@@ -833,9 +835,9 @@ def main():
             continue
         # A nonnull line (n, rn) is compared on the signal it measures only, in every mode: its unit is built with
         # -fno-builtin and its null and zero arguments wake other attributes (a sentinel, a format, a deprecation),
-        # which their own tests judge. The program's own build (builtins on, every signal) is the ob line with
-        # literal arguments and the f, h and nr lines with unknown ones. A line that builds on one side only is
-        # still a difference below.
+        # which their own tests judge. The program's own build (builtins on) is compared on the DECIDED signals only,
+        # through the ob line with literal arguments and the f, h and nr lines with unknown ones. A line that builds
+        # on one side only is still a difference below.
         if focus is not None or (ref[ln][0][1] in MEASURES and ref[ln][2] == got[ln][2]):
             if ref[ln][1] & MEASURES[ref[ln][0][1]] != got[ln][1] & MEASURES[ref[ln][0][1]]:
                 diff += 1
