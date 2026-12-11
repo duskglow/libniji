@@ -49,7 +49,10 @@ fixed; not loosened (RULING NEEDED if the step is accepted).
 
 ## Exact next step
 
-1. Results of perf-num-parse-cursor-gate4, -plants4, -counts4 (queued for a keke slot at hand-back; head 9c81ba363).
+1. Results of perf-num-parse-cursor-gate4, -plants4, -counts4 (queued or running at hand-back; code head 9c81ba363).
+   `ops handback-check` on 7c534dff6 is red (lint, purity): origin/next has two bench/waste/measure-sites.tsv
+   `tier-name` rows naming `parse_i64_short` and `strtol_short`, which this branch retires; at the merge with next
+   delete both rows (not on this branch, so nothing to delete here).
 2. Float entry: parse_float_text on a ZText: one parse, no re-parse on doubling (strtod_digits run row back <= 51,
    T = 0 <= 238).
 3. ZText head as a block read (above), then strtoul/strtol/ether_aton fixed cost; strtol T>0 step to <= 2.
