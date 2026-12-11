@@ -1,6 +1,6 @@
 # THREAD-MODE-UNIFY-2: no library lock a gone thread held survives in a fork child
 
-Branch `task/thread-mode-unify-2` (on `task/thread-mode-unify` e17d2e419). Applies review CR-THREAD-MODE-UNIFY-R1
+Branch `task/thread-mode-unify-2`, code head b4da61723 (on `task/thread-mode-unify` e17d2e419). Applies review CR-THREAD-MODE-UNIFY-R1
 blocking 1-3 under the coordinator's ruling (the child of a threaded parent stays `Shared`; the child frees the locks).
 Earlier run's record: handoff/THREAD-MODE-UNIFY.md (the migration itself; not redone).
 
@@ -30,12 +30,13 @@ Earlier run's record: handoff/THREAD-MODE-UNIFY.md (the migration itself; not re
 Registry (`free_gone_holders`): fork ATFORK_LOCK, thread LIST, thread RECYCLE, setxid SERIAL, process ENV_LOCK, heap
 RESERVE_LOCK, stdio SLOTS, locale PERM_LOCK, pthread SCHED, sync NAMED_LOCK, users PASS_LOCK, terminal TTY_LOCK,
 netdb NETGR_LOCK, report LAST_LOCK, fmtmsg LOCK; legacy global_locale LOCK, time_compat LOCK, intl LOCK, accounting
-PWD_LOCK_GUARD and SHELL_LOCK; SpinLocks options LOCK, legacy prng_global LOCK, regex_compat LOCK, printf_registry LOCK;
+PWD_LOCK_GUARD and SHELL_LOCK; SpinLocks options LOCK, legacy prng_global LOCK, regex_compat LOCK;
 struct statics: legacy cursors PW/GR/SP/SG/HOST/NET/SERV/PROTO/RPC/ALIAS/TTY/FS_CURSOR, netdb HT_CURSOR, process
 EXIT_HANDLERS and QUICK_HANDLERS, accounting UTMP_DB, nss SWITCH/HOST_CONF/NETGROUP_CURSOR, log_compat GLOBAL.
 Own subsystem reset (unchanged, unconditional): spawn SHELL_LOCK and POPEN_LOCK, timer LOCK, gai_async LOCK, context
 LOCK, stacks LOCK, mqueue LOCK, aio LOCK, legacy stdio_compat LIST, nscache NSCACHE (child_reset); dirtree POOL (new
-`dirtree::after_fork_child`). `fork`'s sweep only: heap HEAP and DEBUG (held after `_Fork` if a gone thread held them).
+`dirtree::after_fork_child`); legacy printf_registry LOCK (own `after_fork_child`, from the registry through
+`stdio::free_gone_holders` -> `printf::free_gone_holders`, so fork.rs does not name the registry). `fork`'s sweep only: heap HEAP and DEBUG (held after `_Fork` if a gone thread held them).
 Outside the check (not `static` lock types): stream locks (stdio reset, owner-checked), dlopen CALL/STATE (own
 `reset_in_child`), `DIR` slot locks (retired as above), `FTS` slot locks (kept: `with_fts` holds one across the
 program's comparison function, which may fork).
@@ -52,24 +53,26 @@ them; a `_Fork` from a signal handler that interrupted a holder breaks that (as 
   `__libc_single_threaded` scan, `leave_lock_alone`'s comment, `start()`'s doc, the s18_fork comment wording.
 - The heap's locks after `_Fork` (a hang only if a gone thread held one; freeing them could expose a half-updated heap).
 
-## Jobs (mei, role s4), on 3df77f082
+## Jobs (mei, role s4), on b4da61723 (code head; later commits touch handoff/ only)
 
-- `thread-mode-unify-2-plants`: 6 of 6 CAUGHT (stream-reset-dropped via conformance s18_fork, pool-not-freed,
-  list-not-freed, dir-not-retired, registry-not-called, check-blind).
-- `thread-mode-unify-2-gate` (direct tier): RED, one failure, all else ok: xtask
-  `affected::tests::printf_change_is_a_superset_of_the_tests_that_reach_it` (affected.rs:8007: a printf.rs change
-  now selects s05_ctype_clauses or s18_processes_clauses). Cause, proven on mei: fork.rs naming
-  `niji_legacy::printf_registry::LOCK` (removing only that entry makes the test pass). WARN at the edge as before
-  (fork-child faults 715/715, short programs 345/345, dynamic openat 5/5): not failures.
-- Tried and reverted (not committed): printf_registry `after_fork_child()` called from stdio_compat's
-  `reset_locks_in_child`: the test still failed, and clippy flagged `items_after_test_module` (the fn was appended
-  after printf_registry's `mod tests`).
-- Superseded: first gate/plants start (label upper case, refused by jobrun before running).
+- `thread-mode-unify-2-gate-2` (direct tier): GREEN: 233 of 326 targets, 136 of 167 conformance programs; 25 suites,
+  11334 passed, 0 failed; conformance 136 passed; 5 WARN lines at the edge (under 1% headroom), not failures.
+- `thread-mode-unify-2-plants-2`: 6 of 6 CAUGHT (handoff/THREAD-MODE-UNIFY-2-plants.txt, results appended).
+- Precheck on b4da61723: GREEN (37 checks). `affected::tests::printf_change...` passes; `cargo xtask fork-locks`
+  ok (57 files); clippy clean.
+- Superseded: `thread-mode-unify-2-gate` (red: the printf selection test, fixed in b4da61723),
+  `thread-mode-unify-2-plants` (6/6 on 3df77f082, older head); first upper-case labels (refused by jobrun).
+
+## The printf selection fix (b4da61723)
+
+The cause: fork.rs naming `niji_legacy::printf_registry::LOCK` made fork a first-hop user of the registry, and the wide
+walk then followed fork's helper users into s18. The fix: `printf_registry::after_fork_child` (own-file `LOCK.reset()`),
+called by `boundary::printf::free_gone_holders`, called by `stdio::free_gone_holders`, which `fork::free_gone_holders`
+calls (Shared child only, as before). The walk stops at stdio (second helper hop), so fork is not reached. The
+narrowing test is unchanged. INFORMATIONAL: fork.rs now names about 40 modules for their locks, so a change in one of
+them selects fork's users too (wider direct/wide selections); not measured.
 
 ## Exact next step
 
-Free printf_registry's lock without fork.rs or a printf neighbour naming `printf_registry` (e.g. a legacy
-`fork_reset` module or an existing legacy child-reset caller the selection does not tie to printf: check with
-`cargo test -p xtask --bin xtask -- affected::tests::printf_change`), keep the fn above `mod tests`, keep
-`cargo xtask fork-locks` green (own-file `LOCK.reset()` counts), then clippy, gate and plants on the new head.
-Do not loosen the narrowing test.
+None for this story: hand back COMPLETE. Open (not in scope, "nothing else"): the review's non-blocking notes and
+the heap's locks after `_Fork` listed above.

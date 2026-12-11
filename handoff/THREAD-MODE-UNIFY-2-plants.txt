@@ -11,3 +11,10 @@ list-not-freed | crates/boundary/src/fork.rs | lit:&crate::thread::LIST, ==> &cr
 dir-not-retired | crates/boundary/src/dirtree.rs | lit:s.magic.store(0, Relaxed); ==> let _ = s; | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
 registry-not-called | crates/boundary/src/fork.rs | lit:        free_gone_holders(); ==>         if used == u32::MAX { free_gone_holders(); } | cargo test -p niji-boundary --lib -- fork::tests | msg:a_child_never_waits_for_a_lock_a_gone_thread_held.*FAILED
 check-blind | xtask/src/forkalloc.rs | lit:if !named && !s.contains ==> if false && !named && !s.contains | cargo test -p xtask --bin xtask -- forkalloc | msg:a_lock_without_a_fork_child_reset_is_red
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# stream-reset-dropped: CAUGHT, caught by no test the log names
+# pool-not-freed: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# list-not-freed: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# dir-not-retired: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# registry-not-called: CAUGHT, caught by niji_boundary fork::tests::a_child_never_waits_for_a_lock_a_gone_thread_held
+# check-blind: CAUGHT, caught by xtask forkalloc::tests::a_lock_without_a_fork_child_reset_is_red
