@@ -97,6 +97,7 @@ mod compat_objects;
 mod copies;
 mod csys;
 mod fuzz;
+mod gotdata;
 mod gotrelax;
 mod binbudget;
 mod bins;
