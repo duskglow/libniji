@@ -1,3 +1,4 @@
-# STATIC-ARCHIVE-NODEBUG plants: the strip of the shipped libc.a (xtask/src/so.rs strip_archive_debug).
+# STATIC-ARCHIVE-NODEBUG plants: the strip of the shipped libc.a (xtask/src/so.rs strip_archive_debug, check_archive_nodebug).
 skip-strip | xtask/src/so.rs | lit:run(Command::new("strip").arg("--strip-debug").arg("--enable-deterministic-archives").arg(&tmp))?; ==> run(Command::new("true").arg(&tmp))?; | cargo test -p xtask --bin xtask libc_a_members_carry_no_debug_sections | msg:libc_a_members_carry_no_debug_sections.*panicked
 check-blind | xtask/src/so.rs | lit:if n == 0 { Ok(()) } else { Err(format!("{n} debug ==> if true { Ok(()) } else { Err(format!("{n} debug | cargo test -p xtask --bin xtask libc_a_members_carry_no_debug_sections | msg:libc_a_members_carry_no_debug_sections.*panicked
+call-removed | xtask/src/so.rs | lit:        strip_archive_debug(&release.join("libc.a"))?; ==>         // removed | cargo xtask so | msg:debug sections in the archive

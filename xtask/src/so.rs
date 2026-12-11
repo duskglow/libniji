@@ -2092,19 +2092,24 @@ fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
     debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/so.rs LIBC_SO_STARTUP_RO)", so.display()))
 }
 
-/// STATIC-ARCHIVE-NODEBUG (docs/plans/STATIC-LINK-PULL-DESIGN.md 1.3): the shipped `libc.a` carries no debug
-/// sections. A static link copies every `.debug_*` section of each member it pulls whole into the program
-/// (13.9 MB of line tables in a 344 KB-text program), though no byte of it is mapped; `libc.so.6`'s debug
-/// information is its own and untouched. Done after the last product that links `libc.a` (the shared libraries
-/// and utilities are linked from the archive with its debug sections, which libc6-dbg is made from). Symbols stay
-/// (the link needs them); allocated sections are unchanged. The archive is rewritten through a temporary file.
+/// STATIC-ARCHIVE-NODEBUG (docs/plans/STATIC-LINK-PULL-DESIGN.md 1.3): strips the `.debug_*` sections of the
+/// archive's members. A static link copies them whole into each program though none is mapped. Symbols and
+/// allocated sections stay. Run after the utilities, which link the release archive, and only when this build
+/// wrote it; [`check_archive_nodebug`] checks the result.
 fn strip_archive_debug(archive: &Path) -> Result<(), String> {
     let tmp = tmp_name(archive);
     fs::copy(archive, &tmp).map_err(|e| format!("copy {}: {e}", archive.display()))?;
     run(Command::new("strip").arg("--strip-debug").arg("--enable-deterministic-archives").arg(&tmp))?;
-    let secs = Command::new("readelf").arg("-SW").arg(&tmp).output().map_err(|e| format!("readelf: {e}"))?;
-    archive_debug_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", archive.display()))?;
     publish(&tmp, archive)
+}
+
+/// After-build check: no member of the shipped `libc.a` has a `.debug_*` section.
+fn check_archive_nodebug(archive: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !secs.status.success() {
+        return Err(format!("readelf -SW {}: {}", archive.display(), String::from_utf8_lossy(&secs.stderr).trim()));
+    }
+    archive_debug_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", archive.display()))
 }
 
 /// The check of [`strip_archive_debug`] on `readelf -SW` text of the archive: no member has a `.debug_*` section.
@@ -2908,8 +2913,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     }
     check_placement(root, &release)?;
     phases.mark("charmaps-placement");
-    // STATIC-ARCHIVE-NODEBUG: after the last link over libc.a (the utilities), before the layout contracts read it.
-    strip_archive_debug(&release.join("libc.a"))?;
+    // STATIC-ARCHIVE-NODEBUG: after the last link over libc.a (the utilities); a partial build that left it keeps it.
+    if want(Group::Libc) {
+        strip_archive_debug(&release.join("libc.a"))?;
+        phases.mark("strip");
+    }
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
@@ -2944,6 +2952,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // tools/deb/manifest.tsv) has the SHSTK property.
     let cet = crate::cetnote::check_release(root, &release)?;
     println!("so: {cet} shipped ELF files and archives carry the SHSTK property (D-X.164, {})", crate::cetnote::SHIPPED_MANIFEST);
+    // STATIC-ARCHIVE-NODEBUG: the shipped libc.a, whoever wrote it, has no debug sections.
+    check_archive_nodebug(&release.join("libc.a"))?;
     // SO-MUTANT-PRODUCTS: the products this partial build left, before the marker and the manifest (which lists it).
     if let (Some(set), Some(before)) = (only, &before) {
         let left = left_from_baseline(&release, before)?;
@@ -5656,7 +5666,9 @@ mod tests {
         assert!(Command::new("ar").arg("rcs").arg(&ar).arg(&obj).status().unwrap().success());
         let secs = |p: &Path| String::from_utf8_lossy(&Command::new("readelf").arg("-SW").arg(p).output().unwrap().stdout).into_owned();
         assert!(archive_debug_errors(&secs(&ar)).is_err(), "the test object must carry debug sections");
+        assert!(check_archive_nodebug(&ar).is_err());
         strip_archive_debug(&ar).unwrap();
+        check_archive_nodebug(&ar).unwrap();
         let after = secs(&ar);
         assert_eq!(archive_debug_errors(&after), Ok(()));
         assert!(after.contains(".text"));
