@@ -1031,7 +1031,7 @@ fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: cra
     match run.end {
         clock::End::Exited(rc) => Ok(rc),
         clock::End::Limit => Ok(TIMED_OUT),
-        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, clock::BACKSTOP)),
+        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s (read from {:?}) and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, run.source, clock::BACKSTOP)),
     }
 }
 

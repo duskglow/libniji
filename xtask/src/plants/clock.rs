@@ -251,6 +251,9 @@ mod tests {
         }
     }
 
+    /// The tests below load one CPU; each holds this so that no other test's load lands on it.
+    static ONE_CPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn have_taskset() -> bool {
         let ok = Command::new("taskset").args(["-c", &first_cpu(), "true"]).status().is_ok_and(|s| s.success());
         if !ok {
@@ -264,22 +267,26 @@ mod tests {
 
     #[test]
     fn a_run_starved_by_other_load_is_not_ended_at_the_limit() {
+        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
         if !have_taskset() {
             return;
         }
         let cpu = first_cpu();
         for source in sources() {
-            let _load = hogs(&cpu, 7);
-            let r = run(on(&cpu, NEEDS_HALF_A_SECOND), Duration::from_secs(2), source).unwrap();
-            assert_eq!(r.end, End::Exited(0), "{source:?}: {r:?}");
+            let _load = hogs(&cpu, 19);
+            let r = run(on(&cpu, NEEDS_HALF_A_SECOND), Duration::from_secs(5), source).unwrap();
+            println!("starved run, {source:?}: {r:?}");
             assert_eq!(r.source, source);
-            // At most an eighth of the CPU: the run took longer than its limit, so a wall-clock limit would end it.
-            assert!(r.wall > 2.0, "{source:?}: the load did not starve the run: {r:?}");
+            // At most a twentieth of the CPU: the run took longer than its limit, so a wall-clock limit would end it.
+            assert!(r.wall > 5.0, "{source:?}: the load did not starve the run: {r:?}");
+            assert!(r.starved >= 1.0, "{source:?}: the run's waits were not read: {r:?}");
+            assert_eq!(r.end, End::Exited(0), "{source:?}: {r:?}");
         }
     }
 
     #[test]
     fn a_sleeping_hang_is_ended_at_the_limit_under_load() {
+        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
         if !have_taskset() {
             return;
         }
@@ -287,18 +294,22 @@ mod tests {
         for source in sources() {
             let _load = hogs(&cpu, 7);
             let r = run(on(&cpu, "sleep 1000"), Duration::from_secs(1), source).unwrap();
+            println!("sleeping hang, {source:?}: {r:?}");
             assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
         }
     }
 
     #[test]
-    fn a_spinning_hang_with_more_threads_than_cpus_is_ended_at_the_limit() {
+    fn a_spinning_hang_with_more_processes_than_cpus_is_ended_at_the_limit() {
+        let _cpu = ONE_CPU.lock().unwrap_or_else(|e| e.into_inner());
         if !have_taskset() {
             return;
         }
         let cpu = first_cpu();
         for source in sources() {
-            let r = run(on(&cpu, "while :; do :; done & while :; do :; done"), Duration::from_secs(1), source).unwrap();
+            // Four spinners on one CPU queue for it three times over: only the cap keeps those waits from pausing the clock.
+            let r = run(on(&cpu, "while :; do :; done & while :; do :; done & while :; do :; done & while :; do :; done"), Duration::from_secs(1), source).unwrap();
+            println!("spinning hang, {source:?}: {r:?}");
             assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
         }
     }
