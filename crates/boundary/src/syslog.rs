@@ -54,12 +54,12 @@ impl Host for Process {
 
 /// `openlog(ident, option, facility)`; `ident` is the caller's string's address (0: NULL).
 pub fn openlog(ident: usize, option: i32, facility: i32) {
-    GLOBAL.open(&CSys, &Process, ident, conv::bits(option), conv::bits(facility));
+    used().open(&CSys, &Process, ident, conv::bits(option), conv::bits(facility));
 }
 
 /// `closelog`.
 pub fn closelog() {
-    GLOBAL.close(&CSys);
+    used().close(&CSys);
 }
 
 /// `setlogmask(mask)`: the previous mask.
@@ -76,8 +76,14 @@ pub fn vsyslog(pri: i32, flag: i32, fmt: KResult<&[u8]>, ap: usize) {
     }
     let Ok(fmt) = fmt else { return };
     if let Ok(text) = printf::collect_chk(fmt, flag, ap) {
-        GLOBAL.log(&CSys, &Process, pri, text.as_slice());
+        used().log(&CSys, &Process, pri, text.as_slice());
     }
+}
+
+/// The logger, for a call that may take its lock: a `fork` child from here on frees it.
+fn used() -> &'static niji_legacy::log_compat::Global {
+    crate::fork::mark_used(crate::fork::USED_SYSLOG);
+    &GLOBAL
 }
 
 /// A `fork` child: the logger's lock is free; the connection is the parent's, shared.

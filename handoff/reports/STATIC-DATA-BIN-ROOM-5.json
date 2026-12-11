@@ -1,0 +1,25 @@
+{
+  "task": "STATIC-DATA-BIN-ROOM-5",
+  "result": "Merged origin/next; s18_fork_reset's system phase now reaches system()'s save/restore (POSIX check, ruling #11112), so spawn-mark-missing is caught: 6 of 6 plants caught, direct gate green, threaded-fork counts and the .data1+.bss bin unchanged (11,768/12,288) on one head",
+  "branch": "task/static-data-bin-room-5",
+  "head": "3a47b2d0d",
+  "jobs": [
+    {"host": "mei", "label": "static-data-bin-room-5-gate"},
+    {"host": "mei", "label": "static-data-bin-room-5-plants"},
+    {"host": "mei", "label": "static-data-bin-room-5-counts"}
+  ],
+  "rulings": [
+    {"item": "#11112 (answered: approved): the reference's fork child of a parent in system() lets SIGINT through its own system(); libniji ignores it while waiting (POSIX). Pre-existing difference without a differences row.", "recommendation": "differences row and compat decision in FORK-CHILD-FOLLOWUPS together with #11087"},
+    {"item": "#11111 (answered: moved): thread::after_fork_caches has no behavioural effect except leaving up to CACHE_MAX of copied cached thread mappings unreachable in the child", "recommendation": "FORK-CHILD-FOLLOWUPS decides whether the child keeps the caches, with a measurement, before any test"}
+  ],
+  "informational": [
+    "The full s18_fork_reset program's first child hangs (status 114, SIGALRM) against the host C library on mei; the conformance harness runs this static test on libniji only. Not followed.",
+    "#11087 (drop the restore) and the #498 stacks/thread-cache tests moved to FORK-CHILD-FOLLOWUPS by the coordinator's scope cut; the stacks test plan is in handoff/STATIC-DATA-BIN-ROOM-5.md."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "coverage", "what": "s18_fork_reset system phase catches a fork child that still counts the parent's system() call (plant spawn-mark-missing: SURVIVED -> CAUGHT)", "before": 5, "after": 6, "unit": "plants caught of 6", "measured": true},
+    {"kind": "size", "what": ".data1+.bss start-up bin bytes on the merged head, fast and release (headroom 520 of 12,288)", "before": null, "after": 11768, "unit": "bytes", "measured": true},
+    {"kind": "faults", "what": "threaded fork child faults (forkmt), every lbss/data pad, fast and release", "before": null, "after": 7, "unit": "faults", "measured": true}
+  ]
+}
