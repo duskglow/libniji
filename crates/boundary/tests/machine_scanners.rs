@@ -2528,7 +2528,10 @@ fn wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length() {
     // Clauses: s4_8_c_0 (TEXT-CURSOR, D-4.74): wcslen, wcsnlen and the cursor's searches find
     // the first zero unit on both scan levels at every unit offset across two 64-byte groups
     // (the scanner's head group, then its loop), with zero units before the string masked off.
+    // The exports settle every answer (D-4.21), so a wrong scanner answer would still give the
+    // right length after a rescan: the sweep must take none.
     let _g = level();
+    let rescans = selftest::rescans();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
         let mut buf = vec![0i32; 16 + 32 + 1100];
@@ -2554,6 +2557,7 @@ fn wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length() {
         }
     }
     selftest::set_scan_avx2(false);
+    assert_eq!(selftest::rescans(), rescans, "a single-threaded wide sweep took a rescan: a scanner answer was wrong");
 }
 
 #[test]
