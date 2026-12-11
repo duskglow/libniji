@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use niji_locale::prog::{run, Host, Outcome};
+use niji_locale::items::Items;
 use niji_locale::{Files, Kind, TryVec};
 
 /// Files and directories by path; `fail_mkdir` makes every `mkdir` fail with that errno.

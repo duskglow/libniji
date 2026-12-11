@@ -26,6 +26,7 @@ extern crate alloc;
 pub mod archive;
 pub mod build;
 pub mod cats;
+pub mod items;
 pub mod charset;
 pub mod cmds;
 pub mod collate;
