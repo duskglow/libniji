@@ -1259,8 +1259,10 @@ impl<'a, T: Scanned> niji::text::Held for ZText<'a, T> {
     }
 
     #[inline]
-    fn more(&mut self) -> bool {
-        self.learn(None)
+    fn reveal(&mut self, _: niji::text::Reveal) -> usize {
+        let have = self.known;
+        self.learn(None);
+        self.known.saturating_sub(have)
     }
 
     #[inline]
@@ -2692,5 +2694,49 @@ mod tests {
             want.extend([0, 0, 0]);
             assert_eq!(got, want, "{text:?}");
         }
+    }
+
+    /// Grow `t` (over `n` units) to its end through `text::more`, checking each step.
+    #[allow(clippy::arithmetic_side_effects)] // unit counts of a test buffer
+    fn grows_by_doubling<T: Scanned>(t: &mut ZText<'_, T>, n: usize, what: &str) {
+        use niji::text::Held;
+        let window = (4096 / size_of::<T>()).max(HEAD);
+        let mut steps = 0;
+        loop {
+            let before = t.known().len();
+            let learnt = niji::text::more(t);
+            let after = t.known().len();
+            assert_eq!(learnt, after > before, "{what}: more() says whether it learnt units");
+            if !learnt {
+                break;
+            }
+            steps += 1;
+            let want = before.saturating_mul(2).max(1);
+            assert!(after >= want.min(n), "{what}: {before} -> {after} known units, under double");
+            assert!(after < want + window, "{what}: {before} -> {after} known units, past double by more than one window");
+        }
+        assert!(t.ended() && t.known().len() == n, "{what}: the end, {} of {n} units known", t.known().len());
+        assert!(steps <= 64, "{what}: {steps} growths");
+    }
+
+    #[test]
+    // UNSAFE(slice): the cursors read C text; the test hands them zero-terminated buffers.
+    #[allow(unsafe_code)]
+    fn more_at_least_doubles_a_c_text_cursors_known_units() {
+        // Clauses: no spec clause (D-4.74 GROW: past the head, a C-text cursor's windows stop
+        // growing at 4096 bytes, yet each `text::more` at least doubles the known units, and runs
+        // past double by at most one window, so a head parse retried on a long run does linear
+        // work and reads about as far as it needs).
+        const N: usize = 100_000;
+        let mut wide = vec![i32::from(b'1'); N + 1];
+        wide[N] = 0;
+        // UNSAFE(slice) SAFETY: `wide` is zero-terminated and outlives the cursor.
+        let mut t = unsafe { wide_text(wide.as_ptr()) }.unwrap();
+        grows_by_doubling(&mut t, N, "wide");
+        let mut bytes = vec![b' '; N + 1];
+        bytes[N] = 0;
+        // UNSAFE(slice) SAFETY: `bytes` is NUL-terminated and outlives the cursor.
+        let mut t = unsafe { byte_text(bytes.as_ptr().cast()) }.unwrap();
+        grows_by_doubling(&mut t, N, "bytes");
     }
 }

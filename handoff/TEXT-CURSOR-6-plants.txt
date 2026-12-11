@@ -1,0 +1,3 @@
+# TEXT-CURSOR-6: known units grow by doubling (text::more), so a retried head parse is linear (cargo xtask plants).
+more-one-reveal | crates/core/src/text/source.rs | lit:    while got < have { ==>     while got < 1 { | cargo test -p niji --lib text::source::tests::the_float_parse_does_linear_work_on_long_runs | msg:units parsed for
+ztext-reveal-count | crates/boundary/src/strz.rs | lit:        self.known.saturating_sub(have) ==>         usize::from(self.known > have) | cargo test -p niji-boundary --lib strz::tests::more_at_least_doubles | msg:past double by more than one window

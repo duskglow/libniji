@@ -12,7 +12,7 @@
 //! those, however far the text goes on.
 //!
 //! [`Held`] is the capability of a source whose text sits in memory: its window can grow
-//! ([`Held::more`]) and its rest can be lent whole ([`Held::rest`]), for the engines that need a
+//! ([`more`]) and its rest can be lent whole ([`Held::rest`]), for the engines that need a
 //! growing head (the floating parser) or the whole text (a collation key).
 
 use core::cmp::Ordering;
@@ -153,14 +153,16 @@ impl<T: Unit> Stop<T> for Is<T> {
 }
 
 /// A [`Source`] whose text sits in memory: the known units run contiguously from the position,
-/// and more are learnt on request, so the window can grow and the rest can be lent whole.
+/// and more are learnt on request ([`more`]), so the window can grow and the rest can be lent
+/// whole.
 pub trait Held: Source {
     /// The known units from the position on (none of them the end); nothing is read.
     fn known(&self) -> &[Self::Unit];
 
-    /// Learn the next units after the known ones; `false` once the end is known (nothing is read
-    /// again after that).
-    fn more(&mut self) -> bool;
+    /// The source's step: learn some units after the known ones; how many (0 once the end is
+    /// known: nothing is read again after that). Only [`more`] can call it (it alone makes a
+    /// [`Reveal`]), so every engine grows the known units geometrically.
+    fn reveal(&mut self, by: Reveal) -> usize;
 
     /// Whether the known units reach the end of the text (nothing more to learn): an engine that
     /// decides from a head then knows the head is the whole text.
@@ -169,9 +171,34 @@ pub trait Held: Source {
     /// The units from the position to the end, read to it: for the engines that need the whole
     /// text (a collation key); its length is the length the pass found.
     fn rest(&mut self) -> &[Self::Unit] {
-        while self.more() {}
+        while more(self) {}
         self.known()
     }
+}
+
+/// The right to call [`Held::reveal`]: only [`more`] makes one.
+#[derive(Debug)]
+pub struct Reveal(());
+
+/// Learn at least as many units again as [`Held::known`] holds (all the rest if fewer remain);
+/// `false` once the end is known. An engine that decides on the known units and calls this when
+/// they cannot decide does linear work in the units it reads: each pass sees at least twice the
+/// units of the last (D-4.74 GROW).
+#[inline(always)]
+pub fn more<C: Held + ?Sized>(t: &mut C) -> bool {
+    let have = t.known().len();
+    let mut got = t.reveal(Reveal(()));
+    if got == 0 {
+        return false;
+    }
+    while got < have {
+        let n = t.reveal(Reveal(()));
+        if n == 0 {
+            break;
+        }
+        got = got.saturating_add(n);
+    }
+    true
 }
 
 /// Text whose units are all known already: the explicit adapter that hands a slice (the text
@@ -230,8 +257,8 @@ impl<T: Unit> Held for Known<'_, T> {
     }
 
     #[inline(always)]
-    fn more(&mut self) -> bool {
-        false
+    fn reveal(&mut self, _: Reveal) -> usize {
+        0
     }
 
     #[inline(always)]
@@ -374,8 +401,9 @@ mod tests {
     use crate::num::{Format, Rounding};
 
     /// Text revealed `k` units per read, as a C-text cursor reveals it window by window; counts
-    /// its reads. It lends no window before position `head` (`usize::MAX`: never, as scanf's
-    /// sources today; a small `head`: as a C-text cursor's head, read unit by unit).
+    /// its reads, and in `lent` the units [`Held::known`] lent (a head parse's work). It lends no
+    /// window before position `head` (`usize::MAX`: never, as scanf's sources; a small `head`:
+    /// as a C-text cursor's head, read unit by unit).
     struct Drip<'a> {
         s: &'a [i32],
         seen: usize,
@@ -383,13 +411,14 @@ mod tests {
         k: usize,
         reads: usize,
         head: usize,
+        lent: core::cell::Cell<usize>,
     }
 
     impl Source for Drip<'_> {
         type Unit = i32;
         fn peek(&mut self) -> Option<u32> {
             if self.pos == self.seen {
-                self.more();
+                self.reveal(Reveal(()));
             }
             self.s[..self.seen].get(self.pos).map(|&u| u.as_code())
         }
@@ -406,7 +435,7 @@ mod tests {
                 return &[];
             }
             if self.pos == self.seen {
-                self.more();
+                self.reveal(Reveal(()));
             }
             &self.s[self.pos..self.seen]
         }
@@ -417,15 +446,17 @@ mod tests {
 
     impl Held for Drip<'_> {
         fn known(&self) -> &[i32] {
+            self.lent.set(self.lent.get() + (self.seen - self.pos));
             &self.s[self.pos..self.seen]
         }
-        fn more(&mut self) -> bool {
+        fn reveal(&mut self, _: Reveal) -> usize {
             if self.seen == self.s.len() {
-                return false;
+                return 0;
             }
             self.reads += 1;
+            let was = self.seen;
             self.seen = (self.seen + self.k).min(self.s.len());
-            true
+            self.seen - was
         }
         fn ended(&self) -> bool {
             self.seen == self.s.len()
@@ -433,7 +464,7 @@ mod tests {
     }
 
     fn drip(s: &[i32], k: usize) -> Drip<'_> {
-        Drip { s, seen: 0, pos: 0, k, reads: 0, head: 0 }
+        Drip { s, seen: 0, pos: 0, k, reads: 0, head: 0, lent: core::cell::Cell::new(0) }
     }
 
     fn drip_unlent(s: &[i32], k: usize) -> Drip<'_> {
@@ -519,6 +550,32 @@ mod tests {
                 assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
                 let p = parse_float_text(&mut Known::new(&w[..]), &radix, Format::F64, Rounding::Nearest, Dialect::C99);
                 assert_eq!((p.bits, p.used), (q.bits, q.used), "{s:?} k {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_float_parse_does_linear_work_on_long_runs() {
+        // Clauses: no spec clause (D-4.74 GROW: a head parse retried on a longer head sees at
+        // least twice the units each time, so its work is linear in the units read, whatever
+        // the source's window size: a long digit run, long white space before a number or before
+        // nothing).
+        const N: usize = 100_000;
+        let radix = [i32::from(b'.')];
+        let digits: Vec<i32> = core::iter::repeat_n(i32::from(b'1'), N).chain(core::iter::once(i32::from(b','))).collect();
+        let space: Vec<i32> = core::iter::repeat_n(i32::from(b' '), N).chain(b"1.5,".iter().map(|&b| i32::from(b))).collect();
+        let blank: Vec<i32> = core::iter::repeat_n(i32::from(b' '), N).collect();
+        for (name, w, used) in [("digits", &digits, N), ("space", &space, N + 3), ("blank", &blank, 0)] {
+            let q = parse_float_bits(w, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+            assert_eq!(q.used, used, "{name}: the whole-text parse");
+            // A C-text cursor's widest wide window first (with its head), then narrower ones.
+            for k in [1024, 16, 1] {
+                let mut t = if k == 1024 { drip_head(w, k) } else { drip(w, k) };
+                let p = parse_float_text(&mut t, &radix, Format::F64, Rounding::Nearest, Dialect::C99);
+                assert_eq!((p.bits, p.used), (q.bits, q.used), "{name} k {k}");
+                // Doubling: the heads lent (to the parse, and once per growth) sum to at most
+                // twice the last each, and the last is at most the text.
+                assert!(t.lent.get() <= 4 * w.len(), "{name} k {k}: {} units parsed for {} units of text", t.lent.get(), w.len());
             }
         }
     }

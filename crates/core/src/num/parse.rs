@@ -7,7 +7,7 @@
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects)] // digit arithmetic on bounded values
 
 use crate::bytes::Unit;
-use crate::text::{Held, Known, Source};
+use crate::text::{self, Held, Known, Source};
 use crate::num::bigint::Big;
 use crate::num::float::{round, Float, Format, Rounded, Rounding, Value};
 
@@ -473,10 +473,12 @@ pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Form
     (p.used == 0 && lead.saturating_add(8).saturating_add(radix.len()) <= head.len()).then_some(p)
 }
 
-/// The `strtod` family on the text at the cursor (TEXT-CURSOR): [`parse_float_head`] on the
-/// known units, reading on while the parse could still reach past them, so the text is read
-/// only about as far as the number (the slice parse is the core, on a head of the text). Once
-/// the known units reach the end ([`Held::ended`]) they are parsed as the whole text, once.
+/// The `strtod` family on the text at the cursor: [`parse_float_head`] on the known units,
+/// reading on while the parse could still reach past them, so the text is read only about as far
+/// as the number (the slice parse is the core, on a head of the text). Each retry at least
+/// doubles the known units ([`text::more`]), so the parses together cost a few times one parse
+/// of what was read. Once the known units reach the end ([`Held::ended`]) they are parsed as the
+/// whole text.
 pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
     // The whole text is known (a slice, a short C text): one parse over it.
     if t.ended() {
@@ -488,7 +490,7 @@ pub fn parse_float_text<C: Held + ?Sized>(t: &mut C, radix: &[C::Unit], fmt: For
         if (whole || !head.is_empty()) && let Some(p) = parse_float_head(head, whole, radix, fmt, mode, dialect) {
             return p;
         }
-        t.more();
+        text::more(t);
     }
 }
 
