@@ -1,8 +1,12 @@
 # TEXT-CURSOR handoff (leg 1 of the story; next leg: re-align the interface, then prove)
 
-Branch `task/text-cursor`, head `40317807b` (from next 7a52806b3). Role shiki:~/w/sh5. Leg 1 jobs on shiki:
+Branch `task/text-cursor`, head `14948280c` (from next 7a52806b3). Role shiki:~/w/sh5. Leg 1 jobs on shiki:
 `text-cursor-clippy4` (clippy clean), `text-cursor-check7` (`cargo xtask static` clean, incl. the new `text-reads`),
-`text-cursor-gate1` (direct gate on 40317807b, started 23:51Z: read `~/logs/text-cursor-gate1.log` first).
+`text-cursor-gate1` (SUPERSEDED: traceability, a wrong clause id, fixed in 3136f5f65), `text-cursor-gate2` (direct
+gate on 3136f5f65, FULL-escalated for xtask ("FULL: the train's", xtask/src changed), still running at 00:35Z: so far
+`test -p niji` ok, `test -p niji-boundary (native)` ok (the new wide tests included), one FAIL: `xtask tests that
+run no products` = affected::tests::audit_modules_are_leaves, fixed in 14948280c). The role stays BUSY until gate2
+ends (sync rc 4): wait for it (`~/bin/jobwait text-cursor-gate2`), read the rest of its log, then sync and gate again.
 
 ## COORDINATOR NOTE (2026-12-10 23:50Z, verbatim; it wins over the brief)
 
