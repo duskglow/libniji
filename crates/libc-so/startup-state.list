@@ -1,4 +1,4 @@
-# The written start-up state (and the state every fork child reads): what `cargo xtask so` moves into the `.data1` cluster (xtask/src/coldbss.rs
+# The written start-up state: what `cargo xtask so` moves into the `.data1` cluster (xtask/src/coldbss.rs
 # `move_startup_state`; D-X.64, LAYOUT-DATA-CLUSTERS-6). Declared by hand, never generated: placement follows
 # this list, not a trace of the current layout, so it is the same in every profile and every build. The check
 # is a test: hot_text_products `init_startup_data_accesses_are_in_the_data1_cluster` traces `page_faults true`
@@ -71,61 +71,6 @@ niji_boundary::thread::DEFAULT_STACK  # the default thread stack size, RLIMIT_ST
 symbol __rseq_offset  # written by the initial thread's set-up at every start
 symbol __rseq_size  # written by the initial thread's set-up at every start
 symbol __libc_single_threaded  # written by the initial thread's set-up at every start
-# The fork child's state: fork::fork and fork::child_reset (with the after_fork_child steps it calls) read
-# these in every child, written or not. fork copies no page-table entry for a page of `.data` or `.bss` the
-# parent never touched, so each such page cost the child a read fault (timer::EPOLL alone: LAYOUT-DATA-CLUSTERS-5;
-# the rest, LAYOUT-DATA-CLUSTERS-7: release fork child 7, and 8 at the `data 0x3000` pad, against 6 on next).
-# On the cluster's pages, which start-up touches, the child reads them without a fault at every pad.
-niji_boundary::timer::EPOLL  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::timer::HEAD  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::timer::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::timer::OTHERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::timer::RETRYING  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::timer::WAKE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::fork::ATFORK_LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::fork::FIRST  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::fork::USED  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::mqueue::FIRST  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::mqueue::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::mqueue::SOCKET  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::gai_async::HEAD  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::gai_async::IDLE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::gai_async::LEN  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::gai_async::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::gai_async::WORKERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::DEAD  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::ENGINE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::IDLE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::INFLIGHT  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::LIST_WAITERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::OWNER  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::PENDING  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::READY  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::RETRIES  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::WAITERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::WAITING  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::WORKERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::aio::WREADY  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::spawn::POPEN_LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::spawn::SHELL_LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::spawn::SHELL_SAVED  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::spawn::SHELL_USERS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::COUNT  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::OCCUPANTS  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::QUEUE_HEAD  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::QUEUE_TAIL  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::SERVICE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::stacks::WORK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::thread::CACHE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::thread::CACHE_BYTES  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::thread::DEAD  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::thread::RECYCLE  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::process::ENV_LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_boundary::setxid::SERIAL  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_legacy::log_compat::GLOBAL  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
-niji_legacy::time_compat::LOCK  # not written at start: read by every fork child, kept on a start-up page (D-X.231)
 # stdio: the standard streams and the stream list (printf, exit flush).
 niji_boundary::stdio::FREE  # the standard streams and the stream list: set up at start, read by every exit's flush
 niji_boundary::stdio::SLOTS  # the standard streams and the stream list: set up at start, read by every exit's flush

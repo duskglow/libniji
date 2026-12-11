@@ -66,7 +66,7 @@ const SERVICE_STACK: usize = 128 << 10;
 
 /// Serialises the records, the socket's and service thread's start, and the notification
 /// threads' reads.
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_MQUEUE);
 /// The first record (heap blocks of [`WORDS`] words, linked through [`LINK`], never freed).
 static FIRST: AtomicUsize = AtomicUsize::new(0);
 /// The next key (0 marks a free record).

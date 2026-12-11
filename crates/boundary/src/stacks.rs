@@ -52,7 +52,7 @@ const SERVICE_STACK: usize = 128 << 10;
 const ROUND: usize = 16;
 
 /// Serialises the records and the service thread's start.
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_STACKS);
 /// The occupants (records linked through [`NEXT`]), newest first, and how many there are (read
 /// without the lock by every exiting thread on a caller-supplied stack).
 static OCCUPANTS: AtomicUsize = AtomicUsize::new(0);

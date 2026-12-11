@@ -134,7 +134,7 @@ const RETRY_FIRST_NS: usize = 10_000_000;
 const RETRY_CEILING_NS: usize = 1_000_000_000;
 
 /// Serialises creation, deletion, the helper and the notification threads.
-static LOCK: RawMutex = RawMutex::new();
+static LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_TIMER);
 /// The newest record (heap blocks of [`WORDS`] words, linked through [`NEXT`], never freed).
 static HEAD: AtomicUsize = AtomicUsize::new(0);
 static SERIAL: AtomicUsize = AtomicUsize::new(0);
