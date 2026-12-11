@@ -1,0 +1,7 @@
+# EBC-CONST-LITERALS-3 plants: run with `cargo xtask plants handoff/EBC-CONST-LITERALS-3-plants.txt --dir <new RAM dir>`.
+# A literal handed back through a private wrapper, a `&'static` wrapper put back, and the lint's wrapper-call and
+# constant-item matchers.
+revert-wrapper-call | crates/core/src/fs/cwd.rs | lit:niji_kernel::kpath!("..") ==> kstr(b"..\0")? | cargo xtask measure-sites | msg:cwd\.rs:[0-9]+: `kstr` \(a run-time KStr constructor wrapper\) on a literal or constant
+revert-static-wrapper | crates/boundary/src/spawn.rs | perl:s{^const SH: }{fn kstr(b: &'static [u8]) -> KStr<'static> { match KStr::from_nul_terminated(b) { Ok(k) => k, Err(e) => crate::ret::fatal(e) } }\nconst SH: }m | cargo xtask measure-sites | msg:spawn\.rs:[0-9]+: `kstr` builds a KStr from `&'static` data at run time
+matcher-wrapper-call | xtask/src/waste.rs | lit:fresh && l.get(i + w.len()..) ==> false && l.get(i + w.len()..) | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_private_wrapper_and_its_literal_calls_are_found.*(FAILED|panicked)
+matcher-const-item | xtask/src/waste.rs | lit:if item.starts_with("const ") || item.starts_with("static ") { ==> if false { | cargo test -p xtask --bin xtask waste::literal_tests | msg:a_run_time_lit_call_is_found_and_a_const_one_passes.*(FAILED|panicked)

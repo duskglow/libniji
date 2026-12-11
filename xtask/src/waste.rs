@@ -459,12 +459,98 @@ fn literal_ctor(line: &str) -> Option<&'static str> {
     })
 }
 
-/// Whether a line calls `KStr::lit` outside a `const { }` block (at run time it would scan, and panic on a
-/// malformed slice); `kpath!` is the form that keeps it constant.
+/// Whether a line calls `KStr::lit` outside a `const { }` block or a `const`/`static` item's initialiser (at run
+/// time it would scan, and panic on a malformed slice); `kpath!` is the form that keeps it constant.
 fn runtime_lit(line: &str) -> bool {
     let l = line.trim_start();
+    let item = l.strip_prefix("pub ").unwrap_or(l);
+    if item.starts_with("const ") || item.starts_with("static ") {
+        return false;
+    }
     let in_const = |before: &str| before.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || "_:$".contains(c)).trim_end().ends_with("const {");
     !l.starts_with("//") && l.match_indices("KStr::lit(").any(|(i, _)| !in_const(l.get(..i).unwrap_or("")))
+}
+
+/// A function that builds a `KStr` (or buffer) with a run-time constructor from one of its parameters: calling
+/// it on a literal or a constant hides the literal from [`literal_ctor`].
+struct Wrapper {
+    name: String,
+    /// 1-based line of its `fn`.
+    line: usize,
+    /// A parameter typed `&'static`: only data fixed when the program is built reaches it, so the wrapper itself
+    /// is the run-time build `kpath!` replaces.
+    takes_static: bool,
+}
+
+/// The wrappers `lines` (one file) defines: a `fn` whose body hands a parameter, as the whole argument, to a
+/// run-time constructor. The body ends where the brace depth returns to that of its `fn` line.
+fn wrappers(lines: &[&str]) -> Vec<Wrapper> {
+    let mut out = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let l = line.trim_start();
+        if l.starts_with("//") {
+            continue;
+        }
+        let Some(at) = l.find("fn ").filter(|&i| i == 0 || l.as_bytes()[i - 1] == b' ') else { continue };
+        let rest = &l[at + 3..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if name.is_empty() {
+            continue;
+        }
+        // The signature up to its `{` (or `;`), on up to six lines.
+        let mut sig = String::new();
+        let mut end = n;
+        for (k, s) in lines.iter().enumerate().skip(n).take(6) {
+            sig.push_str(s.trim());
+            end = k;
+            if s.contains('{') || s.trim_end().ends_with(';') {
+                break;
+            }
+        }
+        let Some(params) = sig.split_once('(').and_then(|(_, p)| p.split_once(')')).map(|(p, _)| p.to_owned()) else { continue };
+        let names: Vec<&str> = params.split(',').filter_map(|p| p.split_once(':').map(|(n, _)| n.trim().trim_start_matches("mut ").trim())).filter(|n| !n.is_empty()).collect();
+        if names.is_empty() || !sig.contains('{') {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut hands = false;
+        for (k, s) in lines.iter().enumerate().skip(n) {
+            depth += s.matches('{').count() as i32 - s.matches('}').count() as i32;
+            let body = if k == n { s.get(s.find(&*name).unwrap_or(0) + name.len()..).unwrap_or("") } else { s };
+            hands |= LITERAL_CTORS.iter().any(|c| {
+                body.match_indices(c).any(|(i, _)| {
+                    let r = body.get(i + c.len()..).unwrap_or("");
+                    let r = if *c == "KStrBuf" { r.split_once("new").map_or("", |(_, r)| r) } else { r };
+                    r.strip_prefix('(').is_some_and(|a| {
+                        let a = a.trim_start().trim_start_matches('&').trim_start();
+                        names.iter().any(|p| a.strip_prefix(p).is_some_and(|t| t.trim_start().starts_with([')', ','])))
+                    })
+                })
+            });
+            if k >= end && depth <= 0 {
+                break;
+            }
+        }
+        if hands {
+            out.push(Wrapper { name, line: n + 1, takes_static: params.contains("&'static") });
+        }
+    }
+    out
+}
+
+/// The wrapper (of `ws`) a line of code hands a literal or a constant to, if any.
+fn wrapper_call<'w>(line: &str, ws: &'w [Wrapper]) -> Option<&'w str> {
+    let l = line.trim_start();
+    if l.starts_with("//") {
+        return None;
+    }
+    ws.iter().map(|w| w.name.as_str()).find(|w| {
+        l.match_indices(w).any(|(i, _)| {
+            let before = l.get(..i).unwrap_or("");
+            let fresh = !before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') && !before.ends_with("fn ");
+            fresh && l.get(i + w.len()..).unwrap_or("").strip_prefix('(').is_some_and(built_arg)
+        })
+    })
 }
 
 /// `line` with `next` joined on when a call is wrapped after its `(`, so its argument is matched.
@@ -490,9 +576,17 @@ fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
         }
         let src = std::fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
         let lines: Vec<&str> = src.lines().collect();
+        let ws = wrappers(&lines);
+        for w in ws.iter().filter(|w| w.takes_static) {
+            errors.push(format!("{rel}:{}: `{}` builds a KStr from `&'static` data at run time: use `niji_kernel::kpath!(\"..\")` at its callers", w.line, w.name));
+        }
         for (n, line) in lines.iter().enumerate() {
-            if let Some(c) = literal_ctor(&call_text(line, lines.get(n + 1).copied())) {
+            let text = call_text(line, lines.get(n + 1).copied());
+            if let Some(c) = literal_ctor(&text) {
                 errors.push(format!("{rel}:{}: `{c}` on a literal or constant: use `niji_kernel::kpath!(\"..\")` (checked when built)", n + 1));
+            }
+            if let Some(w) = wrapper_call(&text, &ws) {
+                errors.push(format!("{rel}:{}: `{w}` (a run-time KStr constructor wrapper) on a literal or constant: use `niji_kernel::kpath!(\"..\")`", n + 1));
             }
             if rel != LIT_HOME && runtime_lit(line) {
                 errors.push(format!("{rel}:{}: `KStr::lit` at run time: use `niji_kernel::kpath!(\"..\")`", n + 1));
@@ -928,7 +1022,7 @@ mod tests {
 #[cfg(test)]
 mod literal_tests {
     //! no spec clause: the waste lint's literal pattern on synthetic lines.
-    use super::{call_text, literal_ctor, runtime_lit};
+    use super::{call_text, literal_ctor, runtime_lit, wrapper_call, wrappers};
 
     #[test]
     fn a_literal_handed_to_a_run_time_constructor_is_found() {
@@ -968,5 +1062,34 @@ mod literal_tests {
         assert!(!runtime_lit("const { $crate::KStr::lit(::core::concat!($s, \"\\0\").as_bytes()) }"));
         assert!(!runtime_lit("let p = const { KStr::lit(b\"/a\\0\") };"));
         assert!(!runtime_lit("    // KStr::lit(b) in a comment"));
+        assert!(!runtime_lit("const X: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+        assert!(!runtime_lit("pub static Y: KStr<'static> = KStr::lit(b\"/a\\0\");"));
+    }
+
+    #[test]
+    fn a_private_wrapper_and_its_literal_calls_are_found() {
+        let src = [
+            "fn kstr(b: &'static [u8]) -> KStr<'static> {",
+            "    match KStr::from_nul_terminated(b) {",
+            "        Ok(k) => k,",
+            "        Err(e) => fatal(e),",
+            "    }",
+            "}",
+            "fn view(z: &[u8]) -> Result<KStr<'_>> {",
+            "    KStr::from_nul_terminated(z)",
+            "}",
+            "fn other(z: &[u8]) -> usize {",
+            "    z.len()",
+            "}",
+        ];
+        let ws = wrappers(&src);
+        let names: Vec<(&str, bool)> = ws.iter().map(|w| (w.name.as_str(), w.takes_static)).collect();
+        assert_eq!(names, [("kstr", true), ("view", false)]);
+        assert_eq!(wrapper_call("    raw::execve(kstr(b\"/bin/sh\\0\"), a, e)", &ws), Some("kstr"));
+        assert_eq!(wrapper_call("let p = view(SH)?;", &ws), Some("view"));
+        assert_eq!(wrapper_call(&call_text("open(view(", Some("    b\"..\\0\")?)")), &ws), Some("view"));
+        assert_eq!(wrapper_call("let p = view(&name)?;", &ws), None);
+        assert_eq!(wrapper_call("let p = kpath!(\".\");", &ws), None);
+        assert_eq!(wrapper_call("let p = preview(b\"x\\0\");", &ws), None);
     }
 }
