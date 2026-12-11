@@ -1,0 +1,4 @@
+---
+order: 215
+---
+diagattrs.tsv (ATTR-PROBE-DRIFT, D-X.234): the pure column from `attr_probe.py table --columns nonnull,pure` on the reference system (GCC 13.3), after the pure tests and the errno veto moved to `(F)(..)` calls in units built with `-fno-builtin` (the declaration decides, not the compiler's builtin knowledge or a function-like macro such as tgmath.h's): 96 rows lose const (cos, sin, tan, asinh, atan, cbrt, erf, tanh, fma, rint, nearbyint, nan in every floating type), 14 lose pure (the wide-character classifiers, towlower, towupper), 76 gain const (htonl, htons, ntohl, ntohs, isinf, isnan, the stdc_* functions). Every other column is unchanged; a full `table` run writes the same table.
