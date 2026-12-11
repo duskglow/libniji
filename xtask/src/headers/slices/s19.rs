@@ -46,16 +46,16 @@ mod tests {
         assert!(out.status.success(), "attr_probe check failed:\n{text}");
     }
 
-    // plan/headers.md slice 19 (no spec clause; D-X.174, D-X.234, D-X.237). The nonnull, pure, wur and deprecated
-    // columns of diagattrs.tsv are what the probe derives from the reference now: `attr_probe table --columns ..`
-    // (their tests alone: nonnull with _FORTIFY_SOURCE on and off, failing when the two disagree; pure and const,
-    // wur and deprecated from the declaration with -fno-builtin, pure vetoed where a caller keeps an errno check)
-    // rewrites a copy of the table, which must come out byte for byte the same. `check` above compares
+    // plan/headers.md slice 19 (no spec clause; D-X.174, D-X.234, D-X.237, D-X.241). Every column of diagattrs.tsv
+    // is what the probe derives from the reference now: `attr_probe table` (the column tests alone, each read from
+    // the declaration with -fno-builtin; nonnull with _FORTIFY_SOURCE on and off, failing when the two disagree; pure
+    // vetoed where a caller keeps an errno check) rewrites a copy of the table, which must come out byte for byte the
+    // same. `check` above compares
     // the two sides through the same probe, so a probe defect that misreads both alike (a null callback on every
     // line, a size that wakes an `access` attribute, a builtin's own nonnull) passes it; this test sees it.
     // Skipped, and says why, where the compiler or the reference's headers are absent.
     #[test]
-    fn nonnull_pure_wur_and_deprecated_columns_are_the_probes() {
+    fn diagattrs_table_is_the_probes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         if !Path::new("/usr/include/stdio.h").exists() || std::process::Command::new("gcc").arg("--version").output().is_err() {
             eprintln!("skipped: needs gcc and the system's public headers (the reference of the probe)");
@@ -69,7 +69,7 @@ mod tests {
         fs::write(&copy, &want).unwrap();
         let out = std::process::Command::new("python3")
             .arg(root.join("spec/tools/attr_probe.py"))
-            .args(["table", "--columns", "nonnull,pure,wur,deprecated", "--out"])
+            .args(["table", "--out"])
             .arg(&copy)
             .arg("--keep")
             .arg(dir.join("probe-work"))
@@ -80,6 +80,6 @@ mod tests {
         let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "attr_probe table failed:\n{text}");
         let differ: Vec<_> = want.lines().zip(got.lines()).filter(|(a, b)| a != b).take(20).collect();
-        assert!(want == got, "the nonnull, pure, wur or deprecated columns differ from the probe's ({} vs {} lines); first rows (table, probe):\n{differ:#?}", want.lines().count(), got.lines().count());
+        assert!(want == got, "diagattrs.tsv differs from the probe's ({} vs {} lines); first rows (table, probe):\n{differ:#?}", want.lines().count(), got.lines().count());
     }
 }
