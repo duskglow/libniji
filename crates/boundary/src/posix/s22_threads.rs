@@ -1072,7 +1072,7 @@ pub extern "C" fn call_once(flag: *mut once_flag, func: usize) {
 // permitted here by ruling #406 (xtask policy ONCE_HELPERS).
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
 /// Before the routine (`sync::once_begin`).
 pub extern "C" fn niji_once_begin(once: *mut pthread_once_t, init: usize, record: *mut [usize; 4]) -> c_int {
     // UNSAFE(slice) SAFETY: once is the C caller's pthread_once_t (§22.5).
@@ -1085,7 +1085,7 @@ pub extern "C" fn niji_once_begin(once: *mut pthread_once_t, init: usize, record
 // returned; permitted here by ruling #406 (xtask policy ONCE_HELPERS).
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
 /// After the routine returned (`sync::once_end`).
 pub extern "C" fn niji_once_end(once: *mut pthread_once_t, record: *mut [usize; 4]) {
     // UNSAFE(slice) SAFETY: once is the object niji_once_begin made running.

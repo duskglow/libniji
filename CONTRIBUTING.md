@@ -207,6 +207,43 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
 * `unsafe` is permitted only in `niji-boundary` and the C layer, within the documented
   categories, each use commented `// UNSAFE(<category>) SAFETY:`.
 
+## Code health
+
+`cargo xtask health --base origin/next` measures how readable the code is, per crate, against a base, and the
+ratchet refuses a branch that makes it worse without a written reason (D-X.233; `xtask/src/health.rs`). The base is
+the merge base, so an improvement that lands binds the next branch by itself: there is no bound file to edit.
+
+Gated against the merge base (`cargo xtask precheck`, check `health`):
+
+* a crate's count rises: functions over 80 code lines, over 25 decision points, nested 6 braces deep; lines in
+  renamed copies (12 lines equal after names and constants are abstracted); lines over 120 characters;
+* a function already over one of those bounds grows in lines or decisions (matched by its path and name);
+* a file crosses 2 000 code lines, or one already over grows;
+* a new shortcut pair beside an idiom, or new calls to its rare side (`strz_n`, `wcsz_n`, `strz_opt`, ...: call the
+  idiom).
+
+Gated per site, with or without a base (also `cargo xtask static`, clause `health-sites`):
+
+* every `#[allow]`/`#[expect]` carries `reason = "..."` (or a comment on the two lines above it);
+* a library function named for a second path to one job (`_fast`, `_short`, `_head`, `_cold`, `_cached`, ...)
+  carries `// TIER(<engine it fronts>): <why; the measured row>`;
+* a library memo static (`*CACHE*`, `*MEMO*`, `*LAST*`, `*PREV*`, `*SEEN*`, `*HINT*`) carries
+  `// MEMO(<inputs it is keyed on>): <why>`.
+
+Each finding names its site and its fix. When the worse number is right, add a row to
+`validation/code-health-accepted.tsv` (signal, fingerprint, reason, story; the fingerprint is the one the finding
+prints). That row is the written reason, and reviewers read it in the diff. A row accepts a per-site rule for good;
+it accepts a change against the base only in the branch that adds or edits it, so a site that grows again needs a new
+reason. The tier and memo sites that existed before the ratchet are rows with the reason `baseline`.
+
+What a reviewer judges instead of a tool: whether a TIER or MEMO reason holds (the engine named, the measured row
+real, the memo keyed on every input it depends on); name twins (one name with a body in two crates,
+`cargo xtask health --list name_twins`); a second implementation of a grammar that already has one; a special case
+justified by one program, processor or size.
+
+`validation/code-health.tsv` (`cargo xtask health --tsv`) is the per-crate trend the status panel reads. The train
+regenerates it at each landing; branches never edit it.
+
 ## Tested processors
 
 libniji is tested on these classes of x86_64 processor. Each class covers an instruction-set level the

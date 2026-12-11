@@ -50,7 +50,7 @@ pub struct Xdr {
 /// `struct xdr_ops` (the historical layout: ten entries, the two `int32` ones last).
 #[repr(C)]
 #[derive(Debug)]
-#[allow(missing_docs)]
+#[allow(missing_docs, reason = "the members of the C structure, named by the RPC interface")]
 pub struct XdrOps {
     pub x_getlong: Option<extern "C" fn(*mut Xdr, *mut c_long) -> c_int>,
     pub x_putlong: Option<extern "C" fn(*mut Xdr, *const c_long) -> c_int>,
@@ -196,7 +196,7 @@ fn unsafe_handy(x: *const Xdr) -> c_uint {
     unsafe { (*x).x_handy }
 }
 
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C callback: its pointer arguments are the C caller's contract")]
 extern "C" fn mem_inline(x: *mut Xdr, len: c_uint) -> *mut i32 {
     mem_take(x, len).map_or(ptr::null_mut(), |at| at.cast())
 }

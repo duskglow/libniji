@@ -1,6 +1,6 @@
 //! Fixture sources per signal (no spec clause: tooling). Each threshold is pinned on both sides.
 
-use super::{Report, SrcFile, comments, measure, report};
+use super::{Report, SrcFile, comments, measure, ratchet, report};
 
 fn run(files: &[(&str, &str)]) -> Report {
     let files: Vec<SrcFile> = files.iter().map(|(p, t)| SrcFile { path: p.to_string(), text: t.to_string() }).collect();
@@ -222,4 +222,71 @@ fn base_diff_names_grown_functions_and_tsv_keeps_order() {
     let tsv = report::tsv(&head);
     assert!(tsv.starts_with("area\tfiles\tcode_lines\tfunctions\tlong_fns\t"));
     assert!(tsv.lines().last().unwrap().starts_with("LIBRARY\t"));
+}
+
+/// The ratchet's findings of `head` against `base` as (signal, fingerprint), per-site rules first.
+fn ratchet_of(base: &Report, head: &Report, base_rows: &str, rows: &str) -> Vec<(&'static str, String)> {
+    let (rows, base_rows) = (ratchet::parse(rows).unwrap(), ratchet::parse(base_rows).unwrap());
+    let (mut found, _) = ratchet::per_site(head, &rows);
+    found.extend(ratchet::against(base, head, &base_rows, &rows));
+    found.into_iter().map(|f| (f.signal, f.fp)).collect()
+}
+
+/// A long `link`, the idiom `strz` with 10 calls and its rare side `strz_n` with `n` calls, plus `extra`.
+fn ratchet_tree(link_lines: usize, n: usize, extra: &str) -> Report {
+    let calls = "    strz();\n".repeat(10) + &"    strz_n();\n".repeat(n);
+    let src = func("link", link_lines, |i| format!("let v{i} = {i};"))
+        + "pub fn strz() {}\npub fn strz_n() {}\n"
+        + &format!("pub fn caller() {{\n{calls}}}\n")
+        + extra;
+    one(&src)
+}
+
+#[test]
+fn ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it() {
+    // no spec clause: tooling (CODE-HEALTH-RATCHET). (a) an over-threshold function grows, (b) a new tier-named
+    // function without a TIER tag, (c) an allow without a reason, (d) a new call to the rare side of a shortcut pair.
+    let base = ratchet_tree(90, 1, "");
+    assert_eq!(ratchet_of(&base, &base, "", ""), [], "the base against itself");
+    let extra = "pub fn parse_x_short() {}\n#[allow(dead_code)]\nfn unused() {}\n";
+    let head = ratchet_tree(95, 2, extra);
+    let lib = "crates/demo/src/lib.rs";
+    let want: Vec<(&str, String)> = vec![
+        ("allows_no_reason", format!("{lib}#dead_code")),
+        ("tier_fns_untagged", format!("{lib}::parse_x_short")),
+        ("grown_fns", format!("{lib}::link")),
+        ("shortcut_pairs", "strz/strz_n".into()),
+    ];
+    assert_eq!(ratchet_of(&base, &head, "", ""), want);
+    // Tagged, with a reason, and an accepted row the branch adds: green.
+    let fixed = "// TIER(parse_x): the measured row x\npub fn parse_x_short() {}\n\
+                 #[allow(dead_code, reason = \"kept for y\")]\nfn unused() {}\n";
+    let row = format!("grown_fns\t{lib}::link\tone more phase\tSTORY-1\n");
+    assert_eq!(ratchet_of(&base, &ratchet_tree(95, 1, fixed), "", &row), []);
+    // The same row already on the base accepts no new growth: a later growth needs a reason of its own.
+    let found = ratchet_of(&base, &ratchet_tree(95, 1, fixed), &row, &row);
+    assert_eq!(found, [("grown_fns", format!("{lib}::link"))]);
+}
+
+#[test]
+fn a_split_is_green_and_the_improved_base_binds_the_next_branch() {
+    // no spec clause: tooling. The comparison is against the merge base, so a split that lands is the next base.
+    let long = one(&func("big", 90, |i| format!("let v{i} = {i};")));
+    let split = one(&(func("big", 45, |i| format!("let v{i} = {i};")) + &func("big_part2", 45, |i| format!("let w{i} = {i};"))));
+    assert_eq!(ratchet_of(&long, &split, "", ""), [], "a split is green");
+    assert_eq!(ratchet_of(&split, &long, "", ""), [("long_fns", "crates/demo/src/lib.rs::big".to_string())]);
+    // A rise in a line count is red too, and a function that shrinks stays green.
+    let wide = |n: usize| one(&format!("pub fn w() {{\n{}}}\n", format!("    let x = \"{}\";\n", "y".repeat(130)).repeat(n)));
+    assert_eq!(ratchet_of(&wide(1), &wide(2), "", ""), [("long_lines", "crates/demo/src/lib.rs".to_string())]);
+    assert_eq!(ratchet_of(&wide(2), &wide(1), "", ""), []);
+}
+
+#[test]
+fn accepted_rows_need_four_fields_and_a_gated_signal() {
+    // no spec clause: tooling.
+    assert!(ratchet::parse("# comment\nsignal\tfingerprint\treason\tstory\n").unwrap().is_empty());
+    assert!(ratchet::parse("long_fns\ta.rs::f\twhy\n").is_err(), "three fields");
+    assert!(ratchet::parse("long_fns\ta.rs::f\t \tS\n").is_err(), "an empty reason");
+    assert!(ratchet::parse("functions\ta.rs::f\twhy\tS\n").is_err(), "not a gated signal");
+    assert_eq!(ratchet::parse("tier_fns_untagged\ta.rs::f_fast\tbaseline\tS\n").unwrap().len(), 1);
 }
