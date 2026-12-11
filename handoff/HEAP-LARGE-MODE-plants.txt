@@ -3,3 +3,8 @@ leave-skipped-on-create | crates/boundary/src/thread.rs | perl:s/(SINGLE_THREADE
 leave-keeps-alone | crates/rt/src/thread/mode.rs | lit:    ALONE.store(false, Release); ==>     ALONE.store(ALONE.load(Relaxed), Release); | cargo test -p niji --test heap_meta_products a_large_block | msg:main was never woken after the large lock's release
 heap-free-assumes-alone | crates/rt/src/heap.rs | lit:Loc::Large => crate::with_mode!(m => self.free_large(m, sys, pages, addr)), ==> Loc::Large => self.free_large(mode::Alone::assume(), sys, pages, addr), | cargo check -p niji-rt && cargo xtask mode-reads | msg:crates/rt/src/heap\.rs:[0-9]+: Alone::assume\( \(the mode claimed without a read\)
 with-mode-always-shared | crates/rt/src/thread/mode.rs | lit:            $crate::thread::mode::Now::Alone($m) => $body, ==>             $crate::thread::mode::Now::Alone(_) => { let $m = $crate::thread::mode::Shared; $body } | cargo test -p niji --test heap_meta_products a_large_pair_alone | msg:locked instructions per pair with one thread
+# cargo xtask plants results (job heap-large-mode-plants-2, head 72a247e98; 4 plants: 4 CAUGHT, 0 SURVIVED):
+# leave-skipped-on-create: CAUGHT, rc 101, "main was never woken after the large lock's release" (a_large_block_waits_for_the_large_lock_another_thread_holds)
+# leave-keeps-alone: CAUGHT, rc 101, the same message
+# heap-free-assumes-alone: CAUGHT, rc 1, by cargo xtask mode-reads (the claim line)
+# with-mode-always-shared: CAUGHT, rc 101, caught by heap_meta_products a_large_pair_alone_takes_no_locked_instruction
