@@ -8,11 +8,14 @@ handoff/TEST-TIME-BOUNDS-plants.txt.
   `Took::assert_not_before` (not too early, wall clock); `Span::start()` then
   `end()` or, in a poll loop, `took()`, and `Took::assert_within` / `assert_between` (not too late: wall time minus
   the followed threads' schedstat run delay, capped at the wall time they did not run). `this_thread()` gives a tid.
-- One CPU-wait implementation: `spectest::elapsed::{Waits, group_tasks, full_total, schedstat}`; the plants clock
-  (xtask/src/plants/clock.rs) now uses it for its process-group source (xtask depends on spectest).
+- One CPU-wait reading: `spectest::elapsed::{group_tasks, full_total, schedstat}`; the plants clock
+  (xtask/src/plants/clock.rs) reads through them (xtask depends on spectest). `group_tasks` also returns the group's
+  allowed CPU count. `elapsed::Waits` is the tests' (calling-thread) delta; the clock keeps its own per-thread carry
+  (`poll`) and per-CPU-share `charge` (D-X.238, landed on next as PLANTS-CLOCK-MT, kept as is in the merge).
 - A span follows the calling thread only (coordinator note 10:49Z, #10855). With one thread the run delay is exact.
-  Summing several threads' waits under the shared cap credits a wait only while no followed thread runs, the flaw
-  PLANTS-CLOCK-MT fixes in the shared `Waits`; a multi-threaded bound can follow other threads once it has. The
+  Summing several threads' waits under `Waits`'s cap credits a wait only while no followed thread runs; a
+  multi-threaded bound would need the clock's `poll`/`charge` moved into spectest and a first-sample baseline (the
+  clock carries a thread's whole booked delay from its first sample, wrong for a long-lived test thread). The
   first head (78abbb5c2) let s16_4_g_1 follow the DNS server's thread too; that was taken out. Not the whole process
   either: other tests share it, and their waits would let a sleeping hang pass on a busy host.
 - `support/timeout.rs` lost `assert_within`/`assert_within_at` (load-scaled). Those sites moved to `Took::assert_within`
@@ -65,6 +68,14 @@ Left as they are, each not an asserted bound on raw elapsed time:
 ## Not to redo
 - Do not follow the whole process's threads (see above). Do not put back the load scale for a bound on how long an
   operation took.
+
+## Merge with next (TEST-TIME-BOUNDS-3)
+Branch `task/test-time-bounds-3` (from `task/test-time-bounds-2` 29c86a1fb), merge commit 60bc86bf6 with origin/next
+86be3485a. Conflicts: xtask/src/main.rs (both sides added a static check: `safe-statics`, `time-bounds`; list of 50)
+and xtask/src/plants/clock.rs (next's D-X.238 charge taken unchanged; its `full_total`/`group_tasks` come from
+spectest, whose `group_tasks` took next's CPU-count return; the mask union uses get_mut/push for spectest's lints).
+Plants: handoff/TEST-TIME-BOUNDS-3-plants.txt (next's `affinity-ignored` retargeted at the moved code, two on the
+union, and TEST-TIME-BOUNDS's plants again). `time-bounds` scans 361 test files on the merged head, none raw.
 
 ## Next step
 None for this story beyond landing. A possible follow-up: let a test name a thread created during the span (the
