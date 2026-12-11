@@ -42,7 +42,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("the initial thread's resolver state: read by the resolver entries, whose cost is the lookup", &["_res"]),
     ("the classified pages (an assembly label): their address is taken by the pagemap guard", &["niji_classed_page0"]),
     (
-        "linker-defined bounds and libgcc's unwinder entries: their address is taken once, at start-up, by backtrace or by cancellation unwinding",
+        "linker-defined bounds and the unwinder entries: their address is taken at start-up, by backtrace or by cancellation unwinding",
         &[
             "__ehdr_start",
             "__preinit_array_start",
@@ -57,8 +57,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "__rela_iplt_end",
             "_end",
             "niji_eh_frame_start",
-            "_Unwind_ForcedUnwind",
-            "_Unwind_GetCFA",
+            "niji_machine_unwind_force",
+            "niji_machine_unwind_get_cfa",
         ],
     ),
 ];
