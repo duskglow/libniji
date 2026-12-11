@@ -28,4 +28,8 @@ Branch `task/plants-timeout-pressure` (head: see the report). Decision D-X.232.
 
 ## Open / not to redo
 - Other wall-clock guards in the tree (nextest slow-timeout and so on) are not touched.
+- D-X.232 is a record (records/decisions/D-X/D-X.232.toml); the generated view is restored to the merge base.
+- PLANTS-TIMEOUT-PRESSURE-2 (branch `task/plants-timeout-pressure-2`): no code change; a fresh direct gate
+  `plants-timeout-pressure-2-gate` (keke) because the precheck read the inherited label `plants-timeout-pressure-gate3`
+  as a plants job under the new story id (flag #10731). Plants proof stays `plants-timeout-pressure-plants3`.
 - Next step: none beyond review and landing.
