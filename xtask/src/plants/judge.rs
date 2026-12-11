@@ -511,9 +511,11 @@ pub fn xtask_unoptimised(cmd: &str) -> Option<String> {
 
 /// Whether an unoptimised baseline that ended with `rc` and wrote `log` keeps its command unoptimised: it passed and
 /// its tests (libtest's `finished in`, summed over the test binaries) took at most [`XTASK_UNOPT_TEST_SECS`].
-pub fn keeps_unoptimised(rc: i32, log: &str) -> Result<f64, String> {
-    if rc != 0 {
-        return Err(if rc == TIMED_OUT { "timed out".into() } else { format!("exit {rc}") });
+pub fn keeps_unoptimised(end: End, log: &str) -> Result<f64, String> {
+    match end {
+        End::Exited(0) => {}
+        End::Exited(rc) => return Err(format!("exit {rc}")),
+        End::Limit => return Err("timed out".into()),
     }
     let secs: Vec<f64> = log.lines().filter(|l| l.starts_with("test result:")).filter_map(|l| l.rsplit_once("finished in ")?.1.trim().strip_suffix('s')?.parse().ok()).collect();
     match secs.iter().sum::<f64>() {

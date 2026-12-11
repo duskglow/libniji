@@ -41,8 +41,8 @@ pub(super) fn warm_build_tag() -> String {
 /// Run `argv` (or `sh -c <cmd>`) in `cwd` under `timeout` seconds counted by [`clock`] (time spent waiting for a CPU
 /// is not counted), its output into `log`, with `NIJI_LAYOUT_TRACE` set for `layout` (a product build, and a command
 /// that builds the products itself, get the plant's layout) and the copy's build `tag` ([`run_build_tag`],
-/// [`warm_build_tag`]); the exit code, [`TIMED_OUT`] at the limit, an error at the wall-clock backstop.
-pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<i32, String> {
+/// [`warm_build_tag`]); how it ended, or an error (not judged at the wall-clock backstop, or not run or ended).
+fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str) -> Result<End, String> {
     let file = fs::File::create(log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let err = file.try_clone().map_err(|e| e.to_string())?;
     // The child leads its own process group, so one group signal reaches every grandchild, such as the gdb and probes
@@ -55,12 +55,11 @@ pub(super) fn run_logged(cwd: &Path, argv: &[String], log: &Path, timeout: u64, 
         .env(crate::so::PLANTS_TAG_ENV, tag)
         .stdout(file)
         .stderr(err);
-    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup)?;
-    match run.end {
-        clock::End::Exited(rc) => Ok(rc),
-        clock::End::Limit => Ok(TIMED_OUT),
-        clock::End::Backstop => Err(format!("not judged: {argv:?} waited for a CPU {:.0} s of {:.0} s (read from {:?}) and was ended at the backstop ({} x the {timeout} s limit); rerun on a quieter host", run.starved, run.wall, run.source, clock::BACKSTOP)),
+    let run = clock::run(cmd, std::time::Duration::from_secs(timeout), clock::Source::Cgroup).map_err(|e| format!("{argv:?}: {e}"))?;
+    if run.end == End::Limit {
+        println!("plants: {argv:?} ended at its {timeout} s limit after {:.0} s ({:.0} s lost waiting for a CPU, from {:?}, not counted)", run.wall, run.wall - run.counted, run.source);
     }
+    Ok(run.end)
 }
 
 pub(super) fn sh(cmd: &str) -> Vec<String> {

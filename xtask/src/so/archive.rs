@@ -544,8 +544,17 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
         Layout::Ungrouped => std::path::PathBuf::new(),
         Layout::Traced => crate::hotlists::path("hot-text.list")?,
     };
+    lay_out_archive(root, archive, product, &list, layout)?;
+    let staged = tmp_name(out);
+    finish_staged(root, archive, product, out, &staged)
+}
+
+/// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
+/// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
+/// archive before grouping, with its own list ([`relayout_libc_so`]).
+fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
-    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, &list, &product.join("hot-work"), layout)?;
+    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
@@ -554,8 +563,12 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
     println!("so: {relro} start-up relro sections in {} (at most {relro_bytes} bytes, from a {}-byte boundary)", crate::startup_ro::RELRO_SECTION, crate::startup_ro::PAGE);
     let edges = exclude_link_edges(archive)?;
     println!("so: {edges} link-edge words excluded from every link output (D-22.16)");
-    check_archive_elf(archive)?;
-    let staged = tmp_name(out);
+    check_archive_elf(archive)
+}
+
+/// The rest of [`finish_archive`]: `archive` (laid out) weakened into `staged` and published as `out`.
+fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged: &Path) -> Result<(usize, usize), String> {
+    let staged = staged.to_path_buf();
     let weak = weaken_archive(archive, &product.join("weaken"), &staged)?;
     // After the weakening pass, which rebuilds the product crate's objects.
     shared_personality_ref(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &staged, &product.join("personality-work"))?;

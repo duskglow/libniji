@@ -1,0 +1,115 @@
+{
+  "task": "LAYOUT-DYN-TRACE-3",
+  "result": "review blocking 1 fixed: both libc.so.6 links share one input step (weaken + .data1 move, now with D-X.226's getopt state) and one check sequence; next merged; head vs next: faults down in 17 of 23 rows (empty dynamic main 50->48, ls /usr 114->109), equal in 4, +1 in diff/make --version (cold code moved one window; RULING NEEDED)",
+  "branch": "task/layout-dyn-trace-3",
+  "head": "78435fa48",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "layout-dyn-trace-3-gate2"
+    },
+    {
+      "host": "shiki",
+      "label": "layout-dyn-trace-3-plants3"
+    },
+    {
+      "host": "shiki",
+      "label": "layout-dyn-trace-3-headbuild3"
+    },
+    {
+      "host": "shiki",
+      "label": "layout-dyn-trace-3-counts3"
+    }
+  ],
+  "rulings": [
+    {
+      "item": "diff --version 101->102 and make --version 133->134 page faults on the merged tree (17 rows fewer, 4 equal; net -27 faults over 23 rows). pages.sh: the group region's text windows are equal (8 both sides); the cold text no trace runs spans one more 64 KiB window because the group grew about one window",
+      "recommendation": "land; follow up with a --version-shaped dynamic probe (getopt_long, version output) so the code those rows share joins the group"
+    }
+  ],
+  "informational": [
+    "Coordinator ruling #10736 (merge origin/next) applied twice: pre-merge head ed6f6088f, merge af8eb7098 of next ec7e27b3f; next then moved, and GETOPT-STATE-SO-PAGE's so.rs change conflicted (one hunk, the first link's .data1 move call): second merge 2b02f97b8 of next 5d0a916a6 puts it in prepare_libc_so_input.",
+    "cargo xtask test (developer-flow \u00a79's first start-up check) not run: it is the FULL gate, which belongs to the train (owner 11-19); the full-profile so + hot_text_products check passed (layout-dyn-trace-3-headbuild, 44 of 44).",
+    "Gate WARN near the edge, as in the previous leg: init_short_programs page-fault bound 345 of 345 (0% headroom).",
+    "SUPERSEDED layout-dyn-trace-3-plants: baseline failed, the tracer plant's products were the published target/niji (libc.so.6 is a pinned soname); rerun as plants2 against the build's target/product/release/ldso-trace copy.",
+    "SUPERSEDED layout-dyn-trace-3-counts: killed by PID while still queued, before it ran (the role sync returned rc 4 BUSY because the plants job ran from the role, so it would have built the head as the base); rerun as counts2 after a clean sync.",
+    "SUPERSEDED (ran on the first merge, before next moved): layout-dyn-trace-3-gate, layout-dyn-trace-3-plants2, layout-dyn-trace-3-headbuild, layout-dyn-trace-3-counts2 (all green; same counts pattern).",
+    "layout-dyn-trace-3-basebuild built the base products (next 5d0a916a6) for counts3; its tested content is next, not the head, so it is not in JOBS.",
+    "SUPERSEDED layout-dyn-trace-3-headbuild2 (green, same content as gate2; precheck judged it stale after the role was synced to next for the base build and back); rerun as headbuild3 on the final head."
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "the relinked (published) libc.so.6 keeps D-X.224's .data1 start-up cluster and runs every post-link check (check_relocated_data, exports, versions, bindings); plant relink-without-data-move caught",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "empty dynamic main, page faults per start (Haswell-EP, median of 11, loader proved), head vs next",
+      "before": 50,
+      "after": 48,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "ls /usr under libniji's loader, page faults per start",
+      "before": 114,
+      "after": 109,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "gzip --version, page faults per start",
+      "before": 72,
+      "after": 69,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "faults",
+      "what": "sort --version, page faults per start",
+      "before": 221,
+      "after": 217,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "diff --version page faults per start (cold code moved one 64 KiB window; follow-up: --version-shaped probe)",
+      "before": 101,
+      "after": 102,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "make --version page faults per start (same cause)",
+      "before": 133,
+      "after": 134,
+      "unit": "faults",
+      "measured": true
+    },
+    {
+      "kind": "perf",
+      "what": "instructions:u per start, 23 rows: -5 to +1 (empty dynamic main 128919 -> 128917)",
+      "before": 128919,
+      "after": 128917,
+      "unit": "instr",
+      "measured": true
+    },
+    {
+      "kind": "cost",
+      "what": "uncached full-profile cargo xtask so on shiki, the relink step libc-dyn-layout (now with the full check sequence) of 789 s total",
+      "before": null,
+      "after": 16.2,
+      "unit": "s",
+      "measured": true
+    }
+  ]
+}

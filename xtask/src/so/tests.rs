@@ -1,5 +1,37 @@
 use super::*;
 
+/// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
+/// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
+/// plan order (members of one list key in either order), a function inside the group that is no member and a traced function outside every member (its
+/// version suffix dropped) are each refused, named; a traced name that is no function of the library is skipped.
+#[test]
+fn so_plan_errors_hold_the_group_to_its_plan() {
+    let sym = |rows: &[(u64, &str)]| {
+        let mut s = String::from("Symbol table '.dynsym' contains 1 entry:\n     1: 0000000000099000    10 FUNC    GLOBAL DEFAULT   12 a@@GLIBC_2.2.5\n\nSymbol table '.symtab' contains 9 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n");
+        for (i, (at, n)) in rows.iter().enumerate() {
+            s.push_str(&format!("{:6}: {at:016x}    16 FUNC    GLOBAL DEFAULT   12 {n}\n", i + 1));
+        }
+        s.push_str("    40: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND undefined_one\n");
+        s
+    };
+    let plan = "# plan\n0\t.text.sorted.h00000.a\t32\ttrue\n0\t.text.sorted.h00001.b\t16\ttrue\n1\t.text.sorted.h00002.gone\t8\ttool\n1\t.text.c\t64\tcold\n";
+    let good = sym(&[(0x1000, "a"), (0x1000, "a_alias"), (0x1010, "a_inner"), (0x1020, "b"), (0x1040, "c"), (0x5000, "far"), (0x0800, "low"), (0x1000, "a@GLIBC_2.2.5")]);
+    assert_eq!(so_plan_errors(&good, plan, &["a_alias", "b@@GLIBC_2.34", "c", "not_a_function"]), Ok((3, 3)));
+    assert!(so_plan_errors(&good, plan, &["a", "far"]).is_err_and(|e| e.contains("far at 0x5000, which a dynamic trace ran, lies outside")), "{:?}", so_plan_errors(&good, plan, &["far"]));
+    assert!(so_plan_errors(&good, plan, &["low@@GLIBC_2.2.5"]).is_err_and(|e| e.contains("low at 0x800")));
+    let swapped = sym(&[(0x1020, "a"), (0x1000, "b"), (0x1040, "c")]);
+    assert!(so_plan_errors(&swapped, plan, &[]).is_err_and(|e| e.contains("b at 0x1000 is before a")), "{:?}", so_plan_errors(&swapped, plan, &[]));
+    let foreign = sym(&[(0x1000, "a"), (0x1020, "b"), (0x1060, "c"), (0x1038, "stray")]);
+    assert!(so_plan_errors(&foreign, plan, &[]).is_err_and(|e| e.contains("stray at 0x1038 lies inside")), "{:?}", so_plan_errors(&foreign, plan, &[]));
+    assert!(so_plan_errors("no tables", plan, &[]).is_err());
+    // One list key, two functions (names that differ only in a `.llvm.<hash>` suffix): either order holds the plan.
+    let keyed = "0\t.text.sorted.h00000.a\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.1\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.2\t16\ttrue\n0\t.text.sorted.h00002.e\t16\ttrue\n";
+    assert_eq!(so_plan_errors(&sym(&[(0x1000, "a"), (0x1010, "d.llvm.2"), (0x1020, "d.llvm.1"), (0x1030, "e")]), keyed, &[]), Ok((4, 0)));
+    let late = sym(&[(0x1000, "a"), (0x1010, "e"), (0x1020, "d.llvm.1"), (0x1030, "d.llvm.2")]);
+    assert!(so_plan_errors(&late, keyed, &[]).is_err_and(|e| e.contains("e at 0x1010 is before d.llvm.2 at 0x1030")), "{:?}", so_plan_errors(&late, keyed, &[]));
+    assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
+}
+
 /// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
 /// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes
 /// on what the build then makes; the other commands' directories and their files stay.

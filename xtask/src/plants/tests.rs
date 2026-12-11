@@ -332,12 +332,13 @@ fn filtered_xtask_test_commands_get_the_unoptimised_profile() {
 fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
     let result = |secs: &str| format!("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in {secs}s\n");
     let two = format!("running 2 tests\n{}\n     Running tests/website.rs\n{}", result("1.50"), result("3.25"));
-    assert_eq!(keeps_unoptimised(0, &two), Ok(4.75));
-    assert_eq!(keeps_unoptimised(0, &result("20.00")), Ok(20.0));
-    assert_eq!(keeps_unoptimised(0, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
-    assert_eq!(keeps_unoptimised(0, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
-    assert_eq!(keeps_unoptimised(101, &result("0.10")), Err("exit 101".into()));
-    assert_eq!(keeps_unoptimised(TIMED_OUT, ""), Err("timed out".into()));
+    let ok = End::Exited(0);
+    assert_eq!(keeps_unoptimised(ok, &two), Ok(4.75));
+    assert_eq!(keeps_unoptimised(ok, &result("20.00")), Ok(20.0));
+    assert_eq!(keeps_unoptimised(ok, &format!("{}{}", result("15.00"), result("6.00"))), Err("its tests took 21.0 s, over 20 s".into()));
+    assert_eq!(keeps_unoptimised(ok, "   Compiling xtask v0.1.0\n"), Err("no test result line".into()));
+    assert_eq!(keeps_unoptimised(End::Exited(101), &result("0.10")), Err("exit 101".into()));
+    assert_eq!(keeps_unoptimised(End::Limit, ""), Err("timed out".into()));
 }
 
 // no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
@@ -907,12 +908,12 @@ fn slow_prepare_is_not_cut_by_the_test_timeout() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (TOOLING-PAPERCUTS): a timeout is reported as one with its limit and flag, never a bare rc 124,
-// and a failed baseline names the plants whose command it ran (one command shared by two plants, another not)
+// no spec clause (TOOLING-PAPERCUTS): a timeout is reported as one with its limit and flag, an exit status as
+// itself, and a failed baseline names the plants whose command it ran (one command shared by two plants, another not)
 #[test]
 fn a_timeout_names_its_limit_and_the_baseline_names_its_plants() {
-    assert_eq!(ended(TIMED_OUT, 600, "--timeout"), "timed out after 600 s (--timeout <secs>)");
-    assert_eq!(ended(3, 600, "--timeout"), "rc 3");
+    assert_eq!(ended(End::Limit, 600, "--timeout"), "timed out after 600 s (--timeout <secs>)");
+    assert_eq!(ended(End::Exited(124), 600, "--timeout"), "rc 124");
     let ps = parse_plants("a | f | lit:x ==> y | sleep 9 | msg:z\nb | f | lit:x ==> w | sleep 9 | msg:z\nc | f | lit:x ==> v | true | msg:z\n").unwrap();
     use crate::hotlists::Layout::{Traced, Ungrouped};
     let ls = [Ungrouped, Ungrouped, Ungrouped];
@@ -951,17 +952,19 @@ fn a_plant_build_that_times_out_is_not_caught() {
 }
 
 // no spec clause: a plant whose command hangs is CAUGHT (timeout), even with a msg: its log cannot match; the
-// verdict is counted apart in the summary and the record
+// verdict is counted apart in the summary and the record. A command that exits 124 itself is judged on its log.
 #[test]
 fn a_plant_that_times_out_is_caught() {
     let (src, dir) = toy("timeout");
-    let mut cfg = config(&src, &dir, "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n");
+    let plants = "h1 | src/value.txt | lit:answer=42 ==> answer=43 | if grep -q answer=43 src/value.txt; then sleep 30; fi | msg:WRONG-ANSWER\n\
+                  h2 | src/value.txt | lit:answer=42 ==> answer=44 | if grep -q answer=44 src/value.txt; then echo WRONG-ANSWER; exit 124; fi | msg:WRONG-ANSWER\n";
+    let mut cfg = config(&src, &dir, plants);
     cfg.timeout = 1;
     let out = run(&cfg);
-    assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout)]);
+    assert_eq!(out.verdicts, vec![("h1".to_string(), Verdict::CaughtTimeout), ("h2".to_string(), Verdict::Caught)]);
     assert_eq!(out.code, EXIT_OK);
     let results = fs::read_to_string(dir.join("results.txt")).unwrap();
-    assert!(results.contains("1 plants: 0 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
+    assert!(results.contains("2 plants: 1 CAUGHT, 1 CAUGHT (timeout), 0 SURVIVED"), "{results}");
     assert!(results.contains("\n# h1: CAUGHT (timeout), caught by timeout"), "{results}");
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
@@ -974,8 +977,8 @@ fn a_timed_out_step_leaves_no_process_of_its_group() {
     let pidfile = dir.join("grandchild.pid");
     let log = dir.join("step.log");
     let cmd = format!("(trap '' TERM; exec sleep 300) & echo $! > {}; wait", pidfile.display());
-    let rc = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
-    assert_eq!(rc, TIMED_OUT);
+    let end = run_logged(&dir, &sh(&cmd), &log, 1, crate::hotlists::Layout::Ungrouped, &run_build_tag()).unwrap();
+    assert_eq!(end, End::Limit);
     let pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
     let alive = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|st| !st.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'));
     // Reaping by init may lag the kill: poll a bounded number of times.

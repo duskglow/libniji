@@ -538,6 +538,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
 
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     // SO-MUTANT-PRODUCTS: the libc chain (steps 1 to 4), its summary lines printed after the placeholders as before.
+    let relink: std::cell::RefCell<Option<LibcRelink>> = std::cell::RefCell::new(None);
     let mut libc_chain = || -> Result<Vec<String>, String> {
         // 1. The archive, with its definitions made overridable (D-X.14).
         let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
@@ -557,8 +558,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
         // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only. Exported
         // `.data` objects join it as well: the loader reads each one a program copy-relocates at its start.
-        let exported: BTreeSet<String> = libc_scopes(root)?.into_keys().map(|(s, _)| s).collect();
-        crate::coldbss::move_relocated_data_object(&compat_obj, &exported)?;
+        let scopes = libc_scopes(root)?;
+        crate::coldbss::move_relocated_data_object(&compat_obj, &exported_names(&scopes))?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -579,14 +580,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         //    exported binding matches (checked below).
         let so_final = release.join("libc.so.6");
         let so = tmp_name(&so_final);
-        let scopes = libc_scopes(root)?;
         let so_input = product.join("libc-so-input.a");
-        weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
-        // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
-        // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
-        // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
-        // With them the `so-only` entries of startup-state.list (getopt's state, D-X.226).
-        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported, root)?;
+        prepare_libc_so_input(root, &archive, &product, "", &so_input, &scopes)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -607,8 +602,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
-            run(Command::new(&cc)
+        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+            let mut c = Command::new(&cc);
+            c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
                 // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
                 // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
@@ -631,36 +627,16 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg(owner)
                 .arg("-lgcc")
                 .arg("-o")
-                .arg(out))
+                .arg(out);
+            let args = c.get_args().map(std::ffi::OsStr::to_os_string).collect();
+            run(&mut c)?;
+            Ok(args)
         };
-        link_libc(&owner_obj, &so, &[])?;
-        check_debug_reader_rodata(&so)?;
-        check_valgrind_string_names(&so)?;
-        check_rodata1_anchor(&so, rodata1_align)?;
-        check_read_only_segment(&so)?;
-        check_executable_segment(&so)?;
-        check_relocated_data(&so)?;
-        check_no_link_edge(&so)?;
-        check_no_static_unwinder(&so)?;
-        let symbolic = check_self_binding(&so)?;
-        println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
-        let native =check_native_exports(root, &so)?;
-        let compat_count = check_compat_exports(root, &so, "libc.so.6", &compat)?;
-        let objects = crate::compat_objects::check(root, &so)?;
-        println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
-        println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
-        let bound = check_binding(root, &so)?;
-        println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
-        let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
-        // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
-        // nodes: no versions.tsv rows.
-        let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
-        let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
-        let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
-        let versioned = check_version_sets(root, &so, "libc.so.6", &have, &own_nodes)?;
-        println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
-        let named = name_versioned_defaults(&so)?;
-        println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+        let args = link_libc(&owner_obj, &so, &[])?;
+        let checks = LibcSoChecks { rodata1_align, compat, have };
+        let native = check_libc_so(root, &so, &checks)?;
+        // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).
+        *relink.borrow_mut() = Some(LibcRelink { cc: cc.clone(), args, input: so_input.clone(), out: so.clone(), scopes, checks });
         // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.
         publish(&so, &so_final)?;
         // The opt-in's link-time interface (D-27.29): the same link with the three entries at the
@@ -754,6 +730,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     if want(Group::Ld) {
         run_ld(root, &cc, profile, layout)?;
         phases.mark("ld");
+        if layout == Layout::Traced && let Some(r) = relink.borrow().as_ref() {
+            relayout_libc_so(root, profile, r)?;
+            phases.mark("libc-dyn-layout");
+        }
     }
     if want(Group::Tools) {
         run_ldconfig(root, &cc, profile)?;
