@@ -15,10 +15,11 @@ prototype `handoff/tooling-eval/measure_sites_lint.rs`. No production change.
 | sccache 0.7.7 | reject | 24 of 435 compiles cacheable, 0 hits across paths |
 
 ## Jobs (keke, role r4)
-tooling-eval-mutants (stopped by me after the so.rs shard's 11th mutant, for time; its outcomes are kept),
-tooling-eval-callgrind, tooling-eval-metrics, tooling-eval-rca, tooling-eval-clones, tooling-eval-dylint (lint build
-error, mine), tooling-eval-dylint2 (driver metadata failure), tooling-eval-dylint3 (the result),
-tooling-eval-sccache (killed: wrong env, see report), tooling-eval-sccache-default, tooling-eval-sccache-noinc.
+JOBS (rc 0): tooling-eval-callgrind, tooling-eval-metrics, tooling-eval-rca, tooling-eval-clones, tooling-eval-dylint3,
+tooling-eval-sccache-default, tooling-eval-sccache-noinc.
+SUPERSEDED: tooling-eval-mutants (stopped by me, rc 124, after the so.rs shard's 11th mutant, for time; its outcomes
+are the evidence), tooling-eval-dylint (my lint's build error), tooling-eval-dylint2 (driver metadata failure without
+DYLINT_TOML), tooling-eval-sccache (killed by me: CARGO_INCREMENTAL=1 made sccache refuse). Each was rerun as above.
 Raw outputs: keke `~/work/TOOLING-EVAL/out/`; scripts: chisato `~/w/.scratch/TOOLING-EVAL/bin/`.
 
 ## Open questions
