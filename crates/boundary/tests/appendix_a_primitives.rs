@@ -1718,11 +1718,30 @@ fn k_wait_bitset() {
     assert_eq!(h.join().unwrap(), Ok(0));
 }
 
-/// Start a thread waiting on `word` (value 0) and wait until it is blocked in the kernel.
+/// Start a thread waiting on `word` (value 0) and return once it is blocked in the kernel: proc(5)
+/// `/proc/<pid>/task/<tid>/syscall` names the system call only while the thread is blocked in it
+/// (a fixed sleep cannot tell under load).
 fn parked_waiter(word: &'static AtomicU32) -> std::thread::JoinHandle<Result<i64, Errno>> {
-    let h = std::thread::spawn(move || K.futex(word, FUTEX_WAIT | PRIV, 0, FutexArg::Timeout(&ms(5000)), None, 0));
-    std::thread::sleep(Duration::from_millis(100));
-    h
+    // x86-64 `__NR_futex` (kernel UAPI).
+    const NR_FUTEX: &str = "202";
+    let id = std::sync::Arc::new(AtomicU32::new(0));
+    let set = id.clone();
+    let h = std::thread::spawn(move || {
+        set.store(K.gettid() as u32, Ordering::SeqCst);
+        K.futex(word, FUTEX_WAIT | PRIV, 0, FutexArg::Timeout(&ms(5000)), None, 0)
+    });
+    // Hang guard: an iteration budget, not a time limit.
+    for _ in 0..4000 {
+        let tid = id.load(Ordering::SeqCst);
+        if tid != 0 {
+            let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/syscall")).unwrap();
+            if s.split(' ').next() == Some(NR_FUTEX) {
+                return h;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the waiter thread never blocked in futex");
 }
 
 #[test]
