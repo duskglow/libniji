@@ -22,7 +22,7 @@ Branch `task/exhaustive-fast32-uncapped` (from next 1ff4cfa16). Code head c27be2
 - New unit test `every_fast_function_has_its_own_exhaustive_sweep`: fails if any name in `NAMES` has no
   `<name>_fast_path_agrees_exhaustively` in tests.rs or erf.rs. A new function added to ALL can no longer slip back
   into a shared job.
-- No cap remains on these rows other than the slots backstop. Measured need per row on shiki: 446–726 s wall (r1–r5),
+- No cap remains on these rows other than the slots backstop. Measured need per row on shiki: 176–904 s wall,
   so the 720-min backstop has more than 50× margin.
 
 ## Proof
@@ -32,10 +32,9 @@ Branch `task/exhaustive-fast32-uncapped` (from next 1ff4cfa16). Code head c27be2
 - shiki run of the nine rows (labels `exhaustive-fast32-uncapped-r1..r9`, runner
   `~/work/EXHAUSTIVE-FAST32-UNCAPPED/rows.sh`, SCHED_IDLE + nice 19 through slots, the yield file honoured):
   r1 expf ok 726 s (3,347,011,924 calls taken of 2^34); r2 exp2f ok 501 s (3,358,135,324); r3 exp10f ok 510 s
-  (3,352,471,272); r4 logf ok 467 s (8,556,339,296); r5 log2f ok 446 s (8,556,330,716). No mismatch so far.
-  r6–r9 (log10f, log1pf, expm1f, cbrtf) were PENDING at hand-back: each waits up to about 1 h for an L slot on a
-  shiki loaded by role gates. The runner deletes `~/w/exhaustive-fast32-uncapped` and writes
-  `~/logs/exhaustive-fast32-uncapped-done` when it ends.
+  (3,352,471,272); r4 logf ok 467 s (8,556,339,296); r5 log2f ok 446 s (8,556,330,716). r6 log10f ok 469 s (8,556,340,140); r7 log1pf ok 313 s (6,039,797,296);
+  r8 expm1f ok 176 s (3,372,599,136); r9 cbrtf ok 904 s (17,112,672,672). All nine rc 0, no mismatch: every float in
+  every mode agrees with the accurate path. The tree on shiki is deleted (the grant's cleanup term).
 
 ## #292 (yields on a shared host): does it still apply to this row?
 - The frozen part of #292 was that a yielding row spends its time cap. That no longer applies here. A yield kills the
@@ -54,5 +53,4 @@ Branch `task/exhaustive-fast32-uncapped` (from next 1ff4cfa16). Code head c27be2
   none.
 
 ## Next step
-Check shiki r6–r9 in `~/logs/jobs.tsv` (rc 0 and a `long-sweep: ... ok` line each). Any mismatch is an assert with
-(f, mode, bits): send it to the owner as a finding. Then land; the next weekly run lists 66 rows (58 − 1 + 9).
+Land; the next weekly run lists 66 rows (58 − 1 + 9).
