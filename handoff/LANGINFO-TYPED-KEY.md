@@ -40,6 +40,29 @@ memo-sites rows for `monetary.rs` and `lctime.rs` now name `langinfo`/`langinfo_
   keeps listing `.langinfo(` / `.langinfo_string(` calls outside the locale module.
 - `compile_fail` doctests run in `cargo test --doc` (the workspace test / CI train); the plants run them directly.
 
+Also changed: the localedef crate (`niji-locale`) gets `items::Items`, a reader of a compiled category file by item
+number over `Category::bytes()`, for its tests that compare its output with the reference item by item
+(`tests/reference.rs`, `tests/prog.rs`; call sites unchanged: rustc takes the trait method when the inherent one is
+not accessible). An independent oracle of the file format; the library route stays closed.
+
+## State at refresh (first session, 94 calls)
+
+Head `5ef6a0d9c` pushed. Role shiki:~/w/sh5 synced to it. Jobs started on that head (shiki):
+`langinfo-typed-key-precheck3` (kind test), `langinfo-typed-key-gate3`, `langinfo-typed-key-plants3`
+(`--dir /mnt/zram/claude/LANGINFO-TYPED-KEY/plants-3`), `langinfo-typed-key-counts3`.
+Baseline: `langinfo-typed-key-counts-base` (kind baseline, merge base 9c7cc445d, clean, rc 0); its table is
+saved at shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv` (the run`s own copy is overwritten by later runs).
+SUPERSEDED (for the hand-back): `langinfo-typed-key-precheck` (red: legacy named `locale::Tab`),
+`langinfo-typed-key-gate`/`-plants`/`-counts` (killed, older head), `langinfo-typed-key-precheck2` (red: localedef
+tests used `Category::item`), `langinfo-typed-key-gate2`/`-plants2`/`-counts2` (killed, older head).
+
 ## Next step
 
-None if the jobs are green. Jobs and numbers: the report.
+1. `ssh shiki ~/bin/jobwait langinfo-typed-key-precheck3 langinfo-typed-key-gate3 langinfo-typed-key-plants3 langinfo-typed-key-counts3`
+   (repeat on exit 3). Fix any red, commit, push, rerun the affected jobs.
+2. Counts: compare shiki `~/work/LANGINFO-TYPED-KEY/base-counters.tsv` with `~/w/sh5/target/niji/bench/counters.tsv`
+   (columns niji_instr, spread) for every cbench_locale and cbench_time row. Bar: no row worse. Paths touched per
+   call: `nl_langinfo` (table, decode, slow), strftime/strptime `Time` view reads, strfmon `Conventions::of`.
+3. Write `handoff/reports/LANGINFO-TYPED-KEY.json`, push, `ops handback-check LANGINFO-TYPED-KEY --head <sha> --jobs
+   "<labels>"`, hand back with JOBS: shiki:langinfo-typed-key-gate3, shiki:langinfo-typed-key-plants3,
+   shiki:langinfo-typed-key-counts3 (and the baseline).
