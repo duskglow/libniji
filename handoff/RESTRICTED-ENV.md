@@ -15,8 +15,20 @@ Report: `handoff/reports/RESTRICTED-ENV.json`. Decision: D-X.240 (records/decisi
   permissive), `systemd-system-service.txt` (`systemd_profile.py` over `systemd-analyze syscall-filter`, systemd
   255), `docker-default.expected` (known calls with cause and decision).
 - `conformance/run.sh`: `CONF_SANDBOX` prefix for every run (static; dynamic on reference and libniji).
-- Standing tier `crates/core/tests/sandbox_products.rs` (no section: every libc change selects it): 18 static + 5
-  dynamic conformance programs under both profiles in kill mode; on failure reruns in log mode and names the calls.
+- Standing tier `crates/products/tests/image/sandbox_products.rs`, module `sandbox_products` of the products `image`
+  area binary (PRODUCTS-AREA-BINARIES, coordinator note #4419; `image`, not `system`: no privilege needed): 18 static
+  + 5 dynamic conformance programs under both profiles in kill mode; on failure reruns in log mode and names the calls.
+- Selection (leg 2 finding, fixed): the leg-1 claim "no section, so every libc change selects it" was false. The
+  direct tier (the default gate) drops the "carries no section" rule, so the tier ran only for its own files or a crate
+  root. `affected --list --files crates/boundary/src/heap.rs` / `crates/rt/src/heap.rs` showed only the layout tests.
+  Fix in `xtask/src/affected.rs`: `IMAGE_WIDE_TESTS` (the tier), selected by rule 9 with `LAYOUT_TESTS` for every
+  change that reaches `libc.a`. It is a list of its own, so plants and `run_selects_layout` keep meaning layout
+  measurement only. A `TOOL_REACH` row covers `tools/sandbox/profiles/*`: a profile change selects the tier (before,
+  those files counted as docs with no tests). Checked on keke: boundary/rt heap.rs, core lib.rs, ld map.rs, csys
+  barrier.S and both profile files select it; boundary ld.rs (ld.so only) and docs do not.
+- Cost: in gate-3 the two tests took 33.3 s and 25.8 s, with plants loading the host. In gate-2 the whole
+  `test -p niji` step, tier included, took 18.9 s. This is now paid by every gate that reaches libc.a; it is the
+  coverage the brief asked for.
 
 ## Inventory (job restricted-env-inventory, log mode; the whole conformance suite, 167 programs; every workload of
 ## validation/wl_workloads.sh on the static and dynamic kits of 1ff4cfa16 and the glibc kit)
@@ -43,36 +55,28 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
    analyze.py, lab paths, not in the tree).
 4. `crates/core/tests/oracle/enosys_trap.c` could become a profile for seccomp_run (one launcher).
 5. Stock comparison used the host glibc 2.39 (no 2.41 root found on keke).
+6. Loader-only code (boundary's `ld` feature, built into ld.so only) does not select the tier, by the same rule 9
+   limit as the layout tests. The tier's 5 dynamic programs would see a new loader call, but only when something else
+   selects the tier. A "reaches a product" rule (libc.so.6/ld.so) would close the gap: follow-up brief.
 
-## Jobs (keke; code head 987817573, later commits only handoff/)
+## Jobs (keke; code head bb7c97593, later commits only handoff/)
 
-- restricted-env-gate-2 (direct gate, `affected --run`), restricted-env-plants-2 (handoff/RESTRICTED-ENV/plants.txt, 3
-  plants), restricted-env-precheck-final (`precheck --jobs --head`); restricted-env-inventory (the inventory above,
-  with the final profiles and the launcher before `expect` support; its log mode is otherwise unchanged).
-- SUPERSEDED: restricted-env-gate (green, before the failure-message fix), restricted-env-plants (2 CAUGHT,
-  expect-ignored WARN-NO-MSG: the message named no expected call, fixed in 987817573), restricted-env-tier (wrong
-  package name), restricted-env-tier2 (s25_mqueue's unshare wrapper; dropped from the tier), restricted-env-precheck
-  (red: test notes, fixed), restricted-env-precheck2 (partial), restricted-env-profiles/-profiles2 (Docker JSON fetch),
-  restricted-env-so (products build).
+- restricted-env-gate-4 (direct gate on bb7c97593), restricted-env-plants-3 (handoff/RESTRICTED-ENV/plants.txt, 5
+  plants, all 5 CAUGHT, on 2212baff6; bb7c97593 changes only a unit test's assertion, none of the planted lines),
+  restricted-env-precheck-3 (green on 2212baff6; no final precheck: wall-time limit, gate-4 PENDING at hand-back),
+  restricted-env-inventory (leg 1, the inventory above).
+- SUPERSEDED: restricted-env-gate-3 (one red: `affected::tests::csys_change_is_full` assumed rule 9 names only the
+  layout tests; fixed in bb7c97593; everything else green, the tier included), restricted-env-gate-2 /
+  restricted-env-plants-2 / restricted-env-precheck-final (leg 1, before the move); the leg-1 list: restricted-env-gate,
+  -plants, -tier, -tier2, -precheck, -precheck2, -profiles, -profiles2, -so.
 
-## Exact next step (COORDINATOR NOTE alert #4419, 16:10Z, arrived after gate-2/plants-2)
+## Exact next step
 
-Move `crates/core/tests/sandbox_products.rs` into a products area binary as a module, not a binary of its own
-(PRODUCTS-AREA-BINARIES, D-X.218; the branch already has the areas image, math, system, text; no runtime area).
-1. Pick the area: `system` is nextest's privileged group (namespaces, one at a time); the tier needs no privilege,
-   so `image` (start-up products) is the likelier fit: read its main.rs doc and `xtask/src/products_area.rs`.
-2. `git mv` it to `crates/products/tests/<area>/sandbox_products.rs`, add `mod sandbox_products;` to the area's
-   main.rs (and its doc list), and change its support paths to `#[path = "../../../core/tests/support/..."]`;
-   `root()` becomes `CARGO_MANIFEST_DIR/../..` still (crates/products). Register the module in products_area.rs if
-   it maps modules.
-3. CHECK the point of the tier survives: `cargo xtask affected --list --files crates/rt/src/heap.rs` (and a
-   crates/core/src file) must still select it. If an area module is not selected for every libc change, keep the
-   own binary and say why on a TESTS: line (the note allows that).
-4. Update paths in: D-X.240 `tests`, tools/sandbox/README.md, docker-default.expected comment, plants file cmds
-   (`cargo test -p niji-products --test <area> sandbox_products::`... per the area's naming).
-5. Jobs: precheck, gate-3, plants-3 (same plants file), precheck-final-2 with --jobs/--head; handback-check.
+Nothing in this story. If gate-4 or precheck-final-2 was still running at hand-back, the dispatcher checks them.
+Next, the follow-up briefs above, starting with the get_mempolicy ruling (item 1).
 
 ## Not to redo
 
 The Docker JSON fetch (keke:/dev/shm/claude/RESTRICTED-ENV/profiles2/src/), the inventory
-(keke:/dev/shm/claude/RESTRICTED-ENV/inv1/summary.txt).
+(keke:/dev/shm/claude/RESTRICTED-ENV/inv1/summary.txt), the move into the `image` area and the selection check
+(keke:/dev/shm/claude/RESTRICTED-ENV/sel/).
