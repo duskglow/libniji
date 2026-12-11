@@ -3995,9 +3995,7 @@ niji_machine_strcmp:
 	orl $1, %eax
 	ret
 .Lstrcmp_rescan:
-	lock incq niji_machine_strcmp_rescans(%rip)
-	incq %rax
-	jmp .Lstrcmp_top
+	jmp niji_machine_strcmp_rescan
 	/* strcmp's AVX2 first block (TIMING-COV-STRCMP-SHORT-AVX2): the entry's branch target, see
 	 * niji_machine_strcmp. */
 	.p2align 4
@@ -4348,9 +4346,7 @@ niji_machine_strcmp:
 	orl $1, %eax
 	ret
 .Lstrcmp_v_rescan:
-	lock incq niji_machine_strcmp_rescans(%rip)
-	incq %rax
-	jmp .Lstrcmp_v_top
+	jmp niji_machine_strcmp_v_rescan
 	.size niji_machine_strcmp, .-niji_machine_strcmp
 	/* VALGRIND-STRING-REDIRECT: the entry names share the kernel's size (memcheck passes over a
 	 * function symbol of size 0, and `strcmp` went unreplaced). */
@@ -4359,6 +4355,26 @@ niji_machine_strcmp:
 	.size strcmp, .-strcmp
 #endif
 	.section .text.niji_machine_strcmp_rescan_count,"ax",@progbits
+
+/* The rescan's count, outside the kernel's text: the start-up data set takes every RIP-relative
+ * operand of a start-up function, and this counter is written only when a writer races a call,
+ * never at start (D-X.231). Each stub counts and resumes the scan where the kernel's rescan
+ * label did. */
+	.type niji_machine_strcmp_rescan, @function
+	.p2align 4
+niji_machine_strcmp_rescan:
+	lock incq niji_machine_strcmp_rescans(%rip)
+	incq %rax
+	jmp .Lstrcmp_top
+	.size niji_machine_strcmp_rescan, .-niji_machine_strcmp_rescan
+
+	.type niji_machine_strcmp_v_rescan, @function
+	.p2align 4
+niji_machine_strcmp_v_rescan:
+	lock incq niji_machine_strcmp_rescans(%rip)
+	incq %rax
+	jmp .Lstrcmp_v_top
+	.size niji_machine_strcmp_v_rescan, .-niji_machine_strcmp_v_rescan
 
 /* uint64_t niji_machine_strcmp_rescan_count(void): how often niji_machine_strcmp found the
  * bytes at its index changed by a writer and scanned on (the selftest reads it). */

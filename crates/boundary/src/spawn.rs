@@ -46,7 +46,6 @@ use niji_kernel::sys::{Disposition, Sys};
 use niji_kernel::uapi::{KSigAction, SigSet, MAP_ANONYMOUS, MAP_PRIVATE, MAP_SHARED, MAP_STACK, O_CLOEXEC, O_RDONLY, O_RDWR, PROT_READ, PROT_WRITE, RLIMIT_NOFILE, SIGCHLD, SIGINT, SIGKILL, SIGQUIT};
 use niji_legacy::spawn_compat::CFileActions;
 use niji_rt::futex::Scope;
-use niji_rt::sync::RawMutex;
 
 use crate::raw::{self, Spawned};
 use crate::sys::{CSys, CP};
@@ -483,7 +482,7 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
 // ------------------------------------------------------------------------------ system (§18.7)
 
 /// Serializes `system`'s shared state.
-static SHELL_LOCK: RawMutex = RawMutex::new();
+static SHELL_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
 /// Threads inside `system`.
 static SHELL_USERS: AtomicUsize = AtomicUsize::new(0);
 /// The saved `SIGINT` and `SIGQUIT` actions (handler, flags, restorer, mask each).
@@ -591,7 +590,7 @@ fn wait_shell(pid: i32) -> KResult<i32> {
 // ------------------------------------------------------------------------------ popen, pclose (§18.7)
 
 /// The popen list: nodes of four words (stream, PID, descriptor, next).
-static POPEN_LOCK: RawMutex = RawMutex::new();
+static POPEN_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_SPAWN);
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
