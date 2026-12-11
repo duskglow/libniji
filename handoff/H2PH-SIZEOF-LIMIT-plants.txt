@@ -1,3 +1,5 @@
 # H2PH-SIZEOF-LIMIT plants: a constant whose expansion holds sizeof is an h2ph limit (NOTE), a differing plain constant
 # is still a FAIL (header_checks/h2ph.py h2ph_limit, verdicts; its --self-test).
 h2ph-sizeof-rule-removed | spec/tools/header_checks/h2ph.py | lit:    return "'\\" in expansion or re.search(r"\bsizeof\b", expansion) is not None ==>     return "'\\" in expansion | python3 spec/tools/header_checks/h2ph.py --self-test | msg:FAIL h2ph self-test: c_constants
+# cargo xtask plants results (1 plants: 1 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# h2ph-sizeof-rule-removed: CAUGHT, caught by no test the log names
