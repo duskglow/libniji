@@ -1,6 +1,6 @@
 {"task": "LAYOUT-DYN-TRACE", "model": "opus", "tokens": null,
  "result": "libc.so.6 laid out from libc's list plus a dynamic trace at build (empty dynamic main and a tool probe under libniji's loader): 62 dynamic-only keys added, hot group 0x20000-0xbfffe holds its 527-member plan and every traced function (build check); libc.a unchanged; gate, plants and counts queued on keke at hand-back",
- "branch": "task/layout-dyn-trace", "head": "dd554c324",
+ "branch": "task/layout-dyn-trace", "head": "4f863754a",
  "gate": null,
  "accepted_first_attempt": null,
  "rulings": [],
@@ -11,11 +11,11 @@
  ],
  "refused": [],
  "impact": [
-   {"kind": "faults", "what": "dynamic start-up page faults, 18-program table (median of 11, ASLR off, loader proved): job layout-dyn-trace-counts2 pending at hand-back", "before": null, "after": null, "unit": "faults", "measured": false},
+   {"kind": "faults", "what": "dynamic start-up page faults, 18-program table (median of 11, ASLR off, loader proved): job layout-dyn-trace-counts3 pending at hand-back", "before": null, "after": null, "unit": "faults", "measured": false},
    {"kind": "cost", "what": "cargo xtask so steps on keke (other load): trace-at-build-ldso 21.2 -> 35.9 s plus new libc-dyn-layout 11.4 s; trace-at-build 87.5 -> 73.9 s (no added work); still far under the pre-INT3 trace-at-build of 419.5 s", "before": 108.7, "after": 121.2, "unit": "s (trace-at-build + trace-at-build-ldso + libc-dyn-layout)", "measured": true},
-   {"kind": "coverage", "what": "build check: the published libc.so.6 holds its plan and every traced function; unit test cases and 6 plants (results pending)", "before": null, "after": null, "unit": null, "measured": false}
+   {"kind": "coverage", "what": "build check: the published libc.so.6 holds its plan and every traced function; plan order checked between list keys (a first plants run found members of one key, names differing only in .llvm.<hash>, ordered either way); unit cases and 7 plants (results pending)", "before": null, "after": null, "unit": null, "measured": false}
  ],
  "improvement": "trial builds on a congested host cost a leg each: a `bash -n` of edited scripts before syncing would have saved one build",
  "next_step": "jobwait the three jobs; counts bar (no row worse, dynamic faults fall) into the release note and impact; plants results into handoff/LAYOUT-DYN-TRACE-plants.txt; precheck",
  "report_file": "handoff/LAYOUT-DYN-TRACE.md",
- "jobs": [{"host": "keke", "label": "layout-dyn-trace-gate"}, {"host": "keke", "label": "layout-dyn-trace-plants"}, {"host": "keke", "label": "layout-dyn-trace-counts2"}]}
+ "jobs": [{"host": "keke", "label": "layout-dyn-trace-gate2"}, {"host": "keke", "label": "layout-dyn-trace-plants2"}, {"host": "keke", "label": "layout-dyn-trace-counts3"}]}
