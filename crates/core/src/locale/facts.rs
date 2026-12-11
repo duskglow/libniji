@@ -8,8 +8,9 @@
 //! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables) ([`At`]):
 //!   an interned locale's in a [`Cell`] beside its tables that the first reader fills, once per
 //!   distinct locale (a racing second reader stores the same words); the built-in locales' are
-//!   constants in their read-only tables (a test checks them against the derivation). It is first-use data: `setlocale` derives nothing, and the start-up `"C"`
-//!   objects only point at it, so it adds nothing to the start-up text or written data.
+//!   constants in their read-only tables (a test checks them against the derivation). It is
+//!   first-use data: `setlocale` derives nothing, and the start-up `"C"` objects only point at it,
+//!   so it adds nothing to the start-up text or written data.
 //!
 //! Readers outside the `niji` crate get these facts, never the raw items:
 //! [`Locale::item`](super::Locale::item) and [`Locale::string`](super::Locale::string) are
@@ -44,7 +45,7 @@ impl Numeric {
     }
 }
 
-/// `LC_TIME`'s facts that `strftime` and `strptime` used to derive on every call.
+/// `LC_TIME`'s facts that `strftime` and `strptime` read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimeFacts {
     /// The encoding of the category's strings (`_NL_TIME_CODESET`), `None` when it is not a
@@ -58,7 +59,7 @@ pub struct TimeFacts {
 
 /// A locale's facts kept with its item tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Facts {
+pub(crate) struct Facts {
     /// `_NL_NUMERIC_DECIMAL_POINT_WC`'s word, `None` when the item is not a word.
     pub(super) wradix: Option<u32>,
     /// `_NL_NUMERIC_THOUSANDS_SEP_WC`'s word, 0 when the item is not one (or there is none).
@@ -99,7 +100,7 @@ const FILLED: u32 = 1 << 5;
 /// A locale's [`Facts`], filled at the first read: the two words, then the bits that say it is
 /// filled (release; a reader acquires them before it reads the words).
 #[derive(Debug)]
-pub struct Cell {
+pub(crate) struct Cell {
     /// `wradix` (0 when not a word) in the low half, `wthousands` in the high half.
     words: AtomicU64,
     bits: AtomicU32,
@@ -132,7 +133,7 @@ impl Cell {
 /// Where a locale's [`Facts`] are: packed constants (the built-in tables stay read-only, as
 /// start-up reads them) or an interned locale's [`Cell`].
 #[derive(Clone, Copy, Debug)]
-pub enum At {
+pub(crate) enum At {
     /// The words and bits of [`Cell`], filled.
     Known(u64, u32),
     /// A cell the first reader fills.

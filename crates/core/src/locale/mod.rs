@@ -136,10 +136,14 @@ pub struct Locale {
     tables: Option<&'static Tables>,
 }
 
-/// The item tables of a locale's twelve categories, by [`Cat::index`], and the facts derived
-/// from them ([`facts::At`]).
+/// A locale's item tables and the facts derived from them.
 #[derive(Debug)]
-pub struct Tables(pub(crate) [Tab; 12], pub(crate) facts::At);
+pub struct Tables {
+    /// The item tables, by [`Cat::index`].
+    pub(crate) cats: [Tab; 12],
+    /// The facts derived from them.
+    pub(crate) facts: facts::At,
+}
 
 /// The built-in `"C"` locale's item tables.
 pub(crate) const C_CATS: [Tab; 12] = [
@@ -155,8 +159,8 @@ pub(crate) const C_UTF8_CATS: [Tab; 12] = [
     Tab::Packed(&builtin_items::C_UTF8_9), Tab::Packed(&builtin_items::C_UTF8_10), Tab::Packed(&builtin_items::C_UTF8_11), Tab::Packed(&builtin_items::C_UTF8_12),
 ];
 
-static C_SET: Tables = Tables(C_CATS, facts::At::known(facts::Facts::C));
-static C_UTF8_SET: Tables = Tables(C_UTF8_CATS, facts::At::known(facts::Facts::C_UTF8));
+static C_SET: Tables = Tables { cats: C_CATS, facts: facts::At::known(facts::Facts::C) };
+static C_UTF8_SET: Tables = Tables { cats: C_UTF8_CATS, facts: facts::At::known(facts::Facts::C_UTF8) };
 
 /// The index of the first NUL in `b` (`b.len()` if none): eight bytes at a time, as the names
 /// of `strftime` are a handful of bytes each (LV-4). The lowest flagged byte of the word test is
@@ -300,7 +304,7 @@ impl Locale {
     /// The category's item table, if the locale has them (built-in, or after [`view::LocaleView::new`]).
     #[inline]
     pub fn table(&self, cat: Cat) -> Option<Tab> {
-        self.tables?.0.get(cat.index()).copied()
+        self.tables?.cats.get(cat.index()).copied()
     }
 
     /// [`Locale::item`] read from the category itself, per call: what the item tables are
@@ -358,7 +362,7 @@ impl Locale {
     #[inline]
     fn facts(&self) -> facts::Facts {
         match self.tables {
-            Some(t) => t.1.get(self),
+            Some(t) => t.facts.get(self),
             None => facts::Facts::derive(self),
         }
     }
