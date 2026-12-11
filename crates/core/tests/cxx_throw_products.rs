@@ -219,3 +219,13 @@ fn static_c_pthread_once_alone_runs() {
         assert_eq!(link_and_run("once_alone.c", "cc", extra), "runs=1 rc=0,0\n", "{extra:?}");
     }
 }
+
+/// spec §22.3 (s22_3_c_4: a cleanup frame's unwind continues through `__pthread_unwind_next`),
+/// §22.4, §20 `pthread_sigmask`; D-22.16: a static program that references these names only
+/// weakly finds every one of them, though libc.a's members are split (D-X.242).
+#[test]
+fn static_weak_references_find_the_thread_names() {
+    for extra in [&[][..], &["-Wl,--gc-sections"][..]] {
+        assert_eq!(link_and_run("weak_names.c", "cc", extra), "weak names resolved=4\n", "{extra:?}");
+    }
+}

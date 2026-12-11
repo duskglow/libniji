@@ -371,6 +371,19 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 #[used]
 static NIJI_LINK_EDGE_PTHREAD_ONCE: extern "C" fn(usize, usize) -> i32 = crate::ffi::niji_machine_once;
 
+/// Names a static program may reference only weakly, which every static link takes (D-22.16,
+/// D-X.242: libc.a's split members leave a weak reference unresolved unless a strong one pulls the
+/// member): the compiler runtime's lock and signal-mask calls, and `__pthread_unwind_next`, which
+/// a `pthread_cleanup_push` frame calls when a cancellation or exit unwinds it.
+#[cfg(any(feature = "runtime", not(feature = "libresolv")))]
+#[used]
+static NIJI_LINK_EDGE_WEAK_NAMES: (
+    extern "C" fn(*mut __pthread_unwind_buf_t) -> !,
+    extern "C" fn(*mut pthread_mutex_t) -> c_int,
+    extern "C" fn(*mut pthread_mutex_t) -> c_int,
+    extern "C" fn(c_int, Option<&sigset_t>, Option<&mut sigset_t>) -> c_int,
+) = (__pthread_unwind_next, pthread_mutex_lock, pthread_mutex_unlock, crate::posix::s20_signals::pthread_sigmask);
+
 export! { "GLIBC_2.34";
 pub extern "C" fn pthread_key_create(key: Option<&mut pthread_key_t>, destructor: usize) -> c_int {
     ret::errnum_store(key, pthread::key_create(destructor))
