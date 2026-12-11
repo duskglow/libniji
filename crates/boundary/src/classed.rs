@@ -102,7 +102,7 @@ pub fn live_page() -> u32 {
 /// function of that name made every one of them (the `SwapOps` trait methods too) a user of
 /// fold.S and escalated a change to fold.S or scan.S to FULL.
 pub fn page0_addr() -> usize {
-    core::ptr::from_ref(&ffi::niji_classed_page0).addr()
+    (&raw const ffi::niji_classed_page0).addr()
 }
 
 /// The pagemap guard: `true` when neither entry shows a present page that is no longer a file
