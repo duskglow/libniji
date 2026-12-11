@@ -14,25 +14,30 @@ Design and earlier numbers: handoff/STATIC-DATA-BIN-ROOM-2.md and handoff/STATIC
   lock with it, but `getenv_into` takes it for the first localtime_r's TZ read. It now sits in the first-call
   cluster beside setenv's table (1fdb46082), with a plant (`env-lock-first-call`).
 * keke: clippy and `cargo xtask static` clean on the inherited head (3c88c37ff).
+* Merged origin/next (coordinator, #10861; c01891ba9): next's getopt `so-only` entries (D-X.226) met this chain's
+  reason column (D-X.231) in startup-state.list and coldbss.rs's parser. Both kept: the parser carries the so-only
+  flag and still refuses a start-tier entry without a reason, so the getopt entries and next's so-only test
+  fixtures name theirs; `locale::PERM_*` stay in the first-call tier.
 
 ## Jobs (keke)
 
-* `static-data-bin-room-3-gate2`: `affected --run`, base origin/next.
-* `static-data-bin-room-3-plants2`: handoff/STATIC-DATA-BIN-ROOM-3-plants.txt, 7 plants (the six fork::USED plants,
+* `static-data-bin-room-3-gate3`: `affected --run`, base origin/next.
+* `static-data-bin-room-3-plants3`: handoff/STATIC-DATA-BIN-ROOM-3-plants.txt, 7 plants (the six fork::USED plants,
   plus the ENV_LOCK entry).
-* `static-data-bin-room-3-counts2`: after gate2, `cargo xtask so` + `init_data_clusters_hold_at_every_text_phase`,
+* `static-data-bin-room-3-counts3`: after gate3, `cargo xtask so` + `init_data_clusters_hold_at_every_text_phase`,
   fast then release; logs ~/work/STATIC-DATA-BIN-ROOM-3/{so,clusters}-{fast,release}.log.
 * Superseded: `static-data-bin-room-3-gate` (3c88c37ff: the ENV_LOCK failure above; killed once found),
-  `static-data-bin-room-3-plants` (3c88c37ff: 6 of 6 CAUGHT), `static-data-bin-room-3-counts` (killed with it).
+  `static-data-bin-room-3-plants` (3c88c37ff: 6 of 6 CAUGHT), `static-data-bin-room-3-counts` (killed with it); `static-data-bin-room-3-gate2`, `-plants2`, `-counts2`
+  (2a95a5e5a, before the merge: killed when the branch had to take next).
 
 ## Numbers
 
 Before (ddc39b6bb, STATIC-DATA-BIN-ROOM-2's run 1, not re-measured on current next): fast `.data1+.bss` bin 12,168 of
 12,288 bytes (headroom 120), `.data1` 12,208 (headroom 80); FORK_BOUND 5.
-After (`static-data-bin-room-2-counts3` on e002402f8, code-identical to this head but for the first-call
+After (`static-data-bin-room-2-counts3` on e002402f8, the pre-merge code but for the first-call
 ENV_LOCK entry, which is in `.lbss` outside the bin): bin 11,728 (headroom 560), `.data1` 11,760 (headroom 528), in
 both fast and release; the fork child 5 faults at every data phase in both profiles (at its ratchet).
-`static-data-bin-room-3-counts2` re-measures them on the final head.
+`static-data-bin-room-3-counts3` re-measures them on the merged head (getopt's state is `so-only`: outside libc.a's bin).
 
 ## Open / not covered
 
@@ -47,6 +52,6 @@ editing plan/07-decisions/x-implementation-decisions.md (train-generated; record
 
 ## Exact next step
 
-None in this story once gate2, plants2 and counts2 are green. If gate2 is red, read
-~/logs/static-data-bin-room-3-gate2.log on keke (`grep -n FAIL`) and fix the named test; if counts2 differs from
+None in this story once gate3, plants3 and counts3 are green. If gate3 is red, read
+~/logs/static-data-bin-room-3-gate3.log on keke (`grep -n FAIL`) and fix the named test; if counts3 differs from
 the numbers above, record it here and in the report.
