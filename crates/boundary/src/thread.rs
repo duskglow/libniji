@@ -245,9 +245,9 @@ pub(crate) fn init_initial(static_program: bool) {
     // so do the library's own allocations unless they are routed (ruling #7583).
     crate::heap::DEBUG.clear_foreign();
     crate::heap::open_own_fast();
-    // The thread mode (`niji_rt::thread::mode`) starts alone exactly when no thread
-    // exists yet (D-22.38), here where the runtime takes the initial thread (it then creates every thread).
-    niji_rt::thread::mode::start(SINGLE_THREADED.load(Acquire) != 0);
+    // The thread mode starts alone here, where the runtime takes the initial thread (it then
+    // creates every thread), unless one was created already (D-22.38).
+    niji_rt::thread::mode::start();
     LIVE.store(1, Release);
     register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
     list_insert(d);
@@ -293,14 +293,6 @@ fn addr_of<T>(r: &T) -> usize {
 }
 
 // ------------------------------------------------------------------------------ descriptors
-
-/// Whether the calling thread is certainly the process's only thread: libniji started the
-/// process (so it creates every thread) and none has been created (`__libc_single_threaded`,
-/// cleared by the first creation, the library's own service threads included). Locks that only
-/// serialise threads may then be skipped. In a process another C library started, never.
-pub(crate) fn alone() -> bool {
-    owned() && SINGLE_THREADED.load(Acquire) != 0
-}
 
 /// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
 /// caller (`clone(3)` with `CLONE_VM`, not suspended by `CLONE_VFORK`): from here on the mutex
@@ -920,7 +912,7 @@ pub(crate) fn each(mut f: impl FnMut(&'static Thread)) {
 /// process that certainly has one thread, without the lock. The locale's per-thread ctype words
 /// (D-5.5).
 pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
-    if alone() {
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
         return f();
     }
     let _g = LIST.lock(&CSys);
@@ -933,7 +925,7 @@ pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
 /// Out of line: its `publish_global` instance is a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
 #[inline(never)]
 pub(crate) fn each_block(mut f: impl FnMut(&'static niji_rt::tls::ThreadBlock)) {
-    if alone() {
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
         return f(words());
     }
     let _g = LIST.lock(&CSys);

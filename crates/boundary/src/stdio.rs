@@ -352,9 +352,9 @@ pub enum Locking {
 /// Run `f` on the stream `fp`, with its lock held as `how` says.
 pub fn with<T>(fp: usize, how: Locking, f: impl FnOnce(&Glue, &'static [AtomicUsize], &mut Ext) -> T) -> KResult<T> {
     let (file, lock, ext) = parts(fp)?;
-    // The only thread needs no stream lock (`thread::alone`): its own `flockfile` is recursive.
+    // The only thread (the mode `Alone`) needs no stream lock: its own `flockfile` is recursive.
     // STDIO-6: the thread id only when the lock is taken.
-    let take = how == Locking::Locked && !sc::by_caller(file) && !crate::thread::alone();
+    let take = how == Locking::Locked && !sc::by_caller(file) && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_));
     let me = if take { Glue.tid() } else { 0 };
     if take {
         lock.lock(&CSys, me);
@@ -392,8 +392,8 @@ fn put_front_ext(fp: usize, how: Locking, data: &[u8]) -> (Front, usize) {
     if !Glue.record(fp, ext) {
         return (Front::General, 0);
     }
-    // `alone` first: in a process with one thread the flags word is not loaded at all.
-    if how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file) {
+    // The mode first: in a process with one thread the flags word is not loaded at all.
+    if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
         let done = sc::put_front(&Glue, file, tb::stream_ext_at(ext), data, p);
         return (if done { Front::Done } else { Front::General }, ext);
     }
@@ -910,7 +910,7 @@ fn read_front_ext(fp: usize, how: Locking) -> Result<u8, (ReadFront, usize)> {
     // trusted as the refill that opened it left it (seal, bounds and orientation checked there,
     // the window bounded by the buffer and kept closed on any stream not byte-oriented): one
     // byte, `_IO_read_ptr` advanced, as header-inline `getc` does.
-    if how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file) {
+    if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
         let b = tb::window_byte(p);
         sc::set_read_ptr(file, p.wrapping_add(1));
         return Ok(b);
@@ -934,7 +934,7 @@ fn getc_refill(fp: usize, how: Locking) -> KResult<Option<u8>> {
     if !Glue.record(fp, ext) {
         return getc_general(fp, how);
     }
-    if how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file) {
+    if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
         if let Some(r) = sc::refill(&Glue, file, tb::stream_ext_at(ext)) {
             return r;
         }
@@ -1011,7 +1011,7 @@ pub fn putc_c(fp: usize, how: Locking, c: i32) -> core::ffi::c_int {
     // PERF-STDIO-UNLOCKED-TRIM (owner #1654): no null or alignment test of the caller's `fp`.
     let file = tb::file_words_trusted(fp);
     if let Some(p) = sc::window_room(file, 1)
-        && (how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file)) {
+        && (how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
             tb::window_set_byte(p, b);
             sc::set_write_ptr(file, p.wrapping_add(1));
             return core::ffi::c_int::from(b);
@@ -1136,7 +1136,7 @@ fn window_front<R>(fp: usize, how: Locking, f: impl FnOnce(&'static [AtomicUsize
     if !Glue.record(fp, ext) {
         return Err(Front::General);
     }
-    if how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file) {
+    if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
         return f(file, tb::stream_ext_at(ext), p).ok_or(Front::General);
     }
     Err(Front::Locked)
@@ -1290,7 +1290,7 @@ fn puts_front(fp: usize, s: &[u8]) -> u8 {
     let Some(file) = tb::file_words(fp) else { return 0 };
     let Some(p) = sc::window_room(file, s.len().saturating_add(1)) else { return 0 };
     let ext = sc::ext_word(file);
-    if !Glue.record(fp, ext) || !(crate::thread::alone() || sc::by_caller(file)) {
+    if !Glue.record(fp, ext) || !(matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
         return 0;
     }
     let x = tb::stream_ext_at(ext);
@@ -1342,7 +1342,7 @@ fn delim_front(fp: usize, line: usize, cap: usize, d: u8) -> Result<usize, Delim
     if !Glue.record(fp, ext) {
         return Err(DelimMiss::General);
     }
-    if crate::thread::alone() || sc::by_caller(file) {
+    if matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
         return sc::getdelim_front(&Glue, file, tb::stream_ext_at(ext), p, (line, cap), d, true).map_err(|m| if m.0 > 0 { DelimMiss::Missed(m.0) } else { DelimMiss::General });
     }
     Err(DelimMiss::Locked)
@@ -1414,7 +1414,7 @@ pub fn fread(out: KResult<&mut [u8]>, fp: usize, how: Locking) -> niji::stream::
     if !Glue.record(fp, ext) {
         return fread_slow(out, fp, how, Front::General);
     }
-    if how != Locking::Unlocked && !crate::thread::alone() && !sc::by_caller(file) {
+    if how != Locking::Unlocked && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) && !sc::by_caller(file) {
         // With nothing in the window the locked front path cannot apply: straight to `with`.
         return fread_slow(out, fp, how, if room.is_some() { Front::Locked } else { Front::General });
     }
@@ -1578,14 +1578,14 @@ fn whence(w: i32) -> KResult<niji::stream::Whence> {
 
 /// FTELL-BOUNDARY: the words and record of a stream an operation may use right away, with none
 /// of [`with`]'s plumbing: set up (its record sealed to `fp`, as [`parts`] checks) and needing no
-/// lock (the only thread, or the caller locks, as [`with`] decides; `alone` first, so a process
+/// lock (the only thread, or the caller locks, as [`with`] decides; the mode first, so a process
 /// with one thread does not load the flags word). `None`: a standard stream's first use, a
 /// bad `FILE`, or a lock to take; the caller goes [`with`]'s way.
 #[inline(always)]
 fn front_parts(fp: usize) -> Option<(&'static [AtomicUsize], &'static mut Ext)> {
     let file = tb::file_words(fp)?;
     let ext = sc::ext_word(file);
-    if !Glue.record(fp, ext) || !(crate::thread::alone() || sc::by_caller(file)) {
+    if !Glue.record(fp, ext) || !(matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
         return None;
     }
     Some((file, tb::stream_ext_at(ext)))
@@ -1954,7 +1954,7 @@ pub fn getwc(fp: usize, how: Locking) -> KResult<Option<u32>> {
 pub fn getwc_c(fp: usize, how: Locking) -> u32 {
     if let Some(file) = tb::file_words(fp) {
         let ext = sc::ext_word(file);
-        if Glue.record(fp, ext) && (how == Locking::Unlocked || crate::thread::alone() || sc::by_caller(file))
+        if Glue.record(fp, ext) && (how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file))
             && let Some(c) = sc::getwc_front(&Glue, file, tb::stream_ext_at(ext)) {
                 return c;
             }

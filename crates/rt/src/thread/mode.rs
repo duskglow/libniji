@@ -5,7 +5,11 @@
 //! one private byte, owned here: set when the runtime takes the initial thread of a process it
 //! started (so it creates every thread), cleared for good before the first thread or task that
 //! shares the memory is created (`pthread_create`, `clone` with `CLONE_VM`). A fork child keeps
-//! its parent's value. Nothing outside this module reads the byte (the `mode-reads` static check).
+//! its parent's value: the child of a threaded parent stays shared, though it has one thread
+//! (D-22.38: its inherited lock words may be held for threads that do not exist there, and the
+//! plain forms' proof is that no other thread ever existed). Nothing outside this module reads
+//! the byte (the `mode-reads` static check); `__libc_single_threaded` is the programs' variable,
+//! kept for them and never read for a lock choice.
 //!
 //! Code that depends on the mode takes it as a type parameter `M: Mode`, read once at its entry
 //! ([`now`], [`crate::with_mode`]) and carried down: [`Alone`] or [`Shared`], both zero-sized, so
@@ -31,16 +35,23 @@ use crate::sync::RawMutex;
 /// The mode byte: true while the process certainly has one thread (see the module text).
 static ALONE: AtomicBool = AtomicBool::new(false);
 
-/// The runtime took the initial thread of a process it started: `single` is whether no other
-/// thread exists yet (`__libc_single_threaded`). Called once, before any other thread exists.
-pub fn start(single: bool) {
-    ALONE.store(single, Release);
+/// Set by [`leave`]: a thread or a memory-sharing task was ever created, so [`start`] must not
+/// turn the mode alone (a constructor may create one before the runtime takes the thread).
+static LEFT: AtomicBool = AtomicBool::new(false);
+
+/// The runtime took the initial thread of a process it started (so it creates every thread):
+/// alone unless [`leave`] already ran. Called once, by that thread.
+pub fn start() {
+    if !LEFT.load(Relaxed) {
+        ALONE.store(true, Release);
+    }
 }
 
 /// A thread or a task sharing the memory is about to exist: every later read is [`Shared`],
 /// for good. Called before the system call that creates it (a failed creation leaves the
 /// mode shared, which only costs speed).
 pub fn leave() {
+    LEFT.store(true, Relaxed);
     ALONE.store(false, Release);
 }
 
@@ -323,6 +334,15 @@ mod tests {
     fn a_process_the_runtime_did_not_start_is_shared() {
         // no spec clause (D-22.38); the test harness started this process, so the mode never
         // turned alone: every read is Shared.
+        assert!(matches!(now(), Now::Shared(_)));
+    }
+
+    #[test]
+    fn start_after_a_thread_was_created_stays_shared() {
+        // no spec clause (D-22.38): a thread created before the runtime takes the initial
+        // thread (a constructor's) keeps the mode shared; `start` cannot turn it alone again.
+        leave();
+        start();
         assert!(matches!(now(), Now::Shared(_)));
     }
 

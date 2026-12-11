@@ -5,22 +5,20 @@
 //! the atomic form for nothing), or ask the wrong question. The mode lives
 //! in `niji_rt::thread::mode`: code takes it as a type parameter (`M: Mode`, read once with `now()`
 //! or `with_mode!`), so the choice follows from the type. Outside that module, in the library
-//! sources, the check counts two classes (comments and string literals do not count):
+//! sources, the check finds two classes (comments and string literals do not count), and either
+//! is red in every library file but that module:
 //!
 //! * Plain reads ([`reads`]): a call of `alone()` / `lock_alone()` (any receiver or path), the
 //!   private byte's old name `LOCK_ALONE`, a load of `__libc_single_threaded`
-//!   (`SINGLE_THREADED.load`). The reads that predate the module are baselined per file in
-//!   [`BASELINE`]: a file with more than its row (or a file without a row) is red, naming each
-//!   read; a file with fewer is red too, so the row is lowered with the migration that removed
-//!   the read (a ratchet, never raised).
+//!   (`SINGLE_THREADED.load`). That variable is the programs' (kept correct for them); the library
+//!   never reads it for a lock choice, since a fork child resets it to 1 while the mode stays as
+//!   the parent left it.
 //! * Claims ([`claims`]): `Alone::assume()` (the constructor tests use; in the library it would
 //!   claim the mode without reading it) and a `bool` parameter, field or binding named for the
 //!   mode (`alone: bool`, `single_threaded: bool`, ...: a lock primitive taking the mode as a
 //!   `bool` would let a caller pick the plain form with a literal `true`, while one taking
-//!   `M: Mode` needs an `Alone`). No baseline: any claim is red, in every file, so a migration
-//!   cannot trade a removed plain read for one.
+//!   `M: Mode` needs an `Alone`).
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -28,9 +26,6 @@ use crate::policy::{rust_files, strip};
 
 /// The only file that may read the mode byte.
 const HOME: &str = "crates/rt/src/thread/mode.rs";
-
-/// The per-file baseline of plain reads: `path<TAB>reads`.
-const BASELINE: &str = include_str!("mode_reads.tsv");
 
 /// Whether byte `c` continues an identifier.
 fn word(c: Option<u8>) -> bool {
@@ -100,24 +95,9 @@ fn mode_named(name: &str) -> bool {
     name.contains("alone") || ["single_thread", "one_thread", "multi_thread"].iter().any(|w| name.contains(w)) || name == "single" || name == "threaded"
 }
 
-fn baseline() -> Result<BTreeMap<String, usize>, String> {
-    let mut m = BTreeMap::new();
-    for (i, line) in BASELINE.lines().enumerate() {
-        if line.starts_with('#') || line.trim().is_empty() {
-            continue;
-        }
-        let (path, count) = line.split_once('\t').ok_or_else(|| format!("mode_reads.tsv:{}: not `path<TAB>reads`", i + 1))?;
-        let count = count.trim().parse::<usize>().map_err(|e| format!("mode_reads.tsv:{}: {e}", i + 1))?;
-        if m.insert(path.to_string(), count).is_some() {
-            return Err(format!("mode_reads.tsv:{}: {path} listed twice", i + 1));
-        }
-    }
-    Ok(m)
-}
-
-/// The check over library sources `files` (`(path relative to the root, source)`), with the plain
-/// reads baselined by `base`: the problems, one entry each; `seen` gets each file's plain reads.
-fn check(files: &[(String, String)], base: &BTreeMap<String, usize>, seen: &mut BTreeMap<String, usize>) -> Vec<String> {
+/// The check over library sources `files` (`(path relative to the root, source)`): the problems,
+/// one entry per file with reads or claims outside [`HOME`].
+fn check(files: &[(String, String)]) -> Vec<String> {
     let mut bad = Vec::new();
     for (rel, src) in files {
         if rel == HOME {
@@ -125,25 +105,14 @@ fn check(files: &[(String, String)], base: &BTreeMap<String, usize>, seen: &mut 
         }
         let src = strip(src);
         let found = reads(&src);
-        let allowed = base.get(rel).copied().unwrap_or(0);
-        if found.len() > allowed {
-            let sites: Vec<String> = found.iter().map(|(l, t)| format!("  {rel}:{l}: {t}")).collect();
-            bad.push(format!("{rel}: {} plain thread-mode reads, baseline {allowed}; take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`) instead:\n{}", found.len(), sites.join("\n")));
-        } else if found.len() < allowed {
-            bad.push(format!("{rel}: {} plain thread-mode reads, baseline {allowed}: lower its row in xtask/src/mode_reads.tsv to {}", found.len(), found.len()));
-        }
         if !found.is_empty() {
-            seen.insert(rel.clone(), found.len());
+            let sites: Vec<String> = found.iter().map(|(l, t)| format!("  {rel}:{l}: {t}")).collect();
+            bad.push(format!("{rel}: {} plain thread-mode reads; take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`) instead:\n{}", found.len(), sites.join("\n")));
         }
         let claimed = claims(&src);
         if !claimed.is_empty() {
             let sites: Vec<String> = claimed.iter().map(|(l, t)| format!("  {rel}:{l}: {t} (the mode claimed without a read)")).collect();
-            bad.push(format!("{rel}: {} thread-mode claims, none allowed (no baseline); take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`), never a `bool` or `Alone::assume()`:\n{}", claimed.len(), sites.join("\n")));
-        }
-    }
-    for (path, n) in base {
-        if !seen.contains_key(path) && *n > 0 && !files.iter().any(|(rel, _)| rel == path) {
-            bad.push(format!("{path}: baselined with {n} reads but gone: remove its row from xtask/src/mode_reads.tsv"));
+            bad.push(format!("{rel}: {} thread-mode claims; take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`), never a `bool` or `Alone::assume()`:\n{}", claimed.len(), sites.join("\n")));
         }
     }
     bad
@@ -151,7 +120,6 @@ fn check(files: &[(String, String)], base: &BTreeMap<String, usize>, seen: &mut 
 
 /// The check.
 pub fn static_check(root: &Path) -> Result<(), String> {
-    let base = baseline()?;
     let mut paths = Vec::new();
     let Ok(crates) = fs::read_dir(root.join("crates")) else { return Err("no crates/ directory".into()) };
     for c in crates.flatten() {
@@ -164,11 +132,9 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         let src = fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
         files.push((rel, src));
     }
-    let mut seen = BTreeMap::new();
-    let bad = check(&files, &base, &mut seen);
+    let bad = check(&files);
     if bad.is_empty() {
-        let total: usize = seen.values().sum();
-        println!("mode-reads: {total} baselined plain thread-mode reads in {} files, none new; no thread-mode claims", seen.len());
+        println!("mode-reads: no thread-mode reads or claims outside {HOME} ({} files)", files.len());
         Ok(())
     } else {
         Err(format!("thread-mode reads outside niji_rt::thread::mode (D-22.38):\n{}", bad.join("\n")))
@@ -237,25 +203,23 @@ mod tests {
     }
 
     #[test]
-    fn a_baselined_file_cannot_trade_a_read_for_a_claim() {
-        // no spec clause: D-22.38; in a file baselined with 2 plain reads, replacing one read by
-        // a mode bool or by Alone::assume() keeps the file's total and is still red; the mode's
-        // own module may do both.
-        let base: BTreeMap<String, usize> = [("crates/boundary/src/x.rs".to_string(), 2)].into_iter().collect();
+    fn a_read_or_a_claim_outside_the_module_is_red() {
+        // no spec clause: D-22.38; one plain read, one mode bool or one Alone::assume() in a
+        // library file is red, each naming its line; the typed readers are not; the mode's own
+        // module may do all three.
         let file = |src: &str| vec![("crates/boundary/src/x.rs".to_string(), src.to_string())];
-        let ok = "fn a() { if alone() {} }\nfn b() { if alone() {} }\n";
-        assert!(check(&file(ok), &base, &mut BTreeMap::new()).is_empty());
-        for traded in ["fn a() { if alone() {} }\nfn b(alone: bool) { if alone {} }\n", "fn a() { if alone() {} }\nfn b() { let m = Alone::assume(); }\n"] {
-            let bad = check(&file(traded), &base, &mut BTreeMap::new());
-            assert!(bad.iter().any(|e| e.contains("crates/boundary/src/x.rs:2:") && e.contains("(the mode claimed without a read)")), "{traded}: {bad:?}");
+        let ok = "fn a() { if let Now::Alone(_) = mode::now() {} }\nfn b() { with_mode!(m => f(m)) }\n";
+        assert!(check(&file(ok)).is_empty());
+        for (bad, line, what) in [
+            ("fn a() {}\nfn b() { if crate::thread::alone() {} }\n", 2, "alone()"),
+            ("fn a() {}\nfn b() { SINGLE_THREADED.load(Acquire) != 0 }\n", 2, "SINGLE_THREADED.load"),
+            ("fn a() {}\nfn b(alone: bool) { if alone {} }\n", 2, "alone: bool (the mode claimed without a read)"),
+            ("fn a() {}\nfn b() { let m = Alone::assume(); }\n", 2, "Alone::assume( (the mode claimed without a read)"),
+        ] {
+            let red = check(&file(bad));
+            assert!(red.iter().any(|e| e.contains(&format!("crates/boundary/src/x.rs:{line}: {what}"))), "{bad}: {red:?}");
         }
-        let home = vec![(HOME.to_string(), "pub fn start(single: bool) {}\nAlone::assume()\n".to_string())];
-        assert!(check(&home, &BTreeMap::new(), &mut BTreeMap::new()).is_empty());
-    }
-
-    #[test]
-    fn baseline_parses() {
-        // no spec clause: the committed baseline is well-formed.
-        assert!(!baseline().unwrap().is_empty());
+        let home = vec![(HOME.to_string(), "pub fn start() { if alone() {} }\nfn f(alone: bool) {}\nAlone::assume()\n".to_string())];
+        assert!(check(&home).is_empty());
     }
 }

@@ -167,12 +167,12 @@ fn recycle_fts(a: usize) {
     FTS_FREE.store(a, Release);
 }
 
-/// `m` taken, unless the calling thread is the process's only one (design rule P5,
-/// `thread::alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
+/// `m` taken, unless the calling thread is the process's only one (design rule P5, the mode
+/// `Alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
 /// two atomic read-modify-writes are most of a buffered `readdir` (DU-3).
 #[inline]
 fn lock_unless_alone(m: &RawMutex) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
-    if crate::thread::alone() { None } else { Some(m.lock(&CSys)) }
+    if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() { None } else { Some(m.lock(&CSys)) }
 }
 
 /// Run `f` on the state of the `DIR` at `d`, under its lock.
@@ -246,10 +246,8 @@ pub fn closedir(d: usize) -> KResult<()> {
 /// and `errno`) is one tail call to [`readdir_cold`] (DU-3).
 #[inline(always)]
 pub fn readdir_addr(d: usize) -> usize {
-    // The thread mode `Alone` (one relaxed load of a private byte) implies `alone`: it is set
-    // from `__libc_single_threaded` only once libniji owns the process and is cleared for good by
-    // the first thread or shared task. When it is `Shared` the slow path asks `alone` itself, so
-    // no case takes a lock it did not take before (PERF-READDIR-ENTRY).
+    // The thread mode (one relaxed load of a private byte): `Alone` takes the buffered record
+    // without a lock; `Shared` goes to the slow path, which locks (D-22.38).
     if let Ok(slot) = dir_slot(d)
         && let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
             let st = tb::dir_state_at::<DirState>(slot.state.load(Relaxed));

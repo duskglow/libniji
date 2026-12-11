@@ -228,14 +228,14 @@ fn child_reset() {
     set_if_differs!(crate::data::__libc_single_threaded, 1);
 }
 
-/// `fork`. While the caller is the process's only thread (`thread::alone`, decided after the
+/// `fork`. While the caller is the process's only thread (the mode `Alone`, read after the
 /// *prepare* handlers, which may create one), no other thread can hold a library lock, so the
 /// locks are neither taken nor released (P5): the child's state is the same, and neither side
 /// writes the lock words while their pages are shared copy-on-write.
 #[inline(never)]
 pub fn fork() -> KResult<i32> {
     prepare_handlers();
-    let locks = !thread::alone();
+    let locks = matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Shared(_));
     if locks {
         lock_all();
     }
