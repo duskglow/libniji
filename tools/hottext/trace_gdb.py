@@ -136,7 +136,18 @@ if virtual:
 # the breakpoints and the answered entries at base + offset. Everything else (virtual CPU, clock,
 # topology, environment, host files) is as for a static program.
 ldso = os.environ.get("HOT_TEXT_LDSO", "")
-syms_of = ldso or binp
+# LAYOUT-DYN-TRACE: HOT_TEXT_LIB=<libc.so.6> traces that shared library's functions in a dynamic program run by
+# this build's interpreter: every run stops at its first instruction, then at each of the interpreter's link-map
+# events (r_debug, `set stop-on-solib-events`) until a mapping of that file at offset 0 shows in the process's
+# maps; its start is the load base. The interpreter maps the library before it runs any of its code, so arming
+# there (base + offset, as for the interpreter) misses no function. The names written are the library's.
+# HOT_TEXT_CLASS_FREE=1: the program runs no code a CPU class chooses (an empty main), so its class runs may be
+# the same (the check that they differ, the proof the program saw the virtual CPU, is the tool probe's).
+lib = os.environ.get("HOT_TEXT_LIB", "")
+if ldso and lib:
+    fail("HOT_TEXT_LDSO and HOT_TEXT_LIB: trace one image per run")
+image = ldso or lib
+syms_of = image or binp
 names = {}
 nm_env = dict(os.environ, LC_ALL="C")
 nm = subprocess.run(["nm", "--defined-only", syms_of], capture_output=True, text=True, check=True, env=nm_env).stdout
@@ -197,7 +208,7 @@ BASE = [0]
 
 def rebase(base):
     if base & 0xFFF or base <= 0:
-        fail("%s: load base 0x%x from the entry stop is not a page start" % (ldso, base))
+        fail("%s: load base 0x%x from the entry stop is not a page start" % (image, base))
     BASE[0] = base
     for d, d0 in OFFSETS:
         d.clear()
@@ -527,11 +538,35 @@ def on_fork(kind):
         fail("the fork parent keeps %d armed byte(s) after their restore (0x%x first)" % (len(left), left[0]))
 
 
+def lib_base():
+    """LAYOUT-DYN-TRACE (header): from the entry stop, run to the interpreter's link-map event that has the
+    library mapped; return its load base (the start of its mapping at file offset 0)."""
+    want = os.path.realpath(lib)
+    gdb.execute("set stop-on-solib-events 1", to_string=True)
+    try:
+        for _ in range(64):
+            with open("/proc/%d/maps" % gdb.selected_inferior().pid) as f:
+                for ln in f:
+                    p = ln.split()
+                    if len(p) >= 6 and int(p[2], 16) == 0 and os.path.realpath(p[5]) == want:
+                        return int(p[0].split("-")[0], 16)
+            gdb.execute("continue", to_string=True)
+            try:
+                gdb.selected_frame()
+            except gdb.error:
+                fail("%s: the program ended before the interpreter mapped it" % lib)
+        fail("%s: not mapped after 64 link-map events" % lib)
+    finally:
+        gdb.execute("set stop-on-solib-events 0", to_string=True)
+
+
 def run_one(cls, first):
     """One run of the program on class `cls`: the function start addresses in first-touch order."""
     gdb.execute("starti", to_string=True)
     if ldso:
         rebase(int(gdb.selected_frame().pc()) - LDSO_ENTRY)
+    elif lib:
+        rebase(lib_base())
     VCLOCK.clear()
     VCLOCK.update(ns=0, tsc=1 << 32)
     every = set(clocks) | set(topo) | (set(emul) if cls != "host" else set())  # entries answered at every call
@@ -620,7 +655,7 @@ def run_one(cls, first):
     for bp in made:
         if bp.is_valid():
             bp.delete()
-    if ldso:  # offsets in the image: the same in every run, whatever the base
+    if image:  # offsets in the image: the same in every run, whatever the base
         hit = [a - BASE[0] for a in hit]
     return hit
 
@@ -656,12 +691,12 @@ if host_reads:
 # the host's, and the list would follow it.
 # LAYOUT-LDSO-ORDER: not for the interpreter, whose start-up chooses no code by CPU class (its CPU entries
 # are still answered); the same interpreter trace on two hosts is the check (handoff/LAYOUT-LDSO-ORDER.md).
-if virtual and not ldso:
+if virtual and not ldso and not os.environ.get("HOT_TEXT_CLASS_FREE"):
     for a in classes:
         for b in classes:
             if CLASSES[a][1] & L7B_V3 and not CLASSES[b][1] & L7B_V3 and runs[classes.index(a)] == runs[classes.index(b)]:
                 fail("classes %s and %s ran the same functions: the program did not see the virtual CPU" % (a, b))
-out_names = OFFSETS[0][1] if ldso else names
+out_names = OFFSETS[0][1] if image else names
 with open(out_path, "w") as f:
     for addr in merge(runs):
         for n in out_names.get(addr, []):

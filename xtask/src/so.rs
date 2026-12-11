@@ -1781,8 +1781,17 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
         Layout::Ungrouped => std::path::PathBuf::new(),
         Layout::Traced => crate::hotlists::path("hot-text.list")?,
     };
+    lay_out_archive(root, archive, product, &list, layout)?;
+    let staged = tmp_name(out);
+    finish_staged(root, archive, product, out, &staged)
+}
+
+/// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
+/// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
+/// archive before grouping, with its own list ([`relayout_libc_so`]).
+fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
-    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, &list, &product.join("hot-work"), layout)?;
+    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
@@ -1791,8 +1800,12 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     println!("so: {relro} start-up relro sections in {} (at most {relro_bytes} bytes, from a {}-byte boundary)", crate::startup_ro::RELRO_SECTION, crate::startup_ro::PAGE);
     let edges = exclude_link_edges(archive)?;
     println!("so: {edges} link-edge words excluded from every link output (D-22.16)");
-    check_archive_elf(archive)?;
-    let staged = tmp_name(out);
+    check_archive_elf(archive)
+}
+
+/// The rest of [`finish_archive`]: `archive` (laid out) weakened into `staged` and published as `out`.
+fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged: &Path) -> Result<(usize, usize), String> {
+    let staged = staged.to_path_buf();
     let weak = weaken_archive(archive, &product.join("weaken"), &staged)?;
     // After the weakening pass, which rebuilds the product crate's objects.
     shared_personality_ref(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &staged, &product.join("personality-work"))?;
@@ -2436,6 +2449,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
 
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     // SO-MUTANT-PRODUCTS: the libc chain (steps 1 to 4), its summary lines printed after the placeholders as before.
+    let relink: std::cell::RefCell<Option<LibcRelink>> = std::cell::RefCell::new(None);
     let mut libc_chain = || -> Result<Vec<String>, String> {
         // 1. The archive, with its definitions made overridable (D-X.14).
         let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
@@ -2495,8 +2509,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
-            run(Command::new(&cc)
+        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+            let mut c = Command::new(&cc);
+            c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
                 // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
                 // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
@@ -2519,9 +2534,14 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg(owner)
                 .arg("-lgcc")
                 .arg("-o")
-                .arg(out))
+                .arg(out);
+            let args = c.get_args().map(std::ffi::OsStr::to_os_string).collect();
+            run(&mut c)?;
+            Ok(args)
         };
-        link_libc(&owner_obj, &so, &[])?;
+        let args = link_libc(&owner_obj, &so, &[])?;
+        // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).
+        *relink.borrow_mut() = Some(LibcRelink { cc: cc.clone(), args, input: so_input.clone(), out: so.clone(), rodata1_align });
         check_debug_reader_rodata(&so)?;
         check_valgrind_string_names(&so)?;
         check_rodata1_anchor(&so, rodata1_align)?;
@@ -2641,6 +2661,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     if want(Group::Ld) {
         run_ld(root, &cc, profile, layout)?;
         phases.mark("ld");
+        if layout == Layout::Traced && let Some(r) = relink.borrow().as_ref() {
+            relayout_libc_so(root, profile, r)?;
+            phases.mark("libc-dyn-layout");
+        }
     }
     if want(Group::Tools) {
         run_ldconfig(root, &cc, profile)?;
@@ -2777,6 +2801,64 @@ pub(crate) fn debug_prefix_flags(root: &Path, pwd: Option<&Path>) -> Vec<String>
 /// libc6-dbg carries), while unneeded symbols are still removed.
 const KEEP_DEBUG_SECTIONS: &str = "--keep-section=.debug_*";
 
+/// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
+/// archive it linked (`input`, replaced in a copy of the arguments), its output path and the start-up group's alignment.
+struct LibcRelink {
+    cc: String,
+    args: Vec<std::ffi::OsString>,
+    input: std::path::PathBuf,
+    out: std::path::PathBuf,
+    rodata1_align: u64,
+}
+
+/// LAYOUT-DYN-TRACE: libc.so.6 laid out from its own list. libc's list comes from static probes only, so the dynamic
+/// start (`start_under_niji_ld`, `__niji_libc_early_init`, ...) and what tools call that no static probe does sat
+/// wherever object order put them. The interpreter's trace step (`tools/hottext/ldso_trace.sh`) also traces
+/// libc.so.6's functions in a dynamic empty main and a tool probe (`libc.dyn.<mode>.names`; the functions run do not
+/// depend on where they are placed, so the libc.so.6 linked from libc's list is traced). From them
+/// [`crate::hottext::so_lists`] writes libc.so.6's list and signatures ([`crate::hottext::SO_LISTS`]); a copy of the
+/// archive before grouping is laid out from them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again
+/// from it with the same arguments. libc.a keeps libc's list (its layout and contracts do not change). Only section
+/// names and alignments differ from the first link, so the checks rerun here are the ones a placement can fail;
+/// the exports, versions and bindings come from the same objects and scripts.
+fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
+    let product = root.join("target/product");
+    let lists = trace_lists_dir(&product, profile);
+    let read = |p: std::path::PathBuf| fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut runs = Vec::new();
+    for m in crate::hottext::DYN_MODES {
+        runs.push((m, read(lists.join(format!("libc.dyn.{m}.names")))?));
+    }
+    let runs: Vec<(&str, &str)> = runs.iter().map(|(m, t)| (*m, t.as_str())).collect();
+    let (list, sigs, added) = crate::hottext::so_lists(&read(lists.join("hot-text.list"))?, &read(lists.join(crate::bins::SIGNATURES))?, &runs, profile.name())?;
+    let dir = lists.join(crate::hottext::SO_LISTS);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let so_list = dir.join("hot-text.list");
+    fs::write(&so_list, list).map_err(|e| format!("{}: {e}", so_list.display()))?;
+    fs::write(dir.join(crate::bins::SIGNATURES), sigs).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let archive = product.join("libc-so-dyn.a");
+    fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
+    lay_out_archive(root, &archive, &product, &so_list, Layout::Traced)?;
+    let input = product.join("libc-so-dyn-input.a");
+    weaken_names_in_archive(&archive, &product.join("weaken-so-dyn"), &input, &weak_names(&libc_scopes(root)?)?)?;
+    let so = tmp_name(&r.out);
+    let args: Vec<std::ffi::OsString> = r.args.iter().map(|a| if *a == *r.input { input.clone().into_os_string() } else if *a == *r.out { so.clone().into_os_string() } else { a.clone() }).collect();
+    run(Command::new(&r.cc).args(&args))?;
+    check_debug_reader_rodata(&so)?;
+    check_valgrind_string_names(&so)?;
+    check_rodata1_anchor(&so, r.rodata1_align)?;
+    check_read_only_segment(&so)?;
+    check_executable_segment(&so)?;
+    check_no_link_edge(&so)?;
+    check_no_static_unwinder(&so)?;
+    check_self_binding(&so)?;
+    name_versioned_defaults(&so)?;
+    publish(&so, &root.join("target/niji/libc.so.6"))?;
+    println!("so: libc.so.6 laid out with its dynamic traces: {added} keys only they ran (tier dynamic), list and plan in {}", dir.display());
+    Ok(())
+}
+
 fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(), String> {
     use niji_ld::arch::Arch as _;
     let name = niji_ld::arch::Native::INTERP;
@@ -2794,6 +2876,11 @@ fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(),
     for f in [crate::hottext::LDSO_LIST, crate::hottext::LDSO_SIGNATURES] {
         let _ = fs::remove_file(lists.join(f));
     }
+    // LAYOUT-DYN-TRACE: libc.so.6's dynamic traces and own lists come from this build's trace only.
+    for m in crate::hottext::DYN_MODES {
+        let _ = fs::remove_file(lists.join(format!("libc.dyn.{m}.names")));
+    }
+    let _ = fs::remove_dir_all(lists.join(crate::hottext::SO_LISTS));
     if layout == Layout::Traced {
         let (grouped_entry, grouped) = ldso_layout(root, cc, profile, &release, &entry, &archive, &link)?;
         link(&grouped_entry, &grouped, &staged)?;
