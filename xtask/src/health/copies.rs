@@ -22,7 +22,8 @@ pub(crate) fn significant(norm: &str) -> bool {
     norm.len() >= 12 && !skip.iter().any(|p| norm.starts_with(p)) && !norm.bytes().all(|c| b" {}()[];,".contains(&c))
 }
 
-/// The line with identifiers (`I`) and numbers (`N`) abstracted.
+/// The line with identifiers and numbers abstracted to one token (`I`): a named constant and a literal are both
+/// constants, so `first_chunk::<SIZE>` and `first_chunk::<16>` match.
 pub(crate) fn abstracted(norm: &str) -> String {
     let b = norm.as_bytes();
     let mut out = String::with_capacity(b.len());
@@ -37,7 +38,7 @@ pub(crate) fn abstracted(norm: &str) -> String {
             }
             let w = &norm[s..i];
             out.push_str(if num {
-                "N"
+                "I"
             } else if KEYWORDS.contains(&w) {
                 w
             } else {

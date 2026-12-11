@@ -59,11 +59,12 @@ fn huge_file_is_over_2000_code_lines() {
 #[test]
 fn renamed_copy_is_12_shared_lines_and_a_repeated_table_row_is_not() {
     // Line shapes differ (calls of 1 to n arguments), so the window is logic, not a table. The fn line is shared too.
-    let shape = |a: &str, b: &str, n: usize| {
-        func(a, n, move |i| format!("let {b}_{i} = compute({});", vec![b; i + 1].join(", ")))
+    // One copy uses a named constant where the other has a literal: both are constants.
+    let shape = |a: &str, b: &str, c: &str, n: usize| {
+        func(a, n, move |i| format!("let {b}_{i} = compute::<{c}>({});", vec![b; i + 1].join(", ")))
     };
     let pair = |n: usize| {
-        let (a, b) = (shape("first", "alpha", n), shape("second", "beta", n));
+        let (a, b) = (shape("first", "alpha", "SIZE", n), shape("second", "beta", "16", n));
         run(&[("crates/demo/src/a.rs", &a), ("crates/demo/src/b.rs", &b)])
     };
     let r = pair(11);
