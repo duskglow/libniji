@@ -1,0 +1,11 @@
+# STATIC-MALLOC-REALLOC-KEY plants (ruling #7583, owner #10296: a static program's route is decided by its link, keyed on realloc)
+# drop-thunk: libc.a gets no realloc member, so nothing defines realloc for a program that leaves it undefined (cargo xtask so's archive check).
+# marker-sign: the static anchor's fallback marker (so.rs REALLOC_ROUTED_VALUE, passed to entry.S) is +1, not -1 (all ones), so a program defining the whole family starts closed and is not routed.
+# marker-zero: the marker is 0, so every static program starts routed, one defining malloc alone too.
+drop-thunk | xtask/src/so.rs | lit:    run(Command::new(&ar).current_dir(work).arg("rs").arg(archive).arg(REALLOC_MEMBER))?; ==>  | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:realloc defined as \[\], expected only in niji-realloc.o
+marker-sign | xtask/src/so.rs | lit:const REALLOC_ROUTED_VALUE: i64 = -1; ==> const REALLOC_ROUTED_VALUE: i64 = 1; | cargo xtask affected --only conformance:x_internal_alloc_static --with-exports --run | msg:conformance FAILED: x_internal_alloc_static
+marker-zero | xtask/src/so.rs | lit:.arg(format!("-DNIJI_REALLOC_OWN={REALLOC_OWN_VALUE:#x}")) ==> .arg("-DNIJI_REALLOC_OWN=0") | cargo xtask affected --only conformance:x_internal_alloc_static_malloc_only --with-exports --run | msg:conformance FAILED: x_internal_alloc_static_malloc_only
+# cargo xtask plants results (3 plants: 3 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# drop-thunk: CAUGHT, caught by no test the log names
+# marker-sign: CAUGHT, caught by no test the log names
+# marker-zero: CAUGHT, caught by no test the log names

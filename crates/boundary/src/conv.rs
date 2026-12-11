@@ -244,7 +244,8 @@ pub(crate) fn fresh<'a, T: Copy + Default>(p: *mut c_void, n: usize) -> Option<&
 /// result: the library's object in memory the caller's allocator handed out (ruling #7583). The
 /// object is never dropped (`T` must not need it): its memory goes back with `free`.
 ///
-/// Proof: `p` came from `malloc(size_of::<T>())` and is not NULL: aligned for any fundamental type
+/// Proof: `p` came from `malloc(size_of::<T>())` (or `heap::routed_reserve(size_of::<T>())`,
+/// 16-aligned) and is not NULL: aligned for any fundamental type
 /// (`align_of::<T>() <= 16`, checked at compile time), referenced by nothing else, and written
 /// whole here before the reference to it is made.
 pub(crate) fn fresh_value<T>(p: *mut c_void, value: T) -> Option<&'static mut T> {
