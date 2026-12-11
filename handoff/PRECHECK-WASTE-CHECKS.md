@@ -37,6 +37,10 @@ binary is in the product set key, so any xtask change rebuilds the products).
 - Limits are host-independent in this version. If a host's string kernels have another per-byte cost, a row could
   read differently there; shiki and the audit's Zen 1 agree, the Skylake-SP host is unmeasured.
 
+Jobs (shiki): precheck-waste-checks-gate (affected: ok; FULL is the train's: main.rs, precheck.rs), precheck-waste-checks-plants-2
+(6 of 6 CAUGHT). Superseded: precheck-waste-checks-plants (the atomic plant on `alloc_small` survived: malloc(64)
+does not reach it; the plant now sits on the exported `malloc`).
+
 ## Next step
 
 Fixing briefs (PERF-*-CURSOR, STRPTIME-SETUP-ONCE, HEAP-LARGE-MODE) lower their rows in limits.tsv (`cargo xtask
