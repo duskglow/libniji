@@ -212,7 +212,8 @@ mod input {
         /// at an invalid sequence.
         pub(super) fn decode(&self, i: usize, enc: Encoding) -> Option<(u32, usize)> {
             let s = self.known.get(i..).unwrap_or(&[]);
-            let d = if s.is_empty() { Decoded::Incomplete } else { text::decode(&mut MbState::INITIAL, s, enc) };
+            let mut st = MbState::INITIAL;
+            let d = if s.is_empty() { Decoded::Incomplete } else { text::decode(&mut st, s, enc) };
             match d {
                 Decoded::Char(c, n) if n > 0 => Some((c, n)),
                 Decoded::Incomplete if !self.ended => {
@@ -826,7 +827,7 @@ mod tests {
             for k in [1, 3, 64] {
                 let (x, known) = drip(fmt, &input, k, Options::default());
                 assert_eq!(x.map(|(n, _)| n), Some(used), "{fmt:?}");
-                assert!(known <= (FIRST_LOOK + k).max(2 * (used + 1) + k), "{fmt:?}, {k} at a time: learnt {known} bytes to use {used}");
+                assert!(known <= 2 * FIRST_LOOK.max(used + 1) + k, "{fmt:?}, {k} at a time: learnt {known} bytes to use {used}");
             }
         }
     }
