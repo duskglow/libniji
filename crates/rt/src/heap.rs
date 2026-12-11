@@ -51,6 +51,7 @@ use niji_kernel::sys::Sys;
 
 use crate::sync::RawMutex;
 use crate::thread::mode::{self, Mode, Shared};
+use crate::cap::Alloc;
 
 /// Memory for the heap: page-granular mappings, never `brk` (D-3.7), and the calling thread's
 /// identity as the heap needs it.
@@ -2055,18 +2056,18 @@ impl Heap {
     /// Always inlined: the fast path is a few instructions, and the C entry points (which test
     /// the debugging word first) must keep it in their own body (P6).
     #[inline(always)]
-    pub fn alloc<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
-        if let Some(b) = Self::alloc_fast(pages, size, align) {
+    pub fn alloc<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+        if let Some(b) = Self::alloc_fast(a, pages, size, align) {
             return Some(b);
         }
-        self.alloc_slow(sys, pages.general(), size, align)
+        self.alloc_slow(a, sys, pages.general(), size, align)
     }
 
     /// [`Heap::alloc`]'s fast path alone: a block from the current slab's hint word, or `None`
     /// with nothing changed (then [`Heap::alloc_slow`] decides). Separate (TARC-ALLOC) so that
     /// `malloc` can tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
-    pub fn alloc_fast<P: Pages>(pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_fast<P: Pages>(_: Alloc<'_>, pages: &P, size: usize, align: usize) -> Option<Block> {
         if align <= ALIGN && size <= FORECAST_CAP {
             // The common sizes (MALLOC-FAST): their classes are below 32 (asserted with
             // `FORECAST_CAP`), so with the mask the cache-word and class-table indexes of the
@@ -2092,7 +2093,7 @@ impl Heap {
     /// first. Inlined into the slow path, the group search of gawk's free/malloc patterns cost
     /// the slow path's whole entry (cache lookup, class search) per miss.
     #[inline(always)]
-    pub fn alloc_group<P: Pages>(pages: &P, size: usize) -> Option<Block> {
+    pub fn alloc_group<P: Pages>(_: Alloc<'_>, pages: &P, size: usize) -> Option<Block> {
         if size > FORECAST_CAP {
             return None;
         }
@@ -2146,7 +2147,7 @@ impl Heap {
     /// [`Heap::resize`] moving it, its whole mapping is zeroed through [`Pages::wipe`] and then
     /// unmapped; [`Heap::resize`] keeps it secure. `None` without memory, above
     /// `PTRDIFF_MAX`, or for an alignment that is not a power of two.
-    pub fn alloc_secure<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_secure<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
@@ -2157,7 +2158,7 @@ impl Heap {
 
     /// [`Heap::alloc`] past its fast path.
     #[inline(never)]
-    pub fn alloc_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_slow<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
@@ -2441,11 +2442,11 @@ impl Heap {
     /// the way, takes the general path. A block that moves upward gets the general path's
     /// growth forecast ([`Heap::move_target`]).
     #[inline(always)]
-    pub fn resize<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    pub fn resize<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         match Self::fit(pages, addr, size) {
             Fit::Same(usable) => Ok(Some(Block { addr, usable, zeroed: false })),
-            Fit::Held(h) => self.resize_held(sys, pages, addr, size, h, copy),
-            Fit::Other => self.resize_slow(sys, pages.general(), addr, size, copy),
+            Fit::Held(h) => self.resize_held(a, sys, pages, addr, size, h, copy),
+            Fit::Other => self.resize_slow(a, sys, pages.general(), addr, size, copy),
         }
     }
 
@@ -2499,7 +2500,8 @@ impl Heap {
     /// may touch the heap; any miss (no current slab of the target class, its hint word full)
     /// takes the general path.
     #[inline(always)]
-    pub fn resize_held<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    #[allow(clippy::too_many_arguments)] // the allocation token is zero-sized: nothing is passed for it
+    pub fn resize_held<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         let c = h.c & 63;
         if let Some(k) = Self::own_cache(pages) && let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) {
             let (j, b) = bit(h.q);
@@ -2518,7 +2520,7 @@ impl Heap {
                 return Ok(Some(new));
             }
         }
-        self.resize_slow(sys, pages.general(), addr, size, copy)
+        self.resize_slow(a, sys, pages.general(), addr, size, copy)
     }
 
     /// The size a small block of `usable` bytes resized to `size` moves into: the growth
@@ -2588,7 +2590,7 @@ impl Heap {
     }
 
     #[inline(never)]
-    fn resize_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    fn resize_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         if size > MAX_REQUEST {
             return Ok(None);
         }
@@ -2622,7 +2624,7 @@ impl Heap {
         };
         // A small block growing: the forecast size (a large block's `usable` is above both caps).
         let want = Self::move_target(usable, size);
-        let new = if secure { self.alloc_secure(sys, pages, size, ALIGN) } else { self.alloc(sys, pages, want, ALIGN) };
+        let new = if secure { self.alloc_secure(a, sys, pages, size, ALIGN) } else { self.alloc(a, sys, pages, want, ALIGN) };
         let Some(new) = new else { return Ok(None) };
         copy(addr, new.addr, usable.min(size));
         self.free(sys, pages, addr)?;

@@ -114,6 +114,45 @@ pub fn static_check(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The only library source that may make an allocation token (`niji_rt::cap::Alloc`).
+const GRANT_HOME: &str = "crates/boundary/src/heap.rs";
+
+/// `alloc-grant` (static check, EBC-MODE-TYPES): `Alloc::assume` (the token's constructor) is
+/// called in the library sources only by the allocator's own entries ([`GRANT_HOME`]); anywhere
+/// else a function would mint the right to allocate instead of receiving it. Tests are free to.
+pub fn alloc_grant(root: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    let Ok(crates) = fs::read_dir(root.join("crates")) else { return Err("no crates/ directory".into()) };
+    for c in crates.flatten() {
+        rust_files(&c.path().join("src"), &mut files);
+    }
+    files.sort();
+    let mut bad = Vec::new();
+    let mut home = 0;
+    for f in &files {
+        let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
+        let src = fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        for (n, line) in strip(&src).lines().enumerate() {
+            if line.contains("Alloc::assume(") {
+                if rel == GRANT_HOME {
+                    home += 1;
+                } else if rel != "crates/rt/src/cap.rs" {
+                    bad.push(format!("  {rel}:{}: Alloc::assume()", n + 1));
+                }
+            }
+        }
+    }
+    if home == 0 {
+        return Err(format!("alloc-grant: no `Alloc::assume()` in {GRANT_HOME}: the check cannot see the grant (renamed?)"));
+    }
+    if bad.is_empty() {
+        println!("alloc-grant: the allocation token is made only in {GRANT_HOME}");
+        Ok(())
+    } else {
+        Err(format!("allocation tokens made outside the allocator's entries (EBC-MODE-TYPES): take an `Alloc<'_>` from the caller instead:\n{}", bad.join("\n")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

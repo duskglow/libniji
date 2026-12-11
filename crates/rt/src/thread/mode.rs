@@ -128,6 +128,9 @@ impl Mode for Shared {
     const ALONE: bool = false;
 }
 
+// Shared is always the atomic form: a plain form there would race once a thread exists.
+const _: () = assert!(Alone::ALONE && !Shared::ALONE);
+
 /// The atomic integers [`Mode`]'s read-modify-write helpers work on.
 pub trait Atom {
     /// The value type.
@@ -270,6 +273,14 @@ impl<M: Mode, S: Sys> Drop for Guard<'_, M, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_the_runtime_did_not_start_is_shared() {
+        // no spec clause: MUTEX-2; the test harness started this process, so the mode never
+        // turned alone: every read is Shared.
+        assert!(matches!(now(), Now::Shared(_)));
+        assert!(!alone());
+    }
 
     #[test]
     fn helpers_agree_in_both_modes() {

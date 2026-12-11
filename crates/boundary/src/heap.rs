@@ -21,6 +21,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_NORESERVE, MAP_PRIVATE, PROT_READ, PROT_WRITE};
 use niji_legacy::malloc_compat::{self, Ctx};
 use niji_legacy::malloc_debug::{self, Call, Debug, Mem};
+use niji_rt::cap::Alloc;
 use niji_rt::heap::{Fit, Heap, Held, Misuse, Pages, ALIGN, PAGE};
 
 use crate::caller_alloc;
@@ -376,10 +377,21 @@ fn node_hint() -> usize {
 }
 
 /// The heap with its kernel and memory source, as the C-shaped calls take it.
-pub static CTX: Ctx<'static, CSys, KernelPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &KernelPages };
+pub static CTX: Ctx<'static, CSys, KernelPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &KernelPages, alloc: A };
 
 /// [`CTX`] for the plain `c_*` paths, reached only with [`DEBUG`]'s word clear ([`OwnPages`]).
-static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &OwnPages };
+static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx { heap: &HEAP, sys: &CSys, pages: &OwnPages, alloc: A };
+
+/// The right to allocate (`niji_rt::cap`, EBC-MODE-TYPES), made here and only here: this module
+/// holds the allocator's entries (`malloc` and its family, the Rust global allocator, [`CTX`]),
+/// whose callers may allocate by contract. Not exported from the module: code elsewhere in the
+/// library allocates through those entries, never with a token of its own (`alloc-grant`).
+const A: Alloc<'static> = Alloc::assume();
+
+/// A block of `32` bytes at 16 for `__cxa_thread_atexit_impl`'s record ([`crate::process`]).
+pub(crate) fn thread_atexit_block() -> Option<niji_rt::heap::Block> {
+    HEAP.alloc(A, &CSys, &KernelPages, 32, 16)
+}
 
 /// The block-level misuse C leaves undefined: a diagnostic and abort (S4), in glibc's words.
 pub fn misuse(what: &str, m: Misuse) -> ! {
@@ -627,7 +639,7 @@ fn release_cold(addr: usize, size: usize) {
 /// replacement ([`routed_alloc`]).
 pub fn rust_alloc(size: usize, align: usize) -> usize {
     if own_fast_open() {
-        if let Some(b) = Heap::alloc_fast(&OwnPages, size, align) {
+        if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
             return b.addr;
         }
         return rust_alloc_slow(size, align);
@@ -639,14 +651,14 @@ pub fn rust_alloc(size: usize, align: usize) -> usize {
 /// that `rust_alloc` stays small (the callers that inline it keep their constant alignment).
 #[inline(never)]
 fn rust_alloc_slow(size: usize, align: usize) -> usize {
-    HEAP.alloc_slow(&CSys, &KernelPages, size, align).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
+    HEAP.alloc_slow(A, &CSys, &KernelPages, size, align).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
 }
 
 /// [`libniji`]'s `alloc_zeroed`: as [`rust_alloc`], zeroed; a block the heap reports as already
 /// zero (fresh pages) is not written again, as `calloc` does.
 pub fn rust_alloc_zeroed(size: usize, align: usize) -> usize {
     if own_fast_open() {
-        if let Some(b) = Heap::alloc_fast(&OwnPages, size, align) {
+        if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
             zero_fresh(b.addr, size);
             return b.addr;
         }
@@ -658,7 +670,7 @@ pub fn rust_alloc_zeroed(size: usize, align: usize) -> usize {
 /// [`rust_alloc_zeroed`] past its fast path, as [`rust_alloc_slow`].
 #[inline(never)]
 fn rust_alloc_zeroed_slow(size: usize, align: usize) -> usize {
-    zeroed_or_reserve(HEAP.alloc_slow(&CSys, &KernelPages, size, align), size, align)
+    zeroed_or_reserve(HEAP.alloc_slow(A, &CSys, &KernelPages, size, align), size, align)
 }
 
 /// [`rust_alloc`] and [`rust_alloc_zeroed`] while their fast path is closed: through the
@@ -669,7 +681,7 @@ fn rust_alloc_gated(size: usize, align: usize, zero: bool) -> usize {
     if align <= ALIGN && routed() {
         return routed_alloc(size, zero);
     }
-    let b = HEAP.alloc(&CSys, &KernelPages, size, align);
+    let b = HEAP.alloc(A, &CSys, &KernelPages, size, align);
     if zero {
         zeroed_or_reserve(b, size, align)
     } else {
@@ -725,7 +737,7 @@ pub fn rust_dealloc_private(addr: usize, size: usize) {
 /// replacement's `malloc` and `free`.
 pub fn rust_realloc(addr: usize, size: usize, align: usize, new_size: usize) -> usize {
     if align <= ALIGN && !reserve_or_routed(addr) {
-        match HEAP.resize(&CSys, &KernelPages, addr, new_size, copy_blocks) {
+        match HEAP.resize(A, &CSys, &KernelPages, addr, new_size, copy_blocks) {
             Ok(Some(b)) => return b.addr,
             Ok(None) => {}
             Err(m) => misuse("realloc", m),
@@ -956,7 +968,7 @@ pub(crate) fn c_malloc(n: usize) -> KResult<usize> {
 #[inline(always)]
 pub(crate) fn malloc_entry(n: usize) -> *mut core::ffi::c_void {
     if !DEBUG.active()
-        && let Some(b) = Heap::alloc_fast(&OwnPages, n, ALIGN) {
+        && let Some(b) = Heap::alloc_fast(A, &OwnPages, n, ALIGN) {
             return core::ptr::with_exposed_provenance_mut(b.addr);
         }
     malloc_general(n)
@@ -970,10 +982,10 @@ fn malloc_general(n: usize) -> *mut core::ffi::c_void {
     if DEBUG.active() {
         return crate::ret::null(debug_alloc(n, ALIGN, false));
     }
-    if let Some(b) = Heap::alloc_group(&OwnPages, n) {
+    if let Some(b) = Heap::alloc_group(A, &OwnPages, n) {
         return core::ptr::with_exposed_provenance_mut(b.addr);
     }
-    crate::ret::null(HEAP.alloc_slow(&CSys, &KernelPages, n, ALIGN).map(|b| b.addr).ok_or(Errno::ENOMEM))
+    crate::ret::null(HEAP.alloc_slow(A, &CSys, &KernelPages, n, ALIGN).map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `free`'s entry point (TARC-ALLOC): `free(NULL)` and the heap's fast path inline, the rest in
@@ -1042,7 +1054,7 @@ pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
 /// block comes only from [`c_realloc_fit`] with [`DEBUG`]'s word clear ([`OwnPages`]).
 #[inline(always)]
 pub(crate) fn c_realloc_held(p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
-    Ok(HEAP.resize_held(&CSys, &KernelPages, p, n, h, copy_blocks)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
+    Ok(HEAP.resize_held(A, &CSys, &KernelPages, p, n, h, copy_blocks)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `reallocarray`.
@@ -1254,9 +1266,9 @@ fn debug_free(p: usize) -> Result<(), Misuse> {
 #[inline(never)]
 fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
     let b = match crate::thread::heap_cache_slot() {
-        Some(s) => HEAP.alloc(&CSys, &foreign::ForeignPages(s), n, align),
+        Some(s) => HEAP.alloc(A, &CSys, &foreign::ForeignPages(s), n, align),
         // No cache word (the registry had no room): `Heap::alloc`'s fast path finds no cache.
-        None => HEAP.alloc_slow(&CSys, &KernelPages, n, align),
+        None => HEAP.alloc_slow(A, &CSys, &KernelPages, n, align),
     };
     let b = b.ok_or(Errno::ENOMEM)?;
     if zero {
