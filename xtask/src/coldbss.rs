@@ -341,9 +341,16 @@ enum Declared {
 /// The line of [`STATE_LIST_FILE`] after which every entry is first-call state ([`FIRST_CALL_SECTION`]).
 pub const FIRST_CALL_LINE: &str = "cluster first-call";
 
-/// The entries of a `startup-state.list` text: (entry, the line as written, may be absent: `fast-only`,
-/// first-call state: after [`FIRST_CALL_LINE`]).
-fn declared(text: &str) -> Result<Vec<(Declared, String, bool, bool)>, String> {
+/// The marker of a [`STATE_LIST_FILE`] entry placed in libc.so.6 only ([`move_relocated_data`]); libc.a
+/// keeps it where the compiler put it ([`move_startup_state`] skips it).
+pub const SO_ONLY: &str = "so-only";
+
+/// One parsed entry: (entry, the line as written, may be absent: `fast-only`, first-call state: after
+/// [`FIRST_CALL_LINE`], libc.so.6 only: [`SO_ONLY`]).
+type Entry = (Declared, String, bool, bool, bool);
+
+/// The entries of a `startup-state.list` text ([`Entry`]).
+fn declared(text: &str) -> Result<Vec<Entry>, String> {
     let (mut out, mut first) = (Vec::new(), false);
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
@@ -358,6 +365,10 @@ fn declared(text: &str) -> Result<Vec<(Declared, String, bool, bool)>, String> {
             continue;
         }
         let mut f: Vec<&str> = line.split_whitespace().collect();
+        let so_only = f.last() == Some(&SO_ONLY);
+        if so_only {
+            f.pop();
+        }
         let optional = f.last() == Some(&"fast-only");
         if optional {
             f.pop();
@@ -371,7 +382,7 @@ fn declared(text: &str) -> Result<Vec<(Declared, String, bool, bool)>, String> {
             }
             _ => return Err(format!("{STATE_LIST_FILE}:{}: not an entry: {line}", n + 1)),
         };
-        out.push((d, f.join(" "), optional, first));
+        out.push((d, f.join(" "), optional, first, so_only));
     }
     Ok(out)
 }
@@ -389,7 +400,7 @@ fn split_stem(name: &str) -> &str {
 /// section headers (whole names). Every entry not marked `fast-only` must name at least one section: a
 /// renamed or removed static is an error, not a silent return to a page of its own.
 /// Each section comes with the position of its entry in the list.
-fn state_sections(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bool, bool)]) -> Result<BTreeMap<String, Vec<(String, usize)>>, String> {
+fn state_sections(members: &[(String, Vec<Shdr>)], list: &[Entry]) -> Result<BTreeMap<String, Vec<(String, usize)>>, String> {
     let mut out: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
     let (mut seen, mut big) = (vec![0usize; list.len()], Vec::new());
     for (member, s) in members.iter().flat_map(|(m, h)| h.iter().map(move |s| (m, s))) {
@@ -401,7 +412,7 @@ fn state_sections(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bo
             Some((s, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !s.ends_with(".llvm") => crate::hottext::key(s),
             _ => crate::hottext::key(sym),
         });
-        let hit = list.iter().position(|(d, _, _, _)| match d {
+        let hit = list.iter().position(|(d, _, _, _, _)| match d {
             Declared::Section(n) => n == name,
             Declared::Symbol(n) => raw == Some(n.as_str()),
             Declared::Path(p) => k.as_deref().is_some_and(|k| split_stem(k).ends_with(p.as_str())),
@@ -413,7 +424,7 @@ fn state_sections(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bo
         }
         out.entry(member.clone()).or_default().push((name.to_string(), i));
     }
-    let missing: Vec<&str> = list.iter().zip(&seen).filter(|((_, _, optional, _), n)| !optional && **n == 0).map(|((_, l, _, _), _)| l.as_str()).collect();
+    let missing: Vec<&str> = list.iter().zip(&seen).filter(|((_, _, optional, _, _), n)| !optional && **n == 0).map(|((_, l, _, _, _), _)| l.as_str()).collect();
     if !missing.is_empty() {
         return Err(format!("start-up state: no .data/.bss section for {} (renamed or removed? update {STATE_LIST_FILE})", missing.join(", ")));
     }
@@ -433,16 +444,41 @@ pub(crate) fn relocated_data(headers: &[Shdr], exported: &BTreeSet<String>) -> V
     headers.iter().filter(|s| s.kind == SHT_PROGBITS && s.name.starts_with(".data.") && !s.name.starts_with(".data.rel.ro") && (has_rel(&s.name) || exported.contains(&s.name[".data.".len()..]))).map(|s| s.name.clone()).collect()
 }
 
+/// The entries of [`STATE_LIST_FILE`] under `root`, split: (every library's, i.e. [`move_startup_state`]'s;
+/// libc.so.6 only, [`SO_ONLY`]: [`move_relocated_data`]'s).
+fn state_list(root: &Path) -> Result<(Vec<Entry>, Vec<Entry>), String> {
+    Ok(split_so_only(declared(&fs::read_to_string(root.join(STATE_LIST_FILE)).map_err(|e| format!("{STATE_LIST_FILE}: {e}"))?)?))
+}
+
+/// See [`state_list`].
+fn split_so_only(list: Vec<Entry>) -> (Vec<Entry>, Vec<Entry>) {
+    list.into_iter().partition(|e| !e.4)
+}
+
+/// The renames of [`move_relocated_data`]: per member, its relocated `.data.<symbol>` sections and the
+/// sections the `so_only` entries name (each entry must name one), all to [`STATE_SECTION`].
+fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<String>, so_only: &[Entry]) -> Result<BTreeMap<String, Vec<(String, String)>>, String> {
+    let declared = state_sections(&members, so_only).map_err(|e| format!("{SO_ONLY} {e}"))?;
+    Ok(members
+        .into_iter()
+        .map(|(m, h)| {
+            let mut names = relocated_data(&h, exported);
+            names.extend(declared.get(&m).into_iter().flatten().map(|(s, _)| s.clone()).filter(|s| s != STATE_SECTION));
+            names.sort();
+            names.dedup();
+            (m, names.into_iter().map(|s| (s, STATE_SECTION.to_string())).collect::<Vec<_>>())
+        })
+        .filter(|(_, l)| !l.is_empty())
+        .collect())
+}
+
 /// LIBC-DATA-STARTUP-PAGES (D-X.224): rename every relocated `.data.<symbol>` section ([`relocated_data`]) of
 /// `archive` to [`STATE_SECTION`], in place (`work` is scratch). Only for libc.so.6's own input copy: there
 /// they join the written start-up cluster instead of each writing a `.data` page of its own at every
-/// start. Returns the number renamed (each checked afterwards).
-pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>) -> Result<usize, String> {
-    let renames: BTreeMap<String, Vec<(String, String)>> = archive_headers(archive)?
-        .into_iter()
-        .map(|(m, h)| (m, relocated_data(&h, exported).into_iter().map(|s| (s, STATE_SECTION.to_string())).collect::<Vec<_>>()))
-        .filter(|(_, l)| !l.is_empty())
-        .collect();
+/// start. GETOPT-STATE-SO-PAGE (D-X.226): so do the sections of the [`SO_ONLY`] entries of [`STATE_LIST_FILE`]
+/// under `root`. Returns the number renamed (each checked afterwards).
+pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>, root: &Path) -> Result<usize, String> {
+    let renames = relocated_data_plan(archive_headers(archive)?, exported, &state_list(root)?.1)?;
     rename(ar, archive, work, "relocated data", &renames, None)
 }
 
@@ -466,7 +502,8 @@ pub fn move_relocated_data_object(obj: &Path, exported: &BTreeSet<String>) -> Re
 /// Rename the declared start-up state sections of `archive` ([`STATE_LIST_FILE`] under `root`) to
 /// [`STATE_SECTION`] in place; `work` is scratch. Returns the number renamed.
 pub fn move_startup_state(ar: &str, archive: &Path, root: &Path, work: &Path) -> Result<usize, String> {
-    let list = declared(&fs::read_to_string(root.join(STATE_LIST_FILE)).map_err(|e| format!("{STATE_LIST_FILE}: {e}"))?)?;
+    // The libc.so.6-only entries are [`move_relocated_data`]'s.
+    let list = state_list(root)?.0;
     let members = archive_headers(archive)?;
     let plan = state_plan(&members, &list)?;
     if let Some((m, first)) = &plan.lead {
@@ -527,7 +564,7 @@ struct StatePlan {
 /// with the most first-call zero-filled bytes (the library's Rust object). Another member's first-call
 /// state stays in [`STATE_SECTION`]: a second piece in `.lbss` would land among the cold tables, on a page
 /// of its own wherever they put it.
-fn state_plan(members: &[(String, Vec<Shdr>)], list: &[(Declared, String, bool, bool)]) -> Result<StatePlan, String> {
+fn state_plan(members: &[(String, Vec<Shdr>)], list: &[Entry]) -> Result<StatePlan, String> {
     let state = state_sections(members, list)?;
     let order = state_order(&state);
     // member -> its zero-filled first-call sections (list entries after FIRST_CALL_LINE) and their bytes.
@@ -673,6 +710,30 @@ mod tests {
         let ours: Vec<String> = String::from_utf8_lossy(&nm.stdout).lines().filter_map(|l| l.split_whitespace().nth(2)).filter(|n| names.iter().any(|w| w == n)).map(str::to_string).collect();
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(ours, names, "linked order");
+    }
+
+    /// GETOPT-STATE-SO-PAGE (D-X.226; no spec clause: layout of the products): a `so-only` entry is parsed as
+    /// such (with `fast-only` too), [`move_relocated_data`]'s plan renames its sections with the relocated ones (once
+    /// when both pick it), and a `so-only` entry that names no section is an error.
+    #[test]
+    fn so_only_entries_join_the_library_pass_only() {
+        let list = declared("niji_boundary::heap::HEAP\nniji_boundary::options::NEXT  so-only\nsymbol stdin so-only\nniji_boundary::x::GONE  fast-only so-only\n").unwrap();
+        assert_eq!(list.iter().map(|e| (e.2, e.4)).collect::<Vec<_>>(), [(false, false), (false, true), (false, true), (true, true)]);
+        assert_eq!(list[1].1, "niji_boundary::options::NEXT");
+        let (plain, so) = split_so_only(list);
+        let members = || vec![
+            ("a.o".to_string(), vec![sec(".data._RNvNtCsQ9_13niji_boundary7options4NEXT", SHT_PROGBITS, 8), sec(".data._RNvNtCsQ9_13niji_boundary7options5FIRST", SHT_PROGBITS, 8), sec(".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP", SHT_NOBITS, 5376)]),
+            ("b.o".to_string(), vec![sec(".data.stdin", SHT_PROGBITS, 8), sec(".rela.data.stdin", SHT_RELA, 24), sec(".data.plain", SHT_PROGBITS, 8)]),
+        ];
+        let plan = relocated_data_plan(members(), &BTreeSet::new(), &so).unwrap();
+        let to = |n: &str| (n.to_string(), STATE_SECTION.to_string());
+        assert_eq!(plan["a.o"], [to(".data._RNvNtCsQ9_13niji_boundary7options4NEXT")]);
+        assert_eq!(plan["b.o"], [to(".data.stdin")]);
+        assert_eq!(plan.len(), 2);
+        // The libc.a pass's list leaves them out: HEAP only.
+        assert_eq!(state_sections(&members(), &plain).unwrap().values().flatten().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), [".bss._RNvNtCsAbC12_13niji_boundary4heap4HEAP"]);
+        let missing = declared("niji_boundary::options::GONE so-only\n").unwrap();
+        assert!(relocated_data_plan(members(), &BTreeSet::new(), &missing).unwrap_err().contains("niji_boundary::options::GONE"));
     }
 
     fn sec(name: &str, kind: u32, size: u64) -> Shdr {
