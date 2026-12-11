@@ -133,6 +133,41 @@ impl Mode for Shared {
     const ALONE: bool = false;
 }
 
+/// Where a path gets its mode: [`Live`] reads the byte at the point of use (a hot path whose
+/// earlier tests may leave first, so reading at its entry would cost every call), [`Alone`] and
+/// [`Shared`] are the mode itself.
+pub trait Source: Copy + sealed::Sealed {
+    /// The mode, as [`now`] gives it.
+    fn get(self) -> Now;
+}
+
+/// The mode read where it is used ([`Source`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Live;
+
+impl sealed::Sealed for Live {}
+
+impl Source for Live {
+    #[inline(always)]
+    fn get(self) -> Now {
+        now()
+    }
+}
+
+impl Source for Alone {
+    #[inline(always)]
+    fn get(self) -> Now {
+        Now::Alone(self)
+    }
+}
+
+impl Source for Shared {
+    #[inline(always)]
+    fn get(self) -> Now {
+        Now::Shared(self)
+    }
+}
+
 // Shared is always the atomic form: a plain form there would race once a thread exists.
 const _: () = assert!(Alone::ALONE && !Shared::ALONE);
 
