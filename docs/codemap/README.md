@@ -50,7 +50,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:470 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:299, crates/core/src/log.rs:65, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:63 |
-| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:768, crates/boundary/src/spawn.rs:841, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/selftest.rs:511, crates/boundary/src/spawn.rs:768, crates/boundary/src/spawn.rs:836, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:369, crates/boundary/src/nscache.rs:59 |
