@@ -6,18 +6,21 @@
 //! it directly. The `fast` tool profile (thin LTO, 16 units) reaches another unit's statics through the GOT, and
 //! stable rustc has no flag that changes that, so this check runs on release builds only.
 //!
-//! The check reads the GOT relocations of the archive `libc.so.6` is linked from. Each one whose target is not a
-//! function and not exported by `libc.so.6` must name an object of [`ALLOWED`]. A Rust-mangled (`_R`) target is
-//! never allowed. Exported data stays GOT-indirect on purpose: a program's copy relocation of `stdout`, `environ`
-//! or `__libc_single_threaded` makes its copy the one the library must use.
+//! The check reads the GOT relocations of the archive `libc.so.6` is linked from and types each target from the
+//! linked library's own symbol table, which holds the names of every link input (the archive, the assembly and C
+//! side objects, `libgcc`) and the linker's. A target that is not a function there and not exported by
+//! `libc.so.6` must name an object of [`ALLOWED`]. A Rust-mangled (`_R`) target is never allowed. Exported data
+//! stays GOT-indirect on purpose: a program's copy relocation of `stdout`, `environ` or `__libc_single_threaded`
+//! makes its copy the one the library must use. A GOT call or jump is relaxed to `addr32 call`, no instruction
+//! more, so functions are not counted.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
-/// The non-exported data the release library may reach through the GOT, by reason. Each is defined in C,
-/// assembly or by the linker, so the Rust side names it through an `extern` declaration, which stable rustc
-/// always addresses through the GOT.
+/// The non-exported data the release library may reach through the GOT, by reason. Each is defined outside Rust
+/// (in C, in assembly or by the linker) or is a weak reference the link may leave undefined; Rust names such an
+/// object through an `extern` declaration and C through a weak one, and both reach it through the GOT.
 pub const ALLOWED: &[(&str, &[&str])] = &[
     (
         "CPU dispatch words: written once by cpu::init_with, read when a kernel is resolved and once per large copy or fill (the assembly kernels read them directly)",
@@ -41,10 +44,10 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("start-up words: read once per process or per thread start", &["__libc_stack_end", "__rseq_offset", "__rseq_size"]),
     ("the initial thread's resolver state: read by the resolver entries, whose cost is the lookup", &["_res"]),
     ("the classified pages (an assembly label): their address is taken by the pagemap guard", &["niji_classed_page0"]),
+    ("the image bounds: their address is taken by the start-up relocator, by backtrace and by the caller-allocation check", &["__ehdr_start", "_end"]),
     (
-        "linker-defined bounds and the unwinder entries: their address is taken at start-up, by backtrace or by cancellation unwinding",
+        "weak references to what a static link defines (the constructor and destructor lists, `_init`, `_fini`, the IRELATIVE relocations, the unwind tables): their address is taken, and tested for 0, once at start-up or exit or by backtrace",
         &[
-            "__ehdr_start",
             "__preinit_array_start",
             "__preinit_array_end",
             "__init_array_start",
@@ -55,10 +58,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "_fini",
             "__rela_iplt_start",
             "__rela_iplt_end",
-            "_end",
             "niji_eh_frame_start",
-            "niji_machine_unwind_force",
-            "niji_machine_unwind_get_cfa",
         ],
     ),
 ];
@@ -83,22 +83,43 @@ pub fn check(archive: &Path, so: &Path) -> Result<Counts, String> {
         }
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
-    errors(&text(&["-rW"], archive)?, &text(&["-sW"], archive)?, &text(&["--dyn-syms", "-W"], so)?).map_err(|e| format!("{}: {e} (xtask/src/gotdata.rs, D-X.244)", so.display()))
+    errors(&text(&["-rW"], archive)?, &text(&["-sW"], so)?).map_err(|e| format!("{}: {e} (xtask/src/gotdata.rs, D-X.244)", so.display()))
 }
 
-/// [`check`] on `readelf -rW` and `readelf -sW` text of the archive and `readelf --dyn-syms -W` text of the library.
-pub fn errors(relocs: &str, syms: &str, dynsyms: &str) -> Result<Counts, String> {
-    let fields = |l: &str| l.split_whitespace().map(str::to_string).collect::<Vec<_>>();
-    let exported: BTreeSet<String> = dynsyms.lines().map(fields).filter(|f| f.len() >= 8 && f[0].ends_with(':') && f[6] != "UND").map(|f| f[7].split('@').next().unwrap_or("").to_string()).collect();
-    let mut types: BTreeMap<String, String> = BTreeMap::new();
-    for f in syms.lines().map(fields).filter(|f| f.len() >= 8 && f[0].ends_with(':') && f[6] != "UND" && f[3] != "SECTION") {
-        types.entry(f[7].clone()).or_insert_with(|| f[3].clone());
+/// [`check`] on `readelf -rW` text of the archive and `readelf -sW` text (`.dynsym` and `.symtab`) of the library.
+pub fn errors(relocs: &str, so_syms: &str) -> Result<Counts, String> {
+    // Defined symbols of each table: `Num: Value Size Type Bind Vis Ndx Name`, the name with any `@version` cut.
+    let (mut exported, mut function) = (BTreeSet::<&str>::new(), BTreeMap::<&str, bool>::new());
+    let (mut table, mut have_symtab) = ("", false);
+    for l in so_syms.lines() {
+        if let Some(rest) = l.strip_prefix("Symbol table '") {
+            table = rest.split('\'').next().unwrap_or("");
+            have_symtab |= table == ".symtab";
+            continue;
+        }
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 8 || !f[0].ends_with(':') || f[6] == "UND" || f[3] == "SECTION" {
+            continue;
+        }
+        let name = f[7].split('@').next().unwrap_or("");
+        match table {
+            ".dynsym" => {
+                exported.insert(name);
+            }
+            // A name counts as a function only when every definition of it is one (a local of another type may share it).
+            ".symtab" => *function.entry(name).or_insert(true) &= matches!(f[3], "FUNC" | "IFUNC"),
+            _ => {}
+        }
+    }
+    if !have_symtab {
+        return Err("no .symtab: the check types GOT targets from the linked library's own symbol table, so it needs an unstripped library".into());
     }
     let allowed: BTreeSet<&str> = ALLOWED.iter().flat_map(|(_, names)| names.iter().copied()).collect();
-    let (mut counts, mut bad) = (Counts::default(), BTreeMap::<String, usize>::new());
-    for f in relocs.lines().map(fields).filter(|f| f.len() >= 5 && GOT.contains(&f[2].as_str())) {
-        let name = f[4].as_str();
-        if matches!(types.get(name).map(String::as_str), Some("FUNC" | "IFUNC")) {
+    let (mut counts, mut bad) = (Counts::default(), BTreeMap::<&str, usize>::new());
+    for l in relocs.lines() {
+        let mut f = l.split_whitespace();
+        let (Some(ty), Some(name)) = (f.nth(2), f.nth(1)) else { continue };
+        if !GOT.contains(&ty) || function.get(name) == Some(&true) {
             continue;
         }
         if exported.contains(name) {
@@ -106,13 +127,13 @@ pub fn errors(relocs: &str, syms: &str, dynsyms: &str) -> Result<Counts, String>
         } else if !name.starts_with("_R") && allowed.contains(name) {
             counts.allowed += 1;
         } else {
-            *bad.entry(name.to_string()).or_default() += 1;
+            *bad.entry(name).or_default() += 1;
         }
     }
     if !bad.is_empty() {
         let list: Vec<String> = bad.iter().take(10).map(|(n, c)| format!("{n} ({c})")).collect();
         return Err(format!(
-            "{} GOT loads of {} non-exported data objects, each one instruction more than a direct read: {}{}; a Rust static is read directly in the release profile, so its GOT form means the profile or the item's linkage changed; a C, assembly or linker object needs a row in ALLOWED with its reason",
+            "{} GOT loads of {} non-exported targets not typed as functions in libc.so.6's symbol table, each one instruction more than a direct read: {}{}; a Rust static is read directly in the release profile, so its GOT form means the profile or the item's linkage changed; a C, assembly or linker object needs a row in ALLOWED with its reason; an assembly function needs `.type <name>, @function`",
             bad.values().sum::<usize>(),
             bad.len(),
             list.join(", "),
@@ -130,9 +151,16 @@ pub fn errors(relocs: &str, syms: &str, dynsyms: &str) -> Result<Counts, String>
 mod tests {
     use super::*;
 
+
     // no spec clause: build tooling (D-X.244).
-    const SYMS: &str = "File: libc-so-input.a(lib.o)\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n     1: 0000000000000000     8 OBJECT  LOCAL  DEFAULT    5 _RNvNtCs1_4niji4heap5DEBUG\n     2: 0000000000000000    16 FUNC    LOCAL  DEFAULT    2 _RNvNtCs1_4niji4heap5alloc\n     3: 0000000000000000     8 OBJECT  GLOBAL DEFAULT    5 environ\n     4: 0000000000000000     1 OBJECT  GLOBAL DEFAULT    5 niji_machine_avx2\n     5: 0000000000000000     1 OBJECT  GLOBAL DEFAULT    5 niji_new_word\n";
-    const DYN: &str = "Symbol table '.dynsym' contains 2 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n     1: 0000000000001000     8 OBJECT  GLOBAL DEFAULT   20 environ@@GLIBC_2.2.5\n";
+    const HEAD: &str = "   Num:    Value          Size Type    Bind   Vis      Ndx Name\n";
+    const DYN: &str = "Symbol table '.dynsym' contains 2 entries:\n     1: 0000000000001000     8 OBJECT  GLOBAL DEFAULT   20 environ@@GLIBC_2.2.5\n";
+    // `niji_machine_unwind_force` stands for a function of a side object (assembly, C or libgcc): not in the archive.
+    const SYMTAB: &str = "Symbol table '.symtab' contains 9 entries:\n     1: 0000000000002000     8 OBJECT  LOCAL  DEFAULT   22 _RNvNtCs1_4niji4heap5DEBUG\n     2: 0000000000003000    16 FUNC    LOCAL  DEFAULT   10 _RNvNtCs1_4niji4heap5alloc\n     3: 0000000000002008     1 OBJECT  LOCAL  DEFAULT   22 niji_machine_avx2\n     4: 0000000000002009     1 OBJECT  LOCAL  DEFAULT   22 niji_new_word\n     5: 0000000000003010     3 FUNC    LOCAL  DEFAULT   10 niji_machine_unwind_force\n     6: 0000000000002010     8 OBJECT  LOCAL  DEFAULT   22 niji_twice\n     7: 0000000000003020     8 FUNC    LOCAL  DEFAULT   10 niji_twice\n     8: 0000000000001000     8 OBJECT  GLOBAL DEFAULT   20 environ@@GLIBC_2.2.5\n";
+
+    fn so() -> String {
+        [DYN, HEAD, "\n", SYMTAB, HEAD].concat()
+    }
 
     fn reloc(ty: &str, sym: &str) -> String {
         format!("File: libc-so-input.a(lib.o)\n000000000000001c  0000000400000029 {ty} 0000000000000000 {sym} - 4\n")
@@ -141,24 +169,50 @@ mod tests {
     #[test]
     fn exported_data_and_allowed_objects_pass_and_are_counted() {
         let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_REX_GOTPCRELX", "niji_machine_avx2"), reloc("R_X86_64_GOTPCRELX", "_RNvNtCs1_4niji4heap5alloc")].concat();
-        assert_eq!(errors(&r, SYMS, DYN), Ok(Counts { exported: 1, allowed: 1 }));
+        assert_eq!(errors(&r, &so()), Ok(Counts { exported: 1, allowed: 1 }));
+    }
+
+    #[test]
+    fn a_function_defined_outside_the_archive_passes_unlisted() {
+        assert!(!ALLOWED.iter().any(|(_, names)| names.contains(&"niji_machine_unwind_force")));
+        let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_GOTPCRELX", "niji_machine_unwind_force")].concat();
+        assert_eq!(errors(&r, &so()), Ok(Counts { exported: 1, allowed: 0 }));
+    }
+
+    #[test]
+    fn a_name_with_a_data_definition_is_data() {
+        let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_REX_GOTPCRELX", "niji_twice")].concat();
+        let e = errors(&r, &so()).unwrap_err();
+        assert!(e.contains("niji_twice (1)"), "{e}");
     }
 
     #[test]
     fn a_rust_static_through_the_got_fails() {
         let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_REX_GOTPCRELX", "_RNvNtCs1_4niji4heap5DEBUG")].concat();
-        let e = errors(&r, SYMS, DYN).unwrap_err();
+        let e = errors(&r, &so()).unwrap_err();
         assert!(e.contains("_RNvNtCs1_4niji4heap5DEBUG (1)"), "{e}");
+    }
+
+    #[test]
+    fn no_allowed_name_is_rust_mangled() {
+        assert!(ALLOWED.iter().flat_map(|(_, names)| names.iter()).all(|n| !n.starts_with("_R")));
     }
 
     #[test]
     fn an_unlisted_c_object_through_the_got_fails() {
         let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_GOTPCREL", "niji_new_word")].concat();
-        assert!(errors(&r, SYMS, DYN).unwrap_err().contains("niji_new_word (1)"));
+        assert!(errors(&r, &so()).unwrap_err().contains("niji_new_word (1)"));
+    }
+
+    #[test]
+    fn a_library_without_symtab_fails() {
+        let r = [reloc("R_X86_64_REX_GOTPCRELX", "environ"), reloc("R_X86_64_GOTPCRELX", "niji_machine_unwind_force")].concat();
+        let e = errors(&r, &[DYN, HEAD].concat()).unwrap_err();
+        assert!(e.contains("no .symtab"), "{e}");
     }
 
     #[test]
     fn input_without_exported_data_loads_fails() {
-        assert!(errors(&reloc("R_X86_64_REX_GOTPCRELX", "niji_machine_avx2"), SYMS, DYN).unwrap_err().contains("not read"));
+        assert!(errors(&reloc("R_X86_64_REX_GOTPCRELX", "niji_machine_avx2"), &so()).unwrap_err().contains("not read"));
     }
 }

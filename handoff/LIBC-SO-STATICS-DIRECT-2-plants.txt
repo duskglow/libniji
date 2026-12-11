@@ -1,0 +1,7 @@
+# LIBC-SO-STATICS-DIRECT-2 plants (D-X.244): the release GOT-data check, typing targets from libc.so.6's own .symtab (xtask/src/gotdata.rs)
+rust-static-allowed | xtask/src/gotdata.rs | lit:} else if !name.starts_with("_R") && allowed.contains(name) { ==> } else if name.starts_with("_R") || allowed.contains(name) { | cargo test -p xtask gotdata | msg:a_rust_static_through_the_got_fails.*(FAILED|stdout)
+unlisted-object-allowed | xtask/src/gotdata.rs | lit:} else if !name.starts_with("_R") && allowed.contains(name) { ==> } else if !name.starts_with("_R") { | cargo test -p xtask gotdata | msg:an_unlisted_c_object_through_the_got_fails.*(FAILED|stdout)
+empty-input-passes | xtask/src/gotdata.rs | lit:if counts.exported == 0 { ==> if counts.exported == usize::MAX { | cargo test -p xtask gotdata | msg:input_without_exported_data_loads_fails.*(FAILED|stdout)
+symtab-types-unread | xtask/src/gotdata.rs | lit:            ".symtab" => *function ==>             ".symtab-unread" => *function | cargo test -p xtask gotdata | msg:a_function_defined_outside_the_archive_passes_unlisted.*(FAILED|stdout)
+last-definition-wins | xtask/src/gotdata.rs | lit:or_insert(true) &= matches! ==> or_insert(true) = matches! | cargo test -p xtask gotdata | msg:a_name_with_a_data_definition_is_data.*(FAILED|stdout)
+stripped-library-passes | xtask/src/gotdata.rs | lit:    if !have_symtab { ==>     if !have_symtab && false { | cargo test -p xtask gotdata | msg:a_library_without_symtab_fails.*(FAILED|stdout)
