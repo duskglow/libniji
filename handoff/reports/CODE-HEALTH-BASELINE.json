@@ -1,0 +1,21 @@
+{
+  "task": "CODE-HEALTH-BASELINE",
+  "result": "Code-health signals defined and measured on next 7a52806b3 (library: 44 long, 100 branchy, 49 deep functions; 1 543 renamed-copy lines; 55 reasonless allows; 316 tier fns; 22 memo statics); base-relative precheck ratchet, accepted-exceptions file and status panel proposed; briefs CODE-HEALTH-TOOL, CODE-HEALTH-RATCHET, CODE-HEALTH-PANEL; hot spots fed to EFFICIENT-BY-CONSTRUCTION by pillar",
+  "branch": "task/code-health-baseline",
+  "head": "e9e6f5dec",
+  "jobs": [{"host": "mei", "label": "code-health-baseline-measure-s"}],
+  "rulings": [
+    {"item": "Gate code health against the merge base (no hand-kept bound file; the train writes validation/code-health.tsv as the trend record)", "recommendation": "adopt as designed in CODE-HEALTH-RATCHET"},
+    {"item": "Comment style: dated owner/coordinator narration and story ids in code comments (1 474 library lines, 1 210 xtask) versus present-tense rules citing D- records", "recommendation": "reviewer style rule, not a gate; owner or coordinator decides whether to adopt"},
+    {"item": "core/pattern/regex_oracle/: a frozen verbatim copy of the regex engine kept as a test oracle", "recommendation": "reviewer decides whether a frozen copy is the right oracle"}
+  ],
+  "informational": [
+    "Brief counts differ slightly from measured: strz 325 call sites (brief 317), strz_n 22 (brief 17); strz_opt 67 and wcsz 120 / wcsz_n 21 have the same shape",
+    "xtask (tooling) is the worst area by every size signal (affected.rs 7 199 code lines, functions of 329 lines / 134 decisions, lines of 2 498 characters); an XTASK-SPLIT story is suggested, not briefed",
+    "Queued job code-health-baseline-measure (size N) was ended before it started and resubmitted as size S (a one-core job)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "code-health baseline measured (prototype measure.py) and ratchet/tool/panel briefed", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}

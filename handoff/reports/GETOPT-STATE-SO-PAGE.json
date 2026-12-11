@@ -1,0 +1,34 @@
+{
+ "task": "GETOPT-STATE-SO-PAGE",
+ "result": "PENDING JOBS: getopt state (nine statics) moves into libc.so.6 .data1 only via a so-only marker of startup-state.list read by the library pass; libc.a unchanged; NEXT alone measured no gain; gate (with counts) and plants queued on mei behind a snapshot batch",
+ "branch": "task/getopt-state-so-page",
+ "head": "093c17c7e",
+ "jobs": [
+  {
+   "host": "mei",
+   "label": "getopt-state-so-page-gate"
+  },
+  {
+   "host": "mei",
+   "label": "getopt-state-so-page-plants"
+  }
+ ],
+ "rulings": [],
+ "informational": [
+  "Premise correction: NEXT alone moved to .data1 but ls stayed at 86 faults (job getopt-state-so-page-counts): FIRST and LAST share its .data page; the whole getopt state is declared so-only",
+  "Stacked on task/libc-data-startup-pages-2 (not on next yet); counts compare against that story's final products and next dc4cb6ded's kit",
+  "SUPERSEDED: getopt-state-so-page-counts (NEXT-only code; its unit-test step failed to compile, fixed in 093c17c7e); getopt-state-so-page-counts-2 (stopped while queued: the sync was BUSY, it would have built the old tree)",
+  "mei was saturated 23:30Z-01:55Z (15-job snapshot batch); gate and plants never left the queue before hand-back"
+ ],
+ "refused": [],
+ "impact": [
+  {
+   "kind": "faults",
+   "what": "dynamic ls --version per start (Skylake-SP)",
+   "before": 86,
+   "after": null,
+   "unit": "page faults",
+   "measured": false
+  }
+ ]
+}

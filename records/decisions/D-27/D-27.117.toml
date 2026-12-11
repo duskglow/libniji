@@ -1,0 +1,10 @@
+id = "D-27.117"
+section = "s26-29"
+spec = "§27"
+ann = "—"
+status = "active"
+story = "TRACE-FORK-EVERY-CLASS"
+date = "2026-12-11"
+body = '''
+**Every class run of a follow-child trace runs the program as configured and follows its fork child; the tracer holds no gdb symbols (TRACE-FORK-EVERY-CLASS; corrects D-27.116's account of fork following).** Following a fork child makes the child's inferior gdb's current one, and that inferior has none of the settings `tools/hottext/trace_gdb.py` gave the session's own: the program's arguments, environment and cwd (gdb 15.1, probed). So the later class runs of `page_faults fork` ran its no-argument usage path with the build host's environment and never forked, and `p_fork`'s later runs followed the child with the host's environment and cwd. The tracer now selects its own inferior before every run and drops the exited ones, and a follow-child run that sees no fork fails the trace in every class (each run prints the class, forks followed and functions: test `init_fork_trace_follows_the_child_in_every_class_run`). gdb read the program's symbols again for every child it followed (release `page_faults fork` trace 9.9 G -> 33.0 G user instructions); the tracer takes every address from nm, so it drops gdb's symbols after loading the program (`symbol-file`), and that trace costs 2.0 G; all 29 tracer processes of a NIJI_SO_CACHE=0 build: fast 55.7 G -> 50.6 G, release 404.2 G -> 203.3 G. Same products on a Skylake-SP host, fast and release: hot-text.list, startup-text.keys, probe-text.keys, startup-data.keys and the loader lists byte-identical (the functions the later runs' usage path added were in the list from other probes, and the base classes' child path adds none); only hot-text.signatures changes (the fork mode no longer names exit-path functions); fork rows (parent and child, dynamic with the loader proved, static child) unchanged.
+'''

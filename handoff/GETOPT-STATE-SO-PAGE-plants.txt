@@ -1,0 +1,6 @@
+# GETOPT-STATE-SO-PAGE plants (cargo xtask plants): the `so-only` marker of startup-state.list, the split between the
+# libc.a pass and libc.so.6's pass, and the library pass's renames. Each must be caught by the named unit test.
+marker-ignored | xtask/src/coldbss.rs | lit:let so_only = f.last() == Some(&SO_ONLY); ==> let so_only = false; | cargo test -p xtask --bin xtask -- so_only declared_startup relocated_data | msg:so_only_entries_join.*FAILED|panicked
+so-only-in-libc-a | xtask/src/coldbss.rs | lit:list.into_iter().partition(|e| !e.4) ==> list.into_iter().partition(|_| true) | cargo test -p xtask --bin xtask -- so_only declared_startup relocated_data | msg:so_only_entries_join.*FAILED|panicked
+so-only-not-renamed | xtask/src/coldbss.rs | lit:names.extend(declared.get(&m).into_iter().flatten().map(|(s, _)| s.clone()).filter(|s| s != STATE_SECTION)); ==> | cargo test -p xtask --bin xtask -- so_only declared_startup relocated_data | msg:so_only_entries_join.*FAILED|panicked
+so-only-duplicate | xtask/src/coldbss.rs | lit:names.dedup(); ==> | cargo test -p xtask --bin xtask -- so_only declared_startup relocated_data | msg:so_only_entries_join.*FAILED|panicked

@@ -335,19 +335,19 @@ extern struct in6_addr const in6addr_loopback;
 # endif
 # ifndef __NIJI_D_htonl
 #  define __NIJI_D_htonl 1
-extern unsigned int htonl (unsigned int) __NIJI_NOTHROW;
+extern unsigned int htonl (unsigned int) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_htons
 #  define __NIJI_D_htons 1
-extern unsigned short htons (unsigned short) __NIJI_NOTHROW;
+extern unsigned short htons (unsigned short) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_ntohl
 #  define __NIJI_D_ntohl 1
-extern unsigned int ntohl (unsigned int) __NIJI_NOTHROW;
+extern unsigned int ntohl (unsigned int) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 # ifndef __NIJI_D_ntohs
 #  define __NIJI_D_ntohs 1
-extern unsigned short ntohs (unsigned short) __NIJI_NOTHROW;
+extern unsigned short ntohs (unsigned short) __NIJI_NOTHROW __attribute__ ((__const__));
 # endif
 #endif
 #if defined __USE_GNU

@@ -1979,11 +1979,51 @@ fn init_fork_startup_text_is_in_the_hot_group() {
     traced_startup_text_in_the_hot_group("fork");
 }
 
+/// The build traces `page_faults fork` once per CPU class into its fork child (tools/hottext/regen.sh). Every class
+/// run, not only the first, must run the program as configured (its arguments, environment and cwd) and follow its
+/// child: two virtual classes any x86-64 host executes, each run's line from the tracer must show a followed fork.
+/// No spec clause (layout of the products).
+#[test]
+fn init_fork_trace_follows_the_child_in_every_class_run() {
+    let dir = std::env::temp_dir().join(format!("niji-traced-fork-classes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let _ = link_map(&dir, &root().join("target/niji/niji-crt1.o"));
+    let classes = ["base-erms", "base"];
+    let o = Command::new("gdb")
+        .args(["-nx", "-batch", "-x"])
+        .arg(root().join("tools/hottext/trace_gdb.py"))
+        .arg("--args")
+        .arg(dir.join("page_faults"))
+        .arg("fork")
+        .env("HOT_TEXT_OUT", dir.join("names.fork"))
+        .env("HOT_TEXT_CLASSES", classes.join(","))
+        .env("HOT_TEXT_ENV_LANG", "en_US.UTF-8")
+        .env("HOT_TEXT_STDIN", "/dev/null")
+        .env("HOT_TEXT_FOLLOW_FORK", "child")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .stdin(Stdio::null())
+        .output()
+        .expect("gdb (the build's tracer needs it too)");
+    let _ = std::fs::remove_dir_all(&dir);
+    let err = String::from_utf8_lossy(&o.stderr);
+    let followed: Vec<(&str, u32)> = err
+        .lines()
+        .filter_map(|l| l.strip_prefix("trace_gdb: class ")?.split_once(": "))
+        .filter_map(|(c, rest)| Some((c, rest.split_once(" fork(s) followed")?.0.parse().ok()?)))
+        .collect();
+    let tail = err.lines().rev().take(4).collect::<Vec<_>>().join(" | ");
+    assert!(o.status.success(), "trace of page_faults fork over classes {classes:?} failed ({}): {tail}", o.status);
+    for c in classes {
+        assert!(followed.iter().any(|&(k, n)| k == c && n > 0), "class {c}: its run followed no fork child ({followed:?}): {tail}");
+    }
+}
+
 /// GATE-HONEST-METRICS (#8133, owner ruling: gate on the cause, not on count equality across pads). Every
 /// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in `mode` (one of
 /// [`TRACED_STARTUP_MODES`]) lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
 /// the function and its input section. Traced with the build's tracer (`tools/hottext/trace_gdb.py`, a
-/// one-shot breakpoint on every function) on the host's own CPU, with the environment the fault probes run
+/// one-shot int3 byte on every function) on the host's own CPU, with the environment the fault probes run
 /// with (`LANG=en_US.UTF-8`, stdin `/dev/null`). One locale load form is checked, the locale-archive (the CI
 /// host's default, and the form the build traces): `true` and `fork`, which load no locale, run with the host's
 /// own data files (no redirection); `locale` and `tool` run with the build's data files in their archive form

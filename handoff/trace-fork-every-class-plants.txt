@@ -1,0 +1,2 @@
+fork-home | tools/hottext/trace_gdb.py | lit:    home_inferior() ==> | cargo test -p niji --test hot_text_products -- init_fork_trace_follows_the_child_in_every_class_run | msg:init_fork_trace_follows_the_child_in_every_class_run.*(FAILED|panicked)|never forked in the run of class
+fork-home-test | tools/hottext/trace_gdb.py | perl:s/    home_inferior\(\)\n(.*?)        if not forks:\n/$1        if False:\n/s | cargo test -p niji --test hot_text_products -- init_fork_trace_follows_the_child_in_every_class_run | msg:its run followed no fork child

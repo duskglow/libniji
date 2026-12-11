@@ -1,0 +1,16 @@
+{"task": "PLANTS-TIMEOUT-PRESSURE",
+ "result": "cargo xtask plants limits count only time the command could run (cgroup cpu.pressure full, else schedstat run delay); a timeout catch is its own verdict CAUGHT (timeout); a 10x-wall backstop is an error, never a catch",
+ "branch": "task/plants-timeout-pressure",
+ "head": "93981796c",
+ "jobs": [{"host": "keke", "label": "plants-timeout-pressure-gate3"}, {"host": "keke", "label": "plants-timeout-pressure-plants3"}],
+ "rulings": [],
+ "informational": [
+   "The clock counts only CPU waits: a run stalled on memory reclaim or block IO by host load still has that time counted. One sample (plants-1, no-cap mutant, three clock tests then running in parallel on one CPU) showed about 3 s of a 6.25 s run neither running nor queued; adding memory/io pressure 'full' would cover it but would also pause a mutant that loops on disk IO (until the backstop).",
+   "The schedstat fallback undercounts waits (it misses processes that exit between polls), so it errs toward counting time, as before; the cgroup source is exact and is the one used under jobrun.",
+   "SLOTS-WATCHDOG-PRESSURE (whose method this follows) is on an unmerged liella-ops branch."
+ ],
+ "refused": [],
+ "impact": [
+   {"kind": "correctness", "what": "a mutant run starved of CPU no longer reads as CAUGHT by timeout (a 0.5 CPU-s run sharing one CPU with 19 spinners took 8-11 s wall against a 5 s limit and ended normally); hangs still ended at the limit", "before": null, "after": null, "unit": null, "measured": true},
+   {"kind": "tooling", "what": "CAUGHT (timeout) verdict counted apart in the plants summary", "before": null, "after": null, "unit": null, "measured": true}
+ ]}
