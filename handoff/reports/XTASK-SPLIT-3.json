@@ -2,7 +2,7 @@
   "task": "XTASK-SPLIT-3",
   "result": "Review CR-XTASK-SPLIT-2-R1 blocking 1 fixed: comments, messages and 27 decision records that named a split xtask root file for a moved item now name the item and command (46 files, text only); direct gate green, 13 of 13 plants caught",
   "branch": "task/xtask-split-3",
-  "head": null,
+  "head": "59b503115",
   "jobs": [
     {"host": "shiki", "label": "xtask-split-3-gate"},
     {"host": "shiki", "label": "xtask-split-3-plants"}
