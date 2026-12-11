@@ -187,7 +187,7 @@ pub(crate) fn against(base: &Report, head: &Report, base_rows: &[Row], rows: &[R
             let total = format!("{area} {signal} {} -> {}", base.get(area, signal), head.get(area, signal));
             if cause.is_empty() {
                 let fix = format!("find the site with `cargo xtask health --list {signal}`");
-                out.push(Finding { signal, fp: area.clone(), at: area.clone(), what: total, fix });
+                out.push(Finding { signal, fp: area.clone(), at: area.clone(), what: total.clone(), fix });
             }
             for (fp, v, was, s) in cause {
                 let what = match was {
