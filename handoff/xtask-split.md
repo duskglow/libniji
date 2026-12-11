@@ -1,13 +1,13 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split`. Code head: d6d92a19a4ca (the commit after it records only this hand-off).
+Branch `task/xtask-split`. Code head: a59f71d5d (the commit after it records only this hand-off).
 
 ## What was done
 
-The five largest xtask files are split into a parent (entry points, shared constants, the module list) and one
-child module per job; each file's unit tests move to `<module>/tests.rs`. Code moves unchanged: items the parent or a
-sibling uses get `pub(super)` (an existing `pub(super)` becomes `pub(crate)`), every child starts `use super::*;`, and
-the parent glob-imports each child.
+Leg 1: the five largest xtask files split into a parent (entry points, shared constants, the module list) and one
+child module per job; each file's unit tests moved to `<module>/tests.rs`. Code moved unchanged: items the parent or
+a sibling uses got `pub(super)` (an existing `pub(super)` became `pub(crate)`), every child starts `use super::*;`, the
+parent glob-imports each child.
 
 | file (lines before) | parent after | children |
 |---|---|---|
@@ -17,53 +17,48 @@ the parent glob-imports each child.
 | bench.rs (3,308) | 573 | build, stress, rows, compare, counts, limits, tests |
 | headers.rs (2,201) | 357 | tables, emit, files, tests (the older children stay) |
 
-Rules that named one file now name its module (a file in the new directories selects what its root file did):
-`affected::classify::in_xtask_file` is used by the own-module (`XtaskOwn`), audit-module (`XTASK_AUDITS`),
-static-checker and image-tool rules, the ld.so-link text check reads every `so` file, the sample paths of
-`affected/tests.rs` stay out of the reader scan, `remap`'s static check reads every file of the `so` module, and
-`benchrows` names `xtask/src/so/` beside `so.rs`. The `csys_deps.rs` text include stays in `so.rs` (the tests call it).
+Leg 2 (0eed943e4, a59f71d5d):
+- `affected/readers.rs`: the reader scan follows top-level glob imports (`glob_scopes`: a file names bare what its
+  globs reach, to any depth; other modules reach a part's item through an ancestor that glob-imports it; a reading
+  part, or a split `tests.rs`, gets the parent's filter `<m>::`). `names_file`: code naming `xtask/src/<m>.rs` reads
+  every `xtask/src/<m>/` file (readers_of, path_readers, file_readers).
+- `benchrows.rs`: FULL triggers name `xtask/src/bench/` (leg 1 had only added `so/`): a bench part escalates as bench.rs.
+- 19 `tests = [...]` entries in 10 decision records (D-X.85, 96, 97, 210, 212, 214, 215, 216, 219, 224) named the old
+  root file; each now names the file holding the test (`cargo xtask static` records check).
+- Tests: `the_record_reader_scan_sees_a_split_module_as_one_scope`, `a_split_module_part_is_named_by_its_root_file`,
+  `a_split_module_part_selects_as_its_root_file` (both tiers, 5 parts), `remap::the_static_check_reads_every_product_build_source`,
+  benchrows' FULL test extended with a bench/ and a so/ file. All pass on keke; clippy -p xtask --all-targets clean.
+
+## Selection comparison (before next 1ff4cfa16, after 0eed943e4; `affected --list --files <f>`)
+
+SAME for all 10 samples (strlen.rs, bench.rs, plants.rs, so.rs, csys version.c, docs/plants.md,
+records/compat/COMPAT-1.toml, affected.rs, headers.rs) and each new-directory file equals its root (bench/compare.rs,
+plants/judge.rs, so/ld.rs, affected/repo.rs, headers/emit.rs). COMPAT-1.toml: 21 unit-test filters + 2 integration
+targets before and after, filters identical; only the bracketed reasons name the new files.
 
 ## Code health (measure.py of CODE-HEALTH-BASELINE, xtask src)
 
-Before (next 1ff4cfa16) / after: xtask files over 2,000 code lines 4 / 0 (largest 7,199 / under 1,100); long lines
-4,114 / 3,492; long functions 33 / 33; branchy 71 / 72. Code lines 41,825 / 43,000: the prototype skips a file whose
-head names `@generated`, and headers.rs's marker list (`@@generated`) made it skip all of headers.rs before; split,
-its code is measured (also the +1 branchy). Functions were moved, not changed, so the function signals are unchanged:
-breaking up `bench::run` (329 lines), `so::run_so_only` (250), `plants::run_copy` (276) and
-`affected::run::run_selection` (199) is the next step, one function per change with its own plants.
+Before (next 1ff4cfa16) / after: files over 2,000 code lines 4 / 0 (largest 7,199 / under 1,100); long lines
+4,114 / 3,492; long functions 33 / 33; branchy 71 / 72. The prototype skipped headers.rs before (its marker list
+holds `@@generated`), so code lines 41,825 / 43,000 and the +1 branchy are headers being measured, not growth.
 
-## Verified so far
+## Jobs (keke, role r2), started on a59f71d5d at 04:56Z
 
-- `cargo clippy -p xtask --all-targets -D warnings` (keke): the bin compiled clean; the one test-target error
-  (`depfile_paths`, the include) is fixed in the second commit; no clean run on the final head yet.
-- Records: `cargo xtask precheck` (job xtask-split-precheck, head 774651e84) flagged 20 decision records citing tests
-  by the old file; each cite line now names `xtask/src/<m>/tests.rs` (fix_records from that log). Not rechecked.
-- Selection, `cargo xtask affected --list --files <f>`, before (next) / after (774651e84), 9 samples plus a file in
-  each new directory: SAME for strlen.rs, bench.rs, plants.rs, so.rs, csys/src/version.c, docs/plants.md,
-  affected.rs, headers.rs, bench/compare.rs (= bench.rs), plants/judge.rs (= plants.rs), affected/repo.rs.
-  DIFFERENT (fewer selected, must be fixed before landing):
-  1. `records/compat/COMPAT-1.toml`: 21 unit-test filters + 2 integration targets before, 12 + 1 after. The record
-     reader scan (`affected/readers.rs::reader_scan`) resolves an unqualified call only inside the same file
-     (`g == m` / `*g == k`) and gives a reader file's unit tests the filter of that file's own module path. After
-     the split the tests (`<m>/tests.rs`) and the helpers they call (`run`, `reserved_decisions`, ...) sit in
-     sibling files that see each other through `use super::*` and the parent's `use self::<c>::*`.
-  2. `so/ld.rs` and `headers/emit.rs` lose "its readers": `path_readers` finds files naming the changed path
-     literally; affected names `xtask/src/so.rs` and precheck names `xtask/src/headers.rs` for the whole module.
+- `xtask-split-gate2`: `cargo xtask affected --run` (direct; FULL is the train's, coordinator #10540).
+- `xtask-split-plants2`: `~/work/XTASK-SPLIT/plants.txt`, 10 plants, one per rule changed to module form
+  (scan scope, parent filter, ancestor home, root alias, XTASK_AUDITS, STATIC_CHECKERS, IMAGE_TOOLS, ld.so link
+  text, remap sources, benchrows bench/). More than 8 because each is a separate rule the split touched.
+- `xtask-split-precheck3`: precheck with --jobs and --head a59f71d5d (precheck2 was red only on the 19 cites, fixed).
 
 ## Exact next step
 
-1. In `affected/readers.rs::reader_scan`, treat the files of one split module (`xtask/src/<m>.rs` and
-   `xtask/src/<m>/*.rs`, same `xtask_module`) as one scope for unqualified names, and give a reader child's unit
-   tests the filter `<m>::` (its tests live in `<m>::tests::`). More tests, never fewer, as the scan's doc says.
-2. In `path_readers`, a text naming `xtask/src/<m>.rs` also reads every `xtask/src/<m>/` file (`in_xtask_file`).
-3. Sync, `cargo xtask precheck` (records and clippy green), rerun the selection comparison
-   (scratch sel-after.sh; the before log is the first leg's job `xtask-split-sel-before`), then the direct gate
-   (`cargo xtask affected --run`; for so/affected it is the xtask bounded set, FULL is the train's: coordinator
-   #10540) and plants: one plant per rule changed to module form (in_xtask_file in XTASK_AUDITS, STATIC_CHECKERS,
-   IMAGE_TOOLS; remap's so_sources; the reader-scope fix).
+Read the three logs. A plant that SURVIVES: its test does not reach the rule; extend that test. A gate red in a
+direct test: fix. Then hand back COMPLETE.
 
 ## Later
 
-- The long functions above (see the list); comments in moved code were not rewritten (they move with their code).
-- The measure tool's `@generated` test should look for the marker line, not any mention (CODE-HEALTH-TOOL).
+- Break up `bench::run` (329 lines), `so::run_so_only` (250), `plants::run_copy` (276),
+  `affected::run::run_selection` (199): one function per change with its own plants.
+- Comments in moved code were not rewritten (they move with their code).
+- measure.py's `@generated` test should look for the marker line, not any mention (CODE-HEALTH-TOOL).
 - Do not redo the split: the spec files and the splitter were one-off scratch tools.
