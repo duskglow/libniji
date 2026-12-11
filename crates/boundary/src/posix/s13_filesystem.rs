@@ -13,8 +13,8 @@
 //! translations (D-C0.4). The mount-table streams and the `fsent` functions (§13.13, D-13.15)
 //! are `crate::mntent`; the `__` names are second exports of the same translations.
 
-use niji::bytes;
 use niji::fs;
+use niji::text;
 use niji_abi::callback::{DirFilterFn, FtwFn, NftwFn, SlotCompareFn};
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ulong, c_void, size_t, ssize_t};
 use niji_abi::layout::{struct_dirent, struct_dirent64, struct_fstab, struct_mntent, struct_statvfs, FILE};
@@ -812,13 +812,13 @@ pub extern "C" fn alphasort64(a: *const *const c_void, b: *const *const c_void) 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn versionsort(a: *const *const c_void, b: *const *const c_void) -> c_int {
     // UNSAFE(slice) SAFETY: a and b point to pointers to entries with terminated names (§13.3).
-    ret::order(unsafe { strz::dirent_name(a) }.and_then(|x| unsafe { strz::dirent_name(b) }.map(|y| bytes::compare_versions(x, y))))
+    ret::order(unsafe { strz::dirent_text(a) }.and_then(|mut x| unsafe { strz::dirent_text(b) }.map(|mut y| text::compare_versions(&mut x, &mut y))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn versionsort64(a: *const *const c_void, b: *const *const c_void) -> c_int {
     // UNSAFE(slice) SAFETY: a and b point to pointers to entries with terminated names (§13.3).
-    ret::order(unsafe { strz::dirent_name(a) }.and_then(|x| unsafe { strz::dirent_name(b) }.map(|y| bytes::compare_versions(x, y))))
+    ret::order(unsafe { strz::dirent_text(a) }.and_then(|mut x| unsafe { strz::dirent_text(b) }.map(|mut y| text::compare_versions(&mut x, &mut y))))
 }}
 
 /// A walk in a guard frame (OD-6 revised): if a callback throws, the walk's directories are

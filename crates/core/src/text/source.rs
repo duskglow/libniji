@@ -344,6 +344,112 @@ where
     compare_windows(a, b, end, &fold)
 }
 
+/// The next byte of `c` without taking it; 0 at the end.
+#[inline(always)]
+fn byte<C: Source<Unit = u8> + ?Sized>(c: &mut C) -> u8 {
+    c.peek().map_or(0, u8::of_code)
+}
+
+/// `strverscmp` (spec §4.3; the rules are [`crate::bytes::compare_versions`]'): the order of two
+/// texts where runs of decimal digits compare by value. Reads both texts only up to the deciding
+/// byte, one pass each.
+pub fn compare_versions<A, B>(a: &mut A, b: &mut B) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    loop {
+        let (x, y) = (byte(a), byte(b));
+        if x.is_ascii_digit() && y.is_ascii_digit() {
+            let o = if x == b'0' || y == b'0' { fraction_runs(a, b, x, y) } else { integral_runs(a, b) };
+            if o != Ordering::Equal {
+                return o;
+            }
+            continue;
+        }
+        if x != y {
+            return x.cmp(&y);
+        }
+        if x == 0 {
+            return Ordering::Equal;
+        }
+        a.bump();
+        b.bump();
+    }
+}
+
+/// Two digit runs without a leading zero, from their first digits: the longer is larger, then
+/// the first differing digit decides. `Equal` leaves both sources after their runs.
+#[inline(always)]
+fn integral_runs<A, B>(a: &mut A, b: &mut B) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    let mut first = Ordering::Equal;
+    loop {
+        let (x, y) = (byte(a), byte(b));
+        match (x.is_ascii_digit(), y.is_ascii_digit()) {
+            (true, true) => {
+                if first == Ordering::Equal {
+                    first = x.cmp(&y);
+                }
+                a.bump();
+                b.bump();
+            }
+            (false, false) => return first,
+            (true, false) => return Ordering::Greater,
+            (false, true) => return Ordering::Less,
+        }
+    }
+}
+
+/// Two digit runs from their first digits `x` and `y`, at least one of them `0` (a fractional
+/// part). `Equal` leaves both sources where the comparison goes on as text: after both runs, or
+/// after the shorter one's digits where one run's digits after the zeros are a prefix of the
+/// other's.
+#[inline(always)]
+fn fraction_runs<A, B>(a: &mut A, b: &mut B, x: u8, y: u8) -> Ordering
+where
+    A: Source<Unit = u8> + ?Sized,
+    B: Source<Unit = u8> + ?Sized,
+{
+    if x != b'0' {
+        return Ordering::Greater;
+    }
+    if y != b'0' {
+        return Ordering::Less;
+    }
+    let (mut x, mut y) = (x, y);
+    // As many leading zeros on each side so far; more zeros is the smaller fraction.
+    while x == b'0' && y == b'0' {
+        a.bump();
+        b.bump();
+        (x, y) = (byte(a), byte(b));
+    }
+    match (x == b'0', y == b'0') {
+        (true, _) => return Ordering::Less,
+        (_, true) => return Ordering::Greater,
+        _ => {}
+    }
+    // A run of zeros only is larger than one with more digits.
+    match (x.is_ascii_digit(), y.is_ascii_digit()) {
+        (false, false) => return Ordering::Equal,
+        (false, true) => return Ordering::Greater,
+        (true, false) => return Ordering::Less,
+        (true, true) => {}
+    }
+    while x.is_ascii_digit() && y.is_ascii_digit() {
+        if x != y {
+            return x.cmp(&y);
+        }
+        a.bump();
+        b.bump();
+        (x, y) = (byte(a), byte(b));
+    }
+    Ordering::Equal
+}
+
 /// How [`compare`] orders when at least one side is at its end (`None`).
 #[inline(always)]
 fn at_end<T: Unit>(u: Option<T>, v: Option<T>, end: End, fold: &impl Fn(T) -> T) -> Ordering {
