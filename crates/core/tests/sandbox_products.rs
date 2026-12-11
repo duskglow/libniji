@@ -83,11 +83,13 @@ fn under(profile: &str) {
     panic!("under the {profile} profile:\n{out}\ncalls outside it (call, number, count, program, calling object+offset):\n{calls}");
 }
 
+/// D-X.240; `no spec clause`: Docker's default profile, the expected calls given EPERM.
 #[test]
 fn docker_default_profile() {
     under("docker-default");
 }
 
+/// D-X.240; `no spec clause`: systemd's @system-service set.
 #[test]
 fn systemd_system_service_profile() {
     under("systemd-system-service");

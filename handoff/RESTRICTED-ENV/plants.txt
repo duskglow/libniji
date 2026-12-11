@@ -1,5 +1,5 @@
 # RESTRICTED-ENV plants (cargo xtask plants, format docs/plants.md): the sandbox tier catches a libc path that makes a
 # call outside a server profile, under each profile, and the known-call list is what lets the known call through.
-start-call-docker | crates/boundary/src/heap.rs | lit:    NODES.store(ask_nodes(), Relaxed); ==>     NODES.store(ask_nodes(), Relaxed); let _ = CSys.vhangup(); | cargo test -p niji-core --test sandbox_products docker_default_profile | msg:outside.vhangup
-start-call-systemd | crates/boundary/src/heap.rs | lit:    NODES.store(ask_nodes(), Relaxed); ==>     NODES.store(ask_nodes(), Relaxed); let _ = CSys.vhangup(); | cargo test -p niji-core --test sandbox_products systemd_system_service_profile | msg:outside.vhangup
-expect-ignored | tools/sandbox/seccomp_run.c | lit:rules[i].ret == EXPECT ? known : rules[i].ret ==> rules[i].ret == EXPECT ? outside : rules[i].ret | cargo test -p niji-core --test sandbox_products docker_default_profile | msg:expected.get_mempolicy
+start-call-docker | crates/boundary/src/heap.rs | lit:    NODES.store(ask_nodes(), Relaxed); ==>     NODES.store(ask_nodes(), Relaxed); let _ = CSys.vhangup(); | cargo test -p niji --test sandbox_products docker_default_profile | msg:outside.vhangup
+start-call-systemd | crates/boundary/src/heap.rs | lit:    NODES.store(ask_nodes(), Relaxed); ==>     NODES.store(ask_nodes(), Relaxed); let _ = CSys.vhangup(); | cargo test -p niji --test sandbox_products systemd_system_service_profile | msg:outside.vhangup
+expect-ignored | tools/sandbox/seccomp_run.c | lit:rules[i].ret == EXPECT ? known : rules[i].ret ==> rules[i].ret == EXPECT ? outside : rules[i].ret | cargo test -p niji --test sandbox_products docker_default_profile | msg:expected.get_mempolicy
