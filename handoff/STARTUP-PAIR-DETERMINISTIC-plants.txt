@@ -1,4 +1,4 @@
-# STARTUP-PAIR-DETERMINISTIC plants (D-X.224): cbench_startup's counted children exec at the layout their run asks for
+# STARTUP-PAIR-DETERMINISTIC plants (D-X.228): cbench_startup's counted children exec at the layout their run asks for
 # (randomisation off by default, on with CBENCH_STARTUP_ASLR=1, whatever the parent's), and startup-pair asks for each.
 layout-not-set | bench/c/cbench_startup.c | lit:if (child_layout(fixed) != 0) ==> if (0 && child_layout(fixed) != 0) | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)
 aslr-ignored-c | bench/c/cbench_startup.c | lit:int fixed = !(aslr && aslr[0] == '1'); ==> int fixed = 1; | cargo test -p xtask --bin xtask counted_children | msg:counted_children_exec_at_the_layout_their_run_asks_for.*(FAILED|panicked)

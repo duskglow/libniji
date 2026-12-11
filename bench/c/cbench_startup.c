@@ -16,7 +16,7 @@
  * spawns and, with CBENCH_COUNTERS=1, a `ctr` line whose instructions AND user-instructions fields both
  * hold this user-mode count per process (other fields -1); the minimum of 5 children. These rows carry
  * instruction limits (bench/instr_limits.tsv) for the per-train CI check.
- * Fixed layout (STARTUP-PAIR-DETERMINISTIC, D-X.224): every counted child execs with address-space randomisation
+ * Fixed layout (STARTUP-PAIR-DETERMINISTIC, D-X.228): every counted child execs with address-space randomisation
  * off (ADDR_NO_RANDOMIZE), so one build gives one count. Randomised, memcpy and memset counts follow the random
  * stack and heap alignment: one unchanged static program's setloc row read 54067 to 54117 over 200 children, and
  * a median of minimums read equal code as +23. CBENCH_STARTUP_ASLR=1 counts the children randomised instead (the
@@ -169,7 +169,7 @@ static long run_bin_true(void)
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 3;
 }
 
-/* The counted child's address layout, set in the child before its exec (D-X.224): randomisation off when `fixed`,
+/* The counted child's address layout, set in the child before its exec (D-X.228): randomisation off when `fixed`,
  * on otherwise (so a parent run under `setarch -R` does not fix the randomised rows). 0 when the persona now says so. */
 static int child_layout(int fixed)
 {

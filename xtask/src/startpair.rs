@@ -16,7 +16,7 @@
 //! `KERNEL_SLACK` of the base's median (kernel counts move run to run by up to about 1%). Exit 1 on a WORSE
 //! judged row. The pad exists only in these programs (`target/niji/bench/pair/`), never in a product.
 //! Dynamic rows are not padded: libc.so.6 has one read-only segment at every text size (D-X.143).
-//! STARTUP-PAIR-DETERMINISTIC (D-X.224): the judged rounds count children that exec with address-space
+//! STARTUP-PAIR-DETERMINISTIC (D-X.228): the judged rounds count children that exec with address-space
 //! randomisation off (`CBENCH_STARTUP_ASLR=0`), so one program gives one user-mode count; randomised, memcpy and
 //! memset counts follow the random stack and heap alignment and equal code read +23 by median. One randomised
 //! unpadded pair (`CBENCH_STARTUP_ASLR=1`) is printed after it, reported and never judged.
@@ -173,7 +173,7 @@ fn ro_count(exe: &Path) -> Result<usize, String> {
     read_only_loads(&String::from_utf8_lossy(&out.stdout)).map_err(|e| format!("{}: {e}", exe.display()))
 }
 
-/// The environment of one counted run of `cbench_startup` (D-X.224): its counted children exec at a fixed
+/// The environment of one counted run of `cbench_startup` (D-X.228): its counted children exec at a fixed
 /// address layout (`CBENCH_STARTUP_ASLR=0`, judged) or randomised (`=1`, reported only). Set either way, so an
 /// inherited value never decides which.
 pub fn counted_env(rows: &str, aslr: bool) -> [(&'static str, String); 3] {
@@ -301,7 +301,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let unpadded = measure(&exe("base", 0), &exe("head", 0), &rows, runs, false)?;
     print_pair(&format!("unpadded pair (base {b0}, head {h0} read-only PT_LOADs), fixed layout{}", if pad.is_some() { ", reported" } else { ", judged" }), &unpadded);
     let randomised = measure(&exe("base", 0), &exe("head", 0), &rows, runs, true)?;
-    print_pair("unpadded pair, randomised layout (CBENCH_STARTUP_ASLR=1), reported, never judged (D-X.224)", &randomised);
+    print_pair("unpadded pair, randomised layout (CBENCH_STARTUP_ASLR=1), reported, never judged (D-X.228)", &randomised);
     let padded = match pad {
         Some(p) => {
             let m = measure(&exe("base", p), &exe("head", p), &rows, runs, false)?;
@@ -430,7 +430,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // no spec clause: tooling (STARTUP-PAIR-DETERMINISTIC, D-X.224). The counted children of `cbench_startup` exec at
+    // no spec clause: tooling (STARTUP-PAIR-DETERMINISTIC, D-X.228). The counted children of `cbench_startup` exec at
     // the layout their run asks for: randomisation off for the judged runs (whatever the parent's), on for the
     // reported ones (even under a parent with it off, `setarch -R`). The program is built against the host's C
     // library (the fork/exec path is the bench's own code); with CBENCH_STARTUP_CHILD naming the layout expected, each counted child

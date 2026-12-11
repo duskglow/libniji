@@ -1,7 +1,7 @@
 # STARTUP-PAIR-DETERMINISTIC (handoff): start-up counts judged at a fixed address layout
 
 Branch `task/startup-pair-deterministic` (base next 9b818d928). Role keke:~/w/n3 (AMD EPYC 7551, the CPU of CI's
-`cbench_startup` instruction limits). Decision D-X.224. Premise: STATIC-MALLOC-REALLOC-KEY-2 (flag #10359, ruling #10399).
+`cbench_startup` instruction limits). Decision D-X.228. Premise: STATIC-MALLOC-REALLOC-KEY-2 (flag #10359, ruling #10399).
 
 ## The change
 * `bench/c/cbench_startup.c`: each counted child (instr_row) sets ADDR_NO_RANDOMIZE in its persona before its exec
