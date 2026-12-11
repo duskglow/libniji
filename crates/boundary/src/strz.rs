@@ -1098,13 +1098,13 @@ impl<'a, T: Scanned> ZText<'a, T> {
         self.units(0)
     }
 
-    /// The cursor lending windows from the start, with no head read unit by unit: for an engine
-    /// that reads past [`HEAD`] units on almost every call (a date), where the head would cost
-    /// those reads on top of the scanner's call.
+    /// The cursor at the text's start, nothing known, lending windows from the start with no head
+    /// read unit by unit: for an engine that reads past [`HEAD`] units on almost every call (a
+    /// date), where the head would cost those reads on top of the scanner's call. Every field is
+    /// a constant here, so the engine's first look folds to one scanner call.
     #[inline(always)]
-    pub fn without_head(mut self) -> Self {
-        self.head = 0;
-        self
+    pub fn without_head(self) -> Self {
+        ZText { p: self.p, known: 0, pos: 0, head: 0, ended: false, text: core::marker::PhantomData }
     }
 }
 
