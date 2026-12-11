@@ -1500,15 +1500,15 @@ mod tests {
     #[test]
     fn static_refuses_a_readded_committed_list() {
         // LAYOUT-DELETE-LISTS, LT-5 (no spec clause: build tooling): end to end through git, as
-        // `cargo xtask static` runs it: a scratch repository that tracks a hand-written input passes;
+        // `cargo xtask static` runs it: a scratch repository that tracks only the manifest passes;
         // once a `hot-text.list` is added (staged is tracked) the check fails naming it.
         let root = std::env::temp_dir().join(format!("xtask-retired-static-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("crates/libc-so")).unwrap();
         let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&root).args(args).output().unwrap().status.success(), "git {args:?}");
         git(&["init", "-q"]);
-        std::fs::write(root.join("crates/libc-so/hot-text.clusters"), "# hand-written\n").unwrap();
-        git(&["add", "crates/libc-so/hot-text.clusters"]);
+        std::fs::write(root.join("crates/libc-so/Cargo.toml"), "[package]\n").unwrap();
+        git(&["add", "crates/libc-so/Cargo.toml"]);
         assert_eq!(super::static_check(&root), Ok(()));
         std::fs::write(root.join("crates/libc-so/hot-text.list"), "key\tstartup\tfast\n").unwrap();
         git(&["add", "crates/libc-so/hot-text.list"]);
