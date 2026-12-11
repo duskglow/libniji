@@ -347,6 +347,7 @@ fn declared(text: &str) -> Result<Vec<(Declared, String, bool, bool)>, String> {
     let (mut out, mut first) = (Vec::new(), false);
     for (n, raw) in text.lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
+        let reason = raw.split_once('#').map_or("", |(_, r)| r.trim());
         if line.is_empty() {
             continue;
         }
@@ -371,6 +372,11 @@ fn declared(text: &str) -> Result<Vec<(Declared, String, bool, bool)>, String> {
             }
             _ => return Err(format!("{STATE_LIST_FILE}:{}: not an entry: {line}", n + 1)),
         };
+        // The reason column (D-X.231): a start-tier entry names why the start path writes it, so state the start
+        // never writes cannot join the start-up data bin unexplained.
+        if !first && reason.is_empty() {
+            return Err(format!("{STATE_LIST_FILE}:{}: {line} names no reason (end the start-tier entry with `# <why the start path writes it>`)", n + 1));
+        }
         out.push((d, f.join(" "), optional, first));
     }
     Ok(out)
@@ -591,7 +597,7 @@ mod tests {
         // picked whatever its crate hash, split number or ThinLTO suffix, a `symbol` and a `section` entry by
         // name; an undeclared static (also one whose path only ends like a declared one) stays; a missing
         // entry is an error unless it is `fast-only`; a declared section over STATE_DECLARED_MAX is refused.
-        let list = declared("# c\nniji_boundary::heap::HEAP\nniji_boundary::timer::EPOLL # why\nsymbol __rseq_size\nsection .bss.environ\nniji_boundary::dispatch::FMA  fast-only\n").unwrap();
+        let list = declared("# c\nniji_boundary::heap::HEAP # w\nniji_boundary::timer::EPOLL # why\nsymbol __rseq_size # w\nsection .bss.environ # w\nniji_boundary::dispatch::FMA  fast-only # w\n").unwrap();
         assert_eq!(list.len(), 5);
         assert_eq!(list[0].0, Declared::Path("C13niji_boundary4heap4HEAP".into()));
         let mut members = vec![
@@ -609,7 +615,7 @@ mod tests {
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,
         // in list order, ahead of that member's cold tables; an initialised one, and another member's, stay
         // in `.data1` after the every-process tier.
-        let fc_list = declared("niji_boundary::heap::HEAP\ncluster first-call\nniji_legacy::intl::RESOLVED\nsymbol stdout\nsymbol __daylight\nniji_legacy::intl::LOCK\n").unwrap();
+        let fc_list = declared("niji_boundary::heap::HEAP # w\ncluster first-call\nniji_legacy::intl::RESOLVED\nsymbol stdout\nsymbol __daylight\nniji_legacy::intl::LOCK\n").unwrap();
         assert_eq!(fc_list.iter().map(|e| e.3).collect::<Vec<_>>(), [false, true, true, true, true]);
         assert!(declared("cluster first-call\ncluster first-call\n").unwrap_err().contains("a second"));
         let fc_members = vec![
@@ -630,7 +636,11 @@ mod tests {
         assert!(state_sections(&members[1..], &list).unwrap_err().contains("for niji_boundary::heap::HEAP, niji_boundary::timer::EPOLL ("));
         members[0].1[0].size = STATE_DECLARED_MAX + 1;
         assert!(state_sections(&members, &list).unwrap_err().contains("over 8192 bytes"));
-        assert!(declared("niji_boundary::_x::Y\n").is_err() && declared("foo bar\n").is_err());
+        assert!(declared("niji_boundary::_x::Y # w\n").is_err() && declared("foo bar # w\n").is_err());
+        // D-X.231: a start-tier entry without a reason is refused; a first-call entry needs none.
+        assert!(declared("niji_boundary::heap::HEAP\n").unwrap_err().contains("names no reason"));
+        assert!(declared("niji_boundary::heap::HEAP #  \n").unwrap_err().contains("names no reason"));
+        assert!(declared("cluster first-call\nniji_legacy::intl::LOCK\n").is_ok());
     }
 
     #[test]
