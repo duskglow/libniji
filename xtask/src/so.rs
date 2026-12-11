@@ -55,6 +55,7 @@ mod ld;
 mod utils;
 mod nonshared;
 mod libm;
+mod libc_so;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +67,7 @@ pub(crate) use self::ld::*;
 pub(crate) use self::utils::*;
 pub(crate) use self::nonshared::*;
 use self::libm::*;
+pub(crate) use self::libc_so::*;
 
 // The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
 include!("../../crates/boundary/csys_deps.rs");
