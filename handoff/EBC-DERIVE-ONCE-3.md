@@ -31,7 +31,13 @@ Branch `task/ebc-derive-once-3` (stacks on `task/ebc-derive-once-2`; head: see t
 - Plus those of the earlier legs.
 
 ## State at hand-back
-See the report and the hand-back's JOBS line (keke, role r5).
+Jobs on a08757b63 (code head 87ca01984; later commits handoff only), keke role r5, PENDING at hand-back:
+ebc-derive-once-3-plants3 (handoff/EBC-DERIVE-ONCE-3-plants.txt, 10 plants) and ebc-derive-once-3-test2
+(`cargo xtask so && cargo test --no-fail-fast -p xtask -p niji`; affected escalates to FULL for any xtask change, so
+this replaces the direct gate). Superseded: plants (patterns refused), plants2 (10/10 CAUGHT on 4f0d9ff82), test
+(4f0d9ff82, red only on audit_modules_are_leaves, fixed in 87ca01984). Precheck GREEN on 4f0d9ff82.
+- Exact next step if test2 is red: `grep -E "^test .*FAILED" ~/logs/ebc-derive-once-3-test2.log` on keke; the xtask
+  bin tests take ~20 min alone (`cargo test -p xtask --bins -- <name>` for one).
 
 ## Open / next
 - Next adopters seen, not moved (from leg 2): `Conventions::of`, `rpmatch`, `Time::eras()` per `%E`, `alt_digit`

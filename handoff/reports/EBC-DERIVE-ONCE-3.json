@@ -2,24 +2,47 @@
   "task": "EBC-DERIVE-ONCE-3",
   "result": "memo-sites reads Rust tokens (the plants lexer, now shared as xtask rustlex): use items and test modules hold no instance, () [] groups stay in their part, a once is named by its field/let/static/type; baseline 42 -> 39 rows (grouped import and array-type fragment gone, printf once named full); review notes 2-6 done (crate-private facts record, named Tables fields, comments)",
   "branch": "task/ebc-derive-once-3",
-  "head": null,
+  "head": "a08757b63",
   "jobs": [
-    {"host": "keke", "label": "ebc-derive-once-3-plants2"},
-    {"host": "keke", "label": "ebc-derive-once-3-test"},
-    {"host": "keke", "label": "ebc-derive-once-3-precheck"}
+    {
+      "host": "keke",
+      "label": "ebc-derive-once-3-plants3"
+    },
+    {
+      "host": "keke",
+      "label": "ebc-derive-once-3-test2"
+    }
   ],
   "rulings": [],
   "informational": [
-    "FULL: the train's (xtask/src/memos.rs, rustlex.rs, main.rs: xtask's commands are part of the gate); run instead: precheck plus cargo test -p xtask -p niji after cargo xtask so (ebc-derive-once-3-test).",
+    "FULL: the train's (xtask/src/memos.rs, rustlex.rs, main.rs: xtask's commands are part of the gate); run instead: precheck plus cargo test --no-fail-fast -p xtask -p niji after cargo xtask so (ebc-derive-once-3-test2).",
     "Review note 1 (wide numeric paths: tables Option, At match, acquire load, unpack per call) is UNMEASURED: no bench row covers wcstod, wcstol or wide scanf.",
     "Review note 7 (eras-fact plant's rm -rf target/test-locales workaround, unexplained skip of timefmt_products in a plant copy) routed to the coordinator as a debt (ops flag #10821).",
-    "The baseline also loses time/format.rs's item_parsed row: that read is in #[cfg(test)] #[allow(..)] mod tests, which the line check missed because of the second attribute."
+    "The baseline also loses time/format.rs's item_parsed row: that read is in #[cfg(test)] #[allow(..)] mod tests, which the line check missed because of the second attribute.",
+    "Jobs ran on a08757b63 (code head 87ca01984); later commits change only handoff/ (this report).",
+    "Superseded: ebc-derive-once-3-plants (refused: three lit: patterns held the field separator; rewritten as perl:), ebc-derive-once-3-plants2 (10/10 CAUGHT, rc 0, on 4f0d9ff82; memos.rs changed after), ebc-derive-once-3-test (4f0d9ff82, rc 101: affected::tests::audit_modules_are_leaves, memos used the policy audit module; fixed in 87ca01984).",
+    "Precheck (no --jobs/--head) GREEN on 4f0d9ff82: 36 checks, clippy and static ok.",
+    "10 plants (over 8): 7 for the rewritten scan's behaviours and the 3 inherited memo-sites plants, which now run through the new scan on the real tree."
   ],
   "refused": [
     "Bash tool input with a heredoc (python3 -I - xtask/src/memos.rs <<'EOF' ...): refused by the no-heredoc hook; my mistake, not retried (the edit was made with the Edit tool)"
   ],
   "impact": [
-    {"kind": "correctness", "what": "memo-sites false instances removed from the gate and its baseline (grouped import, array-type fragment, a test-module read); three once rows correctly named", "before": 42, "after": 39, "unit": "baseline rows", "measured": true},
-    {"kind": "tooling", "what": "one shared Rust lexer (xtask rustlex) for the plants reach walk and memo-sites", "before": null, "after": null, "unit": null, "measured": false}
+    {
+      "kind": "correctness",
+      "what": "memo-sites false instances removed from the gate and its baseline (grouped import, array-type fragment, a test-module read); three once rows correctly named",
+      "before": 42,
+      "after": 39,
+      "unit": "baseline rows",
+      "measured": true
+    },
+    {
+      "kind": "tooling",
+      "what": "one shared Rust lexer (xtask rustlex) for the plants reach walk and memo-sites",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": false
+    }
   ]
 }
