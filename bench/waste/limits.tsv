@@ -21,7 +21,7 @@ tail	strcoll_C_diff0	0	-
 tail	strcspn	318	strcspn
 tail	strncat_3	1	strncat
 tail	strpbrk	318	strpbrk
-tail	strptime	320	strptime,strptime_l
+tail	strptime	2	strptime,strptime_l
 tail	strsep	318	strsep
 tail	strspn	318	strspn
 tail	strstr	0	-
