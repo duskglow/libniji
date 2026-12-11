@@ -61,14 +61,15 @@ pub(super) const WEBSITE_DIR: &str = "website/";
 /// changed file under the directory (direct children only) with that extension (`""`: any), or the file itself,
 /// selects the readers of the named path. The tools a test names directly (`tools/probe/probe` in
 /// `xtask/tests/probe_client.rs`, the `tools/deb` steps, `tools/hottext/runner.sh`, ...) need no row.
-pub(super) const TOOL_REACH: [(&str, &str, &str, &str); 5] = [
-    ("hottext/", ".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
+pub(super) const TOOL_REACH: [(&str, &str, &str, &str); 6] = [
+    ("hottext/",".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
     ("deb/copyright", "", "deb/system.sh", "system.sh stages it in the symbols-only run"),
     ("deb/system/", "", "deb/system.sh", "system.sh stages its configuration files in the symbols-only run"),
     // AFFECTED-PACKAGING-LD: the packages' `libc.so`/`libm.so` linker scripts (manifest.tsv text rows) are packaging
     // data, not a link input of the products.
     ("deb/coexist/", "", "deb/check.sh", "manifest.py lint requires each text row's file; build.sh installs it in niji6-dev and check.sh compares the package's copy"),
     ("deb/system/", ".ld", "deb/check-system.sh", "manifest.py lint requires each text row's file; check-system.sh compares libc6-dev's copy"),
+    ("sandbox/profiles/", "", "sandbox/seccomp_run.c", "the sandbox tier hands each profile and its expected calls to the launcher"),
 ];
 
 /// Whether changed file `f` is reached through a `TOOL_REACH` row `(dir, ext)`: `tools/<dir>` itself, or a direct

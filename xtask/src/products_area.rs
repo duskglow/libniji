@@ -24,6 +24,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
             "hot_text_products",
             "iconv_reloc_products",
             "mallocdbg_products",
+            "sandbox_products",
             "tool_symtab_products",
         ],
     ),

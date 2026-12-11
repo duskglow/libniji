@@ -239,6 +239,12 @@ impl Selection {
                 add(&mut self.tests, (k.to_string(), t.to_string()), &why);
             }
         }
+        let why = format!("{f}: linked into libc.a, any of whose code can make a system call a server's profile refuses");
+        for (k, t) in IMAGE_WIDE_TESTS {
+            if repo.targets.iter().any(|x| x.krate == *k && x.name == *t) {
+                add(&mut self.tests, (k.to_string(), t.to_string()), &why);
+            }
+        }
     }
 
     pub(super) fn all_conf(&mut self, repo: &Repo, why: &str) {
