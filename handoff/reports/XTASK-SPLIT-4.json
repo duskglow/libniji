@@ -1,16 +1,16 @@
 {
  "task": "XTASK-SPLIT-4",
- "result": "Merged next twice into the approved xtask split (949081c67: so.rs, 2 hunks; bb9c46ea1: affected.rs and plants.rs, 30 hunks ported to the parts holding their lines, plus 3 records and a design-note pointer); precheck green, direct gate on 08205663f, 13 of 13 plants caught",
+ "result": "Merged next three times into the approved xtask split (949081c67, bb9c46ea1, ad645802e: 63 hunks of so.rs, affected.rs and plants.rs ported to the parts holding their lines, 5 records and a design-note pointer); clippy and static clean; gate and plants green on 08205663f, pending on 4d4262037",
  "branch": "task/xtask-split-4",
- "head": "08205663f",
+ "head": "4d4262037",
  "jobs": [
   {
    "host": "mei",
-   "label": "xtask-split-4-gate2"
+   "label": "xtask-split-4-gate3"
   },
   {
    "host": "mei",
-   "label": "xtask-split-4-plants2"
+   "label": "xtask-split-4-plants3"
   }
  ],
  "rulings": [],
@@ -26,7 +26,7 @@
  "impact": [
   {
    "kind": "unblock",
-   "what": "merge conflicts of task/xtask-split with next (so.rs, then affected.rs, plants.rs, D-27.76, D-X.153)",
+   "what": "merge conflicts of task/xtask-split with next (so.rs, affected.rs, plants.rs, D-27.76, D-X.153)",
    "before": 5,
    "after": 0,
    "unit": "conflicted files",

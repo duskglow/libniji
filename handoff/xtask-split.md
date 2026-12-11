@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 08205663f
-(fourth merge of next, bb9c46ea1, plus one visibility fix; later commits record only this hand-off).
+Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 4d4262037
+(fifth merge of next, ad645802e, plus visibility fixes; later commits record only this hand-off).
 
 ## What was done
 
@@ -140,7 +140,25 @@ docs/plans/STATIC-LINK-PULL-DESIGN.md says "steps of `cargo xtask so`" for next'
 precheck GREEN. Left as written: next's handoff/ plants files naming `xtask/src/affected.rs`/`plants.rs` (other
 stories' dated records).
 
-## Jobs (mei, role s4, on 08205663f)
+## Fifth merge of next (XTASK-SPLIT-4, ruling #10754, 53e3a1776 + 4d4262037)
+
+next ad645802e (LAYOUT-DYN-TRACE, plants clock work) edited so.rs (12 hunks) and plants.rs (19 hunks). The porter
+placed 29 (plants: root 11, judge 1, exec 2, tests 4; so: root 6, archive 2, ld 3); two by hand (`use clock::End;`
+beside plants' module list; next's `so_plan_errors_hold_the_group_to_its_plan` at the top of so/tests.rs). Porter
+lesson: a changed signature line takes next's text, so it drops the split's `pub(super)` (`run_logged`); next's new
+relink items in so/ld.rs (`LibcSoChecks`, `LibcRelink` and their fields, `check_libc_so`, `exported_names`,
+`prepare_libc_so_input`, `relayout_libc_so`) and `lay_out_archive` (so/archive.rs) are `pub(super)` for the parent.
+D-X.229 and D-X.238 `tests` name so/tests.rs and plants/tests.rs. Left as written: plan/reviews/REVIEW-LAYOUT-DYN-
+TRACE.md (a dated review naming so.rs). Clippy and static clean.
+
+## Jobs (mei, role s4, on 4d4262037)
+
+- `xtask-split-4-gate3` (direct gate, base origin/next) and `xtask-split-4-plants3` (the split's 13 plants): started
+  14:03Z; PENDING at hand-back (the dispatcher verifies them).
+- SUPERSEDED: `xtask-split-4-gate2`/`xtask-split-4-plants2` (green on 08205663f, the fourth merge: gate rc 0, 26 steps
+  ok; plants 13 of 13 CAUGHT; next moved on so.rs and plants.rs after it).
+
+## Earlier jobs of this run (08205663f)
 
 - `xtask-split-4-gate2` (direct gate, base origin/next) and `xtask-split-4-plants2` (`handoff/XTASK-SPLIT-2-plants.txt`,
   the split's 13 plants): plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`); gate rc 0, 26 steps ok (FULL is the train's; bounded set as before plus niji-products; one near-edge WARN: init_dynamic_start_system_calls 5 of 5).
@@ -158,7 +176,7 @@ stories' dated records).
 
 ## Exact next step
 
-Done: reviewed and approved (ruling #10848); merged with next bb9c46ea1; gate and plants on 08205663f. If next has moved on one of the five split files
+Done: reviewed and approved (ruling #10848); merged with next ad645802e; gate and plants on 4d4262037. If next has moved on one of the five split files
 (affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
 `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
 `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
