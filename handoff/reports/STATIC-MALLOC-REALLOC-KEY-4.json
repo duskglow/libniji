@@ -1,0 +1,21 @@
+{
+  "task": "STATIC-MALLOC-REALLOC-KEY-4",
+  "result": "Static routing marker made address-only by construction (private, non-safe extern static; only REALLOC_OWN_ADDR leaves caller_alloc.rs); code generation unchanged; direct gate green, plants 4/4 caught",
+  "branch": "task/static-malloc-realloc-key-4",
+  "head": "3cd29baf9",
+  "jobs": [
+    {"host": "mei", "label": "static-malloc-realloc-key-4-gate"},
+    {"host": "mei", "label": "static-malloc-realloc-key-4-plants"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Review non-blocking notes left as they were (coordinator: nothing else changes): D-X.156 vs D-12.17 disagree on the reserve's use for a replacement's refusal; the chain's comments carry history (heap.rs 541-551, entry.S:188, realloc.S:1, conformance headers); so.rs archive check proves only that some member refers to the marker.",
+    "Commit aacb43c42's body has a wording slip ('two copies of two identical copies'); it was already pushed, so it stays (no force-push). The handoff states it correctly.",
+    "Gate near-edge WARN lines (openat 5 of 5, fork-child 715 of 715, startup-only 345 of 345 page faults) were in the -3 gate too, so they come from the inherited code."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "the routing marker can no longer be read in safe code (a read of a symbol with no object behind it would fault)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "none", "what": "code generation: libc.a disassembly identical apart from .llvm hash suffixes; libc.so.6 data sections identical, .text the same size, only swapped calls between two identical drop-glue copies", "before": null, "after": null, "unit": null, "measured": true}
+  ]
+}
