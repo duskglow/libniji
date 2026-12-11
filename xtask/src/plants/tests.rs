@@ -746,7 +746,8 @@ fn warm_copies_over_budget_go_least_recently_used_first() {
 }
 
 // no spec clause (PLANTS-WARM-BUDGET): a warm copy another run holds is never evicted; when the copies that are free
-// cannot make room, the run's copy does not fit, goes (this run holds it), and the run copies cold and passes
+// cannot make room, they stay unless the pool without the run's copy is over the budget, the run's copy does not
+// fit, goes (this run holds it), and the run copies cold and passes
 #[test]
 fn a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold() {
     let (src, dir) = toy("warmbudget");
@@ -755,20 +756,30 @@ fn a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold() {
     let free_copy = pool_copy(&pool, "other/copy-2", 2000);
     let held = take_warm(&pool.join("other"), 0).unwrap().expect("a new pool's copy is free");
     let own = pool_copy(&pool, "role/copy-2", 1000);
-    // Two of the three copies fit: the held one is the least recently used (its lock file's mtime set back again),
-    // yet the free one goes.
+    fs::copy(own.join("data"), own.join("more")).unwrap();
     let lock = fs::OpenOptions::new().write(true).open(pool.join("other/copy-1.lock")).unwrap();
     lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3000)).unwrap();
     set_budget(&pool, 2.5);
     let w = take_warm(&pool.join("role"), 1).unwrap().expect("role copy 2 is free");
+    let evicted = |f: &Fitted| f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+    // The run's 2 MiB copy cannot fit beside the held one even with the free one gone, so it goes; the free one
+    // stays, as the pool without the run's copy fits.
+    let f = fit_budget(&pool.join("role"), &w).unwrap();
+    assert!(!f.fits && free_copy.join("data").is_file() && held_copy.join("data").is_file(), "a free copy that cannot make room stays: {}", f.summary);
+    assert_eq!(evicted(&f), vec![own.clone()], "{}", f.summary);
+    // A 1 MiB copy: two of the three copies fit. The held one is the least recently used (its lock file's mtime set
+    // back again), yet the free one goes.
+    pool_copy(&pool, "role/copy-2", 1000);
     let f = fit_budget(&pool.join("role"), &w).unwrap();
     assert!(f.fits && held_copy.join("data").is_file(), "the held copy stays: {}", f.summary);
-    assert_eq!(f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), vec![free_copy.clone()], "{}", f.summary);
-    // One copy's room: only the held one is left to evict, so the run's own copy does not fit and is removed.
+    assert_eq!(evicted(&f), vec![free_copy.clone()], "{}", f.summary);
+    // One copy's room: the run's copy does not fit, and the pool without it is over the budget too, so a free copy
+    // goes as well; the held one stays.
+    pool_copy(&pool, "other/copy-2", 2000);
     set_budget(&pool, 1.5);
     let f = fit_budget(&pool.join("role"), &w).unwrap();
     assert!(!f.fits && held_copy.join("data").is_file(), "{}", f.summary);
-    assert!(!own.exists() && f.evicted.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>() == vec![own.clone()], "{}", f.summary);
+    assert!(!own.exists() && evicted(&f) == vec![free_copy.clone(), own.clone()], "{}", f.summary);
     drop(w);
     // A run over the budget with every other copy held: cold, and the verdicts are the cold run's.
     set_budget(&pool, 0.5);

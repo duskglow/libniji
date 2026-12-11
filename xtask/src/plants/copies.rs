@@ -187,40 +187,51 @@ pub(super) struct Fitted {
 
 /// Make room in the warm copies' pool (`root`'s parent: every role's warm copies on the host) for
 /// `own`, a copy this run holds. `own` is expected to take the larger of its size and the largest copy's (a copy grows
-/// to that in a run). While the pool would exceed [`warm_budget`], the other copies go, least recently used first,
-/// each only under its own lock taken without waiting: a copy another run holds is never removed. When that is not
-/// enough, `own` does not fit, and it is removed too (this run holds it), so the cold copy the run uses instead does
-/// not sit beside an unused warm one.
+/// to that in a run). Over [`warm_budget`], the other copies that are free are locked, least recently used first,
+/// each by its own lock taken without waiting (a copy another run holds is never removed), until what they free makes
+/// room. Only then are they removed. When even all of them cannot make room, `own` does not fit and is removed (this
+/// run holds it), so the cold copy the run uses instead does not sit beside an unused warm one; the free copies then go
+/// only as far as the pool without `own` exceeds the budget.
 #[allow(clippy::incompatible_msrv)]
 pub(super) fn fit_budget(root: &Path, own: &Warm) -> Result<Fitted, String> {
     let pool = root.parent().unwrap_or(root);
     let (budget, how) = warm_budget(pool)?;
     let copies = pool_copies(pool);
     let own_bytes = copies.iter().find(|c| c.path == own.path).map_or(0, |c| c.bytes);
-    let need = copies.iter().map(|c| c.bytes).max().unwrap_or(0).max(own_bytes);
-    let mut total = need + copies.iter().filter(|c| c.path != own.path).map(|c| c.bytes).sum::<u64>();
-    let mut evicted = Vec::new();
+    let need = copies.iter().map(|c| c.bytes).max().unwrap_or(0);
+    let rest = copies.iter().filter(|c| c.path != own.path).map(|c| c.bytes).sum::<u64>();
+    // The locks are held until the copies chosen are removed, so no run takes one in between.
+    let (mut free, mut freed) = (Vec::new(), 0);
     for c in copies.iter().filter(|c| c.path != own.path) {
-        if total <= budget {
+        if need + rest - freed <= budget {
             break;
         }
         let file = fs::OpenOptions::new().write(true).open(&c.lock).map_err(|e| format!("{}: {e}", c.lock.display()))?;
         match file.try_lock() {
             Ok(()) => {
-                remove_all(&c.path)?;
-                total -= c.bytes;
-                evicted.push((c.path.clone(), c.bytes));
+                freed += c.bytes;
+                free.push((c, file));
             }
             Err(fs::TryLockError::WouldBlock) => {}
             Err(fs::TryLockError::Error(e)) => return Err(format!("{}: {e}", c.lock.display())),
         }
     }
-    let fits = total <= budget;
+    let fits = need + rest - freed <= budget;
+    let mut total = if fits { need + rest } else { rest };
+    let mut evicted = Vec::new();
+    for (c, _lock) in &free {
+        if total <= budget {
+            break;
+        }
+        remove_all(&c.path)?;
+        total -= c.bytes;
+        evicted.push((c.path.clone(), c.bytes));
+    }
     if !fits && fs::symlink_metadata(&own.path).is_ok() {
         remove_all(&own.path)?;
         evicted.push((own.path.clone(), own_bytes));
     }
-    Ok(Fitted { fits, evicted, summary: format!("budget {} ({how}), {} with this copy at {}", gib(budget), gib(total), gib(need)) })
+    Ok(Fitted { fits, evicted, summary: format!("budget {} ({how}), {} with this copy at {}", gib(budget), gib(need + rest - freed), gib(need)) })
 }
 
 /// PLANTS-WARM-COPY: cargo's own entries of a profile directory (`target/debug`, `target/product/release`, ...), the
