@@ -6,6 +6,8 @@ section: changes
   they run (the dynamic start path, `atexit` handlers, directory reading, sorting, formatted output) with the
   start-up code libc.so.6 already grouped from the static traces. libc.a's layout is unchanged. The build
   checks that the published libc.so.6 holds the layout it was planned with and every traced function
-  (D-X.229). Measured on a Zen 1 host (page faults per start, programs started by libniji's loader): an empty
-  dynamic program 56 -> 54, `ls /usr` 124 -> 118, `gzip --version` 78 -> 74, `sort --version` 226 -> 221; 20 of
-  23 measured programs take fewer, none more, and none runs more instructions.
+  (D-X.229). Measured on a Haswell-EP host (page faults per start, programs started by libniji's loader,
+  against the same build without this change): an empty dynamic program 50 -> 48, `ls /usr` 116 -> 111,
+  `gzip --version` 74 -> 71, `sort --version` 223 -> 219; 17 of 23 measured programs take fewer, 4 the same,
+  and `diff --version` and `make --version` one more each (code outside the start-up group that no trace runs
+  moved by one window).

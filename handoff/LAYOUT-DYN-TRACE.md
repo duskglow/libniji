@@ -1,47 +1,47 @@
-# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 4, LAYOUT-DYN-TRACE-2: done)
+# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 5, LAYOUT-DYN-TRACE-3: done)
 
-Branch `task/layout-dyn-trace-2` (continues `task/layout-dyn-trace`), stacked on `task/hot-tracer-int3-2`
-(9cb5103a6), not on current next. Role keke:~/w/n2. Scripts in `~/w/.scratch/LAYOUT-DYN-TRACE-2/`, on keke in
-`~/work/LAYOUT-DYN-TRACE-2/` (tools/: measure_keke.sh, cnt.c, setinterp.py, validation/loader_proof.c from next).
+Branch `task/layout-dyn-trace-3` (continues `task/layout-dyn-trace-2`). Its base HOT-TRACER-INT3-2 landed, so
+origin/next is merged in (coordinator ruling #10736): pre-merge head ed6f6088f, merge af8eb7098 (next ec7e27b3f),
+then the fixes on top. Role shiki:~/w/sh5. Scripts: `~/work/LAYOUT-DYN-TRACE-3/` on shiki (headbuild.sh,
+basecounts.sh, tools/measure.sh, tools/pages.sh + pages.py: present 64 KiB windows per mapping at exit_group).
 
 ## Design (in force; D-X.229)
 
 libc.a keeps libc's static list. `ldso_trace.sh` also traces libc.so.6's functions (`HOT_TEXT_LIB`) in `./true`
-and `./tool <dir>`; `hottext::so_lists` makes libc.so.6's list (libc's keys, then tier `dynamic`);
-`so.rs::relayout_libc_so` relinks libc.so.6 from it; `check_so_plan` holds the published library to its plan
-(order between list keys, no foreign function in the group, every traced function inside a member).
+and `./tool <dir>`; `hottext::so_lists` makes libc.so.6's list; `so.rs::relayout_libc_so` relinks libc.so.6 from
+it. Both links call one input step, `prepare_libc_so_input` (weak exports, then D-X.224's `.data1` move), and one
+check sequence, `check_libc_so` (every post-link check and the `.symtab` names). A step added to one link holds the
+other (review CR-LAYOUT-DYN-TRACE-2-R1, blocking 1). `check_so_plan` then holds the published library to its plan.
 
-## Leg 4 (this run)
+## Leg 5 (this run)
 
-- gate2 red, two causes, both this branch's own: clippy `type_complexity` on `so_plan_errors`' tuple binding
-  (split in two), and `trace_writes_the_names_at_one_address_in_byte_order` still matched the interpreter-only
-  line `... if ldso else names` after the tracer chose by `image` (interpreter or library). The test now checks the
-  `image` choice; plant `trace-lib-names-unrebased` (8 plants, 8 caught).
-- counts2/counts3 red: `validation/loader_proof.c` is not in this stack (it landed on next later), so the role
-  tree never had it. The counts compile next's copy from the tools dir.
-- Measurement artefact found: the products' real path length moves instruction counts (`.../base` vs `.../after`,
-  one character: gawk +130, grep +63, diff +62 between sides). An A/A run at equal-length paths
-  (`layout-dyn-trace-2-aa`) put identical products within +-3 instructions. The table of record uses copies at
-  equal-length paths (pb, pa, ph).
-- `layout-dyn-trace-2-headcounts`: the final head's uncached full-profile build (849 s; trace-at-build 87.5 s,
-  -ldso 37.5 s, libc-dyn-layout 12.1 s); 62 dynamic keys, 527 members in plan order, 174 traced functions all
-  inside; its libc.so.6 function table is identical to the after snapshot's. Head vs base, median of 11 (all runs
-  equal): no row more instructions (-0 to -6) or faults; faults down in 20 of 23 rows: empty dynamic main 56 -> 54,
-  ls /usr 124 -> 118, gzip 78 -> 74, sort 226 -> 221, every --version row -1 to -2 except make (139, equal).
-  Estimates in the brief were -4 and -16: the measured gain is about half and 40% of them.
+- Review blocking 1 fixed as above. The relink now also runs the export, version and binding checks (the
+  `libc-dyn-layout` step: 15.5 s on shiki).
+- Review notes: the tracer test's comment fixed (note 1). The library-mode plant now runs `ldso_trace.sh` and is
+  caught by its `__niji_libc_early_init` guard, not by the source-text test (note 2). The release note now has the
+  merged tree's counts (note 3).
+- Plants (handoff/LAYOUT-DYN-TRACE-3-plants.txt): 2 of 2 caught. `relink-without-data-move` puts back the old
+  relink input step; `check_relocated_data` refuses `..libc.so.6.tmp.tmp` (the relink's output).
+- Counts, head vs next ec7e27b3f, full profile, shiki, median of 11 (every run equal), loader proved per row:
+  faults down in 17 of 23 rows (empty dynamic main 50 -> 48, ls /usr 116 -> 111, gzip 74 -> 71, sort 223 -> 219,
+  bash -c 173 -> 171, printf 92 -> 90), equal in 4, **+1 in diff --version (103 -> 104) and make --version
+  (135 -> 136)**. Instructions -6 to +1. The pre-merge pair (keke, last leg) had no row worse.
+- Cause of the two +1 rows (pages.sh): the group region's text windows are the same count on both sides (8). The
+  cold text no trace runs spans one more 64 KiB window (diff 9 -> 10, make 13 -> 14), because the group grew by about
+  a window and moved the cold code. Data and read-only windows are identical. RULING NEEDED in the hand-back.
 
 ## Open
 
-- Not rebased: next gained `so.rs` changes (libc.so.6 data start-up cluster, LIBC-DATA-STARTUP-PAGES-2) and
-  `validation/loader_proof.c`; the merge to next has to reconcile `so.rs`.
-- The premise's per-program counts of functions outside the group were not recounted on next (needs a next build
-  plus traces); next still has no dynamic libc.so.6 text trace (only the static list and ldso's own).
+- RULING: land with diff/make +1 fault each (recommended), or first widen the dynamic tool probe so the code
+  `--version` paths share (option parsing, version output) is traced.
+- `cargo xtask test` (§9's first start-up check) was not run: it is the FULL gate, which belongs to the train
+  (owner 11-19). The second, full-profile `so` plus `hot_text_products`, passed (headbuild).
 
 ## Not to redo
 
-Gate, plants and counts on head (see the report). Snapshots: `/dev/shm/claude/LAYOUT-DYN-TRACE/{base,after}`,
-`/dev/shm/claude/LAYOUT-DYN-TRACE-2/{pb,pa,ph}` on keke.
+Gate, plants, counts on this tree. Snapshots on shiki: `/dev/shm/claude/LAYOUT-DYN-TRACE-3/{pb,ph}`.
 
 ## Next step
 
-Land through the train after LAYOUT-DYN-TRACE's base (HOT-TRACER-INT3-2) lands; resolve `so.rs` against next.
+Land through the train. Follow-up if ruled: trace a `--version`-shaped probe (getopt_long, version output) so
+the code those rows share joins the group.
