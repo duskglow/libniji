@@ -68,6 +68,8 @@ mod tests {
             assert!(out.status.success(), "{script} {args:?}:\n{}", String::from_utf8_lossy(&out.stdout));
         };
         run("spec/tools/header_check.py", &[]);
+        // h2ph's limits (sizeof, escaped character constants) are counted, a differing plain constant fails.
+        run("spec/tools/header_checks/h2ph.py", &["--self-test"]);
         if Path::new("/usr/include/netinet/in.h").is_file() {
             run("spec/tools/header_checks/s12.py", &[]);
         } else {
