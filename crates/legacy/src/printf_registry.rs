@@ -128,6 +128,11 @@ pub fn register_type(f: usize) -> KResult<i32> {
     i32::try_from(n).ok().and_then(|k| k.checked_add(PA_LAST)).ok_or(Errno::ENOSPC)
 }
 
+/// In a threaded parent's `fork` child: [`LOCK`] freed, its holder gone (D-22.38).
+pub fn after_fork_child() {
+    LOCK.reset();
+}
+
 /// Whether anything was registered that formats must consult.
 pub fn active() -> bool {
     ACTIVE.load(Acquire)

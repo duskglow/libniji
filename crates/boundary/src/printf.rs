@@ -1064,6 +1064,12 @@ pub(crate) fn give_back_plans(plans: PlanSlot) {
     }
 }
 
+/// In a threaded parent's `fork` child: the registry's lock freed (D-22.38). Reached through
+/// [`stdio::free_gone_holders`] so that `fork` does not name the registry.
+pub(crate) fn free_gone_holders() {
+    reg::after_fork_child();
+}
+
 /// [`vfprintf`] into `out`, under the stream's lock (`route` and `kept`: [`format_routed`]).
 #[inline]
 fn to_stream(fmt: &[u8], flag: i32, ap: usize, route: pf::Planned, kept: Option<&pf::SimpleFormat>, mut out: ToStream<'_>) -> KResult<usize> {

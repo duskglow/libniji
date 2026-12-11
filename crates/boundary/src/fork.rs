@@ -242,9 +242,10 @@ fn free_gone_holders() {
     for l in locks {
         l.reset();
     }
-    for l in [&crate::options::LOCK, &niji_legacy::prng_global::LOCK, &niji_legacy::regex_compat::LOCK, &niji_legacy::printf_registry::LOCK] {
+    for l in [&crate::options::LOCK, &niji_legacy::prng_global::LOCK, &niji_legacy::regex_compat::LOCK] {
         l.reset();
     }
+    crate::stdio::free_gone_holders();
     for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
         c.reset_lock();
     }

@@ -761,6 +761,11 @@ pub fn after_fork_in_child() {
     sc::reset_locks_in_child(&Glue);
 }
 
+/// In a threaded parent's `fork` child: the formatting locks a gone thread held, freed (D-22.38).
+pub(crate) fn free_gone_holders() {
+    crate::printf::free_gone_holders();
+}
+
 // ------------------------------------------------------------------------------ operations
 
 /// `fgetc` (and `__uflow` unlocked): the next byte, `None` at end of input.
