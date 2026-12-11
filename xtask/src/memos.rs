@@ -23,7 +23,6 @@
 //!
 //! [`facts`]: ../../crates/core/src/locale/facts.rs
 
-use crate::policy::rust_files;
 use crate::rustlex::{close_of, lex, Kind, Tok};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -181,13 +180,25 @@ pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
     Ok(found.into_iter().map(|(_, kind, name)| (rel.to_string(), kind, name)).collect())
 }
 
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            walk(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p);
+        }
+    }
+}
+
 /// Every instance in the library crates outside the record modules, sorted, and the files that cannot be read.
 fn found(root: &Path) -> (Vec<Key>, Vec<String>) {
     let mut files: Vec<PathBuf> = Vec::new();
     let (mut out, mut bad) = (Vec::new(), Vec::new());
     let Ok(rd) = std::fs::read_dir(root.join("crates")) else { return (out, vec!["crates/: cannot read it".to_string()]) };
     for e in rd.flatten() {
-        rust_files(&e.path().join("src"), &mut files);
+        walk(&e.path().join("src"), &mut files);
     }
     for f in files {
         let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");

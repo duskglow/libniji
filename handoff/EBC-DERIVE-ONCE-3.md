@@ -10,7 +10,8 @@ Branch `task/ebc-derive-once-3` (stacks on `task/ebc-derive-once-2`; head: see t
   `,` or a closed body; `()` and `[]` groups stay in their part, so `OnceLock<[u64; 5]>` is one part. A `use` item
   (grouped too) and a `#[cfg(test)]` module (any attributes after it) hold no instance; a once is named by the
   field, `let`, `static` or `type` of its part. A file that does not lex or balance is a problem (it used to be
-  skipped silently when unreadable). `walk` replaced by `policy::rust_files`.
+  skipped silently when unreadable). memos.rs keeps its own directory walk: `policy` is an
+  audit module and must stay a leaf (`affected::tests::audit_modules_are_leaves`).
 - Baseline (`cargo xtask memo-sites --list`), 42 -> 39 rows: gone, the grouped import (ld symbols.rs:14) and the
   array-type fragment (math oracle32/bessel.rs); renamed, printf `errno_at_entry` -> `full`, fnmatch `-` ->
   `compiled`, ld symbols.rs's two struct literals `-` -> `sysv`; gone, time/format.rs `item_parsed` (it is in
