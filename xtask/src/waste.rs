@@ -28,10 +28,10 @@
 //!    1.00 +- [`CALIB_TOL`]; otherwise this part is skipped with the reason "no locked-op counter" (a NOTE). A row
 //!    whose count exceeds its limit by more than [`LOCK_SLACK`] is red.
 //!
-//! The counted part runs only on products the product cache holds for this tree (`so::products_cached`, a key
-//! taken without building; then `cargo xtask so` is a copy, seconds): precheck never builds products (minutes). With
-//! no cached products it is a NOTE naming [`NOT_COUNTED`]'s command; a gate run builds the products, so a precheck
-//! after it counts. A pass is stored under a key over everything the counts depend on
+//! The counted part runs only on this tree's products as they are (`so::products_current`): `target/niji` whose
+//! manifest is this tree's (a gate run on this head leaves it so), or a set the product cache holds (a key taken
+//! without building; then `cargo xtask so` is a copy, seconds). Precheck never builds products (minutes): without
+//! them it is a NOTE naming [`NOT_COUNTED`]'s command. A pass is stored under a key over everything the counts depend on
 //! ([`counts_key`]: the products, the program, the limits, the checker, the compiler and the CPU), so precheck
 //! counts again only when one of them changed; `NIJI_WASTE_CACHE=0` always counts, the CI train (`NIJI_TRAIN`) too.
 
@@ -916,15 +916,8 @@ pub(crate) struct CountsVerdict {
     pub ok: String,
 }
 
-/// What precheck says when it does not count: how to count.
-pub(crate) const NOT_COUNTED: &str = "`cargo xtask so && cargo xtask precheck --only waste-counts` builds them and counts (minutes); a gate run builds them too";
-
-/// The counted check (precheck `waste-counts`): only on products the product cache holds (never a product build:
-/// precheck stays cheap), then a stored pass or a count.
-pub(crate) fn counts_check(root: &Path) -> Result<CountsVerdict, String> {
-    if let Err(why) = crate::so::products_cached(root) {
-        return Ok(CountsVerdict { red: vec![], notes: vec![format!("not counted: {why}; {NOT_COUNTED}")], ok: "not counted (no products of this tree)".into() });
-    }
+/// `cargo xtask so` when the product cache holds the tree's set: a restore (its output in target/waste-so.log).
+fn restore_products(root: &Path) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let log = root.join("target/waste-so.log");
     std::fs::create_dir_all(root.join("target")).map_err(|e| e.to_string())?;
@@ -932,6 +925,20 @@ pub(crate) fn counts_check(root: &Path) -> Result<CountsVerdict, String> {
     let st = Command::new(&cargo).current_dir(root).args(["xtask", "so"]).stdout(f.try_clone().map_err(|e| e.to_string())?).stderr(f).status().map_err(|e| format!("cargo xtask so: {e}"))?;
     if !st.success() {
         return Err(format!("`cargo xtask so` failed ({st}; its output: {})", log.display()));
+    }
+    Ok(())
+}
+
+/// What precheck says when it does not count: how to count.
+pub(crate) const NOT_COUNTED: &str = "`cargo xtask so && cargo xtask precheck --only waste-counts` builds them and counts (minutes); a gate run builds them too";
+
+/// The counted check (precheck `waste-counts`): only on products the product cache holds (never a product build:
+/// precheck stays cheap), then a stored pass or a count.
+pub(crate) fn counts_check(root: &Path) -> Result<CountsVerdict, String> {
+    match crate::so::products_current(root) {
+        Err(why) => return Ok(CountsVerdict { red: vec![], notes: vec![format!("not counted: {why}; {NOT_COUNTED}")], ok: "not counted (no products of this tree)".into() }),
+        Ok(crate::so::Have::Built) => {}
+        Ok(crate::so::Have::Cached) => restore_products(root)?,
     }
     let limits = parse_limits(&std::fs::read_to_string(root.join(LIMITS)).map_err(|e| format!("{LIMITS}: {e}"))?).map_err(|b| b.join("; "))?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
