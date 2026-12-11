@@ -1,7 +1,7 @@
 # LIBC-SO-STATICS-DIRECT: GOT reads of libc.so.6's own statics, measured by build profile
 
-Branch `task/libc-so-statics-direct`, base `3a05e4b2b` (next). No code change: the measurement below answers the
-premise (flag #11186). Host keke, role n4. Jobs: `libc-so-statics-direct-so0` (`cargo xtask so`, the default
+Branch `task/libc-so-statics-direct`, base `3a05e4b2b` (next). No build change: the measurement below answers the
+premise (flag #11186); the one code change is the release check `xtask/src/gotdata.rs` (below). Host keke, role n4. Jobs: `libc-so-statics-direct-so0` (`cargo xtask so`, the default
 `fast` profile), `libc-so-statics-direct-sorel0` (`NIJI_FULL_PROFILE=1 cargo xtask so`, the `release` profile that
 `cargo xtask bench` and the packages build), `libc-so-statics-direct-counts` (the count below, from both products). Final head (6987bcb12): `-gate3`, `-plants3`
 (3 plants), `-relcheck3` (the check on a release build). `xtask/src/gotdata.rs` is in `affected`'s
@@ -50,9 +50,8 @@ mode byte `ALONE` is `movzbl ALONE(%rip)` / `movb $0, ALONE(%rip)` (the fast bui
 
 - No change to the build. The release ratchet: `xtask/src/gotdata.rs` (D-X.244), run by `cargo xtask so` for the
   `release` profile after libc.so.6's link. Every GOT relocation of `libc-so-input.a` whose target is neither a
-  function nor exported must name an `ALLOWED` object (the 35 C, assembly and linker names above, grouped with their
-  reasons; the unwinder entries under the names libc.so.6's input gives them, `niji_machine_unwind_force` and
-  `niji_machine_unwind_get_cfa`); a Rust-mangled target always fails. On the final head's release build
+  function nor exported must name an `ALLOWED` object (the C, assembly and linker names above, grouped with their
+  reasons; the second leg types targets from libc.so.6's own `.symtab`: `handoff/LIBC-SO-STATICS-DIRECT-2.md`); a Rust-mangled target always fails. On the final head's release build
   (`libc-so-statics-direct-relcheck3`): 0 Rust statics, 345 exported-data and 141 named loads kept. Exported data is counted, not listed (copy relocations). Plants:
   `handoff/LIBC-SO-STATICS-DIRECT-plants.txt`.
 - Profiling rule: instruction profiles and counts of hot paths use `NIJI_FULL_PROFILE=1` products, never the
