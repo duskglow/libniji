@@ -1,0 +1,12 @@
+# ATTR-PROBE-DECL-ALL plants (cargo xtask plants, docs/plants.md format).
+# A declaration attribute removed from libniji's table row of a builtin function: the declaration-only f/h, nr, ma
+# and as lines of check must see it (with builtins on, the compiler's own knowledge of the builtin hid it).
+decl-format-snprintf | spec/abi/diagattrs.tsv | perl:s/^(snprintf\t\t\t\t)printf:3:4/$1/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line \d+ snprintf [fh]
+decl-noreturn-abort | spec/abi/diagattrs.tsv | perl:s/^(abort\t\t\t)1/$1/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line \d+ abort nr
+decl-malloc-malloc | spec/abi/diagattrs.tsv | perl:s/^(malloc\t\tfortify\t\t\t)1/$1/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line \d+ malloc ma
+decl-alloc-size-malloc | spec/abi/diagattrs.tsv | perl:s/^(malloc\t\tfortify\t\t\t1\t)1/$1/m | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:line \d+ malloc as
+# The format tests back in the unit with builtins: the builtin's format knowledge returns to ten rows.
+probe-format-builtins-on | spec/tools/attr_probe.py | lit:DECL_KINDS = ("e", "r", "f", "g", "h", ==> DECL_KINDS = ("e", "r", "g", | cargo test -p xtask --bin xtask diagattrs_table_is_the_probes | msg:diagattrs.tsv differs from the probe
+# The shared gnu corpus without its nonnull tests, then without its r tests.
+probe-gnu-nonnull-skipped | spec/tools/attr_probe.py | lit:fortify_off(args.include, pr, args.keep, "n" in kinds, "wur" in want) ==> fortify_off(args.include, pr, args.keep, False, "wur" in want) | cargo test -p xtask --bin xtask diagattrs_table_is_the_probes | msg:one _FORTIFY_SOURCE build only
+probe-gnu-wur-skipped | spec/tools/attr_probe.py | lit:fortify_off(args.include, pr, args.keep, "n" in kinds, "wur" in want) ==> fortify_off(args.include, pr, args.keep, "n" in kinds, False) | cargo test -p xtask --bin xtask diagattrs_table_is_the_probes | msg:diagattrs.tsv differs from the probe
