@@ -1330,6 +1330,33 @@ fn a_large_block_in_a_segments_unmapped_tail_is_found_as_large() {
 // ------------------------------------------------------------------------------ sync
 
 #[test]
+fn a_group_mutex_marks_its_group_on_every_take() {
+    // no spec clause (D-22.38): a fork child frees a lock group only under its bit, so every way
+    // of taking a group's lock sets the bit first. Bits 28-31 are no group's, so no other test
+    // sets them.
+    use niji_rt::sync::{groups_used, GroupMutex};
+    type Take = fn(&GroupMutex);
+    let takes: [(u32, Take); 4] = [
+        (1 << 28, |m| drop(m.lock(&CSys))),
+        (1 << 29, |m| drop(m.lock_in(&CSys, Scope::Private))),
+        (1 << 30, |m| {
+            m.lock_raw(&CSys, Scope::Private);
+            m.unlock(&CSys, Scope::Private);
+        }),
+        (1 << 31, |m| {
+            assert!(m.try_lock());
+            m.unlock(&CSys, Scope::Private);
+        }),
+    ];
+    for (bit, take) in takes {
+        let m = GroupMutex::new(bit);
+        assert_eq!(groups_used() & bit, 0, "{bit:#x} set before any take");
+        take(&m);
+        assert_ne!(groups_used() & bit, 0, "{bit:#x} not set by its take");
+    }
+}
+
+#[test]
 fn mutex_excludes_and_wakes() {
     // Clauses: s22_4_c_0, s22_n_3 (IP-5, D-22.1).
     let m = Arc::new(RawMutex::new());

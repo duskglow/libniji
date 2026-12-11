@@ -7,6 +7,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 /// A spin lock that protects atomics-only state (S9: no data outside atomics).
 pub struct SpinLock {
     held: AtomicBool,
+    /// Its `niji_rt::sync::group` bit, set on every take; 0: none.
+    group: u32,
 }
 
 /// Holds the lock until dropped.
@@ -15,11 +17,23 @@ pub struct Guard<'a>(&'a SpinLock);
 impl SpinLock {
     /// Unlocked.
     pub const fn new() -> SpinLock {
-        SpinLock { held: AtomicBool::new(false) }
+        SpinLock { held: AtomicBool::new(false), group: 0 }
+    }
+
+    /// Unlocked, in lock group `group` (`niji_rt::sync::group`): a `fork` child frees it only
+    /// once the process took it (D-22.38).
+    pub const fn in_group(group: u32) -> SpinLock {
+        SpinLock { held: AtomicBool::new(false), group }
+    }
+
+    /// The lock group bit (0: none).
+    pub fn group(&self) -> u32 {
+        self.group
     }
 
     /// Acquire.
     pub fn lock(&self) -> Guard<'_> {
+        niji_rt::sync::mark_group(self.group);
         while self.held.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
             core::hint::spin_loop();
         }

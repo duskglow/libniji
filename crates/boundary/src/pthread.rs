@@ -14,7 +14,6 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SchedParam, SigSet, Timespec, O_CLOEXEC, O_RDONLY, O_WRONLY};
 use niji_legacy::pthread_compat::{self as pc, AttrWords, ATTR_WORDS};
 use niji_rt::futex::Clock;
-use niji_rt::sync::RawMutex;
 use niji_rt::thread::{Attr, DESC_POLICY_KNOWN, DESC_PRIO_KNOWN, DESC_SCHED_EXPLICIT, PAGE};
 
 use crate::heap;
@@ -610,7 +609,7 @@ pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_pa
 
 /// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
 /// lookup and its record, are one step.
-pub(crate) static SCHED: RawMutex = RawMutex::new();
+pub(crate) static SCHED: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::SCHED);
 
 /// `pthread_getschedparam`: (policy, parameters), from the thread's record; a part libniji
 /// neither set nor learned yet is asked of the kernel once and kept (D-22.35).

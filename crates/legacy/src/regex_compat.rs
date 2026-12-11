@@ -12,7 +12,7 @@ pub static PATTERN: AtomicUsize = AtomicUsize::new(0);
 /// Its length in bytes.
 pub static PATTERN_LEN: AtomicUsize = AtomicUsize::new(0);
 /// Serialises the two functions.
-pub static LOCK: SpinLock = SpinLock::new();
+pub static LOCK: SpinLock = SpinLock::in_group(niji_rt::sync::group::REGEX);
 
 /// What `re_comp(NULL)` returns when no pattern is compiled.
 pub const NO_PREVIOUS: &[u8] = b"No previous regular expression\0";

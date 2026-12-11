@@ -31,7 +31,6 @@ use niji::mem::TryVec;
 use niji::text::Encoding;
 use niji_legacy::stdio_compat as sc;
 use niji_rt::chunks::Chunks;
-use niji_rt::sync::RawMutex;
 
 use crate::heap::KernelPages;
 use crate::stdio::{self, Locking};
@@ -239,7 +238,7 @@ static LAST_MORE: Chunks = Chunks::new();
 static LAST_LEN: AtomicUsize = AtomicUsize::new(NO_LAST);
 static LAST_LINE: AtomicU32 = AtomicU32::new(0);
 /// Serializes the comparison with the remembered location and its replacement.
-pub(crate) static LAST_LOCK: RawMutex = RawMutex::new();
+pub(crate) static LAST_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::REPORT);
 
 /// Up to eight bytes as one word, zero-padded.
 fn word(b: &[u8]) -> u64 {

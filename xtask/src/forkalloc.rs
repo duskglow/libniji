@@ -267,10 +267,10 @@ pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
 const FORK_RS: &str = "crates/boundary/src/fork.rs";
 const REGISTRY: &str = "fn free_gone_holders";
 
-/// The lock types: `RawMutex`, `SpinLock`, and each struct with a field of one (a stripped source's
+/// The lock types: `RawMutex`, `SpinLock`, `GroupMutex`, and each struct with a field of one (a stripped source's
 /// `struct Name {` up to its closing `}` at the start of a line).
 fn lock_types(sources: &[String]) -> HashSet<String> {
-    let mut types: HashSet<String> = ["RawMutex", "SpinLock"].iter().map(|t| (*t).to_string()).collect();
+    let mut types: HashSet<String> = ["RawMutex", "SpinLock", "GroupMutex"].iter().map(|t| (*t).to_string()).collect();
     for s in sources {
         let mut current: Option<String> = None;
         for l in s.lines() {
@@ -282,7 +282,7 @@ fn lock_types(sources: &[String]) -> HashSet<String> {
                 current = None;
             } else if let Some(name) = &current {
                 let ty = l.split_once(':').map_or("", |(_, ty)| ty).trim().trim_end_matches(',');
-                if ["RawMutex", "SpinLock"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
+                if ["RawMutex", "SpinLock", "GroupMutex"].contains(&ty.rsplit("::").next().unwrap_or(ty)) {
                     types.insert(name.clone());
                 }
             }

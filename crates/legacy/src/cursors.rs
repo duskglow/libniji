@@ -15,7 +15,6 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY};
-use niji_rt::sync::RawMutex;
 
 /// What an enumeration does with the line it reads.
 #[derive(Debug)]
@@ -33,7 +32,7 @@ pub enum Step<T> {
 /// offset of the next line.
 #[derive(Debug)]
 pub struct Cursor {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex,
     /// The open file, -1 when closed.
     fd: AtomicI32,
     /// The offset of the next line.
@@ -69,7 +68,7 @@ impl Cursor {
 
     /// Closed, at the start.
     pub const fn new() -> Cursor {
-        Cursor { lock: RawMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0) }
+        Cursor { lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::CURSORS), fd: AtomicI32::new(-1), offset: AtomicU64::new(0) }
     }
 
     /// Back to the first line (`setpwent`).

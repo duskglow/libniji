@@ -270,12 +270,16 @@ pub(crate) use set_if_differs;
 /// The library's process-wide locks no subsystem reset frees, freed in a `fork` or `_Fork`
 /// child of a threaded parent (D-22.38): a thread that held one does not exist there. Every
 /// `static` lock (a lock type or a struct holding one) is here, reset by its subsystem's after-fork
-/// function, or taken by [`lock_all`] (the `fork-locks` static check). The data a freed lock guards are as that thread left them; [`lock_all`]
-/// takes its locks first, so theirs are whole in a `fork` child.
+/// function, or taken by [`lock_all`] (the `fork-locks` static check). The data a freed lock guards
+/// are as that thread left them; [`lock_all`] takes its locks first, so theirs are whole in a `fork`
+/// child. Locks on the start-up and fork clusters' pages are always freed; every other lock is in a
+/// lock group (`niji_rt::sync::group`), freed only once the process took one of the group's locks,
+/// so a child reads no page of a subsystem its parent never used.
 #[cold]
 #[inline(never)]
 fn free_gone_holders() {
-    let locks: [&RawMutex; 20] = [
+    use niji_rt::sync::group as g;
+    for l in [
         &crate::fork::ATFORK_LOCK,
         &crate::thread::LIST,
         &crate::thread::RECYCLE,
@@ -283,38 +287,58 @@ fn free_gone_holders() {
         &crate::process::ENV_LOCK,
         &crate::heap::RESERVE_LOCK,
         &crate::stdio::SLOTS,
-        &crate::locale::PERM_LOCK,
-        &crate::pthread::SCHED,
-        &crate::sync::NAMED_LOCK,
-        &crate::users::PASS_LOCK,
-        &crate::terminal::TTY_LOCK,
-        &crate::netdb::NETGR_LOCK,
-        &crate::report::LAST_LOCK,
-        &crate::fmtmsg::LOCK,
         &niji_legacy::global_locale::LOCK,
         &niji_legacy::time_compat::LOCK,
-        &niji_legacy::intl::LOCK,
-        &niji_legacy::accounting::PWD_LOCK_GUARD,
-        &niji_legacy::accounting::SHELL_LOCK,
-    ];
-    for l in locks {
+    ] {
         l.reset();
-    }
-    for l in [&crate::options::LOCK, &niji_legacy::prng_global::LOCK, &niji_legacy::regex_compat::LOCK] {
-        l.reset();
-    }
-    crate::stdio::free_gone_holders();
-    for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
-        c.reset_lock();
     }
     crate::process::EXIT_HANDLERS.reset_lock();
-    crate::process::QUICK_HANDLERS.reset_lock();
-    niji_legacy::accounting::UTMP_DB.reset_lock();
-    niji_legacy::nss::SWITCH.reset_lock();
-    niji_legacy::nss::HOST_CONF.reset_lock();
-    niji_legacy::nss::NETGROUP_CURSOR.reset_lock();
-    niji_legacy::log_compat::GLOBAL.reset_lock();
-    crate::dirtree::after_fork_child();
+    crate::stdio::free_gone_holders();
+    let used = niji_rt::sync::groups_used();
+    for (bit, l) in [
+        (g::REPORT, &crate::report::LAST_LOCK),
+        (g::USERS, &crate::users::PASS_LOCK),
+        (g::FMTMSG, &crate::fmtmsg::LOCK),
+        (g::NSS, &crate::netdb::NETGR_LOCK),
+        (g::SCHED, &crate::pthread::SCHED),
+        (g::NAMED_SEM, &crate::sync::NAMED_LOCK),
+        (g::TERMINAL, &crate::terminal::TTY_LOCK),
+        (g::LOCALE, &crate::locale::PERM_LOCK),
+        (g::INTL, &niji_legacy::intl::LOCK),
+        (g::ACCOUNTING, &niji_legacy::accounting::PWD_LOCK_GUARD),
+        (g::ACCOUNTING, &niji_legacy::accounting::SHELL_LOCK),
+    ] {
+        if used & bit != 0 {
+            l.reset();
+        }
+    }
+    for (bit, l) in [(g::OPTIONS, &crate::options::LOCK), (g::PRNG, &niji_legacy::prng_global::LOCK), (g::REGEX, &niji_legacy::regex_compat::LOCK)] {
+        if used & bit != 0 {
+            l.reset();
+        }
+    }
+    if used & g::CURSORS != 0 {
+        for c in [&niji_legacy::cursors::PW_CURSOR, &niji_legacy::cursors::GR_CURSOR, &niji_legacy::cursors::SP_CURSOR, &niji_legacy::cursors::SG_CURSOR, &niji_legacy::cursors::HOST_CURSOR, &niji_legacy::cursors::NET_CURSOR, &niji_legacy::cursors::SERV_CURSOR, &niji_legacy::cursors::PROTO_CURSOR, &niji_legacy::cursors::RPC_CURSOR, &niji_legacy::cursors::ALIAS_CURSOR, &niji_legacy::cursors::TTY_CURSOR, &niji_legacy::cursors::FS_CURSOR, &crate::netdb::HT_CURSOR] {
+            c.reset_lock();
+        }
+    }
+    if used & g::NSS != 0 {
+        niji_legacy::nss::SWITCH.reset_lock();
+        niji_legacy::nss::HOST_CONF.reset_lock();
+        niji_legacy::nss::NETGROUP_CURSOR.reset_lock();
+    }
+    if used & g::ACCOUNTING != 0 {
+        niji_legacy::accounting::UTMP_DB.reset_lock();
+    }
+    if used & g::SYSLOG != 0 {
+        niji_legacy::log_compat::GLOBAL.reset_lock();
+    }
+    if used & g::QUICK_EXIT != 0 {
+        crate::process::QUICK_HANDLERS.reset_lock();
+    }
+    if used & g::DIRTREE != 0 {
+        crate::dirtree::after_fork_child();
+    }
 }
 
 /// The child's resets, `used` being [`USED`] read in the child (on a start-up page, so
@@ -456,6 +480,10 @@ mod tests {
         if crate::thread::LIST.is_locked() {
             return 2;
         }
+        // A lock group the parent used is freed.
+        if crate::terminal::TTY_LOCK.is_locked() {
+            return 5;
+        }
         crate::thread::serialized(|| ());
         // The `DIR` the gone thread was in is retired, so `readdir` refuses it at once.
         if crate::dirtree::dir_lock(HELD_DIR.load(SeqCst)).is_ok() || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
@@ -470,7 +498,7 @@ mod tests {
 
     /// No spec clause (D-22.38, D-18.6): in a `_Fork` and a `fork` child of a threaded parent, a
     /// library lock another thread held at the fork (dirtree's free lists, a `DIR`'s lock, the
-    /// thread list) never makes the child wait.
+    /// thread list, a lock group's lock) never makes the child wait.
     #[test]
     fn a_child_never_waits_for_a_lock_a_gone_thread_held() {
         // A thread is about to exist: the locks are taken in their atomic forms from here on.
@@ -483,12 +511,14 @@ mod tests {
             let dir = crate::dirtree::dir_lock(held).expect("the DIR's lock");
             crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
             dir.lock_raw(&CSys, Scope::Private);
+            crate::terminal::TTY_LOCK.lock_raw(&CSys, Scope::Private);
             crate::thread::LIST.lock_raw(&CSys, Scope::Private);
             STEP.store(1, SeqCst);
             wait_step(2);
             crate::thread::LIST.unlock(&CSys, Scope::Private);
             STEP.store(3, SeqCst);
             wait_step(4);
+            crate::terminal::TTY_LOCK.unlock(&CSys, Scope::Private);
             dir.unlock(&CSys, Scope::Private);
             crate::dirtree::POOL.unlock(&CSys, Scope::Private);
         });
@@ -510,7 +540,7 @@ mod tests {
         holder.join().expect("holder");
         let _ = crate::dirtree::closedir(held);
         let _ = crate::dirtree::closedir(free);
-        assert_eq!((raw_status >> 8, raw_status & 0x7f), (0, 0), "_Fork child: 1 dirtree pool, 2 thread list, 3 held DIR not refused, 4 closedir");
+        assert_eq!((raw_status >> 8, raw_status & 0x7f), (0, 0), "_Fork child: 1 dirtree pool, 2 thread list, 3 held DIR not refused, 4 closedir, 5 a used lock group");
         assert_eq!((full_status >> 8, full_status & 0x7f), (0, 0), "fork child: same codes");
     }
 

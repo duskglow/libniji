@@ -28,7 +28,6 @@ use niji_kernel::ops::FcntlLock;
 use niji_kernel::path::{KPathBuf, KStr, PATH_MAX};
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Flock, Timespec, CLOCK_MONOTONIC, CLOCK_REALTIME, F_RDLCK, F_UNLCK, F_WRLCK, O_CLOEXEC, O_CREAT, O_RDONLY, O_RDWR, O_WRONLY, SEEK_SET};
-use niji_rt::sync::RawMutex;
 
 use crate::nss::{self, Ctx, Paths};
 use crate::nss_files::{self, Key};
@@ -170,7 +169,7 @@ pub fn stamp(sec: i64, nsec: i64) -> (i64, i64) {
 /// The process-wide `utmp` cursor and file name (`setutent`, `getutent`, `getutid`,
 /// `getutline`, `pututline`, `endutent`, `utmpname`, and the `utmpx` names).
 pub struct UtmpDb {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex,
     /// The open file, -1 when closed.
     fd: AtomicI32,
     /// The offset of the next record.
@@ -198,7 +197,7 @@ impl UtmpDb {
 
     /// Closed, on the system file.
     pub const fn new() -> UtmpDb {
-        UtmpDb { lock: RawMutex::new(), fd: AtomicI32::new(-1), offset: AtomicU64::new(0), write_error: AtomicI32::new(0), named: AtomicBool::new(false), name_len: AtomicUsize::new(0), name: Buf::new() }
+        UtmpDb { lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING), fd: AtomicI32::new(-1), offset: AtomicU64::new(0), write_error: AtomicI32::new(0), named: AtomicBool::new(false), name_len: AtomicUsize::new(0), name: Buf::new() }
     }
 
     /// `utmpname(name)`: close the file and use `name` from now on (any text, the empty one
@@ -384,7 +383,7 @@ pub fn wtmp_record(line: &[u8], name: &[u8], host: &[u8], pid: i32, time: (i64, 
 /// The descriptor holding the password-file lock, -1 when not held.
 static PWD_LOCK_FD: AtomicI32 = AtomicI32::new(-1);
 /// Serializes `lckpwdf` and `ulckpwdf`.
-pub static PWD_LOCK_GUARD: RawMutex = RawMutex::new();
+pub static PWD_LOCK_GUARD: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING);
 
 /// `lckpwdf()` on the lock file `file`: `Ok(true)` once locked, `Ok(false)` when this process
 /// holds it already; the open error (privilege), or `EAGAIN` after `timeout_ms`.
@@ -421,7 +420,7 @@ pub fn unlock_passwd<S: Sys>(sys: &S) -> bool {
 /// The index of the next shell `getusershell` returns (process-wide).
 static SHELL_NEXT: AtomicUsize = AtomicUsize::new(0);
 /// Serializes the shell cursor.
-pub static SHELL_LOCK: RawMutex = RawMutex::new();
+pub static SHELL_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::ACCOUNTING);
 
 /// `getusershell()` over `file`: the next shell given to `f` (and the cursor moved past it),
 /// `None` at the end. A file that cannot be read lists `/bin/sh` and `/bin/csh`.

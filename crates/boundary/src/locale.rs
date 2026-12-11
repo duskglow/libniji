@@ -19,7 +19,6 @@ use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_RDONLY, PROT_READ, PROT_WRITE};
-use niji_rt::sync::RawMutex;
 use niji_legacy::ctype_tables::{self, C_CLASS, C_TOLOWER, C_TOUPPER, ZERO};
 use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
@@ -88,7 +87,7 @@ impl Permanent for Glue {
 
 /// The arena's lock. Taken only inside `global_locale`'s lock (interning), so a `fork` child
 /// never finds it held unless it also finds that lock held.
-pub(crate) static PERM_LOCK: RawMutex = RawMutex::new();
+pub(crate) static PERM_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::LOCALE);
 /// The arena's next free byte and the end of its current chunk (0: no chunk yet).
 static PERM_NEXT: AtomicUsize = AtomicUsize::new(0);
 static PERM_END: AtomicUsize = AtomicUsize::new(0);

@@ -84,6 +84,7 @@ symbol __libc_single_threaded  # written by the initial thread's set-up at every
 cluster fork
 niji_boundary::fork::USED  # read by every fork: the subsystems whose state the child resets
 niji_boundary::fork::FIRST  # read by every fork: the atfork handler list
+niji_rt::sync::LOCK_GROUPS_USED  # read by a threaded fork's child: the lock groups it frees (D-22.38)
 niji_boundary::fork::ATFORK_LOCK  # taken and released by every fork with threads (lock_all)
 niji_boundary::spawn::POPEN_LOCK  # taken and released by every fork with threads (lock_all)
 niji_boundary::spawn::SHELL_LOCK  # taken and released by every fork with threads (lock_all)

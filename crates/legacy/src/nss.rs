@@ -293,7 +293,7 @@ pub struct Switch {
     file: Watched,
     lines: Lines,
     overrides: Lines,
-    override_lock: RawMutex,
+    override_lock: niji_rt::sync::GroupMutex,
     /// Whether `__nss_configure_lookup` was ever called (until then the overrides are empty and
     /// are not decoded per lookup).
     overridden: AtomicBool,
@@ -314,7 +314,7 @@ impl Switch {
 
     /// Nothing read, nothing overridden.
     pub const fn new() -> Switch {
-        Switch { file: Watched::new(), lines: Lines::new(), overrides: Lines::new(), override_lock: RawMutex::new(), overridden: AtomicBool::new(false) }
+        Switch { file: Watched::new(), lines: Lines::new(), overrides: Lines::new(), override_lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS), overridden: AtomicBool::new(false) }
     }
 
     /// The configuration now: the file `path` (re-read when it changed), then the overrides.
@@ -467,7 +467,7 @@ pub struct HostConf {
     multi: AtomicBool,
     reorder: AtomicBool,
     trim: AtomicDomains,
-    env_lock: RawMutex,
+    env_lock: niji_rt::sync::GroupMutex,
     env_read: AtomicBool,
     /// 0 unset (or neither `on` nor `off`), 1 off, 2 on: `RESOLV_MULTI`, `RESOLV_REORDER`.
     env_flags: [AtomicU8; 2],
@@ -507,7 +507,7 @@ impl HostConf {
             multi: AtomicBool::new(false),
             reorder: AtomicBool::new(false),
             trim: AtomicDomains::new(),
-            env_lock: RawMutex::new(),
+            env_lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS),
             env_read: AtomicBool::new(false),
             env_flags: [const { AtomicU8::new(0) }; 2],
             env_override: AtomicBool::new(false),
@@ -1061,7 +1061,7 @@ pub fn in_netgroup<S: Sys>(ctx: &Ctx<'_, S>, group: &[u8], host: Option<&[u8]>, 
 /// group's name and the position (P-scope). Each step expands the group again (netgroup files
 /// are small; nothing is kept between calls but the name).
 pub struct NetgroupCursor {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex,
     len: AtomicU64,
     at: AtomicU64,
     name: Buf<1024>,
@@ -1082,7 +1082,7 @@ impl NetgroupCursor {
 
     /// No group.
     pub const fn new() -> NetgroupCursor {
-        NetgroupCursor { lock: RawMutex::new(), len: AtomicU64::new(0), at: AtomicU64::new(0), name: Buf::new() }
+        NetgroupCursor { lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::NSS), len: AtomicU64::new(0), at: AtomicU64::new(0), name: Buf::new() }
     }
 
     /// `setnetgrent(group)`: whether the group is known (an empty one included). A name longer

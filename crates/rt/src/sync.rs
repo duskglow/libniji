@@ -229,6 +229,184 @@ impl<S: Sys> Drop for MutexGuard<'_, S> {
     }
 }
 
+/// The process-wide lock groups some lock of which the process has taken: a `fork` child of a
+/// threaded parent frees a group's locks only under its bit, so a group never taken costs that
+/// child no read of its pages (D-22.38). Set on a group's first take, never at start-up.
+pub static LOCK_GROUPS_USED: AtomicU32 = AtomicU32::new(0);
+
+/// The bits of [`LOCK_GROUPS_USED`]: one per subsystem whose locks lie outside the start-up and
+/// fork clusters (`fork::free_gone_holders` reads each group under its bit).
+pub mod group {
+    /// The legacy enumeration cursors (`getpwent` and its kin) and `gethostent`'s.
+    pub const CURSORS: u32 = 1;
+    /// The name-service switch, host configuration and netgroup state.
+    pub const NSS: u32 = 1 << 1;
+    /// utmp, `getpass`'s and `getusershell`'s state.
+    pub const ACCOUNTING: u32 = 1 << 2;
+    /// `openlog`/`syslog`'s state.
+    pub const SYSLOG: u32 = 1 << 3;
+    /// The directory streams' free lists.
+    pub const DIRTREE: u32 = 1 << 4;
+    /// `at_quick_exit`'s handlers.
+    pub const QUICK_EXIT: u32 = 1 << 5;
+    /// `error`'s last message.
+    pub const REPORT: u32 = 1 << 6;
+    /// The user database lookups.
+    pub const USERS: u32 = 1 << 7;
+    /// `fmtmsg`'s state.
+    pub const FMTMSG: u32 = 1 << 8;
+    /// Scheduling-policy changes.
+    pub const SCHED: u32 = 1 << 9;
+    /// Named semaphores.
+    pub const NAMED_SEM: u32 = 1 << 10;
+    /// The terminal name buffers.
+    pub const TERMINAL: u32 = 1 << 11;
+    /// Locale permanence (`newlocale`, `setlocale`).
+    pub const LOCALE: u32 = 1 << 12;
+    /// Message catalogs (`gettext`).
+    pub const INTL: u32 = 1 << 13;
+    /// The `printf` extension registry.
+    pub const PRINTF_REGISTRY: u32 = 1 << 14;
+    /// The global random generators.
+    pub const PRNG: u32 = 1 << 15;
+    /// The legacy regular-expression state.
+    pub const REGEX: u32 = 1 << 16;
+    /// `getopt`'s state.
+    pub const OPTIONS: u32 = 1 << 17;
+}
+
+/// Record that a lock of group `bit` was taken (0: no group, nothing written). Written once:
+/// the word stays shared with later children.
+#[inline]
+pub fn mark_group(bit: u32) {
+    if LOCK_GROUPS_USED.load(Relaxed) & bit != bit {
+        mark_group_first(bit);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn mark_group_first(bit: u32) {
+    LOCK_GROUPS_USED.fetch_or(bit, Release);
+}
+
+/// The groups of [`LOCK_GROUPS_USED`] taken so far.
+#[inline]
+pub fn groups_used() -> u32 {
+    LOCK_GROUPS_USED.load(Acquire)
+}
+
+/// A [`RawMutex`] in a lock group: every way of taking it sets the group's bit first
+/// ([`mark_group`]), so a `fork` child reads it only when the process took it (D-22.38).
+#[derive(Debug)]
+pub struct GroupMutex {
+    m: RawMutex,
+    bit: u32,
+}
+
+impl GroupMutex {
+    /// Unlocked, in group `bit` (one of [`group`]; 0: none, freed in every child).
+    pub const fn new(bit: u32) -> GroupMutex {
+        GroupMutex { m: RawMutex::new(), bit }
+    }
+
+    /// The group bit.
+    pub fn group(&self) -> u32 {
+        self.bit
+    }
+
+    /// [`RawMutex::try_lock`].
+    #[inline]
+    pub fn try_lock(&self) -> bool {
+        mark_group(self.bit);
+        self.m.try_lock()
+    }
+
+    /// [`RawMutex::lock`].
+    #[inline]
+    pub fn lock<'a, S: Sys>(&'a self, sys: &'a S) -> MutexGuard<'a, S> {
+        mark_group(self.bit);
+        self.m.lock(sys)
+    }
+
+    /// [`RawMutex::lock_in`].
+    #[inline]
+    pub fn lock_in<'a, S: Sys>(&'a self, sys: &'a S, scope: Scope) -> MutexGuard<'a, S> {
+        mark_group(self.bit);
+        self.m.lock_in(sys, scope)
+    }
+
+    /// [`RawMutex::lock_raw`].
+    #[inline]
+    pub fn lock_raw<S: Sys>(&self, sys: &S, scope: Scope) {
+        mark_group(self.bit);
+        self.m.lock_raw(sys, scope);
+    }
+
+    /// [`RawMutex::try_lock_mode`].
+    #[inline]
+    pub fn try_lock_mode<M: Mode>(&self, m: M) -> bool {
+        mark_group(self.bit);
+        self.m.try_lock_mode(m)
+    }
+
+    /// [`RawMutex::lock_raw_mode`].
+    #[inline]
+    pub fn lock_raw_mode<M: Mode, S: Sys>(&self, m: M, sys: &S, scope: Scope) {
+        mark_group(self.bit);
+        self.m.lock_raw_mode(m, sys, scope);
+    }
+
+    /// [`RawMutex::release_mode`].
+    #[inline]
+    pub fn release_mode<M: Mode>(&self, m: M) -> bool {
+        self.m.release_mode(m)
+    }
+
+    /// [`RawMutex::unlock_mode`].
+    #[inline]
+    pub fn unlock_mode<M: Mode, S: Sys>(&self, m: M, sys: &S, scope: Scope) {
+        self.m.unlock_mode(m, sys, scope);
+    }
+
+    /// [`RawMutex::unlock`].
+    #[inline]
+    pub fn unlock<S: Sys>(&self, sys: &S, scope: Scope) {
+        self.m.unlock(sys, scope);
+    }
+
+    /// [`RawMutex::release`].
+    #[inline]
+    pub fn release(&self) -> bool {
+        self.m.release()
+    }
+
+    /// [`RawMutex::wake_one`].
+    pub fn wake_one<S: Sys>(&self, sys: &S, scope: Scope) {
+        self.m.wake_one(sys, scope);
+    }
+
+    /// [`RawMutex::is_locked`].
+    pub fn is_locked(&self) -> bool {
+        self.m.is_locked()
+    }
+
+    /// [`RawMutex::is_contended`].
+    pub fn is_contended(&self) -> bool {
+        self.m.is_contended()
+    }
+
+    /// [`RawMutex::reset`], in a `fork` child under the group's bit.
+    pub fn reset(&self) {
+        self.m.reset();
+    }
+
+    /// The lock itself, for a holder's condition-variable wait (the bit is set).
+    pub fn held(&self) -> &RawMutex {
+        &self.m
+    }
+}
+
 /// [`RawOnce`] word: the routine is running.
 const ONCE_RUNNING: u32 = 1;
 /// Some caller sleeps until the routine finishes.

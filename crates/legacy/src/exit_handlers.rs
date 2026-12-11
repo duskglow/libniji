@@ -18,7 +18,6 @@ use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::{AcqRel, Acquire, Rel
 use niji_kernel::sys::Sys;
 use niji_rt::chunks::Chunks;
 use niji_rt::heap::Pages;
-use niji_rt::sync::RawMutex;
 
 use crate::obstack::CCall;
 
@@ -45,7 +44,7 @@ pub type Entry = [u64; 4];
 
 /// One registry.
 pub struct Registry {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex,
     len: AtomicUsize,
     fixed: [AtomicU64; 4 * FIXED],
     ext: Chunks,
@@ -80,7 +79,12 @@ impl Registry {
 
     /// An empty registry.
     pub const fn new() -> Registry {
-        Registry { lock: RawMutex::new(), len: AtomicUsize::new(0), fixed: [const { AtomicU64::new(0) }; 4 * FIXED], ext: Chunks::new() }
+        Registry::in_group(0)
+    }
+
+    /// Empty, its lock in group `group` (`niji_rt::sync::group`; 0: none).
+    pub const fn in_group(group: u32) -> Registry {
+        Registry { lock: niji_rt::sync::GroupMutex::new(group), len: AtomicUsize::new(0), fixed: [const { AtomicU64::new(0) }; 4 * FIXED], ext: Chunks::new() }
     }
 
     fn slot<'a, P: Pages>(&'a self, pages: &'a P, i: usize) -> Option<&'a [AtomicU64]> {

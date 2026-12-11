@@ -28,7 +28,7 @@ use crate::sys::CSys;
 /// `atexit`, `on_exit` and `__cxa_atexit` registrations.
 pub static EXIT_HANDLERS: Registry = Registry::new();
 /// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
-pub static QUICK_HANDLERS: Registry = Registry::new();
+pub static QUICK_HANDLERS: Registry = Registry::in_group(niji_rt::sync::group::QUICK_EXIT);
 
 pub(crate) static ENV_LOCK: RawMutex = RawMutex::new();
 static ENV_OWNED: AtomicUsize = AtomicUsize::new(0);

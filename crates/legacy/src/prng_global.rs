@@ -29,7 +29,7 @@ pub trait CMem {
 }
 
 /// Serializes the global generators' state (freed in a fork child: `fork::free_gone_holders`).
-pub static LOCK: SpinLock = SpinLock::new();
+pub static LOCK: SpinLock = SpinLock::in_group(niji_rt::sync::group::PRNG);
 
 /// Hold the global generator's lock while the guard lives (`fork`, the AS-safety harness).
 pub fn hold() -> crate::lock::Guard<'static> {

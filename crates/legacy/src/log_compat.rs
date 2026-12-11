@@ -28,7 +28,6 @@ use niji::error::KResult;
 use niji::log::{self, Channels, Link, Record, Stamp, FACMASK, LOG_AUTH, LOG_ERR, LOG_NDELAY, LOG_PID, PRIMASK};
 use niji::mem::TryVec;
 use niji_kernel::sys::Sys;
-use niji_rt::sync::RawMutex;
 
 /// What the logger needs from the process.
 pub trait Host {
@@ -45,7 +44,7 @@ pub trait Host {
 /// The process's logger.
 #[derive(Debug)]
 pub struct Global {
-    lock: RawMutex,
+    lock: niji_rt::sync::GroupMutex,
     /// The identifier's address (0: none, the program name).
     ident: AtomicUsize,
     options: AtomicU32,
@@ -74,7 +73,7 @@ impl Global {
     /// No identifier, no options, `LOG_USER`, every priority, not connected.
     pub const fn new() -> Global {
         Global {
-            lock: RawMutex::new(),
+            lock: niji_rt::sync::GroupMutex::new(niji_rt::sync::group::SYSLOG),
             ident: AtomicUsize::new(0),
             options: AtomicU32::new(0),
             facility: AtomicU32::new(log::LOG_USER),

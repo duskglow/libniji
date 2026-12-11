@@ -34,7 +34,6 @@ use niji::names::nss::Database;
 use niji_legacy::cursors::{self, Cursor, Step};
 use niji_legacy::nss::{self, Ctx};
 use niji_legacy::nss_files::{self as files, Key};
-use niji_rt::sync::RawMutex;
 
 use crate::caller_alloc;
 use crate::conv::{self, CPod};
@@ -733,7 +732,7 @@ pub fn setlogin(_name: usize) -> KResult<()> {
 static PASS_ADDR: AtomicUsize = AtomicUsize::new(0);
 static PASS_SIZE: AtomicUsize = AtomicUsize::new(0);
 /// Serializes `getpass` (it changes the terminal).
-pub(crate) static PASS_LOCK: RawMutex = RawMutex::new();
+pub(crate) static PASS_LOCK: niji_rt::sync::GroupMutex = niji_rt::sync::GroupMutex::new(niji_rt::sync::group::USERS);
 
 /// `getpass`'s default bound: 0, no bound (D-17.9: the line grows with use, memory permitting).
 pub const PASS_DEFAULT_LIMIT: usize = 0;
