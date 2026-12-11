@@ -27,7 +27,7 @@ Branch `task/startup-pair-deterministic` (base next 9b818d928). Role keke:~/w/n3
   per-call slack), libm_fma_select / exp_quick (relative, margins of CALLS or 400 per call). None judges an absolute
   count at a 1-instruction margin. Not changed; a future tight absolute bound there should fix the layout first.
 
-## Evidence (keke, jobs startup-pair-deterministic-counts / -gate / -plants / -plus7)
+## Evidence (keke, jobs startup-pair-deterministic-counts / -gate / -plants / -plus7 / -plus7b; rerun for the precheck record on the final head as -gate2, -plants2, -counts2 = counts.sh then plus7.sh; their logs in ~/logs/startup-pair-deterministic-*2.log)
 * Same program, 11 rounds, fixed (startup-pair --base n3, head n3): one value per user row, base and head alike:
   c 2213, setloc 54361, printf 59273, wctype 54841 (min = median = max). kinstr (user+kernel) still spreads
   146157..147602 (kernel work; judged with KERNEL_SLACK as before).
