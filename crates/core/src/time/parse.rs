@@ -272,6 +272,7 @@ pub fn strptime<S: Held<Unit = u8> + ?Sized, E: Env>(input: &mut S, fmt: &[u8], 
 
 /// [`strptime`] on the `known` bytes of a text (all of it when `ended`): `None` when the parse
 /// needs bytes past them, else the bytes the match used and the fields determined.
+#[inline(always)]
 #[allow(clippy::option_option)] // short, or the answer
 pub(crate) fn strptime_known<E: Env>(known: &[u8], ended: bool, fmt: &[u8], loc: &Locale, env: &E, opts: Options) -> Option<Option<(usize, Parsed<E::Zone>)>> {
     let time = Time::of(loc);

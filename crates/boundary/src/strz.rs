@@ -1097,6 +1097,15 @@ impl<'a, T: Scanned> ZText<'a, T> {
         self.learn(Some(usize::MAX)); // past the head: the scanner, once
         self.units(0)
     }
+
+    /// The cursor lending windows from the start, with no head read unit by unit: for an engine
+    /// that reads past [`HEAD`] units on almost every call (a date), where the head would cost
+    /// those reads on top of the scanner's call.
+    #[inline(always)]
+    pub fn without_head(mut self) -> Self {
+        self.head = 0;
+        self
+    }
 }
 
 /// Unit `i` of the text at `p`.

@@ -187,7 +187,8 @@ pub fn wcsftime(buf: KResult<&mut [i32]>, fmt: KResult<&[i32]>, tm: Option<&stru
 /// after the parsed text, or 0 if the text does not match; the fields it determined are stored
 /// in `tm`.
 pub fn strptime(base: usize, text: KResult<strz::ZText<'_, u8>>, fmt: KResult<&[u8]>, tm: Option<&mut struct_tm>, loc: &Locale) -> KResult<usize> {
-    let (mut text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
+    let (text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
+    let mut text = text.without_head();
     let Some(p) = parse::strptime(&mut text, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
     let set = |dst: &mut i32, v: Option<i32>| {
         if let Some(v) = v {
