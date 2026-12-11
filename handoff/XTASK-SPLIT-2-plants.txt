@@ -11,7 +11,7 @@ image-tools-module | xtask/src/affected/repo.rs | lit:in_xtask_file(t, f) ==> *t
 test-file-used | xtask/src/affected/classify.rs | lit:    if test_module_file(&repo.xtask_texts, f) { ==>     if false && test_module_file(&repo.xtask_texts, f) { | cargo test -p xtask --bins -- affected::tests::xtask_test_code_selects | msg:xtask_test_code_selects_the_xtask_tests_and_static_not_full
 test-file-every-decl | xtask/src/affected/classify.rs | lit:decls.all(|i| ==> decls.any(|i| | cargo test -p xtask --bins -- affected::tests::xtask_test_code_selects | msg:xtask_test_code_selects_the_xtask_tests_and_static_not_full
 test-file-column0 | xtask/src/affected/classify.rs | lit:lines[i] == decl && lines ==> lines | cargo test -p xtask --bins -- affected::tests::xtask_test_code_selects | msg:xtask_test_code_selects_the_xtask_tests_and_static_not_full
-# cargo xtask plants results (13 plants: 13 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# cargo xtask plants results (13 plants: 13 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
 # scan-scope: CAUGHT, caught by xtask affected::tests::the_record_reader_scan_sees_a_split_module_as_one_scope
 # part-filter: CAUGHT, caught by xtask affected::tests::the_record_reader_scan_sees_a_split_module_as_one_scope
 # ancestor-home: CAUGHT, caught by xtask affected::tests::the_record_reader_scan_sees_a_split_module_as_one_scope

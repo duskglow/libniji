@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: c91c8a1d8 (the merge of next; later commits record
-only this hand-off).
+Branch `task/xtask-split-2` (continues `task/xtask-split`). Code head: 4d0f1b3b9 (the second merge of next, 5d0a916a6;
+later commits record only this hand-off).
 
 ## What was done
 
@@ -68,50 +68,64 @@ next 07bdbe9f9 (06:31Z train) added a `waste` row to `XTASK_TOOLS` in `affected.
 Its so.rs additions (`products_current`, `Have`, `products_cached`; the `root` argument of `move_relocated_data`)
 merged into the so.rs parent beside `run_so` and `run_so_only`. Clippy and static clean after the merge.
 
-## Test lines: moved, not added (`git diff --stat -M origin/next...HEAD`, inline module vs `<m>/tests.rs`)
+## Second merge of next (ruling #10754, 4d0f1b3b9)
+
+next 5d0a916a6 (trains 06:55Z, 07:32Z) edited plants.rs (8 hunks, PLANTS-TIMEOUT-PRESSURE-2) and so.rs (7 hunks,
+STATIC-MALLOC-REALLOC-KEY): both conflicted. Kept the split side and applied each hunk to the file now holding its
+lines (scratch porter: a hunk's old lines found in exactly one part, ignoring the split's `pub(super)` and the tests'
+4-space dedent; all 15 matched once). plants: `mod clock;`, `CaughtTimeout`, summary and `run_copy` verdict in the
+parent; `run_logged` on `clock` in `plants/exec.rs` (`kill_group` and `CommandExt` go, as on next); two tests in
+`plants/tests.rs`. so: `forward_defsyms` (so/version.rs), `finish_archive`, `insert_static_anchors` (so/archive.rs),
+`static_realloc_member` and its constants beside `static_unwinder_member` (so/checks.rs; `pub(super)` where a sibling
+uses them), two tests in so/tests.rs. D-X.232's `tests` names `plants/tests.rs` (static records check).
+
+## Test lines: moved, not added (inline module on next 5d0a916a6 vs `<m>/tests.rs` on 4d0f1b3b9, difflib opcodes)
 
 | module | inline module on next | `<m>/tests.rs` | moved unchanged | added or changed | dropped or changed |
 |---|---|---|---|---|---|
-| affected | 2,921 | 2,996 | 2,917 | 79 | 4 |
-| so | 1,201 | 1,201 | 1,145 | 56 | 56 |
-| plants | 1,272 | 1,272 | 1,259 | 13 | 13 |
+| affected | 2,921 | 2,996 | 2,909 | 87 | 12 |
+| so | 1,218 | 1,218 | 1,162 | 56 | 56 |
+| plants | 1,276 | 1,276 | 1,263 | 13 | 13 |
 | bench | 863 | 863 | 863 | 0 | 0 |
 | headers | 477 | 477 | 476 | 1 | 1 |
-| total | 6,734 | 6,809 | 6,660 | 149 | 74 |
+| total | 6,755 | 6,830 | 6,673 | 157 | 82 |
 
-Net new: 75 lines, all in affected/tests.rs: the split's three module-rule tests (leg 2) and this leg's
+Net new: 75 lines, all in affected/tests.rs: the split's three module-rule tests (leg 2) and leg 3's
 extensions; each is reached by a caught plant. Equal added/dropped counts are moved lines whose paths changed.
+
+## Code health on the merged head (`cargo xtask health`, xtask row; next 5d0a916a6 / 4d0f1b3b9)
+
+files over the huge-file limit 2 / 0; long functions 33 / 33; branchy 73 / 74; code lines 44,471 / 45,713; lines over
+120 characters 2,752 / 2,857. The rises are scope, not growth: the tool skips a file with `@generated` in its first 8
+lines, and headers.rs's doc comment (line 6) mentions the marker, so on next headers.rs is not measured but its split
+parts (tables, emit, files: 1,382 lines, 20 long lines) are. Raw lines over 120 characters fall in the split files
+whose old parent was measured (affected 732 / 695, so 413 / 402, bench 248 / 241); 25 signature lines cross 120 only
+because of the split's `pub(super)`.
 
 ## Jobs (keke, role r2)
 
-- On c91c8a1d8 (the merge): `xtask-split-2-gate4` (direct gate, base origin/next) and `xtask-split-2-plants2`
-  (`handoff/XTASK-SPLIT-2-plants.txt`, 13 plants): gate green, every step ok; plants 13 of 13 CAUGHT.
-- SUPERSEDED: `xtask-split-2-gate3` and `xtask-split-2-plants` (green, 13 of 13 CAUGHT, on 96cbc9200, before the
+- On 4d0f1b3b9 (the second merge): `xtask-split-2-gate5` (direct gate, base origin/next; FULL is the train's, as xtask
+  changed: clippy, products, xtask tests and unit tests, test -p niji, layout-check, static all ok) and
+  `xtask-split-2-plants3` (`handoff/XTASK-SPLIT-2-plants.txt`, 13 plants): 13 of 13 CAUGHT.
+- SUPERSEDED: `xtask-split-2-gate4` and `xtask-split-2-plants2` (green on c91c8a1d8, before the second merge);
+  `xtask-split-2-gate3` and `xtask-split-2-plants` (green, 13 of 13 CAUGHT, on 96cbc9200, before the
   merge); `xtask-split-2-gate` and `-gate2` (synced against the stacked base, so they saw only this leg's three
   files; stopped); leg 2's `xtask-split-gate2` and `xtask-split-plants2` (the reds above).
 
 ## Exact next step
 
-Gate4 and plants2 are green on c91c8a1d8, but next moved again after that merge (trains 06:55Z and 07:32Z, next
-5d0a916a6) and the branch conflicts in `plants.rs`. Ruling #10754 (merge next, merge commit) covers doing it again:
-1. `git fetch`, `git merge --no-ff --no-commit origin/next`. In `plants.rs` keep the split parent (`git checkout
-   --ours`) and port next's 8 hunks since 07bdbe9f9 (`git diff 07bdbe9f9 origin/next -- xtask/src/plants.rs`): old
-   lines 43 (header), 120 `Plant`, 132 `Verdict`, 1007 `warm_build_tag`, 1637 `merge`, 2037 `run_copy`, tests 2678
-   and 3036, each into the module that now holds that item (`grep -n "fn warm_build_tag\|fn merge\|fn run_copy\|
-   struct Plant\|impl Verdict" xtask/src/plants.rs xtask/src/plants/*.rs`; test hunks go to `plants/tests.rs`).
-   Next also adds `plants/clock.rs`: check `plants.rs` declares `mod clock;`. so.rs (+144) auto-merges: check each
-   hunk sits in the so.rs parent or the right `so/` part.
-2. clippy and `cargo xtask static` on keke (foreground), commit, push, sync `--base origin/next` (check rc 0).
-3. Direct gate (`xtask-split-2-gate5`) and `cargo xtask plants ~/work/XTASK-SPLIT-2/plants.txt` (new RAM dir under
-   /dev/shm/claude/XTASK-SPLIT-2/) on the merged head; then precheck, handback-check, and hand back COMPLETE. The
-   moved-test table above is for the coordinator's alert #4288: recount it after the merge (scratch script: inline
-   module on next vs `<m>/tests.rs`, difflib opcodes).
-Each train that edits one of the five split files conflicts again: hand back promptly once green.
+Done: gate5 and plants3 green on 4d0f1b3b9; precheck and handback-check on the hand-back head; handed back COMPLETE.
+If next has moved on one of the five split files (affected, so, plants, bench, headers) by the time this lands, merge
+next again under ruling #10754: `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split
+file, then `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines
+(the scratch porter used here: match a hunk's old lines in exactly one part, ignoring `pub(super)`/`pub(crate)` and,
+for test hunks, a 4-space dedent; make a new item `pub(super)` when a sibling uses it). Then clippy, static (a
+record's `tests` naming the old root file must name the part), commit, push, gate and plants again.
 
 ## Later
 
 - Break up `bench::run` (329 lines), `so::run_so_only` (250), `plants::run_copy` (276),
   `affected::run::run_selection` (199): one function per change with its own plants.
 - Comments in moved code were not rewritten (they move with their code).
-- measure.py's `@generated` test should look for the marker line, not any mention (CODE-HEALTH-TOOL).
+- `cargo xtask health` (and measure.py) skip a file mentioning `@generated` in its first 8 lines: headers.rs is skipped; the test should look for the marker line itself (CODE-HEALTH-TOOL).
 - Do not redo the split: the spec files and the splitter were one-off scratch tools.
