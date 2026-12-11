@@ -354,28 +354,17 @@ mod tests {
     }
 
     #[test]
-    fn the_nextest_config_names_live_test_binaries_and_area_modules() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). A term naming a moved or renamed target matches
-        // nothing and nextest accepts it, so a group, priority or thread override would silently stop applying.
+    fn the_nextest_config_names_areas_and_their_modules() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). nextest refuses a `binary(=x)` that matches no
+        // binary, but `binary_id(<area>) & test(/^<module>::/)` with a module of another area matches no test and
+        // passes, so a group, priority or thread override would silently stop applying.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
-        let mut crates: Vec<_> = std::fs::read_dir(root.join("crates")).unwrap().flatten().map(|e| e.path().join("tests")).collect();
-        crates.sort();
-        let is_target = |t: &str| crates.iter().any(|d| d.join(format!("{t}.rs")).is_file() || d.join(t).join("main.rs").is_file());
         let upto = |s: &str, end: char| s.find(end).map_or(s, |i| &s[..i]).to_string();
         let area_id = format!("binary_id({PACKAGE}::");
         let mut bad = Vec::new();
         let mut checked = 0;
         for line in config.lines().filter(|l| !l.trim_start().starts_with('#')) {
-            for (i, _) in line.match_indices("binary(=") {
-                let t = upto(&line[i + "binary(=".len()..], ')');
-                checked += 1;
-                if area_of(&t).is_some() {
-                    bad.push(format!("binary(={t}): a module of niji-products, selected as {}", nextest_term(PACKAGE, &t)));
-                } else if !is_target(&t) {
-                    bad.push(format!("binary(={t}): no crates/*/tests/{t}.rs target"));
-                }
-            }
             for (i, _) in line.match_indices(&area_id) {
                 let a = upto(&line[i + area_id.len()..], ')');
                 checked += 1;
