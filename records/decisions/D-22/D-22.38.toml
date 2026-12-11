@@ -1,0 +1,11 @@
+id = "D-22.38"
+section = "s22"
+spec = "§22.1, §3"
+ann = "PERF"
+status = "active"
+story = "EBC-MODE-TYPES"
+date = "2026-12-11"
+tests = ["crates/rt/tests/heap_and_sync.rs::large_blocks_map_and_unmap_and_remap", "crates/rt/tests/heap_and_sync.rs::a_mid_size_buffer_grown_by_half_skips_classes"]
+body = '''
+**The thread mode and the right to allocate are types** (EBC-MODE-TYPES, pillar 6). `niji_rt::thread::mode` owns the private sticky single-thread byte (MUTEX-2; set by `init_initial`, cleared for good before a thread or a `CLONE_VM` task is created) and its only reader `now()`, which yields `Alone` (zero-sized, made only there: holding one is the proof) or `Shared` (always correct). Code that depends on the mode takes `M: Mode`, read once at its entry (`with_mode!`): `M::add/sub/or/and/max` are plain loads and stores under `Alone`, and a `mode::Lock` can only be taken through a `Mode`. First adopter: the heap large-block path (map, reuse, keep, drop, unmap, free, remap, secure); `park` and `stats` take `Shared`. Boundary `alone()` still reads `__libc_single_threaded` (reset to 1 in a fork child, unlike the sticky byte); the 26 plain reads outside the module are baselined per file by the `mode-reads` static check (a ratchet). `niji_rt::cap::Alloc` is a zero-sized token every heap entry that hands out or moves a block takes (and the legacy allocation context carries), so a function without one cannot allocate from the heap; it is minted only in `boundary/src/heap.rs` (`alloc-grant` static check), not as an `unsafe fn`, since rt and core forbid `unsafe` and the audit has no category for it. `TryVec`/`TryBox` still allocate through the global allocator without a token.
+'''
