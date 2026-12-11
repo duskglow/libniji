@@ -1,0 +1,477 @@
+/// No spec clause: the generator's own rule (HEADERS-STAGE2-GAPS-N) that a macro definition is read for the macro
+/// names it uses, so the emitter can place it after them: identifiers outside literals, not a number's suffix.
+#[test]
+fn identifiers_skip_literals_and_number_suffixes() {
+    let got: Vec<&str> = super::identifiers(r#"(PF_INET | 0x10UL | 1.5e3f) "AF_X\"Q" 'Y' __A_1"#).collect();
+    assert_eq!(got, ["PF_INET", "__A_1"]);
+}
+
+/// No spec clause beyond C++'s linkage rules (one C function per name; a template has no C linkage): the
+/// generator's rule (HEADERS-STAGE2-GAPS-T) that a template's C++-only declarations are in `extern "C++"`, never
+/// after a `}` that ends the header's own C block. Defect: <math.h>'s issignaling overloads, which the program's
+/// own `extern "C"` around the include gave C linkage (jemalloc's src/jemalloc_cpp.cpp).
+#[test]
+fn cxx_declarations_need_an_extern_cxx_block() {
+    let ok = "/* template inline extern \"C\" { } */\n#define __X extern \"C\" {\n#if A\nstruct s {\n#else\nstruct t {\n#endif\n  int a; };\n\
+                  extern \"C++\" {\ntemplate <class T> inline int f (T x)\n{\n  return x == 0;\n}\ninline int g (int) { return 0; }\n} /* extern \"C++\" */\nint h (void);\n";
+    assert_eq!(super::cxx_linkage_problems("ok.h", ok), Vec::<String>::new());
+    let reopen = "#if __NIJI_CXX\n} /* extern \"C\" */\ninline int g (int) { return 0; }\ninline int g (double) { return 0; }\nextern \"C\" {\n#endif\n";
+    let got = super::cxx_linkage_problems("m.h", reopen);
+    assert_eq!(got.len(), 4, "{got:?}");
+    assert!(got[0].contains("line 2: closes a block") && got[1].contains("line 3: a C++ declaration (`inline`)"), "{got:?}");
+    assert!(got[3].contains("line 5: opens an extern \"C\" block"), "{got:?}");
+    let bare = "template <class T> struct u;\n";
+    assert_eq!(super::cxx_linkage_problems("t.h", bare).len(), 1);
+    // Each `#if` branch opens one brace; the `}` after the one `};` closes the header's C block.
+    let branches = "#if A\nstruct s {\n#else\nstruct t {\n#endif\n  int a; };\n}\n";
+    let got = super::cxx_linkage_problems("b.h", branches);
+    assert!(got.len() == 1 && got[0].contains("line 7: closes a block"), "{got:?}");
+}
+
+use super::values::literal;
+use super::*;
+
+fn layout_rows(rows: &[(&str, &str)]) -> BTreeMap<String, Rows> {
+    let made: Rows = rows
+        .iter()
+        .map(|(m, o)| ["member", "offset_or_size", "bitfield"].iter().zip([*m, *o, if m.starts_with("bf") { "bits 4@0" } else { "" }]).map(|(k, v)| (k.to_string(), v.to_string())).collect())
+        .collect();
+    BTreeMap::from([("struct niji_test_order".to_string(), made)])
+}
+
+/// No spec clause: the generator's own rule that layouts.tsv offsets agree with the row (declaration) order.
+#[test]
+fn layout_offsets_follow_the_row_order() {
+    // In order, a union's members at one offset, a member's part at its own offset, an anonymous group's members.
+    let ok = layout_rows(&[("a", "0"), ("a.x", "0"), ("b", "4"), ("b.x", "4"), ("u", "8"), ("v", "8"), ("c", "16")]);
+    assert!(layout_order_problems(&ok).is_empty(), "{:?}", layout_order_problems(&ok));
+    // Two members whose offsets are swapped against their rows (struct ip_mreq_source's, as a plant breaks it).
+    let swapped = layout_rows(&[("a", "0"), ("b", "8"), ("b.x", "8"), ("c", "4"), ("c.x", "4")]);
+    let got = layout_order_problems(&swapped);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].contains("member `c` is at offset 4, below `b` at 8"), "{got:?}");
+    // A bit-field's storage unit may start before the member before it; an anonymous group restarts at its own offset.
+    let special = layout_rows(&[("a", "0"), ("b", "2"), ("bf", "0"), ("<anon>", "0"), ("x", "0"), ("y", "2"), ("<anon>", "0"), ("z", "0")]);
+    assert!(layout_order_problems(&special).is_empty(), "{:?}", layout_order_problems(&special));
+    // A part below its member.
+    let part = layout_rows(&[("a", "4"), ("a.x", "0")]);
+    assert!(layout_order_problems(&part).iter().any(|p| p.contains("below its enclosing member `a`")));
+}
+
+// no spec clause (PLANTS-BUILD-SLOWDOWN): the visibility.tsv index answers as the row scan did: the row of the
+// kind asked for (not the name's first row), a header's rows in table order, and the configurations that do not
+// decide a name joined from the header's include-error rows and the name's header-less rows of that kind only
+// (GATE-TEST-TIME: the first of two rows of one kind, and the union of a header's two include-error rows)
+/// No spec clause: the generator's own rule that an include after `@@when` or an `#if` line is conditional.
+#[test]
+fn an_include_after_a_condition_is_conditional() {
+    let text = "#include <a.h>\n@@when n\n#include <b.h>\n#if X\n# include <c.h>\n#endif\n  #if Y\n#include <d.h>\n#include <e.h>\n#include <unknown.h>\n";
+    let got = unconditional_includes(text, |x| x != "unknown.h");
+    assert_eq!(got, ["a.h", "e.h"], "b.h follows @@when, c.h and d.h follow an #if line");
+}
+
+#[test]
+fn vis_index_answers_as_the_row_scan() {
+    let lv = cond::levels(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
+    let (a, b, c, d) = (lv.ids[0].as_str(), lv.ids[1].as_str(), lv.ids[2].as_str(), lv.ids[3].as_str());
+    let row = |h: &str, n: &str, k: &str, cf: &str| [("header", h), ("name", n), ("kind", k), ("configs", cf)].iter().map(|(x, y)| (x.to_string(), y.to_string())).collect::<BTreeMap<_, _>>();
+    let vis: Rows = vec![row("h.h", "n", "macro", a), row("h.h", "n", "function", b), row("h.h", "h.h", "include-error", c), row("-", "n", "function", a), row("-", "n", "macro", b), row("g.h", "x", "include-error", b), row("h.h", "m", "macro", "*"), row("h.h", "n", "function", d), row("h.h", "h.h", "include-error", d)];
+    let ix = VisIndex::new(&lv, &vis);
+    assert_eq!(ix.row(&vis, "h.h", "n", "function").map(|r| r["configs"].as_str()), Some(b), "the first function row");
+    assert_eq!(ix.row(&vis, "h.h", "n", "enum"), None);
+    let order: Vec<(&str, &str)> = ix.header_rows(&vis, "h.h").map(|r| (r["name"].as_str(), r["kind"].as_str())).collect();
+    assert_eq!(order, [("n", "macro"), ("n", "function"), ("h.h", "include-error"), ("m", "macro"), ("n", "function"), ("h.h", "include-error")]);
+    let m = |cf: &str| cond::mask_of(&lv, cf).unwrap();
+    assert_eq!(ix.dont_care("h.h", "n", "function"), m(c) | m(d) | m(a), "both of h.h's include-error rows");
+    assert_eq!(ix.dont_care("h.h", "m", "macro"), m(c) | m(d));
+    assert_eq!(ix.dont_care("k.h", "n", "macro"), m(b));
+}
+
+fn lv() -> Levels {
+    // c89, gnu17, posix200809, gnu, cxx17, time64only (rejected)
+    let rows: [[i64; 11]; 6] = [
+        [1990, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [2017, 200809, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+        [2017, 200809, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [2023, 200809, 700, 1, 1, 1, 0, 0, 1, 0, 0],
+        [2023, 200809, 700, 1, 1, 1, 0, 0, 1, 0, 2],
+        [2017, 200809, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+    ];
+    Levels { ids: ["c89", "gnu17", "posix200809", "gnu", "cxx17", "time64only"].map(String::from).to_vec(), values: rows.iter().map(|r| r.to_vec()).collect(), reject: 1 << 5 }
+}
+
+// no spec clause: plan/headers.md 2.3 (conditions are exact over the probed configurations).
+#[test]
+fn condition_is_exact() {
+    let l = lv();
+    let care = 0b011111;
+    assert_eq!(condition(&l, 0b011111, care).unwrap(), "1");
+    // gnu and cxx17 only: several single literals select them; one of them is chosen.
+    let one = condition(&l, 0b011000, care).unwrap();
+    assert!(!one.contains("&&") && !one.contains("||"), "{one}");
+    let one = condition(&l, 0b011110, care).unwrap();
+    assert!(!one.contains("&&") && !one.contains("||"), "{one}");
+    // Nothing over the levels separates two configurations with equal levels: no condition.
+    let same = Levels { ids: vec!["a".into(), "b".into()], values: vec![vec![0; 11], vec![0; 11]], reject: 0 };
+    assert!(condition(&same, 0b01, 0b11).is_none());
+    // gnu17 and gnu, not posix200809 nor c89 nor cxx17: needs a conjunction.
+    let c = condition(&l, 0b001010, care).unwrap();
+    assert!(c.contains("&&") && c.contains("__NIJI_CXX"), "{c}");
+}
+
+// no spec clause: plan/headers.md 2.4 (constant types survive as literal suffixes).
+#[test]
+fn literals_keep_type() {
+    assert_eq!(literal("int", "-2147483648").unwrap(), "(-2147483647-1)");
+    assert_eq!(literal("long", "-9223372036854775808").unwrap(), "(-9223372036854775807L-1)");
+    assert_eq!(literal("unsigned long", "18446744073709551615").unwrap(), "18446744073709551615UL");
+    assert_eq!(literal("int", "-128").unwrap(), "(-128)");
+    assert!(literal("double", "1.0").is_err());
+}
+
+// No spec clause (TS 18661-3 types by compiler support; HEADERS-GETTEXT-CLANG): a _Float128 line is kept only
+// under __NIJI_FLOAT128; a _Float32/64/32x/64x declaration has a C-only fallback in the base types; a constant
+// with such a suffix or builtin has the base type's; casts alone, other lines and look-alike words are untouched.
+#[test]
+fn floatn_lines_are_guarded_by_compiler_support() {
+    let g = |l: &str| values::floatn_guards(vec![l.to_string()]);
+    assert_eq!(g("extern _Float128 sinf128 (_Float128);"), ["#  if __NIJI_FLOAT128", "extern _Float128 sinf128 (_Float128);", "#  endif"]);
+    assert_eq!(
+        g("extern _Complex _Float32x cexpf32x (_Complex _Float64x) __asm__ (\"cexpf32x\");"),
+        ["#  if __NIJI_FLOATN", "extern _Complex _Float32x cexpf32x (_Complex _Float64x) __asm__ (\"cexpf32x\");", "#  elif !defined __cplusplus", "extern _Complex double cexpf32x (_Complex long double) __asm__ (\"cexpf32x\");", "#  endif"]
+    );
+    assert_eq!(g("#  define M_PIf64x (3.14e+0f64x)"), ["#  if __NIJI_FLOATN", "#  define M_PIf64x (3.14e+0f64x)", "#  else", "#  define M_PIf64x (3.14e+0L)", "#  endif"]);
+    assert_eq!(g("# define SNANF32 (__builtin_nansf32 (\"\"))")[3], "# define SNANF32 (__builtin_nansf (\"\"))");
+    assert_eq!(g("# define HUGE_VALF128 (__builtin_inff128 ())")[0], "# if __NIJI_FLOAT128");
+    for same in ["# define CMPLXF32(x, y) __builtin_complex ((_Float32) (x), (_Float32) (y))", "# define X 0x1f32", "extern int f32 (int);", "/* _Float128 */"] {
+        assert_eq!(g(same), [same]);
+    }
+}
+
+// C11 5.2.4.2.2 (*_DECIMAL_DIG), C99 6.4.4.2 and C++17 [lex.fcon]: a floating value is spelled in decimal, which
+// every language mode lexes, rounded half to even to the digits that carry the type's values exactly. Expected
+// strings from an independent exact-decimal computation (Python's decimal module), not from this code.
+#[test]
+fn floating_literals_are_decimal_and_exact() {
+    for (hex, n, want) in [
+        ("0x1.921fb54442d18p+1", 17, "3.1415926535897931e+0"),
+        ("0x1p-126", 9, "1.17549435e-38"),
+        ("0x1.fffffffffffffp+1023", 17, "1.7976931348623157e+308"),
+        ("0x1.fffffep+127", 9, "3.40282347e+38"),
+        ("0x1.921fb54442d1846ap+1", 21, "3.14159265358979323851e+0"),
+        ("0x1.921fb54442d18469898cc51701b8p+1", 36, "3.1415926535897932384626433832795028e+0"),
+        ("0x1.8p+0", 1, "2.0e+0"),
+        ("0x1.4p+1", 1, "2.0e+0"),
+        ("0x1.3ep+3", 1, "1.0e+1"),
+        ("0x1.3ep+3", 2, "9.9e+0"),
+        ("-0x1.8p-3", 5, "-1.875e-1"),
+        ("0x1p-1022", 17, "2.2250738585072014e-308"),
+    ] {
+        assert_eq!(super::values::decimal(hex, n).unwrap(), want, "{hex} to {n} digits");
+    }
+    assert_eq!(literal("float", "0x1.fffffep+127").unwrap(), "(3.40282347e+38f)");
+    assert_eq!(literal("_Float128", "0x1.921fb54442d18469898cc51701b8p+1").unwrap(), "(3.1415926535897932384626433832795028e+0f128)");
+    assert_eq!(literal("_Float32x", "0x1p-1022").unwrap(), "(2.2250738585072014e-308f32x)");
+    assert!(literal("_Float64", "1.5").is_err());
+}
+
+// no spec clause: owner rulings R-H2, R-H3 (reserved names stay out unless listed).
+#[test]
+fn stage_tree_copies_and_refuses_a_path_from_two_trees() {
+    // no spec clause: plan/headers.md 2.4 staging (both header roots merge into one include tree).
+    let base = std::env::temp_dir().join(format!("headers-stage-test.{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join("a/sys")).unwrap();
+    fs::write(base.join("a/sys/x.h"), "x").unwrap();
+    fs::write(base.join("a/y.h"), "y").unwrap();
+    let dst = base.join("out/include");
+    fs::create_dir_all(dst.join("old")).unwrap();
+    fs::write(dst.join("old/stale.h"), "stale").unwrap();
+    let files = vec![(base.join("a/sys/x.h"), "sys/x.h".to_string()), (base.join("a/y.h"), "y.h".to_string())];
+    assert_eq!(stage_tree(&dst, &files), Ok(2));
+    assert_eq!(files_below(&dst).unwrap(), ["sys/x.h", "y.h"], "the old tree is replaced, not merged into");
+    assert_eq!(fs::read_to_string(dst.join("sys/x.h")).unwrap(), "x");
+    let twice = vec![files[1].clone(), (base.join("a/sys/x.h"), "y.h".to_string())];
+    let e = stage_tree(&dst, &twice).unwrap_err();
+    assert!(e.contains("y.h comes from two trees"), "{e}");
+    assert_eq!(fs::read_to_string(dst.join("y.h")).unwrap(), "y", "a refused stage leaves the last tree in place");
+    fs::remove_dir_all(&base).unwrap();
+}
+
+// no spec clause: decision D-X.107 (R-H1, `__NIJI__` is always defined) under the libniji rename
+// (records/pending/RENAME-NIJI-CODE-1.toml). Each header that defines it does so alone, through
+// the compiler, against the committed headers only. features.h includes <stdc-predef.h> first,
+// so its own definition is checked with an empty stdc-predef.h ahead in the search path (the
+// case it exists for: another stdc-predef.h found first).
+#[test]
+fn niji_macro_always_defined() {
+    use std::io::Write;
+    let include = Path::new(env!("CARGO_MANIFEST_DIR")).join("../libc-include");
+    let shadow = std::env::temp_dir().join(format!("niji-macro-test.{}", std::process::id()));
+    fs::create_dir_all(&shadow).unwrap();
+    fs::write(shadow.join("stdc-predef.h"), "/* another stdc-predef.h, first in the search path */\n").unwrap();
+    for (h, first) in [("features.h", Some(&shadow)), ("stdc-predef.h", None)] {
+        let mut args = vec!["-E".into(), "-nostdinc".into()];
+        if let Some(d) = first {
+            args.extend(["-I".into(), d.as_os_str().to_owned()]);
+        }
+        args.extend(["-I".into(), include.as_os_str().to_owned()]);
+        let mut cc = std::process::Command::new("cc")
+            .args(&args)
+            .args(["-x", "c", "-o", "/dev/null", "-"])
+            .stdin(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("cc");
+        let src = format!("#include <{h}>\n#if !defined __NIJI__ || __NIJI__ != 1\n#error __NIJI__ is not 1\n#endif\n");
+        cc.stdin.take().expect("stdin").write_all(src.as_bytes()).expect("write");
+        let out = cc.wait_with_output().expect("cc");
+        assert!(out.status.success(), "<{h}> alone does not define __NIJI__ as 1: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    fs::remove_dir_all(&shadow).unwrap();
+}
+
+#[test]
+fn reserved_policy() {
+    let r: BTreeMap<String, String> = [("__pid_t".to_string(), "emit".to_string()), ("_SIGSET_NWORDS".to_string(), "omit".to_string())].into();
+    assert!(!omitted(&r, "__pid_t") && omitted(&r, "__off64_t") && omitted(&r, "_STDINT_H"));
+    assert!(omitted(&r, "_SIGSET_NWORDS") && !omitted(&r, "_POSIX_ARG_MAX") && !omitted(&r, "INT8_MAX"));
+}
+
+// no spec clause: tooling (HEADERS-STAGE2-GAPS-L). A reserved.tsv row whose tab between policy and reason is
+// missing reads as policy `emitlibc.so.6 ...`, which omitted() treats as omit: the load refuses it.
+#[test]
+fn reserved_policy_text_is_checked() {
+    let ok: BTreeMap<String, String> = [("__environ".to_string(), "emit".to_string()), ("__x".to_string(), "emit-once".to_string()), ("_Y".to_string(), "omit".to_string())].into();
+    assert!(check_reserved(&ok).is_ok());
+    let bad: BTreeMap<String, String> = [("__environ".to_string(), "emitlibc.so.6 exports __environ".to_string())].into();
+    assert!(check_reserved(&bad).unwrap_err().contains("__environ"));
+}
+
+// no spec clause: tooling (D-X.204). An omit row whose reason names no decision id of the register is reported
+// (a reason naming only a ruling or a story does not count); the repository's own table passes.
+#[test]
+fn reserved_omit_rows_name_their_decision() {
+    let ids: BTreeSet<String> = ["D-X.117".to_string()].into();
+    let row = |n: &str, p: &str, r: &str| -> BTreeMap<String, String> { [("name".to_string(), n.to_string()), ("policy".to_string(), p.to_string()), ("reason".to_string(), r.to_string())].into() };
+    let rows = [row("a", "omit", "D-X.117: x"), row("b", "omit", "ruling #6468 (slice 7)"), row("c", "emit", "no decision"), row("d", "omit", "D-X.999 unknown")];
+    let bad = omit_rows_without_decision(&rows, &ids);
+    assert!(bad.len() == 2 && bad[0].contains("omit row b ") && bad[1].contains("omit row d "), "{bad:?}");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    reserved_decisions(root).unwrap();
+}
+
+fn copy_dir(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for e in fs::read_dir(src).unwrap().flatten() {
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &to);
+        } else {
+            fs::copy(e.path(), &to).unwrap();
+        }
+    }
+}
+
+// no spec clause: HEADERS-ABI-REGEN. A struct row added to spec/abi/layouts.tsv (as a header slice adds one)
+// and written out with `headers-gen` alone leaves abi-gen's outputs current and every Appendix C layout stub
+// id present in the layout tests (the `cargo xtask stubs` check that went red in the landing gate).
+#[test]
+fn headers_gen_regenerates_the_abi_layouts() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root");
+    let root = std::env::temp_dir().join(format!("xtask-headers-abi-regen-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for d in ["headers", "spec/abi", "spec/unicode", OUT] {
+        copy_dir(&src.join(d), &root.join(d));
+    }
+    for f in ["crates/abi/src/layout.rs", "crates/abi/src/layout_aarch64.rs", "crates/abi/tests/appendix_c_layouts.rs", "crates/abi/tests/appendix_c_layouts_aarch64.rs"] {
+        fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+        fs::copy(src.join(f), root.join(f)).unwrap();
+    }
+    let mut problems = Vec::new();
+    crate::spec::abi_stubs(&root, false, &mut problems).unwrap();
+    assert!(problems.is_empty(), "the copied tree starts consistent: {problems:?}");
+    let table = root.join("spec/abi/layouts.tsv");
+    let mut text = fs::read_to_string(&table).unwrap();
+    assert!(!text.contains("struct niji_regen_probe\t"));
+    text.push_str("struct niji_regen_probe\t\t16\t8\t\t\nstruct niji_regen_probe\ta\t0\t\tlong int\t\nstruct niji_regen_probe\tb\t8\t\tint\t\n");
+    fs::write(&table, text).unwrap();
+
+    run(&root, false).expect("headers-gen");
+    let fresh = crate::abi::run(&root, true);
+    crate::spec::abi_stubs(&root, false, &mut problems).unwrap();
+    let tests = fs::read_to_string(root.join("crates/abi/tests/appendix_c_layouts.rs")).unwrap();
+    let _ = fs::remove_dir_all(&root);
+    assert!(fresh.is_ok(), "abi-gen --check after headers-gen alone: {fresh:?}");
+    assert!(problems.is_empty(), "stubs after headers-gen alone: {problems:?}");
+    assert!(tests.contains("fn abi_struct_niji_regen_probe()"), "the new row has its layout test");
+}
+
+// no spec clause: SL-HEADERS-REGISTRY (plan/headers.md section 4, "Adding a slice"): the slice modules build.rs
+// lists are all registered, and no two define one marker.
+#[test]
+fn slice_modules_are_listed_and_markers_unique() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut want: Vec<String> = files_below(&root.join("src/headers/slices")).unwrap().into_iter().filter_map(|f| f.strip_suffix(".rs").map(String::from)).collect();
+    want.sort();
+    assert_eq!(slices::ALL.iter().map(|(n, _)| n.to_string()).collect::<Vec<_>>(), want);
+    assert!(slice_marker("@@syscalls").is_some() && slice_marker("@@emit").is_none());
+    assert_eq!(registry_problems(), Vec::<String>::new());
+}
+
+// no spec clause: SL-HEADERS-REGISTRY: a slice table row naming a header without a template, a header in two
+// rows and a template in no row each give a problem that names the row or the template.
+#[test]
+fn slice_table_problems_name_the_row() {
+    let base = std::env::temp_dir().join(format!("headers-slices-test.{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(base.join(SLICE_TABLES)).unwrap();
+    fs::write(base.join(SLICE_TABLES).join("s01.tsv"), "# note\nheader\tp1\tuapi\na.h\t1\t-\nsys/none.h\t0\t-\n").unwrap();
+    fs::write(base.join(SLICE_TABLES).join("s02.tsv"), "header\tp1\tuapi\nb.h\t0\t-\na.h\t0\t-\n").unwrap();
+    let templates = ["a.h", "b.h", "c.h"].map(String::from);
+    let p = slice_table_problems(&base, &templates).unwrap();
+    let _ = fs::remove_dir_all(&base);
+    assert_eq!(
+        p,
+        [
+            "headers/slices/s01.tsv:4: sys/none.h: no template headers/sys/none.h.in",
+            "headers/slices/s02.tsv:3: a.h is also in headers/slices/s01.tsv:3",
+            "headers/c.h.in: c.h is in no headers/slices/*.tsv row",
+        ]
+    );
+}
+
+// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-GEN-COMPLETE). Every table row, emitted in no
+// header placement, matches the tables in C and C++ (rows.rs: sizes, offsets, types, values, bit-fields,
+// initializers, call-site symbols). Needs gcc, g++ and nm.
+#[test]
+fn every_table_row_is_emitted_and_matches_the_tables() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if std::process::Command::new("g++").arg("--version").output().is_err() {
+        eprintln!("skip: no g++ on this host, the rows test compiles C and C++");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("niji-rows-{}", std::process::id()));
+    let r = rows::run(&root, &dir);
+    let _ = fs::remove_dir_all(&dir);
+    if let Err(e) = r {
+        panic!("{e}");
+    }
+}
+
+// no spec clause: rulings #6714, #6715 (HEADERS-TABLES-COMPLETE). headers/providers.tsv exempts a function from the
+// export check, so a row that names an unknown provider, no declared function, or a function libc exports at a
+// default version (a stale row that would hide a missing export) is refused.
+#[test]
+fn a_provider_row_is_refused_unless_it_is_needed() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    assert_eq!(t.providers.get("la_version").map(String::as_str), Some("program"));
+    let dir = std::env::temp_dir().join(format!("niji-providers-{}", std::process::id()));
+    fs::create_dir_all(dir.join("headers")).unwrap();
+    assert_eq!(t.providers.get("iszero").map(String::as_str), Some("generic"));
+    let rows = "name\tprovider\tsource\nla_version\tlinker\tx\nniji_no_such_function\tnone\tx\nmalloc\tnone\tx\ngetumask\tnone\tx\nsin\tgeneric\tx\nEOF\tgeneric\tx\niszero\tgeneric\tx\n";
+    fs::write(dir.join(PROVIDERS), rows).unwrap();
+    let r = load_providers(&dir, &t.vis, &t.protos, &t.typedefs, &t.exported);
+    let _ = fs::remove_dir_all(&dir);
+    let e = r.expect_err("five bad rows");
+    assert!(e.contains("la_version: provider `linker`"), "{e}");
+    assert!(e.contains("niji_no_such_function: no prototypes.tsv"), "{e}");
+    assert!(e.contains("malloc: exported at a default version"), "{e}");
+    // `generic`: a declared function (sin) or a name no header shows as both a function and a macro (EOF: a
+    // macro in many headers, a function in none).
+    assert!(e.contains("sin: generic, but a prototypes.tsv"), "{e}");
+    assert!(e.contains("EOF: generic, but no header"), "{e}");
+    assert!(!e.contains("getumask") && !e.contains("iszero"), "{e}");
+}
+
+// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-TABLES-COMPLETE). An `<anon>` row's `rows K`
+// counts its member rows at its own level only: a member with rows below it (an array of structures) does not use
+// up K, and the aggregate's next member stays outside the anonymous union. The tables' one such `<anon>`
+// (Dl_serinfo's) is the aggregate's last member, where a miscount changes nothing: synthetic rows.
+#[test]
+fn an_anonymous_member_counts_only_its_own_level() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut t = load(&root).unwrap();
+    let rows = [
+        ("", "32", "8", "", ""),
+        ("a", "0", "", "int", ""),
+        ("<anon>", "8", "", "union <anon>", "size 16 rows 2"),
+        ("p", "8", "", "Dl_serpath[1]", ""),
+        ("p.dls_name", "8", "", "char *", ""),
+        ("p.dls_flags", "16", "", "unsigned int", ""),
+        ("q", "8", "", "long int", ""),
+        ("z", "24", "", "long int", ""),
+    ];
+    let key = "struct niji_test_anon";
+    let cols = ["member", "offset_or_size", "align", "member_type", "bitfield"];
+    let made: Rows = rows.iter().map(|r| cols.iter().zip([r.0, r.1, r.2, r.3, r.4]).map(|(k, v)| (k.to_string(), v.to_string())).chain([("type".to_string(), key.to_string())]).collect()).collect();
+    t.layouts.insert(key.into(), made);
+    let g = Gen { root: &root, t: &t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
+    let a = g.aggregate(key).expect("the synthetic rows make an aggregate");
+    let lines: Vec<&str> = a.lines.iter().map(|l| l.trim()).collect();
+    assert_eq!(lines.last(), Some(&"long z;"), "{lines:#?}");
+    assert_eq!(lines.iter().filter(|l| **l == "long z;").count(), 1, "{lines:#?}");
+    assert_eq!(lines[lines.len() - 2], "};", "z follows the anonymous union: {lines:#?}");
+}
+
+// no spec clause: plan/headers.md 2.4 (a GNU-only function the call probes saw bound to its 64-bit twin only under
+// _FILE_OFFSET_BITS=64 is redirected there; one the branch already excludes from it, or one that binds elsewhere, is not).
+// Synthetic names: the rule is data driven, no table row of next needs it.
+#[test]
+fn a_gnu_only_function_is_redirected_to_its_64_bit_twin() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut t = load(&root).unwrap();
+    t.lfs.insert("niji_test_f".into(), "niji_test_f64".into());
+    t.exported.insert("niji_test_f64".into());
+    t.lfs.insert("niji_test_g".into(), "niji_test_g64".into());
+    let g = Gen { root: &root, t: &t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
+    let d = "int niji_test_f (int)";
+    let l = g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", false);
+    assert_eq!(l, ["#  if __NIJI_FOB64", "extern int niji_test_f (int) __asm__ (\"niji_test_f64\");", "#  else", "extern int niji_test_f (int);", "#  endif"]);
+    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_f", "#  ", true), ["extern int niji_test_f (int);"], "the branch excludes _FILE_OFFSET_BITS=64");
+    assert_eq!(g.extern_lines("niji_test_f", d, "", "niji_test_other", "#  ", false), ["extern int niji_test_f (int) __asm__ (\"niji_test_other\");"], "it binds elsewhere");
+    assert_eq!(g.extern_lines("niji_test_g", "int niji_test_g (int)", "", "niji_test_g", "#  ", false), ["extern int niji_test_g (int);"], "the twin is not exported");
+}
+
+// no spec clause: plan/headers.md 2.4 (a structure of bytes only, alignment 1 from its members, is not marked packed).
+#[test]
+fn a_structure_of_bytes_is_not_packed() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut t = load(&root).unwrap();
+    let cols = ["member", "offset_or_size", "align", "member_type", "bitfield"];
+    for (key, rows) in [("struct niji_test_bytes", vec![("", "16", "1", "", ""), ("a", "0", "", "char[16]", "")]), ("struct niji_test_pk", vec![("", "5", "1", "", ""), ("a", "0", "", "char", ""), ("b", "1", "", "int", "")])] {
+        let made: Rows = rows.iter().map(|r| cols.iter().zip([r.0, r.1, r.2, r.3, r.4]).map(|(k, v)| (k.to_string(), v.to_string())).chain([("type".to_string(), key.to_string())]).collect()).collect();
+        t.layouts.insert(key.into(), made);
+    }
+    let g = Gen { root: &root, t: &t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
+    assert_eq!(g.aggregate("struct niji_test_bytes").expect("aggregate").attrs, "");
+    assert!(g.aggregate("struct niji_test_pk").expect("aggregate").attrs.contains("__packed__"), "a misaligned int member keeps the mark");
+}
+
+// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-GEN-COMPLETE). A vector typedef (typedefs.tsv
+// spells it as the demangler does, `float __vector(4)`) is emitted as GCC's vector type, not as a structure of
+// its size and alignment, which a size check cannot tell apart and the psABI passes in other registers (the
+// construct of plant s16c-vector-newtype). next's tables have no vector type yet: synthetic rows through the
+// rows test. Needs gcc and g++.
+#[test]
+fn a_vector_typedef_is_emitted_as_a_vector() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if std::process::Command::new("g++").arg("--version").output().is_err() {
+        eprintln!("skip: no g++ on this host, the rows test compiles C and C++");
+        return;
+    }
+    let mut t = load(&root).unwrap();
+    let mut only = BTreeSet::new();
+    // niji_test_v8sf is an aligned vector (HEADERS-S16-FOLLOWUP, as La_x86_64_ymm): 32 bytes aligned to 16.
+    for (name, cxx, size, align) in [("niji_test_v4sf", "float __vector(4)", "16", "16"), ("niji_test_v2di", "long long __vector(2)", "16", "16"), ("niji_test_v8sf", "float __vector(8)", "32", "16")] {
+        let row = [("kind", "typedef"), ("name", name), ("header", "link.h"), ("size", size), ("align", align), ("cxx", cxx)];
+        t.typedefs.insert(("typedef".into(), name.into()), row.into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        only.insert(name.to_string());
+    }
+    let dir = std::env::temp_dir().join(format!("niji-rows-vector-{}", std::process::id()));
+    let r = rows::check(&root, &t, &dir, Some(&only));
+    let _ = fs::remove_dir_all(&dir);
+    let summary = r.unwrap_or_else(|e| panic!("{e}"));
+    assert!(summary.contains("typedefs 3 rows, 0 failed"), "{summary}");
+}

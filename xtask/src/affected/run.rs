@@ -1,0 +1,779 @@
+//! Running a selection: the step list, its memory and CPU slots, and the passes over the test targets.
+
+use super::*;
+
+pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_exports: bool, run: usize) -> Result<(), String> {
+    let started = Instant::now();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let log = root.join("target").join(run_log_name(run));
+    let _ = fs::create_dir_all(root.join("target"));
+    let _ = fs::remove_file(&log);
+    let mut ok = true;
+    let mut skipped: Vec<String> = Vec::new();
+    // REPEAT-BUILD-ONCE: a later run of `--repeat` reruns the tests only; run 1 ran the checks and built the products.
+    let rerun = !checks_in_run(run);
+    if !rerun {
+        run_prechecks_or_stop(root, &log, sel)?;
+    }
+    if !sel.full.is_empty() {
+        println!("escalated to FULL: running the workspace clippy and `cargo xtask test`");
+        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those `cargo xtask test` wrote
+        // to the log among them, and the summary of all of them, slowest first.
+        let mut times = crate::steptime::Steps::default();
+        let (stubs_again, test_args) = full_steps(sel);
+        if stubs_again {
+            ok &= times.time("stubs", || step(root, &log, "stubs", Command::new(&cargo).args(["xtask", "stubs"])));
+        }
+        ok &= times.time("clippy-workspace", || step_saving(root, &log, "clippy --workspace", Command::new(&cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]), "clippy.log"));
+        let from = fs::metadata(&log).map_or(0, |m| m.len());
+        ok &= step(root, &log, &test_args.join(" "), Command::new(&cargo).args(&test_args[1..]));
+        // GATE-VALIDATION-SH-TESTS: everything includes the validation self-tests (`cargo xtask test` does not run them).
+        for s in VALIDATION_SELF_TESTS {
+            ok &= times.time(s, || step(root, &log, &format!("validation self-test {s}"), Command::new("bash").arg(s)));
+        }
+        let bytes = fs::read(&log).unwrap_or_default();
+        for (name, secs) in String::from_utf8_lossy(&bytes[(from as usize).min(bytes.len())..]).lines().filter_map(crate::steptime::parse) {
+            // The remez binary's per-fit lines are parts of the `remez-check` step: shown, not summed again.
+            if name.contains('/') {
+                println!("{}", crate::steptime::line(name, Duration::from_secs_f64(secs)));
+            } else {
+                times.add(&format!("test/{name}"), Duration::from_secs_f64(secs));
+            }
+        }
+        times.print_summary();
+    } else {
+        if sel.only {
+            println!("ONLY mode: the named binaries, no stubs, policy checks or clippy. NOT A GATE.");
+        } else if rerun {
+            println!("repeat run {run}: the selected tests only (run 1 ran the stubs, policy checks and clippy)");
+        } else {
+            ok &= check_logged(&log, "stubs", crate::spec::stubs(root, false)).is_ok();
+            // Each check on its own, so the log names every one that failed (TOOLS-9: a summary said "static checks
+            // ok" while K5 had failed; the failing names were only in the console output).
+            ok &= check_logged(&log, "purity", crate::policy::purity(root)).is_ok();
+            ok &= check_logged(&log, "unsafe-audit", crate::policy::unsafe_audit(root)).is_ok();
+            ok &= check_logged(&log, "csys-audit", crate::policy::csys_audit(root)).is_ok();
+            if sel.k5 {
+                ok &= check_logged(&log, "K5 (ffi.rs and niji_csys.h agree)", crate::csys::machine_decls_match(root)).is_ok();
+            }
+        }
+        if !rerun && !sel.clippy.is_empty() {
+            // The workspace, as the gate runs it: per-package feature unification differs and
+            // would report (or hide) lints the gate does not. Incremental, so cheap.
+            let mut cmd = Command::new(&cargo);
+            cmd.args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]);
+            ok &= step_saving(root, &log, &format!("clippy --workspace (changed: {})", sel.clippy.keys().cloned().collect::<Vec<_>>().join(", ")), &mut cmd, "clippy.log");
+        }
+        // Per crate: its unit tests and its selected targets, then (as the gate does, for the crates
+        // that can link the boundary) again as libniji processes (PASS2-NATIVE-RUNNER) and, for the
+        // targets of the interposed suite among them (`nextest::interposed`, ruling #6820), with
+        // the exports interposed.
+        let mut per: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (c, t) in sel.tests.keys() {
+            per.entry(c).or_default().push(t);
+        }
+        for c in sel.libs.keys() {
+            per.entry(c).or_default();
+        }
+        let interpose = with_exports || (!sel.only && sel.clippy.keys().any(|c| matches!(c.as_str(), "niji-mem" | "niji-rt" | "niji-kernel" | "niji-abi" | "niji-boundary")));
+        if !interpose {
+            println!("note: the second pass (native and exports-interposed) runs for niji-boundary's selected tests and niji's clause tests only (no change in mem, rt, kernel, abi or boundary); --with-exports runs it for all");
+        }
+        // `niji`'s clause tests take caller-owned blocks (`getifaddrs`, `strdup`, ...) from the C
+        // family, which is a poisoning libniji heap only in the second pass (the products' heap
+        // natively, `pass2::products_perturb`; the test heap with the exports interposed): there its
+        // poisoned frees catch a read after `free` (FREE-POISON-TESTS-2), so they always get the
+        // second pass.
+        // niji-boundary's selected targets and unit tests always get it (AFFECTED-COVERAGE): their code is the
+        // products' code, so a change elsewhere that selects them (a niji module they call) reaches the products too,
+        // and before this a test bug that shows only in a libniji process sat on next unseen by the direct tier.
+        let second = |c: &str, ts: &[&str]| second_pass(interpose, c, ts);
+        // The native pass runs on the products.
+        let products = builds_products(root, repo, sel, per.iter().any(|(c, ts)| second(c, ts)));
+        if products && rerun {
+            println!("products: reusing the build of run 1 (repeat run {run} builds nothing)");
+        }
+        let products = builds_in_run(run, products);
+        // AFFECTED-LAYOUT-ROWS-2: the products build, the xtask tests and the crates' test passes are the steps of one
+        // bounded run (`run_steps`): a step starts when the steps it needs have ended, up to `step_slots` at a time
+        // (memory and free CPUs); each step's output is printed and logged in one piece, in this order.
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let host = host_free_cpus(&read(Path::new("/proc/stat")), &read(Path::new("/proc/loadavg")));
+        let (slots, why) = step_slots(memory_room(), cpus, host);
+        let overlap = slots > 1;
+        println!("note: {why}");
+        // The native pass's runner, made once by the first native step (`pass2::prepare`); `Err` once it failed. The
+        // native pass's lock of this tree (`pass2::lock`), taken with the runner and held to the end of the run.
+        let runner: std::sync::Mutex<Option<Result<String, ()>>> = std::sync::Mutex::new(None);
+        let native_lock = std::sync::Mutex::new(None);
+        let mut steps: Vec<RunStep<'_>> = Vec::new();
+        let built = products.then(|| {
+            // `cargo xtask so` is `cargo run -p xtask -- so`: beside another step it would wait for the `target/debug`
+            // build lock that `cargo test` holds while it compiles the tests. This process is that fresh xtask binary,
+            // so the products build runs it directly (`/proc/self/exe`: the image this process runs, even while cargo
+            // replaces `target/debug/xtask`).
+            let mut cmd = Command::new(if overlap { "/proc/self/exe" } else { cargo.as_str() });
+            cmd.args(if overlap { &["so"][..] } else { &["xtask", "so"][..] });
+            steps.push(RunStep::new("products (cargo xtask so)", cmd, None, false));
+            steps.len() - 1
+        });
+        if sel.xtask_tests {
+            let mut xtask = |label: &str, args: &[String], after: Option<usize>| steps.push(xtask_test_step(&cargo, label, args, after));
+            if let Some(p) = built {
+                // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
+                // products go beside the products build; the targets that run products go after it.
+                // AFFECTED-LAYOUT-ROWS-2: so do the unit tests that read products.
+                let (beside, after, units) = xtask_test_split(root);
+                xtask(XTASK_BESIDE_LABEL, &beside, None);
+                if !after.is_empty() {
+                    xtask("xtask tests on the fresh products", &after, Some(p));
+                }
+                if !units.is_empty() {
+                    xtask("xtask unit tests on the fresh products", &units, Some(p));
+                }
+            } else {
+                xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), None);
+            }
+        } else if sel.xtask_narrowed() {
+            // XTASK-RECORD-READERS: the record readers only; a part that may read products runs after their build.
+            let (units_need, itests_need) = narrowed_products(root, sel);
+            let r = &sel.xtask_readers;
+            if !r.units.is_empty() {
+                let mut args: Vec<String> = ["test", "-p", "xtask", "--bins", "--"].map(String::from).to_vec();
+                args.extend(r.units.keys().cloned());
+                steps.push(xtask_test_step(&cargo, XTASK_READERS_LABEL, &args, built.filter(|_| units_need)));
+            }
+            if !r.itests.is_empty() {
+                let mut args: Vec<String> = ["test", "-p", "xtask"].map(String::from).to_vec();
+                args.extend(r.itests.keys().flat_map(|t| ["--test".to_string(), t.clone()]));
+                steps.push(xtask_test_step(&cargo, "xtask integration tests that read the changed files", &args, built.filter(|_| itests_need)));
+            }
+        }
+        let nextest = crate::nextest::available(&cargo);
+        let grouped = test_group_binaries(&read(&root.join(".config/nextest.toml")));
+        for (c, ts) in &per {
+            // One crate's steps run one after the other, in today's order: the same tests in two passes at once could
+            // meet in the files they write. Different crates' steps may run side by side.
+            let mut prev: Option<usize> = None;
+            for pass in 0..3 {
+                if pass > 0 && !second(c, ts) {
+                    continue;
+                }
+                // A pass left with no target and no unit tests is not run (no `--test` would run all).
+                let ts = pass_targets(pass, c, ts);
+                let lib = sel.libs.contains_key(*c) && (pass < 2 || crate::nextest::interposed(c, ""));
+                if pass > 0 && ts.is_empty() && !lib {
+                    continue;
+                }
+                // The first pass: what runs no products (`first_pass_split`) goes beside the products build, the
+                // products targets after it, as a step of their own. Without the overlap, one step as before.
+                let mut parts = vec![(ts.clone(), lib, built.is_some() && pass > 0, "")];
+                if pass == 0 && built.is_some() {
+                    let (early, early_lib, late, late_lib) = first_pass_split(repo, root, c, &ts, lib);
+                    let late_runs = !late.is_empty() || late_lib;
+                    parts = if !overlap || (late_runs && early.is_empty() && !early_lib) {
+                        vec![(ts.clone(), lib, late_runs, "")]
+                    } else if !late_runs {
+                        vec![(early, early_lib, false, "")]
+                    } else {
+                        vec![(early, early_lib, false, ""), (late, late_lib, true, " (products targets)")]
+                    };
+                }
+                for (ts, lib, needs_products, part) in parts {
+                    let mut selection = vec!["-p".to_string(), c.to_string()];
+                    if lib {
+                        selection.push(unit_tests_flag(repo, c).to_string());
+                    }
+                    for t in &ts {
+                        selection.extend(["--test".to_string(), t.to_string()]);
+                    }
+                    // Through nextest when the gate's `xtask test` uses it (`nextest.rs`): the same
+                    // runner and serial groups, and the summary lines of a `cargo test` log.
+                    let mut cmd = Command::new(&cargo);
+                    crate::nextest::poison(&mut cmd);
+                    if nextest {
+                        cmd.args(["xtask", "nextest"]);
+                    } else {
+                        cmd.arg("test");
+                    }
+                    cmd.args(&selection);
+                    cmd.args(pass_filter(pass, nextest, c, &ts));
+                    if pass == 2 {
+                        cmd.args(["--features", crate::nextest::INTERPOSED_FEATURES]);
+                    }
+                    let label = format!("test -p {c}{}{part}", match pass {
+                        0 => "",
+                        1 => " (native)",
+                        _ => " (exports interposed)",
+                    });
+                    let mut s = RunStep::new(&label, cmd, Some(c), true);
+                    s.tests = true;
+                    s.group = in_test_group(grouped.as_ref(), c, lib, &ts);
+                    s.after.extend(prev);
+                    s.after.extend(built.filter(|_| needs_products));
+                    if pass == 1 {
+                        let (runner, native_lock, cargo, c) = (&runner, &native_lock, &cargo, c.to_string());
+                        s.prep = Some(Box::new(move |log: &Path, cmd: &mut Command, out: &mut dyn std::io::Write| {
+                            let made = runner
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .get_or_insert_with(|| {
+                                    let made = crate::pass2::lock(root).and_then(|held| {
+                                        *native_lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(held);
+                                        crate::pass2::prepare(root)
+                                    });
+                                    let value = made.as_ref().ok().cloned();
+                                    check_into(log, "native pass set-up (prefixed loader, lib/, runner)", made.map(|_| ()), out).ok().and(value).ok_or(())
+                                })
+                                .clone();
+                            let Ok(r) = made else { return false };
+                            if check_into(log, &format!("native copies of -p {c}"), crate::pass2::patch_listed(cargo, root, &selection).map(|_| ()), out).is_err() {
+                                return false;
+                            }
+                            cmd.env(if nextest { crate::pass2::RUNNER_VIA } else { crate::pass2::RUNNER_VAR }, r).env(crate::pass2::PASS_VAR.0, crate::pass2::PASS_VAR.1);
+                            true
+                        }));
+                    }
+                    steps.push(s);
+                    prev = Some(steps.len() - 1);
+                }
+            }
+        }
+        for (label, outcome, skip_ok) in run_steps(root, &log, steps, slots, cpus) {
+            match outcome {
+                Outcome::Ok => {}
+                Outcome::Skipped if skip_ok => skipped.push(label),
+                _ => ok = false,
+            }
+        }
+        for id in sel.test_sets.keys() {
+            let Some(r) = crate::coverage::by_id(id) else { continue };
+            let label = format!("test set {id}");
+            match r.command(root, &cargo) {
+                Err(e) => {
+                    log_step_failed(&log, &label, &e);
+                    ok = false;
+                }
+                Ok(mut cmd) => match step_out(root, &log, &label, &mut cmd, Some(r.krate), &mut std::io::stdout()) {
+                    Outcome::Ok => {}
+                    Outcome::Skipped => skipped.push(label),
+                    Outcome::Failed => ok = false,
+                },
+            }
+        }
+        if !sel.conf.is_empty() {
+            let (passed, report) = run_conformance(root, &log, &sel.conf.keys().map(String::as_str).collect::<Vec<_>>());
+            print!("{report}");
+            ok &= passed;
+        }
+        for c in &sel.xtask_cmds {
+            // A command may carry its flags (`math-gen --check`).
+            ok &= step(root, &log, &format!("cargo xtask {c}"), Command::new(&cargo).arg("xtask").args(c.split_whitespace()));
+        }
+        for s in sel.scripts.keys() {
+            ok &= step(root, &log, &format!("validation self-test {s}"), Command::new("bash").arg(s));
+        }
+    }
+    println!("--- summary ({}), log {}", format_args!("{:.0}s", started.elapsed().as_secs_f64()), log.display());
+    let text = read(&log);
+    print!("{}", summary(&text));
+    println!("SKIPPED lines: {} (tests that skipped part of their checks because a tool or capability was absent; they tested less)", count_skips(&text));
+    print!("{}", near_edge_report(&text));
+    if !skipped.is_empty() {
+        println!("skipped (no test matched the selection; counted apart, not a failure): {} - {}", skipped.len(), skipped.join("; "));
+    }
+    println!("affected: {}{}", if ok { "ok" } else { "FAILED" }, if sel.only { " (ONLY mode: named binaries, NOT A GATE)" } else { "" });
+    if !ok {
+        // D-X.23: test builds carry no DWARF; panics still name file:line (core::panic::Location).
+        println!("hint: for a debugger or source-level backtrace, rerun the red test with debuginfo: CARGO_PROFILE_DEV_DEBUG=full cargo xtask affected --only <target> --run");
+    }
+    let _ = repo;
+    if ok { Ok(()) } else { Err("a selected test or check failed".into()) }
+}
+
+/// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products.
+pub(super) const XTASK_BESIDE_LABEL: &str = "xtask tests that run no products";
+
+/// GATE-BOUNDED-PARALLEL: the memory the products build and the xtask tests take side by side, with headroom. Measured
+/// on a Zen 1 host, 60 vCPU, from cold products (`anon` of the gate's cgroup, page cache left out): the xtask tests
+/// 0.47 GiB and the products build 1.85 GiB one after the other, 2.32 GiB together; 6 GiB leaves 2.5x headroom and
+/// fits the gate's 16 GiB limit. The side-by-side peak is in the record.
+pub(super) const SIDE_BY_SIDE_BYTES: u64 = 6 << 30;
+
+/// The two `cargo test -p xtask` commands of a run that builds the products (GATE-BOUNDED-PARALLEL): the unit tests
+/// (`--bins`) with every integration target that runs no products, and the integration targets that do
+/// ([`names_products`], the rule that decides whether a selection builds the products at all), which must see the
+/// fresh ones. The second is empty when no target runs products. `Repo::load` keeps no xtask targets (the xtask tests
+/// run whole), so the targets are listed here by cargo's own rule (`tests/*.rs`, `tests/*/main.rs`; xtask's manifest
+/// declares none): a target missed here would not run at all.
+/// AFFECTED-LAYOUT-ROWS-2: the unit tests that read products ([`product_unit_tests`]) are skipped by name in the
+/// first command and run by the same names in the third (`--bins` only; empty when there are none), so each unit test
+/// runs exactly once. A name is a substring filter for libtest; an integration target whose text holds one of the
+/// names goes to the second command, which runs unfiltered, so the skip drops none of its tests.
+pub(super) fn xtask_test_split(root: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let units = product_unit_tests(root);
+    let mut beside: Vec<String> = ["test", "-p", "xtask", "--bins"].map(String::from).to_vec();
+    let mut after: Vec<String> = Vec::new();
+    for p in sorted_dir(&root.join("xtask").join("tests")) {
+        let (name, text) = if p.is_dir() {
+            if !p.join("main.rs").exists() {
+                continue;
+            }
+            let mut all = Vec::new();
+            files_under(&p, &["rs"], &mut all);
+            (p.file_name(), all.iter().map(|f| read(f)).collect::<Vec<_>>().join("\n"))
+        } else if p.extension().is_some_and(|e| e == "rs") {
+            (p.file_stem(), read(&p))
+        } else {
+            continue;
+        };
+        let runs_products = names_products(&text) || units.iter().any(|u| text.contains(u.as_str()));
+        let into = if runs_products { &mut after } else { &mut beside };
+        into.extend(["--test".to_string(), name.and_then(|s| s.to_str()).unwrap_or_default().to_string()]);
+    }
+    if !after.is_empty() {
+        after.splice(0..0, ["test", "-p", "xtask"].map(String::from));
+    }
+    let mut units_after = Vec::new();
+    if !units.is_empty() {
+        beside.push("--".into());
+        for u in &units {
+            beside.extend(["--skip".to_string(), u.clone()]);
+        }
+        units_after.extend(["test", "-p", "xtask", "--bins", "--"].map(String::from));
+        units_after.extend(units);
+    }
+    (beside, after, units_after)
+}
+
+/// PLANTS-PRODUCTS-ONCE: may the unit tests of package `krate` that libtest's `filters` select (none: all; `exact`:
+/// whole paths) read the products, by the rules the gate orders its steps with? xtask: a test of
+/// [`product_unit_tests`] may be selected ([`filter_may_select`]). Another package: a source under its `src/` names
+/// them ([`first_pass_split`]'s rule). An unknown or unnamed package: may.
+pub fn unit_tests_may_read_products(root: &Path, repo: &Repo, krate: Option<&str>, filters: &[String], exact: bool) -> bool {
+    match krate {
+        Some("xtask") => product_unit_tests_at(root).iter().any(|(segs, name)| filters.is_empty() || filters.iter().any(|f| filter_may_select(f, segs, name, exact))),
+        Some(c) => repo.crates.iter().find(|k| k.name == c).is_none_or(|k| {
+            let mut all = Vec::new();
+            files_under(&root.join(&k.dir).join("src"), &["rs"], &mut all);
+            all.is_empty() || all.iter().any(|f| names_products(&read(f)))
+        }),
+        None => true,
+    }
+}
+
+/// AFFECTED-LAYOUT-ROWS-2: the names of the xtask unit tests (functions under `xtask/src` with the test attribute)
+/// that may read products: the text from one test attribute to the next (or the file's end, so a helper after the
+/// last test counts for it) joins a products path (a `join` of `target/niji…` or of `niji`; this doc spells neither
+/// as code, since the scan reads this file too). Beside the products build such a test sees
+/// a half-written set (the manifest lint test saw `libc.so.6` and no locale sources). A test that reaches the
+/// products only through a helper elsewhere is not seen; the rule reads text, like [`names_products`].
+pub(super) fn product_unit_tests(root: &Path) -> Vec<String> {
+    let names: BTreeSet<String> = product_unit_tests_at(root).into_iter().map(|(_, name)| name).collect();
+    names.into_iter().collect()
+}
+
+/// [`product_unit_tests`] with, for each test, the module names its libtest path may hold (PLANTS-PRODUCTS-ONCE): its
+/// file's path under `xtask/src` (without `.rs`; `main`, `lib` and `mod` name no module) and every identifier after a
+/// `mod ` in the file (its inline modules, such as `tests`).
+pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
+    let src = root.join("xtask").join("src");
+    let mut files = Vec::new();
+    files_under(&src, &["rs"], &mut files);
+    files.sort();
+    let ident = |s: &str| -> String { s.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect() };
+    let mut out = Vec::new();
+    for f in files {
+        let text = read(&f);
+        let mut segs: Vec<String> = f.strip_prefix(&src).unwrap_or(&f).with_extension("").components().filter_map(|c| c.as_os_str().to_str()).map(String::from).collect();
+        if segs.last().is_some_and(|s| ["main", "lib", "mod"].contains(&s.as_str())) {
+            segs.pop();
+        }
+        segs.extend(text.split("mod ").skip(1).map(ident).filter(|s| !s.is_empty()));
+        for seg in text.split("#[test]").skip(1) {
+            let Some(at) = seg.find("fn ") else { continue };
+            let name = ident(&seg[at + 3..]);
+            if !name.is_empty() && (seg.contains("join(\"target/niji") || seg.contains("join(\"niji\")")) {
+                out.push((segs.clone(), name));
+            }
+        }
+    }
+    out
+}
+
+/// PLANTS-PRODUCTS-ONCE: whether libtest's name filter `f` may select a test called `name` whose path's module names are
+/// all among `segs`. libtest selects a test whose whole path (`a::tests::name`) contains `f`, or with `--exact` equals
+/// it; the order of the modules and which of `segs` the path holds are not known here, so this over-approximates: a
+/// filter without `::` lies within one name; one with `::` starts in a name's tail, ends in a name's head and has
+/// whole names between; a stray `:` may match anywhere.
+pub(crate) fn filter_may_select(f: &str, segs: &[String], name: &str, exact: bool) -> bool {
+    let pieces: Vec<&str> = f.split("::").collect();
+    if pieces.iter().any(|p| p.contains(':')) {
+        return true;
+    }
+    let names = || segs.iter().map(String::as_str).chain(std::iter::once(name));
+    let (first, last) = (pieces[0], pieces[pieces.len() - 1]);
+    let middle = if pieces.len() > 2 { &pieces[1..pieces.len() - 1] } else { &[][..] };
+    if exact {
+        return last == name && pieces[..pieces.len() - 1].iter().all(|p| segs.iter().any(|s| s == p));
+    }
+    if pieces.len() == 1 {
+        return names().any(|s| s.contains(first));
+    }
+    names().any(|s| s.ends_with(first)) && names().any(|s| s.starts_with(last)) && middle.iter().all(|p| names().any(|s| s == *p))
+}
+
+/// The memory this process may use (bytes): the smallest `memory.max` of its cgroup (v2) and the cgroups above it, and
+/// the host's `MemTotal`; `None` when neither can be read.
+pub(super) fn memory_room() -> Option<u64> {
+    let read = |p: &str| fs::read_to_string(p).ok();
+    let limit = read("/proc/self/cgroup").and_then(|c| cgroup_limit(&c, &read));
+    let total = read("/proc/meminfo").and_then(|m| m.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.trim().strip_suffix("kB")).and_then(|v| v.trim().parse::<u64>().ok())).map(|k| k * 1024);
+    match (limit, total) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The smallest `memory.max` on the path of the cgroup v2 line `0::<path>` of `/proc/self/cgroup`, read through `read`
+/// (`max`, a missing file or another hierarchy: no limit there).
+pub(super) fn cgroup_limit(proc_self_cgroup: &str, read: &dyn Fn(&str) -> Option<String>) -> Option<u64> {
+    const ROOT: &str = "/sys/fs/cgroup";
+    let path = proc_self_cgroup.lines().find_map(|l| l.strip_prefix("0::"))?.trim().trim_end_matches('/');
+    if !path.is_empty() && !path.starts_with('/') {
+        return None;
+    }
+    let mut dir = format!("{ROOT}{path}");
+    let mut min: Option<u64> = None;
+    loop {
+        if let Some(v) = read(&format!("{dir}/memory.max")).and_then(|s| s.trim().parse::<u64>().ok()) {
+            min = Some(min.map_or(v, |m| m.min(v)));
+        }
+        if dir.len() <= ROOT.len() {
+            return min;
+        }
+        dir.truncate(dir.rfind('/').unwrap_or(0));
+    }
+}
+
+/// AFFECTED-LAYOUT-ROWS-2: the memory one step of a bounded run takes, with headroom: half of
+/// [`SIDE_BY_SIDE_BYTES`] (the products build, the largest step measured, 1.85 GiB from cold products).
+pub(super) const STEP_BYTES: u64 = SIDE_BY_SIDE_BYTES / 2;
+
+/// AFFECTED-LAYOUT-ROWS-2: the free CPUs a step beside others needs: the CI slot (12 CPUs) the gate's test
+/// threads were measured on (GATE-TEST-THREADS, `nextest::test_threads`).
+pub(super) const STEP_CPUS: usize = 12;
+
+/// AFFECTED-LAYOUT-ROWS-2: the directory (under `target/`) of each step's own log in a bounded run; each log is
+/// appended to the run's log when the step's turn comes, and kept.
+pub(super) const STEP_LOGS: &str = "affected-steps";
+
+/// How many steps of a run go at a time (GATE-BOUNDED-PARALLEL, AFFECTED-LAYOUT-ROWS-2), and why, for the run's
+/// note: one when `room` (bytes) is below [`SIDE_BY_SIDE_BYTES`] or unknown; else as many [`STEP_BYTES`] as fit
+/// in `room`, and no more than one per [`STEP_CPUS`] free CPUs, but at least two (the products build beside the
+/// xtask tests, as before). Free: the run's own `cpus` (its affinity or quota), at most the `host`'s free CPUs
+/// ([`host_free_cpus`]: online CPUs minus the one-minute load, which counts the whole host; unknown: none free).
+pub(super) fn step_slots(room: Option<u64>, cpus: usize, host: Option<usize>) -> (usize, String) {
+    let gib = |b: u64| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64);
+    match room {
+        Some(r) if r >= SIDE_BY_SIDE_BYTES => {
+            let free = host.map_or(0, |h| h.min(cpus));
+            let n = ((r / STEP_BYTES) as usize).min((free / STEP_CPUS).max(2));
+            (n, format!("up to {n} steps at a time ({} of memory, {} a step; {free} of the run's {cpus} CPUs free on the host, {STEP_CPUS} a step, at least two)", gib(r), gib(STEP_BYTES)))
+        }
+        Some(r) => (1, format!("one step at a time ({} of memory, two side by side need {})", gib(r), gib(SIDE_BY_SIDE_BYTES))),
+        None => (1, "one step at a time (the memory limit cannot be read)".into()),
+    }
+}
+
+/// The host's CPUs not taken by its load: the `cpuN` lines of `/proc/stat` text `stat` (online CPUs) minus the
+/// one-minute load average of `/proc/loadavg` text `loadavg`, rounded up. `None` when either cannot be read.
+pub(super) fn host_free_cpus(stat: &str, loadavg: &str) -> Option<usize> {
+    let online = stat.lines().filter(|l| l.strip_prefix("cpu").is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))).count();
+    let load: f64 = loadavg.split_whitespace().next()?.parse().ok()?;
+    (online > 0 && load.is_finite()).then(|| online.saturating_sub(load.max(0.0).ceil() as usize))
+}
+
+/// The binaries of the nextest test groups (`.config/nextest.toml` text `config`): the names of every
+/// `binary(=<name>)` of an override with a `test-group`. `None` when a grouped override's filter is anything else
+/// (a `test(...)`, a pattern, an `&`): then no test step may run beside another test step that could hold a group.
+pub(super) fn test_group_binaries(config: &str) -> Option<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    for block in config.split("[[").skip(1) {
+        if !block.lines().any(|l| l.trim_start().starts_with("test-group")) {
+            continue;
+        }
+        // The `filter = ...` key at the start of a line (a comment may name the word).
+        let at = block.match_indices("filter").map(|(i, _)| i).find(|&i| i == 0 || block[..i].ends_with('\n'))?;
+        let filter = block[at + "filter".len()..].trim_start().strip_prefix('=')?.trim_start();
+        let (q, rest) = if let Some(r) = filter.strip_prefix("\"\"\"") { ("\"\"\"", r) } else { ("\"", filter.strip_prefix('"')?) };
+        for part in rest.split_once(q)?.0.split('|') {
+            let name = part.trim().strip_prefix("binary(=")?.strip_suffix(')')?;
+            if name.is_empty() || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-') {
+                return None;
+            }
+            names.insert(name.to_string());
+        }
+    }
+    Some(names)
+}
+
+/// Whether a step of crate `c` (its unit tests when `lib`, its targets `ts`) runs a binary of a test group
+/// (`grouped`, [`test_group_binaries`]; `None`: any test step may).
+pub(super) fn in_test_group(grouped: Option<&BTreeSet<String>>, c: &str, lib: bool, ts: &[&str]) -> bool {
+    grouped.is_none_or(|g| (lib && g.contains(&c.replace('-', "_"))) || ts.iter().any(|t| g.contains(*t)))
+}
+
+/// Crate `c`'s first-pass selection (targets `ts`, its unit tests when `lib`) split by what may run before the
+/// products are built: `(targets, unit tests)` that run no products, then those that may. A target runs none when
+/// the repository knows it and it does not name them (`Target::products`, the rule that builds the products for
+/// it); the unit tests when no source under the crate's `src/` names them ([`names_products`]). Unknown: may.
+pub(super) fn first_pass_split<'a>(repo: &Repo, root: &Path, c: &str, ts: &[&'a str], lib: bool) -> (Vec<&'a str>, bool, Vec<&'a str>, bool) {
+    let (early, late): (Vec<&str>, Vec<&str>) = ts.iter().partition(|t| repo.targets.iter().any(|x| x.krate == c && x.name == **t && !x.products));
+    let lib_early = lib
+        && repo.crates.iter().find(|k| k.name == c).is_some_and(|k| {
+            let mut all = Vec::new();
+            files_under(&root.join(&k.dir).join("src"), &["rs"], &mut all);
+            !all.is_empty() && !all.iter().any(|f| names_products(&read(f)))
+        });
+    (early, lib_early, late, lib && !lib_early)
+}
+
+/// A step of a bounded run ([`run_steps`]).
+pub(super) struct RunStep<'a> {
+    pub(super) label: String,
+    pub(super) cmd: Command,
+    /// The test crate (`step_out`: its failures are named by it, and a "no tests to run" step is skipped).
+    pub(super) krate: Option<String>,
+    /// A skipped step is counted apart (the crates' passes); otherwise it is a failure (the xtask tests).
+    pub(super) skip_ok: bool,
+    /// The earlier steps (indices) that must have ended before this one starts.
+    pub(super) after: Vec<usize>,
+    /// It runs a binary of a nextest test group: two such steps never run at once (a group orders its tests
+    /// within one nextest run only).
+    pub(super) group: bool,
+    /// It runs tests: beside other steps it gets its share of the test threads ([`share_test_threads`]).
+    pub(super) tests: bool,
+    /// Run first, in the step's turn, with the step's log and console: false = the step failed (and was logged).
+    pub(super) prep: Option<Prep<'a>>,
+}
+
+pub(super) type Prep<'a> = Box<dyn FnOnce(&Path, &mut Command, &mut dyn std::io::Write) -> bool + Send + 'a>;
+
+impl RunStep<'_> {
+    pub(super) fn new(label: &str, cmd: Command, krate: Option<&str>, skip_ok: bool) -> Self {
+        RunStep { label: label.to_string(), cmd, krate: krate.map(String::from), skip_ok, after: Vec::new(), group: false, tests: false, prep: None }
+    }
+}
+
+/// A step running `cargo <args>` over the xtask tests, after the step `after` (the products build) when given.
+/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): a step after the products build carries [`crate::nextest::PRODUCTS_BUILT`],
+/// so an xtask test that finds a product missing fails rather than skips; any other step has it removed (it may run
+/// beside the build, on a half-written set).
+pub(super) fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], after: Option<usize>) -> RunStep<'a> {
+    let mut cmd = Command::new(cargo);
+    cmd.args(args);
+    let built = crate::nextest::PRODUCTS_BUILT;
+    if after.is_some() {
+        cmd.env(built.0, built.1);
+    } else {
+        cmd.env_remove(built.0);
+    }
+    let mut s = RunStep::new(label, cmd, Some("xtask"), false);
+    s.tests = true;
+    s.after.extend(after);
+    s
+}
+
+/// Like [`check_logged`], the console line written to `out`.
+pub(super) fn check_into(log: &Path, label: &str, r: Result<(), String>, out: &mut dyn std::io::Write) -> Result<(), ()> {
+    match r {
+        Ok(()) => {
+            let _ = writeln!(out, "  ok    {label}");
+            Ok(())
+        }
+        Err(e) => {
+            let _ = writeln!(out, "  FAIL  {label}: {e}");
+            log_step_failed(log, label, &e);
+            Err(())
+        }
+    }
+}
+
+pub(super) fn run_one(root: &Path, log: &Path, s: &mut RunStep<'_>, out: &mut dyn std::io::Write) -> Outcome {
+    if let Some(prep) = s.prep.take()
+        && !prep(log, &mut s.cmd, out) {
+            return Outcome::Failed;
+        }
+    step_out(root, log, &s.label, &mut s.cmd, s.krate.as_deref(), out)
+}
+
+/// The test threads of a step that runs beside others (`k` steps at once, more than one): its share of the `cpus`,
+/// for nextest (`NEXTEST_TEST_THREADS`, [`crate::nextest::test_threads`] of the share) and `cargo test`
+/// (`RUST_TEST_THREADS`), so the run's tests together take no more threads than one step alone. A count the
+/// caller set is kept.
+pub(super) fn share_test_threads(cmd: &mut Command, cpus: usize, k: usize) {
+    if k <= 1 {
+        return;
+    }
+    let share = (cpus / k).max(1);
+    for (var, n) in [("NEXTEST_TEST_THREADS", crate::nextest::test_threads(share)), ("RUST_TEST_THREADS", share)] {
+        if std::env::var_os(var).is_none() {
+            cmd.env(var, n.to_string());
+        }
+    }
+}
+
+/// Whether step `i` of `waiting` may start now: not started, every step it needs ended, and no test-group step
+/// running when it is one.
+pub(super) fn may_start(waiting: &[Option<RunStep<'_>>], ended: &[bool], group_running: bool, i: usize) -> bool {
+    waiting[i].as_ref().is_some_and(|s| s.after.iter().all(|&d| d < i && ended[d]) && !(s.group && group_running))
+}
+
+/// AFFECTED-LAYOUT-ROWS-2: run `steps` (each after the steps it names), up to `slots` at a time; returns each step's
+/// label, outcome and `skip_ok`, in order. One slot: one after the other, into `log` and the console as they run.
+/// More: each step writes its own log (`target/affected-steps/<n>.log`) and console text; when a step and every
+/// step before it have ended, its console text is printed and its log appended to `log`, so the run reads as
+/// one after the other, each step whole, with its own time. A step that names a later step (never built so) fails.
+pub(super) fn run_steps(root: &Path, log: &Path, steps: Vec<RunStep<'_>>, slots: usize, cpus: usize) -> Vec<(String, Outcome, bool)> {
+    use std::io::Write;
+    let meta: Vec<(String, bool)> = steps.iter().map(|s| (s.label.clone(), s.skip_ok)).collect();
+    let n = steps.len();
+    let mut outcomes = vec![Outcome::Failed; n];
+    if slots <= 1 {
+        for (i, mut s) in steps.into_iter().enumerate() {
+            outcomes[i] = run_one(root, log, &mut s, &mut std::io::stdout());
+        }
+    } else {
+        let dir = root.join("target").join(STEP_LOGS);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let side = |i: usize| dir.join(format!("{i:03}.log"));
+        let mut waiting: Vec<Option<RunStep<'_>>> = steps.into_iter().map(Some).collect();
+        let mut ended = vec![false; n];
+        let mut consoles: Vec<Vec<u8>> = vec![Vec::new(); n];
+        let (mut running, mut group_running, mut shown) = (0usize, false, 0usize);
+        std::thread::scope(|sc| {
+            let (tx, rx) = std::sync::mpsc::channel::<(usize, Outcome, Vec<u8>, bool)>();
+            while shown < n {
+                for i in 0..n {
+                    if running >= slots {
+                        break;
+                    }
+                    if !may_start(&waiting, &ended, group_running, i) {
+                        continue;
+                    }
+                    let now = running + (i..n).filter(|&j| may_start(&waiting, &ended, group_running, j)).count();
+                    let Some(mut s) = waiting[i].take() else { continue };
+                    if s.tests {
+                        share_test_threads(&mut s.cmd, cpus, slots.min(now));
+                    }
+                    running += 1;
+                    group_running |= s.group;
+                    let (tx, own) = (tx.clone(), side(i));
+                    sc.spawn(move || {
+                        let mut console = Vec::new();
+                        let o = run_one(root, &own, &mut s, &mut console);
+                        let _ = tx.send((i, o, console, s.group));
+                    });
+                }
+                if running == 0 {
+                    // Nothing runs and nothing may start: the steps left wait for one that cannot end first.
+                    for (i, w) in waiting.iter_mut().enumerate() {
+                        if let Some(s) = w.take() {
+                            log_step_failed(&side(i), &s.label, "it waits for a step that does not come before it");
+                            let _ = writeln!(&mut consoles[i], "  FAIL  {}: it waits for a step that does not come before it", s.label);
+                            ended[i] = true;
+                        }
+                    }
+                } else if let Ok((i, o, console, g)) = rx.recv() {
+                    running -= 1;
+                    group_running &= !g;
+                    ended[i] = true;
+                    outcomes[i] = o;
+                    consoles[i] = console;
+                }
+                while shown < n && ended[shown] {
+                    print!("{}", String::from_utf8_lossy(&consoles[shown]));
+                    let appended = fs::read(side(shown)).and_then(|b| fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(&b));
+                    if let Err(e) = appended {
+                        println!("        cannot append {} to {}: {e}", side(shown).display(), log.display());
+                        log_step_failed(log, &meta[shown].0, &format!("its log {} was not appended: {e}", side(shown).display()));
+                        outcomes[shown] = Outcome::Failed;
+                    }
+                    shown += 1;
+                }
+            }
+        });
+    }
+    meta.into_iter().zip(outcomes).map(|((label, skip_ok), o)| (label, o, skip_ok)).collect()
+}
+
+/// Whether the selection runs on built products (`cargo xtask so` first): a conformance program, a products test, or
+/// an xtask command that reads the products (`symgap`, `layout-check`, an example step).
+/// Whether crate `c`'s selected targets `ts` (and unit tests) run again in the native and interposed passes:
+/// `interpose` (a change in mem, rt, kernel, abi or boundary, or `--with-exports`) for every crate that links the
+/// boundary; niji-boundary's always (AFFECTED-COVERAGE: its code is the products' code, so whatever selects its tests
+/// reaches the products, and a test bug that showed only in a libniji process sat on next unseen by the direct tier);
+/// niji's clause tests always (FREE-POISON-TESTS-2: their caller-owned blocks meet a poisoning heap only there).
+pub(super) fn second_pass(interpose: bool, c: &str, ts: &[&str]) -> bool {
+    let selftest = ["niji", "niji-boundary", "niji-rt", "niji-math"];
+    (interpose || c == "niji-boundary" || (c == "niji" && ts.iter().any(|t| t.ends_with("_clauses")))) && selftest.contains(&c)
+}
+
+/// The selected test targets `ts` of crate `c` that pass `pass` runs (0: the first, 1: native, 2: exports
+/// interposed): the pure-Rust sweeps (`nextest::PASS0_ONLY`, #889) and the products targets but
+/// `nextest::PASS2_PRODUCTS` (D-X.161) run in the first pass only; the interposed pass runs the suite's targets only.
+pub(super) fn pass_targets<'a>(pass: usize, c: &str, ts: &[&'a str]) -> Vec<&'a str> {
+    ts.iter().copied().filter(|t| pass == 0 || !crate::nextest::first_pass_only(c, t)).filter(|t| pass < 2 || crate::nextest::interposed(c, t)).collect()
+}
+
+/// The nextest filter of pass `pass` over crate `c`'s targets `ts`: the native pass leaves out the
+/// later shards of `nextest::PASS2_SHARD0` (D-X.167), as the gate's second pass does; the other
+/// passes, and a run without nextest (`cargo test` takes no filterset), run every test.
+pub(super) fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> Vec<String> {
+    if pass == 1 && nextest {
+        crate::nextest::later_shards_filter(c, ts)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether a run builds the products: the selection needs them ([`needs_products`]), a selected crate runs its native
+/// pass (`second`), or the selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
+/// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
+/// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
+pub(super) fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
+    needs_products(repo, sel) || second || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
+        let (u, i) = narrowed_products(root, sel);
+        u || i
+    }
+}
+
+/// XTASK-RECORD-READERS: the label of the narrowed unit-test step (the step-time reports group by label).
+pub(super) const XTASK_READERS_LABEL: &str = "xtask unit tests that read the changed files";
+
+/// XTASK-RECORD-READERS: whether the narrowed xtask tests may read products: (the unit-test filters may select a
+/// test of [`product_unit_tests_at`], a selected integration target runs products ([`xtask_test_split`])).
+pub(super) fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
+    if !sel.xtask_narrowed() {
+        return (false, false);
+    }
+    let r = &sel.xtask_readers;
+    let units = !r.units.is_empty() && product_unit_tests_at(root).iter().any(|(segs, name)| r.units.keys().any(|f| filter_may_select(f, segs, name, false)));
+    let after = xtask_test_split(root).1;
+    let itests = r.itests.keys().any(|t| after.iter().any(|a| a == t));
+    (units, itests)
+}
+
+pub(super) fn needs_products(repo: &Repo, sel: &Selection) -> bool {
+    !sel.conf.is_empty() || sel.example_steps || sel.xtask_cmds.contains("symgap") || sel.xtask_cmds.contains(LAYOUT_CHECK) || repo.targets.iter().any(|t| t.products && sel.tests.contains_key(&(t.krate.clone(), t.name.clone())))
+}
+
+/// The cargo target flag that runs a package's unit tests: `--lib`, or `--bins` for a bin-only package (xtask, which
+/// a change to a crate it depends on reaches through `wide`), where `--lib` stops the build at once ("no library
+/// targets found in package") and the gate went red without running a test (XTASK-AFFECTED-XTASK-TESTS, D-X.41).
+/// An unknown package keeps `--lib`.
+pub(super) fn unit_tests_flag(repo: &Repo, krate: &str) -> &'static str {
+    if repo.crates.iter().any(|c| c.name == krate && !c.lib) { "--bins" } else { "--lib" }
+}

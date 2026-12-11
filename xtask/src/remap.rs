@@ -78,25 +78,48 @@ pub fn config_problems(root: &Path, flags: &str, so_src: &str) -> Vec<String> {
     if !flags.split('\x1f').any(|f| f == want) {
         bad.push(format!("the product rustflags lack {want:?}"));
     }
-    for (i, line) in so_src.lines().enumerate() {
+    bad.extend(source_problems("so.rs", so_src));
+    bad
+}
+
+/// The lines of one product build source `name` that set `CARGO_ENCODED_RUSTFLAGS` without
+/// `align::encoded_rustflags`.
+fn source_problems(name: &str, src: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    for (i, line) in src.lines().enumerate() {
         let code = line.trim_start();
         if code.starts_with("//") || !code.contains("\"CARGO_ENCODED_RUSTFLAGS\"") {
             continue;
         }
         if !code.contains("encoded_rustflags(root") {
-            bad.push(format!("so.rs:{} sets CARGO_ENCODED_RUSTFLAGS without align::encoded_rustflags(root, ..)", i + 1));
+            bad.push(format!("{name}:{} sets CARGO_ENCODED_RUSTFLAGS without align::encoded_rustflags(root, ..)", i + 1));
         }
     }
     bad
+}
+
+/// The product build's sources: `xtask/src/so.rs` and the files of its module directory, by name.
+fn so_sources(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let read = |rel: String| fs::read_to_string(root.join("xtask/src").join(&rel)).map(|t| (rel.clone(), t)).map_err(|e| format!("remap: xtask/src/{rel}: {e}"));
+    let mut out = vec![read("so.rs".to_string())?];
+    let dir = fs::read_dir(root.join("xtask/src/so")).map_err(|e| format!("remap: xtask/src/so: {e}"))?;
+    let mut names: Vec<String> = dir.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| n.ends_with(".rs") && n != "tests.rs").collect();
+    names.sort();
+    for n in names {
+        out.push(read(format!("so/{n}"))?);
+    }
+    Ok(out)
 }
 
 /// The static check: what static can know, with no product built (a fresh tree, or a stale
 /// `target/` left by an older build, say nothing about this source). It checks the product build
 /// configuration; `cargo xtask so` checks the built bytes (`check`) after every product build.
 pub fn static_check(root: &Path) -> Result<(), String> {
-    let src = fs::read_to_string(root.join("xtask/src/so.rs")).map_err(|e| format!("remap: xtask/src/so.rs: {e}"))?;
     let flags = crate::align::encoded_rustflags(root, None);
-    let bad = config_problems(root, &flags, &src);
+    let mut bad = config_problems(root, &flags, "");
+    for (name, src) in so_sources(root)? {
+        bad.extend(source_problems(&name, &src));
+    }
     if !bad.is_empty() {
         return Err(format!("remap: the product build does not remap build paths (PRODUCT-PATH-REMAP): {}", bad.join("; ")));
     }

@@ -93,6 +93,7 @@ const FULL_TRIGGERS: &[(&str, &str)] = &[
     ("xtask/src/bench.rs", "the bench runner"),
     ("xtask/src/benchrows.rs", "the bench row selector"),
     ("xtask/src/so.rs", "the product build"),
+    ("xtask/src/so/", "the product build"),
     ("xtask/src/csys.rs", "the product build"),
 ];
 
