@@ -1,128 +1,115 @@
-# TEXT-CURSOR handoff (after TEXT-CURSOR-2, leg 3)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-3)
 
-Branch `task/text-cursor-2` (stacked on `task/text-cursor`), code head `8ead60961` (code as `f7b16730f` plus a test), base next `1ff4cfa16` (next has
-changed only `csys/src/machine/entry.S` since the chain's base 7a52806b3, so base counts carry over). Role kanon:~/w/kn2.
-NOT LANDABLE YET: bar 4 (T = 0 rows no worse than next) still fails on several rows, see the table.
+Branch `task/text-cursor-3` (stacked on `task/text-cursor-2` -> `task/text-cursor`), code head `37a261fb2`. Base next
+`a1f8db999` (it changed only docs since the chain's base, so base counts carry over). Role mei:~/w/s4. Closed under the
+coordinator's stop rule (REVIEW-TEXT-CURSOR #10753): the seek-hook step is finished; the T = 0 rows still above next
+are listed below with the story that owns each.
 
-## Decisions in force (D-4.74, records/decisions/D-4/D-4.74.toml; leg 3 appended "HEAD READS")
+## Decisions in force (D-4.74, records/decisions/D-4/D-4.74.toml; this run appended "SEEK")
 
-- One cursor trait `niji::text::Source` (crates/core/src/text/source.rs): `peek`/`bump`/`taken`, bulk hooks
-  `window`/`take`/`digits`. `Held` (text in memory): `known`, `more`, `rest`, and now `ended()` (the known units reach
-  the end). `Known` = the explicit slice adapter. Rulings #10548 (D-4.74 amends D-4.14: the wide vector scanner under
-  the byte scanners' contract) and #10549 (no 464-site `strz::whole` rename; key `Whole::` reasons in measure-sites
-  once PRECHECK-WASTE-CHECKS lands) stand.
-- `strz::ZText` (boundary) state is `p, known, pos, head, ended` (no slice field). Its first `strz::HEAD` (8) units are
-  read ONE AT A TIME as an engine peeks (no window lent there, engines go unit by unit); past them the scanner lends
-  windows (end of the 64-byte group, then doubling to 4096 bytes). `Held::more` in the head reads a scalar batch up
-  to `HEAD`. The out-of-line part is `strz::learn_at(p, have, head, limit) -> (known, ended)` on plain values, so an
-  inlined engine keeps the cursor in registers (taking `&mut self` there forced it into memory: ~25 instr/unit).
-  ZText implements `digits` itself (peek + in-place take per digit).
-- `strz::wide_len` reads units to the end of the start's 16-byte line before `niji_machine_wcsnlen` (a short
-  `wcsspn` set or `wcsstr` needle pays no scanner call).
-- Engines (`find`, `find_or_end`, `find_where`, `span`, `to_end`, `compare`) are `#[inline(always)]` and peek directly
-  after an empty window (`first()` is gone; it re-called `window()`); `find` skips `find_unit` on an empty window.
-- `parse_float_text` parses once when `ended()` (was: up to three parses of a short text); `parse_float_head` is final
-  when the parse stopped on a unit that starts no continuation (not a letter, digit, `(` or the radix's first unit),
-  computed only when the `8 + radix` room rule did not already decide.
-- Default `Source::digits` returns to the window path once a window appears (a cursor lends none in its head).
+- One cursor trait `niji::text::Source` (crates/core/src/text/source.rs): `peek`/`bump`/`taken`, `step` (take and
+  return the next unit), `unlent` (units read one at a time before a window may be lent: `Known` 0, a C-text cursor
+  `head - pos`, default `usize::MAX`), bulk hooks `window`/`take` and **`seek(&mut impl Stop)`**: take units up to the
+  first one `stop` holds for. `Stop` is any `FnMut(T) -> bool`, or `Is(x)` (windows searched by `Unit::find_unit`).
+  `find`, `find_where`, `find_or_end`, `span`, `to_end` and the default `digits` are one `seek` each. The trait is no
+  longer dyn-compatible (generic `seek`); only one test used it as `dyn` (now generic).
+- `strz::ZText`: state `p, known, pos, head, ended`, invariant `pos <= known`. Its `seek` is one loop over the head in
+  place (read, terminator test, `stop`, step), then the scanner's windows; `step` reads one unit in place in the head.
+  Its `digits` override is gone (the default on `seek` is the same loop).
+- `compare` steps both sources together for `min(a.unlent(), b.unlent())` units, then `compare_windows` (out of line).
+- Sets are never measured: `strz::WideSet` (`wide_set(p)`, NULL is EFAULT) reads a wide set in place per membership
+  test (`member()`, `absent()`): wcsspn, wcscspn, wcspbrk, wcstok. `bytes::ByteSet::read(&mut source)` builds a byte
+  set in one pass through the delimiter's cursor: strtok, strtok_r, __strtok_r, strsep, __strsep_g.
+- `parse_float_text` on a source that already holds its whole text (`ended()`) is one `parse_float_bits` over it.
+- Rulings #10548 and #10549 stand (wide scanner under the byte scanners' contract; no `strz::whole` rename now).
 
-## Jobs (kanon)
+## Tail cost (tailcost, static libc.a, user instructions per call, T = 0/200/4000; mei, ASLR off)
 
-- Final head `8ead60961`: `text-cursor-2-gate2` rc 1, HOST, NOT THE CHANGE: every failing test needs a user namespace
-  and kanon refuses `/proc/self/uid_map` writes (`unshare: write failed /proc/self/uid_map: Operation not permitted`):
-  langpack_equals_the_reference, s17_users_clauses/s17_users_symbols set-id rows, conformance s17_setxid,
-  s17_setxid_ids, s17_initgroups, s17_setxid_abort. Other stories' gates on kanon fail the same way (flag #10685).
-  Every other step green: clippy, products, xtask tests, `test -p niji`, `-p niji-boundary` (machine_scanners) and
-  interposed, legacy, locale (+products), math (+products, native), rt, charmaps, portable-scan set, fuzz-check,
-  static. Rerun those namespace tests on another host. `text-cursor-2-plants2`: 6 of 6 CAUGHT (handoff/TEXT-CURSOR-2-
-  plants.txt). `text-cursor-2-counts` (code of f7b16730f = final code; ~/work/TEXT-CURSOR-2/counts.sh: tail.sh, then
-  `bench --compare --counters` of cbench_opt, cbench_locale, cbench_memref, cbench_startup on next and head): rc 0.
-- Superseded: `text-cursor-2-gate` (stopped: head changed), `text-cursor-2-plants` (5 CAUGHT, ztext-digits-accumulate
-  SURVIVED: the page-end test ignored wcstol's value; 8ead60961 checks it), `text-cursor-2-tail0`..`tail4`
-  (per-change measurements, table below).
-- Tools (kanon ~/work/TEXT-CURSOR-2, copy them to the next host with lab_copy): tail.sh (tailcost table glibc | next
-  | head), prof.c/prof.sh (one short call in a loop under `perf record -e instructions:u`, per symbol), annot.sh (hot
-  instructions of one symbol), counts.sh, benchcmp.py (niji_instr per bench row, base vs head). tailcost.c is
-  PERF-PATTERN-AUDIT's harness.
+    row              | glibc         | next              | TEXT-CURSOR-2 head | this head
+    wcschr           |  25   25   25 |   68 1268 24068   | 104 104 104        |  43  43  43
+    wcsspn           |  57   57   57 |  126 1126 20126   | 176 176 176        |  77  77  77
+    strtok_r         | 124  124  124 |  163  203   475   | 232 232 232        | 116 116 116
+    strsep           |  72   72   72 |  132  172   444   | 189 189 189        |  99  99  99
+    wcscmp_diff0     |  29   29   29 |   59 2059 40059   |  93  93  93        |  78  78  78
+    wcscoll_C_diff0  |  57   57   57 |   93 2093 40093   | 130 130 130        |  99  99  99
+    wcstol           | 214  235  235 |  268 1278 20278   | 291 290 290        | 277 286 286
+    wcstoul          | 219  240  240 |  256 1267 20267   | 295 294 294        | 260 270 270
+    wcstod           | 727  727  727 |  268 1287 20287   | 403 478 478        | 415 492 492
+    wcsstr           |  44   44   44 |  145  145   145   | 167 167 167        | 167 167 167
+    strtoul (narrow) | 199  206  206 |  225  273   545   | 298 341 613        | 290 329 601
+    strtod (narrow)  | 688  688  688 |  238  368   368   | 303 356 356        | 272 357 357
 
-## Bench rows (counts job, release profile, niji_instr per call, next -> head; 252 rows, 9 worse, 4 better)
+Steps (jobs tail1..tail3): seek + sets took wcschr/wcsspn/strtok_r/strsep below next; the fused compare took wcscmp
+93 -> 78 and wcscoll 130 -> 99; the whole-text float parse took strtod 303 -> 272 (wcstod 403 -> 415, kept: it lowers
+gawk-sum, below). Flatness (T = 4000 minus T = 0): every wide search/compare row and strtok_r/strsep 0; the number
+rows step ONCE between T = 0 and T > 0 (digit run ended by the terminator vs by a unit) and stay flat after:
+wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's 368).
 
-    better: wcscmp_diff0_4000 40102 -> 95, wcschr_tail4000 20087 -> 107, wcslen_4000 20035 -> 2356,
-            wcstol_tail200 1283 -> 295
-    WORSE:  strtod_c/_en_us/_utf8 282 -> 358 (+27%), wcsstr_hit_64 306 -> 369, wcsstr_miss_64 305 -> 353,
-            wcsstr_hit_4k/miss_4k +1.1-1.4%, startup_kinstr_c 157440 -> 160851 (+2.2%), re_mt4_distinct +1.0%
+## T = 0 rows still above next (coordinator stop rule, condition 2)
 
-## Tail cost (tailcost, static libc.a fast profile, user instructions per call, T = 0/200/4000; kanon)
+    row                next  head  delta  where the fixed cost goes (per-symbol profile)                  owner
+    wcscmp_diff0         59    78   +19   all in the export body: two cursors' set-up, the frame of the    PERF-WIDE-CURSOR
+                                          inlined head loop (first unit decides; no unit work left)
+    wcscoll_C_diff0      93    99    +6   `Locale::compare_wide::<ZText>` not inlined (~50 instr body)     PERF-WIDE-CURSOR
+    wcsstr              145   167   +22   needle is a whole read: `wide_len` line head + scanner call      PERF-WIDE-CURSOR
+                                          (`niji_machine_wcspair` 41%, `find_wcs` 31% of the call)
+    wcstol              268   277    +9   `num_compat::strtol::<ZText>` (sign/prefix peeks, strto_int)     PERF-NUM-PARSE-CURSOR
+    wcstoul             256   260    +4   as wcstol                                                        PERF-NUM-PARSE-CURSOR
+    wcstod              268   415  +147   `parse_float_text::<ZText>` head parse + stop rule               PERF-NUM-PARSE-CURSOR
+    strtoul/strtoull    225   290   +65   not an adopter: `parse_u64::<Known>` (62% of the call): shared   PERF-NUM-PARSE-CURSOR
+    strtoul_hex         249   320   +71   digit loop (digit_of letter branch, checked mul/add)
+    strtod/strtof/atof  238   272   +34   `parse_float_text::<Known>` out of line vs next's inlined parse  PERF-NUM-PARSE-CURSOR
+    bench strtod_c/_en_us/_utf8 282 -> 358 (+27%, on 7bde28964, before the whole-text parse; counts2 re-measures)
+    bench wcsstr_hit_64 306 -> 369, wcsstr_miss_64 305 -> 353, wcsstr_hit/miss_4k +1.1-1.4%                PERF-WIDE-CURSOR
 
-    row              | glibc            | next                 | leg 2 head       | this head (tail4)
-    wcscmp_diff0     |  34   34   34    |   59 2059 40059      | 272  266  266    |  93   93   93
-    wcscoll_C_diff0  |  62   62   62    |   93 2093 40093      | 288  282  282    | 130  130  130
-    wcschr           |  30   30   30    |   68 1268 24068      | 178  175  175    | 104  104  104
-    wcsspn           |  57   57   57    |  126 1126 20126      | 254  251  251    | 176  176  176
-    wcsstr           |  44   44   44    |  145  145   145      | 175  175  175    | 167  167  167
-    wcstol           | 214  235  235    |  268 1278 20278      | 441  366  366    | 291  290  290
-    wcstoul          | 219  240  240    |  256 1267 20267      | 439  360  360    | 295  294  294
-    wcstod           | 727  727  727    |  268 1287 20287      | 686  504  504    | 407  479  479
-    strtok_r         | 124  124  124    |  163  203   475      | 318  322  322    | 232  232  232
-    strsep           |  72   72   72    |  132  172   444      | 236  240  240    | 189  189  189
-    strtoul (narrow) | 199  206  206    |  225  273   545      | 298  341  613    | 298  341  613
-    strtod (narrow)  | 693  693  693    |  238  368   368      | 465  355  355    | 303  386  386 (*)
-    strptime         | 465  465  465    | 4203 4245  4517      | 4699 4741 5013   | 4204 4246 4518
+## Real workloads (validation/wl_count.sh, every workload, base next; on 7bde28964): verdict PASS (0 failing)
 
-(*) before the lazy stop rule; the final head (counts job) measures strtod 303/356/356 (T = 200 below next's 368).
-Every wide row is flat in the tail (T = 4000 minus T = 0 <= 4). Leg-by-leg on this run: tail1 (head reads) wcscmp
-141, tail2 (+compact state, peek after empty window, float stop rule) 114, tail3 (+inlined engines, ZText digits)
-100, tail4 (+register-friendly learn_at) 93.
+- gawk-sum instructions:u +3.2% (1922.3M vs 1862.3M): strtod (profile: `parse_float_text::<Known>` 10.9% + strtod
+  2.5% vs next's strtod 10.5%). The whole-text parse (37a261fb2) cuts strtod's cost by 31 of its 65 extra per call;
+  `text-cursor-3-wlcount2` re-measures. The rest is PERF-NUM-PARSE-CURSOR's (narrow strtod adoption).
+- printf-loop page faults +5.0% (1680129 vs 1600133: +4 per process start, 20000 starts); +1..+10 faults on ls-lR,
+  tar-c and others. libc.so.6 .text is 7.5 KB SMALLER; no start-up code changed: layout (START-UP LAYOUT JITTER, ruling
+  #4347). RULING NEEDED in the hand-back.
+- instructions:k up 1-3% on printf-loop, tar-tv, gzip-c, wc (kernel side of the same starts).
 
-## Where the remaining fixed cost is (exact, from prof.sh/objdump on tail3/tail4 builds)
+## Bench rows (counts job on 7bde28964, niji_instr per call, next -> head; 252 rows, 10 worse, 5 better)
 
-- Head loop per unit is still ~12-14 instructions (window check, peek check, read, zero test, `known += 1`, compare,
-  bump) against the base's ~6-8 (a scalar measure plus a slice search); wcschr reads 3 units, so ~20 of its 36 over.
-- Export entry: 6 pushes/pops and the ZText set-up when the engine is inlined; the base had a smaller frame.
-- Narrow strtoul/strtoul_hex (+73/+78, not an adopter: `Known` over a measured slice): the shared integer digit loop
-  costs ~20 instr/digit (`digit_of`'s letter branch, `checked_mul`+`checked_add` with two flag tests, two counters).
-- wcscoll_C_diff0 rose 115 -> 130 between tail3 and tail4 (inlining shift in `Locale::compare_wide`): unexplained.
+    better: wcscmp_diff0_4000 40093 -> 67, wcschr_tail4000 20082 -> 42, wcslen_4000 20030 -> 2356,
+            wcstol_tail200 1282 -> 271, startup_kinstr_c 162178 -> 158452 (-2.3%)
+    worse:  strtod_c/_en_us/_utf8 +27%, wcsstr_hit_64 +20.6%, wcsstr_miss_64 +15.8%, wcsstr_hit/miss_4k +1.1-1.4%,
+            re_mt4_distinct +14.6% / re_mt4_shared +7.9% (total instr incl. kernel; user instr +1.9% / +1.4%; glibc's own
+            column moved -9% between runs; single-threaded re_* rows unchanged), memcpy_64k +2.5% (code not touched)
 
-## Open questions / rulings
+## Jobs (mei)
 
-- none new. Valgrind: the wide scanner reads whole aligned vectors past the terminator, as the byte scanners do
-  (INFORMATIONAL, from leg 1). No release-notes fragment beyond docs/release-notes.d/TEXT-CURSOR.md yet.
+- Final code head 37a261fb2: `text-cursor-3-gate2`, `-plants2` (9 plants, handoff/TEXT-CURSOR-3-plants.txt),
+  `-counts2` (~/work/TEXT-CURSOR-3/tools/counts.sh), `-wlcount2` (every workload).
+- Superseded (head 7bde28964): `text-cursor-3-gate` rc 0, `-plants` rc 0 (8 of 8 CAUGHT), `-counts` rc 0,
+  `-wlcount` rc 0 (PASS). Measurements: `-tail0..3`, `-prof0`, `-gawkprof`.
+- Tools: mei ~/work/TEXT-CURSOR-3/tools (tail.sh, prof.c/prof.sh, annot.sh, counts.sh, benchcmp.py, tailcost.c,
+  gawkprof.sh). lab_copy of a directory fails its manifest check across hosts (locale-dependent `sort`): copy files.
 
 ## Adoption guide (for PERF-NUM-PARSE-CURSOR, PERF-SPAN-CURSOR, PRINTF-LITERAL-SPAN, STRPTIME-SETUP-ONCE)
 
-1. At the export, replace `strz::strz(p)` with `strz::byte_text(p)` (wide: `strz::wide_text(p)`): NULL is `EFAULT`
-   from the constructor, nothing is read first.
-2. Give the engine the source (`&mut impl niji::text::Source`): searches, spans and compares use `niji::text::{find,
-   find_or_end, find_where, span, compare}`; integers use `num::parse::strto_int` (or `parse_i64`/`parse_u64`); an
-   end pointer is `taken()` (or the engine's `used`), never `s.len()`.
-3. A grammar that needs look-ahead peeks one unit and takes a unit only once it continues the text. Never assume a
-   window is lent: within a cursor's head it is empty and the engine peeks. Floating text needs `Held`
-   (`parse_float_text`).
-4. Needing the whole text (a copy, the length as the answer, a set, a key) is `Held::rest()` inside the engine or a
-   whole read with its reason row in measure-sites.tsv. A slice already in hand goes in through `Known::new`.
-5. Delete the site's measure-sites.tsv row; prove with a page-end test (machine_scanners
-   `wide_functions_never_read_past_the_page_holding_the_terminator` is the pattern), a window-split test (text::source
-   `Drip`: lent, never lent, and lent only past a head), a T = 0/200/4000 tail row, and plants on engine and adopter.
+1. At the export, `strz::byte_text(p)` / `strz::wide_text(p)` (NULL is `EFAULT`, nothing read). A set argument is
+   `strz::wide_set(p)` (wide) or `bytes::ByteSet::read(&mut strz::byte_text(p)?)` (bytes), never a measured slice.
+2. Engines: `niji::text::{find, find_or_end, find_where, span, compare}`; a new search or digit run is one
+   `Source::seek` with a `Stop` (`Is(x)` for one unit value); integers `num::parse::strto_int`; an end pointer is
+   `taken()`, never `s.len()`.
+3. Look-ahead: peek one unit, take it only once it continues the text. No window is lent in a cursor's head. Floating
+   text needs `Held` (`parse_float_text`).
+4. Needing the whole text is `Held::rest()` in the engine or a whole read with its reason row in measure-sites.tsv.
+5. Prove with a page-end test (machine_scanners `wide_functions_never_read_past_the_page_holding_the_terminator`), a
+   window-split test (text::source `Drip`), a T = 0/200/4000 tail row, plants on engine and adopter.
 
 ## What not to redo
 
-The per-symbol profile above; the head/vector split; `first()`; the three-parse strtod; a slice field in ZText; an
-`&mut self` out-of-line learn (all measured worse, numbers above).
+The per-symbol profiles above; the head/vector split; `first()`; the three-parse strtod; a slice field in ZText; an
+`&mut self` out-of-line learn; a ZText `digits` override (the seek default is the same loop).
 
 ## Exact next step
 
-1. Add a bulk SEEK hook to `Source` (advance to the first unit where a predicate holds, or to the end; default: the
-   current window/peek loop). ZText implements it as one tight in-place loop over the head (read, zero test,
-   predicate, `i += 1`: ~5 instr/unit) then windows with `find_unit`/`position`. Rebuild `find`, `find_where`, `span`,
-   `find_or_end`, `to_end` on it. Then a fused unit step for `compare`'s head (both cursors in one loop). Measure each
-   with tail.sh (one build, ~5 min) and keep only what lowers T = 0.
-2. Narrow strtoul: cheaper digit loop in `read_integer`/`Source::digits` (precomputed `u64::MAX / base` cutoff, one
-   counter, decimal fast check before the letter branch); re-measure strtoul, strtoul_hex, wcstol, sscanf_d.
-3. Narrow strtod (bench strtod_c 282 -> 358, tailcost 238 -> 303): `parse_float_text` on `Known` is slower than the
-   base's direct `parse_float_bits` on the head slice; profile with prof.sh `strtod` and close it in the engine.
-4. Explain wcscoll_C_diff0 (115 -> 130) and wcsstr (tailcost 145 -> 167, bench 64-unit rows +16-21%: `find_z`'s
-   `T::len_at` path, the line head plus the scanner call per measure) with prof.sh.
-5. startup_kinstr_c +2.2% (kernel instructions at start-up) and re_mt4_distinct +1%: recount; if real, find the cause
-   (binary size or layout from the inlined engines?) before landing (no start-up row may get worse).
-6. When every T = 0 row and every bench row is <= next: gate (with the user-namespace tests on a host that allows
-   them), plants (this file's 6 plus any for the seek hook), counts.sh; then COMPLETE.
+None in this chain once the four final jobs are green. The rows above go to their owning stories. PERF-WIDE-CURSOR:
+inline the C-locale path of `Locale::compare_wide`; read a short needle through a cursor's head before any scanner
+call. PERF-NUM-PARSE-CURSOR: narrow parsers adopt `byte_text`; a cheaper shared digit loop (decimal test before the
+letter branch, `u64::MAX / base` cutoff, one counter); make `parse_float_text::<Known>` match the inlined parse.
