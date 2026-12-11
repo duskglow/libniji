@@ -6,3 +6,11 @@ now-ignores-byte | crates/rt/src/thread/mode.rs | lit:if ALONE.load(Relaxed) { N
 plain-sub-wrong | crates/rt/src/thread/mode.rs | lit:                a.wrapping_sub(b) ==>                 a.wrapping_add(b) | cargo test -p niji-rt --lib mode | msg:helpers_agree_in_both_modes
 large-unmap-count-dropped | crates/rt/src/heap.rs | lit:                m.sub(&self.large_count, 1, Relaxed); ==>  | cargo test -p niji-rt --test heap_and_sync large | msg:large mappings are gone after a trim|everything returned|every secure mapping
 large-kept-not-cleared | crates/rt/src/heap.rs | lit:m.and(&t[2 * i + 1], !CACHED, AcqRel); ==> m.or(&t[2 * i + 1], 0, AcqRel); | cargo test -p niji-rt --test heap_and_sync | msg:panicked|FAILED
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# mode-read-new: CAUGHT, caught by no test the log names
+# alloc-grant-elsewhere: CAUGHT, caught by no test the log names
+# shared-plain: CAUGHT, caught by the build (the mutant does not compile)
+# now-ignores-byte: CAUGHT, caught by niji_rt thread::mode::tests::a_process_the_runtime_did_not_start_is_shared
+# plain-sub-wrong: CAUGHT, caught by niji_rt thread::mode::tests::helpers_agree_in_both_modes
+# large-unmap-count-dropped: CAUGHT, caught by heap_and_sync large_blocks_map_and_unmap_and_remap
+# large-kept-not-cleared: CAUGHT, caught by heap_and_sync a_mid_size_buffer_grown_by_half_skips_classes
