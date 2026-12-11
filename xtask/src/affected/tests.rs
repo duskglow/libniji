@@ -1485,6 +1485,19 @@ fn a_split_module_part_is_named_by_its_root_file() {
     assert!(!names_file(text, "xtask/src/bench/rows.rs") && !names_file("// xtask/src/so.rs\n", "xtask/src/so/ld.rs"));
 }
 
+// no spec clause (tooling): a file of a split xtask module selects what its root file does in both tiers (the module
+// lists name the root: XTASK_AUDITS, STATIC_CHECKERS, IMAGE_TOOLS, the train's FULL rules), up to its own name.
+#[test]
+fn a_split_module_part_selects_as_its_root_file() {
+    let parts = [("xtask/src/plants/judge.rs", "xtask/src/plants.rs"), ("xtask/src/so/ld.rs", "xtask/src/so.rs"), ("xtask/src/bench/compare.rs", "xtask/src/bench.rs"), ("xtask/src/headers/emit.rs", "xtask/src/headers.rs"), ("xtask/src/affected/repo.rs", "xtask/src/affected.rs")];
+    for t in [Tier::Direct, Tier::Wide] {
+        for (part, root) in parts {
+            let s = |f: &str| format!("{:?}", select_tier(repo(), &[f.to_string()], t)).replace(f, "<file>");
+            assert_eq!(s(part), s(root), "{t:?}: {part} selects other than {root}");
+        }
+    }
+}
+
 // XTASK-RECORD-READERS: no spec clause. String contents are blanked at the same byte offsets.
 #[test]
 fn blank_strings_keeps_offsets_and_code() {

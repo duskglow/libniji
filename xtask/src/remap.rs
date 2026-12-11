@@ -225,6 +225,16 @@ mod tests {
         assert!(needles(Path::new("/")).iter().all(|n| n.len() >= 4));
     }
 
+    /// PRODUCT-PATH-REMAP (no spec clause: tooling): the static check reads every source of the product build,
+    /// `so.rs` and each file of `so/` but its tests.
+    #[test]
+    fn the_static_check_reads_every_product_build_source() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let names: Vec<String> = so_sources(&root).expect("so sources").into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names.first().map(String::as_str), Some("so.rs"), "{names:?}");
+        assert!(names.iter().any(|n| n == "so/ld.rs") && !names.iter().any(|n| n == "so/tests.rs"), "{names:?}");
+    }
+
     /// BUILD-PATH-HASH: cargo hashes a path package's path into `-C metadata` relative to the workspace
     /// root when the package lies inside it, else absolutely. The product crates therefore share the
     /// workspace rooted at `crates/` (not one of their own), so the products do not depend on the build

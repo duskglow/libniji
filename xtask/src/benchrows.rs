@@ -91,6 +91,7 @@ const FULL_TRIGGERS: &[(&str, &str)] = &[
     ("crates/libm-so/", "the shared-object product"),
     ("crates/libresolv-so/", "the shared-object product"),
     ("xtask/src/bench.rs", "the bench runner"),
+    ("xtask/src/bench/", "the bench runner"),
     ("xtask/src/benchrows.rs", "the bench row selector"),
     ("xtask/src/so.rs", "the product build"),
     ("xtask/src/so/", "the product build"),
@@ -1185,7 +1186,7 @@ int main(void) { /* MEASURE(\"gone\", 1, memset(0,0,0)) */\n    MEASURE(\"a\", 1
         let (rows, _) = plan(&["bench/c/cbench_counters.h"]);
         let rows = rows.expect("a header is not FULL");
         assert!(rows.contains_key(&("cbench_hot".into(), "strncmp_eq16".into())) && !rows.keys().any(|(b, _)| b == "cbench_aio"));
-        for f in ["Cargo.toml", "crates/boundary/Cargo.toml", "crates/boundary/src/heap.rs", "xtask/src/bench.rs", "csys/include/x.h"] {
+        for f in ["Cargo.toml", "crates/boundary/Cargo.toml", "crates/boundary/src/heap.rs", "xtask/src/bench.rs", "xtask/src/bench/compare.rs", "xtask/src/so/ld.rs", "csys/include/x.h"] {
             assert!(plan(&[f]).0.is_none(), "{f} must be FULL");
         }
     }
