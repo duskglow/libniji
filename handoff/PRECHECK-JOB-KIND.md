@@ -18,7 +18,7 @@ does not read any meaning from the label.
 - `JobLabel`, an opaque type in a private module with no text methods (only `Display`, ordering and `file_in`). New
   code cannot read meaning from a label without going through `to_string()`, which a reviewer can see.
 - Plants rule: `kind == "plants"` (jobs.tsv column 2) and no `plants: copy` line in the log: red.
-- Baseline, told by the job's tested record (`~/logs/.tested/<label>`, the role's `.synced` copied when the job
+- (Superseded by ruling #10976, see `PRECHECK-JOB-KIND-2.md`: only kind `baseline` is exempt.) Baseline, told by the job's tested record (`~/logs/.tested/<label>`, the role's `.synced` copied when the job
   started): `head` is 40-hex and equals `merge_base`, `tree` ends `-clean`, and the kind is neither `gate` nor
   `plants`. Such a job gets a NOTE (`a baseline, its content not judged`) and no content check. A gate or plants
   job on the merge base is judged as before and is stale. jobs.tsv needed no new column: the tested record already
