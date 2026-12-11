@@ -1,4 +1,4 @@
-# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green, handed back; final-build timing owed)
+# MEMSET-WINDOWS: per-class rep stosb bounds (leg 1: measured; leg 2: implemented, leg 3: gate+plants green; MEMSET-WINDOWS-2: DO NOT LAND until the final-build timing)
 
 Branch `task/memset-windows`. Probe: `tools/probe/rep_window.{c,sh}`, `rep_window_table.py` (lab-only; c0 = cold
 copy placement added in leg 2, not yet run). Tables: `handoff/memset-windows/{ivybridge,skylakesp}.tab`. Hosts:
@@ -33,7 +33,18 @@ Booking 195 on mei cancelled (releases first). Hand back; timing runs after the 
   bulk_kernel_choice_follows_the_cpu_flags at the default start, "fill 1280", before the msg:2560 row). Results in
   handoff/MEMSET-WINDOWS-plants.txt. Report: handoff/reports/MEMSET-WINDOWS.json.
 
+## Done (MEMSET-WINDOWS-2, 12-11): hand-back DO NOT LAND (coordinator note 05:13Z: releases first, no bookings)
+* The train-owned view plan/07-decisions/s04-byte-arrays-and-strings.md matches next (restored at ab111367c; the
+  amendment lives in records/decisions/D-4/D-4.14.toml).
+* shiki memset-windows-2-check on tree ab111367c: `cargo xtask clippy` and `cargo xtask static` ok, rc=0.
+* No code change and no timing in this leg. Flag #10680 (info): the Skylake-SP sweep the note names is already
+  done (leg 1, skylakesp.tab). Cold c16 vec/rep is 0.55-0.67 at every size from 1 KiB to 8 MiB. Hot a0/a16: vec
+  wins at 1,024-2,560 and 36 KiB-1 MiB. u7 at 36-64 KiB: median 0.70-0.76 but p90 1.06-1.13 (counted as a tie).
+  So the Skylake-SP change meets the #10601 rule on these tables. What is still owed is timing the final build.
+
 ## Exact next step (a later story or leg): the final-build timing below, on booked hosts after the snapshots
+Then rebase or merge onto next if the brief names it, rerun the direct gate and plants, and hand back COMPLETE if
+the timing passes.
 
 ## Timing still owed (after the snapshots, a quiet booked mei, then kotori)
 1. On shiki build rep_window statically against base (origin/next) and this head (recipe in rep_window.c header),
