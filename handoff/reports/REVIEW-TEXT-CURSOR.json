@@ -4,13 +4,9 @@
   "branch": "task/review-text-cursor",
   "head": null,
   "jobs": [],
-  "rulings": [
-    {
-      "item": "TEXT-CURSOR landing bar: every T=0 row no worse than next with no per-function path (coordinator 03:21Z/05:55Z) vs owner 12-09T05:53Z (a regression may land when another story is known to fix it) and the design analysis section 10 (strtol +67 accepted until its adopter closes it); residual +23..+76 instr on 9 rows, 3 of them bench rows",
-      "recommendation": "stop rule for TEXT-CURSOR-3: after the seek hook and the digit-loop step, land if wl_kits real-workload rows are not slower; each residual T=0 row becomes a cost entry owned by PERF-NUM-PARSE-CURSOR, PERF-SPAN-CURSOR or PERF-WIDE-CURSOR with an owe on landing; no TEXT-CURSOR-4 for T=0 alone"
-    }
-  ],
+  "rulings": [],
   "informational": [
+    "Stop rule for TEXT-CURSOR-3 accepted by the coordinator under the owner's 12-09 known-fix rule (#10753, 06:58Z): stop rule for TEXT-CURSOR-3: after the seek hook and the digit-loop step, land if wl_kits real-workload rows are not slower; each residual T=0 row becomes a cost entry owned by PERF-NUM-PARSE-CURSOR, PERF-SPAN-CURSOR or PERF-WIDE-CURSOR with an owe on landing; no TEXT-CURSOR-4 for T=0 alone",
     "Tripwire premise: 'no measured gain in runs.impact' means none landed; both members' reports carry measured gains (wcscmp T=4000 40059->93, wcschr 24068->104, wcstol 20278->290, wcslen_4000 20035->2356), skipped because superseded (#10281). Suggest the message say 'measured, not landed: N'",
     "Tripwire cost excludes the live run: $30.46 at 05:53Z (2 runs, 5.8 h) and at 06:53Z (3 runs, 6.8 h)",
     "One of the 2 continuations was host-driven: run 2's build host returned to Aqours mid-run (05:44Z notes); its only failed job was the host's user-namespace refusal",

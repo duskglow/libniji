@@ -23,7 +23,7 @@ None made here. The recommendations wait for the coordinator and the owner:
 
 ## Open questions
 
-- Owner ruling on the landing bar (RULING NEEDED in the hand-back).
+- The landing bar: settled by the coordinator under the owner's 12-09 rule (#10753); no owner ruling needed.
 - Whether startup_kinstr_c +2.2% lies within that row's spread (9% head spread seen in #10592).
 
 ## What not to redo
@@ -33,4 +33,6 @@ The member logs, reports and handoff numbers are summarised in the review's sect
 
 ## Exact next step
 
-Coordinator: answer flag #10753 with a note to TEXT-CURSOR-3 (the stop rule); bring the RULING to the owner.
+Done by the coordinator at 06:58Z: stop rule accepted under the owner's 12-09 rule (#10753) and sent to
+TEXT-CURSOR-3. Left: the wl_kits judgement at its landing, and the two ops fixes (tripwire wording,
+drafter tags) if the coordinator briefs them.

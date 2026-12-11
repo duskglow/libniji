@@ -9,6 +9,9 @@ converging. What blocks landing is an acceptance bar the chain may not be able t
 the owner's own regression rule and stricter than the theme's design table, and nothing says when to stop trying.
 Recommendation: **continue with a named change** (section 5).
 
+**Outcome during the review:** the coordinator accepted the stop rule (5.1) under the owner's 12-09 rule
+(flag #10753, 06:58Z) and told TEXT-CURSOR-3. Items 5.2-5.5 remain recommendations.
+
 ## 1. The premise, checked
 
 | Tripwire says | What the data says |
