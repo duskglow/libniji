@@ -26,10 +26,10 @@ its change too).
 
 ## Jobs (keke) on the final head
 
-* `static-data-bin-room-2-gate3`: `affected --run`, base origin/next (275 targets, 165 conformance programs, 1 lib).
-* `static-data-bin-room-2-plants`: handoff/STATIC-DATA-BIN-ROOM-2-plants.txt, 6 plants (4 guard, 2 behavioural on
+* `static-data-bin-room-2-gate4` (gate3 on f29310b1f superseded: 3 products failures, fixed in e002402f8): `affected --run`, base origin/next (275 targets, 165 conformance programs, 1 lib).
+* `static-data-bin-room-2-plants2` (plants on f29310b1f: 6 of 6 CAUGHT): handoff/STATIC-DATA-BIN-ROOM-2-plants.txt, 6 plants (4 guard, 2 behavioural on
   conformance s18_fork_reset).
-* `static-data-bin-room-2-counts`: after the gate: `cargo xtask so` + `init_data_clusters_hold_at_every_text_phase`,
+* `static-data-bin-room-2-counts2`: after the gate: `cargo xtask so` + `init_data_clusters_hold_at_every_text_phase`,
   fast then release (`NIJI_FULL_PROFILE=1`); logs ~/work/STATIC-DATA-BIN-ROOM-2/{so,clusters}-{fast,release}.log.
 
 ## Numbers
@@ -49,4 +49,4 @@ Raising the bin's page count; declaring strcmp_rescans into `.data1`; the `.bss`
 
 ## Exact next step
 
-Read the three jobs; fix what the gate or plants name; record the counts' after-numbers here and in the report.
+Read gate4, plants2, counts2 (counts2 waits for gate4); fix what the gate or plants name; record the counts' after-numbers here and in the report.
