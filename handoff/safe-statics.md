@@ -40,20 +40,15 @@ reads libniji's objects only.
   If it lands with `safe`, the static reader fails it ("names a symbol no object defines"), and so does `so`
   ("absolute symbol").
 
-## State and next step (refresh leg 2)
+## State (end of refresh leg 2: hand-back)
 
-- Code is final at 1da5039bf. The later commits touch only `handoff/`.
-- Gate `shiki:safe-static-check-gate` (direct tier; xtask changes are the train's FULL) was started on 1da5039bf and
-  was still running at the refresh. Clippy, K5 and `test -p niji` were already ok.
-- Plants run `safe-static-check-plants` on 1da5039bf: 5 caught; `defsym-marker-safe` and `size-mismatch` came back
-  WARN-NO-MSG because their mutants did not compile (the `so` reader still caught `label-marker-safe` in the
-  product build). Both plants are rewritten in a31a29c87. `safe-static-check-plants3` was started by mistake on
-  the unsynced tree, because the sync reported BUSY while the gate ran, and was killed. Do not use its results.
-- Earlier labels `SAFE-STATIC-CHECK-gate` and `SAFE-STATIC-CHECK-plants` were refused by jobrun (upper-case
-  labels).
-- Next: `~/bin/jobwait safe-static-check-gate` on shiki. Then sync the head
-  (`sync_role.sh --story SAFE-STATIC-CHECK --base origin/next <worktree> shiki sh5`), run plants
-  `safe-static-check-plants4` with `--dir /mnt/zram/claude/SAFE-STATIC-CHECK/plants-4`, and then
-  `cargo xtask precheck --jobs safe-static-check-gate,safe-static-check-plants4 --head <sha>`. Fill `head` in
-  `handoff/reports/SAFE-STATIC-CHECK.json`, push, run `ops handback-check`, and hand back COMPLETE with JOBS:
-  safe-static-check-gate, safe-static-check-plants4.
+- Code is final at 1da5039bf. Later commits touch only `handoff/`: the plants file (a31a29c87, 252562cf2) and these notes.
+- Gate `shiki:safe-static-check-gate` (direct tier) on 1da5039bf: rc 0, `affected: ok`. Its one WARN is a near-edge
+  COUNT row this branch does not touch (`init_short_programs_stay_within_their_page_fault_bounds`, 345 of 345).
+- Plants `shiki:safe-static-check-plants5` on 252562cf2: 7 CAUGHT, 0 SURVIVED, 0 WARN. Earlier plants runs are
+  superseded: plants4 had `defsym-marker-safe` WARN-NO-MSG because the mutant line ended in a trailing `//` comment,
+  and the reader requires a declaration line to end in `;` ("must fit on one line"). 252562cf2 drops that comment.
+  The plant is caught by the `so` hook in the plants' product build, with the same message the static reader gives.
+- Labels `SAFE-STATIC-CHECK-gate`/`-plants` (refused: upper case) and `safe-static-check-plants3` (unsynced tree,
+  killed) are not evidence.
+- Next: none. Hand-back COMPLETE with JOBS: safe-static-check-gate, safe-static-check-plants5.
