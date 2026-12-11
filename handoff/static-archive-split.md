@@ -1,7 +1,23 @@
-# STATIC-ARCHIVE-SPLIT handoff (leg 3)
+# STATIC-ARCHIVE-SPLIT handoff (leg 4, STATIC-ARCHIVE-SPLIT-2)
 
-Branch `task/static-archive-split` (stacked on `task/xtask-split-5`; sync with `--base origin/task/xtask-split-5`).
-Role mei, role s3. Base: merge base 3bda6a11e. Leg-1/2 scratch scripts in the role host's `work/static-archive-split/`.
+Branch `task/static-archive-split-2` (origin/next merged at 8504ae853, which carries XTASK-SPLIT-6; sync with
+`--base origin/next`). Role shiki sh3; kit counts on mei in `~/w/sas2-cnt` (no validation trees on shiki). Job
+scripts in `work/STATIC-ARCHIVE-SPLIT-2/` on both hosts (`sizes.sh`, `basebuild.sh`, `basehot.sh` on shiki,
+`kitcounts.sh` on mei).
+
+## Leg 4 (review CR-STATIC-ARCHIVE-SPLIT-R1)
+
+- Blocking 1 fixed: `member()` maps an `SHF_LINK_ORDER` section's `sh_link` to its section's index in the member
+  (error if outside it); `verify()` compares the mapped link. Fixture: `.rodata.meta.fb` (`"ao"`, linked to fb).
+- Blocking 2 fixed: fixture `.rodata.str1.1` holds a duplicate the link editor removes, so "xyz" moves 8 -> 4;
+  `msg` reaches it by section symbol + 8 (`.reloc`) from another unit; the static-link test's `_start` exits 1 unless
+  `msg` points at "xyz" (an independent check of the merge model, which `verify` shares with the splitter).
+- Note 3 fixed: both sides of `verify()` canonicalise a reference to `Ref` = (place, addend), a mergeable section's
+  place by offset, so a same-member reference with a nonzero addend (fixture: COMDAT group `gm`) passes.
+- Note 4 fixed: D-X.242 says libc.so.6's windows stay and the order inside them changes.
+- Plants `handoff/STATIC-ARCHIVE-SPLIT-2.plants` (5, all caught: `-plants.txt`).
+- Not done (out of this leg's scope): review notes 1 (the step's loops scale units x object; not timed) and 2 (one
+  shared xtask ELF reader): separate stories if wanted.
 
 ## Decisions in force (D-X.242)
 
@@ -24,12 +40,34 @@ Role mei, role s3. Base: merge base 3bda6a11e. Leg-1/2 scratch scripts in the ro
 - Legs 1-2: splitter, checks, alias rules, cluster (see D-X.242). Leg 3: the three fixes above, clippy fixes in
   arsplit.rs, plants file `handoff/STATIC-ARCHIVE-SPLIT.plants` (8 plants), release note, design flag #11157 sent
   (archive-order premise of design L1 is false for GNU ld).
+- Leg 4 jobs (shiki unless noted), code head c09fe6856 (later commits: handoff only): gate1 green (direct tier),
+  plants2 5/5 caught, precheck green. basebuild2 (BASE release static products in the kit cache), basehot (BASE fast
+  hot_text_products with counts shown) and basehot-rel (BASE release) are done: logs `~/logs/static-archive-split-2-*`.
 
-## Open / next step
+## Open / next step (leg 5)
 
-- Jobs on the final head (see the hand-back's JOBS): static-archive-split-gate6, -plants6 (8 plants), -counts6 = one script job (role host `work/static-archive-split/counts-sizes.sh`): wl_count over all 30 kit workloads (its release build is the §9 `NIJI_FULL_PROFILE=1 cargo xtask so` check), then the sizes table (BASE default, BASE `--gc-sections`, NEW, ratio) and empty/probe start-up faults. The job exits with wl_count's rc: read the sizes table in its log (a missing row is a failed link).
-- Bar for the sizes table: NEW within 2 % of BASE `--gc-sections`; start-up faults no worse; no counts row worse.
-- Developer-flow §9 start-up checks (`cargo xtask test`; `NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1
-  cargo xtask nextest --test hot_text_products`) `cargo xtask test` and the release `nextest --test hot_text_products` not run (the fast hot_text_products ran in the gate).
-- Gate WARN lines (not failures) of hot_text_products show fault COUNTs above their bounds' headroom (e.g.
-  coreutils-shaped 1283 of 1154 in 1/1000); compare with the base before reading them as this story's cost.
+1. **BLOCKER (startup2 = `cargo xtask test` on the code head): 35 failures.** Most are `s22_cancel` (conformance
+   binary SIGSEGV, status 139: `reader()` calls address 0 where `__pthread_unwind_next` should be; that binary has no
+   `__pthread_unwind_next` symbol). Also `forced_unwind_products::static_programs_unwind_with_the_unwinder_they_link`
+   (static `plain.niji` SIGSEGV) and `noproc_products::noproc_equals_the_reference` (get_nprocs line counts; maybe
+   host). No other branch's log on shiki shows these, so treat them as this story's until shown otherwise.
+   Evidence so far: the `s22_cancel` binary was built 21:19 (in the first §9 job, which `gate 16G` killed for memory).
+   Relinking the same source against the current fast products, both with `scripts/niji-cc` and with the harness's
+   line (`cc -std=c17 -O1 -static -nostdlib -fno-builtin -Wl,--gc-sections`, crt1, libc.a), extracts c-s7292.o and
+   RUNS (exit 0). So either that cached binary is stale, or the failure depends on the products at that moment.
+   Job `static-archive-split-2-unwind-recheck` (shiki) removes the cached s22_cancel and reruns
+   forced_unwind_products, s22_threads_clauses and noproc_products: read it first. If forced unwind still crashes,
+   gdb the static `plain.niji` (libniji only). Suspects: the `.eh_frame` split (CIE copies, personality and LSDA
+   references through proxies) or `_Unwind_ForcedUnwind` (only weakly referenced by niji-unwinder.o; no member
+   defines it in the trace).
+2. Then rerun section 9 in ONE job with `~/bin/gate 32G` (16G is too small for `cargo xtask test`): `cargo xtask
+   test && NIJI_FULL_PROFILE=1 cargo xtask so && NIJI_FULL_PROFILE=1 cargo xtask nextest --test hot_text_products
+   --no-capture`, then `work/STATIC-ARCHIVE-SPLIT-2/sizes.sh 8504ae8532e2d21da1d6025251638e7074be8f75 ~/w/sh3`
+   (needs sh3's release build; empty/probe/hello/sortl/fmt sizes, faults, instructions; exits 1 past 2 %).
+3. Mei job `static-archive-split-2-kitcounts` (started from `~/w/sas2-cnt`, synced at 717c3fc2d = same code):
+   WL_LINK=static wl_count over the 30 workloads, checks every kit binary is static, kit sizes table vs BASE
+   `--gc-sections`, `--version` faults. Read its tail; it exits 1 on a size row over 2 %.
+4. hot_text_products WARN (#11202), fast profile, BASE (basehot) vs NEW (gate1), same host: startup-only 10 vs 10
+   faults (the WARN is the glibc reference reading 28 vs 29: not this story); first localtime_r (and + mktime) 34 vs
+   36 faults, reference 31 both: **+2 faults, this story's**. Compare the release numbers (basehot-rel vs item 2)
+   before calling it a cost; the release run is the bound.
