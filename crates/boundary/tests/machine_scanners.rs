@@ -2059,7 +2059,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         // or 64 KiB + 1, less 257), 0 without the AVX2 build or below a 258-byte window start.
         let span = niji_boundary::cpu::move_span;
         assert_eq!(span(true, (usize::MAX, 0)), 65_280);
-        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4608 - 257);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4096 - 257);
         assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_NARROW), 16_384 - 257);
         assert_eq!(span(true, (258, 65_537)), 1);
         assert_eq!(span(true, (257, 65_537)), 0);
@@ -2105,6 +2105,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
     // D-4.14 (MEMSET-WINDOWS): the `memset` window per CPU class. Skylake-SP's class (ERMS, AVX2,
     // AVX-512F, no FSRM) starts `rep stosb` at 2,560 with the vector gap 36,864..1,048,577; every
     // other class 1,280 with none; a tunable threshold gives its own start and no gap.
+    use niji::config::Tunables;
     use niji_boundary::cpu::{fill_window, FillWindow, FILL_AVX512_NO_FSRM, FILL_DEFAULT};
     assert_eq!(FILL_AVX512_NO_FSRM, FillWindow { from: 2560, gap: (36_864, 1_048_577) });
     assert_eq!(FILL_DEFAULT, FillWindow { from: 1280, gap: (usize::MAX, 0) });

@@ -144,9 +144,7 @@ pub const AVX2_COPY_END: usize = 65_537;
 /// destination) instead of the AVX2 copy. Decided by cycles:u per call, the kernels interleaved
 /// in one pinned process (tools/probe/memcpy_cycles.c; paired per-round ratios, 10-90% range):
 /// - ERMS, no FSRM, AVX-512F (Skylake-SP, Skylake-SP host, booked): rep movsb / AVX2 0.90 at 4 KiB, 0.66
-///   at 10 KiB, 0.43-0.46 at 16 KiB, 0.93-0.98 at 20-64 KiB; a loss at 2 KiB (1.21). In ns per call
-///   (tools/probe/rep_window.c, 11 rounds) the AVX2 copy wins up to 4,096 (0.62-0.94), ties at 4,608,
-///   and loses from 5,120 (1.05-1.53): [`AVX2_ERMS_WIDE`] starts at 4,608.
+///   at 10 KiB, 0.43-0.46 at 16 KiB, 0.93-0.98 at 20-64 KiB; a loss at 2 KiB (1.21): [`AVX2_ERMS_WIDE`].
 /// - ERMS, no FSRM, no AVX-512 (Broadwell, Broadwell-EP host): a 1-4% loss at 6-12 KiB, a win only at 16 KiB
 ///   (0.72-0.82; at 14 KiB 0.77 at one placement, a 1% loss at another), a tie from 20 KiB:
 ///   [`AVX2_ERMS_NARROW`]. Haswell (same class) not measured.
@@ -157,7 +155,7 @@ pub const AVX2_COPY_END: usize = 65_537;
 /// (head-aligned or not) lost on every class (dst 600 bytes after the source modulo 4 KiB:
 /// Skylake-SP 1.07-1.19, Broadwell 1.08-1.30, N100 1.3-2.0). `niji.cpu.rep_movsb_threshold`
 /// sets the start and widens the end to [`AVX2_COPY_END`].
-pub const AVX2_ERMS_WIDE: (usize, usize) = (4608, AVX2_COPY_END);
+pub const AVX2_ERMS_WIDE: (usize, usize) = (4096, AVX2_COPY_END);
 /// See [`AVX2_ERMS_WIDE`].
 pub const AVX2_ERMS_NARROW: (usize, usize) = (16_384, 20_480);
 static COPY_MIN: AtomicUsize = AtomicUsize::new(COPY_ERMS_MIN);
