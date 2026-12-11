@@ -630,3 +630,12 @@ text = '^=== MINT fail=0 internal_rows_differing_from_stock=N changed_from_previ
 serial = '^2026-12-10\.2$'
 reason = "changed_from_previous counts the rows that differ from the previous snapshot's; at 2026-12-10.1 it was 5 (the asprintf row in five link modes, A-65), at 2026-12-10.2 no row changed, so 0; fail=0 at both"
 ref = "RELEASE-SNAPSHOT-1210B"
+
+[[allow]]
+id = "A-71"
+steps = '^y13$'
+change = "added|removed"
+text = '^=== the loader.s debug file: /usr/lib/debug/\.build-id/XX/<sha>\.debug \((603360|624584) bytes\); debug files installed: 26$'
+serial = '^2026-12-11\.1$'
+reason = "the loader's debug file 603360 -> 624584 bytes (26 debug files installed, unchanged): ld.so changed between the two heads (the root's ld-linux-x86-64.so.2 sha256 5f23dc4e... at 2026-12-10.2, 243b05f2... at 2026-12-11.1; crates/ld, crates/boundary/src/ld and crates/rt, which is linked into ld.so, changed with LD-ELF-VIEW-ONCE-2, HEAP-RELEASE-EMPTY-3, DYN-START-INSTR-PROFILE, DYN-START-FAULTS-LOADER, CLIPPY-MSRV-195-3 and AS-CHUNKS-ADOPT-2), so its debug file changes size, as A-17/A-21/A-40/A-68"
+ref = "RELEASE-SNAPSHOT-1211A"
