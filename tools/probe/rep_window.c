@@ -8,7 +8,7 @@
  * Usage: rep_window set|copy. Output lines: <mode> <place> <size> <ns per call> (best of 7 batches).
  * Places, set: a0 (64-byte aligned), a16 (16 mod 64: a malloc block), u7 (+7), all cache-hot (the same buffer
  * every call); c16 (16 mod 64, cold: see below). Copy: a0 (source and destination
- * agree modulo 64, the placement the rep movsb window takes). */
+ * agree modulo 64, the placement the rep movsb window takes; c0: the same, both cold, walking 64 MiB). */
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -49,11 +49,14 @@ int main(int argc, char **argv) {
     memset(c, 1, cold + (8u << 20) + 4096);
     static const char *const set_places[] = {"a0", "a16", "u7", "c16"};
     static const unsigned set_off[] = {0, 16, 7, 16};
-    unsigned places = copy ? 1 : 4;
+    /* c0 (copy): cold source and destination, both 64-byte aligned, walking the two halves of the 64 MiB region. */
+    static const char *const copy_places[] = {"a0", "c0"};
+    unsigned places = copy ? 2 : 4;
     for (unsigned pl = 0; pl < places; pl++) {
         for (unsigned i = 0; i < count; i++) {
             size_t n = sizes[i];
             char *d = copy ? b + 2048 : b + set_off[pl];
+            const char *s = a;
             size_t step = (n + 63) & ~(size_t)63, pos = 0;
             long iters = (long)(((size_t)8 << 20) / n);
             if (iters < 4) iters = 4;
@@ -61,17 +64,21 @@ int main(int argc, char **argv) {
             for (int r = 0; r < 7; r++) {
                 double t0 = now();
                 for (long k = 0; k < iters; k++) {
-                    if (pl == 3) {
+                    if (copy && pl == 1) {
+                        d = c + pos;
+                        s = c + cold / 2 + pos;
+                        pos = pos + step >= cold / 2 ? 0 : pos + step;
+                    } else if (pl == 3) {
                         d = c + pos + set_off[pl];
                         pos = pos + step >= cold ? 0 : pos + step;
                     }
-                    if (copy) f_cp(d, a, n); else f_st(d, (int)(k & 0xff), n);
+                    if (copy) f_cp(d, s, n); else f_st(d, (int)(k & 0xff), n);
                     __asm__ volatile("" ::: "memory");
                 }
                 double t = (now() - t0) / iters;
                 if (t < best) best = t;
             }
-            printf("%s %s %zu %.2f\n", copy ? "copy" : "set", copy ? "a0" : set_places[pl], n, best);
+            printf("%s %s %zu %.2f\n", copy ? "copy" : "set", copy ? copy_places[pl] : set_places[pl], n, best);
         }
     }
     return 0;

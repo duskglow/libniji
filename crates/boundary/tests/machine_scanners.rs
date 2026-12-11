@@ -2059,7 +2059,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         // or 64 KiB + 1, less 257), 0 without the AVX2 build or below a 258-byte window start.
         let span = niji_boundary::cpu::move_span;
         assert_eq!(span(true, (usize::MAX, 0)), 65_280);
-        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4096 - 257);
+        assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_WIDE), 4608 - 257);
         assert_eq!(span(true, niji_boundary::cpu::AVX2_ERMS_NARROW), 16_384 - 257);
         assert_eq!(span(true, (258, 65_537)), 1);
         assert_eq!(span(true, (257, 65_537)), 0);
@@ -2102,7 +2102,45 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
             selftest::set_kernel_avx2(false);
         }
     }
+    // D-4.14 (MEMSET-WINDOWS): the `memset` window per CPU class. Skylake-SP's class (ERMS, AVX2,
+    // AVX-512F, no FSRM) starts `rep stosb` at 2,560 with the vector gap 36,864..1,048,577; every
+    // other class 1,280 with none; a tunable threshold gives its own start and no gap.
+    use niji_boundary::cpu::{fill_window, FillWindow, FILL_AVX512_NO_FSRM, FILL_DEFAULT};
+    assert_eq!(FILL_AVX512_NO_FSRM, FillWindow { from: 2560, gap: (36_864, 1_048_577) });
+    assert_eq!(FILL_DEFAULT, FillWindow { from: 1280, gap: (usize::MAX, 0) });
+    assert_eq!(fill_window(true, false, true, true, None), FILL_AVX512_NO_FSRM);
+    for (erms, fsrm, avx2, avx512f) in [(true, true, true, true), (true, false, false, true), (true, false, true, false), (false, false, true, true)] {
+        assert_eq!(fill_window(erms, fsrm, avx2, avx512f, None), FILL_DEFAULT, "class {erms} {fsrm} {avx2} {avx512f}");
+    }
+    assert_eq!(fill_window(true, false, true, true, Some(4096)), FillWindow { from: 4096, gap: (usize::MAX, 0) }, "the tunable");
+    let w = FILL_AVX512_NO_FSRM;
+    for (n, rep) in [(2559usize, false), (2560, true), (36_863, true), (36_864, false), (1_048_576, false), (1_048_577, true), (usize::MAX, true)] {
+        assert_eq!(w.takes_erms(n), rep, "skylake-sp window {n}");
+        assert_eq!(FILL_DEFAULT.takes_erms(n), n >= 1280, "default window {n}");
+    }
+    // The live window is the class's, and the kernel choice and the `memset` entry follow it: with
+    // the AVX2 flag off the entry's vector path reaches `hot::fill_large` (counted for a watched
+    // destination), its `rep stosb` path never does (64-byte aligned d).
+    let f = niji_boundary::cpu::features_cached();
     niji_boundary::cpu::init();
+    assert_eq!(niji_boundary::cpu::fill_window_now(), fill_window(f.erms(), f.fsrm(), niji_boundary::cpu::avx2_wanted(&f, &Tunables::default()), f.avx512f(), None), "the class fill_window");
+    selftest::set_erms(true);
+    selftest::set_kernel_avx2(false);
+    selftest::set_fill_window(w);
+    let mut buf = vec![0u8; (1 << 20) + 128];
+    let d = buf.as_mut_ptr().addr().next_multiple_of(64);
+    for (n, rep) in [(1279usize, false), (2559, false), (2560, true), (32_768, true), (36_863, true), (36_864, false), (1_048_576, false), (1_048_577, true)] {
+        assert_eq!(selftest::bulk_fill_kernel(n), if rep { "erms" } else { "sse2" }, "fill {n}, skylake-sp window");
+        selftest::watch_fill_large(d);
+        s::memset(d as *mut c_void, 0x3C, n);
+        assert_eq!(selftest::fill_large_hits(), usize::from(!rep), "memset entry {n}, skylake-sp window");
+        assert!(buf[d - buf.as_ptr().addr()..][..n].iter().all(|&b| b == 0x3C), "memset {n}");
+    }
+    selftest::watch_fill_large(0);
+    // The decision writes the class window whatever window was in force.
+    selftest::set_fill_window(FillWindow { from: 3000, gap: (5000, 6000) });
+    niji_boundary::cpu::init();
+    assert_eq!(niji_boundary::cpu::fill_window_now(), fill_window(f.erms(), f.fsrm(), niji_boundary::cpu::avx2_wanted(&f, &Tunables::default()), f.avx512f(), None), "init restores the class fill_window");
 }
 
 #[test]

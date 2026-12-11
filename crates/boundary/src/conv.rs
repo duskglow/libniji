@@ -510,7 +510,7 @@ pub(crate) fn copy_out(src: &[u8], out: &mut [u8]) -> usize {
 /// starts aligned: measured on Haswell (Haswell-EP host), 4 KiB at 16 bytes past a boundary took 86 ns
 /// against 42 aligned (glibc: 82 there).
 pub fn fill(dst: &mut [u8], v: u8) {
-    if dst.len() >= crate::cpu::fill_erms_min() && crate::cpu::erms() {
+    if crate::cpu::fill_window_now().takes_erms(dst.len()) && crate::cpu::erms() {
         let head = dst.as_ptr().addr().wrapping_neg() & 63;
         let (lead, rest) = dst.split_at_mut(head.min(dst.len()));
         bytes::fill(lead, v);

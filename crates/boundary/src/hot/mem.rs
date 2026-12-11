@@ -453,9 +453,13 @@ unsafe fn move_checked(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_voi
 #[allow(unsafe_code)]
 #[inline(never)]
 unsafe fn fill_large(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
+    #[cfg(feature = "selftest")]
+    if d.addr() == crate::selftest::FILL_WATCH.load(core::sync::atomic::Ordering::SeqCst) {
+        crate::selftest::FILL_HITS.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+    }
     // The flags as decided (both false before the startup decision: the checked path, which
     // decides them).
-    match bulk_fill(n, crate::dispatch::avx2(), crate::cpu::erms_decided(), crate::cpu::fill_erms_min()) {
+    match bulk_fill(n, crate::dispatch::avx2(), crate::cpu::erms_decided(), crate::cpu::fill_window_now) {
         // UNSAFE(hot-kernel) SAFETY: the function's contract, SMALL_MAX < n (`bulk_fill`).
         #[allow(unsafe_code)]
         Bulk::Erms => unsafe { fill_rep(d, c, n) },
@@ -639,14 +643,14 @@ pub(crate) fn avx2_erms(d: usize, s: usize, n: usize) -> bool {
     n >= crate::cpu::avx2_erms_from() && n < crate::cpu::avx2_erms_to() && d.wrapping_sub(s) & 63 == 0 && d.wrapping_sub(s) >= n && s.wrapping_sub(d) >= n
 }
 
-/// The kernel for a `memset` of `n` bytes: from 129 bytes, `rep stosb` from its threshold on
-/// ERMS CPUs (MEM-BULK), otherwise the AVX2 fill when it may run (MEM-FALLBACK); else the
+/// The kernel for a `memset` of `n` bytes: from 129 bytes, `rep stosb` in the class window on
+/// ERMS CPUs (MEM-BULK; `window` is read only then), otherwise the AVX2 fill when it may run (MEM-FALLBACK); else the
 /// checked path.
 #[inline(always)]
-pub(crate) fn bulk_fill(n: usize, avx2: bool, erms: bool, erms_min: usize) -> Bulk {
+pub(crate) fn bulk_fill(n: usize, avx2: bool, erms: bool, window: impl FnOnce() -> crate::cpu::FillWindow) -> Bulk {
     if n <= SMALL_MAX {
         Bulk::Checked
-    } else if erms && n >= erms_min {
+    } else if erms && window().takes_erms(n) {
         Bulk::Erms
     } else if avx2 {
         Bulk::Avx2

@@ -437,18 +437,24 @@ __mempcpy:
 /* MEMSET-4K-3: above 256 the kernel choice here, as `hot::bulk_fill` makes it: from the `rep stosb`
  * word (`niji_machine_fill_erms_from`, at least 257; usize::MAX without ERMS or before the
  * startup decision) `rep stosb` from d when d is 64-byte aligned, else the first 64 bytes
- * unaligned and `rep stosb` from the first 64-byte boundary above d; else with the AVX2 flag the AVX2 fill; a NULL d and every
+ * unaligned and `rep stosb` from the first 64-byte boundary above d, except the class's vector gap
+ * (`niji_machine_fill_gap_from` <= n < `_to`, `cpu::FillWindow`); else with the AVX2 flag the AVX2 fill; a NULL d and every
  * other case `hot::fill_large`. Sizes below 129 (folding off) fail both size tests. */
 .Lset_out\@:
 	cmpq niji_machine_fill_erms_from+\bias(%rip), %rdx
-	jae .Lset_erms\@
+	jae .Lset_window\@
 	cmpq $256, %rdx
 	jbe .Lset_rest\@
+.Lset_vector\@:
 	testq %rdi, %rdi
 	jz niji_hot_fill_large+\bias
 	cmpb $0, niji_machine_avx2+\bias(%rip)
 	je niji_hot_fill_large+\bias
 	jmp niji_machine_fill_avx2_entry+\bias
+/* The vector gap: one fused compare on the `rep stosb` path while the class has none (from = usize::MAX). */
+.Lset_window\@:
+	cmpq niji_machine_fill_gap_from+\bias(%rip), %rdx
+	jae .Lset_gap\@
 /* MEMSET-4K-4: a 64-byte-aligned d (NULL included) takes `rep stosb` over all n from d: the head
  * stores and the alignment below would only end at the boundary `rep stosb` starts from anyway.
  * An unaligned d is not NULL, so the alignment test stands in for the NULL test on that path. */
@@ -480,6 +486,10 @@ __mempcpy:
 	rep stosb
 	movq %rdx, %rax
 	ret
+.Lset_gap\@:
+	cmpq niji_machine_fill_gap_to+\bias(%rip), %rdx
+	jb .Lset_vector\@
+	jmp .Lset_erms\@
 .Lset_rest\@:
 	jmp niji_hot_fill_rest+\bias
 	.endm
@@ -1779,12 +1789,28 @@ niji_machine_set_mid:
  * its NULL tests. min(the `rep movsb` window's start, AVX2_COPY_END) - 257 while the AVX2 flag is
  * set, else 0; written only by the Rust side (`ffi::niji_machine_move_span` names the writers:
  * dropped before the AVX2 flag goes off, raised after it is set). Read by the calls and written only by the startup decisions, as
- * the two words above, so it shares their line; the padding completes it. */
+ * the two words above, so it shares their line. */
 	.globl niji_machine_move_span
 	.hidden niji_machine_move_span
 	.type niji_machine_move_span, @object
 niji_machine_move_span:
-	.zero 48
+	.zero 8
 	.size niji_machine_move_span, 8
+/* The `memset` entry's vector gap (`ffi::niji_machine_fill_gap_from`/`_to`, `cpu::FillWindow`): sizes
+ * at or above the `rep stosb` word with from <= n < to take the vector fill. usize::MAX and 0 (no gap)
+ * until the startup decision. Read and written as the words above, so they share their line; the
+ * padding completes it. */
+	.globl niji_machine_fill_gap_from
+	.hidden niji_machine_fill_gap_from
+	.type niji_machine_fill_gap_from, @object
+niji_machine_fill_gap_from:
+	.quad -1
+	.size niji_machine_fill_gap_from, 8
+	.globl niji_machine_fill_gap_to
+	.hidden niji_machine_fill_gap_to
+	.type niji_machine_fill_gap_to, @object
+niji_machine_fill_gap_to:
+	.zero 24
+	.size niji_machine_fill_gap_to, 8
 
 	.section .note.GNU-stack,"",@progbits

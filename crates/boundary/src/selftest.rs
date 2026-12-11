@@ -1110,7 +1110,30 @@ pub fn bulk_move_kernel(dst: usize, src: usize, n: usize) -> &'static str {
 /// [`bulk_move_kernel`].
 pub fn bulk_fill_kernel(n: usize) -> &'static str {
     crate::cpu::ready();
-    bulk_name(crate::hot::bulk_fill(n, crate::dispatch::avx2(), crate::cpu::erms(), crate::cpu::fill_erms_min()))
+    bulk_name(crate::hot::bulk_fill(n, crate::dispatch::avx2(), crate::cpu::erms(), crate::cpu::fill_window_now))
+}
+
+/// The destination whose `hot::fill_large` calls [`fill_large_hits`] counts (0: none).
+pub(crate) static FILL_WATCH: AtomicUsize = AtomicUsize::new(0);
+/// See [`FILL_WATCH`].
+pub(crate) static FILL_HITS: AtomicUsize = AtomicUsize::new(0);
+
+/// Watch `d`: from now, count the `hot::fill_large` calls made for it (the `memset` entry's
+/// vector path reaches it with the AVX2 flag off; its `rep stosb` path never does).
+pub fn watch_fill_large(d: usize) {
+    FILL_HITS.store(0, Ordering::SeqCst);
+    FILL_WATCH.store(d, Ordering::SeqCst);
+}
+
+/// The `hot::fill_large` calls for the watched destination since [`watch_fill_large`].
+pub fn fill_large_hits() -> usize {
+    FILL_HITS.load(Ordering::SeqCst)
+}
+
+/// Force the `memset` window ([`crate::cpu::FillWindow`]) and the entry's words; `crate::cpu::init`
+/// restores the decision.
+pub fn set_fill_window(w: crate::cpu::FillWindow) {
+    crate::cpu::force_fill_window(w);
 }
 
 /// The library's internal copy (`niji_internal_memcpy`/`_memmove`, D-X.15) through an opaque

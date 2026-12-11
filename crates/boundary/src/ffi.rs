@@ -402,6 +402,13 @@ unsafe extern "C" {
     /// the entry itself. `usize::MAX` until the startup decision; written only by
     /// `crate::cpu` (its proof obligation: never below 257, any value a correct fill).
     pub(crate) safe static niji_machine_fill_erms_from: core::sync::atomic::AtomicUsize;
+    /// The `memset` entry's vector gap (machine/fold.S, D-4.14 `cpu::FillWindow`): sizes at or
+    /// above the `rep stosb` word with `from <= n < to` take the vector fill instead (its NULL and
+    /// AVX2 tests). `usize::MAX` and 0 (no gap) until the startup decision; written only by
+    /// `crate::cpu`'s `set_fill_window` (proof obligation: none, any values are a correct fill).
+    pub(crate) safe static niji_machine_fill_gap_from: core::sync::atomic::AtomicUsize;
+    /// See [`niji_machine_fill_gap_from`].
+    pub(crate) safe static niji_machine_fill_gap_to: core::sync::atomic::AtomicUsize;
     /// The `memset` entry's 65-128 class word (machine/fold.S, PARITY-MEMSET-SMALL-AVX2): 128
     /// while NULL folding is on, else 0; sizes above the fold limit with `n <= word` take the
     /// 65-128 class. Written only by `crate::dispatch` (its proof obligation: never nonzero while
