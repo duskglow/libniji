@@ -14,8 +14,6 @@ crates/boundary/src/conv.rs	process_text	strz	SEED: in place before measure-site
 crates/boundary/src/conv.rs	regex_subject_z	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	session_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	text_at	strz_mut	INSTANCE: PERF-SPAN-CURSOR
-crates/boundary/src/conv.rs	text_at	wcsz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s01_startup.rs	__posix_getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt_long	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -57,21 +55,15 @@ crates/boundary/src/posix/s04_strings.rs	__strlcpy_chk	strz	SEED: in place befor
 crates/boundary/src/posix/s04_strings.rs	__strncat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strpbrk_c2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strpbrk_c3	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__strsep_g	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strspn_c1	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strspn_c2	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strspn_c3	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__strtok_r	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strverscmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strverscmp	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strxfrm_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcpcpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__wcscasecmp_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__wcscasecmp_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcscat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcscat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__wcscoll_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__wcscoll_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcscpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcslcat_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__wcslcpy_chk	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -112,45 +104,23 @@ crates/boundary/src/posix/s04_strings.rs	strncat	strz	SEED: in place before meas
 crates/boundary/src/posix/s04_strings.rs	strpbrk	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strpbrk	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strrchr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	strsep	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strspn	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strspn	strz	INSTANCE: PERF-SPAN-CURSOR
-crates/boundary/src/posix/s04_strings.rs	strtok	strz	INSTANCE: PERF-SPAN-CURSOR
-crates/boundary/src/posix/s04_strings.rs	strtok_r	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strverscmp	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strverscmp	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strxfrm	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	strxfrm_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcpcpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscasecmp	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscasecmp	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscasecmp_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscasecmp_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcscat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcscat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcschr	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcschrnul	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscmp	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcscmp	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcscoll	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcscoll	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcscoll_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscoll_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcscpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcscspn	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcscspn	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s04_strings.rs	wcsdup	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcslcat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcslcpy	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcslen	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsncat	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcspbrk	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcspbrk	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s04_strings.rs	wcsrchr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcsspn	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s04_strings.rs	wcsspn	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s04_strings.rs	wcsstr	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	wcstok	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcswcs	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	wcsxfrm_l	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -191,32 +161,10 @@ crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoul_l	strz	SEED: in place 
 crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoull_l	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	__isoc23_strtoumax	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoimax	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstol	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstol_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoll	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoll_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoul	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoul_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoull	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoull_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__isoc23_wcstoumax	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	__strtoul_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	__strtoul_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	__strtoull_internal	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	__strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstod_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstod_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstof_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstof_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstol_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstol_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoll_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoll_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoul_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoul_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoull_internal	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	__wcstoull_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	a64l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	atof	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	atoi	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -226,8 +174,6 @@ crates/boundary/src/posix/s08_numeric.rs	niji_strfromf128_bits	strz	SEED: in pla
 crates/boundary/src/posix/s08_numeric.rs	niji_strfroml_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	niji_strtof128_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	niji_strtold_bits	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s08_numeric.rs	niji_wcstof128_bits	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	niji_wcstold_bits	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strfromd	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s08_numeric.rs	strfromf32	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -244,30 +190,8 @@ crates/boundary/src/posix/s08_numeric.rs	strtoull	strz	INSTANCE: PERF-NUM-PARSE-
 crates/boundary/src/posix/s08_numeric.rs	strtoull_l	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtoumax	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	strtouq	strz	INSTANCE: PERF-NUM-PARSE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstod	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstod_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof32	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof32_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof32x	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof32x_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof64	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof64_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	wcstof_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstof_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoimax	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstol	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s08_numeric.rs	wcstol_group	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstol_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoll	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoll_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoq	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoul	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoul_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoull	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoull_l	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstoumax	wcsz	INSTANCE: PERF-WIDE-CURSOR
-crates/boundary/src/posix/s08_numeric.rs	wcstouq	wcsz	INSTANCE: PERF-WIDE-CURSOR
 crates/boundary/src/posix/s10_math_gen.rs	nan	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s10_math_gen.rs	nanf	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s10_math_gen.rs	nanf32	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

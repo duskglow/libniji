@@ -1825,8 +1825,17 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
         Layout::Ungrouped => std::path::PathBuf::new(),
         Layout::Traced => crate::hotlists::path("hot-text.list")?,
     };
+    lay_out_archive(root, archive, product, &list, layout)?;
+    let staged = tmp_name(out);
+    finish_staged(root, archive, product, out, &staged)
+}
+
+/// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
+/// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
+/// archive before grouping, with its own list ([`relayout_libc_so`]).
+fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout) -> Result<(), String> {
     // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
-    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, &list, &product.join("hot-work"), layout)?;
+    let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
@@ -1835,8 +1844,12 @@ fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &Path, layou
     println!("so: {relro} start-up relro sections in {} (at most {relro_bytes} bytes, from a {}-byte boundary)", crate::startup_ro::RELRO_SECTION, crate::startup_ro::PAGE);
     let edges = exclude_link_edges(archive)?;
     println!("so: {edges} link-edge words excluded from every link output (D-22.16)");
-    check_archive_elf(archive)?;
-    let staged = tmp_name(out);
+    check_archive_elf(archive)
+}
+
+/// The rest of [`finish_archive`]: `archive` (laid out) weakened into `staged` and published as `out`.
+fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged: &Path) -> Result<(usize, usize), String> {
+    let staged = staged.to_path_buf();
     let weak = weaken_archive(archive, &product.join("weaken"), &staged)?;
     // After the weakening pass, which rebuilds the product crate's objects.
     shared_personality_ref(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &staged, &product.join("personality-work"))?;
@@ -2090,6 +2103,36 @@ pub const LIBC_SO_STARTUP_RO: &str = ".startup_ro";
 fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/so.rs LIBC_SO_STARTUP_RO)", so.display()))
+}
+
+/// STATIC-ARCHIVE-NODEBUG (docs/plans/STATIC-LINK-PULL-DESIGN.md 1.3): strips the `.debug_*` sections of the
+/// archive's members. A static link copies them whole into each program though none is mapped. Symbols and
+/// allocated sections stay. Run after the utilities, which link the release archive, and only when this build
+/// wrote it; [`check_archive_nodebug`] checks the result.
+fn strip_archive_debug(archive: &Path) -> Result<(), String> {
+    let tmp = tmp_name(archive);
+    fs::copy(archive, &tmp).map_err(|e| format!("copy {}: {e}", archive.display()))?;
+    run(Command::new("strip").arg("--strip-debug").arg("--enable-deterministic-archives").arg(&tmp))?;
+    publish(&tmp, archive)
+}
+
+/// After-build check: no member of the shipped `libc.a` has a `.debug_*` section.
+fn check_archive_nodebug(archive: &Path) -> Result<(), String> {
+    let secs = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    if !secs.status.success() {
+        return Err(format!("readelf -SW {}: {}", archive.display(), String::from_utf8_lossy(&secs.stderr).trim()));
+    }
+    archive_debug_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+/// The check of [`strip_archive_debug`] on `readelf -SW` text of the archive: no member has a `.debug_*` section.
+pub fn archive_debug_errors(readelf: &str) -> Result<(), String> {
+    let n = readelf
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().next())
+        .filter(|n| n.starts_with(".debug_") || n.starts_with(".zdebug_"))
+        .count();
+    if n == 0 { Ok(()) } else { Err(format!("{n} debug sections in the archive's members (a static link copies them whole into every program)")) }
 }
 
 /// The check of [`check_debug_reader_rodata`] on `readelf -SW` text.
@@ -2649,6 +2692,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
 
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     // SO-MUTANT-PRODUCTS: the libc chain (steps 1 to 4), its summary lines printed after the placeholders as before.
+    let relink: std::cell::RefCell<Option<LibcRelink>> = std::cell::RefCell::new(None);
     let mut libc_chain = || -> Result<Vec<String>, String> {
         // 1. The archive, with its definitions made overridable (D-X.14).
         let (archive, weak, copies) = build_archive_locked(root, &product, &release.join("libc.a"), None, profile, layout)?;
@@ -2668,8 +2712,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-DATA-STARTUP-PAGES (D-X.224): the compat object's relocated `.data` objects (the old ctype table
         // pointers) join the written start-up cluster too; this object is linked into libc.so.6 only. Exported
         // `.data` objects join it as well: the loader reads each one a program copy-relocates at its start.
-        let exported: BTreeSet<String> = libc_scopes(root)?.into_keys().map(|(s, _)| s).collect();
-        crate::coldbss::move_relocated_data_object(&compat_obj, &exported)?;
+        let scopes = libc_scopes(root)?;
+        crate::coldbss::move_relocated_data_object(&compat_obj, &exported_names(&scopes))?;
         // BUILD-TAG-NARROW: `__niji_build_tag@NIJI_PRIVATE` (D-27.22), in the start-up read-only group (LAYOUT-DYN-PHASE).
         let tag_obj = tag_object(&cc, &product, "libc-so-tag", crate::startup_ro::SECTION, &tag)?;
         have.extend(defined(&tag_obj)?);
@@ -2690,14 +2734,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         //    exported binding matches (checked below).
         let so_final = release.join("libc.so.6");
         let so = tmp_name(&so_final);
-        let scopes = libc_scopes(root)?;
         let so_input = product.join("libc-so-input.a");
-        weaken_names_in_archive(&archive, &product.join("weaken-so"), &so_input, &weak_names(&scopes)?)?;
-        // LIBC-DATA-STARTUP-PAGES (D-X.224): in the library's own input copy (libc.a keeps its layout), every
-        // `.data` object a dynamic relocation writes joins the written start-up cluster `.data1`, which the
-        // anchor starts on a page: the relocation pass then writes the cluster's pages, not scattered `.data` ones.
-        // With them the `so-only` entries of startup-state.list (getopt's state, D-X.226).
-        crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &so_input, &product.join("reloc-data-work"), &exported, root)?;
+        prepare_libc_so_input(root, &archive, &product, "", &so_input, &scopes)?;
         // Both links of the library (libc.so.6 and the opt-in's libc-owner.so) define the forwarding
         // aliases (SL-SONAMES) the version script names.
         let defsyms = forward_defsyms(root, &have)?;
@@ -2718,8 +2756,9 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // LIBC-SELF-BIND (D-27.76): the library's own function references bind at link time, but for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| {
-            run(Command::new(&cc)
+        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+            let mut c = Command::new(&cc);
+            c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
                 // LD-RELR-LOOP (ruling #7402): the relative relocations as DT_RELR words, applied an entry
                 // at a time by the loader's RELR pass, instead of 24-byte RELA entries.
@@ -2742,36 +2781,16 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg(owner)
                 .arg("-lgcc")
                 .arg("-o")
-                .arg(out))
+                .arg(out);
+            let args = c.get_args().map(std::ffi::OsStr::to_os_string).collect();
+            run(&mut c)?;
+            Ok(args)
         };
-        link_libc(&owner_obj, &so, &[])?;
-        check_debug_reader_rodata(&so)?;
-        check_valgrind_string_names(&so)?;
-        check_rodata1_anchor(&so, rodata1_align)?;
-        check_read_only_segment(&so)?;
-        check_executable_segment(&so)?;
-        check_relocated_data(&so)?;
-        check_no_link_edge(&so)?;
-        check_no_static_unwinder(&so)?;
-        let symbolic = check_self_binding(&so)?;
-        println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
-        let native =check_native_exports(root, &so)?;
-        let compat_count = check_compat_exports(root, &so, "libc.so.6", &compat)?;
-        let objects = crate::compat_objects::check(root, &so)?;
-        println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
-        println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
-        let bound = check_binding(root, &so)?;
-        println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
-        let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
-        // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
-        // nodes: no versions.tsv rows.
-        let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
-        let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
-        let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
-        let versioned = check_version_sets(root, &so, "libc.so.6", &have, &own_nodes)?;
-        println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
-        let named = name_versioned_defaults(&so)?;
-        println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+        let args = link_libc(&owner_obj, &so, &[])?;
+        let checks = LibcSoChecks { rodata1_align, compat, have };
+        let native = check_libc_so(root, &so, &checks)?;
+        // LAYOUT-DYN-TRACE: the link again after the interpreter's trace, from libc.so.6's own layout ([`relayout_libc_so`]).
+        *relink.borrow_mut() = Some(LibcRelink { cc: cc.clone(), args, input: so_input.clone(), out: so.clone(), scopes, checks });
         // The 64-byte entry alignment (D-4.33) is contract FN-ALIGN-EXPORTS, checked with the others at the end.
         publish(&so, &so_final)?;
         // The opt-in's link-time interface (D-27.29): the same link with the three entries at the
@@ -2865,6 +2884,10 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     if want(Group::Ld) {
         run_ld(root, &cc, profile, layout)?;
         phases.mark("ld");
+        if layout == Layout::Traced && let Some(r) = relink.borrow().as_ref() {
+            relayout_libc_so(root, profile, r)?;
+            phases.mark("libc-dyn-layout");
+        }
     }
     if want(Group::Tools) {
         run_ldconfig(root, &cc, profile)?;
@@ -2883,6 +2906,11 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     }
     check_placement(root, &release)?;
     phases.mark("charmaps-placement");
+    // STATIC-ARCHIVE-NODEBUG: after the last link over libc.a (the utilities); a partial build that left it keeps it.
+    if want(Group::Libc) {
+        strip_archive_debug(&release.join("libc.a"))?;
+        phases.mark("strip");
+    }
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
@@ -2917,6 +2945,8 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // tools/deb/manifest.tsv) has the SHSTK property.
     let cet = crate::cetnote::check_release(root, &release)?;
     println!("so: {cet} shipped ELF files and archives carry the SHSTK property (D-X.164, {})", crate::cetnote::SHIPPED_MANIFEST);
+    // STATIC-ARCHIVE-NODEBUG: the shipped libc.a, whoever wrote it, has no debug sections.
+    check_archive_nodebug(&release.join("libc.a"))?;
     // SO-MUTANT-PRODUCTS: the products this partial build left, before the marker and the manifest (which lists it).
     if let (Some(set), Some(before)) = (only, &before) {
         let left = left_from_baseline(&release, before)?;
@@ -3002,6 +3032,195 @@ pub(crate) fn debug_prefix_flags(root: &Path, pwd: Option<&Path>) -> Vec<String>
 /// libc6-dbg carries), while unneeded symbols are still removed.
 const KEEP_DEBUG_SECTIONS: &str = "--keep-section=.debug_*";
 
+/// What libc.so.6's post-link checks need besides the object and the tree ([`check_libc_so`]).
+struct LibcSoChecks {
+    rodata1_align: u64,
+    compat: Vec<crate::compat::Entry>,
+    have: BTreeSet<String>,
+}
+
+/// Every check of a linked libc.so.6, and the `.symtab` names it gains ([`name_versioned_defaults`]): one sequence
+/// for both links of the library ([`relayout_libc_so`]), so a check added for one holds the other. Returns the
+/// number of native exports.
+fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<usize, String> {
+    check_debug_reader_rodata(so)?;
+    check_valgrind_string_names(so)?;
+    check_rodata1_anchor(so, c.rodata1_align)?;
+    check_read_only_segment(so)?;
+    check_executable_segment(so)?;
+    check_relocated_data(so)?;
+    check_no_link_edge(so)?;
+    check_no_static_unwinder(so)?;
+    let symbolic = check_self_binding(so)?;
+    println!("so: {symbolic} symbolic relocations in libc.so.6; of its own functions only the malloc family is looked up (D-27.76)");
+    let native = check_native_exports(root, so)?;
+    let compat_count = check_compat_exports(root, so, "libc.so.6", &c.compat)?;
+    let objects = crate::compat_objects::check(root, so)?;
+    println!("so: {objects} data objects exported, each at its versions.tsv size (LG-6)");
+    println!("so: {compat_count} compat versions exported as name@VERSION ({})", crate::compat::FILE);
+    let bound = check_binding(root, so)?;
+    println!("so: binding of {bound} libc.so.6 exports checked against glibc's (spec/abi/versions.tsv scope)");
+    let native_names: BTreeSet<String> = crate::native::symbols(root)?.into_iter().map(|(s, _)| s).collect();
+    // The native names and the private start interface (NIJI_PRIVATE, D-27.22) are libniji's own
+    // nodes: no versions.tsv rows.
+    let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
+    let forwards = crate::placeholders::forwarded_names(&table)?.into_iter().map(|(alias, _)| alias);
+    let own_nodes: BTreeSet<String> = native_names.iter().cloned().chain(LIBC_PRIVATE.iter().map(|s| (*s).to_string())).chain(forwards).collect();
+    let versioned = check_version_sets(root, so, "libc.so.6", &c.have, &own_nodes)?;
+    println!("so: version set and default version of {versioned} libc.so.6 names checked against spec/abi/versions.tsv");
+    let named = name_versioned_defaults(so)?;
+    println!("so: {named} defaults with a compat version beside them also named name@@VERSION in .symtab (VALGRIND-LOADER-VIEW)");
+    Ok(native)
+}
+
+/// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
+/// input it linked (`input`, replaced in a copy of the arguments), its output path, and what the shared input
+/// preparation ([`prepare_libc_so_input`]) and checks ([`check_libc_so`]) take.
+struct LibcRelink {
+    cc: String,
+    args: Vec<std::ffi::OsString>,
+    input: std::path::PathBuf,
+    out: std::path::PathBuf,
+    scopes: BTreeMap<(String, String), String>,
+    checks: LibcSoChecks,
+}
+
+/// The exported names of `scopes` ([`libc_scopes`]).
+fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<String> {
+    scopes.keys().map(|(s, _)| s.clone()).collect()
+}
+
+/// libc.so.6's link input `input` from a laid-out `archive`, one sequence for both links ([`relayout_libc_so`]):
+/// glibc's WEAK exports weak ([`weaken_names_in_archive`]), then every `.data` object a dynamic relocation writes or
+/// the library exports moved to the written start-up cluster `.data1` (D-X.224; libc.a keeps its layout), with the
+/// `so-only` entries of startup-state.list (getopt's state, D-X.226). `tag` keeps each link's work directories apart.
+fn prepare_libc_so_input(root: &Path, archive: &Path, product: &Path, tag: &str, input: &Path, scopes: &BTreeMap<(String, String), String>) -> Result<(), String> {
+    weaken_names_in_archive(archive, &product.join(format!("weaken-so{tag}")), input, &weak_names(scopes)?)?;
+    crate::coldbss::move_relocated_data(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), input, &product.join(format!("reloc-data-work{tag}")), &exported_names(scopes), root)?;
+    Ok(())
+}
+
+/// LAYOUT-DYN-TRACE: libc.so.6 laid out from its own list. libc's list comes from static probes only, so the dynamic
+/// start (`start_under_niji_ld`, `__niji_libc_early_init`, ...) and what tools call that no static probe does sat
+/// wherever object order put them. The interpreter's trace step (`tools/hottext/ldso_trace.sh`) also traces
+/// libc.so.6's functions in a dynamic empty main and a tool probe (`libc.dyn.<mode>.names`; the functions run do not
+/// depend on where they are placed, so the libc.so.6 linked from libc's list is traced). From them
+/// [`crate::hottext::so_lists`] writes libc.so.6's list and signatures ([`crate::hottext::SO_LISTS`]); a copy of the
+/// archive before grouping is laid out from them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again
+/// from it with the same arguments, input preparation and checks ([`prepare_libc_so_input`], [`check_libc_so`]).
+/// libc.a keeps libc's list (its layout and contracts do not change).
+fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
+    let product = root.join("target/product");
+    let lists = trace_lists_dir(&product, profile);
+    let read = |p: std::path::PathBuf| fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut runs = Vec::new();
+    for m in crate::hottext::DYN_MODES {
+        runs.push((m, read(lists.join(format!("libc.dyn.{m}.names")))?));
+    }
+    let runs: Vec<(&str, &str)> = runs.iter().map(|(m, t)| (*m, t.as_str())).collect();
+    let (list, sigs, added) = crate::hottext::so_lists(&read(lists.join("hot-text.list"))?, &read(lists.join(crate::bins::SIGNATURES))?, &runs, profile.name())?;
+    let dir = lists.join(crate::hottext::SO_LISTS);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let so_list = dir.join("hot-text.list");
+    fs::write(&so_list, list).map_err(|e| format!("{}: {e}", so_list.display()))?;
+    fs::write(dir.join(crate::bins::SIGNATURES), sigs).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let archive = product.join("libc-so-dyn.a");
+    fs::copy(lists.join(crate::hottext::PRE_GROUP_ARCHIVE), &archive).map_err(|e| format!("copy {}: {e}", archive.display()))?;
+    lay_out_archive(root, &archive, &product, &so_list, Layout::Traced)?;
+    let input = product.join("libc-so-dyn-input.a");
+    prepare_libc_so_input(root, &archive, &product, "-dyn", &input, &r.scopes)?;
+    let so = tmp_name(&r.out);
+    let args: Vec<std::ffi::OsString> = r.args.iter().map(|a| if *a == *r.input { input.clone().into_os_string() } else if *a == *r.out { so.clone().into_os_string() } else { a.clone() }).collect();
+    run(Command::new(&r.cc).args(&args))?;
+    check_libc_so(root, &so, &r.checks)?;
+    let published = root.join("target/niji/libc.so.6");
+    publish(&so, &published)?;
+    let traced: Vec<&str> = runs.iter().flat_map(|(_, t)| t.lines()).collect();
+    let (held, inside) = check_so_plan(&published, &dir.join(crate::bins::PLAN), &traced)?;
+    println!("so: libc.so.6 laid out with its dynamic traces: {added} keys only they ran (tier dynamic), list and plan in {}", dir.display());
+    println!("so: libc.so.6's hot group holds its own plan: {held} members in plan order, no other function inside; {inside} traced functions, all inside");
+    Ok(())
+}
+
+/// LAYOUT-DYN-TRACE: the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over its
+/// `.symtab`) and holds every function its dynamic traces ran (`traced`); returns the members and traced functions found.
+fn check_so_plan(so: &Path, plan: &Path, traced: &[&str]) -> Result<(usize, usize), String> {
+    let out = Command::new("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("readelf -sW {} failed", so.display()));
+    }
+    let plan_text = fs::read_to_string(plan).map_err(|e| format!("{}: {e}", plan.display()))?;
+    so_plan_errors(&String::from_utf8_lossy(&out.stdout), &plan_text, traced).map_err(|e| format!("{}: not laid out from {} (LAYOUT-DYN-TRACE): {e}", so.display(), plan.display()))
+}
+
+/// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
+/// from `readelf -sW` output: each member's function (the plan's section `.text.sorted.h<n>.<name>` or a filler's
+/// `.text.<name>`, found by name among the `.symtab` functions without a version) sits at or after the one before it
+/// in plan order (an alias shares an address), and no other function lies inside the group, from its first member
+/// to the end (address plus the plan's bytes) of its last, outside every member. A library linked from another
+/// plan, or not relinked at all, has members out of order and other functions inside. Each traced name (`traced`,
+/// the dynamic runs' `libc.dyn.<mode>.names`; a version suffix `@...` dropped) that names a function of the library
+/// lies inside a member: an alias or an entry label shares its member's section, so the whole dynamic start the
+/// traces saw is in the group (the layout's purpose). Returns the members found and the traced functions found.
+pub(crate) fn so_plan_errors(readelf: &str, plan: &str, traced: &[&str]) -> Result<(usize, usize), String> {
+    let symtab = readelf.split_once("Symbol table '.symtab'").map(|(_, t)| t).ok_or("no .symtab")?;
+    let mut addr: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut funcs = Vec::new();
+    for f in symtab.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()) {
+        if let [num, value, _, "FUNC", _, _, ndx, name, ..] = f[..]
+            && num.ends_with(':')
+            && ndx != "UND"
+            && !name.contains('@')
+            && let Ok(a) = u64::from_str_radix(value, 16)
+        {
+            addr.entry(name).or_insert(a);
+            funcs.push((a, name));
+        }
+    }
+    let mut spans = Vec::new();
+    // Members of one list key (`.text.sorted.h<n>.`: functions whose names differ only in a `.llvm.<hash>` suffix)
+    // may lie in either order; each lies after every member of the keys before its own (`floor`).
+    let mut floor: Option<(u64, &str)> = None;
+    let mut cur: Option<(u64, &str)> = None;
+    let mut cur_key: Option<&str> = None;
+    for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
+            [_, sec, bytes, ..] => (sec, bytes.parse::<u64>().map_err(|e| format!("plan row {l:?}: {e}"))?),
+            _ => return Err(format!("plan row {l:?}: not <bin> <section> <bytes> ...")),
+        };
+        let sorted = sec.strip_prefix(".text.sorted.h").and_then(|r| r.split_once('.'));
+        let name = sorted.map(|(_, n)| n).or_else(|| sec.strip_prefix(".text.")).ok_or_else(|| format!("plan row {l:?}: not a text section"))?;
+        let Some(&a) = addr.get(name) else { continue };
+        let key = sorted.map(|(k, _)| k);
+        if key.is_none() || key != cur_key {
+            floor = floor.max(cur);
+            (cur, cur_key) = (None, key);
+        }
+        if let Some((p, pn)) = floor
+            && a < p
+        {
+            return Err(format!("{name} at {a:#x} is before {pn} at {p:#x}, which the plan puts first"));
+        }
+        cur = cur.max(Some((a, name)));
+        spans.push((a, a.saturating_add(bytes)));
+    }
+    let lo = spans.first().ok_or("no member of the plan is a function of the library")?.0;
+    let hi = spans.iter().map(|s| s.1).max().unwrap_or(lo);
+    if let Some((a, n)) = funcs.iter().find(|(a, _)| (lo..hi).contains(a) && !spans.iter().any(|(x, y)| (*x..*y).contains(a))) {
+        return Err(format!("{n} at {a:#x} lies inside the hot group {lo:#x}-{hi:#x} but is no member of its plan"));
+    }
+    let mut inside = std::collections::BTreeSet::new();
+    for t in traced.iter().map(|t| t.split('@').next().unwrap_or(t).trim()).filter(|t| !t.is_empty()) {
+        let Some(&a) = addr.get(t) else { continue };
+        if !spans.iter().any(|(x, y)| (*x..*y).contains(&a)) {
+            return Err(format!("{t} at {a:#x}, which a dynamic trace ran, lies outside every member of the hot group {lo:#x}-{hi:#x}"));
+        }
+        inside.insert(t);
+    }
+    Ok((spans.len(), inside.len()))
+}
+
 fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(), String> {
     use niji_ld::arch::Arch as _;
     let name = niji_ld::arch::Native::INTERP;
@@ -3019,6 +3238,11 @@ fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) -> Result<(),
     for f in [crate::hottext::LDSO_LIST, crate::hottext::LDSO_SIGNATURES] {
         let _ = fs::remove_file(lists.join(f));
     }
+    // LAYOUT-DYN-TRACE: libc.so.6's dynamic traces and own lists come from this build's trace only.
+    for m in crate::hottext::DYN_MODES {
+        let _ = fs::remove_file(lists.join(format!("libc.dyn.{m}.names")));
+    }
+    let _ = fs::remove_dir_all(lists.join(crate::hottext::SO_LISTS));
     if layout == Layout::Traced {
         let (grouped_entry, grouped) = ldso_layout(root, cc, profile, &release, &entry, &archive, &link)?;
         link(&grouped_entry, &grouped, &staged)?;
@@ -3452,7 +3676,10 @@ pub(crate) fn ldso_config_paths(prefix: &str) -> Vec<String> {
 /// Each of the interpreter's configuration files below `prefix` ([`ldso_config_paths`]) reads as absent
 /// (LDSO-TRACE-PREFIX): the trace reads no host file in either package flavour.
 fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, prefix: &str) -> Result<(), String> {
-    fs::copy(release.join("niji-crt1.o"), tdir.join("niji-crt1.o")).map_err(|e| format!("copy niji-crt1.o: {e}"))?;
+    // LAYOUT-DYN-TRACE: libc_nonshared.a too (the tool probe calls atexit).
+    for f in ["niji-crt1.o", "libc_nonshared.a"] {
+        fs::copy(release.join(f), tdir.join(f)).map_err(|e| format!("copy {f}: {e}"))?;
+    }
     // The programs name libc.so.6 by path (the interpreter takes no libc.so.6 from a run path, #4537).
     let by_path = tdir.join("by-path");
     fs::create_dir_all(&by_path).map_err(|e| format!("{}: {e}", by_path.display()))?;
@@ -4907,6 +5134,38 @@ fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Result<(), Str
 mod tests {
     use super::*;
 
+    /// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
+    /// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
+    /// plan order (members of one list key in either order), a function inside the group that is no member and a traced function outside every member (its
+    /// version suffix dropped) are each refused, named; a traced name that is no function of the library is skipped.
+    #[test]
+    fn so_plan_errors_hold_the_group_to_its_plan() {
+        let sym = |rows: &[(u64, &str)]| {
+            let mut s = String::from("Symbol table '.dynsym' contains 1 entry:\n     1: 0000000000099000    10 FUNC    GLOBAL DEFAULT   12 a@@GLIBC_2.2.5\n\nSymbol table '.symtab' contains 9 entries:\n   Num:    Value          Size Type    Bind   Vis      Ndx Name\n");
+            for (i, (at, n)) in rows.iter().enumerate() {
+                s.push_str(&format!("{:6}: {at:016x}    16 FUNC    GLOBAL DEFAULT   12 {n}\n", i + 1));
+            }
+            s.push_str("    40: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND undefined_one\n");
+            s
+        };
+        let plan = "# plan\n0\t.text.sorted.h00000.a\t32\ttrue\n0\t.text.sorted.h00001.b\t16\ttrue\n1\t.text.sorted.h00002.gone\t8\ttool\n1\t.text.c\t64\tcold\n";
+        let good = sym(&[(0x1000, "a"), (0x1000, "a_alias"), (0x1010, "a_inner"), (0x1020, "b"), (0x1040, "c"), (0x5000, "far"), (0x0800, "low"), (0x1000, "a@GLIBC_2.2.5")]);
+        assert_eq!(so_plan_errors(&good, plan, &["a_alias", "b@@GLIBC_2.34", "c", "not_a_function"]), Ok((3, 3)));
+        assert!(so_plan_errors(&good, plan, &["a", "far"]).is_err_and(|e| e.contains("far at 0x5000, which a dynamic trace ran, lies outside")), "{:?}", so_plan_errors(&good, plan, &["far"]));
+        assert!(so_plan_errors(&good, plan, &["low@@GLIBC_2.2.5"]).is_err_and(|e| e.contains("low at 0x800")));
+        let swapped = sym(&[(0x1020, "a"), (0x1000, "b"), (0x1040, "c")]);
+        assert!(so_plan_errors(&swapped, plan, &[]).is_err_and(|e| e.contains("b at 0x1000 is before a")), "{:?}", so_plan_errors(&swapped, plan, &[]));
+        let foreign = sym(&[(0x1000, "a"), (0x1020, "b"), (0x1060, "c"), (0x1038, "stray")]);
+        assert!(so_plan_errors(&foreign, plan, &[]).is_err_and(|e| e.contains("stray at 0x1038 lies inside")), "{:?}", so_plan_errors(&foreign, plan, &[]));
+        assert!(so_plan_errors("no tables", plan, &[]).is_err());
+        // One list key, two functions (names that differ only in a `.llvm.<hash>` suffix): either order holds the plan.
+        let keyed = "0\t.text.sorted.h00000.a\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.1\t16\ttrue\n0\t.text.sorted.h00001.d.llvm.2\t16\ttrue\n0\t.text.sorted.h00002.e\t16\ttrue\n";
+        assert_eq!(so_plan_errors(&sym(&[(0x1000, "a"), (0x1010, "d.llvm.2"), (0x1020, "d.llvm.1"), (0x1030, "e")]), keyed, &[]), Ok((4, 0)));
+        let late = sym(&[(0x1000, "a"), (0x1010, "e"), (0x1020, "d.llvm.1"), (0x1030, "d.llvm.2")]);
+        assert!(so_plan_errors(&late, keyed, &[]).is_err_and(|e| e.contains("e at 0x1010 is before d.llvm.2 at 0x1030")), "{:?}", so_plan_errors(&late, keyed, &[]));
+        assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
+    }
+
     /// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
     /// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes
     /// on what the build then makes; the other commands' directories and their files stay.
@@ -5609,6 +5868,35 @@ mod tests {
         assert!(past_end.is_err_and(|e| e.contains("outside")), "the tag past the group's end");
         assert!(rodata1_anchor_errors("", &tag("00000000003e0040"), 65536).is_err_and(|e| e.contains("no .startup_ro")));
         assert!(rodata1_anchor_errors(&sec("00000000003e0000"), "", 65536).is_err_and(|e| e.contains("not defined")));
+    }
+
+    /// STATIC-ARCHIVE-NODEBUG (no spec clause: a size property of the static archive): `archive_debug_errors`
+    /// names any `.debug_*` section of the archive's members, and `strip_archive_debug` leaves a real archive
+    /// (a member built with `-g`) with none while keeping its symbols and `.text`.
+    #[test]
+    fn libc_a_members_carry_no_debug_sections() {
+        let row = |n: &str| format!("  [ 7] {n:<17} PROGBITS        0000000000000000 000100 000010 00      0   0  1\n");
+        assert_eq!(archive_debug_errors(&format!("{}{}", row(".text"), row(".symtab"))), Ok(()));
+        assert!(archive_debug_errors(&row(".debug_line")).is_err());
+        assert!(archive_debug_errors(&row(".debug_info")).is_err());
+        let dir = std::env::temp_dir().join(format!("niji-nodebug-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let (src, obj, ar) = (dir.join("m.c"), dir.join("m.o"), dir.join("libm.a"));
+        fs::write(&src, "int niji_nodebug_f(int x) { return x * 3 + 1; }\n").unwrap();
+        assert!(Command::new("cc").args(["-g", "-c"]).arg(&src).arg("-o").arg(&obj).status().unwrap().success());
+        assert!(Command::new("ar").arg("rcs").arg(&ar).arg(&obj).status().unwrap().success());
+        let secs = |p: &Path| String::from_utf8_lossy(&Command::new("readelf").arg("-SW").arg(p).output().unwrap().stdout).into_owned();
+        assert!(archive_debug_errors(&secs(&ar)).is_err(), "the test object must carry debug sections");
+        assert!(check_archive_nodebug(&ar).is_err());
+        strip_archive_debug(&ar).unwrap();
+        check_archive_nodebug(&ar).unwrap();
+        let after = secs(&ar);
+        assert_eq!(archive_debug_errors(&after), Ok(()));
+        assert!(after.contains(".text"));
+        let nm = Command::new("nm").arg(&ar).output().unwrap();
+        assert!(String::from_utf8_lossy(&nm.stdout).contains("niji_nodebug_f"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13; no spec clause: what valgrind's debug-file reader needs

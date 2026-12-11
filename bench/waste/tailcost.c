@@ -5,7 +5,11 @@
  *   tailcost tail        instructions per call of a function whose result needs only the head of its input, with
  *                        a tail of T = 0 and T = 4000 units after that head (`tail<TAB>row<TAB>T<TAB>instr`). A
  *                        cost that grows with the tail is a whole-input measure or a scan the result never needed.
- *   tailcost lock <hex>  the raw PMU event <hex> (a locked-operation counter) per call of the fixed single-thread
+ *                        Then the run rows (`run<TAB>row<TAB>T<TAB>instr`, T = 4000 and T = 100000, RUN_ITERS calls):
+ *                        the result needs every unit of a run of T + 1 digits or T spaces, so the cost is linear
+ *                        at best; instructions per unit from T = 4000 to T = 100000 above the row's limit is cost
+ *                        that grows faster than linear (an engine re-reading what it read).
+ *   tailcost lock <hex> the raw PMU event <hex> (a locked-operation counter) per call of the fixed single-thread
  *                        rows (`lock<TAB>row<TAB>count`), after the calibration row: one locked add per call
  *                        (`calib<TAB>count`; the counter is trusted only when it reads 1.00 +- 0.05).
  *
@@ -30,7 +34,11 @@
 
 #define MAXT 4096
 #define ITERS 2000
+#define RUNT 100000
+#define RUN_ITERS 2
 static char buf[MAXT + 256];
+static char rbuf[RUNT + 8];
+static wchar_t rwbuf[RUNT + 8];
 static char buf2[MAXT + 256];
 static wchar_t wbuf[MAXT + 256];
 static wchar_t wbuf2[MAXT + 256];
@@ -87,6 +95,16 @@ static void s_wtwo(int t) { wfill(wbuf, "a1", t); wfill(wbuf2, "b1", t); }
 static void s_wab(int t) { wfill(wbuf, "abXab", t); }
 static void s_fmt(int t) { fill(buf, "%d", t); }
 static void s_none(int t) { (void)t; }
+/* A run: t units of `lead`, then `end`, in rbuf and widened into rwbuf. */
+static void run(char lead, int t, const char *end) {
+    size_t e = strlen(end);
+    memset(rbuf, lead, (size_t)t);
+    memcpy(rbuf + t, end, e + 1);
+    for (size_t i = 0; i <= (size_t)t + e; i++) rwbuf[i] = (unsigned char)rbuf[i];
+}
+static void s_rdigits(int t) { run('1', t, "1"); }
+static void s_rspflt(int t) { run(' ', t, "1.5"); }
+static void s_rspnum(int t) { run(' ', t, "12345"); }
 
 static void c_none(void) { sink = 0; }
 static void c_strtol(void) { sink = strtol(buf, NULL, 10); }
@@ -127,6 +145,9 @@ static void c_wcsspn(void) { sink = (long)wcsspn(wbuf, L"ab"); }
 static void c_wcsstr(void) { sink = (long)wcsstr(wbuf, L"bX"); }
 static void c_wcscoll(void) { sink = wcscoll(wbuf, wbuf2); }
 static void c_snprintf(void) { sink = snprintf(dst, 8, buf, 42); }
+static void c_rstrtod(void) { sink = (long)strtod(rbuf, NULL); }
+static void c_rwcstod(void) { sink = (long)wcstod(rwbuf, NULL); }
+static void c_rwcstol(void) { sink = wcstol(rwbuf, NULL, 10); }
 static char big[8192];
 static void c_snprintf_big(void) { sink = snprintf(big, sizeof big, buf, 42); }
 
@@ -189,6 +210,15 @@ static const struct row rows[] = {
     {"snprintf_big_fmt_tail", s_fmt, c_snprintf_big},
 };
 
+/* Run rows: the row name is the key of a `run` line of bench/waste/limits.tsv. */
+static const struct row runs[] = {
+    {"wcstod_digits", s_rdigits, c_rwcstod},
+    {"wcstod_sp", s_rspflt, c_rwcstod},
+    {"wcstol_digits", s_rdigits, c_rwcstol},
+    {"wcstol_sp", s_rspnum, c_rwcstol},
+    {"strtod_digits", s_rdigits, c_rstrtod},
+};
+
 /* Fixed single-thread rows of the locked-operation count. */
 static const struct row lrows[] = {
     {"malloc_free_64", s_none, c_malloc64},
@@ -202,13 +232,13 @@ static const struct row lrows[] = {
     {"setlocale_query", s_none, c_setlocale_q},
 };
 
-static long long count_row(const struct row *r, int tail) {
+static long long count_row(const struct row *r, int tail, int iters) {
     long long best = -1;
     r->setup(tail);
     for (int rep = 0; rep < 3; rep++) {
         r->call(); /* warm */
         long long a = now();
-        for (int i = 0; i < ITERS; i++) r->call();
+        for (int i = 0; i < iters; i++) r->call();
         long long b = now();
         if (best < 0 || b - a < best) best = b - a;
     }
@@ -237,17 +267,21 @@ int main(int argc, char **argv) {
     ctr = (int)syscall(SYS_perf_event_open, &at, 0, -1, -1, 0);
     if (ctr < 0) { fputs("tailcost: perf_event_open failed\n", stderr); return 2; }
     static const struct row empty = {"none", s_none, c_none};
-    long long base = count_row(&empty, 0);
+    long long base = count_row(&empty, 0, ITERS);
     if (lock) {
         static const struct row calib = {"calib_one_locked_add", s_none, c_atomic};
-        printf("calib\t%.2f\n", (double)(count_row(&calib, 0) - base) / ITERS);
+        printf("calib\t%.2f\n", (double)(count_row(&calib, 0, ITERS) - base) / ITERS);
         for (size_t k = 0; k < sizeof lrows / sizeof lrows[0]; k++)
-            printf("lock\t%s\t%.2f\n", lrows[k].name, (double)(count_row(&lrows[k], 0) - base) / ITERS);
+            printf("lock\t%s\t%.2f\n", lrows[k].name, (double)(count_row(&lrows[k], 0, ITERS) - base) / ITERS);
         return 0;
     }
     static const int tails[] = {0, 4000};
     for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
         for (size_t j = 0; j < 2; j++)
-            printf("tail\t%s\t%d\t%.1f\n", rows[k].name, tails[j], (double)(count_row(&rows[k], tails[j]) - base) / ITERS);
+            printf("tail\t%s\t%d\t%.1f\n", rows[k].name, tails[j], (double)(count_row(&rows[k], tails[j], ITERS) - base) / ITERS);
+    static const int lens[] = {4000, RUNT};
+    for (size_t k = 0; k < sizeof runs / sizeof runs[0]; k++)
+        for (size_t j = 0; j < 2; j++)
+            printf("run\t%s\t%d\t%.1f\n", runs[k].name, lens[j], (double)count_row(&runs[k], lens[j], RUN_ITERS) / RUN_ITERS - (double)base / ITERS);
     return 0;
 }
