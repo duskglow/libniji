@@ -1,6 +1,6 @@
 # xtask registries: merge conflicts (XTASK-CHECK-REGISTRY)
 
-Branch `task/xtask-check-registry` (leg 1 of the registry; REFRESH from run 1).
+Branch `task/xtask-check-registry` (run 1, leg 2: leg 1 of the registry implemented).
 
 ## Step 0: the 12-11 xtask conflicts (ops.db `ci_verdicts`, reproduced with `git merge-tree` against next at the time)
 
@@ -22,11 +22,38 @@ Same shape, not hit on 12-11 (merge_next's union resolver handled them while the
 Side effect seen: since LINES-2 changed `static_list` to a `vec!` with one entry per line, merge_next (liella-ops CI) says
 "UNEXPECTED SHAPE ... checks array" on every main.rs conflict, so none of them is resolved automatically any more.
 
-## Done here
+## Done (leg 1, head c4db12b96 and its handoff commit)
 
-The `mod` block in xtask/src/main.rs is sorted by name, one per line, held by `tests::mod_block_is_sorted_one_per_line`
-(plants: handoff/XTASK-CHECK-REGISTRY-plants.txt). Only declaration order changed. `static_list` is untouched, so
-`cargo xtask static` runs the same checks in the same order.
+- xtask/build.rs writes `$OUT_DIR/xtask_modules.rs`: every module (`src/<m>.rs` other than main.rs, `src/<m>/mod.rs`)
+  as `pub(crate) mod <m>;` inside `#[path = "<abs>/src"] mod modules { ... }`, re-exported at the root with
+  `use modules::{...}`, plus `STATIC_CHECKS` (each module's own list) and, for tests, `MODULES_WITH_CHECKS`. It
+  refuses (panics on) a `const`/`static STATIC_CHECKS` in any form other than
+  `pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[` at the start of a line of a top-level module
+  file. `rerun-if-changed` covers `src`.
+- main.rs: the module block is the `include!`. `static_list()` flattens and sorts by name. The 52 entries now live
+  in 44 modules (policy.rs holds 7, mode_reads.rs 2, records 2). Closures call `crate::arch_tools()`.
+- Bars: `cargo xtask static` runs the same 52 checks in the same order. The names were printed from a run with
+  `static_checks` instrumented (scratch only) and diffed against 4a90a3e8e's list: identical, all green. xtask build
+  (`cargo clean -p xtask; cargo build -p xtask`, mei): before 47.0 s / 44.2 s wall (315.5 / 297.7 s user), after
+  43.7 s / 40.9 s (297.7 / 298.2 s user).
+- Side effects fixed: unit-test paths are now `modules::<m>::...`. affected's product-test rule
+  (`product_unit_tests_at`) adds the `modules` segment (an exact filter on the real path was missed; a new
+  assertion and the plant `no-modules-seg` cover it). contain's kill tests re-exec themselves by an exact path,
+  now built from `module_path!()` (they failed with the hard-coded old path). tool_modules_stay_off_the_product_path
+  reads the checks from the modules' `STATIC_CHECKS`. `use super::*` in `modules` was not needed (no module names a
+  root item through `super::`).
+- Test: `static_checks_are_collected_and_unique` (unique names; independent source scan == build.rs's set) replaces
+  `static_list_is_sorted_one_per_line` and `mod_block_is_sorted_one_per_line`. Plants:
+  handoff/XTASK-CHECK-REGISTRY-plants.txt (skip-last, other-form, duplicate, no-modules-seg).
+- Jobs (mei, role s4, head c4db12b96): `xtask-check-registry-gate-2`, `xtask-check-registry-plants-2` (4 of 4 plants
+  CAUGHT). The labels without `-2` were leg 1's stopped runs (jobrun refuses a used label).
+  affected sees main.rs and build.rs as `FULL: the train's` (Xtask bounded set), so the gate runs the bounded set.
+
+## Exact next step
+
+Leg 1 is done once both jobs are green. Commands, the usage line, the doc table, affected's XTASK_TOOLS/AUDITS and
+the precheck job list stay shared: the coordinator decides on a later leg after leg 1 lands, based on conflict
+counts. Do not redo the module list or the check move.
 
 ## Ruling in force (COORDINATOR NOTE 12-11T20:05Z, answer to flag #11211)
 
@@ -36,7 +63,7 @@ unregistered check module is caught. No leg promised for commands, usage line, d
 coordinator decides after leg 1 lands, on conflict counts). Do not edit liella-ops (the coordinator retires
 tools/mergefix_xtask_main.py's matching parts). Size M.
 
-So the sorted-block commit (ab8bc5236) is an interim step: leg 1 replaces the block. Its gate and plants jobs were
+The sorted-block commit (ab8bc5236) was an interim step; leg 1 replaced the block.
 started and then stopped on purpose (head superseded); none is pending.
 
 ## Measured: how to generate the module list (scratch crate on mei, rustc of the toolchain)
@@ -59,23 +86,3 @@ static check moved into its own module must still pass them (run `cargo test -p 
 plants/reach.rs refuses `mod x;` inside an inline module: it reads test crates, confirm it never reads xtask's
 main.rs (a plant on an xtask file through `cargo xtask plants` is the proof).
 
-## Exact next step (leg 1)
-
-1. build.rs: beside header_slices, write `$OUT_DIR/xtask_modules.rs`: one `pub(crate) mod <m>;` per
-   `xtask/src/<m>.rs` (not main.rs) and per `xtask/src/<m>/mod.rs`, sorted, inside the `#[path]` block above, plus
-   the `use modules::{...}`; then `STATIC_CHECKS: &[&[(&str, StaticCheck)]]` listing `<m>::STATIC_CHECKS` for each
-   module whose file has a line starting `pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[`;
-   panic if a file names `STATIC_CHECKS` in any other form. `rerun-if-changed` on `src` (a directory: adds and
-   removes).
-2. main.rs: the module block becomes `include!(concat!(env!("OUT_DIR"), "/xtask_modules.rs"));`; `static_list()`
-   flattens the collected lists and sorts by name (same 52 checks, same order: print `cargo xtask static` names
-   before (from 4a90a3e8e) and after and diff them). Drop `mod_block_is_sorted_one_per_line`.
-3. Move each `static_list` entry into its owning module's `STATIC_CHECKS` (policy.rs gets 7; closures that use
-   main.rs helpers call `crate::arch_tools()` etc.; `affected::machine_exports_check` goes to affected.rs).
-4. Form test (replaces `static_list_is_sorted_one_per_line`): names unique and sorted after collection; and an
-   independent scan of `xtask/src/**/*.rs` for `STATIC_CHECKS` declarations equals the set build.rs collected
-   (generated `MODULES_WITH_CHECKS`). Plants: build.rs skips the last such module (caught by the scan test); a module
-   declares `pub const STATIC_CHECKS` (build.rs refuses); an entry duplicated across two modules (caught by unique).
-5. xtask build time before/after: `cargo build -p xtask` from clean, twice each, on mei (counted in the report).
-6. Gate (`cargo xtask affected --run`), clippy, static, plants; labels `xtask-check-registry-gate`,
-   `xtask-check-registry-plants` (lower case: jobrun refuses the story id in capitals).
