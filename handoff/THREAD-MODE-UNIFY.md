@@ -9,8 +9,8 @@ train-owned and regenerates on landing).
   `thread::alone()` (`owned() && __libc_single_threaded`) is gone. `__libc_single_threaded` is still exported and kept
   as before (0 at the first thread creation, 1 in a fork child, left set by `clone` with `CLONE_VM`). The library no
   longer reads it, so a program writing it changes no lock.
-- `mode::start()` takes no argument. `leave()` sets a private `LEFT` flag, so start-up cannot turn the mode alone
-  after a constructor created a thread (the case start-up's read of `__libc_single_threaded` covered). Unit test
+- `mode::start()` takes no argument. The mode byte has three states (`UNSTARTED`, `ONE`, `LEFT`; still one byte, one
+  start-up object, `now()` one compare), so start-up cannot turn the mode alone after a constructor created a thread (the case start-up's read of `__libc_single_threaded` covered). Unit test
   `start_after_a_thread_was_created_stays_shared`.
 - `mode-reads` has no baseline (`xtask/src/mode_reads.tsv` deleted): any plain read or claim outside `mode.rs` is
   red. Unit test `a_read_or_a_claim_outside_the_module_is_red` replaces the baseline tests.

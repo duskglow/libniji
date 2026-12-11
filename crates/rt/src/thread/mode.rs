@@ -25,25 +25,30 @@
 //! cookie function).
 
 use core::sync::atomic::Ordering::{self, Relaxed, Release};
-use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
+use core::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
 
 use niji_kernel::sys::Sys;
 
 use crate::futex::Scope;
 use crate::sync::RawMutex;
 
-/// The mode byte: true while the process certainly has one thread (see the module text).
-static ALONE: AtomicBool = AtomicBool::new(false);
-
-/// Set by [`leave`]: a thread or a memory-sharing task was ever created, so [`start`] must not
-/// turn the mode alone (a constructor may create one before the runtime takes the thread).
-static LEFT: AtomicBool = AtomicBool::new(false);
+/// The mode byte (see the module text): [`UNSTARTED`], [`ONE`] while the process certainly has
+/// one thread, [`LEFT`] for good once a thread or a memory-sharing task was created. One byte, so
+/// start-up touches one object.
+static ALONE: AtomicU8 = AtomicU8::new(UNSTARTED);
+/// The runtime has not taken the initial thread (or never will: another C library started the process).
+const UNSTARTED: u8 = 0;
+/// The process certainly has one thread.
+const ONE: u8 = 1;
+/// A thread or a memory-sharing task was created: [`start`] must not turn the mode alone (a
+/// constructor may create one before the runtime takes the thread).
+const LEFT: u8 = 2;
 
 /// The runtime took the initial thread of a process it started (so it creates every thread):
 /// alone unless [`leave`] already ran. Called once, by that thread.
 pub fn start() {
-    if !LEFT.load(Relaxed) {
-        ALONE.store(true, Release);
+    if ALONE.load(Relaxed) == UNSTARTED {
+        ALONE.store(ONE, Release);
     }
 }
 
@@ -51,14 +56,13 @@ pub fn start() {
 /// for good. Called before the system call that creates it (a failed creation leaves the
 /// mode shared, which only costs speed).
 pub fn leave() {
-    LEFT.store(true, Relaxed);
-    ALONE.store(false, Release);
+    ALONE.store(LEFT, Release);
 }
 
 /// The mode now: read once at an entry, then carried as a type.
 #[inline(always)]
 pub fn now() -> Now {
-    if ALONE.load(Relaxed) { Now::Alone(Alone { _proof: () }) } else { Now::Shared(Shared) }
+    if ALONE.load(Relaxed) == ONE { Now::Alone(Alone { _proof: () }) } else { Now::Shared(Shared) }
 }
 
 /// [`now`]'s answer.

@@ -3,5 +3,5 @@
 # start-ignores-left: start() turns the mode alone after a thread was created.
 # check-ignores-reads: mode-reads stops reporting plain reads.
 read-back-static | crates/boundary/src/stdio.rs | perl:s/(fn put_front_ext.*?)matches!\(niji_rt::thread::mode::now\(\), niji_rt::thread::mode::Now::Alone\(_\)\)/$1(crate::data::__libc_single_threaded.load(core::sync::atomic::Ordering::Relaxed) != 0)/s | cargo xtask mode-reads | msg:crates/boundary/src/stdio\.rs:[0-9]+: __libc_single_threaded\.load
-start-ignores-left | crates/rt/src/thread/mode.rs | lit:    if !LEFT.load(Relaxed) { ==>     if true { | cargo test -p niji-rt --lib -- thread::mode | msg:start_after_a_thread_was_created_stays_shared
+start-ignores-left | crates/rt/src/thread/mode.rs | lit:    if ALONE.load(Relaxed) == UNSTARTED { ==>     if ALONE.load(Relaxed) != ONE { | cargo test -p niji-rt --lib -- thread::mode | msg:start_after_a_thread_was_created_stays_shared
 check-ignores-reads | xtask/src/mode_reads.rs | perl:s/(let found = reads\(&src\);\n        if )!found\.is_empty\(\)/$1false && !found.is_empty()/ | cargo test -p xtask --bin xtask -- mode_reads | msg:a_read_or_a_claim_outside_the_module_is_red
