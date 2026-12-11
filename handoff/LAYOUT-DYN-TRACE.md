@@ -1,60 +1,47 @@
-# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 3 of 3: code done, jobs pending)
+# LAYOUT-DYN-TRACE: libc.so.6's hot group from a dynamic trace at build (leg 4, LAYOUT-DYN-TRACE-2: done)
 
-Branch `task/layout-dyn-trace`, stacked on `task/hot-tracer-int3-2` (9cb5103a6). Role keke:~/w/n1 (sync with
-`bash ~/src/liella-ops/tools/sync_role.sh --story LAYOUT-DYN-TRACE --base origin/next <worktree> keke n1`; the
-script is mode 644, so run it with bash). Scripts in `~/w/.scratch/LAYOUT-DYN-TRACE/`, copied to keke
-`~/work/LAYOUT-DYN-TRACE/`. `jobrun --script` reads the script's text from stdin:
-`ssh keke '~/bin/jobrun --script ~/work/LAYOUT-DYN-TRACE/x.sh <label> <kind>' < x.sh`.
+Branch `task/layout-dyn-trace-2` (continues `task/layout-dyn-trace`), stacked on `task/hot-tracer-int3-2`
+(9cb5103a6), not on current next. Role keke:~/w/n2. Scripts in `~/w/.scratch/LAYOUT-DYN-TRACE-2/`, on keke in
+`~/work/LAYOUT-DYN-TRACE-2/` (tools/: measure_keke.sh, cnt.c, setinterp.py, validation/loader_proof.c from next).
 
 ## Design (in force; D-X.229)
 
 libc.a keeps libc's static list. `ldso_trace.sh` also traces libc.so.6's functions (`HOT_TEXT_LIB`) in `./true`
-and `./tool <dir>` (`dyn_tool.c`), writes `libc.dyn.{true,tool}.names`; `hottext::so_lists` makes libc.so.6's list
-(libc's keys, then tier `dynamic`) and signatures (`dyn-<mode>`); `so.rs::relayout_libc_so` lays a copy of
-`hot-text.pre-group.a` out from them, relinks libc.so.6 with the first link's arguments, reruns the placement checks,
-publishes, then `check_so_plan` holds the published library to its plan: members in plan order, no foreign
-function inside the group, and (leg 3) every traced function inside a member. The traced libc.so.6 is the
-static-list link (functions run do not depend on placement); no third, ungrouped link.
+and `./tool <dir>`; `hottext::so_lists` makes libc.so.6's list (libc's keys, then tier `dynamic`);
+`so.rs::relayout_libc_so` relinks libc.so.6 from it; `check_so_plan` holds the published library to its plan
+(order between list keys, no foreign function in the group, every traced function inside a member).
 
-## Leg 3
+## Leg 4 (this run)
 
-- `layout-dyn-trace-after-so2` failed: `ldso_trace.sh` did not parse (an apostrophe inside `"${t:-...'s }"`).
-  Fixed (d375453eb). No static check runs `bash -n` over tools/ scripts: INFORMATIONAL in the report.
-- `layout-dyn-trace-after-so3` (keke, build, rc 0; crates were already compiled, so `so/total` 219.7 s is not an
-  uncached total): `libc-dyn-text: true 47 names, tool 176 names`; 62 keys only the dynamic runs ran (tier dynamic);
-  hot group 0x20000-0xbfffe, 527 members in plan order, no foreign function. Steps (base on INT3, same host, other
-  load -> after): trace-at-build 87.5 -> 73.9 s, trace-at-build-ldso 21.2 -> 35.9 s, new libc-dyn-layout 11.4 s.
-  Before INT3, trace-at-build was 419.5 s (hot-tracer-int3.md), so the added ~26 s keeps the build well under it.
-  Static libc.a layout: STARTUP-TEXT-WINDOWS ok, 101 of 101 start-up functions in the group (unchanged contract).
-- The prototype's (b) found 10 traced names outside the plan; all are aliases or entry labels of members
-  (`__GI_strlen`, `bcmp`, `__memcmpeq`, `readdir64`, `niji_machine_move_avx2_entry`, ...), all inside the group.
-  So the build check now covers them: `so_plan_errors(readelf, plan, traced)` (781567f24), new unit cases and plant
-  `so-plan-traced-unchecked` (6 plants now).
-- Docs: D-X.229 (reserved), `docs/release-notes.d/LAYOUT-DYN-TRACE.md`.
-- First plants run (`layout-dyn-trace-plants`, rc 2) found a false red in the plan check on the `fast` profile: two
-  drop_glue functions whose names differ only in `.llvm.<hash>` share list key h00372 and the linker ordered them
-  against the plan rows. Order is now checked between keys only (7e7b5c57b; unit cases; plant
-  `so-plan-key-order-strict`, 7 plants). The first gate (`layout-dyn-trace-gate`, stopped with kill-label: it
-  tested pre-fix code) had static red on a home path in this handoff (fixed, 4f863754a); clippy was clean.
-- `layout-dyn-trace-counts2` failed (rc 1): its tree copy in /dev/shm had lost validation/ (not explained);
-  `layout-dyn-trace-counts3` reads the role tree instead.
+- gate2 red, two causes, both this branch's own: clippy `type_complexity` on `so_plan_errors`' tuple binding
+  (split in two), and `trace_writes_the_names_at_one_address_in_byte_order` still matched the interpreter-only
+  line `... if ldso else names` after the tracer chose by `image` (interpreter or library). The test now checks the
+  `image` choice; plant `trace-lib-names-unrebased` (8 plants, 8 caught).
+- counts2/counts3 red: `validation/loader_proof.c` is not in this stack (it landed on next later), so the role
+  tree never had it. The counts compile next's copy from the tools dir.
+- Measurement artefact found: the products' real path length moves instruction counts (`.../base` vs `.../after`,
+  one character: gawk +130, grep +63, diff +62 between sides). An A/A run at equal-length paths
+  (`layout-dyn-trace-2-aa`) put identical products within +-3 instructions. The table of record uses copies at
+  equal-length paths (pb, pa, ph).
+- `layout-dyn-trace-2-headcounts`: the final head's uncached full-profile build (849 s; trace-at-build 87.5 s,
+  -ldso 37.5 s, libc-dyn-layout 12.1 s); 62 dynamic keys, 527 members in plan order, 174 traced functions all
+  inside; its libc.so.6 function table is identical to the after snapshot's. Head vs base, median of 11 (all runs
+  equal): no row more instructions (-0 to -6) or faults; faults down in 20 of 23 rows: empty dynamic main 56 -> 54,
+  ls /usr 124 -> 118, gzip 78 -> 74, sort 226 -> 221, every --version row -1 to -2 except make (139, equal).
+  Estimates in the brief were -4 and -16: the measured gain is about half and 40% of them.
 
-## Pending jobs (launched 02:48Z on head 4f863754a's content; keke queue deep)
+## Open
 
-`layout-dyn-trace-gate2` (gate.sh: clippy, static, `~/bin/gate 16G ... affected --run`), `layout-dyn-trace-plants2`
-(plants.sh: plantprod from the after snapshot, `cargo xtask plants handoff/LAYOUT-DYN-TRACE-plants.txt`),
-`layout-dyn-trace-counts3` (counts.sh: measure_keke.sh on base and after snapshots, 11 runs, the role tree) -> `~/work/LAYOUT-DYN-TRACE/tools/{base,after}.counts.tsv`
-(cols: row, instr median, faults median, faults sorted).
-
-## Exact next step (if a leg or the dispatcher continues)
-
-1. `ssh keke '~/bin/jobwait layout-dyn-trace-gate2 layout-dyn-trace-plants2 layout-dyn-trace-counts3'`.
-2. Counts bar: no row worse in instructions or faults; dynamic faults fall. Put the table into the release note and
-   the report's impact. If a row is worse, do not land: report it with the row.
-3. Plants: copy the run's `results.txt` over `handoff/LAYOUT-DYN-TRACE-plants.txt` results (commit).
-4. `cargo xtask precheck --jobs layout-dyn-trace-gate2,layout-dyn-trace-plants2,layout-dyn-trace-counts3 --head <sha>`.
+- Not rebased: next gained `so.rs` changes (libc.so.6 data start-up cluster, LIBC-DATA-STARTUP-PAGES-2) and
+  `validation/loader_proof.c`; the merge to next has to reconcile `so.rs`.
+- The premise's per-program counts of functions outside the group were not recounted on next (needs a next build
+  plus traces); next still has no dynamic libc.so.6 text trace (only the static list and ldso's own).
 
 ## Not to redo
 
-Base build and snapshot (`/dev/shm/claude/LAYOUT-DYN-TRACE/{base,base.lists}` on keke), the after snapshot
-(`{after,after.lists}`, from after-so3; the leg-3 check change does not alter the layout).
+Gate, plants and counts on head (see the report). Snapshots: `/dev/shm/claude/LAYOUT-DYN-TRACE/{base,after}`,
+`/dev/shm/claude/LAYOUT-DYN-TRACE-2/{pb,pa,ph}` on keke.
+
+## Next step
+
+Land through the train after LAYOUT-DYN-TRACE's base (HOT-TRACER-INT3-2) lands; resolve `so.rs` against next.
