@@ -40,11 +40,16 @@ on keke; sync with `--base origin/task/precheck-waste-checks`.
 ## Evidence (keke, run 2)
 - Inherited head fd102685a: clippy and static green before any change.
 - Head 3315d65a6: clippy rc 0, static rc 0 (measure-sites: no literal or constant reaches a run-time constructor),
-  waste::literal_tests 4 passed, kpath doctest ok.
-- Gate ebc-const-literals-2-gate and plants ebc-const-literals-2-plants (handoff/EBC-CONST-LITERALS-2-plants.txt,
-  5 plants): see the hand-back for their results.
+  waste::literal_tests 4 passed. Gate ebc-const-literals-2-gate on it: rc 0 (affected: ok; two hot_text_products
+  page-fault bounds at 0% headroom, WARN only, no start-up code changed).
+- Plants: ebc-const-literals-2-plants (3 caught, 2 WARN-NO-MSG: mutants did not build) and -plants-2 (4 caught,
+  doctest-cause SURVIVED: stable rustdoc does not check a `compile_fail` error code) are superseded. The E0080 tag and
+  that plant were dropped for the passing twin doctest (b4e7ad665).
+- Final head b4e7ad665 (code differs from 3315d65a6 only in the path.rs doctest): gate ebc-const-literals-2-gate-2 and
+  plants ebc-const-literals-2-plants-3 (4 plants in handoff/EBC-CONST-LITERALS-2-plants.txt), started 07:27Z,
+  pending at hand-back.
 - Counts: not re-measured; the six sites are on openlog/syslog, posix_openpt/openpty and setfsent/getfsspec paths,
   none a counted row. Run 1's counts (nprocs_conf -42, static setlocale start -72) stand.
 
 ## Next step
-None for this story beyond the review. Do not redo the gate, plants or run-1 counts.
+None beyond the pending gate-2 and plants-3 (dispatcher verifies). Do not redo run-1 counts.

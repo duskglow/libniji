@@ -1,15 +1,51 @@
-{"task": "EBC-CONST-LITERALS-2",
- "result": "Review R1 blocking fixed: syslog, pty and fstab path constants are kpath! KStr values (no run-time scan or error arm); waste lint also refuses constants, wrapped calls, &b/br literals and a run-time KStr::lit; doctest tied to E0080",
+{
+ "task": "EBC-CONST-LITERALS-2",
+ "result": "Review R1 blocking fixed: syslog, pty and fstab path constants are kpath! KStr values (no run-time scan or error arm); waste lint also refuses constants, wrapped calls, &b/br literals and a run-time KStr::lit; kpath compile_fail doctest has a passing twin",
  "branch": "task/ebc-const-literals-2",
- "head": null,
- "jobs": [{"host": "keke", "label": "ebc-const-literals-2-gate"},
-          {"host": "keke", "label": "ebc-const-literals-2-plants-2"}],
+ "head": "b4e7ad665",
+ "jobs": [
+  {
+   "host": "keke",
+   "label": "ebc-const-literals-2-gate-2"
+  },
+  {
+   "host": "keke",
+   "label": "ebc-const-literals-2-plants-3"
+  }
+ ],
  "rulings": [],
  "informational": [
-   "Same shape behind a &[u8] parameter, listed not converted: Cursor::open (legacy/src/cursors.rs) and the path constants of accounting.rs, nss_files.rs, sys_compat.rs, resolv_compat.rs, ld exec_list.rs, core time.rs LOCALTIME, boundary spawn.rs SH; the systemic fix is those APIs taking KStr<'_>, a wider follow-up (cost not measured)",
-   "gate WARN near the edge (0% headroom): hot_text_products init_fork_child page-fault bound 715 of 715 and init_short_programs 345 of 345; the change touches no start-up path",
-   "plants-1 (ebc-const-literals-2-plants) had revert-const and doctest-cause WARN-NO-MSG: both mutants failed the products build before their check; fixed in e1e9f3151, plants-2 reruns all 5"],
- "refused": ["a Bash command containing a heredoc (python3 - <<'EOF'), refused by the no-heredoc hook; redone with script files"],
+  "Same shape behind a &[u8] parameter, listed not converted: Cursor::open (legacy/src/cursors.rs) and the path constants of accounting.rs, nss_files.rs, sys_compat.rs, resolv_compat.rs, ld exec_list.rs, core time.rs LOCALTIME, boundary spawn.rs SH; the systemic fix is those APIs taking KStr<'_>, a wider follow-up (cost not measured)",
+  "gate WARN near the edge (0% headroom): hot_text_products init_fork_child page-fault bound 715 of 715 and init_short_programs 345 of 345; the change touches no start-up path",
+  "superseded: ebc-const-literals-2-gate (rc 0, head 3315d65a6, before the doctest change), ebc-const-literals-2-plants (2 WARN-NO-MSG: mutants did not build), ebc-const-literals-2-plants-2 (doctest-cause SURVIVED: stable rustdoc ignores a compile_fail error code; tag and plant dropped)"
+ ],
+ "refused": [
+  "a Bash command containing a heredoc (python3 - <<'EOF'), refused by the no-heredoc hook; redone with script files"
+ ],
  "impact": [
-   {"kind": "perf", "what": "openlog/syslog channels, posix_openpt/openpty, setfsent/getfsspec/getfsfile: one NUL scan and error arm per call removed", "before": null, "after": null, "unit": "instr", "measured": false},
-   {"kind": "tooling", "what": "measure-sites refuses a constant, a wrapped call, &b\"..\"[..], br\"..\" handed to a run-time KStr constructor and a run-time KStr::lit", "before": null, "after": null, "unit": null, "measured": true}]}
+  {
+   "kind": "perf",
+   "what": "openlog/syslog channels, posix_openpt/openpty, setfsent/getfsspec/getfsfile: one NUL scan and error arm per call removed",
+   "before": null,
+   "after": null,
+   "unit": "instr",
+   "measured": false
+  },
+  {
+   "kind": "tooling",
+   "what": "measure-sites refuses a constant, a wrapped call, &b\"..\"[..], br\"..\" handed to a run-time KStr constructor and a run-time KStr::lit",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  },
+  {
+   "kind": "coverage",
+   "what": "kpath doctest: a passing twin ties the compile_fail block to the NUL",
+   "before": null,
+   "after": null,
+   "unit": null,
+   "measured": true
+  }
+ ]
+}
