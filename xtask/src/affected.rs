@@ -2245,6 +2245,9 @@ const XTASK_TOOLS: &[(&str, &str)] = &[
     // package that builds it. The nightly run of the sweeps themselves is not a step of the ordinary gate.
     ("longsweeps", "the long sweep registration (static: long-sweeps); the sweeps run only in the nightly and release runs"),
     ("float_casts", "the float cast source check (static: float-casts)"),
+    // PRECHECK-WASTE-CHECKS: the measure-site reasons (static: measure-sites) and the counted waste rows, which only
+    // `cargo xtask precheck` (through main.rs) and `cargo xtask waste-counts` run.
+    ("waste", "the waste checks (static: measure-sites; precheck: waste-counts), not a gate step"),
     // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
 ];

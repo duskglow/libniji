@@ -304,6 +304,21 @@ fn owned_listing(release: &Path) -> Result<Vec<Entry>, String> {
 /// The key of `parts`; the text it hashes is left in `<root>/target/so-cache/<kind>.key` (best effort), so a miss
 /// can be explained by a diff of two builds' texts.
 fn key_of(root: &Path, kind: &str, magic: &str, parts: &[(&str, &[String])]) -> Result<String, String> {
+    let t = key_text(magic, parts);
+    leave_text(root, kind, &t);
+    sha256_text(&t)
+}
+
+/// Leaves a key's text in `<root>/target/so-cache/<kind>.key` (best effort).
+fn leave_text(root: &Path, kind: &str, t: &str) {
+    let dir = root.join(DIR);
+    if fs::create_dir_all(&dir).is_ok() {
+        let _ = fs::write(dir.join(format!("{kind}.key")), t);
+    }
+}
+
+/// The text a key hashes.
+fn key_text(magic: &str, parts: &[(&str, &[String])]) -> String {
     let mut t = format!("{magic}\n");
     for (class, lines) in parts {
         for l in *lines {
@@ -313,19 +328,33 @@ fn key_of(root: &Path, kind: &str, magic: &str, parts: &[(&str, &[String])]) -> 
             t.push('\n');
         }
     }
-    let dir = root.join(DIR);
-    if fs::create_dir_all(&dir).is_ok() {
-        let _ = fs::write(dir.join(format!("{kind}.key")), &t);
-    }
-    sha256_text(&t)
+    t
 }
 
 /// The set's key: the profile and layout, the tree's root, the host, the whole tree, the staged headers and the
 /// probes' system headers.
 pub(crate) fn set_key(ctx: &Ctx, release: &Path) -> Result<String, String> {
+    let t = set_text(ctx, release)?;
+    leave_text(ctx.root, "set", &t);
+    sha256_text(&t)
+}
+
+/// The text [`set_key`] hashes.
+fn set_text(ctx: &Ctx, release: &Path) -> Result<String, String> {
     let flags = vec![ctx.flags.clone(), format!("root {}", ctx.root.canonicalize().map_err(|e| e.to_string())?.display())];
     let (host, tree, staged, probes) = (host_lines(ctx)?, tree_lines(ctx.root, false)?, staged_lines(release)?, probe_lines(ctx.root, &ctx.cc)?);
-    key_of(ctx.root, "set", SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)])
+    Ok(key_text(SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)]))
+}
+
+/// PRECHECK-WASTE-CHECKS: whether the cache holds a readable set for `ctx` with the headers staged in `release` (a
+/// scratch directory holding only them): then `cargo xtask so` restores the products instead of building them. The
+/// key is taken as [`set_key`] takes it, but its text is not written (`set.key` stays the last build's).
+pub(crate) fn set_present(ctx: &Ctx, release: &Path) -> Result<bool, String> {
+    if mode(ctx.env) != Mode::Use {
+        return Err(format!("the product cache is off here (NIJI_TRAIN or {OFF_ENV}=0)"));
+    }
+    let key = sha256_text(&set_text(ctx, release)?)?;
+    Ok(matches!(read_index(&ctx.root.join(DIR).join("sets").join(&key), SET_MAGIC, &key), Ok(Some(_))))
 }
 
 /// The trace's key: the profile, the tree's root, the host, the archive it links by content, the tree but its
@@ -928,6 +957,13 @@ mod tests {
         set_key(&ctx(f, &env, &names, flags), &f.release).unwrap()
     }
 
+    /// [`set_present`] for the key of `pairs` and `flags` (PRECHECK-WASTE-CHECKS's probe).
+    fn present_of(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> bool {
+        let env = env_of(pairs);
+        let names: Vec<&str> = pairs.iter().map(|(k, _)| *k).collect();
+        set_present(&ctx(f, &env, &names, flags), &f.release).unwrap()
+    }
+
     /// Finishes the set (products, marker, manifest) and stores it under the key of `pairs` and `flags`.
     fn build_and_store(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> Sets {
         let key = set_key_of(f, pairs, flags);
@@ -956,9 +992,14 @@ mod tests {
         let base = [("NIJI_LAYOUT_TRACE", "ungrouped")];
         let stored = build_and_store(&f, &base, "fast ungrouped");
         clear(&f);
+        // PRECHECK-WASTE-CHECKS: the probe sees the stored set, and leaves the last build's key text.
+        let text = fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap();
+        assert!(present_of(&f, &base, "fast ungrouped"), "{tag}: the probe must see the stored set");
+        assert_eq!(fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap(), text, "{tag}: the probe must not write set.key");
         assert!(stored.restore(&f.release, &f.product).unwrap(), "{tag}: the unchanged inputs are served");
         clear(&f);
         let (pairs, flags) = change(&f);
+        assert!(!present_of(&f, &pairs, flags), "{tag}: the probe must see no set for a changed input");
         let key = set_key_of(&f, &pairs, flags);
         assert_ne!(key, stored.key, "{tag}: the change must change the key");
         let s = Sets { dir: f.root.join(DIR).join("sets"), key };
