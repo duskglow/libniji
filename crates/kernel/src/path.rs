@@ -8,10 +8,17 @@ use crate::errno::{Errno, KResult};
 
 /// A [`KStr`] for a string literal (a path or any other kernel string, such as a `memfd` name),
 /// built when the program is: `kpath!("/proc/loadavg")` appends the terminator and evaluates
-/// [`KStr::lit`] as a constant, so a literal holding a NUL fails the build (a constant evaluation
-/// error, E0080) and the call costs nothing at run time (no scan, no error arm).
+/// [`KStr::lit`] as a constant, so a literal holding a NUL fails the build and the call costs
+/// nothing at run time (no scan, no error arm).
 ///
-/// ```compile_fail,E0080
+/// ```
+/// assert_eq!(niji_kernel::kpath!("/proc/ab").with_nul(), b"/proc/ab\0");
+/// ```
+///
+/// The same call with a NUL inside the literal does not build (the block above proves the call
+/// itself resolves, so the NUL is the cause):
+///
+/// ```compile_fail
 /// let _ = niji_kernel::kpath!("/proc/a\0b");
 /// ```
 #[macro_export]
