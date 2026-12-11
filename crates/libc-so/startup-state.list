@@ -11,6 +11,10 @@
 #   section <name>             an object in a section of another name (C)
 # An entry must name at least one section in every profile, unless it ends with `fast-only` (the release
 # profile's LTO folds it away). A matched section over 8 KiB is refused (the cluster would spread over pages).
+# An entry ending with `so-only` (after `fast-only` if both) moves in libc.so.6 only (xtask/src/coldbss.rs
+# `move_relocated_data`, D-X.226): libc.a keeps it where the compiler put it, so the static layout contracts and
+# the static probes' windows do not move. Use it for state a dynamic program's start writes that the static ones
+# do not need in the cluster.
 
 # CPU feature detection and the copy/fill thresholds it sets (every start).
 niji_boundary::cpu::DETECTIONS
@@ -144,6 +148,19 @@ niji_boundary::locale::PERM_NEXT
 niji_boundary::locale::PERM_END
 niji_boundary::locale::PERM_CHUNK
 niji_legacy::nscache::NSCACHE
+# getopt's parser state, all of it (GETOPT-STATE-SO-PAGE, D-X.226): the first getopt/getopt_long of a dynamic tool
+# (ls ...) writes it; on a `.data` page of libc.so.6 of its own that is one fault per start (NEXT alone moved: FIRST
+# and LAST kept the page). libc.so.6 only: in libc.a NEXT alone grew the static probe's `.data1+.bss` bin past its
+# pages by 8 bytes (97bcf1cc4).
+niji_boundary::options::LOCK  so-only
+niji_boundary::options::NEXT  so-only
+niji_boundary::options::CURSOR  so-only
+niji_boundary::options::FIRST  so-only
+niji_boundary::options::LAST  so-only
+niji_boundary::options::ENDED  so-only
+niji_boundary::options::OPTOPT  so-only
+niji_boundary::options::STARTED  so-only
+niji_boundary::options::POSIXLY  so-only
 # First-call state (LAYOUT-STARTUP-STATE-LOCALE-3, ruling #4942): what the first setlocale, setenv, localtime_r,
 # mktime and catalog lookups touch, never a process that makes none of those calls. The zero-filled objects go to
 # their own page-aligned cluster in `.lbss`, after `.bss` (xtask/src/coldbss.rs FIRST_CALL_SECTION): in `.data1`

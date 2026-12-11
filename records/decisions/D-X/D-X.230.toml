@@ -1,0 +1,8 @@
+id = "D-X.230"
+section = "x"
+status = "active"
+story = "SAFE-STATIC-CHECK"
+date = "2026-12-11"
+body = '''
+**A `safe` extern static names an object of its size; an address marker is not `safe`.** `safe` on an extern static makes every read of it compile in safe code, which is sound only when the symbol is an object with storage of the declared type's size. A label, a `--defsym` or a linker-script symbol is an address with nothing readable promised behind it, so such a marker is declared without `safe` and used only through `&raw const` (safe, reads nothing); `niji_classed_page0` (a size-0 code label in fold.S) is now declared that way. Enforced by `cargo xtask safe-statics` (`xtask/src/safe_statics.rs`): every `safe static` in `crates/` (its `#[link_name]` if any) must be defined at least once, and every definition must be an `OBJECT`, not `ABS`, of exactly the size of the declared type (a table of scalar, atomic and array sizes; an unknown type fails). `cargo xtask static` (so `precheck`) compiles the csys sources that name a declared symbol plus the build tag object and reads their symbol tables; `cargo xtask so` reads the built `libc.a`, `libc.so.6` and `ld.so`. At adoption 29 declarations: 28 objects of matching size (fold.S and points.S words and flags, runtime.c's data objects, the 64-byte build tag) and the one marker.
+'''

@@ -1,0 +1,29 @@
+{
+  "task": "RELEASE-SNAPSHOT-1210B",
+  "result": "COMPLETE: snapshot-ready at 0f20730baf07aaabaee74747bcf5ed0d4f0dabd1 (snapshot 2026-12-10.2: 114 pass, 0 fail, 0 new, 42 recorded; A-67..A-70; staged 12/12 OK; Go TLS #30 passes dynamic and static; Yohane probes pass)",
+  "branch": "task/release-snapshot-1210b",
+  "head": null,
+  "jobs": [
+    {"host": "mei", "label": "snap-20261210-2-debs-3"},
+    {"host": "keke", "label": "snap-20261210-2-gate-3"},
+    {"host": "mei", "label": "snap-20261210-2-plants-1"},
+    {"host": "keke", "label": "snap-20261210-2-heapnode-2"},
+    {"host": "mei", "label": "snap-20261210-2-cdiff-1"},
+    {"host": "keke", "label": "release-snapshot-1210b-gate"}
+  ],
+  "rulings": [
+    {"item": "mei CI HOLD starves snapshot measurement steps (Skylake-SP only exists on mei): 12-11 00-02Z about 10 steps in 2 h, gate queued 2h12m; ruled ci_hold=0 for ~3 h this time (#10525, infra #19)", "recommendation": "a standing rule: snap-* labels of an admitted snapshot start despite the hold (or the hold yields after a queue age), so each snapshot does not need a mid-run ruling"},
+    {"item": "trace-at-build 900 s wall-clock guard inside the package build failed debs attempts 1-2 on loaded keke (#57, #58)", "recommendation": "TRACE-GUARD-CPU / HOT-TRACER-INT3 (already ruled, #10381); until they land, run the debs step on a quiet host"}
+  ],
+  "informational": [
+    "Start-up on both CPU classes: every libniji row 2-8 user instructions fewer (pie0 Zen 1 134332 -> 134330, pie3 218187 -> 218179), page faults and system calls unchanged; start-up-reachable changes are GO-TLS-EMPTY-IMAGE (loader TLS), RELEASE-WINDOWS-HEADROOM (heap) and STARTUP-ALIGN-16-2; not measured per story (A-67, A-69)",
+    "cdiff TOTAL differing 99 -> 101: rwlock wait-queue timing rows only (A-2)",
+    "x87 hyperbolic smoke: 7 of 34 lines 1-2 ulp from stock trixie (tanhl 0.5L 2 ulp); libniji within 0.42 ulp of the exact value on every line, stock tanhl 0.5L -1.58 ulp: pass per ruling #9718",
+    "The stage step stages ~/release-staging/snapshot-<compact serial> (snapshot-20261210.2)"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "unblock", "what": "snapshot 2026-12-10.2 ready to publish: libniji#30 (Go cgo programs with an empty PT_TLS) fixed in the debs", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "dynamic start-up pie0 user instructions, Zen 1 (snapshot vs previous)", "before": 134332, "after": 134330, "unit": "instr", "measured": true}
+  ]
+}

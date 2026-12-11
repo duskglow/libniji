@@ -1,0 +1,12 @@
+# ATTR-PROBE-DRIFT plants (cargo xtask plants, docs/plants.md format).
+# The probe's pure/const verdict: the column it derives no longer matches the committed one.
+# Builtins back in the pure and errno units: cos, sin and tan (they set errno) and nan come out const.
+probe-pure-builtins | spec/tools/attr_probe.py | lit:PURE_FLAGS = ("-fno-builtin",) ==> PURE_FLAGS = () | cargo test -p xtask --bin xtask nonnull_and_pure_columns_are_the_probes | msg:nonnull_and_pure_columns_are_the_probes.*FAILED|nonnull or pure columns differ
+# A call a function-like macro expands: tgmath.h's floor and stdbit.h's macros hide the declaration's const.
+probe-pure-macro | spec/tools/attr_probe.py | lit:add("void p_@N@(void) { (%s)(%s); }" ==> add("void p_@N@(void) { %s(%s); }" | cargo test -p xtask --bin xtask nonnull_and_pure_columns_are_the_probes | msg:nonnull_and_pure_columns_are_the_probes.*FAILED|nonnull or pure columns differ
+# No errno veto: atoi, atol, atoll and atof (their callers keep an errno check) come out pure.
+probe-errno-veto | spec/tools/attr_probe.py | lit:for n in errno_kept(res): ==> for n in []: | cargo test -p xtask --bin xtask nonnull_and_pure_columns_are_the_probes | msg:nonnull_and_pure_columns_are_the_probes.*FAILED|nonnull or pure columns differ
+# check: a p line judged on every flag reports the -fno-builtin unit's warn_unused_result (abs) as a difference.
+probe-check-signal | spec/tools/attr_probe.py | lit:SIGNALS = {"p": {"-Wunused-value"}, "e": ==> SIGNALS = {"e": | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:diagnostic_attributes_match_the_reference.*FAILED|attr_probe check failed
+# libniji's inline stdc_count_ones_ui without the table's const: check sees its p line differ.
+stdbit-const | headers/stdbit.h.in | lit:@@attrs(stdc_count_ones_ui) unsigned int ==> unsigned int | cargo test -p xtask --bin xtask diagnostic_attributes_match_the_reference | msg:diagnostic_attributes_match_the_reference.*FAILED|attr_probe check failed

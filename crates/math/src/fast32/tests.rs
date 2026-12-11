@@ -1032,28 +1032,89 @@ fn powf_fast_path_agrees_exhaustively() {
     }
 }
 
-/// Every `float` operand in every mode (M6-3's proof; run as its own job, about 2^35 calls).
-/// `FAST32_SWEEP=expm1f,cbrtf` limits it to the named functions (default: all of ALL).
+/// expf on every `float` operand in every mode against the accurate path (M6-3's proof; one job
+/// per function, 2^34 calls, so that each ends inside a job's limit). (No spec clause.)
 #[test]
 #[ignore]
-fn fast_path_agrees_exhaustively() {
-    let want = std::env::var("FAST32_SWEEP").unwrap_or_default();
-    let fs: std::vec::Vec<Fast> = ALL.into_iter().zip(NAMES)
-        .filter(|(_, n)| want.is_empty() || want.split(',').any(|w| w == *n)).map(|(f, _)| f).collect();
-    assert!(!fs.is_empty(), "FAST32_SWEEP={want} names no function");
-    std::println!("sweeping {fs:?}");
-    let fs = &fs[..];
-    let n = std::thread::available_parallelism().map_or(8, |n| n.get()) as u64;
-    let per = (1u64 << 32) / n + 1;
-    let taken: u64 = std::thread::scope(|sc| {
-        let hs: std::vec::Vec<_> = (0..n).map(|t| sc.spawn(move || {
-            let lo = t * per;
-            let hi = ((t + 1) * per).min(1 << 32);
-            agree_in(fs, (lo..hi).map(|b| f32::from_bits(b as u32)))
-        })).collect();
-        hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).sum()
-    });
-    std::println!("fast path taken {taken} of {} calls", (fs.len() as u64 * 4) << 32);
+fn expf_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Exp]);
+    std::println!("expf fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// exp2f on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn exp2f_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Exp2]);
+    std::println!("exp2f fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// exp10f on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn exp10f_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Exp10]);
+    std::println!("exp10f fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// logf on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn logf_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Log]);
+    std::println!("logf fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// log2f on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn log2f_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Log2]);
+    std::println!("log2f fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// log10f on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn log10f_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Log10]);
+    std::println!("log10f fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// log1pf on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn log1pf_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Log1p]);
+    std::println!("log1pf fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// expm1f on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn expm1f_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Expm1]);
+    std::println!("expm1f fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// cbrtf on every `float` operand in every mode (as for expf). (No spec clause.)
+#[test]
+#[ignore]
+fn cbrtf_fast_path_agrees_exhaustively() {
+    let taken = exhaustive(&[Fast::Cbrt]);
+    std::println!("cbrtf fast path taken {taken} of {} calls", 4u64 << 32);
+}
+
+/// Every function of [`ALL`] has its own exhaustive sweep, `<name>_fast_path_agrees_exhaustively`
+/// (here or in erf.rs): one job per function keeps each sweep inside a job's limit, where one job
+/// for all of them ran past it (EXHAUSTIVE-FAST32-UNCAPPED). (No spec clause.)
+#[test]
+fn every_fast_function_has_its_own_exhaustive_sweep() {
+    let src = [include_str!("tests.rs"), include_str!("erf.rs")];
+    for n in NAMES {
+        let f = std::format!("fn {n}_fast_path_agrees_exhaustively()");
+        assert!(src.iter().any(|s| s.contains(&f)), "no exhaustive sweep `{f}`");
+    }
 }
 
 /// `f` against the tiered oracle (ruling #2889) on `xs`, `est` its family's estimator: one
