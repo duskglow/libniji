@@ -107,7 +107,8 @@ pub trait Source {
             Some(d) => {
                 if *mag < SAFE {
                     *mag = mag.wrapping_mul(b).wrapping_add(u64::from(d));
-                } else {
+                } else if !*over {
+                    // Saturated already: the rest of the run is only taken.
                     accumulate(mag, over, base, d);
                 }
                 false
