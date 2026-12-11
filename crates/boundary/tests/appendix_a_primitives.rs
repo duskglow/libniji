@@ -1730,11 +1730,12 @@ fn parked_waiter(word: &'static AtomicU32) -> std::thread::JoinHandle<Result<i64
         set.store(K.gettid() as u32, Ordering::SeqCst);
         K.futex(word, FUTEX_WAIT | PRIV, 0, FutexArg::Timeout(&ms(5000)), None, 0)
     });
-    // Hang guard: an iteration budget, not a time limit.
-    for _ in 0..4000 {
+    // Hang guard: an iteration budget, not a time limit, kept well inside the waiter's own
+    // timeout (a waiter that timed out has left, and its file with it).
+    for _ in 0..1000 {
         let tid = id.load(Ordering::SeqCst);
         if tid != 0 {
-            let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/syscall")).unwrap();
+            let Ok(s) = std::fs::read_to_string(format!("/proc/self/task/{tid}/syscall")) else { break };
             if s.split(' ').next() == Some(NR_FUTEX) {
                 return h;
             }
