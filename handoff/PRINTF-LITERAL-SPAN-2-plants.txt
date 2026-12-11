@@ -1,0 +1,16 @@
+# PRINTF-LITERAL-SPAN-2: the byte search's masks (niji::bytes::find_u8) and the printf readers' span step.
+lowest-bit | crates/core/src/bytes.rs | lit:usize::try_from(m.trailing_zeros()).unwrap_or(0) ==> usize::try_from(m.trailing_zeros().saturating_add(1)).unwrap_or(0) | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+high-half-shift | crates/core/src/bytes.rs | perl:s/block\(hi\) << LANES;/block(hi) << 15;/ | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+last-block-start | crates/core/src/bytes.rs | lit:let end = s.len().wrapping_sub(LANES); ==> let end = s.len().wrapping_sub(LANES - 1); | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+rest-first-block | crates/core/src/bytes.rs | lit:let m = rest.get(..LANES).map_or(0, block); ==> let m = 0u32; | cargo test -p niji --lib bytes::tests::find_u8 | msg:find_u8_answers.*FAILED|panicked
+next-pct-index | crates/core/src/printf.rs | lit:map_or(fmt.len(), |k| from + k) ==> map_or(fmt.len(), |k| from + k + 1) | cargo test -p niji --lib printf | msg:FAILED|panicked
+render-simple-find | crates/core/src/printf.rs | lit:and_then(u8::find_pct).map(|k| i + k); ==> and_then(u8::find_pct).map(|k| i + k + 1); | cargo test -p niji --lib printf | msg:FAILED|panicked
+walk-resume | crates/core/src/printf/walk.rs | perl:s/let lit = i;\n(\s*)i = next_pct\(fmt, i\);/let lit = i;\n$1i = next_pct(fmt, i + 1).min(fmt.len());/ | cargo test -p niji --lib printf | msg:FAILED|panicked
+# cargo xtask plants results (7 plants: 7 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# lowest-bit: CAUGHT, caught by niji bytes::tests::find_u8_answers_the_first_match_at_every_length_and_position
+# high-half-shift: CAUGHT, caught by niji bytes::tests::find_u8_answers_the_first_match_at_every_length_and_position
+# last-block-start: CAUGHT, caught by niji bytes::tests::find_u8_answers_the_first_match_at_every_length_and_position
+# rest-first-block: CAUGHT, caught by niji bytes::tests::find_u8_answers_the_first_match_at_every_length_and_position
+# next-pct-index: CAUGHT, caught by niji printf::simple_tests::lone_int_pieces_are_what_the_general_path_writes
+# render-simple-find: CAUGHT, caught by niji printf::simple_tests::long_simple_formats_render_as_the_general_path_does
+# walk-resume: CAUGHT, caught by niji printf::walk::tests::the_walk_writes_what_the_whole_format_path_writes
