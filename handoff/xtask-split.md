@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-5` (continues `task/xtask-split-4`, `-3`, `-2` and `task/xtask-split`). Code head: 6787af071
-(seventh merge of next, c2f4fa143, after review R3's two fixes; later commits add plants and this hand-off only).
+Branch `task/xtask-split-6` (continues `task/xtask-split-5`, `-4`, `-3`, `-2` and `task/xtask-split`). Code head:
+09798a857 (eighth merge of next, 3a05e4b2b; later commits add plants and this hand-off only).
 
 ## What was done
 
@@ -177,7 +177,28 @@ next c2f4fa143 (STATIC-ARCHIVE-NODEBUG) added 4 so.rs hunks. Placed by each item
 so/tests.rs. Survive check over 59b503115, cbf639a09, 08205663f, 4d4262037, b3e749312, 771ee7c30: 257 added lines,
 242 at HEAD in their file, the other 15 are the block moved from so/ld.rs and are all in so/libc_so.rs. Precheck GREEN.
 
-## Jobs (mei, role s4, on the head after 6787af071)
+## Eighth merge of next (XTASK-SPLIT-6, coordinator note, 09798a857)
+
+next 3a05e4b2b (EBC-ONE-ENGINE-LINT) added one `XTASK_AUDITS` row (`engine_lint.rs`, with its comment) in
+affected.rs: now in affected/classify.rs beside `policy.rs`, its neighbour on next. No other split file moved on
+next (`git diff c2f4fa143 origin/next` over the five roots: that one hunk; next's `plants/reach.rs` change merged
+cleanly, as reach.rs predates the split). next's added text outside handoff/ names no split root file.
+Survive check over 59b503115, cbf639a09, 08205663f, 4d4262037, b3e749312, 771ee7c30: 257 added lines, 242 at HEAD
+in their file, the other 15 are the block moved out of so/ld.rs and are all in so/libc_so.rs (as after merge 7).
+Over the seventh merge 6787af071: no xtask/ line missing (the misses are next's own later edits elsewhere).
+The branch differs from next only in the five split modules, the split's pointer edits (leg 4 list) and handoff/.
+clippy and static clean on the inherited head and after the merge; precheck GREEN on shiki sh4.
+No test pins `engine_lint.rs`'s class (next's row has none either), so no plant targets the ported row.
+
+## Jobs (shiki, role sh4, on the head after 09798a857)
+
+- `xtask-split-6-gate` (direct gate, base origin/next) and `xtask-split-6-plants` (`handoff/XTASK-SPLIT-6-plants.txt`,
+  the split-5 set of 15), on 857642d2a (code identical to the hand-back head): gate rc 0, 26 steps ok (FULL is the
+  train's, as before; one near-edge WARN, not failing: init_short_programs page faults 345 of 345); plants 15 of 15
+  CAUGHT (`handoff/XTASK-SPLIT-6-plants.txt`).
+- SUPERSEDED: XTASK-SPLIT-5's `xtask-split-5-gate2` and `xtask-split-5-plants2` (green on bae54115b, before this merge).
+
+## Jobs of XTASK-SPLIT-5 (mei, role s4, on the head after 6787af071; SUPERSEDED by the eighth merge)
 
 - `xtask-split-5-gate2` (direct gate, base origin/next) and `xtask-split-5-plants2` (`handoff/XTASK-SPLIT-5-plants.txt`:
   the split's 13, `libc-so-part-plan` on so/libc_so.rs and `archive-nodebug-part` on so/checks.rs), on bae54115b:
@@ -207,8 +228,8 @@ so/tests.rs. Survive check over 59b503115, cbf639a09, 08205663f, 4d4262037, b3e7
 
 ## Exact next step
 
-Done: review R3's two blocking findings fixed; merged with next c2f4fa143; gate and plants on the hand-back head. Next: code
-review of this head. If next has moved on one of the five split files
+Done: review R3's two blocking findings fixed (split-5); merged with next 3a05e4b2b (split-6); gate and plants on the
+hand-back head. Next: land it (the coordinator holds every story touching the five files until it does). If next has moved on one of the five split files
 (affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
 `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
 `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
