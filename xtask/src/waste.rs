@@ -45,6 +45,8 @@ use std::process::Command;
 
 /// The reason list of the measure sites.
 pub(crate) const SITES: &str = "bench/waste/measure-sites.tsv";
+/// The row kinds of the one-engine rules (engine_lint.rs, run by `purity`): rows of [`SITES`], not reader calls.
+pub(crate) const ENGINE_KINDS: &[&str] = &["text-loop", "tier-name"];
 /// The rows' limits and the exports without a row.
 pub(crate) const LIMITS: &str = "bench/waste/limits.tsv";
 /// The counted program.
@@ -581,7 +583,7 @@ pub(crate) fn parse_sites(text: &str) -> Result<Vec<Reason>, Vec<String>> {
             bad.push(format!("{SITES}:{}: not `file<TAB>function<TAB>reader<TAB>reason`", i + 1));
             continue;
         }
-        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !crate::engine_lint::KINDS.contains(&f[2]) {
+        if !READERS.iter().any(|(_, k)| *k == f[2]) && f[2] != "strz::len" && !ENGINE_KINDS.contains(&f[2]) {
             bad.push(format!("{SITES}:{}: `{}` is not a reader kind (strz, strz_opt, strz_mut, wcsz, strz::len, text_at; or a kind of xtask/src/engine_lint.rs: text-loop, tier-name)", i + 1, f[2]));
             continue;
         }
@@ -705,7 +707,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         Err(bad) => return Err(bad.join("\n")),
     };
     // The rows of the one-engine rules (engine_lint.rs, run by `purity`) share the list; they are not reader calls.
-    let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !crate::engine_lint::KINDS.contains(&r.reader.as_str())).collect();
+    let reasons: Vec<Reason> = reasons.into_iter().filter(|r| !ENGINE_KINDS.contains(&r.reader.as_str())).collect();
     let (new, stale) = match_sites(&sites, &reasons);
     for s in &new {
         red.push(format!("{}:{}: `{}` measures its whole input in `{}` with no reason line; add to {SITES}:\n\t{}\t{}\t{}\t<what {} needs from the whole input, e.g. `strdup: copies the whole string`>\n\tor read only what the result needs (a bounded head or a cursor)", s.file, s.line, s.reader, s.func, s.file, s.func, s.reader, s.func));

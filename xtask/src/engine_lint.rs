@@ -26,10 +26,10 @@ use std::path::{Path, PathBuf};
 
 use crate::waste;
 
-pub(crate) const TEXT_LOOP: &str = "text-loop";
-pub(crate) const TIER_NAME: &str = "tier-name";
+pub(crate) const TEXT_LOOP: &str = waste::ENGINE_KINDS[0];
+pub(crate) const TIER_NAME: &str = waste::ENGINE_KINDS[1];
 /// The row kinds of these rules in [`waste::SITES`].
-pub(crate) const KINDS: &[&str] = &[TEXT_LOOP, TIER_NAME];
+pub(crate) const KINDS: &[&str] = waste::ENGINE_KINDS;
 /// The boundary's sources and the module that defines its readers.
 const BOUNDARY: &str = "crates/boundary/src";
 const READERS: &str = "crates/boundary/src/strz.rs";
