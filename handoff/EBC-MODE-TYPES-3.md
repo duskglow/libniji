@@ -38,16 +38,20 @@ D-22.38 (record updated). Read `handoff/EBC-MODE-TYPES.md` and `handoff/EBC-MODE
 
 ## Jobs (shiki, role sh3)
 
-- `ebc-mode-types-3-gate` (code head 84f4a1913; later commits touch handoff/ only): rc 1, one failure, all
-  other steps ok: `niji-boundary::appendix_a_primitives k_requeue` (left 0, right 1 at line 1734). Its
-  `parked_waiter` sleeps 100 ms and assumes the waiter is then in `FUTEX_WAIT`. Under gate load it may not be,
-  so `FUTEX_REQUEUE` moves 0. It calls the kernel futex directly and this change does not reach it.
-  `ebc-mode-types-3-krequeue-repeat` (`--repeat 20 --only appendix_a_primitives`): 20 of 20 pass. Flagged
-  #10770; not fixed because the coordinator scoped this run to the review items. Fix: retry the requeue until it
-  moves one waiter, as `k_wait_bitset` does for its wake.
-- `ebc-mode-types-3-plants-2`: 2 CAUGHT of 2 (`handoff/EBC-MODE-TYPES-3-plants.txt`). The first plants job was
-  stopped: its `bool-lock-back` mutant did not compile.
-- `ebc-mode-types-3-counts` (`bench --counters-only --only cbench_hot,cbench_stdio`) against EBC-MODE-TYPES-2's
+- `ebc-mode-types-3-gate` (code head 84f4a1913) was red on one test only:
+  `niji-boundary::appendix_a_primitives k_requeue` (requeue moved 0 waiters, expected 1). The test helper
+  `parked_waiter` slept 100 ms and assumed the waiter was then in `FUTEX_WAIT`. Under gate load it may not be.
+  The test calls the kernel futex directly and the mode change does not reach it.
+  `ebc-mode-types-3-krequeue-repeat`: 20 of 20 pass on their own. **Fixed at the shared helper** (commits
+  852681a30, 0e0c115a8): the waiter publishes its tid, and `parked_waiter` returns once
+  `/proc/self/task/<tid>/syscall` names the futex call (proc(5): shown only while blocked in it). The poll has a
+  1000-step budget as a hang guard, inside the waiter's 5 s timeout. A vanished file (the waiter left) ends it
+  with the guard's message. This fixes `k_requeue` and `k_cmp_requeue`. Flagged #10770 and #10775. The owner's
+  rule (fix what the direct gate finds) and the ban on reruns-to-pass left no other way to a green gate. Plant
+  `futex-park-unseen` (in plants-3 it found the vanishing-file case, fixed in 0e0c115a8).
+- Final jobs on 0e0c115a8: `ebc-mode-types-3-gate-3`, `ebc-mode-types-3-plants-4` (3 plants). Earlier runs are
+  listed as SUPERSEDED in the report.
+- `ebc-mode-types-3-counts` (head 364cf189f; only a boundary test file changed since) (`bench --counters-only --only cbench_hot,cbench_stdio`) against EBC-MODE-TYPES-2's
   `counts-after2`: niji instructions per call unchanged. Mutex lock+unlock pairs normal / normal_mt / recursive /
   recursive_mt are 60.0 / 60.2 / 77.1 / 77.2 (were 60.1 / 60.2 / 77.1 / 77.2). Stream locks: stdio putc 23.2,
   fputs_32 125.0, getc 21.4 (all as before). Every other row is within 0.03%.
