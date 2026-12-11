@@ -1,6 +1,7 @@
-# TEXT-CURSOR handoff (after TEXT-CURSOR-4)
+# TEXT-CURSOR handoff (after TEXT-CURSOR-5)
 
-Branch `task/text-cursor-4` (continues `task/text-cursor-3`, stacked on `task/text-cursor-2` -> `task/text-cursor`);
+Branch `task/text-cursor-5` (= `task/text-cursor-4` plus this note; continues `task/text-cursor-3`, stacked on
+`task/text-cursor-2` -> `task/text-cursor`);
 code head `28c70d335` (code `37a261fb2` + merge of next 40740507d); later commits are handoff prose only. Base next
 `a1f8db999` for the numbers below (it changed only docs since the chain's base, so base counts carry over). Role mei:~/w/s4. Closed under the
 coordinator's stop rule (REVIEW-TEXT-CURSOR #10753): the seek-hook step is finished; the T = 0 rows still above next
@@ -91,7 +92,9 @@ wcstol +9, wcstoul +10, wcstod +77, strtod +85 (strtod T > 0 357 is below next's
   own code: heap, stdio, realloc.S, xtask, an auto-merged conv.rs), all on mei, role ~/w/s4 synced clean at 28c70d335:
   `text-cursor-3-gate3` rc 0, `-plants3` rc 0 (9 of 9 CAUGHT, handoff/TEXT-CURSOR-3-plants.txt), `-counts3` rc 0
   (tail.sh + bench compare, base next 40740507d; numbers above). TEXT-CURSOR-4 also ran clippy and static (rc 0) on
-  fc9bef05a in shiki:~/w/sh4.
+  fc9bef05a in shiki:~/w/sh4. TEXT-CURSOR-5 (no code work, no new jobs, coordinator note) re-ran static and clippy
+  in the foreground on be6b1dadd in shiki:~/w/sh3 (both rc 0) and checked the three mei jobs with jobwait (all rc 0;
+  counts3 logs head=28c70d335). Next is still 40740507d, so the counts3 numbers above are current.
 - No final-head workload count (coordinator #10828): `text-cursor-3-wlcount3` never started (queued, gone when the
   mei role was released); shiki `text-cursor-4-wlcount` rc 1 (shiki has no ~/validation/build trees: `wl_prep: no
   link command for sort`); a start in the released mei:~/w/s4 was refused. The last count, on 7bde28964, passed.
