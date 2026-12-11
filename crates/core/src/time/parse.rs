@@ -225,6 +225,22 @@ impl<E: Env> Scan<'_, E> {
         Some(i - pos)
     }
 
+    /// The weekday name at `pos` (`%a`): the weekday and the input after it. Out of line, as is
+    /// [`Scan::month_name`]: inlined, the name searches crowd the registers of `walk`'s fields.
+    #[inline(never)]
+    fn day_name(&self, pos: usize) -> Option<(i64, usize)> {
+        let t = self.time;
+        self.longest(pos, (0..7).flat_map(|w| [t.abday(w), t.day(w)].into_iter().flatten().map(move |n| (w, n))))
+    }
+
+    /// The month name at `pos` (`%b`): the month (0 = January) and the input after it.
+    #[inline(never)]
+    fn month_name(&self, pos: usize) -> Option<(i64, usize)> {
+        let t = self.time;
+        let names = [&lctime::ABMON, &lctime::MON, &lctime::ABALTMON, &lctime::ALTMON];
+        self.longest(pos, (0..12).flat_map(|m| names.into_iter().filter_map(move |b| t.month(b, m)).map(move |n| (m, n))))
+    }
+
     /// The longest non-empty candidate the input starts with (the first of equal lengths):
     /// its value and the input after it.
     fn longest(&self, pos: usize, cands: impl IntoIterator<Item = (i64, &'static [u8])>) -> Option<(i64, usize)> {
@@ -344,16 +360,8 @@ impl<E: Env> Scan<'_, E> {
         match conv {
             b'%' => (self.input.get(pos) == Some(&b'%')).then_some(pos + 1),
             b'n' | b't' => Some(skip_space(self.input, pos)),
-            b'a' | b'A' => {
-                let t = self.time;
-                set(&mut o.wday, self.longest(pos, (0..7).flat_map(|w| [t.abday(w), t.day(w)].into_iter().flatten().map(move |n| (w, n))))?, 0)
-            }
-            b'b' | b'B' | b'h' => {
-                let t = self.time;
-                // References to the static key arrays: copies of them would widen `walk`'s frame.
-                let names = [&lctime::ABMON, &lctime::MON, &lctime::ABALTMON, &lctime::ALTMON];
-                set(&mut o.mon, self.longest(pos, (0..12).flat_map(|m| names.into_iter().filter_map(move |b| t.month(b, m)).map(move |n| (m, n))))?, 0)
-            }
+            b'a' | b'A' => set(&mut o.wday, self.day_name(pos)?, 0),
+            b'b' | b'B' | b'h' => set(&mut o.mon, self.month_name(pos)?, 0),
             b'p' => {
                 let (am, pm) = (self.time.string(lctime::AM), self.time.string(lctime::PM));
                 if let Some((v, p)) = self.longest(pos, [(0, am), (1, pm)]) {
