@@ -418,15 +418,32 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     None
 }
 
-/// XTASK-AFFECTED-XTASK-TESTS (D-X.41): does the change to xtask source `f` stay inside its test module? Needs the
-/// base diff (`Repo::xtask_diff`) and the file's current text; anything missing is "no" (FULL).
+/// XTASK-AFFECTED-XTASK-TESTS (D-X.41): does the change to xtask source `f` stay inside its test module? A file that
+/// is a test module (`test_module_file`) is all test code; otherwise needs the base diff (`Repo::xtask_diff`) and the
+/// file's current text; anything missing is "no" (FULL).
 pub(super) fn xtask_test_only(repo: &Repo, f: &str) -> bool {
     if !(f.starts_with("xtask/src/") && f.ends_with(".rs")) {
         return false;
     }
+    if test_module_file(&repo.xtask_texts, f) {
+        return true;
+    }
     let Some(diff) = repo.xtask_diff.as_deref() else { return false };
     let Some((_, text)) = repo.xtask_texts.iter().find(|(p, _)| p == f) else { return false };
     test_module_change(diff, f, text)
+}
+
+/// Is `f` (`<dir>/<m>.rs`) an out-of-line test module: its parent `<dir>.rs` declares it only as a column-0
+/// `#[cfg(test)]` line directly above a column-0 `mod <m>;` line? Its whole text then compiles only for tests. Any
+/// other line declaring `mod <m>;` (a lookalike in a string, a second declaration) is "no".
+pub(super) fn test_module_file(texts: &[(String, String)], f: &str) -> bool {
+    let Some((dir, m)) = f.strip_suffix(".rs").and_then(|s| s.rsplit_once('/')) else { return false };
+    let parent = format!("{dir}.rs");
+    let Some((_, text)) = texts.iter().find(|(p, _)| *p == parent) else { return false };
+    let decl = format!("mod {m};");
+    let lines: Vec<&str> = text.lines().collect();
+    let mut decls = (0..lines.len()).filter(|&i| lines[i].trim_end().ends_with(&decl)).peekable();
+    decls.peek().is_some() && decls.all(|i| i > 0 && lines[i] == decl && lines[i - 1] == "#[cfg(test)]")
 }
 
 /// The 1-based line range strictly inside the file's test module: a column-0 `#[cfg(test)]` line, then a column-0

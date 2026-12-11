@@ -1496,6 +1496,11 @@ fn a_split_module_part_selects_as_its_root_file() {
             assert_eq!(s(part), s(root), "{t:?}: {part} selects other than {root}");
         }
     }
+    // A FULL root hides the image rule (`IMAGE_TOOLS`): ask it directly.
+    for (part, root) in parts {
+        assert_eq!(repo().reaches_image(part), repo().reaches_image(root), "{part} reaches the image other than {root}");
+    }
+    assert!(repo().reaches_image("xtask/src/so/ld.rs"), "so.rs links the image: its parts do too");
 }
 
 // XTASK-RECORD-READERS: no spec clause. String contents are blanked at the same byte offsets.
@@ -1889,10 +1894,25 @@ fn xtask_test_code_selects_the_xtask_tests_and_static_not_full() {
     let (_, s) = sel(&["xtask/tests/affected_mode.rs"]);
     assert!(s.no_escalation() && s.xtask_tests && s.xtask_cmds.contains("static") && s.clippy.contains_key("xtask") && s.tests.is_empty() && s.conf.is_empty() && s.libs.is_empty(), "{s:?}");
     assert!(!select_tier(repo(), &["xtask/tests/affected_mode.rs".to_string()], Tier::Full).no_escalation());
-    let f = "xtask/src/so.rs";
-    let text = &repo().xtask_texts.iter().find(|(p, _)| p == f).expect("so.rs").1;
-    let (lo, hi) = test_module_interior(text).expect("so.rs ends with its test module");
+    let f = "xtask/src/csys.rs";
+    let text = &repo().xtask_texts.iter().find(|(p, _)| p == f).expect("csys.rs").1;
+    let (lo, hi) = test_module_interior(text).expect("csys.rs ends with its test module");
     let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
+    // An out-of-line test module (`so.rs`: `#[cfg(test)] mod tests;`) is test code with or without a diff; its
+    // parent and a sibling part are not.
+    for t in [Tier::Direct, Tier::Wide] {
+        let s = select_tier(&r, &["xtask/src/so/tests.rs".to_string()], t);
+        assert!(s.no_escalation() && s.xtask_tests && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
+        for g in ["xtask/src/so.rs", "xtask/src/so/ld.rs"] {
+            assert!(!select_tier(&r, &[g.to_string()], t).no_escalation(), "{t:?}: {g} must stay FULL");
+        }
+    }
+    let texts = |p: &str| vec![("xtask/src/m.rs".to_string(), p.to_string())];
+    assert!(test_module_file(&texts("use x;\n#[cfg(test)]\nmod tests;\n"), "xtask/src/m/tests.rs"));
+    for p in ["mod tests;\n", "#[cfg(test)]\nmod tests;\npub(super) mod tests;\n", "#[cfg(test)]\n    mod tests;\n", "#[cfg(test)]\nmod other;\n"] {
+        assert!(!test_module_file(&texts(p), "xtask/src/m/tests.rs"), "{p:?}");
+    }
+    assert!(!test_module_file(&texts("#[cfg(test)]\nmod tests;\n"), "xtask/src/n/tests.rs"), "another file's declaration");
     assert!(!select_tier(&r, &[f.to_string()], Tier::Direct).no_escalation(), "no diff: FULL");
     r.xtask_diff = Some(diff_of(f, &format!("@@ -{lo},0 +{} @@\n+        let _ = 1;\n", lo + 1)));
     let s = select_tier(&r, &[f.to_string()], Tier::Direct);
@@ -1919,7 +1939,7 @@ fn audit_modules_are_leaves() {
     files_under(&root().join("xtask/src"), &["rs"], &mut files);
     for p in files {
         let rel = p.strip_prefix(root()).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-        if rel == "xtask/src/main.rs" || rel == "xtask/src/affected.rs" || audit.contains(&rel.as_str()) {
+        if rel == "xtask/src/main.rs" || xtask_module(&rel) == Some("affected") || audit.iter().any(|m| in_xtask_file(m, &rel)) {
             continue;
         }
         let text = read(&p);
