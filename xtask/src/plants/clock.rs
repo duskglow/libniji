@@ -162,8 +162,8 @@ impl Drop for Cgroup {
 struct Waits {
     cgroup: Option<PathBuf>,
     pgid: u32,
-    /// Per thread of the group: run and run-delay nanoseconds at the previous sample.
-    tasks: HashMap<u32, (u64, u64)>,
+    /// Per thread of the group: run and run-delay nanoseconds at the previous sample, and delay carried ([`poll`]).
+    tasks: HashMap<u32, (u64, u64, u64)>,
     /// The cgroup's "full" total, microseconds, at the previous sample.
     full: u64,
 }
@@ -180,13 +180,15 @@ impl Waits {
             }
             None => {
                 let (now, cpus) = group_tasks(self.pgid);
-                let (mut ran, mut waited) = (0u64, 0u64);
-                for (tid, (r, w)) in &now {
-                    let (r0, w0) = self.tasks.get(tid).copied().unwrap_or((0, 0));
-                    ran += r.saturating_sub(r0);
-                    waited += w.saturating_sub(w0);
+                let (mut ran, mut waited, mut next) = (0u64, 0u64, HashMap::new());
+                for (tid, &(r, w)) in &now {
+                    let (r0, w0, c0) = self.tasks.get(tid).copied().unwrap_or((0, 0, 0));
+                    let (dr, dw, carry) = poll(r.saturating_sub(r0), w.saturating_sub(w0) + c0, wall);
+                    ran += dr;
+                    waited += dw;
+                    next.insert(*tid, (r, w, carry));
                 }
-                self.tasks = now;
+                self.tasks = next;
                 charge(wall, Duration::from_nanos(ran), Duration::from_nanos(waited), cpus)
             }
         }
@@ -205,6 +207,15 @@ pub fn charge(wall: Duration, ran: Duration, waited: Duration, cpus: u32) -> Dur
     let (w, d) = (wall.as_nanos(), demand.as_nanos());
     let unserved = Duration::from_nanos(u64::try_from(w * (d - ran.as_nanos()) / d).unwrap_or(u64::MAX));
     wall - waited.min(unserved)
+}
+
+/// One thread over a poll of `wall`, given the run time and the run delay booked in it (plus any carried): its run time,
+/// the wait to count, and the delay to carry to the next poll. Run delay is booked when a wait ends, so a wait still
+/// going on at a sample shows at a later one: a poll counts at most the wall time the thread did not run.
+pub fn poll(ran: u64, booked: u64, wall: Duration) -> (u64, u64, u64) {
+    let room = u64::try_from(wall.as_nanos()).unwrap_or(u64::MAX).saturating_sub(ran);
+    let waited = booked.min(room);
+    (ran, waited, booked - waited)
 }
 
 /// The "full" `total=` of a `cpu.pressure` text, microseconds.
@@ -437,6 +448,10 @@ mod tests {
         assert_eq!(charge(ms(200), ms(200), ms(0), 8), ms(200));
         // Short waits of a mostly sleeping run: only they are not charged.
         assert_eq!(charge(ms(200), ms(1), ms(9), 8), ms(191));
+        // A thread's waits booked late: what a poll cannot hold is carried, not lost.
+        let n = |d: Duration| u64::try_from(d.as_nanos()).unwrap();
+        assert_eq!(poll(n(ms(5)), n(ms(234)), ms(200)), (n(ms(5)), n(ms(195)), n(ms(39))));
+        assert_eq!(poll(n(ms(3)), n(ms(117)) + n(ms(39)), ms(200)), (n(ms(3)), n(ms(156)), 0));
     }
 
     #[test]
