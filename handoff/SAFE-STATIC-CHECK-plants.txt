@@ -1,7 +1,7 @@
 # SAFE-STATIC-CHECK plants (D-X.230): every `safe static` names an object of its declared size.
 # The declaration plants are caught by `cargo xtask safe-statics` (the `static` reader: no product build); the
 # checker plants by its unit tests.
-defsym-marker-safe | crates/boundary/src/ffi.rs | lit:    /// Set when the runtime started this process (machine/points.S, D-X.58): every thread block ==>     pub(crate) safe static __niji_realloc_own: u8; // every thread block | cargo xtask safe-statics | msg:safe static __niji_realloc_own. names a symbol no object defines
+defsym-marker-safe | crates/boundary/src/ffi.rs | lit:    /// Set when the runtime started this process (machine/points.S, D-X.58): every thread block ==>     pub(crate) safe static __niji_realloc_own: u8; | cargo xtask safe-statics | msg:safe static __niji_realloc_own. names a symbol no object defines
 size-mismatch | csys/src/machine/points.S | perl:s/(niji_machine_owned:.*?)\.size niji_machine_owned, 1/$1.size niji_machine_owned, 8/s | cargo xtask safe-statics | msg:niji_machine_owned: core::sync::atomic::AtomicBool. declares 1 bytes; the object in .* has 8
 label-marker-safe | crates/boundary/src/ffi.rs | lit:    pub(crate) static niji_classed_page0: u8; ==>     pub(crate) safe static niji_classed_page0: u8; | cargo xtask safe-statics | msg:safe static niji_classed_page0. is a NOTYPE of size 0
 abs-accepted | xtask/src/safe_statics.rs | lit:            if def.abs { ==>             if def.abs && def.size > 0 { | cargo test -p xtask --bin xtask markers_and_size_mismatches_are_refused | msg:markers_and_size_mismatches_are_refused.*FAILED|panicked
