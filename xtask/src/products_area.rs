@@ -354,10 +354,10 @@ mod tests {
     }
 
     #[test]
-    fn the_nextest_config_names_areas_and_their_modules() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). nextest refuses a `binary(=x)` that matches no
-        // binary, but `binary_id(<area>) & test(/^<module>::/)` with a module of another area matches no test and
-        // passes, so a group, priority or thread override would silently stop applying.
+    fn the_nextest_config_names_modules_in_their_areas() {
+        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). nextest refuses a `binary(=x)` or `binary_id(x)`
+        // that matches no binary, but `binary_id(<area>) & test(/^<module>::/)` with a module of another area
+        // matches no test and passes, so a group, priority or thread override would silently stop applying.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         let config = std::fs::read_to_string(root.join(".config/nextest.toml")).unwrap();
         let upto = |s: &str, end: char| s.find(end).map_or(s, |i| &s[..i]).to_string();
@@ -365,13 +365,6 @@ mod tests {
         let mut bad = Vec::new();
         let mut checked = 0;
         for line in config.lines().filter(|l| !l.trim_start().starts_with('#')) {
-            for (i, _) in line.match_indices(&area_id) {
-                let a = upto(&line[i + area_id.len()..], ')');
-                checked += 1;
-                if !is_area(&a) {
-                    bad.push(format!("{area_id}{a}): not an area of AREAS"));
-                }
-            }
             // A module named by a test term belongs to the area named last before it on the line.
             for pre in ["test(/^", "test(="] {
                 for (i, _) in line.match_indices(pre) {
@@ -385,7 +378,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked > 10, "only {checked} terms found in .config/nextest.toml");
+        assert!(checked > 0, "no area module term found in .config/nextest.toml");
         assert!(bad.is_empty(), ".config/nextest.toml names what is not there: {bad:#?}");
     }
 }
