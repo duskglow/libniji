@@ -1,0 +1,25 @@
+{
+  "task": "PERF-NUM-PARSE-CURSOR",
+  "result": "REFRESH after leg 1: narrow number/address parsers read through byte_text (tails flat, fixed heads retired, bench tail rows added); T = 0 rows are worse and are the next leg's work, so the head must not land yet",
+  "branch": "task/perf-num-parse-cursor",
+  "head": "cacb3bd56",
+  "jobs": [
+    {"host": "keke", "label": "perf-num-parse-cursor-base2"},
+    {"host": "keke", "label": "perf-num-parse-cursor-after1"},
+    {"host": "keke", "label": "perf-num-parse-cursor-lint2"}
+  ],
+  "rulings": [],
+  "informational": [
+    "Retiring STRTOL_HEAD moves narrow strtol T = 0 from 139 to 304 instructions on this head; the engine must get the head's cost back before landing (handoff/PERF-NUM-PARSE-CURSOR.md)",
+    "The cbench_opt baseline compare was stopped unfinished (long); the cbench_locale and cbench_netdb baselines are saved on the role host"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "perf", "what": "strtoul tail slope (T=4000 minus T=0)", "before": 313, "after": 11, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "a64l tail slope", "before": 318, "after": 13, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "inet_aton tail slope", "before": 314, "after": 0, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "ether_aton tail slope", "before": 314, "after": -1, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "strtod tail slope", "before": 85, "after": 69, "unit": "instr", "measured": true},
+    {"kind": "cost", "what": "T = 0 rows worse on this head (strtod 272->386, strtol 139->304, inet_aton 431->548, ether_aton 246->508, a64l 93->145); fix-forward: next leg (engine inlining / digit loop / float entry)", "before": null, "after": null, "unit": "instr", "measured": true}
+  ]
+}

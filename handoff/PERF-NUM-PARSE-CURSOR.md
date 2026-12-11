@@ -1,5 +1,10 @@
 # PERF-NUM-PARSE-CURSOR handoff (leg 1)
 
+Head cacb3bd56 (pushed). Jobs on keke: perf-num-parse-cursor-base2 (killed in its cbench_opt compare after the tail
+table and the locale/netdb compares were saved: superseded as a whole), -after1 (rc 1: its clippy step failed;
+the tail table above it is valid for 026389529), -lint1 (rc 1, legacy test types), -lint2 on cacb3bd56 (rc 1:
+clippy CLEAN, static red on the items in step 0 below).
+
 Branch `task/perf-num-parse-cursor`, stacked on `task/text-cursor-7` (c8fe40621; TEXT-CURSOR not on next yet:
 sync with `--base origin/task/text-cursor-7`). Role keke:~/w/r4. Code commit 026389529.
 
@@ -59,6 +64,11 @@ before the head is full.
 
 ## Exact next step
 
+0. Clear static (lint2 on cacb3bd56): fuzz target `digits_dots` (fuzz/ is its own workspace) calls
+   `inet_compat::aton`/`network` with a slice: pass `&mut niji::text::Known::new(..)`, then `cargo xtask fuzz`'s
+   build check; delete the bench/waste/measure-sites.tsv rows static names (`s08_numeric.rs __isoc23_strtoul strz`
+   and the others it lists: sites now read through cursors) and the limits.tsv `norow` lines it names (`norow
+   strtouq`, ...). Re-run `cargo xtask static` until clean.
 1. Profile strtoul/strtol/strtod at T = 0 (static libc.a, `perf record -e
    instructions:u` on a loop of one call) and fix the shared digit loop and float entry.
 2. Lower bench/waste/limits.tsv tail slopes for the rows now flat (reference slope + 2), run
