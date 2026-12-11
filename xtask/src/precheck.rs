@@ -44,11 +44,14 @@
 //! 5. `jobs` (`--jobs`, the labels you will name in `JOBS:`; labels of another host are left to `ops handback-check`):
 //!    hand-back step a (`jobs_problems`): no job at all, or an ended job with rc != 0, is red (with the first failure
 //!    lines of its log); a plants job must have run through `cargo xtask plants` (a `plants: copy` line); a job with a
-//!    log but no `jobs.tsv` row is still queued or running: WAIT. Also red: a `gate` job whose log has no `affected: ok`
-//!    verdict (an `affected --list`, or a run that stopped before its verdict). Step a2 (`tested_problems`, the
-//!    verifier's `dispatcher.tested_diff`): the job's `~/logs/.tested/<label>` content tree must be the tree the role
-//!    holds now, outside prose (`handoff/`, `docs/`, `records/`, `results/`, `*.md`). Labels of jobs that measure the
-//!    base on purpose (`before`, `base`, `baseline`, `pre`) are not judged, as there. See [`stale_files`] for how a
+//!    log but no `jobs.tsv` row is still queued or running: WAIT. A job is judged by its recorded kind (the `jobs.tsv`
+//!    column) and tested record, never by the text of its label (a label is only a name). Also red: a `gate` job
+//!    whose log has no `affected: ok` verdict (an `affected --list`, or a run that stopped before its verdict). Step
+//!    a2 (`tested_problems`, the verifier's `dispatcher.tested_diff`): the job's `~/logs/.tested/<label>` content
+//!    tree must be the tree the role holds now, outside prose (`handoff/`, `docs/`, `records/`, `results/`, `*.md`).
+//!    A job that measures the merge base on purpose declares it in its kind, `baseline` (`jobrun <label> baseline --
+//!    ...`): its content is not judged (a NOTE) when its tested record is a clean sync of exactly the merge base
+//!    (`head` = `merge_base`), else it is red. Every other kind is judged on its content. See [`stale_files`] for how a
 //!    role without git tells a prose-only difference.
 //! 6. `head` (`--head <sha>`): the role holds that commit, synced from a clean worktree, so the jobs and checks above
 //!    judged the head you hand back. In a git checkout a head that differs from HEAD only in prose ([`is_prose`], the
@@ -777,35 +780,66 @@ pub(crate) fn read_kv(p: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The dispatcher's `_BASELINE_LABEL`: `(?:^|[-_.])(?:before|base|baseline|pre)(?:[-_.0-9]|$)`.
-pub(crate) fn is_baseline_label(label: &str) -> bool {
-    let b = label.as_bytes();
-    for w in ["before", "baseline", "base", "pre"] {
-        let mut i = 0;
-        while let Some(p) = label[i..].find(w) {
-            let at = i + p;
-            let end = at + w.len();
-            let pre_ok = at == 0 || matches!(b[at - 1], b'-' | b'_' | b'.');
-            let post_ok = end == b.len() || matches!(b[end], b'-' | b'_' | b'.' | b'0'..=b'9');
-            if pre_ok && post_ok {
-                return true;
-            }
-            i = at + 1;
+/// A job's label: only a name (the one given to `~/bin/jobrun`), the key of its `jobs.tsv` row, its log and its tested
+/// record. It has no text methods: what a job is comes from what jobrun recorded (its kind, rc, tested record), never
+/// from the label's text (D-X.239).
+mod job_label {
+    use std::fmt;
+    use std::path::{Path, PathBuf};
+
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(super) struct JobLabel(String);
+
+    impl JobLabel {
+        pub(super) fn new(s: &str) -> Self {
+            JobLabel(s.to_string())
+        }
+        /// `dir/<label><suffix>`.
+        pub(super) fn file_in(&self, dir: &Path, suffix: &str) -> PathBuf {
+            dir.join(format!("{}{suffix}", self.0))
         }
     }
-    false
+
+    impl fmt::Display for JobLabel {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str(&self.0)
+        }
+    }
+}
+use job_label::JobLabel;
+
+/// The kind a job that measures the merge base on purpose is run as (`jobrun <label> baseline -- ...`).
+const BASELINE_KIND: &str = "baseline";
+
+/// Why a `baseline` job's tested record (the role's `.synced` copied when the job started) is not a clean sync of
+/// exactly the merge base, or None when it is (D-X.239).
+fn baseline_problem(tested: &BTreeMap<String, String>) -> Option<String> {
+    let head = tested.get("head").map(String::as_str).unwrap_or_default();
+    if head.len() != 40 || !head.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Some("no tested head".into());
+    }
+    let Some(mb) = tested.get("merge_base").map(String::as_str).filter(|m| !m.is_empty()) else {
+        return Some("no merge_base in its tested record: synced without --base".into());
+    };
+    if mb != head {
+        return Some(format!("it tested {}, the merge base is {}", &head[..9], mb.get(..9).unwrap_or(mb)));
+    }
+    if !tested.get("tree").is_some_and(|t| t.ends_with("-clean")) {
+        return Some("synced from a dirty worktree".into());
+    }
+    None
 }
 
 /// The last `jobs.tsv` row per label: (kind, rc).
-fn jobs_rows(logs: &Path, labels: &BTreeSet<String>) -> BTreeMap<String, (String, i64)> {
+fn jobs_rows(logs: &Path, labels: &BTreeSet<JobLabel>) -> BTreeMap<JobLabel, (String, i64)> {
     let mut out = BTreeMap::new();
     for line in fs::read_to_string(logs.join("jobs.tsv")).unwrap_or_default().lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 5 || !labels.contains(f[0]) {
+        if f.len() < 5 || !labels.contains(&JobLabel::new(f[0])) {
             continue;
         }
         if let Ok(rc) = f[4].trim().parse::<i64>() {
-            out.insert(f[0].to_string(), (f[1].to_string(), rc));
+            out.insert(JobLabel::new(f[0]), (f[1].to_string(), rc));
         }
     }
     out
@@ -942,23 +976,22 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
         return Verdict { level: Level::Note, lines: vec!["no --jobs: name the labels you will put in JOBS: to check them".into()] };
     }
     let synced = read_kv(&root.join(".synced"));
-    let story = opts.story.clone().or_else(|| synced.get("story").cloned()).unwrap_or_default().to_ascii_lowercase();
     let (mut red, mut wait, mut notes) = (Vec::new(), Vec::new(), Vec::new());
     let mut mine = BTreeSet::new();
     for lab in &opts.jobs {
         match lab.rsplit_once(':') {
             Some((h, l)) if h != opts.host => notes.push(format!("{l} on {h}: another host; `ops handback-check` judges it (or run precheck there)")),
             Some((_, l)) => {
-                mine.insert(l.to_string());
+                mine.insert(JobLabel::new(l));
             }
             None => {
-                mine.insert(lab.clone());
+                mine.insert(JobLabel::new(lab));
             }
         }
     }
     let rows = jobs_rows(&opts.logs, &mine);
     for lab in &mine {
-        let log_path = opts.logs.join(format!("{lab}.log"));
+        let log_path = lab.file_in(&opts.logs, ".log");
         let log = fs::read(&log_path).map(|b| String::from_utf8_lossy(&b).into_owned());
         let Some((kind, rc)) = rows.get(lab) else {
             if log.is_ok() {
@@ -973,19 +1006,21 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
             red.push(format!("{lab} ended rc={rc}: {} (log {}): fix and rerun under a new label, or move it to SUPERSEDED:", log_digest(&log), log_path.display()));
             continue;
         }
-        let rest = lab.to_ascii_lowercase();
-        let rest = if !story.is_empty() { rest.strip_prefix(&story).unwrap_or(&rest).to_string() } else { rest };
-        if (kind == "plants" || rest.contains("plants")) && !log.lines().any(|l| l.starts_with("plants: copy ")) {
+        if kind == "plants" && !log.lines().any(|l| l.starts_with("plants: copy ")) {
             red.push(format!("{lab}: a plants job that did not run through `cargo xtask plants` (no `plants: copy` line)"));
         }
         if kind == "gate" && !log.lines().any(|l| l.starts_with("affected: ok")) {
             red.push(format!("{lab}: a gate job with rc 0 but no `affected: ok` verdict in its log (an `affected --list`, or a run that stopped early): read the log, rerun with `affected --run`"));
         }
-        if is_baseline_label(lab) {
+        let tested_path = lab.file_in(&opts.logs.join(".tested"), "");
+        let tested = read_kv(&tested_path);
+        if kind == BASELINE_KIND {
+            match baseline_problem(&tested) {
+                None => notes.push(format!("{lab}: a baseline on the merge base ({}, clean): its content not judged", tested.get("head").map_or("?", |h| &h[..9]))),
+                Some(why) => red.push(format!("{lab}: a baseline that did not run on the merge base ({why}): check the merge base out in a clean worktree, sync it with `--base`, rerun the job under a new label")),
+            }
             continue;
         }
-        let tested_path = opts.logs.join(".tested").join(lab);
-        let tested = read_kv(&tested_path);
         let tree = tested.get("content_tree").cloned().unwrap_or_default();
         if tree.len() != 40 || !tree.bytes().all(|c| c.is_ascii_hexdigit()) {
             notes.push(format!("{lab}: no tested-content record ({}): not judged", tested_path.display()));
@@ -993,7 +1028,7 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
         }
         if root.join(".git").exists() {
             match git_tested_diff(root, &tree) {
-                Some(files) if !files.is_empty() => red.push(stale_msg(lab, &files)),
+                Some(files) if !files.is_empty() => red.push(stale_msg(lab, kind, &tested, &files)),
                 Some(_) => {}
                 None => notes.push(format!("{lab}: tested tree {tree} not in this checkout: not judged")),
             }
@@ -1010,7 +1045,7 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
                 if files.is_empty() {
                     notes.push(format!("{lab}: tested content {} differs from the role's {} only in prose since the job started (handoff/, docs/, records/, results/, *.md): counts", &tree[..9], now_tree.get(..9).unwrap_or("?")));
                 } else {
-                    red.push(stale_msg(lab, &files));
+                    red.push(stale_msg(lab, kind, &tested, &files));
                 }
             }
             Err(e) => red.push(format!("{lab}: tested other content than the role holds and its record has no time ({e})")),
@@ -1019,8 +1054,15 @@ fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
     Verdict::from_problems(red, wait, notes, format!("{} named jobs: ended rc 0, tested the role's content", mine.len()))
 }
 
-fn stale_msg(lab: &str, files: &[String]) -> String {
-    format!("{lab} tested other content than this head ({}): it ran before your last change or on an older sync; sync your final head, rerun it under a new label and name that (or move it to SUPERSEDED:)", list5(files))
+/// The stale line; a count, bench or check job that tested the merge base also learns how a baseline declares itself.
+fn stale_msg(lab: &JobLabel, kind: &str, tested: &BTreeMap<String, String>, files: &[String]) -> String {
+    let on_base = tested.get("head").is_some_and(|h| h.len() == 40 && tested.get("merge_base") == Some(h));
+    let hint = if on_base && kind != "gate" && kind != "plants" {
+        format!("; if it measured the merge base on purpose, run it as kind `{BASELINE_KIND}` (`~/bin/jobrun <label> {BASELINE_KIND} -- ...`)")
+    } else {
+        String::new()
+    };
+    format!("{lab} tested other content than this head ({}): it ran before your last change or on an older sync; sync your final head, rerun it under a new label and name that (or move it to SUPERSEDED:){hint}", list5(files))
 }
 
 /// Exactly the verifier's rule where git is at hand: `git diff --name-only <tree> HEAD` outside prose.
@@ -1363,14 +1405,83 @@ mod tests {
         assert!(placeholder_verdict(&added(&format!("docs/{}.md", "made-up-other-doc")), &opts).level != Level::Red, "other docs stay out of it");
     }
 
-    #[test]
-    fn baseline_labels_are_the_dispatchers() {
-        // no spec clause: dispatcher _BASELINE_LABEL
-        for l in ["x-counts-before", "x-base", "x-percall-base-2", "x_pre.1", "pre-x", "x-baseline"] {
-            assert!(is_baseline_label(l), "{l}");
+    /// One role and its host's logs for [`jobs_verdict`]: each job is (label, kind, log text, tested record); the
+    /// role's `.synced` holds content tree `c..c` on merge base `b..b`, and its `src/a.rs` was written after the jobs
+    /// started, so a job that tested other content is stale.
+    fn jobs_case(story: &str, jobs: &[(&str, &str, &str, String)]) -> Verdict {
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-jobs-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (role, logs) = (tmp.join("role"), tmp.join("logs"));
+        fs::create_dir_all(role.join("src")).unwrap();
+        fs::create_dir_all(logs.join(".tested")).unwrap();
+        let (b, c) = ("b".repeat(40), "c".repeat(40));
+        fs::write(role.join(".synced"), format!("tree={}-clean\nhead={}\nmerge_base={b}\nstory={story}\ncontent_tree={c}\n", "1".repeat(40), "1".repeat(40))).unwrap();
+        fs::write(role.join("src/a.rs"), "// a\n").unwrap();
+        let mut tsv = String::new();
+        for (lab, kind, log, tested) in jobs {
+            tsv.push_str(&format!("{lab}\t{kind}\t2026-12-11T00:00:00Z\t2026-12-11T00:10:00Z\t0\t600\t600\t0\tprocio:cgroup\tfixturehost\n"));
+            fs::write(logs.join(format!("{lab}.log")), log).unwrap();
+            fs::write(logs.join(".tested").join(lab), tested).unwrap();
         }
-        for l in ["x-gate", "x-prefix", "x-database", "x-basement", "x-plants"] {
-            assert!(!is_baseline_label(l), "{l}");
+        fs::write(logs.join("jobs.tsv"), tsv).unwrap();
+        let now = SystemTime::now();
+        set_all(&tmp, now - Duration::from_secs(3 * 3600));
+        set_all(&logs.join(".tested"), now - Duration::from_secs(2 * 3600));
+        fs::File::open(role.join("src/a.rs")).unwrap().set_modified(now - Duration::from_secs(3600)).unwrap();
+        let opts = Opts {
+            jobs: jobs.iter().map(|j| j.0.to_string()).collect(),
+            logs,
+            host: "fixturehost".into(),
+            story: Some(story.into()),
+            ..Opts::default()
+        };
+        let v = jobs_verdict(&role, &opts);
+        let _ = fs::remove_dir_all(&tmp);
+        v
+    }
+
+    #[test]
+    fn jobs_are_judged_by_their_recorded_kind_not_their_label() {
+        // no spec clause: precheck jobs check (D-X.239). A label is a name: the kind jobrun recorded and the job's
+        // tested record decide. A continuation naming its parent's gate (the parent id holds "plants") is a gate; a
+        // plants job whatever its label must have run through the tool, and passes when it did; only kind
+        // `baseline` skips the content check, and only on a clean sync of the merge base; any other kind that tested
+        // the merge base (a label saying "before", a count meant to measure the change) is stale.
+        let (b, c, d, h) = ("b".repeat(40), "c".repeat(40), "d".repeat(40), "2".repeat(40));
+        let rec = |head: &str, clean: &str, tree: &str| format!("tree={head}-{clean}\nhead={head}\nmerge_base={b}\ncontent_tree={tree}\n");
+        let gate_ok = "affected: ok (1 suites, 3 passed)\n";
+        let jobs = [
+            ("plants-timeout-pressure-gate3", "gate", gate_ok, rec(&h, "clean", &c)),
+            ("plants-timeout-pressure-2-probe", "check", "ok\n", rec(&h, "clean", &c)),
+            ("plants-timeout-pressure-2-run", "plants", "plants: copied by hand\n", rec(&h, "clean", &c)),
+            ("plants-timeout-pressure-2-tool", "plants", "plants: copy /dev/shm/x/warm\nplants: 1 CAUGHT\n", rec(&h, "clean", &c)),
+            ("plants-timeout-pressure-2-counts-ref", "baseline", "ok\n", rec(&b, "clean", &d)),
+            ("plants-timeout-pressure-2-counts-before", "count", "ok\n", rec(&h, "clean", &d)),
+            ("plants-timeout-pressure-2-counts-after", "count", "ok\n", rec(&b, "clean", &d)),
+            ("plants-timeout-pressure-2-gate-base", "gate", gate_ok, rec(&b, "clean", &d)),
+            ("plants-timeout-pressure-2-base-dirty", "baseline", "ok\n", rec(&b, "dirty", &d)),
+            ("plants-timeout-pressure-2-base-head", "baseline", "ok\n", rec(&h, "clean", &d)),
+            ("plants-timeout-pressure-2-base-nobase", "baseline", "ok\n", format!("tree={b}-clean\nhead={b}\ncontent_tree={d}\n")),
+        ];
+        let v = jobs_case("PLANTS-TIMEOUT-PRESSURE-2", &jobs);
+        assert_eq!(v.level, Level::Red, "{:?}", v.lines);
+        let named = |lab: &str| v.lines.iter().filter(|l| l.contains(&format!("{lab}:")) || l.contains(&format!("{lab} "))).cloned().collect::<Vec<_>>();
+        for ok in ["plants-timeout-pressure-gate3", "plants-timeout-pressure-2-probe", "plants-timeout-pressure-2-tool"] {
+            assert!(named(ok).is_empty(), "{ok} passes as its kind: {:?}", named(ok));
+        }
+        assert!(v.lines.iter().any(|l| l.contains("plants-timeout-pressure-2-run: a plants job that did not run through")), "{:?}", v.lines);
+        let base = named("plants-timeout-pressure-2-counts-ref");
+        assert!(base.len() == 1 && base[0].contains("a baseline on the merge base") && base[0].contains("its content not judged"), "a baseline on the merge base is not judged: {base:?}");
+        for stale in ["plants-timeout-pressure-2-counts-before", "plants-timeout-pressure-2-counts-after", "plants-timeout-pressure-2-gate-base"] {
+            let l = named(stale);
+            assert!(l.len() == 1 && l[0].contains("tested other content than this head") && l[0].contains("src/a.rs"), "{stale} is stale: {l:?}");
+        }
+        let after = named("plants-timeout-pressure-2-counts-after");
+        assert!(after[0].contains("run it as kind `baseline`"), "a count on the merge base learns the baseline kind: {after:?}");
+        assert!(!named("plants-timeout-pressure-2-gate-base")[0].contains("kind `baseline`"), "a gate is never pointed at the baseline kind");
+        for (bad, why) in [("plants-timeout-pressure-2-base-dirty", "dirty worktree"), ("plants-timeout-pressure-2-base-head", "the merge base is bbbbbbbbb"), ("plants-timeout-pressure-2-base-nobase", "synced without --base")] {
+            let l = named(bad);
+            assert!(l.len() == 1 && l[0].contains("a baseline that did not run on the merge base") && l[0].contains(why) && l[0].contains("sync it with `--base`"), "{bad} is a baseline off the merge base ({why}): {l:?}");
         }
     }
 
