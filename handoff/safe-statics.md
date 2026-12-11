@@ -1,6 +1,6 @@
 # safe-statics (SAFE-STATIC-CHECK)
 
-Branch `task/safe-static-check`, single commit on `origin/next` 1ff4cfa16 (head: see the hand-back).
+Branch `task/safe-static-check-2` (continues `task/safe-static-check`), merged with `origin/next` (head: see the hand-back).
 
 ## What is in force
 
@@ -52,3 +52,13 @@ reads libniji's objects only.
 - Labels `SAFE-STATIC-CHECK-gate`/`-plants` (refused: upper case) and `safe-static-check-plants3` (unsynced tree,
   killed) are not evidence.
 - Next: none. Hand-back COMPLETE with JOBS: safe-static-check-gate, safe-static-check-plants5.
+
+## SAFE-STATIC-CHECK-2 (CI merge conflict)
+
+- Merged `origin/next` (merge commit b69b760c7). The one conflict was `static_list()` in `xtask/src/main.rs`: next
+  added `measure-sites`, this branch `safe-statics`, each growing the array to 48. Both kept, array now 49. No
+  other code changed; the plants above still describe the story's code.
+- On the merged head: `cargo xtask static` and `cargo xtask clippy` clean (`safe-statics: 28 ... of their size`).
+- Gate `keke:safe-static-check-2-gate` (direct tier) on b69b760c7: rc 0, `affected: ok`; two near-edge COUNT WARNs on
+  page-fault rows this branch does not touch (fork child 715 of 715, short programs 345 of 345).
+- Next: none.
