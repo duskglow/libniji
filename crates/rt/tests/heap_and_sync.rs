@@ -1599,8 +1599,9 @@ fn freed_blocks_are_reused_before_a_new_slab() {
     }
 
     // The partial slab the spill makes current may be one `reuse_partial` listed, with nothing
-    // written free: the spill goes on to the class's next partial slab, and does not give up
-    // (and clear the hint) while freed blocks are left above (issue #21's refill step).
+    // written free: the spill goes on to the slab after it in the list, and does not give up
+    // (and clear the hint) while that slab has freed blocks; a slab further down is a known
+    // limit (D-3.34).
     let heap = Heap::new();
     let pages = FakePages::new();
     // Class 2048 (128 blocks a slab): A and C full, B current with its first word full.

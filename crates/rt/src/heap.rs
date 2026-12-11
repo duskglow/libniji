@@ -293,8 +293,8 @@ fn len_of(lw: u64) -> usize {
 }
 const LINK_MASK: u64 = (1 << 31) - 1;
 const LISTED: u64 = 1 << 63;
-/// Partial-list head flag: a class one or two above has listed a partial slab since this class
-/// last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
+/// Partial-list head flag: a class one or two above has gone from no partial slab to one since
+/// this class last found none to spill into (D-3.34). Cleared lazily by [`Heap::alloc_small_failed`].
 const SPILL_HINT: u64 = 1 << 63;
 
 // Cache words: identifier, pending-list head (slab id + 1), the remote flag, home shard, pool link (cache identifier), kept large blocks, parked flag; then per class eight words (current
@@ -1688,8 +1688,9 @@ impl Heap {
     /// instead, if its size is a multiple of `align` (D-3.34). Only a class with a partial slab
     /// gives (freed space past its current slab), so a class whose current slab merely churns
     /// never keeps `c` on this path. Taken from that class's current slab, else from its partial
-    /// slab made current there; never from words not yet opened. `None` only when neither class
-    /// has a written free block on these terms: the caller then clears the hint.
+    /// slab made current there; never from words not yet opened. Looks no deeper than a class's
+    /// current slab, its list head and the slab after it, so `None` (the caller then clears the
+    /// hint) can leave written free blocks listed further down: a known limit (D-3.34).
     #[cold]
     #[inline(never)]
     fn spill<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, align: usize) -> Option<Block> {
