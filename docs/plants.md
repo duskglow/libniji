@@ -35,7 +35,7 @@ on a restored set as on a built one (the same profile marker and manifest). Line
 verdicts, the summary and `results.txt` come out in the plants file's order and read as a serial run's, each plant
 judged as a serial run judges it; a copy that stops (refused, baseline failed) stops the run with the exit status a
 serial run gives. The default, `auto`, prints its choice: two copies when the RAM this job may use holds two copies
-at the measured per-copy peak (`COPY_PEAK_BYTES` in `plants.rs`, 14 GiB), the file has two plants or more, and the
+at the measured per-copy peak (`COPY_PEAK_BYTES` in xtask plants, 14 GiB), the file has two plants or more, and the
 job may use 8 CPUs or more (`SPLIT_CPUS`) or the file has more than 5 plants (`SPLIT_PLANTS`: two copies share a
 small slot's CPUs, so the split pays only over enough plants); else one. Where two qualify, auto runs more when each
 copy gets 4 CPUs (`CPUS_PER_COPY`) and 3 plants (`PLANTS_PER_COPY`) and the RAM holds them all, up to three
