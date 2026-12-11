@@ -2731,6 +2731,7 @@ pub fn run_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Re
     // R14-12: no shared product defines or exports a GLIBC_PRIVATE version.
     crate::placeholders::check_no_private(&release)?;
     check_products_tag(&release, &tag)?;
+    crate::safe_statics::check_products(root, &release)?;
     // SYS-ABI-DT-RELR: every symbol-less node of the reference that libniji honours is defined.
     let empty = crate::empty_versions::check(root, &release)?;
     println!("so: {empty} symbol-less version nodes defined ({})", crate::empty_versions::TABLE);
@@ -3217,7 +3218,7 @@ fn carries_tag(bytes: &[u8], tag: &str) -> bool {
 /// read-only group [`crate::startup_ro::SECTION`]), `ld.so` (local: the tag the loader compares the C library's
 /// with, D-27.22) and the freestanding programs. No crate is compiled with the tag: as a compile input
 /// (`option_env!` in two library crates) it rebuilt every crate under them on any product source change.
-fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &str) -> Result<std::path::PathBuf, String> {
     let name = String::from_utf8_lossy(niji_ld::start::private::BUILD_TAG);
     let bytes: Vec<String> = niji_ld::start::private::tag(tag).iter().map(u8::to_string).collect();
     let src = format!(
