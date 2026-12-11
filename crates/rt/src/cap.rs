@@ -10,10 +10,11 @@
 //! The token is made only in `boundary/src/heap.rs`; outside it, only `heap::grant()` hands one
 //! out, and the `alloc-grant` static check allows that call only in an exported entry whose C
 //! contract lets it allocate (not an async-signal-safe entry, `fork`, `_Fork`, `vfork` or the
-//! loader) and at the listed sites of library-started threads and first-use setup. Code below
-//! an entry gets the token as a parameter, so a `fork` child's resets, a signal handler's path
-//! and the loader, which no caller hands one, cannot call the heap entries: that does not
-//! compile.
+//! loader) and in the bodies of the listed sites of library-started threads and first-use
+//! setup; `grant` named in any other form (an import, a rename, a function value) is red.
+//! Code below an entry gets the token as a parameter, so a `fork` child's resets, a signal
+//! handler's path and the loader, which no caller hands one, cannot call the heap entries: that
+//! does not compile.
 //!
 //! Two paths still allocate without a token: the Rust global allocator (`Vec`, `Box`, `String`,
 //! `TryVec`, `TryBox`; `GlobalAlloc` takes no argument for it), and boundary's
