@@ -104,6 +104,9 @@ pub struct Options {
     pub fold: bool,
 }
 
+/// The largest value of `n` decimal digits, `n` from 0 to 9: a year field's bound.
+const YEAR_MAX: [i64; 10] = [0, 9, 99, 999, 9_999, 99_999, 999_999, 9_999_999, 99_999_999, 999_999_999];
+
 /// The deepest nesting of locale formats (`%c` inside an era format inside `%EY` ...).
 const DEPTH: u8 = 8;
 
@@ -331,7 +334,7 @@ impl<E: Env> Scan<'_, E> {
         // A year-like field: unsigned, as wide as its digits allow.
         let year = |digits: usize| {
             let digits = width.unwrap_or(digits).min(9);
-            self.number(pos, digits, 0, 10i64.pow(u32::try_from(digits).unwrap_or(9)) - 1)
+            self.number(pos, digits, 0, YEAR_MAX.get(digits).copied().unwrap_or(999_999_999))
         };
         let set = |slot: &mut Option<i32>, (v, p): (i64, usize), base: i64| -> Option<usize> {
             *slot = Some(small(v - base)?);
@@ -573,7 +576,7 @@ impl<E: Env> Scan<'_, E> {
             None => iso(),
         };
         if let Some(day) = day {
-            let (cy, cm, cd) = civil::civil_from_days64(day);
+            let (cy, cm, cd, cyd) = civil::civil_days64(day);
             o.wday = o.wday.or(small(weekday(day)));
             match year {
                 // A week or day-of-year date in a neighbouring year keeps the year the input gave
@@ -599,7 +602,7 @@ impl<E: Env> Scan<'_, E> {
                     o.year = o.year.or(small(cy - 1900));
                     o.mon = o.mon.or(Some(i32::from(cm) - 1));
                     o.mday = o.mday.or(Some(i32::from(cd)));
-                    o.yday = o.yday.or(small(day - jan1(cy)));
+                    o.yday = o.yday.or(Some(i32::from(cyd)));
                 }
             }
         }

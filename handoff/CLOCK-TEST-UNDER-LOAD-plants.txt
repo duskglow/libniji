@@ -1,0 +1,5 @@
+all-stalled-cap | xtask/src/plants/clock.rs | lit:wall - waited.min(unserved) ==> wall - waited.min(wall.saturating_sub(ran)) | cargo test -p xtask --bins -- plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load | msg:a_run_of_many_processes_is_charged_its_cpu_share_under_load \.\.\. FAILED
+cpu-lock-not-taken | xtask/src/plants/clock.rs | lit:        match file.try_lock() { ==>         match Ok::<(), fs::TryLockError>(()) { | cargo test -p xtask --bins -- plants::clock::tests::the_cpus_loaded_by_one_test_process_are_held_from_every_other | msg:the_cpus_loaded_by_one_test_process_are_held_from_every_other \.\.\. FAILED
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# all-stalled-cap: CAUGHT, caught by xtask plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load
+# cpu-lock-not-taken: CAUGHT, caught by xtask plants::clock::tests::the_cpus_loaded_by_one_test_process_are_held_from_every_other
