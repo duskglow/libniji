@@ -1,0 +1,58 @@
+{
+  "task": "EBC-MODE-TYPES-3",
+  "result": "Review CR-EBC-MODE-TYPES-2-R1 blocking 1 and 2: RawMutex's plain lock forms take M: Mode (try_lock_mode, lock_raw_mode, release_mode, unlock_mode; all six callers pass their mode), mode-reads rejects a bool named for the mode (baseline 0, plants 2/2 caught), and the mode.rs doc and D-22.38 state the true Alone invariant",
+  "branch": "task/ebc-mode-types-3",
+  "head": "364cf189f",
+  "jobs": [
+    {
+      "host": "shiki",
+      "label": "ebc-mode-types-3-gate"
+    },
+    {
+      "host": "shiki",
+      "label": "ebc-mode-types-3-plants-2"
+    },
+    {
+      "host": "shiki",
+      "label": "ebc-mode-types-3-krequeue-repeat"
+    },
+    {
+      "host": "shiki",
+      "label": "ebc-mode-types-3-counts"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Gate ebc-mode-types-3-gate (code head 84f4a1913; later commits touch handoff/ only) red on one test: niji-boundary::appendix_a_primitives k_requeue (requeue moved 0, expected 1). parked_waiter sleeps 100 ms and assumes the waiter is in FUTEX_WAIT; under gate load it may not be. The test calls the kernel futex directly; this change does not reach it. ebc-mode-types-3-krequeue-repeat (--repeat 20 --only appendix_a_primitives): 20 of 20 pass. Flagged #10770. Not fixed: the coordinator scoped this run to the review items. Fix: retry the requeue until it moves one waiter, as k_wait_bitset does for its wake",
+    "Review notes not done (non-blocking, out of scope per the coordinator): no test or plant for Live::get's dispatch to Alone; Alone::assume caught by token text only (an alias is missed); Mutex::lock_in vs RawMutex::lock_in naming; story ids in dirtree and pthread_sync comments",
+    "The bool rule matches names (alone, single_thread, one_thread, multi_thread, single, threaded): a mode bool under another name is not caught. The type is the main guard: any plain take through RawMutex needs an Alone",
+    "SUPERSEDED: shiki:ebc-mode-types-3-plants (stopped while building: its first bool-lock-back mutant did not compile)"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "correctness",
+      "what": "RawMutex lock methods that take the thread mode as a bool (library code could take the plain form with a literal true)",
+      "before": 4,
+      "after": 0,
+      "unit": "methods",
+      "measured": true
+    },
+    {
+      "kind": "tooling",
+      "what": "mode-reads counts a bool named for the thread mode (plants bool-lock-back, bool-mode-unseen caught)",
+      "before": null,
+      "after": null,
+      "unit": null,
+      "measured": true
+    },
+    {
+      "kind": "none",
+      "what": "pthread_mutex lock+unlock pair instructions, normal / recursive (cbench_hot, shiki); stdio putc 23.2 -> 23.2",
+      "before": 60.1,
+      "after": 60.0,
+      "unit": "instr",
+      "measured": true
+    }
+  ]
+}

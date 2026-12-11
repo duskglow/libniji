@@ -1,3 +1,6 @@
 # Plants for EBC-MODE-TYPES-3: cargo xtask plants handoff/EBC-MODE-TYPES-3-plants.txt
 bool-lock-back | crates/rt/src/sync.rs | perl:s/(    \/\/\/ \[\x60RawMutex::try_lock\x60\] in thread mode)/    \/\/\/ Plant.\n    pub fn try_lock_plain(&self, alone: bool) -> bool {\n        alone && self.try_lock()\n    }\n\n$1/ | cargo xtask mode-reads | msg:crates/rt/src/sync.rs:[0-9]+: alone: bool
 bool-mode-unseen | xtask/src/mode_reads.rs | lit:    name.contains("alone") || ==>     false && name.contains("alone") || | cargo test -p xtask --bin xtask -- mode_reads::tests | msg:finds_the_mode_carried_as_a_bool.*FAILED|panicked
+# cargo xtask plants results (2 plants: 2 CAUGHT, 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# bool-lock-back: CAUGHT, caught by no test the log names
+# bool-mode-unseen: CAUGHT, caught by xtask mode_reads::tests::finds_the_mode_carried_as_a_bool
