@@ -1,0 +1,312 @@
+//! A time limit for one plants command that counts only the time the command could run: time it waited for a CPU
+//! held by other work is not counted (D-X.232). A run that hangs, sleeping or spinning, is never waiting for a CPU, so
+//! it is still ended at its limit; a run starved by a busy host is not ended for that.
+//!
+//! Waiting time comes from the run's own cgroup, `cpu.pressure` "full" (every task of the run runnable and none
+//! running; "some" would also count a run whose own threads outnumber its CPUs). Without a cgroup the run can be put
+//! in, it comes from the process group's threads, `schedstat` run delay, capped per poll at the wall time the group did
+//! not run. A wall-clock backstop of [`BACKSTOP`] times the limit ends a run whose waits never let it reach the limit.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::Write;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// How often the clock is read.
+const POLL: Duration = Duration::from_millis(200);
+/// After TERM at the limit, how long the run has before KILL.
+const GRACE: Duration = Duration::from_secs(10);
+/// The wall-clock backstop, in multiples of the limit.
+pub const BACKSTOP: u32 = 10;
+
+/// Where the waiting time is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// `cpu.pressure` of a cgroup made for the run.
+    Cgroup,
+    /// `schedstat` of the run's process group.
+    Schedstat,
+}
+
+/// How a run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// It exited: its status, or 128 + the signal that ended it.
+    Exited(i32),
+    /// It ran for the limit, waits not counted.
+    Limit,
+    /// The wall-clock backstop: it waited for a CPU most of the time, so it was not judged.
+    Backstop,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Run {
+    pub end: End,
+    pub source: Source,
+    /// Wall time, and the part of it the run waited for a CPU, in seconds.
+    pub wall: f64,
+    pub starved: f64,
+}
+
+/// A command for `argv` that waits for [`run`] to place it before it starts; its stdin is `/dev/null`.
+pub fn command(argv: &[String]) -> Command {
+    let mut c = Command::new("sh");
+    c.args(["-c", "read -r _; exec \"$@\" </dev/null", "sh"]).args(argv).stdin(Stdio::piped()).process_group(0);
+    c
+}
+
+/// Run `cmd` (made by [`command`]) under `limit`, its waits read from `want` or, when that is the cgroup and none can
+/// be made, from the process group.
+pub fn run(mut cmd: Command, limit: Duration, want: Source) -> Result<Run, String> {
+    let mut child = cmd.spawn().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
+    let pid = child.id();
+    let cgroup = if want == Source::Cgroup { Cgroup::make(pid) } else { None };
+    let source = if cgroup.is_some() { Source::Cgroup } else { Source::Schedstat };
+    if let Some(mut gate) = child.stdin.take() {
+        let _ = gate.write_all(b"\n");
+    }
+    let mut waits = Waits { cgroup: cgroup.as_ref().map(|c| c.dir.join("cpu.pressure")), pgid: pid, tasks: HashMap::new(), full: 0 };
+    waits.sample(Duration::ZERO);
+    let start = Instant::now();
+    let (mut last, mut counted, mut starved) = (start, Duration::ZERO, Duration::ZERO);
+    let end = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break End::Exited(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(0)));
+        }
+        std::thread::sleep(POLL.min(limit.saturating_sub(counted)).max(Duration::from_millis(10)));
+        let now = Instant::now();
+        let wall = now - last;
+        last = now;
+        let wait = waits.sample(wall).min(wall);
+        starved += wait;
+        counted += wall - wait;
+        if counted >= limit {
+            break End::Limit;
+        }
+        if now - start >= limit * BACKSTOP {
+            break End::Backstop;
+        }
+    };
+    if !matches!(end, End::Exited(_)) {
+        signal_group(pid, "-TERM");
+        let stop = Instant::now();
+        while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+            if stop.elapsed() >= GRACE {
+                signal_group(pid, "-KILL");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    end_group(pid);
+    drop(cgroup);
+    Ok(Run { end, source, wall: start.elapsed().as_secs_f64(), starved: starved.as_secs_f64() })
+}
+
+fn signal_group(pgid: u32, sig: &str) -> bool {
+    Command::new("kill").args([sig, "--"]).arg(format!("-{pgid}")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// End every process left in group `pgid`: TERM, then KILL when the group is still there after a grace period.
+pub fn end_group(pgid: u32) {
+    if signal_group(pgid, "-TERM") {
+        std::thread::sleep(Duration::from_millis(300));
+        signal_group(pgid, "-KILL");
+    }
+}
+
+/// A child of this process's cgroup holding one run; removed (its processes killed) when dropped.
+struct Cgroup {
+    dir: PathBuf,
+}
+
+impl Cgroup {
+    fn make(pid: u32) -> Option<Cgroup> {
+        let own = fs::read_to_string("/proc/self/cgroup").ok()?;
+        let path = own.lines().find_map(|l| l.strip_prefix("0::"))?;
+        let dir = PathBuf::from(format!("/sys/fs/cgroup{}/plants-run-{pid}", path.trim_end_matches('/')));
+        fs::create_dir(&dir).ok()?;
+        let cg = Cgroup { dir };
+        let full = fs::read_to_string(cg.dir.join("cpu.pressure")).is_ok_and(|t| t.lines().any(|l| l.starts_with("full ")));
+        (full && fs::write(cg.dir.join("cgroup.procs"), pid.to_string()).is_ok()).then_some(cg)
+    }
+}
+
+impl Drop for Cgroup {
+    fn drop(&mut self) {
+        let _ = fs::write(self.dir.join("cgroup.kill"), "1");
+        for _ in 0..100 {
+            if fs::remove_dir(&self.dir).is_ok() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        println!("plants: note: cannot remove the run's cgroup {}", self.dir.display());
+    }
+}
+
+/// The waiting time of one run since the previous sample.
+struct Waits {
+    cgroup: Option<PathBuf>,
+    pgid: u32,
+    /// Per thread of the group: run and run-delay nanoseconds at the previous sample.
+    tasks: HashMap<u32, (u64, u64)>,
+    /// The cgroup's "full" total, microseconds, at the previous sample.
+    full: u64,
+}
+
+impl Waits {
+    /// The run's wait for a CPU during the last `wall`.
+    fn sample(&mut self, wall: Duration) -> Duration {
+        match &self.cgroup {
+            Some(p) => {
+                let total = fs::read_to_string(p).ok().and_then(|t| full_total(&t)).unwrap_or(self.full);
+                let d = total.saturating_sub(self.full);
+                self.full = total;
+                Duration::from_micros(d)
+            }
+            None => {
+                let (mut ran, mut waited) = (0u64, 0u64);
+                let now = group_tasks(self.pgid);
+                for (tid, (r, w)) in &now {
+                    let (r0, w0) = self.tasks.get(tid).copied().unwrap_or((0, 0));
+                    ran += r.saturating_sub(r0);
+                    waited += w.saturating_sub(w0);
+                }
+                self.tasks = now;
+                Duration::from_nanos(waited).min(wall.saturating_sub(Duration::from_nanos(ran)))
+            }
+        }
+    }
+}
+
+/// The "full" `total=` of a `cpu.pressure` text, microseconds.
+pub fn full_total(text: &str) -> Option<u64> {
+    text.lines().find(|l| l.starts_with("full "))?.split_whitespace().find_map(|f| f.strip_prefix("total="))?.parse().ok()
+}
+
+/// Run and run-delay nanoseconds of every thread of every process in group `pgid`.
+fn group_tasks(pgid: u32) -> HashMap<u32, (u64, u64)> {
+    let mut out = HashMap::new();
+    let Ok(procs) = fs::read_dir("/proc") else { return out };
+    for p in procs.flatten() {
+        let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        // Fields after the command name, which ends at the last ')': state, ppid, pgrp.
+        let pgrp = stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse::<u32>().ok());
+        if pgrp != Some(pgid) {
+            continue;
+        }
+        let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else { continue };
+        for t in tasks.flatten() {
+            let Some(tid) = t.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+            let Ok(s) = fs::read_to_string(t.path().join("schedstat")) else { continue };
+            let mut f = s.split_whitespace().map(|x| x.parse::<u64>().unwrap_or(0));
+            out.insert(tid, (f.next().unwrap_or(0), f.next().unwrap_or(0)));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    // no spec clause (developer tooling): the plants limit counts only time the run could run.
+    use super::*;
+
+    /// The first CPU this process may use.
+    fn first_cpu() -> String {
+        let status = fs::read_to_string("/proc/self/status").unwrap();
+        let list = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).unwrap().trim().to_string();
+        list.split([',', '-']).next().unwrap().to_string()
+    }
+
+    /// `n` spinners on `cpu`, ended when dropped.
+    struct Hogs(Vec<std::process::Child>);
+    impl Drop for Hogs {
+        fn drop(&mut self) {
+            for h in &mut self.0 {
+                let _ = h.kill();
+                let _ = h.wait();
+            }
+        }
+    }
+    fn hogs(cpu: &str, n: usize) -> Hogs {
+        Hogs((0..n).map(|_| Command::new("taskset").args(["-c", cpu, "sh", "-c", "while :; do :; done"]).spawn().unwrap()).collect())
+    }
+
+    fn on(cpu: &str, script: &str) -> Command {
+        command(&["taskset".into(), "-c".into(), cpu.into(), "sh".into(), "-c".into(), script.into()])
+    }
+
+    /// The sources to test: the process group always; the cgroup when this host lets a run have one.
+    fn sources() -> Vec<Source> {
+        let probe = run(command(&["true".into()]), Duration::from_secs(5), Source::Cgroup).unwrap();
+        if probe.source == Source::Cgroup {
+            vec![Source::Schedstat, Source::Cgroup]
+        } else {
+            println!("SKIP cgroup source: no child cgroup can be made here; the process-group source is tested");
+            vec![Source::Schedstat]
+        }
+    }
+
+    fn have_taskset() -> bool {
+        let ok = Command::new("taskset").args(["-c", &first_cpu(), "true"]).status().is_ok_and(|s| s.success());
+        if !ok {
+            println!("SKIP: no taskset(1) to share one CPU between the run and the load");
+        }
+        ok
+    }
+
+    /// Exits once it has used 0.5 s of CPU (50 ticks of user plus system time).
+    const NEEDS_HALF_A_SECOND: &str = "while :; do read -r a < /proc/$$/stat; set -- $a; [ $(( ${14} + ${15} )) -ge 50 ] && exit 0; done";
+
+    #[test]
+    fn a_run_starved_by_other_load_is_not_ended_at_the_limit() {
+        if !have_taskset() {
+            return;
+        }
+        let cpu = first_cpu();
+        for source in sources() {
+            let _load = hogs(&cpu, 7);
+            let r = run(on(&cpu, NEEDS_HALF_A_SECOND), Duration::from_secs(2), source).unwrap();
+            assert_eq!(r.end, End::Exited(0), "{source:?}: {r:?}");
+            assert_eq!(r.source, source);
+            // At most an eighth of the CPU: the run took longer than its limit, so a wall-clock limit would end it.
+            assert!(r.wall > 2.0, "{source:?}: the load did not starve the run: {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_sleeping_hang_is_ended_at_the_limit_under_load() {
+        if !have_taskset() {
+            return;
+        }
+        let cpu = first_cpu();
+        for source in sources() {
+            let _load = hogs(&cpu, 7);
+            let r = run(on(&cpu, "sleep 1000"), Duration::from_secs(1), source).unwrap();
+            assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn a_spinning_hang_with_more_threads_than_cpus_is_ended_at_the_limit() {
+        if !have_taskset() {
+            return;
+        }
+        let cpu = first_cpu();
+        for source in sources() {
+            let r = run(on(&cpu, "while :; do :; done & while :; do :; done"), Duration::from_secs(1), source).unwrap();
+            assert_eq!(r.end, End::Limit, "{source:?}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn full_total_reads_the_full_line() {
+        let t = "some avg10=0.00 avg60=0.00 avg300=0.00 total=900\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=287\n";
+        assert_eq!(full_total(t), Some(287));
+        assert_eq!(full_total("some avg10=0.00 total=1\n"), None);
+    }
+}
