@@ -14,7 +14,7 @@
     },
     {
       "host": "shiki",
-      "label": "layout-dyn-trace-3-headbuild2"
+      "label": "layout-dyn-trace-3-headbuild3"
     },
     {
       "host": "shiki",
@@ -34,7 +34,8 @@
     "SUPERSEDED layout-dyn-trace-3-plants: baseline failed, the tracer plant's products were the published target/niji (libc.so.6 is a pinned soname); rerun as plants2 against the build's target/product/release/ldso-trace copy.",
     "SUPERSEDED layout-dyn-trace-3-counts: killed by PID while still queued, before it ran (the role sync returned rc 4 BUSY because the plants job ran from the role, so it would have built the head as the base); rerun as counts2 after a clean sync.",
     "SUPERSEDED (ran on the first merge, before next moved): layout-dyn-trace-3-gate, layout-dyn-trace-3-plants2, layout-dyn-trace-3-headbuild, layout-dyn-trace-3-counts2 (all green; same counts pattern).",
-    "layout-dyn-trace-3-basebuild built the base products (next 5d0a916a6) for counts3; its tested content is next, not the head, so it is not in JOBS."
+    "layout-dyn-trace-3-basebuild built the base products (next 5d0a916a6) for counts3; its tested content is next, not the head, so it is not in JOBS.",
+    "SUPERSEDED layout-dyn-trace-3-headbuild2 (green, same content as gate2; precheck judged it stale after the role was synced to next for the base build and back); rerun as headbuild3 on the final head."
   ],
   "refused": [],
   "impact": [
