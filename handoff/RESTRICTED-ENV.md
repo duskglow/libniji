@@ -55,6 +55,23 @@ are in both profiles, so neither shows here (they matter under narrower lists: c
   (red: test notes, fixed), restricted-env-precheck2 (partial), restricted-env-profiles/-profiles2 (Docker JSON fetch),
   restricted-env-so (products build).
 
+## Exact next step (COORDINATOR NOTE alert #4419, 16:10Z, arrived after gate-2/plants-2)
+
+Move `crates/core/tests/sandbox_products.rs` into a products area binary as a module, not a binary of its own
+(PRODUCTS-AREA-BINARIES, D-X.218; the branch already has the areas image, math, system, text; no runtime area).
+1. Pick the area: `system` is nextest's privileged group (namespaces, one at a time); the tier needs no privilege,
+   so `image` (start-up products) is the likelier fit: read its main.rs doc and `xtask/src/products_area.rs`.
+2. `git mv` it to `crates/products/tests/<area>/sandbox_products.rs`, add `mod sandbox_products;` to the area's
+   main.rs (and its doc list), and change its support paths to `#[path = "../../../core/tests/support/..."]`;
+   `root()` becomes `CARGO_MANIFEST_DIR/../..` still (crates/products). Register the module in products_area.rs if
+   it maps modules.
+3. CHECK the point of the tier survives: `cargo xtask affected --list --files crates/rt/src/heap.rs` (and a
+   crates/core/src file) must still select it. If an area module is not selected for every libc change, keep the
+   own binary and say why on a TESTS: line (the note allows that).
+4. Update paths in: D-X.240 `tests`, tools/sandbox/README.md, docker-default.expected comment, plants file cmds
+   (`cargo test -p niji-products --test <area> sandbox_products::`... per the area's naming).
+5. Jobs: precheck, gate-3, plants-3 (same plants file), precheck-final-2 with --jobs/--head; handback-check.
+
 ## Not to redo
 
 The Docker JSON fetch (keke:/dev/shm/claude/RESTRICTED-ENV/profiles2/src/), the inventory
