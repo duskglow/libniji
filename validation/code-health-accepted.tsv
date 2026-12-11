@@ -1,6 +1,7 @@
 # Accepted code-health findings (CONTRIBUTING.md, "Code health"): signal, fingerprint, reason, story; tab-separated.
 # A row the branch adds or edits accepts a change against the merge base; any row accepts a per-site rule.
 signal	fingerprint	reason	story
+huge_files	xtask/src/affected.rs	one row of the XTASK_TOOLS table (health changes select the direct tier); splitting affected.rs is its own story	CODE-HEALTH-RATCHET
 memo_statics_untagged	crates/boundary/src/conv.rs::LAST	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 memo_statics_untagged	crates/boundary/src/fork.rs::LAST	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET
 memo_statics_untagged	crates/boundary/src/gai_async.rs::GROUP_HINT	baseline 1ff4cfa16: untagged before the ratchet	CODE-HEALTH-RATCHET

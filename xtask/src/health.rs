@@ -408,7 +408,8 @@ fn measure_base(root: &Path, base: &Base, t: &Tools) -> Result<(Report, String),
             let _ = fs::remove_dir_all(&dir);
             let spec = format!("{r}:{}", ratchet::ACCEPTED);
             let shown = std::process::Command::new("git").current_dir(root).args(["show", &spec]).output();
-            let text = shown.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+            let ok = shown.ok().filter(|o| o.status.success());
+            let text = ok.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
             Ok((old, text.unwrap_or_default()))
         }
         Base::Dir(d) => Ok((measure(&collect(d, t), t.strip), read_accepted(d))),
@@ -416,7 +417,9 @@ fn measure_base(root: &Path, base: &Base, t: &Tools) -> Result<(Report, String),
 }
 
 /// The per-site rules, then (with a base and its rows) the comparison: (finding lines, notes).
-fn findings(head: &Report, rows: &[ratchet::Row], base: Option<(&Report, &[ratchet::Row])>) -> (Vec<String>, Vec<String>) {
+type Rows = [ratchet::Row];
+
+fn findings(head: &Report, rows: &Rows, base: Option<(&Report, &Rows)>) -> (Vec<String>, Vec<String>) {
     let (mut found, notes) = ratchet::per_site(head, rows);
     if let Some((old, old_rows)) = base {
         found.extend(ratchet::against(old, head, old_rows, rows));

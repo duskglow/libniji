@@ -32,7 +32,8 @@ const PER_SITE: &[&str] = &["allows_no_reason", "tier_fns_untagged", "memo_stati
 
 /// The signals a row may name: the counted ones, the per-site ones, and the growth rules.
 fn row_signal(s: &str) -> bool {
-    COUNTED.iter().any(|(c, _)| *c == s) || PER_SITE.contains(&s) || matches!(s, "grown_fns" | "huge_files" | "shortcut_pairs")
+    let growth = matches!(s, "grown_fns" | "huge_files" | "shortcut_pairs");
+    growth || COUNTED.iter().any(|(c, _)| *c == s) || PER_SITE.contains(&s)
 }
 
 /// One row of [`ACCEPTED`].
@@ -53,7 +54,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         let f: Vec<&str> = l.split('\t').collect();
         if f.len() != 4 || f.iter().any(|x| x.trim().is_empty()) {
-            return Err(format!("{ACCEPTED}:{}: want 4 tab-separated fields: signal, fingerprint, reason, story", k + 1));
+            let want = "want 4 tab-separated fields: signal, fingerprint, reason, story";
+            return Err(format!("{ACCEPTED}:{}: {want}", k + 1));
         }
         if !row_signal(f[0]) {
             return Err(format!("{ACCEPTED}:{}: `{}` is no gated signal", k + 1, f[0]));
@@ -110,7 +112,8 @@ pub(crate) fn per_site(head: &Report, rows: &[Row]) -> (Vec<Finding>, Vec<String
             ),
             "tier_fns_untagged" => (
                 "a tier-named function without a TIER tag".to_string(),
-                "add `// TIER(<engine it fronts>): <why; the measured row>` above it, or name it for what it does".into(),
+                "add `// TIER(<engine it fronts>): <why; the measured row>` above it, or name it for what it does"
+                    .into(),
             ),
             _ => (
                 "a memo static without a MEMO tag".to_string(),
@@ -141,7 +144,9 @@ fn count_fix(signal: &str, v: usize) -> String {
     match signal {
         "long_fns" => format!("split it (now {v} code lines; the bound is {})", super::LONG_FN),
         "branchy_fns" => format!("split it or use a table (now {v} decisions; the bound is {})", super::BRANCHY_FN),
-        "deep_fns" => format!("return early or extract the inner loop (now depth {v}; the bound is {})", super::DEEP_FN),
+        "deep_fns" => {
+            format!("return early or extract the inner loop (now depth {v}; the bound is {})", super::DEEP_FN)
+        }
         "renamed_copy_lines" => "share one function for the copied lines".into(),
         _ => format!("wrap the lines at {} characters", super::LONG_LINE),
     }
@@ -154,7 +159,14 @@ pub(crate) fn against(base: &Report, head: &Report, base_rows: &[Row], rows: &[R
         rows.iter().filter(|r| !old.contains(r)).map(|r| (r.signal.as_str(), r.fp.as_str())).collect();
     let accepted = |signal: &str, fp: &str| fresh.contains(&(signal, fp));
     let mut out = Vec::new();
-    // 1. A rise in an area's count: the new and grown sites that explain it, less those a fresh row accepts.
+    counted(base, head, &accepted, &mut out);
+    grown_fns(base, head, &accepted, &mut out);
+    grown_sites(base, head, &accepted, &mut out);
+    out
+}
+
+/// 1. A rise in an area's count: the new and grown sites that explain it, less those a fresh row accepts.
+fn counted(base: &Report, head: &Report, accepted: &dyn Fn(&str, &str) -> bool, out: &mut Vec<Finding>) {
     for &(signal, per_fn) in COUNTED {
         let (b, h) = (by_fp(base, signal), by_fp(head, signal));
         for area in head.areas.keys() {
@@ -198,7 +210,10 @@ pub(crate) fn against(base: &Report, head: &Report, base_rows: &[Row], rows: &[R
             }
         }
     }
-    // 2. A function already over a threshold grows in lines or decisions.
+}
+
+/// 2. A function already over a threshold grows in lines or decisions.
+fn grown_fns(base: &Report, head: &Report, accepted: &dyn Fn(&str, &str) -> bool, out: &mut Vec<Finding>) {
     for (fp, h) in &head.over {
         let Some(b) = base.over.get(fp) else { continue };
         if (h.lines > b.lines || h.decisions > b.decisions) && !accepted("grown_fns", fp) {
@@ -210,7 +225,10 @@ pub(crate) fn against(base: &Report, head: &Report, base_rows: &[Row], rows: &[R
             out.push(Finding { signal: "grown_fns", fp: fp.clone(), at: format!("{}:{}", h.path, h.line), what, fix });
         }
     }
-    // 3. A file crosses the huge-file bound, or one over it grows; 4. a new shortcut pair or new rare-side calls.
+}
+
+/// 3. A file crosses the huge-file bound, or one over it grows; 4. a new shortcut pair or new rare-side calls.
+fn grown_sites(base: &Report, head: &Report, accepted: &dyn Fn(&str, &str) -> bool, out: &mut Vec<Finding>) {
     for signal in ["huge_files", "shortcut_pairs"] {
         let b = by_fp(base, signal);
         for (fp, (v, s)) in by_fp(head, signal) {
@@ -235,5 +253,4 @@ pub(crate) fn against(base: &Report, head: &Report, base_rows: &[Row], rows: &[R
             out.push(Finding { signal, fp: fp.to_string(), at: at(s), what, fix });
         }
     }
-    out
 }

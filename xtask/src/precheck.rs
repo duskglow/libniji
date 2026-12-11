@@ -346,25 +346,7 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
         }
     }
     if wanted(opts, "static") {
-        let same: BTreeSet<&str> = STATIC_SAME_AS_CHEAP.iter().filter(|(_, c)| wanted(opts, c)).map(|(s, _)| *s).collect();
-        timed("static", &mut || {
-            let mut red = Vec::new();
-            let mut ran = 0;
-            for (name, f) in crate::static_list() {
-                // `health` below runs the same per-site rules with the comparison.
-                if same.contains(name) || (name == "health-sites" && wanted(opts, "health")) {
-                    continue;
-                }
-                ran += 1;
-                if let Err(e) = f(root) {
-                    red.push(format!("{name} FAILED: {}", first_lines(&e, 3)));
-                }
-            }
-            if !red.is_empty() {
-                red.push("fix: each FAILED check's message names its rule (`cargo xtask static` for the full text)".into());
-            }
-            Verdict::from_problems(red, vec![], vec![], format!("{ran} checks (the rest ran above)"))
-        });
+        timed("static", &mut || static_verdict(root, opts));
     }
     let needs_changes = ["placeholders", "train-owned", "slice-contract"].iter().any(|c| wanted(opts, c));
     let changes = if needs_changes { Some(Changes::find(root, opts)) } else { None };
@@ -411,6 +393,27 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
         timed("msrv", &mut || msrv_verdict(root));
     }
     out
+}
+
+/// `cargo xtask static` but the checks run elsewhere in precheck: the cheap steps, and `health-sites` when `health`
+/// runs (the same per-site rules with the comparison).
+fn static_verdict(root: &Path, opts: &Opts) -> Verdict {
+    let same: BTreeSet<&str> = STATIC_SAME_AS_CHEAP.iter().filter(|(_, c)| wanted(opts, c)).map(|(s, _)| *s).collect();
+    let mut red = Vec::new();
+    let mut ran = 0;
+    for (name, f) in crate::static_list() {
+        if same.contains(name) || (name == "health-sites" && wanted(opts, "health")) {
+            continue;
+        }
+        ran += 1;
+        if let Err(e) = f(root) {
+            red.push(format!("{name} FAILED: {}", first_lines(&e, 3)));
+        }
+    }
+    if !red.is_empty() {
+        red.push("fix: each FAILED check's message names its rule (`cargo xtask static` for the full text)".into());
+    }
+    Verdict::from_problems(red, vec![], vec![], format!("{ran} checks (the rest ran above)"))
 }
 
 /// A cheap step's verdict: red when it failed, or when it passed but rewrote files (`stubs`: the committed tree is

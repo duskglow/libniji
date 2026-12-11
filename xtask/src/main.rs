@@ -306,7 +306,11 @@ fn arch_check(root: &Path) -> Result<(), String> {
 
 /// precheck's `health` check (precheck names no tool module): the base is a git ref, a source directory, or neither
 /// (the per-site rules only).
-pub(crate) fn health_gate(root: &Path, base_ref: Option<&str>, base_dir: Option<&Path>) -> Result<health::Gate, String> {
+pub(crate) fn health_gate(
+    root: &Path,
+    base_ref: Option<&str>,
+    base_dir: Option<&Path>,
+) -> Result<health::Gate, String> {
     let base = base_ref.map(health::Base::Git).or(base_dir.map(health::Base::Dir));
     health::gate(root, base, &health_tools())
 }
