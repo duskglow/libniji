@@ -2,7 +2,7 @@
   "task": "LAYOUT-DYN-TRACE-2",
   "result": "libc.so.6's hot group now holds the dynamic start path (dynamic trace at build); gate2's reds (clippy, a stale tracer test) fixed; head vs base: faults down in 20 of 23 rows (empty dynamic main 56->54, ls /usr 124->118), no row more instructions or faults",
   "branch": "task/layout-dyn-trace-2",
-  "head": null,
+  "head": "b6915ebba",
   "jobs": [
     {"host": "keke", "label": "layout-dyn-trace-2-gate"},
     {"host": "keke", "label": "layout-dyn-trace-2-plants"},
