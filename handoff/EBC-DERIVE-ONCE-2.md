@@ -34,6 +34,7 @@ EFFICIENT-BY-CONSTRUCTION. Read `handoff/EBC-DERIVE-ONCE.md` for the first leg; 
 Code head 8ad3dd7c3 (later commits: handoff only). Jobs on mei (role s2):
 - ebc-derive-once-2-plants6: 9/9 CAUGHT, rc 0 (code ca81fbd42 + the plants file; 8ad3dd7c3 changes only
   hot_text_products.rs, which no plant runs).
+- ebc-derive-once-2-plants7: the same plants on 8ad3dd7c3 (the role's synced head), PENDING at hand-back.
 - ebc-derive-once-2-gate5 (affected --run) and ebc-derive-once-2-counts3 (~/work/EBC-DERIVE-ONCE-2/startup.sh:
   `cargo xtask test`, NIJI_FULL_PROFILE=1 so + hot_text_products, bench --compare --counters cbench_time
   cbench_locale cbench_startup; it waits for gate5) were PENDING at hand-back.
