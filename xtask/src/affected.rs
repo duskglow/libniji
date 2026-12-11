@@ -3834,16 +3834,22 @@ fn support_namers(repo: &Repo, dir: &str, krate: &str, parts: &[&str], f: &str) 
     };
     let prefix = format!("{dir}/tests/{}/", parts[0]);
     let mut stems = BTreeSet::from([stem(f)]);
+    let mut files = vec![f];
     for (p, t) in repo.support_texts.range(prefix.clone()..).take_while(|(p, _)| p.starts_with(&prefix)) {
         if p != f && t.contains(&stem(f)) {
             if p.ends_with(".rs") {
                 return None;
             }
             stems.insert(stem(p));
+            files.push(p.as_str());
         }
     }
     let namers: BTreeSet<String> = repo.targets.iter().filter(|t| t.krate == krate && t.support.contains(parts[0]) && stems.iter().any(|s| t.text[..t.own].contains(s.as_str()))).map(|t| t.name.clone()).collect();
-    (!namers.is_empty()).then_some(namers)
+    // PRODUCTS-AREA-BINARIES: a file (or a file naming it) that a target of another crate names by its full path (an
+    // area module of niji-products, selected by the cross-crate rule) is placed: no in-crate namer then means no
+    // reader in this crate, not "every target naming the directory".
+    let elsewhere = || repo.targets.iter().any(|t| t.krate != krate && files.iter().any(|p| names_path(&t.text[..t.own], p)));
+    (!namers.is_empty() || elsewhere()).then_some(namers)
 }
 
 /// AFFECTED-SELECTION-FOLLOWUPS: the files of `cands` (the Rust files of a target's support directories, relative
