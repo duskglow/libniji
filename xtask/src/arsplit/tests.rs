@@ -6,7 +6,8 @@ use std::process::Command;
 
 /// An object with what the product's object has: function sections calling a local function in another section,
 /// read-only data reached from another section, a local TLS variable reached from a kept function, a COMDAT personality slot, a CIE with a
-/// personality and one without, a retained section (a link edge's shape) and a function nothing reaches.
+/// personality and one without, a retained section (a link edge's shape), a function nothing reaches and the two
+/// sections of a start-up relro cluster.
 const SOURCE: &str = r#"
     .section .text.fa,"ax",@progbits
     .globl fa
@@ -75,6 +76,14 @@ edge:
 DW.ref.pers:
     .quad pers
 
+    .section .data.rel.ro.local.niji_startup_head,"aw",@progbits
+hd:
+    .quad 1
+
+    .section .data.rel.ro.local.niji_startup.a,"aw",@progbits
+ca:
+    .quad 2
+
     .section .note.GNU-stack,"",@progbits
 "#;
 
@@ -113,8 +122,9 @@ fn every_relocation_and_fde_survives_the_split() {
     let Some(obj) = assemble(&dir, "c-x.rcgu.o", SOURCE) else { return };
     let data = fs::read(&obj).unwrap();
     let (members, stats) = split_object(&data, &roots()).unwrap();
-    // fa, fb, fc, fk, pers, tdat, tv, the group, the kept edge and the assembler's empty .text, .data and .bss.
-    assert_eq!(stats.members, 12, "{stats:?}");
+    // fa, fb, fc, fk, pers, tdat, tv, the group, the kept edge, the cluster and the assembler's empty .text, .data
+    // and .bss.
+    assert_eq!(stats.members, 13, "{stats:?}");
     assert_eq!(stats.fdes, 4, "{stats:?}");
     assert_eq!(stats.kept, 1, "{stats:?}");
     // fb (from fa), tdat and fk (local targets in other sections); tv is reached by its section symbol or itself.
@@ -123,6 +133,16 @@ fn every_relocation_and_fde_survives_the_split() {
         let q = Obj::parse(&m.body).unwrap();
         assert!(q.sh.iter().any(|s| s.name == ".note.GNU-stack"), "{}", m.name);
     }
+    // The cluster is one member, its head first.
+    let o = Obj::parse(&data).unwrap();
+    let cl = members.iter().find(|m| o.sh[m.sections[0]].name.starts_with(CLUSTER)).unwrap();
+    let names: Vec<&str> = cl.sections.iter().map(|&i| o.sh[i].name.as_str()).collect();
+    assert_eq!(names, [".data.rel.ro.local.niji_startup_head", ".data.rel.ro.local.niji_startup.a"]);
+    // A reached local is aliased under its own name, which the layout keys read as that name.
+    let fb = members.iter().find(|m| o.sh[m.sections[0]].name == ".text.fb").unwrap();
+    let q = Obj::parse(&fb.body).unwrap();
+    assert!(q.syms.iter().any(|s| s.name == "__niji_split.fb" && s.bind() == STB_GLOBAL && s.in_section()), "{:?}", q.syms);
+    assert_eq!(crate::hottext::key("__niji_split.fb"), "fb");
     // The members follow the object's section order.
     let firsts: Vec<usize> = members.iter().map(|m| m.sections[0]).collect();
     assert!(firsts.windows(2).all(|w| w[0] < w[1]), "{firsts:?}");
@@ -150,7 +170,7 @@ fn a_static_link_takes_only_the_reached_sections() {
     let lib = dir.join("lib.a");
     assert!(Command::new("ar").current_dir(&dir).args(["rcD", "lib.a", "anchor.o", "c-x.rcgu.o"]).status().unwrap().success());
     let stats = split_archive(&lib, &["anchor.o"]).unwrap();
-    assert_eq!(stats.members, 12);
+    assert_eq!(stats.members, 13);
     let listing = String::from_utf8(Command::new("ar").arg("t").arg(&lib).output().unwrap().stdout).unwrap();
     assert!(!listing.contains(".rcgu.o"), "{listing}");
     let prog = dir.join("prog");

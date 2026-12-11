@@ -2,11 +2,15 @@
 //! LTO object is written back as one archive member per allocated section, so an ordinary static link takes
 //! only the sections its references reach (what `--gc-sections` keeps) and the code stays byte for byte the same.
 //!
-//! - A unit (one member) is one allocated section, a COMDAT group with its sections, or a section with
-//!   `SHF_LINK_ORDER` together with the section it names. Members follow the object's own section order, so the
-//!   link editor lays out what it takes in the order the unsplit object had.
-//! - A relocation against a local or section symbol of another unit is rewritten against a hidden global
-//!   `__niji_split.<section>.<offset>` defined there (`.i` appended for an IFUNC; a dot keeps it apart from every C or Rust name); globals stay by name.
+//! - A unit (one member) is one allocated section, a COMDAT group with its sections, a section with
+//!   `SHF_LINK_ORDER` together with the section it names, or the start-up relro cluster ([`CLUSTER`]). Members
+//!   follow the object's own section order. GNU ld places the members it pulls in the order it resolves their
+//!   symbols, not in archive order, so sections whose relative order the layout needs share a member; the rest is
+//!   placed by section name (`.text.sorted.*`, `.rodata1`, `.data1`) as before.
+//! - A relocation against a local or section symbol of another unit is rewritten against a hidden global defined
+//!   there: `__niji_split.<name>` for a symbol whose name is unique in the object (or a section starting with one),
+//!   which `hottext::key` reads as `<name>`, else `__niji_split.<section>.<offset>` (`.i` appended for an IFUNC);
+//!   the dot keeps both apart from every C or Rust name. Globals stay by name.
 //! - Each `.eh_frame` FDE moves to its function's member with a copy of its CIE.
 //! - Sections a link must keep without a reference (`SHF_GNU_RETAIN`, `SHF_EXCLUDE` link edges, D-22.16) form one
 //!   member defining `__niji_split.kept`, which every member defining a start-up root (a symbol the static anchors
@@ -17,7 +21,7 @@
 //! [`split_object`] re-reads what it wrote and compares it with the object ([`verify`]): the same section bytes,
 //! the same defined globals, every relocation reaching the same place, every FDE with its CIE.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -55,6 +59,9 @@ const STV_HIDDEN: u8 = 2;
 
 /// The symbol every member defining a start-up root references, defined by the member of the kept sections.
 pub const KEPT: &str = "__niji_split.kept";
+/// The sections that stay one member, in the object's order: the start-up relro cluster, whose page-aligned head must
+/// lead it. The link editor places the members it pulls in the order it resolves them, not archive order.
+const CLUSTER: &str = crate::startup_ro::RELRO_SECTION;
 /// The prefix of the hidden globals that carry a reference across members.
 pub const PROXY_PREFIX: &str = "__niji_split.";
 
@@ -109,6 +116,11 @@ struct Obj<'a> {
     syms: Vec<Sym>,
     /// Target section index -> its relocations.
     relas: BTreeMap<usize, Vec<Rela>>,
+    /// The names exactly one symbol of the object carries.
+    once: HashSet<String>,
+    /// Section index -> the symbol (index) of such a name at its start: a data or function symbol, never an IFUNC
+    /// (a section-relative reference to an IFUNC's place means its resolver, the symbol the resolved function).
+    head: HashMap<usize, usize>,
 }
 
 fn rd<const N: usize>(d: &[u8], at: usize) -> Result<[u8; N], String> {
@@ -177,7 +189,7 @@ impl<'a> Obj<'a> {
         for s in &mut raw {
             s.name = cstr(shstr, s.name.parse::<usize>().unwrap_or(usize::MAX))?;
         }
-        let mut obj = Obj { data, sh: raw, syms: Vec::new(), relas: BTreeMap::new() };
+        let mut obj = Obj { data, sh: raw, syms: Vec::new(), relas: BTreeMap::new(), once: HashSet::new(), head: HashMap::new() };
         let symtabs: Vec<usize> = (0..obj.sh.len()).filter(|&i| obj.sh[i].ty == SHT_SYMTAB).collect();
         let [symtab] = symtabs[..] else { return Err(format!("{} symbol tables (one expected)", symtabs.len())) };
         let strtab = strtab_of(&obj.sh, us(u64::from(obj.sh[symtab].link))?)?;
@@ -207,6 +219,18 @@ impl<'a> Obj<'a> {
                     obj.relas.entry(target).or_default().extend(v);
                 }
                 _ => {}
+            }
+        }
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for s in &obj.syms {
+            *count.entry(s.name.as_str()).or_default() += 1;
+        }
+        // A name that could read as a section-index proxy, or as KEPT, is left out.
+        let usable = |n: &str| count.get(n) == Some(&1) && !n.starts_with(|c: char| c.is_ascii_digit()) && format!("{PROXY_PREFIX}{n}") != KEPT;
+        obj.once = obj.syms.iter().map(|s| s.name.as_str()).filter(|n| !n.is_empty() && usable(n)).map(str::to_string).collect();
+        for (k, s) in obj.syms.iter().enumerate() {
+            if s.in_section() && s.value == 0 && matches!(s.ty(), STT_NOTYPE | STT_OBJECT | STT_FUNC) && obj.once.contains(&s.name) {
+                obj.head.entry(Obj::idx(s.shndx)).or_insert(k);
             }
         }
         Ok(obj)
@@ -305,8 +329,17 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
         units.push(unit);
     }
     let mut kept = Vec::new();
+    let mut cluster: Option<usize> = None;
     for i in 0..n {
         match roles[i] {
+            Role::Content if unit_of[i].is_none() && o.sh[i].flags & SHF_LINK_ORDER == 0 && o.sh[i].name.starts_with(CLUSTER) => {
+                let u = *cluster.get_or_insert(units.len());
+                if u == units.len() {
+                    units.push(Vec::new());
+                }
+                unit_of[i] = Some(u);
+                units[u].push(i);
+            }
             Role::Content if unit_of[i].is_none() && o.sh[i].flags & SHF_LINK_ORDER == 0 => {
                 unit_of[i] = Some(units.len());
                 units.push(vec![i]);
@@ -435,15 +468,27 @@ fn merge_place(o: &Obj, s: &Sym) -> bool {
     s.ty() == STT_SECTION && s.in_section() && o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE != 0
 }
 
-/// The proxy a relocation `r` against the local symbol `s` of another unit goes through: (name, value, addend).
-fn proxy_for(o: &Obj, s: &Sym, r: &Rela) -> Result<(String, u64, i64), String> {
+/// The proxy a relocation `r` against the local symbol `s` of another unit goes through: (name, value, addend,
+/// the symbol whose type and size it takes). A symbol whose name is the object's only one of that name, or a section
+/// symbol whose section starts with one ([`Obj::head`]), gives `<PROXY_PREFIX><name>`: the layout keys and the
+/// traces read it as that name (`hottext::key` drops the prefix), so the alias adds no name a program's map,
+/// trace or fault report could show instead. Other places are named by section index and offset.
+fn proxy_for<'o>(o: &'o Obj, s: &'o Sym, r: &Rela) -> Result<(String, u64, i64, Option<&'o Sym>), String> {
     let t = Obj::idx(s.shndx);
     if merge_place(o, s) {
         let at = u64::try_from(r.addend).ok().filter(|&a| a <= o.sh[t].size).ok_or_else(|| format!("a reference to {} + {} outside the section", o.sh[t].name, r.addend))?;
-        return Ok((format!("{PROXY_PREFIX}{t}.{at:x}.m"), at, 0));
+        return Ok((format!("{PROXY_PREFIX}{t}.{at:x}.m"), at, 0, None));
     }
-    let value = if s.ty() == STT_SECTION { 0 } else { s.value };
-    Ok((proxy_name(t, value, s.ty() == STT_GNU_IFUNC), value, r.addend))
+    if s.ty() != STT_SECTION && o.once.contains(&s.name) {
+        return Ok((format!("{PROXY_PREFIX}{}", s.name), s.value, r.addend, Some(s)));
+    }
+    if s.ty() == STT_SECTION {
+        if let Some(&h) = o.head.get(&t) {
+            return Ok((format!("{PROXY_PREFIX}{}", o.syms[h].name), 0, r.addend, Some(&o.syms[h])));
+        }
+        return Ok((proxy_name(t, 0, false), 0, r.addend, None));
+    }
+    Ok((proxy_name(t, s.value, s.ty() == STT_GNU_IFUNC), s.value, r.addend, Some(s)))
 }
 
 struct Builder<'o, 'a> {
@@ -488,16 +533,16 @@ impl<'o, 'a> Builder<'o, 'a> {
                 if tu == u {
                     continue;
                 }
-                let (name, value, _) = proxy_for(o, s, r)?;
+                let (name, value, _, named) = proxy_for(o, s, r)?;
                 let ty = if o.sh[t].flags & SHF_TLS != 0 {
                     STT_TLS
                 } else {
-                    match s.ty() {
-                        STT_FUNC | STT_OBJECT | STT_GNU_IFUNC => s.ty(),
+                    match named.map(Sym::ty) {
+                        Some(k @ (STT_FUNC | STT_OBJECT | STT_GNU_IFUNC)) => k,
                         _ => STT_NOTYPE,
                     }
                 };
-                let size = if s.ty() == STT_SECTION { 0 } else { s.size };
+                let size = named.map_or(0, |n| n.size);
                 b.proxies.entry(name).or_insert((t, value, ty, size));
             }
         }
@@ -665,7 +710,7 @@ impl<'o, 'a> Builder<'o, 'a> {
                 } else if let Some(&i) = sym_idx.get(&r.sym) {
                     i
                 } else if t.bind() == STB_LOCAL && t.in_section() {
-                    let (name, _, a) = proxy_for(o, t, r)?;
+                    let (name, _, a, _) = proxy_for(o, t, r)?;
                     addend = a;
                     let ty = if o.sh[Obj::idx(t.shndx)].flags & SHF_TLS != 0 { STT_TLS } else { STT_NOTYPE };
                     add_global((name, (STB_GLOBAL << 4) | ty, STV_HIDDEN, SHN_UNDEF, 0, 0), &mut globals, &mut by_name)?

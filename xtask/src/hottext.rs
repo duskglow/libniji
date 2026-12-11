@@ -29,7 +29,7 @@ use crate::so::OWN_PREFIX;
 pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 
 /// A function or section name -> its build-stable key (keep in step with tools/hottext/keys.py):
-/// no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
+/// no split-archive alias prefix (`__niji_split.`, D-X.242), no `__niji_libc_` prefix, no ThinLTO `.llvm.<n>` suffix, no v0 crate disambiguators
 /// (`Cs<base62>_` -> `C`), no legacy hash (`17h<16 hex>E` -> `E`).
 /// HOTTEXT-FAULT-ENV: v0 back-references (`B<base62>_`) are byte offsets into the mangled name,
 /// so they move when a crate disambiguator changes length (the disambiguators of the workspace
@@ -38,6 +38,7 @@ pub const PRE_GROUP_ARCHIVE: &str = "hot-text.pre-group.a";
 /// therefore the name re-written with every back-reference expanded in place ([`canon_v0`]);
 /// a name that does not parse keeps the plain disambiguator strip.
 pub fn key(name: &str) -> String {
+    let name = name.strip_prefix(crate::arsplit::PROXY_PREFIX).unwrap_or(name);
     let name = name.strip_prefix(OWN_PREFIX).unwrap_or(name);
     let mut s = strip_llvm(name);
     if s.starts_with("_R") {
