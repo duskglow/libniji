@@ -15,6 +15,7 @@
 //! numbers 0 to 99; an empty string means the number has none.
 #![allow(clippy::arithmetic_side_effects)] // era years: i64 offsets and years from short decimal fields, saturating where they meet
 
+use crate::locale::file::Cat;
 use crate::locale::key::Key;
 use crate::locale::{Item, Locale};
 use crate::text::{self, Encoding};
@@ -158,12 +159,12 @@ impl<'l> Time<'l> {
 
     /// Item `k` as a string, without its terminator.
     pub fn string(&self, k: Key) -> &'static [u8] {
-        self.loc.langinfo_string(k)
+        self.loc.langinfo_string_in(Cat::Time, k)
     }
 
     /// Item `k`'s whole data (string arrays).
     fn data(&self, k: Key) -> &'static [u8] {
-        match self.loc.langinfo(k) {
+        match self.loc.langinfo_in(Cat::Time, k) {
             Item::Bytes(b) => b,
             Item::Word(_) => b"",
         }
@@ -211,7 +212,7 @@ impl<'l> Time<'l> {
 
     /// The era entries, in the locale's order (malformed entries skipped).
     pub fn eras(&self) -> impl Iterator<Item = Era> + 'static {
-        let n = match self.loc.langinfo(ERA_NUM) {
+        let n = match self.loc.langinfo_in(Cat::Time, ERA_NUM) {
             Item::Word(n) => usize::try_from(n).unwrap_or(0),
             Item::Bytes(_) => 0,
         };

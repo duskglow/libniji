@@ -80,6 +80,12 @@ impl Key {
         self.0 >> 16
     }
 
+    /// Whether this key is an item of `cat`.
+    #[inline]
+    pub(super) fn is_in(self, cat: Cat) -> bool {
+        u32::try_from(cat.number()).is_ok_and(|n| n == self.number())
+    }
+
     /// The item index within the category.
     #[inline]
     pub(super) fn index(self) -> usize {

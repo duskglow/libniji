@@ -370,6 +370,20 @@ impl Locale {
         }
     }
 
+    /// [`Locale::langinfo`] for a caller that reads one category, `cat` (a constant there, so the
+    /// read has no category decode: the strftime/strptime names); a key of another category reads
+    /// as no item.
+    #[inline]
+    pub fn langinfo_in(&self, cat: Cat, key: Key) -> Item {
+        if key.is_in(cat) { self.item(cat, key.index()) } else { Item::Bytes(&[]) }
+    }
+
+    /// [`Locale::langinfo_in`] of a string item, without its terminator (empty for a word).
+    #[inline]
+    pub fn langinfo_string_in(&self, cat: Cat, key: Key) -> &'static [u8] {
+        if key.is_in(cat) { self.string(cat, key.index()) } else { &[] }
+    }
+
     /// `LC_CTYPE`'s output digit `d` (`outdigit0`..`outdigit9`, the `I` flag of `printf`), empty
     /// when the locale has none.
     pub fn outdigit(&self, d: u8) -> &'static [u8] {
@@ -976,6 +990,23 @@ mod tests {
             // The 37 items the spec does not record (glibc's own class and collation tables):
             // no data, the empty slice (not the NUL string).
             assert_eq!(format!("{unrecorded:?}"), r#"{"Bytes([])": 37}"#, "{what}: unrecorded");
+        }
+    }
+
+    /// no spec clause (D-7.26: a one-category read takes only that category's keys): the read
+    /// in a named category equals the keyed read for its own keys and is no item for another
+    /// category's key.
+    #[test]
+    fn one_category_reads_take_only_their_keys() {
+        for l in [Locale::C, Locale::c_utf8(b"C.UTF-8")] {
+            for k in key::ABDAY.iter().chain(&key::MON).chain(&[key::D_T_FMT, key::T_FMT_AMPM, key::ERA_NUM_ENTRIES]) {
+                assert_eq!(l.langinfo_in(Cat::Time, *k), l.langinfo(*k), "{k:?}");
+                assert_eq!(l.langinfo_string_in(Cat::Time, *k), l.langinfo_string(*k), "{k:?}");
+            }
+            assert_eq!(l.langinfo_string_in(Cat::Numeric, key::RADIXCHAR), b".");
+            assert_eq!(l.langinfo_string_in(Cat::Time, key::RADIXCHAR), b"", "a numeric key read as LC_TIME");
+            assert_eq!(l.langinfo_in(Cat::Time, key::RADIXCHAR), Item::Bytes(&[]), "a numeric key read as LC_TIME");
+            assert_eq!(l.langinfo_string_in(Cat::Numeric, key::ABDAY[0]), b"", "a time key read as LC_NUMERIC");
         }
     }
 
