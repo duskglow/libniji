@@ -119,9 +119,9 @@ pub fn l64a(n: i64, out: &mut [u8; 6]) -> usize {
 #[inline(always)]
 fn radix64_value(u: u32) -> Option<u32> {
     let d = match u {
-        0x2e..=0x39 => u - 0x2e,
-        0x41..=0x5a => u - 0x41 + 12,
-        0x61..=0x7a => u - 0x61 + 38,
+        0x2e..=0x39 => u.wrapping_sub(0x2e),
+        0x41..=0x5a => u.wrapping_sub(0x41 - 12),
+        0x61..=0x7a => u.wrapping_sub(0x61 - 38),
         _ => return None,
     };
     Some(d)

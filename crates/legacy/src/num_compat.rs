@@ -8,7 +8,6 @@
 
 #![allow(clippy::as_conversions)] // int truncation is the contract of atoi
 
-use niji::bytes::Unit;
 use niji::error::{Errno, Result};
 use niji::num::first_trailing_one;
 use niji::num::format::{exact, format_float, round_digits, Bounded, Case, Decimal, Sink, Spec, Style};
