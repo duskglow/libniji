@@ -24,6 +24,11 @@ two blocking findings, both fixed; one review note fixed (tailcost.c counter), t
   stores no set ('the build read 1434 tree file(s) outside the product cache key'): after a gate, the cache misses.
   Path (1) has no plant of its own: it is `import::header_errors`, which import.rs's tests cover.
   Measured on kanon (Broadwell E5-2699 v4): 1.65 s for the NOTE with stale products; the build it replaces took 316 s.
+  After gate-3 on 04e9706e6, `cargo xtask precheck` counted (path 1): waste-counts ok in 0.9 s, precheck GREEN.
+
+Jobs (kanon, head 04e9706e6): precheck-waste-checks-2-gate-3 (affected ok, 900 tests; FULL is the train's: so.rs,
+so_cache.rs, precheck.rs), precheck-waste-checks-2-plants-3 (6 of 6 CAUGHT). Superseded: -gate and -plants (stopped to
+add the tailcost.c fix), -gate-2 and -plants-2 (a45808572, before the manifest path; both green).
 - tailcost.c: the counter is pinned and read with time enabled/running; a short read or a multiplexed counter exits 3
   ("cannot count", red), never a count.
 - Limits: kanon (Broadwell) reads every one of the 39 tail and 9 locked rows exactly at the limits set on Haswell
