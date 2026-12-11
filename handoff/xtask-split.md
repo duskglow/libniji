@@ -48,7 +48,8 @@ holds `@@generated`), so code lines 41,825 / 43,000 and the +1 branchy are heade
 - `xtask-split-plants2`: `~/work/XTASK-SPLIT/plants.txt`, 10 plants, one per rule changed to module form
   (scan scope, parent filter, ancestor home, root alias, XTASK_AUDITS, STATIC_CHECKERS, IMAGE_TOOLS, ld.so link
   text, remap sources, benchrows bench/). More than 8 because each is a separate rule the split touched.
-- `xtask-split-precheck3`: precheck with --jobs and --head a59f71d5d (precheck2 was red only on the 19 cites, fixed).
+- `xtask-split-precheck3` (SUPERSEDED as a job: rc 3, no red, waiting only on the two jobs above): head ok, clippy ok,
+  static ok (precheck2 was red only on the 19 cites, fixed).
 
 ## Exact next step
 
