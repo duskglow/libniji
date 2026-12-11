@@ -45,7 +45,8 @@ Plants `code-health-tool-plants3`: 8 of 8 CAUGHT. Gate `code-health-tool-gate2` 
 the conv.rs comment lines): rc 1, 15 steps ok, 6 FAIL. Every failure is a credential or user-namespace test
 (conformance s17_setxid, s17_setxid_ids, s17_initgroups, langpack_equals_the_reference: kanon's `unshare -r`
 fails outside any job, flag #10556), except `plants::tests::every_build_of_a_run_gets_one_build_tag`. That test
-failed once in the parallel run and passed 3 of 3 alone; plants.rs is untouched by this branch. Superseded: `code-health-tool-gate` (77e8e2938) red on `audit_modules_are_leaves` (fixed
+failed once in the parallel run and passed 3 of 3 alone; plants.rs is untouched by this branch. Job `code-health-tool-xtask` on the same tree: `cargo test -p xtask --bin xtask`
+807 passed (the flaky test among them), `cargo xtask static` green. gate2 is SUPERSEDED for that reason. Superseded: `code-health-tool-gate` (77e8e2938) red on `audit_modules_are_leaves` (fixed
 in f3b625bf6) and on products tests that need `unshare -r`, which fails on kanon outside any job (uid_map EPERM;
 flag #10556). `code-health-tool-plants` was refused (plant line syntax), `plants2` and `counts` ran on 77e8e2938.
 
