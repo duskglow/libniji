@@ -5,3 +5,10 @@ module-wrong-area | .config/nextest.toml | perl:s#binary_id\(niji-products::runt
 support-c-by-path-off | xtask/src/affected/reach.rs | lit:for (i, _) in own.match_indices("\"crates/") { ==> for (i, _) in own.match_indices("\"crates/never/") { | cargo xtask nextest -p xtask -E 'test(direct_tier_reaches_tests_whose_c_support_files_call_the_entry)' | msg:direct_tier_reaches_tests_whose_c_support_files_call_the_entry.*FAIL|panicked at xtask/src/affected/tests.rs
 namers-elsewhere-off | xtask/src/affected/reach.rs | lit:(!namers.is_empty() || elsewhere()).then_some(namers) ==> (!namers.is_empty() || (false && elsewhere())).then_some(namers) | cargo xtask nextest -p xtask -E 'test(direct_tier_maps_a_support_file_to_the_targets_naming_it)' | msg:direct_tier_maps_a_support_file_to_the_targets_naming_it.*FAIL|oracle targets|selected without naming the file
 has-support-area-off | xtask/src/affected/select.rs | lit:|| t.krate == crate::products_area::PACKAGE; ==> || false; | cargo xtask nextest -p xtask -E 'test(direct_tier_reaches_tests_whose_c_support_files_call_the_entry)' | msg:direct_tier_reaches_tests_whose_c_support_files_call_the_entry.*FAIL|panicked at xtask/src/affected/tests.rs
+# cargo xtask plants results (6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# runtime-main-off: CAUGHT, caught by xtask::bin/xtask products_area::tests::areas_match_the_tree
+# pass2-timers-niji: CAUGHT, caught by xtask::bin/xtask nextest::tests::products_targets_run_in_the_second_pass_only_when_listed
+# module-wrong-area: CAUGHT, caught by xtask::bin/xtask products_area::tests::the_nextest_config_names_modules_in_their_areas
+# support-c-by-path-off: CAUGHT, caught by xtask::bin/xtask affected::tests::direct_tier_reaches_tests_whose_c_support_files_call_the_entry
+# namers-elsewhere-off: CAUGHT, caught by xtask::bin/xtask affected::tests::direct_tier_maps_a_support_file_to_the_targets_naming_it
+# has-support-area-off: CAUGHT, caught by xtask::bin/xtask affected::tests::direct_tier_reaches_tests_whose_c_support_files_call_the_entry

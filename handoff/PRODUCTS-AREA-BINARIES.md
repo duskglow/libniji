@@ -1,4 +1,4 @@
-# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-5 of 5)
+# PRODUCTS-AREA-BINARIES: products tests into area binaries of `niji-products` (legs 1-5 of 5, merged with next after the xtask split)
 
 Branch `task/products-area-binaries` (from next f05720426). Leg 1 head: see the report json. Decision D-X.218.
 Backlog #169, owner ruling #10119 ("net faster"). The measured basis is PRODUCTS-ONE-BINARY -1/-2 (do not redo).
@@ -315,7 +315,7 @@ SIGUSR1 handler at 100 ms: libniji `-1 EAGAIN` after the full 600 ms, reference 
 repeat in gate-3 or gate-4. The C program and libniji are unchanged by the move; reported INFORMATIONAL as a possible
 libniji finding under load (signal during the worker engine's suspend), not caused by this story.
 
-EXACT NEXT STEP: none in this series. The ops-side ci_gate_cmd change (above) is applied (ruling #10738); the
+EXACT NEXT STEP: none in this series (the merge with next after the xtask split is done, see below). The ops-side ci_gate_cmd change (above) is applied (ruling #10738); the
 release step resolves `--test hot_text_products` through `cargo xtask nextest` on this head as on next.
 
 ### Net of the series (job `products-area-binaries-5-counts`, shiki role sh5, `counts6.py` in shiki
@@ -349,6 +349,35 @@ Against the projection (row by row):
 * Target bytes -294 MB (2.82 -> 2.52 GB, -10%); test binaries 272 -> 205 (products 73 -> 6: 5 areas + the
   package's empty lib unit-test binary).
 * Not measured: the warm gate wall time (a gate on a loaded shared host is not comparable run to run).
+
+## Merge with next after the xtask split (done, PRODUCTS-AREA-BINARIES-6, branch `task/products-area-binaries-6`)
+
+CI's merge into next stopped on xtask/src/affected.rs: the xtask split moved that file into `xtask/src/affected/`.
+Merged origin/next (b0d9b23bc) and took next's layout. Leg 5's edits now live here:
+
+* `has_support` (area modules have no support directory of their own): `affected/select.rs`;
+* `support_namers`' `elsewhere` rule and `support_c_call`'s by-path oracle files: `affected/reach.rs`;
+* the runtime-area expectations (aio, crt, timers as `niji-products` modules; the `FAILED:` id of an area test):
+  `affected/tests.rs`.
+
+No other file conflicted. next's edits to `image/hot_text_products.rs` and `image/heap_meta_products.rs` merged as
+they were. The stale old-path mentions left in the tree (docs/differences-from-glibc.md, plan/07-decisions/*.md:
+generated views; plan/reviews/*: dated reviews) are the same set the branch had before the merge.
+
+Jobs (mei role s1, synced with `--base origin/next`, head 9b5acc450; later commits are handoff files only):
+`products-area-binaries-6-gate` rc 0 (direct tier, 21 suites, 4003 passed, conformance 10; the xtask unit tests
+included; FULL: the train's for the xtask and nextest.toml files), `-plants` 6/6 CAUGHT (handoff/PRODUCTS-AREA-
+BINARIES-6-plants.txt: leg 5's five at their new files, plus has-support-area-off), `-relstep` rc 0 (relsim.sh:
+`cargo xtask nextest --test hot_text_products` resolved to the image area, 45 passed).
+`-test` rc 1 ran beside the gate before `target/niji` existed (deb_loader_prefix and the so manifest test need
+`cargo xtask so`; plus the clock test below). `-test-2`, run after the gate had built the products: 917 of 918.
+The one failure is `plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load` ("not judged
+... rerun on a quieter host", mei load 40-70). That is next's code; next fixed it in 399e44c50
+(task/clock-test-under-load), which landed after this merge. The gate's run of the same test passed.
+
+Counts were not re-measured. The net table below measures the move commit 24842795c against the pre-series base.
+This leg changes only xtask, which the measured `cargo test --no-run` builds do not compile. Measuring the merged head
+again would mix next's own changes into the "after" side.
 
 ## Open questions
 
