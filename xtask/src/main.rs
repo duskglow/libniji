@@ -58,105 +58,9 @@
 
 #![forbid(unsafe_code)]
 
-mod abbench;
-mod abi;
-mod abi_additions;
-mod abi_prototypes;
-mod abi_types;
-mod abi_versions;
-mod affected;
-mod align;
-mod arch;
-mod bench;
-mod benchrows;
-mod benchstage;
-mod binbudget;
-mod bins;
-mod callsites;
-mod cetnote;
-mod charmaps;
-mod classed;
-mod codemap;
-mod coldbss;
-mod compat;
-mod compat_ids;
-mod compat_objects;
-mod compat_plan;
-mod compatprobe;
-mod contain;
-mod copies;
-mod coverage;
-mod csys;
-mod differences;
-mod empty_versions;
-mod encodings;
-mod encodings_cjk;
-mod engine_lint;
-mod float_casts;
-mod forkalloc;
-mod fs_order;
-mod fuzz;
-mod gotrelax;
-mod harness_contain;
-mod headers;
-mod health;
-mod hotlists;
-mod hottext;
-mod import;
-mod jcc;
-mod kernel_index;
-mod labnames;
-mod langinfo;
-mod layout;
-mod layout_verdict;
-mod libmvec;
-mod locale_probe;
-mod locales;
-mod locks;
-mod longsweeps;
-mod math;
-mod memos;
-mod mode_reads;
-mod native;
-mod native_examples;
-mod nextest;
-mod oldname;
-mod overlap;
-mod partial_write;
-mod pass2;
-mod placeholders;
-mod plants;
-mod policy;
-mod precheck;
-mod privpaths;
-mod products_area;
-mod provenance;
-mod records;
-mod register;
-mod release_notes;
-mod remap;
-mod repro;
-mod rust_dylib;
-mod rustlex;
-mod safe_statics;
-mod schedule;
-mod sha256;
-mod so;
-mod so_cache;
-mod spec;
-mod startpair;
-mod startup_ro;
-mod status;
-mod steptime;
-mod sweep;
-mod symcov;
-mod symgap;
-mod table_keys;
-mod trace;
-mod transcript;
-mod unicode;
-mod visibility;
-mod waste;
+// Every module of xtask, one per file, and their `STATIC_CHECKS` (xtask/build.rs): adding a module or a check edits no
+// shared line.
+include!(concat!(env!("OUT_DIR"), "/xtask_modules.rs"));
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -347,66 +251,16 @@ fn static_checks(root: &Path) -> Result<(), String> {
     if failed.is_empty() { Ok(()) } else { Err(format!("failed: {}", failed.join(", "))) }
 }
 
-/// The checks of `cargo xtask static` (`precheck` runs them by name too), run in this order. One entry per line,
-/// sorted by name, no fixed length: two branches that each add a check merge without a conflict
-/// (`static_list_is_sorted_one_per_line` holds the form).
+/// A check of `cargo xtask static`. A module registers its checks in its own `STATIC_CHECKS` list, which
+/// xtask/build.rs collects: adding a check edits no shared line.
 pub(crate) type StaticCheck = fn(&Path) -> Result<(), String>;
 
+/// The checks of `cargo xtask static` (`precheck` runs them by name too), run in this order: every module's
+/// `STATIC_CHECKS`, sorted by name (`static_checks_are_collected_and_unique` holds the form).
 pub(crate) fn static_list() -> Vec<(&'static str, StaticCheck)> {
-    vec![
-        ("abi-additions", abi_additions::check),
-        ("abi-prototypes", abi_prototypes::check),
-        ("abi-types", abi_types::check),
-        ("abi-versions", abi_versions::check),
-        ("align", align::static_check),
-        ("alloc-grant", mode_reads::alloc_grant),
-        ("arch-audit", |r| arch::audit(r, false, &arch_tools())),
-        ("callsites", callsites::check),
-        ("classed-xref", classed::static_check),
-        ("codemap", |r| codemap::run(r, true, false)),
-        ("compat-gen", |r| compat::run(r, true)),
-        ("compat-ids", compat_ids::check),
-        ("compat-plan", compat_plan::check),
-        ("compat-probes", compatprobe::check),
-        ("crash-audit", policy::crash_audit),
-        ("csys-audit", policy::csys_audit),
-        ("env-audit", policy::env_audit),
-        ("float-casts", float_casts::static_check),
-        ("fork-child-alloc", forkalloc::fork_child_alloc),
-        ("fs-order", fs_order::fs_order),
-        ("fuzz-check", fuzz::check),
-        ("harness-contain", harness_contain::check),
-        ("hottext", hottext::static_check),
-        ("jcc-check", jcc::static_check),
-        ("k5", csys::machine_decls_match),
-        ("lab-names", labnames::check),
-        ("layout", layout::static_check),
-        ("lock-fresh", locks::static_check),
-        ("long-sweeps", longsweeps::static_check),
-        ("machine-exports", affected::machine_exports_check),
-        ("measure-sites", waste::static_check),
-        ("memo-sites", memos::check),
-        ("mode-reads", mode_reads::static_check),
-        ("old-name", oldname::check),
-        ("opaque-audit", policy::opaque_audit),
-        ("partial-write", partial_write::static_check),
-        ("private-paths", privpaths::check),
-        ("purity", policy::purity),
-        ("records", records::check),
-        ("records-gen", records::fresh_check),
-        ("reexec-audit", policy::reexec_audit),
-        ("register", register::check),
-        ("release-notes", release_notes::check),
-        ("remap", remap::static_check),
-        ("reserved-decisions", headers::reserved_decisions),
-        ("safe-statics", safe_statics::static_check),
-        ("table-keys", table_keys::check),
-        ("tables-fresh", |r| math::run_tables(r, &["--check".to_string()])),
-        ("test-coverage", coverage::check),
-        ("trace", trace::run),
-        ("unsafe-audit", policy::unsafe_audit),
-        ("visibility", visibility::check),
-    ]
+    let mut all: Vec<(&'static str, StaticCheck)> = STATIC_CHECKS.iter().flat_map(|m| m.iter().copied()).collect();
+    all.sort_by_key(|(name, _)| *name);
+    all
 }
 
 /// `cargo xtask clippy`: clippy with exactly the flags the gate and `affected` use (the whole workspace, all targets,
@@ -605,35 +459,24 @@ pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, Str
 #[cfg(test)]
 mod tests {
     #[test]
-    fn static_list_is_sorted_one_per_line() {
-        // no spec clause: sorted by name with no duplicate, one entry per line, so git merges
-        // two branches that each add a check at a different place, and a merge that doubles or misplaces a line is red.
+    fn static_checks_are_collected_and_unique() {
+        // no spec clause: every module that declares `STATIC_CHECKS` is one build.rs collects (read here from the
+        // sources on their own, so a module build.rs misses is red, not a check `static` silently skips), and no
+        // two checks share a name (two branches adding the same check in different modules).
         let names: Vec<&str> = super::static_list().iter().map(|(n, _)| *n).collect();
         for w in names.windows(2) {
-            assert!(w[0] < w[1], "static_list(): `{}` must come after `{}` (sorted by name, no duplicate)", w[0], w[1]);
+            assert!(w[0] != w[1], "static checks: `{}` is registered twice", w[0]);
         }
-        let src = include_str!("main.rs");
-        let body = src.split("\npub(crate) fn static_list(").nth(1).and_then(|b| b.split("\n}\n").next()).expect("static_list() in main.rs");
-        let entries: Vec<&str> = body.lines().map(str::trim).filter(|l| l.starts_with("(\"")).collect();
-        assert_eq!(entries.len(), names.len(), "static_list(): one entry per line");
-        for (line, name) in entries.iter().zip(&names) {
-            assert!(line.starts_with(&format!("(\"{name}\", ")) && line.ends_with("),") && line.matches("(\"").count() == 1, "static_list(): `{line}` is not the one entry `{name}` on its own line");
-        }
-    }
-
-    #[test]
-    fn mod_block_is_sorted_one_per_line() {
-        // no spec clause: the xtask modules are declared in one block at the top of main.rs, `mod <name>;` one per
-        // line, sorted by name with no duplicate, so git merges two branches that each add a module unless they add
-        // neighbours (on 12-11 three CI conflicts were two branches appending at the end of the unsorted block).
-        let src = include_str!("main.rs");
-        let lines: Vec<&str> = src.lines().collect();
-        let first = lines.iter().position(|l| l.starts_with("mod ")).expect("a `mod` line in main.rs");
-        let names: Vec<&str> = lines[first..].iter().map_while(|l| l.strip_prefix("mod ")?.strip_suffix(';')).collect();
-        for w in names.windows(2) {
-            assert!(w[0] < w[1], "main.rs: `mod {};` must come after `mod {};` (sorted by name, no duplicate)", w[0], w[1]);
-        }
-        let rest: Vec<&str> = lines[first + names.len()..].iter().copied().filter(|l| l.trim_start().split_whitespace().any(|w| w == "mod")).collect();
-        assert_eq!(rest, ["mod tests {"], "main.rs: every module but the tests is declared in the one sorted block");
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        crate::affected::files_under(&src, &["rs"], &mut files);
+        let decl = ["const ", "STATIC_CHECKS:"].concat();
+        let mut declaring: Vec<String> = files
+            .iter()
+            .filter(|f| !f.ends_with("main.rs") && std::fs::read_to_string(f).is_ok_and(|t| t.contains(&decl)))
+            .filter_map(|f| Some(f.strip_prefix(&src).ok()?.components().next()?.as_os_str().to_str()?.trim_end_matches(".rs").to_string()))
+            .collect();
+        declaring.sort();
+        assert_eq!(declaring, super::MODULES_WITH_CHECKS, "the modules declaring STATIC_CHECKS (left) are those build.rs collects (right)");
     }
 }

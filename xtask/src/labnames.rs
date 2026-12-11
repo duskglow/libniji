@@ -144,6 +144,11 @@ pub fn check(root: &Path) -> Result<(), String> {
     Err(format!("{n} lab host name / address hit(s) in {} file(s) outside handoff/ (name the processor class instead, or add an ALLOW entry with a reason in xtask/src/labnames.rs):\n  files: {}\n  {}", per_file.len(), files.join(", "), first.join("\n  ")))
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("lab-names", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

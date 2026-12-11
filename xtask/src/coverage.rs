@@ -451,6 +451,11 @@ fn problems(root: &Path) -> Result<Vec<String>, String> {
     Ok(problems)
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("test-coverage", check),
+];
+
 #[cfg(test)]
 mod tests {
     // no spec clause: tooling (AFFECTED-COVERAGE: the test sets no runner runs).

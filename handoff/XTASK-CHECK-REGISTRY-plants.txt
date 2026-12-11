@@ -1,7 +1,9 @@
-# XTASK-CHECK-REGISTRY plants (cargo xtask plants). Each breaks the form of main.rs's module block; the test must fail.
-# Two neighbours out of order.
-unsorted | xtask/src/main.rs | perl:s/\nmod abbench;\nmod abi;\n/\nmod abi;\nmod abbench;\n/ | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:must come after
-# A module declared outside the block (after it, before the `use` lines).
-outside | xtask/src/main.rs | perl:s/\nmod pass2;\n(.*?)\nuse std::path/\n$1\nmod pass2;\nuse std::path/s | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:every module but the tests
-# The block split in two by a blank line.
-split | xtask/src/main.rs | perl:s/\nmod locales;\n/\nmod locales;\n\n/ | cargo test -p xtask --bin xtask -- mod_block_is_sorted_one_per_line | msg:every module but the tests
+# XTASK-CHECK-REGISTRY plants (cargo xtask plants): the build-time module list and self-registered static checks.
+# build.rs leaves out the last module (waste, which declares checks): its checks would silently drop out of `static`.
+skip-last | xtask/build.rs | lit:let with: Vec<&str> = mods.iter() ==> let with: Vec<&str> = mods[..mods.len() - 1].iter() | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:are those build.rs collects
+# A module declares its list in another form (`pub const`): build.rs refuses it rather than skipping it.
+other-form | xtask/src/waste.rs | lit:pub(crate) const STATIC_CHECKS: ==> pub const STATIC_CHECKS: | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:declares its static checks only as
+# The same check registered by two modules (two branches adding it in different files).
+duplicate | xtask/src/policy.rs | perl:s/\n    \("crash-audit", crash_audit\),\n/\n    ("crash-audit", crash_audit),\n    ("trace", crash_audit),\n/ | cargo test -p xtask --bin xtask -- static_checks_are_collected_and_unique | msg:is registered twice
+# affected forgets that every module's tests sit under `modules::`: an exact filter on the real path is missed.
+no-modules-seg | xtask/src/affected/run.rs | lit:segs.insert(0, "modules".to_string()); ==> segs.truncate(segs.len()); | cargo test -p xtask --bin xtask -- unit_tests_may_read_products_follows_the_unit_rule | msg:the path under .modules.

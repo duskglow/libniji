@@ -288,6 +288,11 @@ pub(crate) fn print_rows(root: &Path) -> Result<(), String> {
     if bad.is_empty() { Ok(()) } else { Err(format!("{} file(s) not read", bad.len())) }
 }
 
+/// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
+pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
+    ("memo-sites", check),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

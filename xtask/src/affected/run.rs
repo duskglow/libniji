@@ -374,7 +374,7 @@ pub(super) fn product_unit_tests(root: &Path) -> Vec<String> {
 }
 
 /// [`product_unit_tests`] with, for each test, the module names its libtest path may hold (PLANTS-PRODUCTS-ONCE): its
-/// file's path under `xtask/src` (without `.rs`; `main`, `lib` and `mod` name no module) and every identifier after a
+/// file's path under `xtask/src` after `modules` (without `.rs`; `main`, `lib` and `mod` name no module) and every identifier after a
 /// `mod ` in the file (its inline modules, such as `tests`).
 pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
     let src = root.join("xtask").join("src");
@@ -388,6 +388,10 @@ pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
         let mut segs: Vec<String> = f.strip_prefix(&src).unwrap_or(&f).with_extension("").components().filter_map(|c| c.as_os_str().to_str()).map(String::from).collect();
         if segs.last().is_some_and(|s| ["main", "lib", "mod"].contains(&s.as_str())) {
             segs.pop();
+        }
+        if !segs.is_empty() {
+            // main.rs declares every other module inside `modules` (xtask/build.rs).
+            segs.insert(0, "modules".to_string());
         }
         segs.extend(text.split("mod ").skip(1).map(ident).filter(|s| !s.is_empty()));
         for seg in text.split("#[test]").skip(1) {
