@@ -2,11 +2,11 @@
  "result": "train-owned view restored (D-X.232 as a record, done at ba1b8dfbf); fresh direct gate under this story's label; plants limits count only the time a command could run, a timeout catch is CAUGHT (timeout)",
  "branch": "task/plants-timeout-pressure-2",
  "head": "ba1b8dfbf",
- "jobs": [{"host": "keke", "label": "plants-timeout-pressure-2-gate"}, {"host": "keke", "label": "plants-timeout-pressure-plants3"}],
+ "jobs": [{"host": "keke", "label": "plants-timeout-pressure-2-gate2"}, {"host": "keke", "label": "plants-timeout-pressure-plants3"}],
  "rulings": [],
  "informational": [
    "precheck jobs check strips only the current story id before testing a label for 'plants': an inherited gate label of a parent story whose id contains 'plants' reads as a plants job (flag #10731); judging by the jobs.tsv kind first would fix it",
-   "plants-timeout-pressure-gate3 superseded only by that label check (green, same code)"
+   "plants-timeout-pressure-gate3 superseded only by that label check (green, same code); plants-timeout-pressure-2-gate superseded: the role was synced against the parent branch, so it selected 0 tests; gate2 (synced against next) ran the 844 tests gate3 ran"
  ],
  "refused": [],
  "impact": [
