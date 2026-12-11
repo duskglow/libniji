@@ -18,12 +18,12 @@ tail	strcasecmp_diff0	0	-
 tail	strcasestr	351	__strcasestr,strcasestr
 tail	strcmp_diff0	0	-
 tail	strcoll_C_diff0	0	-
-tail	strcspn	318	strcspn
+tail	strcspn	2	strcspn
 tail	strncat_3	1	strncat
-tail	strpbrk	318	strpbrk
+tail	strpbrk	2	strpbrk
 tail	strptime	320	strptime,strptime_l
 tail	strsep	318	strsep
-tail	strspn	318	strspn
+tail	strspn	2	strspn
 tail	strstr	0	-
 tail	strtod	130	-
 tail	strtof	127	-
@@ -33,7 +33,7 @@ tail	strtol	1	-
 tail	strtoul	326	__strtoul_internal,__strtoul_l,strtoul,strtoul_l
 tail	strtoul_hex	326	-
 tail	strtoull	326	__strtoull_internal,__strtoull_l,strtoull,strtoull_l
-tail	strverscmp_diff0	636	__strverscmp,strverscmp
+tail	strverscmp_diff0	2	__strverscmp,strverscmp
 tail	wcschr	24000	wcschr
 tail	wcscmp_diff0	40000	wcscmp
 tail	wcscoll_C_diff0	40000	__wcscoll_l,wcscoll,wcscoll_l

@@ -604,34 +604,21 @@ fn ascii_fold(l: &'static niji::locale::Locale) -> bool {
     ok
 }
 
-/// `strcasestr`'s search: the first position where `needle` matches the text of `hay` under the
-/// locale's byte fold (`locale::lower`). The text is read through the cursor, a window at a time
-/// (each at least twice the last, `text::more`), so a match near the start reads about that far;
-/// each window is searched from the first start the last one could not hold. In a locale whose
-/// fold is the ASCII fold the pair scanner finds candidates (an ASCII letter of the pair matches
-/// both cases: `niji_machine_pairscan_ci`) and the compare at each is `eq_ignore_ascii_case`; any
-/// other locale takes `bytes::find_seq` with the locale's fold. Same candidate policy,
-/// verification and linear bound as `find_slice`.
-pub fn find_text_ci<H: niji::text::Held<Unit = u8> + ?Sized>(hay: &mut H, needle: &[u8]) -> Option<usize> {
+/// `strcasestr`'s search: the first position where `needle` matches `hay` under the locale's
+/// byte fold (`locale::lower`). In a locale whose fold is the ASCII fold the pair scanner finds
+/// candidates (an ASCII letter of the pair matches both cases: `niji_machine_pairscan_ci`) and
+/// the compare at each is `eq_ignore_ascii_case`; any other locale takes `bytes::find_seq` with
+/// the locale's fold. Same candidate policy, verification and linear bound as `find_slice`.
+pub fn find_slice_ci(hay: &[u8], needle: &[u8]) -> Option<usize> {
     let l = crate::locale::current();
-    let ascii = ascii_fold(l);
-    let lower = crate::locale::lower(l);
-    let keep = needle.len().saturating_sub(1);
-    let mut from = 0usize;
-    loop {
-        let w = hay.known();
-        let found = w.get(from..).and_then(|h| if ascii { find_core(h, needle, true) } else { bytes::find_seq(h, needle, lower) });
-        if let Some(k) = found {
-            return Some(from.saturating_add(k));
-        }
-        from = from.max(w.len().saturating_sub(keep));
-        if !niji::text::more(hay) {
-            return None;
-        }
+    if ascii_fold(l) {
+        find_core(hay, needle, true)
+    } else {
+        bytes::find_seq(hay, needle, crate::locale::lower(l))
     }
 }
 
-/// `find_slice` (`ci` false) and `find_text_ci` under the ASCII fold (`ci` true).
+/// `find_slice` (`ci` false) and `find_slice_ci` under the ASCII fold (`ci` true).
 fn find_core(hay: &[u8], needle: &[u8], ci: bool) -> Option<usize> {
     let (Some(&b0), Some(&b1)) = (needle.first(), needle.last()) else { return Some(0) };
     let m = needle.len();

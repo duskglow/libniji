@@ -42,7 +42,8 @@ crates/boundary/src/posix/s02_diagnostics.rs	verr	strz_opt	SEED: in place before
 crates/boundary/src/posix/s02_diagnostics.rs	verrx	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s02_diagnostics.rs	vwarn	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s02_diagnostics.rs	vwarnx	strz_opt	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	the needle: its length drives the search (pair scanner offsets, window overlap); the haystack is read through the cursor
+crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/posix/s04_strings.rs	__strcasestr	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strcat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strcat_chk	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	__strdup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -78,7 +79,8 @@ crates/boundary/src/posix/s04_strings.rs	hot_stpcpy_rest	strz	SEED: in place bef
 crates/boundary/src/posix/s04_strings.rs	hot_strcpy_chk_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	hot_strcpy_rest	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	rindex	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	the needle: its length drives the search (pair scanner offsets, window overlap); the haystack is read through the cursor
+crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	INSTANCE: PERF-SPAN-CURSOR
+crates/boundary/src/posix/s04_strings.rs	strcasestr	strz	INSTANCE: PERF-SPAN-CURSOR
 crates/boundary/src/posix/s04_strings.rs	strcat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	strcat	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s04_strings.rs	strdup	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

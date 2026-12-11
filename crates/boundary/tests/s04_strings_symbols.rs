@@ -644,8 +644,8 @@ fn sym_strcasestr() {
     let h = c("ABC");
     assert_eq!(off(s::strcasestr(h.as_ptr(), c("bc").as_ptr()), h.as_ptr()), 1);
     assert!(s::strcasestr(h.as_ptr(), c("cd").as_ptr()).is_null());
-    // A match across the end of the haystack's first 8 bytes, and one across a 64-byte group,
-    // where the search goes on in the next window of the text (§4.6).
+    // A match across the end of the haystack's first 8 bytes, and one across a 64-byte group
+    // (§4.6).
     let h = c("xxxxxxxABCD");
     assert_eq!(off(s::strcasestr(h.as_ptr(), c("abcd").as_ptr()), h.as_ptr()), 7);
     let long = format!("{}NeEdLe{}", "x".repeat(61), "y".repeat(300));

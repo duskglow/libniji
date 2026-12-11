@@ -1,7 +1,6 @@
-# PERF-SPAN-CURSOR plants: one per changed path (span family, version compare, versionsort, strcasestr).
+# PERF-SPAN-CURSOR plants: one per changed path (span family, version compare, versionsort).
 span-set-cursor | crates/boundary/src/posix/s04_strings.rs | perl:s/(fn strspn\(.*?)byte_text\(set\)/$1byte_text(s)/s | cargo test -p niji-boundary --test s04_strings_symbols sym_strspn | msg:sym_strspn.*(FAILED|panicked)
 span-absent | crates/boundary/src/posix/s04_strings.rs | lit:ByteSet::read(&mut u).absent() ==> ByteSet::read(&mut u).predicate() | cargo test -p niji-boundary --test s04_strings_symbols sym_strcspn | msg:sym_strcspn.*(FAILED|panicked)
 versions-integral-longer | crates/core/src/text/source.rs | lit:(true, false) => return Ordering::Greater, ==> (true, false) => return Ordering::Less, | cargo test -p niji --test s04_strings_clauses s4_3_c_6 | msg:s4_3_c_6.*(FAILED|panicked)
 versions-fraction-zeros | crates/core/src/text/source.rs | lit:(false, true) => return Ordering::Greater, ==> (false, true) => return Ordering::Less, | cargo test -p niji --test s04_strings_clauses s4_3_c_6 | msg:s4_3_c_6.*(FAILED|panicked)
 versionsort-cursor | crates/boundary/src/posix/s13_filesystem.rs | perl:s/(fn versionsort\(.*?)compare_versions\(&mut x, &mut y\)/$1compare_versions(&mut y, &mut x)/s | cargo test -p niji --test s13_filesystem_clauses s13_3_c_1 | msg:s13_3_c_1.*(FAILED|panicked)
-strcasestr-window-overlap | crates/boundary/src/conv.rs | lit:let keep = needle.len().saturating_sub(1); ==> let keep = 0usize; | cargo test -p niji-boundary --test s04_strings_symbols sym_strcasestr | msg:sym_strcasestr.*(FAILED|panicked)

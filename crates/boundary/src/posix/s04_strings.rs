@@ -525,13 +525,13 @@ pub extern "C" fn hot_strstr_next(h: *const c_char, n: *const c_char, m: size_t,
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strcasestr(h: *const c_char, n: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: h and n are strings (§4.6).
-    ret::found(h, unsafe { strz::byte_text(h) }.and_then(|mut x| unsafe { strz::strz(n) }.map(|y| conv::find_text_ci(&mut x, y))))
+    ret::found(h, unsafe { strz::strz(h) }.and_then(|x| unsafe { strz::strz(n) }.map(|y| conv::find_slice_ci(x, y))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strcasestr(h: *const c_char, n: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: h and n are strings (§4.6).
-    ret::found(h, unsafe { strz::byte_text(h) }.and_then(|mut x| unsafe { strz::strz(n) }.map(|y| conv::find_text_ci(&mut x, y))))
+    ret::found(h, unsafe { strz::strz(h) }.and_then(|x| unsafe { strz::strz(n) }.map(|y| conv::find_slice_ci(x, y))))
 }}
 
 export! { "GLIBC_2.2.5";
