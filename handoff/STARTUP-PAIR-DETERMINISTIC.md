@@ -41,7 +41,13 @@ Branch `task/startup-pair-deterministic` (base next 9b818d928). Role keke:~/w/n3
   in `run` (no unit seam; the 11-round run above shows the judged pair fixed).
 
 ## Plus7
-PENDING (job startup-pair-deterministic-plus7): expected judged +7 on c/setloc/printf/wctype, WORSE, exit 1.
+Job startup-pair-deterministic-plus7b (7 nops after `_start`'s endbr64 in csys/src/machine/entry.S, a copy of the tree
+built cold; base: the clean n3 products, rebuilt first). Fixed, judged: c 2213 -> 2220, printf 59273 -> 59280, setloc
+54361 -> 54368, wctype 54841 -> 54848: +7 exactly, min = median = max on both sides, all 4 WORSE, exit 1. Randomised,
+reported: +7, +7, +12, +7 by median (same sign), but the old judge would have passed printf, setloc and wctype (head
+median under the base's randomised max). Job -plus7 (first try) is void: the copy's `target` is a symlink to n3's
+ram target, so the planted build replaced n3's products; both sides read 2220 (fixed +0, the randomised pair +6/+5 on
+that equal code). n3's products were rebuilt clean in -plus7b before its pair (base 2213 again).
 
 ## Notes
 * The first gate after landing compares a base whose cbench_startup.c still randomises against this head: a
@@ -50,4 +56,4 @@ PENDING (job startup-pair-deterministic-plus7): expected judged +7 on c/setloc/p
   `CBENCH_STARTUP_ASLR=1` is the escape (hot_text_products already panics there).
 
 ## Exact next step
-None if Plus7 reads WORSE (+7). Not to redo: the survey above, the plants.
+None. Not to redo: the survey above, the plants.
