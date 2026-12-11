@@ -539,7 +539,7 @@ unsafe impl GlobalAlloc for Niji {
 // `thread::init_initial`) are the only writers; both run at most once, on the initial thread,
 // before any other thread exists.
 // A static program's route is decided by its link (ruling #7583, owner #10296: keyed on
-// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word's initial value is [`REALLOC_OWN`]'s address,
+// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word starts at `caller_alloc::REALLOC_OWN_ADDR`,
 // with no arithmetic on it (rustc 1.99 drops an offset outside the symbol's object from a constant
 // initialiser: `&SYM - 1` became `&SYM`, and LLVM may treat such an offset as poison). libc.a
 // defines `realloc` only in a member of its own, a `jmp` to the library's `realloc` that also
@@ -554,7 +554,7 @@ unsafe impl GlobalAlloc for Niji {
 /// reserve.
 const RESERVE_OPEN: usize = RESERVE - 8;
 
-/// [`REALLOC_OWN`](crate::caller_alloc::REALLOC_OWN)'s address where libc.a's `realloc` member
+/// [`REALLOC_OWN_ADDR`](crate::caller_alloc::REALLOC_OWN_ADDR) where libc.a's `realloc` member
 /// or libc.so.6 defines it: the closed state. `cargo xtask so` gives the link this value
 /// (`xtask/src/so.rs` `REALLOC_OWN_VALUE`; a test there reads this line).
 #[cfg(feature = "runtime")]
@@ -562,9 +562,9 @@ const REALLOC_OWN_VALUE: usize = 0xfff9;
 #[cfg(feature = "runtime")]
 const _: () = assert!(REALLOC_OWN_VALUE == RESERVE_OPEN + 1);
 
-/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN`](crate::caller_alloc::REALLOC_OWN)'s address, a link-time constant (above).
+/// [`RESERVE_LAST`]'s initial value: [`REALLOC_OWN_ADDR`](crate::caller_alloc::REALLOC_OWN_ADDR) (above).
 #[cfg(feature = "runtime")]
-const RESERVE_FIRST: *mut u8 = (&raw const crate::caller_alloc::REALLOC_OWN).cast_mut();
+const RESERVE_FIRST: *mut u8 = crate::caller_alloc::REALLOC_OWN_ADDR;
 /// [`RESERVE_LAST`]'s initial value outside the libc product: closed.
 #[cfg(not(feature = "runtime"))]
 const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 1);

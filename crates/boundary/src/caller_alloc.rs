@@ -17,18 +17,23 @@ use niji_kernel::errno::{Errno, KResult};
 use crate::conv;
 
 #[cfg(feature = "runtime")]
-// UNSAFE(extern): Rust cannot name a symbol the link defines without declaring it; only its
-// address is taken (a link-time constant), never a byte read at it. It sets `heap::RESERVE_LAST`'s
-// initial value (D-X.225).
+// UNSAFE(extern): Rust cannot name a symbol the link defines without declaring it. No byte backs
+// the symbol, so it is not `safe` (a read needs `unsafe`) and stays private to this module: only
+// its address leaves it, as [`REALLOC_OWN_ADDR`] (D-X.225).
 #[allow(unsafe_code)]
 unsafe extern "C" {
     /// An absolute symbol: `RESERVE_OPEN + 1` (closed) where libc.a's `realloc` member is linked
     /// and in libc.so.6's link; all ones (routed) from the static anchor's weak definition in a
     /// static program that defines `realloc`. A weak reference in libc.a (`cargo xtask so` weakens
-    /// it). Only its address is used, never a byte at it.
+    /// it).
     #[link_name = "__niji_realloc_own"]
-    pub(crate) safe static REALLOC_OWN: u8;
+    static REALLOC_OWN: u8;
 }
+
+/// `__niji_realloc_own`'s address, a link-time constant: `heap::RESERVE_LAST`'s initial value.
+/// Taking a raw address reads nothing, so it needs no `unsafe`.
+#[cfg(feature = "runtime")]
+pub(crate) const REALLOC_OWN_ADDR: *mut u8 = (&raw const REALLOC_OWN).cast_mut();
 
 // Soundness: `malloc`, `calloc` and `__errno_location` are sound for every argument (they
 // return fresh memory, NULL, or the thread's errno cell). `realloc` and `free` take a pointer
