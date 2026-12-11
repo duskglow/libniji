@@ -7,7 +7,9 @@
  * A child forked while another thread is inside system() starts with SIGINT and SIGQUIT ignored
  * and can run system(), which ignores SIGINT while its shell runs and then restores the child's
  * action; one forked while another thread holds syslog's lock can closelog(). A child forked while
- * a SIGEV_THREAD notification occupies a caller-supplied stack gets a notification on that stack.
+ * a SIGEV_THREAD notification occupies a caller-supplied stack gets a notification on that stack;
+ * one of a process whose thread has ended reuses that thread's memory for its first thread
+ * (no spec clause: D-18.6).
  * A hang in a child is reported by its alarm (exit by SIGALRM), not by the runner's limit. */
 #define _GNU_SOURCE
 #include <aio.h>
@@ -356,6 +358,47 @@ static int stacks_phase(void)
     return r;
 }
 
+static void *nothing(void *arg)
+{
+    return arg;
+}
+
+static long vm_size_kib(void)
+{
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[128];
+    long v = -1;
+    while (f != NULL && fgets(line, sizeof line, f) != NULL)
+        if (strncmp(line, "VmSize:", 7) == 0)
+            v = strtol(line + 7, NULL, 10);
+    if (f != NULL)
+        fclose(f);
+    return v;
+}
+
+/* A child of a process whose thread has ended reuses that thread's memory, which fork copied, for
+ * its own first thread: its address space does not grow by a whole stack. */
+static int threads_phase(void)
+{
+    pthread_t th;
+    pthread_attr_t attr;
+    size_t stack;
+    if (pthread_create(&th, NULL, nothing, NULL) != 0 || pthread_join(th, NULL) != 0)
+        return 101;
+    if (pthread_getattr_default_np(&attr) != 0 || pthread_attr_getstacksize(&attr, &stack) != 0)
+        return 102;
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(30);
+        long before = vm_size_kib();
+        if (before < 0 || pthread_create(&th, NULL, nothing, NULL) != 0 || pthread_join(th, NULL) != 0)
+            _exit(103);
+        long after = vm_size_kib();
+        _exit(after < 0 ? 104 : (after - before) * 1024 >= (long)stack ? 105 : 0);
+    }
+    return reap(pid);
+}
+
 static void *holder(void *arg)
 {
     (void)arg;
@@ -439,5 +482,10 @@ int main(void)
         fprintf(stderr, "s18_fork_reset: stacks phase status %d\n", r);
     if (r != 0)
         return 13;
+    r = threads_phase();
+    if (r != 0)
+        fprintf(stderr, "s18_fork_reset: threads phase status %d\n", r);
+    if (r != 0)
+        return 14;
     return 0;
 }
