@@ -1,13 +1,12 @@
 /* Spec §18.2 and §22.4: fork in a threaded process. atfork handlers run in order (prepare
  * newest first; parent and child oldest first); malloc works in the child while another
  * parent thread was allocating (the library's locks are taken around the fork); only the
- * calling thread exists in the child; _Fork runs no handlers; the child of a threaded parent
- * still takes stream locks (D-22.38); vfork suspends the parent until
+ * calling thread exists in the child; _Fork runs no handlers, and its child of a threaded parent
+ * uses a stream another thread held (D-22.38); vfork suspends the parent until
  * the child exits; clone runs a function on a new stack; a process-shared robust mutex whose
  * owner process dies reports EOWNERDEAD. */
 #define _GNU_SOURCE
 #include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -68,35 +67,18 @@ static void *holder(void *arg)
     return NULL;
 }
 
-/* Whether `pid` sleeps (`/proc/<pid>/stat` state S): -1 unreadable. */
-static int sleeping(pid_t pid)
-{
-    char path[64], buf[256];
-    snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
-    int fd = open(path, O_RDONLY);
-    if (fd < 0)
-        return -1;
-    ssize_t n = read(fd, buf, sizeof buf - 1);
-    close(fd);
-    if (n <= 0)
-        return -1;
-    buf[n] = 0;
-    char *p = strrchr(buf, ')');
-    return p != NULL && p[1] == ' ' && p[2] == 'S';
-}
-
-/* The child of a threaded parent has one thread and `__libc_single_threaded` reads 1 there,
- * but the library keeps the thread mode shared (D-22.38): a stream lock a parent thread held
- * at the fork is still taken, so the child's fputc waits for it instead of writing a stream
- * that thread may have left mid-update. 0 when it waits; 40 + n otherwise. */
-static int fork_child_keeps_stream_locks(void)
+/* The _Fork child of a threaded parent (D-22.38): one thread, `__libc_single_threaded` reads 1
+ * for the program, and a stream whose lock another parent thread held at the fork is usable
+ * (the child frees locks whose holders are gone; the library's thread mode stays shared there).
+ * 0 on success; 40 + n otherwise. The holder is released on every path, so exit's flush does
+ * not wait for it. */
+static int fork_child_uses_streams_a_gone_thread_held(void)
 {
     held = fopen("/dev/null", "w");
-    /* Unbuffered: every fputc takes the general path, which locks unless the mode is alone. */
+    /* Unbuffered: every fputc takes the general path, which takes the stream lock. */
     if (held == NULL || setvbuf(held, NULL, _IONBF, 0) != 0 || fputc('a', held) != 'a')
         return 40;
-    int ready[2];
-    if (pipe(locked_pipe) != 0 || pipe(release_pipe) != 0 || pipe(ready) != 0)
+    if (pipe(locked_pipe) != 0 || pipe(release_pipe) != 0)
         return 41;
     pthread_t t;
     char c = 0;
@@ -106,37 +88,30 @@ static int fork_child_keeps_stream_locks(void)
     if (pid == 0) {
         if (__libc_single_threaded != 1 || gettid() != getpid())
             _exit(1);
-        if (write(ready[1], &c, 1) != 1)
+        if (fputc('b', held) != 'b' || ftrylockfile(held) != 0)
             _exit(2);
-        fputc('b', held); /* waits for good: the lock's holder does not exist here */
-        _exit(3);
+        funlockfile(held);
+        _exit(0);
     }
-    if (pid < 0 || read(ready[0], &c, 1) != 1)
-        return 43;
-    /* A hang guard, not a time limit: the child proves the semantics by sleeping in the
-     * lock; a child that writes instead exits, and its status is the failure. */
-    int r = 44;
-    for (int i = 0; i < 100000; i++) {
+    /* A hang guard, not a time limit: a child that waits for the gone holder never exits. */
+    int r = 43;
+    for (int i = 0; pid > 0 && i < 100000; i++) {
         int st = 0;
-        if (syscall(SYS_wait4, pid, &st, WNOHANG, NULL) == pid)
-            return 45 + (((st & 0x7f) == 0) ? ((st >> 8) & 0xff) : 0);
-        int s = sleeping(pid);
-        if (s < 0) {
-            fputs("s18_fork: /proc/<pid>/stat unreadable; fork-child stream lock not checked\n", stderr);
-            r = 0;
-            break;
-        }
-        if (s == 1) {
-            r = 0;
+        if (syscall(SYS_wait4, pid, &st, WNOHANG, NULL) == pid) {
+            r = (st & 0x7f) == 0 ? ((st >> 8) & 0xff) : 100 + (st & 0x7f);
+            r = r == 0 ? 0 : 44 + (r < 3 ? r : 3);
+            pid = 0;
             break;
         }
         struct timespec ts = {0, 1000000};
         nanosleep(&ts, NULL);
     }
-    kill(pid, SIGKILL);
-    reap(pid);
+    if (pid > 0) {
+        kill(pid, SIGKILL);
+        reap(pid);
+    }
     if (write(release_pipe[1], &c, 1) != 1 || pthread_join(t, NULL) != 0)
-        return 49;
+        return 48;
     fclose(held);
     return r;
 }
@@ -187,7 +162,7 @@ int main(void)
         _exit(nlog == 0 ? 0 : 1);
     if (nlog != 0 || reap(pid) != 0)
         return 4;
-    int held_r = fork_child_keeps_stream_locks();
+    int held_r = fork_child_uses_streams_a_gone_thread_held();
     if (held_r != 0)
         return held_r;
 
