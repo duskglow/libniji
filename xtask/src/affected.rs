@@ -2250,12 +2250,14 @@ const XTASK_TOOLS: &[(&str, &str)] = &[
 ];
 
 /// XTASK-AFFECTED-XTASK: the uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that
-/// only a check of `cargo xtask static` makes: (user, tool module, why). Read by the unit test only.
+/// only a check of `cargo xtask static` or `cargo xtask precheck` makes, never a step of the full gate: (user, tool
+/// module, why). Read by the unit test only.
 #[cfg(test)]
 const XTASK_TOOL_USES: &[(&str, &str, &str)] = &[
     ("math", "kernel_index", "`math::run_tables` ends with the kernel index (KERNELS.md, a view), which static runs as tables-fresh"),
     ("math", "records", "the same call's `records::in_place_env` switch"),
     ("trace", "records", "`trace::run` reads the decision ids; static runs trace"),
+    ("precheck", "records", "`train_owned_verdict` reads the views for its note's hint; only `cargo xtask precheck` runs it, and its test is an xtask unit test"),
     ("coverage", "fuzz", "the fuzz library's test set runs on the fuzz workspace's pinned nightly (`fuzz::nightly_cargo`), as the gate's fuzz-check does"),
 ];
 
@@ -8348,7 +8350,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
                 if user == *m || user == "main" || user == "affected" || tools.contains(&user) || audits.contains(&user) || !names_xtask_module(text, m) {
                     continue;
                 }
-                assert!(XTASK_TOOL_USES.iter().any(|(u, t, _)| *u == user && t == m), "{rel} names the tool module {m}: it is on the product path now; take {m} out of XTASK_TOOLS or, if the use is a check of `cargo xtask static` only, add an XTASK_TOOL_USES row");
+                assert!(XTASK_TOOL_USES.iter().any(|(u, t, _)| *u == user && t == m), "{rel} names the tool module {m}: it is on the product path now; take {m} out of XTASK_TOOLS or, if the use is a check of `cargo xtask static` or `cargo xtask precheck` only, add an XTASK_TOOL_USES row");
             }
         }
         let main = read(&root().join("xtask/src/main.rs"));
