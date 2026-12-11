@@ -82,6 +82,7 @@ mod sha256;
 mod float_casts;
 mod mode_reads;
 mod waste;
+mod engine_lint;
 mod forkalloc;
 mod fs_order;
 mod benchrows;
