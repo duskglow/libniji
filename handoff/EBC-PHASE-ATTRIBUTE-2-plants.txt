@@ -1,0 +1,3 @@
+# EBC-PHASE-ATTRIBUTE-2 (D-X.243): the start-up state report is written where the products' marker points.
+# The report written outside the profile's lists directory: the STATE-ORDER products test finds none.
+report-outside-lists | xtask/src/so.rs | lit:fs::write(&state_report, report) ==> fs::write(product.join("startup-state.tsv"), report) | cargo test -p niji-products --test image -- init_startup_state_follows_the_declared_order | msg:startup-state.tsv
