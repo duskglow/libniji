@@ -195,7 +195,7 @@ impl<'a> Obj<'a> {
         let strtab = strtab_of(&obj.sh, us(u64::from(obj.sh[symtab].link))?)?;
         let xindex = (0..obj.sh.len()).find(|&i| obj.sh[i].ty == SHT_SYMTAB_SHNDX && us(u64::from(obj.sh[i].link)) == Ok(symtab)).map(|i| obj.bytes(i));
         let st = obj.bytes(symtab);
-        for (k, e) in st.chunks_exact(24).enumerate() {
+        for (k, e) in st.as_chunks::<24>().0.iter().enumerate() {
             let mut shndx = u32::from(u16_at(e, 6)?);
             if shndx == SHN_XINDEX {
                 shndx = u32_at(xindex.ok_or("an extended section index without SHT_SYMTAB_SHNDX")?, k * 4)?;
@@ -208,7 +208,7 @@ impl<'a> Obj<'a> {
                 SHT_RELA => {
                     let target = us(u64::from(obj.sh[i].info))?;
                     let mut v = Vec::new();
-                    for e in obj.bytes(i).chunks_exact(24) {
+                    for e in obj.bytes(i).as_chunks::<24>().0 {
                         let info = u64_at(e, 8)?;
                         let r = Rela { off: u64_at(e, 0)?, sym: u32::try_from(info >> 32).map_err(|e| e.to_string())?, ty: u32::try_from(info & 0xffff_ffff).map_err(|e| e.to_string())?, addend: i64::from_le_bytes(rd(e, 16)?) };
                         if us(u64::from(r.sym))? >= obj.syms.len() {
@@ -311,7 +311,7 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
     for g in (0..n).filter(|&i| o.sh[i].ty == SHT_GROUP) {
         let d = o.bytes(g);
         let mut unit = vec![g];
-        for w in d.chunks_exact(4).skip(1) {
+        for w in d.as_chunks::<4>().0.iter().skip(1) {
             let m = Obj::idx(u32_at(w, 0)?);
             if m >= n || unit_of[m].is_some() {
                 return Err(format!("group {} lists section {m} twice or out of range", o.sh[g].name));
@@ -739,7 +739,7 @@ impl<'o, 'a> Builder<'o, 'a> {
             let gi = usize::try_from(new_idx[&g]).map_err(|e| e.to_string())?;
             let d = o.bytes(g);
             let mut data = d.get(..4).ok_or("an empty group")?.to_vec();
-            for w in d.chunks_exact(4).skip(1) {
+            for w in d.as_chunks::<4>().0.iter().skip(1) {
                 let m = Obj::idx(u32_at(w, 0)?);
                 let ni = if o.sh[m].ty == SHT_RELA {
                     let tgt = Obj::idx(o.sh[m].info);
@@ -812,13 +812,13 @@ fn write_elf(orig: &[u8], mut out: Vec<OutSec>) -> Result<Vec<u8>, String> {
     let mut offs = Vec::with_capacity(out.len());
     for s in &out {
         let a = usize::try_from(s.align.max(1)).map_err(|e| e.to_string())?;
-        while f.len() % a != 0 {
+        while !f.len().is_multiple_of(a) {
             f.push(0);
         }
         offs.push(f.len());
         f.extend_from_slice(&s.data);
     }
-    while f.len() % 8 != 0 {
+    while !f.len().is_multiple_of(8) {
         f.push(0);
     }
     let shoff = u64::try_from(f.len()).map_err(|e| e.to_string())?;

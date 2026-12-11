@@ -369,8 +369,10 @@ pub fn plan(items: &[Item], cold: &[Cold]) -> Plan {
         let (head, tie) = (head_may_take(&sig, &phases), head_takes(&sig, &phases));
         put(items, &mut bins, &sig, head, tie, rest);
     }
+    // A bin's boundary alignment rides on its first member, and a static link takes only the sections it reaches
+    // (D-X.242): the members a traced mode runs go first, so the aligned one is in the probe's link.
     for b in &mut bins {
-        b.members.sort_by_key(|&i| (items[i].pos, i));
+        b.members.sort_by_key(|&i| (items[i].sig.is_empty(), items[i].pos, i));
         b.used = extent(items, &b.members);
         b.end = b.used;
     }
@@ -711,6 +713,18 @@ mod tests {
         assert_eq!(aligned, [("a1", BIN), ("b0", BIN), ("u0", BIN)], "a zero-byte member never carries the alignment");
         assert!(p.placements(&items, true, &BTreeSet::new()).iter().any(|x| x.index == 1 && !x.filler && x.align == BIN), "an anchored head bin");
         assert!(p.bins.len() <= MAX_BINS);
+        // D-X.242: a static link takes only the sections it reaches, so a bin's aligned first member is one a traced
+        // mode runs, ahead of an earlier-listed member no mode runs (which a section-granular link may leave out).
+        let items = [item("h0", 0x100, 1, 0, &["true"]), item("u1", 0x100, 64, 1, &[]), item("a2", 0x8000, 64, 2, &["a"])];
+        let p = plan(&items, &[]);
+        let bin = p.bins.iter().find(|b| b.members.contains(&2)).expect("a2 in a bin");
+        assert_eq!(bin.members, [2, 1], "{:?}", names(&p, &items));
+        let pl = p.placements(&items, false, &BTreeSet::new());
+        let named: Vec<String> = pl.iter().map(|x| section(x.bin, x.filler, x.place, &items[x.index].name)).collect();
+        let mut sorted = named.clone();
+        sorted.sort();
+        assert_eq!(named, sorted, "the moved member's name still sorts in link order");
+        assert!(pl.iter().any(|x| x.index == 2 && x.align == BIN) && !pl.iter().any(|x| x.index == 1 && x.align > 0), "{named:?}");
     }
 
     #[test]
