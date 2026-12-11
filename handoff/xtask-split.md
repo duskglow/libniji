@@ -1,7 +1,7 @@
 # XTASK-SPLIT: xtask's largest files become modules
 
-Branch `task/xtask-split-3` (continues `task/xtask-split-2` and `task/xtask-split`). Code head: 59b503115 (pointer
-fixes on the second merge of next, 5d0a916a6; later commits record only this hand-off).
+Branch `task/xtask-split-4` (continues `task/xtask-split-3`, `-2` and `task/xtask-split`). Code head: 652e31233
+(third merge of next, 949081c67; later commits record only this hand-off).
 
 ## What was done
 
@@ -119,24 +119,35 @@ The plan/07-decisions views are train-owned: the train regenerates them from the
 Search used (scratch, not in the tree): every `xtask/src/<m>.rs` or bare `<m>.rs` mention outside handoff/, with the
 backticked or ALL_CAPS items near it looked up in the root and its parts.
 
-## Jobs (shiki, role sh5, on 59b503115)
+## Third merge of next (XTASK-SPLIT-4, ruling #10754, 652e31233)
 
-- `xtask-split-3-gate` (direct gate, base origin/next) and `xtask-split-3-plants` (`handoff/XTASK-SPLIT-2-plants.txt`,
-  the split's 13 plants, re-run on this head): gate rc 0 (FULL is the train's: product inputs changed; the bounded
-  set ran clippy, products, static, layout-check, fuzz-check, conformance 167, xtask tests, test -p niji/-boundary/-ld/
-  -math/-rt: all ok); plants 13 of 13 CAUGHT (`handoff/XTASK-SPLIT-3-plants.txt`). Precheck GREEN before the gate.
-- SUPERSEDED (older heads, keke role r2): `xtask-split-2-gate5` and `xtask-split-2-plants3` (green on 4d0f1b3b9),
+next 949081c67 (SAFE-STATIC-CHECK) edited so.rs (2 hunks); only so.rs conflicted. The `crate::safe_statics::
+check_products(root, &release)?` call went beside `check_products_tag` in `run_so_only` (so.rs parent); `tag_object`
+became `pub(crate)` in `so/ld.rs` (next made it `pub(crate)` for `safe_statics`; the parent's `pub(crate) use
+self::ld::*` re-exports it only at the item's own visibility). next's added text and records name no split root
+file for an item in a part (D-X.234's `tests` name `headers/slices/s19.rs`, which the split did not move).
+Precheck GREEN on mei s4 before the gate.
+
+## Jobs (mei, role s4, on 652e31233)
+
+- `xtask-split-4-gate` (direct gate, base origin/next) and `xtask-split-4-plants` (`handoff/XTASK-SPLIT-2-plants.txt`,
+  the split's 13 plants): gate rc 0 (FULL is the train's: product inputs changed; the bounded set ran clippy,
+  products, static, layout-check, fuzz-check, conformance 167, xtask tests, test -p niji/-boundary/-ld/-math/-rt: all
+  ok; 3 near-edge WARNs in hot_text_products, as on 59b503115 plus the dynamic start system-call row); plants 13 of
+  13 CAUGHT (`handoff/XTASK-SPLIT-4-plants.txt`, same verdicts and catchers as XTASK-SPLIT-3's).
+- SUPERSEDED: `XTASK-SPLIT-4-gate`/`XTASK-SPLIT-4-plants` (jobrun refused the upper-case labels, nothing ran);
+  `xtask-split-3-gate`/`xtask-split-3-plants` (shiki sh5, green on 59b503115, before this merge); older heads (keke r2): `xtask-split-2-gate5` and `xtask-split-2-plants3` (green on 4d0f1b3b9),
   `-gate4`/`-plants2` (c91c8a1d8), `-gate3`/`-plants` (96cbc9200), `-gate`/`-gate2` (stacked base, stopped), leg 2's
   `xtask-split-gate2`/`xtask-split-plants2` (reds, fixed in leg 3).
 
 ## Exact next step
 
-Done: review blocking 1 fixed; gate and plants on 59b503115. If next has moved on one of the five split files
+Done: reviewed and approved (ruling #10848); merged with next 949081c67; gate and plants on 652e31233. If next has moved on one of the five split files
 (affected, so, plants, bench, headers) by the time this lands, merge next again under ruling #10754:
 `git merge --no-ff --no-commit origin/next`, `git checkout --ours` each conflicted split file, then
 `git diff <last merged next> origin/next -- <file>` and apply each hunk to the part now holding its lines (match a
 hunk's old lines in exactly one part, ignoring `pub(super)`/`pub(crate)` and, for test hunks, a 4-space dedent; make a
-new item `pub(super)` when a sibling uses it). A comment or record that next adds naming `xtask/src/<m>.rs` for an
+new item `pub(super)` when a sibling uses it, `pub(crate)` when another xtask module does). A comment or record that next adds naming `xtask/src/<m>.rs` for an
 item in a part gets the "`<item>` in xtask <m>" form. Then clippy, static, commit, push, gate and plants again.
 
 ## Later
