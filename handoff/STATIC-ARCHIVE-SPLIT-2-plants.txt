@@ -1,0 +1,12 @@
+# STATIC-ARCHIVE-SPLIT-2 plants: SHF_LINK_ORDER links and merged-string references in the splitter (xtask/src/arsplit.rs).
+link-order-unmapped | xtask/src/arsplit.rs | lit:out[new_idx[&s] as usize].link = to; ==> let _ = to; | cargo test -p xtask --bin xtask arsplit:: | msg:links to another section
+link-order-unchecked | xtask/src/arsplit.rs | lit:if o.sh[oi].flags & SHF_LINK_ORDER != 0 && map.get( ==> if o.sh[oi].flags & SHF_LINK_ORDER == u64::MAX && map.get( | cargo test -p xtask --bin xtask arsplit:: | msg:unwrap_err
+merge-model-off | xtask/src/arsplit.rs | lit:o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE != 0 ==> o.sh[Obj::idx(s.shndx)].flags & SHF_MERGE == u64::MAX | cargo test -p xtask --bin xtask arsplit:: | msg:does not point at
+merge-proxy-at-start | xtask/src/arsplit.rs | lit:.m"), at, 0, None)); ==> .m"), 0, r.addend, None)); | cargo test -p xtask --bin xtask arsplit:: | msg:relocations differ from the object
+same-member-merge | xtask/src/arsplit.rs | lit:if merge_place(q, s) { ==> if merge_place(q, s) && q.sh.is_empty() { | cargo test -p xtask --bin xtask arsplit:: | msg:relocations differ from the object
+# cargo xtask plants results (5 plants: 5 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED, 0 EQUIVALENT, 0 WARN-RC-ONLY, 0 WARN-NO-MSG, 0 BUILD-TIMEOUT):
+# link-order-unmapped: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
+# link-order-unchecked: CAUGHT, caught by xtask arsplit::tests::a_changed_member_is_refused_by_the_check
+# merge-model-off: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
+# merge-proxy-at-start: CAUGHT, caught by xtask arsplit::tests::every_relocation_and_fde_survives_the_split
+# same-member-merge: CAUGHT, caught by xtask arsplit::tests::a_changed_member_is_refused_by_the_check
