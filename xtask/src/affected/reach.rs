@@ -636,7 +636,7 @@ pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut 
             users.insert(&r.file);
         }
     }
-    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: a file the product build links into ld.so (`so.rs` names it) whose symbols no
+    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: a file the product build links into ld.so (xtask so names it) whose symbols no
     // source uses (`ld_names.S`: ld.so's own `strcmp`), or whose Rust users are all loader code
     // (`crates/boundary/src/ld/`, `tool.S`), is reached through the loader: its targets run (`LOADER_TARGETS`).
     let linked_into_ld = repo.xtask_texts.iter().any(|(p, t)| xtask_module(p) == Some("so") && t.contains(&format!("\"{f}\"")));

@@ -372,7 +372,7 @@ pub const LIBC_SO_STARTUP_RO: &str = ".startup_ro";
 /// `.rodata` (what valgrind's reader needs of a shared object with a separate debug file, [`LIBC_SO_STARTUP_RO`]).
 pub(super) fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/so.rs LIBC_SO_STARTUP_RO)", so.display()))
+    debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (LIBC_SO_STARTUP_RO in xtask so)", so.display()))
 }
 
 /// The check of [`check_debug_reader_rodata`] on `readelf -SW` text.
@@ -427,7 +427,7 @@ pub(super) fn check_self_binding(so: &Path) -> Result<usize, String> {
         let o = Command::new("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
-    self_binding_errors(&text(&["-rW"])?, &text(&["--dyn-syms", "-W"])?).map_err(|e| format!("{}: {e} (xtask/src/so.rs LIBC_PREEMPTIBLE)", so.display()))
+    self_binding_errors(&text(&["-rW"])?, &text(&["--dyn-syms", "-W"])?).map_err(|e| format!("{}: {e} (LIBC_PREEMPTIBLE in xtask so)", so.display()))
 }
 
 /// The check of [`check_self_binding`] on `readelf -rW` and `readelf --dyn-syms -W` text.
@@ -468,7 +468,7 @@ pub fn self_binding_errors(relocs: &str, dynsyms: &str) -> Result<usize, String>
 /// DYN-START-RING: `so` has exactly one executable PT_LOAD ([`PLT_AFTER_TEXT`]).
 pub(super) fn check_executable_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    executable_segment_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (xtask/src/so.rs PLT_AFTER_TEXT)", so.display()))
+    executable_segment_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (PLT_AFTER_TEXT in xtask so)", so.display()))
 }
 
 /// The check of [`check_executable_segment`] on `readelf -lW` text: one PT_LOAD with the `E` flag.
@@ -551,7 +551,7 @@ pub fn relocated_data_errors(sections: &str, bytes: &[u8]) -> Result<(), String>
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    read_only_segment_errors(&String::from_utf8_lossy(&ph.stdout), &String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/so.rs RODATA1_FIRST)", so.display()))
+    read_only_segment_errors(&String::from_utf8_lossy(&ph.stdout), &String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (RODATA1_FIRST in xtask so)", so.display()))
 }
 
 /// The check of [`check_read_only_segment`] on `readelf -lW` and `readelf -SW` text: exactly one read-only

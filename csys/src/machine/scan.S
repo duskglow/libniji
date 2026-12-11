@@ -124,8 +124,8 @@ niji_machine_scan_level_get:
 niji_machine_strlen:
 #ifdef NIJI_EXPORT
 	/* VALGRIND-STRING-REDIRECT (D-X.154): a local name memcheck replaces in libc.so.6, so calls inside
-	 * libc that reach this kernel without `strlen`'s entry are replaced too (xtask/src/so.rs
-	 * VALGRIND_KERNEL_NAMES). Symbol table only: no code byte changes. */
+	 * libc that reach this kernel without `strlen`'s entry are replaced too (VALGRIND_KERNEL_NAMES in
+	 * xtask so). Symbol table only: no code byte changes. */
 	.type __GI_strlen, @function
 __GI_strlen:
 #endif

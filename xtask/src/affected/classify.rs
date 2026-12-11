@@ -117,9 +117,9 @@ pub(super) const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/fs_order.rs", &[]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
-    // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by plants.rs only.
+    // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by it only.
     ("xtask/src/plants/reach.rs", &[]),
-    // PLANTS-COPY-RESET-OUTPUTS: the copy's reset after each plant, used by plants.rs only.
+    // PLANTS-COPY-RESET-OUTPUTS: the copy's reset after each plant, used by `cargo xtask plants` only.
     ("xtask/src/plants/reset.rs", &[]),
     ("xtask/src/symgap.rs", &["symgap"]),
     ("xtask/src/status.rs", &["status"]),

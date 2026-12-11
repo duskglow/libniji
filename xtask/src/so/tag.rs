@@ -263,7 +263,7 @@ pub(super) fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path
                 }
         }
     }
-    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask/src/so.rs", build.manifest)))?;
+    missed_by_tag(root, &paths).map_or(Ok(()), |m| Err(format!("so: {} read {m}, which the build tag does not cover (NIJI_BUILD_TAG, D-27.78): extend `tag_covers` in xtask so", build.manifest)))?;
     check_boundary_watch(&dir.join("build"))
 }
 

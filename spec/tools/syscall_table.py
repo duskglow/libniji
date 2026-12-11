@@ -3,7 +3,7 @@
 
 The source is the kernel UAPI header `asm/unistd_64.h` of the linux-libc-dev package (kernel documentation of the
 x86-64 system call table), never a libc header: each `#define __NR_<name> <n>` line is one row. `sys/syscall.h`
-defines `SYS_<name>` as `__NR_<name>` for each row (xtask/src/headers.rs, marker `@@syscalls`), under
+defines `SYS_<name>` as `__NR_<name>` for each row (the `@@syscalls` marker of xtask headers), under
 `#ifdef __NR_<name>`, so a name the build's kernel headers lack stays undefined.
 
 The table only grows (HEADERS-LSEEK-AND-SYSCALL-NAMES): the rows already in it are kept and each `--uapi` directory
