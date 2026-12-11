@@ -1768,7 +1768,10 @@ impl Heap {
             self.make_current(pages, k, c, s);
             return Some(None);
         }
-        if let Some(b) = self.spill(pages, k, c, align) {
+        // Tested here so that a class's first refill (every program's start-up) never enters it.
+        if (c + 1..NCLASSES.min(c + 3)).any(|d| k.class(d, K_PARTIAL) != 0)
+            && let Some(b) = self.spill(pages, k, c, align)
+        {
             return Some(Some(b));
         }
         let shard = self.shard_of(pages);
