@@ -1,17 +1,16 @@
-//! Timers end to end (spec §23.4; D-23.2, D-23.3): `tests/oracle/timers_diff.c` built
+//! backtrace end to end (spec §2.7; D-2.7): `tests/oracle/backtrace_diff.c` built
 //! against the host C library and statically against libniji's products, run with the same
 //! `LOCPATH`; the outputs must be identical line by line, except the recorded differences in
 //! [`KNOWN`]. Needs the products (`cargo xtask so`), a C compiler and `localedef`; without the
 //! latter two the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/timeout.rs"]
-mod timeout;
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -24,7 +23,7 @@ fn ensure_locale(dir: &Path, name: &str) -> bool {
 }
 
 fn build(out: &Path, niji: bool) -> bool {
-    oracle::build_pair("crates/core/tests/oracle/timers_diff.c").build(out, niji)
+    oracle::build_pair("crates/core/tests/oracle/backtrace_diff.c").build(out, niji)
 }
 
 /// Lines that differ from the reference by decision: text the line starts with, the locale it
@@ -32,9 +31,8 @@ fn build(out: &Path, niji: bool) -> bool {
 const KNOWN: [(&str, &str, &str); 0] = [];
 
 #[test]
-fn timers_equal_the_reference() {
-    // Clauses: s23_4_c_1, s23_4_c_2, s23_4_c_3, s23_4_c_3_1, s23_4_c_3_2, s23_4_c_3_3, s23_4_c_3_4, s23_4_c_4,
-    // s23_4_f_0 (D-23.2, D-23.3).
+fn backtrace_equals_the_reference() {
+    // Clauses: s2_7_c_1, s2_7_c_2, s2_7_c_3, s2_7_f_2, s2_7_f_3 (D-2.7).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let locales = r.join("target/test-locales");
@@ -45,17 +43,16 @@ fn timers_equal_the_reference() {
     }
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
-    let (host, ours) = (dir.join("timers_diff_host"), dir.join("timers_diff_niji"));
+    let (host, ours) = (dir.join("backtrace_diff_host"), dir.join("backtrace_diff_niji"));
     // Without a C compiler the test cannot run; with one, the program must build.
     if skip_note::missing("cc") {
         skip_note::skipped("skipped: no C compiler");
         return;
     }
-    assert!(build(&host, false), "timers_diff.c does not build against the host C library");
-    assert!(build(&ours, true), "timers_diff.c does not link against the products");
+    assert!(build(&host, false), "backtrace_diff.c does not build against the host C library");
+    assert!(build(&ours, true), "backtrace_diff.c does not link against the products");
     let run = |exe: &Path| -> String {
-        // A hang (a timer that never fires) fails the test instead of stopping it.
-        let o = Command::new("timeout").arg(timeout::secs(120)).arg(exe).env_clear().env("LOCPATH", &locales).output().unwrap();
+        let o = Command::new(exe).env_clear().env("LOCPATH", &locales).output().unwrap();
         assert!(o.status.success(), "{} failed: {:?}", exe.display(), o.status);
         String::from_utf8_lossy(&o.stdout).into_owned()
     };

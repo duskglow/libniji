@@ -6703,7 +6703,7 @@ mod tests {
         let pkg = crate::products_area::PACKAGE;
         assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
         let grouped = |c: &str, t: &str| in_test_group(Some(&live), c, false, &[t]);
-        assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped("niji", "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
+        assert!(grouped(pkg, "dns_products") && grouped(pkg, "admin_products") && !grouped(pkg, "aio_products") && !grouped(pkg, "getopt_products"), "{live:?}");
         let cfg = |filter: &str| format!("[test-groups]\nonly = {{ max-threads = 1 }}\n[[profile.default.overrides]]\n# a filter here\nfilter = {filter}\ntest-group = \"only\"\n[[profile.default.overrides]]\nfilter = \"test(/^x/)\"\npriority = 1\n");
         assert_eq!(test_group_binaries(&cfg("\"binary(=a_b) | binary(=c-d)\"")), Some(["a_b", "c-d"].map(String::from).into()));
         assert_eq!(test_group_binaries(&cfg("\"\"\"\nbinary(=a)\n| binary(=b)\n\"\"\"")), Some(["a", "b"].map(String::from).into()));
@@ -7634,7 +7634,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         let has = |s: &Selection, k: &str, n: &str| s.tests.contains_key(&(k.to_string(), n.to_string()));
         for t in [Tier::Direct, Tier::Wide] {
             let s = tier(&["spec/behaviour/aio.glibc.txt"], t);
-            assert!(s.no_escalation() && has(&s, "niji", "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
+            assert!(s.no_escalation() && has(&s, crate::products_area::PACKAGE, "aio_products") && s.xtask_cmds.contains("static"), "{t:?}: {s:?}");
             assert!(!has(&s, crate::products_area::PACKAGE, "syslog_products"), "only the readers: {s:?}");
             // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
             let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
@@ -7766,7 +7766,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn docs_mixed_with_code_select_as_before() {
         let doc = format!("results/{}.md", "docs-paths-made-up");
         assert!(!tier(&[doc.as_str(), "crates/abi/src/lib.rs"], Tier::Direct).no_escalation(), "code still escalates");
-        for code in ["crates/kernel/src/lib.rs", "crates/core/tests/aio_products.rs", "conformance/c/fpu_control_own.c"] {
+        for code in ["crates/kernel/src/lib.rs", "crates/products/tests/runtime/aio_products.rs", "conformance/c/fpu_control_own.c"] {
             for t in [Tier::Direct, Tier::Wide] {
                 let (a, b) = (tier(&[code], t), tier(&[code, doc.as_str()], t));
                 assert!(a.full == b.full && a.tests.keys().eq(b.tests.keys()) && a.conf.keys().eq(b.conf.keys()) && a.libs.keys().eq(b.libs.keys()) && a.xtask_tests == b.xtask_tests, "{code} ({t:?})");
@@ -8072,7 +8072,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         let g = d("csys/start/gcrt1.S");
         assert!(g.no_escalation() && g.conf.is_empty() && g.tests.values().any(|r| r.contains("names `gcrt1`")), "{:?}", g.train);
         let c = d("csys/start/crti.S");
-        assert!(c.no_escalation() && c.conf.is_empty() && c.tests.keys().any(|(k, n)| k == "niji" && n == "crt_products"), "{:?}", c.tests);
+        assert!(c.no_escalation() && c.conf.is_empty() && c.tests.keys().any(|(k, n)| k == crate::products_area::PACKAGE && n == "crt_products"), "{:?}", c.tests);
         let o = d("csys/owner/owner.S");
         assert!(o.no_escalation() && o.conf.len() == repo.conf.len(), "{:?}", o.train);
         assert!(!sel(&["csys/start/gcrt1.S"]).1.no_escalation(), "the wide rules still escalate a start object");
@@ -8722,7 +8722,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
         let repo = repo();
         let all = repo.targets.iter().filter(|t| t.krate == "niji" && t.support.contains("oracle")).count();
         let d = tier(&["crates/core/tests/oracle/aio_diff.c"], Tier::Direct);
-        assert!(d.tests.contains_key(&("niji".to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
+        assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
         assert!(d.tests.len() < all, "{} of {all} oracle targets", d.tests.len());
         for (t, why) in &d.tests {
             let tt = repo.targets.iter().find(|x| x.krate == t.0 && x.name == t.1).unwrap_or_else(|| panic!("{t:?}"));
@@ -8888,7 +8888,7 @@ echo "conformance: $pass passed, $fail failed"; [ $fail -eq 0 ]
     fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
         for f in ["crates/boundary/src/printf.rs", "crates/boundary/src/posix/s12_stdio.rs"] {
             let d = tier(&[f], Tier::Direct);
-            assert!(d.tests.contains_key(&("niji".to_string(), "aio_products".to_string())), "{f}: {:?}", d.tests.keys().collect::<Vec<_>>());
+            assert!(d.tests.contains_key(&(crate::products_area::PACKAGE.to_string(), "aio_products".to_string())), "{f}: {:?}", d.tests.keys().collect::<Vec<_>>());
         }
     }
 
@@ -9143,7 +9143,7 @@ fn plain() {}", &aliases);
     fn reverse_reports_every_branch_that_selects_the_test() {
         // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
         let bs = branches(&[("a", &["crates/boundary/src/printf.rs"]), ("b", &["crates/boundary/src/posix/s12_stdio.rs"])]);
-        let (atts, _) = reverse(repo(), &ids(&["FAILED: niji::aio_products t"]), &bs, Tier::Direct);
+        let (atts, _) = reverse(repo(), &ids(&["FAILED: niji-products::runtime aio_products::t"]), &bs, Tier::Direct);
         assert_eq!(hit_names(&atts[0]), ["a", "b"], "{atts:?}");
         assert!(atts[0].hits.iter().all(|h| !h.full && h.reasons.len() == 1), "{atts:?}");
     }
@@ -9301,10 +9301,11 @@ fn plain() {}", &aliases);
         // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
         let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
         assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
-        assert_eq!(pass_targets(1, "niji", &ts), ["timers_products", "s03_memory_clauses", "printf_rules"]);
+        assert_eq!(pass_targets(1, "niji", &ts), ["s03_memory_clauses", "printf_rules"], "a products name in niji is not a listed module");
         // The area modules of niji-products: the listed ones by module, the rest of their area first pass only.
         let image = ["cold_bss_products", "hot_text_products", "heap_meta_products", "tool_symtab_products"];
         assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &image), ["hot_text_products", "heap_meta_products"]);
+        assert_eq!(pass_targets(1, crate::products_area::PACKAGE, &["aio_products", "timers_products", "crt_products"]), ["timers_products"]);
         assert_eq!(pass_targets(1, "niji", &["hot_text_products"]), [""; 0], "the module name in another crate is not the listed module");
         assert_eq!(pass_targets(2, "niji", &ts), ["s03_memory_clauses"], "the interposed pass runs the suite's targets only");
         assert_eq!(pass_targets(1, "niji-math", &["special_cr", "complex_products", "fast64"]), ["fast64"]);

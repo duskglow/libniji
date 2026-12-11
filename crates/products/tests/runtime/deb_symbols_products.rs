@@ -12,7 +12,7 @@
 //! libresolv.so.2 with `ns_initparse` and `ns_parserr` at GLIBC_2.9 (issue #5). Needs the products
 //! (`cargo xtask so`), `sh`, `python3`, `readelf` and `strip`; without the tools it says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
 use std::collections::BTreeMap;

@@ -9,12 +9,12 @@
 //! Needs the products (`cargo xtask so`) and a C compiler; without the compiler it says so and
 //! passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::root;
 use std::path::Path;

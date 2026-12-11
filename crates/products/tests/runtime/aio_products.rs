@@ -17,15 +17,15 @@
 //! Needs the products (`cargo xtask so`), a C compiler and passwordless `sudo` (the name-service
 //! cache's private `/dev/shm`); without the last two the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
-#[path = "support/skip_note.rs"]
+#[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
-#[path = "support/oracle.rs"]
+#[path = "../../../core/tests/support/oracle.rs"]
 mod oracle;
 use oracle::{root, with_headers, without};
-#[path = "support/scratch.rs"]
+#[path = "../../../core/tests/support/scratch.rs"]
 mod scratch;
 use std::path::Path;
 use std::process::Command;

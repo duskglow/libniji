@@ -25,7 +25,7 @@
 //! Needs the products (`cargo xtask so`) and `g++`; without `g++` the test says so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
-#[path = "support/timeout.rs"]
+#[path = "../../../core/tests/support/timeout.rs"]
 mod timeout;
 use std::path::PathBuf;
 use std::process::Command;

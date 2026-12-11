@@ -45,6 +45,32 @@ pub const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "runtime",
+        &[
+            "aio_products",
+            "backtrace_products",
+            "crt_products",
+            "cxx_throw_products",
+            "deb_symbols_products",
+            "digits_dots_products",
+            "failinject_products",
+            "forced_unwind_products",
+            "gai_down_products",
+            "gai_queue_products",
+            "gmon_products",
+            "hostconf_diag_products",
+            "hostconf_env_products",
+            "iconv_codespace_products",
+            "legacy_default_products",
+            "libmvec_products",
+            "netaddr_products",
+            "ns_parse_products",
+            "sonames_products",
+            "thread_db_products",
+            "timers_products",
+        ],
+    ),
+    (
         "system",
         &[
             "admin_products",
@@ -279,6 +305,8 @@ mod tests {
         assert_eq!(locate(PACKAGE, "getopt_products"), Loc { package: PACKAGE.into(), binary: "text".into(), module: Some("getopt_products".into()) });
         assert_eq!(locate(PACKAGE, "hot_text_products").binary, "image");
         assert_eq!(locate("niji", "timers_products"), Loc { package: "niji".into(), binary: "timers_products".into(), module: None });
+        assert_eq!(locate(PACKAGE, "timers_products").binary, "runtime");
+        assert_eq!(nextest_term(PACKAGE, "failinject_products"), "(binary_id(niji-products::runtime) & test(/^failinject_products::/))");
         assert_eq!(locate("niji", "getopt_products").module, None, "only the package's own modules are mapped");
         assert_eq!(nextest_term(PACKAGE, "getopt_products"), "(binary_id(niji-products::text) & test(/^getopt_products::/))");
         assert_eq!(nextest_term("niji", "aio_products"), "binary_id(niji::aio_products)");
@@ -303,11 +331,11 @@ mod tests {
         let hot = "(binary_id(niji-products::image) & test(/^hot_text_products::/))";
         assert_eq!(resolve_test_args(&v(&["--test", "hot_text_products", "--failure-output", "final"])), Ok(v(&["--failure-output", "final", "--test", "image", "-E", hot])));
         assert_eq!(resolve_test_args(&v(&["-p", PACKAGE, "--test=hot_text_products"])), Ok(v(&["-p", PACKAGE, "--test", "image", "-E", hot])));
-        let plain = v(&["-p", "niji", "--test", "timers_products", "-E", "test(/x/)", "--", "--test", "hot_text_products"]);
+        let plain = v(&["-p", "niji", "--test", "s23_time_clauses", "-E", "test(/x/)", "--", "--test", "hot_text_products"]);
         assert_eq!(resolve_test_args(&plain), Ok(plain.clone()), "no module before `--`: unchanged");
-        let mixed = resolve_test_args(&v(&["--test", "hot_text_products", "--test", "timers_products", "--test", "cold_bss_products", "-E", "test(/a/)", "--filterset=test(/b/)", "--", "--nocapture"]));
+        let mixed = resolve_test_args(&v(&["--test", "hot_text_products", "--test", "s23_time_clauses", "--test", "cold_bss_products", "-E", "test(/a/)", "--filterset=test(/b/)", "--", "--nocapture"]));
         let cold = "(binary_id(niji-products::image) & test(/^cold_bss_products::/))";
-        assert_eq!(mixed, Ok(v(&["--test", "image", "--test", "timers_products", "-E", &format!("({hot} | binary(=timers_products) | {cold}) & ((test(/a/)) | (test(/b/)))"), "--", "--nocapture"])));
+        assert_eq!(mixed, Ok(v(&["--test", "image", "--test", "s23_time_clauses", "-E", &format!("({hot} | binary(=s23_time_clauses) | {cold}) & ((test(/a/)) | (test(/b/)))"), "--", "--nocapture"])));
         for p in [&["-p", "niji"][..], &["--package=niji"], &["-pniji"]] {
             let mut a = v(p);
             a.extend(v(&["--test", "hot_text_products"]));
