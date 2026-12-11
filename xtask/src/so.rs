@@ -2901,7 +2901,8 @@ pub(crate) fn so_plan_errors(readelf: &str, plan: &str, traced: &[&str]) -> Resu
     let mut spans = Vec::new();
     // Members of one list key (`.text.sorted.h<n>.`: functions whose names differ only in a `.llvm.<hash>` suffix)
     // may lie in either order; each lies after every member of the keys before its own (`floor`).
-    let (mut floor, mut cur): (Option<(u64, &str)>, Option<(u64, &str)>) = (None, None);
+    let mut floor: Option<(u64, &str)> = None;
+    let mut cur: Option<(u64, &str)> = None;
     let mut cur_key: Option<&str> = None;
     for l in plan.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
         let (sec, bytes) = match l.split('\t').collect::<Vec<_>>()[..] {
