@@ -1,0 +1,26 @@
+{
+  "task": "DYLINT-MEASURE-SITES",
+  "result": "measure-sites reads a dylint late lint (name resolution, 6 configurations) instead of a text scan; 458 reader uses matched, the 15 macro-body `?` rows named as 30 functions, 5 start-up rows found",
+  "branch": "task/dylint-measure-sites",
+  "head": "ccaa560fa",
+  "jobs": [
+    {"host": "keke", "label": "dylint-measure-sites-gate3"},
+    {"host": "keke", "label": "dylint-measure-sites-plants3"}
+  ],
+  "rulings": [
+    {"item": "Infra: every host that runs `cargo xtask static` (CI train, gate hosts) needs cargo-dylint/dylint-link 6.5.0 and nightly-2026-10-01 with rustc-dev, or measure-sites is red there (by design, naming the install command); the host tool list is in liella-ops", "recommendation": "install on the train and gate hosts before landing; add both to the host tool list"},
+    {"item": "Coordinator spike: clippy disallowed-types for memo-sites", "recommendation": "move memo-sites as a whole onto this dylint family: its static/type kinds are name rules disallowed-types cannot express, and `once` would put its allow-list in in-source #[expect]s, not the TSV"}
+  ],
+  "informational": [
+    "Timings are from dylint-measure-sites-try4 on tree 8762578e (head 8a6689236); the final head differs only by two clippy let-chain rewrites, a decision record and the plants regexes",
+    "A boundary change costs ~101 s of precheck instead of ~1 s (6 configurations, one after another); possible next step: run configurations in parallel or drop ones that add no site",
+    "D-X.247 had been written into the generated decision table; it is now records/decisions/D-X/D-X.247.toml and the table is left to the train"
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "tooling", "what": "measure-sites reader uses found by name resolution (aliases, function pointers, macro bodies); macro-body sites named per generated function", "before": 443, "after": 458, "unit": "reader uses matched", "measured": true},
+    {"kind": "cost", "what": "cargo xtask measure-sites after a boundary source change (warm lint build), vs the text check", "before": 1.25, "after": 101.7, "unit": "s wall", "measured": true},
+    {"kind": "cost", "what": "cargo xtask measure-sites cold (lint library build + 6 configurations)", "before": 1.25, "after": 221.0, "unit": "s wall", "measured": true},
+    {"kind": "none", "what": "cargo xtask measure-sites with the stored result (no boundary change)", "before": 0.99, "after": 0.85, "unit": "s wall", "measured": true}
+  ]
+}
