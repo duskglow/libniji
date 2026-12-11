@@ -46,7 +46,7 @@ change (diff fp-base.s / fp-j.s in the job directory, or a callgrind-capable hos
 
 ## Exact next step
 
-Read the jobs named in the hand-back (gate, plants, plants2 = the short-planner plant with its corrected filter, bench); then the ruling on the +5.
+Read the jobs named in the hand-back (gate, plants3 = the corrected plants file, plants2 = its short-planner plant alone, bench); then the ruling on the +5.
 
 ## Not done
 
