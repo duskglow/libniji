@@ -1,0 +1,27 @@
+{
+  "task": "ALLOC-TOKEN-BOUNDARY-2",
+  "result": "Proof jobs on the final code of ALLOC-TOKEN-BOUNDARY (allocation token no longer ambient in boundary): precheck, direct gate and plants (7/7) green, counts hold; startup-pair's +1 on startup_instr_wctype is cold-text layout jitter (one extra 64 KB fault-around block, executed code identical), accepted by ruling #11230; no code change",
+  "branch": "task/alloc-token-boundary-2",
+  "head": "11ac47d4b",
+  "jobs": [
+    {"host": "shiki", "label": "alloc-token-boundary-2-gate"},
+    {"host": "shiki", "label": "alloc-token-boundary-2-plants"},
+    {"host": "shiki", "label": "alloc-token-boundary-2-counts"}
+  ],
+  "rulings": [
+    {"item": "#11230 startup-pair WORSE on startup_instr_wctype 54094 -> 54095: layout jitter or code cost", "recommendation": "accepted as LAYOUT-JITTER by the coordinator (no code change, no bound moves)"}
+  ],
+  "informational": [
+    "SUPERSEDED alloc-token-boundary-startup (leg 2): full workspace cargo xtask test, failed only plants::clock::tests::a_run_of_many_processes_is_charged_its_cpu_share_under_load (load-sensitive, untouched; CLOCK-TEST-UNDER-LOAD).",
+    "alloc-token-boundary-2-startup-pair rc 1 = LAYOUT-JITTER (ruling #11230): gdb step traces identical per function (57313 each); wctype child 41 page faults vs 40 (setlocale part 31 both), +1 instructions:u per fault on this CPU; towupper (head 0x767500) in a different 64 KB fault-around block than iswalpha (0x75d300), base both in block 0x7e0000; hot start-up group 0x410000-0x5f1c96 at identical addresses; cold text regrouped by rustc codegen units (text +872 B).",
+    "The dispatcher synced the role against the predecessor branch (empty .changed); a gate there selects nothing. Resynced with --base origin/next.",
+    "Remaining bypasses (stated in cap.rs and D-22.38): Rust global allocator and caller_alloc allocate without a token."
+  ],
+  "refused": [],
+  "impact": [
+    {"kind": "correctness", "what": "fork child, async-signal-safe entries and the loader cannot allocate through the boundary heap (compile error; alloc-grant check)", "before": null, "after": null, "unit": null, "measured": true},
+    {"kind": "perf", "what": "cbench_malloc malloc_free_64 instructions per op", "before": 121.2, "after": 121.1, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_malloc heap_mix_real instructions per op", "before": 144.0, "after": 143.9, "unit": "instr", "measured": true},
+    {"kind": "perf", "what": "cbench_startup startup_instr_printf (static)", "before": 59589, "after": 59589, "unit": "instr", "measured": true}
+  ]
+}
